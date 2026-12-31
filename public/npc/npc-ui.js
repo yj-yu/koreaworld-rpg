@@ -243,14 +243,45 @@ function restOrder(n, saved) {
 }
 const orderWorld = g => g?.manifest?.worldId || 'seoulworld-rpg';
 const orderDay = now => Math.floor((now + 9 * 36e5) / 864e5);
+// Preserve the real KST day for older readers. Resuming an activity
+// depends on the game date, even across a real midnight. Older saves
+// kept the advanced date on the enclosing life record only.
+function savedOrders(state) {
+  const r = state?.autoOrders;
+  return r && r.gd == null && state.gd ? { ...r, gd: state.gd } : r;
+}
+function sameOrderDay(r, now) {
+  return Number.isInteger(r.day) && (r.gd == null ? r.day === orderDay(gameNow(now)) : r.gd === gameDay(now));
+}
+// 혼자 하기를 미래 날짜에 멈추고 함께하기로 돌아오면 두 날짜가 다를 수 있다.
+// 같은 날짜는 한 번만 결제한다. 다른 날짜는 두 시계의 기록을 한 개씩만 남긴다.
+function clockOrders(r, now, h, newDay = false) {
+  if (!r || !newDay && sameOrderDay(r, now)) return r;
+  const { otherClock, ...prior } = r;
+  const other = otherClock?.uuid === r.uuid && otherClock?.world === r.world &&
+    Array.isArray(otherClock?.slots) ? otherClock : null;
+  const online = onlineHour() != null;
+  const keep = [prior, other].find(o => o?.online === !online &&
+    Number.isInteger(o.day) && Array.isArray(o.slots) && o.gd >= realKey(now));
+  if (other && sameOrderDay(other, now)) return { ...other, otherClock: keep === prior ? prior : undefined };
+  // 자정을 넘어도 잠시 멈춘 쪽의 결제는 지우지 않는다.
+  if (keep) return { uuid: r.uuid, world: r.world, h, online, gd: gameDay(now),
+    day: orderDay(now), slots: [], otherClock: keep };
+  return null;
+}
 export function resumeOrders(life, g, h, now = Date.now()) {
-  const state = g?.life?.state, saved = state?.autoOrders ?? life.beforeLifeLoad;
-  const newDay = !!life.orderSet && life.orderSet !== life.done;
+  const state = g?.life?.state, newDay = !!life.orderSet && life.orderSet !== life.done;
+  const saved = clockOrders(savedOrders(state) ?? life.beforeLifeLoad, now, h, newDay);
   life.orderSet = life.done; life.orders = life.beforeLifeLoad = null;
   if (newDay && state) delete state.autoOrders;
-  if (newDay || !saved || saved.uuid !== life.n.uuid || saved.world !== orderWorld(g) || saved.day !== orderDay(now) ||
-      !Number.isFinite(saved.h) || !Number.isFinite(saved.clock ?? saved.h) || (saved.clock ?? saved.h) - h > 12 || !Array.isArray(saved.slots)) return;
+  // 함께하기에서 돌아오면 멈춰 있던 혼자 시계가 열두 시간 이상 이를 수 있다.
+  // 날짜는 항상 확인하되 시각의 역행은 같은 시계에서만 자정으로 본다.
+  const switched = typeof saved?.online === 'boolean' && saved.online !== (onlineHour() != null);
+  if (!saved || saved.uuid !== life.n.uuid || saved.world !== orderWorld(g) || !sameOrderDay(saved, now) ||
+      !Number.isFinite(saved.h) || !Number.isFinite(saved.clock ?? saved.h) ||
+      (!switched && (saved.clock ?? saved.h) - h > 12) || !Array.isArray(saved.slots)) return;
   life.orders = restOrder(life.n, saved);
+  if (newDay && state) state.autoOrders = life.orders;
   for (const row of life.n.plan) {
     // 종전 평일 휴무의 집 저녁은 식당 주문으로 저장했다. 같은 시각에 이미 낸 식비는 다시 받지 않는다.
     const paid = life.orders.slots.includes(orderSlot(row));
@@ -261,7 +292,8 @@ export function resumeOrders(life, g, h, now = Date.now()) {
 // 구매와 주문 중단, 도착 완료를 같은 시민의 하루 일정에 기록한다.
 // 주문 대기 중에는 구매나 완료를 기록하지 않는다. 다른 일정의 완료가 마지막 식사 시각을 바꾸지도 않는다.
 export function markSlot(life, g, b, h, fx, now = Date.now()) {
-  const slot = orderSlot(b), orders = life.orders ||= {
+  const slot = orderSlot(b);
+  const orders = life.orders = clockOrders(life.orders, now, h) || {
     uuid: life.n.uuid, world: orderWorld(g), day: orderDay(now), h, slots: [],
   };
   if (orders.slots.includes(slot)) return false;
@@ -273,16 +305,19 @@ export function markSlot(life, g, b, h, fx, now = Date.now()) {
     delete orders.pending;
   }
   orders.day = orderDay(now);
+  orders.gd = gameDay(now);
   orders.clock = h;
+  orders.online = onlineHour() != null;
   if (g?.life?.state) g.life.state.autoOrders = orders;
   return true;
 }
 export function recordOrder(life, g, b, h, shop, planned, now = Date.now()) {
   if (planned) markSlot(life, g, b, h, null, now);
   // 이어지는 koop:act가 욕구 변화와 함께 저장한다. 새로 시작하거나 저장을 불러오면 같은 칸이 함께 바뀐다.
+  const orders = planned ? life.orders : clockOrders(life.orders, now, h);
   life.orders = g.life.state.autoOrders = {
-    uuid: life.n.uuid, world: orderWorld(g), day: orderDay(now), h, slots: life.orders?.slots || [],
-    pending: life.orders?.pending, key: shop?.key, k: shop?.k, item: shop?.item[0],
+    uuid: life.n.uuid, world: orderWorld(g), day: orderDay(now), gd: gameDay(now), h, online: onlineHour() != null, slots: orders?.slots || [],
+    otherClock: orders?.otherClock, pending: orders?.pending, key: shop?.key, k: shop?.k, item: shop?.item[0],
   };
 }
 
@@ -956,7 +991,7 @@ export function create(X) {
     pinP ||= import(/* @vite-ignore */ new URL('npc/goal-pin.js', D.baseURI).href).then(m => m.install(G()), () => { pinP = null; }); // 16차: 지금 할 일 핀과 걷는 길 (미니맵, 큰 지도)
     if (S.open && localSelf(S.sel?.uuid)) closeDrawer();
     // 생활 모듈은 부팅 9초 뒤에 도착할 수 있다. 그 사이에도 자동 완료 판정보다 먼저 복구한다.
-    if (!g?.life?.state) life.beforeLifeLoad = ldJ(LIFE_KEY, {})?.autoOrders;
+    if (!g?.life?.state) life.beforeLifeLoad = savedOrders(ldJ(LIFE_KEY, {}));
     // The controls are attached only after the body and wallet have switched.
     if (!lx && !lxP) {
       lxP = prepareLifeControls().then(([module, nav, data]) => {
@@ -1156,7 +1191,7 @@ export function create(X) {
       if (best) { const [lat, lon] = toLL(best.x, best.z); return { lat, lon, label: best.npc.displayName, talk: 1, ag: best, pre: '말 걸기:' }; }
     }
     const s = LG.track(life.sg, act, toX(an.lon), toZ(an.lat), h, px, pz);
-    if (s) { const [lat, lon] = toLL(s.x, s.z); return { lat, lon, label: s.name, shop: s.k, cat: s.cat, sign: s.sign, sx: s.sx, sz: s.sz, front: s.sign && { x: s.nx, z: s.nz, y: s.sy }, pre: act === 'social_chat' ? '사람을 만날 곳:' : D.body.classList.contains('mb-touch') ? '눌러 들어가기:' : 'E 키:' }; }
+    if (s) { const [lat, lon] = toLL(s.x, s.z); return { lat, lon, label: s.name, shop: s.k, clockId: s.clockId, cat: s.cat, sign: s.sign, sx: s.sx, sz: s.sz, front: s.sign && { x: s.nx, z: s.nz, y: s.sy }, pre: act === 'social_chat' ? '사람을 만날 곳:' : D.body.classList.contains('mb-touch') ? '눌러 들어가기:' : 'E 키:' }; }
     // 장보기는 집을 목표로 두지 않는다: 둘레에 가게가 없으면 지금 자리 동네
     // 가게 자료를 받는 동안에는 집 이름 대신 '근처 가게 찾는 중' (13차: 장보기 목표에 집 이름이 잠깐 보였다)
     if (!life.sg.none && act !== 'social_chat') return { lat: an.lat, lon: an.lon, label: '근처 가게 찾는 중' };
@@ -1338,7 +1373,7 @@ export function create(X) {
     const work = b[3] === 'work' && life.workplace;
     const an0 = rest || nearLeisure(n, b[2], work || (life.caK === b[0] + b[2] ? life.ca : (life.caK = STNS ? b[0] + b[2] : '', life.ca = commuteAt(n, b))), life.nlP, life.nl) || n.anchors.home, an = !rest && goalFor(b, an0, h, px, pz) || an0, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
     // 폰 택시 앱이 맨 위에 '지금 할 일' 자리를 둔다 (11차 비평: 택시가 시민이 가야 할 곳을 모름)
-    life.goal = { name: an.label || rest?.label || '', x: tx, z: tz, act: b[2], est: an.est, shop: an.shop, cat: an.cat, talk: an.talk, sx: an.sx, sz: an.sz };
+    life.goal = { name: an.label || rest?.label || '', x: tx, z: tz, act: b[2], est: an.est, shop: an.shop, clockId: an.clockId, cat: an.cat, talk: an.talk, sx: an.sx, sz: an.sz };
     life.atBed = life.sleeping && (d <= 45 || skipping && !outH); // 빨리 감는 동안의 밤은 집 침대에서 잔 것으로 (28차: 집에 있을 때만)
     const title = meal(b[2],b[0]);
     const ak = activityName[title] || ui.ak[title] || b[2];
@@ -1413,7 +1448,7 @@ export function create(X) {
     };
     const pending = life.orders?.pending;
     const pendingFx = pending && pending.slot === life.slot && typeof pending.fx === 'string' && pending.fx;
-    lx?.step(dt, { ff: S.speedMult > 1 ? S.speedMult * .75 + 1 : 0, note: o => ffNote(o), n, b, an, tx, tz, d, h, pt: life.ptDay === life.done, online: life.online, sleeping: life.sleeping, done: life.done.has(k), fin,
+    lx?.step(dt, { travel: how, ff: S.speedMult > 1 ? S.speedMult * .75 + 1 : 0, note: o => ffNote(o), n, b, an, tx, tz, d, h, pt: life.ptDay === life.done, online: life.online, sleeping: life.sleeping, done: life.done.has(k), fin,
       orders: life.orders, pendingFx, meeting: waiting, inDrawer: S.open,
       reserve: fx => { if (life?.done === today && !today.has(k) && markSlot(life, g, b, h, fx)) saveSlots(g); },
       paid: (shop, planned) => recordOrder(life, g, b, h, shop, planned), rain: effW() === NK[26], adv: m => advanceLife(S, m) });
@@ -1649,7 +1684,7 @@ const enPlace = (h, I = globalThis.__i18n) => { if (!I?.on || !h) return h; cons
   // 19차 비평: 영어 화면의 질문 단추는 영어 글을 보내 한국어 의도(하루, 요즘, 사는 얘기)를 못 찾고 빈말로 답했다. 단추 원문(한국어)으로 의도를 찾는다
   const koOf = s => ui.st?.find(k => k === s || globalThis.__i18n?.tr?.(k) === s) || enAsk(s) || s; // 31차: 영어로 쓴 말도 칩과 같은 뜻으로 (en-intent.js)
   async function sendUtterance(text, met, invite, choice, remote) {
-    const n = remote || S.sel;
+    const n = remote || S.sel, playerAtStart = life;
     if (!n || S.disposed || localSelf(n.uuid)) return;
     if (!remote && text !== ui.gr) session = null;
     const { journal, book } = memoriesFor(n), now = Date.now(), district = remote ? '' : S.curGu;
@@ -1871,7 +1906,10 @@ const enPlace = (h, I = globalThis.__i18n) => { if (!I?.on || !h) return h; cons
       if (arrival && waiting?.id === n.uuid) waiting.answered = true;
       faceTalk(n);
     }
-    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', u: n.uuid, n: n.displayName, w: si || text === ui.gr ? 1 : .4 } })); // 나의 생활(public/life). 19차: 빈말 답(의도 없음)은 욕구를 덜 채운다
+    // Opening the drawer sends a greeting automatically. Only a real turn by
+    // this player counts as starting a conversation for a personal memory.
+    const playerSpoke = playerAtStart === life && !remote && !initiated && text !== ui.gr && !res.injectionDetected;
+    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', u: n.uuid, n: n.displayName, w: si || text === ui.gr ? 1 : .4, spoken:playerSpoke } }));
   }
 
   function selectCitizen(n,invite) {

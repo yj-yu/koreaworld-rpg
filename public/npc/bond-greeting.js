@@ -24,6 +24,24 @@ export function orderStop(order,shops) {
   if (match?.length===1) return match[0];
 }
 
+// The checked route already includes the way back. A red light may have held
+// us past closing. Only the pause at the entrance belongs to this visit.
+export function stepMealWait(a, meal, isOpen, arrival = false) {
+  if (arrival) {
+    if (isOpen(meal.shop) === false) return;
+    meal.arrived = meal.waiting = true;
+    meal.arrivedAt = Date.now();
+    a.wt = 6;
+  } else if (meal.waiting) {
+    // Movement reuses wt for the next crossing as soon as it falls below .05.
+    if (!(a.wt > 0) || a.xg && a.wt < .05) meal.waiting = false;
+    else if (isOpen(meal.shop) === false) {
+      meal.waiting = meal.arrived = false;
+      a.wt = 0;
+    }
+  }
+}
+
 // A failed detour must leave the next door optional for a solo player.
 export function atMealDoor(walk,actor,shop) {
   const target = walk.shop;
@@ -42,8 +60,9 @@ export function tableCompanion(life,a,bond,now,h,st,coll,admission) {
   const since = waiting ? meal.arrivedAt : w?.at;
   const tap = admission ? admission.at : now;
   if (admission && (admission.walk !== w || !(now >= tap && now - tap <= 30000))) return;
+  // The doorway guides the same walker through st.seat while the room loads.
   if (!w || w.entered || !w.body || w.day !== life.done || w.body !== life.n?.uuid || w.id !== a?.npc?.uuid || a?.shared !== w ||
-      !p || w.tp !== st.tpFrom || w.bump !== a.bkT || st.mode !== 'walk' || st.seat || st.bike || st.inCar || st.onGround === false || life.sleeping ||
+      !p || w.tp !== st.tpFrom || w.bump !== a.bkT || st.mode !== 'walk' || st.seat && st.seat !== admission?.control || st.bike || st.inCar || st.onGround === false || life.sleeping ||
       a.wt > 0 && !a._np?.meal?.arrived ||
       !(since >= w.at && tap >= since && tap - since <= 30000 && w.start <= h && h < w.end) ||
       bondStatus(bond,now) !== 'close' || bond.plan || bond.revision !== w.revision ||

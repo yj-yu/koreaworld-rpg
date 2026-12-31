@@ -13,6 +13,24 @@ assert.deepEqual(run([...side, ...long]).map(q => q.L), [38], 'one column a buil
 assert.deepEqual(run([...side, ...long], (x, z, nx) => nx === 1).map(q => q.L), [20], 'a wall at a road goes first');
 assert.equal(run([...wall(38, 4, tile, 1), ...wall(12, 11, tile, 2)]).length, 0, 'low and narrow walls get none');
 
+// c_13_5/371 on the east side of Seongsu Yeonbang. The buried
+// foundation makes a two-storey building span 2.486 window rows.
+// Its gate falls on the edge of the third bay, behind a stair column.
+const court = [6975.4, 2767.3, 6970.8, 2779.3, 16.066, 23.650, 18, 14,
+  23055.514, 23058, -1.753, -1.723, -.93374, -.35794,
+  .3535, .3203, .287, .5702, .5166, .4629, 22, 24.55];
+const street = F => run(F, () => true);
+assert.equal(street(court).length, 0, 'a low house keeps its gate clear');
+const three = court.slice();
+three[5] += 3.05; three[9]++; three[21] += 3.05;
+assert.equal(street(three).length, 1, 'three floors still have landings');
+const office = court.slice();
+office[8] += 512; office[9] += 512;
+assert.equal(street(office).length, 1, 'office grid preserved');
+const overShops = three.slice();
+overShops[4] = 20.6; overShops[8] = 23057; overShops[10] = overShops[11] = 3;
+assert.equal(street(overShops).length, 1, 'two upper rows above a shop');
+
 const rows = Array.from({ length: 11 }, (_, i) => [40.7 + i * 3, 42.4 + i * 3]), boxes = columnBoxes(rows, 40, 73, 2.9, tile, 5);
 assert.ok(boxes.length <= 26 && boxes.every(b => b.every((v, i) => i === 6 || Number.isFinite(v)) && b[3] > 0 && b[4] > 0 && b[5] > 0));
 const panes = boxes.filter(b => Math.abs(b[5] - .0627) < 1e-6);

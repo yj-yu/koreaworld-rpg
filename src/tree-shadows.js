@@ -125,12 +125,17 @@ function lodStands(h, eye, cells = groupsOf(h)) {
     const dense = (low ? FULL_LOW : Math.min(eye[4] ? PHONE : FULL, open)) ** 2;
     const limit = (THIN * eye[3]) ** 2;
     const b = s.standBounds;
-    const far = s.far = b && treeDistance(b, eye) >= Math.max(sparse, dense);
+    const far = b && treeDistance(b, eye) >= Math.max(sparse, dense);
+    // The common bounds are conservative. Remember whether this patch
+    // actually contributed any full trees, including small groups.
+    let allFar = true;
     for (const c of cells) {
       const d = far && !c.thin ? Infinity : treeDistance(c.bounds, eye);
       c.full = d < (c.dense ? dense : sparse);
+      if (c.full) allFar = false;
       c.off = c.thin && d > limit;
     }
+    s.far = allFar;
   }
   return cells;
 }
@@ -311,7 +316,17 @@ export function treePacker(pools, reach = () => 1, phone = () => false) {
         if (h.vis) p.scan = true; // proxy visibility can change independently
         const b = h.b, v = h.vis?.visible === false ? false : inSphere(frustum, b[0], b[1], b[2], b[3]) ? 1
           : shadows && h.lod && Math.hypot(b[0] - x, b[2] - z) <= b[3] + SHADE ? CASTER : false;
-        if (v !== h.on || v && h.lod && moved) { h.on = v; ch = true; }
+        if (v !== h.on || v && h.lod && moved) {
+          h.on = v;
+          // A newly visible tile can consist entirely of distant trees.
+          // Do not upload other trees for an empty trunk or crown range.
+          // A different shadow centre still requires the usual recheck.
+          if (!ch && !moved && h.lod && !p.im.treeFalls?.size && (!shadows || x === p.x && z === p.z)) {
+            if (v) lodStands(h, eye);
+            if (h.lod.at === eye && h.lod.far) continue;
+          }
+          ch = true;
+        }
       }
       if (!ch) continue;
       const M = p.im.instanceMatrix, A = M.array, slot = p.im.treeSlot,

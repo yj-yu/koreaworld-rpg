@@ -119,7 +119,41 @@ export function create(K) {
 
   build().catch(e => console.warn('[tongin]', e));
   const why = { day: '엽전 가게는 월요일과 셋째 일요일에 쉬어요', early: '엽전은 11시부터 바꿔 줘요', late: '엽전은 평일 15시, 주말 16시까지 바꿔 줘요' };
-  return {
+  const api = {
+    destination() {
+      if (dead || !mesh || busy) return null;
+      const p = G().st.pos, b = box();
+      if (seat || plate) {
+        const out = []; api.near(p.x, p.z, out);
+        return out.length ? { x: p.x, z: p.z, r: 1, label: out[0].label } : null;
+      }
+      const aim = (s, a, c, label) => {
+        const [x, , z] = W(s, a, 0, c);
+        return { x, z, r: 1, label };
+      };
+      const counter = label => aim(desk, -.75, CZ - .72, label);
+      const h = K.hour(), shut = R.coinDesk(K.kst(), h);
+      if (b?.food.some(f => f.left)) return aim(tables[0], 0, .4, L('앉아서 도시락 먹기'));
+      if (b && R.refund(b)) return counter(L('남은 엽전 {k}냥 돌려주기', { k: b.coins }));
+      if (!shut && (!b || b.coins < R.cheapest && b.food.length < R.SLOTS)) {
+        return counter(L(b ? '엽전 스무 냥 더 바꾸기 10,000원' : '엽전 도시락: 10,000원을 스무 냥으로'));
+      }
+      // The lunch box counter closes before the stalls. Cash snacks are still available.
+      if (R.stallOpen(h)) {
+        const coins = b && (b.coins || b.food.length);
+        let best, distance = Infinity;
+        for (const s of shops) {
+          if (coins && (b.coins < s.d.coins || b.food.length >= R.SLOTS)) continue;
+          const d = hypot(p.x - s.x, p.z - s.z);
+          if (d < distance) { distance = d; best = s; }
+        }
+        if (best) {
+          const d = best.d, name = L(d.name);
+          return aim(best, coins ? .1 : .35, CZ - .72, coins ? L('{name} {k}냥 담기', { name, k: d.coins }) : L('{name} 한 접시 {n}원', { name, n: won(d.coins * R.COIN) }));
+        }
+      }
+      return shut ? counter(L('엽전 가게는 닫혀 있어요')) : null;
+    },
     get shops() { return shops; }, desk, tables, get mesh() { return mesh; }, hand: H, get state() { return { seat, box: box(), plate, busy, fly }; }, W, change, back, choose, sit, bite, snack,
     near(x, z, out) {
       if (!mesh || dead || busy) return; const b = box(), add = (s, d, r, icon, label, run) => out.push({ kind: 'visit', s, x, z, d: max(0, d), r, low: -1, icon, label, run });
@@ -136,4 +170,5 @@ export function create(K) {
     },
     dispose() { dead = true; seat?.c.end(); if (carrying) G().hands?.carry(null); unblock?.(); folk.clear(); talk.clear(); K.clear(); tex.dispose(); },
   };
+  return api;
 }

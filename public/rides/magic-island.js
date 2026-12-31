@@ -188,18 +188,18 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
     const ticket = l => (has() ? tr(l) : tr(l) + ' (' + tr('종합이용권 {n}원', { n: price().toLocaleString() }) + ')');
     for (const [kind, R] of Object.entries(RIDES)) {
       const d = hypot(a - R.at[0], b - R.at[1]); if (d > R.r || y > LIFT[kind] + 1 || y < -1) continue; const s = now(kind);
-      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) }) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: () => board(kind, () => hypot(st.pos.x - X - R.at[0], st.pos.z - Z - R.at[1]) <= R.r && st.pos.y - Y <= LIFT[kind] + 1 && st.pos.y >= Y - 1) });
+      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) })) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: () => board(kind, () => hypot(st.pos.x - X - R.at[0], st.pos.z - Z - R.at[1]) <= R.r && st.pos.y - Y <= LIFT[kind] + 1 && st.pos.y >= Y - 1) });
     }
     for (const T of [FLUME, MONO]) {
       const d = hypot(a - T.at[0], b - T.at[1]); if (d > T.r || abs(y - T.at[2]) > 2) continue;
       // the boat or train that people are getting into, or the next one
       const [kind, s] = T.runs.map(k => [k, now(k)]).sort((p, q) => p[1].on - q[1].on || p[1].left - q[1].left)[0], r = tr(T.name);
-      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r }) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: () => board(kind, () => hypot(st.pos.x - X - T.at[0], st.pos.z - Z - T.at[1]) <= T.r && abs(st.pos.y - Y - T.at[2]) <= 2) });
+      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r })) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: () => board(kind, () => hypot(st.pos.x - X - T.at[0], st.pos.z - Z - T.at[1]) <= T.r && abs(st.pos.y - Y - T.at[2]) <= 2) });
     }
     const free = () => !signal?.aborted && !st.seat && st.mode === 'walk';
     for (const p of DOORS) {
       const d = hypot(a - p[0], b - p[1]);
-      if (d < 7 && y < 7) out.push({ kind: 'gate', x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: async () => {
+      if (d < 7 && y < 7) out.push({ kind: 'gate', rideGate: true, x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: async () => {
         const from = st.tpFrom;
         const here = () => free() && st.tpFrom === from && st.pos.y - Y < 7 && hypot(st.pos.x - X - p[0], st.pos.z - Z - p[1]) < 7;
         if (!await buy(here) || !here()) return;

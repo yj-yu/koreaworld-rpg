@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { FITTINGS, HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
-import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
+import { AREAS, DISTRICTS, FILES, WALL_REACH } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
 import { areaOf as jongnoArea } from '../jongno/areas.mjs';
 import { areaOf as gangnamArea } from '../gangnam/areas.mjs';
@@ -115,7 +115,14 @@ export function check(area, j) {
 }
 // one line a wall, so that two people's changes show as single lines
 export const print = j => '{\n' + Object.entries(j).filter(([k]) => k !== 'walls').map(([k, v]) => JSON.stringify(k) + ': ' + JSON.stringify(v) + ',\n').join('') + '"walls": [\n' + j.walls.map(w => JSON.stringify(w)).join(',\n') + '\n]\n}\n';
-export const small = j => JSON.stringify({ walls: j.walls.filter(w => w.bays.some(Boolean)).map(({ at, face, bays }) => ({ at, face, bays })) }) + '\n';
+// Keep the survey marker only where a fitted lane could cover a recorded front.
+const lanes = AREAS.filter(a => a.estimated);
+export const small = j => JSON.stringify({ walls: j.walls.filter(w => w.bays.some(Boolean)).map(({ at, face, bays, note }) => {
+  const wall = { at, face, bays }, [x, z] = at;
+  if (/^road view of Kakao Map,/i.test(note) && lanes.some(({ box: b }) =>
+    x >= b[0] - WALL_REACH && x <= b[1] + WALL_REACH && z >= b[2] - WALL_REACH && z <= b[3] + WALL_REACH)) wall.surveyed = true;
+  return wall;
+}) }) + '\n';
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [mode, area, file] = process.argv.slice(2);

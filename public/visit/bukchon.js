@@ -308,7 +308,26 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
   }
   function closeShop() { const s = shop; if (!s) return; shop = null; unwatch(s); s.A?.el?.remove(); s.A?.leave(); if (s.mesh) K.drop(s.mesh); cue('door_close', .3, SHOP.x, SHOP.z); }
 
-  return {
+  const api = {
+    destination() {
+      if (dead || !mesh || calling || cam?.busy || shop?.busy) return null;
+      const p = P(), h = K.hour();
+      if (cam) return { x: cam.v.x, z: cam.v.z, r: R.FOOT, label: K.L('사진 찍기') };
+      if (home?.A && !home.ok && hypot(home.A.x - p.x, home.A.z - p.z) < 7) return { x: p.x, z: p.z, r: 1, label: K.L('죄송하다고 인사하기') };
+      if (shop && !shop.knot?.done) {
+        if (!shop.A) return null;
+        const [bx, z] = SHOP.bench, x = bx + .85, out = [];
+        api.near(x, z, out);
+        return out.length ? { x, z, r: 1, label: out[0].label } : null;
+      }
+      const allowed = R.VIEWS.filter(v => !v.red || R.visitors(h)), got = K.kept.views;
+      const fresh = allowed.filter(v => !got?.[v.n]);
+      if (!shop && open() && !K.kept.knots && (!fresh.length || hypot(p.x - SHOP.x, p.z - SHOP.z) < 10)) {
+        return { x: SHOP.x + 1.2, z: SHOP.z, r: 1, label: K.L('공방 문 두드리기') };
+      }
+      const v = (fresh.length ? fresh : allowed).reduce((a, b) => hypot(p.x - a.x, p.z - a.z) <= hypot(p.x - b.x, p.z - b.z) ? a : b);
+      return { x: v.x, z: v.z, r: R.FOOT, label: K.L('북촌 {n}경, 발자국에 서기', { n: v.n }) + (got?.[v.n] ? ' ✓' : '') };
+    },
     get mesh() { return mesh; }, get built() { return B; }, knock, learn, pull, neighbour: g => neighbour(g || nearestGate(P())?.g), stand: n => stand(R.VIEWS[n - 1]), shoot, get shop() { return shop; }, get home() { return home; }, get cam() { return cam; },
     near(x, z, out) {
       if (!mesh || !K.onFoot()) return; const h = K.hour();
@@ -340,6 +359,7 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
     },
     dispose() { dead = true; job = null; D.removeEventListener('click', onShout, true); shut(); away(); closeShop(); warden?.el?.remove(); warden?.leave?.(); if (listed.length) K.G()?.streamer?.collider?.removeExtra?.(listed); tex?.dispose(); K.clear(); }
   };
+  return api;
   function hush() { const A = warden, t = A.height * .905; K.keepDoing(A, 'touch', { arg: { point: [-.01, t, .125], palm: [.6, 0, -.8], fingers: [0, 1, .1], hand: 'point', via: 'index' } }); defer(K.signal, 2600, active => { if (active && warden === A) K.keepDoing(A, 'polite'); }); speak(A, K.L('쉿. 주민분들이 계세요. 천천히 걸어 주세요.'), 5); }
 }
 const VEST = { wear: ['chinos #3a3f47', 'jacket-work #55606b', 'work-vest'], shoes: 'sneakers #e9e9e6' };          // a yellow vest over a winter jacket

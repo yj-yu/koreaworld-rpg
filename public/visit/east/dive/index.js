@@ -7,6 +7,7 @@ import { fitFall } from './pose.js';
 import { plane, prop, canopy, mate, fall, WHEELS, FLOOR } from './build.js';
 import { board, sock, cross } from '../para/build.js';
 import { createSite } from '../site.js';
+import { visitor, samePlayer } from '../../../lib/visitor.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
@@ -15,8 +16,11 @@ const { sin, cos, PI, hypot, atan2, min, round } = Math, LEFT = ['KeyA', 'ArrowL
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), spot = {};
+  const radius = 2.6, reach = 9, info = '강하장 안내 보기', ticket = '텐덤 강하 신청: {alt}m ({won}원)', boardLabel = '비행기 타기';
+  const prices = R.JUMPS.map(j => ({ alt: j.alt.toLocaleString('en-US'), won: j.won.toLocaleString('en-US') }));
   let y0 = 0, jump = null, gauge = null, tick = 0, shown = 0, parked = null, spin = 0;
   const S = createSite(K, {
+    choice: '강하 높이 선택',
     at, r: 70, seen: 6000,
     *build(S, T) {
       y0 = S.ground(...at); const put = (k, dx, dz, r) => { const p = S.clear(at[0] + dx, at[1] + dz, r, 50); spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; }; put('board', -14, -10, 1.4); put('sock', 16, -6, .6); put('plane', -30, 8, 8); yield;
@@ -26,31 +30,56 @@ export async function create(K) {
     },
     step(S, dt) { if ((tick -= dt) <= 0) { tick = 2; if (!jump) park(); } if (jump) show(dt); },
     offers(S, offer) {
-      if (jump) return; const b = spot.board, p = spot.plane, k = K.kept; if (!b) return;
-      offer(b.x, b.z, 2.6, '🪂', '강하장 안내 보기', about);
-      if (k.paid?.n === S.day.n) offer(p.x, p.z, 9, '🛩️', '비행기 타기', boardPlane);
-      else for (const j of R.JUMPS) offer(b.x, b.z, 2.6, '🎫', '텐덤 강하 신청: {alt}m ({won}원)', () => pay(j), { alt: j.alt.toLocaleString('en-US'), won: j.won.toLocaleString('en-US') });
+      if (!ready()) return;
+      const next = paid() && (ok() || near(spot.plane, reach)), p = next ? spot.plane : spot.board;
+      choices((...args) => offer(p.x, p.z, next ? reach : radius, ...args));
     },
     leave() { jump = null; gauge?.remove(); gauge = null; },
   });
+  const ready = () => S.on && !jump && spot.board && K.onFoot();
+  const near = (p, r, direct) => ready() && (direct ? direct() : hypot(S.P.x - p.x, S.P.z - p.z) < r);
+  const paid = () => K.kept.paid?.n === S.day.n;
   const ok = () => {
-    const mode = G().weather?.mode;
-    return R.jumping(K.hour(), mode === 'rain' || mode === 'snow', mode === 'storm');
+    const m = G().weather?.mode;
+    return R.jumping(K.hour(), m === 'rain' || m === 'snow', m === 'storm');
   };
+  S.guide?.(() => {
+    if (!ready()) return null;
+    const plane = paid(), p = plane ? spot.plane : spot.board;
+    return { x: p.x, z: p.z, r: plane ? reach : radius, label: !ok() ? K.L(info) : plane ? K.L(boardLabel) : K.L(ticket, prices[0]) };
+  });
   /** the aircraft waits beside the field, wheels on the grass */
   function park() { const p = spot.plane; if (!p || !S.R) return; p.y = high(p.x, p.z) - y0; S.R.put(PLANE, p.x - at[0], p.y + WHEELS, p.z - at[1], 0); S.R.put(PROP, p.x - at[0], p.y + WHEELS, p.z - at[1], 0, 0, .4); parked = p; }
-  function about() { K.say(ok() ? '🪂 {name}: 교관과 함께 뛰는 텐덤 강하. 2,300m 또는 3,300m에서 뛰어 약 1km에서 낙하산을 폅니다. 9시~18시, 비나 강풍에는 쉽니다' : '🪂 {name}: 지금은 강하하지 않습니다. 9시~18시, 비나 강풍이 없을 때 뜁니다', { name }); }
-  function pay(j) {
-    if (!ok()) return about();
-    return S.buy(spot.board, 2.6, j.won, () => !jump && ok() && K.kept.paid?.n !== S.day.n, () => {
-      K.kept.paid = { n: S.day.n, alt: j.alt }; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요');
+  S.direct?.(offer => {
+    const trip = G().st.activityTrip, current = visitor(K);
+    choices(offer, () => trip === G().st.activityTrip && current() && S.quick());
+  });
+  function choices(offer, direct) {
+    if (!ok()) offer('🪂', info, () => about(direct));
+    else if (paid()) offer('🛩️', boardLabel, () => boardPlane(direct));
+    else R.JUMPS.forEach((j, i) => offer('🎫', ticket, () => pay(j, direct), prices[i]));
+  }
+  function about(direct) {
+    if (!near(spot.board, radius, direct) && !(paid() && near(spot.plane, reach))) return;
+    K.say(ok() ? '🪂 {name}: 교관과 함께 뛰는 텐덤 강하. 2,300m 또는 3,300m에서 뛰어 약 1km에서 낙하산을 폅니다. 9시~18시, 비나 강풍에는 쉽니다' : '🪂 {name}: 지금은 강하하지 않습니다. 9시~18시, 비나 강풍이 없을 때 뜁니다', { name }); }
+  function pay(j, direct) {
+    if (!near(spot.board, radius, direct) || paid() || !R.JUMPS.includes(j)) return;
+    if (!ok()) return about(direct);
+    const owns = samePlayer(K);
+    return S.buy(spot.board, radius, j.won, () => near(spot.board, radius, direct) && ok() && !paid(), () => {
+      if (!owns()) return;
+      K.kept.paid = { n: S.day.n, alt: j.alt };
+      // If this trip ended just after payment, leave the ticket usable at the regular departure point.
+      if (direct && direct() && ok()) { boardPlane(direct); if (jump) return; }
+      K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요');
     });
   }
 
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };
-  function boardPlane() {
-    const k = K.kept; if (k.paid?.n !== S.day.n) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about();
-    if (!S.on || jump || !K.onFoot() || hypot(S.P.x - spot.plane.x, S.P.z - spot.plane.z) >= 9) return;
+  function boardPlane(direct) {
+    if (!near(spot.plane, reach, direct)) return;
+    const k = K.kept; if (!paid()) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about(direct);
+    if (!Number.isFinite(high(spot.plane.x, spot.plane.z))) return;
     const st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, k.paid.alt); let was = 'climb';
     const suit = { id: 'tandem', from: j, dress(p) {
       delete p.trim; p.acc = {};

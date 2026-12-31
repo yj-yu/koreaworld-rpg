@@ -7,6 +7,33 @@ import { bokOf, holidayOf, isRestDay, isSuneung, kstDate, lunarEve, lunarPhase, 
 import { closesOn, martRule, SUNDAY } from './mart-days.js';
 import { bigHospital } from './hospital-tier.js';
 
+// Opening hours use the shop pin, including when only shopsAt is loaded.
+// Older sign rows have only the visible entrance. Never use these keys
+// to move a door, change a receipt or identify a saved transaction.
+const scheduleKey = (name, x, z) => name + '@' + Math.round(x) + ',' + Math.round(z);
+export const signClockId = r => scheduleKey(r[3], r.pinX ?? r[0], r.pinZ ?? r[1]);
+export const shopClockId = s => s.clockId ?? scheduleKey(s.name, s.sx ?? s.x, s.sz ?? s.z);
+
+// Compile each register once. A shop described as food can have a name
+// that also matches a gallery or a flower shop. Use the same fallback
+// whether choosing a destination on foot or ordering from its menu.
+const tradeLists = new WeakMap();
+export function tradeList(J) {
+  let re = tradeLists.get(J);
+  if (!re) {
+    re = J.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]);
+    tradeLists.set(J, re);
+  }
+  return re;
+}
+export function kindOf(re, notFood, name, cat) {
+  let hit = re.find(([, r]) => !r || r.test(name));
+  if (cat === 0 && notFood?.includes(hit?.[0])) hit = re.at(-1);
+  return hit && (hit[1] || cat === 0 ? hit[0] : 'info');
+}
+
+
+
 // 'wd' 평일, 'sat' 토요일, 'rest' 일요일과 공휴일(토요일인 공휴일 포함). __game.weekday(0 일 .. 6 토)가 있으면 그 요일로 본다 (점검용)
 // 시내 도로 속도(km/h, city-interact.json taxiSpeed): 쉬는 날이면 휴일 값, 평일이면 출퇴근 시간대 값 또는 평일 평균. 여름 휴가 절정(kr-holidays summerPeak,
 //   7/25~8/10)에는 S.summer 배(서울시 2018 휴가 절정 주 보조간선 26.5, 주간선 30.6 km/h, 9월 보통 주 23.3, 25.7의 비 1.165). 택시(개찰구, 휴대폰)가 같이 씀

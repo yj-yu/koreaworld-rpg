@@ -20,7 +20,17 @@ try {
     const K = makeKit({THREE,scene,place:{id:'namsangol'}});
     K.kst = () => new Date('2026-12-24T12:00:00Z');
     const partner = Promise.withResolvers(); K.person = () => partner.promise;
-    const m = create(K); m.step(.6); assert.ok(m.mesh);
+    const m = create(K); assert.equal(m.destination(),null); m.step(.6); assert.ok(m.mesh);
+    if (exit === 'step') {
+      K.hour = () => 7; assert.match(m.destination().label,/놀이 도구를 거둬/); K.hour = () => 12;
+      for (const [action, label] of [['tuho','투호 던지기'],['jegi','제기차기'],['neol','널뛰기']]) {
+        const goal = m.destination(), out = [];
+        m.near(goal.x,goal.z,out);
+        assert.equal(goal.label,label); assert.ok(out.some(q => q.label === label && q.d < q.r));
+        (K.kept.done ||= {})[action] = 1;
+      }
+      delete K.kept.done;
+    }
     const run = m.neol(); assert.equal(typeof st.seat,'function');
     if (exit === 'metro') { st.metro = {}; interruptVisitors(st); }
     else if (exit !== 'stop' && exit !== 'moved') st.tpFrom = [pos.x,pos.z,performance.now(),'travel'];
@@ -32,7 +42,7 @@ try {
     if (exit === 'stop') m.stop();
     let released = 0; const ready = () => partner.resolve({leave(){ released++; }});
     if (exit === 'late') { ready(); await run; assert.equal(st.seat,null); }
-    m.dispose(); K.clear();
+    m.dispose(); K.clear(); assert.equal(m.destination(),null);
     ready(); await run;
     assert.deepEqual(pos,target,exit); assert.equal(released,1);
     assert.equal(st.seat,exit === 'other' ? replacement : null); st.seat = null;

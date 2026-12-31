@@ -328,6 +328,17 @@ export function create(K) {
 
   const label = { drum: ['🥁'], photo: ['📷'] }, api = {
     triangles: 0, get figures() { return F; }, get playing() { return game; }, get gate() { return gate; }, play, photo, strike,
+    destination() {
+      if (dead || !mesh || !gate || game || shot) return null;
+      const at = (a, b, r, text) => ({ x: X(a, b), z: Z(a, b), r, label: L(text) });
+      // Use the live gate transform. While the relief owns the drum, the timetable is still accessible.
+      if (!prog.on || prog.show === 'change' && t < R.AT.home) return at(BOARD[0], BOARD[1] + .6, 1.4, '교대의식 시간 보기');
+      if (K.kept.drum && !K.kept.photo) {
+        const i = F.findIndex((f, j) => j < DRUMMER && f.on && !f.go);
+        if (i >= 0) return at(F[i].x + .82, F[i].z + .06, 1.25, KIND[i].chief ? '수문장 옆에 서서 사진 찍기' : '수문군 옆에 서서 사진 찍기');
+      }
+      return at(R.DRUM[0], AT_DRUM, 1.5, '큰북으로 신호 울리기');
+    },
     /** for pictures and tests: the hour is pretended to be the one of a ceremony, t seconds into it. null: back to the clock */
     rehearse(kind, sec = 0) { forced = kind ? { on: true, show: kind === 'duty' ? null : kind, t: sec, id: 'x' + kind + sec } : null; slow = 9; },
     near(x, z, out) {

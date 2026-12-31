@@ -1,4 +1,5 @@
 // 한의원 추나(public/lib/chuna.js): 2026과 2027 값, 나이, 의료급여, 가산, 한 해 20번. 실제 가게 카드로도 산다
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -41,7 +42,7 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
   appendChild(e) { e.parentNode = this; this.children.push(e); return e; }, append(...a) { a.forEach(e => this.appendChild(e)); } }; nodes.push(el); return el; };
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 let wallet = 200000; const life = { n: { uuid: 'a', age: 40 } };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
   quests: async () => ({ stats: () => ({ won: wallet }), addWon: n => { wallet += n; } }) });
 const visit = async () => { nodes.length = 0; await ci.run({ kind: 'shop', sk: 'hosp', name: '바른한의원', icon: '+', x: 0, z: 0, cat: 1, inRoom: true }); return nodes.filter(e => e.className === 'ci-row'); };
 const label = r => r.children[0].textContent, buy = async name => { const w = wallet; (await visit()).find(r => label(r) === name).onclick(); await nodes.find(e => e.className === 'ci-confirm').onclick(); return w - wallet; };

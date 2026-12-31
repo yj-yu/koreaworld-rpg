@@ -1,5 +1,5 @@
 import { ageMix } from './region-ages.js';
-import { acknowledgeHello, bondGreeting, finishFriendWalk, friendIds, inviteOnFoot, reunionWalk, tableCompanion, mealRoute, orderStop, atMealDoor } from './bond-greeting.js';
+import { acknowledgeHello, bondGreeting, finishFriendWalk, friendIds, inviteOnFoot, reunionWalk, tableCompanion, mealRoute, orderStop, atMealDoor, stepMealWait } from './bond-greeting.js';
 import { footShade } from './foot-shade.js';
 import { streamWalks, walkwayY } from './stream-walks.js';
 import { gate, parkArtist, songOffer, stepSong } from './step-song.js';
@@ -2015,6 +2015,7 @@ export function createNpcManager(
   const navAim = (a, x, z, visit, out) => { if (a._np || a._nq || navQ.length > 6) return false; a._nq = [x, z, a._g, visit, out]; navQ.push(a); void pumpNav(); return true; };
   const onFoot = (a,x,z,zebra) => coverAt(x,z) !== 3 && abs(heightAt(x,z)-a.y)<1.1 &&
     !coll.hits?.({x,z},.34) && (zebra || coll.kindAt(x,z,true) !== 1 && !coll.inTrafficLane?.(x,z,a.y));
+  const isShopOpen = shop => globalThis.__game?.interact?.isShopOpen?.(shop);
   function stopAhead(a,walk) {
     if (!walk.body || a._np || !a.ch?.p || a._arc || !canPauseForChat(a)) return;
     const nearby = globalThis.__game?.interact?.mealStops?.(a.x,a.z);
@@ -2046,7 +2047,7 @@ export function createNpcManager(
         let points = r.pts;
         if (meal) {
           const {walk, shop} = meal, life = ux?.life;
-          if (a._np || a._arc || life?.lastWalk !== walk || ux.hasMeeting || open || !atWalkingStop(0) ||
+          if (a._np || a._arc || life?.lastWalk !== walk || ux.hasMeeting || open || !atWalkingStop(0) || isShopOpen(shop) === false ||
               !tableCompanion(life,a,saved[walk.id]?.bond,Date.now(),effH(),st,coll)) continue;
           points = mealRoute(a,r,m.cellOf,(x,z,zebra) => onFoot(a,x,z,zebra));
           if (!points || hy(r.end[0]-shop.x,r.end[1]-shop.z)>3.5) continue;
@@ -2156,10 +2157,7 @@ export function createNpcManager(
       return finishCrossing(a, false);
     }
     const meal = a._np?.meal;
-    if (meal && a.vi === meal.turn) {
-      meal.arrived = true; meal.arrivedAt = Date.now();
-      a.wt = 6;
-    }
+    if (meal && a.vi === meal.turn) stepMealWait(a, meal, isShopOpen, true);
     if (a._np) { if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; a.xg = a._np.gates[ni] || 0; return; } return navDone(a, true); }
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
     availableWays.length = preferredWays.length = 0;
@@ -3181,6 +3179,7 @@ export function createNpcManager(
       // off every .25 s (signalPhaseState blinkOn), and a look on a green flash could pass with the light off the next frame; sampling
       // (now, .25 and .5 s on) still missed the flash that ends steady again at 10.5 s on no-arrow lights (src/traffic/index.js
       // signalFlash, tests/ped-walk-steady.mjs)
+      if (a._np?.meal?.waiting) stepMealWait(a, a._np.meal, isShopOpen);
       let leavingKerb = false;
       if (a.xg) a._crossWalk = true; else a._lrOn = a._red = 0;
       if (a.xg && !(a.wt >= .05) && !a.re?.hot) {

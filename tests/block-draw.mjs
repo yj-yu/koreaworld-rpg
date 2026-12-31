@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
-import { HIDDEN, probe, tables, tabulate, blockShader, createBlockDraw } from '../public/app-ext/block-draw.js';
+import fs from 'node:fs';
+import { HIDDEN, NUDGE, ORDER, probe, tables, tabulate, blockShader, createBlockDraw } from '../public/app-ext/block-draw.js';
 
 // Values that differ become tables, the rest of a declaration stays.
 {
@@ -75,6 +76,27 @@ run(2000); assert.ok(!draw.busy);
 assert.deepEqual(draw.pages.map(p => p.kind + p.items.length).sort(), ['frames6', 'glass3', 'stone3']);
 assert.ok(draw.pages.every(p => p.order.version > 0 && p.places.version > 0), 'tables go up even when the order never changes');
 assert.deepEqual(copied, [0, 1, 2]);
+// The blocks are drawn before the plain buildings they stand around, which are then not shaded behind them.
+// three sorts the opaque pass by draw order first, then by the age of the material, then by distance.
+{
+  const sorted = (a, b) => a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z;
+  const plain = { renderOrder: 0, material: { id: 1 }, z: 0 }; // an old material of the map tiles, right at the camera
+  for (const p of draw.pages) {
+    assert.equal(p.mesh.renderOrder, ORDER, p.kind);
+    assert.ok(sorted({ renderOrder: p.mesh.renderOrder, material: p.mesh.material, z: 900 }, plain) < 0, p.kind + ' comes before the map tiles');
+    assert.ok(sorted({ renderOrder: 0, material: p.mesh.material, z: 900 }, plain) > 0, p.kind + ' came after them without an order of its own');
+    // First in line, a block keeps the pixels where its depth equals that of a later draw: one step nearer, no slope.
+    const m = p.mesh.material;
+    assert.deepEqual([m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits], [true, 0, NUDGE], p.kind);
+  }
+  assert.ok(ORDER < 0 && ORDER > -1 && NUDGE === -1, 'before the map tiles, behind what asks to be first with -1 or less, and no nearer than one step');
+  // The kinds keep the order they had among themselves: one draw order, so the age of their materials decides.
+  assert.equal(new Set(draw.pages.map(p => p.mesh.renderOrder)).size, 1);
+  // Nothing of the map tiles asks for an earlier place: their pools take 0 or the order of their material.
+  const tiles = fs.readFileSync('src/streamer.js', 'utf8');
+  const orders = [...tiles.matchAll(/(?:renderOrder|userData\.ro)\s*[:=]\s*(-?[\d.]+)/g)].map(m => +m[1]);
+  assert.ok(orders.length >= 4 && Math.min(...orders) >= 0, 'draw orders of the map tiles: ' + orders);
+}
 const parts = blocks.flatMap(b => b.children);
 assert.ok(parts.every(o => o.layers.mask === 1 << HIDDEN), 'the models stay in the scene, unseen');
 assert.ok(ahead.children.every(o => o.layers.mask === 1), 'a model still too far away costs nothing');
@@ -143,6 +165,7 @@ blocks[2].visible = false; tick(); run(50);
 const white = draw.pages.find(p => p.kind === 'glass'), look = white.mesh.material; assert.notEqual(look, before);
 assert.equal(glass[2].layers.mask, 1, 'one out of view that has not changed yet waits on its own mesh');
 snow(glass[2], 3); blocks[2].visible = true; tick(); run(50); tick(); assert.notEqual(white.mesh.material, look); assert.equal(glass[2].layers.mask, 1 << HIDDEN);
+assert.ok(white.mesh.material.polygonOffsetUnits === NUDGE && white.mesh.renderOrder === ORDER, 'a repainted page keeps its place in line and in depth');
 { const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; white.mesh.material.onBeforeCompile(s); assert.deepEqual([...s.uniforms.uSnFoot.value.subarray(0, 3)], [1, 2, 3], 'each block keeps its own height for snow'); }
 
 // Models that left are skipped, and switching off gives everything back.

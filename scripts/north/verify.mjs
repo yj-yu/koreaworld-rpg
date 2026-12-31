@@ -43,6 +43,7 @@ import { raksan } from '../../public/app-ext/north-world.js';
 import { songo } from '../../public/app-ext/north-world.js';
 import { jongju } from '../../public/app-ext/north-world.js';
 import { restaurantRow } from '../../public/app-ext/north-world.js';
+import { phungdok } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
@@ -1546,6 +1547,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...songo,key:'songo'},
   {...jongju,key:'jongju'},
   {...restaurantRow,key:'restaurantRow'},
+  {...phungdok,key:'phungdok'},
   {...sinhung,key:'sinhung'},
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
@@ -5565,6 +5567,48 @@ for(const p of heritage) {
   }
 }
 
+// Phungdok-ri. Late loads cannot leave steps or rails behind.
+{
+  const {x,z}=phungdok,pos={x:-95068.7985,z:-199597.0254};
+  const name='KP Phungdok courts',game=globalThis.__game;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const hour of [10,15]){
+      displayHour=hour;
+      game.env=undefined;game.weather={mode:'clear'};
+      await local.prime(x,z,collider);
+      const update=k=>local.update(pos,new Map(),collider,()=>({k}));
+      update('summer');
+      const area=scene.getObjectByName(name),row=scene.getObjectByName('KP Phungdok cottages');
+      assert.ok(area&&row?.count===15);
+      const g=area.geometry,uv=g.attributes.color,green=uv.array.slice();
+      const active=g.drawRange.count;
+      update('autumn');
+      assert.ok(g.drawRange.count>active);
+      assert.notDeepEqual(uv.array,green);
+      game.weather={mode:'rain'};update('autumn');
+      const wet=g.drawRange.count;
+      assert.ok(wet<active);
+      game.weather={mode:'clear'};update('bare');
+      assert.ok(g.drawRange.count<wet);
+      displayHour=20;update('summer');
+      assert.equal(g.drawRange.count,wet);
+      assert.deepEqual(uv.array,green);
+      game.env={pinnedTod:'noon'};update('summer');
+      assert.equal(g.drawRange.count,active);
+      await local.prime(0,0,collider);
+      assert.ok(!row.parent&&!area.parent&&!scene.getObjectByName(name));
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
 // Tanchon station. Unload while the apron module is in flight, then
 // come back twice. The hall, plank crossing and stairs share one datum.
 {
@@ -6258,14 +6302,27 @@ assert.ok(!fleet.children.some(m=>m.visible));
     const farm=scene.getObjectByName(name),picker=scene.getObjectByName(worker);
     local.update({x:x+5,z:z-11},new Map(),collider,()=>({k:'autumn'}));
     assert.ok(farm&&picker.visible);
+    // The close view joins the frame queue after the field is ready.
+    // Queue a marker behind it so a failed build still fails this test.
+    await globalThis.__koopWork?.run((function*(){yield;})());
+    const elevator=scene.getObjectByName('KP Taehongdan elevator');
+    assert.ok(elevator?.parent===farm);
+    const roller=elevator.skeleton.bones.find(b=>b.name==='drive');
+    const spin=roller.rotation.z;
+    local.vehicles.frame(1100,{x:x+5,z:z-11});
+    assert.notEqual(roller.rotation.z,spin);
     assert.equal(farm.geometry.drawRange.start,0);
     displayHour=21;
     local.update({x,z},new Map(),collider,()=>({k:'autumn'}));
     assert.ok(!picker.visible);
     assert.equal(farm.geometry.drawRange.start,0);
+    const stopped=roller.rotation.z;
+    local.vehicles.frame(2700,{x,z});
+    assert.equal(roller.rotation.z,stopped);
     await local.prime(0,0,collider);
     assert.equal(farm.parent,null);
     assert.equal(picker.parent,null);
+    assert.ok(elevator.parent===null);
   }
   displayHour=saved;
 }

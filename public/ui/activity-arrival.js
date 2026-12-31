@@ -1,0 +1,186 @@
+// Loaded by the activity list and named walking arrivals. Use the city's
+// usual interaction scan and the existing HUD pin, including on touch.
+import { visitor, samePlayer } from '../lib/visitor.js';
+
+const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const valid = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
+const starts = new WeakMap();
+const failure = '순간이동에 실패했어요. 다시 시도해 주세요.';
+
+export function requestActivity(g) {
+  const { st } = g, key = {}, ctx = { G: () => g };
+  const same = samePlayer(ctx), here = visitor(ctx), metro = st.metro;
+  starts.set(st, key);
+  const latest = () => starts.get(st) === key && same();
+  // A jump already selected on a train may leave it. A trip begun while
+  // search was loading cancels the old request, even after coming back.
+  return { latest, ready: () => latest() && (metro ? st.metro === metro : here()) };
+}
+
+// A search result can be 40 m from the rack. Accept the matching map
+// destination only here, never a similarly named beach in another town.
+export function atLandmark(g, label, from, toXZ) {
+  const { st } = g;
+  if (st.mode !== 'walk' || st.tpFrom !== from || !valid(st.pos)) return;
+  const name = label.replace(/\s/g, '');
+  const p = /죽도(해변|해수욕장)/.test(name) ? ['surf', 37.9754, 128.7596]
+    : /아리힐스|병방치/.test(name) ? ['zip', 37.362101, 128.635701]
+    : /화천.*산천어/.test(name) ? ['icefish', 38.104986, 127.710461] : null;
+  if (!p) return;
+  const [x, z] = toXZ(p[1], p[2]);
+  if (distance({ x, z }, st.pos) <= 145) return arrive(g, p[0], label, st.pos);
+}
+
+export function arrive(g, id, name, at, shop) {
+  const { st } = g, origin = st.pos;
+  if (!valid(origin) || !valid(at) || distance(origin, at) > 81) return;
+  const context = { G: () => g }, same = samePlayer(context);
+  let owner = visitor(context), moving, entering = false, left = false;
+  const start = { x: origin.x, z: origin.z };
+  const alive = () => st.activityTrip === trip && owner() && st.mode === 'walk' &&
+    !st.home?.active && !g.interact?.inside && !g.traffic?.riding;
+  function clear() {
+    if (st.activityTrip === trip) st.activityTrip = null;
+    moving?.abort();
+  }
+  // Ground can arrive several frames before a regional activity. An
+  // early press explains the wait. It is never queued against a ticket.
+  const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham';
+  const entrance = !id || id === 'rides';
+  let until = !shop && id !== 'swim' && id !== 'naro' ? performance.now() + 15000 : 0;
+  // The previous offer disappears as soon as it is accepted. Its action
+  // still owns input while a payment or the local jump is in flight.
+  function pending() {
+    if (moving) {
+      if (alive() && !st.seat) return true;
+      clear();
+      return false;
+    }
+    if (entering) return trip.close();
+    if (entrance || shop || !trip.close()) return false;
+    const site = g.visit?.get?.(id);
+    return !!(site?.busy || site?.settling);
+  }
+  function preparing() {
+    if (pending()) return true;
+    if (!until || !trip.close() || performance.now() >= until || distance(st.pos, start) > 1) return false;
+    if (entrance) return true;
+    if (sight) return !g.scene?.userData?.sights?.destination?.(id);
+    const site = g.visit?.get(id);
+    return !site || site.on === false;
+  }
+  function waiting() {
+    if (!preparing()) { until = 0; return; }
+    return { kind: 'visit', quick: true, icon: '⌛', label: tr('현장 준비 중'), d: 0, r: 1, x: start.x, z: start.z,
+      run() { if (preparing()) g.toast?.(tr('장소를 불러오고 있어요. 동작이 뜨면 다시 눌러 주세요.')); } };
+  }
+  const trip = st.activityTrip = {
+    id, name, waypoint: null, preparing, pending,
+    // Leaving the arrival area gives back the regular on-site controls.
+    close: () => !moving && !left && alive() && !st.seat && distance(st.pos, start) < 24,
+    select(out) {
+      trip.waypoint = null;
+      if (!alive() || moving && st.seat) return clear();
+      if (moving || st.seat) return;
+      const away = distance(st.pos, start);
+      if (away >= 24) left = true;
+      if (away > 650) return clear();
+      if (id === 'naro') {
+        if (left) return clear();
+        if (typeof globalThis.__spaceGo !== 'function') return;
+        return { kind: 'visit', quick: true, x: start.x, z: start.z, d: 0, r: 1,
+          icon: '🚀', label: tr('나로호 타기'), async run() {
+            if (entering || !trip.close()) return;
+            const request = starts.get(st);
+            const current = () => starts.get(st) === request && trip.close();
+            entering = true;
+            try {
+              // Keep F and the retry button until the launch module takes over.
+              // A successful launch has no return value.
+              if (await globalThis.__spaceGo(current) !== false) clear();
+            } finally { entering = false; }
+          } };
+      }
+      if (entrance) {
+        // Only the selected park's actual boarding point or marked entrance.
+        // Ignore unrelated gates and never activate anything at a distance.
+        if (left) return clear();
+        const door = out.find(o => o.d <= o.r && (id === 'rides'
+          ? o.rideGate || o.kind === 'ride' : o.kind === 'visit'));
+        if (!door) return waiting();
+        until = 0;
+        if (id || !door.run) return door;
+        // Caves and museums have no visit ID. Their offer vanishes
+        // between accepting admission and the room taking over input.
+        return { ...door, async run(action) {
+          if (entering || !trip.close()) return;
+          entering = true;
+          try { return await door.run(action); }
+          finally { entering = false; }
+        } };
+      }
+      if (shop) {
+        // A step away restores the ordinary stacked-floor and companion controls.
+        if (away > .75) return clear();
+        const door = out.find(shop.matches);
+        if (door) return door;
+      }
+      const direct = !shop && out.find(o => o.quick && (!o.placeId || o.placeId === id) && o.d <= o.r);
+      if (direct && trip.close()) { until = 0; return direct; }
+      const dest = () => shop ? shop.entry() : id === 'swim' ? g.swim?.on ? null : { x: -3920, z: 4124, r: 2, label: tr('물가에서 수영 시작') }
+        : sight ? g.scene?.userData?.sights?.destination?.(id)
+        : g.visit?.get(id)?.destination?.();
+      const target = dest();
+      const d = valid(target) ? distance(st.pos, target) : Infinity;
+      // Keep the route for a player walking to the sign. Do not replace
+      // their normal actions if they choose a different direction.
+      // A picnic still needs a return route after looking for grass or
+      // collecting food. Leaving the approach still disables shortcuts.
+      if (left && !trip.picnicCounter && (!valid(target) || d > distance(start, target) + 12)) return clear();
+      const local = out.find(o => o.placeId === id && o.d <= o.r && (!target || o.label === target.label));
+      if (!local && !target) return waiting();
+      until = 0;
+      if (local) return local;
+      if (!valid(target) || distance(start, target) > 650) return;
+      if (target.walkOnly && d <= target.r) return clear();
+      if (d <= target.r) return !shop && out.find(o => o.d <= o.r && (o.label === target.label || o.placeId === id));
+      trip.waypoint = { x: target.x, z: target.z, kind: 'pin' };
+      if (target.walkOnly || !g.teleport || !target.label || d < 1) return;
+      // A newly packed mat gets a shortcut back to its rack. Taking a
+      // step leaves the marker and restores the normal spread action.
+      const packed = trip.picnicCounter?.packedAt;
+      const atMat = () => packed && packed === trip.picnicCounter?.packedAt && alive() && !st.seat && distance(st.pos, packed) < 1;
+      const canJump = () => packed ? !moving && atMat() : trip.close();
+      if (!canJump()) return;
+      // A press moves to the actual entrance. Payment and play still
+      // require the live action at the new location.
+      const shown = { x: target.x, z: target.z, label: target.label };
+      const label = packed ? tr('반납하러 가기') : tr('{action} 위치로 이동').replace('{action}', shown.label);
+      return { kind: 'visit', icon: '📍', label, x: target.x, z: target.z, d: 0, r: 1, low: -3,
+        async run() {
+          if (!canJump()) return;
+          const now = dest();
+          if (!valid(now) || distance(now, shown) > .5 || now.label !== shown.label) return;
+          moving = new AbortController();
+          try {
+            // Only this jump may replace tpFrom. A later trip must release
+            // the controls even while the old scenery is still loading.
+            const ok = await g.teleport(now.x, now.z, false, {
+              signal: moving.signal,
+              onMove() { if (same()) owner = visitor(context); },
+            });
+            if (ok === false && atMat()) { g.toast?.(tr(failure), true); return; }
+            if (ok === false || !alive() || st.seat || distance(st.pos, now) > 12) return clear();
+            if (id === 'swim') clear();
+            else if (!packed) arrive(g, id, name, now, shop);
+          } catch {
+            if (alive() && !st.seat) g.toast?.(tr(failure), true);
+            if (!atMat()) clear();
+          } finally { moving = null; }
+        },
+      };
+    },
+  };
+  return trip;
+}

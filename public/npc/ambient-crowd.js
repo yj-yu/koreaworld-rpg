@@ -796,6 +796,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     };
     o.x = x[i]; o.z = z[i]; o.y = y[i];
     o.walkBy = stride !== GAIT.RUN;
+    // Keep walking and avoiding props while the street is still loading.
+    o.yieldToPlayer = dist2 < 4 && E.canMeet?.(i) === false;
     o.alongX = ch[i].strideGain ? null : wx;
     o.alongZ = ch[i].strideGain ? null : wz;
     if (o.chain !== ch[i] || o.dir !== d[i]) o.route = null;
@@ -1982,7 +1984,8 @@ export function createAmbientCrowd(o) {
     return k;
   };
   const tctx = { tempC: undefined, hour: 12, rain: false, t: 0, umbrella: false };
-  const E0 = { tlook: tLookAs, tkid: b => /child/.test(kinds[sim.tail.tarch[b]]?.id || ''),
+  const E0 = { canMeet: i => sim.fade[i] >= .5 && W.canMeet?.(looks[i]) !== false,
+    tlook: tLookAs, tkid: b => /child/.test(kinds[sim.tail.tarch[b]]?.id || ''),
     adopt: (i, b) => { looks[i] = tlooks[b]; pers[i] = tpers[b]; sty[i] = styN[i] = tsty[b]; styT[i] = styClock + 1 + (i & 7) * .1; },
     toTail: (b, i) => { tlooks[b] = looks[i]; tpers[b] = pers[i]; tsty[b] = sty[i]; },
     look: (i, sd, old) => lookAs(i, sd, old, false), lookAdult: (i, sd, old) => lookAs(i, sd, old, true), escort: () => kidSolo, kidAt: i => /child/.test(kinds[sim.arch[i]]?.id || ''), phase: (p, dist, k, i, b) => stepOf(p, dist / snowK, i, b), age: i => pers[i]?.age ?? 35, pace: i => paceOf(sty[i]) * snowK * (umbOn && !umbSnow && styClock - umbT < 90 && caught(i) ? 1.22 : 1) };
@@ -2098,6 +2101,7 @@ export function createAmbientCrowd(o) {
     // low spec on or off: start again with the other number of people
     if (!!E.low !== lowOn) { lowOn = !!E.low; capN = min(N, lowOn ? AMB.lowPeople : N); sim.clear(); }
     if (lowOn) { E.tcap = tcap = min(tcap, AMB.lowTail); E.capN = capN; }
+    E.canMeet = E0.canMeet;
     E.tlook = E0.tlook; E.tkid = E0.tkid; E.adopt = E0.adopt; E.toTail = E0.toTail;
     E.look = E0.look; E.lookAdult = E0.lookAdult; E.escort = E0.escort; E.kidAt = E0.kidAt; E.phase = E0.phase; E.age = E0.age; E.pace = E0.pace; E.seen = seenAt; E.open = openAt; E.hidden = hiddenAt;
     snowK = E.snowK > .5 && E.snowK <= 1 ? E.snowK : 1; umbSnow = globalThis.__game?.weather?.mode === 'snow';

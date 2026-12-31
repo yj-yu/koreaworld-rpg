@@ -7,7 +7,8 @@ const read = f => readFileSync(new URL('../public/npc/' + f, import.meta.url), '
 const npc = read('npc.js');
 const body = npc.match(/function Citizen\(\) \{([\s\S]*?)\n\}/)?.[1];
 assert.ok(body, 'Citizen() in npc.js');
-const listed = new Set([...body.matchAll(/this\.([\w$]+) = undefined;/g)].map(m => m[1]));
+// Meeting state has a null sentinel even before the first encounter.
+const listed = new Set([...body.matchAll(/this\.([\w$]+) = (?:undefined|null);/g)].map(m => m[1]));
 assert.ok(listed.size > 200, `Citizen lists ${listed.size} fields`);
 assert.match(npc, /Object\.assign\(new Citizen\(\), \{ arch, hs0,/, 'mkA builds on Citizen');
 const missing = [];

@@ -58,7 +58,8 @@ try {
   globalThis.fetch = async url => Response.json(String(url).endsWith('school-zones.json') ? zones : {});
   globalThis.setInterval = (fn, ms) => { assert.equal(ms, 1000); timer.resolve(fn); };
   const { start } = await import('../public/home/famout.js');
-  start({ manifest, npc: N });
+  const game = { manifest, npc: N };
+  start(game);
   const tick = await timer.promise;
   const visit = (n, keep = []) => {
     localStorage['seoulworld-rpg.body.v1'] = JSON.stringify({ by: Object.fromEntries(keep.map(k => [k.uuid, {}])) });
@@ -112,6 +113,34 @@ try {
   visit(student);
   assert.deepEqual(N.citizens, members);
   assert.equal(requests, 4);
+
+  // Staying in the room across school hours should update it only on a
+  // change of occupancy, using exactly the same child as on the street.
+  const pupil = child(), plan = pupil.plan;
+  pupil.plan = [[0,8,'home_rest','home'],[8,18,'school','work'],[18,24,'dinner_local','home']];
+  const indoors = [];
+  game.st = {pos:{x,z}};
+  game.home = {room:{},syncFamily(n,people) {
+    assert.equal(n,student);
+    indoors.push(people.includes(pupil));
+  }};
+  N.ready = true;
+  const at = h => { N.simH = h; tick(); };
+  at(10); at(10); at(19); at(19);
+  assert.deepEqual(indoors,[false,true]);
+  assert.ok(N.hide.has(pupil.uuid));
+  game.home.room.visit = {};
+  at(10);
+  assert.deepEqual(indoors,[false,true],'a visit must not populate another home');
+  game.home.room.visit = null;
+  at(10);
+  assert.deepEqual(indoors,[false,true,false]);
+  assert.ok(!N.hide.has(pupil.uuid));
+  assert.equal(requests,4,'no new household or school lookup');
+  pupil.plan = plan;
+  delete game.st;
+  delete game.home;
+  console.log('[PASS] Family changes when the child comes home or leaves, no changes in a visited home');
 
   // Leaving while the parent remains saved must still build their family.
   visit(single);

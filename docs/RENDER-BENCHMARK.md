@@ -34,6 +34,20 @@ triangles와 effects는 게임의 시간 진행을 멈추고 같은 카메라로
 - GPU 시간은 WebGL 2 타이머 쿼리로 비동기 수집한다. live는 주 장면 그리기부터 후처리까지, 나머지는 직접 렌더링 구간을 잰다. 대기와 중첩 작업이 들어갈 수 있어 CPU 시간과 더하거나 역수로 FPS를 구하면 안 된다. 지원하지 않는 환경에서는 GPU 열이 비어 있다. 타이머 불연속이 발생하면 진행 중인 측정을 버리므로 gpuSamples도 확인한다. pollMs는 이전 결과를 확인하는 데 쓴 주 스레드 시간이다.
 - 짧은 실행의 꼬리 지연값은 표본 수에 민감하다. 실제 한도 변경 전에는 여러 기기에서 긴 회차를 반복하고, 발열과 메모리 압박 여부를 별도로 확인한다. 이 명령은 기존 성능 목표, CI 검사, 화질 등급을 변경하지 않는다.
 
+## 가려질 픽셀 세기
+
+`node scripts/shade-count.mjs`는 한 장소에서 재질마다 칠한 픽셀과 그중 화면에 남는 픽셀을 센다. 게임이 그리는 순서대로, 깊이 시험을 통과한 조각마다 스텐실 값을 1씩 올려서 세므로 어떤 GPU에서도 같은 값이 나온다.
+
+```sh
+npm run build
+node scripts/shade-count.mjs --place gangnam
+node scripts/shade-count.mjs --place gangnam --order "gangnam-blocks=0"
+```
+
+- shaded는 화면 대비 칠한 양, visible은 그중 끝까지 보이는 양, hidden은 칠하고 나서 가려진 양이다. hidden이 큰 재질은 자신을 가리는 것보다 먼저 그려진다.
+- `--order "이름=순서"`는 이름이 그렇게 시작하는 메시의 그리기 순서를 바꿔서 센다. 게임 파일은 그대로다.
+- 이 수는 시간이 아니다. 조각 하나의 비용은 재질마다 다르고, 알파 시험으로 버려진 조각은 세지 않는다. 순서를 바꾸기 전에 실제 GPU에서 프레임 시간을 번갈아 재서 확인한다.
+
 ## Android 실기기
 
 Node 22, JDK 21, Gradle 8.14.3, Android SDK 36과 platform-tools가 필요하다. 저장소에서 먼저 `npm ci`를 실행한다. 원격 예약에는 [Android CLI](https://developer.android.com/tools/agents/android-cli)도 설치한다. Google 계정이나 프로젝트 ID를 저장소에 기록하지 않는다.

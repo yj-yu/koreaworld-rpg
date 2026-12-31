@@ -28,7 +28,7 @@ const toasts = [], wallet = { stats: () => ({ won: 1e5 }), addWon() {} };
 let gu = '마포구';
 let worker = null;
 let wxNow = { mode: 'clear' };
-const openPanel = (sido = null, keys = new Set(), scene = new THREE.Scene(), {root, coll} = {}) => createCityInteract({ THREE, st, keys, coll, camera: new THREE.PerspectiveCamera(), scene, velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => worker, toast: t => toasts.push(t), toLL: () => [37.5, 127], guAt: () => gu, quests: async () => wallet, traffic: () => ({ agents: [], regional: !!sido }), streamer: { root, nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }), weather: () => wxNow });
+const openPanel = (sido = null, keys = new Set(), scene = new THREE.Scene(), {root, coll, camera = new THREE.PerspectiveCamera()} = {}) => createCityInteract({ THREE, st, keys, coll, camera, scene, toXZ: () => [1e5, 1e5], velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => worker, toast: t => toasts.push(t), toLL: () => [37.5, 127], guAt: () => gu, quests: async () => wallet, traffic: () => ({ agents: [], regional: !!sido }), streamer: { root, nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }), weather: () => wxNow });
 const keys = new Set(), scene0 = new THREE.Scene(), ci = await openPanel(null, keys, scene0);
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
 // A paid row selects an item. Only the footer button commits the purchase.
@@ -326,7 +326,9 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   globalThis.localStorage = { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) };
   globalThis.ResizeObserver = class { observe() {} };
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
-  globalThis.setTimeout = f => queueMicrotask(f);
+  // With no rendered frames the doorway timer passes true to complete the walk.
+  const fastTimer = (f, ms, ...args) => queueMicrotask(() => f(...args));
+  globalThis.setTimeout = fastTimer;
   Date.now = () => Date.UTC(2026,11,16,5);
   const c = { kind: 'shop', sk: 'food', name: '와플샵', x: 0, z: 0, cat: 0, icon: '🍚' };
   // Entering waits for modules and a fade. A later possession or warp takes precedence.
@@ -339,7 +341,75 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     assert.ok(!ci.inside && st.pos.x === (swap ? 0 : 45), swap ? 'stale shop after possession' : 'stale shop after warp');
     st.pos.x = 0; worker = priorWorker;
   }
+  // A sudden step cancels the approach even within the shop's seven-metre entry range.
+  const interrupted = ci.run(c);
+  st.pos.x = 3; st.seat(1 / 60);
+  await interrupted;
+  assert.ok(!ci.inside && st.pos.x === 3, 'stale shop after interrupted approach');
+  st.pos.x = 0;
+  // Same entrance on the pavement, two different views through the glass.
+  {
+    const camera = new THREE.PerspectiveCamera(), scene = new THREE.Scene();
+    const shop = await openPanel(null, new Set(), scene, { camera });
+    const G = globalThis.__game;
+    G.renderer = { isWebGLRenderer: true, clearDepth() {}, render() {} };
+    for (const floorY of [4.2, undefined]) {
+      const level = floorY ?? 0;
+      await shop.run({ ...c, floorY });
+      assert.ok(shop.inside);
+      st.seat(1 / 60);
+      assert.equal(st.pos.y, level);
+      camera.position.copy(st.pos); camera.position.y += 1.6;
+      const here = camera.position.clone();
+      st.window(true);
+      assert.equal(camera.position.y, level + 1.6);
+      scene.userData.outlook.toRoom();
+      assert.ok(camera.position.equals(here));
+      shop.exitRoom();
+      assert.equal(st.pos.y, 0);
+      assert.equal(scene.userData.outlook, null);
+    }
+    delete G.renderer;
+  }
   const { recentSpend } = await import('../public/lib/spend-log.js');
+  // Approach a real chair with A still down (the phone stick sets the
+  // same key). A second E before the next offer must not stand us up.
+  {
+    await ci.run(c);
+    const tick = () => { st.seat(1 / 30); ci.update(1 / 30); };
+    for (let i = 0; i < 30; ++i) tick();
+    keys.add('KeyA');
+    for (let i = 0; i < 75 && ci.current?.kind !== 'seat'; ++i) tick();
+    const chair = ci.current;
+    assert.equal(chair?.kind, 'seat');
+    ci.use();
+    st.seat(1 / 30);
+    assert.equal(st.seat.netPose()?.sit, chair.seatHeight, 'carried movement keeps the chair');
+    ci.use();
+    assert.ok(st.seat.netPose(), 'retry before the first seated scan');
+    for (let i = 0; i < 7; ++i) tick();
+    assert.equal(ci.current?.label, J.t.seatOrder);
+    ci.use();
+    assert.ok(ci.open, 'the next offer opens the menu');
+    ci.close(); ci.update(.2);
+    keys.clear(); st.seat(1 / 30);
+    assert.ok(st.seat.netPose(), 'releasing the stick keeps the chair');
+    keys.add('KeyA'); st.seat(1 / 30);
+    assert.equal(st.seat.netPose(), null, 'pressing the same direction again stands up');
+    assert.equal(ci.current, null, 'no stale ordering prompt after standing');
+    ci.run(chair); st.seat(1 / 30);
+    assert.ok(st.seat.netPose());
+    keys.add('ArrowUp'); st.seat(1 / 30);
+    assert.equal(st.seat.netPose(), null, 'another direction works while A is still held');
+    keys.clear();
+    ci.run(chair); tick();
+    const original = worker;
+    worker = { life: { n: { uuid: 'next-visitor', age: 30 } } };
+    ci.use();
+    assert.ok(!ci.open && !st.seat.netPose(), 'a different visitor cannot open the prior order');
+    worker = original;
+    ci.exitRoom();
+  }
   for (const counter of [false, true]) {
     await ci.run(c);
     assert.ok(ci.inside);
@@ -376,12 +446,33 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   let savedSeat, serve;
   G.life = { state: {}, save() { savedSeat = JSON.stringify(this.state); } };
   worker = { life: { n: { uuid: 'visitor', age: 28 } }, ready: true, pool: () => [{ uuid: 'counter', age: 28 }] };
+  // A visit can still be cancelled while the renderer prepares the room.
+  {
+    const walk = worker.life.lastWalk = { id: 'peer' };
+    const peer = { uuid: walk.id, age: 33, displayName: '동행' };
+    worker.takeCompanion = (shop, preview, admission) => {
+      if (walk.entered || shop !== c) return;
+      if (!preview && admission?.walk === walk) walk.entered = true;
+      return peer;
+    };
+    let compiles = 0;
+    G.renderer = { isWebGLRenderer: true, compile() { if (++compiles === 1) ci.beforeBody(); } };
+    await ci.run(c);
+    assert.ok(compiles && !ci.inside && !worker.guestOnly);
+    assert.ok(!walk.entered, 'a cancelled visit must leave the walk available');
+    delete G.renderer;
+    await ci.run(c);
+    assert.ok(ci.inside && walk.entered && ci.people().list.some(r => r[3] === 'company'));
+    ci.exitRoom();
+    delete worker.takeCompanion;
+    delete worker.life.lastWalk;
+  }
   for (const receive of [false, true]) {
     await ci.run(cafe);
     const [ox, y, oz] = ci.people().o;
     ci.run({ kind: 'seat', x: ox + sx, z: oz + sz, yaw, y, seatHeight });
     await ci.run({ ...cafe, inRoom: true });
-    globalThis.setTimeout = (f, ms) => ms === 1500 ? (serve = f) : queueMicrotask(f);
+    globalThis.setTimeout = (f, ms, ...args) => ms === 1500 ? (serve = () => f(...args)) : fastTimer(f, ms, ...args);
     await pay(all('ci-row')[0]);
     assert.deepEqual(paid.splice(0), [-3500]); assert.equal(savedSeat, undefined);
     if (!receive) { keys.add('KeyW'); st.seat(1 / 60); keys.clear(); }
@@ -401,7 +492,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   assert.equal(toasts.at(-1), J.t.oldSeatLeft);
   ci.exitRoom();
   // 후불 식당에서 받았으면 나갈 때 기억한다. 다시 들어가 먼저 스친 옆자리 문구에 묶이지 않아야 한다.
-  globalThis.setTimeout = f => queueMicrotask(f);
+  globalThis.setTimeout = fastTimer;
   await ci.run(c);
   const [ox, y, oz] = ci.people().o;
   ci.run({ kind: 'seat', x: ox - 3.25, z: oz + 4.1, yaw: Math.PI, y, seatHeight: .47 });

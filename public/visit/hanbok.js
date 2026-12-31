@@ -7,6 +7,7 @@
 import { defer, pause } from './pause.js';
 import * as R from './hanbok-core.js';
 import { current } from '../god/body.js';
+import { samePlayer, visitor } from '../lib/visitor.js';
 
 // x, z on the wall line in map metres and the way the shop faces (0: south, turning to the east)
 export const SHOPS = [
@@ -31,6 +32,24 @@ export function create(K) {
   // from the shop's own metres (x to the right hand of somebody who looks at it, z out of the wall) to the map
   const W = (s, x, z) => [s.x + cos(s.yaw) * x + sin(s.yaw) * z, s.z - sin(s.yaw) * x + cos(s.yaw) * z];
   const own = (s, x, z) => { const a = x - s.x, b = z - s.z; return [cos(s.yaw) * a - sin(s.yaw) * b, sin(s.yaw) * a + cos(s.yaw) * b]; };
+  // Only guide to the first hanger or card from afar. At the shop the app
+  // must follow the same choice as a visitor walking along the rail.
+  const here = s => { const p = G().st.pos; return own(s, p.x, p.z); };
+  function hangerAt(a, b, mine) {
+    if (b < -.3 || b > 2.4 || abs(a) > 3) return -1;
+    let best = -1, bd = .9;
+    R.SETS.forEach((q, i) => { const d = abs(FIRST + PITCH * i - a); if (q.sex === mine && d < bd) { bd = d; best = i; } });
+    return hypot(bd, b - OUT) <= 1.6 ? best : -1;
+  }
+  function cardAt(a, b) {
+    const n = min(2, max(0, Math.round((a - COUNTER) / .27 + 1)));
+    const dx = abs(a - COUNTER - CARDS[n]);
+    return b >= -.3 && dx < 1 && hypot(dx, b - .66) <= 1.5 ? n : -1;
+  }
+  const priceLabel = (n, set) => {
+    const h = R.HOURS[n];
+    return L(h ? '{h}시간 빌리기, {n}원' : '문 닫을 때까지 빌리기, {n}원', { h, n: won(R.price(h, set)) });
+  };
 
   // ---- the writing: sign, price board, three cards
   const CW = 1024, CH = 512, uv = (x, y, w, h) => [x / CW, 1 - (y + h) / CH, (x + w) / CW, 1 - y / CH];
@@ -100,18 +119,45 @@ export function create(K) {
   function putBack(say) { if (!held) return; hang(held.shop, held.i, true); K.drop(held.mesh); G().hands?.carry(null); held = null; if (say) K.say(say); }
 
   const reach = (s, x, y, z, more) => { const [X, Z] = W(s, x, z), [a, b] = W(s, x, z + .62), h = G().hands; return h ? h.do('use_at', { x: X, y, z: Z }, { stand: { x: a, z: b }, facing: { x: X, z: Z }, hand: 'pinch', palm: [-.6, -.3, .2], hold: .35, ...more }) : Promise.resolve(true); };
-  const one = f => async () => { if (busy) return; busy = true; try { await f(); } catch (e) { console.warn('[hanbok]', e); } busy = false; };
+  // A prompt can survive the end of a hand motion. Spend all copies
+  // together, including the return slip, before the next prompt arrives.
+  let revision = 0;
+  const one = f => {
+    const came = visitor(K), stamp = revision;
+    const present = () => !dead && came() && K.onFoot();
+    return async () => {
+      if (busy || stamp !== revision || !present()) return;
+      busy = true;
+      revision++;
+      try { await f(present); } catch (e) { console.warn('[hanbok]', e); }
+      finally { busy = false; }
+    };
+  };
 
-  const take = (s, i) => one(async () => {
-    const set = R.SETS[i]; if (held) putBack(); let got = false;
-    const ok = await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, { touch: () => { if (dead) return; got = true; hang(s, i, false); cue('switch', .12); } }); if (!ok && !got || dead) return;
-    const size = me()?.height || 1.68; held = { shop: s, i, set, mesh: bundle(set), high: size * .60 }; carryStep(); G().hands?.carry('carry_thing', { arg: { two: true, wide: .165 } });
+  const take = (s, i) => one(async present => {
+    const available = () => present() && !held && s.open && R.isOpen(K.hour()) && hangerAt(...here(s), sex()) === i;
+    if (!available()) return;
+    const set = R.SETS[i], owner = samePlayer(K);
+    let got = false;
+    const ok = await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, { touch: () => { if (dead) return; got = true; hang(s, i, false); cue('switch', .12); } }); if ((!ok && !got) || !available()) { if (got && !dead) hang(s, i, true); return; }
+    const size = me()?.height || 1.68; held = { shop: s, i, set, owner, mesh: bundle(set), high: size * .60 }; carryStep(); G().hands?.carry('carry_thing', { arg: { two: true, wide: .165 } });
     K.say('{name}. 옆 계산대에서 시간을 고르세요', { name: L(set.name) }); greet('색이 참 고와요. 시간은 여기서 고르시면 돼요.', 'nod');
   });
-  const hangUp = s => one(async () => { const { i } = held; await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, {}); putBack(); });
-  const rent = (s, n) => one(async () => {
-    const hours = R.HOURS[n], { set } = held, cost = R.price(hours, set); let got = false; const ok = await reach(s, COUNTER + CARDS[n], s.cy, .69, { hand: 'point', hold: .3, touch: () => { got = true; } }); if (!ok && !got || dead || !held) return;
-    if (!await K.pay(cost)) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
+  const hangUp = s => one(async present => {
+    if (!held || held.shop !== s || !held.owner()) return;
+    const { i } = held, [x, z] = here(s);
+    if (hypot(x - FIRST - PITCH * i, z - OUT) > 1.3) return;
+    await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, {});
+    if (present()) putBack();
+  });
+  const rent = (s, n, item) => one(async present => {
+    const offered = () => present() && s.open && R.isOpen(K.hour()) &&
+      held === item && item.shop === s && item.owner() && item.set.sex === sex() && cardAt(...here(s)) === n;
+    if (!offered()) return;
+    const hours = R.HOURS[n], { set } = item, cost = R.price(hours, set); let got = false;
+    const ok = await reach(s, COUNTER + CARDS[n], s.cy, .69, { hand: 'point', hold: .3, touch: () => { got = true; } });
+    if (!ok && !got || !offered()) return;
+    if (!await K.pay(cost, offered)) { if (!offered()) return; cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
     cue('card_pay', .5); const i = held.i; held.mesh.visible = false; G().hands?.carry(null); K.drop(held.mesh); hang(held.shop, i, false); const shop = held.shop; held = null; defer(K.signal, 60000, active => active && hang(shop, i, true));          // the next one is hung up after a while
     R.rent(K.kept, { set: set.id, hours, h: K.hour(), sex: sex(), body: current(), now: Date.now() }); K.save(); was = set.id; told = false; K.say('{n}원을 냈어요. 옷을 갈아입는 중이에요', { n: won(cost) });
     changed(set);          // not waited for: the counter answers again at once
@@ -122,9 +168,16 @@ export function create(K) {
     greet(set.sex === 'f' ? '어머, 정말 잘 어울리세요! 궁에서 사진 많이 찍으세요.' : '맵시가 좋으시네요! 궁에서 사진 많이 찍으세요.', 'clap'); K.reward(20); G().hands?.react('sleeve', { seconds: 2.4 });
   }
   const dressed = () => /jeogori|durumagi/.test((me()?.wear || []).map(w => w.name).join(' '));
-  const giveBack = s => one(async () => {
-    let got = false; const ok = await reach(s, COUNTER, s.cy - .1, .60, { hand: 'flat', palm: [0, -1, 0], touch: () => { got = true; cue('switch', .2); } }); if (!ok && !got || dead) return;
-    R.giveBack(K.kept); K.save(); was = null; K.say('한복을 돌려주고 내 옷으로 갈아입었어요'); greet('고맙습니다. 또 오세요!', 'greet_bow'); K.reward(5);
+  const giveBack = s => one(async present => {
+    const set = wearing();
+    const valid = () => {
+      const [x, z] = here(s);
+      return present() && set && wearing() === set && hypot(x - COUNTER, z - (s.open ? .66 : .3)) <= (s.open ? 1.6 : 1.7);
+    };
+    if (!valid()) return;
+    let got = false; const ok = await reach(s, COUNTER, s.cy - .1, .60, { hand: 'flat', palm: [0, -1, 0], touch: () => { got = true; cue('switch', .2); } });
+    if ((!ok && !got) || !valid() || !R.giveBack(K.kept)) return;
+    K.save(); was = null; K.say('한복을 돌려주고 내 옷으로 갈아입었어요'); greet('고맙습니다. 또 오세요!', 'greet_bow'); K.reward(5);
   });
 
   // ---- the assistant
@@ -137,17 +190,34 @@ export function create(K) {
 
   let close = shops[0], away = 1e9;
   return {
+    destination() {
+      const s = held?.shop || close;
+      if (dead || busy || !s.mesh || s.open == null) return null;
+      const at = (a, b, label) => {
+        const [x, z] = W(s, a, b);
+        return { x, z, r: .75, label };
+      };
+      if (wearing()) return at(COUNTER, 1.28, L(s.open ? '한복 돌려주기' : '반납함에 한복 돌려주기'));
+      if (!s.open) return at(0, .85, L('한복대여: 아침 9시에 문을 열어요'));
+      const [a, b] = here(s);
+      if (held) {
+        const n = max(0, cardAt(a, b));
+        return at(COUNTER + CARDS[n], 1.31, priceLabel(n, held.set));
+      }
+      const mine = sex(), nearby = hangerAt(a, b, mine), i = nearby < 0 ? R.SETS.findIndex(q => q.sex === mine) : nearby;
+      return i < 0 ? null : at(FIRST + PITCH * i, OUT + .68, L('{name} 꺼내기', { name: L(R.SETS[i].name) }));
+    },
     get wearing() { return wearing(); }, get held() { return held?.set.id || null; }, shops,
     near(x, z, out) {
       const s = close; if (away > 9 || !s.mesh || busy || !K.onFoot()) return; const [a, b] = own(s, x, z); if (b < -.3 || b > 2.4 || abs(a) > 3) return;
       const push = (key, X, Z, r, icon, label, run) => { const [px, pz] = W(s, X, Z); out.push({ kind: 'visit', s: key, x: px, z: pz, d: hypot(px - x, pz - z), r, low: -1, icon, label, run }); }, on = wearing();
       if (!s.open) { if (on) push(s.counter, COUNTER, .3, 1.7, '🧺', L('반납함에 한복 돌려주기'), giveBack(s)); else push(s.sign, 0, .1, 2, '🌙', L('한복대여: 아침 9시에 문을 열어요'), () => K.say('영업 시간은 9시부터 20시까지예요')); return; }
       if (held) {
-        const n = min(2, max(0, Math.round((a - COUNTER) / .27 + 1))); if (abs(a - COUNTER) < 1) push(s.cards[n], COUNTER + CARDS[n], .66, 1.5, '💳', L(R.HOURS[n] ? '{h}시간 빌리기, {n}원' : '문 닫을 때까지 빌리기, {n}원').replace('{h}', R.HOURS[n]).replace('{n}', won(R.price(R.HOURS[n], held.set))), rent(s, n));
+        const n = cardAt(a, b); if (n >= 0) push(s.cards[n], COUNTER + CARDS[n], .66, 1.5, '💳', priceLabel(n, held.set), rent(s, n, held));
         else if (held.shop === s) push(s.keys[held.i], FIRST + PITCH * held.i, OUT, 1.3, '↩️', L('도로 걸어 두기'), hangUp(s)); return;
       }
       if (on && abs(a - COUNTER) < 1) return push(s.counter, COUNTER, .66, 1.6, '🧺', L('한복 돌려주기'), giveBack(s));
-      let best = -1, bd = .9; const mine = sex(); R.SETS.forEach((q, i) => { const d = abs(FIRST + PITCH * i - a); if (q.sex === mine && d < bd) { bd = d; best = i; } });
+      const best = hangerAt(a, b, sex());
       if (best >= 0) push(s.keys[best], FIRST + PITCH * best, OUT, 1.6, best > 4 ? '🎩' : '👗', L('{name} 꺼내기').replace('{name}', L(R.SETS[best].name)), take(s, best));
     },
     step(dt) {
@@ -156,7 +226,8 @@ export function create(K) {
       const A = staff?.A; if (A) { const dx = P.x - A.x, dz = P.z - A.z, d = hypot(dx, dz), to = d < 6 ? atan2(dx, dz) : staff.shop.yaw, w = atan2(sin(to - A.yaw), cos(to - A.yaw)); A.yaw += max(-2 * dt, min(2 * dt, w)); A.step(dt); if (A.el) talk?.bubble(A, dt); if (!staff.hi && d < 3.6 && !wearing()) { staff.hi = true; greet('어서 오세요! 마음에 드는 한복을 꺼내 보세요.', 'greet_bow'); } }
       if ((tick += dt) < .5) return; tick = 0; const h = K.hour(), open = R.isOpen(h); glow.value = h > 17.2 || h < 7.4 ? open ? 1 : .35 : 0;
       away = 1e9; for (const s of shops) { const d = hypot(s.x - P.x, s.z - P.z); if (d < away) { away = d; close = s; } if (s.mesh) { s.mesh.visible = d < FAR; tidy(s, open); } else if (d < FAR && !s.wait && !shops.some(q => q.wait) && g.streamer?.collider?.roadReady?.(s.x, s.z, 12) !== false) build(s).catch(e => { console.warn('[hanbok]', e); }); }
-      if (close.mesh) attend(close, away); if (held && !close.open) putBack();
+      if (close.mesh) attend(close, away);
+      if (held && (!close.open || !held.owner() || held.set.sex !== sex())) putBack();
       const on = wearing(); if (!on && was) { R.settle(K.kept, current()); K.say('빌린 시간이 끝나 한복을 돌려주었어요'); } was = on?.id || null;
       if (on && !told && K.kept.on - Date.now() < 6e5) { told = true; K.say('한복을 돌려줄 시간이 10분 남았어요'); }
     },

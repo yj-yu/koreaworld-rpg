@@ -22,8 +22,9 @@ export function applyShopRooms({ shop, ui }) {
 
   // Derivatives always run across an entire pixel quad. Bound the mip footprint
   // before applying the wrapped UVs. The 6 px repeated border guards every cell.
-  // Three components of the existing colour attribute encode the start bay and two
-  // 20-bit words. Keep conventional positive tints usable until signage arrives.
+  // Red carries either the legacy starting bay or the exact shop states
+  // read from the vertex. Green and blue still carry the two 20-bit words.
+  // Conventional positive tints remain usable until signage arrives.
   // Approximate a shallow reveal with the existing frame and glass masks.
   // A parallax warp that vanishes at the borders avoids stretching a strip
   // of wall at oblique angles. Keep its slope positive and adjust the mip
@@ -44,8 +45,8 @@ export function applyShopRooms({ shop, ui }) {
     float h5=t45Sample(shCl.x,shCl.y,19),h8=t45Sample(shCl.x,shCl.y,31);
     int kind=0;
     #ifdef USE_COLOR
-    if(vColor.r<-.5){
-    int k=shCl.y+int(round(vColor.r))+1;
+    if(vShopState!=0||vColor.r<-.5){
+    int k=shCl.y-(vShopState!=0?((vShopState>>20)&1023):-int(round(vColor.r))-1);
     if(k>=0&&k<10)kind=(int(round(k<5?vColor.g:vColor.b))>>((k%5)*4))&15;
     }
     #endif
@@ -55,6 +56,8 @@ export function applyShopRooms({ shop, ui }) {
     // Convenience stores (14) look like small supermarkets (3), but hardly ever close.
     bool allNight=kind==14;
     if(allNight){kind=3;shOcc=1.;}
+    int shTradeNow=shTrade(shCl.y);
+    if(shTradeNow!=0)shOcc=shTradeNow==2?1.:0.;
     // Tenant unknown: a rough mix of what Seoul street floors hold (estimate: food and cafes,
     // shops, clinics and offices, then lobbies), not one lobby repeated down the street.
     // Step through the list along the wall, so shops next to each other never match.
@@ -123,6 +126,7 @@ export function applyShopRooms({ shop, ui }) {
     // midnight (estimate). uWindowRates.w falls from .93 at 20:00 to .78 at 23:00.
     float shut=mix(.22,.05,S(.80,.92,uWindowRates.w));
     float closed=allNight?0.:uNight>.85?max(1.-shOcc,step(h7,shut)):step(h7,.05);
+    if(shTradeNow!=0)closed=1.-shOcc;
     shLedOn=1.-closed*.96;
     vec3 eye=normalize(cameraPosition-vShW);
     float nz=clamp(dot(sN0,eye),0.,1.),face=1.-nz;
@@ -476,7 +480,8 @@ export function applyShopRooms({ shop, ui }) {
   float bs=uNight>.85?mix(.22,.05,S(.80,.92,uWindowRates.w)):.05;
   vec3 back=vec3(0.);
   for(int k=-1;k<2;k++){
-  if(r11Lit(bc.x,bc.y+k,bc.z,2)<.5||t45Sample(bc.x,bc.y+k,29)<=bs)continue;
+  int state=shTrade(bc.y+k);
+  if(state==1||(state==0&&(r11Lit(bc.x,bc.y+k,bc.z,2)<.5||t45Sample(bc.x,bc.y+k,29)<=bs)))continue;
   float ct=t45Sample(bc.x,bc.y+k,31),far=k==0?0.:(k>0?1.-bx:bx)*bw;
   back+=(ct<.38?vec3(1.,.77,.53):ct<.70?vec3(1.,.91,.77):vec3(.88,.94,1.))*exp(-.85*far-.12*far*far);
   }

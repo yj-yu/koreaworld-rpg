@@ -324,7 +324,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       if (write) page.held = write;
       copied = cam.userData?.shellCopy;
     } else P = planes(cam, I4);
+    // Keep one entry per remaining range before splitting a visible
+    // patch. Otherwise the last tile on a busy page can disappear.
+    let limit = MAXD - page.ranges.size;
     for (const r of page.ranges) {
+      limit++;
       // When a page grows between copies, draw only ranges that were
       // missing from the restored depth. The far sun still sees all of them.
       if (!r.ok || !r.vis.visible || shadow && (!r.cast || copied && r.saved === copied)) continue;
@@ -332,11 +336,23 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       if (write) r.saved = write.frame;
       const hide = horizon && !shadow && cam.userData?.main;
       const F = r.runs, bands = r.bands;
-      if (!F || k > MAXD - F.length / 8) { S[k] = r.is * 4; C[k++] = bands ? bands.near : r.ni; }
-      else for (let inside = runsInside(r, P), o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if ((inside || inBox(P, F, o)) && !(hide && horizon.shellRun(r, o))) {
+      if (!F || F.length !== r.firsts.length || k > limit - (bands ? bands.cap : F.length / 8)) { S[k] = r.is * 4; C[k++] = bands ? bands.near : r.ni; }
+      else for (let inside = runsInside(r, P), o = 0, U = r.firsts, at = -1e9, end = -1e9, next = bands?.start ?? -1; o < F.length; o += 8) {
+        // A full survey tests the whole square first. Draw its one far
+        // range or visit its close cells, never both.
+        const group = o === next;
+        if (group) next += bands.stride;
+        if ((!inside && !inBox(P, F, o)) || (hide && horizon.shellRun(r, o))) {
+          if (group) o = next - 8;
+          continue;
+        }
         let start = U[o + 3], count = U[o + 7];
         if (bands && bands.far[o / 4 + 1] && farPatch(bands, F, o, cam)) {
           start = bands.far[o / 4]; count = bands.far[o / 4 + 1];
+          if (group) o = next - 8;
+        } else if (group) {
+          if ((hide && horizon.walls !== 0) || (!inside && !inBox(P, F, o + 4, o))) continue;
+          o = next - 8; // completely inside, draw the close square as a single span
         }
         // Alternate runs can be out of order. Never bridge a skipped
         // patch or draw a second copy when switching detail.
@@ -538,7 +554,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     if (!b || attrs.some(a => !(pack[a[1]] instanceof Float32Array))) return null; // 예상 밖 형식 → 기존 개별 메시
     let src = pack.idx, cut = pack.cut || null, bands, rgb; // the builder may have cut it already (tile-ready.js)
     const flat = name === 'terrain' || name === 'plaza';
-    // The low-detail survey has its own square cuts. Pack them in slices
+    // Metre surveys have square cuts. Pack them in slices
     // before reserving space. The source heights stay with the terrain.
     if (flat && cut && pack.bands && !shared && !pack.uv && !pack.detail &&
         !pack.idx.byteOffset && ['pos','norm','col','idx'].every(f => spare?.includes(f))) {
@@ -548,10 +564,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       bands = pack.bands;
       rgb = pack.surveyRGB;
     } else if (flat && pack.meter?.length && !cut && !shared && !pack.packed && !pack.uv && !pack.detail &&
+        !(pack.fullMeter && sliced && fast?.()) &&
         ['pos', 'norm', 'col', 'idx'].every(f => spare?.includes(f) && whole(pack[f]))) {
       rgb = yield* surveyColors(pack.col, sliced);
       try {
-        ({ src, cut, bands } = yield* meterView(pack, sliced, !!rgb));
+        if (rgb || !pack.fullMeter) ({ src, cut, bands } = yield* meterView(pack, sliced, !!rgb));
       } finally {
         if (!bands && rgb) spent(rgb);
       }
@@ -567,6 +584,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       [src, cut] = yield* runs(pack.pos, src, flat, sliced);
     }
     for (const p of pool.pages) {
+      if (p.ranges.size >= MAXD) continue;
       // A small tile must not pin an entire empty survey page. Allow
       // up to 1 MiB of slack in each stream.
       if (flat && !p.ranges.size && largePage(p) &&

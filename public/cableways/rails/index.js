@@ -23,6 +23,7 @@ export function create(K, line) {
   const a = W.at(START, {}), z = W.at(END, {}), home = hypot(P0.x - z.x, P0.z - z.z) < hypot(P0.x - a.x, P0.z - a.z) ? z : a, at = [home.x, home.z], q = {}, eye = { x: 0, y: 0, z: 0 }, won = line.fare.toLocaleString('en-US');
   let base = null, me = null, seat = null, angle = 0, clack = 0, spots = [], others = [{ s: END * .3, v: 0 }, { s: END * .7, v: 0 }];
   const S = createSite(K, {
+    choice: '레일바이크 선택',
     at, r: 60, seen: W.length + 1500,
     *build(S, T) {
       W.lay(ground); base = [at[0], ground(...at), at[1]]; yield;
@@ -31,22 +32,39 @@ export function create(K, line) {
       S.mesh(COUNT, ...base, { reach: W.length + 200 }); S.R.mesh.castShadow = false; S.R.hide(0, COUNT); spots = [];
     },
     step(S, dt) {
-      const day = S.day, why = stopped(line, day, G().weather?.mode, G().weather?.flash), p = S.P;
-      if (S.slow) { const i = W.index(me ? me.s : nearest(p)); W.lay(ground, i - 45, i + 45); stand(p, why); }
+      // Stop selling at closing, but let the carts ahead finish the run.
+      // The rider brakes for those same carts even inside a tunnel.
+      const why = me ? '' : closed(), p = S.P;
+      if (S.slow) { const i = W.index(me ? me.s : nearest(p)); W.lay(ground, i - 45, i + 45); stand(p); }
       drive(dt, why); if (me) mine(); else S.R.hide(CART, 1), S.R.hide(CRANK, 3);
     },
     offers(S, offer) {
       const p = S.P;
       if (me) { if (me.v < .4) { offer(p.x, p.z, 3, '🚲', '레일바이크에서 내리기', () => S.ride?.stop()); } return; }
-      const why = stopped(line, S.day, G().weather?.mode, G().weather?.flash);
-      for (const e of [0, 1]) {
-        const g = spots[e]; if (!g) continue;
-        if (!e) { offer(g.x, g.z, 5, '🚲', '{name} 안내 보기', () => about(why), { name: K.L(line.name) }); if (!why) offer(g.x, g.z, 5, '🎫', '4인승 레일바이크 타기 ({won}원)', start, { won }); }
-        else if (!round) offer(g.x, g.z, 5, line.back === 'train' ? '🚂' : '🚌', line.back === 'train' ? '풍경열차로 {to}에 돌아가기' : '셔틀버스로 {to}에 돌아가기', back, { to: K.L(line.ends[0]) });
-      }
+      const first = spots[0], last = spots[1];
+      if (first) choices((...args) => offer(first.x, first.z, 5, ...args), false);
+      if (last && !round) offer(last.x, last.z, 5, line.back === 'train' ? '🚂' : '🚌', homeward(), back, { to: K.L(line.ends[0]) });
     },
     leave() { me = null; seat?.off(); },
   });
+  const closed = () => stopped(line, S.day, G().weather?.mode, G().weather?.flash);
+  const homeward = () => line.back === 'train' ? '풍경열차로 {to}에 돌아가기' : '셔틀버스로 {to}에 돌아가기';
+  const distance = g => g ? hypot(S.P.x - g.x, S.P.z - g.z) : Infinity;
+  S.guide(() => {
+    const [first, last] = spots;
+    if (!round && distance(last) < distance(first)) return { x: last.x, z: last.z, r: 5, label: K.L(homeward(), { to: K.L(line.ends[0]) }) };
+    if (!first) return null;
+    return { x: first.x, z: first.z, r: 5, label: closed() ? K.L('{name} 안내 보기', { name: K.L(line.name) }) : K.L('레일바이크 선택') };
+  });
+  S.direct(offer => {
+    // The return shuttle is at the far end. Never sell a ride from there.
+    if (!me && spots[0] && distance(a) < 150) choices(offer, true);
+  });
+  function choices(offer, trip) {
+    const why = closed();
+    if (!why) offer('🎫', '4인승 레일바이크 타기 ({won}원)', start, { won });
+    if (!trip || why) offer('🚲', '{name} 안내 보기', () => about(closed()), { name: K.L(line.name) });
+  }
   const key = (...k) => k.some(c => G().keys?.has(c)), put = (b, o, dy = 0, dz = 0, rx = 0) => S.R.put(b, o.x + sin(o.yaw) * dz - base[0], o.y + dy - base[1], o.z + cos(o.yaw) * dz - base[2], o.yaw, rx - (o.pitch || 0), 0);
   function nearest(p) { let best = 1e12, s = 0; for (let i = 0; i < W.n; i += 3) { const d = (W.X[i] - p.x) ** 2 + (W.Z[i] - p.z) ** 2; if (d < best) { best = d; s = W.A[i]; } } return s; }
   /** twice a second: the booths, found once the walls round them are loaded, and the carts that wait at the start */
@@ -78,7 +96,7 @@ export function create(K, line) {
     K.say(why === 'rest' ? '🚲 {name}: 오늘은 쉬는 날입니다' : why === 'wind' || why === 'bolt' ? '💨 {name}: 날씨 때문에 잠시 멈췄습니다' : why ? '🚲 {name}: 지금은 닫혀 있습니다. {a}부터 {b}까지 엽니다' : h ? '🚲 {name}: {from}에서 {to}까지 {km}km. 시간표의 다음 출발은 {t}입니다' : round ? '🚲 {name}: {from}에서 {to}까지 갔다가 돌아오는 {km}km. {a}부터 {b}까지 엽니다' : '🚲 {name}: {from}에서 {to}까지 {km}km. 오늘 시간표의 출발은 모두 끝났습니다', o);
   }
   function start() {
-    return S.buy(spots[0], 5, line.fare, () => !me && !stopped(line, S.day, G().weather?.mode, G().weather?.flash), () => {
+    return S.buy(spots[0], 5, line.fare, () => !me && distance(a) < 150 && !closed(), () => {
       sound('chae', .3); for (const o of others) if (o.s < START + 40) o.s += 80; go();
     });
   }
@@ -113,5 +131,8 @@ export function create(K, line) {
     W.at(e ? END : START, q); const g = spots[e], st = G().st, [x, z] = g ? [g.x, g.z] : S.clear(q.x + cos(q.yaw) * 5, q.z - sin(q.yaw) * 5, .8, 60); st.pos.set(x, S.ground(x, z), z); st.onGround = true;
   }
   function back() { sound(line.back === 'train' ? 'iron' : 'gear', .4); stepOff(0); K.say('🚲 {to}에 돌아왔습니다', { to: K.L(line.ends[0]) }); }
-  return S.expose({ W, START, END, spots: () => spots, go, back, get me() { return me; }, others: () => others });
+  // Re-entering from the opposite terminus while the first station is
+  // still loading requires the near tiles of the new arrival.
+  const needsRefresh = () => !S.on && distance(home) > 150 && distance(home === a ? z : a) <= 150;
+  return S.expose({ W, START, END, needsRefresh, spots: () => spots, go, back, get me() { return me; }, others: () => others });
 }

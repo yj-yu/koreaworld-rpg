@@ -18,6 +18,7 @@ export function createFall(K, fall) {
   const water = createWater(K.THREE, fall);
   const roar = createRoar();
   const [px, pz] = K.xz(...fall.at);
+  const bank = fall.bank && { x: px + fall.bank[0], z: pz + fall.bank[1], r: 3 };
   const height = fall.parts.reduce((h, p) => Math.max(h, p.h), 0);
   const wide = fall.parts.reduce((w, p) => w + p.w, 0);
   const feet = fall.parts.map(p => p.foot);
@@ -77,10 +78,12 @@ export function createFall(K, fall) {
   }
   return {
     get state() { return { flow, ice, left, model, water }; },
+    destination() { return model && bank && K.onFoot() ? { ...bank, label: K.L('폭포 살펴보기') } : null; },
     near(x, z, out) {
       if (!model || !K.onFoot()) return;
-      const d = away(x, z);
-      if (d < LISTEN) out.push({ kind: 'visit', x: px, z: pz, d, r: LISTEN, low: -6, icon: '💧', label: K.L('폭포 살펴보기'), run: tell });
+      const gap = bank && hypot(x - bank.x, z - bank.z), shore = bank && gap < bank.r;
+      const d = shore ? gap : away(x, z);
+      if (shore || d < LISTEN) out.push({ kind: 'visit', x: shore ? bank.x : px, z: shore ? bank.z : pz, d, r: shore ? bank.r : LISTEN, low: -6, icon: '💧', label: K.L('폭포 살펴보기'), run: tell });
     },
     step(dt) {
       elapsed += dt;
@@ -89,6 +92,6 @@ export function createFall(K, fall) {
       look(elapsed);
       elapsed = 0;
     },
-    dispose() { roar.stop(); water.dispose(); },
+    dispose() { model = null; roar.stop(); water.dispose(); },
   };
 }

@@ -1,5 +1,6 @@
 // Woryeonggyo at night: eight pictures of light run along the bridge, jets leave it on both sides, and moon boats go where one looks.
 import * as R from './plan.js';
+import { visitor as onVisit } from '../../../lib/visitor.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
 import { visitor, poseVisitor, VISITOR } from '../people.js';
@@ -15,6 +16,9 @@ export function create(K) {
   const { G, THREE } = K, at = K.xz(36.576574, 128.761001), light = createShow(), jets = createShow(), fleet = []; let y0 = 0, dock = null, art = null, spray = null, work = -1, mine = null, seen = 0, lap = 0;
   const W = (u, side) => { const [x, z] = R.along(u, side); return [at[0] + x, at[1] + z]; }, wet = (x, z) => G().coverAt(x, z) === 3, piers = [];
   const free = (x, z) => wet(x, z) && !piers.some(([a, b, r]) => hypot(x - a, z - b) < r) && (hypot(x - at[0], z - at[1]) < 260);
+  // The paid ride starts within docking range. Ignore boarding taps
+  // carried over to the next prompt, without delaying a forced stop.
+  const canLand = boat => boat && mine === boat && boat.left <= R.HIRE - .75;
   const S = createSite(K, {
     at, r: 90, seen: 520,
     *build(S, T) {
@@ -41,8 +45,17 @@ export function create(K) {
       if (mine) float(S, OWN, mine, 9); else if (out && dock) S.R.put(OWN, dock.wx - at[0] + cos(dock.yaw) * 2.1, .02 * sin(S.t), dock.wz - at[1] - sin(dock.yaw) * 2.1, dock.yaw); else S.R.hide(OWN);
     },
     offers(S, offer) {
-      const p = S.P, w = { w: R.PRICE.toLocaleString() }; if (S.ride) { if (hypot(mine.x - dock.wx, mine.z - dock.wz) < 9) offer(p.x, p.z, 1, '⚓', '배 대고 내리기', land); else if (mine.left < R.HIRE - 5) offer(p.x, p.z, 1, '🌙', '나루로 돌아가기', land); return; }
-      if (!dock) return; if (R.boatsOut(S.day) && !S.wind && !S.wet) offer(dock.x, dock.z, 4, '🌙', '달빛 배 타기 {w}원', hire, w); offer(...far(dock.u + 3), 3, '🌙', '월영교 시간표 보기', times);
+      if (S.ride) {
+        const p = S.P, boat = mine;
+        if (!canLand(boat)) return;
+        const land = () => { if (canLand(boat) && S.ride) { S.ride.stop(); sound('slosh', .5); } };
+        if (hypot(boat.x - dock.wx, boat.z - dock.wz) < 9) offer(p.x, p.z, 1, '⚓', '배 대고 내리기', land);
+        else if (boat.left < R.HIRE - 5) offer(p.x, p.z, 1, '🌙', '나루로 돌아가기', land);
+        return;
+      }
+      if (!dock) return;
+      offer(dock.x, dock.z, 4, '🌙', label(), boarding(false), fare);
+      offer(...far(dock.u + 3), 3, '🌙', '월영교 시간표 보기', times);
     },
     leave() { dock = null; mine = null; art = spray = null; fleet.length = 0; light.row = jets.row = null; light.key = jets.key = ''; },
   });
@@ -60,14 +73,45 @@ export function create(K) {
     for (let i = 0; i < art.n; i++) { const [hex, k] = R.ART[n][1]((i + .5) / art.n, (i % 4) / 3, i); art.col2.set(rgb(hex, k), i * 3); } art.touch('aCol', 'aCol2'); sound('jing', near * .3);
     if (S.far < 200) { seen++; if (seen === R.WORKS && S.once('art', 40)) K.say('🌙 여덟 작품을 모두 보았습니다'); else K.say('🌙 {n}/8 {name}', { n: n + 1, name: K.L(R.ART[n][0]) }); }
   }
-  function hire() { S.act(async live => {
-    if (!await K.pay(R.PRICE)) return K.say('가진 돈이 모자랍니다'); if (!live()) return; globalThis.__koopSfx?.cue?.('card_pay', .4); const b = mine = Object.assign(R.createBoat(dock.wx + sin(dock.yaw) * 3, dock.wz + cos(dock.yaw) * 3, dock.yaw), { left: R.HIRE }), look = new THREE.Vector3(); let warned = false;
+  const fare = { w: R.PRICE.toLocaleString() };
+  const rough = () => ['rain', 'snow', 'storm'].includes(G().weather?.mode);
+  const open = () => R.boatsOut(S.day) && !rough();
+  const label = () => open() ? '달빛 배 타기 {w}원' : '월영교 시간표 보기';
+  const away = () => K.say('🌙 지금은 나루에서 안전하게 출발할 수 없습니다');
+  const closed = () => K.say(rough() ? '🌙 비나 눈이 오거나 바람이 강하면 달빛 배는 쉽니다' : '🌙 달빛 배는 평일 12~23시, 토요일 11~24시, 일요일 10~23시에 탑니다');
+  S.direct?.(offer => offer('🌙', label(), boarding(true), fare));
+  S.guide?.(() => dock && { x: dock.x, z: dock.z, r: 4, label: K.L(label(), fare) });
+  function boarding(quick) {
+    const current = onVisit(K), trip = G().st.activityTrip, pier = dock, day = S.day.n, quoted = open();
+    const here = () => current() && S.on && day === S.day.n && pier === dock && K.onFoot() && !S.ride &&
+      (quick ? trip === G().st.activityTrip && S.quick() : hypot(S.P.x - pier.x, S.P.z - pier.z) < 4);
+    return () => {
+      if (!here()) return;
+      if (!open()) return closed();
+      if (!quoted || !pier) return times();
+      return hire(here, quick);
+    };
+  }
+  function hire(here, quick) { return S.act(async live => {
+    const x = dock.wx + sin(dock.yaw) * 3, z = dock.wz + cos(dock.yaw) * 3;
+    const safe = () => free(x, z) && free(x + sin(dock.yaw) * 1.7, z + cos(dock.yaw) * 1.7) && S.free(...far(dock.u + 1.5));
+    const valid = () => live() && here() && open() && safe();
+    if (!safe()) return away();
+    if (!await K.pay(R.PRICE, valid)) {
+      if (live() && here()) {
+        if (!open()) return closed();
+        if (!safe()) return away();
+        K.say('가진 돈이 모자랍니다');
+      }
+      return;
+    }
+    if (!live() || !here()) return;
+    globalThis.__koopSfx?.cue?.('card_pay', .4); const b = mine = Object.assign(R.createBoat(x, z, dock.yaw), { left: R.HIRE }), look = new THREE.Vector3(); let warned = false;
     const ride = startRide(S, { sit: BENCH, gear: { is: 'moonboat' }, arg: { poseRide: fitPassenger(a => S.ride?.act.arg === a) }, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
       G().camera.getWorldDirection(look); const k = G().keys, slow = k?.has('KeyS') || k?.has('ArrowDown'); b.left -= dt; if (b.step(dt, Math.atan2(look.x, look.z), slow ? 0 : 1.5, free) === 'bump') { sound('slosh', .5); K.say('물이 얕거나 다리 기둥이 가깝습니다. 다른 쪽을 보세요'); }
       o.x = b.x - sin(b.yaw) * BACK; o.z = b.z - cos(b.yaw) * BACK; o.y = y0 + FLOOR + bob(S, 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0; } });
-    if (!ride) { mine = null; return; } ride.act.off = true; K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
+    if (!ride) { mine = null; return; } if (quick) G().st.camYaw = dock.yaw + PI; ride.act.off = true; K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
   }); }
-  const land = () => { S.ride?.stop(); sound('slosh', .5); };
   function times() { const n = nextOf(R.LIGHT, S.day); if (n) K.say('🌙 다음 미디어아트는 {m}월 {d}일 {w}요일 {t}, 분수는 4월부터 10월까지 12시, 14시, 18시, 20시', { m: n.date.m, d: n.date.d, w: K.L(DOW[n.date.dow]), t: clock(n.row.from) }); }
   return S.expose({ light, jets, fleet, get dock() { return dock; }, get mine() { return mine; } });
 }

@@ -1,7 +1,7 @@
 // Geumto A-2: 633 small rental homes (195 permanent, 438 national rental), homes ready in January 2027, built here as finished.
 // The plan is not published. Blocks, turns and heights were read from roofs and shadows in eight Sentinel-2 images of October and November 2026
 // (about 5 m and two storeys). Fronts, colours, levels, low buildings and the garden are estimated.
-import { along, plant, fin, addBlob, GLOW } from '../../site.mjs';
+import { along, offset, plant, fin, addBlob, GLOW } from '../../site.mjs';
 import { shopfront, stairs, solar } from '../../facades.mjs';
 import { wings, smallFront, corridor, gable, roof, box, strip, court, patch, sunny } from '../p3-a3/homes.mjs';
 
@@ -35,6 +35,8 @@ function block(a, { y, line, floors }) {
     // The next wing hides the parapet between two roofs of the same height.
     roof(a, ring, top, WALL, { joint: [1, 3].filter(i => next[i] >= top) });
     const p = line[k], q = line[k + 1], c = strip(along(p, q, .42), along(p, q, .42 + 6 / Math.hypot(q[0] - p[0], q[1] - p[1])), 6); box(a, c, top, top + 3.6, 0xcfcfca, 0x9b9a95);
+    // Keep the rounded outline just inside the six metre box.
+    a.cap(offset(c, -.01), top, top + 3.6);
     solar(a, along(p, q, .08, 2.5), along(p, q, .36, 2.5), top + .2, { rows: 2, pitch: 3 }); const [x, z] = a.at(along(p, q, .75)); plant(a, x, z, a.up(top), 2.6, 2.6, 1.7);
     a.mass(ring, y - 3, top + 1.2, 0xd3d4d1, { wall: 1, roof: top });
   });

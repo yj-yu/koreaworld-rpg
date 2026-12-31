@@ -734,7 +734,7 @@ function sharedRims(tile, pos, grids) {
   terrainRims.set(tile, { rim, owned });
   return joins;
 }
-export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids, current) {
+export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids, current, render = false) {
   if (current && !current()) return null;
   // Regional meshes read the unmodified DEM. A Han bank correction sets wf
   // and can change both cover and height, so never borrow that surface here.
@@ -811,8 +811,8 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   // Only the WebGL pool consumes prepared ranges. Native exports, map
   // tools and non-pooled clients keep the full source order and normals.
   const meter = await import(/* @vite-ignore */ new URL('lib/meter-mesh.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href);
-  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current, rims) :
-    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed', rims);
+  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current, rims, render) :
+    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed', rims, render);
 }
 
 function recipeTex(k) {
@@ -2071,6 +2071,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   for (const [mk, ck, ui, vp, vh, fk, t4] of UI.hk) hookM(mats[mk], ck, (s, renderer) => {
     Object.assign(s.uniforms, uS[ui], _px, mk === 'wall' ? wallLight : mk === 'road' ? null : glazing);
     s.vertexShader = vp === 'r01v' ? pFrag(s.vertexShader, SH?.misc?.r01v) : wvV(s.vertexShader, vp, vh || undefined);
+    if (mk === 'shop') s.vertexShader = pFrag(s.vertexShader, [
+      ['common', 'flat varying highp int vShopState;'],
+      ['color_vertex', '#ifdef USE_COLOR\nvShopState = color.r >= 2. ? floatBitsToInt(color.r) : 0;\n#else\nvShopState = 0;\n#endif'],
+    ]);
     if (mk === 'wall' || globalThis.__koopLite?.plain) s.vertexShader = worldVertices(s.vertexShader);
     if (vh === 'rd') s.vertexShader = pFrag(s.vertexShader, [['common', SH.misc.gl[4]], ['worldpos_vertex', SH.misc.gl[5]]]);
     s.fragmentShader = pFrag(s.fragmentShader, SH?.[fk]); if (t4) t45Uv(s);
@@ -2582,6 +2586,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       yield* add('glass', mats.glass, true);
       if (sliced && built.glass) yield;
       const sp = yield* add('shop', mats.shop, false); if (sp) g.userData.shopGeo = sp.geometry;
+      if (built.shopTrim) g.userData.shopTrim = built.shopTrim;
       if (sliced && sp) yield;
       yield* add('road', mats.road, false);
       if (sliced && built.road) yield;
@@ -2846,36 +2851,61 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     .catch(() => {}).finally(() => { signWidthsReady = true; });
   const sCtx = (g, b, k) => {
     const shop = g.userData.shopGeo;
+    let pending;
     const [tx, tz] = k.split(',').map(v => v * 500), near = lmEx.filter(l => l && l.x > tx - 200 && l.x < tx + 700 && l.z > tz - 200 && l.z < tz + 700);
     for (let i = 0; i < models?.length; i += 3) if (Math.abs(models[i] - tx - 250) < 400 && Math.abs(models[i + 1] - tz - 250) < 400) near.push({ x: models[i], z: models[i + 1], r: models[i + 2] });
-    return { plain: q => !near.some(l => inHeroLandmarkExclusion(l, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)), shop, blds: b, pip: pointInPoly, signFaces: signFaces?.get(k),
-      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, wide: manifest.chunks[k] ? null : [], rooms(colors, open) {
-      shop.userData.open = open; // bays that never close, see putRoom in signs.js
-      const range = g.userData.shell?.find(h => h.vis?.geometry === shop);
-      if (range) return shell.recolor(range, colors);
-      // The non-batched renderer shares its geometry with placement queries.
-      const c = shop.attributes.color;
-      shop.userData.tint ||= c.array;
-      c.array = colors;
-      c.needsUpdate = true;
-    } };
+    const outsideModel = (x, z) => !near.some(l => inHeroLandmarkExclusion(l, x, z));
+    return { plain: q => outsideModel((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2), outsideModel,
+      shopTrim: g.userData.shopTrim, fronts: init?.tables?.[20],
+      shop, blds: b, pip: pointInPoly, signFaces: signFaces?.get(k), bldgColors: init?.bldgColors,
+      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, wide: manifest.chunks[k] ? null : [], trackRooms: true, tileKey: k,
+      // Planning and baking can span many frames. The previous doors and
+      // opening hours still refer to the old sign mesh until the handover.
+      rooms(colors, open, occupants) { pending = { colors, open, occupants }; },
+      publish() {
+        const data = shop?.userData;
+        if (!data || !pending && !data.rooms) return;
+        const c = shop.attributes.color;
+        data.open = pending?.open;
+        data.occupants = pending?.occupants.length ? new Uint32Array(pending.occupants) : undefined;
+        data.rooms = pending?.colors;
+        data.tenants = data.hours = undefined;
+        const range = g.userData.shell?.find(h => h.vis?.geometry === shop);
+        if (range) return shell.recolor(range, data.rooms || c.array);
+        // The non-batched renderer shares its geometry with placement queries.
+        data.tint ||= c.array;
+        c.array = data.rooms || data.tint;
+        c.needsUpdate = true;
+      },
+    };
   };
   const enqSign = (k, tx, tz, sg) => {
     if (!signWidthsReady || signQ.has(k)) return;
     const e = loaded.get(k); if (!e || e.lod !== 'near' || !e.redo && (e.signMesh || e.ps === null)) return;
-    const task = createSignChunkTask(sg, heightAt, sgI, sCtx(e.group, collider.byChunk.get(k), k));
+    const ctx = sCtx(e.group, collider.byChunk.get(k), k);
+    const task = createSignChunkTask(sg, heightAt, sgI, ctx);
     if (!task) { e.ps = null; e.redo = 0; return; }
-    signQ.set(k, { k, tx, tz, task });
+    signQ.set(k, { k, tx, tz, task, ctx, market: globalThis.__marketFloor });
   };
   // 시작과 순간이동 때 한꺼번에 읽는 청크들은 같은 글자 아틀라스를 쓴다.
   // 글자를 모두 채운 뒤 한 번만 전송하고 밉맵을 만든다.
   let initialAtlas;
-  const attSign = (e, sm, batch = false) => { sgRev++; if (e.signMesh) { e.signMesh.removeFromParent(); defDisp(e.signMesh); } e.redo = 0; if (multi) signView(sm, horizon); if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
+  const attSign = (e, sm, ctx, batch = false) => {
+    if (e.signMesh || sm) sgRev++;
+    if (e.signMesh) { e.signMesh.removeFromParent(); defDisp(e.signMesh); }
+    e.redo = 0; e.ps = null; e.signMesh = sm;
+    ctx.publish();
+    if (!sm) return; // the market can cover the last shop on this tile
+    if (multi) signView(sm, horizon);
+    if (batch) initialAtlas = sm.material.map;
+    else zeroHitch?.initTexture?.(sm.material?.map);
+    e.group.add(sm);
+  };
   const reqDefSigns = (k, e) => {
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
     e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
-      e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
+      e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh && !cur.redo || cur.ps === null) return;
       if (!sg) return;
       cur.ps = sg; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
     }).catch(() => { e.sf = false; });
@@ -2917,7 +2947,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
       else if (sg?.length || group.userData.shopGeo) {
-        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { if (multi) signView(signMesh, horizon); initialAtlas = signMesh.material.map; group.add(signMesh); } }
+        if (i && signWidthsReady) {
+          const ctx = sCtx(group, b.coll, k);
+          signMesh = buildSignChunkMesh(sg, heightAt, sgI, ctx);
+          ctx.publish();
+          if (signMesh) { if (multi) signView(signMesh, horizon); initialAtlas = signMesh.material.map; group.add(signMesh); }
+        }
         else ps = sg || [];
       }
     }
@@ -3047,13 +3082,25 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         for (const [k, j] of signQ) { const d = hasP ? distL(cMid(j.tx), cMid(j.tz)) : 0; if (d < bd) { bd = d; bk = k; bj = j; } }
         if (!bj) break;
         const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh && !e.redo || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
+        // Discard even a completed, unpublished mesh if the market changed
+        // during baking. The source rows remain on the tile until attach.
+        if (bj.market !== globalThis.__marketFloor) {
+          cancelSign(bk); enqSign(bk, e.tx, e.tz, e.ps); continue;
+        }
         sw = true;
-        if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
-        if (budget <= 0) {
-          while (!bj.task.done) { const m = bj.task.step(Infinity, 32, () => sgI); if (m) { attSign(e, m); sa = true; break; } }
-          e.ps = null;
-          cancelSign(bk);
-        } else { const m = bj.task.step(dl, 3, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
+        let m = bj.pm;
+        if (!m && budget > 0) {
+          m = bj.task.step(dl, 3, () => sgI);
+          if (m) bj.pm = m; // defer the texture upload to the next frame
+          if (m || !bj.task.done) break;
+        } else if (!m) {
+          while (!bj.task.done) m = bj.task.step(Infinity, 32, () => sgI);
+        }
+        bj.pm = null;
+        if (m || e.signMesh) sa = true;
+        attSign(e, m, bj.ctx);
+        cancelSign(bk);
+        if (budget > 0) break;
       }
     }
     const el = performance.now() - t0; P[0] = +el.toFixed(2);
@@ -3085,8 +3132,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const dr = await fetchTRaw(tx, tz, !i); if (!dr) return tClr(k, tk);
     if (!i && !tCur(k, tk)) return;
     stages.dem(k, tk, 'mesh');
+    // More terrain ranges only help if the renderer submits them together.
     const current = () => i || (tCur(k, tk) && !(hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)));
-    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC, shell?.ready && tSet.has(k) ? current : null);
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC, shell?.ready && tSet.has(k) ? current : null, !!(shell && multi));
     if (!b) return tClr(k, tk);
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
     if (!current()) return drop(b, preparedFields), tClr(k, tk);
@@ -3298,7 +3346,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast(), lPX, lPZ); }
     if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
       if (e.waitSources && now >= e.waitSources.next && !inFl.has(e.key)) void retrySources(e, loaded, now);
-      if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
+      if (e.lod !== 'near' || e.signMesh && !e.redo || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
       e.ps ? enqSign(e.key, e.tx, e.tz, e.ps) : (e.m?.sFile || commSignsMap.has(e.key)) && !e.sf && reqDefSigns(e.key, e);
     }
     let fX = 0, fZ = 0, hF = false; const fv = fwd || vel, fl = fv ? Mh(fv.x || 0, fv.z || 0) : 0;
@@ -3393,8 +3441,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (signWidthsReady && !cur.signMesh && cur.ps !== null) sH.push((async () => {
             const sg = cur.ps ?? await fetchSigns(k, m, false);
             if (sg && loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
-              cancelSign(k); const sm = buildSignChunkMesh(sg, heightAt, sgI, sCtx(cur.group, collider.byChunk.get(k), k));
-              sm ? attSign(cur, sm, true) : (cur.ps = null);
+              cancelSign(k);
+              const ctx = sCtx(cur.group, collider.byChunk.get(k), k);
+              attSign(cur, buildSignChunkMesh(sg, heightAt, sgI, ctx), ctx, true);
             }
           })());
           return;
@@ -3454,7 +3503,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return visible ? isTilePresented(tile) : !!tile;
     },
     // Boards of a tile once more, when a market has come or gone (public/markets/floor.js). The old ones hang until the new ones are ready.
-    redoSigns: k => { const e = loaded.get(k); if (!e?.signMesh) return; e.redo = 1; fetchSigns(k, e.m, true).then(sg => { if (sg && loaded.get(k) === e && e.redo) { cancelSign(k); enqSign(k, e.tx, e.tz, sg); } }).catch(() => {}); },
+    redoSigns: k => {
+      const e = loaded.get(k);
+      if (!e || e.lod !== 'near' || e.ps !== null) return;
+      e.redo = 1;
+      if (e.m.sFile || commSignsMap.has(k)) { e.ps = undefined; reqDefSigns(k, e); }
+      else { e.ps = []; enqSign(k, e.tx, e.tz, e.ps); }
+    },
     signState: (tx, tz) => { const e = loaded.get(chunkKey(tx, tz)); return !e || e.lod !== 'near' ? 0 : e.signMesh || e.ps === null ? 2 : 1; }, // 간판: 0 없음(먼 청크), 1 만드는 중, 2 다 만듦 (일과 목표 가게, public/npc/life-goal.js)
     get rail() { return rail; },
     reserveRail(r) {
@@ -3504,7 +3559,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const t=inOv(x,z)?OV:grid;
       return t?sampleTri(t.heights,t.nx,t.nz,t.x0,t.z0,t.cell,x,z,t.cover):_kr?.macroHeightAt(x,z) ?? 0;
     },
-    relief: { roomLayer, tracePass, strips: STRIPS, mask: uRelief.value, at: uReliefAt.value, tiles: loaded, wasRead, wall: mats.wall, night: _px.uNight },
+    relief: { hoursRevision: 0,
+      updateRooms(g, shop) {
+        const range = g.userData.shell?.find(h => h.vis?.geometry === shop);
+        if (range) shell.recolor(range, shop.userData.rooms);
+        else shop.attributes.color.needsUpdate = true;
+      },
+      roomLayer, tracePass, strips: STRIPS, mask: uRelief.value, at: uReliefAt.value, tiles: loaded, wasRead, wall: mats.wall, night: _px.uNight },
     setWallCutaway, metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     schoolZones: a => { szA = a; szX = 1e9; }, // zones near the player once outside Seoul (public/lib/school-zones.js)
     lampBody,

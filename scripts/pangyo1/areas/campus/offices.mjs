@@ -54,7 +54,7 @@ export const startup = { lot: offset([[11228.5, 17936], [11248, 17957.5], [11268
 } };
 export const kids = { lot: offset(KIDS, 2), build(a) {
   const G = 56.4, lo = a.groundSpan(KIDS)[0] - 2; a.walls(KIDS, (e, i) => { if (e.len < 4) return e.quad(a.b, 0, e.len, a.up(lo), a.up(G + 8), 0, 0xe9e4d8); e.quad(a.b, 0, e.len, a.up(lo), a.up(G + .1), 0, 0xa9a59b); punched(a, e, { y0: G, floors: 2, h: 4, bay: 3, win: .6, tall: .6, wall: 0xe9e4d8, glass: 0x4a6470 }); for (let c = 0; c < e.len - 3; c += 6) e.quad(a.b, c + .6, c + 1.2, a.up(G), a.up(G + 8), .06, [0xd9a441, 0x6fa05a, 0xc8694a][(i + c / 6) % 3]); });
-  roof(a, KIDS, G + 8, { hex: 0xe9e4d8, core: null }); a.mass(KIDS, lo, G + 9, 0xd9d4c8); return { h: G + 9 - a.groundSpan(KIDS)[1] };
+  roof(a, KIDS, G + 8, { hex: 0xe9e4d8, core: null }); a.mass(KIDS, lo, G + 9, 0xd9d4c8, { roof: G + 8 }); return { h: G + 9 - a.groundSpan(KIDS)[1] };
 } };
 
 const BRONZE = { wall: 0x7b726b, glass: 0x4f5458, band: 1.05, out: .16, floors: 8, h: 4.25, fins: 4.8, finW: .12, finHex: 0x5d5650, floor: 0x63a68c, box: 0x6e6964, line: 0x5d5650 };

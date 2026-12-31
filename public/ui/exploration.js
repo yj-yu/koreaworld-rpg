@@ -305,7 +305,7 @@ function createWaypoint(game) {
   const { st, camera } = game;
   let prevX, prevY, prevKind, prevSide, prevMeters;
   return () => {
-    const target = game.npc?.life?.waypoint;
+    const target = st.activityTrip?.waypoint || game.npc?.life?.waypoint;
     if (!target || st.mode !== 'walk' || !Number.isFinite(target.x) || !Number.isFinite(target.z)) {
       if (!el.hidden) el.hidden = true;
       return;

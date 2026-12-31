@@ -1,46 +1,27 @@
 /* eslint-disable */
-// copy of mapbox/earcut version 3.0.2
+// adapted from mapbox/earcut version 3.0.2
 // https://github.com/mapbox/earcut/tree/v3.0.2 (MIT License)
 // 구멍 처리 함수(eliminateHoles,eliminateHole,findHoleBridge,sectorContainsSector,compareXYSlope,getLeftmost) 제거, 워커는 earcut(P, null, 2)만 호출
 
 const { min, max, sign } = Math;
 
 export default function earcut(data) {
-    let outerNode = linkedList(data);
     const triangles = [];
-    if (outerNode && outerNode.n !== outerNode.p) earcutLinked(outerNode, triangles, 0);
-    return triangles;
-}
-
-function linkedList(data) {
-    let last, n = data.length, s = 0;
+    const n = data.length;
+    let ear, s = 0;
     for (let i = 0, j = n - 2; i < n; j = i, i += 2) s += (data[j] - data[i]) * (data[i + 1] + data[j + 1]);
-    for (let i = s > 0 ? 0 : n - 2; s > 0 ? i < n : i >= 0; i += s > 0 ? 2 : -2) last = insertNode(i / 2, data[i], data[i + 1], last);
-    if (last && equals(last, last.n)) { removeNode(last); last = last.n; }
-    return last;
-}
-
-function filterPoints(start, end = start) {
-    if (!start) return start;
-    let p = start, again;
-    do {
-        again = 0;
-        if (equals(p, p.n) || !area(p.p, p, p.n)) {
-            removeNode(p);
-            p = end = p.p;
-            if (p === p.n) break;
-            again = 1;
-        } else p = p.n;
-    } while (again || p !== end);
-    return end;
-}
-
-function earcutLinked(ear, triangles, pass) {
-    if (!ear) return;
-    let stop = ear;
+    for (let i = s > 0 ? 0 : n - 2; i < n && i >= 0; i += s > 0 ? 2 : -2) {
+        const p = { i: i / 2, x: data[i], y: data[i + 1] };
+        if (ear) { p.n = ear.n; p.p = ear; ear.n.p = p; ear.n = p; }
+        else p.p = p.n = p;
+        ear = p;
+    }
+    if (!ear) return triangles;
+    if (equals(ear, ear.n)) { removeNode(ear); ear = ear.n; }
+    let stop = ear, pass = 0;
     while (ear.p !== ear.n) {
         const prev = ear.p, next = ear.n;
-        if (isEar(ear)) {
+        if (isEar(prev, ear, next)) {
             triangles.push(prev.i, ear.i, next.i);
             removeNode(ear);
             ear = stop = next.n;
@@ -48,41 +29,53 @@ function earcutLinked(ear, triangles, pass) {
         }
         ear = next;
         if (ear === stop) {
-            if (!pass) earcutLinked(filterPoints(ear), triangles, 1);
-            else if (pass < 2) earcutLinked(cureLocalIntersections(filterPoints(ear), triangles), triangles, 2);
-            else {
+            // Retry the same ring after filtering, then after curing crossings.
+            if (pass++ === 2) {
                 let A = 0, p = ear;
                 do A += area(ear, p, p.n), p = p.n; while (p !== ear);
                 if (A < 0) for (p = ear.n; p.n !== ear; p = p.n) triangles.push(ear.i, p.i, p.n.i);
+                break;
             }
-            break;
+            ear = filterPoints(ear);
+            if (pass === 2) {
+                let p = ear;
+                do {
+                    const a = p.p, b = p.n.n;
+                    if (!equals(a, b) && intersects(a, p, p.n, b) && locallyInside(a, b) && locallyInside(b, a)) {
+                        triangles.push(a.i, p.i, b.i);
+                        removeNode(p);
+                        removeNode(p.n);
+                        p = ear = b;
+                    }
+                    p = p.n;
+                } while (p !== ear);
+                ear = filterPoints(p);
+            }
+            stop = ear;
         }
+    }
+    return triangles;
+}
+
+function filterPoints(end) {
+    let p = end;
+    for (;;) {
+        // Coincident neighbours also give a zero area.
+        if (!area(p.p, p, p.n)) {
+            removeNode(p);
+            p = end = p.p;
+            if (p === p.n) return p;
+        } else if ((p = p.n) === end) return end;
     }
 }
 
-function isEar(b) {
-    const a = b.p, c = b.n;
+function isEar(a, b, c) {
     if (area(a, b, c) >= 0) return 0;
     const x0 = min(a.x, b.x, c.x), y0 = min(a.y, b.y, c.y), x1 = max(a.x, b.x, c.x), y1 = max(a.y, b.y, c.y);
     for (let p = c.n; p !== a; p = p.n)
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && !equals(a, p) &&
             area(c, p, a) >= 0 && area(a, p, b) >= 0 && area(b, p, c) >= 0 && area(p.p, p, p.n) >= 0) return 0;
     return 1;
-}
-
-function cureLocalIntersections(start, triangles) {
-    let p = start;
-    do {
-        const a = p.p, b = p.n.n;
-        if (!equals(a, b) && intersects(a, p, p.n, b) && locallyInside(a, b) && locallyInside(b, a)) {
-            triangles.push(a.i, p.i, b.i);
-            removeNode(p);
-            removeNode(p.n);
-            p = start = b;
-        }
-        p = p.n;
-    } while (p !== start);
-    return filterPoints(p);
 }
 
 const area = (p, q, r) => (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
@@ -100,13 +93,6 @@ function intersects(p1, q1, p2, q2) {
 const locallyInside = (a, b) => area(a.p, a, a.n) < 0 ?
     area(a, b, a.n) >= 0 && area(a, a.p, b) >= 0 :
     area(a, b, a.p) < 0 || area(a, a.n, b) < 0;
-
-function insertNode(i, x, y, last) {
-    const p = { i, x, y };
-    if (!last) p.p = p.n = p;
-    else { p.n = last.n; p.p = last; last.n.p = p; last.n = p; }
-    return p;
-}
 
 const removeNode = p => { p.n.p = p.p; p.p.n = p.n; };
 

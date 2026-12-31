@@ -171,7 +171,8 @@ try {
       assert.throws(()=>gestureBlock({...f,gestures:[[0,code,side,1.1,1,0,0]]}),/Invalid gesture/);
       continue;
     }
-    if (['pick_up','bow','bow_deep','lean_knees','reassure'].includes(name)) {
+    if (['pick_up','bow','bow_deep','lean_knees','reassure',
+         'knocked_down','on_stretcher','by_fallen','cover_head','calm_down'].includes(name)) {
       assert.ok(bytes.includes('GST3'));
       assert.equal(bytes.length,acting.length+26*24+48+(name==='pick_up'?56:0));
       assert.equal(gestureBlock(f),undefined,'requires a client with stance support');
@@ -526,6 +527,52 @@ try {
   save('SmallBow.kxl',bend('bow'));
   save('DeepBow.kxl',bend('bow_deep'));
   save('RestKnees.kxl',bend('lean_knees'));
+  // A prone citizen stays in the crowd, with no near wardrobe.
+  // The three phases and the stretcher use the existing GST3 record.
+  const patient={...stationary,near:undefined,faces:stationary.faces.map(f=>f.slice())};
+  patient.faces[0][1]=patient.faces[0][2]=patient.faces[0][3]=0;
+  const onGround=(name,t)=>({...patient,gestures:[[0,cues[name][0],1,t,1,0,0]]});
+  assert.throws(()=>gestureBlock(onGround('knocked_down',2.1)),/Invalid gesture/);
+  const falling=structuredClone(onGround('knocked_down',.25));
+  falling.gait[0]=[0,0,2,.37,.65];
+  assert.ok(link.write(falling,3).includes('GST3'),'a fall interrupts the previous run');
+  falling.actors[0][2]=first.arch+'_36';
+  assert.ok(link.write(falling,3).includes('GST3'));
+  for (const [stage,t] of [['Fall',.5],['Down',1],['Sitting',1.4],['Upright',1.82],['Stretcher',1]]) {
+    const f=onGround(stage==='Stretcher'?'on_stretcher':'knocked_down',t);
+    const body=link.write(f,3),k=body.indexOf('GST3');
+    assert.ok(k>0 && body.length-k===8+24+20*24);
+    assert.equal(body.readUInt32LE(k+20),5);
+    save(stage+'.kxl',body);
+  }
+  save('Helper.kxl',bend('by_fallen'));
+  for (const [name,last] of [['by_fallen',91],['calm_down',41]]) {
+    const early=bend(name,1,7.2),late=bend(name,1,8.3);
+    assert.ok(early.includes('GST3') && late.includes('GST3'));
+    assert.notDeepEqual(early,late);
+    assert.throws(()=>gestureBlock(onGround(name,last+.1)),/Invalid gesture/);
+  }
+  // A loaded helper uses the same stance block. The extra number is
+  // local to the pose solver, never a second actor index or a prop.
+  const laden=(side,free)=>{
+    const f=onGround('by_fallen',1);
+    f.gestures[0][2]=side;
+    f.gestures[0].push(free);
+    const b=link.write(f,3),at=b.indexOf('GST3');
+    assert.ok(at>0 && b.length-at===8+24+20*24);
+    return b.subarray(at+8+24);
+  };
+  const still=laden(1,0),leftOnly=laden(-1,1),rightOnly=laden(1,1);
+  assert.notDeepEqual(leftOnly,still);
+  assert.notDeepEqual(rightOnly,still);
+  assert.notDeepEqual(leftOnly,rightOnly);
+  for (const spare of [-1,.5,2]) {
+    const f=onGround('by_fallen',1);
+    f.gestures[0].push(spare);
+    assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+  }
+  save('Duck.kxl',bend('cover_head'));
+  save('Separate.kxl',bend('calm_down'));
   save('ChildLower.kxl',bend('reassure',1,.25,.5));
   save('ChildKneel.kxl',bend('reassure',1,1.2));
   save('ChildRise.kxl',bend('reassure',-1,3,.5));
@@ -569,6 +616,21 @@ try {
         const dx=-side*d*Math.cos(.08)-x,dy=163-y,dz=d*Math.sin(.08)+depth;
         assert.ok(nx*dx+ny*dy+nz*dz>.5*Math.hypot(dx,dy,dz),'both friends see the map');
       }
+    }
+  }
+  // With a bag, keep the lens pointed ahead and place the device
+  // at just one palm. Both palms flank the usual two-handed grip.
+  for (const bad of [-1,0,.5,2])
+    assert.throws(()=>gestureBlock({...both,gestures:[[0,cues.photo[0],1,1.6,1,0,0,bad]]}),/Invalid gesture/);
+  for (const side of [-1,1]) {
+    const one=show([0,cues.photo[0],side,1.6,1,0,0,1]);
+    const two=show([0,cues.photo[0],side,1.6,1,0,0]);
+    assert.ok(one.includes('GST2'));
+    assert.equal(one.length,two.length);
+    for (const n of [56,28]) {
+      const x=one.readFloatLE(one.length-n+4),mid=two.readFloatLE(two.length-n+4);
+      assert.ok(side*(mid-x)>2 && side*(mid-x)<6,'the camera stays in the free hand');
+      assert.deepEqual(one.subarray(one.length-n+12,one.length-n+28),two.subarray(two.length-n+12,two.length-n+28));
     }
   }
   // Read the screen normal in the same local coordinates as the two

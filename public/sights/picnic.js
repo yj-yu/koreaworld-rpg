@@ -223,25 +223,40 @@ export async function create(ctx) {
   const won = n => n.toLocaleString('en-US');
 
   // ---- the shop
-  async function rent(valid) {
+  const counterLabel = () => hold === 'set' ? tr('반납하고 보증금 받기') : R.rentOpen(ctx.hour) ? tr('돗자리, 테이블 빌리기')
+    : tr('대여소는 {a}시부터 {b}시까지 빌려줘요.', { a: R.RENT_H[0], b: R.RENT_H[1] - 1 });
+  // Each app rental owns one small marker, independent of the rack's
+  // drawing distance. An older rental cannot cancel a later trip.
+  let firstSpread = false, counter = null;
+  function endRental() {
+    if (counter && ctx.st.activityTrip?.picnicCounter === counter) ctx.st.activityTrip = null;
+    counter = null; set = null;
+  }
+  async function rent(valid, trip) {
+    if (trip) return rentSet('table', valid, trip);
     const h = ctx.hour, m = ctx.month; cue('kiosk_tap', .4);
-    if (!R.rentOpen(h) && !store().kite) return ctx.say('대여소는 {a}시부터 {b}시까지 빌려줘요.', { a: R.RENT_H[0], b: R.RENT_H[1] - 1 });
-    const other = R.second(m), no = other === 'tent' && R.tentNow(m, year(), h), th = R.tentHours(m, year()), choices = [], what = [], shut = !R.rentOpen(h);
+    if (!R.rentOpen(h)) return ctx.say('대여소는 {a}시부터 {b}시까지 빌려줘요.', { a: R.RENT_H[0], b: R.RENT_H[1] - 1 });
+    const other = R.second(m), no = other === 'tent' && R.tentNow(m, year(), h), th = R.tentHours(m, year()), choices = [], what = [];
     const offer = (k, t, off) => { choices.push({ t, off }); what.push(k); };
-    offer('table', tr('돗자리와 작은 테이블 {n}원', { n: won(R.SETS.table.won) }), shut || !!set);
-    if (other === 'tent') offer('tent', no ? tr('텐트 세트 (텐트는 {a}시~{b}시)', { a: th[0], b: th[1] }) : tr('텐트까지 한 세트 {n}원', { n: won(R.SETS.tent.won) }), shut || !!set || !!no); else offer('warm', tr('담요까지 한 세트 {n}원', { n: won(R.SETS.warm.won) }), shut || !!set);
+    offer('table', tr('돗자리와 작은 테이블 {n}원', { n: won(R.SETS.table.won) }), !!set);
+    if (other === 'tent') offer('tent', no ? tr('텐트 세트 (텐트는 {a}시~{b}시)', { a: th[0], b: th[1] }) : tr('텐트까지 한 세트 {n}원', { n: won(R.SETS.tent.won) }), !!set || !!no); else offer('warm', tr('담요까지 한 세트 {n}원', { n: won(R.SETS.warm.won) }), !!set);
     offer('kite', store().kite ? tr('방패연은 이미 있어요') : tr('방패연 {n}원', { n: won(R.KITE_WON) }), !!store().kite);
     const i = await ask('🧺', tr('한강공원 피크닉 대여'), other === 'tent' ? tr('보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }) : tr('겨울에는 텐트를 못 쳐요. 돗자리는 언제나 돼요. 보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }), choices), k = what[i]; if (!k || !valid()) return;
     if (k === 'kite') { if (!store().kite && await ctx.pay(R.KITE_WON, null, null, valid) && valid()) { store().kite = 1; ctx.keep(); ctx.say('🪁 방패연을 샀어요. 넓은 잔디밭에서 바람을 등지고 띄워 보세요.'); } return; }
+    return rentSet(k, valid);
+  }
+  async function rentSet(k, valid, trip) {
     const allowed = () => valid() && !set && free() && R.rentOpen(ctx.hour) && (k !== 'tent' || !R.tentNow(ctx.month, year(), ctx.hour));
     if (!allowed() || !await ctx.pay(R.SETS[k].won + R.DEPOSIT, null, null, allowed) || !allowed()) return;
+    firstSpread = !!trip;
+    if (trip) trip.picnicCounter = counter = { rx: shop.rx, rz: shop.rz };
     set = { kind: k, at: null, food: null, waste: false }; warned = false; carry('set'); hands()?.react('take', { seconds: 1.2 }); ctx.say('🧺 잔디밭에서 마음에 드는 자리를 골라 펴세요.');
   }
   async function giveBack(valid) {
     const s = set; if (!s || hold !== 'set') return; hands()?.carry(null); const ok = await reach('use_at', { x: shop.rx, y: H(shop.rx, shop.rz) + .9, z: shop.rz }, { away: .7, hand: 'palm', hold: .2 }); if (set !== s) return;
     const q = ok !== false && valid() && await G().ensureQuests().catch(() => null);
     if (!valid() || !q?.addWon || q.addWon(R.DEPOSIT) === false) { if (set === s && hold === 'set') carry('set'); return; }
-    set = null; carry(''); rig.commit(); keep(); cue('pay'); ctx.say(s.waste ? '♻️ 쓰레기를 나눠 버리고 다 반납했어요. 보증금 {n}원을 돌려받았어요.' : '다 반납했어요. 보증금 {n}원을 돌려받았어요.', { n: won(R.DEPOSIT) });
+    endRental(); carry(''); rig.commit(); keep(); cue('pay'); ctx.say(s.waste ? '♻️ 쓰레기를 나눠 버리고 다 반납했어요. 보증금 {n}원을 돌려받았어요.' : '다 반납했어요. 보증금 {n}원을 돌려받았어요.', { n: won(R.DEPOSIT) });
     const d = today(); if (store().back !== d) { store().back = d; ctx.keep(); ctx.xp(20, '한강 피크닉 뒷정리'); }
   }
   const today = () => new Date(Date.now() + 324e5).toISOString().slice(0, 10);
@@ -253,17 +268,24 @@ export async function create(ctx) {
     for (const u of [-1.1, 0, 1.1]) for (const v of [-1, 0, 1]) { const q = at(u, v, m), y = H(q.x, q.z); lo = min(lo, y); hi = max(hi, y); if (ok && u && v && !clear(q.x, q.z, .25)) ok = false; }
     if (hi - lo > .42) ok = false; m.y = H(m.x, m.z); guess = { k, at: ok ? m : null }; return guess.at;
   }
+  function spreadPoint() {
+    if (!spotAhead()) return null;
+    return { x: ctx.P.x + sin(ctx.st.yaw), z: ctx.P.z + cos(ctx.st.yaw), r: 3, label: tr('여기에 돗자리 펴기') };
+  }
   async function spread() {
-    const m = spotAhead(); if (!m || hold !== 'set') return; set.at = m; set.waste = false; roll = 0; carry(''); lay(); unroll(0); cue('step_land', .25); // the edge is held down, the roll runs away
+    const m = spotAhead(); if (!m || hold !== 'set') return;
+    if (counter) counter.packedAt = null;
+    firstSpread = false; set.at = m; set.waste = false; roll = 0; carry(''); lay(); unroll(0); cue('step_land', .25); // the edge is held down, the roll runs away
     const e = at(0, -1); reach('pick_up', { x: e.x, y: H(e.x, e.z) + .03, z: e.z }, { away: .42, arg: { two: true, wide: .18 }, reach: .4, back: .5, hold: 1.5 }); keep();
     ctx.say(set.kind === 'tent' ? '⛺ 두 면을 연 채로 텐트를 세웠어요. 앉아서 배달을 시켜 보세요.' : '🧺 자리를 폈어요. 앉아서 배달을 시켜 보세요.');
   }
   function pack() {
     if (!free()) return; if (order && !order.got) return ctx.say('배달이 오는 중이에요. 받고 나서 정리하세요.'); hands()?.react('pick_up', { arg: { k: .8 }, seconds: .8 });
-    set.waste = !!set.waste || !!set.food; set.food = null; set.at = null; removeEventListener('koop:act', onAct); rig.drop('mat', 'gear', 'food'); carry('set'); rig.commit(); keep(); ctx.say(set.waste ? '쓰레기까지 챙겼어요. 매점 옆 대여소에 반납하세요.' : '자리를 걷었어요. 매점 옆 대여소에 반납하세요.'); if (shopNear()) guide(tr('피크닉 대여소'), shopNear().q);
+    if (counter) counter.packedAt = { x: ctx.P.x, z: ctx.P.z };
+    set.waste = !!set.waste || !!set.food; set.food = null; set.at = null; removeEventListener('koop:act', onAct); rig.drop('mat', 'gear', 'food'); carry('set'); rig.commit(); keep(); ctx.say(set.waste ? '쓰레기까지 챙겼어요. 매점 옆 대여소에 반납하세요.' : '자리를 걷었어요. 매점 옆 대여소에 반납하세요.');
   }
-  function lose(why) { cancel(); removeEventListener('koop:act', onAct); set = null; roll = 0; if (hold === 'set') carry(''); rig.drop('mat', 'gear', 'food', 'load'); rig.commit(); keep(); if (why) ctx.say(why, { n: won(R.DEPOSIT) }); }
-  const shopNear = () => R.nearest(SHOPS, ctx.P.x, ctx.P.z), guide = (name, q) => { const current = visitor(ctx); try { G().phone?.()?.then?.(p => { if (!dead && current() && (order === q && !q.got || set?.at === q && bagHeld)) p.setNav?.({ name, x: q.x, z: q.z }); }); } catch { /* the phone is not there yet */ } };
+  function lose(why) { cancel(); removeEventListener('koop:act', onAct); endRental(); roll = 0; if (hold === 'set') carry(''); rig.drop('mat', 'gear', 'food', 'load'); rig.commit(); keep(); if (why) ctx.say(why, { n: won(R.DEPOSIT) }); }
+  const guide = (name, q) => { const current = visitor(ctx); try { G().phone?.()?.then?.(p => { if (!dead && current() && (order === q && !q.got || set?.at === q && bagHeld)) p.setNav?.({ name, x: q.x, z: q.z }); }); } catch { /* the phone is not there yet */ } };
 
   // ---- sitting and lying. walking.js calls st.seat each frame and leaves the walker alone while it answers true
   const DO = { sit: 'mat_sit', phone: 'mat_phone', lie: 'mat_lie', snack: 'mat_snack', eat: 'mat_eat' };
@@ -400,19 +422,34 @@ export async function create(ctx) {
     if (set?.at && roll < 1) { roll = min(1, roll + dt / 1.7); const e = roll * roll * (3 - 2 * roll); unroll(e); if (roll >= 1) lay(); }
     if (order) ride(dt); if (eatT > 0 && (eatT -= dt) <= 0) { eatT = 0; swallowed(); } if (flight.mesh) kite(dt);
   }
-  function cand(out, x, z, r, icon, label, run, low = -1) {
+  function cand(out, x, z, r, icon, label, run, low = -1, trip = null) {
+    const cart = shop;
     const current = visitor(ctx), chair = seat, mat = set, load = hold, kite = flight.mesh, meal = order;
-    const valid = () => !dead && current() && seat === chair && set === mat && hold === load && flight.mesh === kite && order === meal &&
+    const valid = () => !dead && current() && (!trip || shop === cart && ctx.arrival('picnic', cart.x, cart.z) === trip) && seat === chair && set === mat && hold === load && flight.mesh === kite && order === meal &&
       (chair ? chair.current() && ctx.st.seat === chair : ctx.foot || reaching && ctx.st.seat === reaching.ctl) && hypot(x - ctx.P.x, z - ctx.P.z) <= r;
-    out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, low, s: api, run: () => {
+    out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, low, quick: !!trip, s: api, run: () => {
       if (pending || !valid()) return;
       if (run !== rent && run !== phone && run !== giveBack && run !== fetchFood) return run();
       const op = pending = new AbortController(); op.valid = () => !op.signal.aborted && valid();
-      return run(op.valid).finally(() => { if (pending === op) cancel(); });
+      return run(op.valid, trip).finally(() => { if (pending === op) cancel(); });
     } });
   }
   const api = {
     retain,
+    destination() {
+      if (dead || suspended || pending || seat || !ctx.foot || flight.mesh || performance.now() < busy) return null;
+      if (set?.at) {
+        if (roll < 1 || hold && !bagHeld || order && !order.got || R.leftBehind(ctx.P, set.at, order?.p || bagHeld?.from)) return null;
+        const { x, z } = set.at;
+        return { x, z, r: bagHeld ? 2.6 : 2, label: tr(bagHeld ? '음식 차리기' : '돗자리에 앉기') };
+      }
+      // Keep manual returns available at the cart, but lead a new
+      // rental to the lawn before suggesting the return counter.
+      if (firstSpread && hold === 'set') return spreadPoint();
+      if (hold && hold !== 'set') return null;
+      const rack = shop && hypot(ctx.P.x - shop.x, ctx.P.z - shop.z) < 95 ? shop : hold === 'set' && counter;
+      return rack ? { x: rack.rx, z: rack.rz, r: 2.9, label: counterLabel() } : null;
+    },
     poll() {
       if (suspended) {
         suspended = false; rig.commit();
@@ -433,9 +470,20 @@ export async function create(ctx) {
       }
       if (!ctx.foot) return;
       if (flight.mesh) { const f = flight.f.f; return f && cand(out, P.x, P.z, 3, '🪁', flight.f.dip ? tr('줄 당기기!') : tr('연 거두기 (줄 {m}m, {t}초)', { m: round(f.line), t: floor(f.t) }), () => { if (flight.f.dip) { if (flight.f.pull(performance.now())?.ok) { flight.pull = 1; flight.hush = performance.now() + 1200; cue('suit_air', .25, undefined, undefined, { rate: 1.3 }); } } else if (!(performance.now() < flight.hush)) kiteDown('land'); }); }
-      if (shop && hypot(shop.rx - x, shop.rz - z) < 2.9) { if (hold === 'set') cand(out, shop.rx, shop.rz, 2.9, '🧺', tr('반납하고 보증금 받기'), giveBack); else if (!hold && !(set && store().kite)) cand(out, shop.rx, shop.rz, 2.9, '🧺', tr('돗자리, 테이블 빌리기'), rent); }
+      // Returning from a distant lawn can beat the next shop poll.
+      // Restore the rack before the first press can spread a mat here.
+      if (!shop && hold === 'set' && counter?.packedAt && hypot(counter.rx - x, counter.rz - z) < 2.9) look();
+      const trip = shop && !set && !hold && ctx.arrival?.('picnic', shop.x, shop.z);
+      if (trip && R.rentOpen(ctx.hour)) {
+        const label = tr('돗자리 대여 {n}원 (보증금 {d}원 포함)', { n: won(R.SETS.table.won + R.DEPOSIT), d: won(R.DEPOSIT) });
+        cand(out, P.x, P.z, 1, '🧺', label, rent, -4, trip);
+      }
+      if (shop && hypot(shop.rx - x, shop.rz - z) < 2.9) {
+        if (hold === 'set') cand(out, shop.rx, shop.rz, 2.9, '🧺', counterLabel(), giveBack);
+        else if (!hold && !(set && store().kite)) cand(out, shop.rx, shop.rz, 2.9, '🧺', counterLabel(), rent);
+      }
       if (order && !order.got && (order.phase === 'wait' || order.phase === 'left') && !hold) cand(out, order.bx, order.bz, 2.6, '🛵', tr('배달 음식 받기'), fetchFood);
-      if (hold === 'set') { const m = spotAhead(); if (m) cand(out, P.x + sin(st.yaw), P.z + cos(st.yaw), 3, '🧺', tr('여기에 돗자리 펴기'), spread, 0); return; }
+      if (hold === 'set') { const m = spreadPoint(); if (m) cand(out, m.x, m.z, m.r, '🧺', m.label, spread, 0); return; }
       if (set?.at && roll >= 1) {
         const d = hypot(set.at.x - x, set.at.z - z); if (d < 2.6 && bagHeld) return cand(out, set.at.x, set.at.z, 2.6, '🍽️', tr('음식 차리기'), serve); if (hold) return;
         const b = at(0, -1.25); if (hypot(b.x - x, b.z - z) < .62) cand(out, b.x, b.z, .62, '🧹', tr('자리 정리하기'), pack); else if (d < 2) cand(out, set.at.x, set.at.z, 2, '🧺', tr('돗자리에 앉기'), () => sit());

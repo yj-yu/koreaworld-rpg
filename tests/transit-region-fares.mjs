@@ -1,4 +1,5 @@
 // 지방 도시 시내버스, 도시철도 요금(city-interact.json transitRegion): 교통이 지방 모드면 그 시도 어른 카드 요금
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -15,14 +16,15 @@ const element = () => ({
 });
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
-globalThis.__game = { hour: 12, weekday: 3 };
+const camera = new THREE.PerspectiveCamera();
+globalThis.__game = { hour: 12, weekday: 3, camera };
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 let now = Date.UTC(2026, 11, 9, 3); const realNow = Date.now; Date.now = () => now;
 const st = { mode: 'walk', pos: new THREE.Vector3(), camYaw: 0, camPitch: 0, yaw: 0 };
 let won = 100000, sido = '광주', riding = null, npcNow = null;
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; } };
 const tr = { regional: true, agents: [], get riding() { return riding; }, nearestBus: () => ({ agent: {} }), toggleBusRide: () => { riding = { lineNo: 1 }; return true; } };
-const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => npcNow, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer: { nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }) });
+const ci = await createCityInteract({ toXZ, THREE, st, keys: new Set(), camera, scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => npcNow, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer: { nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }) });
 const find = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : find(cls, e));
 // a priced row is picked first and paid with the confirm button (city-interact.js show): one press here does both
 const all = (cls, el = D.body) => {

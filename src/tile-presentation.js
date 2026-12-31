@@ -22,7 +22,11 @@ export function detachTrees(h) {
       // This handle still needs a fresh test if reattached before the scan.
       h.standView.checked = -1;
       h.p.scan = true;
-    } else h.p.d = 1;
+    } else if (h.p.shadows || h.p.im?.treeFalls?.size || !h.lod?.far) {
+      // A distant-only patch never occupied the trunk or crown buffer.
+      // On high, keep the recheck in case the shadow centre has moved.
+      h.p.d = 1;
+    }
   }
 }
 

@@ -40,8 +40,9 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.ok(!isOpenAt('pharm', 12, J, sun), 'without a shop id the pharmacy is closed on Sunday');
   assert.ok(ids.some(id => dutyPharm(id, sun) !== dutyPharm(id, sun2)), 'the duty rotates by date');
   const d = ids.find(id => dutyPharm(id, sun)); assert.ok(isOpenAt('pharm', 10, J, sun, d) && !isOpenAt('pharm', 22, J, sun, d));
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /isOpen = \(k, c\) => isOpenAt\(k, hourNow\(\), acadJ\(k\), Date\.now\(\), c \? c\.name/);
-  assert.match(fs.readFileSync('public/npc/will.js', 'utf8'), /isOpenAt\(k, h, ci, Date\.now\(\), name \+ '@'/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /isOpen = \(k, c\) => isOpenAt\(k, hourNow\(\), acadJ\(k\), undefined, c \? shopHours\.shopClockId\(c\) : ''/);
+  assert.match(src('public/interact/city-interact.js'), /hoursFor\('conv', J, undefined, id\)/);
+  assert.match(fs.readFileSync('public/npc/will.js', 'utf8'), /isOpenAt\(k, h, ci, undefined, id\);\s*const open = \(s, h\) => openAt\(s\.k, h, hoursKey\(s\)\)/);
   console.log('[PASS] duty pharmacies on Sundays and holidays');
 }
 // 의원 점심시간: 평일 13~14시 진료 쉼 (토요일 오전 진료, 다른 업종은 그대로), 가게 카드 문구
@@ -87,7 +88,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.ok(weeklyOff('food', m, day(1)) && !weeklyOff('food', m, day(3)) && !isOpenAt('food', 12, J, day(1), m) && isOpenAt('food', 12, J, day(3), m));
   globalThis.__game = { weekday: 1 }; assert.ok(weeklyOff('food', m, day(3)), '__game.weekday wins'); delete globalThis.__game;
   assert.ok(J.t.closedWeekly.includes('{a}'));
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /weeklyOff\(k, c\.name[^\n]*fmt\(T\.closedWeekly/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /const id = shopHours\.shopClockId\(c\);[^\n]*weeklyOff\(k, id\)[^\n]*fmt\(T\.closedWeekly/);
   console.log('[PASS] weekly day off');
 }
 // 17~26시는 다음 날 02시까지 이어지는 한 번의 영업이다.
@@ -207,7 +208,9 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
 // 서울 지하철 막차: 평일 01시(2022-06 연장 운행), 토, 일, 공휴일 자정 (J.subwayHWe, 개찰구)
 {
   assert.deepEqual(J.subwayH, [5.5, 25]); assert.deepEqual(J.subwayHWe, [5.5, 24]);
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[h0, h1x\] = regionSido\(st\.pos\) && J\.subwayHKr \? J\.subwayHKr\.h : dayType\(\) === 'wd' \? J\.subwayH : J\.subwayHWe \|\| J\.subwayH/);
+  const gate = fs.readFileSync('public/interact/city-interact.js', 'utf8');
+  assert.match(gate, /h = hourNow\(\), service = metroService\(h\)/);
+  assert.match(gate, /\[h0, h1x\] = regionSido\(st\.pos\) && J\.subwayHKr \? J\.subwayHKr\.h : service\.type === 'wd' \? J\.subwayH : J\.subwayHWe \|\| J\.subwayH/);
   console.log('[PASS] weekend last subway at midnight');
 }
 // 가게 손님 요일 배율(crowd.dayMul): 술집은 금요일 > 평일 > 일요일, 표 없는 업종은 1, 손님 곡선 쪽 연결
@@ -249,4 +252,60 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.equal(crowdDayMul('flower', C, D('2027-05-07')), 1.8); assert.equal(crowdDayMul('flower', C, D('2027-05-20')), 1);
   assert.equal(crowdDayMul('bakery', C, D('2026-12-24')), 1.7);
   assert.equal(crowdDayMul('chicken', { dateMul: C.dateMul }, D('2026-12-24')), 1.3); assert.equal(crowdDayMul('pub', { dateMul: C.dateMul }, D('2026-12-31')), 1.3); assert.equal(crowdDayMul('pub', { dateMul: C.dateMul }, D('2026-12-25')), 1);
+}
+
+// 기기를 금요일 정오에 두고 같은 간판의 자동 생활, 일과 목표, 주변 검색을 게임 날짜별로 대조한다.
+{
+  const { nextGameDay, savedKey, setGameDay } = await import('../public/lib/game-day.js');
+  const { createWill } = await import('../public/npc/will.js');
+  const { createLifeGoals } = await import('../public/npc/life-goal.js');
+  const { cafeNear, setShopRules } = await import('../public/npc/leisure-places.js');
+  const fri = Date.UTC(2026, 5, 12, 3), real = Date.now, saved = savedKey(), game = globalThis.__game;
+  const cafe = { name: '모퉁이카페', k: 'cafe', x: 18, z: 0 }, { x, z, name } = cafe;
+  const rows = () => [[x, z, 0, 0, name]];
+  const scene = label => {
+    const signInfo = [[x, z, 0, label, 0, 0, 1, 1]];
+    return { streamer: { root: { children: [{ children: [{ userData: { signInfo } }] }] }, signState: () => 2, shopsAt: () => [] } };
+  };
+  const n = { uuid: 'player', age: 28, plan: [[23, 26, 'cafe_break']] };
+  try {
+    Date.now = () => fri;
+    globalThis.__game = {};
+    setGameDay(null, true);
+    setShopRules(J);
+    const g = scene(name), goals = createLifeGoals(g, J), will = await createWill({ g, n, ci: J });
+    function day(bank, open) {
+      assert.equal(will.open({ ...cafe, k: 'bank' }, 11), bank);
+      assert.equal(will.open(cafe, 12), open);
+      assert.equal(goals.shop('cafe_break', x, z, 12, x, 1, { late: true })?.name, open ? name : undefined);
+      assert.equal(cafeNear(x, z, 12, n.uuid, rows)?.label, open ? name : undefined);
+    }
+    // 23:51 출발, 30분 체류. 바로 앞은 머무는 중에, 35m 거리는 도착 전에 자정을 넘긴다.
+    const visit = async (distance, sunday) => {
+      const ci = structuredClone(J);
+      ci.re = ci.shop.map(([k, re, icon]) => [k, re && new RegExp(re, 'i'), icon]);
+      ci.open.cafe = [0, 24]; ci.openDay.rest.cafe = sunday;
+      const w = await createWill({ g: scene('다락카페'), n, ci, secondsPerHour: 90 });
+      return w.choose({ n, b: n.plan[0], h: 23.85, tx: x, tz: z }, { p: { x, z: distance, y: 0 }, won: 80000, need: { ene: 0 } })?.do.shop?.name;
+    };
+    day(true, true);
+    assert.equal(await visit(1, [0, .25]), '다락카페');
+    assert.equal(nextGameDay(), '2026-06-13');
+    day(false, true);
+    assert.equal(await visit(1, [0, .25]), undefined, '머무는 동안 일요일 00:15 마감');
+    assert.equal(await visit(35, [.5, 24]), undefined, '도착할 때는 아직 일요일 00:30 개점 전');
+    assert.equal(await visit(35, [0, 24]), '다락카페');
+    assert.equal(nextGameDay(), '2026-06-14');
+    day(false, false);
+    assert.equal(cafeNear(x, z, 12, n.uuid, rows, fri)?.label, name, '명시한 날짜는 유지한다');
+    const pub = { k: 'pub', name: '동네호프', x: 6, z: 0 };
+    assert.ok(will.open(pub, 1) && !will.open(pub, 19), '토요일 영업은 새벽까지 이어지고 일요일은 정기 휴무');
+    globalThis.__game.online = { hour: 12 };
+    day(true, true);
+  } finally {
+    Date.now = real;
+    if (game === undefined) delete globalThis.__game; else globalThis.__game = game;
+    setGameDay(saved, true); setShopRules(null);
+  }
+  console.log('[PASS] game days for shop goals and midnight visits');
 }

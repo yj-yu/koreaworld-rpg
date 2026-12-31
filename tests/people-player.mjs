@@ -21,6 +21,20 @@ const people = Object.keys(rigs).map(person), posers = people.map(p => createPos
 const where = (p, n) => { p.group.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(p.bones[n].matrixWorld).toArray(); };
 const each = f => people.forEach((p, i) => f(p, (n, t = 1, o = {}, state = {}) => { posers[i].apply({ clip: 'stand', phase: .3, ...state }, [at(n, t, o)]); return p; }));
 
+// The home table can be only 70 cm wide. Even at the fullest reach, keep
+// heads on their own side and bring the spoon to the lips of the posed rig.
+each((p, pose) => {
+  for (const phase of [.05,.35,.55,.9]) {
+    const arg = { home:true, tip:[-.06,.8,.33], weight:1, lift:1 };
+    pose('spoon',2,{ side:'R', arg },{ clip:'sit', phase, seat:{ height:.46, k:1, table:.735 } });
+    const head = where(p, 'Head');
+    assert.ok(head[2] < .32, p.name + ' leans too far over the table');
+    const lips = new THREE.Vector3(...p.marks.mouth.p).applyMatrix4(p.bones.Head.matrixWorld);
+    const spoon = new THREE.Vector3(...arg.grip).addScaledVector(new THREE.Vector3(...arg.axis), .135);
+    assert.ok(spoon.distanceTo(lips) < .02, p.name + ' missed the spoon');
+  }
+});
+
 // 1. every movement keeps the joints whole, on both sides and all the way through
 let poses = 0;
 each((p, pose) => { for (const n of MOVES) for (const side of ['L', 'R']) for (const k of [0, .5, 1]) {

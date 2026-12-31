@@ -16,14 +16,15 @@ const MAXP = 12, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', '
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
   const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
   const defaultFps = touch && !desktop ? 30 : 60;
-  const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
+  const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], hosted = [], extra = [], root = $('ui-menu'), coach = $('ui-coach');
   // Older saves always wrote bat, even when the player never touched it.
   if (s.fps !== 30 && s.fps !== 60) s.fps = s.bat ? 30 : defaultFps;
   delete s.bat;
   const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
   const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
   const press = (code, shiftKey) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, shiftKey, key: code === 'Slash' ? '/' : code, bubbles: true })); };
-  const isBusy = () => busy.some(f => { try { return f(); } catch {} });
+  const active = f => { try { return !!f(); } catch { return false; } };
+  const isBusy = () => busy.some(active) || hosted.some(item => active(item.fn));
   let tab = 'quick', isOpen = false, sndP = null, fxP = null;
 
   function apply() {
@@ -246,14 +247,21 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     // what one can do and where comes first (ui/things-to-do.js, fetched the first time help is shown)
     if (!things) { things = []; import('./things-to-do.js').then(m => { things = m.THINGS.map(g => [...g, true]); if (isOpen && tab === 'help') { $('ui-help').replaceChildren(); showHelp(); } }).catch(() => {}); }
     const groups = [...things, ...(touch ? touchHelp : [...[ctrl, ...Object.values(bindings)].filter(Boolean).map(([title, , rows]) => [title, rows]), ...extra])];
-    const norm = s => s.toLowerCase().replace(/\s/g, '');
+    const norm = s => s.toLowerCase().replace(/\s/g, '').replace(/짚라인/g, '집라인').replace(/zip[-‐‑]line/g, 'zipline');
     const query = norm(helpFind.value), tr = s => window.__i18n?.tr(s) || s;
     const match = s => norm(s).includes(query) || norm(tr(s)).includes(query);
     const list = $('ui-help'), opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.group));
     list.classList.toggle('touch', touch);
     jumps.length = 0;
     list.innerHTML = groups.map(([title, rows, doing], i) => {
-      const found = !query || match(title) ? rows : rows.filter(([l, k]) => match(l) || match(k));
+      const found = !query || match(title) ? rows : rows.flatMap(row => {
+        const [label, description, places] = row;
+        if (match(label) || match(description)) return [row];
+        // A place can appear only on its button. Keep the original target
+        // with each result so filtering cannot redirect a click to a sibling.
+        const hits = doing && places?.filter(([name]) => name && match(name));
+        return hits?.length ? [[label, description, hits]] : [];
+      });
       if (!found.length) return '';
       const items = found.map(([l, k, to]) => {
         // a thing to do with a place: the row (one place) or its chips (several) jump there
@@ -630,7 +638,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   let prevFocus = null;
   function open(t) {
     if (isOpen && (!t || t === tab)) return close();
-    if (coach.classList.contains('open') && guideStep === 2) { finishGuide(); t ||= 'quick'; }
+    if (!pausedGuide && coach.classList.contains('open') && guideStep === 2) { finishGuide(); t ||= 'quick'; }
     if ($('ui-nearby')) $('ui-nearby').open = false;
     if (!isOpen) {
       prevFocus = D.activeElement;
@@ -810,16 +818,30 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   clk.onclick = () => { clk.blur(); env.cycleTod(); };
 
   // 창(메뉴, 지도, 폰, 검색 등)이 열려 있으면 body.ui-modal: 떠 있는 안내, 뉴스 띠, 기분 알약을 숨긴다 (ui.css)
-  setInterval(() => { const m = !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on')); if (m && quiet) immersive(false); D.body.classList.toggle('ui-modal', m); }, 300); // 창이 열린 마지막 시각: 성격 질문 카드는 닫고 20초 쉰다 (god/me.js)
+  function updateModal() {
+    // An inline choice blocks the world just like a window. Only its
+    // own controls stay reachable, and an unrelated window takes priority.
+    let m = !!(isOpen || map.bigOpen || busy.some(active) || D.querySelector('#ph.on'));
+    for (const { fn, host } of hosted) {
+      const owns = !m && active(fn);
+      host.classList.toggle('ui-modal-owner', owns);
+      if (owns) m = true;
+    }
+    if (m && quiet) immersive(false);
+    D.body.classList.toggle('ui-modal', m);
+  }
+  setInterval(updateModal, 300); // 창이 열린 마지막 시각: 성격 질문 카드는 닫고 20초 쉰다 (god/me.js)
 
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
 
   // 가이드를 덮은 창이나 자동 카메라가 연습을 대신하지 않게 한다.
-  let tm, guideStep = 0;
+  let tm, guideStep = 0, pausedGuide = false;
   function finishGuide() {
     clearInterval(tm);
     coach.classList.remove('open');
+    pausedGuide = false;
+    coach.style.display = '';
     s.guide = 1;
     save();
   }
@@ -852,8 +874,21 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     $('uc-skip').onclick = finishGuide;
     guideStep = 0;
     show();
+    // Keep the same lesson while the activity explains its controls.
+    // Ignore the follow camera, the ride distance and the paddle keys.
+    const inActivity = () => !!(st.seat?.jump || st.activityTrip?.close?.() ||
+      (st.activityTrip && G()?.interact?.current?.activity));
+    pausedGuide = inActivity();
+    coach.style.display = pausedGuide ? 'none' : '';
     coach.classList.add('open');
     tm = setInterval(() => {
+      const pause = inActivity();
+      if (pause !== pausedGuide) {
+        pausedGuide = pause;
+        coach.style.display = pause ? 'none' : '';
+        return reset();
+      }
+      if (pause) return;
       if (D.hidden || isOpen || isBusy() || pm() || $('god-dn') || $('koop-me') ||
           D.body.matches('.hm-in, .ci-inside, .ui-modal') || getComputedStyle(coach).visibility === 'hidden' && !D.querySelector('#city-quiz.on, #journey-radio.on, #city-banner.on')) return reset(); // 23차: 도착 카드에 잠깐 숨은 동안에도 걸으면 다음 단계로
       // 29차 비평: 가로 폰에서 운전, 비행 중에도 '왼쪽 스틱을 밀어 걸어 보세요'가 가운데에 남았다. 차나 날개로 움직였으면 걷기, 둘러보기 연습은 지난 것으로
@@ -890,10 +925,23 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const ui = {
     cycleQuality() { if (lite) return toast('최저 화질입니다. 메뉴, 설정에서 바꿀 수 있습니다', true); s.q = env.cycleQuality(levels); save(); G()?.mobile?.followPick?.(); },
     open, close, startGuide, settings: s, photo, preview, daily, share, callTaxi, storePlace, samePlace,
-    onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
+    onMapOpen() { if (!pausedGuide && guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },
     addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
-    addBusy: fn => busy.push(fn),
+    addBusy(fn, host, signal) {
+      if (signal?.aborted) return;
+      const list = host ? hosted : busy, entry = host ? { fn, host } : fn;
+      list.push(entry);
+      if (!signal) return;
+      // Transient dialogs must unhide their touch opener before restoring focus.
+      signal.addEventListener('abort', () => {
+        const at = list.indexOf(entry);
+        if (at >= 0) list.splice(at, 1);
+        host?.classList.remove('ui-modal-owner');
+        updateModal();
+      }, { once: true });
+      updateModal();
+    },
   };
   // 게임패드(pad/pad.js): 단추를 누르거나 이미 연결되어 있을 때만 불러온다
   const pad = () => import('../pad/pad.js').then(m => m.startPad(ui, toast)).catch(() => {});

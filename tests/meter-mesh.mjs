@@ -177,7 +177,7 @@ for (const corner of [0, 2600]) for (const edge of [1,51]) {
     const job = await prepareMeter(base,map,0,0,100,'packed');
     const got = structuredClone(job.value,{transfer:job.move});
     assert.ok(job.move.every(b=>!b.byteLength));
-    const mesh = refineMeter(base,map,0,0,100,'packed',undefined,true);
+    const mesh = refineMeter(base,map,0,0,100,'packed',undefined,false,true);
     const expected = meterView(mesh,false,!hdr).next().value;
     assert.deepEqual(got.idx,mesh.idx);
     assert.deepEqual(new Uint32Array(got.idx.buffer),expected.src);
@@ -217,6 +217,46 @@ for (const corner of [0, 2600]) for (const edge of [1,51]) {
   assert.equal(only.bands.near, 60000 - 150 + 15000 + 2*50*3);
   assert.ok(!only.bands.far.some(Boolean));
   assert.equal(only.src.byteLength + tight.pos.length / 3 * 32, beforeBytes);
+
+  // On a full grid the distant view has its own tolerance. Protect a
+  // 3 cm step on uniform paving and a 13 cm ridge on unmarked ground.
+  const fullGrid = new Map();
+  for (let z = 0; z < 4; z++) for (let x = 0; x < 6; x++) fullGrid.set(x * 2048 + z, new Int16Array(2601 + 326));
+  fullGrid.get(0).fill(0x5555, 2601);
+  fullGrid.get(0)[step] = 3;
+  fullGrid.get(2048)[ridge] = 13;
+  // A phone can use the same batched renderer. Its packed layout and
+  // distance bands must survive even when the survey crosses the threshold.
+  const low = refineMeter(ground, fullGrid, 0, 0, 100, 'packed', null, true);
+  const original = refineMeter(ground, fullGrid, 0, 0, 100, 'packed');
+  assert.equal(low.fullMeter, false);
+  assert.equal(low.meter.length, fullGrid.size);
+  assert.deepEqual(low.idx, original.idx);
+  assert.deepEqual(low.pos, original.pos);
+  assert.deepEqual(meterView(low, false, true).next().value, meterView(original, false, true).next().value);
+  const small = new Map(fullGrid);
+  small.delete(0);
+  assert.ok(!refineMeter(ground, small, 0, 0, 100, false, null, true).meter);
+  const deck = refineMeter(ground, fullGrid, 0, 0, 100, false, null, true);
+  assert.equal(deck.fullMeter, true);
+  // A worker upload may compact the arrays independently of the full-grid view switch.
+  const prepared = await prepareMeter(ground, fullGrid, 0, 0, 100, false, null, true);
+  const transferred = structuredClone(prepared.value, { transfer: prepared.move });
+  assert.equal(transferred.fullMeter, true);
+  const source = deck.meter;
+  const distant = meterView(deck, false, true).next().value;
+  assert.deepEqual(transferred.bands, distant.bands);
+  assert.deepEqual(transferred.cut, distant.cut);
+  assert.deepEqual(new Uint32Array(transferred.idx.buffer), distant.src);
+  for (const [key, mark] of [[0, step], [2048, ridge]]) {
+    const i = source.findIndex(p => p.h === fullGrid.get(key));
+    assert.ok(i >= 0);
+    const o = (distant.bands.start + i * distant.bands.stride) / 4;
+    const a = distant.bands.far[o], n = distant.bands.far[o + 1];
+    assert.ok(n > 0 && n < 15000);
+    const idx = distant.src.subarray(a, a + n).map(v => 36 + v - source[i].base);
+    assert.ok(check({ idx }, fullGrid.get(key)).has(mark));
+  }
 }
 // The end points can all be within 2 cm while the middle of a new
 // diagonal is 3 cm high. Exercise both turns at each end of the patch.
@@ -249,7 +289,7 @@ assert.ok(packed.pos.length<reference.pos.length*.8,'omit unused survey vertices
 assert.equal(packed.idx.length,reference.idx.length);
 // The worker can discard unreferenced coarse samples too. Its local
 // offsets fit 16 bits even when the final vertex indices do not.
-const upload=refineMeter(land,patches,-1000,1000,size,true,undefined,true);
+const upload=refineMeter(land,patches,-1000,1000,size,true,undefined,false,true);
 const seen = new Set(), samples = new Set();
 assert.equal(upload.idx.length,reference.idx.length);
 assert.ok(upload.pos.length<packed.pos.length,'drop only unused coarse samples on upload');

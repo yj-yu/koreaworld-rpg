@@ -778,12 +778,44 @@ console.log('[ambient] ok');
     end() {}, hide() { shown = []; }, thing: () => false, stats: () => ({ seen: shown.length }), dispose() { shown = []; },
   };
   let away = null;
-  const start = (tail = 0, umb) => createAmbientCrowd({
-    THREE, scene, max: 240, tail, umb, archs: [{ id: 'kr-office-m' }], look: () => ({ c: 0x112233 }),
+  const start = (tail = 0, umb, max = 240) => createAmbientCrowd({
+    THREE, scene, max, tail, umb, archs: [{ id: 'kr-office-m' }], look: () => ({ c: 0x112233 }),
     away: () => away, load: async () => ({ createWalkers: async () => walkers }),
   });
   const files = () => new Promise(ok => setTimeout(ok));
   const make = async (...a) => { const c = start(...a); c.frame(1/30, { ...E, nets: [] }, camera); await files(); return c; };
+  // The moving player should not bounce off a person without a model, even
+  // for a step. Once ready, the same obstacle proxy makes contact.
+  {
+    const c = await make(0, null, 1), m = c.sim, pos = { x: 0, y: 0, z: 0 };
+    const body = createContact({ st: { pos, yaw: 0 }, velVec: { x: 0, z: 1.4 } });
+    let ready = false, first, touches = 0;
+    const env = { ...E, nets: [{ chs: [chain([0, 0, 60, 0])] }], px: 30 };
+    const step = () => c.frame(1/30, env, camera);
+    for (let i = 0; i < 45; i++) step();
+    assert.equal(shown.length, 1);
+    const walker = shown[0].w;
+    walkers.canMeet = w => { assert.equal(w, walker); return ready; };
+    env.avoid = (a, dt) => {
+      first ||= a; assert.equal(a, first);
+      pos.x = a.x; pos.z = a.z - .3;
+      const from = [pos.x, pos.z], z = a.z;
+      const impact = body.meet(a, dt, 0, -1.4);
+      if (!ready) {
+        assert.ok(a.z > z, 'the pedestrian still steps aside');
+        assert.deepEqual([pos.x, pos.z], from);
+        assert.equal(impact, 0); assert.equal(body.recoil, 0); assert.ok(!a.shv);
+      } else assert.ok(impact > 0 && body.recoil > 0);
+      touches++;
+    };
+    for (let i = 0; i < 9; i++) {
+      env.px = m.x[0]; env.pz = m.z[0]; ready = i >= 6;
+      step();
+    }
+    assert.equal(shown[0].w, walker);
+    assert.equal(touches, 3);
+    delete walkers.canMeet; c.dispose();
+  }
   // Before the files of the people are there nobody walks either, so nobody unseen stands in the way of a car.
   {
     const c = start(), step = () => { for (let f = 0; f < 60; f++) c.frame(1/30, { ...E, walk: () => true, red: () => false }, camera); };

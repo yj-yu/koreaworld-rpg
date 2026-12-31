@@ -368,6 +368,7 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^public\/(?:god\/(?:miracle(?:-view)?|prayer|after-wish|god)\.js|life\/life(?:-ui)?\.js|home\/home\.js|interact\/city-interact\.js|data\/god\/prayers\.json)$/, ['citizen-miracles']],
   [/^scripts\/atlas-poi(?:-quality)?\/|^public\/data\/kr-dong-points\.json$/, ['atlas-poi-quality']],
   [/^public\/data\/atlas-poi\/|^public\/ui\/atlas-sheets\.js$/, ['atlas-poi-data']],
   [/^scripts\/atlas-poi\//, ['atlas-poi-source', 'atlas-poi-data']],
@@ -1050,6 +1051,7 @@ const owners = [
   [/^public\/ui\/(?:screens|menus|room-transition)\./, ['citizen-drawer', 'home-indoor-ui']],
   [/^public\/ui\/(?:transport|instruments|vehicles)/, ['citizen-drawer', 'traffic-render-camera']],
   [/^public\/(?:home|interact)\/(?:home|indoor-ui|city-interact)\./, ['home-indoor-ui', 'home-access']],
+  [/^public\/home\/meal\.js$/, ['home-access', 'citizen-miracles']],
   // Rooms with a scene of their own wait for their shaders behind the curtain.
   [/^public\/(?:lib\/room-shaders|places\/hall|life\/stay-room|(?:museums|caves)\/room|sights\/(?:hyundai-seoul|insecthouse)|home\/home|people\/stage)\.js$/, ['room-shaders', 'places-hall']],
   [/^(?:src\/(?:map\.js|subway\.css)|public\/(?:ui\/indoor-map|interact\/(?:indoor-ui|interiors|city-interact)|home\/home|metro\/metro-(?:walk|path|concourse|rail|transfer))\.js)$/, ['indoor-map']],
@@ -1149,7 +1151,13 @@ const owners = [
   [/^(?:scripts\/bake-east-relief\.mjs|public\/data\/yangbangsan\.bin)$/, ['korea-dem-patches', 'visit-east-para']],
   [/^(?:public\/(?:cableways\/|data\/cableways\/|sites\/namsan-cable-rules\.js|visit\/(?:rig\.js|places\.js|east\/(?:site|ride|sound|when)\.js))|scripts\/bake-rail-bikes\.mjs|tests\/helpers\/east-world\.mjs)/, ['cableways', 'rail-bikes']],
   [/^public\/(?:interact\/(?:bowl-(?:core|game)|city-interact)\.js|data\/city-interact\.json|ui\/things-to-do\.js)$/, ['bowl']],
-  [/^(?:public\/(?:ui\/(?:things-to-do|menu)\.js|phone\/phone\.js|data\/phone\.json|quests\/quests\.js|visit\/(?:places|east\/(?:list|ride)|west\/list)\.js)|tests\/things-jump\.mjs)$/, ['things-jump']],
+  [/^(?:public\/(?:ui\/(?:things-to-do|activity-arrival|activity-shops|menu)\.js|phone\/phone\.js|data\/phone\.json|quests\/quests\.js|visit\/(?:places|east\/(?:list|ride)|west\/list)\.js)|tests\/things-jump\.mjs)$/, ['things-jump']],
+  [/^public\/ui\/(?:things-to-do|activity-arrival)\.js$/, ['activity-pins', 'activity-entrances']],
+  [/^public\/(?:ui\/(?:things-to-do|activity-arrival|nearby)|visit\/east\/icefish\/index)\.js$/, ['activity-phone']],
+  [/^public\/(?:visit\/(?:index\.js|east\/(?:gaetbae\/|site\.js))|(?:interact\/city-interact|ui\/nearby|carjack\/carjack)\.js)/, ['gaetbae-input']],
+  [/^public\/visit\/east\/gaetbae\//, ['gaetbae-fares.test']],
+  [/^public\/visit\/east\/(?:hahoe|jinju|homigot)\//, ['visit-east-app-sites']],
+  [/^public\/journey\/(?:skip-throw|city-discovery)\.js$/, ['stone-skipping']],
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
   [/^(?:public\/(?:phone\/transit|app-ext\/regional-transit|data\/regional-transit)|tools\/regional-transit)\//,
     ['regional-transit-packs', 'regional-planner', 'regional-planner-worker', 'regional-journey', 'regional-calendar',

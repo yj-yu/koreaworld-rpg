@@ -1517,7 +1517,7 @@ export function createShelterWait(riders, opt = {}) {
         if (previous && previous.roof === roof && previous.x === s.x && previous.z === s.z) continue;
         const tl = Math.hypot(s.tx, s.tz) || 1, ux = s.tx / tl, uz = s.tz / tl, nx = -uz, nz = ux, hk = hash(s.x, s.z);
         // stand spots: along the shelter (or around the pole, 2.3 m back along the road, 0.9 m toward it), on the pavement if one is
-        const base = s.k === 3 ? [[-1, -.25], [1, -.25], [0, -.25], [2.1, -.25]] : s.k === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : s.k === 1 ? [[-1, -0.2], [1, -0.2], [0, -0.2], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]].concat(opt.seoul ? [[-3.8, -0.6], [3.8, -0.6], [-1.6, -1.1], [1.6, -1.1]] : []); // Seoul: past the ends and toward the kerb when it fills
+        const base = roof === 3 ? [[-1, -.25], [1, -.25], [0, -.25], [2.1, -.25]] : roof === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : roof === 1 ? [[-1, -0.2], [1, -0.2], [0, -0.2], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]].concat(opt.seoul ? [[-3.8, -0.6], [3.8, -0.6], [-1.6, -1.1], [1.6, -1.1]] : []); // Seoul: past the ends and toward the kerb when it fills
         const slots = base.map(([u, v]) => { for (const dv of [0, 0.5, -0.5]) { const x = s.x + ux * u + nx * (v + dv), z = s.z + uz * u + nz * (v + dv); if (!ctx.ok || ctx.ok(x, z)) return [x, z]; } return [s.x + ux * u + nx * v, s.z + uz * u + nz * v]; });
         if (previous) {
           // Recompute targets even when the fit moved only along z.
@@ -1543,7 +1543,16 @@ export function createShelterWait(riders, opt = {}) {
           a = pool.shift()?.a || backgroundWalker(crowd, ctx);
           if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw: Math.atan2(-q.ux * sd, -q.uz * sd) }); }
         }
-        if (a) { saveRb(a); a._rd = 10; a._wt0 = now; a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0; q.line.push(a); stats.joined++; }
+        if (a) {
+          // Keep each person's place until they actually leave. Someone at
+          // the door may still come back. Fill a vacancy only on arrival.
+          let used = 0, place = 0;
+          for (const b of q.line) used |= 1 << b._rb.waitPlace;
+          while (used & (1 << place)) place++;
+          saveRb(a); a._rd = 10; a._rb.waitPlace = place; a._wt0 = now;
+          a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0;
+          q.line.push(a); stats.joined++;
+        }
       }
       stats.maxWait = Math.max(stats.maxWait, q.line.length);
     }
@@ -1588,7 +1597,6 @@ export function createShelterWait(riders, opt = {}) {
     let atQ;
     for (const c of calls.values()) if (c.q) (atQ ??= new Map()).set(c.q, c.door);
     for (const q of S.values()) {
-      let k = 0;
       for (let i = q.line.length - 1; i >= 0; i--) {
         const a = q.line[i];
         if (a._rd === 10 && now - a._wt0 > WAIT_LONG) {
@@ -1600,13 +1608,24 @@ export function createShelterWait(riders, opt = {}) {
       }
       // 기다리는 사람은 차도를 똑바로 보며 줄 맞춰 서지 않는다: 열에 일곱은 버스가 오는 쪽(우측 통행이라 차도를 보고 왼쪽)으로 20~60도 돌아서고,
       // 나머지는 앞이나 조금 오른쪽을 본다. 자리도 사람마다 길 따라 +-15 cm, 차도 쪽으로 +-10 cm 어긋난다 (각도와 폭은 추정)
+      const door = atQ?.get(q);
+      q.serving = !!door;
       for (const a of q.line) {
         if (a._rd !== 10) continue;
-        const [x0, z0] = q.slots[k++ % q.slots.length], h = Math.imul(a._wh ^ a._wh >>> 16, 0x45d9f3b) >>> 0, j = (h >>> 3) % 100 / 100, du = ((h >>> 10) % 31 - 15) / 100, dn = ((h >>> 15) % 21 - 10) / 100;
-        const x = x0 + q.ux * du + q.nx * dn, z = z0 + q.uz * du + q.nz * dn, ok = !ctx.ok || ctx.ok(x, z);
-        if (a.st?.qk !== q || a.st.x !== (ok ? x : x0)) a.st = { x: ok ? x : x0, z: ok ? z : z0, y: a.y, yaw: q.yaw + (j < .7 ? .35 + .7 * j : -.35 + .5 * j), s: 1, qk: q };
-        const door = atQ?.get(q), y0 = q.yaw + (j < .7 ? .35 + .7 * j : -.35 + .5 * j);
-        a.st.yaw = door ? Math.atan2(door[0] - a.st.x, door[1] - a.st.z) : y0;
+        // The offset is fixed until the pavement fit changes. Still
+        // check walkability as tiles load, restoring both coordinates.
+        if (a.st?.qk !== q) {
+          const [x0, z0] = q.slots[a._rb.waitPlace];
+          const h = Math.imul(a._wh ^ a._wh >>> 16, 0x45d9f3b) >>> 0, j = (h >>> 3) % 100 / 100;
+          const du = ((h >>> 10) % 31 - 15) / 100, dn = ((h >>> 15) % 21 - 10) / 100;
+          const x = x0 + q.ux * du + q.nx * dn, z = z0 + q.uz * du + q.nz * dn;
+          const yaw = q.yaw + (j < .7 ? .35 + .7 * j : -.35 + .5 * j);
+          a.st = { x, z, y: a.y, yaw, s: 1, qk: q, qx: x, qz: z, qYaw: yaw };
+        }
+        const st = a.st;
+        if (ctx.ok && !ctx.ok(st.qx, st.qz)) [st.x, st.z] = q.slots[a._rb.waitPlace];
+        else { st.x = st.qx; st.z = st.qz; }
+        st.yaw = door ? Math.atan2(door[0] - st.x, door[1] - st.z) : st.qYaw;
         a.wt = 60;
       }
     }

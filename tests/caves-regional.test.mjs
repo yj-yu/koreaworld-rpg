@@ -22,9 +22,12 @@ function gate(t) {
     globalThis.__game = game;
     globalThis.__god = god;
   });
-  const offers = [];
-  site.near(st.pos.x, st.pos.z, offers);
-  return { site, g, charges, messages, wallet, buy: offers[0].run };
+  function offer() {
+    const out = [];
+    site.near(st.pos.x, st.pos.z, out);
+    return out[0];
+  }
+  return { site, g, charges, messages, wallet, offer, buy: offer().run };
 }
 
 test('rapid presses and a replayed offer only debit one admission', async t => {
@@ -48,6 +51,7 @@ for (const [reason, change] of Object.entries({
   storm: g => { g.weather = { mode: 'storm' }; },
   cutoff: g => { g.clockH = () => 17; },
   teleport: g => { g.st.tpFrom = {}; },
+  possession: g => { g.npc = { life: { n: { uuid: 'different' } } }; },
   replacement: () => { globalThis.__god.s = {}; },
 })) {
   test('no debit or insufficient funds message if awaiting the wallet at ' + reason, async t => {
@@ -69,6 +73,57 @@ test('insufficient funds allow a later attempt', async t => {
   wallet.stats = () => ({ won: cave.fee });
   await buy();
   assert.deepEqual(charges, [-cave.fee]);
+});
+
+test('a saved offer cannot charge a replaced record, but a new offer still works', async t => {
+  const { site, offer, buy, charges } = gate(t);
+  globalThis.__god.s = {};
+  await buy();
+  assert.deepEqual(charges, []);
+  await offer().run();
+  assert.deepEqual(charges, [-cave.fee]);
+  assert.equal(site.K.kept.ticket, site.day.n);
+});
+
+test('a change during debit cannot save or announce the ticket to a different visitor', async t => {
+  const { site, wallet, buy, messages } = gate(t), receipt = site.K.kept;
+  let saves = 0;
+  globalThis.__god.sv = () => { saves++; };
+  wallet.addWon = () => { globalThis.__god.s = {}; return true; };
+  await buy();
+  assert.equal(receipt.ticket, site.day.n);
+  assert.equal(site.K.kept.ticket, undefined);
+  assert.equal(saves, 0);
+  assert.deepEqual(messages, []);
+});
+
+test('an old entry cannot consume the next visitor’s matching paid offer', async t => {
+  const { site, offer, buy, charges } = gate(t);
+  await buy();
+  const pass = offer();
+  globalThis.__god.s = structuredClone(globalThis.__god.s);
+  const stale = pass.run();
+  const fresh = offer(); // must not be locked out by a pending entry
+  site.dispose();
+  await stale;
+  assert.equal(fresh?.label, pass.label);
+  assert.deepEqual(charges, [-cave.fee]);
+});
+
+test('the selected gate explains a closure and restores its one-tap price after reopening', async t => {
+  const { site, g, offer, charges } = gate(t);
+  g.st.activityTrip = { id: null, name: cave.ko, close: () => true };
+  const first = offer();
+  assert.match(first.label, /바로 입장/);
+  assert.ok(first.label.includes(cave.fee.toLocaleString('en-US')));
+  g.weather = { mode: 'storm' };
+  await first.run();
+  site.step(1);
+  assert.equal(offer().icon, '🚧');
+  g.weather.mode = 'clear';
+  site.step(1);
+  assert.equal(offer().label, first.label);
+  assert.deepEqual(charges, []);
 });
 
 test('a steady viewpoint reuses the ray while camera easing and changes still match fresh probes', () => {

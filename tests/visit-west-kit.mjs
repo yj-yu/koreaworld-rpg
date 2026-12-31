@@ -59,12 +59,24 @@ export async function mapped(x, z, reach = 40) {
 export async function open(id, create) {
   const { WEST } = await import('../public/visit/west/list.js'), row = WEST.find(w => w[0] === id), scene = new THREE.Scene(), warn = console.warn, faults = []; console.warn = (...a) => faults.push(a.map(String).join(' '));
   const place = { id, x: (row[2] - 126.978) * 88237.38, z: (37.5665 - row[1]) * 110950 }, it = create(makeKit({ THREE, scene, place }));
+  assert.equal(it.destination(), null, id + ': no target while loading');
   for (let i = 0; i < 200 && !it.mesh && !faults.length; i++) { it.step(.5); await new Promise(r => setTimeout(r, 5)); } console.warn = warn; assert.deepEqual(faults, [], id); assert.ok(it.mesh, `${id}: built`);
   const run = (seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) it.step(dt); };
   const offers = () => { const out = [], p = globalThis.__game.st.pos; it.near(p.x, p.z, out); return out.sort((a, b) => a.d - b.d); };
   const press = async words => { const o = offers().find(q => !words || q.label.includes(words)); assert.ok(o, `${id}: no offer "${words}" among ${offers().map(q => q.label)}`); await o.run(); return o; };
   const go = (x, z) => { const g = globalThis.__game; g.st.pos.set(x, g.heightAt(x, z), z); g.st.pos.y = g.surfaceAt(x, z); };
-  return { it, scene, run, offers, press, go, place, triangles: it.mesh.geometry.index.count / 3, wait: ms => new Promise(r => setTimeout(r, ms)) };
+  // A guide must match the first actual E action without changing the visitor.
+  const destination = () => {
+    const target = it.destination(), out = [];
+    assert.ok(target, id + ': missing destination');
+    it.near(target.x, target.z, out);
+    const [q] = out.sort((a, b) => a.low - b.low || a.d - b.d);
+    assert.ok(q && q.d <= q.r, id + ': unreachable destination');
+    assert.deepEqual(target, { x: q.x, z: q.z, r: q.r, label: q.label }, id);
+    return target;
+  };
+  destination();
+  return { it, scene, run, offers, press, go, place, destination, triangles: it.mesh.geometry.index.count / 3, wait: ms => new Promise(r => setTimeout(r, ms)) };
 }
 
 /** what every place has to keep: one mesh, few triangles, nothing left behind, all words in English */
@@ -75,7 +87,7 @@ export function sound(v, folder, most = 20000) {
   const en = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'i18n/en.json'), 'utf8')), code = fs.readdirSync(path.join(PUBLIC, 'visit/west', folder)).map(f => fs.readFileSync(path.join(PUBLIC, 'visit/west', folder, f), 'utf8')).join('\n');
   for (const [, text] of code.matchAll(/K\.say\([^'\n]*?'([^']*[가-힣][^']*)'/g)) if (!en[text]) missing.push(text);
   if (process.env.WORDS) console.log(missing.join('\n')); else assert.deepEqual(missing, [], 'English for');
-  v.it.dispose(); let left = 0; v.scene.traverse(o => { left += o.isMesh ? 1 : 0; }); assert.equal(left, 0, 'nothing stays'); assert.equal(globalThis.__game.streamer.collider.extra.length, 0, 'no obstacle stays');
+  v.it.dispose(); assert.equal(v.it.destination(), null, folder); let left = 0; v.scene.traverse(o => { left += o.isMesh ? 1 : 0; }); assert.equal(left, 0, 'nothing stays'); assert.equal(globalThis.__game.streamer.collider.extra.length, 0, 'no obstacle stays');
 }
 
 if (process.argv[1] === import.meta.filename) {

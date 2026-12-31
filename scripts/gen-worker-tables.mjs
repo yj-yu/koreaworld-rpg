@@ -7,10 +7,24 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { shopWallBands } from './shop-wall-boxes.mjs';
 
-const OUT = path.resolve(import.meta.dirname, '../public/data/worker-tables.json');
-const want = JSON.stringify(WORKER_TABLES), have = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
-if (have === want) console.log(`[gen-worker-tables] public/data/worker-tables.json ${want.length}B, 변화 없음`);
-else if (process.argv.includes('--check')) { console.error('[gen-worker-tables] --check: public/data/worker-tables.json ≠ src/worker-tables.js WORKER_TABLES, node scripts/gen-worker-tables.mjs 로 다시 쓸 것'); process.exit(1); }
-else { fs.writeFileSync(OUT + '.tmp', want); fs.renameSync(OUT + '.tmp', OUT); console.log(`[gen-worker-tables] public/data/worker-tables.json ${want.length}B 씀`); }
+function emit(name, value) {
+  const out = path.resolve(import.meta.dirname, '..', name);
+  const want = JSON.stringify(value), have = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
+  if (have === want) console.log(`[gen-worker-tables] ${name} ${want.length}B, 변화 없음`);
+  else if (process.argv.includes('--check')) {
+    console.error(`[gen-worker-tables] --check: ${name} 다시 생성하려면 node scripts/gen-worker-tables.mjs 실행`);
+    process.exit(1);
+  } else {
+    fs.writeFileSync(out + '.tmp', want);
+    fs.renameSync(out + '.tmp', out);
+    console.log(`[gen-worker-tables] ${name} ${want.length}B 씀`);
+  }
+}
+
+// The many consumers of WORKER_TABLES can read the small precomputed list
+// without opening hundreds of map tiles at startup.
+emit('data/shop-wall-boxes.json', await shopWallBands());
+const { WORKER_TABLES } = await import('../src/worker-tables.js');
+emit('public/data/worker-tables.json', WORKER_TABLES);

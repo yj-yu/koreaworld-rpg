@@ -26,6 +26,9 @@ export function build(a) {
     for (const s of [0, e.len - 3.4]) fin(a.b, e, s, s + 3.4, a.up(57), a.up(y0), 0, .55, 0x77746f);
   });
   beds(a, T, 0, 3); beds(a, T, 1, 3.2);
-  a.mass(T, groundSpan(T)[0] - 2, TOP + 1.4, 0xaab0b3); a.mass(L, groundSpan(L)[0] - 2, WING + 1.2, 0xaab0b3);
+  a.mass(T, groundSpan(T)[0] - 2, TOP + 1.4, 0xaab0b3);
+  // The lower wing meets the tower across the recessed glass hall.
+  a.mass(L, groundSpan(L)[0] - 2, WING + 1.2, 0xaab0b3, { roof: WING - 2 });
+  a.cap(offset(wing, 1.1), WING - 2, WING);
   return { h: TOP + 1.4 - B };
 }

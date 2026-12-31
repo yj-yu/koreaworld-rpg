@@ -260,6 +260,107 @@ pool.free(terrStep.value);
   next.forEach(pool.free);
 }
 
+// Full metre grids keep every close face. Only the colour savings can
+// pay for the extra indices. A turn must never draw a second surface.
+{
+  let flying = true;
+  const view = new Scene(), shell = createShellPool(new Group(), view, undefined, () => flying);
+  const cam = new PerspectiveCamera(65, 2, .1, 3000), spare = ['pos', 'norm', 'col', 'idx'];
+  const fine = new Map();
+  for (let z = 0; z < 6; z++) for (let x = 0; x < 4; x++) fine.set(2048 * x + z, new Int16Array(2601));
+  const mesh = render => refineMeter({
+    pos: new Float32Array(30603), col: new Float32Array(30603), idx: new Uint16Array(60000), bs: [500, 0, 500, 720],
+  }, fine, 0, 0, 100, false, undefined, render);
+  const source = mesh(false), pack = mesh(true), near = source.idx.length;
+  assert.ok(!source.meter);
+  for (const key of spare) assert.deepEqual(pack[key], source[key]);
+  const make = ground => shell.prepare('terrain', material, true, false, ground, new Object3D(), true, spare);
+  const flight = done(make(mesh(true)));
+  assert.equal(flight.ni, near);
+  assert.ok(!flight.bands && !flight.runs, 'show the original mesh before cutting it in flight');
+  shell.free(flight);
+  flying = false;
+  const abort = make(mesh(true));
+  for (let i = 0; i < 10; i++) assert.ok(!abort.next().done);
+  abort.return();
+  assert.equal(shell.pending, 0);
+  function done(work) {
+    let r;
+    do r = work.next(); while (!r.done);
+    return r.value;
+  }
+  const r = done(make(pack)), page = r.page.m, far = r.ni - near;
+  assert.equal(near, r.bands.near);
+  assert.ok(far && far * 4 <= r.nv * 9);
+  view.onBeforeRender(renderer, view, cam);
+  for (const attr of [...Object.values(page.geometry.attributes), page.geometry.index]) attr.onUploadCallback();
+  view.onBeforeRender(renderer, view, cam);
+  assert.ok(r.ok);
+  const draw = (z, yaw = 0) => {
+    cam.position.set(100, 8, z); cam.rotation.set(0, yaw, 0); cam.updateMatrixWorld();
+    page.onBeforeRender(renderer, view, cam);
+    let sum = 0;
+    const spans = [];
+    for (let i = 0; i < page._multiDrawCount; i++) {
+      const a = page._multiDrawStarts[i] / 4 - r.is, b = a + page._multiDrawCounts[i];
+      assert.ok(a >= 0 && b > a && b <= r.ni);
+      for (const [l, h] of spans) assert.ok(a >= h || b <= l);
+      spans.push([a, b]);
+      sum += b - a;
+    }
+    return sum;
+  };
+  const base = 60000 - 24 * 150;
+  assert.equal(draw(500), near);
+  assert.equal(draw(600), near);
+  const firstRow = base + far / 6 + 20 * 15000;
+  assert.equal(draw(625), firstRow);
+  assert.equal(draw(600), firstRow);
+  assert.equal(draw(600, Math.PI), 0);
+  assert.equal(draw(600, -.14), firstRow);
+  assert.equal(draw(900), base + far);
+  cam.fov = 30; cam.updateProjectionMatrix();
+  assert.equal(draw(900), near);
+  cam.fov = 65; cam.updateProjectionMatrix();
+  assert.equal(draw(900), base + far);
+  assert.equal(draw(500), near);
+  const inside = draw(200);
+  const edges = Array.from({ length: 5 }, (_, i) => Math.round(i * 50 / 4));
+  let width = 0;
+  for (let z = 0; z < 200; z += 50) for (let x = 0; x < 200; x += 50) {
+    for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) {
+      const top = edges[r], left = edges[s], h = edges[r + 1] - top, w = edges[s + 1] - left;
+      const depth = 200 - z - top, reach = 2 * Math.tan(cam.fov * Math.PI / 360) * depth;
+      if (depth * Math.tan(cam.fov * Math.PI / 360) >= 8 && x + left <= 100 + reach && x + left + w >= 100 - reach) width += h * w;
+    }
+  }
+  assert.equal(inside, base + 6 * width, 'partial view only visits intersecting near cells');
+  // Model the last free slot on a page with many small neighbours.
+  // The terrain must fall back to one range and retain every neighbour.
+  const others = new Set(), slots = page._multiDrawStarts.length;
+  const parts = draw(625);
+  assert.ok(parts < near && page._multiDrawCount > 1);
+  for (let i = 1; i < slots; i++) {
+    const patch = { ...r, bands: null, runs: null, is: i * 3, ni: 3 };
+    others.add(patch);
+    r.page.ranges.add(patch);
+  }
+  page.onBeforeRender(renderer, view, cam);
+  assert.equal(page._multiDrawCount, slots);
+  assert.equal(page._multiDrawCounts[0], near);
+  assert.equal(page._multiDrawStarts[slots - 1], (slots - 1) * 12);
+  for (const patch of others) r.page.ranges.delete(patch);
+  r.runs = new Float32Array((page._multiDrawStarts.length + 1) * 8);
+  assert.equal(draw(900), near);
+  shell.free(r);
+  assert.equal(draw(500), 0);
+  const hdr = mesh(true);
+  hdr.col[3] = 1.5;
+  const normal = done(make(hdr));
+  assert.ok(!normal.bands && normal.ni === near);
+  shell.free(normal);
+}
+
 // Low mobile survey. Even during flight each patch has one active range.
 // Camera yaw does not pick the detail, and turning back reuses the upload.
 {

@@ -68,6 +68,15 @@ export function createSights(scene) {
     /** hour of the game's clock, 0 to 24, and the month 1 to 12 in Korea */
     get hour() { const g = G(), h = g.hour ?? g.clockH?.(); return Number.isFinite(h) ? h : (Date.now() / 36e5 + 9) % 24; }, get month() { return new Date(Date.now() + 324e5).getUTCMonth() + 1; },
     get low() { const g = G(); return !!g?.mobile?.lowSpecActive || g?.env?.quality === 'low'; }, get foot() { const g = G(), s = g.st; return s.mode === 'walk' && !s.metro && !s.seat && !s.home?.active && !g.traffic?.riding && !g.interact?.inside; },
+    // An explicit app trip, still within its 24 m approach. The second
+    // check allows for the short walk between the dry pin and the stand.
+    arrival(id, x, z) {
+      const trip = this.st.activityTrip;
+      if (trip?.id !== id || this.signal?.aborted || !this.foot || !trip.close?.()) return null;
+      const g = G(), p = this.P;
+      if (g.swim?.on || g.hands?.busy || Math.hypot(p.x - x, p.z - z) > 28) return null;
+      return Math.abs(p.y - g.heightAt(p.x, p.z)) <= 1.4 ? trip : null;
+    },
     /** a mesh from sculpt() shapes, all sights share one material: add it to the scene, and take it out again when nobody is near */
     mesh(shape, name) { const T = G().THREE, g = new T.BufferGeometry(), d = shape.done(); g.setAttribute('position', new T.BufferAttribute(d.p, 3)); g.setAttribute('normal', new T.BufferAttribute(d.v, 4, true)); g.setAttribute('color', new T.BufferAttribute(d.c, 4, true)); g.computeBoundingSphere(); shared ||= new T.MeshLambertMaterial({ vertexColors: true }); const m = new T.Mesh(g, shared); m.name = 'sight-' + name; m.castShadow = m.receiveShadow = true; return m; },
   };
@@ -179,7 +188,12 @@ export function createSights(scene) {
     return true;
   }
   const detach = followNearby(scene, { period: .5, scan, near, step });
-  const api = { all, ctx, dispose() {
+  // Only queried by an active guide. Never load a sight or retain an E-key action.
+  function destination(id) {
+    if (dead || !G()?.st || !ctx.foot) return null;
+    return active.find(s => s.id === id && s.on)?.made?.destination?.() ?? null;
+  }
+  const api = { all, ctx, destination, dispose() {
     if (dead) return;
     dead = true; detach(); active.length = 0;
     for (const s of all) stop(s);

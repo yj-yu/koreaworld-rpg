@@ -60,6 +60,22 @@ function sharedChunkWorkerPlugin() {
     name: 'seoul-shared-chunk-worker',
     apply: 'build',
     enforce: 'pre',
+    // A shared helper can be grouped under the page bundle, which runs
+    // document-dependent setup before the worker receives its first job.
+    generateBundle(_, bundle) {
+      const seen = new Set();
+      function check(name) {
+        const chunk = bundle[name];
+        if (!chunk || chunk.type !== 'chunk' || seen.has(name)) return;
+        seen.add(name);
+        const page = chunk.moduleIds.find(id => /[\\/]src[\\/](?:main|streamer)\.js$/.test(id));
+        if (page) throw Error('Worker loads the page through ' + name + ' (' + path.basename(page) + ')');
+        for (const dep of chunk.imports) check(dep);
+      }
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === 'chunk' && /[\\/]src[\\/](?:chunk|map)-worker\.js$/.test(chunk.facadeModuleId)) check(chunk.fileName);
+      }
+    },
     transform(code, id) {
       let changed=false;
       for(const [file,name] of entries){
@@ -115,7 +131,7 @@ export default {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'chunk-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](chunk-base|earcut|night-windows)\.js$/ },
+            { name: 'chunk-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:chunk-base|earcut|night-windows)\.js$/ },
             { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
             { name: 'districts', includeDependenciesRecursively: false, test: /[\\/]src[\\/]districts\.js$/ },
             // Load the atlas painter and the authored finishes together with the landmark manager.

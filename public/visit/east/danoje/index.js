@@ -53,7 +53,7 @@ export function create(K) {
   }
   function mount() {
     const w = spot.swing; swing = R.createSwing(); const me = swing, gear = { is: 'swing', lean: me.a }; if (!startRide(S, { sit: .4, doing: 'pole', gear, free: 1.5, place(dt, o) { const e = me.step(dt); gear.lean = me.a; if (e === 'bell') { ring = 1; joy = 1.6; sound('iron', .8); sound('cheer', .5, .2); K.say(S.once('bell', 45) ? '🔔 발끝이 방울에 닿았습니다! 그네터에 환호가 터집니다' : '🔔 또 방울을 울렸습니다!'); } const l = R.ROPE; o.x = at[0] + w.x; o.y = y0 + w.y + TOP - cos(me.a) * l + .05; o.z = at[1] + w.z + sin(me.a) * l; o.yaw = 0; },
-      leave(o) { swing = null; o.x = at[0] + w.x; o.z = at[1] + w.z + 1.2; S.P.set(o.x, S.ground(o.x, o.z), o.z); K.kept.high = Math.max(K.kept.high || 0, Math.round(me.best)); K.save(); K.say('🎏 가장 높이 오른 각도 {a}도', { a: Math.round(me.best) }); } })) { swing = null; return; } if (!K.kept.swung) { K.kept.swung = 1; K.save(); K.say('🎏 가장 높이 올라 멈추는 순간마다 발을 구르세요. 걸으면 내립니다'); }
+      leave(o, interrupted) { swing = null; if (interrupted) return; o.x = at[0] + w.x; o.z = at[1] + w.z + 1.2; S.P.set(o.x, S.ground(o.x, o.z), o.z); K.kept.high = Math.max(K.kept.high || 0, Math.round(me.best)); K.save(); K.say('🎏 가장 높이 오른 각도 {a}도', { a: Math.round(me.best) }); } })) { swing = null; return; } if (!K.kept.swung) { K.kept.swung = 1; K.save(); K.say('🎏 가장 높이 올라 멈추는 순간마다 발을 구르세요. 걸으면 내립니다'); }
   }
   function push() { const e = swing?.push(); if (e === 'good') sound('wire', .3); }
   function wash() { S.act(async live => { G().hands?.react?.('cover_head', { seconds: 3.4 }); sound('slosh', .6); sound('slosh', .5, 1.4); await S.wait(3.2); if (live()) K.say(S.once('wash', 20) ? '🌿 창포 향이 은은합니다. 머릿결에 윤이 나고 여름 더위를 물리친다고 합니다' : '🌿 머리에서 창포 향이 납니다'); }); }

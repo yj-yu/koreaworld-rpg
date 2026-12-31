@@ -540,6 +540,87 @@ function gallery(detail,side,face,quad,tx,tz,nx,nz,a,b,D,feet,floorH,rows,eave,s
 
 // A folded sheet with two closed ends, instead of the five flat faces
 // of a heavy beam. Sink the two hems into the actual roof slope.
+// Tall metal flues seen on low sheet-roof houses. The two side
+// plates carry the rain cap. The rectangular vents are open through
+// the shaft, with blackened inside faces visible from the street.
+function stovepipe(detail,at,ax,az,u,v,roof,pitch,top,f,g) {
+  const foot=roof-.26,rim=top+1.19+f*.59,slot=rim-.196-.102*g;
+  const w=.124+.032*f,d=.143+.026*g;
+  const rust=tint(f<.46?brick:slate,.49+.66*g),soot=tint(coal,.64);
+  const pin=(i,j,h,nx,nz,c)=>detail.v(...at(u+i*w,h,v+j*d),nx,0,nz,c);
+  for(const s of [-1,1]){
+    const nx=ax*s,nz=az*s,side=tint(rust,s<0?.78:1.15);
+    detail.q(pin(s,-1,foot,nx,nz,side),pin(s,1,foot,nx,nz,rust),
+      pin(s,1,rim,nx,nz,coal),pin(s,-1,rim,nx,nz,side));
+    detail.q(pin(s,-1,slot,-nx,-nz,soot),pin(s,1,slot,-nx,-nz,soot),
+      pin(s,1,rim,-nx,-nz,coal),pin(s,-1,rim,-nx,-nz,coal));
+    detail.q(pin(-1,s,foot,-nz,nx,rust),pin(1,s,foot,-nz,nx,side),
+      pin(1,s,slot,-nz,nx,coal),pin(-1,s,slot,-nz,nx,soot));
+  }
+  const ash=(i,j)=>detail.v(...at(u+i*w,slot,v+j*d),0,1,0,soot);
+  detail.q(ash(-1,-1),ash(1,-1),ash(1,1),ash(-1,1));
+  // The folded foot follows the roof pitch. Sink both edges slightly
+  // into their neighbours so rounding cannot leave a line of daylight.
+  const skirt=[],neck=[],lower=[],upper=[],lid=[],under=[];
+  const sheet=tint(slate,.86+.33*g);
+  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+    const x=i*ax-j*az,z=i*az+j*ax;
+    const a=i*(w+.15),b=j*(d+.15);
+    skirt.push(detail.v(...at(u+a,roof+pitch*b-.087,v+b),x*.5,.707107,z*.5,slate));
+    neck.push(detail.v(...at(u+i*(w-.046),roof+.36,v+j*(d-.046)),x*.5,.707107,z*.5,sheet));
+    const cap=h=>at(u+i*(w+.084),h,v+j*(d+.084));
+    lower.push(detail.v(...cap(rim),x*.707107,0,z*.707107,coal));
+    upper.push(detail.v(...cap(rim+.062),x*.707107,0,z*.707107,slate));
+    lid.push(detail.v(...cap(rim+.062),0,1,0,coal));
+    under.push(detail.v(...cap(rim),0,-1,0,soot));
+  }
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    detail.q(skirt[i],skirt[j],neck[j],neck[i]);
+    detail.q(lower[i],lower[j],upper[j],upper[i]);
+  }
+  detail.q(...lid);
+  detail.q(...under);
+}
+
+// A short TV mast, two stays and a horizontal three-element aerial.
+// Split off the end normals. Round the centre before adding the radius so
+// parallel arms stay visible near the north edge of the Float32 grid.
+function aerial(detail,at,span,top,f) {
+  const u=-span*.58,peak=top+2.07+.79*f;
+  const mast=at(u,peak,0),far=abs(mast[2])>=524288;
+  const rod=(a,b,r,c)=>{
+    const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],h=hypot(x,z),l=hypot(h,y);
+    const i=h?z/h:1,j=h?-x/h:0, A=[],B=[],ends=[[],[]];
+    for(let k=0;k<3;k++){
+      const p=cos(k*2*PI/3),q=sin(k*2*PI/3);
+      const nx=p*i+q*y*j/l,ny=q*h/l,nz=p*j-q*y*i/l;
+      const pin=(v,e,s)=>{
+        const X=fround(v[0]+nx*r),Y=fround(v[1]+ny*r),Z=fround(v[2]+nz*r);
+        // Rounding can tip the tiny end facets enough to reverse
+        // winding if they reuse the radial normals along the tube.
+        ends[e].push(detail.v(X,Y,Z,s*x/l,s*y/l,s*z/l,c));
+        return detail.v(X,Y,Z,nx,ny,nz,c);
+      };
+      A.push(pin(a,0,-1));B.push(pin(b,1,1));
+    }
+    for(let i=0;i<3;i++){
+      const j=(i+1)%3;
+      detail.q(A[i],A[j],B[j],B[i]);
+    }
+    for(const cap of ends) detail.t(...cap);
+  };
+  const r=far?.051:.036;
+  rod(at(u,top-.16,0),mast,r*1.57,coal);
+  for(const s of [-1,1])rod(at(u+s*.68,top-.03,0),at(u,top+.84,0),r,slate);
+  const boom=peak-.026;
+  rod(at(u-.79,boom,0),at(u+.81,boom,0),r,coal);
+  for(const j of [-1,0,1]){
+    const s=u+j*.67,l=.954-.16*j;
+    rod(at(s,peak,-l),at(s,peak,l),r,slate);
+  }
+}
+
 function flashing(detail,quad,at,ax,az,w,top,pitch,color){
   const low=top-pitch*.175-.018;
   const slope=(top+.068-low)/.175, l=hypot(slope,1);
@@ -1253,17 +1334,27 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
         }
       }
       if (home && rows<=2 && half>3 && g<.66) {
-        const u=span*.62, v=-run*.53, y=roofY(u,v);
-        // The cap covers the flue. Keep the exposed soffit of the
-        // cap, but stop the four sides just inside it with no buried lid.
-        const point=(s,t,h)=>at(u+.18*s,h,v+.2*t),clay=f<.42?brick:slate;
-        const panel=(a,b,c,d,nx,nz)=>quad(detail,[point(a,b,y-.37),point(c,d,y-.37),
-          point(c,d,top+.44),point(a,b,top+.44)],nx,0,nz,clay);
-        for(const s of [-1,1]){
-          panel(s,-1,s,1,ax*s,az*s);
-          panel(-1,s,1,s,-az*s,ax*s);
+        // Keep the original triangle allowance on houses with a porch.
+        const metal=!porchRoof && !tiled && h>=3 && h<=6.4 && half>=3.65 && half<=10 && run>=1.97 &&
+          run<=5.4 && span>=2.5 && (abs(cx+108000)>=18000 || abs(cz+162000)>=18000) &&
+          (seed>>>17)%127>=17 && (seed>>>1)%11<3 && !gate && !counter;
+        if (metal) {
+          const u=span*.79,v=-run*.61;
+          stovepipe(detail,at,ax,az,u,v,roofY(u,v),rise/run,top,f,g);
+          if((seed>>>13)%9===0) aerial(detail,at,span,top,f);
+        } else {
+          const u=span*.62, v=-run*.53, y=roofY(u,v);
+          // The cap covers the flue. Keep the exposed soffit of the
+          // cap, but stop the four sides just inside it with no buried lid.
+          const point=(s,t,h)=>at(u+.18*s,h,v+.2*t),clay=f<.42?brick:slate;
+          const panel=(a,b,c,d,nx,nz)=>quad(detail,[point(a,b,y-.37),point(c,d,y-.37),
+            point(c,d,top+.44),point(a,b,top+.44)],nx,0,nz,clay);
+          for(const s of [-1,1]){
+            panel(s,-1,s,1,ax*s,az*s);
+            panel(-1,s,1,s,-az*s,ax*s);
+          }
+          block(u,top+.4,v,.48,.13,.5,coal,true);
         }
-        block(u,top+.4,v,.48,.13,.5,coal,true);
       }
     }
     if (barrel && rect && !tunnel) {

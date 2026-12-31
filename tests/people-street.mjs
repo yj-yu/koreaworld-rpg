@@ -16,6 +16,37 @@ const citizen = o => ({ npc: { age: 40 }, x: 10, z: -4, y: 2, _gy: 2, yaw: 1.1, 
 const at = (c, x, z) => ({ x: c.x + Math.cos(c.yaw) * x + Math.sin(c.yaw) * z, z: c.z - Math.sin(c.yaw) * x + Math.cos(c.yaw) * z, y: 4.4 });
 function live(c, seconds = 1, options) { const acts = createActor(), h = createHabits(acts, { seed: 77, ...options }), run = s => { for (let t = 0; t < s; t += .05) { h.step(c, .05); acts.step(.05); } return acts.needs().map(x => `${x.name}.${x.side}`).sort().join(' '); }; return { acts, h, run, first: run(seconds) }; }
 
+// Ask how the other person is doing without handing them a bag.
+for (const [items, side, one, none] of [
+  [{}, 'R', false, false], [{ carry: office }, 'L', true, false],
+  [{ sbg: 1 }, 'R', true, false], [{ carry: office, sbg: 1 }, 'R', false, true],
+]) {
+  const c = citizen({ ...items, re: { hot: true, pose: 'squat' } });
+  const { h, run, first, acts } = live(c);
+  const check = h.get('react');
+  assert.equal(check.g.name, 'by_fallen');
+  assert.equal(check.side, side);
+  assert.equal(!!check.arg?.one, one);
+  assert.equal(!!check.arg?.none, none);
+  assert.equal(first, live(citizen(items)).first);
+  c.re = null;
+  assert.equal(run(1), first);
+  assert.ok(!acts.playing('by_fallen'));
+}
+
+// A person feeling faint can still lean on the free knee. Do not
+// sweep the cane or the shopping bag across the legs.
+for (const [items,side] of [[{ carry: office },'L'],[{ sbg: 1 },'R'],[{ carry: office, sbg: 1 },null]]) {
+  const c = citizen({ ...items, act: { name:'lean_knees', hold:true } });
+  const { h, first } = live(c);
+  const a = h.get('act');
+  assert.equal(a.g.name, 'lean_knees');
+  if (side) assert.equal(a.side, side);
+  assert.equal(!!a.arg?.one, !!side);
+  assert.equal(!!a.arg?.none, !side);
+  assert.equal(first, live(citizen(items)).first);
+}
+
 // 1. one thing for every field, in the hand npc-places.js uses
 const umbrella = (x, o) => { const c = citizen(o); c.soloCanopy = at(c, x, .3); return c; };
 for (const [c, want, drawn] of [
@@ -110,6 +141,36 @@ const props = createProps({ THREE: lent }), group = new THREE.Group(), held = cr
 const bodies = Object.values(rigs).map(rig => { const bones = {}, list = []; for (const [n, b] of Object.entries(rig.bones)) { const o = bones[n] = new THREE.Bone(); o.position.fromArray(b.at); list.push({ name: n, parent: b.parent, bindP: b.p, bindQ: b.q }); } return { bones, list, leg: rig.leg, bodyY: rig.bodyY, marks: rig.marks }; }), owners = bodies.map(b => held.owner(b)), spot = new THREE.Vector3(18, 1, -14);
 const names2 = Object.keys(HELD); for (let f = 0; f < names2.length; f++) { held.begin(.1); bodies.forEach((b, i) => { createPoser(bank, b).apply({ clip: 'stand', phase: .2 }, []); owners[i].show([{ name: names2[(f + i) % names2.length], side: i & 1 ? 'L' : 'R' }], i ? [] : [['stroller', '#1e3a5f', .45, .75, 1.5, 0]], spot, .4, 1); }); held.end(); assert.equal(held.count, bodies.length + 1); const m = held.meshes[0]; assert.equal(m._multiDrawCount, held.count); for (let k = 0; k < held.count; k++) assert.ok(m._multiDrawCounts[k] > 30 && m._multiDrawStarts[k] / 4 + m._multiDrawCounts[k] <= m.geometry.index.count); }
 const m = new THREE.Matrix4(), p = new THREE.Vector3(); held.begin(.1); owners[0].show([{ name: 'cup', side: 'R' }], [], spot, .4, 1); held.end(); m.fromArray(held.meshes[0]._matricesTexture.image.data); p.setFromMatrixPosition(m).add(group.position); assert.ok(p.distanceTo(spot) < 1.1 && p.y > 1.4, `the cup is ${p.toArray().map(x => x.toFixed(2))}`);
+// Check the actual bag and cane vertices on entry, while speaking and
+// while straightening up. Keeping the item attached is not enough if
+// the wrist drags it down through the pavement.
+for (const [i, body] of bodies.entries()) for (const load of [
+  { carry: { h:.96, body:0x604033 } }, { carry: office, sbg: 3 }, { sbg: 1 },
+]) {
+  const c = citizen(load), base = new THREE.Vector3(c.x,c.y,c.z);
+  const pose = createPoser(bank, body), live = createActor(), habits = createHabits(live);
+  const dt = .05;
+  for (let frame = -12; frame <= 36; frame++) {
+    c.re = frame >= 0 && frame < 23 ? { pose: 'squat', hot: true } : null;
+    habits.step(c, dt);
+    pose.apply({ clip: 'stand', phase: .2 }, live.step(dt));
+    if (frame < 0 || frame % 4) continue;
+    const needs = live.needs();
+    held.begin(dt); owners[i].show(needs, [], base, c.yaw, c._size, dt); held.end();
+    const mesh = held.meshes[0], g = mesh.geometry;
+    assert.equal(mesh._multiDrawCount, load.carry && load.sbg ? 2 : 1);
+    for (let j = 0; j < needs.length; j++) {
+      m.fromArray(mesh._matricesTexture.image.data, 16 * j);
+      const begin = mesh._multiDrawStarts[j] / 4, end = begin + mesh._multiDrawCounts[j];
+      let low = Infinity;
+      for (let k = begin; k < end; k++)
+        low = Math.min(low, p.fromBufferAttribute(g.attributes.position, g.index.array[k]).applyMatrix4(m).y + group.position.y - base.y);
+      assert.ok(needs[j].name === 'cane' ? Math.abs(low) < .01 : low > .08,
+        `${needs[j].name} on body ${i}, frame ${frame}, clearance ${low}`);
+    }
+  }
+}
+
 // Follow one physical handle on either side, through the exchange and
 // back again. Sample the batched matrix, not only the requested props.
 for (const sign of [-1, 1]) {

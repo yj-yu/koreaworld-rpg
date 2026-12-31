@@ -117,11 +117,13 @@ export function* paint(T){
       oval(x,y,1.249,1.311,0,[252,190,68]);
     }
   }
-  for(let j=-1;j<9;j++)for(let i=-1;i<15;i++){
-    const x=i*9+5*rnd(),y=185+j*8+rnd()*3;
-    const bark=173+76*rnd();
-    if(x<0||x>130||y<184)continue;
-    oval(x,y,4.24+2.9*rnd(),3.875+rnd(),PI*rnd(),[bark,bark*.82,bark*.546]);
+  // At the scale of the full truck bed, roughly four texels to a tuber.
+  // Stagger the runs and carry a few darker patches across the crown.
+  for(let j=-1;j<18;j++)for(let i=0;i<31;i++){
+    const x=1+4.32*i+3.1*rnd(),y=184+j*3.997+rnd()*2.9;
+    if(x<1||x>131||y<183||y>254)continue;
+    const bark=173+77*rnd()+13*cos(.112*x+.24*y),r=1.86+rnd();
+    oval(x,y,r+.531,r*.839,PI*rnd(),[bark,bark*.823,bark*.579]);
   }
   for(let y=181;y<256;y++)for(let x=492;x<512;x++)dot(x,y,255,255,255);
   for(let y=227;y<256;y++)for(let x=491;x<512;x++){

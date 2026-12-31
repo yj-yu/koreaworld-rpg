@@ -4,6 +4,8 @@ import {turning,potatoRows} from './north-taehongdan-rows.js';
 import {potato,gather,picker} from './north-taehongdan-hand.js';
 import {tractor,digger,lorry} from './north-taehongdan-machines.js';
 
+import { delivery } from './north-taehongdan-delivery.js';
+
 const {PI,cos,sin,floor}=Math;
 const cane=0x9b8662;
 const bags=[
@@ -61,15 +63,15 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
   const {x,y,z,angle}=site,r=angle*PI/180,c=cos(r),s=sin(r);
   const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
   const tractorBoxes=[],harvestBoxes=[],worker=[];
-  let field,hand,pose,map,gone=false,job,crest,engine,tracks;
+  let field,hand,pose,loader,map,gone=false,job,crest,engine,tracks;
   let parked=false,busy=false,last,stamp,bloom,harvesting;
   function* make(ground){
     // A single range draws the field alone in the cold, the tractor
     // and flowers in summer, or the lorry, digger and cleared beds.
     const kit=fieldKit(T),frames=[];
-    digger(kit,ground,frames);
+    const mount=digger(kit,ground,frames);
     yield;
-    lorry(kit,ground,frames,heap);
+    const load=lorry(kit,ground,frames,heap);
     yield;
     yield* harvest(kit,ground);
     for(const sign of [-1,1]){
@@ -123,6 +125,7 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
       obj.updateMatrix();obj.matrixAutoUpdate=false;
       scene.add(obj);
     }
+    loader=delivery(T,field,mount,load);
   }
   const ready=terrain(165,-494).then(data=>{
     if(gone)return;
@@ -165,18 +168,30 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
     }else if(!working&&hand.visible){
       collider?.removeExtra(worker);hand.visible=false;
     }
-    if(hand.visible)pose(now,pos&&(pos.x-x)**2+(pos.z-z)**2>48**2);
+    const d2=pos?(pos.x-x)**2+(pos.z-z)**2:0;
+    if(hand.visible)pose(now,d2>48**2);
+    loader.watch(busy,working,d2,now);
   }
   function clear(boxes,pos){
     return !pos||!boxes.some(b=>pos.x>b.x0-.45&&pos.x<b.x1+.45&&
       pos.z>b.z0-.45&&pos.z<b.z1+.45);
   }
-  return {ready,watch,dispose(){
+  // Scenery checks are spaced 160 ms apart. Use the vehicle clock
+  // between them for the hand and the moving belt, only up close.
+  function frame(now,pos){
+    if(!busy||!field)return;
+    const d2=pos?(pos.x-x)**2+(pos.z-z)**2:0;
+    if(d2>54**2)return;
+    if(hand.visible)pose(now,d2>48**2);
+    loader.frame(now);
+  }
+  return {ready,watch,frame,dispose(){
     if(gone)return;
     gone=true;job?.return();
     if(parked)collider?.removeExtra(tractorBoxes);
     if(busy)collider?.removeExtra(harvestBoxes);
     if(hand?.visible)collider?.removeExtra(worker);
+    loader?.dispose();loader=null;
     if(field){
       for(const obj of [field,hand]){
         scene.remove(obj);

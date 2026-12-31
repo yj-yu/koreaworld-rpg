@@ -197,7 +197,9 @@ folk.dispose();
   globalThis.dispatchEvent = e => acts.push(e.detail.fx);
   const st = { mode: 'walk', yaw: 0, pos: Object.assign(new THREE.Vector3()) };
   const said = [];
-  const K = { G: () => ({ st }), kept: {}, save() {}, say: (text, slots) => said.push([text, slots]), ground: env.H, onFoot: () => !st.seat, L: s => s };
+  // The game stays alive across frames. A change of citizen ends an unfinished task.
+  const game = { st, npc: { life: { n: { uuid: 'worker' } } } };
+  const K = { G: () => game, kept: {}, save() {}, say: (text, slots) => said.push([text, slots]), ground: env.H, onFoot: () => !st.seat, L: s => s };
   const hands = createHands(K);
   for (const role of ['kiln', 'vat', 'dyevat', 'terrace', 'forge', 'weaver']) {
     const p = all.find(q => q.role === role);
@@ -207,6 +209,15 @@ folk.dispose();
     const { x, z } = spotOf(p, t, true);
     st.pos.set(x + 1, 0, z);
     const offer = () => { const out = []; hands.near([p], st.pos.x, st.pos.z, t, () => true, out); return out; };
+    if (role === 'kiln') {
+      offer()[0].run();
+      assert.ok(st.seat(.1));
+      game.npc.life.n.uuid = 'visitor';
+      assert.equal(st.seat(.1), false);
+      assert.ok(!st.seat && !hands.busy);
+      assert.deepEqual([said, acts, K.kept], [[], [], {}]);
+      game.npc.life.n.uuid = 'worker';
+    }
     for (const again of [false, true]) {
       const [act] = offer();
       assert.equal(act?.label, HANDS[role].label);

@@ -56,6 +56,16 @@ On small screens at low detail, turn in place at Nodeul and then zoom in across 
 
 Turn in place at Mulbit Square and at the cruise pier. The paving keeps every 50 m boundary sample. Interior patches can share a plane within 1 cm of the original height. Vertices with different paint or normals stay separate. Watch the ends of the bridge and the reflection at the edge of the screen. Each camera chooses its own visible spans. Run `node tests/han-reflections.mjs` to check the triangles skipped by a player camera and a test light camera.
 
+## 강 건너 지형과 나무 그림자 / Ground and tree shade across the river
+
+물빛광장에서 강 건너를 보고 제자리에서 한 바퀴 돌아보세요. 1 m 격자를 모두 쓰는 화면에서는 가까운 곳의 삼각형과 대각선을 그대로 둡니다. 한 번에 여러 구역을 그릴 수 있는 브라우저에서 50 m 정밀 구역이 24개 이상인 지형 타일에만 원거리용 면을 추가합니다. 구역의 가장 가까운 점까지 수평거리가 420 m 이내이면 가까운 면을 쓰고 확대하면 그 범위가 넓어집니다. 멀어질 때는 경계에서 32 m 더 가야 바뀝니다. 원본 높이 표본과의 차이는 포장이 표시된 곳에서 최대 2 cm, 나머지는 12 cm까지 허용합니다. 비행 중 빠르게 불러오는 타일은 먼저 원본을 표시합니다.
+
+나무는 멀리 있는 숲만 들어오거나 나갈 때 가까운 줄기와 잎의 자료를 다시 올릴 필요가 없습니다. 그림자의 중심이 바뀌거나 나무가 쓰러지는 중이면 다시 확인합니다. 선유도공원에서 같은 나무를 화면 밖으로 보냈다가 다시 돌려 보세요. `node tests/tree-stand-replay.mjs`로 그림자를 드리우는 나무와 카메라에 보이는 나무를 함께 검사할 수 있습니다.
+
+Look across the river at Mulbit Square and turn in place. Full metre grids retain the original triangles and diagonals nearby. On browsers with multi-draw, a tile with at least 24 surveyed 50 m squares can use a second set of indices at a distance. The close view extends at least 420 m horizontally from the nearest point of the square and farther when zoomed in. On the way out, keep that view for another 32 m. The limits against the height samples are 2 cm on tagged paving and 12 cm elsewhere. Tiles streaming in during fast flight can show the source mesh first.
+
+At Seonyudo, turn until a tree is behind you and then look back. When only distant stands enter or leave, the existing trunk and crown buffers can stay on the card. A moving shadow centre or a falling tree still needs a check. Run `node tests/tree-stand-replay.mjs` to exercise both visible trees and shadow casters.
+
 ## 재현 / Reproduction
 
 물빛광장의 1 m 지형을 다시 맞춘 뒤 `node scripts/bake-yeouido-plaza.mjs --refit`으로 기존 텐트와 주차칸 위치를 유지하며 높이를 다시 계산합니다. `--check`를 함께 쓰면 파일을 바꾸지 않고 검사합니다. `node tests/yeouido-slopes.mjs`로 교차 지점과 진입로를, `node tests/yeouido-plaza.mjs`로 수조와 방문자의 발 위치, 분수의 중복 여부를 확인합니다.

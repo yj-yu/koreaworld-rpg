@@ -7,7 +7,7 @@ const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
 // Optional 50 m patches replace the matching 25 coarse quads.
 // true keeps the survey addressable by row. 'packed' retains the base
 // grid and drops unused fine points. Uploads can omit unused base points too.
-export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims, upload=false) {
+export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims, render=false, upload=false) {
   if (!fine?.size && !rims) return base;
   const seams = surveyEdges(base, fine, ox, oz, size, rims);
   if (!fine?.size) {
@@ -68,9 +68,12 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   }
   let n=0,patches=0;
   const row=(size+1)*3, C=base.col;
-  const used=packed ? new Uint16Array(2601) : null;
-  // Complete surveys can share their vertices between both view distances.
-  const meter = used && size === 100 ? [] : null;
+  const used = packed ? new Uint16Array(2601) : null;
+  // Draw both ranges from the same vertices. For a full survey this
+  // is only worthwhile in a rendering batch with at least 120k faces.
+  // Standalone meshes, game queries and PC exports keep the source layout.
+  const fullMeter = !compact && render && fine.size >= 24;
+  const meter = (used || fullMeter) && size === 100 ? [] : null;
   for(let j=0;j<size;j++) for(let i=0;i<size;i++){
     const h=fine.get(Math.floor((ox+i*10)/50)*2048+Math.floor((oz+j*10)/50));
     if(!h){
@@ -122,7 +125,10 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   seams.write(pos, norm, col, idx, p, n);
   if(base.bs) base.bs[3]+=15;
   const mesh = {...base,pos,norm,col,idx};
-  if (meter) mesh.meter = meter;
+  if (meter) {
+    mesh.meter = meter;
+    mesh.fullMeter = fullMeter;
+  }
   return mesh;
 }
 
@@ -130,30 +136,30 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
 // behind while the previous one is being built. Check its ticket before
 // copying the survey, and leave room for navigation and other local work.
 let busy;
-export async function drawMeter(base, fine, ox, oz, size, compact, current, rims) {
+export async function drawMeter(base, fine, ox, oz, size, compact, current, rims, render=false) {
   while (busy) await busy;
   if (current && !current()) return null;
   const {lake,...source} = base;
   let finish;
   busy = new Promise(done=>{ finish=done; });
   try {
-    const mesh = await aside(import.meta.url,'prepareMeter',[source,fine,ox,oz,size,compact,rimLines(rims)]);
+    const mesh = await aside(import.meta.url,'prepareMeter',[source,fine,ox,oz,size,compact,rimLines(rims),render]);
     if ('lake' in base) mesh.lake=lake;
     return mesh;
   } catch {
     // A helper running across a deployment may not have the new module.
     // No input was transferred. Keep the survey rather than leaving a hole.
-    return refineMeter(base,fine,ox,oz,size,compact,rims);
+    return refineMeter(base,fine,ox,oz,size,compact,rims,render);
   } finally {
     busy=null;
     finish();
   }
 }
 
-export async function prepareMeter(base, fine, ox, oz, size, compact, rims) {
-  if (typeof document !== 'undefined') return refineMeter(base,fine,ox,oz,size,compact,rims);
+export async function prepareMeter(base, fine, ox, oz, size, compact, rims, render=false) {
+  if (typeof document !== 'undefined') return refineMeter(base,fine,ox,oz,size,compact,rims,render);
   const {runs,packNormals} = await import('./tile-ready.js');
-  const mesh = refineMeter(base,fine,ox,oz,size,compact,rims,true);
+  const mesh = refineMeter(base,fine,ox,oz,size,compact,rims,render,true);
   const extra = [];
   if (mesh.meter?.length) {
     // Do this before the transfer so no height samples travel back to the page.
@@ -163,11 +169,14 @@ export async function prepareMeter(base, fine, ox, oz, size, compact, rims) {
       mesh.surveyRGB = rgb;
       extra.push(rgb);
     }
-    const { cut, bands } = meterView(mesh,false,!!mesh.surveyRGB).next().value;
-    mesh.cut = cut;
-    mesh.bands = bands;
-    extra.push(bands.far,bands.away);
-  } else {
+    if (mesh.surveyRGB || !mesh.fullMeter) {
+      const { cut, bands } = meterView(mesh,false,!!mesh.surveyRGB).next().value;
+      mesh.cut = cut;
+      mesh.bands = bands;
+      extra.push(bands.far,bands.away);
+    } else mesh.meter = null;
+  }
+  if (!mesh.cut) {
     [mesh.idx,mesh.cut] = runs(mesh.pos,mesh.idx,true,false).next().value;
   }
   mesh.packed = packNormals(mesh.norm,false).next().value;

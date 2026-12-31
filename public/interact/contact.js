@@ -35,7 +35,8 @@ export function createContact({ st, velVec, coll, G = () => globalThis.__game })
     // A crowd walker is sampled every third frame. A spawn or a sideways
     // correction between samples is not an impact on a standing player.
     // Use the sidestep speed in carjack.avoid (1.3 m/s, estimated).
-    if (a.walkBy && !velVec.x && !velVec.z) {
+    // Apply the same sidestep while a passer-by has no body to bump into.
+    if (a.yieldToPlayer || (a.walkBy && !velVec.x && !velVec.z)) {
       const step = min(TOUCH - d, 1.3 * dt);
       a.x += (d < 1e-3 ? cos(st.yaw) : dx / d) * step;
       a.z += (d < 1e-3 ? -sin(st.yaw) : dz / d) * step;

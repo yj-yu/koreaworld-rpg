@@ -21,6 +21,16 @@ export function createShopDoor({ THREE, G = () => globalThis.__game || {} }) {
     }
     return best;
   }
+  me.holds = (mesh, i) => d?.m === mesh && d.i === i;
+  // A change of shift or a tile upload rewrites the instance buffer.
+  // Reacquire this hinge, including its new slot, before the next frame.
+  me.restore = () => {
+    if (!d) return;
+    const next = find(d.base[12], d.base[14], d.nx, d.nz, .02);
+    if (!next || keyOf(next.base) !== keyOf(d.base)) { d.t = 0; shut(); return; }
+    next.t = d.t; last = d = next;
+    write(d.t); glass(d.t);
+  };
   function write(t) {
     let e = d.m.instanceMatrix.array, k = d.i * 16; if (d.i >= d.m.count || !same(e, k, d.last || d.base) && !same(e, k, d.base)) { let j = 0; while (j < d.m.count && !same(e, j * 16, d.base)) j++; if (j >= d.m.count) return false; d.i = j; k = j * 16; }          // the street was laid out anew
     const { base: b, rx, rz, nx, nz } = d, c = cos(t), s = sin(t), X = rx * c - nx * s, Z = rz * c - nz * s, U = nx * c + rx * s, W = nz * c + rz * s, M = d.last ||= new Float32Array(16); M.set(b);
@@ -35,7 +45,18 @@ export function createShopDoor({ THREE, G = () => globalThis.__game || {} }) {
   function shut() { if (d) { if (d.t) write(0); const T = taken(), k = keyOf(d.base); if (T.get(k) === me) T.delete(k); d = null; } if (pane) { pane.removeFromParent(); pane.geometry.dispose(); pane.material.dispose(); pane = null; } }
   return {
     find, shut, get known() { return mesh(FRAMED)?.count > 0; }, get open() { return d ? d.t : 0; },
-    take(x, z, nx, nz, r) { shut(); d = find(x, z, nx, nz, r); if (d && this.busy(x, z, nx, nz, hypot(d.base[12] - x, d.base[14] - z) + .06)) d = null; if (d) { last = d; taken().set(keyOf(d.base), me); write(0); } return !!d; },
+    take(x, z, nx, nz, r) {
+      shut();
+      const next = find(x, z, nx, nz, r);
+      if (!next || this.busy(x, z, nx, nz, hypot(next.base[12] - x, next.base[14] - z) + .06)) return false;
+      // The mesh reports the moving centre, but the reservation stays at
+      // the closed position. A second hand must not acquire the same slot.
+      const hands = taken();
+      for (const hand of hands.values()) if (hand.holds?.(next.m, next.i)) return false;
+      last = d = next;
+      hands.set(keyOf(d.base), me); write(0);
+      return true;
+    },
     // in somebody else's hand
 busy(x, z, nx, nz, r = .8) { let who = null; for (const [k, m] of taken()) { const [a, b] = k.split(',', 2), n = hypot(a / 20 - x, b / 20 - z); if (n < r) { r = n; who = m; } } return !!who && who !== me; },          // an open leaf points elsewhere: found by its place
     // doors within r of a place: { x, z, nx, nz, y }

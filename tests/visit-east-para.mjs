@@ -42,17 +42,44 @@ assert.deepEqual(R.clock(605), [10, 5]); { const w = R.windOf([0, 0], [300, 400]
 const [, lat, lon, , load] = EAST.find(e => e[0] === 'para'), w = await visit('para', load, lat, lon, {}), [bx, bz] = w.K.xz(lat, lon); w.go(bx + 20, bz + 20).set(2026, 12, 27, 13).run(8);
 assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
 assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2500, `${tri} triangles`); assert.ok(mb <= .3, `${mb} MB`); if (process.env.SHOW) console.log(tri, mb.toFixed(3));
-const icons = () => w.offers().map(o => o.icon).join(''); w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(icons().includes('🪂') && icons().includes('🎫'), 'the board sells the flight');
+// A tap and E share the first action. Secondary choices must still use their own price.
+const prompt = () => w.offers()[0];
+w.K.onFoot = () => w.G.st.mode === 'walk' && !w.G.st.seat && !w.G.st.metro;
+w.go(w.P.spot.board.x + 1, w.P.spot.board.z);
+const buy = prompt(); assert.equal(buy.icon, '🎫');
+w.go(bx, bz); const counter = w.P.destination(); assert.equal(counter.x, w.P.spot.board.x);
+assert.equal(counter.z, w.P.spot.board.z); assert.equal(counter.label, buy.label);
 w.go(w.P.spot.go.x, w.P.spot.go.z); assert.ok(!w.offers().some(o => o.label.includes('이륙')), 'no take off without a flight paid'); w.P.takeOff(); assert.equal(w.P.flight, null, 'no flight without paying'); assert.ok(/신청하세요/.test(w.said.at(-1)));
-w.go(w.P.spot.board.x, w.P.spot.board.z); await w.P.pay(); w.go(w.P.spot.go.x, w.P.spot.go.z); assert.equal(w.won, 1e6 - R.PRICE); assert.ok(w.offers().some(o => o.label.includes('이륙')));
+w.go(counter.x, counter.z);
+const charge = w.K.pay;
+w.K.pay = async (won, valid) => { await Promise.resolve(); return valid() && charge(won); };
+const pending = buy.run(); w.G.weather.mode = 'snow'; await pending; assert.equal(w.won, 1e6);
+assert.equal(prompt().icon, '🪂'); w.G.weather.mode = 'clear';
+await Promise.all([prompt().run(), buy.run()]); assert.equal(w.won, 1e6 - R.PRICE);
+w.go(bx, bz); const runway = w.P.destination();
+assert.equal(runway.x, w.P.spot.go.x); assert.equal(runway.z, w.P.spot.go.z);
+w.go(runway.x, runway.z); const takeOff = prompt(); assert.match(takeOff.label, /이륙/); assert.equal(takeOff.label, runway.label);
+w.go(counter.x, counter.z); await buy.run(); assert.equal(w.won, 1e6 - R.PRICE);
+w.go(bx + 500, bz); takeOff.run(); assert.equal(w.P.flight, null); assert.deepEqual(w.P.destination(), runway);
+w.go(runway.x, runway.z); w.G.st.metro = true; takeOff.run(); assert.equal(w.P.flight, null); w.G.st.metro = false;
+w.hour = 17; takeOff.run(); assert.equal(w.P.flight, null); assert.equal(prompt().icon, '🪂'); w.hour = 13;
 const real = document.createElement, made = []; document.createElement = t => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
-w.P.takeOff(); assert.ok(w.P.flight && w.G.st.seat, 'in the air'); const f = w.P.flight, sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
+prompt().run(); assert.equal(w.P.destination(), null); assert.ok(w.P.flight && w.G.st.seat, 'in the air'); const f = w.P.flight, sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
 sit(2); assert.ok(!f.landed && f.far > 8 && f.speed > 5, `flying: ${f.far.toFixed(0)} m`); // the ground of this test world is flat, so a flight here is short assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones'); assert.ok(made[0] && /\d/.test(made[0].textContent), 'the gauge shows numbers'); assert.ok(!w.offers().length, 'no prompts in the air');
 // a jump on the map during the flight: it lets go
 const far = w.pos.x + 800; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.flight, null, 'let go'); assert.equal(w.G.st.pos.x, far); assert.equal(w.G.st.seat, null); assert.ok(made[0].gone, 'the gauge is taken away');
 // paid again: down to the ground
-w.go(w.P.spot.board.x, w.P.spot.board.z); await w.P.pay(); w.go(w.P.spot.go.x, w.P.spot.go.z); w.P.takeOff(); const g = w.P.flight; assert.ok(g); sit(1200); assert.ok(g.landed, `landed after ${g.t.toFixed(0)} s`); assert.equal(w.P.flight, null); assert.equal(w.G.st.seat, null); assert.ok(/날았습니다/.test(w.said.at(-1)), w.said.at(-1));
-w.set(2026, 12, 27, 20).run(1); w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); assert.ok(/지금은 비행하지 않습니다/.test(w.said.at(-1)), 'closed in the evening'); w.P.takeOff(); assert.equal(w.P.flight, null);
+assert.deepEqual(w.P.destination(), counter); w.go(counter.x, counter.z); await prompt().run();
+assert.equal(w.won, 1e6 - 2 * R.PRICE); w.go(runway.x, runway.z); prompt().run(); const g = w.P.flight; assert.ok(g); sit(1200); assert.ok(g.landed, `landed after ${g.t.toFixed(0)} s`); assert.equal(w.P.flight, null); assert.equal(w.G.st.seat, null); assert.ok(/날았습니다/.test(w.said.at(-1)), w.said.at(-1));
+// The activity pin is not the runway. A quick start must create the flight at the actual launch.
+w.go(bx, bz); w.G.st.activityTrip = { id: w.P.K.place.id, name: '패러글라이딩', close: () => true };
+const start = prompt(); assert.ok(start.quick); assert.match(start.label, /110,000/);
+w.hour = 17; await start.run(); assert.equal(w.won, 1e6 - 2 * R.PRICE); assert.equal(w.P.flight, null);
+w.hour = 13; await Promise.all([prompt().run(), start.run()]); assert.equal(w.won, 1e6 - 3 * R.PRICE);
+assert.ok(w.P.flight && w.G.st.seat); assert.equal(w.P.flight.x, runway.x); assert.equal(w.P.flight.z, runway.z);
+sit(.05); assert.ok(Math.hypot(w.pos.x - runway.x, w.pos.z - runway.z) < 2); sit(120); assert.equal(w.P.flight, null);
+delete w.G.st.activityTrip;
+w.set(2026, 12, 27, 20).run(1); w.go(counter.x, counter.z); assert.match(prompt().label, /안내/); prompt().run(); assert.ok(/지금은 비행하지 않습니다/.test(w.said.at(-1)), 'closed in the evening'); w.P.takeOff(); assert.equal(w.P.flight, null);
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); assert.equal(w.G.streamer.collider.extra.length, 0); w.P.dispose(); document.createElement = real;
 console.log('visit-east-para ok:', tri, 'triangles');
 // ---- the second launch: Okmasan in Boryeong, the same module under its own place, with its own price and hours
@@ -60,8 +87,13 @@ console.log('visit-east-para ok:', tri, 'triangles');
   assert.ok(R.flying(10, false, false, O, 1) && !R.flying(9.5, false, false, O, 1) && !R.flying(17.6, false, false, O, 1) && R.flying(19, false, false, O, 7) && !R.flying(19.6, false, false, O, 7)); assert.equal(R.hhmm(17.5), '17:30'); assert.equal(R.hhmm(9), '9:00');
   const [, la, lo, , ld] = EAST.find(e => e[0] === 'para-okmasan'); assert.ok(Math.abs(la - O.launch[0]) < 1e-6 && Math.abs(lo - O.launch[1]) < 1e-6);
   const v = await visit('para-okmasan', ld, la, lo, {}), [x, z] = v.K.xz(la, lo); v.go(x + 20, z + 20).set(2026, 12, 27, 13).run(8); assert.ok(v.mesh(), 'built'); v.go(v.P.spot.board.x + 1, v.P.spot.board.z);
-  assert.ok(v.offers().some(o => o.icon === '🎫' && o.label.includes('80,000'))); v.offers().find(o => o.icon === '🪂').run?.(); await v.P.pay(); assert.equal(v.won, 1e6 - 80000);
-  v.set(2026, 12, 27, 18).run(1); v.P.takeOff(); assert.equal(v.P.flight, null, 'closed after 17:30 in winter'); assert.ok(/10:00~17:30/.test(v.said.at(-1)), v.said.at(-1)); v.go(x + 9000, z).run(1); v.P.dispose(); }
+  assert.ok(v.offers().some(o => o.icon === '🎫' && o.label.includes('80,000'))); await v.offers()[0].run(); assert.equal(v.won, 1e6 - 80000);
+  v.go(v.P.spot.go.x, v.P.spot.go.z).set(2026, 12, 27, 18).run(1); v.offers()[0].run(); assert.equal(v.P.flight, null, 'closed after 17:30 in winter'); assert.ok(/10:00~17:30/.test(v.said.at(-1)), v.said.at(-1));
+  v.go(x, z); v.hour = 13;
+  v.G.st.activityTrip = { id: v.P.K.place.id, name: '옥마산', close: () => true };
+  const paid = v.offers()[0]; assert.ok(paid.quick); assert.match(paid.label, /이륙/); paid.run();
+  assert.ok(v.P.flight); assert.equal(v.won, 1e6 - 80000, 'already paid for this departure');
+  v.go(x + 9000, z).run(1); v.P.dispose(); }
 console.log('visit-east-para second launch ok');
 
 // A fresh offline visit can see the national overview before the local elevation tile arrives.
@@ -88,8 +120,10 @@ for (const [id, start, next] of [['para', broad], ['para', local], ['para', broa
   }
   const { board, go } = site.P.spot, offset = Math.hypot(go.x - x, go.z - z);
   if (id === 'para-okmasan') assert.ok(Math.abs(offset - 220) < .01, 'Okmasan keeps its earlier launch');
-  site.pos.set(board.x, terrain(board.x, board.z), board.z); await site.P.pay();
-  site.pos.set(go.x, terrain(go.x, go.z), go.z); site.P.takeOff();
+  assert.equal(site.P.destination().x, board.x); assert.equal(site.P.destination().z, board.z);
+  site.pos.set(board.x, terrain(board.x, board.z), board.z); await site.offers()[0].run();
+  assert.equal(site.P.destination().x, go.x); assert.equal(site.P.destination().z, go.z);
+  site.pos.set(go.x, terrain(go.x, go.z), go.z); site.offers()[0].run();
   const f = site.P.flight; assert.ok(f);
   if (id === 'para') {
     const drop = terrain(go.x, go.z) - terrain(go.x + Math.sin(f.yaw) * 40, go.z + Math.cos(f.yaw) * 40);

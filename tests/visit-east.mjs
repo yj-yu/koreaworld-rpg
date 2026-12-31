@@ -95,6 +95,68 @@ for (const [id, ...at] of RUN) {
 { const [, lat, lon, , load] = EAST.find(e => e[0] === 'ganjeolgot'), w = await visit('ganjeolgot', load, lat, lon), at = q => O(Ganj, q), press = async i => { const o = w.offers().find(o => o.icon === i); assert.ok(o, i); o.run(); await new Promise(r => setTimeout(r, 20)); };
   w.set(2026, 12, 26, 12).run(2); w.go(...at(Ganj.DESK)); await press('✍️'); assert.ok(w.P.card); w.go(...at({ x: Ganj.BOX.x - 1.7, z: Ganj.BOX.z })); await press('📮'); assert.equal(w.P.card, null); assert.equal(w.K.kept.cards, 1); w.set(2026, 12, 29, 12).run(1); w.said.length = 0; await press('📮'); assert.ok(w.said[0].startsWith('📬')); }
 
+// In lite mode already streamed neighbours can stay at mid detail indefinitely.
+// Exercise the real phone pins, counters, prices and first frame on real land cover.
+{
+  const { THINGS } = await import('../public/ui/things-to-do.js');
+  const { arrive } = await import('../public/ui/activity-arrival.js');
+  const pins = THINGS.flatMap(([, rows]) => rows.flatMap(([, , dest]) => dest || []));
+  const low = JSON.parse(fs.readFileSync('public/data/streamer-shaders.json')).ui.lods.low.nearR;
+  const previous = globalThis.__koopLean;
+  try {
+    for (const [id, lean, price, gear] of [['sail', 1, 30000, 'dinghy'], ['surf', 2, 30000, 'surfboard'], ['horse', 2, 12000, 'horse']]) {
+      const [, lat, lon, , load] = EAST.find(([key]) => key === id);
+      const [, a, b] = pins.find(([, p, , key]) => (key || p) === id);
+      const w = await visit(id, load, typeof a === 'string' ? lat : a, b ?? lon);
+      const { P, G, pos } = w, { streamer } = G;
+      w.set(2027, 6, 1, 12);
+      const { x, z } = pos, tx = Math.floor(x / 500), tz = Math.floor(z / 500);
+      const radius = low * (lean === 1 ? .8 : .62);
+      let local = true, streamed = true, terrain = true, warm = true;
+      streamer.roadsOfChunk = (i, j) => Math.hypot(i * 500 + 250 - x, j * 500 + 250 - z) <= radius &&
+        (local || i !== tx || j !== tz) ? [] : null;
+      streamer.isChunkLoaded = () => streamed;
+      streamer.groundReady = (a, b) => terrain || (x === a && z === b);
+      streamer.collider.warmAt = () => warm;
+      const trip = arrive(G, id, id, pos);
+      const wait = why => { w.run(.7); assert(!P.on && !w.offers().length, id + ' waits for ' + why); };
+      globalThis.__koopLean = 0;
+      wait('full detail normally');
+      globalThis.__koopLean = lean;
+      G.st.activityTrip = null;
+      wait('a player request');
+      G.st.activityTrip = trip;
+      pos.x += 25; wait('the correct arrival area'); pos.x = x;
+      streamed = false; wait('the surrounding chunks');
+      streamed = true; local = false; wait('local roads');
+      local = true; terrain = false; wait('terrain');
+      terrain = true; warm = false; wait('the collider');
+      warm = true;
+      w.run(3);
+      let choices;
+      G.interact = { show(title, text, rows) { choices = rows; } };
+      const offer = trip.select(w.offers()), fee = price.toLocaleString('en-US');
+      assert(offer?.quick, id + ' offers a start');
+      if (id === 'horse') {
+        await offer.run();
+        assert.equal(w.won, 1e6, 'opening the course menu is free');
+        assert.equal(choices.length, 2);
+        await choices.find(([label]) => label.includes(fee))[2]();
+      } else {
+        assert(offer.label.includes(fee));
+        await offer.run();
+      }
+      assert.equal(w.won, 1e6 - price);
+      assert.equal(G.st.seat?.doing.gear.is, gear);
+      assert(G.st.seat(.05), id + ' can start the ride');
+      P.dispose();
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.__koopLean;
+    else globalThis.__koopLean = previous;
+  }
+}
+
 const files = ['', ...fs.readdirSync('public/visit/east', { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name + '/')].flatMap(d => fs.readdirSync('public/visit/east/' + d).filter(f => f.endsWith('.js')).map(f => 'public/visit/east/' + d + f));
 for (const f of files) assert.ok(!/[\u2013\u2014\u00b7]/.test(fs.readFileSync(f, 'utf8')), f);
 console.log(`visit-east ok: ${EAST.length} sights, ${files.length} files, ${RUN.length} days played`);

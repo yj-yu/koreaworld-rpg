@@ -24,7 +24,8 @@ float bx=fract(vMapUv.x),by=fract(vMapUv.y)*4.2,bw=clamp(vShN.y*500.,1.2,40.);
 float bs=uNight>.85?mix(.22,.05,S(.80,.92,uWindowRates.w)):.05;
 vec3 back=vec3(0.);
 for(int k=-1;k<2;k++){
-if(r11Lit(bc.x,bc.y+k,bc.z,2)<.5||t45Sample(bc.x,bc.y+k,29)<=bs)continue;
+int state=shTrade(bc.y+k);
+if(state==1||(state==0&&(r11Lit(bc.x,bc.y+k,bc.z,2)<.5||t45Sample(bc.x,bc.y+k,29)<=bs)))continue;
 float ct=t45Sample(bc.x,bc.y+k,31),far=k==0?0.:(k>0?1.-bx:bx)*bw;
 back+=(ct<.38?vec3(1.,.77,.53):ct<.70?vec3(1.,.91,.77):vec3(.88,.94,1.))*exp(-.85*far-.12*far*far);
 }

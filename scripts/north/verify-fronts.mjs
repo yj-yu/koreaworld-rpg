@@ -27,6 +27,7 @@ const riverWalls=new URL('../../public/app-ext/north-riverpark-block.js',import.
 const songoBlock=new URL('../../public/app-ext/north-songo-block.js',import.meta.url).href;
 const jongjuBlock=new URL('../../public/app-ext/north-jongju-block.js',import.meta.url).href;
 const restaurantBlock=new URL('../../public/app-ext/north-changgwang-block.js',import.meta.url).href;
+const phungdokBlock=new URL('../../public/app-ext/north-phungdok-block.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
@@ -46,6 +47,7 @@ export function facade(atlas,tx,tz) {
   if(tx===-257&&(tz===-176||tz===-177))return songoBlock;
   if(tx===-313&&tz===-471)return jongjuBlock;
   if(tx===-219&&tz===-321)return restaurantBlock;
+  if(tx===-191&&tz===-400)return phungdokBlock;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
@@ -231,6 +233,51 @@ async function verifyChanggwang(w,render){
   console.log('Changgwang Street, five cores and two walls',tris-count,'extra triangles',size-old,'extra bytes');
 }
 
+async function verifyPhungdok(w,atlas,render){
+  const tx=-191,tz=-400,route=w.north.walls(tx,tz);
+  assert.equal(route,phungdokBlock);
+  for(const [i,j]of [[0,-1],[-1,0],[1,0],[0,1]]){
+    assert.equal(w.north.walls(tx+i,tz+j),facade(atlas,tx+i,tz+j));
+    assert.notEqual(w.north.walls(tx+i,tz+j),route);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const first=[[-95041.3,-199635.8],[-95028.5,-199647.6],
+    [-95068.4,-199650.9],[-95054.2,-199660.7]];
+  const found=buildings.filter(({pts:[x,z]})=>first.some(([a,b])=>Math.hypot(a-x,b-z)<.04));
+  assert.equal(found.length,4);
+  const raw=encodeChunk(tx,tz,found,[]);
+  const a=await render(raw,dem,route,'near'),b=await render(raw,dem,route,'mid');
+  const prev=await render(raw,dem,homes,'near');
+  assert.deepEqual(a.wall,b.wall);
+  assert.ok(!b.coll&&!b.det);
+  assert.equal(a.coll.length,4);
+  for(const p of a.coll){
+    assert.equal(p.k,2);assert.equal(p.pts.length,8);
+    assert.ok(p.top>50.48&&p.top<51.61);
+    assert.equal(p.proceduralFacade,0);
+  }
+  const cost=({wall,det})=>{
+    const data=[wall,det].filter(Boolean).flatMap(g=>[g.pos,g.norm,g.col,g.uv,g.detail,g.idx]);
+    assert.ok(data.every(a=>a.every(Number.isFinite)));
+    return [data.reduce((b,a)=>b+a.byteLength,0),(wall.idx.length+(det?.idx.length||0))/3];
+  };
+  const [size,tris]=cost(a),[old,count]=cost(prev);
+  assert.ok(size<old&&tris<count);
+  for(const item of found){
+    const pts=item.pts.slice();
+    pts[6]+=.25;
+    for(const house of [{...item,flags:item.flags^8},{...item,pts}]){
+      const raw=encodeChunk(tx,tz,[house],[]);
+      const next=await render(raw,dem,route,'near');
+      const standard=await render(raw,dem,homes,'near');
+      assert.deepEqual(next.wall,standard.wall);
+      assert.deepEqual(next.det,standard.det);
+      assert.deepEqual(next.coll,standard.coll);
+    }
+  }
+  console.log('Phungdok-ri, four shells',count-tris,'triangles and',old-size,'bytes saved');
+}
 export async function verifyCounters(w,atlas,manifest) {
   assert.deepEqual(atlas.fronts,counters.map(([tx,tz])=>[tx,tz]));
   let out,total=0,triangles=0;
@@ -306,6 +353,7 @@ export async function verifyCounters(w,atlas,manifest) {
       }
     }
     await verifyChanggwang(w,render);
+    await verifyPhungdok(w,atlas,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
       const walls=w.north.walls(tx,tz);

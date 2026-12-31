@@ -2139,7 +2139,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
       : tx >= 120 && tx <= 126 && tz >= 63 && tz <= 68 ? 'data/yangbangsan.bin' : null;
     // Graded streets in Pangyo need their neighbours at the same resolution
     // when a missing elevation tile leaves just the coarse overview.
-    const pangyo = tx >= 10 && tx <= 12 && tz >= 17 && tz <= 19 ? 'data/pangyo.bin' : null;
+    const northPangyo = tx >= 8 && tx <= 10 && tz >= 17 && tz <= 18;
+    const pangyo = northPangyo || tx >= 10 && tx <= 12 && tz >= 17 && tz <= 19 ? 'data/pangyo.bin' : null;
     const relief = valley || pangyo;
     const missingDEM = (localDem || relief || missedBefore) && dEnt.some(([, v]) => !v);
     const pats = localDem
@@ -2152,7 +2153,23 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
     // Avoid a temporary pair per grid point when offline. The inside
     // of a local patch doesn't need a second, coarse elevation lookup.
     // Blend the deeper valley floors back into the overview over 1.2 km.
-    const patch = (x, z) => pats?.length ? patchHeight(pats, x, z, valley ? 1200 : pangyo ? 80 : undefined) : null;
+    // The older Pangyo file contains just the station and first valley.
+    const extra = pangyo && pats?.length > 1;
+    const terraces = northPangyo && extra ? pats.slice(1) : null;
+    const local = extra ? pats.slice(0, 1) : pats;
+    const basePatch = (x, z) => local?.length ? patchHeight(local, x, z, valley ? 1200 : pangyo ? 80 : undefined) : null;
+    // Fade the northern hills into the existing patch and the overview.
+    // The upper edge of the station district keeps its original heights.
+    const patch = !terraces ? basePatch : (x, z) => {
+      const north = patchHeight(terraces, x, z);
+      if (!north || !north[1]) return basePatch(x, z);
+      const t = north[1];
+      if (t === 1) return north;
+      const base = basePatch(x, z);
+      if (!base) return north;
+      const s = (1 - t) * base[1];
+      return [(north[0] * t + base[0] * s) / (s + t), s + t];
+    };
     const fallback = (x, z, p = patch(x, z)) => {
       if (p?.[1] === 1) return p[0];
       const m = macroHeightAt(x, z);
@@ -2748,6 +2765,12 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
             const x=u-100*i,z=v-100*j,k=v*n+u;
             const w=Mn(6,7-Mx(2-x,x-102,2-z,z-102));
             if(w<=weights[k])continue;
+            // The local terrace samples already include the transition from Seoul.
+            // Keep the shared edge exact. Never apply the fade twice at a pad anchor.
+            if (terraces && w < 6) {
+              const wx = x0 + u * cell, wz = z0 + v * cell;
+              if (patchHeight(terraces, wx, wz)?.[1] === 1 && elevation(wx, wz) === null) continue;
+            }
             weights[k]=w;
             const p=Mn(104,Mx(0,z))*n+Mn(104,Mx(0,x));
             heights[k]=(nb.heights[p]*w+original[k]*(6-w))/6;

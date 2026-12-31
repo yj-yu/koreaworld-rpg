@@ -122,20 +122,39 @@ const band = (B, ring, w, thick = .003, { from = 0, to = 1, out = .0055, widen =
 const EYE = s => { const e = s.layers.eyes?.[0], c = { L: [0, 0, 0, 0], R: [0, 0, 0, 0] }; if (e) for (let i = 0; i < e.n; i++) { const q = c[e.p[i * 3] > 0 ? 'L' : 'R']; q[0] += e.p[i * 3]; q[1] += e.p[i * 3 + 1]; q[2] = max(q[2], e.p[i * 3 + 2]); q[3]++; } return Object.fromEntries(Object.entries(c).map(([k, q]) => [k, q[3] ? [q[0] / q[3], q[1] / q[3], q[2]] : [(k === 'L' ? 1 : -1) * .029 * s.k, s.H[1] + s.h * .27, s.H[2] + .09 * s.k]])); };
 
 function spectacles(B, s, colour, { shape, wide, high, thick, top = 0, lens, tint }) { // top: a heavy upper rim over a thin wire
+  const first = B.idx.length, wire = [];
+  // Share the very same tube points with the distant walk. Join the two
+  // sides of each rim in a strip, and three sides round the bridge and arms.
+  function bar(path, radius, options) {
+    // The six-sided tube repeats the first point at the seam. On the
+    // counterclockwise rims, points 2 and 4 are the inner and outer front.
+    const at = B.rig.length, closed = options?.closed;
+    B.tube(path, radius, 6, options);
+    const end = closed ? path.length : path.length - 1;
+    for (let i = 0; i < end; i += 2) {
+      const a = at + 7 * i, b = at + 7 * min(i + 2, end);
+      if (closed) wire.push(a + 2, a + 4, b + 2, a + 4, b + 4, b + 2);
+      else for (let j = 0; j < 6; j += 2) wire.push(a + j, a + j + 2, b + j, a + j + 2, b + j + 2, b + j);
+    }
+  }
   const eye = EYE(s), k = s.k, ear = s.spot('ear.L'), y = (eye.L[1] + eye.R[1]) / 2 - .002, W = wide * k / 2, x0 = max((eye.L[0] - eye.R[0]) / 2 + .0015, W + .0085 * k), H = high * k / 2, N = 28, tilt = .10, skin = s.layers.skin[0].p; let z = max(eye.L[2], eye.R[2]) + .0115 * k; B.on('Head');
   const at = (sx, a, r = 1) => { const c = cos(a), q = sin(a), e = { round: 1, oval: .92, square: .5, slim: .55, brow: .6, soft: .62 }[shape], X = Math.sign(c) * abs(c) ** e * W * r, Y = Math.sign(q) * abs(q) ** e * H * r * (shape !== 'round' && Y0(q) ? .92 : 1), x = sx * x0 + X; return [x, y + Y, z - .9 * x * x / k - (Y0(q) ? 1 : -1) * abs(Y) * tilt]; }, Y0 = q => q < 0;
   // The bridge rests on the nose, so a high nose carries the frame further from the eyes.
   const rest = at(1, PI - .5), y1 = rest[1] + .0025 * k; let nose = -9; for (let i = 0; i < skin.length; i += 3) if (abs(skin[i]) < .007 && abs(skin[i + 1] - y1) < .005) nose = max(nose, skin[i + 2]);
   z += min(.009 * k, max(0, nose + thick * k + .0008 - rest[2] - .0035 * k));
   for (const sx of [1, -1]) {
-    B.ink(top ? '#8d8a84' : colour, thick > .0013 ? [.25, 0, 0] : METAL).tube(Array.from({ length: N }, (_, i) => at(sx, TAU * i / N)), thick * k, 6, { closed: true });
+    B.ink(top ? '#8d8a84' : colour, thick > .0013 ? [.25, 0, 0] : METAL);
+    bar(Array.from({ length: N }, (_, i) => at(sx, TAU * i / N)), thick * k, { closed: true });
     if (top) B.ink(colour, [.25, 0, 0]).tube(Array.from({ length: 13 }, (_, i) => plus(at(sx, .08 + (PI - .16) * i / 12), [0, .0006, .0004])), top * k, 6);
-    const hinge = plus(at(sx, sx > 0 ? .25 : PI - .25), [sx * .002, 0, -.001]), over = [sx * (ear[0] + .002), ear[1] + .022 * k, ear[2] - .002]; B.tube([hinge, plus(hinge, [sx * .003, 0, -.010]), lerp(hinge, over, .5), over, plus(over, [-sx * .002, -.010 * k, -.012 * k]), plus(over, [-sx * .005, -.030 * k, -.016 * k])], max(.0011, thick * .85) * k, 6, { flat: thick > .0013 ? 1.6 : 1 });
+    const hinge = plus(at(sx, sx > 0 ? .25 : PI - .25), [sx * .002, 0, -.001]), over = [sx * (ear[0] + .002), ear[1] + .022 * k, ear[2] - .002];
+    bar([hinge, plus(hinge, [sx * .003, 0, -.010]), lerp(hinge, over, .5), over, plus(over, [-sx * .002, -.010 * k, -.012 * k]), plus(over, [-sx * .005, -.030 * k, -.016 * k])], max(.0011, thick * .85) * k, { flat: thick > .0013 ? 1.6 : 1 });
     B.ink(METAL === 0 ? colour : '#c9c4bb', GLOSS).ball([sx * .0075 * k, y - H * .30, z - .006], [.0016, .004, .0026].map(q => q * k), 6);
     lens.on('Head').ink(tint, GLOSS); const c = lens.put([sx * x0, y, z - .9 * x0 * x0 / k]), ring = Array.from({ length: N }, (_, i) => lens.put(at(sx, TAU * i / N, .985))); for (let i = 0; i < N; i++) lens.tri(c, ring[i], ring[(i + 1) % N]);
   }
   const l = at(1, PI - .5), r = at(-1, .5), mid = plus(lerp(l, r, .5), [0, .0025 * k, .0035 * k]);
-  B.ink(colour, thick > .0013 ? [.25, 0, 0] : METAL).tube([l, lerp(l, mid, .6), mid, lerp(r, mid, .6), r], thick * k, 6);
+  B.ink(colour, thick > .0013 ? [.25, 0, 0] : METAL);
+  bar([l, lerp(l, mid, .6), mid, lerp(r, mid, .6), r], thick * k);
+  B.frame = { first, last: B.idx.length, wire };
 }
 
 // Hats: a shell over the skull. `edge` gives its height above the head joint by direction, in head heights (0 ahead, PI behind).
@@ -609,7 +628,7 @@ export function fit(source, list) {
     a.attributes.skinIndex = [j, 4]; a.attributes.skinWeight = [w, 4, true]; return a;
   };
   let hairs = null; if (F.i.length) { const l = s.layers.skin[0], pick = (a, n) => { const o = new a.constructor(F.from.length * n); F.from.forEach((v, i) => { for (let c = 0; c < n; c++) o[i * n + c] = a[v * n + c]; }); return o; }; hairs = { roots: F.roots, index: new Uint32Array(F.i), attributes: { position: [new Float32Array(F.p), 3], normal: [new Float32Array(F.n), 3], color: [new Float32Array(F.c), 4], skinIndex: [pick(l.j, 4), 4], skinWeight: [pick(l.w, 4), 4, whole(l) === 1], point: [Float32Array.from(F.from, v => l.pt?.[v] ?? 65535), 1] } }; }
-  return { solid: tied(B), lens: tied(lens), beard: hairs, dark: list.some(x => x.name === 'sunglasses'), hat: list.some(x => HATS[x.name] || /^helmet/.test(x.name)), names: list.map(x => x.name) };
+  return { solid: tied(B), frame: B.frame, lens: tied(lens), beard: hairs, dark: list.some(x => x.name === 'sunglasses'), hat: list.some(x => HATS[x.name] || /^helmet/.test(x.name)), names: list.map(x => x.name) };
 }
 
 // One material for all of it: colour and finish are in the points. The shared crowd (batch.js) draws with the same one.

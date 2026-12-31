@@ -21,6 +21,9 @@ try {
   const page = await browser.newPage({ viewport:{width:320,height:568}, isMobile:true, hasTouch:true });
   const errors = [], base = 'http://localhost/';
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => {
+    if (msg.type() === 'warning' && /^\[sites?\]/.test(msg.text())) errors.push(msg.text());
+  });
   await page.route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.origin !== new URL(base).origin) return route.abort();
@@ -35,6 +38,7 @@ try {
   await page.addStyleTag({path:'src/mobile-touch.css'});
   await page.evaluate(async () => {
     const T = await import('/three.module.js'), {createCityInteract} = await import('/interact/city-interact.js');
+    const {xz:toXZ} = await import('/visit/places.js');
     const {buildInterior} = await import('/interact/interiors.js');
     const st = {mode:'walk',pos:new T.Vector3(),camYaw:0,camPitch:0,yaw:0};
     const peer = {uuid:'visitor',age:41,displayName:'김금순'}, result = window.result = {opened:[],paid:[]};
@@ -48,8 +52,9 @@ try {
         return peer;
       },who:id=>id===peer.uuid && peer,canContact:id=>id===peer.uuid && !window.away,
       openDrawer:id=>result.opened.push(id)};
-    window.__game = {hour:14,weekday:3,life:{state:{},save(){}},manifest:{worldId:'seoul'}};
-    const ci = await createCityInteract({THREE:T,st,keys:new Set(),camera:new T.PerspectiveCamera(),scene:new T.Scene(),
+    const camera = new T.PerspectiveCamera();
+    window.__game = {camera,hour:14,weekday:3,life:{state:{},save(){}},manifest:{worldId:'seoul'}};
+    const ci = await createCityInteract({THREE:T,toXZ,st,keys:new Set(),camera,scene:new T.Scene(),
       velVec:new T.Vector3(),getPerson:()=>new T.Group(),heightAt:()=>0,env:{tod:'noon'},npc:()=>worker,toast(){},
       toLL:()=>[37.5,127],guAt:()=>'마포구',quests:async()=>({stats:()=>({won:1e5}),addWon:n=>result.paid.push(n)}),
       traffic:()=>({agents:[]}),streamer:{nearestRoad:()=>null},weather:()=>({mode:'clear'})});

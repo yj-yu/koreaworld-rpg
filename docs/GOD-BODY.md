@@ -21,7 +21,7 @@
 | 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`), 시험에 붙어 열린 직업(`career`) | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
 | 플레이 기록 | 신 | `seoulworld-rpg.playlog.v1` |
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
-| 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기 | 몸 | `seoulworld-rpg.life.v1` 전체 |
+| 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기, 마지막으로 받은 기적(`miracle`)과 최근 기억(`afterWish`) | 몸 | `seoulworld-rpg.life.v1` 전체 |
 | 지갑(돈) | 몸 | `seoulworld.quests.v1`의 `won` |
 | 가진 차, 집 계약, 할부, 서울살이 열 단계 | 몸 | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | 깃들어 일한 임금 중 다음 월급날 실수령에서 뺄 몫 | 몸 | `seoulworld-rpg.wage.v1` (12차, `public/npc/life-pay.js`) |
@@ -41,6 +41,10 @@
 
 예전 웹 저장에서 여러 시민의 월 합계가 이미 섞여 있으면 각 결제의 주인을 복구할 수 없습니다. 첫 전환 때 기존 합계를 현재 몸에 두고 이후부터 분리합니다. 합계가 빠진 이전 PC 저장은 그대로 읽습니다. 최근 영수증만으로 한 달 치를 추측하지 않습니다.
 
+소원 들어주기 권능의 첫 사용은 신에게 기록합니다. 시민이 받은 기적은 이 몸의 생활 저장에 `miracle: [게임 날짜, 이야기 ID, 선택 번호, 행동 코드]` 하나만 남깁니다. 사연을 읽기만 하면 기록하지 않습니다. 답장과 생활 변화는 같은 저장에 들어가며, 공간이 부족하면 효과를 다시 주지 않고 저장만 재시도합니다. 저장에 이 필드가 없던 몸도 바로 시작할 수 있습니다. 행동 코드가 없던 예전 답장도 읽을 수 있습니다.
+
+그 사람이 직접 행동을 마치면 같은 저장의 `afterWish` 한 칸에 그 기적의 네 값과 행동한 날짜, 시각, 강수(비, 눈 또는 빈 값), 실천한 날 수(최대 3)를 남깁니다. 새 기적을 골라도 그 행동을 해 보기 전까지 지난 기억은 남습니다. 같은 날짜에 다시 하거나 온라인 시계가 뒤로 가도 횟수는 늘지 않습니다. 행동과 이야기의 짝이 맞을 때만 일기에서 보여 줍니다. 개인적인 감상은 표시할 때 언어에 맞춰 읽어 옵니다.
+
 ## 몸을 바꾸는 순서
 
 `body.switchTo(id, n)` 하나만 몸을 바꿉니다 (지금은 `public/npc/npc-ui.js`의 `liveAs`가 부릅니다).
@@ -59,7 +63,7 @@
 - 집: 그 사람의 집 위치(`anchors.home`).
 - 가족 (`public/god/family.js`): 가구 유형(예: 배우자, 자녀와 거주)에서 함께 사는 가족을 정하고, 이 몸에 깃든 동안 거리 시민 목록에 '가족 시민'으로 넣습니다. 가구원 개인 자료가 없어 모두 추정입니다. 이름은 한국 관습대로 아이는 아버지 성, 배우자와 어머니는 다른 성이고, 이름은 시민 자료에서 같은 성별, 비슷한 나이 사람의 이름을, 아이는 출생신고 상위 이름 묶음(대법원 이름 통계, 2010년대)을 씁니다. 하루는 어른이면 같은 성별, 비슷한 나이, 같은 일 여부의 실제 시민 일과(`routines.json`)를 빌리고(일하지 않으면 동네에서), 아이는 학교급별 등하교와 학원 시간표(초등 8:30 ~ 14시, 중 ~ 15:40, 고 ~ 17:30, 학원은 그 뒤, 추정)이며 쉬는 날은 휴일 일과입니다. 거리 시민 체계가 이 일과대로 회사, 학교, 동네에 세우고(찾아가면 만날 수 있게 앞순위, 아이도 혼자 다님), 실내 일과면 다른 시민처럼 건물에 들어갑니다. 폰 문자도 "아내 송혜란"처럼 이름으로 오고, 그 시각에 어울리는 말을 12 ~ 25분에 한 번 보냅니다. 깃든 몸의 가족에게는 깃들 수 없습니다. 깃들었던 몸(body.js가 기억하는 최근 12명)의 가족은 몸을 떠난 뒤에도, 다시 불러와도 거리 시민으로 남습니다. 저장하지 않고 그 시민의 자료에서 늘 같은 사람으로 다시 만들어서(최대 36명) 자료 크기가 늘지 않습니다. 가족끼리, 그리고 원래 시민과 아는 사이(관계 rel)라 같은 바깥 일과면 함께 걷고, 거리 시민과 같은 마음 모형(psyche)으로 성격, 삶의 만족, 외로움, 스트레스가 정해집니다.
 - 집 안의 가족: 그 시각에 집에 있을 가족(출근, 등교 시간에는 나가 있음, 부모가 나이 들었으면 하루 종일 집)이 거리 시민과 같은 NPC 모델로 집 안에 있습니다. `npc.js`의 `guests`가 거리 시민의 인스턴스 메시에 가족을 함께 그리고, 집 안 화면을 그릴 때만 그 메시를 실내 장면으로 옮깁니다 (새 메시, 새 draw call 없음). 나이와 성별은 호칭과 이 몸의 나이에서 추정합니다. 가족은 가구를 돌아 걸으며 소파와 의자를 옮겨 앉고 부엌(냉장고, 싱크대, 가스레인지)에 다녀옵니다. 밥을 지으면 식탁으로 모이고, 함께 먹으면 식탁에 온 가족 수만큼 친구 욕구가 더 찹니다(👪 가족과 한 끼). E로 말을 걸면 그 시각다운 한마디("왔어? 밥 먹자")를 하고 친구 욕구가 찹니다(5분에 한 번). 가족이 앉은 자리에는 앉을 수 없습니다.
-- 집 앞 길 (`public/home/famout.js`): 가족 시민은 집에 있는 시간대(일과에서 1분 단위로 읽음)가 끝나면 다음 일과 장소 쪽으로 집을 나서고, 시작에 맞춰 돌아옵니다. 깃든 몸이 집 300m 안에 있으면 그 길을 `nav.js` 칸 길 찾기로 집에서 200m까지 직접 걷게 하고(게임 시계 1시간이 90초라 단순화), 그동안과 집에 있는 동안은 거리 시민 체계가 그 사람을 따로 세우지 않습니다(`npc.hide`). 집 안(home.js)도 같은 일과를 읽어서, 길 위나 회사에 있는 사람은 집 안에 없습니다. 마주치면 "다녀올게!", "다녀왔습니다!" 같은 한마디와 함께 친구 욕구가 조금 찹니다.
+- 집 앞 길 (`public/home/famout.js`): 가족 시민은 집에 있는 시간대(일과에서 1분 단위로 읽음)가 끝나면 다음 일과 장소 쪽으로 집을 나서고, 시작에 맞춰 돌아옵니다. 깃든 몸이 집 300m 안에 있으면 그 길을 `nav.js` 칸 길 찾기로 집에서 200m까지 직접 걷게 하고(게임 시계 1시간이 90초라 단순화), 그동안과 집에 있는 동안은 거리 시민 체계가 그 사람을 따로 세우지 않습니다(`npc.hide`). 집에 계속 머물러도 거리에서 쓰는 가족 일정을 따라 식구가 현관으로 들어오거나 나갑니다. 집 안에서는 이미 돌고 있는 가족 시계가 재실 여부가 바뀔 때만 변경을 알립니다. 방문한 다른 사람의 집에는 내 가족이 나타나지 않습니다. 식탁에서는 내가 앉을 의자 하나를 비워 둡니다. 마주치면 "다녀올게!", "다녀왔습니다!" 같은 한마디와 함께 친구 욕구가 조금 찹니다.
 - 원래 알던 친구, 동료, 이웃의 문자도 그 사이다운 말로 옵니다.
 - 지갑은 `monthOf`의 한 달 수입과 지출로 추정합니다. 일하는 시민은 모형 임금이나 연령, 성별, 지역, 업종에 따른 추정 임금에서 보험료와 세금을 뺍니다. 가구원 수, 배우자 소득, 지역 물가, 계절 광열비로 이 사람이 낼 생활비를 계산합니다. 나머지는 저축입니다. `walletOf`는 마지막 급여일 이후 지난 날짜로 시작 잔액을 추정합니다.
 - 생활 능력: 직업과 학력에서 (조리 직업은 요리, 교사와 연구직은 지식 등). 추정입니다.
@@ -113,6 +117,10 @@
 
 ### What belongs to whom
 
+The first use of Grant a wish belongs to the god. Only the last confirmed miracle is kept on each remembered body, as `miracle: [game day, story ID, choice index, activity code]`. Reading a wish leaves no receipt. Its reply, effects and receipt go into one life save. A retry after storage failure only saves the changes. Older bodies can start without this field. Three-field receipts remain readable.
+
+On completion, `afterWish` holds the four values of the associated miracle, the date, local game time, precipitation (rain, snow or empty) and number of practice days (up to three). One memory stays with the body until another activity replaces it. Choosing a new miracle alone leaves the memory intact. Same-day repeats and a clock moving backwards add no practice days. The diary checks the story and activity against each other and resolves the text in the current language.
+
 In KO-OP you keep your identity as a god while you play as different citizens. A body is either your own character (`me`) or one citizen's UUID. Return to that body to pick up its life, home, contacts and wallet. A citizen you possess no longer appears separately in the street.
 
 The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key `seoulsim.nim.key.life`. An absent resume key means `me`. If a saved citizen cannot be found, the game returns to your character.
@@ -123,7 +131,7 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`), jobs opened by a test (`career`) | God | Everything except `won` in `seoulworld.quests.v1` |
 | Play history | God | `seoulworld-rpg.playlog.v1` |
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
-| Needs, mood, skills, traits, goals, diary and furnishings | Body | `seoulworld-rpg.life.v1` |
+| Needs, mood, skills, traits, goals, diary, furnishings, latest miracle (`miracle`) and recent memory (`afterWish`) | Body | `seoulworld-rpg.life.v1` |
 | Wallet | Body | `won` in `seoulworld.quests.v1` |
 | Vehicles owned, lease, loans and the ten steps of Life in Seoul | Body | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | Advance against the next paycheck, receipts and KST monthly totals | Body | `seoulworld-rpg.wage.v1`, `seoulworld-rpg.spend.v1`, `seoulworld-rpg.spend-month.v1` |
@@ -167,7 +175,7 @@ Storage can reject a write at any time. This rollback handles synchronous failur
 
 On first entry, `seedOf` uses the home anchor and the relationship graph in `routines.json`. Friends, neighbors and coworkers recognize the new owner. Occupation and education inform skills. The psyche model informs needs. Family members are generated estimates based on the household type, with plausible names, ages and routines. They can send messages and share activities. You cannot possess them.
 
-[family.js](../public/god/family.js) recreates family members for remembered citizens. Adults borrow suitable schedules and children use estimated school and study hours. Nearby routes use [famout.js](../public/home/famout.js) for walking to and from home. The indoor and street scenes share the schedule and character meshes to avoid showing someone twice. A family member at home can sit, talk or join dinner. Hunger and energy follow the routine and meals. The shared meal memory lasts for this session.
+[family.js](../public/god/family.js) recreates family members for remembered citizens. Adults borrow suitable schedules and children use estimated school and study hours. Nearby routes use [famout.js](../public/home/famout.js) for walking to and from home. The indoor and street scenes share the schedule and character meshes to avoid showing someone twice. The existing family clock tells your room when a member returns or heads out, even if you stay indoors all day. Their walk starts or ends at the entrance. Visiting another home keeps that household separate. A family member at home can sit, talk or join dinner. One chair stays free for the player. Hunger and energy follow the routine and meals. Relatives' fullness lasts for the session. A seated shared meal connected to a miracle can also leave a saved recollection on the player's current body.
 
 The occupation label `가사` describes a homemaker. Paid domestic help, office staff and researchers count as workers. Job seekers and homemakers receive no employment wages or shift advances. Students keep their school destination.
 

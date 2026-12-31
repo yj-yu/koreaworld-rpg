@@ -12,11 +12,14 @@ const mul = (c, k) => c.map(v => Math.min(1, v * k));
 /** Growing vertex lists. put(frame) sets where the next shapes go: { x, y, z, rx, rz, nx, nz, ky } */
 export function writer() {
   const P = [], N = [], C = [], U = [], F = [], I = [];
-  let f = null, closed = false, shade = 1, seed = 0, foot = null;
+  let f = null, closed = false, shade = 1, seed = 0, foot = null, lift = 0;
   const vert = (a, y, d, na, ny, nd, c, u, v, s) => {
     const { x, z, rx, rz, nx, nz } = f;
     if (closed && (s === S.lamp || s === S.glass)) s = S.paint;
-    P.push(x + rx * a + nx * d, foot === null ? f.y + y * f.ky : foot + y, z + rz * a + nz * d); N.push(rx * na + nx * nd, ny, rz * na + nz * nd); C.push(c[0], c[1], c[2]); U.push(u, v); F.push(s, seed, shade);
+    // A low room compresses the transom first. The sign band starts at 3.06
+    // in this frame and stays on the original shop grid.
+    const dy = lift && y > 0 && y < 3.06 ? lift * Math.min(y / 2.42, (3.06 - y) / .64) : 0;
+    P.push(x + rx * a + nx * d, foot === null ? f.y + y * f.ky + dy : foot + y, z + rz * a + nz * d); N.push(rx * na + nx * nd, ny, rz * na + nz * nd); C.push(c[0], c[1], c[2]); U.push(u, v); F.push(s, seed, shade);
     return P.length / 3 - 1;
   };
   // corners counterclockwise as seen from outside, uv in metres
@@ -64,7 +67,16 @@ export function writer() {
       quad([at(-.3, -1), at(.9, -.1), at(.3, 1), at(-.9, .1)], nn, mul(c, Math.max(.35, k)), S.leaf, [[0, 0], [1, 0], [1, 1], [0, 1]], true);
     }
   };
-  return { P, N, C, U, F, I, quad, box, block, slope, cyl, bulb, bush, put(frame, s = 0) { f = frame; seed = s; shade = 1; foot = null; },
+  return { P, N, C, U, F, I, quad, box, block, slope, cyl, bulb, bush,
+    put(frame, s = 0) {
+      f = frame; seed = s; shade = 1; foot = null;
+      lift = 0;
+    },
+    // Only the standard profile has a 2.42 m door under a 3.06 m transom.
+    // A fitted folding front already clears the handle and its sign.
+    set standardHead(standard) {
+      lift = standard ? Math.max(0, Math.min(.32 * f.ky, 2.22 - 2.42 * f.ky)) : 0;
+    },
     // things on the pavement stand on the ground there, not at the foot of the wall
     stand(a, d) { foot = a === null ? null : f.ground ? f.ground(f.x + f.rx * a + f.nx * d, f.z + f.rz * a + f.nz * d) : f.y; }, set closed(v) { closed = v; }, set shade(v) { shade = v; }, get triangles() { return I.length / 3; } };
 }
@@ -91,6 +103,7 @@ export const KINDS = {
   snack: { wall: 'tile', c: '#e9e6dc', trim: '#c23a2b', win: 'counter', sill: .95, top: 'paint', hood: 'stripes', hc: '#c4352b', deep: 1.1, out: ['crates'], lamp: 'strip' },
   noodle: { wall: 'planks', c: '#b98a52', trim: '#6b4a2a', win: 'grid', sill: .75, top: 'planks', hood: 'shingle', hc: '#5a4a3f', deep: .75, out: ['bench', 'pots'], lamp: 'lanterns' },
   shop: { wall: 'paint', c: '#f0eee8', trim: '#33363a', win: 'big', sill: .3, top: null, hood: 'cloth', hc: '#33506b', deep: .9, out: ['planter'], lamp: null },
+  workshop: { wall: 'tile', c: '#b4afa0', c2: '#879795', trim: '#3b514e', win: 'roller', top: 'paint', hood: null, out: [], lamp: null },
   old: { wall: 'tile', c: '#b9b3a4', trim: '#9aa0a0', win: 'fold', sill: .3, top: null, hood: 'metal', hc: '#5f87a0', deep: .9, out: ['pots', 'crates'], lamp: null },
   clean: { wall: 'stone', c: '#b7b2a8', trim: '#2c2e31', win: 'big', sill: .2, top: null, hood: null, out: ['step'], lamp: null },
   // decades-old eating places (노포) and tea rooms: brown brick, small beige tiles or cement under sash doors with a paper for every dish
@@ -101,7 +114,7 @@ export const KINDS = {
   dabang: { wall: 'brick', c: '#5c3728', trim: '#2c1d15', win: 'grid', sill: .95, top: 'wood', tc: '#2f1e15', hood: 'flat', hc: '#2c1d15', deep: .5, out: ['pots'], lamp: 'globes' },
   dark: { wall: 'steel', c: '#2a2c2f', trim: '#1b1c1e', win: 'dark', sill: .1, top: 'steel', hood: 'flat', hc: '#1b1c1e', deep: .7, out: ['planter'], lamp: 'strip' },
 };
-export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'books', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'pastry', 'floats', 'dryfish', 'produce', 'espresso', 'loaves', 'cycle', 'brazier', 'press', 'propeller', 'roaster', 'eomuk', 'scuba', 'livewell', 'onggi', 'noodles', 'photobooth', 'copier', 'bowls', 'florist', 'taps', 'sofa', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
+export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'books', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'pastry', 'floats', 'dryfish', 'produce', 'espresso', 'loaves', 'cycle', 'brazier', 'press', 'propeller', 'roaster', 'eomuk', 'scuba', 'livewell', 'onggi', 'noodles', 'photobooth', 'copier', 'bowls', 'florist', 'taps', 'sofa', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby', 'roller'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
 
 // Many of the game's signs are bare white letters. On a pale front the band behind them is a darker shade of the wall, or the colour of the posts.
 const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -118,14 +131,27 @@ export function sashes(o, w, bay) {
 
 /** One bay. w its width, bay its number (which side the door is on), lv 2 near, 1 middle, 0 far.
  *  can(a, d): may something stand there (not on the carriageway). open: false while the shutter is down. */
-export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
+export function front(W, o, w, bay, lv = 2, can = () => true, open = true, height = 4.2, grade) {
   W.closed = !open;
   const k = { ...KINDS[o.k], ...o }, wall = S[k.wall] ?? 0, c = rgb(k.c), trim = rgb(k.trim), [da, db] = doorOf(w, bay), left = da < w / 2, e = .19;
+  W.standardHead = k.win !== 'lowfold';
   if (lv && (k.fit === 'atriumLeft' || k.fit === 'atriumRight')) return teaHouse(W, w, k.fit === 'atriumLeft', da, db, lv > 1, can);
   if (k.win === 'lowfold') return lowFoldingFront(W, k, w, da, db, lv, can, open);
-  const near = lv > 1, x0 = left ? db + .05 : e, x1 = left ? w - e : da - .05, seed = o.s || 0, H = 3.06, hood = k.hood && k.hood !== 'none' ? k.hood : null, dep = .11;
-  let deep = hood ? k.deep || .9 : 0;
+  const near = lv > 1, x0 = left ? db + .05 : e, x1 = left ? w - e : da - .05, seed = o.s || 0, H = 3.06, dep = .11;
+  let hood = k.hood && k.hood !== 'none' ? k.hood : null, deep = hood ? k.deep || .9 : 0;
+  const fabric = hood === 'cloth' || hood === 'stripes';
   while (deep > .4 && !can(w / 2, deep)) deep -= .2;
+  // The uphill edge of a level shop can be more than a metre below
+  // the pavement. Flatten the cloth first, shorten its hanging edge next,
+  // then leave it rolled up if even a shallow pitch cannot clear the walk.
+  let hem = 3.1 - .52 * deep - .22, inset = false;
+  if (fabric && grade && deep > .4) {
+    const high = Math.max(0, grade(.04, deep, true), grade(w / 2, deep, true), grade(w - .04, deep, true));
+    const clear = (1.98 + high) * 4.2 / height;
+    inset = clear > hem && clear > 2.55;
+    hem = Math.max(hem, clear);
+    if (hem > 2.96) hood = null;
+  }
   if (hood) W.shade = .72; // the canopy's own shade on the wall
   // Posts at both ends, a strip between the door and the end, the head over door and window.
   W.box(0, e, FOOT, H, 0, dep, c, wall, 'b'); W.box(w - e, w, FOOT, H, 0, dep, c, wall, 'b');
@@ -138,7 +164,8 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
   // The window beside the door.
   const win = k.win, sill = Math.min(1.3, k.sill ?? .4), span = x1 - x0;
   if (span > .4 && win !== 'none') {
-    if (win === 'solid') {
+    if (win === 'roller') rollingFront(W, x0, x1, trim, rgb(k.c2 || k.c), lv, open);
+    else if (win === 'solid') {
       W.box(x0, x1, FOOT, 2.42, 0, dep - .01, c, wall, 'btlr');
       if (near) { const m = (x0 + x1) / 2; W.box(m - .5, m + .5, 1.15, 1.85, dep - .01, dep + .03, trim, S.wood); W.box(m - .42, m + .42, 1.22, 1.78, dep, dep + .035, rgb('#2a241c'), S.glass, 'lrtb'); }
     } else {
@@ -219,25 +246,27 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
   // Canopy: below the sign, so the sign stays readable.
   if (hood === 'tarp') tarp(W, w, deep, rgb(k.hc || '#3d6a50'), near, seed);
   else if (hood) {
-    const hc = rgb(k.hc || '#444444'), a0 = .04, a1 = w - .04, y0 = 3.1, drop = hood === 'flat' ? 0 : hood === 'metal' ? .22 : hood === 'shingle' ? .38 : .52, y1 = y0 - drop * deep;
+    const hc = rgb(k.hc || '#444444'), a0 = .04, a1 = w - .04, y0 = 3.1, drop = hood === 'flat' ? 0 : hood === 'metal' ? .22 : .38, y1 = fabric ? Math.min(3.04, hem + .22) : y0 - drop * deep;
     W.shade = 1;
     if (hood === 'flat') W.box(a0, a1, y0 - .1, y0, 0, deep, hc, S.paint);
-    else W.slope(a0, a1, y0, .1, y1, deep, hood === 'cloth' || hood === 'stripes' ? .02 : .06, hc, hood === 'metal' ? S.corrugated : hood === 'shingle' ? S.shingle : hood === 'cloth' ? S.cloth : S.stripes, hood === 'shingle' ? rgb('#5a3d26') : hc);
-    if (hood === 'cloth' || hood === 'stripes') W.quad([[a0, y1 - .22, deep], [a1, y1 - .22, deep], [a1, y1, deep], [a0, y1, deep]], [0, 0, 1], hc, hood === 'cloth' ? S.cloth : S.stripes, [[a0, 9], [a1, 9], [a1, 8.8], [a0, 8.8]], near);
+    else W.slope(a0, a1, y0, .1, y1, deep, fabric ? .02 : .06, hc, hood === 'metal' ? S.corrugated : hood === 'shingle' ? S.shingle : hood === 'cloth' ? S.cloth : S.stripes, hood === 'shingle' ? rgb('#5a3d26') : hc);
+    // The slope already closes its 2 cm edge. Start the valance immediately below it.
+    if (fabric) W.quad([[a0, hem, deep], [a1, hem, deep], [a1, y1 - .02, deep], [a0, y1 - .02, deep]], [0, 0, 1], hc, hood === 'cloth' ? S.cloth : S.stripes, [[a0, 9], [a1, 9], [a1, 8.8], [a0, 8.8]], near);
     else if (near && hood !== 'flat') for (const a of [a0 + .25, a1 - .25]) W.box(a - .025, a + .025, y1 - .16, y1 - .06, .1, deep - .08, rgb('#2f2620'), S.wood, 't');
     // Keep the diagonal supports below the board, even on narrow shop fronts.
     if (near && hood === 'flat' && deep > .2) for (const a of [a0 + .3, a1 - .3]) W.slope(a - .012, a + .012, y0 - .49, .10, y0 - .096, deep - .075, .024, hc, 0);
   }
   if (lv < 1) return;
   // Lamps.
-  const lampD = hood ? Math.min(deep - .1, .75) : .3, ly = hood ? 2.62 : 2.9, L = k.lamp;
+  // Keep the light inside the jamb clearance when its awning was raised.
+  const lampD = hood ? Math.min(deep - .1, inset ? .24 : .75) : .3, ly = hood ? 2.62 : 2.9, L = fabric && !hood ? null : k.lamp;
   W.shade = 1;
   if (L === 'goose' && near) for (const a of [w * .25, w * .75]) {
-    const h = hood ? 2.82 : 3.01;
-    W.slope(a - .014, a + .014, h - .082, .075, h, .32, .028, BLACK, S.steel);
-    W.box(a - .014, a + .014, h - .028, h, .32, .434, BLACK, S.steel, 'l');
-    W.cyl(a, .42, h - .17, h - .022, .1, .03, 8, BLACK, 0, false);
-    W.bulb(a, h - .17, .42, .045, WARM);
+    const h = hood ? 2.82 : 3.01, d = inset ? .24 : .42;
+    W.slope(a - .014, a + .014, h - .082, .075, h, d - .1, .028, BLACK, S.steel);
+    W.box(a - .014, a + .014, h - .028, h, d - .1, d + .014, BLACK, S.steel, 'l');
+    W.cyl(a, d, h - .17, h - .022, .1, .03, 8, BLACK, 0, false);
+    W.bulb(a, h - .17, d, .045, WARM);
   }
   if (L === 'bulbs') { const n = Math.round(w / .55); for (let i = 0; i < n; i++) { const a = w * (i + .5) / n; if (near) W.box(a - .004, a + .004, ly, ly + .28, lampD, lampD + .008, BLACK, 0, 'btlr'); W.bulb(a, ly - .03, lampD, .05, WARM); } }
   if (L === 'lanterns') { const col = rgb(k.lc || '#e8512f'), n = Math.max(2, Math.round(w / 1.3)); for (let i = 0; i < n; i++) { const a = w * (i + .5) / n; W.cyl(a, lampD, ly - .27, ly, .1, .1, 6, col, S.lamp, false); if (near) { W.cyl(a, lampD, ly, ly + .035, .07, .07, 6, BLACK); W.cyl(a, lampD, ly - .3, ly - .27, .07, .07, 6, BLACK); } } }
@@ -265,6 +294,44 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
     if (t === 'crates') { const a = place(.5, .5); if (a === null) continue; const m = 1 + Math.floor(h(1) * 3); for (let j = 0; j < m; j++) W.block(a - .21, a + .21, j * .27, j * .27 + .255, .14, .46, rgb(['#1f6b45', '#b3392c', '#d4a127', '#2f5f9a'][Math.floor(h(2 + (j >> 1)) * 4)]), S.corrugated); }
     if (OLD[t]) OLD[t](W, place, h, near);
     if (t === 'menu') { W.stand(null); const a = left ? w - e / 2 - .28 : e / 2 + .28; W.box(a - .3, a + .3, 1.15, 1.95, dep, dep + .03, BLACK); W.box(a - .26, a + .26, 1.19, 1.91, dep, dep + .034, rgb('#f1ead9'), S.print, 'btlr'); }
+  }
+}
+
+// Workshop service opening beside the door. The room behind the glass stays
+// visible until the shop closes. Side tracks guide the moving slats
+// and the weighted bottom bar. Keep the casing clear of the projecting sign tray.
+function rollingFront(W, l, r, trim, metal, level, open) {
+  const left = l + .07, right = r - .07, span = right - left;
+  const edge = open ? 2.21 : .13, shade = mul(trim, .4);
+  W.box(l, r, 2.36, 2.66, 0, .244, metal, S.steel, 'lrt');
+  W.box(left, right, edge, 2.36, 0, .081, metal, S.steel, 'tlr');
+  W.box(left, right, edge - .073, edge, 0, .12, trim, S.steel, 'tlr');
+  if (!level) return;
+  for (const x of [l, right]) {
+    W.box(x, x + .07, .02, 2.36, 0, .135, trim, S.steel, 'bt');
+    if (level > 1) W.box(x + .023, x + .04, .02, 2.36, .135, .141, metal, S.steel, 'btlr');
+  }
+  if (open) {
+    // The rail separates the fixed transom from the sliding leaves.
+    const n = Math.max(2, Math.round(span / 1.12));
+    for (let i = 1; i < n; i++) {
+      const x = left + span * i / n;
+      W.box(x - .024, x + .024, .05, 2.13, 0, .063, trim, S.steel, 'bt');
+    }
+    W.box(left, right, 1.76, 1.81, 0, .075, trim, S.steel, 'lr');
+    W.box(left, right, .03, .14, 0, .09, metal, S.steel, 'blr');
+    W.box(left + span * .18, right - span * .18, 2.32, 2.36, .154, .202, rgb('#c7e2df'), S.lamp, 'tlr');
+  } else {
+    const n = level === 2 ? 19 : 9;
+    for (let j = 1; j <= n; j++) {
+      const y = edge + (2.36 - edge) * j / (n + 1);
+      W.box(left, right, y - .014, y, .081, .096, shade, S.steel, 'btlr');
+      if (level === 2) W.box(left, right, y, y + .017, .081, .096, mul(metal, 1.23), S.steel, 'blr');
+    }
+    if (level === 2) for (const x of [left + span * .22, right - span * .22]) {
+      W.box(x - .092, x + .092, .27, .296, .096, .136, shade, S.steel, 'lr');
+      for (const u of [x - .092, x + .072]) W.box(u, u + .02, .242, .297, .081, .132, trim, S.steel, 't');
+    }
   }
 }
 

@@ -14,6 +14,7 @@ assert.ok(ride(() => false).best < .2, 'without a push it stays low'); assert.eq
 
 for (const [x, z] of [SWING, [SWING[0], SWING[1] + 5], [SWING[0], SWING[1] - 5], BOARD_AT]) assert.ok((await mapped(x, z)).clear > 1.8, `free ground at ${x}, ${z}`);
 const g = game({ x: SWING[0], z: SWING[1] - 1, hour: 14 }), v = await open('gwanghallu', create); await v.press('그네 타기'); assert.ok(g.st.seat);
+assert.equal(v.it.destination(), null, 'already riding');
 const s = v.it.c, turn = dt => { g.st.seat?.(dt); v.run(dt, dt); }; let top = 0; for (let t = 0; t < 45 && g.st.seat; t += 1 / 30) { turn(1 / 30); top = Math.max(top, g.st.pos.y); if (Math.abs(g.st.pos.z - s.spot.z) < .35) await v.press('구르기'); }
 assert.ok(top > 2.2, `${top.toFixed(2)} m up`); assert.ok(globalThis.__god.s.visit.gwanghallu.bells, 'the bell rang'); g.keys.add('KeyW'); for (let t = 0; t < 40 && g.st.seat; t += 1 / 30) turn(1 / 30); assert.equal(g.st.seat, null, 'back on the ground'); assert.ok(g.st.pos.y < .1 && globalThis.__god.s.visit.gwanghallu.best > 200); g.keys.clear();
 g.hour = 21; await v.press('그네'); assert.ok(g.said.at(-1).includes('20')); sound(v, 'gwanghallu'); console.log(`visit-west-gwanghallu ok: bell after ${good.bell.toFixed(0)} s, ${v.triangles} triangles`);

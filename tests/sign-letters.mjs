@@ -57,6 +57,31 @@ assert.ok(whole.n > 200 && whole.info.signCount > 100);
 assert.ok(sliced.worst <= 1 && most <= 8, `one call measured ${sliced.worst} letters and painted ${most}`);
 for (const k of ['n', 'sheet', 'info', 'index', 'arrays']) assert.deepEqual(sliced[k], whole[k], k);
 
+// Two pairs of shop windows alternate between distant cells. Drawing
+// groups the pairs, but a window must still follow its own tenant's hours.
+{
+  const hosts = [6, 0, 7, 1].map(i => blds[i]);
+  const pins = hosts.map(({ x0, z1 }, i) => [x0 + 6.5, z1 - 1, 0, 0, '가나다라'[i]]);
+  const shop = {
+    pos: hosts.flatMap(({ x0, x1, z1 }) => [x0, 0, z1, x1, 0, z1, x1, 4.2, z1, x0, 4.2, z1]),
+    norm: hosts.flatMap(() => [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
+    uv: hosts.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1]),
+  };
+  let occupants;
+  const task = createSignChunkTask(pins, () => 0, .08, {
+    blds: hosts, shop, pip, trackRooms: true, rooms(colors, open, links) { occupants = links; },
+  });
+  const { signNames, signInfo } = task.step(Infinity).userData;
+  assert.equal(signNames.length, pins.length);
+  assert.notDeepEqual(signNames, pins.map(p => p[4]), 'the mesh must actually reorder the shop fronts');
+  assert.equal(occupants.length, pins.length * 2);
+  for (let i = 0; i < occupants.length; i += 2) {
+    const pin = pins[occupants[i] / 16], info = signInfo[occupants[i + 1]];
+    assert.equal(info[3], pin[4], 'the window belongs to its original tenant');
+    assert.equal(info.pinX, pin[0]);
+  }
+}
+
 // Names whose letters are all in a face take that face, brands and other names keep the plain one, and the lowest quality has only the plain one.
 const drawn = names => {
   disposeSignAtlas();

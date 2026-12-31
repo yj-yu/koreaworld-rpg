@@ -56,7 +56,7 @@ const DT_WORDS = [0, 2, 5, 9, 10, 14];
 import { make as makeShopFronts } from './shop-fronts.js';
 // 원도심 구역(public/props/old-town.js: 목포,군산): 그 안은 old-town 근대 입면 껍질이 1층 가게 창까지 그려 이 층(일반 가게 띠,간판 낱말) 항목을 뺌
 import { oldTownZones } from './old-town.js';
-import { clockHour, closesAt, closingTimes, shopKey, isOpen } from './shop-hours.js';
+import { shopClock, shopQuarter as hbNow, closingTimes, shopKey, isOpen } from './shop-hours.js';
 import { places } from '../props-ext/town-signs.js';
 import { sample } from '../props-ext/facade-relief.js';
 export function make(L) {
@@ -317,13 +317,12 @@ export function make(L) {
     const OZ = o.manifest?.origin ? oldTownZones(o.manifest.origin) : [], JB = o.manifest?.origin ? jejuBoxXZ(o.manifest.origin) : null;
     const DENSE_PICK = it => it.t === 2 && it.ph !== 1 || it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9);
     let hb = -1;
-    const hbNow = () => { const h = clockHour(); return h === null ? -1 : Mfloor(h * 4); };
     const draw = (placed, rebuilding = false) => {
       const m = api.mesh;
       let n = 0;
       const faces = [];
       night = isNight(); last = placed; hb = hbNow();
-      const h = clockHour(), CL = h === null ? null : closingTimes(placed, it => !it.st && (it.ph === 1 || it.ph === 2), DENSE_PICK);
+      const { h, t, closesAt } = shopClock(), CL = h === null ? null : closingTimes(placed, it => !it.st && (it.ph === 1 || it.ph === 2), DENSE_PICK, t);
       for (const it of placed) {
         if (it.t === 1 || !it.t && n >= MAX) continue;
         if (it.ph) {

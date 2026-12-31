@@ -80,6 +80,11 @@ export function create(K) {
     build(c) { spots = c.spots = build(c, gate, { winter }); c.winter = winter; },
     slow(c) { if (winter) cart(c); else guards(c); if (pan && c.acts.away(spots.pan, 4)) { pan = null; K.say('팬을 두고 가서 밤이 다 타 버렸어요'); } },
     step(c, dt) { clock += dt; if (!winter) { parade(c, dt); return; } if (pan) pan.shake = Math.max(0, pan.shake - dt * 1.6); roast(c, dt); show(c); },
+    target(c) {
+      if (winter) return spots.buyer;
+      if (part === 'photo' && c.people.list.length) return c.people.list[0];
+      return part === 'show' ? spots.board : spots.drum;
+    },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c; acts.offer(out, x, z, 'when', spots.board, '📜', '수문병 교대식 시간 보기', when);
       if (winter) { if (pan) acts.offer(out, x, z, 'pan', spots.buyer, '🌰', pan.fire ? '팬 흔들기' : '칼집 내기', () => (pan.fire ? shake(c) : cut(c)), { r: 2.2 }); else acts.offer(out, x, z, 'cart', spots.buyer, '🌰', R.cartOpen(month(), K.hour()) ? '군밤 직접 굽기 5,000원' : '군밤 수레는 10시부터 18시까지', R.cartOpen(month(), K.hour()) ? start(c) : () => K.say('밤 수레가 문을 닫았어요')); return; }

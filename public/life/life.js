@@ -30,6 +30,30 @@ export function activityNeeds(acts, fx, {w, fullMeal}) {
   return scaled;
 }
 
+// A real activity can echo a miracle. Keep one memory per body. A new answer replaces
+// the invitation, but the familiar routine lasts until the person tries the new one.
+// A second visit on the same day, including an online clock rewind, adds nothing.
+export function rememberActivity(s, action, day, clock, weather) {
+  const r = s.miracle, last = s.afterWish;
+  if (!action || !Array.isArray(r) || r.length !== 4 || r[0] > day ||
+      (last != null && (!Array.isArray(last) || last.length !== 8 || last[4] > day))) return;
+  const from = action === r[3] ? r : action === last?.[3] ? last : null;
+  if (!from || typeof from[0] !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(from[0]) ||
+      typeof from[1] !== 'string' || !/^[a-z]{1,16}$/.test(from[1]) || ![0,1].includes(from[2])) return;
+  const again = last?.[3] === action;
+  const sky = weather === 'rain' || weather === 'snow' ? weather : '';
+  if (again && last[4] === day) {
+    // A new invitation can arrive after this morning's practice. Link it only
+    // after the second action, without another day of progress or a mood reward.
+    if (from !== r || last[0] === r[0]) return;
+    s.afterWish = [...r, day, clock, sky, last[7]];
+    return 0;
+  }
+  const count = again && Number.isInteger(last[7]) ? cl(last[7] + 1, 1, 3) : 1;
+  s.afterWish = [from[0], from[1], from[2], action, day, clock, sky, count];
+  return count;
+}
+
 /** 부분 저장(예: 몸 전환 시 시드, 구버전 저장)에서 누락된 중첩 필드를 기본값으로 안전하게 채운다 */
 export function hydrateLifeState(def, raw, needKeys) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -46,6 +70,17 @@ export function hydrateLifeState(def, raw, needKeys) {
   return out;
 }
 
+// 구버전 주문은 게임 날짜를 생활 기록에만 뒀다. 그 날짜를 지우거나 넘기기 전에
+// 기존 주문 날짜를 지킨다. 생활 날짜도 없으면 day가 가리키는 실제 서울 날짜다.
+export function saveLifeDay(sv, gd) {
+  const r = sv.autoOrders;
+  if ((sv.gd || null) !== gd && r?.gd == null && Number.isInteger(r?.day) && Array.isArray(r.slots)) {
+    const original = sv.gd || new Date(r.day * 864e5).toJSON()?.slice(0, 10);
+    if (original) r.gd = original;
+  }
+  if (gd) sv.gd = gd; else delete sv.gd;
+}
+
 export async function createLife({ G = window.__game, toast = t => G?.toast?.(t) } = {}) {
   if (G.life) return G.life;
   const J = await fetch(new URL('data/life.json', D.baseURI)).then(r => r.json()), T = J.t, st = G.st;
@@ -56,15 +91,20 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   // 31차 비평: 게임 날짜는 몸마다 이 저장 칸의 gd에 있다 (없으면 실제 날짜, 예전 저장도 그대로 읽힌다)
   const dayIn = () => setGameDay(sv.gd);
   dayIn();
-  const save = () => { try { const g = savedKey(); if (g) sv.gd = g; else delete sv.gd; localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } };
+  const save = () => { try { saveLifeDay(sv, savedKey()); localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } };
   addEventListener('koop:gameday', () => { const g = savedKey(); if ((sv.gd || null) !== g) save(); });
   // 몸이 바뀌면(시민에게 깃들기, 돌아오기: public/god/body.js) 이 생활은 그 몸의 것으로 통째로 바뀐다. 신의 레벨과 권능은 따로 남는다.
   addEventListener('koop:body-save', event => { if (save() === false) event.preventDefault(); });
   addEventListener('koop:body', () => { for (const k of Object.keys(sv)) delete sv[k]; Object.assign(sv, hydrateLifeState(DEF(), ldJ(KEY, {}), NEED)); dayIn(); save(); pill(); refresh(); });
   const has = p => sv.perk.includes(p);
   const Q = () => G.ensureQuests?.().catch(() => null);
-  const addWon = async w => { const q = await Q(); return q?.addWon ? q.addWon(w) : true; };
+  const addWon = async (w, room) => {
+    const q = await Q();
+    if (room && (sv.room !== room || !q?.addWon)) return false;
+    return q?.addWon ? q.addWon(w) : true;
+  };
   const home = () => ldJ(PKEY, {})?.home || null;
+  const hasFamily = () => !!ldJ(PKEY, {})?.fam?.length;
   const contacts = () => ldJ(PKEY, {})?.ct || [];
   const homeD = () => { const h = home(); return h && st?.pos ? hypot(h.x - st.pos.x, h.z - st.pos.z) : Infinity; };
   const atHome = () => homeD() <= J.homeR;
@@ -107,6 +147,28 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     save(); refresh();
   };
 
+  // Called by completed activities only. No polling, catalog request or extra save.
+  function remember(key) {
+    if (key === 'mic') key = 'song';
+    if (key === 'run') key = 'fit';
+    if (key === 'sleep') key = 'nap';
+    if (key === 'bath') key = 'shower';
+    if (!key || !sv.miracle || (sv.miracle[3] !== key && sv.afterWish?.[3] !== key)) return;
+    const npc = typeof G.npc === 'function' ? G.npc() : G.npc;
+    if (!npc?.life?.n?.uuid) return;
+    const count = rememberActivity(sv, key, kstDay(), kstClock(), G.weather?.mode);
+    if (count == null) return;
+    if (!count) return true;
+    if (count > 1) addMl('cozy');
+    log(count === 1 ? '기적이 생각난 순간' : count === 2 ? '또 한 번 해 봤다' : '이제는 익숙한 내 일상');
+    return true;
+  }
+  // Karaoke already applies the normal activity at the start. Only a full song
+  // can leave a new memory, without applying the needs or skill gain again.
+  function sang() {
+    if (remember('song')) { save(); pill(); refresh(); }
+  }
+
   // 활동 하나: 가게 효과, 대화, 집 가구가 모두 여기로 온다
   function act(fx, d = {}) {
     // 빙의(시민으로 살아보기): 그 시민의 마음 상태(public/npc/psyche.js)로 욕구를 다시 맞춘다
@@ -133,6 +195,10 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
       }
     }
     else if (ml && J.moodlets[ml] && !(d.w < 1) && !d.work) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`); // 33차 비평: 야간 근무 중 쉬는 시간(w .5)에 '즐거운 수다'가 기록됐다. 기분을 얻지 않은 활동은 적지 않는다
+    if (sv.miracle && !d.slot && !d.work && !d.routine && !d.received) {
+      if (fx === 'talk' && d.spoken && d.u && d.u !== G.npc?.life?.n?.uuid) remember(fx);
+      if (fx === 'flash' || fx === 'fit' || fx === 'read') remember(fx);
+    }
     save(); pill(); checkGoal(); refresh();
   }
   addEventListener('koop:act', e => act(e.detail?.fx, e.detail || {}));
@@ -201,7 +267,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
 
   // 창: 처음 열 때 life-ui.js 를 받는다
   let ui = null, uiP = null;
-  const ctx = { G, J, T, st, sv, save, toast, has, addWon, home, contacts, homeD, atHome, log, addMl, mls, moodScore, moodOf, lvl, gainSk, addNeeds, metric, checkGoal, refreshGu, pill };
+  const ctx = { G, J, T, st, sv, save, toast, has, addWon, home, contacts, homeD, atHome, log, addMl, mls, moodScore, moodOf, lvl, gainSk, addNeeds, metric, checkGoal, refreshGu, pill, remember };
   const loadUi = () => (uiP ||= import(U('life/life-ui.js')).then(m => m.mountUi(ctx)).then(u => (ui = u), e => { uiP = null; throw e; }));
   const refresh = () => { if (ui?.isOpen) ui.render(); };
   const show = t => loadUi().then(u => u.show(t), () => {});
@@ -226,8 +292,15 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   (G.phoneApps ||= []).push(app);
   if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {});
 
-  // 집 가구 한 번 쓰기 (public/home 3D 실내): [동사, 욕구 변화, 기분 효과, 능력, 경험치]
-  function apply(u, t) { const [verb, need, ml, sk, xp] = u; addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp); log(t || verb); save(); pill(); checkGoal(); refresh(); }
+  // 가구와 기적: [동사, 욕구 변화, 기분 효과, 능력, 경험치]. 저장 실패 시 효과를 중복 지급하지 않고 저장만 다시 시도할 수 있다.
+  function apply(u, t, activity) {
+    const [verb, need, ml, sk, xp] = u;
+    addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp); log(t || verb);
+    if (activity) remember(activity);
+    const saved = save();
+    pill(); checkGoal(); refresh();
+    return saved;
+  }
   // 우리 집 3D 실내: 계약한 집 건물 가까이(30m)에서 E로 들어간다. 모듈은 처음 들어갈 때 받는다
   let homeP = null, retryHome = '';
   G.enterHome = async () => {
@@ -240,16 +313,20 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   async function goHome(h, title, visit) {
     G.interact?.exitRoom?.(); // leave the shop (the phone works in there) or the bench first
     try {
-      return await loadRoom('home', title, async live => {
+      const owner = sv.room;
+      return await loadRoom('home', title, async visible => {
+        const live = () => sv.room === owner && (!visible || visible());
         if (hypot(h.x - st.pos.x, h.z - st.pos.z) > 30) {
           await G.teleport?.(h.x, h.z);
           await new Promise(r => setTimeout(r, 1500));
         }
+        if (!live()) return false;
         const p = homeP ||= import(U('home/home.js') + retryHome).then(m => {
           if (homeP !== p) throw Error('late'); // called off, and another try has begun
           return m.createHome(G);
         });
         const room = await p;
+        if (!live()) return false;
         return room.enter({ loading: true, live, visit });
       });
     } catch (error) {
@@ -265,5 +342,5 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     const h = home(); if (!h || G.home?.active || st.mode !== 'walk') return;
     const d = hypot(h.x - x, h.z - z); if (d < 30) out.push({ kind: 'home', d, r: 30, low: 1, icon: '🏠', label: T.homeIn, run: () => G.enterHome() });
   } }), () => {});
-  return (G.life = { needStep, hush: (k, ms = 6e5) => { lastWarn[k] = performance.now() + ms; }, /* 29차: 시간 넘기기 요약에 이미 알린 욕구 */ open: show, close, toggle, act, apply, enterHome: () => G.enterHome(), state: sv, save, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
+  return (G.life = { needStep, hush: (k, ms = 6e5) => { lastWarn[k] = performance.now() + ms; }, /* 29차: 시간 넘기기 요약에 이미 알린 욕구 */ open: show, close, toggle, act, apply, sang, enterHome: () => G.enterHome(), state: sv, save, hasFamily, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
 }

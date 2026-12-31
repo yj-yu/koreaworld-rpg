@@ -1,12 +1,13 @@
 // Homigot: countdown, light on the tower and fireworks at midnight; the tiger wakes the sun, soup from the great cauldron; the sun on the hand all year.
 import * as R from './plan.js';
+import { visitor } from '../../../lib/visitor.js';
 import { WATCH, LIGHT, POT as POT0, STAGE as STAGE0 } from './place.js';
 import { cauldron, troupe, lights } from './build.js';
 import { createSite } from '../site.js';
 import { createCrowd, rows, settle } from '../crowd.js';
 import { createGlow, shells } from '../glow.js';
 import { share, mood, toMidnight, createCount } from '../newyear.js';
-import { createShow, program, sunAt, sunPlace, newYear, clock } from '../when.js';
+import { createShow, program, sunAt, sunPlace, newYear, clock, dateOf } from '../when.js';
 import { posePlayer, PLAYER } from '../people.js';
 import { sound, heard } from '../sound.js';
 import { speak, bubble } from '../../../street/encounters.js';
@@ -45,13 +46,40 @@ export function create(K) {
       if (ny) { stage(dt, near); soup(dt); }
       if ((wave -= dt) < 0) { wave = 4 + Math.random() * 4; sound('surf', .2 * heard(p, X(80), Z(5), 60)); }
     },
-    offers(S, offer) {
-      const s = sunPlace(R.LAT, R.LON, S.day), p = S.P, dx = p.x - at[0], dz = p.z - at[1];
-      if (s.alt > -1.2 && s.alt < 12 && s.az < 180 && dx > -40 && dx < 112 && Math.abs(dz) < 110) offer(p.x, p.z, .6, '🤲', '손 위에 해 얹어 찍기', () => shoot(s, dx, dz));
-      if (R.soupOn(S.day)) { offer(X(SERVE.x), Z(SERVE.z), 2.4, '🥣', '새해 떡국 받기 (무료)', eat); offer(X(POT.x), Z(POT.z + 2.4), 1.6, '🥄', '가마솥 젓기', () => { stir = 1.6; stirred++; G().hands?.react?.('broom', { seconds: 1.5 }); sound('bubble', .6); if (stirred % 6 === 0) K.say('🥄 떡이 눌어붙지 않게 잘 저었습니다'); if (stirred === 6) S.once('stir', 10); }); }
-    },
+    offers(S, offer) { choices(offer); },
     leave() { fire = null; bowls = 0; },
   });
+
+  const near = (x, z, r) => Math.hypot(S.P.x - x, S.P.z - z) < r;
+  const dawn = s => s.alt > -1.2 && s.alt < 12 && s.az < 180 && S.P.x - at[0] > -40 && S.P.x - at[0] < 112 && Math.abs(S.P.z - at[1]) < 110;
+  function choices(offer) {
+    const light = dawn(sunPlace(R.LAT, R.LON, S.day)), soup = ny && R.soupOn(S.day);
+    if (!light && !soup) return;
+    const p = S.P, day = S.day.n, current = visitor(K);
+    const here = () => S.on && current() && K.onFoot() && S.day.n === day;
+    if (light) offer(p.x, p.z, .6, '🤲', '손 위에 해 얹어 찍기', () => {
+      const sun = sunPlace(R.LAT, R.LON, S.day);
+      if (here() && dawn(sun)) return shoot(sun, p.x - at[0], p.z - at[1], here);
+    });
+    if (!soup) return;
+    const serving = () => here() && R.soupOn(S.day) && near(X(SERVE.x), Z(SERVE.z), 2.4);
+    offer(X(SERVE.x), Z(SERVE.z), 2.4, '🥣', '새해 떡국 받기 (무료)', () => { if (serving()) return eat(serving); });
+    offer(X(POT.x), Z(POT.z + 2.4), 1.6, '🥄', '가마솥 젓기', () => {
+      if (!here() || !R.soupOn(S.day) || !near(X(POT.x), Z(POT.z + 2.4), 1.6)) return;
+      stir = 1.6; stirred++; G().hands?.react?.('broom', { seconds: 1.5 }); sound('bubble', .6); if (stirred % 6 === 0) K.say('🥄 떡이 눌어붙지 않게 잘 저었습니다'); if (stirred === 6) S.once('stir', 10);
+    });
+  }
+  S.direct?.(offer => {
+    let count = 0;
+    choices((x, z, r, ...action) => { if (near(x, z, r)) { count++; offer(...action); } });
+    // A displaced soup counter still gets the normal walking guide.
+    if (!count && !R.soupOn(S.day)) offer('🌅', '호미곶 해맞이 시간 보기', times);
+  });
+  function times() {
+    let d = S.day, t = sunAt(R.LAT, R.LON, d).rise;
+    if (d.h >= t) { d = dateOf(d.n + 1); t = sunAt(R.LAT, R.LON, d).rise; }
+    K.say('🌅 {m}월 {d}일 호미곶 일출 예상은 {t}입니다. 해가 낮을 때 상생의 손에 맞춰 찍어 보세요', { m: d.m, d: d.d, t: clock(t) });
+  }
 
   function begin(id, near) {
     if (id === 'midnight') { since = 0; popped = 0; K.say('🎆 새해가 밝았습니다! 호미곶 등대에 빛이 켜지고 불꽃이 오릅니다'); sound('cheer', near); sound('jing', near); if (near > .3) S.once('midnight', 50); }
@@ -79,16 +107,16 @@ export function create(K) {
     if (on && d < 22) S.host('cook', { id: 'homigot-cook', age: 58, body: 'f', x: X(POT.x - 1.95), z: Z(POT.z - .6), yaw: -Math.PI / 2 }); else if (d > 30 || !on) S.dismiss('cook');
     if (on && !(Math.floor(S.t) % 5) && Math.floor(S.t) !== bowls) { bowls = Math.floor(S.t); sound('bubble', heard(p, X(POT.x), Z(POT.z), 7) * .6); }
   }
-  function eat() {
-    S.act(async () => {
-      const A = S.person('cook'); if (A) K.keepDoing(A, 'give', { seconds: 1.5 }); await S.wait(.7); if (!G().hands?.react?.('spoon', { seconds: 6 })) return; await S.wait(5.6);
+  function eat(serving) {
+    return S.act(async live => {
+      const A = S.person('cook'); if (A) K.keepDoing(A, 'give', { seconds: 1.5 }); await S.wait(.7); if (!live() || !serving() || !G().hands?.react?.('spoon', { seconds: 6 })) return; await S.wait(5.6); if (!live() || !serving()) return;
       K.say(S.once('soup', 30) ? '🥣 떡국 한 그릇에 나이도 한 살 더 먹었습니다. 속이 따뜻해졌어요' : '🥣 한 그릇 더! 뒤에 줄 선 사람들도 있어요');
     });
   }
-  function shoot(s, dx, dz) {
-    S.act(async () => {
+  function shoot(s, dx, dz, here) {
+    return S.act(async live => {
       const r = R.onHand(dx, dz, S.P.y - y0 + 1.6, s), cloudy = S.wet || G().weather?.mode === 'cloudy'; if (cloudy) return K.say('구름이 해를 가렸습니다'); if (r !== 'ok') return K.say(SAY[r], { m: Math.max(1, Math.round(Math.abs(R.aside(dx, dz, s)))) });
-      G().hands?.look?.({ x: X(R.HAND.x), z: Z(R.HAND.z) }); G().hands?.react?.('photo', { seconds: 1.8 }); await S.wait(1); globalThis.__koopSfx?.cue?.('shutter', .5); K.say(S.once('hand', 40) ? '📸 해가 상생의 손 위에 꼭 얹혔습니다!' : '📸 오늘도 해를 손에 얹었습니다');
+      G().hands?.look?.({ x: X(R.HAND.x), z: Z(R.HAND.z) }); G().hands?.react?.('photo', { seconds: 1.8 }); await S.wait(1); if (!live() || !here() || !near(X(dx), Z(dz), 1)) return; globalThis.__koopSfx?.cue?.('shutter', .5); K.say(S.once('hand', 40) ? '📸 해가 상생의 손 위에 꼭 얹혔습니다!' : '📸 오늘도 해를 손에 얹었습니다');
     });
   }
   return S.expose({ programme: show, sun: () => sun });

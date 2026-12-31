@@ -878,7 +878,7 @@
       <p id="ui-help-empty" role="status" hidden>일치하는 도움말이 없어요. 다른 단어를 입력하세요.</p>
       <details class="ui-group">
         <summary><b>이 세계와 권능</b></summary>
-        <p class="ui-note">이 한국은 공공데이터로 지은 시뮬레이션입니다. 당신은 그 바깥에서 왔습니다. 몸이 없어 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 권능이 하나씩 깨어납니다.</p>
+        <p class="ui-note">공공데이터로 지은 한국에서 당신은 전지전능한 신입니다. 시민 한 사람에게 깃들어 ‘오늘의 소원’을 함께 이뤄 보세요. ‘나의 권능’에서 ‘소원 들어주기’를 누르면 그 사람이 따로 보낸 기도를 듣고 기적을 선물할 수 있어요.</p>
       </details>
       <div class="ui-src"><b>데이터 출처</b><p>지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</p></div>
     </div>
@@ -1367,6 +1367,8 @@
       document.addEventListener('focusin', outside);
       window.addEventListener('blur', () => close());
       window.addEventListener('keydown', e => {
+        // Let native dialog keys work without also moving, waking a power or closing the menu underneath.
+        if (e.target.closest?.('#god-miracle')) return e.stopImmediatePropagation();
         // 키보드로 버튼을 누를 때는 점프나 다른 동작을 함께 실행하지 않는다.
         if (e.code === 'Space' && e.target.closest?.('#keys button, #topbar button, #mini')) return e.stopImmediatePropagation();
         // Let map buttons and radio keys work without also moving the player.
@@ -1405,6 +1407,20 @@
       // 깃든 하루(public/god/vignette.js): 시민으로 살아보기로 새로 깃들 때만 불러와 그 사람의 첫 장면을 띄운다
       // 강림 연출(public/god/descend.js)을 먼저, 그다음 첫 장면
       const gm = f => import(new URL('god/' + f, document.baseURI).href);
+      // The two power menus share one on-demand entry. Ignore an import that outlives the caller.
+      window.__god.miracle = async button => {
+        if (button.hasAttribute('aria-busy') || document.getElementById('god-miracle')) return;
+        const game = window.__game, body = game.npc?.life, load = new AbortController();
+        const cancel = () => { load.abort(); button.removeAttribute('aria-busy'); };
+        for (const type of ['koop:body', 'koop:gameday', 'pagehide', 'pointerdown', 'keydown'])
+          addEventListener(type, cancel, { signal:load.signal });
+        button.setAttribute('aria-busy', 'true');
+        try {
+          const m = await gm('miracle.js');
+          if (!load.signal.aborted && game.npc?.life === body && button.getClientRects().length) m.open(game, button);
+        } catch { if (!load.signal.aborted) game.toast?.('기적을 불러오지 못했어요. 다시 눌러 주세요.'); }
+        finally { if (!load.signal.aborted) cancel(); }
+      };
       // 카드가 뜰 수 있는 것은 로딩 화면이 걷힌 뒤부터 센다
       const after = (f, ms) => window.__koopPlay.then(() => setTimeout(f, ms));
       // 나의 분신(public/god/me.js): 저장된 분신이 있을 때만, 세상이 뜬 뒤 한 번 불러온다
@@ -1456,12 +1472,42 @@
   <script>
     // 우주(public/space, 번들 밖): 나로우주센터 3 km 안에 오거나 Shift+L, 폰 앱, 권능 칸을 누를 때까지 아무것도 받지 않는다.
     (function () {
-      const NA = [34.4319, 127.5347]; let m = null;
-      const load = () => (m ||= import(new URL('space/space.js', document.baseURI).href).then(x => (x.init(window.__game), x)));
-      const go = window.__spaceGo = () => load().then(x => x.go()).catch(e => console.warn('[space]', e));
+      const NA = [34.4319, 127.5347]; let m = null, retry = 0;
+      function load() {
+        if (m) return m;
+        // A browser can remember a failed module URL. Only explicit retries
+        // use a fresh one, and a long outage cannot grow the module map.
+        const url = new URL('space/space.js', document.baseURI);
+        if (retry) url.searchParams.set('retry', retry);
+        // Preserve the last fresh URL while the server is still offline.
+        const check = retry === 3 && /^https?:$/.test(url.protocol)
+          ? fetch(url, { method: 'HEAD', cache: 'no-store' }).then(r => {
+              if (!r.ok && r.status !== 405 && r.status !== 501) throw Error('space ' + r.status);
+            }) : null;
+        const open = () => import(url.href);
+        m = (check ? check.then(open) : open()).then(x => (x.init(window.__game), x)).catch(e => {
+          m = null; retry = Math.min(3, retry + 1); throw e;
+        });
+        return m;
+      }
+      const go = window.__spaceGo = async ready => {
+        const g = window.__game, st = g?.st, from = st?.tpFrom;
+        const rider = () => (typeof g?.npc === 'function' ? g.npc() : g?.npc)?.life?.n?.uuid;
+        const who = rider();
+        const current = () => st && window.__game === g && g.st === st && st.tpFrom === from &&
+          rider() === who && (typeof ready !== 'function' || ready());
+        try {
+          const space = await load();
+          return current() ? await space.go() : false;
+        } catch (e) {
+          console.warn('[space]', e);
+          if (current()) g.toast?.('잠시 후 다시 시도해 주세요.', true);
+          return false;
+        }
+      };
       addEventListener('keydown', e => { if ([...(window.__keyClaims || [])].some(f => f(e))) return; if (e.code === 'KeyL' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !window.__loopHook) go(); } }, true);
       const app = { id: 'space', e: '🚀', l: '우주', c: '#1e3a8a', render: ui => ui.card('🚀 나로호 타고 우주로', ui.m('전남 고흥 나로우주센터 발사대에서 나로호를 타고 올라가 태양계를 날아다닙니다. 행성 위치는 오늘 날짜에 맞췄습니다.')) + ui.btn('🚀 발사대로 가기', () => { ui.close?.(); go(); }, 'g') + ui.note('컴퓨터에서는 Shift+L 로도 갑니다.') };
-      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); setInterval(() => { if (m) return; const O = G.manifest.origin, p = G.st.pos; if (Math.hypot(p.x - (NA[1] - O.lon) * O.kx, p.z + (NA[0] - O.lat) * O.kz) < 3000) load().catch(() => {}); }, 3000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); setInterval(() => { if (m || retry) return; const O = G.manifest.origin, p = G.st.pos; if (Math.hypot(p.x - (NA[1] - O.lon) * O.kx, p.z + (NA[0] - O.lat) * O.kz) < 3000) load().catch(() => {}); }, 3000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();
   </script>
   <script>

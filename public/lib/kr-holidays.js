@@ -171,6 +171,23 @@ export function lifeWeekday(t = gameNow()) {
 // 시간표와 근무표가 보는 요일: 공휴일은 토요일과 겹쳐도 일요일과 같은 휴일(0), 쉬는 날 앞 평일은 제 요일 그대로.
 // The weekday a timetable goes by. lifeWeekday() is about how people spend the day, so a holiday before another day off counts as a Saturday there.
 export function tableWeekday(t = gameNow()) { return holidayOf(t) ? 0 : kstDate(t).wd; }
+
+// Urban rail after midnight uses the previous service date until 04:00.
+// Noon KST lets the existing night extensions use that date even when the
+// device's hour differs from the game. Daily life still rolls over at 00:00.
+let metroDate, metroPin, metroInfo;
+export function metroService(h, t = gameNow()) {
+  const late = h < 4, day = kDay(t) - (late ? 1 : 0);
+  const w = globalThis.__game?.weekday;
+  const pin = Number.isInteger(w) ? (w + (late ? 6 : 0)) % 7 : null;
+  if (day !== metroDate || pin !== metroPin) {
+    const noon = day * DAY + 3 * 36e5, wd = pin ?? tableWeekday(noon);
+    metroInfo = Object.freeze({ noon, type: wd === 0 ? 'rest' : wd === 6 ? 'sat' : 'wd', lunar: lunarLate(noon) });
+    metroDate = day; metroPin = pin;
+  }
+  return metroInfo;
+}
+
 // 앞으로 n일 안의 공휴일 [{ key, name, sub, days }]
 export function upcoming(t = gameNow(), n = 30) {
   const out = [];

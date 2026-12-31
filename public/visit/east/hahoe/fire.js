@@ -1,5 +1,6 @@
 // The fire play on the river below Buyongdae: ropes with burning bags, bundles thrown from the cliff at the call, lamps in egg shells, a boat.
 import * as R from './plan.js';
+import { visitor } from '../../../lib/visitor.js';
 import { createSite } from '../site.js';
 import { createCrowd, rows, settle } from '../crowd.js';
 import { createGlow, rgb } from '../glow.js';
@@ -41,7 +42,16 @@ export function createFire(K) {
       const drift = 26 * sin(S.t * .045), bx = O.water[0] - O.beach[0] + drift, bz = O.water[1] - O.beach[1] + 8; if (on) { S.R.put(BOAT, bx, water + .02 * sin(S.t), bz, PI / 2, .015 * sin(S.t * .9)); for (const f of folk) { f.x = bx - 1.6 + f.i * 1.5; f.y = water + .3 - .74; f.z = bz; f.yaw = f.i ? -PI / 2 : PI / 2; f.nod[1] = .3 * sin(S.t * .4 + f.i); f.arms[1][0] = f.i === 1 ? -1.2 - .3 * max(0, sin(S.t * .5)) : -.7; posePlayer(S.R, 2 + f.i * PLAYER, f); } } else S.R.hide(BOAT, 1 + 3 * PLAYER);
       if (on && (song -= dt) < 0) { song = 1.1; sound(['wire', 'bubble', 'wire', 'jing'][Math.floor(S.t) % 4], near * .16); }
     },
-    offers(S, offer) { const p = S.P; if (show.row && thrown < 0 && show.t > 12) offer(p.x, p.z, .5, '🔥', '"낙화야!" 외치기', () => { call(true); G().hands?.react?.('cheer', { seconds: 1.6 }); }); else if (!show.row) offer(...O.beach, 3, '🔥', '줄불놀이 날짜 보기', dates); },
+    offers(S, offer) {
+      if (!show.row) return offer(...O.beach, 3, '🔥', '줄불놀이 날짜 보기', dates);
+      const p = S.P, live = () => show.row && !S.wet && thrown < 0 && show.t > 12 && Math.hypot(p.x - O.beach[0], p.z - O.beach[1]) < 60;
+      if (!live()) return;
+      const current = visitor(K), turn = show.turn, day = S.day.n;
+      offer(p.x, p.z, .5, '🔥', '"낙화야!" 외치기', () => {
+        if (!current() || !K.onFoot() || !live() || turn !== show.turn || day !== S.day.n) return;
+        call(true); G().hands?.react?.('cheer', { seconds: 1.6 });
+      });
+    },
     leave() { F = null; show.row = null; show.key = ''; },
   });
   /** ropes and crowd are there on the day itself, from the afternoon on */

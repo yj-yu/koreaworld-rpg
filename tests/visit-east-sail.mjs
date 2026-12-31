@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { visit } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
 import { PLACES } from '../public/visit/places.js';
 import * as F from '../public/visit/east/sail/foil.js';
 import * as R from '../public/visit/east/sail/plan.js';
@@ -51,18 +52,85 @@ assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 1500, `${tri} triang
 const P = w.P, wet = (x, z) => w.G.coverAt(x, z) === 3, spot = P.spot(); assert.ok(!wet(spot.x, spot.z), 'the board stands on land'); assert.ok(wet(P.F.x + P.F.ox * 25, P.F.z + P.F.oz * 25), 'water off the pontoon');
 assert.equal(P.marks.length, 3); for (const m of P.marks) { assert.ok(wet(m[0], m[1]), 'marks float'); const d = Math.hypot(m[0] - P.F.x, m[1] - P.F.z); assert.ok(d > 100 && d < 340, `${d}`); }
 assert.ok(P.air.speed > 3 && P.air.speed < 6.5, 'the breeze of June when there is no live weather');
-w.go(spot.x + 1, spot.z); assert.ok(w.offers().some(o => o.icon === '🎫')); await P.go(); const m = P.me; assert.ok(m && w.G.st.seat, 'aboard'); assert.equal(w.won, 1e6 - R.PRICE); w.G.st.seat(.05); assert.ok(wet(w.pos.x, w.pos.z)); assert.ok(/밀고 나왔습니다/.test(w.said.at(-1)));
+// A tap and E share the first action. Secondary choices must still use their own price.
+const prompt = () => w.offers()[0];
+w.K.onFoot = () => w.G.st.mode === 'walk' && !w.G.st.seat && !w.G.st.metro;
+w.go(spot.x + 1, spot.z); const rent = prompt(); assert.equal(rent.icon, '🎫');
+w.go(bx, bz); const rack = P.destination(); assert.equal(rack.label, rent.label);
+assert.equal(rack.x, spot.x); assert.equal(rack.z, spot.z);
+await rent.run(); assert.equal(w.won, 1e6, 'the water pin is not the rental counter');
+w.go(rack.x, rack.z); w.G.st.metro = true; await rent.run(); assert.equal(w.won, 1e6); w.G.st.metro = false;
+const charge = w.K.pay;
+w.K.pay = async (won, valid) => { await Promise.resolve(); return valid() && charge(won); };
+const pending = rent.run(); w.G.weather.liveData = { windSpeedMs: 13 }; await pending;
+assert.equal(w.won, 1e6, 'a gust while paying closes rentals'); delete w.G.weather.liveData;
+await Promise.all([prompt().run(), rent.run()]); assert.equal(P.destination(), null);
+const m = P.me; assert.ok(m && w.G.st.seat, 'aboard'); assert.equal(w.won, 1e6 - R.PRICE); w.G.st.seat(.05); assert.ok(wet(w.pos.x, w.pos.z)); assert.ok(/밀고 나왔습니다/.test(w.said.at(-1)));
 // a reach out and a reach back: the sheet trimmed by W and S, the tiller by A and D
 const keys = (b, want) => { const err = Math.atan2(Math.sin(want - b.yaw), Math.cos(want - b.yaw)), t = err * 4 - b.r * 2, ideal = Math.max(8, Math.abs(b.awa) / R.RAD - 22); return new Set([...(t > .15 ? ['KeyA'] : t < -.15 ? ['KeyD'] : []), ...(b.sheet > ideal + 2 ? ['KeyW'] : b.sheet < ideal - 2 ? ['KeyS'] : [])]); };
 const sail = (secs, want, until) => { for (let t = 0; t < secs && w.G.st.seat && !until?.(); t += .05) { w.G.keys = keys(m.b, want()); w.G.st.seat(.05); w.run(.05); assert.ok(wet(m.b.x, m.b.z), 'on the water'); } w.G.keys = new Set(); };
+assert.equal(prompt(), undefined, 'a repeated boarding tap cannot send the boat straight back');
+for (let i = 0; i < 21; i++) { w.G.st.seat(.05); w.run(.05); }
+const dock = prompt(); assert.equal(dock.icon, '🛟', 'a slow boat can dock after pushing off');
 const out = m.b.yaw, x0 = m.b.x, z0 = m.b.z; sail(60, () => out); const gone = Math.hypot(m.b.x - x0, m.b.z - z0); assert.ok(gone > 60 && m.b.far >= gone - 1 && m.b.top > 1.2, `${gone.toFixed(0)} m out, top ${m.b.top.toFixed(2)}`);
+dock.run(); assert.equal(P.me, m, 'a stale tap cannot dock at sea');
 assert.ok(!w.offers().some(o => o.icon === '🛟'), 'no landing far from the pontoon'); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
 const home = () => Math.atan2(x0 - m.b.x, z0 - m.b.z); sail(240, home, () => Math.hypot(m.b.x - x0, m.b.z - z0) < 12); assert.ok(Math.hypot(m.b.x - x0, m.b.z - z0) < 30, 'back at the pontoon');
 for (let t = 0; t < 30 && Math.abs(m.b.u) >= 2; t += .05) { w.G.keys = new Set(['KeyS']); w.G.st.seat(.05); w.run(.05); } w.G.keys = new Set();
-{ const o = w.offers().find(o => o.icon === '🛟'); assert.ok(o, 'landing offered'); o.run(); } assert.equal(w.G.st.seat, null); assert.equal(P.me, null); assert.ok(/폰툰에 배를 댔습니다/.test(w.said.at(-1)), w.said.at(-1));
+{ const o = prompt(); assert.equal(o.icon, '🛟'); assert.ok(o, 'landing offered'); o.run(); } assert.equal(w.G.st.seat, null); assert.equal(P.me, null); assert.ok(/폰툰에 배를 댔습니다/.test(w.said.at(-1)), w.said.at(-1));
+assert.ok(!wet(w.pos.x, w.pos.z), 'back on the dry end of the pontoon');
+w.G.st.activityTrip = { id: P.K.place.id, close: () => true };
+w.run(.25);
+assert.ok(P.settling, 'F is still reserved during the landing');
+assert.equal(prompt(), undefined, 'a second dock tap cannot rehire the boat');
+w.run(.85);
+w.G.st.activityTrip = null;
+assert.deepEqual(P.destination(), rack);
 // a jump on the map lets go of the boat; no boat in the evening, in a calm or in a gale
-w.go(spot.x + 1, spot.z); await P.go(); assert.ok(P.me); const far = w.pos.x + 2000; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(P.me, null); assert.equal(w.G.st.pos.x, far);
-const won = w.won; w.go(spot.x + 1, spot.z).set(2026, 6, 10, 20).run(1); await P.go(); assert.ok(/9시~18시/.test(w.said.at(-1))); assert.equal(w.won, won);
-w.G.weather = { mode: 'clear', liveData: { windSpeedMs: .6, windDirDeg: 90 } }; w.set(2026, 6, 10, 13).run(1); await P.go(); assert.ok(/너무 약해/.test(w.said.at(-1))); w.G.weather.liveData.windSpeedMs = 13; w.run(1); await P.go(); assert.ok(/너무 세어/.test(w.said.at(-1))); assert.equal(w.won, won);
-w.go(w.pos.x + 4000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); P.dispose();
+w.go(spot.x + 1, spot.z); await prompt().run(); dock.run(); assert.ok(P.me, 'an old tap cannot end the next sail'); const far = w.pos.x + 2000; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(P.me, null); assert.equal(w.G.st.pos.x, far);
+const won = w.won; w.go(spot.x + 1, spot.z).set(2026, 6, 10, 20).run(1); assert.equal(prompt().icon, '⛵'); prompt().run(); assert.ok(/9시~18시/.test(w.said.at(-1))); assert.equal(w.won, won);
+w.G.weather = { mode: 'clear', liveData: { windSpeedMs: .6, windDirDeg: 90 } }; w.set(2026, 6, 10, 13).run(1); assert.equal(prompt().icon, '⛵'); prompt().run(); assert.ok(/너무 약해/.test(w.said.at(-1))); w.G.weather.liveData.windSpeedMs = 13; w.run(1); assert.equal(prompt().icon, '⛵'); prompt().run(); assert.ok(/너무 세어/.test(w.said.at(-1))); assert.equal(w.won, won);
+// Start from the activity pin without visiting the rental counter. The old visitor's action must not carry over.
+w.G.weather.liveData.windSpeedMs = 5; w.go(bx, bz).run(1);
+const [title,, [pin]] = THINGS.flatMap(group => group[1]).find(row => row[0] === '딩기 요트');
+w.G.ensureSearch = async () => ({ visit(row) { w.go(row[3], row[4]); w.G.st.tpFrom = []; return { ok: true }; } });
+w.G.visit = { get: id => id === 'sail' ? P : null };
+assert.ok(await goThing(w.G, title, pin));
+const arrival = w.G.st.activityTrip;
+function press() {
+  const offers = w.offers().map(o => ({ ...o, placeId: 'sail' }));
+  const action = arrival.select(offers) || offers[0];
+  assert.ok(action || w.G.st.seat?.jump || arrival.preparing(), 'no gap for calling a vehicle');
+  return action?.run();
+}
+function step(n) {
+  for (let i = 0; i < n; i++) { w.G.st.seat?.(.05); w.run(.05); }
+}
+const hire = prompt(); assert.ok(hire.quick); assert.match(hire.label, /30,000/);
+w.G.npc = { life: { n: { uuid: 'other' } } }; await hire.run(); assert.equal(w.won, won); w.G.npc = null;
+const depart = prompt(); await Promise.all([depart.run(), depart.run()]);
+assert.equal(w.won, won - R.PRICE); assert.ok(P.me && w.G.st.seat); w.G.st.seat(.05);
+assert.ok(wet(w.pos.x, w.pos.z)); assert.ok(Math.hypot(w.pos.x - x0, w.pos.z - z0) < 2);
+for (let i = 0; i < 3; i++) { step(4); await press(); }
+assert.equal(w.won, won - R.PRICE, 'repeated taps cannot return and rehire the boat');
+assert.ok(P.me && w.G.st.seat, 'still aboard after a burst of taps');
+step(11); await press();
+assert.equal(P.me, null, 'a deliberate return works after pushing off');
+step(4); await press(); step(4); await press();
+assert.equal(w.won, won - R.PRICE, 'a repeated landing tap cannot buy another sail');
+step(14); await Promise.all([press(), press()]);
+assert.ok(P.me && w.G.st.seat, 'a second deliberate hire starts');
+assert.equal(w.won, won - 2 * R.PRICE);
+const destination = w.pos.x + 4000; w.go(destination, w.pos.z).run(1);
+assert.equal(w.pos.x, destination, 'a jump before a seat tick is not pulled back onto the pontoon'); assert.equal(P.destination(), null); assert.equal(w.shown.size, 0, 'put away');
+// A shoreline can stream in after the roads at the destination.
+w.go(bx, bz);
+const cover = w.G.coverAt;
+w.G.coverAt = () => 0;
+w.run(.6);
+assert.equal(P.on, false); assert.equal(w.mesh(), undefined);
+w.G.coverAt = cover;
+w.run(2);
+assert.ok(P.on && w.mesh(), 'retry when the sea arrives without unloading the site');
+P.dispose();
 console.log('visit-east-sail ok:', tri, 'triangles');

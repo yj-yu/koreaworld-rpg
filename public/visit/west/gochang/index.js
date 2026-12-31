@@ -78,7 +78,11 @@ export function create(K) {
   function stones() { for (let i = 0; i < MOST; i++) { const q = people.list[i]; if (!q || i >= crowd.stones || q.shown === false || q.y < -1e3) { stage.hide('w' + i); continue; } q.gest = 'none'; stage.put('w' + i, q.x, q.y + (q.sex === '여자' ? 1.625 : 1.755), q.z, q.yaw); } }
 
   start().catch(e => console.warn('[gochang]', e));
-  return {
+  const visit = {
+    destination() {
+      if (dead || !spots || stone && !stone.lying && !(stone.on && kept().laps)) return null;
+      return acts.destination(visit.near, stone?.lying ? stone.at : spots.pile);
+    },
     get state() { return { stone, place, lap: lap?.state(), crowd, spots, path, gate, shake: balance.shake }; }, get mesh() { return stage?.mesh; }, people,
     near(x, z, out) {
       if (!spots || !K.onFoot()) return; const shut = !R.isOpen(K.hour());
@@ -92,4 +96,5 @@ export function create(K) {
     },
     dispose() { dead = true; if (stone?.on) G().hands?.carry(null); if (added) gate.plat = gate.plat.filter(p => !added.includes(p)); people.dispose(); acts.dispose(); stage?.dispose(); K.clear(); },
   };
+  return visit;
 }

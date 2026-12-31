@@ -32,6 +32,8 @@ export function build(a) {
     }
     if (i > 5 || i === 0) e.quad(a.b, 0, e.len, a.up(Q - 8), a.up(Q), 0, 0xb7b9b6);
     fin(a.b, e, 0, e.len, a.up(ROOF) - .4, a.up(ROOF) + 1.2, 0, .8, WHITE);
+    // Leave one centimetre for rounding on the outer face above the plaza.
+    a.lip(e, ROOF - .4, ROOF + 1.2, 0, .79);
   });
   parapet(a.b, a.ring(RING), a.up(ROOF), 1.2, WHITE, 0x9a9b97, .4);
   // The east wing stands on columns over the podium.

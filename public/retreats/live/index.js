@@ -56,6 +56,22 @@ export function boardReading(place, moment, L) {
   return title + (title.endsWith('.') ? ' ' : '. ') + detail;
 }
 
+// Use the same opening rules as the sign. Reading a local notice never
+// claims a seat, starts a fire or awards the benefit of sitting down.
+function notice(place, moment, L) {
+  if (place.kind === 'camp') {
+    return boardReading({ ...place, name: L(place.name) }, moment, L) + '. ' +
+      L('저녁에 모닥불이 켜지면 불가에 앉을 수 있어요.');
+  }
+  const parts = [];
+  if (place.hours) parts.push(place.hours.map(h => h + ':00').join(' ~ '));
+  const [a, b] = place.months || [1, 12];
+  if (a === 12 && b === 2) parts.push(L('동절기 12월 ~ 2월'));
+  if (place.closed.includes('mon tue')) parts.push(L(place.closed.includes('holiday')
+    ? '월요일, 화요일, 설날, 추석, 신정 휴무' : '월요일과 화요일 휴무'));
+  return [L('족욕장이 닫혀 있어요.'), parts.join(' / ')].join(' ').trim();
+}
+
 export function createLive(env, scene) {
   let live = null;
   let pieces = [];
@@ -66,11 +82,6 @@ export function createLive(env, scene) {
   function open() {
     const K = makeKit({ THREE: env.THREE, scene, place: { id: 'retreats' } });
     live = { K, people: createPeople(K), seats: createSeats(K), voices: createVoices(), air: createRising(env.THREE, scene) };
-    const { interact } = K.G();
-    if (interact?.register) {
-      joined = providerFor(interact);
-      joined.active = near;
-    }
   }
   function close() {
     if (!live) return;
@@ -105,8 +116,24 @@ export function createLive(env, scene) {
   }
   function near(x, z, out) {
     if (!live) return;
-    live.seats.near(pieces, x, z, live.people.taken, out, offer);
+    const seat = live.seats.near(pieces, x, z, live.people.taken, out, offer);
     if (!live.K.onFoot()) return;
+    const trip = live.K.G().st?.activityTrip;
+    if (trip?.id === 'retreat' && trip.close()) {
+      // The app lands at a bath or a fire, up to 17 m from its physical board.
+      const p = pieces.find(q => (q.role === 'bath' || q.role === 'pitch') &&
+        q.spot && trip.name?.startsWith(q.place.name) && hypot(x - q.spot.x, z - q.spot.z) < q.r + 1);
+      if (p && seat?.place === p.place && seat.role === p.role) out.at(-1).placeId = trip.id;
+      else if (p) {
+        const { K } = live;
+        const open = p.state.startsWith(p.role === 'bath' ? 'open' : 'fire');
+        out.push({ kind: 'visit', placeId: trip.id, x, z, d: 0, r: 1, low: -1, icon: '📋',
+          label: K.L(open ? '빈자리 안내' : p.role === 'bath' ? '지금은 닫힘, 운영 시간 보기' : '모닥불 이용 안내'),
+          run: offer(p, x, z, 1, moment => {
+            if (trip.close()) K.say(open ? '빈자리가 있는 쪽으로 조금 더 다가가세요.' : notice(p.place, moment, K.L));
+          }) });
+      }
+    }
     const p = pieces.find(q => q.role === 'board' && q.spot && hypot(q.spot.x - x, q.spot.z - z) < 2.6);
     if (!p) return;
     const { K } = live;
@@ -131,6 +158,11 @@ export function createLive(env, scene) {
     tick(places, x, z, own, snapshot) {
       if (!places.length) { close(); return; }
       if (!live) open();
+      // The first arrival can finish streaming before the interaction service starts.
+      if (!joined && live.K.G().interact?.register) {
+        joined = providerFor(live.K.G().interact);
+        joined.active = near;
+      }
       const { moment, air } = snapshot ?? around(own);
       pieces = places.flatMap(p => p.pieces).filter(p => p.state !== undefined || p.role === 'vent');
       live.seats.refresh(pieces);

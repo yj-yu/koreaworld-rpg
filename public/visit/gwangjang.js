@@ -177,7 +177,24 @@ export function create(K) {
   function lampsOn(on) { const l = G()?.streetlights; if (!l || on === lit) return; lit = on; if (on) (l.areaFronts ||= new Map()).set('market-gwangjang', rows()); else l.areaFronts?.delete('market-gwangjang'); }
 
   build().catch(e => console.warn('[gwangjang]', e));
-  return {
+  const api = {
+    destination() {
+      if (dead || !mesh || busy) return null;
+      const p = G().st.pos;
+      if (seat || job) {
+        const out = []; api.near(p.x, p.z, out);
+        return out.length ? { x: p.x, z: p.z, r: 1, label: out[0].label } : null;
+      }
+      // Approach from the guest side, clear of the counter and the other diners.
+      let best, distance = Infinity;
+      for (const s of stalls) {
+        const [x, , z] = W(s, SEAT[MINE], 0, ZS + .55), d = hypot(p.x - x, p.z - z);
+        if (d >= distance) continue;
+        best = { x, z, s }; distance = d;
+      }
+      const { x, z, s } = best, f = R.FOODS[s.kind];
+      return { x, z, r: 1.25, label: R.foodOpen(K.hour()) ? L('따뜻한 자리에 앉기: {name} {n}원', { name: L(f.name), n: won(f.won) }) : L('먹자골목은 9시부터 23시까지') };
+    },
     get stalls() { return stalls; }, get mesh() { return mesh; }, get state() { return { seat, meal, job }; }, hand: H, sit: i => sit(stalls[i]), order: i => seat && order(seat.s, i), bite, help, flip,
     near(x, z, out) {
       if (!mesh || dead) return;
@@ -198,4 +215,5 @@ export function create(K) {
     },
     dispose() { dead = true; roof.clear(); lampsOn(false); seat?.c.end(); job?.c.end(); unblock?.(); folk.clear(); talk.clear(); K.clear(); tex.dispose(); },
   };
+  return api;
 }

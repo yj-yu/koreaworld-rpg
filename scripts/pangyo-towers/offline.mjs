@@ -42,7 +42,22 @@ const x0 = 10300, z0 = 17400, n = 241, cell = 10, h = new Int16Array(n * n);
 for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
   h[j * n + i] = Math.round(ground(x0 + cell * i, z0 + cell * j) * 10);
 }
+
+// The second and third valleys share 10 m samples of the fitted ground.
+// Keep alternate rows and columns including the two cut-and-fill reference
+// points at x = 9050 and 10050, z = 17050. The grades stay at 10 m.
+function terraces() {
+  const grid = JSON.parse(readFileSync(new URL('../pangyo2/ground.json', import.meta.url)));
+  grid.H = grid.dm.map(y => y / 10);
+  // The square fades to the old surface from z = 17970 to 18270.
+  // Extend the clamped rows to the north, outside the requested tiles.
+  const x0 = 8710, z0 = 16030, n = 113, cell = 20, h = new Int16Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    h[j * n + i] = Math.round(nearest(grid, x0 + i * cell, z0 + j * cell)[0] * 10);
+  }
+  return { x0, z0, n, cell, name: 'Pangyo terraces', h };
+}
 const file = 'public/data/pangyo.bin';
-const buf = encodeDemPatches([{ x0, z0, n, cell, name: 'Pangyo', h }]);
+const buf = encodeDemPatches([{ x0, z0, n, cell, name: 'Pangyo', h }, terraces()]);
 writeFileSync(file, new Uint8Array(buf));
 console.log(file, buf.byteLength, 'bytes');

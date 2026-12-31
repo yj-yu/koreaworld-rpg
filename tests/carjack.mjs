@@ -239,7 +239,24 @@ game.loose = { load: {} }; advance(4);
 assert.ok(cj.f() && !cj.nearCar && !pending.length && st.mode === 'walk' && !st.seat, 'full arms open no car door');
 game.loose = null; game.interact = { current: { kind: 'meet' } }; advance(4);
 assert.equal(cj.nearCar, null, 'the person met on the street comes before the car');
-game.interact = null; advance(4);
+// F must perform the activity actually shown on the phone/HUD rather
+// than taking a car parked alongside its start or a follow-up waypoint.
+st.activityTrip = { id: 'icefish' };
+game.interact.current = { kind: 'visit' };
+advance(4);
+assert.ok(cj.nearCar, 'a pending trip alone does not hide the car');
+st.activityTrip.preparing = () => true;
+assert.ok(!cj.nearCar, 'arriving before the first prompt must not open a car door');
+st.activityTrip.preparing = () => false;
+assert.ok(cj.nearCar, 'stepping away returns control to the street');
+game.interact.current.activity = true;
+assert.ok(!cj.nearCar, 'the selected activity wins even between car scans');
+game.interact.open = true;
+assert.ok(cj.nearCar, 'the city panel is no longer offering the action');
+game.interact.open = false;
+advance(4);
+assert.ok(!cj.nearCar && !cj.busy && !pending.length);
+game.interact = null; st.activityTrip = null; advance(4);
 assert.ok(cj.nearCar, 'the car is offered again');
 const late = await start();
 advance(5);

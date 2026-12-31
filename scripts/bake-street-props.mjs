@@ -34,9 +34,15 @@ if (isMainThread) {
     const w = new Worker(new URL(import.meta.url), { workerData: { tz0: b[0], tz1: b.at(-1) } });
     w.on('message', res); w.on('error', rej); w.on('exit', c => c && rej(new Error('worker exit ' + c)));
   })))).flat();
+  // Test rounded placements, including cached --rows. The ordinary
+  // spot test predates sign widths, fitted windows and the low limit.
+  // Keep every other slot and the placement order unchanged.
+  const { blockedStores } = await import('./clear-convenience-fronts.mjs');
+  const stores = rows.filter(r => r[0] === 18).map(r => bakeRow(18, r.slice(1)));
+  const blocked = stores.length ? await blockedStores(stores) : new Set();
   if (si >= 0) fs.writeFileSync(argv[si + 1], JSON.stringify(rows));
   for (const s of SLOTS) {
-    const mine = rows.filter(r => r[0] == s).map(r => r.slice(1));
+    const mine = (s === 18 ? stores.filter(r => !blocked.has(r)) : rows.filter(r => r[0] == s)).map(r => r.slice(1));
     if (s === 4 && fs.existsSync(path.join(ROOT,'public/models/heroes/bok-head-office.glb'))) {
       const { bokCanopy } = await import('./lib/bok-canopy.mjs');
       const duplicate = bokCanopy(mine.map(row => bakeRow(s,row)));

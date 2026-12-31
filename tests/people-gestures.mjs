@@ -130,6 +130,56 @@ for (const p of people) {
     for (const m of kit.worn.meshes) { const a = m.geometry.attributes; for (const k of ['position', 'normal']) assert.ok(a[k].array.every(Number.isFinite), `${name}: broken ${k}`); assert.ok(m.geometry.index.count / 3 < 16000 || name === 'beard-full', `${name}: ${m.geometry.index.count / 3} triangles`); const w = a.skinWeight.array; for (let i = 0; i < w.length; i += 4) assert.ok(Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 255) <= 2, `${name}: loose point`); } }
   kit.wear([{ name: 'beanie' }, { name: 'glasses-round' }, { name: 'mask' }, { name: 'scarf' }, { name: 'backpack' }]); assert.equal(kit.worn.meshes.length, 2, 'five things must share one draw, plus one for the lenses'); kit.dispose(); assert.equal(p.group.children.length, children); assert.deepEqual(hair.geometry.attributes.position.array, before, 'taking a hat off must give the hair back');
 }
+// The lower heel clears the ground throughout the fall. Check the
+// elbows when lying flat and the wrists as the palms take the weight.
+for (const [i, p] of people.entries()) {
+  const poser = actors[i], size = p.marks.size || 1;
+  for (let n = 4; n <= 92; n++) {
+    poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', n / 60, { off: Math.max(0, n / 60 - 1) })]);
+    const low = joint => Math.min(where(p, joint + '.L')[1], where(p, joint + '.R')[1]);
+    if (n <= 60) assert.ok(low('Foot') > .04 * size, `${p.name} heel through floor at ${n}`);
+    if (n === 60) assert.ok(low('LowerArm') > .03 * size, `${p.name} leaning through the ground`);
+    // Just before pushing off, both palms must be within reach of the
+    // ground. A single fingertip close to the floor is not enough.
+    if (n === 83) for (const side of ['L', 'R']) {
+      assert.ok(where(p, 'Wrist.' + side)[1] < .067 * size, p.name + ' does not plant the ' + side + ' palm');
+      const tip = where(p, 'Middle3.' + side)[1];
+      assert.ok(tip > 0 && tip < .075 * size, p.name + ' does not open the ' + side + ' hand');
+    }
+    if (n > 60) assert.ok(low('Wrist') > .02 * size, `${p.name} palm through floor at ${n}`);
+  }
+}
+// Getting lifted onto a stretcher must not play the rise beneath a
+// second full-body tilt. Distant walkers use no key, close actors share it.
+for (const [i, p] of people.entries()) for (const key of [undefined, 'down']) {
+  const acts = createActor(), poser = actors[i];
+  const frame = dt => {
+    const list = acts.step(dt);
+    assert.equal(list.length, 1, 'only one pose controls the back');
+    poser.apply({ clip: 'stand', phase: .3 }, list);
+    const head = where(p, 'Head')[1], feet = where(p, 'Foot.L')[1];
+    assert.ok(head > .08 && head < .45 && feet > 0 && feet < .25, `${p.name} changed support at ${head}, ${feet}`);
+    return where(p, 'Wrist.R');
+  };
+  acts.start('knocked_down', { key });
+  let last = frame(1.4);
+  acts.stop('knocked_down'); acts.start('on_stretcher', { key });
+  for (let n = 0; n < 65; n++) {
+    const wrist = frame(1 / 60);
+    assert.ok(dist(wrist, last) < .065, `${p.name} arm jumps on the stretcher`);
+    last = wrist;
+  }
+  // A cancelled transfer can be resumed in either direction.
+  for (const [name, frames] of [['knocked_down', 12], ['on_stretcher', 8], ['knocked_down', 50]]) {
+    acts.stop(name === 'knocked_down' ? 'on_stretcher' : 'knocked_down');
+    acts.start(name, { key });
+    for (let n = 0; n < frames; n++) {
+      const wrist = frame(1 / 60);
+      assert.ok(dist(wrist, last) < .065, `${p.name} arm jumps on release by ${dist(wrist, last)}`);
+      last = wrist;
+    }
+  }
+}
 // the rise from the ground: the feet stay on it, and the back comes up before the knees do, or a coat turns over like a bucket
 for (const [i, p] of people.entries()) {
   const poser = actors[i], pose = off => { poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', 3, off == null ? { w: 0 } : { off })]); const y = n => where(p, n)[1]; return { foot: Math.max(y('Foot.L'), y('Foot.R')), low: Math.min(y('Foot.L'), y('Foot.R')), knee: y('LowerLeg.L') - y('UpperLeg.L'), chest: y('Chest') }; }, up = pose(null);

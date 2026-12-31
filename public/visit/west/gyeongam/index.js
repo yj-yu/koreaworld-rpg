@@ -52,6 +52,7 @@ export function create(K) {
     boards: BOARDS, shadow: false, centre: [K.place.x, K.place.z], ready: () => wall(80, -1) < 3 && wall(200, -1) < 3,
     build(c) { spots = c.spots = build(c, wall); }, slow(c) { strollers(c); if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null; },
     step(c, dt) { clock += dt; cook(c, dt); const m = balance(dt); if (m) best = m; for (const q of c.people.list) if (q.wait > 0 && (q.wait -= dt) <= 0) stroll(c, q); },
+    target() { return sweet?.part === 'done' ? spots.story : spots.guest; },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c;
       if (sweet && sweet.part !== 'done') acts.offer(out, x, z, 'next', spots.guest, '🍬', { melt: '소다 넣기', foam: '부풀어 오르는 중', cool: '누름판으로 누르기', flat: '별 모양 찍기' }[sweet.part], () => next(c), { r: 2 });

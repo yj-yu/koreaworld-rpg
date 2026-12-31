@@ -1,5 +1,5 @@
 // Flush curtain walls, roof pergolas and roofs of the offices of this area.
-import { offset, plant, GLASS, GLOW } from '../../site.mjs';
+import { offset, plant, roofSurface, GLASS, GLOW } from '../../site.mjs';
 import { roof, shrink } from '../../../lib/district/offices.mjs';
 
 export const high = (a, ring, top) => top - a.groundSpan(ring)[1];
@@ -23,6 +23,9 @@ export function clear(a, e, { s0 = 0, s1 = e.len, y0, floors, h, bay = 1.5, glas
 export function beam(a, from, to, y, w, h, hex) {
   const [p, q] = [a.at(from), a.at(to)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l, Y = a.up(y);
   const at = (t, s, u) => [p[0] + dx * l * t - dz * s * w / 2, Y + u, p[1] + dz * l * t + dx * s * w / 2];
+  // Leave the openings between the slats clear all the way to the terrace.
+  const plan = [at(0, -1, h), at(1, -1, h), at(1, 1, h), at(0, 1, h)].map(([x, , z]) => [x, z]);
+  roofSurface(a.b, offset(plan, -.01), Y, Y + h);
   for (const [u, n] of [[h, 1], [0, -1]]) a.b.pushQuad(0, at(0, -1, u), at(1, -1, u), at(1, 1, u), at(0, 1, u), hex, [0, n, 0]);
   for (const s of [-1, 1]) a.b.pushQuad(0, at(0, s, 0), at(1, s, 0), at(1, s, h), at(0, s, h), hex, [-dz * s, 0, dx * s]);
 }

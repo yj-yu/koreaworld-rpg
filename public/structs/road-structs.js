@@ -715,6 +715,8 @@ export function mk(I, b, h) {
   f.fit=({buildings,tx,tz},veto)=>{
     lowerShops({buildings,tx,tz});
     nearby=undefined; treeX=tx*500; treeZ=tz*500;
+    // Only Seoul tiles with shop data and current authored wall protection.
+    f.floors = houses.floorFit(I.tables, tx, tz);
     // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
     I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
     // They stand on one building each (2 m), so they go before the wider circles of the older list.

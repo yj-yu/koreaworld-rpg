@@ -13,12 +13,12 @@ import { createMist } from './mist.js';
 import { weld } from '../../weld.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
-import { visitor } from '../../../lib/visitor.js';
 import { dateOf } from '../when.js';
 import { sound } from '../sound.js';
 import { doorsOf, isOpen, porch, facts, desks } from './house.js';
 import { serviceClock } from '../../../metro/metro-clock.js';
 import { hold } from '../../../online/gear.js';
+import { visitor } from '../../../lib/visitor.js';
 
 const BOARD = 0, RACK = 1, SKI = 2, POLE = 4, DECK = 6, POST = 7, POSTS = 14, WIRE = POST + POSTS, WIRES = 28, CHAIR = WIRE + WIRES, CHAIRS = 12, CABIN = CHAIR + CHAIRS, CABINS = 6, FARS = CABIN + CABINS, FARN = 44, MAST = FARS + FARN, MASTS = 12, HEAD = MAST + MASTS, HEADS = 16, GUN = HEAD + HEADS, GUNS = 4, NET = GUN + GUNS, NETS = 14, STATION = NET + NETS, STATIONS = 3, GROOM = STATION + STATIONS, GROOMS = 2, PEOPLE = GROOM + GROOMS, PORCH = PEOPLE + SLOTS * BONES, WIDE = 46;
 const { sin, cos, PI, hypot, atan2, min, max, floor, round, abs } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'], STOP = ['KeyS', 'ArrowDown'], SEAT = .46;
@@ -34,6 +34,7 @@ const turn = S => { if (!open || open !== S && !open.ride && !open.glide && !ope
 export async function create(K, id = R.HOME) {
   const { G } = K, D = await fetch(new URL(`data/ski/${id}.json`, document.baseURI), { signal: K.signal }).then(r => { if (!r.ok) throw new Error('ski ' + r.status); return r.json(); });
   const { runs, lifts } = R.layout(D), at = K.xz(...(D.base || [R.LAT, R.LON])), name = D.name || '', doors = doorsOf(id, K.xz), COUNT = PORCH + doors.length, spot = {}, q = {}, w = {};
+  const low = lifts.map(l => l.line.at(0, {})).sort((a, b) => hypot(a.x - at[0], a.z - at[1]) - hypot(b.x - at[0], b.z - at[1]))[0];
   // packed snow round both stations of every lift (the radius is an estimate)
   const pads = lifts.flatMap(l => [l.line.at(0, {}), l.line.at(l.line.length, {})].map((e, i) => [e.x + e.u * (i ? 6 : -6), e.z + e.v * (i ? 6 : -6), 30]));
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), gauge = l => l.gauge;
@@ -68,11 +69,12 @@ export async function create(K, id = R.HOME) {
     const c = l.line.at(s, w), g = gauge(l) - side, e = R.seatAt(l.rule, seat); o.x = c.x + c.v * g + c.u * e.along; o.z = c.z - c.u * g + c.v * e.along; o.y = ropeY(l, s) - l.rule.hang - (l.kind === 'gondola' ? -.1 : SEAT); o.yaw = l.dir + e.turn;
   }
   const S = createSite(K, {
+    choice: '장비와 리프트권 선택', keepOffer: true,
     at, r: 70, get seen() { return turn(S) ? (D.reach || 2600) + 2600 : -1; }, phase: S => (R.inSeason(S.day, id) ? 1 : 0),
     *build(S, T) {
       season = R.inSeason(S.day, id); y0 = S.ground(...at);
       // on the snow before the ski house: beside the lower station of the lift that starts nearest to it
-      const low = lifts.map(l => l.line.at(0, {})).sort((a, b) => hypot(a.x - at[0], a.z - at[1]) - hypot(b.x - at[0], b.z - at[1]))[0], face = atan2(low.u, low.v);
+      const face = atan2(low.u, low.v);
       const put = (k, f, side, r) => { const p = S.clear(low.x - low.u * f + low.v * side, low.z - low.v * f - low.u * side, r, 50); spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; }; put('board', 16, -9, 1.6); put('rack', 20, 6, 2.4); yield;
       for (let i = 0; i < POSTS; i++) pylon(T, POST + i, R.GAUGE); for (let i = 0; i < WIRES; i++) rope(T, WIRE + i); yield;
       for (let i = 0; i < CHAIRS; i++) chair(T, CHAIR + i, R.LIFT.chair_lift.hang); yield; const cars = lifts.some(l => l.kind === 'gondola') ? CABINS : 0; for (let i = 0; i < cars; i++) cabin(T, CABIN + i, R.LIFT.gondola.hang); for (let i = 0; i < FARN; i++) chairFar(T, FARS + i, R.LIFT.chair_lift.hang); yield;
@@ -103,13 +105,11 @@ export async function create(K, id = R.HOME) {
     offers(S, offer) {
       const p = S.P, b = spot.board, r = spot.rack, k = K.kept, mine = k.gear?.n === S.day.n ? k.gear.k : '';
       if (glide) {
-        if (canStop()) {
-          const current = glide;
-          offer(p.x, p.z, 1.5, '🧦', mine === 'ski' ? '스키 벗기' : '보드 벗기', () => {
-            if (glide === current && canStop()) S.ride?.stop();
-          });
-          board1(offer, p);
-        }
+        if (!stopped()) return;
+        // A zero-distance dismount used to hide boarding from the single E/tap prompt.
+        if (k.pass > R.clock(S.day) && R.session(S.day, id) && !storm()) board1(offer, p);
+        const me = glide;
+        offer(p.x, p.z, 1.5, '🧦', me.kind === 'ski' ? '스키 벗기' : '보드 벗기', () => { if (glide === me && stopped()) S.ride?.stop(); });
         return;
       }
       if (lift) return;
@@ -133,16 +133,20 @@ export async function create(K, id = R.HOME) {
     leave() { release?.(); release = null; mates.clear(); seats.clear(); skiers?.mesh.dispose(); slopes?.dispose(); slopes = crowd = skiers = side = mist = null; glide = bindings = lift = near = bones = null; },
   });
   /** the lower station of a lift within reach */
+  const stopped = () => glide && glide.v < 1.5 && !glide.air;
   function board1(offer, p) {
-    const from = glide;
+    let dist = 14, next;
     for (const l of lifts) {
-      const a = l.line.at(0, q);
-      if (hypot(a.x - p.x, a.z - p.z) < 14) offer(a.x, a.z, 14, l.kind === 'gondola' ? '🚠' : '🚡',
-        l.kind === 'gondola' ? '{name} 타기' : '{name} 리프트 타기', () => { if (from === glide) ride(l); }, { name: l.name || '' });
+      const a = l.line.at(0, q), d = hypot(a.x - p.x, a.z - p.z);
+      if (d < dist) { next = l; dist = d; }
     }
+    if (!next) return;
+    const { x, z } = next.line.at(0, q), me = glide;
+    offer(x, z, 14, next.kind === 'gondola' ? '🚠' : '🚡', next.kind === 'gondola' ? '{name} 타기' : '{name} 리프트 타기', () => {
+      if (me === glide && (me || K.onFoot())) ride(next);
+    }, { name: next.name || '' }, me ? -3 : -2);
   }
   const validRental = gear => S.on && season && gear && gear === K.kept.gear && gear.n === S.day.n;
-  const canStop = () => glide && glide.v < 1.5 && !glide.air;
   const onSnow = p => season && !!slopes && (slopes.at(p.x, p.z) > .3 || runs.some(r => !r.bare && r.line.near(p.x, p.z).d < 30) || pads.some(c => hypot(c[0] - p.x, c[1] - p.z) < c[2] + 30));
 
   // ---- the ski house and its desks (house.js; the room itself: interact/rooms/ski.js)
@@ -151,6 +155,49 @@ export async function create(K, id = R.HOME) {
     if (!season) return about(); if (!isOpen(S.day.h, R.hours(id))) return K.say('🚪 스키하우스는 첫 리프트 한 시간 전에 열고 마지막 리프트 뒤에 닫습니다. 주간 {a}~{b}, 야간 {c}~{d}', R.hoursSaid(id));
     G().interact?.run?.({ kind: 'shop', sk: 'skihouse', cat: 0, icon: '🎿', name: K.L('{name} 스키하우스', { name }), x: d.x, z: d.z, nx: d.nx, nz: d.nz, ski: facts(price(), R.hoursSaid(id), R, runs, lifts), desks: use });
   }
+
+  // An app pin can be inside the station. Look only round its lower snow pad,
+  // on selection, never in the frame loop. Recheck that patch while paying.
+  const storm = () => G().weather?.mode === 'storm';
+  const warn = () => K.say('🎿 {name}: 강풍이 잦아들면 시작할 수 있습니다', { name });
+  const snow = (x, z) => slopes?.at(x, z) > .3 && Number.isFinite(high(x, z)) && S.free(x, z);
+  // Leave room for the first push, especially beside the wall of a station.
+  const safe = ({ x, z, yaw }) => snow(x, z) && snow(x + sin(yaw) * 2.5, z + cos(yaw) * 2.5);
+  function startPoint() {
+    const { x, z, u, v } = low, dx = x - S.P.x, dz = z - S.P.z;
+    if (G().streamer?.collider?.warmAt?.(x, z, 1) === false) return;
+    // Try the arrival side first. Stay in boarding range where possible,
+    // including stations where an actual building occupies the inner 12 m.
+    const face = hypot(dx, dz) > 1 ? atan2(dx, dz) : atan2(u, v);
+    for (const d of [7, 11, 13.5, 18, 22]) for (let i = 0; i < 12; i++) {
+      const a = face + i * PI / 6;
+      const p = { x: x - sin(a) * d, z: z - cos(a) * d, yaw: a + PI };
+      if (safe(p)) return p;
+    }
+  }
+  S.direct?.(offer => {
+    if (!season || !R.session(S.day, id) || storm()) return offer('🎿', '스키장 안내 보기', () => storm() ? warn() : about());
+    const current = visitor(K), trip = G().st.activityTrip, day = S.day.n, cost = price(), k = K.kept;
+    const rental = k.gear, mine = rental?.n === day ? rental.k : '';
+    const ready = () => current() && k === K.kept && S.quick() && trip === G().st.activityTrip &&
+      S.day.n === day && (!mine || validRental(rental)) && R.session(S.day, id) && !storm();
+    async function start(kind) {
+      if (!ready()) return;
+      const p = startPoint();
+      if (!p) return K.say('🎿 {name}: 안전하게 장비를 신을 눈밭이 없어 지금은 시작할 수 없습니다', { name });
+      const valid = () => ready() && safe(p);
+      if (kind === 'pass') return price().pass === cost.pass && pass(valid);
+      if (!mine && (price().rent !== cost.rent || !await rent(kind, valid, true))) return;
+      if (valid() && k.gear?.n === day && k.gear.k === kind) wear(kind, false, p);
+    }
+    if (mine) offer(mine === 'ski' ? '🎿' : '🏂', mine === 'ski' ? '스키 신기' : '보드 신기', () => start(mine));
+    else {
+      const costShown = { won: cost.rent.toLocaleString('en-US') };
+      offer('🎿', '스키 빌리기 ({won}원)', () => start('ski'), costShown);
+      offer('🏂', '스노보드 빌리기 ({won}원)', () => start('board'), costShown);
+    }
+    if (!(k.pass > R.clock(S.day))) offer('🎫', '리프트권 사기 (4시간 {won}원)', () => start('pass'), { won: cost.pass.toLocaleString('en-US') });
+  });
 
   // ---- money
   function about() {
@@ -184,9 +231,9 @@ export async function create(K, id = R.HOME) {
       K.kept.pass = R.clock(S.day) + R.PASS_HOURS; K.save(); sound('chae', .3); K.say('🎫 리프트권을 샀습니다. 지금부터 4시간 동안 탈 수 있습니다');
     });
   }
-  function rent(k, at = outside(spot.rack, 2.8)) {
+  function rent(k, at = outside(spot.rack, 2.8), silent = false) {
     return purchase('rent', at, () => isOpen(S.day.h, R.hours(id)) && K.kept.gear?.n !== S.day.n, () => {
-      K.kept.gear = { k, n: S.day.n }; K.save(); sound('chae', .3); K.say(k === 'ski' ? '🎿 스키와 폴을 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요' : '🏂 스노보드를 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요');
+      K.kept.gear = { k, n: S.day.n }; K.save(); sound('chae', .3); if (!silent) K.say(k === 'ski' ? '🎿 스키와 폴을 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요' : '🏂 스노보드를 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요');
     });
   }
   function back() { K.kept.gear = null; K.save(); K.say('↩️ 장비를 반납했습니다'); }
@@ -194,8 +241,8 @@ export async function create(K, id = R.HOME) {
   // ---- down the hill
   /** something else moved the player (a jump on the map, a taxi, a quest): the ride lets go instead of pulling them back */
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 40; };
-  function wear(kind, silent) {
-    const st = G().st, g = R.createGlide(kind, st.pos.x, st.pos.z, st.yaw, high), gear = { is: kind === 'ski' ? 'ski' : 'snowboard', lean: 0, tuck: 0, plough: 0, air: 0, down: 0 }; let falls = 0;
+  function wear(kind, silent, start) {
+    const st = G().st, p = start || st.pos, g = R.createGlide(kind, p.x, p.z, start?.yaw ?? st.yaw, high), gear = { is: kind === 'ski' ? 'ski' : 'snowboard', lean: 0, tuck: 0, plough: 0, air: 0, down: 0 }; let falls = 0;
     const fit = createBindings(K.THREE, kind === 'board'), arg = {}, place = () => fit.place(Object.assign(arg, gear), g.pitch, G().getPerson?.()?.getObjectByName?.('seoul-quaternius-avatar')?.scale?.y);
     const suit = { id: 'snow-' + kind, from: g, dress(p) {
       delete p.trim; p.acc = {};
@@ -214,9 +261,15 @@ export async function create(K, id = R.HOME) {
         if (g.spray > .45 && (swish -= dt) < 0) { swish = .5; sound('slosh', .12 + .2 * g.spray); }
         return true;
       },
-      leave() { if (bindings === fit) glide = bindings = null; if (st.costume === suit) st.costume = null; if (!silent || g.far > 30) told(g); },
+      leave(o, interrupted) {
+        if (bindings === fit) glide = bindings = null;
+        if (st.costume === suit) st.costume = null;
+        if (!interrupted && (!silent || g.far > 30)) told(g);
+      },
     });
-    if (!r) return; glide = g; bindings = fit; place(); st.costume ||= suit; look = 0; lastRun = null;
+    if (!r) return;
+    if (start) { st.pos.set(g.x, g.y, g.z); st.yaw = g.yaw; Object.assign(r.o, start, { y: g.y }); }
+    glide = g; bindings = fit; place(); st.costume ||= suit; look = 0; lastRun = null;
     if (!silent && !K.kept.told) { K.kept.told = 1; K.save(); K.say(S.touch ? '🎿 스틱을 좌우로 기울여 돌고, 앞으로 밀면 웅크려 빨라지고, 뒤로 당기면 멈춥니다' : '🎿 A와 D로 돌고, W로 웅크려 빨라지고, S로 멈춥니다. 멈춘 뒤 E로 벗습니다'); }
   }
   function told(g) {
@@ -342,14 +395,16 @@ export async function create(K, id = R.HOME) {
   }
   function ride(l) {
     // A skier can pick up speed or pass the station while a prompt is visible.
-    if (!S.on || lift || (glide && !canStop())) return;
+    if (!S.on || lift || (glide && !stopped())) return;
     const start = l.line.at(0, q);
     if (hypot(S.P.x - start.x, S.P.z - start.z) >= 14) return;
-    const rental = K.kept.gear, current = visitor(K);
+    const rental = K.kept.gear;
+    if (storm()) return warn();
     const d = S.day, k = K.kept; if (!R.session(d, id)) return K.say('🚡 리프트가 쉬는 시간입니다. 주간 {a}~{b}, 야간 {c}~{d}', R.hoursSaid(id));
     if (!(k.pass > R.clock(d))) return K.say(doors.length ? '🎫 리프트권이 없습니다. 스키하우스 매표소에서 사세요' : '🎫 리프트권이 없습니다. 스키하우스 앞 안내판에서 사세요');
     place(S.P); const kind = glide ? glide.kind : k.gear?.n === d.n ? k.gear.k : ''; if (glide) { const r = S.ride; glide = null; r.stop(); }
     // the next chair that comes through the station
+    const current = visitor(K);
     const m = Math.ceil(-clockL * l.rule.v / l.rule.gap), me = { l, s: 0, m, kind, side: 0 }, L = l.line.length, taken = first => crew(l, m).filter(a => !first || a.first).map(a => a.seat), gear = me.gear = { is: l.kind === 'gondola' ? 'gondola' : 'chair', seat: 0 }, sat = crowd ? crowd.people.filter(a => a.st === 'ride' && a.m === m && a.at.l === l).map(a => a.seat) : [], all = [...taken(), ...sat]; near = l;
     // next to those who sit there already; on a full chair one of the crowd makes room, never another player
     gear.seat = R.freeSeat(l.rule, all.length < l.rule.seats ? all : taken()); me.side = R.seatAt(l.rule, gear.seat).side;
@@ -362,8 +417,8 @@ export async function create(K, id = R.HOME) {
         if (mates.size && taken(true).includes(gear.seat)) gear.seat = R.freeSeat(l.rule, taken(), gear.seat);
         me.side += (R.seatAt(l.rule, gear.seat).side - me.side) * min(1, dt * 3); sit(l, me.s, gear.seat, o, me.side); return true;
       },
-      leave(o) {
-        if (lift === me) lift = null; if (me.s < L - 1) return;          // taken down on the way: stays where they hang
+      leave(o, interrupted) {
+        if (lift === me) lift = null; if (interrupted || me.s < L - 1) return;          // taken down on the way: stays where they hang
         // out of the station house, which the map draws as a building: the nearest open ground beyond it
         const c = l.line.at(L, w), st = G().st, [x, z] = S.clear(c.x + c.u * 12, c.z + c.v * 12, 1.2, 45);
         st.pos.set(x, high(x, z), z); st.yaw = l.dir; const names = [...new Set(runs.filter(r => r.name && !r.closed && hypot(r.pts[0] - x, r.pts[1] - z) < 160).map(r => r.trail || r.name))];
@@ -371,7 +426,7 @@ export async function create(K, id = R.HOME) {
         // Wait for the seat to clear, but never start a new run for a different
         // visitor, with a replaced rental, or after a jump away from the summit.
         if (me.kind) setTimeout(() => {
-          if (current() && validRental(rental) && !S.ride && !glide &&
+          if (current() && validRental(rental) && K.onFoot() && !S.ride && !glide &&
               hypot(st.pos.x - x, st.pos.z - z) < 2) wear(me.kind, true);
         }, 0);
       },

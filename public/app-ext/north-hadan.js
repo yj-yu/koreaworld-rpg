@@ -139,6 +139,20 @@ function glassRow(k,lit,i,x,y,z,w,h,art,shade=0x99a2a3){
   front(x,y,z,w,h,c,art,.71);
 }
 
+// Only the five visible faces of a projection. Its sixth face is
+// embedded in a solid wall or sealed behind the window surround.
+function attached(k,x,y,z,w,h,d,tone,art){
+  const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2;
+  const front=z+d/2,back=z-d/2;
+  const A=[l,b,front],B=[r,b,front],C=[r,t,front],D=[l,t,front];
+  const E=[l,b,back],F=[r,b,back],G=[r,t,back],H=[l,t,back];
+  k.face(A,B,C,D,tone,art,.88);
+  k.face(B,F,G,C,tone,art,.88);
+  k.face(E,A,D,H,tone,art,.88);
+  k.face(D,C,G,H,tone);
+  k.face(E,F,B,A,tone);
+}
+
 // Long middle block. Recess the balcony doors and project the two
 // stairwells to the face of the rails, as in the view from Dandong.
 function* terraces(k,lit,site,solid,wash){
@@ -191,15 +205,15 @@ function* terraces(k,lit,site,solid,wash){
           front(u,f+1.31,.026,2.598,2.251,iron);
           glassRow(k,lit,2*t+i+1,u,f+1.31,.041,2.518,2.123,art,0xa5a6a5);
           if(s===1){
-            box(u-i*1.13,f+1.33,.076,.068,2.12,.121,silver);
-            box(u,f+1.976,.059,2.551,.073,.082,silver);
+            attached(k,u-i*1.13,f+1.33,.076,.068,2.12,.121,silver);
+            attached(k,u,f+1.976,.059,2.551,.073,.082,silver);
           }
         }
         if(s===1&&n===2&&j===3){
           // The resident stands behind the low wall, on the balcony slab.
           box(x,f+.333,v-.053,9.176,.675,.127,color,strips);
           box(x,f-.017,.499,9.175,.15,.94,down,concrete);
-        }else box(x,f+.333,v*.5,9.176,.675,v+.021,color,strips);
+        }else attached(k,x,f+.333,v*.5,9.176,.675,v+.021,color,strips);
         if(bal){
           front(x,f+.853,v+.006,9.138,.406,j===7?white:iron,balustrade);
           if(s===1)box(x,f+1.065,v+.01,9.157,.058,.074,j===7?limestone:iron);
@@ -654,6 +668,69 @@ function bushes(k,ground){
   return start;
 }
 
+// The river view shows the sunlit maize inside the railing and
+// luggage on lower floors. Keep the front edge clear of the ironwork.
+function luggage(k){
+  const [cx,cy,cz]=blocks[0],z=cz+6.78+.734;
+  for(const [x,j,tone]of [[-17.705,5,0x506780],[4.203,4,0x898372]]){
+    const u=cx+x,y=cy+j*2.89+.672;
+    k.box(u,y+.196,z,.738,.392,.452,tone,strips,.69);
+    k.box(u,y+.396,z,.714,.045,.421,tone,render);
+    k.box(u,y+.434,z,.222,.038,.054,iron);
+    for(const s of sides){
+      const a=u+s*.227;
+      k.front(a,y+.205,z+.228,.038,.409,0xcdb896);
+      k.box(a,y+.414,z,.038,.014,.416,0xcdb896);
+    }
+    k.box(u+.64,y+.145,z,.469,.29,.404,0xb9a284,joints);
+    k.front(u+.64,y+.144,z+.205,.089,.272,cream);
+  }
+}
+
+function* maize(k){
+  const [cx,cy,cz]=blocks[0],x=cx+17.88,y=cy+7*2.89+.671,z=cz+6.78+.794;
+  const colour=[0xf7be55,0xffdf82,0xe79839,0xffe09d,0xc6862d];
+  function ear(u,h,v,n){
+    const tilt=.106*sin(n*2.87),yaw=.623*cos(n*4.52)+(n%2?PI:0);
+    const c=cos(yaw),s=sin(yaw),r=.055+.008*sin(5*n);
+    function at(d,a,b){
+      return [u+d*c-b*s,h+a+tilt*d,v+d*s+b*c];
+    }
+    function ring(i,tip){
+      const a=(i+.316*n)*PI*.4;
+      const size=tip?r*.81:r;
+      return at(tip?.079:-.139,size*sin(a),size*cos(a));
+    }
+    const tip=at(.169+.014*sin(n*8.7),.011,0);
+    for(let i=0;i<5;i++){
+      const a=ring(i,true),b=ring(i+1,true);
+      k.face(ring(i,false),a,b,ring(i+1,false),colour[n%5],strips,.83);
+      k.face(a,tip,b,null,colour[n%5],joints,.92);
+    }
+    for(let j=1;j<4;j++)k.face(ring(0,false),ring(j,false),ring(j+1,false),null,0xefd299);
+    if(n%3!==1){
+      const a=ring(1,false),b=ring(2,false),d=at(-.215,.065,.029);
+      k.face(a,d,b,null,0xead1a2,null,.79);
+      k.face(b,d,at(-.182,.111,.061),null,0xe0b777);
+    }
+  }
+  k.box(x,y+.013,z,2.087,.026,.472,0x978363,render);
+  for(const s of sides)k.box(x+s*1.022,y+.048,z,.039,.057,.46,0xc6a271);
+  // Shape the rear of the heap behind the individual cobs.
+  for(const [j,w] of [1.753,1.29,.827].entries()){
+    k.box(x,y+.075+.08*j,z-.086,w,.096,.176,0xc88d37,strips,.71);
+  }
+  let n=0;
+  for(const [j,total] of [6,5,4,2].entries()){
+    for(let i=0;i<total;i++){
+      const u=x+(i-(total-1)*.5)*.291+.022*sin(3*n)+.065*cos(j*4.7);
+      const v=z+.074+.031*cos(2.27*n)-.009*j;
+      ear(u,y+.078+.084*j+(j?.013:.003)*sin(4*n),v,n++);
+    }
+    yield;
+  }
+}
+
 // Hang folded cloth on the top gallery. The top edge sits over the
 // metal cap and the length of the free edge varies between pieces.
 function* laundry(k){
@@ -807,7 +884,7 @@ export function createScenery({T,scene,collider,terrain,sites:[origin]}){
   const {x,y,z,angle}=origin,c=cos(angle*degree),s=sin(angle*degree);
   const world=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
   const list=[],lit=[],stairs=[],lights=[],wash=[];
-  let mesh,resident,job,illuminate,winter,foliage,linenStart,readSeason,day,gone=false;
+  let mesh,resident,job,illuminate,winter,autumn,foliage,linenStart,maizeStart,readSeason,day,gone=false;
   const surface={x0:x-27,z0:z-114,x1:x+54,z1:z+58,
     floor(px,pz){
       if(!mesh)return;
@@ -836,9 +913,12 @@ export function createScenery({T,scene,collider,terrain,sites:[origin]}){
     yield* landings(kit,ground,stairs);
     const align=yield* pavement(kit,ground,world);
     yield* walk(kit,ground,solid,lights);
+    luggage(kit);
     const firstLeaf=bushes(kit,ground);
     const towels=kit.count;
     yield* laundry(kit);
+    const harvest=kit.count;
+    yield* maize(kit);
     const finish=yield* tenant(T,workshop(T,height,blank));
     const map=yield* paint(T);
     resident=finish(map);
@@ -855,6 +935,7 @@ export function createScenery({T,scene,collider,terrain,sites:[origin]}){
     const {index}=mesh.geometry;
     foliage=index.array.indexOf(firstLeaf);
     linenStart=index.array.indexOf(towels);
+    maizeStart=index.array.indexOf(harvest);
     mesh.position.set(x,y,z);
     mesh.name='KP Hadan riverfront';
     mesh.rotation.y=-angle*degree;
@@ -881,12 +962,14 @@ export function createScenery({T,scene,collider,terrain,sites:[origin]}){
     const when=Date.now(),today=floor((when+32400000)/86400000);
     if(read&&(readSeason!==read||today!==day)){
       readSeason=read;day=today;
-      winter=read(when,40.127,5.3).k==='bare';
+      const phase=read(when,40.127,5.3).k;
+      winter=phase==='bare';autumn=phase==='autumn';
     }
     const light=hour??globalThis.__game?.clockH?.()??12;
     const weather=globalThis.__game?.weather?.mode;
     const dry=!winter&&weather!=='rain'&&weather!=='storm'&&weather!=='snow';
-    const g=mesh.geometry,end=winter?foliage:dry&&light>=7&&light<18?g.index.count:linenStart;
+    const g=mesh.geometry;
+    const end=winter?foliage:!dry||light<7||light>=18?linenStart:autumn?g.index.count:maizeStart;
     if(g.drawRange.count!==end)g.setDrawRange(0,end);
     const actor=resident.mesh;
     actor.visible=dry&&light>=8&&light<16;

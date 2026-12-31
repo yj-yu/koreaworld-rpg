@@ -36,13 +36,16 @@ const { createCityDiscovery } = await import('../public/journey/city-discovery.j
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G, teleport: (x, z, l) => tps.push([x, z, l]) });
 const { PHOTO_DATA } = await import('../public/journey/photo-data.js');
 const dr = PHOTO_DATA.cities.find(c => c.id === '대구').spots.find(s => s[0] === '두류공원'), [dx, dz] = toXZ(dr[2], dr[3]);
-let c = cd.achieveCard(dx + 30, dz);
+// No festival is scheduled for this fixture. The host date may be
+// New Year's Eve, when real festival recommendations are expected.
+const quiet = Date.UTC(2026, 0, 4, 3);
+let c = cd.achieveCard(dx + 30, dz, quiet);
 assert.deepEqual(c.rows.map(r => r.key), ['city', 'food', 'photo', 'view', 'rail', 'pass', 'souv', 'market', 'fest', 'tour']);
 assert.ok(c.rows.every(r => r.badge === '⬜' && r.got === 0)); assert.equal(c.title, '🏅 여행 업적 (금 배지 0/10, 0%)');
 assert.equal(c.rows.find(r => r.key === 'pass').goal, 5);
 // 추천: 후보 중 가장 가까운 것(30 m 옆 두류공원 사진 명소)
 assert.equal(c.next.key, 'photo'); assert.equal(c.next.label, '두류공원'); assert.ok(c.next.d < 31);
-const cands = cd.achieveCands(dx + 30, dz);
+const cands = cd.achieveCands(dx + 30, dz, quiet);
 assert.deepEqual(new Set(cands.map(k => k.key)), new Set(['city', 'food', 'photo', 'view', 'rail', 'pass', 'market', 'tour']), 'festivals only when one is on');
 assert.ok(c.desc.includes('💡 다음 추천: 📸 <span>두류공원</span> 30m'));
 // 단추: 지도 표시, 가기
@@ -71,6 +74,7 @@ const { FEST_DATA } = await import('../public/journey/festival-data.js');
 const { createFestivalCore } = await import('../public/journey/festival-core.js');
 const fc = createFestivalCore(FEST_DATA, toXZ), f = fc.fests[0];
 let fd = Date.UTC(2026, 0, 1, 3); while (!fc.active(f, fd)) fd += 864e5;
+assert.ok(cd.achieveCands(f.x, f.z, fd).some(k => k.key === 'fest' && k.label === f.name), 'active festival suggested');
 cd.checkFest(f.x + 390, f.z, fd);
 assert.equal(cd.achieveCard(0, 0).rows.find(r => r.key === 'fest').got, 1);
 assert.ok(!cd.achieveCands(f.x, f.z, fd).some(k => k.key === 'fest' && k.label === f.name), 'visited festival not suggested');

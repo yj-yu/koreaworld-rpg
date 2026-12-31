@@ -38,7 +38,7 @@ function podium(a, ring, G, parts, beds, { wall = WOOD, joint = 0x6f573d, bay = 
   for (const [p, q] of beds) planter(a, p, q, G + POD, { w: 1.6 });
 }
 /** Dark louvred core between two slabs. */
-function core(a, ring, G, top) { a.walls(ring, e => { e.quad(a.b, 0, e.len, a.up(G + POD), a.up(G + top), 0, 0x59646b); for (let y = G + POD + 1; y < G + top; y += 2.15) e.quad(a.b, 0, e.len, a.up(y), a.up(y) + .3, .05, 0x8a959a); }); a.slab(ring, G + top, 0x8f9696); }
+function core(a, ring, G, top) { a.walls(ring, e => { e.quad(a.b, 0, e.len, a.up(G + POD), a.up(G + top), 0, 0x59646b); for (let y = G + POD + 1; y < G + top; y += 2.15) e.quad(a.b, 0, e.len, a.up(y), a.up(y) + .3, .05, 0x8a959a); }); a.slab(ring, G + top, 0x8f9696); a.cap(ring, G + POD, G + top); }
 
 const BLUE = { at: .72, w: 3, from: 1, hex: 0x4a6791 }, GREEN = { at: .1, w: 5, from: 2, hex: 0x7c9a78 };
 const west = [[10719.5, 18025.6], [10704.9, 18046.2], [10704.3, 18052.7], [10744.8, 18094.8], [10778.5, 18080], [10766.6, 18066.3], [10777.9, 18050.6], [10795.7, 18063.5], [10810.5, 18043.3], [10742.3, 17994], [10727.7, 18014.3], [10733.1, 18018.2], [10724.8, 18029.4]];

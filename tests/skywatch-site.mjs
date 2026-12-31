@@ -153,9 +153,50 @@ assert.ok(heaviest < 4000, `${heaviest} triangles more at most`);
   S.hour = 22.1;
   await S.run(2);
   assert.ok(!S.game.st.seat && S.it.state.reason === 'late');
-  // a jump on the map from inside is not undone
+  // A second trip to the same hill still changes the owner of the camera.
+  // Model removal can run before the old seat callback on the next frame.
   S.hour = 20;
   await S.run(80);
+  const { st } = S.game;
+  const citizen = { uuid: 'first' };
+  S.game.npc = { life: { n: citizen } };
+  for (const change of ['same site', 'different citizen', 'new seat', 'model gone']) {
+    st.pos.copy(from);
+    S.offers()[0].run();
+    await S.run(.2);
+    const visit = S.it.state.visit;
+    assert.ok(visit && st.seat);
+    const replacement = () => true;
+    if (change === 'same site') {
+      st.tpFrom = st.pos.clone();
+      st.pos.copy(from).x += .5;
+      assert.ok(st.pos.distanceTo(st.tpFrom) < 40);
+    } else if (change === 'different citizen') {
+      citizen.uuid = 'second';
+      st.pos.copy(from).x -= 1;
+    } else if (change === 'new seat') {
+      st.seat = replacement;
+    } else {
+      st.pos.set(from.x + 5000, 3, from.z);
+      S.entry.nearLoaded = false;
+    }
+    const destination = st.pos.clone();
+    const camera = S.game.camera;
+    camera.position.set(1, 2, 3);
+    if (change === 'model gone') S.it.step(1);
+    else if (change === 'same site') assert.equal(st.seat(.02), false);
+    else S.it.step(.02);
+    assert.ok(visit.over && !S.it.state.visit, change);
+    assert.equal(st.seat, change === 'new seat' ? replacement : null);
+    assert.ok(st.pos.equals(destination), change + ' keeps the new position');
+    assert.deepEqual(camera.position.toArray(), [1, 2, 3]);
+    assert.equal(S.scene.children.length, change === 'model gone' ? 0 : 1);
+    st.seat = null;
+  }
+  S.entry.nearLoaded = true;
+  st.pos.copy(from);
+  await S.run(3);
+  // a jump on the map from inside is not undone
   S.offers()[0].run();
   await S.run(1);
   S.game.st.pos.set(from.x + 5000, 3, from.z);

@@ -20,6 +20,13 @@ const CAST = { 'kr-office-m': [9, 28, 58], 'kr-office-f': [9, 26, 54], 'kr-youth
 const PLAIN = '#b4b4b4', DENIM = ['#33415c', '#46597a', '#22283a', '#5d7391', '#2b2d33', '#7d8fa6', '#1d1f25', '#8fa8c6'], LEATHER = ['#17181b', '#2a1e18', '#4a3022', '#1c1d20'], RUBBER = ['#ecebe6', '#1c1d20', '#6d7178', '#d9d3c6'];
 const DENIMS = /^jeans|denim/;
 const CROWD = 18; // this many walkers at most in a shape of their own, the nearest ones (about 8,000 triangles each against 1,500): the busier the street, the nearer that begins
+// Contact uses the preceding draw. A mesh can still be waiting for its first
+// close pose, or have been released during graphics context recovery. Turning
+// the camera away from an existing walker does not make them disappear.
+export function canMeet(w) {
+  return !!w?.m.shape.mesh && w.ready > 0 && w.show >= .5 && (!w.body?.seen || w.body.shown);
+}
+
 const BLEND = .3, FADE = 1.2, KEEP = .82; // seconds between two clips, seconds to appear at first, how much smaller somebody may get before they are given back
 
 // Close walkers already exist in the simulation when their mesh arrives.
@@ -210,11 +217,16 @@ export async function createWalkers({ archs, look: colours, dress }) {
   }
 
   const walkers = {
-    person, phase, cast, guests, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
+    person, phase, canMeet, cast, guests, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
     begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; outside = !!globalThis.__game?.scene?.userData?.outlook; for (const w of close) w.body.outside = outside; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; campuses(); },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, bed = false, plain = false, knock = null, act = null } = {}) {
-      if (w?.m.left) change(w, w.base); if (!w?.m.shape.mesh) return null; w.m.usedAt = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.knock = knock; w.blow = act; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
+      if (w?.m.left) change(w, w.base);
+      if (!w?.m.shape.mesh) {
+        if (w && seen && !plain && !stage.guest) levels.approaching(w.m.shape, (x - eye.x) ** 2 + (y + 1.2 - eye.y) ** 2 + (z - eye.z) ** 2);
+        return null;
+      }
+      w.m.usedAt = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.knock = knock; w.blow = act; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
       choose(w, gait, style, waiting, held, tipsy);
       const dx = x - eye.x, dy = y + 1.2 - eye.y, dz = z - eye.z;
       const d = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz)), sharp = focal / d;

@@ -159,6 +159,37 @@ const levelNow = tod => {
 // (추정) from that picture, not a measured illuminance.
 const NONE = [];
 export const FRONT = .75;
+// Keep the sign of the displayed tile until its replacement is on the card.
+function* shownSigns(streamer) {
+  const tiles = streamer?.relief?.tiles;
+  if (tiles) {
+    for (const e of tiles.values()) {
+      const data = (e.waiting ? e.back : e)?.signMesh?.userData;
+      if (data) yield data;
+    }
+  } else for (const tile of streamer?.root?.children || []) for (const o of tile.children) yield o.userData;
+}
+
+// Closed shops still cover the painted fronts below. Only change the lighting
+// rows. The doors and the hours map both use the original signInfo rows.
+export function signFronts(game, x, z, range, ground = false) {
+  const near = [];
+  const add = (rows, hours) => {
+    for (const s of rows || []) {
+      if (ground && s[7] !== 1 || !(Math.abs(s[0] - x) < range && Math.abs(s[1] - z) < range)) continue;
+      const on = s[7] === 1 && !s[10] ? hours?.get(s) : undefined;
+      if (typeof on !== 'boolean') { near.push(s); continue; }
+      const row = s.slice();
+      row[10] = true;
+      if (!on) row[8] = 0;
+      near.push(row);
+    }
+  };
+  for (const u of shownSigns(game?.streamer)) add(u.signInfo, u.serviceHours);
+  for (const rows of game?.streetlights?.areaFronts?.values() || []) add(rows);
+  return near;
+}
+
 // Painted shops of ordinary buildings, where no sign on the same wall stands for them already.
 export function unsigned(rows, painted = []) {
   const cells = new Map(), key = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5);
@@ -210,7 +241,16 @@ export function signGroups(boards, blades, x, z, reach = 170) {
     if (!g) groups.set(id, g = { x: 0, z: 0, y: 0, nx, nz, area: 0 });
     area = Math.min(area, BIG); g.x += px * area; g.z += pz * area; g.y += y * area; g.area += area;
   };
-  for (const r of boards) for (let i = 0; i + 6 < r.length; i += 7) add(r[i], r[i + 1], r[i + 2], r[i + 3], 2 * r[i + 4] * (r[i + 3] - r[i + 2]), r[i + 5], r[i + 6]);
+  // Above a sloping pavement a ground floor can clear LOW too. The first
+  // rects follow signInfo, followed by the extra boards without a shop.
+  for (const board of boards) {
+    const r = board.rects || board;
+    for (let i = 0; i + 6 < r.length; i += 7) {
+      const s = board.signInfo?.[i / 7];
+      if (s?.[7] === 1 && !s[10] && s[0] === r[i] && s[1] === r[i + 1] && s[2] === r[i + 2] && board.serviceHours?.get(s) === false) continue;
+      add(r[i], r[i + 1], r[i + 2], r[i + 3], 2 * r[i + 4] * (r[i + 3] - r[i + 2]), r[i + 5], r[i + 6]);
+    }
+  }
   for (const r of blades) for (let i = 0; i + 3 < r.length; i += 4) add(r[i], r[i + 1], r[i + 2], r[i + 3], 1.2 * (r[i + 3] - r[i + 2]), 0, 0);
   for (const g of groups.values()) { g.x /= g.area; g.z /= g.area; g.y /= g.area; }
   return [...groups.values()];
@@ -240,7 +280,7 @@ export function glowSources(lamps, low, fronts = [], open = 1, out = [], screens
   for (const p of screens) out.push({ x: p.x, z: p.z, y: p.y, h: 5, r: 24, k: .55, w: 2 });
   for (const p of lamps) { const x = p.tee ? p.x : p.hx, z = p.tee ? p.z : p.hz; if (!underDeck(deck, x, z, p.y)) out.push({ x, z, y: p.y, h: MAST, r: 50, k: p.tee ? 1.25 : 1, w: lampWhite(p.w, inner) }); }
   low.forEach((list, i) => { for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.r ?? p.h * 3.2, k: p.dim * (i ? 1.3 : ALLEY), w: 0 }); });
-  for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own, bulb] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: FRONT * (own ? 1 : open) * share, w: bulb ? 0 : 1 });
+  for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own, bulb] of fronts) if (floor === 1 && share > 0) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: FRONT * (own ? 1 : open) * share, w: bulb ? 0 : 1 });
   return out;
 }
 
@@ -338,15 +378,11 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material), stage = new THREE.Scene(), camera = new THREE.OrthographicCamera(), sources = [], black = new THREE.Color(0), clear = new THREE.Color();
   mesh.frustumCulled = false; stage.add(mesh);
   const shade = scene.userData.blockShade = createBlockShade({ THREE, renderer });
-  let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, boards = 0, looked = -1e9;
+  let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, boards = 0, looked = -1e9, hours = 0;
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 
-  function shopFronts(x, z) {
-    const near = [], game = globalThis.__game;
-    const add = rows => { for (const s of rows || []) if (Math.abs(s[0] - x) < 170 && Math.abs(s[1] - z) < 170) near.push(s); };
-    for (const tile of game?.streamer?.root?.children || []) for (const o of tile.children) add(o.userData.signInfo);
-    // Lit signs and screens of street modules, in the same row form (Map of lists).
-    for (const rows of game?.streetlights?.areaFronts?.values() || []) add(rows);
+  function shopFronts(game, x, z) {
+    const near = signFronts(game, x, z, 170);
     // The single lamps of the WebGPU renderer read the same list.
     const painted = unsigned(near, game?.streamer?.litShops?.(x, z));
     if (game?.streetlights) game.streetlights.paintedFronts = painted;
@@ -356,10 +392,10 @@ void main() {
   // Boards of the street signs, the upper floors and the street modules (areaSigns: Map of lists of seven).
   function signLists(game) {
     const boards = [globalThis.__floorSigns?.rects || NONE, ...game?.streetlights?.areaSigns?.values() || []], blades = [];
-    for (const tile of game?.streamer?.root?.children || []) for (const { userData: u } of tile.children) if (u.rects) { boards.push(u.rects); blades.push(u.blades || NONE); }
+    for (const u of shownSigns(game?.streamer)) if (u.rects) { boards.push(u.serviceHours?.size ? u : u.rects); blades.push(u.blades || NONE); }
     return [boards, blades];
   }
-  const signCount = game => signLists(game).reduce((sum, lists) => lists.reduce((n, l) => n + l.length, sum), 0);
+  const signCount = game => signLists(game).reduce((sum, lists) => lists.reduce((n, l) => n + (l.rects || l).length, sum), 0);
   function upperSigns(game, x, z) {
     return game?.heightAt ? signLights(signGroups(...signLists(game), x, z), game.heightAt) : NONE;
   }
@@ -413,9 +449,13 @@ void main() {
       // Lamps under rail viaducts (props-ext/viaduct-lights.js) are low lamps too. A new list means they were placed again.
       // So are the lamps of the Han River bridges (han-river.js), which draws their heads itself.
       const deck = scene.userData.viaductLights?.low, han = scene.userData.hanLamps, next = deck || han ? [lights.lowLamps[0], lights.lowLamps[1], deck || NONE, han || NONE] : lights.lowLamps;
-      let shops = false;
-      if (now - looked > 3000) {
-        const found = shopFronts(cx, cz), share = openShare(game.clockH?.()), sum = frontLight(found) + (lights.screens?.length || 0);
+      // Equal totals can belong to different shops after a change of hours.
+      const revision = game?.streamer?.relief?.hoursRevision ?? 0;
+      let shops = revision !== hours;
+      if (shops) {
+        hours = revision; looked = now; open = openShare(game.clockH?.());
+      } else if (now - looked > 3000) {
+        const found = shopFronts(game, cx, cz), share = openShare(game.clockH?.()), sum = frontLight(found) + (lights.screens?.length || 0);
         const count = signCount(game);
         shops = Math.abs(sum - shine) > .01 || Math.abs(share - open) > .05 || count !== boards;
         looked = now; open = share; shine = sum; boards = count;
@@ -428,7 +468,7 @@ void main() {
       // Where the map lies, not where the sun was last worked out (that follows the player only every 30 km).
       const o = game.manifest?.origin, inner = !!o && innerCity(o.lat - cz / o.kz, o.lon + cx / o.kx);
       heads.set(lampHeads(lights.lamps, low.slice(0, 3), [], inner));
-      fronts = shopFronts(cx, cz); boards = signCount(game); shine = frontLight(fronts) + (lights.screens?.length || 0);
+      fronts = shopFronts(game, cx, cz); boards = signCount(game); shine = frontLight(fronts) + (lights.screens?.length || 0);
       draw(lights.lamps, low, fronts, open, cx, cy, cz, lights.screens, inner, game);
       return true;
     },

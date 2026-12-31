@@ -125,7 +125,11 @@ export function createSite(K, site) {
     if (reason) return tell(why(reason, name, span(site, moment)));
     if (!rig || !targets[0]) return tell(['{name}: 지금은 볼 만한 천체가 떠 있지 않아요', { name }]);
     const [x, y, z] = spot(entry, site.domes[0].at);
-    visit = enter(K, { at: [x, y, z], r: site.domes[0].r, mount: motions[0].mount }, () => ({ target: targets[0], night, dome: site.domes[0], t: moment, ready: motions[0].settled() }), () => { visit = null; chosen = ''; });
+    visit = enter(K, { at: [x, y, z], r: site.domes[0].r, mount: motions[0].mount }, () => ({ target: targets[0], night, dome: site.domes[0], t: moment, ready: motions[0].settled() }), back => {
+      visit = null;
+      chosen = '';
+      if (!back) { lines.length = 0; hush = 0; }
+    });
     tell(['🔭 {name} 주관측실이에요. 구경 {mm}mm 망원경으로 봅니다. 걸으면 내려갑니다', { name, mm: site.domes[0].mm }]);
   }
   function next() {
@@ -161,7 +165,6 @@ export function createSite(K, site) {
     },
     step(dt) {
       if ((wait -= dt) <= 0) { wait = LOOK; look(); }
-      if ((hush -= dt) <= 0 && lines.length) { hush = PAUSE; K.say(...lines.shift()); }
       if (job) {
         const end = performance.now() + SLICE;
         let r;
@@ -172,6 +175,7 @@ export function createSite(K, site) {
       motions.forEach((m, i) => { const was = m.moving; if (m.step(dt) || was) rig.pose(i, m); });
       rig.mesh.visible = entry.nearObj?.visible || !!visit;
       visit?.step(dt);
+      if ((hush -= dt) <= 0 && lines.length) { hush = PAUSE; K.say(...lines.shift()); }
     },
     dispose() {
       takeDown();

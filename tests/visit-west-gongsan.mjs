@@ -19,6 +19,7 @@ const e = landmark('gongju-gongsanseong-geumseoru', 30); for (const p of [BOARD,
 const real = Date.now, at = iso => { Date.now = () => Date.parse(iso + '+09:00'); }; let triangles = 0;
 { at('2026-12-26T14:00:00'); const g = game({ x: e.x, z: e.z, ground: () => 30, hour: 14, landmarks: [e] }), v = await open('gongsan', create); assert.equal(v.it.people.list.length, 3); v.go(v.it.c.spots.buyer.x, v.it.c.spots.buyer.z); const was = g.purse.won; await v.press('직접 굽기'); assert.equal(g.purse.won, was - R.PRICE); for (let i = 0; i < R.CUTS; i++) await v.press('칼집'); for (let t = 0; t < 40 && !/알/.test(g.said.at(-1)); t++) { v.run(1); if (v.offers().some(o => o.label.includes('흔들기'))) await v.press('흔들기'); } assert.match(g.said.at(-1), /군밤/); await v.wait(5); assert.ok(g.purse.xp >= 60); v.go(v.it.c.spots.board.x, v.it.c.spots.board.z + .5); await v.press('시간'); assert.ok(g.said.at(-1).includes('4월 마지막')); triangles = v.triangles; sound(v, 'gongsan'); }
 { at('2026-05-09T11:20:00'); const g = game({ x: e.x, z: e.z, ground: () => 30, hour: 11 + 12 / 60, landmarks: [e] }), v = await open('gongsan', create); assert.equal(v.it.people.list.length, R.GUARDS); const x = v.it.people.list[2].x; g.hour += 4 / 3600; v.run(4); assert.notEqual(v.it.people.list[2].x, x, 'they march'); g.hour = 11.6; v.run(1); const q = v.it.people.list[0]; v.go(q.x + .5, q.z); const perform = g.hands.do;
+  assert.match(v.destination().label, /수문병과 사진/);
   g.hands.do = async () => false;
   const before = g.said.length;
   await v.press('사진');

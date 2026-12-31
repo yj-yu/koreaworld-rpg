@@ -30,15 +30,21 @@ import * as Day from '../public/visit/reserve/day.js';
   const it = await centre({ name: 'x', arena, doors }, { grounds: async () => ({ dispose() { calls.push('ground gone'); } }), walls: () => ['wall'], rooms: { reception: async () => room, cpr: async () => room, screen: async () => room, range: async () => room, drone: async () => room },
     exercise: async () => o => { squad = o; return { near: (x, z, out) => out.push({ label: 'squad' }), step() {}, close() { calls.push('squad gone'); } }; } }).create(K);
   const ask = x => { const out = []; it.near(x, 0, out); return out; };
+  assert.deepEqual(it.destination(), { x: 0, z: 0, r: ask(0)[0].r, label: ask(0)[0].label });
   assert.equal(ask(10)[0].label, '입소 접수를 먼저 해야 해요'); ask(10)[0].run(); assert.equal(done, null);
   it.step(.1); await flush(); assert.equal(squad, null, 'the exercise waits until one is near');
   ask(0)[0].run(); await flush(); done({ pass: true, score: 100 }); done({ pass: true, score: 100 }); assert.equal(said.filter(s => /완료/.test(s)).length, 1);
+  assert.equal(it.destination().x, 10);
+  pos.x = 40; assert.equal(it.destination().label, ask(40)[0].label, 'choosing another unfinished room works'); pos.x = 0;
   ask(10)[0].run(); await flush(); done({ id: 'cpr', pass: false, score: 40 }); assert.equal(keptAll.best.cpr, undefined);
   done({ id: 'cpr', pass: true, score: 80 }); done({ id: 'cpr', pass: true, score: 60 }); assert.equal(keptAll.best.cpr, 80, 'a pass after a fail in the same visit counts');
   assert.equal(said.filter(s => /완료/.test(s)).length, 2);
   for (const [x, id] of [[20, 'screen'], [30, 'range'], [40, 'drone']]) { ask(x)[0].run(); await flush(); done({ pass: true, score: 100 }); assert.equal(keptAll.best[id], 100); }
-  pos.x = 190; it.step(.1); await flush(); assert.equal(ask(190)[0].label, 'squad'); assert.deepEqual(squad.walls, ['wall']); squad.onDone({ won: true });
+  assert.equal(it.destination().x, 190, 'can find the equipment before the exercise loads');
+  pos.x = 190; it.step(.1); await flush(); assert.equal(ask(190)[0].label, 'squad'); assert.equal(it.destination().label, 'squad'); assert.deepEqual(squad.walls, ['wall']); squad.onDone({ won: true });
+  assert.equal(it.destination().label, '퇴소하기');
   assert.equal(ask(0)[0].label, '퇴소하기'); ask(0)[0].run(); assert(calls.includes('reward156')); assert.equal(keptAll.times, 1);
+  assert.equal(it.destination(), null, 'finished for today');
   pos.x = 0; it.step(.1); assert.equal(calls.filter(c => c === 'squad gone').length, 1); it.dispose(); it.dispose(); assert.equal(calls.filter(c => c === 'ground gone').length, 1);
 }
 console.log('PASS reserve-day: order of the day, best scores, checking out once, doors, exercise fetched near and given back');

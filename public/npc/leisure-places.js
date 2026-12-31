@@ -5,6 +5,7 @@
 //     (어린이공원 250 m, 근린생활권 근린공원 1만 m2 이상 500 m, 도보권 근린공원 3만 m2 이상 1 km, 그보다 큰 공원은 제한 없음).
 //   생활권 안의 공원 가운데 넓고 가까운 곳을 고르고(가까움이 더 세다: 넓이의 제곱근 / 거리 제곱), 사람마다 늘 가는 곳이 조금씩 다르다 (점수식과 취향 흔들림은 추정).
 //   생활권 안에 없으면 걸어갈 거리 안에서 가장 가까운 공원. 그마저 없으면 부르는 쪽이 이제까지의 동네 자리(추정)를 쓴다.
+import { gameNow } from '../lib/game-day.js';
 import { isOpenAt } from '../lib/shop-hours.js';
 const D = globalThis.document, CELL = .004; // 약 440 m x 350 m 칸
 const KY = 111e3, KX = 88.4e3; // npc-ui.js mll 과 같은 서울 위도 근사
@@ -62,7 +63,7 @@ export function shopKind(name, cat) {
 // 일과별로 찾는 가게 종류 (가게 카드의 종류 이름). 점심은 밥을 파는 집, 장보기는 meetsPlan(npc-ui.js)이 받아 주는 가게
 export const PLAN_KINDS = { cafe_break: ['cafe'], lunch_local: ['food', 'noodle', 'snack', 'burger', 'meat', 'chicken'], errand_shop: ['conv', 'mart', 'grocer', 'butcher', 'bakery', 'flower', 'book'] };
 /** (x, z) 둘레 CAFE_R 안에서 h 시에 문을 연 kinds 종류의 가게. rowsAt(tx, tz) 는 받은 청크의 가게 행 배열, 아직이면 null (그러면 undefined: 조금 뒤 다시) */
-export function shopNear(x, z, h, id, rowsAt, kinds = PLAN_KINDS.cafe_break, now = Date.now()) {
+export function shopNear(x, z, h, id, rowsAt, kinds = PLAN_KINDS.cafe_break, now = gameNow()) {
   if (!CI) return undefined;
   let best = null, bs = Infinity, bk = '', wait = false;
   for (let tx = Math.floor((x - CAFE_R) / 500); tx <= Math.floor((x + CAFE_R) / 500); tx++) for (let tz = Math.floor((z - CAFE_R) / 500); tz <= Math.floor((z + CAFE_R) / 500); tz++) {

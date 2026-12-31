@@ -27,9 +27,12 @@ export function create(K, line) {
   const c = {}, p = {}, eye = { x: 0, y: 0, z: 0 }, name = () => K.L(line.name);
   let C = null, B = null, view = null, base = null, seat = null, T = 0, held = false, gates = [], me = null, wait = null, peaks = [], views = [], version = 0, seen = 0, calm = 0;
 
+  let built = 0;
   const S = createSite(K, {
-    at, r: 60, seen: O.length + 2600, phase: () => version,
+    choice: '케이블카 승차권 선택', keepOffer: true,
+    at, r: 60, walkIn: true, seen: O.length + 2600, phase: () => version,
     *build(S, shapes) {
+      built = version;
       O.plan(); C ||= createCycle(line, O.legs.map(l => l.length)); if (!T) T = Date.now() / 1000; yield;
       B = layout(O); base = [at[0], from.y, at[1]]; yield* shapesOf(shapes, K.THREE, O, B); yield;
       S.mesh(B.count, ...base, { reach: O.length + 200 }); S.R.mesh.castShadow = false; // the shadow of a rope 20 m up is not worth a second drawing of the line
@@ -40,12 +43,17 @@ export function create(K, line) {
     step(S, dt) {
       const day = S.day, w = G().weather, why = stopped(line, day, w?.mode, w?.flash);
       held = !!why && !me; // whoever is under way arrives, as in reality: slowly when the wind is strong
-      if (!held) T += dt * (me ? (keyW() ? HURRY : why === 'wind' ? .5 : 1) : wait && S.rate > .002 ? HURRY : 1); // alone, the clock of the game runs fast and so does the wait
+      if (!held) T += dt * (me ? (keyW() ? HURRY : why === 'wind' ? .5 : 1) : wait ? queueSpeed() : 1); // alone, the clock of the game runs fast and so does the wait
       if (S.slow) { refresh(); if (wait) queue(S, why); if (me) views = sights(peaks, marks(), eye.x, eye.z, eye.y - G().heightAt(eye.x, eye.z), clearness(w?.mode)); }
       const q = me ? eye : S.P; view.cabins(C, T, q.x, q.z, me ? me.i : -1, me ? me.nod : 0, !why);
     },
     offers,
-    leave() { wait = null; me = null; view = null; seat?.off(); },
+    leave() {
+      // Keep the queue place through a terrain replan.
+      // queue() checks the same traveller, trip, gate, ticket and weather again.
+      if (built === version || !wait?.current()) wait = null;
+      me = null; view = null; seat?.off();
+    },
   });
   const marks = () => G().landmarks?.entries || [];
   const keyW = () => G().keys?.has('KeyW') || G().keys?.has('ArrowUp');
@@ -62,6 +70,67 @@ export function create(K, line) {
 
   // ---- at the station
   const tickets = createTickets(K, line, () => S.day);
+  // A line can be several kilometres long. Even the activity shortcut
+  // belongs to a particular station, including Sacheon's middle stop.
+  const distance = e => hypot(S.P.x - e.x, S.P.z - e.z);
+  const station = () => O.at.reduce((best, e, i) => distance(e) < distance(O.at[best]) ? i : best, 0);
+  S.guide(() => {
+    if (me || wait) return null;
+    const i = station();
+    return { ...gate(i), r: GATE, label: closed() ? K.L('{name} 안내 보기', { name: name() }) : K.L('케이블카 승차권 선택') };
+  });
+  S.direct(offer => {
+    const i = station();
+    if (!me && distance(O.at[i]) <= NEAR) choices(i, offer, G().st.activityTrip);
+  });
+  // The price is for a particular class of cabin, on this day only.
+  // Check the clock at the counter and again before debit. Online time
+  // is known even before the site has measured its first two seconds.
+  const queueSpeed = () => G().online?.hour == null && S.rate > .002 ? HURRY : 1;
+  const nextCabin = (i, dir, k) => C.next(T, i, dir, j => !line.glass || isGlass(line, j) === !!k.glass);
+  function inTime(i, dir, k) {
+    const n = nextCabin(i, dir, k);
+    if (!n || !n.wait) return !!n;
+    const rate = G().online?.hour != null ? 1 / 3600 : G().hour >= 0 ? 0 : S.rate;
+    // A cabin already here boards immediately. Otherwise the queue
+    // checks the doors twice a second, up to half a second after arrival.
+    return S.day.h + (n.wait / queueSpeed() + .5) * rate < span(line, S.day)[1];
+  }
+  function choices(i, offer, trip) {
+    const g = gate(i), t = tickets.now, why = closed();
+    const info = () => offer('🚡', '{name} 안내 보기', () => about(i, closed()), { name: name() });
+    if (why) return info();
+    if (wait) {
+      const w = wait;
+      return offer('🚪', '줄에서 나오기', () => { if (wait === w) wait = null; });
+    }
+    const current = visitor(K);
+    const buy = (k, dir) => {
+      const sale = tickets.sale();
+      let missed = false;
+      return S.buy(g, GATE, k.price, () => {
+        if (missed || !current() || sale.book !== K.kept || me || wait || tickets.now || closed()) return false;
+        if (inTime(i, dir, k)) return true;
+        missed = true;
+        K.say('🚡 오늘 이 표로 탈 수 있는 마지막 캐빈이 떠났어요');
+        return false;
+      }, () => {
+        tickets.issue(k, sale);
+        if (!current() || sale.book !== K.kept) return;
+        sound('chae', .3);
+        if (trip) line_(i, dir, trip);
+        else K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides });
+      });
+    };
+    if (t || trip) for (const dir of [1, -1]) {
+      const end = dir > 0 ? O.at.length - 1 : 0; if (end === i) continue;
+      const to = K.L(O.at[end].end.name);
+      if (t) offer(t.glass ? '💎' : '🚡', '{to} 방면 타기 (표 {n}장)', () => { if (current() && tickets.now === t) line_(i, dir, trip); }, { to, n: t.left });
+      else for (const k of tickets.kinds) offer(k.icon, K.L(k.label, tickets.slots(k)) + ' → ' + to, () => buy(k, dir));
+    }
+    else for (const k of tickets.kinds) offer(k.icon, k.label, () => buy(k), tickets.slots(k));
+    if (!trip) info(); // walkers without the choice menu still get the playable prompt first
+  }
   function offers(S, offer) {
     const P = S.P;
     if (me) {
@@ -72,21 +141,10 @@ export function create(K, line) {
       if (me.went) for (const v of views) offer(P.x, P.z, 3, v.high ? '⛰️' : '🏛️', v.high ? '{name} {high}m 보기 ({dir} {km}km)' : '{name} 보기 ({dir} {km}km)', () => { if (me === ride) turnTo(v); }, { name: K.L(v.name), high: Math.round(v.high).toLocaleString('en-US'), dir: K.L(v.dir), km: v.km });
       return;
     }
-    for (let i = 0; i < O.at.length; i++) {
-      const e = O.at[i]; if (hypot(e.x - P.x, e.z - P.z) > NEAR) continue;
-      const g = gate(i), t = tickets.now, why = stopped(line, S.day, G().weather?.mode, G().weather?.flash);
-      offer(g.x, g.z, GATE, '🚡', '{name} 안내 보기', () => about(i, why), { name: name() });
-      if (why) continue;
-      if (wait) { const queued = wait; offer(g.x, g.z, GATE, '🚪', '줄에서 나오기', () => { if (wait === queued) wait = null; }); continue; }
-      // Offers can be retained by the interaction menu after a trip or a character switch.
-      if (hypot(P.x - g.x, P.z - g.z) >= GATE) continue;
-      const current = visitor(K);
-      if (t) for (const dir of [1, -1]) { const to = dir > 0 ? O.at.length - 1 : 0; if (to !== i) offer(g.x, g.z, GATE, t.glass ? '💎' : '🚡', '{to} 방면 타기 (표 {n}장)', () => { if (current() && tickets.now === t) line_(i, dir, current); }, { to: K.L(O.at[to].end.name), n: t.left }); }
-      else for (const k of tickets.kinds) offer(g.x, g.z, GATE, k.icon, k.label, () =>
-        S.buy(g, GATE, k.price, () => current() && !me && !wait && !tickets.now && !closed(), () => {
-          tickets.issue(k); sound('chae', .3); K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides });
-        }), tickets.slots(k));
-    }
+    const i = station();
+    if (distance(O.at[i]) > NEAR) return;
+    const g = gate(i);
+    if (distance(g) < GATE) choices(i, (...args) => offer(g.x, g.z, GATE, ...args));
   }
   const WHY = { rest: '🚡 {name}: 오늘은 쉬는 날입니다', early: '🚡 {name}: {a}에 문을 엽니다', late: '🚡 {name}: 오늘 운행이 끝났습니다. {a}부터 {b}까지 다닙니다', wind: '💨 {name}: 바람이 세서 멈췄습니다. 바람이 잦아들면 다시 다닙니다', bolt: '⚡ {name}: 번개가 쳐서 멈췄습니다' };
   function about(i, why) {
@@ -94,16 +152,19 @@ export function create(K, line) {
     K.say(why ? WHY[why] : '🚡 {name}: 길이 {m}m, {k}인승 {n}대, 편도 {t}분쯤. 오늘은 {a}부터 {b}까지 다닙니다', o);
   }
   const closed = () => stopped(line, S.day, G().weather?.mode, G().weather?.flash);
-  function line_(i, dir, current = visitor(K)) {
-    const g = gate(i);
-    if (me || wait || !S.on || !tickets.now || closed() || hypot(S.P.x - g.x, S.P.z - g.z) >= GATE) return;
-    wait = { i, dir, current, ticket: tickets.now, told: false }; queue(S, '');
+  function line_(i, dir, trip) {
+    const ticket = tickets.now;
+    if (me || wait || !S.on || !ticket || closed() || !K.onFoot() ||
+        (trip ? trip !== G().st.activityTrip || !S.quick() || distance(O.at[i]) > NEAR : distance(gate(i)) >= GATE)) return;
+    wait = { i, dir, trip, ticket, current: visitor(K), told: false }; queue(S, '');
   }
-  /** twice a second while one stands in the line */
+  /** Keep the real timetable. Leaving the queue never consumes a ticket. */
   function queue(S, why) {
-    if (!wait.current() || tickets.now !== wait.ticket) { wait = null; return; }
-    const g = gate(wait.i), P = S.P; if (why || !K.onFoot() || hypot(P.x - g.x, P.z - g.z) > 25) { if (why) about(wait.i, why); wait = null; return; }
-    const glass = !!wait.ticket.glass, n = C.next(T, wait.i, wait.dir, j => !line.glass || isGlass(line, j) === glass); if (!n) { wait = null; return; }
+    const { i, trip, current, ticket } = wait;
+    if (!current() || !K.onFoot() || tickets.now !== ticket ||
+        (trip ? trip !== G().st.activityTrip || !S.quick() || distance(O.at[i]) > NEAR : distance(gate(i)) > 25)) { wait = null; return; }
+    if (why) { about(i, why); wait = null; return; }
+    const n = nextCabin(i, wait.dir, ticket); if (!n) { wait = null; return; }
     if (n.wait > 0) { if (!wait.told) { wait.told = true; K.say(n.wait > 90 ? '🚡 다음 캐빈이 {m}분 뒤에 들어옵니다' : '🚡 다음 캐빈이 {s}초 뒤에 들어옵니다', { m: Math.round(n.wait / 60), s: Math.ceil(n.wait) }); } return; }
     const w = wait; wait = null; board(n.i, w.i, w.dir);
   }
@@ -143,5 +204,8 @@ export function create(K, line) {
     const g = gate(i), st = G().st; st.pos.set(g.x, S.ground(g.x, g.z), g.z); st.onGround = true; const left = tickets.now?.left || 0;
     K.say(left ? '🚡 {to}에 내렸습니다. 표가 {n}장 남았습니다' : '🚡 {to}에 내렸습니다', { to: K.L(O.at[i].end.name), n: left }); if (S.once('ride', 40)) sound('chae', .2);
   }
-  return S.expose({ O, tickets, gate, board, line: line_, cycle: () => C, get T() { return T; }, set T(v) { T = v; }, get me() { return me; }, get held() { return held; }, get waiting() { return wait; }, now: c, seat: () => seat });
+  // The near-detail tiles of the original station can be far outside
+  // the streaming radius on a second visit to the other end of this line.
+  const needsRefresh = () => !S.on && distance(from) > NEAR && distance(O.at[station()]) <= NEAR;
+  return S.expose({ O, tickets, gate, board, needsRefresh, line: line_, cycle: () => C, get T() { return T; }, set T(v) { T = v; }, get me() { return me; }, get held() { return held; }, get waiting() { return wait; }, now: c, seat: () => seat });
 }

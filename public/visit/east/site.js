@@ -10,10 +10,31 @@ import { createVisitDay } from '../visit-day.js';
 import { openGround } from './crowd.js';
 
 export function createSite(K, site) {
-  const { THREE, G } = K, [ax, az] = site.at, day = createVisitDay(), night = { value: 0 }, solids = [], people = new Map();
+  const { THREE, G } = K, [ax, az] = site.at, day = createVisitDay(), night = { value: 0 }, nearby = [], solids = [], people = new Map();
   let job = null, T = null, phase = '', tick = 0, lastH = null, lastT = 0, lamp = null, dead = false, faulty = false;
   let owner = null;
+  let guide, direct;
   const S = {
+    // Only a deliberate activity jump gets the shortcut. The pass belongs
+    // to the arriving character and expires on walking away or travelling.
+    quick() {
+      const trip = G().st.activityTrip;
+      return !!(S.on && !dead && !S.ride && trip?.id === K.place.id && trip.close() && K.onFoot());
+    },
+    direct(fn) { direct = fn; },
+    guide(fn) { guide = fn; },
+    destination() {
+      if (!S.on || S.busy || S.ride || !K.onFoot()) return null;
+      if (guide) return guide();
+      // A seasonal site can move its gate with the actual bank. Ask the
+      // same offers that drive E, only while its trip is selected.
+      let target, best = Infinity;
+      site.offers(S, (x, z, r, icon, label, run, slots) => {
+        const d = Math.hypot(S.P.x - x, S.P.z - z);
+        if (d < best) { target = { x, z, r, label: K.L(label, slots) }; best = d; }
+      });
+      return target || null;
+    },
     // slow: true in one frame every half second, for whatever need not be asked each time
     K, THREE, G, on: false, slow: true, R: null, busy: null, ride: null, t: 0, far: 1e9, day: null, wet: false, wind: false, night, crowd: null, extra: [],
     /** hours of the clock that pass in a real second: 1/90 when one plays alone, 1/3600 together with others */
@@ -63,13 +84,18 @@ export function createSite(K, site) {
     // Lock the whole counter (including alternative prices) until the
     // ticket is issued or the ride starts. K.pay rechecks before debit.
     buy(counter, radius, won, available, issue) {
+      const trip = S.quick() && G().st.activityTrip;
       return S.act(async live => {
         const current = visitor(K), day = S.day.n;
         const valid = () => live() && current() && K.onFoot() && S.day.n === day && counter &&
-          Math.hypot(S.P.x - counter.x, S.P.z - counter.z) < radius && available();
+          (trip ? trip === G().st.activityTrip && S.quick() : Math.hypot(S.P.x - counter.x, S.P.z - counter.z) < radius) && available();
         if (!valid()) return;
-        if (await K.pay(won, valid)) issue();
-        else if (valid()) K.say('💸 돈이 모자랍니다');
+        let gap;
+        if (await K.pay(won, valid, short => { gap = short; })) issue();
+        else if (valid()) {
+          if (gap > 0) K.say('💸 {gap}원이 더 필요해요. 휴대폰 생활 폴더에서 일을 찾아보세요.', { gap: gap.toLocaleString('en-US') });
+          else K.say(gap === null ? '결제가 안 됐어요. 잠시 후 다시 시도해 주세요.' : '💸 돈이 모자랍니다');
+        }
       });
     },
     /** what a sight shows of itself to tests and the console, live */
@@ -80,7 +106,18 @@ export function createSite(K, site) {
   };
   const loaded = () => {
     const st = G().streamer, f = Math.floor, r = site.r; if (!st?.collider?.extra || !st.roadsOfChunk) return false;
-    for (let a = f((ax - r) / 500); a <= f((ax + r) / 500); a++) for (let b = f((az - r) / 500); b <= f((az + r) / 500); b++) if (st.roadsOfChunk(a, b, true) === null) return false;
+    for (let a = f((ax - r) / 500); a <= f((ax + r) / 500); a++) for (let b = f((az - r) / 500); b <= f((az + r) / 500); b++) {
+      if (st.roadsOfChunk(a, b, true) !== null) continue;
+      // A lite client may never promote all four tiles at a corner.
+      // Stations also build for a walker on the approach. This does
+      // not enable a remote fare or the app's quick boarding prompt.
+      if (!globalThis.__koopLean || !K.onFoot()) return false;
+      const trip = G().st.activityTrip, { x, z } = S.P;
+      const walkIn = site.walkIn && S.far <= r;
+      if ((!walkIn && (trip?.id !== K.place.id || !trip.close())) ||
+        st.roadsOfChunk(f(x / 500), f(z / 500), true) === null || !st.groundReady?.(x, z) ||
+        !st.isChunkLoaded?.(a, b) || !st.groundReady?.(a * 500 + 250, b * 500 + 250)) return false;
+    }
     return st.collider.warmAt?.(ax, az, 3) !== false && (site.ready?.(S) ?? true);
   };
   function takeDown() {
@@ -103,29 +140,64 @@ export function createSite(K, site) {
     if (!S.on && !job && !faulty && S.far < site.seen && loaded()) { T = shapes(THREE); phase = site.phase?.(S) ?? ''; job = site.build(S, T); }
     if (S.far > site.seen * 1.2) takeDown();
   }
+  // A prompt can outlive a visit, a ride or the person who opened it.
+  // Invalidate its callbacks on teardown, even for a return to the same pin.
+  function protect(run) {
+    if (!owner?.()) owner = visitor(K);
+    const current = owner, ride = S.ride;
+    return () => {
+      if (owner === current && current() && S.on && ride === S.ride && (ride ? ride.seated : K.onFoot())) return run();
+    };
+  }
+  function collect(x, z, out) {
+    if (direct && S.quick()) {
+      const n = out.length, trip = G().st.activityTrip, day = S.day.n;
+      direct((icon, label, run, slots) => {
+        out.push({ kind: 'visit', x, z, d: 0, r: 1, low: -4, quick: true, icon, label: K.L(label, slots),
+          run: protect(() => { if (trip === G().st.activityTrip && S.quick() && !S.busy && day === S.day.n) return run(); }) });
+      });
+      if (out.length > n) return;
+    }
+    site.offers(S, (px, pz, r, icon, label, run, slots, low = -2) => {
+      const d = Math.hypot(px - x, pz - z);
+      if (d < r) out.push({ kind: 'visit', x: px, z: pz, d, r, low, icon, label: K.L(label, slots), run: protect(run) });
+    });
+  }
+  // E and tap share one prompt. Keep alternatives at one counter
+  // selectable, preserving the price shown at the moment of selection.
+  function choose(list) {
+    const current = owner, day = S.day.n, trip = G().st.activityTrip;
+    return G().interact.show(K.L(site.choice || '활동 선택'), '', list.map(item => [item.icon + ' ' + item.label, null, () => {
+      if (owner !== current || !current() || !S.on || S.busy || S.ride || !K.onFoot() || day !== S.day.n || trip !== G().st.activityTrip) return;
+      const fresh = [];
+      collect(S.P.x, S.P.z, fresh);
+      const same = fresh.find(a => a.icon === item.icon && a.label === item.label && a.quick === item.quick &&
+        (a.quick || a.x === item.x && a.z === item.z));
+      // Two identical cable fares can refer to different tickets or passengers.
+      return same && (site.keepOffer ? item : same).run();
+    }]));
+  }
   return Object.assign(S, {
     near(x, z, out) {
-      if (!S.on || !(K.onFoot() || S.ride)) return;
-      const ride = S.ride;
-      let current;
-      site.offers(S, (px, pz, r, icon, label, run, slots) => {
-        const d = Math.hypot(px - x, pz - z);
-        if (!(d < r)) return;
-        if (!current) {
-          if (!owner?.()) owner = visitor(K);
-          current = owner;
+      if (!S.on || !(S.ride ? S.ride.seated : K.onFoot())) return;
+      nearby.length = 0;
+      collect(x, z, nearby);
+      if (nearby.length > 1 && !S.ride && G().interact?.show) {
+        for (let i = 0; i < nearby.length; i++) {
+          const a = nearby[i];
+          const list = nearby.filter(b => b.x === a.x && b.z === a.z);
+          if (list.length < 2) continue;
+          nearby[i] = { ...a, label: K.L(site.choice || '활동 선택'), run: protect(() => choose(list)) };
+          for (let j = nearby.length - 1; j > i; --j) if (list.includes(nearby[j])) nearby.splice(j, 1);
         }
-        // The interaction menu can keep an action past a rebuild or another ride.
-        out.push({ kind: 'visit', x: px, z: pz, d, r, low: -2, icon, label: K.L(label, slots),
-          run: () => {
-            if (current !== owner || !current() || S.ride !== ride || !S.on || !(ride || K.onFoot())) return;
-            return run();
-          },
-        });
-      });
+      }
+      out.push(...nearby);
     },
     step(dt) {
       if (dead) return; const p = S.P; S.far = Math.hypot(p.x - ax, p.z - az); S.t += dt; S.day = day.step(K.hour(), Date.now());
+      // A passenger transfer can replace the controller without ever
+      // ticking it again. End the activity, leaving the new seat intact.
+      if (S.ride && !S.ride.seated) S.ride.stop();
       S.slow = (tick -= dt) <= 0; if (S.slow) { tick = .5; slow(); }
       if (job) { const end = performance.now() + 2; let r; try { do r = job.next(); while (!r.done && performance.now() < end); } catch (e) { faulty = true; takeDown(); throw e; } if (r.done) { job = T = null; S.on = true; } }
       if (S.on) { site.step(S, dt); for (const slot of people.values()) slot.actor?.step(dt); S.R.flush(); }

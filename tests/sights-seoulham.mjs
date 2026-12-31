@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { hanGround } from '../scripts/lib/han-ground.mjs';
 import { createSolids } from '../public/traffic-ext/moving-solids.js';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
 import * as M from '../public/sights/seoulham-ships.js';
 import { create, closedOn, hours, openAt, fare } from '../public/sights/seoulham.js';
 
@@ -21,8 +22,21 @@ for (const z of [-18, 0, 18]) assert.ok(!wet(...spot(M.BOAT, 0, z)), 'the patrol
 // the game round it
 const scene = new THREE.Scene(), solids = createSolids(), said = [], store = {}; let won = 5000, paid = 0;
 const pos = new THREE.Vector3(...spot(M.FRIGATE, M.QUAY[1] + .8, M.QUAY[0]).flatMap((v, i) => i ? [0, v] : [v]));
-globalThis.__game = { streamer: { collider: { solids } }, st: { pos, mode: 'walk' } };
-const ctx = { THREE, scene, G: () => ({ heightAt: H, env: { tod: 'day' }, npc: { life: { n: { age: 30 } } } }), foot: true, hour: 12, tr: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k]), say: s => said.push(s), cue() {}, keep() {}, xp() {}, save: () => store, async pay(n) { if (won < n) return false; won -= n; paid += n; return true; } };
+const citizen = { age: 30, uuid: 'A' };
+const game = globalThis.__game = {
+  streamer: { collider: { solids } }, st: { pos, mode: 'walk' },
+  heightAt: H, env: { tod: 'day' }, npc: { life: { n: citizen } },
+};
+let awards = 0;
+const ctx = { THREE, scene, G: () => game, P: pos, foot: true, hour: 12,
+  tr: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k]), say: s => said.push(s), cue() {}, keep() {},
+  xp(n) { awards += n; }, save: () => store,
+  async pay(n, _, __, valid) {
+    await Promise.resolve(); // the shared wallet loads before it checks the offer
+    if (!valid() || won < n) return false;
+    won -= n; paid += n; return true;
+  },
+};
 const real = Date.now; Date.now = () => Date.parse('2026-12-27T12:00:00+09:00'); // a Sunday
 const s = create(ctx), mesh = scene.children[0], tris = mesh.geometry.drawRange.count / 3, size = new THREE.Box3().setFromObject(mesh);
 assert.equal(scene.children.length, 1, 'one draw'); { mesh.onBeforeShadow(); const R = mesh.geometry.drawRange, n = R.count / 3; assert.ok(R.start === 0 && n > 3000 && n < 6000, `${n} triangles in the shadow map`); mesh.onAfterShadow(); assert.equal(R.count / 3, tris); } // rails cast no shadow and are not drawn from afar
@@ -35,8 +49,45 @@ const walk = pts => {
 };
 const F = (a, b) => spot(M.FRIGATE, a, b), way = [F(M.QUAY[1] + 2, M.QUAY[0]), F(3, M.QUAY[0]), F(-4.2, -36), F(-4.2, -25.8)], top = [...way, F(-3.3, -25.4), F(-3.3, 16.6), F(-3.2, 24)];
 let q = walk(way); assert.ok(Math.hypot(q.x - way[0][0], q.z - way[0][1]) < 4, 'the way is shut without a ticket');
-const list = []; s.near(pos.x, pos.z, list); assert.equal(list.length, 1); assert.match(list[0].label, /3,000/); await list[0].run(); assert.equal(paid, 3000); assert.equal(won, 2000);
+// Travel through the phone. The old pin landed 58 m from a 4.5 m entrance.
+const [title, , [pin]] = THINGS.flatMap(([, rows]) => rows).find(([name]) => name === '서울함 갑판 관람');
+game.scene = scene;
+game.ensureSearch = async () => ({ visit([,,, x, z]) { pos.set(x, 0, z); } });
+assert.ok(await goThing(game, title, pin));
+const list = []; s.near(pos.x, pos.z, list);
+const gap = Math.hypot(pos.x - way[0][0], pos.z - way[0][1]);
+assert.equal(list.length, 1, `phone to gangway: ${gap.toFixed(2)} m`);
+assert.ok(!wet(pos.x, pos.z) && gap < .25, 'begin the tested walk on land');
+let trip = game.st.activityTrip;
+const earlier = trip.select([]);
+assert.match(earlier.label, /준비/);
+assert.equal(paid, 0);
+scene.userData.sights = { destination: id => id === 'seoulham' ? s.destination() : null };
+assert.equal(trip.select([{ kind: 'ride', d: 0, r: 4 }, ...list]), list[0]);
+assert.match(list[0].label, /3,000/);
+const before = pos.clone();
+for (const cancel of [
+  () => { citizen.uuid = 'B'; }, () => { pos.x += 50; }, () => { ctx.hour = 18; },
+  () => { ctx.foot = false; }, () => { game.st.tpFrom = {}; },
+]) {
+  const pending = list[0].run();
+  cancel(); await pending;
+  assert.equal(paid, 0, String(cancel)); assert.equal(awards, 0); assert.ok(!store.day);
+  citizen.uuid = 'A'; pos.copy(before); ctx.foot = true; ctx.hour = 12;
+}
+assert.ok(await goThing(game, title, pin));
+trip = game.st.activityTrip;
+won = 9200;
+await Promise.all([list[0].run(), list[0].run()]);
+assert.equal(paid, 3000); assert.equal(won, 6200); assert.equal(awards, 20);
+assert.equal(said.length, 1, 'one receipt');
 list.length = 0; s.near(pos.x, pos.z, list); assert.equal(list.length, 0, 'a ticket is bought once');
+assert.ok(!trip.select([])); assert.ok(trip.waypoint, 'walk to the quarterdeck after paying');
+const landing = trip.waypoint;
+assert.ok(Math.hypot(landing.x - way[1][0], landing.z - way[1][1]) < .25);
+const start = pos.clone(); pos.set(landing.x, 0, landing.z);
+assert.ok(!trip.select([])); assert.ok(!game.st.activityTrip, 'do not lead visitors back to the gangway');
+pos.copy(start);
 q = walk(way.slice(0, 2)); assert.ok(Math.abs(q.y - M.WATER - M.deckAt(-42)) < .15, `on the quarterdeck: ${q.y - M.WATER}`);
 q = walk(way); assert.ok(Math.abs(q.y - M.WATER - M.UPPER) < .1, `up the stair: ${q.y - M.WATER}`);
 // closes at six: the rope is back for whoever comes later, nobody is pushed off

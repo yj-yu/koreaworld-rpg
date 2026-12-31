@@ -536,7 +536,9 @@ function toastNext(cut) {
   toastT = 0; toastCur = '';
   for (let i = toastQ.length; i--;) if (performance.now() - toastQ[i][1] > 15e3 || !suitCine.on && STALE.test(toastQ[i][0])) toastQ.splice(i, 1);
   if (!toastQ.length) return;
-  if (!ph && !toastQ[0][2] && !REWARD.test(toastQ[0][0]) && $('ui-coach')?.classList.contains('open'))
+  // A paused first walk keeps its step while a ride explains the controls.
+  const coach = $('ui-coach');
+  if (!ph && !toastQ[0][2] && !REWARD.test(toastQ[0][0]) && coach?.classList.contains('open') && coach.style.display !== 'none')
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (ldEl.style.display !== 'none' || b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#room-transition, #god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
@@ -651,6 +653,12 @@ async function safeTeleport(x, z, label, lat, lon, options) {
   const covered = arrive && !options?.spawn && ldEl.style.display === 'none' && !D.hidden && !window.__loopHook && !st.metro && !photo
     && !streamer.signState(Math.floor(x / 500), Math.floor(z / 500)) && !border.needed(x, z);
   if (await (covered ? arrive.travel(G, label, go, { props: stage, signal: options?.signal, off() { if (!border.busy) { travelId++; changingWorld = false; } } }) : go()) === false || options?.signal?.aborted) return false;
+  // The named map and search pins use the same on-site action as Activities.
+  if (!options?.spawn && st.mode === 'walk' && /죽도|아리힐스|병방치|산천어/.test(label || '')) {
+    const from = st.tpFrom;
+    import(/* @vite-ignore */ new URL('ui/activity-arrival.js', D.baseURI).href)
+      .then(m => m.atLandmark(G, label, from, toXZ)).catch(e => console.warn('[activity]', e));
+  }
   toast(HP[3] + (label?.replace(/,(?=\S)/g, ', ') || $(HP[12])?.textContent || T[27])); // 📍로 시작해 줄 맨 앞에 선다. 좌표 숫자는 알림에 쓰지 않는다. 두 곳을 묶은 이름('A,B')은 쉼표 뒤를 띄운다 (23차)
 }
 async function land(x, z, label, options, onP) {

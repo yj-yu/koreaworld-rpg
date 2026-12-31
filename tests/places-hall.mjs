@@ -1,6 +1,7 @@
 // 실내 진입 중 취소, 이전 방문의 늦은 완료, 정상 출입을 실제 hall.js로 확인한다.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { mock } from 'node:test';
 import * as THREE from 'three';
 
 const noop = () => {}, fade = { style: {} }, timers = [], clock = globalThis.setTimeout, doc = globalThis.document;
@@ -38,11 +39,18 @@ try {
   K.closed = true; finish(build()); assert.equal(await pending, null); outside();
   assert.equal(drops, 1); assert.equal(releases, 1);
   // 셰이더가 다 될 때까지 막을 열지 않고, 그 사이 거리는 그대로 그려진다. 기다리다 지역을 떠나면 실내는 버려진다.
+  // The timer queue is manual. Make the first compile cross the 6 ms
+  // budget in roomShaders, then test the fast path on the next visit.
+  let now = 0;
+  mock.method(performance, 'now', () => now);
   let ready = false, orders = 0; const program = { isReady: () => ready };
-  const order = { isWebGLRenderer: true, extensions: { has: () => true }, properties: { get: () => ({ currentProgram: program }) }, compile(at) { const made = new Set(); at.traverse(o => { orders++; made.add(o.material); }); return made; } };
+  const order = { isWebGLRenderer: true, extensions: { has: () => true }, properties: { get: () => ({ currentProgram: program }) }, compile(at) { if (!orders) now += 8; const made = new Set(); at.traverse(o => { orders++; made.add(o.material); }); return made; } };
   K.closed = false; Object.assign(g.renderer, order);
   const tick = async () => { const i = timers.findIndex(t => t.ms >= 16 && t.ms <= 100); assert.ok(i >= 0, 'the hall waits for its shaders'); timers.splice(i, 1)[0].f(); await new Promise(setImmediate); };
-  const old = open(); await advance(360); assert.equal(orders, 1); await tick(); await tick();
+  const old = open(); await advance(360); assert.equal(orders, 1);
+  assert.equal(enters, 0); assert.equal(fade.style.opacity, 1);
+  await advance(0); // yield before polling, even on a fast test machine
+  await tick(); await tick();
   assert.ok(hallNow() && !st.home && !st.seat); assert.equal(g.renderer.render, noop); assert.equal(fade.style.opacity, 1); assert.equal(enters, 0);
   K.closed = true; pos.set(31, 2, 8); await tick(); assert.equal(await old, null); outside();
   assert.deepEqual(pos.toArray(), [31, 2, 8]); assert.equal(drops, 2); assert.equal(releases, 2);
@@ -66,6 +74,6 @@ try {
   assert.equal(await moved, null); outside(); assert.equal(builds, 5);
   console.log('[PASS] 실내 로딩 취소와 재방문');
 } finally {
-  hooks.deregister(); globalThis.setTimeout = clock;
+  mock.restoreAll(); hooks.deregister(); globalThis.setTimeout = clock;
   if (doc === undefined) delete globalThis.document; else globalThis.document = doc;
 }

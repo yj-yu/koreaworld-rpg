@@ -107,7 +107,8 @@ export async function createPlayer(host, localSkin) {
       carry(state.mode === 'walk' && !busy && !swim && !fly && !falling && !state.bike ? state.seat?.hands || state.hands : null);
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
       const now = mo.fid && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
-      const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high; if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); }
+      const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high;
+      if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); c.st.tableYaw = asked?.tableYaw; }
       const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;
       // a lean of the whole person about their toes: this body bends its back instead
       body.obj.rotation.x = job?.upright ? -host.rotation.x : 0; ground(!(swim || fly || air || job?.lie || state.bike || state.mode === 'drive' || job?.off), state);
@@ -119,7 +120,11 @@ export async function createPlayer(host, localSkin) {
       // Up and down a step the position jumps; the body takes a moment for it, and stands as low as its lower foot needs.
       const jump = at.y - tall; tall = at.y; if (!afoot || !state.onGround) rise = 0; else { if (Math.abs(jump) > .03 && Math.abs(jump) < .45) rise = Math.max(-.4, Math.min(.4, rise - jump)); rise *= Math.exp(-11 * dt); } body.obj.position.y = rise + body.down; const floor = afoot && state.onGround ? game()?.surfaceAt?.(at.x, at.z, at.y, 1.2) : NaN; body.ground = Math.abs(floor - at.y) < .3 ? heights : null; body.afoot = afoot && !!state.onGround && !falling;
       const pace = still || sitting ? 0 : !afoot ? speed : gait > 0 || weight.speed > .3 ? Math.max(.05, weight.speed) : 0;
-      c.pace = speed; body.step(dt, pace, wave ? 'wave' : undefined, c, chat?.line || ''); layer(); return true;
+      c.pace = speed; body.step(dt, pace, wave ? 'wave' : undefined, c, chat?.line || '');
+      // The gesture has solved the hand in body coordinates. The host owns
+      // the utensil and keeps drawing it in its original place setting.
+      if (job?.do === 'spoon' && job.arg?.grip) job.placeSpoon?.(host, body.obj);
+      layer(); return true;
     },
     shadow(on) { body?.person.group.traverse(o => { if (o.isMesh && /^(skin|hair|props)$|^cloth-/.test(o.name)) o.castShadow = on; }); },
     dispose() { turn++; body?.dispose(); body = null; worn = ''; },

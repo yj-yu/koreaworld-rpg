@@ -10,11 +10,13 @@
 // 2026, one containing footprint and a commercial wall within 16 m. Yaw is
 // borrowed from the nearest shop within 40 m, like add-overture-shops.mjs.
 // After refreshing shops, run node scripts/add-street-shops.mjs --write
-// and node tests/street-shops.mjs before rebuilding the worker tables.
+// followed by node scripts/gen-worker-tables.mjs. Then check the supplemented
+// streets with node scripts/clear-convenience-fronts.mjs --check and node tests/street-shops.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { decodeChunk } from '../src/chunk-format.js';
+import { decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { entryKey } from '../public/lib/shop-entries.js';
 import { inside } from './lib/shop-lobbies.mjs';
 
 export const additions = {
@@ -88,6 +90,86 @@ export function topUp(key, rows, map) {
   return result;
 }
 
+// Check a straight, door-wide strip from the wall to a ground-level street.
+// Include the neighbouring footprints even if the street is in this chunk.
+function passage({ roads, lots }, x, z, nx, nz) {
+  for (const { c, flags, pts: p } of roads) {
+    if (c > 7 || flags & RFLAG_BRIDGE) continue;
+    segment: for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2] - x, az = p[i - 1] - z, dx = p[i] - x - ax, dz = p[i + 1] - z - az;
+      const t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz || 1)));
+      const u = ax + t * dx, v = az + t * dz, d = Math.hypot(u, v);
+      if (d < 2 || d > 16 || u * nx + v * nz < d * .55) continue;
+      for (let s = .5; s <= d; s += .15) for (const w of [-.55, 0, .55]) {
+        const a = x + s * u / d + w * nz, b = z + s * v / d - w * nx;
+        if (lots.some(q => inside(a, b, q.pts))) continue segment;
+      }
+      return true;
+    }
+  }
+}
+
+// Test the corners and centre of the glass leaf before baking an exception
+// for a narrow wall. A path to a road can run at an angle to the threshold.
+export function clearLanding(lots, ax, az, dx, dz, nx, nz) {
+  for (const t of [.2, .5, .8]) for (const d of [.35, 1.3]) {
+    const x = ax + dx * t + nx * d, z = az + dz * t + nz * d;
+    if (lots.some(q => inside(x, z, q.pts))) return false;
+  }
+  return true;
+}
+
+// An estimated door on a registered storefront. A clear ordinary wall or
+// two possible doors rule it out. tests/street-shops.mjs checks that the
+// original placement really has neither a view nor a landing.
+export function entrancePins(map, pending = new Map()) {
+  const registered = JSON.parse(fs.readFileSync(new URL('../data/real-shops.json', import.meta.url)));
+  const result = {}, tile = c => decodeChunk(new Uint8Array(fs.readFileSync(path(c.file))).buffer);
+  for (const [key, rows] of Object.entries(additions)) {
+    const c = map.chunks[key], shops = pending.get(c.sFile) ?? read(c.sFile), open = new Set();
+    let id = -1, area;
+    for (const n of registered[key] || []) if (n > 0) open.add(id += n);
+    const { buildings, roads } = tile(c);
+    for (const [, , level, [x, z, , , name]] of rows) {
+      const tenants = shops.filter(s => s[0] === x && s[1] === z);
+      if (level > 1 || tenants.length !== 1 || tenants[0][4] !== name) continue;
+      const host = buildings.findIndex(b => inside(x, z, b.pts));
+      if (!open.has(host) || map.roofParts?.[key]?.[host]) continue;
+      const { k, h, pts: p } = buildings[host];
+      if (k !== 3 || h < 6.5) continue;
+      if (!area) {
+        area = { lots: [...buildings], roads: [...roads] };
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          const n = map.chunks[[c.tx + i, c.tz + j]];
+          if (n && n !== c) {
+            const other = tile(n);
+            area.lots.push(...other.buildings);
+            area.roads.push(...other.roads);
+          }
+        }
+      }
+      if (area.lots.some(b => b.pts !== p && inside(x, z, b.pts))) continue;
+      const match = [];
+      for (let i = 0; i < p.length; i += 2) {
+        const j = (i + 2) % p.length, ax = p[i], az = p[i + 1], bx = p[j], bz = p[j + 1];
+        const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+        if (L < 1.85 || L >= 2.6 && L < 3) continue;
+        const u = (ax + bx) / 2, v = (az + bz) / 2, dir = inside(u + dz / L * .2, v - dx / L * .2, p) ? -1 : 1;
+        const nx = dir * dz / L, nz = -dir * dx / L;
+        if (Math.hypot(u - x, v - z) > (L < 2.6 ? 10 : 16) || !inside(u - nx * .18, v - nz * .18, p)) continue;
+        if (passage(area, u, v, nx, nz)) {
+          match.push(L < 2.6 && clearLanding(area.lots, ax, az, dx, dz, nx, nz) ? entryKey(ax, az, bx, bz) : null);
+        }
+      }
+      if (match.length === 1 && match[0]) {
+        assert.ok(!result[match[0]], 'two tenants at the same door');
+        result[match[0]] = [x, z];
+      }
+    }
+  }
+  return result;
+}
+
 if (process.argv.includes('--write') && process.argv[1] === fileURLToPath(import.meta.url)) {
   const map = read('manifest.json'), changes = [];
   for (const key of Object.keys(additions)) {
@@ -99,7 +181,13 @@ if (process.argv.includes('--write') && process.argv[1] === fileURLToPath(import
       c.s = next.length;
     }
   }
+  const file = new URL('../public/lib/shop-entries.js', import.meta.url);
+  const source = fs.readFileSync(file, 'utf8'), line = /^export const entryPins = .*;$/m;
+  assert.ok(line.test(source), 'missing generated entry table');
+  const pins = entrancePins(map, new Map(changes));
+  const next = source.replace(line, 'export const entryPins = ' + JSON.stringify(pins) + ';');
   if (changes.length) {
     for (const [file, value] of [...changes, ['manifest.json', map]]) fs.writeFileSync(path(file), JSON.stringify(value));
   }
+  if (next !== source) fs.writeFileSync(file, next);
 }

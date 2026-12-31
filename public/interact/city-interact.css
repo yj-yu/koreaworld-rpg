@@ -53,14 +53,46 @@ body.mb-land .ci-store span { max-width:min(270px, 100vw - 338px); }
 .ci-game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(860px, 92vw); height: min(520px, 70vh); z-index: 30; border: 10px solid #111; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); overflow: hidden; cursor: crosshair; background: #0b1020; }
 .ci-game canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .ci-game-hud { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #e6f7ff; font: 700 18px Pretendard Variable, sans-serif; pointer-events: none; text-shadow: 0 1px 4px #000; }
-.ci-bowl { z-index: 95; }
-.ci-bowl-bar { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; gap: 8px; justify-content: center; align-items: stretch; padding: 0 8px; }
-.ci-bowl-bar button { min-width: 44px; min-height: 44px; padding: 6px 12px; border: 1px solid #ffffff3d; border-radius: 10px; background: #10131cd9; color: #fff; font: 700 14px Pretendard Variable, sans-serif; }
-.ci-bowl-bar button:disabled { opacity: .45; }
-.ci-bowl-bar .ci-bowl-go { background: #f5c542; color: #1b1300; border-color: #f5c542; min-width: 110px; }
-/* the close button of the lane sits in the corner (without this it fell below the picture, out of sight, so a phone could not stop a game) */
-.ci-bowl .ci-x { position: absolute; right: 6px; top: 6px; margin: 0; min-height: 36px; padding: 4px 10px; font: 600 13px Pretendard Variable, sans-serif; background: #334155d9; }
-.ci-bowl .ci-game-hud { padding: 0 72px; font-size: clamp(13px, 3.4vw, 18px); line-height: 1.3; }
+.ci-bowl { z-index:95; }
+.ci-bowl-floor { order:-1; pointer-events:none; }
+.ci-bowl-bar { display:flex; align-items:stretch; justify-content:center; }
+.ci-bowl-bar button { color:#fff; border-radius:10px; }
+.ci-bowl-bar button:disabled { opacity:.58; }
+/* The controls get their own row. Text can wrap without covering the power meter. */
+body.explore .ci-game.ci-bowl {
+  grid-template-rows:auto minmax(0,1fr) auto; height:min(660px, 100dvh - 24px);
+  color:var(--task-text); background:var(--task-bg); cursor:default;
+}
+body.explore .ci-bowl .ci-game-hud { font-weight:500; color:var(--task-soft); text-wrap:pretty; }
+body.explore .ci-bowl .ci-game-hud strong {
+  display:inline-block; margin-right:10px; color:var(--task-text); font-variant-numeric:tabular-nums;
+}
+.ci-bowl .ci-bowl-bar {
+  position:static; grid-area:3/1/4/3; display:grid; grid-auto-rows:minmax(44px,auto); padding:10px 12px; border-top:var(--task-rule);
+  grid-template-columns:44px minmax(0,196px) minmax(0,152px) 44px; gap:var(--control-gap);
+}
+body.explore .ci-bowl-bar button {
+  min-height:44px; padding:6px; text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere;
+  border:var(--task-rule); background:#223147;
+}
+body.explore .ci-bowl-bar .ci-bowl-go { background:var(--gold,#f5c542); color:#171407; border:0; }
+.ci-bowl-bar .ci-bowl-step::before {
+  content:""; display:block; margin:auto; width:10px; height:10px; border:solid currentColor; border-width:0 0 2px 2px;
+  transform:translateX(2px) rotate(45deg);
+}
+.ci-bowl-bar .ci-bowl-step:last-child::before { transform:translateX(-2px) rotate(-135deg); }
+.ci-bowl-bar button:not(:disabled):active { filter:brightness(.8); }
+.ci-bowl button:focus-visible { outline:2px solid var(--task-sky); outline-offset:2px; }
+@media (max-width:460px) {
+  .ci-bowl .ci-bowl-bar { grid-template-columns:44px minmax(0,1.15fr) minmax(0,1fr) 44px; padding:8px; }
+  body.explore .ci-bowl-bar button { padding:5px 3px; }
+  body.explore .ci-bowl .ci-game-hud strong { display:block; }
+}
+@media (max-height:415px) {
+  body.explore .ci-game.ci-bowl { height:calc(100dvh - 10px); }
+  .ci-bowl .ci-bowl-bar { padding-block:5px; }
+  body.explore .ci-bowl .ci-game-hud { padding-block:5px; }
+}
 body.ci-inside:has(.ci-select) .ci-prompt { bottom: min(176px, 53vh); }
 .ci-panel.ci-song-list, .ci-game.ci-kara { z-index: 95; }
 .ci-song-list ~ .ci-win.on { z-index: 96; }

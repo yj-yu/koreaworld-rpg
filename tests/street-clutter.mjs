@@ -4,8 +4,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
+import { shopSpace, bagsFit, scooterFits, clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
 import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wear.js';
+
+// A handlebar can cross the yellow guide even when both tyres miss it.
+// A fallen scooter reaches across the path in its own +z direction.
+{
+  const { keepClear } = await import('../public/app-ext/keep-clear.js');
+  for (const yaw of [0, .57, Math.PI / 2, -2.2]) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), depth = (x, z) => s * x + c * z;
+    const coll = { kindAt: () => 2, walkEdge: depth, inTrafficLane: (x, z, y) => y === 5 && depth(x, z) < 0 };
+    const scene = { userData: {} }, clear = keepClear(scene, coll);
+    const fits = (d, tipped = false, y = 5) => scooterFits(coll, clear, s*d, c*d, y, yaw, tipped);
+    assert(fits(1.5));
+    assert(!fits(2.02));
+    assert(!fits(1.5, true));
+    assert(fits(.75, true));
+    assert(!fits(.2));
+    assert(fits(.2, false, 9));
+    scene.userData.roadCoverRows = () => [[s*.75, 5, c*.75, yaw, 3, .3, .3]];
+    assert(!fits(.75), 'crossing');
+    scene.userData.roadCoverRows = () => [];
+    scene.userData.mxSeoul = () => [{ x: 0, z: 0, yaw }];
+    assert(!fits(.75), 'station exit');
+  }
+}
 
 // Entrance-relative positions at Gangnam Exit 11 and a rotated regional stop.
 {
@@ -32,6 +55,32 @@ import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wea
   }
   assert(entranceSpace(x,z,170)(x,z,y,PART.board));
   console.log('PASS shop and kerb displays clear both ends of the station stairs');
+}
+
+// A full opening and the last step back must survive a change of shop,
+// including either side of a street cell boundary and a lower pavement.
+{
+  const x = -8.01, z = 16.01, y = 61;
+  assert(shopSpace()(x, z, y, PART.board));
+  for (const yaw of [0, Math.PI / 2, -2.33]) {
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    const free = shopSpace([{x, y, z, nx, nz}]);
+    const at = (a, b, h, part, tipped) => free(x + a * nz + b * nx, z - a * nx + b * nz, y + h, part, tipped);
+    assert(!at(.6, .74, 0, PART.xbanner));
+    assert(!at(-.62, 1.12, .3, PART.board));
+    assert(at(.99, 1.12, .3, PART.board));
+    assert(at(.12, 1.12, 2.9, PART.board));
+    assert(at(0, 2.15, 0, PART.scooter, false));
+    assert(!at(0, 2.15, 0, PART.scooter, true));
+    assert(at(0, -.7, 0, PART.board));
+  }
+  // Crossfall can put only the cardboard side of the box into the road.
+  const street = { inTrafficLane: (x, z, h) => h === y && z > .55 };
+  assert(bagsFit(street, 0, 0, y, 0));
+  assert(!bagsFit(street, 0, 0, y, .26));
+  assert(bagsFit(street, 0, 0, y + 4, .26));
+  assert(bagsFit(street, 0, -.2, y, .26));
+  assert(!bagsFit({ inTrafficLane: (x, z) => x < -.45 }, 0, 0, y, -Math.PI / 2));
 }
 
 // board designs follow the shop name first, then the category

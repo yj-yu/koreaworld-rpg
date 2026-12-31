@@ -51,6 +51,7 @@ async function stage(file, id) {
   const s = await stage('dams', 'chungju');
   s.run(3);
   assert.equal(s.it.made, null, 'nothing before the roads are in');
+  assert.equal(s.it.destination(), null);
   s.env.roads = [];
   s.settle();
   assert.equal(s.scene.children.length, 2, 'two draw calls');
@@ -62,6 +63,9 @@ async function stage(file, id) {
   assert.equal(s.it.release.share, 0);
 
   // the board: first what happens now, then figure after figure, round and round
+  const goal = s.it.destination(), out = [];
+  s.it.near(goal.x, goal.z, out);
+  assert(out.some(o => o.label === goal.label && o.d > .9 && o.d + goal.r <= o.r + 1e-6));
   const board = s.offers(s.it.made.sign).find(o => o.icon === '📋');
   board.run();
   assert(/MW/.test(s.said.at(-1)), s.said.at(-1));

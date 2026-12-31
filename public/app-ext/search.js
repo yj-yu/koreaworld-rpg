@@ -69,14 +69,16 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     )));
   };
 
-  let pick = null;
+  let pick = null, shops = null;
   // Explicit GPS travel and automated destination pickers have their own consent step.
   const hereNorth=()=>{
     const area=streamer?.korea?.north;
     return area?.has?.(pos.x,pos.z) ? area : null;
   };
   const choose = i => {
-    if (pick || !map.preview) return go(i);
+    // The map dismisses search before calling travel. Only this result keeps its shop request.
+    const selected = shops, travel = () => go(i, undefined, undefined, selected);
+    if (pick || !map.preview) return travel();
     const place={ label: i[0], detail: i[1], x: i[3], z: i[4] };
     if (i[2] === 'p' && (i[6]?.shore || i[6]?.island || i[6]?.gate)) place.arrival = i[6];
     if(guide?.viewNote)place.note=guide.viewNote(i,doc);
@@ -86,9 +88,9 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
         if(slot.isConnected)slot.append(viewNote(i,doc));
       }).catch(()=>{});
     }
-    map.preview(place, () => set(0), () => go(i));
+    map.preview(place, () => set(0), travel);
   };
-  const go = async (i, src, ns) => {
+  const go = async (i, src, ns, selected) => {
     if (pick) {
       const select = pick;
       pick = null;
@@ -120,7 +122,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       }
     }
     // Tag the successful move, so cancelled or slow searches cannot change trip credit.
-    const ok = await teleport(x, z, i[0], a, o, { search: true, approach: (!src || src === 'offline') && i[2] !== 'e' && i[2] !== 'o' });
+    const jump = (px, pz) => teleport(px, pz, i[0], a, o, { search: true, approach: (!src || src === 'offline') && i[2] !== 'e' && i[2] !== 'o' });
+    const ok = await (selected ? selected.move(i, jump) : jump(x, z));
     if (ok === false) return { ok:false, cancelled:true };
     // A guide angle belongs to its walking spot, including in recents.
     // Apply it only after travel, so cancelling a crossing keeps the old view.
@@ -357,6 +360,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       return;
     }
     const e = parseExternalMapInput(q);
+    if (shops) localRows = shops.rows(near.rows);
     const recent = !q && tab === 'a' ? recentPlaces() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : localRows ?? [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
@@ -477,6 +481,11 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
     resetNature();
+    if (typed || tab !== 'a' || shops?.label !== q) shops = null;
+    if (shops) {
+      if (!shops.live) nearbyInput(q, id);
+      return draw(q);
+    }
     // A complete airport itinerary lives locally. Cancel any pending
     // previous lookup and avoid sending the itinerary to a geocoder.
     // An airport exit suggests a trip by name. A filter carried over from
@@ -509,7 +518,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     )), 320));
   };
   let opener;
-  const set = (on, q, select) => {
+  const set = (on, q, select, activity) => {
     if (!on) cancelSearch();
     if (on && !op) {
       opener = doc.activeElement;
@@ -520,7 +529,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     disposeTrails = null;
     if (!on && op) opener?.focus?.({ preventScroll: true });
     pick?.(null);
-    pick = select;
+    pick = select; shops = activity;
     if (!on && regionRequest) {
       vw = [];
       ls.innerHTML = '';
@@ -532,7 +541,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     leaveRegion();
     guide=null;
     op = !!on; rt.className = op ? (pick ? 'open picking' : 'open') : ''; if (!op) return;
-    if (!direct(facilityType(q))) init();
+    if (!shops && !direct(facilityType(q))) init();
     doc.exitPointerLock();
     const [a, o] = ll(pos.x, pos.z), w = wh.textContent;
     ce.innerHTML = `${esc(ct = `${w} (${fx(a, o)})`)}<button data-q=c>링크 복사</button>`;
@@ -572,6 +581,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     }, e => say(e?.code === 1 ? 2 : e?.code === 3 ? 4 : 3, 1), { enableHighAccuracy: false, timeout: 1e4, maximumAge: 6e4 });
   };
   const selectTab = b => {
+    shops = null;
     inheritedTab = false;
     pendingTrails = null;
     tab = b.dataset.t || 'a';
@@ -642,9 +652,9 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const base = find(q, 'a', []);
     return base.length ? base : (await natureFor(q.trim())).map(hit => hit.row);
   };
-  return { suggest, visit: go, rememberPoint, get open() { return op; }, openModal: (q, select) => {
+  return { suggest, visit: go, rememberPoint, get open() { return op; }, openModal: (q, select, activity) => {
     if (q != null) selectTab(t0);
-    set(1, q, select);
+    set(1, q, select, activity);
   }, close: () => set(0), teleportByInput };
 }
 return { createSearchManager };

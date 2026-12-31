@@ -1,3 +1,4 @@
+import { shopEntry } from '../public/lib/shop-entries.js';
 import { sample } from './night-windows-lit.js';
 
 // Keep a constant-size list of *displayed* shop fronts. One entry spans
@@ -14,6 +15,7 @@ function lighting(f, rate, shutter) {
   if (rate < 0) return bits;
   for (let j = 0; j < f.n; j++) {
     const bay = f.bay + j * f.dir;
+    if (f.closed >> j & 1) continue;
     if (!(f.open >> j & 1) && (sample(f.seed, bay, 29) <= shutter || sample(f.seed, bay, 0) > rate)) continue;
     const ct = sample(f.seed, bay, 31);
     bits |= (ct < .38 ? 1 : ct < .70 ? 2 : 3) << (4 + 2 * j);
@@ -49,7 +51,7 @@ function gather(geo, x, z, out, seen, cache, r = RADIUS + 12) {
     if (min(ax,bx) > x+r || max(ax,bx) < x-r || min(az,bz) > z+r || max(az,bz) < z-r) continue;
     const dx = bx - ax, dz = bz - az, len = sqrt(dx*dx + dz*dz);
     const count = round(t[j+2] - t[j]), block = floor(t[j+1] / 512);
-    if (len < 2.6 || count < 1 || block < 1 || p[i+10] - p[i+1] < 1.8) continue;
+    if ((len < 2.6 && !shopEntry(len, ax, az, bx, bz)) || count < 1 || block < 1 || p[i+10] - p[i+1] < 1.8) continue;
     const inv = 1 / sqrt(n[i]*n[i] + n[i+2]*n[i+2]);
     if (!Number.isFinite(inv)) continue;
     const nx = n[i] * inv, nz = n[i+2] * inv;
@@ -66,8 +68,13 @@ function gather(geo, x, z, out, seen, cache, r = RADIUS + 12) {
       out.n++;
       f.next = prev; seen.set(id, f);
       f.x = cx; f.z = cz; f.y = y; f.h = h; f.nx = nx; f.nz = nz; f.n = bays;
-      f.open = 0;
-      if (open?.size && !k) for (let j = 0; j < bays; j++) if (open.has(i/3*4 + (dir < 0 ? bays - 1 - j : j))) f.open |= 1 << j;
+      f.open = f.closed = 0;
+      const hours = geo.userData?.hours;
+      if ((open?.size || hours?.size) && !k) for (let j = 0; j < bays; j++) {
+        const slot = i/3*4 + (dir < 0 ? bays - 1 - j : j), active = hours?.get(slot);
+        if (active === false) f.closed |= 1 << j;
+        else if (active || open?.has(slot)) f.open |= 1 << j;
+      }
       f.seed = (block-1)>>1; f.dir = dir; f.bay = round(t[j]) + k + (dir < 0 ? bays - 1 : 0);
     }
   }
@@ -91,7 +98,7 @@ export function litFronts(faces, n, rate, shutter) {
 
 export function createShopSpill(loaded) {
   const value = new Float32Array(SHOP_EDGES * 8);
-  const keys = [], refs = [], opens = [], faces = [], picks = [], seen = new Map(), cache = new WeakMap();
+  const keys = [], refs = [], opens = [], trading = [], faces = [], picks = [], seen = new Map(), cache = new WeakMap();
   let lastLimit, px = Infinity, pz = Infinity, tx, tz, oldY, oldX, oldZ, lf, lg, lr, ls;
   function update(cam, night, retail, limit = SHOP_EDGES) {
     const m = cam.matrixWorld.elements, x = m[12], y = m[13], z = m[14], fx = -m[8], fz = -m[10];
@@ -107,8 +114,8 @@ export function createShopSpill(loaded) {
     for (let i = 0; i < keys.length; i++) {
       const e = loaded.get(keys[i]);
       const g = (e?.waiting ? e.back : e)?.group?.userData.shopGeo;
-      const o = g?.userData?.open;
-      if (g !== refs[i] || o !== opens[i]) { refs[i] = g; opens[i] = o; dirty = true; }
+      const o = g?.userData?.open, h = g?.userData?.hours;
+      if (g !== refs[i] || o !== opens[i] || h !== trading[i]) { refs[i] = g; opens[i] = o; trading[i] = h; dirty = true; }
     }
     if (dirty) {
       px = x; pz = z;
@@ -154,7 +161,7 @@ export function createShopSpill(loaded) {
     value.fill(0, offset);
   }
   // Painted shops within 170 m, for the light map.
-  let rows = [], was = '', old = [];
+  let rows = [], was = '', old = [], schedules = [];
   function fronts(cx, cz) {
     if (!(lr > 0)) { was = ''; return rows = []; }
     const tiles = [];
@@ -163,8 +170,8 @@ export function createShopSpill(loaded) {
       if (g) tiles.push(g);
     }
     const key = [cx, cz, lr.toFixed(2), ls.toFixed(2), ...tiles.map(g => g.userData?.open?.size || 0)].join();
-    if (key === was && tiles.length === old.length && tiles.every((g, i) => g === old[i])) return rows;
-    was = key; old = tiles;
+    if (key === was && tiles.length === old.length && tiles.every((g, i) => g === old[i] && schedules[i] === g.userData?.hours)) return rows;
+    was = key; old = tiles; schedules = tiles.map(g => g.userData?.hours);
     const all = [], met = new Map();
     all.n = 0;
     for (const g of tiles) gather(g, cx, cz, all, met, cache, 170);

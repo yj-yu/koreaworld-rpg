@@ -532,6 +532,15 @@ Pyongyang lines 1, 2 and 3 use 79 stop positions across both directions. Three p
 
 The Kaesong photograph shows tilted panels on window sills, supported from below. The photographs from near the border and the report on household appliances also show devices on balconies and low roofs. We placed small framed modules on some flat-roofed blocks outside central Pyongyang, avoiding stair windows and end walls. The cells, frame width, angle, buildings and counts are estimates. The distribution is for scenery only.
 
+<a id="stovepipes"></a>
+### 농가의 연통과 안테나 / Stovepipes and aerials
+
+[보천 부근의 단층집](https://www.flickr.com/photos/moreska/6178411164)을 보면 연통 꼭대기의 작은 사각 구멍으로 하늘이 비친다. 지붕 너머로는 가로대가 여러 개 달린 안테나가 보인다. [함흥에서 부전군으로 가는 길](https://theramblingwombat.com/2020/09/09/driving-from-hamhung-to-pujon-county-north-korea-part-b/)에서 찍은 사진에도 길게 올라온 연통이 있다.
+
+게임에서는 낮은 살림집 일부에 이런 형태를 썼다. 차양을 따로 단 집이나 기와지붕은 기존 굴뚝을 유지했다. 철판을 접은 밑동과 빗물 덮개, 안테나를 받치는 두 빗대의 치수는 추정했다. 어느 집에 연통과 안테나가 있는지는 확인할 수 없어 모양이 맞는 지붕 중 일부에만 붙였다.
+
+In the photograph of a house near Pochon, the sky shows through a small rectangular vent below the flue cap. Several aerial elements project above the roof. A photograph taken on the way from Hamhung to Pujon County shows another tall flue. The folded metal skirt, cap and two mast stays use estimated dimensions. Tiled roofs and houses with a projecting porch hood keep their previous chimneys. Individual placements on low homes are illustrative.
+
 <a id="chongsan"></a>
 ### 청산리혁명사적관 / Chongsan-ri Revolutionary Museum
 
@@ -1151,6 +1160,7 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 
 - [꽃이 핀 대홍단 밭](https://www.hmap.co.kr/en/post/view.php?no=6985)과 [화보의 감자밭](https://kfausa.org/wp-content/uploads/2020/04/Panorama-of-Korea.pdf#page=123)은 낮고 흰 꽃이 수평으로 멀리 이어지는 모습, 밭 사이의 흙길과 두둑 폭을 참고했다. The summer photographs informed the low canopy, white flowers along the rows and bare turning space beside the road.
 - [가을걷이 현장의 트럭과 뜨락또르](https://www.dailynk.com/대홍단-감자풍년-평양-주민-화색-현/)에서 파란 운전실, 높게 쌓이는 짐과 갈라진 앞유리를 살폈다. [밭에 늘어선 자루와 굴취기](https://www.valensinuclear.com/fr/articles/coree-du-nord---lagriculture-de-kim)는 붉은 기계의 크기와 흰 자루 간격, [감자를 줍는 모습](https://www.potatopro.com/news/2016/bad-potato-harvest-north-korea)은 모자챙과 무릎 자세를 잡는 데 참고했다. The harvest pictures show the divided windscreen, load above the sides, scale of the red implement, spacing of the sacks and a bent knee under a broad hat.
+- [대홍단 가을걷이](https://www.dailynk.com/대홍단-감자풍년-평양-주민-화색-현/)에서 화물차 쪽으로 올라가는 붉은 철판의 경사, 바깥에 세운 보강재와 길게 뻗은 받침대를 살폈다. [적재함에서 내다본 밭](https://www.dailynk.com/20220915-2/)에서는 감자의 색과 크기 차이를 참고했다. 밭길을 남기려고 두 차량의 좌우 위치는 사진과 바꿨다. 가려진 벨트와 유압 장치의 모양, 이동 속도, 튀는 정도는 추정했다. The two photographs inform the rising red sides, ribs, long supports and uneven load. The game reverses the vehicles to keep the wheel track open. The concealed belt, hydraulic parts, speed and bounce are estimates.
 - [OpenStreetMap 도로 202866013](https://www.openstreetmap.org/way/202866013)와 [Copernicus Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 52TDM의 2025년 5월 16일, 9월 18일, 2026년 5월 1일 영상을 대조했다. 길 남쪽 넓은 경작지의 한쪽에 장면을 배치했다. 좌표는 농장 입구나 사진 촬영 지점을 뜻하지 않는다. Sentinel-2 imagery on 16 May and 18 September 2025 and 1 May 2026 shows field boundaries beside the road. The pin marks a playable corner of those fields.
 - 영상 한 칸은 10 m다. 특정 해의 작물과 농기계 종류, 기계 밑면, 꽃과 이랑 수, 일하는 시간과 옷차림은 추정했다. 게임에는 직접 그린 잎, 꽃, 베와 흙 표면만 들어간다. The 10 m imagery does not identify a crop or resolve individual machines. Crop choice, machinery underneath, numbers of rows and blossoms, clothes and hours are interpretations. The game draws the textures locally. It carries no photograph or satellite image.
 
@@ -1588,6 +1598,19 @@ The [2014 facade](https://commons.wikimedia.org/wiki/File:Laika_ac_Changgwang_St
 
 The [street stalls](https://www.flickr.com/photos/kernbeisser/4297412802/), [shaved ice vendor](https://www.fnnews.com/news/202007160700255755) and [tables](https://www.tongilnews.com/news/articleView.html?idxno=211121) inform the counter. The summer pictures do not establish an exact address. The two residents, hours and winter tea are fictional. No photograph is included in the game.
 
+<a id="phungdok-homes"></a>
+### 순천 풍덕리 살림집 / Phungdok-ri Homes, Sunchon
+
+[풍덕리 지명](https://www.openstreetmap.org/node/11724194572)과 [남쪽 큰길](https://www.openstreetmap.org/way/1370976843)을 기준으로 2025년 9월 21일과 2026년 5월 14일, 6월 23일 센티널 2호 영상을 살폈다. 큰길 안쪽의 붉은 띠와 건너편 경작지는 보인다. 10 m 화소로 처마와 담장을 구별할 수는 없다. 게임의 기존 추정 건물 4채를 다시 그리고 그 주변을 채웠다. 안길, 집 수와 층수, 밭고랑, 물길과 수종은 추정이다.
+
+- 순천시 [풍탄농장 보도 사진](https://www.spnews.co.kr/news/articleView.html?idxno=99367)과 [살림집 화보](https://regimewatch.com/nk/article/new-houses-built-in-sunchon-city-ec59528d)를 보고 붉은 맞배지붕이 직각으로 만나는 모양과 흰 처마, 가로 널판, 대문과 나무살 담장, 꽃밭과 글씨를 그렸다. [새집들이 사진](https://www.news1.kr/photos/7842976)의 황토색 돌출 창과 층별 난간도 참고했다. 풍덕리를 이 농장으로 특정하지 않았다.
+- [신의주 위화도 아파트에서 내다 말리는 옥수수와 빨래](https://www.asiapress.org/rimjin-gang/2025/10/society-economy/after_one_year-2/), [가정용 태양판](https://www.dailynk.com/전력도-자력갱생-北주민-태양판-좋아져-국가-전/), [자전거의 짐받이와 바구니](https://commons.wikimedia.org/?curid=48833975)를 참고했다. 정확한 집과 소품 위치, 조명과 빨래 시간은 연출이다.
+
+The [village label](https://www.openstreetmap.org/node/11724194572) and the [road to its south](https://www.openstreetmap.org/way/1370976843) anchor three Sentinel 2 views from 21 September 2025, 14 May and 23 June 2026. They show red bands uphill of the road and cultivated ground opposite. Individual eaves and fences are smaller than a 10 m pixel. The game replaces four estimated shells and fills in around them. The lanes, house counts, heights, furrows, channels and trees are estimates.
+
+- The [Phungthan Farm report](https://www.spnews.co.kr/news/articleView.html?idxno=99367) and [Sunchon photo sequence](https://regimewatch.com/nk/article/new-houses-built-in-sunchon-city-ec59528d) informed the crossed gables, white trim, siding, gates, timber screens, flower beds and signs. The ochre bays and rails draw on a [move-in photograph](https://www.news1.kr/photos/7842976). We could not establish that these pictures show Phungdok-ri.
+- For life around the houses we consulted [balconies on Wihwa Island](https://www.asiapress.org/rimjin-gang/2025/10/society-economy/after_one_year-2/), [household solar panels](https://www.dailynk.com/전력도-자력갱생-北주민-태양판-좋아져-국가-전/) and [bicycle details](https://commons.wikimedia.org/?curid=48833975). The locations of these objects, washing hours and lighting are fictional. No reference photograph is included in the game.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane
@@ -1809,6 +1832,7 @@ The [Musu street photograph](https://www.flickr.com/photos/kernbeisser/241211308
 
 ### 신의주 위화도 하단동 상가 / Hadan Shops, Wihwa Island
 
+- [2025년 가을 아시아프레스의 위화도 사진 두 번째 장](https://www.asiapress.org/rimjin-gang/2025/10/society-economy/after_one_year-2/)에서 흰 난간 안에 노랗게 쌓인 강냉이, 옆에 걸친 흰 천과 아래층 짐을 참고했다. 같은 섬의 상가 위층에 옮겨 놓은 장면이다. 어느 집인지, 받침의 모양, 상자에 두른 끈과 짐을 내놓는 시간은 추정했다. The second photograph shows pale corn, laundry and luggage. The model borrows this arrangement for the flats above the shops. The individual flat, drying board, straps and hours are estimates.
 - [2025년 7월 말 강 건너에서 찍은 전경](https://cdn.tongilnews.com/news/photo/202508/214134_110198_344.jpg)과 [유리창을 닦는 주민과 양복점 간판](https://cdn.tongilnews.com/news/photo/202508/214134_110199_415.jpg)을 함께 봤다. [사진 설명](https://blog.jinbo.net/pulip41/23323)과 [수해 뒤 달라진 강변](https://www.asiapress.org/korean/2025/10/recommended/after_one_year/)도 참고했다.
 - [밤에 강 건너에서 본 위화도 주택](https://www.asiapress.org/korean/2025/10/photo/after_one_year-2/2/)에서는 흰빛과 노란빛이 계단실 아래와 처마에 비치고, 이웃한 집마다 창의 밝기가 다르다. 이 사진을 참고해 하단동 건물에 빛을 입혔다. 사진에 나온 동과 게임 속 건물이 같은지는 확인되지 않았다. 밝기와 점등 시간은 연출이다.
 - [하단1양복점](https://www.openstreetmap.org/node/14124572552)과 [신문도서열람실](https://www.openstreetmap.org/node/14124572551) 위치 부근에 긴 상가와 계단실이 돌출된 살림집을 배치했다. 맞은편에서 보이지 않는 뒷벽과 현관, 보도, 강 쪽 난간과 빨래는 추정했다.

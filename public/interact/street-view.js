@@ -16,7 +16,7 @@ export function fold(b, half) {
   return b <= 2 * half ? b - half : 3 * half - b;
 }
 // Position and picture coordinates of the wall outside. Room space: the front wall is at z = depth / 2, the street at +z.
-export function shell(depth, { fov, half, turns }) {
+export function shell(depth, { fov, half, turns, rise = 0 }) {
   const pos = [], uv = [], index = [], n = turns.length, tv = tan(fov * PI / 360), th = tan(half), rows = GROUND.length + RISE;
   const z0 = depth / 2 + OUT, cols = COLS / n;
   turns.forEach((turn, k) => {
@@ -24,7 +24,9 @@ export function shell(depth, { fov, half, turns }) {
     for (let i = 0; i <= cols; i++) {
       const az = a0 + (a1 - a0) * i / cols, b = fold(az - turn, half * .995);
       for (let j = 0; j < rows; j++) {
-        const r = j < GROUND.length ? GROUND[j] : R, y = j < GROUND.length ? 0 : TOP * ((j - GROUND.length + 1) / RISE) ** 1.3, h = y - EYE;
+        // Keep the pavement at street level when looking down from upstairs.
+        const r = j < GROUND.length ? GROUND[j] : R;
+        const y = (j < GROUND.length ? 0 : (TOP + rise) * ((j - GROUND.length + 1) / RISE) ** 1.3) - rise, h = y - EYE;
         pos.push(-sin(az) * r, y - .03, z0 + cos(az) * r);
         const f = r * cos(b), deep = max(1e-3, f * cos(PITCH) - h * sin(PITCH)), up = f * sin(PITCH) + h * cos(PITCH);
         uv.push((k + min(.997, max(.003, .5 + .5 * r * sin(b) / (deep * th)))) / n, min(.997, max(.003, .5 + .5 * up / (deep * tv))));
@@ -79,11 +81,11 @@ export function createStreetView({ THREE, LAYER, renderer, aim, warm, doc = docu
       });
       if (!done || !good) return false;
     }
-    sheet = next; plan = p; return true;
+    sheet = next; plan = p; plan.rise = at.rise; return true;
   }
   return {
     get ready() { return !!sheet; }, get canvas() { return sheet; }, get mesh() { return room; },
-    // at: { eye: [x, y, z] of the feet at the door, yaw: heading of the street }. false: keep the plain panes.
+    // at: { eye: [x, y, z] of the window floor, rise above the street, yaw: heading of the street }. false: keep the plain panes.
     async capture(at, hour, weather = '') {
       sheet = null;
       try { if (!await shoot(at)) return false; } catch (e) { console.warn('[street view]', e); sheet = null; return false; }

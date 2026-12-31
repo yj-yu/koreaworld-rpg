@@ -1,5 +1,14 @@
 
 uniform float uTrace;
+// 0 keeps the estimated occupancy, 1 closed, 2 open.
+// Read the bits from one vertex. Interpolation would change the last bays.
+flat varying highp int vShopState;
+int shTrade(int bay) {
+  if (vShopState == 0) return 0;
+  int i = bay - ((vShopState >> 20) & 1023);
+  if (i < 0 || i >= 10) return 0;
+  return (vShopState >> (i * 2)) & 3;
+}
 #define S smoothstep
 
 uniform vec4 uWindowRates;

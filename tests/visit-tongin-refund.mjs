@@ -11,10 +11,10 @@ const old = ['__game','__god','__koopLib','window','document','addEventListener'
   .map(k => [k,globalThis[k]]);
 const scene = new THREE.Scene(), st = { pos:new THREE.Vector3(), mode:'walk' };
 const canvas = new Proxy({ measureText:() => ({width:100}) }, { get:(o,k) => o[k] ?? (() => {}) });
-const el = () => ({ children:[{},{}],style:{},querySelector:el,querySelectorAll:()=>[],getContext:()=>canvas,remove(){} });
+const el = () => ({ setAttribute(){}, children:[{},{}],style:{},querySelector:el,querySelectorAll:()=>[],getContext:()=>canvas,remove(){} });
 try {
   globalThis.window = globalThis;
-  globalThis.document = {head:{appendChild(){}},body:{classList:{contains:()=>false,remove(){}}},
+  globalThis.document = {head:{appendChild(){},append(){}},body:{append(){},classList:{contains:()=>false,remove(){}}},
     createElement:el,getElementById:()=>null};
   globalThis.addEventListener = globalThis.dispatchEvent = () => {};
   globalThis.__koopLib = {THREE, mkEl:el, mergeGeometries:()=>new THREE.BufferGeometry(),colGeo:g=>g,
@@ -27,16 +27,31 @@ try {
   const { createQuestManager,loadQuestMeta } = await import('../public/quests/quests.js');
   await loadQuestMeta();
   const wallet = createQuestManager({scene,st,manifest:{origin:{},grid:{},chunks:{}},heightAt:()=>0});
-  const g = globalThis.__game = { scene,st,clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
+  const g = globalThis.__game = { scene,st,camera:new THREE.PerspectiveCamera(),clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
   const K = makeKit({THREE,scene,place:{id:'seochon'}}); globalThis.__god = {s:{},sv(){}};
   const m = create(K);
+  assert.equal(m.destination(),null);
+  for (let i = 0; i < 24 && !m.mesh; i++) await new Promise(resolve => setTimeout(resolve,8));
+  assert.ok(m.mesh);
+  const clock = K.kst, weekday = () => new Date(Date.UTC(2026,11,24));
+  function follow(hour, pattern) {
+    K.hour = () => hour; K.kst = weekday;
+    const d = m.destination(), out = [];
+    st.pos.set(d.x,0,d.z); st.yaw = 0; m.step(.6); m.near(d.x,d.z,out);
+    assert.match(d.label,pattern);
+    assert.ok(d.r > 0 && out.some(a => a.label === d.label && a.d <= a.r));
+  }
+  follow(22,/닫혀/); follow(16,/한 접시/); follow(12,/스무 냥으로/);
+  K.kst = () => new Date(Date.UTC(2026,11,21)); assert.match(m.destination().label,/한 접시/);
+  K.kst = clock;
   g.ensureQuests = async () => { throw Error('wallet unavailable'); };
   await m.change(); assert.equal(K.kept.box,undefined);
   g.ensureQuests = async () => wallet;
   await m.change(); const b = K.kept.box;
   assert.equal(wallet.stats().won,10000); assert.equal(b.coins,20);
+  follow(12,/냥 담기/);
   for (const id of ['mandu','tteok','chicken']) assert.equal(R.putIn(b,id),'');
-  assert.equal(R.refund(b),2000);
+  assert.equal(R.refund(b),2000); follow(12,/앉아서 도시락 먹기/);
   g.ensureQuests = async () => ({addWon:()=>false});
   await m.back(); assert.equal(b.coins,4);
   g.ensureQuests = async () => { throw Error('wallet unavailable'); };
@@ -45,7 +60,7 @@ try {
   g.ensureQuests = () => pending.promise;
   const previous = m.back();
   await Promise.resolve(); st.metro = {}; interruptVisitors(st); m.dispose(); st.metro = null;
-  pending.resolve(wallet); await previous;
+  assert.equal(m.destination(),null); pending.resolve(wallet); await previous;
   assert.equal(wallet.stats().won,10000); assert.equal(b.coins,4);
   const next = create(makeKit({THREE,scene,place:{id:'seochon'}}));
   g.ensureQuests = async () => wallet;

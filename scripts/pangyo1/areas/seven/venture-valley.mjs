@@ -2,6 +2,7 @@
 // Mapped outlines (OpenStreetMap, ODbL; the map calls two of them "Seven Venture Valley 2", but that is the lot south of here, number 17). Names, deck, paths and the
 // oval openings follow the site plan of the register. After photographs seen earlier (data/pangyo-lots.json): ivory frames before clear glass, and warm grey panels in a shallow
 // grid at NS Home Shopping. Roof gardens and white service blocks follow an aerial picture. Storey and deck height, stairs, wall details of the parts not seen and lights are estimates.
+import { ShapeUtils, Vector2 } from 'three';
 import { groundSpan, offset, addBlob } from '../../site.mjs';
 import { office, ribbons } from '../../../lib/district/offices.mjs';
 import { lattice, stairs, shopfront, rail, prism } from '../../../lib/district/facades.mjs';
@@ -45,10 +46,16 @@ function court(a) {
   const D = [[10859.2, 18274], [10880, 18274], [10880, 18268.2], [10887.8, 18268.2], [10887.8, 18300.2], [10902.8, 18300.2], [10902.8, 18354], [10883.2, 18354], [10883.2, 18325.8], [10869, 18325.8], [10869, 18300.2], [10859.2, 18300.2]], lo = groundSpan(D)[0] - 2;
   const oval = (x, z, rx, rz) => Array.from({ length: 10 }, (_, i) => [x + rx * Math.cos(i * Math.PI / 5), z + rz * Math.sin(i * Math.PI / 5)]), holes = [oval(10876.5, 18286, 3.6, 3), oval(10893.5, 18342, 3.6, 3.2)];
   a.slab(D, DECK, 0xb98b72, { holes });
-  // Thin deck over the two recessed sides of the podium.
-  for (const side of [box(10859.2, 10887.8, 18274, 18289), box(10883.2, 10902.8, 18325.8, 18354)]) {
-    a.cap(side, DECK - .9, DECK);
-  }
+  // Carry the two cuts in the slab through the landing surface. The
+  // planting beds at the bottom of the openings belong to the lower level.
+  const sides = [box(10859.2, 10887.8, 18274, 18289), box(10883.2, 10902.8, 18325.8, 18354)];
+  const vectors = ring => ring.map(p => new Vector2(...p));
+  sides.forEach((side, i) => {
+    const pts = side.concat(holes[i]);
+    for (const tri of ShapeUtils.triangulateShape(vectors(side), [vectors(holes[i])])) {
+      a.cap(tri.map(j => pts[j]), DECK - .9, DECK);
+    }
+  });
   for (const h of holes) { a.slab(h, BASE + .1, 0x66794a); a.walls(h, e => { const at = s => e.p(s, a.up(DECK), 0); a.b.pushQuad(0, e.p(0, a.up(BASE), 0), at(0), at(e.len), e.p(e.len, a.up(BASE), 0), 0xc9c6bd, e.p(0, 0, -1).map((v, k) => v - e.p(0, 0, 0)[k])); rail(a, [at(0), at(e.len)], { gap: 3 }); }); }
   for (const [x0, x1, z0, z1] of [[10859.2, 10887.8, 18274, 18282.6], [10859.2, 10872.6, 18282.6, 18300.2], [10880.4, 10887.8, 18268.2, 18300.2], [10869, 10902.8, 18289.4, 18325.8], [10883.2, 10902.8, 18325.8, 18338.4], [10883.2, 10889.6, 18338.4, 18354], [10897.4, 10902.8, 18338.4, 18354], [10883.2, 10902.8, 18345.6, 18354]]) if (!(x1 === 10902.8 && z0 === 18289.4)) a.floor(box(x0, x1, z0, z1), DECK);
   a.floor(box(10869, 10887.8, 18289.4, 18325.8), DECK); a.floor(box(10887.8, 10902.8, 18300.2, 18325.8), DECK);
@@ -58,9 +65,24 @@ function court(a) {
     for (const [s, t] of gap ? [[0, gap[0]], [gap[1], e.len]] : [[0, e.len]]) if (t - s > .4) rail(a, [e.p(s, a.up(DECK), -.2), e.p(t, a.up(DECK), -.2)]);
   });
   side([10880, 18274], [10859.2, 18274]); side([10880, 18268.4], [10880, 18274]); side([10859.2, 18300.2], [10869, 18300.2]); side([10869, 18325.8], [10883.2, 18325.8]); side([10902.8, 18316], [10902.8, 18300.2]); side([10883.2, 18354], [10902.8, 18354], [6.8, 12.8]); side([10869, 18300.2], [10869, 18325.8], [8, 14]);
-  a.mass(box(10859.2, 10887.8, 18274, 18289), lo, DECK - .9, 0x9d8f80, { box: false }); a.mass(box(10869, 10902.8, 18300.2, 18325.8), lo, DECK, 0x9d8f80); a.mass(box(10883.2, 10902.8, 18325.8, 18354), lo, DECK - .9, 0x9d8f80, { box: false });
+  function podium(side, hole) {
+    a.mass(side, lo, BASE + .1, 0x9d8f80, { box: false });
+    const [[x0, z0], , [x1, z1]] = side;
+    const xs = hole.map(p => p[0]), zs = hole.map(p => p[1]);
+    // Keep straight shop walls at street level. The deck triangles
+    // stop at the underside of the slab to avoid seams in the walls.
+    for (const r of [box(x0, x1, z0, Math.min(...zs)), box(x0, x1, Math.max(...zs), z1),
+      box(x0, Math.min(...xs), z0, z1), box(Math.max(...xs), x1, z0, z1)]) {
+      a.mass(r, BASE + .1, DECK - .9, 0x9d8f80, { box: false, open: true });
+    }
+  }
+  podium(sides[0], holes[0]);
+  a.mass(box(10869, 10902.8, 18300.2, 18325.8), lo, DECK, 0x9d8f80);
+  podium(sides[1], holes[1]);
   stairs(a, [10858.4, 18311.2], [10869, 18311.2], a.ground(10858.4, 18311.2), DECK, 5.4); stairs(a, [10893, 18364.4], [10893, 18354], a.ground(10893, 18364.4), DECK, 5.4);
   // Lawns along the winding path, a glass skylight.
   for (const [x, z, rx, rz] of [[10882.5, 18296, 4.4, 3.6], [10874.5, 18318, 4, 5.4], [10895.5, 18308, 5, 5], [10888, 18330, 3.2, 5.4]]) { a.slab(oval(x, z, rx, rz), DECK + .12, 0x6d8050); const [u, v] = a.at([x, z]); for (const [i, j] of [[-.4, .3], [.35, -.3]]) addBlob(a.b, { x: u + rx * i, y: a.up(DECK) + .7, z: v + rz * j, rx: 1.3, ry: 1, rz: 1.2, hex: 0x4f6a3a, sub: 0, seed: Math.round(x + i * 10) }); }
-  prism(a, box(10884, 10888, 18311, 18315), DECK, DECK + 1.1, 0x7f97a0, { roof: 0x9cb4bd });
+  const skylight = box(10884, 10888, 18311, 18315);
+  prism(a, skylight, DECK, DECK + 1.1, 0x7f97a0, { roof: 0x9cb4bd });
+  a.cap(skylight, DECK, DECK + 1.1);
 }

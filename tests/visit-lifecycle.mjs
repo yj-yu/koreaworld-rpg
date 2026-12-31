@@ -56,7 +56,19 @@ try {
   pos.x = 1000; tick(.016); assert.deepEqual(offered(other), []);
   pos.x = 0; tick(); await flush();
   const active = again.live.get(p.id).kit.signal, count = started;
+  // Reserve the shortcut only for the passenger that accepted this offer.
+  const ferry = again.get(p.id);
+  ferry.settling = false;
+  ferry.near = (x, z, out) => out.push({ run() { ferry.settling = true; } });
+  assert.ok(!again.settling);
+  offered(other)[0].run();
+  assert.ok(again.settling);
+  game.st.tpFrom = [];
+  assert.ok(!again.settling);
+  offered(other)[0].run();
+  assert.ok(again.settling);
   scene.userData.nearby.below(pos); assert.deepEqual(offered(other), []); assert(active.aborted); assert.equal(again.live.size, 0);
+  assert.ok(!again.settling, 'dispose releases the shortcut');
   pos.x = 126; scene.userData.nearby.below(pos); assert.equal(again.live.size, 0);
   pos.x = 0; scene.userData.nearby.below(pos); assert.equal(started, count); assert.equal(again.live.size, 0);
   tick(.01); scene.userData.nearby.below(pos); await flush(); assert.equal(started, count);

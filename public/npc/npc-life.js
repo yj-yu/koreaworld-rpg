@@ -11,7 +11,7 @@ import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
 import { createCountyLife } from './county-life.js';
-import { nextAtHome, homeDoor } from '../home/homebody.js';
+import { nextAtHome, homeDoor, familiarAtHome } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = globalThis.document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'];
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -114,22 +114,30 @@ export function beginTalk(a, p, seconds, line, onFinish, followup, profile) {
 
 // Use the sign's outward normal to estimate the public side of a bay.
 // The data does not record a door. Keep the shop key at the original sign.
-function canStand(col,x,y,z) {
-  return Number.isFinite(y) && col.kindAt(x,z,true) !== 1 && !col.inTrafficLane?.(x,z,y) &&
+// At a door the road mesh also covers shared alleys. When available,
+// the lane test distinguishes them from moving traffic at this height.
+function doorLane(col,x,z,y) {
+  return col.inTrafficLane?.(x,z,y) ?? col.kindAt(x,z,true) === 1;
+}
+function canStand(col,x,y,z,door) {
+  return Number.isFinite(y) && !(door ? doorLane(col,x,z,y) : col.kindAt(x,z,true) === 1 || col.inTrafficLane?.(x,z,y)) &&
     !col.push({x,z},.4,y+.5);
 }
-function clearFooting(col,p) {
-  if (!canStand(col,p.x,p.y,p.z)) return false;
+function clearFooting(col,p,door) {
+  if (!canStand(col,p.x,p.y,p.z,door)) return false;
   for (let i=0; i<16; i++) {
-    const a = i * PI / 8;
-    if (col.kindAt(p.x + .4*cos(a),p.z + .4*sin(a),true) === 1) return false;
+    const a = i * PI / 8, x = p.x + .4*cos(a), z = p.z + .4*sin(a);
+    if (door ? doorLane(col,x,z,p.y) : col.kindAt(x,z,true) === 1) return false;
   }
   return true;
 }
-function byShop(g,shop,p) {
+function byShop(g,shop,p,fast) {
   const f = shop.front, col = g.streamer?.collider;
   if (!col?.push || !col.kindAt) return true;
-  if (col.roadReady?.(p.x,p.z,45) === false || !clearFooting(col,p)) return false;
+  // Fast travel can reach a facade before the collision grid arrives.
+  // Even then it cannot buy behind the wall or on another floor.
+  const cold = col.roadReady?.(p.x,p.z,45) === false;
+  if (cold ? !fast : !clearFooting(col,p,true)) return false;
   if (!f) {
     // A raw point can be chosen before the facade streams in.
     for (const group of g.streamer.root?.children || []) for (const o of group.children)
@@ -140,12 +148,17 @@ function byShop(g,shop,p) {
   const dx = p.x-shop.x, dz = p.z-shop.z, above = f.y-p.y;
   if (!(hypot(dx,dz) <= 3.6 && above > .6 && above <= 7 && dx*f.x+dz*f.z > .4 &&
       Math.abs(dx*f.z-dz*f.x) <= 2)) return false;
+  if (cold) return true;
   // A snapped route can end by another shop or behind an intervening wall.
   const tx = shop.x + .55*f.x - p.x, tz = shop.z + .55*f.z - p.z;
   const steps = Math.ceil(hypot(tx,tz)/.4);
   for (let i=1; i<=steps; i++)
-    if (!canStand(col,p.x+tx*i/steps,p.y,p.z+tz*i/steps)) return false;
+    if (!canStand(col,p.x+tx*i/steps,p.y,p.z+tz*i/steps,true)) return false;
   return true;
+}
+function shopCell(g, shop, x, z) {
+  const y = max(g.heightAt(x,z), g.streamer.collider.sidewalkAt?.(x,z) ?? -Infinity);
+  return byShop(g, shop, { x, y, z });
 }
 export function shopApproach(g,shop) {
   const f = shop?.front, col = g.streamer?.collider;
@@ -154,10 +167,21 @@ export function shopApproach(g,shop) {
   for (const d of [1.5,1,.7]) {
     const x = shop.x+d*f.x, z = shop.z+d*f.z;
     // A distant facade can be visible before the collision grid has warmed.
-    if (!ready || canStand(col,x,max(g.heightAt(x,z),col.sidewalkAt?.(x,z) ?? -Infinity),z))
-      return {x,z,r:1};
+    if (!ready) return {x,z,r:1};
+    // Use the same body, door and height checks as the final purchase.
+    if (shopCell(g,shop,x,z)) return {x,z,r:1};
   }
   return null;
+}
+
+// Use the usual walking radius, but only stop where the order is valid.
+// A free cell beside a sign can still leave one foot in a traffic lane.
+export function shopWalk(g, shop) {
+  return {
+    goalR: 1,
+    goalOK: (x,z) => shopCell(g, shop, x, z),
+    settle: () => byShop(g, shop, g.st.pos),
+  };
 }
 
 // A shopfront can be several metres back from a pavement. After a meal,
@@ -236,15 +260,22 @@ export function beginOrder(g, wallet, will, shop, c, planned, act, ff) {
     shop = { ...shop, item };
   }
   const { x, y, z } = g.st.pos, [, price, fx] = shop.item, { h, n, b } = c;
+  // Stop waiting as soon as this visit expires, even in the same slot on another day.
+  const day = gameDay();
   let closed = false;
   const present = now => {
     const { pos, mode, seat } = g.st;
+    // An explicit world clock also controls an order at the door. Do not
+    // move the personal schedule or change predictions for later errands.
+    const fixed = globalThis.__game?.hour;
+    const at = fixed != null && +fixed >= 0 ? +fixed % 24 : now.h;
     return !closed && mode === 'walk' && !seat && !g.traffic?.riding && !now.sleeping &&
       now.n.uuid === n.uuid && now.b[0] === b[0] && now.b[2] === b[2] && now.h >= h && now.h < b[1] &&
-      !(planned && now.done) && hypot(pos.x - x, pos.z - z) <= 2.5 && Math.abs((pos.y ?? 0) - (y ?? 0)) < 1.5;
+      !(planned && now.done) && hypot(pos.x - x, pos.z - z) <= 2.5 && Math.abs((pos.y ?? 0) - (y ?? 0)) < 1.5 &&
+      gameDay() === day && will.open(shop, at);
   };
-  const ready = now => present(now) && g.life?.state?.n && will.open(shop, now.h) && price >= 0 &&
-    (price === 0 || price <= wallet?.state?.won) && (ff || byShop(g,shop,g.st.pos)); // 빨리 감기로 문 앞에 옮긴 뒤에는 충돌 격자가 늦게 차도 주문한다 (18차)
+  const ready = now => present(now) && g.life?.state?.n && price >= 0 &&
+    (price === 0 || price <= wallet?.state?.won) && byShop(g,shop,g.st.pos,ff);
   if (!fx || !ready(c)) return null;
   return {
     item: shop.item, present, release() { closed = true; },
@@ -434,7 +465,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if (task !== me) return;
     me.chat?.release(); cancelOrder(me); st.lifeChat = false; WL.failed(me.q); task = null; decT = 1;
   }
-  const fire = (fx, d = {}) => fx && dispatchEvent(new CustomEvent('koop:act', { detail: { fx, ...d } }));
+  const fire = (fx, d = {}) => fx && dispatchEvent(new CustomEvent('koop:act', { detail: { fx, ...d, routine:true } }));
   // 걷기 산책 점: 지금 자리에서 r1..r2 m, 앞쪽으로 치우치게 (같은 곳을 맴돌지 않게)
   const strollPt = (cx, cz, r1, r2) => { const a = (task?.ya ?? random() * PI * 2) + (random() - .5) * 1.4, r = r1 + random() * (r2 - r1); if (task) task.ya = a; return { x: cx + sin(a) * r, z: cz + cos(a) * r }; };
   // 지하철: 가까운 역 출구 (subway-stations.json exits)
@@ -461,17 +492,17 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     const q = me.q, door = shopApproach(g,q.do?.shop);
     if (door === null) return abandon(me);
     const t = door || q.t;
-    walkTo(me, t.x, t.z, t.r, () => doIt(me, c), door && 1);
+    walkTo(me, t.x, t.z, t.r, () => doIt(me, c), door && shopWalk(g, q.do.shop));
   }
-  function walkTo(me, x, z, r, then, goalR) {
+  function walkTo(me, x, z, r, then, stop) {
     me.ph = 'go';
     // 18차 비평: 빨리 감기(10배, 60배)에서는 걸음이 게임 시계를 못 따라가 8시간에 10 m만 움직이고 일과를 다 놓쳤다.
     //   빨리 감는 동안 걷는 길은 시간으로 푼다: 걸어서 걸릴 시간(80 m에 1분)이 게임 시계로 지나면 그 자리(가게 문 앞, 역 출구)로 옮긴다
-    if (last?.ff > 1) { const h0 = me.ffGo?.h0 ?? last.h; me.ffGo = { x, z, then, h0, need: me.ffMin ? me.ffMin / 60 : walkHours(hypot(x - st.pos.x, z - st.pos.z)) }; return; } // 같은 일에서 목표만 옮기면(움직이는 수다 상대) 시작 시각은 그대로
+    if (last?.ff > 1) { const h0 = me.ffGo?.h0 ?? last.h; me.ffGo = { x, z, then, stop, h0, need: me.ffMin ? me.ffMin / 60 : walkHours(hypot(x - st.pos.x, z - st.pos.z)) }; return; } // 같은 일에서 목표만 옮기면(움직이는 수다 상대) 시작 시각은 그대로
     me.ffGo = null;
-    W.go(x, z, { r, goalR }).then(res => {
+    W.go(x, z, stop || { r }).then(res => {
       if (task !== me) return;
-      if (res === 'arrived' || res === 'failed' && hypot(x - st.pos.x, z - st.pos.z) <= r) return then();
+      if (res === 'arrived' || res === 'failed' && !stop && hypot(x - st.pos.x, z - st.pos.z) <= r) return then();
       if (res === 'failed' || res === 'blocked') abandon(me);
       else { task = null; WL.cur = null; }
     });
@@ -600,7 +631,11 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if (c.b[3] !== 'home' && !homeFx) { clearTask(); H.exit(); return; }
     if (!homeFx && q && !q.do.home && !q.do.stay) { clearTask(); H.exit(); return; } // 배고픔, 약속처럼 나갈 일이 생겼다
     const can = H.uses(), fx = homeFx || q?.do.home && q.do.fx, bath = fx === 'wash' && ['shower', 'bath', 'wash'].find(k => can.has(k));
-    const next = bath ? { k: bath, s: 15 } : nextAtHome({ sleeping: c.sleeping, b: c.b, h: c.h, age: c.n.age }, can, me.k) || { k: 'rest', s: 60 };
+    const memory = !fx && !H.room?.visit && g.life?.state?.afterWish;
+    const day = memory?.[7] === 3 && gameDay();
+    const habit = day && me.tried !== day && familiarAtHome(memory,day,c,can,me.k);
+    if (habit) me.tried = day; // one attempt per stay, even if someone else is using that spot
+    const next = bath ? { k: bath, s: 15 } : habit || nextAtHome({ sleeping: c.sleeping, b: c.b, h: c.h, age: c.n.age }, can, me.k) || { k: 'rest', s: 60 };
     homeFx = null; me.did = fx;
     const job = roomJob = {}; me.busy = 1;
     if (fx) say(me.say = L(W2.at[fx] || W2.at.heal));
@@ -753,7 +788,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
           const me = task; me.ffBusy = 1; me.ffGo = null;
           void Promise.resolve(g.teleport?.(f0.x, f0.z)).then(() => { me.ffBusy = 0; if (task === me) f0.then(); }, () => { me.ffBusy = 0; if (task === me) abandon(me); });
         }
-      } else if (f0 && !task.ffBusy) { task.ffGo = null; walkTo(task, f0.x, f0.z, 3, f0.then); } // 배속을 끄면 남은 길은 다시 걷는다
+      } else if (f0 && !task.ffBusy) { task.ffGo = null; walkTo(task, f0.x, f0.z, 3, f0.then, f0.stop); } // 배속을 끄면 남은 길은 다시 걷는다
       W.step(dt);
       W.run(!c.meeting && WL.pace(dt, c, task, W.job, active()));
       { const ws = W.waiting ? 1 : W.yielding ? 2 : 0; if (ws !== waitS) { waitS = ws; if (ws === 1) say(L(W2.sig)); else if (ws === 2 && W2.car) say(L(W2.car)); } } // 보행 신호, 다가오는 차 기다리기

@@ -5,8 +5,10 @@
 //   Which front stands where is an estimate unless the data's note names a photograph (scripts/snu-station/FRONTS.md).
 //   Drawing: one mesh for all areas (+1 draw call within RANGE of a front, no shadow pass), at most LIMIT triangles (LOW on low settings, without the
 //   nearest level), nearest bays first, three levels of detail by distance. Built 1.2 ms a frame when the player has moved STEP metres. Out of the main bundle.
-import { shopFronts, shopShut, shutterKey, stairOf, taken } from './shop-frames.js';
+import { roomSlot, shopFronts, shopShut, shutterKey, stairOf, taken } from './shop-frames.js';
+import { gwanakWall } from './gwanak-steps.js';
 import { partsOff } from './box-set.js';
+import { shortLeaf, sameLeaves, recessedSill } from './low-glass.js';
 import { front, writer } from './storefront-kit.js';
 import { streetsNear } from './street-areas.js';
 import { STREETS } from './street-areas-list.js';
@@ -39,30 +41,135 @@ export const DISTRICTS = [
   { place: 'eunhaeng', files: ['eunhaeng-skyroad'], box: [39520, 39890, 137180, 137575], tiles: [79, 79, 274, 275] }, // eunhaeng, Daejeon
   { place: 'dunsan', files: ['dunsan-timeworld'], box: [35000, 35390, 134535, 134930], tiles: [70, 70, 269, 269] }, // dunsan, Daejeon
 ];
+// A local module may cover just one lane. Do not reserve the entire surrounding
+// block in the JSON catalogue or hide neighbouring garages and laundries.
+const foodStreet = { box: [1216, 1457, 3488, 3526], tiles: [2, 2, 6, 7], estimated: true, load: () => import('./itaewon.js') };
+export const AREAS = [
+  ...DISTRICTS, foodStreet,
+  { box: [6891, 6946, 2742, 2787], tiles: [13, 13, 5, 5], load: () => import('./seongsu.js') },
+  { box: [-7449, -7286, 5793, 5894], tiles: [-15, -15, 11, 11], estimated: true, load: () => import('./mullae.js') },
+];
+// Upper storeys have their own, smaller catchment inside any district (including
+// a JSON district). Their program exports upper = { walls, prepare, draw }.
+// They never replace a shop, even on a wall that has no local ground floor.
+export const UPPER_AREAS = [
+  { box: foodStreet.box, load: () => import('./itaewon-upper.js') },
+  { box: [1159, 1244, -102, -52], load: () => import('./euljiro-upper.js') },
+  { box: [-7375, -7356, 5862, 5893], load: () => import('./mullae-loft.js') },
+];
+export const WALL_REACH = 1.2;
 // The other shopping streets (data/streets/, scripts/streets/README.md) have one file each. They may touch one another and a district above:
 //   every area within PAD metres counts at once, so the fronts on both sides of a border stand together.
 export const FILES = [...DISTRICTS.flatMap(d => d.files), ...Object.keys(STREETS)];
 const PAD = 120, inTiles = (t, e) => e.tx >= t[0] && e.tx <= t[1] && e.tz >= t[2] && e.tz <= t[3];
 /** What the player is near: files to have, and the tiles they touch */
 export function around(x, z, streets = STREETS) {
-  const d = DISTRICTS.findLast(({ box: b, pad = PAD }) => x > b[0] - pad && x < b[1] + pad && z > b[2] - pad && z < b[3] + pad), near = streetsNear(x, z, PAD, streets);
+  const d = AREAS.findLast(({ files, box: b, pad = PAD }) => files && x > b[0] - pad && x < b[1] + pad && z > b[2] - pad && z < b[3] + pad), near = streetsNear(x, z, PAD, streets);
   // two metres more: the building of a wall at the edge of a tile may belong to the next one
   return { files: [...d ? d.files : [], ...near], tiles: [...d ? [d.tiles] : [], ...near.map(k => { const b = streets[k]; return [b[0] - 2, b[1] + 2, b[2] - 2, b[3] + 2].map(v => Math.floor(v / 500)); })] };
 }
 export const RANGE = 95, NEAR = 34, MID = 62, STEP = 7, LIMIT = 19500, LOW = 9000;
-const cell = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
+const cell = x => Math.round(x / 4);
 
 /** Finds the entry of a wall by its middle (within 1.2 m) and the way it faces (degrees, 0 = north, 90 = east) */
 export function wallIndex(files) {
-  const M = new Map();
-  for (const j of files) for (const w of j.walls) { const k = cell(...w.at); M.has(k) ? M.get(k).push(w) : M.set(k, [w]); }
-  return (x, z, nx, nz) => {
-    let best = null, bd = 1.2;
-    for (const a of [-4, 0, 4]) for (const b of [-4, 0, 4]) for (const w of M.get(cell(x + a, z + b)) || []) {
-      const d = Math.hypot(w.at[0] - x, w.at[1] - z), f = w.face * Math.PI / 180;
-      if (d < bd && Math.sin(f) * nx - Math.cos(f) * nz > .8) { bd = d; best = w; }
+  const { add, find } = wallMap();
+  files.forEach(add);
+  return find;
+}
+
+function wallMap() {
+  const columns = new Map();
+  function add({ walls }, file) {
+    for (const w of walls) {
+      const x = cell(w.at[0]), z = cell(w.at[1]);
+      let column = columns.get(x);
+      if (!column) columns.set(x, column = new Map());
+      let bucket = column.get(z);
+      if (!bucket) column.set(z, bucket = []);
+      // Equal distances keep catalogue order even if requests finish in reverse.
+      let i = bucket.length;
+      while (i && bucket[i - 1].file > file) i--;
+      bucket.splice(i, 0, { w, file });
+    }
+  }
+  function find(x, z, nx, nz) {
+    let best = null, bd = WALL_REACH;
+    const cx = cell(x), cz = cell(z);
+    for (let a = -1; a <= 1; a++) {
+      const column = columns.get(cx + a);
+      if (!column) continue;
+      for (let b = -1; b <= 1; b++) {
+        const bucket = column.get(cz + b);
+        if (!bucket) continue;
+        for (const { w } of bucket) {
+          const d = Math.hypot(w.at[0] - x, w.at[1] - z), f = w.face * Math.PI / 180;
+          if (d < bd && Math.sin(f) * nx - Math.cos(f) * nz > .8) { bd = d; best = w; }
+        }
+      }
     }
     return best;
+  }
+  return { add, find };
+}
+
+// Publish each street when it arrives. Adjacent sets share both downloads
+// and their retry timers. Only a file that leaves the set is cancelled.
+function streetFiles(publish) {
+  const active = new Map(), pending = new Set();
+  let index = wallMap();
+  async function load(file, delay = 5000) {
+    const { name, controller: { signal } } = file;
+    try {
+      const r = await fetch(new URL(`../data/storefronts/${name}.json`, import.meta.url), { signal });
+      if (!r.ok) throw Error(name);
+      const data = await r.json();
+      if (signal.aborted) return;
+      if (!Array.isArray(data?.walls) || data.walls.some(w => !Array.isArray(w?.at) || !Array.isArray(w.bays))) throw Error(name);
+      index.add(data, file.order);
+      file.data = data;
+    } catch {
+      if (!signal.aborted) {
+        file.at = performance.now() + delay;
+        file.delay = Math.min(delay * 2, 60000);
+        pending.add(file);
+      }
+      return;
+    }
+    publish(index.find);
+  }
+  return {
+    loaded: name => !!active.get(name)?.data,
+    select(files) {
+      for (const [name, file] of active) if (!files.includes(name)) {
+        active.delete(name);
+        pending.delete(file);
+        file.controller.abort();
+      }
+      // Reindex retained walls in catalogue order, independent of arrival time.
+      index = wallMap();
+      let ready = false;
+      files.forEach((name, order) => {
+        const file = active.get(name);
+        if (file) {
+          file.order = order;
+          if (file.data) { index.add(file.data, order); ready = true; }
+        } else {
+          const next = { name, order, controller: new AbortController() };
+          active.set(name, next);
+          load(next);
+        }
+      });
+      publish(ready ? index.find : null);
+    },
+    retry() {
+      if (!pending.size) return;
+      const now = performance.now();
+      for (const file of pending) if (now >= file.at) {
+        pending.delete(file);
+        load(file, file.delay);
+      }
+    },
   };
 }
 
@@ -125,39 +232,141 @@ else totalEmissiveRadiance+=uSfN*diffuseColor.rgb*vec3(1.,.86,.68)*(.10+sfGlow);
 
 export function createStorefronts({ THREE }, scene) {
   const G = () => globalThis.__game, Q = new URLSearchParams(globalThis.location?.search), night = { value: 0 };
-  let here = '', spots = [], find = null, request = null, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
+  let lane = null, detail = null, fittedAt = null, laneLoad = null, laneRetry = 0;
+  // A surveyed front replaces an illustration. Keep the fitted frame at a
+  // stepped entrance, where the door leaf has to reach the raised pavement.
+  function wallAt(x, z, nx, nz, count, height = Infinity) {
+    const row = find?.(x, z, nx, nz), wall = row?.bays;
+    const fitted = height >= 2.65 ? fittedAt?.(x, z, nx, nz)?.bays : null;
+    if (!fitted || count != null && count !== fitted.length || wall && wall.length !== fitted.length) return wall || null;
+    if (!wall) return fitted;
+    return fitted.map((b, i) => {
+      if (row.surveyed && wall[i] && !b?.threshold) return wall[i];
+      const c = wall[i]?.c;
+      return b && c ? { ...b, c } : b || wall[i];
+    });
+  }
+  let upperArea = null, upperLoad = null, upper = null, upperRetry = 0;
+  let here = null, spots = [], find = null, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
   const listeners = globalThis.__storefrontsChanged ||= new Set(); // whoever draws things a front replaces
   let known = new Map();
-  const have = new Map(); // file -> its walls, of the set that stands
+  const district = streetFiles(lookup => { find = lookup; reread(); });
   const slot = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
   function changed() { rev++; for (const f of listeners) f(); }
-  let motel = null; const floorTurn = () => scene.userData.marketFloorTurn || 0;
+  // Keep this index independent of UV/room order. Inside a streamed tile
+  // the old door instances and the replacement wall may coexist briefly.
+  const sillKey = (x, z) => Math.round(x * 20) + ',' + Math.round(z * 20);
+  let motel = null; const floorTurn = () => scene.userData?.marketFloorTurn || 0;
   const guest = { get rev() { return (motel?.rev || 0) + floorTurn(); }, at: (x, z) => !!motel?.at(x, z) || !!globalThis.__marketFloor?.(x, z, 0) };
   const stats = globalThis.__storefronts = {
+    sills: null,
+    sillAt(x, z) { return this.sills?.size ? this.sills.get(sillKey(x, z)) : null; },
     // The fronts of the bays of the wall whose middle is (x, z), as in the data. null until the files of this district have come.
-    get ready() { return !!find; }, wallAt: (x, z, nx, nz) => find?.(x, z, nx, nz)?.bays || null,
-    bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + this.guest.rev; },
+    get ready() { return !!(find || detail); }, wallAt, wallSet: {},
+    leaves: [], thresholds: [], bays: 0, upper: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + this.guest.rev; },
     // Bays that another module fits out: a motel (motels.js sets its { rev, at(x, z) }) or a market (markets/floor.js).
     set guest(g) { motel = g; }, get guest() { return guest; },
     // Does the bay whose middle is near (x, z) have a front of its own?
     owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return this.guest.at(x, z); },
   };
-  const tiles = () => { const t = G().streamer.relief?.tiles; return t ? [...t.values()].filter(e => spots.some(b => inTiles(b, e))) : []; };
+  const PERIOD = 12;
+  let displayed = [];
+  const shown = e => e?.waiting ? e.back : e;
+  // Capture the visible wall and its signs together. A pending upload may
+  // change twice while a reader is suspended, even without camera movement.
+  function sources(tiles) {
+    const all = [];
+    tiles.forEach((tile, slot) => {
+      if (!spots.some(box => inTiles(box, tile)) && !(detail && inTiles(lane.tiles, tile))) return;
+      const e = shown(tile), geo = e?.group?.userData.shopGeo;
+      if (geo) all.push([slot, geo, e.signMesh, upper?.faces?.(slot)]);
+    });
+    return all;
+  }
+  // A finished mesh retains only identifiers, never a retired scene graph.
+  function current(ids, tiles) {
+    for (const [slot, geo, signs] of ids) {
+      const e = shown(tiles.get(slot));
+      if (e?.group?.userData.shopGeo?.id !== geo || e?.signMesh?.id !== signs) return false;
+    }
+    return true;
+  }
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.
   let read = new WeakMap();
-  function* baysOf(e) {
-    const geo = (e.waiting ? e.back : e)?.group?.userData.shopGeo, a = geo?.attributes, rects = e.signMesh?.userData.rects;
-    if (!a?.position?.array?.length || !a.normal?.array?.length || !a.uv?.array?.length) return [];
-    const was = read.get(geo); if (was && was.signs === e.signMesh?.id) return was.list;
-    const list = [], quads = shopFronts(a.position.array, a.normal.array, a.uv.array, 0, 0, Infinity);
+  // Invalidate a suspended generator too. Keep the old drawing until the
+  // replacement is ready. A late arrival cannot resurrect a departed street.
+  function reread() {
+    // The same lookup can see more streets. Consumers compare this token
+    // before checking the walls they read, independently of mesh changes.
+    stats.wallSet = {};
+    read = new WeakMap(); job = null; key = '';
+  }
+  // Loading and leaving the narrow lane must not evict the surrounding
+  // district, or stall its first frame if the optional module fails.
+  function useLane(area) {
+    if (lane !== area) {
+      detail?.dispose?.();
+      lane = area; detail = fittedAt = laneLoad = null; laneRetry = 0;
+      reread();
+    }
+    if (!lane || detail || laneLoad || performance.now() < laneRetry) return;
+    const loading = laneLoad = lane.load();
+    loading.then(program => {
+      if (laneLoad !== loading) return;
+      const part = program.create(THREE, scene);
+      const walls = part.walls.map(w => ({ ...w, bays: w.bays.map(b => b && { ...b, fitted: true }) }));
+      fittedAt = wallIndex([{ walls }]);
+      detail = part;
+      laneLoad = null;
+      reread();
+    }).catch(() => {
+      if (laneLoad === loading) { laneLoad = null; laneRetry = performance.now() + 5000; }
+    });
+  }
+  function useUpper(area) {
+    if (area !== upperArea) {
+      upperArea = area; upper = upperLoad = null; upperRetry = 0;
+      reread();
+    }
+    if (!area || upper || upperLoad || performance.now() < upperRetry) return;
+    const loading = upperLoad = area.load();
+    loading.then(({ upper: program }) => {
+      if (upperLoad !== loading) return;
+      upper = { ...program, find: wallIndex([program]) };
+      upperLoad = null; reread();
+    }).catch(() => {
+      if (upperLoad === loading) { upperLoad = null; upperRetry = performance.now() + 5000; }
+    });
+  }
+  // The optional face index may finish after signs arrive. Never cache its wall buffers.
+  function* baysOf(slot, geo, signs, faces) {
+    const a = geo.attributes, rects = signs?.userData.rects;
+    if (!a?.position?.array?.length || !a.normal?.array?.length || !a.uv?.array?.length) return [[], []];
+    const was = read.get(geo); if (was && was.slot === slot && was.signs === signs?.id && was.indexed === !!faces) return was.data;
+    const c = geo.boundingSphere?.center;
+    const host = [slot, geo.id, signs?.id, a.position.count, c?.x, c?.z];
+    const list = [], parts = [], quads = shopFronts(a.position.array, a.normal.array, a.uv.array, 0, 0, Infinity);
     yield;
     let done = 0;
     for (const f of quads) {
       if (!(++done & 63)) yield;
-      const [x, z, rx, rz, nx, nz, , height, width, first, dir, n, seed, , , start] = f, w = find(x + rx * width * n / 2, z + rz * width * n / 2, nx, nz);
-      if (!w) continue;
-      w.bays.forEach((o, i) => {
+      const [x, z, rx, rz, nx, nz, , height, width, first, dir, n, seed, , , start] = f;
+      const mx = x + rx * width * n / 2, mz = z + rz * width * n / 2, bays = wallAt(mx, mz, nx, nz, n, height);
+      const box = upperArea?.box;
+      const high = upper && mx > box[0] - WALL_REACH && mx < box[1] + WALL_REACH && mz > box[2] - WALL_REACH && mz < box[3] + WALL_REACH && upper.find(mx, mz, nx, nz);
+      if (high) {
+        // Each section is addressed in metres along the whole wall. It need
+        // not line up with the shop bays or skip over a staircase.
+        for (const part of upper.prepare(high, f, signs?.userData, faces)) {
+          const m = (part.a + part.b) / 2;
+          parts.push([x + rx * m, z + rz * m, width * n, f, part, host]);
+        }
+        yield;
+      }
+      if (!bays) continue;
+      bays.forEach((o, i) => {
         if (!o || i >= n) return;
+        const local = o.fitted ? detail : null;
         const bay = first + i * dir, m = (i + .5) * width;
         // A stair to the floors above keeps its open doorway, unless a real shop's sign hangs there.
         if (stairOf(width, seed, bay, height)) {
@@ -165,34 +374,82 @@ export function createStorefronts({ THREE }, scene) {
           for (let k = 0; rects && k < rects.length && !real; k += 7) { const dx = rects[k] - x, dz = rects[k + 1] - z, t = dx * rx + dz * rz - i * width; real = Math.abs(dx * nx + dz * nz) < 1.2 && rects[k + 5] * nx + rects[k + 6] * nz > .9 && taken(t, width, bay - start); }
           if (!real) return;
         }
-        list.push([x + rx * m, z + rz * m, width, f, i, o, geo.userData]);
+        list.push([x + rx * m, z + rz * m, width, f, i, o, geo.userData, host, local?.lintel || o.threshold ? rects : null, local]);
       });
     }
-    read.set(geo, { signs: e.signMesh?.id, list });
-    return list;
+    const data = [list, parts];
+    read.set(geo, { slot, signs: signs?.id, indexed: !!faces, data });
+    return data;
   }
-  function* build(px, pz, dark, rate) {
-    const all = [], g = G(), coll = g.streamer.collider;
-    for (const e of tiles()) { for (const b of yield* baysOf(e)) if (!guest.at(b[0], b[1])) all.push(b); yield; }
+  function* build(px, pz, dark, rate, rows, shift) {
+    const all = [], above = [], g = G(), coll = g.streamer.collider;
+    for (const row of rows) {
+      const [list, parts] = yield* baysOf(...row);
+      for (const b of list) if (!guest.at(b[0], b[1])) all.push(b);
+      for (const b of parts) above.push(b);
+      yield;
+    }
     // Only the bays that made it through the range and triangle limits
     // replace ordinary window frames. Never retain a tile in this index.
-    const at = new Map();
+    const at = new Map(), hosts = new Set(), leaves = [], thresholds = [], sills = new Map();
     let moved = false;
-    const near = all.map(b => [Math.hypot(b[0] - px, b[1] - pz), b]).filter(([d, b]) => d < RANGE && (px - b[0]) * b[3][4] + (pz - b[1]) * b[3][5] > -9).sort((p, q) => p[0] - q[0]);
+    const nearest = rows => rows.map(b => [Math.hypot(b[0] - px, b[1] - pz), b]).filter(([d, b]) => d < RANGE && (px - b[0]) * b[3][4] + (pz - b[1]) * b[3][5] > -9).sort((p, q) => p[0] - q[0]);
     const W = writer(), low = partsOff(g, Q.get('relief')), limit = low ? LOW : LIMIT;
     let count = 0;
-    for (const [d, [mx, mz, width, f, i, o, data]] of near) {
+    for (const [d, [mx, mz, width, f, i, o, data, host, rects, local]] of nearest(all)) {
       const [x, z, rx, rz, nx, nz, y, height, , first, dir] = f, s = i * width, bay = first + i * dir, X = x + rx * s, Z = z + rz * s;
-      const ground = (u, v) => { const h = g.surfaceAt?.(u, v, y + .5); return h > y - .8 && h < y + .8 ? h : y; };
-      W.put({ x: X, y, z: Z, rx, rz, nx, nz, ky: height / 4.2, ground }, Math.abs(Math.round(mx * 7 + mz * 13)) % 251);
+      // The sign stand and planter stay on the sloping pavement beside the shared steps.
+      const shared = i >= 2 && gwanakWall(x, z, nx, nz, width, f[11], y), drop = shared ? 1.2 : .8;
+      const entry = o.threshold && local?.threshold?.(f, i, rects, coll, g.heightAt, o.threshold);
+      const ground = entry ? (u, v) => Math.max(g.heightAt(u, v), coll.roadAt(u, v, y + .8, y))
+        : (u, v, overhead) => {
+          // A canopy can reach a higher pavement than a door or loose prop.
+          const h = g.surfaceAt?.(u, v, y + .5);
+          return h > y - drop && h < y + (overhead === true ? 2.2 : .8) ? h : y;
+        };
+      const seed = Math.abs(Math.round(mx * 7 + mz * 13)) % 251;
+      W.put({ x: X, y, z: Z, rx, rz, nx, nz, ky: local?.front ? 1 : height / 4.2, ground }, seed);
       const can = (a, e) => { const u = X + rx * a + nx * e, v = Z + rz * a + nz * e; return coll.kindAt?.(u, v) !== 1 && !(coll.roofAt?.(u, v, Infinity) > y + 2); };
-      front(W, { s: Math.abs(Math.round(mx * 7 + mz * 13)) % 251, ...o }, width, bay, d < NEAR && !low ? 2 : d < MID ? 1 : 0, can, !shopShut(f, i, dark, rate, data?.open));
+      const grade = (a, e, overhead) => ground(X + rx * a + nx * e, Z + rz * a + nz * e, overhead) - y;
+      const open = !shopShut(f, i, dark, rate, data?.open, data?.hours, o.k === 'workshop' ? shift : undefined);
+      const short = local?.lintel && shortLeaf(f, i, local.lintel, rects, grade, g.heightAt);
+      const leaf = entry || open && short;
+      const base = !shared && !entry && (short || (local?.front || o.k === 'workshop') &&
+        recessedSill(W, f, i, o, grade, can, g.heightAt, local, rects));
+      if (base) {
+        const pin = sillKey(base.x, base.z), old = stats.sills?.get(pin);
+        sills.set(pin, base);
+        if (!old || old.y !== base.y || old.h !== base.h) moved = true;
+      }
+      if (entry) thresholds.push(entry);
+      if (open && leaf) {
+        leaf.tenant = data?.tenants?.get(roomSlot(f[14], dir > 0 ? i : f[11] - 1 - i));
+        if (stats.leaves[leaves.length]?.tenant !== leaf.tenant) moved = true;
+        leaves.push(leaf);
+      }
+      (local?.front || front)(W, { s: seed, ...o }, width, bay, d < NEAR && !low ? 2 : d < MID ? 1 : 0, can, open, height, grade, leaf, base?.lintel);
       const k = slot(mx, mz), owned = at.get(k);
       if (!moved && !known.get(k)?.some(p => p[0] === mx && p[1] === mz && p[2] === width)) moved = true;
       if (owned) owned.push([mx, mz, width]); else at.set(k, [[mx, mz, width]]);
-      count++;
+      hosts.add(host); count++;
       if (W.triangles > limit) break;
       if (!(count & 1)) yield;
+    }
+    // Give the ground floor its usual budget, then fit complete sections
+    // into the remaining space. Do not change ownership, shutter or stair data.
+    let sections = 0;
+    for (const [d, [mx, mz, length, f, part, host]] of nearest(above)) {
+      if (W.triangles >= limit) break;
+      const [x, z, rx, rz, nx, nz, y] = f, n = W.P.length, k = W.I.length;
+      W.put({ x, y, z, rx, rz, nx, nz, ky: 1 }, Math.abs(Math.round(mx * 7 + mz * 13)) % 251);
+      W.closed = false;
+      upper.draw(W, part, length, d < NEAR && !low ? 2 : d < MID ? 1 : 0);
+      if (W.triangles > limit) {
+        W.I.length = k; W.P.length = W.N.length = W.C.length = W.F.length = n; W.U.length = n / 3 * 2;
+        break;
+      }
+      if (W.I.length > k) { hosts.add(host); sections++; }
+      if (!(sections & 3)) yield;
     }
     // Packed into small number types: 32 bytes a corner.
     const n = W.P.length / 3, ox = Math.round(px), oz = Math.round(pz), P = new Float32Array(n * 3), N = new Int8Array(n * 4), C = new Uint16Array(n * 4), U = new Int16Array(n * 2), F = new Uint8Array(n * 4);
@@ -205,12 +462,12 @@ export function createStorefronts({ THREE }, scene) {
     }
     yield;
     const I = n < 65536 ? new Uint16Array(W.I) : new Uint32Array(W.I);
-    return { count, at, moved: moved || count !== stats.bays, total: all.length, triangles: W.triangles, P, N, C, U, F, I, ox, oz };
+    return { count, sections, at, leaves, thresholds, sills, hosts: [...hosts], moved: moved || sills.size !== (stats.sills?.size || 0) || count !== stats.bays || !sameLeaves(stats.leaves, leaves) || !sameLeaves(stats.thresholds, thresholds), total: all.length, triangles: W.triangles, P, N, C, U, F, I, ox, oz };
   }
-  function show({ count, total, triangles, P, N, C, U, F, I, ox, oz }) {
+  function show({ count, sections, total, triangles, P, N, C, U, F, I, ox, oz }) {
     if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); }
-    stats.bays = count; stats.triangles = triangles; stats.total = total;
-    if (!count) { mesh = null; return; }
+    stats.bays = count; stats.upper = sections; stats.triangles = triangles; stats.total = total;
+    if (!triangles) { mesh = null; return; }
     const geo = new THREE.BufferGeometry();
     for (const [k, a, s, norm] of [['position', P, 3], ['normal', N, 4, true], ['color', C, 4, true], ['aUv', U, 2], ['aSf', F, 4, true]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s, !!norm));
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingSphere();
@@ -219,50 +476,89 @@ export function createStorefronts({ THREE }, scene) {
   }
   function drop() {
     if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh = null; }
-    job = null; key = ''; wait = 0;
-    stats.total = stats.bays = stats.triangles = 0;
+    job = null; key = ''; wait = 0; displayed = [];
+    stats.leaves = []; stats.thresholds = []; stats.sills = null;
+    detail?.mount?.([]);
+    stats.total = stats.bays = stats.upper = stats.triangles = 0;
     if (known.size) { known.clear(); changed(); }
   }
   function leave() {
     // A generator paused before the first mesh can still hold all the old
     // district's tiles. Also invalidate any pending wall index fetch.
-    here = ''; spots = []; find = request = null; have.clear();
-    read = new WeakMap();
+    useUpper(null);
+    useLane(null);
+    here = null; spots = [];
+    district.select([]);
     drop();
   }
   function tick(budget = 1.2) {
     const g = G(), p = g?.camera?.position;
-    if (dead || !p || !g.streamer?.relief?.tiles) return;
-    const next = around(p.x, p.z), want = next.files.join();
-    if (!want || Q.get('relief') === '0') { if (here) leave(); return; }
-    // Walking from one area into the next: the fronts that stand stay until the files of the next set are here.
-    //   A set that shares no file with the last one (a teleport) starts empty.
-    if (want !== here && !(find && next.files.some(f => have.has(f)))) { if (here) leave(); here = want; spots = next.tiles; }
-    if (want === here && find) request = null; // also when the player turned back before the next set had come
-    else if (request?.want !== want) {
-      const loading = request = { want };
-      Promise.all(next.files.map(async f => [f, have.get(f) || await fetch(new URL(`../data/storefronts/${f}.json`, import.meta.url)).then(r => r.ok ? r.json() : { walls: [] })])).then(l => {
-        if (request !== loading) return;
-        request = null; here = want; spots = next.tiles;
-        have.clear(); for (const [f, j] of l) have.set(f, j);
-        find = wallIndex(l.map(e => e[1])); read = new WeakMap(); job = null; key = '';
-      }, () => { if (request === loading) request = null; });
+    if (dead) return;
+    const tiles = g?.streamer?.relief?.tiles;
+    if (!p || !tiles) { if (here !== null) leave(); return; }
+    const close = area => {
+      const b = area.box, pad = area === lane ? 150 : (area.pad ?? 120);
+      return p.x > b[0] - pad && p.x < b[1] + pad && p.z > b[2] - pad && p.z < b[3] + pad;
+    };
+    const nextLane = AREAS.find(a => a.load && close(a)) || null;
+    const next = around(p.x, p.z);
+    if ((!next.files.length && !nextLane) || Q.get('relief') === '0') { if (here !== null) leave(); return; }
+    const want = next.files.join();
+    if (want !== here) {
+      // A teleport retires the old geometry immediately. At a shared
+      // boundary retain the drawing until its replacement is ready.
+      if (here !== null && !(detail && lane === nextLane) && !next.files.some(district.loaded)) drop();
+      here = want; spots = next.tiles;
+      district.select(next.files);
     }
-    if (!find) return;
+    useLane(nextLane);
+    useUpper(UPPER_AREAS.find(area => {
+      const [x0, x1, z0, z1] = area.box, pad = upperArea === area ? 150 : 120;
+      return p.x > x0 - pad && p.x < x1 + pad && p.z > z0 - pad && p.z < z1 + pad;
+    }) || null);
+    district.retry();
+    if (!find && !detail) return;
     night.value = g.streamer.relief.night?.value ?? 0;
-    if (!job && ++wait >= 12) {
-      wait = 0;
+    // Keep the last drawing through a pending upload. Once all its walls
+    // have gone, release the old bays even if a roof is taking this frame.
+    const refresh = mesh && !current(displayed, tiles);
+    // Keep the last fitted sills during an in-place upload. A wall that
+    // actually leaves the scene must release all its doors immediately.
+    if (refresh && !displayed.some(([slot, id, , n, x, z]) => {
+      const wall = shown(tiles.get(slot))?.group?.userData.shopGeo;
+      const c = wall?.boundingSphere?.center;
+      return wall?.id === id || stats.sills?.size && c && c.x === x && c.z === z && wall.attributes.position.count === n;
+    })) drop();
+    // The collider already knows the next tile before its walls appear.
+    // Keep the visible roof with its landings until that upload is shown.
+    if (detail?.tick) {
+      const tile = detail.tileKey && tiles.get(detail.tileKey);
+      if (tile?.waiting && !tile.back) detail.dispose();
+      else if (!tile?.waiting && detail.tick(g.streamer.collider, budget)) return;
+    }
+    if (!job && (++wait >= PERIOD || refresh)) {
+      if (wait >= PERIOD) wait = 0;
       const dark = night.value, rate = g.streamer.windowRates?.[3] ?? 1;
-      const k = [Math.round(p.x / STEP), Math.round(p.z / STEP), shutterKey(dark, rate), floorTurn(), ...tiles().map(e => ((e.waiting ? e.back : e)?.group?.userData.shopGeo?.id || 0) + '.' + (e.signMesh?.id || 0))].join();
-      if (k !== key) { key = k; job = { run: build(p.x, p.z, dark, rate) }; stats.longest = 0; }
+      const rows = sources(tiles);
+      // An unlabelled workshop follows the print trade (estimate). Any
+      // actual tenant's own schedule takes precedence, including at noon.
+      const api = g.interact, shift = api?.shopSchedule?.(null, 'print')?.(api.metroHour());
+      const k = [Math.round(p.x / STEP), Math.round(p.z / STEP), shutterKey(dark, rate), guest.rev, g.streamer.relief.hoursRevision, shift, partsOff(g, Q.get('relief')), ...rows.map(([, geo, signs, faces]) => geo.id + '.' + (signs?.id ?? '') + (faces ? 'w' : ''))].join();
+      if (k !== key) { key = k; job = { run: build(p.x, p.z, dark, rate, rows, shift), guest: guest.rev, hours: g.streamer.relief.hoursRevision }; stats.longest = 0; }
     }
     if (!job) return;
     const t0 = performance.now();
     do {
       const r = job.run.next();
       if (r.done) {
-        show(r.value); job = null;
-        known = r.value.at;
+        // A distant tile loading elsewhere in this district must not
+        // starve this view. Recheck only walls the result actually draws.
+        if (job.guest !== guest.rev || job.hours !== g.streamer.relief.hoursRevision || !current(r.value.hosts, tiles) || Math.hypot(p.x - r.value.ox, p.z - r.value.oz) > RANGE) {
+          job = null; key = ''; wait = PERIOD - 1; break;
+        }
+        show(r.value); displayed = r.value.hosts; job = null;
+        known = r.value.at; stats.leaves = r.value.leaves; stats.thresholds = r.value.thresholds; stats.sills = r.value.sills;
+        detail?.mount?.(stats.thresholds, g.streamer.collider);
         if (r.value.moved) changed();
         break;
       }

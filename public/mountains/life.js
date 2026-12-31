@@ -28,6 +28,8 @@ function courseText(site) {
   return site.rows.map(c => c.start + ' - ' + c.end + ' ' + (c.len / 1000).toFixed(1) + 'km').join(', ');
 }
 
+const markerRange = (m, x, y, z) => Math.abs(m.y - y) < 6 ? hypot(m.x - x, m.z - z) : Infinity;
+
 export function createLife({ THREE, env, scene }) {
   const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, reached = null, hiker = null, valley = 0, fog = 0, stood = 0;
   /** the summit within r of the player, on its ground of now */
@@ -99,11 +101,16 @@ export function createLife({ THREE, env, scene }) {
             guideAction(K, t.p, () => !reached?.() && here?.p === t.p && stoneAt(here)));
         }
       }
-      if (env.markers) for (const m of env.markers.values()) {
-        if (Math.abs(m.y - G().st.pos.y) >= 6) continue;
-        const d = hypot(m.x - x, m.z - z);
+      if (env.markers) for (const [key, m] of env.markers) {
+        const y = G().st.pos.y;
+        let at = m, d = markerRange(m, x, y, z);
         if (m.gate && d < 9) put(m, d, 9, '📋', '입산 안내판 보기', () => K.say(...reading(today(), hour())));
-        if (m.course && d < 6) put(m, d, 6, '🪧', '안내판 읽기', () => K.say(courseText(m.course)));
+        if (!m.course) continue;
+        if (d >= 6 && m.start) { at = m.start; d = markerRange(at, x, y, z); }
+        if (d < 6) put(at, d, 6, at.trailMap ? '🗺️' : '🪧', at.trailMap ? '등산로 안내도' : '안내판 읽기', () => {
+          const p = G().st.pos;
+          if (K.onFoot() && env.markers.get(key) === m && markerRange(at, p.x, p.y, p.z) < 6) K.say(courseText(m.course));
+        });
       }
     },
     dispose() { leave(); clouds.dispose(); K.clear(); },

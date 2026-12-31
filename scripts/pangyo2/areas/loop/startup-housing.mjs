@@ -71,6 +71,7 @@ export function build(a) {
     if (i !== 0) return flat(a, e, 0, e.len, low, DECK + 1, 0, 0x44474a);
     shopfront(a, e, { low, top: DECK - 3.6, o: -1.6, bay: 3.4, lit: .7, head: .4 });
     fin(a.b, e, 0, e.len, a.up(DECK - 3.6), a.up(DECK + 1), -1.6, 0, 0x4b4e52);
+    a.lip(e, DECK, DECK + 1, -1.6, 0);
     for (let s = .3; s < e.len; s += 10) fin(a.b, e, s, s + .6, a.up(low), a.up(DECK - 3.6), -1.6, -.1, 0x44474a);
     for (let y = DECK - 3; y < DECK + .8; y += .42) flat(a, e, 0, e.len, y, y + .05, .015, 0x4a4d50, 0, a.d);
     for (let s = 6; s < e.len - 6; s += 13) flat(a, e, s, s + 7, DECK - 2.6, DECK - 1.2, .02, 0x37464e, GLASS);

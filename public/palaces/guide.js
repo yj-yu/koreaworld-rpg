@@ -50,14 +50,16 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
     body.mb-port #palace-guide{
       top:max(139px,calc(var(--follow-y,0px) + 6px));right:calc(8px + var(--mb-r));
       bottom:calc(162px + var(--mb-b))}
+    /* A paused lesson is mounted with display:none. Without a fallback the
+       missing anchor puts the invitation across the ticket button. */
     body.mb-port:has(#ui-coach.open) #palace-guide{
       top:calc(var(--mb-stack,148px) + var(--mb-nav,0px) + 108px);
-      top:calc(anchor(--palace-coach bottom) + 8px)}
+      top:calc(anchor(--palace-coach bottom,150px) + 8px)}
     body.mb-land #palace-guide{
       top:calc(66px + var(--mb-t));right:calc(162px + var(--mb-r));
       bottom:calc(8px + var(--mb-b));width:min(300px,100vw - 300px - var(--mb-l) - var(--mb-r))}
     body.mb-land:has(#ui-coach.open) #palace-guide{
-      bottom:calc(96px + var(--mb-b));bottom:calc(anchor(--palace-coach top) + 8px)}
+      bottom:calc(96px + var(--mb-b));bottom:calc(anchor(--palace-coach top,var(--mb-b)) + 8px)}
     @media(max-height:700px) and (max-width:960px){
       body #palace-guide .card{padding:5px 9px;--source-gap:2px}
       body #palace-guide :is(progress,.line){margin:2px 0}
@@ -83,7 +85,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
     }
     @media(max-width:800px){
       body.mb-land:has(#ui-coach.open) #palace-guide{
-        top:calc(148px + var(--mb-t));top:calc(anchor(--palace-coach bottom) + 8px);
+        top:calc(148px + var(--mb-t));top:calc(anchor(--palace-coach bottom,calc(58px + var(--mb-t))) + 8px);
         bottom:calc(8px + var(--mb-b))}
     }
   </style><button class="invite"></button><div class="card" hidden>

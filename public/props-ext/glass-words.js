@@ -77,7 +77,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
     const own = wallAt?.(x + rx * width * bays / 2, z + rz * width * bays / 2, nx, nz);
     for (const s of near) {
       const dx = s[0] - x, dz = s[1] - z, t = dx * rx + dz * rz, i = Math.floor(t / width), bay = first + i * dir;
-      if (i < 0 || i >= bays || done.has(i) || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9) continue;
+      if (i < 0 || i >= bays || done.has(i) || own?.[i]?.win === 'solid' || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9) continue;
       done.add(i);
       const g = garages.on && geometry.userData?.garage?.get(bayKey(f, i));
       if (g) {
@@ -87,7 +87,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
         continue;
       }
       if (own?.[i]?.win === 'sash' || own?.[i] && !own[i].win && KINDS[own[i].k]?.win === 'sash') {
-        if (shopShut(f, i, night, rate, open)) continue;
+        if (shopShut(f, i, night, rate, open, geometry.userData?.hours)) continue;
         const dishes = dishesOf(s[3]), from = Math.floor(sample(seed, bay, 71) * dishes.length);
         sashes(own[i], width, bay).filter(l => l[2]).forEach(([m, w], j) => {
           const word = [...dishes[(from + j) % dishes.length]], step = Math.min(.24, (PAPER[1] - PAPER[0] - .08) / word.length), top = (PAPER[0] + PAPER[1]) / 2 + step * (word.length - 1) / 2, ink = BRUSH[Math.floor(sample(seed, bay * 7 + j, 73) * 4)];
@@ -96,7 +96,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
         count++;
         continue;
       }
-      if (sample(seed, bay, 67) > SHARE || shopShut(f, i, night, rate, open)) continue;
+      if (sample(seed, bay, 67) > SHARE || shopShut(f, i, night, rate, open, geometry.userData?.hours)) continue;
       const [words, ink] = wordsOf(s[4], s[3], sample(seed, bay, 71));
       if (!words.length) continue;
       const odd = ((bay % 2) + 2) % 2 === 1, [door, ...whole] = panes(width, odd), rest = folds(width, seed, bay) ? leaves(width, odd, words.length) : whole;

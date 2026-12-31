@@ -23,7 +23,17 @@ try {
     ensureQuests() { checks++; return delay?.promise ?? Promise.resolve(wallet); } };
   await import('../public/street/encounters.js');
   const K = makeKit({ THREE, scene, place:{id:'gwangjang'} }), m = create(K), s = m.stalls[0];
+  assert.equal(m.destination(),null);
   await new Promise(resolve => setImmediate(resolve));
+  function follow(hour, pattern) {
+    K.hour = () => hour;
+    const d = m.destination(), out = [];
+    pos.set(d.x,0,d.z); m.step(.6); m.near(d.x,d.z,out);
+    assert.match(d.label, pattern);
+    assert.ok(d.r > 0 && out.some(a => a.label === d.label && a.d <= a.r));
+  }
+  follow(6,/9시부터/); follow(12,/앉기/);
+  assert.equal(checks,0);
   assert.ok(m.mesh); assert.equal(footprint.length,m.stalls.length);
   function enter() {
     pos.set(s.x,0,s.z + 1.6); m.sit(0);
@@ -36,6 +46,7 @@ try {
     keys.clear(); assert.equal(st.seat,null);
   }
   enter();
+  assert.match(m.destination().label, /주문/);
   delay = Promise.withResolvers();
   const late = m.order(0); fire(); await Promise.resolve(); assert.equal(checks,1);
   leave(); delay.resolve(wallet); await late;
@@ -47,7 +58,7 @@ try {
   const fresh = m.order(0); fire(); await fresh;
   assert.equal(debit,5000); assert.equal(m.state.meal.f,'sundae');
   assert.ok(speech.size > 0);
-  m.dispose(); K.clear();
+  m.dispose(); K.clear(); assert.equal(m.destination(),null);
   assert.equal(speech.size,0);
   assert.equal(st.seat,null); assert.equal(scene.children.length,0);
   assert.equal(footprint.length,0);
