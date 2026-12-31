@@ -228,6 +228,79 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("yard"))
+    {
+        // The editor puts object metres in the two unused UV channels.
+        // Both the kiln marks and the powder boundary stay on the same
+        // tile when the live origin moves. No per-building texture sets.
+        auto* Face=Node<UMaterialExpressionVertexInterpolator>(M,-1100,970);
+        Face->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1550,970));
+        M->bTangentSpaceNormal=false;
+        auto* Film=Custom(TEXT("Yard deposits"),TEXT(
+            "float3 p=float3(Ribbon,RoadTag.x);\n"
+            "float3 n=dot(SurfaceNormal,SurfaceNormal)>.000001f?normalize(SurfaceNormal):float3(0.f,0.f,1.f);\n"
+            "float span=max(length(ddx(p)),length(ddy(p)));\n"
+            "float broad=1.f-smoothstep(.022f,.095f,span);\n"
+            "float fine=1.f-smoothstep(.00065f,.0036f,span);\n"
+            "bool timber=RoadTag.y>2.5f;\n"
+            "float mark=0.f;\n"
+            "[branch] if(broad>0.f){\n"
+            "    float3 phase=mul(float3x3(21.f,16.f,8.f,-7.f,25.f,17.f,12.f,8.f,32.f),p);\n"
+            "    float3 wave=sin(phase+sin(phase.yzx*.31f));\n"
+            "    mark=broad*(wave.x*wave.y*.71f+wave.z*.29f);\n"
+            "}\n"
+            "float sky=smoothstep(.16f,.89f,n.z);\n"
+            "float wet=saturate(Wetness*(timber?.18f:(.32f+.71f*sky))*(1.f+.16f*mark));\n"
+            "float pack=saturate(SnowCover)*smoothstep(.18f,.76f,n.z+.14f*mark);\n"
+            "float snow=timber?0.f:saturate(pack+2.4f*mark*pack*(1.f-pack));\n"
+            "return float4(wet,snow,mark,fine);"),-1020);
+        Film->OutputType=CMOT_Float4;
+        Input(Film,TEXT("SurfaceNormal"),Face);
+        auto* Pigment=Custom(TEXT("Yard pigment"),TEXT(
+            "float wet=Coat.x,snow=Coat.y,mark=Coat.z;\n"
+            "bool iron=RoadTag.y>1.5f && RoadTag.y<2.5f;\n"
+            "float oxide=iron?smoothstep(.12f,.78f,mark):0.f;\n"
+            "float3 a=Tint*(1.f+mark*(iron?.18f:.107f));\n"
+            "a=lerp(a,a*float3(1.21f,.77f,.58f),oxide);\n"
+            "a*=1.f-wet*(iron?.095f:.316f);\n"
+            "float3 powder=float3(.783f,.821f,.868f)*(1.f+.049f*mark);\n"
+            "return float4(saturate(lerp(a,powder,snow)),saturate(Metal*(1.f-snow)*(1.f-.72f*oxide)));"),-510);
+        Pigment->OutputType=CMOT_Float4;
+        auto* Coat=Half(Film,false,-700);
+        Input(Pigment,TEXT("Coat"),Coat);
+        Input(Pigment,TEXT("Metal"),Metallic);
+        Data->BaseColor.Connect(0,Half(Pigment,false,-415));
+        Data->Metallic.Connect(0,Half(Pigment,true,-295));
+        auto* Polish=Custom(TEXT("Yard finish"),TEXT(
+            "float3 n=dot(SurfaceNormal,SurfaceNormal)>.000001f?normalize(SurfaceNormal):float3(0.f,0.f,1.f);\n"
+            "float wet=Coat.x,snow=Coat.y,mark=Coat.z;\n"
+            "bool iron=RoadTag.y>1.5f && RoadTag.y<2.5f;\n"
+            "bool wood=RoadTag.y>2.5f;\n"
+            "float rough=Finish+(iron?.088f:.04f)*mark;\n"
+            "float variance=dot(fwidth(n),fwidth(n));\n"
+            "[branch] if(Grain>0.f){\n"
+            "    float3 p=float3(Ribbon,RoadTag.x);\n"
+            "    float3 q=p*(wood?float3(48.f,79.f,863.f):float3(607.f,719.f,851.f));\n"
+            "    float3 pores=cos(q+sin(q.zxy*.37f))*sin(q.yzx);\n"
+            "    float3 ridge=wood?float3(.14f*pores.x,.21f*pores.y,pores.z):pores;\n"
+            "    float3 slope=ridge-n*dot(ridge,n);\n"
+            "    float strength=wood?.046f:iron?.032f:.067f;\n"
+            "    n=normalize(n+Grain*slope*lerp(strength*(1.f-.54f*wet),.099f,snow));\n"
+            "    rough+=.064f*Grain*pores.y;\n"
+            "}\n"
+            "rough=lerp(rough,iron?.18f:.204f,wet);\n"
+            "rough=lerp(rough,.897f,snow);\n"
+            "return float4(n,saturate(sqrt(rough*rough+min(.12f,variance*.31f))));"),-100);
+        Polish->OutputType=CMOT_Float4;
+        Input(Polish,TEXT("Coat"),Coat);
+        Input(Polish,TEXT("Grain"),Half(Film,true,320));
+        Input(Polish,TEXT("SurfaceNormal"),Face);
+        Input(Polish,TEXT("Finish"),Roughness);
+        Data->Normal.Connect(0,Half(Polish,false,0));
+        Data->Roughness.Connect(0,Half(Polish,true,120));
+        M->PostEditChange();
+        return;
+    }
     if (bSeats)
     {
         // The source sets seat colours and width independently. Preserve

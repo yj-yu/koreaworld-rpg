@@ -382,20 +382,20 @@ struct FSiteLight
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
-    bool bVertexLight=false, bNightOnly=false, bPanes=false, bGiwa=false;
+    bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false;
     void SurfaceWeather(float Wet, float Rate, float Snow) const
     {
-        if (!bPanes && !bGiwa) return;
+        if (!bPanes && !bWeatherOnly) return;
         if (auto* Mat=Material.Get())
         {
             Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
             if (bPanes) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
-            if (bGiwa) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
+            if (bWeatherOnly) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
         }
     }
     void Apply(uint32 Phase,float Night) const
     {
-        if (bGiwa) return;
+        if (bWeatherOnly) return;
         if (auto* Mat=Material.Get())
         {
             const auto Tint=Light.At(Phase);
@@ -1366,10 +1366,10 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
-                if (Tile && SiteLights)
+                if (SiteLights && (Tile || KoopSurfaces::YardProfile(*Part)))
                 {
                     Site.Material=Mat;
-                    Site.bGiwa=true;
+                    Site.bWeatherOnly=true;
                     Site.SurfaceWeather(View.Wet,View.RainRate,View.Snow);
                     SiteLights->Add(Site);
                 }

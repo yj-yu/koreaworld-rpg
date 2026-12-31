@@ -92,7 +92,7 @@ bool KoopSurfaces::AllowYardFinish(bool bCinematic)
 {
     // Millions of small exposed faces depend on Nanite's cluster culling.
     // On an unsupported RHI avoid even queuing their fallback meshes.
-    return bCinematic && UseNanite(GMaxRHIShaderPlatform);
+    return bCinematic && UseNanite(GMaxRHIShaderPlatform,true,true);
 }
 
 FString KoopSurfaces::PartPackage(const FJsonObject& Part)
@@ -104,7 +104,8 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part)
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
     return AssetRoot + Part.GetStringField(TEXT("name")) +
-        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),Part.HasField(TEXT("paneGrid")),Seats);
+        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),
+            Part.HasField(TEXT("paneGrid")),Seats,YardProfile(Part));
 }
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
@@ -124,7 +125,7 @@ UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
     // Retain the same fallback for older local inspection bakes in both modes.
-    if (!Mesh && !Part.HasField(TEXT("seatPlan")))
+    if (!Mesh && !Part.HasField(TEXT("seatPlan")) && !YardProfile(Part))
     {
         const FString Legacy = AssetRoot + Part.GetStringField(TEXT("name"));
         if (Legacy != Package) Mesh = ReadMesh(Legacy);

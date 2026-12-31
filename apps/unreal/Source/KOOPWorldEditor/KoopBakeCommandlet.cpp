@@ -110,7 +110,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
-    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
+    const FString Style=KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
+    KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")));
     return SaveGenerated(Material) ? Material : nullptr;
 }
@@ -119,7 +120,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
-              bool bRecompute,bool bTangents,float ScreenSize)
+              bool bRecompute,bool bTangents,float ScreenSize,int32 Yard=0)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -157,8 +158,10 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             Corners[K] = Corner;
             Normals[Corner] = FVector3f(V.N[0], V.N[1], V.N[2]);
             Colours[Corner] = FVector4f(V.Colour[0], V.Colour[1], V.Colour[2], V.Colour[3]);
-            UVs.Set(Corner, 0, FVector2f(V.UV[0], V.UV[1]));
-            UVs.Set(Corner, 1, FVector2f(V.Tags[0], V.Tags[1]));
+            // Preserve the precision of the local position through world
+            // rebasing. Only the untextured yard pieces have spare UVs.
+            UVs.Set(Corner,0,Yard ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
+            UVs.Set(Corner,1,Yard ? FVector2f(V.P[2]*.01f,float(Yard)) : FVector2f(V.Tags[0],V.Tags[1]));
         }
         Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
     }
@@ -277,7 +280,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         (!Part->TryGetStringField(TEXT("seatPlan"),Seats) || !IsDigest(Seats,64) ||
          Kind!=TEXT("prop") || !Part->GetBoolField(TEXT("twoSided")) ||
          Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")) || bPanes)) return false;
-    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes,Seats);
+    const int32 Yard=KoopSurfaces::YardProfile(*Part);
+    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes,Seats,Yard);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))
@@ -288,8 +292,10 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         !Reader.Open(Data.GetData(), Data.Num()) ||
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
-    UMaterial* Material = BakeMaterial(Directory, Part, Seats.IsEmpty() ? Suffix+Revision :
-        TEXT("_Seat")+KoopSurfaces::Suffix());
+    // Share one graph, with the material class in the static mesh.
+    const FString Graph=Yard ? TEXT("_Yard")+KoopSurfaces::Suffix() :
+        Seats.IsEmpty() ? Suffix+Revision : TEXT("_Seat")+KoopSurfaces::Suffix();
+    UMaterial* Material = BakeMaterial(Directory,Part,Graph);
     if (!Material) return false;
 
     UPackage* Package = CreatePackage(*Path);
@@ -306,7 +312,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     const bool bLods=Check.HasLods();
     if (bLods) Mesh->bAutoComputeLODScreenSize=false;
-    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f))
+    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,Yard))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.

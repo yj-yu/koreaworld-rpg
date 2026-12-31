@@ -19,7 +19,8 @@ SHARED = {
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
-          "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish"}
+          "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish",
+          "Yard deposits", "Yard pigment", "Yard finish"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
@@ -28,6 +29,9 @@ EXTRA = {
     "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate", "ChairWidth")},
     "Seat mould": {"SurfaceNormal": "float3", "Resin": "float"},
     "Seat hardware": {"Metal": "float"},
+    "Yard deposits": {"SurfaceNormal": "float3"},
+    "Yard pigment": {"Coat": "float3", "Metal": "float"},
+    "Yard finish": {"Coat": "float3", "Grain": "float", "SurfaceNormal": "float3", "Finish": "float"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
