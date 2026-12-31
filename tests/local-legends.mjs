@@ -117,10 +117,11 @@ poll();
 assert.deepEqual(rewards.slice(paid + 2), [SHELF_REWARD]);
 poll();
 assert.equal(rewards.length, paid + 3, 'no reward repeats');
-Date.now = realNow;
+// 두 번의 그리기까지 같은 시각을 유지한다. 새해에는 축제 핀도 이 지도에 뜬다.
 // 도시 밖이면 안 그림
 st.pos.x = 0; st.pos.z = 0; poll(); ctxCalls.length = 0; mapApi.drawMini(st); assert.ok(!ctxCalls.some(c => c[0] === 'fillText' || c[0] === 'arc'), 'outside metro cities: no pins');
 ctxCalls.length = 0; mapApi.drawMini(st); assert.equal(ctxCalls.length, 0, 'outside: idle');
+Date.now = realNow;
 // 카드: 가까운 핀 지도 표시
 const card = cd.legendCard(yeon.x, yeon.z);
 assert.equal(card.title, `📍 숨은 명소 (5/${P.length})`); assert.ok(card.desc.includes('✅ <span>부산</span> 5/5: '));
