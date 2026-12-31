@@ -15,6 +15,21 @@ export function more(spots, { cx, cz, R, heightAt }, list) {
   }
   return out;
 }
+// Main streets where the road view shows trees twice as close together as the common rule plants them: public/data/forest-street-trees.json.
+// Full street trees with a plate, so near them they take the place of the rule's own.
+export const unpackRows = d => { const o = []; for (let i = 0; i < d.trees.length; i += 5) o.push([d.trees[i] / 10, d.trees[i + 1] / 10, d.trees[i + 2], d.trees[i + 3], d.trees[i + 4] / 10]); return o; };
+const TALL = [8.8, 8.8, 7.5, 10.5, 5.8];
+export function denser(rows, { cx, cz, R, heightAt, inTrafficLane, avoid = [] }, list) {
+  const near = rows.filter(([x, z]) => (x - cx) ** 2 + (z - cz) ** 2 < R * R); if (!near.length) return list;
+  const cell = v => Math.floor(v / 8), grid = new Map(); for (const t of near) { const k = cell(t[0]) + ',' + cell(t[1]); grid.has(k) ? grid.get(k).push(t) : grid.set(k, [t]); }
+  const close = t => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (grid.get((cell(t.x) + i) + ',' + (cell(t.z) + j))?.some(([x, z]) => (t.x - x) ** 2 + (t.z - z) ** 2 < 64)) return true; return false; };
+  const out = list.filter(t => t.lite || !close(t));
+  for (const [x, z, k, c, wall] of near) {
+    const r = hash(x, z), y = heightAt(x, z) + .235, h = TALL[k] + r * 2.2; if (!Number.isFinite(y) || avoid.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 33.64) || inTrafficLane?.(x, z, y, false)) continue;
+    const w = Math.max(.5, wall / (.47 * h)); out.push({ x, y, z, yaw: r * 6.283, c, k, h, rot: r * 6.283, ...(c === 4 && { soil: 1 }), ...(w < 1 && { w }) });
+  }
+  return out;
+}
 export const FORK = .34; // where the stem parts, in tree heights
 /** What is drawn for one tree: itself and, near the viewer, five smaller ones that lean out of its fork as boughs (m: their matrix). Pure. */
 export function boughs(t, near) {
@@ -27,8 +42,11 @@ export function boughs(t, near) {
   return o;
 }
 export function createStreamTrees(scene) {
-  let spots = null, dead = false, on = null;
+  let spots = null, dead = false, on = null, rows = null, asked = 0;
   fetch(new URL('data/seongbukcheon-trees.json', document.baseURI)).then(r => r.ok ? r.json() : null).then(d => { if (d && !dead) spots = [...unpack(d), ...TREES]; }, () => {});
-  const fn = (args, list) => { const l = more(spots, args, list); scene.userData.streamTrees = l.filter(t => t.lite); return l; }, timer = setInterval(() => { const s = globalThis.__game?.streamer; if (spots && s?.setMoreTrees && on !== s) { on = s; s.setMoreTrees(fn); } }, 1000);
+  const fn = (args, list) => { if (!rows && !asked && Math.hypot(args.cx + 3200, args.cz - 1950) < 1600) {
+    asked = 1; fetch(new URL('data/forest-street-trees.json', document.baseURI)).then(r => r.ok ? r.json() : null).then(d => { if (d && !dead) { rows = unpackRows(d); on?.setMoreTrees(fn); } }, () => { asked = 0; });
+  }
+  const l = more(spots, args, rows ? denser(rows, args, list) : list); scene.userData.streamTrees = l.filter(t => t.lite); return l; }, timer = setInterval(() => { const s = globalThis.__game?.streamer; if (spots && s?.setMoreTrees && on !== s) { on = s; s.setMoreTrees(fn); } }, 1000);
   return { dispose() { dead = true; clearInterval(timer); on?.setMoreTrees(null); delete scene.userData.streamTrees; } };
 }

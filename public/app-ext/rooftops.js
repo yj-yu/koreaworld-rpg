@@ -743,11 +743,32 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
     return (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25));
   };
+  function placeBatch(m, i, reuseSeats = false) {
+    const attr = m.instanceMatrix, n = Mmin(shN[i] | 0, attr.count);
+    const sameCount = m.count === n;
+    m.count = n;
+    if (!n) return false;
+    // At most four nearby seats. A terrain commit or a short walk often keeps all four.
+    const src = shM[i], len = n * 16;
+    if (reuseSeats && sameCount) {
+      let k = 0;
+      while (k < len && attr.array[k] === src[k]) k++;
+      if (k === len) return false;
+    }
+    attr.array.set(src.subarray(0, len));
+    // A batch can be hidden for several rebuilds. The latest prefix replaces all older writes.
+    attr.clearUpdateRanges();
+    if (n < attr.count) attr.addUpdateRange(0, len);
+    attr.needsUpdate = true;
+    return true;
+  }
   // Same instance matrices and obstacle boxes as the full street. Keep
   // occupied benches when walking away, including a change of quality.
   let nearCount = -1, nearX, nearZ, nearDEM;
   const nearbySeats = (px, pz) => {
     if (nearCount === seats.length && nearDEM === streamer.committedCount && d2(px,pz,nearX,nearZ) < 16) return;
+    // On entry from a combined street batch the individual sphere may be stale.
+    const reuse = nearCount >= 0;
     nearCount = seats.length; nearX = px; nearZ = pz; nearDEM = streamer.committedCount;
     const npc = globalThis.__game?.npc, held = [], near = [];
     for (const list of [npc?.active, npc?.crowd]) if (list) for (const a of list) if (a.st?.trail) held.push(a.st);
@@ -770,11 +791,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     obstacles._v = (obstacles._v | 0) + 1; // 충돌 격자(streamer _bc)가 다시 만들어지게
     for (const i of [15,69,148]) {
       const m = meshes[i];
-      if (m && (m.count = shN[i] | 0)) {
-        m.instanceMatrix.array.set(shM[i].subarray(0, m.count*16));
-        m.instanceMatrix.needsUpdate = true;
-        m.computeBoundingSphere();
-      }
+      if (m && placeBatch(m, i, reuse)) m.computeBoundingSphere();
     }
   };
 
@@ -1105,10 +1122,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const bound = new Set();
     for (let i = 0; i < meshes.length; i++) {
       const m = meshes[i]; if (!m) continue;
-      const n = Mmin(shN[i] | 0, m.instanceMatrix.count);
-      m.count = n; if (n) m.instanceMatrix.array.set(shM[i].subarray(0, n * 16));
-      m.instanceMatrix.needsUpdate = true;
-      if (n && !m.streetBatch) { m.computeBoundingSphere(); bound.add(m); }
+      if (placeBatch(m, i) && !m.streetBatch) { m.computeBoundingSphere(); bound.add(m); }
       if (over()) yield;
     }
     detail?.sync();

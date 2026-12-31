@@ -186,6 +186,18 @@ try {
   await frame(9000);
   await frame(9001);
   assert.equal(mesh(15).count, 1, 'stationary low-spec bench recovered');
+  const seatMatrix = mesh(15).instanceMatrix;
+  assert.deepEqual(seatMatrix.updateRanges, [{ start: 0, count: 16 }]);
+  const version = seatMatrix.version;
+  options.streamer.committedCount++;
+  await frame(9001);
+  assert.equal(seatMatrix.version, version, 'same nearby seat after terrain refresh');
+  await frame(9001, 55);
+  assert.equal(mesh(15).count, 0);
+  await frame(9001);
+  assert.equal(mesh(15).count, 1);
+  assert.ok(seatMatrix.version > version);
+  assert.deepEqual(seatMatrix.updateRanges, [{ start: 0, count: 16 }], 'only the latest seat range remains');
   assert.ok(coll.hits({x:10,z:10}, .29));
   low = false;
   await frame(9002);

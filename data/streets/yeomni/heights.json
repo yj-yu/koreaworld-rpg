@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"-6_2/309","n":"대흥로 외벽 건물","was":3.5,"to":6.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_2/395","n":"대흥로 밝은 벽돌 건물","was":3.5,"to":8,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_2/398","n":"대흥로21길 벽돌 건물","was":4.3,"to":12.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_2/665","n":"대흥로24길 석재 건물","was":3.8,"to":9.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_2/668","n":"대흥로24길 어두운 벽돌 건물","was":3.5,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_2/720","n":"숭문길 어두운 벽돌 건물","was":4.3,"to":12.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_3/263","n":"숭문길 벽돌 건물","was":3.5,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"},
+  {"id":"-6_3/351","n":"숭문길 어두운 벽돌 건물","was":3.5,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, storeys counted, within about 1.5 m"}
+] }

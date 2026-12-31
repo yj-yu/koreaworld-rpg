@@ -104,7 +104,7 @@ export function createWalking(
       st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
     } else st.walkPhase *= .85;
     if(mv)avoidPalaceProps(P);
-    const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt)??coll.lobbies?.walk(P,oldX,oldZ,dt,st,heightAt,toast)??coll.yard?.walk(P,oldX,oldZ);
+    const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt)??coll.lobbies?.walk(P,oldX,oldZ,dt,st,heightAt,toast)??coll.yard?.walk(P,oldX,oldZ)??coll.stadium?.walk(P,oldX,oldZ);
     if(floor!=null)P.y=floor;
     else {
       // A bicycle sprint can cover 52.5 cm in a web frame, past the

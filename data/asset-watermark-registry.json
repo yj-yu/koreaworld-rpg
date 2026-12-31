@@ -42249,17 +42249,17 @@
     {
       "path": "models/heroes/jamsil-stadium.glb",
       "watermarkId": "models/heroes/jamsil-stadium.glb",
-      "sha256": "5a8a9e27d2f34e203c8c2c456dfa57f2b434ddf7af604a926f35676805ecf1b6",
-      "bytes": 1191732,
+      "sha256": "f04688d3be05cd9c7b8436028216c821206c916bd7e7e02ce81b242693cbf516",
+      "bytes": 1192744,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1292,
-      "matchedBits": 1244,
-      "matchRate": 0.962848,
-      "zScore": 33.2736,
-      "tris": 14864,
+      "geomBits": 1302,
+      "matchedBits": 1253,
+      "matchRate": 0.962366,
+      "zScore": 33.3673,
+      "tris": 14886,
       "quantTransforms": [
         {
           "s": [

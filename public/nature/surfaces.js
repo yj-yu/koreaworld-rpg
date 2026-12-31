@@ -1,12 +1,14 @@
 // Surfaces that are drawn by the shader of the shared mesh (kit.js) where triangles would be too coarse or too many: leaves with flowers, wire netting, water.
 // A shape chooses one with sculpt().skin(); the place on it is kept in metres, so a rose stays 8 cm wide on a bush of any size. No texture, no draw call.
 //   leaf   dense foliage on a closed body, with flowers or fruit in it, frayed at the rim        shell  the same with gaps between the leaves: an uneven outline round such a body
+//   ground flat pieces lying on the earth, told apart by the bin of the first coordinate: 0 concrete blocks 20 by 10 cm in running bond, 1 stone slabs 90 by 45 cm,
+//          2 mown lawn, 3 bare soil with leaf litter, 4 rolled earth
 //   net    chain link of 75 mm; from afar fewer wires, each a pixel wide      water  the colours, ripples and sky of the lakes of the game (streamer.js, lake.1.glsl)
 // ESTIMATED: size and density of leaves, how many flowers are open at a time.
 const { abs, floor, max, min } = Math;
 
 /** Marks in the third number of aNat; 64 is the ivy of kit.js, 255 lettering */
-export const SKIN = { stone: 20, net: 90, leaf: 102, shell: 115, water: 40 };
+export const SKIN = { stone: 20, net: 90, leaf: 102, shell: 115, water: 40, ground: 50 };
 const SPAN = 128; // metres in the 16 bits of a coordinate
 const BIN = 8; // metres that a shape may use of it; the number of the bin carries the flower
 
@@ -85,6 +87,28 @@ export const SURFACE_COLOUR = `
     // rings of petals, darker towards the heart; the wide heads are balls of small florets
     vec3 bloom = petal * (own > .07 ? (1.1 - .4 * d * d) * mix(.62 + .5 * suLeaf(q / .03).x, .9, smoothstep(.004, .015, suF)) : (.5 + .55 * smoothstep(0., .8, d)) * (.9 + .14 * sin(d * 13. + turn + h.x * 9.)));
     diffuseColor.rgb = mix(flower ? bloom : green, mix(green, petal, share * .4), blurred);
+  } else if (suKind > ${SKIN.ground - 4}. && suKind < ${SKIN.ground + 4}.) {
+    float sort = floor(suM.x / ${BIN}.); vec2 q = vec2(mod(suM.x, ${BIN}.), suM.y); vec2 at = vSuAt.xz; float broad = suNoise(at * .21).x;
+    if (sort < 1.5) {
+      vec2 size = sort < .5 ? vec2(.2, .1) : vec2(.9, .45); float row = floor(q.y / size.y); vec2 c = vec2(q.x / size.x + .5 * mod(row, 2.), q.y / size.y), e = (.5 - abs(fract(c) - .5)) * size;
+      float fine = 1. - smoothstep(.25, .7, suF / size.y), gap = sort < .5 ? .0035 : .006, joint = 1. - smoothstep(gap, gap + max(suF, .002), min(e.x, e.y));
+      diffuseColor.rgb *= (.93 + .14 * broad) * mix(1., (.88 + .24 * suH(floor(c) + 7.).x) * (1. - .42 * joint), fine);
+    } else if (sort > 4.5) {
+      // broken stone: every stone a tone of its own, dark between them
+      bool wet = sort > 5.5; vec2 g = at / (wet ? .1 : .048), c = floor(g), one = c; float near = 1. - smoothstep(.012, .05, suF), d = 9., d2 = 9.;
+      if (near > 0.) for (int i = 0; i < 9; i++) { vec2 k = c + vec2(mod(float(i), 3.) - 1., floor(float(i) / 3.) - 1.), e = g - k - .5 - (suH(k + 3.) - .5) * .9; e *= vec2(.85, 1.2); float l = dot(e, e); if (l < d) { d2 = d; d = l; one = k; } else d2 = min(d2, l); }
+      vec2 h = suH(one + 17.); vec3 tone = mix(vec3(.62 + .75 * h.x), vec3(1.06, 1., .92) * (.6 + .7 * h.x), step(.7, h.y));
+      diffuseColor.rgb *= mix(vec3(.88), tone * mix(.26, 1.08, smoothstep(.02, wet ? .22 : .42, sqrt(d2) - sqrt(d))), near) * (.9 + .2 * broad);
+      if (wet) { // clear shallow water over them: darker towards the middle, the sky on it
+        vec3 n = normalize(vec3((suNoise(at * 2.1 + uSuTime * vec2(.16, .11)).y) * .05, 1., (suNoise(at * 2.6 - uSuTime * vec2(.12, .09)).z) * .05)), v = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); float rim = .02 + .98 * pow(1. - clamp(dot(n, v), 0., 1.), 5.);
+        vec3 sky = mix(uSuDeep[2], uSuSky, .32 * (1. - uSuNight)); suWater = sky * sky * rim * .8; diffuseColor.rgb *= vec3(.42, .47, .40) * (1. - rim);
+      }
+    } else {
+      float a = suNoise(at * 2.3).x, b = suNoise(at * 9.).x, close = 1. - smoothstep(.01, .06, suF), d = suNoise(at * vec2(47., 39.)).x, scrap = suLeaf(at / .11).x * step(.62, suH(floor(at / .11) + 5.).y);
+      float amount = sort < 2.5 ? .55 : sort < 3.5 ? .5 : .16;
+      diffuseColor.rgb *= 1. + amount * ((a - .5) * .6 + (b - .5) * .45 + (d - .5) * .9 * close + (broad - .5) * .8);
+      if (sort > 2.5 && sort < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19, .085, .032) * (.6 + suH(floor(at / .11)).x), scrap * .8 * (1. - smoothstep(.03, .09, suF)));
+    }
   } else if (suKind > ${SKIN.water - 4}. && suKind < ${SKIN.water + 4}.) {
     // the recipe of the lakes, for water a few metres wide and out of the wind
     vec2 at = vSuAt.xz; float fine = 1. - smoothstep(.05, .5, max(suP.x, suP.y));

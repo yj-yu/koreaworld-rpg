@@ -25,12 +25,12 @@ export function sculpt() {
       return S;
     },
     // What the shader draws on the triangles that follow, see surfaces.js: skin('leaf', { at: [x, y, z], colour, radius, open }), at: the middle of the shape,
-    // skin('net', { of: point => [along, up] }), skin('water'); skin() ends it. The wear of street furniture stays off
+    // skin('net', { of: point => [along, up] }), skin('water'); skin('ground', { of, bin }), bin: what lies there; skin() ends it. The wear of street furniture stays off
     skin(kind = null, o = {}) {
       if (!kind) { skin = null; return S; }
       if (kind === 'stone') { skin = { mark: SKIN.stone }; return S; } // projected in metres, no UV
       const bins = flowerBins(o);
-      const place = o.of ? t => t.flatMap(o.of).map(v => packed(v, 0, 0)) : t => flat(t, o.at || [0, 0, 0]).map((v, i) => packed(v, bins[i & 1]));
+      const place = o.of ? t => t.flatMap(o.of).map((v, i) => packed(v, i & 1 ? 0 : o.bin || 0, 0)) : t => flat(t, o.at || [0, 0, 0]).map((v, i) => packed(v, bins[i & 1]));
       skin = { mark: SKIN[kind], place };
       return S;
     },

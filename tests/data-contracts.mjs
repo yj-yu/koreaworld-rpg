@@ -306,6 +306,7 @@ const staticConsumers = {
   'pier-veto.json': ['public/structs/road-structs.js'],
   'skywalks/footbridges.json': ['public/skywalks/index.js'],
   'caves/caves.json': ['public/caves/index.js'],
+  'forest-street-trees.json': ['public/props-ext/stream-trees.js'],
 };
 const sources = ['public/journey/market-directory.js',
   'public/cableways/index.js', 'public/cableways/rails/index.js', 'public/caves/index.js',

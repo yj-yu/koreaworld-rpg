@@ -1,6 +1,7 @@
 // Jamsil's two terraces. In the distance the GLB carries the seat colours.
 // At the ground each seat has its own pan and back. The moulded shells and
 // steel brackets nearest the camera fit over those same cores in one batch.
+import { terraceMap, nearestSeat, seatPosition } from './jamsil-terraces.js';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage,
   CanvasTexture, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Sphere, Vector3 } from 'three';
 
@@ -175,7 +176,7 @@ function level(p, h) { return p.clone().setY(h); }
 
 // Span each half-block from a sector seam to the stairs. Shorter blocks
 // behind the goals have fewer rows so the chairs keep their depth.
-function terrace(rows, quad, rings, i, ramp) {
+function terrace(rows, quad, rings, i, ramp, floors) {
   const upper = ramp >= 2, rear = ramp % 2;
   const centre = i + (i % 2 ? 0 : 1);
   const [a, b] = rings[centre].slice(rear * 2);
@@ -193,18 +194,27 @@ function terrace(rows, quad, rings, i, ramp) {
   for (let row = 0; row < n; row++) {
     const t = row / n, f = (row+1) / n;
     const light = shade * (1 - (rear ? .49 : .17) * t);
+    // Split the stairs around the hood, then reunite the flights with
+    // a wide tread where the roof meets the rake.
+    const opening = centre === 1 || (!upper && centre === 79);
+    const slot = rear ? (opening ? 2.02 : 1.24) : portal ? 4.36 : 0;
+    const end = rear ? 5.72 : 7.1;
+    const inner = t * length < end ? slot / a.distanceTo(c) : 0;
+    const outer = stair + inner;
+    const edge = !inner && (row - 1) * length / n < end ? stair + slot / a.distanceTo(c) : outer;
     // Individual risers, half-steps at the aisle, and a yellow edge.
     const parts = Math.max(2, Math.round((b.y - a.y) / n / .18));
     for (let j = 0; j < parts; j++) {
       const s = t + j / (n * parts), v = t + (j+1) / (n * parts);
-      const l = side(s, 0), r = side(s, stair), ll = side(v, 0), rr = side(v, stair);
+      const l = side(s, inner), r = side(s, edge), ll = side(v, inner), rr = side(v, edge);
       const x = level(l, ll.y + .025), y = level(r, rr.y + .025);
       ll.y += .025; rr.y += .025;
+      floors.add(x, y, rr, ll, ramp);
       quad(l, r, y, x, stone, light * .36, light * .53);
       quad(x, y, between(y, rr, .22), between(x, ll, .22), yellow, light * .95);
       quad(between(x, ll, .22), between(y, rr, .22), rr, ll, stone, light, light * .68);
     }
-    const l = side(t, stair), r = side(t, 1), ll = side(f, stair), rr = side(f, 1);
+    const l = side(t, edge), r = side(t, 1), ll = side(f, edge), rr = side(f, 1);
     ll.y += .026; rr.y += .026;
     const x = level(l, ll.y), y = level(r, rr.y);
     quad(l, r, y, x, stone, light * .21, light * .44);
@@ -220,7 +230,7 @@ function terrace(rows, quad, rings, i, ramp) {
     // Reserve clearance beside the access hoods and four tunnels, and
     // behind the big screen on the south curve.
     const cut = portal && t * length < 7.1 ? 4.55 : rear && t * length < 5.84 ? 2.17 : 0;
-    const gap = Math.max(.06, cut - stair * a.distanceTo(c));
+    const gap = Math.max(.06, cut - edge * a.distanceTo(c));
     const start = left.clone().addScaledVector(axis, gap);
     start.y += gap * rise;
     let span = width - gap - .04;
@@ -236,8 +246,10 @@ function terrace(rows, quad, rings, i, ramp) {
         span -= skip;
       } else if (u * du < 0) span = Math.min(span, (Math.sign(u) * 15 - u) / du);
     }
-    if (span >= .47) rows.push({ start, axis, rise, front, span, color, light,
-      seed: i * 83 + row * 37 + ramp, sign, block: Math.floor(((i + 1) % bays) / 2) * 4 + ramp, row });
+    const run = { start, axis, rise, front, span, color, light,
+      seed: i * 83 + row * 37 + ramp, sign, block: Math.floor(((i + 1) % bays) / 2) * 4 + ramp, row };
+    if (span >= .47) rows.push(run);
+    floors.add(x, y, rr, ll, ramp, run);
   }
 }
 
@@ -292,12 +304,13 @@ function wear(id) {
 }
 
 export function* stadiumSeats(current = () => true) {
-  const deck = concrete(), rows = [];
+  const deck = concrete(), rows = [], floors = terraceMap();
   for (const upper of [false, true]) {
     const rings = Array.from({ length: bays + 1 }, (_, i) => section(i, upper));
     for (let i = 0; i < bays; i++) {
       if (!current()) return null;
-      for (const rear of [0, 1]) terrace(rows, deck.quad, rings, i, 2 * upper + rear);
+      floors.add(rings[i][1], rings[i+1][1], rings[i+1][2], rings[i][2], upper ? 2 : 0);
+      for (const rear of [0, 1]) terrace(rows, deck.quad, rings, i, 2 * upper + rear, floors);
       yield;
     }
   }
@@ -316,6 +329,7 @@ export function* stadiumSeats(current = () => true) {
   plastic.roughness = .52;
   plates(plastic);
   const seats = new InstancedMesh(chair(), plastic, 4096);
+  const runs = [], columns = new Uint8Array(seats.instanceMatrix.count);
   const labels = new InstancedBufferAttribute(new Uint8Array(seats.instanceMatrix.count), 1);
   seats.geometry.setAttribute('numberId', labels.setUsage(DynamicDrawUsage));
   seats.name = 'Jamsil moulded seats';
@@ -340,6 +354,7 @@ export function* stadiumSeats(current = () => true) {
         pos.copy(start).addScaledVector(axis, k * step);
         pos.y += k * step * rise;
         if (pos.distanceToSquared(local) > closeRange ** 2) continue;
+        runs[count] = row; columns[count] = k;
         seats.setMatrixAt(count, matrix.setPosition(pos));
         labels.setX(count, row.sign > 0 ? k : row.offset + row.count - 1 - k);
         seats.setColorAt(count++, color.copy(row.color).multiplyScalar(light * wear(seed + k)));
@@ -356,6 +371,8 @@ export function* stadiumSeats(current = () => true) {
     }
   }
   return {
+    floors, nearestSeat,
+    seatAt(id) { if (id >= 0 && id < seats.count) return seatPosition(runs[id], columns[id]); },
     bowl, seats, update, count: rows.reduce((n, r) => n + r.count, 0),
     dispose() {
       seats.removeFromParent();

@@ -14,7 +14,7 @@ CAULDRON = 58.5
 
 
 def band(m, a, b, material, *, flip=False, v=(0, 1), panels=1, shade=(1., 1.), tint=None,
-         mirror=False, inserts=None):
+         mirror=False, inserts=None, portals=(), gates=False):
     """Connect profile rings with one UV repeat per group of contiguous bays.
     By default the normal faces the infield on walls, upwards on terraces.
     """
@@ -40,7 +40,29 @@ def band(m, a, b, material, *, flip=False, v=(0, 1), panels=1, shade=(1., 1.), t
         mat = material if isinstance(material, str) else material[i]
         if inserts and i in inserts:
             mat, uv = inserts[i]
-        m.face(points[order], mat, uv[order], nn[order], ss[order])
+        if gates and i in (78, 79, 0, 1):
+            # The ground floor between the east frames opens onto the foyer.
+            # Leave the lintel and two side panels around each door.
+            def at(t, r):
+                return (lo[i]*(1-t)+lo[j]*t)*(1-r)+(hi[i]*(1-t)+hi[j]*t)*r
+            for l, r, h in [(0, .22, 0), (.78, 1, 0), (.22, .78, .73)]:
+                m.face([at(l, 1), at(r, 1), at(r, h), at(l, h)], 'wall', shade=.77)
+        elif (i if i % 2 else j) in portals:
+            # A sloping seat sheet behind a painted door would cut through
+            # the flight. Leave a real slot beneath the hood and close it
+            # again over the ceiling, where the upper rows resume.
+            f = 1.86/np.linalg.norm(lo[j]-lo[i])
+            t = 5.58/np.linalg.norm((hi[i]-lo[i])[[0, 2]])
+            def patch(l, r, low, high):
+                pts, tex = [], []
+                for q, a in [(l, low), (r, low), (r, high), (l, high)]:
+                    pts.append((1-a)*((1-q)*lo[i]+q*lo[j])+a*((1-q)*hi[i]+q*hi[j]))
+                    tex.append((u0+(u1-u0)*q, a))
+                m.face(pts, mat, tex, nn, ss)
+            patch(f if i % 2 else 0, 1 if i % 2 else 1-f, 0, t)
+            patch(0, 1, t, 1)
+        else:
+            m.face(points[order], mat, uv[order], nn[order], ss[order])
 
 
 def athletics(m, plan, toe):
@@ -200,20 +222,22 @@ def stands(m, p, toe, lift):
         band(m, (a, y0), (aisle, h), seats, mirror=True,
              tint=shades, shade=(1., .86) if not k else (.81, .54))
         band(m, (aisle, h), (after, h), 'paving', v=(0, .12), shade=(.85, .6))
-        band(m, (after, h), (b, y1), seats, mirror=True,
+        openings = (1,) if k else (1, 79)
+        band(m, (after, h), (b, y1), seats, mirror=True, portals=openings,
              tint=shades, shade=(.88, .28) if not k else (.55, .12))
         for i in range(1, p.n, 2):
             center, side = aisle[i], p.dirs[i]
             tang = np.array([-side[1], side[0]])
             y = float(np.broadcast_to(h, p.n)[i])
             def local(x, z):
-                return center-x*tang+z*side
+                return center-x*tang*(1 if i in openings else .61)+z*side
             # Single hood. Its back is buried in the rake. Avoid overlapping
             # boxes and hidden triangles inside the entry.
-            left, right = local(-1.97, -.04), local(1.97, -.04)
+            left, right = local(-1.97, .96), local(1.97, .96)
             rear_l, rear_r = local(-1.97, 5.72), local(1.97, 5.72)
-            jamb_l, jamb_r = local(-1.68, .88), local(1.68, .88)
-            m.wall(jamb_r, jamb_l, y-.04, y+2.36, 'entry', shade=.72)
+            jamb_l, jamb_r = local(-1.68, 1.51), local(1.68, 1.51)
+            if i not in openings:
+                m.wall(jamb_r, jamb_l, y-.04, y+2.36, 'entry', shade=.72)
             m.wall(right, jamb_r, y-.04, y+2.36, 'wall', shade=.47)
             m.wall(jamb_l, left, y-.04, y+2.36, 'wall', shade=.47)
             m.wall(right, left, y+2.19, y+2.36, 'wall', v=(0, .1))
@@ -276,7 +300,7 @@ def shell(m, p, lift, back):
             rim = a+p.dirs*1.15
             band(m, (a, y0), (rim, y0), 'wall', flip=True, shade=(.32, .67))
             band(m, (rim, y0), (rim, y0+1.45), 'wall', flip=True, v=(0, .3))
-        band(m, (a, y0), (b, y1), 'bay' if j else 'wall', flip=True, panels=2,
+        band(m, (a, y0), (b, y1), 'bay' if j else 'wall', flip=True, panels=2, gates=j == 1,
              v=(u*34.6/32, min(1, v*34.6/32)) if j else (0, 1), tint=weather)
     band(m, (stations[0][0], .12), (p.ellipse(115, 130), .08), 'paving', shade=(.48, 1.))
     # East forecourt gate signs, canopies and steel supports. The screen

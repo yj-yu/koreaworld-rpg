@@ -8895,6 +8895,10 @@
   "잠실새내 먹자골목": "Jamsilsaenae food alley",
   "잠실야구장": "Jamsil Baseball Stadium",
   "잠실올림픽주경기장": "Jamsil Olympic Stadium",
+  "↑ 관람석 입구": "↑ Seating entrance",
+  "↑ 하단 관람석": "↑ Lower stands",
+  "↑ 상단 관람석": "↑ Upper stands",
+  "상단 관람석 →": "Upper stands →",
   "잠실종합운동장": "Jamsil Sports Complex",
   "잠실철교": "Jamsil Railway Bridge",
   "잠원 → 반포대교,세빛섬 → 동작대교 올림픽대로 황금빛 노을 고속 주행": "Jamwon → Banpo Bridge and Sebitseom → Dongjak Bridge, a golden sunset high-speed run on Olympic-daero",
@@ -24857,6 +24861,7 @@
   "비즈니스석": "Business class",
   "일반석": "Economy class",
   "일어나기": "Get up",
+  "{block}구역 {row}열 {number}번 앉기": "Sit in section {block}, row {row}, seat {number}",
   "조종석에 앉기": "Take the controls",
   "이미 사용 중인 좌석입니다.": "That seat is occupied.",
   "다른 승객이 먼저 앉았습니다.": "Another passenger took that seat first.",
@@ -36858,5 +36863,8 @@
   "지금은 계산할 수 없어요": "You can't pay right now",
   "창신동 비탈에 집들이 층층이 이어져요": "Houses climb the slope of Changsin-dong in rows",
   "카페는 {a}시부터 {b}시까지 열어요": "The cafes are open from {a}:00 to {b}:00",
-  "컵이 따뜻해요. 빈자리에 앉아 보세요": "The cup is warm. Find a free seat"
+  "컵이 따뜻해요. 빈자리에 앉아 보세요": "The cup is warm. Find a free seat",
+  "땅속으로 들어간 경의선 철길 위에 만든 공원이에요. 대흥동 구간이 2012년에 가장 먼저 열렸어요.": "This park lies on the old Gyeongui Line, which now runs underground. The Daeheung-dong stretch opened first, in 2012.",
+  "서강대학교": "Sogang University",
+  "공덕역 방향": "To Gongdeok Station"
 }

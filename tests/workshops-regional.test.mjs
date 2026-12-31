@@ -43,8 +43,9 @@ function dyeHouse() {
   const keys = new Set();
   const saves = [];
   const said = [];
+  const game = { st, keys };
   const K = {
-    G: () => ({ st, keys }), kept: {}, L: v => v, onFoot: () => !st.seat,
+    G: () => game, kept: {}, L: v => v, onFoot: () => !st.seat,
     say: (_, slots) => said.push(slots.n), save: () => saves.push(structuredClone(K.kept)),
   };
   const hands = createHands(K);
