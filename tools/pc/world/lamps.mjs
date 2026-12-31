@@ -125,12 +125,17 @@ export async function fixtureGroups(parts,overrides) {
 // Like a vehicle or landmark, keep the generated reference after any
 // installed hand-made tier. The live renderer can lose a package mid-trip.
 export async function fixtureGroup(id,parts,overrides,art) {
-  const shop=id?.startsWith('fixtures/shop-');
+  const shop=id?.startsWith('fixtures/shop-') ? (await import('./shop-models.mjs')).shopIds.indexOf(id)+1 : 0;
   if (!fixtures.includes(id) && !shop) throw Error('Unknown fixture');
   const variants=[],reference=await lampModel(false,id,art);
-  const make=(tier,bytes)=>parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
-    credit:shop ? 'KO-OP, public/props/shop-fronts.js and shop-alley-shapes.js' :
-      'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+  const make=async(tier,bytes)=>{
+    const variant=await parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
+      credit:shop ? 'KO-OP, public/props/shop-fronts.js and shop-alley-shapes.js' :
+        'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+    // Hand-made tiers below keep their materials and instance channels.
+    if (shop) for (const part of variant.parts??[]) part.shopFinish=shop;
+    return variant;
+  };
   let detail=false;
   if (overrides) {
     const {native,models,dir}=overrides;

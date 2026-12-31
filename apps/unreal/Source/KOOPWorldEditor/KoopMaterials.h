@@ -229,6 +229,131 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("frontage"))
+    {
+        // The shared game owns the lights, paint and hinges. Only
+        // generated fixtures use these attributes and local metre UVs.
+        auto PerShop=[&](int32 Index)
+        {
+            auto* Attribute=Node<UMaterialExpressionPerInstanceCustomData>(M,-1500,Index*170);
+            Attribute->DataIndex=Index;
+            auto* Varying=Node<UMaterialExpressionVertexInterpolator>(M,-1140,Index*170);
+            Varying->Input.Connect(0,Attribute);
+            return Varying;
+        };
+        auto* Face=Node<UMaterialExpressionVertexInterpolator>(M,-1140,1640);
+        Face->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1500,1640));
+        M->bTangentSpaceNormal=false;
+        auto* Film=Custom(TEXT("Shop weather"),TEXT(
+                "int k=int(floor(RoadTag.y+.5f));\n"
+                "float3 p=float3(Ribbon,RoadTag.x)*float3(DepthM,WidthM,HeightM);\n"
+                "float3 n=dot(SurfaceNormal,SurfaceNormal)>.000001f?normalize(SurfaceNormal):float3(0.f,0.f,1.f);\n"
+                "float px=max(length(ddx(p)),length(ddy(p)));\n"
+                "float band=1.f-smoothstep(.0028f,.011f,px);\n"
+                "float fine=1.f-smoothstep(.00045f,.0018f,px);\n"
+                "bool trim=(k<=2 || k==4 || k>=12);\n"
+                "bool cloth=(k>=7 && k<=10);\n"
+                "float runoff=0.f;\n"
+                "float2 slope=0.f;\n"
+                "[branch] if(band>.0001f) {\n"
+                "    float u=p.y+.83f*p.x;\n"
+                "    float v=p.z+.57f*p.x;\n"
+                "    float h=sin(282.f*v+1.4f*sin(16.3f*u)+.6f*sin(31.f*v));\n"
+                "    float j=sin(877.f*v+1.1f*sin(227.f*v)+4.3f*sin(1.5f*u+.74f));\n"
+                "    float2 fibre=sin(2300.f*float2(u,v)+float2(3.7f*h,2.3f*j));\n"
+                "    slope=trim ? float2(.011f*h,.018f*h+fine*(.017f*j+.024f*fibre.y)) :\n"
+                "        (cloth ? .066f*fine*fibre : .028f*float2(j*fine,h));\n"
+                "    [branch] if(Wetness>.001f && !cloth) {\n"
+                "        float2 cell=float2(42.f*u,27.f*v);\n"
+                "        float3 r=frac(floor(cell).xyx*float3(.1031f,.103f,.0973f));\n"
+                "        r+=dot(r,r.yzx+33.33f);\n"
+                "        r=frac((r.xxy+r.yzz)*r.zyx);\n"
+                "        float2 d=(frac(cell)-.5f)-.4f*(r.xy-.5f);\n"
+                "        d.y*=1.34f-.87f*r.z;\n"
+                "        float bead=1.f-smoothstep(.005f,.052f,dot(d,d));\n"
+                "        bead*=smoothstep(.15f,.77f,r.z)*(1.f-smoothstep(.0009f,.0036f,px));\n"
+                "        float drip=sin(71.f*u+1.4f*sin(15.f*u)+.19f*sin(7.f*v));\n"
+                "        runoff=smoothstep(.72f,1.f,drip)*.4f+.6f*bead;\n"
+                "        slope+=Wetness*(1.72f*d*bead+float2(.03f*drip,0.f));\n"
+                "    }\n"
+                "    slope*=band;\n"
+                "}\n"
+                "float exposed=smoothstep(-.72f,.46f,n.z);\n"
+                "float wet=saturate(Wetness)*exposed*(cloth?.48f:.8f+.2f*band*runoff);\n"
+                "float snow=saturate(SnowCover)*smoothstep(.56f,.94f,n.z);\n"
+                "return float4(slope,wet*(1.f-snow),snow);"),-1080);
+        Film->OutputType=CMOT_Float4;
+        Input(Film,TEXT("SurfaceNormal"),Face);
+        Input(Film,TEXT("DepthM"),PerShop(6));
+        Input(Film,TEXT("WidthM"),PerShop(7));
+        Input(Film,TEXT("HeightM"),PerShop(8));
+        auto* DyeR=PerShop(0);
+        auto* DyeG=PerShop(1);
+        auto* DyeB=PerShop(2);
+        auto* Pigment=Custom(TEXT("Shop pigment"),TEXT(
+                "int k=int(floor(RoadTag.y+.5f));\n"
+                "float3 dye=float3(DyeR,DyeG,DyeB);\n"
+                "float hi=max(Tint.r,max(Tint.g,Tint.b));\n"
+                "float sat=hi-min(Tint.r,min(Tint.g,Tint.b));\n"
+                "bool chair=k==3 && sat<.006f;\n"
+                "if(k==3 && !chair) dye=1.f;\n"
+                "bool frame=k==4 || k==12;\n"
+                "bool steel=frame && sat<.06f && hi<.89f && hi>.055f;\n"
+                "bool trim=k<=2 || k==14;\n"
+                "float metal=steel?.81f:(trim?max(.44f,Metal):(frame?0.f:Metal));\n"
+                "float3 paint=Tint*min(dye,1.f);\n"
+                "float grain=clamp(Film.y,-.085f,.085f);\n"
+                "paint*=1.f+grain*(steel?.63f:.42f)-Film.z*(metal>.21f?.061f:.18f);\n"
+                "float3 frost=float3(.762f,.802f,.854f)*(1.f+.31f*grain);\n"
+                "return float4(saturate(lerp(paint,frost,Film.w)),metal*(1.f-Film.w));"),-480);
+        Pigment->OutputType=CMOT_Float4;
+        Input(Pigment,TEXT("DyeR"),DyeR);
+        Input(Pigment,TEXT("DyeG"),DyeG);
+        Input(Pigment,TEXT("DyeB"),DyeB);
+        Input(Pigment,TEXT("Film"),Film);
+        Input(Pigment,TEXT("Metal"),Metallic);
+        auto* Paint=Half(Pigment,false,-420);
+        auto* Coating=Half(Pigment,true,-300);
+        Data->BaseColor.Connect(0,Paint);
+        Data->Metallic.Connect(0,Coating);
+        auto* Polish=Custom(TEXT("Shop finish"),TEXT(
+                "int k=int(floor(RoadTag.y+.5f));\n"
+                "float3 n=dot(SurfaceNormal,SurfaceNormal)>.000001f?normalize(SurfaceNormal):float3(0.f,0.f,1.f);\n"
+                "float3 axis=abs(n.z)<.956f ? float3(0.f,0.f,1.f):float3(1.f,0.f,0.f);\n"
+                "float3 tangent=normalize(cross(axis,n));\n"
+                "float3 micro=Film.x*tangent+Film.y*cross(n,tangent);\n"
+                "float3 shade=normalize(n+micro*(1.f-.72f*Film.w));\n"
+                "bool cloth=k>=7 && k<=10;\n"
+                "float rough=cloth?.801f:(k==5?.493f:(k==3?.427f:Finish));\n"
+                "if(k==4 || k==12) rough=MetallicCoat>.5f?.285f:.462f;\n"
+                "rough+=.36f*min(.27f,abs(Film.y));\n"
+                "rough=lerp(rough,max(.185f,rough*.45f),Film.z);\n"
+                "return float4(shade,clamp(lerp(rough,.886f,Film.w),.18f,.98f));"),82);
+        Polish->OutputType=CMOT_Float4;
+        Input(Polish,TEXT("Film"),Film);
+        Input(Polish,TEXT("SurfaceNormal"),Face);
+        Input(Polish,TEXT("Finish"),Roughness);
+        Input(Polish,TEXT("MetallicCoat"),Coating);
+        Data->Normal.Connect(0,Half(Polish,false,0));
+        Data->Roughness.Connect(0,Half(Polish,true,120));
+        auto* Spill=Custom(TEXT("Shop spill"),TEXT(
+                "int k=int(floor(RoadTag.y+.5f));\n"
+                "float3 spill=float3(SpillR,SpillG,SpillB);\n"
+                "if(k==3) return spill*(Paint*2.8f+.2f);\n"
+                "float3 gain=max(0.f,float3(DyeR,DyeG,DyeB)-1.f);\n"
+                "float3 glow=(k==13 || k==14) ? gain*Paint : float3(0.f,0.f,0.f);\n"
+                "return spill+glow;"),630);
+        Input(Spill,TEXT("SpillR"),PerShop(3));
+        Input(Spill,TEXT("SpillG"),PerShop(4));
+        Input(Spill,TEXT("SpillB"),PerShop(5));
+        Input(Spill,TEXT("DyeR"),DyeR);
+        Input(Spill,TEXT("DyeG"),DyeG);
+        Input(Spill,TEXT("DyeB"),DyeB);
+        Input(Spill,TEXT("Paint"),Paint);
+        Data->EmissiveColor.Connect(0,Spill);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("turning"))
     {
         // Cut follows the local axis through swings and world rebases.

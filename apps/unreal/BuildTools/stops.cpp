@@ -73,6 +73,45 @@ int main(int Argc,char** Argv)
         std::memcpy(&BaseSize,Source.data()+5,sizeof(BaseSize));
         assert(BaseSize<=Source.size()-1-KoopFrameReader::Envelope);
         CheckRead(Source.data()+1+KoopFrameReader::Envelope,BaseSize);
+        if (Sample.Shops.Count)
+        {
+            const auto& Shops=Sample.Shops;
+            assert(Shops.Count==3 && !Sample.Fixtures.Count && !Sample.Secondary.Items);
+            const auto Box=Shops.At(0),Door=Shops.At(1),Wall=Shops.At(2);
+            assert(Box.Kind==0 && Box.North==-99900.f && Box.East==1600.f && Box.Up==350.f);
+            assert(Box.Width==3.f && Box.Depth==50.f && Box.S==1.f);
+            assert(Door.Kind==3 && Door.S==-1.f && Door.Depth==1.f && Door.Height==.875f && Door.Tint[0]==.38f);
+            assert(Wall.Kind==13 && Wall.Tint[2]==2.f && Wall.Spill[0]==.028f);
+            auto Night=Wall;
+            Night.Spill[1]=0.f;
+            Night.Spill[0]=.012f;
+            assert(KoopShops::SameTransform(Night,Wall) && !KoopShops::SameLight(Night,Wall));
+            auto Swing=Door;
+            Swing.S=0.f;
+            Swing.C=1.f;
+            assert(!KoopShops::SameTransform(Swing,Door) && KoopShops::SameLight(Swing,Door));
+            auto Brighter=Box;
+            Brighter.Tint[2]+=.07f;
+            assert(KoopShops::SameTransform(Brighter,Box) && !KoopShops::SameLight(Brighter,Box));
+            auto Deeper=Door;
+            Deeper.Depth=.94f;
+            assert(!KoopShops::SameTransform(Deeper,Door) && KoopShops::SameLight(Deeper,Door));
+            const auto Offset=std::size_t(Shops.Bytes-Source.data());
+            for (U32 I=0;I<15;++I)
+            {
+                auto Copy=Source;
+                std::memset(Copy.data()+Offset+4*I,255,4);
+                KoopLayers::Frame Damaged;
+                assert(!Damaged.Open(Copy.data()+1,Copy.size()-1) && !Damaged.Shops.Bytes);
+            }
+            KoopShops::Batch BadRows;
+            assert(!BadRows.Open(Shops.Bytes,179) && !BadRows.Open(Shops.Bytes,129*sizeof(KoopShops::Row)));
+            auto Unsorted=Source;
+            Unsorted[Offset]=10;
+            assert(!BadRows.Open(Unsorted.data()+Offset,180));
+            std::cout<<"SHP1: paired shutter, moving door and lit frame, 15 damaged fields rejected.\n";
+            continue;
+        }
         const auto& Layout=Sample.Fixtures;
         assert(Layout.Count && Layout.Count<=224 && !Layout.At(Layout.Count).Kind);
         const auto Offset=std::size_t(Layout.Bytes-Source.data());

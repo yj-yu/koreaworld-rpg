@@ -3,6 +3,7 @@
 #include "Dom/JsonObject.h"
 #include "Misc/Crc.h"
 #include "KoopLandmark.h"
+#include "KoopShops.h"
 #include "KoopFrame.h"
 
 class UStaticMesh;
@@ -90,10 +91,24 @@ struct FOfficeSheet
     }
 };
 
+// Only generated, untextured fixtures have the two local UV channels.
+// A registered artist replacement keeps the original shader and data.
+inline int32 ShopProfile(const FJsonObject& Part)
+{
+    double Kind=0.;
+    FString Node;
+    if (!Part.TryGetNumberField(TEXT("shopFinish"),Kind) || !(Kind>=1. && Kind<=KoopShops::Kinds && int32(Kind)==Kind) ||
+        Part.HasField(TEXT("maps")) || Part.HasField(TEXT("alpha")) ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Node) || !Node.StartsWith(TEXT("shop-")) ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop")) return 0;
+    return int32(Kind);
+}
+
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    if (const int32 Shop=ShopProfile(Part)) return TEXT("_Frontage")+FString::FromInt(Shop)+Suffix();
     const int32 Yard=YardProfile(Part),Slot=YardSlot(Part);
     if (Slot==5) return TEXT("_Picnic")+Suffix();
     if (Slot==6) return TEXT("_Brook")+Suffix();

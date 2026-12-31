@@ -12,12 +12,13 @@ import { handsetTable,satchels } from './handset.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 import { toUE } from '../ue-mesh.mjs';
+import { shopWriter } from './shop-layout.mjs';
 import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
   flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,bags:2097152,screen:4194304,
-  pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30});
+  shops:1<<26,pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30});
 // KXA1 keeps the shared client bits intact. The previous development
 // renderer always offered the spectator view in bit 23 and optionally
 // yards in bit 24. Its bits 21 and 22 requested ice and the indoor hall.
@@ -261,7 +262,7 @@ export function yardBlock({player,yards}) {
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length);
+  const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+Number(!!blocks.SHP1?.length);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -289,10 +290,12 @@ export async function crowdTables(session,social=false) {
 
 export function frameWriter(folder,session,now=()=>performance.now(),social=false) {
   const ready=join(folder,'Features.kxl');
+  const stores=shopWriter();
   let enabled=0,advertised=0,next=0,bank,rigs;
   async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.yards|capabilities.transport|capabilities.paint|
-      capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
+      capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|
+      capabilities.pose|capabilities.shops;
     try {
       const data=shared??await crowdTables(session,social);
       const {table,faces,tracks}=data;
@@ -395,6 +398,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
+    if (outside && (advertised&capabilities.shops) && frame.player.mode!=='fly') blocks.SHP1=stores(frame.shops);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
@@ -410,6 +414,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get stance(){return !!(advertised&capabilities.stance && advertised&capabilities.social);},
     get transport(){return !!(advertised&capabilities.transport);},
     get street(){return !!(advertised&capabilities.street);},
+    get shops(){return !!(advertised&capabilities.shops);},
     get scene(){return !!(advertised&capabilities.scene);},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},

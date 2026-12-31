@@ -466,6 +466,34 @@ OUTDOOR_PARTS = {
 }
 
 
+# SHP1 slot order. Keep this independent of tier names and of whichever
+# hand-made native assets a particular installation has registered.
+SHOP_MODELS = tuple("fixtures/shop-" + k for k in (
+    "box", "shutter", "table", "door", "produce", "flowers", "rail-a", "rail-b",
+    "sale-a", "sale-b", "snack", "glass", "salon", "surround"))
+
+
+def check_shop(group):
+    name = group["id"]
+    shop = name in SHOP_MODELS
+    if shop or "shopSlot" in group:
+        slot = group.get("shopSlot")
+        ensure(shop and group["category"] == "prop" and type(slot) is int and 0 <= slot < len(SHOP_MODELS)
+               and SHOP_MODELS[slot] == name, "Incorrect shop binding")
+    for variant in group["variants"]:
+        parts = variant.get("parts", [])
+        marked = [p for p in parts if "shopFinish" in p]
+        if not marked and not (shop and variant["tier"] == "base"):
+            continue
+        ensure(shop and variant["tier"] in ("base", "detail") and len(marked) == len(parts) == 1
+               and "package" not in variant, "Unexpected shop finish")
+        part = marked[0]
+        ensure(type(part["shopFinish"]) is int and part["shopFinish"] == slot + 1
+               and part.get("sourceNode") == name.split("/")[1] and part["material"] == "prop"
+               and not ({"maps", "alpha", "paneGrid", "yardSlot", "seatPlan", "officeBands"} & part.keys()),
+               "Invalid shop surface")
+
+
 def check_pack(directory):
     data = json.loads((directory / "World.json").read_bytes())
     skips = (directory / "Skips.kws").read_bytes()
@@ -505,6 +533,7 @@ def check_pack(directory):
         ensure(name not in ids, "Duplicate model")
         ids.add(name)
         check_lenses(group)
+        check_shop(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")
         ranks = [{"ultra": 0, "detail": 1, "base": 2}.get(v["tier"], -1) for v in variants]
@@ -671,6 +700,8 @@ def check_pack(directory):
                     check_water(payload, nv, seams)
                 paths.add(path)
                 triangles += ni // 3
+    shops = ids.intersection(SHOP_MODELS)
+    ensure(not shops or len(shops) == len(SHOP_MODELS), "Incomplete shop kit")
     ensure({"centre", "context", data["light"], data["entrance"]}.issubset(ids), "Missing views")
     for site in data.get("landmarks", []):
         ensure(site["asset"] in ids, "Unresolved landmark model")

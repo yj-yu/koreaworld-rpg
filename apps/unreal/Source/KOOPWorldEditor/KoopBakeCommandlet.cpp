@@ -115,7 +115,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
-    const FString Style=bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
+    const FString Style=KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
+        bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
     KoopSurfaces::FOfficeSheet Sheet;
     const bool bOffice=Part->HasField(TEXT("officeBands"));
@@ -129,7 +130,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
-              bool bRecompute,bool bTangents,float ScreenSize,int32 Yard=0)
+              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -168,9 +169,9 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             Normals[Corner] = FVector3f(V.N[0], V.N[1], V.N[2]);
             Colours[Corner] = FVector4f(V.Colour[0], V.Colour[1], V.Colour[2], V.Colour[3]);
             // Preserve the precision of the local position through world
-            // rebasing. Only the untextured yard pieces have spare UVs.
-            UVs.Set(Corner,0,Yard ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
-            UVs.Set(Corner,1,Yard ? FVector2f(V.P[2]*.01f,float(Yard)) : FVector2f(V.Tags[0],V.Tags[1]));
+            // rebasing. Only untextured yard and shop fixtures opt in.
+            UVs.Set(Corner,0,LocalProfile ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
+            UVs.Set(Corner,1,LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
         }
         Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
     }
@@ -461,6 +462,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
          Kind!=TEXT("prop") || !Part->GetBoolField(TEXT("twoSided")) ||
          Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")) || bPanes)) return false;
     const int32 Yard=KoopSurfaces::YardProfile(*Part);
+    const int32 Shop=KoopSurfaces::ShopProfile(*Part);
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
@@ -473,7 +475,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
     // Share one graph, with the material class in the static mesh.
-    const FString Graph=Yard ? TEXT("_Yard")+KoopSurfaces::Suffix() :
+    const FString Graph=Shop ? TEXT("_Frontage")+KoopSurfaces::Suffix() :
+        Yard ? TEXT("_Yard")+KoopSurfaces::Suffix() :
         Seats.IsEmpty() ? Suffix+Revision : TEXT("_Seat")+KoopSurfaces::Suffix();
     UMaterial* Material = BakeMaterial(Directory,Part,Graph);
     if (!Material) return false;
@@ -492,7 +495,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     const bool bLods=Check.HasLods();
     if (bLods) Mesh->bAutoComputeLODScreenSize=false;
-    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,Yard))
+    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,Shop ? Shop : Yard))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.

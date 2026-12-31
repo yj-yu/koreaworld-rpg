@@ -579,6 +579,24 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing"):
             triangle([(0, 0)] * 3)
 
+    def test_shops(self):
+        base = {"tier": "base", "parts": [{"shopFinish": 4, "sourceNode": "shop-door", "material": "prop"}]}
+        detail = {"tier": "detail", "parts": [{"sourceNode": "artist", "maps": {}}]}
+        ultra = {"tier": "ultra", "package": "/Game/KOOP/Art/Door"}
+        g = {"id": "fixtures/shop-door", "shopSlot": 3, "category": "prop", "variants": [ultra, detail, base]}
+        prepare.check_shop(g)
+        for edit in ({"shopSlot": 2}, {"shopSlot": 3.0}, {"shopSlot": -11}, {"shopSlot": 14},
+                     {"category": "actor"}, {"id": "fixtures/shop-glass"}, {"id": "ordinary"},
+                     {"variants": [{**base, "tier": "ultra"}, base]}, {"variants": [{**detail, "tier": "base"}]}):
+            with self.assertRaises(ValueError):
+                prepare.check_shop({**g, **edit})
+        for edit in ({"shopFinish": True}, {"shopFinish": 4.0}, {"shopFinish": 5}, {"maps": {}},
+                     {"sourceNode": "shop-glass"}, {"alpha": "Blend"}, {"seatPlan": "outside"}):
+            with self.assertRaises(ValueError):
+                prepare.check_shop({**g, "variants": [{**base, "parts": [{**base["parts"][0], **edit}]}]})
+        with self.assertRaises(ValueError):
+            prepare.check_shop({"id": "ordinary", "variants": [base]})
+
     def test_office_surface(self):
         blob = struct.pack("<4sIIIII", b"KWT1", 1024, 1024, 0, 1, 1) + bytes(4*1024*1024)
         digest = hashlib.sha256(blob).hexdigest()

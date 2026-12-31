@@ -11,6 +11,7 @@ import { installStopLetters } from './stop-letters.mjs';
 import { installScenes } from './scene-source.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installStreet } from './street-source.mjs';
+import { installShops,shopBudget,shopWriter } from './shop-layout.mjs';
 import { streetBlock } from './street.mjs';
 import { capabilities,frameWriter,withLayers } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
@@ -184,8 +185,103 @@ async function shops() {
     }
   }
   await assert.rejects(lampModel(false,'fixtures/shop-unknown'));
+  // A dedicated artist GLB and an Unreal package may both override a
+  // shop. Neither may inherit the generated material's instance fields.
+  const door=shopIds[3],dir=join(folder,'shop');
+  const read=(id,tier,entry)=>({tier,sourceHash:entry.sha256,parts:[{sourceNode:id.split('/')[1]}]});
+  const start=await fixtureGroup(door,read);
+  assert.deepEqual(start.variants.map(v=>v.parts[0].shopFinish),[4,4]);
+  const rule={baseSha256:start.variants[1].sourceHash,credit:'KO-OP fixture test',license:'AGPL-3.0'};
+  mkdirSync(join(dir,'detail','fixtures'),{recursive:true});
+  writeFileSync(join(dir,'detail',door+'.glb'),await lampModel(false,door));
+  const native={[door]:{ultra:{...rule,package:'/Game/KOOP/Art/Market/Door'}}};
+  const models={[door]:{detail:rule}};
+  const overrides=await fixtureGroup(door,read,{native,models,dir});
+  assert.deepEqual(overrides.variants.map(v=>v.tier),['ultra','detail','base']);
+  assert.deepEqual(overrides.variants.map(v=>v.parts?.[0]?.shopFinish),[undefined,undefined,4]);
   assert.ok(total[0]<20000 && total[1]<40000);
   console.log('[PASS] Shop fixtures, matching bounds, folded box and door, triangles',total);
+}
+
+function shopView(batch,writer) {
+  const {scene,st}=globalThis.__game;
+  const paired=batch('shop-fronts',2,0),wall=batch('shop-fronts-13',1,.25);
+  const invalid=batch('shop-fronts-7',3,0);
+  const at=st.pos;
+  const place=(yaw,w,h,d)=>new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(w,h,d)).setPosition(at);
+  paired.setMatrixAt(0,place(Math.PI/2,3,1,50));
+  paired.setMatrixAt(1,place(-Math.PI/2,1,.875,-1));
+  paired.setColorAt(0,new T.Color(1,1,1));
+  paired.setColorAt(1,new T.Color(.38,.4,.42));
+  wall.setColorAt(0,new T.Color(2,2,2));
+  wall.material.emissive.setRGB(.028,.024,.019);
+  invalid.setMatrixAt(0,place(.2,0,1,1));
+  invalid.setMatrixAt(1,place(.2,1,1,-1));
+  invalid.setMatrixAt(2,new T.Matrix4().makeRotationX(.7).setPosition(at));
+  batch('shop-fronts-3',5,0);
+  batch('shop-fronts-14',2,0);
+  scene.updateMatrixWorld();
+  assert.ok(writer.shops && !worldFrame().shops && installShops(shopBudget));
+  const frame=worldFrame(),base=encodeFrame(frame,126,3),rows=frame.shops[1];
+  assert.deepEqual(rows.map(r=>r[0]),[0,3,13]);
+  assert.deepEqual(rows[0].slice(1,4),[-99900,1600,350]);
+  assert.deepEqual(rows[0].slice(6,9),[3,1,50]);
+  assert.deepEqual(rows[1].slice(6,9),[1,.875,1]);
+  assert.equal(rows[1][5],-1);
+  const encode=shopWriter(),bytes=encode(frame.shops);
+  assert.equal(bytes.length,180);
+  const packet=writer.write(frame,3);
+  assert.deepEqual(packet,withLayers(base,{SHP1:bytes}));
+  save(packet);
+  const same=worldFrame();
+  assert.deepEqual(same.shops,[frame.shops[0]]);
+  assert.equal(encode(same.shops),bytes);
+  assert.deepEqual(writer.write(same,3),packet);
+  assert.equal(shopWriter()(same.shops),undefined);
+  paired.setMatrixAt(1,place(.51,1,.875,-1));
+  paired.instanceMatrix.needsUpdate=true;
+  const open=worldFrame();
+  assert.ok(Math.abs(open.shops[1][1][5]-Math.sin(.51))<1e-6);
+  assert.notDeepEqual(writer.write(open,3),packet);
+  wall.setColorAt(0,new T.Color(.48,.48,.48));
+  wall.instanceColor.needsUpdate=true;
+  assert.ok(Math.abs(worldFrame().shops[1][2][9]-.48)<1e-6);
+  wall.material.emissive.setRGB(0,0,0);
+  assert.equal(worldFrame().shops[1][2][12],0);
+  at.z+=2;
+  assert.equal(worldFrame().shops[1][0][1],100);
+  at.z-=2;
+  paired.visible=wall.visible=false;
+  const hidden=worldFrame();
+  assert.deepEqual(writer.write(hidden,3),base);
+  const many=batch('shop-fronts-4',200,0);
+  for (let i=0;i<many.count;i++)
+    many.setMatrixAt(i,new T.Matrix4().makeTranslation(at.x+i*.3,at.y,at.z));
+  const capped=worldFrame().shops;
+  assert.equal(capped[1].length,shopBudget.limit);
+  assert.equal(encode(capped).length,60*shopBudget.limit);
+  assert.deepEqual(capped[1].map(r=>r[2]),Array.from({length:128},(_,i)=>(Math.fround(at.x+i*.3)+2000)*100));
+  // An outsider slightly closer than the most distant retained part
+  // must not evict it. A different object right by the camera should.
+  const last=shopBudget.limit-1;
+  many.setMatrixAt(last+1,new T.Matrix4().makeTranslation(at.x+37,at.y,at.z));
+  many.instanceMatrix.needsUpdate=true;
+  assert.deepEqual(worldFrame().shops[1],capped[1]);
+  many.setMatrixAt(last+1,new T.Matrix4().makeTranslation(at.x+2,at.y,at.z));
+  many.instanceMatrix.needsUpdate=true;
+  assert.equal(worldFrame().shops[1].at(-1)[2],1800);
+  many.visible=false;
+  assert.deepEqual(worldFrame().shops[1],[]);
+  assert.equal(encode(worldFrame().shops),undefined);
+  const bad=rows[0].slice();
+  for (const [i,v] of [[0,14],[1,NaN],[2,-Infinity],[4,9],[6,0],[8,-1],[10,9],[14,2]]) {
+    const r=bad.slice();
+    r[i]=v;
+    assert.throws(()=>encode([10,[r]]));
+  }
+  assert.throws(()=>encode([10,[rows[2],rows[1]]]));
+  assert.throws(()=>encode([10,Array(129).fill(bad)]));
+  delete globalThis.__koopShops;
 }
 
 async function small() {
@@ -219,7 +315,7 @@ async function small() {
   const writer=frameWriter(folder,126,()=>1000);
   assert.deepEqual(writer.write(f,1),base);
   const ack=Buffer.alloc(12);
-  ack.write('KXA1');ack.writeUInt32LE(126,4);ack.writeUInt32LE(capabilities.street,8);
+  ack.write('KXA1');ack.writeUInt32LE(126,4);ack.writeUInt32LE(capabilities.street|capabilities.shops,8);
   writeFileSync(join(folder,'Features.kxl'),ack);
   await writer.prepare();
   const packet=writer.write(f,1);
@@ -243,6 +339,7 @@ async function small() {
   stops.setMatrixAt(0,new T.Matrix4().makeScale(-1,1,1));
   stops.instanceMatrix.needsUpdate=true;
   assert.equal(streetBlock(worldFrame().fixtures),undefined);
+  shopView(batch,writer);
   assert.throws(()=>streetBlock([...rows,rows[0]]));
   assert.throws(()=>streetBlock(Array(65).fill(rows[162])));
   assert.throws(()=>streetBlock([[1,0,0,0,0,0,1]]));
