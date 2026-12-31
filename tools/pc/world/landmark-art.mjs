@@ -1,39 +1,11 @@
-// Read the grids in scripts/lib/residential-shell.mjs and gen-yongho-w.mjs. IDs,
-// floor counts, wall lengths, daylight and lit windows all stay in the GLB.
-// A new building using the same atlas needs no second placement or ID list.
+// Optional metalwork on the actual glass islands in the source GLB.
+// No second building, floor plan, placement, texture or ID list.
 import { createHash } from 'node:crypto';
 import { Document,getBounds,NodeIO } from '@gltf-transform/core';
 import { Vector3,Matrix4 } from 'three';
-import { PNG } from 'pngjs';
+import { windowPanels } from './landmark-panes.mjs';
 import { readModel } from '../gltf.mjs';
 import { headerEnd } from '../hero-images.mjs';
-
-function windowGrid(mat) {
-  const texture=mat.getBaseColorTexture();
-  if (!mat.getEmissiveTexture() || texture?.getMimeType()!=='image/png' ||
-      !['512,512','256,256'].includes(String(texture.getSize()))) return;
-  const {data,width,height}=PNG.sync.read(Buffer.from(texture.getImage()));
-  const band=width===512 ? 2 : 1;
-  const [red,green,blue]=band===2 ? [207,209,207] : [60,88,116];
-  const frame=(x,y)=>{
-    const i=4*(y*width+x);
-    return data[i]===red && data[i+1]===green && data[i+2]===blue;
-  };
-  // Locate the actual painted bands. The beacon and lobby sample single
-  // texels elsewhere in this image and must never acquire window frames.
-  let pitch=band;
-  if (!frame(0,height-1) || frame(1,height-1-band)) return;
-  while (pitch<height && !frame(1,height-1-pitch)) pitch++;
-  if (pitch<3 || pitch>16) return;
-  let rows=0;
-  for (let bottom=height;bottom>=pitch;bottom-=pitch) {
-    if (!frame(1,bottom-1) || !frame(1,bottom-band) || frame(1,bottom-1-band)) break;
-    for (let x=0;x<width;x++) if (frame(x,bottom-1-band)!==(x%4===0)) return;
-    rows++;
-  }
-  if (rows<4) return;
-  return {width,height,pitch,rows,band};
-}
 
 // Each sloping shoulder has its own normal. All mullions and sills in a
 // tower share a single material and mesh, even on facades with many floors.
@@ -83,34 +55,88 @@ function rails(bounds) {
   return {rail,append};
 }
 
-function decorate(node,prim,grid,rail) {
-  const pos=prim.getAttribute('POSITION'),uv=prim.getAttribute('TEXCOORD_0'),idx=prim.getIndices();
-  if (!uv || !idx || pos.getCount()%4 || idx.getCount()!==pos.getCount()*1.5) return;
-  const transform=new Matrix4().fromArray(node.getWorldMatrix());
-  const point=i=>new Vector3().fromArray(pos.getElement(i,[])).applyMatrix4(transform);
-  const {width,height,pitch,rows,band}=grid;
-  for (let i=0;i<pos.getCount();i+=4) {
-    if ([0,1,2,0,2,3].some((n,j)=>idx.getScalar(i*1.5+j)!==i+n)) continue;
-    const [l,bottom]=uv.getElement(i,[]),[r,top]=uv.getElement(i+2,[]);
-    const bays=(r-l)*width/4;
-    if (!Number.isInteger(bays) || bays<1 || l<0 || r>1 || !Number.isInteger(l*width/4) ||
-        bottom*height!==height-.5 || top*height!==height-rows*pitch+.5 ||
-        uv.getElement(i+1,[]).some((v,k)=>v!==[l,top][k]) ||
-        uv.getElement(i+3,[]).some((v,k)=>v!==[r,bottom][k])) continue;
-    const a=point(i),up=point(i+1).sub(a),across=point(i+3).sub(a);
-    if (up.y<rows*1.7 || up.y>rows*6 || Math.hypot(up.x,up.z)>.001 ||
-        Math.abs(across.y)>.001 || across.length()<bays*.4 ||
-        point(i+2).distanceTo(a.clone().add(across).add(up))>.001) continue;
-    const front=up.clone().cross(across).normalize();
-    const at=(x,y)=>a.clone().addScaledVector(across,x).addScaledVector(up,y);
+// Some kits already have fins, columns and deep spandrels. Index those
+// faces once in horizontal cells. A conservative interval test in wall
+// space drops concealed strips, including rails hidden by a sloping panel.
+function blockers(scene) {
+  const cells=new Map();
+  const cell=v=>Math.floor(v/6);
+  scene.traverse(node=>{
+    const transform=new Matrix4().fromArray(node.getWorldMatrix());
+    for (const prim of node.getMesh()?.listPrimitives()??[]) {
+      const pos=prim.getAttribute('POSITION'),idx=prim.getIndices();
+      if (prim.getMode()!==4) continue;
+      const vertices=Array.from({length:pos.getCount()},(_,i)=>
+        new Vector3().fromArray(pos.getElement(i,[])).applyMatrix4(transform));
+      const at=i=>vertices[idx?idx.getScalar(i):i];
+      for (let j=0;j<(idx?.getCount()??vertices.length);j+=3) {
+        const a=at(j),b=at(j+1),c=at(j+2);
+        const lo=Math.min(a.y,b.y,c.y),hi=Math.max(a.y,b.y,c.y);
+        if (hi-lo<.004) continue;
+        const face={a,b,c,lo,hi};
+        const left=cell(Math.min(a.x,b.x,c.x)-.65),right=cell(Math.max(a.x,b.x,c.x)+.65);
+        const back=cell(Math.min(a.z,b.z,c.z)-.65),front=cell(Math.max(a.z,b.z,c.z)+.65);
+        for (let x=left;x<=right;x++) for (let z=back;z<=front;z++) {
+          const key=x+','+z;
+          if (!cells.has(key)) cells.set(key,[]);
+          cells.get(key).push(face);
+        }
+      }
+    }
+  });
+  return (start,finish,n,draw)=>{
+    const hidden=[];
+    const along=p=>(p.x-start.x)*n.z-(p.z-start.z)*n.x;
+    const depth=p=>(p.x-start.x)*n.x+(p.z-start.z)*n.z;
+    for (const {a,b,c,lo,hi} of cells.get(cell(start.x)+','+cell(start.z))??[]) {
+      if (lo>=finish.y || hi<=start.y) continue;
+      const l=along(a),m=along(b),r=along(c);
+      if (Math.min(l,m,r)>.05 || Math.max(l,m,r)<-.05) continue;
+      const u=depth(a),v=depth(b),w=depth(c);
+      if (Math.max(u,v,w)<.004 || Math.min(u,v,w)>.6) continue;
+      const flush=Math.max(u,v,w)-Math.min(u,v,w)<.003 && Math.abs(u-.045)<.003;
+      hidden.push([lo-.006,hi+.006,flush]);
+    }
+    // A vertical mullion can continue behind a short projecting sill
+    // without a separate set of vertices per floor. Keep any flush face
+    // cut out to avoid two metals fighting at the exact same depth.
+    let from=start.y+.012;
+    hidden.sort((a,b)=>a[0]-b[0]);
+    for (let i=0;i<hidden.length;i++) {
+      let [l,r,flush]=hidden[i];
+      while (i+1<hidden.length && hidden[i+1][0]<=r) {
+        const next=hidden[++i];
+        r=Math.max(next[1],r);
+        flush||=next[2];
+      }
+      if (!flush && r-l<1.25 && l>from+.35 && r<finish.y-.35) continue;
+      if (l-from>.35) draw(from,l);
+      from=Math.max(from,r);
+    }
+    if (finish.y-.012-from>.35) draw(from,finish.y-.012);
+  };
+}
+
+function decorate(panel,rail,exposed) {
+  const {origin,across,up,front,bays,levels,grid}=panel;
+  const at=(x,y)=>origin.clone().addScaledVector(across,x).addScaledVector(up,y);
+  if (grid.kind==='residential') {
     for (let col=0;col<bays;col++) {
       const x=(col*4+.5)/(bays*4);
       rail(at(x,0),at(x,1),front,.039,.052);
     }
-    for (let row=0;row<rows;row++) {
-      const y=Math.max(.064/up.y,(row*pitch+(band-1)/2)/(pitch*rows-1));
+    for (let row=0;row<levels;row++) {
+      const y=Math.max(.064/up.y,(row*grid.pitch+(grid.band-1)/2)/(grid.pitch*levels-1));
       rail(at(0,y),at(1,y),front,.062,.082);
     }
+    return;
+  }
+  // The office kit insets its UVs half a texel at both ends. Place a
+  // narrow cap on the painted separator, never on the building corners.
+  for (let col=1;col<bays;col++) {
+    const x=grid.kind==='civic'?col*8/(bays*8-1):(col*8+.5)/(bays*8);
+    const a=at(x,0),b=at(x,1);
+    exposed(a,b,front,(lo,hi)=>rail(a.clone().setY(lo),b.clone().setY(hi),front,.032,.045));
   }
 }
 
@@ -121,13 +147,17 @@ export async function landmarkDetail(id,bytes) {
   // Cheap negative path for the rest of the national catalogue.
   if (!head.includes(name) || !head.includes('emissiveTexture') || head.includes('"uri"')) return;
   const doc=await readModel(b,id),root=doc.getRoot(),[scene]=root.listScenes();
-  if (root.listExtensionsUsed().length || root.listScenes().length!==1 || root.listAnimations().length) return;
+  if (root.listExtensionsUsed().some(ext=>ext.extensionName!=='KHR_mesh_quantization') || root.listScenes().length!==1 || root.listAnimations().length) return;
   const bounds=getBounds(scene),frames=rails(bounds);
+  let exposed;
   for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives()??[]) {
     const mat=prim.getMaterial();
     if (mat?.getName()!==name) continue;
-    const grid=windowGrid(mat);
-    if (grid) decorate(node,prim,grid,frames.rail);
+    if (node.getExtras().standardCount!==undefined) continue;
+    for (const panel of windowPanels(node,prim)) {
+      if (panel.grid.kind!=='residential') exposed??=blockers(scene);
+      decorate(panel,frames.rail,exposed);
+    }
   }
   // Encode only the extra mesh. The complete tier references the original
   // parts in World.json, including their exact daylight and evening maps.
@@ -139,5 +169,5 @@ export async function landmarkDetail(id,bytes) {
     throw Error('Window frames changed the source bounds');
   const glb=await new NodeIO().writeBinary(addition);
   return {glb,entry:{sha256:createHash('sha256').update(b).update(glb).digest('hex'),license:'CC-BY-SA-4.0',
-    credit:'KO-OP (yj-yu/koreaworld-rpg), estimated frames on the original residential facade'}};
+    credit:'KO-OP (yj-yu/koreaworld-rpg), estimated frames on the original facade'}};
 }

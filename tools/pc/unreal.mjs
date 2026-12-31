@@ -153,11 +153,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     if (id !== manifest.light && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');
-        const made = hero ? await landmarkDetail(id,read(assets.base)) :
-          treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
         const at = variants.findIndex(v => v.tier === 'base');
-        if (made) {
-          const cached=cache.get(id,'detail',made.entry);
+        const overlay=hero && cache.frames(id,variants[at]);
+        const made = overlay ? null : hero ? await landmarkDetail(id,read(assets.base)) :
+          treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
+        if (made || overlay) {
+          const cached=overlay || cache.get(id,'detail',made.entry);
           const detail=cached ?? await parts(id,'detail',made.entry,'prop',made.glb);
           if (cached) {
             for (const part of cached.parts) { triangles+=part.indices/3; ++count; }

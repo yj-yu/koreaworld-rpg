@@ -29,6 +29,10 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','hero-images.mjs','../../package-lock.json',
       'world/landmark-light.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
+  // Reprofiling a mullion need not invalidate every prop in the country.
+  const frameRules=sha(['world/landmark-art.mjs','world/landmark-panes.mjs']
+    .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join(''));
+  let reuseFrames=false;
   const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;
   if (!force) {
@@ -37,6 +41,7 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       const bytes=proof?.converter===converter && read(world);
       if (bytes && proof.hash===sha(bytes)) {
         const scene=JSON.parse(bytes);
+        reuseFrames=proof.frameRules===frameRules;
         for (const group of scene.groups)
           for (const v of group.variants)
             if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
@@ -81,9 +86,19 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     }
     ++miss;
   }
+  function frames(id,base) {
+    const prior=models.get(id+'/detail');
+    if (!reuseFrames || !prior?.baseHash || prior.baseHash!==base.sourceHash || base.images ||
+        prior.parts.length!==base.parts.length+1) return;
+    const cap=prior.parts.at(-1);
+    if (cap.maps || !check(cap,false)) return;
+    ++hit;
+    // Only reuse the overlay. Live base parts own all material bindings.
+    return {...prior,parts:[...base.parts,cap]};
+  }
   function finish() {
     mkdirSync(dirname(receipt),{recursive:true});
-    writeChanged(receipt,JSON.stringify({converter,hash:sha(readFileSync(world))})+'\n');
+    writeChanged(receipt,JSON.stringify({converter,frameRules,hash:sha(readFileSync(world))})+'\n');
     return {hit,miss};
   }
   // The source painter still runs. Reuse the expensive upload format
@@ -92,5 +107,5 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     const ref=surfaces.get(inputHash);
     if (ref && check(ref,true)) return {hash:ref.hash,name:ref.name};
   }
-  return {get,paint,finish};
+  return {get,frames,paint,finish};
 }

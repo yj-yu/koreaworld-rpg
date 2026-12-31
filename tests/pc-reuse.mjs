@@ -154,6 +154,19 @@ try {
   assert.equal(meshCache(out).get('gate','base',entry),undefined);
   put(geo,'mesh');put(world,readFileSync(world,'utf8')+' ');
   assert.equal(meshCache(out).get('gate','base',entry),undefined);
+  const rail=join(out,'Unreal','Meshes','SM_frames.kwm');
+  const cap={name:'SM_frames',hash:sha('frames')},base={sourceHash:entry.sha256,parts};
+  const layer={tier:'detail',baseHash:base.sourceHash,sourceHash:sha('combined'),parts:[...parts,cap]};
+  put(world,JSON.stringify({groups:[{id:'tower',category:'prop',variants:[layer]}]}));
+  put(rail,'frames');
+  meshCache(out).finish();
+  const current=[{...parts[0],roughness:.27}];
+  assert.deepEqual(meshCache(out).frames('tower',{...base,parts:current}).parts,[...current,cap]);
+  assert.equal(meshCache(out).frames('tower',{...base,sourceHash:sha('edited model')}),undefined);
+  assert.equal(meshCache(out).frames('tower',{...base,images:{[image]:sha('stone')}}),undefined);
+  assert.equal(meshCache(out,{force:true}).frames('tower',base),undefined);
+  put(rail,'damaged');
+  assert.equal(meshCache(out).frames('tower',base),undefined);
   console.log('[PASS] Regional dependencies, new neighbour, seam, unchanged mesh, texture and override');
   // Unchanged canvas data can reuse its conversion across runs. A
   // changed drawing or torn file always takes the full conversion path.

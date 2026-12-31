@@ -40,15 +40,15 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   console.log('[PASS] Atlas source coverage, sea-level heights and on-approach heritage lighting');
 }
 
-// A facade derivative contributes only the missing geometry. Two different
-// window atlases protect against a floor count or size hard-coded per site.
+// Exercise both windings, offset floor ranges and welded, scaled vertices.
+// Keep every frame inside the same footprint and out of the source GLB.
 {
   const {default:assert}=await import('node:assert/strict');
   const {readFileSync}=await import('node:fs');
   const {landmarkDetail}=await import('../tools/pc/world/landmark-art.mjs');
   const {inspect}=await import('../tools/pc/catalog.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
-  for (const name of ['songdo-campustown-rise-a','yongho-w']) {
+  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const model=await landmarkDetail(id,raw);
@@ -61,6 +61,9 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
   }
+  // This close-up is already part of the browser model.
+  const detailed='models/heroes/busan-ipark-1';
+  assert.equal(await landmarkDetail(detailed,readFileSync(new URL('../public/'+detailed+'.glb',import.meta.url))),undefined);
   console.log('[PASS] Original window grids, one extra mesh and no duplicated texture or placement');
 }
 // Nothing else ran this one, so it stayed broken after the road input it reads changed.
