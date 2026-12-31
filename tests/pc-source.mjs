@@ -271,7 +271,6 @@ try {
     session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
     localplay:['koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
-      'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.',
       'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1',
       'seoulworld-rpg.yeouido.ticket.v1','seoulworld.trail-plans.v1'],
     localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
@@ -292,6 +291,15 @@ try {
   assert.equal(audit.total.review,1);
   assert.equal(audit.total.device,8);
   for (const group of ['localplay','localactor','session']) assert.equal(audit.total[group],stays[group].length);
+  // A region suffix selects a museum, never a player slot. Exercise the
+  // expression used by the game as well as the plain notebook name.
+  const notebook='seoulworld.journey.expeditions.v1',museum='seoulworld-rpg.exhibitions.v1.';
+  writeFileSync(fixture('src/main.js'),`store.getItem('${notebook}');store.getItem('${museum}'+region);`);
+  const field=storageIndex(testFolder,['src/main.js']);
+  for (const name of [notebook,museum]) {
+    assert.equal(field.rows.find(row=>row.key===name)?.owner,'localplay');
+    assert.ok(reviewed.includes(name) && !slotKeys.includes(name));
+  }
   if (process.platform!=='win32') {
     symlinkSync(fixture('index.html'),fixture(hero));
     assert.throws(scan,/linked/);
