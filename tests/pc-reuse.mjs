@@ -148,7 +148,7 @@ try {
     for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
       'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json','src/landmarks/grandstand.js',
       ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-light','world/landmark-panes',
-        'world/landmark-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
+        'world/landmark-art','world/tower-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
         .map(name=>'tools/pc/'+name+'.mjs')])
       put(join(dir,file),readFileSync(new URL('../'+file,import.meta.url)));
     put(join(dir,'tools/pc/hero-images.mjs'),'export const heroImages='+JSON.stringify(names)+';\nexport '+decoder);

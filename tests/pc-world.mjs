@@ -79,18 +79,53 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   const {landmarkDetail,pairedWindows}=await import('../tools/pc/world/landmark-art.mjs');
   const {inspect}=await import('../tools/pc/catalog.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
-  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis']) {
+  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis','lotte-tower']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const model=await landmarkDetail(id,raw);
     const base=await inspect(raw,id),addition=await inspect(model.glb,id);
-    assert.ok(addition.triangles>0 && addition.triangles%6===0);
+    if (name==='lotte-tower') assert.equal(addition.triangles,29936);
+    else assert.ok(addition.triangles>0 && addition.triangles%6===0);
     assert.ok(addition.bounds.every((x,i)=>i<3 ? x>=base.bounds[i] : x<=base.bounds[i]));
     const root=(await readModel(model.glb,id)).getRoot();
     assert.equal(root.listMeshes().length,1);
     assert.equal(root.listTextures().length,0);
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
+    if (name==='lotte-tower') {
+      const {entranceHardware,jamsilPanels}=await import('../tools/pc/world/tower-art.mjs');
+      const source=(await readModel(raw,id)).getRoot();
+      const pieces=entranceHardware(source);
+      assert.deepEqual(['bay','door','return','soffit'].map(kind=>pieces.filter(p=>p.kind===kind).length),
+        [64,16,4,28]);
+      const levels=new Map();
+      for (const {kind,pulls,at,width,front,slot} of pieces) {
+        if (kind==='soffit') assert.ok(front.y<-.99);
+        else assert.ok(front.dot(at(0,0))>35);
+        if (kind!=='door') continue;
+        const key=at(0,0).y.toFixed(2);
+        levels.set(key,(levels.get(key)??0)+1);
+        assert.equal(pulls.length,2);
+        for (const [i,[x,y]] of pulls.entries()) {
+          assert.ok(Math.abs(x-(slot%2 ? .172 : width-.172))<.013);
+          assert.ok(Math.abs(y-(i?1.52:.81))<.013);
+        }
+      }
+      assert.deepEqual([...levels].sort(),[['-0.12',8],['-0.91',8]]);
+      const node=source.listNodes().find(n=>n.getName()==='Jamsil_Curtain');
+      const prim=node.getMesh().listPrimitives()[0],indices=prim.getIndices(),array=indices.getArray();
+      const triangles=Array.from({length:array.length/3},(_,i)=>Array.from(array.slice(3*i,3*i+3)));
+      indices.setArray(new array.constructor(triangles.reverse().flat()));
+      assert.equal(jamsilPanels(node,prim).length,pieces.length);
+      const [panel]=jamsilPanels(node,prim);
+      const changed=indices.getArray().slice();
+      changed.set(changed.slice(panel.end,panel.end+3),panel.start);
+      indices.setArray(changed);
+      assert.deepEqual(jamsilPanels(node,prim),[]);
+      indices.setArray(array);
+      prim.getMaterial().setEmissiveTexture(prim.getMaterial().getBaseColorTexture());
+      assert.deepEqual(jamsilPanels(node,prim),[]);
+    }
     if (name==='gwanak-weverpolis') {
       // The louvres share the window sheet and size. Only the 597 lights
       // with matching day and night rails should get metal returns.

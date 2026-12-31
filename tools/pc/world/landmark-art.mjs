@@ -5,6 +5,7 @@ import { Document,getBounds,NodeIO } from '@gltf-transform/core';
 import { Color,Vector3,Matrix4 } from 'three';
 import { PNG } from 'pngjs';
 import { windowPanels } from './landmark-panes.mjs';
+import { dressEntrance,entranceHardware } from './tower-art.mjs';
 import { readModel } from '../gltf.mjs';
 import { headerEnd } from '../hero-images.mjs';
 
@@ -56,7 +57,7 @@ function rails(bounds) {
     doc.getRoot().listScenes()[0].addChild(doc.createNode(name).setMesh(mesh));
     return true;
   }
-  return {rail,append};
+  return {rail,face,append};
 }
 
 // Some kits already have fins, columns and deep spandrels. Index those
@@ -251,10 +252,14 @@ export async function landmarkDetail(id,bytes) {
   // Cheap negative path for the rest of the national catalogue.
   const sash=id.slice(id.lastIndexOf('/')+1)+'-windows';
   const dual=head.includes(sash) && head.includes('standardCount') && head.includes('TEXCOORD_1');
-  if ((!dual && !head.includes(name)) || !head.includes('emissiveTexture') || head.includes('"uri"')) return;
+  const jamsil=id==='models/heroes/lotte-tower' && ['Curtain','Structure','Crown'].every(p=>head.includes('Jamsil_'+p));
+  if ((!jamsil && !dual && !head.includes(name)) || !head.includes('emissiveTexture') || head.includes('"uri"')) return;
   const doc=await readModel(b,id),root=doc.getRoot(),[scene]=root.listScenes();
-  if (root.listExtensionsUsed().some(ext=>ext.extensionName!=='KHR_mesh_quantization') || root.listScenes().length!==1 || root.listAnimations().length) return;
+  const allowed=['KHR_mesh_quantization'];
+  if (jamsil) allowed.push('EXT_meshopt_compression','KHR_materials_emissive_strength');
+  if (root.listExtensionsUsed().some(ext=>!allowed.includes(ext.extensionName)) || root.listScenes().length!==1 || root.listAnimations().length) return;
   const bounds=getBounds(scene),frames=rails(bounds);
+  if (jamsil) for (const panel of entranceHardware(root)) dressEntrance(panel,frames);
   let exposed;
   for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives()??[]) {
     const mat=prim.getMaterial();

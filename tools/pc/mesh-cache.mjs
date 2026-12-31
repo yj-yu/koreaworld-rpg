@@ -33,7 +33,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       'world/landmark-light.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
-  const frameRules=sha(readFileSync(new URL('world/landmark-art.mjs',import.meta.url)));
+  const frameRules=sha(['world/landmark-art.mjs','world/tower-art.mjs']
+    .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join('/'));
   const stand=(...files)=>sha(['world/landmark-stands.mjs',...files]
     .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join('/'));
   const landmarks='../../src/landmarks/';
