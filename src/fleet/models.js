@@ -136,6 +136,16 @@ export const loadLight = async id => {
   return [p.models.std, p.models.far].map(n => buildNode(n, p));
 };
 
+// Only the sanitation shift needs this body. Each truck gets its own wheel and door rig.
+export const loadSanitation = modelTask(async () => {
+  const p = await readPack(fullU.replace('fleet-pack', 'sanitation'));
+  const root = buildNode(p.models.near, p);
+  return {
+    create: () => root.clone(true),
+    light: async () => [p.models.std, p.models.far].map(n => buildNode(n, p))
+  };
+});
+
 let phMat = null;
 const standIn = id => Object.keys(trafficPack.models).find(q => q.startsWith(id + ':'));
 export const create = id => {

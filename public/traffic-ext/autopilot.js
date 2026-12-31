@@ -1489,7 +1489,22 @@ export function createAutopilot(X) {
         const px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
       // 골목 간선(e.al)은 차도 판정(X.road)에 없다. 골목에서는 지나온 길이 남은 만큼 물러난다(골목 입구에서 나를 기다리는 차와 서로 기다리던 것).
       if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || X.road(c.pos.x, c.pos.z) && !(X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5)) || e.al && AP.s > hl + 1)) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
-      else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
+      else {
+        signal(e, rem, spd, dt);
+        c.ai.st = v < 0 ? steer : -steer;
+        // When backing down an alley to give way, follow the bend behind
+        // us. Steering from the forward tangent drifts farther off the road
+        // on every repeated reverse manoeuvre.
+        if (e.al && AP.s - OFF(AP.k) >= Ld) {
+          pt(e, AP.s - Ld, 0);
+          const dx = o6[0] - c.pos.x, dz = o6[1] - c.pos.z;
+          if (dx * fx + dz * fz < 0) {
+            const curvature = 2 * (dx * fz - dz * fx) / max(1, dx * dx + dz * dz);
+            c.ai.st = max(-ms, min(ms, wb * curvature));
+          }
+        }
+        c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return;
+      }
     }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.
     if (acc > 0.03 && vv < 0.3 && !AP.rv) AP.jT = (AP.jT || 0) + dt; else AP.jT = 0;

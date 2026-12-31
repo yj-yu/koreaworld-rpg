@@ -21,7 +21,7 @@ const concat = list => {
 };
 
 // 트럭, 버스, 소방차는 모델 도구(kit.js)가 등과 창을 살려 직접 그린 일반, 멀리 형상을 쓴다. 멀리에서는 실내를 빼고 한 덩어리로 합친다.
-function drawn(draw, id) {
+export function drawn(draw, id) {
   const std = draw(id, '~std'), src = draw(id, '~far'), far = new THREE.Group(), rest = []; far.name = src.name;
   src.updateMatrixWorld(true);
   src.traverse(o => { if (o.isMesh) OWN.test(o.name) ? far.add(o.clone()) : o.name !== 'shuttle-interior' && rest.push((o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld)); });

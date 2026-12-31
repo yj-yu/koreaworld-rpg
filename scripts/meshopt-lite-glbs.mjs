@@ -155,7 +155,7 @@ const nearDir = path.join(DIST, 'models/traffic-near');
 }
 const light = path.join(DIST, 'models/fleet-light');
 const inside = (d, n) => fs.existsSync(d) ? fs.readdirSync(d).map(v => n + '/' + v.slice(0, -4)) : [];
-for (const f of ['fleet-core', 'fleet-pack', 'traffic-core', 'traffic-pack', ...inside(nearDir, 'traffic-near'), ...inside(light, 'fleet-light'), ...inside(path.join(DIST, 'models/bus-forms'), 'bus-forms')]) {
+for (const f of ['fleet-core', 'fleet-pack', 'sanitation', 'traffic-core', 'traffic-pack', ...inside(nearDir, 'traffic-near'), ...inside(light, 'fleet-light'), ...inside(path.join(DIST, 'models/bus-forms'), 'bus-forms')]) {
   const p = path.join(DIST, 'models', f + '.fmb');
   if (!fs.existsSync(p)) continue;
   const raw = fs.readFileSync(p); if (raw.subarray(0, 4).toString() !== 'FMB1') continue;

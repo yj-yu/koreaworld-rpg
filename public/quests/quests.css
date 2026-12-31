@@ -181,6 +181,9 @@ body.mb-touch #quest-modal #q-body[data-section=guide] kbd+span {display:block;m
 #quest-hud .qh-acts button { white-space:nowrap; }
 body.mb-port #quest-hud .qh-acts { gap:6px; margin-top:7px; }
 body.mb-port #quest-hud .qh-acts button { padding:4px 7px; }
+/* The portrait driving card shares its row with the speedometer. */
+body.mb-port #quest-hud .qh-acts:has([data-qact=empty]) { flex-direction:column; }
+body.mb-port #quest-hud .qh-acts:has([data-qact=empty]) button { white-space:normal; overflow-wrap:anywhere; min-height:44px; }
 body.mb-port #quest-hud .qh-acts button[data-qact=cancel] { flex:none; }
 /* 휴대폰 세로: 펼친 퀘스트 칸이 길어지면 접힌 소원 단추는 조이스틱 바로 위로 내려간다 */
 body.mb-touch.mb-port:has(#quest-hud[style*="block"] .qh-top[aria-expanded=true]) #god-wish.min { bottom:calc(env(safe-area-inset-bottom,0px) + 150px); }

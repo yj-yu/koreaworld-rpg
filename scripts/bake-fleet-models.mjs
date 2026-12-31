@@ -11,7 +11,7 @@ import zlib from 'node:zlib';
 import { setFleetSpecs, FLEET_ORDER } from '../src/fleet/specs.js';
 import { createPacker } from './lib/fleet-bake/packer.js';
 import { setFleetDetails } from './lib/fleet-bake/details.js';
-import { bakeLightCars } from './lib/fleet-bake/light-cars.js';
+import { bakeLightCars, drawn } from './lib/fleet-bake/light-cars.js';
 import { farGeometry, stdGeometry } from './lib/fleet-bake/lighten.js';
 
 const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
@@ -72,6 +72,19 @@ function packNode(o, packer) {
   if (Object.keys(ud).length) node.u = ud;
   if (o.children.length) node.c = o.children.map(c => packNode(c, packer));
   return node;
+}
+
+// The sanitation shift requests its own cab, doors and wheels. Keep all three
+// levels out of the default fleet download. --sanitation only builds this file.
+{
+  const pack = createPacker(), id = 'truck_1t';
+  const { std, far } = drawn((id, level) => FM.createLevel(id, level, 'sanitation'), id);
+  const near = FM.create(id, 'sanitation');
+  near.userData.sanitation = true;
+  const data = pack.serialize({ near: packNode(near, pack), std: packNode(std, pack), far: packNode(far, pack) });
+  fs.writeFileSync('public/models/sanitation.fmb', data);
+  console.log('sanitation triangles', [near, std, far].map(triangles), data.length, 'bytes');
+  if (process.argv.includes('--sanitation')) process.exit(0);
 }
 
 // 1) Bake fleet-pack.fmb (all 15 ground vehicles)

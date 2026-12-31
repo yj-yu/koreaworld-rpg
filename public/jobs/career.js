@@ -12,6 +12,7 @@ const DRIVE = ['taxi', 'street', 'delivery'];
 /** n 채울 횟수, of 세는 일(없으면 모든 일), what 그 일의 이름, go 그 일을 시작하는 직업, after 먼저 열려 있어야 하는 직업, lic 시험, real 실제 요건 */
 export const RULES = {
   fish: { n: 5, what: '아무 일', go: 'taxi', lic: '어선 안전조업 시험', real: '어선 선장은 해마다 안전조업교육을 4시간 받아요' },
+  sanitation: { n: 6, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '야간 수거 실무 시험', real: '수거차를 세우고 내려서 길가의 봉투를 뒤쪽 적재대에 실어요' },
   tow: { n: 8, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '구난차 면허 시험', real: '구난차 면허는 보통면허를 딴 지 1년이 지나야 딸 수 있어요' },
   bus: { n: 10, of: ['taxi', 'street'], what: '택시', go: 'taxi', lic: '버스운전 자격시험', real: '1종 대형면허와 버스운전 자격이 있어야 해요' },
   amb: { n: 15, what: '아무 일', go: 'taxi', lic: '응급구조사 시험', real: '구급 경력채용은 응급구조사 1급이나 간호사로 2년 넘게 일한 사람을 뽑아요' },

@@ -1253,6 +1253,20 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const n = +e.key; if (n >= 1 && n <= menuActs.length) { e.preventDefault(); e.stopImmediatePropagation(); pickAct(n - 1); }
     else if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); }
   }, true);
+  // Offered at the front door of the player's own home, never on a visit.
+  async function trashAtDoor(c) {
+    const { createPlayerTrash } = await import('../interact/player-trash.js');
+    await G.ensureInteract?.();
+    if (!input.valid(c) || c.visit) return;
+    const curb = G.scene.userData.curbBags;
+    if (!curb || !G.loose || !G.interact?.register) return G.toast?.(tr('거리가 준비되면 다시 시도하세요.'));
+    if (!curb.personal) {
+      curb.personal = createPlayerTrash(G, curb);
+      G.interact.register(curb.personal);
+    }
+    if (curb.personal.carrying) curb.personal.dispose();
+    else curb.personal.takeOut(() => exit());
+  }
   function openMenu(sp) {
     stopAuto();
     menuActs = sp.acts.map(k => [k, sp]);
@@ -1668,6 +1682,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const finish = msg => doneToast(msg, before);
     switch (k) {
       case 'exit': return exit();
+      case 'trash': return trashAtDoor(c).catch(() => G.toast?.(tr('거리가 준비되면 다시 시도하세요.')));
       case 'lights': setLights(!c.lightsOn); envMap(); (globalThis.__koopSfx?.cue?.('switch', .5, undefined, undefined, { own: true }) || tone([[1500, 0, 0.04, 'square', 0.04]])); return;
       case 'dress': G.avatar?.toggleWardrobe?.(true); apply('dress', a[0] + ' ' + a[1]); return;
       case 'sit': return startPose('sit', seat, 0);
@@ -1944,6 +1959,10 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
     if (!best) return;
     const sp = best, acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
+    if (sp.id === 'door' && !c.visit && !G.scene.userData.curbBags?.personal?.waiting) {
+      T.acts.trash = ['🗑️', tr(G.scene.userData.curbBags?.personal?.carrying ? '쓰레기봉투 집에 두기' : '쓰레기봉투 들고 나가기')];
+      acts.push('trash');
+    }
     const label = acts.length === 1 ? T.acts[acts[0]][1] : fill(T.many, { s: tr(T.spot[sp.id.replace(/\d+$/, '')] || ''), n: acts.length });
     out.push({ kind: 'home', d: bd, r: sp.r, icon: acts.length === 1 ? T.acts[acts[0]][0] : sp.icon, label, run: () => input.valid(c) && (acts.length === 1 ? doAct(acts[0], sp) : openMenu({ ...sp, acts })) });
   }

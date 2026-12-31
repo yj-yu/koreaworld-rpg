@@ -66,7 +66,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       if (e.kr && !e.c && HEAVY.has(ag.kind)) v = min(v, HEAVY_V);
       if (ag._ps) { ag.maxSpeed = max(1.2, min(v, Math.sqrt(3 * max(0, ag._ps - m[0])))); continue; }
       if (ag.isBus && ag.kind !== 'coach') v = min(v, 16);
-      if (ag.kind === 'garbage') v = c >= 2 || ag._collectionEdge === e ? 2.8 : min(v, 11);
+      if (ag.kind === 'garbage') v = !ag.way && (c >= 2 || ag._collectionEdge === e) ? 2.8 : min(v, 11);
       if (night) v *= 1.08;
       // 지방 길(e.kr)의 막힘은 regional.js(jamZone, jamArterial: 큰 도시 교차로, 간선, 시각별)가 자리에 맞게 한다: 시골 국도에 출퇴근 파동, 한낮 감속을 겹치지 않음
       else if (e.kr) { /* regional congestion only */ }
@@ -135,7 +135,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       }
       ag._c0 ??= ag.c0;
       ag.c0 = ag._c0 || !night;
-      if (!night || !ag.active || !ag.edge || ag === tr.riding?.agent) continue;
+      if (!night || !ag.active || !ag.edge || ag.way || ag === tr.riding?.agent) continue;
       const e = ag.edge, m = ag.motion;
       // 다음 갈림길에서 좁은 길이 있으면 그쪽으로 꺾는다
       if (ag.nf === e && ag.nx && ag._gn !== e.id) {

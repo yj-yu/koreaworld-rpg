@@ -770,7 +770,7 @@ function template(id,finish){
   else if(WORK[finish])slots=WORK[finish](root,{part:solidPart});
   else if(id==="firetruck")slots=Trucks.firetruck(root,spec,finish,{part:solidPart});
   else if(id==="swat")slots=swat(root,spec,finish,{part:solidPart});
-  else if(id==="truck_1t"){const [q,w]=lightTruck(root,finish,seatList,spec,{part:solidPart});w.material=laminatedGlass;slots=q;}
+  else if(id==="truck_1t"){const [q,w]=lightTruck(root,finish,seatList,spec,{part:solidPart,far:level==="~far"});w.material=laminatedGlass;slots=q;}
   root.userData.seats=slots;
   if(!car&&!solidRoots.has(root))paintNormals(root);
   if(root.userData.thin)thin(root);
@@ -800,7 +800,7 @@ function create(id,finish,batchDoors=false){
 }
 // detail: 트럭, 버스, 작업차의 일반("~std"), 멀리("~far") 버전
 // 부품을 나눈 채로 그린 일반("~std"), 멀리("~far") 형상. 직접 모는 트럭과 버스의 가벼운 파일(light-cars.js)에 쓴다
-function createLevel(id,detail){level=detail;try{return template(id).clone(true);}finally{level="";}}
+function createLevel(id,detail,finish){level=detail;try{return template(id,finish).clone(true);}finally{level="";}}
 function parkedGeometry(id,finish,detail=""){
   if(detail){level=detail;try{return parkedLevel(id,finish);}finally{level="";}}
   return parkedLevel(id,finish);

@@ -18,6 +18,7 @@ export const MONTH_H = 18; // 30일 x 36분 (life/own-rules.js MONTH, DAY_S)
 //   pilot  1875: 국적 대형 항공사 기장 한 해 2억 1,000만 ~ 2억 4,000만 원(항공 매체 2026년 4월, 출처를 밝히지 않은 값이라 추정)
 //   doctor 2095: 종합병원 의사 평균 한 해 2억 5,145만 원(보건의료인력 실태조사, 2023년)
 export const WAGE = {
+  sanitation: [420, 363], // 게임 추정치, 같은 1톤 차량을 운전하는 견인 근무 기준
   fish: [416, 359], tow: [420, 363], bus: [525, 444], police: [595, 492], amb: [595, 492], fire: [595, 492],
   metro: [634, 519], ktx: [750, 597], air: [790, 622], pilot: [1875, 1303], doctor: [2095, 1441],
 };
@@ -35,6 +36,7 @@ export const go = (m, v = 9) => m * 1.3 / v, SIREN = 12;
 // 나머지는 규칙에 적힌 작업 시간에 걷고 세우는 시간을 어림해 더했다(추정)
 const WAIT = 58;
 export const SEC = {
+  sanitation: () => 48, // 다음 배출지까지 운전, 하차, 봉투를 들어 뒤에 싣는 시간(추정)
   tow: m => WAIT + go(265) + 62 + go(m),              // 멈춘 차까지 평균 265 m(서울 세 곳에서 잼), 걸기와 내리기, 정비소까지 m
   battery: () => WAIT + go(265) + 30, flat: () => WAIT + go(265) + 34,
   hitrun: () => WAIT + 175, drunk: () => WAIT + 150, snatch: () => WAIT + 115, quarrel: () => WAIT + 70,

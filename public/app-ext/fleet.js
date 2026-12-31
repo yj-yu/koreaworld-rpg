@@ -161,7 +161,8 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   scene.add(root);
   let currentId = FC[4], activeModel = null, sirenOn = false, sirenPhase = 0, paraMesh = null, paraOpen = false, garageOpen = false;
   const damage = createCarDamage({ scene, st, onToast, onWreck: () => onModeChange?.('wreck'), model: () => root, spec: () => FleetSpecs[currentId] });
-  damage.onRepair = () => selectVehicle(currentId, true);
+  const truckLivery = () => activeModel?.userData.sanitation ? 'sanitation' : '';
+  damage.onRepair = () => selectVehicle(currentId, true, truckLivery());
   wear().fx = damage.others; // 거리의 차, 배, 기체도 같은 연기와 불
   // 손으로 모는 차의 움직임(fleet-drive.js)과 뒤 카메라의 몸짓(drive-view.js)
   const D3 = createDrive(), M = D3.S, view = createDriveView(), land = { mu: 1, roll: 0, rough: 0, t: 0 }, I = {}, at = { x: 0, z: 0 };
@@ -319,19 +320,21 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   const garageEl = D.getElementById(FC[15]);
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
 
-  let levels, sun;
+  let levels, sun, sanitation;
   function attach(model) {
     levels?.dispose();
     const id = currentId;
-    levels = isAir(id) || id === BOAT_ID || model.userData.ph ? null : carLevels(THREE, model, model.userData.light && FleetModels.loadLight && (() => FleetModels.loadLight(id)), FleetSpecs[id]);
+    const light = model.userData.sanitation ? sanitation.light
+      : model.userData.light && FleetModels.loadLight && (() => FleetModels.loadLight(id));
+    levels = isAir(id) || id === BOAT_ID || model.userData.ph ? null : carLevels(THREE, model, light, FleetSpecs[id]);
     model.rotation.y = PI;
     root.add(activeModel = model);
     if (st.car.dents?.length) levels?.dent(st.car.dents);
   }
   // 내 차를 잠시 다른 차로 바꿔 탈 때(택시, 근무 차): 부서진 정도와 연료를 적어 두었다가 그대로 되돌린다
-  function remember() { const { hp, wrecked, ev, vid, bent, dents } = st.car; return { id: currentId, hp, wrecked, ev, vid, bent, dents, sirenOn }; }
-  function recall({ id, hp, wrecked, ev, vid, bent, dents, sirenOn: siren }) {
-    sirenOn = siren; selectVehicle(id, true);
+  function remember() { const { hp, wrecked, ev, vid, bent, dents } = st.car; return { id: currentId, livery: truckLivery(), hp, wrecked, ev, vid, bent, dents, sirenOn }; }
+  function recall({ id, livery, hp, wrecked, ev, vid, bent, dents, sirenOn: siren }) {
+    sirenOn = siren; selectVehicle(id, true, livery);
     Object.assign(st.car, { hp, wrecked, ev, vid, bent, dents });
     if (dents) levels?.dent(dents);
   }
@@ -368,7 +371,8 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     st.car.agl = null; st.car.power = 0; // 새 기체의 계기에 앞 기체 값이 남지 않게
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
     if (id !== BOAT_ID) { landId = id; boats.sack(); boats.solid(st.car, false); boats.show(st.car.pos, false); if (berth != null) { ports()?.free(berth); berth = null; } }
-    const model = createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
+    const model = id === 'truck_1t' && livery === 'sanitation' ? sanitation.create()
+      : createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
     attach(model);
     // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
     if (model.userData.ph) FleetModels.loadFleetFull().then(() => {
@@ -557,8 +561,9 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   }
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
-    if (c.raceLock) c.kickX = c.kickZ = c.spin = 0;
-    if (c.raceLock) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
+    const driveLocked = c.raceLock || (activeModel?.userData.sanitation && st.duty?.job?.crewOutside);
+    if (driveLocked) c.kickX = c.kickZ = c.spin = 0;
+    if (driveLocked) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
     let [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, hand = keys.has('Space');
     const touch = !c.wrecked && (st.padDrive || st.touchDrive); // 게임패드(pad/pad.js)와 터치 핸들은 같은 모양
     if (touch) {
@@ -853,8 +858,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       } else stepOut(st,sAt,coll,isAir(currentId) ? max(2.2, FleetSpecs[currentId].body*.5+.6) : 2.2);
       return bail;
     },
+    async prepareSanitation() { sanitation ??= await FleetModels.loadSanitation(); },
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),
     remember, recall, boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
+    get isSanitationTruck() { return !!activeModel?.userData.sanitation; },
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); }, get isBoat() { return currentId === BOAT_ID; }, boatNear, leaveHelm, get sea() { return boats; },
     get snowAxles() { return rest; },
     get wheelSpin() { return levels?.spin ?? null; },

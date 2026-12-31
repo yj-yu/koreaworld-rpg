@@ -44,14 +44,28 @@ export function section(s) {
   const foot = top - wall; return { top, low, way, half, foot, bed: Math.max(low + .1, foot - .1 * (top - low)), edge: way - half - .7, end: way + half + (s < LANE ? 3 : 1) };
 }
 // ---- the square of Naksan Park: a level terrace on the slope (road view of April 2015), held up by granite walls below, with a bank of rocks above
+const southPath = { from: [2566, -1505.5], to: [2572, -1494], half: 1.8 };
 export const SQUARE = { y: 72.4, line: [[2541, -1536], [2546, -1543], [2556, -1547], [2565, -1557], [2583, -1543], [2581, -1530], [2587, -1521], [2574, -1508], [2562, -1503], [2550, -1505], [2542, -1513], [2540, -1525]],
-  ways: [{ from: [2541.5, -1531], to: [2528, -1535], half: 2.8 }, { from: [2566, -1505.5], to: [2572, -1494], half: 1.8 }] };          // stairs from the street, path to the south
+  ways: [{ from: [2541.5, -1531], to: [2528, -1535], half: 2.8 }, southPath] };          // stairs from the street, path to the south
+const terrace = { west: 2520, east: 2605, north: -1575, south: -1485 };
 function square(x, z) {
-  if (x < 2520 || x > 2605 || z < -1575 || z > -1485) return; const P = SQUARE.line, y0 = SQUARE.y, was = base(x, z); let odd = false, e = Infinity;
+  if (x < terrace.west || x > terrace.east || z < terrace.north || z > terrace.south) return;
+  const P = SQUARE.line, y0 = SQUARE.y, was = base(x, z); let odd = false, e = Infinity;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [c, d] = P[j]; if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) odd = !odd; const u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v), 0, 1); e = Math.min(e, Math.hypot(x - a - u * t, z - b - v * t)); }
   if (odd) return y0;
-  for (const w of SQUARE.ways) { const [a, b] = w.from, u = w.to[0] - a, v = w.to[1] - b, L = Math.hypot(u, v), t = ((x - a) * u + (z - b) * v) / L, q = Math.abs((x - a) * v - (z - b) * u) / L; if (t > -1 && t < L && q < w.half) return y0 + (base(...w.to) - y0) * clamp(t / L, 0, 1); }
-  const y = was > y0 ? y0 + (was - y0) * step(0, 8, e) : e < 1 ? y0 + (was - y0) * e : was; return Math.abs(y - was) < .004 ? undefined : y;
+  const y = was > y0 ? y0 + (was - y0) * step(0, 8, e) : e < 1 ? y0 + (was - y0) * e : was;
+  for (const w of SQUARE.ways) {
+    const [a, b] = w.from, u = w.to[0] - a, v = w.to[1] - b, L = Math.hypot(u, v);
+    const t = ((x - a) * u + (z - b) * v) / L, q = Math.abs((x - a) * v - (z - b) * u) / L;
+    // Keep the street stairs against their wall. The south path reaches
+    // open hillside. Carry the grade one grid sample past its rails and
+    // foot, then blend the shoulder back into the slope.
+    const outside = Math.max(q - w.half, t - L, -1 - t);
+    if (outside >= (w === southPath ? 4 : 0)) continue;
+    const grade = y0 + (base(...w.to) - y0) * clamp(t / L, 0, 1);
+    return grade + (y - grade) * step(1, 4, outside);
+  }
+  return Math.abs(y - was) < .004 ? undefined : y;
 }
 /** New height of the ground, or undefined where the old one stays */
 const GATE = where(...GATES[0]).s;
@@ -71,7 +85,12 @@ export function height(x, z) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cells = new Set(); for (let s = 0; s <= LENGTH; s += 4) for (let d = -26; d <= 64; d += 4) { const p = at(s, d); cells.add(Math.floor(p.x / 50) + ',' + Math.floor(p.z / 50)); }
   for (const e of [0, LENGTH]) for (let d = -26; d <= 64; d += 4) for (let o = 0; o <= 18; o += 6) { const p = at(e, d), g = e ? 1 : -1; cells.add(Math.floor((p.x + p.ux * o * g) / 50) + ',' + Math.floor((p.z + p.uz * o * g) / 50)); }
-  for (const c of ['50,-31', '50,-32', '51,-31', '51,-32']) cells.add(c);
+  // The south path crosses z = -1500 and descends to z = -1494.
+  // Sample both sides of each patch boundary, including exact endpoints.
+  // The writer below discards cells with no changes.
+  for (let i = Math.ceil(terrace.west / 50) - 1; i <= Math.floor(terrace.east / 50); i++)
+    for (let j = Math.ceil(terrace.north / 50) - 1; j <= Math.floor(terrace.south / 50); j++)
+      cells.add(i + ',' + j);
   const parts = { '2_-2': [], '2_-1': [] }; let most = 0;
   for (const c of [...cells].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
     const [ix, iz] = c.split(',').map(Number), h = new Int16Array(2601); let touched = 0;

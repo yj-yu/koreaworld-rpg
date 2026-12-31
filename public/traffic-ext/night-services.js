@@ -244,6 +244,7 @@ export function createNightServices({ THREE, scene, paths }) {
         if (!kind || !ag.active || !ag.edge || ag.off) continue;
         kind === 'garbage' ? ng++ : ns++;
         ag.ns ||= { kind, gd: GAP[0] + rh(ag.slot, 3) * (GAP[1] - GAP[0]), t: 0 };
+        if (kind === 'garbage' && ag.way) continue;
         // on the wrong class of road for 4 s and out of sight: moved to work
         const m = ag.motion;
         ag.ns.t = works(kind, ag.edge.c) ? 0 : ag.ns.t + dt;
@@ -275,6 +276,7 @@ export function createNightServices({ THREE, scene, paths }) {
     // traffic hooks (src/traffic/index.js), only for an agent with ag.ns
     next(ag, cur, outs) { return pickNext(ag.ns.kind, cur, outs, ag.slot * 7 + (ag.spawnN | 0)); },
     speed(ag, e, s, sp, dt, now) {
+      if (ag.way) return sp;
       const r = ag.ns, m = ag.motion;
       if (!works(r.kind, e.c)) {
         // Approach the first working street at collection speed. Allow for

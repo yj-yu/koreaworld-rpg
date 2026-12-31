@@ -123,11 +123,14 @@ export function createNightTrash({ THREE }, scene) {
   const curb = scene.userData.curbBags = {
     available: new Map(), collected: new Set(), held: new Set(),
     homes: [],
+    bagSource() { ensure(); return meshes.bag; },
+    resetLayout() { this.available.clear(); this.personal?.restore(); },
     setHomes(rows) {
       if (rows.length || this.homes.length) key = '';
       this.homes = rows;
     },
     take(b) {
+      if (b.player) return this.personal?.take(b);
       if (this.available.get(b.id) !== b) return false;
       this.held.add(b.id); this.available.delete(b.id);
       meshes.bag.setMatrixAt(b.index, o3.matrix.makeScale(0, 0, 0));
@@ -135,6 +138,7 @@ export function createNightTrash({ THREE }, scene) {
       return true;
     },
     release(b, loaded) {
+      if (b.player) return this.personal?.release(b, loaded);
       if (!this.held.delete(b.id)) return;
       if (loaded) this.collected.add(b.id);
       else key = '';
@@ -191,7 +195,7 @@ export function createNightTrash({ THREE }, scene) {
     const g = G(), coll = g?.streamer?.collider;
     if (!coll?.sidewalkAt) return false;
     const day = nightOf(dayNo(), h), piles = [], n = { bag: 0, box: 0, bin: 0 };
-    curb.available.clear();
+    curb.resetLayout();
     if (day !== curb.day) { curb.day = day; curb.collected.clear(); curb.held.clear(); }
     function write(name, x, y, z, yaw, s, sy, rgb, id) {
       const m = meshes[name], index = n[name];
@@ -254,7 +258,7 @@ export function createNightTrash({ THREE }, scene) {
     evening(h);
     if (loading) return;
     // by day nothing is out: skip all work (the first evening tick builds the meshes)
-    if (h >= 6 && h < 18) { if (key !== 'day') { key = 'day'; curb.available.clear(); curb.route?.dispose(); for (const m of Object.values(meshes)) m.removeFromParent(); } return; }
+    if (h >= 6 && h < 18) { if (key !== 'day') { key = 'day'; curb.resetLayout(); curb.route?.dispose(); for (const m of Object.values(meshes)) m.removeFromParent(); } return; }
     const k = nightOf(dayNo(), h) + ',' + Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + Math.round(h * 10) + ',' + (g.streamer?.committedCount >> 3);
     if (k === key) return;
     key = k;
@@ -264,7 +268,7 @@ export function createNightTrash({ THREE }, scene) {
   return {
     update() {},
     dispose() {
-      curb.route?.dispose(); delete scene.userData.curbBags;
+      curb.route?.dispose(); curb.personal?.dispose(); delete scene.userData.curbBags;
       dead = 1; clearInterval(tick);
       for (const m of Object.values(meshes)) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
       trips?.dispose(); delete scene.userData.bagSetout;
