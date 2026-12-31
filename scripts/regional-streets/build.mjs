@@ -17,7 +17,7 @@ export function entry(e, area, place) {
   const out = { n: e.n, lat: +(origin.lat - z / origin.kz).toFixed(7), lon: +(origin.lon + x / origin.kx).toFixed(7), r: 2, wall: e.wall };
   for (const k of ['roof', 'accent']) if (e[k]) out[k] = e[k];
   out.style = e.style; out.detail = e.detail || [];
-  for (const k of ['floors', 'bayWidth', 'windows', 'frontage']) if (e[k]) out[k] = e[k];
+  for (const k of ['floors', 'bayWidth', 'windows', 'frontage', 'signFaces']) if (e[k]) out[k] = e[k];
   if (e.estimated?.length) out.estimated = e.estimated;
   out.area = place + '/' + area;
   return out;

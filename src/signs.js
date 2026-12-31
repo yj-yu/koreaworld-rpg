@@ -601,7 +601,10 @@ export function* planSignsGen(shops, ctx) {
     return k < rows ? g + k * step + h * .5 : 0;
   };
   const officeGlass = glassRule(ctx.plain);
-  const tryPlace = (f, tP, hwR, h, fl, pad, storeys, compact) => {
+  // Slots 4 and up in the sign format are special sign types. Higher
+  // academy boards use the upper type (3), with separate occupied spans
+  // per physical storey and the tenant floor measured from that storey.
+  const tryPlace = (f, tP, hwR, h, fl, pad, storeys, compact, level = fl) => {
     // Nobody hangs a shop board on the glass of an office tower. A tenant inside has its name low on the lobby front (estimate).
     const office = f[25] = !storeys && officeGlass(f);
     if (office) {
@@ -617,8 +620,10 @@ export function* planSignsGen(shops, ctx) {
     const hw = Mmin(hwR, L * .42, L * .5 - pad);
     // Photographed upper signs straddle a floor line below the 90 cm coping.
     // A compact tenant panel stays on the shop fascia above the first row.
-    const yT = fl < 2 ? (office ? f[2] + 3.15 : f[4]) : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * fl / storeys + h * .5 : bandTop(f, h, fl) || f[3] + (fl === 2 ? 2.35 : 5.15) + h;
-    const yB = yT - h, occ = f[fl + 12] || (f[fl + 12] = []), lo = pad + hw, hi = L - lo;
+    const yT = fl < 2 ? (office ? f[2] + 3.15 : f[4]) : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * level / storeys + h * .5 : bandTop(f, h, fl) || f[3] + (fl === 2 ? 2.35 : 5.15) + h;
+    const yB = yT - h, lo = pad + hw, hi = L - lo;
+    const spans = level > 3 ? (f.storeys ||= []) : f, index = level > 3 ? level : fl + 12;
+    const occ = spans[index] ||= [];
     if ((compact && yB < f[2] + 2.6) || hw < (side ? .65 : .95) || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
     // Each occupied interval offers two neighbours. Keep the nearest
     // legal centre, preserving the first candidate on exact ties.
@@ -649,9 +654,9 @@ export function* planSignsGen(shops, ctx) {
     // lettering moves. Compact lobby panels give no clue to the storey.
     if (fl > 1 && !compact && (storeys || f[12] || f[11].shopHead != null)) {
       const rows = storeys || f[11].fl, roof = f[5] - .9, head = f[11].shopHead ?? f[3];
-      if (rows >= fl) {
+      if (rows >= level) {
         const step = storeys ? (roof - f[2]) / rows : (roof - head) / (rows - 1);
-        const floor = storeys ? f[2] + step * (fl - 1) : shopBand(head, roof, rows, fl - 1);
+        const floor = storeys ? f[2] + step * (level - 1) : shopBand(head, roof, rows, fl - 1);
         if (step >= 2.1 && floor >= f[2] + 2.1) slot.floorY = floor;
       }
     }
@@ -709,17 +714,26 @@ export function* planSignsGen(shops, ctx) {
   const placed = [], scoredC = new Map(), plq = [];
   // Reserve photographed signs before the low-spec limit. Both the register
   // and the existing POI must be inside the same footprint, even for chains.
-  if (ctx.signFaces) for (const [x, z, name, fl, nx, nz, share, h, storeys, colors, along = .5] of ctx.signFaces) {
+  if (ctx.signFaces) for (const [x, z, name, fl, nx, nz, share, h, storeys, colors, along = .5, level] of ctx.signFaces) {
     if (placed.length >= maxN) break;
     const b = hitB(x, z);
     if (!b || hitB(x, z, b)) continue;
     const i = real.findIndex(s => s[4] === name && hitB(s[0], s[1]) === b && !hitB(s[0], s[1], b));
     if (i < 0) continue;
-    const [tenant] = real.splice(i, 1), [sx, sz, yaw, cat] = tenant;
-    for (const [, f] of scoreFaces(fGrid.get((sx >> 5) * 65536 + (sz >> 5)), sx, sz, yaw * .01, b)) {
+    const tenant = real[i], [sx, sz, yaw, cat] = tenant;
+    // Some pins are at the centre of a deep lot. Only a surveyed mount
+    // may look farther, and only among the same building's shop walls.
+    const candidates = level
+      ? scoreFaces(shopByB.get(b), sx, sz, yaw * .01, b, Infinity, 32 ** 2)
+      : scoreFaces(fGrid.get((sx >> 5) * 65536 + (sz >> 5)), sx, sz, yaw * .01, b);
+    if (!level) real.splice(i, 1);
+    for (const [, f] of candidates) {
       if (f[11] !== b || nx * f[6] + nz * f[7] < .95) continue;
-      const sl = tryPlace(f, f[10] * along, f[10] * share * .5, h, fl, .3, storeys);
-      if (sl) { sl.push(cat, name, 1, colors); sl.tenant = tenant; placed.push(sl); break; }
+      const sl = tryPlace(f, f[10] * along, f[10] * share * .5, h, fl, .3, storeys, false, level);
+      if (sl) {
+        if (level) real.splice(i, 1);
+        sl.push(cat, name, 1, colors); sl.tenant = tenant; placed.push(sl); break;
+      }
     }
   }
   const fixed = placed.length;

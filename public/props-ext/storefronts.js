@@ -36,6 +36,7 @@ export const DISTRICTS = [
   { files: ['jeongja-cafe'], box: [11050, 11450, 21300, 22050], tiles: [22, 22, 42, 44] }, // 정자카페거리
   { files: ['seomyeon-youth', 'seomyeon-first', 'seomyeon-jeonpo', 'seomyeon-north'], box: [183270, 184300, 266900, 268100], tiles: [366, 368, 533, 536] }, // Seomyeon, Busan: scripts/seomyeon/README.md
   { place: 'yongin', files: ['yongin-bojeong'], box: [11530, 11820, 27070, 27340], tiles: [23, 23, 54, 54] }, // 보정동카페거리
+  { place: 'pyeongchon', files: ['pyeongchon-hagwon'], box: [-1900, -1080, 19975, 20670], tiles: [-4, -3, 39, 41] }, // 평촌학원가
   { files: ['dongseongno-north', 'dongseongno-middle', 'dongseongno-south'], box: [142540, 143115, 187690, 188705], tiles: [285, 286, 375, 377] }, // Dongseongno, Daegu: scripts/dongseongno/README.md
   { files: ['ingye-nahye'], box: [4770, 5140, 33435, 33750], tiles: [9, 10, 66, 67] }, // 나혜석거리
   { place: 'eunhaeng', files: ['eunhaeng-skyroad'], box: [39520, 39890, 137180, 137575], tiles: [79, 79, 274, 275] }, // eunhaeng, Daejeon

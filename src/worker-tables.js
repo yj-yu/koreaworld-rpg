@@ -14,6 +14,7 @@ import { westFronts } from '../scripts/snu-station/west-fronts.mjs';
 import { eastFronts } from '../scripts/snu-station/east-fronts.mjs';
 import { northFronts } from '../scripts/snu-station/north-fronts.mjs';
 import { cornerFronts } from '../scripts/snu-station/corner-fronts.mjs';
+import { pyeongchonFronts } from '../scripts/pyeongchon/upper-fronts.mjs';
 import { nakwonFronts } from '../scripts/jongno/nakwon-fronts.mjs';
 import { avenueFronts } from '../scripts/jongno/avenue-fronts.mjs';
 const lin = c => c.map(v => v ** 2.2);
@@ -285,6 +286,7 @@ export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, C
   ...eastFronts,
   ...northFronts,
   ...cornerFronts,
+  ...pyeongchonFronts,
   ...nakwonFronts,
   ...avenueFronts,
 }, REAL_SHOPS, ANNEXES, shortDoors, fixedBands]; // scripts/bake-real-shops.mjs, scripts/bake-annexes.mjs
