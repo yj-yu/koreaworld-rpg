@@ -180,6 +180,12 @@ The tiled sign by the main gate of the **Kaesong Folk Hotel** shows the Ochon st
 
 [개성민속려관 안내판 사진 / Photographs of the inn and its guide](NORTH_PHOTOS.md#kaesong-hotel-plan)
 
+### 개성 나들목 앞 표지 / Overhead signs before Kaesong
+
+[개성 방면 두 차로](https://www.openstreetmap.org/#map=18/37.963574/126.544444)를 따라 동남쪽으로 가면 오르막 끝에 초록색 표지 둘과 갈색 표지 하나가 보인다. 고리 모양 화살표를 따라 나가면 길이 고속도로 위를 건너 개성 쪽으로 이어진다. 서울까지의 거리는 [2020년에 공개된 사진](NORTH_PHOTOS.md#kaesong-exit)에 나온 표기다. 휴전선을 건널 때의 확인 절차는 그대로다.
+
+Approach the rise from the west on the carriageway towards Kaesong. The loop exit turns back over the highway towards town. The Seoul distance follows a photograph published in 2020. The game still asks before a crossing of the military demarcation line.
+
 ### 개성 고려박물관 안내도 / Koryo Museum visitor map in Kaesong
 
 **고려성균관 (고려박물관)** 정문에서 남쪽 주차장으로 약 55 m 내려가면 길 동쪽에 기와를 얹은 [안내도](NORTH_PHOTOS.md#koryo-map)가 보인다. 그림 오른쪽의 두 마당과 왼쪽의 탑들을 찾아보자. 6번 불일사 탑은 다섯 층이고 8번 현화사 탑은 일곱 층이다. 작은 번호와 건물은 알아보기 쉽게 키웠다.

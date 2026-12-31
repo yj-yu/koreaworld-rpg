@@ -213,6 +213,7 @@ try {
     private:['seoulworld-rpg.street-pairs.v1'],
     session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
     localplay:['koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
+      'seoulworld-rpg.exhibitions.v1.','seoulworld.journey.expeditions.v1','koop.bus-hold.v1',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
       'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1',
       'seoulworld-rpg.yeouido.ticket.v1','seoulworld.trail-plans.v1'],

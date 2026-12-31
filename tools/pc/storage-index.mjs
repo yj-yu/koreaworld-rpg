@@ -38,7 +38,9 @@ const unported={
     'koop.neighbor-stories.v1','koreaworld.county-life.v1',
     'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
     'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1',
-    'koop.bus-hold.v1'], // Dispatch exercise decisions and replayable records, no shared rewards.
+    // Journey notebooks stay on the device. The exhibition suffix is a
+    // region, so these records all survive a change of active character.
+    'seoulworld-rpg.exhibitions.v1.','seoulworld.journey.expeditions.v1','koop.bus-hold.v1'],
   // Island and rural books nest entries by actor. The other four append an
   // encoded actor ID. Only the literal prefixes belong in a source report.
   localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',

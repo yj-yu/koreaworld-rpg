@@ -382,6 +382,14 @@ The heights, roof junctions, rear walls, exact window spacing, entrance, sloping
 
 OpenStreetMap locates the [inn](https://www.openstreetmap.org/node/2249846066) and [a bridge](https://www.openstreetmap.org/way/1110058840). The [illustrated guide](https://www.north-korea-travel.com/kaesong-folk-hotel.html) shows vertical lettering, a key and a black car by the water. Photographs of the [paved walk](https://commons.wikimedia.org/wiki/File:Kaesong_Folk_Hotel_%286075554572%29.jpg), [tiled roofs](https://commons.wikimedia.org/wiki/File:1557_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822361554733%29.jpg) and [bridge railing](https://commons.wikimedia.org/wiki/File:1580_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822794224550%29.jpg) informed a new drawing of the Ochon. The illustration depicts the inn in older photographs. Building shapes and spacing in the picture, tiles on the sign and timber joints are approximate.
 
+<a id="kaesong-exit"></a>
+
+### 개성 나들목 / Kaesong interchange
+
+[평화경제연구소 사진, 뉴시스 2020년 5월 16일](https://www.newsis.com/view/NISI20200512_0016320063)에 나온 흰 기둥과 가새, 차로별 속도 표시, 고리 모양 화살표와 왕건왕릉 표지를 참고했다. [개성 방면 길](https://www.openstreetmap.org/way/209139258)에서 [개성과 왕건왕릉 방면 진출로](https://www.openstreetmap.org/way/209139255)가 갈라진다. 사진에 좌표가 없어 갈림길 약 740 m 전 오르막을 골랐다. 기둥 사이 폭과 뒤쪽 고정쇠, 가운데 관목의 범위는 추정했다. 당시 서울과 개성까지의 거리 표기가 지금도 남아 있는지는 확인하지 못했다.
+
+The May 2020 photo shows the white frame, lane arrows and speed discs, the loop to Kaesong and the brown sign for the royal tomb. The mapped exit names both destinations. The photo gives no coordinates. The model sits on the rise about 740 m before the fork. The span, rear fittings and length of the trimmed hedge are estimates. Present lettering and distances are unconfirmed.
+
 <a id="koryo-map"></a>
 ### 고려박물관 입구 안내도 / Koryo Museum entrance map
 

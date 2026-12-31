@@ -14,6 +14,8 @@ import { createScenery as roadside } from '../public/app-ext/north-nampho-workbe
 import { createScenery as refreshments } from '../public/app-ext/north-nampho-stand.js';
 import { createScenery as foodRow } from '../public/app-ext/north-sariwon-street.js';
 import { createScenery as hotelGuide } from '../public/app-ext/north-hotel-guide.js';
+import { kaesongExit } from '../public/app-ext/north-world.js';
+import { createScenery as exitBoards } from '../public/app-ext/north-kaesong-gantry.js';
 import { createScenery as guide } from '../public/app-ext/north-koryo-map.js';
 import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
@@ -275,6 +277,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([sinhung.x,sinhung.z],[sinhung.x+60,sinhung.z+55]);
+  for(const d of [-80,0,80])points.push([kaesongExit.x+d,kaesongExit.z]);
   points.push([jangsusan.x,jangsusan.z]);
   points.push([eojeok.x,eojeok.z],[eojeok.x-142,eojeok.z+157]);
   points.push([coachYard.x,coachYard.z],[coachYard.x-51,coachYard.z-52],
@@ -3316,6 +3319,47 @@ try{
       globalThis.__koopWork=orig;
     }
     console.log('[PASS] Kaesong hotel guide,',tris,'triangles,',bytes,'bytes, facing and release');
+  }
+  // The photographed panels face traffic from Pyongyang. Both posts and
+  // the split hedge stand clear of the two approach lanes.
+  {
+    const p=kaesongExit,a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const at=(u,v)=>({x:p.x+c*u-s*v,z:p.z+s*u+c*v});
+    const start=terrain=>exitBoards({T,scene,collider,sites:[p],terrain});
+    const terrain=world.north.terrain;
+    let finish;
+    const late=start(()=>new Promise(ok=>{finish=ok;}));
+    late.dispose();
+    finish(await terrain(-39,-45));
+    await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    const sign=start(terrain);
+    await sign.ready;
+    assert.equal(scene.children.length,2);
+    const frame=measure(scene.getObjectByName('KP Kaesong road gantry'));
+    const hedge=measure(scene.getObjectByName('KP Kaesong median'));
+    assert.ok(frame.tris+hedge.tris<=6000);
+    assert.ok(frame.bytes+hedge.bytes<1950000);
+    for(const [u,h] of [[-6,p.median],[6,p.shoulder]]){
+      const {x,z}=at(u,0);
+      assert.ok(Math.abs(heightAt(x,z)-h)<.02);
+      assert.ok(collider.push({x,z},.24,h+.9));
+    }
+    for(let j=-68;j<=75;j++)for(const u of [-3.26,-1.84,0,1.84,3.26]){
+      const pos=at(u,j),h=surfaceAt(pos.x,pos.z);
+      assert.ok(Number.isFinite(collider.roadAt(pos.x,pos.z)));
+      assert.ok(!collider.push(pos,.37,h+.8));
+      if(!j)assert.ok(p.y+5.64-h>5.3);
+    }
+    const q=at(-5.87,5);
+    assert.ok(collider.push({...q},.26,heightAt(q.x,q.z)+1));
+    sign.dispose();sign.dispose();
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.ok(!collider.push(q,.26,heightAt(q.x,q.z)+1));
+    assert.equal(frame.getReleased()+hedge.getReleased(),6);
+    console.log('[PASS] Kaesong road, panels and hedge',frame.tris+hedge.tris,frame.bytes+hedge.bytes);
   }
   assert.equal(museumPlan.length,1);
   for(const p of museumPlan){

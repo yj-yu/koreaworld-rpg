@@ -2,6 +2,7 @@
 // A module exports create(K) -> { near(x, z, items, offer), dispose() optional }: near() is asked by the E key, items are the places of its row round the player.
 //   offer(x, z, metres, icon, label, run, slots)    K: kit.js
 import { store as golf } from '../grounds/golf/real.js';
+import { store as plots } from '../grounds/plots/real.js';
 import { store as pitches } from '../grounds/pitches/real.js';
 import { store as playgrounds } from '../grounds/playgrounds/real.js';
 import { store as points } from '../grounds/points/real.js';
@@ -14,6 +15,7 @@ const SIGNS = new Set(['guide', 'board', 'map', 'heritage', 'nature', 'trail', '
 const GOALS = new Set(['soccer', 'yard', 'futsal']);
 
 export const KINDS = [
+  { id: 'allotment', store: plots, is: s => s.kind === 'beds', reach: 10, load: () => import('./allotment/index.js') },
   { id: 'hoops', store: pitches, is: s => s.pitch.kind === 'basketball', reach: 14, load: () => import('./ball/hoops.js') },
   { id: 'penalty', store: pitches, is: s => GOALS.has(s.pitch.kind), reach: 14, load: () => import('./ball/penalty.js') },
   { id: 'lap', store: pitches, is: s => s.pitch.kind === 'track', reach: 14, load: () => import('./run/lap.js') },

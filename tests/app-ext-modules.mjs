@@ -1489,6 +1489,12 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-chongjin-porter.js', './north-chongjin-returns.js', './north-display-kit.js', './north-chongjin-links.js', './north-chongjin-circle.js', './north-chongjin-beds.js', './north-chongjin-shrubs.js', './north-chongjin-flowers.js', './north-chongjin-globes.js', './north-park-kit.js', './north-chongjin-yard-paint.js', './north-chongjin-soda.js', './north-chongjin-shelter.js', './north-chongjin-wayboards.js', './north-chongjin-luggage.js', './north-chongjin-platforms.js']);
   } else if (f === 'public/app-ext/north-chongjin-drains.js') {
     assert.deepEqual(imps, ['./north-chongjin-yard-paint.js']);
+  } else if (f === 'public/app-ext/north-kaesong-panels.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kaesong-gantry.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-kaesong-median.js', './north-moorings.js', './north-kaesong-panels.js']);
+  } else if (f === 'public/app-ext/north-kaesong-median.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js']);
   } else if (f === 'public/app-ext/north-chongjin-wayboards.js') {
     assert.deepEqual(imps, ['./north-chongjin-yard-paint.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-chongjin-handcart.js') {
