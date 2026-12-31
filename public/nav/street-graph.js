@@ -285,7 +285,9 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   const { X, Z, out, segs, lines, project } = G, cost = COST[mode] || COST.drive;
   const nearest = ([x, z], heading) => {
     let best = null, bd = Infinity;
-    for (let r = 200; r <= far && !best; r *= 3.5) lines.near(x, z, r, i => {
+    if (!Number.isFinite(far) || far < 0) return null;
+    let r = min(200, far);
+    const consider = i => {
       const s = segs[i];
       if (!cost[s.c]) return;
       let [t, u, v] = project(s, x, z);
@@ -304,10 +306,15 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
         d += 12 * (1 - s.way * ((X[s.b] - X[s.a]) * -Math.sin(heading) + (Z[s.b] - Z[s.a]) * -Math.cos(heading)) / L);
       }
       if (d < bd) { bd = d; best = { s, t, x: u, z: v, d: hypot(u - x, v - z) }; }
-    });
-    return best;
+    };
+    for (;;) {
+      lines.near(x, z, r, consider);
+      // A heading penalty can move the winner just outside the first circle.
+      if (r === far || bd <= r) return best;
+      r = min(far, r * 3.5, bd);
+    }
   };
-  const A = nearest(from, yaw), B = nearest(to), walk = mode === 'walk';
+  const A = nearest(from, mode === 'walk' ? null : yaw), B = nearest(to), walk = mode === 'walk';
   if (!A || !B) return null;
   // Cuts are already ordered by adjacency(). Stop before the first tied cut.
   const ends = p => {
@@ -331,7 +338,13 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     heap[i] = f; heap[i + 1] = n;
   }
   const start = (n, open) => { if (open) { g[n] = hypot(X[n] - A.x, Z[n] - A.z) * cost[A.s.c]; push(g[n] + h(n), n); } };
-  start(a1, walk || A.s.way >= 0); start(a0, walk || A.s.way <= 0);
+  // At the junction itself there is no one-way distance to traverse.
+  // Use the actual node, not a cut's projection onto a neighbouring road.
+  const atNode = (p, n) => abs(p.x - X[n]) < 1e-7 && abs(p.z - Z[n]) < 1e-7;
+  start(a1, walk || A.s.way >= 0 || atNode(A, a1));
+  start(a0, walk || A.s.way <= 0 || atNode(A, a0));
+  const enter0 = walk || B.s.way >= 0 || atNode(B, b0);
+  const enter1 = walk || B.s.way <= 0 || atNode(B, b1);
   let found = -1, total = Infinity, close = -1, cd = Infinity;
   while (heap.length && heap[0] < total) {
     const f = heap[0], n = heap[1], tail = heap.pop(), score = heap.pop();
@@ -348,7 +361,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     if (f > g[n] + estimate + 1e-6) continue;
     const left = estimate / .75;
     if (left < cd) { cd = left; close = n; }
-    if ((n === b0 && (walk || B.s.way >= 0)) || (n === b1 && (walk || B.s.way <= 0))) {
+    if ((n === b0 && enter0) || (n === b1 && enter1)) {
       const distance = g[n] + hypot(X[n] - B.x, Z[n] - B.z) * cost[B.s.c];
       if (distance < total) { total = distance; found = n; }
     }
@@ -384,17 +397,63 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   }
 }
 
-/** Where on the line the player is: { i: the next point, off: metres beside the line, left: metres still to go }. */
-export function along(way, x, z, from = 0) {
-  const P = way.pts;
-  let best = 0, off = Infinity, left = 0, rest = 0;
-  for (let i = P.length - 1; i > 0; i--) {
-    const [ax, az] = P[i - 1], dx = P[i][0] - ax, dz = P[i][1] - az, L2 = dx * dx + dz * dz || 1, L = sqrt(L2);
-    const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = hypot(ax + t * dx - x, az + t * dz - z);
-    // Where the line meets itself again, stay on the part that was being followed.
-    const w = d + (abs(i - from) > 12 ? 15 : 0);
-    if (w < off) { off = w; best = i; left = rest + L * (1 - t); }
-    rest += L;
+// The route worker sends a fresh polyline on each replan. Index only the
+// immutable copy used by follow(), leaving one-off along() calls stateless.
+const BLOCK = 32, STRIDE = 5;
+export function progressIndex(pts) {
+  if (pts.length <= BLOCK * 2 + 1) return null;
+  const bounds = new Float64Array(Math.ceil((pts.length - 1) / BLOCK) * STRIDE);
+  let rest = 0;
+  for (let k = bounds.length - STRIDE; k >= 0; k -= STRIDE) {
+    const first = k / STRIDE * BLOCK, last = min(first + BLOCK, pts.length - 1);
+    let x0 = pts[last][0], x1 = x0, z0 = pts[last][1], z1 = z0;
+    bounds[k + 4] = rest;
+    for (let i = last; i > first; --i) {
+      const x = pts[i - 1][0], z = pts[i - 1][1];
+      x0 = min(x0, x); x1 = max(x1, x);
+      z0 = min(z0, z); z1 = max(z1, z);
+      rest += sqrt((pts[i][0] - x) ** 2 + (pts[i][1] - z) ** 2);
+    }
+    bounds[k] = x0; bounds[k + 1] = z0;
+    bounds[k + 2] = x1; bounds[k + 3] = z1;
   }
-  return { i: best, off: P.length > 1 ? off : hypot(P[0][0] - x, P[0][1] - z), left };
+  return bounds;
+}
+
+/** i is the next point, off the physical separation and left the remaining street distance. */
+export function along(way, x, z, from = 0, bounds = null) {
+  const P = way.pts;
+  if (P.length === 1) return { i: 0, off: hypot(P[0][0] - x, P[0][1] - z), left: 0 };
+  let best = 0, score = Infinity, off = Infinity, left = 0;
+  function scan(first, last, rest) {
+    for (let i = last; i > first; --i) {
+      const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az;
+      const L2 = dx * dx + dz * dz, L = sqrt(L2);
+      const t = L2 ? max(0, min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+      const d = hypot(ax + t * dx - x, az + t * dz - z);
+      // Continuity at crossings influences selection, never the reroute threshold.
+      const w = d + (abs(i - from) > 12 ? 15 : 0);
+      if (w < score || w === score && i > best) {
+        score = w; off = d; best = i; left = rest + L * (1 - t);
+      }
+      rest += L;
+    }
+  }
+  if (!bounds) scan(0, P.length - 1, 0);
+  else {
+    const block = k => {
+      const first = k / STRIDE * BLOCK;
+      scan(first, min(first + BLOCK, P.length - 1), bounds[k + 4]);
+    };
+    // Seed with the last known block, but still find the global winner after
+    // teleporting or passing a junction shared by distant parts of the route.
+    const seed = floor(max(0, min(P.length - 2, from - 1)) / BLOCK) * STRIDE;
+    block(seed);
+    for (let k = 0; k < bounds.length; k += STRIDE) {
+      if (k === seed || x < bounds[k] - score || z < bounds[k + 1] - score ||
+          x > bounds[k + 2] + score || z > bounds[k + 3] + score) continue;
+      block(k);
+    }
+  }
+  return { i: best, off, left };
 }

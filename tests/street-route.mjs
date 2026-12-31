@@ -1,7 +1,7 @@
 // The way along the streets to a place chosen on the map (public/nav/street-graph.js): real Seoul roads and small made up ones.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { streetGraph, findWay, along } from '../public/nav/street-graph.js';
+import { streetGraph, findWay, along, progressIndex } from '../public/nav/street-graph.js';
 import { routeRounds } from '../public/nav/street-roundabouts.js';
 import { ringLine } from '../public/structs/roundabouts/ring.js';
 
@@ -195,5 +195,137 @@ for (const [from, to, most] of [['snu', 'gangnam', 1.7], ['snu', 'hongdae', 1.7]
   assert.ok(w, `${from} to ${to} (${mode})`);
   assert.ok(w.len > straight * .95 && w.len < straight * most, `${from} to ${to} (${mode}): ${Math.round(w.len)} m, straight ${Math.round(straight)} m`);
   assert.ok(w.end < 1500, 'the line ends at the place');
+}
+
+// The first road in the set wins a pin tie. Entering or leaving its
+// endpoint must not force a trip around the block or permit backing up.
+for (const reverse of [false, true]) {
+  const main = reverse ? [4, 6, 100, 0, 0, 0] : [4, 6, 0, 0, 100, 0];
+  const g = streetGraph([{ roads: [main, [4, 6, 0, 0, 0, 100], [4, 6, 100, 0, 100, 100]],
+    ow: reverse ? '200' : '100' }]);
+  assert.equal(findWay(g, [0, 0], [0, 80]).len, 80);
+  assert.equal(findWay(g, [100, 80], [100, 0]).len, 80);
+  assert.equal(findWay(g, [1, 0], [0, 80]), null);
+  assert.equal(findWay(g, [100, 80], [99, 0]).end, 1);
+  assert.equal(findWay(g, [80, 0], [20, 0]), null);
+  assert.equal(findWay(g, [80, 0], [20, 0], { mode: 'walk' }).len, 60);
+}
+
+// Include the last partial search annulus at either end of the route.
+{
+  const g = streetGraph([{ roads: [[4, 6, 0, 0, 100, 0]] }]);
+  for (const far of [0, 50, 201, 701, 2500]) {
+    assert.equal(findWay(g, [10, far], [90, -far], { far }).len, 80);
+    assert.equal(findWay(g, [10, far + .1], [90, 0], { far }), null);
+    assert.equal(findWay(g, [10, 0], [90, -far - .1], { far }), null);
+  }
+  const lanes = streetGraph([{ roads: [[4, 6, 0, 199, 500, 199], [4, 6, 0, 210, 500, 210]], ow: '21' }]);
+  const w = findWay(lanes, [20, 0], [450, 210], { yaw: -Math.PI / 2 });
+  assert.deepEqual(w.pts[0], [20, 210]);
+  assert.equal(findWay(lanes, [20, 0], [450, 199], { mode: 'walk', yaw: -Math.PI / 2 }).len, 430);
+}
+
+// Compare pruning with exhaustive projection across crossings, jumps,
+// duplicated vertices, partial blocks and a return over the same road.
+{
+  const pts = Array.from({ length: 345 }, (_, i) => [500 * Math.sin(i / 31), 450 * Math.sin(i / 17)]);
+  pts.push(...pts.slice().reverse());
+  const index = progressIndex(pts);
+  assert.ok(index.byteLength <= 2 * pts.length);
+  assert.equal(progressIndex(pts.slice(0, 30)), null);
+  for (let i = 0; i < pts.length; i += 3) {
+    const [x, z] = pts[i];
+    for (const from of [0, i, pts.length - i, 32, 33]) {
+      const args = [{ pts }, x + i % 7, z - i % 11, from];
+      assert.deepEqual(along(...args, index), along(...args));
+    }
+  }
+  const straight = { pts: Array.from({ length: 150 }, (_, i) => [i * 10, 0]) };
+  const at = along(straight, 450, 25, 1, progressIndex(straight.pts));
+  assert.deepEqual(at, { i: 46, off: 25, left: 1040 });
+  assert.deepEqual(along({ pts: [[0, 0], [0, 0], [3, 4]] }, 0, 0), { i: 2, off: 0, left: 5 });
+}
+
+// Run the real message handler with a controlled clock. No remote tiles or timers.
+{
+  const { follow } = await import('../public/nav/street-route.js');
+  const saved = new Map();
+  function replace(name, value) {
+    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  let now = 0, tick = null, changes = 0;
+  const jobs = [], replies = [];
+  class RouteWorker {
+    messages = [];
+    constructor() { jobs.push(this); }
+    postMessage(data, transfer) { this.messages.push(structuredClone(data, { transfer })); }
+    terminate() { this.dead = true; }
+    async finish() {
+      for (const data of this.messages) await self.onmessage({ data });
+      this.onmessage({ data: replies.shift() });
+    }
+  }
+  const goal = { x: 200, z: 0, walkTo: { x: 100, z: 0 } };
+  const net = { sets: [{ roads: [[4, 6, 0, 0, 300, 0]] }] };
+  const map = { phoneGoal: goal, network: () => net, streetChanged: () => changes++ };
+  const st = { mode: 'walk', pos: { x: 0, z: 0 } };
+  try {
+    replace('document', { hidden: false });
+    replace('self', { postMessage: data => replies.push(data) });
+    replace('performance', { now: () => now });
+    replace('Worker', RouteWorker);
+    replace('setInterval', fn => { tick = fn; return 1; });
+    replace('clearInterval', () => { tick = null; });
+    await import('../public/nav/street-route-worker.js');
+    follow({ map, st });
+    goal.walkTo.x = 150;
+    await jobs[0].finish();
+    assert.ok(jobs[0].dead);
+    assert.equal(changes, 0, 'discard an outdated walking entrance');
+    assert.equal(jobs.length, 2);
+    await jobs[1].finish();
+    near(map.street(goal).left, 150, 1e-8);
+    assert.equal(changes, 1);
+    st.pos.x = 40;
+    tick();
+    near(map.street(goal).left, 110, 1e-8);
+    now = 5000;
+    st.mode = 'drive';
+    st.car = { pos: st.pos, yaw: 0 };
+    tick();
+    jobs[2].onerror();
+    assert.equal(map.street(goal), null);
+    now += 3999;
+    tick();
+    assert.equal(jobs.length, 3);
+    now++;
+    tick();
+    jobs[2].onmessageerror();
+    await jobs[3].finish();
+    near(map.street(goal).left, 160, 1e-8);
+    assert.equal(map.street(goal).rev, 2);
+    net.key = 'updated';
+    now += 5000;
+    tick();
+    now += 31000;
+    tick();
+    assert.ok(jobs[4].dead, 'release a stalled worker');
+    now += 4000;
+    tick();
+    assert.equal(jobs.length, 6);
+    map.phoneGoal = null;
+    tick();
+    assert.ok(jobs[5].dead);
+    assert.equal(tick, null);
+    assert.equal(map.street(goal), null);
+    await jobs[5].finish();
+    assert.equal(map.street(goal), null);
+  } finally {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
 }
 console.log('street route ok');
