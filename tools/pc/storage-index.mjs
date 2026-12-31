@@ -37,7 +37,10 @@ const unported={
     // the shared local world across changes of the active body.
     'koop.neighbor-stories.v1','koreaworld.county-life.v1',
     'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
-    'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+    'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1',
+    // The field notebook is shared on this device. A museum club keeps
+    // its draft under a region suffix. Neither key selects a character.
+    'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.'],
   // Island and rural books nest entries by actor. The other four append an
   // encoded actor ID. Only the literal prefixes belong in a source report.
   localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
