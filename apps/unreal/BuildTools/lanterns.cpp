@@ -1,4 +1,5 @@
 #include "../Source/KOOPWorldEditor/KoopLanternMould.h"
+#include "../Source/KOOPWorld/Public/KoopCanopy.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -38,12 +39,86 @@ static std::vector<unsigned char> Read(const char* File)
     return {std::istreambuf_iterator<char>(Input),{}};
 }
 
+static void Canopy(const Layout& Pattern)
+{
+    using KoopCanopy::Cell;
+    std::vector<Cell> Cells;
+    // Use the real two atlas rectangles with a synthetic BGRA sheet.
+    // Bright neighbours would contaminate a read at the wrong V or UV.
+    std::vector<std::uint8_t> Atlas(64*64*4,255);
+    for (int Y=32;Y<48;++Y) for (int X=0;X<32;++X)
+    {
+        const int J=4*(X+Y*64);
+        Atlas[J]=X<16 ? 0 : 128;
+        Atlas[J+1]=X<16 ? 128 : 0;
+    }
+    KoopTexture::View Image;
+    Image.Width=Image.Height=64;
+    Image.Pixels=Atlas.data();
+    const auto Ivory=Ink(Image,Pattern.Styles[0]),Pink=Ink(Image,Pattern.Styles[1]);
+    assert(Ivory.R>.99999 && Pink.R>.99999 && Ivory.B==0. && Pink.G==0.);
+    assert(std::abs(Ivory.G-.21586)<.00001 && Pink.B==Ivory.G);
+    Image.Mode=1;
+    assert(Ink(Image,Pattern.Styles[0]).R==0.);
+    assert(Ink({},Pattern.Styles[1]).B==0.);
+    double Total=0.,Tint=0.;
+    for (int I=0;I<2;++I)
+    {
+        const auto& Form=Pattern.Styles[I];
+        for (const auto& P:Form.Instances)
+        {
+            assert(KoopCanopy::Add(Cells,P.X,P.Y,P.Z,Form.Radius*P.Scale,I==1));
+            Total+=P.Scale*P.Scale;
+            if (I) Tint+=P.Scale*P.Scale;
+        }
+    }
+    assert(!KoopCanopy::Add(Cells,0.,0.,0.,0.,true));
+    assert(!KoopCanopy::Add(Cells,50001.,0.,0.,20.,true));
+    assert(!KoopCanopy::Add(Cells,0.,NAN,0.,20.,false));
+    int Peak=0,Checks=0;
+    assert(!Cells.empty() && Cells.size()<64);
+    for (const auto& C:Cells)
+    {
+        assert(std::abs(C.X-C.I*KoopCanopy::Step)<=KoopCanopy::Step*.5);
+        assert(std::abs(C.Y-C.J*KoopCanopy::Step)<=KoopCanopy::Step*.5);
+        assert(C.Pink>=0. && C.Pink<=1. && C.Candela()>0. && C.Candela()<169.);
+        assert(Cell::Weight(C.I,C.J,C.Z,C.X,C.Y,C.Z-400.)==1.);
+        assert(Cell::Weight(C.I,C.J,C.Z,C.X,C.Y,C.Z+1500.)==0.);
+        Total-=C.Area;
+        Tint-=C.Pink*C.Area;
+    }
+    assert(std::abs(Total)<.00001 && std::abs(Tint)<.00001);
+    for (int Y=-12500;Y<=7000;Y+=50) for (int X=-9000;X<=7000;X+=50)
+    {
+        int Mask=0,Count=0;
+        for (const auto& C:Cells)
+        {
+            const int Slot=Cell::Slot(C.I,C.J);
+            assert(Slot>=0 && Slot<KoopCanopy::Limit);
+            const double A=Cell::Weight(C.I,C.J,C.Z,X,Y,C.Z-240.);
+            const double B=Cell::Weight(C.I,C.J,C.Z,X+1.,Y,C.Z-240.);
+            assert(A>=0. && A<=1. && std::abs(B-A)<.003);
+            if (A>0.)
+            {
+                assert(!(Mask & (1<<Slot)));
+                Mask|=1<<Slot;
+                ++Count;
+            }
+        }
+        Peak=std::max(Peak,Count);
+        ++Checks;
+    }
+    assert(Peak>1 && Peak<=KoopCanopy::Limit);
+    std::cout<<"Canopy "<<Cells.size()<<" zones, "<<Peak<<" simultaneous, "<<Checks<<" positions\n";
+}
+
 int main()
 {
     View V;
     Layout L;
     const auto Glow=Read("place-bongeunsa-yard-glow.kwm");
     assert(V.Open(Glow.data(),Glow.size()) && L.Read(V));
+    Canopy(L);
     assert(L.Count>100 && L.Styles[0].Instances.size()>L.Styles[1].Instances.size());
     assert(!L.Styles[1].Instances.empty() && L.Rest.Indices+60*L.Count==V.Indices);
     const auto Total=L.Count;

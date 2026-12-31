@@ -18,6 +18,7 @@
 #include "KoopGiwa.h"
 #include "KoopEaveLayer.h"
 #include "KoopLanternLayer.h"
+#include "KoopCanopyLight.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -88,6 +89,9 @@ static TAutoConsoleVariable<int32> DriverShadows(
 static TAutoConsoleVariable<int32> PitchLights(
     TEXT("r.KOOP.PitchLights"),1,
     TEXT("Use the nearby ballpark lamp banks in cinematic mode. 0 keeps the source paint."));
+static TAutoConsoleVariable<int32> LanternLights(
+    TEXT("r.KOOP.LanternLights"),1,
+    TEXT("Light the paving under nearby paper strings. 0 keeps the original glowing paper."));
 struct FVehicleLenses
 {
     FVector Head;
@@ -474,6 +478,7 @@ struct FLoadedRegion
     int32 Level = KoopScenery::Empty;
     TArray<FStreetHead> Streets;
     TArray<FSiteLight> SiteLights;
+    TSharedPtr<FKoopCanopyLight> Canopy;
     TArray<FYardPart> Outdoor;
     TArray<FKoopSeatLayer> Stands;
     TArray<FKoopEaveLayer> Eaves;
@@ -487,6 +492,8 @@ struct FLoadedRegion
     void Dispose()
     {
         for (auto& Stand:Stands) Stand.Pitch.Clear();
+        if (Canopy) Canopy->Clear();
+        Canopy.Reset();
         Stands.Reset();
         Eaves.Reset();
         SiteLights.Reset();
@@ -1031,6 +1038,7 @@ struct FKoopLiveView
                 if (Entry.Value.Mesh.IsValid()) Entry.Value.Mesh->SetVisibility(!bInside && !bCutaway);
                 for (auto& Prop : Entry.Value.Props) if (Prop.IsValid()) Prop->SetVisibility(!bInside && !bCutaway);
                 if (bInside || bCutaway) for (auto& Stand:Entry.Value.Stands) Stand.Pitch.Stop(SitePhase,Night);
+                if ((bInside || bCutaway) && Entry.Value.Canopy) Entry.Value.Canopy->Clear();
             }
             if (!bInside) return;
             RoomSerial = State.Serial;
@@ -1665,6 +1673,20 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
         if (B==Stand.Chairs || B->ComponentHasTag(TEXT("YardMotion"))) continue;
         if (Set.bTree) B->SetCastShadow(false);
         B->AddInstances(Set.Transforms,false,false,false);
+        if (bSingle && bCinematic && !bBaseOnly && B->ComponentHasTag(TEXT("PaperStrings")) && !Prepared.Canopy)
+        {
+            const auto* Lamp=Prepared.SiteLights.FindByPredicate([&](const FSiteLight& Item)
+            {
+                return !Item.bWeatherOnly && Item.Material.IsValid() && Item.Material.Get()==B->GetMaterial(0);
+            });
+            if (Lamp)
+            {
+                Prepared.Canopy=MakeShared<FKoopCanopyLight>();
+                Prepared.Canopy->Anchor=B.Get();
+                Prepared.Canopy->Site=Set.Transforms[0];
+                Prepared.Canopy->Source=Lamp->Light;
+            }
+        }
         KoopLanterns::Place(Owner,B.Get(),Set.Transforms,true,[&](UInstancedStaticMeshComponent* String)
         {
             Prepared.Props.Emplace(String);
@@ -2157,6 +2179,7 @@ void AKoopController::TickLocalGame()
             L.Interior(this,Packet,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;
+            const bool bLightPaper=!L.bBaseOnly && LanternLights.GetValueOnGameThread()!=0;
             const FVector SeatEye=LivePoint(F.View.Eye);
             if (L.bCinematic && !L.bInside && !L.bCutaway) for (auto& Region:L.Loaded)
             {
@@ -2167,6 +2190,7 @@ void AKoopController::TickLocalGame()
                         Stand.Pitch.Tick(this,Stand.Chairs.Get(),Stand.Site,SeatEye,L.SitePhase,L.Night,bLightPitch);
                 }
                 for (auto& Trim:Region.Value.Eaves) Trim.Draw(SeatEye);
+                if (Region.Value.Canopy) Region.Value.Canopy->Tick(this,SeatEye,L.SitePhase,L.Night,bLightPaper);
             }
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);

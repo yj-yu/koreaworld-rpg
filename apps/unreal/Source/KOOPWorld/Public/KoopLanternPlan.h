@@ -7,6 +7,24 @@
 class UStaticMesh;
 
 USTRUCT()
+struct FKoopLanternPool
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    FIntPoint Grid=FIntPoint::ZeroValue;
+
+    UPROPERTY()
+    FVector Centre=FVector::ZeroVector;
+
+    UPROPERTY()
+    FLinearColor Dye=FLinearColor::Black;
+
+    UPROPERTY()
+    float Peak=0.f;
+};
+
+USTRUCT()
 struct FKoopLanternString
 {
     GENERATED_BODY()
@@ -27,4 +45,7 @@ class KOOPWORLD_API UKoopLanternPlan final : public UAssetUserData
 public:
     UPROPERTY()
     TArray<FKoopLanternString> Strings;
+
+    UPROPERTY()
+    TArray<FKoopLanternPool> Pools;
 };

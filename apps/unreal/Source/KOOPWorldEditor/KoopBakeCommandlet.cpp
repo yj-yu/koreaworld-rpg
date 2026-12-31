@@ -6,6 +6,7 @@
 #include "KoopEaveMould.h"
 #include "KoopEavePlan.h"
 #include "KoopLanternPlan.h"
+#include "KoopCanopy.h"
 #include "KoopLanternMould.h"
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
@@ -283,6 +284,7 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
     auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public | RF_Standalone);
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
     auto* Plan=NewObject<UKoopLanternPlan>(Mesh);
+    std::vector<KoopCanopy::Cell> Cells;
     for (int32 I=0;I<2;++I)
     {
         const auto& Form=Layout.Styles[I];
@@ -294,6 +296,35 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
         {
             const FQuat Spin(FVector::UpVector,FMath::Atan2(P.S,P.C));
             Row.Local.Emplace(Spin,FVector(P.X,P.Y,P.Z),FVector(P.Scale));
+            if (!KoopCanopy::Add(Cells,P.X,P.Y,P.Z,Form.Radius*P.Scale,I==1)) return false;
+        }
+    }
+    // The sheet was validated by BakeMaterial above. Missing optional
+    // light data must leave the original emissive paper visible.
+    const TSharedPtr<FJsonObject>* Glow=nullptr;
+    FString Key;
+    TArray<uint8> Sheet;
+    KoopTexture::View Image;
+    if (Part->GetObjectField(TEXT("maps"))->TryGetObjectField(TEXT("glow"),Glow) &&
+        Glow && (*Glow).IsValid() && (*Glow)->TryGetStringField(TEXT("name"),Key) &&
+        Key.StartsWith(TEXT("T_1_")) && IsDigest(Key.Mid(4),24) &&
+        FFileHelper::LoadFileToArray(Sheet,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
+        Image.Open(Sheet.GetData(),Sheet.Num()) && Image.Mode==0)
+    {
+        FLinearColor Paint[2]={FLinearColor::Black,FLinearColor::Black};
+        for (int32 I=0;I<2;++I)
+        {
+            if (Layout.Styles[I].Instances.empty()) continue;
+            const auto Dye=KoopPaper::Ink(Image,Layout.Styles[I]);
+            Paint[I]=FLinearColor(float(Dye.R),float(Dye.G),float(Dye.B));
+        }
+        for (const auto& Cell:Cells)
+        {
+            auto& Pool=Plan->Pools.AddDefaulted_GetRef();
+            Pool.Grid=FIntPoint(Cell.I,Cell.J);
+            Pool.Centre=FVector(Cell.X,Cell.Y,Cell.Z);
+            Pool.Dye=Paint[0]*float(1.-Cell.Pink)+Paint[1]*float(Cell.Pink);
+            Pool.Peak=float(Cell.Candela());
         }
     }
     Mesh->AddAssetUserData(Plan);

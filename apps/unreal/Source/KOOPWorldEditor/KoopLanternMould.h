@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../KOOPWorld/Public/KoopMesh.h"
+#include "KwtReader.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -58,6 +59,34 @@ struct Pattern
     static constexpr double Radius=20.;
     std::vector<Pose> Instances;
 };
+
+// Average in linear colour, over the UVs of this mould alone. Reading
+// the source glow makes a painter's new colours reach the ground too.
+struct Colour { double R=0.,G=0.,B=0.; };
+inline Colour Ink(const KoopTexture::View& Sheet,const Pattern& Shape)
+{
+    Colour Out;
+    if (!Sheet.Pixels || Sheet.Mode!=0 || !Sheet.Width || !Sheet.Height ||
+        !(Shape.U0>=0. && Shape.U1>Shape.U0 && Shape.U1<=1. &&
+          Shape.V0>=0. && Shape.V1>Shape.V0 && Shape.V1<=1.)) return Out;
+    auto Linear=[](std::uint8_t Byte)
+    {
+        const double X=double(Byte)/255.;
+        return X<=.04045 ? X/12.92 : std::pow((X+.055)/1.055,2.4);
+    };
+    constexpr unsigned Side=24;
+    for (unsigned I=0;I<Side;++I) for (unsigned J=0;J<Side;++J)
+    {
+        const unsigned X=unsigned(Sheet.Width*(Shape.U0+(Shape.U1-Shape.U0)*(I+.5)/Side));
+        const unsigned Y=unsigned(Sheet.Height*(Shape.V0+(Shape.V1-Shape.V0)*(J+.5)/Side));
+        if (X>=Sheet.Width || Y>=Sheet.Height) return {};
+        const auto* Pixel=Sheet.Pixels+4*(Y*Sheet.Width+X);
+        Out.R+=Linear(Pixel[2])/(Side*Side);
+        Out.G+=Linear(Pixel[1])/(Side*Side);
+        Out.B+=Linear(Pixel[0])/(Side*Side);
+    }
+    return Out;
+}
 
 inline bool Identify(const View& V,IndexType T,Pattern (&Styles)[2])
 {

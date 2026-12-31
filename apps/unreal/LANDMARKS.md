@@ -15,6 +15,8 @@
 
 ### 장면별 확인
 
+- **봉은사 야간 조명**은 연동 모드에서 시네마틱과 Nanite가 켜졌을 때 확인합니다. 등 아래를 걸으며 `r.KOOP.LanternLights 0`과 `1`을 비교합니다. 등 자체의 발광은 두 경우 모두 원본 시계를 따릅니다. 에디터가 등 위치와 크기, 원본의 발광 이미지에서 구한 빛의 색을 8.4m 구역별로 저장합니다. 가까운 바닥만 비추는 그림자 없는 조명은 최대 9개를 재사용합니다. 실내로 들어가거나 멀어질 때 꺼지는지, 다시 올 때 중복이 없는지 확인합니다.
+
 - **효창공원과 봉은사**에서는 시네마틱 설정과 Nanite를 사용할 수 있을 때만 `hyochang-park`, `bongeunsa-yard`의 기와, 막새와 서까래를 추가합니다. 문고리와 못은 효창공원의 원본 문에 맞춥니다. 봉은사에서는 연등, 꼬리표, 석등 창을 각각 비교합니다. 보조 메시가 없을 때 원본을 유지합니다.
 - **봉은사 범종**은 원본의 단면과 네 돌기에서 위치와 방향을 읽습니다. [주물 장식](../../tools/pc/world/yard-casting.mjs)의 연꽃과 연곽은 게임용 표현입니다. 원본을 실측한 복원 자료로 쓰지 않습니다. 다른 모델에서 형상이 달라지면 장식을 생략합니다. 처마 아래의 종은 비나 눈이 와도 녹청과 닳은 금속 표면을 유지합니다.
 - **봉은사와 경의선숲길**은 연동 모드에서 확인합니다. 게임 시각으로 17시에서 20시 사이에 범종을 치고 풍경 근처로 걸어갑니다. 소원등은 원본에서 켜질 때만 보입니다. `forest-park`에서는 방문객이 앉은 자리, 개울의 흐름과 지형이 다시 로드될 때를 확인합니다. `YRD1`은 화면에 필요한 값만 전달합니다. 별도의 타종이나 보상 처리를 추가하지 않습니다.
@@ -34,6 +36,8 @@
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
 
 ### Scene checks
+
+- **Bongeunsa at night** uses the linked cinematic view on Nanite hardware. Walk under the paper strings and compare `r.KOOP.LanternLights 0` and `1`. The paper follows the shared clock in either case. The editor groups actual positions and sizes into 8.4 m cells and samples the original glow sheet in linear colour. Nearby paving receives light from up to nine reusable spots without shadows. Check departure, interior entry, re-entry and the morning shutdown.
 
 - **Hyochang Park and Bongeunsa** use the fitted ceramic courses, end caps and rafters on `hyochang-park` and `bongeunsa-yard` in cinematic mode on Nanite-capable devices. The handles and studs match the original Hyochang doors. Check the paper shells, hanging slips and stone apertures separately at Bongeunsa. Missing optional meshes must leave the original intact.
 - **The Bongeunsa bell** retains the profile and orientation of the original four bosses. The [bronze ornament](../../tools/pc/world/yard-casting.mjs) interprets lotus motifs and studded panels for the game. The motifs have no survey basis. A different sculpt skips the attachment. The bell hangs under cover, so its patina and rubbed edges stay dry in rain and snow.
