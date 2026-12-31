@@ -136,7 +136,19 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requeste
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch {}
   const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA);
-  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(core.saved)); } catch {} };
+  // The library journal commits independently, including in other tabs.
+  // City stamps, local passports and journey codes never own this field.
+  // Read it at the write boundary so an older tab cannot erase a delivery
+  // or revive a journal removed since this city was loaded.
+  function writeSnapshot(state) {
+    const raw = localStorage.getItem(STORE_KEY);
+    const latest = raw == null ? null : JSON.parse(raw);
+    const libraryRelay = latest?.libraryRelay;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ ...state, libraryRelay }));
+    if (libraryRelay === undefined) delete core.saved.libraryRelay;
+    else core.saved.libraryRelay = libraryRelay;
+  }
+  const save = () => { try { writeSnapshot(core.saved); } catch {} };
   // 기념품 상자: 이미 도장 찍은 도시(이 기능 전에 찍은 것 포함)는 조용히 채움
   const souv = createSouvenirs(core.saved);
   // 광역시 기념품 선반(shelf-core.js): 도장 모음(사진,전망,동네 이야기 등)이 다 만들어진 뒤(동네 이야기 아래) 만듦
@@ -4787,7 +4799,7 @@ body.photo-mode #view-hint{display:none}`;
     let draft;
     try {
       draft = prepareImport(next, now, mode);
-      localStorage.setItem(STORE_KEY, JSON.stringify(draft));
+      writeSnapshot(draft);
     } catch {
       return { ok: false, msg: '❌ 저장 실패. 남은 공간과 권한을 확인하세요' };
     }
@@ -4941,7 +4953,7 @@ body.photo-mode #view-hint{display:none}`;
     if (old && (typeof old !== 'object' || Array.isArray(old))) return false;
     if (old?.[id] >= level) return true;
     const marketPassport = { ...old, [id]: level };
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...core.saved, marketPassport })); }
+    try { writeSnapshot({ ...core.saved, marketPassport }); }
     catch { return false; }
     core.saved.marketPassport = marketPassport;
     return true;

@@ -3,7 +3,7 @@ import { townName } from './core.js';
 const gridCSS = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(116px,100%),1fr));column-gap:8px;align-items:stretch';
 const compactCSS = 'margin:3px 0;min-height:44px;padding:8px 6px;text-align:center;overflow-wrap:anywhere;word-break:keep-all';
 
-export function chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,back}) {
+export function chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,expedition,back}) {
   const text = (ko,english) => en ? english : ko;
   const label = province => en ? province.en : province.ko;
   const here = current && provinces.find(p=>current.startsWith(p.ko+' '));
@@ -37,6 +37,7 @@ export function chooseDistrict({en,body,el,button,note,reset,valid,load,start,pr
       action(text('현재 위치 '+name+' 3문제','Practise in '+name+' (3 questions)'),
         ()=>open(here,current),body,true);
     }
+    if (expedition) action(text('전국 탐방 수첩','Field expeditions'),expedition);
     note(text('연습할 권역을 고르세요.','Choose a region to practise.'));
     grid(provinces,label,p=>open(p,null),action);
   }

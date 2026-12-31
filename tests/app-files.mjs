@@ -72,6 +72,9 @@ assert.throws(() => parse(build(first).slice(0, -1)), /bad list/, 'a list that w
   assert.equal(place('phone/transit/boards/0.bin'), 'base');
   for (const area of ['buseoksa', 'sosu', 'station', 'museom'])
     assert.equal(place('data/yeongju-' + area + '.bin'), 'gyeongsang', 'keep terrain with its landmarks');
+  assert.equal(place('data/slopes-hyoseok.bin'), 'gangwon');
+  for (const area of ['hangpaduri', 'bangju', 'altteureu', 'dongmun'])
+    assert.equal(place('data/slopes-' + area + '.bin'), 'jeju');
   const optional = new Set(PACKS.filter(([, selected]) => !selected).map(([key]) => key));
   for (const { id } of regions) {
     const key = place(busRoot + id + '.json');

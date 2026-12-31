@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {circuit} from '../public/journey/regional-pass/circuit.js';
 import {RAIL_DATA} from '../public/journey/rail-data.js';
 import {connect} from '../public/journey/regional-pass/index.js';
 import {createPass} from '../public/journey/regional-pass/progress.js';
@@ -32,8 +33,8 @@ function mockPack(t) {
 }
 
 test('each journey connects real station pairs and complete forward bus sequences',()=>{
-  assert.equal(routes.length,15);
-  assert.equal(new Set(routes.map(r=>r.id)).size,15);
+  assert.equal(routes.length,33);
+  assert.equal(new Set(routes.map(r=>r.id)).size,33);
   assert.equal(routes.filter(r=>r.awards.size===2).length,5);
   for (const r of routes) {
     const line = RAIL_DATA.lines.find(l=>l[0]===r.line);
@@ -56,14 +57,39 @@ test('each journey connects real station pairs and complete forward bus sequence
   }
 });
 
+test('new departures preserve station transfers and allow only one check-in per position',()=>{
+  const extra = routes.filter(r=>r.id.startsWith(relayPrefix+'from-'));
+  assert.equal(new Set(extra.map(r=>r.from[0])).size,18);
+  assert.equal(new Set(extra.map(r=>r.line)).size,7);
+  for (const route of extra) {
+    const [[last,busId]] = route.awards;
+    const bus = buses.find(b=>b.id===busId);
+    const board = last+1-bus.stops.length;
+    const [tx,tz] = point(route.to);
+    const [bx,bz] = point(route.stops[board]);
+    const gap = Math.hypot(tx-bx,tz-bz);
+    assert.ok(gap<=3000,route.id);
+    assert.equal(board,gap>240?2:1);
+    if (board===2) assert.deepEqual(point(route.stops[1]),[tx,tz]);
+    const ctx = session(), pass = createPass(ctx);
+    assert.ok(pass.start('bus',route));
+    for (const stop of route.stops) {
+      const pos = point(stop);
+      assert.ok(pass.step(...pos));
+      assert.equal(pass.step(...pos),false,route.id);
+    }
+    assert.deepEqual(ctx.saved.passStamps,[busId,route.id]);
+  }
+});
+
 test('expanded catalogue is searchable, original journeys and their saves are unchanged',async t=>{
   const fetch = mockPack(t);
   const all = await extend('bus');
   assert.deepEqual(all.slice(0,buses.length),buses);
   assert.equal(fetch.mock.callCount(),1);
   const planner = createPlanner(all,{favorites:new Set(),done:new Set(),toXZ});
-  assert.equal(planner.select({query:'철도 연계'}).count,15);
-  assert.equal(planner.select({query:'rail relay'}).count,15);
+  assert.equal(planner.select({query:'철도 연계'}).count,33);
+  assert.equal(planner.select({query:'rail relay'}).count,33);
   assert.equal(planner.select({query:'철도 연계 강릉'}).items[0].route.id,relayPrefix+'highlands');
   for (const route of routes) assert.deepEqual(await extend('bus',undefined,route.id),[route]);
   assert.deepEqual(await extend('bus',undefined,buses[0].id),[buses[0]]);
@@ -207,4 +233,63 @@ test('launch the Yangsan to Jinju crossing from the phone, board twice, and fini
     phone.dispose();
   }
   assert.equal(reads.mock.callCount(),2);
+});
+
+test('onward plans do not repeat a bus hidden inside a rail journey',()=>{
+  const relay = routes.find(r=>r.id===relayPrefix+'nakdong');
+  const [initial,final] = [...relay.awards.values()].map(id=>buses.find(b=>b.id===id));
+  const other = routes.find(r=>r.id===relayPrefix+'museum');
+  const options = {startId:relay.id,maxGap:300,budget:1000,count:5};
+  for (const duplicate of [initial,final,other]) {
+    const pair = [relay,duplicate];
+    assert.deepEqual(circuit(pair,options),[relay]);
+    assert.deepEqual(circuit(pair,{...options,startId:duplicate.id}),[duplicate]);
+  }
+  const middle = buses.find(b=>b.id==='transit-extra-yangsan-10');
+  const plan = circuit([relay,middle,final],options);
+  assert.deepEqual(plan,[relay,middle]);
+});
+
+test('a bus completed inside a relay leaves the saved plan at its last stop',async t=>{
+  mockPack(t);
+  const route = routes.find(r=>r.id===relayPrefix+'nakdong');
+  const [[end,first],[,last]] = route.awards;
+  const ctx = session({passPlan:{category:'bus',ids:[first,route.id,last]}});
+  ctx.saved.passTrip = {category:'bus',id:route.id,index:0};
+  const pass = await connect(ctx);
+  for (const stop of route.stops.slice(0,end)) pass.step(...point(stop));
+  assert.deepEqual(ctx.saved.passPlan.ids,[first,route.id,last]);
+  pass.step(...point(route.stops[end]));
+  assert.deepEqual(ctx.saved.passPlan.ids,[route.id,last]);
+  pass.dispose();
+  const resumed = await connect(ctx);
+  for (const stop of route.stops.slice(end+1)) resumed.step(...point(stop));
+  assert.equal(ctx.saved.passPlan,undefined);
+  assert.deepEqual(ctx.saved.passStamps,[first,last,route.id]);
+  resumed.dispose();
+});
+
+test('a mismatched bus snapshot cannot erase an active rail save',async t=>{
+  const route = routes.find(r=>r.id===relayPrefix+'nakdong');
+  const pack = structuredClone(snapshot);
+  const calls = t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>pack}));
+  for (const id of route.awards.values()) {
+    const row = pack.lines.find(([area,slug])=>'transit-extra-'+area+'-'+slug===id);
+    const old = row[1];
+    row[1] = 'replacement';
+    const trip = {category:'bus',id:route.id,index:1};
+    const ctx = session({passTrip:trip});
+    const offline = await connect(ctx);
+    assert.equal(offline.active,null);
+    assert.equal(ctx.saved.passTrip,trip);
+    assert.equal(ctx.writes,0);
+    assert.equal(ctx.map().dest,null);
+    offline.dispose();
+    row[1] = old;
+    const retry = await connect(ctx);
+    assert.equal(retry.active.index,1);
+    assert.deepEqual(retry.active.route,route);
+    retry.dispose();
+  }
+  assert.equal(calls.mock.callCount(),4);
 });

@@ -8,6 +8,90 @@ import { ChunkCollider } from '../src/streamer.js';
 import { seatCells } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-seats.js';
 
+// The white marker is solid. Blooms, low grass and bent seed heads
+// have no contact rectangles. Test both sides of the x=500 seam.
+{
+  const {margins,edges}=await import('../public/app-ext/north-field-edges.js');
+  const way={c:3,w:7,pts:[[412,25],[461,25],[528,25],[600,25]]};
+  const game={heightAt:(x,z)=>5+x*.003-z*.046,coverAt:()=>11};
+  const collider=new ChunkCollider(),scene=new T.Scene();
+  const sample={x:498,z:25,ways:[[way]],collider,game,bloom:true,blocked:()=>false};
+  const layout=patch=>margins({...sample,...patch},new Set());
+  const {signs,flowers}=layout();
+  assert.ok(signs.length>=10&&signs.length<=12);
+  assert.equal(flowers.length,48);
+  for(const p of [...signs,...flowers]){
+    assert.equal(p.y,game.heightAt(p.x,p.z));
+    assert.ok(Math.abs(p.z-25)>4.72);
+  }
+  assert.deepEqual(layout({game:{...game,mobile:{lowSpecActive:true}}}).signs,signs);
+  assert.equal(layout({game:{...game,mobile:{lowSpecActive:true}}}).flowers.length,18);
+  for(const patch of [{c:0},{c:6},{bridge:true},{w:2}]){
+    assert.equal(layout({ways:[[{...way,...patch}]]}).signs.length,0);
+  }
+  for(const cover of [0,1,3,6,9,10,12]){
+    assert.equal(layout({game:{...game,coverAt:()=>cover}}).signs.length,0);
+  }
+  assert.equal(layout({game:{...game,heightAt:(x,z)=>z>26?9:z<24?-8:1}}).signs.length,0);
+  assert.deepEqual(layout({bloom:false}),{signs,flowers:[]});
+  const west=layout({x:483}),east=layout({x:515});
+  const shared=rows=>rows.signs.filter(p=>Math.abs(p.x-500)<25).sort((a,b)=>a.x-b.x||a.z-b.z);
+  assert.ok(shared(west).length>2);
+  assert.deepEqual(shared(west),shared(east));
+  const paused={roadReady:()=>false,kindAt(){assert.fail('forced a pending road grid');}};
+  assert.equal(layout({collider:paused}).signs.length,0);
+  const bridge={roadReady:()=>true,hits:()=>false,kindAt:(x,z)=>Math.abs(x-500)<11?2:0};
+  const side=layout({collider:bridge,blocked:(x,z)=>z>25});
+  assert.ok(side.signs.length>0);
+  assert.ok([...side.signs,...side.flowers].every(p=>p.z<25&&Math.abs(p.x-500)>=11));
+
+  const corner=signs[0],gap=.121*corner.w;
+  const diagonal={...bridge,kindAt:(x,z)=>x>corner.x+gap*.97&&x<corner.x+gap*1.1&&
+    z>corner.z+gap*.97&&z<corner.z+gap*1.1?1:0};
+  assert.ok(layout({collider:diagonal}).signs.every(p=>p.x!==corner.x||p.z!==corner.z));
+
+  const art=edges(T,scene),saved=[];
+  function count(){
+    return scene.children.map(m=>m.count);
+  }
+  const first=signs[0];
+  art.visit({...sample,x:first.x,z:first.z});
+  assert.ok(!collider.hits(first,.2));
+  art.visit(sample);
+  assert.deepEqual(count(),[signs.length,flowers.length]);
+  let bytes=0,tri=0;
+  for(const m of scene.children){
+    const g=m.geometry;
+    for(const obj of [g,m])obj.addEventListener('dispose',()=>saved.push(obj));
+    bytes+=m.instanceMatrix.array.byteLength+m.instanceColor.array.byteLength+g.index.array.byteLength;
+    for(const a of Object.values(g.attributes))bytes+=a.array.byteLength;
+    tri+=g.index.count/3*m.instanceMatrix.count;
+    assert.ok(m.isInstancedMesh&&m.boundingSphere.radius<65);
+    const attr=g.attributes.position;
+    for(let j=0;j<g.index.count;j+=3){
+      const [a,b,c]=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(attr,g.index.getX(j+k)));
+      assert.ok(b.sub(a).cross(c.sub(a)).lengthSq()>1e-17);
+    }
+  }
+  assert.ok(bytes<80000&&tri<45000);
+  scene.children[0].material.addEventListener('dispose',()=>saved.push('paint'));
+  const original=collider.extra.slice();
+  for(const row of signs){
+    assert.ok(collider.hits(row,.01));
+    assert.ok(!collider.hits({...row,z:25},.38));
+  }
+  art.visit({...sample,bloom:false});
+  assert.deepEqual(count(),[signs.length,0]);
+  assert.ok(original.every((b,i)=>collider.extra[i]===b));
+  art.visit({...sample,x:520});
+  assert.equal(collider.extra.length,count()[0]);
+  art.dispose();art.dispose();
+  assert.equal(collider.extra.length,0);
+  assert.equal(scene.children.length,0);
+  assert.equal(saved.length,5);
+  console.log('KP field edges',tri,'triangles,',bytes,'bytes, contact, grid, seam and release');
+}
+
 const rows=JSON.parse(inflateRawSync(readFileSync(new URL('../public/north/park-seats.bin',import.meta.url))));
 const cell=([x,z])=>Math.floor(x/50000)*65536+Math.floor(z/50000);
 assert.deepEqual(new Set(rows.map(cell)),seatCells);

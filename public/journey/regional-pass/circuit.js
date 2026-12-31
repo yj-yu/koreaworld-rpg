@@ -4,8 +4,7 @@ export {readPlan} from './planner.js';
 const maxRoutes = 250;
 const maxWork = 48;
 
-// The save contains references only. Re-use the public stop list on every restore,
-// and never accept a coordinate or a stamp supplied by the serialized plan.
+// Restore only route IDs. Coordinates and stamps come from the catalogue.
 export function planStore({saved,save}) {
   function replace(category,ids) {
     if (!ids.length) {
@@ -65,11 +64,12 @@ export function resolvePlan(ids,routes) {
   return {rows,total,transfer,complete:rows.every(row=>!row.missing)};
 }
 
-// Treat each route as a directed leg. A reverse walk through the same places
-// would violate the game's required order, especially for buses and ferries.
+// Keep the required direction of each bus or ferry.
 function node(route,done,favorites) {
   return {
     route,
+    // A through journey also earns each component stamp.
+    ids:route.awards ? [route.id,...route.awards.values()] : [route.id],
     first:route.stops[0],
     last:route.stops.at(-1),
     km:legs(route).reduce((a,b)=>a+b,0),
@@ -142,7 +142,7 @@ export function circuit(routes,{
       }
     }
     if (prefix.total+gap+to.km>budget) return null;
-    if (prefix.path.some(n=>n.route.id===to.route.id)) return null;
+    for (const n of prefix.path) for (const id of n.ids) if (to.ids.includes(id)) return null;
     return onward(prefix,to,gap);
   }
   const best = itinerarySearch([seed(first)],count,maxWork,compare,p=>neighbors(p.tail),advance,count>=4);

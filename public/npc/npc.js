@@ -2266,16 +2266,17 @@ export function createNpcManager(
   const onSteps = (x, z, y) => { const L = coll.steps; if (L) for (const s of L) if (abs(x - s.x) < s.r && abs(z - s.z) < s.r) y = max(y, s.top(x, z, y + .9)); return y; };
   // where there is no kerbed pavement: an alley, a street for walkers, a crossing. Their paving lies .07 to .25 m over the terrain.
   const laid = (x, z) => { const h = heightAt(x, z), r = coll.roadAt?.(x, z, h + .6, h + .6); return r > h ? r : h; };
+  const soleHit = { bankY: -Infinity };
   const groundAt = (a, gy) => {
     const wy = wallY(a); if (wy != null) return wy;
     const { x, z } = a, sy = swA(x, z, 2);
     const y = onSteps(x, z, sy > -1e8 ? sy : (coll.surfaceAt?.(x, z, gy ?? 1e9, .9) ?? (heightAt(x, z) + (a.sw || .23))));
     // Ground-level paving and explicitly walkable stairs only. Keep bridges
     // and below-grade paths on their own level, including at a crossing.
-    const floor = globalThis.__game?.landmarks?.platformAt?.(x, z, y, 2.55, true);
+    const floor = globalThis.__game?.landmarks?.platformAt?.(x, z, y, 2.55, true, soleHit);
     if (!(floor > y)) return y;
     const d = y - heightAt(x, z);
-    return d >= -.05 && d <= .55 && (gy == null || abs(gy-y) <= .9 || abs(gy-floor) <= .9) ? floor : y;
+    return d >= -.05 && d <= .55 && (floor === soleHit.bankY || gy == null || abs(gy-y) <= .9 || abs(gy-floor) <= .9) ? floor : y;
   };
   // A foot takes about .3 s to climb a kerb (estimated), so the body rises over it instead of jumping its height in one frame.
   // The rate grows with the gap, which keeps up with stairs. Another level (1.8 m) is not a step: take it at once.
@@ -3682,8 +3683,12 @@ export function createNpcManager(
         const gdx = a.x - (a._syX ?? 1e9), gdz = a.z - (a._syZ ?? 1e9);
         const trip = a._np;
         let ty = a._syT;
-        if (gy == null || ty == null || gdx * gdx + gdz * gdz > (mv ? .09 : 0)) {
+        if (gy == null || ty == null || a._bank || gdx * gdx + gdz * gdz > (mv ? .09 : 0)) {
+          // Only a moving foot on a solid bank follows its plane each frame.
+          // A 30 cm sample and the curb speed cap can put it inside a steep hill.
+          soleHit.bankY = -Infinity;
           ty = a._syT = groundAt(a, gy);
+          if (ty === soleHit.bankY || a._bank) a._bank = ty === soleHit.bankY;
           a._syX = a.x; a._syZ = a.z;
           // On an ungated park trip a walker can descend 28 cm in one
           // floor sample. Estimate the short tangent only on bare ground.
@@ -3697,7 +3702,7 @@ export function createNpcManager(
         } else if (trip?.sx != null) ty += trip.sx*gdx + trip.sz*gdz;
         // Finish a stopped footstep on a 35 cm plaza edge in about a third
         // of a second (estimated). Keep the walking cadence and speed cap.
-        gy = a.y = easeY(gy, ty, dt, settle ? .65 : .5);
+        gy = a.y = a._bank ? ty : easeY(gy, ty, dt, settle ? .65 : .5);
       }
       stepped++; kind.n++;
       if (a.buskLift) gy += a.buskLift;

@@ -44,7 +44,24 @@ export function openPractice({en,current}) {
   function home() {
     request?.abort();
     request = null;
-    chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,back:()=>d.close()});
+    chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,expedition,back:()=>d.close()});
+  }
+
+  async function expedition() {
+    request?.abort();
+    const controller = request = new AbortController();
+    const token = reset();
+    const leave = button(t('‹ 돌아가기','‹ Back'),()=>{ if (valid(token)) home(); });
+    const status = note(t('탐방 자료를 불러오는 중','Loading field notes'));
+    status.setAttribute('role','status');
+    try {
+      const {openExpedition} = await import('./expedition/notebook.js');
+      if (!valid(token) || controller.signal.aborted) return;
+      leave.disabled = true;
+      openExpedition({button,note,body,el,en,reset,valid,home,current,signal:controller.signal});
+    } catch {
+      if (valid(token)) status.textContent = t('문제를 불러오지 못했어요.','Could not load questions.');
+    }
   }
 
   function start(rows,cityId,province) {

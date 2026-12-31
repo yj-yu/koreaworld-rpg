@@ -75,6 +75,8 @@ export function sorter(dist) {
   return file => {
     if (buses.has(file)) return buses.get(file);
     if (/^data\/yeongju-[a-z]+\.bin$/.test(file)) return 'gyeongsang';
+    if (file === 'data/slopes-hyoseok.bin') return 'gangwon';
+    if (/^data\/slopes-(?:hangpaduri|bangju|altteureu|dongmun)\.bin$/.test(file)) return 'jeju';
     if (file.startsWith('korea/regional-pages/') || file.startsWith('korea/camp-search/') || file === 'app-ext/regional-index.json' ||
         file.startsWith('app-ext/regional/')) return 'regional';
     // Static trip directories belong with search, even when the playable

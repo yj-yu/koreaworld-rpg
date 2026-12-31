@@ -55,9 +55,27 @@ const CAN = [-4766, 456205, -4762, 456160, -4745, 456148, -4700, 456109, -4658, 
 export const CANOLA = { x: -4695, z: 456140, r: 105, box: [-4766, 456046, -4608, 456224] };
 export function inCanola(x, z) { let c = false; for (let i = 0, j = CAN.length - 2; i < CAN.length; j = i, i += 2) { const a = CAN[i + 1], b = CAN[j + 1]; if ((a > z) !== (b > z) && x < (CAN[j] - CAN[i]) * (z - a) / (b - a) + CAN[i]) c = !c; } return c; }
 /** heights and cover of a terrain tile (n x n points, cell metres apart, first point x0, z0), changed in place */
+// Three open shelters at Altteureu. The roof and floor already carry
+// the change of level between buildings (gen-seogwipo-altteureu-hangars).
+// Estimated earth pads on the 10 m grid, relative to the central shelter.
+const airfield = (tx, tz) => tx === -62 && tz === 483;
+function hangars(x0, z0, n, cell, heights, cover) {
+  const centre = (483290 - z0) / cell * n + (-61690 - x0) / cell;
+  const base = heights[centre];
+  for (const [west, east, north, south, dy] of [[-2, 1, -1, 1, 0], [-11, -8, 1, 3, -2.1], [6, 9, 5, 8, -2.1]]) {
+    for (let j = north; j <= south; j++) for (let i = west; i <= east; i++) {
+      const q = centre + j * n + i;
+      heights[q] = base + dy;
+      cover[q] = 12;
+    }
+  }
+}
+
 export function paint(x0, z0, n, cell, heights, cover) {
-  if (nearSanbang(Math.round((x0 + 20) / 1000), Math.round((z0 + 20) / 1000))) return paintSanbang(x0, z0, n, cell, heights, cover);
-  if (nearHyeongje(Math.round((x0 + 20) / 1000), Math.round((z0 + 20) / 1000))) return paintHyeongje(x0, z0, n, cell, heights, cover);
+  const tx = Math.round((x0 + 20) / 1000), tz = Math.round((z0 + 20) / 1000);
+  if (airfield(tx, tz)) return hangars(x0, z0, n, cell, heights, cover);
+  if (nearSanbang(tx, tz)) return paintSanbang(x0, z0, n, cell, heights, cover);
+  if (nearHyeongje(tx, tz)) return paintHyeongje(x0, z0, n, cell, heights, cover);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + i * cell, z = z0 + j * cell, q = j * n + i, c = cover[q];
     if (abs(x - IL.x) < IL.r && abs(z - IL.z) < IL.r) { const [r, b] = polar(x, z); cover[q] = hypot(x - DECK.x, z - DECK.z) < 14 ? 0 : r < rim(b) ? 2 : ilchulCover(x, z, c); /* 0: no tufts through the deck */ heights[q] = ilchul(x, z, heights[q], c === 3); }
@@ -66,4 +84,4 @@ export function paint(x0, z0, n, cell, heights, cover) {
   }
 }
 /** Tiles (1 km) that paint() changes */
-export const near = (tx, tz) => (tz === 455 || tz === 456) && (tx === -4 || tx === -3) || tz === 449 && tx === -42 || tz === 456 && tx === -5 || nearSanbang(tx, tz) || nearHyeongje(tx, tz);
+export const near = (tx, tz) => (tz === 455 || tz === 456) && (tx === -4 || tx === -3) || tz === 449 && tx === -42 || tz === 456 && tx === -5 || airfield(tx, tz) || nearSanbang(tx, tz) || nearHyeongje(tx, tz);

@@ -754,6 +754,7 @@ const owners = [
   [/^(?:public\/(?:app-ext\/north-(?:tiers|skaters|masik-course)\.js|north\/people-far\.bin|lib\/tier-set\.js)|scripts\/north\/people-far\.mjs)/, ['north-tiers']],
   [/^public\/app-ext\/north-(?:guide|(?:[a-z]+-)?study)\.js$/, ['north-studies']],
   [/^public\/app-ext\/north-(?:world|trains)\.js$/, ['north-map']],
+  [/^(?:tools\/pc\/world\/transport-paint\.mjs|public\/(?:app-ext\/(?:north-(?:trains|transit|trolley)|pyongyang)|npc\/instance-uploads|props-ext\/view-cull)\.js)$/, ['pc-transport-paint']],
   [/^public\/(?:app-ext\/pyongyang\.js|north\/skyline\.bin|props-ext\/view-cull\.js)$/, ['pyongyang-skyline']],
   [/^(?:public\/(?:data\/streamer-shaders\.json|traffic-ext\/(?:junction-paint|traffic-islands)\.js)|tools\/pc\/(?:world\/road-surface\.mjs|native\/road\.gdshader)|apps\/unreal\/Source\/KOOPWorldEditor\/KoopMaterials\.h)$/, ['pc-road-paint']],
   // One set of rules for the browser and the PC version, replayed in both.
@@ -803,6 +804,9 @@ const owners = [
   [/^public\/(?:app-ext\/(?:korea-stream|crags)\.js|nature\/(?:halla|ulsan)-ground\.js|data\/nature\/(?:crags-\w+|(?:halla|ulsan)-ground)\.json)$/, ['regional-mountain-grids']],
   [/^(?:public\/nature\/museom-ground\.js|scripts\/lib\/north-gyeongbuk\/museom\.mjs|public\/models\/heroes\/folk-yeongju-museom-village\.glb)$/, ['regional-museom', 'nature-details']],
   [/^public\/(?:app-ext\/korea-stream\.js|nature\/(?:museom|sosu)-ground\.js|data\/yeongju-[a-z]+\.bin)$/, ['regional-yeongju-ground']],
+  [/^(?:public\/(?:app-ext\/korea-stream\.js|nature\/jeju-ground\.js|data\/slopes-[a-z]+\.bin)|scripts\/bake-dem-patches\.mjs|src\/(?:dem-patches|landmarks\/index|walking)\.js)$/, ['landmark-slopes']],
+  [/^(?:scripts\/gen-seogwipo-altteureu-hangars\.mjs|public\/models\/heroes\/seogwipo-altteureu-hangars\.glb)$/, ['landmark-slopes']],
+  [/^(?:scripts\/(?:gen-lit-pyeongchang-leehyoseok\.mjs|regional-landmarks\/gangwon\/(?:pyeongchang\.json|hyoseok-walk\.mjs))|public\/models\/heroes\/lit-pyeongchang-leehyoseok\.glb)$/, ['landmark-slopes']],
   [/^public\/app-ext\/korea-stream\.js$/, ['regional-ground-mask', 'regional-ped-ways']],
   [/^public\/(?:app-ext\/korea-stream|nature\/uiam-lake)\.js$/, ['korea-uiam', 'uiam-bridge-joins']],
   [/^public\/(?:structs\/road-paint\.js|paint\/4_-3\.bin)$/, ['uiam-bridge-joins']],

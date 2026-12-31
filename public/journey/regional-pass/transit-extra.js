@@ -30,7 +30,7 @@ function validateStops(stops) {
   }
 }
 
-export function decodeTransit(pack, id) {
+export function decodeTransit(pack, id, selected) {
   if (pack?.v !== 1 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('koop:skew'));
   }
@@ -58,6 +58,7 @@ export function decodeTransit(pack, id) {
     bilingual(area, areaEn);
     check(Array.isArray(datasets) && datasets.length && datasets.every(Number.isSafeInteger));
     validateStops(stops);
+    if (selected && !selected.has(routeId)) continue;
     const first = stops[0], last = stops[stops.length - 1];
     const service = /[0-9]$/.test(number) ? number + '번' : number;
     result.push({
@@ -69,6 +70,7 @@ export function decodeTransit(pack, id) {
     });
   }
   check(checkpoints >= 229);
+  if (selected) check(result.length === selected.size);
   return result;
 }
 
@@ -78,6 +80,10 @@ function checkAbort(signal) {
 
 export async function extraRoutes(category, {id, signal} = {}) {
   if (category !== 'bus' || (id !== undefined && !validId(id))) return [];
+  return decodeTransit(await busPack(signal),id);
+}
+
+export async function busPack(signal) {
   checkAbort(signal);
   const url = new URL('../../data/regional-pass/transit-bus.json', import.meta.url);
   const response = await fetch(url, {signal});
@@ -85,5 +91,5 @@ export async function extraRoutes(category, {id, signal} = {}) {
   if (!response.ok || response.status === 206) throw new Error('Regional bus HTTP ' + response.status);
   const pack = await response.json();
   checkAbort(signal);
-  return decodeTransit(pack, id);
+  return pack;
 }

@@ -324,6 +324,15 @@ export const YEONGJU_DEM = [
   ['data/yeongju-museom.bin', '무섬마을', 144990, 92600, 540, true],
 ];
 
+export const SLOPE_DEM = [
+  ['data/slopes-hyoseok.bin', '평창 이효석문학관', 122840, -5190, 500],
+  ['data/slopes-hangpaduri.bin', '항파두리', -50320, 456420, 480],
+  ['data/slopes-bangju.bin', '서귀포 방주교회', -52110, 472810, 460],
+  ['data/slopes-altteureu.bin', '제주 알뜨르비행장 격납고', -61690, 483290, 480],
+  ['data/slopes-dongmun.bin', '동문시장', -39690, 449790, 510],
+];
+const SITE_DEM = YEONGJU_DEM.concat(SLOPE_DEM);
+
 export default function make(__lib) {
 const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, firstAtlas, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
@@ -2130,9 +2139,9 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
     // The fast 120 m terrain averages the river and the ridge into a
     // single hillside. The detailed terrain already has the 30 m source.
     const bend = tx >= 79 && tx <= 81 && (tz === 147 || tz === 148);
-    const yeongju = tx >= 140 && tx <= 151 && YEONGJU_DEM.find(([, , x, z, r]) =>
+    const site = SITE_DEM.find(([, , x, z, r]) =>
       x0 <= x + r && x1 >= x - r && z0 <= z + r && z1 >= z - r);
-    const localDem = bend ? 'data/chogang.bin' : yeongju?.[0];
+    const localDem = bend ? 'data/chogang.bin' : site?.[0];
     // The 2 km overview loses both valley floors. Only fill holes in the live DEM, even on fast tiles.
     // Bounds include the 20 m shared rim of each tile (scripts/bake-east-relief.mjs).
     const valley = tx >= 143 && tx <= 147 && tz >= 20 && tz <= 24 ? 'data/arihills.bin'
@@ -2144,10 +2153,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
     const relief = valley || pangyo;
     const missingDEM = (localDem || relief || missedBefore) && dEnt.some(([, v]) => !v);
     const pats = localDem
-      ? (fast || missingDEM ? await demPatches(localDem) : null)
+      ? (fast || missingDEM ? await waitForMap(sig, () => demPatches(localDem)) : null)
       : (missingDEM ? await demPatches(relief || DEM_PATCHES_URL) : null);
     if (relief && missingDEM && !pats) missing(demPatches, relief);
-    if (yeongju && (fast || missingDEM) && !pats) missing(demPatches, localDem);
+    if (site && (fast || missingDEM) && !pats) missing(demPatches, localDem);
     const chogang = tx === 80 && bend && (pats || !fast && !missingDEM)
       ? await import('./chogang.js').catch(() => null) : null;
     // Avoid a temporary pair per grid point when offline. The inside
@@ -2215,9 +2224,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
     // Allocate each correction or landmark grid only on its first use.
     // The opened ground itself is still needed for beaches on unbuilt tiles.
     let bumpD, bumpT, byTower, openG = null;
-    // On the two mountain sites the local heights already follow the
-    // slopes. Only the village and station have urban radar mounds.
-    const localHills = pats?.length && yeongju?.[5];
+    // Only sites with urban radar mounds need the extra opening filter.
+    const localHills = pats?.length && site?.[5];
     if (dMap.size || (localHills && noDem.includes(0))) {
       let onHill;
       // A tower also lifts the lawn or park beside it in the radar surface (Daejeon City Hall: 85 m against 58 m around, half of it on park cells).
@@ -2681,6 +2689,23 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
     await brk();
     if (land && !north?.owns(tx * 2, tz * 2))
       easeRoadGrades(n, x0, z0, rSlots, heights, cover, noDem, bltM, gradeTunnels);
+    // The outdoor theatre below the Pyeongchang literature hall has
+    // a flat sand floor at 579.05 m. Estimate the earth under its eight
+    // rows from the model. The fast tile reuses these graded samples.
+    if (tx === 122 && tz === -6 && !fast && (!missingDEM || pats?.length)) {
+      const q = (122760 - x0) / cell + n * ((-5170 - z0) / cell);
+      heights[q] = heights[q + 1] = heights[q + 2] = 579;
+      heights[q + n] = heights[q + n + 1] = heights[q + 2 * n] = 579;
+      heights[q + n + 2] = 578.5;
+    }
+    // Fast tiles skip the road pack. The museum file includes a small
+    // second grid with the finished driveway, wholly inside one tile.
+    if (fast && site && pats?.length > 1) {
+      const p = pats[1], a = (p.x0 - x0) / cell, b = (p.z0 - z0) / cell;
+      if (p.cell === cell && a >= 0 && b >= 0 && a + p.n <= n && b + p.n <= n)
+        for (let j = 0; j < p.n; j++) for (let i = 0; i < p.n; i++)
+          heights[(b + j) * n + a + i] = p.h[j * p.n + i] * .1;
+    }
     if (uiam && (fast || anyNoDem)) uiam.banks(n, cell, x0, z0, heights, noDem, fast, hPre, inlandW, lakeYG);
     chogang?.level(x0, z0, n, cell, heights, cover, inlandW, lakeYG);
     shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);

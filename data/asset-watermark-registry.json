@@ -62657,16 +62657,16 @@
     {
       "path": "models/heroes/seogwipo-altteureu-hangars.glb",
       "watermarkId": "models/heroes/seogwipo-altteureu-hangars.glb",
-      "sha256": "bf1e630c3cf8cb70288090a132f52469a3c8746cc885ad8fc9827c2a26e34abb",
+      "sha256": "6df4b036ea0a2850f7d4bb27bc1b529b1ff96ee3623aeef539f03fde1e5f3efa",
       "bytes": 194800,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 508,
-      "matchedBits": 507,
-      "matchRate": 0.998031,
-      "zScore": 22.4501,
+      "geomBits": 509,
+      "matchedBits": 508,
+      "matchRate": 0.998035,
+      "zScore": 22.4724,
       "tris": 5530,
       "quantTransforms": [
         {

@@ -1924,6 +1924,65 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     }).finally(()=>{filmJob=null;});
   }
 
+  let fieldEdge,fieldJob,makeEdge,retryEdge=0,nextEdge=0,edgeX,edgeZ,lastFieldX,lastFieldZ;
+  function leaveEdge(){
+    fieldEdge?.dispose();
+    fieldEdge=null;
+  }
+  function atFieldBoundary(x,z,r){
+    return !surf.codeAt(x,z)||capitalAt(x,z)||blocked(x,z,r);
+  }
+  // A drive through the fields. Reuse the streamed road polylines.
+  // No extra map request, no page of flowers kept after leaving.
+  function visitFields({x,y,z},loaded,collider,season){
+    if(!scene||!loadHeritage||signal.aborted)return;
+    if(!loaded?.get||!collider?.roadReady)return leaveEdge();
+    const now=performance.now();
+    if(now<nextEdge&&(x-edgeX)**2+(z-edgeZ)**2<9**2)return;
+    nextEdge=now+825;edgeX=x;edgeZ=z;
+    const game=globalThis.__game;
+    if(!game?.coverAt||!game.heightAt||!game.THREE||!surf.codeAt(x,z)||capitalAt(x,z))return leaveEdge();
+    const ground=game.heightAt(x,z);
+    if(!Number.isFinite(ground)||Math.abs((y??ground)-ground)>21)return leaveEdge();
+    let farm=false;
+    for(let i=-1;i<=1&&!farm;i++)for(let j=-1;j<=1;j++){
+      if(game.coverAt(x+22*i,z+22*j)===11){farm=true;break;}
+    }
+    if(!farm)return leaveEdge();
+    // Calling kindAt before the grid is ready forces an entire road
+    // tile to build synchronously. Recheck after the normal warm pass.
+    if(!collider.roadReady(x,z,60)){
+      nextEdge=now+240;
+      if((x-lastFieldX)**2+(z-lastFieldZ)**2>24**2)leaveEdge();
+      return;
+    }
+    const ways=[];
+    for(let i=floor((x-64)/C);i<=floor((x+64)/C);i++)
+      for(let j=floor((z-64)/C);j<=floor((z+64)/C);j++){
+        const tile=loaded.get(i+','+j);
+        if(tile?.lod==='near'&&tile.rs?.length)ways.push(tile.rs);
+      }
+    if(!ways.length)return leaveEdge();
+    const k=typeof season==='function'?season(Date.now(),37.5665-z/110950,ground)?.k:season?.k;
+    const bloom=(k==='summer'||k==='autumn')&&game.weather?.mode!=='snow';
+    if(makeEdge){
+      lastFieldX=x;lastFieldZ=z;
+      fieldEdge??=makeEdge(game.THREE,scene);
+      return fieldEdge.visit({x,z,ways,collider,blocked:atFieldBoundary,bloom,game});
+    }
+    if(fieldJob||now<retryEdge)return;
+    fieldJob=loadHeritage('north-field-edges.js').then(({edges})=>{
+      // Re-read the player's position, the available roads and snow
+      // next frame instead of planting from a stale camera sample.
+      if(signal.aborted)return;
+      makeEdge=edges;nextEdge=0;
+    }).catch(e=>{
+      leaveEdge();
+      retryEdge=performance.now()+12000;
+      if(!signal.aborted)console.warn('KP field edges',e);
+    }).finally(()=>{fieldJob=null;});
+  }
+
   // The three station parks span 360 m along the railway. Keep their
   // trunks in the walking collider until the farthest one is out of reach.
   let square,squareJob;
@@ -2663,6 +2722,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       pending = null;
       verge.release();
       relief?.dispose();
+      leaveEdge();
       river?.dispose();
       panel?.then(bitmap => bitmap?.close());
       vehicles?.dispose();
@@ -2924,6 +2984,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     update(pos, loaded, collider, treeSeason, seasonTint) {
       verge.update(pos,collider,treeSeason);
       relief?.update(pos.x,pos.z);
+      visitFields(pos,loaded,collider,treeSeason);
       if((pos.x-lastX)**2+(pos.z-lastZ)**2>90**2)primeCity(pos.x,pos.z,collider);
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();

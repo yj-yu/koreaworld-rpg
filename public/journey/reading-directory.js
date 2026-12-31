@@ -174,15 +174,53 @@ export function openReadingDirectory(options,cd) {
   if (!view) return;
   const {dialog,status,controller} = view;
   const en = !!window.__i18n?.on;
-  const bar = element('div',dialog,null,'md-bar');
+  const directory = element('div',dialog);
+  const relay = button(directory,en?'Book delivery':'책 배달',async()=>{
+    if (!dialog.open || relay.disabled) return;
+    relay.disabled = true;
+    const scroll = dialog.scrollTop;
+    const trip = new AbortController();
+    const closeTrip = () => trip.abort();
+    controller.signal.addEventListener('abort',closeTrip,{once:true});
+    const panel = element('section',dialog,null,'relay-panel');
+    panel.setAttribute('translate','no');
+    function back() {
+      controller.signal.removeEventListener('abort',closeTrip);
+      trip.abort();
+      panel.remove();
+      directory.hidden = false;
+      relay.disabled = false;
+      relay.focus({preventScroll:true});
+      dialog.scrollTop = scroll;
+    }
+    directory.hidden = true;
+    const loading = element('p',panel,tr('등록 자료 불러오는 중'));
+    button(panel,en?'Back to directory':'도서관 목록으로',back);
+    try {
+      const {openRelay} = await import('./library-relay/view.js');
+      if (trip.signal.aborted || !dialog.open) return;
+      await openRelay({panel,dialog,options,cd,region:province.value,signal:trip.signal,back,en});
+    } catch {
+      if (trip.signal.aborted || !dialog.open) return;
+      panel.replaceChildren(loading);
+      loading.textContent = tr('등록 자료를 불러오지 못했습니다.');
+      button(panel,en?'Back to directory':'도서관 목록으로',back);
+    }
+  });
+  relay.className = 'relay-open';
+  relay.setAttribute('aria-label',relay.textContent);
+  const style = element('link',dialog);
+  style.rel = 'stylesheet';
+  style.href = new URL('./library-relay/relay.css',import.meta.url).href;
+  const bar = element('div',directory,null,'md-bar');
   const province = select(bar,libraryAreas.map(([name,label])=>[name,en?label:name]));
   province.setAttribute('aria-label',tr('모든 지역'));
   province.value = initialArea(options,cd?.core?.cityAt);
   element('small',bar,'data.go.kr 15013109');
-  element('small',dialog,en
+  element('small',directory,en
     ? 'Counts are from the date shown. Current availability and opening hours are unknown.'
     : '열람석과 장서 수는 표시된 기준일의 등록 자료입니다. 현재 빈자리와 대출, 개방 여부는 알 수 없습니다.');
-  const root = element('div',dialog);
+  const root = element('div',directory);
   const load = provinceLoader(controller.signal,libraryFile,libraryAreas);
   let dispose;
   controller.signal.addEventListener('abort',()=>{ province.onchange = null; dispose?.(); },{once:true});
@@ -202,7 +240,7 @@ export function openReadingDirectory(options,cd) {
       if (!dialog.open) return;
       root.replaceChildren();
       status.textContent = tr('등록 자료를 불러오지 못했습니다.');
-      button(root,tr('다시 시도'),change);
+      button(root,tr('다시 시도'),change).className = 'reading-retry';
     });
   }
   province.onchange = change;

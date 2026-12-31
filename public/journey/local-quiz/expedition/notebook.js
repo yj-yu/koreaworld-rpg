@@ -1,0 +1,289 @@
+import {load, provinces} from '../load.js';
+import {townName} from '../towns.js';
+import {chapters} from './chapters.js';
+import {dayInKorea, indexPlaces, plan, prepare, restoreStops, subjects} from './itinerary.js';
+import {startSession} from './session.js';
+import {journal, stats} from './journal.js';
+import {missions, progress, assignment, retryRoute} from './campaign.js';
+import {createPlanner, editTrip} from './planner.js';
+import {playTrip} from './play.js';
+
+function deviceStorage() {
+  try { return globalThis.localStorage; } catch { return null; }
+}
+
+// Only read a province after the player chooses it. If a second pack is
+// unavailable, its absence must not change a previously started route.
+export async function loadRegion(id, signal, extra = true, fetchRows = load) {
+  const primary = fetchRows(id, {signal});
+  const supplement = extra ? fetchRows(id, {signal, extra: true}).catch(() => null) : null;
+  const [base, more] = await Promise.all([primary, supplement]);
+  signal.throwIfAborted();
+  const rows = more ? base.concat(more) : base;
+  return {rows, index: indexPlaces(rows), extra: !!more};
+}
+
+export function openExpedition(ui, storage = deviceStorage()) {
+  const {button, note, body, el, en, reset, valid, home, current, signal} = ui;
+  const log = journal(storage);
+  const t = (ko, english) => en ? english : ko;
+  const subject = kind => subjects[kind][en ? 1 : 0];
+  const regionName = id => {
+    const p = provinces.find(p => p.id === id);
+    return p && (en ? p.en : p.ko);
+  };
+  const now = () => Date.now();
+  let serial = 0;
+  // The notebook can outlive many region and map views. Keep one close
+  // listener and cancel work owned by the screen being replaced.
+  let currentView;
+  signal.addEventListener('abort', () => currentView?.abort(), {once:true});
+  function screen(title) {
+    currentView?.abort();
+    currentView = new AbortController();
+    if (signal.aborted) currentView.abort();
+    const viewSignal = currentView.signal;
+    const token = reset();
+    const heading = el('h2', title, 'margin:12px 0;font-size:20px;line-height:1.4');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    const active = () => valid(token) && !viewSignal.aborted;
+    const act = (label, fn, primary = false, parent = body) =>
+      button(label, () => { if (active()) return fn(); }, parent, primary);
+    return {active, act, signal: viewSignal};
+  }
+  const back = t('‹ 탐방 수첩', '‹ Expedition journal');
+  const offline = t('이 창을 닫으면 새 기록이 사라질 수 있어요.', 'New progress may be lost when this window closes.');
+  function reminder() {
+    if (!log.persistent) note(offline);
+  }
+
+  function indexPage() {
+    const {act} = screen(t('전국 탐방 수첩', 'Field expeditions'));
+    note(t('실제 지역 자료를 읽고 가상의 현장 과제를 해결해 보세요.',
+      'Use local records to solve simulated field assignments.'));
+    reminder();
+    const overall = stats(log.stamps);
+    if (log.active) {
+      const city = JSON.parse(log.active.keys[0])[0];
+      act(t('이어서 탐방', 'Resume trip') + ' / ' + townName(city, en),
+        () => visit(log.active.region, null, log.active), true);
+    }
+    if (overall.visits) act(t('나의 기록', 'My record') + ' / ' +
+      overall.cities + t('개 시군', ' districts'), records);
+    const nearby = current && provinces.find(p => current.startsWith(p.ko + ' '));
+    if (nearby) act(t('여기서 시작', 'Start here') + ' / ' + townName(current, en),
+      () => visit(nearby.id, current), !log.active);
+    const grid = el('div', '', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px');
+    for (const p of provinces) {
+      const done = stats(log.stamps.filter(s => s.region === p.id)).cities;
+      act(regionName(p.id) + (done ? '  ✓ ' + done : ''), () => visit(p.id), false, grid);
+    }
+    act(t('‹ 우리 고장 퀴즈', '‹ Local quiz'), home);
+  }
+
+  function records() {
+    const {act, active, signal: recordSignal} = screen(t('나의 기록', 'My record'));
+    const summary = stats(log.stamps);
+    note(t('완주한 과제', 'Completed activities') + ' ' + summary.visits +
+      ' / ' + t('만점', 'Perfect') + ' ' + summary.perfect);
+    note(t('이 기기에서 장소별 최고 기록과 마지막 탐방일을 보관해요.',
+      'Best scores and last visit dates are kept on this device.'));
+    act(back, indexPage);
+    for (const p of provinces) {
+      const done = log.stamps.filter(s => s.region === p.id);
+      if (!done.length) continue;
+      const heading = el('details', '', 'margin:10px 0;padding:8px;border:1px solid #44716f;border-radius:10px');
+      const label = regionName(p.id) + ' / ' + done.length;
+      el('summary', label, 'cursor:pointer;line-height:44px', heading);
+      heading.addEventListener('toggle', () => {
+        if (!heading.open || heading.childElementCount > 1) return;
+        const locations = new Map();
+        for (const item of done.sort((a,b) => b.day.localeCompare(a.day))) {
+          const name = townName(item.cityId, en);
+          const caption = title => name + ' / ' + title + '  ' + item.correct + '/' + item.total + '  ' + item.day;
+          const row = act(caption(subject(item.kind)), () => visit(p.id, item.cityId, null, item.key), false, heading);
+          if (JSON.parse(item.key).length === 3) locations.set(item.key, {caption, row});
+        }
+        // Titles are translated from the current source pack, never a
+        // string from untrusted storage. Offline records remain readable.
+        if (!locations.size || !active()) return;
+        loadRegion(p.id, recordSignal).then(({index}) => {
+          if (!active()) return;
+          for (const places of index.values()) {
+            for (const place of places) {
+              const match = locations.get(place.key);
+              if (match && place.row) match.row.textContent = match.caption(place.row[en ? 3 : 2]);
+            }
+          }
+        }).catch(() => {});
+      });
+    }
+  }
+
+  async function visit(region, selected, saved = null, replay = null) {
+    const {active, act, signal: viewSignal} = screen(regionName(region));
+    act(back, indexPage);
+    const status = note(t('탐방 자료를 불러오는 중', 'Loading field notes'));
+    status.setAttribute('role', 'status');
+    let data;
+    try {
+      data = await loadRegion(region, viewSignal, saved?.extra ?? true);
+      if (!active()) return;
+      if (saved?.extra && !data.extra) throw Error('Supplement missing');
+    } catch {
+      if (!active()) return;
+      status.textContent = t('자료를 불러오지 못했어요.', 'Field notes unavailable.');
+      act(t('다시 시도', 'Retry'), () => visit(region, selected, saved, replay), true);
+      return;
+    }
+    const {index, rows, extra} = data;
+    const attempted = new Set(log.stamps.map(s => s.key));
+    const cities = [...index.keys()].sort((a,b) => townName(a,en).localeCompare(townName(b,en), en?'en':'ko'));
+    const regionTitle = regionName(region);
+    const overview = () => {
+      for (const entry of log.stamps) attempted.add(entry.key);
+      const {act} = screen(regionTitle);
+      act(back, indexPage);
+      if (!extra) note(t('기본 자료로만 탐방해요.', 'Only the core records are available.'));
+      act(t('오늘의 세 곳', 'Three stops today'), () => choose({daily:true}), true);
+      act(t('지역 도전장', 'Regional challenges'), challenges);
+      act(t('직접 코스 짜기', 'Build a trip'), () => {
+        const seed = seedFor();
+        const planner = createPlanner({index, builders: chapters, rows, seed, en, attempted});
+        editTrip({screen, ui, overview, planner, preview, seed});
+      });
+      const retrySeed = seedFor();
+      const route = retryRoute(index, chapters, rows, retrySeed, en, log.stamps);
+      if (route.length) act(t('아쉬웠던 장소 다시 도전', 'Retry difficult stops'),
+        () => preview(route, retrySeed, overview));
+      act(t('주제로 탐방', 'Browse by theme'), themes);
+      note(t('시군을 골라 한 곳부터 시작하세요.', 'Pick a district for a single stop.'));
+      const grid = el('div', '', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px');
+      for (const city of cities) {
+        const visited = index.get(city).some(p => attempted.has(p.key));
+        act((visited ? '✓ ' : '') + townName(city,en), () => district(city), false, grid);
+      }
+    };
+    const seedFor = () => region + '/' + now() + '/' + (++serial);
+    function district(cityId) {
+      const {act} = screen(townName(cityId,en));
+      act('‹ ' + regionTitle, overview);
+      const seed = seedFor();
+      const choices = [];
+      for (const p of index.get(cityId)) {
+        const stop = prepare(p, chapters, rows, seed, en);
+        if (stop) choices.push(stop);
+      }
+      if (choices.length >= 2)
+        act(t('동네 한 바퀴', 'District circuit'), () => choose({cityId}), true);
+      if (!choices.length) note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
+      for (const stop of choices) {
+        const label = stop.row ? stop.row[en?3:2] : subject(stop.kind);
+        act((attempted.has(stop.key) ? '✓ ' : '') + label + ' / ' + stop.cards.length,
+          () => preview([stop], seed, () => district(cityId)));
+      }
+    }
+    function challenges() {
+      const {act} = screen(t('지역 도전장', 'Regional challenges'));
+      act('‹ ' + regionTitle, overview);
+      note(t('이 권역의 주제마다 한 곳에서 3분의 2 이상 맞히세요. 이전 최고 기록도 인정해요.',
+        'Score at least two thirds at one stop per theme in this region. Personal bests count.'));
+      let available = 0;
+      for (const mission of missions) {
+        const {done, missing} = progress(mission, log.stamps, region);
+        const seed = seedFor();
+        const route = assignment(missing.length ? missing : mission.kinds, index, chapters, rows, seed, en, log.stamps);
+        if (!route.length) continue;
+        available++;
+        const title = mission.title[en ? 1 : 0];
+        act((missing.length ? '' : '✓ ') + title + '  ' + done + '/' + mission.kinds.length, () => {
+          const {act} = screen(title);
+          act(t('‹ 지역 도전장', '‹ Regional challenges'), challenges);
+          note(mission.story[en ? 1 : 0]);
+          for (const kind of mission.kinds) {
+            note((missing.includes(kind) ? '○ ' : '✓ ') + subject(kind));
+          }
+          const start = missing.length ? t('남은 과제 풀기', 'Play remaining tasks') : t('완주 코스 다시 하기', 'Replay completed route');
+          act(start, () => preview(route, seed, challenges), true);
+        });
+      }
+      if (!available) note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
+    }
+    function themes() {
+      const {act} = screen(t('주제로 탐방', 'Browse by theme'));
+      act('‹ ' + regionTitle, overview);
+      for (const kind of Object.keys(subjects)) {
+        const seed = seedFor();
+        const route = plan(index, chapters, rows, {seed, en, kind, avoid: attempted});
+        if (route.length) act(subject(kind) + ' / ' + route.length, () => preview(route, seed, themes));
+      }
+    }
+    function choose({cityId, daily}) {
+      const seed = daily ? region + '/' + dayInKorea() : seedFor();
+      const stops = plan(index, chapters, rows, {seed, en, cityId, avoid: daily ? new Set() : attempted});
+      preview(stops, seed, cityId ? () => district(cityId) : overview);
+    }
+    function preview(stops, seed, change) {
+      const {act} = screen(t('탐방 계획', 'Itinerary'));
+      act(t('‹ 다시 고르기', '‹ Change trip'), change);
+      if (!stops.length) {
+        note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
+        return;
+      }
+      for (const [i, stop] of stops.entries()) {
+        const label = stop.row ? stop.row[en?3:2] : subject(stop.kind);
+        note((i+1) + '. ' + townName(stop.cityId,en) + ' / ' + label);
+      }
+      note(t('일정과 인원은 연습용 설정입니다. 실제 이용 조건은 현장에서 확인하세요.',
+        'Schedules and group sizes are simulated. Check actual conditions with the venue.'));
+      if (log.active) note(t('시작하면 진행 중인 탐방을 교체합니다. 완료한 기록은 남아요.',
+        'Starting replaces the unfinished trip. Completed records stay.'));
+      reminder();
+      const count = stops.reduce((n, stop) => n + stop.cards.length, 0);
+      act(t('탐방 시작', 'Start trip') + ' / ' + count, () => launch(stops, seed), true);
+    }
+    function launch(stops, seed, state = null) {
+      // Guard against changed source numbers as well as changed card counts.
+      const revision = signature(stops);
+      if (state && state.revision !== revision) throw Error('Updated trip');
+      const session = startSession(stops, state);
+      const meta = {seed, region, en, extra, revision, time: state?.time ?? now()};
+      if (!state) log.resume(meta, session);
+      playTrip({screen, session, log, meta, ui, indexPage, overview, subject, reminder, now});
+    }
+
+    if (replay) {
+      const seed = seedFor();
+      const stops = restoreStops([replay], index, chapters, rows, seed, en);
+      if (stops) preview(stops, seed, records);
+      else {
+        status.textContent = t('이 장소의 자료가 지금은 없어요.', 'This record is currently unavailable.');
+        act(t('‹ 나의 기록', '‹ My record'), records);
+      }
+      return;
+    }
+    if (saved) {
+      const stops = restoreStops(saved.keys, index, chapters, rows, saved.seed, en);
+      if (stops && saved.en === en) {
+        try { launch(stops, saved.seed, saved); return; }
+        catch { /* Preserve the old bookmark until the player decides. */ }
+      }
+      status.textContent = saved.en === en
+        ? t('자료가 바뀌어 이어갈 수 없어요.', 'The source records changed. This trip cannot resume.')
+        : t('시작할 때 사용한 언어로 바꾸면 이어갈 수 있어요.', 'Switch back to the original language to resume.');
+      act(t('진행 중인 탐방 지우기', 'Discard unfinished trip'), () => { log.discard(); indexPage(); });
+    } else if (selected && index.has(selected)) district(selected);
+    else overview();
+  }
+  indexPage();
+}
+
+// A short content change detector. Stored answers can only resume against
+// the same prompts, values and choice order. It confers no game rewards.
+export function signature(stops) {
+  let result = 0;
+  for (const ch of JSON.stringify(stops.map(s => s.cards)))
+    result = (Math.imul(result, 31) + ch.codePointAt(0)) >>> 0;
+  return 'v1-' + result.toString(36);
+}

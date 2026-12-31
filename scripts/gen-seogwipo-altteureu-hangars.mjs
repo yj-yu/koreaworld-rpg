@@ -12,12 +12,13 @@ const conc = 0x8d897f, stain = 0x6b675f, soil = 0x655a4b, turf = 0x787153, basal
 const mix = (a, c, t) => a + (c - a) * t, m3 = (p, q, t) => p.map((v, i) => mix(v, q[i], t));
 
 // One shelter: a low flat arch lofted from the wide mouth to the narrow tail.
-function shelter(cx, cz, g, turn, { n = 30, seed = 1, front = true } = {}) {
+function shelter(cx, cz, g, turn, { n = 30, seed = 1, front = true, floor = .024 } = {}) {
   const r = mulberry32(seed), c = Math.cos(turn), s = Math.sin(turn);
   const at = (x, y, z) => [cx + x * c + z * s, g + y, cz - x * s + z * c];
   const lump = Array.from({ length: 12 }, () => Array.from({ length: n + 1 }, () => r() - .5));
   // station 0 = mouth (z 5.25), 1 = tail (z -5.25): half width and height of the outside, then the inside
-  const arc = (W, H, i, sq) => { const a = Math.PI * i / n, C = Math.cos(a), S = Math.sin(a); return [-W * Math.sign(C) * Math.abs(C) ** (2 / sq), H * S ** (2 / sq)]; };
+  // End both feet below ground, even when sin(pi) rounds above zero.
+  const arc = (W, H, i, sq) => { const a = Math.PI * i / n, C = Math.cos(a), S = i === n ? 0 : Math.sin(a); return [-W * Math.sign(C) * Math.abs(C) ** (2 / sq), H * S ** (2 / sq)]; };
   const outer = (t, i) => { const [x, y] = arc(mix(10, 5.4, t ** 1.25), mix(4, 2.05, t ** 1.4), i, 2.35), k = lump[Math.round(t * 7)][i]; return at(x * (1 + k * .012), y > 0 ? y * (1 + k * .035) : -1.6, mix(5.25, -5.25, t)); };
   const inner = (t, i) => { const [x, y] = arc(mix(9.15, 4.6, t ** 1.25), mix(3.18, 1.35, t ** 1.4), i, 2.5); return at(x, y > 0 ? y : -.2, mix(5.25, -4.6, t)); };
   const T = 7, tint = (base, k) => shade(base, .9 + r() * .2 + k);
@@ -40,9 +41,10 @@ function shelter(cx, cz, g, turn, { n = 30, seed = 1, front = true } = {}) {
     const p = outer(0, i), q = outer(0, i + 1), e = outer(.09, i), f = outer(.09, i + 1), up = v => [v[0], v[1] + .1, v[2]], d = .1 + r() * .22;
     addQuad(b, up(p), up(q), up(f), up(e), tint(turf, .02)); for (let h = 0; h < 3; h++) { const u0 = h / 3, u1 = (h + 1) / 3, P = m3(up(p), up(q), u0), Q = m3(up(p), up(q), u1), l = v => { const e0 = .1 + r() * d; return [v[0], v[1] - e0, v[2] + .03]; }; addQuad(b, l(P), l(Q), Q, P, tint(h % 2 ? soil : turf, -.06)); }
   }
-  // earth floor, worn ramp and banked soil at both flanks
-  addQuad(b, at(-9.3, .1, 5.3), at(9.3, .1, 5.3), at(4.8, .1, -4.7), at(-4.8, .1, -4.7), shade(soil, .72));
-  addQuad(b, at(-9, -.7, 10), at(9, -.7, 10), at(9.3, .1, 5.3), at(-9.3, .1, 5.3), shade(soil, .95));
+  // Keep the floor just above the decimetre pads drawn in jeju-ground.js.
+  // The western arch starts 5 cm below its pad.
+  addQuad(b, at(-9.3, floor, 5.3), at(9.3, floor, 5.3), at(4.8, floor, -4.7), at(-4.8, floor, -4.7), shade(soil, .72));
+  addQuad(b, at(-9, -.7, 10), at(9, -.7, 10), at(9.3, floor, 5.3), at(-9.3, floor, 5.3), shade(soil, .95));
   for (const k of BOTH) for (let i = 0; i < 6; i++) {
     const t0 = i / 6, t1 = (i + 1) / 6, w0 = mix(10, 5.4, t0 ** 1.25), w1 = mix(10, 5.4, t1 ** 1.25), z0 = mix(5.1, -5.6, t0), z1 = mix(5.1, -5.6, t1), h0 = i ? 1.5 : 1.1, h1 = 1.5;
     const q = [at(k * (w0 + 2.4), -1.2, z0), at(k * (w1 + 2.4), -1.2, z1), at(k * (w1 - .55), h1, z1), at(k * (w0 - .55), h0, z0)];
@@ -55,7 +57,7 @@ function shelter(cx, cz, g, turn, { n = 30, seed = 1, front = true } = {}) {
   if (front) for (let i = 0; i < 7; i++) { const x = (r() - .5) * 17, w = .16 + r() * .28; const p = at(x, .02, 6 + r() * 2.4); addBlob(b, { x: p[0], y: p[1] - .1, z: p[2], rx: w * 1.3, ry: w, rz: w, sub: 0, hex: basalt, jit: .3, seed: seed * 31 + i }); }
 }
 shelter(0, 0, G, 0, { seed: 3 });
-shelter(-92, 20, G - 2.15, .5, { seed: 8, n: 22, front: false });
+shelter(-92, 20, G - 2.15, .5, { seed: 8, n: 22, front: false, floor: .074 });
 shelter(80, 62, G - 2.1, -.45, { seed: 5, n: 22, front: false });
 
 // Dry-laid basalt field walls on either side of the path to the mouth.

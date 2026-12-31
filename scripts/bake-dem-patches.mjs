@@ -7,30 +7,32 @@
 //   런타임은 DEM 표본이 없는 칸에서만 이 조각을 씀(가장자리 FEATHER m 는 개요로 녹임).
 // 형식(작은 끝): 'DEMP' u32, 판 u16, 개수 u16, 조각마다 x0 f32, z0 f32 (세계 좌표, 격자 첫 점), n u16, cell u16, 이름 길이 u8 + UTF-8 이름, 높이 n*n int16 (0.1 m)
 // 지형 데이터: Mapzen/Tilezen terrain tiles on AWS Open Data (SRTM, GMTED 등 공개 자료 합성; LICENSE, docs/ASSETS.md), 게임이 런타임에 읽는 것과 같음
-// 사용: node scripts/bake-dem-patches.mjs [--check] [--cache DIR] [--chogang | --yeongju]
+// 사용: node scripts/bake-dem-patches.mjs [--check] [--cache DIR] [--chogang | --yeongju | --slopes]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-import { YEONGJU_DEM } from '../public/app-ext/korea-stream.js';
+import { YEONGJU_DEM, SLOPE_DEM } from '../public/app-ext/korea-stream.js';
 import { regionalViews } from './viewpoint-peaks.mjs';
 
 const root = new URL('../', import.meta.url);
 const { VIEW_DATA } = await import(new URL('public/journey/view-data.js', root).href);
 const { VIEW_TOP } = await import(new URL('public/journey/view-top.js', root).href);
 const { encodeDemPatches, decodeDemPatches, PATCH_R, PATCH_CELL } = await import(new URL('src/dem-patches.js', root).href);
-const { fillPits } = await import(new URL('src/korea-stream.js', root).href);
+const { fillPits, createKoreaStreamer } = await import(new URL('src/korea-stream.js', root).href);
 // Optional, downloaded only on the Chogangcheon bend. Both sides of
 // the channel fit inside 450 m, plus the usual 300 m of feathering.
 const bend = process.argv.includes('--chogang');
 const yeongju = process.argv.includes('--yeongju');
-if (bend && yeongju) throw Error('Choose either --chogang or --yeongju');
+const slopes = process.argv.includes('--slopes');
+if ([bend, yeongju, slopes].filter(Boolean).length > 1) throw Error('Choose one of --chogang, --yeongju or --slopes');
 const OUT = new URL(bend ? 'public/data/chogang.bin' : 'public/data/dem-patches.bin', root);
 const URL0 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const argi = process.argv.indexOf('--cache'), CACHE = argi > 0 ? process.argv[argi + 1] : path.join(tmpdir(), 'viewpoint-dem-cache');
 mkdirSync(CACHE, { recursive: true });
-const M = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
+const manifest = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8'));
+const M = manifest.origin;
 const toXZ = (la, lo) => [(lo - M.lon) * M.kx, -(la - M.lat) * M.kz], toLL = (x, z) => [M.lat - z / M.kz, M.lon + x / M.kx];
 const l2x = (lo, z) => (lo + 180) / 360 * (1 << z), l2y = (la, z) => { const r = la * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * (1 << z); };
 const tiles = new Map();
@@ -76,9 +78,36 @@ function save(OUT, patches) {
     console.log(`${path.basename(OUT.pathname)} OK (${decodeDemPatches(buf).length} patches, ${now.length} bytes)`);
   } else { writeFileSync(OUT, Buffer.from(buf)); console.log(`wrote public/data/${path.basename(OUT.pathname)}: ${patches.length} patches, ${buf.byteLength} bytes`); }
 }
-if (yeongju) {
+// The first view skips the road pack. Bake just the graded cells around
+// the museum gate with the usual offline terrain and the new raw patch.
+// Never use an older copy of the file or depend on which network replies.
+async function drive(file, raw) {
+  const { decodeTerrainTile } = await import('../src/chunk-decode.js');
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async name => {
+    if (/^https?:/.test(name)) return new Response(null, { status: 404 });
+    if (name === file) return new Response(encodeDemPatches([raw]));
+    const url = new URL('public/' + name, root);
+    return existsSync(url) ? new Response(readFileSync(url)) : new Response(null, { status: 404 });
+  };
+  try {
+    const kr = createKoreaStreamer({ manifest, assetUrl: s => s });
+    await kr.readyP;
+    const t = decodeTerrainTile(await kr.buildTerrain(122, -6), true);
+    if (kr.demMissed(122, -6)) throw Error('Incomplete museum terrain');
+    const x0 = 122750, z0 = -5180, n = 9, cell = 10, h = new Int16Array(n * n);
+    const start = (z0 - t.z0) / cell * t.n + (x0 - t.x0) / cell;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = Math.round(t.heights[start + j * t.n + i] * 10);
+    return { name: '문학관 진입로', x0, z0, n, cell, h };
+  } finally { globalThis.fetch = fetch; }
+}
+if (yeongju || slopes) {
   // Same 10 m lattice as buildTerrain, including the slopes under the houses.
-  for (const [file, name, x, z, radius] of YEONGJU_DEM) save(new URL('public/' + file, root), [await sample(name, x, z, radius, 10)]);
+  for (const [file, name, x, z, radius] of (yeongju ? YEONGJU_DEM : SLOPE_DEM)) {
+    const patches = [await sample(name, x, z, radius, 10)];
+    if (file === 'data/slopes-hyoseok.bin') patches.push(await drive(file, patches[0]));
+    save(new URL('public/' + file, root), patches);
+  }
 } else {
   const spots = bend ? [['월류봉 초강천', 36.2336087, 127.8910359]] : VIEW_DATA.views.map(([name, , la, lo]) => {
     const summit = VIEW_TOP[name];

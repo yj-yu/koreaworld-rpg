@@ -1915,7 +1915,10 @@ export function* landmarkSteps({
     const X = pts.map(p => p[0]), Z = pts.map(p => p[1]);
     return [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)];
   };
-  function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false) {
+  function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false, contact) {
+    // Publish the exact height only for continuous earth slopes. A
+    // higher platform, a stairstep or a bridge must not inherit this hint.
+    if (contact) contact.bankY = -Infinity;
     let best = khs?.platformAt(x,z,curY+step) ?? -Infinity;
     const platE = platforms.get(cell(x) * 65536 + cell(z));
     if (!platE) return best;
@@ -1955,7 +1958,12 @@ export function* landmarkSteps({
           if (s[5]) rise = s[5] * Math.floor(rise / s[5]);
           y = (e.water ? e.nearGroup.position.y : e.y) + s[0] + rise;
         } else y = (e.water ? e.nearGroup.position.y : e.y) + h;
-        if (y <= curY + step && y > best) best = y;
+        // Solid earth replaces the coarse terrain, even when a visitor
+        // spawns on a bank higher than a step. Decks still have a path below.
+        if (y > best && (y <= curY + step || e.groundFill)) {
+          best = y;
+          if (contact) contact.bankY = e.groundFill && s && !s[5] && (s[1] || s[3]) ? y : -Infinity;
+        }
       }
     }
     return best;

@@ -537,6 +537,14 @@ Find **Jangchon Health Complex**. Each roundel on the south face holds one sylla
 
 [The map and photographs](NORTH_PHOTOS.md#jangchonwon) give the building outline, open court, two distinct water lines and surrounding path. Two offset ellipses approximate the walls. The height, lettering, southeast passage, orientation of the wall and slide and positions of the parasols are estimates. The court is open to walkers. Both pools stop foot traffic at the rim. Swimming, climbing and indoor services are outside this exterior model.
 
+### 논밭 옆 표주와 코스모스 / Roadside markers and cosmos
+
+함흥에서 북쪽으로 가다 보면 논밭 사이로 난 길가에 검은 띠를 두른 흰 표주가 보인다. 여름과 가을에는 표주 사이에 분홍색과 자주색, 흰색 코스모스가 핀다. 꽃 사이에 마른 줄기와 강아지풀도 있다. 눈이 오거나 꽃철이 지나면 표주와 밑동의 짧은 풀만 남는다.
+
+[함흥 북쪽](https://www.openstreetmap.org/#map=17/40.002316/127.502245)과 [회령 근처](https://www.openstreetmap.org/#map=17/42.421496/129.724987)에서 볼 수 있다. 평양시 밖의 도로 가운데 실제로 농경지가 곁에 있는 구간을 골랐다. 개별 [표주와 꽃의 위치](NORTH_PHOTOS.md#rural-verges)는 추정했다.
+
+Look for white posts with a black stripe where the road passes a field north of Hamhung or outside Hoeryong. In summer and autumn, pink, crimson and white cosmos grow in uneven groups among foxtails. Short dry grass remains around the posts during snow and outside the flowering season. The markers and flowers are estimates based on rural roads outside Pyongyang.
+
 ### 장천리 농장마을 / Jangchon-ri Farm Village
 
 지도에서 **장천리 농장마을**을 고르면 평양 사동구역의 주택가에 도착한다. 길 서쪽으로 푸른 기와를 얹은 단층집이 세 줄로 서 있다. 낮은 옆문과 기둥 두 개가 받치는 현관, 줄눈을 낸 벽과 나무 창틀, 지붕 위의 흰 물통과 비스듬한 집열관이 보인다. 마을 양쪽과 남쪽 길 건너에는 주황색 지붕과 삼각 박공을 얹은 발코니가 있다.

@@ -108,6 +108,18 @@ Figure 3-9 on page 122 of the 2014 Korea Institute for Industrial Economics and 
 
 OpenStreetMap contributors supply the road and building references. Contains modified Copernicus Sentinel data (2024, 2025, 2026). The 10 m images S2A_51SYD_20241026_0_L2A, S2B_51SYD_20250429_0_L2A, S2B_51SYD_20261001_0_L2A and S2A_51SYD_20261008_1_L2A help distinguish open ground from surrounding blocks. No image pixels are included.
 
+<a id="rural-verges"></a>
+
+### 논밭 옆 표주와 코스모스 / Roadside markers and cosmos
+
+[함흥에서 부전군으로 올라가는 길](https://theramblingwombat.com/2020/09/07/a-drive-through-pujon-county-north-korea-part-a/)의 사진에서 길과 밭 사이 흰 표주의 검은 띠, 성천강 쪽에 핀 꽃, 가로수 사이의 빈 곳을 살폈다. 함흥에서 돌아오며 찍은 [논과 꽃길](https://www.flickr.com/photos/toonsarah/49069692788/), [흰 꽃과 봉오리](https://www.flickr.com/photos/toonsarah/49069697673/), [분홍 꽃과 잎](https://www.flickr.com/photos/toonsarah/49069697003/)을 보고 꽃잎 끝의 갈라짐, 황색 꽃술과 가늘게 갈라진 잎을 만들었다. [도로변 코스모스에 대한 여행 기록](https://koryogroup.com/blog/a-pyongyang-home-companion-no-2-exploring-the-cosmos)도 참고했다.
+
+지도의 도로와 농경지 피복 자료를 함께 보고 놓을 자리를 골랐다. 표주의 크기와 간격, 꽃철, 마른 풀과 강아지풀이 섞인 모습은 추정했다. 같은 재료를 다른 지방의 들길에도 적용했다. 사진에서 모든 위치를 확인한 것은 아니다.
+
+Photographs on the drive from Hamhung towards Pujon show black bands on white roadside markers, clusters of pink and white cosmos and gaps along the Songchon River. The three photographs on the return trip show the scale of a patch against a field, the buds, divided leaves and notched petals. The model uses original geometry and colours.
+
+The road centre lines and cropland cover guide the placement. The size and spacing of markers, flowering season, seed heads and use of this pattern along other provincial roads are estimates. No individual marker or flower is a surveyed point.
+
 <a id="gyenam"></a>
 #### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
 

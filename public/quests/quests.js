@@ -781,6 +781,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
             if (cd.weekCard) { const v = cd.weekCard(); addCard(v.got, v.title, v.desc, v.btns); }
           }
           if (show('play')) {
+            addCard(false, '되감기 탐정', '동네 사람들의 하루를 되감아 잃어버린 물건의 행방을 추리하세요.', [
+              guide('수사 수첩 열기', async () => {
+                const { showNotebook } = await import('../god/rewind/notebook.js');
+                return () => showNotebook(window.__game);
+              }, '사건 수첩을 불러오지 못했습니다. 다시 시도해 주세요.'),
+            ]);
             // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
             // 야시장 밤참 길: 주말 밤 노점 4곳
             // 날씨 도장: 광역시에서 눈,비 속을 1분

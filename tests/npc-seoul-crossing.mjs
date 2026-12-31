@@ -689,6 +689,37 @@ if (plaza) {
     assert.ok(directions.has(-1) && directions.has(1),'missing opposing walkers');
   }
   assert.ok(rests && resumes,'rest then resume the park walk');
+
+  // Reuse the real citizen manager above for a regional bank. The hill is
+  // solid, the old terrain still falls away under the rising model surface.
+  const { createKoreaStreamer } = await import('../src/korea-stream.js');
+  const country = createKoreaStreamer({manifest,assetUrl:s=>s});
+  await country.readyP;
+  dems.set('122,-6',decodeTerrainTile(await country.buildTerrain(122,-6,undefined,true),true));
+  const bank = lm.get('lit-pyeongchang-leehyoseok');
+  const ca=Math.cos(bank.ry), sa=Math.sin(bank.ry);
+  const along=d=>[bank.x+ca+sa*d,bank.z+ca*d-sa];
+  const [bx,bz] = along(40);
+  st.pos.set(bx,lm.platformAt(bx,bz),bz);
+  camera.position.set(bx-4,st.pos.y+1.6,bz); camera.lookAt(st.pos); camera.updateMatrixWorld();
+  for (let i=0;i<10;i++) npc.update(1/30,st.pos,'day','rain');
+  for (const [from,to,hz] of [[43,34,15],[34,43,60]]) {
+    const [x,z]=along(from), [u,v]=along(to);
+    const a={npc:{uuid:'bank-'+hz,age:35,displayName:'빈',districtShort:npc.activeGu}, isCrowd:true,
+      arch:'kr-youth-m',x,z,vi:1,d:1,pts:[x,z,u,v],ch:{c:9},ln:0,wt:0,
+      activity:'walk',spd:2.6,spd0:2.6,hs:1,hs0:11,hM:1.7,yaw:Math.atan2(u-x,v-z),p:0,c:0x879cac,sw:.23};
+    npc.crowd.splice(0,npc.crowd.length,a);
+    npc.active.splice(0);
+    let error=0;
+    for(let f=0;f<4*hz;f++){
+      npc.update(1/hz,st.pos,'day','rain');
+      assert.ok(npc.crowd.includes(a),'bank walker stayed in view');
+      error=Math.max(error,Math.abs(a._gy-lm.platformAt(a.x,a.z)));
+      if(Math.hypot(a.x-x,a.z-z)>6)break;
+    }
+    assert.ok(Math.hypot(a.x-x,a.z-z)>5.9,'moved along the slope at '+hz+' Hz');
+    assert.ok(error<.02,'foot drift on a bank at '+hz+' Hz: '+error);
+  }
   lm.dispose(); npc.dispose(); T.dispose();
   console.log('Seoul plaza citizen contact and grade separation pass');
   process.exit(0);

@@ -16,16 +16,6 @@ This is a place to share ideas for play, not a list of assigned work. Build some
 
 ## 남의 하루로 / Through someone else's day
 
-### 되감기 탐정 / Rewind detective
-
-골목에서 자전거가 사라졌습니다. 신은 그 골목의 시간을 한 시간씩 되감아 누가 지나갔는지 보고, 한 사람을 골라 뒤를 따라가 까닭을 알아냅니다. 훔친 줄 알았는데 급한 이웃에게 빌려준 것일 수도 있습니다. 시민의 일과가 날짜와 사람으로 정해지니 단서가 꾸며 낸 글이 아니라 실제 동선이 됩니다.
-
-첫 판: 골목 하나, 사건 하나, 지나간 사람 셋. 이어 쓸 것: `public/npc/work-day.js`의 `planForDay`, `public/npc/citizen-memory.js`.
-
-A bicycle is gone from an alley. As the god you rewind that alley hour by hour, see who passed, pick one person and follow them to find out why. It may not be a theft at all, only a loan to a neighbour in a hurry. A citizen's day is fixed by date and person, so the clues are real movements instead of written text.
-
-First version: one alley, one case, three passers-by. Builds on `planForDay` in `public/npc/work-day.js` and `public/npc/citizen-memory.js`.
-
 ### 여섯 다리 건너기 / Six introductions
 
 모르는 시민 한 명이 목표로 주어집니다. 지도도 순간이동도 없이, 아는 사람에게 소개를 받아 한 다리씩 건너 그 사람을 만나야 합니다. 친한 사람일수록 더 먼 인연을 소개해 줍니다. 끝나면 나와 그 사람을 이은 길이 지도에 한 줄로 남습니다.

@@ -86,7 +86,7 @@ export function createPass({ saved, save, map, toXZ, toast, english }, onComplet
     if ((category === 'bus' || category === 'trails') && route.awards?.has(index)) {
       const stage = route.awards.get(index);
       stamp(category,stage);
-      if (category === 'trails') onComplete?.(category,stage);
+      onComplete?.(category,stage);
     }
     const en = english(), cargo = category === 'delivery' || category === 'relay';
     if (index+1 === route.stops.length) {

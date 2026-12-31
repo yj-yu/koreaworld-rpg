@@ -32,11 +32,13 @@ export function paintModules(folder,entries,kind) {
   return Array.from(found).sort();
 }
 
+export const transportModules=dir=>paintModules(dir,modules,'transport');
+
 export function transportInputs(folder) {
   const dir=join(folder,'public');
   // Keep the entry names in incomplete checkouts so adding the missing
   // painter invalidates the previous receipt, even without a north atlas.
-  const paths=modules.every(n=>existsSync(join(dir,n))) ? paintModules(dir,modules,'transport') : modules;
+  const paths=modules.every(n=>existsSync(join(dir,n))) ? transportModules(dir) : modules;
   return [...['trains','train-models','rail-kit'].map(n=>'public/props-ext/'+n+'.js'),
     ...paths.map(n=>'public/'+n),...inputs.map(n=>'public/north/'+n+'.bin')];
 }
@@ -103,7 +105,7 @@ export async function paintDocument(fill,inspect) {
 export async function paintSheets() {
   const selected=[];
   return paintDocument(add=>{
-    for (const name of paintModules(new URL('public/',root),modules,'transport'))
+    for (const name of transportModules(new URL('public/',root)))
       add(name,readFileSync(new URL('public/'+name,root)));
     for (const name of inputs) {
       const url=new URL('public/north/'+name+'.bin',root);

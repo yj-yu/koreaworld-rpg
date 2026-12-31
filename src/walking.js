@@ -10,7 +10,7 @@ export function createWalking(
   [heightAt, surfaceAt, clampW, getPerson, toLL, toast, onVista],
   { t: T, lsK: LSK },
 ) {
-  const P = st.pos;
+  const P = st.pos, footing = { bankY: -Infinity };
   let coyoteT = 0;
   let roofStamps = null, hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0, nightStamps = null, roofRecs = null, roofTitles = null;
   const stores = {};
@@ -125,7 +125,7 @@ export function createWalking(
       coll.push(P, radius, P.y + .5);
     }
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);
-    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + .5 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
+    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2, footing)), roof = P.y > terrain + .5 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
     const rawG = floor ?? Mx(roof, deck), g = Number.isFinite(rawG) ? rawG : P.y, wasAir = !st.onGround;
     coyoteT = st.onGround ? .12 : Mx(0, coyoteT - dt);
     if (floor==null && keys.has('Space') && (st.onGround || coyoteT > 0)) {
@@ -135,7 +135,10 @@ export function createWalking(
     const pY = P.y; st.vy -= 20 * dt; P.y += st.vy * dt;
     if (st.vy > 0) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
     // Keep a grounded walker on a descending stair. Never pull a jump or a drop down to the deck.
-    const stepDown = mv && st.onGround && st.vy <= 0 && g === deck && g > terrain && pY - g <= .20;
+    // The steepest museum bank falls 1.872 m per metre of run. Bound
+    // the extra reach by actual travel and a 50 ms boosted sprint (estimated).
+    const stepDown = mv && st.onGround && st.vy <= 0 && g === deck && g > terrain &&
+      (pY - g <= .20 || g === footing.bankY && pY - g <= Mn(.65, 1.88 * Mh(P.x - oldX, P.z - oldZ)));
     if (P.y <= g || stepDown) {
       P.y = g; st.vy = 0; st.onGround = true; coyoteT = .12;
       if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain);

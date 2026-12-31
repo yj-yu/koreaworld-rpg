@@ -19,13 +19,12 @@ export async function extend(key,signal,id) {
   if (key !== 'bus' || (id && !id.startsWith('transit-extra-rail-'))) {
     return mod.extraRoutes(key,{id,signal});
   }
-  const [routes, {railRelays}] = await Promise.all([
-    mod.extraRoutes(key,{signal}),
+  const [pack, {relayRoutes}] = await Promise.all([
+    mod.busPack(signal),
     import('./rail-relay.js')
   ]);
   signal?.throwIfAborted();
-  const relays = railRelays(routes,id);
-  return id ? relays : routes.concat(relays);
+  return relayRoutes(pack,id);
 }
 
 // Time out only the child.
