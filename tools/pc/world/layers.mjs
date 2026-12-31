@@ -11,11 +11,12 @@ import { armJoints,stanceJoints,gestureBlock } from './social-motion.mjs';
 import { handsetTable } from './handset.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
+import { toUE } from '../ue-mesh.mjs';
 import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
-  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576});
+  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -123,6 +124,28 @@ export function skyBlock(frame) {
   return bytes;
 }
 
+// ATM2 preserves the 40 byte ATM1 prefix and adds the original packed
+// road samples. Never replace a usable weather packet with a partial row.
+export function pavementBlock(frame,sky) {
+  if (!sky || !frame.atmosphere?.pavement || frame.player.inside || frame.player.mode==='fly') return;
+  const {centre,cells}=frame.atmosphere.pavement;
+  if (!Array.isArray(centre) || centre.length!==3 || !centre.every(Number.isFinite) ||
+      !Array.isArray(cells) || cells.length!==64) return;
+  const origin=toUE(...centre), pos=toUE(...frame.player.position);
+  const bytes=Buffer.alloc(180);
+  sky.copy(bytes);
+  for (let k=0;k<3;++k) {
+    const v=Math.fround(origin[k]);
+    if (!Number.isFinite(v) || Math.abs(v-Math.fround(pos[k]))>(k===2 ? 800 : 3200)) return;
+    bytes.writeFloatLE(v,40+4*k);
+  }
+  for (let k=0;k<64;++k) {
+    if (!Number.isInteger(cells[k]) || cells[k]<0 || cells[k]>2047) return;
+    bytes.writeUInt16LE(cells[k],52+2*k);
+  }
+  return bytes;
+}
+
 // FLT1, 64 bytes, sixteen little-endian f32, sent only while the suit is flown.
 // Angles in rad, lengths in m, speeds in m/s. East, up, south like the frame.
 //  0 bank (right shoulder down is positive, -1.2 to 1.2)
@@ -192,7 +215,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0,bank,rigs;
   async function prepare(shared) {
-    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
+    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
       const data=shared??await crowdTables(session,social);
@@ -278,7 +301,12 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks));
     if (advertised&capabilities.flight) blocks.FLT1=flightBlock(frame);
     if (advertised&capabilities.pose) blocks.PSE1=poseBlock(frame);
-    if (advertised&capabilities.atmosphere) blocks.ATM1=skyBlock(frame);
+    if (advertised&capabilities.atmosphere) {
+      const sky=skyBlock(frame);
+      const local=(advertised&capabilities.pavement) && pavementBlock(frame,sky);
+      if (local) blocks.ATM2=local;
+      else blocks.ATM1=sky;
+    }
     if ((advertised&capabilities.scene) && !frame.player.inside) blocks.SCN1=frame.scene;
     if ((advertised&capabilities.transport) && !frame.player.inside && !blocks.SCN1) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;

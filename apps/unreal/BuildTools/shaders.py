@@ -30,9 +30,10 @@ EXTRA = {
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
     "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
     "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
-    "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float"},
+    "Pavement sample": {"Centre":"float3", "Enabled":"float"},
+    "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float", "LocalSnow":"float3"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
-    "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
+    "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")} | {"LocalSnow":"float3"},
     "Street light pools": {"Paint": "float3", "HighDetail": "float"},
     "Lens": {"LensR": "float", "LensG": "float", "LensB": "float", "VertexLight": "float"},
     "District stone": {"Paint": "float3"},
@@ -70,7 +71,9 @@ def expressions(header=HEADER):
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
         output = "SV_Position" if name == "Weather motion" or name in VERTEX else "SV_Target"
+        resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
         yield name, f"""
+{resources}
 {ret} Expression({params})
 {{
 {body}

@@ -126,6 +126,12 @@ export function worldFrame(g = globalThis.__game) {
       film:weather.groundWet, falling:weather.snow, frost:weather.frost, flash:weather.flash,
       dust:weather.dust, yellow:weather.dustY ? 1 : 0
     };
+    // The winter plugin swaps in a full 8 by 8 grid after its last
+    // row. Keep its centre on the same side of a tile rebase as Player.
+    const grid=!inside && !secondary && st.mode!=='fly' && g.streamer?.frostGrid;
+    if (grid instanceof Float32Array && grid.length===68 && grid[3]===1 &&
+        Math.abs(grid[0]-pos.x)<=32 && Math.abs(grid[2]-pos.z)<=32 && Math.abs(grid[1]-pos.y)<=8)
+      atmosphere.pavement={centre:point(grid[0],grid[1],grid[2]),cells:Array.from(grid.subarray(4))};
   }
   const eye = camera.position, q = camera.quaternion;
   const yaw = st.mode === 'drive' ? st.car.yaw : st.yaw;

@@ -10,7 +10,8 @@ import * as THREE from '../../../src/three-ns.js';
 import { createWeatherSystem } from '../../../src/weather.js';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,skyBlock,withLayers,capabilities } from './layers.mjs';
+import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities } from './layers.mjs';
+import { pavement } from '../../../public/winter/pavement.js';
 import { compile } from '../../../scripts/lib/cxx.mjs';
 
 globalThis.document={createElement:()=>({getContext:()=>({
@@ -94,6 +95,49 @@ try {
   assert.ok(rates.Drizzle[0]<rates.Rain[0] && rates.Rain[0]<rates.Storm[0]);
   assert.ok(rates.Storm[1]>rates.Drizzle[1] && rates.Snow[1]<rates.Blizzard[1]);
   console.log('Source density and light',rates);
+  // Exercise the browser's real generator. A half-loaded update must
+  // not smear a new centre across a previous set of complete rows.
+  const site={...game,streamer:{frostGrid:new Float32Array(68)},surfaceAt:()=>point.y};
+  const field=pavement({g:site,p:point,cover:1,at(x,y,z){
+    const i=(x+7)/2+8*(z-993)/2;
+    return {snow:(i%32)/31,wet:((i*5+3)%32)/31,ice:i>=32};
+  }});
+  field.update(.01);
+  assert.equal(worldFrame(site).atmosphere.pavement,undefined);
+  field.update(.5);
+  const cold=worldFrame(site),air=skyBlock(cold);
+  assert.deepEqual(cold.atmosphere.pavement.centre,[1000,20,1000]);
+  const base=encodeFrame(cold,session,serial);
+  assert.deepEqual(driver.write(cold,serial),withLayers(base,{ATM1:air}),'legacy weather');
+  const cinematic=frameWriter(dir,session);
+  await cinematic.prepare();
+  ack.writeUInt32LE(capabilities.atmosphere|capabilities.pavement,8);
+  writeFileSync(join(dir,'Features.kxl'),ack);
+  const ground=pavementBlock(cold,air);
+  assert.equal(ground.length,180);
+  assert.deepEqual(ground.subarray(0,40),air);
+  assert.deepEqual(cinematic.write(cold,serial),withLayers(base,{ATM2:ground}));
+  writeFileSync(join(dir,'Ground.kxl'),cinematic.write(cold,serial));
+  writeFileSync(join(dir,'Duplicate.kxl'),withLayers(base,{ATM1:air,ATM2:ground}));
+  const sample=cold.atmosphere.pavement;
+  for (const invalid of [{centre:[0,20,0]},{centre:[NaN,0,0]},{cells:sample.cells.slice(1)},
+    ...[-1,.5,2048,NaN].map(v=>({cells:[v,...sample.cells.slice(1)]}))]) {
+    const frame={...cold,atmosphere:{...cold.atmosphere,pavement:{...sample,...invalid}}};
+    assert.deepEqual(cinematic.write(frame,serial),withLayers(base,{ATM1:air}));
+  }
+  // A teleport cannot transplant ice to another street.
+  point.set(1500,20,1500);
+  assert.equal(worldFrame(site).atmosphere.pavement,undefined);
+  point.set(.25,20,1000.25);
+  const rebased=worldFrame(site);
+  // Math.round on the negative side of the tile seam can yield -0.
+  assert.deepEqual(rebased.atmosphere.pavement.centre.map(v=>v+0),[0,20,0]);
+  writeFileSync(join(dir,'Rebased.kxl'),cinematic.write(rebased,++serial));
+  assert.equal(worldFrame({...site,home:{active:true}}).atmosphere.pavement,undefined);
+  field.dispose();
+  const gone=worldFrame(site);
+  assert.equal(gone.atmosphere.pavement,undefined);
+  assert.deepEqual(cinematic.write(gone,serial),withLayers(encodeFrame(gone,session,serial),{ATM1:skyBlock(gone)}));
   // Compare all rig configurations against the current sender. Adding
   // scenery must leave the weather-only negotiation above unchanged.
   const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);

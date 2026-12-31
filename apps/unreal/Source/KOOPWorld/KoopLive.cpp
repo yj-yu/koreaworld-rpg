@@ -14,6 +14,7 @@
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
 #include "KoopSeatLayer.h"
+#include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "KoopTrees.h"
@@ -562,6 +563,7 @@ struct FKoopLiveView
     TSet<FString> UnavailableArt;
     TMap<FString,FLiveModel> Actors;
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
+    FKoopPavement Pavement;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Lamps;
     uint32 SitePhase=3u;
     TArray<TWeakObjectPtr<UPointLightComponent>> Bulbs;
@@ -684,6 +686,7 @@ struct FKoopLiveView
         Crowd.Attach(Folder,Session);
         uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces,Crowd.Handsets.Ready(),
             Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready(),Crowd.Cups.Ready() && Crowd.Iced.Ready());
+        if (!bCinematic) Features&=~uint32(KoopLayers::PavementData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);
@@ -1951,6 +1954,9 @@ void AKoopController::TickLocalGame()
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
+            if (L.bCinematic && !L.bBaseOnly)
+                L.Pavement.Apply(L.Materials.FindRef(int32(KoopLive::Surface::Road)).Get(),
+                                  Outside && Layers.HasGround ? &Layers.Ground : nullptr);
             L.Shower.Set(Layers,Daylight);
             L.Animate(this,Layers);
         }
@@ -1958,7 +1964,11 @@ void AKoopController::TickLocalGame()
     if (!L.Last) return;
     int32 ViewWidth=0,ViewHeight=0;
     GetViewportSize(ViewWidth,ViewHeight);
-    if (Now-L.Seen>.5) L.Activities.Clear();
+    if (Now-L.Seen>.5)
+    {
+        L.Activities.Clear();
+        L.Pavement.Hide();
+    }
     L.PumpLayers(this);
     L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);
     UGameViewportClient* Client = GetWorld()->GetGameViewport();

@@ -50,6 +50,28 @@ int main(int Argc,char** Argv)
     }
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
+    assert(!Parse(Read(Home+"/Duplicate.kxl")));
+    for (const auto* Sample:{"Ground","Rebased"})
+    {
+        auto Packet=Read(Home+"/"+Sample+".kxl");
+        assert(Parse(Packet) && Layers.HasAir && Layers.HasGround);
+        const auto& G=Layers.Ground;
+        const bool Moved=std::string(Sample)=="Rebased";
+        Match(G.Origin,Moved ? Position{0,0,2000} : Position{-100000,100000,2000});
+        KoopLive::Byte Pix[256]{};
+        G.Pixels(Pix);
+        for (unsigned K=0;K<64;++K)
+        {
+            assert(Pix[4*K]==(K%32)*8 && Pix[4*K+1]==((5*K+3)%32)*8);
+            assert(Pix[4*K+2]==(K>=32?255:0) && Pix[4*K+3]==255);
+        }
+        Packet.back()|=128;
+        assert(!Parse(Packet) && !Layers.HasGround);
+        Packet.pop_back();
+        assert(!Parse(Packet));
+    }
+    assert(Parse(Read(Home+"/Rain.kxl")) && Layers.HasAir && !Layers.HasGround);
+    std::cout<<"Same packed pavement in two adjacent tiles, ATM1 fallback and ATM2 checks passed.\n";
     Field Motion;
     for (const auto* Case:{"Drizzle","Rain","Storm","Snow","Blizzard","Clear","Wind","Frost"})
     {

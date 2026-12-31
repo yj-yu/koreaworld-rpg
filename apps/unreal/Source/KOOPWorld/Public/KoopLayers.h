@@ -20,10 +20,10 @@ using KoopLive::U32;
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
     FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u,
-    UmbrellaData=524288u,CupData=1048576u };
+    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u };
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
+    return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) : 0u) : 0u);
@@ -95,6 +95,37 @@ struct Air
 };
 static_assert(sizeof(Air)==40,"Unexpected weather packing");
 
+// ATM2 appends one complete snapshot of the game's 8 by 8 road samples.
+// Origin follows the same tile and centimetre basis as Player. Cells
+// remain in browser row order (east, then south). No client-side thaw.
+struct Pavement
+{
+    KoopLive::Position Origin{};
+    std::uint16_t Cells[64]{};
+
+    bool Valid(const KoopLive::Frame& F) const
+    {
+        if (F.Inside || !KoopLive::Valid(Origin) || std::abs(Origin.X-F.Player.X)>3200.f ||
+            std::abs(Origin.Y-F.Player.Y)>3200.f || std::abs(Origin.Z-F.Player.Z)>800.f) return false;
+        for (const auto V:Cells) if (V>2047u) return false;
+        return true;
+    }
+
+    // Five-bit snow and water as multiples of eight. One bilinear RGBA8
+    // lookup and a factor of 255/248 recover the source weights.
+    void Pixels(Byte* Out) const
+    {
+        for (const auto V:Cells)
+        {
+            *Out++=Byte((V&31u)*8u);
+            *Out++=Byte(((V>>5)&31u)*8u);
+            *Out++=V&1024u ? 255 : 0;
+            *Out++=255;
+        }
+    }
+};
+static_assert(sizeof(Pavement)==140,"Unexpected pavement packing");
+
 // The rest of the flown suit's state. Units and order as in flightBlock,
 // tools/pc/world/layers.mjs. The frame's camera already has its own part.
 struct Flight
@@ -146,6 +177,8 @@ struct Frame
     U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
     Air Atmosphere{};
     bool HasAir=false;
+    Pavement Ground{};
+    bool HasGround=false;
     Flight Suit{};
     bool HasSuit=false;
     Pose Posed{};
@@ -223,12 +256,19 @@ struct Frame
                 std::memcpy(Result.Rates,Data+Cursor,sizeof(Result.Rates));
                 for (const float Rate:Result.Rates) if (!KoopLive::Level(Rate)) return false;
             }
-            else if (!std::memcmp(Tag,"ATM1",4))
+            else if (!std::memcmp(Tag,"ATM1",4) || !std::memcmp(Tag,"ATM2",4))
             {
-                if (Bytes!=sizeof(Air)) return false;
-                std::memcpy(&Result.Atmosphere,Data+Cursor,Bytes);
+                const bool Local=Tag[3]=='2';
+                if (Result.HasAir || Bytes!=sizeof(Air)+(Local ? sizeof(Pavement) : 0u)) return false;
+                std::memcpy(&Result.Atmosphere,Data+Cursor,sizeof(Air));
                 if (!Result.Atmosphere.Valid(Result.Base.State)) return false;
                 Result.HasAir=true;
+                if (Local)
+                {
+                    std::memcpy(&Result.Ground,Data+Cursor+sizeof(Air),sizeof(Pavement));
+                    if (!Result.Ground.Valid(Result.Base.State)) return false;
+                    Result.HasGround=true;
+                }
             }
             else if (!std::memcmp(Tag,"FLT1",4))
             {

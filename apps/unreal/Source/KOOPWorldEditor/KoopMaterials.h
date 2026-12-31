@@ -6,6 +6,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionFresnel.h"
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionMultiply.h"
@@ -833,6 +834,31 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float4 fields=fmod(floor(low/float4(32.,4.,8.,16.)),2.);\n"
             "fields.x+=.25*fmod(floor(.5*low),2.);\n"
             "return fields;\n"), -1210), -1210);
+        // The game's road.1.1 field. Pcm is north, east, up in cm,
+        // texture rows head south. Eight centres at -7,-5,...,7 m.
+        // Evaluate once for both albedo and the microfacet response.
+        auto* Origin=Node<UMaterialExpressionVectorParameter>(M,-1120,2430);
+        Origin->ParameterName=TEXT("PavementOrigin");
+        Origin->UpdateParameterGuid(true,true);
+        auto* Grid=Node<UMaterialExpressionTextureObjectParameter>(M,-1120,2670);
+        Grid->ParameterName=TEXT("PavementMap");
+        Grid->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+        Grid->SamplerType=SAMPLERTYPE_Color;
+        Grid->UpdateParameterGuid(true,true);
+        // Test in cm first. 170.f * .01f rounds below 1.7f.
+        auto* Patch=Custom(TEXT("Pavement sample"),TEXT(
+            "float3 neutral=float3(1.f,0.f,0.f);\n"
+            "[branch] if(Enabled<.5f) return neutral;\n"
+            "float3 d=Pcm-Centre;\n"
+            "float span=max(abs(d.x),abs(d.y));\n"
+            "[branch] if(span>=620.f || abs(d.z)>=170.f) return neutral;\n"
+            "float2 uv=.5f+float2(d.y,-d.x)/1600.f;\n"
+            "float3 cell=GridTex.SampleLevel(GridTexSampler,uv,0.f).rgb;\n"
+            "cell.xy=saturate(cell.xy*(255.f/248.f));\n"
+            "return lerp(cell,neutral,smoothstep(390.f,620.f,span));"),2470);
+        Input(Patch,TEXT("GridTex"),Grid);
+        Input(Patch,TEXT("Centre"),Origin);
+        Input(Patch,TEXT("Enabled"),Param(TEXT("LocalPavement"),0,2800));
         auto* Markings = Custom(TEXT("Lane and crossing paint"), Soil + TEXT(
             "float2 uv=Ribbon; float tag=RoadTag.x; float3 c=Tint*.85;\n"
             "float ax=fwidth(uv.x)*5.,az=fwidth(uv.y)*5.;\n"
@@ -947,8 +973,10 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float laneDist=abs(abs(xroad-lane)-.79);\n"
             "float track=(1-smoothstep(.08,.33+fwidth(xroad),laneDist))*step(9.5,tag);\n"
             "float patch=.93+.3*mottling;\n"
-            "float snow=saturate(SnowCover*patch*(.77-.52*track));\n"
-            "return lerp(c*(1.-.36*Wetness),float3(.76,.81,.86),snow);"), -620);
+            "float snow=saturate(SnowCover*patch*(.77-.52*track))*LocalSnow.x;\n"
+            "c*=lerp(float3(1.f,1.f,1.f),float3(.79f,.845f,.9f),LocalSnow.z);\n"
+            "return lerp(c*(1.-.36*max(Wetness,LocalSnow.y)),float3(.76,.81,.86),snow);"), -620);
+        Input(Markings,TEXT("LocalSnow"),Patch);
         Input(Markings,TEXT("Stroke"),Stroke);
         Input(Markings,TEXT("Control"),Control);
         Input(Markings,TEXT("Breaks"),Breaks);
@@ -958,11 +986,13 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         // and at crossings whose UV axes need not match the asphalt below.
         M->bTangentSpaceNormal=false;
         auto* Film = Custom(TEXT("Rain film"), Soil + Drops + TEXT(
+            "float wet=max(Wetness,LocalSnow.y),snow=SnowCover*LocalSnow.x;\n"
+            "float glaze=LocalSnow.z*(1.f-snow);\n"
             "float pool=smoothstep(.055,.24,mottling);\n"
-            "float cover=Wetness*(.72+.28*pool*(1.-smoothstep(.15,1.4,extent)));\n"
+            "float cover=wet*(.72+.28*pool*(1.-smoothstep(.15,1.4,extent)));\n"
             "float rough=lerp(.84,.12,cover)+.13*pool*length(puddleSlope);\n"
             "float3 n=dot(SurfaceNormal,SurfaceNormal)>.00001?normalize(SurfaceNormal):float3(0.,0.,1.);\n"
-            "if(HighDetail>.5 && n.z>.5 && SnowCover<1.){\n"
+            "if(HighDetail>.5 && n.z>.5 && snow<1.){\n"
             "    // Analytic gradient of two smooth fields, 4 cm and 1 cm.\n"
             "    // Wrap lattice points at 1 km, never the derivatives.\n"
             "    float2 grit=0.;\n"
@@ -984,15 +1014,17 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "        }\n"
             "    }\n"
             "    // Flat hollows fill first. Snow covers both grit and moving rings.\n"
-            "    float standing=Wetness*pool*smoothstep(.994,.9998,n.z)*(1.-smoothstep(.15,1.4,extent));\n"
-            "    float2 tilt=grit*(1.-.54*Wetness)*(1.-.96*standing);\n"
-            "    tilt+=puddleSlope*Wetness*(.022+.082*standing);\n"
+            "    float standing=wet*pool*smoothstep(.994,.9998,n.z)*(1.-smoothstep(.15,1.4,extent));\n"
+            "    float2 tilt=grit*(1.-.54*wet)*(1.-.96*standing)*(1.-.90*glaze);\n"
+            "    tilt+=puddleSlope*wet*(.022+.082*standing)*(1.-glaze);\n"
             "    float3 delta=float3(tilt,0.);\n"
-            "    n=normalize(n+(delta-n*dot(n,delta))*(1.-SnowCover));\n"
-            "    rough=lerp(.80+.14*mottling,.32+.12*mottling,Wetness);\n"
+            "    n=normalize(n+(delta-n*dot(n,delta))*(1.-snow));\n"
+            "    rough=lerp(.80+.14*mottling,.32+.12*mottling,wet);\n"
             "    rough=lerp(rough,.085+.08*length(puddleSlope),standing);\n"
+            "    rough=lerp(rough,.115f+.065f*saturate(mottling+.5f),glaze);\n"
             "}\n"
-            "return float4(n,saturate(lerp(rough,.92,SnowCover)));"),180);
+            "return float4(n,saturate(lerp(rough,.92,snow)));"),180);
+        Input(Film,TEXT("LocalSnow"),Patch);
         auto* RoadNormal=Node<UMaterialExpressionVertexInterpolator>(M,-1030,-970);
         RoadNormal->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1380,-970));
         Input(Film,TEXT("RainRate"),Param(TEXT("RainRate"),0,2110));
