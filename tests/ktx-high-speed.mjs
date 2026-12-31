@@ -56,7 +56,17 @@ console.log(`[info] high-speed runs: Cheonan-Asan ${hs(A)} of ${A.trains.runs.le
 assert.ok(hs(A) >= 2 && hs(C) === 0, 'the high-speed line found, not the Yeongdong line');
 console.log('[PASS] 2. high-speed line runs');
 // Half an hour: trains that call at Cheonan-Asan brake for its platforms, so the full speed shows on one that runs through
-const TR = A.trains; TR.reset(); let vmax = 0, through = 0, stopping = 0, onHs = { ktx: 0, other: 0 };
+const TR = A.trains;
+// Stable track geometry does not imply that the timetable tiles have
+// arrived. Yield to their requests and to the sliced route matcher before
+// the synchronous half-hour replay. Never sample the estimated service.
+for (let step = 0; step < 200 && !TR.timetable.list.length; step++) {
+  TR.tick(.1);
+  await sleep(10);
+}
+assert.ok(TR.timetable.list.some(p => p.r.hs), 'Cheonan-Asan high-speed timetable ready');
+TR.reset();
+let vmax = 0, through = 0, stopping = 0, onHs = { ktx: 0, other: 0 };
 // Keep the original ten-minute frequency limit throughout the longer speed sample.
 // reset() clears the active trains but the spawn counters also include loading.
 const counted = () => {
