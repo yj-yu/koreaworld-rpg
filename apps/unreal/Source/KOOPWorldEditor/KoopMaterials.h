@@ -1216,6 +1216,119 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             M->PostEditChange();
             return;
         }
+        if (Style==TEXT("giwa"))
+        {
+            // Match the four courses and rounded caps in palace_textures.giwa.
+            // Estimate relief in metres from the actual surface derivatives.
+            // The primary UVs and both source images stay intact.
+            auto* Camera=Node<UMaterialExpressionWorldPosition>(M,-1260,-1430);
+            Camera->WorldPositionShaderOffset=WPT_CameraRelative;
+            auto* Relief=Custom(TEXT("Giwa relief"),TEXT(
+                "float2 du=ddx(Ribbon),dv=ddy(Ribbon);\n"
+                "float2 span=4.f*(abs(du)+abs(dv));\n"
+                "float3 dx=ddx(Eye)*.01f,dy=ddy(Eye)*.01f;\n"
+                "float det=du.x*dv.y-du.y*dv.x;\n"
+                "float focus=1.f-smoothstep(.039f,.17f,max(span.x,span.y));\n"
+                "float3 look=-Eye*rsqrt(max(1.e-6f,dot(Eye,Eye)));\n"
+                "float3 n=cross(dx,dy);\n"
+                "n*=rsqrt(max(1.e-20f,dot(n,n)));\n"
+                "float sky=smoothstep(.22f,.84f,n.z*sign(dot(n,look)));\n"
+                "float4 flatTile=float4(Ribbon,0.f,.86f*sky*saturate(SnowCover));\n"
+                "[branch] if(focus<=0.f || abs(det)<1.e-12f) return flatTile;\n"
+                "float3 u=(dx*dv.y-dy*du.y)/det,v=(dy*du.x-dx*dv.x)/det;\n"
+                "float3 face=cross(u,v);\n"
+                "float square=dot(face,face);\n"
+                "[branch] if(square<1.e-9f) return flatTile;\n"
+                "float cosine=abs(dot(face,look))*rsqrt(square);\n"
+                "float2 slope=float2(dot(look,cross(v,face)),dot(look,cross(face,u)))/square;\n"
+                "float pitch=.25f*clamp(min(length(u),length(v)),.5f,2.f);\n"
+                "float2 shift=slope*(.18f*pitch/max(cosine,.19f));\n"
+                "float2 ray=clamp(shift,-.069f,.069f)*focus*smoothstep(.07f,.26f,cosine);\n"
+                "float prior=1.f,hit=1.f,retention=.5f;\n"
+                "[unroll] for(int i=0;i<=8;++i)\n"
+                "{\n"
+                "    float t=float(i)*.125f;\n"
+                "    float2 cell=frac((Ribbon-ray*t)*float2(4.f,-4.f));\n"
+                "    float x=abs(cell.x-.5f),ratio=x/.235f;\n"
+                "    float ridge=1.f-smoothstep(.223f,.247f,x);\n"
+                "    float crest=sqrt(saturate(1.f-ratio*ratio));\n"
+                "    float hollow=saturate((.5f-x)/.265f);\n"
+                "    float cover=.30f+.62f*crest+.085f*(1.f-cell.y);\n"
+                "    float bed=.27f*hollow*hollow+.13f*(1.f-frac(cell.y+.5f));\n"
+                "    float height=saturate(lerp(bed,cover,ridge));\n"
+                "    float delta=1.f-height-t;\n"
+                "    if(delta<=0.f && prior>0.f)\n"
+                "    {\n"
+                "        float crossing=max(0.f,t-.125f*(-delta)/max(prior-delta,1.e-6f));\n"
+                "        if(crossing<=hit){ hit=crossing; retention=lerp(1.f,.62f,ridge*crest); }\n"
+                "    }\n"
+                "    prior=delta;\n"
+                "}\n"
+                "float snow=sky*saturate(SnowCover)*lerp(.86f,retention,focus);\n"
+                "return float4(Ribbon-ray*hit,focus,snow);"),-1470);
+            Relief->OutputType=CMOT_Float4;
+            Input(Relief,TEXT("Eye"),Camera);
+            // Keep mip gradients continuous at a tile lip. Differentiating
+            // the displaced UV here would blur or shimmer at each overlap.
+            auto* Grad=Custom(TEXT("Giwa gradients"),TEXT(
+                "return float4(ddx(Ribbon),ddy(Ribbon));"),-1930);
+            Grad->OutputType=CMOT_Float4;
+            auto Pair=[&](UMaterialExpression* Value,bool bSecond,int32 Y)
+            {
+                auto* Mask=Node<UMaterialExpressionComponentMask>(M,-1500,Y);
+                Mask->Input.Connect(0,Value);
+                Mask->R=Mask->G=!bSecond;
+                Mask->B=Mask->A=bSecond;
+                return Mask;
+            };
+            auto* Address=Pair(Relief,false,-1140);
+            auto* U=Pair(Grad,false,-1700);
+            auto* V=Pair(Grad,true,-1540);
+            auto* Paint=Sample(Layers.FindChecked(TEXT("albedo")),-1000);
+            auto* Normal=Sample(Layers.FindChecked(TEXT("normal")),-660);
+            for (auto* Tex : {Paint,Normal})
+            {
+                Tex->Coordinates.Connect(0,Address);
+                Tex->MipValueMode=TMVM_Derivative;
+                Tex->CoordinatesDX.Connect(0,U);
+                Tex->CoordinatesDY.Connect(0,V);
+            }
+            auto* Pigment=Custom(TEXT("Giwa pigment"),TEXT(
+                "float wet=saturate(Wetness);\n"
+                "float3 clay=Tint*Paint*(1.f-.32f*wet);\n"
+                "float snow=smoothstep(.025f,.84f,Deposit);\n"
+                "return float4(lerp(clay,float3(.71f,.77f,.86f),snow),snow);"),-760);
+            Pigment->OutputType=CMOT_Float4;
+            Input(Pigment,TEXT("Paint"),Paint);
+            Input(Pigment,TEXT("Deposit"),Half(Relief,true,-1030));
+            auto* Coating=Custom(TEXT("Giwa finish"),TEXT(
+                "float detail=Relief.z;\n"
+                "float2 grain=frac(Relief.xy)*6.2831853f;\n"
+                "float2 footprint=abs(ddx(Ribbon))+abs(ddy(Ribbon));\n"
+                "float grainWeight=1.f-smoothstep(.001f,.004f,max(footprint.x,footprint.y));\n"
+                "float2 pores=sin(grain*float2(91.f,79.f))*cos(grain.yx*float2(63.f,107.f));\n"
+                "float wet=saturate(Wetness);\n"
+                "float2 bevel=NMap.xy*lerp(.52f,.91f,detail);\n"
+                "float2 tilt=bevel+.014f*pores*grainWeight*(1.f-wet);\n"
+                "float3 normal=normalize(float3(tilt*(1.f-.72f*Powder),lerp(max(.14f,NMap.z),1.f,Powder)));\n"
+                "float gloss=lerp(.34f,.175f,detail)+.092f*saturate(dot(bevel,bevel));\n"
+                "float clay=Finish+.055f*pores.x*grainWeight;\n"
+                "float r=clamp(lerp(lerp(clay,gloss,wet),.87f,Powder),.15f,1.f);\n"
+                "// Broaden the specular lobe where the footprint crosses a steep tile lip.\n"
+                "float3 dx=ddx(normal),dy=ddy(normal);\n"
+                "float variance=min(.10f,.32f*(dot(dx,dx)+dot(dy,dy)));\n"
+                "return float4(normal,sqrt(sqrt(saturate(r*r*r*r+variance))));"),130);
+            Coating->OutputType=CMOT_Float4;
+            Input(Coating,TEXT("Relief"),Half(Relief,false,-910));
+            Input(Coating,TEXT("Powder"),Half(Pigment,true,-570));
+            Input(Coating,TEXT("Finish"),Roughness);
+            Input(Coating,TEXT("NMap"),Normal);
+            Data->BaseColor.Connect(0,Half(Pigment,false,-650));
+            Data->Roughness.Connect(0,Half(Coating,true,210));
+            Data->Normal.Connect(0,Half(Coating,false,550));
+            M->PostEditChange();
+            return;
+        }
         if (bPanes)
         {
             // Only base landmark GLBs with verified window islands set this

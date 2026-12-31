@@ -18,7 +18,8 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
-PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould"}
+PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
+          "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
@@ -30,6 +31,9 @@ EXTRA = {
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
+    "Giwa relief": {"Eye":"float3"},
+    "Giwa pigment": {"Paint":"float3", "Deposit":"float"},
+    "Giwa finish": {"Relief":"float3", "Powder":"float", "Finish":"float", "NMap":"float3"},
     "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
     "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
     "Pavement sample": {"Centre":"float3", "Enabled":"float"},

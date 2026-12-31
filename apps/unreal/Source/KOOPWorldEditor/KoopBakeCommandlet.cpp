@@ -1,6 +1,7 @@
 #include "KoopBakeCommandlet.h"
 #include "KoopMaterials.h"
 #include "KoopSurfaces.h"
+#include "KoopGiwa.h"
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -298,6 +299,20 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
     {
         UE_LOG(LogTemp, Error, TEXT("Expected a verified KO-OP pack. Set -KoopSource=<directory>"));
         return 1;
+    }
+    // Keep the ordinary mesh and its slot untouched. A single pair of
+    // materials handles every matching roof, including open eave sheets.
+    const FKoopGiwa Giwa=FKoopGiwa::Find(*World);
+    if (Giwa.Donor)
+    {
+        auto Roof=MakeShared<FJsonObject>();
+        Roof->SetStringField(TEXT("material"),TEXT("giwa"));
+        Roof->SetObjectField(TEXT("maps"),Giwa.Donor->GetObjectField(TEXT("maps")));
+        for (bool bBoth : {false,true})
+        {
+            Roof->SetBoolField(TEXT("twoSided"),bBoth);
+            if (!BakeMaterial(Source,Roof,Giwa.Suffix())) return 2;
+        }
     }
     const TArray<TSharedPtr<FJsonValue>>* Paints=nullptr;
     if (World->TryGetArrayField(TEXT("liveries"),Paints) && Paints)

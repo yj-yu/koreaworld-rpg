@@ -1,6 +1,7 @@
 #include "KoopGameMode.h"
 #include "KoopDetail.h"
 #include "KoopSurfaces.h"
+#include "KoopGiwa.h"
 #include "KoopPace.h"
 
 #include "Async/Async.h"
@@ -121,6 +122,13 @@ UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
     return Mesh;
 }
 
+UMaterialInterface* FKoopGiwa::Resolve(const FJsonObject& Variant,const FJsonObject& Part) const
+{
+    const FString Path=Package(Variant,Part);
+    if (Path.IsEmpty()) return nullptr;
+    return LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+FPaths::GetCleanFilename(Path)),nullptr,LOAD_NoWarn);
+}
+
 AKoopGameMode::AKoopGameMode()
 {
     DefaultPawnClass = ADefaultPawn::StaticClass();
@@ -196,6 +204,7 @@ bool AKoopController::LoadWorld()
     if (FPaths::IsRelative(LocalEntry) || FPaths::IsRelative(LocalRuntime) ||
         !FPaths::FileExists(LocalEntry) || !FPaths::FileExists(LocalRuntime)) LocalRuntime.Empty();
 #endif
+    if (bCinematic) Giwa=MakeShared<FKoopGiwa>(FKoopGiwa::Find(*Document));
     return DrawGroups(false);
 }
 
@@ -287,7 +296,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
             {
                 const auto Part = Parts[I]->AsObject();
                 const FString Surface = Part->GetStringField(TEXT("material"));
-                auto* Mat = UMaterialInstanceDynamic::Create(Meshes[I]->GetMaterial(0), this);
+                auto* Tile=Giwa && !bBase ? Giwa->Resolve(*Variant,*Part) : nullptr;
+                auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Meshes[I]->GetMaterial(0), this);
                 if (!Mat) return false;
                 Mat->SetScalarParameterValue(TEXT("SurfaceRoughness"), Part->GetNumberField(TEXT("roughness")));
                 Mat->SetScalarParameterValue(TEXT("SurfaceMetal"), Part->GetNumberField(TEXT("metal")));

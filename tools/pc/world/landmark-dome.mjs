@@ -19,10 +19,12 @@ const root=new URL('../../../',import.meta.url);
 // contains only the public generators and Three. No player canvases.
 async function sheets() {
   const images=await paintDocument(add=>{
-    for (const file of hallInputs) add(file,readFileSync(new URL(file,root)));
+    // Serve the closed set at the same public URLs as the game. Three
+    // belongs to the temporary paint page, outside the game source tree.
+    for (const file of hallInputs) add(file.slice('public/'.length),readFileSync(new URL(file,root)));
   },page=>page.evaluate(async()=>{
-    const T=await import('./three.module.js');
-    const {buildDome}=await import('./public/places/gocheok-hall.js');
+    const T=await import(new URL('three.module.js',document.baseURI).href);
+    const {buildDome}=await import('/places/gocheok-hall.js');
     const room=buildDome(T,{low:false});
     const maps=[];
     try {

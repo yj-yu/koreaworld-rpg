@@ -15,6 +15,7 @@
 #include "KoopLandmark.h"
 #include "KoopSeatLayer.h"
 #include "KoopHallLayer.h"
+#include "KoopGiwa.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -376,18 +377,20 @@ struct FSiteLight
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
-    bool bVertexLight=false, bNightOnly=false, bPanes=false;
-    void GlassWeather(float Wet, float Rate) const
+    bool bVertexLight=false, bNightOnly=false, bPanes=false, bGiwa=false;
+    void SurfaceWeather(float Wet, float Rate, float Snow) const
     {
-        if (!bPanes) return;
+        if (!bPanes && !bGiwa) return;
         if (auto* Mat=Material.Get())
         {
             Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
-            Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
+            if (bPanes) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
+            if (bGiwa) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
         }
     }
     void Apply(uint32 Phase,float Night) const
     {
+        if (bGiwa) return;
         if (auto* Mat=Material.Get())
         {
             const auto Tint=Light.At(Phase);
@@ -586,6 +589,7 @@ struct FKoopLiveView
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
     FKoopHallLayer Hall;
+    TSharedPtr<FKoopGiwa> Roofs;
     KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
     uint32 RoomSerial = 0;
@@ -876,14 +880,15 @@ struct FKoopLiveView
         if (FMath::IsNearlyEqual(Night,InNight) && FMath::IsNearlyEqual(Wet,InWet) &&
             FMath::IsNearlyEqual(Snow,InSnow) && FMath::IsNearlyEqual(RainRate,InRate)) return;
         const bool bNightChanged = !FMath::IsNearlyEqual(Night,InNight);
-        const bool bGlassChanged = !FMath::IsNearlyEqual(Wet,InWet) || !FMath::IsNearlyEqual(RainRate,InRate);
+        const bool bSurfaceChanged = !FMath::IsNearlyEqual(Wet,InWet) || !FMath::IsNearlyEqual(RainRate,InRate) ||
+            !FMath::IsNearlyEqual(Snow,InSnow);
         Night = InNight;
         Wet = InWet;
         Snow = InSnow;
         RainRate = InRate;
-        if (bGlassChanged && bCinematic && !bBaseOnly)
+        if (bSurfaceChanged && bCinematic && !bBaseOnly)
             for (const auto& Pair:Loaded)
-                for (const auto& Light:Pair.Value.SiteLights) Light.GlassWeather(Wet,RainRate);
+                for (const auto& Light:Pair.Value.SiteLights) Light.SurfaceWeather(Wet,RainRate,Snow);
         if (bNightChanged && SitePhase==3u) ApplySiteLights();
         for (auto& Pair : Materials) if (Pair.Value.IsValid()) ApplyWeather(Pair.Value.Get());
         for (int32 I = Lamps.Num()-1; I >= 0; --I)
@@ -1212,7 +1217,7 @@ struct FKoopLiveView
             for (const auto& Light : Entry.SiteLights)
             {
                 Light.Apply(SitePhase,Night);
-                Light.GlassWeather(Wet,RainRate);
+                Light.SurfaceWeather(Wet,RainRate,Snow);
             }
             for (auto& Prop : Entry.Props) if (Prop.IsValid()) Prop->SetVisibility(true);
             if (bRemovedEdge || (Entry.Ground.IsValid() && Entry.Ground->Fine)) JoinNeighbours(Key);
@@ -1295,7 +1300,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
                 const auto Part = Parts[I]->AsObject();
-                auto* Mat = UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0),Owner);
+                auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
+                auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
                 if (Moving && Part->HasField(TEXT("wheel")))
                 {
                     const auto Wheel = Part->GetObjectField(TEXT("wheel"));
@@ -1333,10 +1339,17 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
-                if (bEmission && Clock && Clock->Enabled && SiteLights && BindSiteLight(Part,*Clock,Glow,Site.Light))
+                if (Tile && SiteLights)
                 {
                     Site.Material=Mat;
-                    Site.GlassWeather(View.Wet,View.RainRate);
+                    Site.bGiwa=true;
+                    Site.SurfaceWeather(View.Wet,View.RainRate,View.Snow);
+                    SiteLights->Add(Site);
+                }
+                else if (bEmission && Clock && Clock->Enabled && SiteLights && BindSiteLight(Part,*Clock,Glow,Site.Light))
+                {
+                    Site.Material=Mat;
+                    Site.SurfaceWeather(View.Wet,View.RainRate,View.Snow);
                     FString Mode;
                     if (Part->TryGetStringField(TEXT("vertexLight"),Mode))
                     {
@@ -1501,8 +1514,11 @@ void FKoopLiveView::PrefetchProps()
                 if (!Package.StartsWith(TEXT("/Game/KOOP/Art/"))) continue;
                 Include(Package);
             }
-            else for (const auto& Part : Variant->GetArrayField(TEXT("parts")))
+            else for (const auto& Part : Parts)
+            {
                 Include(KoopSurfaces::PartPackage(*Part->AsObject()));
+                if (Roofs) Include(Roofs->Package(*Variant,*Part->AsObject()));
+            }
             break;
         }
     }
@@ -1845,6 +1861,7 @@ bool AKoopController::LinkLocalGame()
     Live->bInspect = FParse::Param(FCommandLine::Get(),TEXT("KoopInspect"));
     Live->bCompanion = !Live->bInspect && FParse::Param(FCommandLine::Get(),TEXT("KoopCompanion"));
     Live->bBaseOnly = FParse::Param(FCommandLine::Get(),TEXT("KoopBase"));
+    if (bCinematic && !Live->bBaseOnly && Giwa && Giwa->Donor) Live->Roofs=Giwa;
     const FString RadiusText = FPlatformMisc::GetEnvironmentVariable(TEXT("KOOP_RADIUS"));
     if (!RadiusText.IsEmpty() && (!LexTryParseString(Live->Range.Radius,*RadiusText) ||
         Live->Range.Radius < 0 || Live->Range.Radius > 1000)) Live->Range.Radius = 1;

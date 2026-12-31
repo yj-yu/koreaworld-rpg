@@ -14,6 +14,7 @@ class UMaterialInstanceDynamic;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class SKoopPanel;
+struct FKoopGiwa;
 struct FKoopLiveView;
 namespace KoopOverlay { enum class Action : unsigned char; }
 
@@ -58,6 +59,7 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> RiverMaterials;
 
     TSharedPtr<FJsonObject> Document;
+    TSharedPtr<FKoopGiwa> Giwa;
     TSharedPtr<FKoopLiveView> Live;
     bool bCinematic = false;
     uint8 PresentationFrames = 0;
