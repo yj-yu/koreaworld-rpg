@@ -6,6 +6,7 @@
 //   Shop fronts without a known tenant get a plain trade word (money exchange, souvenirs, cosmetics): made up, no shop name.
 //   Estimates: a tenant's floor, sign sizes, shapes and colours, the number of signs, and where posters hang. The posters are original art
 //   (drawn below) and do not belong to the tenant.
+import { atOnce, parts } from '../lib/paint-turns.js';
 import { hash, inside, isTenant } from './floor-signs.js';
 
 export const FLOOR = 3.6, GROUND = 4.2, TOP_Y = 23;
@@ -326,7 +327,9 @@ export function signWriter(THREE, atlas) {
 // ---- art atlas: 8 cells (4 x 2) of 256 x 512 px, original drawings. 0 weather, 1 street map, 2 festival, 3 serum, 4 sale, 5 coat,
 //   6 lip colours, 7 cream. The middle three quarters of each cell hold the text, since tall screens crop the sides. ----
 //   extra(g, cell): draws over some cells for another area.
-export function drawArt(cv, lines = [], extra) {
+export const drawArt = (...a) => atOnce(artSteps(...a));
+/** the same picture in steps for ../lib/paint-turns.js; extra may answer a generator */
+export function* artSteps(cv, lines = [], extra) {
   cv.width = cv.height = 1024;
   const g = cv.getContext('2d');
   if (!g) return false;
@@ -336,61 +339,61 @@ export function drawArt(cv, lines = [], extra) {
   const R = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
   const E = (x, y, a, b, c, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, rot, 0, 6.2832); g.fill(); };
   const glow = (x, y, r, c) => { g.fillStyle = rad(x, y, r, c, 'rgba(255,255,255,0)'); g.fillRect(x - r, y - r, r * 2, r * 2); };
-  const cell = (k, bg, draw) => { g.save(); g.translate((k % 4) * 256, (k >> 2) * 512); g.beginPath(); g.rect(0, 0, 256, 512); g.clip(); g.fillStyle = bg; g.fillRect(0, 0, 256, 512); draw(); g.restore(); };
+  const cell = function* (k, bg, draw) { g.save(); g.translate((k % 4) * 256, (k >> 2) * 512); g.beginPath(); g.rect(0, 0, 256, 512); g.clip(); g.fillStyle = bg; g.fillRect(0, 0, 256, 512); yield* parts(draw()); g.restore(); yield; };
   const cloud = (x, y, s, c) => { E(x, y, 34 * s, 20 * s, c); E(x - 26 * s, y + 8 * s, 24 * s, 15 * s, c); E(x + 28 * s, y + 8 * s, 26 * s, 15 * s, c); };
-  cell(0, lin(0, 0, 0, 512, '#0f4aa8', '#3b8fe0', '#a9dcf5'), () => {
-    glow(150, 150, 130, 'rgba(255,236,150,.9)'); E(150, 150, 44, 44, '#ffdf5a'); cloud(96, 190, 1.35, '#ffffff'); cloud(188, 226, .8, 'rgba(255,255,255,.75)');
-    T('명동 날씨', 36, '#ffffff', 128, 52); T('MYEONGDONG', 17, '#d8ecff', 128, 84);
-    R(34, 290, 188, 76, 12, 'rgba(8,40,96,.45)'); T('미세먼지', 24, '#ffffff', 128, 312);
-    g.fillStyle = lin(48, 0, 208, 0, '#2f8bff', '#37c871', '#ffc531', '#f0463c'); g.beginPath(); g.roundRect(48, 336, 160, 12, 6); g.fill(); E(92, 342, 9, 9, '#ffffff');
-    for (let i = 0; i < 4; i++) { const x = 52 + i * 51; R(x - 21, 392, 42, 78, 8, 'rgba(255,255,255,.28)'); T(['아침', '낮', '저녁', '밤'][i], 16, '#0c3a78', x, 408, 40); if (i < 2) E(x, 440, 12, 12, '#ffdf5a'); else cloud(x, 438, .42, i === 3 ? '#dfe9f5' : '#ffffff'); }
+  yield* cell(0, lin(0, 0, 0, 512, '#0f4aa8', '#3b8fe0', '#a9dcf5'), function* () {
+    yield; glow(150, 150, 130, 'rgba(255,236,150,.9)'); E(150, 150, 44, 44, '#ffdf5a'); cloud(96, 190, 1.35, '#ffffff'); cloud(188, 226, .8, 'rgba(255,255,255,.75)');
+    yield; T('명동 날씨', 36, '#ffffff', 128, 52); yield; T('MYEONGDONG', 17, '#d8ecff', 128, 84);
+    yield; R(34, 290, 188, 76, 12, 'rgba(8,40,96,.45)'); yield; T('미세먼지', 24, '#ffffff', 128, 312);
+    yield; g.fillStyle = lin(48, 0, 208, 0, '#2f8bff', '#37c871', '#ffc531', '#f0463c'); g.beginPath(); g.roundRect(48, 336, 160, 12, 6); g.fill(); E(92, 342, 9, 9, '#ffffff');
+    yield; for (let i = 0; i < 4; i++) { const x = 52 + i * 51; R(x - 21, 392, 42, 78, 8, 'rgba(255,255,255,.28)'); yield; T(['아침', '낮', '저녁', '밤'][i], 16, '#0c3a78', x, 408, 40); if (i < 2) E(x, 440, 12, 12, '#ffdf5a'); else cloud(x, 438, .42, i === 3 ? '#dfe9f5' : '#ffffff'); }
   });
-  cell(1, '#cfdcd4', () => {
-    // The real street lines (Overture Maps), about 1 px per metre.
-    const X = x => 128 + (x - 540) * .82, Y = z => 268 + (z - 440) * .95;
-    g.lineCap = g.lineJoin = 'round';
-    for (const [w, c] of [[15, '#8fa39b'], [10, '#fffdf2']]) for (const [, ...p] of lines) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(X(p[i]), Y(p[i + 1])); g.stroke(); }
-    g.fillStyle = '#c3332e'; g.fillRect(0, 0, 256, 74); T('명동 안내도', 34, '#ffffff', 128, 30); T('TOURIST MAP', 16, '#ffe1da', 128, 58);
-    for (const [s, x, z, c] of [['예술극장', 548, 280, '#8a4b1c'], ['명동역', 606, 622, '#1f7fc4'], ['명동8나길', 500, 574, '#3a4a48'], ['명동길', 520, 312, '#3a4a48']]) { const w = s.length * 17 + 12; R(X(x) - w / 2, Y(z) - 12, w, 24, 6, c); T(s, 15, '#ffffff', X(x), Y(z) + 1, w - 6, 700); }
-    g.fillStyle = '#12313c'; g.fillRect(0, 462, 256, 50); for (let i = 0; i < 4; i++) { E(58 + i * 47, 487, 15, 15, ['#e49031', '#38a169', '#4a90d9', '#d0588f'][i]); T(['식', '숙', '교', '환'][i], 17, '#ffffff', 58 + i * 47, 488, 24); }
+  yield* cell(1, '#cfdcd4', function* () {
+    yield; // The real street lines (Overture Maps), about 1 px per metre.
+    yield; const X = x => 128 + (x - 540) * .82, Y = z => 268 + (z - 440) * .95;
+    yield; g.lineCap = g.lineJoin = 'round';
+    yield; for (const [w, c] of [[15, '#8fa39b'], [10, '#fffdf2']]) for (const [, ...p] of lines) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(X(p[i]), Y(p[i + 1])); g.stroke(); }
+    yield; g.fillStyle = '#c3332e'; g.fillRect(0, 0, 256, 74); yield; T('명동 안내도', 34, '#ffffff', 128, 30); yield; T('TOURIST MAP', 16, '#ffe1da', 128, 58);
+    yield; for (const [s, x, z, c] of [['예술극장', 548, 280, '#8a4b1c'], ['명동역', 606, 622, '#1f7fc4'], ['명동8나길', 500, 574, '#3a4a48'], ['명동길', 520, 312, '#3a4a48']]) { const w = s.length * 17 + 12; R(X(x) - w / 2, Y(z) - 12, w, 24, 6, c); yield; T(s, 15, '#ffffff', X(x), Y(z) + 1, w - 6, 700); }
+    yield; g.fillStyle = '#12313c'; g.fillRect(0, 462, 256, 50); for (let i = 0; i < 4; i++) { E(58 + i * 47, 487, 15, 15, ['#e49031', '#38a169', '#4a90d9', '#d0588f'][i]); yield; T(['식', '숙', '교', '환'][i], 17, '#ffffff', 58 + i * 47, 488, 24); }
   });
-  cell(2, lin(0, 0, 0, 512, '#140b3a', '#4a1a78', '#d2467e', '#ffb067'), () => {
-    for (const [x, y, r, c] of [[80, 120, 62, '#ffd76a'], [178, 86, 48, '#7de3ff'], [158, 178, 40, '#ff8fc2']]) for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832; g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.cos(a) * r * .35, y + Math.sin(a) * r * .35); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke(); E(x + Math.cos(a) * r, y + Math.sin(a) * r, 2.6, 2.6, '#ffffff'); }
-    T('명동', 62, '#ffffff', 128, 268); T('빛 거리', 44, '#ffe99a', 128, 322); T('LIGHT FESTIVAL', 18, '#ffffff', 128, 358);
-    g.fillStyle = '#1a0f34'; for (let i = 0; i < 12; i++) { const h = 40 + (i * 37 % 60); g.fillRect(i * 22, 512 - h, 21, h); }
-    g.fillStyle = '#ffcf70'; for (let i = 0; i < 60; i++) g.fillRect((i * 53) % 254, 512 - 8 - (i * 31) % 62, 4, 5);
-    for (let i = 0; i < 6; i++) { const x = 20 + i * 44, y = 410 + Math.sin(i * 1.2) * 8; glow(x, y, 26, 'rgba(255,200,110,.8)'); E(x, y, 11, 14, i & 1 ? '#ff6f52' : '#ffd05c'); }
+  yield* cell(2, lin(0, 0, 0, 512, '#140b3a', '#4a1a78', '#d2467e', '#ffb067'), function* () {
+    yield; for (const [x, y, r, c] of [[80, 120, 62, '#ffd76a'], [178, 86, 48, '#7de3ff'], [158, 178, 40, '#ff8fc2']]) for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832; g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.cos(a) * r * .35, y + Math.sin(a) * r * .35); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke(); E(x + Math.cos(a) * r, y + Math.sin(a) * r, 2.6, 2.6, '#ffffff'); }
+    yield; T('명동', 62, '#ffffff', 128, 268); yield; T('빛 거리', 44, '#ffe99a', 128, 322); yield; T('LIGHT FESTIVAL', 18, '#ffffff', 128, 358);
+    yield; g.fillStyle = '#1a0f34'; for (let i = 0; i < 12; i++) { const h = 40 + (i * 37 % 60); g.fillRect(i * 22, 512 - h, 21, h); }
+    yield; g.fillStyle = '#ffcf70'; for (let i = 0; i < 60; i++) g.fillRect((i * 53) % 254, 512 - 8 - (i * 31) % 62, 4, 5);
+    yield; for (let i = 0; i < 6; i++) { const x = 20 + i * 44, y = 410 + Math.sin(i * 1.2) * 8; glow(x, y, 26, 'rgba(255,200,110,.8)'); E(x, y, 11, 14, i & 1 ? '#ff6f52' : '#ffd05c'); }
   });
   const bottle = (x, y, w, h, c0, c1, c2) => { E(x, y + h, w * .72, 10, 'rgba(90,40,40,.22)'); R(x - w / 2, y, w, h, w * .22, lin(x - w / 2, 0, x + w / 2, 0, c1, c0, c0, c2)); R(x - w * .2, y - h * .3, w * .4, h * .32, 5, lin(x - w * .2, 0, x + w * .2, 0, '#e8d3a0', '#fff6da', '#b98f4a')); R(x - w * .36, y + 14, w * .1, h - 34, 5, 'rgba(255,255,255,.75)'); };
-  cell(3, lin(0, 0, 256, 512, '#ffe9df', '#ffc9b8', '#f79f93'), () => {
-    glow(128, 250, 170, 'rgba(255,255,255,.95)'); E(128, 404, 108, 26, '#fbe3d8'); R(20, 404, 216, 60, 0, '#f3c0b0'); E(128, 404, 108, 22, '#fff3ec');
-    bottle(128, 238, 78, 160, '#ffd8a8', '#e79a5e', '#c97a44'); T('GLOW', 20, '#8a4524', 128, 308, 64); T('SERUM', 15, '#8a4524', 128, 330, 64);
-    for (const [x, y, r] of [[50, 210, 13], [206, 240, 17], [212, 330, 9], [44, 330, 10], [66, 270, 6]]) { E(x, y, r, r, 'rgba(255,190,120,.55)'); E(x - r * .3, y - r * .35, r * .3, r * .22, '#ffffff'); }
-    T('광채 세럼', 42, '#7c2f22', 128, 72); T('GLOW SERUM', 19, '#a5503e', 128, 112); T('촉촉하게', 24, '#7c2f22', 128, 482);
+  yield* cell(3, lin(0, 0, 256, 512, '#ffe9df', '#ffc9b8', '#f79f93'), function* () {
+    yield; glow(128, 250, 170, 'rgba(255,255,255,.95)'); E(128, 404, 108, 26, '#fbe3d8'); R(20, 404, 216, 60, 0, '#f3c0b0'); E(128, 404, 108, 22, '#fff3ec');
+    yield; bottle(128, 238, 78, 160, '#ffd8a8', '#e79a5e', '#c97a44'); yield; T('GLOW', 20, '#8a4524', 128, 308, 64); yield; T('SERUM', 15, '#8a4524', 128, 330, 64);
+    yield; for (const [x, y, r] of [[50, 210, 13], [206, 240, 17], [212, 330, 9], [44, 330, 10], [66, 270, 6]]) { E(x, y, r, r, 'rgba(255,190,120,.55)'); E(x - r * .3, y - r * .35, r * .3, r * .22, '#ffffff'); }
+    yield; T('광채 세럼', 42, '#7c2f22', 128, 72); yield; T('GLOW SERUM', 19, '#a5503e', 128, 112); yield; T('촉촉하게', 24, '#7c2f22', 128, 482);
   });
-  cell(4, '#e3203a', () => {
-    g.fillStyle = '#c4122c'; for (let i = -6; i < 10; i++) { g.save(); g.translate(i * 52, 0); g.transform(1, 0, -.5, 1, 128, 0); g.fillRect(0, 0, 24, 512); g.restore(); }
-    E(128, 236, 104, 104, '#ffe23f'); T('SALE', 72, '#ffffff', 128, 78, 200, 900); T('최대', 36, '#c4122c', 128, 186); T('50%', 84, '#c4122c', 128, 252, 176, 900);
-    T('전 품목', 40, '#ffffff', 128, 392); T('면세 가능', 30, '#ffe23f', 128, 440); T('TAX FREE', 22, '#ffffff', 128, 480);
+  yield* cell(4, '#e3203a', function* () {
+    yield; g.fillStyle = '#c4122c'; for (let i = -6; i < 10; i++) { g.save(); g.translate(i * 52, 0); g.transform(1, 0, -.5, 1, 128, 0); g.fillRect(0, 0, 24, 512); g.restore(); }
+    yield; E(128, 236, 104, 104, '#ffe23f'); yield; T('SALE', 72, '#ffffff', 128, 78, 200, 900); yield; T('최대', 36, '#c4122c', 128, 186); yield; T('50%', 84, '#c4122c', 128, 252, 176, 900);
+    yield; T('전 품목', 40, '#ffffff', 128, 392); yield; T('면세 가능', 30, '#ffe23f', 128, 440); yield; T('TAX FREE', 22, '#ffffff', 128, 480);
   });
-  cell(5, lin(0, 0, 0, 512, '#d9dcd8', '#eef0ec', '#b9beb8'), () => {
-    E(132, 440, 92, 14, 'rgba(40,40,40,.18)'); g.strokeStyle = '#4b4e50'; g.lineWidth = 4; g.beginPath(); g.arc(128, 122, 11, 2.6, 7.6); g.stroke(); g.beginPath(); g.moveTo(66, 164); g.lineTo(128, 134); g.lineTo(190, 164); g.stroke();
-    const p = (pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.fill(); };
-    p([[70, 160], [44, 350], [68, 356], [88, 230]], '#8d5f38'); p([[186, 160], [212, 350], [188, 356], [168, 230]], '#7a4f2d');
-    p([[96, 146], [68, 162], [80, 260], [66, 432], [190, 432], [176, 260], [188, 162], [160, 146], [128, 178]], lin(66, 0, 190, 0, '#8d5f38', '#b98653', '#a87645', '#7a4f2d'));
-    p([[96, 146], [128, 262], [128, 178]], '#c99a66'); p([[160, 146], [128, 262], [128, 178]], '#9a6b3e'); p([[108, 150], [128, 224], [148, 150]], '#f2eee6');
-    g.strokeStyle = 'rgba(60,34,14,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 262); g.lineTo(128, 432); g.stroke(); R(74, 272, 108, 13, 2, '#6b431f'); R(118, 268, 20, 21, 3, '#d9b36a'); for (const y of [310, 350]) for (const x of [114, 142]) E(x, y, 4, 4, '#3f2712');
-    T('NEW', 44, '#23262a', 128, 50, 184, 900); T('SEASON', 25, '#23262a', 128, 88); T('겨울 신상', 34, '#23262a', 128, 478);
+  yield* cell(5, lin(0, 0, 0, 512, '#d9dcd8', '#eef0ec', '#b9beb8'), function* () {
+    yield; E(132, 440, 92, 14, 'rgba(40,40,40,.18)'); g.strokeStyle = '#4b4e50'; g.lineWidth = 4; g.beginPath(); g.arc(128, 122, 11, 2.6, 7.6); g.stroke(); g.beginPath(); g.moveTo(66, 164); g.lineTo(128, 134); g.lineTo(190, 164); g.stroke();
+    yield; const p = (pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.fill(); };
+    yield; p([[70, 160], [44, 350], [68, 356], [88, 230]], '#8d5f38'); p([[186, 160], [212, 350], [188, 356], [168, 230]], '#7a4f2d');
+    yield; p([[96, 146], [68, 162], [80, 260], [66, 432], [190, 432], [176, 260], [188, 162], [160, 146], [128, 178]], lin(66, 0, 190, 0, '#8d5f38', '#b98653', '#a87645', '#7a4f2d'));
+    yield; p([[96, 146], [128, 262], [128, 178]], '#c99a66'); p([[160, 146], [128, 262], [128, 178]], '#9a6b3e'); p([[108, 150], [128, 224], [148, 150]], '#f2eee6');
+    yield; g.strokeStyle = 'rgba(60,34,14,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 262); g.lineTo(128, 432); g.stroke(); R(74, 272, 108, 13, 2, '#6b431f'); R(118, 268, 20, 21, 3, '#d9b36a'); for (const y of [310, 350]) for (const x of [114, 142]) E(x, y, 4, 4, '#3f2712');
+    yield; T('NEW', 44, '#23262a', 128, 50, 184, 900); yield; T('SEASON', 25, '#23262a', 128, 88); yield; T('겨울 신상', 34, '#23262a', 128, 478);
   });
-  cell(6, lin(0, 0, 256, 512, '#ff6fa3', '#e02f77', '#9c1254'), () => {
-    glow(70, 150, 150, 'rgba(255,200,225,.8)'); ['#b3123a', '#e2415c', '#f2788a', '#8b1a46', '#d9552f'].forEach((c, i) => { const x = 48 + i * 40, y = 262 + (i & 1 ? 20 : 0); R(x - 15, y + 58, 30, 120, 3, lin(x - 15, 0, x + 15, 0, '#2a1420', '#7a5566', '#2a1420', '#160a10')); R(x - 13, y + 34, 26, 28, 2, lin(x - 13, 0, x + 13, 0, '#b98f4a', '#fff0c4', '#a87a35')); g.fillStyle = lin(x - 10, 0, x + 10, 0, c, '#ffb0b8', c); g.beginPath(); g.moveTo(x - 10, y + 36); g.lineTo(x - 10, y - 8); g.quadraticCurveTo(x - 6, y - 30, x + 10, y - 26); g.lineTo(x + 10, y + 36); g.fill(); });
-    T('매트 틴트', 44, '#ffffff', 128, 80); T('MATTE TINT', 20, '#ffe1ec', 128, 122); T('5 COLORS', 22, '#ffffff', 128, 162);
+  yield* cell(6, lin(0, 0, 256, 512, '#ff6fa3', '#e02f77', '#9c1254'), function* () {
+    yield; glow(70, 150, 150, 'rgba(255,200,225,.8)'); ['#b3123a', '#e2415c', '#f2788a', '#8b1a46', '#d9552f'].forEach((c, i) => { const x = 48 + i * 40, y = 262 + (i & 1 ? 20 : 0); R(x - 15, y + 58, 30, 120, 3, lin(x - 15, 0, x + 15, 0, '#2a1420', '#7a5566', '#2a1420', '#160a10')); R(x - 13, y + 34, 26, 28, 2, lin(x - 13, 0, x + 13, 0, '#b98f4a', '#fff0c4', '#a87a35')); g.fillStyle = lin(x - 10, 0, x + 10, 0, c, '#ffb0b8', c); g.beginPath(); g.moveTo(x - 10, y + 36); g.lineTo(x - 10, y - 8); g.quadraticCurveTo(x - 6, y - 30, x + 10, y - 26); g.lineTo(x + 10, y + 36); g.fill(); });
+    yield; T('매트 틴트', 44, '#ffffff', 128, 80); yield; T('MATTE TINT', 20, '#ffe1ec', 128, 122); yield; T('5 COLORS', 22, '#ffffff', 128, 162);
   });
-  cell(7, lin(0, 0, 0, 512, '#d6f2e4', '#9fdcc3', '#4fae8e'), () => {
-    for (const [x, y, a, s] of [[30, 250, -.6, 1.2], [226, 232, .6, 1.3], [48, 330, -1.1, 1], [214, 326, 1.1, 1]]) { E(x, y, 20 * s, 58 * s, '#2f8a66', a); E(x + 4, y, 6 * s, 50 * s, '#57b38d', a); }
-    E(128, 410, 96, 20, 'rgba(12,70,50,.25)'); R(58, 300, 140, 104, 24, lin(58, 0, 198, 0, '#cfe8de', '#ffffff', '#f4fbf8', '#a9cfc0')); R(50, 262, 156, 46, 10, lin(50, 0, 206, 0, '#2d7d5d', '#6cc7a2', '#2d7d5d', '#1c5a42')); T('CICA', 32, '#2d7d5d', 128, 344, 110); T('CREAM', 17, '#2d7d5d', 128, 374, 110);
-    T('수분 크림', 44, '#0f4a36', 128, 80); T('CALMING CREAM', 18, '#1d6b50', 128, 120); E(196, 190, 38, 38, '#ffdf3f'); T('1+1', 32, '#c22b2b', 196, 191, 64, 900); T('진정 보습', 30, '#ffffff', 128, 468);
+  yield* cell(7, lin(0, 0, 0, 512, '#d6f2e4', '#9fdcc3', '#4fae8e'), function* () {
+    yield; for (const [x, y, a, s] of [[30, 250, -.6, 1.2], [226, 232, .6, 1.3], [48, 330, -1.1, 1], [214, 326, 1.1, 1]]) { E(x, y, 20 * s, 58 * s, '#2f8a66', a); E(x + 4, y, 6 * s, 50 * s, '#57b38d', a); }
+    yield; E(128, 410, 96, 20, 'rgba(12,70,50,.25)'); R(58, 300, 140, 104, 24, lin(58, 0, 198, 0, '#cfe8de', '#ffffff', '#f4fbf8', '#a9cfc0')); R(50, 262, 156, 46, 10, lin(50, 0, 206, 0, '#2d7d5d', '#6cc7a2', '#2d7d5d', '#1c5a42')); yield; T('CICA', 32, '#2d7d5d', 128, 344, 110); yield; T('CREAM', 17, '#2d7d5d', 128, 374, 110);
+    yield; T('수분 크림', 44, '#0f4a36', 128, 80); yield; T('CALMING CREAM', 18, '#1d6b50', 128, 120); E(196, 190, 38, 38, '#ffdf3f'); yield; T('1+1', 32, '#c22b2b', 196, 191, 64, 900); yield; T('진정 보습', 30, '#ffffff', 128, 468);
   });
-  extra?.(g, cell);
+  yield* parts(extra?.(g, cell));
   return true;
 }

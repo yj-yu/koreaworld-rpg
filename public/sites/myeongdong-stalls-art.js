@@ -1,5 +1,6 @@
 // Pictures and shapes of the food on the Myeongdong carts. Everything is drawn here by hand; no photographs, no shop names.
 import { hash, berries, GRAPE, FOODS } from './myeongdong-stalls-rules.js';
+import { parts } from '../lib/paint-turns.js';
 const { sin, cos, PI, floor, max } = Math, FONT = '"Noto Sans CJK KR","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 const rnd = seed => { let n = seed * 131; return (a = 0, b = 1) => a + (b - a) * hash(n++); };
 const fillAll = (c, w, h, s) => { c.fillStyle = s; c.fillRect(0, 0, w, h); };
@@ -9,7 +10,7 @@ function words(c, s, x, y, size, color, wide, weight = 800) {
   c.font = `${weight} ${size}px ${FONT}`; const k = Math.min(1, wide / c.measureText(s).width); if (k < 1) c.font = `${weight} ${size * k}px ${FONT}`; c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(s, x, y);
 }
 // under the bulbs of the cart the food shows its own colours at night
-const under = (f, k) => (c, w, h) => { f(c, w, h); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(22,8,0,${1 - k})`; c.fillRect(0, 0, w, h); };
+const under = (f, k) => function* (c, w, h) { yield* parts(f(c, w, h)); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(22,8,0,${1 - k})`; c.fillRect(0, 0, w, h); };
 
 // ---- skins of the food, one small picture each
 const skin = {
@@ -56,15 +57,15 @@ const garland = (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#1b1a1c
 const garlandLit = (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { const x = (i + .5) * w / 8, y = 5 + 10 * sin(((x / w * 2) % 1) * PI); blob(c, x, y + 15, 7, 8.5, '#ffbe62'); blob(c, x, y + 15, 4, 5, '#ffe9b8'); } };
 // The real sign: "We'll take your trash", a picture and the same line in English, Chinese and Japanese on every cart since October 2025
 //   (hankyung.com 2026022792567, koreaherald.com 10960300). The drawing is our own.
-const trash = (c, w, h) => { fillAll(c, w, h, '#fff'); fillAll2(c, 0, 0, w, h * .3, '#157a4a'); words(c, '쓰레기 버려 드립니다', 6, h * .16, 17, '#fff', w - 12); c.strokeStyle = '#157a4a'; c.lineWidth = 3; c.strokeRect(1.5, 1.5, w - 3, h - 3);
-  c.fillStyle = '#157a4a'; c.fillRect(12, h * .5, 25, 32); c.fillRect(8, h * .44, 33, 4); c.fillRect(19, h * .39, 11, 4); for (let i = 0; i < 3; i++) fillAll2(c, 17 + i * 7, h * .56, 2, 22, '#fff'); [["We'll take your trash", .44], ['ゴミをお預かりします', .63], ['帮您扔垃圾', .82]].forEach(([s, y]) => words(c, s, 50, h * y, 13, '#20302a', w - 56, 700)); };
+const trash = function* (c, w, h) { fillAll(c, w, h, '#fff'); fillAll2(c, 0, 0, w, h * .3, '#157a4a'); words(c, '쓰레기 버려 드립니다', 6, h * .16, 17, '#fff', w - 12); yield; c.strokeStyle = '#157a4a'; c.lineWidth = 3; c.strokeRect(1.5, 1.5, w - 3, h - 3);
+  c.fillStyle = '#157a4a'; c.fillRect(12, h * .5, 25, 32); c.fillRect(8, h * .44, 33, 4); c.fillRect(19, h * .39, 11, 4); for (let i = 0; i < 3; i++) fillAll2(c, 17 + i * 7, h * .56, 2, 22, '#fff'); for (const [s, y] of [["We'll take your trash", .44], ['ゴミをお預かりします', .63], ['帮您扔垃圾', .82]]) { words(c, s, 50, h * y, 13, '#20302a', w - 56, 700); yield; } };
 const bag = (c, w, h) => { fillAll(c, w, h, '#e6ecef'); const r = rnd(41); for (let i = 0; i < 18; i++) line(c, r(0, w), 0, r(0, w), h, r(1, 4), i % 2 ? '#c3ccd2' : '#f8fbfc'); words(c, '50L', w * .34, h * .38, 11, '#5d86a8', w * .4); for (let i = 0; i < 9; i++) blob(c, r(4, w - 4), h * r(.6, .95), r(3, 8), r(3, 6), ['rgba(190,60,40,.3)', 'rgba(230,180,70,.35)', 'rgba(110,80,50,.25)'][i % 3]); };
 const tarp = (c, w, h) => { fillAll(c, w, h, '#2f4a63'); for (let i = 0; i < 9; i++) { const g = c.createLinearGradient(i * w / 9, 0, (i + 1) * w / 9, 0); g.addColorStop(0, 'rgba(0,0,0,.28)'); g.addColorStop(.5, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = g; c.fillRect(i * w / 9, 0, w / 9, h); } line(c, 0, h * .7, w, h * .7, 2, '#d9c08a'); };
 
 // ---- boards
-function nameBoard(f, i) { return (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, f.bg); g.addColorStop(1, shade(f.bg, .82)); c.fillStyle = g; c.fillRect(0, 0, w, h); c.strokeStyle = f.ink; c.lineWidth = 2; c.strokeRect(4, 4, w - 8, h - 8); words(c, f.ko, 20, h * .53, 38, f.ink, w * .5, 900); words(c, f.en, w * .57, h * .33, 19, f.ink, w * .4); words(c, f.ja + '  ' + f.zh, w * .57, h * .7, 14, f.ink, w * .4, 700); }; }
+function nameBoard(f, i) { return function* (c, w, h) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, f.bg); g.addColorStop(1, shade(f.bg, .82)); c.fillStyle = g; c.fillRect(0, 0, w, h); c.strokeStyle = f.ink; c.lineWidth = 2; c.strokeRect(4, 4, w - 8, h - 8); words(c, f.ko, 20, h * .53, 38, f.ink, w * .5, 900); yield; words(c, f.en, w * .57, h * .33, 19, f.ink, w * .4); yield; words(c, f.ja + '  ' + f.zh, w * .57, h * .7, 14, f.ink, w * .4, 700); }; }
 function shade(hex, k) { const n = parseInt(hex.slice(1).length === 3 ? hex.slice(1).replace(/./g, '$&$&') : hex.slice(1), 16); return `rgb(${(n >> 16 & 255) * k | 0},${(n >> 8 & 255) * k | 0},${(n & 255) * k | 0})`; }
-function priceBoard(f) { return (c, w, h) => { fillAll(c, w, h, '#fffaf0'); fillAll2(c, 0, 0, w, 32, f.bg); words(c, f.ko, 8, 17, 22, f.ink, w - 16, 900); [f.en, f.ja, f.zh].forEach((s, i) => words(c, s, 8, 44 + i * 18, 14, '#2b2522', w * (f.won < 1e4 ? .58 : i ? .43 : .62), 700)); c.textAlign = 'right'; words(c, f.won.toLocaleString('en-US'), w - 24, 66, 31, '#c81e1e', w * .5, 900); c.textAlign = 'left'; words(c, '원', w - 22, 70, 17, '#c81e1e', 20, 900); fillAll2(c, 0, h - 22, w, 22, '#2b2522'); words(c, '카드 OK   CARD   カード   刷卡', 8, h - 11, 12, '#ffe9b0', w - 16, 700); }; }
+function priceBoard(f) { return function* (c, w, h) { fillAll(c, w, h, '#fffaf0'); fillAll2(c, 0, 0, w, 32, f.bg); words(c, f.ko, 8, 17, 22, f.ink, w - 16, 900); yield; for (const [i, s] of [f.en, f.ja, f.zh].entries()) { words(c, s, 8, 44 + i * 18, 14, '#2b2522', w * (f.won < 1e4 ? .58 : i ? .43 : .62), 700); yield; } c.textAlign = 'right'; words(c, f.won.toLocaleString('en-US'), w - 24, 66, 31, '#c81e1e', w * .5, 900); c.textAlign = 'left'; words(c, '원', w - 22, 70, 17, '#c81e1e', 20, 900); yield; fillAll2(c, 0, h - 22, w, 22, '#2b2522'); words(c, '카드 OK   CARD   カード   刷卡', 8, h - 11, 12, '#ffe9b0', w - 16, 700); }; }
 function photoBoard(f, berry) { return (c, w, h) => { // a big picture of the dish, as every cart shows one
   const g = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * .6); g.addColorStop(0, '#5a3a26'); g.addColorStop(1, '#1d1210'); c.fillStyle = g; c.fillRect(0, 0, w, h); const put = (s, x, y, a, b, r = 0, round = 1) => { const e = document.createElement('canvas'); e.width = e.height = 96; s(e.getContext('2d'), 96, 96); c.save(); c.translate(x, y); c.rotate(r); if (round) { c.beginPath(); if (round === 2) c.roundRect(-a, -b, a * 2, b * 2, a * .8); else c.ellipse(0, 0, a, b, 0, 0, 7); c.clip(); } c.drawImage(e, -a, -b, a * 2, b * 2); c.restore(); };
   if (f.id === 'potato') for (let i = 0; i < 4; i++) { c.save(); c.translate(38 + i * 57, h / 2); c.rotate(.3); line(c, 0, -h * .56, 0, h * .8, 4, '#d8b57a'); c.restore(); put(skin.potato, 38 + i * 57, h * .46, 21, h * .43, .3, 0); }
@@ -75,14 +76,14 @@ function photoBoard(f, berry) { return (c, w, h) => { // a big picture of the di
   else { for (let i = 0; i < 3; i++) { blob(c, w * (.13 + i * .15), h * .7, 25, 24, '#c2322e'); blob(c, w * (.13 + i * .15) - 6, h * .62, 9, 6, '#ee8a68'); } for (let i = 0; i < 2; i++) put(liquid, w * (.6 + i * .24), h * .5, 23, h * .42, 0, 2); }
 }; }
 
-/** paints the sheet; pause() lets a frame through between pictures */
-export async function paint(s, month, pause) {
-  const berry = berries(month), foods = FOODS.map(f => f.id === 'mochi' && !berry ? { ...f, ...GRAPE } : f), C = {}, put = (k, w, h, f, l) => { C[k] = s.cell(w, h, f, l === undefined ? under(f, .72) : l || undefined); };
-  put('potato', 80, 80, skin.potato); put('chicken', 80, 80, skin.chicken); put('hotteok', 80, 80, skin.hotteok); put('egg', 80, 80, skin.egg); put('lobster', 80, 80, skin.lobster); put('mochi', 80, 80, mochi(berry)); put('rice', 80, 80, skin.rice); put('liquid', 56, 80, liquid); put('pome', 56, 80, pome); put('coals', 80, 80, coals, embers); put('plate', 80, 80, plate); await pause();
-  put('garland', 320, 34, garland, garlandLit); put('trash', 176, 80, trash, under(trash, .35)); put('bag', 56, 80, bag, under(bag, .16)); put('tarp', 128, 80, tarp, null); put('paper', 40, 40, paper, under(paper, .3)); put('wood', 40, 40, (c, w, h) => fillAll(c, w, h, '#d9bb86'), (c, w, h) => fillAll(c, w, h, '#4f3c20')); await pause();
-  C.name = []; C.price = []; C.photo = []; const add = (a, w, h, f, k) => a.push(s.cell(w, h, f, under(f, k)));
-  for (const [i, f] of foods.entries()) { add(C.price, 246, 112, priceBoard(f), .42); add(C.photo, 246, 112, photoBoard(f, berry), .75); if (i % 2) await pause(); }
-  for (const [i, f] of foods.entries()) { add(C.name, 500, 58, nameBoard(f, i), .85); if (i % 3 === 2) await pause(); }
+/** paints the sheet, in steps for paint-turns.js */
+export function* paint(s, month) {
+  const berry = berries(month), foods = FOODS.map(f => f.id === 'mochi' && !berry ? { ...f, ...GRAPE } : f), C = {}, put = function* (k, w, h, f, l) { C[k] = yield* s.cellSteps(w, h, f, l === undefined ? under(f, .72) : l || undefined); yield; };
+  yield* put('potato', 80, 80, skin.potato); yield* put('chicken', 80, 80, skin.chicken); yield* put('hotteok', 80, 80, skin.hotteok); yield* put('egg', 80, 80, skin.egg); yield* put('lobster', 80, 80, skin.lobster); yield* put('mochi', 80, 80, mochi(berry)); yield* put('rice', 80, 80, skin.rice); yield* put('liquid', 56, 80, liquid); yield* put('pome', 56, 80, pome); yield* put('coals', 80, 80, coals, embers); yield* put('plate', 80, 80, plate);
+  yield* put('garland', 320, 34, garland, garlandLit); yield* put('trash', 176, 80, trash, under(trash, .35)); yield* put('bag', 56, 80, bag, under(bag, .16)); yield* put('tarp', 128, 80, tarp, null); yield* put('paper', 40, 40, paper, under(paper, .3)); yield* put('wood', 40, 40, (c, w, h) => fillAll(c, w, h, '#d9bb86'), (c, w, h) => fillAll(c, w, h, '#4f3c20'));
+  C.name = []; C.price = []; C.photo = []; const add = function* (a, w, h, f, k) { a.push(yield* s.cellSteps(w, h, f, under(f, k))); yield; };
+  for (const f of foods) { yield* add(C.price, 246, 112, priceBoard(f), .42); yield* add(C.photo, 246, 112, photoBoard(f, berry), .75); }
+  for (const [i, f] of foods.entries()) yield* add(C.name, 500, 58, nameBoard(f, i), .85);
   return { cells: C, foods };
 }
 

@@ -24,6 +24,7 @@ import { kindOf, STYLES } from './myeongdong-signs.js';
 import { BOOTH, FLOOR, GLSL, drawMasks, furnishPlaza, stepParts } from './red-road-plaza.js';
 import { SIDE, plazaLine } from './red-road-line.js';
 import { nextTurn } from '../lib/build-turn.js';
+import { atOnce } from '../lib/paint-turns.js';
 
 // [lat, lon] north to south, from 홍익로 on
 export const SOUTH = [[37.5540548,126.9223969],[37.5539137,126.9222932],[37.5537349,126.9221734],[37.5537151,126.9221601],[37.553562,126.9220615],[37.5534084,126.9219911],[37.5532744,126.9219317],[37.5529548,126.9218227],[37.5524034,126.9216439],[37.5521762,126.9215836],[37.5519687,126.9215188],[37.5519092,126.9214867],[37.5515124,126.9213957],[37.550833,126.9212544],[37.5507681,126.9212429],[37.550702,126.9212318],[37.5502354,126.921142],[37.5502018,126.9211305],[37.5501574,126.9211114],[37.5493137,126.9207892],[37.5492852,126.9207715],[37.5492547,126.9207602],[37.5486604,126.9204712],[37.548401,126.9203105],[37.5483654,126.9202924],[37.5483237,126.9202779],[37.547961,126.9200955]];
@@ -106,14 +107,15 @@ const LEAVES = [[580, 914, 90, 106], [676, 914, 90, 106]]; // two sprigs of smal
 export const POSTERS = [['인디 밴드', '라이브', '토요일 저녁 7시'], ['거리 공연', '버스킹', '누구나 참여'], ['어쿠스틱', '나잇', '지하 1층 소극장'], ['댄스 배틀', '예선', '참가자 모집'], ['그림책', '전시', '입장 무료'], ['주말', '벼룩시장', '낮 12시부터'], ['재즈', '트리오', '밤 9시'], ['단편', '영화제', '골목 상영']];
 const PAL = [['#f2c230', '#1c1c1c', '#c5311f'], ['#1f2a44', '#f6efe0', '#e8562a'], ['#e9dfc8', '#3a2b20', '#6e8f6a'], ['#111111', '#ff4f79', '#30d5c8'], ['#f7f4ee', '#22406b', '#e7a43a'], ['#d9482b', '#fff4d6', '#26324f'], ['#0f3d3e', '#f3e9d2', '#d08c60'], ['#ece9f4', '#40326b', '#e05a6d']];
 const word = (g, s, px, col, x, y, w) => { g.fillStyle = col; g.font = `900 ${px}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
-export function drawPoster(g, i, x, y, w, h) {
+export const drawPoster = (...a) => atOnce(posterSteps(...a));
+export function* posterSteps(g, i, x, y, w, h) {
   const [a, b, c] = POSTERS[i], [bg, fg, ac] = PAL[i];
   g.save(); g.translate(x, y); g.scale(w / 126, h / 168); g.beginPath(); g.rect(0, 0, 126, 168); g.clip(); g.fillStyle = bg; g.fillRect(0, 0, 126, 168); g.fillStyle = ac;
   if (i % 4 === 0) { g.beginPath(); g.arc(63, 104, 34, 0, 7); g.fill(); g.fillStyle = bg; g.beginPath(); g.arc(63, 104, 12, 0, 7); g.fill(); }
   else if (i % 4 === 1) for (let k = 0; k < 9; k++) g.fillRect(8 + k * 13, 140 - (20 + 46 * hash(i, k)), 8, 20 + 46 * hash(i, k));
   else if (i % 4 === 2) { g.beginPath(); g.ellipse(52, 112, 22, 27, .5, 0, 7); g.fill(); g.save(); g.translate(66, 92); g.rotate(.62); g.fillRect(-4, -44, 8, 50); g.restore(); }
   else for (let k = 0; k < 5; k++) { g.save(); g.translate(63, 104); g.rotate(k * .7); g.fillRect(-46, -5, 92, 10); g.restore(); }
-  word(g, a, 21, fg, 63, 22, 116); word(g, b, 32, fg, 63, 52, 118); word(g, c, 13, fg, 63, 155, 116); g.restore();
+  word(g, a, 21, fg, 63, 22, 116); yield; word(g, b, 32, fg, 63, 52, 118); yield; word(g, c, 13, fg, 63, 155, 116); g.restore();
 }
 // drawn in small steps (a generator), so no frame waits for the whole sheet
 export function* drawAtlas(cv) {
@@ -122,31 +124,33 @@ export function* drawAtlas(cv) {
   g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
   // stencils: letters stretched along the street as road lettering is
   const big = (s, x, y, w, h, col = '#fff') => { g.save(); g.font = `900 100px ${F}`; const m = g.measureText(s).width || 100; g.translate(x + w / 2, y + h / 2); g.scale(w / m, h / 74); T(s, 100, col, 0, 4); g.restore(); };
-  big('RED', 24, 24, 464, 214, '#f00'); big('ROAD', 24, 274, 464, 214, '#f00');
+  big('RED', 24, 24, 464, 214, '#f00'); yield; big('ROAD', 24, 274, 464, 214, '#f00');
   yield;
-  for (let i = 0; i < 7; i++) { const [x, y, w, h] = GROUND[i + 1]; big('R' + (i + 1), x + 18, y + 18, w - 36, h - 36, '#f00'); }
+  for (let i = 0; i < 7; i++) { const [x, y, w, h] = GROUND[i + 1]; big('R' + (i + 1), x + 18, y + 18, w - 36, h - 36, '#f00'); yield; }
   // alley words share the cells of R1 to R5: numbers in the red channel, words in the green one
-  g.globalCompositeOperation = 'lighter'; THEMES.forEach(([s], i) => { const [x, y, w, h] = GROUND[i + 1]; big(s, x + 14, y + 40, w - 28, h - 80, '#0f0'); }); g.globalCompositeOperation = 'source-over';
-  drawMasks(g);
+  g.globalCompositeOperation = 'lighter'; for (const [i, [s]] of THEMES.entries()) { const [x, y, w, h] = GROUND[i + 1]; big(s, x + 14, y + 40, w - 28, h - 80, '#0f0'); yield; } g.globalCompositeOperation = 'source-over';
+  yield* drawMasks(g);
   for (let i = 0; i < 7; i++) {
     yield;
     const [x, y, w, h] = BOARD(i); g.fillStyle = '#a8231c'; g.fillRect(x - 2, y - 2, w + 4, h + 4);
-    T(SECTIONS[i][0], 46, '#fff', x + w / 2, y + 34, w - 10); g.fillStyle = '#fff'; g.fillRect(x + 10, y + 62, w - 20, 3);
-    [...SECTIONS[i][2]].forEach((c, k, a) => T(c, 24, '#fff', x + w / 2, y + 84 + k * (a.length > 5 ? 25 : 28), 40));
+    T(SECTIONS[i][0], 46, '#fff', x + w / 2, y + 34, w - 10); yield; g.fillStyle = '#fff'; g.fillRect(x + 10, y + 62, w - 20, 3);
+    const letters = [...SECTIONS[i][2]];
+    for (let k = 0; k < letters.length; k++) { T(letters[k], 24, '#fff', x + w / 2, y + 84 + k * (letters.length > 5 ? 25 : 28), 40); yield; }
     T('RED ROAD', 13, '#ffd9d2', x + w / 2, y + h - 12, w - 8);
   }
-  LEAVES.forEach(([x, y, w, h], n) => {
+  for (const [n, [x, y, w, h]] of LEAVES.entries()) {
     for (let k = 0; k < 96; k++) {
+      if (k % 24 === 0) yield;
       const a = k * 2.39996 + n, q = Math.sqrt((k + .5) / 96) * (.52 + .48 * Math.abs(Math.sin(a * 2.5 + n))) * (.82 + .18 * hash(k, n + 71)) /* five uneven twigs, no round pad */, v = 95 + 60 * k / 96 + 100 * hash(k, n + 72) | 0; // the last ones lie on top
       g.save(); g.translate(x + w / 2 + Math.cos(a) * q * (w / 2 - 6), y + h / 2 + Math.sin(a) * q * (h / 2 - 6)); g.rotate(hash(k, n + 73) * 6.283); g.fillStyle = `rgb(0,${v},0)`; g.beginPath(); g.ellipse(0, 0, 6.2, 3.3, 0, 0, 7); g.fill();
       g.fillStyle = `rgb(0,${v * .72 | 0},0)`; g.fillRect(-6, -.5, 12, 1); g.restore();
     }
-  });
+  }
   // pine needles in the red channel of the same cells: tufts that spread from short twigs
   g.globalCompositeOperation = 'lighter'; g.lineWidth = 1.5;
-  LEAVES.forEach(([x, y, w, h], n) => { for (let k = 0; k < 22; k++) { const a = k * 2.39996 + n, q = Math.sqrt((k + .3) / 22) * .72, cx = x + w / 2 + Math.cos(a) * q * w / 2, cy = y + h / 2 + Math.sin(a) * q * h / 2; for (let i = 0; i < 13; i++) { const b = i / 13 * 6.283 + hash(k, i + 90), l = 9 + 6 * hash(i, k + 91); g.strokeStyle = `rgb(${110 + 130 * hash(k * 13 + i, 92) | 0},0,0)`; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(b) * l, cy + Math.sin(b) * l); g.stroke(); } } });
+  for (const [n, [x, y, w, h]] of LEAVES.entries()) for (let k = 0; k < 22; k++) { if (k % 6 === 0) yield; const a = k * 2.39996 + n, q = Math.sqrt((k + .3) / 22) * .72, cx = x + w / 2 + Math.cos(a) * q * w / 2, cy = y + h / 2 + Math.sin(a) * q * h / 2; for (let i = 0; i < 13; i++) { const b = i / 13 * 6.283 + hash(k, i + 90), l = 9 + 6 * hash(i, k + 91); g.strokeStyle = `rgb(${110 + 130 * hash(k * 13 + i, 92) | 0},0,0)`; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(b) * l, cy + Math.sin(b) * l); g.stroke(); } }
   g.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < POSTERS.length; i++) { yield; drawPoster(g, i, ...POSTER(i)); }
+  for (let i = 0; i < POSTERS.length; i++) { yield; yield* posterSteps(g, i, ...POSTER(i)); }
   return true;
 }
 

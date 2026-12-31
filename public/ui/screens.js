@@ -489,6 +489,8 @@ export function screens(game, ic) {
       g.fillStyle = '#192b3f';
       g.fillRect(0,0,w,h);
       g.drawImage(cv,left,top,cv.width*k,cv.height*k);
+      // Filled whole from here on: while this screen is open the street behind it is not drawn (public/lib/panel-cover.js).
+      game.st.placeMap = canvas;
       const mx = tx + (me.x-x)*s*k, my = ty + (me.z-z)*s*k;
       g.strokeStyle = '#ffdb7d';
       g.lineWidth = 2;

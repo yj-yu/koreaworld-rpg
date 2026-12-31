@@ -164,6 +164,7 @@ def main():
                  ['정주청년체육관', 'Jongju Youth Gymnasium', 39.689081729, 125.208150805, 'l'],
                  ['창광음식점거리', 'Changgwang Restaurant Street', 39.01082334, 125.737485644, 'l'],
                  ['순천 풍덕리 살림집 (위치 추정)', 'Phungdok-ri Homes, Sunchon (approximate location)', 39.365481752, 125.900573348, 'l'],
+                 ['삼지연 베개봉스키장', 'Pegaebong Ski Centre, Samjiyon', 41.803301519, 128.307018224, 'l'],
                  ['라진 어촌길', 'Rajin Fishing Village Lane', 42.200861441, 130.31426363, 'l'],
                  ['단천청년역', 'Tanchon Chongnyon Station', 40.454247821, 128.90547035, 'l'],
                  ['무산군 종합봉사소 (위치 추정)', 'Musan County Service Centre (approximate location)', 42.229087772, 129.214930212, 'l'],

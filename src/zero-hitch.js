@@ -3,6 +3,7 @@ import { createPlaceLabels as makeLabels } from './place-labels.js';
 import { spent } from './spent.js';
 import * as THREE from './three-ns.js';
 import { CHUNK_SIZE } from './chunk-format.js';
+import { work } from './frame-work.js';
 
 const MAPS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap'];
 export function disposeObject3D(root) {
@@ -49,37 +50,60 @@ export function registerCutaway(materials, opacity = .34) {
 const seenBy = o => ({ isObject3D: true, traverse: cb => o.traverse(c => { if (c.layers.mask) cb(c); }), traverseVisible: cb => o.traverseVisible(c => { if (c.layers.mask) cb(c); }) });
 
 export function createZeroHitch({ renderer, scene, camera }) {
-  const cA = (o, alternate = false) => {
-    try {
-      if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {});
-      // Keep both shadow variants. Three's compileAsync polls immediately, while earlier
-      // draws are still queued, and the next compile can change currentProgram.
-      const programs = new Set();
-      for (const m of renderer.compile(seenBy(o), camera, scene)) {
-        const p = props.get(m).currentProgram;
-        if (!p?.program || !p.isReady || checked.has(p)) continue;
-        // Both variants were submitted. Under load let the unused lighting
-        // variant finish in the background without holding up the landmark.
-        if (alternate && !covered && backlog) continue;
-        programs.add(p);
-      }
-      if (programs.size) return new Promise(resolve => {
-        const start = performance.now();
-        const poll = () => {
-          if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
-          try {
-            for (const p of programs) if (programReady(p)) programs.delete(p);
-          } catch { return resolve(); }
-          if (programs.size) setTimeout(poll, 16); else resolve();
-        };
-        setTimeout(poll, 16);
-      });
-    } catch (e) { console.warn('landmark warmup failed', e); }
-    return Promise.resolve();
+  // compile() walks the whole city for its lights each time, 1 to 5 ms. The list holds for the pieces of one slice of work.
+  let lights = null, lightsAt = -Infinity;
+  const compile = o => {
+    const t = performance.now();
+    if (!lights || t - lightsAt > 8) { lights = []; lightsAt = t; scene.traverseVisible(c => { if (c.isLight) lights.push(c); }); }
+    scene.traverseVisible = cb => lights.forEach(cb);
+    try { return renderer.compile(o, camera, scene); } finally { delete scene.traverseVisible; }
+  };
+  // Order the shaders of a thing. Keep both shadow variants. Three's compileAsync polls immediately, while earlier
+  // draws are still queued, and the next compile can change currentProgram.
+  const order = (o, programs, alternate) => {
+    for (const m of compile(o)) {
+      const p = props.get(m).currentProgram;
+      if (!p?.program || !p.isReady || checked.has(p)) continue;
+      // Both variants were submitted. Under load let the unused lighting
+      // variant finish in the background without holding up the landmark.
+      if (alternate && !covered && backlog) continue;
+      programs.add(p);
+    }
   };
   // On Low the sun never casts (environment.js sets shadowMap.never): the other variant would be built for nothing, about a fifth of
   // all shaders at the start (cloud count, Gangnam). It is built on first use if the preset goes up later.
-  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); if (e || sm.never) return a; sm.enabled = !e; const b = cA(o, true); sm.enabled = e; return Promise.all([a, b]); };
+  const both = (o, programs) => {
+    const sm = renderer.shadowMap, e = sm.enabled;
+    order(o, programs); if (e || sm.never) return;
+    sm.enabled = true; try { order(o, programs, true); } finally { sm.enabled = e; }
+  };
+  const finish = programs => programs.size && new Promise(resolve => {
+    const start = performance.now();
+    const poll = () => {
+      if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
+      try {
+        for (const p of programs) if (programReady(p)) programs.delete(p);
+      } catch { return resolve(); }
+      if (programs.size) setTimeout(poll, 16); else resolve();
+    };
+    setTimeout(poll, 16);
+  });
+  // Writing one new shader takes 2 to 8 ms and a landmark has up to a dozen: 30 ms in one frame at Gwanghwamun. So a mesh at a time.
+  function* each(o, programs) {
+    const parts = [], lamps = [];
+    o.traverse(c => { if (c.layers.mask && (c.isMesh || c.isPoints || c.isLine || c.isSprite)) parts.push(c); });
+    o.traverseVisible(c => { if (c.isLight) lamps.push(c); });
+    for (const c of parts) { yield; if (!asyncOk) return; both({ isObject3D: true, traverse: cb => cb(c), traverseVisible: cb => lamps.forEach(cb) }, programs); }
+  }
+  warmObj = async o => {
+    try {
+      if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return void await renderer.compileAsync?.(o, camera, scene)?.catch?.(() => {});
+      const programs = new Set();
+      let n = 0; o.traverse(c => { n += !!c.isMesh; });
+      if (n < 2) both(seenBy(o), programs); else await work.run(each(o, programs));
+      await finish(programs);
+    } catch (e) { console.warn('landmark warmup failed', e); }
+  };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum();
   let frOk = false, prewarmMs = 0, prewarmed = false;
 
@@ -135,7 +159,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
         if (!want || !inScene(o)) return open();
         const parts = [], take = c => { if (c.layers.mask) parts.push(c); };
         take(o); for (const c of o.children) c.traverseVisible(take);
-        try { ms = [...renderer.compile({ isObject3D: true, traverse: cb => parts.forEach(cb), traverseVisible() {} }, camera, scene)]; } catch (e) { open(); throw e; }
+        try { ms = [...compile({ isObject3D: true, traverse: cb => parts.forEach(cb), traverseVisible() {} })]; } catch (e) { open(); throw e; }
         startedMs += performance.now() - t0;
         if (ms.some(m => { const p = props.get(m).currentProgram; return p && !checked.has(p); })) return;
       }
@@ -301,7 +325,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     const { side, opacity, depthWrite } = m;
     try {
       m.transparent = true; m.depthWrite = false; m.opacity = cutaway.get(m);
-      renderer.compile({ traverse(cb) { cb(o); }, traverseVisible() {} }, camera, scene);
+      compile({ traverse(cb) { cb(o); }, traverseVisible() {} });
     } catch (error) {
       console.warn('Building cutaway warmup skipped', error);
     } finally {
@@ -409,7 +433,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const later = [];
   let laterIn = 300, laterGeo = null;
   const warmLater = () => {
-    try { renderer.compile(new THREE.Mesh(laterGeo ||= probe(), later.shift()), camera, scene); } catch (e) { later.length = 0; console.warn('warm up skipped', e); }
+    try { compile(new THREE.Mesh(laterGeo ||= probe(), later.shift())); } catch (e) { later.length = 0; console.warn('warm up skipped', e); }
     if (!later.length) { laterGeo.dispose(); laterGeo = null; }
   };
   function warmStep() {
@@ -429,7 +453,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
       else if (!o.userData.wSkip) { o.userData.wSkip = 1; _wq.push(o); }
     }
     const n = todo.length; // WebGPU 렌더러의 compile은 아무것도 꺼내 가지 않는다(build-pace.js가 따로 나눈다): 그러면 목록을 비운다
-    if (n && free) try { renderer.compile(slice, camera, scene); if (todo.length === n) todo.length = 0; } catch (e) { todo.length = 0; console.warn('warm up skipped', e); }
+    if (n && free) try { compile(slice); if (todo.length === n) todo.length = 0; } catch (e) { todo.length = 0; console.warn('warm up skipped', e); }
   }
 
   const initTexture = t => { if (t && typeof renderer?.initTexture === 'function') renderer.initTexture(t); };

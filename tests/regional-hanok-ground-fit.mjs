@@ -109,5 +109,5 @@ for (const id of ids) {
 assert.ok(floatBefore >= 5, `before the fit some Hahoe buildings float over the overview terrain (${floatBefore})`);
 // 3
 const src = fs.readFileSync('src/landmarks/index.js', 'utf8');
-assert.ok(/FIT_ID = \/\^palace-kr-hanok-\//.test(src) && src.includes("props/landmark-ground.js") && src.includes('e.fit = G.prepare(e, ms)') && src.includes('e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)') && src.includes('e.fit = null;'), 'landmark loader hooks');
+assert.ok(/FIT_ID = \/\^palace-kr-hanok-\//.test(src) && src.includes("props/landmark-ground.js") && src.includes('G.fit(e, e.fitMs,') && src.includes('e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)') && src.includes('e.fit = null;'), 'landmark loader hooks');
 console.log(`[PASS] regional-hanok-ground-fit Hahoe: ${floatBefore} buildings > 2 m over the overview terrain before | after: every base on the runtime ground ${JSON.stringify(res)}`);

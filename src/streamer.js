@@ -24,6 +24,7 @@ const sunSetAt = (la, lo) => {
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
 import { TILE, drop, spent, wasRead } from './spent.js';
+import { trisNear } from './road-near.js';
 // The walkers' own file, not a second copy of it in the bundle: a road waits for it before it is built (runCJ).
 let crossings = null;
 const loadCrossings = () => crossings || import(/* @vite-ignore */ new URL('npc/crosswalk.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href).then(m => { crossings = m; }).catch(() => {});
@@ -1145,27 +1146,15 @@ export function triBounds(P, S) {
   return B;
 }
 
+// The triangles of a cell that may lie under a point (src/road-near.js)
+const nearTris = (cell, x, z) => trisNear(cell, cellBounds, RCELL, x, z);
+// Pavement 1, crossing pad 2, everything else 0 for each triangle: pedestrians step from cell to cell and ask only for these.
+const walkKinds = ({ s, d }) => { const w = new Uint8Array(s.length / 3); for (let t = 0; t < w.length; t++) { const k = d[s[t * 3] / 3]; if (k === 1 || k === 2) w[t] = k; } return w; };
 // The grid is populated incrementally. Reuse only the bounds of the
 // current set of triangles. Heights and surface codes remain live.
 function cellBounds(cell) {
   if (cell.bb?.length * 3 === cell.s.length * 4) return cell.bb;
-  cell.bands = null;
   return cell.bb = triBounds(cell.p, cell.s);
-}
-
-// A busy 20 m square can contain hundreds of surface triangles. Each
-// 2.5 m strip records their original order in bits. Intersect the two
-// strips at a foot or wheel before testing the exact bounds and height.
-const band = (v, origin) => Mx(0, Mn(7, Mf((v - origin) * (8 / RCELL))));
-function roadBands(B, left, top) {
-  const words = Math.ceil(B.length / (4 * 32)), bits = new Uint32Array(16 * words);
-  for (let q = 0; q < B.length; q += 4) {
-    const word = q >>> 7, bit = 1 << (q >>> 2);
-    const right = band(B[q + 1], left), bottom = band(B[q + 3], top);
-    for (let x = band(B[q], left); x <= right; x++) bits[x * words + word] |= bit;
-    for (let z = band(B[q + 2], top); z <= bottom; z++) bits[(8 + z) * words + word] |= bit;
-  }
-  return bits;
 }
 
 export const pickY = (b, y, c = Infinity) => {
@@ -1263,6 +1252,7 @@ export class ChunkCollider {
     // 플레이어와 가까운 청크부터(차가 나타나고 플레이어가 밟는 곳이 먼저 필요하다)
     if (x === x && q.length) { let bi = 0, bd = Infinity; for (let i = 0; i < q.length; i++) { const tx = Math.round(q[i] / 65536), tz = q[i] - tx * 65536, d = (tx * CHUNK_SIZE + CHUNK_SIZE / 2 - x) ** 2 + (tz * CHUNK_SIZE + CHUNK_SIZE / 2 - z) ** 2; if (d < bd) bd = d, bi = i; } if (bi) q.unshift(q.splice(bi, 1)[0]); if (bd < (CHUNK_SIZE * .5 + 250) ** 2 * 2) end += 4; }
     while (this._wq.length && performance.now() < end) { const nk = this._wq[0]; if (this._g.has(nk) || !this._p.has(nk) || this._rb(nk, end)) this._wq.shift(); }
+    if (x === x && performance.now() < end) this._warmWalls(end, x, z);
   }
   warmAt(x, z, ms = .35) {
     const end = performance.now() + ms;
@@ -1284,23 +1274,30 @@ export class ChunkCollider {
     // tile, 160 MB behind 40 s of flight. They are noted in one borrowed list (cell number, three corners) and laid out once at the end.
     if (!st) this._pg.set(nk, st = { g: new Map(), i: 0, t: rbLend(pk.idx.length * 2), n: 0, c: 0 });
     const g = st.g, P = pk.pos, N = pk.norm, I = pk.idx, D = pk.detail;
-    let T = st.t, tn = st.n;
+    let T = st.t, tn = st.n, lastK = NaN, lastC = null; // the next triangle mostly lies in the same cell
     const h2 = (u, v) => (P[u] - P[v]) ** 2 + (P[u + 2] - P[v + 2]) ** 2, vE = (u, v) => h2(u, v) < .04 && Ma(P[u + 1] - P[v + 1]) > .44;
     for (let i = st.i; i < I.length; i += 3) {
       if (!(i % 192) && i > st.i && performance.now() > end) { st.i = i; st.n = tn; st.t = T; return false; }
-      const i0 = I[i], a = i0 * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, det = D ? D[i0] : 0;
+      const i0 = I[i], det = D ? D[i0] : 0;
       if (det >= 3 && det <= 5) continue; // paint only, keep the underlying road height
-      const ny = (N[a + 1] + N[b + 1] + N[c + 1]) / 3, y0 = Mn(P[a + 1], P[b + 1], P[c + 1]), y1 = Mx(P[a + 1], P[b + 1], P[c + 1]);
-      const d0 = h2(a, b), d1 = h2(b, c), d2 = h2(c, a);
-      const surf = ny > .45 && (det >= 0 || Mn(d0, d1, d2) > .15 && y1 < heightAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95);
+      const a = i0 * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ny = (N[a + 1] + N[b + 1] + N[c + 1]) / 3;
+      // Most triangles are plain road or pavement. Only the raised parts need their heights and edges.
+      let y0 = 0, y1 = 0, d0 = 0, d1 = 0, d2 = 0, surf = ny > .45;
+      if (det < 0) {
+        y0 = Mn(P[a + 1], P[b + 1], P[c + 1]); y1 = Mx(P[a + 1], P[b + 1], P[c + 1]); d0 = h2(a, b); d1 = h2(b, c); d2 = h2(c, a);
+        surf &&= Mn(d0, d1, d2) > .15 && y1 < heightAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95;
+      }
       const wall = !surf && det < 0 && Ma(ny) <= .45 && (vE(a, b) || vE(b, c) || vE(c, a));
       if (!surf && !wall) continue;
       let nh, e0 = 0, e1 = 0;
       if (wall) { nh = Mh(N[a], N[a + 2]); if (nh < .5) continue; if (d0 >= d1 && d0 >= d2) { e0 = a; e1 = b; } else if (d1 >= d2) { e0 = b; e1 = c; } else { e0 = c; e1 = a; } }
-      const pad = wall ? 2.8 : .05;
-      for (let ix = Mf((Mn(P[a], P[b], P[c]) - pad) / RCELL), x1 = Mf((Mx(P[a], P[b], P[c]) + pad) / RCELL); ix <= x1; ix++)
-        for (let iz = Mf((Mn(P[a + 2], P[b + 2], P[c + 2]) - pad) / RCELL), z1 = Mf((Mx(P[a + 2], P[b + 2], P[c + 2]) + pad) / RCELL); iz <= z1; iz++) {
-          const ck = rcKey(ix, iz), cl = g.get(ck) || g.set(ck, { p: P, d: D, uv: pk.uv, s: st.c++, w: [] }).get(ck); // s: the cell's number until the end
+      const pad = wall ? 2.8 : .05, ax = P[a], bx = P[b], cx = P[c], az = P[a + 2], bz = P[b + 2], cz = P[c + 2];
+      const x1 = Mf((Mx(ax, bx, cx) + pad) / RCELL), iz0 = Mf((Mn(az, bz, cz) - pad) / RCELL), z1 = Mf((Mx(az, bz, cz) + pad) / RCELL);
+      for (let ix = Mf((Mn(ax, bx, cx) - pad) / RCELL); ix <= x1; ix++)
+        for (let iz = iz0; iz <= z1; iz++) {
+          const ck = rcKey(ix, iz);
+          if (ck !== lastK) { lastC = g.get(ck); if (!lastC) g.set(ck, lastC = { p: P, d: D, uv: pk.uv, s: st.c++, w: [] }); lastK = ck; } // s: the cell's number until the end
+          const cl = lastC;
           if (surf) { if (tn + 4 > T.length) T = rbGrow(T, tn); T[tn] = cl.s; T[tn + 1] = a; T[tn + 2] = b; T[tn + 3] = c; tn += 4; }
           else cl.w.push(P[e0], P[e0 + 2], P[e1], P[e1 + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
         }
@@ -1368,26 +1365,21 @@ export class ChunkCollider {
     if (owner === -8) this._owner(out, cKey(-8,11), ck);
     return out;
   }
-  _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
-  // Scratch offsets in the original corner list. Neither the surface
-  // code nor height is cached. A changed pack gets new cells and bounds.
+  _sc(x, z, fn) {
+    for (const cl of this._rc(x, z)) {
+      const { p, s } = cl, { list, from, to } = nearTris(cl, x, z);
+      for (let k = from; k < to; k++) { const i = list[k] * 3, y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z); if (y === y) fn(y, cl, s[i]); }
+    }
+  }
+  // Reuse the pavement lookup for wheels and feet. Return only offsets
+  // inside the exact bounds, in the original order for stacked roads.
   _surface(cell, x, z) {
-    const previous = cell.bb, B = cellBounds(cell);
+    const { B, list, from, to } = nearTris(cell, x, z);
     let out = this._faces, count = 0;
-    if (out.length <= B.length / 4) out = this._faces = new Uint32Array(B.length / 2);
-    // A small square or a single passing query needs no index.
-    if (B.length < 32 * 4 || previous !== B) {
-      for (let q = 0; q < B.length; q += 4)
-        if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = q / 4 * 3;
-    } else {
-      const left = Mf(x / RCELL) * RCELL, top = Mf(z / RCELL) * RCELL;
-      const bits = cell.bands ??= roadBands(B, left, top), words = bits.length / 16;
-      const col = band(x, left) * words, row = (8 + band(z, top)) * words;
-      // Lowest bit first. Stacked roads must keep their order on ties.
-      for (let w = 0; w < words; w++) for (let m = bits[col + w] & bits[row + w]; m; m &= m - 1) {
-        const face = w * 32 + 31 - Math.clz32(m & -m), q = face * 4;
-        if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = face * 3;
-      }
+    if (out.length <= to - from) out = this._faces = new Uint32Array((to - from) * 2);
+    for (let k = from; k < to; k++) {
+      const face = list[k], q = face * 4;
+      if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = face * 3;
     }
     out[0] = count;
     return out;
@@ -1480,24 +1472,14 @@ export class ChunkCollider {
   }
   sidewalkAt(x, z, maxD = 1) {
     let best = -Infinity;
-    if (maxD <= 2) {
-      for (const cell of this._rc(x, z)) {
-        const {p, s} = cell, runs = cell.walk ??= this._walkRuns(cell), B = cellBounds(cell);
-        for (let j = 0; j < runs.length; j += 3) {
-          if (runs[j + 2] > maxD) continue;
-          for (let i = runs[j], q = i / 3 * 4; i < runs[j + 1]; i += 3, q += 4) {
-            if (x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
-            const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
-            if (y > best) best = y;
-          }
-        }
-      }
-      return best;
-    }
-    for (const { p, s, d } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
-      const a = s[i], dt = d?.[a / 3];
-      if (dt >= 1 && dt <= maxD) {
-        const y = triHitY(p, a, s[i + 1], s[i + 2], x, z);
+    for (const cell of this._rc(x, z)) {
+      const { p, s, d } = cell;
+      if (!d) continue;
+      const F = nearTris(cell, x, z), { B, list, from, to } = F, walk = F.walk ||= walkKinds(cell);
+      for (let k = from; k < to; k++) {
+        const i = list[k] * 3, q = list[k] * 4, dt = maxD > 2 ? d[s[i] / 3] : walk[list[k]];
+        if (!(dt >= 1 && dt <= maxD) || x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
+        const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
         if (y > best) best = y;
       }
     }
@@ -1507,9 +1489,12 @@ export class ChunkCollider {
   walkEdge(x, z) {
     let best = -Infinity, edge = null;
     for (const cell of this._rc(x, z)) {
-      const { p, s, uv } = cell, runs = cell.walk ??= this._walkRuns(cell), B = cellBounds(cell);
-      if (uv) for (let j = 0; j < runs.length; j += 3) if (runs[j + 2] === 1) for (let i = runs[j], q = i / 3 * 4; i < runs[j + 1]; i += 3, q += 4) {
-        if (x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
+      const { p, s, d, uv } = cell;
+      if (!uv || !d) continue;
+      const F = nearTris(cell, x, z), { B, list, from, to } = F, walk = F.walk ||= walkKinds(cell);
+      for (let k = from; k < to; k++) {
+        const i = list[k] * 3, q = list[k] * 4;
+        if (walk[list[k]] !== 1 || x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
         const a = s[i], b = s[i + 1], c = s[i + 2], y = triHitY(p, a, b, c, x, z);
         if (!(y > best)) continue;
         const ex = p[b] - p[a], ez = p[b + 2] - p[a + 2], fx = p[c] - p[a], fz = p[c + 2] - p[a + 2], dx = x - p[a], dz = z - p[a + 2], D = ex * fz - ez * fx;
@@ -1614,11 +1599,27 @@ export class ChunkCollider {
     }
     if (G.x0 !== undefined && (p.x < G.x0 - r || p.x > G.x1 + r || p.z < G.z0 - r || p.z > G.z1 + r)) return NOB;
     if (!G.m) {
-      G.m = new Map();
-      for (const b of list) bcPut(G.m, b);
+      this._fill(G, list, Infinity);
       if (list === this.extra) { G.s = []; bcKeep(G, list); }
     }
     return G.m.get(bcK(Mf(p.x / 32), Mf(p.z / 32))) || NOB;
+  }
+  // The cells of one list of walls, as far as the time goes. True when they are ready.
+  _fill(G, list, end) {
+    const m = G.half ||= new Map();
+    for (let i = G.at | 0; i < G.n; i++) {
+      if ((i & 31) === 31 && G.at !== i && performance.now() > end) { G.at = i; return false; }
+      bcPut(m, list[i]);
+    }
+    G.m = m; G.half = null;
+    return true;
+  }
+  // The walls of the tiles round the player, before somebody asks: the first question about a dense tile stood still for 17 to 47 ms.
+  _warmWalls(end, x, z) {
+    for (const list of this._buildingLists(Mf(x / CHUNK_SIZE), Mf(z / CHUNK_SIZE))) {
+      const G = this._bg.get(list);
+      if (G && !G.m && G.f === list[0] && G.v === list._v && list.length >= G.n && G.l === list[G.n - 1] && !this._fill(G, list, end)) return;
+    }
   }
   // Keep extras first and optional street fixtures second without
   // copying all the building lists into a temporary array per probe.

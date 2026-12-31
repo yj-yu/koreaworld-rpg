@@ -1677,6 +1677,56 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-phungdok-plants.js', './north-phungdok-paint.js', './north-kimchaek-kit.js']);
   } else if (f === 'public/app-ext/north-phungdok-washing.js') {
     assert.deepEqual(imps, ['./north-moorings.js', './north-phungdok-plans.js']);
+  } else if (f === 'public/app-ext/north-lift-path.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-route.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-tube.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-chair.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-coats.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-lift.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-lift-path.js', './north-pegae-chair.js', './north-pegae-coats.js', './north-pegae-route.js']);
+  } else if (f === 'public/app-ext/north-pegae-wire.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js', './north-pegae-route.js']);
+  } else if (f === 'public/app-ext/north-pegae-deck.js') {
+    assert.deepEqual(imps, ['./north-pegae-steps.js', './north-pegae-route.js', './north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-roof.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-wings.js') {
+    assert.deepEqual(imps, ['./north-pegae-roof.js']);
+  } else if (f === 'public/app-ext/north-pegae-lots.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-block.js') {
+    assert.deepEqual(imps, ['./north-fronts.js', './north-rajin-masonry.js', './north-pegae-lots.js', './north-pegae-wings.js', './north-pegae-turret.js']);
+  } else if (f === 'public/app-ext/north-pegae-turret.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-yard.js') {
+    assert.deepEqual(imps, ['./north-pegae-pines.js', './north-pegae-nets.js', './north-pegae-street.js', './north-pegae-paving.js', './north-pegae-racks.js', './north-pegae-print.js', './north-pegae-doors.js', './north-pegae-signs.js', './north-pegae-lights.js', './north-pegae-carpentry.js', './north-lift-path.js', './north-display-kit.js', './north-park-kit.js', './north-pegae-route.js', './north-pegae-wire.js', './north-pegae-deck.js', './north-pegae-lift.js']);
+  } else if (f === 'public/app-ext/north-pegae-carpentry.js') {
+    assert.deepEqual(imps, ['./north-pegae-lots.js', './north-pegae-wings.js']);
+  } else if (f === 'public/app-ext/north-pegae-doors.js') {
+    assert.deepEqual(imps, ['./north-pegae-print.js', './north-pegae-tube.js', './north-pegae-lots.js']);
+  } else if (f === 'public/app-ext/north-pegae-lights.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-print.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-signs.js') {
+    assert.deepEqual(imps, ['./north-pegae-print.js', './north-pegae-route.js']);
+  } else if (f === 'public/app-ext/north-pegae-racks.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-paving.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pegae-street.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js', './north-pegae-print.js']);
+  } else if (f === 'public/app-ext/north-pegae-steps.js') {
+    assert.deepEqual(imps, ['./north-pegae-print.js', './north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-nets.js') {
+    assert.deepEqual(imps, ['./north-pegae-print.js', './north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-pegae-pines.js') {
+    assert.deepEqual(imps, ['./north-pegae-tube.js']);
   } else if (f === 'public/app-ext/north-apple-picker.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
   } else if (f === 'public/app-ext/north-musan-centre.js') {
@@ -1995,7 +2045,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-masik-cable.js') {
     // The lift and ski runs share a clock. Only this local module may
     // supply the skiers and the markers along the pistes.
-    assert.deepEqual(imps, ['./north-masik-course.js', '../props-ext/rail-kit.js']);
+    assert.deepEqual(imps, ['./north-masik-course.js', './north-lift-path.js', '../props-ext/rail-kit.js']);
     const trails = await import('../public/app-ext/north-masik-course.js');
     assert.equal(typeof trails.createTrails, 'function');
     const cable = await import('../public/app-ext/north-masik-cable.js');

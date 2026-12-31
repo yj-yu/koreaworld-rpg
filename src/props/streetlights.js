@@ -311,7 +311,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // requestAnimationFrame이 없으면(node 시험) 바로 끝낸다
   function rebuild(x, z, sync) {
     scrI ^= 1;
-    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt }, scratches[scrI]) };
+    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt, warmAt: coll?.warmAt ? (x, z) => coll.warmAt(x, z, 1) : null }, scratches[scrI]) };
     stepJob(sync ? Infinity : 3);
   }
   function stepJob(ms) {

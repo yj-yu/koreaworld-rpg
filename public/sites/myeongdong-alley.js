@@ -5,6 +5,7 @@
 import { LOTS, BEAUTY, GROUND, heightOf, wallOf, onLot, openNow, feel, lipOf, sheets } from './myeongdong-alley-rules.js';
 import { hash } from './myeongdong-stalls-rules.js';
 import { paint, KINDS } from './myeongdong-alley-art.js';
+import { inTurns } from '../lib/paint-turns.js';
 import { kstDate } from '../lib/kr-holidays.js';
 const { max, min, round, floor } = Math, STEP = 3.3, IN = -.32; // storey, and how far the glass stands back
 const ORDER = [0, 3, 2, 5, 6, 0, 4, 3, 7, 1, 6, 2, 3, 4, 0, 7]; // the mix of shops along a wall
@@ -13,7 +14,7 @@ const GIFT = { mask: ['🎁', '무료 마스크팩 샘플 받기'], cream: ['�
 
 export async function create(kit) {
   const pause = () => new Promise(r => requestAnimationFrame(r)), G = () => globalThis.__game;
-  const s = new kit.Shape(kit.THREE, { w: 1024, h: 1024 }), C = await paint(s, pause); await pause();
+  const s = new kit.Shape(kit.THREE, { w: 1024, h: 1024 }), C = await inTurns(paint(s)); await pause();
   // a later chunk build may fill a lot: its building wins
   const have = (l) => { const T = kit.coll.byChunk; for (const [i, k] of [[0, 0], [1, 0], [0, 1], [1, 1]]) for (const b of T?.get?.(i + ',' + k) || []) if (b.k !== undefined && b.pts && l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1 && hits(b.pts, l.x, l.z)) return true; return false; };
   const lots = LOTS.map((l, i) => ({ ...l, i })).filter(l => !have(l)), solids = [], glow = [], stands = [];

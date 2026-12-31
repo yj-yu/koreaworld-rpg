@@ -94,6 +94,8 @@ import { phungdok } from '../public/app-ext/north-world.js';
 import { createScenery as phungdokView } from '../public/app-ext/north-phungdok-yard.js';
 import { homes as phungdokLots } from '../public/app-ext/north-phungdok-plans.js';
 import { gates as phungdokGates } from '../public/app-ext/north-phungdok-walls.js';
+import { pegae } from '../public/app-ext/north-world.js';
+import { createScenery as pegaeView } from '../public/app-ext/north-pegae-yard.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -285,6 +287,7 @@ try{
   points.push([jongju.x,jongju.z],[jongju.x-81,jongju.z-99],[jongju.x+81,jongju.z+91]);
   points.push([restaurantRow.x,restaurantRow.z],[restaurantRow.x-32,restaurantRow.z-161],[restaurantRow.x+35,restaurantRow.z+166]);
   points.push([phungdok.x,phungdok.z],[phungdok.x-98,phungdok.z-111],[phungdok.x+72,phungdok.z+92]);
+  points.push([pegae.x,pegae.z],[pegae.x+62,pegae.z-29],[pegae.x-799,pegae.z-76]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -6931,6 +6934,73 @@ try{
       tris,'triangles',bytes,'bytes',count,'steps');
   }
 
+  // Pegaebong. Check the uphill and valley platforms on the ground
+  // tiles the player actually sees. No treads belong to the span.
+  {
+    const n=world.north,name='삼지연 베개봉스키장';
+    const place=n.places.find(p=>p.name===name);
+    assert.equal(place?.en,'Pegaebong Ski Centre, Samjiyon');
+    assert.match(n.walls(234,-941),/north-pegae-block\.js$/);
+    const [X,Z,yaw]=n.view(name,place.x,place.z);
+    assert.ok(Math.hypot(X-117275.47436,Z+470077.002)<.074);
+    assert.ok(Math.cos(Math.atan2(117240.65065-X,Z+470069.75547)+yaw)>.999);
+    const {x,z,angle}=pegae,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const view=pegaeView({T,scene,collider,sites:[{base:pegae}],terrain:n.terrain});
+    await view.ready;
+    const yard=scene.getObjectByName('KP Pegaebong ski centre');
+    const line=scene.getObjectByName('KP Pegaebong double chairs');
+    const {tris,bytes,getReleased}=measure(yard,true,false,true);
+    assert.ok(line.isInstancedMesh&&line.count===46);
+    const g=line.geometry,morph=g.morphAttributes.position;
+    assert.equal(morph.length,2);
+    for(const o of [yard.geometry,g]){
+      assert.ok(o.index.array instanceof Uint16Array&&o.attributes.position.count<65535);
+    }
+    const buffers=[g.index,...Object.values(g.attributes),line.instanceMatrix];
+    const total=bytes+buffers.reduce((a,p)=>a+p.array.byteLength,0)+
+      line.morphTexture.image.data.byteLength+16*g.attributes.position.count*morph.length;
+    const peak=tris+line.count*g.index.count/3;
+    assert.ok(peak<114000&&total<1700000);
+    const release=new Set([line,g,line.material,line.morphTexture]);
+    for(const resource of release)resource.addEventListener('dispose',()=>release.delete(resource));
+    const hit=(u,v)=>{
+      const [x,z]=at(u,v),y=view.surface.floor(x,z)??surfaceAt(x,z);
+      return !!collider.push({x,z},.307,y+.47);
+    };
+    assert.ok(!hit(28,-22.45)&&!hit(0,-4.5));
+    for(const [u,v]of [[-4,0],[-797,0],[5.122,-18.469],[51.69,-5.936],[8.52,-9.31]]){
+      assert.ok(hit(u,v));
+    }
+    assert.equal(view.surface.floor(...at(-400,-3)),undefined);
+    let walked=0;
+    function walk(a,b,m,n){
+      const steps=Math.ceil(Math.hypot(m-a,n-b)/.085);
+      let last;
+      for(let i=0;i<=steps;i++){
+        const u=a+(m-a)*i/steps,v=b+(n-b)*i/steps;
+        const [x,z]=at(u,v),y=view.surface.floor(x,z)??surfaceAt(x,z);
+        assert.ok(Number.isFinite(y)&&!hit(u,v));
+        assert.ok(!i||Math.abs(last-y)<.195);
+        last=y;walked++;
+      }
+    }
+    for(const off of [-.17,0,.17]){
+      walk(-809,4.465+off,-782,4.465+off);
+      walk(-11,-4.47+off,11,-4.47+off);
+      walk(-9.033,-23.18+off,44,-23.18+off);
+      walk(11.33+off,-23.18,11.33+off,-4.416);
+      walk(11,-13.69+off,3.618,-14.186+off);
+      walk(-3,15.724+off,.88,16.08+off);
+      walk(41.37,-11.86+off,53.1,-10.85+off);
+      walk(63.781,-41.153+off,68.751,-36.429+off);
+    }
+    view.dispose();view.dispose();
+    assert.equal(release.size,0);assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Pegaebong, stairs at both wheels and four doors',
+      peak,'triangles',total,'bytes',walked,'steps');
+  }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.
   for(const [origin,make,key,en] of [

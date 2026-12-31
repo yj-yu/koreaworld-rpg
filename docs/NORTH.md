@@ -1295,6 +1295,16 @@ Search for **Phungdok-ri Homes, Sunchon (approximate location)**. From the bicyc
 
 On dry days outside winter, look for washing on the balconies from 8 am to 5 pm. In autumn corn dries there too. At dusk individual windows light up at different times. [Map and photographs](NORTH_PHOTOS.md#phungdok-homes)
 
+### 삼지연 베개봉스키장 / Pegaebong Ski Centre, Samjiyon
+
+**삼지연 베개봉스키장**을 검색하면 스키종합편의와 매표소 사이의 길에 선다. 빨간 지붕을 따라가면 스키를 세워 둔 현관과 삭도승강장이 나온다. 위아래 승강장의 계단과 건물 네 곳의 현관까지 걸어서 오를 수 있다. 리프트는 구경만 할 수 있다.
+
+게임 시각 오전 8시부터 오후 5시 전까지 눈이 쌓인 겨울에는 두 사람이 앉는 의자가 움직인다. 비나 폭풍이 오면 멈춘다. 하늘의 시각을 고정하면 가로등이 그에 맞춰 바뀐다. 운행과 승강장 시계는 계속 게임 시각을 따른다. 운행 시간과 건물 안팎의 용도는 추정이다. [지도와 사진](NORTH_PHOTOS.md#pegaebong-ski)
+
+Search for **Pegaebong Ski Centre, Samjiyon** to start on the path between the service building and the ticket office. Follow the red roofs to the ski racks and the lift. Walk up the four entrance stairs and both platforms to watch the chairs. Players cannot ride them.
+
+The double chairlift runs from 8 am until 5 pm on the game clock in snowy winter conditions. Rain and storms stop it. A fixed sky changes the lamps while the station clock and service keep simulation time. The schedule and uses of the buildings are estimates. [Maps and photographs](NORTH_PHOTOS.md#pegaebong-ski)
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

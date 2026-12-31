@@ -44,6 +44,7 @@ import { songo } from '../../public/app-ext/north-world.js';
 import { jongju } from '../../public/app-ext/north-world.js';
 import { restaurantRow } from '../../public/app-ext/north-world.js';
 import { phungdok } from '../../public/app-ext/north-world.js';
+import { pegae } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { kioskSites, taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
@@ -1548,6 +1549,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...jongju,key:'jongju'},
   {...restaurantRow,key:'restaurantRow'},
   {...phungdok,key:'phungdok'},
+  {...pegae,key:'pegae'},
   {...sinhung,key:'sinhung'},
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
@@ -5610,6 +5612,63 @@ for(const p of heritage) {
     displayHour=saved;
   }
 }
+// Pegaebong. No floor in the cable span. The two station treads
+// and the lift leave together, even after an interrupted approach.
+{
+  const {x,z,angle}=pegae,p={x,z},game=globalThis.__game;
+  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+  const name='KP Pegaebong ski centre';
+  const run=local.prime(x,z,collider);
+  await local.prime(0,0,collider);await run;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const offset of [0,-802.47]){
+      const [px,pz]=at(offset,0);
+      p.x=px;p.z=pz;
+      displayHour=10;
+      game.env=undefined;game.weather={mode:'clear',snowLine:()=>946};
+      await local.prime(px,pz,collider);
+      const hall=scene.getObjectByName(name),chairs=scene.getObjectByName('KP Pegaebong double chairs');
+      assert.ok(hall&&chairs);
+      assert.ok(Math.abs(local.railPlatform(...at(0,-4.48))-1398.261)<.01);
+      assert.ok(Math.abs(local.railPlatform(...at(-797,4.48))-1602.306)<.01);
+      assert.equal(local.railPlatform(...at(-400,-3)),undefined);
+      const g=chairs.geometry;
+      let t=100;
+      function update(k){
+        local.update(p,new Map(),collider,()=>({k}));
+        local.vehicles.frame(t+=223,p);
+        return g.drawRange.count;
+      }
+      const empty=update('summer'),active=update('bare');
+      assert.ok(active===g.index.count&&active>empty&&empty>0);
+      const start=chairs.instanceMatrix.array.slice();
+      assert.equal(update('bare'),active);
+      assert.notDeepEqual(start,chairs.instanceMatrix.array);
+      game.weather.mode='storm';
+      assert.equal(update('bare'),empty);
+      game.weather.mode='clear';game.env={pinnedTod:'night'};
+      assert.equal(update('bare'),active);
+      displayHour=17;game.env={pinnedTod:'noon'};
+      assert.equal(update('bare'),empty);
+      const stopped=chairs.instanceMatrix.array.slice();
+      update('bare');assert.deepEqual(stopped,chairs.instanceMatrix.array);
+      displayHour=12;game.weather.snowLine=()=>1724;
+      assert.equal(update('bare'),empty);
+      await local.prime(0,0,collider);
+      assert.ok(!hall.parent&&!chairs.parent&&!scene.getObjectByName(name));
+      assert.equal(local.railPlatform(...at(0,-4.48)),undefined);
+      assert.equal(local.railPlatform(...at(-797,4.48)),undefined);
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+
 // Tanchon station. Unload while the apron module is in flight, then
 // come back twice. The hall, plank crossing and stairs share one datum.
 {

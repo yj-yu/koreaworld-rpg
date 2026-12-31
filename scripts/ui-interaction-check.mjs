@@ -13,11 +13,47 @@ export async function checkWalk(page, touch) {
       const { x, y, width, height } = el.getBoundingClientRect();
       const cx = x + width / 2, cy = y + height / 2;
       if (x < 0 || y < 0 || x + width > innerWidth || y + height > innerHeight ||
-          !el.contains(document.elementFromPoint(cx, cy))) throw Error('unreachable after close: ' + sel);
+          !el.contains(document.elementFromPoint(cx, cy))) {
+        const over = document.elementFromPoint(cx, cy), box = over?.closest('[id]');
+        throw Error('unreachable after close: ' + sel + ' at ' + [x, y].map(Math.round) + ', covered by ' + (box ? '#' + box.id : over?.tagName) + ' "' + (over?.textContent || '').slice(0, 40) + '"');
+      }
       if (touch && (cy < innerHeight / 2 || (cx < innerWidth / 2) !== (sel === '#mb-stick')))
         throw Error('walking control in wrong corner: ' + sel);
     }
   }, touch);
+}
+
+// Waiting at a bus stop puts a line of up to three rows and three buttons under
+// the place card. Start citizens are rarely at a stop, so lay one out here.
+async function checkBusLine(page) {
+  // The game measures the place card again after the screen turned.
+  await page.waitForFunction(() => Math.abs(parseFloat(document.body.style.getPropertyValue('--plan-r')) - document.querySelector('#explore-plan').getBoundingClientRect().right) < 3, null, { timeout: 20000 });
+  const hit = await page.evaluate(() => {
+    const real = document.getElementById('bus-bar'), next = real?.nextSibling;
+    real?.remove();
+    const bar = document.createElement('div'), text = document.createElement('span'), row = document.createElement('div');
+    bar.id = 'bus-bar';
+    bar.dataset.fold = 1;
+    bar.translate = false;
+    bar.style.position = 'fixed'; // as in traffic-ext/bus-boarding.js, whose styles load with the first stop
+    text.innerHTML = 'Seolleung Station Exit 8<small style="display:block">Bus 146 in about 3 min, Bus 341 in 6 min, Bus 360 in 11 min</small>';
+    row.style.display = 'flex';
+    for (const s of ['Skip to the bus', 'To: Gangnam', 'Board when it comes']) row.append(Object.assign(document.createElement('button'), { textContent: s }));
+    bar.append(text, row);
+    document.body.append(bar);
+    const found = [];
+    const parts = [text, ...row.children].map(e => e.getBoundingClientRect());
+    for (const el of document.querySelectorAll('#mb-stick, #npc-life-btn, #explore-plan, #mb-actions button, #mb-ctx button')) {
+      const a = el.getBoundingClientRect();
+      const b = a.width && parts.find(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+      if (b) found.push('#' + el.id + ' ' + [a.left, a.top, a.right, a.bottom].map(Math.round) + ' at ' + [b.left, b.top, b.right, b.bottom].map(Math.round));
+    }
+    const at = bar.getBoundingClientRect(), seen = at.width > 0 && at.top >= 0 && at.bottom <= innerHeight;
+    bar.remove();
+    if (real) document.body.insertBefore(real, next);
+    return seen ? found : ['nothing: it is outside the screen'];
+  });
+  assert.deepEqual(hit, [], 'the bus line lies over ' + hit);
 }
 
 // Tap the real toolbar entries in their shared PC / touch order, not a game API.
@@ -215,10 +251,15 @@ export async function checkJourney(page, touch, sample) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.locator('body.mb-land').waitFor({ timeout: 10000 });
     await checkWalk(page, true);
+    await checkBusLine(page);
+    await page.setViewportSize({ width: 667, height: 375 });
+    await checkBusLine(page);
+    await page.setViewportSize({ width: 844, height: 390 });
     await sample('landscape');
     await page.setViewportSize(portrait);
     await page.locator('body.mb-port').waitFor({ timeout: 10000 });
     await checkWalk(page, true);
+    await checkBusLine(page);
   }
   if (wants('drive')) await checkStation(page, false);
   if (wants('home')) {

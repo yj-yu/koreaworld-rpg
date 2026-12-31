@@ -1980,10 +1980,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       return !(Mabs((coll?.walkEdge?.(mx, mz) ?? 9) - 2.35) < .35);
     };
 
+    let late = false;
     for (let i = 0; i < _nearLights.length && activeHeadCount < MAX_HEADS; i++) {
       const L = _nearLights[i][1];
       // 한 번에 몇 곳만 다시 배치하고 나머지는 다음 갱신(0.25초 뒤)으로 미뤄 프레임 끊김을 막는다.
-      if ((!L[5] || L[8] !== commitTag) && budget-- > 0) {
+      // 도로 칸이 아직 다 안 된 곳도 미룬다. 먼저 물으면 타일 하나를 그 자리에서 다 만든다(10~28 ms).
+      if ((!L[5] || L[8] !== commitTag) && budget-- > 0 && !(late ||= coll?.warmAt?.(L[0], L[1], .5) === false)) {
         L[5] = placeIntersectionHeads(L[0], L[1], Matan2(L[2], L[3]), L[7] || 12, (L[6] & SIGNAL_FLAG.MAJOR_4WAY) !== 0, clearPole, L[5] || []);
         L[8] = commitTag;
       }
@@ -2020,7 +2022,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (!glbSignalReady) for (let b = 0, cY = Mcos(yaw), sY = Msin(yaw); b < 3; b++) { const lx = 1.95 + b * 0.4; setM(lampMesh, h * 3 + b, mx + lx * cY - 0.16 * sY, my + 5.45, mz - lx * sY - 0.16 * cY, 0, yaw); }
       }
     }
-    lastLightCommit = budget < 0 ? -3 : commitTag;
+    lastLightCommit = budget < 0 || late ? -3 : commitTag;
     extraSigns.fill(-1);
     plateN = 0;
     if (ixGrid) for (let h = 0, last = null; h < activeHeadCount && plateN < 48; h++) {

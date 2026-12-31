@@ -1256,9 +1256,12 @@ const lampCount = hw => hw > 1.3 ? 3 : hw > .9 ? 2 : 0;
 // Shapes count their own faces: a run without a buffer and without letters.
 const DRY = { dry: 1, v: 0, i: 0 }, BLANK = { glyph: () => 1, adv: () => .9, uv() {}, solidUv() {}, word: () => [1, 60, 40], wordUv() {} };
 
-export function countSignVerts(items) {
-  let quads = 0;
-  for (const it of items) {
+// tally and until: count for a while, answer null and go on from there at the next call.
+export function countSignVerts(items, tally = { at: 0, quads: 0 }, until = Infinity) {
+  let { at, quads } = tally;
+  for (; at < items.length; at++) {
+    if (until < Infinity && at > tally.at && !(at & 7) && performance.now() >= until) { tally.at = at; tally.quads = quads; return null; }
+    const it = items[at];
     let n = 0;
     if (it[12] === 3) { quads += 20; continue; }
     if (it[12] || it[13] > 3 || layoutOf(it)) { DRY.v = DRY.i = 0; bakeGlyphSign(DRY, it, BLANK); quads += DRY.v / 4; continue; }
@@ -1882,7 +1885,7 @@ function finishGeo(B, sphere) {
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
-  let items = null, gen = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
+  let items = null, gen = null, tally = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
   const atlas = getSignAtlas();
   const signNames = [], signInfo = [], rects = [], spots = [], blades = [], runs = [];
   const bounds = new THREE.Box3(), sphere = new THREE.Sphere();
@@ -1905,7 +1908,10 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
       if (!B) {
         // Rasterise glyphs only while baking individual signs. A cold
         // district may introduce hundreds of letters in this one task.
-        const [nv, ni] = countSignVerts(items);
+        // Its first call for a shop also chooses the look of the board, so 1,500 signs of a new district are not counted in one go.
+        const size = countSignVerts(items, tally ||= { at: 0, quads: 0 }, deadlineMs);
+        if (!size) return null;
+        const [nv, ni] = size;
         B = makeBuf(nv, ni);
         if (nearby(ctx.blds[0].x0) || nearby(ctx.blds[0].z0)) B.pos = new Float64Array(nv * 3);
         if (performance.now() >= deadlineMs) return null;

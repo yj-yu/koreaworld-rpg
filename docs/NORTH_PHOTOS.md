@@ -1635,6 +1635,16 @@ The [village label](https://www.openstreetmap.org/node/11724194572) and the [roa
 - The [Phungthan Farm report](https://www.spnews.co.kr/news/articleView.html?idxno=99367) and [Sunchon photo sequence](https://regimewatch.com/nk/article/new-houses-built-in-sunchon-city-ec59528d) informed the crossed gables, white trim, siding, gates, timber screens, flower beds and signs. The ochre bays and rails draw on a [move-in photograph](https://www.news1.kr/photos/7842976). We could not establish that these pictures show Phungdok-ri.
 - For life around the houses we consulted [balconies on Wihwa Island](https://www.asiapress.org/rimjin-gang/2025/10/society-economy/after_one_year-2/), [household solar panels](https://www.dailynk.com/전력도-자력갱생-北주민-태양판-좋아져-국가-전/) and [bicycle details](https://commons.wikimedia.org/?curid=48833975). The locations of these objects, washing hours and lighting are fictional. No reference photograph is included in the game.
 
+<a id="pegaebong-ski"></a>
+### 삼지연 베개봉스키장 / Pegaebong Ski Centre, Samjiyon
+
+[2인승 삭도](https://www.openstreetmap.org/way/202491787)와 [활주로](https://www.openstreetmap.org/way/202491785)를 기준으로 삼지연 시내 쪽에서 서쪽 산으로 오르는 선을 잡았다. 센티널 2호 52TDM의 2025년 9월 18일과 2026년 5월 1일 영상을 대조해 숲 사이로 난 빈 터를 확인했다. 10 m 화소로는 지주나 출입구를 구별할 수 없다.
+
+- [시가지 전경](https://kkfonline.com/wp-content/uploads/2020/09/City-Of-Samjiyon.pdf#page=11)과 [베개봉스키장](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=24), [현지 사진](https://chosonsinbo.com/2024/01/18-163/)을 함께 보았다. [2025년 3월 사진](https://assets.korearisk.com/uploads/sites/5/2025/03/Kumsugangsan-2025-0301.pdf#page=17)에서 의자의 은빛 관, 두 좌석 위의 굽은 걸이, 복장과 안전망의 색을 참고했다.
+- [첫째 건물](https://www.openstreetmap.org/way/754928798), [둘째 건물](https://www.openstreetmap.org/way/754928799), [동쪽 건물](https://www.openstreetmap.org/way/1228112062)의 대략적인 윤곽과 붉은 지붕, [스키종합편의](https://www.openstreetmap.org/node/13057209959)의 명칭을 반영했다. 매표소, 보관소와 대여 창구의 배치, 탑과 창호의 모양, 시계와 안내판은 재구성했다. 삭도의 높이, 지주 수, 의자의 간격과 속도는 게임 지형에 맞췄다.
+
+The mapped double chairlift and downhill run locate the older Pegaebong slope west of the town. Sentinel-2 L2A scenes from 18 September 2025 and 1 May 2026 show the opening in the woods. The 10 m pixels cannot locate towers or doors. The linked panoramas and winter pictures informed the hanging frames, paired seats, clothing and netting. Map outlines and roof tags guided the three lower buildings. Their façades, stairways, signboards, clock, ticket office, equipment storage and rental counter are reconstructions. Cable height, tower and chair spacing, speed and service hours are game estimates. No photograph or satellite image is bundled with the game.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

@@ -133,6 +133,9 @@ padding:0!important;border:0!important;background:none!important;box-shadow:none
 body:has(#npc-life-btn) ${LINE}{top:calc(var(--follow-y,180px) + 42px)!important}
 body.mb-port ${LINE}{top:max(calc(var(--mb-stack,190px) - 38px + var(--mb-nav,0px)),calc(var(--col-top,0px) + var(--col-q,0px) + var(--col-w,0px) - 6px))!important}
 body.mb-port:has(${LINE}){--line-gap:var(--line-h,40px)}
+/* 가로 화면의 왼쪽 칸은 스틱까지 60 px뿐이고 주변 할 일 단추도 온다. 장소 카드 오른쪽, 상황별 단추(#mb-ctx)와 그 이름표의 왼쪽 위가 늘 비어 있다 */
+body.mb-land:not(:has(#speed[style*="block"])) ${LINE}{left:calc(var(--plan-r,220px) + 8px)!important;top:calc(var(--edge-y,12px) + 108px)!important;max-width:calc(100vw - var(--plan-r,220px) - 276px - var(--mb-r,0px))!important}
+body.mb-land:not(:has(#speed[style*="block"])) ${LINE} div{flex-wrap:wrap}
 /* 운전 중에는 지금 자리(#spd-w)가 한 줄이라 바로 그 아래. 가로 화면의 운전대와 스틱 단추를 비킨다 */
 body.mb-touch:has(#speed[style*="block"]) ${LINE}{top:calc(var(--hud-top,110px) + 34px)!important}body.mb-touch:has(#speed[style*="block"]):has(#npc-life-btn) ${LINE}{top:calc(var(--hud-top,110px) + 110px)!important}
 #carried${ON.fold} strong,#subdue${ON.line} strong,#bus-bar${ON.fold} span{color:#ffd68a;font-weight:700}#bus-bar${ON.fold} span{padding:0}
