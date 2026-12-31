@@ -1,3 +1,4 @@
+import {winter} from './north-jangja-winter.js';
 import {benches} from './north-jangja-benches.js';
 import {flowerbeds} from './north-jangja-flowers.js';
 import {shore} from './north-jangja-shore.js';
@@ -18,11 +19,13 @@ import {ropes} from './north-jangja-lines.js';
 const rad=Math.PI/180;
 export function createScenery({T,scene,sites:[site],collider}){
   const {x,y,z,angle}=site,c=Math.cos(angle*rad),s=Math.sin(angle*rad);
-  const surface=footprint(site,58,27,79,1),bounds=[];
+  const surface=footprint(site,92,27,126,1),bounds=[];
+  let sport,bare=false;
   let actors,mesh,map,job,cut,stamp,source,live=false,gone=false;
   surface.floor=(X,Z)=>{
     if(live){
-      const h=level(c*(X-x)+s*(Z-z),c*(Z-z)-s*(X-x));
+      const u=c*(X-x)+s*(Z-z),v=c*(Z-z)-s*(X-x);
+      const h=level(u,v)??sport.floor(u,v);
       if(h!=null)return y+h;
     }
   };
@@ -61,6 +64,7 @@ export function createScenery({T,scene,sites:[site],collider}){
     mesh.updateMatrix();mesh.matrixAutoUpdate=false;
     yield;
     actors=yield* guests(T,scene,site,collider);
+    sport=winter(T,scene,site,collider);
     scene.add(mesh);collider?.addExtra(bounds);live=true;
   }
   const ready=Promise.resolve().then(()=>{
@@ -78,14 +82,19 @@ export function createScenery({T,scene,sites:[site],collider}){
     source=read;stamp=day;
     const k=typeof read==='function'?read(now,site.lat,y)?.k:read?.k;
     const g=mesh.geometry;
-    g.setDrawRange(0,k==='bare'?cut:g.index.count);
+    bare=k==='bare';
+    g.setDrawRange(0,bare?cut:g.index.count);
   }
   function frame(ms,pos,hour){
-    if(live&&pos)actors.frame(ms,pos,hour);
+    if(live&&pos){
+      actors.frame(ms,pos,hour);
+      return sport.frame(ms,pos,hour,bare);
+    }
   }
   return {ready,surface,watch,frame,dispose(){
     if(gone)return;
     gone=true;job?.return();actors?.dispose();actors=null;
+    sport?.dispose();sport=null;
     if(live){scene.remove(mesh);collider?.removeExtra(bounds);live=false;}
     if(mesh){
       globalThis.__koopRest?.discard?.(mesh.geometry);

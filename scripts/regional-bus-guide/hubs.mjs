@@ -5,6 +5,7 @@ import { joinTiles } from '../../public/traffic-ext/bus-net.js';
 import { REGIONS, WALK } from '../../public/app-ext/regional/access/local-cells.js';
 import { cell, pageFor, PAGES, LIMIT, CENTRES } from '../../public/app-ext/regional/access/local-hubs.js';
 
+import { stationHubs } from './station-hubs.mjs';
 import { walkingHints } from './walk-hubs.mjs';
 import { clearGap } from './walk-clearance.mjs';
 
@@ -120,6 +121,8 @@ for (const [start, additions] of walks) {
     count++;
   }
 }
+
+await stationHubs(pages);
 
 const dir = new URL('korea/bus-hubs/', root);
 const check = process.argv.includes('--check');

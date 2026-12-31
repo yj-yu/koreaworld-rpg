@@ -18,6 +18,7 @@ import { nameBoards, places, stamp } from './town-signs.js';
 import { glassWords } from './glass-words.js';
 import { lodges } from './motels.js';
 import { bandsOf, glassNames, glassRows, kindOf, tradeAt, windowRows, windowWords } from './window-words.js';
+import { underArcade } from '../markets/namdaemun-line.js';
 import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const RANGE = 300, WINDOWS = 180, TRADES = 130, BUSY = 45, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
@@ -419,6 +420,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const s of layout(wall, height, [...[...names].sort((a, b) => hash(a) - hash(b)), ...guess.filter(n => !names.has(n))], taken, open, step, ground - base, bands, grid, id)) {
       // The floor bands of a modelled building are not known, so its trades hang on boxes only.
       if (close.length && !s.side && s.id !== s.name) continue;
+      if (underArcade(wall.ax + wall.rx * s.t + wall.nx * .5, wall.az + wall.rz * s.t + wall.nz * .5)) continue; // behind the white panels of Namdaemun's roof
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
       if (!probed.has(at)) probed.set(at, yield* wallOffset(near, wall, s.t, base + s.y + s.h / 2));

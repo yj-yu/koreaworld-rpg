@@ -51,7 +51,7 @@ async function open() {
   const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() || globalThis.__game?.mobile?.enabled ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
   // long recordings of standing, talking and sitting. The world comes first, and without them everybody moves as before.
   if (!lite()) void later.then(() => closed || loadMotion(MORE).then(m => addMotion(bank, m))).catch(e => console.warn('[people] long recordings', e.message));
-  const held = createHeld({ THREE, props, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);
+  const held = createHeld({ THREE, props, renderer, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);
   // Skin and cloth live from the light that comes back off walls and ceiling. A room without a picture of itself (shops, stations)
   // gets a plain one here, for people only: bright above, warm in the middle, dark below, weaker where the room's own fill is strong.
   // A room with one (homes) holds only the first bounce of its lamps, which leaves faces dark under a ceiling light, so people get more of it.

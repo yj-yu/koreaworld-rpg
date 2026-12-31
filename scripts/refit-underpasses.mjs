@@ -65,6 +65,19 @@ for (let k = 0; k < items.length; k++) {
   for (let j = k + 1; items[j]?.type === 5 || items[j]?.type === 3 && cuts.includes(items[j]); j++) if (items[j].type === 5) drop.add(items[j]); // no hole is left in the ground over it
   console.log(`[underpasses] road ${ends.map(e => e.map(round))}: floor ${min(...Y).toFixed(1)}, ground above ${min(...g).toFixed(1)} to ${max(...g).toFixed(1)}, ramps up to ${(steep * 100).toFixed(1)}%`);
 }
+// The east cut at Seorae used to run through the foot passage below
+// it. Match the bore, rise at up to 7.5%, then follow the NGII A2
+// levels across the passage and out to the surface (docs/places/seorae.md).
+const seorae = items.find(c => c.type === 3 && same(c.P[0], [839.9, 6721.1]) && same(c.P.at(-1), [1000, 6669.4]));
+if (seorae) {
+  const P = [[839.9, 6721.1], [871, 6702.8], [900, 6695.3], [911, 6692.4], [978, 6675.1], [1000, 6669.4]];
+  const Y = [9, 11.7, 13.9, 14.5, 15.7, 15.9];
+  if (P.length !== seorae.P.length || P.some(([x, z], i) => x !== seorae.P[i][0] || z !== seorae.P[i][1] || Y[i] !== seorae.Y[i])) {
+    seorae.P = P;
+    seorae.Y = Y;
+    roads++;
+  }
+}
 const OWN = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/park-passages.json'), 'utf8')).passages.map(p => p.name)); // add-park-passages.mjs
 const out = []; let moved = roads;
 for (let k = 0; k < items.length; k++) {

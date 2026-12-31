@@ -66,6 +66,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path.cwd() / 'scripts' / 'blender'))
+from west_roofs import landing
 from station_coex import Layer, SIZE, UV
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
@@ -570,8 +571,9 @@ def write_model(out, upper=False):
     im = housing_sheet() if upper else retail_sheet()
     if upper:
         guard = Layer('Mapo_guard_glass', .17, .24)
-        housing()
+        coll = housing()
     else:
+        coll = []
         retail()
     out = out.resolve()
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
@@ -593,6 +595,7 @@ def write_model(out, upper=False):
                                   export_yup=True, export_tangents=False,
                                   export_animations=False, export_cameras=False,
                                   export_lights=False)
+    return coll
 
 
 BASE = 16.62
@@ -891,12 +894,18 @@ def local_frame(w):
     return lambda t, y, d: (w.x + w.u * t - w.v * d, y, w.z + w.v * t + w.u * d)
 
 
-def roof(plan, walls, east):
+def roof(plan, walls, east, coll):
+    def cap(x, y, z, width, height, depth, key, frame):
+        stone.box(x, y, z, width, height, depth, key, frame)
+        coll.append(landing(frame, x - width/2, x + width/2, z - depth/2, z + depth/2,
+                            ROOF, y + height, LIFT))
+
     flat(plan, ROOF, 'grey')
     for w in walls:
         # Slender metal cap and inward parapet return.
         w.front(0, w.w, ROOF, ROOF + .76, .21, 'nacre', uv(0, 1, 0, .024))
         w.ledge(0, w.w, ROOF + .76, 0, .21, 'frost', True)
+        coll.append(landing(w.p, 0, w.w, 0, .21, ROOF, ROOF + .76, LIFT))
         stone.panel([w.p(0, ROOF, 0), w.p(w.w, ROOF, 0),
                      w.p(w.w, ROOF + .76, 0), w.p(0, ROOF + .76, 0)],
                     tuple(-t for t in w.normal), 'stone')
@@ -913,8 +922,7 @@ def roof(plan, walls, east):
     mid = w.w / 2
     stone.box(mid, ROOF - .035, -.5 * length - .22, breadth - .68,
               h - .48, length - .29, 'shade', f)
-    stone.box(mid, CROWN - .5, -.5 * length + .11, breadth + .11,
-              .5, length + 1.11, 'frost', f)
+    cap(mid, CROWN - .5, -.5 * length + .11, breadth + .11, .5, length + 1.11, 'frost', f)
     a, b = left + .56, right - .56
     for k in range(3):
         y = ROOF + .81 + k * (h - 1.27) / 3
@@ -942,33 +950,34 @@ def roof(plan, walls, east):
         stone.box(x, ROOF - .024, -2.29, width, rise + .032, 4.49, 'grey', f)
         w.front(x - width / 2, x + width / 2, ROOF + .755, ROOF + rise, .194,
                 paint, uv(0, .62, 0, rise / 32))
-        stone.box(x, ROOF + rise - .048, -2.27, width + .12, .137, 5.03, 'frost', f)
+        cap(x, ROOF + rise - .048, -2.27, width + .12, .137, 5.03, 'frost', f)
     w = walls[3 if east else 7]
     f = local_frame(w)
     stone.box(w.w * .53, ROOF - .03, -4.25, w.w * .77, 2.60, 7.63, 'stone', f)
-    stone.box(w.w * .53, ROOF + 2.54, -4.23, w.w * .81, .20, 8.08, 'frost', f)
+    cap(w.w * .53, ROOF + 2.54, -4.23, w.w * .81, .20, 8.08, 'frost', f)
     w.front(.21 * w.w, .85 * w.w, ROOF + .88, ROOF + 2.48, -.42, 'grille')
     for t in (.25, .55, .78):
         x = w.w * t
         stone.box(x, ROOF + 2.72, -3.48, 1.17, .51, 2.32, 'grey', f)
-        stone.box(x, ROOF + 3.21, -3.48, 1.28, .108, 2.42, 'stone', f)
+        cap(x, ROOF + 3.21, -3.48, 1.28, .108, 2.42, 'stone', f)
 
 
 def housing():
     global occupancy
     occupancy = random.Random(322662076)
+    coll = [dict(pts=q, h=round(ROOF + LIFT, 3)) for q in TOWERS]
     for east, plan in enumerate(TOWERS):
         walls = [Edge(plan, i, True) for i in range(len(plan))]
         podium_connection(plan, east)
         tower_walls(walls, east)
-        roof(plan, walls, east)
+        roof(plan, walls, east, coll)
+    return coll
 
 
 if __name__ == '__main__':
     paths = [Path(f) for f in sys.argv[sys.argv.index('--') + 1:]]
     write_model(paths[0])
     if len(paths) > 1:
-        write_model(paths[1], upper=True)
+        coll = write_model(paths[1], upper=True)
     if len(paths) > 2:
-        coll = [dict(pts=q, h=round(CROWN + LIFT, 2)) for q in TOWERS]
         paths[2].write_text(json.dumps(coll) + '\n')

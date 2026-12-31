@@ -22,7 +22,7 @@ const env = await testEnv();
 assert.deepEqual(Object.keys(SHAPES).sort(), Object.keys(KINDS).sort(), 'every kind has a shape');
 
 const [x, z] = env.xz(36.6, 126.66);
-const market = { no: 0, name: '홍성전통시장', sido: '충남', county: '홍성군', town: '홍성읍', x, z, now: null };
+const market = { no: 0, name: '홍성전통시장', days: [1, 6], sido: '충남', county: '홍성군', town: '홍성읍', x, z, now: null };
 const pitch = { no: 0, x, z, yaw: .7 };
 const worst = { far: [0], near: [0] };
 let n = 0;

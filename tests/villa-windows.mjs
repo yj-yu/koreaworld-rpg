@@ -97,6 +97,10 @@ for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p);
 assert.equal(scene.children.length, 2, 'two InstancedMeshes');
 const counts = layer.meshes.map(m => m.count);
 assert.ok(layer.items.length > 0 && counts[0] + counts[1] === layer.items.length, 'every item drawn once');
+for (const m of layer.meshes) if (m.count) {
+  for (const a of [m.instanceMatrix, m.instanceColor]) if (a)
+    assert.deepEqual(a.updateRanges, m.count < a.count ? [{ start: 0, count: m.count * a.itemSize }] : [], m.name);
+}
 layer.dispose();
 assert.equal(scene.children.length, 0, 'dispose');
 

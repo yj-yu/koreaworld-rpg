@@ -32,7 +32,7 @@ const cell = (i, j) => i * 100003 + j;
 export function createAlleys(c) {
   const { edges, nodes, edgeBuckets, streamer, mkEdge, sample, laneCount, laneOffset, hash, agents, st } = c;
   let list = [], stems = new Map(), outs = new Map(), mouths = new Map(), buckets = new Map(), byKey = new Map(), ver = 0, nextId = -2e6, nextNode = 1e7;
-  let job = null, stalls = [], stallsVer = 0, bx = NaN, bz = NaN, commits = -1, dirty = false, wait = 0, count = 0, moving = 0, inside = false, px = 0, pz = 0, chaser = null;
+  let job = null, stalls = [], taken = [], stallsVer = 0, bx = NaN, bz = NaN, commits = -1, dirty = false, wait = 0, count = 0, moving = 0, inside = false, px = 0, pz = 0, chaser = null;
   const me = { slot: -1, len: 4.8, motion: [0, 0, 0] }, nodeId = new Map(), tiles = new Map(), busy = new Map(), soon = new Map(), cross = new Map(), around = [], waits = new WeakMap(), gives = new WeakMap(), still = new WeakMap(), pinned = new Map(), giving = new WeakMap(), asked = new WeakMap(), backs = [], _p = [0, 0, 0, 0], stats = { builds: 0, ms: 0, in: 0, km: 0 };
   const at = (e, s) => { _p[0] = s; sample(e, _p, _p); return _p; };
   const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
@@ -217,13 +217,17 @@ export function createAlleys(c) {
     return a.el >= 0 && !a.ly?.k || turnR(a, b) > .25 || abs(turnR(a, b)) <= .25 && dot(a, b) > .5 && !wide(road) || !wide(road);
   }
   const fits = a => !a.isBus && !a.hw && !a.fz && a.kind !== 'garbage' && a.len < 5.7 && a.wid < 2.2;
-  const plain = a => a.active && !a.em && !a.home && !a.sr && !a.pursuit && !a.sch && !a.ns && !a.way && !a.hl && !a._ps && fits(a);
+  const free = a => a.active && !a.em && !a.home && !a.sr && !a.pursuit && !a.sch && !a.ns && !a.way && !a.hl && !a._ps, plain = a => free(a) && fits(a);
+  /** 비켜 줄 수 있는 차: 골목에 든 작은 쓰레기차도 물러난다. 안 그러면 돌아서던 차와 마주 선 채 둘 다 못 나왔다 */
+  const yields = a => free(a) && (fits(a) || a.kind === 'garbage' && a.len < 5.7 && a.wid < 2.2);
+  /** 같은 골목에서 바로 뒤에 사이렌을 켠 차가 있나: 앞 골목이 빌 때까지 어귀에서 기다리지 않고 앞차 뒤로 바짝 당겨 길을 낸다. 예전에는 한 골목 뒤에 서서 소방차를 막았다 */
+  const pushed = ag => !!ag?.edge?.ly && !!busy.get(ag.edge)?.some(a => a !== ag && a.em && a.sr && a.motion[0] < ag.motion[0]);
   /** 좁은 골목 e에 마주 오는 차나 서 있는 긴급차가 있나 */
   function facing(e, me) {
     if (e.ly?.k !== 0) return false;
     for (const a of busy.get(e) || []) if (a !== me && (a.motion[2] > 5 || a.em)) return true;
     const r = e.ly.rev; if (e.ly.free >= PASS && !(e.w < SIDE && e.L < TURN + 6)) return false; // 양 끝에서 꺾는 짧은 골목은 넓어도 한쪽씩
-    for (const a of busy.get(e) || []) if (a !== me && (a.motion[1] < .1 || e.L < 60)) return true; // 앞에 멈춘 차가 있는 좁은 골목에 줄지어 들어가면 서로 못 나온다. 짧으면(60 m, 추정) 한 대씩 지난다: 뒤에 차가 없어야 막혔을 때 돌아 나온다
+    if (!pushed(me)) for (const a of busy.get(e) || []) if (a !== me && (a.motion[1] < .1 || e.L < 60)) return true; // 앞에 멈춘 차가 있는 좁은 골목에 줄지어 들어가면 서로 못 나온다. 짧으면(60 m, 추정) 한 대씩 지난다: 뒤에 차가 없어야 막혔을 때 돌아 나온다
     if (!r) return false;
     for (const a of busy.get(r) || []) if (a !== me && !(giving.get(a)?.ready && a.edge === r)) return true; // 물러나 자리를 내준 차 옆으로는 지나간다
     if (!me?.cv) for (const a of soon.get(r) || []) if (a !== me && (a.cv || a.motion[1] > .3 && a.order < me?.order)) return true; // 다른 끝에서 지금 들어서는 차. 둘이 함께 들어가면 가운데서 마주 선 채 못 나온다
@@ -340,12 +344,12 @@ export function createAlleys(c) {
   }
   /** b를 비켜 주려면 어디까지: { e 서는 길, s 그 위의 자리, d 물러날 거리 } */
   function plan(ag, e, b) {
-    if (!plain(ag)) return null;
+    if (!yields(ag)) return null;
     const m0 = ag.motion[0], s = spot(ag, e, b, min(m0 - 1, e.L - TURN - ag.len / 2)); if (s > 0) return { e, s, d: m0 - s };
     const q = backOut(ag, e, b), l = TURN + ag.len / 2; return q && { e: q, s: q.L - l, d: m0 + l };
   }
   function giveWay(ag, e, by) {
-    const m = ag.motion, T = c.turns?.(); if (!T || !plain(ag)) return;
+    const m = ag.motion, T = c.turns?.(); if (!T || !yields(ag)) return;
     let b = by || pinned.get(ag), to = null;
     if (b && !by) { const s = max(ag.len / 2 + CLEAR, m[0] - 7); if (m[0] - s > 2 && behind(ag, e, s)) to = { e, s, d: m[0] - s }; } // 돌아서는 차의 자리를 막고 섰다
     if (!to && (b = by || rival(ag, e))) {
@@ -469,7 +473,8 @@ export function createAlleys(c) {
   }
   function frame(dt, x, z) {
     px = x; pz = z; const t0 = performance.now(), cc = streamer.committedCount;
-    const now = globalThis.__game?.scene?.userData.streetStalls?.inRoad; if (now && now !== stalls) { stalls = now; stallsVer++; dirty = true; }
+    // stalls on the kerb (props-ext/stall-field.js) and heaps of a flea market on the asphalt (markets/dongmyo-site.js)
+    const U = globalThis.__game?.scene?.userData, a = U?.streetStalls?.inRoad, b = U?.marketInRoad; if (a && a !== taken[0] || b && b !== taken[1]) { taken = [a, b]; stalls = [...a || [], ...b || []]; stallsVer++; dirty = true; }
     if (!job && (wait -= dt) <= 0 && (dirty || cc !== commits || !(hypot(x - bx, z - bz) < MOVE))) { wait = 1; dirty = false; commits = cc; bx = x; bz = z; job = build(x, z); }
     if (job) { do if (job.next().done) job = null; while (job && performance.now() - t0 < 1); stats.ms += performance.now() - t0; }
     // 길이 안 나 돌아서는 차. 꺾던 곡선 위에 서 있었을 수 있어 지금 자세에서 돌아서는 길을 만든다 (예전에는 한순간에 뒤집혔다)

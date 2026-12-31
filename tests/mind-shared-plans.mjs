@@ -190,6 +190,24 @@ try {
   await visit(faded, 12 + 8 * 24, triad);
   assert.equal(round(faded, 12 + 8 * 24).pairs, 1);
   assert.equal(faded.mind(id(0)).encounter.peer, id(2));
+
+  // The visit lock survives a restart, but an interrupted greeting cannot
+  // be promoted by replaying even identical stop details from the client.
+  familiar.save(checkpoint);
+  assert.doesNotMatch(fs.readFileSync(checkpoint, 'utf8'), /"(visit|greeting|stopX|stopZ)"/);
+  const resumed = restore();
+  const sameStops = [0, 1].map(i => stop(i, 36, short[i]));
+  for (const ms of [familiar, resumed]) {
+    await visit(ms, 36.1, sameStops.map(p => ({ ...p, seenAt: 36.1 })));
+    const r = round(ms, 36.1);
+    assert.equal(r.pairs, 0);
+    assert.equal(r.tieUpdates, ms === familiar ? 1 : 0);
+  }
+  familiar.save(checkpoint);
+  const replay = restore();
+  await visit(replay, 36.2, sameStops.map(p => ({ ...p, seenAt: 36.2 })));
+  assert.equal(round(replay, 36.2).tieUpdates, 0);
+  assert.equal(replay.mind(id(0)).ties[id(1)], 0.3);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

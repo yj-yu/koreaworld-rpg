@@ -9,18 +9,21 @@ export const holdsPhone=name=>name==='phone' || name==='photo' || name==='selfie
 
 // One immutable, session-local mesh for all wearers, in UE centimetres.
 export function handsetTable(session,kind='phone') {
-  if (kind!=='phone' && kind!=='flyer' && kind!=='skewer') throw Error('Invalid hand prop');
-  const {position:p,normal:n,color:c,index:tri}=shapeOf(kind);
+  if (kind!=='phone' && kind!=='flyer' && kind!=='skewer' && kind!=='umbrella') throw Error('Invalid hand prop');
+  // A white canopy preserves the darker underside. Tint only the cloth
+  // on the client, so differently coloured umbrellas share one model.
+  const rain=kind==='umbrella';
+  const {position:p,normal:n,color:c,index:tri}=shapeOf(kind,rain?'#ffffff':undefined);
   const count=p.length/3,end=16+count*28;
   if (!session || count>2048 || count<3 || n.length!==p.length || p.length!==c.length ||
-      !tri.length || tri.length>8192 || tri.length%3) throw Error('Invalid handset');
+      !tri.length || tri.length>(rain?8346:8192) || tri.length%3 || end+tri.length*2>16+2048*28+8192*2) throw Error('Invalid handset');
   const bytes=Buffer.alloc(end+tri.length*2);
-  bytes.write(kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
+  bytes.write(rain?'KUM1':kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
   bytes.writeUInt32LE(session,4);
   bytes.writeUInt32LE(count,8);
   bytes.writeUInt32LE(tri.length,12);
   // Paper or the food surface on the skewer, matching people/props.js.
-  const roughness=kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
+  const roughness=rain?140:kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
   for (let j=0,i=16;j<p.length;j+=3,i+=28) {
     const v=[-p[j+2]*100,p[j]*100,p[j+1]*100,-n[j+2],n[j],n[j+1]];
     for (let k=0;k<6;k++) bytes.writeFloatLE(v[k],i+k*4);
@@ -95,6 +98,12 @@ export function grip(body,bones,scale,kind='phone') {
       q.slerp(turn.set(0,Math.cos(half),Math.sin(half),0),2*blend);
     }
     p.multiplyScalar(scale);
+    if (name==='umbrella') {
+      // Keep the canopy fixed relative to the shaft as the grip changes.
+      const {dx,dy,dz,shift,width,height}=contact;
+      p.x-=shift*dx/width;p.y-=shift*dy/height;p.z-=shift*dz/width;
+      q.setFromUnitVectors(up,target.set(dx,dy,dz));
+    }
     if (contact?.ground) {
       // Stay flat at the source mark through the descent. Lift with the
       // fingers, easing into the same grip used for the following walk.

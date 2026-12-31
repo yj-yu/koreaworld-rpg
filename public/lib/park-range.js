@@ -12,6 +12,7 @@ export const PARKS = {
 // Banpo includes the downstream docks. Leave a second margin on departure.
 export const scenery = {
   banpo: [1280, () => import('../nature/banpo.js')],
+  'banpo-far': [1700, () => import('../nature/banpo-far.js'), 'banpo'],
   mulbit: [700, () => import('../nature/mulbit.js')],
   sixtythree: [490, () => import('../nature/sixtythree.js')],
   'hyundai-seoul': [400, () => import('../nature/hyundai-seoul.js')],

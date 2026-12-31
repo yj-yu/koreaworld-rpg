@@ -271,6 +271,81 @@ for (const hz of [10, 30, 60]) {
     assert.ok(switched && !scenes.live.includes(interrupted) && !caller.st);
     if (change === 'action' || change === 'pickup') assert.equal(owner.act, action);
   }
+
+  // The finder has a bag in each hand. Call the owner back, leave
+  // room to turn and let the one free hand reach the original mark.
+  for (const stop of ['none', 'blocked', 'busy']) {
+    const pair = [walker(.2,5,1,30,{carry:{w:.1},sbg:1}), walker(0,10,1,42,{carry:{w:.1}})];
+    let blocked = false, braked = false, turned = false, called = false, picked = false, thanked = false;
+    const scenes = createStreetScenes({ ok:(x,z)=>!blocked && pave(x,z), wall:()=>false, rand:()=>.92 });
+    scenes.step(1, dt, pair, 0, 0, 15);
+    const script = scenes.start('dropped');
+    assert.ok(script);
+    const [caller, owner] = script.cast;
+    for (let i=1; i<22*hz && scenes.live.includes(script); i++) {
+      const now=1+i*dt;
+      scenes.step(now,dt,pair,0,0,15);
+      called ||= caller.gm>now;
+      assert.ok(!caller.act?.hold && caller.act?.name!=='give');
+      if (owner.st && !braked) {
+        assert.ok(owner.st.z>owner.z);
+        braked=true;
+      }
+      if (owner.st?.z<owner.z-1 && !turned) {
+        turned=true;
+        if (stop==='blocked') blocked=true;
+        if (stop==='busy') owner.sbg=1;
+      }
+      if (owner.act?.name==='pick_up') {
+        assert.equal(owner.act.side,'L');
+        const point=owner.act.at();
+        assert.ok(Math.abs(hypot(point.x-owner.x,point.z-owner.z)-.4)<.09);
+        assert.ok(hypot(point.x-caller.x,point.z-caller.z)<.49);
+        picked=true;
+      }
+      thanked ||= owner.act?.name==='bow';
+      for (const p of pair) assert.ok(move(p,dt)<1.26);
+    }
+    assert.ok(called && braked && turned && !caller.st && !owner.st);
+    assert.equal(picked,stop==='none');
+    assert.equal(thanked,picked);
+  }
+  // Changes in the last metre can invalidate the offer, or happen
+  // after the finder has already reached out but before acceptance.
+  for (const stop of ['step', 'turn', 'wall', 'late', 'hands', 'cross']) {
+    const pair=[walker(.2,5,1,30,{carry:{w:.1}}),walker(0,10,1,42)];
+    let switched=false, blocked=false, picked=false, offered=false, took=false;
+    const scenes=createStreetScenes({ ok:(x,z)=>!blocked && pave(x,z), wall:()=>false, rand:()=>.92 });
+    scenes.step(1,dt,pair,0,0,15);
+    const script=scenes.start('dropped');
+    assert.ok(script);
+    const [caller,owner]=script.cast;
+    for (let i=1;i<22*hz && scenes.live.includes(script);i++) {
+      scenes.step(1+i*dt,dt,pair,0,0,15);
+      if (caller.act?.name==='pick_up') {
+        assert.equal(caller.act.side,'L');
+        picked=true;
+      }
+      if (caller.act?.name==='give') {
+        assert.equal(caller.st.returnTo,undefined);
+        if (!offered) assert.ok(cos(owner.yaw-owner.st.yaw)>.89);
+        offered=true;
+      }
+      took ||= owner.act?.name==='take';
+      if (!switched && (stop==='late' ? offered : caller.st?.returnTo && !caller.st.follow && owner.st)) {
+        if (stop==='step') owner.y+=1;
+        if (stop==='turn') owner.yaw=0;
+        if (stop==='wall' || stop==='late') blocked=true;
+        if (stop==='hands') caller.sbg=1;
+        if (stop==='cross') owner._crossWalk=true;
+        switched=true;
+      }
+      for (const p of pair) move(p,dt);
+    }
+    assert.ok(switched && picked && !caller.st && !owner.st);
+    assert.equal(offered,stop==='turn' || stop==='late');
+    assert.equal(took,stop==='turn');
+  }
 }
 
 // Approach from either side, including three people nearly in line.

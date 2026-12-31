@@ -14,12 +14,13 @@ const X = lon => (lon - origin.lon) * origin.kx, Z = lat => (origin.lat - lat) *
 const files = readdirSync(dir).filter(f => f.endsWith('.json'));
 for (const f of files) {
   const a = read(dir + f), meta = catalog.meta.filter(m => m.id === a.id), path = `contributions/assets/${a.id}.json`, glb = readFileSync(`public/models/heroes/${a.id}.glb`), stats = inspectGlb(glb);
+  assert.deepEqual([stats.tris, stats.drawCalls, glb.length], [a.stats.full, a.stats.drawCalls, a.stats.bytes], `${a.id}: model differs from the build record`);
   assert.equal(meta.length, 1, a.id); assert.ok(meta[0].approxDims && meta[0].approxFacade && meta[0].walkableRoof);
   assert.ok(stats.tris <= 20000 && stats.drawCalls <= 2 && glb.length < 2e6, `${a.id}: ${stats.tris} triangles, ${stats.drawCalls} draws, ${glb.length} bytes`);
   const { errors, warnings } = checkManifestDoc(read(path), a.id, path, p => readFileSync('public/' + p)); assert.deepEqual([...errors, ...warnings], []);
   const { issues } = await validateBytes(new Uint8Array(glb)); assert.equal(issues.numErrors + issues.numWarnings, 0);
   assert.ok(Math.abs(world.landmarkDemY[a.id] - ground(...a.origin)) < .02, `${a.id} was built on other ground, build it again`);
-  assert.deepEqual([meta[0].coll, catalog.farShapes[a.id], catalog.skyline.walls[a.id]], [a.coll, a.far, a.finish]);
+  assert.deepEqual([meta[0].r, meta[0].coll, catalog.farShapes[a.id], catalog.skyline.walls[a.id]], [a.r, a.coll, a.far, a.finish]);
   assert.equal(english[a.name], a.title);
   for (const b of a.buildings) {
     const hero = world.heroLandmarks.filter(h => h.id === b.id); assert.equal(hero.length, 1, b.id); assert.equal(english[b.name], b.title); assert.ok(hero[0].est && hero[0].excludeYards);

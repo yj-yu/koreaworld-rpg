@@ -60,6 +60,19 @@ const links = [
   ['daedong', 'dongdo', 65, 120, 'unknown'],
   ['dongdo', 'seodo', 10, 120, 'unknown'],
   ['seodo', 'geo', 15, 120, 'unknown'],
+  // Selected calls in regional-pass/port-yeosu.json and port-courses.mjs.
+  // Sonjuk is the mainland connection via Yeosu. Skip the Pyeongdo call.
+  ['baegya', 'yeoseok', 20, 60, 'unknown'],
+  ['yeoseok', 'mojeon', 8, 60, 'unknown'],
+  ['mojeon', 'dunbyeong', 35, 60, 'unknown'],
+  ['gunnae', 'dsongdo', 10, 60, 'unknown'],
+  ['dsongdo', 'wolho', 18, 60, 'unknown'],
+  ['wolho', 'dokjeong', 10, 60, 'unknown'],
+  ['daedura', 'nabal', 8, 60, 'unknown'],
+  ['nabal', 'woljeon', 12, 60, 'unknown'],
+  ['woljeon', 'hoenggan', 12, 60, 'unknown'],
+  ['sonjuk', 'sogeomun', 15, 120, 'unknown'],
+  ['sogeomun', 'gwangdo', 45, 120, 'unknown'],
   // Visit Jeju, CNTS_300000000014703: the Udo endpoints vary by sailing.
   ['seong', 'udo', 15, 30, 'restricted'],
   ['seong', 'udo2', 15, 30, 'restricted'],
@@ -81,6 +94,8 @@ export const sailings = links.map(([a, b, minutes, interval, vessel]) => ({
 // On-island connections require a real change of pier. They never board a ship.
 const land = [
   ['songgo', 'yeocheon', 30], // change piers on Geumodo
+  ['gaedo', 'yeoseok', 25],
+  ['dokjeong', 'woljeon', 20],
   ['udo', 'udo2', 30],
   ['jeju', 'seong', 100],
   ['jeo', 'sadong', 25],
@@ -119,9 +134,14 @@ export function meetingDistance(pos, pier, limit = Infinity) {
 }
 
 export function nearest(pos) {
+  if (!Number.isFinite(pos?.lat) || !Number.isFinite(pos?.lon)) return null;
   let best = null;
   for (const id of graph.keys()) {
-    const metres = meetingDistance(pos, piers[id], 180);
+    const pier = piers[id];
+    // Most added stops lie along a few short chains. Keep the alternate
+    // terminal entrance eligible even if the road point is out of range.
+    if (!pier.hall && Math.abs(pos.lat - pier.lat) * 110950 > 180) continue;
+    const metres = meetingDistance(pos, pier, 180);
     if (metres <= 180 && (!best || metres < best.metres)) best = { id, metres };
   }
   return best;

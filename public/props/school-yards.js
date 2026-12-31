@@ -14,6 +14,7 @@
 // 지방 국립대 캠퍼스 윤곽(public/props/campus-data.js, scripts/bake-regional-campuses.mjs) 안 동은 건너뜀: 대학 강의동,운동장은 public/props/regional-campuses.js 몫
 // 실측 운동장,트랙(public/grounds/pitches, OSM ODbL) 자리에는 추정 운동장을 놓지 않음: 학교 동 옆에 실제 운동장이 있으면 동 모습만 그림
 // 학교 터에 놓인 것(public/grounds/campuses: 화단, 자전거 거치대, 텃밭) 위에도 추정 운동장을 깔지 않음. 굽는 쪽은 같은 규칙으로 이 운동장 자리를 비워 둠(scripts/lib/grounds/campuses/yard.mjs)
+import { placedBatches } from './placed-batches.js';
 import { CAMPUSES } from './campus-data.js';
 import { TAKEN } from '../grounds/pitches/taken.js';
 import { campusRings } from '../grounds/campuses/real.js';
@@ -181,7 +182,8 @@ export function make(L) {
         if (!it.t) m.setColorAt(i, C.setRGB(...it.col));
       }
       all[0].userData.realYards = [...real.values()];
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+      placedBatches(all, n);
+      clock.visible = n[1] > 0 || !clock.frustumCulled;
     };
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [600, 380], move: 60, target: 'coll', col: true,

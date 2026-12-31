@@ -28,32 +28,63 @@ export function shareAlong(pts, lines) {
   return all ? along / all : 0;
 }
 
+function edgeLength({ pts }) {
+  let total = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) total += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+  return total;
+}
+
+function isMarketEdge(e, market) {
+  return e.kr && !e.dead && !e.cf && e.c >= 3 &&
+    Math.hypot(e.mx - market.x, e.mz - market.z) <= 400 &&
+    shareAlong(e.pts, market.closed) >= HALF;
+}
+
 export function createClosures(traffic) {
   let mine = [];
-  let graph = null;
+  const inactive = Object.freeze({ active: false, market: null, edges: 0, metres: 0 });
+  let status = inactive;
+  let graph = null, tail = null, size = 0;
   let done = '';
   function open() {
     for (const e of mine) e.cf = 0;
     mine = [];
+    status = inactive;
+    graph = tail = null;
+    size = 0;
+    done = '';
   }
   return {
     get closed() { return mine; },
     /** market: a market with its state, or null. Looks through the street graph only when that or the market has changed */
     update(market) {
       const edges = traffic()?.edges;
-      if (!edges) return;
-      const on = market?.traders.length && isClosed(market.now.hour);
-      const key = on ? String(market.no) : '';
-      if (key === done && graph === edges[edges.length - 1]) return;
-      done = key;
-      graph = edges[edges.length - 1];
-      open();
-      if (!on) return;
-      for (const e of edges) {
-        if (!e.kr || e.dead || e.cf || e.c < 3 || Math.hypot(e.mx - market.x, e.mz - market.z) > 400) continue;
-        if (shareAlong(e.pts, market.closed) >= HALF) { e.cf = 1; mine.push(e); }
+      const on = market?.traders.length && isClosed(market.now?.hour);
+      if (!on || !edges) {
+        if (status !== inactive) open();
+        return;
       }
+      const key = String(market.no);
+      const last = edges[edges.length - 1];
+      if (key === done && graph === edges && tail === last && size === edges.length) return;
+      open();
+      done = key;
+      graph = edges;
+      tail = last;
+      size = edges.length;
+      for (const e of edges) {
+        if (!isMarketEdge(e, market)) continue;
+        e.cf = 1;
+        mine.push(e);
+      }
+      status = Object.freeze({
+        active: true,
+        market: market.name ?? market.no,
+        edges: mine.length,
+        metres: Math.round(mine.reduce((sum, e) => sum + edgeLength(e), 0) * 10) / 10,
+      });
     },
-    dispose() { open(); done = ''; },
+    get status() { return status; },
+    dispose() { open(); },
   };
 }

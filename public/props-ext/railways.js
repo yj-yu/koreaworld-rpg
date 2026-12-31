@@ -407,7 +407,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   mat.customProgramCacheKey = () => 'railways-v17';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
-  let sleeperView;
+  let sleeperView, mastView;
   const smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
   // 첫 생성 때 렌더 중 셰이더 컴파일 끊김이 없게 세 재질을 미리 병렬 컴파일 (작은 임시 메시, 장면에는 넣지 않음)
   { const wh = window.__game?.zeroHitch?.warmHidden, tg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, .1, -9999, 0, 0, -9999, .1], 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
@@ -479,6 +479,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   const gnd = (x, z, y) => { const h = heightAt(x, z); return Number.isFinite(h) ? h : y; };
   const clear = () => {
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
+    mastView?.dispose(); mastView = null;
+    if (masts && masts.geometry !== mgeo) masts.geometry.dispose();
     sleeperView?.dispose(); sleeperView = null;
     sleepers?.geometry.dispose();
     masts?.removeFromParent(); masts?.dispose(); sleepers?.removeFromParent(); sleepers?.dispose(); mesh = masts = wires = sleepers = null;
@@ -1196,7 +1198,22 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if(!m.kr && decks.length && nearDeck(m[0],m[1]) && onDeck(m[0],m[1])) continue;
         masts.setMatrixAt(count++, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one));
       }
-      masts.count=count;
+      masts.count = count;
+      if (count >= 24) {
+        // The view copy belongs to this placement, not the shared model.
+        masts.geometry = mgeo.clone();
+        const rows = masts.instanceMatrix.array;
+        mastView = cullToView(scene, masts, {
+          few: 24, count: () => count,
+          boxOf(i, b) {
+            // Yaw only. Include the foot below ground and the cantilever
+            // reaching just over three metres across the track.
+            const j = i * 16, x = rows[j + 12], y = rows[j + 13], z = rows[j + 14];
+            b[0] = x - 3.3; b[1] = y - .7; b[2] = z - 3.3;
+            b[3] = x + 3.3; b[4] = y + 7.9; b[5] = z + 3.3;
+          },
+        });
+      }
       scene.add(masts);
     }
     if (SL.length) {

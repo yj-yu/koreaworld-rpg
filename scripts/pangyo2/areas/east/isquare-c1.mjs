@@ -1,7 +1,7 @@
 // I-Square C1, 18 Changeop-ro: a three storey mall under two bars of seven storeys, studio flats to the north west and a hotel to the south east.
 // Plan: published site plan laid over the mapped outline. Facades follow the published photographs (looked at, not copied).
 // The hill side and the court side of the bars follow the elevation drawings only. Storey heights and levels are estimated.
-import { offset, along, parapet, fin, tube, GLASS } from '../../site.mjs';
+import { roofSurface, offset, along, parapet, fin, tube, GLASS } from '../../site.mjs';
 import { finned, columns, planter, plant, prism } from '../../facades.mjs';
 import { W, R, planOf, climb, shops, folded, F1, F2, F3, F4, STONE, DARK, WHITE, PAVE } from './kit.mjs';
 
@@ -48,7 +48,7 @@ export function build(a) {
   parapet(a.b, a.ring(mall), a.up(F4), 1.1, WHITE, 0x9b9d9a);
   a.slab(R([[805, 445], [890, 350], [1040, 250], [1125, 362], [1235, 480], [1240, 545], [1082, 700], [985, 596], [905, 672], [805, 635]]), F4 + .06, 0x71805a);
   const sky = R([[850, 520], [965, 405], [1085, 402], [1190, 500], [1180, 533], [1055, 552], [985, 540], [930, 490], [862, 545]]);
-  a.walls(sky, e => e.quad(a.b, 0, e.len, a.up(F4), a.up(F4 + 1.6), 0, 0x8d9698)); a.slab(sky, F4 + 1.6, 0x7f98a4, { bucket: GLASS });
+  a.walls(sky, e => e.quad(a.b, 0, e.len, a.up(F4), a.up(F4 + 1.6), 0, 0x8d9698)); a.cap(sky, F4, F4 + 1.6); a.slab(sky, F4 + 1.6, 0x7f98a4, { bucket: GLASS });
   for (let i = 1; i < 9; i++) { const p = a.at(along(W(965, 408), W(1085, 405), i / 9)), q = a.at(along(W(985, 538), W(1178, 530), i / 9)); a.d.pushQuad(0, [p[0], a.up(F4 + 1.63), p[1]], [p[0] + .15, a.up(F4 + 1.63), p[1]], [q[0] + .15, a.up(F4 + 1.63), q[1]], [q[0], a.up(F4 + 1.63), q[1]], 0xe0e2e0, [0, 1, 0]); }
 
   // Bars: folded white window panels, dark stone ends.
@@ -70,7 +70,12 @@ export function build(a) {
   };
   bar(flats, false); bar(hotel, true);
   // Slim dark frame over the hotel roof.
-  a.walls(offset(hotel, .6), e => { if (e.len > 5) fin(a.b, e, 0, e.len, a.up(TOP) + 2, a.up(TOP) + 2.4, -2.2, 0, 0x33363a); });
+  a.walls(offset(hotel, .6), e => {
+    if (e.len <= 5) return;
+    const rail = [e.p(0, 0), e.p(e.len, 0), e.p(e.len, 0, -2.2), e.p(0, 0, -2.2)];
+    roofSurface(a.b, rail.map(([x, , z]) => [x, z]), a.up(TOP) + 2, a.up(TOP) + 2.4);
+    fin(a.b, e, 0, e.len, a.up(TOP) + 2, a.up(TOP) + 2.4, -2.2, 0, 0x33363a);
+  });
   a.walls(offset(hotel, -.4), e => { for (let s = 1; s < e.len; s += 7) { const p = e.p(s, a.up(TOP) + 1), q = e.p(s, a.up(TOP) + 2.1); tube(a.b, [p, q], .1, 0x33363a, { sides: 4 }); } });
   for (const [u, v, w, l] of [[1015, 200, 8, 9], [983, 225, 7, 9], [770, 445, 8, 7], [718, 490, 8, 10], [690, 510, 7, 7], [1268, 538, 8, 9], [1105, 715, 9, 9], [1070, 755, 6, 6], [1140, 670, 5, 7]]) { const [x, z] = a.at(W(u, v)); plant(a.L, x, z, a.up(TOP), w, l, 3); }
 
@@ -79,7 +84,7 @@ export function build(a) {
   climb(a, W(885, 760), W(900, 705), a.ground(...W(885, 760)), F1, 5, 0xc9c6bd);
   prism(a, R([[800, 690], [905, 690], [900, 712], [800, 712]]), F1 - 3, F1, PAVE);
 
-  const S = 0xcfd1cf, solid = (pts, lo, hi, hex = S, open = false, box = true) => a.mass(R(pts), lo, hi, hex, { open, box });
+  const S = 0xcfd1cf, solid = (pts, lo, hi, hex = S, open = false, box = true) => a.mass(R(pts), lo, hi, hex, { open, box, roof: hi > TOP ? TOP : hi });
   solid([[1025, 72], [1338, 438], [1335, 610], [1000, 640], [825, 250]], 50, F4, BASE); solid([[825, 250], [1000, 560], [900, 640], [800, 688], [688, 688], [603, 645], [592, 510], [600, 450]], 54, F4, BASE);
   solid([[1335, 610], [1080, 838], [1030, 790], [900, 640], [1000, 600]], 50, F3, BASE, false, false);
   solid([[905, 680], [1000, 560], [1335, 610], [1058, 866]], F3, F4, S, true); solid([[905, 680], [1000, 560], [1335, 610], [1058, 866]], 52, F1, PAVE, false, false);

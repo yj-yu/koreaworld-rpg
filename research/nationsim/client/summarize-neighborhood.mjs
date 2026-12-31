@@ -11,7 +11,7 @@ const pairs = new Map(), friends = new Set(), distance = new Set(), groups = new
 const follow = process.argv[2] === 'follow';
 const togetherSince = new Map(), lasting = new Set(), metAgain = new Set();
 const catchups = new Set();
-const cooling = new Set(), resumed = new Set(), friendsAfter = new Set();
+const rememberedRupture = new Set(), returned = new Set(), resumed = new Set(), friendsAfter = new Set();
 let lastSeconds = -1;
 const inquiries = new Set(), seekers = new Set(), comparisons = new Set();
 const stayed = new Set(), pursuing = new Set();
@@ -74,16 +74,23 @@ for await (const line of createInterface({ input: process.stdin })) {
     const key = m.id + '/' + peer.id;
     if (!pairs.has(key)) pairs.set(key, new Set());
     pairs.get(key).add(Math.floor(t / 24));
-    if (a.avoiding || b.avoiding) {
-      distance.add(key);
-      cooling.add(key);
-    } else if (cooling.delete(key) && Math.min(a.days, b.days) > 1) {
-      // A first meeting after either side forgot is not a reconciliation.
-      resumed.add(key);
+    const avoiding = a.avoiding || b.avoiding;
+    if (avoiding) distance.add(key);
+    if (follow) {
+      // A pair's all-time totals survive a reset. Evidence linking a
+      // later friendship to this conflict ends as soon as either forgets.
+      if (Math.min(a.days, b.days) === 1) rememberedRupture.delete(key);
+      if (rememberedRupture.has(key)) {
+        returned.add(key);
+        if (!avoiding) {
+          resumed.add(key);
+          if (a.friend && b.friend) friendsAfter.add(key);
+        }
+      }
+      if (avoiding) rememberedRupture.add(key);
     }
     if (a.friend && b.friend) {
       friends.add(key);
-      if (resumed.has(key)) friendsAfter.add(key);
       if (!before.has(key)) togetherSince.set(key, t);
       if (t - togetherSince.get(key) >= 28 * 24) lasting.add(key);
     } else togetherSince.delete(key);
@@ -97,7 +104,7 @@ console.log(JSON.stringify({
     across: [...pairs.values()].filter(days => Math.min(...days) < 28 && Math.max(...days) >= 28).length,
   }),
   ...(follow && {
-    friendsFourWeeksLater: lasting.size, talkedAfterAvoidance: resumed.size,
+    friendsFourWeeksLater: lasting.size, metAfterAvoidance: returned.size, talkedAfterAvoidance: resumed.size,
     friendsAfterAvoidance: friendsAfter.size, triosOnMultipleDays: metAgain.size, triosWithCatchup: catchups.size,
   }),
   everMutualFriends: friends.size, everAvoided: distance.size, asked: inquiries.size, sought: seekers.size,

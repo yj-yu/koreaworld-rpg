@@ -180,8 +180,19 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
   if (slug === 'jeju' && selected.length < input.routes.length) {
     const primary = new Set(selected);
     const omitted = input.routes.filter(route => !primary.has(route));
-    pack.shortTurns = jejuShortTurns(routes, omitted, used, schedule);
-    const remaining = omitted.length - pack.shortTurns.length;
+    const extensions = [];
+    pack.shortTurns = jejuShortTurns(routes, omitted, used, schedule, extensions);
+    if (extensions.length) pack.extensions = extensions;
+    // An explicit departure list avoids repeating a single run as both
+    // first and last. Preserve zero-run tables and missing overrides.
+    for (const group of [pack.shortTurns, extensions]) {
+      for (const [, , , , service] of group) {
+        for (const [day, times] of Object.entries(service)) {
+          if (times[2] === 1 || times[2] === 2) service[day] = times.slice(0, times[2]);
+        }
+      }
+    }
+    const remaining = omitted.length - pack.shortTurns.length - extensions.length;
     if (remaining) excluded.estimatedVariants = remaining;
   }
   attachCityHubs(pack);
@@ -200,7 +211,8 @@ export function describe(pack) {
   const lat = pack.stops.map(s => s.lat), lon = pack.stops.map(s => s.lon);
   return { id: pack.id, name: pack.name, bbox: [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)],
     stops: pack.stops.length, routes: pack.routes.length,
-    ...(pack.shortTurns?.length ? { shortTurns: pack.shortTurns.length } : {}) };
+    ...(pack.shortTurns?.length ? { shortTurns: pack.shortTurns.length } : {}),
+    ...(pack.extensions?.length ? { extensions: pack.extensions.length } : {}) };
 }
 
 function main(check) {

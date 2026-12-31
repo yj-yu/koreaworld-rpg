@@ -32,6 +32,18 @@ export const QUALITY = {
 };
 const NEAR = ['skin', 'eyes', 'lash', 'cloth', 'hair', 'teeth', 'prop'];
 
+// Individuals can occupy any of the reserved seats. The following crowd
+// seats are packed anew, including walkers seen only in a shadow.
+export function placeRange(texture, reserved, far, shadow, ground) {
+  if (texture.image.height !== 1) return;
+  let end = reserved;
+  for (const list of [far, shadow, ground]) {
+    for (let i = 1; i < list.length; i += 3) end = Math.max(end, list[i] + list[i + 1]);
+  }
+  texture.clearUpdateRanges();
+  if (end * 4 < texture.image.width) texture.addUpdateRange(0, end * 16);
+}
+
 /** The far shape in a leaning seat: the turn and the lean ([x, y, z, w], before the turn) as one rotation, in the places batch.js reads it from */
 export function lean(place, o, yaw, [x, y, z, w]) {
   const c = Math.cos(yaw / 2), s = Math.sin(yaw / 2), k = c * w - s * y < 0 ? -1 : 1;
@@ -216,7 +228,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
           // Somebody who is stepped now and then (calm) keeps the joints written last, until the next step or until they are asked for from elsewhere
           const at = p.row * LIVE_BONES * 12, kept = p.calm?.() && p.keptRow === p.row && p.keptBody === p.body && p.keptLevel === l && p.keptX === q.x && p.keptY === q.y && p.keptZ === q.z && p.keptYaw === p.yaw && p.keptEast === origin.x && p.keptUp === origin.y && p.keptSouth === origin.z && p.fade >= 1;
           if (kept) p.waited += dt;
-          else { stance(m, l, dt + (p.waited || 0)); m.body.write(jointData, at); if (p.of) p.turn(jointData, at, origin); sway(p, l, dt); p.waited = 0; if (p.calm) { p.keptEast = origin.x; p.keptUp = origin.y; p.keptSouth = origin.z; p.keptRow = p.row; p.keptBody = p.body; p.keptLevel = l; p.keptX = q.x; p.keptY = q.y; p.keptZ = q.z; p.keptYaw = p.yaw; } }
+          else { stance(m, l, dt + (p.waited || 0)); m.body.write(jointData, at); if (p.of) p.turn(jointData, at, origin); sway(p, l, dt); B.poses?.mark(p.row); p.waited = 0; if (p.calm) { p.keptEast = origin.x; p.keptUp = origin.y; p.keptSouth = origin.z; p.keptRow = p.row; p.keptBody = p.body; p.keptLevel = l; p.keptX = q.x; p.keptY = q.y; p.keptZ = q.z; p.keptYaw = p.yaw; } }
         } else {
           p.onFar?.();
           if (!p.lent && (p.foldClip !== p.clip || p.wasOwn)) { p.foldClip = p.clip; p.pose = walks.fold(p.info, p.clip); }
@@ -227,8 +239,10 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         if (l === 3) { farList.push(small, p.seat); count.triangles += (small.solid || small.ni) / 3; count.far++; } else { p.shape.unused[l] = clock; const r = p.near[l]; NEAR.forEach((k, i) => { if (r[k]) { lists[i].push(r[k], p.row); count.triangles += r[k].ni / 3; } }); if (l < 2) near1 = lists[4].length; }
       }
       const farMany = [], shadowMany = [], underMany = []; if (flocks.size) { const c = { clock, dt, eye: eye2, focal, tiny: levels.tiny, frustum: view2, out, origin: out ? { x: origin.x, y: origin.y, z: origin.z + away } : origin, shadowRange, ground: GROUND, square: B.square, farMany, shadowMany, underMany, count }; for (const f of flocks) f.draw(c); }
+      placeRange(B.place, Q.people, farMany, shadowMany, underMany);
       NEAR.forEach((k, i) => B.stores[k].show(lists[i])); const h = lists[4], soft = []; for (let i = near1 - 2; i >= 0; i -= 2) { soft.push(h[i].soft || h[i], h[i + 1]); if (!h[i].soft) count.triangles += h[i].ni / 3; } B.stores.soft.show(soft);
-      B.stores.ground.show(under, undefined, underMany); B.lists.far = farList; B.lists.shadow = shadow; B.lists.farMany = farMany; B.lists.shadowMany = shadowMany; B.joints.needsUpdate = B.place.needsUpdate = true;
+      B.stores.ground.show(under, undefined, underMany); B.lists.far = farList; B.lists.shadow = shadow; B.lists.farMany = farMany; B.lists.shadowMany = shadowMany; B.place.needsUpdate = true;
+      if (!B.poses) B.joints.needsUpdate = true;
     },
     dispose() { helper.dispose(); art.dispose(); walks.texture.dispose(); B.dispose(); all.clear(); },
   };

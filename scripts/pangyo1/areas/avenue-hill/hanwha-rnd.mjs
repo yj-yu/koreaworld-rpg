@@ -12,7 +12,7 @@ export function build(a) {
   const skin = short => (a, e, s) => e.len < short ? punched(a, e, { y0: s.y0, floors: s.floors, h: s.h, bay: 5.6, win: .42, wall: PALE, glass: BLUE }) : finned(a, e, { y0: s.y0, floors: s.floors, h: s.h, bay: 2.8, band: .42, wall: 0xb6c0c5, dark: 0x5a6b75, glass: BLUE, proud: .16 });
   office(a, west, { ...common, skin: skin(30) }); office(a, east, { ...common, skin: skin(32) });
   // The wing between them: only its court and north walls are free.
-  const lo = groundSpan(middle)[0] - 2; a.mass(middle, lo, top + 1.2, 0x6b7f8a);
+  const lo = groundSpan(middle)[0] - 2; a.mass(middle, lo, top + 1.2, 0x6b7f8a, { roof: top + .6 });
   for (const [p, q] of [[middle[3], middle[2]], [middle[1], middle[0]]]) { const e = edge(a.at(p), a.at(q), -1); shopfront(a, e, { low: lo, top: y0, bay: 3.2, lit: .7 }); finned(a, e, { y0, floors: 6, h, bay: 2.8, band: .3, wall: 0xb6c0c5, dark: 0x5a6b75, glass: 0x5b7683, proud: .1, lit: .3 }); }
   a.slab(middle, top + .6, 0x8d9794); roofBox(a, rect(11595, 11609, 17956, 17976), top); roofBox(a, rect(11660, 11676, 17956, 17976), top);
   for (const r of [rect(11617, 11649, 17953, 17972), rect(11655, 11680, 17979, 18003), rect(11610, 11613, 17950, 18003)]) a.slab(r, top + (r[0][1] < 17955 && r[0][0] > 11615 ? .7 : .1), 0x66794a); // roof gardens, seen from the air

@@ -58,9 +58,19 @@ export async function castleGold(site) {
     });
     return s;
   }
+  // Keep each street wall in one piece. Above it use the very same terraces,
+  // glass, parapets and landing pad that the near mesh draws.
+  const coll=[];
+  const local=pts=>pts.map(([x,z])=>[x-site.x,z-site.z]);
+  const floorAt=(pts,low,h,fall)=>coll.push({pts,low:+low.toFixed(2),h:+h.toFixed(2),fall});
+  const rim=(s,a,b,low,h,d,D)=>{
+    const corner=(u,v)=>{const [x,,z]=s.p(u,h,v);return [x,z];};
+    floorAt(local([corner(a,d),corner(a,D),corner(b,D),corner(b,d)]),low,h);
+  };
   // ---- towers ---------------------------------------------------------------------------------------------------------------------
   TOWERS.forEach(([cx,cz,points],m)=>{
-    const c=W([cx,cz]);
+    const c=W([cx,cz]),baseTop=min(...points.map(p=>p[0]))-8;
+    floorAt(star([cx,cz]),-5,baseTop);
     for(const [tier,scale] of [[0,1],[1,INNER]]) {
       const ring=star([cx,cz],scale);
       points.forEach((levels,i)=>{
@@ -73,6 +83,11 @@ export async function castleGold(site) {
         face([up(a,hi),up(b,hi),up(t,lo)],[P('slant',0,0),P('slant',min(1,d),0),P('slant',min(1,d)/2,1)]);
         pane([up(a,hi+.06),up(b,hi+.06),up(t,lo+.06)].concat([up(mid(a,t,.5),(hi+lo)/2+.06)]),'skin');
         face([up(c,hi),up(b,hi),up(a,hi)],tops);
+        const bottom=tier?base:baseTop;
+        floorAt([[cx,cz],B,A],bottom,hi);
+        // The first edge is the ridge. The outer point is lower by 8 or 6.4 m.
+        const run=hypot(T[0]-(A[0]+B[0])/2,T[1]-(A[1]+B[1])/2);
+        floorAt([A,B,T],bottom,hi+.06,[+(hi-lo).toFixed(1),+run.toFixed(3)]);
         if(near(1)<hi)wall(B,[cx,cz],near(1),hi,hi,m*50+i+7); if(near(-1)<hi)wall([cx,cz],A,near(-1),hi,hi,m*50+i+9);
       });
     }
@@ -81,6 +96,12 @@ export async function castleGold(site) {
     q.forEach((p,i)=>{const s=strip(p,q[(i+1)%4]),L=s.length; s.surface(0,L,foot,Y-1.3,-.3,uv('black')); s.extrusion(-.1,L+.1,Y-1.3,Y+.05,-1,.15,uv('trim')); s.surface(0,L,foot,146,0,uv('gold0',0,1,.6,.3));
       detail(()=>{for(let a=0;a<=L;a+=L/7)s.extrusion(max(0,a-.12),min(L,a+.12),146,Y-1.3,-.3,.05,uv('rail'));});});
     roof(q,Y-1.4,tops);
+    floorAt(local(q),foot,Y-1.4);
+    floorAt(local(q.map(([x,z])=>[c[0]+(x-c[0])*.62,c[1]+(z-c[1])*.62])),Y-1.4,Y-.35);
+    q.forEach((p,i)=>{
+      const s=strip(p,q[(i+1)%4]);
+      rim(s,-.1,s.length+.1,Y-1.4,Y+.05,-1,.15);
+    });
     { const p=q.map(([a,b])=>[c[0]+(a-c[0])*.62,Y-.35,c[1]+(b-c[1])*.62]); face([p[0],p[3],p[2],p[1]],[P('pad',0,0),P('pad',0,1),P('pad',1,1),P('pad',1,0)]); p.forEach((e,i)=>{const f=p[(i+1)%4];face([[e[0],Y-1.4,e[2]],e,f,[f[0],Y-1.4,f[2]]],uv('steel'));}); }
   });
   // ---- shops ----------------------------------------------------------------------------------------------------------------------
@@ -100,15 +121,34 @@ export async function castleGold(site) {
       const s=strip(W(f[i]),W(f[i+1])); s.extrusion(0,s.length,top-.15,top+.85,-.25,.18,uv(t?'rail':'silver')); if(!t)s.surface(0,s.length,-5,0,-.02,uv('concrete'));}
     for(let i=f.length-1;i<ring.length;i++){const s=strip(W(ring[i]),W(ring[(i+1)%ring.length]));if(!t){s.surface(0,s.length,-5,0,0,uv('concrete'));}k.tiled(s,0,s.length,t?y:0,top+.6,0,t?'slats':'concrete',12,t?2:6);}
     roof(ring.map(W),top,tops);
+    floorAt(ring,t?y:-5,top);
+    for(let i=0;i+1<f.length;i++){
+      const s=strip(W(f[i]),W(f[i+1]));rim(s,0,s.length,top,top+.85,-.25,.18);
+    }
     // Planters along the terraces.
-    if(t<2)for(let i=1;i<f.length-2;i+=2){const a=back(d+2.2)[i],b=back(d+2.2)[i+1],e=back(d+3.4);hedge([W(a),W(e[i]),W(e[i+1]),W(b)].reverse(),top,.9,i+t*20);}
+    if(t<2)for(let i=1;i<f.length-2;i+=2){
+      const a=back(d+2.2),b=back(d+3.4),bed=[a[i],b[i],b[i+1],a[i+1]];
+      hedge(bed.map(W).reverse(),top,.9,i+t*20);
+      floorAt(bed,top,top+.82);
+    }
   });
   { // Shallow gilded dome over the hall between the towers.
     const [x,z]=W([2,-3]), rings=[[14,DECK],[13.4,DECK+2.6],[9.6,DECK+4.4],[4.6,DECK+5.2],[.01,DECK+5.4]];
-    rings.slice(1).forEach(([R,Y],i)=>{const [r,y]=rings[i];drum(x,z,y,Y,r,R,i?'slant':'rail','',24);});
+    const at=(i,r)=>[2+r*cos(2*PI*i/24),-3+r*sin(2*PI*i/24)];
+    rings.slice(1).forEach(([R,Y],i)=>{
+      const [r,y]=rings[i];
+      drum(x,z,y,Y,r,R,i?'slant':'rail','',24);
+      // The top fan converges to a centimetre. Keep its inner metre
+      // flat (within 2.3 cm) so rounding cannot erase a ridge.
+      const inner=max(1,R),run=(r-inner)*cos(PI/24),rise=(Y-y)*(r-inner)/(r-R);
+      if(inner!==R)floorAt(Array.from({length:24},(_,j)=>at(j,inner)),DECK,Y-.02);
+      for(let j=0;j<24;j++)
+        floorAt([at(j,inner),at(j+1,inner),at(j+1,r),at(j,r)],DECK,y+rise,[+rise.toFixed(3),+run.toFixed(3)]);
+    });
   }
   // White walls at both ends of the shops, with a tall dark slot of glass.
   for(const [q,Y] of [[[[31.5,31.5],[25,33.8],[20,18.5],[26.5,16.5]],40],[[[-43,6.5],[-49.5,3],[-43,-9],[-36.5,-5.5]],37]]) {
+    floorAt(q,5*h,Y);
     const r=q.map(W); box(r,-5,Y,'white','white'); const s=strip(r[0],r[1]),L=s.length; s.surface(L*.36,L*.62,2,Y-2.4,.03,uv('black')); for(let y=5;y<Y-3;y+=3.75)s.surface(L*.36,L*.62,y-.12,y+.12,.05,uv('silver'));
   }
   { // Entrance of the homes at the east tower: a white gate on slim columns before a glass hall.
@@ -125,6 +165,5 @@ export async function castleGold(site) {
   }
   const {paving}=civicYard(k,G); paving(site.yard.map(W),'slate');
   const asset=await pack(k,()=>png({colours:256,dither:.6}));
-  const plain=q=>q.map(p=>p.map(v=>+v.toFixed(2)));
-  return {asset,coll:[...TOWERS.map(t=>({pts:plain(star(t)),low:-5,h:site.h})),{pts:SHOPS,low:-5,h:DECK}]};
+  return {asset,coll};
 }

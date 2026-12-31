@@ -60,12 +60,14 @@ const env = {
   }
   assert.ok(count > 1000 && !nearBank({x:0,z:0}) && !nearBank({x:-2200,z:9400}));
 }
-assert.deepEqual(Object.keys(PARKS), Object.keys(scenery).filter(id => id !== 'seoulsup-far' && id !== 'seoulsup-halls'));
-assert.equal(scenery['seoulsup-far'][2], 'seoulsup');
-assert.equal(scenery['seoulsup-halls'][2], 'seoulsup');
-assert.ok(!SIGHTS['seoulsup-far'] && !SIGHTS['seoulsup-halls'], 'the long view has no separate activity');
+const distant = { 'banpo-far': 'banpo', 'seoulsup-far': 'seoulsup', 'seoulsup-halls': 'seoulsup' };
+assert.deepEqual(Object.keys(PARKS), Object.keys(scenery).filter(id => !distant[id]));
+for (const [view, park] of Object.entries(distant)) {
+  assert.equal(scenery[view][2], park);
+  assert.ok(!SIGHTS[view], 'the long view has no separate activity');
+}
 for (const [id, [R, fetchModule, anchor = id]] of Object.entries(scenery)) {
-  if (!id.startsWith('seoulsup-')) assert.equal(anchor, id);
+  assert.equal(anchor, distant[id] || id);
   assert.deepEqual(SIGHTS[anchor], PARKS[anchor]);
   const m = await fetchModule(), [x, z] = env.xz(...PARKS[anchor]);
   assert.equal(m.id, id);
@@ -82,15 +84,20 @@ for (const [id, [R, fetchModule, anchor = id]] of Object.entries(scenery)) {
 // The far floor used to disappear at a fixed distance, even when the
 // detailed court was still loading or out of the phone mesh budget.
 {
-  const { beginSite, showSites } = await import('../public/nature/index.js');
+  const { beginSite, showSites, siteReady, siteReadiness, needsBuild } = await import('../public/nature/index.js');
   const { selectParts, CAP, LOW } = await import('../public/nature/kit.js');
   const detailed = new Map(), far = await scenery['seoulsup-far'][1]();
   const [x, z] = env.xz(...PARKS.seoulsup);
-  function model(s, m) {
+  function model(s, m, overWater = false) {
     const job = { s, m };
-    beginSite(job, { ...env, bare: () => true, cover: () => false, road: () => false, free: () => true });
+    beginSite(job, { ...env, bare: () => true, cover: () => overWater ? 3 : false, road: () => false, free: () => true });
     for (const _ of job.gen);
     const { far, near } = job.out;
+    if (overWater && m.OWN) {
+      for (const k of ['coll', 'ways', 'crowns', 'words']) assert.equal(job.out[k].length, 0);
+      assert.equal(near.tris, 0);
+      assert.ok(far.tris <= 100, 'distant deck and two piers');
+    }
     return { ...s, R: m.R, F: m.FINE, own: m.OWN, far: { n: 3 * far.tris }, near: { n: 3 * near.tris } };
   }
   for (const id of ['seoulsup', 'seoulsup-halls', 'insecthouse']) {
@@ -104,7 +111,48 @@ for (const [id, [R, fetchModule, anchor = id]] of Object.entries(scenery)) {
   assert.equal(tennis[0].L[0][1], tennis[1].L[0][0]);
   for (const s of sites) {
     assert(detailed.has(s.coveredBy), s.k);
-    const plain = model(s, far), full = model(...detailed.get(s.coveredBy));
+    switchView(s, far, ...detailed.get(s.coveredBy));
+  }
+  const river = await scenery['banpo-far'][1](), near = await scenery.banpo[1]();
+  const spans = river.sites(null, 1325, 6385, river.R), bridges = near.sites(await near.load(env), 1000, 6600, 1000);
+  assert.deepEqual(spans.map(s => s.coveredBy), ['banpo:bridge1', 'banpo:bridge2', 'banpo:bridge3']);
+  // Approaching from bridge 1, the next street tile can still be
+  // absent. Both banks must be present before building the silhouettes.
+  {
+    const tiles = new Set(), calls = [];
+    let streets = null, warm = false;
+    const st = {
+      groundReady: (x, z) => tiles.has(Math.floor(x / 1000) + ',' + Math.floor(z / 1000)),
+      roadsOfChunk(x, z, cached) { assert(cached); calls.push([x, z]); return streets; },
+      collider: { warmAt: () => warm },
+    };
+    const ready = s => siteReady(st, s);
+    assert.deepEqual(spans.map(ready), [false, false, false]);
+    tiles.add('1,6');
+    assert.deepEqual(spans.map(ready), [true, false, false]);
+    tiles.add('0,6');
+    assert.deepEqual(spans.map(ready), [true, true, true]);
+    const wait = siteReadiness(), built = new Map(), jobs = [];
+    for (let i = 1; i <= 3; i++) {
+      wait.begin();
+      for (const s of spans) assert.equal(needsBuild(river.id + ':' + s.k, s, built, jobs, ready, wait), i === 3);
+    }
+    assert.deepEqual(calls, []);
+    const deck = bridges.find(s => s.k === 'bridge2');
+    assert.equal(ready(deck), false);
+    assert.deepEqual(calls, [[1, 13]]);
+    streets = [];
+    assert.equal(ready(deck), false);
+    warm = true;
+    assert.equal(ready(deck), true);
+  }
+  for (const s of spans) {
+    const full = bridges.find(b => near.id + ':' + b.k === s.coveredBy);
+    assert.equal(s.b, full.b, 'one surveyed alignment');
+    switchView(s, river, full, near, true);
+  }
+  function switchView(s, far, detail, district, water = false) {
+    const plain = model(s, far, water), full = model(detail, district, water);
     assert(plain.far.n > 0 && full.far.n > 0, s.k);
     const id = far.id + ':' + s.k, built = new Map([[id, plain]]);
     function check(distance, low, expected, room = true) {
@@ -208,8 +256,10 @@ assert.equal(scene.userData.nearby, undefined);
 assert.deepEqual(errors, []);
 
 // The long view outlives the detailed visit. Both stop underground.
-{
-  const [x, z] = env.xz(...PARKS.seoulsup), far = 'seoulsup-far', near = 'seoulsup';
+for (const [far, near] of Object.entries(distant)) {
+  const [x, z] = env.xz(...PARKS[near]);
+  const outer = scenery[far][0], inner = scenery[near][0];
+  state.metro = false;
   const routes = { [far]: scenery[far], [near]: scenery[near] }, live = new Set();
   const enter = m => {
     assert.ok(!live.has(m.id));
@@ -225,11 +275,15 @@ assert.deepEqual(errors, []);
     assert.deepEqual([...live], wanted);
   }
   try {
-    await at(2600);
-    await at(2000, far);
-    await at(790, far, near);
-    await at(1020, far);
-    await at(2520);
+    await at(outer + 400);
+    await at(outer - 100, far);
+    await at(inner - 50, far, near);
+    await at(inner + 120, far, near);
+    await at(inner + 121, far);
+    await at(inner + 160, far);
+    await at(outer + 120, far);
+    await at(outer + 121);
+    await at(outer + 200);
     await at(500, far, near);
     state.metro = true;
     await at(500);

@@ -14,18 +14,19 @@ export const steamOf = kind => STEAM[kind] || null;
 
 export function soup(h, { region, month }) {
   const { far, near, seed, solid } = h;
-  const first = offers({ kind: 'soup', seed }, region, month)[0];
-  const colour = broth(first.name);
+  const menu = offers({ kind: 'soup', seed }, region, month);
+  const first = menu[0];
   // cauldron on its burner, a shelf of bowls behind
   far.bar([-.85, 0, -.2], [-.85, .5, -.2], .32, .36, 8, [.26, .26, .27]);
   far.bar([-.85, .5, -.2], [-.85, .92, -.2], .4, .42, 10, tint(TIN, .8));
-  near.bar([-.85, .9, -.2], [-.85, .905, -.2], .38, .38, 10, colour, 1);
+  near.bar([-.85, .9, -.2], [-.85, .905, -.2], .38, .38, 10, broth(first.name), 1);
   near.bar([-.62, .95, -.1], [-.3, 1.2, .05], .012, .012, 3, TIN);
   solid(-.85, -.2, .42, 1);
   gas(h, -1.2, -.75);
   const top = counter(h, [.84, .3, .22], { w: 1.5, d: .7, x: .45, z: .25, high: .7 });
   for (let i = 0; i < 3; i++) {
     const x = .05 + i * .42;
+    const colour = broth(menu[i].name);
     near.bar([x, top, .3], [x, top + .07, .3], .06, .1, 8, [.92, .91, .87]).bar([x, top + .055, .3], [x, top + .056, .3], .09, .09, 8, colour, 1);
     near.box(x + .14, top, .32, .025, .012, .2, TIN);
     near.bar([x, 0, .95], [x, .42, .95], .13, .13, 7, pick([[.8, .24, .2], [.22, .42, .7]], seed), 1); // stools

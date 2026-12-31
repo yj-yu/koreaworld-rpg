@@ -1074,6 +1074,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       // a pair of street bins inside a recycling shed stood in its bins
       if (meta.files[i] === LITTER && S.some(b => meta.files[b[0]] === 'recycling-bins' && d2(b[1], b[3], x, z) < 9)) continue;
       if ((meta.files[i] === 'commercial-awning' || meta.files[i] === 'building-glass-canopy') && onShopWall(coll.byChunk?.get(`${Math.floor(x / 500)},${Math.floor(z / 500)}`), x, z)) continue;
+      if (z > 699 && z < 840 && Mabs(x + 58.55 + (z - 701.5) * .0362) < 6.5) continue; // bare floor under Namdaemun's roof (underArcade in markets/namdaemun-line.js)
       if (globalThis.__marketFloor?.(x, z, 0)) continue; // a market lays out its own floor and fronts (markets/floor.js)
       const own = stands.has(i);
       if (own && inExit(x, z)) continue;

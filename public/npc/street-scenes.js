@@ -96,6 +96,13 @@ export function createStreetScenes(o) {
   const go = (s, a) => { const st = s.held.get(a); s.held.set(a, null); if (st && a.st === st) { a.st = 0; a.wt = 0; } if (a.act?.hold) a.act = null; };
   const there = (s, gap = .08) => { let t = 0; return () => { let far = 0; for (const a of s.cast) if (s.held.get(a)) far = max(far, dist(a, a.st)); if (far < .45) t += D; return far < (t > 1.5 ? .45 : gap); }; };          // held up by somebody just before the spot: near enough after a while
   const near = (a, r = 1.2) => () => { const g = a.st; return !g || dist(a, g) < r; };
+  // Finish a short braking step on the pavement before turning back.
+  const stopOwner = (s, a, b) => {
+    const r = min(.6, b.spd * b.spd / 5), x = b.x + sin(b.yaw) * r, z = b.z + cos(b.yaw) * r;
+    if (!clear(b, x, z) || !open(x, z, s.cast)) return false;
+    put(s, b, x, z, atan2(a.x - x, a.z - z), b.spd, a);
+    return true;
+  };
   // follow somebody who walks on: the goal moves with them. Gives up at a wall or a kerb.
   const after = (s, a, b, gap, v) => () => {
     const waiting = s.held.get(b);
@@ -113,9 +120,7 @@ export function createStreetScenes(o) {
       // Allow a short reaction time. Never call someone off a crossing.
       if (!waiting && s.kind === 'dropped' && T - s.since >= .45 && d <= 7 &&
           !b._arc && abs(a.y - b.y) < .2 && open(b.x, b.z, s.cast) && clear(a, b.x, b.z)) {
-        // Leave one braking step for meetStride before turning around.
-        const r = min(.6, b.spd * b.spd / 5), x = b.x + sin(b.yaw) * r, z = b.z + cos(b.yaw) * r;
-        if (clear(b, x, z) && open(x, z, s.cast)) put(s, b, x, z, atan2(a.x - x, a.z - z), b.spd, a);
+        stopOwner(s, a, b);
       }
     }
     return d > 24 ? null : false;
@@ -477,24 +482,84 @@ export function createStreetScenes(o) {
         walkTogether(a, b);
       },
     },
-    // somebody drops a phone and does not notice; a stranger picks it up, runs after them and hands it over
+    // A stranger sees a dropped phone. If their hands are full, call
+    // the owner back to the phone instead of passing it through a bag.
     dropped: {
-      cast: (a, L) => { const b = !a.act?.hold && day(ageOf(a), 14, 60) && others(a, L, 3, 9, b => { const u = toward(a, b); return !b.act?.hold && cos(u - b.yaw) > .8 && cos(u - a.yaw) > .5 && b.gaitMode === 1; })[0]; return b && clear(a, b.x, b.z) ? { cast: [a, b] } : null; },
+      cast: (a, L) => {
+        const b = !a.act?.hold && day(ageOf(a), 14, 60) && others(a, L, 3, 9, b => {
+          const u = toward(a, b);
+          return !b.act?.hold && hand(b) && cos(u - b.yaw) > .8 && cos(u - a.yaw) > .5 && b.gaitMode === 1;
+        })[0];
+        return b && clear(a, b.x, b.z) ? { cast: [a, b] } : null;
+      },
       *play(s, [a, b]) {
         s.finder = a.npc; s.owner = b.npc;
-        const prior = b.act;
-        const x = a.x + sin(a.yaw) * .5, z = a.z + cos(a.yaw) * .5; s.held.set(b, null); put(s, a, ok(x, z, a.y) ? x : a.x, ok(x, z, a.y) ? z : a.z, toward(a, b), 0, b); yield there(s); const low = { x: a.x + sin(a.yaw) * .4, y: (a.y ?? 0) + .03, z: a.z + cos(a.yaw) * .4 }, arg = { k: 0 }; let t = 0; a.act = { name: 'pick_up', hold: true, arg, at: () => low };
-        yield () => { t += D; arg.k = min(1, t / .7, max(0, (2.1 - t) / .6)); return t > 2.1; };
-        a.st.returnTo = b.npc;
-        act(a, 'surprise'); yield .7;
+        const prior = b.act, side = hand(a), ownerSide = hand(b);
+        const x = a.x + sin(a.yaw) * .5, z = a.z + cos(a.yaw) * .5, step = ok(x, z, a.y);
+        let close = false;
+        s.valid = () => !a.xg && !b.xg && !a._crossWalk && !b._crossWalk && hand(b, ownerSide) === ownerSide &&
+          (!side || hand(a, side) === side) && abs(a.y - b.y) < (close ? .24 : 1.05) &&
+          (!close || dist(a, b) < 1.15);
+        s.held.set(b, null);
+        put(s, a, step ? x : a.x, step ? z : a.z, toward(a, b), 0, b);
+        yield there(s);
+        const u = toward(a, b), dx = sin(u) * .4, dz = cos(u) * .4;
+        const low = { x: a.x + dx, y: (a.y ?? 0) + .03, z: a.z + dz };
+        function* pickUp(p) {
+          const arg = { k: 0 }; let t = 0;
+          p.act = { name: 'pick_up', side: p === a ? side : ownerSide, hold: true, arg, at: () => low };
+          yield () => { t += D; arg.k = min(1, t / .7, max(0, (2.1 - t) / .6)); return t > 2.1; };
+        }
+        // Wait for both people to face the exchange. Check the last
+        // metre again before the offer and before anyone takes it.
+        const ready = () => {
+          const yaw = toward(a, b);
+          if (cos(a.yaw - yaw) < .9 || cos(b.yaw - yaw) > -.9) return T - s.since < .8 ? false : null;
+          return dist(a, b) > .55 && clear(a, b.x, b.z) ? true : null;
+        };
+        if (side) {
+          yield* pickUp(a);
+          a.st.returnTo = b.npc;
+          act(a, 'surprise'); yield .7;
+        }
         // A completed one-shot stays in the request slot. Retire it only
         // if the owner has not started another action during the pickup.
         if (prior && !prior.hold && b.act === prior) b.act = null;
-        // after() allows a quarter metre for the last step. Finish within arm's reach.
-        say(a, '저기요! 이거 떨어뜨리셨어요!'); yield after(s, a, b, .8, 3.1);
+        say(a, '저기요! 이거 떨어뜨리셨어요!');
+        if (!side) {
+          yield .45;
+          const tx = low.x + dx, tz = low.z + dz;
+          if (!free(b, T) || b.act || b._arc || dist(a, b) > 10 || !open(tx, tz, s.cast) ||
+              !clear(b, tx, tz) || !stopOwner(s, a, b)) return;
+          yield there(s); yield .65;
+          if (!open(tx, tz, s.cast) || !clear(b, tx, tz)) return;
+          put(s, b, tx, tz, u + PI, b.spd, a);
+          const arrived = there(s);
+          let check = 0;
+          yield () => {
+            if ((check -= D) <= 0) {
+              if (!clear(b, tx, tz)) return null;
+              check = .25;
+            }
+            return arrived();
+          };
+          close = true; yield .25; yield ready;
+          yield* pickUp(b);
+          act(b, 'bow'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield 1;
+          nod(a); yield .9;
+          return;
+        }
+        yield after(s, a, b, .8, 3.1);
+        close = true;
         stay(s, a, b); stay(s, b, a); a.st.returnTo = b.npc; yield .68;
-        delete a.st.returnTo;
-        act(a, 'give', { need: 'phone' }); yield .7; act(b, 'surprise'); yield .9; act(b, 'take'); yield 1.2; act(b, 'bow_deep'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield .9; act(a, 'nod'); yield 1.1; act(a, 'wave_small'); act(b, 'bow'); yield 1.6;
+        yield ready;
+        a.st.returnTo = undefined;
+        act(a, 'give', { side, need: 'phone' }); yield .7;
+        act(b, 'surprise'); yield .9;
+        yield ready;
+        act(b, 'take', { side: ownerSide }); yield 1.2;
+        act(b, 'bow_deep'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield .9;
+        act(a, 'nod'); yield 1.1; act(a, 'wave_small'); act(b, 'bow'); yield 1.6;
       },
     },
     // late: a look at the watch, and off they run

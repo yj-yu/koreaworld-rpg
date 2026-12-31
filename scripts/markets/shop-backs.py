@@ -5,8 +5,8 @@ the front. Backs: 3.2 x 1.6 m, from the counter top (0.9 m) to under the sign (2
 Nothing is copied from a photograph; labels are plain colour fields without words. Shapes and sizes are estimates."""
 import importlib.util, math, os, sys
 spec = importlib.util.spec_from_file_location('cooked', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cooked-food.py')); C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
-import bpy
-from mathutils import Vector
+import bmesh, bpy
+from mathutils import Vector, Euler, noise
 u, mat, put, rbox, tube, coin, lump, R = C.u, C.mat, C.put, C.rbox, C.tube, C.coin, C.lump, C.R
 BACKS, PHOTOS, BW, BH = {}, {}, 3.2, 1.6
 def back(n):
@@ -111,6 +111,140 @@ def _():
     for i in range(6): box(flat('mk', 0x26221e), -1.1 + (i % 3) * .5 + .1, .556, .98 - (i // 3) * .26, .3, .002, .05, .0005); box(flat('mr', 0xc22418), -1.1 + (i % 3) * .5 + .1, .556, .89 - (i // 3) * .26, .17, .002, .04, .0005)
     box(flat('ac', 0xf1f1ee, rough=.35), 1.05, .45, 1.05, .8, .22, .27, .04); cyl(flat('clock', 0xf6f6f0), .6, .57, .95, .001, .001); put(coin(.12, .03, 0, 40), flat('clockf', 0xf8f6ee), (.62, .58, .85), (math.pi / 2, 0, 0)); lamp(-.7, 1.5, 9); lamp(.8, 1.5, 9)
 
+# ---- a wall for each trade (sheet backs2)
+def rack(zs, m, d=.3, x=0, w=3.4): [shelf(z, w, x, d, m) for z in zs]
+def loft(rows, n=20, p=2.6):
+    """a body along y: (y, half width, bottom, top) for each section, rounded above and flat below"""
+    bm = bmesh.new(); R2 = []
+    for y, w, lo, hi in rows: R2.append([bm.verts.new((math.copysign(abs(math.cos(t)) ** (2 / p), math.cos(t)) * w, y, (lo + hi) / 2 + math.copysign(abs(math.sin(t)) ** (2 / p), math.sin(t)) * (hi - lo) / 2)) for t in [k * 2 * math.pi / n for k in range(n)]])
+    for A, B in zip(R2, R2[1:]):
+        for k in range(n): bm.faces.new((A[k], A[(k + 1) % n], B[(k + 1) % n], B[k]))
+    bm.faces.new(R2[0][::-1]); bm.faces.new(R2[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); me = bpy.data.meshes.new('lo'); bm.to_mesh(me); bm.free(); return C.smooth(me)
+def shoe(x, y, z, c, side=False, high=0, lace=False):
+    """one shoe, its toe to the eye and tipped down a little, or lying along the shelf"""
+    m = mat('shoe%x' % c, [(.3, c), (.7, c)], 9, rough=.42, coat=.25, bump=.12, bscale=120); sole = flat('sole%d' % (c % 3), (0xe9e6de, 0x1c1b1a, 0xb98a56)[c % 3]); O = Vector((x, y, z)); E = Euler((0, 0, math.pi / 2)) if side else Euler((.3, 0, 0)); up = 0 if side else .035
+    def on(me, m, at=(0, 0, 0), rot=(0, 0, 0)): q = Vector(at); q.rotate(E); r = Euler(rot).to_matrix(); return put(me, m, O + q + Vector((0, 0, up)), (E.to_matrix() @ r).to_euler())
+    prof = [(.132, .02, .058), (.125, .031, .082), (.09, .036, .088), (.04, .034, .082), (0, .036, .073), (-.04, .042, .06), (-.08, .044, .05), (-.11, .037, .044), (-.13, .023, .037), (-.138, .008, .026)]
+    on(loft([(a, w, .012, h) for a, w, h in prof]), m); on(loft([(a, w + .004, 0, .02) for a, w, h in prof], p=5), sole)
+    if high: on(loft([(a, w, .05, .05 + .2) for a, w in ((.128, .02), (.12, .031), (.09, .037), (.05, .034), (.03, .02))]), m); on(loft([(a, w, .247, .252) for a, w in ((.12, .018), (.09, .031), (.05, .028), (.036, .014))]), flat('inside', 0x2a2320))
+    else: on(loft([(a, w, .066, h) for a, w, h in ((.118, .017, .087), (.09, .028, .0915), (.05, .027, .0875), (.02, .02, .08), (.01, .008, .078))]), flat('inside', 0x2a2320))
+    if lace and not high: [on(rbox(.036, .006, .005, .002), flat('lace', 0xf6f4ee), (0, -.008 - k * .014, .077 - k * .0045), (.3, 0, 0)) for k in range(4)]
+@back('shoes')
+def _():
+    wall(mat('panel', [(.3, 0xcfc3ae), (.7, 0xe0d6c4)], 6, rough=.7)); w = mat('wsho', [(.3, 0xa87c4c), (.7, 0xc89b66)], 6, rough=.5, bump=.1); P = (0x1b1a1a, 0x5a3420, 0xf0eee8, 0x23355e, 0xb8475e, 0x8a8c90, 0xc8a878, 0x7a1f28, 0x3a3d42, 0xe8a7b4)
+    for x in (-1.62, -.54, .54, 1.62): box(w, x, .43, -.4, .03, .34, 2.1)
+    for j, z in enumerate((-.12, .19, .5, .81, 1.12)):
+        shelf(z, 3.3, 0, .3, w)
+        for q in (-1.08, 0, 1.08):
+            side = (j + int(q * 2)) % 3 == 0; n = 3 if side else 5
+            for i in range(n):
+                c = R.choice(P); x = q - .5 + (i + .5) * 1.0 / n; hi = 1.1 if R.random() < .2 else 0
+                if side: shoe(x, .33, z, c, True, hi, True); shoe(x + .015, .44, z, c, True, hi, True)
+                else: lc = R.random() < .5; shoe(x - .049, .38, z, c, False, hi, lc); shoe(x + .049, .38, z, c, False, hi, lc)
+    for i in range(8): c = R.choice((0xe9e4d8, 0xc98f4e, 0x2f4a74, 0xb5382e)); box(flat('sbox%x' % c, c, rough=.8), -1.42 + i * .4, .42, 1.4, .33, .22, .12); box(flat('slab', 0xf6f3ea), -1.42 + i * .4, .308, 1.43, .1, .002, .05, .0005)
+    lamp(-.7, 1.53, 13); lamp(.8, 1.53, 13)
+def crate(x, z, w, h, m, fruit, r, n=60, d=.36, y=.34):
+    """an open crate tilted to the eye with a heap in it"""
+    for k in range(3): box(m, x, y - d / 2, z + k * h / 3, w, .014, h / 3 - .012, .002)
+    for e in (-1, 1): box(m, x + e * w / 2, y, z, .014, d, h, .002)
+    box(m, x, y, z, w, d, .012, .002); mesh = [lump(r, .035, 1, (1, 1, .92), 3) for _ in range(3)]
+    for i in range(n): a, b = u(-.5, .5), u(-.5, .5); put(R.choice(mesh), fruit, (x + a * (w - 2 * r), y + b * (d - 2 * r), z + h * .75 + (b + .5) * .11 + u(0, r * .5)), (u(0, 6), u(0, 6), 0))
+WOODC = lambda: mat('crw', [(.3, 0xb88950), (.7, 0xd9b27c)], 6, rough=.75, bump=.2, bscale=50)
+@back('fruit')
+def _():
+    wall(flat('wfr', 0xd9e2cf)); st = flat('ang2', 0x5d6b64, rough=.5, metal=.4); F = [mat('fr%d' % i, c, 7, rough=.32, coat=.35, bump=.05) for i, c in enumerate(([(.35, 0xa81c1a), (.6, 0xc4362a), (.8, 0xe0a04a)], [(.3, 0xe07a14), (.7, 0xf09a2a)], [(.3, 0xc9a65a), (.7, 0xdcbf7c)], [(.3, 0xd9601a), (.7, 0xe8832c)], [(.3, 0x6f9a34), (.7, 0x9abf52)], [(.3, 0xd8c02a), (.7, 0xefdc5a)]))]
+    rack((-.06, .47, 1.0), st, .4)
+    for j, z in enumerate((-.06, .47, 1.0)):
+        for i in range(6): k = (i // 2 + j * 2) % 6; crate(-1.38 + i * .555, z, .52, .17, WOODC() if (i + j) % 3 else flat('crg', 0x2f7a4a, rough=.45), F[k], (.043, .034, .05, .04, .045, .05)[k], (42, 64, 32, 46, 40, 32)[k])
+    for i in range(5): x = -1.3 + i * .66; box(flat('tagw', 0xfbf6e0), x, .15, .47 + .02 - .53 * (i % 2), .14, .003, .09, .001); box(flat('tagr', 0xc4261c), x, .147, .47 + .05 - .53 * (i % 2), .09, .003, .02, .0005)
+    lamp(-.7, 1.53, 15); lamp(.8, 1.53, 15)
+def leaf(x, z, w, h, c, y=.3):
+    """a bundle of leaves standing in the cold case, tied"""
+    m = mat('lf%x' % c, [(.3, c), (.6, c), (.8, 0xb8cf74)], 9, rough=.5, coat=.2, bump=.5, bscale=40)
+    for i in range(9): a = (i / 8 - .5); put(lump(.05, .28, 2.2, (.55 * w / .16, .3, h / .1), 4), m, (x + a * w, y + u(-.03, .03), z + h * u(.48, .6)), (0, a * .5, u(0, 3)))
+    box(flat('band%d' % R.randrange(3), R.choice((0xc4261c, 0x2a5aa8, 0xf0efe8))), x, y - .05, z + h * .3, w * .8, .06, .018, .004)
+def tray(x, z, w, c, r, n, y=.3):
+    box(flat('foamt', 0xf4f4f0), x, y, z, w, .22, .03, .006); m = mat('tr%x' % c, [(.3, c), (.7, c)], 9, rough=.35, coat=.7, bump=.08); mesh = [lump(r, .12, 1.2, (1, 1, .9), 3) for _ in range(3)]
+    for i in range(n): put(R.choice(mesh), m, (x + u(-.42, .42) * w, y + u(-.08, .08), z + .035 + u(0, r)), (u(0, 6), u(0, 6), 0))
+def coldcase(x, w, decks):
+    """an open cold case with lit shelves"""
+    b = flat('ccb', 0xe6eaea, rough=.3, coat=.4); i = flat('cci', 0xcfdadd, rough=.5); box(i, x, .56, -.4, w, .03, 1.95, .002); [box(b, x + e * w / 2, .34, -.4, .05, .5, 1.98, .012) for e in (-1, 1)]; box(b, x, .3, 1.42, w + .05, .56, .16, .02); box(flat('ccs', 0x2a7a4c), x, .015, 1.45, w * .98, .004, .09, .001)
+    for z in decks: box(flat('ccsh', 0xf1f3f3), x, .34, z - .018, w - .05, .4, .018, .003); box(flat('rail', 0xf5e9a8), x, .135, z - .04, w - .05, .006, .042, .001)
+    l = flat('cct', 0xffffff); l.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 5; l.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (.95, 1, 1, 1); box(l, x, .08, 1.395, w - .1, .03, .018, .006)
+    q = bpy.data.lights.new('t', 'AREA'); q.shape = 'RECTANGLE'; q.size = w; q.size_y = .1; q.energy = 9 * w; o = bpy.data.objects.new('t', q); o.location = (x, -.02, 1.36); o.rotation_euler = (.5, 0, 0); bpy.context.scene.collection.objects.link(o)
+@back('greens')
+def _():
+    wall(flat('wgr', 0xd6ddd2)); decks = (-.02, .44, .92); coldcase(-.55, 2.05, decks); G = (0x2f6a24, 0x4b8a2e, 0x1f5220, 0x6d9c3a, 0x86ad4e)
+    for z in decks[1:]:
+        x = -1.44
+        while x < .3: w = u(.17, .24); leaf(x + w / 2, z, w, u(.24, .33), R.choice(G)); x += w + .015
+    for i, (c, r, n) in enumerate(((0xe9e0cc, .022, 34), (0xc4261c, .028, 18), (0xd97a1c, .03, 16), (0xe9e0cc, .02, 40), (0x2f6a24, .024, 26), (0xf0efe6, .034, 12))): tray(-1.36 + i * .325, -.02, .29, c, r, n); tray(-1.36 + i * .325, .15, .29, c, r, n)
+    for i, c in enumerate((0x2f7a4a, 0x2f5fa0, 0x2f7a4a, 0xb5382e, 0x2f7a4a)):
+        z = -.35 + i * .3; m = flat('pcr%x' % c, c, rough=.45); box(m, 1.12, .34, z, .82, .4, .285, .01); dk = flat('hole', 0x16241c)
+        for a in range(8):
+            for b in range(3): box(dk, .79 + a * .094, .138, z + .035 + b * .078, .062, .004, .05, .004)
+    [put(lump(.045, .04, 1, (1, 1, .92), 3), mat('onion', [(.3, 0xb06a2a), (.7, 0xd9a05a)], 7, rough=.35, coat=.3), (.8 + (i % 8) * .09, .24 + (i // 8) * .1, 1.17 + u(0, .02))) for i in range(24)]
+    lamp(1.1, 1.53, 9, .8); lamp(-.6, 1.6, 6)
+def sack(w, d, h):
+    """a filled packet: square, soft, a little uneven"""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=9, use_grid_fill=True); off = Vector((u(-99, 99), u(-99, 99), 0))
+    for v in bm.verts:
+        q = v.co * 2; t = (1 - abs(q.z) ** 3) ** .5; e = 1 + .07 * noise.fractal(q * 1.6 + off, 1., 2., 3); v.co = Vector((q.x * w / 2 * (.9 + .1 * t) * (1 - .06 * q.y * q.y), q.y * d / 2 * (.18 + .82 * t) * (1 - .3 * q.x * q.x) * e, q.z * h / 2))
+    me = bpy.data.meshes.new('s'); bm.to_mesh(me); bm.free(); return C.smooth(me)
+@back('dried')
+def _():
+    wall(mat('wdr', [(.3, 0xc9b48c), (.7, 0xdac9a4)], 5, rough=.7)); w = mat('wdw', [(.3, 0x7a5028), (.7, 0x9c6c3c)], 6, rough=.55, bump=.15); rack((-.1, .3, .68), w, .32); clear = [mat('bag%d' % i, c, 34, rough=.3, coat=.8, bump=.6, bscale=70) for i, c in enumerate(([(.35, 0x8a7a5c), (.5, 0xc4b48e), (.7, 0xe0d8c0)], [(.35, 0x5a3a20), (.6, 0x8c5e34)], [(.35, 0x7a1812), (.6, 0xa82a1c)], [(.35, 0xc9a25a), (.6, 0xe4cb92)], [(.35, 0xb8b0a0), (.6, 0xe6e0d2)]))]
+    laver = mat('laver', [(.3, 0x0d1710), (.7, 0x1d2e1e)], 14, rough=.35, coat=.4, bump=.3)
+    for j, z in enumerate((-.1, .3, .68)):
+        x = -1.62
+        while x < 1.5:
+            if (j + int((x + 2) * 1.3)) % 3 == 0: # laver in packs of a hundred sheets, a paper band round each
+                for k in range(3): box(laver, x + .14, .36, z + k * .085, .26, .2, .078, .004); box(flat('lband', R.choice((0xf2efe2, 0xd9b23a, 0xb5382e))), x + .14, .36, z + k * .085, .07, .204, .08, .002)
+                x += .3
+            else:
+                c = R.choice(clear); ww = u(.2, .26); hh = u(.22, .29); put(sack(ww, .15, hh), c, (x + ww / 2, .36, z + hh / 2)); box(flat('blab%d' % R.randrange(4), R.choice((0xf6f0dc, 0xc4261c, 0x2a7a4c, 0xe8b32a))), x + ww / 2, .345, z + hh * .93, ww * .96, .05, hh * .2, .003); x += ww + .02
+    put(tube([(-1.7, 0, 0), (1.7, 0, 0)], .012, 8), STEEL(), (0, .3, 1.46)); fish = mat('hwangtae', [(.3, 0xa97a36), (.6, 0xd0a45a), (.8, 0xe6cb90)], 12, rough=.55, bump=.6, bscale=60)
+    for i in range(21): x = -1.52 + i * .152; put(tube([(0, 0, 0), (0, 0, -.1), (.004, 0, -.24), (0, 0, -.36), (0, 0, -.43)], lambda t: .012 + .05 * math.sin(min(1, t * 1.25) * math.pi) ** .8 if t < .8 else .02 + .03 * (t - .8) * 5, 12, flat=.5), fish, (x, .3 + u(-.02, .02), 1.44), (0, u(-.05, .05), u(-.7, .7)))
+    lamp(-.7, 1.55, 15); lamp(.8, 1.55, 15)
+@back('banchan')
+def _():
+    tiles('tilec', 0xe6ebe4, .16); decks = (.0, .34, .68, 1.02); coldcase(-.5, 2.15, decks); K = (0xb5301c, 0x3c6a24, 0x8a5a2c, 0xd9a24a, 0xe9dcb4, 0x1c1512, 0xc4501c, 0xa8bf5a)
+    for z in decks:
+        x = -1.5
+        while x < .4:
+            c = R.choice(K); m = mat('bc%x' % c, [(.3, c), (.6, c), (.8, 0xe8c890)], 30, rough=.3, coat=.8, bump=.5, bscale=60)
+            for k in range(R.choice((2, 2, 3))): box(m, x + .085, .3, z + k * .072, .155, .2, .058, .012); box(flat('lid', 0xf2f5f5, rough=.15, coat=1), x + .085, .3, z + k * .072 + .056, .163, .21, .013, .004)
+            x += .18
+    for i, c in enumerate((0xa82a1c, 0x2f5fa0, 0xa82a1c)): cyl(flat('tub%x' % c, c, rough=.35, coat=.3), .95 + (i % 2) * .42, .34, -.3 + (i // 2) * .52, .19, .46, .21); cyl(flat('tubl', 0xf0efe8), .95 + (i % 2) * .42, .34, .16 + (i // 2) * .52, .215, .035)
+    paper(1.28, .95, .34, .42, 0xf4d63a); [box(flat('mk2', 0x9c2018), 1.28, .57, 1.03 + k * .08, .22, .003, .025, .0005) for k in range(4)]; lamp(1.1, 1.55, 11, .8)
+def garment(w, h):
+    """a piece of clothing on a hanger seen from its side: a narrow shoulder, folds that open to the hem"""
+    bm = bmesh.new(); f = [u(0, 6.3) for _ in range(3)]; n = 36; rows = []
+    for j in range(14):
+        t = j / 13; k = min(1, .35 + t * 3) * (.7 + .5 * t); rows.append([bm.verts.new((math.cos(a) * w * .5 * k * (1 + .28 * t * math.sin(6 * a + f[0]) + .16 * math.sin(3 * a + f[1] + t * 2)) + .008 * math.sin(t * 5 + f[2]), math.sin(a) * .2 * min(1, .5 + t * 4), -h * t - .012 * math.sin(4 * a + f[2]) * t)) for a in [q * 2 * math.pi / n for q in range(n)]])
+    for A, B in zip(rows, rows[1:]):
+        for q in range(n): bm.faces.new((A[q], A[(q + 1) % n], B[(q + 1) % n], B[q]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); me = bpy.data.meshes.new('g'); bm.to_mesh(me); bm.free(); return C.smooth(me)
+@back('clothes')
+def _():
+    wall(flat('wcl', 0xe9e4dc)); w = flat('wsh2', 0xf4f1ea); P = (0x23355e, 0xb8475e, 0xf0eee8, 0x3a3d42, 0xc8a878, 0x6d8a5a, 0x7a1f28, 0x8fa9c8, 0xe3b9c0, 0x1c1b1c, 0xd9c08a)
+    put(tube([(-1.6, 0, 0), (.45, 0, 0)], .014, 10), STEEL(), (0, .34, 1.36)); x = -1.54
+    while x < .4: # clothes on hangers, seen from the side of the rail
+        c = R.choice(P); h = u(.62, .9); m = mat('cl%x' % c, [(.3, c), (.7, c)], 5, rough=.9, bump=.5, bscale=16); put(garment(u(.05, .075), h), m, (x, .36, 1.31), (0, 0, u(-.25, .25))); put(tube([(0, 0, 0), (0, 0, .06)], .004, 6), STEEL(), (x, .34, 1.3)); x += u(.055, .085)
+    for z in (-.1, .22, .54, .86, 1.18):
+        shelf(z, 1.1, 1.08, .34, w)
+        for q in (.75, 1.08, 1.41):
+            y = z
+            for k in range(R.randrange(3, 5)): c = R.choice(P); h = u(.04, .055); box(mat('cf%x' % c, [(.3, c), (.7, c)], 6, rough=.95, bump=.4, bscale=40), q + u(-.01, .01), .36, y, .29, .26, h, h * .42); y += h
+    box(w, .52, .4, -.4, .03, .36, 2.1); shelf(.0, 2.1, -.56, .34, w); [box(flat('bx%x' % c, c, rough=.8), -1.4 + i * .36, .38, .0, .3, .26, .15) for i, c in enumerate((0xf0eee8, 0x8fa9c8, 0xf0eee8, 0xe3b9c0, 0xd9c08a, 0xf0eee8))]; lamp(-.7, 1.53, 13); lamp(1.0, 1.53, 11)
+@back('office')
+def _():
+    wall(mat('wof', [(.3, 0xdedcd4), (.7, 0xece9e2)], 4, rough=.85)); g = flat('cab', 0x9aa3a8, rough=.4, metal=.3); box(g, -1.1, .4, -.4, .85, .36, 1.35, .01); [box(flat('gap', 0x3a4044), -1.1 + e * .2, .216, .1, .02, .01, .16, .003) for e in (-.3, .3)]; box(flat('gap', 0x3a4044), -1.1, .218, -.4, .008, .004, 1.33, .001)
+    [box(flat('fold%x' % c, c, rough=.6), -1.44 + i * .075, .4, .95, .066, .26, .3) for i, c in enumerate((0x2a4f8f, 0x2a4f8f, 0xb5382e, 0x2f7a4a, 0x2a4f8f, 0xd9b23a, 0xf0eee8, 0x2f7a4a, 0x3a3d42, 0x2a4f8f))]
+    [box(flat('po%x' % c, c, rough=.35, coat=.4), x, .575, z, w, .008, h, .001) or box(flat('po2%x' % d, d, rough=.4), x, .568, z + h * .12, w * .8, .004, h * .4, .001) for x, z, w, h, c, d in ((-.25, .5, .42, .6, 0xf3efe4, 0xc98a5a), (.28, .62, .42, .6, 0x24507e, 0xe9e4d4), (.78, .5, .36, .52, 0xf0c63a, 0x7a2a22))]
+    box(flat('ac2', 0xf3f3f0, rough=.3), 1.15, .44, 1.14, .78, .24, .27, .04); box(flat('acs', 0x8a9094), 1.15, .315, 1.16, .66, .006, .035, .002); box(mat('desk', [(.3, 0xa87c4c), (.7, 0xc89b66)], 5, rough=.45), .55, .3, .05, 2.0, .5, .04); box(flat('scr', 0x17191c, rough=.2, coat=1), .35, .3, .16, .5, .03, .3, .006); cyl(flat('scrs', 0x2a2c30), .35, .32, .09, .02, .08); box(flat('prn', 0xe4e4de, rough=.4), 1.1, .32, .09, .46, .36, .24, .02); box(flat('prs', 0x34383c), 1.1, .135, .2, .36, .006, .05, .002)
+    lamp(-.7, 1.53, 12); lamp(.8, 1.53, 12)
+
 def folds(m, f, w, h, nx=220, ny=60, thick=0):
     import bmesh
     bm = bmesh.new(); V = [[bm.verts.new(f(i / nx, j / ny)) for i in range(nx + 1)] for j in range(ny + 1)]
@@ -154,6 +288,45 @@ def _():   # kitchen ware on a stall board: basins, steel bowls, baskets, a kett
     for x, m in ((-1.0, pink), (-.38, green), (.98, red)): z = {-1.0: .755, -.38: .645, .98: .705}[x]; cyl(m, x, .05, z, .2, .26, .26); cyl(flat('dark', 0x26221e), x, .05, z + .262, .22, .002); [cyl(flat('hdl' + str(k % 3), (0xf0efe8, 0x222222, 0xa86a34)[k % 3]), x - .13 + k * .065, .05, z + .2, .018, u(.4, .62)) for k in range(5)]
     pots(.32, .745, .2, STEEL())
 
+# ---- what lies on a stall, seen from above as the buyer sees it: .8 x .6 m, a picture without an edge
+TOPS = {}
+def top(n):
+    def keep(f): TOPS[n] = f; return f
+    return keep
+def rows_of_shoes(P, boots, lace):
+    box(mat('clo', [(.3, 0xd9d4c6), (.7, 0xeae6da)], 4, rough=.9, bump=.3, bscale=90), 0, 0, -.03, 1.4, 1.4, .03)
+    for y in (.17, -.17):
+        for i in range(4):
+            c = R.choice(P); x = -.3 + i * .2; hi = 1 if y > 0 and R.random() < boots else 0; q = R.random() < lace
+            for e in (-1, 1): shoe(x + e * .046, y + u(-.006, .006), 0, c, False, hi, q)
+@top('shoes-a')
+def _(): rows_of_shoes((0x1b1a1a, 0x5a3420, 0xc8a878, 0x7a1f28, 0xb8475e, 0xe8a7b4, 0xf0eee8), .15, .1)
+@top('shoes-b')
+def _(): R.seed(8); rows_of_shoes((0xf0eee8, 0x23355e, 0x8a8c90, 0x3a3d42, 0xc8a878, 0x7a1f28, 0x6d8a5a, 0x1b1a1a), 0, 1)
+@top('folded')
+def _():
+    box(flat('clo2', 0xe3dccb), 0, 0, -.2, 1.4, 1.4, .03); P = [0x23355e, 0xb8475e, 0xe9e6de, 0x3a3d42, 0xc8a878, 0x6d8a5a, 0x7a1f28, 0x8fa9c8, 0xe3b9c0]; R.shuffle(P)
+    for i in range(6):
+        x, y = -.267 + (i % 3) * .267, .175 - (i // 3) * .35; z = -.17
+        for k in range(4):
+            c = P[i] if k == 3 else R.choice(P); m = mat('tee%x' % c, [(.3, c), (.7, c)], 5, rough=.95, bump=.6, bscale=22); f = [u(0, 6.3) for _ in range(3)]; w, d, h = .245, .32, .045
+            def g(q, v, z=z, f=f, x=x, y=y): X, Y = 2 * q - 1, 2 * v - 1; e = max(0, (1 - abs(X) ** 7) * (1 - abs(Y) ** 9)) ** .5; return (x + X * w / 2 + .003 * math.sin(Y * 5 + f[0]), y + Y * d / 2 + .003 * math.sin(X * 6 + f[1]), z + h * e + .0035 * e * math.sin(X * 5 + Y * 7 + f[2]) + .002 * e * math.sin(Y * 23 + X * 4 + f[0]))
+            folds(m, g, 0, 0, 60, 70); z += h * .93
+        n = flat('neck', 0x2b2725, rough=.9); dk = mat('rib%x' % P[i], [(.3, C_dark(P[i])), (.7, C_dark(P[i]))], 9, rough=.95)
+        put(coin(.043, .004, 0, 40, 0, .3), n, (x, y + .118, z + .004), (0, 0, 0), (1, .62, 1)); put(tube([(x + math.cos(a) * .046, y + .118 + math.sin(a) * .03, z + .006) for a in [k * 2 * math.pi / 30 for k in range(31)]], .0065, 8), dk, (0, 0, 0)); box(flat('lbl', 0xf4f2ec), x, y + .128, z + .007, .024, .012, .002, .0005)
+@cloth('stacks')
+def _():   # folded shirts and trousers in two piles seen from the front, .8 x .6 m, drawn 3.5 times as large
+    P = [0x23355e, 0xb8475e, 0xe9e6de, 0x3a3d42, 0xc8a878, 0x6d8a5a, 0x7a1f28, 0x8fa9c8, 0xe3b9c0, 0x55606c]
+    for sx, n in ((-.69, 11), (.69, 10)):
+        z = 0
+        for i in range(n):
+            c = R.choice(P); m = mat('st%x' % c, [(.3, c), (.7, c)], 6, rough=.95, bump=.5, bscale=16); w = 1.26 + u(-.07, .05); x0 = sx + u(-.03, .03); h = u(.07, .085)
+            for k in range(2):
+                y = u(-.03, .03); wob = [u(0, 6) for _ in range(3)]
+                def f(q, v, z=z, y=y, h=h, w=w, wob=wob, x0=x0): an = (v - .5) * math.pi; e = min(1, (1 - abs(2 * q - 1)) * 12) ** .5; return (x0 + (2 * q - 1) * w / 2, y - .1 * math.cos(an) * (.4 + .6 * e), z + h / 2 + h / 2 * math.sin(an) * (.35 + .65 * e) + .01 * math.sin(q * 7 + wob[0]) + .004 * math.sin(q * 22 + wob[1]))
+                folds(m, f, 0, 0, 120, 16); z += h * .94
+def C_dark(c): return int((c >> 16) * .72) << 16 | int((c >> 8 & 255) * .72) << 8 | int((c & 255) * .72)
+
 def photo(n, food, colour, plate=0xf4f1ea, side=None):
     PHOTOS[n] = (food, colour, plate, side)
 photo('photo-chicken', 'chicken-red', 0xf2c21c); photo('photo-croquette', 'croquette', 0xf6efe0); photo('photo-pancake', 'smalljeon', 0xfaf7ee, 0x2b2b2b); photo('photo-tteok', 'tteokbokki', 0x2a1d18, 0x1c1c1c)
@@ -169,9 +342,12 @@ def eye(s, at, to, ortho=None, lens=50):
     else: c.lens = lens
 if __name__ == '__main__':
     out = sys.argv[2]; os.makedirs(out, exist_ok=True)
-    for n in sys.argv[3:] or [*BACKS, *CLOTHS, *PHOTOS]:
+    for n in sys.argv[3:] or [*BACKS, *CLOTHS, *TOPS, *PHOTOS]:
         R.seed(n); s = setup(.85 if n in BACKS else .7); s.render.filepath = os.path.abspath(f'{out}/{n}.png')
         if n in BACKS: BACKS[n](); eye(s, (0, -5.5, BH / 2 + .05), (0, .3, BH / 2 - .0), None, 62); s.render.resolution_x, s.render.resolution_y = 1024, 512
+        elif n in TOPS:
+            TOPS[n](); eye(s, (0, -.94, 1.77), (0, 0, .02), .8); s.render.resolution_x, s.render.resolution_y = 768, 576
+            for at, e, z in (((-.8, .5, 1.6), 22, .6), ((.9, -.7, 1.5), 12, .8)): l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = z; o = bpy.data.objects.new('l', l); o.location = at; o.rotation_euler = (-Vector(at)).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(o)
         elif n in CLOTHS:
             CLOTHS[n](); s.render.film_transparent = True; eye(s, (0, -8, 1.05), (0, 0, 1.05), 2.8)
             for at, e in (((-2.5, -3, 3.4), 160), ((2.8, -2.5, 1.5), 35)): l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = 1; o = bpy.data.objects.new('l', l); o.location = at; o.rotation_euler = (Vector((0, 0, 1)) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(o)

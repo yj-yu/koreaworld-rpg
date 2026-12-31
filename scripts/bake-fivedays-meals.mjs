@@ -20,16 +20,20 @@ const wanted = new Set(read('data/country/fivedays.json').markets.map(([, place]
 // Single bowls that can be served from the market kitchen. Match whole
 // names only: never fold a larger portion, set meal or side into a price.
 const bowls = {
-  clear: '갈비탕 잔치국수 손칼국수 칼국수 바지락칼국수 수제비 국수 만둣국 떡국 우동 어묵우동 콩나물국밥 올갱이국 대구탕',
-  white: '돼지국밥 고기국수 순대국밥 순댓국 순대국 설렁탕 도가니탕 삼계탕 들깨삼계탕 순두부',
-  red: '김치찌개 순두부찌개 해장국 한우국밥 장터국밥 아구탕 오리탕 해물뚝배기 짜글이 감자탕',
-  brown: '추어탕 통추어탕 된장찌개 국밥 짱뚱어탕',
-  porridge: '팥죽 전복죽 야채죽 바지락죽',
+  clear: '갈비탕 잔치국수 손칼국수 칼국수 바지락칼국수 수제비 국수 만둣국 떡국 우동 어묵우동 콩나물국밥 올갱이국 대구탕 멸치국수 콩나물해장국 해물칼국수 물국수 황태해장국 손수제비 닭칼국수 재첩국 멸치칼국수 떡만둣국 보말칼국수 버섯칼국수 황태국 감자옹심이 황태콩나물해장국 갈치국 성게국 다슬기탕 전복갈비탕',
+  white: '돼지국밥 고기국수 순대국밥 순댓국 설렁탕 도가니탕 삼계탕 들깨삼계탕 순두부 곰탕 들깨칼국수 닭곰탕 한우곰탕 사골칼국수 소머리곰탕 한우소머리곰탕 한우설렁탕 콩비지찌개 한방삼계탕 들깨수제비 사골곰탕 전복삼계탕',
+  red: '김치찌개 순두부찌개 해장국 한우국밥 장터국밥 아구탕 오리탕 해물뚝배기 짜글이 감자탕 동태찌개 선지해장국 장칼국수 동태탕 뼈해장국 애호박찌개 두부찌개 돼지찌개 얼큰칼국수 알탕 매운탕 김치칼국수 양평해장국 돼지고기김치찌개 우거지뼈해장국 동태알탕 참치찌개 흑돼지김치찌개 어탕국수',
+  brown: '추어탕 통추어탕 된장찌개 국밥 짱뚱어탕 청국장 장어탕 염소탕 몸국 우거지해장국 차돌된장찌개 청국장찌개 내장탕 해물된장찌개 우거지탕 흑염소탕 시락국 시래기국 아욱국',
+  porridge: '팥죽 전복죽 야채죽 바지락죽 팥칼국수 단팥죽 어죽 동지팥죽 백합죽 새알팥죽',
 };
 const tone = new Map();
 for (const [colour, names] of Object.entries(bowls)) {
   for (const name of names.split(' ')) tone.set(name, colour);
 }
+// Normalize alternate spellings only, keeping distinct recipes separate.
+const spelling = new Map([
+  ['만두국', '만둣국'], ['떡만두국', '떡만둣국'], ['순대국', '순댓국'],
+]);
 const english = read('i18n/en.json');
 const rows = [];
 const used = new Set();
@@ -39,7 +43,8 @@ for (const [province, , , districts] of areas) {
     if (!wanted.has(place)) continue;
     const quotes = new Map();
     for (const { dish, price } of menu(read('data/local-meals/' + hash + '.json'), key)) {
-      const name = dish.replace(/\s/g, '');
+      const compact = dish.replace(/\s/g, '');
+      const name = spelling.get(compact) || compact;
       if (!tone.has(name) || price < 2000 || price > 20000) continue;
       if (!english[name]) throw Error('Missing dish translation: ' + name);
       if (!quotes.has(name)) quotes.set(name, []);

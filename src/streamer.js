@@ -43,7 +43,7 @@ import { buildSignChunkMesh, createSignChunkTask, setSignBrands, setSignFaces } 
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
-import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
+import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight, inSeorae } from './hanriver.js';
 import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
@@ -384,7 +384,19 @@ export function buildOvMesh(scene, ov, o = {}) {
     _matricesTexture: new THREE.DataTexture(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 4, 1, 1023, 1015),
     _indirectTexture: new THREE.DataTexture(new Uint32Array(nz), nz, 1, 1029, 1014),
   };
-  if (many) { Object.assign(mesh, many); many._matricesTexture.needsUpdate = many._indirectTexture.needsUpdate = true; }
+  if (many) {
+    Object.assign(mesh, many);
+    many._matricesTexture.needsUpdate = many._indirectTexture.needsUpdate = true;
+    // The national grid is already in world space. Keep its original
+    // shader math: an extra identity transform can change rasterisation.
+    if (o.kr) {
+      const compile = mat.onBeforeCompile;
+      hookM(mat, mat.customProgramCacheKey() + '-world-rows', (s, r) => {
+        compile.call(mat, s, r);
+        s.vertexShader = worldVertices(s.vertexShader);
+      });
+    }
+  }
   mesh.onBeforeRender = (r, s, camera) => {
     const ps = planes(camera, mesh.matrixWorld);
     let first = nz, last = 0, n = 0;
@@ -591,6 +603,9 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
     let han = inCgcBand(x, z, 12) ? 1 : 0;
     if (!han) for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { han = 1; break; }
+    // The Banpo side channel belongs to the same Han mesh. A local
+    // stream here would draw a second, uneven surface through the river.
+    if (!han && inSeorae(x, z)) han = 1;
     m[q] = han ? H[q] < 15 ? 2 : 0 : 1; cnt++; // 2: 한강 물 칸, 강바닥 고도 잡음(5.8 m 넘는 칸)이 수면 위로 회색 섬처럼 튀지 않게 수면 아래로 누른다
   }
   return cnt ? m : null;
@@ -766,7 +781,10 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
       norm[k] = -dx * inv; norm[k + 1] = inv; norm[k + 2] = -dz * inv;
       tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc, isSeoul ? seoulRock(y, x, z) : undefined);
       if (sw?.[q] == 1) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
-      const t = wf?.[q] > 0 ? Mx(0, Mn(1, .5 + (wf[q] - .5) * 9)) : 1; // 한강 물가: 물 비율로 물색을 섞어 셰이더 물 경계가 칸 계단 대신 매끄러운 선을 따른다. 물색은 수면 아래에서 시작한다(전에는 5 m쯤 뭍으로 올라와 셰이더의 흰 물거품 띠가 잔디 위에 그려졌다)
+      // The 40 m filter ran before the survey. A dry bank replacing
+      // a water vertex must not inherit that vertex's blue fringe.
+      const f = wf?.[q];
+      const t = f > 0 && !(f >= .5 && CV[q] === 2) ? Mx(0, Mn(1, .5 + (f - .5) * 9)) : 1;
       if (t < 1) { if (CV[q] == 3) tCol(col, k, 2, Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] += (COVER_COL[3][m] - col[k + m]) * t; }
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
@@ -1758,6 +1776,9 @@ export class ChunkCollider {
     // hitboxes can enclose spires or open courtyards.
     for (const b of this._bc(this.extra, q0, 0)) {
       if (!b.walkableRoof || b.top <= best || b.low > head) continue;
+      // A cell may hold dozens of sloped roofs. Leave room for the
+      // Float32 vertices to round beyond the original bounds.
+      if (x < b.x0 - .5 || x > b.x1 + .5 || z < b.z0 - .5 || z > b.z1 + .5) continue;
       const top = slopeTop(b, x, z);
       if (top > best && top <= y + step && pointInPoly(x, z, b.pts)) {
         best = top; this.lastRoof = b;
@@ -2295,7 +2316,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   const enableKorea = () => krMod ? Promise.resolve(krMod) : (krProm ||= import('./lazy-entry.js').then(async ({ loadKoreaStream }) => {
     const { createKoreaStreamer } = await loadKoreaStream();
-    const k = createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv: OV, seoulTile:(x,z)=>{
+    const k = createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulOv: OV, seoulTile:(x,z)=>{
       const key=terrainTileKey(x,z);
       return tSet.has(key) && (tDataC.get(key) || fetchTRaw(x,z,false).then(b=>b && cacheTD(key,b)));
     }, terrainDetailInstaller: installTerrainDetail, onWorldChange });

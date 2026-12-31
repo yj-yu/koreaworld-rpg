@@ -1,6 +1,6 @@
 // Shared by the three areas of the planned Pangyo 3rd Techno Valley: where the lots lie, and the parts all its blocks have in common.
 // Everything follows the bird's-eye view that GH published in 2025 (looked at, not copied) and is a plan, not a finished building.
-import { fin, lathe, along, offset, groundSpan, GLASS, GLOW } from '../../site.mjs';
+import { fin, lathe, along, roofSurface, offset, groundSpan, GLASS, GLOW } from '../../site.mjs';
 import { deck, rail, columns } from '../../facades.mjs';
 import { climb } from '../east/kit.mjs';
 
@@ -42,16 +42,23 @@ export function terraces(a, e, { y0, floors, h = H, back = 1.7, lit = .22 }) {
 /** The roof all blocks share: white slats in rings inside each other over a dark roof, a rim, and solar panels in the opening. */
 export function crown(a, ring, y, { rings = 6, step = 2.7, slat = 1.5, rim = 1.3, out = .8, solar = true } = {}) {
   const edge = offset(ring, out), Y = a.up(y);
+  a.cap(edge, y - .12, y - .1);
   a.slab(edge, y - .1, DARK); a.slab(edge, y - .12, WHITE, { down: true });
   a.walls(edge, e => { e.quad(a.b, 0, e.len, Y - .12, Y + rim, 0, WHITE); });
   for (let i = 0; i < rings; i++) {
     const o = a.ring(offset(edge, -i * step)), n = a.ring(offset(edge, -i * step - slat)), k = Y + rim - i * .07;
-    o.forEach((p, j) => { const q = o[(j + 1) % 4], r = n[(j + 1) % 4], s = n[j]; a.b.pushQuad(0, [p[0], k, p[1]], [q[0], k, q[1]], [r[0], k, r[1]], [s[0], k, s[1]], i % 2 ? 0xdfe2e3 : WHITE, [0, 1, 0]); });
+    o.forEach((p, j) => {
+      const q = o[(j + 1) % 4], r = n[(j + 1) % 4], s = n[j];
+      roofSurface(a.b, [p, q, r, s], Y - .1, k);
+      a.b.pushQuad(0, [p[0], k, p[1]], [q[0], k, q[1]], [r[0], k, r[1]], [s[0], k, s[1]], i % 2 ? 0xdfe2e3 : WHITE, [0, 1, 0]);
+    });
     if (i < rings - 1) a.walls(offset(edge, -i * step - slat), e => e.quad(a.d, 0, e.len, k - .35, k, 0, 0xc7cbcc));
   }
   const inner = offset(edge, -rings * step - .6), pit = Y + .55; a.slab(inner, y + .5, 0x6f665c); a.walls(inner, e => e.quad(a.b, 0, e.len, Y - .1, Y + .5, 0, 0x6f665c));
+  a.cap(inner, y - .1, y + .5);
   if (!solar) return;
   const [p, q, r, s] = offset(inner, -2.2), g = (u, v) => { const m = along(p, q, u), n = along(s, r, u), [x, z] = a.at(along(m, n, v)); return [x, pit + .5, z]; };
+  a.cap([p, q, r, s], y + .5, y + 1.05);
   a.b.pushQuad(0, g(0, 0), g(1, 0), g(1, 1), g(0, 1), 0x2c4468, [0, 1, 0]);
   for (let i = 0; i <= 9; i++) for (const f of [t => g(i / 9, t), t => g(t, i / 9)]) { const m = f(0), n = f(1), l = Math.hypot(n[0] - m[0], n[2] - m[2]), dx = -(n[2] - m[2]) / l * .06, dz = (n[0] - m[0]) / l * .06; a.d.pushQuad(0, [m[0] - dx, m[1] + .03, m[2] - dz], [n[0] - dx, n[1] + .03, n[2] - dz], [n[0] + dx, n[1] + .03, n[2] + dz], [m[0] + dx, m[1] + .03, m[2] + dz], 0xa9bccb, [0, 1, 0]); }
 }
@@ -66,6 +73,13 @@ export function skywalk(a, from, to, y0, y1, { width = 6, posts = [] } = {}) {
     const k = Math.round(l / 6); for (let i = 0; i <= k; i++) a.b.pushQuad(0, at(Math.max(0, i / k - .1 / l), s * (w - .1), 0), at(Math.max(0, i / k - .1 / l), s * (w - .1), 3.3), at(Math.min(1, i / k + .1 / l), s * (w - .1), 3.3), at(Math.min(1, i / k + .1 / l), s * (w - .1), 0), WHITE, n);
   }
   for (const t of posts) columns(a, [along(from, to, t, 1.7), along(from, to, t, -1.7)], a.ground(...along(from, to, t)) - 1, y0 + (y1 - y0) * t - .95, .42, WHITE);
+  // The canopy stands clear of the walkable ramp. Approaching from
+  // below still finds the deck. Landing from above meets the cover.
+  const first = y0 >= y1 ? 0 : 1, last = 1 - first, r = w + .5;
+  const cover = [at(first, -r, 0), at(first, r, 0), at(last, r, 0), at(last, -r, 0)];
+  const fall = Math.abs(y1 - y0);
+  roofSurface(a.b, cover.map(([x, , z]) => [x, z]), a.up(Math.min(y0, y1) + 3.25),
+    a.up(Math.max(y0, y1) + 3.55), fall ? { fall: [fall, l] } : {});
   // Collision in short level pieces, the floor itself is one ramp.
   a.ramp(from, to, y0, y1, width); const n = Math.max(1, Math.ceil(Math.abs(y1 - y0) / .5));
   for (let i = 0; i < n; i++) { const y = y0 + (y1 - y0) * (y1 > y0 ? i : i + 1) / n; a.mass([along(from, to, i / n, w), along(from, to, (i + 1) / n, w), along(from, to, (i + 1) / n, -w), along(from, to, i / n, -w)], y - 1, y, WHITE, { open: true, box: false }); }
@@ -96,4 +110,4 @@ export function shades(a, from, to, y, n) {
   for (let i = 0; i < n; i++) { const [x, z] = a.at(along(from, to, (i + .5) / n)); lathe(a.b, x, z, [[1.6, a.up(y) + 2.3], [.05, a.up(y) + 3]], 0xf3f3f0, { sides: 6 }); lathe(a.d, x, z, [[.05, a.up(y)], [.05, a.up(y) + 2.4]], 0xb9bdbd, { sides: 4 }); lathe(a.d, x, z, [[.5, a.up(y) + .7], [.01, a.up(y) + .74]], 0xd9d5cc, { sides: 6 }); }
 }
 /** Solid part of a block for the player and for the view from far away. */
-export const solid = (a, ring, top, hex = 0xb4bbbf, low = groundSpan(ring)[0] - 3) => a.mass(ring, low, top, hex);
+export const solid = (a, ring, top, hex = 0xb4bbbf, low = groundSpan(ring)[0] - 3, roof = top) => a.mass(ring, low, top, hex, { roof });

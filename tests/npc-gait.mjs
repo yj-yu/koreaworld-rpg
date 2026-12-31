@@ -5,6 +5,7 @@ import { idleCue, stepGait, stepPosture, writeFade } from '../public/npc/gait.js
 import { getArchetypeCadence, stepNeighborGreeting } from '../public/npc/core.js';
 import { faceGuest, seeGuest } from '../public/npc/citizen-ties.js';
 import { create as places } from '../public/npc/npc-places.js';
+import { pavementOffset } from '../public/npc/pace.js';
 import { rainWalk } from '../public/npc/walking.js';
 
 const tpl = JSON.parse(fs.readFileSync('public/data/npc/templates.json'));
@@ -104,6 +105,202 @@ for (const [hM, width] of [[1.74, 1.2], [1.61, .82]]) for (const side of [-1, 1]
   props.props([a], false, 4.65);
   assert.equal(umbrella.count, 0, 'fully closed umbrella returned to pool');
   assert.ok(!a.passGrip && !a.soloCanopy);
+}
+// A shared slot may appear for just one sample at the edge of a
+// shower. Return a previously held canopy but never create a new
+// solo grip for somebody who did not start the exchange.
+for (const solo of [false,true]) {
+  const walker = { x:0, y:0, z:0, yaw:0, hM:1.7, p:.2, npc:{uuid:'rain0'} };
+  if (solo) {
+    props.props([walker],true,4);
+    assert.ok(walker.soloCanopy);
+  }
+  walker.sharedCanopy = { x:.48, y:2, z:.26, weight:1 };
+  props.props([walker],true,4.1);
+  assert.equal(walker.passGrip?.t,0);
+  walker.sharedCanopy = null;
+  props.props([walker],false,4.2);
+  assert.equal(umbrella.count,solo?1:0);
+  assert.equal(!!walker.soloCanopy,solo);
+  assert.ok(!walker.passGrip);
+  props.props([walker],false,6.3);
+  assert.equal(umbrella.count,0);
+}
+// On a shared route in light rain only one person brought an umbrella.
+// Try both hands, the taller guest, reversed update order and a crossing.
+{
+  const game = globalThis.__game;
+  try {
+    const liveData = { precipMm:.2 };
+    globalThis.__game = { weather:{ mode:'rain', liveOn:true, liveData } };
+    for (const side of [-1,1]) for (const first of [false,true]) for (const [apart,lag] of [[.84,.1],[.5,-.27],[.98,-.27]]) {
+      const a = {x:6,y:5,z:2,hM:1.66,gaitMode:1,p:.2,yaw:0,_cid:'cr:20',npc:{uuid:'first',age:30}};
+      const b = {...a,x:a.x+apart*side,z:a.z+lag,hM:1.78,_cid:'cr:100',npc:{uuid:'second',age:31}};
+      const all = first ? [a,b] : [b,a];
+      a._cp=b; b._cp=a;
+      a._wt=b._wt={a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid};
+      let t=0;
+      const tick=()=>{
+        b.wet=true;
+        props.props(all,true,t+=1/30);
+        assert.equal(umbrella.count,1);
+        umbrella.getMatrixAt(0,matrix);
+        return new THREE.Vector3().setFromMatrixPosition(matrix);
+      };
+      let top=tick();
+      assert.ok(a.soloCanopy && !b.soloCanopy && b.wet);
+      for (let i=0;i<45;i++) {
+        a.z+=.04;b.z+=.04;
+        const last=top;top=tick();
+        assert.ok(top.distanceTo(last)<.11,'raise the same umbrella gradually');
+      }
+      assert.equal(a.passGrip?.mix,1,'share one grip on the existing walk');
+      assert.ok(!b.wet && !b.soloCanopy && !b.passGrip);
+      const canopy=a._wt.canopy;
+      assert.ok(canopy.since>0 && canopy.since<t && canopy.now===t);
+      const firstCover=canopy.since;
+      for (const p of all) {
+        assert.ok(Math.hypot(p.x-top.x,p.z-top.z)<.59 && top.y>p.y+p.hM+.32);
+      }
+      b.xg=true;
+      for (let i=0;i<35;i++) {
+        const last=top;top=tick();
+        assert.ok(top.distanceTo(last)<.11,'take back the same umbrella');
+      }
+      assert.ok(a.soloCanopy && !a.passGrip && b.wet);
+      assert.ok(canopy.now<t && canopy.since===firstCover);
+      delete b.xg;
+      for (const change of [{y:7},{yaw:Math.PI},{sit:true},{_cp:null},{_wt:{}},
+        {npc:{...b.npc}},{hH:{}},{x:a.x+1.4},{gaitMode:2},{st:{scene:'friend'}}]) {
+        const copy={...b};
+        Object.assign(b,change);
+        tick();
+        assert.ok(!a.passGrip && b.wet);
+        for (const k of Object.keys(change)) b[k]=copy[k];
+      }
+      liveData.precipMm=2;
+      props.props(all,true,t+=1/30);
+      assert.ok(umbrella.count===2 && b.soloCanopy && !a.passGrip);
+      liveData.precipMm=.2;
+      // A shower can end while two friends are sharing. Finish the
+      // handover before the same canopy tilts, folds and is stowed.
+      props.props(all,true,t+=2);
+      for (let i=0;i<45;i++) top=tick();
+      assert.equal(a.passGrip?.mix,1);
+      assert.equal(canopy.since,firstCover,'do not repeat the greeting on the same walk');
+      // Allow up to 301 ms for the individual delay after returning.
+      for (let i=0;i<42;i++) {
+        const last=top;
+        props.props(all,false,t+=1/30);
+        assert.equal(umbrella.count,1,'no gap when rain stops mid-walk');
+        umbrella.getMatrixAt(0,matrix);
+        top=new THREE.Vector3().setFromMatrixPosition(matrix);
+        assert.ok(top.distanceTo(last)<.22,'steady return before closing');
+      }
+      assert.ok(!a.passGrip && a.soloCanopy?.solo && a.coverPhase>0);
+      props.props(all,false,t+=2);
+      assert.ok(!a.soloCanopy && !umbrella.count);
+    }
+    // A crossing ends the reach, not the need for headroom. The
+    // walkers are still side by side until their paths separate.
+    for (const side of [-1,1]) {
+      const a={x:0,y:0,z:0,hM:1.64,gaitMode:1,p:.17,yaw:0,_cid:'cr:20',npc:{uuid:'first',age:29}};
+      const b={...a,x:.8*side,z:.08,hM:1.75,_cid:'cr:100',npc:{uuid:'second',age:30}};
+      a._cp=b; b._cp=a;
+      a._wt=b._wt={a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid};
+      let top;
+      for (let i=0;i<132;i++) {
+        b.wet=true; b.xg=i>=54;
+        if (i===99) { a._cp=b._cp=null; a._wt=b._wt=null; }
+        a.p=(a.p+1/30)%1;
+        props.props([a,b],true,i/30);
+        umbrella.getMatrixAt(0,matrix);
+        const next=new THREE.Vector3().setFromMatrixPosition(matrix);
+        if (top) assert.ok(next.distanceTo(top)<.11,'keep the same grip on separation');
+        top=next;
+        if (b._cp && Math.hypot(top.x-b.x,top.z-b.z)<.75)
+          assert.ok(top.y-.322>b.hM+.06,'raise the rim clear of the taller walker');
+        if (i===92) assert.ok(a.soloCanopy && b.wet && !a.passGrip);
+      }
+      assert.ok(top.y<a.hM+.46,'lower the umbrella again after separation');
+      a._cp=b; b._cp=a;
+      a._wt=b._wt={a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid};
+      b.npc={...b.npc};
+      for (let i=132;i<=147;i++) props.props([a,b],true,i/30);
+      assert.ok(a.soloCanopy.y<a.hM+.46,'a new person in a reused slot is not the companion');
+    }
+    // Bag-capable rigs keep the right arm low, even with no visible
+    // bag. Someone to the left can still join under the same umbrella.
+    for (const item of [{carry:{w:.1}}, {bagHand:true}]) {
+      const a={...item,x:0,y:1,z:0,yaw:0,hM:1.66,gaitMode:1,p:.2,_av:1,_cid:'cr:20',npc:{uuid:'a',age:35}};
+      const b={x:-.81,y:1,z:0,yaw:0,hM:1.78,gaitMode:1,p:.4,_cid:'cr:100',npc:{uuid:'b',age:32}};
+      const w={a,b,na:a.npc,nb:b.npc,ua:'a',ub:'b'};
+      a._cp=b; b._cp=a; a._wt=b._wt=w;
+      let t=0;
+      props.props([],true,t); // already raining on approach
+      const step=()=>{
+        b.wet=true;
+        props.props([a,b],true,t+=1/30);
+        assert.equal(umbrella.count,1);
+        assert.ok((a.passGrip||a.soloCanopy).x>a.x);
+        assert.ok(!a.passGrip?.exchange,'never ask the right hand to help');
+      };
+      for(let i=0;i<30;i++) step();
+      assert.ok(!a.passGrip && b.wet && !w.canopy);
+      b.x=.81;
+      for(let i=0;i<36;i++) step();
+      assert.ok(a.passGrip?.mix===1 && !b.wet && w.canopy.now===t);
+      umbrella.getMatrixAt(0,matrix);
+      const top=new THREE.Vector3().setFromMatrixPosition(matrix);
+      assert.ok(top.y>b.y+b.hM+.32 && Math.hypot(top.x-b.x,top.z-b.z)<.59);
+      b.x=-.81;
+      for(let i=0;i<36;i++) step();
+      assert.ok(!a.passGrip && a.soloCanopy && b.wet);
+    }
+    // The usual metre between walkers is just outside the reach of
+    // one umbrella. They may step closer, never teleport their feet.
+    for (const [side,obstacle] of [[-1],[1],[1,{_arc:2}],[-1,{_np:{}}],[1,{vi:0}],[-1,{d:-1}]]) {
+      const pts=[0,0,0,20],ch={p:pts};
+      const a={x:0,y:5,z:2,hM:1.7,gaitMode:1,p:.2,yaw:0,_cid:'cr:20',npc:{uuid:'a',age:30},
+        pts,ch,vi:1,_tv:1,d:1,ln:.45};
+      const b={...a,x:side,_cid:'cr:100',npc:{uuid:'b',age:31},...obstacle};
+      const w={a,b,na:a.npc,nb:b.npc,ua:'a',ub:'b'};
+      a._cp=b; b._cp=a; a._wt=b._wt=w;
+      const gap=(r=1,l=.8)=>side*(pavementOffset(r,l,a.ln,a,0,1)-pavementOffset(r,l,b.ln,b,0,1));
+      if(!obstacle)assert.equal(gap(),1);
+      const all=side>0?[a,b]:[b,a];
+      let t=0;
+      while(t<2)props.props(all,true,t+=1/30);
+      assert.deepEqual([a.x,b.x],[0,side]);
+      assert.ok(!a.passGrip && !w.canopy?.since);
+      if (obstacle) {
+        assert.deepEqual([a._tv,b._tv],[1,1],'leave a detour or a separate route alone');
+        continue;
+      }
+      assert.equal(a._tv,-1,'the first offer refreshes both walking targets');
+      assert.equal(b._tv,-1);
+      assert.ok(Math.abs(gap()-.8)<1e-6);
+      assert.equal(gap(.4,.4)+0,0);
+      a._tv=b._tv=1;
+      for(let j=0;j<65;j++) {
+        const step=side*Math.min(j,10)*.01;
+        a.x=step; b.x=side-step;
+        props.props(all,true,t+=1/30);
+      }
+      assert.equal(a.passGrip?.mix,1);
+      assert.equal(w.canopy.now,t);
+      assert.equal(a._tv,1); assert.equal(b._tv,1);
+      assert.ok(Math.abs(gap()-.8)<1e-6);
+      b._crossWalk=true;
+      assert.equal(gap()+0,0);
+      b._crossWalk=false;
+      while(t<7)props.props(all,false,t+=1/30);
+      assert.equal(gap(),1);
+    }
+  } finally {
+    if (game===undefined) delete globalThis.__game;
+    else globalThis.__game=game;
+  }
 }
 // A quiet nod while walking: a small smooth lean that settles back, with the mood kept.
 const lean = q => q < .5 ? -q * .14 : (q - .5) * .44;

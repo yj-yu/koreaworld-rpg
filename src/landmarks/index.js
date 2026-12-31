@@ -35,7 +35,7 @@ export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : 
 const collReads = new Map();
 const collTask = (key, load) => (collReads.has(key) || collReads.set(key, modelTask(load)), collReads.get(key)());
 const collFile = file => fetch('data/lm-coll/' + file + '.json').then(readTable);
-// Short outlines of one area share a file, by landmark id (collG)
+// Outlines sharing a file (collG) are keyed by landmark id.
 export const readLandmarkColl = (id, area) => collTask(id, async () => {
   const c = area ? (await collTask(area, () => collFile(area)))[id] : await collFile(id);
   if (!Array.isArray(c)) throw new Error('lm-coll ' + id + ': not an array');
@@ -833,9 +833,7 @@ function buildFarSilhouette(id, mat) {
 
 // ── 동적 충돌 폴리곤 생성 (광화문 3홍예문 보행 통과 포함) ────────────────
 function makeRectFootprint(cx, cz, hw, hd, top) {
-  const x0 = cx - hw, x1 = cx + hw, z0 = cz - hd, z1 = cz + hd;
-  const pts = new Float32Array([x0, z0, x1, z0, x1, z1, x0, z1]);
-  return { pts, x0, x1, z0, z1, top, _landmark: true };
+  return rotPolyFootprint(cx, cz, -hw, hw, -hd, hd, 0, top);
 }
 
 function wingFootprints(x, z, gy, o) {
@@ -854,20 +852,24 @@ function roundFootprint(x, z, r, segs, top) {
 
 // 임의 ry 회전 사각형 → 정확한 폴리곤 pts + 세계 AABB (A02 독립문 39.6° 사선 배치용)
 function rotPolyFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
-  return localPolyFootprint(x, z, [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ry, top);
+  return localPolyFootprint(x, z, [lx0, lx1, lz0, lz1], ry, top, true);
 }
 
 // 임의 ry 회전 로컬 다각형 [[lx,lz],...] → 세계 폴리곤 pts + AABB (A04 세계평화의문 오목 날개 끝 본체)
-function localPolyFootprint(x, z, local, ry, top) {
-  const cs = Math.cos(ry), sn = Math.sin(ry);
-  const pts = new Float32Array(local.length * 2);
+// Rectangles use their four bounds directly. Avoid a separate list and
+// four temporary points per wall when an entire block loads at once.
+function localPolyFootprint(x, z, local, ry, top, rect = false) {
+  const cs = Math.cos(ry), sn = Math.sin(ry), count = rect ? 4 : local.length;
+  const pts = new Float32Array(count * 2);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  local.forEach(([lx, lz], j) => {
+  for (let j = 0; j < count; j++) {
+    const lx = rect ? local[j === 1 || j === 2 ? 1 : 0] : local[j][0];
+    const lz = rect ? local[j < 2 ? 2 : 3] : local[j][1];
     const wx = pts[j * 2] = x + lx * cs + lz * sn;
     const wz = pts[j * 2 + 1] = z - lx * sn + lz * cs;
     if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
     if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
-  });
+  }
   return { pts, x0, x1, z0, z1, top, _landmark: true };
 }
 
@@ -942,9 +944,8 @@ function buildLandmarkFootprints(lm, gy) {
     const ry = lm.ry || 0, lifts = lm.roofLift;
     return lm.coll.map(c => {
       const rect = Array.isArray(c), low = rect ? c[6] : c.low;
-      const fp = rect
-        ? rotPolyFootprint(x, z, c[0], c[1], c[2], c[3], c[5] ?? ry, gy + (c[4] ?? h))
-        : localPolyFootprint(x, z, c.pts, c.ry ?? ry, gy + (c.h ?? h));
+      const angle = (rect ? c[5] : c.ry) ?? ry, top = gy + ((rect ? c[4] : c.h) ?? h);
+      const fp = localPolyFootprint(x, z, rect ? c : c.pts, angle, top, rect);
       // The optional lower edge, like the top, is relative to the landmark.
       if (low != null) fp.low = gy + low;
       // Straight blocks that fill their outline up to the roof hide what stands behind them (src/horizon.js).
@@ -1507,7 +1508,11 @@ export function* landmarkSteps({
     e.collF = 2;
     const install = c => {
       if (disposed) return;
-      e.coll = c; e.collF = 3;
+      // Cache the source even if this neighbourhood has been retired.
+      // Only a current visit can add walls, start a fit or move the camera.
+      e.coll = c;
+      if (e.collF !== 2) return;
+      e.collF = 3;
       const f = e.footprints = buildLandmarkFootprints(e, e.y);
       coll?.addExtra(f);
       // The walking camera caches nearby walls by list identity.
@@ -1517,7 +1522,14 @@ export function* landmarkSteps({
     // The packed source survives a long trip. Rebuild from it before this
     // frame's first ray or footstep, without another fetch or decode.
     if (e.coll) return install(e.coll);
-    return e.collP = readLandmarkColl(e.id, e.collG).then(install).catch(err => { if (disposed) return; e.collF = 1; e.collRetry = now + 10000; e.collErr = String(err?.message || err); });
+    // A return while the read is still in flight reactivates that same job.
+    return e.collP ??= readLandmarkColl(e.id, e.collG).then(install).catch(err => {
+      if (disposed) return;
+      e.collP = null;
+      e.collF = 1;
+      e.collRetry = now + 10000;
+      e.collErr = String(err?.message || err);
+    });
   }
   function tryFit(e, gen) {
     if (e.fitPending) return;
@@ -1671,7 +1683,7 @@ export function* landmarkSteps({
         jobs.push(loadNear(e));
         // Also wait for a separately packed outline at the arrival point.
         // Leave unrelated large files in the wider prefetch ring asynchronous.
-        if (e.collF < 3 && (e.collG || arrival && distance < e.r + 12))
+        if (e.collF < 3 && (e.collG && !e.walkableRoof || arrival && distance < e.r + 12))
           walls.push(e.collF === 1 ? loadColl(e, performance.now()) : e.collP);
       }
     }
@@ -1762,6 +1774,7 @@ export function* landmarkSteps({
       const outer = Math.max(evictR, e.nearRadius + 3000);
       // A player can cross the outline prefetch ring without ever seeing
       // the near model. Retire its walls even if no GLB was loaded.
+      if (e.collF === 2 && distanceSquared > outer * outer) e.collF = 1;
       if (e.collF === 3 && distanceSquared > outer * outer && !e.fitPending && coll?.removeExtra) {
         // Change the list identity only if this entrance contributed
         // camera walls. A canopy may have an independent, permanent outline.

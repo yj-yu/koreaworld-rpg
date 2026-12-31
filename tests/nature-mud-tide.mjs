@@ -68,6 +68,36 @@ setGameDay(null, true);
 check(195, 0);
 assert.ok(life.alive.size);
 frame(performance.now());
+// Keep a resident across a change in map height. The water rises close
+// to its mouth but never covers it, so a frame must use the new height
+// even when the set of visible holes has not changed.
+{
+  const [key, resident] = [...life.alive].find(([, b]) => b.up > 0);
+  const previous = resident.hole.up;
+  texture = [texture[0] + .002, ...texture.slice(1)];
+  sea.stats.maps++;
+  life.tick(pos.x, pos.z, true, null, 0);
+  assert.equal(life.alive.get(key), resident);
+  assert.notEqual(resident.hole.up, previous);
+  tide.share = resident.hole.up - .025 / tide.range;
+  const before = samples;
+  const start = performance.now();
+  for (let i = 1; i <= 60; i++) frame(start + i * 1000 / 30);
+  assert.equal(samples, before, 'no terrain resampling during the retreat');
+  assert.equal(resident.state, 'hidden');
+  assert.equal(resident.up, 0);
+  tide.share = .3;
+  for (let i = 61; i <= 420; i++) frame(start + i * 1000 / 30);
+  assert.equal(resident.up, 1);
+  const mesh = scene.getObjectByName('mud-life');
+  assert(mesh.count > 0 && mesh.count <= MOST);
+  for (let i = 0; i < mesh.count; i++) {
+    const matrix = new THREE.Matrix4();
+    mesh.getMatrixAt(i, matrix);
+    assert(matrix.elements.every(Number.isFinite));
+    assert(matrix.determinant() > 0, 'visible animals retain their orientation');
+  }
+}
 texture = [0, .1, 0, 1];
 sea.stats.maps++;
 check(195, 0);

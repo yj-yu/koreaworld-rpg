@@ -37,15 +37,16 @@ export function conventionKit({b,lit},ry,skirt){
   // Give each four-leaf bank a separate patch of the building's
   // own texture. The threshold, handle and jamb depths are in metres.
   function doorBanks(doors,{iron,rim,pearl,silver}){
-    return function bank(frame,u,width,y,slot,offset=0){
+    return function bank(frame,u,width,y,slot,offset=0,low){
       const f={at:(p,q,t=0)=>frame.at(p,q,t+offset)};
       const a=u-width/2,d=u+width/2;
       rib(b,f,a-.137,d+.137,y-.037,y+3.243,.004,.174,iron);
       // The camera approaches the projecting frame before it reaches
       // the wall behind it. Carry that reveal through to the collision.
+      // Upper galleries leave space under the frame for pedestrians.
       const jamb=(s,t)=>{const [u,,v]=f.at(s,0,t);return [u,v];};
       wall([jamb(a-.137,-.269),jamb(d+.137,-.269),
-        jamb(d+.137,.174),jamb(a-.137,.174)],y+3.245);
+        jamb(d+.137,.174),jamb(a-.137,.174)],y+3.245,low);
       for(let i=0;i<4;i++){
         const p=a+width*(3-i)/4,q=p+width/4;
         doors[slot](panel(f,p+.028,q-.028,y+.084,y+2.967,.191),i);

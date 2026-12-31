@@ -9,6 +9,7 @@
 //   사각 물탱크 30%(roof-life 원통 탱크가 없는 건물만, 1.6 ~ 2.4 × 1.4 ~ 2.0m, 높이 1.4 ~ 1.8m + 받침 0.5m), 위성 안테나 35%(1 ~ 3개, roof-life와 같은 남남서 방향)
 // 메시 2개(DC +2): 0 단위 상자(Lambert vertexColors + instanceColor, 이름 roof-clutter), 1 위성 안테나(받침,기둥,접시,팔 합친 지오메트리, 이름 roof-clutter-dishes). 새 재질 없음, 충돌체 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { placedBatches } from './placed-batches.js';
 import { make as makeRoofLife } from './roof-life.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, run, ring, edge, mergeParts, rnd, insideWithMargin, isBldg, facesFromShop } = L;
@@ -150,7 +151,7 @@ export function make(L) {
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
         if (!it.t) m.setColorAt(i, C.setRGB(...it.col));
       }
-      all.forEach((m, t) => { m.count = nn[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (nn[t]) m.computeBoundingSphere(); });
+      placedBatches(all, nn);
     };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX[0], radius: [450, 300], move: 60, target: 'coll', withShop: true, col: true,

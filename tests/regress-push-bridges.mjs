@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../src/three-ns.js';
 import { fountainOn, HAN_RIVER_URL, setHanRiverData } from '../src/hanriver.js';
+import { viewRuns } from '../public/lib/view-runs.js';
 import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { offsetAt, deckYAt, bridgeSurfaceAt, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
@@ -56,6 +57,36 @@ for (const [id,bridge] of HAN_BRIDGE_PROFILES.entries()) {
   // A graded span can slope through the midpoint. Its nominal deck height only applies on flat sections.
   if (deck.grade) assert.ok(Math.abs(y - deckYAt(deck, s)) < .001, `graded bridge ${id} midpoint`);
   else assert.equal(y, deck.D, 'the bridge midpoint must expose the upper deck surface');
+}
+
+// A whole span in view, one outside and one straddling the edge.
+for (const multi of [true, false]) {
+  const g = new THREE.BufferGeometry(), cuts = [], axes = [], width = 300;
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(48 * width), 1));
+  const m = new THREE.Mesh(g), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
+  for (let i = 0; i < 48; i++) {
+    const x = i < 16 ? 0 : i < 32 ? 5 : i < 40 ? 1.04 : 1.06;
+    cuts.push(x, 0, -5, i * width, x + .1, .1, -4, width);
+    axes.push(1, 0, x, -5, x + .1, -4);
+  }
+  viewRuns(THREE, m, Float32Array.from(cuts), multi, Float32Array.from(axes));
+  m.onBeforeRender({}, null, camera);
+  if (multi) {
+    assert.equal(m._multiDrawCount, 2);
+    assert.deepEqual([...m._multiDrawStarts.slice(0, 2)], [0, 32 * width * 2]);
+    assert.deepEqual([...m._multiDrawCounts.slice(0, 2)], [16 * width, 8 * width]);
+  } else assert.deepEqual(g.drawRange, { start: 0, count: 40 * width });
+  m.onAfterRender();
+  camera.position.x = 5;
+  camera.updateMatrixWorld();
+  m.onBeforeShadow({}, m, null, camera);
+  if (multi) {
+    assert.equal(m._multiDrawCount, 1);
+    assert.equal(m._multiDrawStarts[0], 16 * width * 2);
+    assert.equal(m._multiDrawCounts[0], 16 * width);
+  } else assert.deepEqual(g.drawRange, { start: 16 * width, count: 16 * width });
+  m.onAfterShadow();
+  g.dispose(); m.material.dispose();
 }
 
 const scene = new THREE.Scene();

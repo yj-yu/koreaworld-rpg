@@ -4,6 +4,7 @@ import { finish } from '../public/lib/tile-ready.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark, passed } from '../public/npc/walking.js';
+import { turnStride } from '../public/npc/gait.js';
 import { cellOf } from '../public/nav/nav.js';
 
 // Moving proxies and parked strollers must give the same steering decisions
@@ -168,6 +169,54 @@ for (const fps of [15, 30, 60]) {
     else assert.ok(end > 2 && drift < 1.15);
   }
 }
+// Two walkers head for the same point, one catching up to the other.
+function pavement(input, width, fps, reverse = false) {
+  const dt = 1 / fps, flow = pedestrianFlow(x => Math.abs(x) < width);
+  const people = input.map(([x, z, d, speed]) => ({ x, z, d, speed, y: 0, yaw: d > 0 ? 0 : Math.PI }));
+  const order = reverse ? [...people].reverse() : people;
+  let gap = Infinity, jump = 0;
+  for (let i = 0; i < fps * 12; i++) {
+    flow.frame(order, dt);
+    for (const a of order) {
+      const x = -a.x, z = a.d * 36 - a.z, len = Math.hypot(x, z);
+      const w = flow.steer(a, x / len, z / len, a.speed, dt);
+      const pace = w.scale ? a.speed * w.scale * turnStride(a, w.fx, w.fz, dt) : 0;
+      if (i) jump = Math.max(jump, Math.abs(pace - a.pace));
+      a.pace = pace;
+      a.x += w.fx * pace * dt;
+      a.z += w.fz * pace * dt;
+      assert.ok(Math.abs(a.x) < width);
+    }
+    for (const a of people) for (const b of people)
+      if (a !== b) gap = Math.min(gap, Math.hypot(a.x - b.x, a.z - b.z));
+  }
+  return { gap, jump, lead: people[0].z - people[1].z, pace: people[0].pace };
+}
+for (const fps of [15, 30, 60]) {
+  for (const width of [.36, 1.5]) {
+    for (const speed of [1.5, 1.75]) {
+      const pair = [[-.06, -2.7, 1, speed], [.06, 0, 1, 1.2]];
+      const result = pavement(pair, width, fps);
+      assert.deepEqual(pavement(pair, width, fps, true), result);
+      assert.ok(result.gap > .8 && result.jump < .25, 'brake once, keep a regular stride');
+      if (width > 1 && speed > 1.5) assert.ok(result.lead > 1, 'room to pass');
+      else {
+        assert.ok(result.lead < -1, 'follow when space or speed is limited');
+        assert.ok(Math.abs(result.pace - 1.2) < .01);
+      }
+    }
+  }
+  // By the kerb the first choice is blocked for the whole pass.
+  const kerb = [[.4, -2.7, 1, 1.65], [.24, 0, 1, .93]];
+  const inside = pavement(kerb, .68, fps);
+  assert.ok(inside.gap > .8 && inside.lead > 1, 'pass on the open side');
+  // Another pedestrian can fill the side that was open one step ago.
+  const three = [[.35, 0, 1, 1.65], [.85, -1.9, 1, 1.55], [.6, 12.4, -1, 1.1]];
+  const merge = pavement(three, 1.6, fps);
+  assert.deepEqual(merge, pavement(three, 1.6, fps, true));
+  assert.ok(merge.gap > .56);
+}
+
 // A lone walker meets two friends walking abreast. The lone walker gives way
 // (sidesteps more), the pair keeps most of its line, and nobody overlaps.
 function abreast(fps, friends) {

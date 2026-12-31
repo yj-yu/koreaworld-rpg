@@ -1,0 +1,69 @@
+{"version":1,"theme":["산마루 원정","Summit expedition"],"full":["종주","Traverse"],"source":"정상 위치 추정, 게임용 코스, 공식 탐방로 아님 / Estimated summits, game checkpoints only. OpenStreetMap contributors (ODbL), KO-OP atlas, SEMAS, Korea Heritage Service","series":[
+["seorak","설악산","Seorak",[
+  ["inje","내설악 계곡에서 대청봉까지","Inner Seorak to Daecheongbong",[["원통시장","Wontong Market",38.12282,128.20477,"q50318"],["설악산 내설악 만경대","Mangyeongdae in Inner Seorak",38.147907,128.426711,null],["설악산 수렴동 구곡담 계곡 일원","Suryeomdong and Gugokdam Valleys",38.136012,128.423988,null],["인제 봉정암 오층석탑","Bongjeongam Five-story Pagoda",38.129492,128.446104,null],["설악산 대청봉","Daecheongbong, Seoraksan",38.1195,128.4655,"q50318"]]],
+  ["sokcho","대청봉에서 속초의 폭포로","Sokcho falls",[["설악산 토왕성폭포","Towangseong Falls",38.157616,128.496531,null],["설악산 비룡폭포 계곡 일원","Biryong Falls Valley",38.163191,128.501346,"q42109"],["속초 설악동 소나무","Seorak-dong Pine",38.16778,128.517601,"q42109"]]]
+]],
+["highland","강원 고원 장터","Gangwon highland markets",[
+  ["odae","강릉 은행나무와 평창 비로봉","Gangneung ginkgo to Birobong",[["주문진종합시장","Jumunjin Market",37.89144,128.82691,"q42056"],["강릉 장덕리 은행나무","Jangdeok-ri Ginkgo",37.877685,128.783278,null],["평창 비로봉","Birobong",37.793749,128.5426535,"q188624"],["평창노산성","Nosan Fortress",37.374765,128.400034,"q188624"]]],
+  ["yeongwol","평창향교 너머 백덕산","Pyeongchang to Baekdeoksan",[["평창향교","Pyeongchang Confucian School",37.371942,128.391315,"q188624"],["영월 백덕산","Baekdeoksan",37.3964306,128.293505,"q50306"],["유동리오층석탑","Yudong-ri Five-story Stone Pagoda",37.350748,128.384004,"q188624"]]],
+  ["jeongseon","백운산과 정선아리랑시장","Baegunsan and Jeongseon Arirang Market",[["정선 백운산","Jeongseon Baegunsan",37.27999,128.59609,"q50323"],["정선아리랑시장","Jeongseon Arirang Market",37.38039,128.66523,"q50323"],["정선사북시장","Sabuk Market",37.22736,128.81622,"q50323"]]]
+]],
+["east","동해안 산길","East coast",[
+  ["donghae","북평 장터에서 무릉계곡으로","Bukpyeong to Mureung Valley",[["북평민속시장","Bukpyeong Folk Market",37.48461,129.12578,"q42093"],["동해 삼화사 삼층석탑","Samhwasa Three-story Pagoda",37.463575,129.014504,"q42093"],["동해 무릉계곡","Mureung Valley",37.45709,129.002369,"q42093"],["동해 두타산","Dutasan",37.4266369,129.0044248,"q42093"]]],
+  ["taebaek","두타산에서 덕항산으로","Dutasan to Deokhangsan",[["태백 덕항산","Deokhangsan",37.3088232,129.0126233,"q42150"],["고한구공탄시장(고한시장)","Gohan Briquette Market",37.20132,128.85405,"q50323"]]],
+  ["uljin","응봉산을 넘어 죽변등대로","Over Eungbongsan to Jukbyeon Lighthouse",[["울진 응봉산","Eungbongsan",37.0765793,129.2305194,"q50314"],["울진 화성리 향나무","Hwaseong-ri Juniper",37.042361,129.381312,null],["죽변시장","Jukbyeon Market",37.05897,129.42225,"q50314"],["울진죽변등대","Jukbyeon Lighthouse",37.058202,129.429495,"q50314"]]]
+]],
+["north","가평에서 홍천으로","Gapyeong to Hongcheon",[
+  ["gapyeong","연인산 양쪽 장터","Yeoninsan markets",[["조종시장","Jojong Market",37.81706,127.34851,"q50203"],["가평 연인산","Yeoninsan",37.8987656,127.4143909,"q50203"],["가평잣고을시장","Gapyeong Pine Nut Market",37.82977,127.51489,"q50203"],["청평여울시장","Cheongpyeong Yeoul Market",37.73477,127.41586,"q50203"]]],
+  ["yangpyeong","유명산을 넘어 양평장으로","Over Yumyeongsan to Yangpyeong",[["설악눈메골시장","Seorak Nunmegol Market",37.67738,127.49218,"q50203"],["양평 유명산","Yumyeongsan",37.5753362,127.486706,"q50255"],["양평물맑은시장","Yangpyeong Mulmalgeun Market",37.49093,127.49256,"q50255"],["용문천년시장","Yongmun Millennium Market",37.48396,127.59476,"q50255"]]],
+  ["hongcheon","홍천 석탑과 공작산","Hongcheon pagoda and Gongjaksan",[["홍천 희망리 삼층석탑","Huimang-ri Stone Pagoda",37.694272,127.888847,"q50344"],["홍천 공작산","Gongjaksan",37.7159579,128.0106651,"q50344"]]]
+]],
+["border","충북에서 경북으로","Chungbuk to Gyeongbuk",[
+  ["danyang","단양에서 두 봉우리를 넘어","Danyang peaks",[["단양구경시장(단양인정시장)","Danyang Gugyeong Market",36.98249,128.36998,"q50220"],["단양 도락산","Doraksan",36.8562636,128.3112796,"q50220"],["문경 황장산","Hwangjangsan",36.81274,128.278182,"q42095"],["문경대승사사면석불","Daeseungsa Four-sided Buddha",36.749454,128.270281,"q42095"]]],
+  ["mungyeong","문경 옛 절과 대야산","Mungyeong to Daeyasan",[["문경 김룡사 대웅전","Gimnyongsa Main Hall",36.74008,128.22384,"q42095"],["문경전통시장","Mungyeong Market",36.73558,128.10748,"q42095"],["괴산 대야산","Daeyasan",36.6692579,127.9294814,"q50213"]]],
+  ["boeun","천왕봉 너머 화령시장","Cheonwangbong to Hwaryeong Market",[["보은 천왕봉","Boeun Cheonwangbong",36.5432287,127.8708588,"q50244"],["화령시장","Hwaryeong Market",36.44479,127.9507,"q42163"],["은척시장","Euncheok Market",36.53267,128.07295,"q42163"]]]
+]],
+["west","충남 장터","Chungnam markets",[
+  ["hongseong","광천에서 오서산을 넘어","Over Oseosan from Gwangcheon",[["광천전통시장","Gwangcheon Market",36.49984,126.62525,"q50343"],["홍성 오서산","Oseosan",36.4582983,126.6593443,"q50343"],["보령리오층석탑","Boryeong-ri Five-story Pagoda",36.416885,126.590014,null],["청양전통시장","Cheongyang Market",36.45049,126.80185,"q50332"]]],
+  ["cheongyang","청양향교와 칠갑산","Cheongyang school and Chilgapsan",[["청양삼층석탑","Cheongyang Three-story Pagoda",36.454203,126.808377,"q50332"],["청양향교","Cheongyang Confucian School",36.454851,126.815563,"q50332"],["청양 칠갑산","Chilgapsan",36.4130234,126.8848823,"q50332"],["정산시장","Jeongsan Market",36.41059,126.94802,"q50332"]]]
+]],
+["southwest","전북 산길","Jeonbuk",[
+  ["wanju","대둔산에서 위봉산성까지","Daedunsan to Wibong Fortress",[["연산전통시장","Yeonsan Market",36.21627,127.21649,"q42088"],["완주 대둔산","Daedunsan",36.124594,127.3204771,"q50312"],["고산미소시장","Gosan Miso Market",35.97447,127.20472,"q50312"],["완주 위봉산성","Wibong Fortress",35.905879,127.258421,"q50312"]]],
+  ["jinan","운장산 아래 마애석불","Unjangsan stone Buddha",[["수만리마애석불","Suman-ri Rock-carved Buddha",35.932324,127.283332,"q50312"],["진안 운장산","Unjangsan",35.9113453,127.3576515,"q50326"],["장수시장","Jangsu Market",35.6491,127.51747,"q50321"]]],
+  ["jangsu","장수 고분과 장안산","Jangsu tombs and Jangansan",[["장수 동촌리 고분군","Dongchon-ri Tombs",35.644408,127.52808,"q50321"],["장수 장안산","Jangansan",35.6292129,127.5950425,"q50321"],["함양 상림","Sangnim Forest",35.5306,127.7141,"q50339"]]]
+]],
+["three","김천에서 무주까지","Gimcheon to Muju",[
+  ["gimcheon","김산향교에서 황악산으로","Gimsan school to Hwangaksan",[["김산향교","Gimsan Confucian School",36.13948,128.096935,"q42078"],["김천 황악산","Hwangaksan",36.118049,127.966796,"q42078"],["영동 부용리 고분","Buyong-ri Tomb",36.17187,127.768865,"q50261"],["영동향교","Yeongdong Confucian School",36.176035,127.769729,"q50261"]]],
+  ["yeongdong","민주지산과 두 장터","Minjujisan and two markets",[["영동 민주지산","Minjujisan",36.0397937,127.8492728,"q50261"],["설천시장(삼도봉장터)","Seolcheon Samdobong Market",36.0099,127.78802,"q50242"],["무풍시장(대덕산장터)","Mupung Daedeoksan Market",35.96945,127.84879,"q50242"]]]
+]],
+["gaya","경남 서부","Western Gyeongnam",[
+  ["hamyang","함양 숲에서 황석산으로","Hamyang woods to Hwangseoksan",[["함양 상림","Sangnim Forest",35.5306,127.7141,"q50339"],["함양 황석산","Hwangseoksan",35.6551172,127.7554842,"q50339"],["거창 황산마을 옛 담장","Old Walls of Hwangsan Village",35.762312,127.837199,"q50206"]]],
+  ["geochang","거창 장터와 감악산","Geochang Market and Gamaksan",[["거창시장","Geochang Market",35.687,127.91387,"q50206"],["거창 감악산","Gamaksan",35.5956046,127.9281228,"q50206"],["생초시장","Saengcho Market",35.49281,127.83519,"q50248"]]],
+  ["hapcheon","황매산을 넘어 산청으로","Over Hwangmaesan to Sancheong",[["합천 황매산","Hwangmaesan",35.4942361,127.9745887,"q50341"],["산청향교","Sancheong Confucian School",35.416227,127.880948,"q50248"],["산청시장","Sancheong Market",35.41531,127.8763,"q50248"]]]
+]],
+["south","섬진강 너머로","Across the Seomjin",[
+  ["jiri","산청 장터에서 지리산으로","Sancheong markets to Jirisan",[["산청시장","Sancheong Market",35.41531,127.8763,"q50248"],["덕산시장","Deoksan Market",35.27703,127.83774,"q50248"],["지리산 천왕봉","Cheonwangbong, Jirisan",35.337,127.7306,"q50248"],["하동 쌍계사 대웅전","Ssanggyesa Main Hall",35.232553,127.650818,"q26212"]]],
+  ["hadong","하동에서 광양 백운산까지","Hadong to Gwangyang Baegunsan",[["하동 악양정","Agyangjeong Pavilion",35.178604,127.634217,"q26212"],["광양 백운산","Gwangyang Baegunsan",35.1063783,127.6213246,"q42067"]]],
+  ["suncheon","조계산 양쪽의 두 절","Two temples across Jogyesan",[["승주시장","Seungju Market",35.01316,127.38766,"q42112"],["순천 선암사 동 서 삼층석탑","Seonamsa Twin Pagodas",34.996427,127.331204,"q42112"],["순천 조계산","Jogyesan",35.0013041,127.3136274,"q42112"],["송광사삼청교및우화각","Samcheong Bridge and Uhwagak Pavilion",35.001922,127.275175,"q42112"]]]
+]],
+["honam","순창에서 순천으로","Sunchang to Suncheon",[
+  ["sunchang","강천산에서 옥과 장터로","Gangcheonsan to Okgwa Market",[["순창시장","Sunchang Market",35.37187,127.14506,"q50251"],["순창 강천산","Gangcheonsan",35.40192,127.04838,"q50251"],["옥과향교","Okgwa Confucian School",35.278525,127.133421,"q50212"],["옥과5일시장","Okgwa Market",35.2756,127.13816,"q50212"]]],
+  ["seonam","옥과에서 선암사로","Okgwa to Seonamsa",[["순천 평중리 이팝나무","Pyeongjung-ri Fringe Tree",35.020221,127.366752,null],["승주시장","Seungju Market",35.01316,127.38766,"q42112"],["순천 선암사 동 서 삼층석탑","Seonamsa Twin Pagodas",34.996427,127.331204,"q42112"]]]
+]],
+["southcoast","전남 서남해","Southwest Jeonnam",[
+  ["mokpo","목포 근대 거리와 유달산","Mokpo and Yudalsan",[["구 호남은행 목포지점","Former Mokpo Branch of Honam Bank",34.788793,126.38613,"q42094"],["구 목포 일본영사관","Former Japanese Consulate in Mokpo",34.787543,126.382106,"q42094"],["목포 유달산","Yudalsan",34.78995,126.37251,"q42094"],["일로전통시장","Illo Market",34.84753,126.49459,"q50241"]]],
+  ["haenam","해남 옛 무덤과 두륜봉","Haenam tombs and Duryunbong",[["해남신월리방대형고분","Sinwol-ri Square Tomb",34.460079,126.678744,"q50342"],["해남 두륜봉","Duryunbong",34.4676301,126.6344756,"q50342"],["좌일5일시장","Jwail Market",34.46391,126.67231,"q50342"]]]
+]],
+["yeongnam","창녕에서 울주까지","Changnyeong to Ulju",[
+  ["changnyeong","창녕 석빙고에서 화왕산까지","Changnyeong icehouse to Hwawangsan",[["창녕상설시장","Changnyeong Market",35.54007,128.49736,"q50328"],["창녕 석빙고","Changnyeong Stone Icehouse",35.542571,128.498441,"q50328"],["창녕 화왕산","Hwawangsan",35.5471482,128.531694,"q50328"]]],
+  ["cheongdo","청도 소나무와 운문산","Cheongdo pine and Unmunsan",[["청도 동산리 처진소나무","Dongsan-ri Weeping Pine",35.669642,128.859404,"q50330"],["청도 삼족대","Samjokdae Pavilion",35.671944,128.869277,"q50330"],["청도 운문산","Unmunsan",35.6155103,128.9596632,"q50330"],["송백시장","Songbaek Market",35.5863,128.8817,null]]],
+  ["ulju","신불산 너머 언양으로","Over Sinbulsan to Eonyang",[["울주 신불산","Sinbulsan",35.5394127,129.0540979,null],["언양공설시장","Eonyang Market",35.56302,129.12526,null],["신평시장","Sinpyeong Market",35.4906,129.08586,null]]]
+]],
+["jeju","제주 산과 바다","Jeju",[
+  ["halla","제주성에서 백록담을 넘어","Jeju Fortress to Baengnokdam",[["제주성지","Jeju Fortress Site",33.510071,126.525598,"jj-jeju"],["제주 관덕정","Gwandeokjeong Hall",33.513361,126.521489,"jj-jeju"],["한라산 백록담","Baengnokdam, Hallasan",33.3617,126.5292,"jj-jeju"],["제주 천지연 난대림","Cheonjiyeon Warm-temperate Forest",33.24556,126.557418,"jj-seogwipo"]]],
+  ["seogwipo","서귀포 폭포에서 일출봉으로","Seogwipo falls to Ilchulbong",[["제주 서귀포 정방폭포","Jeongbang Falls",33.244644,126.573769,"jj-seogwipo"],["성산일출봉","Seongsan Ilchulbong",33.4581,126.9425,"jj-seogwipo"],["세화오일시장","Sehwa Market",33.52619,126.8573,"jj-jeju"]]]
+]],
+["island","울릉도 성인봉","Seonginbong on Ulleungdo",[
+  ["ulleung","남서동에서 태하리까지","Namseo to Taeha",[["울릉남서동고분군","Namseo-dong Tombs",37.485329,130.833691,"q485570"],["울릉 성인봉","Seonginbong",37.4980056,130.8670471,"q485570"],["울릉도태하리임오명각석문","Imo Inscription in Taeha-ri",37.50775,130.804042,"q485570"]]]
+]]
+]}

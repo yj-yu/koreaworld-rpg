@@ -11,6 +11,7 @@ assert.equal(hueOf(0x86, 0x0d, 0x1a), 'f'); assert.equal(hueOf(0xbe, 0x6f, 0x0d)
 assert.equal(hueOf(0x52, 0x11, 0x08), 'r'); assert.equal(hueOf(0x6f, 0x1e, 0x0b), 'r'); assert.equal(hueOf(0x1a, 0x3c, 0x0d), 'g');
 for (const c of [[0x06, 0x11, 0x07], [0x1a, 0x11, 0x0a], [0x32, 0x14, 0x09], [0x52, 0x2d, 0x14], [0x95, 0x8d, 0x7d], [0xaf, 0xa6, 0x95], [0x17, 0x19, 0x1b]]) assert.equal(hueOf(...c), '', 'kept ' + c);
 
+await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const count = async f => {
   const d = await io.read(`public/models/heroes/${f}.glb`), k = { flower: 0, leaf: 0, dome: 0, all: 0 };

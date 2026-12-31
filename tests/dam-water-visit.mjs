@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WATER_SITES } from '../public/grounds/dams/water-sites.js';
+import { simulate } from '../public/grounds/dams/water-game.js';
 import { PLACES } from '../public/visit/places.js';
 import { makeKit } from '../public/visit/kit.js';
 import { interruptVisitors } from '../public/lib/visitor.js';
@@ -22,6 +23,7 @@ const god = globalThis.__god = { s: {}, sv() {
 
 for (const site of WATER_SITES) {
   const place = PLACES.find(p => p.id === 'work-' + site.id);
+  assert.ok(Math.hypot(place.x - site.x, place.z - site.z) + 35 < place.r, site.id + ' active throughout the game area');
   const K = makeKit({ place });
   const visit = await (await place.load()).create(K);
   function offer() {
@@ -86,6 +88,30 @@ for (const site of WATER_SITES) {
     win();
     assert.match(observe().rows[0][0], /다시/);
     assert.equal(xp, 100);
+  }
+  if (site.id !== 'andong') {
+    // Drive the actual visit through a successful play, including
+    // reloads on every turn and a double tap on the claim button.
+    const index = WATER_SITES.indexOf(site);
+    const solution = Array.from({ length: 16 }, (_, i) => [...i.toString(2).padStart(4, '0')].map(Number))
+      .find(path => simulate(index, path)?.status === 'won');
+    const before = xp;
+    for (const choice of solution) {
+      click(choice);
+      god.s = JSON.parse(disk);
+      now += 5000;
+    }
+    const claim = observe().rows[0][2];
+    await Promise.all([claim(), claim()]);
+    assert.equal(xp, before + 100);
+    god.s = JSON.parse(disk);
+    assert.deepEqual(K.kept.waterGame.stamp, solution);
+    const next = WATER_SITES[(index + 1) % WATER_SITES.length];
+    click(1);
+    assert.deepEqual(g.map.dest, { x: next.x, z: next.z, label: next.name });
+    click(0);
+    assert.deepEqual(K.kept.waterGame.choices, []);
+    assert.deepEqual(K.kept.waterGame.stamp, solution);
   }
   K.kept.waterGame = { v: 2 };
   assert.equal(observe(), null);

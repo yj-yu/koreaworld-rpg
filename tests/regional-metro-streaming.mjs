@@ -9,7 +9,7 @@ const metro = read('props-ext/regional-metro.json');
 const mall = read('props-ext/mall-exits.json');
 const meta = read('data/subway-meta.json');
 const rows = [...metro.e, ...mall.e];
-const scene = new THREE.Scene();
+const scene = new THREE.Scene(), before = scene.onBeforeRender;
 const original = { fetch: globalThis.fetch, document: globalThis.document };
 let calls = 0, canvases = 0, probes = 0;
 globalThis.fetch = async url => {
@@ -70,6 +70,36 @@ try {
     api.update(-121000, -81000);
     assert.equal(scene.userData.mxV, version);
   }
+  // An empty cell after visiting a city must not retain its packed view.
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 2000);
+  const renderer = { isWebGLRenderer: true }, game = globalThis.__game;
+  globalThis.__game = { camera };
+  try {
+    for (const city of ['busan', 'daejeon']) {
+      const [, x, z] = rows.find(([si, u, v]) => metro.s[si]?.[4] === city &&
+        rows.filter(([, a, b]) => (a - u) ** 2 + (b - v) ** 2 < 900 ** 2).length > 12);
+      api.update(x, z);
+      const n = api.count;
+      camera.position.set(x, 2, z); camera.updateMatrixWorld();
+      scene.onBeforeRender(renderer, scene, camera);
+      for (const kind of ['entrances', 'glass']) {
+        const m = scene.getObjectByName('regional-metro-' + kind), original = m.instanceMatrix;
+        m.geometry.attributes._cull0?.onUploadCallback();
+        m.onBeforeRender(renderer, scene, camera);
+        assert.ok(m.count > 0 && m.count < n);
+        const selected = Array.from({ length: m.count }, (_, i) => m.instanceMatrix.array[i * 16 + 12]);
+        const all = Array.from({ length: n }, (_, i) => original.array[i * 16 + 12]);
+        let last = -1;
+        for (const a of selected) { last = all.indexOf(a, last + 1); assert.ok(last >= 0); }
+        m.onAfterRender();
+        assert.equal(m.count, n);
+        assert.equal(m.instanceMatrix, original);
+      }
+      assert.equal(scene.userData.mx.length, n);
+      api.update(-120000, -80000);
+      assert.equal(api.count, 0);
+    }
+  } finally { if (game === undefined) delete globalThis.__game; else globalThis.__game = game; }
   assert.equal(canvases, 1);
   assert.equal(calls, 3);
   console.log('[PASS] Regional station and mall exits', rows.length);
@@ -80,3 +110,4 @@ try {
   else globalThis.document = original.document;
 }
 assert.equal(scene.children.length, 0);
+assert.equal(scene.onBeforeRender, before);

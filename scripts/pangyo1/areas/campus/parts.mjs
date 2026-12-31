@@ -1,5 +1,5 @@
 // Curved office blocks for this area: floor bands that meet at every corner, glass behind them, walls left out where two blocks touch.
-import { slab, offset, along, outline, GLASS, GLOW } from '../../site.mjs';
+import { offset, along, outline, GLASS, GLOW } from '../../site.mjs';
 import { roof } from '../../../lib/district/offices.mjs';
 
 const gap = ([x, z], [a, b], [c, d]) => { const t = Math.min(1, Math.max(0, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t); };
@@ -46,7 +46,14 @@ export function strips(a, ring, { G, lobby = 5, floors, h = 4.2, band = 1.3, out
   return top + 1;
 }
 /** Flat patches on a roof, a little above its floor: gardens, solar fields, machine yards. top is what strips() returned. */
-export const patches = (a, top, list) => { for (const [hex, ring, up = .06, bucket = 0] of list) { const r = a.ring(ring); slab(a.b, r, a.up(top - .9 + up), hex, { bucket }); if (up > .5) a.walls(ring, e => e.quad(a.b, 0, e.len, a.up(top - .9), a.up(top - .9 + up), 0, hex)); } };
+export function patches(a, top, list) {
+  const deck = top - .9;
+  for (const [hex, ring, up = .06, bucket = 0] of list) {
+    a.slab(ring, deck + up, hex, { bucket });
+    if (up > .3) a.cap(ring, deck, deck + up);
+    if (up > .5) a.walls(ring, e => e.quad(a.b, 0, e.len, a.up(deck), a.up(deck + up), 0, hex));
+  }
+}
 /** Dark solar field over a convex ring: rows of tilted strips are too fine for a roof seen from below, so it is one plane with pale lines. */
 export function solarField(a, top, [p, q, r, s], rows = 7) {
   patches(a, top, [[0x2c3543, [p, q, r, s], .5]]);

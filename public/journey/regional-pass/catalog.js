@@ -2,7 +2,7 @@ const extras = new Map([
   ['ferry',['port-extra-',()=>import('./port-extra.js')]],
   ['bus',['transit-extra-',()=>import('./transit-extra.js')]],
   ['tourism',['heritage-tourism-',()=>import('./heritage-extra.js')]],
-  ['trails',['heritage-trails-',()=>import('./heritage-extra.js')]],
+  ['trails',['heritage-trails-',()=>import('./summits.js')]],
   ['delivery',['cargo-extra-',()=>import('./market-extra.js')]]
 ]);
 

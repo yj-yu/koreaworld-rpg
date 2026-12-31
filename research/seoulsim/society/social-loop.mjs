@@ -10,7 +10,7 @@ import { profile, today, hashStr } from '../../../public/npc/psyche.js';
 import { TOPICS, initialOpinion, deffuant, mediaPull, opinionStats } from './diffusion.mjs';
 import { diffuseCivicNorms } from './cognitive-controller.mjs';
 import { sharedPairs } from './shared-plans.mjs';
-import { rememberExchange } from './shared-ties.mjs';
+import { citizen, rememberExchange } from './shared-ties.mjs';
 import {
   ensureBehavioralHistory,
   recordBriefBehavioralEvents,
@@ -1180,7 +1180,7 @@ export function runSocialRound(mindsMap, opts = {}) {
       behavioralEventsAdded: 0,
       layerCounts,
       contacts,
-      sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),
+      sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts, sharedDay: o.sharedDay }),
       estimated: true,
     };
   }
@@ -1198,7 +1198,7 @@ export function runSocialRound(mindsMap, opts = {}) {
   const roundSalt = `round:${seed}:${Math.floor(t * 10)}`;
   const orderKey = id => hashStr(`${roundSalt}:${id}`);
   const pairCandidates = o.allowShared === false ? [] : sharedPairs(citizens, t, maxPairs,
-    typeof o.circleScore === 'function' ? o.circleScore : null);
+    typeof o.circleScore === 'function' ? o.circleScore : null, dialogueEnabled);
   const used = new Set();
 
   // 1. Existing hot social ties first (bounded, deterministic).
@@ -1264,19 +1264,28 @@ export function runSocialRound(mindsMap, opts = {}) {
   let normUpdates = 0;
   let tieUpdates = 0;
   let behavioralEventsAdded = 0;
-  const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
+  const hostDay = Math.floor(t / 24);
 
-  for (const [a, b, observedLayer, talk] of pairCandidates) {
+  let pairs = 0;
+  for (const [a, b, observedLayer, talk, continuing] of pairCandidates) {
     const layer = observedLayer || classifyContactLayer(a, b, seed, t);
-    layerCounts[layer] = (layerCounts[layer] || 0) + 1;
-    for (const m of [a, b]) {
-      if (!m.contactsByLayer || typeof m.contactsByLayer !== 'object') {
-        m.contactsByLayer = emptyLayerCounts();
+    // A conversation after a brief greeting uses the same contact. The
+    // first greeting already accounted for both people in this layer.
+    if (!continuing) {
+      pairs++;
+      layerCounts[layer] = (layerCounts[layer] || 0) + 1;
+      for (const m of [a, b]) {
+        if (!m.contactsByLayer || typeof m.contactsByLayer !== 'object') {
+          m.contactsByLayer = emptyLayerCounts();
+        }
+        m.contactsByLayer[layer] = (m.contactsByLayer[layer] || 0) + 1;
       }
-      m.contactsByLayer[layer] = (m.contactsByLayer[layer] || 0) + 1;
     }
 
     if (observedLayer && (!talk || !dialogueEnabled)) continue;
+    // The two stop observations may still be fresh across midnight.
+    if (observedLayer) o.beforeExchange?.(a, b);
+    const brief = observedLayer && worldBrief?.gameDay !== hostDay ? null : worldBrief;
 
     let spreadAB = false;
     let spreadBA = false;
@@ -1312,7 +1321,7 @@ export function runSocialRound(mindsMap, opts = {}) {
     }
 
     if (normsEnabled && !strained) {
-      const nRes = normDiffuser(a, b, layer, t, seed, { worldBrief, normsEnabled: true });
+      const nRes = normDiffuser(a, b, layer, t, seed, { worldBrief: brief, normsEnabled: true });
       if (nRes && Number.isFinite(nRes.updates)) normUpdates += nRes.updates;
     }
 
@@ -1327,14 +1336,14 @@ export function runSocialRound(mindsMap, opts = {}) {
       const delta = isLonely ? 0.08 : 0.03;
       m.mood = round(cl((m.mood || 0) + delta, -1, 1), 4);
       if (isLonely) {
-        m.socialReliefDay = gameDay;
-        m.psyche = computeMindPsyche(m.id, { ...m.p, ties: m.ties }, worldBrief || { gameDay }, { relief: true });
+        m.socialReliefDay = brief?.gameDay ?? hostDay;
+        m.psyche = computeMindPsyche(m.id, { ...m.p, ties: m.ties }, brief || { gameDay: hostDay }, { relief: true });
       }
     }
 
     if (observedLayer && typeof o.onEncounter === 'function') o.onEncounter(a, b, t);
     if (strained) continue;
-    const bhPair = recordSocialRoundBehavioralEvents(a, b, layer, t, seed, worldBrief, {
+    const bhPair = recordSocialRoundBehavioralEvents(a, b, layer, t, seed, brief, {
       newsSpreadAB: spreadAB,
       newsSpreadBA: spreadBA,
     });
@@ -1343,7 +1352,7 @@ export function runSocialRound(mindsMap, opts = {}) {
 
   const contacts = estimateDailyContacts(mindsMap, { worldBrief, calibration, layerCounts });
   return {
-    pairs: pairCandidates.length,
+    pairs,
     opinionUpdates,
     newsSpreads,
     normUpdates,
@@ -1351,7 +1360,7 @@ export function runSocialRound(mindsMap, opts = {}) {
     behavioralEventsAdded,
     layerCounts,
     contacts,
-    sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),
+    sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts, sharedDay: o.sharedDay }),
     estimated: true,
   };
 }
@@ -1392,7 +1401,10 @@ export function aggregateSentiment(mindsMap, opts = {}) {
     ensureMindSocialState(m);
     const mood = safeNum(m.mood, 0);
     const ls = safeNum(m.psyche?.ls, 6.4);
-    const relieved = m.psyche?.sit === 'relief';
+    // Unpaired people may still hold yesterday's cached state. The host
+    // clock, not a research timer or a read of one resident, ends relief.
+    const relieved = m.psyche?.sit === 'relief' &&
+      (o.sharedDay == null || m.socialReliefDay === o.sharedDay || !citizen.test(m.id));
     const lonely = Boolean(m.psyche?.lonely) && !relieved;
     const stress = Boolean(m.psyche?.stress);
     const tc = tieCount(m.ties);

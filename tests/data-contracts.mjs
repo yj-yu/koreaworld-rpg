@@ -92,6 +92,7 @@ const buildConsumers = {
   'regional-pass/heritage-tourism.json': ['public/journey/regional-pass/heritage-extra.js'],
   'cycle-atlas/sites.json': ['public/journey/cycle-atlas/register.js'],
   'regional-pass/heritage-trails.json': ['public/journey/regional-pass/heritage-extra.js'],
+  'regional-pass/summits.json': ['public/journey/regional-pass/summits.js'],
   // Survey layers outside Seoul (data/ngii/README.md). Each index is found from the module that reads the packs.
   'safety-zones/index.json': ['public/structs/safety-zones/page.js'],
   'regional-street-trees/index.json': ['scripts/bake-regional-street-trees.mjs'],

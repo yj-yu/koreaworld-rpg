@@ -11,6 +11,7 @@
 import { boxPool } from './box-pool.js';
 import { isBldg, pip } from './alley-life.js';
 import { onPlaza } from './red-road-line.js';
+import { underArcade } from '../markets/namdaemun-line.js';
 import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const HEIGHT = 4.6, DIM = .42; // of the lens over the ground, strength against a street lamp (estimate, as ALLEY_LAMP in props/streetlights.js)
@@ -145,7 +146,7 @@ export function createLaneLamps({ THREE }, scene) {
     job = placeSteps({
       roads: [...st.roadWaysAround(P.x, P.z, R)], houses, poles, lamps: g.streetlights.lamps.map(p => [p.hx, p.hz]), heightAt: g.heightAt, cx: P.x, cz: P.z, R,
       have: list.filter(p => Math.hypot(p.x - P.x, p.z - P.z) < R + 30 && !poles.some(q => Math.hypot(q[0] - p.hx, q[1] - p.hz) < 10)),
-      skip: (x, z) => onPlaza(x, z) || zones.some(p => pip(x, z, p)) || st.rail?.blocked(x, z, g.heightAt(x, z)) || north?.filterProps?.([{ x, z }])?.length === 0,
+      skip: (x, z) => onPlaza(x, z) || underArcade(x, z) || zones.some(p => pip(x, z, p)) || st.rail?.blocked(x, z, g.heightAt(x, z)) || north?.filterProps?.([{ x, z }])?.length === 0,
     });
   }
 

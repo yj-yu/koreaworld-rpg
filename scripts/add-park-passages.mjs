@@ -57,10 +57,18 @@ for (const { name, tunnel: [a, e], line, ramps } of passages) {
   const m0 = S.findIndex(q => q.big), m1 = S.findLastIndex(q => q.big), free = q => !q.way && !q.house && !q.close && !q.wet; let best = null;
   // The mouths of the last run are preferred: the paths to them are graded (lay-han-levee.mjs) and would move them a little each time.
   const Q = stored.has(name) ? coords(stored.get(name)) : [], ends = Q.length ? [Q[0], Q.at(-1)].map(q => S.findIndex(s => hypot(s.p[0] - q[0], s.p[1] - q[1]) < .12)) : [];
+  // Seorae also has a low median between the carriageways. Keep
+  // the mapped tunnel covered there, with a gentle 1.2% transition
+  // back to the floor under each carriageway and the existing mouths.
+  const sag = name === '서래섬나들목' && m0 >= 0 && S.slice(m0, m1 + 1).reduce((a, b) => a.g < b.g ? a : b);
   if (m0 >= 0) for (const [k0, k1] of [[.15, .15], [.15, .6], [.6, .15], [.6, .6]]) for (let i = m0 - 4; i >= 0; i--) if (free(S[i])) for (let j = m1 + 4; j < S.length && S[j].t - S[i].t <= LONG; j++) {
     if (!free(S[j])) continue;
     const R = S.slice(i, j + 1), n = j - i, g0 = R[0].g, g1 = R[n].g, low = min(...R.filter(q => q.way || q.house).map(q => q.g)) - 3.45;
-    const Y = R.map((_, k) => max(min(g0 + (g1 - g0) * k / n, low), g0 - k * k0, g1 - (n - k) * k1)); let open = 0, cross = 0;
+    const Y = R.map((q, k) => {
+      const floor = sag ? min(low, sag.g - 3.45 + .012 * abs(q.t - sag.t)) : low;
+      return max(min(g0 + (g1 - g0) * k / n, floor), g0 - k * k0, g1 - (n - k) * k1);
+    });
+    let open = 0, cross = 0;
     if (min(...Y) < 3.8 || R.some((q, k) => { if (Y[k] > q.g + .4) return true; if (q.g - Y[k] >= COVER) return false; open++; if (q.path) cross++; return q.way || q.house; })) continue;
     const cost = n + open + 6 * cross + (k0 > .2 ? 45 : 0) + (k1 > .2 ? 45 : 0) - (i === ends[0] && j === ends[1] ? 60 : 0); if (!best || cost < best.cost) best = { cost, R, Y, open, k: [k0, k1], n };
   }

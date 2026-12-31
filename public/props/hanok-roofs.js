@@ -14,6 +14,7 @@
 // 메시 2개(DC +2): 0 지붕(양면 Lambert, morph), 1 용마루 상자. 초가 마을(원의 넷째 값 3)에서만 초가 지붕 메시가 하나 더(DC +1, 용마루 없음). 이 모듈 지붕 대상 중 워커 물탱크가 있는 집은 평지붕 그대로. 충돌체 없음(옥상 착지는 평지붕 그대로)
 // 서울 청크는 temple-houses.js가 고른 절 전각만(hall): 용도와 높이를 가리지 않고, 처마가 길고(1.2 m) 지붕이 높다(폭의 0.36배, 6 m까지). 추정
 // 절, 서원, 고택 경내 기와집 벽(public/props/precinct-walls.js)도 이 층이 같이 만듦(번들 그대로): 구역 원에서 PW_ON m 안일 때만, PW_OFF m 밖이면 해제
+import { placedBatches } from './placed-batches.js';
 import { hallCircles, inTile } from './temple-houses.js';
 import { make as makePrecinctWalls, ON as PW_ON, OFF as PW_OFF } from './precinct-walls.js';
 export function make(L) {
@@ -204,7 +205,8 @@ diffuseColor.rgb *= vUp < -0.5 ? 1.0 : vColor.r > 0.08 ? straw : tile;`);
           m.setColorAt(i, C.setRGB(...it.col));
           MO.morphTargetInfluences[0] = it.m; m.setMorphAt(i, MO);
         }
-        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (all[1]) m.visible = n[t] > 0 || !m.frustumCulled; });
+        placedBatches(all, n);
+        if (all[1]) all.forEach((m, t) => { m.visible = n[t] > 0 || !m.frustumCulled; });
       },
       onDispose: () => { if (all[1]) { o.scene.remove(all[1]); all[1].dispose(); all[1].geometry.dispose(); } },
     });

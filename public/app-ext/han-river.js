@@ -399,6 +399,44 @@ function riverMirror(scene, renderer, water, level) {
   return { bind };
 }
 
+// The straight chord between sections 29 and 30 cuts off the channel
+// behind Seorae. Only replace its south triangle. No T junctions on the
+// shared edges, no coplanar water and no second draw for the inlet.
+function seoraeInlet(pos, uv, index, y) {
+  const { SEORAE_REACH, inSeorae } = H;
+  if (!SEORAE_REACH) return;
+  const a = 58, b = 60, c = 59; // south 29, south 30, north 29
+  const ax = pos[a * 3], az = pos[a * 3 + 2];
+  const dx = pos[b * 3] - ax, dz = pos[b * 3 + 2] - az;
+  const ux = pos[c * 3] - ax, uz = pos[c * 3 + 2] - az;
+  const det = dx * uz - dz * ux;
+  // Older river modules did not extend the ribbon under the banks.
+  if (!(Math.abs(ax - 446) < 1 && Math.abs(az - 6767) < 1 && det < 0)) return;
+  const first = 29 * 6;
+  if (index[first] !== a || index[first + 1] !== b || index[first + 2] !== c) return;
+  const inner = (x, z) => {
+    // Interpolate the unchanged triangle at the two interior points.
+    // Keep the old U coordinates across the main channel.
+    const t = ((x - ax) * uz - (z - az) * ux) / det;
+    const s = ((z - az) * dx - (x - ax) * dz) / det;
+    pos.push(x, y, z);
+    uv.push(uv[2 * a] * (1 - t - s) + uv[2 * b] * t + uv[2 * c] * s, 29 + t);
+  };
+  const k = pos.length / 3;
+  inner(680, 6571);
+  inner(1440, 6182);
+  // The 1 m terrain cuts the visible water line. The fade must finish
+  // under dry ground, including at both mouths of the channel.
+  for (const [x, z] of SEORAE_REACH) {
+    const side = x < 1100 ? a : b;
+    pos.push(x, y, z);
+    uv.push(uv[side * 2], uv[side * 2 + 1]);
+  }
+  const l = k + 1, p = l + 1, q = p + 1, r = q + 1, s = r + 1;
+  index.splice(first, 3, a, k, c, k, l, c, l, b, c, a, p, k, k, p, q, k, q, l, l, q, r, l, r, s, l, s, b);
+  return inSeorae;
+}
+
 function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
   scene.userData.hanRail=H.railSpans;
   const group = new THREE.Group(); group.name = 'han-river-system';
@@ -430,6 +468,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
     rUv.push(-l / w, i, 1 + r / w, i);
     if (i > 0) { const k = i * 2; rIdx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
   }
+  const inletAt = seoraeInlet(rPos, rUv, rIdx, waterY);
   const waterMat = new THREE.ShaderMaterial({
     // Three refreshes these together with the terrain as altitude and weather change.
     fog: true,
@@ -1058,7 +1097,7 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
 
   let disposed = false;
   return {
-    group, nearAt, bridgeCount: H.HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh, deckHeightAt, spine: pts, waterY, // spine [x, z, 폭]: public/swim 한강 판정
+    group, nearAt, inletAt, bridgeCount: H.HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh, deckHeightAt, spine: pts, waterY, // spine [x, z, 폭]: public/swim 한강 판정
     dispose() {
       if (disposed) return;
       disposed = true;

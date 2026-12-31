@@ -1,4 +1,4 @@
-// Loaded on demand from the relay facility sheet. Keep only the three
+// Loaded on demand from the relay facility sheet. Keep only the selected
 // stop lists for this visit, never the province response or a global cache.
 import { REGIONS } from '../relay/directory.js';
 import { cosLat, haversine, threshold, RADIUS } from './ranking.js';
@@ -53,10 +53,22 @@ export function cultureStops(pack,region,route) {
       pack.rows.length>200 || !pack.links || typeof pack.links!=='object' || Array.isArray(pack.links)) {
     return incompatible();
   }
-  if (!Object.hasOwn(pack.links,route.id)) return [];
-  const stops = pack.links[route.id];
-  if (!Array.isArray(stops) || stops.length!==3) return incompatible();
-  return stops.map((ids,i)=>groupsAt(route.stops[i],ids,pack.rows,route.district));
+  function leg(id,offset) {
+    if (!Object.hasOwn(pack.links,id)) return [];
+    const stops = pack.links[id];
+    if (!Array.isArray(stops) || stops.length!==3) return incompatible();
+    return stops.map((ids,i)=>groupsAt(route.stops[offset+i],ids,pack.rows,route.district));
+  }
+  if (!route.round) return leg(route.id,0);
+
+  // Each half uses an existing three-stop index in this same province.
+  // Keep empty positions when only one half has sites. The final depot
+  // is the original pickup, so it shares that list without another lookup.
+  const first = leg(route.id.slice(0,-12),0);
+  const second = leg('rel-'+route.district+'-'+route.id.slice(-12),3);
+  if (!first.length && !second.length) return [];
+  const start = first[0] ?? [];
+  return [start,first[1] ?? [],first[2] ?? [],second[0] ?? [],second[1] ?? [],second[2] ?? [],start];
 }
 
 // Content-Length may be absent or describe compressed bytes. Check the
@@ -87,8 +99,12 @@ async function readPack(response,signal) {
 export async function findCulture(route,signal,t,request=fetch) {
   signal.throwIfAborted();
   const region = REGIONS.find(r=>r.districts.some(d=>d.id===route.district));
-  if (!region || typeof route.id!=='string' || !route.id.startsWith('rel-'+route.district+'-') ||
-      route.stops?.length!==3) throw Error('Invalid delivery route');
+  const prefix = 'rel-'+route.district+'-';
+  if (!region || typeof route.id!=='string' || !route.id.startsWith(prefix) ||
+      route.stops?.length!==(route.round ? 7 : 3) ||
+      (route.round && !/^[a-f0-9]{24}$/.test(route.id.slice(prefix.length)))) {
+    throw Error('Invalid delivery route');
+  }
   const response = await request(files[region.id],{signal});
   signal.throwIfAborted();
   const groups = cultureStops(await readPack(response,signal),region.id,route);

@@ -53,7 +53,16 @@ const themes = new Map([
   ['trails','heritage-trails.json'],
   ['ferry','port-yeosu.json']
 ]);
-assert.deepEqual(new Set(Object.keys(data)),new Set(['atlas.json',...themes.values()]));
+assert.deepEqual(new Set(Object.keys(data)),new Set(['atlas.json','summits.json',...themes.values()]));
+assert.ok(data['summits.json'].gzip<=8500);
+assert.deepEqual(views['summit-detail'].files,['summits.json']);
+assert.ok(views['summit-detail'].gzip<=8500);
+assert.ok(views['summit-detail'].js.includes('summits.js'));
+assert.ok(!views['trails-more'].js.includes('summits.js'));
+assert.deepEqual(views['scenic-full'].files,['heritage-trails.json','summits.json']);
+assert.ok(views['scenic-full'].gzip<=18000);
+assert.deepEqual(views['summit-restore'].files,['summits.json']);
+assert.ok(views['summit-restore'].gzip<=22000);
 for (const [category,file] of themes) {
   const base = views[category];
   const extra = views[category+'-more'];

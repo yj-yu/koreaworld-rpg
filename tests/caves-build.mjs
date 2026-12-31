@@ -7,10 +7,11 @@ import { createBuilder } from '../public/caves/builder.js';
 import { openAt, placeEye } from '../public/caves/camera.js';
 import { roosts } from '../public/caves/bats.js';
 import { createCaves } from '../public/caves/index.js';
+import { straws } from '../public/caves/forms.js';
 import { lampsOf } from '../public/caves/lamps.js';
 import { LONG, buildPiece, createPieces, piecesOf } from '../public/caves/pieces.js';
 import { portalShape } from '../public/caves/portal.js';
-import { DECK, bed, roof } from '../public/caves/rock.js';
+import { DECK, bed, roof, buildRock } from '../public/caves/rock.js';
 import { enterCave } from '../public/caves/room.js';
 import { clearance, planRoute } from '../public/caves/route.js';
 import { createWalker, walk } from '../public/caves/walk.js';
@@ -51,6 +52,49 @@ import { sculpt } from '../public/nature/kit.js';
 const { abs, hypot, max, min } = Math;
 const caves = JSON.parse(fs.readFileSync(new URL('../public/data/caves/caves.json', import.meta.url))), run = g => { let r; do r = g.next(); while (!r.done); return r.value; };
 const plans = new Map(caves.map(c => [c.id, planRoute(c)]));
+// A straw must cross its support, leave headroom and never float beyond the arch.
+{
+  const tips = [];
+  const B = { as() {}, turned(x, z, rings) { tips.push(rings); } };
+  const R = { y: () => 1, side: (s, u) => [s, u], ceiling: s => [undefined, 2.9, 3.1, 4][s] };
+  for (let s = 0; s < 4; s++) straws(B, R, s, 0, .6, 1);
+  assert.equal(tips.length, 2);
+  assert.equal(tips[0][1][0], 3);
+  for (const [i, rings] of tips.entries()) {
+    const y = i ? 4 : 3.1;
+    assert(rings[0][0] > y && rings[1][0] < y && rings[1][0] >= 3);
+  }
+}
+
+// Compare the attachment points to the rendered triangles, including
+// sloped passages and rays on a join between mesh sections.
+for (const [id, from] of [['baengnyong', 96], ['manjang', 448], ['hwanseon', 384], ['gosu', 32]]) {
+  const R = plans.get(id);
+  for (const sides of [24, 36]) {
+    const B = createBuilder(() => [0, 0, 0]);
+    const ceiling = run(buildRock(B, R, from, from + LONG, sides));
+    const { p, i } = B.done();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    geometry.setIndex(new THREE.BufferAttribute(i, 1));
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geometry, material);
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, 1, 0);
+    for (const d of [.25, 4.3, 12.7, 19.2, 24, 30.5, 31.95]) {
+      const s = from + d;
+      for (const fraction of [-.28, -.11, .04, .21]) {
+        const [x, z] = R.side(s, R.w(s) * fraction);
+        ray.ray.origin.set(x, R.y(s) + .5, z);
+        const contact = ray.intersectObject(mesh)[0];
+        assert(contact && abs(contact.point.y - ceiling(s, x, z)) < .002, id + ' ceiling at ' + s);
+      }
+    }
+    geometry.dispose();
+    material.dispose();
+  }
+}
+
 
 for (const [id, R] of plans) {
   assert(clearance(R) > 1, `${id}: the trail cuts into itself (${clearance(R).toFixed(1)} m)`);

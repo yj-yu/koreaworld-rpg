@@ -45,6 +45,41 @@ const { FALLS, shape } = await import('../public/nature/jeju-falls.js'); for (co
 const { palmy, PALMS } = await import('../public/nature/jeju-places.js'), { along, shape: palm } = await import('../public/nature/jeju-palms.js'), A = along({ w: 14, pts: [[0, 0], [0, 50], [0, 140]] });
 assert.equal(A.length, 20); assert(A.every(p => Math.abs(Math.abs(p[0]) - 8.35) < 1e-6)); assert(palmy(...PALMS[0]) && !palmy(IL.x, IL.z) && !palmy(0, 0)); assert(palm().I.length / 3 * 80 <= 20000);
 
+// Palms use a crown of fixed size on an 8 to 13 metre trunk.
+{
+  const T = await import('three'), { createPalms } = await import('../public/nature/jeju-palms.js');
+  const scene = new T.Scene(), [x, z] = PALMS[0], saved = globalThis.__game;
+  const cam = new T.PerspectiveCamera(60, 1.6, .1, 1200), before = scene.onBeforeRender;
+  const gl = { isWebGLRenderer: true }, road = { c: 1, w: 14, pts: [[x, z - 295], [x, z + 295]] };
+  globalThis.__game = { camera: cam, streamer: { roadWaysAround: () => [road], collider: { kindAt: () => 0, hits: () => false } } };
+  const layer = createPalms({ THREE: T, cover: () => 0, H: () => 0, road: () => false }, scene);
+  try {
+    layer.tick(x, z, () => true);
+    const m = layer.mesh, full = m.instanceMatrix, n = m.count;
+    assert.equal(n, 80);
+    cam.position.set(x, 6, z);
+    let least = n;
+    for (let i = 0; i < 24; i++) {
+      cam.rotation.y = i * Math.PI / 12; cam.updateMatrixWorld();
+      scene.onBeforeRender(gl, scene, cam);
+      m.geometry.attributes._cull0?.onUploadCallback();
+      m.onBeforeRender(gl, scene, cam);
+      least = Math.min(least, m.count);
+      m.onAfterRender();
+      assert.equal(m.instanceMatrix, full);
+      assert.equal(m.count, n);
+    }
+    assert.ok(least < n);
+    layer.tick(0, 0, () => true);
+    assert.equal(m.parent, null);
+  } finally {
+    layer.dispose();
+    if (saved === undefined) delete globalThis.__game;
+    else globalThis.__game = saved;
+  }
+  assert.equal(scene.onBeforeRender, before);
+}
+
 // fields: the same wall is found from any side, pieces stay short, groves mostly in the south
 const F = await import('../public/nature/jeju-fields.js'), key = l => l.map(v => v.toFixed(2)).join(), near1 = new Set([...F.lines(100, 100, 200)].map(key)), near2 = [...F.lines(160, 60, 60)].map(key);
 assert(near2.every(k => near1.has(k))); assert([...F.lines(0, 0, 300)].every(l => Math.hypot(l[2] - l[0], l[3] - l[1]) < 110)); assert(F.ripe(357) === 1 && F.ripe(150) === 0);

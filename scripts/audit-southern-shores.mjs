@@ -44,7 +44,8 @@ function connected(x, z) {
 }
 
 for (const id of ['saryang', 'mara', 'heuksan', 'yeocheon', 'soan', 'yokji', 'dumi', 'sadong',
-  'sado', 'chudo', 'sanghwa', 'hahwa', 'jedo', 'gaedo', 'jabong', 'ando', 'yeokpo', 'sonjuk', 'daedong', 'dongdo', 'seodo']) {
+  'sado', 'chudo', 'sanghwa', 'hahwa', 'jedo', 'gaedo', 'jabong', 'ando', 'yeokpo', 'sonjuk', 'daedong', 'dongdo', 'seodo',
+  'yeoseok', 'mojeon', 'dsongdo', 'wolho', 'dokjeong', 'daedura', 'nabal', 'woljeon', 'hoenggan', 'sogeomun', 'gwangdo']) {
   const p = piers[id];
   const x = Math.floor((p.lon - 126.978) * 88237.38064104556 / 40);
   const z = Math.floor((37.5665 - p.lat) * 110950 / 40);

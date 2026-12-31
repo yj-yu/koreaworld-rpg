@@ -153,16 +153,47 @@ const scale = () => {
   return m.getMaxScaleOnAxis();
 };
 const size = scale();
+fm.onBeforeRender(); // warm
+layer.update(1 / 60, p);
+const camera = new THREE.PerspectiveCamera(45, 1, .1, 2000), renderer = { isWebGLRenderer: true };
+const savedGame = globalThis.__game;
+globalThis.__game = { camera };
+const it = layer.fortress.items[proxy];
+camera.position.set(X, it.y + 8, Z);
+camera.lookAt(it.x, it.y, it.z);
+camera.updateMatrixWorld();
+function checkCopy() {
+  const original = fm.instanceMatrix, expected = new THREE.Matrix4();
+  fm.getMatrixAt(proxy, expected);
+  scene.onBeforeRender(renderer, scene, camera);
+  for (const name of ['_cull0', '_cull1']) fm.geometry.getAttribute(name).onUploadCallback();
+  fm.onBeforeRender(renderer, scene, camera);
+  assert.ok(fm.count && fm.count < rt.boxes);
+  const m = new THREE.Matrix4();
+  let found = false;
+  for (let i = 0; i < fm.count; i++) {
+    fm.getMatrixAt(i, m);
+    if (m.equals(expected)) found = true;
+  }
+  assert.ok(found, 'the visible copy follows the current pavilion scale');
+  fm.onAfterRender(renderer, scene, camera);
+  assert.equal(fm.instanceMatrix, original);
+  assert.equal(fm.count, rt.boxes);
+}
+checkCopy();
 for (let i = 0; i < 2; i++) {
   landmarks.add(hero);
   layer.update(1 / 60, p);
+  checkCopy();
   assert.ok(scale() < 0.001, 'only the detailed Chokseokru remains');
   assert.equal(layer.fortress.heads.count, layer.fortress.items.filter(it => it.lh && !it.fallback).length);
   landmarks.remove(hero);
   layer.update(1 / 60, p);
+  checkCopy();
   assert.equal(scale(), size, 'proxy returns after eviction');
   assert.equal(layer.fortress.heads.count, lit);
 }
+globalThis.__game = savedGame;
 layer.dispose();
 scene.remove(landmarks);
 assert.deepEqual(scene.children, [sl], 'dispose');

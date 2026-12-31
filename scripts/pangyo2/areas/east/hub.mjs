@@ -49,6 +49,7 @@ export function build(a) {
     e.quad(a.b, 0, e.len, y0, y1, -.6, 0x45565f, GLASS);
     for (const [p, q] of [s(0, 4.6), s(e.len - 1.6, e.len)]) fin(a.b, e, p, q, y0, y1, -.6, .5, WHITE);
     fin(a.b, e, 0, e.len, y1 - 2, y1 + 1.7, -.6, .5, WHITE);
+    a.lip(e, WING, WING + 1.7, -.6, .5);
     const [l0, l1] = s(4.6, 11.4); for (let y = y0 + .6; y < y1 - 2.2; y += .75) fin(a.b, e, l0, l1, y, y + .22, -.6, .25, 0xd9dcdc);
     const [g0, g1] = s(11.4, e.len - 1.6); for (let k = 0; k <= 9; k++) fin(k % 3 ? a.d : a.b, e, g0 + (g1 - g0) * k / 9 - .06, g0 + (g1 - g0) * k / 9 + .06, y0, y1 - 2, -.6, -.4, 0xc4c9ca);
     for (let y = y0 + 1.4; y < y1 - 2; y += 1.4) e.quad(a.d, g0, g1, y, y + .07, -.55, 0xc4c9ca);

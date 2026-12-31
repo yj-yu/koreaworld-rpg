@@ -154,11 +154,35 @@ export function inShadow(lists, place, light, at) {
   return [some, runs];
 }
 
+// One RGBA row per live person. Pending writes survive skipped renders
+// and repeated material edits until Three confirms an upload. Prefer one
+// full transfer over many texSubImage2D calls in a dense crowd.
+export function rowUploads(texture) {
+  const width = texture.image.width * 4, limit = Math.min(6, texture.image.height >> 1);
+  let full = true; // dataTexture already requested the first complete upload
+  texture.onUpdate = () => { full = false; };
+  function reset() {
+    full = true;
+    texture.clearUpdateRanges();
+    texture.needsUpdate = true;
+  }
+  function mark(row) {
+    if (full) return;
+    const start = row * width, pending = texture.updateRanges;
+    for (const r of pending) if (r.start === start) return;
+    if (pending.length >= limit) return reset();
+    texture.addUpdateRange(start, width);
+    texture.needsUpdate = true;
+  }
+  return { mark, reset };
+}
+
 export function createBatches({ THREE, renderer, live = 32, people = 256, sizes, art, lost = () => {} }) {
   const gl = renderer.isWebGPURenderer ? null : renderer.getContext?.() || null;
   const make = gl ? (...a) => chipBuffer(gl, ...a) : renderer.ownBuffer && renderer.initialized ? (...a) => rendererBuffer(THREE, renderer, ...a) : null, kept = { make, warm: !!gl };
   const times = instancedDraws(renderer), who = `int(getIndirectIndex(gl_DrawID))${times ? ' + gl_InstanceID' : ''}`; // the WebGPU renderer has no such number: there everybody is an entry of the list
   const joints = dataTexture(THREE, new Float32Array(LIVE_BONES * 3 * live * 4), LIVE_BONES * 3, live), settings = dataTexture(THREE, new Float32Array(SLOTS * 8 * live * 4), SLOTS * 8, live);
+  const poses = gl && rowUploads(joints), looks = gl && rowUploads(settings);
   const place = dataTexture(THREE, new Float32Array(4 * people * 4), 4, people), mats = createMaterials(THREE), clock = mats.clock, group = new THREE.Group(); group.name = 'people';
   const blank = dataTexture(THREE, new Uint8Array(4).fill(255), 1, 1, { type: 1009 }), look = { uMoves: { value: null } }, stores = {}, layouts = {};
   const face0 = { uMood: { value: [0, 0, 0, 0] }, uMood2: { value: [0, 0, 0, 0] }, uLife: { value: [0, 0, 0, 0] }, uFit: { value: 1 } }; layouts.face = layoutOf(face0);
@@ -222,30 +246,37 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
   const bake = { value: null }, farUniforms = { uPlace: { value: place }, uJoints: { value: joints }, uBake: bake };
   const FAR_HEAD = `${JOINTS} attribute vec4 skinIndex; uniform highp sampler2D uPlace, uBake;
     mat4 farJoint(float b, vec4 at) { if (at.w > .5) return jointAt(uJoints, int(b) + 66, int(at.w) - 1); float f = fract(at.x); return jointAt(uBake, int(b), int(at.x)) * (1. - f) + jointAt(uBake, int(b), int(at.y)) * f; }\n`;
+  // A single row lets WebGL upload all used seats with one call. Keep the
+  // original layout for WebGPU and devices with a smaller texture limit.
+  const wide = renderer.isWebGLRenderer && 4 * people <= renderer.capabilities?.maxTextureSize;
+  if (wide) { place.image.width = 4 * people; place.image.height = 1; }
+  const seat = i => wide ? `ivec2(who * 4 + ${i}, 0)` : `ivec2(${i}, who)`;
+  const readPlace = `int who = ${who}; vec4 at = texelFetch(uPlace, ${seat(0)}, 0), put = texelFetch(uPlace, ${seat(1)}, 0), way = texelFetch(uPlace, ${seat(2)}, 0);`;
+  const layout = wide ? '-wide' : '';
   // way: cosine and sine of the turn, or for somebody in a leaning seat x + 4 and y of a whole rotation, with its z in put.w (lean() in levels.js)
-  const FAR_BASE = `int who = ${who}; vec4 at = texelFetch(uPlace, ivec2(0, who), 0), put = texelFetch(uPlace, ivec2(1, who), 0), way = texelFetch(uPlace, ivec2(2, who), 0);
+  const FAR_BASE = `${readPlace}
     float share = skinIndex.z / 255.; mat4 skinMatrix = farJoint(skinIndex.x, at) * share; if (share < .996) skinMatrix += farJoint(skinIndex.y, at) * (1. - share); if (at.w < .5) {
       if (way.x > 2.) { vec4 lean = vec4(way.x - 4., way.y, put.w, 0.); lean.w = sqrt(max(0., 1. - dot(lean.xyz, lean.xyz))); vec3 a = lean.xyz * 2., b = a * lean.xyz; float ab = a.x * lean.y, bc = a.y * lean.z, ca = a.z * lean.x; vec3 w = a * lean.w;
         skinMatrix = mat4((1. - b.y - b.z) * way.z, (ab + w.z) * way.z, (ca - w.y) * way.z, 0., (ab - w.z) * way.z, (1. - b.x - b.z) * way.z, (bc + w.x) * way.z, 0., (ca + w.y) * way.z, (bc - w.x) * way.z, (1. - b.x - b.y) * way.z, 0., put.xyz, 1.) * skinMatrix; }
       else skinMatrix = mat4(way.x * way.z, 0., -way.y * way.z, 0., 0., way.z, 0., 0., way.y * way.z, 0., way.x * way.z, 0., put.xyz, 1.) * skinMatrix; }`;
   const farVertex = (s, normals) => { s = s.includes('#include <skinning_pars_vertex>') ? s : s.replace('#include <common>', '#include <common>\n#include <skinning_pars_vertex>'); s = s.replace('#include <skinning_pars_vertex>', FAR_HEAD).replace('#include <batching_vertex>', 'const mat4 batchingMatrix = mat4(1.);').replace('#include <skinbase_vertex>', '').replace('#include <skinning_vertex>', SKINNED); if (normals) s = s.replace('#include <skinnormal_vertex>', 'objectNormal = normalize(mat3(skinMatrix) * objectNormal);'); return main(s, FAR_BASE); };
-  const farMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .85, vertexColors: true, envMapIntensity: .6 }); farMat.name = 'far'; farMat.customProgramCacheKey = () => 'people-batch-far';
+  const farMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .85, vertexColors: true, envMapIntensity: .6 }); farMat.name = 'far'; farMat.customProgramCacheKey = () => 'people-batch-far' + layout;
   farMat.defines = { ...farMat.defines, GLOW_BODY: '' };
   farMat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, farUniforms); sh.vertexShader = 'flat varying float vShow;\n' + swap(farVertex(sh.vertexShader, true), '#include <color_vertex>', `#include <color_vertex>
-      { vec4 dye = texelFetch(uPlace, ivec2(3, who), 0); vShow = dye.w; int part = int(skinIndex.w); float c = part == 1 ? dye.x : part == 2 ? dye.y : part == 3 ? dye.z : 0.; if (c > 0.) vColor.rgb *= vec3(mod(c, 256.), mod(floor(c / 256.), 256.), floor(c / 65536.)) * ${(DYE_MOST / 255).toFixed(6)}; }`);
+      { vec4 dye = texelFetch(uPlace, ${seat(3)}, 0); vShow = dye.w; int part = int(skinIndex.w); float c = part == 1 ? dye.x : part == 2 ? dye.y : part == 3 ? dye.z : 0.; if (c > 0.) vColor.rgb *= vec3(mod(c, 256.), mod(floor(c / 256.), 256.), floor(c / 65536.)) * ${(DYE_MOST / 255).toFixed(6)}; }`);
     sh.fragmentShader = 'flat varying float vShow;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'if (vShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vShow) discard;\n#include <color_fragment>').replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb * vColor.rgb;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vColor.a; reflectedLight.indirectSpecular *= vColor.a * vColor.a;'); lamps(sh);
   };
-  const dark = new THREE.MeshBasicMaterial(); dark.name = 'far-shadow'; dark.customProgramCacheKey = () => 'people-batch-shadow'; dark.onBeforeCompile = sh => { Object.assign(sh.uniforms, farUniforms); sh.vertexShader = farVertex(sh.vertexShader.replace(/#if defined \( USE_ENVMAP \) \|\| defined \( USE_SKINNING \)[\s\S]*?#endif/, ''), false); };
+  const dark = new THREE.MeshBasicMaterial(); dark.name = 'far-shadow'; dark.customProgramCacheKey = () => 'people-batch-shadow' + layout; dark.onBeforeCompile = sh => { Object.assign(sh.uniforms, farUniforms); sh.vertexShader = farVertex(sh.vertexShader.replace(/#if defined \( USE_ENVMAP \) \|\| defined \( USE_SKINNING \)[\s\S]*?#endif/, ''), false); };
   stores.far = new Store(THREE, FORMAT.far, sizes.far[0], sizes.far[1], people, farMat, kept); const far = stores.far.mesh; far.customDepthMaterial = dark; far.castShadow = true;
   // ---- what each person keeps off the ground under them (ground.js), from the same joints as the far shape
   const rest = { value: new Float32Array(BALLS.length * RIGS * 4) }, spots = BALLS.length;
-  const groundMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); groundMat.name = 'people-ground'; groundMat.customProgramCacheKey = () => 'people-batch-ground';
+  const groundMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); groundMat.name = 'people-ground'; groundMat.customProgramCacheKey = () => 'people-batch-ground' + layout;
   groundMat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, farUniforms, { uRest: rest });
     let vs = swap(sh.vertexShader, '#include <common>', `#include <common>\n${FAR_HEAD.replace('attribute vec4 skinIndex;', '')}uniform vec4 uRest[${spots * RIGS}]; varying vec2 vSpot; flat varying vec4 vBall[${spots}];`);
     vs = swap(vs, '#include <batching_vertex>', 'const mat4 batchingMatrix = mat4(1.);');
-    vs = swap(vs, '#include <begin_vertex>', `int who = ${who}; vec4 at = texelFetch(uPlace, ivec2(0, who), 0), put = texelFetch(uPlace, ivec2(1, who), 0), way = texelFetch(uPlace, ivec2(2, who), 0);
+    vs = swap(vs, '#include <begin_vertex>', `${readPlace}
       vSpot = position.xz; vec3 transformed = put.xyz + position;
       for (int i = 0; i < ${spots}; i++) { vec4 b = uRest[int(way.w) * ${spots} + i]; vec2 id = vec2(floor(b.w), fract(b.w) * 2.); vec3 p = (farJoint(id.x, at) * vec4(b.xyz, 1.)).xyz; if (at.w > .5) p -= put.xyz; else p = vec3(way.x * p.x + way.y * p.z, p.y, way.x * p.z - way.y * p.x) * way.z; vBall[i] = vec4(p.x, p.z, max(min(id.y, .05), p.y), id.y); }`);
     sh.vertexShader = vs;
@@ -262,11 +293,12 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
 
   // writes the settings of one material of one person
   function set(row, slot, values, layout) {
-    const d = settings.image.data, o = (row * SLOTS + slot) * 32; for (const k in layout) { const x = values[k], { at, size } = layout[k]; if (x === undefined) continue; if (size === 1) d[o + at] = x; else for (let i = 0; i < size; i++) d[o + at + i] = x[i]; } settings.needsUpdate = true;
+    const d = settings.image.data, o = (row * SLOTS + slot) * 32; for (const k in layout) { const x = values[k], { at, size } = layout[k]; if (x === undefined) continue; if (size === 1) d[o + at] = x; else for (let i = 0; i < size; i++) d[o + at + i] = x[i]; }
+    if (looks) looks.mark(row); else settings.needsUpdate = true;
   }
   // a lost graphics context comes back with empty buffers: `lost` hears that every shape has to be brought again
-  const again = () => { for (const k in stores) stores[k].empty(); lost(); }; if (gl) renderer.domElement?.addEventListener?.('webglcontextrestored', again);
+  const again = () => { poses.reset(); looks.reset(); for (const k in stores) stores[k].empty(); lost(); }; if (gl) renderer.domElement?.addEventListener?.('webglcontextrestored', again);
   const room = () => { let n = 0; for (const k in stores) n += stores[k].freed; return n; }; // changes when a shape has left: worth trying again for whoever found the stores full
-  return { group, stores, room, square, setRigs, lists, joints, settings, place, look, bake, clock, layouts, set, materials: M,
+  return { group, stores, room, square, setRigs, lists, joints, poses, settings, place, look, bake, clock, layouts, set, materials: M,
     dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); for (const k in stores) stores[k].dispose(); for (const m of [...Object.values(M), farMat, groundMat, dark, joints, settings, place, blank]) m.dispose(); group.removeFromParent(); } };
 }

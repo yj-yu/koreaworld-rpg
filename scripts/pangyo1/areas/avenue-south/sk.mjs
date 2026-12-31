@@ -40,7 +40,8 @@ export const chemicals = { lot: offset(lab, 4), build(a) {
   const top = pair(a, lab, [rect(11502.1, 11582.1, 18140, 18161.3), rect(11533.8, 11573.4, 18161.3, 18171), rect(11518, 11596.1, 18171, 18191.7)], [2, 3, 4, 8, 9, 10], { floors: 8, h: 4.35, lobby: 5.4, hex: 0xb4c0c4, far: 0x92a3ab, front: { lit: .75, glow: 0x958a6c },
     skin: (a, e, s) => { const p = e.p(e.len / 2, 0), x = p[0] + a.X, z = p[2] + a.Z; if (z < 18141) smooth(a, e, { ...s, street: true }); else if (z < 18160 && x > 11580) terraces(a, e, s); else smooth(a, e, s); } });
   // Atrium roof with its louvres, a planted roof on the north bar and solar panels on the south one.
-  a.slab(rect(11534.5, 11572.7, 18162, 18170.2), top + 1.1, 0x7f979f);
+  const glass = rect(11534.5, 11572.7, 18162, 18170.2);
+  a.slab(glass, top + 1.1, 0x7f979f); a.cap(glass, top, top + 1.1);
   for (let x = 11537; x < 11572; x += 3) a.slab(rect(x, x + .5, 18161.6, 18170.6), top + 1.18, 0xd3d8d8);
   a.slab(rect(11506, 11550, 18144, 18157), top + .12, 0x66794a); roofBox(a, rect(11556, 11576, 18146, 18156), top); roofBox(a, rect(11524, 11540, 18176, 18186), top);
   solar(a, [11546, 18176], [11590, 18176], top, { rows: 3 });

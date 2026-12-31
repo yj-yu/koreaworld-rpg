@@ -19,6 +19,27 @@ export function kiteSites(cityData, viewData, toXZ) {
   return out;
 }
 
+// The two wind games share one local list. Reuse the park projected by
+// localPlaySites, leaving the museum and woodland meeting points alone.
+export function windSitesNear(sites, playSites) {
+  let current, local;
+  return (city, x, z, radius) => {
+    if (city !== current) {
+      current = city;
+      local = sites.filter(s => s.city === city.id);
+      for (const s of playSites(city)) {
+        if (s.park && s.name.includes('공원') && !KITE_SKIP_RE.test(s.name)) local.push(s);
+      }
+    }
+    let best = null, limit = radius * radius;
+    for (const s of local) {
+      const dx = s.x - x, dz = s.z - z, d = dx * dx + dz * dz;
+      if (d < limit) { best = s; limit = d; }
+    }
+    return best;
+  };
+}
+
 export function createKite(saved, rnd = () => Math.random()) {
   if (!saved.kite || typeof saved.kite !== 'object' || Array.isArray(saved.kite)) saved.kite = {};
   const S = saved.kite;

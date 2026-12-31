@@ -3,6 +3,7 @@
 //   인스턴스마다 다른 모양(대야 있음, 입간판 그림)은 모프 대신 인스턴스 색 한 칸에 실어 셰이더가 고른다: 모프가 있으면 세 버전을 한 번에 그릴 수 없다.
 import { garages } from '../props-ext/garages.js';
 import { underRoof } from '../props-ext/market-lanes.js';
+import { underArcade } from '../markets/namdaemun-line.js';
 import { hex, toGeometry } from './shop-alley-kit.js';
 import * as S from './shop-alley-shapes.js';
 import { INST, glbPart, levels, noModel, patch, tint } from './prop-dress.js';
@@ -111,7 +112,7 @@ export function awnings(T, api, { scene, streamer }) {
       if (it.s?.[0] !== 1.7) return;
       api.mesh.setMatrixAt(i, Z); if (n >= MAX) return;
       const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
-      if (underRoof(it.x + nx, it.z + nz)) return; // no awning under the roof of a market alley
+      if (underRoof(it.x + nx, it.z + nz) || underArcade(it.x + nx, it.z + nz)) return; // no awning under the roof of a market alley
       if (globalThis.__storefronts?.owns(it.x, it.z) || garages.at(it.x, it.z)) return; // a front with a canopy of its own (props-ext/storefronts.js)
       mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(((it.s[2] + 2.4) / 4 - .9) / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
     });

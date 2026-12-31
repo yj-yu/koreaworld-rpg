@@ -49,6 +49,7 @@ export const daou = { lot: [[9593, 17938], [9654, 17923], [9666, 17976], [9657, 
   office(a, R, { base, lobby: 9.8, floors: 8, h: 4.2, back: 3, skin: uprights, core: null, spec: { bay: 1.5, post: .16, out: .4, group: 0, wall: 0xc3cecd, line: 0x6f8285, glass: 0x566f75 }, hex: 0xb9c5c5 });
   // The mapped plan shows a hall in the middle, drawn as a raised glass roof.
   a.walls(court, e => ribbons(a, e, { y0: top, floors: 1, h: 2.4, band: .3, out: .1, wall: 0xb9bec0, glass: 0x6d8b96 })); a.slab(court, top + 2.4, 0x7f9ca6);
+  a.cap(court, top, top + 2.4);
   beds(a, R, 1, 3.2); return { h: high(R, top) };
 } };
 export const psk = { lot: [[9521, 17972], [9537, 17947], [9588, 17939], [9595, 17990], [9525, 18000]], build(a) {

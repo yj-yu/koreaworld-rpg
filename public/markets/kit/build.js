@@ -20,8 +20,9 @@ export function maker(O, names) {
   const P = [], N = [], C = [], U = [], L = [], I = [], cells = {};
   names.forEach((s, i) => { const t = tableOf(s); if (!t) throw new Error('market sheet ' + s + ' is not loaded: await material.ready first'); for (const k in t) cells[k] ??= { ...t[k], sheet: i }; });
   const [bx, by, bw, bh] = spot(0, names.length), WHITE = [bx + bw * 32 / SIDE, by + bh * 992 / SIDE];
+  // px: [left, top, width, height] in the picture, for what does not stand in the grid of cells
   // a pixel and a half is left at the edge of a cell, so that the neighbour does not show from far
-  const uvOf = c => { const [x, y, w, h] = spot(c.sheet, names.length), px = 1.5, a = c.at % 4 * CELL[0], b = Math.floor(c.at / 4) * CELL[1], cw = CELL[0] * (c.across || 1), ch = CELL[1] * (c.down || 1);
+  const uvOf = c => { const [x, y, w, h] = spot(c.sheet, names.length), px = 1.5, [a, b, cw, ch] = c.px || [c.at % 4 * CELL[0], Math.floor(c.at / 4) * CELL[1], CELL[0] * (c.across || 1), CELL[1] * (c.down || 1)];
     return (u, v) => [x + w * (a + px + u * (cw - 2 * px)) / SIDE, y + h * (b + px + v * (ch - 2 * px)) / SIDE]; };
   const find = k => { const c = cells[k]; if (!c) throw new Error('no goods called ' + k); return c; };
   // a frame at x, y, z that looks along yaw: r to the right of somebody who looks at it, u up, f towards them

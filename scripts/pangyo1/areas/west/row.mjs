@@ -2,7 +2,7 @@
 // Photographs of Ubiquoss by its architect (Haeahn, m.haeahn.com, project 736) were looked at, not copied. One of them shows all four from the expressway.
 // The street corner of no. 62 follows a press photograph of 2020.
 // No. 62, PharmaResearch, once Crucialtec: 10 storeys above ground, 3 below, 12,710 m2, 2014. No. 68, Ubiquoss: 16,486 m2. The storeys of the other three are as mapped.
-import { offset, groundSpan, ringArea, along, fin, slab, GLASS, GLOW } from '../../site.mjs';
+import { offset, groundSpan, ringArea, along, fin, slab, roofSurface, GLASS, GLOW } from '../../site.mjs';
 import { columns } from '../../../lib/district/facades.mjs';
 import { office, ribbons, uprights, punched, roof, beds, shrink } from '../../../lib/district/offices.mjs';
 
@@ -82,6 +82,7 @@ export const ubiquoss = (() => {
     a.walls(offset(R, -1), e => { for (let c = 0; c < 4; c++) { const s = Math.min(e.len - 1.1, c * e.len / 4); fin(a.b, e, s, s + 1.1, at(lo), at(y0), -1.1, 0, 0xb9bcbe); for (let k = 1; k < 5; k++) e.quad(a.d, s, s + 1.1, at(base + k * 1.3), at(base + k * 1.3 + .03), .01, 0x7d8184); } });
     const core = [[10602, 18034], [10592, 18048], [10601, 18054.4], [10611, 18040.4]];
     roof(a, offset(R, -.2), top - .4, { hex: 0x606165, h: .5, floor: 0x8a8983 }); a.walls(core, e => e.quad(a.b, 0, e.len, at(top - .4), at(top + 2.6), 0, 0x84878a)); a.slab(core, top + 2.6, 0x77787a);
+    a.walls(R, e => a.lip(e, top - .4, top, -.2, 0));
     a.mass(room, lo, y0, 0x6b6e70, { open: false }); a.mass(R, y0, top, 0x8b9092, { open: true }); a.mass(core, top - .4, top + 2.6, 0x84878a, { wall: 10, open: true });
     return { h: high(R, top - 1.2) };
   } };
@@ -117,6 +118,8 @@ export const top = (() => {
     const crown = [along(R[1], R[2], .62, .3 * S), along(R[1], R[2], 1, .3 * S), along(R[2], R[3], .28, .3 * S), along(R[2], R[3], .28, -5 * S), along(R[1], R[2], .62, -6 * S)], C = a.ring(crown), m = C.reduce((s, p) => [s[0] + p[0] / 5, s[1] + p[1] / 5], [0, 0]), T = C.map(([x, z]) => [m[0] + (x - m[0]) * 1.1, m[1] + (z - m[1]) * 1.1]);
     C.forEach((p, i) => { const j = (i + 1) % 5, q = C[j], nx = (p[0] + q[0]) / 2 - m[0], nz = (p[1] + q[1]) / 2 - m[1], l = Math.hypot(nx, nz); a.b.pushQuad(0, [p[0], a.up(y + .4), p[1]], [T[i][0], a.up(y + 6), T[i][1]], [T[j][0], a.up(y + 6), T[j][1]], [q[0], a.up(y + .4), q[1]], 0xa9b1b5, [nx / l, 0, nz / l]); });
     slab(a.b, T, a.up(y + 6), 0xaab0b2);
+    a.cap(lid, y + 5.1, y + 5.6);
+    roofSurface(a.b, T, a.up(y + .4), a.up(y + 6));
     // Canopy over the ramp to the car park.
     const ramp = [[10649, 18075.6], [10659, 18061.7], [10655.5, 18058.9], [10645.5, 18072.8]], g = groundSpan(ramp)[1] + 3.4; a.slab(ramp, g + .6, 0xdedfdb); a.slab(ramp, g, 0xc9cbc7, { down: true }); a.walls(ramp, e => e.quad(a.b, 0, e.len, a.up(g), a.up(g + .6), 0, 0xc98f55)); columns(a, ramp.map(p => p.map((v, k) => v + ([10652.3, 18067.3][k] - v) * .1)), g - 5, g, .18, 0xd4d6d3);
     return { h: high(R, y + 4.8) };

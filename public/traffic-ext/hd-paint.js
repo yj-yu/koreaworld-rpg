@@ -689,6 +689,8 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
             // to clear a building. Keep the original line off this arm.
             // A road with a bus lane of its own draws the blue lines itself.
             if(style>=300 && t.code&2)continue;
+            if(mask===4 && style>=200 && style<300 &&
+              hd.materialDividers?.some(r=>row.a>=r.start && row.a<r.end))continue;
             if(mask===4 && projected?.covered.some(r=>row.a>=r.start && row.a<r.end))continue;
             // Avoid drawing a second parallel curb line or a white lane divider
             // over a two-way centre line when the base map and survey diverge.

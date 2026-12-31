@@ -11,7 +11,8 @@ const dir = new URL('../public/markets/sheets/', import.meta.url), sheets = read
 for (const s of sheets) {
   const t = await loadTable(s), used = new Set(); assert.ok(existsSync(new URL(s + '.webp', dir)), s); assert.ok(statSync(new URL(s + '.webp', dir)).size < 400e3, s + ' is small');
   for (const [k, c] of Object.entries(t)) {
-    for (let a = 0; a < (c.across || 1); a++) for (let b = 0; b < (c.down || 1); b++) { const at = c.at + a + b * 4; assert.ok(at >= 0 && at < 20 && !used.has(at), `${s} ${k}: a cell of its own`); used.add(at); }
+    if (c.px) { const [x, y, w, h] = c.px, l = Math.min(x, x + w); assert.ok(l >= 0 && l + Math.abs(w) <= 1024 && y >= 0 && h > 0 && y + h <= 1024, `${s} ${k}: inside the picture`); } // laid out freely; a width below 0 is the mirror
+    else for (let a = 0; a < (c.across || 1); a++) for (let b = 0; b < (c.down || 1); b++) { const at = c.at + a + b * 4; assert.ok(at >= 0 && at < 20 && !used.has(at), `${s} ${k}: a cell of its own`); used.add(at); }
     assert.ok(c.w > 0 && c.d > 0 && ['top', 'front'].includes(c.view), k); if (c.h) assert.equal(c.h.length, GRID[0] * GRID[1], k);
     all[k] = c;
   }

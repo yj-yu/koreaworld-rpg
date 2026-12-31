@@ -642,6 +642,16 @@ the matching doors, glazing and pools of light.
 보도에 비치는 빛은 추정입니다. 사진을 텍스처로 사용하지 않았습니다.
 위 제작 스크립트에는 실내를 그려 한 장으로 묶는 방법과 외벽 재질이 들어 있습니다.
 
+`haebangchon_lane.webp` (2048 by 2048) and its night light `haebangchon_lane_glow.webp` hold the lane of Sinheung Market:
+sixteen shop fronts with their rooms, walls, paving, cloth, plants and fittings, all modelled in Blender. The boards over the shops are
+geometry with raised letters: names, layout and colours were read by eye off road view and city photos where they could be, the rest are marked
+`est` in `public/markets/haebangchon-signs.js`. Telephone numbers are made up (exchange 000). Prices and layouts are estimates. No photos are inside.
+[The letter cutter](../scripts/markets/haebangchon-letters.mjs) writes the outlines of the letters from OFL fonts.
+Rebuild with [the lane generator](../scripts/textures/bake-haebangchon-lane.py); its fonts are open licence (OFL) Google Fonts.
+
+해방촌 신흥시장 골목의 그림 두 장입니다. 방 안까지 만든 가게 앞면 16종, 벽, 바닥, 천, 화분, 설비를 블렌더로 제작했습니다.
+간판은 글자까지 두께가 있는 입체입니다. 상호와 모양은 로드뷰와 서울시 사진을 눈으로 읽었고, 읽지 못한 것은 `est`로 표시했습니다. 전화번호는 지어낸 것(국번 000)이고 배치와 값은 추정입니다. 사진은 쓰지 않았습니다. 글꼴은 공개 라이선스(OFL)입니다.
+
 The [glass reflection builder](../scripts/textures/build-glass-street.mjs) uses game tiles
 `c_2_-2` and `c_2_-1` in Jongno to draw `glass_rough.webp`. Its three channels encode daylight,
 roughness and night light. The reflected windows and lighting are estimates.
@@ -1212,6 +1222,16 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 `public/data/sign-fonts/`: small subsets of Black Han Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and Noto Emoji (pictures of trades) from [Google Fonts](https://github.com/google/fonts/tree/main/ofl), SIL Open Font License 1.1 ([copyright lines and licence](../public/data/sign-fonts/OFL.txt)). `scripts/build-sign-faces.py` picks the letters, brings the faces to one height and renames them.
 
 네 글꼴에서 간판에 자주 쓰는 글자만 뽑아 높이를 맞추고 이름을 바꾼 수정본입니다. 어느 업종이 어느 글꼴을 쓰는지는 추정입니다.
+
+### Market goods / 시장 물건
+
+`public/markets/sheets/dry.webp`, `dry2.webp`, `dry3.webp`: pictures of our own 3D models (trainers, canvas bags, suitcases, sweets, clothes, hats, bags, shoes, glasses, scarves, soft toys, gift boxes, kitchen goods), CC BY-SA 4.0. `CHROME=path node scripts/market-goods/build.mjs` models, lights and photographs them; the `.js` file beside each sheet holds sizes and a height map for the relief. No photo, brand or logo is used. Goods and prices are made up.
+
+직접 만든 3D 물건을 찍은 그림입니다. 상표와 실제 사진은 쓰지 않았고, 물건과 값은 지어낸 것입니다.
+
+`public/markets/fronts/namdaemun.webp`, `namdaemun2.webp`: the name boards of 61 shops in Namdaemun's covered street with their raised letters, banners and post plates, drawn by `scripts/market-goods/fronts.mjs` with open fonts (Nanum Gothic, Noto Sans KR and JP, Song Myung, Kaisei Tokumin, Jua, Do Hyeon, Black Han Sans, Lobster, East Sea Dokdo, Yeon Sung, M PLUS Rounded 1c, Playfair Display, all SIL Open Font License 1.1), CC BY-SA 4.0. Names, layouts and places follow road view of June 2026, which was only looked at. Drawings of people, dishes and marks are our own and simpler; telephone numbers are made so that they are nobody's (exchange 000).
+
+`public/markets/fonts/`: nine Google Fonts cut down to the letters of Namdaemun's signs, SIL Open Font License 1.1 ([copyright lines and licence](../public/markets/fonts/OFL.txt)), made by `scripts/market-goods/fonts.py`.
 
 ## Map and world data
 

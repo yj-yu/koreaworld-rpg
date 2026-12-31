@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { MindService } from '../research/seoulsim/society/mind-service.mjs';
 import { runSocialRound } from '../research/seoulsim/society/social-loop.mjs';
-import { relationship, saveBonds } from '../research/seoulsim/society/shared-ties.mjs';
-import { readCircle, circleScore, meetNeighbors } from '../research/seoulsim/society/shared-circle.mjs';
+import { observeVisit, sharedPairs } from '../research/seoulsim/society/shared-plans.mjs';
+import { rememberExchange, relationship, saveBonds } from '../research/seoulsim/society/shared-ties.mjs';
+import { readCircle, circleScore, joinLater, meetNeighbors } from '../research/seoulsim/society/shared-circle.mjs';
 
 // Use three volunteers with different but sufficiently social model traits.
 const citizen = i => [0, 5, 2, 6][i];
@@ -33,6 +34,152 @@ const init = async (legs = [[1, 2], [1, 3], [2, 3]]) => {
   }
   return ms;
 };
+
+// The first two can finish talking before a third neighbour has had
+// four minutes together. Sampling the same lunch more often must not
+// stop the three from sitting down. No conversation is replayed.
+const lunch = Object.fromEntries(abc.map(i => [i, { stopStart: at(3), stopEnd: at(3) + .5 }]));
+{
+  for (const step of [20, 30, 300]) {
+    const ms = await init();
+    let contacts = 0, conversations = 0, groups = 0, firstAt;
+    for (let s = 0; s <= 600; s += 10) {
+      await visit(ms, 3, abc, lunch, s / 60);
+      if (s % step) continue;
+      const r = ms.socialTick(at(3) + s / 3600, { maxPairs: 1 });
+      contacts += r.pairs;
+      conversations += r.tieUpdates;
+      groups += r.gatherings || 0;
+      if (r.gatherings) firstAt = s;
+    }
+    assert.deepEqual([contacts, conversations, groups], [1, 1, 1], 'lunch sampled every ' + step + ' seconds');
+    assert.equal(firstAt, 300);
+    assert.ok(keys.every(k => ms.hot.get(k).circle.at === at(3) + 5 / 60));
+  }
+}
+
+// Absolute hours on different days straddle the same five-minute
+// boundary. Shortening just one stop by a second must still cancel it.
+for (const day of [3, 5]) {
+  for (const seconds of [599, 600, 601]) {
+    const ms = await init();
+    const stop = Object.fromEntries(abc.map(i => [i, {
+      stopStart: at(day), stopEnd: at(day) + (i === 2 ? seconds : 601) / 3600,
+    }]));
+    for (const minute of [3, 5]) {
+      await visit(ms, day, abc, stop, minute);
+      const r = ms.socialTick(at(day) + minute / 60, { maxPairs: 1 });
+      assert.equal(r.tieUpdates, minute === 3 ? 1 : 0);
+      assert.equal(r.gatherings || 0, +(minute === 5 && seconds >= 600), 'day ' + day + ', ' + seconds + ' seconds');
+    }
+  }
+}
+
+// A clock alone is not a sighting. Every participant must stay on the
+// same stop, including the guest and the two original speakers.
+const after = minutes => at(3) + minutes / 60;
+async function waitingForLunch() {
+  const ms = await init();
+  await visit(ms, 3, abc, lunch, 3);
+  const r = ms.socialTick(after(3), { maxPairs: 1 });
+  assert.equal(r.tieUpdates, 1);
+  assert.equal(r.gatherings, undefined);
+  const guest = abc.find(i => ms.hot.get(id(i)).visit.invitation);
+  assert.ok(guest);
+  return { ms, guest, pair: abc.filter(i => i !== guest) };
+}
+for (const what of ['leave', 'move', 'change plans', 'missing', 'stale', 'cold']) {
+  const { ms, guest, pair } = await waitingForLunch();
+  const subject = what === 'move' || what === 'cold' ? guest : pair[0];
+  if (what === 'cold') ms.demote(id(subject));
+  else if (what !== 'stale') {
+    const change = {
+      leave: { activity: 'transit' }, move: { stopX: -340 },
+      'change plans': { stopEnd: at(3) + .45 }, missing: { seenAt: 0 },
+    }[what];
+    await visit(ms, 3, [subject], { [subject]: { ...lunch[subject], ...change } }, 4);
+  }
+  // Returning before the next decision does not restore an invitation.
+  const minutes = what === 'stale' ? 14 : 5;
+  await visit(ms, 3, abc, lunch, minutes);
+  assert.equal(ms.socialTick(after(minutes)).gatherings, undefined, what);
+  assert.ok(!ms.hot.get(id(guest)).visit.invitation, what);
+}
+{
+  const { ms, guest, pair } = await waitingForLunch();
+  const q = ms.hot.get(id(guest)).visit.invitation;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'break-invitation-'));
+  try {
+    const file = path.join(dir, 'minds.jsonl');
+    ms.save(file);
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /invitation|stopX|stopZ|seenAt/);
+    const next = make();
+    assert.equal(next.load(file).loaded, 3);
+    await visit(next, 3, abc, lunch, 5);
+    assert.equal(next.socialTick(after(5)).gatherings, undefined);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+  await visit(ms, 3, pair, lunch, 5);
+  assert.equal(ms.socialTick(after(5)).gatherings, undefined, 'two fresh observations are not three');
+  await visit(ms, 3, [guest], lunch, 5);
+  assert.equal(ms.socialTick(after(5), {}, true).gatherings, undefined);
+  assert.equal(ms.socialTick(after(5), { maxPairs: 0 }).gatherings, undefined);
+  assert.equal(ms.socialTick(after(5), { dialogueEnabled: false }).gatherings, undefined);
+  assert.equal(ms.hot.get(id(guest)).visit.invitation, q);
+  for (const view of Object.values(ms.snapshot(keys))) assert.doesNotMatch(JSON.stringify(view), /invitation|nsim:|stopX|stopZ/);
+  const before = keys.map(k => saveBonds(ms.hot.get(k)));
+  const r = ms.socialTick(after(5));
+  assert.equal(r.gatherings, 1);
+  assert.equal(r.pairs, 0);
+  assert.deepEqual(keys.map(k => saveBonds(ms.hot.get(k))), before);
+  assert.equal(ms.socialTick(after(5)).gatherings, undefined);
+  for (const state of Object.values(ms.snapshot(keys))) assert.equal(state.circle, 'together');
+  assert.match((await ms.chat(id(guest), after(5), '동네에 친구가 있어요?')).reply, /지금 셋이서/);
+  await visit(ms, 3, [pair[0]], { [pair[0]]: { activity: 'transit' } }, 6);
+  assert.equal(ms.snapshot(keys)[id(guest)].circle, 'known');
+  await visit(ms, 4);
+  assert.equal(choose(ms, 4).reunions, 1, 'tomorrow the three can remember having shared lunch');
+}
+
+// Two conversations can have one guest in common. A first introduction
+// cannot form a circle, and an earlier invitation ends on departure even
+// when a later conversation starts in that very same round.
+for (const interrupted of [false, true]) for (const reverse of [false, true]) {
+  const minds = (reverse ? [4, 5, 3, 1, 2] : [1, 2, 3, 4, 5]).map(n => ({
+    id: 'nsim:' + n + ':0', n, mood: 0, ties: {}, psyche: { traits: { openness: .8, agreeableness: .8 } },
+  }));
+  const hot = new Map(minds.map(m => [m.id, m]));
+  const [a, b, guest, d, e] = minds;
+  function chat(x, y, t) {
+    x.ties[y.id] = rememberExchange(x, y.id, t).trust;
+    y.ties[x.id] = rememberExchange(y, x.id, t).trust;
+  }
+  const pairs = [[a, guest], [b, guest], [d, guest], [e, guest], [d, e]];
+  if (interrupted) pairs.push([a, b]);
+  pairs.forEach(([x, y], i) => chat(x, y, at(i)));
+  const start = at(6);
+  for (const sec of [240, 300, 640]) {
+    const t = start + sec / 3600;
+    for (const m of minds) {
+      const left = interrupted && sec >= 300 && m === a;
+      const early = m === a || m === b;
+      if (interrupted && sec < 300 && !early && m !== guest) continue;
+      observeVisit(m, {
+        activity: left ? 'transit' : 'out', nsim: m.n, seenAt: t,
+        stopX: early ? -3 : m === guest ? 0 : 3, stopZ: 0,
+        stopStart: start + (m === guest ? 230 : interrupted && !early ? 60 : 0) / 3600,
+        stopEnd: start + .5,
+      }, t);
+    }
+    for (const [x, y, , talk] of sharedPairs(minds, t, 2, (u, v, now) => circleScore(hot, u, v, now, true))) {
+      if (!talk) continue;
+      chat(x, y, t);
+      meetNeighbors(hot, x, y, t);
+    }
+    if (guest.visit.invitation) joinLater(hot, guest, t);
+  }
+  assert.ok(!a.circle && !b.circle);
+  assert.ok(d.circle && e.circle && guest.circle, 'the eligible pair can invite their neighbour regardless of ID or departure order');
+}
 
 for (const bad of [null, {}, [id(1), id(2), 0], [id(2), id(2), 1],
   [id(2), id(3), NaN], [id(2), 'nsim:6:1', 1], [id(2), id(3), 2, 3]]) {

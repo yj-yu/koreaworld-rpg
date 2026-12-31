@@ -12,7 +12,7 @@ export function build(a) {
   a.walls(base, e => { const m = e.p(e.len / 2, 0), g = a.ground(m[0] + a.X, m[2] + a.Z) - 5; shopfront(a, e, { low: g, top: DECK + 1.2, bay: 4.4, head: .9, wall: WHITE, lit: .45 }); });
   a.slab(big, DECK + 1.2, WHITE, { down: true });
   a.walls(big, e => blades(a, e, { y0: DECK + 1.2, floors: 8, h: H - .15 }));
-  crown(a, big, top, { rings: 9, step: 3 }); solid(a, big, top + 1.2, 0xaab3b8, DECK + 1.2); a.mass(base, groundSpan(base)[0] - 4, DECK + 1.2, 0x8d9698, { box: false });
+  crown(a, big, top, { rings: 9, step: 3 }); solid(a, big, top + 1.2, 0xaab3b8, DECK + 1.2, top - .1); a.mass(base, groundSpan(base)[0] - 4, DECK + 1.2, 0x8d9698, { box: false });
 
   // Deck round the south corner: both footbridges and the podium of lot 2 meet here.
   const south = [N(515, 60), N(542, 60), N(542, 100), N(530, 118), N(515, 124)];
@@ -23,7 +23,7 @@ export function build(a) {
 
   // Lower block and the garden that steps down from it to the road.
   a.walls(small, e => { const m = e.p(e.len / 2, 0), g = a.ground(m[0] + a.X, m[2] + a.Z) - 4; shopfront(a, e, { low: g, top: DECK, o: -1.7, bay: 4, wall: WHITE, lit: .4 }); terraces(a, e, { y0: DECK, floors: 6 }); });
-  crown(a, small, low, { rings: 4, solar: false }); solid(a, offset(small, -1.6), low + 1.2, 0x9a9c9b);
+  crown(a, small, low, { rings: 4, solar: false }); solid(a, offset(small, -1.6), low + 1.2, 0x9a9c9b, undefined, low - .1);
   const steps = [[348, 418, 108, 116, 80], [348, 414, 116, 124, 77.6], [348, 408, 124, 132, 75.2]];
   for (const [s0, s1, t0, t1, y] of steps) { const r = box(N, s0, s1, t0, t1); deck(a, r, y, { floor: PAVE, skip: [0], front: false, edge: 0xb7afa1 }); a.mass(r, groundSpan(r)[0] - 4, y, PAVE, { box: false }); planter(a, N(s0 + 4, t1 - 1.6), N(s0 + 34, t1 - 1.6), y, { w: 1.5 }); }
   const court = box(N, 402, 420, 60, 108); deck(a, court, DECK, { floor: PAVE, skip: [0, 1, 3] }); a.mass(court, groundSpan(court)[0] - 4, DECK, PAVE, { box: false });

@@ -11,6 +11,8 @@
 // 메시 2개: 단위 상자(틀,셔터,차양, instanceColor)와 가게 앞 면(상가 재질). 서울 청크는 빈 배치
 // 낮,밤 = 상가 재질 발광 > 0.8(shop-fronts와 같은 판정), 바뀌면 같은 배치로 다시 그림
 // [BLDG-D 91] 제주 가게 앞(public/props/jeju-data.js JEJU_BOX 안 건물 변): 차양색 = JEJU_AWN 4색, 틀 앞 바닥에 현무암 받침(칸 폭 − 0.3, 0.5 m, 벽 앞 0.08 m). 추정
+import { uploadTransforms } from '../npc/instance-uploads.js';
+import { cullBoxes } from '../props-ext/view-cull.js';
 import { JEJU_AWN, BASALT, jejuBoxXZ } from './jeju-data.js';
 export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미용실', '상회', '정육점', '양품점', '문구', '사진관', '방앗간', '농약사', '종묘사', '수선', '전파사'];
 // 도심 상가 거리 1층(서면, 동성로, 은행동, 충장로 같은 지방 도심): 워커 상가 띠가 빠져 1층이 맨 벽인 높은 상업 건물 변
@@ -307,7 +309,7 @@ export function make(L) {
   const MAX = 8000;
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-    let night = -1, last = [];
+    let view, night = -1, last = [];
     const isNight = () => +(o.streamer.mats?.shop?.emissiveIntensity > 0.8);
     // 게임 시계가 있으면 낮 유리(ph 2)는 연 시각, 셔터(ph 1)는 닫힌 시각에(public/props/shop-hours.js: 이 층 칸은 60 m 안 가게 칸 수로 도심,읍내 시각,
     //   띠 칸 부품 st는 shop-fronts와 같은 도심 시각), 없으면 예전처럼 낮,밤. 시계 15분 단위가 바뀌면 다시 그림
@@ -316,7 +318,7 @@ export function make(L) {
     const DENSE_PICK = it => it.t === 2 && it.ph !== 1 || it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9);
     let hb = -1;
     const hbNow = () => { const h = clockHour(); return h === null ? -1 : Mfloor(h * 4); };
-    const draw = placed => {
+    const draw = (placed, rebuilding = false) => {
       const m = api.mesh;
       let n = 0;
       const faces = [];
@@ -333,8 +335,11 @@ export function make(L) {
         m.setMatrixAt(n, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
         m.setColorAt(n++, C.setRGB(...it.col));
       }
-      m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+      m.count = n;
+      // The shared placement pass publishes after onRebuild. A clock change redraws on its own.
+      if (n && !rebuilding) uploadTransforms(m, n);
       if (n) m.computeBoundingSphere();
+      view?.changed(); // opening hours can swap boxes between placement passes
       drawRooms(faces);
     };
     // 가게 앞: 서울 상가 띠와 같은 재질(안이 들여다보이는 유리, 문, 밤 불빛)
@@ -356,11 +361,16 @@ export function make(L) {
         const a = yield* placeSteps({ ...ctx, mode: 'fullb', cover: o.coverAt, jeju: JB });
         return OZ.length ? a.filter(it => !OZ.some(q => it.x >= q.x0 && it.x <= q.x1 && it.z >= q.z0 && it.z <= q.z1 && pip(it.x, it.z, q.P))) : a;
       }, write: () => {},
-      onRebuild: placed => { draw(placed); places.set('town', placed.filter(it => it.t === 1).map(boardOf)); },
-      onDispose: () => { places.set('town', []); drawRooms([]); },
+      onRebuild: placed => { draw(placed, true); places.set('town', placed.filter(it => it.t === 1).map(boardOf)); },
+      onDispose: () => { view?.dispose(); places.set('town', []); drawRooms([]); },
     });
     const up = api.update;
-    api.update = (dt, p) => { up(dt, p); if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last); };
+    api.update = (dt, p) => {
+      up(dt, p);
+      if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last);
+      // warm() owns the first render. Leave the separate shop interior mesh alone.
+      if (!view && api.mesh.frustumCulled && api.mesh.count) view = cullBoxes(o.scene, api.mesh);
+    };
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): 틀, 유리, 셔터, 차양 상자. 간판은 floor-signs 메시
     api.mesh.name = 'town-fronts';
     return api;

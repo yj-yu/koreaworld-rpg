@@ -5,6 +5,36 @@ import { smooth } from './poser.js';
 import { POUCH } from './lap.js';
 
 const { sin, cos, PI, min, max, abs } = Math, TURN = 2 * PI;
+
+// Relative to the grip, in metres. Shares use a world-space lean
+// turned into the walker's axes. Folding first tilts, then lowers.
+const upright = { dx: 0, dy: 1, dz: 0, assist: 0, shift: 0, other: 0 };
+export function umbrellaGrip(x, side, t, mix, helper, tilt, pitch) {
+  const sharing = mix >= 0;
+  if (!t && !tilt && !pitch && !helper) return upright;
+  const r = sharing ? 1 / Math.hypot(tilt, 1, pitch) : cos(tilt);
+  const dx = sharing ? tilt * r : -sin(tilt), dy = sharing ? r : r * cos(pitch), dz = sharing ? pitch * r : r * sin(pitch);
+  // Start raising the second arm before the handle crosses the chest.
+  // At the centre both hands have full weight, including on the way back.
+  const lead = side * helper < 0 ? mix : 1 - mix;
+  const assist = !helper ? 0 : !sharing ? smooth(t / .55) : lead <= 0 ? 0 : Math.sqrt(lead / (lead + 17 * x * x));
+  const shift = sharing ? .045 * side * helper * assist : 0;
+  const other = sharing ? -shift : .22 - .13 * smooth((t - .15) / 1.1);
+  return { dx, dy, dz, assist, shift, other };
+}
+function holdShaft(o) {
+  const { point, axis, unit, vertical = unit } = o.arg;
+  const { dx, dy, dz, assist, shift, other } = axis;
+  // Keep the wrist below the grip even on a stooped shoulder.
+  const grasp = (side, offset, k) => o.hand(side, {
+    point: offset ? [point[0] + dx * offset * unit, point[1] + dy * offset * vertical, point[2] + dz * offset * unit] : point,
+    palm: [-1, side === 'L' ? dx : -dx, -.1], fingers: [-.1, 1.1 - dz, 1],
+    pole: [.5, -1, -.35], hand: 'shaft', via: 'grip', level: true, k,
+  });
+  grasp(o.side, shift, 1);
+  if (assist) grasp(o.other, other, assist);
+}
+
 const pulse = (t, at, len) => { const x = (t - at) / len; return x <= 0 || x >= 1 ? 0 : sin(PI * x) ** 2; };          // one soft push
 const hold = (t, from, to, ease = .35) => smooth((t - from) / ease) * smooth((to - t) / ease);
 const IN = [-1, 0, 0], OUT = [1, 0, 0], DOWN = [0, -1, 0], UP = [0, 1, 0], AHEAD = [0, 0, 1], BACK = [0, 0, -1];
@@ -128,9 +158,9 @@ const LIST = {
   bag: [0, (o) => { o.hand(o.side, { off: [.10, -1.14, .03], palm: [-1, 0, .1], fingers: [.02, -1, .05], pole: [.5, -.3, -1], hand: 'bag', k: .75 }); }, { need: 'handbag' }],
   tote: [0, (o) => { o.hand(o.side, { at: 'strap', off: [.0, -.06, .035], palm: [-.35, .1, -1], fingers: [-.75, .6, -.1], pole: [.6, -1, -.1], hand: 'loose', via: 'grip' }); }, { need: 'tote' }],
   hug_bag: [0, (o) => { both(o, (s, k) => o.hand(s, { at: 'belly', off: [k > 0 ? .02 : .0, k > 0 ? .02 : -.06, .16], palm: [-.2, 0, -1], fingers: [-1, .1, -.1], pole: [.9, -.9, -.2], hand: 'loose' })); }, { need: 'paper-bag' }],
-  umbrella: [0, (o, t) => { o.hand(o.side, { off: [-.10, -.26 + .004 * sin(t * 2), .42], palm: [-1, 0, -.10], fingers: [-.10, .06, 1], pole: [.45, -1, -.35], hand: 'shaft', via: 'grip', level: true }); }, { need: 'umbrella' }],
-  umbrella_share: [0, (o) => { const a = o.arg; o.hand(o.side, { ...(a?.point ? { point: a.point } : { off: [.16, -.20, .42] }), palm: a?.palm || [-1, 0, -.10], fingers: a?.fingers || [-.05, .06, 1], pole: [.5, -1, -.35], hand: 'shaft', via: 'grip', level: true }); }, { need: 'umbrella' }],          // arg: where the handle is, and how the shaft leans
-  umbrella_fold: [2.8, (o, t) => { const k = smooth((t - .5) / 1.2); o.hand(o.side, { off: [-.18, -.45, .46], palm: [-1, 0, 0], fingers: [0, -.05, 1], pole: [.5, -1, -.3], hand: 'shaft', via: 'grip', level: true }); o.hand(o.other, { off: [-.42, -.02 - .33 * k, .50], palm: [-1, 0, -.1], fingers: [-.1, .1, 1], pole: [.6, -1, -.2], hand: 'shaft', via: 'grip', level: true }); o.head(.22 * k); }, { need: 'umbrella' }],
+  umbrella: [0, (o, t) => { if (o.arg?.axis) return holdShaft(o); o.hand(o.side, { off: [-.10, -.26 + .004 * sin(t * 2), .42], palm: [-1, 0, -.10], fingers: [-.10, .06, 1], pole: [.45, -1, -.35], hand: 'shaft', via: 'grip', level: true }); }, { need: 'umbrella' }],
+  umbrella_share: [0, (o) => { if (o.arg?.axis) return holdShaft(o); const a = o.arg; o.hand(o.side, { ...(a?.point ? { point: a.point } : { off: [.16, -.20, .42] }), palm: a?.palm || [-1, 0, -.10], fingers: a?.fingers || [-.05, .06, 1], pole: [.5, -1, -.35], hand: 'shaft', via: 'grip', level: true }); }, { need: 'umbrella' }],          // arg: where the handle is, and how the shaft leans
+  umbrella_fold: [2.8, (o, t) => { const k = smooth((t - .5) / 1.2); if (o.arg?.axis) { holdShaft(o); o.head(.22 * k); return; } o.hand(o.side, { off: [-.18, -.45, .46], palm: [-1, 0, 0], fingers: [0, -.05, 1], pole: [.5, -1, -.3], hand: 'shaft', via: 'grip', level: true }); o.hand(o.other, { off: [-.42, -.02 - .33 * k, .50], palm: [-1, 0, -.1], fingers: [-.1, .1, 1], pole: [.6, -1, -.2], hand: 'shaft', via: 'grip', level: true }); o.head(.22 * k); }, { need: 'umbrella' }],
   rain_shield: [0, (o) => { o.spine(.10); o.head(.12); o.hand(o.side, { at: 'crown', off: [.02, .035, .10], palm: [-.1, -1, .12], fingers: [-.75, .12, .75], pole: [1, -.2, .2], hand: 'flat' }); }],
   bag_shield: [0, (o) => { o.spine(.10); o.head(.10); both(o, s => o.hand(s, { at: 'crown', off: [.15, .06, .03], palm: [-1, .3, 0], fingers: [-.1, .55, .8], pole: [1, -.4, .2], hand: 'cup' })); }, { need: 'bag-roof' }],
   visor: [0, (o) => { o.hand(o.side, { at: 'brow', off: [.020, .040, .055], palm: [-.05, -1, -.2], fingers: [-1, .12, .30], pole: [.9, -.45, .15], hand: 'flat', via: 'middle' }); o.mood({ blink: .22 }); }],

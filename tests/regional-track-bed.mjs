@@ -71,7 +71,14 @@ const sleepersOf = sc => { const m = sc.getObjectByName('railway-sleepers'), M =
   const m = scene.getObjectByName('railway-sleepers'), M = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   // Main WebGL pictures can use a smaller matrix buffer. Every other
   // view and the railway simulation must still see all the original rows.
-  {
+  for (const m of ['railway-sleepers', 'railway-masts'].map(name => scene.getObjectByName(name))) {
+    if (m.name === 'railway-masts') {
+      const p = m.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        assert.ok(Math.hypot(p.getX(i), p.getZ(i)) < 3.3);
+        assert.ok(p.getY(i) > -.7 && p.getY(i) < 7.9);
+      }
+    }
     const full = m.instanceMatrix, count = m.count, gl = { isWebGLRenderer: true };
     const cam = globalThis.__game.camera = new THREE.PerspectiveCamera(60, 1.7, .1, 2000);
     cam.position.set(px, hAt(px, pz) + 2, pz);
@@ -92,7 +99,7 @@ const sleepersOf = sc => { const m = sc.getObjectByName('railway-sleepers'), M =
       assert.equal(m.instanceMatrix, full);
       m.onAfterRender();
     }
-    assert.ok(least < count, 'a turn excludes distant sleepers');
+    assert.ok(least < count, 'a turn excludes distant instances of ' + m.name);
     delete globalThis.__game.camera;
   }
   let low = 0, worst = Infinity;

@@ -15,7 +15,7 @@ import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 
 // Exercise the same GLB, tile data, yaw and collision code the game loads.
-export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,meshClearance,clearWalk=[],lookOut=[],excludeYards=false,parkingCells,check:inspect,entry=[0,0],fallback=dem+14.44}){
+export async function checkCivic({id,x,z,ry,h,dem,hidden,seoul,connection,overpass,clearance,pathClearance=clearance,meshClearance,clearWalk=[],lookOut=[],excludeYards=false,parkingCells,check:inspect,entry=[0,0],fallback=dem+14.44}){
   const read=file=>JSON.parse(readFileSync('public/'+file+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta');
   const {origin}=read('chunks/manifest');
@@ -25,7 +25,8 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
   const [site]=sites,[m]=meta;
   const K=createKoreaTiles('.',site.yardFootprints?{buildingQuant:QUANT}:{});
   const X=lon=>(lon-origin.lon)*origin.kx,Z=lat=>(origin.lat-lat)*origin.kz;
-  assert.ok(site.est&&site.kr&&m.approxDims&&m.approxFacade);
+  assert.equal(!!site.kr,!seoul);
+  assert.ok(site.est&&m.approxDims&&m.approxFacade);
   assert.ok(Math.hypot(X(site.lon)-x,Z(site.lat)-z)<.01);
   assert.equal(m.ry,ry);
   assert.equal(site.h,h);
@@ -35,14 +36,15 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
   assert.equal(catalog.skyline.walls[id].length,shapes.length);
   assert.ok(shapes.some(s=>s[0]==='b'&&Math.abs(s[2]+s[5]-h)<.05));
   const worldPoint=(u,v)=>({x:x+u*Math.cos(ry)+v*Math.sin(ry),z:z+v*Math.cos(ry)-u*Math.sin(ry)});
-  K.around(x,z);
+  // Seoul streets come from decoded city chunks. Regional tiles use a different grid.
+  if(!seoul)K.around(x,z);
   // Handrails can follow a path closer to the kerb than the main
   // building. Resolve each setback before choosing the search radius.
   const setbacks=(shapes,gap)=>shapes.map(shape=>typeof gap==='function'?gap(shape.pts):gap);
   const walls=setbacks(m.coll,clearance),paths=setbacks(m.plat??[],pathClearance);
   const radius=Math.max(50,...walls,...paths,typeof meshClearance==='function'?0:meshClearance??0);
   assert.ok(Number.isFinite(radius),'finite road search radius');
-  const exclusion=heroLandmarkExclusion(site,X,Z),roads=K.segsNear(x,z,m.r+radius);
+  const exclusion=heroLandmarkExclusion(site,X,Z),roads=seoul?.roads??K.segsNear(x,z,m.r+radius);
   assert.ok(roads.length);
   if(excludeYards)assert.ok(site.excludeYards&&exclusion.poly,'keep parking and lamps off the model');
   if(parkingCells){
@@ -59,8 +61,10 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       }
     }
   }
-  const kept=[],replaced=[],mapped=[];
-  for(const item of K.bldsNear(x,z,m.r+50)){
+  const adjacent=connection&&world.heroLandmarks.find(w=>w.id===connection);
+  const joined=connection&&heroLandmarkExclusion(adjacent,X,Z);
+  const kept=[],replaced=[],mapped=[],existing=[];
+  for(const item of seoul?.buildings??K.bldsNear(x,z,m.r+50)){
     const {P,x0,z0,x1,z1}=item;
     let cx=0,cz=0;
     for(let i=0;i<P.length;i+=2){cx+=P[i]*2/P.length;cz+=P[i+1]*2/P.length}
@@ -73,8 +77,12 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
         mapped.push(Array.from(saved,t=>Math.round(t*QUANT)/QUANT));
       }
     }
+    // A connected hall can already replace a footprint of its own.
+    // Its authored facade is checked at the joint in the site test.
+    else if(joined&&overlapsHeroLandmark(joined,cx,cz,P,x0,z0,x1,z1))existing.push(P);
     else kept.push(P);
   }
+  if(joined)assert.equal(existing.length,1,'expected a single replaced neighbouring hall');
   assert.deepEqual(replaced.sort((a,b)=>a-b),hidden);
   if(site.yardFootprints){
     assert.ok(site.excludeYards && exclusion.poly);
@@ -105,6 +113,10 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
         }
       }
       for(const P of kept)assert.ok(!heroLandmarkHitsBuilding({poly},P,P[0],P[1]),'overlap with retained building');
+      // Only the raised section can cross a traffic lane. Test the
+      // underside, the end points and both sides. The piers and all
+      // walking surfaces must still clear the kerb in plan.
+      if(overpass&&shapes===m.coll&&pts.every(([u,v])=>overpass(u,v,shapes[shape].low)))continue;
       for(const [a,b,c,d,width] of roads){
         assert.ok(!K.pip(a,b,poly),'road inside footprint');
         checkEdges(poly,gaps[shape],false,a,b,c,d,width);
@@ -171,11 +183,14 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       const vertices=Array.from({length:xyz.getCount()},(_,j)=>{
         const v=new Vector3(...xyz.getElement(j,[])).applyMatrix4(matrix);
         assert.ok(Math.hypot(v.x,v.z)<m.r,'model exceeds search radius');
-        return worldPoint(v.x,v.z);
+        const p=worldPoint(v.x,v.z);
+        if(overpass)p.above=overpass(v.x,v.z,v.y);
+        return p;
       });
       const count=indices?.length??vertices.length;
       for(let j=0;j<count;j+=3){
         const a=vertices[indices?.[j]??j],b=vertices[indices?.[j+1]??j+1],c=vertices[indices?.[j+2]??j+2];
+        if(a.above&&b.above&&c.above)continue;
         // Use the same map offsets as the walking surface when
         // a sloping verge can come closer to a road than a wall.
         const gap=typeof meshClearance==='function'?
@@ -359,11 +374,11 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     assert.ok(e.nearGroup.visible&&!e.farMesh.visible);
     assert.ok(Math.abs(e.y-dem-.24)<.01);
     check({wall,roof,floor,sight,nightAt,nightBelow,dayBelow});
-    // A fast terrain tile can be replaced while the player is on site.
+    // Only regional landmarks resample as fast tiles give way to full terrain.
     live=fallback;
     for(let i=0;i<=30;i++)manager.update(e);
     e.nearGroup.updateMatrixWorld(true);
-    assert.ok(Math.abs(e.y-live)<.01);
+    assert.ok(Math.abs(e.y-(seoul?dem+.24:live))<.01);
     check({wall,roof,floor,sight,nightAt,nightBelow,dayBelow});
     manager.update(away);
     detached();

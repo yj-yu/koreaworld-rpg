@@ -9,7 +9,7 @@
 // round the player, shields in front. They only bar the way. Then they queue along the bus, climb in, and it drives home.
 //   createRiotBus(ctx) -> { frame(dt, now, addOb), people, phase, run, near, dispose }     ctx: dispatch.open()'s, with lifeText, spec (wanted), hidden()
 //   phase  '' none | 'come' on its way | 'out' getting out and standing round | 'back' getting in | 'off' the bus is gone, whoever is left walks away
-import { createCrew } from './emergency-crew.js';
+import { clear, createCrew } from './emergency-crew.js';
 import { loadPerson, releaseCitizen, riotWear } from '../npc/citizen-double.js';
 import { busGate, createGate } from '../carjack/door-spot.js';
 import { casualties as CA } from '../life/casualties.js';
@@ -52,10 +52,21 @@ export function createRiotBus(c) {
   }
   const empty = () => { for (const q of bench.splice(0)) releaseCitizen(q); };
 
+  // 앞차가 지나가는 동안 새 우회로를 거듭 찾으면 차가 서 있어도 출동 쪽의 정차 시계가 멈춘다.
+  // 마지막 도로에서 앞문부터 현장까지 걸을 수 있을 때만 기존 도착 판정과 길가 주차를 기다린다.
+  function waitOnFoot(r) {
+    const { ag } = r, m = ag.motion, e = ag.edge, p = player();
+    if (phase !== 'come' || !hot || !p || r.look || r.stage || e !== r.plan.e || e.ys || e.ring || ag.cv || ag._who !== 0 || m[1] >= .1) return false;
+    // aim()은 18m 이상 이동했을 때만 갱신되므로 실제 사람도 같은 층, 보행 범위 안에 있어야 한다.
+    const within = q => { const d = hypot(m[4] - q.x, m[6] - q.z); return d >= r.o.min && d < r.walk && abs(m[5] - q.y) < 3; };
+    if (!within(r) || !within(p)) return false;
+    const from = r.place(SIDE * 1.95, busGate(ag).z), blocked = crew.env.test(m[5], .3, crew.env.cars(...from, 8));
+    return !blocked(...from) && clear(from, [p.x, p.z], blocked);
+  }
   function call(P) {
     const r = dispatch.call({ kind: 'policecoach', x: P.x, z: P.z, y: P.y, along: 13, min: 9, reach: 150, wide: 240, onStop: stopped, onEnd: ended });
     if (!r) { rest = RULE.retry; return; }
-    run = r; r.walk = 60; phase = 'come'; t = sent = far = 0; told = false; seat(count());
+    run = r; r.walk = 60; r.waitOnFoot = waitOnFoot; phase = 'come'; t = sent = far = 0; told = false; seat(count());
   }
   function stopped(r) {
     gate = busGate(r.ag); phase = 'out'; total = bench.length; last = r.ag; lastN = r.ag.spawnN; t = next = sent = far = 0; cx = NaN;

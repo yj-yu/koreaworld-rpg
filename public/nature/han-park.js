@@ -386,7 +386,9 @@ export function* build(s, env, out) {
   for (const [u, v] of [[0, 0], [2.5, 0], [-2.5, 0], [0, -1.5], [5, 0], [-5, 0], [7.5, -1], [-7.5, -1]].slice(0, TW[kind] ? 8 : 4)) {
     const along = kind > 1 && kind < 5 ? [v, u] : [u, v]; X = s.x + c * along[0] + q * along[1]; Z = s.z - q * along[0] + c * along[1];
     let lo = 1e9, hi = -1e9; for (let i = 0; i < 5; i++) { const y = env.H(X + (i % 4 ? 0 : i ? -rad : rad), Z + (i === 1 ? rad : i === 3 ? -rad : 0)); lo = min(lo, y); hi = max(hi, y); }
-    if (hi - lo < lim * max(1, rad) && env.free(X, Z, kind > 4 ? rad : .35)) { ok = true; break; } yield;
+    // A metre-wide bank can cut through dry cover on the coarser grid.
+    // Check all five footings against the actual Han water level.
+    if (lo > 3.55 && hi - lo < lim * max(1, rad) && env.free(X, Z, kind > 4 ? rad : .35)) { ok = true; break; } yield;
   }
   if (!ok) return;
   yield;

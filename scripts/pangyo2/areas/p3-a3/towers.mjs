@@ -39,7 +39,7 @@ function tower(a, { n, y, line }) {
     roof(a, ring, top, WALL, { joint: [joint] });
     const [p, q] = k ? [line[1], line[2]] : [line[0], line[1]];
     solar(a, along(p, q, k ? .45 : .12, 3), along(p, q, k ? .88 : .55, 3), top + .2, { rows: 2, pitch: 3 });
-    a.mass(ring, y - 3, top + 1.2, 0xd6d2ca, { wall: 1 });
+    a.mass(ring, y - 3, top + 1.2, 0xd6d2ca, { wall: 1, roof: top });
   });
   // Lift and stair head at the elbow, under a pale frame.
   const c = strip(along(line[1], line[0], .16), along(line[1], line[2], .16), 6.4); box(a, c, top, top + 4.2, 0xc9c5bc, 0x9b9a95);

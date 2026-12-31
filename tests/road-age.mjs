@@ -16,6 +16,18 @@ for (const name of ['roadAge', 'pavers', 'paintLoss']) assert.ok(part.color_frag
 assert.match(part.color_fragment, /if\(uRoadAge>\.5\)\{[^}]*jl=/);
 // Phones and Low draw the same road without the detail reads for the closest metres.
 const reads = part.common.match(/RoadAge roadAge\([\s\S]*?\n\}/)[0];
+// At Seorae the shell is wider than the two lanes. Use the actual
+// bounds from the road material, so the periodic wear stops at the edge.
+{
+  const bounds=part.color_fragment.match(/age=roadAge\(vec2\(ribbonX,al\),uvDx,uvDy,-hw\+([.\d]+),hw-([.\d]+),/);
+  assert.ok(bounds);
+  assert.match(reads, /if\(coarse<1\.2&&p\.x>=x0&&p\.x<=x1\)\{\s*float track=/);
+  const inside=x=>x>=-4.2+Number(bounds[1]) && x<=4.2-Number(bounds[2]);
+  for (const side of [-1,1]) {
+    assert.ok(inside(side*.82) && inside(side*(3.7-.82)));
+    assert.ok(!inside(side*(3.7+.82)) && !inside(side*(7.4-.82)));
+  }
+}
 assert.ok(reads.indexOf('uTrace<.5') > 0 && reads.indexOf('uTrace<.5') < reads.indexOf('turn'), 'extra reads wait for uTrace');
 assert.match(part.common, /if\(uTrace>\.5\)w=surfaceRead/);
 assert.match(part.color_fragment, /if\(uRoadAge\*uTrace>\.5&&stRoad>\.5&&rdFw<\.014\)/);

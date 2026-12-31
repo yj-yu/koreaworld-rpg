@@ -8,8 +8,8 @@ import { add, mix, TAU } from '../traffic-ext/bike-kit.js';
 const { sin, cos, PI, abs } = Math;
 export const rim = FIT.north.R, axle = FIT.north.front;
 const iron = 0x4c5156, chrome = 0xc6c9c5, black = 0x202127, brass = 0xae8050;
-// 0 and 2: high crossbar. 1 and 3: low swept tube. 1 carries canvas panniers, 2 a cloth parcel on the rack instead of a basket bag.
-const FRAME = [0x26544e, 0x19867f, 0x263243, 0x42483d], BAG = [0x3f4d58, 0x695040, 0, 0x695040];
+// 0 and 2: high crossbar. 1 and 3: low swept tube. 1 carries canvas panniers, 2 a cloth parcel on the rack instead of a basket bag. 3 carries produce.
+const FRAME = [0x26544e, 0x19867f, 0x263243, 0x42483d], BAG = [0x3f4d58, 0x695040, 0];
 const at = (i, p) => [i * p[0], p[1], p[2]];
 const RACK = [.776, -.805, -.306], GUARDS = [[FIT.north.rear, .10 * PI, 1.12 * PI], [FIT.north.front, .24 * PI, 1.04 * PI]];
 // Flared open basket: x and z from -1 to 1, t from the floor to the rim.
@@ -21,9 +21,65 @@ const PARCEL = [[.788, .130, .180, -.556], [.815, .168, .206, -.556], [.880, .18
 const PANNIER = [[.462, .050, .122, -.610], [.490, .076, .150, -.610], [.712, .084, .168, -.607], [.785, .070, .152, -.607], [.804, .040, .124, -.607]];
 const FLAP = [[.660, .0885, .172, -.607], [.722, .0885, .173, -.607], [.790, .076, .162, -.607], [.812, .044, .132, -.607]];
 
+// Two heads of napa cabbage in the wire basket, a tied sack on the carrier.
+// Fold the leaves back over the pale centre. The two heights and lean angles keep the heads distinct from a distance.
+function produce(grid, quad, level) {
+  const fine = level === 2, near = level > 0, n = fine ? 8 : 6;
+  const ring = sample => Array.from({ length: n }, (_, j) => sample(TAU * j / n, j));
+  function seal(loop, color, flip = false) {
+    const p = flip ? loop.slice().reverse() : loop;
+    for (let i = 1; i + 2 < n; i += 2) quad(color, p[0], p[i], p[i + 1], p[i + 2]);
+  }
+  for (const side of [-1, 1]) {
+    const head = (t, r, a) => [
+      side * (.066 + .038 * t) + r * cos(a),
+      .732 + (side < 0 ? .366 : .327) * t,
+      .582 + side * (.028 * t - .008) + r * sin(a) * 1.26
+    ];
+    const rows = near ? [[0, .031], [.47, .071], [.86, .065], [.98, .044], [1, .013]] : [[0, .044], [.58, .074], [.92, .068], [1, .017]];
+    const shades = near ? [0xc0cf80, 0x659032, 0xa5bc4a, 0xd9d861] : [0xa9b966, 0x6c972e, 0xb9ca55];
+    const core = grid(i => shades[i],
+      rows.map(([t, r]) => ring(a => head(t, r, a))), { closed: true });
+    seal(core[0], 0xc2c587);
+    seal(core.at(-1), 0xf1e888, true);
+    if (!near) continue;
+    const u = fine ? [-1, -.56, -.10, .10, .56, 1] : [-1, -.15, .15, 1];
+    const blades = fine ? [[.12, .052, .53], [.48, .076, .90], [.73, .082, .84], [.93, .085, .76], [1, .053, .64]] : [[.13, .050, .5], [.65, .086, .95], [.995, .062, .68]];
+    for (let j = 0; j < 5; j++) {
+      const a = j * TAU / 5 + side * .4;
+      const leaf = blades.map(([t, r, w]) => u.map(v => {
+        const wave = sin(9 * v + j * 7);
+        const tip = t * t * t * (.041 * sin(2 * j) + .013 * wave - .069 * v * v);
+        return head(t + tip, r * (1 + .096 * wave * t + .067 * t * cos(j)), a + w * v + t * .21);
+      }));
+      grid((i, k) => k === (u.length / 2 - 1) ? (i > 1 ? 0x9aba4b : 0xe4e0aa) :
+        i ? [0x558536, 0x7da441, 0x96b43e][(j + i + k) % 3] : 0x9cb84e, leaf);
+    }
+  }
+  // The two bands indent the load and wrap under the rails. Gather the loose end behind the wheel.
+  const cord = 0x494d43, gold = 0xceb35a, weave = 0xdabd63;
+  const rows = near ? [
+    [.371, .091], [.40, .127], [.457, .139], [.464, .132, cord], [.479, .132], [.555, .147], [.681, .142], [.696, .132, cord], [.711, .132], [.722, .141], [.766, .114],
+    [.812, .039, cord], [.827, .031], [.85, .047], [.864, .065]
+  ] : [[.371, .105], [.46, .142], [.70, .142], [.77, .120], [.83, .035], [.862, .058]];
+  // Six-sided rings miss the vertical axis. Preserve the same height and contact with the rack.
+  const height = n === 6 ? 2 / Math.sqrt(3) : 1;
+  const bundle = rows.map(([d, w, color], i) => ring((a, k) => {
+    const tail = d > .80, pleat = tail && k % 2 ? .56 : 1;
+    if (tail) a += (d - .80) * 10;
+    const half = tail ? w * pleat : Math.min(.127, w * .94);
+    const h = .908 + half * sin(a) * (tail ? 1 : height);
+    const strap = color === cord || rows[i - 1]?.[2] === cord;
+    return [cos(a) * w * pleat, h < .8 && strap ? .768 : Math.max(.781, h), -d + (tail ? .013 * sin(3 * a) : 0)];
+  }));
+  grid((i, j) => rows[i][2] || (i > 11 && j % 2 ? 0xb99143 : j % 3 ? gold : weave), bundle, { closed: true });
+  seal(bundle[0], weave);
+  seal(bundle.at(-1), 0xa68b46, true);
+}
+
 function full(style) {
   const coat = FRAME[style], step = style % 2 > 0;
-  return ({ tube, lathe, pod, box, grid, coil, seg, cap, F, fine, both, T, saddle, grip, glow }) => {
+  return ({ tube, lathe, pod, box, grid, quad, coil, seg, cap, F, fine, both, T, saddle, grip, glow }) => {
     const [cy, cz] = F.crank, S = F.saddle, G = F.grip, H = F.hub, head = [.945, .333], low = [.722, .403], seat = [.806, -.152];
     const line = (c, pts, r, n = 5, o) => tube(c, pts, r, { n: fine ? n : Math.min(n, 5), caps: false, ...o });
     // Lugged steel frame: sleeves at the joints, not smooth welds.
@@ -88,7 +144,7 @@ function full(style) {
     line(iron, [[.066, ry, r1], [.080, ry, r1 - .05], [.080, ry, r0 + .04], [.050, ry, r0], [-.050, ry, r0], [-.080, ry, r0 + .04], [-.080, ry, r1 - .05], [-.066, ry, r1]], .0075, 8, { k: 2, caps: true });
     for (let i = 0; i < slats; i++) { const z = r1 - .030 - i * (r1 - r0 - .06) / (slats - 1); line(iron, [[-.080, ry, z], [.080, ry, z]], .0055, 6); }
     both(i => { line(iron, [[i * .068, H + .012, F.rear], [i * .080, ry, r0 + .12]], .0060, 6); line(iron, [[i * .068, H + .016, F.rear + .008], [i * .080, ry, r1 - .10]], .0060, 6); line(iron, [[i * .066, ry, r1], [i * .018, .770, -.168]], .0060, 6); });
-    if (style !== 2) line(chrome, [[-.045, ry + .010, r0 + .06], [-.045, ry + .026, r1 - .05], [.045, ry + .026, r1 - .05], [.045, ry + .010, r0 + .06]], .0042, 6, { k: fine ? 2 : 1, caps: true });
+    if (style < 2) line(chrome, [[-.045, ry + .010, r0 + .06], [-.045, ry + .026, r1 - .05], [.045, ry + .026, r1 - .05], [.045, ry + .010, r0 + .06]], .0042, 6, { k: fine ? 2 : 1, caps: true });
     // Double leg stand folded under the back hub, dynamo on the fork.
     both(i => line(iron, [[i * .070, H - .004, F.rear], [i * .082, H - .070, F.rear - .140], [i * .078, H - .118, F.rear - .235]], .0065, 7, { k: 2, caps: true }));
     line(iron, [[-.078, H - .118, F.rear - .235], [.078, H - .118, F.rear - .235]], .0065, 7, { caps: true });
@@ -112,7 +168,8 @@ function full(style) {
     line(iron, [[0, ry, r0], [0, .756, r0 - .008]], .007, 6);
     // Loads.
     const sack = (c, x, rows) => { const P = bag(x, rows, fine ? 12 : 10); grid(c, P, { closed: true }); cap(typeof c === 'function' ? c(0) : c, P[0], false); cap(typeof c === 'function' ? c(9) : c, P.at(-1), true); };
-    if (style !== 2) {
+    if (style === 3) produce(grid, quad, fine ? 2 : 1);
+    else if (style !== 2) {
       sack(BAG[style], 0, LINER);
       line(black, [[-.070, .905, .580], [-.056, .972, .580], [.056, .972, .580], [.070, .905, .580]], .0050, 6, { k: 3 });
     } else {
@@ -153,7 +210,8 @@ function outline(style) {
     for (let i = 0; i < 4; i++) for (const t of [0, .25, .5, .75]) bar(iron, mix(c[0][i], c[0][(i + 1) % 4], t), mix(c[1][i], c[1][(i + 1) % 4], t), .0035);
     quad(iron, ...c[0]);
     const sack = (color, x, rows) => { const P = bag(x, rows, 8); grid(color, P, { closed: true }); quad(color, P.at(-1)[1], P.at(-1)[3], P.at(-1)[5], P.at(-1)[7]); };
-    if (style !== 2) sack(BAG[style], 0, [LINER[0], LINER[2], LINER[4]]); else sack(0xb19b72, 0, [PARCEL[0], PARCEL[2], PARCEL[4]]);
+    if (style === 3) produce(grid, quad, 0);
+    else if (style !== 2) sack(BAG[style], 0, [LINER[0], LINER[2], LINER[4]]); else sack(0xb19b72, 0, [PARCEL[0], PARCEL[2], PARCEL[4]]);
     if (style === 1) both(i => { sack(0x55584a, i * .166, [PANNIER[0], PANNIER[1], PANNIER[2]]); sack(0x78624c, i * .166, [FLAP[0], FLAP[2], FLAP[3]]); });
   };
 }

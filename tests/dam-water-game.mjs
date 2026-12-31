@@ -39,6 +39,22 @@ const wins = WATER_SITES.map((site, index) => {
 });
 assert.ok(!wins[0].some(route => wins.every(routes => routes.includes(route))));
 
+// Keep every winning history from the four published boards, including
+// players who have already earned the stamp and replay after an update.
+assert.deepEqual(wins.slice(0, 4), [
+  ['0010', '0011', '0110', '1100', '1110'], ['1001', '1010'], ['0110'], ['1010'],
+]);
+assert.equal(new Set(wins.map(paths => paths.join(','))).size, WATER_SITES.length);
+for (const [i, paths] of wins.entries()) {
+  const choices = [...paths[0]].map(Number);
+  const old = simulate(i, []);
+  old.options[0].village = 100;
+  for (let n = 0; n < ROUNDS; n++) {
+    const [a, b] = simulate(i, choices.slice(0, n)).options;
+    assert(a.village > b.village && a.garden < b.garden && a.village <= 4);
+  }
+}
+
 // A failed attempt can be retried from the same initial observation.
 assert.equal(simulate(0, [1, 0]).level, 0);
 assert.equal(simulate(1, [0]).level, 10);

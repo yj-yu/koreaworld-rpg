@@ -12,7 +12,7 @@ export function build(a) {
   a.walls(base, e => { const m = e.p(e.len / 2, 0), g = a.ground(m[0] + a.X, m[2] + a.Z) - 5; shopfront(a, e, { low: g, top: DECK + 1.2, bay: 4.4, head: .9, wall: WHITE, lit: .45 }); });
   a.slab(big, DECK + 1.2, WHITE, { down: true });
   a.walls(big, e => blades(a, e, { y0: DECK + 1.2, floors: 8, h: H - .15 }));
-  crown(a, big, top, { rings: 9, step: 3 }); solid(a, big, top + 1.2, 0xaab3b8, DECK + 1.2); a.mass(base, low3(base), DECK + 1.2, 0x8d9698, { box: false });
+  crown(a, big, top, { rings: 9, step: 3 }); solid(a, big, top + 1.2, 0xaab3b8, DECK + 1.2, top - .1); a.mass(base, low3(base), DECK + 1.2, 0x8d9698, { box: false });
   // Lower roof behind the large block.
   const back = box(W, 62, 128, 107, 120); a.walls(back, (e, i) => i !== 0 && blades(a, e, { y0: DECK - 8, floors: 8, bay: 4.4 })); crownless(a, back, DECK - 8 + 8 * H); solid(a, back, DECK - 8 + 8 * H, 0xaab3b8);
 
@@ -25,7 +25,7 @@ export function build(a) {
 
   front(a, W(60, 5.5), W(140, 5.5), 75.4, { doors: 4, mid: 1.4 }); front(a, W(44, 107), W(44, 11), DECK, { doors: 2 }); front(a, W(204, 86), W(150, 58), DECK, { doors: 1, mid: 3.4 });
   a.walls(small, e => { const m = e.p(e.len / 2, 0), g = a.ground(m[0] + a.X, m[2] + a.Z) - 4; shopfront(a, e, { low: g, top: DECK, o: -1.7, bay: 4, wall: WHITE, lit: .4 }); terraces(a, e, { y0: DECK, floors: 6 }); });
-  crown(a, small, low, { rings: 4, solar: false }); solid(a, offset(small, -1.6), low + 1.2, 0x9a9c9b);
+  crown(a, small, low, { rings: 4, solar: false }); solid(a, offset(small, -1.6), low + 1.2, 0x9a9c9b, undefined, low - .1);
   ascent(a, W(120, 1.6), W(102, 5.6), 75.4); climb(a, W(72, 9), W(86, 11.6), 75.4, DECK, 3);
 
   // Footbridges. Their columns stay out of the stream and the carriageway.

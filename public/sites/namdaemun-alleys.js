@@ -17,7 +17,7 @@ export function create(kit) {
       const N = g.npc?.(); if (!N) return false;
       if (!list || N.guestOnly || g.home?.room) { if (mine && N.guests === mine) N.guests = []; mine = null; return false; }
       if (N.guests?.length && N.guests !== mine) return false;
-      const more = globalThis.__game?.streamer?.collider?.outdoorVisitors; if (!mine || mine.from !== list || mine.n !== list.length || mine.more !== more) { mine = [...list, ...(more || [])]; mine.more = more; mine.from = list; mine.n = list.length; }
+      const more = globalThis.__game?.streamer?.collider?.outdoorVisitors; if (!mine || mine.from !== list || mine.n !== list.length || mine.length !== list.length + (more?.length || 0) || more?.some((q, i) => q !== mine[list.length + i])) { mine = [...list, ...(more || [])]; mine.from = list; mine.n = list.length; }
       N.guests = mine; return true;
     },
   };

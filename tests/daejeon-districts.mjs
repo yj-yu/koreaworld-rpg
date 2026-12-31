@@ -25,6 +25,7 @@ const inside = ([x, z], R) => { let hit = false; for (let i = 0, j = R.length - 
 const around = heroes.filter(h => h.exclusionPoly && Math.abs(h.lat - 36.37) < .2 && Math.abs(h.lon - 127.36) < .2 && !h.id.startsWith('daejeon-district-'));
 for (const { hero } of buildings) for (const o of around) if (o.id !== hero.id) assert.ok(!inside([hero.lat, hero.lon], o.exclusionPoly) || !inside([o.lat, o.lon], hero.exclusionPoly), `${hero.id} and ${o.id}`);
 
+await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 let total = 0;
 for (const { hero, meta: m } of districts) {

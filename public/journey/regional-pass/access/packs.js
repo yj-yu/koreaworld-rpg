@@ -72,7 +72,8 @@ export async function journeyRows(route, signal, load = read) {
   signal?.throwIfAborted();
   const index = await load(new URL('./journeys/index.json', import.meta.url), signal);
   signal?.throwIfAborted();
-  const ids = index?.routes?.[route.id];
+  // Expedition stops reuse districts from the source journeys and peak records.
+  const ids = route.summitDistricts ?? index?.routes?.[route.id];
   if (index?.version !== 1 || !index.parts || !Array.isArray(ids) ||
       ids.length !== route.stops.length) throw Error('Unknown journey facilities');
   const pending = new Map(), areas = new Map();

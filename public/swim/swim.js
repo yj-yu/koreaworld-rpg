@@ -113,6 +113,13 @@ export function createSwim({ G, toast, THREE }) {
     const g = hAt(x, z), h = hanAt(x, z);
     // 한강: 강둑(지형이 수면 위로 올라온 곳)만 빼고 깊은 물
     if (h && (h[0] < 1 || h[3] < SHORE && coverAt(x, z) === 3)) { const S = G.hanRiver.waterY ?? 3.55; return { S, deep: g < S - .1, f: [h[1] * HAN_FLOW, h[2] * HAN_FLOW], han: true }; }
+    // Keep the existing current where the main channel already reaches.
+    // The old 10 m cover still marks parts of the dry bank as water.
+    // Stop here so it cannot start a swim above the sheltered channel.
+    if (G.hanRiver?.inletAt?.(x, z)) {
+      const S = G.hanRiver.waterY ?? 3.55;
+      return g < S ? { S, deep: g < S - .1, f: null, han: true } : null;
+    }
     let S = -Infinity, hit = null;
     if (meshes.length) {
       // 물 메시는 한쪽 면만 있어 감김 방향에 따라 위에서 쏜 광선이 뒷면이면 안 맞는다: 아래에서도 쏜다

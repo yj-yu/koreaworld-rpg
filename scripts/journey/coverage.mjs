@@ -47,11 +47,25 @@ export function sources(base) {
     JSON.parse(read('public/journey/tour-data.js').split('export const ROUTES = ')[1].trim().replace(/;$/, '')),
     literal('photo-tour', 'PHOTO_MASKS')
   )] : [];
+  // A baseline before walk photos has no file. Read each generated
+  // JSON row from the selected revision without running historical JS.
+  const walkSource = read('public/journey/walk-photo-data.js');
+  const walks = [];
+  if (walkSource !== null) {
+    for (const line of walkSource.split(/\r?\n/)) {
+      const row = line.trim().replace(/^yield /, '');
+      if (!row.startsWith('[')) continue;
+      const fields = JSON.parse(row.replace(/[,;]$/, ''));
+      if (!Array.isArray(fields) || fields.length !== 6) throw Error('Invalid walk photo row');
+      walks.push(fields);
+    }
+    if (!walks.length) throw Error('Missing walk photo rows');
+  }
   return {
     tours,
     cities: literal('city', 'CITY_DATA').cities,
     photos: literal('photo', 'PHOTO_DATA').cities,
-    extra: literal('photo', 'regionalPhotoRows'),
+    extra: [...literal('photo', 'regionalPhotoRows'), ...walks],
     views: literal('view', 'VIEW_DATA').views,
     stations: literal('rail', 'RAIL_DATA').stations,
     markets: literal('market', 'MARKET_DATA').markets,

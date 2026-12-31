@@ -89,7 +89,7 @@ function yardFootprints(site){
 // An elevated passage can extend beyond the plot without extending the
 // terrain correction or removing neighbours below it.
 export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,walls,radius,meshRadius=radius,notes,
-  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards,viewColl,viewWalls,
+  gu='인천 연수구',seoul=false,dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards,viewColl,viewWalls,
   preserveYardRows,preserveRelief,groundsByOutline,excludeUnderstory}){
   const glb='models/heroes/'+id+'.glb';
   // Keep other sites' numeric literals (including -0 and trailing .0) intact.
@@ -109,14 +109,14 @@ export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,wal
   catalog.farShapes[id]=far;
   catalog.skyline.walls[id]=walls;
   const site={id,name,gu,lat,lon,h:top,exclusionRadius:radius,
-    exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),kr:1,est:1,...(excludeYards?{excludeYards:true}:{})};
+    exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),...(seoul?{}:{kr:1}),est:1,...(excludeYards?{excludeYards:true}:{})};
   if(preserveRelief)site.preserveRelief=true;
   if(groundsByOutline)site.groundsByOutline=true;
   if(excludeUnderstory)site.excludeUnderstory=true;
   if(preserveYardRows)site.yardFootprints=yardFootprints(site);
   put(world.heroLandmarks,site);
   world.landmarkDemY[id]=dem;
-  const label='지방 랜드마크 '+name;
+  const label=seoul?name+' 광장':'지방 랜드마크 '+name;
   // A paved forecourt can be well away from the building centre. Use
   // world offsets here, as for the entrance terrain sample.
   const treeCentre=ll(x+treeOffset[0],z+treeOffset[1]);

@@ -26,7 +26,24 @@ export function setHanRiverData(d) {
 // How far (m) the river mesh runs on under the land at one spine station, left (0) or right (1) bank. The shader fades the last 15 m of 80.
 // Behind the National Assembly (left bank, stations 17 and 18) dry ground lies lower than the river's one flat level and would flood.
 export const shoreReach = (i, side) => !side && (i === 17 || i === 18) ? 0 : 80;
-export const H = { shoreReach, get HAN_BRIDGES() { return HAN_BRIDGES; }, get HAN_RIVER_SPINE() { return HAN_RIVER_SPINE; },
+// Extra south bank between sections 29 and 30. The terrain sets the
+// visible shore. Keep the river fade inland even at low graphics settings.
+const SEORAE_REACH = [[765, 6683], [1020, 6688], [1170, 6604], [1365, 6404]];
+
+// The extra reach belongs to the sheltered side channel. The swim
+// system checks depth against the terrain and ignores walkers on decks.
+export function inSeorae(x, z) {
+  if (x < 742 || x > 1360 || z < 6310 || z > 6652 || z <= 6870 - .49 * x) return false;
+  // The west end of the box lies fully inside the original mesh or
+  // north of the first two points. Follow the tapered southeast shore.
+  for (let i = 2; i < SEORAE_REACH.length; i++) {
+    const [a, b] = SEORAE_REACH[i - 1], [c, d] = SEORAE_REACH[i];
+    if (x <= c) return z <= b + (d - b) * (x - a) / (c - a);
+  }
+  return false;
+}
+
+export const H = { shoreReach, SEORAE_REACH, inSeorae, get HAN_BRIDGES() { return HAN_BRIDGES; }, get HAN_RIVER_SPINE() { return HAN_RIVER_SPINE; },
   get railSpans() { return railSpans; }, get hangang() { return hangang; }, get _hanWater() { return _hanWater; } };
 
 // 반포 달빛무지개분수 가동: 3월 15일 ~ 10월 31일, 12:00, 19:30, 20:00, 20:30, 21:00부터 20분씩 (6 ~ 9월은 21:30 추가), 비나 눈이 오면 쉰다

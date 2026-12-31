@@ -69,6 +69,7 @@ export function installDetail({budget,origin}) {
       if (walkers) {
         if (!ok || t.walk!==a._walk) {
           if (t.pass) t.pass.over=true;
+          t.behind=null;
           t.nextPass=t.epoch ? clock+.35 : 0;
           if (a._walk) walkers.set(a._walk,a);
           t.walk=a._walk;
@@ -380,29 +381,60 @@ export function installDetail({budget,origin}) {
       Number.isFinite(a.yaw) && !risk(a);
   }
   const effort=w=>1-w.scale+Math.abs(w.lean)*.6;
+  // A faster walker sees the person ahead, not the other way round.
+  // Look for an actual sidestep from behind, then for a closing gap.
+  // Keep no extra references to either walker or the street's linked list.
+  function overtaking(t,u,bx,bz,x,z) {
+    const gap=x*bx+z*bz,side=x*bz-z*bx;
+    if (gap>.5 && gap<1.7 && Math.abs(t.walk.lean)>.12) {
+      t.behind=u.id;
+      t.approach=clock;
+    }
+    if (t.behind!==u.id || clock-t.approach>1.5 || !(gap>0 && Math.abs(side)>.58 && Math.abs(side)<1.06)) return;
+    const pace=u.vx*bx+u.vz*bz,closing=t.vx*bx+t.vz*bz-pace;
+    if (pace>.58 && closing>.4 && closing<1.6 && gap<closing*.32) return Math.sign(side);
+  }
+  // Feet can finish a sidestep in one tick. Give the head time to
+  // settle. Multiple views in a tick get the same turn.
+  function glanceTurn(t,wanted) {
+    const limit=1.7*(clock-t.turnAt);
+    t.turnAt=clock;
+    t.turn+=Math.max(-limit,Math.min(limit,wanted-t.turn));
+    return t.turn;
+  }
   function acknowledge(a,viewer,owner,head,posture,smile) {
     const t=history.get(a),w=a._walk;
     if (!t || !t.pass && !w?.by) return;
     let pass=t.pass;
     if (!pass) {
-      if (w.by.by!==w || w.by.tick!==w.tick || t.nextPass>clock || !ready(a,t,viewer,owner)) return;
+      if (w.by.by && w.by.by!==w || w.by.tick!==w.tick || t.nextPass>clock || !ready(a,t,viewer,owner)) return;
       const b=walkers.get(w.by),u=b && history.get(b),q=b?._walk;
       if (b===a || !u || u.pass || u.nextPass>clock || !ready(b,u,viewer,owner) ||
           t.id===u.id || w.by!==q) return;
       const x=b.x-a.x,z=b.z-a.z,d2=x*x+z*z;
       const ax=w.intentX??w.headingX,az=w.intentZ??w.headingZ;
       const bx=q.intentX??q.headingX,bz=q.intentZ??q.headingZ;
-      if (!(d2>.75 && d2<10 && Math.abs(a.y-b.y)<.65 &&
-            ax*x+az*z>.15 && bx*x+bz*z<-.15 && ax*bx+az*bz<.25)) return;
-      // A clear crossing or an oncoming walker, never just a queue.
-      const diff=effort(w)-effort(q);
-      if (!(Math.max(effort(w),effort(q))>.025)) return;
-      const first=diff>.04 || Math.abs(diff)<=.04 && t.id<u.id ? a : b;
       const seed=(Math.imul(a.hs0^b.hs0,2654435761)>>>0)/4294967296;
-      const closing=(t.vx-u.vx)*x+(t.vz-u.vz)*z;
-      const duration=closing>.2 ? Math.max(.70,Math.min(1.1,d2/closing)) : 1;
-      t.pass=u.pass=pass={first:first._walk,second:first===a?q:w,owner,start:clock,seed,duration,
-        nod:Math.abs(diff)>.15 || seed<.3};
+      if (w.by.by!==w) {
+        if (!(ax*bx+az*bz>.94 && Math.abs(a.y-b.y)<.35)) return;
+        const side=overtaking(t,u,bx,bz,x,z);
+        if (!side) return;
+        t.pass=u.pass=pass={first:w,second:q,owner,start:clock,seed,side};
+      } else {
+        if (!(d2>.75 && d2<10 && Math.abs(a.y-b.y)<.65 &&
+              ax*x+az*z>.15 && bx*x+bz*z<-.15 && ax*bx+az*bz<.25)) return;
+        // A clear crossing or an oncoming walker, never just a queue.
+        const diff=effort(w)-effort(q);
+        if (!(Math.max(effort(w),effort(q))>.025)) return;
+        const first=diff>.04 || Math.abs(diff)<=.04 && t.id<u.id ? a : b;
+        const closing=(t.vx-u.vx)*x+(t.vz-u.vz)*z;
+        const duration=closing>.2 ? Math.max(.70,Math.min(1.1,d2/closing)) : 1;
+        t.pass=u.pass=pass={first:first._walk,second:first===a?q:w,owner,start:clock,seed,duration,
+          nod:Math.abs(diff)>.15 || seed<.3};
+      }
+      t.turn=u.turn=0;
+      t.turnAt=u.turnAt=clock;
+      t.behind=u.behind=null;
       t.nextPass=u.nextPass=clock+5+seed*4;
     }
     if (pass.over) return;
@@ -416,17 +448,43 @@ export function installDetail({budget,origin}) {
     // The first walker's face can be turned away or absent from
     // the view. Never answer before there was a glance to see.
     if (!first && pass.seen==null) return;
+    if (pass.side) {
+      const p=pass.first,q=pass.second;
+      // Walk records still hold the positions before the step. Both
+      // people see the same gap from the new positions in this frame.
+      const x=first ? b.x-a.x : a.x-b.x,z=first ? b.z-a.z : a.z-b.z;
+      const gap=x*q.intentX+z*q.intentZ,side=x*q.intentZ-z*q.intentX;
+      if (p.tick!==q.tick || p.by && p.by!==q || q.by && q.by!==p || Math.abs(a.y-b.y)>.4 ||
+          !(p.intentX*q.intentX+p.intentZ*q.intentZ>.84 && side*pass.side>.4 && side*pass.side<1.22)) {
+        pass.over=true;
+        return;
+      }
+      // Wait until the passer comes abreast. Never answer someone who
+      // stopped behind, or look back over a shoulder to follow them.
+      if (!first && pass.reply==null) {
+        if (gap>0 || age>.61 || age-pass.seen<.1) return;
+        pass.reply=age;
+      }
+      const glance=first ? pulse(age,0,.5+.1*seed)*smooth((gap+.34)/.29) :
+        pulse(age,pass.reply,.46+.12*seed)*smooth((.05-gap)/.12);
+      // Keep an existing expression and yield to the walker's own gaze.
+      const weight=glance*smooth((.36-Math.abs(head))/.19)*smooth((.5-Math.abs(smile))/.2);
+      if (!weight && !t.turn) return;
+      if (first && weight>.03) pass.seen??=age;
+      const angle=pass.side*(first ? .18+.05*seed : -.17+.04*seed);
+      return [head+glanceTurn(t,(angle-head)*weight),posture,smile];
+    }
     const beat=first ? 0 : Math.max(.14+seed*.13,pass.seen+.11);
     const x=b.x-a.x,z=b.z-a.z,forward=x*Math.sin(a.yaw)+z*Math.cos(a.yaw);
     const ahead=smooth((forward+.1)/.8);
     const look=pulse(age,beat,duration*.87)*ahead;
     if (!first && age<beat+.06 && effort(pass.first)>effort(w)+.12) pass.nod=true;
     const nod=pass.nod && !first ? pulse(age,beat+.06,.52)*ahead : 0;
-    if (!(look || nod) || Math.abs(head)>.75 || Math.abs(smile)>.55) return;
+    if (!(look || nod || t.turn) || Math.abs(head)>.75 || Math.abs(smile)>.55) return;
     if (first && look>.025) pass.seen??=age;
     const delta=Math.atan2(x,z)-a.yaw;
     const angle=Math.max(-.76,Math.min(.76,Math.atan2(Math.sin(delta),Math.cos(delta))));
-    const yaw=head+(angle-head)*look*(first ? .46 : .42);
+    const yaw=head+glanceTurn(t,(angle-head)*look*(first ? .46 : .42));
     const lean=posture<.5?-posture*.14:(posture-.5)*.44;
     const tilt=lean+nod*(.043+.022*seed);
     const q=!nod?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);

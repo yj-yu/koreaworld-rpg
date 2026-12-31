@@ -11,9 +11,11 @@
 //   docks, planters, the name wall, the board and its place.
 import { hash, tint, mix } from './kit.js';
 import { boat } from './marina-boats.js';
+import { BRIDGES, WY, crossing } from './banpo-far.js';
+export { BRIDGES, WY };
 export const id = 'banpo', R = 210, FINE = 65;
 const { sin, cos, PI, atan2, hypot, min, max, round, abs, floor } = Math;
-export const WY = 3.55, DECK = WY + .85, DOCK = WY + .5;
+export const DECK = WY + .85, DOCK = WY + .5;
 const STONE = [.66, .64, .6], KERB = [.27, .28, .29], WOOD = [.52, .42, .32], PALE = [.74, .7, .62], ZINC = [.63, .65, .66], IRON = [.2, .21, .23], WHITE = [.86, .86, .84], FLOAT = [.24, .26, .28], PLANK = [.5, .47, .42], SHRUB = [.2, .3, .15], NAVY = [.1, .15, .27];
 
 export const DISC = { x: 1655.13, z: 6075.72, r: 12.4, h: .3 };
@@ -28,20 +30,38 @@ export const TRIS = [
 // docks: spine and fingers [x0, z0, x1, z1, width]; boats: stern x, z, bow x, z, beam, kind. The free berth at the west end is the tour yacht's (../sights/banpo.js)
 export const DOCKS = [[1455.6, 6079.6, 1421.2, 6071.9, 3.4], [1454.6, 6080.5, 1453.2, 6087.4, 2], [1444.4, 6078.7, 1442.8, 6086.4, 2], [1436, 6077, 1435.3, 6085.6, 1.9], [1429.8, 6075.6, 1428, 6083.8, 2.2], [1446.6, 6074, 1447.4, 6066.8, 2], [1436.6, 6072, 1436.6, 6064.4, 2.2], [1430, 6071, 1431, 6063.3, 2.4]];
 const MOOR = [[1449, 6080.9, 1447.4, 6090.6, 3.3, 'm'], [1440.6, 6079, 1439, 6089.4, 3.4, 'm'], [1432.7, 6077.3, 1431.3, 6086.7, 3, 's'], [1441.8, 6071.6, 1442.8, 6061.2, 3.6, 'm'], [1451.4, 6073.7, 1452.6, 6065.6, 2.6, 'o']];
-export const BRIDGES = [[1244.9, 6404.3, 1269.5, 6431.3, '서래1교'], [1001.7, 6593.4, 1016.2, 6628.3, '서래2교'], [794.9, 6602.3, 780.8, 6643, '서래3교']];
+// Estimated broadleaf groups by the landings in photos 06O02704 and
+// 06O02707. Position in metres and height, east to west like BRIDGES.
+const SHADE = [
+  [[1237, 6405, 8.2], [1226, 6413, 7.6], [1263, 6440, 9.5], [1279, 6428, 7.5], [1283, 6420, 8.6]],
+  [[987, 6585, 8.3], [978, 6582, 7.1], [1006, 6630, 7.5], [1025, 6624, 8.3]],
+  [[808, 6594, 7.5], [816, 6588, 8.5], [827, 6595, 9], [773, 6639, 8.3], [791, 6647, 9.2]]
+];
 const BEDS = [[1190, 6421, 24, 7, -.42], [1148, 6431, 22, 7, .75], [1089, 6470, 24, 8, .3], [1027, 6500, 20, 8, .75]]; // centre, length, width, yaw: beside the island path
 
 const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x += P[i]; z += P[i + 1]; } return [x / P.length * 2, z / P.length * 2]; };
 export async function load() {
   const L = [{ k: 'stage', kind: 'stage', x: STAGE.x, z: STAGE.z, r: 24 }, { k: 'disc', kind: 'disc', x: DISC.x, z: DISC.z, r: 21 }, { k: 'stands', kind: 'stands', x: 1498, z: 6229, r: 26 }, { k: 'gate', kind: 'gate', x: 1555, z: 6167, r: 24 }, { k: 'docks', kind: 'docks', x: 1438, z: 6076, r: 22 }];
   for (const [i, T] of [TRIS.slice(0, 7), TRIS.slice(7)].entries()) { const [x, z] = mid(T.flat()); L.push({ k: 'decks' + i, kind: 'decks', x, z, r: 20, T }); }
-  BRIDGES.forEach((b, i) => L.push({ k: 'bridge' + (i + 1), kind: 'bridge', x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: 22, b }));
+  BRIDGES.forEach((b, i) => L.push({ k: 'bridge' + (i + 1), kind: 'bridge', x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: 22, b, shade: SHADE[i] }));
   BEDS.forEach((b, i) => L.push({ k: 'bed' + i, kind: 'bed', x: b[0], z: b[1], r: 13, b }));
   L.push({ k: 'pair', kind: 'canopy', x: 1657, z: 6114, r: 6, count: 2, yaw: .28 },
     { k: 'trio', kind: 'canopy', x: 1680.8, z: 6091.6, r: 9, count: 3, yaw: 1.255 });
   return L;
 }
-export const sites = (L, x, z, r) => L.filter(s => hypot(s.x - x, s.z - z) - s.r < r);
+export function sites(L, x, z, r) {
+  const near = [];
+  for (const s of L) {
+    const d = hypot(s.x - x, s.z - z) - s.r;
+    if (d >= r) continue;
+    near.push(s);
+    if (s.kind === 'bridge' && d < FINE + 40) {
+      const m = month();
+      near.push({ ...s, k: 'trim-' + s.k, kind: 'trim', parent: s.k, version: m >= 5 && m <= 9 });
+    }
+  }
+  return near;
+}
 /** what grows in the beds of Seorae island by month: rape (April to June), buckwheat (September, October), else sown green or straw */
 export const bloom = m => (m === 4 ? { h: .42, col: [.55, .6, .15] } : m === 5 || m === 6 ? { h: .75, col: [.9, .78, .1] } : m === 7 || m === 8 ? { h: .3, col: [.3, .42, .17] } : m === 9 || m === 10 ? { h: .5, col: [.87, .85, .78] } : { h: .13, col: [.5, .42, .27] });
 const month = () => new Date(Date.now() + 324e5).getUTCMonth() + 1;
@@ -52,15 +72,14 @@ const railing = (F, N, a, b, h, n, col = ZINC) => { // a, b: [x, y, z] at the fo
   F.bar([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], .035, .035, 4, col); for (const y of [.35, .65]) N.bar([a[0], a[1] + h * y, a[2]], [b[0], b[1] + h * y, b[2]], .014, .014, 3, col);
   for (let i = 0; i <= n; i++) { const t = i / n, p = a.map((v, k) => v + (b[k] - v) * t); N.bar(p, [p[0], p[1] + h, p[2]], .028, .028, 4, col); }
 };
-// foot bridge from (x0, z0, y0) to (x1, z1, y1), up: how much its middle rises
-function* span(out, x0, z0, y0, x1, z1, y1, w, up, tone, foot = null) {
+// Gangways at Yebitseom and the marina.
+function* span(out, x0, z0, y0, x1, z1, y1, w, up, tone) {
   const L = hypot(x1 - x0, z1 - z0), yaw = atan2(-(z1 - z0), x1 - x0), n = up ? 6 : 2, F = out.far.at(x0, 0, z0, yaw), N = out.near.at(x0, 0, z0, yaw), P = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [t * L, y0 + (y1 - y0) * t + up * 4 * t * (1 - t)]; }), h = w / 2;
   for (let i = 0; i < n; i++) {
     const [a, p] = P[i], [b, q] = P[i + 1], c = tint(tone, i % 2 ? 1 : .96); F.quad([a, p, h], [b, q, h], [b, q, -h], [a, p, -h], c);
     for (const e of [1, -1]) { const A = [a, p - .38, e * h], B = [b, q - .38, e * h], C = [b, q, e * h], D = [a, p, e * h]; e > 0 ? F.quad(A, B, C, D, tint(ZINC, .8)) : F.quad(B, A, D, C, tint(ZINC, .8)); railing(F, N, [a, p, e * (h - .08)], [b, q, e * (h - .08)], 1.1, max(2, round((b - a) / 1.6))); }
     F.quad([a, p - .38, -h], [b, q - .38, -h], [b, q - .38, h], [a, p - .38, h], tint(ZINC, .55)); yield;
   }
-  if (foot != null) for (const t of [.3, .7]) { const y = y0 + (y1 - y0) * t + up * 4 * t * (1 - t) - .38; for (const e of [1, -1]) F.bar([t * L, foot, e * h * .6], [t * L, y, e * h * .6], .3, .3, 7, tint(STONE, .85)); F.box(t * L, y - .35, 0, .7, .35, w * .92, tint(STONE, .9), { bottom: true }); }
   out.path(x0, z0, 0, yaw, P, h - .05, 1.05);
 }
 
@@ -257,10 +276,218 @@ function* docks(s, env, out) {
   for (const [i, [sx, sz, bx, bz, B, kind]] of MOOR.entries()) { const L = hypot(bx - sx, bz - sz), yaw = atan2(-(bz - sz), bx - sx); F.at(sx, WY, sz, yaw); N.at(sx, WY, sz, yaw); boat(F, N, L, B, kind, q => hash(round(bx * 3), round(bz * 3), q + i)); for (let q = B / 2; q < L; q += B * .8) { const t = min(q, L - B * .3) / L; out.solid(sx + (bx - sx) * t, sz + (bz - sz) * t, B * .36, WY + 2.2); } yield; }
 }
 
-function* bridge(s, env, out) { // low beam bridge over the side channel, only where the ground has the channel
-  const [x0, z0, x1, z1, name] = s.b, H = env.H, m = H((x0 + x1) / 2, (z0 + z1) / 2), L = hypot(x1 - x0, z1 - z0); let a = H(x0, z0), b = H(x1, z1); if (min(a, b) - m < .8 && env.cover((x0 + x1) / 2, (z0 + z1) / 2) !== 3) return;
-  a = max(a, WY + 1) + .05; b = max(b, WY + 1) + .05; yield* span(out, x0, z0, a, x1, z1, b, 4, .55, STONE, m - .5);
-  for (const [x, z, y, q] of [[x0, z0, a, 1], [x1, z1, b, -1]]) { const ux = (x1 - x0) / L * q, uz = (z1 - z0) / L * q; for (const e of [1, -1]) { const px = x - uz * e * 2.2 + ux * .2, pz = z + ux * e * 2.2 + uz * .2; out.far.at(px, y, pz, atan2(-ux, -uz)).box(0, -.8, 0, .5, 2, .5, tint(STONE, .9)); out.far.box(0, 1.2, 0, .62, .12, .62, tint(STONE, 1.05)); out.solid(px, pz, .26, y + 1.3); if (e === q) out.text(name, px - ux * .256, pz - uz * .256, -ux, -uz, .22, y + .72, .15, [.12, .13, .14]); } }
+// Ground photos 06O02714Da30000 and 06O02718Da80000 and aerial photo
+// 06O02704Da22000, Seoul Institute, June 2020. The bridge alignment
+// is from OSM. Sizes, colours, arch, blossom months and fittings estimated.
+// The bridge by the western tip has straight white rails, planters
+// on timber brackets and a gate folded to one side. Photo in May 2025,
+// Jeon Gap-nam, OhmyNews, A0003127127. See docs/places/seorae.md.
+function westEntry(span, env, out, F) {
+  const { x, z, yaw, L, P } = span;
+  // Station increases toward the park. Negative w is on the right
+  // for a visitor walking from the park toward the island.
+  const u = L + .54, w = -2.64, nx = cos(yaw), nz = -sin(yaw);
+  const px = x + nx * u - nz * w, pz = z + nz * u + nx * w;
+  const level = env.H(px, pz);
+  if (level <= WY || abs(level - P[6][1]) > .65) return;
+  const h = level + 1.96, v = u + .066;
+  const ink = [.075, .08, .09], red = [.69, .07, .06];
+  F.bar([u, level - .08, w], [u, h, w], .041, .041, 6, METAL);
+  F.box(u + .05, h - .59, w, .045, .19, .69, WHITE);
+  out.text('차량진입금지', px + nx * .08, pz + nz * .08, nx, nz, .302, h - .55, .112, ink);
+  out.solid(px, pz, .08, h + .34);
+  F.bar([v - .02, h, w], [v, h, w], .34, .34, 16, red, 2);
+  // White face, car and diagonal stripe, all in the park mesh.
+  const at = (a, b, offset) => [v + offset, h + b, w - a];
+  for (let j = 0; j < 16; j++) {
+    const rim = i => at(.258 * cos(i * PI / 8), .258 * sin(i * PI / 8), .007);
+    F.tri(at(0, 0, .007), rim(j), rim(j + 1), WHITE);
+  }
+  const band = (b, a, y, r, c, d) => F.quad(at(-a, b, d), at(a, b, d), at(r, y, d), at(-r, y, d), c);
+  band(-.067, .17, .02, .165, ink, .014);
+  band(.02, .15, .1, .108, ink, .014);
+  band(.029, .125, .08, .09, WHITE, .018);
+  for (const i of [-.126, .126]) {
+    F.quad(at(i - .025, -.103, .014), at(i + .025, -.103, .014), at(i + .025, -.067, .014), at(i - .025, -.067, .014), ink);
+  }
+  F.quad(at(.174, -.217, .023), at(.217, -.174, .023), at(-.174, .217, .023), at(-.217, .174, .023), red);
+}
+
+function openGate(N, span, env) {
+  const { x, z, yaw, L, P } = span, a = cos(yaw), b = sin(yaw);
+  // The two leaves stand outside the clear width. Each curved top
+  // joins the pair of uprights in its own plane.
+  for (const e of [-1, 1]) {
+    const n = e < 0 ? 6 : 1, h = P[6][1];
+    for (let j = 0; j < n; j++) {
+      const u = L + .12 + j * .075;
+      const foot = w => min(h, env.H(x + a * u + b * w, z - b * u + a * w)) - .05;
+      const v = e * 2.04, w = e * 2.44;
+      const arch = [[u, foot(v), v], [u, h + .86, v], [u, h + .98, v + .1 * e],
+        [u, h + .98, w - .1 * e], [u, h + .86, w], [u, foot(w), w]];
+      for (let k = 1; k < arch.length; k++) N.bar(arch[k - 1], arch[k], .023, .023, 3, ZINC);
+    }
+    if (n > 1) for (const y of [.19, .52, .84]) N.bar([L, h + y, e * 2.04], [L + .495, h + y, e * 2.04], .018, .018, 3, METAL);
+  }
+}
+
+const BEAM = [.46, .31, .24], METAL = [.42, .40, .36];
+function* bridge(s, env, out) {
+  const span = crossing(s, env);
+  if (!span) return;
+  const { x, z, yaw, P, L, foot } = span, F = out.far.at(x, 0, z, yaw);
+  const west = s.b[4] === BRIDGES[2][4];
+  const board = west ? [.48, .32, .28] : WOOD;
+  for (let i = 1; i < P.length; i++) {
+    const [a, p] = P[i - 1], [b, q] = P[i];
+    // All the planks, beam and handrails use the slope of the walking surface.
+    const n = round((b - a) / .72);
+    for (let j = 0; j < n; j++) {
+      const edge = (k, w) => [a + k / n * (b - a), p + k / n * (q - p), w];
+      F.quad(edge(j, 2), edge(j + 1, 2), edge(j + 1, -2), edge(j, -2), tint(board, .88 + .12 * hash(i, j)));
+    }
+    for (const e of [-1, 1]) {
+      const face = (y, h, col) => {
+        const A = [a, p + y, e * 2], B = [b, q + y, e * 2];
+        const C = [b, q + y + h, e * 2], D = [a, p + y + h, e * 2];
+        if (e > 0) F.quad(A, B, C, D, col);
+        else F.quad(B, A, D, C, col);
+      };
+      face(-.38, .09, ZINC);
+      face(-.29, .29, BEAM);
+      const w = e * 1.92;
+      F.bar([a, p + 1.05, w], [b, q + 1.05, w], .037, .037, 4, west ? WHITE : METAL);
+      for (let j = 0; j < 3; j++) {
+        const u = a + (b - a) * j / 3, y = p + (q - p) * j / 3;
+        F.bar([u, y, w], [u, y + 1.05, w], .037, .03, 4, IRON);
+      }
+    }
+    F.quad([a, p - .38, -2], [b, q - .38, -2], [b, q - .38, 2], [a, p - .38, 2], KERB);
+    yield;
+  }
+  // Two broad concrete piers. Place the heads at profile vertices,
+  // with a darker band at the water line.
+  for (const i of [2, 4]) {
+    const [u, h] = P[i], y = h - .38;
+    F.bar([u, foot, 0], [u, y - .24, 0], .72, .69, 10, tint(STONE, .89));
+    F.bar([u, foot, 0], [u, min(WY + .14, y - .25), 0], .76, .75, 10, KERB, 1);
+    F.box(u, y - .29, 0, 1.5, .37, 3.72, STONE, { bottom: true });
+  }
+  for (const [i, sign] of [[0, 1], [6, -1]]) {
+    const [u, h] = P[i];
+    for (const e of [-1, 1]) {
+      const w = e * 2.12, d = u + sign * .09;
+      F.box(d, h - .34, w, .18, 1.47, .28, METAL, { top: ZINC });
+      const px = x + cos(yaw) * d + sin(yaw) * w, pz = z - sin(yaw) * d + cos(yaw) * w;
+      out.solid(px, pz, .114, h + 1.13);
+      if (e !== sign) continue;
+      F.box(d, h + .58, w + e * .11, .22, .28, .52, KERB, { bottom: true });
+      const nx = -sign * cos(yaw), nz = sign * sin(yaw);
+      out.text(s.b[4], px + nx * .118 + sin(yaw) * e * .11, pz + nz * .118 + cos(yaw) * e * .11,
+        nx, nz, .24, h + .654, .132, WHITE);
+    }
+    if (i) for (const e of [-1, 1]) F.bar([L, h, e * 1.92], [L, h + 1.05, e * 1.92], .037, .03, 4, IRON);
+  }
+  if (west) westEntry(span, env, out, F);
+  out.path(x, z, 0, yaw, P, 1.95, 1.05);
+  // Use the city tree pools. They change with the season and the park
+  // releases the handles with the bridge, independently of the rail trim.
+  for (const [a, b, height] of s.shade) {
+    const y = env.H(a, b);
+    if (y > WY + .8 && env.free(a, b, 1.6)) {
+      out.crown('zelk', a, y, b, height, .95, hash(a, b) * PI * 2, 0, b > s.z ? -.07 : .07);
+    }
+  }
+}
+
+const FLOWERS = [[.6, .42, .76], [.93, .58, .68], [.95, .93, .9], [.85, .3, .5]];
+function baskets(N, a, p, b, q, e, i, west) {
+  // The opaque trough holds the flowers when the leaf shader thins their
+  // outline along the sightline. Follow the deck and clear both end posts.
+  const start = a + (i === 1 ? .26 : 0), end = b - (i === 6 ? .26 : 0);
+  const at = x => p + (x - a) * (q - p) / (b - a);
+  const trough = x => {
+    const y = at(x) + (west ? .98 : .82), z = west ? 1.92 : 2, h = west ? .12 : .24;
+    return [[x, y, e * (z + .1)], [x, y + h, e * (z + .14)],
+      [x, y + h, e * (z - .14)], [x, y, e * (z - .1)]];
+  };
+  const band = (A, B, k, l, colour) => {
+    if (e > 0) N.quad(A[k], B[k], B[l], A[l], colour);
+    else N.quad(B[k], A[k], A[l], B[l], colour);
+  };
+  const dark = [.17, .23, .15], A = trough(start + (i === 1 ? .03 : 0)), B = trough(end - (i === 6 ? .03 : 0));
+  for (let k = 0; k < 4; k++) band(A, B, k, (k + 1) % 4, k === 1 ? SHRUB : dark);
+  const face = (points, sign) => e === sign ? points : points.slice().reverse();
+  if (i === 1) N.quad(...face(A, 1), dark);
+  if (i === 6) N.quad(...face(B, -1), dark);
+
+  // Three clumps per section. Each has a pair of short faces across
+  // the rail, visible from either approach without a different shader.
+  const row = j => {
+    const x = start + (end - start) * j / 6, y = at(x);
+    const h = .075 * hash(6 * i + j, e) + (j % 2 ? .095 : -.012);
+    const r = .05 * hash(6 * i + j, e, 7) + (j % 2 ? .06 : -.03);
+    if (west) return [[x, y + 1.04, e * 2.1], [x, y + 1.11 + h, e * (2.09 + r)],
+      [x, y + 1.15 + h, e * 1.92], [x, y + 1.1 + h, e * (1.75 - r)], [x, y + 1.04, e * 1.74]];
+    return [[x, y + .81 - h, e * (2.22 + r)], [x, y + 1.09 + h, e * (2.19 + r)],
+      [x, y + 1.16 + h, e * 2.01], [x, y + 1.063 + h, e * (1.8 - r)], [x, y + .84 - h, e * (1.79 - r)]];
+  };
+  let prev = row(0);
+  for (let j = 1; j <= 6; j++) {
+    const next = row(j), key = hash(j, i, e);
+    const colour = FLOWERS[key < .42 ? 3 : key < .66 ? 2 : key < .94 ? 1 : 0];
+    N.skin('leaf', { at: [(a + b) / 2, (p + q) / 2 + 1, e * 2], colour, radius: .04, open: 3 });
+    const leaves = mix(SHRUB, colour, .11 + .16 * hash(j, i, 9));
+    for (let k = 0; k < 4; k++) band(prev, next, k, k + 1, leaves);
+    const top = j % 2 ? next : prev, dir = j % 2 ? 1 : -1;
+    const x = top[2][0] - dir * .15, y = at(x) + (west ? 1.07 : 1.01);
+    const root = k => [x, y, top[2][2] * .25 + top[k][2] * .75];
+    N.quad(...face([root(3), root(1), top[1], top[3]], dir), leaves);
+    if (i === 1 && j === 1 || i === 6 && j === 6) {
+      const rim = i === 1 ? face(prev, 1) : face(next, -1);
+      for (let k = 1; k < 4; k++) N.tri(rim[0], rim[k], rim[k + 1], leaves);
+    }
+    prev = next;
+  }
+  N.skin();
+}
+
+// Season changes replace only this near mesh. The support, walkway,
+// rail collisions and name stay registered until the player leaves.
+function* trim(s, env, out) {
+  const span = crossing(s, env);
+  if (!span) return;
+  const { x, z, yaw, P } = span, N = out.near.at(x, 0, z, yaw);
+  out.requires = id + ':' + s.parent;
+  const west = s.b[4] === BRIDGES[2][4];
+  if (west) openGate(N, span, env);
+  for (let i = 1; i < P.length; i++) {
+    const [a, p] = P[i - 1], [b, q] = P[i];
+    for (const e of [-1, 1]) {
+      const w = e * 1.92;
+      const rail = west ? WHITE : ZINC;
+      for (const h of [.26, .51, .75]) N.bar([a, p + h, w], [b, q + h, w], .019, .019, 3, rail);
+      if (west) {
+        // Only the ends have the folding bars. The planter rail is straight.
+        N.bar([a, p + .92, w], [b, q + .92, w], .095, .095, 4, BEAM);
+      } else {
+        const middle = [(a + b) / 2, (p + q) / 2 + .94, w];
+        N.bar([a, p + 1.05, w], middle, .022, .022, 4, ZINC);
+        N.bar(middle, [b, q + 1.05, w], .022, .022, 4, ZINC);
+      }
+      if (s.version) {
+        if (west) {
+          // A white rim sits just below each flower bed.
+          for (const rim of [-.17, .17]) {
+            const z = w + rim;
+            N.bar([a, p + 1.02, z], [b, q + 1.02, z], .049, .049, 4, WHITE);
+          }
+        }
+        baskets(N, a, p, b, q, e, i, west);
+      }
+    }
+    yield;
+  }
 }
 
 function* bed(s, env, out) { // flower bed with a rope on short posts
@@ -272,5 +499,5 @@ function* bed(s, env, out) { // flower bed with a rope on short posts
   }
 }
 
-const RUN = { stage, stands, disc, canopy, decks, gate, docks, bridge, bed };
+const RUN = { stage, stands, disc, canopy, decks, gate, docks, bridge, trim, bed };
 export function* build(s, env, out) { yield* RUN[s.kind](s, env, out); }

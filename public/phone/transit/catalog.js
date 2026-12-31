@@ -50,8 +50,8 @@ export function preparePack(pack, id, project, fromJSON = false) {
       if (!Number.isInteger(i) || !stops[i]) throw Error('Invalid sequence');
     }
   }
-  if (pack.shortTurns) {
-    const { shortTurns, ...area } = pack;
+  if (pack.shortTurns || pack.extensions) {
+    const { shortTurns, extensions, ...area } = pack;
     return { ...area, stops, routes: expandShortTurns(pack) };
   }
   const county = id.startsWith('osm-') && countyAreas.has(pack.name);

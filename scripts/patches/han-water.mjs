@@ -412,8 +412,14 @@ void main(){
     // A shallow pixel may straddle metres of water and a few centimetres
     // of bank. Fade unreliable depth hits into the geometric bank estimate.
     float depthFit=1.-S(.9,5.,pixel)*(1.-S(.13,.32,V.y));
-    float facing=max(.12,abs(dot(normalize(vBank.xy),toEye.xz)));
-    float travel=clamp(length(vBank.xy)*(dot(vBank.xy,-toEye.xz)>0.?vU:1.-vU)/facing,40.,2600.);
+    // When depth is missing or uncertain, looking along the bank
+    // can switch the distance from 40 m to 2600 m in a pixel.
+    // Ease both banks towards the horizon in inverse distance.
+    float across=dot(normalize(vBank.xy),-toEye.xz);
+    float facing=max(.12,abs(across));
+    float path=clamp(length(vBank.xy)*(across>0.?vU:1.-vU),40.*facing,2600.*facing);
+    if(uMirrorInfo.y<.5||depthFit<1.)facing=mix(path/2600.,facing,S(0.,.12,abs(across)));
+    float travel=path/facing;
     vec3 sum=vec3(0.);
     float mirrored=0.;
     for(int i=0;i<6;i++){

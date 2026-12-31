@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3620,
-  "layer2Assets": 3515,
+  "totalAssets": 3623,
+  "layer2Assets": 3518,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -22626,7 +22626,7 @@
     {
       "path": "models/heroes/donga-media-center.glb",
       "watermarkId": "models/heroes/donga-media-center.glb",
-      "sha256": "0cf4bc1971ebf902315effbf8ef0277c7996e214aadd63cba4e22776e463516d",
+      "sha256": "aae128e6189565184cb5446ef6cc35a2f92ec99193171a70ff42cd1f3ecfa975",
       "bytes": 328728,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
@@ -49943,16 +49943,16 @@
     {
       "path": "models/heroes/namdaemun-street.glb",
       "watermarkId": "models/heroes/namdaemun-street.glb",
-      "sha256": "8e2c92b590520580f1ee0406275d7a77b2be87666c148ac89a18219593561fe3",
-      "bytes": 310652,
+      "sha256": "a677cf52f17e2e62922572304f65b18f77576115bac6f3cc70000e8ea336a6bb",
+      "bytes": 310736,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3194,
-      "matchedBits": 2284,
-      "matchRate": 0.715091,
-      "zScore": 24.3119,
+      "geomBits": 3282,
+      "matchedBits": 2318,
+      "matchRate": 0.706277,
+      "zScore": 23.6347,
       "tris": 34840,
       "quantTransforms": [
         {
@@ -50929,52 +50929,52 @@
     {
       "path": "models/heroes/noryangjin-fish-market.glb",
       "watermarkId": "models/heroes/noryangjin-fish-market.glb",
-      "sha256": "ffde096e3f7d178e7fcade06b990b53d3cd8c5dfdaab9b17ae4c5b3521c61a5e",
-      "bytes": 146376,
+      "sha256": "b46dcc76fff5176a684438997c0a68711424f6e7ec9bcba2586bf376e1e73fb2",
+      "bytes": 168304,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1703,
-      "matchedBits": 1669,
-      "matchRate": 0.980035,
-      "zScore": 39.6196,
-      "tris": 11480,
+      "geomBits": 2122,
+      "matchedBits": 2076,
+      "matchRate": 0.978322,
+      "zScore": 44.068,
+      "tris": 14008,
       "quantTransforms": [
         {
           "s": [
-            0.00424436161223921,
-            0.00424436161223921,
-            0.00424436161223921
+            0.00468108140833265,
+            0.00468108140833265,
+            0.00468108140833265
           ],
           "t": [
-            1.6750030517578125,
-            19.977833710610867,
-            -0.9750003814697266
+            15.985000610351562,
+            19.692833706736565,
+            -0.9349994659423828
           ]
         },
         {
           "s": [
-            0.004248481676213039,
-            0.004248481676213039,
-            0.004248481676213039
+            0.004772484428034851,
+            0.004772484428034851,
+            0.004772484428034851
           ],
           "t": [
-            1.4500045776367188,
+            18.62000274658203,
             17.524999618530273,
-            -1.2000007629394531
+            -3.8999996185302734
           ]
         },
         {
           "s": [
-            0.00424436161223921,
-            0.00424436161223921,
-            0.00424436161223921
+            0.004666585162899101,
+            0.004666585162899101,
+            0.004666585162899101
           ],
           "t": [
-            1.6750030517578125,
+            15.510002136230469,
             17.092833757400513,
-            -1.1000003814697266
+            -1.0599994659423828
           ]
         },
         {
@@ -51003,14 +51003,14 @@
         },
         {
           "s": [
-            0.004277169149628556,
-            0.004277169149628556,
-            0.004277169149628556
+            0.004794763042400939,
+            0.004794763042400939,
+            0.004794763042400939
           ],
           "t": [
-            1.4500045776367188,
-            18.624999284744263,
-            -2.049999237060547
+            18.410003662109375,
+            17.174999237060547,
+            -3.854999542236328
           ]
         }
       ]
@@ -78401,6 +78401,93 @@
       "matchRate": 1,
       "zScore": 12.6491,
       "tris": 260
+    },
+    {
+      "path": "models/markets/gwangjang.glb",
+      "watermarkId": "models/markets/gwangjang.glb",
+      "sha256": "36f4df55c930ca147afa5b323696c9b084951681b307124dd8c3d4916f18d1c2",
+      "bytes": 813976,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 3604,
+      "matchedBits": 3479,
+      "matchRate": 0.965316,
+      "zScore": 55.869,
+      "tris": 58189,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0003333333333333333,
+            0.0003333333333333333,
+            0.0003333333333333333
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/markets/gyeongdong-gates.glb",
+      "watermarkId": "models/markets/gyeongdong-gates.glb",
+      "sha256": "a1e176c43788a24096f24f9e678be48b8d6ebd2d26fc15c7e04e3ccb9e1ca35e",
+      "bytes": 921020,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 13262,
+      "matchedBits": 6936,
+      "matchRate": 0.522998,
+      "zScore": 5.2969,
+      "tris": 21657,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00027771844787346194,
+            0.00027771844787346194,
+            0.00027771844787346194
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/markets/gyeongdong-herb.glb",
+      "watermarkId": "models/markets/gyeongdong-herb.glb",
+      "sha256": "3369924cc2bf688abd3c84301f745fb4a078761c98a6694294b585092b29b9f9",
+      "bytes": 1366824,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 22062,
+      "matchedBits": 11116,
+      "matchRate": 0.503853,
+      "zScore": 1.1445,
+      "tris": 32034,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00037546923582062065,
+            0.00037546923582062065,
+            0.00037546923582062065
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
     },
     {
       "path": "models/parcel-locker-far.glb",

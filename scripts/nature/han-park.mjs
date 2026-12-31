@@ -22,6 +22,7 @@ import { OUTLINES } from '../../public/sights/seoulham-ships.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
+import { inSeoraeChannel } from '../lib/seorae-grade.mjs';
 import { hanGround } from '../lib/han-ground.mjs';
 import { decodeBanks } from '../../public/hanriver/banks.js';
 import { hash } from '../../public/nature/kit.js';
@@ -108,9 +109,32 @@ function loadAt(x, z) {
 const clear = (x, z, kind) => { let best = 14; for (const [ax, az, bx, bz, hw, k] of G.get(floor(x / 25) + ',' + floor(z / 25)) || []) { if (k !== kind) continue; const dx = bx - ax, dz = bz - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); best = min(best, hypot(x - ax - dx * t, z - az - dz * t) - hw); } return best; };
 
 const taken = J('public/data/hanriver-parks.json').flatMap(p => [...p.r, ...p.g, ...p.k].map(([la, lo]) => [...xz(la, lo), 4])).concat([[7850.5, 4107.3, 3]]), spots = [], parks = [], count = {};
-const { dry } = hanGround(ROOT); // a spot stands above the water with its whole foot
+const { dry, ground } = hanGround(ROOT); // a spot stands above the water with its whole foot
 const open = (x, z, r, road = .4) => dry(round(x * 10) / 10, round(z * 10) / 10, r) && // as stored, to 0.1 m
   !court(x, z, r + .8) && !paved(x, z, r + .8) && clear(x, z, 0) > r + road && clear(x, z, 1) > r + 1 && !taken.some(t => hypot(t[0] - x, t[1] - z) < t[2] + r + 1);
+// On Seorae the coarse contour can run down the middle of the channel.
+// On open banks look inland, then to either side. A concrete bank fixes
+// the offset at the top of the steps. Check the last sample in both cases.
+function safetySpot(s, sign = false) {
+  const radius = sign ? .4 : .5, channel = inSeoraeChannel(s.x, s.z);
+  if (sign && !s.w && !channel) return;
+  const first = s.w ? s.w + (sign ? .7 : 1.1) : 3;
+  const last = s.w ? first : channel ? 24 : 15;
+  const yaw = atan2(s.nx, s.nz);
+  for (const turn of s.w ? [0] : [0, -.35, .35, -.6, .6]) {
+    const a = yaw + turn, nx = turn ? Math.sin(a) : s.nx, nz = turn ? Math.cos(a) : s.nz;
+    for (let d = first; d <= last; d += .5) {
+      const x = s.x + nx * d, z = s.z + nz * d;
+      if (!open(x, z, radius)) continue;
+      if (channel) {
+        const X = round(x * 10) / 10, Z = round(z * 10) / 10;
+        const h = [ground(X, Z), ground(X + radius, Z), ground(X - radius, Z), ground(X, Z + radius), ground(X, Z - radius)];
+        if (max(...h) - min(...h) >= .45) continue;
+      }
+      return [x, z, a];
+    }
+  }
+}
 const add = (kind, p, x, z, yaw, r, a = 0, b = 0) => { taken.push([x, z, r]); count[kind] = (count[kind] || 0) + 1; spots.push([kind, p, round(x * 10), round(z * 10), round(atan2(Math.sin(yaw), Math.cos(yaw)) * 100), floor(hash(round(x), round(z), kind) * 1000), a, b]); };
 
 const runs = decodeBanks(buf(path.join(ROOT, 'public/data/han-bank.bin'))), banks = PARKS.map(([, side, w, e]) => {
@@ -126,13 +150,14 @@ banks.forEach((st, p) => {
   let last = -99, lr = null, n = 0;
   for (const s of st) { // rescue gear, about every 110 m of bank
     if (s.r === lr && s.i - last < 20) continue; 
-    let d = s.w ? s.w + 1.1 : 3; while (d < 15 && !open(s.x + s.nx * d, s.z + s.nz * d, .5)) d += s.w ? 99 : .5; if (d > 15) continue; // no revetment: the first room behind the waterline
-    const x = s.x + s.nx * d, z = s.z + s.nz * d;
+    const stand = safetySpot(s);
+    if (!stand) continue;
     last = s.i + floor(hash(s.i, p) * 5); lr = s.r; n++;
-    add(0, p, x, z, atan2(s.nx, s.nz), 1);
+    add(0, p, ...stand, 1);
     if (n % 2) continue; // a warning sign 9 to 17 m further on
-    const o = s.i + 2 + floor(hash(s.i, p, 3) * 2), q = st.find(t => t.r === s.r && t.i === o); if (!q?.w) continue;
-    const X = q.x + q.nx * (q.w + .7), Z = q.z + q.nz * (q.w + .7); if (open(X, Z, .4)) add(1, p, X, Z, atan2(q.nx, q.nz) + (hash(s.i, 9) - .5) * .5, .7);
+    const o = s.i + 2 + floor(hash(s.i, p, 3) * 2), q = st.find(t => t.r === s.r && t.i === o);
+    const sign = q && safetySpot(q, true);
+    if (sign) add(1, p, sign[0], sign[1], sign[2] + (hash(s.i, 9) - .5) * .5, .7);
   }
   // samples along the paths with the distance to the water
   const grid = new Map(); for (const s of st) { const k = floor(s.x / 150) + ',' + floor(s.z / 150); (grid.get(k) || grid.set(k, []).get(k)).push(s); }

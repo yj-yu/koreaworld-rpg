@@ -15,13 +15,14 @@ const AHEAD = 118, BEHIND = 60, SLACK = 24, SLICE = 2.5; // metres built both wa
 /** Generator: one piece; returns the arrays of its mesh */
 export function* buildPiece(R, lamps, k, { low = false, asleep = false } = {}) {
   const from = k * LONG, to = Math.min(R.L, from + LONG), B = createBuilder(lightFrom(lamps, from, to));
-  yield* buildRock(B, R, from, to, low ? 24 : 36);
+  const ceiling = yield* buildRock(B, R, from, to, low ? 24 : 36);
   yield;
   yield* buildWater(B, R, from, to);
   yield* buildTrail(B, R, from, to);
   buildLamps(B, R, lamps, from, to);
-  yield* buildKnown(B, R, from, to);
-  yield* buildGrowth(B, R, from, to, low);
+  const detail = { ...R, ceiling };
+  yield* buildKnown(B, detail, from, to);
+  yield* buildGrowth(B, detail, from, to, low);
   buildBats(B, R, from, to, asleep);
   yield;
   return B.done();

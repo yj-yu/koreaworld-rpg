@@ -148,7 +148,9 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     }
   }
   // Tyres polish two dark tracks into each lane, deeper where traffic brakes and gone where a stretch is young.
-  if(coarse<1.2){
+  // Tunnel floors include a shoulder beyond the painted edge. Repeating
+  // the lane frame there would add another pair of wheel tracks each time.
+  if(coarse<1.2&&p.x>=x0&&p.x<=x1){
     float track=(1.-S(.12,.46,abs(abs(joint)-.82)))*(.55+.9*trN(vec2(p.y*.055,lane*7.+step(0.,joint)*3.)))*(1.-.6*S(.04,.2,coarse))*(1.-S(.6,1.2,coarse));
     r.tone*=1.-(.22+.12*a)*track;
   }

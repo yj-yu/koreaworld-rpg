@@ -4,10 +4,10 @@ import { keepsColour } from '../public/people/wardrobe.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { Store, chipBuffer, createBatches, inShadow, layoutOf } from '../public/people/batch.js';
+import { Store, chipBuffer, createBatches, inShadow, layoutOf, dataTexture, rowUploads } from '../public/people/batch.js';
 import { createMaterials } from '../public/people/materials.js';
 import { SHARE } from '../public/people/parts.js';
-import { QUALITY } from '../public/people/levels.js';
+import { QUALITY, placeRange } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
@@ -36,6 +36,25 @@ import { arrival, castLooks } from '../public/people/walkers.js';
     const x = place[24] - 4, y = place[25], z = place[23], q = new T.Quaternion(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))), want = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw).multiply(tip);
     assert(place[24] > 2 && Math.abs(q.dot(want)) > .99999, 'yaw ' + yaw);
   }
+}
+
+// Hidden seats may still be read by shadow and contact draws. Replace
+// even a pending upload if the next draw uses a different set of seats.
+{
+  const t = new THREE.DataTexture(new Float32Array(16 * 20), 80, 1);
+  const check = (end, ...lists) => {
+    placeRange(t, 4, ...lists);
+    assert.deepEqual(t.updateRanges, end === 20 ? [] : [{ start: 0, count: 16 * end }]);
+  };
+  check(4, [], [], []);
+  check(17, [null, 6, 11, null, 4, 2], [], []);
+  check(13, [null, 4, 2], [null, 9, 4], []);
+  check(19, [], [], [null, 16, 3]);
+  check(20, [], [null, 18, 2], []);
+  check(4, [], [], []);
+  const narrow = new THREE.DataTexture(t.image.data, 4, 20);
+  placeRange(narrow, 4, [], [], []);
+  assert.deepEqual(narrow.updateRanges, []);
 }
 
 // The far crowd: walkers of one shape stand in one unbroken run of rows, and every list covers exactly those it is for
@@ -83,11 +102,42 @@ import { arrival, castLooks } from '../public/people/walkers.js';
   assert.equal(s.put(a(201, 3)), null, 'more than the full size'); assert.equal(s.room.v, 800, 'and nothing grew for it'); assert.equal(s.put(a(200, 3)).v, 800); assert.equal(s.room.v, 1000); s.drop(r); assert.equal(s.put(a(100, 3), false).v, 0);
 }
 
-// Shaders: every anchor in three's shaders and in materials.js is still there, and no per person uniform is left behind
+// A pose can be retained across several pictures, or have its row
+// reassigned while nobody is drawing. Only the uploaded copy may be reused.
 {
+  const w = 282, h = 21, data = new Float32Array(w * h * 4), copy = data.slice();
+  const tex = dataTexture(THREE, data, w, h), changes = rowUploads(tex);
+  const write = (row, v) => {
+    data.fill(v, row * w * 4, (row + 1) * w * 4);
+    changes.mark(row);
+  };
+  const send = n => {
+    assert.equal(tex.updateRanges.length, n);
+    if (!n) copy.set(data);
+    for (const { start, count } of tex.updateRanges) {
+      assert.equal(start % (w * 4), 0);
+      assert.equal(count, w * 4);
+      copy.set(data.subarray(start, start + count), start);
+    }
+    tex.clearUpdateRanges(); tex.onUpdate(tex);
+    assert.deepEqual(copy, data);
+  };
+  write(2, 3); send(0);
+  write(20, 7); write(0, 1); write(20, 8); send(2);
+  for (let i = 0; i < h; i++) write(i, i);
+  send(0);
+  write(5, 17); changes.reset(); copy.fill(0); write(8, 3); send(0);
+  write(3, 1); send(1);
+  tex.dispose();
+}
+
+// Shaders: every anchor in three's shaders and in materials.js is still there, and no per person uniform is left behind
+for (const limit of [0, 31, 32]) {
+  const renderer = limit ? { isWebGLRenderer: true, capabilities: { maxTextureSize: limit } } : {};
   const tex = () => ({ value: new THREE.Texture() }), pair = () => ({ c: { name: 'c' + pair.n, at: 'at_big', texture: tex() }, n: { name: 'n' + pair.n++, at: 'at_big', texture: tex() } }); pair.n = 0;
   const art = { plain: () => new THREE.Texture(), skin: { name: 'aSkin', at: 'at_skin', texture: tex() }, old: { name: 'aOld', at: 'at_old', texture: tex() }, weave: { name: 'aWeave', at: 'at_weave', texture: tex() }, big: pair(), small: pair() };
-  const size = [30, 30], B = createBatches({ THREE, renderer: {}, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } }); let seen = 0;
+  const size = [30, 30], B = createBatches({ THREE, renderer, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } }); let seen = 0;
+  assert.deepEqual([B.place.image.width, B.place.image.height], limit === 32 ? [32, 1] : [4, 8]);
   // Off the face, an entire neck or hand triangle can fall beyond both edges. Keep its gradients up to the texture lookup.
   const skinUV = (fs, batch) => {
     assert.match(fs, /texture2D\(\s*uClose,\s*fu\s*\)/, 'the close face map receives continuous UVs');
@@ -98,6 +148,9 @@ import { arrival, castLooks } from '../public/people/walkers.js';
   for (const [kind, s] of Object.entries(B.stores)) {
     const m = s.mesh.material, lib = THREE.ShaderLib[m.isMeshBasicMaterial ? 'basic' : 'physical'], sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     m.onBeforeCompile(sh, {}); assert.match(sh.vertexShader, /getIndirectIndex\(gl_DrawID\)/, kind); seen++;
+    if (kind === 'far' || kind === 'ground') {
+      assert.ok(sh.vertexShader.includes(limit === 32 ? 'ivec2(who * 4 + 2, 0)' : 'ivec2(2, who)'));
+    }
     if (kind === 'skin') skinUV(sh.fragmentShader, true);
     if (kind === 'ground') assert.match(sh.fragmentShader, /sole\(vSpot, vBall\[0\], vBall\[1\]\).*sole\(vSpot, vBall\[4\], vBall\[5\]\)/);
     if (kind === 'far' || kind === 'ground') continue; for (const name of Object.keys(B.layouts[kind])) assert.doesNotMatch(sh.vertexShader + sh.fragmentShader, new RegExp(`uniform\\s+\\w+\\s+${name}\\s*;`), `${kind}: ${name} is still one value for everybody`);

@@ -46,7 +46,7 @@ export function mount(root, ctx) {
   const { button, title, note, group, select, text } = ui;
   const actor = ctx.active();
   let disposed = false, busy = false, origin, dest, book, atlas = false;
-  let revision, itinerary, freight = false, launched = false;
+  let revision, itinerary, freight = false;
   let sheet = null, ticket = 0;
   let showBoard = false, direct = false, confirming = false;
   const active = () => !disposed && ctx.current?.() !== false && ctx.active() === actor;
@@ -79,10 +79,7 @@ export function mount(root, ctx) {
       result = book.apply({ revision, ...event }, env());
       if (result.error) {
         ctx.notify(t(errors[result.error]));
-        if (result.error === 'stale') {
-          origin = dest = null;
-          draw();
-        }
+        if (result.error === 'stale') draw();
         return false;
       }
       revision = result.state.revision;
@@ -143,8 +140,6 @@ export function mount(root, ctx) {
       catch { lost(); return; }
       if (saved.revision !== revision) {
         ctx.notify(t(errors.stale));
-        origin = dest = null;
-        direct = freight = false;
         draw();
         return;
       }
@@ -303,8 +298,10 @@ export function mount(root, ctx) {
       }, panel);
     }
     title(t('출발 선착장'));
-    const choices = close.length ? close.map(q => q.id) : Object.keys(piers);
-    select(choices.map(id => [id, name(id)]), origin, t('출발 선착장'), id => {
+    const choices = close.length
+      ? close.map(({ id }) => [id, name(id)])
+      : Object.keys(piers).map(id => [id, name(id)]);
+    select(choices, origin, t('출발 선착장'), id => {
       if (!current()) return;
       origin = id;
       direct = freight = false;
@@ -393,9 +390,7 @@ export function mount(root, ctx) {
     root.replaceChildren();
     const pos = ctx.position(), meeting = nearest(pos), here = meeting?.id;
     const shore = localPier(pos, meeting);
-    revision = s.revision;
-    if (!launched) {
-      launched = true;
+    if (revision == null) {
       const intent = ctx.intent;
       if (!s.trip && !s.plan && intent?.via && here !== intent.from &&
           Object.hasOwn(piers, intent.via) && connected(intent.via, intent.from)) {
@@ -407,7 +402,13 @@ export function mount(root, ctx) {
         dest = intent.to;
         freight = !!intent.cargo;
       }
+    } else if (revision !== s.revision) {
+      // A different transfer can replace a direct sailing while the
+      // phone is open. Never carry a rescue confirmation across revisions.
+      origin = dest = sheet = null;
+      direct = freight = confirming = showBoard = false;
     }
+    revision = s.revision;
     if (!origin && s.plan) {
       origin = s.plan.stops[s.plan.index];
       dest = s.plan.stops.at(-1);

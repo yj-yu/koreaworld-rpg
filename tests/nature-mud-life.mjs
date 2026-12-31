@@ -83,6 +83,46 @@ for (const kind of [CRAB, FIDDLER, SKIPPER]) {
 }
 assert(hop(0) === 0 && hop(.5) === 1 && hop(1) < 1e-9);
 
+// A flood sends each species home before the mouth disappears. Splashes
+// around the boundary must not let it pop back out. On the ebb a quiet
+// observer gets a closer look, but walking forward sends it back inside.
+for (const kind of [CRAB, FIDDLER, SKIPPER]) {
+  for (const fps of [10, 30, 60]) {
+    const b = animal({ ...hole, kind }, true);
+    const margin = plan.wetMargin(b.hole);
+    const distance = WAYS[kind].flee * .8;
+    const tick = (dry, speed = 0) => live(b, 1 / fps, distance, 0, speed, () => .5, dry);
+    tick(margin);
+    assert.equal(b.state, 'return');
+    for (let i = 0; i < 10 * fps; i++) tick(margin + .01);
+    assert.equal(b.state, 'hidden');
+    assert.equal(b.up, 0);
+    assert(Math.hypot(b.x, b.z) < .004);
+    for (let i = 0; i < 10 * fps; i++) tick(margin + .04);
+    assert.equal(b.up, 1);
+    assert(!b.sheltered);
+    tick(margin + .04, 2.5);
+    assert(['flee', 'hidden'].includes(b.state));
+  }
+}
+{
+  const fish = animal({ ...hole, kind: SKIPPER }, true);
+  const male = animal({ ...hole, kind: FIDDLER }, true);
+  const other = animal({ ...hole, kind: FIDDLER, luck: .3 }, true);
+  let dips = 0, waves = 0;
+  for (let i = 0; i < 240; i++) {
+    const beforeDip = fish.dip, beforeWave = male.wave;
+    for (const b of [fish, male, other]) live(b, 1 / 60, 20, 20, 0, rnd);
+    if (beforeDip < .5 && fish.dip >= .5) dips++;
+    if (beforeWave < .5 && male.wave >= .5) waves++;
+    assert.equal(other.wave, 0);
+  }
+  assert.equal(dips, 3);
+  assert.equal(waves, 2);
+  live(fish, 1 / 60, 0, 0, 3, rnd);
+  assert.equal(fish.dip, 0);
+}
+
 // ---- grid and cost ----
 
 const near = around(100, -40, HOLES_SEEN);

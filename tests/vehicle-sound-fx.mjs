@@ -62,15 +62,37 @@ assert.equal(vapour({ kind: 'jet', air: true, speed: 90, pitch: .25, roll: .3 },
 {
   const real = performance.now, { g, scene } = world(); let clock = 0; performance.now = () => clock;
   try {
+    const range = (geo, at, n) => {
+      for (const a of Object.values(geo.attributes))
+        assert.deepEqual(a.updateRanges, n === a.count ? [] : [{ start: at * a.itemSize, count: n * a.itemSize }]);
+    };
+    const points = () => {
+      const geo = F.puffs.geometry, { start, count } = geo.drawRange;
+      const sizes = geo.attributes.aDim.array;
+      const live = Array.from(sizes, (v, i) => v > 0 ? i : -1).filter(i => i >= 0);
+      assert.equal(live.length, F.alive);
+      assert.equal(start, g.renderer.isWebGLRenderer ? live[0] : 0);
+      assert.equal(start + count, live.at(-1) + 1);
+      range(geo, start, count);
+    };
+    g.renderer = { isWebGLRenderer: true };
     const M = createMovers(() => g), F = createVehicleFx(THREE, scene, M), step = (n, f) => { for (let i = 0; i < n; i++) { f?.(i); clock += 33; F.update(.033, g); } }, c = g.st.car;
     step(5); assert.equal(F.puffs.visible, false); assert.equal(F.wake.visible, false);
     fly(g, 'airliner', 'plane'); c.speed = 70; step(12, i => { c.pos.y = Math.max(0, 5 - i); c.pos.z -= 2.3; }); const n = F.alive; assert.ok(n > 40 && n <= CAP, 'tyre smoke ' + n);
+    points();
     c.speed = 0; step(160); assert.equal(F.puffs.visible, false, 'smoke clears');
     fly(g, 'heli', 'heli'); c.pos.y = 60; step(20); assert.equal(F.alive, 0); c.pos.y = 3; g.coverAt = () => 3; step(20); assert.ok(F.alive > 30, 'rotor spray over water');
+    points();
+    assert.ok(F.puffs.geometry.drawRange.start > 0);
+    g.renderer = { isWebGPURenderer: true };
+    step(1); points();
+    g.renderer = { isWebGLRenderer: true };
     // 젖은 길을 달리는 다른 차
     g.st.mode = 'walk'; g.fleet.isAircraft = false; step(160); g.weather.wet = 1; g.traffic.agents = [{ kind: 'sedan', slot: 1, active: true, wid: 1.8, len: 4.6, motion: [0, 18, 0, 0, 10, 0, 10, 0, 1, 0] }]; step(20); assert.ok(F.alive > 5, 'road spray'); g.traffic.agents = []; g.weather.wet = 0;
     // 물살: 배가 지나온 쪽으로만, 배 폭에서 벌어진다
     const put = instanced(scene, 'hangang-boats', 1); clock += 3000; let x = 0; put(0, 0, 3.6, 0); step(400, () => { x += 8.5 * .033; put(0, x, 3.6, 0); });
+    assert.equal(F.wake.geometry.drawRange.count, (SEGS - 1) * 6);
+    range(F.wake.geometry, 0, SEGS * 2);
     assert.ok(F.wake.visible); const p = F.wake.geometry.attributes.position.array, f = F.wake.geometry.attributes.aFade.array;
     let used = 0; for (let i = 0; i < SEGS; i++) if (f[i * 2] > 0) { used++; assert.ok(p[i * 6] <= x && Number.isFinite(p[i * 6])); }
     assert.ok(used > 10); const width = i => Math.abs(p[i * 6 + 2] - p[i * 6 + 5]); assert.ok(width(10) > width(1) && width(1) > 7 && STEP * used < x + 40);

@@ -25,7 +25,7 @@ import { MemoryStream } from './memory.mjs';
 import { observationKeys, observeVisit, readEncounter } from './shared-plans.mjs';
 import { citizen, readBonds, refreshBonds, saveBonds, validHour } from './shared-ties.mjs';
 import { considerWork, observeWork, packWorkChoice, readWorkChoice } from './shared-work.mjs';
-import { circleScore, meetNeighbors, readCircle } from './shared-circle.mjs';
+import { circleScore, joinLater, meetNeighbors, readCircle } from './shared-circle.mjs';
 import { describe, interest } from '../../../public/npc/neighbor-voice.js';
 import { presentMoment, socialFacts } from './shared-voice.mjs';
 import { RuleBrain, brainFrom } from './llm.mjs';
@@ -359,12 +359,30 @@ export class MindService {
     }
     return buildCitizenGrounding(id, profile, psyche, opts);
   }
+  // The shared host may keep running without a new /brief. Keep a
+  // current bulletin, but don't repeat yesterday's rain or day off.
+  // No new forecast, wall clock or midnight scan of the hot population.
+  _currentBrief(id) {
+    return this.worldBrief && this.worldBrief.gameDay !== Math.floor(this.sharedAt / 24) && citizen.test(id)
+      ? null : this.worldBrief;
+  }
+  _psycheBrief(id) {
+    if (!citizen.test(id)) return this.worldBrief || {};
+    const gameDay = Math.floor(this.sharedAt / 24);
+    return this.worldBrief?.gameDay === gameDay ? this.worldBrief : { gameDay };
+  }
   _refreshPsyche(m) {
-    const day = this.worldBrief?.gameDay ?? 0;
-    const relief = m.socialReliefDay != null && m.socialReliefDay === day;
+    const brief = this._psycheBrief(m.id);
+    const relief = m.socialReliefDay != null && m.socialReliefDay === (brief.gameDay ?? 0);
     m.psyche = this._applyPsycheCalibration(
-      computeMindPsyche(m.id, { ...m.p, ties: m.ties }, this.worldBrief || {}, { relief }),
+      computeMindPsyche(m.id, { ...m.p, ties: m.ties }, brief, { relief }),
     );
+    m.psycheDay = brief.gameDay;
+  }
+  _today(m) {
+    if (m.psycheDay != null && m.psycheDay !== Math.floor(this.sharedAt / 24) && citizen.test(m.id)) {
+      this._refreshPsyche(m);
+    }
   }
   _compactMind(m, t) {
     if (!m?.mem || m.mem.items.length <= this.maxMemories) return null;
@@ -455,15 +473,17 @@ export class MindService {
           const prevProvided = m.grounding?.source === 'provided' ? m.grounding.transcript : null;
           m.grounding = this._buildGrounding(id, m.p, m.psyche, prevProvided);
           if (m.cognitive) {
-            arbitrateGoals(m, this.worldBrief);
-            evaluateRoleAndNorms(m, this.worldBrief);
+            const brief = this._currentBrief(id);
+            arbitrateGoals(m, brief);
+            evaluateRoleAndNorms(m, brief);
           }
         }
       }
+      this._today(m);
       if (!m.grounding) m.grounding = this._buildGrounding(id, m.p, m.psyche);
       if (!m.reflectionTree) m.reflectionTree = createReflectionTree(id, null);
-      if (!m.cognitive) m.cognitive = createCognitiveState(m, null, this.worldBrief);
-      if (!m.behavioralHistory) m.behavioralHistory = createBehavioralHistory(m, null, this.worldBrief);
+      if (!m.cognitive) m.cognitive = createCognitiveState(m, null, this._currentBrief(id));
+      if (!m.behavioralHistory) m.behavioralHistory = createBehavioralHistory(m, null, this._currentBrief(id));
       return m;
     }
     m = this._instantiateMind(id, cleanProf, { consumeCold: true });
@@ -510,9 +530,10 @@ export class MindService {
           .slice(-8)
       : [];
     const socialReliefDay = c && Number.isInteger(c.socialReliefDay) ? c.socialReliefDay : null;
-    const relief = socialReliefDay != null && this.worldBrief != null && socialReliefDay === this.worldBrief.gameDay;
+    const brief = this._psycheBrief(id);
+    const relief = socialReliefDay != null && socialReliefDay === brief.gameDay;
     const psyche = this._applyPsycheCalibration(
-      computeMindPsyche(id, { ...p, ties }, this.worldBrief || {}, { relief }),
+      computeMindPsyche(id, { ...p, ties }, brief, { relief }),
     );
     const opinions = initMindOpinions(id, p.age, psyche.traits);
     if (c && isPlainObj(c.opinions)) {
@@ -537,7 +558,7 @@ export class MindService {
     const reflectionTree = createReflectionTree(id, isPlainObj(c?.rt) ? c.rt : null);
     const m = {
       id, p, mem: new MemoryStream(id, { reflectThreshold: this.reflectThreshold }), thought: '', mood: 0, last: -1,
-      psyche, opinions, ties, knownNews, socialReliefDay, grounding, reflectionTree, bioSeeded: Boolean(c?.bioSeeded),
+      psyche, psycheDay: brief.gameDay, opinions, ties, knownNews, socialReliefDay, grounding, reflectionTree, bioSeeded: Boolean(c?.bioSeeded),
     };
     if (deepClone) {
       m.deepPersona = {
@@ -646,13 +667,13 @@ export class MindService {
     } else if (m.mem.items.length > 0) {
       m.bioSeeded = true;
     }
-    m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this.worldBrief);
+    m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this._currentBrief(id));
     const bhInitial = isPlainObj(c?.bh)
       ? c.bh
       : (deepClone && deepClone.behavioralHistory.length > 0
         ? { v: 1, n: deepClone.behavioralHistory.length, q: deepClone.behavioralHistory.length, e: deepClone.behavioralHistory }
         : null);
-    m.behavioralHistory = createBehavioralHistory(m, bhInitial, this.worldBrief);
+    m.behavioralHistory = createBehavioralHistory(m, bhInitial, this._currentBrief(id));
     return m;
   }
   demote(id) {
@@ -692,15 +713,16 @@ export class MindService {
       refreshBonds(m, briefT);
       this._refreshPsyche(m);
       this._compactMind(m, briefT);
-      arbitrateGoals(m, this.worldBrief);
-      evaluateRoleAndNorms(m, this.worldBrief);
-      const rp = evaluateDynamicReplanSync(m, this.worldBrief, briefT, {
+      const current = this._currentBrief(m.id);
+      arbitrateGoals(m, current);
+      evaluateRoleAndNorms(m, current);
+      const rp = evaluateDynamicReplanSync(m, current, briefT, {
         reflectionEnabled: this.ablation.reflectionTree,
       });
       this.replanCountTotal += rp.replansAdded || 0;
       m.cognitive.focus = selectCognitiveFocusSync(
         m,
-        this.worldBrief,
+        current,
         briefT,
         [],
         beliefContextSummary(m.reflectionTree),
@@ -730,15 +752,19 @@ export class MindService {
       o.enableNormDiffusion !== false &&
       this.ablation.dialogueOrNorms !== false;
     let gatherings = 0, reunions = 0;
+    const countGroup = group => {
+      if (group) gatherings++;
+      if (group === 'reunion') reunions++;
+    };
     const res = runSocialRound(this.hot, {
       t: cleanT,
       allowShared: current,
+      sharedDay: Math.floor(this.sharedAt / 24),
+      beforeExchange: (a, b) => { this._today(a); this._today(b); },
       circleScore: (a, b, t) => circleScore(this.hot, a, b, t, true),
       onEncounter: (a, b, t) => {
         considerWork(a, b, t);
-        const group = meetNeighbors(this.hot, a, b, t);
-        if (group) gatherings++;
-        if (group === 'reunion') reunions++;
+        countGroup(meetNeighbors(this.hot, a, b, t));
       },
       maxPairs,
       eps,
@@ -750,11 +776,18 @@ export class MindService {
     });
     for (const m of this.hot.values()) {
       if (researchTimer && citizen.test(m.id)) continue;
+      // A longer lunch can turn into a group without replaying the talk.
+      if (current && dialogueEnabled && gatherings < maxPairs && m.visit?.invitation)
+        countGroup(joinLater(this.hot, m, cleanT));
       if (m.psyche) this._applyPsycheCalibration(m.psyche);
       this._compactMind(m, cleanT);
       if (normsEnabled) {
-        evaluateRoleAndNorms(m, this.worldBrief);
-        arbitrateGoals(m, this.worldBrief);
+        // Goals depend on today's strain and companionship even if this
+        // citizen was not paired and no client asked for their snapshot.
+        this._today(m);
+        const brief = this._currentBrief(m.id);
+        evaluateRoleAndNorms(m, brief);
+        arbitrateGoals(m, brief);
       }
     }
     this.socialRounds++;
@@ -850,6 +883,7 @@ export class MindService {
   sentiment() {
     const cal = this.calibration || defaultCalibrationState();
     const agg = aggregateSentiment(this.hot, {
+      sharedDay: Math.floor(this.sharedAt / 24),
       worldBrief: this.worldBrief,
       calibration: cal,
       layerCounts: this.lastRoundLayerCounts,
@@ -908,10 +942,11 @@ export class MindService {
       observeWork(m, p, t);
       return m;
     });
-    const wb = this.worldBrief;
-    const wbCtx = briefSummary(wb);
-    const briefKey = wb ? `|wb:${wb.gameDay}:${h32((wb.weather?.label || '') + ':' + (wb.topNewsKo || ''))}` : '';
+    const bulletin = this.worldBrief;
+    const wbCtx = briefSummary(bulletin);
+    const briefKey = bulletin ? `|wb:${bulletin.gameDay}:${h32((bulletin.weather?.label || '') + ':' + (bulletin.topNewsKo || ''))}` : '';
     await Promise.all(ms.map(async m => {
+      const wb = this._currentBrief(m.id);
       await this._stepMindReflection(m, t);
       if (this._outdated(m.id, t)) return;
       const act = typeof m.p.activity === 'string' && Object.hasOwn(TH, m.p.activity) ? m.p.activity : pick(ACTS, h32(m.id + ':' + Math.floor(t)));
@@ -963,9 +998,9 @@ export class MindService {
         cogCtx,
         gCtx ? `성찰: ${gCtx}` : '',
         bCtx ? `신념: ${bCtx}` : '',
-        wbCtx ? `세상: ${wbCtx}` : '',
+        wb && wbCtx ? `세상: ${wbCtx}` : '',
       ].filter(Boolean).join('. ');
-      const out = await this.brain.ask('thought', `${m.id}:${Math.floor(t)}${briefKey}`, [
+      const out = await this.brain.ask('thought', `${m.id}:${Math.floor(t)}${wb ? briefKey : ''}`, [
         { role: 'system', content: 'You are a Korean city resident. Given your profile, what you are doing, psyche, role, goal, plan, expert grounding, world news and memories, write one short inner thought in casual Korean (max 30 characters). Use commas, never dashes. JSON {"thought":""}' },
         { role: 'user', content: `${m.p.name || ''}, ${m.p.age || ''}세 ${m.p.job || ''}. 지금 ${act} ${m.p.place || ''}.${extraCtx ? ' ' + extraCtx + '.' : ''} 기억: ${top.map(x => x.text).join(' / ')}` },
       ], fb, j => typeof j.thought === 'string' && j.thought.length > 0 && j.thought.length <= 60);
@@ -980,13 +1015,23 @@ export class MindService {
   // L3: a player talks to this person; the reply draws on retrieved memories, and both lines become memories
   async chat(id, t, text, profile) {
     const cleanInput = typeof text === 'string' ? text.replace(AI_P, ',') : '';
-    const m = this.mind(id, this._outdated(id, t) ? undefined : profile);
+    const shared = citizen.test(id);
+    const late = this._outdated(id, t) || (shared && Math.floor(t / 24) < Math.floor(this.sharedAt / 24));
+    // Conversation hints persist in a hot profile. Keep research overrides
+    // out of shared chats, including aliases for family size, sex and work.
+    if (late) profile = undefined;
+    else if (shared && isPlainObj(profile)) {
+      profile = { ...profile };
+      for (const key of ['relief', 'friend', 'sx', 'emp', 'fz']) delete profile[key];
+    }
+    const m = this.mind(id, profile);
+    const day = m.psycheDay;
     const top = m.mem.retrieve(cleanInput, t, 4), hb = h32(id + ':' + cleanInput);
     const topic = interest(cleanInput);
     const perspective = topic && describe(socialFacts(m, this.sharedAt, this.hot), topic, !/[가-힣]/.test(cleanInput));
     m.mem.add(t, `플레이어가 "${cleanInput.slice(0, 80)}"라고 말했다`, 'chat', ['player'], 5);
     const knows = m.mem.items.some(x => x.who.includes('player') && x.t < t);
-    const wb = this.worldBrief;
+    const wb = this._currentBrief(id);
     const ps = m.psyche;
     const wbCtx = briefSummary(wb);
     const psCtx = psycheSummary(ps);
@@ -1027,8 +1072,10 @@ export class MindService {
     const reply = String(rawReply).replace(AI_P, ',');
     m.mem.add(t, `플레이어에게 "${reply.slice(0, 80)}"라고 답했다`, 'chat', ['player'], 4);
     this._compactMind(m, t);
-    if (ps?.lonely) {
-      m.socialReliefDay = wb?.gameDay ?? Math.floor(t / 24);
+    // Deliver a slow answer, but credit a conversation only on the day
+    // it began. A reply cannot move the shared clock or replace newer help.
+    if (ps?.lonely && !late && (!shared || day === this._psycheBrief(id).gameDay)) {
+      m.socialReliefDay = day ?? Math.floor(t / 24);
       this._refreshPsyche(m);
     }
     return { reply, knows, memories: top.map(x => x.text) };
@@ -1047,7 +1094,7 @@ export class MindService {
       compact: o.compact !== false,
     });
     if (stepRes.reflectedL1 > 0 || stepRes.reflectedL2 > 0) {
-      const rp = evaluateDynamicReplanSync(m, this.worldBrief, t, {
+      const rp = evaluateDynamicReplanSync(m, this._currentBrief(m.id), t, {
         reflectionEnabled: this.ablation.reflectionTree,
       });
       this.replanCountTotal += rp.replansAdded || 0;
@@ -1064,13 +1111,13 @@ export class MindService {
     const o = isPlainObj(opts) ? opts : {};
     if (o.promote === false) {
       if (this.hot.has(sid)) {
-        return { ...inspectCitizenCognition(this.hot.get(sid), this.worldBrief), promoted: true };
+        return { ...inspectCitizenCognition(this.hot.get(sid), this._currentBrief(sid)), promoted: true };
       }
       const ephemeral = this._instantiateMind(sid, sanitizeProfile(profile), { consumeCold: false });
-      return { ...inspectCitizenCognition(ephemeral, this.worldBrief), promoted: false };
+      return { ...inspectCitizenCognition(ephemeral, this._currentBrief(sid)), promoted: false };
     }
     const m = this.mind(sid, profile);
-    return inspectCitizenCognition(m, this.worldBrief);
+    return inspectCitizenCognition(m, this._currentBrief(sid));
   }
   cognitionSummary() {
     return aggregateCognition(this.hot, {
@@ -1347,6 +1394,7 @@ export class MindService {
       if (typeof id !== 'string' || !id || DANGEROUS_KEYS.has(id)) continue;
       const m = this.hot.get(id);
       if (m) {
+        this._today(m);
         const moodVal = +m.mood.toFixed(2);
         const facts = socialFacts(m, this.sharedAt, this.hot);
         o[id] = {

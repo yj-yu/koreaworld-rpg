@@ -20,6 +20,7 @@ import * as wire from '../app-ext/service-drops.js';
 import { CROSSINGS, LANES, laneDistance } from '../props-ext/market-lanes.js';
 import { onPlaza } from '../props-ext/red-road-line.js';
 import { onInsadongGil } from '../visit/insadong-line.js';
+import { onNamdaemun } from '../markets/namdaemun-line.js';
 import { underground } from './underground-areas.js';
 const { max: Mmax, min: Mmin, abs: Mabs, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math, CELL = 20; // CELL as in src/street-props.js
 
@@ -209,7 +210,7 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
       return (x, z) => {
         let up = 0;
         for (const l of L) if (laneDistance(x, z, l.line) < l.w / 2 + .3) up = Math.max(up, l.eave + l.w * .15 + .4);
-        for (const q of C) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + .3) up = Math.max(up, 7.5 + q[2] * .2);
+        for (const q of C) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + .3) up = Math.max(up, q[4] || 7.5 + q[2] * .2);
         return up ? heightAt(x, z) + up : -Infinity;
       };
     };
@@ -230,7 +231,7 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
         // The lanes of Bukchon hanok village (Gahoe-dong 31) stand without poles and wires. How far that reaches is an estimate.
         // Utility lines stop outside the central square and river promenade. Hongdae's plaza keeps them along its red lane (photographs of 2024).
         const isBlocked = (x, z) => !ter(x, z) || park(x, z) || han(x, z) || underRoof(x, z) ||
-          onPlaza(x, z) || onInsadongGil(x, z) || underground(x, z) ||
+          onPlaza(x, z) || onInsadongGil(x, z) || onNamdaemun(x, z) || underground(x, z) ||
           (x > 440 && x < 540 && z > -1900 && z < -1765) ||
           (Mabs(x + 108084) < 294 && Mabs(z + 161209) < 166) ||
           inLm(x, z, 0.4) ||

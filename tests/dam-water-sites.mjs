@@ -9,6 +9,7 @@ import { xz } from '../scripts/lib/korea-cells.mjs';
 import { onBuilding, onRail } from '../scripts/lib/grounds/clear.mjs';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
+const { works: weirs } = JSON.parse(read('data/waterworks/weirs.json'));
 const { works } = JSON.parse(read('data/waterworks/dams.json'));
 
 function walkableEdge(x, z) {
@@ -33,14 +34,22 @@ function walkableEdge(x, z) {
   return false;
 }
 
-assert.deepEqual(WATER_SITES.map(site => site.id), ['andong', 'imha', 'hapcheon', 'miryang']);
+assert.deepEqual(WATER_SITES.map(site => site.id), [
+  'andong', 'imha', 'hapcheon', 'miryang', 'unmun', 'yeongcheon', 'bohyeonsan',
+  'gunwi', 'buhang', 'yongdam', 'seomjingang', 'juam', 'sangsa', 'jangseong',
+  'boryeong', 'cheongpyeong', 'chuncheon', 'peace', 'doam', 'yeongju', 'seongdeok',
+  'gangcheon', 'yeoju', 'ipo', 'sangju', 'nakdan',
+  'chilgok', 'gangjeong', 'dalseong', 'hapchang', 'haman',
+  'sejong', 'gongju', 'seungchon', 'juksan',
+]);
 for (const { id, name, en, x, z } of WATER_SITES) {
   const dam = works.find(work => work.id === id);
-  assert.equal(dam?.name, name);
-  assert.match(en, /^[A-Za-z ]+ Dam$/);
-  const axis = createAxis(dam, (lat, lon) => xz(lon, lat));
+  const work = dam ?? weirs.find(w => w.id === id);
+  assert.equal(work?.name, name);
+  assert.match(en, dam ? /^[A-Za-z ]+ Dam$/ : /^[A-Za-z -]+ Weir$/);
+  const axis = createAxis(work, (lat, lon) => xz(lon, lat));
   const { s, d } = axis.find(x, z);
   const beyond = Math.max(-s, s - axis.L);
-  assert.ok(beyond > 25 && Math.hypot(beyond, d) < 120, id + ' on shore near one end of the dam');
+  assert.ok(beyond > 25 && Math.hypot(beyond, d) < 120, id + ' on shore near one end of the structure');
   assert.ok(walkableEdge(x, z), id + ' on an unobstructed road edge');
 }

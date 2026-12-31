@@ -19,7 +19,11 @@ function garden(a, ring, top, south) {
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), kx = (Math.max(...xs) - x0) / 50, kz = (Math.max(...zs) - z0) / 20;
   const at = ([u, v]) => [x0 + u * kx, z0 + v * kz], box = (u0, v0, u1, v1) => [[u0, v0], [u0, v1], [u1, v1], [u1, v0]].map(at), k = south ? 1 : 0;
   roof(a, offset(ring, .3), top, { hex: 0xc3cbcf, h: 1.3, floor: 0xb58d76, core: null });
-  for (const bed of BEDS[k]) a.slab(bed.map(at), top + .3, 0x6a7345);
+  for (const bed of BEDS[k]) {
+    const outline = bed.map(at);
+    a.slab(outline, top + .3, 0x6a7345);
+    a.cap(outline, top, top + .3);
+  }
   for (const [i, unit] of PLANT[k].entries()) prism(a, box(...unit), top, top + (i === 2 || i === 3 ? 2.4 : 1.7), 0xa3a9ab, { roof: 0x6d7579 });
   prism(a, box(17.4, 7.6, 32.6, 13.2), top, top + .8, 0x7d6a58, { roof: 0x66683f }); // the skylight in its raised bed
   prism(a, box(21.2, 8.6, 28.8, 12.6), top, top + 1.9, 0xc9ced0, { roof: 0x3a4a58 });

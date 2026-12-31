@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BIRDS_FROM, dateKey, dayOf, hoursOf, isClosed, isGreat, isMarketDay, isShut, phaseAt, turnout } from '../public/fivedays/calendar.js';
 import { ROUND, roundAt } from '../public/fivedays/bang.js';
 import { MENUS, BROTH } from '../public/fivedays/meals-data.js';
-import { dishes } from '../public/fivedays/meals.js';
+import { dishes, marketTurn } from '../public/fivedays/meals.js';
 import { CROPS } from '../public/countryside/roadside/crops.js';
 import { displayCrops } from '../public/fivedays/harvest.js';
 import { GOODS, goodsOf, onSale } from '../public/fivedays/goods.js';
@@ -136,7 +136,7 @@ assert.equal(stock('고양시 덕양구', 6, 1, 'greens'), '열무 한 단');
 
 // Same county name, different provinces. District suffixes on a city
 // must not lose the city's dishes. No quote means the usual market menu.
-const kitchen = (sido, county, number = 0) => ({ sido, county, now: { number } });
+const kitchen = (sido, county) => ({ sido, county, days: [1, 6], now: dayOf(Date.UTC(1970, 0, 1)) });
 assert.equal(dishes(kitchen('강원', '고성군'), 0)[0].price, 8000);
 assert.equal(dishes(kitchen('경남', '고성군'), 0)[0].name, '갈비탕');
 assert.deepEqual(dishes(kitchen('충남', '천안시 동남구'), 3), dishes(kitchen('충남', '천안시'), 3));
@@ -145,8 +145,8 @@ for (const [place, rows] of Object.entries(MENUS)) {
   const [sido, county] = place.split(' ');
   const rotation = new Set();
   for (let i = 0; i < rows.length; i += 2) {
-    const town = kitchen(sido, county, i / 2 * 5);
-    const items = offers({ kind: 'soup', seed: 0 }, town, 1);
+    const town = kitchen(sido, county);
+    const items = offers({ kind: 'soup', seed: i / 2 }, town, 1);
     assert.equal(items[0].name, rows[i]);
     assert.equal(items[0].price, rows[i + 1]);
     assert(BROTH[items[0].name] && items[0].price % 100 === 0);
@@ -156,6 +156,29 @@ for (const [place, rows] of Object.entries(MENUS)) {
     rotation.add(items[0].name);
   }
   assert.equal(rotation.size * 2, rows.length, place);
+}
+
+// Compare the constant-time calendar with a direct count, across leap
+// years, consecutive markets on the 31st and 1st, and Tongni's single digit.
+for (const days of [[1, 6], [2, 7], [3, 8], [4, 9], [5, 0], [5]]) {
+  let last = null;
+  for (let d = 0; d < 1461; d++) {
+    const now = dayOf(Date.UTC(2023, 0, 1 + d));
+    if (!isMarketDay(days, now.date)) continue;
+    const turn = marketTurn({ days, now });
+    if (last !== null) assert.equal(turn, last + 1, days + ' at ' + dateKey(now));
+    last = turn;
+  }
+}
+for (const [sido, county, dish, price] of [
+  ['강원', '양양군', '장칼국수', 8000],
+  ['경북', '고령군', '동태찌개', 7000],
+  ['전남', '곡성군', '다슬기탕', 10000],
+]) {
+  const town = kitchen(sido, county);
+  const menu = dishes(town, 0);
+  assert.equal(menu.find(row => row.name === dish)?.price, price, county);
+  assert.deepEqual(dishes(town, 0), menu);
 }
 
 // the bargain of the journey takes the same share off here, on the same day and at the same market

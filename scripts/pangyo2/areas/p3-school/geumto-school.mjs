@@ -1,7 +1,7 @@
 // Geumto elementary school, due to open in March 2027. Block plan read from Sentinel-2 images of September to December 2026 (Copernicus, 10 m
 // pixels): a white block round a small court with a long arm to the south-east, a square hall at the west corner and two grey, lower wings.
 // Everything else is an estimate: storeys, walls, colours, sports field, levels. No name sign.
-import { fin, panels, GLASS } from '../../site.mjs';
+import { fin, panels, roofSurface, GLASS } from '../../site.mjs';
 import { shopfront, solar, stairs, rail, prism, planter, plant } from '../../facades.mjs';
 import { ribbons, punched, roof } from '../west/parts.mjs';
 
@@ -36,7 +36,8 @@ export function build(a) {
   foot(MAIN);
   a.walls(COURT, e => { q(e, 0, e.len, Y, TOP, 0, WHITE); for (let f = 0; f < FLOORS; f++) { q(e, .5, e.len - .5, Y + f * H + 1.3, Y + f * H + 3.2, -.05, 0x40596a, GLASS); for (let s = 3; s < e.len - 1; s += 2.6) q(e, s - .04, s + .04, Y + f * H + 1.3, Y + f * H + 3.2, -.08, 0xc3c8ca, 0, a.d); } });
   a.slab(COURT, Y + .1, GREEN); a.slab(MAIN, TOP, 0xa6a49d, { holes: [COURT] });
-  for (const ring of [MAIN, COURT]) a.walls(ring, e => { fin(a.b, e, 0, e.len, a.up(TOP) - .3, a.up(TOP) + 1.1, -.35, ring === MAIN ? .15 : 0, WHITE); q(e, 0, e.len, TOP, TOP + 1.1, -.35, 0xcfcdc6); });
+  for (const ring of [MAIN, COURT]) a.walls(ring, e => { a.lip(e, TOP, TOP + 1.1, -.35, ring === MAIN ? .15 : 0); fin(a.b, e, 0, e.len, a.up(TOP) - .3, a.up(TOP) + 1.1, -.35, ring === MAIN ? .15 : 0, WHITE); q(e, 0, e.len, TOP, TOP + 1.1, -.35, 0xcfcdc6); });
+  a.cap(box(12, 19, -18, -10), TOP, TOP + 3.4);
   prism(a, box(12, 19, -18, -10), TOP, TOP + 3.4, BRICK, { roof: 0x8f918e }); solar(a, w(48, 22.5), w(24, 22.5), TOP, { rows: 3 });
   // Entrance: tall glass under a canopy on two brick piers.
   { const porch = box(1, 13, 24, 28.4);
@@ -54,6 +55,9 @@ export function build(a) {
   });
   { const g = [w(-47.7, 26.3), w(-19.3, 26.3), w(-19.3, 53.7), w(-47.7, 53.7)].map(a.at), r = [w(-47.7, 40), w(-19.3, 40)].map(a.at), y = a.up(HT) + .1, P = (p, h) => [p[0], y + h, p[1]], R = 0xd3d7d8;
     a.b.pushQuad(0, P(g[0], 0), P(g[1], 0), P(r[1], 2), P(r[0], 2), R, [0, 1, 0]); a.b.pushQuad(0, P(r[0], 2), P(r[1], 2), P(g[2], 0), P(g[3], 0), R, [0, 1, 0]);
+    for (const eaves of [[g[1], g[0]], [g[2], g[3]]]) {
+      roofSurface(a.b, [...r, ...eaves], y, y + 2, { fall: [2, 13.7] });
+    }
     a.b.pushTri(0, P(g[1], 0), P(g[2], 0), P(r[1], 2), 0xdcdedd); a.b.pushTri(0, P(g[3], 0), P(g[0], 0), P(r[0], 2), 0xdcdedd);
     for (let k = 1; k < 18; k++) for (const [s, t] of [[0, 1], [3, 2]]) { const f = k / 18, m = (p, o) => p.map((v, j) => v + (o[j] - v) * f), lo = m(g[s], g[t]), hi = m(r[0], r[1]), d = [(g[1][0] - g[0][0]) / 28 * .1, (g[1][1] - g[0][1]) / 28 * .1]; a.d.pushQuad(0, P(lo, .04), P([lo[0] + d[0], lo[1] + d[1]], .04), P([hi[0] + d[0], hi[1] + d[1]], 2.04), P(hi, 2.04), 0xb4babc, [0, 1, 0]); } }
   // Two storey wings: dining hall to the west, special classrooms and kindergarten to the east.
@@ -77,7 +81,7 @@ export function build(a) {
   // Low fence along the street.
   for (const [s, t] of [[[-11, 62.4], [20, 62.4]], [[28, 62.4], [57, 62.4]]]) { const p = v => { const c = w(...v), [x, z] = a.at(c); return [x, a.up(a.ground(...c)), z]; }, m = [(s[0] + t[0]) / 2, 62.4]; rail(a, [p(s), p(m), p(t)], { h: 1.3, gap: 2.4 }); }
 
-  a.mass(box(-14, 20, -22, -7), Y - 4, TOP + 1, 0xcbb9a8); a.mass(box(-14, 20, 9, 24), Y - 4, TOP + 1, WHITE); a.mass(box(-14, -5, -7, 9), Y - 4, TOP + 1, WHITE); a.mass(box(9, 20, -7, 9), Y - 4, TOP + 1, WHITE);
-  a.mass(box(20, 52, 11, 24), Y - 4, TOP + 1, WHITE); a.mass(HALL, Y - 4, HT + 1.6, 0xd3d7d8, { wall: 10 }); a.mass(LINK, Y - 4, WT + 1, WHITE);
+  a.mass(box(-14, 20, -22, -7), Y - 4, TOP + 1, 0xcbb9a8, { roof: TOP }); a.mass(box(-14, 20, 9, 24), Y - 4, TOP + 1, WHITE, { roof: TOP }); a.mass(box(-14, -5, -7, 9), Y - 4, TOP + 1, WHITE, { roof: TOP }); a.mass(box(9, 20, -7, 9), Y - 4, TOP + 1, WHITE, { roof: TOP });
+  a.mass(box(20, 52, 11, 24), Y - 4, TOP + 1, WHITE, { roof: TOP }); a.mass(HALL, Y - 4, HT + 1.6, 0xd3d7d8, { wall: 10, roof: HT + .1 }); a.mass(LINK, Y - 4, WT + 1, WHITE);
   return { h: TOP + 3.4 - Y };
 }

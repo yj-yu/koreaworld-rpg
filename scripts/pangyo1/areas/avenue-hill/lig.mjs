@@ -1,7 +1,7 @@
 // LIG Defense & Aerospace, Pangyo-ro 333 (2011): 6 storeys on the slope. A metal shell bent round four laboratory floors, open to the south with
 // glass, broken in the middle of its roof, stands on slanting columns over a glass lobby; a timber pergola on a pavilion in front.
 // Shape and colours follow the architect's photographs. Heights, the north side and everything on the slope side are estimates.
-import { groundSpan, addStrut, GLASS, GLOW, edge } from '../../site.mjs';
+import { groundSpan, roofSurface, addStrut, GLASS, GLOW, edge } from '../../site.mjs';
 import { shopfront, planter } from '../../../lib/district/facades.mjs';
 import { ribbons } from '../../../lib/district/offices.mjs';
 
@@ -21,6 +21,17 @@ export function build(a) {
   const front = y => .6 - 3.4 * Math.max(0, y) / H, glass = 3.4, nrm = (p, q, k) => { const c = [0, 1, 2].map(i => (p[i] + q[i]) / 2), m = P(W / 2, H / 2, 30); return [(c[0] - m[0]) * k, (c[1] - m[1]) * k, (c[2] - m[2]) * k]; };
   for (let i = 0; i + 1 < outer.length; i++) {
     const [u, y] = outer[i], [s, t] = outer[i + 1], [m, n] = inner[i], [o, r] = inner[i + 1], roofed = i === 0 || i >= outer.length - 3;
+    // The two curved edges extend to the back. The roof above the glass
+    // folds only over the entrance. Start each slope on its high edge.
+    if (Math.min(y, t) > H - 4 && Math.abs(u - s) > .12) {
+      const back = roofed ? 9 : D;
+      const pair = (x, h) => [a.at(at(x, front(h))), a.at(at(x, back))];
+      const [p, q] = y > t ? pair(u, y) : pair(s, t);
+      const [r, v] = y > t ? pair(s, t) : pair(u, y);
+      const distance = ([x, z]) => Math.abs((x - p[0]) * (q[1] - p[1]) - (z - p[1]) * (q[0] - p[0])) / Math.hypot(q[0] - p[0], q[1] - p[1]);
+      roofSurface(a.b, [p, q, v, r], a.up(y0 + Math.min(y, t) - 1.05), a.up(y0 + Math.max(y, t)),
+        { fall: [Math.abs(y - t), (distance(r) + distance(v)) / 2] });
+    }
     a.b.pushQuad(0, P(u, y, front(y)), P(s, t, front(t)), P(s, t, roofed ? 9 : D), P(u, y, roofed ? 9 : D), SHELL, nrm(P(u, y, 30), P(s, t, 30), 1));
     a.b.pushQuad(0, P(m, n, front(n)), P(o, r, front(r)), P(o, r, glass), P(m, n, glass), DARK, nrm(P(m, n, 30), P(o, r, 30), -1));
     a.b.pushQuad(0, P(u, y, front(y)), P(s, t, front(t)), P(o, r, front(r)), P(m, n, front(n)), 0xd3d6d8, nrm(P(0, 0, -40), P(W, H, -40), 1));
@@ -65,7 +76,14 @@ export function build(a) {
     addBeam(b, [x0, a.up(G + ty + 1.6), z0], [x1, a.up(G + ty), z1]); if (i > 6) addBeam(b, [x1, a.up(G + ty), z1], [x2, a.up(G), z2]);
   }
   for (const [u, v] of [[6, -6], [24, -6]]) planter(a, at(u, v), at(u + 9, v), G + .05);
-  a.mass(box(9, W - 7, 13, D - 3), deep, y0, 0x93a0a3); a.mass([at(1.5, D), at(W - 1.5, D), at(W - 1.5, .5), at(1.5, .5)], y0, y0 + H, 0xaeb6ba, { open: true });
+  a.mass(box(9, W - 7, 13, D - 3), deep, y0, 0x93a0a3); a.mass(box(1.5, W - 1.5, .5, D), y0, y0 + H, 0xaeb6ba, { open: true, roof: deck });
+  // The sunken court is four storeys below the roof. Keep its opening
+  // between the surrounding strips instead of covering it with the shell.
+  for (const strip of [box(1.5, 26, 9, D), box(52, W - 1.5, 9, D), box(26, 52, 9, 24), box(26, 52, 46, D)]) {
+    a.cap(strip, deck, top);
+  }
+  a.cap(box(1.5, W - 1.5, .5, 9), deck, top);
+  a.cap(plantRoom, top, top + 3.4);
   return { h: y0 + H - groundSpan(box(0, W, 0, D))[1] };
 }
 /** Timber slat between two model points, one face seen from both sides. */

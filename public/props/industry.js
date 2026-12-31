@@ -12,6 +12,7 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 메시 2개(DC +2): 상자(톱날 판,유리, Lambert + instanceColor) 이름 industry, 원통(탱크,굴뚝) 이름 industry-round. 충돌체 없음
 // 실제 산업 단지(public/industry/places.js) 안에는 추정 굴뚝을 세우지 않음: 그 단지의 굴뚝은 public/industry가 자료 높이로 그림. 발전소(public/powersites/places.js)도 같음
+import { placedBatches } from './placed-batches.js';
 import { hallRoof, asanRoof } from './hall-roof.js';
 import { inPlace } from '../industry/places.js';
 import { onStation } from '../powersites/places.js';
@@ -120,7 +121,8 @@ export function make(L) {
           m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
           m.setColorAt(i, C.setRGB(...it.col));
         }
-        all.forEach((m, t) => { m.count = n[t]; m.visible = n[t] > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); });
+        placedBatches(all, n);
+        all.forEach((m, t) => { m.visible = n[t] > 0; });
       },
       onDispose: () => { o.scene.remove(cyl); cyl.dispose(); cyl.geometry.dispose(); cyl.material.dispose(); },
     });

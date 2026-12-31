@@ -87,7 +87,7 @@ export function gable(a, e, { y0, floors, h, wall, tone, lit = .2 }) {
 /** Parapet, roof slab and solar rows of a wing. `joint` lists edges where the next wing goes on at the same height. */
 export function roof(a, ring, top, wall, { joint = [], h = 1.2, hex = 0xb3b1aa } = {}) {
   a.slab(ring, top, hex);
-  a.walls(ring, (e, i) => { if (joint.includes(i)) return; fin(a.b, e, 0, e.len, a.up(top), a.up(top + h), -.3, .06, wall); e.quad(a.b, .3, e.len - .3, a.up(top), a.up(top + h), -.3, wall); });
+  a.walls(ring, (e, i) => { if (joint.includes(i)) return; a.lip(e, top, top + h, -.3, .06); fin(a.b, e, 0, e.len, a.up(top), a.up(top + h), -.3, .06, wall); e.quad(a.b, .3, e.len - .3, a.up(top), a.up(top + h), -.3, wall); });
 }
 /** Seven-bar figures of a building number, no brand name. `s` is the middle of the text along the wall. */
 const BARS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abfgcd' };

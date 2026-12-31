@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { rounds } from '../public/journey/regional-pass/relay/rounds.js';
+import { REGIONS } from '../public/journey/regional-pass/relay/directory.js';
 import { showAccess } from '../public/journey/regional-pass/access/sheet.js';
 
 const root = new URL('../public/journey/regional-pass/',import.meta.url);
@@ -93,6 +95,21 @@ try {
   assert.ok(uncovered.item(/No verified cultural places/));
   uncovered.tap(/‹ Facilities/);
   assert.ok(uncovered.item(/Facilities along route/));
+
+  // Both deliveries and the return use the same provincial response.
+  const jn = REGIONS.find(r=>r.id==='jn');
+  const loop = rounds(jn,routes).find(r=>r.id==='rel-q42067-321b9e462e40c14a6c0f00ec');
+  const trip = fixture(loop);
+  const before = requests.length;
+  await trip.tap(/국가유산 찾기/);
+  for (const i of [0,1,2,3,4,5,6]) {
+    trip.select(i);
+    assert.ok(trip.item(i>=3 && i<=5 ? /^중마시장/ : /^옥곡5일시장/));
+  }
+  assert.equal(requests.length,before+1);
+  trip.tap(/^옥곡5일시장/);
+  trip.tap(/명소 위치 표시/);
+  assert.equal(trip.marker[0][2],'옥곡5일시장');
 
   const retry = fixture(target,true);
   globalThis.fetch = async()=>new Response('',{status:404});

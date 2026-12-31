@@ -22,12 +22,14 @@ assert.deepEqual(new Set(pack.routes.map(r => r.name)), new Set(feed.routes.map(
 assert.deepEqual(new Set(pack.stops.map(s => s.id)), new Set(feed.stops.map(s => 'jeju-' + s[0])));
 const area = preparePack(pack, pack.id, (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950]);
 const byId = new Map(area.routes.map(r => [r.id, r]));
-assert.equal(area.routes.length, 634);
+assert.equal(area.routes.length, 645);
 assert.equal(byId.size, area.routes.length);
 assert.equal(pack.shortTurns.length, 147);
 const index = JSON.parse(read('public/data/regional-transit/index.json')).regions.find(r => r.id === pack.id);
 assert.equal(index.shortTurns, pack.shortTurns.length);
-assert.equal(index.routes + index.shortTurns, area.routes.length);
+assert.equal(index.extensions, 11);
+assert.equal(index.routes + index.shortTurns + index.extensions, area.routes.length);
+assert.deepEqual(area.routes.slice(487, 634).map(r => r.id), pack.shortTurns.map(r => r[0]));
 const native = new Map(pack.stops.map((s, i) => [s.id, i]));
 const sequence = row => row.stops.map(i => native.get('jeju-' + feed.stops[i][0]));
 for (const [id, parent, start, length] of pack.shortTurns) {
@@ -38,21 +40,33 @@ for (const [id, parent, start, length] of pack.shortTurns) {
   assert.equal(child.kind, row.kind === 'city' ? 'bus' : row.kind);
   assert.equal(child.orderEstimated, true);
   assert.deepEqual(Array.from(child.stops), sequence(row));
-  for (const day of ['wd', 'sat', 'sun']) assert.deepEqual(child.service[day], row[day]);
+  for (const day of ['wd', 'sat', 'sun']) {
+    const values = row[day];
+    assert.deepEqual(child.service[day], [1, 2].includes(values?.[2]) ? values.slice(0, values[2]) : values);
+  }
   assert(parent < pack.routes.length);
   assert.equal(child.stops.length, length);
   const full = area.routes[parent].stops;
   assert.equal(child.stops.buffer, full.buffer);
   assert.equal(child.stops.byteOffset, full.byteOffset + start * full.BYTES_PER_ELEMENT);
 }
-const excluded = feed.routes.filter(r => !byId.has('jeju-' + r.id));
-assert.equal(excluded.length, pack.coverage.excluded.estimatedVariants);
-for (const row of excluded) {
-  const calls = sequence(row);
-  assert(!pack.routes.some(r => r.name === row.no && r.stops.some((_, i) =>
-    calls.every((stop, j) => r.stops[i + j] === stop))), row.id);
-  assert(row.est.includes('stops') && row.wd[2] > 0);
-  assert(!['rural', 'village', 'night'].includes(row.kind));
+assert.deepEqual(pack.coverage, { sourceRoutes: feed.routes.length, excluded: {} });
+for (const [id, parent, prepend, extra] of pack.extensions) {
+  const row = feed.routes.find(r => 'jeju-' + r.id === id);
+  const child = byId.get(id);
+  assert.deepEqual(row.est, ['stops']);
+  assert.equal(child.orderEstimated, true);
+  assert.equal(child.name, row.no);
+  assert.equal(child.kind, row.kind === 'city' ? 'bus' : row.kind);
+  assert.equal(child.direction, row.kind === 'loop' ? 'loop' : 'unknown');
+  assert.deepEqual(Array.from(child.stops), sequence(row));
+  const base = pack.routes[parent];
+  assert.equal(base.name, child.name);
+  const shared = area.routes[parent].stops;
+  assert.equal(child.stops.buffer, shared.buffer);
+  assert(child.stops.byteOffset >= shared.byteOffset + shared.byteLength);
+  assert(extra.length > 0);
+  assert.deepEqual(sequence(row), prepend ? extra.concat(base.stops) : base.stops.concat(extra));
 }
 
 // Decode the official source independently of the planner. Each short table
@@ -68,12 +82,12 @@ function times(day) {
     return h * 60 + m;
   });
 }
-for (const [day, field, expected] of [[1, 'wd', 144 + 192], [6, 'sat', 383 + 188], [0, 'sun', 380 + 188]]) {
+for (const [day, field, expected] of [[1, 'wd', 144 + 192 + 14], [6, 'sat', 383 + 188 + 14], [0, 'sun', 380 + 188 + 14]]) {
   const seen = new Set();
   let count = 0;
   for (const row of feed.routes) {
     const route = byId.get('jeju-' + row.id);
-    if (!route) continue;
+    assert(route, row.id);
     const published = times(row[field] ?? row.wd);
     assert.deepEqual(scheduledDay(route.service, day), { departures: published, estimated: false });
     if (typeof row.wd[2] === 'number') count += published.length;
@@ -94,6 +108,9 @@ function board(day) {
   };
 }
 const weekday = board(1);
+assert.equal(weekday('356-b1', 1004).depart, 1241);
+assert.equal(weekday('356-b1', 1242).ended, true);
+assert.equal(weekday('1111-a1', 931).depart, 990);
 assert.equal(weekday('1100-a', 360).ended, true);
 assert.equal(board(6)('1100-a', 360).depart, 550);
 assert.equal(weekday('701-2-a1', 390).depart, 395);

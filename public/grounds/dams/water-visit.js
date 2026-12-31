@@ -7,14 +7,13 @@ import { simulate, ROUNDS, MIN_LEVEL, MAX_LEVEL } from './water-game.js';
 const RANGE = 35;
 const DAY = 5000;
 const XP = 100;
+const byId = new Map(WATER_SITES.map((site, i) => [site.id, i]));
 
 export function offerWater(K, id, x, z, out) {
-  const i = WATER_SITES.findIndex(site => site.id === id);
-  if (i < 0) return;
+  const i = byId.get(id);
+  if (i === undefined || !K.onFoot()) return;
   const site = WATER_SITES[i];
-  const distance = p => Math.hypot(p.x - site.x, p.z - site.z);
-  const d = distance({ x, z });
-  if (!K.onFoot()) return;
+  const d = Math.hypot(x - site.x, z - site.z);
   // Things to do drops visitors near the centre, away from the roadside.
   if (d > RANGE && K.G().map) {
     const { x: cx, z: cz } = K.place;
@@ -35,7 +34,11 @@ export function offerWater(K, id, x, z, out) {
   }
   if (!(d <= RANGE)) return;
   const owns = visitor(K);
-  const here = () => owns() && K.onFoot() && distance(K.G().st.pos) <= RANGE;
+  const here = () => {
+    if (!owns() || !K.onFoot()) return false;
+    const pos = K.G().st.pos;
+    return Math.hypot(pos.x - site.x, pos.z - site.z) <= RANGE;
+  };
   out.push({
     kind: 'visit', x: site.x, z: site.z, d, r: RANGE, icon: '💧',
     label: K.L('가상 수위 관측'), run() {

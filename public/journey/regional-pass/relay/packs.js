@@ -68,5 +68,10 @@ export async function savedRoute(id,options) {
   const region = REGIONS.find(r=>r.districts.some(d=>d.id===district));
   if (!region) return;
   const rows = await loadRegion(region,options);
+  if (/-[a-f0-9]{24}$/.test(id)) {
+    const {rounds} = await import('./rounds.js');
+    options?.signal?.throwIfAborted();
+    return rounds(region,rows,null,id)[0];
+  }
   return rows.find(r=>r.id===id);
 }

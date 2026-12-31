@@ -39,8 +39,10 @@ vec3 crowns(vec2 p,out vec2 pick){
 }
 `);
 
+// Leave the litter before apron paving, the snow under trees before
+// snow ageing, and the crowns before the coastal surface calculation.
 let main = strip(T[1]);
-main = before(main, 'vec3 tL=mix(tB,', `
+main = before(main, 'if(apron>.001){', `
 float woodBare=step(2.,uSgT.x),woodFall=(1.-woodBare)*clamp(uSgA*2.857,0.,1.);
 if(tFm>.001){
   // Oak leaves of past autumns cover the floor in every season. Moss, sedge and soil show in patches.
@@ -53,11 +55,11 @@ if(tFm>.001){
   tB=mix(tB,litter*mix(1.,tone,.55),tFm*mix(mix(.62,.9,woodFall),.95,woodBare)*(1.-.45*(1.-woodBare)*S(.5,.72,tMs)));
 }
 `);
-main = before(main, 'vec3 gCol=mix(', `
+main = before(main, '// Days after a fall', `
 // Trees hold and shade the snow of the cold heights: patches on the floor, whole cover only while it snows.
 trSn*=mix(1.,.12+.6*S(.5,.7,tMs*.6+tCn*.4),tFm*(1.-uSnow));
 `);
-main = before(main, 'vec3 wFo=vec3(0.);', `
+main = before(main, '// The open sea outside Seoul', `
 float canopyK=0.;
 vec3 crownN=vec3(0.);
 {
@@ -105,7 +107,7 @@ vec3 crownN=vec3(0.);
       float gapShade=(1.-S(.03,.78,dome.z))*fine;
       tree*=mix(vec3(1.),vec3(.69,.76,.82),gapShade*(1.-white));
     }
-    tL=mix(tL,tree*mix(1.,.72,uWet),canopyK);
+    tL=mix(tL,tree*mix(1.,.72,wetHere),canopyK);
     crownN=vec3(dome.x,0.,dome.y)*fine*mix(.95,.6,woodBare)*canopyK;
   }
 }
@@ -119,14 +121,22 @@ T[5] = block(`
 #ifdef USE_COLOR
 {
   float wood=clamp((color.g-max(color.r,color.b)-.07)*25.,0.,1.)*(1.-smoothstep(.385,.42,color.g));
-  if(wood>0.)transformed.y+=7.*wood*smoothstep(480.,860.,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition));
+  if(wood>0.){
+    vec3 ground=(modelMatrix*vec4(position,1.)).xyz;
+    // Green from the bank can reach the bed. Keep the 3.55 m Han
+    // clear, easing back to full crowns from 4 to 8 m elevation.
+    // Beyond the river bounds restore coastal woods over 1 km.
+    vec2 edge=abs(ground.xz-vec2(2000.,1000.))-vec2(21500.,6500.);
+    float dry=max((ground.y-4.)*.25,max(edge.x,edge.y)*.001);
+    transformed.y+=7.*wood*smoothstep(0.,1.,dry)*smoothstep(480.,860.,distance(ground,cameraPosition));
+  }
 }
 #endif
 `);
 T[6] = block(`
 {
   // Leaves and grass trap light. A smooth sheet of ground glares against the sun, and washed whole hills out.
-  float matte=max(canopyK,.85*tG)*(1.-wM)*(1.-.7*uWet)*(1.-max(tRk,gM));
+  float matte=max(canopyK,.85*tG)*(1.-wM)*(1.-.7*wetHere)*(1.-max(tRk,gM));
   reflectedLight.directSpecular*=1.-matte;
   reflectedLight.indirectSpecular*=1.-matte;
   if(uTrace>1.5){

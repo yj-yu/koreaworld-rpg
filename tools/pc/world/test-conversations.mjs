@@ -54,6 +54,154 @@ try {
     delete globalThis.__koopDetail;
   }
   await attach('full');
+  // Use the game's grip. Rain alone does not put an umbrella over
+  // everyone, and a colour left on a reused actor is not a grip.
+  {
+    const holder=actor(74,0);
+    actors(holder);
+    holder.yaw=Math.PI/2;holder.gaitMode=1;
+    holder._umb=0xff8040;
+    game.weather={mode:'rain'};
+    const now=()=>byIndex(view(),0);
+    assert.equal(now(),undefined);
+    const grip=holder.soloCanopy={x:.35,y:1.99,z:.23,solo:true};
+    const open=now();
+    assert.ok(open,'the visible canopy needs a hand on PC');
+    assert.equal(open[1],cues.umbrella[0]);
+    assert.equal(open[2],1);
+    assert.equal(open[3],0);
+    assert.equal(open.at(-1),holder._umb);
+    // A bag leaves only the left hand. The source moves the shaft.
+    holder.carry={w:.1};
+    assert.equal(now(),undefined);
+    grip.z=-.19;
+    assert.equal(now()[2],-1);
+    holder.carry=null;
+    // The transition is authored by the simulation. Follow the sole
+    // grip even when sharedCanopy and passGrip exist on the same tick.
+    holder.sharedCanopy={...grip,weight:1};
+    holder.passGrip={...grip,mix:.6,lean:[.14,1,-.15]};
+    const shared=now();
+    assert.equal(shared[2],-1);
+    assert.ok(Math.abs(shared[7]-.19)<1e-6 && Math.abs(shared[8]-1.22)<1e-6 && Math.abs(shared[9]-.35)<1e-6);
+    assert.ok(Math.abs(shared[10]-.15)<1e-6 && Math.abs(shared[11]-.14)<1e-6);
+    assert.equal(shared[12],.6);
+    holder.passGrip.exchange=-1;
+    assert.equal(now()[13],-1,'a second hand helps move the grip');
+    holder.sbg=1;
+    assert.equal(now()[13],0,'keep hold of the shopping bag');
+    holder.sbg=0;
+    holder.passGrip.mix=1;
+    assert.equal(now()[13],0,'release the second hand after the transfer');
+    assert.equal(view().gestures.length,1);
+    holder.passGrip=holder.sharedCanopy=null;
+    holder.coverPhase=.7;
+    assert.equal(now()[3],.7);
+    holder.coverPhase=1.35;
+    assert.ok(now()[4]>.42 && now()[4]<.62,'release the stowed grip');
+    grip.opening=true;
+    assert.equal(now()[4],1,'keep hold before the canopy appears');
+    holder.soloCanopy=null;
+    holder.coverPhase=1.83;
+    holder.liftGrip={...grip,weight:.5};
+    assert.equal(now()[4],.5);
+    holder.liftGrip.weight=0;
+    assert.equal(now(),undefined);
+    holder.liftGrip=null;
+    holder.soloCanopy=grip;
+    holder.coverPhase=0;
+    for (const key of ['sit','ab','hih','strl','kdT','snack']) {
+      holder[key]=1;
+      assert.equal(now(),undefined,key);
+      delete holder[key];
+    }
+    holder.x=18;
+    assert.equal(now(),undefined);
+    holder.x=0;
+    grip.y=NaN;
+    assert.equal(now(),undefined);
+    holder.soloCanopy=null;
+    assert.equal(now(),undefined);
+    // An umbrella does not grow the gesture budget or force a
+    // companion out of a greeting on a crowded pavement.
+    const many=Array.from({length:10},(_,i)=>{
+      const p=actor(75+i,1+i*.6);
+      p.yaw=0;
+      p.soloCanopy={x:p.x-.22,y:2,z:.35,solo:true};
+      return p;
+    });
+    actors(...many);
+    const limited=view().gestures;
+    assert.deepEqual(limited.map(r=>r[0]),[0,1,2,3,4,5]);
+    assert.ok(limited.every(r=>r[1]===cues.umbrella[0]));
+    const speaker=actor(57,8),listener=actor(58,9);
+    speaker.yaw=Math.PI/2;
+    speaker.st={scene:'ask',peer:listener};
+    listener.st={scene:'ask',peer:speaker};
+    const cast=[speaker,listener];
+    game.npc.scenes={live:[{kind:'ask',cast}],speechAge:p=>p===speaker ? .73 : undefined};
+    actors(...many,...cast);
+    const crowded=sample(3).gestures;
+    assert.deepEqual(crowded.map(r=>r[0]),[0,1,2,3,10,11]);
+    assert.ok(crowded[4][6]>0 && crowded[5][5]>0,'keep the conversation under load');
+    many[4].x=many[3].x-.08;
+    many[4].soloCanopy.x=many[4].x-.22;
+    assert.deepEqual(view().gestures.map(r=>r[0]),[0,1,2,3,10,11],'steady a close tie');
+    many[4].x-=.45;
+    many[4].soloCanopy.x-=.45;
+    assert.deepEqual(view().gestures.map(r=>r[0]),[0,1,2,4,10,11],'admit a closer grip');
+    delete game.npc.scenes;
+    delete game.weather;
+  }
+  // First the person who just stepped under the canopy nods, then
+  // the holder answers. No new line, grip or pose budget is required.
+  for (const side of [-1,1]) for (const hz of [10,30,60]) {
+    const a=actor(87,0),b=actor(88,side*.8);
+    a._cp=b;b._cp=a;
+    a.yaw=b.yaw=0;a.gaitMode=b.gaitMode=1;
+    const canopy={since:2};
+    a._wt=b._wt=side===1 ? {a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid,canopy} :
+      {a:b,b:a,na:b.npc,nb:a.npc,ua:b.npc.uuid,ub:a.npc.uuid,canopy};
+    a.passGrip={x:side*.4,y:2,z:.2,mix:1};
+    b.wet=false;
+    const pair=side<0?[b,a]:[a,b],i=pair.indexOf(a),j=1-i;
+    actors(...pair);
+    const start=so.t;
+    const closer=Array.from({length:6},(_,n)=>({...actor(900+n,0),z:2,soloCanopy:{x:.2,y:2,z:2.3}}));
+    actors(...pair,...closer);
+    canopy.now=a.coverAt=canopy.since+.68;
+    const crowded=sample(9);
+    assert.ok(!byIndex(crowded,i) && crowded.faces.slice(0,2).every(f=>Math.abs(f[1])<.01),
+      'wait until the shared canopy is in the picture');
+    actors(...pair);
+    let guest,owner,last=[0,0],look=false;
+    for (let k=0;k<=3*hz;k++) {
+      const age=k/hz;
+      canopy.now=a.coverAt=2+age;
+      const frame=step(1/hz,false),faces=frame.faces;
+      assert.equal(frame.gestures.length,1);
+      assert.equal(byIndex(frame,i)[1],cues.umbrella[0]);
+      assert.ok(!frame.gestures[0][6]);
+      const yaw=faces.map(f=>f[1]);
+      if (yaw[i]*side>.19 && yaw[j]*side<-.19) look=true;
+      for (const slot of [i,j]) assert.ok(Math.abs(yaw[slot]-last[slot])*hz<3.11);
+      last=yaw;
+      if (faces[j][2]>.59) guest??=age;
+      if (faces[i][2]>.56) owner??=age;
+      if (k===hz) assert.deepEqual(view().faces,faces);
+    }
+    assert.ok(look && guest>.12 && owner>guest+.23 && owner<1.5,'return the nod under the umbrella');
+    assert.ok(last.every(v=>Math.abs(v)<.01),'keep looking ahead after the first thanks');
+    canopy.since=canopy.now-.3;
+    so.say.push({a:b,walkWith:a,t0:so.t-.35});
+    assert.ok(byIndex(step(.05,false),j)?.[6]>0,'spoken replies take priority');
+    so.say.pop();
+    b.xg=true;
+    assert.ok(sample(6).faces.every(f=>Math.abs(f[1])<.01),'watch the crossing');
+    b.xg=false;b.npc={...b.npc};
+    assert.ok(sample(6).faces.every(f=>Math.abs(f[1])<.01),'a new occupant is not the companion');
+    so.t=start;
+  }
   const a=actor(2,0),b=actor(3,1.5),c=actor(9,.75);
   c.npc.sim={...b.npc.sim};c.z=4;
   actors(a,b);
@@ -149,6 +297,9 @@ try {
   // Gripping a hand should not silence a walk-and-talk or remove the
   // glance at the current speaker. Use the ongoing reply from the game.
   v.x=w.x+.42;v.z=w.z-.12;v.cmp=w.npc.uuid;v.hih=true;w.hihK=v;
+  // The game keeps the last colour even after putting an umbrella
+  // away. It must not block a handhold, a conversation or an order.
+  w._umb=v._umb=0x2b3a55;
   w.hH=v.hH={x:w.x+.23,y:.72,z:w.z};
   const linked=sample(9);
   assert.deepEqual(hands(linked),[0,1]);
@@ -177,6 +328,7 @@ try {
 
   const p=actor(24,0,99),q=actor(25,1,99);
   p.talkT=q.talkT=5;p.w=q;q.w=p;p.say=true;
+  p._umb=0x2b3a55;
   actors(p,q);
   assert.deepEqual(hands(sample(12)),[0]);
   const angle=q=>q<.5?-q*.14:(q-.5)*.44;
@@ -193,7 +345,7 @@ try {
   delete p.carry;
   assert.equal(byIndex(sample(5),0)[2],1,'the shopping bag stays in the left hand');
   delete p.sbg;
-  for (const flag of ['hih','carry','sbg','soloCanopy','passGrip','strl','hH','task']) {
+  for (const flag of ['hih','carry','sbg','soloCanopy','passGrip','sharedCanopy','liftGrip','strl','hH','task']) {
     p[flag]=true;assert.ok(!hands(step(.05,false)).length,flag);delete p[flag];
   }
   for (const flag of ['xg','_crossWalk','shv','ab','sit','kdT','wsPh','re','hl','specT','dgT','fell','_escort']) {
@@ -574,7 +726,7 @@ try {
   // Let the game's original street director choose all roles, requests,
   // targets and timings. Only the approach walk is advanced to its mark.
   for (const [kind,loaded,flip] of [['photo'],['selfie'],['selfie',null,true],['way'],['way',null,true],['way',[-1,1]],['dropped'],['phone'],
-    ['dropped',[-1,1]],['dropped',[1,-1]],['dropped',[-1,-1]],['dropped',[0,1]]]) {
+    ['dropped',[-1,1]],['dropped',[1,-1]],['dropped',[-1,-1]],['dropped',[0,1]],['dropped',[0,-1]]]) {
     const scenes=createStreetScenes({ok:()=>true,wall:()=>false,rand:()=>.92});
     const roster=[actor(54,-2),actor(55,-1)];
     if (kind==='photo') roster.push(actor(56,3));
@@ -700,7 +852,8 @@ try {
     }
     if (kind==='dropped') {
       if (loaded?.includes(0)) {
-        assert.deepEqual(owners,[],'do not conjure a free hand');
+        assert.deepEqual(owners,[1],'only the owner picks up the phone when the finder has no free hand');
+        assert.ok(actions.has(cues.pick_up[0]) && !offered.size);
         continue;
       }
       assert.deepEqual(owners,[0,1],'return the dropped phone only once');
@@ -951,6 +1104,66 @@ try {
     adult.xg=true;
     assert.deepEqual(hands(sample(6)),[],'a crossing takes precedence over the window');
   }
+  // A child looks up first. Parent and child already have the right
+  // heading and one shared grip. Only their vertical gaze should change.
+  {
+    const parent=actor(81,0),kid=actor(82,.42);
+    const point={x:.22,y:.7,z:2};
+    Object.assign(parent,{yaw:0,gaitMode:1,z:2,hM:1.79,_escort:true,hihK:kid,hH:point,hdY:.85});
+    Object.assign(kid,{yaw:0,gaitMode:1,z:1.88,hM:1.13,hih:true,hH:point,hdY:-.9,arch:'kr-child-girl'});
+    kid.npc.guardianUuid=parent.npc.uuid;
+    actors(parent,kid);
+    const look=(dt,who=kid)=>{
+      game.npc.simTime=so.t+dt;
+      parent._bd=who;parent._bdT=so.t+dt+.25;
+      return step(dt,false);
+    };
+    const pitch=(frame,i)=>{
+      const q=frame.faces[i][2];
+      return q<.5?-q*.14:(q-.5)*.44;
+    };
+    const plain=f=>assert.deepEqual(f.faces.map(row=>row[2]),[0,0]);
+    for (let i=0;i<10;i++) plain(look(.05));
+    parent.chat=kid.chat=1;
+    for (let i=0;i<9;i++) plain(look(.05,actor(351,1)));
+    const start=look(.05),early=look(.15);
+    assert.ok(pitch(early,1)<-.007 && pitch(early,0)<.002,'the child leads');
+    let last;
+    for (let i=0;i<15;i++) last=look(.05);
+    assert.deepEqual(view(),last);
+    assert.deepEqual(last.gestures,start.gestures);
+    assert.deepEqual(last.faces.map(row=>row[1]),[.85,-.9]);
+    assert.ok(pitch(last,0)>.09 && pitch(last,1)<-.034,'meet closer to eye level');
+    actors(kid,parent);
+    const swapped=look(.05);
+    assert.ok(pitch(swapped,1)>.09 && pitch(swapped,0)<-.034);
+    actors(parent,kid);
+    kid.chat=parent.chat=0;
+    assert.ok(pitch(look(.05),0)>.06,'look back smoothly');
+    // Resuming partway through a release must not snap the head back.
+    for (let i=0;i<5;i++) last=look(.05);
+    kid.chat=parent.chat=1;
+    assert.ok(Math.abs(pitch(look(.02),0)-pitch(last,0))<.014);
+    kid.chat=parent.chat=0;
+    for (let i=0;i<14;i++) last=look(.05);
+    plain(last);
+    kid.chat=parent.chat=1;
+    for (let i=0;i<15;i++) last=look(.05);
+    parent.xg=true;
+    const crossing=look(.05);
+    plain(crossing);
+    assert.deepEqual(hands(crossing),[0,1]);
+    parent.xg=false;
+    for (let i=0;i<14;i++) last=look(.05);
+    assert.ok(pitch(last,0)>.09);
+    kid.npc={...kid.npc};
+    plain(look(.05));
+    kid.hM=parent.hM;
+    for (let i=0;i<15;i++) plain(look(.05));
+    kid.hM=NaN;
+    plain(look(.05));
+    delete game.npc.simTime;
+  }
   // npc.js has already chosen who holds hands and written the grip in
   // world space. A nearby stranger, even in the same lane, is not a partner.
   for (const child of [false,true]) {
@@ -1015,6 +1228,7 @@ try {
     game.npc.simTime=0;
     const seller=Object.assign(actor(361,0),{wt:1e9,stall,_cid:stall});
     const guest=Object.assign(actor(748,2.4),{wt:1e9,stall,_cid:'guest:'+stall,snackAt:at,z:.78});
+    guest._umb=seller._umb=0x2b3a55;
     const quiet=()=>assert.equal(view().gestures,undefined);
     actors(guest,seller);
     quiet();
@@ -1115,6 +1329,22 @@ try {
   }
   actors(...walkers);
   game.st.pos.x=-.09;
+  const [leader,follower,other,kid]=walkers.slice(4);
+  const bid=(adult,child)=>{
+    delete child.cmp;
+    child.npc.guardianUuid=adult.npc.uuid;
+    Object.assign(adult,{hM:1.74,_bd:child,_bdT:so.t+3,chat:1,hdY:.9});
+    Object.assign(child,{hM:1.19,chat:1,hdY:-.86});
+  };
+  bid(leader,follower);bid(other,kid);
+  let held;
+  for (let j=0;j<18;j++) {
+    game.npc.simTime=so.t+.05;
+    held=step(.05,false);
+  }
+  assert.ok(held.faces[4][2]>.65);
+  assert.deepEqual(held.faces.slice(6).map(f=>f[2]),[0,0],'leave the pair outside the limit alone');
+  delete game.npc.simTime;
   const firstPair=hands(sample(10));
   assert.deepEqual(firstPair,[0,1,2,3,4,5]);
   for (const x of [.09,-.09,.09]) {

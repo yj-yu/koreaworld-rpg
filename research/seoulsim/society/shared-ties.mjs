@@ -101,7 +101,10 @@ export function rememberExchange(m, peer, t, opposedTopics = 0) {
   if ((prior && day(prior.last) >= day(t)) || prev?.avoiding || !hasRoom(m, t)) return prev;
   const strained = opposedTopics >= 2 &&
     (m.psyche.stress && m.psyche.na >= 3 || m.psyche.na >= 5 || m.mood < -0.2);
-  const tension = units((prev?.tension ?? 0) + (strained ? 0.42 : -0.35));
+  // Time can make another conversation possible. A fresh quarrel
+  // cannot restore support while the previous rupture is remembered.
+  const unresolved = strained && prev && prior.tension >= CONFLICT;
+  const tension = Math.max(unresolved ? CONFLICT : 0, units((prev?.tension ?? 0) + (strained ? 0.42 : -0.35)));
   const trust = units((prev?.trust ?? 0) + (tension >= CONFLICT ? -0.08 : 0.15));
   const days = Math.min(255, (prev?.days ?? 0) + 1);
   const next = { peer, last: t, days, trust, tension };

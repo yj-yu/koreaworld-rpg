@@ -75,6 +75,23 @@ function centres(page, origin, target) {
   return [];
 }
 
+// A stop across a cell boundary can be reachable on foot even when
+// the two endpoint cells have no shared hub. Extra hints belong to
+// exact directed endpoint pairs, never to the surrounding cell.
+function stationCentre(page, start, end) {
+  const rows = page.stationLinks;
+  if (rows === undefined) return;
+  if (!Array.isArray(rows) || rows.length % 6) throw Error('Invalid station hints');
+  for (let i = 0; i < rows.length; i += 6) {
+    if (rows[i] !== start[3] || rows[i + 1] !== start[4] ||
+        rows[i + 2] !== end[3] || rows[i + 3] !== end[4]) continue;
+    const x = rows[i + 4], z = rows[i + 5];
+    if (!Number.isInteger(x) || !Number.isInteger(z)) throw Error('Invalid station hub');
+    cell(x, z);
+    return ['환승 후보지', '', 'p', x, z];
+  }
+}
+
 export async function automatic(a, b, context) {
   const { signal, assetUrl } = context;
   checkAbort(signal);
@@ -85,6 +102,11 @@ export async function automatic(a, b, context) {
   const page = await read(url, signal, LIMIT);
   checkAbort(signal);
   const candidates = centres(page, origin, target);
+  const station = stationCentre(page, start, end);
+  if (station) {
+    if (candidates.length === CENTRES) candidates.pop();
+    candidates.unshift(station);
+  }
   if (!candidates.length) return { pairs: [], partial: true };
   if (candidates.length === 1) return findTransfer(start, candidates[0], end, context);
   const grid = await read(directory, signal, 24576);

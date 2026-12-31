@@ -4,9 +4,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 globalThis.location ??= { search: '?season=bare' };
-const W = await import('../public/nature/water-birds.js'), { createBirds, WAYS, UNIT, CAPT, MAXB, ROWS, write } = await import('../public/nature/bird-motion.js'), { sculpt } = await import('../public/nature/kit.js');
+const W = await import('../public/nature/water-birds.js'), { createBirdMesh, createBirds, WAYS, UNIT, CAPT, MAXB, ROWS, write } = await import('../public/nature/bird-motion.js'), { sculpt } = await import('../public/nature/kit.js');
 const J = f => JSON.parse(fs.readFileSync(new URL('../public/data/' + f, import.meta.url)));
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+// A new flock can replace a pending upload before the next render.
+for (const webgl of [true, false]) {
+  const pool = createBirdMesh(THREE, { isWebGLRenderer: webgl }), { tex } = pool;
+  assert.deepEqual([tex.image.width, tex.image.height], webgl ? [ROWS * MAXB, 1] : [ROWS, MAXB]);
+  assert.equal(pool.D.length, MAXB * ROWS * 4);
+  for (const n of [1, 17, 3, MAXB, 4]) {
+    pool.upload(n);
+    assert.deepEqual(tex.updateRanges, webgl && n < MAXB ? [{ start: 0, count: n * ROWS * 4 }] : []);
+  }
+  const version = tex.version;
+  pool.upload(0);
+  assert.equal(tex.version, version);
+  pool.dispose();
+}
 
 { // models: equal corners in every posture, wings that open upwards and lie inside the body at rest, feet on the ground
   const kinds = ['mallard', 'hen', 'spot', 'pintail', 'teal', 'mandarin', 'mandhen', 'pochard', 'pochhen', 'tufted', 'tufthen', 'coot'].flatMap(k => [[k, { nap: 1 }], [k, { stand: 1, nap: 0 }], [k, { stand: 1, nap: 2 }]])

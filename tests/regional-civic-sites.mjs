@@ -143,6 +143,11 @@ async function runtime(chunks) {
   for (let f = 0; f < 3000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   for (let f = 0; f < 20; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   const res = { box: layer.meshes[0].count, txt: layer.meshes[1].count, calls, poi: [...layer.poi.values()].reduce((a, e) => a + (e.items?.length || 0), 0) };
+  for (const m of layer.meshes) if (m.count) {
+    for (const a of [m.instanceMatrix, m.instanceColor]) if (a) {
+      assert.deepEqual(a.updateRanges, m.count < a.count ? [{ start: 0, count: m.count * a.itemSize }] : [], m.name);
+    }
+  }
   assert.equal(scene.children.length, 2, 'two meshes');
   layer.dispose();
   assert.equal(scene.children.length, 0, 'dispose');

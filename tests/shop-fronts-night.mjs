@@ -26,6 +26,12 @@ const items = [{ t: 0, ph: 0, x: 0, y: 0, z: 0, yaw: 0, col: [1, 1, 1] }, { t: 2
 rebuild(items);
 assert.ok(em().every(e => e.every(v => v === 0)), 'day: no emissive');
 shopMat.emissiveIntensity = 1.15; rebuild(items);
+const prefix = m => {
+  for (const a of [m.instanceMatrix, m.instanceColor])
+    assert.deepEqual(a.updateRanges, [{ start: 0, count: m.count * a.itemSize }], m.name);
+};
+prefix(api.meshes[2]);
+assert.equal(mainMesh.instanceMatrix.version, 0, 'placement callback leaves first upload to createStreetProps');
 const night = em();
 assert.deepEqual(night.map(e => e[0]), SF.SPILL.map(s => +(s * SF.SPILL_TINT[0]).toFixed(5)), 'night spill per mesh');
 assert.ok(night[2][0] > night[0][0] && night[2][0] > night[2][2], 'tables brighter than housings, warm');
@@ -38,6 +44,15 @@ const hemi = [0x65, 0x77, 0x91].map(c => (c / 255) ** 2.2 * 0.76), red = L.lin([
 const lit = red.map((a, i) => a / Math.PI * hemi[i]), after = lit.map((v, i) => v + SF.SPILL[2] * SF.SPILL_TINT[i]);
 assert.ok(Math.max(...lit) < 0.03, 'before: near black ' + lit.map(v => v.toFixed(3)));
 assert.ok(after[0] > 0.07 && after[0] > after[2] * 1.4, 'after: visible, still reads red-warm ' + after.map(v => v.toFixed(3)));
+// Change the clock twice before the next render, then grow the unsent table batch.
+shopMat.emissiveIntensity = 1.15; api.update(.1);
+prefix(mainMesh); prefix(api.meshes[2]);
+shopMat.emissiveIntensity = .04; api.update(.1);
+assert.equal(api.meshes[2].count, 0);
+rebuild([...items, { ...items[1], x: 5 }]);
+shopMat.emissiveIntensity = 1.15; api.update(.1);
+assert.equal(api.meshes[2].count, 2);
+prefix(mainMesh); prefix(api.meshes[2]);
 api.dispose?.();
 assert.ok(!/[\u00b7\u2013\u2014]/.test(readFileSync(new URL('../public/props/shop-fronts.js', import.meta.url), 'utf8')));
 console.log(`[PASS] shop-fronts night spill: emissive ${SF.SPILL.join('/')} x warm tint at night only (day, sunset 0), no material rebuild; red table at night ${lit.map(v => v.toFixed(3)).join(',')} -> ${after.map(v => v.toFixed(3)).join(',')} (linear)`);

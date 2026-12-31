@@ -87,7 +87,8 @@ function attend(data, market, env) {
 }
 
 /** What public/journey asks: the market of a day near a place, and where its stalls stand open now */
-function tellJourney({ markets }, scene, signal) {
+function tellJourney(data, scene, signal) {
+  const { markets } = data;
   if (scene.userData.fiveDays) return;
   const api = scene.userData.fiveDays = {
     tradingAt: markets.tradingAt,
@@ -99,6 +100,8 @@ function tellJourney({ markets }, scene, signal) {
     },
     /** A bargain struck at the stalls of a market: share off what is bought there today */
     bargain: null,
+    /** Active market-road closures after the nearby traffic graph has been updated */
+    roadClosures: () => data.live?.closures?.status || null,
   };
   // Journey queries remain available in Seoul until this nature layer retires.
   signal?.addEventListener('abort', () => {

@@ -149,6 +149,14 @@ diffuseColor.rgb=mix(vColor.rgb*(.92+.08*sin(vR01W.y*34.)),vec3(.16,.18,.20),pf)
 rdRough=mix(.4,.55,pf);\
 }
 else if(rdDet<-.5){\
+// The slope offset for asphalt can pull an almost edge-on underground
+// wall through the road. The distance to the nearer portal is packed
+// in the masonry code. Leave the view through either mouth intact.
+if(rdDet < -1.001){
+  vec3 ray=cameraPosition-vR01W;
+  float run=(-1.-rdDet)*128.;
+  if(ray.y>3.&&ray.y*run>3.*length(ray.xz))discard;
+}
 float gr=.93+.13*trN(r03(vR01L.xz,4.8,1024.)+vR01W.y*6.5),jt=1.-.16*(1.-S(.012,.032,abs(fract(vRdUv.y)-.5)*2.)),ny=normalize(vR01N).y;\
 diffuseColor.rgb=vColor.rgb*gr*jt*(1.+stGrain*.65*S(.3,.8,ny))*(1.+.10*S(.7,.98,ny)*S(0.,.35,vRdUv.x))*(1.-.24*(1.-S(0.,.34,vRdUv.x))*(1.-abs(ny)))*(1.+.65*max(0.,-ny));\
 rdRough=mix(.84,.72,S(.7,.98,ny));\

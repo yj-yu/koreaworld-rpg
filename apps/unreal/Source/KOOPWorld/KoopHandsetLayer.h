@@ -16,22 +16,27 @@ struct FHandsets
 {
     FProcMeshSection Shape;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Live;
+    TArray<FColor> Colours;
     int32 Used=0;
+    bool bCanopy=false;
     bool Ready() const { return Shape.ProcVertexBuffer.Num()>0; }
     void Begin() { Used=0; }
     void End()
     {
         while (Live.Num()>Used)
         {
+            if (bCanopy) Colours.Pop(EAllowShrinking::No);
             auto Mesh=Live.Pop(EAllowShrinking::No);
             if (Mesh.IsValid()) Mesh->DestroyComponent();
         }
     }
-    void Clear() { Begin(); End(); Shape=FProcMeshSection{}; }
+    void Clear() { Begin(); End(); bCanopy=false; Shape=FProcMeshSection{}; }
     void Attach(const FString& Folder,uint32 Session,KoopSocial::PropKind Kind=KoopSocial::PropKind::Phone)
     {
         Clear();
-        const FString File=FPaths::Combine(Folder,Kind==KoopSocial::PropKind::Skewer ? TEXT("Skewer.khp") :
+        bCanopy=Kind==KoopSocial::PropKind::Umbrella;
+        const FString File=FPaths::Combine(Folder,bCanopy ? TEXT("Umbrella.khp") :
+            Kind==KoopSocial::PropKind::Skewer ? TEXT("Skewer.khp") :
             Kind==KoopSocial::PropKind::Flyer ? TEXT("Flyer.khp") : TEXT("Handset.khp"));
         const int64 Size=IFileManager::Get().FileSize(*File);
         TArray<uint8> Bytes;
@@ -56,12 +61,27 @@ struct FHandsets
         }
         for (const auto Index:Source.Indices) Shape.ProcIndexBuffer.Add(Index);
     }
-    void Draw(AActor* Owner,const KoopSocial::HandsetPose& P,const FTransform& Root)
+    void Draw(AActor* Owner,const KoopSocial::HandsetPose& P,const FTransform& Root,
+        const KoopSocial::CanopyStyle& Style)
     {
         if (!Ready() || !P.Valid()) return;
-        if (Used==Live.Num()) Live.AddDefaulted();
+        const FColor Colour(Style.R,Style.G,Style.B);
+        // Walkers can exchange places in the list. Reuse the component
+        // with the right cloth before uploading a different colour.
+        if (bCanopy) for (int32 I=Used;I<Colours.Num();++I)
+        {
+            if (Colours[I]!=Colour) continue;
+            if (I!=Used) { Colours.Swap(I,Used); Live.Swap(I,Used); }
+            break;
+        }
+        if (Used==Live.Num())
+        {
+            Live.AddDefaulted();
+            if (bCanopy) Colours.Add(FColor(0,0,0,0));
+        }
         auto& Mesh=Live[Used];
-        if (!Mesh.IsValid())
+        const bool bNew=!Mesh.IsValid();
+        if (bNew)
         {
             auto* Mat=LoadObject<UMaterialInterface>(nullptr,
                 TEXT("/Game/KOOP/Generated/V4/M_V4_portrait1_Both.M_V4_portrait1_Both"));
@@ -73,11 +93,19 @@ struct FHandsets
             Mesh->SetGenerateOverlapEvents(false);
             Mesh->SetCanEverAffectNavigation(false);
             Mesh->SetMaterial(0,Mat);
-            Mesh->SetProcMeshSection(0,Shape);
-            Mesh->RegisterComponent();
+            if (!bCanopy) Mesh->SetProcMeshSection(0,Shape);
         }
+        if (bCanopy && (bNew || Colours[Used]!=Colour))
+        {
+            auto Tinted=Shape;
+            for (auto& V:Tinted.ProcVertexBuffer) Style.Tint(V.Color.R,V.Color.G,V.Color.B);
+            Mesh->SetProcMeshSection(0,Tinted);
+            Colours[Used]=Colour;
+        }
+        if (bNew) Mesh->RegisterComponent();
         const FQuat Q=FQuat(P.X,P.Y,P.Z,P.W).GetNormalized();
-        Mesh->SetWorldTransform(FTransform(Q,FVector(P.Centre.X,P.Centre.Y,P.Centre.Z))*Root);
+        const FVector Scale(Style.Span,Style.Span,1);
+        Mesh->SetWorldTransform(FTransform(Q,FVector(P.Centre.X,P.Centre.Y,P.Centre.Z),Scale)*Root);
         ++Used;
     }
 };

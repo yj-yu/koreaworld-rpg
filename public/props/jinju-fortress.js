@@ -7,6 +7,8 @@
 //   촉석루 5 x 4칸 https://encykorea.aks.ac.kr/Article/E0057087, 서장대 3 x 2칸 https://www.yna.co.kr/view/AKR20170616054000805
 // 밤: 처마 밑 등 머리 = 밤 층(Lambert 발광 = GLOW × 길 가로등 streetlight-pools uGlow, heritage-sites와 같은 값). 메시 jinju-fortress(DC +1, 충돌), 밤 jinju-fortress-lamps(+1)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/river-parks.js create가 같이 만듦(번들 그대로). 지방 청크(manifest에 없는 청크)만
+import { cullBoxes } from '../props-ext/view-cull.js';
+
 export const FORTS = [{
   id: 'jinjuseong',
   // 성곽 고리(위도, 경도) 시계 방향, 북서 → 북 → 동 → 남(강가) → 서. 북쪽 변은 지금 공원(잔디 덮개) 북쪽 끝 안쪽(그 밖은 시가지 길,건물). 남쪽 점은 런타임 물 칸(남강) 가장자리에서 약 12 m 안쪽(경도 0.0005마다 물 칸 시작 위도를 보고 둠)
@@ -148,7 +150,7 @@ export function make(L) {
     // Suppress only this pavilion when the GLB joins the landmark root. Its
     // camera visibility is not a load signal. Keep the proxy for offline play.
     const heroName = 'lm-near-jinju-jinjuseong-chokseoknu';
-    let lit = [], dirty = false, fallback = [], root = null, detailed = false;
+    let view, lit = [], dirty = false, fallback = [], root = null, detailed = false;
     const write = (it, i, m) => {
       Q.setFromAxisAngle(UP, it.yaw);
       const hidden = it.lh || (it.fallback && detailed);
@@ -161,6 +163,7 @@ export function make(L) {
       detailed = loaded;
       dirty = true;
       for (const i of fallback) write(inner.items[i], i, inner.mesh);
+      view?.changed(); // the pavilion can load or leave between placement passes
       inner.mesh.instanceMatrix.clearUpdateRanges();
       inner.mesh.instanceMatrix.needsUpdate = true;
     };
@@ -180,6 +183,7 @@ export function make(L) {
       // 등 머리(lh)는 상자 메시에선 0 크기(자리만), 밤 층이 그림
       write,
       onRebuild: placed => {
+        view?.changed();
         lit = placed.filter(it => it.lh);
         dirty = true;
         fallback = [];
@@ -206,11 +210,13 @@ export function make(L) {
       get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, forts,
       update(t, p) {
         inner.update(t, p);
+        // Wait for warm() to release its render hook and for a fortress to be in range.
+        if (!view && inner.mesh.frustumCulled && inner.mesh.count) view = cullBoxes(scene, inner.mesh);
         if (!fallback.length) watch(null);
         else if (!root?.parent) watch(scene.children.find(c => c.name === 'seoul-hero-landmarks') || null);
         night();
       },
-      dispose() { fallback = []; watch(null); inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); },
+      dispose() { fallback = []; watch(null); view?.dispose(); inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); },
     };
   };
   return { FORTS, fortsOf, placeSteps, place: o => run(placeSteps(o)), create };

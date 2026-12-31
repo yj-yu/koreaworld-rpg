@@ -49,3 +49,42 @@ console.log(`[PASS] boat models, triangles detailed/normal/far: ${out.join(', ')
   const src = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), names = new Set(src('hanriver/han-water.js').match(/'hangang-(?:boats|cruiser)[\w-]*'/g)), movers = src('app-ext/scene-movers.js'), far = src('hanriver/han-far.js');
   assert.ok(names.size >= 2); for (const n of names) assert.ok(movers.includes(n + ':'), n + ' has no wake'); assert.ok(far.includes("'hangang-boats'"), 'the mesh of the boats is put away with the river');
 }
+
+// A bus crossing the edge with no change of model needs a new view,
+// not new vertices. Check the two ends of the fleet and a hidden middle.
+{
+  const T = await import('three'), { createFleetMesh } = await import('../public/hanriver/fleet-mesh.js');
+  const saved = globalThis.__game, scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, .1, 3000);
+  const renderer = { isWebGLRenderer: true, extensions: { has: k => k === 'WEBGL_multi_draw' } };
+  globalThis.__game = { renderer };
+  try {
+    const fleet = createFleetMesh({ THREE: T, scene, name: 'boats', count: 3, shape: (i, l) => l, make: (i, l) => M.riverBus(l) });
+    const m = fleet.mesh, per = M.riverBus(1).i.length;
+    const draw = () => {
+      m.onBeforeRender(renderer, scene, cam);
+      const list = Array.from({ length: m._multiDrawCount }, (_, i) => [m._multiDrawStarts[i] / 4, m._multiDrawCounts[i]]);
+      m.onAfterRender();
+      assert.equal(m._multiDrawCounts[0], m.geometry.index.count);
+      return list;
+    };
+    for (let i = 0; i < 3; i++) fleet.set(i, 1, i === 1 ? 200 : 0, 0, -100, i);
+    fleet.update(1);
+    assert.deepEqual(draw(), [[0, per], [2 * per, per]]);
+    const geo = m.geometry;
+    fleet.set(1, 1, 60, 0, -100, 0); // the bow reaches into view
+    fleet.update(0);
+    assert.equal(m.geometry, geo);
+    assert.deepEqual(draw(), [[0, 3 * per]]);
+    let freed = 0;
+    for (const t of [m._matricesTexture, m._indirectTexture]) t.addEventListener('dispose', () => freed++);
+    fleet.set(0, -1, 0, 0, 0, 0); fleet.set(1, 0, 0, 0, 200, 0);
+    fleet.update(0);
+    assert.equal(freed, 2);
+    assert.deepEqual(draw(), [[M.riverBus(0).i.length, per]]);
+    fleet.dispose();
+    assert.equal(scene.children.length, 0);
+  } finally {
+    if (saved === undefined) delete globalThis.__game;
+    else globalThis.__game = saved;
+  }
+}

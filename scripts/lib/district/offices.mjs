@@ -61,7 +61,7 @@ export function office(a, ring, { base = a.groundSpan(ring)[1] + .15, lobby = 5.
   }
   a.walls(ring, (e, i) => { if (e.len < 1.6) return e.quad(a.b, 0, e.len, a.up(y0), a.up(top), 0, Array.isArray(spec.wall) ? spec.wall[0] : spec.wall ?? 0xd9dadb); skin(a, e, { y0, floors, h, ...spec, i }); });
   roof(a, offset(ring, .05), top, { hex, core: core && shrink(ring, ...core), ...roofing });
-  if (solid) a.mass(ring, lo, top + 1.2, far);
+  if (solid) a.mass(ring, lo, top + 1.2, far, { roof: top });
   return top;
 }
 /** Low shrub beds along the front of a building, `o` metres out from edge i of a ring. */

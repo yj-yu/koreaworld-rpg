@@ -42,6 +42,7 @@ export function parapet(b, ring, y, h, hex, roof = 0x9c9d99, t = .35) {
   ring.forEach((p, i) => { const q = ring[(i + 1) % n], a = inn[i], c = inn[(i + 1) % n], e = edge(p, q, s > 0 ? 1 : -1);
     e.quad(b, 0, e.len, y, y + h, 0, hex); b.pushQuad(0, [p[0], y + h, p[1]], [a[0], y + h, a[1]], [c[0], y + h, c[1]], [q[0], y + h, q[1]], hex, [0, 1, 0]);
     const o = e.p(0, 0, -1), z = e.p(0, 0, 0); b.pushQuad(0, [a[0], y, a[1]], [a[0], y + h, a[1]], [c[0], y + h, c[1]], [c[0], y, c[1]], hex, o.map((v, k) => v - z[k])); });
+  return inn;
 }
 
 /** Rooftop machines, small and dull. */

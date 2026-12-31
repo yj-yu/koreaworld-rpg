@@ -20,7 +20,8 @@ export const LOOKS = {
   slats: { arch: 1, side: [.66, .61, .5], crown: CLEAR, steel: GREY, slats: [GREY, GREY, GREY, GREY, GREY] },
   cream: { arch: 1, side: [.66, .61, .5], crown: CLEAR, steel: [.12, .13, .14] },
   white: { arch: 1, side: [.68, .71, .72], crown: CLEAR, steel: [.55, .56, .55], slats: RAINBOW },
-  rust: { side: [.52, .48, .4], crown: CLEAR, steel: [.26, .022, .03] },
+  // wing: the lower sheets on both sides, where they are not of the usual blue glass
+  rust: { side: [.52, .48, .4], wing: [.52, .48, .4], crown: CLEAR, steel: [.26, .022, .03] },
   arch: { arch: 1 },
   ribs: { arch: 1, side: [.3, .32, .33], crown: CLEAR, steel: [.2, .21, .22] },
   film: { arch: 1, side: [.74, .75, .73], crown: [.8, .82, .82], steel: [.5, .51, .5] },
@@ -57,9 +58,9 @@ export const LANES = [
   { id: 'yeongdeungpo-g1', look: 'cream', w: 5, eave: 5, line: [[-6245.5, 5162], [-6256.3, 5199]] },
   { id: 'yeongdeungpo-g2', alley: 1, look: 'cream', w: 5, eave: 5, line: [[-6333, 5143], [-6342.2, 5175]] },
 ];
-// Raised roofs over the crossings of those streets: [x, z, radius, 1 = blue sheets]. Seen on satellite pictures, heights estimated.
+// Raised roofs over the crossings of those streets: [x, z, radius, 1 = blue sheets, top of the dome in metres where it is higher than the shared roof (wires below it are left out, street-poles.js)]. Seen on satellite pictures, heights estimated.
 export const CROSSINGS = [
-  [-6348.3, 1104, 7], [-6329, 1178.2, 7], [-6401.4, 902.5, 6.5], [-6391.1, 938.6, 8],
+  [-6348.3, 1104, 7, 0, 11.8], [-6329, 1178.2, 7, 0, 11.8], [-6401.4, 902.5, 6.5, 0, 11.8], [-6391.1, 938.6, 8, 0, 11.8], // domes of markets/mangwon-roof.js
   [5390.8, -1586.4, 7.5], [5385.1, -1478, 7.5],
   [5326.8, -387.5, 8, 1], [5443, -361.8, 6, 1], [5604.8, -371.2, 6, 1], [5563.5, -299, 8, 1],
   [1968.3, 30.5, 7], [1971.3, 78, 7], [1973.9, 122, 7], [1976.6, 168.5, 7],

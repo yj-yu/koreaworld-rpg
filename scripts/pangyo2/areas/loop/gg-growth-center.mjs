@@ -59,7 +59,7 @@ export function build(a) {
   });
   a.slab(strip, Q, PATH); a.slab(east, Q, PATH); a.floor(strip, Q); a.floor(east, Q);
   brick(strip, [3, 4, 5]); brick(east, [6, 7]);
-  const bed = ring => { prism(a, ring, Q - .1, Q + .45, 0xb9b09c, { roof: GREEN }); const n = 3; for (let i = 0; i < n * 2; i++) { const t = (i + .5) / (n * 2), p = along(ring[0], ring[1], t), q = along(ring[3], ring[2], t), [x, z] = a.at(along(p, q, .25 + a.rnd() * .5)); addBlob(a.d, { x, y: a.up(Q + .6), z, rx: 1 + a.rnd(), ry: .7 + a.rnd() * .5, rz: 1 + a.rnd() * .6, hex: [0x64803f, 0x7a8b3c, 0x55713b][i % 3], sub: 0, seed: i + 3 }); } };
+  const bed = ring => { a.cap(ring, Q, Q + .45); prism(a, ring, Q - .1, Q + .45, 0xb9b09c, { roof: GREEN }); const n = 3; for (let i = 0; i < n * 2; i++) { const t = (i + .5) / (n * 2), p = along(ring[0], ring[1], t), q = along(ring[3], ring[2], t), [x, z] = a.at(along(p, q, .25 + a.rnd() * .5)); addBlob(a.d, { x, y: a.up(Q + .6), z, rx: 1 + a.rnd(), ry: .7 + a.rnd() * .5, rz: 1 + a.rnd() * .6, hex: [0x64803f, 0x7a8b3c, 0x55713b][i % 3], sub: 0, seed: i + 3 }); } };
   bed([[10233, 17153.6], [10279, 17124.2], [10276.6, 17120.6], [10230.8, 17150]]);
   bed([[10266, 17177.4], [10301, 17202.5], [10303.6, 17197.6], [10270.5, 17173.8]]);
   bed([[10283, 17164.6], [10301, 17146], [10297.6, 17143.4], [10280, 17161.5]].map(p => [p[0] + 4, p[1] + 2.4]));

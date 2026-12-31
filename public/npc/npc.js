@@ -2677,7 +2677,10 @@ export function createNpcManager(
   // 사람은 public/people/street.js가 그린다. 문제가 생기면 모두 치우고 잠시 뒤 다시 불러온다(people/switch.js). 그동안에도 시민은 계속 살고 말을 걸 수 있다
   const keepPeople = onGiveUp(() => { const old = nearAv; nearAv = nearP = null; old?.dispose(); amb?.reopen(); });
   function loadNear() {
-    if (walkers || !peopleOn() || peopleAway()) return;
+    // Street updates can run while the game is still booting. Trying to
+    // create the stage before its renderer exists disables people for the
+    // whole visit. Leave nearP empty so drawNear can retry next frame.
+    if (walkers || !peopleOn() || peopleAway() || !globalThis.__game?.renderer) return;
     nearP = import('../people/street.js').then(m => { if (peopleAway()) nearP = null; else if (!disposed) nearAv = m.createNearAvatars({ scene, THREE, ground: (x, z, y) => { const s = swA(x, z, 2); return abs(s - y) < .5 ? s : coll.surfaceAt?.(x, z, y, .5) ?? y; }, foot: groundNear }); }).catch(e => giveUp('street', e));
   }
   const indoor = [];

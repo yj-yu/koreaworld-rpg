@@ -130,7 +130,7 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
       return present ? new Response(image) : new Response(null, { status: 404 });
     }
     if (/^https?:/.test(s)) return new Response(null, { status: 404 });
-    if (/\/(arihills|yangbangsan)\.bin$/.test(s)) {
+    if (/\/(arihills|yangbangsan|pangyo)\.bin$/.test(s)) {
       seen.push(s);
       if (torn) return new Response(fs.readFileSync(path.join(ROOT, 'public', s)).subarray(0, -1));
     }
@@ -161,6 +161,26 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
     }
   }
   assert.deepEqual(seen, ['data/arihills.bin', 'data/yangbangsan.bin'], 'one shared request per valley');
+  // The Pangyo atlas stores only the cut and fill. The ungraded cells
+  // beside the entries of H Square used to stand up to 21 m above them.
+  seen.length = 0;
+  for (const fast of [true, false]) {
+    const tile = await here(11, 18, fast);
+    for (const [x, z] of [[11670, 18290], [11620, 18300]]) {
+      assert.ok(Math.abs(hAt(tile, x, z) - 46.4) < .11, 'Pangyo entrance at ' + x);
+    }
+    for (let z = 18190; z <= 18380; z += 10) for (let x = 11430; x <= 11770; x += 10) {
+      const h = hAt(tile, x, z);
+      for (const p of [[x + 10, z], [x, z + 10]]) {
+        assert.ok(Math.abs(h - hAt(tile, ...p)) < 3, 'abrupt step at ' + p);
+      }
+    }
+    const west = await here(10, 17, fast), east = await here(11, 17, fast);
+    for (let z = 17580; z <= 18000; z += 10) for (let x = 10980; x <= 11020; x += 10) {
+      assert.equal(hAt(west, x, z), hAt(east, x, z), 'Pangyo shared margin at ' + [x, z]);
+    }
+  }
+  assert.deepEqual(seen, ['data/pangyo.bin'], 'Pangyo shares the first offline request');
   torn = true;
   const broken = await world();
   assert.ok(hAt(await broken(146, 22), 146260, 22670) > 640, 'damaged crop leaves the overview usable');
@@ -174,11 +194,13 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
   for (const fast of [true, false]) {
     assert.equal(hAt(await detailed(146, 22, fast), 146260, 22670), 222);
     assert.equal(hAt(await detailed(124, 66, fast), 124040, 66470), 222);
+    const liveSquare = await detailed(11, 18, fast);
+    assert.equal(hAt(liveSquare, 11670, 18290), 222, 'live heights are retained');
   }
   assert.deepEqual(seen, [], 'no valley files fetched on live terrain');
   globalThis.fetch = oldFetch;
 }
-console.log('[PASS] 4. Jeongseon and Danyang on both grids, first miss, failed crop, edges and live DEM');
+console.log('[PASS] 4. Pangyo, Jeongseon and Danyang on both grids, first miss, failed crop, edges and live DEM');
 // 5. a terrarium request that never answers times out (DEM_TIMEOUT_MS, shortened here) into a recorded miss; the caller's abort still aborts
 {
   const { DEM_TIMEOUT_MS } = await import('../src/korea-stream.js');

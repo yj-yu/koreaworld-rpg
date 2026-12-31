@@ -80,6 +80,24 @@ for (let i = 0; i < 40; i++) picture(camera); // a copy that is too large is mad
 assert.equal(picture(camera).n, 0, 'nothing in sight'); assert.equal(picture(camera).n, 0);
 camera.position.copy(at); camera.rotation.set(0, 0, 0);
 
+// Reuse only an identical static frustum. A rebuild can change every
+// box even when the camera and the instance count have not moved.
+{
+  cull.changed();
+  const first = picture(camera), cells = cull.cells, mid = cells.mid;
+  let reads = 0;
+  Object.defineProperty(cells, 'mid', { get() { reads++; return mid; } });
+  assert.deepEqual(picture(camera).ids, first.ids);
+  assert.equal(reads, 0, 'no cell scan for the same view');
+  camera.position.x += .001;
+  check(picture(camera), 'small camera move');
+  assert.ok(reads > 0);
+  cull.changed();
+  check(picture(camera), 'new placement at the same eye');
+  assert.notEqual(cull.cells, cells);
+  camera.position.copy(at);
+}
+
 // Shadows from boxes outside the view stay.
 let r = picture(camera);
 assert.ok(r.copy); assert.deepEqual(r.shadow, [N, base]);

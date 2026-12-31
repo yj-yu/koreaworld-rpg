@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs';
 import { Scene, Vector3, AdditiveBlending, Raycaster, PerspectiveCamera, OrthographicCamera, Frustum, Matrix4 } from 'three';
 import { tSeoulNight, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
 import { buildHanRiverSystem } from '../src/han-river-build.js';
-import { decodeTerrainTile } from '../src/chunk-format.js';
-import { sampleTri } from '../src/streamer.js';
+import { createSwim } from '../public/swim/swim.js';
+import { BRIDGES } from '../public/nature/banpo.js';
+import { decodeTerrainTile, fineHeight } from '../src/chunk-format.js';
+import { sampleTri, decodeSurfaceTile, buildTerrainTileMesh } from '../src/streamer.js';
 import { HAN_BRIDGE_PROFILES, deckYAt, offsetAt } from '../src/han-geo.js';
 import { pierStations, mapoPiers } from '../public/app-ext/han-parts.js';
 import { mapoEdge } from '../src/mapo-section.js';
@@ -17,7 +19,7 @@ import { waveLake } from '../src/tree-wind.js';
 
 const json = f => JSON.parse(readFileSync(new URL('../public/' + f, import.meta.url)));
 const {origin} = json('chunks/manifest.json');
-const {hanWater:shader, lake} = json('data/streamer-shaders.json');
+const {hanWater:shader, lake, terrain:groundShaders} = json('data/streamer-shaders.json');
 for(const [key,fresh] of Object.entries(hanWater())) assert.equal(JSON.stringify(shader[key]),JSON.stringify(fresh));
 // Rebaking the shared waves must leave the local bridge, ice and
 // atmospheric depth injections intact, including on a second pass.
@@ -148,6 +150,11 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   cam.position.y=6; draw(); draw();
   assert.equal(log.length,2); assert.equal(log[0],log[1]);
   assert.deepEqual(info.toArray(),[1,0,0,3.55]);
+  // At Seorae vU can be negative. When looking along the bank the
+  // screen copy and the shallow depth fallback use both banks.\n  // The estimated distance must converge from either side.
+  const fragment=m.material.fragmentShader;
+  assert.ok(fragment.includes('if(uMirrorInfo.y<.5||depthFit<1.)facing=mix(path/2600.,facing,S(0.,.12,abs(across)));'));
+  assert.ok(fragment.includes('float travel=path/facing;'));
   const {uMirror,uMirrorDepth}=m.material.uniforms;
   function unbound() {
     draw();
@@ -391,6 +398,88 @@ for (const [x,z] of [[45,89],[20,101],[5,109],[-16,118],[30,64],[15,60]]) {
 }
 assert.equal((shader.f.match(/shine\+=walkway\(/g)||[]).length,5);
 assert.equal((shader.f.match(/sevit\(shine,nearest,/g)||[]).length,3);
+// The Seorae channel extends beyond the river ribbon. Test both the
+// rendered surface and the water a swimmer finds under each footbridge.
+{
+  // The distant canopy used to raise the bed past the river level.
+  // Keep the whole ribbon in the protected area, even at its tips.
+  const crown = groundShaders[5];
+  assert.ok(crown.includes('edge=abs(ground.xz-vec2(2000.,1000.))-vec2(21500.,6500.);'));
+  assert.ok(crown.includes('dry=max((ground.y-4.)*.25,max(edge.x,edge.y)*.001);'));
+  assert.ok(crown.includes('7.*wood*smoothstep(0.,1.,dry)*smoothstep(480.,860.,distance(ground,cameraPosition))'));
+  const p = water.geometry.attributes.position;
+  for (let v = 0; v < p.count; v++) {
+    assert.ok(Math.abs(p.getX(v) - 2000) < 21500 && Math.abs(p.getZ(v) - 1000) < 6500 && p.getY(v) < 4);
+  }
+  // A downward ray at the Han alone misses the independent stream
+  // mesh. No local stream may draw another level over this inlet.
+  const tiles = [];
+  for (const i of [0, 1]) {
+    const buf = readFileSync(new URL('../public/chunks/height_' + i + '_6.bin', import.meta.url));
+    const tile = decodeSurfaceTile(buf);
+    tiles.push(tile);
+    const { lake, col, pos, idx } = await buildTerrainTileMesh(buf, true, true, null, tile);
+    // A dry cover code did not stop the 40 m water filter turning the
+    // actual mesh blue. Inspect vertices from drawn triangles.
+    const [x, z] = i ? [1280, 6340] : [790, 6600];
+    const k = idx.find(v => pos[3 * v] === x && pos[3 * v + 2] === z);
+    assert(k != null && pos[k * 3 + 1] > han.waterY + .45);
+    assert(col[k * 3 + 1] > 1.5 * col[k * 3 + 2], 'blue grass on the bank at ' + [x, z]);
+    // The aerial view from (1064, 476, 6557) used to show a bar
+    // across the east channel even though the bed was submerged.
+    if (i === 1) {
+      const v = idx.find(v => pos[v * 3] === 1300 && pos[v * 3 + 2] === 6364);
+      assert.ok(v != null && pos[v * 3 + 1] < han.waterY, 'east channel bed');
+      probe.ray.origin.set(1300, 476, 6364);
+      assert.equal(probe.intersectObject(water).length, 1);
+    }
+    if (!lake) continue;
+    for (let k = 0; k < lake.pos.length; k += 3) {
+      const x = lake.pos[k], z = lake.pos[k + 2];
+      assert(!han.inletAt(x, z), 'second stream surface at ' + [x, z]);
+    }
+  }
+  const tile = x => tiles[Math.floor(x / 1000)];
+  const heightAt = (x, z) => fineHeight(tile(x), x, z);
+  const coverAt = (x, z) => {
+    const t = tile(x);
+    return t.cover[Math.round((z - t.z0) / t.cell) * t.n + Math.round((x - t.x0) / t.cell)];
+  };
+  const G = { hanRiver: han, heightAt, coverAt, st: { pos: new Vector3(), mode: 'walk' } };
+  const swim = createSwim({ G, THREE: { Raycaster, Vector3 }, toast() {} });
+  const at = (x, z) => {
+    probe.ray.origin.set(x, 50, z);
+    const hits = probe.intersectObject(water);
+    assert.equal(hits.length, 1, 'gap or double water at ' + [x, z]);
+    assert.ok(Math.abs(hits[0].point.y - han.waterY) < .001);
+    assert.ok(hits[0].uv.x > -.066, 'water fades before the bank at ' + [x, z]);
+    assert.ok(heightAt(x, z) < han.waterY - .1, 'dry channel at ' + [x, z]);
+    assert.equal(swim.waterAt(x, z)?.han, true);
+  };
+  for (const [a, b, c, d] of BRIDGES) {
+    const x = (a + c) / 2, z = (b + d) / 2;
+    at(x, z);
+    assert.equal(swim.query(x, z)?.S, han.waterY);
+    assert.equal(swim.query(a, b), null);
+    assert.equal(swim.query(c, d), null);
+  }
+  for (const [x, z] of [[844, 6629], [885, 6621], [962, 6615], [1068, 6580],
+    [1158, 6543], [1210, 6490], [1304, 6370]]) at(x, z);
+  // A dry loop at each end used to pick up water from the wider mask.
+  for (const [x, z] of [[780, 6580], [790, 6600], [1160, 6560], [1300, 6340], [1290, 6350]]) {
+    assert(heightAt(x, z) > han.waterY + .45);
+    assert.equal(coverAt(x, z), 2, 'water colour on the path at ' + [x, z]);
+    assert.equal(swim.query(x, z), null);
+  }
+  // The coarse water mask reaches up onto the grass. Do not fall
+  // through to the generic swim rule on either dry bank.
+  for (const [x, z] of [[839, 6619], [1160, 6561], [1219, 6429]]) {
+    assert(heightAt(x, z) > han.waterY);
+    assert(!swim.waterAt(x, z)?.deep, 'dry bank at ' + [x, z]);
+    assert.equal(swim.query(x, z), null);
+  }
+  swim.dispose();
+}
 const {axis,uv,position}=light.geometry.attributes;
 const triangles=light.geometry.index.count/3;
 // The surveyed decks (src/han-survey.js) bend where the flat ones ran straight, so their light sweeps have more pieces. So has the measured curve of Mapo Bridge.

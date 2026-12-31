@@ -94,6 +94,203 @@ for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
   coll.setRoad(key,res.road);
   coll.setChunk(key,res.coll);
 }
+// The top of each open cut used to leave a slice of water between
+// the ramp and the clipped ground road. Probe the facing triangles,
+// since falling back to terrain hides this defect from surfaceAt().
+{
+  const {triHitY}=await import('../src/streamer.js');
+  const {decodeTerrainTile,fineHeight}=await import('../src/chunk-decode.js');
+  const banks=[0,1].map(tx=>decodeTerrainTile(read('chunks/height_'+tx+'_6.bin')));
+  const terrain=(x,z)=>fineHeight(banks[x<1000 ? 0 : 1],x,z);
+  const meshes=[];
+  for (const tx of [1,2]) {
+    const tz=13, key=tx+','+tz;
+    const [demBuf,...extraDemBufs]=chunkTerrainOffsets(tx,tz).map(([i,j])=>
+      ab('chunks/height_'+((tx>>1)+i)+'_'+((tz>>1)+j)+'.bin'));
+    await self.onmessage({data:{type:'build',id:3,key,lod:'near',
+      buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),hd:await hdChunk({tx,tz}),demBuf,extraDemBufs}});
+    assert.equal(res.type,'built',res.error);
+    meshes.push(res.road);
+    // The bank grid includes the top of an elevated road in places.
+    // Test the actual profile on both sides of the join at x=1022.4.
+    const deck=res.roadSegs.find(r=>r.ys && r.c===0 && r.w===12.5 &&
+      r.pts.some(([x,z])=>Math.hypot(x-1022.4,z-6687.5)<.1));
+    assert.ok(deck,'Missing southern deck '+tx);
+    const {pts,ys}=deck;
+    for (let i=1;i<pts.length;i++) {
+      const [x,z]=pts[i-1], dx=pts[i][0]-x, dz=pts[i][1]-z, len=Math.hypot(dx,dz);
+      for (let j=0;j<=6;j++) for (let d=-6;d<=6;d++) {
+        const a=x+j/6*dx-d*dz/len, b=z+j/6*dz+d*dx/len;
+        const y=ys[i-1]+j/6*(ys[i]-ys[i-1]);
+        assert.ok(terrain(a,b)<y-.09,'Ground above Olympic-daero '+[a,b,y]);
+      }
+    }
+  }
+  // The upper park path changes tile at a bend. Its two halves
+  // used to leave a triangle of grass on the outside.
+  for (const z of [6652,6653.2,6654.65]) for (let k=-8;k<=8;k++) {
+    const x=1001+k/20;
+    let found=false;
+    for (const {idx,pos:p,detail} of meshes) for (let i=0;i<idx.length;i+=3) {
+      if (detail[idx[i]] || Math.abs(p[idx[i]*3]-x)>8) continue;
+      const y=triHitY(p,idx[i]*3,idx[i+1]*3,idx[i+2]*3,x,z);
+      if (y>11 && y<12) { found=true; break; }
+    }
+    assert.ok(found,'Gap in park path '+[x,z]);
+  }
+  for (const [x,z,dx,dz] of [[1000,6669.4,129,-33.4],[606.2,6840.8,-15.4,3.5]]) {
+    const length=Math.hypot(dx,dz), u=dx/length, v=dz/length, faces=[];
+    for (const {pos:p,idx} of meshes) for (let i=0;i<idx.length;i+=3) {
+      const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+      if (Math.abs(p[a]-x)>14 || Math.abs(p[a+2]-z)>14) continue;
+      if ((p[b]-p[a])*(p[c+2]-p[a+2]) >= (p[b+2]-p[a+2])*(p[c]-p[a])) continue;
+      faces.push([p,a,b,c]);
+    }
+    // Both eastern barriers and the riverside barrier at the west exit
+    // meet the top of the cut. The other side opens into a merge.
+    for (const d of x===1000 ? [-8.45,8.45] : [8.45]) for (let k=0;k<=16;k++) {
+      const X=x+u*k/10-v*d, Z=z+v*k/10+u*d;
+      const top=x===1000 ? 16.89 : 16.33;
+      assert.ok(faces.some(([p,a,b,c])=>Math.abs(triHitY(p,a,b,c,X,Z)-top)<.09),
+        'Gap in Seorae wall '+[x,z,d,k]);
+    }
+    for (const d of [-6,-3,0,3,6]) {
+      let prev;
+      for (let k=-10;k<=30;k++) {
+        const X=x+u*k/20-v*d, Z=z+v*k/20+u*d;
+        let y=-Infinity;
+        for (const [p,a,b,c] of faces) {
+          const h=triHitY(p,a,b,c,X,Z);
+          if (h<16.5 && h>y) y=h;
+        }
+        assert.ok(y>15 && (prev===undefined || Math.abs(y-prev)<.04),'Seorae ramp seam '+[X,Z,prev,y]);
+        prev=y;
+      }
+    }
+  }
+  // Both levels of Seoraeseom underpass. The former road floor
+  // was only 1.1 m above the path. A rail also ran above the roof.
+  const {pos:p,idx,detail}=meshes[0], section=[];
+  for (let i=0;i<idx.length;i+=3) {
+    const a=idx[i];
+    if (Math.abs(p[3*a]-916)>17 || Math.abs(p[3*a+2]-6701)>30) continue;
+    section.push([3*a,3*idx[i+1],3*idx[i+2],detail[a]]);
+  }
+  // The road material has a slope bias. Under the deck it needs the
+  // distance to the portal on both walls, including the lower corners.
+  const coveredWall=new Set();
+  for (const face of section) for (const i of face.slice(0,3)) {
+    const x=p[i]-911.9, z=p[i+2]-6679.1, s=.184*x+.983*z, d=.983*x-.184*z;
+    if (s<-.1 || s>24 || p[i+1]>13.95 || Math.abs(Math.abs(d)-1.8)>.04) continue;
+    const run=(-1-detail[i/3])*128;
+    if (s<3) assert.equal(run,0,'Open wall behind roof at '+[s,d]);
+    if (s>4 && p[i+1]<11.5 && run>0) {
+      assert.ok(Math.abs(run-(s-3))<.12,'Wrong portal distance at '+[s,d,run]);
+      coveredWall.add(Math.sign(d)*Math.round(s));
+    }
+  }
+  for (const side of [-1,1]) for (const s of [6,12,19]) {
+    assert.ok(coveredWall.has(side*s),'Unmarked wall under the road at '+[side,s]);
+  }
+  for (const s of [6,12,19,30,35]) for (const d of [-1.93,0,1.93]) {
+    const x=911.9+.184*s+.983*d, z=6679.1+.983*s-.184*d;
+    let floor=-Infinity, roof=-Infinity, road=-Infinity, top=-Infinity;
+    for (const [a,b,c,kind] of section) {
+      const y=triHitY(p,a,b,c,x,z);
+      if (!(y>10 && y<17)) continue;
+      if (kind>10) road=Math.max(y,road);
+      if (kind > -1 || kind < -1.375) continue;
+      top=Math.max(y,top);
+      if (y<12) floor=Math.max(y,floor);
+      else if (y<14) roof=Math.max(y,roof);
+    }
+    if (!d) assert.ok(roof-floor>2.6 && roof-floor<2.8,'Closed passage at '+[x,z,floor,roof]);
+    if (s<20) {
+      assert.ok(top>13 && road-top>.4 && road<15,'Rail above road at '+[x,z,road,top]);
+      if (!d) assert.ok(road-floor>3.3,'Road crosses footpath at '+[x,z,road,floor]);
+    }
+  }
+  // The north apron must meet both surfaces across the usable width.
+  // Check facing triangles so neither the underlying grass nor a skirt
+  // can stand in for a walkable path.
+  const apron=section.filter(([a,b,c])=>p[a+2]<6682 &&
+    (p[b]-p[a])*(p[c+2]-p[a+2])<(p[b+2]-p[a+2])*(p[c]-p[a]));
+  for (const d of [-1.65,0,1.65]) {
+    let last=0;
+    for (let i=-56;i<=3;i++) {
+      const x=911.9+.184*i/20+.983*d, z=6679.1+.983*i/20-.184*d;
+      let y=-Infinity;
+      for (const [a,b,c] of apron) {
+        const h=triHitY(p,a,b,c,x,z);
+        if (h<11.5) y=Math.max(y,h);
+      }
+      const gap=y-terrain(x,z);
+      assert.ok(gap>.01 && gap<.10 && (!last || Math.abs(y-last)<.03),'Seorae apron '+[x,z,y,gap]);
+      last=y;
+    }
+  }
+  // NGII B223AD000313, 835, 836, 838, 314 in game metres. Read
+  // the material coordinates after the HD overlay has split its faces.
+  const lanesAt=[[],[],[],[]];
+  for (const mesh of meshes) {
+    const {detail,idx}=mesh;
+    for (let i=0;i<idx.length;i+=3) {
+      const code=detail[idx[i]], n=Math.round((code-Math.round(code))*32);
+      if (code>10 && (n===2 || n===3)) lanesAt[n].push([mesh,idx[i],idx[i+1],idx[i+2]]);
+    }
+  }
+  function divider(x,z,lanes,slot=1,solid=false) {
+    for (const [{pos:p,detail,uv,col},a,b,c] of lanesAt[lanes]) {
+      const code=detail[a];
+      const y=triHitY(p,a*3,b*3,c*3,x,z);
+      if (!(y>7 && y<17)) continue;
+      const read=k=>triHitY([a,b,c].flatMap(v=>[p[v*3],uv[v*2+k]*5,p[v*3+2]]),0,3,6,x,z);
+      const span=Math.floor(Math.round(code)/16)*.2-1;
+      assert.equal(detail[b],code);
+      assert.equal(detail[c],code);
+      const d=read(0)-span*(slot/lanes-.5);
+      assert.ok(Math.abs(d)<.32,'Seorae divider '+[x,z,d]);
+      // A second survey strip used to mask both halves of each quad,
+      // though its paint reached only one. Check the bits read by vHdPaint.
+      for (const v of [a,b,c]) {
+        assert.equal(Math.round(Math.abs(col[3*v+2])) & (2<<slot),0,'Masked divider '+[x,z]);
+        assert.equal(col[3*v+1],1,'Junction fade '+[x,z]);
+        if (slot===1) assert.equal(col[3*v]<0,solid,'Seorae solid '+[x,z]);
+      }
+      return read(1);
+    }
+    assert.fail('Missing Seorae lane surface '+[x,z]);
+  }
+  // Follow B223AD000313 across the east ramp. Sample every 5 cm along
+  // the line to catch breaks inside a single triangle. rdDash draws 3 m
+  // in each 8 m period. The first and last runs can be partial.
+  const length=Math.hypot(126.83,29.18), runs=[];
+  for (let i=0;i<=2100;i++) {
+    const s=i/20, x=1053.68-s*126.83/length, z=6654.99+s*29.18/length;
+    const paint=divider(x,z,2)%8<3;
+    if (runs.at(-1)?.paint!==paint) runs.push({paint,steps:0});
+    runs.at(-1).steps++;
+  }
+  assert.ok(runs.length>=26,'Missing dashes at Seorae');
+  for (const {paint,steps} of runs.slice(1,-1))
+    assert.ok(Math.abs(steps/20-(paint?3:5))<.15,'Broken Seorae dash '+[paint,steps/20]);
+  for (const [x,z] of [[916,6686.7],[889,6693.94]]) divider(x,z,2);
+  for (const [x,z] of [[838,6719.4],[752,6771.31],[671.3,6820.28],[649.9,6831.13]]) divider(x,z,2,1,true);
+  divider(625,6839.45,3,1,true);
+  divider(625,6835.82,3,2);
+  divider(510,6861.36,3,2);
+  for (const [lanes,points] of [
+    [2,[[1001,6667.14],[1000,6667.38],[999,6667.6]]],
+    [3,[[607,6843.7],[606.2,6843.89],[605,6844.16]]]
+  ]) {
+    let last;
+    for (const [x,z] of points) {
+      const t=divider(x,z,lanes);
+      if (last) assert.ok(Math.abs(t-last.t-Math.hypot(x-last.x,z-last.z))<.05,'dash phase at '+x);
+      last={x,z,t};
+    }
+  }
+}
 globalThis.fetch=fetchPrev;
 assert.ok(measured>0,'HD paint never reached the Han roads');
 console.log('Han approach paint vertices',measured);

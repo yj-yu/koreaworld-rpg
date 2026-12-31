@@ -16,9 +16,9 @@
 ### 관찰에서 선택까지
 
 1. **단골이 될 기회**. 공유 서버가 기존 점심과 일부 낮 외출의 목적지를 고를 때만 [지도에서 추린 식사 후보](../research/nationsim/meeting_places.py)를 쓴다. 같은 곳을 다시 찾거나 다른 곳을 탐색한다. 출근, 귀가, 외출 여부와 시간을 바꾸지 않는다.
-2. **우정과 갈등**. 정차 중 시간이 겹쳐도 일자리를 알아보는 시간은 각자 따로 쓴다. 모두 비어 있는 가장 긴 연속 구간에서 왕복 보행 시간을 뺀다. 각자 대화 상대를 고르고 양쪽의 선택이 일치해야 한다. 긴 대화는 하루에 한 쌍당 한 번만 관계에 남는다. 사흘 이상 쌓인 신뢰가 충분하면 친구로 여기고, 심리적으로 지친 사람이 여러 주제에서 반복해서 의견이 갈리면 거리를 둔다. 양쪽의 감정이 다를 수 있다. 시간이 지나면 긴장이 풀리지만 관계를 회복하려면 다시 대화해야 한다.
-3. **동네 모임**. 서로 아는 사람이 지인을 소개할 수 있다. 둘 다 그 소개를 받아들일 여유가 있으면, 방금 소개자와 나눈 안부를 반복할 이유는 작아진다. 앞서 쌓은 신뢰가 클수록 이 효과는 약해진다. 세 사람이 모두 두 명씩 직접 대화한 이력이 있고 한 쌍 이상이 재회했으며 셋 모두 여유가 있어야 잠시 모일 수 있다. 마지막으로 셋이 쉰 일은 모임 날부터 최대 14일간 기억한다. 오래전의 개인적 대화를 잊어도 처음 보는 사이로 다시 소개하지 않는다. 모임 자체로 친밀도가 오르지 않는다. 한 명만 자리를 떠나도 ‘함께 쉬는 중’이라고 말하지 않는다. 다른 날 그중 한 명과 대화를 마치고 서로 편한 사이면 그날만 그 안부를 들을 수 있다.
-4. **직업 판단**. 서로 믿는 성인끼리 이야기한 뒤 다른 직종의 평균 임금, 대략적인 통근 거리, 새 일을 배울 부담을 현 직장과 비교한다. 고민을 미루거나 지인에게 다시 묻거나 다른 날 여유가 있을 때 8분간 스스로 살핀다. 조건이 맞지 않으면 현 직장에 남고, 마음이 기울면 그 분야의 공고를 찾기로 한다. 같은 친구와 다시 대화하면 달라진 통근 조건과 신뢰를 반영한다. 같은 직종을 재평가할 때는 기존 조사 시간과 기한을 유지하고, 지인이 새 직종을 소개하면 처음부터 알아본다. 이 선택은 채용, 자격, 임금, 사업장을 바꾸지 않는다.
+2. **우정과 갈등**. 정차 중 시간이 겹쳐도 일자리를 알아보는 시간은 각자 따로 쓴다. 모두 비어 있는 가장 긴 연속 구간에서 왕복 보행 시간을 뺀다. 각자 대화 상대를 고르고 양쪽의 선택이 일치해야 한다. 안면이 있는 두 사람이 짧게 인사해도 같은 장소에 계속 머무르면 대화를 이어갈 수 있다. 인사 뒤 양쪽이 같은 방문 중인 것을 다시 확인하고, 왕복 시간을 빼고 2분 이상 겹쳐야 한다. 인사와 이어진 대화는 한 번의 만남이다. 긴 대화는 하루에 한 쌍당 한 번만 관계에 남는다. 사흘 이상 쌓인 신뢰가 충분하면 친구로 여기고, 심리적으로 지친 사람이 여러 주제에서 반복해서 의견이 갈리면 거리를 둔다. 양쪽의 감정이 다를 수 있다. 시간이 지나면 다시 말을 걸 수 있다. 지난 갈등을 기억하는 동안 같은 조건에서 또 부딪히면 신뢰가 더 떨어진다. 다음에 차분히 대화를 나누면 관계가 회복될 수 있다.
+3. **동네 모임**. 서로 아는 사람이 지인을 소개할 수 있다. 둘 다 그 소개를 받아들일 여유가 있으면, 방금 소개자와 나눈 안부를 반복할 이유는 작아진다. 앞서 쌓은 신뢰가 클수록 이 효과는 약해진다. 세 사람이 모두 두 명씩 직접 대화한 이력이 있고 한 쌍 이상이 재회했으며 셋 모두 여유가 있어야 잠시 모일 수 있다. 두 사람이 먼저 이야기를 끝내도 그 자리에 계속 있는 지인이 나중에 합류할 수 있다. 세 사람의 현재 일정과 위치가 다시 확인돼야 한다. 다른 곳으로 움직이거나 서버가 재시작되면 초대는 사라진다. 마지막으로 셋이 쉰 일은 모임 날부터 최대 14일간 기억한다. 오래전의 개인적 대화를 잊어도 처음 보는 사이로 다시 소개하지 않는다. 모임 자체로 친밀도가 오르지 않는다. 한 명만 자리를 떠나도 ‘함께 쉬는 중’이라고 말하지 않는다. 다른 날 그중 한 명과 대화를 마치고 서로 편한 사이면 그날만 그 안부를 들을 수 있다.
+4. **직업 판단**. 서로 믿는 성인끼리 이야기한 뒤 다른 직종의 평균 임금, 대략적인 통근 거리, 새 일을 배울 부담을 현 직장과 비교한다. 고민을 미루거나 지인에게 다시 묻거나 다른 날 여유가 있을 때 8분간 스스로 살핀다. 조건이 맞지 않으면 현 직장에 남고, 마음이 기울면 그 분야의 공고를 찾기로 한다. 같은 친구와 다시 대화하면 달라진 통근 조건과 신뢰를 반영한다. 같은 직종을 재평가할 때는 기존 조사 시간과 기한을 유지하고, 지인이 새 직종을 소개하면 처음부터 알아본다. 처음 일을 소개한 사람이 은퇴했다고 대화 중 알게 되면 현직자에게 묻기로 했던 계획을 접는다. 이미 시작한 구직 활동은 이어간다. 추가로 물어볼 친구를 잊었거나 대화 중 그 친구가 은퇴했다는 사실을 알게 되면, 같은 직종의 다른 친구를 만나 그에게 물어볼 수 있다. 직업 정보가 빠진 것만으로 은퇴를 추정하지 않는다. 이미 들은 두 번째 의견은 유지한다. 이 선택은 채용, 자격, 임금, 사업장을 바꾸지 않는다.
 
 큰 월드에서는 관찰 대상을 4주마다 절반씩 바꾼다. 지난 4주에 실제로 관찰한 단골이 다음 관찰 대상에도 남으면, 점심 때 보았다는 이유로 저녁에 혼자 지내는 모습도 살펴볼 수 있다. 사회 관계나 이직 의향을 보고 표본을 고르지 않는다. 관찰에서 빠져도 기존 관계를 지우지 않는다. 이 단골 기록 자체는 서버를 재시작하면 비워진다.
 
@@ -33,10 +33,10 @@ Two people may have reasons to return to the same place. Neither owes the other 
 | Decision | Evidence and limits |
 | --- | --- |
 | Return to a stop | The shared server uses existing lunch and eligible midday outings. A 200 m index shortlists two stops. Check distance from the actual anchor, up to 340 m before within-pixel jitter. A daily draw favours the nearer candidate, sometimes the second, and retains independent exploration. A shortlist can miss a closer third option. |
-| Speak or pass | A private, fresh observation places both visitors in 20 m cells. Use the farthest possible separation, at most 100 m, and allow for a return walk at 1.25 m/s. Count only the longest continuous overlap free of private job searches, including when a third neighbour joins. Both people have to choose each other. A quick greeting can matter without counting as a full conversation. |
-| Trust or withdraw | Each mind retains at most eight direct contacts. One exchange per pair per game day can count. Friendship takes at least three distinct days and sufficient trust. Repeated multi-topic disagreement under strain can cause one-sided avoidance. Tension eases with time. Support needs renewed contact. Acquaintances start fading after seven days, established ties after 28. |
-| Introduce or join | A mutual acquaintance can introduce strangers. If both would accept, the appeal of immediately catching up again with the introducer falls in proportion to recency, with a floor for trust. This leaves friendships and advice intact. All three sides need direct history and at least one pair must have met on multiple days. Five free minutes, proximity, mood and the introducer's willingness matter. The last break is remembered for up to 14 days even if an older one-to-one conversation fades. It grants no trust. Present company requires fresh observations of all three. A later conversation can lead to a same-day update about one member. The distinction between a first break and a reunion is kept only while there is live evidence. |
-| Stay or look elsewhere | A trusted exchange exposes a different broad occupation. Compare average pay, distance from home using 1 km cells and learning cost. Further advice or independent initiative can lead to an eight-minute comparison on a subsequent leisure break. A tired or lonely person can choose rest. A cautious worker needs a larger margin to consider changing fields. A later conversation with the same friend can change the estimate and whom they approach without resetting the research time or deadline. A different field needs a new enquiry. No decision grants a vacancy, qualification, income or new workplace. |
+| Speak or pass | A private, fresh observation places both visitors in 20 m cells. Use the farthest possible separation, at most 100 m, and allow for a return walk at 1.25 m/s. Count only the longest continuous overlap free of private job searches, including when a third neighbour joins. Both people have to choose each other. After a quick greeting both visitors must be observed again on the same uninterrupted stop. With two minutes together after travel, they may keep talking. The greeting and conversation count as one contact. |
+| Trust or withdraw | Each mind retains at most eight direct contacts. One exchange per pair per game day can count. Friendship takes at least three distinct days and sufficient trust. Repeated multi-topic disagreement under strain can cause one-sided avoidance. Tension eases with time. A new quarrel while a rupture is remembered lowers trust again. A calmer exchange can restore support. Acquaintances start fading after seven days, established ties after 28. |
+| Introduce or join | A mutual acquaintance can introduce strangers. If both would accept, the appeal of immediately catching up again with the introducer falls in proportion to recency, with a floor for trust. This leaves friendships and advice intact. All three sides need direct history and at least one pair must have met on multiple days. Five free minutes, proximity, mood and the introducer's willingness matter. A third neighbour can join after the first two finish talking. A fresh observation of each person must confirm the same uninterrupted stop. Leaving or restarting the server ends an invitation. The last break is remembered for up to 14 days even if an older one-to-one conversation fades. It grants no trust. Present company requires fresh observations of all three. A later conversation can lead to a same-day update about one member. The distinction between a first break and a reunion is kept only while there is live evidence. |
+| Stay or look elsewhere | A trusted exchange exposes a different broad occupation. Compare average pay, distance from home using 1 km cells and learning cost. Further advice or independent initiative can lead to an eight-minute comparison on a subsequent leisure break. A tired or lonely person can choose rest. A cautious worker needs a larger margin to consider changing fields. A later conversation with the same friend can change the estimate and whom they approach without resetting the research time or deadline. A different field needs a new enquiry. Hearing of the original contact’s retirement ends the initial plan to ask a current worker. A search already under way can continue. If workers forget whom they planned to ask or learn in conversation that the friend has retired, they can turn to another friend they meet in the field. Missing job data alone does not imply retirement. A completed second opinion stands. No decision grants a vacancy, qualification, income or new workplace. |
 
 ### Boundaries and cost
 
@@ -47,6 +47,22 @@ Two people may have reasons to return to the same place. Neither owes the other 
 - [Checkpoints](../research/seoulsim/society/mind-service.mjs) retain small contact records, the last group, a work lead if present, and simulation time. Fresh stop and job observations are discarded. Neither elapsed wall time during shutdown nor an optional research timer advances shared encounters. Personal save files cannot overwrite the community. Existing macro feedback uses the observed population and sentiment. Simulated meetings never become duplicate device events.
 
 ## Replay
+
+**하루가 바뀌면**
+
+같은 두 시민을 일주일간 매일 정오에 만나게 한다. 그날의 소식이 없어도 공유 서버의 시간으로 일별 감정을 계산한다. 같은 날에는 같은 조건으로 저장본을 불러와도 감정의 일별 변동분이 달라지지 않는다. 지난 폭우를 새 예보로 간주하지 않으며, 어제 시작한 대화의 답장이 늦게 도착해도 위로가 하루 늘지 않는다. 다음 날 이 시민을 먼저 조회하든 그대로 두든 외로움 집계와 다음 목표는 같다. 기상 소식이 끊기면 어제의 폭우를 이유로 오늘도 우산을 챙기지 않는다.
+
+**A change of day**
+
+In `tests/mind-long-ties.mjs`, two people meet at noon over seven days. Their daily affect follows the shared simulation clock even if there is no bulletin. Revisiting a profile or restoring its record does not reroll the day. Yesterday's rain does not enter today's calculation. A reply sent before midnight can arrive afterwards without extending relief. Checking on a citizen before the next round leaves the loneliness count and the next goal unchanged. A storm alert can prompt a thought about an umbrella on the reported day. The host uses the existing goal evaluation loop with no additional population scan or browser timer.
+
+**은퇴 소식**. `tests/mind-work-choices.mjs`는 같은 성인에게 현재 직업을 알 수 없는 경우와 은퇴를 확인한 경우를 따로 입력한다. 짧은 인사가 끝나도 아직 질문이 남는다. 충분히 대화한 뒤에만 계획이 달라진다. 기존 인구 모형이 자동으로 은퇴 시기를 정한다는 뜻은 아니다.
+
+**Retirement news**. `tests/mind-work-choices.mjs` supplies an explicit retirement observation and compares it with missing employment details. A short greeting leaves the question open. The plan changes only after a conversation. The fixture supplies the transition. It does not model when workers retire.
+
+**열흘 만의 재회**. `node tests/mind-long-ties.mjs`에서 사흘 이상 알고 지낸 두 사람이 다툰 뒤 열흘 만에 다시 만난다. 재회 때 한 사람의 스트레스만 달리했다. 차분하게 대화한 경우 이튿날 옛 친구를 다시 골랐다. 또 다툰 경우 이튿날 두 사람 모두 만날 수 있어도 다른 이웃을 골랐다. 이후 두 경우 모두 우정을 회복했다. 세 가상 시민을 비교한 모형 실험이다.
+
+**Meeting after ten days**. Run `node tests/mind-long-ties.mjs`. Two friends disagree under strain on consecutive days. Only one person's stress at the reunion changes between runs. Trust goes from 0.92 to 1 after a calm exchange and to 0.84 after another quarrel. Both people are available the next day. The first run picks the old friend and the second picks a neighbour. Six days after the reunion a calmer exchange restores friendship in both runs. These are model choices for three synthetic citizens.
 
 ```sh
 node tests/shared-history.mjs
@@ -62,11 +78,15 @@ python3 research/nationsim/client/check_neighborhood.py --rollover --seeds 3 21 
 python3 research/nationsim/client/check_neighborhood.py --follow --seeds 3 21 42
 ```
 
+**같은 점심, 다른 관찰 간격**. `mind-long-ties.mjs`는 같은 두 사람이 사흘간 매일 정오부터 30분 동안 같은 가게에 머무는 조건을 쓴다. 400초에만 확인할 때와 도중에 인사를 관찰할 때 모두 하루에 한 번씩 만나고 사흘째 서로를 친구로 여긴다. 누군가 떠나거나 목적지가 바뀌면 끝난 인사를 다시 잇지 않는다. `mind-work-choices.mjs`에서는 두 친구가 함께 있을 때 누구에게 이직 상담을 하려던 참이었는지도 첫 인사에 반영한다. 서로 선택한 뒤 왕복 보행 시간을 빼고 2분 이상 남아야 조언이 오간다. 도착 시점이나 거리가 다르면 먼저 만날 수 있는 상대가 달라진다. 이 시간과 신뢰 기준은 모의실험용 가정이다.
+
+**Same lunch, different observation times**. In `mind-long-ties.mjs`, two people stop at the same shop from noon to 12:30 on three days. Sampling once at 400 seconds or also observing the earlier greeting yields one contact per day and mutual friendship on day three. Leaving or changing stops ends the greeting. In `mind-work-choices.mjs`, a question about changing jobs helps decide which friend to greet first. Advice requires mutual choice and at least two minutes after allowing for the walk both ways. Arrival time and distance can change who is available first. Timing and trust thresholds are modelling choices.
+
 The first `check_neighborhood.py` command compares identical synthetic populations of 24,000 per seed over 28 game days. It samples lunch from 11:55 to 13:31 and evenings from 18:00 to 21:54 every six game minutes. Use `--lunch-only` to isolate the earlier window. The control keeps independent destinations and rotating probes. The comparison combines map-based stops and longitudinal observation. Both use the same decision rules and profile cap. The number of actual observations varies. The experiment cannot isolate the effect of either change or estimate contact rates for Korea.
 
 The second command pairs two policy runs per seed on a larger synthetic population of 96,000 at lunchtime. Both observe the same people and the same stops on days 21 to 27, counted from day zero. On day 28 the control refreshes both halves of the panel. The other arm refreshes only one half, with the same draw for that half. Among the pairs that spoke before the change (`beforePairs`), `across` counts those seen speaking again on days 28 to 34. A missed observation does not show that the relationship ended.
 
-The third command watches the 24,000-person neighbourhood for 84 days per seed. `friendsFourWeeksLater` requires a mutual friendship at least 28 days old. Check both memories **before and after** each return conversation. Restart the count if either friendship lapsed. `talkedAfterAvoidance` requires a subsequent conversation where both still remembered each other and neither avoided the other afterwards. `friendsAfterAvoidance` requires mutual friendship after such a conversation. `triosOnMultipleDays` counts the same people gathering on separate days, regardless of who invited them. `triosWithCatchup` counts distinct groups where at least one member could later tell the player about speaking again with one of the other two. The observer checks both speakers at the time of that conversation.
+The third command watches the 24,000-person neighbourhood for 84 days per seed. `friendsFourWeeksLater` requires a mutual friendship at least 28 days old. Check both memories **before and after** each return conversation. Restart the count if either friendship lapsed. `metAfterAvoidance` includes a new exchange even if the pair argued again. Both must still remember each other. `talkedAfterAvoidance` requires a subsequent conversation where both still remembered each other and neither avoided the other afterwards. `friendsAfterAvoidance` requires mutual friendship at the end of that or a later conversation, before either person forgets the other. `triosOnMultipleDays` counts the same people gathering on separate days, regardless of who invited them. `triosWithCatchup` counts distinct groups where at least one member could later tell the player about speaking again with one of the other two. The observer checks both speakers at the time of that conversation.
 
 `repeated` counts pairs observed talking on different days. `everMutualFriends` and `everAvoided` count pairs that crossed a threshold at least once. `asked` counts people who formed an intention to ask. `sought` and `compared` count people who began a search and a comparison respectively. `stayed` and `pursuing` count distinct people who showed each preference after the comparison interval. A person may reconsider. `circles` counts distinct trios. `gatherings` counts all breaks together, including `reunions` where the introducer remembers that particular group. A group can form without ever reuniting. The driver runs local NumPy plans and the JS mind service in memory. It does not measure a GPU, frame rate, live server throughput or player enjoyment.
 
@@ -105,19 +125,20 @@ These 84-day runs start from the same three neighbourhood populations as the sho
 | 관찰 결과 / Observation | Seed 3 | Seed 21 | Seed 42 | 합계 / Total |
 | --- | ---: | ---: | ---: | ---: |
 | 여러 날 대화한 쌍 / Pairs on multiple days | 765 | 701 | 702 | 2,168 |
-| 서로 친구로 여긴 쌍 / Ever mutual friends | 116 | 104 | 107 | 327 |
-| 4주 뒤 대화 전에도 친구였던 쌍 / Still friends before speaking after four weeks | 27 | 19 | 24 | 70 |
-| 한쪽 이상이 거리를 둔 쌍 / Avoidance on either side | 8 | 5 | 5 | 18 |
-| 서로를 잊기 전에 다시 대화한 쌍 / Resumed talking before either forgot | 5 | 4 | 1 | 10 |
-| 그 뒤 서로 친구가 된 쌍 / Mutual friends after resuming | 5 | 0 | 0 | 5 |
+| 서로 친구로 여긴 쌍 / Ever mutual friends | 116 | 105 | 109 | 330 |
+| 4주 뒤 대화 전에도 친구였던 쌍 / Still friends before speaking after four weeks | 29 | 20 | 24 | 73 |
+| 한쪽 이상이 거리를 둔 쌍 / Avoidance on either side | 8 | 4 | 3 | 15 |
+| 갈등 뒤 서로 기억한 채 다시 대화한 쌍 / Spoke again while both remembered | 3 | 3 | 0 | 6 |
+| 대화를 마치고 둘 다 거리를 두지 않은 쌍 / Neither avoided the other after talking | 2 | 0 | 0 | 2 |
+| 기억이 이어지는 동안 서로 친구가 된 쌍 / Mutual friends before either forgot | 2 | 0 | 0 | 2 |
 | 세 사람 모임 / Distinct trios | 3 | 1 | 3 | 7 |
 | 이후 두 사람이 다시 대화하고 이를 언급할 수 있었던 모임 / Trios with a later two-person catch-up | 3 | 0 | 1 | 4 |
 | 다른 날 다시 모인 세 사람 / Trios seen together on multiple days | 0 | 0 | 0 | 0 |
 
-재회한 날 대화를 시작하기 **전과 후**를 모두 확인했다. 한쪽이라도 친구로 여기지 않았다면 4주 계산을 처음부터 다시 한다. 한때 거리를 뒀던 두 사람이 다시 만났더라도 어느 한쪽이 상대를 잊었다면 대화 재개로 세지 않는다. 친구가 된 5쌍이 갈등 전에도 친구 사이였는지는 이 집계로 알 수 없다. 관측되지 않은 사람의 관계를 추정하지 않는다.
+재회한 날 대화를 시작하기 **전과 후**를 모두 확인했다. 한쪽이라도 친구로 여기지 않았다면 4주 계산을 처음부터 다시 한다. 한때 거리를 뒀던 두 사람이 다시 만났더라도 어느 한쪽이 상대를 잊었다면 대화 재개로 세지 않는다. 6쌍은 상대를 기억한 채 다시 말했고, 그중 2쌍은 대화가 끝난 뒤에 둘 다 더 이상 상대를 피하지 않았다. 이 두 쌍이 갈등 전에도 친구였는지는 알 수 없다. 관측되지 않은 사람의 관계를 추정하지 않는다.
 
-The four-week count resets if either person no longer considers the other a friend before or after an exchange. A later friendship does not imply the two people were friends before the disagreement. We cannot infer relationship outcomes outside these observations.
+The four-week count resets if either person no longer considers the other a friend before or after an exchange. Of the six pairs that spoke again, two ended a conversation with neither side avoiding the other. A later friendship does not imply the two people were friends before the disagreement. We cannot infer relationship outcomes outside these observations.
 
-직종을 다시 물어볼 생각을 한 37명 중 16명이 탐색을 시작했고, 12명이 여유 시간에 조건을 비교했다. 11명은 탐색을 이어갔고 1명은 현직을 택했다. 마지막 사람은 친구의 조언을 두 번 더 듣고 서비스직에 관심이 커졌지만, 직접 따져 보니 직종을 바꿀 만큼 이득이 크지 않았다. 세 사람의 재회는 조건을 지정한 별도 검사에서만 확인했다.
+직종을 다시 물어볼 생각을 한 36명 중 16명이 탐색을 시작했고, 12명이 여유 시간에 조건을 비교했다. 11명은 탐색을 이어갔고 1명은 현직을 택했다. 세 사람의 재회는 조건을 지정한 별도 검사에서만 확인했다.
 
-Of 37 workers who considered asking about another occupation, 16 started looking and 12 compared options during free time. Eleven kept looking and one chose to stay. Two more exchanges with a friend made service work more appealing to that worker. When they compared the options, they found too little benefit to switch fields. A second gathering of the same three people occurred only in controlled checks.
+Of 36 workers who considered asking about another occupation, 16 started looking and 12 compared options during free time. Eleven kept looking and one chose to stay. A second gathering of the same three people occurred only in controlled checks.

@@ -158,10 +158,13 @@ test('short turns retain shared stop ranges in the worker without detaching the 
       { id: 'a', stops: [1, 3], departures: [360] },
       { id: 'b', stops: [4, 3, 2, 0], departures: [360] }
     ],
-    shortTurns: [['c', 1, 1, 3, {}], ['d', 1, 0, 2, {}]]
+    shortTurns: [['c', 1, 1, 3, {}], ['d', 1, 0, 2, {}]],
+    extensions: [['e', 0, true, [0], { wd: ['07:20'] }], ['f', 1, false, [4], { wd: ['08:10'] }]]
   });
   const { routes: copy } = await capture({ stops, routes });
-  assert.equal(copy[0].stops.buffer.byteLength, 12);
+  assert.equal(copy[0].stops.buffer.byteLength, 12 + 6 + 10);
+  assert.deepEqual([...copy[4].stops], [0, 1, 3]);
+  assert.deepEqual([...copy[5].stops], [4, 3, 2, 0, 4]);
   for (let i = 0; i < routes.length; i++) {
     assert.deepEqual([...copy[i].stops], [...routes[i].stops]);
     assert.equal(copy[i].stops.buffer, copy[0].stops.buffer);

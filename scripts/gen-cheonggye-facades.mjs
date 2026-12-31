@@ -67,7 +67,9 @@ async function facade(id, chunk, height, count, decorate, emissive) {
     const quad = (pts, n, hex) => {
       const batch = batches[0], k = batch.pos.length / 3, color = new Color(hex).toArray();
       for (const q of pts) { batch.pos.push(...q); batch.normal.push(...n); batch.color.push(...color); }
-      batch.indices.push(k, k+1, k+2, k, k+2, k+3);
+      // Ledges and jambs trace their corners from the inner edge out.
+      // Wind them toward the exposed side, keeping the vertices in place.
+      batch.indices.push(k, k+2, k+1, k, k+3, k+2);
     };
     const ledge = (l, r, y, near, far, hex, up = true) => quad(
       up ? [at(l,y,near), at(r,y,near), at(r,y,far), at(l,y,far)].reverse() : [at(l,y,near), at(r,y,near), at(r,y,far), at(l,y,far)],

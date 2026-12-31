@@ -519,6 +519,7 @@ export function createShopBacks({ THREE }, scene, relief) {
   function draw(px, pz) {
     const near = [], all = [], signs = wallSigns(G().streamer);
     for (const t of tiles.values()) for (const q of t.list || []) {
+      if (globalThis.__marketFloor?.(q.x, q.z, 2.7)) continue; // a market has fronts of its own there (markets/floor.js)
       if (signs.hit(q.x, q.z, q.nx, q.nz, q.y + (q.duct ? 2.2 : 2.6), q.y + q.tall, q.w / 2 + .1)) continue; // behind a shop sign or in front of it
       all.push(q); const d = Math.hypot(q.x - px, q.z - pz); if (d < BACK_R) near.push([d, q]);
     }
@@ -555,7 +556,7 @@ export function createShopBacks({ THREE }, scene, relief) {
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
       if (performance.now() - t0 > 2) { if (t.job) raf = nextTurn(pump); break work; }
     }
-    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + signsRev(st);
+    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + signsRev(st) + ',' + scene.userData.marketFloorTurn;
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }

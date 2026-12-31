@@ -9,11 +9,12 @@ export const BASALT = [.27, .255, .25];
 const tone = seed => CALCITE[Math.floor(dice(seed, 11) * 3)];
 const bands = (col, seed) => (i, j, p) => { const k = .86 + .2 * noise(p[1] * 5 + seed, j * .7, seed); return col.map(v => v * k); };
 
-const top = (R, s, u) => R.y(s) + roof(R, s, u), foot = (R, s, u) => R.y(s) + bed(R, s, u);
+const top = (R, s, u, x, z) => R.ceiling?.(s, x, z) ?? R.y(s) + roof(R, s, u);
+const foot = (R, s, u) => R.y(s) + bed(R, s, u);
 
 /** len is cut so that a head never meets it over the trail */
 export function stalactite(B, R, s, u, len, r, seed = 1, col = tone(seed)) {
-  const y = top(R, s, u), [x, z] = R.side(s, u), l = min(len, y - foot(R, s, u) - (Math.abs(u) < 1.4 ? 2.5 : .5));
+  const [x, z] = R.side(s, u), y = top(R, s, u, x, z), l = min(len, y - foot(R, s, u) - (Math.abs(u) < 1.4 ? 2.5 : .5));
   if (l < .12) return;
   const n = l > 1 ? 5 : 3, rings = [[y + .5 + r, r * 1.5]];
   for (let i = 0; i <= n; i++) { const t = i / n; rings.push([y - l * t, max(.006, r * (1 - t) ** .75)]); }
@@ -22,7 +23,13 @@ export function stalactite(B, R, s, u, len, r, seed = 1, col = tone(seed)) {
 export function straws(B, R, s, u, len, count, seed = 1) {
   B.as(1);
   for (let i = 0; i < count; i++) {
-    const a = i * 2.4 + seed, d = .16 * Math.sqrt(i), q = s + d * cos(a), v = u + d * sin(a), y = top(R, q, v), [x, z] = R.side(q, v), l = len * (.4 + .6 * dice(i, seed));
+    const a = i * 2.4 + seed, d = .16 * Math.sqrt(i), q = s + d * cos(a), v = u + d * sin(a);
+    const [x, z] = R.side(q, v);
+    const y = R.ceiling ? R.ceiling(q, x, z) : R.y(q) + roof(R, q, v);
+    if (y === undefined) continue; // outside the arch, no surface to grow from
+    const room = y - R.y(q) - (Math.abs(v) < 1.2 ? 2 : .2);
+    const l = min(room, len * (.4 + .6 * dice(i, seed)));
+    if (l < .04) continue;
     B.turned(x, z, [[y + .3, .008], [y - l, .006]], 3, () => CALCITE[1]);
   }
 }
@@ -35,7 +42,7 @@ export function stalagmite(B, R, s, u, h, r, seed = 1, col = tone(seed)) {
   B.as(1).turned(x, z, rings, r > .3 ? 11 : 7, bands(col, seed), { rough: .16, seed });
 }
 export function column(B, R, s, u, r, seed = 1, col = tone(seed), waist = .45) {
-  const a = foot(R, s, u) - .3, b = top(R, s, u) + .6, [x, z] = R.side(s, u), rings = [];
+  const a = foot(R, s, u) - .3, [x, z] = R.side(s, u), b = top(R, s, u, x, z) + .6, rings = [];
   for (let i = 0; i <= 10; i++) { const t = i / 10; rings.push([a + (b - a) * t, r * (waist + (1 - waist) * (2 * t - 1) ** 2) * (1 + .1 * sin(i * 2.3 + seed))]); }
   B.as(1).turned(x, z, rings, r > .2 ? 16 : 9, bands(col, seed), { rough: .2, seed, folds: r > .2 ? 7 : 0 });
 }
@@ -57,8 +64,8 @@ export function flowstone(B, R, s, side, h, wide, seed = 1, col = CALCITE[0]) {
 export function curtain(B, R, s, u, drop, long, seed = 1, bacon = false) {
   const m = Math.max(8, Math.round(long * 5)), rows = [[], [], [], []];
   for (let j = 0; j <= m; j++) {
-    const q = j / m, at = s + (q - .5) * long, v = u + .22 * sin(q * long * 3.4 + seed), y = top(R, at, v), room = y - R.y(at) - (Math.abs(v) < 1.3 ? 2.4 : .4);
-    const l = min(room, drop * (.35 + .65 * sin(PI * min(1, q * 1.15 + .1)))), [x, z] = R.side(at, v);
+    const q = j / m, at = s + (q - .5) * long, v = u + .22 * sin(q * long * 3.4 + seed), [x, z] = R.side(at, v), y = top(R, at, v, x, z), room = y - R.y(at) - (Math.abs(v) < 1.3 ? 2.4 : .4);
+    const l = min(room, drop * (.35 + .65 * sin(PI * min(1, q * 1.15 + .1))));
     rows.forEach((row, i) => row.push([x, y + .35 - (l + .35) * i / 3, z]));
   }
   const paint = i => (bacon && i % 2 ? [.42, .20, .12] : CALCITE[i % 2]);

@@ -1,5 +1,6 @@
 import { REGIONS } from './directory.js';
 import { districtMatches, nearby, originFor, koreaDay } from './areas.js';
+import { deliveryCount, rounds } from './rounds.js';
 import { loadRegion } from './packs.js';
 import { orderPack, packProgress, tripStats } from './dispatch.js';
 import { routeKm } from './dispatch/distance.js';
@@ -53,7 +54,7 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
     box.oninput = matching;
     matching();
     el('p',t('도별 배달 코스','Routes by province'),subtitle,detail);
-    for (const region of REGIONS) button(name(region)+'  -  '+region.count+'  ›',()=>open(region),detail);
+    for (const region of REGIONS) button(name(region)+'  -  '+deliveryCount(region)+'  ›',()=>open(region),detail);
   }
 
   async function open(region,district) {
@@ -66,7 +67,10 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
     try {
       const pack = await loadRegion(region,{signal});
       if (signal.aborted || !d.open) return;
-      directory(region,district,district ? pack.filter(r=>r.district===district.id) : pack);
+      const extra = rounds(region,pack,district);
+      const rows = district ? pack.filter(r=>r.district===district.id) : pack;
+      rows.push(...extra);
+      directory(region,district,rows);
     } catch {
       if (signal.aborted || !d.open) return;
       message.textContent = t('이 지역의 코스를 불러오지 못했어요','Could not load these routes');
@@ -155,8 +159,9 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
     label(t('구간 직선거리 합계 ','Straight-line total ')+km(total));
     const list = el('ol','','padding:0 0 0 24px',body);
     row.stops.forEach((stop,i)=>{
-      const role = i===0 ? t('수거','Pickup') :
-        i===row.stops.length-1 ? t('배달','Drop-off') : t('경유','Via');
+      const role = row.round && i===6 ? t('출발지','Return to start') :
+        i===0 || (row.round && i===3) ? t('수거','Pickup') :
+        (row.round ? i===2 || i===5 : i===row.stops.length-1) ? t('배달','Drop-off') : t('경유','Via');
       const li = el('li',role+' - '+stop[en?1:0],
         'margin:12px 0;overflow-wrap:anywhere;line-height:1.55',list);
       if (i) el('div','+ '+km(legs[i-1]),subtitle,li);

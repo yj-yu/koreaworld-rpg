@@ -1,0 +1,22 @@
+// Signs of Seoul Jungang market, drawn by scripts/markets/jungang-signs.py. Gates, banner and the boxes over the aisle.
+export default {
+  gate: { at: 0, across: 3, w: 4.8, d: 0.95, view: 'front' },
+  slow: { at: 3, across: 1, w: 2.4, d: 1.6, view: 'front' },
+  under: { at: 4, across: 2, w: 3.4, d: 0.95, view: 'front' },
+  gate2: { at: 6, across: 1, w: 2.9, d: 0.55, view: 'front' },
+  gate3: { at: 7, across: 1, w: 3.2, d: 0.3, view: 'front' },
+  banner: { at: 8, across: 4, w: 8, d: 0.95, view: 'front' },
+  r_chungnam: { at: 12, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_seonju: { at: 12.75, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_kal: { at: 13.5, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_ok: { at: 14.25, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_yachae: { at: 15, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_yang: { at: 16, across: 0.75, w: 0.95, d: 0.95, view: 'front' },
+  r_sinbal: { at: 17.875, across: 0.625, w: 0.95, d: 0.95, view: 'front' },
+  h_jang: { at: 16.75, across: 0.25, w: 0.62, d: 1.55, view: 'front' },
+  h_mak: { at: 17, across: 0.5, w: 1, d: 1.55, view: 'front' },
+  h_giho: { at: 17.5, across: 0.375, w: 0.8, d: 1.6, view: 'front' },
+  p_gongju: { at: 18.5, across: 0.375, w: 0.62, d: 0.9, view: 'front' },
+  p_jinu: { at: 18.875, across: 0.375, w: 0.62, d: 0.9, view: 'front' },
+  c_corn: { at: 19.25, across: 0.75, w: 0.6, d: 0.62, view: 'front' },
+};

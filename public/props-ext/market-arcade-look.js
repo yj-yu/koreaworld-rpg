@@ -63,7 +63,7 @@ export const halves = a => Uint16Array.from(a, v => { F1[0] = v; const u = U1[0]
 export const LANE_STEP = 8, LANE_RISE = .15, SHEET = [.0127, .0137];
 export function laneRoof({ line, w, eave, skirt = 0, look }, ground) {
   // arch: four sheets, a flat one along the top and two bent ones on each side of it
-  const { arch, side = 0, crown: top = 0, steel = 1, slats = [] } = LOOKS[look] || {}, half = w / 2, tall = w * .25, over = o => tall * (1 - (o / half) ** 2);
+  const { arch, side = 0, crown: top = 0, steel = 1, slats = [], wing = 2 } = LOOKS[look] || {}, half = w / 2, tall = w * .25, over = o => tall * (1 - (o / half) ** 2);
   const bends = arch ? [w * .16, w * .35, half] : [];
   const P = joints(line, LANE_STEP).map(([x, z]) => [x, ground(x, z) + eave, z]), boxes = [], posts = [], rise = w * LANE_RISE, crown = w * .2;
   for (let i = 1; i < P.length; i++) {
@@ -78,7 +78,7 @@ export function laneRoof({ line, w, eave, skirt = 0, look }, ground) {
       if (!arch) add(s * (w / 2 + crown) / 2, rise / 2, w / 2 - crown, -s * rise, L + .1, SHEET[0], Math.hypot(w / 2 - crown, rise), side);
       for (let k = 1; k < bends.length; k++) { const p = bends[k - 1], q = bends[k], fall = over(p) - over(q); add(s * (p + q) / 2, (over(p) + over(q)) / 2, q - p, -s * fall, L + .1, SHEET[0], Math.hypot(q - p, fall), side); }
       slats.forEach((c, k) => add(s * w / 2, -.35 - k * .3, .12, -s * .24, L, .02, .24, c));
-      if (skirt) add(s * (w / 2 + skirt / 2), -1.5, skirt, -s * .5, L + .1, SHEET[0], Math.hypot(skirt, .5), 2);
+      if (skirt) add(s * (w / 2 + skirt / 2), -1.5, skirt, -s * .5, L + .1, SHEET[0], Math.hypot(skirt, .5), wing);
       add(s * w / 2, -.08, 1, 0, L + .08, .2, .14, steel);
       if (i % 2) posts.push([a[0] + n[0] * s * w / 2, a[2] + n[1] * s * w / 2, a[1] - eave, a[1], steel]);
     }
@@ -635,6 +635,8 @@ if (mkCode > .5 && mkCode < 2.5) {
       // a street that was unloaded comes back in the same group with fresh meshes
       const mesh = m && group.getObjectByProperty('isMesh', true);
       if (!mesh || done.get(group) === mesh) continue;
+      // Gwangjang's roof, gates, stalls and boards are built by public/markets/gwangjang.js: the plain street model is not drawn and gives its memory back
+      if (m[1] === 'gwangjang') { group.traverse(o => { if (o.isMesh) { o.visible = false; o.geometry.dispose(); } }); done.set(group, mesh); continue; }
       if (m[1] === 'mangwon' && !laneReady(MANGWON)) { group.traverse(o => { if (o.isMesh) o.visible = false; }); continue; }
       if (m[1] === 'mangwon') group.traverse(o => { if (o.isMesh) o.visible = false; });
       job = { group, mesh, it: dress(group, m[1]) };

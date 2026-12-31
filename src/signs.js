@@ -1869,7 +1869,7 @@ globalThis.__signBake = (word, x, z, nx, nz, d, width, y, seed, box, up) => {
     return B;
   } finally { bare = 0; }
 };
-globalThis.__signBake.material = getSignMaterial; // for a village without a real sign
+globalThis.__signBake.atlas = getSignAtlas; globalThis.__signBake.material = getSignMaterial; // for a village without a real sign
 // The body of an upright box with round corners between y0 and y1, for the same file. (cx, cz) is its middle, (tx, tz) looks along the wall.
 globalThis.__signRound = (cx, cz, tx, tz, half, w, y0, y1, col, edge, years) => {
   age = years;

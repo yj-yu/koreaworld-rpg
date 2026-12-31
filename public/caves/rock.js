@@ -78,6 +78,39 @@ function ring(R, s, sides) {
   return row;
 }
 
+// Height at a vertical ray through one roof triangle. Test in xz so a
+// sloping or bending passage uses the same diagonal as the rendered mesh.
+function hit(a, b, c, x, z) {
+  const bx = b[0] - a[0], bz = b[2] - a[2], cx = c[0] - a[0], cz = c[2] - a[2];
+  const det = bx * cz - bz * cx;
+  if (abs(det) < 1e-10) return;
+  const dx = x - a[0], dz = z - a[2];
+  const u = (dx * cz - dz * cx) / det;
+  if (u < -1e-7 || u > 1.0000001) return;
+  const v = (bx * dz - bz * dx) / det;
+  if (v < -1e-7 || u + v > 1.0000001) return;
+  return a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
+}
+
+// Retain only this piece's rings until its formations have been built.
+// Most rays hit their own strip. At bends a neighbour can cover the point.
+function ceiling(rows, from, step, floor, sides, before, after) {
+  function strip(a, b, x, z) {
+    if (!a || !b) return;
+    for (let j = floor; j < sides; j++) {
+      const y = hit(a[j], b[j + 1], a[j + 1], x, z) ?? hit(a[j], b[j], b[j + 1], x, z);
+      if (y !== undefined) return y;
+    }
+  }
+  const last = rows.length - 1;
+  return (s, x, z) => {
+    const i = max(0, min(last - 1, Math.floor((s - from) / step)));
+    return strip(rows[i], rows[i + 1], x, z)
+      ?? strip(i ? rows[i - 1] : before, rows[i], x, z)
+      ?? strip(rows[i + 1], i + 1 < last ? rows[i + 2] : after, x, z);
+  };
+}
+
 /** Generator: the skin from metre `from` to `to`. Neighbours share their last and first ring */
 export function* buildRock(B, R, from, to, sides) {
   const rows = [], step = R.w((from + to) / 2) > 30 ? 2 : 1, floor = Math.round(sides * .36);
@@ -105,6 +138,7 @@ export function* buildRock(B, R, from, to, sides) {
   for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) B.tri(ids[i][j], ids[i + 1][j + 1], ids[i][j + 1]).tri(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1]);
   if (!from && R.cave.gate) cap(B, rows[0], [.5, .56, .62]);
   if (to >= R.L) cap(B, rows.at(-1).slice().reverse(), TINT[kinds.at(-1)][2]);
+  return ceiling(rows, from, step, floor, sides, before, after);
 }
 /** Closes an end: daylight behind the mouth, rock at the far end */
 function cap(B, row, col) {

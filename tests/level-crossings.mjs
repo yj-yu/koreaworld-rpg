@@ -17,7 +17,7 @@ import { loadTrafficPack } from '../src/fleet/models.js';
 import { createTrafficManager } from '../src/traffic/index.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
-import { shutBy, sOnRun, aheadOf, WARN_S, WARN_MIN, CLEAR, BOOM_T } from '../public/props-ext/level-crossings.js';
+import { createCrossings, shutBy, sOnRun, aheadOf, WARN_S, WARN_MIN, CLEAR, BOOM_T } from '../public/props-ext/level-crossings.js';
 
 // 1) 셈
 assert.ok(shutBy(100, 20, 100) && shutBy(WARN_MIN - 1, 0, 100) && !shutBy(20 * WARN_S + 1, 20, 100), 'warn from 30 s or 60 m out');
@@ -26,6 +26,34 @@ const R0 = { pts: [[0, 0, 0], [100, 0, 0], [100, 100, 0]], D: [0, 100, 200], L: 
 assert.equal(sOnRun(R0, 50, 2), 50); assert.equal(sOnRun(R0, 101, 50), 150); assert.equal(sOnRun(R0, 50, 10), -1);
 assert.equal(aheadOf({ r: R0, dir: 1, u: 30 }, 50), 20); assert.equal(aheadOf({ r: R0, dir: -1, u: 30 }, 50), 120);
 console.log('[PASS] 1. warning window and run positions');
+
+// The render buffers can stay still even as the train advances.
+{
+  const x = createCrossings({ THREE, scene: new THREE.Scene() });
+  const crossing = { x: 50, z: 0, p: [], posts: [[52, 0, 0, 1, 0, 3]], resumeApproach: true };
+  const train = { r: R0, dir: 1, u: 50, v: 10, len: 8 };
+  const versions = () => [x.booms.instanceMatrix.version, x.lamps.instanceMatrix.version];
+  x.set([crossing]);
+  const idle = versions();
+  x.update(1, [], [R0]);
+  assert.deepEqual(versions(), idle);
+  x.update(.1, [train], [R0]);
+  const down = versions(), lamp = x.lamps.instanceMatrix.array.slice(0, 16);
+  assert.equal(x.list[0].a, 1);
+  for (const m of [x.booms, x.lamps]) assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 0, count: 16 }]);
+  x.update(.1, [train], [R0]);
+  assert.deepEqual(versions(), down);
+  x.update(.4, [train], [R0]);
+  assert.deepEqual(versions(), [down[0], down[1] + 1]);
+  assert.notDeepEqual(x.lamps.instanceMatrix.array.slice(0, 16), lamp);
+  x.set([{ ...crossing, posts: [...crossing.posts, [48, 0, 0, -1, 0, 3]] }]);
+  assert.equal(x.lamps.count, 2);
+  for (const m of [x.booms, x.lamps]) assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 0, count: 32 }]);
+  x.update(BOOM_T, [], [R0]);
+  assert.equal(x.lamps.visible, false);
+  assert.equal(x.list[0].a, 0);
+  x.dispose();
+}
 
 // 2) 구미 건널목
 const ROOT = process.cwd(), PUB = path.join(ROOT, 'public') + '/';

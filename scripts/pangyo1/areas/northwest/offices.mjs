@@ -14,7 +14,7 @@ const tower = (ring, spec, bed) => ({ lot: offset(ring, 2.2), build(a) { const t
 function coolers(a, from, to, y, n) {
   for (let i = 0; i < n; i++) {
     const r = [along(from, to, (i + .08) / n, 2), along(from, to, (i + .92) / n, 2), along(from, to, (i + .92) / n, -2), along(from, to, (i + .08) / n, -2)];
-    a.walls(r, e => { e.quad(a.b, 0, e.len, a.up(y), a.up(y + 2.6), 0, 0xb4babd); e.quad(a.d, .2, e.len - .2, a.up(y + .6), a.up(y + 1.9), .02, 0x5d666b); }); a.slab(r, y + 2.6, 0x7d8588);
+    a.walls(r, e => { e.quad(a.b, 0, e.len, a.up(y), a.up(y + 2.6), 0, 0xb4babd); e.quad(a.d, .2, e.len - .2, a.up(y + .6), a.up(y + 1.9), .02, 0x5d666b); }); a.slab(r, y + 2.6, 0x7d8588); a.cap(r, y, y + 2.6);
   }
 }
 

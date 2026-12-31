@@ -8,6 +8,7 @@ import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
 import {aewoljeong} from './aewoljeong.js';
 import {isTank,storageTank} from './storage-tank.js';
+import {lowerShops,garakHall} from './garak-halls.js';
 import {wolyeongji} from './wolyeongji.js';
 import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
@@ -220,6 +221,7 @@ export function mk(I, b, h) {
   // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
   self.postMessage({ type: 'ready' });
   const ranges=[];
+  let seorae;
   let pavilion;
   let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones, mapoNorth;
   const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
@@ -483,6 +485,26 @@ export function mk(I, b, h) {
         return r.length>1?walk(r,s,...rest):[];
       };
     }
+    seorae=ways && ch.tz===13 && ch.tx>=0 && ch.tx<=2 ? B.seorae=[] : null;
+    if (seorae) {
+      // The path turns on the tile boundary. A shared tangent keeps
+      // the two end sections together across the full width.
+      for (const {c,pts:p} of ways) if (c===5 && p.length>1) {
+        if (near(p[0],1001,6653.2)) p.splice(1,0,[1002.5,6653.45]);
+        if (near(p.at(-1),1001,6653.2)) p.splice(-1,0,[999.5,6652.95]);
+      }
+      const paint=f.paint;
+      f.paint=(rp,P,r)=>{
+        // Clipping a ground way removes its portal end, not its identity.
+        if (r.c===0 && r.o && r.w>16) {
+          const a=(r.beforeClip || r.pts)[0];
+          const n=near(a,1098.8,6643.8) ? 2 :
+            near(a,668.2,6819.8) || near(a,500,6864.5) ? 3 : 0;
+          if (n) seorae.push([B.p.length/3,rp.length,5,n,false]);
+        }
+        return paint?.(rp,P,r);
+      };
+    }
     if (ways && ch.tx===3 && ch.tz===12) {
       const paint=f.paint, rows=B.jamsu=[];
       f.paint=(rp,P,r)=>{
@@ -596,6 +618,7 @@ export function mk(I, b, h) {
   };
   f.hd = (road, hd, transfers,tiles,flip) => {
     if(nodeul && road)nodeulPaint(road,nodeul);
+    if(road && seorae?.length)seoraePaint(road,seorae);
     if (!road || !hd && !paint && !umyeonNorth && !crossings && !ranges.length) {
       paint=forks=null;
       return;
@@ -652,6 +675,13 @@ export function mk(I, b, h) {
     }
     if(hd?.arrows && marks!==hd)marks={...marks,arrows:hd.arrows};
     const cutEnd=road.detail?.length;
+    if (marks && seorae?.length) {
+      // The asphalt already follows B2 through both changes of level.
+      // Leave the survey in the dash calculation for adjoining roads,
+      // but don't stamp a second set of white lines over these rows.
+      const dividers=seorae.map(([start,n,stride])=>({start,end:start+n*stride}));
+      marks={...marks,materialDividers:dividers};
+    }
     if (marks) hdPaint.applyHdPaint(road,marks,deckStart,han,paint?.removed,surface?.source,below,end);
     if(!forks?.fitted)paint?.clear(road,deckStart,end);
     forks?.apply(road);
@@ -683,6 +713,7 @@ export function mk(I, b, h) {
   // Walls of the shopping streets come by area, before the first tile that touches one is built.
   f.near=(tx,tz)=>streets.want(tx*500+250,tz*500+250,350);
   f.fit=({buildings,tx,tz},veto)=>{
+    lowerShops({buildings,tx,tz});
     nearby=undefined; treeX=tx*500; treeZ=tz*500;
     // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
     I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
@@ -740,6 +771,7 @@ export function mk(I, b, h) {
   ]);
   f.pr=(key,P,wall,road,coll,b)=>{
     if(isTank(b)) return storageTank(b,wall,coll,ht);
+    if(garakHall(key,b,wall,coll)) return true; // the open halls of Garak Market
     // The Ichon inline rink is open. Its raised track replaces this building estimate.
     if(key==='-1,11' && P.length===20 && b.k===2 && b.h===10.5 && b.hEst===1 && b.flags===28 &&
        near(P,-395.1,5552.7) && near([P[10],P[11]],-444.6,5523.3)) return true;
@@ -1306,7 +1338,7 @@ function dense(P, Y, step) {
 
 // 워커 extrude와 같은 정점 규약(B.v(x, y, z, 법선, 색, det, u, v), B.q)으로 점마다 높이 Y를 받는 판
 const segN = (P, i) => { const [ux, uz] = dir(P[i ? i - 1 : 0], P[i + 1 < P.length ? i + 1 : i]); return [-uz, ux]; };
-function extrude(B, P, Y, prof, col) {
+function extrude(B, P, Y, prof, col, codes) {
   for (let e = 0; e + 1 < prof.length; e++) {
     // 높이(ya, yb)는 수 또는 점마다의 배열 (옹벽 윗선처럼 땅을 따라가는 단면)
     const [oa, ya] = prof[e], [ob, yb] = prof[e + 1], [ny, n0] = dir([oa, ya.at ? ya[0] : ya], [ob, yb.at ? yb[0] : yb]), no = -n0;
@@ -1314,7 +1346,7 @@ function extrude(B, P, Y, prof, col) {
     for (let i = 0; i < P.length; i++) {
       if (i) arc += dir(P[i - 1], P[i])[2];
       const [nx, nz] = segN(P, i), [px, pz] = P[i], fnx = nx * no, fnz = nz * no, k = .72 + .16 * ny + .1 * abs(fnx), sh = col.map(v => v * k);
-      const V = (o, y, u) => B.v(px + nx * o, Y[i] + (y.at ? y[i] : y), pz + nz * o, fnx, ny, fnz, sh, -1, u, arc);
+      const V = (o, y, u) => B.v(px + nx * o, Y[i] + (y.at ? y[i] : y), pz + nz * o, fnx, ny, fnz, sh, codes ? codes[i] : -1, u, arc);
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
       if (prev >= 0) B.q(prev, prev + 1, vb, va);
       prev = va;
@@ -1504,7 +1536,140 @@ function openUmyeon(road, deckStart, end) {
 const jamsuMouth = (p,north) => north ? near(p,1818.1,6252.1) : near(p,1864.8,6372.3);
 const jamsuStub = P => near(P[0],1802.1,6211.3) && near(P.at(-1),1824.3,6272.1) ||
   near(P[0],1861.3,6363.3) && near(P.at(-1),1886.6,6430.4);
+// Olympic-daero at Seorae. NGII HD Map via V-World WFS, KOGL Type 1.
+// B223AD000313, 835, 836 and 838, simplified to 14 cm. The divider
+// between lanes 1 and 2 continues through the bore. The shell is
+// deliberately wider than the travel lanes. It includes both shoulders.
+const seoraeStripe = [
+  [1088.23,6645.89],[1071.61,6650.48],[1053.68,6654.99],[926.85,6684.17],
+  [902.79,6689.9],[894.74,6692.09],[889.74,6693.7],[879.8,6697.35],
+  [865.46,6703.77],[857.63,6707.83],[850.13,6712.05],[668.56,6821.86],
+  [656.2,6828.33],[648.69,6831.64],[640.85,6834.68],[629.87,6838.16],
+  [613.98,6842.12],[452.43,6878.31]
+];
+const seoraeBore = p => near(p,839.9,6721.1) || near(p,670.5,6818.8);
+const seoraePassage = P => near(P.at(-1),911.9,6679.1);
+
+// Reuse the normal road material. Duplicate only the boundary row of
+// each run so packed style and lane count never interpolate across it.
+function seoraeFloor(B, P, Y, w, asphalt, bore) {
+  const first=B.p.length;
+  let start=0;
+  const floor=(end,lanes,solid)=>{
+    B.seorae.push([B.p.length/3,end-start+1,2,lanes,solid]);
+    extrude(B,P.slice(start,end+1),Y.slice(start,end+1),[[-w,0],[w,0]],asphalt);
+    start=end;
+  };
+  if (!bore) return floor(P.length-1,2,true);
+  // Split at the projected survey endpoint, between the 2 m sections.
+  P=P.slice();
+  Y=Y.slice();
+  const split=(x,z,lanes)=>{
+    for (let i=start;i<P.length-1;i++) {
+      const [a,b]=P[i], [u,v,l]=dir(P[i],P[i+1]);
+      // Start 2 cm upstream so the survey endpoint belongs to the new run.
+      const t=(x+.02-a)*u+(z-b)*v;
+      if (t<0 || t>l) continue;
+      P.splice(i+1,0,[a+t*u,b+t*v]);
+      Y.splice(i+1,0,Y[i]+(Y[i+1]-Y[i])*t/l);
+      return floor(i+1,lanes,true);
+    }
+  };
+  if (P[0][0]>800) {
+    split(850.13,6712.05,2);
+    floor(P.length-1,2,false);
+  } else {
+    split(627.90,6835.05,2); // B223AD000314, start of the third lane
+    split(613.98,6842.12,3);
+    floor(P.length-1,3,false);
+  }
+  // Both floors share the bore's own end plane. Separate tangents
+  // otherwise leave a wedge of open sky below the road.
+  const q=P[0], [u,v]=dir(q[0]>800 ? bore.P[1] : bore.P.at(-2),q);
+  B.p[first]=q[0]+v*w;
+  B.p[first+2]=q[1]-u*w;
+  B.p[first+3]=q[0]-v*w;
+  B.p[first+5]=q[1]+u*w;
+}
+
+function seoraePaint({pos,detail,uv,col},rows) {
+  // Expressway bit 8, one-way bit 1, 3.7 m or 3.87 m lanes.
+  // The red channel's low bit holds a solid first divider.
+  const tone=TB[4][0][0]**2.2;
+  for (const [start,count,stride,lanes,solid] of rows) {
+    const code=(lanes===2 ? 42 : 63)*16+9+lanes/32;
+    for (let i=start;i<start+count*stride;i+=stride) {
+      const j=(i+stride-1)*3;
+      const x=(pos[i*3]+pos[j])/2, z=(pos[i*3+2]+pos[j+2])/2;
+      let s=0,k=1;
+      for (;k<seoraeStripe.length-1 && x<seoraeStripe[k][0];k++)
+        s+=dir(seoraeStripe[k-1],seoraeStripe[k])[2];
+      const a=seoraeStripe[k-1], [u,v]=dir(a,seoraeStripe[k]);
+      const offset=lanes===3 ? 5.8/3 : 0;
+      // Leave clearance against the north wall at the tightest bend.
+      const centre=max(-4.3,u*(z-a[1])-v*(x-a[0]));
+      // Distance to B223AD000314 widens gradually downstream.
+      const scale=lanes===3 ? (11.6/3)/(3.46+max(0,580-x)*.0075) : 1;
+      const along=s+(x-a[0])*u+(z-a[1])*v;
+      for (let n=i;n<i+stride;n++) {
+        const dx=pos[3*n]-x, dz=pos[3*n+2]-z;
+        detail[n]=code;
+        col[n*3]=solid ? -.25-tone : tone;
+        col[n*3+1]=1;
+        col[n*3+2]=0;
+        uv[n*2]=((centre+u*dz-v*dx)*scale-offset)*.2;
+        uv[n*2+1]=along*.2; // Equal V across a row identifies its transverse edge in hd-paint.
+      }
+    }
+  }
+}
+
 const ichonPortal = p => near(p,-959.7,5187) || near(p,-1037.4,5153.7);
+
+// At Seorae the surface road stops half a metre short (onPart).
+// Meet its raised asphalt by extending the last span of the cut.
+// Blend the 12 cm freeway overlay over the last five 2 m spans.
+const seoraeLip=.65;
+function seoraeEnd(Q, H, ht) {
+  const i = Q.length - 1, p = Q[i];
+  if (!near(p,1000,6669.4) && !near(p,606.2,6840.8)) return;
+  const [dx, dz] = dir(Q[i - 1], p);
+  const rise = ht(...p) + .12 - H[i];
+  for (let j = 0; j < 5; j++) H[i - j] += rise * (1 - j / 5);
+  p[0] += dx * seoraeLip;
+  p[1] += dz * seoraeLip;
+}
+
+// The surface road and the open cut have different shoulder widths.
+// Taper the last few barrier sections to the retaining wall. Only
+// move a run which actually reaches this end of the same road.
+function seoraeWall(p, start, r, run, side) {
+  const a=(r.beforeClip || r.pts)[0], east=near(a,1098.8,6643.8);
+  if (!east && !near(a,668.2,6819.8)) return;
+  const endPoint=east ? [1000,6669.4] : [606.2,6840.8];
+  const ramp=openings?.find(t=>t.t===3 && near(t.P.at(-1),...endPoint));
+  if (!ramp) return;
+  const {P,w}=ramp, q=P.at(-1), [u,v]=dir(P.at(-2),q);
+  const x=q[0]+u*seoraeLip, z=q[1]+v*seoraeLip, y=ht(x,z);
+  const n=run.length, end=east ? n-1 : 0, sign=east ? -1 : 1;
+  const dx=run[end][0]-x, dz=run[end][1]-z;
+  if (abs(u*dx+v*dz)>2.5 || abs(u*dz-v*dx-sign*side*(r.w*.5+.35))>.25) return;
+  // extrude emits a pair of vertices per row for each edge of JB.
+  for (let e=0;e<JB.length-1;e++) for (let j=0;j<2;j++) {
+    const [o,h]=JB[e+j], outer=o*side>0;
+    const d=sign*side*(w*.5+(outer ? .65 : .25));
+    const i=start+(e*n+end)*6+j*3;
+    const tx=x-v*d-p[i], tz=z+u*d-p[i+2];
+    const ty=y+(h || (outer ? -.3 : -.03))-p[i+1];
+    const m=min(7,n-1);
+    for (let k=0;k<m;k++) {
+      const t=k/m, f=1-t*t*(3-2*t), l=i+6*sign*k;
+      p[l]+=tx*f;
+      p[l+1]+=ty*f;
+      p[l+2]+=tz*f;
+    }
+  }
+}
 
 // Road pieces of this chunk inside a tunnel outside Seoul (korea-tunnels.js cutBores), taken out of the ground roads by
 // f.curve. The bores themselves come with the chunk: they are cut and levelled on the page, where the DEM is.
@@ -1570,8 +1735,12 @@ function build(items, ch, [B, ways], rg, overpass) {
       const q = Q.slice(i0, i1), h = Hs.slice(i0, i1), H = q.map((p, i) => hood && inHood(i + i0) ? H0 : min(H0, tH(ht(...p) - h[i]))), H6 = H.map(v => v + .6), H26 = H.map(v => max(2.6, v));
       // Where tunnel-detail.js draws a lining, this plain shell stands a little behind it so it never shows through at bends
       const bk = hood ? .25 : 0, w2 = h2 + bk, Hc = H.map(v => v + bk), Hu = H26.map(v => v + bk), up = hood ? [.1, .095, .085] : UPW, ce = hood ? [.055, .052, .047] : CEIL;
-      ext(q, h, [[-w2, 0], [w2, 0]], ASP);
-      for (const o of um ? [-3.275,3.425] : [h2 - EO, EO + .15 - h2]) ext(q, h, [[o - .15, .02], [o, .02]], WHT);
+      const seorae=B.seorae && seoraeBore(P[0]);
+      if (seorae) seoraeFloor(B,q,h,w2,ASP);
+      else {
+        ext(q, h, [[-w2, 0], [w2, 0]], ASP);
+        for (const o of um ? [-3.275,3.425] : [h2 - EO, EO + .15 - h2]) ext(q, h, [[o - .15, .02], [o, .02]], WHT);
+      }
       const open = pair?.open ? pair.side : 0;
       if (open <= 0) { ext(q, h, [[w2, 0], [w2, 2.6]], TILE); ext(q, h, [[w2, 2.6], [w2, Hu]], up); }
       if (open >= 0) { ext(q, h, [[-w2, Hu], [-w2, 2.6]], up); ext(q, h, [[-w2, 2.6], [-w2, 0]], TILE); }
@@ -1585,7 +1754,7 @@ function build(items, ch, [B, ways], rg, overpass) {
       }
       const jamsu=jamsuMouth(P[0],false);
       if (jamsu) ext(q,h,[[-.08,.02],[.08,.02]],[.7,.44,.03]);
-      const L = plen(q), nL = jamsu ? 1 : um || ichonPortal(P[0]) ? 2 : max(1, Math.round((W - (hood ? 2.6 : 1.1)) / 3.5));
+      const L = plen(q), nL = jamsu || seorae ? 1 : um || ichonPortal(P[0]) ? 2 : max(1, Math.round((W - (hood ? 2.6 : 1.1)) / 3.5));
       for (let s = 4; s < L; s += 8) {
         const [x, z, y, ux, uz] = along(q, h, s);
         const hc = H[min(H.length - 1, Math.round(s / L * (H.length - 1)))];
@@ -1596,7 +1765,8 @@ function build(items, ch, [B, ways], rg, overpass) {
   };
   // 보행 지하보도 (type 8): 화강석 바닥, 계단 디딤판, 열린 구덩이는 땅 위 1 m 난간벽과 손잡이, 덮인 통로는 타일 벽, 천장, 조명, 입구 윗벽
   const pedTube = (P, Y, W) => {
-    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => bankHt(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
+    const seorae = seoraePassage(P), ground = seorae ? ht : bankHt;
+    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => ground(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
     let a = -1;
     for (let i = 1; i <= Q.length; i++) {
       const ok = i < Q.length && inCh([(Q[i][0] + Q[i - 1][0]) / 2, (Q[i][1] + Q[i - 1][1]) / 2]);
@@ -1606,16 +1776,72 @@ function build(items, ch, [B, ways], rg, overpass) {
     for (const [i0, i1] of runs) {
       const q = Q.slice(i0, i1), h = Hs.slice(i0, i1), g = G.slice(i0, i1), cov = g.map((y, i) => y - h[i] >= 3.3);
       const top = g.map((y, i) => cov[i] ? 2.7 : y - h[i] + 1), gl = g.map((y, i) => max(top[i], y - h[i] - .3)), hr = top.map(t => t + .9);
+      if (seorae) {
+        // The ground is cut out beside the entrance. Give the low parapets
+        // an outside face and return the rails to the wall at the roof.
+        for (let i=0;i<q.length;i++) if (!cov[i]) {
+          gl[i]=-.08;
+          top[i]=max(.4,g[i]-h[i]+.22);
+          hr[i]=top[i]+.9;
+        }
+        const last=q.length-1;
+        if (last>=2 && seoraePassage(q) && !cov[last-2]) {
+          top[last-1]=(top[last]+top[last-2])/2;
+          hr[last-1]=top[last-1]+.9;
+        }
+      }
       ext(q, h, [[-h2, 0], [h2, 0]], GR);
-      for (let i = 0, c0 = -1; i <= q.length; i++) { if (i < q.length && cov[i]) { if (c0 < 0) c0 = i; } else if (c0 >= 0) { if (i - c0 > 1) ext(q.slice(c0, i), h.slice(c0, i), [[h2, 2.7], [-h2, 2.7]], CEIL); c0 = -1; } }
+      if (seorae && seoraePassage(q)) {
+        // The cycleway crosses the mouth at a slight angle. Reuse the
+        // last row of the floor and tuck the apron under the path edge.
+        const first=B.p.length/3-2, shade=GR.map(v=>v*.88), arc=plen(q)+2.45;
+        const end=(x,z,u)=>B.v(x,ht(x,z)+TB[5][7]-.015,z,0,1,0,shade,-1,u,arc);
+        const left=end(909.7,6677.06,0), right=end(913.2,6676.25,1);
+        B.q(first,first+1,right,left);
+        // Return both sides to the grass.
+        for (const [i,j] of [[first,left],[right,first+1]]) {
+          const a=i*3, b=j*3, p=B.p;
+          ext([[p[a],p[a+2]],[p[b],p[b+2]]],[p[a+1],p[b+1]],[[0,-.1],[0,0]],GR);
+        }
+      }
+      const wall = seorae ? q.map(() => -1) : null;
+      for (let i = 0, start = -1; i <= q.length; i++) {
+        if (cov[i]) {
+          if (start < 0) start = i;
+          continue;
+        }
+        if (start < 0) continue;
+        if (i - start > 1) {
+          ext(q.slice(start, i), h.slice(start, i), [[h2, 2.7], [-h2, 2.7]], CEIL);
+          // Distance inside the roof from either open end. Keep the
+          // original masonry code at the portals, steps and floor.
+          if (wall) for (let k = start + 1; k < i - 1; k++) {
+            wall[k] -= min(48, dir(q[k],q[start])[2], dir(q[k],q[i-1])[2]) / 128;
+          }
+        }
+        start = -1;
+      }
       for (const sd of [1, -1]) {
         const o = h2 * sd, f = v => sd > 0 ? v : v.slice().reverse();
-        ext(q, h, f([[o, 0], [o, top]]), TILE);
-        ext(q, h, f([[o, top], [o + .3 * sd, top], [o + .3 * sd, gl]]), conc);
-        ext(q, h, f([[o + .08 * sd, hr], [o + .2 * sd, hr]]), steel);
+        ext(q, h, f([[o, 0], [o, top]]), TILE, wall);
+        ext(q, h, f([[o, top], [o + .3 * sd, top], [o + .3 * sd, gl]]), conc, wall);
+        // Only the two open ends need handrails at Seorae. Continuing
+        // them above the ceiling puts steel bars through Olympic-daero.
+        const rail = (p, y, r) => ext(p, y, f([[o + .08 * sd, r], [o + .2 * sd, r]]), steel);
+        if (seorae && cov.includes(true)) {
+          const end = cov.indexOf(true) + 1, start = cov.lastIndexOf(true);
+          if (end > 1) rail(q.slice(0, end), h.slice(0, end), hr.slice(0, end));
+          if (start < q.length - 1) rail(q.slice(start), h.slice(start), hr.slice(start));
+        } else rail(q, h, hr);
       }
       for (let i = 0; i < q.length; i++) {
         const [ux, uz] = dir(q[max(0, i - 1)], q[min(q.length - 1, i + 1)]), nx = -uz, nz = ux;
+        if (seorae && !cov[i] && (i===0 || i===q.length-1)) {
+          for (const side of [-1,1]) {
+            const d=(h2+.15)*side;
+            box(B,q[i][0]+nx*d,h[i]-.08,q[i][1]+nz*d,.30,top[i]+.08,.04,conc,nx,nz,-1);
+          }
+        }
         if (cov[i] && i % 6 == 3) box(B, q[i][0], h[i] + 2.55, q[i][1], 1.2, .12, .3, LAMP, ux, uz, -1);
         if (i && cov[i] != cov[i - 1]) { const k = cov[i] ? i : i - 1; box(B, q[k][0], h[k] + 2.7, q[k][1], W + .6, g[k] - h[k] - 2.6, .4, conc, nx, nz, -1); }
         if (!cov[i] && i % 2 == 0) for (const sd of [1, -1]) box(B, q[i][0] + nx * (h2 + .14) * sd, h[i] + top[i], q[i][1] + nz * (h2 + .14) * sd, .06, .9, .06, steel, ux, uz, -1);
@@ -1763,22 +1989,28 @@ function build(items, ch, [B, ways], rg, overpass) {
         // 지하차도 진입로: 판 노면(아스팔트, 차선), 양쪽 옹벽과 땅 위 1 m 방호벽
         if (!inCh(P[0])) continue;
         // 우면산 북단은 일직선의 일정 경사 160 m. 옹벽 윗면만 10 m 지형 격자에 맞춘다.
-        const [Q, H] = dense(P, Y, um && P[0][1]<9460 ? 10 : 2), G = Q.map(p => ht(...p)), top = H.map((y, i) => G[i] + 1 - y), gl = H.map((y, i) => G[i] - .3 - y);
+        const [Q, H] = dense(P, Y, um && P[0][1]<9460 ? 10 : 2);
+        seoraeEnd(Q, H, ht);
+        const G = Q.map(p => ht(...p)), top = H.map((y, i) => G[i] + 1 - y), gl = H.map((y, i) => G[i] - .3 - y);
         const ichon=ichonPortal(P[0]);
         if (ichon && P[0][0]<-1000) {
           // 서쪽은 지상 차도 마스크의 여백까지 진입로 포장을 잇는다.
           const [x,z]=Q.at(-1), [ux,uz]=dir(Q.at(-2),Q.at(-1));
           ext([Q.at(-1),[x+ux,z+uz]], [H.at(-1),H.at(-1)], [[-hw-.3,0],[hw+.3,0]], ASP);
         }
-        ext(Q, H, [[-hw - .3, 0], [hw + .3, 0]], ASP);
-        for (const o of um ? [-3.275,3.425] : [hw - .35, .15 - hw]) ext(Q, H, [[o - .15, .02], [o, .02]], WHT);
+        const seorae=B.seorae && seoraeBore(P[0]);
+        if (seorae) seoraeFloor(B,Q,H,hw+.3,ASP,mine.find(t=>t.t===4 && seoraeBore(t.P[0])));
+        else {
+          ext(Q, H, [[-hw - .3, 0], [hw + .3, 0]], ASP);
+          for (const o of um ? [-3.275,3.425] : [hw - .35, .15 - hw]) ext(Q, H, [[o - .15, .02], [o, .02]], WHT);
+        }
         const lower=jamsuMouth(P[0],true), jamsu=lower || jamsuMouth(P[0],false);
         if (jamsu) ext(Q,H,[[-.08,.02],[.08,.02]],[.7,.44,.03]);
         // Taper the retaining wall under the southbound viaduct and
         // again where the open ramp fans out into the rotary.
         if (lower) for (let i=0;i<Q.length;i++)
           top[i]=G[i]-H[i]+min(1,max(-.1,(i-2)*.25),max(-.1,(Q.length-i-3)*.33));
-        const nL = jamsu ? 1 : um || ichon ? 2 : max(1, Math.round((w - 1.4) / 3.4)), L = plen(Q);
+        const nL = jamsu || seorae ? 1 : um || ichon ? 2 : max(1, Math.round((w - 1.4) / 3.4)), L = plen(Q);
         for (let k = 1; k < nL; k++) {
           const o = -hw + .35 + (w - .7) * k / nL;
           for (let s = 2; s + 3 < L; s += 8) { const [Q2, H2] = dense([along(Q, H, s), along(Q, H, s + 3)].map(a => [a[0], a[1]]), [along(Q, H, s)[2], along(Q, H, s + 3)[2]], 3); ext(Q2, H2, [[o - .07, .02], [o + .07, .02]], WHT); }
@@ -1944,7 +2176,14 @@ export function medianBarriers(B, ways, inCh, joins) {
     for (const sd of [1, -1]) {
       const o = (hw + .35) * sd, run = [];
       // run already follows the road edge. A second offset puts the wall in opposing traffic.
-      const flush = () => { if (run.length > 2) extrude(B, run, run.map(p => ht(...p) - .05), JB, col); run.length = 0; };
+      const flush = () => {
+        if (run.length>2) {
+          const first=B.seorae && B.p.length;
+          extrude(B,run,run.map(p=>ht(...p)-.05),JB,col);
+          if (B.seorae && r.o && r.w>16) seoraeWall(B.p,first,r,run,sd);
+        }
+        run.length=0;
+      };
       for (let i = 0; i < Q.length; i++) {
         const [nx, nz] = segN(Q, i), x = Q[i][0] + nx * o, z = Q[i][1] + nz * o;
         // 나란한 고속도로 차도(반대편 차도, 같은 길 이어진 조각)는 방호벽이 그 차선 안에 들 때만 끊는다

@@ -26,7 +26,24 @@ function exactDay(day, schedule) {
   return day;
 }
 
-export function jejuShortTurns(routes, omitted, used, schedule) {
+// An extended trip must contain every call of a base route in order,
+// with the additional platforms all at one end. Prefer the longest match.
+function extended(routes, name, kind, sequence) {
+  let match;
+  for (const [index, route] of routes.entries()) {
+    if (route.name !== name || route.kind !== kind || route.turn != null) continue;
+    const n = sequence.length - route.stops.length;
+    if (n <= 0 || (match && match[2].length <= n)) continue;
+    if (route.stops.every((stop, i) => stop === sequence[i])) {
+      match = [index, false, sequence.slice(-n)];
+    } else if (route.stops.every((stop, i) => stop === sequence[i + n])) {
+      match = [index, true, sequence.slice(0, n)];
+    }
+  }
+  return match;
+}
+
+export function jejuShortTurns(routes, omitted, used, schedule, extensions) {
   const ids = new Set();
   const departures = new Set();
   function register(id, number, origin, service) {
@@ -51,14 +68,16 @@ export function jejuShortTurns(routes, omitted, used, schedule) {
     if (sequence.length < 2 || sequence.includes(undefined)) continue;
     const kind = source.kind === 'city' ? 'bus' : source.kind;
     const match = sliceOf(routes, source.no, kind, sequence);
-    if (!match) continue;
+    const extension = !match && extensions && extended(routes, source.no, kind, sequence);
+    if (!match && !extension) continue;
     const id = 'jeju-' + source.id;
     const service = { wd: exactDay(source.wd, schedule) };
     for (const key of ['sat', 'sun']) {
       if (source[key]) service[key] = exactDay(source[key], schedule);
     }
     register(id, source.no, sequence[0], service);
-    turns.push([id, ...match, service]);
+    if (match) turns.push([id, ...match, service]);
+    else extensions.push([id, ...extension, service]);
   }
   return turns;
 }

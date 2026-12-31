@@ -161,7 +161,7 @@ function join(scene, one) {
 //   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: parts are triangles. For non-indexed triangles pass makeIndex(vertexCount).
 // Call changed() whenever static parts change. For moving, supply a
 // fixed-capacity rigid InstancedMesh with its geometry sphere computed.
-export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, recheck = LOOK, moving = false }) {
+export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, few = FEW, recheck = LOOK, moving = false }) {
   const g = mesh.geometry, P = new Float64Array(16), seen = new Float64Array(25), now = new Float64Array(25);
   // where the renderer finds the numbers of an instance
   const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']].filter(([o, key]) => o[key]) : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
@@ -235,19 +235,29 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, rechec
     copy(seenCount);
     sign(camera, seen); ready = true;
   }
+  // The previous packed copy already covers the tight frustum. Retain the
+  // tight count too so a stationary camera still trims an oversized copy.
+  const previous = new Float64Array(16);
+  let tight;
   function look(camera) {
     ready = false;
     if (!live.enabled || !mesh.visible || !mesh.parent) return;
     if (moving) return fleet(camera);
     if (!cells) {
       const n = count();
-      if (n < FEW) return;
+      if (n < few) return;
       cells = toCells(n, boxOf); on = new Uint8Array(cells.size.length); had = new Uint8Array(cells.size.length); packed = NONE;
     }
     sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, mesh.matrixWorld.elements, P);
     let miss = packed === NONE;
-    const n = inView(cells, P, on, .05);
-    if (packed >= 0) for (let c = 0; c < on.length; c++) if (on[c] > had[c]) { miss = true; break; }
+    let i = 0;
+    if (!miss) while (i < 16 && P[i] === previous[i]) i++;
+    if (i !== 16) {
+      previous.set(P);
+      tight = inView(cells, P, on, .05);
+      if (packed >= 0) for (let c = 0; c < on.length; c++) if (on[c] > had[c]) { miss = true; break; }
+    }
+    const n = tight;
     // The whole mesh drawn, or a copy that has grown too large for the view (after a turn, or zoomed in): look again now and then.
     if (age >= recheck && (packed === WHOLE ? n < cells.n * .6 : n < packed * .5)) { age = 0; miss = true; }
     age++;
