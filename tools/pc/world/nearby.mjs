@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dresser } from './dresser.mjs';
-import { cues } from './conversations.mjs';
+import { cues } from './gesture-cues.mjs';
 
 // Serialized by Playwright. Resolve seasonal choices in the existing
 // page, where the live weather uniforms have already been updated.
