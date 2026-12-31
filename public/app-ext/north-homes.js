@@ -621,6 +621,44 @@ function aerial(detail,at,span,top,f) {
   }
 }
 
+// A plaster ridge with turned-up ends and four diagonal folds.
+// The outer margins sink into the roof. Sharing each crease vertex
+// keeps the rounded edges joined at the precision of the world grid.
+function hipCovers(detail,at,ax,az,span,inset,run,end,top,rise,color){
+  const w=.22,flank=.037,fold=(.081+flank)/w,turn=w*inset/run;
+  const pitch=rise/run,steep=rise/inset;
+  const shoulder=span-.422,low=top-pitch*w-flank,y=top-rise*end;
+  const shade=tint(color,.714);
+  function pin(x,h,z,u=0,v=0,c=color){
+    const l=hypot(u,1,v);
+    return detail.v(...at(x,h,z),(u*ax-v*az)/l,1/l,(u*az+v*ax)/l,c,5000);
+  }
+  const ridge=x=>[pin(x,low,-w,0,-pitch-fold),pin(x,top+.081,0),
+    pin(x,low,w,0,pitch+fold)];
+  const west=ridge(-shoulder),east=ridge(shoulder);
+  for(const i of [0,2])detail.q(west[1],east[1],east[i],west[i]);
+  for(const u of [-1,1]){
+    const m=u*(span+end*inset),h=u*(span+turn),endRidge=u<0?west:east;
+    const tip=pin(u*span,top+.218,0),joint=pin(h,low,0,u*(steep+fold*run/inset));
+    for(const v of [-1,1]){
+      const bend=pin(h,top-pitch*w+.081,v*w,u*steep*.5,v*pitch*.5);
+      const root=pin(h-u*w,low,v*w,-u*fold,v*(pitch+fold*inset/run));
+      detail.q(endRidge[1],tip,root,endRidge[1+v]);
+      detail.t(tip,bend,root);
+      detail.t(tip,bend,joint);
+      const z=run*end*v;
+      const corner=pin(m,y+.081,z,u*steep*.5,v*pitch*.5);
+      const left=pin(m-u*w,y-flank,z,-u*fold,v*(pitch+fold*inset/run));
+      const right=pin(m,y-flank,z-v*w,u*(steep+fold*run/inset),-v*fold);
+      detail.q(bend,corner,left,root);
+      detail.q(bend,corner,right,joint);
+      const toe=pin(m+u*.067,y-.083,z+v*.067,u*.86,v*.86,shade);
+      detail.t(left,corner,toe);
+      detail.t(right,corner,toe);
+    }
+  }
+}
+
 function flashing(detail,quad,at,ax,az,w,top,pitch,color){
   const low=top-pitch*.175-.018;
   const slope=(top+.068-low)/.175, l=hypot(slope,1);
@@ -716,6 +754,63 @@ function collector(detail,quad,at,ax,az,u,run,top,pitch,f,g,heater){
 // row needs the full bark. The stakes close the ends of the stack.
 const bark=linear([.392,.315,.24]),split=linear([.751,.599,.433]);
 const seasoned=linear([.56,.459,.363]),deep=linear([.251,.202,.166]);
+
+// Earthen storage jars at the gable end. Round the centre first so
+// the small mouths keep their shape even near the far northern edge.
+// Share each level of the curve between the sides and the raised rims.
+const ochre=linear([.53,.336,.249]),ironGlaze=linear([.345,.313,.29]);
+const riceStraw=linear([.737,.605,.413]);
+function jars(detail,side,height,len,seed,f,g){
+  const x=len*(.32+g*.36);
+  const locate=(u,d)=>{
+    const [a,,b]=side(u,0,d);
+    const left=height(a-.152,b-.139),right=height(a+.152,b+.139);
+    const near=height(a+.149,b-.149),far=height(a-.149,b+.149);
+    const top=max(left,right,near,far),low=min(left,right,near,far);
+    return [a,b,low,top-low];
+  };
+  // Clear the raised plinth and timber strips at coarse map precision.
+  const one=locate(x,.305),two=locate(x+.493,.272);
+  if(one[3]>.09)return;
+  const pair=(seed&1)===0&&two[3]<=.09&&abs(one[2]-two[2])<=.106;
+  const [wx,,wz]=side(x,0);
+  function turn([a,b,y],w,h,clay,cover){
+    const shade=tint(clay,.88+f*.35),lip=tint(clay,.445);
+    const lid=cover?riceStraw:tint(ironGlaze,1.083);
+    let last;
+    function ring(t,r,ny,colour){
+      const first=detail.p.length/3,radial=Math.sqrt(1-ny*ny);
+      for(let i=0;i<10;i++){
+        const theta=i*PI/5,dx=cos(theta),dz=sin(theta);
+        const shadow=1+min(0,((one[0]-wx)*dx+(one[1]-wz)*dz)*1.42);
+        const streak=cover&&t>.91?(i%2?1.095:.772):(i%3?1.046:.886);
+        detail.v(fround(a+w*r*dx),fround(y+t*h),fround(b+w*r*dz),
+          dx*radial,ny,dz*radial,tint(colour,shadow*streak),7000);
+      }
+      if(last!=null)for(let i=0;i<10;i++){
+        const j=(i+1)%10;
+        detail.q(last+i,first+i,first+j,last+j);
+      }
+      last=first;
+    }
+    ring(-.084,.589,-.433,lip);
+    ring(.101,.655,-.34,tint(shade,.531));
+    ring(.319,.919,-.21,shade);
+    ring(.521,1,.018,tint(shade,1.395));
+    ring(.556,1,.041,tint(shade,.437));
+    ring(.592,.997,.096,tint(shade,1.454));
+    ring(.734,.906,.414,tint(shade,1.429));
+    ring(.862,.712,.471,tint(clay,.784));
+    ring(.897,.635,.041,lip);
+    ring(.918,cover?.886:.788,.084,tint(lid,.598));
+    ring(.963,cover?.832:.799,.212,lid);
+    ring(.992,cover?.738:.691,.917,tint(lid,1.442));
+    const centre=detail.v(a,y+h*1.02,b,0,1,0,tint(lid,1.176),7000);
+    for(let j=0;j<10;j++)detail.t(last+j,centre,last+(j+1)%10);
+  }
+  turn(one,.198,.503+f*.034,seed&4?ochre:ironGlaze,!!(seed&8));
+  if(pair)turn(two,.164,.403+g*.042,seed&4?ironGlaze:ochre,!(seed&8));
+}
 
 function firewood(detail,side,quad,tx,tz,nx,nz,height,len,plain,seed,tiled,feet){
   const toss=()=>{
@@ -1163,6 +1258,14 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       u*(f<.5?1:-1)>0 && (seed>>>17)%127>=17 && (seed>>>19)%100 < (tiled?10:5)){
       firewood(detail,side,quad,tx,tz,nx,nz,height,len,plain,seed,tiled,feet);
     }
+    // Keep to a side wall below the eaves. Use different homes
+    // from the wood piles, low porch hoods and flue fittings.
+    if(k===2&&rect&&shape&&!barrel&&!front&&i!==entrance&&!porchRoof&&!counter&&!gate&&
+      rows===1&&h>=3.5&&h<=5.5&&half>3.95&&half<9.84&&len>4.421&&len<9.71&&
+      u*(f<.5?1:-1)>0&&(seed>>>17)%127>=17&&(seed>>>19)%100>=26&&(seed>>>19)%100<28&&
+      (abs(cx+108000)>=18000||abs(cz+162000)>=18000)){
+      jars(detail,side,height,len,seed,f,g);
+    }
     const stairs=(k===1 || longBlock) && rows>=3 && front && len>9;
     const stride=stairs ? max(1,round(bays/6)) : 0, slot=len/bays;
     const core=j=>{
@@ -1297,7 +1400,14 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
     const block=(u,y,v,w,b,d,c,closed=false)=>box(detail,...at(u,y,v),w,b,d,c,ax,az,undefined,closed);
     if (shape && !barrel && rect) {
       if(home && !tiled) {
-        flashing(detail,quad,at,ax,az,inset?span:U,top,rise/run,ridgeColor);
+        // Estimate the finish of some low neutral roofs. Keep the
+        // mapped roof plane, dark tile hips and porch budget intact.
+        const pale=shape===2&&rows===1&&h>=3.5&&h<=5.5&&half>=3.65&&half<=10&&
+          run>=1.97&&run<=5.4&&span>=1.8&&rise>=.69&&!counter&&!gate&&!porchRoof&&
+          (idx===3||idx===5||idx===7)&&(abs(cx+108000)>=18000||abs(cz+162000)>=18000)&&
+          (seed>>>17)%127>=17&&(seed>>>2)%7<2;
+        if(pale)hipCovers(detail,at,ax,az,span,inset,run,V/run,top,rise,tint(trim,.865+f*.233));
+        else flashing(detail,quad,at,ax,az,inset?span:U,top,rise/run,ridgeColor);
         // Samples of plausible mounts, not a count of panel owners.
         // Keep old tile, courtyard and east-west facing pitches clear.
         const draw=(seed>>>17)%127;

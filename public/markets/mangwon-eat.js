@@ -32,7 +32,7 @@ export function table(K, all, who) {
   };
   async function pay(n, valid) { const ok = await K.pay(n, valid); if (!valid()) return false; if (!ok) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(n) }); return false; } cue('card_pay', .45); return true; }
   async function eat(a) {
-    if (busy || meal) return; const food = dishOf(a.q), M = MENU[food], s = seatOf(a), man = who(a), valid = orderHere(a); if (!valid()) return; busy = true;
+    if (busy || meal) return; const food = dishOf(a.q), M = a.q.menu || MENU[food], s = seatOf(a), man = who(a), valid = orderHere(a); if (!valid()) return; busy = true;
     try {
       talk.tell(man, HI[a.q.h % 3], 3); if (!await pay(M[1], valid) || !valid()) return; K.say('{name} {n}원을 냈어요', { name: L(M[0]), n: won(M[1]) }); if (man) man.busy = 'serve';
       const m = { a, M, food, s, t: 0, left: M[2], dish: dishAt(a, s), rest: 0 }; m.c = takeSeat({ x: s.x, y: K.ground(s.x, s.z), z: s.z, yaw: s.yaw, stand: !s.sit, h: HIGH, table: s.sit ? .78 : .9 }, { back: s.sit ? .42 : .12, up: () => { if (man) man.busy = null; chop.reset(); if (meal === m) meal = null; } });
@@ -40,10 +40,10 @@ export function table(K, all, who) {
     } finally { busy = false; }
   }
   async function buy(a) {
-    if (busy) return; const [name, n] = BAG[a.q.trade], man = who(a), valid = orderHere(a); if (!valid()) return; busy = true;
+    if (busy) return; const [name, n] = a.q.bag || BAG[a.q.trade], man = who(a), valid = orderHere(a); if (!valid()) return; busy = true;
     try { talk.tell(man, HI[(a.q.h + 1) % 3], 3); if (!await pay(n, valid)) return; if (man) { man.busy = 'serve'; setTimeout(() => { man.busy = null; }, 4000); } const k = K.kept; k.bag ||= {}; const first = !k.bag[a.q.trade]; k.bag[a.q.trade] = (k.bag[a.q.trade] || 0) + 1; K.save(); K.reward(first ? 15 : 4); K.say('{name} {n}원에 장바구니에 담았어요', { name: L(name), n: won(n) }); talk.tell(man, BYE[a.q.h % 3], 3); } finally { busy = false; }
   }
-  function done(m) { const k = K.kept, t = m.food; k.ate ||= {}; const first = !k.ate[t]; k.ate[t] = (k.ate[t] || 0) + 1; K.save(); K.reward(first ? 25 : 8); K.say(m.M[4]); talk.tell(who(m.a), BYE[(m.a.q.h >>> 2) % 3], 3); m.end = 1.4; }
+  function done(m) { const k = K.kept, t = m.a.q.menu ? m.a.q.id : m.food; k.ate ||= {}; const first = !k.ate[t]; k.ate[t] = (k.ate[t] || 0) + 1; K.save(); K.reward(first ? 25 : 8); K.say(m.M[4]); talk.tell(who(m.a), BYE[(m.a.q.h >>> 2) % 3], 3); m.end = 1.4; }
   return {
     get meal() { return meal; }, eat, buy,
     /** the shop in front of somebody, if it is open: for the E key */
@@ -58,7 +58,7 @@ export function table(K, all, who) {
           run: () => K.say('이 가게는 {a}시쯤 열어요', { a: a.q.hours[0] }) });
         return;
       }
-      const M = MENU[dishOf(a.q)]; if (!M && !BAG[t]) return; const [n, w] = M || BAG[t]; out.push({ ...item, icon: M ? M[3] === 'bowl' ? '🍜' : '🥢' : '🛍️', label: L(M ? '{name} 먹기 ({n}원)' : '{name} 사기 ({n}원)', { name: L(n), n: won(w) }), run: () => (M ? eat(a) : buy(a)) });
+      const M = a.q.menu || MENU[dishOf(a.q)], offer = M || a.q.bag || BAG[t]; if (!offer) return; const [n, w] = offer; out.push({ ...item, icon: M ? M[3] === 'bowl' ? '🍜' : '🥢' : '🛍️', label: L(M ? '{name} 먹기 ({n}원)' : '{name} 사기 ({n}원)', { name: L(n), n: won(w) }), run: () => (M ? eat(a) : buy(a)) });
     },
     step(dt) {
       talk.step?.(dt); const m = meal; if (!m) { if (H.on) { H.begin(0, 0, 0); H.end(); H.on = false; } return; } const job = m.c.job, P = G().st.pos, d = m.dish, held = m.M[3] === 'hand'; H.begin(P.x, P.y, P.z); H.on = true;

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { seoul } from '../public/museums/seoul.js';
 import { PLACES } from '../public/museums/places.js';
 import { hoursOn, restsOn, stateOf } from '../public/museums/rules.js';
 import { SHAPES } from '../public/museums/shapes/index.js';
@@ -78,6 +79,15 @@ for (const m of baked) {
   for (let k = 0; k < 365; k++) n += restsOn(m, dateOf(dayNumber(2026, 1, 1) + k));
   assert(m.rest.week ? n > 48 && n < 58 : n >= 3 && n <= 5, `${m.id}: ${n} days of rest in a year`);
 }
+L(seoul.welcome);
+told(seoul.id, boardLines(seoul, seoul.hours, L));
+told(seoul.id, deskLines(seoul, L));
+for (const h of seoul.halls) told(seoul.id, hallLines(h));
+for (const q of pieces(seoul)) told(seoul.id, pieceLines(q, L));
+assert.equal(stateOf(seoul, day(2026, 12, 7)), 'rest');
+assert.equal(stateOf(seoul, day(2026, 12, 14, 17)), 'late');
+assert.equal(stateOf(seoul, day(2026, 12, 30, 20)), 'open');
+assert.equal(stateOf(seoul, day(2026, 12, 26, 20.5)), 'late');
 const state = (id, h, ...d) => stateOf(byId(id), day(...(d.length ? d : [2026, 12, 30]), h));
 assert.deepEqual([8.9, 9, 17.4, 17.5, 18].map(h => state('buyeo', h)), ['early', 'open', 'open', 'late', 'shut']);
 assert.deepEqual([9.5, 10].map(h => state('jeonju', h)), ['early', 'open']);

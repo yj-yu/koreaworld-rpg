@@ -23,15 +23,18 @@ export async function enterMuseum({ K, museum, at, low, onStep, near, onLeave })
   fade.getBoundingClientRect();
   fade.style.opacity = 1;
   const rest = ms => new Promise(done => setTimeout(done, ms)), arrived = () => valid() && K.onFoot() && !s.home && hypot(s.pos.x - from.x, s.pos.z - from.z) < 5;
-  const P = planMuseum(museum), c = createWalker(), job = fitOut(P, createSink);
-  let made;
+  const c = createWalker();
+  let P, made, layout;
   try {
-    await rest(320);
+    [layout] = await Promise.all([museum.interior?.(), rest(320)]);
+    P = layout ? layout.plan(museum) : planMuseum(museum);
+    if (P.entry) c.z = P.entry.z;
+    const job = (layout?.fit || fitOut)(P, createSink);
     for (let t = performance.now(); arrived(); ) { made = job.next(); if (made.done) break; if (performance.now() - t > 12) { await rest(0); t = performance.now(); } }
   } catch (e) { fade.remove(); throw e; }
   if (!made?.done || !arrived()) { fade.remove(); return null; }
 
-  const scene = new T.Scene(), root = new T.Group(), M = hallMaterials(T), solid = hallMesh(T, made.value.solid, M.solid, 'museum-halls'), glass = hallMesh(T, made.value.glass, M.glass, 'museum-glass'), labels = createLabels(T, museum, P);
+  const scene = new T.Scene(), root = new T.Group(), M = (layout?.materials || hallMaterials)(T), solid = hallMesh(T, made.value.solid, M.solid, 'museum-halls'), glass = hallMesh(T, made.value.glass, M.glass, 'museum-glass'), labels = (layout?.labels || createLabels)(T, museum, P);
   const zero = { ...from }, sky = new T.HemisphereLight(0xfff2e0, 0x6a5f54, 1.5), lamp = new T.DirectionalLight(0xffecd0, 1.5), hush = createHush(), eye = new T.Vector3(), target = new T.Vector3();
   glass.renderOrder = 3;
   scene.background = new T.Color(0x060606);
@@ -41,7 +44,7 @@ export async function enterMuseum({ K, museum, at, low, onStep, near, onLeave })
   const kept = { camPitch: s.camPitch, camDist: s.camDist, near: camera.near };
   let crew = null, npc = null, over = false, px = 0, pz = 0;
 
-  function place() { s.pos.set(zero.x + c.x, zero.y, zero.z + c.z); px = s.pos.x; pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
+  function place() { s.pos.set(zero.x + c.x, zero.y + (c.y || 0), zero.z + c.z); px = s.pos.x; pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
   const live = () => !over && valid() && s.home === home && s.seat === control && s.mode === 'walk' && hypot(s.pos.x - px, s.pos.z - pz) < 3;
   function control(dt) {
     if (!live()) { leave(true); return false; }
@@ -114,7 +117,7 @@ export async function enterMuseum({ K, museum, at, low, onStep, near, onLeave })
   bar.draw(['🏛️', L(museum.ko)], [['x', L('밖으로 나가기'), () => leave()]]);
   place();
   s.home = home; s.seat = control;
-  s.camYaw = c.yaw + PI; s.camPitch = .12; s.camDist = DISTANCE;
+  s.camYaw = c.yaw + PI; s.camPitch = P.entry?.pitch ?? .12; s.camDist = DISTANCE;
   g.velVec?.set(0, 0, 0);
   const company = openPlace({ id: roomId('museum', museum.id, at.x, at.z), scene, o: zero, at: { x: at.x, z: at.z } });
   renderer.render = render;

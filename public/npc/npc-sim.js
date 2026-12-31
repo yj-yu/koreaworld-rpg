@@ -658,6 +658,10 @@ export function create(capBuf, o = {}) {
   const meetings = [];
   const meals = createSharedMeals();
   let stories;
+  const localStories = () => stories ||= streetStories(o,() => P,dongOf);
+  function unresolved(a,b) {
+    return !nsOn && channel === null && o.cam && o.toLL && localStories().hasConflict(a,b,kstDay(localTime()));
+  }
   // A short-lived follow-up belongs to this pair, never their display names or actor objects.
   const recent = new Map();
   // Only the local world persists. A network visit has a separate session
@@ -771,8 +775,8 @@ export function create(capBuf, o = {}) {
     }
     return preview;
   }
-  function onBreak(a,seconds=0) {
-    if (!canPauseForChat(a) || a._rush || a._jog || a._hurryLeft > 0 || a._arc || a.npc.walkTo) return false;
+  function onBreak(a,seconds=0,standing) {
+    if (!canPauseForChat(a,undefined,standing) || a._rush || a._jog || a._hurryLeft > 0 || a._arc || a.npc.walkTo) return false;
     return inPlan(a,seconds);
   }
   function inPlan(a,seconds,h = o.hr?.()) {
@@ -791,7 +795,7 @@ export function create(capBuf, o = {}) {
     if (!kind) return past;
     if (!history) { history = local = ledger; saved = preview = undefined; }
     const topic = kind === 'talk' && pair.k === 'nb' ? pair.topic : undefined;
-    const personal = kind === 'talk' && pair.k === 'nb' && pair.personal && onBreak(pair.a) && onBreak(pair.b);
+    const personal = kind === 'talk' && pair.k === 'nb' && !pair.conflict && pair.personal && onBreak(pair.a,0,pair.sa) && onBreak(pair.b,0,pair.sb);
     const added = history.record(ua,ub,now,p,kind,topic,personal);
     if (added && kind === 'talk') {
       pair.complete = true;
@@ -799,22 +803,25 @@ export function create(capBuf, o = {}) {
       // if yesterday's plans took them in different directions.
       if (personal) pair.close = history.recognize(ua,ub,now,p) === 'friend';
     }
-    // The third person greeted a mutual acquaintance. Only the other
-    // listener can recognise a new face. Do not invent a talk or pass news.
-    let introduced = false;
-    const g = pair.guest;
-    if (kind === 'talk' && history === local && g?.heard && g.personal &&
-        onBreak(pair.a) && onBreak(pair.b) && onBreak(pair.c)) {
-      const c = pair.c, listener = g.friend === pair.a ? pair.b : pair.a;
-      if (!tie(c.npc.sim,listener.npc.sim) && clearForChat(c,listener,o.coll) &&
-          clearPath(c,listener,Math.hypot(c.x-listener.x,c.z-listener.z)))
-        introduced = history.introduce(g.id,listener.npc.uuid,now,place(c,listener));
-    }
-    if (history === local && (added || introduced || topic !== undefined && past?.talks && past.topic !== topic)) {
-      dirtyAt = Math.max(dirtyAt ?? 0,now);
-      if (now !== lastLocal) { lastLocal = now; deviceDay = kstDay(wall); }
+    if (history === local && (added || topic !== undefined && past?.talks && past.topic !== topic)) {
+      markLocal(now,wall);
     }
     return past;
+  }
+  function markLocal(now,wall) {
+    dirtyAt = Math.max(dirtyAt ?? 0,now);
+    if (now !== lastLocal) { lastLocal = now; deviceDay = kstDay(wall); }
+  }
+  // Only the other listener can recognise a new face, once the guest
+  // and the host have actually exchanged greetings.
+  function rememberGuest(pair) {
+    const {a,b,c,guest:g} = pair;
+    if (!g?.heard || !g.personal || !local || history !== local || !onBreak(a) || !onBreak(b) || !onBreak(c)) return;
+    const listener = g.friend === a ? b : a;
+    if (tie(c.npc.sim,listener.npc.sim) || !clearForChat(c,listener,o.coll) ||
+        !clearPath(c,listener,Math.hypot(c.x-listener.x,c.z-listener.z))) return;
+    const wall = Date.now(), now = localTime(wall);
+    if (local.introduce(g.id,listener.npc.uuid,now,place(c,listener))) markLocal(now,wall);
   }
   function clearPath(a, b, d) {
     if (!Number.isFinite(a.y) || !Number.isFinite(b.y) || Math.abs(a.y - b.y) > .45 + d * .15) return false;
@@ -878,12 +885,12 @@ export function create(capBuf, o = {}) {
     // All meals share lunch_local. Use the same lunch window as npc-story.
     const subject = second.activity === 'lunch_local' && (hour < 10 || hour >= 16) ? 'meal' : second.activity;
     const during = m.personal && k === 'nb' && !again && (previous == null || hello && previous !== L.c.length) &&
-      first.activity !== second.activity && inPlan(second,duration,hour) && L['during_' + subject];
+      first.activity !== second.activity && inPlan(second,duration,hour) && !unresolved(m.ua,m.ub) && L['during_' + subject];
     m.first = first;
     // Keep a promised reply or an activity-specific exchange ahead of local news.
     if (!follow && !during && !nsOn && channel === null && k !== 'sch' && o.cam && o.toLL) {
       const picnic = m.personal && inPlan(a,duration+15) && inPlan(b,duration+15);
-      m.story = (stories ||= streetStories(o,() => P,dongOf)).prepare(first,second,kstDay(localTime()),k,picnic);
+      m.story = localStories().prepare(first,second,kstDay(localTime()),k,picnic);
     }
     // A local story takes the place of the question and answer. Only
     // remember a family or neighbour topic the pair actually discussed.
@@ -942,6 +949,22 @@ export function create(capBuf, o = {}) {
     }
     m.c = m.guest = null;
   }
+  // The guest can leave, the host can take a call, or the tab can close
+  // during the follow-up greeting. Keep the exchange that already ended.
+  function rememberReply(m) {
+    m.answered = true;
+    recent.delete(m.key);
+    if (m.topic != null) {
+      if (recent.size >= 128) recent.delete(recent.keys().next().value);
+      recent.set(m.key, {speaker:m.first.npc.uuid, topic:m.topic, until:so.t + 600});
+    }
+    m.story?.complete();
+    // The quarrel counts as a conversation, not a closer friendship.
+    // Allow companionship again only after a completed reconciliation.
+    m.conflict = unresolved(m.ua,m.ub);
+    o.shareNews?.(m.na,m.nb);
+    m.past = pairHistory(m,'talk');
+  }
   function updateMeetings(all) {
     for (let i = meetings.length - 1; i >= 0; i--) {
       const m = meetings[i], { a, b, sa, sb } = m;
@@ -951,7 +974,12 @@ export function create(capBuf, o = {}) {
       if (present && so.t < m.until) {
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (m.talking && d <= 2 && Math.abs(a.y - b.y) < 1) {
-          if (so.t >= m.until - (so.J.bubble || 1.9)) m.replied = true;
+          // A guest adds a separate greeting. Only the pair's own last
+          // reply can complete their conversation, even if the guest leaves.
+          const end = m.guest?.end ?? m.until;
+          if (so.t < end) {
+            if (so.t >= end - (so.J.bubble || 1.9)) m.replied = true;
+          } else if (m.replied && !m.answered) rememberReply(m);
           continue;
         }
         if (!m.talking) {
@@ -968,17 +996,12 @@ export function create(capBuf, o = {}) {
       meetings.splice(i, 1);
       if (present && m.replied && so.t >= m.until &&
           Math.hypot(a.x-b.x,a.z-b.z) <= 2 && Math.abs(a.y-b.y) < 1) {
-        recent.delete(m.key);
-        if (m.topic != null) {
-          if (recent.size >= 128) recent.delete(recent.keys().next().value);
-          recent.set(m.key, {speaker:m.first.npc.uuid, topic:m.topic, until:so.t + 600});
-        }
-        m.story?.complete();
-        o.shareNews?.(m.na,m.nb);
-        const past = pairHistory(m,'talk');
+        if (!m.answered) rememberReply(m);
+        if (m.c) rememberGuest(m);
+        const past = m.past;
         const eating = !m.c && m.story?.action === 'meal' && onBreak(a,15) && onBreak(b,15) &&
           meals.start(a,b,m.story.mealDone);
-        if (!eating && !m.c && (m.complete || past)) leaveTogether(m,past,m.close);
+        if (!eating && !m.c && !m.conflict && (m.complete || past)) leaveTogether(m,past,m.close);
       }
       if (m.cards && !m.complete) for (const [card,name] of m.cards) if (--card[name] === 0) delete card[name];
     }
@@ -1155,7 +1178,7 @@ export function create(capBuf, o = {}) {
         }
         // Close friends already walking side by side can keep moving.
         // After a week apart, stop for a proper exchange first.
-        if (bond === 'friend' && d <= 1.8 && samePath(a,b) && clearPath(a,b,d) &&
+        if (bond === 'friend' && d <= 1.8 && samePath(a,b) && clearPath(a,b,d) && !unresolved(u,v) &&
             leaveTogether({a,b,moving:true,learned:!k,topic:book.recall(u,v,now,p)?.topic},null,true)) {
           a._mt = b._mt = so.t;
           so.cd.set(key,so.t + (J.cool || 150));
@@ -1238,6 +1261,8 @@ export function create(capBuf, o = {}) {
         const x = a.x + Math.cos(a.yaw || 0) * sd, z = a.z - Math.sin(a.yaw || 0) * sd;
         // The step to one side can cross the edge of the view or the kerb.
         if (!far({ x, z, y: a.y }) || o.ok && !o.ok(x, z)) continue;
+        // A new workplace or home does not settle an old quarrel.
+        if (unresolved(a.npc.uuid,b.npc.uuid)) continue;
         Object.assign(b, { pts: a.pts, ch: a.ch, pCh: a.pCh, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x, z, y: null, _tv: -1, spd: a.spd, activity: a.activity, wt: 0 });
         startWalk(a, b);
         // Measure from the new positions. The placement itself earns no

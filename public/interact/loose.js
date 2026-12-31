@@ -70,6 +70,11 @@ export function shapes() {
   return { can: [tint(0x2f7d4f), tint(0xb3372e), tint(0x2e5f9c), tint(0xe2e4e6)], bottle: [bottle], cup: [cup], basketball: [ball(.119, seam, 36, 24)], football: [ball(.110, (x, y, z) => V.some(v => v[0] * x + v[1] * y + v[2] * z > .925) ? 0x1c1d1f : 0xeef0ef, 36, 24)] };
 }
 
+// Only things placed by a street scan belong to the municipal collection.
+export function streetLitter(o) {
+  return !!(o?.key && !String(o.key).startsWith('story-') && KINDS[o.kind]?.h);
+}
+
 export function createLoose({ st, g, coll, hands, find, T: say, G = () => globalThis.__game }) {
   const P = st.pos, all = [], gone = new Set(), seenAt = new Map(); let held = null, mesh = null, forms = null, scanT = 0, dirty = false, used = '', hoops = [], bins = [], flying = null, hand = null, busy = false, primed = false;
   const day = () => floor(Date.now() / 864e5), ground = (x, y, z) => { const q = G(), h = q?.surfaceAt?.(x, z, y, 1.2), r = coll?.roofAt?.(x, z, y + .25); return max(Number.isFinite(h) ? h : -Infinity, Number.isFinite(r) && r <= y + .3 ? r : -Infinity); };
@@ -156,7 +161,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   }
   let strike = null;
   async function pick(o) {
-    if (held || busy || load) return; if (o.kind === 'football') return kick(o); busy = true; o.vx = o.vz = 0; o.awake = false; const arg = { two: TWO(o), wide: KINDS[o.kind].r, k: 0 };
+    if (held || busy || load || !all.includes(o)) return; if (o.kind === 'football') return kick(o); busy = true; o.vx = o.vz = 0; o.awake = false; const arg = { two: TWO(o), wide: KINDS[o.kind].r, k: 0 };
     let spot = null; const ok = await hands.do('pick_up', () => held === o ? spot : (spot = { x: o.x, y: o.y, z: o.z }), { away: TWO(o) ? .42 : .36, arg, reach: .45, back: .5, hold: .1, touch: d => { held = o; d.arg.got = true; o.moved = true; sound(o, 1); carry(o); } });
     busy = false; if (!ok && held !== o) wake(o);
   }
@@ -269,6 +274,23 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
 
   return {
     all, add, pick, toss, drop, aim, kick, lift, put, letGo, solid, block: (p, r, me) => { if (lie.length) block(p, r, me ? velocity() : null); }, get load() { return load?.mesh || null; }, get held() { return held; }, get busy() { return busy; }, get mesh() { return mesh; },
+    // Only ordinary street litter. Story props and sports equipment stay in play.
+    leaveLitter(key, kind, x, y, z) {
+      if (!KINDS[kind]?.h || gone.has(key) || all.length >= MOST) return;
+      gone.add(key);
+      return add(kind, x, y, z, { key });
+    },
+    collectLitter(o) {
+      if (!streetLitter(o) || o === held || o.awake || busy || !all.includes(o)) return false;
+      all.splice(all.indexOf(o), 1);
+      dirty = true;
+      return true;
+    },
+    handOver(o) {
+      if (!streetLitter(o) || held !== o || busy || !all.includes(o)) return false;
+      bin(o);
+      return true;
+    },
     // for the prompt of city-interact.js
     near(x, z, out) {
       if (busy || load) return; if (held) { const a = aim(); out.push({ kind: 'toss', x: P.x, z: P.z, d: 1.2, r: 2, icon: a.bin ? '🗑️' : a.hoop ? '🏀' : '🫳', label: a.bin ? say.bin : a.hoop ? say.shoot : say.toss, low: a.bin || a.hoop ? 0 : 1 }); return; }

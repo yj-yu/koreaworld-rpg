@@ -27,7 +27,7 @@ export const SHOPS = {
 };
 
 // ---- who sells what follows the name of the real shop (mangwon-signs.js), the goods on the counter are an estimate (추정).
-const TRADE = {
+export const TRADE = {
   // key: [what the merchant is (merchants.js), picture behind the counter, goods]
   chicken: ['food', 'kitchen', ['chicken-red', 'chicken-gold', 'chicken-soy', 'chicken-red']],
   croquette: ['food', 'kitchen-warm', ['croquette', 'twist', 'croquette', 'corndog']],

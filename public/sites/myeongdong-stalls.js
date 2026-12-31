@@ -10,6 +10,7 @@ import { streetStallHours } from '../lib/shop-hours.js';
 import { kstDate } from '../lib/kr-holidays.js';
 import { FOODS, OTHERS, CARTS, BATCH, EACH, batch, favourite, ahead, taste, heat, greeting, extra, starText, hash } from './myeongdong-stalls-rules.js';
 import { paint, dish, handful, cake } from './myeongdong-stalls-art.js';
+import { inTurns } from '../lib/paint-turns.js';
 const { sin, cos, PI, hypot, min, max, floor } = Math;
 // height of the roof of every cart in steps of .034 m over 2.195, read off scripts/blender/myeongdong_street.py; a letter: a counter
 //   that was open before, l or r for the side its rice cakes are on
@@ -33,7 +34,7 @@ export async function create(kit) {
   const rows = (await fetch(new URL('data/seoul-markets.json', document.baseURI)).then(r => r.json())).find(r => r.id === 'myeongdong-central')?.all;
   if (!rows?.length) return {};
   const today = kstDate(Date.now()), month = G()?.month ?? today.m, day = floor(Date.now() / 864e5 + .375);
-  const s = new kit.Shape(THREE, { w: 1024, h: 1024 }), { cells: C, foods } = await paint(s, month, pause); await pause();
+  const s = new kit.Shape(THREE, { w: 1024, h: 1024 }), { cells: C, foods } = await inTurns(paint(s, month)); await pause();
 
   // ---- the carts
   const carts = rows.map(([x, z, yaw], id) => ({ id, x, z, yaw, c: cos(yaw), s: sin(yaw), y: kit.ground(x, z), sells: null, base: null }));

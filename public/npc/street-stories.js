@@ -91,5 +91,9 @@ export function streetStories(o,population,dongOf) {
     }
     return {...story,complete,mealDone,walked};
   }
-  return {prepare,flush,reset:flush};
+  function hasConflict(a,b,day) {
+    if (!loaded) restore();
+    return memory.hasConflict(a,b,day);
+  }
+  return {prepare,flush,reset:flush,hasConflict};
 }

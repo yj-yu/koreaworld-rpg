@@ -58,7 +58,19 @@ for (const s of M.SALES) for (let t = 1e6; t < 1e6 + 900; t += 7) { const a = M.
 }
 // ---- the mesh and the visit itself, without a browser
 const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'measureText' ? () => ({ width: 40 }) : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : () => {}, set: (o, k, v) => (o[k] = v, true) });
-globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }), addEventListener() {}, removeEventListener() {} };
+// The async street speech module may finish loading before the first sale.
+// Exercise the same bubble creation and removal in either load order.
+const nodes = new Set();
+globalThis.document ||= {
+  createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {}, setAttribute() {}, remove() { nodes.delete(this); } }),
+  getElementById: id => [...nodes].find(el => el.id === id) || null,
+  head: { append: el => nodes.add(el) },
+  body: { append: el => nodes.add(el), classList: { contains: () => false } },
+  addEventListener() {}, removeEventListener() {},
+};
+globalThis.window ??= globalThis;
+globalThis.innerWidth ??= 960;
+globalThis.innerHeight ??= 640;
 globalThis.addEventListener ||= () => {}; globalThis.removeEventListener ||= () => {}; globalThis.dispatchEvent ||= () => {};
 { // the picture sheets: every cell lies inside, heaps have a full grid of heights, and both ways of packing give back about the same colour
   const { default: sea } = await import('../public/markets/sheets/seafood.js'), { cellsOf, RELIEF, SIZE } = await import('../public/markets/noryangjin/atlas.js'), { pack } = await import('../public/markets/noryangjin/pack-worker.js'), cells = cellsOf();
@@ -73,7 +85,7 @@ globalThis.addEventListener ||= () => {}; globalThis.removeEventListener ||= () 
 }
 if (fs.existsSync(new URL('../public/markets/merchants.js', import.meta.url))) {
   const scene = new THREE.Scene(), st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0 }, coll = {}; let purse = 400000, paid = [], rows = [], said = []; const lamp = new THREE.PointLight(0xffffff, 0); scene.add(lamp);
-  let soil = 10; const G = globalThis.__game = { st, keys: new Set(), heightAt: () => soil, streamer: { collider: coll }, interact: { show: (t, s, r) => { rows = r; } }, toast: s => said.push(s) };
+  let soil = 10; const G = globalThis.__game = { st, camera: new THREE.PerspectiveCamera(), keys: new Set(), heightAt: () => soil, streamer: { collider: coll }, interact: { show: (t, s, r) => { rows = r; } }, toast: s => said.push(s) };
   let hour = 13; const kept = {}, K = { THREE, scene, shapes: () => shapes(THREE), G: () => G, place: { id: 'market-noryangjin' }, signal: new AbortController().signal, L: (s, o) => { for (const k in o || {}) s = s.replaceAll('{' + k + '}', o[k]); return s; }, say: s => said.push(s), hour: () => hour, kst: () => new Date(Date.UTC(2026, 11, 29, hour)), onFoot: () => true, kept, save() {}, reward() {}, async pay(n, ok) { await 0; if (ok && !ok() || purse < n) return false; purse -= n; paid.push(n); return true; } };
   const { create } = await import('../public/markets/noryangjin.js'), before = scene.children.length, I = create(K), s = M.STALLS.find(q => q.trade === 'live' && q.z > 5);
   const stand = (x, y, z) => { const [a, b] = M.toWorld(x, z); st.pos.set(a, 10 + y, b); I.step(.3); }, near = () => { const o = []; I.near(st.pos.x, st.pos.z, o); return o; };

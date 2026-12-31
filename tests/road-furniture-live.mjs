@@ -64,10 +64,26 @@ const bytes = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   const { createSpeedHumps } = await import('../public/props-ext/speed-humps.js');
   const way = z => ({ c: 5, w: 5, pts: [[10, z], [490, z]] }), ways = [way(100), way(300)], scene = new THREE.Scene();
   globalThis.__game = { st: { pos: null }, streamer: { roadsOfChunk: () => ways, roadWaysAround: () => ways, isChunkLoaded: () => true, collider: { roadAt: () => 5, kindAt: () => 1, sidewalkAt: () => -1e9 } } };
-  const humps = createSpeedHumps(deps, scene), rows = () => scene.userData.speedHumpRows(0, 0);
+  const interval = globalThis.setInterval, rows = () => scene.userData.speedHumpRows(0, 0);
+  let tick, humps;
+  try {
+    globalThis.setInterval = fn => { tick = fn; };
+    humps = createSpeedHumps(deps, scene);
+  } finally { globalThis.setInterval = interval; }
   await rest();
   const guessed = rows().map(r => [r[0], r[2]]);
   assert.ok(guessed.length > 0);
+  // No draw between these moves. Each placement replaces the pending range.
+  for (const x of [250, 50, 1200, 250]) {
+    globalThis.__game.st.pos = { x, z: 200 };
+    tick();
+    const mesh = scene.getObjectByName('speed-humps');
+    const count = guessed.filter(([a, b]) => (a - x) ** 2 + (b - 200) ** 2 <= 260 ** 2).length;
+    assert.equal(humps.count, count);
+    if (count) assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: count * 16 }]);
+    else assert.equal(mesh, undefined);
+  }
+  globalThis.__game.st.pos = null;
   humps.dispose();
   const run = async mapped => { const s = new THREE.Scene(), h = createSpeedHumps(deps, s); if (mapped !== undefined) s.userData.mappedHumpRows = Object.assign(() => mapped, { version: () => 1 }); await rest(); const r = s.userData.speedHumpRows(0, 0); h.dispose(); return r; };
   assert.equal(await run(null), null, 'waits for the tile');

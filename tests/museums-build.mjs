@@ -157,8 +157,69 @@ for (const [id, name] of [['naju', 'museum-porch'], ['jinju', 'museum-yard']]) {
   st.pos.set(0, 3, 0); step();
   assert.equal(here().length, 0);
 }
+// From the Open Plaza, up both flights, through the galleries and back.
+// Use normal input the whole way, including the bridge and the blind turn.
+st.pos.set(174.8, 20, 4720.2);
+step(); await wait(() => layer.live.get('seoul')?.it);
+const central = layer.live.get('seoul').it, choices = [];
+central.near(st.pos.x, st.pos.z, choices);
+assert.match(choices[0].label, /국립중앙박물관 들어가기/);
+await choices[0].run();
+const east = central.room, c = east.walker;
+assert.equal(east.root.children.length, 3);
+most = max(most, east.triangles);
+assert(east.triangles < 175000);
+// Measure the completed models above their plinths, after all local transforms.
+const vertices = east.root.getObjectByName('museum-halls').geometry.attributes.position;
+for (const [i, show] of east.plan.shows.entries()) {
+  const [x, z, radius, base] = i ? [show.front[0], -84.5, .6, 6.46] : [0, -103, 3, .29];
+  let top = base;
+  for (let j = 0; j < vertices.count; j++) {
+    if (abs(vertices.getX(j) - x) > radius || abs(vertices.getZ(j) - z) > radius) continue;
+    const y = vertices.getY(j);
+    if (y < base + (i ? 2 : 15)) top = max(top, y);
+  }
+  assert(abs((top - base) * 100 - show.q.dims[0][1]) < .1, show.q.ko);
+}
+function go(x, z, height) {
+  g.keys.add('KeyW'); g.keys.add('ShiftLeft');
+  for (let j = 0; j < 500; j++) {
+    const d = hypot(c.x - x, c.z - z);
+    if (d < .01) break;
+    st.camYaw = Math.atan2(c.x - x, c.z - z);
+    st.seat(min(.1, d / 2.7));
+  }
+  g.keys.clear();
+  assert(hypot(c.x - x, c.z - z) < .01, 'could not reach ' + [x, z] + ' from ' + [c.x, c.z]);
+  assert.equal(st.pos.y, 20 + height);
+}
+function actions() { const out = []; st.home.near(out); return out; }
+for (let i = 0; i < 32; i++) renderer.render(scene, g.camera);
+assert(g.camera.position.z < 4720.2 - .95, 'entrance doors behind camera');
+go(-12, -4, 0); go(-12, -20, 6);
+assert.equal(east.plan.visible(0, 7, -103), false);
+go(-12, -44, 12);
+assert(!actions().length);
+for (let j = 0; j < 60; j++) east.plan.move(c, c.x + .1, c.z);
+assert(c.x < -8, 'upper gallery guard');
+go(-12, -44, 12); go(-12, -63, 12); go(12, -63, 12);
+go(12, -20, 6); go(12, -63, 12); go(-12, -63, 12);
+go(-12, -20, 6); go(-9, -20, 6); go(-9, -85, 6);
+go(-19, -85, 6); go(-19, -77, 6); go(-25.8, -77, 6); go(-25.8, -82.4, 6);
+assert.match(actions()[0].label, /금동반가사유상/);
+assert(east.plan.examining(c, 0));
+go(-22.8, -82.4, 6); assert.match(actions()[0].label, /7세기/);
+go(-22.8, -77, 6); go(-19, -77, 6); go(-19, -85, 6); go(-9, -85, 6);
+go(-9, -20, 6); go(-12, -20, 6); go(-12, -4, 0);
+go(0, -4, 0); go(0, -98.4, 0);
+assert.match(actions()[0].label, /경천사 십층석탑/);
+go(0, -1.5, 0); assert.match(actions()[0].label, /밖으로/);
+actions()[0].run();
+assert.equal(central.room, null);
+assert.equal(renderer.render, render);
+assert.deepEqual(st.pos.toArray(), [174.8, 20, 4720.2]);
 layer.dispose();
 assert.equal(scene.children.length, 1);
 Date.now = today; globalThis.setTimeout = later;
-console.log(`museums-build: ${museums.length} museums, ${pieces.length} shapes, at most ${most} triangles inside`);
+console.log(`museums-build: ${museums.length + 1} museums, ${pieces.length + east.plan.shows.length} shapes, at most ${most} triangles inside`);
 process.exit(0);

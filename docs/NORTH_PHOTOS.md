@@ -553,6 +553,24 @@ The Kaesong photograph shows tilted panels on window sills, supported from below
 
 In the photograph of a house near Pochon, the sky shows through a small rectangular vent below the flue cap. Several aerial elements project above the roof. A photograph taken on the way from Hamhung to Pujon County shows another tall flue. The folded metal skirt, cap and two mast stays use estimated dimensions. Tiled roofs and houses with a projecting porch hood keep their previous chimneys. Individual placements on low homes are illustrative.
 
+<a id="pale-hips"></a>
+### 낮은 살림집의 흰 마루선 / Pale ridges on low homes
+
+[남양협동농장 사진](https://www.tongilnews.com/news/articleView.html?idxno=218106)에서 염소가 풀을 뜯는 들판 뒤로 낮은 집들이 보인다. 어두운 지붕 위에 흰 선이 이어지고 양 끝은 살짝 올라가 있다. [접경 농촌의 옥수수밭 너머 지붕](https://www.dailynk.com/english/photos-heat-wave-and-sanctions-bring-increased-hardship-to-sino-north-korea-border/)에도 비슷한 마감이 보인다. [다른 마을의 지붕 사진](https://www.38north.org/2026/10/across-the-border-an-area-awaiting-rural-development/)에는 붉은 기와가 흰 부분에 겹쳐 있다.
+
+게임에서는 회색과 갈색 계열의 낮은 우진각지붕 일부에 흰 마루선을 둘렀다. 용마루의 양 끝에서 추녀마루가 두 갈래씩 뻗어 나간다. 재료와 치수, 어느 집에 이런 마감을 했는지는 추정이다. 기와집의 휘어진 처마와 현관 차양이 따로 달린 집의 지붕은 유지했다.
+
+In the photograph of goats grazing at Namyang, pale ridges rise slightly at the ends. The cornfield photograph shows a similar edge. Red tiles overlap the pale finish in another village. The game uses a light plaster finish on a selection of low hipped roofs. Four folds descend from the raised tips to the eaves. Materials, dimensions and placements are estimates. Dark tiled roofs retain their curved eaves. Homes with a separate porch canopy keep their existing roof trim.
+
+<a id="earthen-jars"></a>
+### 처마 밑 옹기 / Storage jars under the eaves
+
+[만경대 전시 가옥의 부엌과 마당](https://harimayatokubei.hatenablog.com/entry/2016/09/04/003623)에서 바닥이 좁고 어깨가 둥근 옹기와 짚 덮개를 볼 수 있다. [다른 각도에서 본 뜰](https://wp.me/p8hGQB-F2)에는 갈색과 잿빛 단지가 나란히 놓여 있다.
+
+지방의 낮은 집 가운데 일부에 옹기를 하나나 두 개씩 놓았다. 몸통에 띠를 두르고 주둥이 위에 짚 덮개나 뚜껑을 얹었다. 전시 가옥의 살림살이를 참고해 크기와 색, 자리를 짐작했다. 실제 가구별 보관 방식은 확인하지 못했다.
+
+Two photographs of the display house at Mangyongdae show the narrow feet and rounded shoulders, a straw cover, and pots in different shades of brown and grey. A few low homes in the game have one or two such jars along a side wall. A band circles the belly below the neck and lid. The model borrows shapes from this exhibit. Dimensions, colours and locations are estimates.
+
 <a id="chongsan"></a>
 ### 청산리혁명사적관 / Chongsan-ri Revolutionary Museum
 
@@ -1470,6 +1488,15 @@ The veranda, windows, garden walls, gates and drying produce take their cues fro
 
 [Two views from the court](https://koryogroup.com/travel-guide/volleyball-with-north-koreans-chilbosan-north-korea-travel-guide) show pines lining a dirt pitch, a net on blue posts and a mix of everyday clothes and sportswear. The [village plan](#chilbo-courts) helped place the court. Trees, seating, flasks, line and net dimensions, outfits, movements, team size and hours are interpretations for the game.
 
+<a id="taechon-avenue"></a>
+### 태천읍 중심거리 / Taechon Avenue
+
+[2020년 5월 태천군 사진](https://www.news1.kr/nk/society/3943234)에서 연분홍, 연두, 하늘색의 낮은 건물과 짙은 색 띠, 나무 밑동의 흰 칠, 낮은 철책과 흰 기둥, 잎이 나기 전의 분홍 꽃통, 둥근 등과 붉은 세로 간판을 참고했다. 사진 한 장으로 촬영 지점과 점포를 특정할 수 없다. [읍 중심](https://www.openstreetmap.org/node/2246306887)에서 남쪽으로 내려가는 [도로](https://www.openstreetmap.org/way/223509159)의 건물 네 동을 골랐다. 가게와 나무 자리, 난간 색, 글씨, 층수와 뒤쪽 모습은 추정했다.
+
+The camera stands on the footpath near 39.917025 N, 125.495839 E. The street direction and its connection to the roundabout were checked against modified Copernicus Sentinel-2 L2A imagery, tile 51TYE, 29 May 2025, 11 September and 28 October 2026. At 10 m these images cannot establish individual shopfronts, trees or pavement widths. The four mapped lots keep their wall contacts. The rectangular elevations approximate the small changes in bearing along each lot.
+
+The arrangements of bottles on shelves and formal dresses draw on [a shop along the Kaesong highway](https://www.flickr.com/photos/mytripsmypics/26018961958/) and [a shop interior](https://www.flickr.com/photos/baronreznik/24614028656/). 이 두 장은 다른 지역의 참고 사진이다. 유리창과 직물 무늬, 꽃과 간판은 직접 그렸다. 사진이나 위성 영상을 게임에 포함하지 않는다.
+
 <a id="kowon-shops"></a>
 ### 고원역 서쪽 상점거리 / Shops west of Kowon station
 
@@ -1634,6 +1661,36 @@ The [village label](https://www.openstreetmap.org/node/11724194572) and the [roa
 
 - The [Phungthan Farm report](https://www.spnews.co.kr/news/articleView.html?idxno=99367) and [Sunchon photo sequence](https://regimewatch.com/nk/article/new-houses-built-in-sunchon-city-ec59528d) informed the crossed gables, white trim, siding, gates, timber screens, flower beds and signs. The ochre bays and rails draw on a [move-in photograph](https://www.news1.kr/photos/7842976). We could not establish that these pictures show Phungdok-ri.
 - For life around the houses we consulted [balconies on Wihwa Island](https://www.asiapress.org/rimjin-gang/2025/10/society-economy/after_one_year-2/), [household solar panels](https://www.dailynk.com/전력도-자력갱생-北주민-태양판-좋아져-국가-전/) and [bicycle details](https://commons.wikimedia.org/?curid=48833975). The locations of these objects, washing hours and lighting are fictional. No reference photograph is included in the game.
+
+<a id="pegaebong-ski"></a>
+### 삼지연 베개봉스키장 / Pegaebong Ski Centre, Samjiyon
+
+[2인승 삭도](https://www.openstreetmap.org/way/202491787)와 [활주로](https://www.openstreetmap.org/way/202491785)를 기준으로 삼지연 시내 쪽에서 서쪽 산으로 오르는 선을 잡았다. 센티널 2호 52TDM의 2025년 9월 18일과 2026년 5월 1일 영상을 대조해 숲 사이로 난 빈 터를 확인했다. 10 m 화소로는 지주나 출입구를 구별할 수 없다.
+
+- [시가지 전경](https://kkfonline.com/wp-content/uploads/2020/09/City-Of-Samjiyon.pdf#page=11)과 [베개봉스키장](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=24), [현지 사진](https://chosonsinbo.com/2024/01/18-163/)을 함께 보았다. [2025년 3월 사진](https://assets.korearisk.com/uploads/sites/5/2025/03/Kumsugangsan-2025-0301.pdf#page=17)에서 의자의 은빛 관, 두 좌석 위의 굽은 걸이, 복장과 안전망의 색을 참고했다.
+- [첫째 건물](https://www.openstreetmap.org/way/754928798), [둘째 건물](https://www.openstreetmap.org/way/754928799), [동쪽 건물](https://www.openstreetmap.org/way/1228112062)의 대략적인 윤곽과 붉은 지붕, [스키종합편의](https://www.openstreetmap.org/node/13057209959)의 명칭을 반영했다. 매표소, 보관소와 대여 창구의 배치, 탑과 창호의 모양, 시계와 안내판은 재구성했다. 삭도의 높이, 지주 수, 의자의 간격과 속도는 게임 지형에 맞췄다.
+
+The mapped double chairlift and downhill run locate the older Pegaebong slope west of the town. Sentinel-2 L2A scenes from 18 September 2025 and 1 May 2026 show the opening in the woods. The 10 m pixels cannot locate towers or doors. The linked panoramas and winter pictures informed the hanging frames, paired seats, clothing and netting. Map outlines and roof tags guided the three lower buildings. Their façades, stairways, signboards, clock, ticket office, equipment storage and rental counter are reconstructions. Cable height, tower and chair spacing, speed and service hours are game estimates. No photograph or satellite image is bundled with the game.
+
+<a id="pegaebong-upper"></a>
+#### 베개봉 정상과 활강 / Pegaebong ridge and downhill run
+
+- [겨울 사진 9쪽](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2020/PK2020-01-OCR.pdf#page=9)에서 겹친 초록 지붕, 비탈 쪽으로 난 지붕창과 철골 지주의 X자 버팀대를 보았다. [이 건물](https://www.openstreetmap.org/way/226371157)이 사진 속 산장이라고 추정했다.
+- [삼지연의 스키장 사진](https://chosonsinbo.com/2024/01/18-163/)을 참고해 고글, 여러 색의 옷 조각, 무릎 아래 형광색과 회전할 때 바깥 스키가 눈을 밀어내는 모습을 그렸다. 인물의 생김새를 본뜨거나 사진을 게임에 넣지 않았다.
+- 나머지 건물은 지도에 표시된 네 곳의 윤곽을 따랐다. [232405446](https://www.openstreetmap.org/way/232405446), [232405448](https://www.openstreetmap.org/way/232405448), [232405449](https://www.openstreetmap.org/way/232405449), [232405450](https://www.openstreetmap.org/way/232405450). 건물의 용도, 문과 창문, 돌벽, 층계 및 울타리는 게임 지형에 맞춰 추정했다.
+
+The [mapped run](https://www.openstreetmap.org/way/202491785) gives a centre line. The two lanes, pace and visitors are invented. Gravity, drag and braking shape the speed along the sampled terrain. Visitors lean into bends, flex their knees and raise snow from the loaded edge. They appear only when the chairlift is in service. The green gable is a tentative match to the winter photograph. Roofs and porches on the other four footprints are estimates.
+
+<a id="sasumgol"></a>
+### 덕천 사슴골분교 / Sasumgol Branch School, Tokchon
+
+[2016년 사진](https://exploredprk.com/articles/a-school-in-mountainous-village-school-in-mountainous-village/)과 [화보 34쪽과 35쪽](https://kkfonline.com/wp-content/uploads/2020/08/Dpr-Korea-Juche-105-12.pdf#page=19)에서 연분홍 한 층 교사, 비대칭 창 네 쌍, 회색 기와, 돌축대, 계단 여섯 단과 노란 다리를 참고했다. [2025년 현관 사진](https://www.dailynk.com/20251119-1/)에 보이는 덕천시삼탄소학교 사슴골분교 현판과 철제 종은 별도로 만들었다. [2025년 5월 기사](https://chosonsinbo.com/2025/05/30-266/)는 금성호반에 학생 두 명이 다니는 분교가 있다고 전한다.
+
+공개 자료로 분교의 좌표를 특정할 수 없어 금성호 서쪽 물가 산길의 [용도 미상 건물](https://www.openstreetmap.org/way/1010901589)에 배치했다. 폭 약 16m, 깊이 약 8m의 윤곽과 [옆길](https://www.openstreetmap.org/way/1010901586), 경사를 기준으로 삼았다. [Sentinel-2 5월 1일](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_52TBK_20260501_0_L2A)과 [9월 11일](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_52TBK_20260911_0_L2A)의 2026년 10m 자연색 영상으로 호안과 수림의 범위만 비교했다. [ㄷ자형 주택](https://www.openstreetmap.org/way/693614287)은 지도 윤곽을 따랐다. 외장은 [덕천 신성농장과 성천군의 주택 사진](https://www.kancc.org/bbs/board.php?bo_table=news&wr_id=40561)을 참고했다. 어느 사진도 해당 주택의 주소를 확인해 주지 않는다.
+
+The 2016 views show a single storey, pale plaster, four paired windows and an ash grey tiled roof above the stone terrace. The doorway in the 2025 photograph has a burgundy board and an iron bell. A May 2025 account places the school on Lake Kumsong and mentions two students.
+
+The chosen footprint, about 16 by 8 m on a wooded slope, has no recorded use. Two Sentinel-2 scenes from 2026 help trace the shore and woods at 10 m resolution. The pin is an estimate. The divided roofs, brick piers and white rails on the neighbouring courtyard house borrow from photos of rural housing in Tokchon and Songchon. The stream bed, footbridge alignment, window trim, plantings, notice layout, play schedule and two generic figures are interpretations.
 
 <a id="rajin-shore-homes"></a>
 

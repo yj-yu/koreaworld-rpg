@@ -1,6 +1,7 @@
 // Simulation work is independent of UE's graphics settings. These modules
 // live outside the production browser build, including the look-ahead grid.
 import { availableParallelism, totalmem } from 'node:os';
+import { STY } from '../../../public/npc/walk-style.js';
 import { installConversations,cues } from './conversations.mjs';
 
 export function profile(name='auto',threads=availableParallelism(),memory=Math.min(totalmem(),process.constrainedMemory?.()||Infinity)) {
@@ -662,5 +663,6 @@ export async function attachDetail(page,url,budget) {
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) throw Error('Expected loopback');
   const origin=new URL(url).origin;
   await page.addInitScript(installDetail,{origin,budget});
-  if (budget.level>=2) await page.addInitScript(installConversations,{origin,budget,cues});
+  if (budget.level>=2) await page.addInitScript(installConversations,{origin,budget,cues,
+    styles:{call:STY.call,screen:STY.screen}});
 }

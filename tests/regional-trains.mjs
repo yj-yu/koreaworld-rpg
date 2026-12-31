@@ -53,11 +53,20 @@ async function site(la, lo, secs, tod = 'noon') {
       spans.get(parts[i])[1] = i + 3;
     }
     const gl = { isWebGLRenderer: true };
+    const kinds = geo.attributes.iKind, previous = kinds.array.slice();
     for (let f = 0; f < secs * 10; f++) {
+      const version = kinds.version;
       TR.tick(0.1);
+      assert.equal(kinds.version, version + Number(previous.some((k, i) => k !== kinds.array[i])));
+      previous.set(kinds.array);
       S.maxTrains = Math.max(S.maxTrains, TR.trains.length);
       if (f % 20) continue;
       S.frames++;
+      for (const m of [mesh, ...mesh.children]) if (m.count) {
+        for (const a of [m.instanceMatrix, m.instanceColor]) {
+          assert.deepEqual(a.updateRanges, m.count === a.count ? [] : [{ start: 0, count: m.count * a.itemSize }]);
+        }
+      }
       let first = Infinity, end = 0;
       for (let i = 0; i < mesh.count; i++) {
         const kind = geo.attributes.iKind.array[i];

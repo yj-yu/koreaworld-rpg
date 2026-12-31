@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import { CAP, FAR } from '../public/app-ext/glass-bits.js';
+import { CAP, FAR, createGlassBits } from '../public/app-ext/glass-bits.js';
 import { addFall } from '../public/app-ext/scooter-scars.js';
 import { findWheels } from '../public/app-ext/fleet-wheels.js';
 const dir = new URL('../public/', import.meta.url), read = p => fs.readFileSync(new URL(p, dir));
@@ -62,4 +62,25 @@ const pieces = m => { // middle of every piece, in the world
   c.hp = 100; run(); assert.ok(body() === was, 'whole again');
   const list = []; assert.ok(addFall(list, 1, 9, false) && !addFall(list, 1, 7, false) && addFall(list, 1, 7, true) && addFall(list, -1, 7, false)); assert.equal(list.length, 2);
 }
+// Simulate a skipped draw, ring wrap, and a new spill after leaving the area.
+{
+  const layer = createGlassBits(T, new T.Scene(), () => 0);
+  function spill(sort, count) {
+    const bits = [{ sort, x: 1, y: 1, z: 0, half: .3 }];
+    layer.spill([], [{ userData: { bits } }], { x: 0, y: 0, z: 0, h: 0 });
+    layer.update(.02);
+    assert.equal(layer.live, count);
+    const g = layer.mesh.geometry;
+    assert.deepEqual(g.drawRange, { start: 0, count: count * 12 });
+    for (const a of Object.values(g.attributes)) {
+      assert.deepEqual(a.updateRanges, [{ start: 0, count: count * 36 }]);
+    }
+  }
+  for (let n = 1; n <= 8; n++) spill(1, Math.min(CAP, n * 80));
+  layer.clear();
+  assert.equal(layer.mesh.geometry.drawRange.count, 0);
+  spill(4, 20);
+  layer.dispose();
+}
+
 console.log('[PASS] crash scars: glass and lamp pieces stay on the road, fallen scooters are scratched');

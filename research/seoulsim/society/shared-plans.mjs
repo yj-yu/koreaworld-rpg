@@ -2,14 +2,16 @@
 // Positions come only from live stop observations, never a district name or a
 // planned destination. All times are absolute game hours, including after midnight.
 import { hashStr } from '../../../public/npc/psyche.js';
-import { citizen, hasRoom, relationship, validHour } from './shared-ties.mjs';
+import { TRUST_STEP, citizen, hasRoom, relationship, validHour } from './shared-ties.mjs';
 import { REVIEW_HOURS, comparingJobs, seeksAdvice } from './shared-work.mjs';
 
 const CELL_M = 20; // minds_bridge.to_profile
-const MAX_AGE = 10 / 60; // normal observation interval is 6 min 40 s
+// Subtracting absolute game hours can round a ten-minute interval up.
+export const MAX_AGE = 10 / 60 + 1e-10; // tolerance under one microsecond
 const BUCKET = 5; // 100 m
 const NEIGHBORS = 8; // per bucket, plus bounded lookups of remembered companions
 const WEEK = 7 * 24;
+const TRUST_WEIGHT = 0.25;
 
 export const observationKeys = new Set(['stopX', 'stopZ', 'stopStart', 'stopEnd', 'stopKind', 'workSample', 'seenAt']);
 
@@ -59,6 +61,10 @@ export function atStop(m, t) {
   return available(m, t) && (!m.encounter || (t >= m.encounter.until && m.visit.start >= m.encounter.at));
 }
 
+function outranks(score, rank, other) {
+  return !other || score > other.score || (score === other.score && rank > other.rank);
+}
+
 // Each side decides separately. A rushed or reserved citizen may only
 // make time for a familiar face. These costs and preferences are estimates.
 function choose(choices, a, b, distance, minutes, t, rank, memory, circleScore, introductions) {
@@ -85,12 +91,20 @@ function choose(choices, a, b, distance, minutes, t, rank, memory, circleScore, 
     introductions.get(a)?.has(b.id);
   const familiar = !recent ? 0 : catchingUp ? 0.6 * Math.max(memory.trust, (t - memory.last) / WEEK) : 0.6;
   const score = 0.36 + 0.5 * interest + (a.psyche.lonely ? 0.15 : 0) +
-    familiar + 0.25 * (memory?.trust || 0) - 0.5 * (memory?.tension || 0) +
+    familiar + TRUST_WEIGHT * (memory?.trust || 0) - 0.5 * (memory?.tension || 0) +
     (ask ? 0.25 : 0) + (circle || 0) - distance / 100;
   if (score <= 0) return;
-  const prev = choices.get(a.id);
-  if (!prev || score > prev.score || (score === prev.score && rank > prev.rank)) {
-    choices.set(a.id, { peer: b, score, rank, talk });
+  const top = choices.get(a.id);
+  // A bond can be examined from both ends. Keep two distinct people at
+  // most, and only while this citizen might ask or recognise a question.
+  if (top?.peer !== b) {
+    const remember = a.circle || a.workChoice;
+    if (outranks(score, rank, top)) {
+      if (remember && top) top.next = null;
+      choices.set(a.id, { peer: b, score, rank, talk, ask, sameBreak: offer?.sameBreak, next: remember ? top : null });
+    } else if (remember && outranks(score, rank, top.next)) {
+      top.next = { peer: b, score, rank, talk, ask, sameBreak: offer?.sameBreak };
+    }
   }
   return offer?.via;
 }
@@ -149,6 +163,19 @@ function compare(choices, a, b, t, circleScore, introductions, discover) {
   }
 }
 
+// Only reconsider a choice that wasn't returned. A close second may be
+// the friend we wanted to ask or someone asking us after a shared break.
+// Never give up more than one good conversation's worth of trust.
+function reconsider(a, choices, t) {
+  const first = choices.get(a.id), next = first?.next;
+  if (!next?.talk || !first.talk || first.ask || first.score - next.score > TRUST_WEIGHT * TRUST_STEP + 1e-10 ||
+      choices.get(first.peer.id)?.peer === a) return;
+  const b = next.peer, reply = choices.get(b.id);
+  if (!reply?.talk || reply.peer !== a || (!next.ask && !(next.sameBreak && reply.ask))) return;
+  if (a.mood < -0.2 || b.mood < -0.2 || !relationship(a, b.id, t)?.friend || !relationship(b, a.id, t)?.friend) return;
+  choices.set(a.id, next);
+}
+
 export function sharedPairs(citizens, t, limit, circleScore, dialogue = true) {
   if (!validHour(t) || limit <= 0) return [];
   const active = citizens.filter(m => (m.consideredAt == null || m.consideredAt < t) &&
@@ -184,6 +211,9 @@ export function sharedPairs(citizens, t, limit, circleScore, dialogue = true) {
     }
   }
 
+  if (dialogue && circleScore && active.length >= 3) {
+    for (const a of active) if (a.circle || a.workChoice) reconsider(a, choices, t);
+  }
   const pairs = [];
   for (const a of active) {
     const b = choices.get(a.id)?.peer;

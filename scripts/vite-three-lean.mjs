@@ -41,6 +41,21 @@ function scaleDots(code) {
   if (code.split(DOT_AT).length !== 2) throw new Error('vite-three-lean: refreshMaterialUniforms call changed, recheck the point sizes');
   return code.replace(DOT_AT, DOT_AT.replace('_pixelRatio, ', '_pixelRatio * ( _currentRenderTarget !== null && _this.viewScale || 1 ), '));
 }
+// One buffer with the camera, fog and lights for all lit shaders (src/frame-block.js). Three marks a new picture where it turns the lights
+// into the view of the camera, and its own setValue calls do nothing for a name that is no longer a uniform of the shader.
+const TEXT_AT = '\tconst vertexGlsl = versionString + prefixVertex + vertexShader;\n\tconst fragmentGlsl = versionString + prefixFragment + fragmentShader;\n';
+export const shareFrameText = code => once(code, TEXT_AT, TEXT_AT.replaceAll('\tconst ', '\tlet ') +
+  '\tconst inFrame = parameters.isRawShaderMaterial !== true && parameters.shaderID && renderer.frameBlock?.share( vertexGlsl, fragmentGlsl, parameters ) || undefined;\n' +
+  '\tif ( inFrame !== undefined ) { vertexGlsl = inFrame.vertex; fragmentGlsl = inFrame.fragment; }\n\tthis.frameLayout = inFrame?.layout;\n', 'WebGLProgram text');
+// The card also lists what lies in a buffer, and gl_DrawID, as uniforms. They have no place of their own, and three would compare and send them for nothing.
+const LISTED_AT = '\t\t\tparseUniform( info, addr, this );\n';
+export const listOwn = code => once(code, LISTED_AT, LISTED_AT.replace('parse', 'if ( addr !== null ) parse'), 'WebGLUniforms list');
+const EYES_AT = '\t\t\tcurrentRenderState.setupLightsView( camera );\n', DATA_AT = '\t\t\t// Pre-allocate texture units for shadow samplers before setting data textures\n';
+export function shareFrame(code) {
+  if (code.split(EYES_AT).length !== 3) throw new Error('vite-three-lean: setupLightsView calls changed, recheck the frame block');
+  return once(code.replaceAll(EYES_AT, EYES_AT + '\t\t\t_this.frameBlock?.next();\n'), DATA_AT,
+    '\t\t\tif ( program.frameLayout !== undefined ) _this.frameBlock.use( program.frameLayout, camera, lights.state, _this.toneMappingExposure, fog, materials );\n\n' + DATA_AT, 'setProgram');
+}
 function skipHidden(code) {
   if (code.split(VIEW_AT).length !== 2) throw new Error('vite-three-lean: projectObject changed, recheck the hidden mesh skip');
   return code.replace(VIEW_AT, VIEW_NEW);
@@ -458,17 +473,17 @@ export function threeLeanPlugin() {
       let rooms = false;
       const obj3d = /three[\\/]src[\\/]core[\\/]Object3D\.js$/.test(id);
       if (obj3d) code = skipStillMatrices(code);
-      if (/three[\\/]src[\\/]renderers[\\/]WebGLRenderer\.js$/.test(id)) return { code: scaleDots(skipHidden(skipEmptyDraws(stubRenderer(code)))), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]WebGLRenderer\.js$/.test(id)) return { code: shareFrame(scaleDots(skipHidden(skipEmptyDraws(stubRenderer(code))))), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLAttributes\.js$/.test(id)) return { code: tightAttributes(instanceAttributes(noteShapes(code))), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLGeometries\.js$/.test(id)) return { code: tightGeometries(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLBindingStates\.js$/.test(id)) return { code: tightBindings(code), map: null };
-      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniforms\.js$/.test(id)) return { code: uniformRows(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniforms\.js$/.test(id)) return { code: uniformRows(listOwn(code)), map: null };
       const holder = /three[\\/]src[\\/]core[\\/](BufferAttribute|InterleavedBuffer)\.js$/.exec(id);
       if (holder) code = restingArray(code, holder[1]);
       const plain = /three[\\/]src[\\/](?:core|math)[\\/](Box3|BufferAttribute|BufferGeometry)\.js$/.exec(id);
       if (plain) code = plainRows(code, plain[1]);
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLShadowMap\.js$/.test(id)) return { code: slimShadow(code), map: null };
-      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLProgram\.js$/.test(id)) return { code: askShelf(dropShaderText(code)), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLProgram\.js$/.test(id)) return { code: askShelf(dropShaderText(shareFrameText(code))), map: null };
       if (/three[\\/]src[\\/]objects[\\/]InstancedMesh\.js$/.test(id)) { code = lazyRooms(code); rooms = true; }
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLObjects\.js$/.test(id)) return { code: instanceObjects(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLTextures\.js$/.test(id)) return { code: noteUploads(code), map: null };

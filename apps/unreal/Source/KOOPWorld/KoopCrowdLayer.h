@@ -108,9 +108,11 @@ struct FWalker
 struct FView
 {
     Collection Data,WithFaces;
-    FHandsets Handsets,Flyers,Skewers,Umbrellas;
+    FHandsets Handsets,Flyers,Skewers,Umbrellas,Cups,Iced;
     FHandsets& Props(const KoopSocial::Gesture& Action)
     {
+        if (Action.IsCup()) return Cups;
+        if (Action.IsIced()) return Iced;
         return Action.IsUmbrella() ? Umbrellas : Action.IsSkewer() ? Skewers : Action.IsFlyer() ? Flyers : Handsets;
     }
     TMap<uint32,FWalker> People;
@@ -128,6 +130,8 @@ struct FView
         Flyers.Clear();
         Skewers.Clear();
         Umbrellas.Clear();
+        Cups.Clear();
+        Iced.Clear();
         ActiveSlots=0;
         People.Empty();
         Data=Collection{};
@@ -158,6 +162,8 @@ struct FView
         Flyers.Attach(Folder,Session,KoopSocial::PropKind::Flyer);
         Skewers.Attach(Folder,Session,KoopSocial::PropKind::Skewer);
         Umbrellas.Attach(Folder,Session,KoopSocial::PropKind::Umbrella);
+        Cups.Attach(Folder,Session,KoopSocial::PropKind::Cup);
+        Iced.Attach(Folder,Session,KoopSocial::PropKind::Iced);
         const FString Motion=FPaths::Combine(Folder,TEXT("Motion.kgm"));
         const int64 MotionBytes=IFileManager::Get().FileSize(*Motion);
         if (MotionBytes>=16 && MotionBytes<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Motion))
@@ -171,8 +177,10 @@ struct FView
         Handsets.Begin();
         Flyers.Begin();
         Skewers.Begin();
+        Cups.Begin();
+        Iced.Begin();
         Umbrellas.Begin();
-        if (!Ready) { Handsets.End(); Flyers.End(); Skewers.End(); Umbrellas.End(); return; }
+        if (!Ready) { Handsets.End(); Flyers.End(); Skewers.End(); Umbrellas.End(); Cups.End(); Iced.End(); return; }
         const auto& Packet=Layers.Base;
         const auto& F=Packet.State;
         const int32 Limit=FMath::Clamp(NearCount.GetValueOnGameThread(),0,512);
@@ -240,8 +248,11 @@ struct FView
                     if (Fittings[Fit->Slot].Apply(Owner,Paths[Fit->Slot],Guest,&Look))
                     {
                         if (Action && Action->Device && Fittings[Fit->Slot].Worn->Hands.Supports(Action))
-                            Props(*Action).Draw(Owner,Action->Prop(true),
-                                FTransform(FRotator(0,A.Yaw,0),FVector(A.At.X,A.At.Y,A.At.Z)),Action->Canopy);
+                        {
+                            const FTransform At(FRotator(0,A.Yaw,0),FVector(A.At.X,A.At.Y,A.At.Z));
+                            Props(*Action).Draw(Owner,Action->Prop(true),At,Action->Canopy);
+                            if (Action->WithPhone()) Handsets.Draw(Owner,Action->Prop(true,true),At,Action->Canopy);
+                        }
                         Shown.Add(C.Motion.Index);
                         continue;
                     }
@@ -252,10 +263,14 @@ struct FView
             {
                 if (Action && Action->Device)
                 {
-                    const auto P=Action->Prop(false).OnCrowd(C.Model->Waist,C.Model->HeadZ,
-                        Expression(C.Look,C.Id,Action).Bend,C.Look.Width,A.Scale);
-                    Props(*Action).Draw(Owner,P,FTransform(FRotator(A.Pitch,A.Yaw,A.Roll),
-                        FVector(A.At.X,A.At.Y,A.At.Z)),Action->Canopy);
+                    const FTransform At(FRotator(A.Pitch,A.Yaw,A.Roll),FVector(A.At.X,A.At.Y,A.At.Z));
+                    const float Bend=Expression(C.Look,C.Id,Action).Bend;
+                    const auto Grip=[&](bool Phone)
+                    {
+                        return Action->Prop(false,Phone).OnCrowd(C.Model->Waist,C.Model->HeadZ,Bend,C.Look.Width,A.Scale);
+                    };
+                    Props(*Action).Draw(Owner,Grip(false),At,Action->Canopy);
+                    if (Action->WithPhone()) Handsets.Draw(Owner,Grip(true),At,Action->Canopy);
                 }
                 Shown.Add(C.Motion.Index);
             }
@@ -264,6 +279,8 @@ struct FView
         Flyers.End();
         Skewers.End();
         Umbrellas.End();
+        Cups.End();
+        Iced.End();
         for (uint32 I=0;I<KoopLayers::CloseupLimit;++I)
             if ((ActiveSlots&~Used)&(1u<<I)) Fittings[I].Clear();
         ActiveSlots=Used;

@@ -11,7 +11,7 @@ export const districts = [
   ["부산 기장군",43,new URL('../../data/township-arrivals/43.json',import.meta.url),[198912,255398]],
   ["대구 달성군",51,new URL('../../data/township-arrivals/51.json',import.meta.url),[134858,195787]],
   ["인천 강화군",62,new URL('../../data/township-arrivals/62.json',import.meta.url),[-46194,-16251]],
-  ["인천 옹진군",63,new URL('../../data/township-arrivals/63.json',import.meta.url),[-39634,35626]],
+  ["인천 옹진군",63,new URL('../../data/township-arrivals/63.json',import.meta.url),[-40750,34961]],
   ["울산 울주군",73,new URL('../../data/township-arrivals/73.json',import.meta.url),[192205,226930]],
   ["세종시",74,new URL('../../data/township-arrivals/74.json',import.meta.url),[25859,108124]],
   ["경기 평택시",89,new URL('../../data/township-arrivals/89.json',import.meta.url),[-3140,62848]],

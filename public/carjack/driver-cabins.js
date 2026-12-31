@@ -239,6 +239,7 @@ export function createCabin(T, D, id, sp, seat) {
   if (S.count) grp.add(mesh(S.geometry(T), side.mat, 'cabin-screens'));
   let wait = 0, tone = -1;
   function step({ car, steer = 0, siren = false, fare = 0, hour = 12, night = 0, dt = .016 }) {
+    globalThis.__game?.weather?.winter?.glass(grp,d,sp,dt,car.speed||0);
     if (wheel) wheel.rotation.set(-d.lean, 0, steer * 3.2);
     const kmh = round((car.speed || 0) * 3.6), ev = !!car.ev, level = max(0, min(1, ev ? car.batt / car.cap : car.fuel / car.tank)), h = ((hour % 24) + 24) % 24;
     const r = { kmh, ev, level: Number.isFinite(level) ? level : 1, rpm: revs(kmh, d.lean > .6 ? 3 : 6), air: .78, siren, fare, clock: String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') };

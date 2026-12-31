@@ -848,6 +848,14 @@ In Kaesong or Chongjin, look up at the sunny side of an apartment block with fiv
 
 Some low houses have [tall flues and TV aerials](NORTH_PHOTOS.md#stovepipes). Look up through the rectangular opening under a flue cap to see the sky.
 
+사리원시 지도 핀에서 동쪽 7m, 남쪽 26m쯤에 [용마루 끝을 올린 집](NORTH_PHOTOS.md#pale-hips)이 있다. 흰 선이 네 모서리까지 이어진다.
+
+A house about 7 m east and 26 m south of the Sariwon pin has [a white ridge with raised ends](NORTH_PHOTOS.md#pale-hips). Four pale seams run down to the corners.
+
+안주시 지도 핀에서 동쪽 10m, 남쪽 25m쯤에 있는 낮은 집 옆에 [높이가 다른 옹기 두 개](NORTH_PHOTOS.md#earthen-jars)가 보인다. 한쪽은 짚으로 덮었다.
+
+Look along the end wall of the low house about 10 m east and 25 m south of the Anju pin. One of the [two storage jars](NORTH_PHOTOS.md#earthen-jars) has a straw cover.
+
 북한 건물을 그리는 모듈은 해당 구역의 건물을 처음 그릴 때 불러온다. 한 지붕의 용마루와 처마 높이는 근경과 중경에서 같다. 마당이 파인 집은 실제 외곽선을 따라 지붕을 나눈다. 경사진 지붕은 충돌면도 경사를 적용한다. 지표 고도는 기본 40 m 격자에 맞췄고 주요 지역에는 더 조밀한 격자를 쓴다. 난간, 처마, 돌계단, 교량 부재와 야간 조명은 추정이다.
 
 The building module loads with the first KP building job. Ridge and eave heights match across near and middle distance. Roof planes follow re-entrant corners around courtyards. The collision surface follows the roof slope. Elevation uses a 40 m base grid and a finer grid in selected areas. Railings, eaves, stone steps, bridge members and lighting are estimates.
@@ -1153,6 +1161,12 @@ The beds are bare in winter. Vegetables appear in spring and sunflowers follow i
 
 Face the **Haechilbo homestay village** sign and take the lane to the left. The benches with the drinks flasks overlook the court. In the game two teams of four play from 9 am to 5 pm outside winter, weather permitting. The system setting for reduced motion holds the players and ball still.
 
+### 태천읍 중심거리 / Taechon Avenue
+
+**태천읍 중심거리**를 검색하면 평안북도 태천읍 보도에서 출발한다. 피복상점 진렬창에는 꽃무늬 치마와 저고리 두 벌을 걸었다. 철책이 끊긴 곳으로 길을 건너면 자전거수리와 남새 간판이 보인다. 봄에는 잎이 나기 전의 가지와 분홍 꽃통이 함께 보이고 가을에는 가로수가 노랗게 변한다. 밤에는 둥근 가로등과 점포 간판에 불이 들어온다.
+
+Search for **Taechon Avenue**. Eight shop steps meet two footpaths, each with its own slope. The shop windows are exterior displays. The lettering, trades, facade details and planting are [estimates from photographs](NORTH_PHOTOS.md#taechon-avenue). They add no transactions, residents or jobs to the southern simulation.
+
 ### 고원읍 고원상점거리 (위치 추정) / Kowon shop street (approximate location)
 
 **고원읍 고원상점거리**에서 길가의 흰 밑동을 따라가면 옥색 벽에 팔각 창이 다섯 개 난 상점이 보인다. 양쪽으로 경사로가 있는 계단을 오르면 금색 글씨로 쓴 고원상점 간판이 있다. 서쪽 기둥 아래에는 국수집과 리발소가 있고 역 쪽으로 걸으면 새 장식을 올린 매대가 나온다.
@@ -1294,6 +1308,32 @@ On dry days from 8 am to 6 pm a vendor serves shaved ice, switching to tea for w
 Search for **Phungdok-ri Homes, Sunchon (approximate location)**. From the bicycle, walk up the steps through an open gate or take the side road uphill to the three-storey blocks. Gaps between the water channels lead into four fields across the main road. The village and the main road appear on the map. House counts, architecture, yards and crops are estimates.
 
 On dry days outside winter, look for washing on the balconies from 8 am to 5 pm. In autumn corn dries there too. At dusk individual windows light up at different times. [Map and photographs](NORTH_PHOTOS.md#phungdok-homes)
+
+### 삼지연 베개봉스키장 / Pegaebong Ski Centre, Samjiyon
+
+**삼지연 베개봉스키장**을 검색하면 스키종합편의와 매표소 사이의 길에 선다. 빨간 지붕을 따라가면 스키를 세워 둔 현관과 삭도승강장이 나온다. 위아래 승강장의 계단과 건물 네 곳의 현관까지 걸어서 오를 수 있다. 리프트는 구경만 할 수 있다.
+
+게임 시각 오전 8시부터 오후 5시 전까지 눈이 쌓인 겨울에는 두 사람이 앉는 의자가 움직인다. 비나 폭풍이 오면 멈춘다. 하늘의 시각을 고정하면 가로등이 그에 맞춰 바뀐다. 운행과 승강장 시계는 계속 게임 시각을 따른다. 운행 시간과 건물 안팎의 용도는 추정이다. [지도와 사진](NORTH_PHOTOS.md#pegaebong-ski)
+
+Search for **Pegaebong Ski Centre, Samjiyon** to start on the path between the service building and the ticket office. Follow the red roofs to the ski racks and the lift. Walk up the four entrance stairs and both platforms to watch the chairs. Players cannot ride them.
+
+The double chairlift runs from 8 am until 5 pm on the game clock in snowy winter conditions. Rain and storms stop it. A fixed sky changes the lamps while the station clock and service keep simulation time. The schedule and uses of the buildings are estimates. [Maps and photographs](NORTH_PHOTOS.md#pegaebong-ski)
+
+#### 정상 산장과 활강 / Upper lodges and downhill skiing
+
+산 위 승강장에서 초록색 박공지붕을 찾으면 하얀 처마 아래 지붕창이 보인다. 반대편 능선의 작은 집들 사이로 돌아가면 두 번째 층계가 옆집 담을 피해 꺾인다. 겨울에는 삭도 옆의 두 길로 스키를 타고 내려오는 사람들을 볼 수 있다. 동작 줄이기를 켜면 그 자리에서 멈춘다. 플레이어의 이동 방식과 주민 통계에는 변화가 없다.
+
+From the upper station look for the roof light on the green gable. The steps across the saddle turn away from the neighbouring wall. Watch the downhill run beside the lift in winter. Reduced motion holds each skier in place. [사진과 추정 범위 / Photographs and estimates](NORTH_PHOTOS.md#pegaebong-upper)
+
+### 덕천 사슴골분교 (위치 추정) / Sasumgol Branch School, Tokchon (approximate location)
+
+**덕천 사슴골분교 (위치 추정)**를 검색하면 금성호 근처 개울가에 도착한다. 노란 난간 사이로 나무다리를 건너 돌계단을 오르면 운동장이다. 분교 현판 옆에는 줄을 당겨 울리는 종이 달려 있다. 철봉 반대편에는 벤치가 있고 그 뒤로 산길이 이어진다.
+
+비나 눈이 내리지 않는 봄부터 가을 사이에는 오전 8시부터 오후 4시 30분까지 학생 둘이 공을 주고받는다. 동작 줄이기를 켜면 한 명이 공을 든 자세로 멈춘다. 학교의 정확한 위치와 놀이 시간은 추정했다. [자료와 추정한 범위](NORTH_PHOTOS.md#sasumgol)
+
+Search for **Sasumgol Branch School, Tokchon (approximate location)**. Cross the timber bridge with yellow rails by Lake Kumsong and climb the six steps to the playground. Look for the bell beside the school sign, then take the footpath behind the bench opposite the climbing bars.
+
+Two pupils play catch from 8 am to 4.30 pm in dry weather from spring through autumn. With reduced motion, one stands holding the ball. The site and hours are estimates. [Sources and estimates](NORTH_PHOTOS.md#sasumgol)
 
 ### 라진 어촌길 / Rajin Fishing Village Lane
 

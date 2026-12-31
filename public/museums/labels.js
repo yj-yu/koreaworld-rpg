@@ -42,19 +42,25 @@ function paint(m, P) {
 
 /** -> mesh with everything written in the halls */
 export function createLabels(THREE, m, P) {
-  const { canvas, cell } = paint(m, P), pos = [], uv = [], col = [], idx = [];
+  return atlas(THREE, paint(m, P), put => {
+    P.panels.forEach((p, i) => put(i, p.x, .92, p.z, 1.9, 1.43, p.yaw, 0, .85));
+    put(m.halls.length, P.board.x, .8, P.board.z, 2.5, 1.88, P.board.yaw, 0, 1);
+    P.shows.forEach((s, i) => { // on the front of the case, or on a small stand before an open plinth
+      const f = Math.cos(s.yaw), id = m.halls.length + 1 + i;
+      if (s.st.open) put(id, s.x + f * (s.w / 2 - .1), .72, s.z + f * (s.d / 2 + .42), .44, .22, s.yaw, .7, .8);
+      else put(id, s.x, s.st.base - .27, s.z + f * (s.d / 2 + .004), Math.min(.44, s.w - .06), Math.min(.22, (s.w - .06) / 2), s.yaw, 0, .8);
+    });
+  });
+}
+
+export function atlas(THREE, { canvas, cell }, draw) {
+  const pos = [], uv = [], col = [], idx = [];
   const put = (id, x, y, z, w, h, yaw, tilt, bright) => {
     const [u0, v0, u1, v1] = cell[id], c = Math.cos(yaw), s = Math.sin(yaw), n = pos.length / 3;
     for (const [a, b, u, v] of [[-1, 0, u0, v0], [1, 0, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]]) { const q = a * w / 2, k = -b * h * Math.sin(tilt); pos.push(x + c * q + s * k, y + b * h * Math.cos(tilt), z - s * q + c * k); uv.push(u, v); col.push(bright, bright, bright); }
     idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
   };
-  P.panels.forEach((p, i) => put(i, p.x, .92, p.z, 1.9, 1.43, p.yaw, 0, .85));
-  put(m.halls.length, P.board.x, .8, P.board.z, 2.5, 1.88, P.board.yaw, 0, 1);
-  P.shows.forEach((s, i) => { // on the front of the case, or on a small stand before an open plinth
-    const f = Math.cos(s.yaw), id = m.halls.length + 1 + i;
-    if (s.st.open) put(id, s.x + f * (s.w / 2 - .1), .72, s.z + f * (s.d / 2 + .42), .44, .22, s.yaw, .7, .8);
-    else put(id, s.x, s.st.base - .27, s.z + f * (s.d / 2 + .004), Math.min(.44, s.w - .06), Math.min(.22, (s.w - .06) / 2), s.yaw, 0, .8);
-  });
+  draw(put);
   const geo = new THREE.BufferGeometry(), A = THREE.BufferAttribute, map = new THREE.CanvasTexture(canvas);
   geo.setAttribute('position', new A(new Float32Array(pos), 3)); geo.setAttribute('uv', new A(new Float32Array(uv), 2)); geo.setAttribute('color', new A(new Float32Array(col), 3)); geo.setIndex(idx);
   geo.computeBoundingSphere();

@@ -118,6 +118,16 @@ try {
     assert.fail('both directions of Yeongdong-daero must spawn inside the ring');
   }
   checkCarriageways();
+  // Over 1.6 km of road on the Yeouido approach. A coach started
+  // 4 m from us despite its road midpoint passing the spawn filter.
+  for (const d of [-4,0,4]) {
+    const px = -4990 + d, pz = 5520;
+    arrive(px,pz);
+    const coaches = traffic.agents.filter(a => a.active && a.hw);
+    assert.ok(coaches.length, 'express traffic near Yeouido');
+    for (const {motion:m} of coaches) assert.ok(Math.abs(m[5]) >= 3.5 ||
+      Math.abs(m[4]-px) >= 10 || Math.abs(m[6]-pz) >= 10, 'coach spawned on the player');
+  }
   arrive(4377,7606);
   for (const name of ['왕십리','서울대입구','광화문','고속터미널','여의도','잠실']) {
     const p = manifest.places.find(v=>v.kind==='station' && v.name===name);

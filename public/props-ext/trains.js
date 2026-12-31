@@ -14,6 +14,7 @@
 //   시각표(timetable/service.js): 게임 시계가 있으면 여객 열차는 코레일 시각표의 실제 열차가 온다. 종류, 방향, 달리는 선로, 서는 역, 서는 시간이 그 열차의 것이다.
 //     위의 비율과 간격은 화물, 동해선 광역전철, 그리고 시각표나 선로 자료가 없는 곳에만 쓴다.
 import { KTX_CORRIDORS, RAIL_STATIONS } from './rail-corridors.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { createCrossings } from './level-crossings.js';
 import { lifeWeekday, lunarLate } from '../lib/kr-holidays.js';
 import { carData, carMaterial } from './train-models.js';
@@ -453,6 +454,7 @@ export function createTrains({ THREE, scene, service = null }) {
       if (trains.length < 3 && now >= nextT && runs.length) { const dn = dayNow(), R = runs.reduce((t, r) => t + (r.L >= 600 ? rateNow(r, dn) : 0), 0) || 1e-3; nextT = now + (spawn() !== false ? (0.5 + H(nSp, 3)) / R : 5); }
     }
     uNight.value = Math.max({ night: 1, sunset: .5 }[globalThis.__game?.env?.tod] || 0, globalThis.__game?.env?.dark || 0);
+    let kindsChanged = false;
     let n = 0; const detail = fineGraphics() ? FINE_M ** 2 : 0, low = globalThis.__game?.mobile?.lowSpecActive, reach = (low ? NEAR_LOW_M : NEAR_M) ** 2, reach2 = (low ? LITE_LOW_M : LITE_M) ** 2;
     for (const m of near.values()) if (m) m.count = 0;
     for (const t of trains) {
@@ -479,16 +481,21 @@ export function createTrains({ THREE, scene, service = null }) {
         const cl = c.col || [1, 1, 1], d2 = (cp[0] - px) ** 2 + (cp[2] - pz) ** 2, q = (d2 < detail ? fine(c.near + ':fine') : null) || (d2 < reach ? fine(c.near) : null) || (d2 < reach2 ? fine(c.near + ':lite') : null);
         // 정밀 모델로 그리는 차는 먼 모델에서 접는다(종류 -1). 자리는 mesh에도 그대로 둔다
         if (q) { q.setMatrixAt(q.count, M); q.instanceColor.array.set(cl, q.count * 3); q.count++; }
-        kindA.array[n] = q ? -1 : c.part; mesh.instanceColor.array.set(cl, n * 3); n++;
+        const kind = q ? -1 : c.part;
+        if (kindA.array[n] !== kind) { kindA.array[n] = kind; kindsChanged = true; }
+        mesh.instanceColor.array.set(cl, n * 3); n++;
       }
     }
     if(local){
       local.tick(dt,px,pz);
       CX.update(dt,trains.length?trains.concat(local.trains):local.trains,allRuns);
     }else CX.update(dt, trains, runs);
-    for (const m of near.values()) if (m) { m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); } }
+    for (const m of near.values()) if (m) { m.visible = m.count > 0; if (m.visible) { uploadTransforms(m, m.count); m.computeBoundingSphere(); } }
     mesh.count = n; stats.active = trains.length; stats.cars = n;
-    mesh.instanceMatrix.needsUpdate = true; kindA.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+    if (n) uploadTransforms(mesh, n);
+    // Unlike transforms, unchanged kinds can reappear after a shorter train.
+    // Send all 36 tags on change so even the unused tail stays in sync.
+    if (kindsChanged) kindA.needsUpdate = true;
   };
   const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length || local?.runs.length) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && !dead && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop); };

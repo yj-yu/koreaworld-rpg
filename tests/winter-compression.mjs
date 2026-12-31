@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {compression} from '../public/winter/compression.js';
+const p=new T.Vector3(), scene=new T.Scene(), st={pos:p,mode:'walk',onGround:true}, g={st,weather:{liveData:{tempC:-4}},streamer:{collider:{kindAt:()=>1}},surfaceAt:()=>0};
+const ctx={p,scene,T,g,time:0,cover:1,burial:0,fall:1,at:()=>({snow:1,ice:true})};
+const a=compression(ctx);
+for(let i=0;i<7;i++)a.contact(0,0,0,0,1,1,.32);
+const s={snow:1,wet:0};a.sample(s,0,0,0);assert.equal(s.snow,0);
+a.update(.25);assert.equal(scene.children[0].count,1);
+ctx.burial=100;a.update(.25);assert.equal(scene.children[0].count,0);
+a.dispose();assert.equal(scene.children.length,0);
+console.log('PASS winter-compression');

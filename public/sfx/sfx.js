@@ -215,7 +215,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       const n = stepsBetween(lastPhase, st.walkPhase);
       if (n) {
         // 발밑 소리: 실내, 눈, 풀,흙, 젖은 길. 그 외(콘크리트,아스팔트)는 걷기와 뛰기 표본이 따로 있다
-        const h = g.heightAt?.(P.x, P.z), surf = groundSurface({ indoor, cover: g.coverAt?.(P.x, P.z) ?? 0, ground: !(P.y > (h ?? P.y) + .6), snow: W?.snowCover || 0, wet: W?.wetCover || 0 });
+        const local=W?.winter?.at(P.x,P.y,P.z), h = g.heightAt?.(P.x, P.z), surf = groundSurface({ indoor, cover: g.coverAt?.(P.x, P.z) ?? 0, ground: !(P.y > (h ?? P.y) + .6), snow: local?.snow ?? W?.snowCover ?? 0, wet: local?.wet ?? W?.wetCover ?? 0 });
         const name = surf ? 'step_' + surf : run ? 'step_run' : 'step_walk', rate = surf && run ? 1.12 : 1;
         for (let k = n; k > 0; k--) shot(name, run ? .5 : .32, (o, t) => synthStep(o, t, run), rate);
       }
@@ -331,7 +331,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       if (mix.avas > 0) { const L = loop('ev_avas', synthAvas); ramp(L.g.gain, mix.avas * .16, .15); setRate(L, mix.rate); } else quiet('ev_avas');
       ramp(loop('road', synthRain).g.gain, mix.road * .18, .3);
       // 타이어: 마른 포장에서는 끼익, 젖은 길에서는 작게, 눈과 흙에서는 울지 않고 바닥 긁는 소리만 커진다
-      const slide = Math.max(Math.abs(car.slip ?? car.drift ?? 0), 0), wet = Math.max(W?.wet || 0, W?.wetCover || 0) > .3, loose = (W?.snowCover || 0) > .35 || (E?.ground || 0) > .5;
+      const under=car.pos && W?.winter?.at(car.pos.x,car.pos.y,car.pos.z), slide = Math.max(Math.abs(car.slip ?? car.drift ?? 0), 0), wet = (under?.wet ?? Math.max(W?.wet || 0, W?.wetCover || 0)) > .3, loose = (under?.snow ?? W?.snowCover ?? 0) > .35 || (E?.ground || 0) > .5;
       const squeal = E ? Math.max(Math.abs(v) > 4 ? E.slide * E.slide * .8 : 0, E.spin * .9, E.abs && Math.abs(v) > 5 ? .3 : 0) : Math.abs(v) > 6 && slide > .12 ? Math.min(1, (slide - .12) * 3) : 0;
       const skid = loose ? 0 : squeal * (wet ? .3 : 1);
       if (skid > .03) { const L = loop('skid', synthSkid); ramp(L.g.gain, skid * .3, .06); setRate(L, .82 + Math.min(.3, Math.abs(v) / 90)); } else quiet('skid');

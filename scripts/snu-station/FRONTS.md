@@ -50,8 +50,8 @@ One line a wall: `{"at":[x,z],"face":degrees,"bays":[front or null, ...],"note":
 - `c` colour of the wall, `trim` of posts and window bars, `hc` of the canopy, `tc` of the band behind the sign, `lc` of lanterns, `pc` of planters, `bc` of banners, as `#rrggbb`.
 - `wall`, `top` (band behind the sign, `null` = the game's board): paint, wood, planks, brick, tile, corrugated, steel, stucco, stone.
 - `win`: grid, big, fold, lowfold, slats, showcase, sash, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
-- `hood`: shingle, metal, cloth, stripes, flat, none. `deep`: 0.4 to 1.5 m.
-- `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub, stools, chairs, basins, gas, briquettes, drum. What does not fit beside the door or would stand on the carriageway is left out by itself.
+- `hood`: shingle, metal, cloth, stripes, flat, tarp, continuous, inset, none. Use continuous for cloth meeting the next bay and inset for separate shades between stone piers. `deep`: 0.4 to 1.5 m.
+- `out`: bench, pots, planter, hedge, board, banner, crates, step, terrace, deck, menu, tub, stools, chairs, basins, gas, briquettes, drum. A hedge fills the window width. A terrace uses two shallow treads with a runner (`c2`) on wide pavements with a moderate cross slope. Raised entrances extend over the automatic landing. What does not fit beside the door or would stand on the carriageway is left out by itself.
 - `lamp`: goose, bulbs, lanterns, globes, strip, or null.
 
 The street follows the same shutters as the rooms. Closed shops switch off lamps and put away their standing signs, loose stock and entrance curtains. Fixed frames and steps stay put. A room marked as open around the clock keeps its display.

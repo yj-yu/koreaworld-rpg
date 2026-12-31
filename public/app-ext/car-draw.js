@@ -203,7 +203,11 @@ export function createCarDraw({ THREE, scene, renderer }) {
       }
     }
     p.rows.clearUpdateRanges?.();
-    if (p.rows.addUpdateRange) for (let y = 0; y * WIDE < n; y++) p.rows.addUpdateRange(y * p.line, p.line);
+    // gl_DrawID only addresses the first n cars. Keep one upload per
+    // texture row, stopping after the last car even on a short row.
+    if (p.rows.addUpdateRange) for (let y = 0; y * WIDE < n; y++) {
+      p.rows.addUpdateRange(y * p.line, Math.min(WIDE, n - y * WIDE) * SPAN * 4);
+    }
     p.rows.needsUpdate = true;
   }
   // Metres round a car that count as car: wheels, lamps and lean belong to its shader.

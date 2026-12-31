@@ -459,26 +459,67 @@ try {
     pilot.update(1 / 60);
     assert.equal(pilot.AP.why?.[3], walker);
     assert.ok(pilot.AP.aD < 0, '차도 위 보행자 앞에서 감속');
-    for (const hz of [30, 60]) for (const merge of [true, false]) {
+    // A stationary vehicle ahead was being counted in the queue behind
+    // the car. Let the car back out, still respecting the rear bumper,
+    // approaching traffic and a person walking into the same space.
+    for (const rear of ['clear', 'car', 'moving', 'walker']) {
+      const car = { id: 'sedan_c', pos: new THREE.Vector3(105, 0, 5.25), yaw: -Math.PI / 2, speed: 0, steer: 0 };
+      const stopped = (x, speed = 0) => ({ kind: 0, x, y: 0, z: 5.25,
+        ref: { kind: 'suv_mid', lane: 3, edge: straight, lo: 5.25, len: suv.length, wid: suv.width,
+          motion: [x, speed, 0, 0, x, 0, 5.25, 1, 0] } });
+      const front = stopped(110.2);
+      const obstacle = rear === 'walker' ? { ...walker, x: 100 } :
+        rear === 'moving' ? stopped(91, 6) : rear === 'car' ? stopped(99.9) : null;
+      const backed = createAutopilot({ ...X, st: { mode: 'drive', car }, edges: [straight], nodes: [], tb: () => null,
+        edgesNear: (x, z, add) => add(0), laneOff: (e, l) => 3.5 * (l - 1.5),
+        road: () => true, hit: () => false, obs(x, z, r, add) { add(front); if (obstacle) add(obstacle); } });
+      assert.ok(backed.set(true, 390, 0));
+      backed.AP.rv = { x: car.pos.x, z: car.pos.z, t: 0 };
+      backed.update(1 / 30);
+      assert.equal(car.ai.a < 0, rear === 'clear', '후진 경로 확인 ' + rear);
+    }
+    // A slow SUV at the start of the next link is still moving sideways.
+    // Compare the same separation with the driver steering away from us.
+    for (const lv of [1, -1, 0]) {
+      const edges = [0,1,2].map(id => Object.assign(X.mkEdge(1, 14, [140*id, 0, 140*(id+1), 0]),
+        { id, u: id, v: id+1, ow: 1 }));
+      const car = { id: 'sedan_c', pos: new THREE.Vector3(132, 0, 5.25), yaw: -Math.PI / 2, speed: 10, steer: 0 };
+      const ref = { kind: 'suv_mid', lane: 2, len: suv.length, wid: suv.width, edge: edges[1], lo: 2.55, lv,
+        motion: [3, 3, 0, 0, 143, 0, 2.55, 1, 0] };
+      const other = { kind: 0, x: 143, y: 0, z: 2.55, ref };
+      const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, edges, nodes: [], tb: () => null,
+        edgesNear: (x, z, add) => edges.forEach(e => add(e.id)), laneOff: (e, l) => 3.5 * (l - 1.5),
+        road: () => true, hit: () => false, obs(x, z, r, add) { add(other); } });
+      assert.ok(pilot.set(true, 390, 0));
+      pilot.update(1 / 30);
+      assert.equal(pilot.AP.why?.[3] === other, lv > 0, '다가오는 옆 차로 차량만 미리 감속');
+      if (lv > 0) assert.ok(pilot.AP.aD < 0 && pilot.AP.aD >= -3.5, '접근 예상에 따른 완만한 감속');
+    }
+    // The continuing car also needs space when a longer bus loses its lane.
+    for (const hz of [30, 60]) for (const merge of [true, false]) for (const bus of [true, false]) {
+      const leader = bus ? { length: 11, width: 2.5 } : suv;
       const edges = [0, 1, 2].map(id => Object.assign(X.mkEdge(1, merge && id ? 10.5 : 14, [140 * id, 0, 140 * (id + 1), 0]),
         { id, u: id, v: id + 1, ow: 1 }));
-      const car = { id: 'sedan_c', pos: new THREE.Vector3(105, 0, 5.25), yaw: -Math.PI / 2, speed: 13, steer: 0 };
-      const motion = new Float64Array(14), ref = { kind: 'suv_mid', lane: 2, len: suv.length, wid: suv.width, motion, nx: edges[1] };
+      const car = { id: 'sedan_c', pos: new THREE.Vector3(105, 0, bus ? 1.75 : 5.25), yaw: -Math.PI / 2, speed: 13, steer: 0 };
+      const motion = new Float64Array(14), ref = { kind: bus ? 'blueBus' : 'suv_mid', isBus: bus,
+        lane: bus ? 3 : 2, len: leader.length, wid: leader.width, motion, nx: edges[1] };
       const other = { kind: 0, y: 0, ref };
       const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, edges, nodes: [], tb: () => null,
         edgesNear: (x, z, add) => edges.forEach(e => add(e.id)), laneOff: (e, l) => 3.5 * (l - (X.laneCount(e) - 1) / 2),
         road: () => true, hit: () => false, obs(x, z, r, add) { add(other); } });
-      assert.ok(pilot.set(true, 390, 0) && pilot.AP.lane === 3);
+      assert.ok(pilot.set(true, 390, 0) && pilot.AP.lane === (bus ? 2 : 3));
       for (let i = 0; i < hz * 5; i++) {
-        const x = 133 + 6 * i / hz, z = 1.75 + (merge ? Math.max(0, Math.min(1.75, (x - 140) / 4)) : 0);
+        const x = 133 + 6 * i / hz, shift = merge ? Math.max(0, Math.min(1.75, (x - 140) / 4)) : 0;
+        const z = bus ? 5.25 - shift : 1.75 + shift;
+        ref.lane = bus && !(merge && x >= 140) ? 3 : 2;
         ref.edge = edges[+(x >= 140)]; ref.lo = z; other.x = x; other.z = z;
         motion.set([x % 140, 6, 0, 0, x, 0, z, 1, 0]);
         pilot.update(1 / hz);
-        if (!i) assert.equal(pilot.AP.why?.[3]?.ref === ref, merge, '출구 차로가 같은 SUV에만 미리 양보');
+        if (!i) assert.equal(pilot.AP.why?.[3]?.ref === ref, merge, '출구 차로가 같은 옆 차량에만 미리 양보');
         assert.ok(pilot.AP.aD >= -6, '차로 합류 급제동');
         stepCar(car, spec, 1 / hz);
         assert.ok(!obbHit(x - car.pos.x, z - car.pos.z, -Math.sin(car.yaw), -Math.cos(car.yaw),
-          spec.length, spec.width, 1, 0, suv.length, suv.width), '합류 중 SUV 접촉');
+          spec.length, spec.width, 1, 0, leader.length, leader.width), '합류 중 차량 접촉 ' + ref.kind);
       }
       assert.ok(car.pos.x > 140, '합류 후 직진');
     }

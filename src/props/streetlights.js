@@ -1,5 +1,6 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
 import { offCgcLane } from '../cheonggyecheon.js';
+import { uploadPrefix } from '../instance-prefix.js';
 import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
 import { pointInPoly, tracePass, treeLamps } from '../streamer.js';
@@ -291,7 +292,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       const e = pm.elements; e[4] *= .62; e[5] *= .62; e[6] *= .62;
       alPools.setMatrixAt(n++, pm);
     }
-    alPools.count = n; alPools.instanceMatrix.needsUpdate = true; alPools.computeBoundingSphere();
+    alPools.count = n; uploadPrefix(alPools.instanceMatrix, n); alPools.computeBoundingSphere();
   };
   scene.add(poles, pools); dressRoad(scene, poles, 'lamp');
 
@@ -311,7 +312,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // requestAnimationFrame이 없으면(node 시험) 바로 끝낸다
   function rebuild(x, z, sync) {
     scrI ^= 1;
-    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt }, scratches[scrI]) };
+    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt, warmAt: coll?.warmAt ? (x, z) => coll.warmAt(x, z, 1) : null }, scratches[scrI]) };
     stepJob(sync ? Infinity : 3);
   }
   function stepJob(ms) {
@@ -351,8 +352,10 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       }
     });
     poles.count = poleCount; placedLamps = lamps; version++; pools.count = poolCount;
-    if (tees) { tees.count = teeCount; tees.visible = teeCount > 0; tees.instanceMatrix.needsUpdate = true; tees.computeBoundingSphere(); }
-    poles.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = head.needsUpdate = true;
+    if (tees) { tees.count = teeCount; tees.visible = teeCount > 0; uploadPrefix(tees.instanceMatrix, teeCount); tees.computeBoundingSphere(); }
+    uploadPrefix(poles.instanceMatrix, poleCount);
+    uploadPrefix(pools.instanceMatrix, poolCount);
+    uploadPrefix(head, poolCount);
     poles.computeBoundingSphere(); pools.computeBoundingSphere();
     bx = x; bz = z;
   }

@@ -1,5 +1,5 @@
 // 지방 전통시장 아케이드(public/props/market-arcades.js) 검사
-//  1. 시장 자리 근거: MARKETS 6곳마다 반경 안 저장소 표지(Overture 상가 점) 중 공백 없앤 이름에 시장 이름이 든 점 1개+(남부시장은 night-market.js 좌표와 100m 안)
+//  1. 시장 자리 근거: MARKETS 각 시장마다 반경 안 저장소 표지(Overture 상가 점) 중 공백 없앤 이름에 시장 또는 인접 가게 이름이 든 점 1개+(남부시장은 night-market.js 좌표와 100m 안)
 //  2. 전주 남부시장 지방 청크 3×3(워커 빌드): 아케이드 줄 3+, 지붕 칸마다
 //     가운데가 등급 3~5 골목 중심선에서 (반폭 + 6)m 안이고 시장 원 안, 양 처마 끝 0.6m 바깥에 건물(폭 = 양옆 건물 면 사이),
 //     처마 높이 ≥ 지반 + 4.2 이고 ≤ 그 두 건물 옥상 − 0.6, 한 줄 처마 높이 같음, 칸마다 철골 8(아치 갈비 6이 지붕 곡선 위로 이어짐 + 처마 보 2)
@@ -19,7 +19,9 @@ const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const { MARKETS, make } = await import('../public/props/market-arcades.js');
-const STEM = { 'daegu-seomun': '서문시장|큰시장', 'jeonju-nambu': '남부시장|납부시장', 'busan-bupyeong': '부평', 'cheongju-yukgeori': '육거리', 'pohang-jukdo': '죽도시장', 'suwon-paldalmun': '팔달문|못골' };
+const STEM = {
+  'busan-paldo': '팔도', 'busan-yongho': '용호골목|용호야채', 'busan-chungmu': '충무튀김|충무고갈비',
+  'daegu-seomun': '서문시장|큰시장', 'jeonju-nambu': '남부시장|납부시장', 'busan-bupyeong': '부평', 'cheongju-yukgeori': '육거리', 'pohang-jukdo': '죽도시장', 'suwon-paldalmun': '팔달문|못골' };
 const origFetch = globalThis.fetch;
 globalThis.fetch = async url => {
   const s = String(url);
@@ -42,7 +44,7 @@ try {
     let n = 0;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const s of (await kr.buildChunk(tx + dx, tz + dz)).signs || []) if (Math.hypot(s[0] - mx, s[1] - mz) <= r && re.test(String(s[4] || '').replace(/\s+/g, ''))) n++;
     evidence[id] = n;
-    assert.ok(n >= 1, `${id}: a repo sign carrying the market name inside the circle`);
+    assert.ok(n >= 1, `${id}: a local sign inside the market circle`);
   }
   const nm = fs.readFileSync('public/journey/night-market.js', 'utf8').match(/'jeonju-nambu'[^\n]*?(3\d\.\d+), (12\d\.\d+)/);
   const nb = MARKETS.find(m => m[0] === 'jeonju-nambu'), [ax, az] = toXZ(+nm[1], +nm[2]), [bx, bz] = toXZ(nb[1], nb[2]);

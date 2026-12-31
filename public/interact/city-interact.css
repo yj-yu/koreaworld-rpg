@@ -232,3 +232,9 @@ body.mb-touch .ci-salon-row { scrollbar-width: none; }
 body.mb-land .ci-salon { padding: 6px 10px 8px; }
 body.mb-land .ci-salon-cut { width: 64px; }
 body:has(.ci-salon) #ci-ui { display: none !important; }
+
+/* The street cleaner reuses the city dialog with full-size action targets. */
+.ci-cleaner .ci-row { min-height: 40px; }
+.ci-cleaner .ci-x { min-width: 36px; min-height: 36px; }
+body.mb-port .ci-cleaner :is(.ci-row, .ci-x),
+body.mb-land .ci-cleaner :is(.ci-row, .ci-x) { min-width: 44px; min-height: 44px; }

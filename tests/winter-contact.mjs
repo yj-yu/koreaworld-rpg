@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {winterField} from '../public/winter/field.js';
+const g={surfaceAt:()=>0,weather:{icy:true,liveData:{tempC:-8,windSpeedMs:0}},st:{mode:'walk',pos:new T.Vector3()},streamer:{snowPaths:[0,0,1,0,4,0,10,2],collider:{clearedAt:p=>p.x>20}}};
+const w=winterField(T,new T.Scene(),g);
+w.update(.1,g.st.pos,1,1);
+assert.equal(w.at(2,2,0).mu,.91);
+assert.equal(w.at(2,7,0).mu,.2);
+assert.equal(w.at(5,2,0).snow,1);
+assert.equal(w.at(21,2,0).snow,0);
+w.dispose();
+console.log('PASS winter-contact');

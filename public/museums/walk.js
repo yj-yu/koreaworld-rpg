@@ -14,8 +14,13 @@ export function walk(P, c, dt, ahead, right, camYaw, hurry) {
   const a = camYaw + PI - atan2(right, ahead), step = (hurry ? HURRY : PACE) * min(1, size) * dt, n = max(1, ceil(step / .1));
   for (let i = 0; i < n; i++) {
     const x = c.x + sin(a) * step / n, z = c.z + cos(a) * step / n;
-    if (free(P, x, c.z)) c.x = x;
-    if (free(P, c.x, z)) c.z = z;
+    if (P.move) {
+      P.move(c, x, c.z);
+      P.move(c, c.x, z);
+    } else {
+      if (free(P, x, c.z)) c.x = x;
+      if (free(P, c.x, z)) c.z = z;
+    }
   }
   let turn = a - c.yaw;
   turn -= 2 * PI * Math.round(turn / (2 * PI));
@@ -43,17 +48,25 @@ export function route(P, from, to) {
   return out;
 }
 
-const seen = (P, x, y, z) => y > .15 && y < 4.2 && z < -.3 && !P.walls.some(b => hits(b, x, z, .12)) && !P.solids.some(b => b[4] > y && hits(b, x, z, .1));
+const seen = (P, x, y, z) => P.visible ? P.visible(x, y, z) : y > .15 && y < 4.2 && z < -.3 && !P.walls.some(b => hits(b, x, z, .12)) && !P.solids.some(b => b[4] > y && hits(b, x, z, .1));
 /** look: { yaw, pitch, dist, own }. Writes eye and target -> whether the walker is seen */
 export function placeEye(P, c, look, eye, target) {
-  const cp = cos(look.pitch), dx = sin(look.yaw) * cp, dy = sin(look.pitch), dz = cos(look.yaw) * cp, y = look.own ? 1.6 : 1.5;
+  const cp = cos(look.pitch), dx = sin(look.yaw) * cp, dy = sin(look.pitch), dz = cos(look.yaw) * cp, y = (c.y || 0) + (look.own ? 1.6 : 1.5);
   eye.x = c.x; eye.y = y; eye.z = c.z; target.x = c.x; target.y = y; target.z = c.z;
   if (look.own) { target.x -= dx; target.y -= dy; target.z -= dz; c.back = 0; return false; }
+  const dist = P.examining?.(c, look.yaw) ? 0 : look.dist;
   let r = .3;
-  while (r < look.dist && seen(P, c.x + dx * r, y + dy * r, c.z + dz * r)) r += .1;
-  r = max(.35, min(look.dist, r - .1));
-  c.back = r < (c.back || r) ? r : (c.back || r) + (r - (c.back || r)) * .1;
+  while (r < dist && seen(P, c.x + dx * r, y + dy * r, c.z + dz * r)) r += .1;
+  r = dist ? max(.35, min(dist, r - .1)) : 0;
+  if (P.examining) {
+    c.back += (r - c.back) * .22;
+    if (r && c.back > r) c.back = r;
+    if (c.back < .55) {
+      target.x -= dx; target.y -= dy; target.z -= dz;
+      return false;
+    }
+  } else c.back = r < (c.back || r) ? r : (c.back || r) + (r - (c.back || r)) * .1;
   eye.x += dx * c.back; eye.y += dy * c.back; eye.z += dz * c.back;
-  target.y = y + (EYE - y) * min(1, c.back / 6);
+  target.y = y + (EYE + (c.y || 0) - y) * min(1, c.back / 6);
   return c.back > .55;
 }

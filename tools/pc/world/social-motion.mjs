@@ -77,6 +77,47 @@ function recover(o) {
     fingers:[-.1,-.9,.5],pole:[.2,1,-.3],hand:'loose'});
 }
 
+// The earpiece is about 6 cm above the centre of the phone. Aim
+// the grip below and ahead of it, with the mouthpiece by the cheek.
+// The hand follows the body scale, the phone keeps its physical size.
+function handCall(o) {
+  const {width,height,yaw,bend,pivot,scale,fitted}=o.arg;
+  const sign=o.side==='L'?1:-1,turn=sign*yaw;
+  // Turning to the phone shortens the distance from the shoulder.
+  // Bring the wrist forward to give the forearm room. In props.js
+  // the long axis is atan(.42) ahead of the fingers.
+  const tilt=.73+.8*Math.min(.7,Math.max(0,turn));
+  const a=Math.sin(tilt-.3976),b=Math.cos(tilt-.3976);
+  const ear=o.spot('ear.'+o.side);
+  const x=.085*o.scale+.011/width,z=(.06/width+.02)*Math.sin(tilt)+.014*o.scale*a;
+  const y=-(.06/height+.02)*Math.cos(tilt)-.014*o.scale*b;
+  // A crowd face turns inside the walking clip. KoopFaces then
+  // nods it a quarter turn further than the arm. A fitted head turns
+  // and nods about its own pivot after the step (KoopCloseup).
+  const pitch=fitted ? 1.25*bend : pivot ? .25*bend : 0;
+  const C=Math.cos(pitch),S=Math.sin(pitch);
+  const c=Math.cos(turn),s=Math.sin(turn),u=fitted?1:c,v=fitted?0:s;
+  const [px,py,pz]=fitted?o.joint('Head'):[0,(pivot?.[2]||0)/scale,(pivot?.[1]||0)/scale];
+  function rotate(axis,point=false) {
+    let [x,y,z]=o.along('Head',axis);
+    if (point) { x+=ear[0]-px;y+=ear[1]-py;z+=ear[2]-pz; }
+    const up=C*y-S*z,front=S*y+C*z;
+    const X=fitted?c*x+sign*s*front:x,Z=fitted?c*front-sign*s*x:front;
+    return point?[X+px,up+py,Z+pz]:[sign*X,up,Z];
+  }
+  o.hand(o.side,{point:rotate([sign*(u*x+v*z-.085*o.scale),y,u*z-v*x],true),via:'grip',hand:'phone',
+    palm:rotate([-sign*u,0,v]),fingers:rotate([-sign*a*v,b,-a*u]),pole:[.58,-1,.2]});
+}
+// Read with one hand, leaving the other free to follow the gait.
+function handRead(o) {
+  const [x,y,z]=o.joint('Head'),k=o.scale;
+  o.hand(o.side,{point:[x+(o.side==='L'?.055:-.055)*k,y-.245*k,z+.365*k],via:'grip',hand:'phone',
+    palm:[-.135,.657,-.742],fingers:[-.36,.69,.627],pole:[.35,-1,-.17]});
+}
+function handset(name,side,w,arg) {
+  return {side,w,arg,run:name==='call'?handCall:handRead};
+}
+
 function solver(bank,rig,fitted) {
   const {bones,leg,bodyY,scale,clips}=rig;
   const body=createBody(THREE,bank,{bones,leg,bodyY,seed:rig.seed,age:rig.age});
@@ -93,7 +134,7 @@ function solver(bank,rig,fitted) {
   const start=new THREE.Vector3();
   const stance=(fitted?fittedStance:stanceJoints).map(name=>body.names.indexOf(name)*12);
   const canBend=stance.every(j=>j>=0);
-  let blend,phone,leaflet,skewer,umbrella;
+  let blend,phone,leaflet,skewer,umbrella,cup;
   return (row,gait,name,side,t,w,contact,prior,phones)=>{
     if (contact?.stance && !canBend) return;
     const [,frac,from,before,fade]=gait;
@@ -113,7 +154,8 @@ function solver(bank,rig,fitted) {
     let device;
     const paper=name==='flyer',snack=name==='snack',rain=name==='umbrella';
     if (phones) {
-      if (rain) device=umbrella??=grip(body,bones,scale,'umbrella');
+      if (name==='cup') device=cup??=grip(body,bones,scale,'cup');
+      else if (rain) device=umbrella??=grip(body,bones,scale,'umbrella');
       else if (snack) device=skewer??=grip(body,bones,scale,'skewer');
       else if (paper) device=leaflet??=grip(body,bones,scale,'flyer');
       else device=phone??=grip(body,bones,scale);
@@ -123,6 +165,9 @@ function solver(bank,rig,fitted) {
     start.copy(body.bones.Body.position);
     // Street selfies include a second person. Keep the same wrist
     // angle through the start of the transition to reviewing the shot.
+    const dual=contact?.right?.phone;
+    const gripping=(contact?.device || dual) && {yaw:contact.yaw||0,bend:contact.bend||0,pivot:rig.pivot,scale,fitted,
+      width:scale*(fitted?1:contact.width),height:scale*(fitted?1:contact.height)};
     const opts={side:side<0?'L':'R',w:prior?1:w};
     if (name==='selfie') opts.arg={pair:true};
     if (name==='map_point') opts.arg={age:t*2};
@@ -136,24 +181,46 @@ function solver(bank,rig,fitted) {
       }
       opts.arg=contact.impact;
     }
-    if (prior) {
+    const change=prior || dual && contact.right.previous;
+    if (change) {
       // Solve both poses from the same step. A wave leans the spine,
       // which would otherwise displace the target of the reaching arm.
       blend??=(fitted?fittedJoints:armJoints).map(k=>({
-        q:body.bones[k].quaternion,from:new THREE.Quaternion(),to:new THREE.Quaternion()
+        right:k.endsWith('.R'),q:body.bones[k].quaternion,from:new THREE.Quaternion(),to:new THREE.Quaternion()
       }));
-      poser.apply({},[at(prior.name,prior.t,{side:opts.side,w:prior.w,arg:prior.name==='selfie'?{pair:true}:undefined})]);
+      const before=gripping?handset(change.name,dual?'R':opts.side,change.w,gripping):
+        at(change.name,change.t,{side:opts.side,w:change.w,arg:change.name==='selfie'?{pair:true}:undefined});
+      poser.apply({},[before]);
       for (const joint of blend) joint.from.copy(joint.q);
       play();
     }
-    const holding=phones && !rain && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
+    const holding=phones && name!=='cup' && !rain && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
     const gripSide=holding && name==='thumb_up'?1:side;
     const pose=holding?[{...carry,side:gripSide<0?'L':'R'}]:[];
-    if (rain) {
+    if (gripping && !dual) pose.push(handset(name,opts.side,opts.w,gripping));
+    else if (rain) {
       const {x,y,z,width,height}=contact;
       const d=fitted?scale:scale*width,h=fitted?scale:scale*height;
       pose.push(at('umbrella_share',0,{side:side<0?'L':'R',w,arg:{
         point:[x/d,y/h,z/d],axis:contact,unit:1/d,vertical:1/h}}));
+    } else if (name==='cup') {
+      const {u,ice,right}=contact;
+      if (dual) pose.push(handset(right.name,'R',change?1:right.w,gripping));
+      else if (right) pose.push(at(right.name,right.t,{side:'R',w:right.w}));
+      const height=fitted?1:contact.height,width=fitted?1:contact.width;
+      pose.push(at('cup',0,opts));
+      // The mouth meets a straw or the front edge of a paper lid.
+      // Offsets are metres on the existing mesh in people/props.js.
+      contact.tilt=ice?-.43:-.56;
+      if (u>0) pose.push({side:'L',w:u,run:o=>{
+        const [x,y,z]=o.spot('mouth');
+        const h=ice?.135:.064,d=ice?.008:-.035;
+        const c=Math.cos(contact.tilt),s=Math.sin(contact.tilt);
+        const q=contact.target=[x*scale+(ice?.006:0)/width,
+          y*scale-(c*h-s*d)/height,z*scale+(.004-s*h-c*d)/width];
+        o.hand('L',{point:[q[0]/scale+.014*o.scale,q[1]/scale+.007*o.scale,q[2]/scale+.0145*o.scale],
+          palm:[-1,.06,-.08],fingers:[-.43,.47,.75],hand:'cup',via:'grip',pole:[.68,-1,.05]});
+      }});
     } else if (snack) {
       // The immutable prop keeps its physical size even for a taller
       // street model. Fitted skeletons already include the body scale.
@@ -191,8 +258,10 @@ function solver(bank,rig,fitted) {
       if (contact.other) pose.push(touch(contact.other,side<0?'R':'L',t,opts.w,scale,fitted));
     } else if (name) pose.push(at(name,t,opts));
     poser.apply({},pose);
-    if (prior) for (const {q,from,to} of blend) {
-      to.copy(q);q.slerp(from,1-w);
+    if (change) for (const {q,from,to,right} of blend) {
+      to.copy(q);
+      // Leave the walking arm or the steady drink untouched.
+      if (!gripping || right===(dual || side>0)) q.slerp(from,1-(dual?contact.right.w:w));
     }
     // The original stance and FAC1 already articulate the spine. Keep
     // the shoulders attached there even if the recipe also leans forward.
@@ -210,9 +279,13 @@ function solver(bank,rig,fitted) {
       const target=contact && fitted?{...contact,height:1,width:1}:contact;
       if (target?.ground) target.lift=t>=1.25;
       phones.push(device.pose(gripSide,name,target,w));
+      if (dual) {
+        phone??=grip(body,bones,scale);
+        phones.push(phone.pose(1,contact.right.name,null,contact.right.w));
+      }
     }
     // Return finger ownership to the poser before the next actor.
-    if (prior) for (const {q,to} of blend) q.copy(to);
+    if (change) for (const {q,to} of blend) q.copy(to);
     return offsets(joints,posed,rest);
   };
 }
@@ -223,7 +296,7 @@ function sample(bank,rig,fitted,row,gait,name,side,t,w,contact,prior,phones) {
   const solve=motion.get(rig);
   // Use the endpoint directly. A second solve and interpolation can
   // change the last bit of a quantized rotation at the handoff.
-  if (prior && w===0) return solve(row,gait,prior.name,side,prior.t,prior.w,null,null,phones);
+  if (prior && w===0) return solve(row,gait,prior.name,side,prior.t,prior.w,contact?.device?contact:null,null,phones);
   return solve(row,gait,name,side,t,w,contact,w===1?null:prior,phones);
 }
 
@@ -438,13 +511,40 @@ function canopyStyle(phase,mix,colour) {
   return data;
 }
 
-export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers,umbrellas) {
+const freeHand=new Set(['talk_hand','wave_small','wave','point','thumb_up'].map(n=>cues[n][0]));
+const phoneCode=code=>code===cues.phone[0] || code===cues.call[0];
+const beforePhone=name=>name==='phone'?'call':'phone';
+// A drink stays in the left hand. The right may answer a speaker,
+// or move a phone between the ear and the display. Keep supporting
+// clients that have installed just one of the two meshes.
+function takeaway(raw,cups,devices) {
+  const [i,,left,u,w,brow,jaw,kind,right,t,strength]=raw;
+  const phone=phoneCode(right),change=raw.length===14;
+  if (raw.length!==11 && !change || !raw.every(Number.isFinite) ||
+      left!==-1 || w!==1 || u<0 || u>1 || (kind!==4 && kind!==5) ||
+      (phone ? u!==0 || !strength && !change : right ? !freeHand.has(right) : t!==0 || strength!==0) ||
+      change && (!phone || raw[11]!==-1 || raw[12]!==t || raw[13]!==1) ||
+      t<0 || t>6 || strength<0 || strength>1) throw Error('Invalid gesture');
+  if (!cups) {
+    const reply=[i,right,1,t,strength,brow,jaw];
+    if (change) reply.push(-1,t,1);
+    return reply;
+  }
+  if (phone && !devices) return [i,raw[1],left,0,1,brow,jaw,kind,0,0,0];
+  // Do not solve and interpolate a hidden endpoint. In particular,
+  // rounded wrist rotations can otherwise drift on the first sample.
+  if (change && (strength===0 || strength===1))
+    return [i,raw[1],left,0,1,brow,jaw,kind,strength?right:cues[beforePhone(actions[right-1])][0],t,1];
+  return raw;
+}
+export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers,umbrellas,cups) {
   if (!frame.gestures?.length || frame.player.mode!=='walk' || frame.player.inside || frame.secondary) return;
   if (frame.gestures.length>12) throw Error('Too many gestures');
   const chunks=[];
   let sheets,replies;
   let cursor=0,previous=-1;
-  for (const values of frame.gestures) {
+  for (const raw of frame.gestures) {
+    const values=raw[1]===cues.cup[0]?takeaway(raw,cups,devices):raw;
     const [index,code,side,t,w,brow,voice]=values;
     const action=actions[code-1];
     const ground=action==='pick_up',paper=action==='flyer',snack=action==='snack';
@@ -458,8 +558,10 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     const flexible=action==='by_fallen' || action==='cover_head' || action==='calm_down' || action==='lean_knees';
     const loaded=values.length===8 && (flexible || action==='photo');
     const joined=values.length===11 && action==='reach';
-    const local=action==='touch',rain=action==='umbrella';
-    const prior=!local && values.length===10 && {name:action==='text'?'selfie':'wave',t:values[8],w:values[9]};
+    const local=action==='touch',rain=action==='umbrella',coffee=action==='cup';
+    const switchPhone=values[7]===-1 && phoneCode(code);
+    const prior=!local && values.length===10 && {
+      name:switchPhone?beforePhone(action):action==='text'?'selfie':'wave',t:values[8],w:values[9]};
     const held=values.length===9 && values[7]===-1 &&
       (!code || bow?values[8]===side:action==='thumb_up' && side===-1 && values[8]===1);
     const closed=rain && t>=.15+1.1*.995;
@@ -468,6 +570,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
           (values[12]===-1 ? Math.abs(values[10])>.8 || Math.abs(values[11])>2.23 :
             Math.abs(values[10])>.4 || Math.abs(values[11])>.4 || t!==0 || values[12]<0 || values[12]>1) ||
           ![-1,0,1].includes(values[13]) || !Number.isInteger(values[14]) || values[14]<0 || values[14]>0xffffff :
+        coffee ? false :
         snack ? values.length!==7 || t>=cues.snack[1] :
         paper ? values.length!==7 || t>1 :
         ground ? values.length!==11 || Math.abs(values[7])>.6 || Math.abs(values[8])>.15 ||
@@ -483,8 +586,8 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
         bend ? values.length!==7 && !held :
         values.length!==7 && values.length!==8 && !held && !prior && !joined) || !values.every(Number.isFinite) || !Number.isInteger(index) ||
         values.length===8 && values[7]===-1 ||
-        prior && ((values[7]===-1 ? action!=='wave_small' && action!=='text' : action!=='high_five' && action!=='take') ||
-          prior.t<0 || prior.t>6 || prior.w<=0 || prior.w>1) ||
+        prior && ((values[7]===-1 ? !switchPhone && action!=='wave_small' && action!=='text' : action!=='high_five' && action!=='take') ||
+          switchPhone && (prior.t!==t || prior.w!==1) || prior.t<0 || prior.t>6 || prior.w<=0 || prior.w>1) ||
         index<=previous || !Number.isInteger(code) || code<0 || code>actions.length ||
         Math.abs(side)!==1 || t<0 || t>(cues[action]?.[2]??6) || w<0 || w>1 || (!code && w) ||
         brow<0 || brow>1 || voice<0 || voice>1) throw Error('Invalid gesture');
@@ -494,7 +597,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     if (gait?.[0]!==index || actor?.[1]!=='citizen' || frame.faces[cursor]?.[0]!==index)
       throw Error('Missing gesture actor');
     const [arch,n]=actor[2].split('_'),row=Number(n);
-    const paired=!rain && !local && !bend && !loaded && values.length>7 && values[7]!==-1;
+    const paired=!coffee && !rain && !local && !bend && !loaded && values.length>7 && values[7]!==-1;
     const other=paired && frame.gestures.find(g=>g[0]===values[7]);
     const receipt=paired && action==='take' && actions[other?.[1]-1]==='flyer';
     const pass=paired && !receipt && (action==='give' || action==='take' && other?.[1]!==code);
@@ -504,7 +607,16 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     // The guest only eats while standing still. A partial stride or a
     // client without the prop must not turn it into an empty-handed bite.
     if (snack && (!skewers || row<16 || row>=20 || gait[4] || !w)) continue;
-    if (rain) contact=canopyGrip(values,actor[8],actor[8]*width);
+    const posture=frame.faces[cursor][2];
+    const bendAtFace=posture<.5?-posture*.14:(posture-.5)*.44;
+    if (coffee) {
+      const name=actions[values[8]-1],phone=phoneCode(values[8]);
+      contact={u:t,ice:values[7]===4,width:actor[8]*width,height:actor[8],yaw:frame.faces[cursor][1],bend:bendAtFace,
+        right:name && {name,phone,t:values[9],w:values[10],
+          previous:values.length===14 && {name:beforePhone(name),w:1}}};
+    } else if (phoneCode(code))
+      contact={device:true,yaw:frame.faces[cursor][1],bend:bendAtFace,height:actor[8],width:actor[8]*width};
+    else if (rain) contact=canopyGrip(values,actor[8],actor[8]*width);
     else if (snack) contact={height:actor[8],width:actor[8]*width};
     else if (paper) {
       let accepted;
@@ -549,7 +661,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     } else if (paired) contact=palms(frame,rigs,values,width,other,readFit);
     const name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
     if (!devices && (held || holdsPhone(name))) continue;
-    const phones=(rain ? !closed : snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
+    const phones=(rain ? !closed : coffee || snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
     // A finder can jog after the owner, and a fall can interrupt a
     // run. Never apply a greeting or paired reach to a running stride.
@@ -568,7 +680,8 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
       const h=Buffer.alloc(24);
       h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
       h.writeUInt32LE(fit?fitting[2]:0,8);
-      const propFlag=closed ? 64 : phones?.length ? (rain?32:snack?16:paper?8:2) : 0;
+      const propFlag=closed ? 64 : phones?.length ?
+        (coffee?(contact.ice?256:128)+(contact.right?.phone?2:0):rain?32:snack?16:paper?8:2) : 0;
       if (closed && crowd) umbrellas.used=true;
       h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
       h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
@@ -579,7 +692,8 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
       if (phones?.length) {
         parts.push(...phones);
         if (rain) parts.push(canopyStyle(t,contact.mix,values[14]));
-        (rain?umbrellas:snack?skewers:paper?flyers:devices).used=true;
+        (coffee?cups:rain?umbrellas:snack?skewers:paper?flyers:devices).used=true;
+        if (coffee && contact.right?.phone) devices.used=true;
       }
     }
     if (receipt) {

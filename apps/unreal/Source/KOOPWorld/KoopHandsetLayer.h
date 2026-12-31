@@ -36,6 +36,8 @@ struct FHandsets
         Clear();
         bCanopy=Kind==KoopSocial::PropKind::Umbrella;
         const FString File=FPaths::Combine(Folder,bCanopy ? TEXT("Umbrella.khp") :
+            Kind==KoopSocial::PropKind::Iced ? TEXT("Iced.khp") :
+            Kind==KoopSocial::PropKind::Cup ? TEXT("Cup.khp") :
             Kind==KoopSocial::PropKind::Skewer ? TEXT("Skewer.khp") :
             Kind==KoopSocial::PropKind::Flyer ? TEXT("Flyer.khp") : TEXT("Handset.khp"));
         const int64 Size=IFileManager::Get().FileSize(*File);

@@ -84,6 +84,14 @@ export const SOUNDS = {
     for (let i = 0; i < n; i++) { const t = i / SR, e = min(1, t * 14) * min(1, max(0, (1.45 - t) * 6)) + .12 * exp(-max(0, t - 1.4) / .2) * +(t > 1.4), up = 1 - .035 * exp(-t * 14); let s = 0;
       for (const [f, g] of [[311, 1], [370, .9], [466, .8]]) for (let k = 1; k < 13; k++) s += g * bump(k * f, 900, 1.3) * sin(TAU * f * k * t * up + k * g) ; o[i] = e * (s * .3 + .1 * a[i]); }
     return drive(o, .9); } },
+  // 자전거 벨: 같은 금속 종을 가까운 간격으로 두 번 친다.
+  bike_bell: { make: () => {
+    const o = new Float64Array(sec(.68));
+    const bell = [[1740, 1, .095], [3525, .43, .055], [5030, .18, .027]];
+    hit(o, .005, 1, bell);
+    hit(o, .115, .78, bell);
+    return o;
+  } },
   // 건널목 경보: 1초에 두 번쯤 치는 종. 종의 부분음 비율은 작은 종의 일반값
   crossing_bell: { loop: 1, make: () => { const o = new Float64Array(N), hits = 12;
     for (let h = 0; h < hits; h++) for (let i = 0; i < sec(1.4); i++) { const t = i / SR; let s = 0; for (const [p, g, d] of [[1, 1, .42], [2.01, .6, .26], [2.76, .5, .18], [4.1, .3, .1], [5.4, .22, .06]]) s += g * sin(TAU * 712 * p * t) * exp(-t / d); o[(round(h / hits * N) + i) % N] += s * min(1, t * 1500); }

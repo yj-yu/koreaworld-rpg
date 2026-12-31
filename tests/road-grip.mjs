@@ -23,7 +23,7 @@ assert.ok(rate(.2) <= DRY * .2 * 1.1, '언 길 옆 가속 한계 ' + rate(.2));
 assert.ok(rate(.2) < rate(.4) && rate(.4) < rate(.91) && rate(.91) < rate(1));
 // 차 갱신에 쓰임(자동 주행도 같다)
 const src = fs.readFileSync(new URL('../public/app-ext/fleet.js', import.meta.url), 'utf8');
-assert.match(src, /gk = roadGrip\(\)/);
+assert.match(src, /gk = roadGrip\(undefined, coll, c\.pos\)/);
 assert.match(src, /mu: gk \* land\.mu/);
 console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
 // 눈길, 언 길 알림(한 번)

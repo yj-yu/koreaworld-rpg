@@ -834,20 +834,20 @@ for (const mode of ['complete','interrupted','expired','other']) {
     Date.now = () => Date.parse('2026-12-26T12:30:00+09:00');
     setGameDay(null,true);
     hour = 12.5;
-    function corner() {
+    function corner(local=false) {
       const all = neighbours();
       all.push({...all[1],z:22.2,npc:{...all[1].npc,uuid:'census:103',displayName:'김2'}});
       for (const [i,a] of all.entries()) {
-        a.hs0 = hashString('cr:-9,18:' + [6,2,7][i]);
+        a.hs0 = hashString('cr:-9,18:' + (local ? [2,6,7] : [6,2,7])[i]);
         a.npc.sim = {agent:101+i,pop:'census',replica:0,household_id:i===1?2:1,
-          home_building_id:i===1?42:43,workplace_id:i===2?9:8};
+          home_building_id:!local && i===1 ? 42:43,workplace_id:local ? 0 : i===2 ? 9:8};
         change(a,'park_leisure');
       }
       return all;
     }
-    function group(mode) {
+    function group(mode,local=false) {
       rawSave = null;
-      const s = load(), all = corner(), [host,listener,c] = all;
+      const s = load(), all = corner(local), [host,listener,c] = all;
       s.so.J = J;
       change(host,'errand_shop',13.5); change(listener,'lunch_local',13.25); change(c,'errand_shop',13.5);
       s.tick([],3); s.tick([host,listener],.6); s.tick(all,.6);
@@ -860,13 +860,21 @@ for (const mode of ['complete','interrupted','expired','other']) {
       for (let i=0;i<135;i++) {
         if (s.so.t >= greeting.t0) {
           if (mode==='phone') c.wsPh=true;
+          if (mode==='gone') all.length=2;
+          if (mode==='host') host.wsPh=true;
+          if (mode==='hide') {
+            // The original reply finished. The later greeting hasn't received its answer.
+            hide();
+            assert.ok(rawSave);
+            break;
+          }
           if (mode==='work') change(listener,'work_focus');
           if (mode==='swap') c.npc={...c.npc};
         }
         s.tick(all,.1);
       }
       assert.ok(!c.npc.met,'the guest did not have a private talk');
-      assert.equal(rawSave,null,'the social tick does not write storage');
+      if (mode!=='hide') assert.equal(rawSave,null,'the social tick does not write storage');
       s.dispose();
       return JSON.parse(rawSave || '{"rows":[]}').rows;
     }
@@ -879,9 +887,31 @@ for (const mode of ['complete','interrupted','expired','other']) {
       return {s,both,words:s.so.say.map(q=>q.s)};
     }
     try {
-      for (const mode of ['phone','work','swap','skip']) {
-        const rows=group(mode);
+      for (const mode of ['phone','gone','work','swap','skip','host','hide']) {
+        const before = news, rows = group(mode);
         assert.ok(rows.every(([u,v])=>u!=='census:103' && v!=='census:103'),mode);
+        // The call and slot replacement happen after the pair's reply.
+        // Jumping to the guest's answer skips that reply entirely.
+        assert.deepEqual(rows.map(([u,v,e])=>[u,v,e.map(r=>r[2])]), mode==='skip' ? [] :
+          [['census:101','census:102',['talk']]],mode);
+        assert.equal(news-before,mode==='skip' ? 0 : 1,mode);
+      }
+      // Change the original two into neighbours. Remember the answer the
+      // next day, but give no acquaintance or companion to the departing guest.
+      for (const mode of ['phone','hide','skip']) {
+        group(mode,true);
+        setGameDay(addDays(realKey(),1),true);
+        const next = load(), pair = corner(true).slice(0,2);
+        next.so.J = J;
+        for (const a of pair) change(a,'lunch_local',13.5);
+        next.tick([],3); next.tick(pair,.6);
+        const heard = mode!=='skip';
+        assert.equal(next.so.say.some(q=>q.s.includes('여기서 또 뵙네요')),heard,mode);
+        for (let i=0;i<85;i++) next.tick(pair,.1);
+        assert.equal(pair[0]._cp===pair[1] && pair[1]._cp===pair[0],heard,mode);
+        assert.equal(!!(await next.neighborFacts(pair[0].npc,'company'))?.companion,heard,mode);
+        next.dispose();
+        setGameDay(null,true);
       }
       const rows=group('complete');
       assert.deepEqual(rows.map(([u,v,e])=>[u,v,e.length]),

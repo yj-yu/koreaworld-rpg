@@ -41,8 +41,18 @@ export function skylineView(scene, blocks, night) {
       bounds.expandByPoint(p.set(x + dx, y + a[k + 5], z + dz));
     }
     owner.fill(groups.length, i, j);
-    const r = bounds.getSize(p).length() / 2 + .1;
     bounds.getCenter(p);
+    // Opposite extremes of a city block rarely belong to the same tower.
+    // Bound each rotated footprint and both ends of its height about the
+    // shared centre, rather than including empty corners between towers.
+    let radius2 = 0;
+    for (let k = start; k < j * 16; k += 16) {
+      const dx = Math.abs(a[k + 12] - p.x) + (Math.abs(a[k]) + Math.abs(a[k + 8])) / 2;
+      const dz = Math.abs(a[k + 14] - p.z) + (Math.abs(a[k + 2]) + Math.abs(a[k + 10])) / 2;
+      const y = a[k + 13] - p.y, dy = Math.max(-y, y + a[k + 5]);
+      radius2 = Math.max(radius2, dx * dx + dy * dy + dz * dz);
+    }
+    const r = Math.sqrt(radius2) + .1;
     groups.push({ x: p.x, y: p.y, z: p.z, r, box: [...bounds.min, ...bounds.max], count: j - i, at: -1, dirty: false,
       matrices: a.subarray(start, j * 16), colors: blocks.instanceColor.array.subarray(i * 3, j * 3) });
   }

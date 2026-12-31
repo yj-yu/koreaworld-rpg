@@ -4,11 +4,13 @@ export const canStop = a => !(a.ab || a.kdT || a.xg || a._crossWalk || a.re?.hot
 // Both census and local cast members can be drawn by the crowd renderer.
 // Only an unoccupied adult on a break may pause for a conversation.
 const localBreaks = ['park_leisure','social_chat','errand_shop','lunch_local','cafe_break'];
-export function canPauseForChat(a, partner) {
+// A pair finishing its last reply may still hold its own two standing
+// spots for a guest. Never exempt an unrelated stop, seat or task.
+export function canPauseForChat(a, partner, standing) {
   const n = a.npc;
   return canStop(a) && n?.age >= 19 && !n.syntheticChildCompanion && !!n.uuid &&
     (n.uuid.startsWith('census:') || (n.plan?.length && n.anchors?.home)) &&
-    !(a.st || a.sit || a._escort || a.cmp || a._cp || a._rd || a.hl ||
+    !((a.st && a.st !== standing) || a.sit || a._escort || a.cmp || a._cp || a._rd || a.hl ||
       (a.talkT > 0 && (!partner || a.w !== partner)) || a.grT > 0 || a.specT > 0 || a.dgT > 0) &&
     localBreaks.includes(a.activity);
 }
@@ -282,15 +284,20 @@ export function sharedHistory(saved, now, utcOffset = 9) {
       return false;
     }
     const next = past.filter(e => at - e[0] < WEEK);
-    if (next.filter(e => e[2] === kind).length === 3) next.splice(next.findIndex(e => e[2] === kind), 1);
-    if (last?.length === 4) last.pop();
-    next.push(subject ? [at,place,kind,topic] : [at,place,kind]);
     let link = live(row?.link,at) ? row.link : undefined;
     if (kind === 'talk' && personal) link = [at,place,link?.[2] ? 2 : 1];
     // A real walk can maintain a friendship. It cannot create one.
     if (kind === 'walk' && link?.[2] === 2 && at - link[0] < WEEK &&
         at - link[0] >= 6*HOUR && day(at) !== day(link[0]))
       link = [at,place,2];
+    if (next.filter(e => e[2] === kind).length === 3) {
+      // Keep the event that proves a recent link on reload. A chat on
+      // the way to work can neither renew that link nor erase its proof.
+      const proof = link?.[2] ? link[0] : undefined;
+      next.splice(next.findIndex(e => e[2] === kind && e[0] !== proof), 1);
+    }
+    if (last?.length === 4) last.pop();
+    next.push(subject ? [at,place,kind,topic] : [at,place,kind]);
     put(key,next,link);
     return true;
   }

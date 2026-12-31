@@ -51,8 +51,10 @@ export function placeStreetlights(o, scratch) { const g = placeStreetlightsSteps
 // asphaltAt(x, z) (optional): true on the drawn carriageway. Roads redrawn on surveyed lanes can be wider than their width in the road
 //   data, so a lamp at w / 2 + CURB stood in the outer lane (9 of 68 lamps round Gangnam Station). Such a lamp moves out to the kerb,
 //   at most KERB_MAX, and is left out when there is none.
+// warmAt(x, z) (optional): false while the road cells there are still being made. The lamp waits for them, up to 60 steps: the first
+//   question about the asphalt made all cells of a tile at once, 10 to 28 ms.
 export const C3_LIT_W = 7, KERB_MAX = 6, KERB_CLEAR = 0.4, DRY = 0.6;
-export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false, pavedAt = null, asphaltAt = null },
+export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false, pavedAt = null, asphaltAt = null, warmAt = null },
   { grid, buckets, segments, fixtures, lamps } = createStreetlightPlacementScratch()) {
   let work = 0;
   grid.clear();
@@ -163,6 +165,7 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
           for (let si = 0; si < (both ? 2 : 1); si++) {
             const side = si ? -firstSide : firstSide, rx = tz * side, rz = -tx * side;
             let x = px - rx * off, z = pz - rz * off;
+            if (!lit && warmAt) for (let n = 0; n < 60 && warmAt(x, z) === false; n++) yield;
             const out = lit ? 0 : toKerb(x, z, rx, rz);
             if (out < 0) continue;
             x -= rx * out; z -= rz * out;

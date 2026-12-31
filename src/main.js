@@ -1,4 +1,5 @@
 // 서울 오픈월드 RPG, 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, 플릿
+import { createFrameBlock } from './frame-block.js';
 import * as THREE from './three-ns.js';
 import { placeSun, shadowSpan } from './sun-shadow.js';
 import { taskTravel } from './task-travel.js';
@@ -56,6 +57,7 @@ const qP = new URLSearchParams(location.search), forceLow = qP.get('lowspec') ==
 // The lowest preset (public/lib/lite.js, set in index.html): a cap on the pixels drawn, plainer shaders and no multisampling.
 const lite = !!globalThis.__koopLite;
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !lite, powerPreference: 'high-performance' });
+if (renderer.isWebGLRenderer) { const b = renderer.frameBlock = createFrameBlock(renderer.getContext()); $('c').addEventListener('webglcontextrestored', b.reset); }
 // Lite chooses its pixel budget in begin(). Don't allocate a full 1.5x viewport just to discard it.
 if (!lite) { renderer.setPixelRatio(Mn(devicePixelRatio, forceLow ? .85 : 1.5)); renderer.setSize(innerWidth, innerHeight); }
 // Three asks the driver for these five upload settings at the first copy between textures, unless it has set them itself. Asked in play the answer
@@ -1228,6 +1230,7 @@ function stepWorld(dt, fdt, live, brief) {
   part('streetlights', R.streetlights, dt, P, env.tod); part('busStops', R.busStops, dt, P, env.tod); part('rooftops', R.rooftops, dt, P, env.tod);
   part('mountainDecks', R.mountainDecks, dt, P, env.tod); part('tunnels', R.tunnels, dt, P, env.tod);
   part('subway', subway, dt, P, env.tod); part('weather', weather, dt, P, env.tod); part('interact', R.interact, dt, P, env.tod); part('carjack', R.cj, dt, P, env.tod); st.window?.();
+  piece('snow crew', streamer.updateSnowCrew, dt, P, weather, R.streetlights);
   env.setOvercast(Mx(weather.wet || 0, (weather.snow || 0) * .95, weather.cloudO || 0), false, weather.dust || 0, weather.dustY, weather.air);
   { const f = weather.flash || 0; if (hemi.intensity !== flashI) flashB = hemi.intensity; flashI = hemi.intensity = flashB * (1 + 3 * f); } // 번개: 환경이 바꾼 값(flashB)에 곱해 다시 둠 // 비,눈: 흐린 하늘,부드러운 빛. 비 없이 구름만 낀 날도 실황 전운량만큼 (app-ext/weather.js cloudO)
   for (let i = 0; i < streetProps.length; i++) part(propNames[i] ||= 'props ' + i, streetProps[i], dt, P);
@@ -1254,7 +1257,7 @@ addEventListener('focus', focusCap.focus);
 if (!D.hasFocus()) focusCap.blur(performance.now());
 // The big map, once painted, is an opaque canvas. While it lies over the whole window the city cannot be seen (public/lib/panel-cover.js).
 let mapCanvas;
-const panelHides = panelCover(renderer.domElement, () => [map.bigPainted && (mapCanvas ||= D.getElementById('bigc'))]);
+const panelHides = panelCover(renderer.domElement, () => [map.bigPainted && (mapCanvas ||= D.getElementById('bigc')), R.search?.open && st.placeMap]);
 let worldFrames = 0, contextLost = false, unseen = false; // unseen: the loading screen hides the city, so the time goes into building it
 function resumeFrames(n) {
   clock._t = performance.now();

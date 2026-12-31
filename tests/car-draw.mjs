@@ -44,7 +44,7 @@ const car = (kind, corners, cap, key = 'car') => {
   for (let i = 0; i < cap; i++) { m.setMatrixAt(i, new THREE.Matrix4().setPosition(corners, i, 0)); m.setColorAt(i, new THREE.Color(.5, i, 0)); }
   return m;
 };
-const a = car('sedan', 3, 2), b = car('suv', 6, 3), mixer = car('mixer', 12, 1), bus = car('blueBus', 9, 2, 'bus');
+const a = car('sedan', 3, 128), b = car('suv', 6, 3), mixer = car('mixer', 12, 1), bus = car('blueBus', 9, 2, 'bus');
 let linked = true;
 const program = { program: {}, isReady: () => true }, has = { on: true };
 const renderer = { properties: { get: () => ({ currentProgram: program }) }, extensions: { has: () => has.on }, compile() {}, domElement: {}, getContext: () => ({ getProgramParameter: () => linked, isContextLost: () => false }) };
@@ -91,6 +91,15 @@ assert.deepEqual([...mesh.geometry.attributes.normal.array.slice(0, 4)], [0, 327
   eye.position.set(0, 0, 5000); eye.updateMatrixWorld();
   cars.tiny = false; mesh.onBeforeRender(view, scene, eye); assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 24, 24]); cars.tiny = true;
   eye.position.z = 20; eye.updateMatrixWorld(); mesh.onBeforeRender(view, scene, eye); assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 24, 24]);
+}
+// Repack across row boundaries without consuming any pending ranges.
+for (const n of [63, 64, 65, 128, 130, 3]) {
+  a.count = n - 2;
+  mesh.onBeforeRender();
+  const expected = [];
+  for (let i = 0; i < n; i += 64) expected.push({ start: i * 32, count: Math.min(n - i, 64) * 32 });
+  assert.deepEqual(cars.page.rows.updateRanges, expected);
+  assert.equal(row(n - 1)[19], 32.5, 'the last SUV is included');
 }
 // Copied once for each change, however many cameras look.
 const v = cars.page.rows.version; mesh.onBeforeRender(); assert.equal(cars.page.rows.version, v);

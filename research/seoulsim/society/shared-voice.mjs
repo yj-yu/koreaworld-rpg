@@ -5,11 +5,11 @@ import { activeWorkChoice, comparingJobs, preference } from './shared-work.mjs';
 
 export function socialFacts(m, t, hot) {
   const circle = attendedCircle(m, t) && m.circle;
-  if (!m.bonds?.length) return circle ? { circle: 'known' } : undefined;
+  if (!m.bonds?.length && !circle) return;
   const facts = {};
   const today = circle && Math.floor(t / 24) * 24;
   let caughtUp = false;
-  for (const bond of m.bonds) {
+  for (const bond of m.bonds || []) {
     const status = relationship(m, bond.peer, t);
     if (status?.friend) facts.companion = true;
     if (status?.avoiding) facts.apart = true;
@@ -28,8 +28,11 @@ export function socialFacts(m, t, hot) {
   if (circle) {
     const live = sharingBreak(m, t, hot);
     facts.circle = live ? 'together' : 'known';
-    if (live && circle.reunion) facts.circleEvent = 'reunion';
-    else if (!live && caughtUp && remembersCircle(m, t)) facts.circleEvent = 'catchup';
+    // Returning from the cold cache loses the live cue. sharingBreak has
+    // already verified both witnesses, the time, and their matching visits.
+    if (live && (circle.reunion || hot.get(circle.one).circle.reunion || hot.get(circle.two).circle.reunion)) {
+      facts.circleEvent = 'reunion';
+    } else if (!live && caughtUp && remembersCircle(m, t)) facts.circleEvent = 'catchup';
   }
   return facts;
 }

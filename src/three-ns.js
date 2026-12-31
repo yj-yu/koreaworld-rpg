@@ -4,6 +4,7 @@ export {
   ACESFilmicToneMapping,
   AddEquation,
   AdditiveBlending,
+  MultiplyBlending,
   BackSide,
   Box3,
   BoxGeometry,

@@ -13,7 +13,32 @@ import { createSkywalks } from '../skywalks/index.js';
 import { createVisit } from '../visit/index.js';
 import { AREAS, createSignStreet } from './myeongdong-street.js';
 
+import { followNearby } from '../lib/nearby.js';
+
+function cnu(scene) {
+  let plant, loading, clear, x, z;
+  const leave = followNearby(scene, { period: 1, scan(P, below) {
+    if (below || P.x < 31160 || P.x > 33260 || P.z < 130960 || P.z > 134090) {
+      clear?.();
+      clear = null;
+      return false;
+    }
+    if (!plant) {
+      loading ??= import('./cnu-avenues.js').then(m => { plant = m.avenue; }).catch(() => { loading = null; });
+      return true;
+    }
+    const g = globalThis.__game;
+    if (g?.streamer && (!clear || Math.hypot(x - P.x, z - P.z) > 55)) {
+      clear?.();
+      x = P.x; z = P.z;
+      clear = plant(g, x, z);
+    }
+    return true;
+  } });
+  return { dispose() { leave(); clear?.(); } };
+}
+
 export function createAreaStreets(deps, scene) {
-  const parts = [createRedRoad(deps, scene), createSharosu(deps, scene), createJeonju(deps, scene), createSnuNorth(deps, scene), createJongnoStreet(deps, scene), createJongnoSites(deps, scene), createVisit(deps, scene), createCoast(deps, scene), createSkywalks(deps, scene), createMuseums(deps, scene), createCaves(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
+  const parts = [cnu(scene), createRedRoad(deps, scene), createSharosu(deps, scene), createJeonju(deps, scene), createSnuNorth(deps, scene), createJongnoStreet(deps, scene), createJongnoSites(deps, scene), createVisit(deps, scene), createCoast(deps, scene), createSkywalks(deps, scene), createMuseums(deps, scene), createCaves(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
   return { dispose() { for (const p of parts) p.dispose(); } };
 }

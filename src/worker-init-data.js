@@ -59,13 +59,15 @@ export function loadWorkerData(assetUrl) {
       if (b.bayWidth >= .5 && b.bayWidth <= 25) m |= Math.round(b.bayWidth * 10) << 12;
       if (community && b.frontage) m |= b.frontage << 20;
       // Existing tenant, floor, outward bearing, share of wall, height (m),
-      // panel, lettering and optional position along the edge. Keep these on the client, out of worker messages.
+      // panel, lettering, optional position along the edge and physical storey on a surveyed shop wall. Keep these on the client, out of worker messages.
       if (community && b.signFaces) {
         const key = chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
         if (!signFaces.has(key)) signFaces.set(key, []);
-        for (const [name, floor, bearing, share, height, bg, fg, along] of b.signFaces) {
+        for (const [name, floor, bearing, share, height, bg, fg, along, level] of b.signFaces) {
           const a = bearing * Math.PI / 180;
-          signFaces.get(key).push([x, z, name, floor, Math.sin(a), -Math.cos(a), share, height, b.floors, [bg, fg], along]);
+          const row = [x, z, name, floor, Math.sin(a), -Math.cos(a), share, height, b.floors, [bg, fg], along];
+          if (Number.isInteger(level) && level >= 1 && level < b.floors && Math.min(level, 3) === floor) row.push(level);
+          signFaces.get(key).push(row);
         }
       }
       return [x, z, rad * rad, ...wc, ...rc, ...ac, (sm[b.style] || 1) + (b.style === 'glass' ? 0 : (wm[b.windows] || 0) / 100), m];

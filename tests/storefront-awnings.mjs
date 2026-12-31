@@ -44,4 +44,21 @@ for (const lv of [0, 1, 2]) for (const open of [true, false]) {
   assert.ok(rolled.triangles < flat.triangles);
   for (const style of ['B', 'T']) edge(draw(lv, open, 0, 4.2, style), .61);
 }
+
+// At the bakery the black cloth meets the next bay. At the cake shop each
+// window has its own shade. Both still roll up on a steep approach.
+for (const hood of ['continuous', 'inset']) for (const lv of [0, 1, 2]) {
+  const canopy = rise => {
+    const W = writer();
+    W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 });
+    front(W, { k: 'cafe', hood, out: [] }, 4, 1, lv, () => true, true, 4.2, () => rise);
+    return W;
+  };
+  const flat = canopy(0), margin = hood === 'continuous' ? 0 : .23;
+  const xs = flat.P.filter((x, i) => i % 3 === 0 && flat.P[i + 2] === 1);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs)], [margin, 4 - margin]);
+  assert.ok(edge(flat, 1) > 2.3);
+  assert.ok(edge(canopy(.96), 1) >= 2.939);
+  assert.ok(canopy(1.05).P.every((v, i) => i % 3 !== 2 || v <= .35));
+}
 console.log('storefront awnings OK');

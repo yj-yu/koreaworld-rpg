@@ -11,8 +11,9 @@ export const CAP = 640, WAKES = 4, SEGS = 40, STEP = 4; // 물살: 배 4척, 4 m
 const WATER = 3, SOFT = new Set([1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 15]); // 지표 피복 번호는 sfx-core.js groundSurface 와 같은 뜻
 
 // 땅 상태: 'water' | 'snow' | 'wet' | 'dust'(마른 흙, 풀) | 'hard'(마른 포장)
-export function groundState(cover, W) {
+export function groundState(cover, W, surface) {
   if (cover === WATER) return 'water';
+  if (surface) return surface.snow>.35?'snow':surface.wet>.3?'wet':'hard';
   if ((W?.snowCover || 0) > .35) return 'snow';
   if (max(W?.wet || 0, W?.wetCover || 0) > .3) return 'wet';
   return SOFT.has(cover) ? 'dust' : 'hard';
@@ -238,15 +239,15 @@ export function createVehicleFx(THREE, scene, src = movers()) {
     const st = g.st, W = g.weather, c = st.car;
     if (st.mode === 'drive' && !g.fleet?.isAircraft && !g.fleet?.isBoat && c?.pos && !c.wrecked) {
       const s = g.fleet.currentSpec, v = abs(c.speed || 0), sl = max(c.slip ?? abs(c.drift || 0), (g.fleet.motion?.spin || 0) * .3), road = g.streamer?.collider?.roadAt?.(c.pos.x, c.pos.z, c.pos.y + 1.6, c.pos.y) > c.pos.y - 1;
-      const ground = groundState(g.coverAt?.(c.pos.x, c.pos.z) ?? 0, W), sg = c.speed < 0 ? -1 : 1;
+      const ground = groundState(g.coverAt?.(c.pos.x, c.pos.z) ?? 0, W, W?.winter?.at(c.pos.x,c.pos.y,c.pos.z)), sg = c.speed < 0 ? -1 : 1;
       if (v > 4 || sl > .2) wheels('me', c.pos.x, c.pos.y, c.pos.z, -sin(c.yaw) * sg, -cos(c.yaw) * sg, v, (v > 6 || g.fleet.motion?.spin > .3) && sl > .12 ? sl - .12 : 0, ground === 'dust' && (road || c.pos.y > (g.heightAt?.(c.pos.x, c.pos.z) ?? c.pos.y) + .6) ? 'hard' : ground, s?.width || 1.8, s?.length || 4.5, dt);
     }
-    if (max(W?.wet || 0, W?.wetCover || 0) <= .3) return;
+    if (!W?.winter && max(W?.wet || 0, W?.wetCover || 0) <= .3) return;
     let n = 0;
     for (const a of g.traffic?.agents || []) {
       const m = a.motion; if (!m || !a.active || abs(m[1]) < 7 || abs(m[4] - P.x) > 70 || abs(m[6] - P.z) > 70) continue;
       if (++n > (low ? 4 : 10)) break;
-      wheels(a.slot != null ? 'a' + a.kind + a.slot : 'a' + n, m[4], m[5], m[6], sin(m[9]), cos(m[9]), abs(m[1]), 0, 'wet', a.wid || 1.8, a.len || 4.5, dt);
+      wheels(a.slot != null ? 'a' + a.kind + a.slot : 'a' + n, m[4], m[5], m[6], sin(m[9]), cos(m[9]), abs(m[1]), 0, W?.winter ? groundState(0,W,W.winter.at(m[4],m[5],m[6])) : 'wet', a.wid || 1.8, a.len || 4.5, dt);
     }
   }
 

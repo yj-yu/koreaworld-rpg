@@ -21,7 +21,8 @@ export function restsOn({ rest }, day) {
   return false;
 }
 /** [opens, closes] of a day; night: { dow, from, to (months), until } */
-export function hoursOn({ hours, night }, { dow, m }) {
+export function hoursOn({ hours, night, evenings }, { dow, m }) {
+  if (evenings?.includes(dow)) return [hours[0], 21];
   return [hours[0], night && dow === night.dow && m >= night.from && m <= night.to ? night.until : hours[1]];
 }
 /** 'open' or why not: 'rest', 'early', 'late' (no more entry), 'shut' */

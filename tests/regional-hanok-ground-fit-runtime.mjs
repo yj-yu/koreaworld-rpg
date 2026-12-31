@@ -43,7 +43,7 @@ try {
   assert.ok(E.every(e => e.fit && !e.fitErr), 'prepare ran for every near instance: ' + E.map(e => e.fitErr || !!e.fit).join());
   const V = new THREE.Vector3();
   const floating = () => { let n = 0, tot = 0; for (const e of E) { e.nearGroup.updateMatrixWorld(true); e.nearGroup.traverse(o => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 7) { V.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (Math.hypot(V.x - c.x, V.z - c.z) > 150) continue; tot++; if (V.y - H(V.x, V.z) > 12) n++; } }); } return [n, tot]; };
-  const run = async n => { for (let f = 0; f < n; f++) { lm.update(pos, null, f / 60); if (f % 20 === 0) await new Promise(r => setImmediate(r)); } };
+  const run = async n => { for (let f = 0; f < n; f++) { lm.update(pos, null, f / 60); if (f % 20 === 0) await new Promise(r => setImmediate(r)); } while (globalThis.__koopWork?.pending) await new Promise(r => setTimeout(r, 5)); }; // the fit waits its turn (src/frame-work.js)
   // 2
   const [b0, tot] = floating();
   assert.ok(b0 > 300, `reproduces the float before any update: ${b0}/${tot} samples > 12 m over the ground`);

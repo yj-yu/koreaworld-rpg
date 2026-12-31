@@ -1140,7 +1140,8 @@ export function createAutopilot(X) {
     // 차로가 하나 줄어드는 직선에서 옆 차가 먼저 같은 차로로 들어가면
     // 횡간격이 좁아지기 전부터 예측 제동으로 차간 거리를 만든다.
     const exit = AP.path[AP.k + 1];
-    const merge = nL > 1 && AP.lane === nL - 1 && exit && rem < H && e.v >= 0 && e.v === exit.u &&
+    const outer = AP.lane === nL - 1;
+    const merge = nL > 1 && (outer || AP.lane === nL - 2) && exit && rem < H && e.v >= 0 && e.v === exit.u &&
       !OFF(AP.k + 1) && e.dx1 * exit.dx0 + e.dz1 * exit.dz0 > .985 &&
       X.laneCount(exit) === nL - 1 && entryLane(AP.k + 1) === nL - 2;
     let lead = null;
@@ -1168,12 +1169,22 @@ export function createAutopilot(X) {
       if (car && ov > 0 && o.ref.edge && o.ref.lv && om[0] < hl + olen) {
         const dx = o.x - c.pos.x, dz = o.z - c.pos.z, along = dx * fx + dz * fz, side = dz * fx - dx * fz;
         const dot = om[7] * fx + om[8] * fz, lateral = vz * fx - vx * fz + dot * o.ref.lv;
-        if (dot > .97 && along > hl && along < hl + olen && side * o.ref.lv < 0 && side * lateral < 0) {
-          const i = o.ref.edge === e ? AP.k : o.ref.edge === AP.path[AP.k + 1] ? AP.k + 1 : -1;
+        if (dot > .97 && along > hl && side * o.ref.lv < 0 && side * lateral < 0) {
           const ahead = ov * dot + (om[7] * fz - om[8] * fx) * o.ref.lv;
-          const t = max(0, abs(side) - wid() * .5 - ow - .25) / abs(lateral);
-          if (i >= 0 && t < T_GAP && along + (ahead - spd) * t < hl + olen && o.ref.lane === laneAt(i))
-            stops.push([along - hl - olen, ahead, S0, o]);
+          const gap = along - hl - olen, room = abs(side) - wid() * .5 - ow;
+          if (gap >= 0 && o.ref.edge === exit) {
+            // A vehicle just entering the next link may still be settling
+            // into its lane. Allow for 45 cm of lateral clearance (estimate).
+            // Brake gently if we are closing both gaps within one headway.
+            const closing = spd - ahead;
+            if (closing > .05 && gap < closing * T_GAP && room - .45 < abs(lateral) * T_GAP)
+              stops.push([gap, ahead, S0, o, 1]);
+          } else if (gap < 0) {
+            const i = o.ref.edge === e ? AP.k : o.ref.edge === exit ? AP.k + 1 : -1;
+            const t = max(0, room - .25) / abs(lateral);
+            if (i >= 0 && t < T_GAP && along + (ahead - spd) * t < hl + olen && o.ref.lane === laneAt(i))
+              stops.push([gap, ahead, S0, o]);
+          }
         }
       }
       // 예외로 다른 진입로에서 같은 출구로 먼저 들어오는 빠른 차에는 양보한다.
@@ -1257,8 +1268,10 @@ export function createAutopilot(X) {
           }
         }
         if (merge && !tau && car && ov > 1 && vl > .97 * ov && latN > halfWidth + radius + .25 &&
-            along > hl + reach && o.ref.lane === nL - 2 && (o.ref.edge === exit ||
-            o.ref.edge === e && o.ref.nx === exit && X.pickLane?.(o.ref, exit, 1) === nL - 2))
+            along > hl + reach &&
+            (o.ref.edge === exit && o.ref.lane === nL - 2 ||
+             o.ref.edge === e && o.ref.nx === exit && o.ref.lane === (outer ? nL - 2 : nL - 1) &&
+             X.pickLane?.(o.ref, exit, 1) === nL - 2))
           stops.push([along - hl - reach, vl, S0, o, 1]);
         // 옆길에서 머리를 내밀며 천천히 들어오는 차(교차로 옆길, 골목 입구: 다른 간선에서 내 경로를 가로지르는 방향)는 경로 띠에 닿기 전에 미리 본다.
         // 띠에 닿을 때까지의 시간이 내가 그 자리에 닿는 시간과 비슷하면 예측 대상(3.5 m/s² 안에서 감속)으로 둔다.
@@ -1466,7 +1479,10 @@ export function createAutopilot(X) {
       const room = .15 + v * v / 8; // m left behind when standing cars are close
       let clr = true; X.obs(bx, bz, 30, o => { if (o.kind > 1) return; const m = o.kind === 0 && o.ref.motion;
         if (m && m[1] < .1 && m[7] * fx + m[8] * fz > .7) { // 뒤에 줄지어 선 차: 범퍼 사이 0.8 m까지는 물러난다. 예전에는 3.5 m 안에 있기만 하면 못 물러나 서로 기다리던 차와 20분을 마주 섰다(광화문)
-          const dx = o.x - c.pos.x, dz = o.z - c.pos.z; if (abs(dx * fz - dz * fx) < (wid() + o.ref.wid) / 2 + .2 && -dx * fx - dz * fz - hl - o.ref.len / 2 < .8) clr = false; return;
+          // A stopped car ahead cannot also be the queue behind us.
+          const dx = o.x - c.pos.x, dz = o.z - c.pos.z, behind = -dx * fx - dz * fz;
+          if (behind >= 0 && abs(dx * fz - dz * fx) < (wid() + o.ref.wid) / 2 + .2 && behind - hl - o.ref.len / 2 < .8) clr = false;
+          return;
         }
         // 교차로 안에서 옆으로 선 차: 조금(멈출 거리와 15 cm) 더 물러난 자리에서 차체가 닿을 때만 막힌 것으로 본다. 중심 사이 4.5 m로 재면 비스듬히 선 차 옆에서 끝내 못 물러났다(광화문)
         if (m && m[1] < .1) { const dx = o.x - c.pos.x, dz = o.z - c.pos.z; if (dx * fx + dz * fz < 0 && bodiesTouch(dx + fx * room, dz + fz * room, -fx, -fz, hl, wid() * .5, m[7], m[8], o.ref.len * .5, o.ref.wid * .5)) clr = false; return; }

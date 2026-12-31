@@ -1494,18 +1494,8 @@ export function* landmarkSteps({
     e.fitPending = true;
     groundFit().then(G => {
       if (disposed || gen !== e.nearGen || !e.fitMs) { e.fitPending = false; return; }
-      if (!G) { e.fitPending = false; e.fitErr = 'landmark-ground.js: ' + (groundFitErr || 'load failed'); return; }
-      const ms = e.fitMs, done = f => { e.fitPending = false; e.fit = f; e.fitRuns = 0; e.fitErr = f ? '' : 'no houses'; e.fitMs = null; };
-      // prepareSteps: the same fit in 6 ms slices (one hanok village took 130 to 190 ms in a single task); node or old module: in one go
-      const it = typeof document !== 'undefined' && G.prepareSteps?.(e, ms);
-      if (!it) { try { e.fit = G.prepare(e, ms); done(e.fit); } catch (err) { e.fitPending = false; e.fitErr = String(err); e.fitMs = null; } return; }
-      const step = () => {
-        if (disposed || gen !== e.nearGen) { e.fitPending = false; return; }
-        const t0 = performance.now(); let r;
-        try { while (!(r = it.next()).done) if (performance.now() - t0 > 6) { setTimeout(step, 0); return; } } catch (err) { e.fitPending = false; e.fitErr = String(err); e.fitMs = null; return; }
-        done(r.value);
-      };
-      step();
+      if (!G?.fit) { e.fitPending = false; e.fitErr = 'landmark-ground.js: ' + (groundFitErr || 'load failed'); return; }
+      G.fit(e, e.fitMs, () => disposed || gen !== e.nearGen);
     });
   }
   function loadNear(e) {

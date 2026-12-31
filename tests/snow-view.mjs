@@ -47,8 +47,9 @@ for (const absA of [4.9, 4.4, 1]) assert.equal(cv(absA, { age: 1 }), 0, 'old sno
 // where wheels turn on the junction, asphalt and paint share one cover (laidOver)
 for (const wt of [0, 1]) assert.ok(Math.abs(cv(1, { wt, jDist: 2 }) - .5) < 1e-9, 'junction asphalt follows laidOver');
 assert.match(road, /if\(paint\)rdSn=max\(rdSn,[^;]*laidOver\(vR01L\.xz\)\)\*\(1\.-uSnowAge\)\);/);
-const gone = (rdSn, grit = 0, crumb = .5, near = 1) => { const m = /if\(paint&&(.+)\)discard;/.exec(road); return !!new Function('rdSn', 'grit', 'crumb', 'near', 'mix', 'return ' + m[1])(rdSn, grit, crumb, near, (a, b, t) => a + (b - a) * t); };
+const gone = (rdSn, grit = 0, crumb = .5, near = 1, rdClear = 0) => { const m = /if\(paint&&(.+)\)discard;/.exec(road); return !!new Function('rdClear', 'rdSn', 'grit', 'crumb', 'near', 'mix', 'return ' + m[1])(rdClear, rdSn, grit, crumb, near, (a, b, t) => a + (b - a) * t); };
 assert.ok(gone(.3, 0, .5, 0) && !gone(.3) && !gone(0, 0, .5, 0), 'far away, paint gives way sooner, so no hard scraps of it lie on the snow');
+assert.ok(!gone(0, .45, .9, 0, 1), 'paint shows through on cleared asphalt');
 assert.ok(gone(1) && !gone(0), 'covered paint gives way to the snow on the asphalt, bare paint stays');
 assert.ok(gone(1, -.25, .1), 'deep snow covers paint, coarse grain or not');
 assert.notEqual(gone(.45, .1), gone(.45, -.1), 'the rim of paint breaks into grains');

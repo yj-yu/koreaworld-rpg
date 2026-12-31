@@ -3,6 +3,7 @@
 const DAY = 24;
 const LIMIT = 8;
 const CONFLICT = 0.6;
+export const TRUST_STEP = 0.15;
 export const validHour = t => Number.isFinite(t) && t >= 0 && t + 56 * DAY <= Number.MAX_SAFE_INTEGER;
 const units = x => Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000;
 const day = t => Math.floor(t / DAY);
@@ -27,7 +28,7 @@ export function readBonds(id, rows) {
     if (typeof peer !== 'string' || !citizen.test(peer) || peer === id || bonds.some(b => b.peer === peer) ||
         !validHour(last) ||
         !Number.isInteger(days) || days < 1 || days > Math.min(day(last) + 1, 255) ||
-        !Number.isFinite(trust) || trust !== units(trust) || trust > units(days * 0.15) ||
+        !Number.isFinite(trust) || trust !== units(trust) || trust > units(days * TRUST_STEP) ||
         !Number.isFinite(tension) || tension !== units(tension) || tension > units(days * 0.42)) return;
     bonds.push({ peer, last, days, trust, tension });
   }
@@ -105,7 +106,7 @@ export function rememberExchange(m, peer, t, opposedTopics = 0) {
   // cannot restore support while the previous rupture is remembered.
   const unresolved = strained && prev && prior.tension >= CONFLICT;
   const tension = Math.max(unresolved ? CONFLICT : 0, units((prev?.tension ?? 0) + (strained ? 0.42 : -0.35)));
-  const trust = units((prev?.trust ?? 0) + (tension >= CONFLICT ? -0.08 : 0.15));
+  const trust = units((prev?.trust ?? 0) + (tension >= CONFLICT ? -0.08 : TRUST_STEP));
   const days = Math.min(255, (prev?.days ?? 0) + 1);
   const next = { peer, last: t, days, trust, tension };
   const bonds = m.bonds ??= [];

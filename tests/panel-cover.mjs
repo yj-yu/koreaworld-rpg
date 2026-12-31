@@ -63,7 +63,7 @@ assert.equal(hides(520), true);
 // The loop asks only in play and only about a map that is painted: the base is filled before anything else is drawn on it, and
 // a resize, which clears a canvas, is known by its size no longer being the base's.
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-assert.match(main, /panelCover\(renderer\.domElement, \(\) => \[map\.bigPainted && \(mapCanvas \|\|= D\.getElementById\('bigc'\)\)\]\)/);
+assert.match(main, /panelCover\(renderer\.domElement, \(\) => \[map\.bigPainted && \(mapCanvas \|\|= D\.getElementById\('bigc'\)\), R\.search\?\.open && st\.placeMap\]\)/);
 assert.match(main, /st\.covered = !unseen && panelHides\(t0\);\n  const show = ready && \(blank \|\| requested \|\| !unseen && !st\.covered \|\| unseen && ldEl\.style\.display === 'none' \|\|/);
 assert.match(readFileSync(new URL('../src/map.js', import.meta.url), 'utf8'), /get bigPainted\(\) \{ return !!\(api\.bigOpen && large\?\.painted\); \}/);
 const large = readFileSync(new URL('../public/app-ext/large-map.js', import.meta.url), 'utf8');
@@ -71,6 +71,25 @@ assert.match(large, /get painted\(\) \{ return !!displayed && big\.width === dis
 assert.match(large, /mkCv\(W, H, \{ alpha: false \}\);\n\s*if \(own\) \{ big\.width = W; big\.height = H; \}\n\s*g\.fillStyle = C\[isSe \? 0 : 1\]; g\.fillRect\(0, 0, W, H\);/, 'a city base is filled whole');
 assert.match(large, /mkCv\(w,h,\{alpha:false\}\);/, 'and so is a regional one');
 assert.match(large, /close\(\) \{\n\s*regional\?\.stop\(\); regionalBase = null;\n\s*displayed = null;/, 'closing forgets the base');
+// The place search has a map of its own over the whole window. Its canvas is handed over only once it has been filled and
+// drawn, never while its picture is still on the way, and only while the search is open.
+const screens = readFileSync(new URL('../public/ui/screens.js', import.meta.url), 'utf8');
+assert.match(screens, /if \(!picture\) return;[^]*?g\.fillStyle = '#192b3f';\n\s*g\.fillRect\(0,0,w,h\);\n\s*g\.drawImage\(cv,left,top,cv\.width\*k,cv\.height\*k\);\n[^\n]*\n\s*game\.st\.placeMap = canvas;/);
+assert.equal(screens.split('game.st.placeMap').length, 2, 'set in one place, after the fill');
+assert.match(readFileSync(new URL('../public/ui/screens.css', import.meta.url), 'utf8'), /#sw-srch \.atlas \{ position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; padding: 0; \}/, 'the map fills its screen');
+{
+  // As the loop asks: the big map closed, the search open with its map painted. Closed again, the answer is no at once.
+  const place = el([0, 0, 1920, 1080], {}, body); place.tagName = 'CANVAS';
+  const st = {}, R = { search: { open: true } };
+  const asks = panelCover(canvas, () => [false, R.search?.open && st.placeMap], { view });
+  assert.equal(asks(0), false, 'no picture of the map yet');
+  st.placeMap = place;
+  assert.equal(asks(1), true);
+  R.search.open = false;
+  assert.equal(asks(2), false);
+  R.search.open = true; assert.equal(asks(3), true, 'read anew when it opens again');
+  delete R.search; assert.equal(asks(4), false, 'before the search has ever been loaded');
+}
 const menu = readFileSync(new URL('../public/ui/menu.js', import.meta.url), 'utf8');
 assert.match(menu, /const fps = D\.hidden \|\| st\.away \|\| st\.covered \|\|/, 'the frame guard does not judge frames without a picture');
 console.log('panel cover ok');

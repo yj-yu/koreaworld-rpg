@@ -103,6 +103,24 @@ for (let i = 0; i < 3; i++) {
   step(0, 0);
   await loaded();
 }
+// Crossing from Seoul and leaving before the verge module arrives must
+// not put the old atlas back or request any Seoul park data in Daejeon.
+const beforeTrip = requests.length;
+step(34023, 133199);
+step(40000, 120000);
+await import('../public/props-ext/kaist-verges.js');
+await spin();
+clear();
+for (let i = 0; i < 2; i++) {
+  step(34023, 133199);
+  await spin();
+  assert.equal(timers.size, 1);
+  assert.ok(scene.userData.parkPlanting);
+  assert.equal(scene.userData.smallParkTaken, undefined);
+  step(40000, 120000);
+  clear();
+}
+assert.equal(requests.length, beforeTrip);
 leave();
 clear();
 assert.ok(requests.every(r => r.signal.aborted));

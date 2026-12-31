@@ -43,12 +43,13 @@ const step = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) traffic.update(dt
 step(900, 1 / 30);
 
 const AHEAD = 30, _p = [0, 0, 0, 0, 0, 0];
-// a street car with a free lane: 75 m of its road left, nobody within 55 m ahead in its lane, not changing lane, not standing
+// a street car with a free lane: 75 m of its road left, nobody within 55 m ahead in its lane, not changing lane, not standing.
+// No ambulance on a call either: it steers round whatever stands in its lane, a wreck included.
 function pick(skip) {
   let best = null;
   for (const a of traffic.agents) {
     const m = a.motion, e = a.edge;
-    if (!a.active || !e || skip.has(a) || a.isBus || !(m[1] > 7) || m[2] > 0 || a.swT > 0 || a.cv || e.ring || e.ly || !(e.L - m[0] > 75) || Math.abs(m[5]) > 1) continue;
+    if (!a.active || !e || skip.has(a) || a.isBus || a.sr || !(m[1] > 7) || m[2] > 0 || a.swT > 0 || a.cv || e.ring || e.ly || !(e.L - m[0] > 75) || Math.abs(m[5]) > 1) continue;
     if (Math.hypot(m[4] - HOME[0], m[6] - HOME[1]) > 320) continue;
     if (traffic.agents.some(b => b !== a && b.active && b.edge === e && b.lane === a.lane && b.motion[0] > m[0] && b.motion[0] < m[0] + 55)) continue;
     if (!best || m[1] > best.motion[1]) best = a;

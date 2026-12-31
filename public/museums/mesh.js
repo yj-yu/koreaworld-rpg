@@ -49,7 +49,7 @@ void main() {
   vKind = floor(aLight.a * 255. / 16. + .5);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
 }`;
-const FRAG = `
+const FRAG = finish => `
 uniform vec3 uEye;
 varying vec3 vPos, vN, vCol, vLit;
 varying float vKind;
@@ -89,6 +89,7 @@ void main() {
     col *= (.9 + .12 * cell(vec3(floor(q), 3.)) + .1 * grain(vPos * 160.) * near) * (1. - .3 * smoothstep(.494, .498, max(j.x, j.y)));
     col += vLit * (.02 + .2 * edge) * room(r, .35);
   }
+  ${finish}
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -105,8 +106,8 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function hallMaterials(THREE) {
-  const uniforms = { uEye: { value: new THREE.Vector3() } }, S = THREE.ShaderMaterial, solid = new S({ vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide, uniforms });
+export function hallMaterials(THREE, finish = '') {
+  const uniforms = { uEye: { value: new THREE.Vector3() } }, S = THREE.ShaderMaterial, solid = new S({ vertexShader: VERT, fragmentShader: FRAG(finish), vertexColors: true, side: THREE.DoubleSide, uniforms });
   const glass = new S({ vertexShader: VERT, fragmentShader: PANE, vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms });
   solid.name = 'museum'; glass.name = 'museum-glass';
   return { solid, glass, eye: uniforms.uEye.value, dispose() { solid.dispose(); glass.dispose(); } };

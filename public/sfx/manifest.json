@@ -8,6 +8,9 @@
  "bike": [
   "bike.mp3"
  ],
+ "bike_bell": [
+  "own/bike_bell.mp3"
+ ],
  "birds": [
   "street/birds_1.mp3",
   "street/birds_2.mp3",

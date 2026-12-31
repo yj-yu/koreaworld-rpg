@@ -1,7 +1,7 @@
 // Individual shop fronts (public/props-ext/storefronts.js, storefront-kit.js) and their data. Run: node tests/storefronts.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISTRICTS, FILES, LIMIT, RANGE, wallIndex } from '../public/props-ext/storefronts.js';
+import { DISTRICTS, FILES, LIMIT, RANGE, around, wallIndex } from '../public/props-ext/storefronts.js';
 import { FITTINGS, doorOf, front, KINDS, OUT, writer } from '../public/props-ext/storefront-kit.js';
 import { areaOf, check, small, src } from '../scripts/snu-station/fronts.mjs';
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -11,15 +11,25 @@ const files = FILES.map(a => { const j = JSON.parse(readFileSync(src(a), 'utf8')
 assert.equal(areaOf(-2039, 9735), 'sharosu'); assert.equal(areaOf(0, 0), 'mugyo'); assert.equal(areaOf(0, 60000), null);
 assert.equal(areaOf(-4622, 1112), 'hongdae-red-road'); assert.equal(areaOf(-4450, 2200), 'hongdae-club');
 assert.equal(areaOf(590, 420), 'myeongdong'); assert.equal(areaOf(1000, 200), 'jongno-euljiro');
-// two districts are never near enough to need the files of both, and each one's tiles cover its box
-DISTRICTS.forEach(({ box: b, tiles: t }, i) => {
+// Nearby disjoint districts must stream together. Every district covers its box.
+DISTRICTS.forEach(({ box: b, tiles: t, group }, i) => {
   assert.ok(Math.floor(b[0] / 500) >= t[0] && Math.floor(b[1] / 500) <= t[1] && Math.floor(b[2] / 500) >= t[2] && Math.floor(b[3] / 500) <= t[3], 'tiles ' + i);
-  for (const { box: c, pad, files: [name] } of DISTRICTS.slice(i + 1)) {
-    if (name !== 'myeongdong' || i !== 2) assert.ok(Math.max(c[0] - b[1], b[0] - c[1], c[2] - b[3], b[2] - c[3]) > 400, 'districts too close');
+  for (const { box: c, pad, files: [name], group: other } of DISTRICTS.slice(i + 1)) {
+    const gap = Math.max(c[0] - b[1], b[0] - c[1], c[2] - b[3], b[2] - c[3]);
+    if (group && group === other) assert.ok(gap > 0, 'grouped districts must have distinct walls');
+    else if (name !== 'myeongdong' || i !== 2) assert.ok(gap > 400, 'districts too close');
     // Myeongdong lies in the corner of the Jongno box: no Jongno front may be near enough to be missed there
     else for (const f of DISTRICTS[2].files) for (const { at: [x, z] } of files[FILES.indexOf(f)].walls) assert.ok(Math.max(c[0] - x, x - c[1], c[2] - z, z - c[3]) > pad + RANGE, `${f} ${x}, ${z}: too near to Myeongdong`);
   }
 });
+// Cross Daeheung to Eunhaeng, including the tile boundary at x = 39500.
+assert.deepEqual(around(39375, 137560).files, ['daeheung-culture']);
+for (const x of [39495, 39500, 39520]) {
+  const both = around(x, 137560);
+  assert.deepEqual(both.files, ['eunhaeng-skyroad', 'daeheung-culture']);
+  assert.deepEqual(both.tiles, [[79, 79, 274, 275], [78, 78, 275, 275]]);
+}
+assert.deepEqual(around(39620, 137560).files, ['eunhaeng-skyroad']);
 assert.ok(check('sharosu', { walls: [{ at: [-2039, 9735], face: 10, bays: [{ k: 'cafe', c: 'red' }], note: 'x' }] }).length === 1, 'a colour that is not one');
 
 // a wall is found by its middle and by the way it faces, not from behind
@@ -29,6 +39,31 @@ assert.equal(find(w.at[0], w.at[1], -Math.sin(f), Math.cos(f)), null);
 assert.equal(find(w.at[0] + 900, w.at[1], Math.sin(f), -Math.cos(f)), null);
 
 const draw = (o, width, bay, lv = 2, can) => { const W = writer(); W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 }, 5); front(W, { s: 5, ...o }, width, bay, lv, can); return W; };
+// A stepped entrance falls back to a single tread or an unobstructed walk.
+for (const [room, expected] of [[1, .66], [.45, .33], [.2, 0]]) {
+  const W = draw({ k: 'grill', hood: 'none', lamp: null, out: ['terrace'] }, 4, 0, 2, (a, d) => d < room);
+  const steps = W.P.filter((v, i) => i % 3 === 2 && v >= .32 && W.P[i - 1] <= .12);
+  assert.equal(Math.max(0, ...steps), expected);
+}
+// Dunsan grill. The walk drops from .206 to .409 m below the doorway.
+for (const bay of [0, 1]) {
+  const W = writer();
+  W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 });
+  front(W, { k: 'grill', hood: 'none', out: ['terrace'] }, 4.76, bay, 2, () => true, true, 4.2, a => -.206 - .203 * a / 4.76);
+  const edge = W.P.filter((y, i) => i % 3 === 1 && W.P[i + 1] === .915);
+  assert.ok(edge.length && Math.max(...edge) < 0 && Math.min(...edge) >= -.15);
+  assert.ok(W.P.some((z, i) => i % 3 === 2 && z === .64 && W.P[i - 1] === .012));
+}
+// The planted bed remains outside the opening for either door orientation.
+for (const width of [2.7, 4.13, 6.2]) for (const bay of [0, 1]) {
+  const opts = { k: 'cafe', win: 'pastry', hood: 'inset', out: ['hedge'] };
+  const W = draw(opts, width, bay), [a, b] = doorOf(width, bay);
+  assert.ok(W.triangles < 900);
+  const plants = W.P.filter((x, i) => i % 3 === 0 && W.P[i + 1] < 1 && W.P[i + 2] > .38);
+  assert.ok(plants.length && plants.every(x => x <= a || x >= b));
+  const tight = draw(opts, width, bay, 2, () => false);
+  assert.equal(tight.triangles, draw({ ...opts, out: [] }, width, bay, 2, () => false).triangles);
+}
 let most = 0;
 for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1, -3]) {
   const W = draw({ k, out: OUT }, width, bay), [a, b] = doorOf(width, bay), at = i => W.P.slice(i * 3, i * 3 + 3);
@@ -49,9 +84,29 @@ for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) fo
   assert.ok(draw({ k }, width, bay, 0).triangles <= 120, `${k}: far version`);
 }
 assert.ok(most < 900, `a front of ${most} triangles`); assert.ok(LIMIT < 20000);
+// The circular courtyard opening stays clear at each distance. Check the
+// recess and the entire door span, including the opposite door hand.
+for (const width of [2.7, 4.88, 6.2]) for (const bay of [0, 1]) {
+  const [a, b] = doorOf(width, bay);
+  const centre = a < width / 2 ? (b + .05 + width - .19) / 2 : (.19 + a - .05) / 2;
+  for (const lv of [0, 1, 2]) {
+    const W = draw({ k: 'clean', win: 'oculus', out: [], lamp: null, hood: null }, width, bay, lv);
+    let radius = Infinity, recessed = false;
+    for (let i = 0; i < W.P.length; i += 3) {
+      const [x, y, z] = W.P.slice(i, i + 3);
+      if (y > .12 && y < 2.1) assert.ok(x <= a + .01 || x >= b - .01);
+      const r = Math.hypot(x - centre, y - 1.38);
+      radius = Math.min(radius, r);
+      if (r <= .721 && Math.abs(z - .01) < .001) recessed = true;
+    }
+    assert.equal(recessed, lv > 0);
+    if (width >= 4) assert.ok(Math.abs(radius - (lv === 2 ? .696 : .72)) < .001);
+    else assert.ok(radius > .12);
+  }
+}
 // Street-specific windows. Window displays leave both door
 // positions free and disappear with the closed or distant display.
-for (const win of ['books', 'sofa', 'taps', 'florist', 'bowls', 'copier', 'photobooth', 'noodles', 'onggi', 'livewell', 'scuba', 'eomuk', 'roaster', 'propeller', 'press', 'brazier', 'cycle', 'loaves', 'espresso', 'produce', 'dryfish', 'floats', 'pastry', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby']) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
+for (const win of ['books', 'sofa', 'taps', 'florist', 'bowls', 'copier', 'photobooth', 'noodles', 'onggi', 'livewell', 'scuba', 'eomuk', 'roaster', 'propeller', 'press', 'brazier', 'cycle', 'loaves', 'espresso', 'produce', 'dryfish', 'floats', 'pastry', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby', 'capsule', 'lanternRack', 'bamboo', 'blinds', 'brickarch']) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
   const o = { k: 'shop', win, out: [], hood: null };
   const plain = { ...o, win: 'big' }, [l, r] = doorOf(width, bay);
   const count = (opts, lv, open, can = () => true) => {
@@ -65,9 +120,15 @@ for (const win of ['books', 'sofa', 'taps', 'florist', 'bowls', 'copier', 'photo
     }
     return W.triangles;
   };
+  if (win === 'brickarch') {
+    const distant = count(o, 0, true), close = count(o, 2, true);
+    assert.equal(count(o, 2, false), close);
+    assert.ok(close > distant && close < 180);
+    continue;
+  }
   assert.equal(count(o, 0, true), count(plain, 0, true));
   assert.equal(count(o, 2, false), count(plain, 2, false));
-  if (win === 'aquarium' || win === 'tank' || win === 'livewell' || win === 'steamer') assert.equal(count(o, 2, true, () => false), count(plain, 2, true));
+  if (win === 'bamboo' || win === 'lanternRack' || win === 'aquarium' || win === 'tank' || win === 'livewell' || win === 'steamer') assert.equal(count(o, 2, true, () => false), count(plain, 2, true));
   const middle = count(o, 1, true), close = count(o, 2, true);
   assert.ok(middle > count(plain, 1, true) && close > middle && close < 900);
 }

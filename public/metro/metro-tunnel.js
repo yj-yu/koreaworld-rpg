@@ -104,7 +104,6 @@ export function doorway(link,reverse=false) {
   return {points:link.points.slice(0,last+1),length:link.points[last].d,at:link.at};
 }
 
-const still=[0,0,0];
 // Exit passages carry on the finish of the hall they lead to (metro-hall-look.js).
 const plain={wall:0xe6e4dc,tint:0xeef0ed,floor:0xb9b7b0,accent:0x35647b};
 
@@ -116,34 +115,54 @@ function sweep(T,curve,walk,stripe,style,range,look=plain) {
   const twin=!walk && !curve.single;
   let far=false;
   const joined=p=>twin && p.gap<=6.1;
-  const vertices=[],sections=[],daylight=[],colors=[],glides=[],indices=[],color=new T.Color();
+  // Stage a bounded batch of corners at a time. Long tracks and short
+  // passage previews need different totals but every quad has four corners.
+  const chunk=2048, batches=[], color=new T.Color(), paints=new Map();
   const escalators=walk && !stripe;
+  let page,count=0;
+  function vertex(p) {
+    const i=count++%chunk, j=i*3;
+    const {position,section,daylight,glide}=page;
+    position[j]=p.x; position[j+1]=p.y; position[j+2]=p.z;
+    section[j]=p.d; section[j+1]=p.u; section[j+2]=p.h;
+    daylight[i]=walk?p.day || 0:p.day?1:0;
+    if(escalators && p.glide) glide.set(p.glide,j);
+  }
   function quad(a,b,c,d,hex) {
-    const i=vertices.length/3;
-    color.setHex(hex);
-    for (const p of [a,b,c,d]) {
-      vertices.push(p.x,p.y,p.z);
-      sections.push(p.d,p.u,p.h);
-      daylight.push(walk?p.day || 0:p.day?1:0);
-      colors.push(color.r*255,color.g*255,color.b*255,255);
-      if(escalators) glides.push(...(p.glide || still));
+    if(count%chunk===0) {
+      page={position:new Float32Array(chunk*3),section:new Float32Array(chunk*3),
+        daylight:new Float32Array(chunk),color:new Uint8Array(chunk*4),
+        glide:escalators && new Float32Array(chunk*3)};
+      batches.push(page);
     }
-    indices.push(i,i+1,i+2,i+2,i+3,i);
+    let paint=paints.get(hex);
+    if(!paint) {
+      color.setHex(hex);
+      paint=new Uint8Array(16);
+      paint.set([Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255),255]);
+      paint.copyWithin(4,0,4);
+      paint.copyWithin(8,0,8);
+      paints.set(hex,paint);
+    }
+    page.color.set(paint,count%chunk*4);
+    vertex(a); vertex(b); vertex(c); vertex(d);
   }
   function point(p,u,y) {
-    // Use the surveyed normal rather than the car heading on curves.
-    // The inner edges of the two beds then meet exactly at the median.
+    // Both tracks use the same surveyed normal through a bend.
+    // When there is a mate we already have both ends of that normal.
     if(stripe && p.half && Math.abs(u)>.95) u+=Math.sign(u)*(p.half-1.15);
-    const v=walk?shift(p,u,0):shift(p,0,u);
+    let x,z;
     if(twin && p.gap) {
       const f=far?1-u/p.gap:u/p.gap;
-      v.x=p.x+(p.farX-p.x)*f;
-      v.z=p.z+(p.farZ-p.z)*f;
+      x=p.x+(p.farX-p.x)*f;
+      z=p.z+(p.farZ-p.z)*f;
+    } else {
+      const c=Math.cos(p.yaw)*u,s=Math.sin(p.yaw)*u;
+      x=p.x+(walk?c:s);
+      z=p.z+(walk?-s:c);
     }
-    v.y+=y;
     // A passage stores its heading here for the mirror image in the floor.
-    v.day=walk?p.yaw:p.kind; v.d=p.d; v.u=u; v.h=y;
-    return v;
+    return {x,y:p.y+y,z,day:walk?p.yaw:p.kind,d:p.d,u,h:y};
   }
   const bottom=curve.shallow?-1.7:-3.03;
   function section(a,b) {
@@ -160,6 +179,12 @@ function sweep(T,curve,walk,stripe,style,range,look=plain) {
         quad(point(c,-w,0),point(c,w,0),point(b,w,0),point(b,-w,0),stripe?0x526473:0x7d7c77);
         const nose=shift(c,0,-.045);
         nose.d=c.d-.045;
+        // Both ends of the strip follow the sides of the tread,
+        // including the edge 45 mm back from the riser.
+        if(stripe && (a.half || c.half)) {
+          const run=Math.hypot(c.x-a.x,c.z-a.z), end=c.half || w;
+          nose.half=end+((a.half || w)-end)*Math.min(1,.045/run);
+        }
         quad(point(c,-w,.009),point(c,w,.009),point(nose,w,.009),point(nose,-w,.009),0xf2c253);
       } else {
         strip(-w-.01,0,w+.01,0,stripe?0x929fa8:look.floor);
@@ -453,12 +478,29 @@ function sweep(T,curve,walk,stripe,style,range,look=plain) {
   fittings();
   if(twin) { far=true; fittings(); }
   const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new T.BufferAttribute(Uint8Array.from(colors,Math.round),4,true));
-  geometry.setAttribute('section',new T.Float32BufferAttribute(sections,3));
-  geometry.setAttribute('daylight',new T.Float32BufferAttribute(daylight,1));
-  if(escalators) geometry.setAttribute('glide',new T.Float32BufferAttribute(glides,3));
-  geometry.setIndex(indices);
+  function attribute(name,width,asBytes=false) {
+    const Type=asBytes?Uint8Array:Float32Array;
+    const data=new Type(count*width);
+    for(let i=0;i<batches.length;i++) {
+      const offset=i*chunk*width;
+      data.set(batches[i][name].subarray(0,data.length-offset),offset);
+    }
+    geometry.setAttribute(name,new T.BufferAttribute(data,width,asBytes));
+  }
+  attribute('position',3);
+  attribute('color',4,true);
+  attribute('section',3);
+  attribute('daylight',1);
+  if(escalators) attribute('glide',3);
+  // Every face has four distinct corners. Allocate the final index
+  // once, using the same primitive restart boundary as BufferGeometry.
+  const Index=count>65535?Uint32Array:Uint16Array;
+  const indices=new Index(count*1.5);
+  for(let i=0,j=0;i<count;i+=4) {
+    indices[j++]=i; indices[j++]=i+1; indices[j++]=i+2;
+    indices[j++]=i+2; indices[j++]=i+3; indices[j++]=i;
+  }
+  geometry.setIndex(new T.BufferAttribute(indices,1));
   return geometry;
 }
 

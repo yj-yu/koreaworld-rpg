@@ -7,23 +7,42 @@ import { jointsOf,measure } from '../../../public/people/poser.js';
 export const holdsPhone=name=>name==='phone' || name==='photo' || name==='selfie' ||
   name==='text' || name==='call' || name==='map_point';
 
+// The shared solid has the coffee, ice and straw. The source draws
+// the clear outer wall in a second transparent pass. Keep its rim
+// in the single opaque section supported by the local hand props.
+function icedCup() {
+  const {position,normal,color,index}=shapeOf('cup-iced');
+  const p=Array.from(position),n=Array.from(normal),c=Array.from(color),tri=Array.from(index);
+  const ring=new THREE.LatheGeometry([[.039,.040],[.044,.058],[.044,.062],[.040,.065]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),26);
+  const offset=p.length/3;
+  for (const i of ring.index.array) tri.push(i+offset);
+  p.push(...ring.attributes.position.array);
+  n.push(...ring.attributes.normal.array);
+  for (let j=0;j<ring.attributes.position.count;j++)
+    c.push(...(j%4<2?[.23,.15,.11]:[.66,.74,.75]));
+  ring.dispose();
+  return {position:p,normal:n,color:c,index:tri};
+}
+
 // One immutable, session-local mesh for all wearers, in UE centimetres.
 export function handsetTable(session,kind='phone') {
-  if (kind!=='phone' && kind!=='flyer' && kind!=='skewer' && kind!=='umbrella') throw Error('Invalid hand prop');
+  const cold=kind==='cup-iced',coffee=cold || kind==='cup';
+  if (!coffee && kind!=='phone' && kind!=='flyer' && kind!=='skewer' && kind!=='umbrella') throw Error('Invalid hand prop');
   // A white canopy preserves the darker underside. Tint only the cloth
   // on the client, so differently coloured umbrellas share one model.
   const rain=kind==='umbrella';
-  const {position:p,normal:n,color:c,index:tri}=shapeOf(kind,rain?'#ffffff':undefined);
+  const {position:p,normal:n,color:c,index:tri}=cold?icedCup():shapeOf(kind,rain?'#ffffff':undefined);
   const count=p.length/3,end=16+count*28;
   if (!session || count>2048 || count<3 || n.length!==p.length || p.length!==c.length ||
       !tri.length || tri.length>(rain?8346:8192) || tri.length%3 || end+tri.length*2>16+2048*28+8192*2) throw Error('Invalid handset');
   const bytes=Buffer.alloc(end+tri.length*2);
-  bytes.write(rain?'KUM1':kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
+  bytes.write(cold?'KIC1':coffee?'KCP1':rain?'KUM1':kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
   bytes.writeUInt32LE(session,4);
   bytes.writeUInt32LE(count,8);
   bytes.writeUInt32LE(tri.length,12);
   // Paper or the food surface on the skewer, matching people/props.js.
-  const roughness=rain?140:kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
+  const roughness=cold?64:coffee?189:rain?140:kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
   for (let j=0,i=16;j<p.length;j+=3,i+=28) {
     const v=[-p[j+2]*100,p[j]*100,p[j+1]*100,-n[j+2],n[j],n[j+1]];
     for (let k=0;k<6;k++) bytes.writeFloatLE(v[k],i+k*4);
@@ -101,6 +120,13 @@ export function grip(body,bones,scale,kind='phone') {
       q.slerp(turn.set(0,Math.cos(half),Math.sin(half),0),2*blend);
     }
     p.multiplyScalar(scale);
+    if (name==='cup') {
+      // Keep the diameter independent of the wearer's scale. Guide
+      // the last centimetre between the relaxed grip and the mouth.
+      const {u,tilt,target:rim}=contact;
+      q.setFromAxisAngle(across.set(1,0,0),tilt*u);
+      if (rim) p.lerp(target.fromArray(rim),u**18);
+    }
     if (name==='umbrella') {
       // Keep the canopy fixed relative to the shaft as the grip changes.
       const {dx,dy,dz,shift,width,height}=contact;

@@ -21,6 +21,7 @@
 // Draw calls: ferries 1, ramp leaves 1, hoisting wires 1, cars one per street car kind and level in view (instanced, only within SHOW_R of a route), slipways 1 (all ends in one mesh).
 import { carFerry, carFerryRamp, RAMP } from './boat-models.js';
 import { boatGeo, boatMaterial, fineOn, kit, litAt, tube } from './boat-geometry.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { createFerryCars } from './ferry-cars.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { wear } from './vehicle-wear.js';
@@ -553,7 +554,11 @@ export function createFerries({ THREE, scene, assetUrl }) {
       }
       FM.geometry = fGeo[l] ||= boatGeo(THREE, l === 2 ? details.carFerry(false) : carFerry(l, false)); fMat.userData.lit.value = litAt(tod) * (ok ? 0.9 : 0.4);
       RM.geometry = rGeo[lr] ||= boatGeo(THREE, carFerryRamp(lr)); }
-    FM.count = nf; RM.count = nr; WM.count = nw; FM.visible = nf > 0; RM.visible = nr > 0; WM.visible = nw > 0; for (const m of [FM, RM, WM]) m.instanceMatrix.needsUpdate = true;
+    FM.count = nf; RM.count = nr; WM.count = nw;
+    for (const m of [FM, RM, WM]) {
+      m.visible = m.count > 0;
+      if (m.visible) uploadTransforms(m, m.count);
+    }
     // Keep empty batches during a sailing, release them outside all routes.
     if (nearRoute) cars.end(P);
     else if (cars.meshes.length) cars.dispose();

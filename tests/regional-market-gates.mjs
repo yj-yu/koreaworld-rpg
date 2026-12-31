@@ -1,6 +1,6 @@
 // 지방 큰 전통시장 입구 간판 문(public/props/market-gates.js + market-gates-data.js) 검사 (node tests/regional-market-gates.mjs)
-//  1. 굽기 --check, 자료: 네 시장(서문, 국제, 양동, 중앙) 3곳 이상씩, 자료에 글(한글) 없음, 이름은 시장 이름 넷(공공 장소 이름)
-//  2. 문 자리 청크마다 워커 빌드(길 3 × 3) + placeGates: 시장마다 3곳 이상 섬, 결정적, 유한, 기둥이 건물 밖,차도(등급 ≤ 5) 0.2 m 밖, 보 밑 지반 + 4.5 m 이상,
+//  1. 굽기 --check, 자료: 네 시장(서문, 국제, 양동, 중앙) 3곳 이상씩, 자료에 글(한글) 없음, 이름은 시장 이름 일곱(공공 장소 이름)
+//  2. 문 자리 청크마다 워커 빌드(길 3 × 3) + placeGates: 기존 시장마다 3곳 이상, 추가 시장마다 1곳, 결정적, 유한, 기둥이 건물 밖,차도(등급 ≤ 5) 0.2 m 밖, 보 밑 지반 + 4.5 m 이상,
 //     같은 청크 아케이드(public/props/market-arcades.js) 지붕이 문 앞뒤 2 m 안이면 그 꼭대기가 보 밑보다 낮음, 선로(고가 아님) 2 m 안 상자 없음,
 //     이름 판 앞뒤 둘(그 시장 이름, 앞판은 바깥(−u)을 봄, 보 앞뒤 면 바로 앞)
 //  3. 런타임: 지방 = 그림(상자,이름 판 수 = 배치), 서울 청크 = 0, 밤 uGlow 따라 이름 판 발광, dispose, 번들 URL 적재 civicProps.life × 8(메시 market-gates), 캠퍼스 .life × 7 그대로
@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { railOf, segD } from '../scripts/lib/korea-cells.mjs';
 import { createKoreaStreamer } from '../src/korea-stream.js';
-import { MARKET_GATES } from '../public/props/market-gates-data.js';
+import { GATES as MARKET_GATES, make, NAMES } from '../public/props/market-gates.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
@@ -53,7 +53,6 @@ try {
   for (const r of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); built.push({ ...r, coll: last.coll, roadSegs: last.roadSegs }); }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 const sp = await import('../src/street-props.js');
-const { make, NAMES } = await import('../public/props/market-gates.js');
 const AR = (await import('../public/props/market-arcades.js')).make;
 const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, hash: sp.hash, run: sp.run, ring: sp.ring, edge: sp.edge, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg };
 const CS = make(L);
@@ -63,13 +62,14 @@ const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 // 1
 execFileSync(process.execPath, ['scripts/bake-market-gates.mjs', '--check'], { stdio: 'pipe' });
 { const t = fs.readFileSync('public/props/market-gates-data.js', 'utf8'); assert.ok(!/[가-힣]/.test(t.slice(t.indexOf('export const'))), 'no text in the data'); }
-assert.deepEqual(NAMES, ['서문시장', '국제시장', '양동시장', '중앙시장']);
+assert.deepEqual(NAMES, ['서문시장', '국제시장', '양동시장', '중앙시장', '수영팔도시장', '용호골목시장', '충무동해안시장']);
 for (let m = 0; m < 4; m++) assert.ok(MARKET_GATES.filter(g => g[4] === m).length >= 3, `market ${NAMES[m]} gates`);
 // 2
 const mk = AR(L).circlesOf({ manifest: { origin: O } });
 const rail = new Map();
 const onRail = (x, z, r) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const tx = Math.floor(x / 500) + a, tz = Math.floor(z / 500) + b, k = `${tx},${tz}`; if (!rail.has(k)) rail.set(k, railOf(tx, tz)); for (const [ax, az, bx, bz, s] of rail.get(k)) if (s !== 1 && segD(x, z, ax, az, bx, bz) < r) return true; } return false; };
-const per = [0, 0, 0, 0];
+const per = NAMES.map(() => 0);
+assert.equal(CS.buildTextGeometry().morphAttributes.position.length, NAMES.length);
 let nArcChecked = 0, nArc = 0;
 for (const c of built) {
   if (!siteKeys.has(`${c.tx},${c.tz}`)) continue;
@@ -108,7 +108,8 @@ for (const c of built) {
     }
   }
 }
-per.forEach((n, m) => assert.ok(n >= 3, `${NAMES[m]}: ${n} gates placed`));
+assert.deepEqual(per.slice(4), [1, 1, 1]);
+per.slice(0, 4).forEach((n, m) => assert.ok(n >= 3, `${NAMES[m]}: ${n} gates placed`));
 // 3
 globalThis.document = { baseURI: pathToFileURL(path.resolve('public') + '/').href, createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: new Uint8ClampedArray(4), width: 1 }) }), width: 0, height: 0, style: {} }) };
 const cc = new ChunkCollider();
@@ -116,14 +117,14 @@ for (const c of built) cc.setChunk(`${c.tx},${c.tz}`, c.coll);
 function* ways(x, z) { const c = byKey.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`); if (c) yield* c.roadSegs; }
 const streamerOf = () => ({ root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, roadWaysAround: ways, korea: { buildChunk: async () => ({ signs: [] }) } });
 const g0 = MARKET_GATES[0], p0 = { x: g0[0], y: 0, z: g0[1] };
-async function runtime(chunks) {
+async function runtime(chunks, position = p0) {
   const scene = new THREE.Scene(), uGlow = { value: 0 }, pools = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: { uGlow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
   const layer = CS.create({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks } });
-  for (let f = 0; f < 3000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p0); await new Promise(r => setImmediate(r)); }
+  for (let f = 0; f < 3000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, position); await new Promise(r => setImmediate(r)); }
   const [box, txt] = layer.meshes, items = layer.items;
   const res = { box: box.count, txt: txt.count, items: items.length, b0: items.filter(i => i.t === 0).length, t1: items.filter(i => i.t === 1).length, name: box.name };
-  res.day = txt.material.emissiveIntensity; uGlow.value = 1; layer.update(1 / 60, p0); res.night = txt.material.emissiveIntensity;
+  res.day = txt.material.emissiveIntensity; uGlow.value = 1; layer.update(1 / 60, position); res.night = txt.material.emissiveIntensity;
   layer.dispose(); scene.remove(pools);
   assert.equal(scene.children.length, 0, 'dispose');
   return res;
@@ -131,6 +132,12 @@ async function runtime(chunks) {
 const rk = await runtime({});
 assert.ok(rk.box > 0 && rk.box === rk.b0 && rk.txt === rk.t1 && rk.txt >= 2 && rk.name === 'market-gates', `runtime ${JSON.stringify(rk)}`);
 assert.ok(rk.day === 0 && rk.night >= 0.5, `night glow ${rk.day} -> ${rk.night}`);
+for (const [x, z, , , m] of MARKET_GATES.filter(g => g[4] >= 4)) {
+  const result = await runtime({}, { x, y: 0, z });
+  assert.equal(result.txt, 2, NAMES[m]);
+  assert.ok(result.box > 0 && result.box === result.b0 && result.box <= 100, NAMES[m]);
+  assert.ok(result.day === 0 && result.night >= 0.5, NAMES[m]);
+}
 const rs = await runtime(Object.fromEntries([...byKey.keys()].map(k => [k, {}])));
 assert.equal(rs.box + rs.txt, 0, 'Seoul-listed chunks: none');
 {

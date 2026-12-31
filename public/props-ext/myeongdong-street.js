@@ -18,8 +18,9 @@ import { bandsOf, windowRows } from './window-words.js';
 import { boxPool } from './box-pool.js';
 import { hash, inside, streetWall } from './floor-signs.js';
 import { createRays } from './ray-cells.js';
-import { buffers, FIELDS, signWriter, tenants, wallPlan, drawArt, ART, STYLES } from './myeongdong-signs.js';
-import { drawPoster } from './red-road.js';
+import { buffers, FIELDS, signWriter, tenants, wallPlan, artSteps, ART, STYLES } from './myeongdong-signs.js';
+import { posterSteps } from './red-road.js';
+import { inTurns } from '../lib/paint-turns.js';
 
 const RANGE = 480, FAR = 620, STEP = 4;
 // reach: how far from a street line a wall may stand (18 m).
@@ -30,7 +31,7 @@ export const AREAS = [
   { id: 'myeongdong', load: () => fetch(new URL('data/myeongdong-street.json', document.baseURI)), at: [545, 450], box: [445, 690, 262, 632], tiles: [[0, 0], [1, 0], [0, 1], [1, 1]], style: STYLES.myeongdong },
   { id: 'hongdae', load: () => fetch(new URL('data/hongdae-street.json', document.baseURI)), turn: .9, each: true, walls: 3, at: [-4870, 1390], box: [-5110, -4590, 1080, 1745], tiles: [[-11, 2], [-10, 2], [-11, 3], [-10, 3]], reach: 22, style: STYLES.hongdae,
     // Gig posters pasted side by side, two by three.
-    art: (g, cell) => { for (const [n, c] of [3, 6, 7].entries()) cell(c, '#3a3632', () => { for (let i = 0; i < 6; i++) drawPoster(g, (i * 3 + n * 5) % 8, (i & 1) * 128 + 1, (i >> 1) * 170 + 1, 126, 168); }); } },
+    art: function* (g, cell) { for (const [n, c] of [3, 6, 7].entries()) yield* cell(c, '#3a3632', function* () { for (let i = 0; i < 6; i++) yield* posterSteps(g, (i * 3 + n * 5) % 8, (i & 1) * 128 + 1, (i >> 1) * 170 + 1, 126, 168); }); } },
   // Sharosu-gil by Seoul Nat'l Univ. station: signs only, over the paving of sharosu-gil.js.
   { id: 'sharosu', load: () => fetch(new URL('data/sharosu-street.json', document.baseURI)), turn: .9, walls: 2, at: [-1975, 9760], box: [-2255, -1700, 9670, 9865], tiles: [[-5, 19], [-4, 19]], reach: 12, style: STYLES.sharosu, plain: true },
 ];
@@ -191,10 +192,11 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   let data = null, asked = false, mesh = null, material = null, base = null, artMap = null, pool = null, W = null, key = '', job = false, dead = false, raf = 0, solids = [], waited = 0, fronts = [], boards = [];
   const ray = new THREE.Raycaster(), rays = createRays(THREE), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), EU = new THREE.Euler();
 
-  function makeMaterial(shop) {
-    base = shop; material = shop.clone();
+  async function makeMaterial(shop) {
     const cv = document.createElement('canvas');
-    if (area.plain) cv.width = cv.height = 1; else drawArt(cv, data.lines, area.art);
+    if (area.plain) cv.width = cv.height = 1; else await inTurns(artSteps(cv, data.lines, area.art), { stop: () => dead });
+    if (dead) return;
+    base = shop; material = shop.clone();
     artMap = new THREE.CanvasTexture(cv); artMap.colorSpace = THREE.SRGBColorSpace; artMap.anisotropy = 4;
     const uT = { value: 0 };
     material.onBeforeCompile = (s, r) => {
@@ -433,7 +435,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     if (next === key) return;
     job = stats.busy = true; stats.longest = 0;
     try {
-      if (!material) { const shop = near[0][2].signMesh.material; makeMaterial(shop.userData?.plain || shop); W = signWriter(THREE, atlas); }
+      if (!material) { const shop = near[0][2].signMesh.material; await makeMaterial(shop.userData?.plain || shop); if (dead) return; W = signWriter(THREE, atlas); }
       const tiles = [];
       for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], info: e.signMesh.userData, ways: st.roadsOfChunk(tx, tz) || [], faces: globalThis.__reliefStats?.of?.(tx + ',' + tz) });
       const run = build(tiles, tiles.flatMap(t => t.blds), models, floor, g.wallUnits?.items || []);

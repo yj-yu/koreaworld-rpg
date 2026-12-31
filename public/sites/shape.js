@@ -7,6 +7,7 @@
 // The night sheet has half as many dots (lit: 1 for all), light has soft edges anyway. Both canvases leave main memory after their upload.
 // No onBeforeCompile here: these materials run unchanged on both renderers.
 import { restCanvas } from '../lib/canvas-rest.js';
+import { atOnce, parts } from '../lib/paint-turns.js';
 
 export class Shape {
   constructor(THREE, { w = 512, h = 512, lit = .5, px = 1 } = {}) {
@@ -17,13 +18,16 @@ export class Shape {
     this.col = new THREE.Color(); this.m = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3();
   }
   /** a rectangle of the sheet with a 4 pixel margin; answers its uv box [u0, v0, u1, v1] */
-  cell(w, h, draw, light) {
+  cell(w, h, draw, light) { return atOnce(this.cellSteps(w, h, draw, light)); }
+  /** the same as a generator for paint-turns.js; draw and light may be generators as well */
+  *cellSteps(w, h, draw, light) {
     const M = 4; if (this.sx + w + 2 * M > this.w) { this.sx = 0; this.sy += this.row; this.row = 0; }
     if (this.sy + h + 2 * M > this.h || w + 2 * M > this.w) throw Error('sheet full');
     const x = this.sx + M, y = this.sy + M; this.sx += w + 2 * M; this.row = Math.max(this.row, h + 2 * M);
     for (const [c, f] of [[this.day, draw], [this.lit, light]]) if (f) {
+      if (c === this.lit) yield;
       // the margin repeats the edge, so that small pictures do not bleed into each other
-      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); f(c, w, h); c.restore();
+      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); yield* parts(f(c, w, h)); c.restore();
       const k = c === this.lit ? this.half : this.px, e = 1 / k, copy = (a, b, p, q, ...to) => c.drawImage(c.canvas, a * k, b * k, p * k, q * k, ...to);
       copy(x, y, w, e, x, y - M, w, M); copy(x, y + h - e, w, e, x, y + h, w, M);
       copy(x, y - M, e, h + 2 * M, x - M, y - M, M, h + 2 * M); copy(x + w - e, y - M, e, h + 2 * M, x + w, y - M, M, h + 2 * M);

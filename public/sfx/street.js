@@ -214,7 +214,8 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     for (const [, a] of walkers) {
       const n = floor((a.p || 0) * 2), was = gait.get(a); gait.set(a, n);
       if (was === undefined || was === n || now - stepped < 60) continue;
-      const s = groundSurface({ indoor, cover: g.coverAt?.(a.x, a.z) ?? 0, snow: W?.snowCover || 0, wet });
+      const local=W?.winter?.at(a.x,a._gy??a.y??g.st.pos.y,a.z);
+      const s = groundSurface({ indoor, cover: g.coverAt?.(a.x, a.z) ?? 0, snow: local?.snow ?? W?.snowCover ?? 0, wet:local?.wet??wet });
       if (shot(s ? 'step_' + s : 'step_walk', .13, a.x, a.z, { ref: 2, reach: 12, vary: .1 })) { stepped = now; stats.steps++; }
     }
 

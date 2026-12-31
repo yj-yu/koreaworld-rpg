@@ -112,6 +112,13 @@ export function fitCyclist(THREE, w, F) {
 // False while the bicycles of a fleet are still being shaped.
 export const cyclesReady = () => bikeReady('city', 'far', 'plain');
 
+// The next draw reads this whole prefix even after a skipped frame.
+function uploadBikes(attribute, count) {
+  attribute.clearUpdateRanges();
+  if (count < attribute.count) attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 // The instanced bicycles of one pool of riders ({ i, on, v, ... }) with a citizen on each.
 export function createCycleFleet(THREE, scene, name, riders) {
   // `mesh` holds every bicycle with a plain outline model: the distance, all shadows, and the places other modules read. Bicycles near
@@ -120,6 +127,7 @@ export function createCycleFleet(THREE, scene, name, riders) {
   const mesh = new THREE.InstancedMesh(g, mat, N), close = new Map(), HUE = new THREE.Color();
   const turns = new mesh.instanceMatrix.constructor(new Float32Array(N * 2), 2);
   g.setAttribute('aTurn', turns);
+  const placed = new Uint8Array(N);
   let rich = false, reach = 1;
   const layer = (level, tag) => {
     const full = bikeGeometry(THREE, 'city', level), m = new THREE.InstancedMesh(full, mat, N);
@@ -165,6 +173,7 @@ export function createCycleFleet(THREE, scene, name, riders) {
       y = (a + b) / 2;
       Q.multiply(T.setFromAxisAngle(SIDE, -Math.atan2(b - a, F.front - F.rear)));
     }
+    placed[r.i] = 1;
     mesh.setMatrixAt(r.i, M.compose(P.set(x, y, z), Q, S.setScalar(seen ? 1 : 0)));
     if (seen && d < NEAR * reach) close.set(r.i, rich && d < CLOSE * reach ? 1 : 0); else close.delete(r.i);
     turns.array[r.i * 2] = r.angle;
@@ -176,6 +185,7 @@ export function createCycleFleet(THREE, scene, name, riders) {
     if (d < MOVE) n.pose(r.angle / F.ratio);
   }
   function clear(r) {
+    placed[r.i] = 0;
     mesh.setMatrixAt(r.i, M.compose(P.set(0, -9999, 0), Q.identity(), S.setScalar(0)));
     close.delete(r.i);
     if (r.person && !r.person.thrown) r.person.o.visible = false;
@@ -188,7 +198,12 @@ export function createCycleFleet(THREE, scene, name, riders) {
       rich = detailed(scene); reach = zoomed();
       if (!layers[1] && [...close.values()].includes(1)) if (!bikeReady('city', 'detail')) for (const i of close.keys()) close.set(i, 0); else layers[1] = mesh.detail = layer('detail', '-detail');
       for (const m of layers) m.count = 0;
-      for (let i = 0; i < N; i++) {
+      // Keep rider indices stable for traffic queries and shadows. Only
+      // trim cleared slots at the end, including when the pool empties.
+      let end = N;
+      while (end && !placed[end - 1]) end--;
+      mesh.count = end;
+      for (let i = 0; i < end; i++) {
         const j = i * 2, folded = close.has(i);
         turns.array[j] = turns.array[j] % FOLD + (folded ? FOLD : 0);
         if (!folded) continue;
@@ -199,10 +214,15 @@ export function createCycleFleet(THREE, scene, name, riders) {
       }
       for (const m of layers) {
         m.visible = m.count > 0;
-        m.instanceMatrix.needsUpdate = m.geometry.attributes.aTurn.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        if (!m.visible) continue;
+        uploadBikes(m.instanceMatrix, m.count);
+        uploadBikes(m.geometry.attributes.aTurn, m.count);
+        uploadBikes(m.instanceColor, m.count);
       }
-      mesh.instanceMatrix.needsUpdate = turns.needsUpdate = true;
+      if (end) {
+        uploadBikes(mesh.instanceMatrix, end);
+        uploadBikes(turns, end);
+      }
     },
     dispose() { release(); scene?.remove(mesh); g.dispose(); mat.dispose(); for (const m of layers) { m.geometry.dispose(); m.dispose?.(); } mesh.dispose?.(); },
   };

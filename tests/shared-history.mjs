@@ -153,6 +153,30 @@ assert.deepEqual(sharedHistory(ends,start+132).save(start+132),ends);
   assert.ok(!loaded.recognize(a,b,start+11*D,office));
 }
 
+// Three later conversations on the way to work can fill the weekly
+// history. They do not replace the last time both had a break together.
+for (const close of [false,true]) {
+  const h = sharedHistory();
+  if (close) h.record(a,b,start-D,park,'talk',0,true);
+  h.record(a,b,start,park,'talk',1,true);
+  for (let i=1;i<=3;i++) h.record(a,b,start+i*D,office,'talk',i);
+  const at = start+3*D, snapshot = h.save(at);
+  const loaded = sharedHistory(snapshot,at);
+  assert.equal(snapshot.rows[0][2].length,3);
+  assert.deepEqual(loaded.save(at),snapshot);
+  // A full row cannot validate an unsupported time or a different square.
+  for (const link of [[start+1,park,2],[start,office,2]]) {
+    const bad = sharedHistory({version:1,rows:[[a,b,snapshot.rows[0][2],link]]},at);
+    assert.equal(bad.hasFriend(a,at),false);
+  }
+  assert.equal(loaded.recognize(b,a,at,park),close?'friend':'regular');
+  assert.equal(loaded.recognize(a,b,at,office),close?'friend':undefined);
+  assert.equal(loaded.recognize(a,b,start+7*D,park),close?'old':undefined);
+  assert.ok(loaded.record(a,b,at+D,park,'talk',0,true));
+  assert.equal(loaded.recognize(b,a,at+D,park),'friend');
+  assert.deepEqual(loaded.save(at+D).rows[0][2].map(e=>e[0]),[start+2*D,at,at+D]);
+}
+
 {
   const bad = [null,{},[],[start,park,1],[start,park,2],[start,park,-1],[start,park,'2'],
     [start,park,0,'private'],[start+1,park,0],[start,'private',0],[start-28*D,park,2]];

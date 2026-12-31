@@ -30,12 +30,12 @@ export function stepParts() {
 }
 
 // ---- letters: free colour channels of the ground cells of red-road.js (red is theirs). Cell 0 green = stage, blue = bollard; cell 7 green = booth
-export function drawMasks(g) {
+export function* drawMasks(g) { // in steps, as drawAtlas
   const T = (s, font, x, y, w, col, skew = 0) => { g.save(); g.translate(x, y); g.transform(1, 0, skew, 1, 0, 0); g.fillStyle = col; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 0, w); g.restore(); };
   g.globalCompositeOperation = 'lighter';
-  T('Red Road', 'italic 900 118px sans-serif', 256, 90, 470, '#0f0', -.18);
-  T('레드로드', 'italic 900 66px sans-serif', 128, 60, 236, '#00f', -.12); T('Red Road', 'italic 900 50px sans-serif', 128, 126, 210, '#00f', -.12); T('赤い路', '700 52px serif', 128, 188, 200, '#00f'); T('红路', '700 52px serif', 128, 246, 200, '#00f');
-  T('관광안내소', '900 46px sans-serif', 640, 590, 236, '#0f0'); T('TOURIST INFORMATION', '700 26px sans-serif', 640, 640, 236, '#0f0');
+  T('Red Road', 'italic 900 118px sans-serif', 256, 90, 470, '#0f0', -.18); yield;
+  T('레드로드', 'italic 900 66px sans-serif', 128, 60, 236, '#00f', -.12); yield; T('Red Road', 'italic 900 50px sans-serif', 128, 126, 210, '#00f', -.12); yield; T('赤い路', '700 52px serif', 128, 188, 200, '#00f'); yield; T('红路', '700 52px serif', 128, 246, 200, '#00f'); yield;
+  T('관광안내소', '900 46px sans-serif', 640, 590, 236, '#0f0'); yield; T('TOURIST INFORMATION', '700 26px sans-serif', 640, 640, 236, '#0f0');
   g.globalCompositeOperation = 'source-over';
 }
 const STAGE_UV = [16, 28, 480, 124], POST_UV = [0, 16, 256, 262], BOOTH_UV = [512, 556, 256, 106];

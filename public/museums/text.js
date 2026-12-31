@@ -17,7 +17,8 @@ export const closedText = (state, [a, b]) => [CLOSED[state], { a: clock(a), b: c
 export function boardLines(m, [a, b], L) {
   const lines = [['🏛️ {name}: 상설전시 무료, 전시실 {n}곳', { name: L(m.ko), n: m.halls.length }], ['🕘 오늘은 {a}부터 {b}까지, 입장은 {c}까지입니다', { a: clock(a), b: clock(b), c: clock(b - m.last) }]];
   if (m.rest.week) lines.push([m.rest.moves ? '🕘 매주 {day}요일은 쉽니다. 공휴일이면 다음 첫 평일에 쉽니다' : '🕘 매주 {day}요일은 쉽니다', { day: L(DOW[m.rest.week]) }]);
-  if (m.rest.nth) lines.push(['🕘 3월과 11월의 두 번째 월요일은 쉽니다', {}]);
+  if (m.evenings) lines.push(['수요일과 토요일은 밤 9시까지 관람할 수 있습니다.', {}], ['3월, 6월, 9월, 12월 첫 월요일은 전시실이 쉽니다.', {}]);
+  else if (m.rest.nth) lines.push(['🕘 3월과 11월의 두 번째 월요일은 쉽니다', {}]);
   if (m.night) lines.push(['🌙 3월부터 10월까지 토요일은 {b}까지 엽니다', { b: clock(m.night.until) }]);
   lines.push(['🕘 1월 1일, 설날과 추석에는 쉽니다', {}]);
   return lines;

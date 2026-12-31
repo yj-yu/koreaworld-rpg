@@ -121,7 +121,7 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           // Keep one prop between bites, including the last few frames
           // of each loop. A mask leaves it down by the waist.
           const a = keep('snack', 'snack', 'R');
-          if (a) { a.seconds = Infinity; a.t = habits.masked ? 0 : c.snack % a.g.seconds; }
+          if (a) { a.seconds = Infinity; a.t = habits.masked ? 0 : (c.st?.sharedMeal?.foodTime ?? c.snack) % a.g.seconds; }
         }
         // A gesture somebody else asks for by name (npc/street-scenes.js): a.act = { name, hold, two, side, need, arg }. A new object
         // is a new request; `hold` keeps it up until a.act changes, `two` says that it takes both hands.

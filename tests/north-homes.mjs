@@ -106,6 +106,70 @@ for(const [pts,tv]of [
   }
 }
 
+// Check the four folded hips on a shared ridge. In the northeast
+// Float32 positions can be more than six centimetres apart.
+for(const pts of [
+  [282053.5,-566478.5,282069.1,-566483.3,282071.3,-566476,282055.7,-566471.2],
+  [-121847.2,-231431.6,-121836.3,-231418.9,-121843.1,-231413,-121854,-231425.8],
+]){
+  const house=(color,lod='near')=>build(true,2,color,pts,2,5.5,lod);
+  const {wall,det,coll}=await house(7),mid=await house(7,'mid');
+  assert.deepEqual(wall,mid.wall);
+  assert.ok(!mid.det&&!mid.coll);
+  const tips=d=>d.pos.filter((v,i)=>i%3===1&&Math.abs(v-5.718)<.001).length;
+  assert.equal(tips(det),2);
+  assert.equal(tips((await house(8)).det),0,'keep the dark tile');
+  const plain=await house(6);
+  assert.equal(tips(plain.det),0);
+  assert.equal(coll.length,1);
+  assert.equal(det.idx.length-plain.det.idx.length,38*3);
+  assert.equal(det.pos.length-plain.det.pos.length,20*3);
+  const {pos,idx,norm}=det;
+  const p=i=>new T.Vector3().fromArray(pos,i*3);
+  for(let j=0;j<idx.length;j+=3){
+    const a=p(idx[j]),b=p(idx[j+1]),c=p(idx[j+2]);
+    if(Math.max(a.y,b.y,c.y)<5.5)continue;
+    const n=b.sub(a).cross(c.sub(a));
+    for(let i=j;i<j+3;i++)assert.ok(n.dot(new T.Vector3().fromArray(norm,3*idx[i]))>1e-6);
+  }
+}
+
+// One and two earthen jars on oblique gables. Exercise the
+// coarsest Float32 spacing in the north and a different bearing.
+for(const [pts,shape,h,count]of [
+  [[308701.728222,-612854.899817,308709.335791,-612840.918527,
+    308703.029931,-612837.487351,308695.422362,-612851.468641],1,5.078,1],
+  [[308628.18388,-612829.049092,308635.7255,-612821.972955,
+    308632.200639,-612818.216222,308624.659019,-612825.292359],1,5.078,2],
+  [[-208324.113056,-560264.85263,-208318.669059,-560247.879023,
+    -208326.165733,-560245.474591,-208331.609731,-560262.448199],2,4.552,2]
+]){
+  const {wall,coll,det}=await build(true,shape,7,pts,2,h);
+  const mid=await build(true,shape,7,pts,2,h,'mid');
+  assert.equal(coll.length,1);
+  assert.deepEqual(wall,mid.wall);
+  assert.ok(!mid.coll&&!mid.det);
+  const {pos,detail,idx,norm}=det;
+  const low=i=>detail[i]===7000&&pos[i*3+1]<1;
+  const jars=detail.reduce((n,_,i)=>n+Number(low(i)),0);
+  assert.equal(jars,count*121);
+  const first=detail.findIndex((_,i)=>low(i));
+  assert.ok(pos[3*first+1]<0&&pos[3*(first+120)+1]>.49);
+  let triangles=0;
+  const at=(a,i)=>new T.Vector3().fromArray(a,3*i);
+  for(let i=0;i<idx.length;i+=3){
+    const p=idx[i],q=idx[i+1],r=idx[i+2];
+    if(!low(p))continue;
+    assert.ok(low(q)&&low(r));
+    const a=at(pos,p),n=at(pos,q).sub(a).cross(at(pos,r).sub(a));
+    for(const v of [p,q,r])assert.ok(n.dot(at(norm,v))>1e-6);
+    triangles++;
+  }
+  assert.equal(triangles,count*230);
+  const tall=(await build(true,shape,7,pts,2,12)).det;
+  assert.ok(!tall.detail.some((v,i)=>v===7000&&tall.pos[3*i+1]<1));
+}
+
 // A long livestock building has a high ventilation band and a
 // single door in each end. It must never acquire office windows.
 const byre=[18,18,69,18,69,27,18,27];

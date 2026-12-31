@@ -6,7 +6,7 @@ import { MARKETS, MARKETS_BIG } from '../public/props/market-arcades.js';
 import { SOKCHO, JUKDO, SEOMUN, SEONGNAM, DONGMUN, CHILSEONG } from '../public/props/sokcho-market.js';
 import { ARCADE_STALLS } from '../public/props/market-streets.js';
 import { MARKET_STREETS } from '../public/props/market-streets-data.js';
-import { MARKET_GATES } from '../public/props/market-gates-data.js';
+import { GATES as MARKET_GATES } from '../public/props/market-gates.js';
 import { CAMPUSES } from '../public/props/campus-data.js';
 import { ROYAL_TOMBS } from '../public/props/royal-tombs-data.js';
 import { PED_STREETS } from '../public/props/ped-streets-data.js';

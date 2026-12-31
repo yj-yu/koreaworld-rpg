@@ -3,6 +3,7 @@
 // Run: node tests/seoul-road-services.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { ploughPaths } from '../src/road-snow.js';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack } from '../src/fleet/models.js';
@@ -36,11 +37,13 @@ run(60); assert.equal(sweepers().length, 0, 'no sweepers at a clear noon');
 globalThis.__game.weather = { mode: 'snow', snowCover: 0 };
 run(1200); const ns = sweepers().length;
 assert.ok(ns > 0, 'ploughs out in Seoul snow'); assert.equal(S().plows, S().sweepers);
+assert.ok(ploughPaths.value[3] > 0, 'moving blades clear actual Seoul road segments');
 assert.ok(sweepers().every(a => !a.edge?.kr), 'on Seoul roads');
 assert.equal(S().garbage, 0, "Seoul's garbage trucks stay with street-traffic");
 run(900); assert.ok(sweepers().some(a => a.edge.c >= 1 && a.edge.c <= 2), 'ploughs work the Seoul arterials ' + sweepers().map(a => a.edge.c));
 // 새벽 쓸기(맑은 날 5:30)
 globalThis.__game.weather = { mode: 'clear', snowCover: 0 }; globalThis.__game.hour = 5.5; globalThis.__game.env.tod = 'morning'; run(600);
 assert.ok(sweepers().length > 0 && S().plows === 0, 'dawn sweepers in Seoul');
+assert.ok(ploughPaths.value.every(v => !v), 'dawn brushes leave no plough paths');
 console.log(`[PASS] Seoul road services: ${ns} ploughs in snow at noon, none on a clear noon, sweepers at dawn`);
 process.exit(0);

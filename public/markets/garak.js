@@ -84,7 +84,7 @@ export async function create(K) {
     const now = Date.now() / 1e3 % 1e6, p = P(), M = goods.U.uMove.value;
     for (const c of cars) {
       const want = now + c.i * 37; if (c.u == null || abs(want - c.u) > 60) c.u = want; const [s, t, yaw, turning] = place(c, c.u), [x, z] = toWorld(s, t), Y = SOUTH + PI / 2 + yaw, fx = Math.sin(Y), fz = Math.cos(Y), dx = p.x - x, dz = p.z - z, f = dx * fx + dz * fz, side = abs(dx * fz - dz * fx);
-      const block = abs(p.y - yard(s)) < 2.5 && (turning ? hypot(dx, dz) < 2.6 : f > -1.4 && f < 4.2 && side < 1.25); if (block && !c.stop && hypot(dx, dz) < 6) cue('bike_bell', .25, x, z); c.stop = block; c.u += block ? 0 : dt * (want - c.u > .4 ? 1.35 : 1);
+      const block = abs(p.y - yard(s)) < 2.5 && (turning ? hypot(dx, dz) < 2.6 : f > -1.4 && f < 4.2 && side < 1.25); if (block && !c.stop && hypot(dx, dz) < 6) cue('bike_bell', .25, x, z, { late: true }); c.stop = block; c.u += block ? 0 : dt * (want - c.u > .4 ? 1.35 : 1);
       M.set([x - origin[0], yard(s) - origin[1], z - origin[2], Y], c.i * 4); c.x = x; c.z = z; const d = drivers[c.i]; if (d) { d.x = x - fx * .28; d.z = z - fz * .28; d.yaw = Y; d.floor = yard(s) + .36; if (d.y > -1e3) d.y = d.floor; }
     }
   }

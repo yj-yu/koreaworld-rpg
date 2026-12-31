@@ -1,3 +1,4 @@
+import { createSharedMeals } from '../../../public/npc/shared-meal.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { create } from '../../../public/npc/npc-sim.js';
@@ -6,6 +7,7 @@ import { createStreetScenes } from '../../../public/npc/street-scenes.js';
 import { peopleScenes } from '../../../public/npc/incident-people.js';
 import { worldFrame } from './frame.mjs';
 import { attachDetail,profile } from './detail.mjs';
+import { STY } from '../../../public/npc/walk-style.js';
 import { cues } from './conversations.mjs';
 
 const capacity=readFileSync('public/data/citizens/capacity.bin');
@@ -54,6 +56,198 @@ try {
     delete globalThis.__koopDetail;
   }
   await attach('full');
+  // The conversation ended. The two people still have 14 seconds
+  // at the same place. No seller or ordinary speaking turn is needed.
+  {
+    const a=actor(250,0),b=actor(251,1),meal=createSharedMeals();
+    actors(a,b);
+    a.hdY=.24;b.hdY=-.32;
+    let done=0;
+    assert.ok(meal.start(a,b,()=>done++));
+    const eating=(actor,dt)=>{
+      actor.snack=actor.st.sharedMeal.bite(true);
+      actor.wt-=dt;
+    };
+    const count=[0,0],yes=[false,false];
+    let listening=0,looks=0;
+    for (let i=0;i<280;i++) {
+      eating(a,.05);eating(b,.05);
+      const f=step(.05,false);
+      for (const [j,diner] of [a,b].entries()) {
+        const offer=byIndex(f,j);
+        if (!i) continue;
+        assert.equal(offer?.[1],cues.snack[0],'meal after a street conversation');
+        assert.equal(offer[2],1);
+        assert.equal(offer[3],diner.st.sharedMeal.foodTime%cues.snack[1]);
+        if (offer[6] && !yes[j]) count[j]++;
+        yes[j]=!!offer[6];
+        if (offer[5] && !offer[6]) {
+          listening++;
+          if (Math.abs(f.faces[j][1])<.19) looks++;
+        }
+        if (offer[6]>.15) assert.ok(Math.abs(f.faces[j][1])<.04);
+      }
+      assert.ok(!yes.every(Boolean),'give the other person time to eat');
+      if (i===40) {
+        const covered=game.npc.visualPose;
+        game.npc.visualPose=()=>[0,0,so.t,1];
+        const hidden=view();
+        for (const j of [0,1]) {
+          const g=byIndex(hidden,j);
+          assert.ok(g && !g[3] && !g[5] && !g[6],'do not bite or follow a masked companion');
+        }
+        game.npc.visualPose=covered;
+        actors(b);
+        assert.equal(byIndex(view(),0)[5],0,'no offscreen acknowledgement');
+        actors(b,a);
+        assert.deepEqual(view().gestures.map(g=>g.slice(1)),f.gestures.slice().reverse().map(g=>g.slice(1)));
+        actors(a,b);
+      }
+      if (i===20) {
+        a.carry={};
+        assert.equal(byIndex(step(.01,false),0)?.[2],-1);
+        a.sbg=1;
+        assert.equal(byIndex(step(.01,false),0),undefined);
+        delete a.sbg;delete a.carry;
+      }
+      meal.tick([a,b],.05,()=>true);
+    }
+    assert.deepEqual(count,[3,3]);
+    assert.ok(listening>0 && looks>0);
+    assert.equal(done,1);
+    assert.equal(step(.05,false).gestures,undefined);
+    assert.ok(meal.start(a,b));
+    eating(a,.05);eating(b,.05);
+    meal.tick([a,b],.4,()=>true);
+    eating(a,.05);eating(b,.05);
+    assert.ok(byIndex(step(.05,false),0));
+    const occupant=a.npc;
+    a.npc=actor(252,0).npc;
+    assert.equal(byIndex(step(.05,false),0),undefined,'no borrowed meal on a new occupant');
+    a.npc=occupant;
+    meal.clear();
+    const crowd=Array.from({length:8},(_,j)=>actor(260+j,j));
+    actors(...crowd);
+    for (let j=0;j<crowd.length;j+=2) assert.ok(meal.start(crowd[j],crowd[j+1]));
+    for (const c of crowd) eating(c,.05);
+    meal.tick(crowd,.25,()=>true);
+    for (const c of crowd) eating(c,.05);
+    assert.deepEqual(view().gestures.map(g=>g[0]),[0,1,2,3,4,5]);
+    meal.clear();
+  }
+
+  // Follow a citizen's actual walk style even when no conversation
+  // with another simulated person is in progress.
+  {
+    const reader=actor(225,0),caller=actor(226,2);
+    actors(reader,caller);
+    const view=(dt=.04)=>{game.npc.simTime+=dt;return step(dt,false);};
+    game.npc.simTime=12;
+    Object.assign(reader,{ws:STY.screen,wsPh:true,gaitMode:1,w:true});
+    Object.assign(caller,{ws:STY.call,wsPh:true,gaitMode:1,w:true});
+    const phones=view();
+    assert.equal(byIndex(phones,0)?.[1],cues.phone[0],'missing screen in the reading hand');
+    assert.equal(byIndex(phones,1)?.[1],cues.call[0],'no device at the ear');
+    assert.deepEqual(phones,worldFrame(game));
+    const hold=()=>byIndex(view(),0);
+    reader.carry={};
+    assert.equal(hold()[2],-1);
+    reader.sbg=1;
+    assert.equal(hold(),undefined,'no third hand');
+    reader.sbg=0;
+    reader.carry=undefined;
+    assert.equal(hold()[2],1);
+    Object.assign(reader,{ws:STY.call,wsP:STY.screen,wsB:.5});
+    const swap=hold();
+    assert.deepEqual([swap[1],swap[2],swap[4],swap[7],swap[9]],[cues.call[0],1,.5,-1,1]);
+    Object.assign(reader,{wsPh:false,ws:0,wsP:STY.call,wsB:.5});
+    const down=hold();
+    assert.deepEqual([down[1],down[4]],[cues.call[0],.5]);
+    reader.npc=actor(227,0).npc;
+    assert.equal(hold(),undefined,'release belongs to the previous occupant');
+    Object.assign(reader,{wsPh:true,ws:STY.screen,wsB:0});
+    for (const [key,value] of Object.entries({sit:true,gaitMode:2,gesture:'wave',task:true,wv:1,
+          st:{scene:'photo'},re:{hot:true},snack:true,hH:true,act:{name:'wave'},hih:true,ab:true})) {
+      const was=reader[key];
+      reader[key]=value;
+      assert.ok(hold()?.[1]!==cues.phone[0],key);
+      reader[key]=was;
+    }
+    reader.sbg=5;
+    reader.buy={code:5,id:'cup',who:reader.npc};
+    const one=hold();
+    assert.deepEqual([one[1],one[3],one[7],one[8],one[10]],[cues.cup[0],0,5,cues.phone[0],1]);
+    Object.assign(reader,{ws:STY.call,wsP:STY.screen,wsB:.5});
+    const two=hold();
+    assert.deepEqual([two[8],two[10],two[11],two[13]],[cues.call[0],.5,-1,1]);
+    reader.carry={};
+    assert.equal(hold()[8],0);
+    reader.carry=null;
+    reader.sbg=0;
+    reader.buy=null;
+    reader.x=13;
+    assert.equal(hold(),undefined,'outside the full profile radius');
+    const group=Array.from({length:10},(_,i)=>({...actor(230+i,i),ws:STY.screen,wsPh:true,gaitMode:1,w:true}));
+    actors(...group);
+    assert.deepEqual(view().gestures.map(g=>g[0]),[0,1,2,3,4,5]);
+    delete game.npc.simTime;
+  }
+
+  // Takeaway drinks share one slot with a conversation. The
+  // customer keeps the cup while replying with the free hand.
+  {
+    const guest=actor(170,0),host=actor(171,1);
+    actors(guest,host);
+    const watch=(dt=.1)=>{game.npc.simTime+=dt;return byIndex(step(dt,false),0);};
+    game.npc.simTime=0;
+    guest.sbg=4;
+    guest.buy={code:4,id:'bouquet',who:guest.npc};
+    assert.equal(watch(),undefined);
+    guest.buy={code:4,id:'cup-iced',who:guest.npc,sip:true};
+    const hold=watch();
+    assert.ok(hold && hold[1]===cues.cup[0],'cold cup disappeared');
+    assert.deepEqual([hold[2],hold[3],hold[7]],[-1,0,4]);
+    guest.circle={key:'cup',peer:host,kind:'customer',speaking:true,age:.62,length:2.25};
+    host.circle={key:'cup',peer:guest,kind:'vendor',speaking:false,age:.62,length:2.25};
+    for(let i=0;i<50;i++) watch(.2);
+    const reply=watch();
+    assert.ok(reply[6]>0 && reply[8]===cues.talk_hand[0] && reply[3]===0);
+    // The last word can continue after a hand has come to rest.
+    // Do not reuse an old arm clock in a face-only reply.
+    let listening=0;
+    guest.circle.speaking=false;host.circle.speaking=true;
+    for (let i=0;i<26;i++) {
+      const r=watch(.05);
+      assert.equal(r[1],cues.cup[0]);
+      if (!r[8] && r[5]) {
+        listening++;
+        assert.deepEqual(r.slice(8),[0,0,0],'a listening face has no hand clock');
+      }
+    }
+    assert.ok(listening);
+    guest.circle={pause:4.2};host.circle=null;guest.restIn=9;
+    for(let i=0;i<18;i++) assert.equal(watch()[3],0);
+    guest.circle.pause=7;
+    let level=0;
+    for(let i=0;i<18;i++) {
+      const u=watch()[3];
+      assert.ok(u>=level && u-level<.24);
+      level=u;
+    }
+    assert.equal(level,1);
+    guest.w=true; guest.gaitMode=1;
+    assert.ok(watch()[3]>0);
+    for(let i=0;i<6;i++) watch();
+    assert.equal(watch()[3],0);
+    guest.buy=null;guest.sbg=5;
+    assert.equal(watch()[7],5);
+    guest.hH={};
+    assert.notEqual(watch()?.[1],cues.cup[0]);
+    guest.hH=null;guest.sbg=0;
+    assert.notEqual(watch()?.[1],cues.cup[0]);
+    delete game.npc.simTime;
+  }
+
   // Only the game can initiate a rescue. Read the same actors and
   // timers when they enter the camera halfway through one.
   {

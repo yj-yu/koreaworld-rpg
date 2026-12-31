@@ -46,6 +46,28 @@ for (const [arch, sex, scale] of [['man', 'm', 1], ['tall man', 'm', 1.05], ['sh
   d.dispose();
 }
 
+// Gaps retain rider indices. Grow again after a skipped draw and a completely empty pool.
+{
+  const riders = Array.from({ length: 8 }, (_, i) => ({ i, v: 4 }));
+  const fleet = createCycleFleet(THREE, new THREE.Scene(), 'slots', riders), m = fleet.mesh;
+  for (const ids of [[0, 7], [2], [], [1, 5], [0, 7]]) {
+    for (const r of riders) {
+      if (ids.includes(r.i)) fleet.place(r, r.i, 1, 7, .4, .1, 20);
+      else fleet.clear(r);
+    }
+    fleet.commit();
+    assert.equal(m.count, ids.length ? ids.at(-1) + 1 : 0);
+    assert.equal(m.near.count, ids.length);
+    for (const [layer, attrs] of [[m, [m.instanceMatrix, m.geometry.attributes.aTurn]],
+      [m.near, [m.near.instanceMatrix, m.near.geometry.attributes.aTurn, m.near.instanceColor]]]) {
+      if (!layer.count) continue;
+      for (const a of attrs) assert.deepEqual(a.updateRanges, layer.count === a.count ? [] : [{ start: 0, count: layer.count * a.itemSize }]);
+    }
+    ids.forEach((id, n) => assert.equal(m.near.instanceMatrix.array[n * 16 + 12], id));
+  }
+  fleet.dispose();
+}
+
 // The pool: a bicycle appears together with its rider, rests its pedals with the legs and gives everybody back.
 {
   globalThis.__game = { avatar: { makeDouble: async p => personDouble(p) } };
