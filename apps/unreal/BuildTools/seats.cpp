@@ -16,13 +16,13 @@ static std::uint64_t Key(Point P)
     return (Axis(P.X)<<42)|(Axis(P.Y)<<21)|Axis(P.Z);
 }
 
-static void Tiers(bool Dome)
+static void Tiers(const char* Path,const char* Name,U32 Expected,bool Dome,float Small,float Large)
 {
-    std::ifstream File(Dome?"dome.kst":"sangam.kst",std::ios::binary);
+    std::ifstream File(Path,std::ios::binary);
     std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
     Stand View;
     assert(View.Open(Bytes.data(),Bytes.size()) && View.HasLods());
-    assert(View.Count()==(Dome?16601u:66704u) && !View.Visible());
+    assert(View.Count()==Expected && !View.Visible());
     assert(View.Lod(0).Indices==(Dome?1074u:66u) && View.Lod(1).Indices==(Dome?84u:12u));
     const auto TableEnd=16u+8u*(U32(Bytes[8])+256u*Bytes[9]);
     const auto LodAt=TableEnd+18u*View.Count();
@@ -37,7 +37,7 @@ static void Tiers(bool Dome)
     const Point Eye{Dome?36.f:68.f,0.f,7.f};
     std::unordered_set<std::uint64_t> Seen;
     U32 Writes=0, Slices=0;
-    float Narrow=1.f, Wide=1.f;
+    float Narrow=2.f, Wide=0.f;
     auto Add=[&](U32 I,Seat S)
     {
         assert(I==Writes++);
@@ -63,14 +63,14 @@ static void Tiers(bool Dome)
         assert(Writes>Last && Writes-Last<=Upload && View.Visible()==Writes);
         ++Slices;
     }
-    assert((Dome?Wide>1.38f:Narrow<.9f && Wide>1.f) && Seen.size()==View.Count());
+    assert(std::abs(Narrow-Small)<.001f && std::abs(Wide-Large)<.001f && Seen.size()==View.Count());
     for (int I=0;I<300;++I) View.Visit({float(I),-44.f,15.f},Add);
     View.Visit({Leave-1.f,0,0},Add);
     assert(Writes==View.Count() && View.Visible()==Writes);
     View.Visit({Leave+1.f,0,0},Add);
     assert(!View.Visible());
     std::printf("%s %u distinct chairs in %u slices, three screen sizes, no repeat uploads\n",
-                Dome?"Gocheok":"Sangam",Writes,Slices);
+                Name,Writes,Slices);
 }
 
 static void Hall()
@@ -105,8 +105,9 @@ static void Hall()
 int main()
 {
     Hall();
-    Tiers(true);
-    Tiers(false);
+    Tiers("dome.kst","Gocheok",16601,true,1.012f,1.390f);
+    Tiers("sangam.kst","Sangam",66704,false,.568f,1.080f);
+    Tiers("park.kst","Jamsil baseball",23750,false,1.008f,1.090f);
     std::ifstream File("seats.kst",std::ios::binary);
     std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
     Stand View;

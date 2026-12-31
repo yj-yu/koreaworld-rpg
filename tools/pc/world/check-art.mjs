@@ -52,6 +52,8 @@ async function check({targets,removed},all) {
   for (const id of removed) assert.ok(!sites.has(id),'Retired placement still present '+id);
   const cache=meshCache(out),seen=new Set();
   const buckets=new Map();
+  const parks=targets.some(p=>p.site.park)
+    ? await (await import('./landmark-parks.mjs')).parkEntries(targets) : new Map();
   let parts=0,triangles=0,build;
   for (const {row,site} of targets) {
     const {id,asset}=row;
@@ -60,15 +62,21 @@ async function check({targets,removed},all) {
     seen.add(asset);
     const group=models.get(asset);
     assert.equal(group?.category,'prop','Missing model '+id);
-    if (!site.glb && !build) build=await (await import('./procedural-landmarks.mjs')).proceduralModels();
-    const sha256=site.glb ? createHash('sha256').update(readFileSync(join(root,'public',site.glb))).digest('hex')
-      : (await build(id)).entry.sha256;
+    if (!site.glb && !site.park && !build)
+      build=await (await import('./procedural-landmarks.mjs')).proceduralModels();
+    const entry=site.glb
+      ? {sha256:createHash('sha256').update(readFileSync(join(root,'public',site.glb))).digest('hex'),
+        parkCut:site.parkCut}
+      : parks.get(asset)?.entry ?? (await build(id)).entry;
     // The same receipt used by incremental builds checks converter version,
     // World.json, the source hash and all referenced KWM and KWT bytes.
-    const base=cache.get(asset,'base',{sha256});
+    const base=cache.get(asset,'base',entry);
     assert.ok(base,'Rebuild the base model for '+id);
+    if (site.parkCut) assert.ok(!base.parts.some(p=>p.sourceNode===site.parkCut),'Stale stadium '+id);
+    if (site.park && group.variants.some(v=>v.parkCook && v.tier==='detail'))
+      assert.ok(cache.frames(asset,base),'Stale stadium seating '+id);
     if (!site.glb) buckets.set(id,base.parts);
-    assert.equal(group.variants.find(v=>v.tier==='base')?.sourceHash,sha256,id);
+    assert.equal(group.variants.find(v=>v.tier==='base')?.sourceHash,entry.sha256,id);
     for (const part of base.parts) {parts++;triangles+=part.indices/3;}
   }
   console.log('기본 모델과 배치 / Base assets and placements',

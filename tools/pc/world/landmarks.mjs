@@ -3,6 +3,7 @@
 // landmark even if its geometry crosses into several neighbouring cells.
 import { readFileSync } from './build-inputs.mjs';
 import { resolveSites } from './landmark-rows.mjs';
+import { parks } from './park-sites.mjs';
 import { approachHeight } from '../../../src/landmarks/ground-reference.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
@@ -13,6 +14,7 @@ const { origin } = data('chunks/manifest.json');
 export const locations=resolveSites(data('data/landmarks-meta.json'),WORLD_STATIC,origin);
 export const landmarks=locations.map(entry=>entry.row);
 const byTile = new Map();
+const byPark = new Map(parks.map(site=>[site.id,site]));
 for (const row of landmarks) {
   const key = row.tile.join('_');
   if (!byTile.has(key)) byTile.set(key,[]);
@@ -27,17 +29,27 @@ export async function landmarkTerrain(tx,tz,read) {
   const tile=await read(tx,tz);
   const rows=byTile.get(tx+'_'+tz);
   if (!rows) return tile;
-  const surfaces=new Map(),heights=new Map();
+  const surfaces=new Map(),heights=new Map(),beds=new Map();
+  const surface=async(a,b)=>{
+    const key=a+'_'+b;
+    if (!surfaces.has(key)) surfaces.set(key,surfaceAt(a===tx && b===tz?tile:await read(a,b)));
+    return surfaces.get(key);
+  };
   for (const row of rows) {
+    if (byPark.has(row.id)) {
+      const {fitPark}=await import('./park-ground.mjs');
+      const bed=await fitPark(byPark.get(row.id),row.x,row.z,surface);
+      heights.set(row.id,bed.y);
+      beds.set(row.id,bed);
+      continue;
+    }
     if (row.fixed || !row.groundOffset) continue;
     const [dx,dz]=row.groundOffset;
     const a=Math.floor((row.x+dx)/size),b=Math.floor((row.z+dz)/size);
     if (a===tx && b===tz) continue;
-    const key=a+'_'+b;
-    if (!surfaces.has(key)) surfaces.set(key,surfaceAt(await read(a,b)));
-    heights.set(row.id,approachHeight(row,surfaces.get(key)));
+    heights.set(row.id,approachHeight(row,await surface(a,b)));
   }
-  return heights.size ? {...tile,entranceHeights:heights} : tile;
+  return heights.size ? {...tile,entranceHeights:heights,...(beds.size ? {parkBeds:beds} : {})} : tile;
 }
 
 export function placements(tx,tz,terrain) {
@@ -67,5 +79,5 @@ export function selectedSites(profile, extraTiles=[]) {
 }
 export function modelIds(profile, extraTiles=[]) {
   return [...new Set([...propIds,...selectedSites(profile,extraTiles)
-    .filter(({site})=>site.glb).map(({row})=>row.asset)])];
+    .filter(({site})=>site.glb || site.previousGlb).map(({row})=>row.asset)])];
 }

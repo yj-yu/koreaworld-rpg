@@ -3,6 +3,7 @@ import { mkdtempSync,mkdirSync,readdirSync,rmSync,symlinkSync,writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assets,assetPath,assetChanges,siteChanges } from '../tools/pc/asset-index.mjs';
+import { parkFiles,parks } from '../tools/pc/world/park-sites.mjs';
 import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
 import { heroImages } from '../tools/pc/hero-images.mjs';
 import { impact } from '../tools/pc/impact.mjs';
@@ -221,6 +222,26 @@ try {
   const beforeShapes=scan();
   write('landmarks/shapes.js',1);
   assert.deepEqual(siteChanges(beforeShapes,scan()).rows.map(r=>r.id),['arch','bridge']);
+  // The field is centred just across a tile seam. The neighbouring
+  // height file and its own painter matter, another city's layout does not.
+  const park=parks.find(p=>p.id==='jamsil-baseball');
+  const remote=parks.find(p=>p.id!==park.id);
+  const parkOrigin={lat:park.lat,lon:park.lon-.0111,kx:90000,kz:110000};
+  write('chunks/manifest.json',{origin:parkOrigin,terrain});
+  write('data/world-static.json',{heroLandmarks:[],landmarkDemY:{[park.id]:8,[remote.id]:26}});
+  write('data/landmarks-meta.json',{meta:[]});
+  mkdirSync(fixture('src/landmarks/parks'),{recursive:true});
+  const file=fixture(parkFiles.get(park.id));
+  writeFileSync(file,'version A');
+  const bowl=scan();
+  writeFileSync(file,'version B');
+  const moved=scan();
+  assert.deepEqual(siteChanges(bowl,moved).rows.map(r=>[r.id,r.change]),[[park.id,'model']]);
+  write('chunks/height_1_0.bin',3);
+  assert.deepEqual(siteChanges(moved,scan()).rows.map(r=>[r.id,r.change]),[[park.id,'ground']]);
+  const signs=scan();
+  writeFileSync(fixture('src/landmarks/ballpark-paint.js'),'shared paint');
+  assert.deepEqual(siteChanges(signs,scan()).rows.map(r=>r.id),[park.id,remote.id].sort());
   // Audit the names without expanding the handoff. The DB, tab bookmarks
   // and actor-specific prefixes are source names, never stored values.
   const stays={

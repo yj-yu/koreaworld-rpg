@@ -52,15 +52,19 @@ async function inspectSite({id,x,z,lat,lon}) {
       lm.update(st.pos,camera);
       count=0;
       renderer.render(scene,camera);
-      const buckets=entry.glb?[]:group.children.filter(o=>o.isMesh && !o.isInstancedMesh)
-        .map(o=>[o.geometry.attributes.position.count,o.material.emissiveIntensity]);
+      const objects=entry.parkVisit?.group.children??group.children;
+      const buckets=entry.glb?[]:objects.filter(o=>o.isMesh && !o.isInstancedMesh &&
+          !(entry.parkVisit && o.material.map?.isDataTexture))
+        .map(o=>[o.geometry.attributes.position.count,o.material.emissiveIntensity??o.material.color.r]);
       draws.push({id,count,buckets,lights:[...(entry.glbMats??[])].filter(m=>m._em).map(m=>[m._em,m.emissiveIntensity])});
     }
   } finally {
     for (const [object,callback] of original) object.onBeforeRender=callback;
   }
   const [dx=0,dz=0,up=0]=entry.groundOffset??[];
-  const ground=streamer.hasTerrainAt(entry.x+dx,entry.z+dz)
+  const ground=entry.parkVisit
+    ?entry.parkVisit.elevation(entry.x,entry.z,(u,v)=>streamer.terrainHeightAt(u,v))
+    :streamer.hasTerrainAt(entry.x+dx,entry.z+dz)
     ?streamer.terrainHeightAt(entry.x+dx,entry.z+dz)-up:null;
   return {id,path:entry.glb,draws,ground,water:!!entry.water,
     position:group.position.toArray(),yaw:group.rotation.y,scale:group.scale.toArray()};

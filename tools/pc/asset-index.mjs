@@ -6,6 +6,7 @@ import { closeSync,constants,fstatSync,lstatSync,openSync,readdirSync,readSync }
 import { join } from 'node:path';
 import { runtimeFiles } from './runtime-index.mjs';
 import { resolveSites } from './world/landmark-rows.mjs';
+import { parkFiles } from './world/park-sites.mjs';
 import { heroImages,headerEnd } from './hero-images.mjs';
 
 const roots=['public','src','data'],entries=['world.json','index.html'];
@@ -60,7 +61,7 @@ function fingerprint(path,temp,chunks,hero) {
 }
 
 export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFiles(root))) {
-  const metadata=new Map(),images=new Map(),builders=new Map();
+  const metadata=new Map(),images=new Map(),builders=new Map(),stands=new Map();
   const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024);
   const total={files:0,bytes:0,observed:0,offline:0};
   function visit(file) {
@@ -79,6 +80,8 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       scripts.add(file);
       if (/^public\/landmarks\/|^src\/landmarks\/(?:index|glass-paint)\.js$|^src\/surface-highlights\.js$/.test(file))
         builders.set(file,fingerprint(path,temp).sha256);
+      if (/^src\/landmarks\/(?:ballpark[\w-]*|grandstand|parks\/[\w-]+)\.js$/.test(file))
+        stands.set(file,fingerprint(path,temp).sha256);
       return;
     }
     if (!s.isFile() || !inputPath(file)) throw Error('Unexpected game input '+file);
@@ -124,10 +127,26 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
     // A change to an individual builder only invalidates that site's model.
     const common=[meta.specs,meta.matCfg,world.todPresets,builders.get('public/landmarks/shapes.js'),
       ...[...builders].filter(([file])=>file.startsWith('src/'))];
+    const stadium=[...stands].filter(([file])=>!file.includes('/parks/'));
+    // A park fits the entire playing surface and the walk up from the
+    // street. Include adjacent local tiles inside that footprint.
+    const apron=({x,z,radius})=>{
+      const files=[];
+      if (terrain) {
+        if (!Number.isFinite(terrain.tileSize) || terrain.tileSize<=radius) throw Error('Invalid park tile size');
+        const tile=p=>Math.floor(p/terrain.tileSize);
+        for (let a=tile(x-radius);a<=tile(x+radius);a++)
+          for (let b=tile(z-radius);b<=tile(z+radius);b++)
+            if (local.has(a+','+b)) files.push('public/'+terrain.template.replace('{tx}',a).replace('{tz}',b));
+      }
+      return files;
+    };
     report.sites=resolveSites(meta,world,origin).map(({site,row})=>({
       id:row.id,asset:row.asset,tile:row.tile,ground:ground(row),
-      ...(!site.glb ? {builder:createHash('sha256').update(JSON.stringify(
-        [common,builders.get('public/landmarks/'+row.id+'.js')])).digest('hex')} : {}),
+      ...(site.park ? {apron:apron(row),builder:createHash('sha256').update(JSON.stringify(
+        [stadium,stands.get(parkFiles.get(row.id))])).digest('hex')} :
+        !site.glb ? {builder:createHash('sha256').update(JSON.stringify(
+          [common,builders.get('public/landmarks/'+row.id+'.js')])).digest('hex')} : {}),
       ...(images.has(row.asset)?{images:images.get(row.asset)}:{}),
       sha256:createHash('sha256').update(JSON.stringify([site,row])).digest('hex')
     }));
@@ -146,6 +165,8 @@ function sites(data) {
         typeof row.asset!=='string' || !/^models\/(?:[\w-]+\/)*[\w-]+$/.test(row.asset) || row.asset.length>512 ||
         (row.images!==undefined && (!Array.isArray(row.images) || !row.images.every(uri=>heroImages.includes(uri)))) ||
         (row.ground!==undefined && (!inputPath(row.ground) || !row.ground.startsWith('public/chunks/'))) ||
+        (row.apron!==undefined && (!Array.isArray(row.apron) || row.apron.length>9 ||
+          row.apron.some(f=>!inputPath(f) || !f.startsWith('public/chunks/')))) ||
         !Array.isArray(row.tile) || row.tile.length!==2 || !row.tile.every(n=>Number.isSafeInteger(n) && Math.abs(n)<=10000) ||
         (row.builder!==undefined && (typeof row.builder!=='string' || !/^[a-f0-9]{64}$/.test(row.builder))) ||
         typeof row.sha256!=='string' || !/^[a-f0-9]{64}$/.test(row.sha256))
@@ -167,6 +188,7 @@ export function siteChanges(before,after,files=assetChanges(before,after)) {
     // Earlier reports still identify changed models, images and local ground files.
     // A manifest can switch to regional terrain while both files remain.
     const terrain=changed.has(current?.ground) || changed.has(old?.ground) ||
+      [current,old].some(site=>site?.apron?.some(file=>changed.has(file))) ||
       !!(manifest && current && old && current.ground!==old.ground);
     if (!model && !terrain && (!a || (old?.sha256===current?.sha256 && old?.asset===current?.asset &&
         old.tile.every((n,i)=>n===current.tile[i])))) continue;

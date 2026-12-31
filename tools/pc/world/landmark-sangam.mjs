@@ -22,15 +22,21 @@ function installPlate(g,plate) {
 // and change even when a chair in another section leaves the view.
 export function worldcup() {
   const e={nearGroup:new Group()};
-  const visit=eye=>visitWorldcup(e,eye,0,true);
+  const visit=(eye,light=0)=>visitWorldcup(e,eye,light,true);
   const dispose=()=>visitWorldcup(e,new Vector3(),0,false);
+  return scanSeats(visit,()=>e.nearGroup.children[0],dispose);
+}
+
+// Both visitors use grandstand.seatBank. Keep the original plate UVs
+// and unproject in stand space, before applying the site's bearing.
+export function scanSeats(visit,stand,dispose) {
   try {
     visit(new Vector3(0,200,0));
-    const group=e.nearGroup.children[0];
+    const group=stand();
     const [far,mid,seats]=group.children.filter(m=>m.isInstancedMesh)
       .sort((a,b)=>a.geometry.index.count-b.geometry.index.count);
-    const bowl=group.children.find(m=>!m.isInstancedMesh && m.material.vertexColors);
-    const tags=group.children.find(m=>m.material.map);
+    const bowl=group.getObjectByName('Terraces')??group.children.find(m=>!m.isInstancedMesh && m.material.vertexColors);
+    const tags=group.children.find(m=>m.material.map?.isDataTexture);
     if (!bowl || !tags || !far.count || mid.count || seats.count) throw Error('Unexpected stand layout');
     const count=far.count, poses=far.instanceMatrix.array.slice(), paint=far.instanceColor.array.slice();
     const views=new Map(), cells=new Map(), numbers=new Int16Array(count).fill(-1), v=new Vector3();
@@ -90,7 +96,7 @@ export function worldcup() {
     if (numbers.includes(-1)) throw Error('Incomplete plate map');
     // Read full-power tints through the original light controller.
     // The same site schedule scales them again in the game.
-    visitWorldcup(e,new Vector3(0,200,0),1,true);
+    visit(new Vector3(0,200,0),1);
     installPlate(seats.geometry,plate);
     return {bowl,seats,count,levels:[mid,far],poses,paint,numbers,dispose};
   } catch (error) {dispose();throw error;}

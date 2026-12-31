@@ -146,7 +146,7 @@ try {
   async function revision(label,names,decoder=headerEnd.toString()) {
     const dir=join(root,label);
     for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
-      'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json',
+      'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json','src/landmarks/grandstand.js',
       ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-light','world/landmark-panes',
         'world/landmark-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
         .map(name=>'tools/pc/'+name+'.mjs')])
@@ -211,6 +211,28 @@ try {
   meshCache(out).finish();
   put(seats,'stale');
   for (const id of [...bowls,hallId]) assert.equal(meshCache(out).frames(id,base),undefined);
+  // The original exterior can remain byte-identical when the visitor,
+  // plate plan, gate heights or a district replacement changes.
+  const plan=Buffer.alloc(16);
+  plan.write('KST2');
+  plan.writeUInt32LE(23,4);
+  const parkCook=sha('apron and visitor'),parkSeats=23;
+  const field={...base,parkCook,parkSeats,tier:'base'};
+  const detail={...room,parkCook,parkSeats,parts:[...parts,{...chair,seatPlan:sha(plan)}]};
+  put(world,JSON.stringify({groups:[{id:'field',category:'prop',variants:[detail,field]},
+    {id:'district',category:'prop',variants:[{...base,tier:'base',parkCut:'field'}]}]}));
+  put(join(out,'Unreal','Meshes',sha(plan)+'.kst'),plan);
+  meshCache(out).finish();
+  const live=meshCache(out);
+  assert.ok(live.get('field','base',{...entry,parkCook}));
+  assert.equal(live.get('field','base',entry),undefined);
+  assert.equal(live.get('field','base',{...entry,parkCook:sha('new ramp')}),undefined);
+  assert.equal(live.get('district','base',entry),undefined);
+  assert.ok(live.get('district','base',{...entry,parkCut:'field'}));
+  assert.deepEqual(live.frames('field',field),detail);
+  assert.equal(live.frames('field',{...field,parkSeats:22}),undefined);
+  put(join(out,'Unreal','Meshes',sha(plan)+'.kst'),'stale');
+  assert.equal(live.frames('field',field),undefined);
   console.log('[PASS] Regional dependencies, new neighbour, seam, unchanged mesh, texture and override');
   // Unchanged canvas data can reuse its conversion across runs. A
   // changed drawing or torn file always takes the full conversion path.

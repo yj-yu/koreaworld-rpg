@@ -393,7 +393,7 @@ def check_light(record, site=False):
                "Invalid landmark lighting")
 
 
-def check_seats(directory, digest):
+def check_seats(directory, digest, expected=None):
     ensure(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid seat plan")
     path = directory / "Meshes" / (digest + ".kst")
     ensure(path.is_file() and 40 <= path.stat().st_size <= 16 + 8*4096 + 18*131072 + 2*65540,
@@ -403,7 +403,8 @@ def check_seats(directory, digest):
     start = 16 + 8*blocks
     end = start + stride*count
     ensure(hashlib.sha256(data).hexdigest() == digest and (magic, stride) in ((b"KST1", 16), (b"KST2", 18))
-           and 0 < count <= 131072 and 0 < blocks <= 4096 and end <= len(data),
+           and 0 < count <= 131072 and (expected is None or count == expected)
+           and 0 < blocks <= 4096 and end <= len(data),
            "Broken seat plan")
     seen = set()
     cursor = start
@@ -498,11 +499,29 @@ def check_pack(directory):
                    and transport not in transport_keys and len(variants[-1]["parts"]) == 1,
                    "Invalid or duplicated transport key")
             transport_keys.add(transport)
+        base = variants[-1]
+        park = "parkCook" in base
+        if park:
+            surfaces = {"Stadium shell", "Approach", "Grass and infield", "Backstop",
+                        "Terraces", "Signs", "Floodlights"}
+            ensure(group["category"] == "prop" and name.startswith(("models/heroes/", "models/procedural/"))
+                   and re.fullmatch(r"[a-f0-9]{64}", base["parkCook"])
+                   and type(base.get("parkSeats")) is int and 0 < base["parkSeats"] <= 131072
+                   and len(base["parts"]) == len(surfaces)
+                   and {p.get("sourceNode") for p in base["parts"]} == surfaces,
+                   "Incomplete ballpark")
+        if "parkCut" in base:
+            ensure(all(p.get("sourceNode") != base["parkCut"] for p in base["parts"]),
+                   "Retired stadium still present")
         for variant in variants:
             ensure(variant["tier"] in data["tiers"], "Unknown tier")
             seats = [p for p in variant["parts"] if "seatPlan" in p]
             hall = name == "halls/gocheok-dome"
-            additions = 2 if seats and not hall else 1
+            additions = 2 if seats and not (hall or park) else 1
+            if park and "baseHash" in variant:
+                ensure(seats and seats[0].get("sourceNode") == "park-chair"
+                       and variant.get("parkCook") == base["parkCook"]
+                       and variant.get("parkSeats") == base["parkSeats"], "Stale ballpark stand")
             if hall:
                 lights = variant.get("floods", [])
                 ensure({"gocheok-boards", "gocheok-vault", "gocheok-lenses", "gocheok-floodlights",
@@ -522,11 +541,11 @@ def check_pack(directory):
                                and "alpha" not in p for p in variant["parts"][-additions:]), "Invalid seating layer")
                 formats = {"models/heroes/jamsil-stadium": b"KST1", "models/heroes/worldcup": b"KST2",
                            "halls/gocheok-dome": b"KST2"}
-                ensure(formats.get(group["id"]) == check_seats(directory, seats[0]["seatPlan"]),
+                expected = b"KST2" if park else formats.get(group["id"])
+                ensure(expected == check_seats(directory, seats[0]["seatPlan"], base.get("parkSeats")),
                        "Seat plan belongs to a different stand")
             if "baseHash" in variant:
-                base = variants[-1]
-                ensure((hall or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
+                ensure((hall or park or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
                        variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
                        all(part not in base["parts"] for part in variant["parts"][-additions:]),
                        "Stale or duplicated landmark detail")

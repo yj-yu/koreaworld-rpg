@@ -15,14 +15,28 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
 {
   const {default:assert}=await import('node:assert/strict');
   const {readFileSync}=await import('node:fs');
-  const {locations,selectedSites}=await import('../tools/pc/world/landmarks.mjs');
+  const {locations,selectedSites,modelIds}=await import('../tools/pc/world/landmarks.mjs');
+  const {parks}=await import('../tools/pc/world/park-sites.mjs');
+  const {withParks}=await import('../src/landmarks/ballpark-entry.js');
   const {proceduralModels}=await import('../tools/pc/world/procedural-landmarks.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
   const {meta}=JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json',import.meta.url)));
-  assert.deepEqual(selectedSites('atlas').map(p=>p.row.id),meta.map(m=>m.id));
+  const sourceIds=withParks(meta,parks,new Map(),lon=>lon,lat=>lat).map(m=>m.id);
+  assert.deepEqual(selectedSites('atlas').map(p=>p.row.id),sourceIds);
+  assert.equal(new Set(sourceIds).size,sourceIds.length);
+  assert.deepEqual(locations.filter(p=>p.site.park).map(p=>p.row.id),parks.map(p=>p.id));
+  const shells=new Map(meta.map(s=>[s.id,s.glb])),keys=new Set(modelIds('atlas'));
   for (const {site,row} of locations) {
     if (site.seaLevel) assert.ok(row.fixed,site.id);
-    assert.equal(row.asset,site.glb?.slice(0,-4)??'models/procedural/'+site.id);
+    if (site.park) {
+      assert.equal(site.glb,undefined);
+      assert.equal(site.previousGlb,shells.get(site.id));
+      assert.ok(selectedSites('world',[row.tile]).some(p=>p.row.id===row.id));
+      if (site.previousGlb) assert.ok(keys.has(row.asset));
+      if (site.park.district)
+        assert.equal(locations.find(p=>p.row.id===site.park.district).site.parkCut,site.id);
+    }
+    assert.equal(row.asset,(site.glb??site.previousGlb)?.slice(0,-4)??'models/procedural/'+site.id);
   }
   const source=locations.find(p=>p.row.id==='bosingak');
   assert.ok(selectedSites('world',[source.row.tile]).includes(source));

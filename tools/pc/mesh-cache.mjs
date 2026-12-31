@@ -1,7 +1,7 @@
 // Reuse only outputs from this converter and this model. A changed
 // licence or a replacement art tier never changes the physics identity.
 // Water flow crosses mesh seams and must always be calculated as a set.
-import { readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
+import { readFileSync,readdirSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
 import { headerEnd,heroImages } from './hero-images.mjs';
@@ -36,10 +36,13 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   const frameRules=sha(readFileSync(new URL('world/landmark-art.mjs',import.meta.url)));
   const stand=(...files)=>sha(['world/landmark-stands.mjs',...files]
     .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join('/'));
+  const landmarks='../../src/landmarks/';
+  const jamsil=readdirSync(new URL(landmarks,import.meta.url)).sort()
+    .filter(name=>/^jamsil-[\w-]+\.js$/.test(name));
   const standRules={
-    'models/heroes/jamsil-stadium':stand('../../src/landmarks/jamsil-seats.js'),
+    'models/heroes/jamsil-stadium':stand(...jamsil.map(name=>landmarks+name)),
     'models/heroes/worldcup':stand('world/landmark-sangam.mjs','../../src/landmarks/worldcup.js',
-      '../../src/landmarks/worldcup-layout.json'),
+      '../../src/landmarks/worldcup-layout.json','../../src/landmarks/grandstand.js'),
   };
   let reuseFrames=false, priorStands;
   const models=new Map(),verified=new Map(),surfaces=new Map();
@@ -88,7 +91,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   }
   function get(id,tier,entry) {
     const v=models.get(id+'/'+tier);
-    if (v && v.sourceHash===entry.sha256 && Object.entries(v.images??{}).every(currentImage) &&
+    if (v && v.sourceHash===entry.sha256 && v.parkCook===entry.parkCook && v.parkCut===entry.parkCut &&
+        Object.entries(v.images??{}).every(currentImage) &&
         v.parts.every(p=>check(p,false) &&
       Object.values(p.maps??{}).every(m=>check(m,true)))) {
       ++hit;
@@ -101,15 +105,19 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     if (!prior?.baseHash || prior.baseHash!==base.sourceHash || base.images) return;
     const extra=prior.parts.slice(base.parts.length);
     const seats=extra.at(-1)?.seatPlan;
-    if (id===hallId && (!seats || extra.length!==1)) return;
+    const visitor=id===hallId || base.parkCook;
+    if (prior.parkCook!==base.parkCook || prior.parkSeats!==base.parkSeats ||
+        (visitor && (!seats || extra.length!==1))) return;
     if (seats) {
-      // The indoor model already includes all generator digests in its
-      // base hash. Outdoor GLBs use their own attachment rules.
-      if (id!==hallId && (!Object.hasOwn(standRules,id) ||
+      // Source visitors already include all generator digests. Plain
+      // outdoor GLBs use their own attachment rules.
+      if (!visitor && (!Object.hasOwn(standRules,id) ||
           priorStands?.[id]!==standRules[id] || extra.length!==2)) return;
       if (!/^[a-f0-9]{64}$/.test(seats)) return;
       const bytes=read(join(folder,'Meshes',seats+'.kst'));
       if (!bytes || sha(bytes)!==seats) return;
+      if (base.parkCook && (bytes.length<16 || bytes.toString('ascii',0,4)!=='KST2' ||
+          bytes.readUInt32LE(4)!==base.parkSeats)) return;
     } else if (!reuseFrames || extra.length!==1) return;
     if (extra.some(p=>p.maps || !check(p,false))) return;
     ++hit;

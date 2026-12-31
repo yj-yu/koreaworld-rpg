@@ -42,7 +42,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const manifest = stageScene(out, national?.modelIds(profile,extraTiles));
   const sites=national?.selectedSites(profile,extraTiles) ?? [];
   const generated=new Map();
-  const builders=sites.filter(({site})=>!site.glb);
+  const builders=sites.filter(({site})=>!site.glb && !site.park);
+  const parks=sites.filter(({site})=>site.park);
+  for (const {row,site} of sites) {
+    if (site.park) manifest.assets[row.asset]??={};
+    if (site.parkCut) manifest.assets[row.asset].base.parkCut=site.parkCut;
+  }
   if (builders.length) {
     const {proceduralModels}=await import('./world/procedural-landmarks.mjs');
     const build=await proceduralModels();
@@ -72,6 +77,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     const doc = prepared ?? await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
     const source = doc.getRoot();
     if (source.listScenes().length !== 1 || source.listAnimations().length) throw Error('expected a static scene');
+    // The district still owns all other buildings. Match stripPark on
+    // the original node name instead of discarding a whole GLB.
+    if (entry.parkCut) source.listNodes().find(n=>n.getName()===entry.parkCut)?.dispose();
     const parts = [], nodes = [];
     source.listScenes()[0].traverse(node => { nodes.push(node); });
     const lamps=category==='prop'?lightsFor(nodes):null;
@@ -111,7 +119,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
-        if (generated.has(id) && mat?.getExtras().lampRamp) {
+        if ((generated.has(id) || entry.parkCook) && mat?.getExtras().lampRamp) {
           const {lampRamp,vertexLight}=mat.getExtras();
           part.lampRamp=lampRamp;
           if (vertexLight) part.vertexLight=vertexLight;
@@ -124,6 +132,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     }
     if (!parts.length) throw Error('empty mesh ' + id);
     return { tier, sourceHash: entry.sha256, ...(Object.keys(images).length ? { images } : {}),
+      ...(entry.parkCut ? {parkCut:entry.parkCut} : {}), ...(entry.parkCook ? {parkCook:entry.parkCook} : {}),
       credit: entry.credit ?? 'KO-OP', license: entry.license ?? 'Review LICENSE-DATA.md', parts };
   }
   function saveMesh(part, bytes) {
@@ -139,11 +148,21 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const channels = writeCurrents(rivers.map(({ bytes }) => bytes));
   for (const { part, bytes } of rivers) saveMesh(part, bytes);
   console.log('Estimated surface drift, connected reaches:', channels);
+  const writePlan=(id,data)=>writeChanged(join(geom,id+'.kst'),data);
+  const fields=parks.length ? await (await import('./world/landmark-parks.mjs'))
+    .cookParks(parks,parts,cache,writePlan) : new Map();
   for (const [id, assets] of Object.entries(manifest.assets)) {
     const variants = [];
     const rules = art[id] ?? {};
+    const field=fields.get(id);
     if (Object.keys(rules).some(k => !['detail', 'ultra'].includes(k))) throw Error('unknown native art tier for ' + id);
     for (const tier of manifest.tiers) {
+      if (field && tier==='base') {
+        if (!variants.some(v=>v.tier==='detail')) variants.push(field.detail);
+        variants.push(field.base);
+        for (const part of field.reused) { triangles+=part.indices/3; ++count; }
+        continue;
+      }
       if (rules[tier]) variants.push(await authoredVariant(rules[tier], tier, generated.get(id) ?? read(assets.base),id));
       if (assets[tier]) {
         try {
@@ -158,7 +177,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     }
     // Authored detail wins. A generated landmark tier reuses the exact base
     // parts without a second model or placement.
-    if (id !== manifest.light && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
+    if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');
         const at = variants.findIndex(v => v.tier === 'base');
@@ -203,8 +222,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     if (manifest.assets[domeSource]) {
       try {
         const {domeGroup}=await import('./world/landmark-dome.mjs');
-        const cooked=await domeGroup(parts,cache,
-          (id,data)=>writeChanged(join(geom,id+'.kst'),data),manifest.assets[domeSource].base.sha256);
+        const cooked=await domeGroup(parts,cache,writePlan,manifest.assets[domeSource].base.sha256);
         if (cooked) {
           product.groups.push(cooked.group);
           for (const part of cooked.reused) { triangles+=part.indices/3; ++count; }
