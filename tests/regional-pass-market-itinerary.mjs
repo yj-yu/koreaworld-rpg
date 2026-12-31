@@ -177,6 +177,44 @@ for (const [from, stamp, totalKm, days] of [['gosan','hongseong',200,21], ['yeon
   }
 }
 
+// With an explicit first pickup, choosing only the best intermediate
+// handoffs can cost two market days or an unnecessary empty transfer.
+for (const [start, date, stamped, days, gap, itinerary] of [
+  ['yecheon', 6, ['cargo-uiseong', 'cargo-extra-jecheon', 'cargo-extra-andong', 'cargo-extra-yeonwon'],
+    26, 106.64, ['cargo-extra-yecheon', 'cargo-cheongsong', 'cargo-extra-yeongdeok',
+      'cargo-extra-ganggu', 'cargo-extra-gigye']],
+  ['galsan', 2, ['cargo-goesan', 'cargo-extra-jincheon', 'cargo-extra-iksan', 'cargo-extra-nonsan',
+    'cargo-extra-sapgyo', 'cargo-extra-hwaseong', 'cargo-extra-hongseong'],
+    20, 99.95, ['cargo-extra-galsan', 'cargo-extra-godeok', 'cargo-extra-yesan',
+      'cargo-extra-cheongyang', 'cargo-extra-cheonan']],
+]) {
+  const options = {
+    startId: 'cargo-extra-' + start, done: stamped, now: Date.UTC(2027, 0, date),
+    trips: 5, days: 31, totalKm: 200, transferKm: 60,
+  };
+  const result = planDeliveries(full, options);
+  assert.deepEqual(ids(result), itinerary);
+  assert.equal(result.daysUsed, days);
+  assert.equal(result.newTrips, 5);
+  assert.ok(result.transferKm <= gap);
+  assert.deepEqual(planDeliveries(full.toReversed(), options), result);
+  assert.equal(planDeliveries(full, { ...options, exclude: [options.startId] }).legs.length, 0);
+  assert.equal(planDeliveries(full, { ...options, totalKm: 1 }).legs.length, 0);
+}
+
+// Dense ties exceed the bounded search. The shortlist must still be
+// considered, without losing the fixed pickup or choosing the same job twice.
+{
+  const dense = Array.from({ length: 30 }, (_, i) =>
+    job('m' + String(i).padStart(2, '0'), point(127), point(127.01)));
+  const options = { startId: 'm29', days: 31, trips: 5, done: ['m00', 'm01'] };
+  const result = plan(options, dense);
+  assert.deepEqual(ids(result), ['m29', 'm02', 'm03', 'm04', 'm05']);
+  assert.deepEqual(plan(options, dense.toReversed()), result);
+  assert.equal(plan({ ...options, days: 1 }, dense).legs.length, 1);
+  assert.equal(plan({ ...options, days: 11, trips: 4 }, dense).legs.length, 3);
+}
+
 // A resumed pickup has no verified timestamp. Do not render an empty time tag.
 {
   const times = [];

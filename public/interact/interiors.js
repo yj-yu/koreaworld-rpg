@@ -2,6 +2,7 @@
 // room usable even if the new sign classifier is not in that module yet.
 import * as shopHours from '../lib/shop-hours.js';
 import { keeps } from './room-kit.js';
+export { createRoomsAhead } from './rooms-ahead.js';
 import { bank } from './rooms/bank.js';
 import { hosp } from './rooms/hosp.js';
 import { laundry } from './rooms/laundry.js';
@@ -407,6 +408,7 @@ function signSheet(THREE) {
 
 // opt.real: 손님과 직원을 여기서 그리지 않고 cast 목록으로 넘긴다 (거리 시민과 같은 모델로 그리는 public/interact/shop-people.js).
 // opt.board: 식당 메뉴판 [[이름, 가격], ...] (city-interact.json board, specialties와 지역 물가로 추정).
+// opt.later: the slow part is left to `steps` of the room (advance() in room-kit.js), and `dress` comes before the first picture.
 export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   const real = !!opt.real;
   // 종류별 [폭, 깊이, 바닥색, 천장색, 벽색, 기본 색1, 기본 색2]
@@ -1767,7 +1769,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     m.name = 'lyric'; m.position.set(tv.x, tv.y - tv.h * .2266, tv.z + .004); m.layers.set(LAYER); g.add(m); lyric = t => { if (tv.strip(x, 640, 96, t)) map.needsUpdate = true; }; lyric(0);
   }
   sign.layers.set(LAYER); if (!built || tv) g.add(sign); else { sign.geometry.dispose(); sign.material.dispose(); tex.dispose(); }
-  const shell = built?.kit.finish(LAYER, built.art); if (shell) g.add(shell.group);
+  const shell = built?.kit.finish(LAYER, built.art, !!opt.later); if (shell) g.add(shell.group);
   // 판 하나 (캔버스 글자): 메뉴판, 원산지 표시판. 조명을 받는 재질
   const board = (w, h, cw, ch, draw, x, y, z, ry) => {
     const c = document.createElement('canvas'); c.width = cw; c.height = ch; draw(c.getContext('2d'), cw, ch);
@@ -1918,7 +1920,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   }
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
-    old, till: built?.till, eats, bench: built?.bench, spare: built?.spare, desks: built?.desks, stove: built?.stove, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
+    old, till: built?.till, eats, bench: built?.bench, spare: built?.spare, desks: built?.desks, stove: built?.stove, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, get openFront() { return shell?.openFront; }, light: shell?.light,
+    steps: shell?.steps, dress: shell?.dress,
     dispose() {
       if (closed) return;
       closed = true;

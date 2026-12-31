@@ -46,3 +46,19 @@ for (let i = 0; i < D.count; i++) {
 assert.equal(n, 3);
 console.log('[PASS] doorways sit on the flank from the floor line up');
 console.log('=== KOREA BUS DOOR FIT TESTS PASSED ===');
+
+const attr = D.instanceMatrix, version = attr.version;
+attr.clearUpdateRanges();
+busDoors(THREE, scene, A);
+assert.equal(attr.version, version, 'no new upload while doors stay fully open');
+A[0].motion[2] = .25;
+busDoors(THREE, scene, A);
+assert.equal(attr.version, version + 1, 'closing changes the panel width');
+assert.deepEqual(attr.updateRanges, [{start:0, count:48}]);
+busDoors(THREE, scene, [A[1]]);
+assert.equal(D.count, 1);
+assert.deepEqual(attr.updateRanges, [{start:0, count:16}], 'coach moves into slot zero');
+busDoors(THREE, scene, null);
+assert.equal(D.count, 0);
+busDoors(THREE, scene, [A[1]]);
+assert.equal(attr.version, version + 3, 'showing a previously hidden slot republishes it');

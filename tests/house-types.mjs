@@ -10,9 +10,10 @@ const glsl = read('data/shaders/streamer-shaders/wall.0.1.glsl').match(/\/\* apa
 const wall = read('data/shaders/streamer-shaders/wall.1.1.glsl');
 
 // The colour table, part by part.
-const ink = glsl.match(/vec3 aptInk\([\s\S]*?\n}/)[0], colours = [...ink.matchAll(/vec3\(([\d.,]+)\)/g)].map(m => m[1].split(',').map(Number));
+assert.ok(glsl.includes('vec3 aptInk(int s,int part){return APT[clamp(s,0,23)/3*3+part];}'));
+const ink = glsl.match(/const vec3 APT\[24\][\s\S]*?;/)[0], colours = [...ink.matchAll(/vec3\(([\d.,]+)\)/g)].map(m => m[1].split(',').map(Number));
 assert.equal(colours.length, 24);
-T.PAINT.forEach((set, n) => set.forEach((c, part) => assert.deepEqual(colours[part * 8 + n], c, `paint ${n}, part ${part}`)));
+T.PAINT.forEach((set, n) => set.forEach((c, part) => assert.deepEqual(colours[n * 3 + part], c, `paint ${n}, part ${part}`)));
 assert.equal(T.PAINT.length * 3, T.SCHEMES);
 assert.ok(glsl.includes(`-${String(T.HUE).slice(1)})*${Math.round(1 / T.STEP)}.;`) && glsl.includes(`q<${T.SCHEMES}.`) && wall.includes('(bC.r+bC.g+bC.b)/' + T.SUM));
 

@@ -481,6 +481,7 @@ flight_scenario = """async () => {
           g.streamer.flushCommits(0);
           return streamingIdle(g.streamer.stats());
         });
+        window.__perfMark?.('flight landed and settled');
         g.st.fpsCap = fpsCap0;
         if (!settled) throw new Error('Flight streaming did not settle: ' + JSON.stringify(g.streamer.stats()) + ' in flight: ' + JSON.stringify(g.streamer.inFlight?.()));
         if (g.streamer.pendingUploads) await renderReady();
@@ -595,14 +596,15 @@ def measure_flight(browser):
             "traceConfig": {"recordMode": "recordUntilFull", "traceBufferSizeInKb": 131072,
                 "includedCategories": ["blink.user_timing", "v8"], "excludedCategories": ["*"]}})
         res = page.evaluate(flight_scenario)
-        cdp.send("Tracing.end")
         t_end = time.time()
+        print("[perf] flight read, collecting the trace", file=sys.stderr, flush=True)
+        cdp.send("Tracing.end")
         while not done and time.time() - t_end < 300:
             page.wait_for_timeout(200)
         res["traceLost"] = not done or bool(done[0].get("dataLossOccurred"))
         attribute_spikes(res, evs, not res["traceLost"])
         print("[perf] flight trace marks, expected:", res["traceMarks"], "buffer peak:", max(usage, default=0),
-              "completion:", done, file=sys.stderr, flush=True)
+              "completion:", done, f"after {time.time() - t_end:.0f}s", file=sys.stderr, flush=True)
         return res
     finally:
         page.close()

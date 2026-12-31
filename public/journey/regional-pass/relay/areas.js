@@ -16,7 +16,7 @@ export function koreaDay(now=Date.now()) {
 }
 
 function normalized(s) {
-  return s.normalize('NFC').toLowerCase().replace(/[\s\-_.]/g,'');
+  return s.normalize('NFC').toLowerCase().replace(/[\s\-_.,，]/g,'');
 }
 
 // The pack directory uses short province names. Match both current and
@@ -28,27 +28,52 @@ const provinceNames = {
   경북:['경상북도'], 경남:['경상남도'], 제주:['제주특별자치도','제주도']
 };
 
+const longNames = {
+  충북:'chungcheongbuk', 충남:'chungcheongnam',
+  전북:'jeollabuk', 전남:'jeollanam',
+  경북:'gyeongsangbuk', 경남:'gyeongsangnam'
+};
+
+function districtToken(needle, province, english) {
+  // Jeju-si starts with the province name. Look for a trailing
+  // province first, including one written in the other script.
+  const names = provinceNames[province] || [];
+  const long = longNames[province];
+  for (const name of names) if (needle.endsWith(name)) return needle.slice(0,-name.length);
+  if (needle.endsWith(english+'do')) return needle.slice(0,-english.length-2);
+  if (long && needle.endsWith(long+'do')) return needle.slice(0,-long.length-2);
+  if (long && needle.endsWith(long)) return needle.slice(0,-long.length);
+  for (const name of names) if (needle.startsWith(name)) return needle.slice(name.length);
+  if (needle.endsWith(province) && !needle.startsWith(english+'do')) return needle.slice(0,-province.length);
+  if (needle.endsWith(english) && !needle.startsWith(english+'do')) return needle.slice(0,-english.length);
+  if (needle.startsWith(province)) return needle.slice(province.length);
+  const prefix = long && needle.startsWith(long) ? long : english;
+  if (!needle.startsWith(prefix)) return needle;
+  const tail = needle.slice(prefix.length);
+  // "-do" can also be the start of a town (Donghae, Dongducheon).
+  return tail.startsWith('do') && !tail.startsWith('dong') ? tail.slice(2) : tail;
+}
+
 export function districtMatches(regions,input,limit=6) {
   const needle = normalized(input);
   const top = [];
   if (!needle || limit<=0) return top;
-  // Compile only for initial searches. A recognized province can shorten
-  // the district token, but all other regions share the same matcher.
   const mixed = /[ㄱ-ㅎ]/.test(needle) ? matcher(needle,true) : null;
   for (const region of regions) {
     const province = normalized(region.name);
     const english = normalized(region.en);
-    const full = provinceNames[province]?.find(name=>needle.startsWith(name));
-    const prefix = full || (needle.startsWith(province) ? province : '');
-    const match = needle.slice(prefix.length) || needle;
+    const token = districtToken(needle,province,english);
+    const match = token || needle;
+    const latin = /[a-z]/.test(match);
+    const hangul = /[가-힣ㄱ-ㅎ]/.test(match);
     const districtPrefix = mixed && match!==needle ? matcher(match,true) : mixed;
     for (const district of region.districts) {
-      const ko = normalized(district.name);
-      const en = normalized(district.en);
-      const rank = ko===needle || ko===match || en===match ? 0 :
+      const ko = hangul ? normalized(district.name) : '';
+      const en = latin ? normalized(district.en) : '';
+      const rank = ko===needle || en===needle || ko===match || en===match ? 0 :
         ko.startsWith(match) || en.startsWith(match) ? 1 :
         districtPrefix?.(ko) ? 2 :
-        full===needle || (province+ko).includes(needle) ||
+        !token || (province+ko).includes(needle) ||
         (english+en).includes(needle) ? 3 : -1;
       if (rank<0) continue;
       let i = top.length;

@@ -6,6 +6,17 @@ import { planTransfer } from './rail-transfer-core.js';
 export const KEY = 'koop:rail-itinerary:1';
 const signature = route => route.legs.map(l=>[l.line.id,l.to.name]);
 
+// In-session plans share live line and station objects. A different search
+// preference can still yield exactly the same sequence of rides.
+export function replanIndex(previous,index,route) {
+  if (!previous || index>previous.legs.length || previous.start!==route.start || previous.legs.length!==route.legs.length) return 0;
+  for (let i=0;i<route.legs.length;i++) {
+    const a=previous.legs[i], b=route.legs[i];
+    if (a.line!==b.line || a.to!==b.to) return 0;
+  }
+  return index;
+}
+
 export function nextTarget(route,index,position) {
   const target = i => i===0 ? route.start : route.legs[i-1]?.to;
   let stop = target(index);

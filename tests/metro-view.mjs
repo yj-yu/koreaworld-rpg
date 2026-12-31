@@ -89,7 +89,33 @@ function frame(pos, yaw, pitch, all = false) {
   return [count, total];
 }
 
+// Compare a continuous walk and jumps with a full scan of the same entrances.
+function checkNearest(pos) {
+  metroView.refreshHeights(pos);
+  const extra = stations.flatMap(s => s._xe || []).filter(e => e.e[4] === 0 || Math.hypot(e.x-pos.x, e.z-pos.z) < 900);
+  for (let i = -320; i <= 320; i++) {
+    const x = pos.x + i, z = pos.z + Math.sin(i / 20) * 25;
+    let station, best = Infinity;
+    const consider = (s, px, pz) => {
+      const d = (px-x)**2 + (pz-z)**2;
+      if (d < best) { station = s; best = d; }
+    };
+    for (const s of stations) { consider(s,s.x,s.z); consider(s,s.exitX,s.exitZ); }
+    for (const e of extra) consider(e.s,e.x,e.z);
+    for (const limit of [14,45,Infinity]) {
+      const hit = metroView.getNearestStation(x,z,limit);
+      if (best >= limit**2) assert.equal(hit,null);
+      else { assert.equal(hit.station.id,station.id); assert.equal(hit.dist,Math.sqrt(best)); }
+    }
+  }
+}
+checkNearest(center);
+const remoteExit = stations.find(s => s.id === 'gasan')._xe[0];
+metroView.getNearestStation(remoteExit.x,remoteExit.z);
+checkNearest(remoteExit);
+assert.equal(metroView.getNearestStation(remoteExit.x,remoteExit.z).dist,0);
 metroView.refreshHeights(center);
+assert.notEqual(metroView.getNearestStation(remoteExit.x,remoteExit.z).dist,0);
 const [front, total] = frame(center, 0, 4);
 console.log('Gwanghwamun canopies', front, '/', total);
 assert.ok(total >= 48 && front > 0 && front < total * .5);
@@ -137,6 +163,7 @@ metroView.toggleCutawayPlatform(seoul);
 assert.ok(toast.includes('[서울역]'),toast);
 metroView.toggleCutawayPlatform(false);
 metroView.setOrigin({ ...origin, lon:origin.lon + .002 });
+checkNearest(center);
 root.position.set(12.5, -2, 67);
 metroView.refreshHeights(center);
 frame(center, 210, 4);

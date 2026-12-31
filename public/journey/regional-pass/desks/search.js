@@ -3,6 +3,18 @@ import { cosLat, haversine, metres } from '../access/ranking.js';
 export const pageSize = 5;
 const fold = name => name.normalize('NFC').toLowerCase().replace(/[\s()'-]/g, '');
 
+// Only the selected marker needs decimal coordinates. Keep the original
+// microdegrees once on the register row instead of two doubles per hit.
+class DeskHit {
+  constructor(row, at, distance) {
+    this.row = row;
+    this.at = at;
+    this.distance = distance;
+  }
+  get lat() { return this.row[2] / 1e6; }
+  get lon() { return this.row[3] / 1e6; }
+}
+
 export function rank(data, stops, selected) {
   const anchors = stops.map(([, , lat, lon]) => [lat, lon, cosLat(lat)]);
   const sorted = data.rows.map(row => {
@@ -15,7 +27,7 @@ export function rank(data, stops, selected) {
       if (score < best) { best = score; at = i; }
     }
     if (at < 0) throw Error('Missing stop');
-    return { row, lat, lon, at, distance: metres(best) };
+    return new DeskHit(row, at, metres(best));
   });
   return sorted.sort((a, b) => a.distance - b.distance);
 }

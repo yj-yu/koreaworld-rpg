@@ -38,9 +38,11 @@ export function createKoreaTiles(ROOT, { buildingQuant = 0 } = {}) {
   const mSet = new Set(); for (let i = 0; i < atlas.mTiles.length; i += 2) mSet.add(atlas.mTiles[i] + '_' + atlas.mTiles[i + 1]);
   const mMac = new Map(), bGrid = new Map(), bDone = new Set();
   // The streamer rounds the stored coordinates before rotating a
-  // rectangular building. Leave the source precision intact for surveys.
+  // rectangular building. Multiply by the inverse scale as in the
+  // streamer. Dividing here can change the last bit at a half tick.
+  // Leave the source precision intact for surveys.
   const buildingCoord = buildingQuant
-    ? (q, b) => Math.round((b - 250 + q / 64) * buildingQuant) / buildingQuant
+    ? (q, b) => Math.round((b - 250 + q / 64) * buildingQuant) * (1 / buildingQuant)
     : (q, b) => b - 250 + q / 64;
   const loadBlds = (tx, tz, visit) => {
     const sk = tx + '_' + tz;
@@ -66,6 +68,7 @@ export function createKoreaTiles(ROOT, { buildingQuant = 0 } = {}) {
       }
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]); }
       const b = { P, x0, z0, x1, z1 };
+      if (buildingQuant) { b.tx = tx; b.tz = tz; }
       for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) for (let gz = Math.floor(z0 / G); gz <= Math.floor(z1 / G); gz++) { const kk = gx + ',' + gz; (bGrid.get(kk) || bGrid.set(kk, []).get(kk)).push(b); }
     }
   };

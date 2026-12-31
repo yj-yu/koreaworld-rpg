@@ -424,7 +424,8 @@ for (const name of ['mini','full','ultra']) {
 
 // Run the actual steering choice through the PC reader. A pair headed
 // into a narrow gap should not walk differently because somebody looked.
-function passing(name,reverse,interrupt,cross=false) {
+function passing(name,reverse,interrupt,path='head') {
+  const cross=path==='corner',along=path==='overtake';
   installDetail({budget:profile(name)});
   try {
     const detail=globalThis.__koopDetail;
@@ -432,18 +433,19 @@ function passing(name,reverse,interrupt,cross=false) {
     const make=(id,side)=>({npc:{uuid:'passer-'+id},x:side*.08,y:1,z:side*2.64,
       yaw:side<0?0:Math.PI,hs0:id,hs:1,gaitMode:1,gesture:'none'});
     const a=make(7,-1),b=make(8,1),order=reverse?[b,a]:[a,b],pos={x:0,y:1,z:0};
+    if (along) Object.assign(b,{z:.06,yaw:0});
     if (cross) Object.assign(b,{x:2.6,z:.08,yaw:-Math.PI/2});
     const game={worldFrames:0,st:{mode:'walk',pos,yaw:0},
       camera:{position:pos,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:60},
       manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
       npc:{active:order,crowd:[],visualPose:()=>[0,0,game.worldFrames*dt,0]}};
     const frames=[],looks=[];
-    for (let i=0;i<99;i++) {
+    for (let i=0;i<(along?210:99);i++) {
       flow.frame(order,dt);
       for (const p of order) {
-        const speed=p===a?1.21:1.28;
+        const speed=along ? (p===a?1.65:.95) : (p===a?1.21:1.28);
         const west=cross && p===b;
-        const {fx,fz,scale}=flow.steer(p,west?-1:0,west?0:p===a?1:-1,speed,dt);
+        const {fx,fz,scale}=flow.steer(p,west?-1:0,west?0:along||p===a?1:-1,speed,dt);
         p.x+=fx*dt*speed*scale;
         p.z+=fz*dt*speed*scale;
         const yaw=Math.atan2(fx,fz)-p.yaw;
@@ -454,7 +456,7 @@ function passing(name,reverse,interrupt,cross=false) {
       detail?.frame(game.npc,dt);
       const sample=worldFrame(game);
       assert.equal(faceBlock(sample).length,88);
-      if (i===39) {
+      if (i===39 || along && Math.abs(a.z-b.z)<.2) {
         const original=structuredClone(order);
         assert.deepEqual(worldFrame(game),sample,'read twice on the same simulation tick');
         assert.deepEqual(order,original);
@@ -481,10 +483,37 @@ for (const name of ['full','ultra']) {
   assert.ok(looks.some(([a,b])=>a[0]>.1 && b[0]>.1 && b[1]>.59));
   assert.ok(looks.every(([a])=>a[1]===0),'one answering nod');
   assert.ok(looks.slice(65).flat().every(quiet),'eyes ahead once past');
-  const atCorner=passing(name,false,null,true);
-  assert.deepEqual(atCorner,passing(name,true,null,true));
+  const atCorner=passing(name,false,null,'corner');
+  assert.deepEqual(atCorner,passing(name,true,null,'corner'));
   assert.ok(atCorner.looks.some(([a,b])=>a[0]>.1 && b[0]<-.1),'look across a crossing path');
   assert.ok(atCorner.looks.slice(65).flat().every(quiet));
+}
+// A walker passing from behind can see the person ahead first.
+// Wait for the actual pass before answering. Keep the web trajectory.
+const overtake=(name,reverse=false,interrupt)=>passing(name,reverse,interrupt,'overtake');
+const file=overtake('shared');
+assert.ok(file.looks.flat().every(quiet));
+assert.deepEqual(overtake('mini'),file);
+const abreast=file.frames.findIndex(([,az,,bz])=>az>=bz);
+for (const name of ['full','ultra']) {
+  const {frames,looks}=overtake(name);
+  assert.deepEqual(frames,file.frames);
+  assert.deepEqual(overtake(name,true),{frames,looks});
+  const start=looks.findIndex(([a])=>a[0]>.01),reply=looks.findIndex(([,b])=>b[0]<-.01);
+  assert.ok(start>0 && start<abreast && reply>=abreast && reply<abreast+7);
+  assert.ok(looks.some(([a])=>a[0]>.15) && looks.some(([,b])=>b[0]<-.1));
+  assert.ok(looks.flat().every(([,tilt,smile])=>!tilt && !smile));
+  assert.ok(looks.slice(abreast+23).flat().every(quiet));
+}
+for (const stop of [
+  b=>{ b.wsPh=1; },
+  b=>{ b._walk.by={}; },
+  b=>{ b.npc={uuid:'new-walker'}; },
+  b=>{ b._crossWalk=true; }
+]) {
+  const {looks}=overtake('full',false,(i,a,b)=>{ if (i===abreast-2) stop(b); });
+  assert.ok(looks.slice(0,abreast-2).some(([a])=>a[0]>.05));
+  assert.ok(looks.slice(abreast-2).flat().every(quiet));
 }
 // A missing partner, a different level, an interruption, another body
 // or a new occupant of a pooled slot must release both faces.

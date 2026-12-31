@@ -1,7 +1,7 @@
 // Crabs, fiddler crabs and mudskippers on the tidal flats round the player. They feed beside their burrows, and vanish into them when somebody comes near. Who stands
 // still for a while sees them come out again. mud-life-plan.js has the rules, mud-life-shapes.js the shapes.
 // Two instanced meshes, two draws, only on foot on a flat: MOST animals within SEEN metres and the mouths of the burrows a little further.
-import { CELL, SKIPPER, WAYS, animal, around, awake, burrow, hop, live, possible } from './mud-life-plan.js';
+import { CELL, SKIPPER, WAYS, animal, around, awake, burrow, hop, live, possible, wetMargin } from './mud-life-plan.js';
 import { HEAD, HOLE, MOVE, animals } from './mud-life-shapes.js';
 import { groundOf } from './flat-ground.js';
 import { today } from './farmland.js';
@@ -111,7 +111,15 @@ export function createMudLife(env, scene, sea, at) {
       const key = hole.i + ',' + hole.j;
       keep.add(key);
       // those further off are out already, those close by have hidden
-      if (alive.get(key)?.hole.kind !== hole.kind) alive.set(key, animal(hole, d > WAYS[hole.kind].flee * 1.6));
+      const resident = alive.get(key);
+      if (resident?.hole.kind === hole.kind) resident.hole = hole;
+      else {
+        const dry = (hole.up - share) * range;
+        const safe = dry > wetMargin(hole) + .035;
+        const b = animal(hole, safe && d > WAYS[hole.kind].flee * 1.6);
+        b.sheltered = !safe;
+        alive.set(key, b);
+      }
     }
     for (const key of alive.keys()) if (!keep.has(key)) alive.delete(key);
     stats.holes = holes.length;
@@ -172,16 +180,28 @@ export function createMudLife(env, scene, sea, at) {
     const v = globalThis.__game.velVec;
     const fast = v ? hypot(v.x, v.z) : 0;
     const life = bodies.geometry.attributes.aLife;
+    const { share, range } = sea.stats.tide;
+    const m = bodies.instanceMatrix.array;
     let n = 0;
     for (const b of alive.values()) {
-      live(b, dt, pos.x, pos.z, fast, Math.random);
+      live(b, dt, pos.x, pos.z, fast, Math.random, (b.hole.up - share) * range);
       if (b.up <= 0) continue;
       const { kind, size, luck } = b.hole;
       const s = WAYS[kind].size * size;
-      const [c, e] = [cos(b.yaw) * s, sin(b.yaw) * s];
+      const c = cos(b.yaw) * s, e = sin(b.yaw) * s;
       const y = kind === SKIPPER && b.state === 'flee' ? hop(b.jump) * .07 : 0;
-      bodies.instanceMatrix.array.set([c, 0, -e, 0, 0, s, 0, 0, e, 0, c, 0, b.x - bodies.position.x, y, b.z - bodies.position.z, 1], n * 16);
-      life.array.set([kind, b.step / s, luck > .5 ? b.wave : -1, b.up], n * 4);
+      // Pitch the head down around the belly. Fill the instance in place
+      // and reset the pitch when another animal takes this slot.
+      const pitch = .15 * b.dip;
+      const a = pitch ? cos(pitch) : 1, t = pitch ? sin(pitch) : 0;
+      const o = n * 16;
+      m[o] = c; m[o + 1] = 0; m[o + 2] = -e;
+      m[o + 4] = e * t; m[o + 5] = s * a; m[o + 6] = c * t;
+      m[o + 8] = e * a; m[o + 9] = -s * t; m[o + 10] = c * a;
+      m[o + 12] = b.x - bodies.position.x;
+      m[o + 13] = y;
+      m[o + 14] = b.z - bodies.position.z;
+      life.setXYZW(n, kind, b.step / s, luck > .5 ? b.wave : -1, b.up);
       n++;
     }
     bodies.count = stats.out = n;

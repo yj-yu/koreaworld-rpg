@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { yearbook } from './reading-yearbook.mjs';
 import { readingRooms } from './reading-rooms.mjs';
 
 const ids = {
@@ -15,10 +16,11 @@ export function libraryPacks() {
     if (!groups.has(region)) groups.set(region,[]);
     groups.get(region).push(values);
   }
+  const extra = yearbook(groups);
   return Object.entries(ids).map(([region,id])=>{
     const rows = groups.get(region);
     if (!rows?.length || rows.length>320) throw Error('Review library count for '+region);
-    const text = JSON.stringify({v:1,region,rows})+'\n';
+    const text = JSON.stringify({v:1,region,rows,yearbook:extra.get(region)})+'\n';
     const bytes = Buffer.byteLength(text), gzip = gzipSync(text).length;
     if (bytes>32768 || gzip>10240) throw Error('Review library page size for '+region);
     return {id,region,rows,text,bytes,gzip};

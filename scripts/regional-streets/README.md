@@ -12,6 +12,8 @@ Walls and shop fronts of shopping streets in other cities, worked out from the r
 
 ## A new place
 
+For a single rectangular area, set `place` on its entry in `DISTRICTS` and use one file named `<place>-<area>`. The build reads the same box as the game. Skip step 1 in that case.
+
 1. `scripts/<place>/areas.mjs` exports `BOX`, `AREAS` and `areaOf(x, z)`. Add one line to `places.mjs`.
 2. Add the district to `DISTRICTS` in `public/props-ext/storefronts.js` (files `<place>-<area>`), at the end. Its place in the list has no meaning, so two branches can both add a line.
 3. Write `data/<place>/<area>.json`: `{ "buildings": [ { "at": [x, z], "n", "wall", "style", "detail", "windows", "look", "estimated", "source" } ] }`. `at` is the mean of the outline's corners in world metres (`build.mjs --list`). `look` says in words what was seen. The other fields are in `scripts/snu-station/README.md`.

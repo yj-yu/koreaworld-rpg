@@ -13,6 +13,7 @@
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 import { lin, newPart, shaper, smooth, solid, vert } from './red-road.js';
+import { nextTurn } from '../lib/build-turn.js';
 
 // world metres (x east, z south), west to east
 export const LINE = [[-2251, 9685], [-2203, 9691], [-2156, 9696], [-2039, 9735], [-1978, 9755], [-1921, 9773], [-1864, 9791], [-1806, 9816], [-1755, 9841], [-1738, 9843], [-1706, 9833]];
@@ -261,7 +262,7 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5?.55:.10);`)
     const t0 = performance.now(); let r;
     do r = job.next(); while (!r.done && performance.now() - t0 < 4);
     maxMs = Math.max(maxMs, performance.now() - t0);
-    if (!r.done) { setTimeout(pump, 12); return; }
+    if (!r.done) { nextTurn(pump); return; }
     job = null; built = r.value || null;
     if (built) scene.userData.sharosu = { ...built.stats, maxMs }; else wait = performance.now() + 1500;
   }
@@ -270,7 +271,7 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5?.55:.10);`)
     if (dead || !p || !sr?.collider?.roadAt || !sr.roadsOfChunk || !g.heightAt) return;
     if (Math.hypot(p.x - MID[0], p.z - MID[1]) > REACH) { show(false); if ((built || job) && ++away > 45) release(); return; }
     away = 0;
-    if (!built && !job && performance.now() > wait) { job = build(); setTimeout(pump, 0); }
+    if (!built && !job && performance.now() > wait) { job = build(); nextTurn(pump); }
     show(!!built);
     if (sr.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     lamp ||= scene.getObjectByName?.('streetlight-pools') || null; uGlow.value = lamp?.material?.uniforms?.uGlow?.value || 0;

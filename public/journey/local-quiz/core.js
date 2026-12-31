@@ -33,21 +33,28 @@ function catalogue(rows, en) {
     if (!map.has(name)) map.set(name, value);
     else if (map.get(name) !== value) map.set(name, null);
   }
+  // Both decks group entries by town. Reuse the current label and stem
+  // without retaining a pack between rounds.
+  let lastCity, town, stem;
   for (const row of rows) {
     if (!Array.isArray(row) || row.length < 8) continue;
     const [cityId, kind, ko, english, factKo, factEn, source, ref] = row;
     if (!Object.hasOwn(kinds, kind) || ref == null || !String(ref).trim()) continue;
     if (![cityId, ko, english, factKo, factEn, source].every(v => typeof v === 'string' && v.trim())) continue;
-    const name = (en ? english : ko).trim(), town = townName(cityId, en);
+    const name = (en ? english : ko).trim();
     const aliases = [normalize(ko), normalize(english)];
     if (aliases.some(s => !s)) continue;
     for (const alias of aliases) {
       record(owners, alias, cityId);
       record(categories, cityId + '/' + alias, kind);
     }
-    towns.set(cityId, town);
-    const stem = en ? town.split(',')[0].replace(/ City$/, '') : cityId.split(' ').at(-1).replace(/[시군]$/, '');
-    const mentionsTown = normalize(name).includes(normalize(stem));
+    if (lastCity !== cityId) {
+      lastCity = cityId;
+      town = townName(cityId, en);
+      towns.set(cityId, town);
+      stem = normalize(en ? town.split(',')[0].replace(/ City$/, '') : cityId.split(' ').at(-1).replace(/[시군]$/, ''));
+    }
+    const mentionsTown = aliases[en ? 1 : 0].includes(stem);
     places.push({
       cityId, kind, town, name, aliases, mentionsTown, source,
       fact: en ? factEn : factKo, key: JSON.stringify([cityId, source, ref]),
@@ -63,6 +70,81 @@ function choice(question, correct, alternatives, random) {
   if (wrong.length < 2) return null;
   const options = shuffled([correct, ...shuffled(wrong, random).slice(0, 2)], random);
   return { question, options, answer: options.indexOf(correct) };
+}
+
+// The two decks already carry bilingual source notes. Only remove a
+// specific field from a recognized sentence. Keep its unit, reporting
+// year and qualifiers visible, including on the review card.
+const year = 'year', fee = 'fee';
+const fields = {
+  market: [
+    [/끝자리가 (\d 또는 \d)인 날/, /end(?:ing)? in (\d or \d)\./],
+    [/개설 연도는 (\d{4})년/, /opening year is (\d{4})\./, year],
+  ],
+  heritage: [
+    [/국가유산청 분류는 (\S+)이며/, /designated as ([A-Za-z ]+) in \d{4}\./],
+    [/지정 연도는 (\d{4})년/, /designated as [A-Za-z ]+ in (\d{4})\./, year],
+  ],
+  park: [
+    [/㎡인 (\S+공원)이에요/, /This ([a-z]+ park) covers/],
+    [/공원 지정 고시 연도는 (\d{4})년/, /designation notice dates to (\d{4})\./, year],
+  ],
+  library: [
+    [/도서 ([\d,]+)권/, / ([\d,]+) books and/],
+    [/열람 좌석 ([\d,]+)석/, / ([\d,]+) reading seats\./],
+  ],
+  forest: [[/수용 인원은 ([\d,]+)명/, /visitor capacity of ([\d,]+)\./]],
+  museum: [[/어른 관람료는 ([\d,]+)원/, /fees of ([\d,]+) won for adults/, fee]],
+  attraction: [[/주차 공간이 ([\d,]+)면/, /lists ([\d,]+) parking spaces/]],
+};
+
+function valueOf(note, pattern) {
+  const value = pattern.exec(note)?.[1];
+  // Blanking a value that also occurs elsewhere leaves the answer on
+  // screen. This includes a survey year equal to a small book count.
+  if (!value || note.indexOf(value) !== note.lastIndexOf(value)) return null;
+  return value;
+}
+
+// In small packs there can be only two markets or museums. Supplement
+// years with designation dates, or adult prices with other admission
+// prices, without inventing values or mixing incompatible units.
+function supplement(options, unit, places, en, answer) {
+  const patterns = unit === year
+    ? [fields.market[1], fields.heritage[1], fields.park[1]]
+    : [[/어린이 관람료는 ([\d,]+)원/, /and ([\d,]+) won for children/]];
+  for (const other of places) {
+    if (unit === fee && other.kind !== 'museum') continue;
+    for (const pair of patterns) {
+      const value = valueOf(other.fact, pair[en ? 1 : 0]);
+      if (value && value !== answer) options.add(value);
+    }
+  }
+}
+
+// Prefer values of the same field from this province and register.
+// Descriptive notes and small decks still work with the standard questions.
+function factQuestion(place, places, en, random) {
+  const group = fields[place.kind];
+  if (!group) return null;
+  const offset = place.kind === 'library' && random() < 0.5 ? 1 : 0;
+  for (let i = 0; i < group.length; i++) {
+    const pair = group[(offset + i) % group.length];
+    const pattern = pair[en ? 1 : 0];
+    const answer = valueOf(place.fact, pattern);
+    if (!answer || place.name.toLowerCase().includes(answer.toLowerCase())) continue;
+    const options = new Set();
+    for (const other of places) {
+      if (other === place || other.kind !== place.kind || other.source !== place.source) continue;
+      const value = valueOf(other.fact, pattern);
+      if (value && value !== answer) options.add(value);
+    }
+    if (options.size < 2 && pair[2]) supplement(options, pair[2], places, en, answer);
+    if (options.size < 2) continue;
+    const clue = place.fact.replace(answer, '[?]');
+    return choice(`[${place.town}] ${place.name}\n${clue}`, answer, options, random);
+  }
+  return null;
 }
 
 export function makeRound(rows, { cityId, en = false, random = Math.random, limit = 5 } = {}) {
@@ -82,6 +164,17 @@ export function makeRound(rows, { cityId, en = false, random = Math.random, limi
     for (const alias of p.aliases) names.add(alias);
     cards.push({ ...card, cityId: p.cityId, fact: p.fact, source: p.source, key: p.key });
     return true;
+  }
+
+  // Mix one local record into a town round or two different subjects
+  // into a province round. Leave room for the geography questions.
+  const pool = shuffled(distinct.filter(inScope), random);
+  const subjects = new Set();
+  const target = Math.min(cityId ? 1 : 2, Math.floor(limit / 2));
+  if (target) for (const p of pool) {
+    if (subjects.has(p.kind) || !available(p)) continue;
+    if (add(p, factQuestion(p, distinct, en, random))) subjects.add(p.kind);
+    if (subjects.size >= target) break;
   }
 
   // In a city round the town is already on screen. Jeju has only two
@@ -106,7 +199,6 @@ export function makeRound(rows, { cityId, en = false, random = Math.random, limi
 
   // Prefer places whose names do not spell out their category. Retain
   // an easier question for small packs where no geographical clue works.
-  const pool = shuffled(distinct.filter(inScope), random);
   for (const easy of [false, true]) {
     for (const p of pool) {
       if (!available(p) || categoryHint.test(p.name) !== easy) continue;

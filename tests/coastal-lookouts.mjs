@@ -30,6 +30,18 @@ for (const [id, height, bottom, draws] of [
       for (const x of [-9.65, 9.65]) assert.ok(sight(x, y), 'silo missing');
     }
     assert.ok(sight(0, 62), 'lookout bridge');
+
+    // Most of the top of the red band lies under the concrete, but
+    // a narrow strip projects past it. Check the outer surface itself.
+    function surface(label, origin, direction, distance) {
+      const ray = new Raycaster(new Vector3(...origin), new Vector3(...direction).normalize());
+      const hit = ray.intersectObjects(meshes, false)[0];
+      assert.ok(hit && Math.abs(hit.distance - distance) < .02, label);
+    }
+    for (const z of [-6.73, 6.73]) surface('bridge trim', [0, 80, z], [0, -1, 0], 80 - 66.35);
+    surface('lift return', [-18.51, .29, 20], [0, 0, -1], 20 - 2.58);
+    surface('transom under the awning', [2.8, 4.495, 13.01], [0, -.025, -1], 5.8);
+    surface('stair picket', [-11.955, 14.4, -20], [0, 0, 1], 20 - 9.66);
   }
   console.log(id, bounds.min.toArray(), bounds.max.toArray());
 }

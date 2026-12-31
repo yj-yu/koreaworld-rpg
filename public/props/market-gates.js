@@ -12,6 +12,7 @@
 // 메시 2개(DC +2): 0 단위 상자(Lambert + instanceColor), 1 이름 판(아틀라스 4칸 + morph). 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 밤: 이름 판 재질 발광 = 따뜻한 흰빛 × 0.85 × 길 가로등 웅덩이(streetlight-pools) uGlow(public/props/civic-sites.js와 같음), 새 재질 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { placedBatches } from './placed-batches.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { MARKET_GATES } from './market-gates-data.js';
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
@@ -102,7 +103,8 @@ export function make(L) {
         m.setColorAt(i, C.setRGB(...it.col));
         if (it.t) { mo.morphTargetInfluences.fill(0)[it.g] = 1; m.setMorphAt(i, mo); }
       }
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0; });
+      placedBatches(all, n);
+      txt.visible = n[1] > 0;
     };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0] + MAX[1], radius: [700, 420], move: 60, target: 'coll', col: true,

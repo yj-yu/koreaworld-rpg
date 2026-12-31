@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { airports } from '../public/airports/layout.js';
 import { hubs } from '../public/airports/hub-walk.js';
+import { SHUT } from '../public/airports/hub-flights.js';
 
 const field = airports.find(a => a.code === 'GMP');
 const noop = () => {};
@@ -101,4 +102,125 @@ timetable = { hub() { calls++; return { dest, no: '101' }; } };
 walker.offer.run();
 assert.equal(calls, 14);
 assert.equal(dialog.rows.length, 1);
+
+// The list can stay open while a tab sleeps. A selected departure has
+// its own cutoff even if there is no earlier ticket to expire.
+timetable = undefined;
+function confirmAfterWait(left) {
+  view.spots = [kiosk];
+  tick();
+  walker.offer.run();
+  const row = dialog.rows[0];
+  now = row.at - left;
+  tick();
+  dialog.done({ ...row, bag: 'hand', seat: '15C' });
+  return row;
+}
+const beforeWait = passes;
+for (const left of [SHUT, -1]) {
+  confirmAfterWait(left);
+  assert.equal(walker.trip.flight, null);
+  assert.equal(walker.trip.seat, null);
+  assert.equal(passes, beforeWait);
+}
+const lastOpen = confirmAfterWait(SHUT + .001);
+assert.equal(walker.trip.flight.slot, lastOpen.slot);
+assert.equal(passes, beforeWait + 1);
+now = lastOpen.at;
+tick();
+
+// Changing to a closed earlier flight must not discard the checked case
+// or the seat on the later departure. Check again after the expiry tick.
+for (const left of [SHUT, -1]) {
+  choose(1, 'drop', '14A');
+  counter()();
+  tick(3);
+  const { flight, tag } = walker.trip, printed = passes;
+  assert.match(tag, /^KO\d{6}$/);
+  const earlier = confirmAfterWait(left);
+  assert.ok(earlier.at < flight.at && flight.at - now > SHUT);
+  assert.equal(passes, printed);
+  tick();
+  assert.equal(walker.trip.flight, flight);
+  assert.equal(walker.trip.seat, '14A');
+  assert.equal(walker.trip.bag, 'sent');
+  assert.equal(walker.trip.tag, tag);
+  now = flight.at;
+  tick();
+}
+function reenter() {
+  Object.assign(pos, {x, z, y: field.y});
+  tick();
+  assert.equal(walker.on, h);
+  tick(); // Entry places the walker. The next update offers the desk.
+}
+// A street visit keeps an unused trip. Old callbacks must not transfer
+// to the next visit, even when the same person returns to the same spot.
+for (const kind of ['kiosk', 'counter']) {
+  view.spots = [{ ...kiosk, kind }];
+  tick();
+  const tap = walker.offer.run;
+  tap();
+  const old = dialog, empty = walker.trip;
+  const confirm = () => old.done({ ...old.rows[0], bag: 'hand', seat: '12A' });
+  walker.place(kiosk.d + 2, kiosk.k, kiosk.y);
+  tap();
+  confirm();
+  assert.equal(dialog, old);
+  assert.equal(empty.flight, null);
+  walker.place(kiosk.d, kiosk.k, kiosk.y);
+  walker.leave();
+  tap();
+  confirm();
+  reenter();
+  assert.equal(walker.trip, empty);
+  tap();
+  confirm();
+  assert.equal(dialog, old);
+  assert.equal(empty.flight, null);
+  walker.offer.run();
+  assert.notEqual(dialog, old);
+}
+choose(0, 'drop', '14A');
+const oldDrop = counter(), retained = walker.trip;
+walker.leave();
+reenter();
+assert.equal(walker.trip, retained);
+oldDrop();
+assert.equal(retained.bag, 'with');
+walker.offer.run();
+assert.equal(retained.bag, 'sent');
+// The belt still owns the counter. Complete the drop before the next
+// kiosk tap, and check that only this visit printed the updated pass.
+const beforePrint = passes;
+tick(3);
+assert.equal(view.S.bag, null);
+assert.equal(passes, beforePrint + 1);
+assert.equal(walker.trip, retained);
+// A cached mobile action can fire before the first frame after resume.
+// Check the domestic handoff itself, without opening another kiosk dialog.
+timetable = { hub: () => ({ dest, no: '101' }) };
+for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
+  choose(0, 'drop', '14A');
+  const delayed = counter(), { flight } = walker.trip;
+  assert.equal(flight.code, 'RSU');
+  const printed = passes;
+  now = flight.at - left;
+  delayed();
+  if (left > SHUT - 1) {
+    assert.equal(walker.trip.bag, 'sent');
+    assert.match(walker.trip.tag, /^KO\d{6}$/);
+  } else {
+    assert.equal(walker.trip.bag, 'with', 'a closed flight accepted a bag');
+    assert.equal(walker.trip.tag, null);
+    tick();
+    assert.equal(walker.trip.flight, null);
+  }
+  view.spots = [kiosk];
+  now = flight.at + 1;
+  tick(3);
+  assert.equal(view.S.bag, null);
+  assert.equal(passes, printed);
+  assert.equal(walker.trip.flight, null);
+}
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

@@ -40,6 +40,25 @@ for(let style=0;style<4;style++){
     for(const k of ['min','max'])assert(g.boundingBox[k].distanceTo(plain.boundingBox[k])<.05);
     // Tyres stand on the ground under both axles, and wheels and crank are tagged to turn.
     const tag=g.getAttribute('aPart').array;
+    // The yellow sack rests on the carrier even on the distant bike. Both heads
+    // stay above the rim and travel with the frame and stay clear of both wheels.
+    if(style===3){
+      const colors=g.getAttribute('color'),gold=new T.Color(0xceb35a),core=new T.Color(0xf1e888);
+      const left=new T.Box3(),right=new T.Box3(),parcel=new T.Box3(),point=new T.Vector3();
+      for(let i=0;i<p.count;i++){
+        const matches=c=>Math.max(Math.abs(colors.getX(i)-c.r),Math.abs(colors.getY(i)-c.g),Math.abs(colors.getZ(i)-c.b))<1e-5;
+        const box=matches(gold)?parcel:matches(core)?(p.getX(i)<0?left:right):null;
+        if(!box)continue;
+        assert.equal(tag[i],0);
+        box.expandByPoint(point.fromBufferAttribute(p,i));
+      }
+      for(const box of [left,right]){
+        assert.ok(!box.isEmpty()&&box.min.y>1&&box.min.z>.45&&box.max.z<.72);
+      }
+      assert.ok(left.max.x<-.05&&right.min.x>.05&&left.max.y>right.max.y);
+      assert.ok(parcel.min.z<-.73&&parcel.max.z<-.35&&parcel.max.y>1);
+      assert.ok(parcel.min.y>.76&&parcel.min.y<.79);
+    }
     assert(Math.abs(g.boundingBox.min.y)<.004);
     for(const part of [0,1,2,3,4])assert(tag.includes(part));
     for(const [part,z] of [[1,FIT.north.rear],[2,FIT.north.front]])for(let i=0;i<p.count;i++)

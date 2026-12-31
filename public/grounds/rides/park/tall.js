@@ -11,11 +11,18 @@ import { bulbs, deck, fence, flat, slab, tent } from './round.js';
 
 const PANELS = 9;
 
+// Daejeon O-World, Giant Drop. https://oworld.kr/newkfsweb/cop/bbs/selectBoardArticle2.do?bbsId=BBSMSTR_1445&nttId=197
+// The park publishes 54 m, 16 seats and one minute. ESTIMATED: count the cap in the height.
+// The key picks the existing tower in the baked park, whose placement and shape remain estimates.
+const CAP = 1.9;
+const GIANT = { mast: 54 - CAP, seats: 16, seconds: 60 };
+export const towerOf = site => site.k === 'drop369532,1412957' ? GIANT : { mast: site.high, seats: 12 };
+
 /** The ring of seats round the mast, waiting at its foot */
 export function gondola(far, near, site) {
   lathe(far, [[1.55, 1.1], [2.1, 1.1], [2.1, 3], [1.55, 3]], 12, pick(PAINT, site.look)[1]);
   lathe(near, [[1.55, 3.05], [1.55, 1.05]], 12, DARK);
-  for (const [x, y, z] of flat(2.45, 1.15, 12, .26)) {
+  for (const [x, y, z] of flat(2.45, 1.15, towerOf(site).seats, .26)) {
     near.box(x, y, z, .5, .5, .5, DARK, { yaw: -Math.atan2(z, x) });
     near.box(x * 1.02, y + .5, z * 1.02, .32, .75, .32, YELLOW, { yaw: -Math.atan2(z, x) });
   }
@@ -23,7 +30,8 @@ export function gondola(far, near, site) {
 
 /** A square mast of lattice, the ring of seats that is let go at its top, a cap */
 export function* drop(site, f, out) {
-  const { high, look, state } = site;
+  const { look, state } = site;
+  const { mast: high } = towerOf(site);
   const [body, trim] = pick(PAINT, look);
   const falls = moves(site);
   const { far, near, drop: down, high: ground } = level(f, out, 4);
@@ -38,7 +46,7 @@ export function* drop(site, f, out) {
     }
   }
   yield;
-  lathe(far, [[1.6, high - .4], [1.9, high + .3], [1.3, high + 1.5], [0, high + 1.9]], 10, i => (i === 1 ? trim : tint(body, .9)));
+  lathe(far, [[1.6, high - .4], [1.9, high + .3], [1.3, high + 1.5], [0, high + CAP]], 10, i => (i === 1 ? trim : tint(body, .9)));
   if (falls) yield* give(site, out, { x: site.x, y: ground, z: site.z, yaw: site.yaw });
   else gondola(far, near, site);
   yield;

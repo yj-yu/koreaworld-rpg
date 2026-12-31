@@ -118,4 +118,25 @@ await assert.rejects(shorter([route[0],pair[0],route[2],route[3]], rows, abort.s
   abort.abort();
   return survey(row);
 }), {name:'AbortError'});
+// Older webviews support aborted but not throwIfAborted or reason.
+const legacyRoute = [route[0], route[1], pair[0], route[3]];
+const legacy = {aborted:false};
+const expected = await shorter(legacyRoute, rows, signal, survey);
+assert.ok(expected);
+assert.deepEqual(await shorter(legacyRoute, rows, legacy, survey), expected);
+legacy.aborted = true;
+let legacyRequests = 0;
+await assert.rejects(shorter(legacyRoute, rows, legacy, row => {
+  legacyRequests++;
+  return survey(row);
+}), {name:'AbortError'});
+assert.equal(legacyRequests, 0);
+legacy.aborted = false;
+await assert.rejects(shorter(legacyRoute, rows, legacy, row => {
+  legacyRequests++;
+  legacy.aborted = true;
+  return survey(row);
+}), {name:'AbortError'});
+assert.equal(legacyRequests, 1);
+
 console.log('Itinerary order', {markets:markets.length, stages:rows.length, changed});

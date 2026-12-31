@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { inArea, loadIndex, loadPage, lookup } from '../lookup.js';
 import { districtLeaves, MAX_PAGES, spatialPlan } from '../indexing.js';
 
@@ -37,16 +38,22 @@ export async function batch(index, table, total, pager, options, io) {
       return [];
     }
     const rows = await io.loadPage(hash, signal, assetUrl);
-    signal.throwIfAborted();
+    checkAbort(signal);
     if (current.distance === undefined) {
       for (const row of rows) if (inArea(area, row[4])) available++;
       return rows;
     }
-    let max = -1;
+    let max = -1, count = 0, tail;
     const remainingRows = rows.filter(row => {
       if (!inArea(area, row[4])) return false;
       const score = distance(row);
-      if (score > max) max = score;
+      // Include earlier ties in the count. A bookmark is relative to
+      // the original leaf, not just the rows left on this turn.
+      if (score >= max) {
+        count = score === max ? count + 1 : 1;
+        max = score;
+        tail = row;
+      }
       if (score < current.distance) return false;
       if (score === current.distance && ties > 0) {
         ties--;
@@ -55,7 +62,7 @@ export async function batch(index, table, total, pager, options, io) {
       available++;
       return true;
     });
-    farthest[i] = max;
+    farthest[i] = { max, count, tail: remainingRows.length ? tail : null };
     return remainingRows;
   }
   // Most categories fit the read budget. Their directory count gives the
@@ -68,10 +75,18 @@ export async function batch(index, table, total, pager, options, io) {
     const score = distance(result.rows[result.rows.length - 1]);
     let n = score === current.distance ? current.ties : 0;
     for (const row of result.rows) if (distance(row) === score) n++;
-    // Equal distances still need the original source order.
+    // Each leaf keeps source order for equal distances. If the last
+    // farthest row was shown, we can drop the entire leaf, including
+    // its share of the tie offset. Keep only numbers in the bookmark.
     let exhausted = current.exhausted || 0;
     for (let i = 0; i < farthest.length; i++) {
-      if (farthest[i] < score) exhausted |= 1 << i;
+      const edge = farthest[i];
+      if (!edge || edge.max > score) continue;
+      if (edge.max === score) {
+        if (edge.tail && !result.rows.includes(edge.tail)) continue;
+        n -= edge.count;
+      }
+      exhausted |= 1 << i;
     }
     pager.next = { start, leaf: current.leaf, distance: score, ties: n, exhausted };
   } else if (result.count < remaining.length) {
@@ -92,14 +107,14 @@ function pickerIndex({ version, areas, districts, nearby, sources }) {
 // Retain the index and at most one province only while browsing this mode.
 export async function openDirectory(action, options, io = { loadIndex, loadPage, lookup }) {
   const { signal, labels, pos, previous, assetUrl } = options;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const pager = turn(action, previous, pos);
   action = pager.action;
   if (!/^district:(open|\d+(?::\d+(?::[a-z]+)?)?)$/.test(action)) throw Error('Bad district action');
   const [, target, area, kind] = action.split(':');
   const cached = previous?.district;
   const index = cached?.index ?? pickerIndex(await io.loadIndex(signal));
-  signal.throwIfAborted();
+  checkAbort(signal);
   const provinces = index.districts;
   if (!Array.isArray(provinces) || !Array.isArray(index.areas)) throw Error('Missing district index');
   if (target === 'open') return { index };
@@ -108,7 +123,7 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   if (!entry) throw Error('Unknown province');
   const [name, total, hash] = entry;
   const rows = cached?.province === province ? cached.rows : await io.loadPage(hash, signal, assetUrl);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const ids = new Set();
   let count = 0;
   for (const [id, size] of rows) {
@@ -128,7 +143,7 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   if (!category) throw Error('Unknown category for district');
   const table = districtLeaves(index.nearby[kind], category[2], category[3]);
   const result = await batch(index, table, category[1], pager, { kind, area: id, signal, assetUrl, query: '' }, io);
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (result.rows.some(row => row[4] !== id)) throw Error('Mixed district rows');
   return { ...state, district, category, result, pager };
 }

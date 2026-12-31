@@ -1,3 +1,4 @@
+import { localQuery } from './province-query.js';
 import { directoryTerms, districtMatch } from './heritage-directory-core.js';
 
 export const treeProvinces = [
@@ -49,7 +50,7 @@ export function treeRows(data, key, position, toXZ) {
 }
 
 // Delay romanization until a page is shown or the player searches by Latin text.
-export function treeSearch(rows, english) {
+export function treeSearch(rows, english, province) {
   const labels = new Map();
   const label = value => {
     if (!labels.has(value)) labels.set(value, english(value));
@@ -57,7 +58,7 @@ export function treeSearch(rows, english) {
   };
   const name = row => [row.district, row.locality, row.species].map(label).join(' ');
   function find({ district, species, query = '', order, nearby } = {}) {
-    const terms = directoryTerms(query);
+    const terms = directoryTerms(province ? localQuery(query, province) : query);
     const areas = terms.some(term => term.latin) ? new Map() : null;
     const hits = rows.filter(row => {
       if ((district && row.district !== district) || (species && row.species !== species) ||

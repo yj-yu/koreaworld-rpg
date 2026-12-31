@@ -50,7 +50,7 @@ try {
     assert.match(await first.innerText(),/73,572/);
     assert.equal(await dialog.locator('article').count(),1);
     assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
-    await dialog.locator('form button').click();
+    await dialog.locator('form button').last().click();
     assert.deepEqual(await menus.evaluateAll(items=>items.map(item=>item.value)),['','near','0','0']);
     assert.equal(files.length,1);
     await areas.selectOption('경남');
@@ -59,6 +59,18 @@ try {
     fail = false;
     await retry.click();
     await first.waitFor();
+    await dialog.locator('input').fill('경상남도교육청 거창도서관');
+    assert.equal(await dialog.locator('article').count(),1);
+    assert.equal(await first.locator('.md-actions button').count(),2);
+    await areas.selectOption('강원');
+    await menus.nth(0).selectOption('평창군');
+    await dialog.locator('input').fill('평창군립대화도서관');
+    const detail = await first.innerText();
+    assert.match(detail,/50,969/);
+    assert.match(detail,/2026-01-01/);
+    if (locale==='en') assert.doesNotMatch(detail,/[가-힣]/);
+    assert.equal(await first.locator('button').count(),0);
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
     await areas.selectOption('제주');
     await retry.waitFor();
     let release;

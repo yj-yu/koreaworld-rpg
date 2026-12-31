@@ -11,12 +11,17 @@ import { connectionShift } from '../public/app-ext/regional/access/rail-change.j
 // needs existence, so a destination served every day can stop immediately.
 export function transferCalendar(origin) {
   const calls = origin.places.map(() => []);
-  const index = new Map(origin.places.map(([name, x, z], i) => [x + '_' + z, { name, calls: calls[i] }]));
+  const index = new Map(origin.places.map(([name, x, z], i) => [x + '_' + z, { name, id: i, calls: calls[i] }]));
   for (const trip of origin.trips) {
-    for (let i = 4; i < trip.length; i += 2) calls[trip[i]].push(trip, trip[i + 1]);
+    // Retain the call position. A train can be useful before a destination
+    // but cannot take its passengers past that stop and back to it.
+    for (let i = 4; i < trip.length; i += 2) calls[trip[i]].push(trip, i);
   }
   return target => {
-    const shared = target.places.map(([name, x, z]) => {
+    const destination = target.from && index.get(target.from[1] + '_' + target.from[2])?.id;
+    let backToOrigin = -1;
+    const shared = target.places.map(([name, x, z], i) => {
+      if (origin.from && x === origin.from[1] && z === origin.from[2]) backToOrigin = i;
       const entry = index.get(x + '_' + z);
       return entry?.name === name ? entry.calls : null;
     });
@@ -24,14 +29,18 @@ export function transferCalendar(origin) {
     for (const next of target.trips) {
       const end = 2879 - next[3];
       for (let i = 4; i < next.length; i += 2) {
+        // Calls on the inbound board are in reverse travel order.
+        if (next[i] === backToOrigin) break;
         const list = shared[next[i]];
         if (!list) continue;
         const start = 2879 - next[i + 1];
         for (let j = 0; j < list.length; j += 2) {
           const trip = list[j];
           if (!(trip[0] & ~days)) continue;
-          const shift = connectionShift(trip, list[j + 1], next, start, end);
+          const position = list[j + 1];
+          const shift = connectionShift(trip, trip[position + 1], next, start, end);
           if (shift === null) continue;
+          if (destination !== undefined && alreadyServed(trip, position, destination)) continue;
           // Rotate the second train's mask back to the first service day.
           const offset = (shift + 7) % 7;
           days |= trip[0] & ((next[0] >>> offset) | (next[0] << (7 - offset)));
@@ -41,6 +50,11 @@ export function transferCalendar(origin) {
     }
     return days;
   };
+}
+
+function alreadyServed(trip, position, destination) {
+  for (let i = 4; i < position; i += 2) if (trip[i] === destination) return true;
+  return false;
 }
 
 // Compute reachability offline so the phone can skip impossible destinations

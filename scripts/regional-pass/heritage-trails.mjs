@@ -235,4 +235,121 @@ export const selections = [
       ["16-34-0005530000000", "서산 송곡서원 향나무", "Songgok Academy Juniper"],
     ],
   },
+  {
+    id: 'cheorwon', area: '강원 철원군', city: 'Cheorwon',
+    theme: '고인돌에서 금강산 전기철도와 성산성으로', themeEn: 'Dolmens, the Geumgangsan railway and Seongsanseong',
+    stops: [
+      ["23-32-0000220000000", "철원지석묘군", "Cheorwon Dolmen Group"],
+      ["79-32-0001120000000", "철원 금강산 전기철도교량", "Geumgangsan Electric Railway Bridge"],
+      ["23-32-0000780000000", "철원성산성", "Seongsanseong Fortress"],
+      ["23-32-0000720000000", "철원충렬사지", "Chungnyeolsa Shrine Site"],
+    ],
+  },
+  {
+    id: 'gyeongsan', area: '경북 경산시', city: 'Gyeongsan',
+    theme: '환성사와 불굴사를 지나 하양의 옛 배움터로', themeEn: 'From Hwanseongsa and Bulgulsa to the schools of Hayang',
+    stops: [
+      ["12-37-0005620000000", "경산 환성사 대웅전", "Main Hall of Hwanseongsa Temple"],
+      ["12-37-0004290000000", "경산 불굴사 삼층석탑", "Three-story Pagoda of Bulgulsa Temple"],
+      ["31-37-0001070000000", "하양향교", "Hayang Confucian School"],
+      ["31-37-0004490000000", "하양부호리금호서원", "Geumho Confucian Academy in Buho-ri"],
+      ["31-37-0004500000000", "허후 허조부자정충각", "Memorial Pavilion for Heo Hu and Heo Jo"],
+    ],
+  },
+  {
+    id: 'gyeongju', area: '경북 경주시', city: 'Gyeongju',
+    theme: '교동 석등에서 계림을 거쳐 대릉원으로', themeEn: 'Gyo-dong stone lantern, Gyerim Forest and Daereungwon',
+    stops: [
+      ["31-37-0000100000000", "경주교동석등", "Gyo-dong Stone Lantern"],
+      ["13-37-0000190000000", "경주 계림", "Gyerim Forest"],
+      ["13-37-0001610000000", "경주 동부 사적지대", "Eastern Historic Sites of Gyeongju"],
+      ["13-37-0005120000000", "경주 대릉원 일원", "Daereungwon Tomb Complex"],
+      ["12-37-0000680000000", "경주 황남동 효자 손시양 정려비", "Monument to Son Si-yang in Hwangnam-dong"],
+    ],
+  },
+  {
+    id: 'andong', area: '경북 안동시', city: 'Andong',
+    theme: '안기동과 평화동의 삼층석탑에서 임청각까지', themeEn: 'From the pagodas of Angi and Pyeonghwa to Imcheonggak',
+    stops: [
+      ["31-37-0000180000000", "안동안기동삼층석탑", "Angi-dong Three-story Pagoda"],
+      ["12-37-0001140000000", "안동 평화동 삼층석탑", "Pyeonghwa-dong Three-story Pagoda"],
+      ["21-37-0001000000000", "안동운흥동당간지주", "Unheung-dong Flagpole Supports"],
+      ["12-37-0001820000000", "안동 임청각", "Imcheonggak House"],
+    ],
+  },
+  {
+    id: 'yeosu', area: '전남 여수시', city: 'Yeosu',
+    theme: '수영의 비석을 지나 고락산성과 선소로', themeEn: 'Naval monuments, Goraksan Fortress and Seonso Shipyard',
+    stops: [
+      ["31-36-0001240000000", "여수향교", "Yeosu Confucian School"],
+      ["31-36-0002020000000", "여수호좌수영수성창설사적비", "Monument to the Left Naval Command Fortress"],
+      ["31-36-0002030000000", "여수절도사안숙사적비", "Monument to Commander An Suk"],
+      ["23-36-0002440000000", "여수 고락산성", "Goraksan Fortress"],
+      ["13-36-0003920000000", "여수 선소유적", "Seonso Shipyard Site"],
+    ],
+  },
+  {
+    id: 'jecheon', area: '충북 제천시', city: 'Jecheon',
+    theme: '월악산 석탑과 마애불에서 덕주산성 너머로', themeEn: 'Woraksan stone pagoda and cliff Buddha to Deokju Fortress',
+    stops: [
+      ["12-33-0012960000000", "제천 신륵사 삼층석탑", "Silleuksa Three-story Pagoda"],
+      ["12-33-0004060000000", "제천 덕주사 마애여래입상", "Rock-carved Standing Buddha at Deokjusa"],
+      ["23-33-0000350000000", "제천 덕주산성", "Deokju Fortress"],
+      ["23-33-0001540000000", "제천 월광사지", "Wolgwangsa Temple Site"],
+    ],
+  },
+  {
+    id: 'chungju', area: '충북 충주시', city: 'Chungju',
+    theme: '탄금대에서 충주향교를 거쳐 창룡사까지', themeEn: 'Tangeumdae and Chungju Confucian School to Changnyongsa',
+    stops: [
+      ["15-33-0000420000000", "충주 탄금대", "Tangeumdae Terrace"],
+      ["21-33-0000680000000", "충주 축성사적비", "Chungju Fortress Construction Monument"],
+      ["21-33-0000570000000", "충주향교", "Chungju Confucian School"],
+      ["31-33-0000560000000", "충주 창룡사 다층청석탑", "Changnyongsa Multi-story Blue Stone Pagoda"],
+    ],
+  },
+  {
+    id: 'changnyeong', area: '경남 창녕군', city: 'Changnyeong',
+    theme: '영산의 고분에서 만년교를 건너 석빙고로', themeEn: 'Yeongsan tombs, Mannyeongyo Bridge and the ice store',
+    stops: [
+      ["23-38-0001680000000", "창녕 영산고분군", "Yeongsan Tombs"],
+      ["12-38-0005640000000", "창녕 영산 만년교", "Mannyeongyo Bridge"],
+      ["31-38-0002460000000", "창녕보림사지삼층석탑", "Three-story Pagoda at Borimsa Temple Site"],
+      ["21-38-0002130000000", "영산 향교", "Yeongsan Confucian School"],
+      ["12-38-0017390000000", "창녕 영산 석빙고", "Yeongsan Stone Ice Store"],
+    ],
+  },
+  {
+    id: 'jeongeup', area: '전북 정읍시', city: 'Jeongeup',
+    theme: '고부의 정자와 향교를 이은 돌탑길', themeEn: 'Gobu pagodas, pavilion and Confucian school',
+    stops: [
+      ["21-35-0000950000000", "남복리오층석탑", "Nambok-ri Five-story Pagoda"],
+      ["21-35-0001330000000", "군자정", "Gunjajeong Pavilion"],
+      ["31-35-0000740000000", "고부향교대성전", "Daeseongjeon Hall of Gobu Confucian School"],
+      ["21-35-0000960000000", "용흥리해정사지석탑", "Pagoda at Haejeongsa Temple Site"],
+      ["21-35-0000980000000", "후지리탑동석불", "Tapdong Stone Buddha in Huji-ri"],
+    ],
+  },
+  {
+    id: 'jeju', area: '제주 제주시', city: 'Jeju',
+    theme: '오라 고인돌에서 용담동 선사 무덤과 방사탑으로', themeEn: 'Ora dolmen, Yongdam prehistoric graves and a village stone tower',
+    stops: [
+      ["23-50-0000020000700", "오라지석묘1호", "Ora Dolmen No. 1"],
+      ["13-50-0005220000000", "제주 용담동 유적", "Yongdam-dong Archaeological Site"],
+      ["23-50-0000400000000", "용담동선사무덤유적", "Yongdam-dong Prehistoric Graves"],
+      ["23-50-0000020000300", "용담지석묘3호", "Yongdam Dolmen No. 3"],
+      ["24-50-0000080000200", "몰래물마을방사탑2호", "Mollaemul Village Guardian Tower No. 2"],
+    ],
+  },
+  {
+    id: 'seocheon', area: '충남 서천군', city: 'Seocheon',
+    theme: '봉남리와 지석리의 두 석탑 사이 남산성과 향교', themeEn: 'Namsan Fortress and the school between two pagodas',
+    stops: [
+      ["31-34-0001300000000", "봉남리삼층석탑", "Bongnam-ri Three-story Pagoda"],
+      ["23-34-0000960000000", "서천남산성", "Seocheon Namsan Fortress"],
+      ["23-34-0001300000000", "서천향교", "Seocheon Confucian School"],
+      ["31-34-0001310000000", "지석리삼층석탑", "Jiseok-ri Three-story Pagoda"],
+      ["23-34-0001800000000", "서천당정리고분군", "Dangjeong-ri Tombs"],
+    ],
+  },
 ];

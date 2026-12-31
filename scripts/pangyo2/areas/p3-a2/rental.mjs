@@ -36,7 +36,7 @@ function block(a, { y, line, floors }) {
     roof(a, ring, top, WALL, { joint: [1, 3].filter(i => next[i] >= top) });
     const p = line[k], q = line[k + 1], c = strip(along(p, q, .42), along(p, q, .42 + 6 / Math.hypot(q[0] - p[0], q[1] - p[1])), 6); box(a, c, top, top + 3.6, 0xcfcfca, 0x9b9a95);
     solar(a, along(p, q, .08, 2.5), along(p, q, .36, 2.5), top + .2, { rows: 2, pitch: 3 }); const [x, z] = a.at(along(p, q, .75)); plant(a, x, z, a.up(top), 2.6, 2.6, 1.7);
-    a.mass(ring, y - 3, top + 1.2, 0xd3d4d1, { wall: 1 });
+    a.mass(ring, y - 3, top + 1.2, 0xd3d4d1, { wall: 1, roof: top });
   });
 }
 /** Low building with a glazed front: community rooms, day care, shops. */

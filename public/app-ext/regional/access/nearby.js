@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { loadIndex, loadPage, lookup } from '../lookup.js';
 import { boundedDistance } from '../indexing.js';
 import { toRow } from '../place.js';
@@ -43,11 +44,11 @@ export function emptyLanding(index, kind, x, z, outer) {
 export async function nearbyAt(pos, kind, { signal, labels, assetUrl }, current = { page: 0 }, outer = RADII.at(-1), scope) {
   if (!categories.includes(kind) || !Object.hasOwn(labels, kind)) throw Error('Unknown place type');
   const { x, z } = pos;
-  signal.throwIfAborted();
+  checkAbort(signal);
   // Keep only matching boxes and attribution while paging this category.
   if (!scope || scope.x !== x || scope.z !== z || scope.kind !== kind || scope.outer !== outer) {
     const index = await loadIndex(signal);
-    signal.throwIfAborted();
+    checkAbort(signal);
     if (emptyLanding(index, kind, x, z, outer)) return { rows: [], partial: false, count: 0 };
     const leaves = index.nearby[kind].filter(box => boundedDistance(box, pos, outer) <= outer);
     if (!leaves.length) return { rows: [], partial: false, count: 0 };
@@ -62,7 +63,7 @@ export async function nearbyAt(pos, kind, { signal, labels, assetUrl }, current 
   const previous = windows.get(scope), pages = new Map();
   const result = await lookup(scope, { kind, query: '', pos, signal, assetUrl, spatialWindow: current },
     hash => loadPage(hash, signal, assetUrl, previous, pages));
-  signal.throwIfAborted();
+  checkAbort(signal);
   const rows = result.rows.map(raw => copyStop(toRow(raw, scope.sources, scope.areas)));
   const keep = result.next || result.unread || current.page || current.score !== undefined;
   // Publish only after validation and cancellation checks. Retrying a bad

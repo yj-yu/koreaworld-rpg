@@ -3,7 +3,7 @@ import { Matrix4, MeshBasicMaterial, OrthographicCamera, ShaderLib, Vector3 } fr
 import { THREE, S, manifest, overviewBuf, createZeroHitch } from '../scripts/stream-test-world.mjs';
 import { attachTrees, detachTrees } from '../src/tile-presentation.js';
 import { SWAY_K, SWAY_MAX_MS } from '../src/tree-wind.js';
-import { treeInstances, treePacker } from '../src/tree-shadows.js';
+import { prepareStands, treeInstances, treePacker } from '../src/tree-shadows.js';
 import { broadleafSpecies } from '../src/tree-species.js';
 import { midTreeGeometry, sprayVertices, CROWN_V, LEAF_F, THROUGH_F } from '../src/tree-distance.js';
 
@@ -160,14 +160,55 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
   im.dispose();
 }
 
+// A forest tile can move through one screen edge as a whole. The
+// invisible patch needs no LOD work in the distant pool. The first
+// visible pass must use the latest focus, even if it changed off screen.
+{
+  const im = treeInstances(geometry, material, 16);
+  im.treeSlot = 'farC';
+  const pool = { im, hs: new Set() }, pack = treePacker([pool]);
+  const cam = new OrthographicCamera(-300, 300, 40, -40, .1, 700);
+  assert.notEqual(im.instanceMatrix.usage, THREE.DynamicDrawUsage, 'only edits should trigger WebGPU writes');
+  const a = new Float32Array(9 * 16);
+  for (let j = 0; j < 9; j++) world.makeScale(10, 10, 10).setPosition(j * 50 - 200, 0, -250).toArray(a, 16 * j);
+  const h = { p: pool, lod: { pine: true }, a };
+  prepareStands(h);
+  attachTrees(h);
+  let tests = 0;
+  for (const c of h.lod.cells) {
+    const bounds = c.bounds;
+    Object.defineProperty(c, 'bounds', { get() { tests++; return bounds; } });
+  }
+  const view = (x, z = 0) => {
+    cam.position.x = x;
+    cam.updateMatrixWorld();
+    tests = 0;
+    pack(cam, false, { x: 0, y: 0, z });
+    return im.count;
+  };
+  assert.equal(view(800), 0);
+  assert.equal(tests, 0, 'outside the view');
+  assert.equal(view(0), 9);
+  assert.equal(view(2), 9);
+  assert.equal(tests, 0, 'all crowns inside the view');
+  assert.equal(view(103.99), 9, 'the outermost needles remain in view');
+  assert.equal(view(104.01), 8);
+  assert.equal(view(800, -250), 0);
+  assert.equal(tests, 0);
+  assert.equal(view(0, -250), 4, 'the five closest trees belong to the full pool');
+  assert.equal(view(0), 9);
+  detachTrees(h);
+  im.dispose();
+}
+
 // Losing a dense stand must not upload the clean trees on either side.
 // Another tile can still be evicted before the first edit reaches the GPU.
 {
-  const im = treeInstances(geometry, material, 1024);
+  const im = treeInstances(geometry, material, 8192);
   im.treeSlot = 'farG';
   const pool = { im, hs: new Set() }, pack = treePacker([pool]);
-  const cam = new OrthographicCamera(-120, 120, 40, -40, .1, 200);
-  const patches = [64, 129, 51, 6, 16, 512].map((n, j) => {
+  const cam = new OrthographicCamera(-120, 120, 40, -40, .1, 700);
+  const patches = [64, 129, 51, 6, 16, 4096, 129, 512].map((n, j) => {
     const a = new Float32Array(n * 16);
     for (let i = 0; i < n; i++) world.makeTranslation(j * 10, 0, -1 - i / 8).toArray(a, i * 16);
     const h = { p: pool, a };
@@ -185,6 +226,12 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
     assert.equal(start, 64 * 16);
     assert.equal(start + count, (i === 1 ? 193 : 250) * 16);
   }
+  // Another dense stand leaves before the draw. Skip the 4096
+  // clean trees in the middle when sending both sets of edits.
+  detachTrees(patches[6]);
+  pack(cam, false);
+  assert.equal(im.count, 4739);
+  assert.deepEqual(m.updateRanges, [{ start: 64 * 16, count: 186 * 16 }, { start: 4362 * 16, count: 129 * 16 }]);
   for (const { start, count } of m.updateRanges) gpu.set(m.array.subarray(start, start + count), start);
   assert.deepEqual(gpu.subarray(0, 16 * im.count), m.array.subarray(0, 16 * im.count));
   m.clearUpdateRanges();
@@ -193,6 +240,11 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
   detachTrees(patches[4]);
   pack(cam, false);
   assert.deepEqual(m.updateRanges, [{ start: 0, count: 64 * 16 }, { start: 250 * 16, count: 16 * 16 }]);
+  m.clearUpdateRanges();
+  const version = m.version;
+  pack(cam, false);
+  assert.equal(m.version, version);
+  assert.equal(m.updateRanges.length, 0);
   im.dispose();
 }
 

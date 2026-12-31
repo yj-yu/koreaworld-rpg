@@ -4,3 +4,11 @@
 #village-halls article { margin-top: 8px; }
 #village-halls article small { display: block; }
 #village-halls .vh-compare { margin-top: 6px; width: 100%; }
+#village-halls .vh-stops, #village-halls .vh-pin {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+#village-halls .vh-stops[aria-pressed="true"] { background: #11635f; }

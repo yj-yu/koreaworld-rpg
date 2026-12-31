@@ -69,20 +69,20 @@ A separate PC version uses Unreal Engine 5 to draw the same world with the same 
 Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 <!-- credits:top:start -->
-Open source leaderboard, 2026-12-29. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
+Open source leaderboard, 2026-12-31. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 57.9% | 4435.3 | 1530.5 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 19.7% | 1511.1 | 1078.7 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.1% | 1077.2 | 592.4 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 210.1 | 106.7 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.7% | 205.2 | 205.2 | Core contributor |
-| 6 | Codex | 1.8% | 138.4 | 138.4 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 56.4% | 4707.6 | 1109.5 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 20.6% | 1715.5 | 1178.6 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.0% | 1171.1 | 509.0 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.2% | 265.3 | 131.2 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 3.0% | 253.7 | 235.9 | Core contributor |
+| 6 | Codex | 1.7% | 138.8 | 138.8 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | Thanks list |
-| 9 | [acensia](https://github.com/acensia) | 0.3% | 19.8 | 19.8 | Thanks list |
-| 10 | [codex](https://github.com/codex) | 0.1% | 8.5 | 8.5 |  |
+| 9 | [acensia](https://github.com/acensia) | 0.2% | 19.8 |  | Thanks list |
+| 10 | [codex](https://github.com/codex) | 0.1% | 11.3 | 11.3 | Thanks list |
 <!-- credits:top:end -->
 
 | Way | Good for | What you do |
@@ -215,20 +215,20 @@ GitHub 계정 없이 [KO-OP 1.6.8](https://github.com/yj-yu/koreaworld-rpg/relea
 게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다. 모두의 기여 비율과 감사 인사는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 있습니다.
 
 <!-- credits:top:start -->
-오픈소스 리더보드, 2026-12-29 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
+오픈소스 리더보드, 2026-12-31 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 57.9% | 4435.3 | 1530.5 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 19.7% | 1511.1 | 1078.7 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.1% | 1077.2 | 592.4 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 210.1 | 106.7 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.7% | 205.2 | 205.2 | 핵심 기여자 |
-| 6 | Codex | 1.8% | 138.4 | 138.4 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 56.4% | 4707.6 | 1109.5 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 20.6% | 1715.5 | 1178.6 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.0% | 1171.1 | 509.0 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.2% | 265.3 | 131.2 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 3.0% | 253.7 | 235.9 | 핵심 기여자 |
+| 6 | Codex | 1.7% | 138.8 | 138.8 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | 감사 명단 |
-| 9 | [acensia](https://github.com/acensia) | 0.3% | 19.8 | 19.8 | 감사 명단 |
-| 10 | [codex](https://github.com/codex) | 0.1% | 8.5 | 8.5 |  |
+| 9 | [acensia](https://github.com/acensia) | 0.2% | 19.8 |  | 감사 명단 |
+| 10 | [codex](https://github.com/codex) | 0.1% | 11.3 | 11.3 | 감사 명단 |
 <!-- credits:top:end -->
 
 | 방법 | 이런 분께 | 하는 일 |

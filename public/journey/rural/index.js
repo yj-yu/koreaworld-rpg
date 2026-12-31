@@ -4,7 +4,7 @@ import { apcs } from './jeju.js';
 import { regions, distance, nearest, source, route, isFair, islandRuns } from './places.js';
 import { goods } from './products.js';
 import { crew, hours } from './crew.js';
-import { clock, daily, iso, marketHours } from './daily.js';
+import { clock, daily, dailyRange, iso, marketHours } from './daily.js';
 import { nearestCentre, quote } from './planner.js';
 import { board, forecast, holding } from './compare-view.js';
 import { piers } from '../islands/piers.js';
@@ -297,8 +297,9 @@ export function mount(root, ctx) {
     weeklyView(ui, parent, t, state, region, crop, env.day);
     forecast(ui, parent, t, state, env, region, crop);
     const week = box(parent, t('지난 7일 단가') + ' / ' + product.kg + ' kg');
-    for (let day = env.day - 6; day <= env.day; day++) {
-      const data = daily(region, crop, day);
+    const prices = dailyRange(region, crop, env.day - 6, 7);
+    for (const [offset, data] of prices.entries()) {
+      const day = env.day - 6 + offset;
       line(week, iso(day).slice(5) + ' / ' + t(data.name) + ' / ' + won(data.price));
     }
     const summary = box(parent, t('지역별 배송 실적'));
@@ -358,7 +359,7 @@ export function mount(root, ctx) {
     line(root, t('모의 거래입니다. 생산량, 시세, 일정과 거점은 추정치입니다.'));
     if (notice) line(root, notice, true).setAttribute('role', 'status');
     const action = (type, fields) => commit({ ...fields, type, region: state.lot?.region || region,
-      actor: env.actor, rev: state.rev, day: env.day });
+      actor: env.actor, rev: state.rev, day: env.day, expectedLot: state.lot });
     if (state.plan && !state.lot && !receipts && !comparing && !stats) {
       reminder(ui, root, t, state.plan, env, action, plan => {
         region = plan.region; crop = plan.crop; centre = plan.centre || 21;

@@ -39,7 +39,7 @@ function validate(n, { from, to, weekday, minute, mode = 'any', transfers = 2, m
 
 // Nearby endpoints share a scan per destination. The single-origin cutoff
 // is unsafe there: a later departure at one station says nothing about another.
-function scan(graph, query, origins) {
+function scan(graph, query, origins, boarding) {
   const { n, paths, offset, entries, rowAt, rail } = graph;
   validate(n, query);
   const { from, to, weekday, minute, mode = 'any', transfers = 2, maxWalk = 750 } = query;
@@ -52,6 +52,7 @@ function scan(graph, query, origins) {
   const onward = best.slice();
   let front = new Map([[to, { id: to, time: minute }]]);
   for (let round = 0; round <= transfers && front.size; round++) {
+    const last = round === transfers;
     const rides = new Map();
     for (const [id, next] of front) {
       const kind = id >= rail ? 'rail' : 'coach';
@@ -59,17 +60,22 @@ function scan(graph, query, origins) {
       const deadline = next.time - (round ? CHANGE : 0);
       if (deadline < floor || (!origins && deadline <= best[from])) continue;
       for (let k = offset[id] * 2; k < offset[id + 1] * 2; k += 2) {
+        if (last && boarding && !boarding[entries[k]]) continue;
         const row = rowAt(entries[k]), j = entries[k + 1], { calls, base } = row;
         let i = j - 3;
-        if (!origins && round === transfers) {
-          while (i >= 0 && base + calls[i] !== from) i -= 3;
+        if (last) {
+          if (origins) {
+            while (i >= 0 && !origins.has(base + calls[i])) i -= 3;
+          } else {
+            while (i >= 0 && base + calls[i] !== from) i -= 3;
+          }
           if (i < 0) continue;
         }
         const start = previousRun(row, weekday, floor - calls[i + 2], deadline - calls[j + 1]);
         for (; i >= 0; i -= 3) {
           const time = start + calls[i + 2], origin = base + calls[i];
           if (time < floor || (!origins && time <= best[from])) break;
-          if (time <= best[origin]) continue;
+          if (time <= best[origin] || (last && origins && !origins.has(origin))) continue;
           best[origin] = time;
           rides.set(origin, { id: origin, time, next, leg: ride(row, i, j, start, kind) });
         }
@@ -139,14 +145,17 @@ function directOptions({ offset, entries, rowAt, rail }, query, origins, targets
 const distance = p => p.fromMeters + p.toMeters;
 const rank = (a, b) => b.depart - a.depart || distance(a) - distance(b);
 
-// An incoming line may be out of service for the entire search window.
-function hasArrival({ offset, entries, rowAt }, to, { weekday, minute }) {
-  for (let k = offset[to] * 2; k < offset[to + 1] * 2; k += 2) {
-    const row = rowAt(entries[k]), j = entries[k + 1];
-    const earliest = minute - 1440 - row.calls[j - 1];
-    if (previousRun(row, weekday, earliest, minute - row.calls[j + 1]) !== -Infinity) return true;
-  }
-  return false;
+// On a dense destination search, share a boarding filter across the final
+// reverse rounds. The packed index can mark lines without decoding runs or
+// allocating timetable views for every service passing an interchange.
+function boardingLines(graph, origins) {
+  const lines = new Uint8Array(graph.rows.length);
+  const eligible = new Uint8Array(graph.n);
+  for (const stop of origins.keys()) eligible[stop] = 1;
+  graph.visit(0, (stop, id) => {
+    if (eligible[stop]) lines[id] = 1;
+  });
+  return lines;
 }
 
 // As with departure alternatives, the deadline applies at the substitute
@@ -172,13 +181,10 @@ export function nearbyDeadlines(data, graph, query) {
   const targets = [...nearby(query.to, query.from)].filter(([id]) => graph.offset[id] < graph.offset[id + 1])
     .sort((a, b) => a[1] - b[1] || Number(b[0] === query.to) - Number(a[0] === query.to));
   if (query.transfers === 0) return directOptions(graph, query, origins, targets);
-  let remaining = 8;
+  const boarding = targets.length > 8 ? boardingLines(graph, origins) : null;
   for (const [to, toMeters] of targets) {
-    if (!remaining) break;
-    if (targets.length > 8 && !hasArrival(graph, to, query)) continue;
-    remaining--;
     const seen = new Set();
-    for (const label of scan(graph, { ...query, to }, origins)) {
+    for (const label of scan(graph, { ...query, to }, origins, boarding)) {
       const from = label.id;
       if (seen.has(from) || (from === query.from && to === query.to)) continue;
       seen.add(from);

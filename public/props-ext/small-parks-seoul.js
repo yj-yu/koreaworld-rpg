@@ -15,6 +15,7 @@ import { boxPool } from './box-pool.js';
 import { bench } from './park-furniture.js';
 import { kindOf, levelOf, maker, pergola, yard } from './small-park-sets.js';
 import { hash as hash3 } from '../nature/kit.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 // not neighbourhood parks: an open lawn with its own plaza model, or the front garden of a museum (no pergola or exercise yard on it)
 export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술관']);
 // Grounds of palaces and shrines, which the map also calls small parks: no exercise machines, pergolas or rows of trees. Middle of the outline (x, z).
@@ -69,6 +70,7 @@ export function createSmallParksSeoul({ THREE }, scene, signal) {
   Promise.all([fetch(new URL('data/seoul-small-parks.json', document.baseURI), { signal }).then(json), fetch(new URL('data/' + known, document.baseURI), { signal }).then(json).then(q => new Set([...q.skip, ...Object.keys(q.osm).map(Number)]), () => null)]).then(([j, grounds]) => {
     if (dead) return;
     PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, play: !!grounds && playable(nm, (x0 + x1) / 2, (z0 + z1) / 2, grounds.has(i)), x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
+    PK = PK.filter(p => p.nm !== '서울함공원'); // the battleship park has its own things: ../sights/seoulham-ships.js
     key = '';
   }, () => {});
   // one park's boxes, trees and posts once its chunks are in: { boxes: [[x, y, z, yaw, sx, sy, sz, col, pitch]], trees: [[x, y, z, kind, h, rot]], coll } or null
@@ -86,7 +88,7 @@ export function createSmallParksSeoul({ THREE }, scene, signal) {
       if (r.value) { per.set(i, r.value); stats.parks++; key = ''; }
     }
     stats.maxMs = Math.max(stats.maxMs, performance.now() - t0);
-    if (jobs.size && !dead) raf = requestAnimationFrame(pump);
+    if (jobs.size && !dead) raf = nextTurn(pump);
   };
   function items(pk) {
     if (per.has(pk.i)) return per.get(pk.i);
@@ -95,7 +97,7 @@ export function createSmallParksSeoul({ THREE }, scene, signal) {
       for (let tx = Math.floor(pk.x0 / 500); tx <= Math.floor(pk.x1 / 500); tx++) for (let tz = Math.floor(pk.z0 / 500); tz <= Math.floor(pk.z1 / 500); tz++) if (!st.isChunkLoaded?.(tx, tz)) return null;
       if (coll.warmAt && coll.warmAt(pk.cx, pk.cz, 3) === false) return null;
       jobs.set(pk.i, work(pk));
-      raf ||= requestAnimationFrame(pump);
+      raf ||= nextTurn(pump);
     }
     return null;
   }
@@ -220,7 +222,7 @@ export function createSmallParksSeoul({ THREE }, scene, signal) {
   return {
     get count() { return mesh ? mesh.count : 0; }, // the shared box pool total
     dispose() {
-      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); delete scene.userData.smallParkTaken; delete scene.userData.smallParks;
+      dead = 1; clearInterval(tick); dropTurn(raf); jobs.clear(); delete scene.userData.smallParkTaken; delete scene.userData.smallParks;
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
       for (const f of freeT) f(); freeT = [];

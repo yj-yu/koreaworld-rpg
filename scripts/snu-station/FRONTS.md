@@ -15,8 +15,8 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | Euljiro 3-ga to 5-ga | `jongno-euljiro.json` | x 930 to 2060, z -300 to 330, south of the four Jongno areas. First drafts by `scripts/jongno/old-fronts.mjs`, 448 walls after the street in June 2026: `scripts/euljiro/README.md`. Files in `data/jongno/fronts/` |
 | Myeongdong | `myeongdong.json` | x 345 to 735, z 180 to 690. Files in `data/myeongdong/fronts/`, see `scripts/myeongdong/README.md` |
 | Hongdae, Red Road | `hongdae-red-road.json` | walls within 27 m of the middle of the street and round its plaza (`LINE` in `red-road.js`) |
-| Hongdae, north | `hongdae-station.json` | within 140 m of the Red Road, north of z 1400: towards Hongik Univ. station |
-| Hongdae, south | `hongdae-club.json` | within 140 m, south of z 1400: the club alleys down to Sangsu |
+| Hongdae, north | `hongdae-station.json` | all other streets of the box, north of z 1400: towards Hongik Univ. station |
+| Hongdae, south | `hongdae-club.json` | all other streets of the box, south of z 1400: the club alleys down to Sangsu |
 | Gangnam Station | `gangnam-east.json`, `gangnam-west.json`, `gangnam-south.json` | x 4060 to 4800, z 6940 to 8000: borders and sources in `scripts/gangnam/README.md`, files in `data/gangnam/fronts/` |
 | Sinchon, Yonsei-ro | `sinchon-yonsei.json` | within 40 m of the middle of Yonsei-ro, north of Sinchon-ro |
 | Sinchon, alleys | `sinchon-myeongmul.json` | the alleys on both sides and Myeongmul-geori, north of Sinchon-ro |
@@ -26,6 +26,7 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | Itaewon Station | `itaewon-north.json`, `itaewon-west.json`, `itaewon-east.json` | x 1040 to 1780, z 3410 to 3850: borders and sources in `scripts/itaewon/README.md`, files in `data/itaewon/fronts/` |
 | Seomyeon, Busan | `seomyeon-first.json`, `seomyeon-youth.json`, `seomyeon-jeonpo.json`, `seomyeon-north.json` | x 183270 to 184300, z 266900 to 268100: `scripts/seomyeon/README.md`, files in `data/seomyeon/fronts/`. Places outside Seoul: `scripts/regional-streets/README.md` |
 | Dongseongno, Daegu | `dongseongno-north.json`, `dongseongno-middle.json`, `dongseongno-south.json` | x 142540 to 143115, z 187690 to 188705: `scripts/dongseongno/README.md`, files in `data/dongseongno/fronts/` |
+| Every other shopping street of Seoul | `data/streets/<key>/fronts.json` | the table in `scripts/streets/areas.mjs`: `scripts/streets/README.md` |
 
 `areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json` (Hongdae: `data/hongdae/fronts/`, Myeongdong: `data/myeongdong/fronts/`, Sinchon: `data/sinchon/fronts/`, Seongsu: `data/seongsu/fronts/`), and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. `DISTRICTS` in `storefronts.js` lists the districts: only the files of the one the player is in are loaded, so a further district costs nothing elsewhere. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
 

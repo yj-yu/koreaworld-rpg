@@ -602,6 +602,28 @@ def clear_hoeryong(extra):
         yield (tx, tz), item
 
 
+def clear_chongjin_tram(extra):
+    """The two tracks run outside AH6. The road gap misses one or both.
+
+    Keep the mapped outlines. Only generated rectangles on the path
+    of the car and its mirrors are excluded. Allow for track rounding
+    and the difference between the axle line and a tight bend.
+    """
+    data = (NORTH / 'transit.bin').read_bytes()
+    routes = json.loads(zlib.decompress(data, -15))
+    route = next(t for t in routes if t['city'] == '청진시')
+    points = np.asarray(route['path']).reshape(-1, 2) / 10
+    corridor = geom.LineString(points).buffer(2.34)
+    geom.prepare(corridor)
+    for (tx, tz), record in extra:
+        if 480 <= tx <= 488 and -933 <= tz <= -922 and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            footprint = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if corridor.intersects(geom.Polygon(footprint)):
+                continue
+        yield (tx, tz), record
+
+
 def clear_tanchon_platform(extra):
     """Keep the apron of Tanchon Chongnyon clear of estimated houses.
 
@@ -642,6 +664,8 @@ def merge(tile, extra):
         extra = clear_kilju(extra)
     if tile == (15, -34):
         extra = clear_hoeryong(extra)
+    if tile in ((15, -30), (15, -29)):
+        extra = clear_chongjin_tram(extra)
     if tile == (10, -21):
         extra = clear_tanchon_platform(extra)
     if tile == (-14, -19):

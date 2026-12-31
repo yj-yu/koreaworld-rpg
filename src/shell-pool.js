@@ -293,6 +293,23 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     }
     return inSphere(P, r.x, r.y, r.z, r.rad);
   }
+  // A run can extend past its triangles. Enclose the immutable run boxes
+  // themselves, then test the least favourable corner against each plane.
+  // Small ranges cost less to test individually.
+  function runsInside(r, P) {
+    const F = r.runs;
+    if (F.length < 8 * 8) return false;
+    if (r.enclosed !== F) {
+      const B = r.bounds = F.slice(0, 8);
+      for (let i = 8; i < F.length; i += 8) for (let j = 0; j < 3; j++) {
+        B[j] = Math.min(B[j], F[i + j]);
+        B[j + 4] = Math.max(B[j + 4], F[i + j + 4]);
+      }
+      r.enclosed = F;
+      for (const j of [0, 1, 2, 4, 5, 6]) if (!Number.isFinite(B[j])) r.bounds = null;
+    }
+    return r.bounds && inBox(P, r.bounds, 4, 0);
+  }
   const list = (page, cam, shadow) => {
     const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts;
     let k = 0, P, write, copied;
@@ -316,7 +333,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       const hide = horizon && !shadow && cam.userData?.main;
       const F = r.runs, bands = r.bands;
       if (!F || k > MAXD - F.length / 8) { S[k] = r.is * 4; C[k++] = bands ? bands.near : r.ni; }
-      else for (let o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if (inBox(P, F, o) && !(hide && horizon.run(F, o))) {
+      else for (let inside = runsInside(r, P), o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if ((inside || inBox(P, F, o)) && !(hide && horizon.shellRun(r, o))) {
         let start = U[o + 3], count = U[o + 7];
         if (bands && bands.far[o / 4 + 1] && farPatch(bands, F, o, cam)) {
           start = bands.far[o / 4]; count = bands.far[o / 4 + 1];
@@ -475,11 +492,24 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     uncut.delete(r);
     for (const a of u.ours) spent(a);
   }
+  function* afterFlight({ pos, idx, flat }, vs) {
+    const result = yield* runs(pos, idx, flat, true);
+    // Both terrain sorters return a new Uint32Array. The bounds above
+    // needed local indices. Now offset it in place, still in slices.
+    if (flat && vs) {
+      const a = result[0], n = a.length;
+      for (let j = 0; j < n; j += STEP * 3) {
+        rebaseIndices(a, a, vs, j, Math.min(n, j + STEP * 3));
+        if (j + STEP * 3 < n) yield;
+      }
+    }
+    return result;
+  }
   function cutLater() {
     if (!uncut.size || pending.size || fast?.()) return;
     if (!cutting) {
-      const [r, { pos, idx, flat }] = uncut.entries().next().value;
-      cutting = { r, flat, work: runs(pos, idx, flat, true) };
+      const [r, tile] = uncut.entries().next().value;
+      cutting = { r, flat: tile.flat, work: afterFlight(tile, r.vs) };
     }
     const end = performance.now() + .3;
     let step;
@@ -487,13 +517,15 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     if (!step.done) return;
     const { r, flat } = cutting, [idx, cut] = step.value, buffer = r.page.buf.get(r.page.m.geometry.index);
     cutting = null;
-    if (!buffer) return void settle(r); // the graphics context is gone, and this tile stays whole
-    if (flat) { // same triangles in another order
-      const own = r.vs ? idx.map(v => v + r.vs) : idx;
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
-      gl.bufferSubData(gl.COPY_WRITE_BUFFER, r.is * 4, own);
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    if (flat) {
+      if (buffer) { // Upload the whole new order before changing the visible ranges.
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
+        gl.bufferSubData(gl.COPY_WRITE_BUFFER, r.is * 4, idx);
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+      }
+      spent(idx);
     }
+    if (!buffer) return void settle(r); // the graphics context is gone, and this tile stays whole
     r.firsts = cut; r.runs = new Float32Array(cut.buffer);
     settle(r);
   }
@@ -555,16 +587,24 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     const r = { page, vs, nv, is, ni, cast, vis, box: pack.box, x: b[0], y: b[1], z: b[2], rad: b[3], bands, firsts: cut, runs: cut && new Float32Array(cut.buffer) };
     page.ranges.add(r);
     let indices = src, done = false;
-    const rebase = !!vs || !(src instanceof Uint32Array);
+    // Rebase only fresh output or a disposable worker array in place.
+    // Preserve survey bands and local indices still needed for a later
+    // split, facade details or queries on the road.
+    const sorted = src !== pack.idx && !bands;
+    const direct = sorted || (pack.packed && !wait && !shared && src === pack.idx &&
+      spare?.includes('idx') && whole(src) && src.buffer instanceof ArrayBuffer);
+    const pooled = !(src instanceof Uint32Array) || (!!vs && !direct);
     try {
       // In flight, check the deadline between page reservation, index
       // allocation and the first loop. A new buffer can take a slice.
       const urgent = sliced && pack.packed && ni > STEP && fast?.();
       if (urgent) yield;
-      if (rebase) {
+      if (pooled) {
         const size = 4 * (ni <= 262144 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
         indices = new Uint32Array(indexBuffer(size), 0, ni);
         if (urgent) yield;
+      }
+      if (pooled || vs) {
         const step = sliced ? STEP * 3 : Math.max(1, ni);
         for (let j = 0; j < ni; j += step) {
           rebaseIndices(indices, src, vs, j, Math.min(ni, j + step));
@@ -581,17 +621,19 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
       if (rgb) spent(pack.col);
       if (wait) uncut.set(r, { pos: pack.pos, idx: src, flat, ours: ['pos', 'idx'].filter(f => spare?.includes(f) && whole(pack[f])).map(f => pack[f]) });
       const ours = !wait && (src !== pack.idx || mine('idx')); // the indices, sorted anew or as they came
-      r.q.push([null, is * 4, indices, rebase, !rebase && ours]);
+      r.q.push([null, is * 4, indices, pooled, !pooled && ours]);
       if (shared && !wait) r.pack = pack;
       if (norm && mine('norm')) spent(pack.norm);
-      if (rebase && ours) spent(src);
+      if (pooled && ours) spent(src);
+      if (sorted && mine('idx')) spent(pack.idx);
       pending.add(r);
       done = true;
       return r;
     } finally {
       if (!done) {
         if (rgb) spent(rgb);
-        if (indices !== src) recycle(indices);
+        if (pooled && indices !== src) recycle(indices);
+        if (sorted || (direct && !pooled && vs)) spent(src);
         free(r);
       }
     }

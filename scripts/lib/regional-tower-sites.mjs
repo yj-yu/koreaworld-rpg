@@ -1,3 +1,5 @@
+import { identify } from './regional-highrises/sites.mjs';
+
 // World metres from public/korea/m_*.bin. Suffixes describe order on the map,
 // not official unit numbers. DEM sampled with modern-kit groundAt (town).
 // [x, z, tile height, DEM, entrance edge in counterclockwise order]
@@ -29,4 +31,4 @@ export const sites = groups.flatMap(([key,gu,ko,en,style,tint,rows]) =>
     const letter = String.fromCharCode(65+i);
     return {id:key+'-rise-'+letter.toLowerCase(),gu,name:ko+' 고층동 '+letter,
       title:en+' High-rise '+letter,x,z,top,dem,entry,style,tint};
-  }));
+  })).map(identify);

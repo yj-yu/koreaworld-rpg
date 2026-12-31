@@ -53,7 +53,7 @@ function pairOf(rule, near, { nodes, edges }, into) {
 
 // rules: decoded rules. graph: { nodes, edges }. The edges from index fromEdge and the nodes from index fromNode are looked at.
 // Returns { pairs: Set of keys, matched: rule indices that found their turn, closed: matched rule indices dropped by the two checks }
-export function resolveTurns(rules, graph, fromEdge = 0, fromNode = 0) {
+export function resolveTurns(rules, graph, fromEdge = 0, fromNode = 0, fixed) {
   const { nodes, edges } = graph, into = new Map(), near = nodeGrid(nodes, fromNode), out = new Map(), matched = [], closed = [];
   for (let i = fromEdge; i < edges.length; i++) { const e = edges[i]; if (open(e)) { const a = into.get(e.v); a ? a.push(e) : into.set(e.v, [e]); } }
   rules.forEach((rule, i) => {
@@ -63,7 +63,12 @@ export function resolveTurns(rules, graph, fromEdge = 0, fromNode = 0) {
     matched.push(i);
     out.has(k) ? out.get(k).push(i) : out.set(k, [i]);
   });
-  const banned = (e, f) => out.has(e.id * PAIR + f.id);
+  // A ban from another source closes a way too, but drop() may only
+  // withdraw a restriction proposed by the current set of tiles.
+  const banned = (e, f) => {
+    const key = e.id * PAIR + f.id;
+    return out.has(key) || fixed?.(key);
+  };
   const ways = e => nodes[e.v][3].map(id => edges[id]).filter(f => open(f) && f.v !== e.u);
   const drop = (e, f) => { const k = e.id * PAIR + f.id; if (out.has(k)) { closed.push(...out.get(k)); out.delete(k); } };
   const goesOn = f => ways(f).length > 0;

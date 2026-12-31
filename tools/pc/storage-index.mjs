@@ -16,7 +16,7 @@ const settings={
     'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
   // Mobile crash recovery includes the in-game position. SW flags store
   // an opt-out deadline and a retry count for this browser's cache.
-  device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends',
+  device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends','koop.desktop.1.6.13.until',
     'seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
     'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
   // The community outbox is an IndexedDB database tied to a local grant.
@@ -31,8 +31,8 @@ const settings={
 // Gameplay still waiting for a validated import and restore path. Keep
 // these records at the source, separate from preferences and slotKeys.
 const unported={
-  // Only the route plan and timed stop journal still lack a slot importer.
-  localplay:['seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+  // Local stories and county visits stay in the shared world. Routes and stops still lack slot importers.
+  localplay:['koop.neighbor-stories.v1','koreaworld.county-life.v1','seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
   // The actor books and four reviewed journey stems now have validators.
   localactor:[],
   // Tab-scoped navigation pins. Neither pin proves completion.

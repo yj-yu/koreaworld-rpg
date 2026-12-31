@@ -27,6 +27,7 @@
 }
 .regional-directory .md-header {
   position: sticky;
+  z-index: 1;
   top: 0;
   margin-top: 0;
   padding: 10px 0;
@@ -65,9 +66,17 @@
 .regional-directory small { display: block; color: #c9d8e4; margin: 3px 0; }
 .regional-directory .md-actions button { flex: 1; }
 .regional-directory .md-actions button:first-child { background: #11635f; }
+#museum-directory .md-actions + button { margin-top: 8px; }
 dialog.regional-directory article { overflow-wrap: anywhere; }
 dialog.regional-directory .md-search::placeholder { color: #bbccde; opacity: 1; }
 dialog.regional-directory label:has(:disabled) { opacity: .6; cursor: default; }
 dialog.regional-directory .md-bar select { flex-shrink: 0; }
 .regional-directory .md-switch { width: 100%; margin-bottom: 8px; }
 .regional-directory .md-filters .md-wide { grid-column: 1 / -1; }
+:is(#connection-directory, #township-arrivals) .md-header strong { word-break: keep-all; }
+:is(#connection-directory, #township-arrivals) .md-header button { flex: none; min-width: 44px; white-space: nowrap; }
+#township-arrivals { scroll-padding-top: 5rem; }
+#township-arrivals .md-filters label { grid-column: 1 / -1; }
+@media (max-width: 420px) {
+  #township-arrivals .md-filters > select:nth-child(-n+2) { grid-column: 1 / -1; }
+}

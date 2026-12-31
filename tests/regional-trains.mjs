@@ -45,11 +45,33 @@ async function site(la, lo, secs, tod = 'noon') {
     const segs = TR.runs.flatMap(r => r.pts.slice(1).map((b, i) => [r.pts[i], b]));
     const nearest = (x, z) => { let bd = Infinity, by = 0; for (const [a, b] of segs) { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; by = a[2] + (b[2] - a[2]) * t; } } return [bd, by]; };
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    const mesh = TR.mesh, geo = mesh.geometry, parts = geo.attributes.aPart.array;
+    const spans = new Map();
+    for (let i = 0; i < parts.length; i += 3) {
+      assert.ok(parts[i] === parts[i + 1] && parts[i] === parts[i + 2]);
+      if (!spans.has(parts[i])) spans.set(parts[i], [i]);
+      spans.get(parts[i])[1] = i + 3;
+    }
+    const gl = { isWebGLRenderer: true };
     for (let f = 0; f < secs * 10; f++) {
       TR.tick(0.1);
       S.maxTrains = Math.max(S.maxTrains, TR.trains.length);
       if (f % 20) continue;
       S.frames++;
+      let first = Infinity, end = 0;
+      for (let i = 0; i < mesh.count; i++) {
+        const kind = geo.attributes.iKind.array[i];
+        if (kind < 0) continue;
+        const span = spans.get(kind);
+        first = Math.min(first, span[0]); end = Math.max(end, span[1]);
+      }
+      mesh.onBeforeRender(gl, scene, null, geo, mesh.material);
+      assert.equal(geo.drawRange.count, end ? end - first : 0);
+      if (end) assert.equal(geo.drawRange.start, first);
+      mesh.onAfterRender();
+      mesh.onBeforeRender(gl, scene, null, geo, {});
+      assert.deepEqual(geo.drawRange, { start: 0, count: Infinity });
+      mesh.onAfterRender();
       const pos = [];
       for (let i = 0; i < TR.mesh.count; i++) {
         TR.mesh.getMatrixAt(i, m); m.decompose(p, q, sc); const [d, y] = nearest(p.x, p.z);

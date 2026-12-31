@@ -48,8 +48,10 @@ export function skylineView(scene, blocks, night) {
   }
 
   const draw = new THREE.InstancedMesh(blocks.geometry, blocks.material, 0);
-  const mat = draw.instanceMatrix = blocks.instanceMatrix.clone().setUsage(THREE.DynamicDrawUsage);
-  const rgb = draw.instanceColor = blocks.instanceColor.clone().setUsage(THREE.DynamicDrawUsage);
+  // Every visible group is copied on its first appearance. The draw
+  // starts empty, so it needs no second copy of the whole source city.
+  const mat = draw.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * n), 16);
+  const rgb = draw.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * n), 3);
   for (const attr of [mat, rgb]) { attr.onUpload(() => attr.clearUpdateRanges()); attr.keepsArray = true; }
   draw.name = 'seoul-skyline';
   draw.frustumCulled = false;
@@ -61,13 +63,23 @@ export function skylineView(scene, blocks, night) {
   };
   scene.add(draw);
   const before = scene.onBeforeRender;
-  let dirty = false;
+  let first = true;
+  const changed = [], bySlot = (a, b) => a.at - b.at;
   // Runs after the shell upload (which can mask a block) and before Three
   // submits the instance attributes. An object callback would be a frame late.
   scene.onBeforeRender = function (renderer, s, cam) {
     before.apply(this, arguments);
     draw.visible = blocks.visible;
     if (!draw.visible || !draw.layers.test(cam.layers)) return;
+    // Keep the WebGL driver hint. On WebGPU it forces another upload
+    // every pass, even if neither the camera nor the tile masks moved.
+    if (first) {
+      first = false;
+      if (!renderer?.isWebGPURenderer) {
+        mat.setUsage(THREE.DynamicDrawUsage);
+        rgb.setUsage(THREE.DynamicDrawUsage);
+      }
+    }
     const P = !cam.isArrayCamera && planes(cam, draw.matrixWorld);
     // Keep a narrow fringe around the view. Test the exact current frustum
     // every frame, including camera cuts, but avoid shifting thousands of
@@ -80,11 +92,18 @@ export function skylineView(scene, blocks, night) {
       needed += g.count;
     }
     if (draw.count > needed * 1.5 + 128) repack = true;
-    if (!repack && !dirty) return;
-    dirty = false;
+    if (!repack && !changed.length) return;
+    // A few tile masks usually leave the camera's packing unchanged.
+    // Visit just those groups in draw order. For district-wide changes
+    // the source list is already sorted and needs no temporary sort.
+    const sparse = !repack && changed.length < 64;
+    if (sparse && changed.length > 1) changed.sort(bySlot);
     let count = 0, m0 = n, c0 = n, m1 = 0, c1 = 0;
-    for (const g of groups) {
-      if (!repack && g.at < 0) continue;
+    for (const g of sparse ? changed : groups) {
+      if (!repack) {
+        if (!g.dirty || g.at < 0) continue;
+        count = g.at;
+      }
       // Plane 5 is the near plane. Allow 4% of depth for small turns
       // and 24 metres for translations close to the camera.
       if (repack && P && !seen(g, Math.max(24, P[5].distanceToPoint(g) * .04))) {
@@ -92,6 +111,12 @@ export function skylineView(scene, blocks, night) {
         continue;
       }
       if (g.at !== count || g.dirty) {
+        // Merge gaps up to 32 KiB. Limit the number of extra driver
+        // calls even when many streets come into view in one frame.
+        if (m1 && count - m1 > 512 && mat.updateRanges.length < 7) {
+          mat.addUpdateRange(m0 * 16, (m1 - m0) * 16);
+          m0 = n;
+        }
         mat.array.set(g.matrices, count * 16);
         m0 = Math.min(m0, count);
         m1 = count + g.count;
@@ -105,9 +130,14 @@ export function skylineView(scene, blocks, night) {
       g.at = count;
       count += g.count;
     }
-    draw.count = count;
+    changed.length = 0;
+    if (repack) draw.count = count;
     if (m1) { mat.addUpdateRange(m0 * 16, (m1 - m0) * 16); mat.needsUpdate = true; }
     if (c1) { rgb.addUpdateRange(c0 * 3, (c1 - c0) * 3); rgb.needsUpdate = true; }
   };
-  return i => { groups[owner[i]].dirty = true; dirty = true; };
+  return i => {
+    const g = groups[owner[i]];
+    // A group outside the packing will be copied in full on entry.
+    if (g.at >= 0 && !g.dirty) { g.dirty = true; changed.push(g); }
+  };
 }

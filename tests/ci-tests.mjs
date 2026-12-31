@@ -24,6 +24,19 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
+// A new journey may need a district supplement even when the mail packs stay unchanged.
+for (const path of [
+  'public/journey/regional-pass/outings/gb.json',
+  'public/journey/regional-pass/access/journeys/index.json',
+  'public/journey/regional-pass/access/packs/q42089.json',
+  'public/journey/regional-pass/tourism.js',
+  'public/data/regional-pass/heritage-tourism.json',
+  'scripts/regional-pass/atlas-build.mjs',
+  'scripts/regional-access/journeys.mjs',
+]) {
+  assert.ok(plan([path], undefined, () => '').selected.has('access-journeys.mjs'), path);
+}
+
 for (const path of ['public/data/connection-rail/gyeongbuk.json', 'public/data/connection-local/gyeongbuk.json',
   'scripts/journey/rail-connection-packs.mjs']) {
   const selected = plan([path], undefined, () => '').selected;
@@ -614,5 +627,12 @@ assert.ok(!rides({ inputs: null, ref: 'refs/heads/merge-train/1' }) && !rides({}
     assert.deepEqual(jobs(labels('ready to merge')), []);
     for (const event of [{}, labels('full check')]) assert.deepEqual(jobs(event), ['render', 'flight', 'ui']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+{
+  const tests = ['market-merchants.mjs', 'market-dongmyo.mjs', 'market-garak.mjs'];
+  const run = f => [...buildPlan([f], tests, () => '').selected.keys()].sort();
+  for (const f of ['dongmyo', 'dongmyo-goods']) assert.deepEqual(run(`public/markets/${f}.js`), ['market-dongmyo.mjs', 'market-merchants.mjs']);
+  assert.deepEqual(run('public/markets/mangwon.js'), ['market-merchants.mjs']);
+  assert.deepEqual(run('public/markets/merchants.js'), [...tests].sort());
 }
 console.log('[PASS] PR test selection, assets, renamed files, docs, deduplication and stale rules');

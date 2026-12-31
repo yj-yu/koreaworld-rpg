@@ -11,7 +11,8 @@ The middle of Cheonggyecheon is the border to the Jongno 3-ga work. Shops of Eul
 
 ## What follows a source and what is an estimate
 
-- 396 buildings have wall colour, cladding, window pattern and accent after the road view of Kakao Map (April to June 2026, looked at 2026-12-29). Storeys were counted by eye where the picture shows the roof. Where the count does not fit the height of the map, `floors` is left out and named in `estimated`.
+- 420 buildings have wall colour, cladding, window pattern and accent after the road view of Kakao Map (April to June 2026, looked at 2026-12-29). Storeys were counted by eye where the picture shows the roof. Where the count does not fit the height of the map, `floors` is left out and named in `estimated`.
+- Second look, 2026-12-30: guessed shop walls that a street camera does see were done again. Their `note` names the month of the picture.
 - Shop walls whose `note` starts with `road view` were seen in the same pictures: material, board, awning, window or shutter, and what stands on the pavement. Printers, lighting, tile and tool shops put stock outside, so many have crates.
 - Exact shades, roofs, window spacing and the limits of a bay are estimates. Very dark and very strong wall colours are softened, because the game draws them harder.
 - Fronts whose note says `estimate` were drafted from the shop's name. Nobody looked at them.

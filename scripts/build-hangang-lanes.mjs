@@ -39,7 +39,7 @@ function route(side) {
 }
 const r1 = v => Math.round(v * 10) / 10, east = route(1), west = route(-1).reverse(), out = { source: 'estimate: cheapest way through the game\'s own river between bridge piers, scripts/build-hangang-lanes.mjs', lanes: [east, west].map(L => L.map(p => p.map(r1))) };
 // where each trip enters and leaves its lane, and which way it turns there: the shortest that clears everything by a boat's width
-const high = obstacles(data, { air: 11.4 }), HULL = { bus: 17, cruise: 33 }, joins = {}, LENGTHS = [60, 90, 120, 160, 200, 250, 300, 360, 430, 520, 620, 750, 900];
+const high = obstacles(data, { air: 11.4 }), HULL = { bus: 17.5, cruise: 33 }, joins = {}, LENGTHS = [60, 90, 120, 160, 200, 250, 300, 360, 430, 520, 620, 750, 900];
 const room = (P, name) => { let c = 1e9; const S = name === 'cruise' ? high : O; for (const [x, z, h] of P) for (let u = -HULL[name]; u <= HULL[name]; u += HULL[name] / 6) c = Math.min(c, S.clear(x + Math.cos(h) * u, z + Math.sin(h) * u)); return c; };
 routes(data, out, (name, i, make) => {
   const best = [null, null];

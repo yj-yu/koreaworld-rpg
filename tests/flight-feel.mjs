@@ -3,9 +3,42 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createFlightFeel, buffet, sides, NEAR, LEVEL as FEEL_LEVEL } from '../public/app-ext/flight-feel.js';
 import { createRush, SHUTTER } from '../public/app-ext/rush-blur.js';
-import { trace, way, windName, metres } from '../public/app-ext/suit-view.js';
+import { sightTarget, trace, way, windName, metres } from '../public/app-ext/suit-view.js';
 import { createFlightStep, LEVEL } from '../src/autofly.js';
 import { suitMix } from '../public/sfx/sfx-core.js';
+
+// Reference the full 3D scan, including angular ties and near-vertical views.
+{
+  const eye = new THREE.Vector3(20, 200, -40);
+  const terrain = (x, z) => 120 + Math.cos(x / 40) * 100 + Math.sin(z / 32) * 80;
+  const names = Array.from({ length: 720 }, (_, i) => ({
+    name: String(i), x: eye.x + Math.cos(i) * (120 + i), z: eye.z + Math.sin(i) * (120 + i), h: i % 210,
+  }));
+  let reads = 0;
+  for (const pitch of [-1.57, -1.52, -.8, -.2, 0, .15, 1.5, 1.57]) {
+    for (let yaw = 0; yaw < 36; yaw++) {
+      const f = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - pitch, yaw * Math.PI / 18);
+      let best = .055, expected = null;
+      for (const n of names) {
+        const y = terrain(n.x, n.z) + (n.h || 20) * .6;
+        const v = new THREE.Vector3(n.x, y, n.z).sub(eye);
+        const d = Math.hypot(v.x, v.y, v.z);
+        const a = Math.acos(Math.min(1, Math.max(-1, v.dot(f) / d)));
+        if (d >= 120 && a < best && (n.h || 20) / d > .012) {
+          best = a;
+          expected = { x:n.x, y, z:n.z, d, tall:n.h, name:n.name };
+        }
+      }
+      const actual = sightTarget(names, eye, f, (x, z) => { if (!pitch) reads++; return terrain(x,z); });
+      assert.deepEqual(actual, expected);
+    }
+  }
+  assert.ok(reads < names.length * 36 / 20, 'level flight samples terrain only near the view direction');
+  const above = { x:eye.x-1, z:eye.z, h:50, name:'first' };
+  const up = new THREE.Vector3(.01,1,0).normalize();
+  assert.equal(sightTarget([above, { ...above, name:'second' }], eye, up, () => 400).name, 'first');
+  console.log('[PASS] suit landmark selection, level terrain reads', reads, 'of', names.length * 36);
+}
 
 const cues = [], calls = {}, count = n => (...a) => { (calls[n] ||= []).push(a); };
 globalThis.__koopSfx = { cue: (n, g, x, z, o) => { cues.push([n, g, o]); return true; } };

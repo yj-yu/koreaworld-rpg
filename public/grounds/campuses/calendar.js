@@ -5,6 +5,7 @@
 // ESTIMATED: the hours of the gates, how long before and after the feasts lanterns and crib are up.
 import { LUNAR, isSchoolDay } from '../../lib/kr-holidays.js';
 import { date, within } from '../../countryside/roadside/calendar.js';
+import { bloomStage } from '../plots/blooms.js';
 import { LEVEL } from './format.js';
 
 const DAY = 864e5;
@@ -42,6 +43,14 @@ export const cribUp = env => env.day >= date(12, 1) || env.day <= date(1, 6);
 
 export const dark = env => env.hour < 6.6 || env.hour > 18.2;
 
+// The calendar used for building a site must also invalidate a retained
+// mesh on the same day, including backwards jumps in the game clock.
+export const south = z => Math.max(0, Math.min(1, z / 330000));
+const PLANT = date(4, 5), HARVEST = date(11, 20);
+const GREEN = date(4, 10), FADE = date(11, 5);
+export const cropGrowth = day => within(day, PLANT, HARVEST) ? Math.min(1, (day - PLANT + 12) / 70) : 0;
+export const greenLawn = day => within(day, GREEN, FADE);
+
 /** The version of a site: it is built anew when that changes. undefined: nothing on it does */
 export function stateOf(env, site) {
   switch (site.kind) {
@@ -50,7 +59,10 @@ export function stateOf(env, site) {
     case 'strings': return lanternsUp(env) ? (dark(env) ? 2 : 1) : 0;
     case 'crib': return cribUp(env) ? (dark(env) ? 2 : 1) : 0;
     case 'booth': case 'canopy': return dark(env) ? 1 : 0;
-    case 'bed': case 'pots': case 'crop': case 'pond': case 'lawn': return Math.floor(env.day / 12);
+    case 'bed': case 'pots': return bloomStage(env.day, site.seed, south(site.z));
+    case 'crop': return cropGrowth(env.day);
+    case 'lawn': return greenLawn(env.day) ? 1 : 0;
+    case 'pond': return env.winter ? 1 : 0;
     default: return undefined;
   }
 }

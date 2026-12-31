@@ -16,7 +16,8 @@ const links={
 };
 export const clock=serviceClock();
 export const period=120, opens=6, closes=62, departure=102;
-let real, timetableVersion=0;
+let real;
+export let timetableVersion=0;
 export const followTimetable=pick=>{real=pick;timetableVersion++;};
 export const timetable=()=>real;
 // A gate of a big terminal has its own flights. Asked for the whole terminal, answer with
@@ -27,6 +28,12 @@ function hubSchedule(field,t,ms) {
   return h && (nextDomestic(h,ms/1000,real)||upcoming(h,ms/1000,real,1)[0]);
 }
 const place=(field,t)=>field.terminals.indexOf(t.hub||t);
+// Kiosk and baggage checks share the same whole-second fallback slots.
+const twoDigits=n=>n<10?'0'+n:String(n);
+function localClock(at){
+  const s=((at+9*3600)%86400+86400)%86400;
+  return twoDigits(Math.floor(s/3600))+':'+twoDigits(Math.floor(s/60)%60)+':'+twoDigits(s%60);
+}
 export function schedule(field,t,ms) {
   const big=hubSchedule(field,t,ms);
   if(big)return big;
@@ -36,12 +43,15 @@ export function schedule(field,t,ms) {
   const start=slot*period+offset;
   const routes=links[field.code]||['CJU'];
   const flight=real?.(field.code,slot,start,period,terminal,field.terminals.length);
-  const dest=airports.find(a=>a.code===(flight?.to||routes[(slot%routes.length+routes.length)%routes.length]));
+  const code=flight?.to||routes[(slot%routes.length+routes.length)%routes.length];
+  let dest;
+  for(const a of airports)if(a.code===code){dest=a;break;}
   const number='KO'+(flight?.no||100+i*50+terminal*20+slot%20);
   const at=start+departure;
   // A real flight shows its scheduled KST time, the fallback its game departure.
-  const time=flight?.time||new Date((at+9*3600)*1000).toISOString().slice(11,19);
-  return tick({slot,start,dest,number,at,time,real:!!flight},ms/1000);
+  const time=flight?.time||localClock(at);
+  // Allocate the full row once, including fields updated by the stand clock.
+  return tick({slot,start,dest,number,at,time,real:!!flight,elapsed:0,open:false,left:0,next:0},ms/1000);
 }
 
 function tick(run,seconds) {
@@ -327,7 +337,9 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
   // avatar crossing hundreds of network cells at cruising speed.
   const room=flightRoom(field,t,run);
   const seats=booking??seatPlan(st,room,run,time,toast), net=seats.net;
-  seats.depart(spot||{x:.4,z:17});
+  // The boarding stand already settled a transferred plan against its
+  // departure snapshot. Only a new in-flight plan needs an initial seat.
+  if(!booking)seats.depart(spot||{x:.4,z:17});
   const route=itinerary(field,t,run.dest,run),ticket=st.tpFrom;
   // Only a boarding passenger transfers a bag. Hub check-in already owns
   // its pass. Regional walk-ups must not inherit an earlier trip's tag.
@@ -337,7 +349,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
     bag:bagTag?'sent':'hand',tag:bagTag||null
   };
   const trip=st.airTrip;
-  let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
+  let elapsed=0, lastTime=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
   let captain, lost=0, exit=false;
   // The fleet can fill this trip's empty group after takeoff. Cache only
   // parts already present. Detail changes replace geometry on the same mesh.
@@ -364,9 +376,14 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
         aircraft=createAircraft('airliner');
         scene.add(aircraft);
       }
-      // Catch up after slow frames or a background tab. An adjustment to
-      // the shared service clock must never rewind the plane.
-      elapsed=Math.min(route.duration,Math.max(elapsed,time.now()/1000-run.at));
+      // Catch up after background tabs. If sync corrects a fast device
+      // clock backwards, keep flying on subsequent ticks. Cap this extra
+      // progress at one frame so restoring the clock cannot count time twice.
+      const scheduled=time.now()/1000-run.at;
+      elapsed=Math.min(route.duration,scheduled<elapsed
+        ? elapsed+Math.max(0,Math.min(dt,scheduled-lastTime))
+        : scheduled);
+      lastTime=scheduled;
       // Everyone starts on the same taxi route. Once the pilot publishes,
       // stay with that pilot, even past the scheduled arrival time.
       const pilot=st.airCrew?.captain(room);

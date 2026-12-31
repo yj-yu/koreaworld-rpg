@@ -25,6 +25,46 @@ const plan=seatPlan(st,room,run,time);
 for(let i=0;i<100;i++)plan.refresh();
 for(const p of peers)assert.equal(plan.peer(p),seats[p.tx-1]);
 
+// The online renderer reads positions every frame, between room updates.
+{
+  const docked=seatPlan(st,room,run,time);
+  let positions=0;
+  const stand=x=>({
+    position(seat){positions++;return {x:x+seat.x,y:3.45,z:-seat.z,yaw:0};},
+    dispose(){}
+  });
+  docked.dock(stand(15));
+  const [first,second]=peers;
+  snapshot=[first,second];
+  docked.refresh();
+  const one=docked.peer(first),two=docked.peer(second);
+  for(let frame=0;frame<60;frame++){
+    if(frame%6===0)docked.refresh();
+    assert.equal(docked.peer(first),one);
+    assert.equal(docked.peer(second),two);
+  }
+  assert.equal(positions,2);
+  assert.equal(one.world.x,15+seats[0].x);
+  assert.equal(two.world.x,15+seats[1].x);
+  const winner={id:'new',tx:first.tx,stamp:1};
+  snapshot=[first,winner];
+  docked.refresh();
+  assert.equal(docked.peer(first),undefined);
+  assert.equal(docked.peer(winner),one);
+  assert.equal(docked.peer(second),undefined);
+  snapshot=[winner,second];
+  docked.refresh();
+  assert.notEqual(docked.peer(second),two,'the vacated seat was released');
+  docked.dock(stand(30));
+  assert.equal(docked.peer(winner).world.x,30+seats[0].x);
+  docked.depart();
+  assert.equal(docked.peer(winner),seats[0],'in flight, use model space');
+  docked.dock(stand(45));
+  assert.equal(docked.peer(winner).world.x,45+seats[0].x);
+  docked.close();
+  assert.equal(docked.peer(winner),undefined);
+}
+
 // A rider replacing the previous winner is allowed a later timestamp.
 const replacement={id:'a',tx:1,stamp:8};
 const challenger={id:'b',tx:1,stamp:8};

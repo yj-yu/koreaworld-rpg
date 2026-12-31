@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { Matrix4, Vector3 } from 'three';
 import { visit } from './helpers/east-world.mjs';
+import { startRide } from '../public/visit/east/ride.js';
+import { createSwim } from '../public/swim/swim.js';
 import { personDouble } from './helpers/person-double.mjs';
 import { EAST } from '../public/visit/east/list.js';
 import { PLACES } from '../public/visit/places.js';
@@ -50,6 +52,32 @@ for (const H of [.6, 1, 1.6]) {
 const [, lat, lon, , load] = EAST.find(e => e[0] === 'surf'), w = await visit('surf', load, lat, lon, {}), [bx, bz] = w.K.xz(lat, lon); w.go(bx, bz).set(2026, 10, 10, 13).run(10);
 assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
 assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 9000, `${tri} triangles`); assert.ok(mb <= 1, `${mb} MB`);
+// A trough must reveal the actual coastal shader at both ends of a crest.
+// Keep all the hard surfaces in the shadow pass, never the wave rectangles.
+{
+  const mesh = w.mesh(), { material, geometry } = mesh;
+  const { color, aWave, position } = geometry.attributes;
+  assert.equal(color.itemSize, 4);
+  assert.ok(material.transparent && material.forceSinglePass && material.depthTest && material.depthWrite);
+  assert.ok(material.alphaTest > 0);
+  const { count } = geometry.drawRange;
+  mesh.onBeforeShadow();
+  const solid = geometry.drawRange.count;
+  assert.ok(solid > 0 && solid < color.count && solid % 3 === 0);
+  mesh.onAfterShadow();
+  assert.equal(geometry.drawRange.count, count);
+  let front = 0, back = 0, foam = 0, crest = 0;
+  for (let i = 0; i < color.count; i++) {
+    const a = color.getW(i), t = aWave.getX(i);
+    if (i < solid) { assert.equal(a, 1); assert.ok(t <= 0); }
+    else if (t > .6) { if (t < .9 && a > .7) foam++; }
+    else if (position.getY(i) < .1) {
+      assert.ok(a < material.alphaTest);
+      if (position.getZ(i) < 0) back++; else front++;
+    } else if (t > .4 && a > .3 && a < .9) crest++;
+  }
+  assert.ok(front && back && foam && crest);
+}
 const F = w.P.F, sea = w.P.sea; assert.ok(sea && sea.H > .3 && sea.H < 2.2); assert.equal(w.G.coverAt(...w.P.world(30, 0)), 3, 'the sea is where the waves run'); assert.notEqual(w.G.coverAt(...w.P.world(-8, 0)), 3, 'and the beach behind the waterline');
 { const [u, v] = w.P.uv(...w.P.world(37, -12)); assert.ok(Math.abs(u - 37) < 1e-6 && Math.abs(v + 12) < 1e-6); assert.notEqual(w.G.coverAt(w.P.spot.x, w.P.spot.z), 3, 'the rack stands on land'); }
 w.go(w.P.spot.x + 1, w.P.spot.z); assert.ok(w.offers().some(o => o.icon === '🎫')); w.P.enter(); assert.equal(w.P.me, null, 'no board, no surfing'); assert.ok(/빌리세요/.test(w.said.at(-1)));
@@ -82,6 +110,25 @@ w.G.keys = new Set(['KeyW']); for (let t = 0; t < 90 && w.G.st.seat; t += .05) {
 assert.equal(w.G.st.seat, null, 'the ride ends on the beach'); assert.equal(w.P.me, null); assert.ok(m.last.stood > 3, 'stood up'); assert.ok(/서서 탔습니다|일어서서 파도를 탔습니다/.test(w.said.join(' ')), w.said.slice(-3).join(' | ')); assert.ok(/물가로 나왔습니다/.test(w.said.at(-1)));
 assert.ok(w.P.uv(w.pos.x, w.pos.z)[0] < 6, 'set down at the waterline'); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
 assert.equal(w.G.st.costume, null, 'returns the suit with the board');
+// Part of the launch strip is already deep enough to swim on the return trip.
+{
+  const { st } = w.G, swim = createSwim({ G: w.G, THREE: w.K.THREE });
+  w.go(...w.P.world(4, 0));
+  assert.ok(st.swim(.05, 0, 0, false) && swim.on && st.swimP.on && Number.isFinite(st.camFloor));
+  const taken = () => true, floor = st.camFloor;
+  st.seat = taken;
+  assert.equal(startRide({ G: () => w.G }, { place() {} }), null);
+  assert.ok(swim.on && st.swimP.on && st.camFloor === floor && st.seat === taken, 'refusing a ride leaves the swimmer in control');
+  st.seat = null;
+  w.offers().find(o => o.icon === '🌊').run();
+  assert.ok(w.P.me && st.seat(.05));
+  assert.equal(swim.on, false, 'the board takes over from swimming');
+  assert.equal(st.swimP, null); assert.equal(st.camFloor, undefined);
+  w.P.ride.stop();
+  w.go(...w.P.world(4, 0));
+  assert.ok(st.swim(.05, 0, 0, false) && swim.on, 'can swim again after leaving the board');
+  swim.dispose();
+}
 // a jump on the map lets go of the board; nothing is rented in the evening
 const uniform = w.G.st.costume = { id: 'job' };
 w.go(...w.P.world(-3, 0)); w.P.enter(); assert.ok(w.P.me); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.me, null); assert.equal(w.G.st.pos.x, far);

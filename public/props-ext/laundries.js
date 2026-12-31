@@ -148,7 +148,8 @@ float tx=((d.x>0.?W:-W)-o.x)/(abs(d.x)<1e-4?1e-4:d.x),ty=d.y<0.?-o.y/min(d.y,-1e
 vec3 h=o+d*t,nn=vec3(0.,0.,-1.);
 float wide=px*(1.+t*.25);
 if(coin>.5){
-if(t==Z)m=laDoors(h.xy+vec2(9.,0.),sd,wide,em);
+vec3 wash=vec3(0.); // the machines that are seen, at the back or along the side: painted once
+if(t==Z)wash=vec3(h.xy+vec2(9.,0.),1.);
 else if(t==ty){
 nn=vec3(0.,d.y<0.?1.:-1.,0.);
 vec2 g=(.5-abs(fract(h.xz/.6)-.5))*.6;
@@ -156,7 +157,7 @@ m=d.y<0.?vec3(.36,.355,.34)*(1.-.35*jIn(.005-min(g.x,g.y),wide)*min(1.,.01/wide)
 if(d.y>0.)em=jIn(min(.10-abs(abs(h.x)-W*.45),1.-abs(h.z-1.3)),wide)*2.;
 }else{
 nn=vec3(-sign(d.x),0.,0.);
-if(d.x*s>0.)m=laDoors(h.zy+vec2(4.3,0.),sd,wide,em);
+if(d.x*s>0.)wash=vec3(h.zy+vec2(4.3,0.),1.);
 else{
 // price board without a word on it, a change machine
 m=mix(vec3(.46,.46,.445),sd<.35?vec3(.045,.16,.30):sd<.65?vec3(.05,.26,.24):vec3(.42,.30,.04),jIn(.10-abs(h.y-1.05),wide));
@@ -165,6 +166,7 @@ m=mix(m,vec3(.20,.21,.22),jIn(min(.26-abs(h.z-.75),1.55-h.y),wide));
 em=jIn(min(.13-abs(h.z-.75),.08-abs(h.y-1.35)),wide)*.6;
 }
 }
+if(wash.z>0.)m=laDoors(wash.xy,sd,wide,em);
 }else{
 vec3 wall=mix(vec3(.40,.385,.345),vec3(.36,.385,.375),step(.5,fract(sd*3.)));
 if(t==ty){

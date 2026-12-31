@@ -72,7 +72,7 @@ export function createMaterials(THREE, renderer) {
       const vec4 FRONT = vec4(${[1552, 840, 440, 440].map(x => (x / 2048).toFixed(6))}); vec3 near = vec3(.62, .42, .5); float front = 0.; vec2 fu; // close.webp: height of creases, depth of pores, uneven colour
       float moleAt(vec4 m, vec2 at, vec3 p) { // measured on the skin itself, so a mole stays round where the texture is stretched
         vec2 ux = dFdx(at), uy = dFdy(at), d = at - m.xy; float det = ux.x * uy.y - ux.y * uy.x; if (m.w < .01 || abs(det) < 1e-14 || dot(d, d) > 1e-4) return 0.;
-        vec3 off = (dFdx(p) * (d.x * uy.y - d.y * uy.x) + dFdy(p) * (ux.x * d.y - ux.y * d.x)) / det; float q = length(off) / max(m.z * .72, 1e-5); return m.w * exp(-q * q * q); }\n` + swap(sh.fragmentShader, [
+        vec3 off = (dFdx(p) * (d.x * uy.y - d.y * uy.x) + dFdy(p) * (ux.x * d.y - ux.y * d.x)) / det; float q = length(off) / max(m.z * .72, 1e-5); return m.w * exp(-(q * (q * q))); }\n` + swap(sh.fragmentShader, [
       // Both face maps clamp at the sampler. Clamping sooner erases the UV gradients on necks and hands and can make anisotropic filtering return NaN.
       ['#include <map_fragment>', `vec4 st = texture2D(map, vMapUv); lip = clamp((1. - st.a) * 2.2, 0., 1.);
         vec2 hu = (vMapUv - HEAD.xy) / HEAD.zw, he = smoothstep(vec2(0.), vec2(.06, .04), hu) * smoothstep(vec2(0.), vec2(.03, .04), 1. - hu); vec4 was = texture2D(uOld, hu); float aged = uAge * he.x * he.y;

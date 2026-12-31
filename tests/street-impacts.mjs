@@ -2,9 +2,46 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { packTreeShadows } from '../src/tree-shadows.js';
 import { createRoadImpacts, resistance } from '../public/traffic-ext/road-impacts.js';
-import { drivingBody, touch, strikePerson } from '../public/traffic-ext/street-contact.js';
+import { ChunkCollider } from '../src/streamer.js';
+import { drivingBody, touch, strikePerson, stepFall } from '../public/traffic-ext/street-contact.js';
 import { bikeGeometry } from '../public/traffic-ext/bicycle.js';
 import { createBreakables } from '../public/traffic-ext/breakables.js';
+
+// The same incident on a slow phone and a high refresh rate monitor.
+// After one second the 60 Hz reference has moved 9 * (1 - .9^60) steps.
+{
+  const wall=new ChunkCollider();
+  wall.extra.push({pts:[1,-8,1.04,-8,1.04,8,1,8],x0:1,x1:1.04,z0:-8,z1:8,top:4});
+  const ground=()=>0;
+  const idle={x:2,y:0,z:0,kdVx:0,kdVz:0};
+  stepFall(idle,1/60,{push:()=>assert.fail('a resting person does not probe obstacles')},ground);
+  const ledge={...idle,x:0,y:4.2,kdA:true,kdS:0,kdR:0,kdVx:7,kdVy:1};
+  for (const dt of [.025,.042,.01,.087,.02,.04,.09,.015]) stepFall(ledge,dt,wall,()=>4);
+  assert.equal(ledge.y,4);
+  assert.equal(ledge.kdA,false);
+  assert.ok(ledge.x>1.85,'land on the raised walkway above the wall');
+  for (const hz of [15,20,30,60,120,144]) {
+    const dt=1/hz,a={x:0,y:0,z:0,kdVx:4,kdVz:-2};
+    const fast={...a,kdVx:19};
+    const fly={...fast,kdA:true,y:.2,kdS:3,kdR:0,kdVy:3};
+    const open={...fly};
+    for (let i=0;i<hz;i++) {
+      stepFall(a,dt,{},ground);
+      stepFall(open,dt,{},ground);
+      stepFall(fast,dt,wall,ground);
+      stepFall(fly,dt,wall,ground);
+      for (const p of [fly,fast]) assert.ok(p.x<=.701 && p.x>=0,'a thin rail stops both phases');
+    }
+    const x=.6*(1-.9**60);
+    assert.ok(Math.abs(a.x-x)<1e-8 && Math.abs(a.z+x/2)<1e-8,hz+' Hz slide');
+    assert.ok(Math.abs(a.kdVx-4*.9**60)<1e-8);
+    assert.ok(fast.x>=.68 && Math.abs(fast.z-a.z)<1e-8,'keep sliding along the wall');
+    const t=(3+Math.sqrt(9+38*.2))/19;
+    const range=t+.15*(1-.9**((1-t)*60));
+    assert.ok(!open.kdA && open.y===0 && Math.abs(open.x-19*range)<1e-8,hz+' Hz landing');
+    assert.ok(!fly.kdA && fly.y===0 && Math.abs(fly.z-open.z)<1e-8);
+  }
+}
 
 const sedan = { mass:1.31,length:4.7,width:1.85 };
 const matrix = (x,y,z,h=1) => new THREE.Matrix4().makeScale(h,h,h).setPosition(x,y,z);
@@ -170,13 +207,24 @@ for (const change of ['short', 'swap', 'hidden', 'arrives', 'pause', 'rebuild', 
   assert.equal(h.instanceMatrix.array[5],0);
   assert.ok(coll.hydrantsDown.has('0,10'));
   assert.ok(scene.getObjectByName('road-impact-debris').position.z > 2.4);
-  assert.equal(scene.getObjectByName('road-impact-spray').count,64);
-  tick(380);
-  assert.equal(scene.getObjectByName('road-impact-spray').count,0);
+  const spray = scene.getObjectByName('road-impact-spray');
+  assert.equal(spray.count,64);
+  assert.ok(spray.visible);
+  const tint = spray.instanceColor.version;
+  assert.deepEqual(spray.instanceColor.updateRanges, [{ start: 0, count: 64 * 3 }]);
+  tick(4);
+  assert.equal(spray.instanceColor.version, tint, 'water moves without repainting the same rows');
+  assert.deepEqual(spray.instanceMatrix.updateRanges, [{ start: 0, count: 64 * 16 }]);
+  tick(376);
+  assert.equal(spray.count,0);
+  assert.ok(!spray.visible);
   car.pos.z = 420; tick();
   assert.equal(coll.hydrantsDown.size,0);
   assert.equal(h.instanceMatrix.array[5],1);
+  let released = 0;
+  spray.addEventListener('dispose', () => released++);
   road.dispose();
+  assert.equal(released, 1);
   assert.ok(!scene.getObjectByName('road-impact-spray'));
 }
 {

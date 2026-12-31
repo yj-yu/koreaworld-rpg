@@ -40,7 +40,57 @@ let d = mk(); d.begin(); assert.equal(put(0, 150), false); assert.deepEqual(aske
 assert.equal(put(0, 20), false); await wait(); assert.equal(put(0, 20), false); assert.deepEqual(asked, [farUrl, midUrl, nearUrl], 'a failed download waits before trying again'); d.dispose(); console.warn = warn;
 ok = true; d = mk(); d.begin(); put(0, 20); await loaded(2, d.meshes, d.mid, d.far); d.begin();
 assert.deepEqual([20, 30, 35, 70, 80, 150, 160, 170].map(m => put(0, m)), [true, true, true, true, true, true, true, false], 'two detailed, two normal, three far, then the caller keeps its own shape'); assert.equal(put(1, 120), true); d.end();
-assert.deepEqual([d.meshes[0].count, d.mid[0].count, d.far[0].count, d.far[1].count], [2, 2, 3, 1]); assert.ok(d.meshes[0].visible && !d.meshes[1].visible && d.far[1].visible); d.dispose();
+assert.deepEqual([d.meshes[0].count, d.mid[0].count, d.far[0].count, d.far[1].count], [2, 2, 3, 1]); assert.ok(d.meshes[0].visible && !d.meshes[1].visible && d.far[1].visible);
+// A parked vehicle can keep both buffers. A moving one can keep the
+// paint. Changes stay pending across frames where the renderer skips it.
+{
+  const { instanceMatrix: pose, instanceColor: paint } = d.far[0];
+  assert.equal(pose.usage, THREE.StreamDrawUsage);
+  const draw = (x, red) => {
+    d.begin();
+    d.put(0, new THREE.Matrix4().makeTranslation(x, 0, 0), [red, .3, .2], 500);
+    d.end();
+    return [pose.version, paint.version];
+  };
+  const [a, b] = draw(123.4, .42);
+  pose.clearUpdateRanges(); paint.clearUpdateRanges();
+  assert.deepEqual(draw(123.4, .42), [a, b]);
+  assert.deepEqual(draw(124, .42), [a + 1, b]);
+  assert.deepEqual(draw(124, .5), [a + 1, b + 1]);
+  d.begin(); d.end();
+  assert.deepEqual(draw(124, .5), [a + 1, b + 1]);
+  assert.deepEqual(pose.updateRanges, [{ start: 0, count: 16 }]);
+  assert.deepEqual(paint.updateRanges, [{ start: 0, count: 3 }]);
+  assert.equal(pose.array[12], 124);
+  assert.equal(paint.array[0], .5);
+}
+// A fourth distant tractor exceeds the three available models. The simple
+// mesh must return with all slots, even after it missed several draws.
+{
+  const g = new THREE.BufferGeometry();
+  const kinds = new THREE.InstancedBufferAttribute(new Float32Array(8), 1);
+  g.setAttribute('iKind', kinds);
+  const fallback = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 8);
+  fallback.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24), 3);
+  const attrs = [fallback.instanceMatrix, fallback.instanceColor, kinds];
+  for (const n of [0, 1, 4, 3, 0, 2, 4]) {
+    const versions = attrs.map(a => a.version);
+    d.begin();
+    for (let i = 0; i < n; i++) kinds.setX(i, put(0, 150) ? -1 : 0);
+    d.end(fallback, n);
+    assert.equal(fallback.count, n, 'scene movers still read all slots');
+    assert.equal(fallback.visible, n > 3);
+    attrs.forEach((a, i) => {
+      assert.equal(a.version, versions[i] + Number(n > 3));
+      if (fallback.visible) assert.deepEqual(a.updateRanges, [{ start: 0, count: n * a.itemSize }]);
+    });
+    if (n) assert.deepEqual(d.far[0].instanceMatrix.updateRanges, [{ start: 0, count: 16 * Math.min(3, n) }]);
+  }
+  fallback.dispose();
+  fallback.material.dispose();
+  g.dispose();
+}
+d.dispose();
 q = 'low'; asked = []; d = mk(); d.begin(); put(0, 20); await loaded(2, d.mid, d.far); d.begin(); put(0, 20); d.end(); assert.deepEqual([d.meshes.length, d.mid[0].count], [0, 1], 'low graphics use the normal model'); d.dispose(); assert.equal(scene.children.length, 0, 'disposed');
 
 // Check all three LODs against the original FMB1 conversion, including the exact paint mask.

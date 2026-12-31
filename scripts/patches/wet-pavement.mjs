@@ -18,6 +18,9 @@ const edit = (part, code) => {
 const color = data.road.find(([key]) => key === 'color_fragment');
 color[1] = color[1].replace('textureGrad(tStreetWear,uv,stDx*flip*.19375,stDy*flip*.19375).rg',
   'roadProjection(tStreetWear,uv,stDx,stDy,flip*.19375)');
+// Do not apply a second full-strength grain over scanned asphalt. Leave
+// stGrain itself alone: it also locates paint chips and worn edges.
+color[1] = color[1].replaceAll('stGrain*1.85)', 'stGrain*1.85*(1.-.85*uScans*stRoad))');
 edit('common', `
 uniform float uRain,uTime;
 uniform sampler2D uFrontage;
@@ -175,10 +178,12 @@ vec2 walkSlope=vec2(0.);
 vec2 sight=groundView(cameraPosition-vR01W,normalize(vR01N));
 float grainMix=uScans*stRoad*rdAsp*(1.-rdSn)*(1.-S(.023,.12,rdFw));
 if(grainMix>.001){
-  SurfaceSample aggregate=groundScan(vec2(0.),stPos*.25,stDx*.25,stDy*.25,sight,.72*(1.-rdPud));
+  // Finer aggregate. Match both gradients to the new repeat distance so
+  // that subpixel chips fade smoothly at a grazing angle.
+  SurfaceSample aggregate=groundScan(vec2(0.),stPos*.55,stDx*.55,stDy*.55,sight,.58*(1.-rdPud));
   float grit=dot(aggregate.tint,vec3(.25,.6,.15))-1.;
   roadScan=vec3(aggregate.slope,aggregate.rough-.35*grit)*grainMix;
-  diffuseColor.rgb*=mix(vec3(1.),clamp(aggregate.tint+.78*grit,.53,1.58),grainMix);
+  diffuseColor.rgb*=mix(vec3(1.),clamp(aggregate.tint-.12*grit,.68,1.36),grainMix);
 }
 // Concrete aggregate sits under the existing herringbone and tactile ribs.
 float poreMix=uScans*stPaved*(1.-rdSn)*(1.-.8*walkSeal)*(1.-S(.017,.085,rdFw));

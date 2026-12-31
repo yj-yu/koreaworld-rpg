@@ -53,7 +53,19 @@ const built = new Map(), pending = new Map();
 function loadAircraft(id, livery) {
   const key = id + ':' + (livery || '');
   if (built.has(key)) return Promise.resolve();
-  if (!pending.has(key)) pending.set(key, loadCraft(kindOf(id) + (livery ? '-' + livery : '')).then(d => { built.set(key, assemble(d)); }).finally(() => pending.delete(key)));
+  if (!pending.has(key)) {
+    // A stalled jet holds every waiting passenger model, even after a
+    // cancelled trip. Bound the base download, not the later detail mesh.
+    const controller = id === JET_ID ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(), 15000);
+    const name = kindOf(id) + (livery ? '-' + livery : '');
+    pending.set(key, loadCraft(name, controller ? { signal: controller.signal } : undefined)
+      .then(d => { built.set(key, assemble(d)); })
+      .finally(() => {
+        if (controller) clearTimeout(timer);
+        pending.delete(key);
+      }));
+  }
   return pending.get(key);
 }
 /** 기체 묶음을 바로 돌려준다. 형상이 아직이면 준비되는 대로 그 안에 채운다 */

@@ -1,3 +1,4 @@
+import { revisedLibraries } from './library-revisions.mjs';
 import { publicSites, sameDistrict } from '../lib/public-libraries.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { groundAt } from '../lib/korea-landcover.mjs';
@@ -42,16 +43,25 @@ export function inputs(geo) {
   for (const type of ['village','forest','touristinfo','attraction','museum','rail']) {
     occupied.push(...pages(type));
   }
-  const names = publicSites();
+  const names = publicSites(), candidates = [];
   for (const [name,x,z,type,district] of pages('library')) {
     const area = geo.names[geo.at(x,z)];
-    const p = {name,x,z,type,area,district,id:hubs.length+sites.length};
+    const p = {name,x,z,type,area,district};
     if (type!=='library' || !area || area!==index.areas[district] || !dry(p)) continue;
     if (!libraryRecord(names,p)) continue;
+    candidates.push(p);
+  }
+  const {retired,current} = revisedLibraries(candidates);
+  for (const p of candidates) {
+    if (retired.has(p)) continue;
+    const {name,x,z} = p;
     if (occupied.some(([n,a,b])=>Math.hypot(a-x,b-z)<(key(n)===key(name)?500:75))) continue;
+    p.id = hubs.length+sites.length;
+    current.delete(p);
     sites.push(p);
     occupied.push([name,x,z]);
   }
+  if (current.size) throw Error('Check competing sites near revised libraries');
   return {hubs,sites};
 }
 

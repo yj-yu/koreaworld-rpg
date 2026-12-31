@@ -76,6 +76,30 @@ for (const trip of trips) {
 assert.deepEqual(actual, expected);
 
 const times = path => sample.get(path).map(t => t.calls[0][2]);
+// Homonymous destinations must stay on their own corridors. The
+// Gyeongsan direct row has conflicting source fields, so check only the
+// three departures explicitly routed through Donggok.
+{
+  const { routes, stops } = read('data/bus/coach/intercity.json');
+  const ids = id => routes.find(r => r.id === id).stops.map(i => stops[i][0]);
+  assert.deepEqual(ids('경산~대천'), ['T:경산시외버스정류장', 'SDGB3600041700',
+    'SDGB3660000700', 'STSB366000464']);
+  assert.equal(ids('경산~언양')[3], 'STSB366000464');
+  assert.deepEqual(ids('광주~광천'), ['T:유스퀘어', 'T:문화동시외버스정류장',
+    'T:옥과시외버스터미널', 'SGSB330000033', 'SGSB330000070']);
+  assert.equal(ids('공주~광천').at(-1), 'T:광천버스터미널 (홍성군)');
+  assert.equal(ids('공주~보령').at(-1), 'T:보령시외버스터미널');
+}
+assert.deepEqual(times('경산>자인>동곡>대천'), [435, 1040, 1150]);
+assert.deepEqual(times('대천>동곡>자인>경산'), [435, 1040, 1150]);
+assert.ok(!sample.has('경산>자인>동곡>보령'));
+const juam = sample.get('광주>문화동>옥과>석곡>광천');
+assert.equal(juam.length, 12);
+for (const trip of juam) {
+  const [, x, z] = stops[trip.calls.at(-1)[0]];
+  assert.ok(Math.hypot(x - (127.234079 - 126.978) * 88237.38, z - (37.5665 - 35.076588) * 110950) < 100);
+}
+
 // The former Cheongju North stop is at the university, not at either
 // of the namesake Mungyeong platforms within walking range of Jeomchon.
 for (const [destination, minutes] of [

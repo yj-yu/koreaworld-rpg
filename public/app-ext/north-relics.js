@@ -221,7 +221,7 @@ function paintKoguryo3(g,lamps){
   }
 }
 
-// Station lettering, square clock, cast reliefs and the two photographed panels.
+// Station lettering, square clock, cast reliefs and the panels seen in station photographs.
 function paintHalls(g,lamps,art) {
   const fill=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
   const dot=(x,y,r,c)=>{

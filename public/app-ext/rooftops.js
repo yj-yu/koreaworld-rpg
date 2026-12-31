@@ -836,6 +836,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   // Convenience stores on a narrow pavement: the ice cream chest and the water packs of the model (freezer x -1.78, water x 1.75, up to 1 m
   // off the wall) stood on the yellow guide strip or its tiles. Such a store gets a scale no other prop has, TIDY, and the vertex shader
   // above folds these goods into the wall.
+  const FRONTS = new Set(['seoul-convenience-front', 'commercial-awning', 'building-glass-canopy', 'market-stall-awning', 'market-standing-sign']);
   const STORE = 'seoul-convenience-front', TIDY = [.9965, .9935];
   let keep = null;
   if (importExt && coll.kindAt && coll.warmAt) importExt('keep-clear.js').then(K => { if (!disposed) { keep = K.keepClear(scene, coll); lastC = -1; } }).catch(() => {});
@@ -880,7 +881,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       }
     }
   }
-  let line = null, waits = 0, seenT, seenL, seenG, seenB; // waits: planters left out until the trees and lamps beside them are known
+  let line = null, waits = 0, seenT, seenL, seenG, seenB, seenM; // waits: planters left out until the trees and lamps beside them are known
   if (importExt && coll.kindAt && coll.hasRoad) importExt('kerb-line.js').then(K => { if (!disposed) { line = K.kerbLine(coll); lastC = -1; } }).catch(() => {});
   function* rebuildGen(px, pz) {
     if (!ready) return;
@@ -1041,7 +1042,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const posts = line && scene.userData.bannerBoards?.posts || []; seenB = !scene.userData.bannerBoards;
     line?.seen([stops.length, stops[0]?.x, stops.at(-1)?.z] + ',' + (scene.userData.mxSeoul?.() || []).length); // runs laid before the stops and exits came in are laid again
     // The drive of a fire station (public/traffic-ext/base-buildings.js) stays open for its engine.
-    const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version;
+    const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version; seenM = scene.userData.marketFloorTurn;
     const free = (x, z) => !inExit(x, z) && !drive(x, z) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
     const docksAt = open.filter(a => a[0] === 13), room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7) && !docksAt.some(a => d2(x, z, a[1], a[3]) < 12);
@@ -1073,6 +1074,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       // a pair of street bins inside a recycling shed stood in its bins
       if (meta.files[i] === LITTER && S.some(b => meta.files[b[0]] === 'recycling-bins' && d2(b[1], b[3], x, z) < 9)) continue;
       if ((meta.files[i] === 'commercial-awning' || meta.files[i] === 'building-glass-canopy') && onShopWall(coll.byChunk?.get(`${Math.floor(x / 500)},${Math.floor(z / 500)}`), x, z)) continue;
+      if (z > 699 && z < 840 && Mabs(x + 58.55 + (z - 701.5) * .0362) < 6.5) continue; // bare floor under Namdaemun's roof (underArcade in markets/namdaemun-line.js)
+      if (globalThis.__marketFloor?.(x, z, 0)) continue; // a market lays out its own floor and fronts (markets/floor.js)
       const own = stands.has(i);
       if (own && inExit(x, z)) continue;
       if (KERBSIDE.has(meta.files[i])) {
@@ -1159,7 +1162,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         // Start the destination batch now, but let an active batch finish.
         const due = dtSum > .75 || (moved > 550 && !gen);
         if (due && (avT > .75 || c != lastC || mv)) { avT = 0; let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++; av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0); }
-        if (due && (c != lastC || av != lastA || mv || seenG !== globalThis.__koopGates?.version || seenB && scene.userData.bannerBoards || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
+        if (due && (c != lastC || av != lastA || mv || seenG !== globalThis.__koopGates?.version || seenM !== scene.userData.marketFloorTurn || seenB && scene.userData.bannerBoards || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
       }

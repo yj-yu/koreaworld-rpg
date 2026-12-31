@@ -12,9 +12,13 @@ export const foggy = weather => !!weather?.foggy || weather?.mode === 'fog';
 export function createHorn() {
   let last = -1;
   let hush = null;
+  function stop() { hush?.(); }
   function blast(c, far) {
     const loud = .3 / (1 + (far / 220) ** 2);
     if (loud < .004) return;
+    const port = globalThis.__koopSfx.port?.();
+    if (!port?.out || port.ctx !== c) return;
+    stop();
     const gain = c.createGain();
     const filter = c.createBiquadFilter();
     const t = c.currentTime;
@@ -33,20 +37,31 @@ export function createHorn() {
       tone.stop(t + BLAST);
       return tone;
     });
-    filter.connect(gain).connect(c.destination);
-    tones[0].onended = () => { gain.disconnect(); hush = null; };
-    hush = () => { for (const tone of tones) tone.stop(); };
+    filter.connect(gain).connect(port.out); // obey the same sound switch as other place sounds
+    function finish() {
+      gain.disconnect();
+      if (hush === cancel) hush = null;
+    }
+    function cancel() {
+      tones[0].onended = null;
+      finish();
+      for (const tone of tones) tone.stop();
+    }
+    tones[0].onended = finish;
+    hush = cancel;
   }
   return {
     /** now: seconds of the clock, the same for every player */
     step(on, now, far) {
+      if (!on || far > FAR) { hush?.(); return; }
       const turn = Math.floor(now / EVERY);
-      if (!on || far > FAR || turn === last) return;
+      if (turn === last && !hush) return;
       const c = context();
-      if (!c) return;
+      if (!c) return stop();
+      if (turn === last) return;
       if (now % EVERY < 1.5) blast(c, far);
       last = turn;
     },
-    stop() { hush?.(); hush = null; },
+    stop,
   };
 }

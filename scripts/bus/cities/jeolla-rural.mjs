@@ -3,6 +3,7 @@
 // 어디를 돌아오는지 모르는 노선은 같은 번호의 다른 노선이나 이름에 적힌 곳으로 풀고, 그래도 모르면 넣지 않는다. 끝으로 버스가 닿지 않는 읍면에 "○○ 방면"을 넣는다(모두 추정)
 // 먼저: node scripts/bus/get.mjs 15129754      하나만: node scripts/bus/cities/jeolla-rural.mjs haenam gurye
 import fs from 'node:fs';
+import { separateJeongeup } from './jeongeup-branches.mjs';
 import path from 'node:path';
 import { RAW, clean, hhmm, key, nationalStops, officialRoutes, parseCsv, readRaw } from '../lib.mjs';
 import { HEADS, NATIONAL, OSM, SRC, boxOf, byGap, dist, filler, headers, named, osmRoutes, region, roundTrip, times, save } from './jeolla-lib.mjs';
@@ -47,6 +48,7 @@ for (const slug of process.argv[2] ? process.argv.slice(2) : Object.keys(CITY)) 
     }
     plans.push({ ...c, via });
   }
+  const groups = slug === 'jeongeup' ? new Map() : null;
   const seen = new Map(), routes = [], towns = [], ends = [hub, ...plans.flatMap(p => p.via)], go = filler(boxOf([...own.filter(s => dist(s, hub) < 45e3), ...ends]), 2500);
   const add = (r, f) => { if (f.miss || f.stops.length < 3 || f.stops.some((s, i) => i && dist(s, f.stops[i - 1]) > (r.kind === 'city' ? 11.5e3 : 19e3))) { lost.push(r.no); return null; } r.stops = f.stops; if (f.turn) r.turn = f.turn; routes.push(r); return r; };
   let n = 0;
@@ -55,11 +57,15 @@ for (const slug of process.argv[2] ? process.argv.slice(2) : Object.keys(CITY)) 
     const known = p.wd && p.wd[2] > 0, wd = known ? p.wd[2] < 3 ? times(p.wd.slice(0, p.wd[2])) : p.wd : runs > 2 ? [hm(370 + n % 5 * 8), hm(1240 + n % 7 * 10), runs] : Array.from({ length: runs }, (_, i) => hm(390 + (t - 390 + i * 390) % 780)).sort();
     const same = (a, b) => !b || JSON.stringify(a) === JSON.stringify(b), old = seen.get(k);
     if (old && !!old.est.includes('hours') === !known) { // 번호와 가는 길이 같은 노선은 하나로 모은다
+      if (groups) groups.get(old).push(p);
       const all = [old.wd, wd]; old.wd = all.every(w => typeof w[2] !== 'number') ? times(all.flat()) : [all.map(w => w[0]).sort()[0], all.map(w => typeof w[2] === 'number' ? w[1] : w.at(-1)).sort().at(-1), all.reduce((a, w) => a + (typeof w[2] === 'number' ? w[2] : w.length), 0)]; continue;
     }
     const A = p.via[0], Z = p.via.at(-1), round = p.via.length === 3 && dist(A, Z) < 2500, f = go(p.via), r = { id: slug.slice(0, 2) + p.id, no, kind: runs > 5 || slug === 'iksan' ? 'city' : 'rural', from: A.name, to: round ? p.via[1].name : Z.name, wd, est: known ? ['stops'] : ['stops', 'runs', 'hours'] };
     if (p.via.length === 3) f.turn = f.stops.findIndex(s => s.id === p.via[1].id);
-    if (add(r, f)) seen.set(k, r);
+    if (add(r, f)) {
+      seen.set(k, r);
+      if (groups) groups.set(r, [p]);
+    }
   }
   // 시각을 모르는 갈래를 여럿 모은 노선은 추정한 시각이 몰리지 않게 하루에 고르게 편다
   for (const r of routes) if (r.est.includes('hours') && typeof r.wd[2] !== 'number' && r.wd.length > 3) r.wd = [r.wd[0], r.wd.at(-1), r.wd.length];
@@ -99,6 +105,7 @@ for (const slug of process.argv[2] ? process.argv.slice(2) : Object.keys(CITY)) 
   }
   if (!routes.length) { console.log(slug, '노선 없음'); continue; }
   const official = typeof from === 'string', sources = [...(official ? [SRC(15105964, '한국교통안전공단_버스노선정보', '2026-07-21', '노선 번호, 기점과 종점'), SRC(15150451, '한국교통안전공단_버스노선 및 시간표정보', '2026-07-22', '일부 노선의 첫차, 막차, 횟수')] : from ? [HEADS] : []), NATIONAL, ...(routes.some(r => r.id.startsWith('osm')) ? [OSM] : []), ...(slug === 'naju' ? [SRC(15038341, '한전KDN(주)_나주시 버스 노선별 정류장 정보', '2020-04-10', '999, 1160, 700번 들의 정류장 차례'), SRC(15038338, '한전KDN(주)_나주시 버스 노선 정보', '2019-08-30', '같은 노선의 첫차, 막차, 배차간격')] : [])];
+  if (groups) separateJeongeup(routes, groups);
   save(slug, { city, sources, routes });
   console.log(`  후보 ${cand.length}, 도는 곳을 몰라 뺀 것 ${lost.length}, 시각 있음 ${routes.filter(r => !r.est?.includes('hours')).length}, 추정 방면 읍면 ${towns.length}, 마을 ${villages}, 닿는 정류장 ${(before * 100).toFixed(0)} → ${(share() * 100).toFixed(0)}% (${home.length}곳)\n  뺀 것 ${lost.slice(0, 14).join(' ')}`);
 }

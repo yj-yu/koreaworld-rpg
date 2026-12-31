@@ -69,6 +69,39 @@ const sleepersOf = sc => { const m = sc.getObjectByName('railway-sleepers'), M =
   // 2) raised bed: the sleeper's own bed, whatever the track direction: ground at the centre and on a 2.3 m circle (8 directions) bounds
   //    the highest of the centre and the two sides, so check against the centre and both sides along the sleeper (its local x axis)
   const m = scene.getObjectByName('railway-sleepers'), M = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  // Main WebGL pictures can use a smaller matrix buffer. Every other
+  // view and the railway simulation must still see all the original rows.
+  for (const m of ['railway-sleepers', 'railway-masts'].map(name => scene.getObjectByName(name))) {
+    if (m.name === 'railway-masts') {
+      const p = m.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        assert.ok(Math.hypot(p.getX(i), p.getZ(i)) < 3.3);
+        assert.ok(p.getY(i) > -.7 && p.getY(i) < 7.9);
+      }
+    }
+    const full = m.instanceMatrix, count = m.count, gl = { isWebGLRenderer: true };
+    const cam = globalThis.__game.camera = new THREE.PerspectiveCamera(60, 1.7, .1, 2000);
+    cam.position.set(px, hAt(px, pz) + 2, pz);
+    let least = count;
+    for (let i = 0; i < 24; i++) {
+      cam.rotation.y = Math.PI * i / 12; cam.updateMatrixWorld();
+      scene.onBeforeRender(gl, scene, cam);
+      const packed = m.geometry.attributes._cull0;
+      if (packed) packed.onUploadCallback();
+      m.onBeforeRender(gl, scene, cam);
+      least = Math.min(least, m.count);
+      m.onAfterRender();
+      assert.equal(m.count, count);
+      assert.equal(m.instanceMatrix, full);
+      const other = cam.clone(); other.position.x += 100; other.updateMatrixWorld();
+      m.onBeforeRender(gl, scene, other);
+      assert.equal(m.count, count);
+      assert.equal(m.instanceMatrix, full);
+      m.onAfterRender();
+    }
+    assert.ok(least < count, 'a turn excludes distant instances of ' + m.name);
+    delete globalThis.__game.camera;
+  }
   let low = 0, worst = Infinity;
   for (let i = 0; i < m.count; i++) {
     m.getMatrixAt(i, M); M.decompose(v, q, sc); const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(q);

@@ -1,5 +1,6 @@
 // Offline only. Use the game's georeferenced road vertices and land cover;
 // the surveyed point may be in harbour water, never route directly to it.
+import { missingApproaches } from './port-approaches.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { korea, xz } from '../lib/korea-cells.mjs';
@@ -32,19 +33,24 @@ export function landing(x, z, district, locate) {
   return best;
 }
 
-export function ports() {
+export function surveyedPorts() {
   const source = readFileSync(new URL('fishing-shores.json', data), 'utf8').replaceAll('\r\n', '\n');
   const names = JSON.parse(readFileSync(new URL('fishing-port-names.json', data)));
   if (createHash('sha256').update(source).digest('hex') !== names.sha256) throw Error('Stale port labels');
   const anchors = JSON.parse(source), locate = boundaryTowns();
-  const areas = [], pins = new Map();
+  const areas = [], pins = new Map(), missed = [], existing = [];
   for (const id of ['15147449', '15148635']) {
     if (anchors[id].length !== names[id].length) throw Error('Missing labels for ' + id);
     for (const [i, [lon, lat, district]] of anchors[id].entries()) {
       if (!korea(lon, lat)) continue;
       const [name, year] = names[id][i];
-      const p = landing(...xz(lon, lat), district, locate);
-      if (!p) continue;
+      const [x, z] = xz(lon, lat);
+      const p = landing(x, z, district, locate);
+      if (!p) {
+        missed.push({ name, year, x, z, district });
+        continue;
+      }
+      existing.push({ name, ...p });
       // Different survey names can share a road vertex. Do not turn
       // an ambiguous arrival into two independently reachable places.
       const key = p.a + ',' + p.b;
@@ -52,13 +58,18 @@ export function ports() {
       else pins.set(key, { name, year, ...p });
     }
   }
+  const extra = missingApproaches(missed, existing, locate, dry, reach);
   const rows = [];
-  for (const p of pins.values()) {
+  for (const p of [...pins.values(), ...extra]) {
     if (!p) continue;
     if (!areas.includes(p.area)) areas.push(p.area);
     rows.push([p.name, p.a, p.b, areas.indexOf(p.area), p.year]);
   }
-  return { areas, rows };
+  return { catalog: { areas, rows }, extra };
+}
+
+export function ports() {
+  return surveyedPorts().catalog;
 }
 
 if (import.meta.main) {

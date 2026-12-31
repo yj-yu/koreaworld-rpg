@@ -61,7 +61,7 @@ export function decodeTransit(pack, id) {
     const first = stops[0], last = stops[stops.length - 1];
     const service = /[0-9]$/.test(number) ? number + '번' : number;
     result.push({
-      id: routeId, area, areaEn,
+      id: routeId, area, areaEn, service, numberEn,
       name: area.split(' ')[1].slice(0, -1) + ' ' + service + ' ' + first[0] + ' → ' + last[0],
       en: areaEn.split(',')[0] + ' Bus ' + numberEn + ' ' + first[1] + ' to ' + last[1],
       source: '공공데이터포털 / data.go.kr ' + datasets.join(', '),

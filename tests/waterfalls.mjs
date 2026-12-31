@@ -6,6 +6,7 @@ import { FALLS, jiktangLip } from '../public/waterfalls/falls.js';
 import { pillars } from '../public/waterfalls/ice.js';
 import { WATERFALLS } from '../public/waterfalls/list.js';
 import { baseFlow, flowOf, iceOf, rainOf, soak } from '../public/waterfalls/season.js';
+import { createFall } from '../public/waterfalls/visit.js';
 import { createWater, sheets } from '../public/waterfalls/water.js';
 
 const heroes = new Map(JSON.parse(readFileSync('public/data/world-static.json', 'utf8')).heroLandmarks.map(h => [h.id, h]));
@@ -29,11 +30,20 @@ for (const [id, lat, lon, wake] of WATERFALLS) {
 // the lip drawn here is the one of the model: its white water lies between the lip and 5 m in front of it
 assert(jiktangLip(-36) > 29 && jiktangLip(25) < 13 && Math.abs(jiktangLip(1.5) - 22.2) < 1.2);
 
-// the year: most water in July, least in January; rain fills a valley in minutes and leaves it over hours
-const days = Array.from({ length: 365 }, (_, d) => baseFlow(.7, d));
-const month = d => new Date(Date.UTC(2027, 0, 1 + d)).getUTCMonth() + 1;
-assert([7, 8].includes(month(days.indexOf(Math.max(...days)))));
-assert([12, 1].includes(month(days.indexOf(Math.min(...days)))));
+// Inland stations peak in July, the east coast in August.
+for (const [id, fall] of Object.entries(FALLS)) {
+  assert.equal(fall.rain.length, 12);
+  const days = Array.from({ length: 366 }, (_, d) => baseFlow(fall, d));
+  const month = d => new Date(Date.UTC(2028, 0, 1 + d)).getUTCMonth() + 1;
+  assert.equal(month(days.indexOf(Math.max(...days))), id === 'yongso' ? 8 : 7);
+  assert([12, 1].includes(month(days.indexOf(Math.min(...days)))));
+  assert(days.every(v => v > 0 && v <= fall.basin));
+  assert(Math.abs(days[365] - days[0]) < .002);
+}
+const share = (fall, d) => baseFlow(fall, d) / fall.basin;
+assert(share(FALLS.jiktang, 196) > share(FALLS.yongchu, 196));
+assert(share(FALLS.yongso, 258) > share(FALLS.jiktang, 258));
+
 assert.equal(rainOf('clear'), 0);
 let left = 0;
 for (let i = 0; i < 1200; i++) left = soak(left, rainOf('storm'), .5);
@@ -41,6 +51,32 @@ assert(left > .85, 'ten minutes of a storm');
 const wet = left;
 for (let i = 0; i < 1200; i++) left = soak(left, 0, .5);
 assert(left > wet * .85 && left < wet, 'still high ten minutes after it');
+
+// Rain after a storm slows drainage. Two shorter intervals agree with a long one.
+const shower = soak(1, .6, 1800);
+assert(shower > soak(1, 0, 1800) && shower < 1);
+assert(Math.abs(soak(soak(1, .6, 600), .6, 1200) - shower) < 1e-12);
+
+// A stalled frame and a series of small frames cover the same time in the valley.
+function storm(steps) {
+  const g = { weather: { mode: 'clear' }, st: { pos: { x: 0, z: 0 } } };
+  const visit = createFall({
+    THREE, scene: new THREE.Scene(), G: () => g, xz: () => [0, 0],
+    kst: () => new Date(Date.UTC(2027, 6, 15)),
+  }, FALLS.jiktang);
+  visit.step(0);
+  g.weather.mode = 'storm';
+  for (const dt of steps) visit.step(dt);
+  const { left, flow } = visit.state;
+  visit.dispose();
+  return { left, flow };
+}
+const long = storm([60]);
+assert.equal(long.left, soak(0, 1, 60));
+for (const dt of [.125, .75, 1.5]) {
+  const short = storm(Array(60 / dt).fill(dt));
+  assert(Math.abs(short.flow - long.flow) < 1e-12);
+}
 
 // the winter: solid in the Gangwon mountains in January, open water from April to November
 for (const fall of Object.values(FALLS)) {

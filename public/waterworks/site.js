@@ -3,6 +3,7 @@
 //   Two draw calls: the body with its gates (the mesh of public/industry/pool.js) and the water with the face of the notice board (water.js).
 import { createPool } from '../industry/pool.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
+import { fieldWalk, walkSites } from './field-walk.js';
 import { createAxis } from './axis.js';
 import { drawBoard, facts, fill } from './board.js';
 import { fitWork, footprint, moved } from './fit.js';
@@ -20,9 +21,26 @@ const SLICE = 2; // ms of building in one frame
 const LOOK = .5; // seconds between two looks at weather and ground
 const HEARD = 900; // metres within which the notice of a release is given
 
+// Limit the optional game import to works with a surveyed roadside target.
+const waterGames = new Set([
+  'andong', 'imha', 'hapcheon', 'miryang',
+  'unmun', 'yeongcheon', 'bohyeonsan', 'gunwi', 'buhang',
+  'yongdam', 'seomjingang', 'juam', 'sangsa', 'jangseong', 'boryeong',
+  'cheongpyeong', 'chuncheon', 'peace', 'doam', 'yeongju', 'seongdeok',
+]);
+const weirGames = new Set([
+  'gangcheon', 'yeoju', 'ipo', 'sangju', 'nakdan',
+  'chilgok', 'gangjeong', 'dalseong', 'hapchang', 'haman',
+  'sejong', 'gongju', 'seungchon', 'juksan',
+]);
+
 const files = new Map();
+let course = [];
 function figures(file) {
-  if (!files.has(file)) files.set(file, fetch(new URL(`../data/waterworks/${file}.json`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${file}.json ${r.status}`); return r.json(); }));
+  if (!files.has(file)) files.set(file, fetch(new URL(`../data/waterworks/${file}.json`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${file}.json ${r.status}`); return r.json(); }).then(data => {
+    if (file === 'dams') course = walkSites(data.works);
+    return data;
+  }));
   const got = files.get(file);
   got.catch(() => files.delete(file));
   return got;
@@ -32,7 +50,13 @@ export const open = (file, id) => ({
     const { works } = await figures(file);
     const work = works.find(w => w.id === id);
     const tide = work.type === 'barrage' ? await createTide(work.at) : null;
-    return createWork(K, work, tide);
+    let offerWater;
+    if ((file === 'dams' && waterGames.has(id)) || (file === 'weirs' && weirGames.has(id))) {
+      // A missing game should not prevent the structure itself from appearing.
+      try { ({ offerWater } = await import('../grounds/dams/water-visit.js')); }
+      catch (error) { console.warn('[water game]', error); }
+    }
+    return createWork(K, work, tide, offerWater);
   },
 });
 
@@ -48,12 +72,13 @@ export function roadAlong(streamer, axis) {
   return found.length >= 6 ? min(...found) - .15 : null;
 }
 
-export function createWork(K, work, tide = null) {
+export function createWork(K, work, tide = null, offerWater) {
   const { THREE, G, scene } = K;
   const axis = createAxis(work, K.xz);
   const seed = seedOf(work.id);
   const count = min(24, (work.gates || []).reduce((n, g) => n + g.n, 0) || (work.spill === 'free' ? 1 : 5));
   const roar = createRoar();
+  const walk = course.includes(work) ? fieldWalk(K, work, course) : null;
   const amounts = [];
   const offset = [0, 0, 0, 0, 0, 0];
   let job = null;
@@ -162,16 +187,29 @@ export function createWork(K, work, tide = null) {
       made.pool.U.uIndGlow.value = glow;
       if (lamp) { made.pool.U.uIndFill.value.copy(lamp); made.water.U.uFlowFill.value.copy(lamp).multiplyScalar(.12); }
       roar.set(release.share, far);
+      if (walk && made.sign) walk.step(boardDistance(pos));
       if (!job && moved(made.ground, made.fit, axis)) job = prepare();
     } else if (!job && ready()) job = prepare();
   }
 
-  /** what the board says next: first what happens now, then the figures one by one */
+  function boardDistance(pos) {
+    return hypot(pos.x - axis.mid[0] - made.sign.x, pos.z - axis.mid[1] - made.sign.z);
+  }
+  /** First what happens now, then the figures one by one. */
   function read() {
+    const here = walk && made?.sign && K.onFoot() && !G().st.bike && boardDistance(G().st.pos) < 3;
+    const reward = here && walk.finish();
+    if (reward) return reward;
     const all = facts(work);
     line = (line + 1) % (all.length + 1);
     const name = K.L(work.name);
-    if (line) return K.say('{name}: {fact}', { name, fact: fill(...all[line - 1], K.L) });
+    if (line) {
+      const [key, values] = all[line - 1];
+      let fact = fill(key, values, K.L);
+      if (here && key === '상시만수위 해발 {e} m') fact = walk.readFull(fact);
+      if (here && key === '홍수기 제한수위 해발 {e} m') fact = walk.readLimit(fact);
+      return K.say('{name}: {fact}', { name, fact });
+    }
     const q = discharge(made.plan.outlets, release.at, work.q);
     if (q > 1) return K.say('{name}: 지금 수문으로 초당 약 {q} m³를 내보내고 있어요 (추정)', { name, q: Math.round(q / 10) * 10 });
     const p = turbines(work, K.hour(), rain()) * (work.mw || (work.kw || 0) / 1000);
@@ -183,6 +221,7 @@ export function createWork(K, work, tide = null) {
     get made() { return made; },
     get release() { return release; },
     near(x, z, out) {
+      offerWater?.(K, work.id, x, z, out);
       if (!made || !K.onFoot()) return;
       const { sign, stamp } = made;
       const [mx, mz] = axis.mid;

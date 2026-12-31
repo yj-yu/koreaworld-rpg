@@ -1,5 +1,7 @@
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 범용 근접 스트리밍 특화 구역 로더 & 서울 4대 캠퍼스 건축 컴파일러
+import { cullToView } from '../props-ext/view-cull.js';
+
 export default function make(__lib) {
 const { THREE, GLTFLoader, mergeGeometries, heightAt, sampleTri, assetUrl, bounds, nightUniform, disposeObject3D, warmObj, loadGlbGeometries, earcut } = __lib;
 
@@ -328,7 +330,7 @@ function placeZoneModel(node, toW, sampleY, sites) {
   return { node, dispose: () => disp.forEach(d => d.dispose()) };
 }
 
-function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting, coll) {
+function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting, coll, scene) {
   let replaceForm;
   const assets = getSharedCampusAssets(), [lon0, lat0] = doc.origin;
   const ox = (lon0 - O.lon) * O.kx, oz = -(lat0 - O.lat) * O.kz, sx = 111320 * Mcs(lat0 * PI / 180) / O.kx, sz = LOCAL_KZ / O.kz;
@@ -421,6 +423,27 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting,
     if (pl && !plateSpec) plateSpec = pl;
   }
   addCampusGround(gCol, doc, toW, sampleY, !inDem);
+  function cullCampus(m) {
+    const { index, attributes: { position } } = m.geometry;
+    const n = index?.count ?? position.count;
+    if (n < 3072) return;
+    const Index = position.count > 65535 ? Uint32Array : Uint16Array;
+    const ids = index?.array; // The road indices remain in use on every turn.
+    disp.push(cullToView(scene, m, {
+      // A turn away from the campus can put all 53k road triangles
+      // behind the eye. Retire that copy after a few frames.
+      plain: true, count: () => n / 3, recheck: 3,
+      makeIndex: index ? undefined : size => new THREE.BufferAttribute(new Index(size), 1),
+      boxOf(i, box) {
+        const a = position.array, k = i * 3;
+        const u = ids ? ids[k] * 3 : k * 3, v = ids ? ids[k + 1] * 3 : u + 3, w = ids ? ids[k + 2] * 3 : v + 3;
+        for (let q = 0; q < 3; q++) {
+          box[q] = Mn(a[u + q], a[v + q], a[w + q]);
+          box[q + 3] = Mx(a[u + q], a[v + q], a[w + q]);
+        }
+      },
+    }));
+  }
   // 서울대 포장과 차선은 서울 DEM 삼각형 경계에서 잘라 두었다. 다운로드 실패 시 같은 길의 중심선으로 대체한다.
   if (doc.pavement) loadGlbGeometries(assetUrl(doc.pavement)).then(g => g.roads).catch(() => {
     if (dead) return;
@@ -432,7 +455,7 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting,
     if (dead) return g.dispose();
     const mesh = new THREE.Mesh(g, assets.groundMat);
     mesh.receiveShadow = true;
-    group.add(mesh); disp.push(g);
+    group.add(mesh); disp.push(g); cullCampus(mesh);
   });
   for (const a of doc.areas || []) if (a.autoTrees !== false && /^(water|square|grass)$/.test(a.t) && a.p.length >= 6 && treeSpots.length < 220) {
     for (let i = 0; i < a.p.length && treeSpots.length < 220; i += 6) {
@@ -450,7 +473,10 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting,
   }
   for (const [col, mat] of [[bCol, assets.bldgMat], [gCol, assets.groundMat]]) {
     const g = col.toGeo();
-    if (g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); disp.push(g); }
+    if (!g) continue;
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true; group.add(m); disp.push(g);
+    cullCampus(m);
   }
   // 가까이에서만 상세 모델을 요청한다. 전송 실패와 로딩 중에는 기존 외곽선을 유지한다.
   let updateDetail, plateParent = group;
@@ -560,7 +586,7 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
   const attachProc = e => {
     if (!e.started || !e.docCache || e.procBuilt) return;
     syncTx(e);
-    const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))), e.buildForm, e.formPending, opts.coll);
+    const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))), e.buildForm, e.formPending, opts.coll, scene);
     e.procBuilt = built; procRoot.add(built.node);
     const wet = (e.docCache.areas || []).filter(a => a.t === 'fountain');
     if (wet.length) import(new URL('./fountains.js', import.meta.url).href).then(F => {

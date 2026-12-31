@@ -661,12 +661,17 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     st.airView?.dispose();
     st.airView=null;
   }
-  let departureModel;
+  let departureModel, retryDepartureAt=0;
   const noKeys = new Set();
   function update(dt, keys, velVec) {
     // Assemble the closed flight model while its parked counterpart is visible.
-    if(coll?.airport?.inside && !departureModel)
-      departureModel=loadAircraft('airliner').catch(()=>{departureModel=null;});
+    // A fast failure must not issue one request per frame in the hall.
+    // Only speculative loads wait. Boarding can still request the jet now.
+    if(coll?.airport?.inside && !departureModel && performance.now()>=retryDepartureAt)
+      departureModel=loadAircraft('airliner').catch(()=>{
+        departureModel=null;
+        retryDepartureAt=performance.now()+5000;
+      });
     if (parked && st.mode !== 'drive') returnTaxi();
     fleetBrake.value = 0;
     updateLamps(); damage.update(dt); wear().tick(dt); marks.update(dt); bits.update(dt, st.pos);

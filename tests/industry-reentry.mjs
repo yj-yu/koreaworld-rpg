@@ -12,8 +12,8 @@ globalThis.cancelAnimationFrame = () => {};
 const scene = new THREE.Scene(), requests = new Map();
 const layer = createIndustry({
   THREE, H: () => 1, low: true,
-  json(path) {
-    const deferred = Promise.withResolvers();
+  json(path, signal) {
+    const deferred = { ...Promise.withResolvers(), signal };
     requests.set(path, deferred);
     return deferred.promise;
   }
@@ -35,12 +35,17 @@ for (const [id, x, z] of PLACES) {
   }
   const first = requests.get(path);
   assert.ok(first, id);
+  assert.ok(first.signal instanceof AbortSignal, id + ' request has a cancel signal');
+  assert.equal(first.signal.aborted, false);
   leave();
+  assert.equal(first.signal.aborted, true, id + ' first departure');
   go(x, z);
   const second = requests.get(path);
   leave();
+  assert.equal(second.signal.aborted, true, id + ' next departure');
   go(x, z);
   const current = requests.get(path);
+  assert.equal(current.signal.aborted, false, id + ' current request');
   current.resolve(data);
   await wait(0);
   const live = layer.open.get(id);
@@ -53,6 +58,17 @@ for (const [id, x, z] of PLACES) {
   assert.equal(layer.open.get(id) === live, true, id + ' stale rejection');
   leave();
 }
+
+// The shipyard and petrochemical site overlap in Ulsan. Leaving the
+// petrochemical site alone must not cancel the shipyard's active request.
+go(217100, 227300);
+const yard = requests.get('industry/ulsan-yard.json'), petro = requests.get('industry/ulsan-petro.json');
+assert.ok(yard && petro);
+go(226100, 227300);
+assert.equal(petro.signal.aborted, true);
+assert.equal(yard.signal.aborted, false);
+leave();
+assert.equal(yard.signal.aborted, true);
 
 const [id, x, z] = PLACES[0], path = 'industry/' + id + '.json';
 const clock = Date.now;
@@ -71,6 +87,7 @@ try {
   const retry = requests.get(path);
   assert.notEqual(retry, failed);
   layer.dispose();
+  assert.equal(retry.signal.aborted, true, 'dispose aborts the current retry');
   retry.resolve({ p: [] });
   await wait(0);
   go(x, z);

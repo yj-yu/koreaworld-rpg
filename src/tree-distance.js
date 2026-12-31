@@ -67,8 +67,19 @@ mat3 im=mat3(instanceMatrix);
 vec3 s2=vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2])),mid=position-vec3(corner,0.);
 vec3 eye=normalize(cameraPosition-(modelMatrix*instanceMatrix*vec4(mid,1.)).xyz);
 vec3 side=normalize(vec3(eye.z+1e-4,0.,-eye.x)),lift=cross(eye,side);
-sprayAt=mid+(side*corner.x*sqrt(s2.x)+lift*corner.y*sqrt(s2.y)-eye*1.5*length(mid.xz)*sqrt(s2.x))*im/s2;
-objectNormal=(side*sign(corner.x)*.62+lift*(sign(corner.y)*.62+.2)+eye*.7)*im;
+// Each broadleaf spray leans a different way, inside its original bounds.
+// Weight the lean towards the top to keep the base over the trunk.
+float leaf=step(.5,uv.y);
+float lean=(fract(vTone*11.7+mid.x*3.2)-.5)*.44*leaf;
+float along=corner.x*(1.-abs(lean))+abs(corner.x)*lean*(.2+.8*sign(corner.y));
+sprayAt=mid+(side*along*sqrt(s2.x)+lift*corner.y*sqrt(s2.y)-eye*1.5*length(mid.xz)*sqrt(s2.x))*im/s2;
+#ifdef USE_COLOR
+// Nearby trees share a tint. The two triangle waves avoid visible bands
+// without sampling the atlas again or adding a varying.
+vec2 grove=abs(fract(mat2(.012,.006,.007,-.014)*instanceMatrix[3].xz)-.5);
+vColor.rgb+=vColor.rgb*leaf*(grove.x+grove.y-.5)*vec3(.52,.32,-.18);
+#endif
+objectNormal=(side*(sign(corner.x)*(.62-.19*leaf)+lean)+lift*(sign(corner.y)*(.62-.13*leaf)+.2)+eye*.7)*im;
 if(vTone>.5)vMapUv.x=(floor(uv.x*2.)+.5)-uv.x;
 }
 #endif
@@ -103,7 +114,7 @@ export function sprayVertices(s, uNight) {
 // Shares and colours are estimates from photographs of early November.
 export const LEAF_F = /* glsl */ `float hue=fract(vTone*7.3);
 vec3 raw=diffuseColor.rgb/max(diffuse,vec3(.01));
-diffuseColor.rgb*=mix(vec3(.78,.84,.95),vec3(1.24,1.1,.86),hue)*(.56+.2*fract(vTone*3.7));
+diffuseColor.rgb*=mix(vec3(.74,.83,1.08),vec3(1.12,1.04,.94),hue)*(.56+.19*fract(vTone*3.7));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(diffuseColor.g*.82),.2);
 if(uAut>0.){
 vec3 fall=vTone<.34?vec3(1.9,1.02,.36):vTone<.54?vec3(1.62,1.08,.48):vTone<.74?vec3(1.75,1.2,.33):vTone<.95?vec3(1.1,1.03,.33):vec3(2.1,.62,.27);
@@ -133,14 +144,25 @@ export function crownMap(canvas, bare) {
     }
   };
   const crown = slim => {
+    // Six uneven limbs grow out of a shaded heart. Small sprays overlap
+    // along each limb instead of filling a circular outline. Keep the same
+    // random stream for the two conifers below.
     const rows = [];
+    const limbs = slim ? [1, .66, .86, .73, 1, .63] : [.84, 1, .7, .9, .66, 1];
     for (let i = 0; i < 46; i++) {
-      const a = i * 2.4, d = Math.sqrt((i + .5) / 46) * (.84 + .16 * rnd()), wide = 1 - (slim ? .2 : .1) * Math.sin(a);
-      rows.push([128 + Math.cos(a) * d * 96 * (slim ? .92 : 1) * wide, 128 + Math.sin(a) * d * 98, 17 + 13 * rnd(), d]);
+      const arm = i % limbs.length;
+      const a = arm * 1.047 + (slim ? .31 : .15) + Math.sin(i * 2.4) * .32;
+      const d = Math.sqrt((i + .5) / 46) * (.76 + .24 * rnd()) * limbs[arm];
+      const x = 128 + Math.cos(a) * d * (slim ? 81 : 105);
+      const y = 128 + Math.sin(a) * d * (slim ? 113 : 93);
+      rows.push([x, y, 18 + 13 * rnd(), d]);
     }
-    // The heart of the crown is dark, the outer clumps lie over it.
-    g.fillStyle = 'rgb(84,92,76)'; g.beginPath(); g.ellipse(128, 132, 66, 72, 0, 0, 2 * Math.PI); g.fill();
-    for (const [x, y, r, d] of rows.sort((p, q) => q[1] - p[1] + 30 * (p[3] - q[3]))) clump(x, y, r * 1.1, r * .85, 105, 3.4, 176 - (y - 128) * .36, false);
+    g.fillStyle = 'rgb(84,92,76)';
+    g.beginPath(); g.ellipse(128, 132, slim ? 46 : 58, 55, 0, 0, 2 * Math.PI); g.fill();
+    for (const [x, y, r, d] of rows.sort((p, q) => q[1] - p[1] + 30 * (p[3] - q[3]))) {
+      const light = 139 + 41 * d + (125 - y) * .29 + (r - 22) * 2.9;
+      clump(x, y, r * 1.16, r * .84, 105, 3.4, light, false);
+    }
   };
   // Bare crown: boughs fork from the stem and end in thin shoots that turn up.
   // Young oaks hold some dry leaves until spring.

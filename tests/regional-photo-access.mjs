@@ -4,6 +4,8 @@ import { PHOTO_MASKS } from '../public/journey/photo-tour-data.js';
 import { nearestScenic } from '../public/journey/scenic-core.js';
 import { REACH_M } from '../public/journey/tour-core.js';
 import { ROUTES } from '../public/journey/tour-data.js';
+import { groundAt, lcAt } from '../scripts/lib/korea-landcover.mjs';
+import { walkPhotoRows } from '../public/journey/walk-photo-data.js';
 import { checkAccess } from '../scripts/tour-access/index.mjs';
 
 // The shipped tour rows, not an intermediate list of candidates, define the
@@ -43,3 +45,25 @@ for (const site of sites) {
   farthest = Math.max(farthest, distance);
 }
 console.log(`Regional photo access: ${sites.length} sites, farthest road approach ${farthest.toFixed(1)} m`);
+
+// Trails include roadless hiking locations. All photo destinations must
+// be on dry terrain. For the two coastal approaches also verify the
+// source offset and the complete, dry gap to a mapped road.
+const coast = new Map();
+for (const code of ['jn', 'jeju']) {
+  const pack = JSON.parse(readFileSync(new URL('../public/data/walk-local/' + code + '.json', import.meta.url)));
+  for (const [ref, [id, , , , lat, lon]] of pack.rows) {
+    if (ref % 3 === 1 && ['1363603390000', '2333900490100'].includes(id)) coast.set('h' + id, [lat, lon]);
+  }
+}
+assert.equal(coast.size, 2);
+for (const [, id, name, , lat, lon] of walkPhotoRows()) {
+  const x = (lon - origin.lon) * origin.kx, z = (origin.lat - lat) * origin.kz;
+  assert.ok([lcAt(x, z), ...groundAt(x, z)].every(c => ![10, 13, 255].includes(c)), name);
+  if (!coast.has(id)) continue;
+  const [a, b] = coast.get(id);
+  assert.ok(Math.hypot((lon - b) * origin.kx, (lat - a) * origin.kz) <= 20, name);
+  assert.ok(checkAccess(lat, lon).ok, name);
+  coast.delete(id);
+}
+assert.equal(coast.size, 0);

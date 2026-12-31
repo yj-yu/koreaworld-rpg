@@ -149,6 +149,44 @@ assert.equal(beforeRail-won,54400,'the KTX fare, entry payment included');
   const poor=await ci.metroEnter(mainline,()=>true); poor.rides=[['K1',0,9]];
   assert.equal(await ci.metroExit(poor,mainline,()=>true),true,'a short wallet does not lock the rider in');
   assert.equal(won,0); won=keep+54400; }
+ // 근무 중에는 KTX 구간만 면제된다. 다른 열차 운임은 나가는 개찰구에서 받는다.
+{
+  const saved = won, duty = globalThis.__koopDuty;
+  const daejeon = { ...mainline, name: '대전' }, busan = { ...mainline, name: '부산' };
+  try {
+    globalThis.__koopDuty = { role: 'ktx' };
+    won = 0;
+    assert.equal(ci.metroQuote(daejeon).sf, 0, '근무 중인 기관사는 잔액이 없어도 입장');
+    assert.equal(await ci.metroEnter(daejeon, () => false), null);
+    const free = await ci.metroEnter(daejeon, () => true);
+    assert.equal(free.paidExtra, 0);
+    free.rides = [['K1', 4, 9]];
+    assert.equal(await ci.metroExit(free, busan, () => true), true);
+    assert.equal(won, 0);
+
+    for (const [rides, fare] of [
+      [[['S1', 5, 10]], 32800],
+      [[['M1', 11, 28]], 17800],
+      [[['K1', 4, 6], ['M1', 19, 28]], 5200],
+    ]) {
+      won = 50000;
+      const paidTrip = await ci.metroEnter(daejeon, () => true);
+      paidTrip.rides = rides;
+      assert.equal(won, 50000);
+      assert.equal(await ci.metroExit(paidTrip, busan, () => false), false);
+      assert.equal(won, 50000);
+      for (let i = 0; i < 2; i++) assert.ok(await ci.metroExit(paidTrip, busan, () => true));
+      assert.equal(50000 - won, fare, JSON.stringify(rides));
+    }
+    globalThis.__koopDuty = null;
+    assert.equal(ci.metroQuote(daejeon).sf, 2600);
+  } finally {
+    won = saved;
+    if (duty === undefined) delete globalThis.__koopDuty;
+    else globalThis.__koopDuty = duty;
+  }
+}
+
 // 10. 환승 시간은 지하철에서 내린 때부터 잰다: 40분 타고 내려 10분 뒤 버스는 환승, 31분 뒤는 제값
 globalThis.__game.hour=12;
 const longRide=async wait=>{

@@ -117,6 +117,8 @@ async function bench(serial, port) {
     report.browser = await page(`(() => {
       document.getElementById('uc-skip')?.click();
       if (window.__koopApp !== 'android' || !window.__game.mobile?.enabled) throw Error('Mobile mode missing');
+      if (!!window.__koopLite !== ${quality === 'lite'} || (window.__koopLite && !window.__koopLite.plain))
+        throw Error('Requested graphics preset did not load');
       window.createTimer = ${gpuTimer};
       window.benchOpen = ${openScene};
       window.benchMeasure = ${measure};
@@ -156,7 +158,7 @@ async function main() {
     console.log(`npm run bench:mobile -- --projects
 npm run bench:mobile -- --project ID --models
 npm run bench:mobile -- --project ID --device CODENAME/API [--smoke] [--minutes 8]
-npm run bench:mobile -- --serial SERIAL [--emulator] [--local] [--scenes gangnam,highway] [--caps 30,60,0]
+npm run bench:mobile -- --serial SERIAL [--emulator] [--local] [--scenes gangnam,highway] [--caps 30,60,0] [--quality lite|low|med|high]
 Remote reservations use Google device minutes. Check quota before starting.`);
     if (!args.help) process.exitCode = 1;
     return;
@@ -165,7 +167,7 @@ Remote reservations use Google device minutes. Check quota before starting.`);
   if (args.models && !project) throw Error('--models requires --project ID');
   if (args.models) return console.log(await remote('models'));
   if ((args.local && !args.serial) || (args['reuse-build'] && !args.local) || !args.serial && (!project || !/^[\w.-]+\/\d+$/.test(model) || args.emulator) ||
-      args.serial && (args.device || args.project) || !['low', 'med', 'high'].includes(quality) ||
+      args.serial && (args.device || args.project) || !['lite', 'low', 'med', 'high'].includes(quality) ||
       scenes.some(k => !Object.hasOwn(locations, k)) || !/^(30|60|0)(,(30|60|0))*$/.test(args.caps ?? '30') ||
       !(seconds >= 2 && seconds <= 120 && minutes >= 1 && minutes <= 30) || !Number.isInteger(rounds) || rounds < 1 || rounds > 20)
     throw Error('Invalid options. See --help');

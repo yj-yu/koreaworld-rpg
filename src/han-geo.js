@@ -28,7 +28,7 @@ export const corners = {
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
   // Cheongdam: within 1 m of the centre between the mapped carriageways (c_14_9, c_15_9). The slab ends at
   // station 4, where both carriageways run on as viaducts.
-  18: [[-20,91.5],[102.5,-2,100],[875,3]],
+  18: [[-28,97.6],[102.5,-2,100],[875,3]],
   // 광진교, c_24_5에서 c_23_4까지의 양방향 차도 중앙선.
   23: [[195,5],[453,4],[538,-1],[602,-3],[666,-2],[729,1],[870,2],[918,2],[1043,0],[1071,-1]]
 };
@@ -126,7 +126,7 @@ export function setHanBridgePacked(packed, rail) {
 function unpackProfile(a, bi) {
   const [st, w, x1, z1, ux, uz, sw0, sw1] = a, decks = [];
   for (let i = 8, k = 0; i + 6 < a.length; i += 7, k++) {
-    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? Math.round(w * 8.2) / 10 : w, t: k ? 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20].includes(bi) });
+    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? bi === 18 ? 10.8 : Math.round(w * 8.2) / 10 : w, t: k ? bi === 18 ? 3.2 : 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20, 25].includes(bi) });
   }
   // Mapo and Wonhyo. Fitted to A2 lane heights over water, with estimated
   // ramps that clear Gangbyeonbuk-ro and meet the existing approach roads.
@@ -136,7 +136,10 @@ function unpackProfile(a, bi) {
     d.exits=[[-120,-45],[-120,-45]];
     // Shared survey profile, also sampled by the 1 m approach terrain bake.
     d.sA=-120;
-    d.grade=mapoGrade.filter(([s])=>s>=d.sA);
+    // North landing: the measured stations end at 898 m. Past the ramps beside it the last 88 m come down to the surveyed street (yB) at 9%.
+    const [from]=mapoGrade.filter(([s])=>s>=1360)[0], top=mapoGrade.find(([s])=>s===from)[1];
+    const ease=t=>t<.1?t*t/.19:(t-.05)/.95;
+    d.grade=mapoGrade.filter(([s])=>s>=d.sA).map(([s,y])=>[s,s>from?top+(d.yB-top)*ease((s-from)/(d.sB-from)):y]);
     d.yA=d.grade[0][1];
   }
   if (bi===9) {
@@ -158,7 +161,7 @@ function unpackProfile(a, bi) {
     d.grade = [d.apron,[d.sA,d.yA],[21,18.94],[26,19.2],[31,19.3],[76,19.3],
       [200,19.45],[300,19.35],[330,19.08],[393,17.81],[416,d.D],[550,d.D],
       [570,17.72],[640,18.65],[670,18.8],[900,18.8],[976,19.4],[1013,19.4],
-      [1025,19.05],[1040,18.2],[d.sB,d.yB]];
+      [1025,19.05],[1040,18.35],[d.sB,d.yB]];
   }
   // Chainage windows on the negative and positive sides. The World
   // Cup Bridge has two distinct entries on the same edge.
@@ -189,13 +192,20 @@ function unpackProfile(a, bi) {
   // Cheongdam upper ramps only. The two carriageway edges cross the
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
-  // 광진교 북단 하부 강변북로 두 방향 위에 통과 높이를 확보한다.
-  // 원본 청크에서 교차 위치를 읽고 본선 종단 경사는 추정했다.
-  if (bi===23) {
-    const d=decks[0];
-    d.grade = [[d.sA,d.yA],[d.sa,d.D],[800,d.D],[980,24.5],[1025,24.5],[1057,22.25],[1061,22.25],[d.sB,d.yB]];
+  // Guri Amsa: the loop from Olympic-daero comes alongside at the south end.
+  if (bi===24) decks[0].exits=[[204,241],[]];
+  // The last entry of a surveyed bridge: deck heights and roadways from src/han-survey.js, rail openings from
+  // src/han-exits.js (scripts/build-han-bridges.mjs).
+  const { up, low, ways, gaps } = a[8 + 7 * decks.length] || {};
+  if (up) decks[0].grade = up;
+  if (low) decks[1].grade = low;
+  if (ways) {
+    // A barrier stands .75 m beside the yellow line on both sides of each gap between two roadways.
+    decks[0].roadways = ways;
+const edge = (line, by) => line.map(([s, l]) => [s, l + by]);
+    decks[0].walls = ways.slice(1).flatMap((r, i) => [edge(ways[i][i ? 'out' : 'in'], .75), edge(r.in, -.75)]);
   }
-  openRails(bi, decks[0]);
+  openRails(gaps, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }
 
@@ -313,6 +323,15 @@ export function pushBridgeWalls(p, r, y, hitOut) {
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * dir; hit.nz = b.nz * dir; hit.b = d;
+    } else if (d.walls && y >= top - .35 && y <= top + 1) {
+      for (const wall of d.walls) {
+        const off = sl - offsetAt(wall, s), side = off < 0 ? -1 : 1;
+        if (Math.abs(off) >= .14 + r) continue;
+        const dl = side * (.15 + r) - off;
+        p.x += b.nx * dl; p.z += b.nz * dl;
+        hit = hitOut; hit.nx = b.nx * side; hit.nz = b.nz * side; hit.b = d;
+        break;
+      }
     } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < (d.mapo ? mapoEdge(s,sl)+.16 : .28) + r) {
       const dl = (d.mapo ? mapoEdge(s,sl)+.17 : .29) + r - lat;
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;

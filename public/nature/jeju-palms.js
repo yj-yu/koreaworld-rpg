@@ -2,6 +2,7 @@
 //   no shadow, at most 80 palms of about 250 triangles, only while the player is within 1 km of one of the places.
 // They stand along the game's own roads (class 3 and wider); regional-trees.js keeps the usual street trees out of the same places.
 //   ESTIMATED: which stretch has palms today, spacing of 14 m, heights of 8 to 13 m.
+import { cullToView } from '../props-ext/view-cull.js';
 import { hash } from './kit.js';
 import { PALMS, palmy } from './jeju-places.js';
 const { hypot, sin, cos, PI, min, max, floor } = Math, MAXN = 80, STEP = 14, REACH = 420;
@@ -24,6 +25,7 @@ export function shape() {
 export function along(w, out = []) { const o = w.w / 2 + 1.35; let left = STEP / 2; for (let i = 1; i < w.pts.length; i++) { const a = w.pts[i - 1], b = w.pts[i], l = hypot(b[0] - a[0], b[1] - a[1]); if (l < .01) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; for (; left < l; left += STEP) for (const e of [-1, 1]) out.push([a[0] + ux * left - uz * e * o, a[1] + uz * left + ux * e * o]); left -= l; } return out; }
 export function createPalms(env, scene) {
   const { THREE } = env, U = { uPlmT: { value: 0 }, uPlmFill: { value: new THREE.Color(0) } }; let mesh = null, lx = 1e9, lz = 1e9, seen = 0, wait = 0;
+  let view;
   function build() {
     const s = shape(), g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', s.P, 3], ['normal', s.N, 3], ['color', s.C, 3], ['aPalm', s.A, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(s.I);
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -36,12 +38,30 @@ export function createPalms(env, scene) {
     };
     m.customProgramCacheKey = () => 'jeju-palms-1';
     mesh = new THREE.InstancedMesh(g, m, MAXN); mesh.name = 'jeju-palms'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.count = 0; mesh.onBeforeRender = () => { U.uPlmT.value = performance.now() / 1000 % 3600; };
+    // Bound the whole sway cycle. The crown keeps its height in metres,
+    // while its horizontal reach scales with the trunk and the gust.
+    let reach = 0, above = 0;
+    for (let i = 0; i < s.A.length; i++) {
+      reach = max(reach, hypot(s.P[3 * i], s.P[3 * i + 2]));
+      if (s.A[i]) above = max(above, s.P[3 * i + 1]);
+    }
+    const radius = 1.25 * (1.05 * reach + .11) + .05;
+    const rows = mesh.instanceMatrix.array;
+    view = cullToView(scene, mesh, {
+      count: () => mesh.count, few: 8, recheck: 4,
+      boxOf(i, b) {
+        const j = i * 16, x = rows[j + 12], y = rows[j + 13], z = rows[j + 14];
+        b[0] = x - radius; b[1] = y - .05; b[2] = z - radius;
+        b[3] = x + radius; b[4] = y + rows[j + 5] + above + .05; b[5] = z + radius;
+      },
+    });
   }
   function fill(px, pz) {
     const st = globalThis.__game.streamer, L = []; for (const w of st.roadWaysAround(px, pz, REACH)) if (w.c <= 3 && !w.bridge && w.pts.length > 1) for (const [x, z] of along(w)) { const d = hypot(x - px, z - pz); if (d < REACH && palmy(x, z)) L.push([d, x, z]); }
     L.sort((a, b) => a[0] - b[0]); const A = mesh.instanceMatrix.array; let n = 0; const G = new Set(), col = st.collider, at = { x: 0, z: 0 };
     for (const [, x, z] of L) { if (n >= MAXN) break; const k = floor(x / 9) + ',' + floor(z / 9); at.x = x; at.z = z; if (G.has(k) || env.cover(x, z) === 3 || col.kindAt(x, z) === 1 || col.hits(at, .5) || env.road(x, z, .5)) continue; // on the pavement, so env.free() would say no
       const y = env.H(x, z); if (!Number.isFinite(y)) continue; G.add(k); const q = j => hash(floor(x * 4), floor(z * 4), j), t = q(1) * 2 * PI, s = .95 + .3 * q(2), h = 8 + 5 * q(3) ** 1.3, o = n++ * 16; A.fill(0, o, o + 16); A[o] = cos(t) * s; A[o + 2] = -sin(t) * s; A[o + 5] = h; A[o + 8] = sin(t) * s; A[o + 10] = cos(t) * s; A[o + 12] = x; A[o + 13] = y - .1; A[o + 14] = z; A[o + 15] = 1; }
+    view.changed();
     mesh.count = n; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, max(16, n * 16)); mesh.instanceMatrix.needsUpdate = true; return n;
   }
   return {
@@ -52,6 +72,6 @@ export function createPalms(env, scene) {
       if (hypot(px - lx, pz - lz) < 45 && --wait > 0 || !ready({ x: px, z: pz, r: 60 })) return; // roads further out arrive later: look again now and then
       if (!mesh) build(); lx = px; lz = pz; seen = fill(px, pz); wait = seen ? 24 : 4; scene.add(mesh);
     },
-    dispose() { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } },
+    dispose() { if (mesh) { view.dispose(); mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } },
   };
 }

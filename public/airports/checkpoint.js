@@ -93,13 +93,16 @@ export function checkpoint(stand,{b,trim,panes,light,security}) {
   }
 
   const mesh=security.finish(),g=mesh.geometry,attr=g.attributes.position;
-  // The belt and scanner doors translate horizontally. Keep just X/Z
-  // at rest so reversing a crossing does not accumulate rounding errors.
-  const rest=new Float32Array(attr.count*2),{u,v}=stand.t;
-  for(let i=0,j=0;i<attr.array.length;i+=3){
-    rest[j++]=attr.array[i];
-    rest[j++]=attr.array[i+2];
+  // Every moving box is above the floor. render.box emits its four top
+  // corners, the reversed bottom and four upright sides. All six copies
+  // of each X/Z pair move together, including when a scan is reversed.
+  const verticesPerBox=6*4,boxStride=verticesPerBox*3,restStride=4*2;
+  const xyz=attr.array,rest=new Float32Array(attr.count/verticesPerBox*restStride),{u,v}=stand.t;
+  for(let box=0,j=0;box<xyz.length;box+=boxStride)for(let i=box;i<box+12;i+=3) {
+    rest[j++]=xyz[i];
+    rest[j++]=xyz[i+2];
   }
+  const upload={start:0,count:0};
   stand.security=mesh;
   g.computeBoundingSphere();
   g.boundingSphere.radius+=5;
@@ -115,19 +118,35 @@ export function checkpoint(stand,{b,trim,panes,light,security}) {
     previousReturn=arrival;
     last=progress;
     const door=smooth(unit((seconds-.86)/(scanSeconds-.86))),belt=smooth(progress);
-    let changed=false;
+    let start=xyz.length,stop=0;
     for(const part of parts) {
       const {first,end,dx,dz}=part;
       const offset=dx?door:arrival&&part===claimTray?0:belt;
       if(offset===part.offset)continue;
       part.offset=offset;
-      changed=true;
+      start=Math.min(start,first*3);
+      stop=end*3;
       const along=dx*offset,across=dz*offset;
-      for(let i=first*3,j=first*2;i<end*3;i+=3,j+=2){
-        attr.array[i]=rest[j]+along*u-across*v;
-        attr.array[i+2]=rest[j+1]+along*v+across*u;
+      const x=along*u-across*v,z=along*v+across*u;
+      for(let box=first*3,j=first/verticesPerBox*restStride;box<stop;box+=boxStride) {
+        for(let k=0;k<4;k++) {
+          // Each corner joins the outside pair of this face to the middle pair of the preceding face.
+          const top=box+3*k,bottom=box+21-3*k;
+          const side=box+24+12*k,prev=box+24+12*((k+3)%4);
+          xyz[top]=xyz[bottom]=xyz[side]=xyz[side+9]=xyz[prev+3]=xyz[prev+6]=rest[j++]+x;
+          xyz[top+2]=xyz[bottom+2]=xyz[side+2]=xyz[side+11]=xyz[prev+5]=xyz[prev+8]=rest[j++]+z;
+        }
       }
     }
-    if(changed)attr.needsUpdate=true;
+    if(!stop)return;
+    // Three clears ranges after uploading. If the mesh was culled,
+    // include any still-pending changes in the same buffer transfer.
+    if(attr.updateRanges.length) {
+      start=Math.min(start,upload.start);
+      stop=Math.max(stop,upload.start+upload.count);
+    } else attr.updateRanges.push(upload);
+    upload.start=start;
+    upload.count=stop-start;
+    attr.needsUpdate=true;
   };
 }

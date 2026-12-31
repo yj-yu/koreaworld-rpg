@@ -8,7 +8,7 @@ import { growTree, readTrees, LEVELS, BARE } from '../public/props-ext/tree-grow
 import { createStreetTrees, sprayCell } from '../public/props-ext/street-trees.js';
 import { fillClear, leafTone, paintLeaves } from '../public/props-ext/street-tree-work.js';
 import { parseStreetTrees } from '../src/street-trees.js';
-import { markCherry } from '../src/tree-wind.js';
+import { markCherry, SWAY_K, SWAY_MAX_MS } from '../src/tree-wind.js';
 import { CHERRY_SHARE } from '../src/season.js';
 import { lampPatch } from '../scripts/patches/tree-lamps.mjs';
 
@@ -203,6 +203,20 @@ assert.ok(!close.geometry.attributes.aNear);
   close.onBeforeShadow(); far.onBeforeShadow(); assert.deepEqual([close.count, far.count], [3, 2]); close.onAfterShadow(); far.onAfterShadow(); assert.deepEqual([close.count, far.count], [2, 0]);
   assert.deepEqual(held(), both, 'no tree lost or doubled');
   scene.onBeforeRender(null, null, new THREE.PerspectiveCamera()); assert.deepEqual([close.count, far.count], [3, 2]);
+  // At 15 m, the tree at x=30 is inside the old 9.65 m sphere test but its
+  // branches lie beyond the side plane. It must still be in the shadow list.
+  for (const { geometry } of [close, far]) {
+    const { x, y, z } = geometry.userData.treeBox, p = geometry.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) {
+      const sway = SWAY_K * SWAY_MAX_MS ** 2 * Math.max(0, p[i + 1] - .3) ** 2;
+      assert.ok(Math.abs(p[i]) + sway <= x && Math.abs(p[i + 1] - .5) <= y && Math.abs(p[i + 2]) + 1.05 * sway <= z);
+    }
+  }
+  camera.lookAt(16, 1.7, 1.5); camera.updateMatrixWorld(); render();
+  assert.equal(close.count, 0);
+  close.onBeforeShadow(); assert.equal(close.count, 3); close.onAfterShadow();
+  assert.equal(close.count, 0);
+  look(-60, 0);
   // WebGPU draws the shadows before the picture and asks no mesh for a shadow count: whole lists between pictures, the trees in view within one.
   const gpu = { drawsLists: true }, counts = () => [close.count, far.count], picture = () => { scene.onBeforeRender(gpu, null, camera); const n = counts(); scene.onAfterRender(gpu, null, camera); return n; };
   assert.deepEqual([picture(), counts()], [[2, 0], [3, 2]], 'every tree casts');

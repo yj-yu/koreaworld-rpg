@@ -16,12 +16,22 @@ export function dock(S, [L, W, gate], lod) {
   S.mark(1);
   for (let i = 0, n = lod > 1 ? 30 : 12; i < n; i++) S.box(0, y, -b + ((i + 0.5) * L) / n, W * 0.12, 0.5, (L / n) * 0.5, C.old);
   S.mark();
+  // Mark the caisson edge on the dock side, whichever way the dock faces.
+  const z = gate * (b - 0.04);
+  for (let i = 0, n = Math.ceil(W / 6); i < n; i++) {
+    const x = -a + ((i + 0.5) * W) / n,
+      dx = (gate * W * 0.26) / n;
+    S.quad([x + dx, 0.3, z], [x - dx, 0.3, z], [x - dx + 1, 2.1, z], [x + dx + 1, 2.1, z], C.yellow);
+  }
   if (lod > 1)
     for (const s of [-1, 1]) {
       const x = s * (a + t * 0.5),
-        n = min(60, L / 9);
+        n = min(60, Math.ceil(L / 9));
       S.box(x, 1.9, 0, 0.07, 0.07, L, C.yellow, { bottom: true });
-      for (let i = 0; i <= n; i++) S.box(x, 0.9, -b + (i * L) / n, 0.07, 1.05, 0.07, C.yellow);
+      for (let i = 0; i <= n; i++) {
+        const u = -b + (i * L) / n;
+        beam(S, [x, 0.9, u], [x, 1.93, u], 0.07, C.yellow);
+      }
     }
   return lights(
     S,
@@ -54,8 +64,20 @@ export function piece(S, kind, l, w, h, y, lod, col = C.primer) {
   S.box(0, y, 0, w, h, l, col, { bottom: true });
   if (lod)
     for (const s of [-1, 1])
-      for (let i = 0, n = lod > 1 ? 8 : 4; i < n; i++)
-        S.box(-w / 2 + ((i + 0.5) * w) / n, y + h * 0.2, (s * l) / 2, (w / n) * 0.55, h * 0.6, 0.12, C.black, { bottom: true });
+      for (let i = 0, n = lod > 1 ? 8 : 4; i < n; i++) {
+        // Painted recesses suggest the lightening holes in the transverse frame.
+        const x = -w / 2 + ((i + 0.5) * w) / n,
+          a = (s * w * 0.3) / n,
+          z = s * (l / 2 + 0.04),
+          lo = y + h * 0.2,
+          hi = y + h * 0.8;
+        S.quad([x - a, lo, z], [x + a, lo, z], [x + a, hi, z], [x - a, hi, z], C.black);
+        if (lod > 1) {
+          const lip = z + s * 0.15;
+          S.quad([x - a, hi, z], [x - a, hi, lip], [x + a, hi, lip], [x + a, hi, z], C.steel);
+          S.quad([x - a, lo, z], [x - a, lo, lip], [x + a, lo, lip], [x + a, lo, z], C.rust);
+        }
+      }
   return S;
 }
 export function block(S, [kind, l, w, h], lod) {

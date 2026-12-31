@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {NodeIO} from '@gltf-transform/core';
+import {KHRMeshQuantization} from '@gltf-transform/extensions';
 import {validateBytes} from 'gltf-validator';
 import {PNG} from 'pngjs';
 import {inspectGlb} from '../public/contribute/asset-checks.mjs';
@@ -11,7 +12,7 @@ const read=k=>JSON.parse(readFileSync('public/'+k+'.json'));
 const world=read('data/world-static'),catalog=read('data/landmarks-meta');
 const {origin}=read('chunks/manifest');
 const X=lon=>(lon-origin.lon)*origin.kx,Z=lat=>(origin.lat-lat)*origin.kz;
-const sites=[['ab',8010,40112,52.52,[249,224]],['cd',7981,40335,53.31,[203,247]]];
+const sites=[['ab',8010,40112,60.04,[249,224]],['cd',7981,40335,58.79,[203,247]]];
 for(const [key,x,z,dem,heights] of sites){
   const top=Math.max(...heights);
   const id='dongtan-metapolis-'+key;
@@ -19,10 +20,21 @@ for(const [key,x,z,dem,heights] of sites){
   assert.equal(heroes.length,1);
   const [hero]=heroes,asset=catalog.meta.find(m=>m.id===id);
   assert.equal(hero.h,top);
+  // Both plots retain their 124 m correction even under the long skybridge.
+  assert.equal(hero.exclusionRadius,124);
+  assert.equal(asset.r,key==='ab'?176:124);
   assert.ok(read('i18n/en')[hero.name].includes('Metapolis'));
   assert.ok(Math.hypot(X(hero.lon)-x,Z(hero.lat)-z)<.01);
   assert.equal(world.landmarkDemY[id],dem);
-  assert.deepEqual(asset.coll.map(c=>c.h),[20,...heights]);
+  const plaza=key==='ab';
+  assert.deepEqual(asset.coll.map(c=>c.h),[20,...heights,...(plaza?[16.68,1.09,28.94]:[])]);
+  assert.deepEqual(asset.groundOffset,plaza?[17,88]:[34,-53]);
+  if(plaza){
+    const bridge=asset.coll[3];
+    assert.equal(bridge.low,9.28);
+    for(const [u,v] of bridge.pts)assert.ok(Math.hypot(u,v)<asset.r);
+    assert.ok(Math.abs(Math.hypot(...bridge.pts[1].map((u,i)=>u-bridge.pts[0][i]))-82.2)<.1);
+  }
   const footprint=heroLandmarkExclusion(hero,X,Z);
   for(const [other,u,v] of sites)assert.equal(inHeroLandmarkExclusion(footprint,u,v),other===key,id);
   assert.equal(hero.exclusionPoly.length,asset.coll[0].pts.length);
@@ -50,7 +62,7 @@ for(const [key,x,z,dem,heights] of sites){
   assert.ok(Math.abs(model.max[1]-top)<.05&&model.min[1]<-7);
   const {issues}=await validateBytes(bytes);
   assert.equal(issues.numErrors+issues.numWarnings,0);
-  const root=(await new NodeIO().readBinary(bytes)).getRoot();
+  const root=(await new NodeIO().registerExtensions([KHRMeshQuantization]).readBinary(bytes)).getRoot();
   const lights=root.listMaterials().find(m=>m.getBaseColorTexture()).getEmissiveTexture();
   assert.equal(root.listMaterials().filter(m=>m.getEmissiveTexture()===lights).length,2);
   const {data,width}=PNG.sync.read(Buffer.from(lights.getImage()));

@@ -67,7 +67,14 @@ try {
       fill('#f00'); const p = M.sendInStrips(t, { renderer: other, px: 256 * 16 }); await new Promise(r => requestAnimationFrame(r));
       fill('#0f0'); t.needsUpdate = true; const sent = await p, green = look(t); fill('#00f'); t.needsUpdate = true; const blue = look(t), fixed = list.length;
       const u = new G.CanvasTexture(cv); look(u); // sent whole from the start: noted for packing
-      res.listed = [sent, green, blue, fixed, list.length, card.getError()]; delete globalThis.__koopTexUp; other.dispose(); }
+      res.listed = [sent, green, blue, fixed, list.length, card.getError()];
+      // A mutable allocation may now hold compressed blocks. The band
+      // path must leave the new picture pending for a full definition.
+      fill('#f00'); u.needsUpdate = true;
+      const partial = await M.sendInStrips(u, { renderer: other });
+      const pending = !M.onCard(other, u);
+      res.mutable = [partial, pending, look(u), list.length, card.getError()];
+      delete globalThis.__koopTexUp; other.dispose(); }
     res.already = await M.sendInStrips((() => { const t = new T.CanvasTexture(canvas(32, 32)); renderer.initTexture(t); return t; })(), { renderer });
     return res;
   });
@@ -76,6 +83,7 @@ try {
   assert.deepEqual(out, {
     flipped: { ...band, rows: 5 }, plain: { ...band, rows: 3 }, srgb: { ...band, rows: 6 }, linear: { ...band, rows: 2 },
     redrawn: [false, true], disposed: [false, 0], shared: [[true, true], 8, 1], listed: [false, [0, 255, 0, 255], [0, 0, 255, 255], 0, 1, 0], already: true,
+    mutable: [false, true, [255, 0, 0, 255], 2, 0],
   });
   console.log('strip upload ok');
 } finally { await browser.close(); server.close(); }

@@ -16,21 +16,18 @@ Blender 4.3.2, two fixed views per building. Both ground skirts and roof heights
 
 | 장소 / Site | 삼각형 / Triangles | 바이트 / Bytes | 그리기 / Draws |
 | --- | ---: | ---: | ---: |
-| 여수 / Yeosu | 7,180 → 13,168 | 215,520 → 375,788 | 4 |
+| 여수 / Yeosu | 7,180 → 13,168 → 11,928 | 215,520 → 375,788 → 338,560 | 4 |
 | 울산 / Ulsan | 3,228 → 4,352 | 107,888 → 136,628 | 3 |
+
+여수의 마지막 수치는 건물 안쪽에 가려지는 면을 제거한 결과다. 지붕 가장자리와 차양 아래를 비스듬히 볼 때 드러나는 면을 검사하고, 얇은 계단 난간 살은 양쪽 삼각형을 모두 남긴다.
+
+The last Yeosu figures exclude buried faces. The visibility check samples the roof edges and shallow views under the awning, and keeps both triangles of each stair picket.
 
 ## 재생성 / Rebuild
 
 ```sh
 node scripts/gen-ulsan-details.mjs ulsan-bridge-observatory
-blender -b -t 4 --factory-startup --python-exit-code 1 -P scripts/blender/gen_hero_yeosu_sky_tower.py > bake.log
-node --input-type=module <<'JS'
-import {NodeIO} from '@gltf-transform/core';
-import {KHRMeshQuantization} from '@gltf-transform/extensions';
-import {quantize,weld} from '@gltf-transform/functions';
-const io=new NodeIO().registerExtensions([KHRMeshQuantization]), f='public/models/heroes/yeosu-sky-tower.glb',doc=await io.read(f)
-await doc.transform(weld(),quantize({quantizePosition:15,quantizeNormal:8}));await io.write(f,doc)
-JS
-node scripts/watermark-assets.mjs --register public/models/heroes/yeosu-sky-tower.glb public/models/heroes/ulsan-bridge-observatory.glb
+node scripts/watermark-assets.mjs --register public/models/heroes/ulsan-bridge-observatory.glb
+node scripts/regional-landmarks/build-modern.mjs yeosu-sky-tower
 node tests/coastal-lookouts.mjs
 ```

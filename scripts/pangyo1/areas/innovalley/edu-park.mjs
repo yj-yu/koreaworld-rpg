@@ -27,7 +27,7 @@ function slabBlock(a, ring, G, floors, parts, notches, pale) {
   // Garden and timber roofs as in aerial photographs, a pale strip of lift houses in the middle.
   const post = offset(ring, -3.2); post.forEach((p, i) => { const q = post[(i + 1) % post.length], n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 22)); columns(a, Array.from({ length: n }, (_, k) => along(p, q, k / n)), G - 2, G + FOOT, .45, 0xc9cbc9); });
   for (const p of parts) a.mass(p, G + FOOT, top + 1.1, 0xa3b7c1, { open: true });
-  for (const p of parts) { const [s, t, u, v] = p, m = (i, j) => [s, t, u, v].reduce((c, q, k) => { const w = [(1 - i) * (1 - j), (1 - i) * j, i * j, i * (1 - j)][k]; return [c[0] + q[0] * w, c[1] + q[1] * w]; }, [0, 0]), box = [m(.3, .32), m(.3, .68), m(.72, .68), m(.72, .32)]; a.walls(box, e => e.quad(a.b, 0, e.len, a.up(top), a.up(top + 2.6), 0, 0xbfc2bd)); a.slab(box, top + 2.6, 0xd2d2c8); }
+  for (const p of parts) { const [s, t, u, v] = p, m = (i, j) => [s, t, u, v].reduce((c, q, k) => { const w = [(1 - i) * (1 - j), (1 - i) * j, i * j, i * (1 - j)][k]; return [c[0] + q[0] * w, c[1] + q[1] * w]; }, [0, 0]), box = [m(.3, .32), m(.3, .68), m(.72, .68), m(.72, .32)]; a.walls(box, e => e.quad(a.b, 0, e.len, a.up(top), a.up(top + 2.6), 0, 0xbfc2bd)); a.slab(box, top + 2.6, 0xd2d2c8); a.cap(box, top, top + 2.6); }
   return top + 1.1 - a.groundSpan(ring)[1];
 }
 /** Brown podium: glass on the street, two storeys of tall windows, a timber deck with planters. */
@@ -56,6 +56,7 @@ export const mando = { lot: offset([[10800.8, 17925.2], [10783.8, 17943.9], [107
   const G = 47.4;
   podium(a, north, G, [[[10800.8, 17925.2], [10783.8, 17943.9], [10815.8, 17973.3], [10831, 17952.6]], [[10831, 17952.6], [10815.8, 17973.3], [10846.7, 17990.6], [10859.3, 17968.4]], [[10773.9, 17959.6], [10759.3, 17980], [10820.7, 18024.3], [10835.3, 18003.6]], [[10801, 17959.6], [10791.9, 17972.5], [10825.6, 17996.7], [10834.7, 17983.8]]], [], { wall: 0xd58a45, joint: 0xb06f34, bay: 5.6, edgeHex: 0xd9d6cd });
   const hall = [[10801, 17959.6], [10791.9, 17972.5], [10825.6, 17996.7], [10834.7, 17983.8], [10815.8, 17973.3]]; // roof light of the hall
+  a.cap(hall, G + POD, G + POD + 1.6);
   a.walls(hall, e => { e.quad(a.b, 0, e.len, a.up(G + POD), a.up(G + POD) + 1.6, 0, 0x6d8894, GLASS); }); a.slab(hall, G + POD + 1.6, 0x93a7ae); for (let i = 1; i < 9; i++) { const e = edge(a.at(along(hall[1], hall[2], i / 9)), a.at(along(hall[0], [10832, 17982], i / 9))); a.b.pushQuad(0, e.p(0, a.up(G + POD) + 1.64, -.12), e.p(0, a.up(G + POD) + 1.64, .12), e.p(e.len, a.up(G + POD) + 1.64, .12), e.p(e.len, a.up(G + POD) + 1.64, -.12), 0xd4d9da, [0, 1, 0]); }
   slabBlock(a, [[10800.8, 17925.2], [10783.8, 17943.9], [10815.8, 17973.3], [10854.8, 17995.1], [10867.5, 17973], [10831, 17952.6]], G, 7, [quads.t1a, quads.t1b], {}, true);
   return { h: slabBlock(a, quads.t2, G, 7, [quads.t2], {}, true) };

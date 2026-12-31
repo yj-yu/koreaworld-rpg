@@ -27,7 +27,7 @@ function tablet(m,x,z,w,y,t,patch,rim=stone) {
   plane(m,x,z+.195,w,y,t,0xffffff,patch);
 }
 function pictures(m,x,z,w,y,t) {
-  // Only the platform fronts documented in 2016 and 2018 have paired panels.
+  // The platform fronts at Jongju and Unjon and the square at Chongjin.
   tablet(m,x,z,w,y,t,paired,cream);
   if(!m.near)return;
   for(const s of sides) {
@@ -300,9 +300,9 @@ export function jongjuStation(m) {
 }
 
 // Chongjin. The outer piers and the splayed shoulders stand proud of the
-// clock recess. No replacement portrait is inferred from the older photograph.
+// clock recess. The 2014 street view shows two rows of wing windows.
 function chongjinWing(m,s) {
-  const sand=0xd5d1bf,moss=0x90a79d;
+  const sand=0xc3c2bc,moss=0x908a82;
   const a=6.08,w=24.32,d=16.72,x=s*(a+w/2),step=w/8;
   m.box(x,0,w,d,-1.53,8.021,sand);
   m.rect(x,0,w+.368,d+.581,10.173);
@@ -317,13 +317,25 @@ function chongjinWing(m,s) {
     // Painted band between two narrow coping courses. The inscriptions
     // are intentionally omitted. Their wording and date are uncertain.
     if(v>0)billboard(m,mid,.066,w-.981,8.712,1.014,0xe6e4d9);
+    else {
+      // The platform side has warm render, contrasting white bands
+      // and a darker base course below the ground floor windows.
+      plane(m,mid,.014,w,1.199,8.18,0xdb9177);
+      plane(m,mid,.049,w,3.612,3.944,cream);
+      plane(m,mid,.031,w,3.944,4.09,0xab6a5a);
+      for(const d of sides)m.box(mid+d*(w/2-.173),.088,.28,.257,1.167,8.22,cream);
+    }
     for(let i=0;i<8;i++) {
       const u=h*(a+(i+.5)*step);
       if(v===1) {
-        sash(m,u,0,1.267,1.453,5.997,0xbdbfb3,i===1||i===6,true);
-        if(m.near){
-          plane(m,u,.188,.074,1.467,7.479,shade);
-          m.box(u,.067,1.925,.197,7.562,7.759,0xcecbbf);
+        // The October 2014 view shows a solid spandrel across
+        // each bay. The glazed openings do not run floor to floor.
+        for(const y of [1.304,5.234]){
+          sash(m,u,0,1.418,y,2.156,0xc5c6c1,i===1||i===6,true);
+          if(m.near){
+            m.box(u,.121,1.833,.269,y-.132,y-.017,cream);
+            m.box(u,.081,1.862,.17,y+2.193,y+2.321,0xd3d2c8);
+          }
         }
       }else {
         if(i%4===1)hinged(m,u,0,1.958,.295,2.829);
@@ -336,7 +348,7 @@ function chongjinWing(m,s) {
         m.box(line,.098,.206,.263,1.11,7.808,0xc7c5b6);
         m.box(line,.122,.39,.34,7.566,7.859,plaster);
       }
-      m.box(u,.133,2.952,.217,.34,1.09,i%2?0x91aba2:0x879f96);
+      m.box(u,.133,2.952,.217,.34,1.09,v>0?0xaaa9a1:i%2?0x83776f:0x8b7d75);
       m.box(u,.117,3.012,.29,1.117,1.224,cornice);
     }
     if(m.near)for(const u of [mid-w/2+.177,mid+w/2-.177]) {
@@ -404,9 +416,9 @@ function chongjinDoor(m,front) {
       plane(m,s*4.571,.545,2.834,13.511+j*.666,13.563+j*.666,stone);
   }
   if(front) {
-    // Preserve the depth and shadow of the frame, leaving the inset plain.
-    m.box(0,.51,3.086,.403,13.724,17.446,0xb5b4a7);
-    plane(m,0,.741,2.771,13.899,17.262,0xdad6c6);
+    // The paired panel faces the square above the clock. The opposite
+    // face is outside this photograph.
+    pictures(m,0,.643,4.047,13.958,16.526);
   }
 }
 function chongjinCanopy(m) {

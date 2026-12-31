@@ -49,6 +49,7 @@ export function createSeaFarms(env, scene, sea) {
   let lx = 1e9;
   let lz = 1e9;
   let looks = 0;
+  let settled = false; // all cells in the last completed scan had their map and terrain
   let sure = true; // false once a block was judged without its ground
 
   // Both the daily boat draw and the growing season refer to the same
@@ -73,6 +74,7 @@ export function createSeaFarms(env, scene, sea) {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     job = null;
+    settled = false;
     blocks.clear();
     visible.clear();
     object?.removeFromParent();
@@ -155,11 +157,15 @@ export function createSeaFarms(env, scene, sea) {
     near.sort((a, b) => a.d - b.d);
     const wanted = new Set(near.map(b => b.key));
     for (const k of blocks.keys()) if (!wanted.has(k)) blocks.delete(k);
+    let complete = true;
     for (const b of near) {
       if (blocks.has(b.key) && blocks.get(b.key).sure !== false) continue;
       const pieces = lay(b.i, b.j);
       if (pieces) blocks.set(b.key, pieces);
-      if (!pieces || pieces.sure === false) looks = min(looks, 4); // look again soon
+      if (!pieces || pieces.sure === false) {
+        complete = false;
+        looks = min(looks, 4); // look again soon
+      }
       yield;
     }
     const show = [], next = new Map();
@@ -175,6 +181,7 @@ export function createSeaFarms(env, scene, sea) {
     yield;
     fill(show, round(px), round(pz));
     visible = next;
+    settled = complete;
     stats.farm = visible.values().next().value?.[2] || '';
   }
 
@@ -248,6 +255,20 @@ export function createSeaFarms(env, scene, sea) {
       if ((job || object?.parent) && moved > SEEN) leave();
       if (job || (looks-- > 0 && moved < 90)) return;
       looks = 20;
+      // A completed scan never lays its blocks again while we stay here.
+      // Keep its instance buffers and the matching boat snapshot. The
+      // height can still change independently as water tiles arrive.
+      if (settled && px === lx && pz === lz) {
+        const first = visible.values().next().value?.[3][0];
+        if (first) {
+          const y = max(0, env.H(first.x, first.z));
+          if (y !== object.position.y) {
+            object.position.y = y;
+            object.updateMatrixWorld();
+          }
+        }
+        return;
+      }
       lx = px;
       lz = pz;
       job = update(px, pz);

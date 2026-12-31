@@ -25,6 +25,16 @@ What the sources say (looked at 2026-12, nothing copied or embedded):
 Estimates: storey heights, facades (docks, curtain wall, fins of the parking floors),
 where the doors are, and all night lights. No exterior photograph could be opened.
 
+  - Road view of the south lane (Kakao, 24 June 2026, only looked at): the lower storeys of the
+    south side. East of x = 36 grey panels, a strip of high windows, a band of louvres, smooth
+    panels and glass, with the gates South 1, 2 and 3. West of it an open loading deck ten metres
+    deep behind white columns A02 to A15, bays 01 to 36, a white beam with the bay numbers, and
+    the auction hall behind it without doors. West of x = -31 these two storeys reach the lane
+    too, with a deck on their roof. East of the tower a low annex with cars on its roof.
+
+Openings: the gates and the bays are holes. The halls behind them are built by
+public/markets/noryangjin.js while somebody is near.
+
 Ground: y = 0 is the terrain at the centre. The game terrain is 1.7 m higher at the middle of
 the south wall and falls by up to 6.8 m along the north wall, so the skirt reaches y = -8.5
 and the lower storey shows on the north side.
@@ -43,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hero_output import export_hero  # noqa: E402
 
 DECK = 24.0                                     # roof garden level
-F1, F2, F3 = 1.7, 8.2, 14.0                     # trading floor, restaurants, parking
+F1, F2, F3 = 1.4, 8.2, 14.0                     # trading floor, restaurants, parking
 FLOOR, SKIRT = 3.6, -8.5
 METAL, METAL_DK, METAL_LT = 0xa8b0b5, 0x7f888e, 0xc6ccce
 FRAME, DARK, INK = 0x7d868c, 0x20282d, 0x151b1f
@@ -189,8 +199,15 @@ def flat(m, x0, x1, z0, z1, y, col, shade=1.0):
 
 
 # Doors at street level: wall, from, to, sill, main entrance or not
-DOORS = [('S', 74, 98, 1.55, True), ('S', 142, 152, .3, False), ('E', 8, 30, .05, True), ('SW', 28, 40, .15, False),
-         ('S', 14, 24, 1.55, False)]
+DOORS = [('SW', 24, 36, .15, False)]
+XP, XH, XE = -97.0, 36.0, 140.3           # west end of the podium, docks to panels, east end of the tower
+GATES = (49.0, 80.0, 101.0)             # South 1, 2 and 3
+GW, GH = 1.9, 2.75                      # half the width and the height of a gate
+
+
+def hidden(key, u):
+    """Lower storeys that stand behind the podium, or that lower() makes."""
+    return key in ('S', 'D') or key == 'SW' and u > XP - XW or key == 'E'
 
 
 def facades(steel, concrete, glass, amber):
@@ -202,6 +219,8 @@ def facades(steel, concrete, glass, amber):
         # Trading floor and restaurants: panes between proud mullions
         for i in range(n):
             a, b = i * m, (i + 1) * m
+            if hidden(s.key, a + .1):
+                continue
             for r, (lo, hi) in enumerate(((F1, 5.4), (5.4, F2), (F2 + .6, F3))):
                 if north and r < 1:
                     continue
@@ -213,15 +232,19 @@ def facades(steel, concrete, glass, amber):
                 if not d or not north:
                     s.bar(steel, u - .06, u + .06, 5.4 if north else F1, F2, 0, .06 if d else .2, FRAME, 1, reveal)
                 s.bar(steel, u - .06, u + .06, F2 + .6, F3, 0, .06 if d else .2, FRAME, 1, reveal)
-        if not north:
-            s.bar(concrete, 0, s.w, F1 - .1, F1 + .5, 0, .24, CONC_DK, 1, 'ft')
-        s.bar(steel, 0, s.w, 5.3, 5.5, 0, .14, FRAME, 1, 'ftb')
-        s.bar(steel, -.3, s.w + .3, F2, F2 + .6, 0, .34, METAL, 1, 'ftb')
-        s.bar(steel, 0, s.w, 10.2, 10.32, 0, .12, FRAME, 1, 'f')
+        full = {'S': 0, 'D': 0, 'E': 0, 'SW': XP - XW}.get(s.key, s.w)
+        if not north and full:
+            s.bar(concrete, 0, full, F1 - .1, F1 + .5, 0, .24, CONC_DK, 1, 'ft')
+        if full:
+            s.bar(steel, 0, full, 5.3, 5.5, 0, .14, FRAME, 1, 'ftb')
+            s.bar(steel, -.3, full + .3, F2, F2 + .6, 0, .34, METAL, 1, 'ftb')
+            s.bar(steel, 0, full, 10.2, 10.32, 0, .12, FRAME, 1, 'f')
         # Main columns every 11 m or so
         c = max(1, round(s.w / 11.2))
         for i in range(c + 1):
             u = min(max(s.w * i / c, .4), s.w - .4)
+            if hidden(s.key, u):
+                continue
             s.bar(concrete, u - .45, u + .45, SKIRT, F3, 0, .36, CONC_LT, 1, 'flr')
         if north:
             # Loading docks at the height of a lorry bed. The ground falls to the west,
@@ -284,9 +307,170 @@ def facades(steel, concrete, glass, amber):
         for u in (0, s.w):
             s.bar(concrete, u if not u else u - .8, u + .8 if not u else u, F3, min(fold(s.key, u)[0] - 1, 34), -.5, .02, CONC_LT, 1, 'flr')
         # Foundation down the slope
-        s.rect(concrete, 0, s.w, SKIRT, F1 if not north else 5.4, -.02, CONC_DK, .95)
+        if full:
+            s.rect(concrete, 0, full, SKIRT, F1 if not north else 5.4, -.02, CONC_DK, .95)
     for w, a, b, y, main in DOORS:
         portal(SIDES[w], a, b, y, main, steel, concrete, glass, amber)
+
+
+PANEL, PANEL_LT, WHITE, YELLOW, BLUE = 0x85898b, 0xc9cdd0, 0xd9d9d4, 0xd8b21e, 0x2f86c4
+
+
+def louvre_band(steel, s, a, b, lo, hi):
+    """Dark blades in frames, half a metre proud of the panels."""
+    n = max(1, round((b - a) / 3))
+    s.bar(steel, a, b, lo, hi, 0, .5, 0x24282b, 1, 'flrtb')
+    for i in range(n + 1):
+        u = a + (b - a) * i / n
+        s.bar(steel, max(a, u - .06), min(b, u + .06), lo, hi, .5, .58, PANEL_LT, 1, 'flr')
+    for q in range(5):
+        y = lo + .14 + q * (hi - lo - .2) / 5
+        s.rect(steel, a, b, y, y + .1, .53, PANEL, 1.05)
+    for y in (lo, hi - .08):
+        s.bar(steel, a, b, y, y + .08, .5, .6, PANEL_LT, 1, 'ftb')
+
+
+def panels(steel, s, a, b, lo, hi, col, joint, d=0, rows=1):
+    """Smooth metal panels: every one a little different, a dark joint between them."""
+    n = max(1, round((b - a) / joint))
+    for i in range(n):
+        u, v = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+        for q in range(rows):
+            y, z = lo + (hi - lo) * q / rows, lo + (hi - lo) * (q + 1) / rows
+            s.rect(steel, u + .015, v - .015, y + .015, z - .015, d + .01, col, .96 + .07 * noise(i, q, lo))
+    s.rect(steel, a, b, lo, hi, d, DARK)
+
+
+def curtain(steel, glass, amber, s, a, b, lo, hi):
+    n = max(1, round((b - a) / 2.9))
+    for i in range(n):
+        u, v = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+        for q in range(2):
+            y, z = lo + (hi - lo) * q / 2, lo + (hi - lo) * (q + 1) / 2
+            k = noise(i + 3, q + 1, 7)
+            s.rect(amber if k > .5 else glass, u, v, y, z, 0, 0x5d7f8c if k < .3 else 0x4b6c7a, .8 + .3 * k)
+        s.bar(steel, u - .03, u + .03, lo, hi, 0, .06, FRAME, 1, 'flr')
+    for y in (lo + (hi - lo) * .33, lo + (hi - lo) * .66):
+        s.bar(steel, a, b, y - .03, y + .03, 0, .06, FRAME, 1, 'ftb')
+
+
+def lower(steel, concrete, glass, amber):
+    """The two lower storeys of the south side, the podium in the west and the annex in the east."""
+    s = Side('S', XP, 33.6, 1, 0, XE - XP)
+    u = lambda x: x - XP
+    # Panels with the three gates
+    h, a = u(XH), u(XH)
+    for g in GATES + (None,):
+        b = u(g) - GW if g else s.w
+        panels(steel, s, a, b, F1 - .25, 3.5, PANEL, 3, 0, 2)
+        s.rect(concrete, a, b, SKIRT, F1 - .25, 0, CONC_DK)
+        if a > u(70):
+            panels(steel, s, a, b, 4.5, 4.9, PANEL, 3)
+            n = max(1, round((b - a) / 2.4))
+            for i in range(n):
+                p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+                s.rect(amber if i % 3 else glass, p + .08, q - .08, 3.5, 4.5, -.02, PANES[i % 5])
+                s.bar(steel, q - .08, min(q + .08, b), 3.5, 4.5, -.02, .05, FRAME, 1, 'flr')
+        else:
+            panels(steel, s, a, b, 3.5, 4.9, PANEL, 3)
+        if g:
+            c = u(g)
+            a = c + GW
+            s.rect(concrete, b, a, SKIRT, F1, 0, CONC_DK)
+            panels(steel, s, b, a, F1 + GH, 4.9, PANEL, 2)
+            for p in (b - .9, a):                                          # cheeks of the porch
+                s.bar(steel, p, p + .9, F1 - 1.2, F1 + GH + .3, 0, .55, 0x9ba0a3, 1, 'flrt')
+            s.bar(steel, b, a, F1 + GH, F1 + GH + .3, 0, .55, 0x9ba0a3, 1, 'fb')
+            s.bar(steel, b - .2, a + .2, F1 + GH + .42, F1 + GH + .6, 0, 1.5, PANEL_LT, 1, 'flrtb')
+            for p in (b, a):                                               # reveals through the wall
+                steel.face([s.p(p, F1, 0), s.p(p, F1, -.7), s.p(p, F1 + GH, -.7), s.p(p, F1 + GH, 0)], (1 if p == b else -1, 0, 0), METAL_DK)
+            steel.face([s.p(b, F1 + GH, 0), s.p(a, F1 + GH, 0), s.p(a, F1 + GH, -.7), s.p(b, F1 + GH, -.7)], (0, -1, 0), METAL_DK)
+    louvre_band(steel, s, h, s.w, 5.0, 6.3)
+    s.rect(steel, h, s.w, 4.9, 5.0, 0, DARK)
+    panels(steel, s, h, s.w, 6.3, 8.7, PANEL_LT, 4, 0, 1)
+    panels(steel, s, 0, h, 5.4, 8.7, PANEL_LT, 4, 0, 2)
+    curtain(steel, glass, amber, s, 0, s.w, 8.7, F3 - .4)
+    s.bar(steel, -.1, u(-31.5), F3 - .4, F3 + 1.1, 0, .2, PANEL_LT, 1, 'ft')
+    # Loading deck: columns, soffit with beams, the beam with the numbers
+    zb = 23.6
+    concrete.face([(XP, 6.4, zb), (XH, 6.4, zb), (XH, 6.4, 33.6), (XP, 6.4, 33.6)], (0, -1, 0), CONC, .62)
+    steel.face([(XP, 5.4, 33.6), (XH, 5.4, 33.6), (XH, 5.4, 33.2), (XP, 5.4, 33.2)], (0, -1, 0), CONC_DK)
+    concrete.face([(XP, 5.4, 33.2), (XH, 5.4, 33.2), (XH, 6.4, 33.2), (XP, 6.4, 33.2)], (0, 0, -1), CONC, .6)
+    concrete.box(XP, XH, 4.0, 6.4, zb - .4, zb, 0xc8c8c2, .9, 't')
+    concrete.box(XP, XH, 5.75, 6.4, 28.2, 28.7, CONC, .7, 'tew')
+    for n in range(2, 16):
+        x = 23 + (n - 14) * 10
+        concrete.box(x - .5, x + .5, 1.6, 6.4, 32.3, 33.3, WHITE, 1, 'tb')
+        concrete.box(x - .52, x + .52, -1.5, 1.6, 32.28, 33.32, 0x9a9b99, 1, 'b')
+        for o in (-.53, .45):                                              # yellow and black corners
+            for q in range(6):
+                y = .25 + q * .28
+                steel.box(x + o, x + o + .08, y, y + .28, 33.26, 33.35, YELLOW if q % 2 else INK, 1, 'tbn')
+        if n < 15:
+            for z0, z1 in ((zb, 28.2), (28.7, 32.4)):
+                for o in (0, 3.33, 6.66):
+                    concrete.box(x + o - .22, x + o + .22, 5.8, 6.4, z0, z1, CONC, .72, 'tns')
+    e = Side('', XH, 33.6, 0, -1, 10)
+    e2 = Side('', XP, zb, 0, 1, 10)
+    for q in (e, e2):                                                      # end walls of the deck, seen from inside it
+        q.n = (-1, 0, 0) if q is e else (1, 0, 0)
+        q.rect(concrete, 0, 10, SKIRT, 6.4, 0, 0x5f6467)
+    w = Side('', XP, 17.8, 0, 1, 15.8)                                     # west end of the podium
+    panels(steel, w, 0, 15.8, 5.4, F3 + 1.1, PANEL_LT, 4, 0, 2)
+    w.rect(concrete, 0, 15.8, SKIRT, 5.4, 0, CONC)
+    concrete.face([(XP, F3, 17.8), (-62.1, F3, 17.8), (-31.5, F3, 33.6), (XP, F3, 33.6)], (0, 1, 0), CONC, .85)
+    # East wall of the tower above the annex
+    t = SIDES['E']
+    panels(steel, t, 0, t.w, 8.2, F3 - .4, PANEL_LT, 4)
+    # Annex
+    x1, z0, z1, top = 175.0, -43.0, 33.6, 9.3
+    s = Side('', XE, z1, 1, 0, x1 - XE)
+    doors = ((149.0, False), (167.5, True))
+    s.rect(concrete, 0, s.w, SKIRT, -.4, 0, CONC_DK)
+    panels(steel, s, 0, s.w, -.4, 3.3, PANEL, 3, 0, 3)
+    panels(steel, s, 0, s.w, 3.3, 4.9, PANEL, 3)
+    louvre_band(steel, s, 0, 30, 5.0, 6.3)
+    panels(steel, s, 0, s.w, 4.9, top, PANEL, 4, 0, 3)
+    for x, steps in doors:
+        c, y = x - XE, .1 if not steps else -.5
+        s.bar(steel, c - 2.5, c + 2.5, y - 1.6, y + 3.3, 0, .5, 0x9ba0a3, 1, 'flrt')
+        for q in range(4):
+            s.rect(amber if q % 3 else glass, c - 1.9 + q * .95 + .03, c - .95 + q * .95 - .03, y + .1, y + 2.6, .53, PANES[q])
+        s.rect(steel, c - 1.9, c + 1.9, y + 1.0, y + 1.12, .55, 0x2b6fb3)
+        s.bar(steel, c - 2.7, c + 2.7, y + 3.45, y + 3.65, 0, 1.7, PANEL_LT, 1, 'flrtb')
+        for q in range(3 if steps else 1):
+            s.bar(concrete, c - 2.2, c + 2.2, y - 2, y - .16 * q, .5, .9 + .35 * q, CONC_LT, 1 - .04 * q, 'flrt')
+    for a in (3.5, 13, 21):
+        for q in range(2):
+            s.rect(amber if q else glass, a + q * 1.6, a + q * 1.6 + 1.5, 3.4, 4.5, .04, PANES[q])
+    s = Side('', x1, z1, 0, -1, z1 - z0)
+    s.n = (1, 0, 0)
+    s.rect(concrete, 0, s.w, SKIRT, -1.4, 0, CONC_DK)
+    panels(steel, s, 0, s.w, -1.4, top, PANEL, 4, 0, 5)
+    for i in range(12):                                                    # outdoor units along the foot of the wall
+        s.bar(steel, 8 + i * 5.2, 9 + i * 5.2, -1.2, .1, 0, .5, WHITE, 1, 'flrt')
+        s.rect(steel, 8.2 + i * 5.2, 8.8 + i * 5.2, -.9, -.2, .52, DARK)
+    s = Side('', x1, z0, -1, 0, x1 - XE)
+    s.n = (0, 0, -1)
+    s.rect(concrete, 0, s.w, SKIRT, -1.4, 0, CONC_DK)
+    panels(steel, s, 0, s.w, -1.4, top, PANEL, 4, 0, 4)
+    s = Side('', XE, z0, 0, 1, 18.3)
+    s.n = (-1, 0, 0)
+    panels(steel, s, 0, s.w, SKIRT, top, PANEL, 4, 0, 4)
+    flat(concrete, XE, x1, z0, z1, 8.3, CONC, .82)
+    for x in (XE + .25, x1 - .02):
+        steel.face([(x, 8.3, z0), (x, 8.3, z1), (x, top, z1), (x, top, z0)], (-1 if x > 150 else 1, 0, 0), PANEL)
+    for z, o in ((z0 + .02, 1), (z1 - .02, -1)):
+        steel.face([(XE, 8.3, z), (x1, 8.3, z), (x1, top, z), (XE, top, z)], (0, 0, o), PANEL)
+    for i in range(23):                                                    # parking lines
+        z = -38 + i * 2.6
+        for a in (146, 163):
+            flat(concrete, a, a + 5, z, z + .12, 8.32, 0xe6e6e0)
+    # The long blue banner over the east end
+    t.rect(steel, 1.5, t.w - 1.5, 33.2, 39.2, TOP + .06, BLUE, 1.0)
+    for i in range(12):
+        a = 1.5 + i * (t.w - 3) / 12
+        t.rect(steel, a, a + (t.w - 3) / 12, 33.2, 34.2 + .7 * noise(i, 5), TOP + .08, 0x1c5f9e)
 
 
 def portal(s, a, b, y, main, steel, concrete, glass, amber):
@@ -557,6 +741,7 @@ def scene():
     amber = Bucket('Market_Amber_Glow', .18, .30, ((1.0, .72, .36), 1.35))
     cyan = Bucket('Wave_Cyan_LED_Glow', .30, .20, ((.42, .82, 1.0), 1.7))
     facades(steel, concrete, glass, amber)
+    lower(steel, concrete, glass, amber)
     ring(roof, steel, cyan)
     rooftop(roof, steel, concrete, glass, amber)
     return roof, steel, concrete, glass, amber, cyan

@@ -10,7 +10,11 @@ export const annex = { lot: [[10928, 18388], [10971, 18385], [10971, 18480], [10
   const P = [[10930, 18394], [10967, 18390], [10967, 18445], [10931, 18445]], T = [[10931, 18444.8], [10961, 18444.8], [10961, 18476], [10931, 18477.6]], base = 42.2, lo = 38, top = base + 24;
   // Car park: open storeys between pale bands, a glazed ground floor.
   a.walls(offset(P, -.8), e => shopfront(a, e, { low: lo, top: base + 5, bay: 3.4, lit: .4 }));
-  a.walls(P, (e, i) => { if (i === 2) return; const h = 19 / 5, dark = 0x3a4247; e.quad(a.b, 0, e.len, a.up(base + 5), a.up(top), -.5, dark); for (let f = 0; f <= 5; f++) fin(a.b, e, 0, e.len, a.up(base + 5 + f * h) - (f ? .3 : 0), a.up(base + 5 + f * h) + (f < 5 ? 1.1 : 1), -.5, .1, 0xd3d6d5); const n = Math.round(e.len / 1.2); for (let c = 0; c <= n; c++) { const s = Math.min(e.len - .06, c * e.len / n); fin(c % 3 ? a.d : a.b, e, s, s + .1, a.up(base + 5), a.up(top), .1, .3, 0xb9bfc0); } });
+  a.walls(P, (e, i) => {
+    if (i === 2) return;
+    a.lip(e, top, top + 1, -.5, .1);
+    const h = 19 / 5, dark = 0x3a4247; e.quad(a.b, 0, e.len, a.up(base + 5), a.up(top), -.5, dark); for (let f = 0; f <= 5; f++) fin(a.b, e, 0, e.len, a.up(base + 5 + f * h) - (f ? .3 : 0), a.up(base + 5 + f * h) + (f < 5 ? 1.1 : 1), -.5, .1, 0xd3d6d5); const n = Math.round(e.len / 1.2); for (let c = 0; c <= n; c++) { const s = Math.min(e.len - .06, c * e.len / n); fin(c % 3 ? a.d : a.b, e, s, s + .1, a.up(base + 5), a.up(top), .1, .3, 0xb9bfc0); }
+  });
   roof(a, P, top, { hex: 0xd3d6d5, floor: 0xc9cac6, h: 1 }); a.slab(P, base + 5, 0x9a9f9f, { down: true }); a.mass(P, lo, top + 1, 0x9aa09f);
   patch(a, box(10943, 10956, 18406, 18443), top, LAWN); patch(a, box(10961, 10966, 18396, 18443), top, 0x7a6a50); patch(a, box(10932.5, 10937, 18412, 18444), top, BRICK);
   for (let i = 0; i < 9; i++) for (const x of [10938, 10957]) a.b.pushQuad(0, ...[[0, 0], [2.6, 0], [2.6, .1], [0, .1]].map(([u, v]) => { const [p, q] = a.at([x + u, 18409 + i * 3.4 + v]); return [p, a.up(top + .06), q]; }), 0xf0f0ec, [0, 1, 0]);

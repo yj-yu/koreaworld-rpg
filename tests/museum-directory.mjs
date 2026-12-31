@@ -24,7 +24,16 @@ await win.__i18n.enable();
 const english = s=>englishSite(s,win.__i18n);
 const pos = {x:0,z:0};
 const packs = bakeMuseums(root);
-assert.deepEqual(sources.map(s=>s[0]),provinces.map(p=>p[0]));
+const recovered = [
+  ['경남','고성군','고성공룡박물관'], ['경남','고성군','고성박물관'],
+  ['경북','예천군','예천박물관'], ['경기','연천군','전곡선사박물관'],
+];
+for (const [region,district,name] of recovered) {
+  const pack = packs.find(p=>p.name===region);
+  assert.equal(pack.rows.filter(([d,n])=>d===district && n===name).length,1,name);
+}
+assert.deepEqual(sources.slice(0,provinces.length).map(s=>s[0]),provinces.map(p=>p[0]));
+assert.equal(new Set(sources.map(s=>s[0])).size,packs.length);
 let total=0, county=0;
 const districts = new Set(), counties = new Set();
 for (const {name,rows,text,bytes,gzip} of packs) {
@@ -62,6 +71,24 @@ for (const {name,rows,text,bytes,gzip} of packs) {
 assert.ok(total>=600 && county>=190 && counties.size>=65);
 const tests = [['옥천군','가산박물관',36.3,127.6],['음성군','어린이 과학관',36.9,127.6]];
 const source = {v:1,province:'충북',rows:tests};
+// Opening and Korean searches need no romanization. English labels and
+// folded searches share the same translation, only for this open list.
+const translated = [];
+const lazy = museumRows(source,'충북',pos,toWorld,value=>{
+  translated.push(value);
+  return english(value);
+});
+assert.equal(findMuseums(lazy,{query:'옥천군ㄱㅅㅂㅁㄱ'})[0].name,'가산박물관');
+assert.equal(findMuseums(lazy,{query:'가산박물관'}).length,1);
+assert.deepEqual(translated,[]);
+const first = lazy[0];
+assert.equal(first.en,english(first.name));
+assert.ok(first.search);
+assert.deepEqual(translated,[first.name]);
+assert.ok(findMuseums(lazy,{query:first.en}).includes(first));
+const count = translated.length;
+assert.ok(findMuseums(lazy,{query:first.en}).includes(first));
+assert.equal(translated.length,count);
 const rows = museumRows(source,'충북',pos,toWorld,english);
 for (const theme of ['science','children']) {
   assert.deepEqual(findMuseums(rows,{theme}).map(r=>r.name),['어린이 과학관']);

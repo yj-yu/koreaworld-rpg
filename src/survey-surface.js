@@ -65,6 +65,16 @@ export function applySurvey(buf,tile,transitions=true){
   const {n,heights,cover}=tile;
   const offset=16+n*n*3;
   tile.fine=decodeMeter(buf,offset,transitions ? heights : undefined,cover);
+  // The top and foot of the outer lane at western Yeouido run
+  // northwest to southeast. Connect the dry posts along the bank.
+  if (transitions && tile.tx===-7 && tile.tz===3 && tile.cell===10 && tile.fine) {
+    const crest = cover.crest = Object.create(null);
+    for (let z = 3450; z <= 3500; z += 10) {
+      const x = -6270 + (z - 3450);
+      const i = (z-tile.z0)/10*n + (x-tile.x0)/10;
+      crest[i] = crest[i+1] = true;
+    }
+  }
   // Leave the original sections intact for tools editing the base DEM.
   if(tile.fine&&!transitions)tile.detailBytes=new Uint8Array(buf.buffer||buf,(buf.byteOffset||0)+offset,buf.byteLength-offset);
 }
@@ -179,9 +189,15 @@ export function pathPaint(ch,pts,r,P,w,ry,ribbon,lin,dst){
   }
 }
 
-export function tile(buf,decode){
+export function tile(buf,decode,low){
   const t=decode(buf,1);
   if(buf.byteLength>16+t.n*t.n*3)applySurvey(buf,t);
+  // Structured clone transfers the cover bytes without the local
+  // index. Keep path sampling on the same diagonals as the mesh.
+  if(t.cover.crest && low){
+    const bank=low.find(b=>b.tx===t.tx && b.tz===t.tz);
+    if(bank) bank.cover.crest=t.cover.crest;
+  }
   return t;
 }
 export const has=(tiles,x,z,local)=>tiles.some(t=>t.fine && fineHeight(t,x,z,local)!=null);
@@ -191,7 +207,8 @@ export function apron(x,z,surveyed,ht){
 }
 
 // Split the source line at both ends of a Han deck, keeping its paint key.
-export function clipDeck(r,pts,hanHit,ht,sdir,lp){
+export function clipDeck(r,pts,hanHit,ht,sdir,lp,structures,original){
+  if (r.c === 8 || pts.length < 2 || structures?.x(pts)) return original;
   const ceil=Math.ceil, INF=1e9, parts=[];
   const m = r.c > 4 ? 2 : 0; let run = [];
   const fls = () => { if (run.length > 1) parts.push(run); run = []; };

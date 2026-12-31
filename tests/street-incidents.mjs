@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createStreetScenes, KINDS } from '../public/npc/street-scenes.js';
+import { meetStride, turnStride } from '../public/npc/gait.js';
 import { createStreetEvents } from '../public/npc/street-events.js';
 import { incidentScenes, LINES as SAID, BRAWL } from '../public/npc/incident-scenes.js';
 import { LINES as TOLD } from '../public/npc/incident-people.js';
@@ -61,9 +62,11 @@ assert.ok(!KINDS.includes('brawl'), 'street-scenes.js does not start one by itse
   let lay = 0; const q = play('drunk', [30, 45], (w, s) => { const F = s.F; if (F.asleep) { lay++; assert.equal(F.a.act.name, 'knocked_down'); } if (lay > 100 && !F.law) { F.cop = [{ x: F.x - 1, z: F.z }]; F.law = 'come'; F.wake = true; } if (F.up) F.law = 'end'; }); assert.ok(q.F.up, 'woken'); free(q.cast); }
 { // the parent walks on, somebody stoops to the child, the parent comes back
   const r = play('child', [35, 40, 50], () => {}, w => { const g = w.all[0], k = w.all[1]; k.npc.age = 6; k.npc.guardianUuid = g.npc.uuid; k.x = g.x + .8; k.z = g.z; k.d = g.d; k.yaw = g.yaw; }), F = r.F; assert.ok(F.alone > 8 && F.found, 'lost and found'); assert.ok(hypot(F.a.x - F.g.x, F.a.z - F.g.z) < 3); free(r.cast); 
-  const q = play('child', [35, 40, 50], (w, s) => { const F = s.F; assert.ok(!F.g); if (F.called && !F.law) { F.law = 'come'; w.n = 0; } else if (F.law && ++w.n > 40) { F.led = F.a; F.rides = true; F.law = 'end'; } }, w => { w.all[1].npc.age = 6; w.all[1].npc.guardianUuid = 'nobody here'; }); assert.equal(q.F.a.ab, 1, 'the police take a child with nobody near'); free(q.cast); }
+  const q = play('child', [35, 40, 50], (w, s) => { const F = s.F; assert.ok(!F.g); if (F.called && !F.law) { F.law = 'come'; w.n = 0; } else if (F.law && ++w.n > 40) { F.led = F.a; F.rides = true; F.law = 'end'; } }, w => { w.all[1].npc.age = 6; w.all[1].npc.guardianUuid = 'nobody here'; }); assert.equal(q.F.a.ab, 1, 'the police take a child with nobody near'); free(q.cast);
+  assert.equal(q.F.h.act?.name, 'wave_small', 'the helper finishes waving after the child leaves'); }
 { const r = play('elder', [80, 35, 40]); assert.ok(r.F.called && r.F.a.npc.age >= 74 && r.F.h.npc.age < 67); free(r.cast);
-  const q = play('elder', [80, 35, 40], (w, s) => { const F = s.F; if (F.called && !F.law) { F.law = 'come'; F.led = F.a; F.lead = { x: F.a.x, z: F.a.z }; F.rides = true; } else if (F.law && ++w.n > 40) F.law = 'end'; }, w => { w.n = 0; }); assert.equal(q.F.a.ab, 1, 'driven home'); assert.ok(!q.F.h.ab); }
+  const q = play('elder', [80, 35, 40], (w, s) => { const F = s.F; if (F.called && !F.law) { F.law = 'come'; F.led = F.a; F.lead = { x: F.a.x, z: F.a.z }; F.rides = true; } else if (F.law && ++w.n > 40) F.law = 'end'; }, w => { w.n = 0; }); assert.equal(q.F.a.ab, 1, 'driven home'); assert.ok(!q.F.h.ab);
+  assert.equal(q.F.h.act?.name, 'bow', 'the helper finishes the bow after the elder leaves'); }
 { const r = play('slip', [72, 80]); assert.ok(r.F.down && r.cast[0].fell.why === 'slip'); assert.ok(r.w.S.list.some(e => e.kind === 'hit' && e.who === r.cast[0])); }
 
 // ---- an engine on fire: it never explodes, water or time leave a burnt car; one that crashed still does
@@ -118,6 +121,116 @@ delete globalThis.__koopAfterCrash;
     assert.ok(come && said.size >= 3, `${k}: ${[...said]}`); assert.equal(S.jobs.length, 0); assert.equal(S.crew.list.length, 0); if (rides) assert.ok(j.F.a.ab, k + ' is driven home');
   }
   S.dispose(); assert.equal(globalThis.__koopIncidents, null); console.log('police after', calls, 'fights');
+}
+// The escort waits at six metres. Put the helper in the return path and
+// exercise the same turn and braking rules as a street meeting in npc.js.
+// A child pauses while the adult continues. Neither the parent nor
+// the approaching helper has a mark yet. Keep all three out of chance
+// conversations. Speaking to one of them directly still interrupts.
+{
+  const a = walker(0, 7, 1, 7), g = walker(.7, 7, 1, 35), h = walker(4, 7, 1, 38);
+  a.npc.guardianUuid = g.npc.uuid; g._escort = true;
+  const all = [a, g, h], other = walker(5, 7, 1, 24);
+  const scenes = createStreetScenes({ ok: () => true, wall: () => false, rand: () => .24 });
+  scenes.install(incidentScenes);
+  scenes.step(0, .05, all, 0, 0, 14);
+  assert.equal(scenes.forChat(all), all);
+  for (const p of [a, g]) for (const key of ['talkT', 'specT', 'hl']) {
+    p[key] = 1;
+    assert.ok(!scenes.start('child'));
+    p[key] = 0;
+  }
+  assert.ok(scenes.start('child'));
+  assert.ok(a.st && !g.st && !h.st);
+  assert.deepEqual(scenes.forChat([g, other, h, a]), [other]);
+  assert.ok(!scenes.start('phone'), 'the helper is still part of the reunion');
+  scenes.step(.05, .05, all, 0, 0, 14, g.npc.uuid);
+  assert.equal(scenes.stats.why, 'spoken to');
+  assert.equal(scenes.forChat(all), all);
+  assert.equal(scenes.start('phone')?.cast[0], h);
+}
+for (const hz of [10, 30, 120]) for (const change of ['none', 'signal', 'bag', 'cross', 'kerb', 'replace', 'interrupted']) {
+  const a = walker(0, 7, 1, 7), g = walker(.7, 7, 1, 35), h = walker(4, 7, 1, 38);
+  const all = [a, h, g], dt = 1 / hz;
+  a.npc.guardianUuid = g.npc.uuid; g._escort = true; g.yaw = Math.PI / 2;
+  if (change === 'bag') g.sbg = 1;
+  if (change === 'signal') h.x = 12;
+  let pointed = false;
+  let closed = false, returned = false, thanked = false, nearest = Infinity, replaced = false;
+  const scenes = createStreetScenes({ ok: x => !closed || x < 1.5 || x > 2, wall: () => false, rand: () => .24 });
+  scenes.install(incidentScenes);
+  scenes.step(0, dt, all, 0, 0, 14);
+  const s = scenes.start('child');
+  assert.ok(s);
+  const reaction = { name: 'watch', hold: true };
+  for (let i = 1; i < 38 * hz && scenes.live.includes(s); i++) {
+    g._kidLag = g.x - a.x;
+    if (change === 'cross' && i === hz * 2) g._crossWalk = true;
+    if (change === 'kerb' && g.act?.name === 'surprise') closed = true;
+    if (g._rush && change === 'replace' && !replaced) {
+      g.npc = { ...g.npc, uuid: 'somebody else' }; replaced = true;
+    }
+    if (g.act?.name === 'reassure' && change === 'interrupted') g.act = reaction;
+    scenes.step(i * dt, dt, all, 0, 0, 14);
+    if (!scenes.live.includes(s)) break;
+    if (!g.st && g._kidLag < 6) g.x += 1.55 * dt;
+    for (const p of all) if (p.st) {
+      const q = p.st, dx = q.x - p.x, dz = q.z - p.z, r = hypot(dx, dz);
+      if (r > .0001) {
+        const k = meetStride(p, dx / r, dz / r, r, q.v || p.spd, dt) / r;
+        p.x += dx * k; p.z += dz * k;
+      } else turnStride(p, sin(q.yaw), cos(q.yaw), dt);
+    }
+    if (h.act?.name === 'point') {
+      assert.ok(g.st && !g._rush);
+      pointed = true;
+    }
+    if (g._rush || h.st) nearest = min(nearest, hypot(h.x - g.x, h.z - g.z));
+    if (g.act?.name === 'reassure' || g.act?.name === 'nod' && g.gl === TOLD.found) {
+      assert.ok(!g._rush && hypot(g.x - g.st.x, g.z - g.st.z) < .001);
+      assert.equal(g.act.name, change === 'bag' ? 'nod' : 'reassure');
+      assert.ok(cos(g.yaw - atan2(a.x - g.x, a.z - g.z)) > .97 && a.st.peer === g);
+      returned = true;
+    }
+    if (g.act?.name === 'bow') {
+      assert.equal(g.st.peer, h); assert.equal(h.st.peer, g);
+      assert.ok(cos(h.yaw - atan2(g.x - h.x, g.z - h.z)) > .96);
+      thanked = true;
+    }
+  }
+  assert.ok(!scenes.live.includes(s) && !all.some(p => p.st) && !g._rush, change);
+  assert.equal(pointed, change === 'signal');
+  if (change === 'none' || change === 'bag' || pointed) {
+    assert.ok(s.F.alone > 5 && s.F.alone < 6.5 && s.F.found && thanked && nearest > .72);
+  } else {
+    assert.ok(!s.F.found && !thanked);
+    if (change === 'interrupted') assert.equal(g.act, reaction);
+    else assert.ok(!returned);
+    if (change === 'cross') assert.ok(g._crossWalk && !s.F.alone);
+    if (change === 'kerb') assert.ok(closed && g.x > 5);
+    if (change === 'replace') assert.ok(replaced);
+  }
+}
+// A free hand for the phone, even when the passer-by brings a bag.
+for (const kind of ['child', 'elder']) for (const hand of ['L', 'R']) {
+  const a = walker(0, 7, 1, kind === 'child' ? 8 : 80);
+  const h = walker(2, 7, 1, 26), people = [a, h];
+  const scenes = createStreetScenes({ ok: pave, wall: () => false, rand: () => .24 });
+  scenes.install(incidentScenes);
+  h.carry = { w: .07 }; h.sbg = 1;
+  scenes.step(0, .05, people, 0, 0, 14);
+  assert.ok(!scenes.start(kind));
+  if (hand === 'R') h.carry = null; else h.sbg = 0;
+  const s = scenes.start(kind);
+  assert.ok(s);
+  for (let frame = 1; frame < 500 && h.act?.name !== 'call'; frame++) {
+    scenes.step(frame * .05, .05, people, 0, 0, 14);
+    if (h.st) Object.assign(h, {x: h.st.x, z: h.st.z, yaw: h.st.yaw});
+    assert.notEqual(h.act?.name, 'lean_knees');
+  }
+  assert.ok(h.act?.name === 'call' && h.act.side === hand);
+  scenes.leave(a);
+  free(people);
 }
 console.log('street incidents ok');
 process.exit(0);

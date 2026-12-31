@@ -76,6 +76,12 @@ export function createPass({ saved, save, map, toXZ, toast, english }, onComplet
       return false;
     }
     const {category,route,index,stop:here} = active;
+    // Save the stage with the next pin, even on an early exit.
+    if ((category === 'bus' || category === 'trails') && route.awards?.has(index)) {
+      const stage = route.awards.get(index);
+      stamp(category,stage);
+      if (category === 'trails') onComplete?.(category,stage);
+    }
     const en = english(), cargo = category === 'delivery' || category === 'relay';
     if (index+1 === route.stops.length) {
       if (category==='relay') {

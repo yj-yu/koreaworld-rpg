@@ -16,7 +16,8 @@ export async function openScene({ location, quality, size, cap = 0, emulator = f
   await g.ensureAll();
   if (g.frameGuard) g.frameGuard.sample = () => null;
   g.ui.settings.q = quality;
-  g.env.setQuality(quality, false, true);
+  // Lite is selected before WebGL starts and uses Low's environment throughout the run.
+  g.env.setQuality(quality === 'lite' ? 'low' : quality, false, true);
   g.env.pinTod('noon');
   g.weather.setWeather('clear', true, true);
   g.clockH = () => 12;
@@ -171,7 +172,7 @@ export async function measure({ spec, seconds, warm, size, quality, picture }) {
     // Stop submitting work before draining the asynchronous queries.
     window.__loopHook = () => {};
     await timer.drain();
-    if (gl.isContextLost() || g.env.quality !== quality || r.domElement.width !== w || r.domElement.height !== h)
+    if (gl.isContextLost() || g.env.quality !== (quality === 'lite' ? 'low' : quality) || r.domElement.width !== w || r.domElement.height !== h)
       throw Error('Graphics context, quality or resolution changed during the sample');
     if (g.faults.length) throw Error('Game error during benchmark: ' + JSON.stringify(g.faults));
     if (segments && !city && frames.some(f => f.tris !== segments[0] * segments[1] * 200 || f.calls !== 1))

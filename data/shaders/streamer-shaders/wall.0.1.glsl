@@ -89,12 +89,16 @@ return q>0.&&q<24.?int(q):-1;
 // Bedrooms and kitchens have narrower windows. s: number of the scheme, -1 for other houses.
 float aptSide(int s,int bay){return s>=0&&bay-int(floor(float(bay)/3.))*3==1?.29:.12;}
 // part: 0 base, 1 second tone, 2 accent
-vec3 aptInk(int s,int part){
-int n=s/3;
-if(part==0)return n==0?vec3(.76,.755,.735):n==1?vec3(.77,.715,.61):n==2?vec3(.765,.76,.725):n==3?vec3(.665,.665,.655):n==4?vec3(.785,.725,.625):n==5?vec3(.775,.77,.755):n==6?vec3(.695,.635,.53):vec3(.71,.71,.70);
-if(part==1)return n==0?vec3(.46,.505,.54):n==1?vec3(.57,.46,.345):n==2?vec3(.49,.565,.46):n==3?vec3(.40,.405,.41):n==4?vec3(.63,.455,.345):n==5?vec3(.36,.445,.56):n==6?vec3(.47,.405,.305):vec3(.485,.49,.495);
-return n==0?vec3(.20,.26,.335):n==1?vec3(.33,.215,.145):n==2?vec3(.165,.285,.215):n==3?vec3(.56,.285,.115):n==4?vec3(.41,.19,.12):n==5?vec3(.075,.115,.22):n==6?vec3(.27,.225,.155):vec3(.255,.26,.27);
-}
+const vec3 APT[24]=vec3[24](
+  vec3(.76,.755,.735),vec3(.46,.505,.54),vec3(.20,.26,.335),
+  vec3(.77,.715,.61),vec3(.57,.46,.345),vec3(.33,.215,.145),
+  vec3(.765,.76,.725),vec3(.49,.565,.46),vec3(.165,.285,.215),
+  vec3(.665,.665,.655),vec3(.40,.405,.41),vec3(.56,.285,.115),
+  vec3(.785,.725,.625),vec3(.63,.455,.345),vec3(.41,.19,.12),
+  vec3(.775,.77,.755),vec3(.36,.445,.56),vec3(.075,.115,.22),
+  vec3(.695,.635,.53),vec3(.47,.405,.305),vec3(.27,.225,.155),
+  vec3(.71,.71,.70),vec3(.485,.49,.495),vec3(.255,.26,.27));
+vec3 aptInk(int s,int part){return APT[clamp(s,0,23)/3*3+part];}
 vec3 aptBay(int s,int bay,int row){
 int lay=s-s/3*3,q=bay-int(floor(float(bay)/6.))*6;
 if(row<(lay==1?3:1))return aptInk(s,1);
@@ -224,7 +228,10 @@ return fract(p.x*p.y);\
 float trN(vec2 p){\
 vec2 i=floor(p),f=fract(p);\
 f*=f*(3.-2.*f);\
-return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
+vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);\
+a=fract((a+d)*(b+d));\
+vec2 m=mix(a.xz,a.yw,f.x);\
+return mix(m.x,m.y,f.y);\
 }
 /* blank walls */
 // Cement render on walls without windows: pours, overpainted patches, a few hairline cracks and rain runs.

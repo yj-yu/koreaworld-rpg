@@ -57,6 +57,20 @@ test('every destination has consistent spatial, Hangul and Latin indexes', () =>
     }
   }
   assert.ok(all.size > 100000);
+  // Both spatial categories are required. Each name index has exactly one
+  // entry per reviewed pair, with no exception for other namesakes.
+  const pairs = [
+    ['보석사', 43889, 167728, '충남 금산군', 'temple', 'attraction'],
+    ['부석사', -49907, 95704, '충남 서산시', 'temple', 'monument'],
+    ['경주 계림', 197683, 192418, '경북 경주시', 'heritage', 'monument'],
+    ['속초 조양동 유적', 142320, -68975, '강원 속초시', 'heritage', 'monument']
+  ].map(([name, x, z, area, ...kinds]) => kinds.map(kind => {
+    const district = catalog.areas.indexOf(area);
+    assert.ok(district >= 0);
+    const row = key([name, x, z, kind, district]);
+    assert.ok(all.has(row), row);
+    return row;
+  }));
   for (const [table, latin] of [[catalog.en, true], [catalog.ko, false]]) {
     const remaining = new Set(all);
     let previous = '';
@@ -69,6 +83,10 @@ test('every destination has consistent spatial, Hangul and Latin indexes', () =>
         assert.ok(name >= start && name <= end);
         previous = name;
       }
+    }
+    for (const [primary, other] of pairs) {
+      assert.ok(!remaining.has(primary), primary);
+      assert.ok(remaining.delete(other), other);
     }
     for (const row of remaining) {
       const name = JSON.parse(row)[0];

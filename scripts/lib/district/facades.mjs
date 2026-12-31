@@ -1,7 +1,7 @@
 // Facades and outdoor parts shared by the districts. World metres and metres above sea level, like site.mjs.
 // `e` is one wall edge from area.walls(). Every pattern puts what is seen from the street in the standard version
 // and joints, thin frames and handrails in the detailed one.
-import { fin, plant, ribbon, addBlob, lathe, along, GLASS, GLOW } from './site.mjs';
+import { fin, plant, roofSurface, ribbon, addBlob, lathe, along, GLASS, GLOW } from './site.mjs';
 
 /** Glass set back behind a lattice of slim uprights and floor bands: precast or painted metal grids. */
 export function lattice(a, e, { s0 = 0, s1 = e.len, y0, floors, h, bay = 1.6, post = .42, band = .55, out = .12, depth = .35, wall = 0xe4e4e0, glass = 0x3f5c74, glow = 0x566a73, lit = .16, sill = 0, major = 0, wide = 0 }) {
@@ -64,6 +64,7 @@ export function rail(a, points, { h = 1.1, gap = 2.6, bars = 2, hex = 0xc3c8ca }
 }
 /** Closed block: walls all round, a roof and no floor. */
 export function prism(a, ring, low, top, hex, { detail = false, roof = hex } = {}) {
+  if (!detail && top - low > .25) roofSurface(a.b, a.ring(ring), a.up(low), a.up(top), { housing: true });
   a.walls(ring, e => e.quad(detail ? a.d : a.b, 0, e.len, a.up(low), a.up(top), 0, hex)); a.slab(ring, top, roof, { detail });
 }
 /** Raised deck: slab with a pale edge, glass front below it down to the ground, handrail on top. `skip` lists edges left bare. */
@@ -103,7 +104,9 @@ export function solar(a, from, to, y, { rows = 3, pitch = 3.2, w = 2.1, tilt = .
   const [p, q] = [a.at(from), a.at(to)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l, Y = a.up(y);
   for (let r = 0; r < rows; r++) {
     const at = (s, o, h) => [p[0] + dx * s - dz * (r * pitch + o), Y + h, p[1] + dz * s + dx * (r * pitch + o)];
-    a.b.pushQuad(0, at(0, 0, .5), at(l, 0, .5), at(l, w, .5 + tilt), at(0, w, .5 + tilt), 0x2a3a55, [0, 1, 0]);
+    const panel = [at(0, 0, .5), at(l, 0, .5), at(l, w, .5 + tilt), at(0, w, .5 + tilt)];
+    a.b.pushQuad(0, ...panel, 0x2a3a55, [0, 1, 0]);
+    roofSurface(a.b, panel.reverse().map(([x, , z]) => [x, z]), Y, Y + .5 + tilt, { fall: [tilt, w] });
     for (let s = 1.7; s < l; s += 1.7) a.d.pushQuad(0, at(s, 0, .53), at(s + .06, 0, .53), at(s + .06, w, .53 + tilt), at(s, w, .53 + tilt), 0x9fb0bf, [0, 1, 0]);
   }
 }

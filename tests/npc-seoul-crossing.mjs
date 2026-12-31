@@ -1702,7 +1702,9 @@ st.pos.set(x-uz*.85,hAt(x,z),z+ux*.85);
 for (let i=0;i<15;i++) npc.update(1/30,st.pos,env.tod,'clear');
 let n=0;
 for (const [request,delay,angle] of [['askJoke',0,.06],['askQuiet',40,0],['askCheer',24,0],['askJoke',300,0]]) {
-  const uuid=['census:friend1','sim:1053133','nsim:884:0','ba76af40'][n++], at=Date.now()-25*36e5;
+  // atEnd creates a local walker, not a visitor from a shared community.
+  // npc-sim's local replica 0 of agent 884 has ID 884 * 64 + 0.
+  const uuid=['census:friend1','sim:1053133','sim:56576','ba76af40'][n++], at=Date.now()-25*36e5;
   const c={at,id:uuid,age:29,place:npc.activeGu,near:true,support:true};
   book[uuid]={bond:{at:at-2*864e5,revision:1,friends:true,trust:6,status:'close',last:'accept'}};
   const chat=action=>{

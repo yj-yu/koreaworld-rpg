@@ -3,18 +3,38 @@
 const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[\s'()-]/g, '');
 const timestamp = value => Number.isFinite(value) && value > 0 && value < 8640000000000000 - 9 * 3600000 ? value : 0;
 
+// Keep the immutable game location once. The directory only needs the
+// save key to break distance ties, and coordinates when a player travels.
+class AlbumRow {
+  constructor(spot, metro, stamped, last, position, province) {
+    this.spot = spot;
+    this.metro = metro;
+    this.province = province;
+    this.distance = Math.hypot(spot.x - position.x, spot.z - position.z);
+    this.stamped = stamped;
+    this.last = timestamp(last);
+    this.search = null;
+    this.english = null;
+  }
+  get id() { return (this.metro ? 'p:' : 's:') + this.spot.id; }
+  get name() { return this.spot.name; }
+  get city() { return this.spot.city; }
+  get x() { return this.spot.x; }
+  get z() { return this.spot.z; }
+}
+
 export function albumLocations(cd, position) {
-  const out = [];
+  const out = [], provinces = new Map();
   function add(spot, metro, stamped, last) {
     const { id, city, name, x, z } = spot;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !city || !name || !id) return;
-    out.push({
-      id: (metro ? 'p:' : 's:') + id,
-      name, city, province: city.split(' ')[0], metro, x, z,
-      distance: Math.hypot(x - position.x, z - position.z),
-      stamped, last: timestamp(last),
-      search: normalize(city + '|' + name), english: null,
-    });
+    let province = provinces.get(city);
+    if (!province) {
+      const space = city.indexOf(' ');
+      province = space < 0 ? city : city.slice(0, space);
+      provinces.set(city, province);
+    }
+    out.push(new AlbumRow(spot, metro, stamped, last, position, province));
   }
   const album = cd.core.saved.album || {};
   for (const spot of cd.scenic) {
@@ -75,7 +95,7 @@ function albumTerm(term) {
       return '[' + c + String.fromCharCode(start) + '-' + String.fromCharCode(start + 587) + ']';
     })) : null;
   return (row, en) => {
-    const text = row.search;
+    const text = row.search ??= normalize(row.city + '|' + row.name);
     // Joined names also start with at least two consecutive characters.
     // Reject rows missing that prefix before checking district boundaries.
     if (syllables) {

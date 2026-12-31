@@ -6,18 +6,36 @@ const { hypot, floor, max, min, abs } = Math;
 const CHUNK = 500, ON = 1.2;
 const PAST = 240; // a chunk owns whole road records, and the longest reaches this far over its edge (tests/regional-decks.mjs)
 
+// Pack signed country cells into exact integers. Out-of-range and
+// fractional queries must not alias a real cell.
+const cellKey = (x, z) => Number.isInteger(x) && Number.isInteger(z) &&
+  x >= -8192 && x < 8192 && z >= -8192 && z < 8192 ? x * 16384 + z : x + ',' + z;
+
 // Page: decks by the chunks they run through, anchors by 500 m cell.
 export function deckIndex({ decks, anchors }) {
-  const D = new Map(), A = new Map(), push = (m, k, v) => { const l = m.get(k); if (l) { if (l.at(-1) !== v) l.push(v); } else m.set(k, [v]); }, key = (x, z) => floor(x / CHUNK) + ',' + floor(z / CHUNK);
-  for (const d of decks) for (let i = 1; i < d.Q.length; i++) {
-    const [ax, az] = d.Q[i - 1], [bx, bz] = d.Q[i], n = max(1, Math.ceil(hypot(bx - ax, bz - az) / 60));
-    for (let k = 0; k <= n; k++) {
-      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-      for (let a = floor((x - PAST) / CHUNK); a <= floor((x + PAST) / CHUNK); a++) for (let b = floor((z - PAST) / CHUNK); b <= floor((z + PAST) / CHUNK); b++) push(D, a + ',' + b, d);
+  const D = new Map(), A = new Map();
+  const push = (m, k, v) => {
+    const list = m.get(k);
+    if (!list) m.set(k, [v]);
+    else if (list[list.length - 1] !== v) list.push(v);
+  };
+  for (const d of decks) {
+    let left, right, top, bottom;
+    for (let i = 1; i < d.Q.length; i++) {
+      const [ax, az] = d.Q[i - 1], [bx, bz] = d.Q[i], n = max(1, Math.ceil(hypot(bx - ax, bz - az) / 60));
+      for (let k = 0; k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+        const x0 = floor((x - PAST) / CHUNK), x1 = floor((x + PAST) / CHUNK);
+        const z0 = floor((z - PAST) / CHUNK), z1 = floor((z + PAST) / CHUNK);
+        // Consecutive samples of the same deck often cover the same cells.
+        if (x0 === left && x1 === right && z0 === top && z1 === bottom) continue;
+        left = x0; right = x1; top = z0; bottom = z1;
+        for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) push(D, cellKey(a, b), d);
+      }
     }
   }
-  for (const a of anchors) push(A, key(a[0], a[1]), a);
-  return { decks: (tx, tz) => D.get(tx + ',' + tz) || [], anchors: (tx, tz) => A.get(tx + ',' + tz) || [] };
+  for (const a of anchors) push(A, cellKey(floor(a[0] / CHUNK), floor(a[1] / CHUNK)), a);
+  return { decks: (tx, tz) => D.get(cellKey(tx, tz)) || [], anchors: (tx, tz) => A.get(cellKey(tx, tz)) || [] };
 }
 
 // What travels to the worker with one chunk: its decks and the anchors within reach of them.

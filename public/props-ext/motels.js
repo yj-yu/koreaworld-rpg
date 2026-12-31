@@ -18,6 +18,7 @@ import { wallSigns, signsRev } from './wall-signs.js';
 import { GLYPH, maker } from './bathhouses.js';
 import { STORE } from './shop-words.js';
 import { windowRows } from './window-words.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const { PI, sin, cos, abs, min, max, hypot, atan2, floor, round } = Math;
 export const FAR = 420, MID = 150, NEAR = 70, CLOSE = 32, TALL = 42, SLOPE = .45, LANE = 5, MAX = 2200, FACE = .205;
@@ -322,12 +323,12 @@ export function createMotels({ THREE }, scene, relief) {
     while (job) {
       const r = job.next();
       if (r.done) { job = null; changed = r.value.size !== sites.size || [...r.value].some(([id, q]) => sites.get(id) !== q); sites = r.value; }
-      if (performance.now() - t0 > 1) { if (job) again = setTimeout(pump, 30); break; }
+      if (performance.now() - t0 > 1) { if (job) again = nextTurn(pump); break; }
     }
     const next = round(P.x / 8) + ',' + round(P.z / 8) + ',' + night + stats.off + !!globalThis.__storefronts;
     if (changed || next !== key) { key = next; draw(P.x, P.z, night); }
     stats.ms = max(stats.ms, performance.now() - t0);
   }
   const timer = setInterval(() => { if (!again) pump(); }, 700);
-  return { dispose() { dead = true; clearInterval(timer); clearTimeout(again); if (pool) { pool.clear(KEY); pool.release(); pool = null; } if (scene.userData.streetGoods?.by.delete(KEY)) scene.userData.streetGoods.v++; if (globalThis.__storefronts?.guest === guest) delete globalThis.__storefronts.guest; delete globalThis.__motels; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); if (pool) { pool.clear(KEY); pool.release(); pool = null; } if (scene.userData.streetGoods?.by.delete(KEY)) scene.userData.streetGoods.v++; if (globalThis.__storefronts?.guest === guest) delete globalThis.__storefronts.guest; delete globalThis.__motels; } };
 }

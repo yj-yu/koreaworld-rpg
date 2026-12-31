@@ -14,6 +14,10 @@ for(const field of airports){
     stand.t=t;
     terminals++;
     const ticket=schedule(field,t,now);
+    for(const ms of [-86400000,-32400000,-1000,0,now]){
+      const row=schedule(field,t,ms);
+      assert.equal(row.time,new Date((row.at+9*3600)*1000).toISOString().slice(11,19));
+    }
     const snapshot={...ticket};
     let previous;
     for(const second of [0,.1,opens-.001,opens,closes-.001,closes,departure-.001,

@@ -95,13 +95,47 @@ for (const [f, t] of all) { // the plan and its flights, without a scene
 
 let ms = start;
 const clock = { now: () => ms };
-function scene(f) {
+function scene(f, lateFleet = false) {
   const world = new T.Scene(), coll = { extra: [], push() {}, addExtra(b) { this.extra.push(...b); }, removeExtra(b) { this.extra = this.extra.filter(q => !b.includes(q)); } };
-  const model = buildAirport(T, world, coll, f, clock); model.fill(T, craft, parkedJets);
+  const model = buildAirport(T, world, coll, f, clock);
+  if (!lateFleet) model.fill(T, craft, parkedJets);
   return { world, coll, model };
 }
+function checkCoarse(v) {
+  assert.equal(v.far.geometry, v.coarse);
+  const g = v.jets.geometry, p = g.attributes.position, groups = new Map(), cell = [];
+  for (let i = 0; i < p.count; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map(x => Math.round(x / 1.3)).join();
+    if (!groups.has(key)) groups.set(key, { id: groups.size, members: [] });
+    const group = groups.get(key);
+    group.members.push(i);
+    cell.push(group.id);
+  }
+  for (const name of ['position', 'color']) {
+    const source = g.attributes[name].array, values = [];
+    for (const { members } of groups.values()) {
+      for (let k = 0; k < 3; k++) {
+        values.push(members.reduce((sum, i) => sum + source[3 * i + k], 0) / members.length);
+      }
+    }
+    assert.deepEqual(v.coarse.attributes[name].array, Float32Array.from(values), 'jet cell mean ' + name);
+  }
+  const index = g.index.array, seen = new Set(), faces = [];
+  let collapsed = 0, duplicates = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const face = [cell[index[i]], cell[index[i + 1]], cell[index[i + 2]]];
+    if (new Set(face).size < 3) { collapsed++; continue; }
+    const key = face.slice().sort((a, b) => a - b).join();
+    if (seen.has(key)) { duplicates++; continue; }
+    seen.add(key);
+    faces.push(...face);
+  }
+  assert.ok(collapsed && duplicates, 'parked jet exercises collapsed and duplicate faces');
+  assert.deepEqual(Array.from(v.coarse.index.array), faces, 'first face order and winding');
+}
 function journey(f, t) {
-  const h = hubOf(f, t), P = h.plan, name = h.key, { world, coll, model } = scene(f), gate = model.boarding, hub = model.hubs, w = hub.walker, said = [];
+  const h = hubOf(f, t), P = h.plan, name = h.key, lateFleet = name === 'GMPGMP';
+  const { world, coll, model } = scene(f, lateFleet), gate = model.boarding, hub = model.hubs, w = hub.walker, said = [];
   const [x0, z0] = point(t, ...P.door.to(0, -8)), st = { pos: new T.Vector3(x0, f.y, z0), car: { pos: new T.Vector3() }, mode: 'walk', onGround: true, camYaw: 0, camPitch: 0, camDist: 0 }, p = st.pos;
   globalThis.__game = { st, streamer: { collider: coll } };
   const toast = s => said.push(s), heard = s => said.some(q => q.includes(s));
@@ -123,6 +157,25 @@ function journey(f, t) {
   }
   for (let i = 0; i < 120 && !w.on; i++) toward(...P.door.to(0, 1), 2);
   assert.ok(w.on && gate.inside && gate.hub, name + ' walk in from the road'); assert.ok(st.hallEye);
+  if (lateFleet) {
+    const view = hub.view(h);
+    assert.ok(!view.jets && !view.far, 'enter before aircraft load');
+    model.fill(T, craft, parkedJets);
+    tick(0, 0, 2.1);
+    assert.ok(view.jets && view.far && view.parked.length, 'late aircraft populate the open terminal');
+    const { jets, far } = view;
+    assert.deepEqual([jets.count, far.count], [0, 0], 'no visible aircraft on ground floor');
+    const versions = [jets.instanceMatrix.version, far.instanceMatrix.version];
+    tick(0, 0, 2.1);
+    assert.deepEqual([jets.count, far.count], [0, 0]);
+    assert.deepEqual([jets.instanceMatrix.version, far.instanceMatrix.version], versions, 'no hidden fleet uploads');
+    assert.equal(hub.view(h), view);
+    assert.equal(view.jets, jets);
+    assert.equal(view.far, far);
+    for (const mesh of [jets, far])
+      assert.equal(view.group.children.filter(child => child.name === mesh.name).length, 1);
+  }
+  checkCoarse(hub.view(h));
   assert.equal(gate.block(st, 'airliner', toast), true, 'no aircraft called indoors');
   tick(); assert.equal(w.next.key, 'kiosk');
   const map = indoorPlan({ pos: p, ...st }, null) || hub.map(st, 300); assert.ok(map.floors.length && map.marks.length && map.label === '도착층', name + ' floor plan');
@@ -194,6 +247,17 @@ function journey(f, t) {
   // Back through security is closed, and so is another gate.
   assert.ok(follow(() => w.next?.key.startsWith('gate') && !P.clear.some(c => { const [a, b] = c.f.from(w.at.d, w.at.k); return Math.abs(a) < c.half + 1 && b < 38 && b > -2; })), name + ' out of the hall');
   const other = P.gates.find(g => g !== G); w.place(...other.f.to(0, -2.5), UPPER); for (let i = 0; i < 30; i++) toward(...other.f.to(0, 3)); assert.ok(!gate.booking && heard(`여기는 ${other.no}번 탑승구입니다`), name + ' wrong gate');
+  // With no camera restriction the upper floor sees every parked jet.
+  // Re-evaluating a still view must not resend either transform buffer.
+  {
+    const view = hub.view(h), { jets, far } = view;
+    assert.ok(far.count > 0 && jets.count <= 2);
+    assert.equal(jets.count + far.count, view.parked.length);
+    const versions = [jets.instanceMatrix.version, far.instanceMatrix.version];
+    view.again = true;
+    hub.update(p);
+    assert.deepEqual([jets.instanceMatrix.version, far.instanceMatrix.version], versions);
+  }
   // At the right one: closed until boarding starts, then over the bridge into the cabin.
   w.place(...G.f.to(0, -6), UPPER); aim(J().flight.at - OPEN - 8); for (let i = 0; i < 30; i++) toward(...G.f.to(0, 3)); assert.ok(!gate.booking && heard('아직 탑승 전입니다'), name + ' too early');
   aim(J().flight.at - 100); assert.ok(follow(() => gate.booking, 300), name + ' boards'); assert.equal(gate.booking.slot, J().flight.slot);
@@ -207,10 +271,25 @@ function journey(f, t) {
     assert.equal(trip.route.target, g); assert.ok(walk(0, elbow) && walk(0, -40)); walk(0, -14); assert.ok(w.on && J().arrived, name + ' back in the terminal');
     assert.ok(follow(() => w.offer?.text === '내 가방 들기', 5200), name + ' the suitcase comes round'); w.offer.run(); assert.equal(J().bag, '');
     assert.ok(follow(() => !w.on, 1600), name + ' out to the road'); assert.equal(st.airTrip, null); assert.ok(!gate.inside && Math.abs(local(t, p.x, p.z)[1] - P.door.to(0, -4.6)[1]) < 2);
+    if (name === 'GMPINTL') {
+      // A second arrival leaves without picking up the case. The same
+      // terminal will still be loaded on the next visit from the road.
+      st.airTrip = { bag: 'sent', tag: 'KO654321' };
+      assert.ok(gate.reserve(g, 0));
+      gate.arrive(g, st, toast, trip.run.slot);
+      assert.ok(walk(0, elbow) && walk(0, -40));
+      walk(0, -14);
+      assert.ok(w.on && J().arrived && hub.view(h).S.bag);
+      w.place(...P.door.to(0, .6), .12);
+      for (let i = 0; i < 20 && w.on; i++) toward(...P.door.to(0, -5), 2);
+      assert.ok(!w.on && !st.airTrip && heard('찾지 않은 수하물은 항공사가 보관합니다'));
+      assert.equal(hub.view(h).S.bag, null);
+    }
   } else { assert.equal(st.airTrip, null, 'an ordinary airport hands the suitcase over'); land.model.dispose(); }
   gate.clear();
   // Too late: sent back to the hall, then out for another flight.
   p.set(x0, f.y, z0); for (let i = 0; i < 120 && !w.on; i++) toward(...P.door.to(0, 1), 2); assert.ok(w.on);
+  assert.equal(hub.view(h).S.bag, null, name + ' no suitcase from a previous visit');
   // A flight can close while a checked bag is moving along the counter belt.
   assert.ok(follow(() => w.offer?.text === '셀프 체크인 하기'));
   w.offer.run(); tick();

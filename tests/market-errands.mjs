@@ -44,6 +44,30 @@ const P = { 부산: { markets: [[0, 0, '가 시장'], [3000, 0, '나 시장']], 
   e.accept(e.offer('부산', 0, 0, 'd4'), 3e6, 'd4'); assert.ok(e.cancel()); assert.equal(e.job, null);
   const bad = { errands: { done: -1, cities: [1], day: 'x' } }; createErrands(bad, P); assert.deepEqual(bad.errands, { done: 0, cities: {}, day: {} });
 }
+// Offers are valid only while current, and only on the date they were shown.
+{
+  const sv = {}, e = createErrands(sv, P, () => 0);
+  const first = e.offer('부산', 0, 0, 'd1');
+  assert.equal(e.accept(first, 0, 'd2'), null, 'the previous KST day cannot consume today');
+  e.offer('부산', 3000, 0, 'd1');
+  assert.equal(e.accept(first, 0, 'd1'), null, 'a different market replaces the old offer');
+  const second = e.offer('부산', 3000, 0, 'd1');
+  e.offer(null, 0, 0, 'd1');
+  assert.equal(e.accept(second, 0, 'd1'), null, 'leaving withdraws the offer');
+  const withdrawn = e.offer('부산', 0, 0, 'd1');
+  e.leave();
+  assert.equal(e.accept(withdrawn, 0, 'd1'), null, 'leaving on a vehicle also withdraws the offer');
+  const beforeFair = e.offer('부산', 0, 0, 'd1');
+  assert.equal(e.offer(null, 0, 0, 'd1', { sido: '강원', county: '고성군', town: '거진읍', name: '시장' }, []), null);
+  assert.equal(e.accept(beforeFair, 0, 'd1'), null, 'an unavailable regional fair clears the previous offer');
+  const current = e.offer('부산', 0, 0, 'd1');
+  assert.ok(e.accept(current, 0, 'd1'));
+  e.cancel();
+  assert.equal(e.accept(current, 0, 'd1'), null, 'a cancelled job cannot be taken again today');
+  const next = e.offer('부산', 0, 0, 'd2');
+  assert.ok(e.accept(next, 0, 'd2'), 'a fresh offer is available tomorrow');
+}
+
 // 400 m~5 km 안이 없으면 300 m 넘는 가장 가까운 곳
 {
   const Q = { 부산: { markets: [[0, 0, '가 시장']], dests: [[100, 0, '가까운 곳'], [350, 0, '조금 먼 곳'], [9000, 0, '먼 곳']] } };
@@ -119,6 +143,24 @@ T = Date.parse('2026-12-17T15:00:00+09:00'); tick(mx, mz); key(); assert.ok(cd.e
 T = Date.parse('2026-12-18T15:00:00+09:00'); G.st.mode = 'drive'; tick(mx, mz); assert.ok(!box.classList.contains('on')); G.st.mode = 'walk';
 const [sx, sz] = toXZ(37.5665, 126.978); tick(sx, sz); tick(sx, sz); assert.ok(!box.classList.contains('on'));
 assert.equal(all.length, 1, 'only the delivery made a toast');
+// Accepting from the still-visible card must recheck the live player and date.
+T = Date.parse('2026-12-18T23:59:59+09:00');
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+G.st.pos = { x: mx + OFFER_R + 5, z: mz };
+assert.equal(cd.errandNow(), null, 'walking away between polls withdraws a metro offer');
+G.st.pos = { x: mx, z: mz };
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+G.st.mode = 'drive';
+assert.equal(cd.errandNow(), null, 'entering a vehicle between polls withdraws a metro offer');
+G.st.mode = 'walk';
+T = Date.parse('2026-12-18T23:59:59+09:00');
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+T = Date.parse('2026-12-19T00:00:00+09:00');
+assert.equal(cd.errandNow(), null, 'the pre-midnight card cannot consume the next KST day');
+assert.equal(cd.errands.saved.day[mk[0]], '2026-12-17');
 const card = cd.errandCard();
 assert.equal(card.title, '📦 시장 심부름 (도시 1/6)'); assert.ok(card.desc.includes('✅ <span>부산</span> <small>1번 배달</small>') && card.desc.includes('⬜ <span>대구</span>'), card.desc);
 

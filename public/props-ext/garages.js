@@ -25,6 +25,7 @@ import { sharedPaint } from '../props/parked-scooter.js';
 import { soften, wearProp } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { DROP, hardwareOf, HANG, layout, SHAPES, SIZE } from './hardware-shops.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const TRADE = /카센[타터]|카쎈|카클리닉|카닥터|카독크|공업사|타이어|자동차정비|카정비|정비(소|공장|센[타터])|모터스|카서비스|오토큐|블루핸즈|스피드메이트|밧데리|자동차배터리/;
 // motorbikes, dealers, parts, offices, towing: no bay for cars
@@ -230,7 +231,7 @@ export function createGarages({ THREE }, scene) {
     const t0 = performance.now();
     while (!dead && job) {
       const q = job.next();
-      if (q.done) job = null; else if (q.value || performance.now() - t0 > 1) { again = setTimeout(pump, 30); break; }
+      if (q.done) job = null; else if (q.value || performance.now() - t0 > 1) { again = nextTurn(pump); break; }
     }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
@@ -244,5 +245,5 @@ export function createGarages({ THREE }, scene) {
     key = next; job = draw(p.x, p.z, night); pump();
   }
   const timer = setInterval(tick, 600);
-  return { dispose() { dead = true; clearInterval(timer); clearTimeout(again); owner?.removeExtra(solid); for (const [m, l] of up || []) { l.dispose(); m.removeFromParent(); m.dispose(); } delete globalThis.__garages; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); owner?.removeExtra(solid); for (const [m, l] of up || []) { l.dispose(); m.removeFromParent(); m.dispose(); } delete globalThis.__garages; } };
 }

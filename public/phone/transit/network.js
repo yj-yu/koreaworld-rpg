@@ -2,16 +2,33 @@ import { keyForArea, samePlatform } from './identity.js';
 
 // Built only while joining two areas. Never retain a map per region.
 function sharedIndex(left, right) {
-  const common = new Map();
-  if (left.id.startsWith('osm-') !== right.id.startsWith('osm-')) return () => undefined;
+  if (!left.stops.length || left.id.startsWith('osm-') !== right.id.startsWith('osm-')) return () => undefined;
   const leftKey = keyForArea(left.id), rightKey = keyForArea(right.id);
-  for (const stop of left.stops) {
-    const key = leftKey(stop);
-    if (key) common.set(key, stop);
+  // Candidates must have identical survey coordinates. Bucket those first
+  // so distant platforms never need their operator prefixes stripped.
+  // Zero terminates each chain. Use wider indices before index + 1 wraps.
+  const n = left.stops.length;
+  const Index = n <= 65535 ? Uint16Array : Uint32Array;
+  const links = new Index(2 * n);
+  const scale = n / 4294967296;
+  const bucket = stop => {
+    const north = Math.imul(stop.lat * 1e6, 0x9e3779b1);
+    const east = Math.imul(stop.lon * 1e6, 0x85ebca6b);
+    return Math.floor(((north ^ east) >>> 0) * scale);
+  };
+  for (let i = 0; i < n; i++) {
+    const slot = bucket(left.stops[i]);
+    links[n + i] = links[slot];
+    links[slot] = i + 1;
   }
   return stop => {
-    const known = common.get(rightKey(stop));
-    return known && samePlatform(known, stop) ? known.index : undefined;
+    for (let i = links[bucket(stop)] - 1; i >= 0; i = links[n + i] - 1) {
+      const known = left.stops[i];
+      if (known.lat !== stop.lat || known.lon !== stop.lon) continue;
+      const key = rightKey(stop);
+      if (!key) return;
+      if (key === leftKey(known) && samePlatform(known, stop)) return known.index;
+    }
   };
 }
 

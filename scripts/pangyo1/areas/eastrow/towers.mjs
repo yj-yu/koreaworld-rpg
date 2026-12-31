@@ -34,11 +34,13 @@ function tower({ z0, z1, w, floors, glass, front, bay = 1.45 }) {
     columns(a, P, lo - 2, y0, .5, 0xd2d4d1);
     // Machines and the pergola of long bars above them.
     const core = box(XM - 8, X1 - 8, z0 + 5.5, z1 - 4.5); roof(a, offset(box(XM - 9, X1 - 7, z0 + 4.5, z1 - 3.5), 0), top + .02, { h: .3, core, coreH: 3, coreHex: 0x8c9294 });
-    const p = a.up(top + 4.1); for (let i = 0; i < 6; i++) { const z = z0 + 2 + (z1 - z0 - 4) * i / 5, b = box(X0 + 4, X1 - 3, z - .22, z + .22); a.slab(b, top + 4.1, 0xb9bfc0); a.slab(b, top + 3.8, 0x8f9698, { down: true }); a.walls(b, e => e.quad(a.b, 0, e.len, p - .3, p, 0, 0xb9bfc0)); }
-    for (const x of [X0 + 5, X0 + 19, X0 + 33, X1 - 4]) { const b = box(x - .2, x + .2, z0 + 2, z1 - 2); a.slab(b, top + 4.12, 0xb9bfc0); for (const z of [z0 + 2.4, z1 - 2.4]) a.walls(box(x - .15, x + .15, z - .15, z + .15), e => e.quad(a.b, 0, e.len, T, p - .3, 0, 0xb9bfc0)); }
+    const p = a.up(top + 4.1); for (let i = 0; i < 6; i++) { const z = z0 + 2 + (z1 - z0 - 4) * i / 5, b = box(X0 + 4, X1 - 3, z - .22, z + .22); a.cap(b, top + 3.8, top + 4.1); a.slab(b, top + 4.1, 0xb9bfc0); a.slab(b, top + 3.8, 0x8f9698, { down: true }); a.walls(b, e => e.quad(a.b, 0, e.len, p - .3, p, 0, 0xb9bfc0)); }
+    for (const x of [X0 + 5, X0 + 19, X0 + 33, X1 - 4]) { const b = box(x - .2, x + .2, z0 + 2, z1 - 2); a.cap(b, top + 3.8, top + 4.12); a.slab(b, top + 4.12, 0xb9bfc0); for (const z of [z0 + 2.4, z1 - 2.4]) a.walls(box(x - .15, x + .15, z - .15, z + .15), e => e.quad(a.b, 0, e.len, T, p - .3, 0, 0xb9bfc0)); }
     // The yard in the corner of the L.
     const y = south ? (z1 + w) / 2 + 1 : (z0 + w) / 2 - 1, g = Math.max(a.ground(X0 + 3, y), a.ground(XM - 4, y)); planter(a, [X0 + 3, y], [XM - 5, y], g + .02, { w: 2.6, h: .6 });
-    a.mass(box(X0 + 8.5, X1, z0, z1), lo - 2, top + 1.2, 0x5f7681, { box: false }); a.mass(BAR, y0, top + 1.2, 0x5f7681, { box: false, open: true }); a.mass(WING, lo - 2, top + 1.2, 0x5f7681);
+    a.mass(box(X0 + 8.5, X1, z0, z1), lo - 2, top + 1.2, 0x5f7681, { box: false, roof: top });
+    a.mass(BAR, y0, top + 1.2, 0x5f7681, { box: false, open: true, roof: top });
+    a.mass(WING, lo - 2, top + 1.2, 0x5f7681, { roof: top });
     for (const [x, z] of P.slice(0, 3)) a.mass(box(x - .5, x + .5, z - .5, z + .5), lo - 2, y0, 0xd2d4d1, { box: false });
     a.far.push(['b', +((X0 + X1) / 2 - a.X).toFixed(2), +a.up(y0).toFixed(2), +((z0 + z1) / 2 - a.Z).toFixed(2), +(X1 - X0).toFixed(2), +(top + 1.2 - y0).toFixed(2), +(z1 - z0).toFixed(2), 0, 0x5f7681]); a.finish.push(2);
     return { h: top + 4.1 - base };

@@ -8,7 +8,7 @@ import { createRegional } from '../public/phone/transit/controller.js';
 import { record } from '../public/phone/transit/journal.js';
 import { t } from '../public/phone/transit/labels.js';
 import { checkpoint, pendingTransfer, restoreTransfer } from '../public/phone/transit/resume.js';
-import { beginTransfer, departureContext } from '../public/phone/transit/transfer.js';
+import { beginTransfer, clockMinute, departureContext } from '../public/phone/transit/transfer.js';
 
 const id = 'kr-chungcheong-cheongju';
 const load = name => JSON.parse(readFileSync(new URL('../public/data/regional-transit/' + name + '.json', import.meta.url)));
@@ -184,6 +184,185 @@ test('a pre-midnight exit cannot board on a different day through a still-open p
     } finally {
       phone.dispose();
       Date.now = original;
+    }
+  }
+});
+
+test('Cheongju 08:10 cannot reboard the 08:09 connection after a confirmed exit', () => {
+  for (let minute = 0; minute < 1440; minute++) {
+    assert.equal(clockMinute(minute / 60), minute);
+    assert.equal(clockMinute((minute + 1 - 1 / 60000) / 60), minute);
+  }
+  const planner = createPlanner(friday);
+  const state = { origin: stop('271000382'), arrival: 487, plannedAt: 432, transfer: true };
+  const next = now => {
+    const { from, minute, options } = departureContext(state, clockMinute(now / 60));
+    const trip = planner.plan(from, stop('270000816'), minute, options);
+    return trip.legs.map(l => [friday.routes[l.route].name, l.depart, l.arrive]);
+  };
+  assert.deepEqual(next(489), [['503', 489, 491]]);
+  assert.deepEqual(next(490), [['513', 491, 493]]);
+});
+
+test('Cheongju remembers a longer connection chosen after missing the 21:44 bus', async tcase => {
+  const plannedAt = 1243, dest = stop('274000227');
+  const journey = createPlanner(friday).plan(stop('284000171'), dest, plannedAt);
+  const first = journey.legs.shift();
+  assert.equal(friday.routes[first.route].name, '713');
+  assert.equal(journey.legs[0].depart, 1304);
+  const state = { pack: friday, origin: first.to, originArea: id, dest, plannedAt, journey };
+  beginTransfer(state, first.arrive);
+  const time = Date.parse('2026-12-18T21:40:00+09:00');
+  const pending = checkpoint(state, time);
+  const regional = record(null, friday, first, time);
+  const original = Date.now;
+  tcase.after(() => { Date.now = original; });
+  Date.now = () => time + 5 * 60000;
+  let saved;
+  async function open(sv) {
+    const { ui, buttons } = transferPhone(sv, base.stops[first.to], () => 1305, assert.fail,
+      () => { saved = structuredClone(sv); });
+    const phone = createRegional(ui);
+    await phone.reload();
+    phone.render();
+    await buttons.get(t('resume'))();
+    await new Promise(resolve => setImmediate(resolve));
+    const html = phone.render();
+    return { phone, buttons, html };
+  }
+  // An older phone view must not edit another ticket that replaced its own.
+  const other = structuredClone({ pendingRegional: pending, regional });
+  const stale = await open(other);
+  other.pendingRegional = { ...pending, time: time + 1 };
+  await stale.buttons.get(t('extend'))();
+  stale.phone.dispose();
+  assert.equal(other.pendingRegional.extended, undefined);
+  assert.equal(saved, undefined);
+
+  const session = await open(structuredClone({ pendingRegional: pending, regional }));
+  assert.ok(session.buttons.has(t('extend')));
+  assert.equal(saved, undefined);
+  await session.buttons.get(t('extend'))();
+  const plan = session.phone.render();
+  assert.match(plan, /23:46/);
+  session.phone.dispose();
+  assert.deepEqual(saved, { pendingRegional: { ...pending, extended: true }, regional });
+  const reopened = await open(saved);
+  assert.equal(reopened.html, plan);
+  reopened.phone.dispose();
+});
+
+test('lost and invalid tickets cannot continue a pending Cheongju timetable load', async tc => {
+  const original = Date.now;
+  tc.after(() => { Date.now = original; });
+  Date.now = () => Date.parse('2026-12-19T00:07:00+09:00');
+  for (const change of ['deleted', 'invalid', 'history']) {
+    const sv = saveAtExit();
+    const { ui, buttons } = transferPhone(sv, base.stops[exit], () => 7);
+    const phone = createRegional(ui);
+    try {
+      await phone.reload();
+      phone.render();
+      const loading = buttons.get(t('resume'))();
+      if (change === 'deleted') delete sv.pendingRegional;
+      if (change === 'invalid') sv.pendingRegional.version++;
+      if (change === 'history') sv.regional.trips[0].time++;
+      await loading;
+      await new Promise(resolve => setImmediate(resolve));
+      buttons.clear();
+      phone.render();
+      assert.ok(!buttons.has(t('board')), change);
+      assert.ok(!buttons.has(t('resume')), change);
+    } finally {
+      phone.dispose();
+    }
+  }
+});
+
+test('a replacement confirmed exit wins before and during alighting', async tc => {
+  const original = Date.now;
+  tc.after(() => { Date.now = original; });
+  Date.now = () => Date.parse('2026-12-19T00:07:00+09:00');
+  for (const stage of ['before', 'during', 'unchanged']) {
+    const sv = saveAtExit();
+    const replacement = saveAtExit();
+    replacement.pendingRegional.time += 60000;
+    replacement.regional.trips[0].time = replacement.pendingRegional.time;
+    let saves = 0, moves = 0;
+    const { ui, buttons } = transferPhone(sv, base.stops[exit], () => 7, () => {}, () => saves++);
+    ui.safeTeleport = async () => {
+      moves++;
+      if (stage === 'during') Object.assign(sv, replacement);
+      return true;
+    };
+    const phone = createRegional(ui);
+    try {
+      await phone.reload();
+      phone.render();
+      await buttons.get(t('resume'))();
+      await new Promise(resolve => setImmediate(resolve));
+      phone.render();
+      buttons.get(t('board'))();
+      phone.render();
+      (buttons.get(t('skip')) || buttons.get(t('go')))();
+      phone.render();
+      if (stage === 'before') Object.assign(sv, replacement);
+      await buttons.get(t('leave'))();
+      assert.equal(moves, stage === 'before' ? 0 : 1, stage);
+      if (stage === 'unchanged') {
+        assert.equal(saves, 1);
+        assert.equal(sv.pendingRegional, undefined);
+        assert.equal(sv.regional.trips.length, 2);
+      } else {
+        assert.equal(saves, 0, stage);
+        assert.equal(sv.pendingRegional, replacement.pendingRegional);
+        assert.equal(sv.regional, replacement.regional);
+        buttons.clear();
+        phone.render();
+        assert.ok(buttons.has(t('resume')), stage);
+      }
+    } finally {
+      phone.dispose();
+    }
+  }
+});
+
+test('a stale Cheongju transfer cannot discard or board a replacement ticket', async tc => {
+  const original = Date.now;
+  tc.after(() => { Date.now = original; });
+  Date.now = () => Date.parse('2026-12-19T00:07:00+09:00');
+  for (const trigger of ['back', 'board', 'loading']) {
+    const sv = saveAtExit();
+    const replacement = saveAtExit();
+    replacement.pendingRegional.time += 60000;
+    replacement.regional.trips[0].time = replacement.pendingRegional.time;
+    assert.equal(pendingTransfer(replacement, index.regions), replacement.pendingRegional);
+    let saves = 0;
+    const { ui, buttons } = transferPhone(sv, base.stops[exit], () => 7, assert.fail, () => saves++);
+    const phone = createRegional(ui);
+    try {
+      await phone.reload();
+      phone.render();
+      const loading = buttons.get(t('resume'))();
+      if (trigger === 'loading') Object.assign(sv, replacement);
+      await loading;
+      await new Promise(resolve => setImmediate(resolve));
+      buttons.clear();
+      const screen = phone.render();
+      if (trigger !== 'loading') {
+        assert.match(screen, /00:08/);
+        Object.assign(sv, replacement);
+        if (trigger === 'back') phone.back();
+        else buttons.get(t('board'))();
+      }
+      assert.equal(saves, 0, trigger);
+      assert.equal(sv.pendingRegional, replacement.pendingRegional);
+      buttons.clear();
+      phone.render();
+      assert.ok(!buttons.has(t('board')), trigger);
+      if (trigger !== 'back') assert.ok(buttons.has(t('resume')), trigger);
+    } finally {
+      phone.dispose();
     }
   }
 });

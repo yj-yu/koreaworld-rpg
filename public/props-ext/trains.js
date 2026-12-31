@@ -6,7 +6,7 @@
 //     KTX: 동력차 2 + 객차 6(약 156 m, 42 m/s), 무궁화: 디젤 기관차 + 객차 5(약 137 m, 28 m/s), 화물: 디젤 기관차 + 컨테이너 화차,시멘트 탱크 화차 10(약 160 m, 19 m/s).
 //   간격: 한 번에 최대 3편, 한 편이 지나가면 15~45초 뒤 다음 편(게임 속 간격, 추정). 일반 모양, 상표,글자 없음.
 //   가까운 차(NEAR_M 안)는 train-models.js의 정밀 모델로, 그 밖 LITE_M까지는 같은 설계의 가벼운 모델로 바꿔 그린다. 정밀 모델은 처음 나온 열차의 것만 일꾼 스레드에서 만들고, 다 되기 전에는 먼 모델이 보인다.
-//   먼 모델은 그리기 1번: 차종 7가지를 한 기하에 넣고 인스턴스 종류(iKind)와 다른 차종 꼭짓점은 꼭짓점 셰이더가 한 점으로 접는다. 밤에는 객차 창,전조등이 빛난다.
+//   먼 모델은 그리기 1번: 차종 8가지를 한 기하에 넣고 인스턴스 종류(iKind)와 다른 차종 꼭짓점은 꼭짓점 셰이더가 한 점으로 접는다. 밤에는 객차 창,전조등이 빛난다.
 //   정차(V23): run 옆(12 m 안, 나란) OSM 승강장 중 1.5 km 안에 regional_rail 역이 있는 것이 정거장(큰 역 동대구, 부산, 대전, 광주송정은 승강장이 어느
 //     run에도 없으면 역 점을 250 m 안 run에 내린 선로 위 자리, 추정. 동대구는 타일 선로가 역 안에서 빠져 있어 railways.js bridgeStationGaps가 이은 추정 선로 위). KTX는 KTX역(종류 1, 2), 무궁화는 모든 역, 화물은 서지 않는다. 열차 가운데가 승강장 가운데에 오도록
 //     0.8 m/s²로 줄여 서고(멈춤 자리 오차 0), 큰 역 2분, 다른 역 1분 선 뒤 0.5 m/s²로 떠난다(값은 추정). 정거장 가까이에서 들어오는 열차는 이미 줄이는 속도로 들어온다.
@@ -339,7 +339,8 @@ export function buildRuns(segs, minLen = 600) {
 export const sitesOf = plats => (runs, stations) => { const R = findStops(runs.map(r => ({ pts: r.pts, D: r.D, L: r.L })), plats, stations); return runs.map((r, i) => [r, R[i].stops]); };
 
 export function createTrains({ THREE, scene, service = null }) {
-  const G = { p: [], c: [], k: [], e: [] }; for (const f of CARS) f(G);
+  const G = { p: [], c: [], k: [], e: [] }, ends = [0];
+  for (const f of CARS) { f(G); ends.push(G.k.length); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3));
   geo.setAttribute('aPart', new THREE.Float32BufferAttribute(G.k, 1)); geo.setAttribute('aE', new THREE.Float32BufferAttribute(G.e, 1));
@@ -358,6 +359,23 @@ export function createTrains({ THREE, scene, service = null }) {
   const mesh = new THREE.InstancedMesh(geo, mat, CAP);
   mesh.name = 'regional-trains'; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
+  // Every kind outside the active interval collapses to a point in the
+  // WebGL vertex shader. Keep the rows (and all detailed children) intact.
+  let clipped = false;
+  mesh.onBeforeRender = (renderer, world, camera, geometry, material) => {
+    if (!renderer.isWebGLRenderer || material !== mat || mat.wireframe) return;
+    let first = CARS.length, end = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      const k = kindA.array[i];
+      if (k < 0) continue; // a separate detailed car already covers this slot
+      first = min(first, k); end = max(end, k + 1);
+    }
+    geo.setDrawRange(ends[first], end ? ends[end] - ends[first] : 0);
+    clipped = true;
+  };
+  mesh.onAfterRender = () => {
+    if (clipped) { geo.setDrawRange(0, Infinity); clipped = false; }
+  };
   scene.add(mesh);
   // 정밀 모델: 이름마다 인스턴스 메시 하나(mesh의 자식). fine(name)은 다 만들어졌으면 메시, 아니면 null
   const nearMat = carMaterial(THREE, uNight), near = new Map(); let maker = null;

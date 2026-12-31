@@ -5,6 +5,7 @@ import { strip } from '../../barriers/lay.js';
 import { TYPES } from '../format.js';
 import { DARK, STEEL, YELLOW } from '../paint.js';
 import { at, framesOf, ringAt, sweep } from '../sweep.js';
+import { giantDigger } from './giant-digger.js';
 import { supports } from './supports.js';
 import { STYLES, coloursOf } from './styles.js';
 
@@ -42,8 +43,11 @@ function* rails(frames, style, [rail, spine], { far, near }) {
 }
 
 /** The chain and its trough, a walkway with a handrail on the right */
-function* lift(frames, style, { near }) {
-  sweep(near, frames, [[-.09, -.12], [.09, -.12]], DARK, { both: true });
+function* lift(frames, style, { near }, launch) {
+  if (launch) {
+    // Estimated pair of stator banks in place of the chain trough.
+    for (const e of [-1, 1]) sweep(near, frames, [[e * .08, -.04], [e * .2, -.04]], STEEL, { both: true });
+  } else sweep(near, frames, [[-.09, -.12], [.09, -.12]], DARK, { both: true });
   const side = style.gauge / 2 + .3;
   sweep(near, frames, [[side, -.3], [side + .6, -.3]], tint(STEEL, .8), { both: true });
   yield;
@@ -76,7 +80,7 @@ export function* track(site, env, out) {
   else if (type === 'pedal') sweep(out.far, frames, [[-.12, -.5], [.12, -.5], [.12, 0], [-.12, 0]], colours[0], { closed: true });
   else yield* rails(frames, style, colours, out);
   yield;
-  if (site.drive === CHAIN) yield* lift(frames, style, out);
+  if (site.drive === CHAIN) yield* lift(frames, style, out, giantDigger(site));
   if (site.drive === BRAKE) brakes(frames, out);
   yield* supports(site, frames, style, colours[2], env, out);
 }

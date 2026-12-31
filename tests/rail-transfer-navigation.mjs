@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { createRailCore,STAMP_R } from '../public/journey/rail-core.js';
 import { planTransfer } from '../public/journey/rail-transfer-core.js';
-import { readPlan,savePlan,nextTarget,KEY } from '../public/journey/rail-transfer-pin.js';
+import { readPlan,savePlan,nextTarget,replanIndex,KEY } from '../public/journey/rail-transfer-pin.js';
 import { stationPicker,displayStation } from '../public/journey/rail-transfer-picker.js';
 import { xz } from '../scripts/lib/korea-cells.mjs';
 
@@ -22,6 +22,28 @@ assert.equal(picker.find('Cheonan Asan')[0].station,find('천안아산'));
 assert.equal(picker.find('KTX 경부선').length,rail.lines.find(l=>l.id==='ktx-gyeongbu').st.length);
 assert.equal(picker.find('SRT Honam Line').length,rail.lines.find(l=>l.id==='srt-honam').st.length);
 assert.equal(picker.find('not-a-station').length,0);
+// A rail journey can move the player while the same directory stays open.
+// Only new lookups and the explicit nearest-station action should resample.
+{
+  const pos = {x:from.x,z:from.z};
+  const live = stationPicker(rail.stations,pos,lang);
+  const first = live.find('');
+  assert.equal(first[0].station,from);
+  const destination = live.find(displayStation(to,lang))[0];
+  assert.equal(destination.station,to);
+  assert.ok(destination.distance>0);
+  Object.assign(pos,{x:to.x,z:to.z});
+  assert.equal(first[0].station,from);
+  assert.equal(live.nearest,to);
+  assert.equal(live.find('')[0].distance,0);
+  assert.equal(live.find(displayStation(to,lang))[0],destination,'reuse the translated entry');
+  const change = find('충주');
+  Object.assign(pos,{x:change.x+3,z:change.z+4});
+  const matches = live.find('충북선');
+  assert.equal(matches[0].station,change);
+  assert.equal(matches[0].distance,5);
+  assert.equal(live.nearest,change);
+}
 for (const s of rail.stations) {
   const name = displayStation(s,lang);
   assert.ok(name && !/[가-힣]/.test(name));
@@ -106,6 +128,23 @@ const resumed = readPlan(rail,storage);
 const [,,x,z] = signs.find(s=>s[0]==='동백산');
 assert.equal(nextTarget(resumed.route,1,{x,z}).stop.name,'제천','do not skip a change');
 assert.equal(nextTarget(resumed.route,resumed.index,{x,z}).stop.name,'철암');
+
+// Re-selecting the same arrival or changing preference at Dongbaeksan
+// must not send the traveller back to Osong. A finished trip can restart.
+for (const fast of [false,true]) {
+  const replanned = planTransfer(rail,transfer.start,transfer.end,fast);
+  const index = replanIndex(resumed.route,resumed.index,replanned);
+  assert.equal(index,2);
+  assert.equal(nextTarget(replanned,index,{x,z}).stop.name,'철암');
+  const done = transfer.legs.length+1;
+  assert.equal(replanIndex(transfer,done,replanned),0);
+}
+assert.equal(replanIndex(null,2,transfer),0);
+assert.equal(replanIndex(transfer,2,planTransfer(rail,transfer.end,transfer.start)),0);
+assert.equal(replanIndex(transfer,2,planTransfer(rail,transfer.start,find('동백산'))),0);
+const slow = planTransfer(rail,find('오송'),find('부산역'));
+const other = { ...slow, legs:slow.legs.map(leg=>({...leg,line:rail.lines.find(l=>l!==leg.line && l.st.includes(slow.start) && l.st.includes(slow.end))})) };
+assert.equal(replanIndex(slow,1,other),0,'different line resets progress');
 
 for (raw of ['{','null','[1,2,3]',JSON.stringify(['문경','벌교',false,100,[]]),' '.repeat(4097)]) {
   assert.equal(readPlan(rail,storage),null);

@@ -1,5 +1,5 @@
 import { methods, methodOf, cargoName, readyDay, crateKg } from './packing.js';
-import { daily, marketHours, iso } from './daily.js';
+import { daily, dailyRange, marketHours, iso } from './daily.js';
 import { goods } from './products.js';
 import { regions, route } from './places.js';
 import { crew, hours } from './crew.js';
@@ -20,15 +20,19 @@ export function weekPlan(state, env, choice, slot) {
   const buyer = stops.at(-1);
   if (!buyer) return [];
   const rows = [];
-  for (let offset = 0; offset < 7; offset++) {
+  const batches = dailyRange(region, crop, env.day, 7);
+  // A late-week pickup can settle next week. Extend the price lookup
+  // without appending those days to the dispatch choices.
+  const markets = batches.slice();
+  const pack = methodOf(choice);
+  for (let offset = 0; offset < batches.length; offset++) {
+    const product = batches[offset];
     const day = env.day + offset;
     const then = {
       ...env, day, month: new Date(day * 86400000).getUTCMonth() + 1,
       hour: Math.floor(slot / 4), minute: slot % 4 * 15,
     };
     const duty = crew(region, goods[crop], then);
-    const pack = methodOf(choice);
-    const product = daily(region, crop, day);
     const { max } = loadLimit(state, region, crop, then, pack, product, duty);
     const past = day < state.day || (!offset && slot < slotNow(env));
     const plan = { region, crop, channel, centre, day, slot };
@@ -36,7 +40,7 @@ export function weekPlan(state, env, choice, slot) {
     const first = readyDay(plan);
     const market = marketHours(buyer, first, first === day ? then.hour : 0);
     const bill = max && !past
-      ? preview({ ...plan, quantity: max, harvest: duty.harvest }, then, state, stops, product)
+      ? preview({ ...plan, quantity: max, harvest: duty.harvest }, then, state, stops, product, markets, env.day)
       : null;
     rows.push({ plan, duty, market, max, past, product, bill });
   }

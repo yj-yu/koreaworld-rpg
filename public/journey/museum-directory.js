@@ -1,34 +1,59 @@
 import { element, button, select, openDirectory, navigation, tr } from './directory-controls.js';
-import { provinces, nearestProvince, provinceLoader, englishSite } from './heritage-directory-core.js';
-import { sources, themes, museumRows, findMuseums, operators, facilities, amenities, operator,
+import { provinces, provinceLoader, englishSite } from './heritage-directory-core.js';
+import { sources, museumRegion, themes, museumRows, findMuseums, operators, facilities, amenities, operator,
   describe } from './museum-directory-core.js';
 
 const size = 6;
 
-function renderProvince(root,dialog,rows,options,en) {
+// Keep the original bit positions as option values even for sparse pages.
+function filterSelect(form,label,mask,labels,column,byName=false) {
+  const field = select(form,[['',label]]);
+  for (let i=0;mask;i++,mask>>>=1) {
+    if (mask & 1) element('option',field,labels[i][column]).value = byName ? labels[i][0] : i;
+  }
+  return field;
+}
+
+function renderProvince(root,dialog,rows,options,en,province) {
+  const hasHeritage = provinces.some(([key])=>key===province);
   const form = element('form',root,null,'md-filters');
   form.onsubmit = event=>event.preventDefault();
   const query = element('input',form,null,'md-search');
   query.type = 'search';
   query.maxLength = 100;
-  query.placeholder = en ? 'Name or district' : '이름 또는 시군';
+  query.placeholder = en ? 'Name or district' : '이름 또는 시군구';
   query.setAttribute('aria-label',query.placeholder);
-  const areas = new Map(rows.map(({area})=>[area.name,en ? area.en : area.name]));
-  const choices = [...areas].sort((a,b)=>a[1].localeCompare(b[1],en?'en':'ko'));
-  const district = select(form,[['',tr('모든 시군')],...choices]);
-  const available = rows.reduce((bits,row)=>bits|row.mask,0);
-  const types = themes.flatMap((t,i)=>available & (1<<i) ? [[t[0],t[en?2:1]]] : []);
-  const theme = select(form,[['',en?'All themes':'모든 주제'],...types]);
+  const areas = new Map();
+  let available = 0, kinds = 0, offerings = 0;
+  for (const {area,mask,facts} of rows) {
+    areas.set(area.name,en ? area.en : area.name);
+    available |= mask;
+    if (facts) {
+      kinds |= 1<<operator(facts);
+      offerings |= amenities(facts);
+    }
+  }
+  const choices = [...areas];
+  // Composed Hangul and simple title-cased names sort directly.
+  // Preserve locale collation for translations with accents or mixed case.
+  if (!en || choices.every(row=>/^[A-Z][a-z]+(?:-[a-z]+)?$/.test(row[1]))) {
+    choices.sort((a,b)=>a[1]<b[1] ? -1 : a[1]>b[1] ? 1 : 0);
+  } else if (choices.length>1) {
+    const compare = typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+      ? new Intl.Collator('en').compare
+      : (a,b)=>a.localeCompare(b,'en');
+    choices.sort((a,b)=>compare(a[1],b[1]));
+  }
+  choices.unshift(['',en?'All districts':'모든 시군구']);
+  const district = select(form,choices);
+  const theme = filterSelect(form,en?'All themes':'모든 주제',available,themes,en?2:1,true);
   let owner, feature;
   // Old pages can still be in a browser cache during deployment.
   if (rows[0]?.facts) {
-    const kinds = rows.reduce((bits,row)=>bits | (1<<operator(row.facts)),0);
-    const offerings = rows.reduce((bits,row)=>bits | amenities(row.facts),0);
-    const roles = operators.flatMap((o,i)=>kinds & (1<<i) ? [[i,o[en?1:0]]] : []);
-    const items = facilities.flatMap((f,i)=>offerings & (1<<i) ? [[i,f[en?2:1]]] : []);
-    owner = select(form,[['',en?'All operators':'모든 설립 유형'],...roles]);
-    if (items.length) {
-      feature = select(form,[['',en?'All facilities':'모든 편의시설'],...items]);
+    owner = filterSelect(form,en?'All operators':'모든 설립 유형',kinds,operators,en?1:0);
+    if (offerings) {
+      feature = filterSelect(form,en?'All facilities':'모든 편의시설',offerings,facilities,en?2:1);
+      if (en && (offerings >> 10)) feature.className = 'md-wide';
       feature.onchange = filter;
     }
     owner.onchange = filter;
@@ -57,10 +82,25 @@ function renderProvince(root,dialog,rows,options,en) {
       element('div',item,(en?row.area.en:row.area.name)+' / '+(row.distance/1000).toFixed(1)+' km');
       if (row.facts) element('small',item,describe(row.facts,en));
       navigation(dialog,item,row,name,options);
+      if (!hasHeritage) continue;
+      const nearby = button(item, tr('전시관 주변 국가유산'), async () => {
+        const current = () => dialog.open && dialog.contains(nearby);
+        if (!current() || nearby.disabled) return;
+        nearby.disabled = true;
+        try {
+          const { openExhibits } = await import('./museum-heritage.js');
+          if (current()) openExhibits(dialog,province,row,options,en);
+        } catch {
+          if (current()) nearby.textContent = tr('다시 시도');
+        } finally {
+          if (current()) nearby.disabled = false;
+        }
+      });
+      nearby.setAttribute('aria-label', nearby.textContent + ' ' + name);
     }
   }
   function filter() {
-    matches = findMuseums(rows,{query:query.value,district:district.value,theme:theme.value,
+    matches = findMuseums(rows,{province,query:query.value,district:district.value,theme:theme.value,
       owner:owner?.value,feature:feature?.value});
     page = 0;
     render();
@@ -75,9 +115,9 @@ export function openMuseumDirectory(options,cd) {
   const {dialog,status,controller} = view;
   const en = !!window.__i18n?.on;
   const bar = element('div',dialog,null,'md-bar');
-  const province = select(bar,provinces.map(([key,label])=>[key,en?label:key]));
+  const province = select(bar,sources.map(([key,label])=>[key,en?label:key]));
   province.setAttribute('aria-label',tr('모든 지역'));
-  province.value = nearestProvince(options.cities,options.position,cd?.core?.cityAt);
+  province.value = museumRegion(options.cities,options.position,cd?.core?.cityAt);
   element('small',bar,tr('가까운 순'));
   element('small',dialog,en
     ? 'Themes use venue names. Dates refer to public records (2019 to 2026). Facility lists may be incomplete. Current availability unverified.'
@@ -92,7 +132,9 @@ export function openMuseumDirectory(options,cd) {
     return load(key,data=>{
       if (!dialog.open) return;
       const rows = museumRows(data,key,options.position,options.toXZ,s=>englishSite(s,window.__i18n));
-      renderProvince(content,dialog,rows,options,en);
+      const fragment = document.createDocumentFragment();
+      renderProvince(fragment,dialog,rows,options,en,key);
+      content.appendChild(fragment);
       status.hidden = true;
     },()=>{
       if (!dialog.open) return;

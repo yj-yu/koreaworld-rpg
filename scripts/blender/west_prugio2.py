@@ -51,6 +51,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.dont_write_bytecode = True
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT / 'scripts/blender'))
+from west_roofs import landing
 from station_coex import Layer, UV, SIZE, FONT  # noqa: E402
 
 LAT, LON, OFFSET = 37.5510686, 126.9119094, -1.743
@@ -515,8 +516,10 @@ def flat(plan,y,key):
         stone.panel([(x,y,z) for x,z in pts],(0,1,0),key)
 
 
-def add_box(f, l,r,b,t,d,e,key,mat=stone):
+def add_box(f, l,r,b,t,d,e,key,mat=stone,*,coll=None):
     mat.box((l+r)/2,b,(d+e)/2,r-l,t-b,e-d,key,f.p)
+    if coll is not None:
+        coll.append(landing(f.p, l, r, d, e, ROOF, t, OFFSET))
 
 
 def apartment(w, lo, hi, kind, salt):
@@ -603,7 +606,7 @@ BACK = {
 }
 
 
-def crown(w, height):
+def crown(w, height, coll):
     """Open mechanical screen with projecting pale fins and a deep soffit."""
     width=w.w
     # An inset grille between two free-standing pale end wings.
@@ -620,30 +623,30 @@ def crown(w, height):
         w.trim(x-.05,x+.05,ROOF+.82,height-.32,-.74,-.17,'silver','shadow',metal)
     for x in (.32,width-.32):
         add_box(w,x-.30,x+.30,ROOF+.77,height-.32,-1.32,.55,'chalk')
-    add_box(w,.02,width-.02,height-.32,height,-1.34,.57,'cream')
+    add_box(w,.02,width-.02,height-.32,height,-1.34,.57,'cream',coll=coll)
     w.ledge(.62,width-.62,height-.326,-1.30,.51,-1,'shadow')
     # Narrow blue slots on both side returns under the top cap.
     for x,s in ((.025,-1),(width-.025,1)):
         w.side(x,ROOF+1,height-.40,-1.31,-.51,s,'duct',metal)
 
 
-def roof_core(w):
+def roof_core(w, coll):
     # Stair overrun, mechanical grille and roof access hood inside the
     # eastern blade. Align all equipment with the actual apartment wing.
     add_box(w,2.65,9.85,ROOF-.02,ROOF+2.47,-9.15,-4.72,'concrete')
-    add_box(w,2.50,10.0,ROOF+2.47,ROOF+2.64,-9.28,-4.61,'silver',metal)
+    add_box(w,2.50,10.0,ROOF+2.47,ROOF+2.64,-9.28,-4.61,'silver',metal,coll=coll)
     w.rect(3.02,9.38,ROOF+.51,ROOF+2.02,-4.70,'duct',metal)
     w.side(9.87,ROOF+.10,ROOF+2.1,-8.38,-7.17,1,'dark',metal)
     for i in range(3):
         x=3.20+1.64*i
-        add_box(w,x,x+1.34,ROOF+2.64,ROOF+3.41,-7.62,-6.48,'stone')
+        add_box(w,x,x+1.34,ROOF+2.64,ROOF+3.41,-7.62,-6.48,'stone',coll=coll)
         w.rect(x+.06,x+1.28,ROOF+2.76,ROOF+3.32,-6.46,'duct',metal)
     for x in (2.89,9.64):
         add_box(w,x,x+.12,ROOF+2.6,ROOF+3.8,-8.9,-8.78,'gray',metal)
-        add_box(w,x-.03,x+.15,ROOF+3.8,ROOF+3.93,-8.93,-8.75,'amber',light)
+        add_box(w,x-.03,x+.15,ROOF+3.8,ROOF+3.93,-8.93,-8.75,'amber',light,coll=coll)
 
 
-def tower(plan, label):
+def tower(plan, label, coll):
     walls=[Edge(plan,i,True) for i in range(len(plan))]
     flat(plan,ROOF,'roof')
     for w in walls:
@@ -653,6 +656,9 @@ def tower(plan, label):
         w.wrap(ROOF,ROOF+.86,0,'pearl')
         w.wrap(ROOF+.86,ROOF+.95,.034,'silver',metal)
         w.ledge(0,width,ROOF+.95,-.32,.05,1,'silver',metal,join=True)
+        # Two edges are already covered by their projecting screens.
+        if w.i in BACK:
+            coll.append(landing(w.q, 0, width, -.32, .05, ROOF, ROOF+.95, OFFSET))
         # Return facing the flat roof.
         p=w.q
         stone.panel([p(0,ROOF,-.32),p(width,ROOF,-.32),p(width,ROOF+.95,-.32),
@@ -682,17 +688,17 @@ def tower(plan, label):
             size=.052*width
             w.trim(x-size,x+size,FIRST-.35,ROOF+.93,-.11,.42,'cream','stone')
         balcony(w,width*(.50 if w.i==8 else .76),2.44)
-        crown(w,TOP if w.i==8 else TOP-1.32)
+        crown(w,TOP if w.i==8 else TOP-1.32,coll)
     # Distinguish each house number with plain dark numerals on a return.
     f=walls[11]
     f.trim(.01,f.w-.01,ROOF-10.42,ROOF-7.98,0,.18,'cream')
     f.rect(.06,f.w-.06,ROOF-9.87,ROOF-8.49,.205,str(label))
     f=walls[8]
-    add_box(f,2.92,8.15,ROOF-.06,ROOF+1.95,-7.25,-5.15,'silver')
+    add_box(f,2.92,8.15,ROOF-.06,ROOF+1.95,-7.25,-5.15,'silver',coll=coll)
     f.rect(3.04,8.03,ROOF+.25,ROOF+1.70,-5.129,'duct',metal)
     for u in (3.4,5.42,7.45):
-        add_box(f,u,u+.3,ROOF,ROOF+.33,-10.24,-7.14,'rail',metal)
-    roof_core(walls[3])
+        add_box(f,u,u+.3,ROOF,ROOF+.33,-10.24,-7.14,'rail',metal,coll=coll)
+    roof_core(walls[3],coll)
 
 
 def sign(w,x,y,key,width,height,d):
@@ -896,8 +902,9 @@ def service_terrace(w):
 def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     pixels=atlas()
+    collision=[dict(pts=plan,h=round(ROOF+OFFSET,3)) for plan in TOWERS]
     for label,plan in enumerate(TOWERS,201):
-        tower(plan,label)
+        tower(plan,label,collision)
     print('Apartment triangles',sum(len(f)-2 for m in (stone,metal,light) for f in m.faces))
     podium=podium_plan()
     for i in range(len(podium)):
@@ -915,7 +922,6 @@ def build(out):
         texture.pack()
         bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_yup=True,
                                   export_animations=False,export_cameras=False,export_lights=False)
-    collision=[dict(pts=plan,h=round(TOP+OFFSET,3)) for plan in TOWERS]
     out.with_name('coll.json').write_text(json.dumps(collision)+'\n',encoding='utf-8')
 
 

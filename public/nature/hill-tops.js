@@ -115,6 +115,7 @@ export function* build(s, env, out) {
   for (let i = 0; i < 26; i++) { const a = i * 2.4, r = i * .45; if (env.free(s.x + sin(a) * r, s.z + cos(a) * r, need)) { X = s.x + sin(a) * r; Z = s.z + cos(a) * r; break; } if (i % 3 === 2) yield; }
   const at = (u, v) => [X + cos(fy) * u + sin(fy) * v, Z - sin(fy) * u + cos(fy) * v], g = (u, v) => H(...at(u, v)), low = (u, v, r) => min(g(u - r, v), g(u + r, v), g(u, v - r), g(u, v + r)); // u to the right, v to the front
   const spot = function* (list, r) { for (const [u, v] of list) { if (env.free(...at(u, v), r)) return [u, v]; yield; } return null; };
+  far.skin('stone'); near.skin('stone');
   // bare rock: sheets that dip into the soil, here and there with a broken edge, one lying on the next
   const sheets = [], sheet = c.sheet || 0, lift = (x, z) => sheets.reduce((m, f) => max(m, f(x, z)), 0);
   if (sheet) for (let q = 0; q < 3; q++) {
@@ -153,14 +154,16 @@ export function* build(s, env, out) {
   if (sheet) for (let i = 0; i < 5; i++) { const a = h(i + 500) * T2, d = sheet * (.72 + .3 * h(i + 510)), k = .35 + .55 * h(i + 520), u = sin(a) * d, v = cos(a) * d; if (v > 1.2 && abs(u) < 3.4) continue; yield* put(u, v, k * 1.25, k * .62, k, h(i + 530) * 6, s.i * 50 + i + 11, i % 2 ? GREY : GRAN, { sides: 9, rows: 4 }); }
   // loose stones and dry grass at the foot
   if (!c.heli) for (let i = 0; i < (sheet ? 16 : 7); i++) { const a = h(i + 300) * T2, d = (sheet || 3) * (.55 + .6 * h(i + 320)), u = sin(a) * d, v = cos(a) * d, r = .1 + .32 * h(i + 340) ** 2, [x, z] = at(u, v); if (hypot(u, v + 1.2) < 2.2) continue; near.at(x, gy(u, v), z, h(i) * 6).rock(0, 0, 0, r * 1.3, r * .8, r, tint(i % 3 ? GREY : GRAN, .85 + .2 * h(i + 350)), { seed: s.i * 40 + i, rough: .35, sunk: .35, sides: 6, rows: 2 }); }
+  far.skin(); near.skin();
   if (!c.heli) for (let i = 0; i < 22; i++) { const a = h(i + 400) * T2, d = (sheet || 2.5) * (.9 + .35 * h(i + 430)), u = sin(a) * d, v = cos(a) * d, [x, z] = at(u, v); near.at(x, H(x, z) + lift(x, z) - .02, z); for (let k = 0; k < 4; k++) near.blade((hash(i, k, 1) - .5) * .16, 0, (hash(i, k, 2) - .5) * .16, .16 + .3 * hash(i, k, 3), .022, hash(i, k, 4) * 6, .1 + .1 * hash(i, k, 5), env.bare ? tint([.52, .45, .31], .8 + .4 * hash(i, k, 6)) : tint([.36, .43, .2], .8 + .4 * hash(i, k, 6))); }
   yield;
   // name stone
   if (c.stone) {
     const p = (yield* spot([[1.9, 1.6], [-1.9, 1.6], [0, 2.4], [2.6, .6], [-2.6, .6], [3.4, 2]], .5)) || [1.9, 1.6], [x, z] = at(...p), y = gy(...p), a = fy + (h(70) - .5) * .3, nx = sin(a), nz = cos(a), [t1, t2] = c.stone, sh = c.shape || 'n';
-    far.at(x, y, z, a); let d = .3, ty = .3, hw = .4, th = .22;
+    far.skin('stone').at(x, y, z, a); let d = .3, ty = .3, hw = .4, th = .22;
     if (sh === 'c') { const lo = low(...p, .5) - y; far.box(0, lo - .1, 0, 1.0, .28 - lo, .6, STONE, { taper: .96, top: tint(STONE, 1.06) }); far.at(x, y + .16, z, a); plate(far, [[-.33, 0], [.33, 0], [.335, 1.2], [.27, 1.33], [.1, 1.4], [-.1, 1.4], [-.27, 1.33], [-.335, 1.2]], d = .24, [.63, .62, .6], .02); const cs = [...t1]; ty = .97; const ch = min(.27, .8 / cs.length); cs.forEach((q, i) => out.text(q, x + nx * (d / 2 + .012), z + nz * (d / 2 + .012), nx, nz, ch * .46, y + .16 + ty - i * ch * 1.08, ch * .92, INK)); out.text(t2, x + nx * (d / 2 + .012), z + nz * (d / 2 + .012), nx, nz, .24, y + .27, .12, INK); }
     else { const w = sh === 'b' ? .78 : .5 + .05 * t1.length, hi = sh === 'b' ? 1.35 : .92; const L = [[-w, -.35], [w * .96, -.35], [w * 1.02, hi * .35], [w * .86, hi * .72], [w * .45, hi * .97], [-w * .1, hi], [-w * .62, hi * .84], [-w * .97, hi * .45]].map(([q, r], i) => [q + (h(i + 80) - .5) * .09, r + (i > 1 ? (h(i + 90) - .5) * .08 : 0)]); plate(far, L, d = sh === 'b' ? .55 : .38, [.61, .595, .56], .07); hw = w * .66; th = min(hi * .34, hw * 2 / t1.length * 1.02); out.text(t1, x + nx * (d / 2 + .012), z + nz * (d / 2 + .012), nx, nz, hw, y + hi * .4, th, INK); out.text(t2, x + nx * (d / 2 + .012), z + nz * (d / 2 + .012), nx, nz, min(hw * .7, t2.length * th * .3), y + hi * .16, th * .56, INK); for (let i = 0; i < 5; i++) near.at(x, y, z, a).rock((i - 2) * w * .5, 0, .1 + .2 * h(i + 95), .16, .1, .14, tint(GREY, .8 + .2 * h(i)), { seed: i + s.i, sides: 6, rows: 2, sunk: .4 }); }
+    far.skin();
     out.solid(x, z, .4, y + 1.2); yield;
   }
   // park sign: dark board on two posts

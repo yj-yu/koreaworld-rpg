@@ -460,7 +460,14 @@ if(pane>0.){
       }
       if(mat>.5){
         vec2 u=vec2(1.,-1.);float s=.0015+px*.5;
-        vec3 m=normalize(u.xyy*carMan(at+u.xyy*s,who,turn).x+u.yyx*carMan(at+u.yyx*s,who,turn).x+u.yxy*carMan(at+u.yxy*s,who,turn).x+u.xxx*carMan(at+u.xxx*s,who,turn).x);
+        // Four looks for the direction of the surface and one for its shade. One loop, so that the body is in the program once and not five times.
+        vec3 m=vec3(0.),nx=u.xyy;float shut=0.;
+        for(int j=int(min(uCab[3],0.));j<5;j++){
+          if(j==4)m=normalize(m);
+          float g=carMan(at+(j==4?.05*m:nx*s),who,turn).x;
+          if(j==4)shut=clamp(.35+.65*g/.05,.3,1.);else m+=nx*g;
+          nx=j==0?u.yyx:j==1?u.yxy:u.xxx;
+        }
         float g=fract(person*3.7+seed),woman=step(.5,who.z);
         vec3 skin=mix(vec3(.6,.405,.3),vec3(.44,.275,.19),fract(person*5.3+seed)),hair=mix(vec3(.013,.011,.01),vec3(.05,.027,.015),step(.7,g));
         if(g>.55&&g<.66)hair=vec3(.23,.225,.215);
@@ -480,7 +487,6 @@ if(pane>0.){
         // Light: the sky through the windscreen and the side windows, less of it below the belt line and where parts meet; the sun where
         // it really shines in, past the edge of the roof; at night the glow of the instruments from below.
         vec3 h=o+tb*d,grey=mix(amb,vec3(dot(amb,vec3(.3,.5,.2))),.7);
-        float shut=clamp(.35+.65*carMan(at+.05*m,who,turn).x/.05,.3,1.);
         float sky=(.42+.5*abs(m.x)+.55*max(m.z,0.)+.25*m.y)*mix(.16,1.,smoothstep(-.3,.12,h.y-yb))*shut;
         vec3 si=1./(sunO+vec3(1e-4));
         float up=h.y+sunO.y*min(((sunO.x>0.?hw:-hw)-h.x)*si.x,((sunO.z>0.?zf:zr)-h.z)*si.z),sun=max(dot(m,sunO),0.)*step(0.,sunO.y)*(1.-smoothstep(yr-.12,yr-.02,up))*shut;

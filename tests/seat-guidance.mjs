@@ -112,6 +112,20 @@ try{
   walkUp.offer(undefined,true,null,0);
   assert.ok(body.children.at(-1).hidden,'a walk-up has no assigned seat');
   walkUp.dispose();
+  // Walk both ways through every class with one prompt. Crossing the
+  // aisle changes button order and must never leave a stale seat action.
+  const touch=cabinPrompt(seat=>{chosen=seat;},plan,'24F');
+  assert.equal(plan.preferred,find('24F'));
+  const buttons=body.children.at(-1).children.at(-1);
+  for(const near of [...seats,...seats.slice().reverse()]){
+    const expected=seats.filter(s=>s.row===near.row&&s.side===near.side).sort((a,b)=>b.x-a.x);
+    touch.offer(near.cls.sit,true,near,near.z);
+    assert.deepEqual(buttons.children.map(b=>b.textContent.split(' ')[0]),expected.map(s=>s.label));
+    chosen=null;
+    buttons.children[expected.indexOf(near)].onclick({stopPropagation(){}});
+    assert.equal(chosen,near);
+  }
+  touch.dispose();
 }finally{
   if(originalDoc===undefined)delete globalThis.document;else globalThis.document=originalDoc;
   if(originalLang===undefined)delete globalThis.__i18n;else globalThis.__i18n=originalLang;

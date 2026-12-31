@@ -6,16 +6,18 @@ import { villageTile } from './village-tile.js';
 const REACH = 1500; // metres: fetch before the first village can be seen
 const MAX_RADIUS = 255 * 2; // village-format.js: one byte in two-metre steps
 const KEEP = 4;     // a corner can touch four tiles
+const LIMIT = 30000; // test the deadline on demand, without scheduling a timer
 const RETRY = 2000; // no timer or network activity while the player is away
 
 /** get(name, signal) returns a promise of JSON or bytes. A lookup never waits. */
 export function createVillages(get, now = () => performance.now()) {
   const tiles = new Map();
   const stats = { tiles: 0, villages: 0, failed: 0 };
-  let index = null, names = null, request = null, retry = 0;
+  let index = null, names = null, request = null, retry = 0, deadline = 0;
   let anchorX = Infinity, anchorZ = Infinity;
 
-  async function loadIndex() {
+  async function loadIndex(time) {
+    deadline = time + LIMIT;
     const controller = request = new AbortController();
     try {
       const data = await get('index.json', controller.signal);
@@ -50,21 +52,22 @@ export function createVillages(get, now = () => performance.now()) {
     tile.controller?.abort();
   }
 
-  async function loadTile(key, tile) {
-    tile.controller = new AbortController();
+  async function loadTile(key, tile, time) {
+    const controller = tile.controller = new AbortController();
+    tile.deadline = time + LIMIT;
     try {
-      const bytes = await get('v_' + key + '.bin', tile.controller.signal);
+      const bytes = await get('v_' + key + '.bin', controller.signal);
       // The player may already have returned to the same key. A stale
       // completion must neither decode old data nor evict a newer visit.
-      if (tiles.get(key) !== tile) return;
+      if (tiles.get(key) !== tile || tile.controller !== controller) return;
       tile.list = villageTile(tile.gx, tile.gz, bytes);
       stats.villages += tile.list.length;
     } catch {
-      if (tiles.get(key) !== tile) return;
+      if (tiles.get(key) !== tile || tile.controller !== controller) return;
       tile.retry = now() + RETRY;
       stats.failed++;
     } finally {
-      tile.controller = null;
+      if (tile.controller === controller) tile.controller = null;
     }
   }
 
@@ -81,15 +84,30 @@ export function createVillages(get, now = () => performance.now()) {
         z > (gz + 1) * TILE + Math.max(REACH, r + edge[3]))) return null;
     let tile = tiles.get(key);
     if (tile) {
-      tiles.delete(key);
-      tiles.set(key, tile);
-      if (!tile.list && !tile.controller && now() >= tile.retry) loadTile(key, tile);
+      // Most visits are entirely within one tile. Its LRU position
+      // cannot change when another theme asks for the same villages.
+      if (tiles.size > 1) {
+        tiles.delete(key);
+        tiles.set(key, tile);
+      }
+      if (!tile.list) {
+        const time = now();
+        if (tile.controller && time >= tile.deadline) {
+          // Invalidate before aborting. A late body may settle even
+          // after another theme has already opened the same key.
+          const stale = tile.controller;
+          tile.controller = null;
+          stats.failed++;
+          stale.abort();
+        }
+        if (!tile.controller && time >= tile.retry) loadTile(key, tile, time);
+      }
     } else {
       if (tiles.size >= KEEP) release(tiles.keys().next().value);
-      tile = { gx, gz, list: null, controller: null, retry: 0 };
+      tile = { gx, gz, list: null, controller: null, retry: 0, deadline: 0 };
       tiles.set(key, tile);
       stats.tiles = tiles.size;
-      loadTile(key, tile);
+      loadTile(key, tile, now());
     }
     return tile.list;
   }
@@ -118,7 +136,14 @@ export function createVillages(get, now = () => performance.now()) {
     },
     near(x, z, r) {
       if (!index) {
-        if (!request && now() >= retry) loadIndex();
+        const time = now();
+        if (request && time >= deadline) {
+          const stale = request;
+          request = null;
+          stats.failed++;
+          stale.abort();
+        }
+        if (!request && time >= retry) loadIndex(time);
         return [];
       }
       const out = [];

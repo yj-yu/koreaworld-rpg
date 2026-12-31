@@ -4,9 +4,26 @@ import { setImmediate as settle } from 'node:timers/promises';
 import test from 'node:test';
 import { createBusBoarding } from '../public/traffic-ext/bus-boarding.js';
 import { createBusService } from '../public/traffic-ext/bus-service.js';
+import { createCoachReal } from '../public/traffic-ext/coach-real.js';
 
 const read = path => JSON.parse(readFileSync(new URL('../public/' + path, import.meta.url)));
 const empty = () => null;
+
+test('warming a closed board reads only the origin and keeps the first displayed fare', async () => {
+  const requests = [];
+  const board = createCoachReal(async file => {
+    requests.push(file);
+    return read('data/coach-real/' + file);
+  }, () => board.prefetch('고현'));
+  for (let i = 0; i < 100; i++) board.prefetch('고현');
+  await settle();
+  assert.deepEqual(requests, ['index.json', 'gyeongnam.json']);
+  const [place] = board.tag([{ from: '고현', name: '김해', kind: 'intercity' }], 600);
+  assert.equal(place.real.next, '11:20');
+  assert.equal(place.real.fare, 12700);
+  board.release();
+  assert.deepEqual(board.loaded, []);
+});
 
 class Element {
   children = [];
@@ -73,6 +90,23 @@ test('a stationary rider can reopen the Gohyeon board to recover a missing Gimha
   assert.equal(requests, 2);
 });
 
+function gohyeonService(loadTimetable) {
+  const { origin } = read('chunks/manifest.json');
+  const ix = read('bus/coach/index.json');
+  const [, x, z] = ix.s.find(([name]) => name === '고현');
+  const service = createBusService({ loadTimetable, origin, get: path => path.startsWith('bus/coach/') ? read(path) : [] });
+  const tick = real => service.tick({ real, hour: 10, dt: 1, x, z, fleet: [] });
+  const plan = async () => {
+    // Advance the real plan through the timetable stage, before road snapping.
+    const steps = service.planSteps({}, 0, 0, x, z, 1500);
+    steps.next();
+    steps.next();
+    steps.return();
+    await settle();
+  };
+  return { service, tick, plan };
+}
+
 test('disabling real timetables drops province boards and cancels unfinished reads', async t => {
   const signals = [];
   t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
@@ -84,19 +118,7 @@ test('disabling real timetables drops province boards and cancels unfinished rea
     return { ok: true, json: async () => JSON.parse(readFileSync(url)) };
   });
   await import('../public/traffic-ext/coach-real.js');
-  const { origin } = read('chunks/manifest.json');
-  const ix = read('bus/coach/index.json');
-  const [, x, z] = ix.s.find(([name]) => name === '고현');
-  const service = createBusService({ origin, get: path => path.startsWith('bus/coach/') ? read(path) : [] });
-  const tick = real => service.tick({ real, hour: 10, dt: 1, x, z, fleet: [] });
-  const plan = async () => {
-    // Advance the real plan through the timetable stage, before road snapping.
-    const steps = service.planSteps({}, 0, 0, x, z, 1500);
-    steps.next();
-    steps.next();
-    steps.return();
-    await settle();
-  };
+  const { service, tick, plan } = gohyeonService();
   tick(true);
   await settle();
   await plan();
@@ -115,4 +137,36 @@ test('disabling real timetables drops province boards and cancels unfinished rea
   assert.equal(signals.length, 3);
   service.dispose();
   assert.ok(signals[2].aborted);
+});
+
+
+test('a service retries a failed import only when another active plan asks for real times', async t => {
+  let time = 0, attempts = 0, installs = 0, finish;
+  t.mock.method(performance, 'now', () => time);
+  const loadTimetable = () => {
+    if (++attempts === 1) return Promise.reject(Error('offline'));
+    return new Promise(resolve => { finish = () => resolve({
+      createCoachReal() { installs++; return { sweep() {}, times() {}, release() {} }; }
+    }); });
+  };
+  const { service, tick, plan } = gohyeonService(loadTimetable);
+  tick(true);
+  await settle();
+  await plan();
+  time = 14999;
+  await plan();
+  assert.equal(attempts, 1);
+  time++;
+  await plan();
+  assert.equal(attempts, 2);
+  tick(false);
+  finish();
+  await settle();
+  assert.equal(installs, 0);
+  tick(true);
+  await plan();
+  finish();
+  await settle();
+  assert.equal(installs, 1);
+  service.dispose();
 });

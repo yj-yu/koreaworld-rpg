@@ -74,17 +74,23 @@ export class TileSet {
     const { parts, gaps } = cutTrain(legs); for (const g of gaps) this.gaps.add(g);
     const calls = new Map();
     for (const [i, s] of stops.entries()) {
-      const [, arr, , x, z] = s, key = tileOf(x, z);
+      const [, arr, dep, x, z] = s, key = tileOf(x, z);
       const during = p => arr >= p.t0 - .01 && arr <= p.t1 + .01;
       let part = parts.find(p => p.key === key && during(p));
       // 부산, 김천, 음성처럼 역 중심과 선로가 타일 경계를 사이에 두기도 한다.
       // 정차 시각에 실제로 지난 선로의 끝점이 가까울 때만 이웃 타일로 넘긴다.
-      if (!part) {
+      // At Eumseong the incoming way crosses the tile boundary seconds
+      // before arrival. Prefer the track that covers the entire dwell.
+      if (!part || part.t1 < dep) {
         const leg = i ? legs[i - 1] : legs[0];
-        if (!leg || leg.straight) continue;
-        const [ax, az] = i ? leg.pts.at(-1) : leg.pts[0];
-        if (Math.hypot(ax - x, az - z) > 200) continue;
-        part = parts.find(p => p.key === tileOf(ax, az) && during(p));
+        if (leg && !leg.straight) {
+          const [ax, az] = i ? leg.pts.at(-1) : leg.pts[0];
+          if (Math.hypot(ax - x, az - z) <= 200) {
+            const anchor = tileOf(ax, az);
+            const candidate = parts.find(p => p.key === anchor && during(p));
+            if (candidate && (!part || candidate.t1 >= dep)) part = candidate;
+          }
+        }
       }
       if (!part) continue;
       if (!calls.has(part)) calls.set(part, []);

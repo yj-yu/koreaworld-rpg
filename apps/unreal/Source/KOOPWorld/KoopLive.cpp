@@ -480,7 +480,7 @@ struct FKoopLiveView
         if (bBaseOnly) return;
         Crowd.Attach(Folder,Session);
         uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces,Crowd.Handsets.Ready(),
-            Crowd.Flyers.Ready(),Crowd.Skewers.Ready());
+            Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready());
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { decode } from '../public/phone/intermodal/service.js';
 import assert from 'node:assert/strict';
 import { prepare } from '../public/phone/intermodal/route.js';
 import { latest, nearbyDeadlines } from '../public/phone/intermodal/arrive.js';
@@ -190,3 +192,55 @@ console.log('[PASS] alternative arrivals honour distance, deadline, transfer and
   }
 }
 console.log('[PASS] direct alternatives match exhaustive endpoint searches across 84 arrival windows');
+
+// The ninth terminal is the only one reachable after a short interchange
+// walk. Compare the full alternatives with separate destination searches,
+// including two possible boarding points on the same service.
+{
+  const stops = [['Start', 0, 0], ['Next', 100, 0], ['Coach', 10000, 0], ['Rail', 10066, 0],
+    ...Array.from({ length: 9 }, (_, i) => ['', 20000 + i * 50, 0]), ['Elsewhere', 40000, 0]];
+  const directory = { stops, modes: [{ base: 0 }, { base: 3 }], walks: [[2, 3, 66]] };
+  const feeder = { ...ride(0, 0, 2, 1430, 64), calls: [0, 0, 0, 1, 4, 5, 2, 10, 10] };
+  const trains = Array.from({ length: 9 }, (_, i) => ride(3, i === 8 ? 0 : 10, i + 1, 10, 1));
+  const network = prepare(directory, [[feeder], trains], true);
+  const request = { ...q, to: 4 };
+  for (const patch of [{}, { transfers: 2 }, { minute: 19 }, { maxWalk: 65 }, { mode: 'rail' }]) {
+    const options = [];
+    for (const from of [0, 1]) {
+      for (let to = 4; to <= 12; to++) {
+        const [journey] = latest(network, { ...request, ...patch, from, to });
+        if (journey) options.push({ from, to, fromMeters: from * 100, toMeters: (to - 4) * 50, journey });
+      }
+    }
+    options.sort((a, b) => b.journey.depart - a.journey.depart);
+    assert.deepEqual(nearbyDeadlines(directory, network, { ...request, ...patch }), options);
+  }
+}
+
+// Snapshot regression: the Dongnae coach stop is tenth by proximity to
+// Centum. Other terminals have services, but none from these origins with
+// a single change before Monday 18:00.
+{
+  const read = name => readFileSync(new URL('../public/data/intermodal/' + name, import.meta.url));
+  const directory = JSON.parse(read('directory.json'));
+  const tables = ['coach', 'rail'].map((mode, i) => {
+    const bytes = read(mode + '.bin');
+    return decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      directory.modes[i], undefined, true);
+  });
+  const network = prepare(directory, tables, true);
+  const station = name => directory.stops.findIndex(([label]) => label === name);
+  const to = station('센텀'), dongnae = station('동래');
+  for (const name of ['해인사', '용원', '하단역']) {
+    const from = station(name);
+    const request = { from, to, minute: 1080, weekday: 1, transfers: 1, mode: 'any', maxWalk: 750 };
+    assert.deepEqual(latest(network, request), []);
+    const [trip] = latest(network, { ...request, to: dongnae });
+    assert.equal(trip.transfers, 1);
+    const [choice] = nearbyDeadlines(directory, network, request);
+    assert.equal(choice.from, from);
+    assert.equal(choice.to, dongnae);
+    assert.deepEqual(choice.journey, trip);
+  }
+}
+console.log('[PASS] nearby deadlines include distant transfers in dense station areas');

@@ -16,11 +16,14 @@ export function createLine(P) {
   return {
     P, s, last: P.length - 1, long: s.at(-1),
     /** World place of a station, which may be a fraction */
-    at(i, d = 0) {
+    at(i, d = 0, out = []) {
       const a = Math.min(P.length - 2, Math.max(0, Math.floor(i)));
       const t = i - a;
-      const mix = (p, q, k) => p[k] + (q[k] - p[k]) * t;
-      return [0, 1].map(k => mix(P[a], P[a + 1], k) + mix(R[a], R[a + 1], k) * d);
+      const p = P[a], q = P[a + 1], u = R[a], v = R[a + 1];
+      for (let k = 0; k < 2; k++) {
+        out[k] = p[k] + (q[k] - p[k]) * t + (u[k] + (v[k] - u[k]) * t) * d;
+      }
+      return out;
     },
     /** Yaw of a frame whose u runs along the crest between two stations and whose v looks into the valley */
     yaw: (i, j) => Math.atan2(P[i][1] - P[j][1], P[j][0] - P[i][0]),

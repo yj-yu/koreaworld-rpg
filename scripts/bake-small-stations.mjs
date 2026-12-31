@@ -10,6 +10,7 @@ import path from 'node:path';
 import { railOf } from './lib/korea-cells.mjs';
 import { toXZ } from './regional-trains/rail-graph.mjs';
 import { boxOf, centre, clearEdge, frontEdge, lowered, pickOver, pickStation } from './small-stations/pick-building.mjs';
+import { stationEnglish } from './small-stations/names.mjs';
 import { neighbours } from './small-stations/neighbours.mjs';
 import { Tiles } from './small-stations/tiles.mjs';
 
@@ -19,8 +20,9 @@ const src = read('data/transit/regional-trains.json'), halls = new Set(read('pub
 const heroes = (read('public/data/world-static.json').heroLandmarks || []).filter(l => l.kr).map(l => [...toXZ(l.lon, l.lat), (l.exclusionRadius || 52) + 5]);
 const fixed = new Map(read('data/transit/station-buildings.json').s.map(s => [s.name, centre(s.P)]));
 const tiles = new Tiles(path.join(ROOT, 'public/korea')), near = neighbours(src.trains, src.stations.length), stats = { built: 0, over: [], lowered: [], none: [] };
-const rows = src.stations.map(([name, la, lo, en], i) => {
-  const [x, z] = toXZ(lo, la), tx = Math.floor(x / 500), tz = Math.floor(z / 500), row = [name, en.replace(/ \(.*\)/, ''), Math.round(x), Math.round(z), near[i], 0];
+const english = stationEnglish(src.stations);
+const rows = src.stations.map(([name, la, lo], i) => {
+  const [x, z] = toXZ(lo, la), tx = Math.floor(x / 500), tz = Math.floor(z / 500), row = [name, english[i], Math.round(x), Math.round(z), near[i], 0];
   if (halls.has(name) || seoul[tx + ',' + tz]) return row;
   const B = [], R = []; for (let dx = -1; dx < 2; dx++) for (let dz = -1; dz < 2; dz++) if (!seoul[`${tx + dx},${tz + dz}`]) { B.push(...tiles.buildings(tx + dx, tz + dz)); R.push(...railOf(tx + dx, tz + dz)); }
   const own = fixed.get(name), b = own ? B.find(q => Math.hypot(centre(q.P)[0] - own[0], centre(q.P)[1] - own[1]) < 1) : pickStation(x, z, B, R) || pickOver(x, z, B, R), over = b?.track === -1; if (!b) { stats.none.push(name); return row; }

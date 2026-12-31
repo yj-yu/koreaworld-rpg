@@ -24,7 +24,7 @@ for (let i = 0; i < atlas.lcTiles.length; i += 2) {
   listed.add(cell);
   const raw = file('korea/lc_' + cell + '.bin');
   sizes.set(cell, raw.length);
-  const data = readLand(inflateRawSync(raw));
+  const data = readLand(inflateRawSync(raw), gx, gz);
   for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) {
     let inland = true;
     for (let j = v * LN / 2; j < (v + 1) * LN / 2; j++) {

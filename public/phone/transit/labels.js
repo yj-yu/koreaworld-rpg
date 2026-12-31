@@ -42,6 +42,7 @@ const labels = {
   walk: '도보 환승',
   taxi: '택시 앱 열기',
   ended: '운행 종료',
+  noTrips: '배차 기록 없음',
   last: '막차',
   failed: '환승 두 번 이내의 경로가 없습니다.',
   endedShort: '환승 두 번 이내 운행 종료',

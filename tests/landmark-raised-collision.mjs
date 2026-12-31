@@ -7,6 +7,28 @@ import { Scene } from 'three';
 import '../scripts/lib/world-static.mjs';
 import { ChunkCollider } from '../src/streamer.js';
 
+// Many pieces of one stepped landmark lie in the same 32 m cell.
+// Do not project the point onto unrelated slopes. A Float32 corner can
+// round outside the original double-precision box in the countryside.
+{
+  const roofs = new ChunkCollider(), x = 131072.005;
+  let slopes = 0;
+  const roof = (u,v) => ({
+    pts:new Float32Array([u,v, u+2,v, u+2,v+2, u,v+2]),
+    x0:u, x1:u+2, z0:v, z1:v+2, top:24, low:20, walkableRoof:true,
+    get ridge() { slopes++; return [u,v,u+2,v,2,2]; }
+  });
+  const near = roof(x,5);
+  roofs.addExtra([near, ...Array.from({length:55}, (_,i) => roof(x+4+i%8*3, 3+Math.floor(i/8)*3))]);
+  assert.equal(roofs.roofAt(131072.001,6,Infinity),23);
+  assert.equal(roofs.lastRoof,near);
+  assert.equal(slopes,1,'only the slope at the landing point is needed');
+  assert.equal(roofs.roofAt(x+1,6,Infinity,.6,19),-Infinity);
+  assert.equal(roofs.lastRoof,null);
+  assert.equal(roofs.roofAt(x+1,6,22),-Infinity);
+  assert.equal(roofs.roofAt(x+4.5,4,Infinity),23);
+}
+
 const pack = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 const base = { inline:1, glb:1, r:120, h:18, near:100, pre:0, ry:Math.PI/2, lat:0, lon:0,
   plat:[{pts:[[-2,-10],[7,-10],[7,0],[-2,0]], h:8}] };

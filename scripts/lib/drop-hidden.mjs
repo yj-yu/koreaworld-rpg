@@ -85,9 +85,19 @@ export async function simplifyGlb(file, error) {
   return after;
 }
 
+// Sample near the vertices and edge midpoints too. The usual points
+// can all be inside another part even when a lip is visible all around.
+const RIMS = [...SPOTS, [.001, .001], [.998, .001], [.001, .998], [.001, .4995], [.4995, .001], [.4995, .4995]];
+// A narrow gap under an awning can be seen only at a grazing angle.
+const GRAZING = SPHERE.concat(Array.from({ length: 16 }, (_, i) => {
+  const a = i * Math.PI / 4, y = i < 8 ? .025 : -.025, r = Math.sqrt(1 - y * y);
+  return [r * Math.cos(a), y, r * Math.sin(a)];
+}));
+
 // `keep`: leave faces that no ray from outside reached, for buildings with an open hall.
-export async function dropHidden(file, { width = .6, indoors = Infinity, turn = false, keep: all = false } = {}) {
+export async function dropHidden(file, { width = .6, indoors = Infinity, turn = false, keep: all = false, rims = false } = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.read(file), list = [], T = [], thin = new Set();
+  const panels = new Set(), spots = rims ? RIMS : SPOTS, rays = rims ? GRAZING : SPHERE;
   for (const node of doc.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives() ?? []) {
     const m = node.getWorldMatrix(), pos = prim.getAttribute('POSITION'), index = prim.getIndices().getArray(), v = [];
     const from = T.length / 9, both = prim.getMaterial()?.getDoubleSided();
@@ -95,7 +105,11 @@ export async function dropHidden(file, { width = .6, indoors = Infinity, turn = 
       pos.getElement(i, v);
       for (let e = 0; e < 3; e++) T.push(m[e] * v[0] + m[4 + e] * v[1] + m[8 + e] * v[2] + m[12 + e]);
     }
-    for (const p of parts(pos, index, node.getWorldScale())) if (p.width < width) for (const t of p.tris) thin.add(from + t / 3);
+    for (const p of parts(pos, index, node.getWorldScale())) {
+      if (p.width < width) for (const t of p.tris) thin.add(from + t / 3);
+      // Keep isolated sheets such as the two triangles of a stair picket.
+      if (rims && p.tris.length <= 2) for (const t of p.tris) panels.add(from + t / 3);
+    }
     list.push({ prim, index, from, both });
   }
   let floor = Infinity;
@@ -109,10 +123,10 @@ export async function dropHidden(file, { width = .6, indoors = Infinity, turn = 
     if (len < 1e-10) return false;
     for (const side of sides) {
       const n = raw.map(x => x / len * side);
-      for (const [s, t] of SPOTS) {
+      for (const [s, t] of spots) {
         const p = [0, 1, 2].map(e => a[e] + u[e] * s + w[e] * t + n[e] * .002);
         if (p[1] < floor + .001) continue;
-        for (const d of SPHERE) if (d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > .02 && !hit(...p, ...d, self, reach)) return true;
+        for (const d of rays) if (d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > .02 && !hit(...p, ...d, self, reach)) return true;
       }
     }
     return false;
@@ -122,7 +136,7 @@ export async function dropHidden(file, { width = .6, indoors = Infinity, turn = 
   for (const { prim, index, from, both } of list) {
     const keep = [], back = [];
     for (let t = 0, i = from; t < index.length; t += 3, i++) {
-      if (open(i, both ? [1, -1] : [1])) keep.push(index[t], index[t + 1], index[t + 2]);
+      if ((rims && panels.has(i)) || open(i, both ? [1, -1] : [1])) keep.push(index[t], index[t + 1], index[t + 2]);
       else if (turn && !both && open(i, [-1])) back.push(index[t], index[t + 1], index[t + 2]);
       else if (all) keep.push(index[t], index[t + 1], index[t + 2]);
     }

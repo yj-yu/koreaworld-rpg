@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { endpoint } from './local-rides.js';
 import { findTransfer } from './local-transfer.js';
 import { button, itinerary } from './view.js';
@@ -33,7 +34,7 @@ export function transferStops(stops, via, pins, full, auto = false) {
 export async function transferGuide(command, value, state, context) {
   const { base, stops } = state;
   const { signal, enN } = context;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const render = (html, extra, rows = []) => ({
     head: '<nav class=kr>' + html + '</nav>', rows, access: { base, stops, ...extra }
   });
@@ -48,12 +49,12 @@ export async function transferGuide(command, value, state, context) {
         : await findTransfer(stops[via], stops[via + 1], stops[via + 2], context);
       ({ pairs, partial } = result);
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       return render(legs + '<b role=alert>노선을 불러오지 못했습니다.</b>' +
         button(command + ':' + via, '다시 시도'));
     }
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   pick(String(via), stops.length - span);
   if (!Array.isArray(pairs) || pairs.length > 12) throw Error('Missing bus connections');
   const title = '<b>' + stops.slice(via, via + span + 1).map(p => enN(p[0])).join(' → ') + '</b>';
@@ -82,6 +83,9 @@ export async function transferGuide(command, value, state, context) {
   const { first, second, gap } = pair;
   const pins = [first.from, first.to];
   if (gap || first.to[0] !== second.from[0]) pins.push(second.from);
+  // A shared stop can have a separate board for each region. Keep the
+  // boarding operator on the single pin used to continue the journey.
+  else if (second.from[6]?.bus) pins[1] = second.from;
   pins.push(second.to);
   if (apply) {
     const next = transferStops(stops, via, pins, command === 'localroute', auto);

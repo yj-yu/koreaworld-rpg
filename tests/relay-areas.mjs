@@ -69,3 +69,33 @@ for (const region of REGIONS) for (const d of region.districts) {
   for (const q of [d.name,d.en]) assert.ok(districtMatches(REGIONS,q).some(row=>row.district.id===d.id),q);
 }
 console.log('Search, same-name districts, map projection and Korean day boundary passed');
+
+const addresses = {
+  gw:'Gangwon-do', gg:'Gyeonggi-do', cb:'Chungcheongbuk-do', cn:'Chungcheongnam-do',
+  jb:'Jeollabuk-do', jn:'Jeollanam-do', gb:'Gyeongsangbuk-do', gn:'Gyeongsangnam-do', jj:'Jeju-do'
+};
+for (const r of REGIONS) for (const d of r.districts) {
+  for (const query of [
+    r.en+' '+d.en, d.en+', '+addresses[r.id], addresses[r.id]+' '+d.name,
+    d.name+' '+r.name, d.name+' '+r.en, r.en+' '+d.name,
+    d.en+' '+r.name, r.name+' '+d.en, d.name+', '+provinces[r.id],
+    addresses[r.id]+' '+d.en, d.en+', '+r.en
+  ]) {
+    const [first] = districtMatches(REGIONS,query,1);
+    assert.equal(first?.district,d,query);
+    assert.equal(first.rank,0,query);
+  }
+}
+for (const [query,id] of [
+  ['Goseong-gun, Gyeongsangnam-do','gn'], ['Gangwon ㄱㅅㄱ','gw'],
+  ['고ㅅ군，Gangwon-do','gw'], ['ㄱㅅㄱ 경상남도','gn'],
+  ['강원특별자치도 Goseong','gw'], ['Goseong, 경남','gn']
+]) {
+  assert.deepEqual(districtMatches(REGIONS,query).map(row=>row.region.id),[id],query);
+}
+for (const query of ['제주특별자치도 제주','Jeju-do Jeju','Gangwon Dong','Gyeonggi Dong']) {
+  assert.ok(districtMatches(REGIONS,query).length,query);
+}
+assert.deepEqual(districtMatches(REGIONS,'Goseong-gun, Jeju-do'),[]);
+assert.deepEqual(districtMatches(REGIONS,'Gyeonggi-do ㄱㅅ군'),[]);
+console.log('Bilingual mail addresses passed for all',covered,'districts');

@@ -388,3 +388,41 @@ export function coachQuote(kind, km, { age = null, min = 720, base = 0 } = {}) {
   const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = base || coachFare(kind, km);
   return { n: 100 * Math.round(day * (night ? 1.2 : 1) * k / 100 + 1e-6), night };
 }
+
+// The module is independent of a particular stop. A slow import only needs
+// one continuation, even if several visits start and end before it arrives.
+// Keep the promise callbacks outside the caller's scope so clear() can drop
+// the last reference to the traffic service or the boarding UI.
+function observeCoachModule(promise, job) {
+  promise.then(module => {
+    job.done = true;
+    const listener = job.listener;
+    job.listener = null;
+    listener?.accept(module);
+  }, () => {
+    const listener = job.listener;
+    job.listener = null;
+    if (job.cooldown) job.retryAt = performance.now() + 15000;
+    job.done = true;
+    listener?.retry?.();
+  });
+}
+
+export function coachImport(load, accept, retry) {
+  const listener = { accept, retry };
+  let job;
+  return {
+    request() {
+      if (job && !job.done) {
+        job.listener = listener;
+        return;
+      }
+      if (job?.retryAt && job.retryAt > performance.now()) return;
+      job = { listener, done: false, retryAt: 0, cooldown: !retry };
+      observeCoachModule(load(), job);
+    },
+    clear() {
+      if (job) job.listener = null;
+    },
+  };
+}

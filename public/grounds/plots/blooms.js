@@ -15,12 +15,23 @@ const AUTUMN = { name: 'chrysanthemum', high: .34, leaf: [.27, .38, .19], petals
 const WINTER = { name: 'cabbage', high: .2, leaf: [.4, .48, .33], petals: [[.62, .4, .56], [.82, .82, .7]] };
 export const ROSE = { name: 'rose', high: .75, leaf: [.22, .34, .17], petals: [[.7, .17, .2], [.82, .5, .54], [.87, .81, .7]] };
 
+// The same winter planting or cover returns for a given site. A summer
+// change of planting need not rebuild a bed if its species stays the same.
+const COLD = 0, EARLY = 1, LATE = 2, HOT = 3;
+export function bloomStage(day, seed, south) {
+  if (day >= 70 - 8 * south && day < 124) return EARLY;
+  if (day >= 124 && day < 264) return HOT + Math.floor(hash(seed, day < 188 ? 2 : 3, 92) * SUMMER.length);
+  if (day >= 264 && day < 314 + 8 * south) return LATE;
+  return COLD;
+}
+
 /** { name, high, leaf, petals, share of the bed that is flowers } or { cover: 'straw' | 'soil' }. south: 0 (north) to 1 */
 export function bloomsOn(day, seed, south) {
+  const stage = bloomStage(day, seed, south);
+  if (stage === EARLY) return { ...SPRING, share: .6 };
+  if (stage >= HOT) return { ...SUMMER[stage - HOT], share: .55 };
+  if (stage === LATE) return { ...AUTUMN, share: .65 };
   const draw = hash(seed, 1, 91);
-  if (day >= 70 - 8 * south && day < 124) return { ...SPRING, share: .6 };
-  if (day >= 124 && day < 264) return { ...SUMMER[Math.floor(hash(seed, day < 188 ? 2 : 3, 92) * SUMMER.length)], share: .55 };
-  if (day >= 264 && day < 314 + 8 * south) return { ...AUTUMN, share: .65 };
   if (draw < .3 + .25 * south) return { ...WINTER, share: .7 };
   return { cover: draw < .75 ? 'straw' : 'soil' };
 }

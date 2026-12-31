@@ -16,7 +16,8 @@ export const hardwareOf = (name, cat) => (cat === 1 || cat === 4) && HARD.test(n
 
 // Helpers for the view into the shop. p in metres along a wall and up from the floor, s a number of the wall, wide the size of a pixel.
 export const HARDWARE = `
-vec3 hwTone(float k){return k<.17?vec3(.27,.20,.125):k<.32?vec3(.36,.36,.34):k<.46?vec3(.045,.10,.22):k<.60?vec3(.30,.045,.03):k<.70?vec3(.36,.25,.035):k<.82?vec3(.05,.16,.10):k<.91?vec3(.36,.13,.03):vec3(.045,.047,.05);}
+const vec3 HW_TONE[8]=vec3[8](vec3(.27,.20,.125),vec3(.36,.36,.34),vec3(.045,.10,.22),vec3(.30,.045,.03),vec3(.36,.25,.035),vec3(.05,.16,.10),vec3(.36,.13,.03),vec3(.045,.047,.05));
+vec3 hwTone(float k){return HW_TONE[int(dot(step(vec4(.17,.32,.46,.60),vec4(k)),vec4(1.))+dot(step(vec3(.70,.82,.91),vec3(k)),vec3(1.)))];}
 vec3 hwShelf(vec2 p,float s,float wide){
 float y=(p.y-.05)/.40,row=floor(y),f=fract(y)*.40,b=floor(p.x/.92+s*7.),k=trH(vec2(b+s*13.,row+3.)),near=1.-smoothstep(.02,.09,wide);
 vec3 m=vec3(.035,.034,.032),mean=mix(vec3(.13,.11,.09),hwTone(fract(k*17.)),.35);
@@ -66,9 +67,10 @@ else if(i==4){c=vec3(-s*(hw-.50),1.12,1.72);h=vec3(.13,1.12,.14);}
 else {c=vec3(s*(hw-.85),.5,4.1);h=vec3(.55,.5,.26);}
 return i<6;
 }
-vec3 hwSkin(int i,vec3 b,vec3 bs,vec3 nn,float sd,float wide){
+vec3 hwSkin(int i,vec3 b,vec3 bs,vec3 nn,float sd,float wide,out vec4 shelf){
+shelf=vec4(0.);
 float side=abs(nn.x)>.5?b.z:b.x,y=b.y+bs.y;
-if(i==0)return nn.y>.5?hwTone(trH(floor(b.xz*vec2(6.,5.))+sd*40.))*.8:hwShelf(vec2(side+3.,y),sd*3.+abs(nn.x),wide);
+if(i==0){if(nn.y>.5)return hwTone(trH(floor(b.xz*vec2(6.,5.))+sd*40.))*.8;shelf=vec4(side+3.,y,sd*3.+abs(nn.x),1.);return vec3(0.);}
 if(i==1||i==3){
 // cement, mortar and plaster in paper sacks, each layer a little out of line
 float l=y/.125,n=floor(l),u=(side+.07*sin(n*2.4+sd*9.))/.62+.5*mod(n,2.),e=min(fract(l),1.-fract(l))*.125;
@@ -85,7 +87,8 @@ m*=1.-.7*jIn(.007-min(f.x,f.y),wide);
 return nn.y>.5?vec3(.33,.335,.33)*(1.-.6*jIn(.03-abs(length(fract(b.xz/.26)-.5)*.26-.05),wide)):m;
 }
 if(i==4){float x=abs(fract(side/.052)-.5);return mix(vec3(.24,.25,.26),trH(vec2(floor(side/.052),sd*30.))<.3?vec3(.36,.36,.33):vec3(.20,.215,.23),.7)*(1.1-1.9*x*(1.-smoothstep(.01,.04,wide)));}
-return y>.94?vec3(.29,.22,.15):hwShelf(vec2(side+7.,y*.9),sd*11.,wide)*.8;
+if(y<=.94)shelf=vec4(side+7.,y*.9,sd*11.,.8);
+return vec3(.29,.22,.15);
 }
 // What hangs in one sheet across the shop: x along, y down from the rail. a = covered
 vec4 hwHang(vec2 q,float s,float wide){

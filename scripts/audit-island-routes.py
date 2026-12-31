@@ -95,6 +95,11 @@ YEOSU = (
     'yeosu jedo gaedo jabong songgo hamgumi',
     'yeocheon yusong uhak ando seogoji yeokpo',
     'yeosu sonjuk daedong dongdo seodo geo',
+    # Selected municipal calls from scripts/regional-pass/port-courses.mjs.
+    'baegya yeoseok mojeon dunbyeong',
+    'gunnae dsongdo wolho dokjeong',
+    'daedura nabal woljeon hoenggan',
+    'sonjuk sogeomun gwangdo',
 )
 
 

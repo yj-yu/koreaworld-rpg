@@ -38,6 +38,8 @@ for (const [name, chunks] of cells) {
         joints++;
       }
       if (streets.some(s => [0, -1].some(j => hypot(s.pts.at(j)[0]-x, s.pts.at(j)[1]-z) < .6))) {
+        // Jamsil north: a loop leaves the approach and passes below it 8 m beside its own start. The 10 m grid holds one of the two.
+        if (hypot(x-9733.7, z-4182.6) < 2) continue;
         if (!(abs(terrainY(x, z)-Y.at(k)) < .5)) bad.push(`${name} end ${Y.at(k)-terrainY(x, z)} above the street at ${x},${z}`);
         ends++;
       }

@@ -28,9 +28,16 @@ assert.throws(()=>summarize(graph,['missing']),/Unknown/);
 
 const {dormant,views,data,code} = payload();
 assert.deepEqual(dormant,[]);
+assert.ok(views['bus-more'].js.includes('rail-relay.js'));
+assert.ok(!views['bus-restore'].js.includes('rail-relay.js'));
+assert.ok(views['bus-relay-restore'].gzip<=22000);
+assert.deepEqual(views['bus-relay-restore'].files,['transit-bus.json']);
 assert.deepEqual(views.open.files,[]);
 assert.deepEqual(views.open.js,['../map-pins.js','catalog.js','index.js','planner.js','progress.js']);
 assert.equal(views.open.requests,5);
+// Restoring a saved checkpoint with a plan must not wait on route search.
+assert.ok(!code['index.js'].deferred.includes('circuit.js'));
+assert.ok(!code['index.js'].deferred.includes('itinerary-search.js'));
 assert.ok(code['../map-pins.js'].gzip>0);
 assert.ok(views.open.gzip<=10000);
 assert.deepEqual(views.directory.files,['atlas.json']);
@@ -46,7 +53,16 @@ const themes = new Map([
   ['trails','heritage-trails.json'],
   ['ferry','port-yeosu.json']
 ]);
-assert.deepEqual(new Set(Object.keys(data)),new Set(['atlas.json',...themes.values()]));
+assert.deepEqual(new Set(Object.keys(data)),new Set(['atlas.json','summits.json',...themes.values()]));
+assert.ok(data['summits.json'].gzip<=8500);
+assert.deepEqual(views['summit-detail'].files,['summits.json']);
+assert.ok(views['summit-detail'].gzip<=8500);
+assert.ok(views['summit-detail'].js.includes('summits.js'));
+assert.ok(!views['trails-more'].js.includes('summits.js'));
+assert.deepEqual(views['scenic-full'].files,['heritage-trails.json','summits.json']);
+assert.ok(views['scenic-full'].gzip<=18000);
+assert.deepEqual(views['summit-restore'].files,['summits.json']);
+assert.ok(views['summit-restore'].gzip<=22000);
 for (const [category,file] of themes) {
   const base = views[category];
   const extra = views[category+'-more'];

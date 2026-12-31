@@ -29,5 +29,43 @@ for (const [q, want] of [['', ['low', true, 1]], ['low', ['low', true, 1]], ['me
   p.ui.dispose();
 }
 const p = phone(''); pick('high'); p.ui.followPick(); assert.equal(p.ui.lowSpecActive, false); assert.equal(p.env.quality, 'high');
-pick('low'); p.ui.followPick(); assert.equal(p.ui.lowSpecActive, true); assert.equal(p.renderer.ratio, 1); p.ui.dispose();
+pick('low'); p.ui.followPick(); assert.equal(p.ui.lowSpecActive, true); assert.equal(p.renderer.ratio, 1);
+p.renderer.setPixelRatio = () => assert.fail('touch reapplied an unchanged pixel ratio');
+p.env.setQuality = () => assert.fail('touch reapplied Low');
+p.ui.applyLowSpecSafeguard('touch-device', true);
+p.ui.dispose();
+
+// The settings menu already applied the preset. Touch only needs to follow its ranges.
+const menu = phone('high');
+const changes = [];
+menu.env.setQuality = q => {
+  changes.push(q);
+  menu.env.quality = q;
+  menu.renderer.setPixelRatio({ low: .85, med: 1.15, high: 1.5 }[q]);
+};
+const sizes = [];
+menu.renderer.setPixelRatio = v => sizes.push(menu.renderer.ratio = v);
+for (const [q, ratio] of [['low', .85], ['med', 1.15], ['high', 1.5]]) {
+  pick(q);
+  menu.env.setQuality(q);
+  menu.ui.followPick(q);
+  menu.ui.update(1 / 60);
+  assert.deepEqual(changes.splice(0), [q], 'one quality change per menu pick');
+  assert.deepEqual(sizes.splice(0), [ratio], 'no intermediate canvas size');
+  assert.deepEqual(seen(menu), [q, q !== 'high', ratio]);
+}
+menu.ui.dispose();
+
+// Enabling touch on Lite must not reallocate the canvas or undo a frame guard step.
+globalThis.__koopLite = { cap: () => .85 };
+const lite = phone('lite');
+assert.deepEqual(seen(lite), ['low', true, .85]);
+lite.renderer.setPixelRatio = () => assert.fail('redundant canvas resize');
+lite.env.setQuality = () => assert.fail('redundant quality change');
+lite.ui.applyLowSpecSafeguard('touch-device', true);
+lite.renderer.ratio = .68;
+lite.ui.applyLowSpecSafeguard('touch-device', true);
+assert.equal(lite.renderer.ratio, .68);
+lite.ui.dispose();
+delete globalThis.__koopLite;
 console.log('[PASS] a phone keeps the quality its player picked, and its own small one without a pick');

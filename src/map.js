@@ -99,11 +99,24 @@ export function makeMap(manifest, streamer = null, cfg) {
   };
   // Setting a font on a canvas that is part of the page makes the browser work out the styles of the whole page first,
   // about 3 ms for each small map. Its words are therefore drawn once on small canvases of their own.
-  const words = new Map();
-  D.fonts?.addEventListener?.('loadingdone', () => words.clear());
+  const words = new Map(), widths = new Map();
+  const clearLabels = () => { words.clear(); widths.clear(); };
+  D.fonts?.addEventListener?.('loadingdone', clearLabels);
   const paper = () => globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : D.createElement('canvas');
   let ruler;
-  const textW = (t, f) => { ruler ||= paper().getContext('2d'); ruler.font = f; return ruler.measureText(t).width; };
+  // Route captions need a width for placement even when the bitmap is cached.
+  // Keep a short history since the displayed distance changes during travel.
+  const textW = (t, f) => {
+    const key = f + '\n' + t;
+    const hit = widths.get(key);
+    if (hit !== undefined) return hit;
+    ruler ||= paper().getContext('2d');
+    ruler.font = f;
+    const width = ruler.measureText(t).width;
+    if (widths.size >= 64) widths.delete(widths.keys().next().value);
+    widths.set(key, width);
+    return width;
+  };
   const put = (g, t, x, y, f, lw, sc, fc) => {
     const id = f + lw + sc + fc + t;
     let cv = words.get(id);
@@ -474,10 +487,13 @@ export function makeMap(manifest, streamer = null, cfg) {
       scBtns.find(b => b.dataset.sc === scope)?.focus?.({ preventScroll: true });
     },
     drawBig(st = curSt, force = false) { large?.draw(st, force); },
+    get bigPainted() { return !!(api.bigOpen && large?.painted); },
     dispose() {
       if (api.bigOpen) api.toggleBig();
       large?.dispose();
       disposed = true;
+      D.fonts?.removeEventListener?.('loadingdone', clearLabels);
+      clearLabels();
       base.dispose(); lGrid.clear(); fanG = null;
     },
   };

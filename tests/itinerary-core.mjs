@@ -115,6 +115,26 @@ const lonePeak = orderStops(start, [peak]);
 assert.equal(canSwapStop(start, lonePeak, [peak, marker], 15000, peak.key, []), false);
 assert.equal(swapStop(start, lonePeak, [peak, marker], 15000, peak.key, []), null);
 assert.equal(swapStop(start, lonePeak, [marker, coast[1]], 15000, peak.key, []).legs[0].stop, coast[1]);
+
+// Separation applies even if the best insertion is before the retained stop.
+// Keep the strict 150 m boundary and reject a repeated name or key anywhere.
+const retained = { key: 'heritage', name: 'stone gate', x: 1000, z: 1000, mask: DISCOVERY };
+const departing = { key: 'market', name: 'market', x: 2200, z: 1000, mask: MARKET };
+const paired = orderStops(start, [retained, departing]);
+const other = { key: 'park', name: 'park', x: 700, z: 1000, mask: DISCOVERY };
+for (const bad of [
+  { ...other, key: retained.key },
+  { ...other, name: retained.name },
+  { ...other, x: retained.x - 90, z: retained.z - 119.99 },
+]) {
+  assert.equal(canSwapStop(start, paired, [bad], 5000, departing.key, []), false);
+  assert.equal(swapStop(start, paired, [bad], 5000, departing.key, []), null);
+}
+const edge = { ...other, x: retained.x - 90, z: retained.z - 120 };
+assert.equal(Math.hypot(edge.x - retained.x, edge.z - retained.z), MIN_GAP);
+assert.equal(canSwapStop(start, paired, [edge], 5000, departing.key, []), true);
+assert.deepEqual(swapStop(start, paired, [edge], 5000, departing.key, []), orderStops(start, [retained, edge]));
+
 console.log('[PASS] local itineraries', { routes, areas: regions.size, threeStops: rich.size, combined, altered });
 
 // The combined point wins the first choice, but visiting both sides
@@ -152,3 +172,26 @@ const excursion = planTrip(yanggu, photos, 30000, 5);
 assert.equal(excursion.legs.length, 5);
 assert.ok(excursion.total <= 60000);
 assert.equal(new Set(excursion.legs.map(l => l.stop.name)).size, 5);
+
+// More than eight options used to leave the automatic route one short
+// even when five distinct stops with the requested activities fit.
+for (const [city, mask] of [
+  ['전남 여수시', DISCOVERY], ['전남 해남군', DISCOVERY | VIEW],
+  ['경북 문경시', DISCOVERY], ['충남 부여군', DISCOVERY],
+]) {
+  const origin = origins.get(city);
+  const points = nearbyStops(cd, { origin, radius: 30000, mask, date: fixed });
+  const trip = planTrip(origin, points, 30000, 5);
+  assert.equal(trip.legs.length, 5, city);
+  assert.ok(trip.total <= 60000);
+  assert.equal(trip.legs.reduce((bits, l) => bits | l.stop.mask, 0), mask);
+  const keys = trip.legs.map(l => l.stop.key);
+  assert.equal(new Set(keys).size, 5);
+  assert.deepEqual(restoreTrip(origin, points, 30000, 5, keys), trip);
+}
+
+// The last bit of a 16-point set must still block the same marker.
+const repeats = Array.from({ length: 16 }, (_, i) => ({
+  name: 'same', key: String(i), x: i * 200, z: 0, mask: PHOTO,
+}));
+assert.equal(planTrip(start, repeats, 5000, 5).legs.length, 1);

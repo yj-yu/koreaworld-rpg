@@ -1,7 +1,7 @@
 // What grows on a campus: rows of trees (the crowns of the game, no triangle of ours), beds and pots of flowers, vegetable beds, a small pond, a lawn.
 // ESTIMATED: all of it. What flowers when: ../plots/blooms.js. A tree of a school yard is 6 to 10 m high.
 import { hash, mix, tint } from '../../nature/kit.js';
-import { date, within } from '../../countryside/roadside/calendar.js';
+import { cropGrowth, greenLawn, south } from './calendar.js';
 import { rectangle } from '../drape.js';
 import { bloomsOn } from '../plots/blooms.js';
 import { blockRect, level } from '../stand.js';
@@ -48,8 +48,6 @@ function blooms({ far, near }, bloom, w, d, y, seed) {
   }
 }
 
-const south = z => Math.max(0, Math.min(1, z / 330000));
-
 /** A bed with a low edge of brick or granite */
 export function* bed(site, f, out, env) {
   const { long, look, seed } = site;
@@ -75,13 +73,11 @@ export function* pots(site, f, out, env) {
   blockRect(f, out, 0, 0, long, .5, f.ground(0, 0) + .5);
 }
 
-const GROWS = [date(4, 5), date(11, 20)];
-
 /** Boxes of boards with vegetables, one for each class */
 export function* crop(site, f, out, env) {
   const { long, wide, seed } = site;
   const [n, m] = [Math.max(1, Math.round(long / 2.6)), Math.max(1, Math.round(wide / 1.6))];
-  const grown = within(env.day, ...GROWS) ? Math.min(1, (env.day - GROWS[0] + 12) / 70) : 0;
+  const grown = cropGrowth(env.day);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < m; j++) {
       const [u, v] = [((i + .5) / n - .5) * long, ((j + .5) / m - .5) * wide];
@@ -129,7 +125,7 @@ export function* pond(site, f, out, env) {
 /** Mown grass, green from April to November: a dull colour near that of the ground */
 export function* lawn(site, f, out, env) {
   const { long, wide, seed } = site;
-  const green = within(env.day, date(4, 10), date(11, 5)) ? [.37, .46, .25] : [.55, .5, .33];
+  const green = greenLawn(env.day) ? [.37, .46, .25] : [.55, .5, .33];
   rectangle(out.far, f, { long, wide, lift: .05 }, (i, j) => tint(green, .95 + .09 * hash(seed + i, j, 21)));
   yield;
 }

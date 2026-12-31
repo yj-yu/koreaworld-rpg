@@ -15,5 +15,8 @@ export function resumeRecord(life, pos, { toLL, gu = '', h, now = Date.now() }) 
   const at = resumeSpot(life, pos, toLL);
   if (!at) return null;
   const n = life.n;
-  return { u: n.uuid, cell: life.cell, nm: n.displayName, pl: (at.moving ? '' : gu) || n.districtShort || '', h, t: now, lat: +at.lat.toFixed(6), lon: +at.lon.toFixed(6) };
+  const row = { u: n.uuid, cell: life.cell, nm: n.displayName, pl: (at.moving ? '' : gu) || n.districtShort || '', h, t: now, lat: +at.lat.toFixed(6), lon: +at.lon.toFixed(6) };
+  // Remember which identity was used without storing the server's profile.
+  if (n.sim?.nsim && !n.sim.replica) row.nsCard = !!n.sim.server?.ko_persona;
+  return row;
 }

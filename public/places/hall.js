@@ -14,6 +14,7 @@
 //   exposure       of the picture, .56 when left out
 //   lights         array of lights in room metres, sky: [skyColour, groundColour, strength], back: background colour
 //   dispose()      extra clean up; geometry and materials of the group are freed here
+import { roomShaders } from '../lib/room-shaders.js';
 import { indoorUi } from '../interact/indoor-ui.js';
 import { friends, open as openPlace, roomId } from '../online/place.js';
 const { hypot, sin, cos, atan2, min, max, abs, PI, ceil } = Math;
@@ -142,6 +143,9 @@ export async function openHall(K, o) {
     plan.near?.(H.at, out);
     for (const e of plan.exits || [plan.start]) H.offer(out, Object.assign(e, { r: e.r || 1.6, icon: e.icon || '🚪', label: e.label || '밖으로 나가기', run: e.run || (() => H.exit()) }));
   };
+  // Behind the closed curtain, before the room takes over the picture. A visit called off meanwhile leaves the street as it was
+  const built = await roomShaders(R, scene, cam, { guests: [person()], layer: LAYER, quit: () => cur !== H || blocked(), name: o.name }).catch(e => (console.warn('[hall] shaders', e), true));
+  if (!built || cur !== H || blocked()) { cancel(); disposePlan(plan); return null; }
   let company = null;
   H.exit = (quick, keep) => {
     if (cur !== H) return;
@@ -162,10 +166,5 @@ export async function openHall(K, o) {
   D.body.classList.add('hm-in', 'pl-in');
   if (!ui) { ui = indoorUi({ cls: 'hm-in', id: 'pl-ui', active: () => !!cur, toast: t => g.toast?.(t), noOut: K.tr('안에서는 쓸 수 없어요') }); const c = D.createElement('style'); c.textContent = 'body.pl-in #pl-ui{display:flex}body.pl-in #hm-ui{display:none!important}'; D.head.append(c); }
   ui.draw(K.tr(o.name), [['x', K.tr('밖으로 나가기'), () => cur?.exit()], ...(o.buttons || []).map(b => ['', K.tr(b[0]), b[1]])]);
-  // shaders while the screen is still dark
-  try { await Promise.race([R.compileAsync?.(scene, cam) || 0, wait(1500)]); } catch {}
-  // 셰이더를 기다리던 사이 다른 방에 들어갔다면 새 방의 화면과 카메라를 건드리지 않는다.
-  if (cur !== H) return null;
-  if (K.closed || st.tpFrom !== from) { H.exit(true, true); return null; }
   fade.style.opacity = 0; o.onEnter?.(H); return cur === H ? H : null;
 }

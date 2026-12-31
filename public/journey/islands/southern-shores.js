@@ -5,6 +5,10 @@
 // circles alone also include Jongdal and Hado on the other side of the sea.
 const udo = [[-3400, -400, 448200, 452520]];
 const shores = {
+  // The southern tip of Maemuldo can be closer to the Soemaemuldo
+  // pier than to Danggeum. The two land components are not connected.
+  somae: [[138320, 139160, 325720, 326600]],
+  dang: [[139640, 141720, 323560, 325480]],
   udo, udo2: udo,
   saryang: [
     [109840, 111880, 302360, 307480],
@@ -131,6 +135,36 @@ const shores = {
   dumi: [
     [104960, 108040, 316800, 319520],
   ],
+  // Inset by one metre so the 20 m tolerance cannot include a neighbouring cell centre.
+  dsongdo: [
+    [64081, 65959, 327881, 328559],
+    [64081, 64599, 328561, 328759],
+  ],
+  wolho: [
+    [64561, 65999, 331401, 332999],
+    [66001, 66239, 331521, 332039],
+  ],
+  dokjeong: [
+    [64801, 67599, 329681, 331399],
+    [66321, 67119, 331401, 331999],
+    [67121, 67559, 331401, 331639],
+  ],
+  daedura: [
+    [66281, 66759, 332361, 332479],
+    [65881, 67359, 332481, 333639],
+  ],
+  nabal: [
+    [67041, 67439, 331921, 332479],
+  ],
+  hoenggan: [
+    [68601, 69399, 331121, 331999],
+  ],
+  sogeomun: [
+    [36041, 37439, 362681, 364759],
+  ],
+  gwangdo: [
+    [48601, 49599, 365841, 366799],
+  ],
   sadong: [
     [340080, 344280, 2960, 4160],
     [343600, 346920, 1960, 2880],
@@ -148,6 +182,7 @@ const shores = {
 const sharedShore = {
   songgo: 'yeocheon', hamgumi: 'yeocheon', yusong: 'yeocheon', uhak: 'yeocheon',
   seogoji: 'ando',
+  yeoseok: 'gaedo', mojeon: 'gaedo', woljeon: 'dokjeong',
 };
 
 export function onShore(id, position) {
@@ -157,8 +192,11 @@ export function onShore(id, position) {
   if (!boxes) return true;
   const x = (position.lon - 126.978) * 88237.38064104556;
   const z = (37.5665 - position.lat) * 110950;
+  // Bounds come from a 40 m WorldCover grid. Cover half a cell at
+  // the edges, including fixes that round just past a grid sample.
+  // localPier still checks the recovery radius; boarding is separate.
   for (const [west, east, north, south] of boxes) {
-    if (x >= west && x < east && z >= north && z < south) return true;
+    if (x >= west - 20 && x < east + 20 && z >= north - 20 && z < south + 20) return true;
   }
   return false;
 }

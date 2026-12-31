@@ -3,7 +3,7 @@ import { provinces, types, nearestProvince, provinceLoader, englishSite, heritag
 
 const PAGE_SIZE = 6;
 
-function renderProvince(root, dialog, rows, options) {
+function renderProvince(root, dialog, rows, options, province) {
   const english = !!window.__i18n?.on;
   const form = element('form', root, null, 'md-filters');
   form.onsubmit = e => e.preventDefault();
@@ -28,7 +28,7 @@ function renderProvince(root, dialog, rows, options) {
   let page = 0, matches = rows;
   function refresh() {
     page = 0;
-    matches = findHeritage(rows, { query: query.value, district: district.value, type: type.value, stamp: stamp.checked });
+    matches = findHeritage(rows, { province, query: query.value, district: district.value, type: type.value, stamp: stamp.checked });
     render();
   }
   function render() {
@@ -86,7 +86,7 @@ export function openHeritageDirectory(options, cd) {
       if (!dialog.open) return;
       if (data?.v !== 1) window.dispatchEvent(new Event('koop:skew'));
       const rows = heritageRows(data, key, options.position, options.toXZ, s => englishSite(s, window.__i18n));
-      renderProvince(content, dialog, rows, options);
+      renderProvince(content, dialog, rows, options, key);
       status.hidden = true;
     }, () => {
       status.textContent = tr('등록 자료를 불러오지 못했습니다.');

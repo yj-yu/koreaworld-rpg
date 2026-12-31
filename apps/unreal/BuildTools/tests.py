@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -158,6 +159,28 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_lenses(dict(id="crowd/doctor", category="actor", lenses=rig))
 
+    def test_graphics_profiles(self):
+        # One file holds the hardware profiles for prepare.py and for the live launcher.
+        mini, full = prepare.graphics("mini"), prepare.graphics("full")
+        self.assertEqual(mini[:2], ["-ResX=1440", "-ResY=900"])
+        self.assertEqual(full[:2], ["-ResX=2560", "-ResY=1440"])
+        # Temporal super resolution took a quarter of the frame on a Mac. The light profile
+        # draws at full size with plain temporal anti-aliasing instead, which costs less.
+        self.assertIn("r.AntiAliasingMethod 2", mini[2].split("=", 1)[1].split(","))
+        self.assertIn("r.ScreenPercentage 100", mini[2].split("=", 1)[1].split(","))
+        # Nothing in the light profile's scenes lies beyond 2.6 km, the render thread need not wait
+        # for the last frame's occlusion answers, and no light here uses distance field shadows.
+        for command in ("r.Shadow.Virtual.Clipmap.LastLevel 18", "r.Shadow.Virtual.NonNanite.IncludeInCoarsePages 0",
+                        "r.DistanceFieldShadowing 0", "r.NumBufferedOcclusionQueries 2"):
+            self.assertIn(command, mini[2].split("=", 1)[1].split(","))
+        self.assertNotIn("r.AntiAliasingMethod", full[2])
+        with self.assertRaises(KeyError):
+            prepare.graphics("cinema")
+        table = (prepare.PROJECT / "BuildTools/graphics.json").read_text(encoding="utf-8")
+        with patch.object(prepare.Path, "read_text", return_value=table.replace("sg.ShadowQuality 2", "quit")):
+            with self.assertRaisesRegex(ValueError, "graphics"):
+                prepare.graphics("mini")
+
     def test_timing(self):
         path = self.path / "sample.csv"
         header = "frame,frame_ms,view\n"
@@ -173,6 +196,31 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_stats(path)
 
+    def test_geometry_numbers(self):
+        # The quick checks of a mesh must agree with a plain reading of every number,
+        # wherever the bad one sits and whatever its sign or payload.
+        isfinite = prepare.math.isfinite
+        plain = lambda raw: all(isfinite(v) for v, in struct.iter_unpack("<f", raw))
+        good = struct.pack("<10f", 0., -0., 1.5, -3.25e9, 1e-45, 3.4e38, -3.4e38, 1.7e38, 2.**127, -(2.**127))
+        self.assertTrue(plain(good) and prepare.finite_floats(good))
+        for bad in (0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0xffffffff):
+            for at in range(11):
+                raw = good[:4*at] + struct.pack("<I", bad) + good[4*at:]
+                self.assertFalse(prepare.finite_floats(raw), (hex(bad), at))
+                self.assertFalse(prepare.finite_floats(memoryview(bytes(16) + raw)[16:]))
+        # Every pattern of the sign, the exponent and the top of the fraction.
+        for high in range(65536):
+            raw = struct.pack("<I", high << 16 | 1)
+            self.assertEqual(prepare.finite_floats(raw), plain(raw), hex(high))
+        long = struct.pack("<f", 12.5)*100000
+        self.assertTrue(prepare.finite_floats(long))
+        self.assertFalse(prepare.finite_floats(long + struct.pack("<f", float("inf"))))
+        corners = struct.pack("<6I", 0, 3, 1, 2, 3, 0)
+        self.assertTrue(prepare.indices_below(corners, 4))
+        self.assertFalse(prepare.indices_below(corners, 3))
+        self.assertFalse(prepare.indices_below(corners + struct.pack("<I", 0xffffffff), 4))
+        self.assertTrue(prepare.indices_below(memoryview(bytes(16) + corners)[16:], 4))
+
     def test_review(self):
         for i, name in enumerate(review.VIEWS):
             (self.path / (name + ".png")).write_bytes(image(i))
@@ -181,6 +229,14 @@ class LocalTools(unittest.TestCase):
             (self.path / "night.png").write_bytes(candidate)
             with self.assertRaises(ValueError):
                 review.check_capture(self.path)
+
+    def test_readme_links(self):
+        # The standalone archive ships this folder without the checkout around it. Every file the
+        # README names must be there too, in the archive as in the checkout.
+        text = (prepare.PROJECT / "README.md").read_text(encoding="utf-8")
+        links = set(prepare.re.findall(r"\]\((?![a-z][a-z0-9+.-]*:|#)([^)#\s]+)(?:#[^)\s]*)?\)", text))
+        self.assertTrue(any(link.endswith("start-unreal.cmd") for link in links))
+        self.assertEqual([link for link in sorted(links) if not (prepare.PROJECT / link).is_file()], [])
 
     def test_local_bundle(self):
         # Test with artificial images and timings, never used as engine results.
@@ -320,6 +376,40 @@ class LocalTools(unittest.TestCase):
         hw = {"xcode": "Xcode 27.3", "metalCompiler": False, "node": None, "memoryGiB": 24}
         with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "hardware", return_value=hw):
             self.assertIn("downloadComponent MetalToolchain", str(prepare.diagnose(None, self.path, "mini")["notes"]))
+
+    def test_two_sided_sheets(self):
+        # A sheet seen from both sides stores each face twice under one normal. The copies that
+        # face away must not be taken for a mirrored model, and a mirrored one must be named.
+        build = prepare.cxx()
+        if not build:
+            self.skipTest("No C++ compiler")
+        exe = self.path / ("check.exe" if prepare.SYSTEM == "Windows" else "check")
+        build(prepare.PROJECT / "BuildTools/check.cpp", exe)
+        corners = [(0, 0, 0), (100, 0, 0), (100, 100, 0), (0, 100, 0)]
+        front, back = [0, 2, 1, 0, 3, 2], [0, 1, 2, 0, 2, 3]
+
+        def mesh(name, faces, lift=0):
+            rows = b"".join(struct.pack("<14f", x, y, lift, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)
+            data = b"KWM1" + struct.pack("<3I", len(corners), len(faces), 14) + rows + struct.pack(f"<{len(faces)}I", *faces)
+            (self.path / name).write_bytes(data)
+            return name
+
+        def run(*names):
+            return subprocess.run([str(exe)], cwd=self.path, input="\n".join(names), text=True, capture_output=True)
+
+        ground, sheet = mesh("ground.kwm", front), mesh("sheet.kwm", front + back, 50)
+        done = run(ground, sheet)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2 non-orthogonal normal samples, opposing 0. Left out 4 faces", done.stdout)
+        # The same sheet as two separate sets of corners is still one sheet.
+        doubled = b"".join(struct.pack("<14f", x, y, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)*2
+        (self.path / "copied.kwm").write_bytes(b"KWM1" + struct.pack("<3I", 8, 12, 14) + doubled +
+                                               struct.pack("<12I", *front, *(i + 4 for i in back)))
+        self.assertEqual(run(ground, "copied.kwm").returncode, 0)
+        failed = run(ground, mesh("mirrored.kwm", back))
+        self.assertEqual(failed.returncode, 5)
+        self.assertIn("2 faces in mirrored.kwm", failed.stderr)
+        self.assertNotIn("ground.kwm", failed.stderr)
 
     def test_custom_scene_is_data_only(self):
         script = self.path / "simulation/tools/pc/day.mjs"

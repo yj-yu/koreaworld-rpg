@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { decodeTerrainOverview, decodeTerrainTile, decodeChunk, ROOF_PALETTE, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { lowTiles } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
 
@@ -225,13 +227,13 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
 // OSM 412420687 runs under the motorway. Walk both ways down the
 // approaches and make sure all nine crossing lanes stay on their road.
 {
-  const bore=items.find(r=>r.t===8 && polyNear(r.P,-740,5278));
+  const bore=items.find(r=>r.t===8 && polyNear(r.P,-737,5270));
   assert.ok(bore && !bore.nm);
-  const ramps=tun.portals.filter(p=>p.t===8 && p.tu.P.some(([x,z])=>Math.hypot(x+740,z-5278)<1));
+  const ramps=tun.portals.filter(p=>p.t===8 && polyNear(p.tu.P,-737.9,5273));
   assert.equal(ramps.length,2);
   const [a,b]=ramps;
   const dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz);
-  assert.ok(L>55 && L<57);
+  assert.ok(L>57 && L<60);
   st.mode='walk';
   for (const dir of [1,-1]) for (const off of [-.75,0,.75]) {
     const pts=bore.P.slice();
@@ -257,9 +259,11 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
   }
   st.mode='drive';
   // Intersections of OSM's bore with A2 578, 577, 590, 589, 050 and 395..398.
-  for (const s of [8.03,11.85,19,22.68,32.76,39.38,43.01,46.58,50.14]) {
-    const x=a.x+dx*s/L, z=a.z+dz*s/L;
-    const y=collider.roadAt(x,z), floor=a.y+(b.y-a.y)*s/L;
+  for (const s of [8.03,11.85,19,22.68,32.76,39.38,43.01,46.58,50.14].map(s=>s+5.4)) {
+    const x=-737.9-.319*s, z=5273+.948*s; // from the kerb of the motorway, the mouths move with the ground
+    let floor=1e9;
+    for (let j=1;j<bore.P.length;j++) { const [p,q]=[bore.P[j-1],bore.P[j]], k=(z-p[1])/(q[1]-p[1]); if(k>=0&&k<=1)floor=bore.Y[j-1]+(bore.Y[j]-bore.Y[j-1])*k; }
+    const y=collider.roadAt(x,z);
     assert.ok(y-floor>3.3,'Ichon cover '+[s,x,z,y,floor]);
     walkTo(x,z,y);
     assert.ok(!tun.inside && hook(x,z,y)===y,'upper road entered foot tunnel');
@@ -299,5 +303,25 @@ for (const [nm, x, z, ux, uz, w, y] of GJ) {
   assert.ok(typeof nm == 'string' && nm.length > 1 && nm.length < 30, `gantry name ${nm}`);
   assert.ok(Number.isFinite(x) && Number.isFinite(z) && Math.abs(Math.hypot(ux, uz) - 1) < .01 && w >= 3 && w <= 28, `gantry ${nm}`);
   assert.ok(y === null || (y > -20 && y < 900), `gantry y ${nm} ${y}`);
+}
+// The mouths of the underpasses at the river stand on the ground the game draws, not on the stored tiles (up to 7 m higher there).
+execFileSync(process.execPath, [path.join(ROOT, 'scripts/refit-underpasses.mjs'), '--check'], { stdio: 'pipe' });
+// The cycle paths by the river have level ground under them, and outside the Seoul chunks they are paths, not streets with pavements.
+for (const f of ['grade-han-paths', 'mark-korea-river-paths']) execFileSync(process.execPath, [path.join(ROOT, `scripts/${f}.mjs`), '--check'], { stdio: 'pipe' });
+{
+  // The road worker gets those banks as `low`. The walls at the mouth of Magok underpass begin 1 m over the path there, not metres higher.
+  setHanRiverData(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8')));
+  const it = items.find(i => i.t == 8 && i.nm === '마곡나들목'), [x, z] = it.P[0], tx = Math.floor(x / 500), tz = Math.floor(z / 500);
+  const demBuf = ab(path.join(CH, `height_${Math.floor(tx / 2)}_${Math.floor(tz / 2)}.bin`));
+  const top = async low => {
+    lastMsg = null; self.onmessage({ data: { type: 'build', id: 3, key: `${tx},${tz}`, lod: 'near', buffer: ab(path.join(CH, `c_${tx}_${tz}.bin`)), demBuf, low } });
+    for (let i = 0; i < 400 && !lastMsg; i++) await new Promise(r => setTimeout(r, 25));
+    assert.equal(lastMsg?.type, 'built', lastMsg?.message); const p = lastMsg.road.pos; let y = -1e9; for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] - x, p[i + 2] - z) < 3) y = Math.max(y, p[i + 1]); return y - it.Y[0];
+  };
+  const high = await top(null), low = await top(lowTiles([demBuf]));
+  assert.ok(high >= low - .1, // level with each other since the bank there has a 1 m survey
+    `the stored ground is not under the bank as drawn ${high} ${low}`);
+  // The 1 m survey has the foot of the levee 2.9 m over the path within these 3 m.
+  assert.ok(low > .9 && low < 3.7, `walls at the mouth of Magok underpass ${low.toFixed(1)} m over the path`);
 }
 console.log(`[PASS] road-structures: ${cnt(4)} underpasses, ${items.filter(i => i.nm).length} names, ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${GJ.length} junction gantries, ${graph.edges.filter(e => e.tun).length} traffic edges through tunnels, ${(buf.byteLength / 1024).toFixed(1)} KB`);

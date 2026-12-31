@@ -1,5 +1,6 @@
 // The station of a coaster: a platform on both sides of the track under one roof, stairs up to it, the booth of the operator, and a train that waits.
 // ESTIMATED throughout. Where a building of the game stands over the track the bake puts none.
+import { CARS, giantDigger } from './giant-digger.js';
 import { tint } from '../../../nature/kit.js';
 import { field } from '../../../countryside/town/forms.js';
 import { moves } from '../../motion/claims.js';
@@ -33,7 +34,11 @@ export function* station(site, f, out) {
     handrail(near, Array.from({ length: 6 }, (_, i) => [(i / 5 - .5) * long, STEP, back]), WHITE);
     yield;
     // a gate at every row of the train
-    for (let i = 0; i < 8; i++) near.box((i - 3.5) * 1.4, STEP, e * (EDGE + .55), 1.1, .95, .05, trim, { bottom: true });
+    if (giantDigger(site)) {
+      for (let i = 0; i < CARS; i++) for (const seat of [-.5, .5]) {
+        near.box((i - (CARS - 1) / 2) * CAR + seat, STEP, e * (EDGE + .55), .85, .95, .05, trim, { bottom: true });
+      }
+    } else for (let i = 0; i < 8; i++) near.box((i - 3.5) * 1.4, STEP, e * (EDGE + .55), 1.1, .95, .05, trim, { bottom: true });
   }
   // a roof in two slopes, open where the track runs in and out
   const half = EDGE + DEEP + .5;
@@ -78,7 +83,7 @@ export function car(far, near, site, u, first) {
 /** A train that waits in the station. While it runs (public/grounds/motion/machines/coaster.js) nothing is here */
 export function* cars(site, f, out) {
   if (moves(site)) return;
-  const { count } = site;
+  const count = giantDigger(site) ? CARS : site.count;
   const { far, near } = onFloor(site, f, out, count * CAR, 1.8);
   for (let i = 0; i < count; i++) {
     car(far, near, site, (i - (count - 1) / 2) * CAR, i === count - 1);

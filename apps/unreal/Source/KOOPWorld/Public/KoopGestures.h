@@ -34,6 +34,9 @@ struct Gesture
     const Byte* Device=nullptr;
     bool IsFlyer() const { return H.Moving==9u; }
     bool IsSkewer() const { return H.Moving==17u; }
+    bool IsUmbrella() const { return H.Moving==33u; }
+    bool IsFolding() const { return H.Moving==65u; }
+    CanopyStyle Canopy;
     HandsetPose Prop(bool Fitted) const
     {
         return Device && (!Fitted || Hands) ?
@@ -74,9 +77,9 @@ struct Batch
             Gesture& G=Next.List[Next.Count];
             const Header H=Read<Header>(Data);
             // The block version is the highest one used by any record.
-            // A flyer or a skewer always has arms and exactly one prop.
-            const bool Paper=H.Moving==9u,Skewer=H.Moving==17u;
-            if (!H.Id || (H.Moving && !Paper && !Skewer && (!(H.Moving&1u) || H.Moving>7)) ||
+            // A closed grip has arms but no prop.
+            const bool Paper=H.Moving==9u,Skewer=H.Moving==17u,Rain=H.Moving==33u,Closed=H.Moving==65u;
+            if (!H.Id || (H.Moving && !Paper && !Skewer && !Rain && !Closed && (!(H.Moving&1u) || H.Moving>7)) ||
                 (H.Revision && !H.Moving) ||
                 !KoopLive::Level(H.Brow) || !KoopLive::Level(H.Jaw) ||
                 (Next.Count && H.Index<=Next.List[Next.Count-1].H.Index)) return false;
@@ -85,7 +88,7 @@ struct Batch
             Data+=sizeof(Header);
             Size-=sizeof(Header);
             if (!H.Moving) continue;
-            const char Needs=Skewer?'5':Paper?'4':(H.Moving&4u)?'3':(H.Moving&2u)?'2':'1';
+            const char Needs=(Rain || Closed)?'6':Skewer?'5':Paper?'4':(H.Moving&4u)?'3':(H.Moving&2u)?'2':'1';
             if (Needs>Layer) return false;
             if (Needs>Required) Required=Needs;
             const U32 Upper=24*(Arms+(H.Revision?FingersAndArms:0));
@@ -108,7 +111,7 @@ struct Batch
             }
             Size-=N;
             Data+=N;
-            if ((H.Moving&2u) || Paper || Skewer)
+            if ((H.Moving&2u) || Paper || Skewer || Rain)
             {
                 const U32 Extra=U32(sizeof(HandsetPose))*(H.Revision?2u:1u);
                 if (Size<Extra) return false;
@@ -116,6 +119,14 @@ struct Batch
                 if (!G.Prop(false).Valid() || (H.Revision && !G.Prop(true).Valid())) return false;
                 Data+=Extra;
                 Size-=Extra;
+                if (Rain)
+                {
+                    if (Size<sizeof(CanopyStyle)) return false;
+                    G.Canopy=Read<CanopyStyle>(Data);
+                    if (!G.Canopy.Valid()) return false;
+                    Data+=sizeof(CanopyStyle);
+                    Size-=sizeof(CanopyStyle);
+                }
             }
         }
         if (Required!=Layer) return false;

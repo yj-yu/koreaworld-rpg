@@ -272,6 +272,49 @@ export function paint(T,number,lamp) {
     fill(x,392,4,120,lamp?'#b87f25':'#d6a547');
     fill(x,468,15,34,lamp?'#383027':'#814e32');
   }
+  // Four patches unused by both unnumbered lines. Wonsan keeps
+  // the same short cream car. A through visit needs no new textures.
+  if(number===0){
+    const light=lamp?'#917246':'#476373',stripe=lamp?'#000':'#197d75';
+    fill(384,128,128,128,black);
+    round(388,132,120,120,12,light);
+    // Pleated valance and a low blue instrument shelf.
+    for(let i=0;i<16;i++){
+      fill(391+i*7.2,133,3.4,19+i%3,lamp?'#392919':'#91a9b7');
+      fill(391+i*7.2,134,1.6,18+i%3,lamp?'#54432e':'#bacece');
+    }
+    fill(465,152,4,89,black);fill(395,152,7,65,lamp?'#16120d':'#263b44');
+    fill(398,154,102,10,lamp?'#31241b':'#4c3445');
+    round(420,189,17,23,7,black);
+    round(406,208,46,29,12,black);
+    fill(390,224,115,23,lamp?'#243022':'#176380');
+    fill(407,224,91,2,lamp?'#948d59':'#5899ae');
+    fill(397,169,4,47,lamp?'#544a2d':'#cfdcd95e');
+    // White fleet numerals above the wing badge.
+    fill(0,256,128,128,stripe);
+    if(!lamp)text('1115',64,320,97,48,'#f7f5eb');
+    fill(0,384,128,128,inside);
+    fill(1,385,126,8,line);
+    for(let s=0;s<3;s++){
+      const x=8+s*39;
+      for(let i=0;i<5;i++){
+        const dx=i*7;
+        fill(x+dx,392,3,20+i%2*9,lamp?'#382d19':'#aeafb2');
+        fill(x+dx,399,2,31-dx*.5,lamp?'#282619':'#919398');
+      }
+      fill(x+8,422,2,57,black);
+    }
+    fill(6,454,116,4,black);fill(6,455,116,1,line);
+    fill(0,491,128,18,lamp?'#16120d':'#263b44');
+    fill(128,384,128,128,lamp?'#473720':'#314651');
+    fill(132,391,120,11,lamp?'#ffdfa2':'#b6c2bf');
+    fill(128,418,128,35,lamp?'#896238':'#53686c');
+    fill(128,455,128,57,lamp?'#211b10':'#202b30');
+    for(const u of [149,232]){
+      fill(u,415,3,75,lamp?'#856236':'#c6a147');
+      fill(u,486,14,20,line);
+    }
+  }
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
   return texture;
@@ -323,12 +366,24 @@ export function streetcars({ T,scene,lines,cars,decode }) {
   const routes=lines.map(service), geometries=new Map(), materials=new Map();
   const group=new T.Group(), pool=[];
   group.name='KP streetcars'; scene.add(group);
-  let active=[],used=0,wire,top,last,elapsed=0;
+  let active=[],used=0,folding=0,wire,top,last,elapsed=0;
   function rebuild(tracks,px,pz) {
     if(wire) {
       group.remove(wire);wire.geometry.dispose();wire.material.dispose();wire.dispose();wire=null;
     }
     for(const m of pool)m.visible=false;
+    if(folding||doors.has(0)){
+      const line=routes.find(r=>r.city==='청진시');
+      if(!tracks.length||!line||line.nearest(px,pz).miss>910){
+        for(let i=0;doors.has(i);i++){
+          const {source,copy}=doors.get(i);
+          for(const mesh of pool)if(mesh.geometry===copy)mesh.geometry=source;
+          copy.dispose();
+          doors.delete(i);
+        }
+        folding=0;
+      }
+    }
     active=[];
     if(!tracks.length) {top=null;return;}
     const sheet=profile(tracks,px,pz);
@@ -349,13 +404,13 @@ export function streetcars({ T,scene,lines,cars,decode }) {
   // A slot is reusable. Allocate its private copy only on the first
   // near stop. Do not touch the buffers again while fully open.
   const doors=new Map(), reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  function atStop(mesh,geometry,parts,amount){
+  function atStop(slot,geometry,parts,amount){
     if(!amount||!parts?.length)return geometry;
-    let own=doors.get(mesh);
+    let own=doors.get(slot);
     if(own?.source!==geometry){
       own?.copy.dispose();
       own={source:geometry,copy:geometry.clone(),last:-1};
-      doors.set(mesh,own);
+      doors.set(slot,own);
     }
     if(own.last!==amount){
       fold(geometry,own.copy,parts,amount);
@@ -382,7 +437,10 @@ export function streetcars({ T,scene,lines,cars,decode }) {
     }
     used++;m.visible=true;m.castShadow=level!=='far';m.receiveShadow=true;
     m.name=route.city+' 전차 '+(route.line||'');
-    m.geometry=atStop(m,geometry,level==='fine'?p.fineMotion:p.motion,amount);m.material=material;
+    // On the loop the same single car changes draw slot as other
+    // cars enter range. Pool only simultaneous open cars by number.
+    const slot=key==='green'&&amount?folding++:m;
+    m.geometry=atStop(slot,geometry,level==='fine'?p.fineMotion:p.motion,amount);m.material=material;
     m.position.set(x,y,z);
     m.rotation.set(0,-Math.atan2(dz,dx),Math.atan2(dy,d),'YXZ');
     m.scale.x=hypot(d,dy)/n;
@@ -412,7 +470,7 @@ export function streetcars({ T,scene,lines,cars,decode }) {
     const dt=last==null ? 0 : clamp((now-last)*.001,.18);
     last=now;elapsed+=dt;
     if(!active.length)return;
-    used=0;
+    used=folding=0;
     const hour=globalThis.__game?.clockH?.() ?? 12;
     const night=Math.abs((skyHour??hour)-12)>6;
     for(const material of materials.values())material.emissiveIntensity=night?.9:.26;
@@ -432,9 +490,9 @@ export function streetcars({ T,scene,lines,cars,decode }) {
       const list=keys.map((key,j)=>pose(r,arc-j*step,key));
       if(list.some(v=>!v))continue;
       shown.push([x,z]);
-      // Two mapped points with a platform role on line 3 lie to the
-      // right. Use this as a visual estimate elsewhere in Pyongyang.
-      const near=dist<185**2, moving=near&&r.city==='평양시'&&!reduced?.matches;
+      // The Sabong stops are outside the two tracks. Use the right
+      // side shown on the single car, also away from the terminal.
+      const near=dist<185**2, moving=near&&(green||r.city==='평양시')&&!reduced?.matches;
       const amount=moving?r.opening(t):0;
       const level=!near?'far':dist<45**2?'fine':'near';
       keys.forEach((name,j)=>draw(r,name,level,list[j],amount));

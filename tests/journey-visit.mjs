@@ -48,6 +48,31 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
   globalThis.document = { body: { append() {}, classList: { contains: () => false } }, createElement: () => ({ querySelector: () => ({}), remove() {} }) };
   globalThis.performance = { now: () => 1700 };
   try {
+    const { createSurf } = await import('../public/journey/visit/surf.js');
+    {
+      let tick;
+      const scene = new THREE.Scene(), P = new THREE.Vector3(0, 0, -1);
+      const surf = createSurf({
+        G: { THREE, scene, heightAt: () => 0 }, P, st: { onGround: true },
+        afoot: () => true, water: (x, z) => z > 0, bestOf: () => 0, loop: fn => { tick = fn; },
+      }, { id: 'test', x: 0, z: 0 });
+      surf.step();
+      tick(1 / 60);
+      const wave = scene.getObjectByName('visit-surf'), tex = wave.material.map;
+      assert.equal(wave.geometry.attributes.uv.count, wave.geometry.attributes.position.count);
+      assert.ok(tex.generateMipmaps && tex.image.width <= 128);
+      const alpha = tex.image.data.filter((_, i) => i % 4 === 3);
+      assert.ok(alpha.some(a => a < 32) && alpha.some(a => a > 230), 'clear water between bubbles');
+      const offset = tex.offset.clone();
+      tick(.25);
+      assert.equal(surf.info().crest, C.crestAt(.25));
+      assert.equal(wave.material.map, tex);
+      assert.ok(!offset.equals(tex.offset), 'foam travels across the surface');
+      let freed = false;
+      tex.addEventListener('dispose', () => { freed = true; });
+      surf.dispose();
+      assert.ok(freed && !wave.parent);
+    }
     const { createArchery } = await import('../public/journey/visit/archery.js');
     for (const [hz, body] of [[24, 'm'], [60, 'f']]) {
       const a = personDouble({ body }), dt = 1 / hz, P = new THREE.Vector3(), st = {};

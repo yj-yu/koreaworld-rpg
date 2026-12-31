@@ -2,11 +2,13 @@
 //   절차적 추정(실측 아님): 성곽 고리,성문,누각 자리,크기는 모두 추정. 남쪽 성벽 선은 런타임 지형 물 칸(남강) 가장자리 안쪽을 따라 둠(물 칸 자료 = 강, 성벽이 강가에서 솟음)
 //   성벽: 고리 변을 4 m 이하 조각, 조각마다 돌 벽(두께 WALL_T, 바깥 면 땅 − SINK ~ 높은 쪽 지반 + WALL_H) + 윗면 덮개돌 + 바깥 쪽 여장(1.1 m 판, 2.6 m마다 2.0 m, 틈 0.6 m)
 //     생략: 조각 가운데가 워커 건물 안이거나 차도(등급 ≤ 5) 반폭 + 0.5 m 안(길이 성을 지나는 곳 = 열린 문 자리)
-//   성문(공북문, 촉석문 추정 자리): 가까운 성벽 변 위 돌 문 덩어리(14 × 9 m, 벽보다 1 m 높음, 가운데 짙은 문 구멍 4 × 4.2 m) + 그 위 문루(누각 10 × 6 m)
-//   누각: 촉석루(남쪽 성벽 안쪽 언덕, 17 × 11 m, 돌 기단 1.2 m), 서장대,북장대(9 × 7 m, 기단 0.8 m). 누각 모양 = public/props/heritage-sites.js pavilionSteps 복제
-//     (붉은 기둥 위아래, 난간,창살, 단청 띠, 기와 지붕 네 단, 처마 밑 등 3 m마다)
+//   공북문과 촉석문: 돌 홍예의 단면을 계단형으로 근사. 양쪽에서 들여다볼 수 있는 통로와 그 위의 열린 문루.
+//   https://www.yudeung.com/tourism/jinjuseong (성벽과 아치형 성문). 통로 너비, 높이와 문루 비례는 추정.
+//   촉석루 5 x 4칸 https://encykorea.aks.ac.kr/Article/E0057087, 서장대 3 x 2칸 https://www.yna.co.kr/view/AKR20170616054000805
 // 밤: 처마 밑 등 머리 = 밤 층(Lambert 발광 = GLOW × 길 가로등 streetlight-pools uGlow, heritage-sites와 같은 값). 메시 jinju-fortress(DC +1, 충돌), 밤 jinju-fortress-lamps(+1)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/river-parks.js create가 같이 만듦(번들 그대로). 지방 청크(manifest에 없는 청크)만
+import { cullBoxes } from '../props-ext/view-cull.js';
+
 export const FORTS = [{
   id: 'jinjuseong',
   // 성곽 고리(위도, 경도) 시계 방향, 북서 → 북 → 동 → 남(강가) → 서. 북쪽 변은 지금 공원(잔디 덮개) 북쪽 끝 안쪽(그 밖은 시가지 길,건물). 남쪽 점은 런타임 물 칸(남강) 가장자리에서 약 12 m 안쪽(경도 0.0005마다 물 칸 시작 위도를 보고 둠)
@@ -14,15 +16,15 @@ export const FORTS = [{
     [35.18885, 128.0803], [35.18838, 128.0790], [35.1879, 128.0776], [35.1884, 128.0760]],
   gates: [['gongbuk', 35.1903, 128.0800], ['chokseok', 35.1895, 128.0833]],
   // [id, 위도, 경도, 길이, 폭, 기단 높이]: 긴 변은 가장 가까운 성벽 변과 나란히
-  pavilions: [['chokseokru', 35.18925, 128.08130, 17, 11, 1.2], ['seojangdae', 35.18930, 128.07650, 9, 7, 0.8], ['bukjangdae', 35.18990, 128.07790, 9, 7, 0.8]],
+  pavilions: [['chokseokru', 35.18944, 128.08181, 17, 11, 1.2], ['seojangdae', 35.18930, 128.07650, 9, 7, 0.8], ['bukjangdae', 35.18990, 128.07790, 9, 7, 0.8]],
 }];
 export const WALL_H = 5.5, WALL_T = 2.4, SINK = 1.5, PIECE = 4, CREN = 2.6, CREN_W = 2.0, CREN_H = 1.1, GATE_L = 14, GATE_W = 9, GATE_TALL = 1, GLOW = 6;
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor, round: Mround, ceil: Mceil } = Math;
   const lin = c => c.map(v => v ** 2.2);
-  const WALLC = lin([0.6, 0.58, 0.53]), CAP = lin([0.42, 0.41, 0.39]), STONE = lin([0.66, 0.64, 0.6]), HOLE = lin([0.08, 0.07, 0.07]), RED = lin([0.56, 0.18, 0.13]), TIMBER = lin([0.5, 0.33, 0.2]),
-    WALL = lin([0.86, 0.82, 0.72]), LATT = lin([0.72, 0.58, 0.4]), DAN = lin([0.2, 0.44, 0.38]), GIWA = lin([0.196, 0.212, 0.235]), LAMPC = lin([0.92, 0.88, 0.78]), LED = [1, 0.72, 0.45];
+  const WALLC = lin([0.6, 0.58, 0.53]), CAP = lin([0.42, 0.41, 0.39]), STONE = lin([0.66, 0.64, 0.6]), RED = lin([0.56, 0.18, 0.13]), TIMBER = lin([0.5, 0.33, 0.2]),
+    DAN = lin([0.2, 0.44, 0.38]), GIWA = lin([0.196, 0.212, 0.235]), LAMPC = lin([0.92, 0.88, 0.78]), LED = [1, 0.72, 0.45];
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 위도,경도 → 세계 (manifest origin)
   const fortsOf = (O, F = FORTS) => F.map(f => {
@@ -36,22 +38,34 @@ export function make(L) {
     return { id: f.id, ring: R.flat(), edges, gates, pavs };
   });
   // 누각(heritage-sites pavilionSteps 복제, 바닥 높이 D를 받음): 가운데 (cx, cz), 축 u, 길이 Lg, 폭 W → out
-  const pavilion = (out, st, cx, cz, ux, uz, Lg, W, D) => {
+  const pavilion = (out, st, cx, cz, ux, uz, Lg, W, D, gate = false) => {
     const yaw = Matan2(-uz, ux), nx = -uz, nz = ux;
     const box = (lx, y, lz, s, col, lh) => { const x = cx + ux * lx + nx * lz, z = cz + uz * lx + nz * lz; out.push(lh ? { x, y, z, yaw, s, col, lh: 1 } : { x, y, z, yaw, s, col }); };
-    const nL = Mmax(2, Mround(Lg / 3.3) + 1), cols = [];
-    for (let i = 0; i < nL; i++) { const lx = -Lg / 2 + 0.5 + (Lg - 1) * i / (nL - 1); cols.push([lx, -(W / 2 - 0.5)], [lx, W / 2 - 0.5]); }
-    for (let k = 1; k < Mround(W / 3.3); k++) { const lz = -(W / 2 - 0.5) + (W - 1) * k / Mround(W / 3.3); cols.push([-(Lg / 2 - 0.5), lz], [Lg / 2 - 0.5, lz]); }
-    for (const [lx, lz] of cols) { box(lx, D + 2.1, lz, [0.45, 4.2, 0.45], RED); box(lx, D + 6.3, lz, [0.4, 3.4, 0.4], RED); st.columns += 2; }
-    box(0, D + 4.4, 0, [Lg + 0.6, 0.45, W + 0.6], TIMBER);
-    for (const s of [-1, 1]) { box(0, D + 5.1, s * (W / 2 + 0.25), [Lg + 0.6, 0.9, 0.1], RED); box(s * (Lg / 2 + 0.25), D + 5.1, 0, [0.1, 0.9, W + 0.6], RED); }
-    box(0, D + 6.1, 0, [Lg - 1.6, 2.6, W - 1.6], LATT);
-    box(0, D + 8.1, 0, [Lg + 0.4, 0.5, W + 0.4], DAN);
-    box(0, D + 8.55, 0, [Lg + 4.4, 0.3, W + 4.4], GIWA); box(0, D + 9.1, 0, [Lg + 2.4, 0.9, W + 2.4], GIWA);
-    box(0, D + 9.9, 0, [Lg - 2, 0.9, Mmax(1, W - 3)], GIWA); box(0, D + 10.6, 0, [Mmax(1, Lg - 5), 0.7, Mmax(0.8, W - 6.5)], GIWA); box(0, D + 11.1, 0, [Mmax(1, Lg - 6), 0.5, 0.7], GIWA);
+    const bays = Lg === 17 ? 5 : 3, depth = Lg === 17 ? 4 : 2;
+    const floor = D + (gate ? 0.24 : Lg === 17 ? 4.4 : 2.4);
+    const post = (x, z) => {
+      if (!gate) {
+        const h = floor - D - 0.2;
+        box(x, D + h / 2, z, [0.46, h, 0.46], Lg === 17 ? STONE : RED);
+        st.columns++;
+      }
+      box(x, floor + 1.85, z, [0.38, 3.3, 0.38], RED);
+      st.columns++;
+    };
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= bays; i++) post((Lg - 1) * (i / bays - 0.5), side * (W - 1) / 2);
+      for (let i = 1; i < depth; i++) post(side * (Lg - 1) / 2, (W - 1) * (i / depth - 0.5));
+      box(0, floor + 1, side * (W - 1) / 2, [Lg, 0.14, 0.18], TIMBER);
+      box(side * (Lg - 1) / 2, floor + 1, 0, [0.18, 0.14, W], TIMBER);
+    }
+    box(0, floor, 0, [Lg + 0.6, 0.45, W + 0.6], TIMBER);
+    const roof = floor + 3.7;
+    box(0, roof, 0, [Lg + 0.4, 0.5, W + 0.4], DAN);
+    box(0, roof + 0.45, 0, [Lg + 4.4, 0.3, W + 4.4], GIWA); box(0, roof + 1, 0, [Lg + 2.4, 0.9, W + 2.4], GIWA);
+    box(0, roof + 1.8, 0, [Lg - 2, 0.9, Mmax(1, W - 3)], GIWA); box(0, roof + 2.5, 0, [Mmax(1, Lg - 5), 0.7, Mmax(0.8, W - 6.5)], GIWA); box(0, roof + 3, 0, [Mmax(1, Lg - 6), 0.5, 0.7], GIWA);
     for (const s of [-1, 1]) {
-      for (let lx = -Lg / 2; lx <= Lg / 2 + 1e-6; lx += Lg / Mround(Lg / 3)) { box(lx, D + 8.25, s * (W / 2 + 1.4), [0.8, 0.14, 0.14], LAMPC, 1); st.lamps++; }
-      for (let lz = -W / 2 + W / Mround(W / 3); lz < W / 2 - 1e-6; lz += W / Mround(W / 3)) { box(s * (Lg / 2 + 1.4), D + 8.25, lz, [0.14, 0.14, 0.8], LAMPC, 1); st.lamps++; }
+      for (let lx = -Lg / 2; lx <= Lg / 2 + 1e-6; lx += Lg / Mround(Lg / 3)) { box(lx, roof + 0.15, s * (W / 2 + 1.4), [0.8, 0.14, 0.14], LAMPC, 1); st.lamps++; }
+      for (let lz = -W / 2 + W / Mround(W / 3); lz < W / 2 - 1e-6; lz += W / Mround(W / 3)) { box(s * (Lg / 2 + 1.4), roof + 0.15, lz, [0.14, 0.14, 0.8], LAMPC, 1); st.lamps++; }
     }
     st.pavilions++;
   };
@@ -86,7 +100,7 @@ export function make(L) {
           }
         }
       }
-      // 성문: 돌 덩어리 + 문 구멍 + 문루
+      // Both arch spring lines clear the highest sampled ground.
       for (const g of F.gates) {
         if (!own(g.x, g.z)) continue;
         yield;
@@ -94,9 +108,23 @@ export function make(L) {
         let lo = Infinity, hi = -Infinity;
         for (const a of [-GATE_L / 2, 0, GATE_L / 2]) for (const d of [-GATE_W / 2, GATE_W / 2]) { const h = H(g.x + e.ux * a + e.nx * d, g.z + e.uz * a + e.nz * d); lo = Mmin(lo, h); hi = Mmax(hi, h); }
         const top = hi + WALL_H + GATE_TALL;
-        out.push({ x: g.x, y: (top + lo - SINK) / 2, z: g.z, yaw, s: [GATE_L, top - lo + SINK, GATE_W], col: STONE });
-        for (const s of [-1, 1]) out.push({ x: g.x + e.nx * s * (GATE_W / 2 + 0.03), y: lo + 2.1, z: g.z + e.nz * s * (GATE_W / 2 + 0.03), yaw, s: [4, 4.2, 0.06], col: HOLE });
-        pavilion(out, st, g.x, g.z, e.ux, e.uz, 10, 6, top);
+        const masonry = (x, width, y0, y1, col) => {
+          out.push({ x: g.x + e.ux * x, y: (y0 + y1) / 2, z: g.z + e.uz * x,
+            yaw, s: [width, y1 - y0, GATE_W], col });
+        };
+        const radius = 2, spring = hi + 2.2;
+        for (const side of [-1, 1]) {
+          const pier = (inner, bottom, ceiling, colour) =>
+            masonry(side * (inner + GATE_L / 2) / 2, GATE_L / 2 - inner, bottom, ceiling, colour);
+          pier(radius, lo - SINK, spring, STONE);
+          for (let i = 0; i < 5; i++) {
+            const h = radius * (i + 0.5) / 5;
+            pier(Math.sqrt(radius ** 2 - h ** 2), spring + i * radius / 5,
+              spring + (i + 1) * radius / 5, i % 2 ? STONE : WALLC);
+          }
+        }
+        masonry(0, GATE_L, spring + radius, top, STONE);
+        pavilion(out, st, g.x, g.z, e.ux, e.uz, 10, 6, top, true);
         st.gates++;
       }
       for (const p of F.pavs) {
@@ -105,9 +133,10 @@ export function make(L) {
         const yaw = Matan2(-p.uz, p.ux), nx = -p.uz, nz = p.ux;
         let lo = Infinity;
         for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) lo = Mmin(lo, H(p.x + p.ux * a * (p.Lg / 2 + 1) + nx * b * (p.W / 2 + 1), p.z + p.uz * a * (p.Lg / 2 + 1) + nz * b * (p.W / 2 + 1)));
-        const D = H(p.x, p.z) + p.pl;
+        const start = out.length, D = H(p.x, p.z) + p.pl;
         out.push({ x: p.x, y: (D + lo - SINK) / 2, z: p.z, yaw, s: [p.Lg + 2, D - lo + SINK, p.W + 2], col: STONE });
         pavilion(out, st, p.x, p.z, p.ux, p.uz, p.Lg, p.W, D);
+        if (p.id === 'chokseokru') for (let i = start; i < out.length; i++) out[i].fallback = true;
       }
     }
     placeSteps.last = st;
@@ -117,13 +146,49 @@ export function make(L) {
   const create = o => {
     const { scene } = o, forts = fortsOf(o.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 });
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
-    let lit = [], dirty = false;
+    // Match the anchor in contributions/assets/jinju-jinjuseong-chokseoknu.json.
+    // Suppress only this pavilion when the GLB joins the landmark root. Its
+    // camera visibility is not a load signal. Keep the proxy for offline play.
+    const heroName = 'lm-near-jinju-jinjuseong-chokseoknu';
+    let view, lit = [], dirty = false, fallback = [], root = null, detailed = false;
+    const write = (it, i, m) => {
+      Q.setFromAxisAngle(UP, it.yaw);
+      const hidden = it.lh || (it.fallback && detailed);
+      m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, hidden ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s)));
+      m.setColorAt(i, CC.setRGB(...it.col));
+    };
+    const refresh = () => {
+      const loaded = !!root?.children.some(obj => obj.name === heroName);
+      if (loaded === detailed) return;
+      detailed = loaded;
+      dirty = true;
+      for (const i of fallback) write(inner.items[i], i, inner.mesh);
+      view?.changed(); // the pavilion can load or leave between placement passes
+      inner.mesh.instanceMatrix.clearUpdateRanges();
+      inner.mesh.instanceMatrix.needsUpdate = true;
+    };
+    const changed = event => { if (event.child.name === heroName) refresh(); };
+    const watch = group => {
+      if (group === root) return;
+      for (const event of ['childadded', 'childremoved']) {
+        root?.removeEventListener(event, changed);
+        group?.addEventListener(event, changed);
+      }
+      root = group;
+      refresh();
+    };
     const inner = createStreetProps({
-      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 6000, radius: [900, 600], move: 60, target: 'coll', col: true,
+      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: 6000, radius: [900, 600], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps({ ...ctx, forts }) : []; },
       // 등 머리(lh)는 상자 메시에선 0 크기(자리만), 밤 층이 그림
-      write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
-      onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },
+      write,
+      onRebuild: placed => {
+        view?.changed();
+        lit = placed.filter(it => it.lh);
+        dirty = true;
+        fallback = [];
+        placed.forEach((it, i) => { if (it.fallback) fallback.push(i); });
+      },
     });
     inner.mesh.name = 'jinju-fortress';
     const hm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...LAMPC), emissive: new THREE.Color(...LED), emissiveIntensity: 0 }), hg = new THREE.BoxGeometry(1, 1, 1);
@@ -135,7 +200,7 @@ export function make(L) {
       const gl = src?.material?.uniforms?.uGlow?.value || 0;
       if (dirty && gl > 0.01) {
         heads.count = 0;
-        for (const it of lit) { if (heads.count >= 400) break; Q.setFromAxisAngle(UP, it.yaw); heads.setMatrixAt(heads.count++, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); }
+        for (const it of lit) { if (it.fallback && detailed) continue; if (heads.count >= 400) break; Q.setFromAxisAngle(UP, it.yaw); heads.setMatrixAt(heads.count++, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); }
         heads.instanceMatrix.needsUpdate = true; heads.computeBoundingSphere(); dirty = false;
       }
       hm.emissiveIntensity = GLOW * gl;
@@ -143,8 +208,15 @@ export function make(L) {
     };
     return {
       get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, forts,
-      update(t, p) { inner.update(t, p); night(); },
-      dispose() { inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); },
+      update(t, p) {
+        inner.update(t, p);
+        // Wait for warm() to release its render hook and for a fortress to be in range.
+        if (!view && inner.mesh.frustumCulled && inner.mesh.count) view = cullBoxes(scene, inner.mesh);
+        if (!fallback.length) watch(null);
+        else if (!root?.parent) watch(scene.children.find(c => c.name === 'seoul-hero-landmarks') || null);
+        night();
+      },
+      dispose() { fallback = []; watch(null); view?.dispose(); inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); },
     };
   };
   return { FORTS, fortsOf, placeSteps, place: o => run(placeSteps(o)), create };

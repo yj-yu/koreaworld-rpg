@@ -73,7 +73,17 @@ export function* tables(rings, box, px, pz, reach = SEEN) {
  *  The game draws the bed about 1.15 m under the surface (app-ext/korea-stream.js); the front edge of a table ends up some 0.6 m over it */
 export function afloat({ rings, box }, cover, H) {
   let n = 0, wet = 0, y = -1e9;
-  for (let j = 1; j < 8; j++) { const z = box[1] + (box[3] - box[1]) * j / 8, X = across(rings, z); for (let i = 1; i < 8; i++) { const x = box[0] + (box[2] - box[0]) * i / 8; if (X.filter(v => v > x).length % 2) { n++; if (cover(x, z) === 3) { wet++; y = max(y, H(x, z)); } } } }
+  for (let j = 1; j < 8; j++) {
+    const z = box[1] + (box[3] - box[1]) * j / 8, X = across(rings, z);
+    let e = 0;
+    for (let i = 1; i < 8; i++) {
+      const x = box[0] + (box[2] - box[0]) * i / 8;
+      // Crossings and sample columns are ordered. Count crossings strictly
+      // to the right exactly as before, without a filtered array per sample.
+      while (e < X.length && X[e] <= x) e++;
+      if ((X.length - e) % 2) { n++; if (cover(x, z) === 3) { wet++; y = max(y, H(x, z)); } }
+    }
+  }
   return n && wet * 2 >= n && Number.isFinite(y) ? y + 1 : null;
 }
 /** A table 1 m long: x -.5 to .5, z and y in metres. aSun: 0 glass, 1 frame and back, 2 posts (cut out by the shader) */

@@ -30,10 +30,23 @@ export function createJump(cx, cz, ground, alt) {
           o.tc += dt; const up = max(0, o.tc - PLANE.roll), h = min(alt, up * PLANE.climb), r = h >= alt ? PLANE.tight : PLANE.wide, v = PLANE.v * min(1, o.tc / PLANE.roll);
           o.rad = (o.rad ?? 0) + ((o.tc < PLANE.roll ? 0 : r) - (o.rad ?? 0)) * min(1, dt * 0.08); o.along = (o.along || 0) + v * dt;
           // rolling straight first, then round the field: the angle goes on by the way made
-          if (o.tc < PLANE.roll) { o.x = cx; o.z = cz + o.along; o.yaw = 0; o.y = ground(o.x, o.z); o.z0 = o.z; }
-          else { o.ang = (o.ang || 0) + v * dt / max(400, o.rad + 400); const R = o.rad; o.x = cx + sin(o.ang) * R; o.z = o.z0 + (cz - o.z0) * min(1, up / 60) + (1 - cos(o.ang)) * R; o.yaw = Math.atan2(cos(o.ang), sin(o.ang)); o.y = max(ground(o.x, o.z), g0 + h); o.bank = min(0.35, v * v / (G * max(400, R)) ) * -1; }
-          o.pitch = h < alt && up > 0 ? 0.11 : 0; o.speed = v; o.vs = up > 0 && h < alt ? PLANE.climb : 0; o.agl = o.y - ground(o.x, o.z);
-          if (h >= alt && Math.abs(o.rad - PLANE.tight) < 60) { o.phase = 'fall'; o.top = o.y; o.vx = sin(o.yaw) * PLANE.v; o.vz = cos(o.yaw) * PLANE.v; o.vs = 0; o.bank = o.pitch = 0; break; }
+          if (o.tc < PLANE.roll) { o.x = cx; o.z = cz + o.along; o.yaw = 0; o.z0 = o.z; }
+          else {
+            o.ang = (o.ang || 0) + v * dt / max(400, o.rad + 400);
+            o.x = cx + sin(o.ang) * o.rad;
+            o.z = o.z0 + (cz - o.z0) * min(1, up / 60) + (1 - cos(o.ang)) * o.rad;
+            o.yaw = Math.atan2(cos(o.ang), sin(o.ang));
+            o.bank = -min(.35, v * v / (G * max(400, o.rad)));
+          }
+          // Only horizontal progress feeds the next substep. Sample terrain
+          // at the visible position, including a jump before the last substep.
+          const exit = h >= alt && Math.abs(o.rad - PLANE.tight) < 60;
+          if (!exit && i + 1 < k) continue;
+          const base = ground(o.x, o.z);
+          o.y = o.tc < PLANE.roll ? base : max(base, g0 + h);
+          o.agl = o.y - base;
+          o.pitch = h < alt && up > 0 ? 0.11 : 0; o.speed = v; o.vs = up > 0 && h < alt ? PLANE.climb : 0;
+          if (exit) { o.phase = 'fall'; o.top = o.y; o.vx = sin(o.yaw) * PLANE.v; o.vz = cos(o.yaw) * PLANE.v; o.vs = 0; o.bank = o.pitch = 0; break; }
         }
         return o;
       }

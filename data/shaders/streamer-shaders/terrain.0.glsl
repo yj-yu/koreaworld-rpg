@@ -29,8 +29,23 @@ return fract(p.x*p.y);\
 float trN(vec2 p){\
 vec2 i=floor(p),f=fract(p);\
 f*=f*(3.-2.*f);\
-return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
+vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);\
+a=fract((a+d)*(b+d));\
+vec2 m=mix(a.xz,a.yw,f.x);\
+return mix(m.x,m.y,f.y);\
 }\
+// Granite joints need an irregular field. A short repeat in either direction
+// shows up as stripes in the derivative, especially on a sunlit slope.
+float ridgeHash(vec2 cell){
+  vec3 q=fract(mod(cell.xyx,1024.)*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float ridgeNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f*=f*(3.-2.*f);
+  return mix(mix(ridgeHash(i),ridgeHash(i+vec2(1.,0.)),f.x),mix(ridgeHash(i+vec2(0.,1.)),ridgeHash(i+vec2(1.)),f.x),f.y);
+}
 float trF(vec2 p){\
 return .55*trN(p)+.3*trN(p*2.13+7.1)+.15*trN(p*4.47+19.3);\
 }\
@@ -133,7 +148,9 @@ float ageLine(float d,float w,float f){return (1.-S(.5*w,.5*w+f,abs(d)))*min(1.,
 // Seen along the street the joints that run with it stay drawn for 15 to 20 m, because a pixel there is narrow across them: each direction
 // is filtered with its own pixel size, and the tone of single blocks fades only once a pixel is wider than a block. The dark line is the
 // joint with the chamfered edges on both sides, 7 mm (brick) to 10 mm (block and stone): an estimate by eye (추정), as is the pixel share .75.
-vec2 pavers(vec2 p,float kind,vec2 f){
+vec2 pavers(vec2 p,float kind,vec2 f,out vec4 profile){
+  vec2 edge,side;
+  float batch;
   float joint,tone,lot=1.;
   vec2 size=vec2(.15),g=.75*f;
   if(kind<.5){
@@ -143,16 +160,22 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     if(k<1.5){l.x+=k;c.x-=k;}
     else{span=span.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
     vec2 d=min(l,span-l)*.1;
+    side=sign(2.*l-span);
     joint=max(ageLine(d.x,.007,g.x),ageLine(d.y,.007,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+3.);
+    batch=h;
     tone=h<.2?.76:h<.36?1.13:.96+.08*fract(h*9.);
   }else{
     size=kind<1.5?vec2(.3):vec2(.3,.6);
     vec2 q=p/size;
     if(kind>1.5)q.y+=.5*mod(floor(q.x),2.);
     vec2 c=floor(q),l=(q-c)*size,d=min(l,size-l);
+    side=sign(2.*l-size);
     joint=max(ageLine(d.x,.010,g.x),ageLine(d.y,.010,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+7.);
+    batch=h;
     tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
     // Some joints are packed with dirt and others washed out. One stone in thirty is new, one in forty has lost a corner.
     float other=trH(mod(c,512.)+71.);
@@ -163,8 +186,23 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     // street, with edges that follow the blocks. Seen from far these zones remain when single blocks no longer show. 12 % range is an estimate (추정).
     lot=.94+.12*trN(mod(c,512.)*size*vec2(.31,.11)+kind*17.);
   }
+  // At eye level, broad chamfers roll down to the narrow joint. Fade
+  // across each edge separately when looking along a row at a low angle.
+  profile=vec4(0.);
+  if(uTrace>.5&&min(f.x,f.y)<.023){
+    vec2 visible=1.-smoothstep(vec2(.004),vec2(.023),f);
+    float w=kind<.5?.009:.014;
+    vec2 lip=1.-smoothstep(vec2(.002),w+.5*g,edge);
+    vec2 fall=side*visible*lip*(1.-lip);
+    lip*=visible;
+    profile=vec4(max(lip.x,lip.y),(batch-.5)*(1.-S(.012,.044,max(f.x,f.y))),fall);
+  }
   vec2 n=f/size;
   return vec2(mix(tone,.99,S(.35,1.5,max(n.x,n.y)))*lot,joint);
+}
+vec2 pavers(vec2 p,float kind,vec2 f){
+  vec4 ignored;
+  return pavers(p,kind,f,ignored);
 }
 /* /road age */
 /* sea */
@@ -190,10 +228,16 @@ vec4 flatAt(vec2 w){
   vec4 t=textureGrad(tSea,(a+vec2(256.5,512.5))/vec2(512.,768.),vec2(0.),vec2(0.));
   return vec4(t.xyz,t.w*near);
 }
+// The four random numbers round a place, as trN works them out.
+vec4 trH4(vec2 i){
+  vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);
+  return fract((a+d)*(b+d));
+}
 // trN with its slope: height, then change per unit of p.
 vec3 seaN(vec2 p){
   vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f),d=6.*f*(1.-f);
-  float a=trH(i),b=trH(i+vec2(1.,0.))-a,c=trH(i+vec2(0.,1.))-a,k=trH(i+vec2(1.))-a-b-c;
+  vec4 h=trH4(i);
+  float a=h.x,b=h.y-a,c=h.z-a,k=h.w-a-b-c;
   return vec3(a+b*u.x+c*u.y+k*u.x*u.y,d*vec2(b+k*u.y,c+k*u.x));
 }
 // Wind sea with sharp crests: slope in xy, height 0 to 1 in z. The scales have no common period.

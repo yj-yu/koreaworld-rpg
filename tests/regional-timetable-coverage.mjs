@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TileSet, TILE } from '../scripts/regional-trains/cut-tiles.mjs';
 import { decodeTile, keysNear } from '../public/props-ext/timetable/store.js';
+import { finish, listPasses, nearest, timeAt } from '../public/props-ext/timetable/passes.js';
 import { departuresAt } from '../public/props-ext/timetable/departures.js';
 
 const read = file => JSON.parse(readFileSync(new URL('../' + file, import.meta.url)));
@@ -41,6 +42,39 @@ for (const [st, [name, x, z]] of index.stations.entries()) {
     const got = departuresAt(local, index, st, { min: 0, wd, day: 1, n: Infinity });
     assert.deepEqual(got.map(d => [d.train, d.dep]).sort(), want, name + ' weekday ' + wd);
   }
+}
+
+// Andong rounds down at the end of a Float32 way. At Eumseong the
+// station centre and the track carrying the dwell are in adjacent tiles.
+for (const [name, key, no] of [['안동', '9_6', 706], ['음성', '3_4', 1752]]) {
+  const station = index.stations.findIndex(([label]) => label === name);
+  const pos = i => index.stations[i].slice(1);
+  const tile = tiles.get(key);
+  const train = index.trains.findIndex(row => row[1] === no);
+  const pass = tile.passes.find(p => p.train === train && p.calls[0] === station);
+  assert.ok(pass?.back && pass.calls[2] > 0, name);
+  const { p, D, L } = tile.ways[pass.way];
+  const pts = Array.from(D, (_, i) => [p[2 * i], p[2 * i + 1]]);
+  const run = { pts, D, L };
+  const { passes } = finish(listPasses([run], [tile], ...pos(station), pos));
+  assert.equal(passes.find(item => item.train === train).t, pass.calls[1] + pass.calls[2], name);
+  assert.equal(nearest(p, D, ...pos(station)).s, L, name);
+}
+
+// The last few metres after Hayang must not undo the dwell, even
+// when the onward track is missing and the tile ends at arrival.
+for (const tile of tiles.values()) for (const pass of tile.passes) {
+  const { p, D, L } = tile.ways[pass.way];
+  const knots = [];
+  for (let i = 0; i < pass.calls.length; i += 3) {
+    const [, x, z] = index.stations[pass.calls[i]], arr = pass.calls[i + 1];
+    const { s } = nearest(p, D, x, z);
+    assert.ok(s >= 0 && s <= L);
+    knots.push([s, arr, arr + pass.calls[i + 2]]);
+  }
+  if (!knots.length) continue;
+  const end = timeAt(pass, L, pass.back ? 0 : L, knots);
+  assert.ok(end >= knots.at(-1)[2], 'departure before tile exit for train ' + pass.train);
 }
 
 // A gap before the station must not turn dwell into additional travel time.

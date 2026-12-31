@@ -31,9 +31,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   // What the player picked in the settings (ui/menu.js) counts on a phone too. Without a pick, and with Low, the phone keeps to
   // its small ranges and one pixel per point. Medium keeps the ranges with its own resolution, High has everything.
   const picked = () => { if (forceLow) return ''; try { const { q } = JSON.parse(localStorage.getItem('seoulworld.ui.v1')) || {}; return q === 'high' || q === 'med' ? q : ''; } catch { return ''; } };
-  let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastSig = '';
+  let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastAir, lastCut, lastKind, movement;
   const getGpu = () => (gpuCache ||= detectMobileGpuInfo(renderer));
-  const L = { x: 0, y: 0, id: null }, pinch = new Map(), vKeys = new Set(), held = new Map();
+  const L = { x: 0, y: 0, mag: 0, id: null }, pinch = new Map(), vKeys = new Set(), held = new Map();
 
   const setKey = (code, on) => {
     if (!keys) return;
@@ -44,7 +44,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     drive.clear();
     runTap = null;
     if (running) setRun(false);
-    L.x = L.y = pinchDist = 0; L.id = lookDrag = null; pinch.clear();
+    L.x = L.y = L.mag = pinchDist = 0; L.id = lookDrag = null; pinch.clear();
     boostHeld = jumpHeld = descendHeld = false;
     for (const [btn, fingers] of held) { fingers.clear(); btn.classList.remove('held'); }
     for (const c of vKeys) keys?.delete(c);
@@ -53,15 +53,26 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     resetFloat();
   };
 
+  function syncMobileQuality(q, reason) {
+    small = q === 'high' || q === 'med' ? q : '';
+    lowSpecActive = small !== 'high'; lowSpecReason = lowSpecActive ? reason : '';
+    if (small !== 'med') avatar?.setShadowCast?.(!lowSpecActive);
+  }
   function applyLowSpecSafeguard(reason = 'mobile-touch', quiet = false) {
     if (disposed) return false;
-    const q = small = picked();
-    lowSpecActive = q !== 'high'; lowSpecReason = lowSpecActive ? reason : '';
-    if (q) { if (env && env.quality !== q) env.setQuality?.(q); if (!lowSpecActive) avatar?.setShadowCast?.(true); return lowSpecActive; }
-    env?.setQuality?.('low');
-    if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, globalThis.__koopLite?.cap?.() || 1)); renderer.shadowMap.enabled = false; }
+    const q = picked();
+    syncMobileQuality(q, reason);
+    if (q) { if (env && env.quality !== q) env.setQuality?.(q); return lowSpecActive; }
+    const lite = globalThis.__koopLite;
+    if (env?.quality !== 'low') env?.setQuality?.('low');
+    if (renderer) {
+      const cap = Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, lite?.cap?.() || 1);
+      // Keep any reduction the frame guard made before the touch controls were enabled.
+      const ratio = renderer.getPixelRatio();
+      if (ratio > cap || (!lite && ratio < cap)) renderer.setPixelRatio(cap);
+      renderer.shadowMap.enabled = false;
+    }
     if (sun) sun.castShadow = false;
-    avatar?.setShadowCast?.(false);
     if (!quiet) onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0, 그림자 OFF, 저화질)');
     return true;
   }
@@ -204,12 +215,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   bindHold(btnJump, v => { jumpHeld = v; }, 'Space');
   bindHold(btnDescend, v => { descendHeld = v; }, 'ControlLeft');
 
-  const drive = driveControls(st, rootEl, actionsEl, mk, bindHold, cap, buzz, clearVirtualInputs, () => { lastSig = ''; refreshContextLabels(); });
+  const drive = driveControls(st, rootEl, actionsEl, mk, bindHold, cap, buzz, clearVirtualInputs, () => { lastKind = null; refreshContextLabels(); });
   const style = mk('link', { rel: 'stylesheet', href: new URL('./drive.css', import.meta.url).href });
   D.head?.append(style);
 
   const syncKeys = () => {
-    const { x, y } = L, m = Mh(x, y), on = m > DEAD;
+    const { x, y } = L, on = L.mag > DEAD;
     setKey('KeyW', on && y < -.28); setKey('KeyS', on && y > .28); setKey('KeyA', on && x < -.28); setKey('KeyD', on && x > .28);
     setKey('ShiftLeft', boostHeld || running);
   };
@@ -217,7 +228,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     const set = (nx, ny) => {
       let x = Number(nx) || 0, y = Number(ny) || 0, l = Mh(x, y);
       if (l > 1) { x /= l; y /= l; }
-      S.x = x; S.y = y;
+      S.x = x; S.y = y; S.mag = l > 1 ? Mn(1, Mh(x, y)) : l;
       knob.style.transform = `translate(${(x * maxPx).toFixed(1)}px, ${(y * maxPx).toFixed(1)}px)`;
       onSet(l);
     };
@@ -278,10 +289,10 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
 
   function refreshContextLabels() {
     if (!enabled || !st) return;
-    const m = st.mode, air = isAirVeh(), near = m === 'walk' && subway?.getNearestStation?.(st.pos.x, st.pos.z), cut = !!(near && near.dist < 45);
-    const sig = `${m}|${+air}|${+cut}|${vehicles?.activeKind || vehicles?.currentSpec?.kind || vehicles?.currentId || ''}`;
-    if (sig === lastSig) return;
-    lastSig = sig;
+    const m = st.mode, air = isAirVeh(), near = m === 'walk' && subway?.getNearestStation?.(st.pos.x, st.pos.z, 45), cut = !!(near && near.dist < 45);
+    const kind = vehicles?.activeKind || vehicles?.currentSpec?.kind || vehicles?.currentId || '';
+    if (m === lastMode && air === lastAir && cut === lastCut && kind === lastKind) return;
+    lastAir = air; lastCut = cut; lastKind = kind;
     if (lastMode !== m) {
       if (running || runTap || boostHeld) clearVirtualInputs();
       lastMode = m;
@@ -309,7 +320,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     enabled = !!next;
     if (enabled && D.pointerLockElement) D.exitPointerLock?.();
     if (!enabled) { clearVirtualInputs(); drive.show(false); }
-    syncClasses(); lastSig = ''; refreshContextLabels();
+    syncClasses(); lastKind = null; refreshContextLabels();
     if (enabled && !lowSpecActive && picked() !== 'high') {
       const g = getGpu();
       if (g.isMobileGpu || g.lowMem || cq.matches || qT === '1' || forceLow) applyLowSpecSafeguard(g.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
@@ -318,8 +329,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     return enabled;
   }
   const toggle = () => setEnabled(!enabled, false);
-  // The settings changed: the small mode follows at once, both ways.
-  const followPick = () => { if (enabled && !forceLow) applyLowSpecSafeguard('touch-device', true); };
+  // The menu owns the canvas and shadow change. Only sync touch state for an applied preset.
+  const followPick = applied => {
+    if (!enabled || forceLow || disposed) return;
+    if (applied) syncMobileQuality(applied, 'touch-device');
+    else applyLowSpecSafeguard('touch-device', true);
+  };
   const evaluateFpsSample = fps => {
     if (!Number.isFinite(fps) || fps <= 0 || lowSpecActive || picked()) return lowSpecActive;
     if (fps < 28) { if (++lowStreaks >= 2) applyLowSpecSafeguard('low-fps', false); } else lowStreaks = 0;
@@ -330,7 +345,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if ((adoptT -= dt) <= 0) { adoptT = 1; for (const b of D.querySelectorAll('body > .mb-ext')) ctxEl.append(b); }
     if (enabled && st) {
       if ((drive.held || runTap || running || vKeys.size) && (D.body.classList.contains('ui-modal') || D.body.classList.contains('photo-mode'))) clearVirtualInputs();
-      syncKeys(); refreshContextLabels(); drive.update(frameTime);
+      // Stick changes already sync on input. A held direction can outlive keys.clear().
+      if (L.mag > DEAD || boostHeld || running) syncKeys();
+      refreshContextLabels(); drive.update(frameTime);
       if (lowSpecActive && !small && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
     }
     if (!lowSpecActive && enabled && dt > 0 && dt < .25) {
@@ -379,7 +396,15 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
       D.body.classList.remove('mb-touch', 'mb-land', 'mb-port'); rootEl.remove();
     },
     get enabled() { return enabled; }, get lowSpecActive() { return lowSpecActive; }, get lowSpecReason() { return lowSpecReason; }, get gpuInfo() { return getGpu(); },
-    get moveVector() { const m = Mh(L.x, L.y); return !enabled || m <= DEAD ? { fwd: 0, side: 0, mag: 0, x: 0, y: 0, boost: boostHeld || running } : { fwd: -L.y, side: L.x, mag: Mn(1, m), x: L.x, y: L.y, boost: boostHeld || running }; },
+    get moveVector() {
+      const mag = enabled && L.mag > DEAD ? L.mag : 0, boost = boostHeld || running;
+      const x = mag ? L.x : 0, y = mag ? L.y : 0;
+      // Frame consumers share a read-only snapshot until the input changes.
+      if (!movement || movement.x !== x || movement.y !== y || movement.boost !== boost) {
+        movement = Object.freeze({ fwd: mag ? -y : 0, side: x, mag, x, y, boost });
+      }
+      return movement;
+    },
     get elements() { return { root: rootEl, drive, leftStick: LEl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, power: btnPower, subway: btnSubway, boost: btnBoost, jump: btnJump, vehCycle: btnVehCycle, descend: btnDescend } }; },
   };
 }

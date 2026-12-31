@@ -25,6 +25,9 @@ export function share(d, kind, hours) {
   const base = kind === 'night' ? (weekend || d.dow === 5 ? .6 : .4) : weekend ? 1 : holiday ? .6 : .4, edge = smooth((d.h - a + .5) / 1.5) * smooth((b - d.h + .7) / 1.5); return base * (late ? .55 : 1) * (.25 + .75 * edge);
 }
 
+// Skills are estimates. A short expert pitch can decide the rating even on a gentle mean gradient.
+const required = { 초심: 0, 초급: 0, 초중급: 1, 중급: 1, 중상급: 1, 상급: 2, 최상급: 2 };
+
 /** Ways down from the top of every lift to the foot of a lift: { x, z, l, r: sampled every STEP metres, long, grade, to } */
 export function routes(runs, lifts) {
   const q = {}, snow = runs.filter(r => !r.bare && r.line.length > 60), feet = lifts.map(l => ({ ...l.line.at(0, {}) })), all = lifts.map(() => []);
@@ -42,15 +45,15 @@ export function routes(runs, lifts) {
     };
     go(e.x, e.z, l.top + 30, [], new Set(), 0, 130);
     for (const [chain, to] of found) {
-      const P = [start.x, start.z, 5, 5]; let grade = 0;
-      for (const [r, s0] of chain) { grade = max(grade, (r.top - r.low) / r.length); for (let s = s0 + (s0 > 1 ? 0 : 12); s <= r.line.length; s += STEP) { const o = r.line.at(s, q), [a, b] = sides(r, s); P.push(o.x, o.z, a, b); } }
+      const P = [start.x, start.z, 5, 5]; let grade = 0, skill = 0;
+      for (const [r, s0] of chain) { grade = max(grade, (r.top - r.low) / r.length); skill = max(skill, required[r.rating] ?? 0); for (let s = s0 + (s0 > 1 ? 0 : 12); s <= r.line.length; s += STEP) { const o = r.line.at(s, q), [a, b] = sides(r, s); P.push(o.x, o.z, a, b); } }
       // the last metres lead to the end of the queue
-      const f = feet[to], g = lifts[to].gauge; P.push(f.x + f.v * g - f.u * 26, f.z - f.u * g - f.v * 26, 3, 3); all[li].push(sample(P, grade, to));
+      const f = feet[to], g = lifts[to].gauge; P.push(f.x + f.v * g - f.u * 26, f.z - f.u * g - f.v * 26, 3, 3); all[li].push(sample(P, grade, to, skill));
     }
   });
   return all;
 }
-function sample(P, grade, to) {
+function sample(P, grade, to, skill) {
   const at = [0]; for (let i = 4; i < P.length; i += 4) at.push(at[at.length - 1] + hypot(P[i] - P[i - 4], P[i + 1] - P[i - 3]));
   const long = at[at.length - 1], n = max(4, floor(long / STEP) + 1), F = [0, 1, 2, 3].map(() => new Float32Array(n));
   for (let i = 0, k = 0; i < n; i++) { const s = long * i / (n - 1); while (k < at.length - 2 && at[k + 1] < s) k++; const t = (s - at[k]) / (at[k + 1] - at[k] || 1); for (let c = 0; c < 4; c++) F[c][i] = P[4 * k + c] + (P[4 * k + 4 + c] - P[4 * k + c]) * t; }
@@ -60,18 +63,35 @@ function sample(P, grade, to) {
   const u = new Float32Array(n), v = new Float32Array(n); for (let i = 0; i < n; i++) { const a = max(0, i - 2), b = min(n - 1, i + 2), dx = F[0][b] - F[0][a], dz = F[1][b] - F[1][a], d = hypot(dx, dz) || 1; u[i] = dx / d; v[i] = dz / d; }
   // the sharper the bend the closer to its middle line
   for (let i = 0; i < n; i++) { const a = max(0, i - 2), b = min(n - 1, i + 2), bend = Math.acos(max(-1, min(1, u[a] * u[b] + v[a] * v[b]))), most = min(28, max(2, 26 / (bend + .01) - 6)); for (let j = max(0, i - 3); j <= min(n - 1, i + 3); j++) for (const f of [F[2], F[3]]) f[j] = min(f[j], most); }
-  soft(F[2], 4); soft(F[3], 4);
-  return { u, v, x: F[0], z: F[1], l: F[2], r: F[3], n, long, k: (n - 1) / long, grade, to };
+  // Ease into narrow sections over several turns so a fast skier at the edge cannot jump sideways.
+  soft(F[2], 8); soft(F[3], 8);
+  return { u, v, x: F[0], z: F[1], l: F[2], r: F[3], n, long, k: (n - 1) / long, grade, to, skill };
 }
 
 /** lifts: of layout() with gauge. seed: any number. rnd(): 0 to 1 */
 export function createCrowd({ runs, lifts, rnd = Math.random }) {
   const ways = routes(runs, lifts), people = [], L = lifts.map((l, i) => ({ l, i, ways: ways[i], queue: [], next: null, have: 0, want: 0, foot: l.line.at(0, {}), seats: l.rule.seats })); let walk = 0;
   const live = L.filter(o => o.ways.length), o2 = {}, p2 = {}; let T = 0, C = 0, closing = false, total = 0, learners = 0;
-  const person = () => { const look = floor(rnd() * (LOOK.length - .85)), a = { look, k: LOOK[look], s: SKILL[LOOK[look].skill], h: rnd(), g: rnd(), st: '', x: 0, z: 0, yaw: 0, at: null, way: null, slot: -1, seen: 0 }; people.push(a); return a; };
+  // Compute the options once per lift, instead of filtering every time a skier dismounts.
+  for (const o of live) {
+    o.options = SKILL.map((s, i) => o.ways.filter(w => w.skill <= i && w.grade <= s.steep));
+    if (!o.options[2].length) o.options[2].push(o.ways.reduce((b, w) => w.grade < b.grade ? w : b));
+  }
+  // Prefer exits where the same skier can take another lift. Otherwise the skier leaves at the base.
+  for (const o of live) {
+    o.options = o.options.map((ways, i) => {
+      const next = ways.filter(w => L[w.to].options?.[i].length);
+      return next.length ? next : ways;
+    });
+    o.looks = LOOK.map((_, i) => i).filter(i => o.options[LOOK[i].skill].length);
+    const repeat = o.looks.filter(i => o.options[LOOK[i].skill].some(w => L[w.to].options?.[LOOK[i].skill].length));
+    if (repeat.length) o.looks = repeat;
+  }
+  const person = (o = live[0]) => { const look = o ? o.looks[floor(rnd() * (o.looks.length - .85))] : 0, a = { look, k: LOOK[look], s: SKILL[LOOK[look].skill], h: rnd(), g: rnd(), st: '', x: 0, z: 0, yaw: 0, at: null, way: null, slot: -1, seen: 0 }; people.push(a); return a; };
   // ---- down
   /** the stretch to the next stop; b: metres over which a turn grows out of the last stop and into the next */
-  function leg(a) { plan(a); a.b = max(2, min(45, (a.end - a.s0) / 2)); }
+  // Give fast skiers at least 4.5 seconds to cross to a rest stop on the far rim when space allows.
+  function leg(a) { plan(a); a.b = max(2, min(max(45, a.v * 4.5), (a.end - a.s0) / 2)); }
   function plan(a) {
     const w = a.way; a.lat0 = a.lat1; a.end = a.s0 + a.s.stop * (.5 + rnd()); a.rest = 0; a.down = false;
     if (a.end > w.long - 70 || w.long - a.s0 < 165) { a.end = w.long; a.last = true; a.lat1 = 0; return; }
@@ -81,7 +101,7 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
     a.end = min(w.long - 70, (floor(a.end / 90) + .5) * 90 + (rnd() - .5) * 12); if (a.end < a.s0 + 90) a.end = a.s0 + 90; const i = min(w.n - 1, floor(a.end * w.k)), side = w.l[i] < w.r[i] ? -1 : 1; a.lat1 = side < 0 ? -max(1, w.l[i] - 1.5 - 3 * a.h) : max(1, w.r[i] - 1.5 - 3 * a.h); a.rest = 12 + rnd() * 45;
   }
   function start(a, o, t, s = 0) {
-    const fit = o.ways.filter(w => w.grade <= a.s.steep), list = fit.length ? fit : [o.ways.reduce((b, w) => (w.grade < b.grade ? w : b))]; let w = list[floor(rnd() * list.length)]; const w2 = list[floor(rnd() * list.length)]; if (L[w2.to].queue.length < L[w.to].queue.length) w = w2;          // rather to the shorter queue
+    const list = o.options[a.k.skill]; let w = list[floor(rnd() * list.length)]; const w2 = list[floor(rnd() * list.length)]; if (L[w2.to].queue.length < L[w.to].queue.length) w = w2;          // rather to the shorter queue
    
     a.st = 'down'; a.way = w; a.home = o; a.s0 = s; a.t0 = t; a.lat1 = 0; a.last = false; a.v = a.s.v * (.85 + .3 * a.g) * max(.75, min(1.2, sqrt(w.grade / .22))); a.phase = a.h * 6.28; leg(a);
   }
@@ -110,7 +130,7 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
     /** people are where they would be after an hour. t: seconds, c: seconds that the lifts have run */
     fill(t, c) {
       T = t; C = c; for (const o of live) for (let i = 0; i < o.want; i++) {
-        const a = person(), r = rnd(); o.have++; a.of = o;
+        const a = person(o), r = rnd(); o.have++; a.of = o;
         if (r < .06) wait(a, o, true); else if (r < .5) { const n = floor(o.l.line.length / o.l.rule.gap), m = floor(rnd() * n) - floor(c * o.l.rule.v / o.l.rule.gap); if (!board(a, o, m)) wait(a, o, true); }
         else { start(a, o, t); const s = rnd() * a.way.long * .9; start(a, o, t - 30 * rnd(), s); }
       }
@@ -121,7 +141,7 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
       for (const o of live) {          // a chair comes through the station
         const rule = o.l.rule, m = -floor(c * rule.v / rule.gap); if (o.next === null) o.next = m;
         if (m < o.next) { o.next = m; if (open && !(mine && mine.l === o.l && mine.m === m) && !crowd.full?.(o.l, m)) { const n = min(o.queue.length, o.queue.length > 8 || rnd() < .5 ? rule.seats : 1 + floor(rnd() * rule.seats)); for (let i = 0; i < n; i++) board(o.queue.shift(), o, m, i); if (!n) o.next = m; } }
-        if (open && people.length - learners < total && o.have < o.want && o.queue.length < 60 && rnd() < dt * .5) { const a = person(); a.of = o; o.have++; wait(a, o, true); }
+        if (open && people.length - learners < total && o.have < o.want && o.queue.length < 60 && rnd() < dt * .5) { const a = person(o); a.of = o; o.have++; wait(a, o, true); }
         if (!open && o.queue.length && rnd() < dt * .4) { const a = o.queue.pop(); a.of.have--; gone(a); }
       }
       // the states of the rest, a few of them each time
@@ -158,7 +178,7 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
     const e = T - a.t0, need = (a.end - a.s0) / a.v + EASE + (a.last ? 1.6 : a.rest); if (e < need) return;
     if (!a.last) { const s = along(a, T), q = lateral(a, s); a.s0 = s; a.t0 = T; a.lat1 = q; leg(a); return; }
     // down at a lift: into its queue, or home when the resort empties
-    crowd.at(a, o2); const { x, z } = o2, o = L[a.way.to], full = !open || o.queue.length > 70 || !o.ways.length || people.length - learners > total + 8; if (full) { a.of.have--; return gone(a); }
+    crowd.at(a, o2); const { x, z } = o2, o = L[a.way.to], full = !open || o.queue.length > 70 || !o.options?.[a.k.skill].length || people.length - learners > total + 8; if (full) { a.of.have--; return gone(a); }
     if (a.of !== o) { a.of.have--; o.have++; a.of = o; } wait(a, o, false); a.x = x; a.z = z;
   }
   return crowd;

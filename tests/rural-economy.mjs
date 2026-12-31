@@ -122,6 +122,15 @@ const arrive = cmd(apple, 'handoff');
 assert.equal(execute(apple, arrive, at(appleMarket, { hour: 16 })).error, 'closed');
 assert.equal(execute(apple, arrive, at(appleMarket, { mode: 'other' })).error, 'mode');
 assert.ok(execute(apple, arrive, at(appleMarket)).earned > 0);
+const displayed = JSON.parse(JSON.stringify(apple.lot));
+assert.ok(execute(apple, { ...arrive, expectedLot: displayed }, at(appleMarket)).earned > 0);
+for (const type of ['handoff', 'return']) {
+  for (const change of [{ channel: 'wholesale' }, { quantity: displayed.quantity + 1 },
+    { stage: 1 }, { slot: displayed.slot + 1 }, { pack: 'chill' }]) {
+    const stale = { ...arrive, type, region: 'cheongsong', expectedLot: { ...displayed, ...change } };
+    assert.equal(execute(apple, stale, at(appleMarket)).error, 'stale');
+  }
+}
 assert.equal(execute(apple, arrive, at(appleMarket, { actor: 'b' })).error, 'stale');
 const late = base.day + 6;
 assert.equal(execute(apple, { ...arrive, day: late }, at(appleMarket, { day: late })).error, 'late');
@@ -153,6 +162,28 @@ const memory = new Map();
 const db = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) };
 const read = () => load('a', db);
 const run = (command, env) => transact(command, () => env, db, null);
+// Cheongsong and Uiseong share a market. A restored save can have the same
+// actor, day and revision as the open panel, but a different consignment.
+const garlic = take('uiseong', 'garlic', { channel: 'fair' });
+const replacement = execute(blank(), garlic, at(regions.uiseong)).state;
+assert.equal(replacement.rev, apple.rev);
+assert.ok(execute(replacement, { ...arrive, region: 'uiseong' }, at(appleMarket)).earned > 0);
+for (const type of ['handoff', 'return']) {
+  const oldPanel = cmd(apple, type, { region: 'cheongsong' });
+  const restored = JSON.stringify({ version: 1, players: { 'id/a': replacement } });
+  memory.set(KEY, JSON.stringify({ version: 1, players: { 'id/a': apple } }));
+  const locks = { request(key, run) {
+    assert.equal(key, KEY);
+    memory.set(KEY, restored);
+    return run();
+  } };
+  const result = await transact(oldPanel, () => at(appleMarket), db, locks);
+  assert.equal(result.error, 'stale', type);
+  assert.equal(memory.get(KEY), restored);
+}
+memory.clear();
+assert.equal((await run({ ...fairCmd, quantity: 0 }, at(regions.cheongsong))).error, 'invalid');
+assert.equal(memory.has(KEY), false);
 const shipped = await run(fairCmd, at(regions.cheongsong));
 assert.deepEqual(shipped.state, read());
 assert.deepEqual(load('b', db), blank());

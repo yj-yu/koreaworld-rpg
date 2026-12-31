@@ -125,11 +125,20 @@ function instructions(line, cycling) {
   const turns = [];
   // Tangents over a short baseline reduce flickering on dense GPS traces.
   const span = cycling ? 15 : 8;
-  for (const s of line.segments) {
+  // Both ends of the tangent move forward as the guide visits each
+  // vertex. Advance each cursor once per segment, including on a reversed line.
+  const segments = line.segments;
+  let left = 0, right = 0;
+  for (const s of segments) {
     if (s.start < 2 || line.lengthM - s.start < 2) continue;
-    const [ax, az] = line.at(s.start - span);
-    const [bx, bz] = line.at(s.start + span);
-    const ux = s.x - ax, uz = s.z - az, vx = bx - s.x, vz = bz - s.z;
+    const before = s.start - span, after = s.start + span;
+    while (left + 1 < segments.length && segments[left + 1].start <= before) left++;
+    while (right + 1 < segments.length && segments[right + 1].start <= after) right++;
+    const a = segments[left], b = segments[right];
+    const da = Math.min(a.size, Math.max(0, before - a.start));
+    const db = Math.min(b.size, Math.max(0, after - b.start));
+    const ux = s.x - (a.x + a.dx * da), uz = s.z - (a.z + a.dz * da);
+    const vx = b.x + b.dx * db - s.x, vz = b.z + b.dz * db - s.z;
     const angle = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
     const strength = Math.abs(angle);
     if (strength < Math.PI / 5 || strength > Math.PI * .98) continue;
@@ -176,7 +185,10 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
     // the marker but cannot count the missing section as traveled.
     const continuous = !teleported && elapsed > 0 && elapsed <= 10 && motion <= limit;
     const allowance = Math.min(limit, motion * 1.65 + 2);
-    const anchor = continuous && !previous.offRoute ? previous : null;
+    // A stationary resume keeps the chosen arm of a retraced route.
+    // No movement is credited, and the next sample uses a fresh clock.
+    const resumed = !teleported && elapsed > 10 && motion === 0;
+    const anchor = (continuous || resumed) && !previous.offRoute ? previous : null;
     const projected = line.project(x, z, anchor, allowance, motion, elapsed);
     const { alongM, offsetM } = projected;
     const offRoute = offsetM > (anchor ? corridor + 4 : corridor);
@@ -202,13 +214,19 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
       endDistance < Math.hypot(anchor.x - endX, anchor.z - endZ));
     const arm = line.segmentAt(alongM);
     const nearest = line.at(alongM, arm);
-    const next = offRoute ? nearest.slice() : line.at(alongM + (cycling ? 80 : 55));
-    // A hairpin or out-and-back can place the lookahead on the return
-    // leg, behind us or even on top of us. Aim at the next vertex until
-    // the target lies ahead again. An exact vertex uses the outgoing arm.
-    if (!offRoute && (next[0] - nearest[0]) * arm.dx + (next[1] - nearest[1]) * arm.dz <= 0) {
-      next[0] = arm.x + arm.dx * arm.size;
-      next[1] = arm.z + arm.dz * arm.size;
+    const lookahead = cycling ? 80 : 55;
+    const next = offRoute ? nearest.slice() : line.at(alongM + lookahead);
+    // On a switchback the return leg can still be ahead of the walker,
+    // but short of the bend along the current heading. Keep the pin at
+    // the bend until we enter the outgoing arm. Preserve right angles
+    // and pins that have yet to reach the bend.
+    const toBend = arm.start + arm.size - alongM;
+    if (!offRoute && toBend < lookahead) {
+      const forward = (next[0] - nearest[0]) * arm.dx + (next[1] - nearest[1]) * arm.dz;
+      if (forward <= 0 || forward < toBend - 1e-6) {
+        next[0] = arm.x + arm.dx * arm.size;
+        next[1] = arm.z + arm.dz * arm.size;
+      }
     }
     const cue = guide(alongM);
     const pace = anchor && motion > 0 && Math.abs(alongM - anchor.alongM) <= allowance

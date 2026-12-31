@@ -15,5 +15,7 @@ export function startRide(S, { place, sit = .4, doing = 'hands_lap', arg = null,
     st.pos.set(o.x, o.y, o.z); st.yaw = o.yaw; st.vy = 0; st.onGround = true; G.velVec?.set(0, 0, 0);
     const body = G.getPerson?.(); if (body) { body.position.copy(st.pos); body.rotation.set(0, st.yaw, 0); } st.onWalk?.(body, false); return true;
   }
+  // The seat skips swim ticks. Release the stroke and water camera floor on boarding.
+  if (G.swim?.on) G.swim.stop?.();
   hold.jump = true; hold.doing = act; S.ride = ride; st.seat = hold; return ride;
 }

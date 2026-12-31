@@ -149,3 +149,27 @@ console.log('PASS directed transfer links', {
   links: all.length, same: all.reduce((s, a) => s + a.same, 0), walk: all.reduce((s, a) => s + a.walk, 0),
   manifestGzipBytes: gzipSync(JSON.stringify(manifest)).length
 });
+
+// Force a single bucket. Only the same national code and the same bay can join.
+{
+  const area = (town, stops) => ({ id: 'kr-jeolla-' + town, stops, routes: [] });
+  const bay = (town, code, index, x = 5) => ({
+    id: town + '-' + code, name: '시장', lat: 36, lon: 127, x, z: 3, index,
+  });
+  const origin = area('a', [bay('a', 'K123456789', 0), bay('a', 'K123456788', 1), bay('a', 'L3', 2)]);
+  const other = area('b', [bay('b', 'K123456789', 0), bay('b', 'K123456788', 1, 6), bay('b', 'L3', 2)]);
+  const mapped = joinAreas(origin, other).views[1].stops;
+  assert.deepEqual(mapped.map(s => s.index), [0, 3, 4]);
+  assert.equal(mapped[0].id, 'b-K123456789');
+  other.stops[0].lat += 0.0000001;
+  assert.equal(joinAreas(origin, other).stops.length, 6);
+}
+
+// The chain encodes index + 1. Its last entry must never wrap to the zero sentinel.
+for (const n of [65535, 65536]) {
+  const stops = Array.from({ length: n }, (_, i) => ({ ...point('n' + i, i), index: i }));
+  const last = { ...stops[n - 1], index: 0 };
+  const network = joinAreas({ id: 'osm-left', stops, routes: [] }, { id: 'osm-right', stops: [last], routes: [] });
+  assert.equal(network.stops.length, n);
+  assert.equal(network.views[1].stops[0].index, n - 1);
+}

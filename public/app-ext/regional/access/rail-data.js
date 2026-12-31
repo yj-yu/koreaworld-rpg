@@ -1,14 +1,32 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
-import { copyStop } from './plan.js';
+import { checkStopText, copyStop } from './plan.js';
+
+export const railDays = ['일', '월', '화', '수', '목', '금', '토'];
+
+// A translated station name is wrapped in its own element. Translate
+// the weekday before adding parentheses to the separate text node.
+export function weekdayLabel(day) {
+  const label = railDays[day];
+  return globalThis.__i18n?.tr?.(label) ?? label;
+}
 
 export const types = ['KTX', '무궁화호', 'ITX-마음', 'ITX-청춘', 'ITX-새마을', '관광열차'];
 const valid = (n, limit) => Number.isInteger(n) && n >= 0 && n < limit;
 
-export function trainStop([name, x, z]) {
+// Reading a whole board should not build an itinerary pin per station.
+// The stride exceeds the entire z range and the key fits in a safe integer.
+export function stationKey([name, x, z]) {
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(z) || Math.abs(x) > 450000 || Math.abs(z) > 510000) {
     throw Error('Invalid station coordinate');
   }
-  return copyStop([name, '기차역', 'p', x, z]);
+  checkStopText(name, '기차역');
+  return x * 1048576 + z;
+}
+
+export function trainStop(place) {
+  stationKey(place);
+  return [place[0], '기차역', 'p', place[1], place[2]];
 }
 
 // Never trust labels, service masks or offsets delivered by the asset host.
@@ -19,12 +37,10 @@ export function validate(page, anchor) {
       !Array.isArray(places) || places.length > 300 || !Array.isArray(trips) || trips.length > 640) {
     throw Error('Station mismatch');
   }
-  trainStop(from);
-  const seen = new Set([from[1] + '_' + from[2]]);
+  const seen = new Set([stationKey(from)]);
   for (const place of places) {
     if (!Array.isArray(place) || place.length !== 3) throw Error('Bad station');
-    trainStop(place);
-    const key = place[1] + '_' + place[2];
+    const key = stationKey(place);
     if (seen.has(key)) throw Error('Repeated station');
     seen.add(key);
   }
@@ -50,12 +66,12 @@ export function validate(page, anchor) {
 }
 
 export async function timetable(anchor, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const [, , , x, z] = copyStop(anchor);
   const path = 'korea/rail-links/' + x + '_' + z + '.json';
   const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
   const page = await read(url, signal, 32768);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return validate(page, anchor);
 }
 

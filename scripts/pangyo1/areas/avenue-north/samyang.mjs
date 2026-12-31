@@ -52,6 +52,9 @@ export function build(a) {
   a.walls(rect(11355, 11406.5, 18047, 18089.5), e => shopfront(a, e, { low: lo, top: y0, bay: 2.8, lit: .8, glow: 0x8f7f5e, wall: SOFFIT }));
   columns(a, [[11352.8, 18093.6], ...[0, 1, 2, 3, 4, 5].map(i => [11362 + i * 9.8, 18093.4]), ...[0, 1, 2, 3].map(i => [11410, 18083 - i * 10.5])], lo, y0, .62, 0xc9cac8);
   beds(a, plan, 2, 4.4, [[.06, .3], [.45, .62], [.7, .93]]);
-  a.mass(plan, lo, top, 0xbcc6c8);
+  a.mass(plan, lo, top, 0xbcc6c8, { roof: wt });
+  a.cap(white, wt, deck);
+  a.lip(n, deck, top, -.8, 0);
+  a.cap(rect(11372, 11401, 18061, 18082), deck, deck + 3.6);
   return { h: top - base };
 }

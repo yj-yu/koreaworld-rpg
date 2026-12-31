@@ -7,7 +7,7 @@ const stops = [0, 500, 500, 1000, 1500, 2000].map(x => ({ x, z: 0 }));
 const route = (stops, departures, offsets) => ({ stops, departures, offsets });
 
 test('boarding columns widen independently without losing repeated platform positions', () => {
-  for (const position of [255, 256, 65535, 65536]) {
+  for (const position of [254, 255, 256, 65534, 65535, 65536]) {
     // All earlier visits are at a different platform. The penultimate
     // stop is the only boarding for stop 1 and the maximum stored index.
     const line = route([...Array(position).fill(0), 1, 2], [600], [...Array(position).fill(0), 1, 3]);
@@ -123,5 +123,130 @@ test('prefix offsets include the last boarding across byte and word boundaries',
     assert.deepEqual(planner.board(2, 610), []);
     assert.deepEqual(planner.board(5, 610), []);
     assert.equal(planner.plan(3, 4, 610, { maxTransfers: 0 }).arrive, 619);
+  }
+});
+
+test('short rural schedules retain minute limits and a private sorted schedule', () => {
+  for (const [input, expected] of [
+    [[0], [0]], [[2879], [2879]], [[0, 2879], [0, 2879]],
+    [[1441, 1439], [1439, 1441]], [[540, 540], [540]],
+    [[0, 1439, 2879], [0, 1439, 2879]], [[0, 1439, 1440, 2879], [0, 1439, 1440, 2879]],
+    [[720, 540, 540, 600], [540, 600, 720]]
+  ]) {
+    const service = serviceFor(route([0, 1], input, [0, 5]), stops);
+    input.fill(600);
+    assert.deepEqual([...service.times], expected);
+    assert.equal(service.previous, service.times);
+  }
+  for (const input of [[-1], [0, 2880], [1.5, 2], Array(1), [10, 0, 3000], [0, 600, 1440, 2880]]) {
+    assert.throws(() => serviceFor(route([0, 1], input, [0, 5]), stops), RangeError);
+  }
+});
+
+test('calendar departures are private while worker clocks keep their owned buffer', () => {
+  const row = route([0, 1], [300, 480, 600, 900], [0, 5]);
+  row.previousDepartures = [1439, 1440, 1500];
+  row.nextDepartures = [0, 320, 400, 660];
+  const service = serviceFor(row, stops);
+  row.previousDepartures.fill(0);
+  row.nextDepartures.fill(0);
+  assert.deepEqual([...service.previous], [1439, 1440, 1500]);
+  assert.deepEqual([...service.next], [0, 320, 400, 660]);
+  const worker = Uint16Array.from(row.departures);
+  const owned = route([0, 1], worker, [0, 5]);
+  assert.equal(serviceFor(owned, { positions: true }).times, worker);
+  assert.throws(() => serviceFor(owned, stops), RangeError);
+});
+
+test('busy platforms recalculate times, preserve loop positions and isolate returned rows', () => {
+  const routes = Array.from({ length: 25 }, (_, i) => ({
+    ...route([0, 1, 0, 2, 3], [480 + i, 1080 - i], [0, 3, 7, 9, 14]),
+    departuresEstimated: i % 2 === 0, publishedOrigins: [480],
+    previousDepartures: i % 3 ? [1441] : [1439], nextDepartures: [i]
+  }));
+  const planner = createPlanner({ stops, routes });
+  for (const stop of [0, 1, 0, 2, 0]) {
+    for (const time of [0, 479, 480, 480.1, 482, 482, 1060, 1259, 1260, 1439, 1440, 480]) {
+      // The filtered path reads every call in the original route order.
+      const expected = planner.board(stop, time, () => true);
+      const rows = planner.board(stop, time);
+      assert.deepEqual(rows, expected);
+      rows.reverse();
+      rows[0].depart = -1;
+      rows.length = 1;
+      assert.deepEqual(planner.board(stop, time), expected);
+      const calls = [];
+      const only = planner.board(stop, time, (r, i) => {
+        calls.push([routes.indexOf(r), i]);
+        return r === routes[3];
+      });
+      assert.deepEqual(only, expected.filter(row => row.route === 3));
+      assert.deepEqual(calls, routes.flatMap((_, i) =>
+        stop === 0 ? [[i, 0], [i, 2]] : [[i, stop === 1 ? 1 : 3]]));
+    }
+  }
+});
+
+test('the last call remains visible for ended, overnight and explicitly closed services', () => {
+  const planner = createPlanner({ stops, routes: [
+    route([0, 1], [0, 1439], [0, 1]),
+    route([0, 1], [20], [0, 1]),
+    route([0, 1], [], [0, 1]),
+    route([0, 1], [1441], [0, 1])
+  ] });
+  const view = t => planner.board(0, t).map(r => [r.route, r.depart, r.last]);
+  assert.deepEqual(view(0), [[0, 0, 1439], [3, 1, 1], [1, 20, 20], [2, null, null]]);
+  assert.deepEqual(view(21), [[0, 1439, 1439], [3, 1441, 1441], [1, null, 20], [2, null, null]]);
+  assert.deepEqual(view(1440), [[3, 1441, 1441], [0, null, 1439], [1, null, 20], [2, null, null]]);
+});
+
+test('transfers span adjacent platform words and the final partial word after midnight', () => {
+  const platforms = Array.from({ length: 33 }, (_, i) => ({ x: i * 500, z: 0 }));
+  const planner = createPlanner({ stops: platforms, routes: [
+    route([0, 15, 16], [], [0, 3, 4]),
+    route([0, 15, 16], [1439], [0, 3, 4]),
+    route([15, 31], [1444], [0, 5]),
+    route([16, 32], [1445], [0, 2]),
+    route([31, 32, 1], [1448], [0, 1, 5])
+  ] });
+  const trip = planner.plan(0, 1, 1439);
+  assert.equal(trip.arrive, 1453);
+  assert.deepEqual(trip.legs.map(leg => leg.route), [1, 3, 4]);
+  assert.equal(planner.plan(0, 1, 1440).status, 'ended');
+  assert.equal(planner.plan(0, 1, 1439, { maxTransfers: 1 }).status, 'unreachable');
+  assert.equal(planner.plan(0, 31, 1439).arrive, 1449);
+  assert.deepEqual(planner.plan(0, 1, 1439), trip);
+});
+
+test('identical platform runs share estimates but retain independent timetables on phone and worker', () => {
+  const points = [127, 127.08, 127.01, 127.03].map(lon => ({ lat: 36, lon }));
+  const positions = Float64Array.from(points.flatMap(p => [p.lat, p.lon]));
+  const routes = [
+    route([0, 1, 3], [], undefined),
+    route(Uint16Array.of(0, 1, 3), [560]),
+    route([0, 1, 3], [720], [0, 2, 5]),
+    route([0, 1, 3], [640]),
+    route([0, 2, 3], [700]),
+    { ...route([0, 2, 3], [710]), kind: 'rural' }
+  ];
+  for (const stops of [points, { length: points.length, positions }]) {
+    const planner = createPlanner({ stops, routes });
+    assert.equal(planner.offsets(0), planner.offsets(1));
+    assert.equal(planner.offsets(1), planner.offsets(3));
+    assert.deepEqual([...planner.offsets(2)], [0, 2, 5]);
+    for (const i of [1, 4, 5]) {
+      assert.deepEqual(planner.offsets(i), serviceFor(routes[i], stops).elapsed);
+    }
+    assert.deepEqual(planner.board(0, 550).map(row => row.depart), [560, 640, 700, 710, 720, null]);
+    assert.equal(planner.plan(0, 3, 550, { maxTransfers: 0 }).legs[0].route, 1);
+    const bad = route([0, 1, 3], [2880]);
+    assert.throws(() => createPlanner({ stops, routes: [routes[0], bad] }), /departures/);
+  }
+});
+
+test('invalid and excessively long segments cannot enter the estimated offset table', () => {
+  for (const lon of [NaN, Infinity, 150]) {
+    const stops = [{ lat: 36, lon: 127 }, { lat: 36, lon }];
+    assert.throws(() => createPlanner({ stops, routes: [route([0, 1], [600])] }), /exceeds one day/);
   }
 });

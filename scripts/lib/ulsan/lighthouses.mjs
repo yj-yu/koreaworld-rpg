@@ -3,19 +3,32 @@ import { lathe, ribbon, slab, tube, walls, addBox, addPolyFrustum, edge, GLASS, 
 import { circle, grow, ringWall, ringRail, facet, opening, prism, TAU } from './shared.mjs';
 import { lettering } from '../r8-busan-b/jamo.mjs';
 
-const WHITE = 0xd8d6d0, OFF = 0xc9c7c0, GREY = 0x7d8488, GL = 0x7f9aa6, TILE = 0x5a6064, OFFS = Math.PI / 8;
+const WHITE = 0xd8d6d0, OFF = 0xc9c7c0, GREY = 0x7d8488, TILE = 0x5a6064, OFFS = Math.PI / 8;
 const oct = (r, cx = 0, cz = 0) => circle(cx, cz, r, 8, OFFS);
 const at = (cx, cz, r, a, y) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
 
 /** Lantern room: base ring, glass with bars, the lens, ribbed dome and ball. */
-function lantern(L, cx, cz, y, r, h, { roof = WHITE, dome = null, bars = 8, lens = .35 } = {}) {
+function lantern(L, cx, cz, y, r, h, { roof = WHITE, dome = null, bars = 8, lens = .22 } = {}) {
   const { b, d } = L;
   lathe(b, cx, cz, [[r + .06, y], [r + .06, y + h * .22]], WHITE, { sides: 16 });
-  lathe(b, cx, cz, [[r - .04, y + h * .22], [r - .04, y + h]], GL, { sides: 16, bucket: GLASS });
-  // The lens sits in a dark frame outside the glass colour so it reads by day.
-  lathe(b, cx, cz, [[r - .02, y + h * .45], [r - .02, y + h * .72]], 0xf0dda8, { sides: 16, bucket: GLOW });
-  for (let i = 0; i < bars; i++) { const a = (i + .5) / bars * TAU; tube(b, [at(cx, cz, r, a, y + h * .22), at(cx, cz, r, a, y + h)], .045 + r * .01, WHITE, { sides: 4 }); }
-  for (const k of [.45, .72]) tube(d, circle(cx, cz, r, 16).map(([x, z]) => [x, y + h * k, z]), .035, WHITE, { sides: 4, closed: true });
+  // Opaque glass bucket: model the optic as a band between panes, without hidden layers.
+  const low = .59 - lens / 2, high = low + lens, steel = 0x414e55;
+  const band = (builder, profile, hex, bucket = 0) =>
+    lathe(builder, cx, cz, profile.map(([dr, k]) => [r + dr, y + h * k]), hex, { sides: bars * 2, bucket });
+  band(b, [[.06, .22], [-.04, .24]], GREY);
+  band(b, [[-.04, .24], [-.04, low]], 0x344c59, GLASS);
+  band(b, [[-.04, low], [0, low + .035], [0, high - .035], [-.04, high]], 0xf2d8a0, GLOW);
+  band(b, [[-.04, high], [-.04, .96]], 0x526b77, GLASS);
+  band(b, [[-.04, .96], [.06, .97], [.06, 1]], steel);
+  for (const k of [low, high]) band(d, [[-.038, k - .016], [.018, k], [-.038, k + .016]], steel);
+  for (const k of [.56, .62]) band(d, [[.002, k - .006], [.015, k], [.002, k + .006]], 0xa68c61);
+  for (let i = 0; i < bars; i++) {
+    const a = (i + .5) / bars * TAU;
+    const post = k => at(cx, cz, r, a, y + h * k);
+    tube(b, [post(.22), post(1)], .055, steel, { sides: 4 });
+    tube(d, [post(.22), post(.27)], .077, OFF, { sides: 6 });
+    tube(d, [post(.93), post(1)], .077, OFF, { sides: 6 });
+  }
   const D = dome || [[1.18, 0], [1.2, .1], [1.02, .32], [.72, .62], [.36, .84], [.12, .92]];
   lathe(b, cx, cz, D.map(([k, v]) => [k * r, y + h + v * r]), roof, { sides: 16 });
   slab(b, circle(cx, cz, D[0][0] * r, 16), y + h, OFF, { down: true });
@@ -32,14 +45,30 @@ function moved(L, [dx, dy, dz], fn) {
 }
 
 /** Gallery slab with moulded underside and rail. */
-function gallery(L, cx, cz, y, r0, r1, { sides = 8, h = 1.05, hex = WHITE, rail = WHITE, posts = 16 } = {}) {
+function gallery(L, cx, cz, y, r0, r1, { sides = 8, h = 1.05, hex = WHITE, rail = WHITE, posts = 16, parapet = false } = {}) {
   const off = sides === 8 ? OFFS : 0, C = (r, n = sides) => circle(cx, cz, r, n, off);
   const step = (ra, rb, ya, yb) => { const p = C(ra), q = C(rb); p.forEach((_, i) => { const j = (i + 1) % p.length; L.b.pushQuad(0, [p[i][0], ya, p[i][1]], [q[i][0], yb, q[i][1]], [q[j][0], yb, q[j][1]], [p[j][0], ya, p[j][1]], hex); }); };
   step(r0, r1 - .12, y - .45, y - .16);
   ringWall(L.b, C(r1), y - .16, y + .06, hex); slab(L.b, C(r1), y - .16, hex, { down: true }); slab(L.b, C(r1), y + .06, 0xb4b3ab);
-  const a = circle(cx, cz, r1 - .1, posts, off);
-  for (const k of [.5, 1]) tube(k === 1 ? L.b : L.d, a.map(([x, z]) => [x, y + .06 + h * k, z]), k === 1 ? .04 : .025, rail, { sides: 4, closed: true });
-  a.forEach(([x, z], i) => tube(i % 2 ? L.d : L.b, [[x, y + .06, z], [x, y + .06 + h, z]], .032, rail, { sides: 4 }));
+  const deck = y + .06, corners = C(r1 - .1);
+  if (parapet) {
+    const outer = C(r1 - .025), inner = C(r1 - .18);
+    ringWall(L.b, outer, deck, deck + .75, hex);
+    ringWall(L.b, inner.slice().reverse(), deck, deck + .75, OFF);
+    slab(L.b, outer, deck + .75, hex, { holes: [inner] });
+  }
+  // Subdivide the actual deck edges. A concentric 16-gon overhangs the octagon.
+  const count = posts / sides;
+  walls(corners, e => {
+    for (let i = 0; i < count; i++) {
+      const s = i * e.len / count, foot = deck + (parapet ? .75 : 0);
+      tube(i ? L.d : L.b, [e.p(s, foot), e.p(s, deck + h)], .032, rail, { sides: 4 });
+      tube(L.d, [e.p(s, foot), e.p(s, foot + .08)], .064, GREY, { sides: 6 });
+    }
+  });
+  for (const k of (parapet ? [1] : [.24, .58, 1])) {
+    tube(k === 1 ? L.b : L.d, corners.map(([x, z]) => [x, deck + h * k, z]), k === 1 ? .04 : .021, rail, { sides: 4, closed: true });
+  }
 }
 
 /** Hip roof over a four corner bay, eaves out by o, ridge along the long side. */
@@ -93,14 +122,40 @@ export function ganjeolgot(L) {
   for (let k = 0; k + 1 < prof.length; k++) addPolyFrustum(b, { cx: tx, cz: tz, y0: prof[k][1], y1: prof[k + 1][1], r0: prof[k][0], r1: prof[k + 1][0], sides: 8, hex: k ? WHITE : 0xb9b6ad, capTop: false });
   for (const y of [4.6, 8]) { const r = 2.3 - (y - .9) / 10.3 * .55 + .05; addPolyFrustum(d, { cx: tx, cz: tz, y0: y, y1: y + .14, r0: r, r1: r - .01, sides: 8, hex: OFF }); }
   lathe(b, tx, tz, [[5.6, -4], [5.6, .45], [5.4, .5], [4.3, .5], [4.3, 1], [4.15, 1.05], [2.4, 1.05]], 0xd2cfc7, { sides: 24 });
-  ringRail(d, tx, tz, 5.35, .5, 1, { n: 20, bars: 2, hex: WHITE });
+  // Interrupt the perimeter rail at the stair and return both handrails to the lower tread.
+  const arc = circle(tx, tz, 5.35, 20, Math.PI * .6).slice(0, 19);
+  for (const [x, z] of arc) tube(d, [[x, .5, z], [x, 1.5, z]], .034, WHITE, { sides: 4 });
+  for (const k of [.5, 1]) {
+    tube(d, arc.map(([x, z]) => [x, .5 + k, z]), .034, WHITE, { sides: 4 });
+    for (const [x, z] of [arc[0], arc.at(-1)]) {
+      const X = Math.sign(x) * 1.29;
+      tube(d, [[x, .5 + k, z], [X, .57 + k, 5.15], [X, .85 + k, 4.45]], .034, WHITE, { sides: 4 });
+      tube(d, [[X, .57 + k, 5.15], [X, .29 + k, 6.14]], .034, WHITE, { sides: 4 });
+      if (k === 1) for (const [Z, Y] of [[4.45, .85], [5.15, .57], [6.14, .29]])
+        tube(d, [[X, Y, Z], [X, Y + 1, Z]], .034, WHITE, { sides: 4 });
+    }
+  }
   // Door to the south and small windows up the shaft.
   const south = facet(oct(2.32, tx, tz), 1);
   opening(L, south, .42, south.len - .42, 1.08, 3, { hex: 0x55707e, bucket: 0, bars: 1 });
   addBox(b, tx - 1.1, tx + 1.1, 3.25, 3.4, tz + 1.9, tz + 3.1, WHITE, 0, { bottom: true });
   for (let i = 0; i < 3; i++) addBox(b, tx - 1.4, tx + 1.4, -3, .85 - i * .28, tz + 4 + i * .7, tz + 4.9 + i * .7, 0xb9b5ab);
-  for (const [i, y] of [[1, 5.6], [5, 7.2], [1, 9], [7, 6.4], [3, 6.4]]) { const r = 2.3 - (y + .5 - .9) / 10.3 * .55 + .04, e = facet(oct(r, tx, tz), i); opening(L, e, e.len / 2 - .28, e.len / 2 + .28, y, y + 1.1, { bars: 0, cross: 1 }); }
-  gallery(L, tx, tz, 11.6, 1.75, 2.7);
+  // Circular lights follow the taper, with a recessed gasket and a cast white reveal.
+  for (const [i, y] of [[1, 5.9], [5, 7.2], [1, 9.2], [7, 6.4], [3, 6.4]]) {
+    const slope = .55 / 10.3, e = facet(oct(2.3 - (y - .9) * slope), i);
+    const point = (a, r, depth) => {
+      const dy = Math.sin(a) * r;
+      return e.p(e.len / 2 + Math.cos(a) * r, y + dy, depth - dy * slope * Math.cos(OFFS));
+    };
+    for (let n = 0; n < 16; n++) {
+      const a = n * TAU / 16, c = (n + 1) * TAU / 16;
+      b.pushTri(GLASS, point(0, 0, .016), point(c, .27, .016), point(a, .27, .016), 0x293b45);
+      for (const [r0, z0, r1, z1, color] of [[.27, .016, .29, .065, TILE], [.29, .065, .36, .13, OFF], [.36, .13, .415, .12, WHITE], [.415, .12, .44, -.01, OFF]]) {
+        d.pushQuad(0, point(a, r0, z0), point(c, r0, z0), point(c, r1, z1), point(a, r1, z1), color);
+      }
+    }
+  }
+  gallery(L, tx, tz, 11.6, 1.75, 2.7, { parapet: true });
   addPolyFrustum(b, { cx: tx, cz: tz, y0: 11.62, y1: 12.9, r0: 1.5, r1: 1.5, sides: 8, hex: WHITE });
   gallery(L, tx, tz, 13.1, 1.5, 2.05, { h: .85, posts: 8 });
   // Grey roof with a slight eave curve like a tiled pavilion.
@@ -157,7 +212,32 @@ export function ulgi(L) {
   for (let i = 0; i < 12; i++) {
     const a = i / 12 * TAU, u = [Math.cos(a), Math.sin(a)], p = k => [u[0] * 4.9 - u[1] * k, u[1] * 4.9 + u[0] * k], e = edge(p(-.55), p(.55), 1), out = e.p(.5, 0, 1);
     const f = Math.hypot(out[0], out[2]) > 4.9 ? e : edge(p(-.55), p(.55), -1);
-    if (i === 9) opening(L, f, 0, 1.1, .55, 2.75, { hex: 0x4a5e68, o: .12 }); else opening(L, f, .15, .95, 1.5, 2.8, { o: .12, bars: 0, cross: 1 });
+    if (i !== 9) opening(L, f, .15, .95, 1.5, 2.8, { o: .045, bars: 0, cross: 1 });
+  }
+  // Recessed north entrance. The barrel springs from the two projecting jambs.
+  const portal = edge([-.9, -4.9], [.9, -4.9]);
+  opening(L, portal, .23, 1.57, .82, 2.82, { hex: 0x293a42, bucket: 0, frame: GREY });
+  for (const sign of [-1, 1]) {
+    const x = sign * .925;
+    addBox(b, x - .125, x + .125, .8, 2.85, -5.57, -4.72, WHITE);
+    addBox(d, x - .16, x + .16, 2.76, 2.85, -5.61, -4.74, OFF);
+    const hand = z => [sign * .76, 1.7 + (z + 5.55) * .56, z];
+    tube(d, [hand(-5.55), hand(-6.87)], .035, GREY, { sides: 6 });
+    for (const z of [-5.55, -6.87]) tube(d, [[sign * .76, z < -6 ? .14 : .8, z], hand(z)], .033, GREY, { sides: 6 });
+  }
+  const arch = (i, r, z) => [Math.cos(i * Math.PI / 16) * r, 2.85 + Math.sin(i * Math.PI / 16) * r, z];
+  for (let i = 0; i < 16; i++) {
+    const strip = (r, z, R, Z, color) => b.pushQuad(0, arch(i, r, z), arch(i + 1, r, z), arch(i + 1, R, Z), arch(i, R, Z), color);
+    strip(.8, -4.75, .8, -5.57, 0x979892);
+    strip(.8, -5.57, 1.05, -5.57, WHITE);
+    strip(1.05, -5.57, 1.05, -4.75, OFF);
+    b.pushTri(GLASS, [0, 2.85, -4.96], arch(i + 1, .8, -4.96), arch(i, .8, -4.96), 0x364149);
+  }
+  addBox(b, -1.08, 1.08, -.8, .8, -5.6, -4.8, OFF);
+  for (let k = 0; k < 4; k++) {
+    const z = -5.6 - k * .34, y = .64 - k * .16;
+    addBox(b, -.93, .93, -.8, y, z - .34, z, 0xb2afa7);
+    addBox(d, -.94, .94, y - .045, y + .008, z - .36, z - .3, 0x827f78);
   }
   const prof = [[2.7, 4.25], [2.35, 5], [1.95, 8], [1.72, 12], [1.7, 14.6], [1.95, 16.1], [2.5, 17.1]];
   const ring = r => oct(r);

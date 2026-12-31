@@ -1,3 +1,5 @@
+import { extractInitials } from './directory-initials.js';
+
 // On-demand directory. No global row cache or dependency on the render loop.
 // The market venue is the reported coordinate. The date follows the local five-day cycle.
 export const PARKING = 1, RESTROOM = 2, PRODUCE = 4, SEAFOOD = 8, FOOD = 16, STALLS = 32;
@@ -19,12 +21,12 @@ export function marketCalendar(now = Date.now()) {
 // A local five-day market may be written either way on the register or its signs.
 // Fold full-width keyboard digits too. Keep the original spelling in the index for partial matches.
 const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s\-']/g, '');
-const alias = text => text.replace(/(?:오|5)일(?:시장|장)/g, '5일장');
+export const marketAlias = text => text.includes('일') ? text.replace(/(?:오|5)일(?:시장|장)/g, '5일장') : text;
 export function marketTokens(name, place, enName, enPlace) {
   // Clean each field before joining. The index keeps a single compact string
   // instead of slices of a longer record, and typing needs only substring tests.
   const original = normalize(name);
-  const other = alias(original);
+  const other = marketAlias(original);
   const fields = [original, normalize(place), normalize(enName), normalize(enPlace)];
   if (original !== other) fields.push(other);
   return fields.join('|');
@@ -68,7 +70,7 @@ class Market {
   get localTokens() {
     if (this.#tokens !== undefined) return this.#tokens;
     if (this.#local === undefined) {
-      const name = normalize(this.name), other = alias(name);
+      const name = normalize(this.name), other = marketAlias(name);
       this.#local = name + '|' + normalize(this.place) + (other === name ? '' : '|' + other);
     }
     return this.#local;
@@ -124,9 +126,10 @@ export function prepareMarketSearch(rows, signal) {
 
 // Filters are conjunctive. Sorting always acts on a result list, never on the source.
 export function findMarkets(rows, calendar, { query = '', province, day = -1, mask = 0, soonest = false } = {}) {
-  const terms = query.trim().split(/\s+/).map(word => alias(normalize(word))).filter(Boolean);
+  const terms = query.trim().split(/\s+/).map(word => marketAlias(normalize(word))).filter(Boolean);
   // Published English labels contain no Hangul. Try Korean words first so
   // a mixed query translates only surviving rows. Digits can occur in either.
+  const initials = extractInitials(terms);
   const local = [], other = [];
   for (const term of terms) {
     if (/[가-힣]/.test(term) && !term.includes('|')) local.push(term);
@@ -137,6 +140,7 @@ export function findMarkets(rows, calendar, { query = '', province, day = -1, ma
   const result = rows.filter(r => {
     if ((province && province !== r.province) || (selected && selected.digit !== r.digit) ||
         (r.flags & mask) !== mask) return false;
+    if (initials && !initials(r.localTokens ?? r.tokens)) return false;
     for (const term of local) if (!(r.localTokens ?? r.tokens).includes(term)) return false;
     if (other.length) {
       const index = literal ? r.tokens : r.searchTokens ?? r.tokens;

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { xz } from '../lib/korea-cells.mjs';
 import { groundAt } from '../lib/korea-landcover.mjs';
+import { parkConflicts } from './park-conflicts.mjs';
 import { loadAreas } from './areas.mjs';
 import { regions, sports, validate } from '../../public/journey/trails/sports/catalog.js';
 
@@ -21,6 +22,7 @@ export function compile(data = read('regional-sports'), areas = loadAreas(), ter
         createHash('sha256').update(JSON.stringify(group.rows)).digest('hex') !== info.sha256) {
       throw Error('Recheck portal origin, terms, dates or order');
     }
+    const rejected = type === 'park' ? parkConflicts(group, areas) : null;
     let last = -1;
     for (const [i, mask, free] of info.rows) {
       if (!Number.isInteger(i) || i <= last || !group.rows[i]) throw Error('Unexpected source row');
@@ -29,12 +31,13 @@ export function compile(data = read('regional-sports'), areas = loadAreas(), ter
       const key = lat + '/' + lon;
       // A shared administrative pin cannot distinguish two venues.
       if (positions.has(key)) positions.set(key, null);
-      else positions.set(key, { name, lat, lon, mask, free, park: Number(type === 'park') });
+      else positions.set(key, { name, lat, lon, mask, free, park: Number(type === 'park'), rejected: rejected?.has(i) });
     }
   }
   let shared = 0, outside = 0, wet = 0;
   for (const point of positions.values()) {
     if (!point) { shared++; continue; }
+    if (point.rejected) continue;
     const { name, lat, lon, mask, free, park } = point;
     const pos = xz(lon, lat).map(Math.round);
     const district = areas.names[areas.at(...pos)];

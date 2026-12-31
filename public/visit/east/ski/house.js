@@ -29,7 +29,9 @@ export function porch(T, b) {
 }
 
 /** what the door hands to the room: the board over the ticket desk reads it (interact/rooms/ski.js) */
-export const facts = (price, hours, R, runs, lifts) => ({ ...price, hours, lifts: lifts.length, runs: [...new Map(runs.filter(r => r.name).map(r => [r.name, R.gradeOf(r)]))].slice(0, 6) });
+// Four paint colours on the ski house board. The trail announcement uses the full rating.
+const paint = { 초심: '초급', 초중급: '중급', 중상급: '상급' };
+export const facts = (price, hours, R, runs, lifts) => ({ ...price, hours, lifts: lifts.length, runs: [...new Map(runs.filter(r => r.name && !r.closed).map(r => [r.trail || r.name, paint[r.rating] || r.rating || R.gradeOf(r)]))].slice(0, 6) });
 
 /** The desks of the room. act: { pass, rent, back, about, mine(), paid() } of the resort. Called for the prompts of the E key with the place of the player in the room */
 export function desks(K, won, act) {

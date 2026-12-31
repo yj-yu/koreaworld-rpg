@@ -43,4 +43,13 @@ export function climb(kept, id, no) {
 /** Farther than this from the top it does not count: on the flat top beside the stone, on foot */
 export const onTop = (P, t) => Math.hypot(P.x - t.x, P.z - t.z) < 14 && Math.abs(P.y - t.y) < 6;
 /** Next summit to go to: the nearest one on the list that is not noted, or null */
-export const next = (kept, x, z) => PEAKS.filter(p => p.listed && !kept.done?.[p.id]).map(p => [p, Math.hypot(p.x - x, p.z - z)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+export function next(kept, x, z) {
+  let nearest = null, best = Infinity;
+  for (const p of PEAKS) {
+    if (!p.listed || kept.done?.[p.id]) continue;
+    const d = Math.hypot(p.x - x, p.z - z);
+    // Keep the first entry on a tie, just as the stable sort did.
+    if (d < best) { nearest = p; best = d; }
+  }
+  return nearest;
+}

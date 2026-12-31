@@ -2,6 +2,7 @@
 //   Runs: 150 s of a carousel at 4 turns a minute, 120 s of cups, 130 s of flying chairs at up to 9 turns a minute, and a stop between them to let people in. ESTIMATED.
 import { herd, backAt, canopy, cup, plate, saucers, spun, steed } from '../../rides/park/small.js';
 import { chainOf, chair, chairs, crown, crownOf } from '../../rides/park/tall.js';
+import { parkOpen } from '../../rides/season.js';
 import { run, sample, speedOf } from '../clock.js';
 import { aroundY, on, pose, aroundZ } from '../poses.js';
 import { rider, taken } from '../riders.js';
@@ -14,19 +15,29 @@ const G = 9.81;
 const ring = (r, angle, y = 0) => pose([r * cos(angle), y, r * sin(angle)], aroundY(-angle));
 
 const HORSES = { cycle: 195, up: 12, down: 14, stand: 45, turns: 9 };
+// O-World lists 3 min 30 s and permits rain. Use the larger carousel in the baked park.
+// https://oworld.kr/newkfsweb/cop/bbs/selectBoardArticle2.do?bbsId=BBSMSTR_1447&nttId=210
+// ESTIMATED: 13 full turns to keep the usual pace, separate boarding time.
+const DAEJEON = { ...HORSES, cycle: 210 + HORSES.stand, turns: 13 };
+const sheltered = site => site.k === 'carousel369715,1412408';
 
 export const carousel = {
   reach: 190, fine: 24, cost: { corners: 1800, parts: 18, texels: 760 }, idle: 'open',
-  mode: whenOpen,
+  mode(site, clock) {
+    if (sheltered(site) && parkOpen(clock) && !clock.storm && !clock.snow) return 'open';
+    return whenOpen(site, clock);
+  },
   plan(site, mode, place) {
     const n = 60;
     const seed = seedOf(site);
-    const way = run(HORSES);
-    const clock = sample(HORSES.cycle, 130, t => way(t) * HORSES.turns * n);
+    const ride = sheltered(site) ? DAEJEON : HORSES;
+    const way = run(ride);
+    // Place a key exactly at the stop for boarding, even on the longer run.
+    const clock = sample(ride.cycle, ride === DAEJEON ? 119 : 130, t => way(t) * ride.turns * n);
     const rows = [...new Set(herd(site.size).map(h => h.r))];
     const turning = Array.from({ length: n }, (_, i) => pose([0, 0, 0], aroundY(-i / n * FULL)));
     return ridePlan(site, place, {
-      cycle: HORSES.cycle, reach: site.size,
+      cycle: ride.cycle, reach: site.size,
       tracks: [
         { path: turning, loop: true, clock },
         ...rows.map(r => ({ loop: true, clock, path: Array.from({ length: n }, (_, i) => ring(r, i / n * FULL, backAt(i / n * FULL))) })),

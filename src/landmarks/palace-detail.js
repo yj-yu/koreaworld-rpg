@@ -1,6 +1,7 @@
 import {ready,swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
 import {lightPalace} from './night.js';
 import {prepareHall,installHall,releaseHall} from '../hall.js';
+import {warmObj} from '../zero-hitch.js';
 // Placement estimates in each existing landmark frame (metres, Y up).
 // [asset, x, z, elevation, yaw, footprint half extents, model pivot, scale]
 const sites={
@@ -37,7 +38,7 @@ const finishes={
   geunjeongmun:[1.34,1.26,1.16,1.02],
   injeongjeon:[1.36,1.28,1.18,1.03],
   // granite warmth/brightness, painted wood, brackets, ceramic tile
-  gwanghwamun:[1.22,1.18,1.08,.91],
+  gwanghwamun:[.65,.82,.34,.48],
   heungnyemun:[1.14,1.44,1.12,.88],
   gyeonghoeru:[1.37,1.51,1.24,1.04],
   donhwamun:[1.53,1.39,1.21,1.06],
@@ -53,22 +54,31 @@ const finishes={
 export function finish(name,m){
   const [stone,red,paint,tile]=finishes[name],id=m.name;
   const tint=(v,r,g,b)=>m.color.setRGB(v*r,v*g,v*b);
-  if(name==='seokjojeon'){
+  if(name==='gwanghwamun'){
+    // In the survey, Gate02 is the painted door. The other Gate maps are
+    // stone. Fw and Pole are red timber. Keep the normal maps at full strength
+    // and give the recessed brackets a cooler shade than the exposed tiles.
+    if(/^M_GHM_(Gate02|Fw|Pole)/.test(id))tint(red,1.07,.97,.91);
+    else if(/^M_GHM_(Gate0[134]|Wb|Ws|W0|3D|Gst|Gw|Stone)/.test(id))tint(stone,1.04,1,.95);
+    else if(/^M_GHM_(Top|T03)/.test(id))tint(tile,.94,1,1.03);
+    else if(/^M_GHM_(Gp|1F_|Symbol|Win)/.test(id))tint(paint,.88,1,.94);
+    else if(id==='M_GHM_HangingBorad1')tint(1.55,1.08,1,.92);
+  }else if(name==='seokjojeon'){
     if(!/Lamp|Roof|Window|Glass/.test(id))tint(stone,1,1.015,1.03);
   }else if(name==='fence'){
     if(id==='Material #27')tint(stone,1,.96,.84);
     else tint(tile,1,.96,.92);
-  }else if(!red||/stone|gidan|stair|step|dapdo|somae|GHM_(Wb|Ws|W0|3D|Gst|Fw)|KHL_Pillar/i.test(id)){
+  }else if(!red||/stone|gidan|stair|step|dapdo|somae|KHL_Pillar/i.test(id)){
     tint(stone,1.12,1,.84);
     if(m.normalMap)m.normalScale.multiplyScalar(.83);
-  }else if(/roof|giwa|GHM_Gw|GHM_Top/i.test(id)){
+  }else if(/roof|giwa/i.test(id)){
     tint(tile,1.05,1,.91);
     if(m.normalMap)m.normalScale.multiplyScalar(.72);
   }else if(/signboard|hangingborad|stela|throne|ilwol|baldachin/i.test(id)){
     tint(1.55,1.08,1,.92);
   }else if(/hanji|paper|whitewall/i.test(id)){
     tint(1.26,1.08,1,.91);
-  }else if(/red|door|pillar|gate|HNM_Wood|GHM_Pole|KHL_Stair/i.test(id)){
+  }else if(/red|door|pillar|gate|HNM_Wood|KHL_Stair/i.test(id)){
     tint(red,1.16,.99,.83);
   }else if(/green|gongpo|gp0|changbang|boaji|purlin|buyeon|rafter|ceiling|soro|dori|jangyeo|beam|seokkalae|capital/i.test(id)){
     tint(paint,1.06,1.06,.94);
@@ -222,9 +232,17 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
         }
         if(name==='okcheongyo')obj.rotateX(.15);
         model.position.set(...pivot).multiplyScalar(-1);
-        await installHall(name,model,null,signal);
-        if(signal.aborted){free(model);return}
-        obj.add(model);group.add(obj);s.obj=obj;showCopy(s);
+        obj.add(model);
+        try{
+          await installHall(name,model,null,signal);
+          // The hall changes the doors and emissive maps. Link the final
+          // materials off scene, with the old roof still in the palace.
+          // Otherwise the async shader gate can hide the new group just
+          // as swap cuts the cheaper building out of its shared mesh.
+          if(!signal.aborted)await warmObj(obj);
+        }catch(error){release(obj);throw error}
+        if(closed||signal.aborted||e.khs!==slots){release(obj);return}
+        group.add(obj);s.obj=obj;showCopy(s);
         connect(T,obj,name,ground);
         if(name==='deoksu-bridge')bridge=obj;
         swap(T,e);

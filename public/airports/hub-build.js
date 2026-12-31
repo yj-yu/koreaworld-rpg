@@ -508,10 +508,9 @@ export function buildHub(T, t, plan, root) {
     }
     return true;
   }
-  let shown = '';
   /** rows: next departures. taking(letter) lists the flights that a counter takes. */
   function flights(rows, taking) {
-    const en = document.documentElement?.lang === 'en', key = en + rows.map(r => r.number + r.gate + r.note).join(); if (key === shown) return; shown = key;
+    const en = document.documentElement?.lang === 'en';
     const put = (s, x, y, size, c, w) => { ctx.font = `bold ${size}px "Pretendard Variable",system-ui,sans-serif`; ctx.fillStyle = c; ctx.fillText(s, x, y, w); };
     ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, 1024, 1024); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#17324a'; ctx.fillRect(0, 0, 1024, 66);
     [['시각', 'Time', 22], ['행선지', 'To', 150], ['편명', 'Flight', 470], ['카운터', 'Counter', 640], ['탑승구', 'Gate', 756], ['상태', 'Remarks', 860]].forEach(([k, e, x]) => { put(k, x, 23, 25, '#ffffff', 110); put(e, x, 50, 18, '#9fc4de', 110); });

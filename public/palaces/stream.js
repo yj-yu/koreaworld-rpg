@@ -56,6 +56,10 @@ export function surveyStream(T,root,loader,free,ground,prepare,install,release,r
       scene.traverse(o=>{
         if(!o.isMesh)return;
         o.castShadow=o.receiveShadow=true;
+        // The bounding sphere of a long gallery can surround the visitor
+        // even when the entire building is behind the camera.
+        if(!o.isSkinnedMesh&&!o.isInstancedMesh&&!o.morphTargetInfluences&&o.geometry.boundingBox)
+          o.userData.surveyBox=o.geometry.boundingBox;
         const mat=o.material;
         mat.map.anisotropy=8;
         mat.emissiveMap=mat.map;mat.emissive.setScalar(.085);

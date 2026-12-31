@@ -15,5 +15,5 @@
     126.6316162,
     37.3928722
   ],
-  "notes": "Original geometry by scripts/gen-songdo-residences.mjs. Placement by scripts/gen-songdo-residences.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/송도_아트윈_푸르지오. Estimated facade, lighting and ornament."
+  "notes": "Original geometry and window maps by scripts/gen-songdo-residences.mjs. Placement from OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/송도_아트윈_푸르지오. See audit/regional-landmarks/songdo-waterfront.md for differing counts. Estimated facade, lighting and ornament."
 }

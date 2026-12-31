@@ -1,7 +1,7 @@
 // One failing part must not stop the game. The main loop used to run every system in one row, so an error in any of them
 // skipped the rest and the drawing: the picture froze for good while the page still answered.
 //   part(name, o, a..f)   o.update(a..f). On an error the frame goes on without this part.
-//   piece(name, fn, a, b) the same for a plain function.
+//   piece(name, fn, a..d) the same for a plain function.
 //   steadyBody(...)       puts the player back to the last good place when a number breaks (NaN never heals by itself).
 // The first error of each kind reaches the console, so the boot and flight checks still fail on it.
 const RETRY = 30, STREAK = 5, KINDS = 40;
@@ -30,9 +30,9 @@ export function part(name, o, a, b, c, d, e, f) {
   if (!o || bad.size && !strict && resting(name)) return;
   try { o.update(a, b, c, d, e, f); if (bad.size) well(name); } catch (err) { fault(name, err); }
 }
-export function piece(name, fn, a, b, c) {
+export function piece(name, fn, a, b, c, d) {
   if (bad.size && !strict && resting(name)) return;
-  try { const r = fn(a, b, c); if (bad.size) well(name); return r; } catch (err) { fault(name, err); }
+  try { const r = fn(a, b, c, d); if (bad.size) well(name); return r; } catch (err) { fault(name, err); }
 }
 
 export function steadyBody({ st, vel, camera, car }) {

@@ -31,7 +31,7 @@ for(const tz of [7,8]) {
   const start=tz===7?-4562:-4314,end=tz===7?-4250:-4006;
   const ways=last.roadSegs.filter(r=>r.c===7 && Math.abs(r.pts[0][0]-start)<2 && Math.abs(r.pts.at(-1)[0]-end)<2);
   assert.equal(ways.length,1);
-  assert(Math.abs(ways[0].w-2.6)<.001);
+  assert([2.6,3.1,2.1].some(w=>Math.abs(ways[0].w-w)<.001)); // 3.1 and 2.1 m mark cycle paths (scripts/add-river-paths.mjs)
   console.log('[PASS] Yeouido path',key);
 }
 

@@ -1,3 +1,4 @@
+// Superseded on 2026-12-25: grade-seongsu-south.mjs brings this ground to the survey. Kept for the record, do not run --write.
 // Estimated embankment at the 203973727 merge and the lower carriageway
 // under Seongsan. Change both copies of a shared terrain sample. Leave
 // land cover, the Han water surface and unrelated cells untouched.

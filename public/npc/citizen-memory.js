@@ -97,11 +97,17 @@ function restoreNews(r) {
   return out;
 }
 
-export function citizenMemory(snapshot, changed = () => {}) {
+export function citizenMemory(snapshot, changed = () => {}, claim) {
   const people = new Map();
   // Compact per-body ledger, independent of the eviction order of the people.
   const arrivals = new Set(snapshot?.version === 1 && Array.isArray(snapshot.arrivals) ?
     snapshot.arrivals.slice(0,MAX_PEOPLE).filter(stopKey) : []);
+  let visitors;
+  function stamp(origin) {
+    if (arrivals.has(origin) || arrivals.size >= MAX_PEOPLE) return false;
+    arrivals.add(origin);
+    return true;
+  }
   const waiting = new Set();
   // One chance to appear for each invitation, one more for completing
   // the walk. An offscreen walker cannot claim repeated priority.
@@ -132,7 +138,7 @@ export function citizenMemory(snapshot, changed = () => {}) {
   if (snapshot?.version === 1 && Array.isArray(snapshot.people)) {
     const sent = new Map(), picked = new Map();
     for (const p of snapshot.people.slice(-MAX_PEOPLE)) {
-      if (!valid(p?.id) || !Array.isArray(p.news)) continue;
+      if (!valid(p?.id) || p.id.startsWith('nsim:') || !Array.isArray(p.news)) continue;
       const news = p.news.filter(r => valid(r?.text) && Number.isFinite(r.until) &&
         valid(r.origin) && Number.isFinite(r.at) &&
         (!r.path || (Array.isArray(r.path) && r.path.length === r.hops && r.path.every(valid))) &&
@@ -189,7 +195,8 @@ export function citizenMemory(snapshot, changed = () => {}) {
     return people.get(id)?.news.findLast(r => r.at <= now && r.until > now && (!text || r.text === text));
   }
   function apply({ type, id, at, place, text, to, name, comforted, greeting, deferCheer, tie, action, origin, kind, pin, start, received, ref, here, notes }) {
-    if (!valid(id) || !Number.isFinite(at)) return null;
+    if (!valid(id) || !Number.isFinite(at) || !claim && id.startsWith('nsim:')) return null;
+    if (typeof to === 'string' && to.startsWith('nsim:') !== !!claim) to = undefined;
     const p = people.get(id);
     if (type === 'stepSong') {
       const win = p?.freeze;
@@ -284,8 +291,7 @@ export function citizenMemory(snapshot, changed = () => {}) {
         if (!valid(place) || !routeKind(kind)) return null;
         if (kind === 'detour' && (prior?.next !== kind || prior.detour?.pin !== pin)) return null;
         if (kind === 'reverse' && (prior?.next !== kind || prior[prior.favorite+'Shared'] !== pin)) return null;
-        const first = kind === 'first' && !arrivals.has(origin) && arrivals.size < MAX_PEOPLE;
-        if (first) arrivals.add(origin);
+        const first = kind === 'first' && (claim || stamp)(origin);
         const t = trail(prior);
         if (t.returning && (kind !== t.favorite || pin !== t[kind])) delete t.returning;
         const key = kind === 'detour' ? t.detour.kind+'End' : kind;
@@ -424,7 +430,23 @@ export function citizenMemory(snapshot, changed = () => {}) {
     save(id,{news:previous});
     return r;
   }
-  return {
+  const book = {
+    // The guide is known only in this world. The anonymous first-visit
+    // stamp belongs to the body, including after reconnecting or reloading.
+    forCitizen(n) {
+      if (!n?.sim?.nsim || claim) return book;
+      if (!visitors) {
+        const current = citizenMemory(null, undefined, origin => {
+          if (visitors !== current || !stamp(origin)) return false;
+          changed();
+          return true;
+        });
+        visitors = current;
+      }
+      return visitors;
+    },
+    get visiting() { return visitors; },
+    leaveCommunity() { visitors = null; },
     apply, heard, hasLocal, ready, recall:id => people.get(id), active:now => latest?.until > now ? latest.text : null,
     lastGuide(find) {
       let last = -Infinity, guide;
@@ -437,6 +459,7 @@ export function citizenMemory(snapshot, changed = () => {}) {
     reunionPicker:(place,at,weekend,book) => reunionPicker(people,place,at,weekend,book,offered),
     snapshot:() => ({ version:1, people:[...people.values()],arrivals:[...arrivals] }),
   };
+  return book;
 }
 
 // Remember a social connection, never the speaker's name, ID or words.

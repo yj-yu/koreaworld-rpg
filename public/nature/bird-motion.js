@@ -20,14 +20,14 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, v) => { v = cl
 const turn = (a, b, k) => { let d = (b - a) % TAU; if (d > PI) d -= TAU; else if (d < -PI) d += TAU; return a + clamp(d, -k, k); }, ease = (a, b, k) => a + (b - a) * k;
 const bez = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
 
-const VERT_HEAD = `uniform highp sampler2D uBird;
+const vertexHead = wide => `uniform highp sampler2D uBird;
 attribute vec4 aPB; attribute vec4 aPC; attribute vec4 aNB; attribute vec3 aNC; // aPB.w: weight or share of the span, aPC.w: bird, aNB.w: part
 varying vec3 vBlob; varying float vShade;
 vec3 birdP; vec3 birdN;
 void turnAt(inout float a, inout float b, float s, float c) { float t = a * c - b * s; b = a * s + b * c; a = t; }
 void bird(vec3 pa, vec3 na) {
   int id = int(aPC.w + .5), part = int(aNB.w * 127. + .5); float w = aPB.w / 255.;
-#define ROW(i) texelFetch(uBird, ivec2(i, id), 0)
+#define ROW(i) texelFetch(uBird, ${wide ? `ivec2(id * ${ROWS} + i, 0)` : 'ivec2(i, id)'}, 0)
   vec4 r0 = ROW(0), r1 = ROW(1), r2 = ROW(2), r3 = ROW(3), r4 = ROW(4), r5 = ROW(5); const float U = 1. / ${UNIT}.;
   vShade = r3.w; vBlob = vec3(0.);
   if (part == 4) { vBlob = vec3(sign(pa.xz), r5.w); birdP = vec3(r0.x, r5.y, r0.z) + vec3(pa.x, 0., pa.z) * U * r5.z * step(.01, r5.w); birdN = vec3(0., 1., 0.); return; }
@@ -44,18 +44,21 @@ void bird(vec3 pa, vec3 na) {
 `;
 
 /** Joins the models of the shown birds in one buffer. A model: { n corners, a, b, c Int16 x 4, na, nb, nc Int8 x 4, col Uint8 x 4, pivot, wing, hip, up, blob } */
-export function createBirdMesh(THREE) {
+export function createBirdMesh(THREE, renderer) {
+  // Six RGBA texels per bird, packed in draw order. One WebGL row
+  // allows a partial upload without a separate call for every bird.
+  const wide = !!renderer?.isWebGLRenderer;
   const N = CAPT * 3, BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), at = {
     position: new BA(new Int16Array(N * 4), 4), aPB: new BA(new Int16Array(N * 4), 4), aPC: new BA(new Int16Array(N * 4), 4),
     normal: new BA(new Int8Array(N * 4), 4, true), aNB: new BA(new Int8Array(N * 4), 4, true), aNC: new BA(new Int8Array(N * 4), 4, true), color: new BA(new Uint8Array(N * 4), 4, true) };
   for (const k in at) { at[k].usage = THREE.DynamicDrawUsage; geo.setAttribute(k, at[k]); }
   geo.setDrawRange(0, 0); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-  const D = new Float32Array(ROWS * MAXB * 4), tex = new THREE.DataTexture(D, ROWS, MAXB, THREE.RGBAFormat, 1015); // 1015: 32 bit floats
+  const D = new Float32Array(ROWS * MAXB * 4), tex = new THREE.DataTexture(D, wide ? ROWS * MAXB : ROWS, wide ? 1 : MAXB, THREE.RGBAFormat, 1015); // 1015: 32 bit floats
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
   const U = { uBird: { value: tex }, uBirdFill: { value: new THREE.Color(0) } }, mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <beginnormal_vertex>', 'bird(position, normal);\nvec3 objectNormal = birdN;').replace('#include <begin_vertex>', 'vec3 transformed = birdP;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + vertexHead(wide)).replace('#include <beginnormal_vertex>', 'bird(position, normal);\nvec3 objectNormal = birdN;').replace('#include <begin_vertex>', 'vec3 transformed = birdP;');
     s.fragmentShader = 'varying vec3 vBlob; varying float vShade; uniform vec3 uBirdFill;\n' + s.fragmentShader
       .replace('#include <alphatest_fragment>', `if (vBlob.z > 0.) { // soft dark patch below a bird on the ground
   diffuseColor = vec4(0., 0., 0., vBlob.z * (1. - smoothstep(.15, 1., length(vBlob.xy))));
@@ -67,12 +70,20 @@ export function createBirdMesh(THREE) {
 } else diffuseColor.rgb *= vShade;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uBirdFill * min(diffuseColor.rgb / .17, vec3(1.)) * .6;');
   };
-  mat.customProgramCacheKey = () => 'nature-birds-1';
+  mat.customProgramCacheKey = () => wide ? 'nature-birds-wide' : 'nature-birds-1';
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'nature-birds'; mesh.receiveShadow = true; mesh.castShadow = false; mesh.visible = false;
   // the patch below a bird thins out by samples of a pixel; the page behind must not shine through, so the picture keeps its own alpha (factors 200: zero, 201: one)
   let first = true; mesh.userData.first = r => { if (first) { first = false; if (r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.blending = THREE.CustomBlending; mat.blendSrc = 201; mat.blendDst = 200; mat.blendSrcAlpha = 200; mat.blendDstAlpha = 201; mat.needsUpdate = true; } } };
   return {
     mesh, D, U, tex, geo,
+    upload(count) {
+      if (!count) return;
+      if (wide) {
+        tex.clearUpdateRanges();
+        if (count < MAXB) tex.addUpdateRange(0, count * ROWS * 4);
+      }
+      tex.needsUpdate = true;
+    },
     fill(list) {
       let o = 0; const P = at.position.array, B = at.aPB.array, C = at.aPC.array, NA = at.normal.array, NB = at.aNB.array, NC = at.aNC.array, K = at.color.array;
       list.forEach((b, id) => { const m = b.m; P.set(m.a, o); B.set(m.b, o); C.set(m.c, o); NA.set(m.na, o); NB.set(m.nb, o); NC.set(m.nc, o); K.set(m.col, o); for (let i = 0; i < m.n * 4; i += 4) C[o + i + 3] = id; o += m.n * 4; });
@@ -198,7 +209,7 @@ export function createBirds(env, rnd = Math.random) {
   };
 }
 
-/** Writes bird b as row id of the texture; x0, y0, z0: origin of the mesh */
+/** Writes bird b as entry id of the texture; x0, y0, z0: origin of the mesh */
 export function write(D, id, b, x0, y0, z0) {
   const o = id * ROWS * 4, m = b.m, fly = b.st === 'fly', air = fly ? b.y - (b.y0 + (b.y1 - b.y0) * .5) : 0;
   D[o] = b.x - x0; D[o + 1] = b.y - b.sink - y0; D[o + 2] = b.z - z0; D[o + 3] = b.yaw; D[o + 4] = b.pitch; D[o + 5] = b.roll; D[o + 6] = b.w1; D[o + 7] = b.f;

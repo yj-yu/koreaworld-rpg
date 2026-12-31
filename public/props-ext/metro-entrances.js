@@ -4,6 +4,7 @@
 // sign-extras.js with the other props. Entrances within 900 m of the player, one canopy mesh and one glass mesh (2 draw calls, regional only).
 // The stair mouth of each placed canopy (model -z, as Seoul) goes to scene.userData.mx with mxV raised, for the citizens going in and out
 // (public/npc/regional-crowd.js createMetroFlow).
+import { cullToView } from './view-cull.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 
@@ -108,11 +109,21 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
     g.setAttribute('color', new THREE.BufferAttribute(C, 3));
     g.computeBoundingSphere(); return g;
   };
+  const views = [];
   const build = n => {
     can = new THREE.InstancedMesh(boxes(G.canopy), wearProp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .3 }), { amount: .8, rust: false }), n);
     gl = new THREE.InstancedMesh(boxes(G.glass), new THREE.MeshStandardMaterial({ color: 0x627788, roughness: .16, metalness: .36, transparent: true, opacity: .44, depthWrite: false, side: THREE.DoubleSide }), n);
     can.name = 'regional-metro-entrances'; gl.name = 'regional-metro-glass'; can.receiveShadow = true;
-    for (const m of [can, gl]) { m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+    for (const m of [can, gl]) {
+      m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m);
+      // Rotation and translation only. Include the offset from the stair
+      // origin so every corner of the sloping canopy stays inside.
+      const sphere = m.geometry.boundingSphere, r = sphere.radius + sphere.center.length() + .1;
+      views.push(cullToView(scene, m, { few: 8, count: () => m.count, boxOf(i, b) {
+        const a = m.instanceMatrix.array, o = i * 16 + 12;
+        for (let k = 0; k < 3; k++) { b[k] = a[o + k] - r; b[k + 3] = a[o + k] + r; }
+      } }));
+    }
   };
   const M = new THREE.Matrix4();
   // exit number plates of the placed canopies (one mesh; skipped where no canvas, e.g. headless)
@@ -156,12 +167,13 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
         mx.push({ x, z, yaw: y, mx: x - sy * MOUTH, mz: z - cy * MOUTH, y: h, name: D.s[si]?.[0] || '', city: D.s[si]?.[4], ref: ref || '', est: !!est });
       });
       for (const m of [can, gl]) { m.count = sel.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.visible = sel.length > 0; }
+      for (const view of views) view.changed();
       signs(mx);
       scene.userData.mx = mx; scene.userData.mxV = (scene.userData.mxV | 0) + 1;
     },
     get count() { return can?.count | 0; },
     get signs() { return sg || null; },
-    dispose() { dead = 1; if (sg) { scene.remove(sg); sg.geometry.dispose(); sg.material.map.dispose(); sg.material.dispose(); } for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } delete scene.userData.metroData; scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
+    dispose() { dead = 1; for (const view of views) view.dispose(); if (sg) { scene.remove(sg); sg.geometry.dispose(); sg.material.map.dispose(); sg.material.dispose(); } for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } delete scene.userData.metroData; scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
   };
   // sign-extras calls update only when the props are rebuilt (chunk commits or 140 m of movement); a player standing still after the
   // last rebuild got no canopies (headless probe at Seomyeon). Also look at the player once a second (cheap: returns unless the 300 m cell changed)

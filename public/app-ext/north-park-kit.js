@@ -8,7 +8,8 @@ export function* parkMesh(T,g,foliage=g.attributes.position.count){
   const points=new Int16Array(3*n),tones=new Uint8Array(3*n),ink=new Uint16Array(2*n);
   const indices=g.index.array,remap=new Uint16Array(n);
   const buckets=new Int32Array(65536),next=new Int32Array(n);
-  if(n>65535)throw new RangeError('Haeju park mesh exceeds 16 bit indices');
+  // remap holds packed indices. Only distinct vertices use this
+  // budget, which excludes the WebGL primitive restart index.
   const {min,max}=g.boundingBox;
   const span=axis=>Math.max(Math.abs(min[axis]),Math.abs(max[axis]),1);
   const sx=span('x'),sy=span('y'),sz=span('z');
@@ -32,6 +33,7 @@ export function* parkMesh(T,g,foliage=g.attributes.position.count){
       j=next[j]-1;
     }
     if(j<0){
+      if(count===65535)throw new RangeError('Haeju park mesh exceeds 16 bit indices');
       j=count++;
       const a=j*3,k=j*2;
       points[a]=x;points[a+1]=y;points[a+2]=z;
@@ -43,6 +45,7 @@ export function* parkMesh(T,g,foliage=g.attributes.position.count){
     if((i&2047)===2047)yield;
   }
   for(let i=0;i<indices.length;i++)indices[i]=remap[indices[i]];
+  if(indices instanceof Uint32Array)g.setIndex(new T.BufferAttribute(new Uint16Array(indices),1));
   g.deleteAttribute('normal');
   g.setAttribute('position',new T.BufferAttribute(points.slice(0,3*count),3,true));
   g.setAttribute('uv',new T.BufferAttribute(ink.slice(0,2*count),2,true));

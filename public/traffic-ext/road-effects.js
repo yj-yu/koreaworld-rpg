@@ -6,6 +6,7 @@ import { keepDoing, loadCitizen, releaseCitizen, POLICE_TOP, SWAT_TOP } from '..
 // and on the hard side: most belted people stay in their seats in a real crash of this size. From JOLT on everybody inside loses health.
 // Thrown out is not the same as collapsed: that takes all the health somebody has left (life/casualties.js).
 export const THROWN = 13, JOLT = 7;
+const sprayColors = [0xfff0a6, 0xffbd35, 0x76caff, 0xb4eeff];
 const SEEN = 80, CHASE = 180, AWAY = 220, PEOPLE = 8, STAND = 90, READY = 40; // metres to the player, the same for a police car (whoever flees is soon far from the one that burns behind them), metres at which bodies go, bodies at once, seconds the empty car stands, seconds a burning car keeps its people ready
 const part = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 // Who sits in a street car, [along, left] in metres from its middle. The driver first, the others as often as the seats behind its
@@ -37,15 +38,24 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
       particles.name = 'road-impact-spray';
       particles.frustumCulled = false;
       particles.count = 0;
+      particles.visible = false;
+      particles.userData.paint = new Uint8Array(particles.instanceMatrix.count);
       scene.add(particles);
     }
     if (jets.length === 6) jets.shift();
     jets.push({ x: p.x, y: p.y, z: p.z, water, age: 0, life: water ? 6 : .68 });
   }
+  function send(attr, n) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, n * attr.itemSize);
+    attr.needsUpdate = true;
+  }
   function sprayStep(dt) {
     if (!particles || (!jets.length && !particles.count)) return;
     let n = 0;
+    const { paint } = particles.userData;
     const color = particles.userData.tint ||= new THREE.Color();
+    let changed = false;
     for (let j = jets.length-1; j >= 0; j--) {
       const p = jets[j], t = p.age += dt;
       if (t >= p.life) { jets.splice(j, 1); continue; }
@@ -59,11 +69,21 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
         if (p.water) scale.set(.065, .085 + .33*abs(h-.88), .065); else scale.set(.035, .035, .24);
         q.setFromEuler(angles.set(p.water ? .14*sin(a) : h - .4, Math.PI/2-a, 0));
         particles.setMatrixAt(n, m.compose(pos, q, scale));
-        particles.setColorAt(n++, color.setHex(p.water ? (i%2 ? 0xb4eeff : 0x76caff) : (i%2 ? 0xffbd35 : 0xfff0a6)));
+        // A long-running jet moves every frame but keeps the same paint.
+        // Remember the palette entry by packed row: sparks can drop out.
+        const tint = (p.water ? 2 : 0) + i % 2;
+        if (n >= particles.count || paint[n] !== tint) {
+          paint[n] = tint;
+          particles.setColorAt(n, color.setHex(sprayColors[tint]));
+          changed = true;
+        }
+        n++;
       }
     }
     particles.count = n;
-    if (n) particles.instanceMatrix.needsUpdate = particles.instanceColor.needsUpdate = true;
+    particles.visible = n > 0;
+    if (n) send(particles.instanceMatrix, n);
+    if (changed) send(particles.instanceColor, n);
   }
 
   function remove(i) {
@@ -269,7 +289,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     for (const ag of open.keys()) { ag.flung = 0; if (ag.vacant === 'thrown') ag.vacant = null; }
     open.clear();
     fabric?.dispose();
-    if (particles) { scene.remove(particles); particles.geometry.dispose(); particles.material.dispose(); }
+    if (particles) { scene.remove(particles); particles.dispose(); particles.geometry.dispose(); particles.material.dispose(); }
   }
   return { update, dispose, spray, hydrant, bicycle, scooter, ready, people };
 }

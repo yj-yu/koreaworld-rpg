@@ -7,10 +7,12 @@ import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { PNG } from 'pngjs';
 import { watermarkGlbBuffer } from '../glb-watermark.mjs';
 import { createLeveled, exportLeveled, edge, slab, walls, ringArea, mulberry32, GLASS, GLOW } from '../leveled-kit.mjs';
+import { roofSurface, roofCollisions } from './roofs.mjs';
 import { minAreaRect, polygonArea } from '../../../src/footprint-metrics.js';
 
 export * from '../leveled-kit.mjs';
-export { curtain, fin, panels, parapet, plant, bands, steps, rect } from '../changwon/modern.mjs';
+export { parapet, plant, roofSurface } from './roofs.mjs';
+export { curtain, fin, panels, bands, steps, rect } from '../changwon/modern.mjs';
 
 const round = v => +v.toFixed(2), O = JSON.parse(fs.readFileSync('public/chunks/manifest.json')).origin;
 export const toLatLon = (x, z) => [+(O.lat - z / O.kz).toFixed(7), +(O.lon + x / O.kx).toFixed(7)];
@@ -135,15 +137,23 @@ export function district(dir, { gradeFrom = Infinity } = {}) {
       /**
        * A solid the player bumps into, also drawn as one box from far away. World ring, metres above sea level.
        * Collision outlines must be convex: split L and U plans. `low` opens the space below (bridges, piloti).
+       * Use roof when a stepped roof lands below the height of the far box.
        * finish: how the far box is lit at night, 2 glass offices, 10 blank wall, 0 none.
        */
-      mass(ring, low, top, hex, { box = true, wall = 2, open = false } = {}) {
+      mass(ring, low, top, hex, { box = true, wall = 2, open = false, roof = top } = {}) {
         const P = area.ring(ring), s = Math.sign(ringArea(P));
         P.forEach((p, i) => { const q = P[(i + 1) % P.length], r = P[(i + 2) % P.length]; if (((q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0])) * s < -.5) throw Error(`${id}: collision outline is not convex near ${ring[(i + 1) % P.length]}`); });
-        coll.push({ pts: P.map(p => p.map(round)), h: round(up(top)), ...(open ? { low: round(up(low)) } : {}) });
+        coll.push({ pts: P.map(p => p.map(round)), h: round(up(roof)), ...(open ? { low: round(up(low)) } : {}) });
         if (!box) return;
         const flat = P.flat(), m = minAreaRect(flat), k = Math.sqrt(polygonArea(flat) / (m.w * m.d));
         far.push(['b', round(m.cx), round(up(low)), round(m.cz), round(m.w * k), round(top - low), round(m.d * k), round(-m.yaw), hex]); finish.push(wall);
+      },
+      /** Raised parts of a roof, in world metres. Keep the floors below open. */
+      cap(ring, low, top) { roofSurface(L.b, area.ring(ring), up(low), up(top)); },
+      /** A raised edge along a wall. Keep the same gaps as the drawing. */
+      lip(e, low, top, back, front) {
+        const p = (s, o) => { const [x, , z] = e.p(s, 0, o); return [x, z]; };
+        roofSurface(L.b, [p(0, back), p(e.len, back), p(e.len, front), p(0, front)], up(low), up(top));
       },
       /** A level the player walks on without a jump: world ring, metres above sea level. deck() calls it. */
       floor(ring, y) { plat.push({ pts: area.ring(ring).map(p => p.map(round)), h: round(up(y)) }); },
@@ -168,10 +178,11 @@ export function district(dir, { gradeFrom = Infinity } = {}) {
     const stats = await exportLeveled(area.L, area.id);
     stats.drawCalls = await joinLights(area.id); stats.bytes = fs.statSync(`public/models/heroes/${area.id}.glb`).size;
     if (stats.full > 20000 || stats.standard > 12000) console.warn(`${area.id}: ${stats.standard} standard and ${stats.full} detailed triangles, one pull request may add 20000 and this folder aims at 12000 standard`);
-    const reach = Math.max(...area.coll.flatMap(c => c.pts.map(p => Math.hypot(...p))));
+    const coll = roofCollisions(area, near);
+    const reach = Math.max(...coll.flatMap(c => c.pts.map(p => Math.hypot(...p))));
     const record = {
       id: area.id, name, title, origin: [area.X, area.Z], y: round(area.Y), h: round(stats.max[1]), r: Math.ceil(reach + 4), stats, notes, buildings, trees,
-      coll: area.coll, far: area.far, finish: area.finish, plat: area.plat,
+      coll, far: area.far, finish: area.finish, plat: area.plat,
     };
     fs.writeFileSync(local(`out/${area.id}.json`), JSON.stringify(record) + '\n');
     fs.writeFileSync(`contributions/assets/${area.id}.json`, JSON.stringify({

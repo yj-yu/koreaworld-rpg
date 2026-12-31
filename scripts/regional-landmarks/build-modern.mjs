@@ -2,6 +2,7 @@
 // node scripts/regional-landmarks/build-modern.mjs [daejeon-expo-tower ...]
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { dropHidden } from '../lib/drop-hidden.mjs';
 import { markHeritageGlb } from '../lib/heritage-watermark.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -25,9 +26,12 @@ for (const id of selected.length ? selected : sites) {
 
   // Share vertices only across identical normals and colours. Keep the standard
   // quantized glTF path so the contribution preview can load the same file.
+  // Keep the projecting lips, stair rails and original quantization grid.
+  const yeosu = id === 'yeosu-sky-tower';
+  if (yeosu) await dropHidden(file, { indoors: 8, rims: true });
   const doc = await io.read(file);
   await doc.transform(weld(), quantize({
-    quantizePosition: 16, quantizeNormal: 8, quantizeColor: 8,
+    quantizePosition: yeosu ? 15 : 16, quantizeNormal: 8, quantizeColor: 8,
   }));
   const packed = await io.writeBinary(doc);
   const stats = inspectGlb(packed);

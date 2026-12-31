@@ -173,7 +173,8 @@ tones.forEach(([colour, from], i) => {
   const tiles = new Map([[key, tile]]), mask = new Uint32Array(8), scene = new THREE.Scene();
   const wall = new THREE.MeshStandardMaterial(), camera = new THREE.PerspectiveCamera();
   camera.position.set(x, 2, z);
-  globalThis.__game = { camera, streamer: { relief: { tiles, wall, mask, at: new THREE.Vector2() } } };
+  let drawn = false;
+  globalThis.__game = { camera, streamer: { relief: { tiles, wall, mask, at: new THREE.Vector2() } }, zeroHitch: { drawnOnce: () => drawn } };
   globalThis.cancelAnimationFrame = () => {};
   const relief = createFacadeRelief({ THREE }, scene);
   const count = () => scene.children.reduce((n, m) => n + (m.visible ? m.geometry.instanceCount : 0), 0);
@@ -181,6 +182,13 @@ tones.forEach(([colour, from], i) => {
     tile.waiting = false;
     relief.tick(1000); // index the faces
     relief.tick(1000); // fill the cells
+    if (!drawn) { // Three announces a draw that zero-hitch.js then leaves out, as the shader is still being built
+      for (const m of scene.children) if (m.visible) m.onBeforeRender();
+      relief.tick(1000);
+      assert.ok(!mask.some(Boolean), 'no opening in the wall while its parts are missing');
+      assert.ok(scene.children.every(m => m.material.userData.extra === true), 'the loading screen does not wait for the parts');
+      drawn = true;
+    }
     for (const m of scene.children) if (m.visible) m.onBeforeRender();
     relief.tick(1000); // allow the cut only after drawing the panes
     assert.ok(mask.some(Boolean));

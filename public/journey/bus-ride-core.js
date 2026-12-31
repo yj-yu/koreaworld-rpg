@@ -24,6 +24,17 @@ export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.tes
 // A route can visit A, B, then a different platform named A. Check every
 // intervening mapped call against the announcement so a missing road or a
 // stale distance cannot shift the exit to a different visit.
+// On a village loop, the road can also be traversed without a call.
+// Older ride snapshots only carry a set of stopping edges.
+function callsHere(calls, edge, index) {
+  if (!calls) return true;
+  if (!calls.get) return calls.has(edge);
+  let call = calls.get(edge);
+  if (!Number.isInteger(call?.k)) return calls.has(edge);
+  while (call && call.k < index) call = call.nextVisit;
+  return call?.k === index;
+}
+
 function announcedRepeat(r, out, edge, index, distance) {
   if (!r.ahead || !r.calls?.get || r.coach || edge.dead) return false;
   const now = r.ahead[out.length];
@@ -52,19 +63,33 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
   if (!Array.isArray(S) || !S.length || !r.e) return [];
   let i = S[r.i] === r.e ? r.i : S.indexOf(r.e);
   if (i < 0) return [];
-  const out = [], seen = new Set(), names = new Set(), s0 = Number(r.s) || 0;
+  const out = [], s0 = Number(r.s) || 0;
+  // The assisted-exit list already holds both keys for its three stops.
+  // Only skipped platforms need separate tracking on that path.
+  const compact = withRoute && n <= NEXT_N;
+  const names = compact ? null : new Set();
+  let seen = compact ? null : new Set();
   let acc = -s0;
   for (let k = 0; k <= S.length && out.length < n; k++) {
     const e = S[i];
     // 지금 가장자리의 정류장은 아직 앞에 있을 때만(2 m 넘게 남음)
-    if (e && e.stopS >= 0 && e.sn && (!r.calls || r.calls.has(e)) && !(k === 0 && e.stopS <= s0 + 2) && !seen.has(e)) {
-      seen.add(e);
-      const name = r.calls ? e.sn : stopName(e.sn); // 실제 노선은 공식 정류장 이름 그대로
-      const d = Math.max(0, Math.round(acc + e.stopS));
-      if (!names.has(name) || (withRoute && announcedRepeat(r, out, e, i, d))) {
-        names.add(name);
-        // Keep the exact kerb for assisted exits even if streaming rebuilds the route.
-        out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn } : { name, d });
+    if (e && e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2) &&
+        !seen?.has(e) && callsHere(r.calls, e, i)) {
+      const name = r.calls ? e.sn : stopName(e.sn);
+      let repeated = names?.has(name), visited = false;
+      if (compact) {
+        for (let j = 0; j < out.length; j++) {
+          if (out[j].edge === e) { visited = true; break; }
+          if (out[j].name === name) repeated = true;
+        }
+      }
+      if (!visited) {
+        const d = Math.max(0, Math.round(acc + e.stopS));
+        if (!repeated || (withRoute && announcedRepeat(r, out, e, i, d))) {
+          names?.add(name);
+          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn } : { name, d });
+        } else if (!seen) seen = new Set();
+        seen?.add(e);
       }
     }
     acc += e?.L || 0;
@@ -122,7 +147,7 @@ export function dropState(stop, r, trip, ahead) {
   if (!bus?.active || bus.spawnN !== trip.spawn || bus.off || bus.respawn ||
       !r?.seq || r.e?.dead || stop.edge.stopS !== stop.at || stop.edge.sn !== stop.raw ||
       bus.edge !== r.e) return 'lost';
-  if (sameKerb(stop,r.e)) {
+  if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || callsHere(r.calls, r.e, r.i))) {
     if (r.s > stop.at + 2) return 'lost';
     if (Math.abs(stop.at - r.s) <= 2) {
       if (bus.doorAt != null && bus.motion[2] > 0 && Math.abs(bus.motion[1]) < .3) return 'open';

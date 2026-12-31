@@ -2,6 +2,8 @@
 // 경북에서 정류장 순서나 회차가 공개되지 않은 시군: 공식 파일의 기점, 종점, 경유지를 길로 이어 정류장을 채운 추정 (data/bus/README.md)
 // 먼저: node scripts/bus/get.mjs 15129754 15069094.  사용: node scripts/bus/cities/gyeongbuk-counties.mjs [slug ...]
 // hand: 공식 파일에 노선 번호만 있거나 아무것도 없는 곳. 군청 소재지 터미널과 읍면 소재지를 잇는 노선을 추정해 넣는다.
+import { uljinToHosan } from './uljin-hosan.mjs';
+import { registeredPlatforms } from './gyeongbuk-platforms.mjs';
 import { key, nationalStops, officialRoutes, readRaw, writeCity } from '../lib.mjs';
 import { STOPS, dist, hm, hours, portal, viaFiller } from './gyeongbuk-lib.mjs';
 
@@ -23,7 +25,8 @@ const C = {
   cheongsong: { city: '청송군', box: [36.15, 36.65, 128.8, 129.25], hand: [['주왕산', '청송버스터미널', '주왕산버스터미널'], ['진보', '청송버스터미널', '파천면사무소', '진보시외버스터미널'], ['부남', '청송버스터미널', '부남터미널', '도평터미널'], ['안덕', '청송버스터미널', '안덕터미널', '화목터미널']] },
   yeongdeok: { city: '영덕군', box: [36.2, 36.75, 129.0, 129.55], hand: [['강구', '영덕터미널', '강구터미널', '장사정류소'], ['영해', '영덕터미널', '축산면사무소', '영해터미널'], ['지품', '영덕터미널', '신안리(지품면사무소)', '진보시외버스터미널'], ['달산', '영덕터미널', '대지1리(달산면사무소)'], ['창수', '영해터미널', '신기1리(창수초등학교)'], ['후포', '영해터미널', '병곡', '금곡정류소']] },
 };
-const tm = readRaw('15129754'), src = {
+let tm;
+const src = {
   off: { ...portal(15105964, '한국교통안전공단_버스노선정보', '2026-07-21', '번호, 기점, 종점. 사이의 정류장은 길을 따라 추정') },
   time: portal(15150451, '한국교통안전공단_버스노선 및 시간표정보', '2026-07-22', '첫차, 막차, 하루 횟수(있는 노선만)'),
   tm: portal(15129754, '국토교통부_대중교통 노선현황', '2026-07-03', '번호, 기점, 종점, 이름에 적힌 경유지. 사이의 정류장은 길을 따라 추정'),
@@ -33,14 +36,14 @@ const only = process.argv.slice(2);
 for (const [slug, c] of Object.entries(C)) {
   if (only.length && !only.includes(slug)) continue;
   const F = viaFiller(c.box, c.city, { alias: { 북부: '북부정류장', ...c.alias }, max: 40e3, gap: 14e3 }), W = new Map(), used = new Set();
-  const want = (no, via, day, tag, n) => { via = via.map(v => String(v).trim()).filter((v, i, a) => v && v !== a[i - 1]); const k = no + '|' + via.join('>'); if (!W.has(k)) W.set(k, { no, via, days: [], tag, n }); W.get(k).days.push(day); };
+  const want = (no, via, day, tag, n, record) => { via = via.map(v => String(v).trim()).filter((v, i, a) => v && v !== a[i - 1]); const k = no + '|' + via.join('>'); if (!W.has(k)) W.set(k, { no, via, days: [], tag, n, record }); W.get(k).days.push(day); };
   const byId = new Map(nationalStops().map(s => [s.id, s]));
   if (!c.tm && !c.chilgok) for (const r of officialRoutes().filter(r => r.city.endsWith(c.city))) {
     const day = r.wd || r.sat || r.sun ? r : null;
-    if (key(r.from) !== key(r.to)) { want(c.named ? /\(([\d]+)/.exec(r.no)?.[1] || r.no.replace(/\(.*/, '') : r.no, [r.from, r.to], day, 'off'); used.add('off'); if (day) used.add('time'); }
+    if (key(r.from) !== key(r.to)) { want(c.named ? /\(([\d]+)/.exec(r.no)?.[1] || r.no.replace(/\(.*/, '') : r.no, [r.from, r.to], day, 'off', undefined, r); used.add('off'); if (day) used.add('time'); }
     else if (c.named && /^([^-(]+)-([^-(]+)\((\d+)/.test(r.no)) { const m = /^([^-(]+)-([^-(]+)\((\d+)/.exec(r.no); want(m[3], [r.from, m[1], r.to], day, 'off'); }
   }
-  if (c.tm) for (const r of tm.filter(r => c.tm.test(r['교통수단 상세구분명']))) {
+  if (c.tm) for (const r of (tm ??= readRaw('15129754')).filter(r => c.tm.test(r['교통수단 상세구분명']))) {
     const n = r['노선명'], p = /\(([^)]*-[^)]*)\)/.exec(n), via = p ? p[1].split('-') : /^[가-힣(). ,]+$/.test(n) ? n.replace(/[()]/g, '.').split(/[. ,]+/) : [];
     const no = r['노선번호'] === '정보없음' || r['노선번호'] === '0' ? via[0] || n : r['노선번호']; if (!via.length && key(r['기점 정류장 명']) === key(r['종점 정류장 명'])) continue;
     want(no, [r['기점 정류장 명'], ...via.filter(v => key(v) !== key(r['기점 정류장 명']) && key(v) !== key(r['종점 정류장 명'])), r['종점 정류장 명']], null, 'tm', +r['경유정류장수']); used.add('tm');
@@ -51,7 +54,8 @@ for (const [slug, c] of Object.entries(C)) {
   for (const [no, ...v] of c.hand || []) want(no, [...v, ...v.slice(0, -1).reverse()], null, 'hand');
   const routes = [], n = {}, per = {}, rate = []; for (const w of W.values()) per[w.no] = (per[w.no] || 0) + 1;
   for (const w of W.values()) {
-    const S = F.fit(w.via, w.n); if (!S || S.length < 3 && w.tag === 'hand') continue;
+    const S = registeredPlatforms(c.city, w, F.fit(w.via, w.n), byId, F.between);
+    if (!S || S.length < 3 && w.tag === 'hand') continue;
     if (w.n) rate.push(S.length / w.n);
     const far = S.reduce((b, s, i) => dist(s, S[0]) > dist(S[b], S[0]) ? i : b, 0); if (w.tag === 'hand' && dist(S[far], S[0]) < 900) continue; n[w.no] = (n[w.no] || 0) + 1; const k = n[w.no] - 1, est = ['stops'], o = {};
     const D = w.days.filter(Boolean);
@@ -62,6 +66,10 @@ for (const [slug, c] of Object.entries(C)) {
       o.wd = [f(h[0]), f(h[1]), c2]; est.push('runs', 'hours');
     }
     routes.push({ id: w.no.replace(/\s/g, '') + '-' + n[w.no], no: w.no, kind: slug === 'andong' && /^1\d\d$/.test(w.no) ? 'city' : 'rural', from: S[0].name, to: S.at(-1).name, ...(w.tag === 'hand' && { turn: far }), stops: S, ...o, est });
+    if (slug === 'uljin' && w.record?.id === '372000149') {
+      routes[routes.length - 1] = uljinToHosan(routes.at(-1), w, byId);
+      used.add('time');
+    }
   }
   writeCity('gyeongbuk', slug, { city: '경북 ' + c.city, sources: [...[...used].map(k => src[k]), STOPS], routes });
   if (rate.length) { rate.sort((a, b) => a - b); console.log('추정한 정류장 수 / 공개된 수: 가운데', rate[rate.length >> 1].toFixed(2), '10~90 %', rate[Math.floor(rate.length * .1)].toFixed(2), rate[Math.floor(rate.length * .9)].toFixed(2)); }

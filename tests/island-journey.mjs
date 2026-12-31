@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { routes } from '../public/journey/regional-pass/ferry.js';
 import { piers } from '../public/journey/islands/piers.js';
@@ -8,6 +9,25 @@ import {
   KEY, activity, completed, openBook, readBook, rescue,
 } from '../public/journey/islands/log.js';
 import { liveBoard } from '../public/journey/islands/view.js';
+import { localPier } from '../public/journey/islands/return-window.js';
+
+// Connected dry samples from the game's 40 m WorldCover grid. Check
+// departure as well as rescue: both Maemuldo islands exit at Tongyeong.
+for (const [x, z, island, exit] of [
+  [140040, 325120, 'dang', 'tong'],
+  [138520, 325920, 'somae', 'tong'],
+  [-62880, 493720, 'mara', 'mokpo'],
+  [29600, 390560, 'dongdo', 'yeosu'],
+  [27360, 391880, 'seodo', 'nok'],
+  [72400, 341200, 'ando', 'singi'],
+  [-136520, 318640, 'heuksan', 'songgong'],
+  [112760, 306000, 'saryang', 'gaochi'],
+  [57200, 330280, 'hahwa', 'nangdo'],
+]) {
+  const point = { lat: 37.5665 - z / 110950, lon: 126.978 + x / 88237.38064104556 };
+  assert.equal(localPier(point)?.id, island, island);
+  assert.equal(rescue({}, point), exit, island);
+}
 
 // Check the municipal calls independently of the ship register. The game
 // uses dry road meeting points, not necessarily the actual dock coordinates.
@@ -45,6 +65,54 @@ const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v)
 const at = Date.UTC(2026, 0, 1);
 const env = (p, mode = 'foot') => ({ at, position: piers[p], mode });
 const open = (a = 'me') => openBook(a, storage);
+
+// The optional routes use the same four municipal checkpoint groups as
+// the regional pass. Only landings with a verified road anchor are served.
+const additions = [
+  ['dunbyeong', 'baegya yeoseok mojeon dunbyeong'],
+  ['dokjeong', 'gunnae dsongdo wolho dokjeong'],
+  ['hoenggan', 'daedura nabal woljeon hoenggan'],
+  ['gwangdo', 'sogeomun - gwangdo'],
+];
+const ports = JSON.parse(readFileSync(new URL('../public/data/regional-pass/port-yeosu.json', import.meta.url)));
+for (const [key, chain] of additions) {
+  const stops = ports.rows.find(row => row[0] === key)[3];
+  const ids = chain.split(' ');
+  assert.equal(ids.length, stops.length);
+  let prev = key === 'gwangdo' ? 'sonjuk' : null;
+  for (const [index, id] of ids.entries()) {
+    if (id === '-') continue;
+    const [ko,,lat,lon] = stops[index];
+    const p = piers[id];
+    assert.equal(p.name, ko);
+    assert.ok(distance(p, {lat, lon}) < 180, id);
+    assert.equal(nearest({lat, lon}).id, id);
+    if (p.island) {
+      const exit = rescue({}, p);
+      assert.ok(exit && !piers[exit].island);
+      const out = itineraries(exit, 390, {target:id})[0];
+      const back = itineraries(id, out.end + 30, {target:exit})[0];
+      assert.ok(back.end < 1440, id);
+    }
+    if (prev) for (const [from,to] of [[prev,id],[id,prev]]) {
+      const line = leg(from,to);
+      assert.equal(line.vessel, 'unknown');
+      const actor = 'mail-' + from + '-' + to;
+      const event = {pier:from, to};
+      assert.ok(open(actor).apply({...event, type:'collect'}, env(from)).state);
+      assert.ok(open(actor).apply({...event, type:'board'}, env(from)).state.trip);
+      assert.equal(open(actor).apply({type:'land'}, env(to)).stamp, piers[to].island ? to : null);
+      assert.ok(open(actor).apply({type:'deliver'}, env(to)).state);
+      assert.ok(completed(open(actor).current(),from,to));
+      assert.equal(open(actor).apply({type:'deliver'}, env(to)).error, 'parcel');
+    }
+    prev = id;
+  }
+}
+for (const [from,to] of [['gaedo','yeoseok'], ['dokjeong','woljeon']]) {
+  assert.ok(leg(from,to).land && leg(to,from).land);
+  assert.ok(!sailings.some(line=>line.id===leg(from,to).id));
+}
 
 assert.equal(nearest(null), null);
 assert.equal(nearest({ lat: NaN, lon: NaN }), null);

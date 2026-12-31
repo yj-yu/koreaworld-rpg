@@ -6,7 +6,7 @@ const SCATTERING = /* glsl */ `
   float t = clamp(1. - vSunDirection.y, 0., 1.);
   vec3 Lin = air * sqrt(air) * mix(vec3(1.), sqrt(source * Fex), t*t*t*t*t);`;
 
-// 첫 두 층은 같은 격자점에서 밀도의 기울기도 구한다. 조명용 추가 샘플 없이
+// 네 층 모두 같은 격자점에서 밀도의 기울기도 구한다. 조명용 추가 샘플 없이
 // 구름의 위쪽과 해를 향한 비탈을 구분한다.
 const NOISE = /* glsl */ `
   float noise(vec2 p, out vec2 slope) {
@@ -31,6 +31,7 @@ const CLOUDS = /* glsl */ `
   // The sky stays blue until the sun is nearly down. The last light (blue-hour.mjs) takes over
   // below 7 degrees, so a palette that is grey by then left a dull hour before every sunset.
   float day = smoothstep(.02, .14, vSunDirection.y);
+  vec3 cloudAir = vec3(0.);
   if (lit > 0.) {
     vec3 scatter = texColor - sundiscColor;
     float low = 1. / (1. + 5.5 * h);
@@ -42,7 +43,9 @@ const CLOUDS = /* glsl */ `
     vec3 dusk = mix(vec3(.065,.133,.235), vec3(.305,.313,.33), low)
       + vec3(2.07,.377,-.225) * low*low * warm;
     float halo = .0082 / (1.00065 - forwardLobe);
-    vec3 sky = mix(dusk,blue,day) + halo * mix(vec3(1.,.416,.054), vec3(1.), day);
+    vec3 clearSky = mix(dusk,blue,day);
+    cloudAir = mix(clearSky, haze, .34 + .42 * uOvc);
+    vec3 sky = clearSky + halo * mix(vec3(1.,.416,.054), vec3(1.), day);
     texColor = mix(sky,haze,uOvc*uOvc) + sundiscColor;
   }
   if (h > .016 && cloudCoverage > 0.) {
@@ -57,6 +60,7 @@ const CLOUDS = /* glsl */ `
     for (int i = 0; i < 4; i++) {
       // 지평선에서 잔무늬의 비중을 먼저 0으로 낮춘 뒤 해당 노이즈 계산을 생략한다.
       if (i >= 2) {
+        if (uLowCloud) break;
         float cutoff = i == 2 ? .047 : .165;
         if (h <= cutoff) break;
         weight *= smoothstep(cutoff, cutoff * 1.6, h);
@@ -64,8 +68,12 @@ const CLOUDS = /* glsl */ `
       vec2 grad;
       float layer = noise(p, grad);
       if (i == 0) { base = layer; slope = grad; }
-      // 회전한 두 번째 층의 기울기를 원래 좌표계로 되돌린다.
-      if (i == 1) slope += .65 * (grad * spin);
+      // Rotate the slopes of the smaller billows back to sky space. The
+      // last two matrices are the square and cube of spin. The weights
+      // already fade out the finest two layers at the horizon.
+      if (i == 1) slope += .69 * (grad * spin);
+      if (i == 2) slope += 1.05 * weight * (grad * mat2(.28,.96,-.96,.28));
+      if (i == 3) slope += 1.19 * weight * (grad * mat2(-.352,.936,-.936,-.352));
       field += layer * weight;
       weight *= .495;
       p = spin * p * freq + (evolve + layer * .32);
@@ -78,7 +86,10 @@ const CLOUDS = /* glsl */ `
       float opacity = smoothstep(-.083, .074, depth * cloudDensity * 2.5) * fade;
       float rim = 1. - smoothstep(-.04, .16, depth);
       float side = dot(slope, direction.xz * (.62 + .6 * vSunDirection.y) - .68 * vSunDirection.xz);
-      float light = smoothstep(-.67, .77, .59 * side + .104 - .97 * depth - .22 * base);
+      // Round off the highlights on steep edges. The low, thick cloud
+      // base catches cooler sky light, the thin sunward rim more sunlight.
+      side *= inversesqrt(1. + .37 * dot(slope,slope));
+      float light = smoothstep(-.72,.84, .73 * side + .12 - 1.09 * depth - .21 * base);
       // Clouds: white at 15 degrees, cream at 7, full colour from 2.
       vec3 tint = mix(vec3(1.83,.97,.49), vec3(1.,1.,1.04), smoothstep(.04, .24, vSunDirection.y)) * (.72 + .28 * Fex);
       vec3 ambient = mix(vec3(.095,.108,.145), vec3(.20,.31,.53), day) * (1.1 - .46 * base);
@@ -93,7 +104,11 @@ const CLOUDS = /* glsl */ `
       // 역광에서도 두꺼운 구름은 남기고 얇은 가장자리로 빛이 스며들게 한다.
       opacity *= 1. - (1. - veil) * smoothstep(.974, 1., forwardLobe) * (.28 + .56 * rim);
       cover = opacity;
-      texColor = mix(texColor, ambient + tint * glow, opacity * (.96 - .24 * uOvc));
+      // Distant banks lose contrast in the air in front of them. Keep
+      // the sun disc out of the haze contribution.
+      float airPath = (1. - smoothstep(.04,.38,h)) * (.43 - .18 * uOvc);
+      vec3 cloudLight = mix(ambient + tint * glow, cloudAir, airPath);
+      texColor = mix(texColor, cloudLight, opacity * (.96 - .24 * uOvc));
     } else {
       float amount = cover = smoothstep(-.13,.08, depth) * fade;
       texColor *= 1. - .82 * amount;
@@ -107,7 +122,7 @@ export function cloudSky(fragment) {
   const layer = /if\s*\(\s*direction\.y\s*>\s*0\.0\s*&&\s*cloudCoverage\b[\s\S]*?}\s*(?=gl_FragColor)/;
   const noise = /vec2\s+gradient\s*\([^)]*\)\s*\{[\s\S]*?(?=const\s+float\s+pi\s*=)/;
   if (!layer.test(fragment) || !noise.test(fragment)) throw new Error('Three Sky cloud layer changed');
-  return 'uniform float uCitySkyglow,uHa,uOvc;uniform float uAirK;uniform vec3 uAir;\n' + fragment
+  return 'uniform float uCitySkyglow,uHa,uOvc;uniform bool uLowCloud;uniform float uAirK;uniform vec3 uAir;\n' + fragment
     .replace(layer, CLOUDS + '\n')
     .replace(noise, NOISE)
     // Three is also patched after GLSL minification, with optional whitespace.
@@ -138,7 +153,7 @@ export function sunCloud(u) {
   const scale = 6040 * u.cloudScale.value / ((h + .2) * (1 - .9 * u.cloudElevation.value));
   let x = dir.x * scale + time * 1000 + 13.43, y = dir.z * scale + time * 1000 + 8.18;
   let field = 0, weight = 1;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0, layers = u.uLowCloud?.value ? 2 : 4; i < layers; i++) {
     if (i >= 2) {
       const cutoff = i === 2 ? .047 : .165;
       weight *= smooth(cutoff, cutoff * 1.6, h);

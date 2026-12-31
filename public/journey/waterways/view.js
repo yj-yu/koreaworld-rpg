@@ -1,3 +1,4 @@
+import { provinceLoader } from '../province-loader.js';
 import { button, element, openDirectory, tr } from '../directory-controls.js';
 import { visitor } from '../../lib/visitor.js';
 import { pageUrl, records, regions } from './catalog.js';
@@ -42,35 +43,32 @@ export function openWaterways() {
   const district = element('div',controls);
   credit(controls);
   const game = element('div',dialog);
-  let current;
-  controller.signal.addEventListener('abort',() => current?.abort(),{ once:true });
+  const load = provinceLoader(controller.signal, fetch, pageUrl);
+  let selection = 0;
 
-  async function change() {
+  function change() {
     if (!active()) return;
-    current?.abort();
-    const request = current = new AbortController();
-    const valid = () => active() && current === request && !request.signal.aborted;
+    const ticket = ++selection;
+    const valid = () => active() && ticket === selection;
     district.replaceChildren();
     const key = province.value;
     if (!key) {
+      load.cancel();
       status.textContent = tr('시도를 선택해 저수지 기록을 살펴보세요.');
       return;
     }
     status.textContent = tr('불러오는 중');
-    try {
-      const response = await fetch(pageUrl(key),{ signal:request.signal });
-      if (!response.ok) throw Error('No page');
-      const data = await response.json();
+    return load(key, data => {
       if (!valid()) return;
       const rows = records(data,key);
       status.textContent = tr('2025년 시설 기록입니다. 현재 저수율이나 출입 가능 여부를 나타내지 않습니다.');
       showDistricts({ district, controls, game, status, dialog, field, valid },rows);
-    } catch {
+    }, () => {
       if (!valid()) return;
       district.replaceChildren();
       status.textContent = tr('저수지 자료를 불러오지 못했습니다.');
       button(district,tr('다시 시도'),() => { if (valid()) change(); });
-    }
+    });
   }
   province.onchange = change;
 }

@@ -30,9 +30,9 @@ export const SEC_MSG = {
 };
 /** (x0, z0) -> (x1, z1)이 문 g를 달리는 방향으로 지났으면 지난 비율 0 ~ 1, 아니면 -1 */
 export function gateAt(g, x0, z0, x1, z1) {
-  const ux = Math.sin(g[2]), uz = Math.cos(g[2]), dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz);
+  const ux = Math.sin(g[2]), uz = Math.cos(g[2]), dx = x1 - x0, dz = z1 - z0;
   const p = (x0 - g[0]) * ux + (z0 - g[1]) * uz, q = (x1 - g[0]) * ux + (z1 - g[1]) * uz;
-  if (!(p < 0 && q >= 0) || q - p < SEC.turn * d) return -1;
+  if (!(p < 0 && q >= 0) || q - p < SEC.turn * Math.hypot(dx, dz)) return -1;
   const f = p / (p - q);
   return Math.abs((x0 + dx * f - g[0]) * uz - (z0 + dz * f - g[1]) * ux) <= SEC.half ? f : -1;
 }
@@ -47,6 +47,7 @@ export function worst(lim, kind, end, start, avg) {
 /** pay: school-cam.js createSchoolCam().pay. ctx.edgesNear, ctx.yAt, ctx.drive, ctx.toast: src/traffic/index.js rwCtx */
 export function createSectionCam(pay, sections = SECTIONS) {
   let acc = 0, t = 0, x0 = NaN, z0 = NaN, run = null, wet = null, asked = false;
+  let driver = null, vehicle = null, vid;
   const seen = new Map(), stats = { in: 0, out: 0, shots: 0, won: 0 }, tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 고가 아래의 길이 아니라(yAt은 그 자리에서 가장 높은 노면) 문과 나란한 고속도로, 도시고속도로 위인가. 분기점 옆은 연결로(c 1)로 적힌 곳이 있다
   const onRoad = (ctx, g, x, z, y) => !(Math.abs(ctx.yAt(null, x, z) - y) > SEC.deck) && (ctx.edgesNear?.(x, z, 40) || []).some(({ dead, c, w, pts: P }) => {
@@ -65,16 +66,30 @@ export function createSectionCam(pay, sections = SECTIONS) {
   return {
     stats, get run() { return run; },
     update(dt, x, z, h, ctx) {
-      t += dt; acc += dt; if (acc < SEC.every) return; const span = acc; acc = 0;
+      t += dt;
+      const G = globalThis.__game, st = G?.st, car = st?.car;
+      // Never measure a gate crossing between two drivers, vehicles or modes.
+      // Check even between samples so a short dismount breaks the speed trace.
+      if (!car || !ctx?.drive?.() || car.ai || !roadVehicle() || SCAM_EXEMPT.has(car.vid)) {
+        driver = vehicle = run = null;
+        return;
+      }
+      if (vehicle !== car || driver !== st || vid !== car.vid) {
+        vehicle = car; driver = st; vid = car.vid;
+        run = null; x0 = x; z0 = z; acc = 0;
+        return;
+      }
+      acc += dt; if (acc < SEC.every) return; const span = acc; acc = 0;
       const ax = x0, az = z0, d = Math.hypot(x - ax, z - az), v = d / span; x0 = x; z0 = z;
-      const G = globalThis.__game, car = G?.st?.car;
-      if (!ctx?.drive?.() || !roadVehicle() || SCAM_EXEMPT.has(car?.vid) || car?.ai || v > 120 /* 순간이동 */) { run = null; return; }
-      if (run && (run.vid !== car?.vid || t - run.t > SEC.ttl)) run = null;
+      if (v > 120) { run = null; return; } // 순간이동
+      if (run && t - run.t > SEC.ttl) run = null;
       if (!(d >= .3)) return;
       for (const S of sections) {
         if (S.wx && !asked && Math.hypot(x - S.a[0], z - S.a[1]) < 3000) { asked = true; import('./regional.js').then(m => { wet = m.wetSpeed; }, () => { asked = false; }); }
-        for (const end of [false, true]) {
-          const g = end ? S.b : S.a, f = gateAt(g, ax, az, x, z);
+        for (let end = 0; end < 2; end++) {
+          const g = end ? S.b : S.a;
+          if (Math.abs(x - g[0]) > SEC.half + d || Math.abs(z - g[1]) > SEC.half + d) continue;
+          const f = gateAt(g, ax, az, x, z);
           if (f < 0 || !onRoad(ctx, g, x, z, car?.pos?.y)) continue;
           const now = t - span * (1 - f), kmh = v * 3.6, l = limit(S);
           if (!end) { run = { S, t: now, kmh, l, vid: car?.vid }; stats.in++; ctx.toast?.(say(SEC_MSG.in, S, l)); continue; }

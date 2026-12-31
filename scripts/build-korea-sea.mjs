@@ -1,7 +1,7 @@
 // Derive an optional saltwater mask from the 40 m ESA WorldCover grid.
 // node scripts/build-korea-sea.mjs --write | --check
-// This is a connectivity estimate. It only helps the offline fallback when
-// detailed coastlines and terrain heights are missing near an open coast.
+// A connectivity estimate for the near and distant sea maps and the
+// offline terrain fallback. Preserve every original land cover byte.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -91,14 +91,83 @@ for(const t of tiles)for(let j=0;j<S;j++) {
 }
 assert.equal(mask[innerHarbour],3,'inner harbour must remain coastal water');
 
+// A 2 km overview pixel can cut a small inlet in half, even at right
+// angles across one basin (Busan North Port). Finish a short, open bay
+// along connected 40 m water. Do not shift the cutoff up an entire river.
+// The thresholds estimate coast shape, not a survey of water salinity.
+// 2 = unexamined water, 3 = sea, 4 = candidate, 5 = measured, inland, 6 = bay surface.
+const faces=[-1,1,-width,width];
+function touches(p) {
+  return mask[p-1]===3||mask[p+1]===3||mask[p-width]===3||mask[p+width]===3;
+}
+function inlet(start) {
+  // First collect the whole remainder, without crossing dry ground,
+  // missing cells or a diagonal. Reuse the original flood queue.
+  let n=1;
+  queue[0]=start;
+  mask[start]=4;
+  for(let i=0;i<n;i++)for(const side of faces) {
+    const p=queue[i]+side;
+    if(mask[p]===2){mask[p]=4;queue[n++]=p;}
+  }
+  // Count a continuous opening on one side, not scattered holes in
+  // separate piers. Compact the cells at the mouth to the head.
+  let mouth=0,end=0;
+  for(let i=0;i<n;i++) {
+    const p=queue[i];
+    if(!touches(p))continue;
+    queue[end++]=p;
+    for(const side of faces)if(mask[p+side]===3) {
+      const along=Math.abs(side)===1?width:1;
+      if(mask[p-along]===4&&mask[p-along+side]===3)continue;
+      let run=1;
+      while(mask[p+run*along]===4&&mask[p+run*along+side]===3)run++;
+      mouth=max(mouth,run);
+    }
+  }
+  // Require at least one broad opening. From the nearest sea contact
+  // every cell must be within two mouth widths by water and within
+  // one overview cell, or the whole fragment stays put.
+  if(mouth<4)return;
+  for(let i=0;i<end;i++)mask[queue[i]]=5;
+  const limit=min(2*mouth,floor(ov.cell/step));
+  for(let i=0,d=1;i<end;d++) {
+    if(d>limit)return;
+    const front=end;
+    for(;i<front;i++)for(const side of faces) {
+      const p=queue[i]+side;
+      if(mask[p]===4){mask[p]=5;queue[end++]=p;}
+    }
+  }
+  assert.equal(end,n);
+  for(let i=0;i<end;i++)mask[queue[i]]=6;
+  inlets++;
+  restored+=end;
+}
+let inlets=0,restored=0;
+for(const t of tiles)for(let j=0;j<S;j++) {
+  const off=t.anchor+j*width;
+  for(let p=off;p<off+S;p++)if(mask[p]===2&&touches(p))inlet(p);
+}
+
 let changed=0,delta=0,files=0,marine=0;
-const inland=new Map();
+// Keep the terrain bitmap untouched. It also sets elevations when vector
+// tiles are unavailable. A handful of coastal files need extra shading
+// over existing water only. Encode each patch as (skip, length) runs.
+const inland=new Map(),bays={};
 for(const {name,anchor,gx,gz} of tiles) {
   const bits=Buffer.alloc(tail);
-  let count=0,sea=false;
+  let count=0,sea=false,end=0;
+  const runs=[];
   for(let j=0;j<S;j++) {
     const p=anchor+j*width;
     for(let i=0;i<S;i++) {
+      if(mask[p+i]===6) {
+        const k=j*S+i;
+        if(!runs.length||k!==end)runs.push(k-end,1);
+        else runs[runs.length-1]++;
+        end=k+1;
+      }
       // Only water (class 13) consumes bits. Repeat the last bit on dry
       // cells for longer deflate runs without touching any cover bytes.
       if(mask[p+i]) {
@@ -111,12 +180,14 @@ for(const {name,anchor,gx,gz} of tiles) {
     }
   }
   if(count){files++;marine+=count;}
+  if(runs.length)bays[gx+'_'+gz]=runs;
   const old=read(name),raw=zlib.inflateRawSync(old);
   // Mirror readLand, including no-data cells carrying a repeated sea bit.
   // A missing quadrant must never be interpreted as dry.
   let dry=15;
-  if(count)for(let k=0;k<S*S&&dry;k++) {
-    if((raw[8+k]===13||raw[8+k]===255)&&(bits[k>>3]&(1<<(k&7)))) {
+  if(count||runs.length)for(let k=0;k<S*S&&dry;k++) {
+    if((raw[8+k]===13||raw[8+k]===255)&&(bits[k>>3]&(1<<(k&7))) ||
+      runs.length&&mask[anchor+floor(k/S)*width+k%S]===6) {
       const quadrant=(k>=S*S/2?2:0)+(k%S>=S/2?1:0);
       dry&=~(1<<quadrant);
     }
@@ -133,7 +204,7 @@ for(const {name,anchor,gx,gz} of tiles) {
   delta+=packed.length-old.length;
   if(write)fs.writeFileSync(new URL(name,dir),packed);
 }
-console.log({tiles:tiles.length,water,components,marine,files,changed,delta});
+console.log({tiles:tiles.length,water,components,marine,files,inlets,restored,changed,delta});
 if(!write&&changed)throw Error('Rebuild the sea masks with --write');
 
 // Keep the small negative index in the existing sea module. Inland players
@@ -147,8 +218,12 @@ for(const gz of [...inland.keys()].sort((a,b)=>a-b)) {
 const module=new URL('../nature/sea.js',dir),source=fs.readFileSync(module,'utf8');
 const marker=/^const INLAND = \{[^\r\n]*\};/m;
 assert.match(source,marker);
-const updated=source.replace(marker,'const INLAND = '+JSON.stringify(rows)+';');
+const extra=/^const INLETS = \{[^\r\n]*\};/m;
+assert.match(source,extra);
+assert.equal(Object.values(bays).flat().reduce((n,v,i)=>n+(i%2?v:0),0),restored);
+const updated=source.replace(marker,'const INLAND = '+JSON.stringify(rows)+';')
+  .replace(extra,'const INLETS = '+JSON.stringify(bays)+';');
 if(source!==updated) {
-  if(!write)throw Error('Rebuild the inland quadrants with --write');
+  if(!write)throw Error('Rebuild the inland quadrants and bay surface index with --write');
   fs.writeFileSync(module,updated);
 }

@@ -954,6 +954,54 @@
     <div id="ld-src">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0), 건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
   </div>
   <script data-minify>
+    // 1.6.8 predates the desktop updater. The app supplies both the bridge and the UA.
+    (() => {
+      const app = window.koopDesktop;
+      const ua = /KOOPApp\/1\.6\.8 \(desktop; (win32|darwin)\)/.exec(navigator.userAgent);
+      const platform = app?.platform || ua?.[1];
+      if ((app?.version || (ua && '1.6.8')) !== '1.6.8' || !['win32', 'darwin'].includes(platform)) return;
+      const key = 'koop.desktop.1.6.13.until';
+      try { if (+localStorage.getItem(key) > Date.now()) return; } catch {}
+      const win = platform === 'win32';
+      const dialog = document.createElement('dialog');
+      dialog.id = 'ld-update';
+      dialog.setAttribute('aria-labelledby', 'ld-update-title');
+      dialog.setAttribute('aria-describedby', 'ld-update-info');
+      dialog.innerHTML = `
+        <style>
+          #ld-update { margin:auto; width:min(390px, 85vw); box-sizing:border-box; padding:24px; border:1px solid #ffffff30; border-radius:18px; background:#121a26; color:#f4f1ea; font:14px/1.6 var(--task-font,system-ui); word-break:keep-all }
+          #ld-update::backdrop { background:#030710ad }
+          #ld-update h2 { margin:0; font-size:var(--panel-title,20px) }
+          #ld-update p { margin:10px 0 20px; color:#c8d2df }
+          #ld-update form { display:flex; gap:8px; flex-wrap:wrap; margin:0 }
+          #ld-update :is(button,a) { display:grid; place-items:center; flex:auto; min-height:var(--primary-size,40px); padding:0 12px; border:none; border-radius:9px; background:#ffffff12; color:inherit; font:inherit; cursor:pointer }
+          #ld-update a { background:#f2c078; color:#101620; font-weight:700; text-decoration:none }
+          #ld-update button:last-child { width:100%; background:transparent; color:#c8d2df }
+          #ld-update :is(button,a):hover { filter:brightness(1.15); text-decoration:underline }
+          #ld-update :focus-visible { outline:2px solid white; outline-offset:2px }
+        </style>
+        <h2 id="ld-update-title">KO-OP 1.6.13 업데이트</h2>
+        <p id="ld-update-info">현재 버전은 1.6.8입니다. 설치 파일을 받은 뒤 게임을 종료하고 설치하세요. 다음부터는 앱의 보기 메뉴에서 업데이트할 수 있습니다.</p>
+        <form method="dialog">
+          <button autofocus>나중에</button>
+          <a target="_blank" rel="noopener noreferrer">설치 파일 받기</a>
+          <button value="today">오늘 하루 보지 않기</button>
+        </form>`;
+      const link = dialog.querySelector('a');
+      link.href = 'https://github.com/yj-yu/koreaworld-rpg/releases/download/pc-v1.6.13/KO-OP-1.6.13-' +
+        (win ? 'win-x64.exe' : 'mac-universal.dmg');
+      link.onclick = () => dialog.close();
+      dialog.onclose = () => {
+        dialog.remove();
+        if (dialog.returnValue === 'today') {
+          try { localStorage.setItem(key, new Date().setHours(24, 0, 0, 0)); } catch {}
+        }
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    })();
+  </script>
+  <script data-minify>
     // 로딩 화면(#loading)이 걷히기 전에는 세상의 소리와 키 입력이 새어 나오지 않는다. 세상은 그 뒤에서 이미 돌고 있다.
     // window.__koopPlay: 화면이 걷히면 끝나는 약속. 혼자 뜨는 카드와 창은 이것을 기다렸다가 시간을 잰다.
     // Until the loading screen is gone nothing of the running world gets out: no sound, no key press, and cards wait for __koopPlay.

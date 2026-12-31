@@ -1,5 +1,5 @@
 import { offset, maxStops } from './plan.js';
-import { surveyReader } from '../trails/fetch.js';
+import { checkAbort, surveyReader } from '../trails/fetch.js';
 
 function sameTrail(a, b) {
   return a.kind === 'trails' && b.kind === 'trails' &&
@@ -33,9 +33,9 @@ export async function shorter(stops, rows, signal, survey = surveyReader(signal)
     return [s, row];
   });
   for (const [stop, row] of stages.sort((a,b) => a[1].pack - b[1].pack)) {
-    signal.throwIfAborted();
+    checkAbort(signal);
     const path = await survey(row);
-    signal.throwIfAborted();
+    checkAbort(signal);
     ends.set(stop, path.points.at(-1));
   }
   const gap = (a, b) => offset(ends.get(a) ?? a, b)?.distance ?? Infinity;

@@ -15,5 +15,5 @@
     129.332096341,
     35.789992288
   ],
-  "notes": "Original procedural model from scripts/lib/bulguksa-terrace.mjs. Cheongungyo and Baegungyo rise 3.82 and 3.15 m; Yeonhwagyo and Chilbogyo are lowered by estimate to fit the hall model. Stone sizes, rail and colours estimated."
+  "notes": "Original geometry from scripts/lib/bulguksa-terrace.mjs. Steps from the plaza up: east 18 + 16, west 10 + 8. Lotus carving, arch profiles and stonework interpreted from https://www.gyeongju.go.kr/tour/page.do?chaNo=323&cmd=2&mnu_uid=4796 and https://encykorea.aks.ac.kr/Article/E0024946 and E0024948. Runs and rises fitted to the existing game terrain and gates. No survey mesh or imagery included."
 }

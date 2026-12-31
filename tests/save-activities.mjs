@@ -277,6 +277,30 @@ console.log('[PASS] SWJ1 activity records, playing after import, overlapping his
     const input = { passPlan: { category: 'bus', ids } };
     assert.deepEqual(validate(input).data, input);
   }
+  // A stale delivery past the drop-off must not displace a valid pickup.
+  const { routes: deliveries } = await import('../public/journey/regional-pass/delivery.js');
+  const { indexMarkets, asJourney } = await import('../public/journey/regional-pass/market-records.js');
+  const catalogue = new URL('../public/data/regional-pass/market-circuits.json', import.meta.url);
+  const extra = indexMarkets(JSON.parse(readFileSync(catalogue, 'utf8'))).rows.map(asJourney);
+  for (const route of [...deliveries, ...extra]) {
+    assert.ok(route.id.startsWith('cargo-'));
+    assert.equal(route.stops.length, 2);
+    const checkpoint = index => ({ passTrip: { category: 'delivery', id: route.id, index } });
+    const picked = checkpoint(1);
+    assert.deepEqual(merge(checkpoint(0), picked), picked);
+    assert.deepEqual(merge(picked, checkpoint(0)), picked);
+    assert.throws(() => merge(picked, checkpoint(2)), { code: 'schema' }, route.id);
+    assert.deepEqual(picked, checkpoint(1));
+    const resumed = createPass(context(picked));
+    assert.ok(resumed.start('delivery', route, picked.passTrip.index, true));
+    visit(resumed, route.stops[1]);
+    assert.deepEqual(picked, { passStamps: [route.id] });
+  }
+  for (const [category, id] of [['delivery', 'future-freight'], ['relay', 'cargo-cheongsong']]) {
+    const future = { passTrip: { category, id, index: 2 } };
+    assert.deepEqual(validate(future).data, future);
+  }
+
   // Older SWJ1 encoders accepted an index past the last stop. Such a
   // checkpoint previously won the merge, then failed when navigation resumed.
   const stamps = outings.map(route => route.id);

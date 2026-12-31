@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { loadIndex } from '../lookup.js';
 import { boxDistance } from '../indexing.js';
 import { categories, nearbyAt, nextNearby } from './nearby.js';
@@ -11,7 +12,7 @@ const menu = '<button data-region=menu>지역 탐색</button>';
 // not the other categories. No pages, name ranges or past views are cached.
 async function localDirectory(origin, signal) {
   const index = await loadIndex(signal);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const outer = RADII.at(-1), nearby = {};
   let count = 0;
   for (const kind of categories) {
@@ -83,7 +84,7 @@ export async function currentGuide(command, value, context) {
       nearby: { [value]: leaves }, sources: { [value]: local.sources[value] }
     };
     const found = await nearbyAt(origin, value, context, undefined, scope.outer, scope);
-    signal.throwIfAborted();
+    checkAbort(signal);
     // If a future denser catalogue exceeds the mobile budget, retain
     // just the ordinary per-category paging scope.
     return results({ origin, kind: value, result: found, radius: RADII[0], past: [] }, labels,
@@ -97,7 +98,7 @@ export async function currentGuide(command, value, context) {
     const cursor = forward ? state.next : value === 'prev' && past.at(-1);
     if (!cursor) throw Error('Invalid radius page');
     const page = await nearbyAt(origin, kind, context, cursor, RADII.at(-1), result.scope);
-    signal.throwIfAborted();
+    checkAbort(signal);
     const history = forward ? [...past, result.current] : past.slice(0, -1);
     return results({ ...state, result: page, past: history }, labels, directory);
   }

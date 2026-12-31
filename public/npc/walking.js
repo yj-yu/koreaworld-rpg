@@ -63,9 +63,10 @@ export function pedestrianFlow(canStep) {
   const visitor = {}, leads = new Set();
   function insert(a, pair, limit, rate) {
     const { x, z } = a;
-    const w = a._walk ??= { x, z, y: a.y, vx: 0, vz: 0, pair, next: null,
+    const w = a._walk ??= { x, z, y: a.y, vx: 0, vz: 0, pair, cell: 0, next: null,
       intentX: undefined, intentZ: undefined, headingX: undefined, headingZ: undefined,
-      avQ: null, passX: null, passZ: null, passSide: 0, avS: 0, lean: 0, room: 1, by: null, blocked: 0, yielding: false,
+      avQ: null, passX: null, passZ: null, passSide: 0, passCheck: 0, passRoom: false,
+      avS: 0, lean: 0, room: 1, by: null, blocked: 0, yielding: false,
       fx: undefined, fz: undefined, scale: undefined, tick: 0 };
     // Linked once a frame. A record linked twice makes its cell's list run back into itself, and steer never leaves that list.
     if (w.tick === tick) return;
@@ -73,7 +74,7 @@ export function pedestrianFlow(canStep) {
     const dx = x - w.x, dz = z - w.z, k = cell(floor(x / 4), floor(z / 4));
     const inv = dx * dx + dz * dz <= limit ? rate : 0;
     w.vx = dx * inv; w.vz = dz * inv;
-    w.x = x; w.z = z; w.y = a.y; w.pair = pair;
+    w.x = x; w.z = z; w.y = a.y; w.pair = pair; w.cell = k;
     w.headingX = w.intentX; w.headingZ = w.intentZ;
     w.intentX = w.intentZ = 0;
     if (!heads[k]) used[cells++] = k;
@@ -85,7 +86,7 @@ export function pedestrianFlow(canStep) {
     cells = 0; tick++;
     const limit = 36 * prevDt * prevDt, rate = prevDt > 0 ? 1 / prevDt : 0;
     // Who walks with company: companions name their leader in a.cmp.
-    leads.clear();
+    if (leads.size) leads.clear();
     for (const a of people) if (a.cmp && !a.ab) leads.add(a.cmp);
     for (const a of people) {
       if (a.ab) continue;
@@ -113,21 +114,31 @@ export function pedestrianFlow(canStep) {
   // 정면에서는 우측 통행, 이미 엇갈렸으면 가까운 쪽으로 통과한다.
   // 보도 밖으로 밀리거나 걸음을 멈춘 사람에게 다가가면 속도를 줄인다.
   function steer(a, fx, fz, speed, dt, shoulder = 0, p, dx, dz) {
-    const me = a._walk, x = floor(me.x / 4), z = floor(me.z / 4);
+    // Use the cell of the same frame snapshot as the neighbour links.
+    const me = a._walk, x = me.cell >> 6, z = me.cell & 63;
     me.intentX = fx; me.intentZ = fz;
     const oncoming = a.marketWalk && visitor.headingX*fx + visitor.headingZ*fz < -.88;
     if (!(me.lean <= 9)) { me.lean = 0; me.room = 1; me.avS ||= 0; } // a record made elsewhere, without these
+    let encounter = false, close = null, space = .95 * .95, following = 0, turnGap = 0;
     let meet = 0, queueAt = 0, queueSide = 1.65;
     let turn = 0, brake = 1, offset = 0, facing = false, stopped = null, tq = null, left = 0, right = 0, still = false;
     const ext = a.strl ? .7 : 0; // 유모차를 미는 사람은 유모차 앞에서부터 앞사람과의 거리를 잰다
+    const solo = !me.pair && !shoulder && !a._escort && !ext && !a.xg && !a._crossWalk && !a._np && !a._rd;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       for (let q = heads[cell(x + i, z + j)]; q; q = q.next) {
         if (q === me || q.own === me || q.y != null && me.y != null && abs(q.y - me.y) > 1.5) continue; // own: 내 유모차, 끌개
         if (q === visitor && (!a.ch?.sky && (!a.marketWalk || a.ch?.c !== 6) || !canStop(a) || a._rd || a._np || a._g ||
             a._escort || a.cmp || shoulder || a.afterMeet?.room || !sameLevel(a,q))) continue;
-        const dx = q.x - me.x - fx * ext, dz = q.z - me.z - fz * ext, ahead = dx * fx + dz * fz;
-        if (q === me.by && dx * dx + dz * dz < 2.25) still = true;
-        if (ahead <= 0 || dx * dx + dz * dz > 16) continue;
+        const dx = q.x - me.x - fx * ext, dz = q.z - me.z - fz * ext;
+        const gap = dx * dx + dz * dz;
+        if (gap > 16) continue;
+        if (q === me.by && gap < 2.25) still = true;
+        if (gap < space && solo && !q.pair && q !== visitor && (q.headingX || q.headingZ)) {
+          close = q;
+          space = gap;
+        }
+        const ahead = dx * fx + dz * fz;
+        if (ahead <= 0) continue;
         if (oncoming && q !== visitor && !q.vx && !q.vz) {
           const gap = (q.x-visitor.x)*visitor.headingZ - (q.z-visitor.z)*visitor.headingX;
           if (abs(gap) < abs(queueSide)) { queueSide = gap; queueAt = ahead; }
@@ -142,15 +153,30 @@ export function pedestrianFlow(canStep) {
         // sidestep wider and earlier, while the pair keeps most of its line
         // (groups rarely split for one person; Moussaid et al. 2010).
         const yieldTo = q.pair && !me.pair, keep = me.pair && !q.pair;
-        if (miss >= (yieldTo ? 1.3 : .95)) continue;
         const side = dz * fx - dx * fz;
+        // Let a slower walker in our lane set the pace over the entire
+        // braking interval (.62 + .95 m). Switching the brake on and off
+        // at the prediction cutoff gave a short step then a long one.
+        // Stay on the chosen side until there is room for both shoulders.
+        const along = q.headingX * fx + q.headingZ * fz;
+        const free = solo && q !== visitor && !q.pair;
+        if (along < -.6 && abs(side) < 1.22) encounter = true;
+        const behind = ahead > .62 && ahead < 1.57 && free && along > .95 &&
+          abs(side) < (me.avQ === q ? .86 : .7);
+        const gain = behind ? vx * fx + vz * fz : 0;
+        const follow = gain > .11 && gain < speed - .25;
+        if (!follow && miss >= (yieldTo ? 1.3 : .95)) continue;
         if (oncoming && q === visitor) meet = t;
-        const strength = min(1, ((yieldTo ? 1.3 : .95) - miss) * 1.5) / (.45 + t) * (keep ? .4 : 1);
-        if (q.vx || q.vz) { if (side > .1) right = max(right, strength); else left = max(left, strength); }
-        if (strength > abs(turn)) {
-          turn = side > .1 ? -strength : strength;
-          offset = abs(side); tq = q;
-          facing = q.headingX * fx + q.headingZ * fz < -.6;
+        let strength = min(1, ((yieldTo ? 1.3 : .95) - miss) * 1.5) / (.45 + t) * (keep ? .4 : 1);
+        if (follow) strength = max(.18, strength);
+        // While there is still room to choose, two oncoming walkers
+        // keep right. At arm's length take the shorter way past.
+        const threshold = free && ahead > 1.25 && along < -.75 ? .62 : .1;
+        if (q.vx || q.vz) { if (side > threshold) right = max(right, strength); else left = max(left, strength); }
+        if (strength > abs(turn) || strength === abs(turn) && gap < turnGap) {
+          turn = side > threshold ? -strength : strength;
+          offset = abs(side); tq = q; turnGap = gap; following = follow ? gain : 0;
+          facing = along < -.6;
           stopped = q.headingX === 0 && q.headingZ === 0 && !q.vx && !q.vz ? q : null;
         }
         // At an alley merge both walkers can see the other slightly ahead.
@@ -173,7 +199,7 @@ export function pedestrianFlow(canStep) {
     me.room = brake = me.by && !shoulder ? min(brake, me.room + 2.5 * dt) : brake;
     // The same for the sidestep: ease into it and out of it (about .12 s, estimated), at once for the player.
     const ease = shoulder || tq === visitor ? 1 : min(1, 8 * dt);
-    if (!turn && brake === 1 && !shoulder && abs(me.lean) < .1) {
+    if (!close && !turn && brake === 1 && !shoulder && abs(me.lean) < .1) {
       me.lean = 0;
       me.avQ = me.passX = null;
       me.blocked = 0; me.yielding = false;
@@ -189,8 +215,34 @@ export function pedestrianFlow(canStep) {
     // the new positions each frame let both sidestep the same way and stall
     // face to face for seconds (the sidewalk shuffle).
     if (turn && tq && !stopped) {
-      if (me.avQ === tq) turn = abs(turn) * me.avS;
-      else { me.avQ = tq; me.avS = turn > 0 ? 1 : -1; }
+      if (me.avQ === tq) {
+        // Release that side once someone else has forced us across it.
+        if (facing && solo && !tq.pair && tq !== visitor && brake < .45 && offset > .2) me.avS = turn > 0 ? 1 : -1;
+        turn = abs(turn) * me.avS;
+      } else { me.avQ = tq; me.avS = turn > 0 ? 1 : -1; me.passCheck = 0; }
+      // A slow walker in our lane can stay ahead for many steps. Look
+      // for space beside them before starting to edge past. Still check
+      // every actual step against the kerb as usual.
+      if (following) {
+        if (following <= .4) turn = 0;
+        else {
+          if (!(me.passCheck > 0)) {
+            const d = .78 * me.avS;
+            me.passRoom = canStep(tq.x - fz * d, tq.z + fx * d, a);
+            // Try the open side at the kerb, unless that would cut
+            // across an oncoming walker or a neighbour already beside us.
+            if (!me.passRoom && !encounter && !close && offset < .31 &&
+                canStep(tq.x + fz * d, tq.z - fx * d, a)) {
+              me.avS = -me.avS;
+              turn = -turn;
+              me.passRoom = true;
+            }
+            me.passCheck = .6;
+          }
+          me.passCheck -= dt;
+          if (!me.passRoom) turn = 0;
+        }
+      }
     } else if (!turn) me.avQ = null;
     // Round a standing person too, unless they are clearly on that side.
     else if (me.avQ === tq && offset < .35) turn = abs(turn) * me.avS;
@@ -239,9 +291,6 @@ export function pedestrianFlow(canStep) {
     const sameSide = turn*shoulder > 0 && abs(turn) <= minTurn && brake === 1 && a.afterMeet?.room*shoulder > 0;
     if (shoulder && (!turn || sameSide) && canStep(me.x + (fx - fz*shoulder)*.4, me.z + (fz + fx*shoulder)*.4, a))
       side = shoulder;
-    // 나란히 설 수도 없는 좁은 길에서 서로 마주 보고 멈췄을 때만 한 사람이 돌아선다.
-    me.blocked = !side && facing && brake < .08 ? (me.blocked || 0) + dt : 0;
-    me.yielding = me.blocked > 2 && (abs(fx) > abs(fz) ? fx : fz) < 0;
     // A stopped neighbour can make the usual sidestep cut across the
     // player's lane. Only use the middle of a measured gap when walking
     // parallel, with room for both shoulders and no need to brake.
@@ -266,6 +315,21 @@ export function pedestrianFlow(canStep) {
     me.fz = (fz * forward + fx * side) * inv;
     // Pace grows with the sidestep, so that a slight one never switches between standing and .72.
     me.scale = brake + .72 * (1 - brake) * min(1, abs(side) * 2);
+    // A second walker can block the selected passing side. Share the
+    // remaining space with the nearest pedestrian, even on a sidestep.
+    if (close) {
+      const toward = ((close.x - me.x) * me.fx + (close.z - me.z) * me.fz) * speed * dt;
+      // Split the available squared distance between two moving people.
+      // If the neighbour is behind us, keep going without the sidestep.
+      if (toward > 0 && space - .62 * .62 < 4 * toward * me.scale) {
+        if (brake > .08 && (close.x - me.x) * fx + (close.z - me.z) * fz <= 0) {
+          me.fx = fx; me.fz = fz; me.scale = brake;
+        } else me.scale = max(0, (space - .62 * .62) / (4 * toward));
+      }
+    }
+    // 나란히 설 수도 없는 좁은 길에서 서로 마주 보고 멈췄을 때만 한 사람이 돌아선다.
+    me.blocked = facing && me.scale < .08 ? (me.blocked || 0) + dt : 0;
+    me.yielding = me.blocked > 2 && (abs(fx) > abs(fz) ? fx : fz) < 0;
     return me;
   }
   return { frame, steer };

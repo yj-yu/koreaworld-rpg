@@ -69,6 +69,12 @@ HAMHUNG_TROLLEY = {
 }
 
 
+# AH6 between Sabong and South Chongjin. Both tracks cross or run
+# beside this 12 m carriageway. As in Hamhung, leave the trunk in
+# the overview but omit the inferred motorway dividers at grade.
+CHONGJIN_TRAM = {'w830931944', 'w176200841', 'w220957775'}
+
+
 def road_spec(t, fid=None):
     kind = t['highway']
     link = kind.endswith('_link')
@@ -172,6 +178,26 @@ def lines(db, rail_only=False):
                 yield fid, kind, line, t
 
 
+# Raksan. Two older centre lines cut across the corners of several
+# surveyed homes. Preserve every shared node. End the cul-de-sac
+# before w508942212. Leave any future resurvey alone.
+def raksan_lane(fid, pts):
+    origin = np.array([2832100, -5057000])
+    local = (np.asarray(pts) - origin).tolist()
+    if fid == 'w242492662' and local == [
+            [-48, 142], [-130, 18], [-168, -31], [-253, -168], [-367, -392]]:
+        local[1:4] = [[-148, 77], [-232, -33], [-284, -191]]
+    elif fid == 'w242492663' and local == [
+            [-7, 561], [-40, 340], [-63, 216], [-48, 142], [-40, 101],
+            [36, 57], [211, 4], [296, -53], [353, -243], [462, -530],
+            [684, -693], [808, -746], [1125, -826]]:
+        local[6:9] = [[174, 0], [243, -74], [286, -245]]
+        local[10:] = [[603, -736], [779, -765], [1040, -837]]
+    else:
+        return pts
+    return (np.asarray(local) + origin).tolist()
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     roads = defaultdict(lambda: defaultdict(list))
@@ -201,8 +227,12 @@ def main():
             highways[c].append(line)
         if fid in HAMHUNG_TROLLEY and not br and t['highway'] == 'trunk' and t.get('trolley_wire') == 'yes':
             c = 1
+        if fid in CHONGJIN_TRAM and not br and t['highway'] == 'trunk':
+            c = 1
         # Keep the two shared endpoints and every intermediate intersection node.
         pts = np.rint(geom.get_coordinates(line.segmentize(95)) * 10).astype(int).tolist()
+        if fid in ('w242492662', 'w242492663'):
+            pts = raksan_lane(fid, pts)
         if fid in ('w426116870', 'w178788150'):
             # Join the end faces squarely. At the unmodified angle the
             # outer edge of a tyre crosses a 22 cm triangle of bare ground.

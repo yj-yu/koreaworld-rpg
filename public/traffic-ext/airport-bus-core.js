@@ -7,13 +7,43 @@
 //   하루는 bus-net.js와 같은 꼴(분)이고, 기준 정류장에서 떠나는 시각이다. 게임의 하루는 기점 출발이라 기준 정류장까지 가는 시간만큼 앞당겨 쓴다
 //   (가는 시간은 게임의 표정 속도로 셈한 추정). 공사 자료에는 날짜가 없어 오늘의 실제 시각과 다를 수 있다.
 // Listed airport bus times and fares laid over routes the game already runs. Times are departures at the anchor stop.
-import { departures } from './bus-net.js';
+import { countOf, minuteAt } from './bus-net.js';
 
 const DAY = 1440;
+// The listing accepts times through 29:59 (scripts/airport-bus/parse.mjs).
+// A compact day's count sizes the three-day departures array in trips().
+const natural = n => Number.isSafeInteger(n) && n >= 0;
+const validClear = n => n === 0 || n === 2 || n === 4 || n === 6;
+function validDay(day) {
+  if (!Array.isArray(day) || !day.length) return false;
+  if (day.length === 3) return natural(day[0]) && natural(day[1]) && day[0] <= day[1] &&
+    day[1] < 1800 && natural(day[2]) && day[2] <= 1800;
+  const n = day.length === 4 && day[3] === -1 ? 3 : day.length;
+  for (let i = 0; i < n; i++) {
+    if (!natural(day[i]) || day[i] >= 1800 || (i && day[i] < day[i - 1])) return false;
+  }
+  return true;
+}
+
 /** 공항 파일 → { bus: Map(노선 id → { anchor, clear, wd, hol }), coach: Map('기점>종점' → { from, to, anchor, clear, wd, fare }) } */
 export function decode(file) {
-  const bus = new Map(file.b.map(([id, anchor, clear, wd, hol]) => [id, { anchor, clear, wd, hol }]));
-  const coach = new Map(file.c.map(([from, to, anchor, clear, wd, fare]) => [from + '>' + to, { from, to, anchor, clear, wd, fare }]));
+  if (!file || !Array.isArray(file.b) || !Array.isArray(file.c)) return;
+  // Build the maps directly and publish neither if a later row is bad.
+  const bus = new Map(), coach = new Map();
+  for (let i = 0; i < file.b.length; i++) {
+    const r = file.b[i];
+    if (!Array.isArray(r) || typeof r[0] !== 'string' || !r[0] || !natural(r[1]) ||
+        !validClear(r[2]) || !validDay(r[3]) || (r[4] !== 0 && !validDay(r[4]))) return;
+    bus.set(r[0], { anchor: r[1], clear: r[2], wd: r[3], hol: r[4] });
+  }
+  for (let i = 0; i < file.c.length; i++) {
+    const r = file.c[i];
+    if (!Array.isArray(r) || !validClear(r[3]) || (r[4] !== 0 && !validDay(r[4])) || !natural(r[5])) return;
+    for (let j = 0; j < 3; j++) if (typeof r[j] !== 'string' || !r[j]) return;
+    if ((r[2] !== r[0] && r[2] !== r[1]) || (!r[4] && !r[5])) return;
+    coach.set(r[0] + '>' + r[1], { from: r[0], to: r[1], anchor: r[2], clear: r[3], wd: r[4], fare: r[5] });
+  }
+  if (bus.size !== file.b.length || coach.size !== file.c.length) return;
   return { bus, coach };
 }
 
@@ -49,7 +79,20 @@ export const fareTo = (set, from, to) => { const e = set.coach.get(from + '>' + 
 
 /** 하루에서 minute(하루의 분) 뒤 첫 출발까지 남은 분. 오늘 더 없으면 내일 첫차까지, 운행이 없으면 null */
 export function minutesToNext(day, minute) {
-  const D = departures(day); if (!D.length) return null;
-  const now = ((minute % DAY) + DAY) % DAY, next = D.find(t => t >= now);
-  return next !== undefined ? next - now : D[0] + DAY - now;
+  const n = countOf(day);
+  if (!n) return null;
+  const now = ((minute % DAY) + DAY) % DAY;
+  // A service day can extend past midnight. Search yesterday's remaining
+  // runs as well as today's, without expanding the headway into an array.
+  let wait = day[0] + DAY - now;
+  for (let at = now; at <= now + DAY && at <= minuteAt(day, n - 1); at += DAY) {
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (minuteAt(day, mid) < at) lo = mid + 1;
+      else hi = mid;
+    }
+    wait = Math.min(wait, minuteAt(day, lo) - at);
+  }
+  return wait;
 }

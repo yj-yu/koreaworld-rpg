@@ -1,7 +1,8 @@
 // Frame pacer: never slower than unpaced frames, more even where that costs
 // nothing, phones stop at 60 fps, battery cap holds.
 import assert from 'node:assert/strict';
-import { frameLimit, framePacer } from '../public/lib/frame-pacer.js';
+import { readFileSync } from 'node:fs';
+import { awayCap, frameLimit, framePacer } from '../public/lib/frame-pacer.js';
 
 // work(i, beats) gives the main-thread ms of frame i; busy frames delay the next rAF.
 function run(hz, work, { paced = true, phone = false, secs = 40 } = {}) {
@@ -84,3 +85,53 @@ for (const hz of [60, 90, 120, 144, 165, 240]) for (const cap of [30, 60]) {
   assert.ok(n >= 290 && n <= 310, 'cap 30 draws every other vsync, got ' + n);
 }
 console.log('frame-pacer ok');
+
+// Another window has the keyboard: half the pictures after five seconds, all of them with the first frame after focus is back.
+{
+  const idle = awayCap();
+  assert.equal(idle.cap(0, 60), 60, 'focused: the chosen cap');
+  idle.blur(1000);
+  assert.equal(idle.cap(5999, 60), 60, 'a short look at another window changes nothing');
+  assert.ok(!idle.away(5999) && idle.away(6000));
+  assert.equal(idle.cap(6000, 60), 30);
+  assert.equal(idle.cap(6000, 0), 30, 'no chosen cap is the display rate, which is more than 30');
+  assert.equal(idle.cap(6000, 30), 30, 'a lower chosen cap stays');
+  idle.blur(9000);
+  assert.equal(idle.cap(9500, 60), 30, 'a second blur does not start the wait again');
+  idle.focus();
+  assert.equal(idle.cap(9501, 60), 60, 'back at once');
+  idle.blur(20000);
+  assert.equal(idle.cap(24000, 60), 60, 'and the wait starts anew');
+  const never = awayCap({ off: true });
+  never.blur(0);
+  assert.ok(!never.away(1e6) && never.cap(1e6, 60) === 60, 'automated browsers and ?away=0 keep the chosen cap');
+  // Pictures really drawn on a 120 Hz display, ten seconds each: focused, away, focused again.
+  const due = frameLimit(), watch = awayCap();
+  const count = (from, to) => { let n = 0; for (let t = from; t < to; t += 1000 / 120) if (due(t, watch.cap(t, 60))) n++; return n; };
+  const before = count(0, 10000);
+  watch.blur(10000);
+  const held = count(15000, 25000);
+  watch.focus();
+  const after = count(25000, 35000);
+  assert.ok(Math.abs(before - 600) <= 1 && Math.abs(held - 300) <= 1 && Math.abs(after - 600) <= 1, JSON.stringify({ before, held, after }));
+}
+// The loop asks for the cap of this frame, but not behind the loading screen, where frames build the city. What learns from
+// frame times (frame guard, graphics choice, traffic shares, the WebGPU picture scale) leaves held frames out, or a
+// fast device would lose cars and resolution while its owner types in another window.
+{
+  const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const main = read('src/main.js');
+  assert.match(main, /awayCap\(\{ off: !!navigator\.webdriver \|\| qP\.get\('away'\) === '0' \}\)/);
+  assert.match(main, /addEventListener\('blur', \(\) => focusCap\.blur\(performance\.now\(\)\)\);\naddEventListener\('focus', focusCap\.focus\);\nif \(!D\.hasFocus\(\)\) focusCap\.blur/);
+  assert.match(main, /const cap = unseen \? st\.fpsCap : focusCap\.cap\(now, st\.fpsCap\);\n  st\.away = cap !== st\.fpsCap;/);
+  assert.match(main, /frameDue\(now, blank \? 0 : cap\)/);
+  assert.ok(!/frameDue\(now, [^)]*st\.fpsCap/.test(main) && !/pacer\.cap = st\.fpsCap/.test(main), 'no frame limit reads the chosen cap directly');
+  const menu = read('public/ui/menu.js');
+  assert.match(menu, /const fps = D\.hidden \|\| st\.away \|\|/, 'the frame guard does not judge held frames');
+  assert.match(menu, /choice\.second\(D\.hidden \|\| st\.away \|\|/, 'nor does the graphics choice');
+  const traffic = read('src/traffic/index.js');
+  assert.match(traffic, /if \(!globalThis\.__game\?\.st\?\.away && !globalThis\.__game\?\.st\?\.covered\) \{\n\s+devK = [^\n]+\n\s+trK = [^\n]+\n\s+\}/, 'traffic shares stay while frames are held');
+  assert.match(traffic, /\(performance\.now\(\), lowSpec, globalThis\.__game\?\.st\?\.fpsCap\)/, 'and the device share knows a chosen cap (tests/traffic-device-scale.mjs)');
+  assert.match(read('src/webgpu/pipeline.js'), /&& !globalThis\.__game\?\.st\?\.away\) scale = pacer\.step\(/, 'the WebGPU picture scale stays as well');
+}
+console.log('frame-pacer: away cap ok');

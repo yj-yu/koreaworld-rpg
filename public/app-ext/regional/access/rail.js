@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
@@ -29,7 +30,7 @@ export async function railGuide(command, value, state, context) {
     try {
       rail = await timetable(anchor, context);
     } catch {
-      context.signal.throwIfAborted();
+      checkAbort(context.signal);
       const head = '<nav class=kr>' + button('back', '뒤로') +
         '<b role=alert>시간표를 불러오지 못했습니다.</b>' + button('rail', '다시 시도') + '</nav>';
       return { head, rows: [], access: { base, stops } };
@@ -37,7 +38,7 @@ export async function railGuide(command, value, state, context) {
   } else if (!rail) throw Error('No station timetable');
   else if (command.startsWith('railx') && to === undefined) {
     const { changeGuide } = await import('./rail-transfer.js');
-    context.signal.throwIfAborted();
+    checkAbort(context.signal);
     return changeGuide(command, value, state, context);
   } else if (command === 'railday') {
     day = number(value, days.length);

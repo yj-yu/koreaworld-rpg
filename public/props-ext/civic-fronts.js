@@ -22,6 +22,7 @@ import { body, FRAME, SILL, LINTEL, wallClass } from './facade-relief.js';
 import { wallSigns, signsRev } from './wall-signs.js';
 import { clockHour } from '../props/shop-hours.js';
 import { nurseryOf } from './nursery-places.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const FAR = 110, FAR_LOW = 60, NEAR = 32, FAR_BAY = 240, MAX = 1600;
 // box depths that box-surface.js knows: glazed doors with a dark and with a lit hall, the national flag, a plain flag, a triangular board
@@ -342,16 +343,16 @@ export function createCivicFronts({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 1.5) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+      if (performance.now() - t0 > 1.5) { if (t.job) raf = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + Math.floor((clockHour() ?? 0) * 60);
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
-  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead) raf = nextTurn(pump); }, 500);
   return {
     dispose() {
-      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      dead = true; clearInterval(timer); dropTurn(raf); tiles.clear();
       if (pool) { pool.clear('civic-fronts'); pool.release(); pool = null; }
       delete scene.userData.civicFronts;
     },

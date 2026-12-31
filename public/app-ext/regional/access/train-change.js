@@ -1,5 +1,6 @@
-import { DAYS, fetchPage, pick, nav, describe, stationGroups } from './rail-transfer.js';
-import { trainStop, validate, timetable } from './rail-data.js';
+import { checkAbort } from '../abort.js';
+import { fetchPage, pick, nav, describe, stationGroups } from './rail-transfer.js';
+import { trainStop, validate, timetable, weekdayLabel } from './rail-data.js';
 import { connections } from './rail-change.js';
 import { appendStop, units, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
@@ -31,11 +32,11 @@ export async function segmentGuide(command, value, state, context) {
   const common = { base, stops, leg, data, day };
   const show = (body, extra) => ({
     head: '<nav class=kr>' + button('trainlist', '직행과 요일 선택') +
-      '<b>' + enN(a[0]) + ' → ' + enN(b[0]) + ' (' + DAYS[day] + ')</b>' + body + '</nav>',
+      '<b>' + enN(a[0]) + ' → ' + enN(b[0]) + ' (' + weekdayLabel(day) + ')</b>' + body + '</nav>',
     rows: [], access: { ...common, ...extra }
   });
   const retry = extra => {
-    signal.throwIfAborted();
+    checkAbort(signal);
     return show('<b role=alert>시간표를 불러오지 못했습니다.</b>' +
       button(command + ':' + value, '다시 시도'), extra);
   };
@@ -63,7 +64,7 @@ export async function segmentGuide(command, value, state, context) {
   const back = button('trainxfrompage:' + startPage, '승차역 선택');
   if (command === 'trainxfrom' || command === 'trainxtopage') {
     if (command === 'trainxtopage') endPage = pick(value, Math.ceil(targets.length / 8));
-    return show(back + '<b>' + enN(from[0]) + '에서 한 번 환승</b>' + (targets.length
+    return show(back + '<b>출발역 ' + enN(from[0]) + ' (환승 1회)</b>' + (targets.length
       ? '<b>도착지에서 직선 30 km 이내의 하차역 선택</b>' + picker(targets, b, 'trainxto', endPage)
       : '<b>이 요일에는 도착지 주변으로 가는 환승편이 없습니다.</b>'), { ...selection, endPage });
   }

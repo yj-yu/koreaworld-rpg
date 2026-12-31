@@ -1,9 +1,6 @@
-// Rank by length first. A poor intermediate choice may be the only
-// prefix with a legal onward trip. Follow displaced prefixes in depth
-// first order without taking any slots from the regular shortlist.
-// At most five trips are allowed by both planners. Limit extra edge
-// visits per request, including failed connections and repeated trips.
-export function itinerarySearch(starts, count, width, compare, links, extend) {
+// Explore displaced prefixes without using shortlist slots. Both planners
+// cap depth at five. Charge rejected edges against the same visit budget.
+export function itinerarySearch(starts, count, width, compare, links, extend, fixed = false) {
   let best, length = 0, spare = 1200;
   function consider(state, depth) {
     if (depth > length || (depth === length && compare(state,best) < 0)) {
@@ -16,7 +13,7 @@ export function itinerarySearch(starts, count, width, compare, links, extend) {
     for (const edge of links(state)) {
       if (!spare) return;
       spare--;
-      const next = extend(state,edge);
+      const next = extend(state,edge,depth,length === count ? best : null);
       if (!next) continue;
       consider(next,depth+1);
       explore(next,depth+1);
@@ -41,6 +38,12 @@ export function itinerarySearch(starts, count, width, compare, links, extend) {
   }
   let current = [];
   for (const state of starts) retain(current,state,1);
+  if (fixed && current.length === 1) {
+    spare = 32000;
+    explore(current[0],1);
+    if (spare) return best;
+    spare = 1200;
+  }
   for (let depth=2; depth<=count && current.length; depth++) {
     const next = [];
     for (const state of current) {

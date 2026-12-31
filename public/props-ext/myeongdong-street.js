@@ -17,6 +17,7 @@
 import { bandsOf, windowRows } from './window-words.js';
 import { boxPool } from './box-pool.js';
 import { hash, inside, streetWall } from './floor-signs.js';
+import { createRays } from './ray-cells.js';
 import { buffers, FIELDS, signWriter, tenants, wallPlan, drawArt, ART, STYLES } from './myeongdong-signs.js';
 import { drawPoster } from './red-road.js';
 
@@ -134,12 +135,61 @@ export function tableParts(seed = 0) {
   return out;
 }
 
+// The modelled blocks that can stand in front of a wall of this building.
+export const modelsBy = (models, b) => models.filter(m => Math.hypot(Math.max(b.x0 - m.x, 0, m.x - b.x1), Math.max(b.z0 - m.z, 0, m.z - b.z1)) < m.r);
+
+// All parts as one mesh, a few thousand corners at a time, with the bounds. Asking three for the bounds of the finished
+// street took one long frame. plain: the numbers in smaller types (36 bytes a corner instead of 60).
+const NAMES = { pos: ['position', 3], nor: ['normal', 3], uv: ['uv', 2], col: ['color', 3], em: ['aSgEm', 1], art: ['aArt', 3] }, PIECE = 4096;
+export function* joinParts(parts, plain) {
+  let verts = 0, corners = 0;
+  for (const p of parts) { verts += p.em.length; corners += p.idx.length; }
+  const out = {}, fields = FIELDS.map(f => {
+    const [name, size] = NAMES[f];
+    if (plain && f === 'art') return [name, new Int8Array(verts * 4), 4, false];
+    if (plain && f === 'nor') return [name, out[f] = new Int8Array(verts * 4), 4, true];
+    if (plain && f === 'col') return [name, out[f] = new Uint16Array(verts * 3), 3, true]; // four would mean transparency
+    return [name, out[f] = new Float32Array(verts * size), size, false];
+  });
+  yield;
+  const index = plain && verts < 65536 ? new Uint16Array(corners) : new Uint32Array(corners);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  let v = 0, i = 0;
+  for (const p of parts) {
+    const n = p.em.length;
+    for (let from = 0; from < n; from += PIECE) {
+      const to = Math.min(n, from + PIECE);
+      for (const f of FIELDS) {
+        const a = out[f], src = p[f], size = NAMES[f][1];
+        if (!a) continue;
+        if (!plain || (f !== 'nor' && f !== 'col')) { for (let k = from * size, at = v * size + k, end = to * size; k < end; k++) a[at++] = src[k]; continue; }
+        const [low, top, w] = f === 'nor' ? [-1, 127, 4] : [0, 65535, 3];
+        for (let k = from; k < to; k++) for (let j = 0; j < 3; j++) a[(v + k) * w + j] = Math.round(Math.max(low, Math.min(1, src[k * 3 + j])) * top);
+      }
+      for (let k = (v + from) * 3, end = (v + to) * 3; k < end; k++) { const q = out.pos[k], j = k % 3; if (q < min[j]) min[j] = q; if (q > max[j]) max[j] = q; }
+      yield;
+    }
+    for (const k of p.idx) index[i++] = k + v;
+    v += n;
+    yield;
+  }
+  if (!verts) min.fill(0), max.fill(0);
+  const mid = min.map((q, j) => (q + max[j]) / 2);
+  let far = 0;
+  for (let k = 0; k < verts; k++) {
+    const x = out.pos[k * 3] - mid[0], y = out.pos[k * 3 + 1] - mid[1], z = out.pos[k * 3 + 2] - mid[2], d = x * x + y * y + z * z;
+    if (d > far) far = d;
+    if (k % (PIECE * 4) === PIECE * 4 - 1) yield;
+  }
+  return { fields, index, min, max, radius: Math.sqrt(far) };
+}
+
 export function createSignStreet({ atlas, THREE }, scene, area) {
   const { id: KEY, at: [CX, CZ], box: [X0, X1, Z0, Z1], style } = area;
   const G = () => globalThis.__game, houses = new Map();
   const stats = globalThis['__' + KEY] = { signs: 0, triangles: 0, poles: 0, longest: 0, busy: false, budget: STEP };
   let data = null, asked = false, mesh = null, material = null, base = null, artMap = null, pool = null, W = null, key = '', job = false, dead = false, raf = 0, solids = [], waited = 0, fronts = [], boards = [];
-  const ray = new THREE.Raycaster(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), EU = new THREE.Euler();
+  const ray = new THREE.Raycaster(), rays = createRays(THREE), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), EU = new THREE.Euler();
 
   function makeMaterial(shop) {
     base = shop; material = shop.clone();
@@ -167,7 +217,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     let far = 7;
     ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * 3.5, y, wall.az + wall.rz * t + wall.nz * 3.5);
     ray.ray.direction.set(-wall.nx, 0, -wall.nz);
-    for (const o of models) { while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; ray.far = far; const hit = ray.intersectObject(o, false)[0]; if (hit) far = hit.distance; yield; }
+    for (const o of models) { while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; ray.far = far; const hit = yield* rays.first(ray, o); if (hit) far = hit.distance; yield; }
     return models.length && far < 7 ? 3.5 - far : 0;
   }
   function* house(b, shops, info, all, models, panels, air, roads, faces) {
@@ -288,7 +338,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     pool?.clear(KEY); drop(); houses.clear(); key = ''; fronts = []; boards = []; G()?.streetlights?.areaFronts?.delete(KEY); G()?.streetlights?.areaSigns?.delete(KEY);
   }
 
-  function* build(tiles, all, models, floor, air, tag) {
+  function* build(tiles, all, models, floor, air) {
     // Boards and window words of the floor signs already drawn: [x, z, y0, y1, half width]
     const panels = [], R = floor && globalThis.__floorSigns?.rects || [];
     for (let i = 0; i < R.length; i += 7) if (R[i] > X0 && R[i] < X1 && R[i + 1] > Z0 && R[i + 1] < Z1) panels.push(R.slice(i, i + 5));
@@ -317,10 +367,12 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
         live.add(b);
         const close = panels.filter(q => q[0] > b.x0 - 2 && q[0] < b.x1 + 2 && q[1] > b.z0 - 2 && q[1] < b.z1 + 2), old = houses.get(b);
         // Signs stay where they are when the floor signs go out of range again.
-        const seen = Math.max(old?.seen || 0, close.length), sig = [id, names.length, seen, tag, !!faces || !!old?.faces].join();
+        // A model that comes or goes at the other end of the street is no reason to measure this building again.
+        const by = modelsBy(models, b);
+        const seen = Math.max(old?.seen || 0, close.length), sig = [id, names.length, seen, by.map(m => m.id).join('.'), !!faces || !!old?.faces].join();
         if (old?.sig !== sig) {
           const cold = air.filter(a => a.x > b.x0 - 2 && a.x < b.x1 + 2 && a.z > b.z0 - 2 && a.z < b.z1 + 2);
-          houses.set(b, { sig, seen, faces: !!faces || !!old?.faces, ...yield* house(b, names, info, all, models, close, cold, roads, faces) }); changed = true;
+          houses.set(b, { sig, seen, faces: !!faces || !!old?.faces, ...yield* house(b, names, info, all, by, close, cold, roads, faces) }); changed = true;
         }
         yield;
       }
@@ -328,34 +380,19 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     for (const b of houses.keys()) if (!live.has(b)) { houses.delete(b); changed = true; }
     if (!changed) return null;
     const F = yield* furniture(), parts = [F.B, ...[...houses.values()].filter(h => h.count).map(h => { count += h.count; return h.B; })];
-    const size = { pos: 3, nor: 3, uv: 2, col: 3, em: 1, art: 3 }, verts = parts.reduce((s, p) => s + p.em.length, 0), out = {}, idx = new Uint32Array(parts.reduce((s, p) => s + p.idx.length, 0));
-    for (const f of FIELDS) out[f] = new Float32Array(verts * size[f]);
-    let v = 0, i = 0;
-    for (const p of parts) {
-      for (const f of FIELDS) out[f].set(p[f], v * size[f]);
-      for (const k of p.idx) idx[i++] = k + v;
-      v += p.em.length;
-      yield;
-    }
+    const joined = yield* joinParts(parts, area.plain);
     fronts = [...F.glow, ...[...houses.values()].flatMap(h => h.glow)]; boards = [...houses.values()].flatMap(h => h.shine);
-    stats.signs = count; stats.triangles = idx.length / 3; stats.poles = data.poles?.length || 0;
-    return { out, idx, F, size };
+    stats.signs = count; stats.triangles = joined.index.length / 3; stats.poles = data.poles?.length || 0;
+    return { joined, F };
   }
   function show(R) {
     mesh?.removeFromParent(); mesh?.geometry.dispose();
     atlas.flush();
-    const g = new THREE.BufferGeometry(), names = { pos: 'position', nor: 'normal', uv: 'uv', col: 'color', em: 'aSgEm', art: 'aArt' };
-    // plain: the numbers in smaller types (36 bytes a corner instead of 60)
-    const small = { nor: [Int8Array, 127], col: [Uint16Array, 65535] };
-    for (const f of FIELDS) {
-      if (area.plain && f === 'art') { g.setAttribute(names[f], new THREE.BufferAttribute(new Int8Array(R.out.em.length * 4), 4)); continue; }
-      const [T, k] = area.plain && small[f] || [];
-      if (!T) { g.setAttribute(names[f], new THREE.BufferAttribute(R.out[f], R.size[f])); continue; }
-      const four = f === 'nor', n = R.out.em.length, w = four ? 4 : 3, a = new T(n * w);
-      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) a[i * w + j] = Math.round(Math.max(four ? -1 : 0, Math.min(1, R.out[f][i * 3 + j])) * k);
-      g.setAttribute(names[f], new THREE.BufferAttribute(a, w, true));
-    }
-    g.setIndex(new THREE.BufferAttribute(area.plain && R.out.em.length < 65536 ? new Uint16Array(R.idx) : R.idx, 1)); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(), { fields, index, min, max, radius } = R.joined;
+    for (const [name, array, size, normalized] of fields) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    g.boundingSphere = new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()), radius);
     mesh = new THREE.Mesh(g, material); mesh.name = KEY + '-street';
     scene.add(mesh);
     if (R.F.boxes.length) fillPool(R.F.boxes);
@@ -399,7 +436,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       if (!material) { const shop = near[0][2].signMesh.material; makeMaterial(shop.userData?.plain || shop); W = signWriter(THREE, atlas); }
       const tiles = [];
       for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], info: e.signMesh.userData, ways: st.roadsOfChunk(tx, tz) || [], faces: globalThis.__reliefStats?.of?.(tx + ',' + tz) });
-      const run = build(tiles, tiles.flatMap(t => t.blds), models, floor, g.wallUnits?.items || [], tag);
+      const run = build(tiles, tiles.flatMap(t => t.blds), models, floor, g.wallUnits?.items || []);
       await new Promise((done, fail) => {
         const step = () => {
           if (dead) return done();
@@ -415,7 +452,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
         };
         step();
       });
-    } finally { job = stats.busy = false; }
+    } finally { job = stats.busy = false; rays.endBatch(1024 * 1024); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn(KEY + ' street', e); }), 1200);
   return {

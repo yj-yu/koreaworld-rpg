@@ -60,6 +60,7 @@ export function createErrands(saved, places, rnd = () => Math.random(), lookup) 
   function leave() {
     visit?.controller.abort();
     visit = null;
+    offerK = offerV = null;
   }
   function nearby(key) {
     if (!lookup) return;
@@ -109,21 +110,24 @@ export function createErrands(saved, places, rnd = () => Math.random(), lookup) 
   function offer(city, x, z, day, market, cities) {
     if (job) return null;
     const m = marketAt(city, x, z, day);
-    if (!m && market) return fairOffer(market, cities, x, z, day);
+    if (!m && market) {
+      const current = fairOffer(market, cities, x, z, day);
+      if (!current) offerK = offerV = null;
+      return current;
+    }
     if (visit) leave();
     if (!m) { offerK = offerV = null; return null; }
     const k = m[2] + day;
     if (offerK === k) return offerV;
     const dst = destFor(city, m);
-    if (!dst) return null;
-    offerK = k; offerV = parcel(city, m[2], dst);
+    if (!dst) { offerK = offerV = null; return null; }
+    offerK = k; offerV = { ...parcel(city, m[2], dst), day };
     return offerV;
   }
   function accept(o, now, day) {
-    if (job || !o) return null;
-    if (o.key && (o !== offerV || o.day !== day || S.day[o.key] === day)) return null;
+    if (job || !o || o !== offerV || o.day !== day || S.day[o.key || o.from] === day) return null;
     leave();
-    S.day[o.key || o.from] = day; offerK = offerV = null;
+    S.day[o.key || o.from] = day;
     job = { ...o, t: now, until: now + o.limit * 1000 };
     return job;
   }
@@ -144,7 +148,7 @@ export function createErrands(saved, places, rnd = () => Math.random(), lookup) 
   function cancel() {
     const previous = job;
     leave();
-    job = offerK = offerV = null;
+    job = null;
     return previous;
   }
   const cities = () => Object.keys(S.cities).filter(k => Number.isInteger(S.cities[k]) && S.cities[k] > 0);

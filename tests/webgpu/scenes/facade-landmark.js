@@ -69,6 +69,7 @@ async function landmarks(T) {
   const S = find(meta, 'ashlar'), C = 0x9a8f80, list = [
     ['Curtainwall glass', {}, ''], ['Masonry', {}, ''], ['Pearl glazing', maps, ''], ['Station screens', maps, ''], ['Station dial', maps, ''], ['Sky glazing', maps, 'x', front], ['JonggakStone', {}, ''],
     ['stone', {}, 'gyeongju-cheomseongdae'], ['Timber_Dancheong', {}, 'jongmyo'], ['hall', {}, 'gwangmyeong-ktx'], ['DaejeonKorailTowers_panel', {}, 'daejeon-korail-towers'], ['gochang_panel', {}, 'gochang-dolmen-park'], ['mandaeru_panel', {}, 'andong-byeongsanseowon-mandaeru'], ['roof', {}, 'changdeokgung-donhwamun'], ['x_panel', {}, 'buyeo-naseong-east-gate'],
+    ['Jonggak_Glazing', maps, 'jongno-tower'],
   ];
   if (T.MeshStandardNodeMaterial && (await import('/src/webgpu/ports/facade.js')).patched.some(([is]) => is({ fragmentShader: 'uniform float uFacadeFill;' }))) throw new Error('a landmark is taken for a wall of the city');
   list.forEach(([name, more, id, frontage], i) => {
@@ -84,6 +85,7 @@ async function landmarks(T) {
   const stone = new T.Mesh(blocks(T, [{ x: 0, z: 0, w: 30, d: 8, h: 9, c: [.6, .56, .5] }]), converted(T, ashlar)); stone.position.set(0, 0, 24); scene.add(stone);
   daylight(T, scene);
   return { scene, views: [['front', camera(T, [.3, 14.3, 62.4], [0, 6, 0], 70)], ['corner', camera(T, [46, 24, 40], [0, 4, -4], 60), () => { time.value = 9; }], ['close', camera(T, [-14, 5, 14], [-26, 7, 0], 60)], ['stone', camera(T, [3, 3, 38], [0, 4, 24], 50)],
+    ['Jongno entrance', camera(T, [40, 1.5, -13], [39, 1.3, -18], 54)],
     ['evening', camera(T, [.3, 14.3, 62.4], [0, 6, 0], 70), () => { eveningFill.value = .05; }]] };
 }
 

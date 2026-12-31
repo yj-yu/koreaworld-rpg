@@ -44,15 +44,21 @@ export function stateOf(piece, t, celsius) {
 }
 
 export async function load(env) {
-  return { places: createPlaces(await env.json('country/gardens.json')), live: null, asked: false };
+  return { places: createPlaces(await env.json('country/gardens.json')), live: null, pending: null };
 }
 
 /** The live part is fetched the first time a garden is near */
 function wake(data, near, env) {
   if (data.live) data.live.tick(near);
-  else if (near.length && !data.asked) {
-    data.asked = true;
-    import('./live/index.js').then(m => { data.live = m.createLive(env, globalThis.__game.scene); }, () => { data.asked = false; });
+  else if (!near.length) data.pending = null;
+  else if (!data.pending) {
+    const scene = globalThis.__game.scene;
+    const request = data.pending = import('./live/index.js');
+    request.then(m => {
+      if (request !== data.pending) return;
+      data.pending = null;
+      if (scene === globalThis.__game?.scene) data.live = m.createLive(env, scene);
+    }, () => { if (request === data.pending) data.pending = null; });
   }
 }
 
@@ -90,5 +96,9 @@ export function* build(site, env, out) {
   yield* BUILD[site.piece.role](site.piece, env, out, site);
 }
 
-/** Back in Seoul nothing is left to do: what is live went when the last garden was left */
-export const away = () => [];
+/** A direct trip into Seoul or scene abort may skip the last empty tick. */
+export function away(data) {
+  data.pending = null;
+  data.live?.close();
+  return [];
+}

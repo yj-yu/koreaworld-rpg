@@ -16,13 +16,10 @@ export function openMetroTimes(json) {
   const lines = Object.entries(json.lines).map(([id, l]) => {
     const at = new Map(l.st.map((n, i) => [normName(n), i]));
     for (const [other, name] of Object.entries(l.aka || {})) at.set(normName(other), l.st.indexOf(name));
-    return { id, at, ...l };
+    // Names and aliases are now represented by the station lookup.
+    const { key, run, wd, sat, hol } = l;
+    return { id, at, key, run, wd, sat, hol };
   });
-  const stops = (name, keys) => {
-    const key = normName(name), out = [];
-    for (const l of lines) { const i = l.at.get(key); if (i !== undefined && (!keys || keys.includes(l.key))) out.push([l, i]); }
-    return out;
-  };
   /** Earliest first and latest last departure at the station, minutes from midnight (last can pass 1440). */
   function hours(name, day, keys, towards) {
     // A gate serves the station's playable lines. A platform only serves
@@ -64,18 +61,24 @@ export function openMetroTimes(json) {
   }
   /** Timetabled minutes from station a to station b on one line (keys: line names to keep to). */
   function minutes(a, b, keys) {
-    let best = null;
-    for (const [l, i] of stops(a, keys)) {
-      const j = l.at.get(normName(b)); if (j === undefined || j === i) continue;
-      // Upstream has no time for a few links one way (mostly the last link into a terminus): the same link the
-      // other way stands in for it.
-      const lo = Math.min(i, j), hi = Math.max(i, j), [way, back] = j > i ? l.run : [l.run[1], l.run[0]];
-      const part = way.slice(lo, hi).map((v, k) => (v < 0 ? back[lo + k] : v));
-      if (part.includes(-1)) continue;
-      const sum = part.reduce((s, v) => s + v, 0) / 10;
-      if (best === null || sum < best) best = sum;
+    const from = normName(a), to = normName(b);
+    let best = Infinity;
+    line: for (const l of lines) {
+      if (keys && !keys.includes(l.key)) continue;
+      const i = l.at.get(from), j = l.at.get(to);
+      if (i === undefined || j === undefined || j === i) continue;
+      // No temporary link lists per ride. Prefer the requested direction,
+      // borrowing only individual links without a reported time.
+      const dir = +(j < i), way = l.run[dir], back = l.run[1 - dir];
+      let sum = 0;
+      for (let k = Math.min(i, j), end = Math.max(i, j); k < end; k++) {
+        const v = way[k] < 0 ? back[k] : way[k];
+        if (v < 0) continue line;
+        sum += v;
+      }
+      best = Math.min(best, sum);
     }
-    return best;
+    return best === Infinity ? null : best / 10;
   }
   return { city: json.city, release: json.release, lines: lines.map(l => l.id), hours, headway, minutes };
 }

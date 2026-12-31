@@ -56,11 +56,20 @@ export function connectionChoices(out, incoming, day, alternatives = true) {
   }
   const ids = new Map();
   for (let i = 0; i < out.places.length; i++) ids.set(coordinate(out.places[i]), i);
+  // The two boards list calls away from their anchors. Once either train
+  // calls at the opposite endpoint, every later candidate on that board
+  // would take the passenger back through an endpoint. Only actual calls
+  // count: an express may skip a station served by a local on the same line.
+  const destination = ids.get(coordinate(incoming.from));
+  const origin = coordinate(out.from);
+  let backToOrigin = -1;
   // Only store first-leg calls for stations that also serve the destination.
   const arrivals = new Array(out.places.length);
   let matches = 0;
-  const shared = incoming.places.map(p => {
-    const id = ids.get(coordinate(p));
+  const shared = incoming.places.map((p, i) => {
+    const key = coordinate(p);
+    if (key === origin) backToOrigin = i;
+    const id = ids.get(key);
     if (id === undefined || out.places[id][0] !== p[0]) return -1;
     arrivals[id] = [];
     matches++;
@@ -71,6 +80,7 @@ export function connectionChoices(out, incoming, day, alternatives = true) {
     if (!(trip[0] & (1 << day))) continue;
     for (let i = 4; i < trip.length; i += 2) {
       const id = trip[i];
+      if (id === destination) break;
       arrivals[id]?.push(trip, trip[i + 1]);
     }
   }
@@ -80,6 +90,7 @@ export function connectionChoices(out, incoming, day, alternatives = true) {
   for (const next of incoming.trips) {
     const end = 2879 - next[3];
     for (let i = 4; i < next.length; i += 2) {
+      if (next[i] === backToOrigin) break;
       const via = shared[next[i]];
       if (via < 0) continue;
       const all = arrivals[via];

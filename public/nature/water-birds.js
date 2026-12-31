@@ -279,7 +279,7 @@ function step() {
 function frame(dt) {
   const G = globalThis.__game, m = pool.mesh, o = m.position, S = pool.geo.boundingSphere; let id = 0, r = 0;
   brain().step(shown, dt, G?.camera?.position); for (const g of shown) for (let i = 0; i < g.n; i++) { const b = g.birds[i]; write(pool.D, id++, b, o.x, o.y, o.z); r = max(r, hypot(b.x - o.x, b.y - o.y, b.z - o.z)); }
-  S.center.set(0, 0, 0); S.radius = r + 2; pool.tex.needsUpdate = true; const fill = G?.streamer?.mats?.road?.emissive; if (fill) pool.U.uBirdFill.value.copy(fill);
+  S.center.set(0, 0, 0); S.radius = r + 2; pool.upload(id); const fill = G?.streamer?.mats?.road?.emissive; if (fill) pool.U.uBirdFill.value.copy(fill);
 }
 // twice a second: which flocks are drawn, the nearest first, at most CAPT triangles
 function show(x, z, env) {
@@ -289,7 +289,7 @@ function show(x, z, env) {
   near.sort((a, b) => a[0] - b[0]); const use = []; let n = 0, c = 0; for (const [, g] of near) { g.on = true; const list = g.birds.filter(b => { const t = b.m.n / 3; if (n + t > (low ? CAPT / 2 : CAPT) || c >= MAXB) return false; n += t; c++; return true; }); if (list.length) use.push([g, list]); }
   const s = use.map(([g, l]) => g.key + ':' + l.length).sort().join();
   if (s !== sig) {
-    if (!pool) { pool = createBirdMesh(E.THREE); pool.mesh.onBeforeRender = r => { pool.mesh.userData.first(r); step(); }; G.scene.userData.birds = { pool, flocks, get shown() { return shown; }, get mind() { return birds; }, frame }; }
+    if (!pool) { pool = createBirdMesh(E.THREE, G.renderer); pool.mesh.onBeforeRender = r => { pool.mesh.userData.first(r); step(); }; G.scene.userData.birds = { pool, flocks, get shown() { return shown; }, get mind() { return birds; }, frame }; }
     sig = s; const L = use.flatMap(q => q[1]); shown = use.map(q => q[0]); // birds past the limit are put last in their flock, so the row numbers stay in step
     for (const [g, l] of use) { g.n = l.length; if (l.length < g.birds.length) { const i = new Set(l); g.birds = [...l, ...g.birds.filter(b => !i.has(b))]; } }
     pool.count = L.length; pool.tris = pool.fill(L); pool.mesh.position.set(x, E.H(x, z), z); pool.mesh.updateMatrixWorld(true); frame(0);

@@ -183,7 +183,7 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
       const k = s.i % 3, c = VC[k][(s.i >> 2) % VC[k].length];
       Q.setFromAxisAngle(Y, yaw); V.set(x, y + sin(t0 * 7 + s.i) * 0.01, z); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); kindA.setX(n, detail.put(k, M, c, hypot(x - P.x, z - P.z)) ? -1 : k); mesh.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; sh[k]++;
     }
-    detail.end(); api.shown = sh; mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
+    detail.end(mesh, n); api.shown = sh;
   };
   api.mesh = mesh; api.stackMesh = stacks; api.detail = detail;
   api.dispose = () => {

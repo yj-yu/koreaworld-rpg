@@ -11,6 +11,8 @@
 // 밤 = 상가 재질 발광(environment shopGlow: 낮 0.04, 노을 0.52, 밤 1.15, 야간 창,간판,셔터와 같은 값) > 0.3이면 네온 메시를 보이고 밝기 = 0.4 + 발광(최대 1.4)
 // 메시 2개: 0 단위 상자(종탑,철골 탑,낮 십자가, Lambert + instanceColor), 1 네온 상자(십자가마다 +0.08m 큰 상자, 검정 Lambert + 붉은 발광 = 조명 무관, 밤만). DC 낮 +1, 밤 +2
 // 이름 POI는 청크마다 비동기로 한 번 읽고(청크 충돌 목록이 바뀌면 다시), 받으면 같은 배치로 다시 그림
+import { uploadTransforms } from '../npc/instance-uploads.js';
+
 export function make(L) {
   const { THREE, createStreetProps, pip, ring, edge, rnd, insideWithMargin, isBldg, mergeParts, warm, run } = L;
   const { max: Mmax, min: Mmin, round: Mround, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
@@ -84,7 +86,7 @@ export function make(L) {
     const poi = new Map(); // 'tx,tz' → { list, items | null(받는 중) }
     let all, last = [], lx = 0, lz = 0, lr = 0, lit = -1, gone = false;
     const glow = () => o.streamer.mats?.shop?.emissiveIntensity ?? 0;
-    const draw = placed => {
+    const draw = (placed, rebuilding = false) => {
       last = placed;
       const n = [0, 0], g = glow(), on = g > 0.3, items = [...placed];
       for (const [k, e] of poi) if (e.items) { const [tx, tz] = k.split(',').map(Number); if (Mhypot((tx + 0.5) * 500 - lx, (tz + 0.5) * 500 - lz) < lr + 360) items.push(...e.items); }
@@ -98,7 +100,15 @@ export function make(L) {
       // 교회 자리(탑마다 하나, 8 m 칸으로 겹침 지움): 지방 거리 사람(npc/regional-crowd.js churchK)이 일요일, 성탄에 씀
       { const seen = new Set(), ch = []; for (const it of items) if (it.kr !== false) { const k = Mround(it.x / 8) + ',' + Mround(it.z / 8); if (!seen.has(k)) { seen.add(k); ch.push([it.x, it.z]); } } o.scene.userData.churches = ch; }
       nmat.emissive.setRGB(...NEON.map(v => v * Mmin(1.4, 0.4 + g)));
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+      all.forEach((m, t) => {
+        m.count = n[t];
+        if (t) m.visible = m.count > 0 || !m.frustumCulled;
+        if (!m.count) return;
+        // createStreetProps sends the first mesh after a rebuild. Late
+        // POI results must replace any pending range on both meshes.
+        if (t || !rebuilding) uploadTransforms(m, m.count);
+        m.computeBoundingSphere();
+      });
     };
     // 반경 안 지방 청크의 이름 POI를 한 번씩 읽음(충돌 목록이 바뀌면 다시), 먼 청크 기록은 버림
     const fetchPoi = () => {
@@ -120,7 +130,7 @@ export function make(L) {
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [900, 520], move: 80, target: 'coll', col: true,
       compute: function* (ctx) { const kr = isKr(o, ctx.tx, ctx.tz); return (yield* civicCrossesSteps(ctx)).map(it => ({ ...neon(it), kr })); }, write: () => {},
-      onRebuild: (placed, x, z, r) => { lx = x; lz = z; lr = r; fetchPoi(); draw(placed); },
+      onRebuild: (placed, x, z, r) => { lx = x; lz = z; lr = r; fetchPoi(); draw(placed, true); },
       onDispose: () => { gone = true; if (o.scene.userData.churches) o.scene.userData.churches = []; o.scene.remove(nm); nm.dispose(); nm.geometry.dispose(); nmat.dispose(); },
     });
     const up = api.update;

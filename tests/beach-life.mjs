@@ -1,6 +1,6 @@
 // Who moves on a beach: guests, swimmers, surfers on the waves of the shader, gulls, the loudspeaker and the player's own ride. Rules only, no browser
 import assert from 'node:assert/strict';
-import { SURFED, surfSpot } from '../public/beaches/plan.js';
+import { SURFED, surfSpot, rolesOf, stretches } from '../public/beaches/plan.js';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { shapes } from '../public/visit/rig.js';
@@ -11,7 +11,9 @@ import { createAnnouncer } from '../public/beaches/announce.js';
 import { createBoardRide } from '../public/beaches/board-ride.js';
 import { share } from '../public/beaches/guests.js';
 import { look } from '../public/beaches/now.js';
-import { read } from '../public/beaches/places.js';
+import { frame, read } from '../public/beaches/places.js';
+import { createRental } from '../public/beaches/rental.js';
+import { interruptVisitors } from '../public/lib/visitor.js';
 import { DECK } from '../public/beaches/shapes/guard.js';
 import { BEAT, crestAt, phase } from '../public/beaches/waves.js';
 import { bonesOf, draw } from '../public/beaches/visit.js';
@@ -120,6 +122,86 @@ function play(press, lean) {
   let e = '';
   for (let k = 0; k < 3000 && e !== 'ashore'; k++) e = r.step(1 / 30, 0, water);
   assert.equal(e, 'ashore', 'one can always go back');
+}
+
+// An offered E-key launch belongs to the current visitor, day and shore.
+{
+  function rentalAt(b) {
+    const [x, z] = b.L[b.L.length >> 1];
+    b.place = { lat: 37.5665 - z / 110950, lon: 126.978 + x / 88237.38 };
+    const at = surfSpot(b);
+    let edge = 0;
+    const place = (s, d) => {
+      const f = frame(b, s);
+      return { x: f.x + f.nx * (edge + d), z: f.z + f.nz * (edge + d), sea: Math.atan2(-f.nx, -f.nz) };
+    };
+    let ms = Date.parse('2026-08-01T14:30:00+09:00'), id = 'first';
+    const date = () => new Date(ms + 324e5);
+    let record = { board: date().toISOString().slice(0, 10) };
+    let sky = look(b, ms, 'clear', { windSpeedMs: 4 });
+    const pos = { ...place(at, 2), y: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } };
+    const g = { st: { pos, mode: 'walk', yaw: 0, tpFrom: null }, npc: () => ({ life: { n: { uuid: id } } }) };
+    const K = {
+      G: () => g, get kept() { return record; }, kst: date,
+      onFoot: () => g.st.mode === 'walk' && !g.st.metro && !g.st.seat,
+      ground: () => 0, L: v => v, save() {}, say() {}, reward() {},
+    };
+    const water = { dry: false, gap: 0, surge: .6, beatAt: () => 0 };
+    const rental = createRental({
+      K, b, env: { H: () => 0 }, place, piece: () => null,
+      water, now: () => sky, board() {}, hide() {},
+    });
+    function offer() {
+      const out = [];
+      rental.near(pos.x, pos.z, out);
+      return out.find(q => q.label === '보드에 엎드려 나가기');
+    }
+    const storm = () => { sky = look(b, ms, 'storm', { windSpeedMs: 14 }); };
+    const midnight = () => { ms = Date.parse('2026-08-02T14:30:00+09:00'); sky = look(b, ms, 'clear', { windSpeedMs: 4 }); };
+    const dark = () => { ms = Date.parse('2026-08-01T23:00:00+09:00'); sky = look(b, ms, 'clear', { windSpeedMs: 4 }); };
+    const move = () => { pos.x += 1000; };
+    const smallMove = () => { pos.x += .2; };
+    const groundChanged = () => { edge += 15; };
+    const renew = () => { midnight(); record = { board: date().toISOString().slice(0, 10) }; };
+    const teleport = () => { g.st.tpFrom = { x: pos.x, z: pos.z }; };
+    const switchBody = () => { id = 'second'; record = { board: date().toISOString().slice(0, 10) }; };
+    const expire = () => { record = {}; };
+    const interrupt = () => interruptVisitors(g.st);
+    const dry = () => { water.dry = true; };
+    const dispose = () => rental.dispose();
+    return { rental, offer, g, storm, midnight, renew, dark, move, smallMove, groundChanged, teleport, switchBody, expire, interrupt, dry, dispose };
+  }
+  let count = 0;
+  for (const b of list.filter(b => Array.from({ length: stretches(b) }, (_, i) => rolesOf(b, i)).some(w => w.rack))) {
+    const good = rentalAt(b);
+    const valid = good.offer();
+    assert(valid, b.id + ' eligible board launch');
+    good.smallMove();
+    valid.run();
+    assert(good.rental.ride && good.g.st.seat, b.id + ' normal hired board can launch');
+    good.dispose();
+    for (const why of ['storm', 'midnight', 'renew', 'dark', 'move', 'groundChanged', 'teleport', 'switchBody', 'expire', 'interrupt', 'dry', 'dispose']) {
+      const held = rentalAt(b);
+      const offer = held.offer();
+      assert(offer, b.id + ' initial eligible launch');
+      held[why]();
+      offer.run();
+      assert(!held.rental.ride && !held.g.st.seat, b.id + ': stale launch after ' + why);
+      // A fresh offer must still work for a changed body or a new visit,
+      // provided the current receipt and local conditions permit it.
+      if (['renew', 'teleport', 'switchBody', 'interrupt'].includes(why)) {
+        const fresh = held.offer();
+        assert(fresh, b.id + ': new eligible offer after ' + why);
+        fresh.run();
+        assert(held.rental.ride && held.g.st.seat, b.id + ': new launch after ' + why);
+      }
+      if (why === 'dispose') assert(!held.offer(), b.id + ': disposed visit stays inactive');
+      held.dispose();
+      count++;
+    }
+  }
+  assert(count >= 72);
+  console.log('board launch:', count, 'stale actual shore offers blocked');
 }
 
 // ---- gulls ----

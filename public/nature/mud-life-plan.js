@@ -41,27 +41,44 @@ export function burrow(i, j, ground, out) {
   const draw = k => chance(i, j, 300 + k);
   const r = draw(1);
   const kind = out < .1 ? (r < .6 ? FIDDLER : CRAB) : r < .13 ? SKIPPER : CRAB;
-  return { x: (i + .15 + .7 * draw(2)) * CELL, z: (j + .15 + .7 * draw(3)) * CELL, kind, size: .75 + .45 * draw(4), turn: draw(5) * 2 * PI, luck: draw(6), i, j };
+  return { x: (i + .15 + .7 * draw(2)) * CELL, z: (j + .15 + .7 * draw(3)) * CELL, kind, up: ground.up, size: .75 + .45 * draw(4), turn: draw(5) * 2 * PI, luck: draw(6), i, j };
+}
+
+// Estimated behaviour on a moving waterline. Measure in metres above
+// water, so the same burrow responds differently to spring and neap tides.
+// A little extra clearance on the ebb prevents repeated exits in ripples.
+const RETURN = [.065, .085, .04];
+export function wetMargin(hole) {
+  return RETURN[hole.kind] * hole.size;
 }
 
 /** A new animal at its burrow. out: whether it is outside to begin with */
 export function animal(hole, outside) {
   const a = hole.turn;
   const r = outside ? WAYS[hole.kind].roam * (.3 + .7 * hole.luck) : 0;
-  return { hole, x: hole.x + cos(a) * r, z: hole.z + sin(a) * r, yaw: a, up: outside ? 1 : 0, state: outside ? 'feed' : 'hidden', wait: 1 + 5 * hole.luck, tx: 0, tz: 0, step: 0, jump: 0, wave: 0 };
+  return { hole, x: hole.x + cos(a) * r, z: hole.z + sin(a) * r, yaw: a, up: outside ? 1 : 0, state: outside ? 'feed' : 'hidden', wait: 1 + 5 * hole.luck, tx: 0, tz: 0, step: 0, jump: 0, wave: 0, margin: wetMargin(hole), sheltered: false, dip: 0 };
 }
 /**
  * One step of an animal. px, pz: the player, fast: speed of the player. rnd(): 0 to 1. Returns the animal.
- * hidden -> peek -> feed <-> walk, and flee from any of them
+ * hidden -> peek -> feed <-> walk. The water sends them home even
+ * when the player stays still. dry is the clearance at the burrow.
  */
-export function live(b, dt, px, pz, fast, rnd) {
+export function live(b, dt, px, pz, fast, rnd, dry = Infinity) {
   const { hole } = b;
   const W = WAYS[hole.kind];
-  const near = hypot(b.x - px, b.z - pz);
-  const danger = near < W.flee * (fast > 2 ? 1.5 : fast > .2 ? 1 : .45);
+  const dx = b.x - px, dz = b.z - pz;
+  const radius = W.flee * (fast > 2 ? 1.5 : fast > .2 ? 1 : .45);
+  const danger = dx * dx + dz * dz < radius * radius;
+  if (dry <= b.margin) b.sheltered = true;
+  else if (b.sheltered && dry > b.margin + .035) {
+    b.sheltered = false;
+    if (b.state === 'hidden') b.wait = 1 + 6 * hole.luck;
+  }
+  if (b.sheltered && b.state !== 'hidden' && b.state !== 'flee') b.state = 'return';
   if (danger && b.state !== 'hidden' && b.state !== 'flee') b.state = 'flee';
   b.wait -= dt;
   b.wave = 0;
+  b.dip = 0;
   const to = (x, z, v) => {
     const dx = x - b.x;
     const dz = z - b.z;
@@ -78,7 +95,12 @@ export function live(b, dt, px, pz, fast, rnd) {
     }
     return d - s < .004;
   };
-  if (b.state === 'flee') {
+  if (b.state === 'return') {
+    if (to(hole.x, hole.z, W.run * .6)) {
+      b.state = 'hidden';
+      b.wait = 2 + 5 * hole.luck;
+    }
+  } else if (b.state === 'flee') {
     if (hole.kind === SKIPPER) b.jump = (b.jump + dt * 4.5) % 1;
     if (to(hole.x, hole.z, W.run)) {
       b.state = 'hidden';
@@ -87,8 +109,12 @@ export function live(b, dt, px, pz, fast, rnd) {
     }
   } else if (b.state === 'hidden') {
     b.up = max(0, b.up - dt * 7);
+    if (b.sheltered) return b;
     if (b.wait < 0) {
-      if (hypot(hole.x - px, hole.z - pz) < W.flee * 1.2) b.wait = 3 + 5 * rnd();
+      // A still observer can watch the animal reappear closer to home.
+      // Keep room for a full foraging trip without immediately fleeing.
+      const clear = radius + W.roam;
+      if (hypot(hole.x - px, hole.z - pz) < clear) b.wait = 3 + 5 * rnd();
       else {
         b.state = 'peek';
         b.wait = 1 + 3 * rnd();
@@ -103,7 +129,14 @@ export function live(b, dt, px, pz, fast, rnd) {
       b.wait = 1.5 + 6 * rnd();
     }
   } else {
-    if (hole.kind === FIDDLER && hole.luck > .5) b.wave = .5 - .5 * cos(b.wait * 2.6);
+    // Two short waves and a rest. Mudskippers lower their heads to
+    // graze in bursts between trips, with a different phase at each hole.
+    const phase = (max(0, b.wait) + hole.luck * 3) % 4;
+    if (hole.kind === FIDDLER && hole.luck > .5 && phase < 2.4) {
+      b.wave = .5 - .5 * cos(phase * (2 * PI / 1.2));
+    } else if (hole.kind === SKIPPER && phase < 1.8) {
+      b.dip = .5 - .5 * cos(phase * (2 * PI / .6));
+    }
     if (b.wait < 0) {
       const a = rnd() * 2 * PI;
       const r = W.roam * rnd() ** .5;

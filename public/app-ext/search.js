@@ -521,7 +521,14 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!on && op) opener?.focus?.({ preventScroll: true });
     pick?.(null);
     pick = select;
-    if (!on && regionRequest) { vw = []; ls.innerHTML = ''; }
+    if (!on && regionRequest) {
+      vw = [];
+      ls.innerHTML = '';
+      // The translator keeps Korean originals for switching languages.
+      // Flush pending mutations before releasing detached result nodes.
+      const lang = globalThis.window?.__i18n;
+      if (lang?.on && lang.releaseDetached) Promise.resolve().then(lang.releaseDetached);
+    }
     leaveRegion();
     guide=null;
     op = !!on; rt.className = op ? (pick ? 'open picking' : 'open') : ''; if (!op) return;

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { decodeTerrainTile } from '../src/chunk-decode.js';
+import { points as golfPoints } from '../scripts/paint-golf-ground.mjs';
 
 const ROOT = process.cwd();
 globalThis.fetch = async url => {
@@ -28,7 +29,8 @@ const coverAt = async (x, z) => {
   return t.cover[Math.round((z - t.z0) / t.cell) * t.n + Math.round((x - t.x0) / t.cell)];
 };
 // 4: 위성 흙 등급(850c40267)이 둔치 운동장을 마사토(4)로 넣는다. 맨땅(12)과 같은 흙이라 둔치로 본다
-const BANK = new Set([1, 2, 4, 5, 7, 8, 10, 11, 12]);
+// 32: 지도에 있는 둔치 풀밭(scripts/paint-orchards-ground.mjs, 나무 없는 잔디). 같은 칸으로 그리는 골프장은 길이 지나면 안 되므로 따로 막는다
+const BANK = new Set([1, 2, 4, 5, 7, 8, 10, 11, 12, 32]), golf = golfPoints();
 const d = JSON.parse(fs.readFileSync('public/props/river-parks.json', 'utf8'));
 assert.deepEqual(d.rivers.map(r => r.id), ['taehwa', 'geumho', 'yeongsan', 'gapcheon']);
 const res = {};
@@ -43,6 +45,7 @@ for (const r of d.rivers) {
         const x = ax + (bx - ax) * s / L, z = az + (bz - az) * s / L, c = await coverAt(x, z);
         n++;
         if (c === 0) urban++;
+        assert.ok(c !== 32 || !golf.has(Math.round(x / 10) + ',' + Math.round(z / 10)), `${r.id}: estimated path on a golf course at ${ll(x, z)}`);
         if (BANK.has(c)) { bank++; run = 0; } else { run += 4; if (run > worst[0]) worst = [run, ll(x, z)]; }
       }
     }

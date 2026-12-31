@@ -44,7 +44,8 @@ try {
     const mid=await map.cell(x,z,'mid');
     assert.equal(mid.xw,undefined);
     assert.ok(!mid.hd?.crossings);
-    assert.equal(mid.nbBufs.length,0);
+    // Only a near cell reads its neighbours. Farther out the road input holds none at all.
+    assert.equal(mid.nbBufs,undefined);
   }
   console.log('[PASS] Seoul crossing inputs',total,'across',rows.size,'cells including the atlas boundary');
 } finally {map.restore();}

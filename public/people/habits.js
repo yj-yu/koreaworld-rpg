@@ -2,6 +2,7 @@
 // decide (umbrella open, on the phone, holding a child's hand, a shopping bag); this turns their fields into gestures.js.
 import { STYLES } from '../npc/walk-style.js';
 import './contact-moves.js';
+import { GESTURES, umbrellaGrip } from './gestures.js';
 
 export const DRAWN = { umbrella: 1, stroller: 2, trolley: 4, bag: 8, dog: 16 };          // things we draw ourselves, so npc-places.js leaves them out
 const HANDS = { phone: 2, sleeve: 2, rub: 2, warm: 2, hips: 2, stretch: 2, bounce: 2, shrug: 2, breathe: 0, look: 0 };          // hands a small habit takes, one when not listed
@@ -56,14 +57,34 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         if (c.goods && !sitting) { const grip = c.goods.grip; keep('goods', grip === 'hang' ? 'bag' : grip === 'both' ? 'carry_tray' : 'cup', grip === 'both' ? 'both' : 'L', { need: c.goods.id, colour: c.goods.colour }); }
         // under an umbrella: one's own, one held over two people, or one that is just changing hands
         const own = c.soloCanopy || c.liftGrip, handed = c.passGrip || c.sharedCanopy;
-        if (handed && Number.isFinite(handed.x)) {
-          // the shaft leans towards the other one, and a larger umbrella covers both
-          const p = near(handed), k = clamp(handed.mix ?? handed.weight ?? 0, 0, 1), lean = handed.lean || STRAIGHT, x = clamp(lean[0] * cy - lean[2] * sy, -.4, .4), z = clamp(lean[0] * sy + lean[2] * cy, -.4, .4), a = keep('umbrella', 'umbrella_share', p[0] > 0 ? 'L' : 'R', { colour: c._umb == null ? undefined : hex(c._umb), wide: 1 + .2 * k });
-          if (a) { const out = a.side === 'L' ? 1 : -1; a.arg = { point: [p[0], p[1] - .77 / (c._size || 1), p[2]], palm: [-1, x * out, -.1], fingers: [-.1, .06 - z, 1] }; habits.drawn |= DRAWN.umbrella; }
-        }
-        else if (own && Number.isFinite(own.x)) {
-          const fold = clamp(c.coverPhase || 0, 0, 2.3), side = near(own)[0] > 0 ? 'L' : 'R', a = keep('umbrella', fold > .02 ? 'umbrella_fold' : 'umbrella', side, { colour: c._umb == null ? undefined : hex(c._umb), fold: clamp((fold - .15) / 1.1, 0, 1) });
-          if (a) { habits.drawn |= DRAWN.umbrella; if (fold > .02) { a.seconds = Infinity; a.t = .5 + fold * 1.05; } }
+        const handle = handed || own;
+        if (handle && Number.isFinite(handle.x) && (free.L || free.R)) {
+          const p = near(handle), side = pick(p[0] > 0 ? 'L' : 'R'), sign = side === 'L' ? -1 : 1;
+          const fold = handed ? 0 : clamp(c.coverPhase || 0, 0, 2.5);
+          const mix = handed ? clamp(handed.mix ?? handed.weight ?? 0, 0, 1) : -1;
+          const name = handed ? 'umbrella_share' : fold > .02 ? 'umbrella_fold' : 'umbrella';
+          // Carry one prop through all three gestures. Starting a new
+          // one here leaves the old canopy visible until it fades out.
+          const was = kept.get('umbrella');
+          if (was) { was.g = GESTURES[name]; was.side = side; }
+          const lean = handed?.lean || STRAIGHT;
+          const tilt = handed ? clamp(lean[0] * cy - lean[2] * sy, -.4, .4) : own.tilt || 0;
+          const pitch = handed ? clamp(lean[0] * sy + lean[2] * cy, -.4, .4) : own.pitch || 0;
+          let helper = handed ? mix > 0 && mix < 1 && handed.exchange || 0 : fold > 0 ? 1 : 0;
+          if (helper && (!free.L || !free.R || c.carry || c.bagHand || c.sbg || c.trl || c._dog || c.smk || c.activity === 'dog_walk')) helper = 0;
+          const axis = umbrellaGrip(p[0] / k, sign, fold, mix, helper, tilt, pitch);
+          p[1] -= .77 * k;
+          const a = keep('umbrella', name, side);
+          if (a) {
+            a.to = a.arg = { point:p, axis, unit:k };
+            if (a.cloth !== c._umb) { a.cloth = c._umb; a.colour = c._umb == null ? undefined : hex(c._umb); }
+            a.wide = handed ? 1 + .2 * mix : 1;
+            a.fold = clamp((fold - .15) / 1.1, 0, 1);
+            a.weight = handle === c.liftGrip ? handle.weight ?? 1 : 1;
+            habits.drawn |= DRAWN.umbrella;
+            if (axis.assist) free.L = free.R = false;
+            if (fold > .02) { a.seconds = Infinity; a.t = .5 + fold * 1.05; }
+          }
         }
         // a dog always stays on its leash; a bag is left at home rather than the leash let go
         if (c.activity === 'dog_walk' && !sitting) keep('dog', 'leash', 'L', { colour: c._dog?.collar, to: c._dog ? near(c._dog) : [.55 / (c._size || 1), .34, .62 / (c._size || 1)] });
@@ -106,7 +127,11 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         // is a new request; `hold` keeps it up until a.act changes, `two` says that it takes both hands.
         // `at` gives the place in the world that the hands go to.
         const wish = c.act; if (wish?.at) (wish.arg ||= {}).point = near(wish.at());
-        if (wish?.hold) keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', { need: wish.need, colour: wish.colour, arg: wish.arg });
+        if (wish?.hold) {
+          const options = { need: wish.need, colour: wish.colour, arg: wish.arg };
+          if (wish.two && wish.side) options.side = wish.side;
+          keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', options);
+        }
         else if (wish && wish !== asked) { const side = wish.side || pick() || 'R'; acts.start(wish.name, { key: 'act', side, need: wish.need, arg: wish.arg, t: 0 }); if (wish.two) free.L = free.R = false; else free[side] = false; }
         asked = wish;
         // telephones; put away while somebody plays a part in a scene

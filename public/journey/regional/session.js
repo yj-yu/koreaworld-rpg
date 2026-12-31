@@ -16,10 +16,13 @@ class HandsetTime extends Date {
 // As on the phone's home screen, use the active character's date and clock.
 export function handsetDate(hour, utc = gameNow()) {
   const date = new Date(utc + 9 * 3600000);
-  const minutes = Number.isFinite(hour) && hour >= 0
-    ? Math.floor(hour * 60) % 1440
-    : date.getUTCHours() * 60 + date.getUTCMinutes();
-  return new HandsetTime(date, minutes);
+  if (!Number.isFinite(hour) || hour < 0) {
+    return new HandsetTime(date, date.getUTCHours() * 60 + date.getUTCMinutes());
+  }
+  // Multiplication can put 246 / 60 just below minute 246, or round
+  // a slightly earlier time up. Compare the boundary in the input units.
+  const nearest = Math.round(hour * 60);
+  return new HandsetTime(date, (hour < nearest / 60 ? nearest - 1 : nearest) % 1440);
 }
 
 export function travelMode(st) {

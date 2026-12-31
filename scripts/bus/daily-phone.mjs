@@ -1,5 +1,6 @@
 // Refresh only timetable fields. Keep the existing transfer graph, shelters,
 // and index rather than requiring a full OSM rebuild for a clock correction.
+import { hasWeekend } from './county-clocks.mjs';
 import { deepStrictEqual } from 'node:assert';
 import { readFileSync,writeFileSync } from 'node:fs';
 import { cities,makeCity } from '../../tools/regional-transit/cities.mjs';
@@ -8,7 +9,7 @@ const check = process.argv.includes('--check');
 const updates = [];
 for (const [region,city,name] of cities) {
   const input = JSON.parse(readFileSync('data/bus/routes/'+region+'/'+city+'.json'));
-  const changed = new Set(input.routes.filter(r=>r.dailyId).map(r=>city+'-'+r.id));
+  const changed = new Set(input.routes.filter(r=>r.dailyId || hasWeekend(r)).map(r=>city+'-'+r.id));
   if (!changed.size) continue;
   const fresh = makeCity(region,city,name,input);
   const file = 'public/data/regional-transit/'+fresh.id+'.json';

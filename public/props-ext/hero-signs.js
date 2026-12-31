@@ -6,6 +6,7 @@
 // Names and plate cells: LABELS in scripts/blender/station_gangnam_*.py, in atlas order.
 // Letter depth, box depth and board colour are estimates.
 import { aside, give } from '../lib/aside.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 export const LABELS = {
   'gangnam-avenue': ['YBM강남센터', '글라스타워', '오퍼스407', 'DS타워'],
   'gangnam-cambridge': ['영림빌딩', '강남제일빌딩', '캠브리지 강남빌딩', '대건빌딩'],
@@ -411,11 +412,11 @@ export function createHeroSigns(scene, THREE) {
       catch (e) { console.warn('hero signs', e); clearInterval(timer); r = { done: true }; }
       const ms = performance.now() - t0;
       stats.total += ms; stats.longest = Math.max(stats.longest, ms);
-      if (!r.done) { raf = requestAnimationFrame(run); return; }
+      if (!r.done) { raf = nextTurn(run); return; }
       job = null; stats.busy = false;
       done();
     };
-    raf = requestAnimationFrame(run);
+    raf = nextTurn(run);
   }
 
   const tick = () => {
@@ -435,5 +436,5 @@ export function createHeroSigns(scene, THREE) {
     else shine(near);
   };
   const timer = setInterval(tick, 1000);
-  return { tick, dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); shining?.areaFronts?.delete(FRONTS); clear(); material.dispose(); } };
+  return { tick, dispose() { dead = true; clearInterval(timer); dropTurn(raf); shining?.areaFronts?.delete(FRONTS); clear(); material.dispose(); } };
 }

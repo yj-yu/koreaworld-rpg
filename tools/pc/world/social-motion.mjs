@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createBody } from '../../../public/people/pose.js';
 import { createPoser } from '../../../public/people/poser.js';
-import { at } from '../../../public/people/gestures.js';
+import { at,umbrellaGrip } from '../../../public/people/gestures.js';
 import { actions,cues } from './gesture-cues.mjs';
 import { armRoom } from './arm-room.mjs';
 import { exchangeTarget,grip,holdsPhone } from './handset.mjs';
@@ -93,7 +93,7 @@ function solver(bank,rig,fitted) {
   const start=new THREE.Vector3();
   const stance=(fitted?fittedStance:stanceJoints).map(name=>body.names.indexOf(name)*12);
   const canBend=stance.every(j=>j>=0);
-  let blend,phone,leaflet,skewer;
+  let blend,phone,leaflet,skewer,umbrella;
   return (row,gait,name,side,t,w,contact,prior,phones)=>{
     if (contact?.stance && !canBend) return;
     const [,frac,from,before,fade]=gait;
@@ -111,30 +111,40 @@ function solver(bank,rig,fitted) {
     body.world(0,0,0,0,scale);
     body.write(rest,0);
     let device;
-    const paper=name==='flyer',snack=name==='snack';
+    const paper=name==='flyer',snack=name==='snack',rain=name==='umbrella';
     if (phones) {
-      if (snack) device=skewer??=grip(body,bones,scale,'skewer');
+      if (rain) device=umbrella??=grip(body,bones,scale,'umbrella');
+      else if (snack) device=skewer??=grip(body,bones,scale,'skewer');
       else if (paper) device=leaflet??=grip(body,bones,scale,'flyer');
       else device=phone??=grip(body,bones,scale);
       if (contact?.transfer || contact?.ground) device.startPass(side);
     }
     for (const [bone,q] of spine) q.copy(bone.quaternion);
     start.copy(body.bones.Body.position);
+    // Street selfies include a second person. Keep the same wrist
+    // angle through the start of the transition to reviewing the shot.
     const opts={side:side<0?'L':'R',w:prior?1:w};
+    if (name==='selfie') opts.arg={pair:true};
+    if (name==='map_point') opts.arg={age:t*2};
     if (prior) {
       // Solve both poses from the same step. A wave leans the spine,
       // which would otherwise displace the target of the reaching arm.
       blend??=(fitted?fittedJoints:armJoints).map(k=>({
         q:body.bones[k].quaternion,from:new THREE.Quaternion(),to:new THREE.Quaternion()
       }));
-      poser.apply({},[at(prior.name,prior.t,{side:opts.side,w:prior.w})]);
+      poser.apply({},[at(prior.name,prior.t,{side:opts.side,w:prior.w,arg:prior.name==='selfie'?{pair:true}:undefined})]);
       for (const joint of blend) joint.from.copy(joint.q);
       play();
     }
-    const holding=phones && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
+    const holding=phones && !rain && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
     const gripSide=holding && name==='thumb_up'?1:side;
     const pose=holding?[{...carry,side:gripSide<0?'L':'R'}]:[];
-    if (snack) {
+    if (rain) {
+      const {x,y,z,width,height}=contact;
+      const d=fitted?scale:scale*width,h=fitted?scale:scale*height;
+      pose.push(at('umbrella_share',0,{side:side<0?'L':'R',w,arg:{
+        point:[x/d,y/h,z/d],axis:contact,unit:1/d,vertical:1/h}}));
+    } else if (snack) {
       // The immutable prop keeps its physical size even for a taller
       // street model. Fitted skeletons already include the body scale.
       const span=1/(scale*(fitted?1:contact.height));
@@ -297,19 +307,45 @@ function shoulderDepth(frame,j,side,readFit,height,estimate=.026) {
   return z>-.1*height && z<.04*height?z-.013:fallback;
 }
 
+// The street rig leans from the waist after skinning (KoopFaces.h).
+// Target the shared point before that rotation. The fitted portrait
+// only nods at the neck and still needs the original hand position.
+function crowdGrip(point,rig,posture) {
+  const tilt=posture<.5?-posture*.14:(posture-.5)*.44;
+  if (!tilt || !rig?.pivot) return point;
+  const [,head,waist]=rig.pivot,c=Math.cos(tilt),s=Math.sin(tilt);
+  const y=point.y/point.height-waist,z=point.z/point.width-head;
+  return {...point,y:(waist+y*c+z*s)*point.height,z:(head+z*c-y*s)*point.width,
+    palm:[-.9,-.3*s,-.3*c],fingers:[0,-c+.15*s,s+.15*c]};
+}
+
 // Both walkers must still be able to reach the shared point on this
 // step. Use the same grip and finger direction as people/habits.js.
 function handInHand(frame,rigs,request,width,other) {
-  const [i,code,side,,w,,,j,x,y,z]=request;
+  const [i,code,side,,w,,,j]=request;
+  let x=request[8],y=request[9],z=request[10];
   const a=frame.actors[i],b=frame.actors[j];
   if (!Number.isInteger(j) || i===j || b?.[1]!=='citizen' || other?.length!==11 ||
       other[1]!==code || other[2]!==-side || other[4]!==w || other[7]!==i ||
       other[8]!==x || other[9]!==y || other[10]!==z) throw Error('Unpaired walking hands');
   if (!(Math.cos(a[6]-b[6])>.32 && Math.abs(a[4]-b[4])<.24)) return;
+  // A child often trails by half a step. Bring the grip a few
+  // centimetres forward, within the child's reach, on both rigs.
+  const leader=side<0?a:b,follower=side<0?b:a;
+  const family=follower[2].startsWith('kr-child-');
+  let behind=0;
+  if (family) {
+    const s=Math.sin(leader[6]),c=Math.cos(leader[6]);
+    behind=Math.max(0,(leader[3]-x)*s+(leader[5]-z)*c-.03);
+    const dx=x-follower[3],dz=z-follower[5],cf=Math.cos(follower[6]),sf=Math.sin(follower[6]);
+    const push=Math.max(0,Math.min(behind*.2,.45-dx*sf-dz*cf,.02-dx*cf+dz*sf));
+    x+=s*push;
+    z+=c*push;
+  }
   // Lift the grip slightly as the trailing arm stretches. A low target
   // at full extension would leave one hand swinging below the other.
   const span=Math.hypot(a[3]-b[3],a[5]-b[5]);
-  let lift=Math.min(.14,(span-.46)*.72);
+  let lift=Math.min(.14,(span-.46)*.72),ceiling=Infinity;
   let contact;
   for (const p of [a,b]) {
     const k=p===a?side:-side;
@@ -319,11 +355,17 @@ function handInHand(frame,rigs,request,width,other) {
     const h=rigs.get(arch)?.height*height;
     if (!(row<20 && height>=.4 && height<=2 && -k*across>-.03 && -k*across<.53 &&
           Math.abs(forward)<.48 && up>h*.27 && up<h*.8)) return;
-    lift=Math.min(lift,.74*h-up);
-    if (p===a) contact={x:across,y:up,z:forward,height,width:height*width,
+    // Estimate a low, bent elbow for the taller walker and limit
+    // the grip to the shorter one's shoulder area, even on slopes.
+    if (family) {
+      const elbow=.53*h+.32*behind+.21*Math.max(0,span-.54);
+      lift=Math.max(lift,elbow-up);
+      ceiling=Math.min(ceiling,.875*h-up);
+    } else lift=Math.min(lift,.74*h-up);
+    if (p===a) contact={family,x:across,y:up,z:forward,height,width:height*width,
       palm:[-.9,0,-.3],fingers:[0,-1,.15],hand:'loose',via:'grip'};
   }
-  contact.y+=Math.max(0,lift);
+  contact.y+=Math.max(0,Math.min(lift,ceiling));
   return contact;
 }
 
@@ -369,7 +411,24 @@ function leafletTarget(a,width,side,w,b,[u,h,v]) {
 
 // GST1: records sorted by the base actor index. Each carries just two facial
 // weights, optionally eight crowd matrices and another 46 for a pinned fit.
-export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers) {
+// npc-places rotates the pole away from the face before closing it.
+// During a hand change the two grips are nine centimetres apart.
+function canopyGrip(values,height,width) {
+  const [,,side,t,,,,x,y,z,tilt,pitch,mix,helper]=values;
+  return {x,y,z,mix,height,width,...umbrellaGrip(x,side,t,mix,helper,tilt,pitch)};
+}
+
+// Only the span and the cloth colour differ from the shared table.
+function canopyStyle(phase,mix,colour) {
+  const data=Buffer.alloc(8);
+  const fold=THREE.MathUtils.clamp((phase-.15)/1.1,0,1);
+  data.writeFloatLE(mix>=0?1+.2*mix:1-.86*fold);
+  const c=new THREE.Color(colour);
+  data[4]=Math.round(255*c.r);data[5]=Math.round(255*c.g);data[6]=Math.round(255*c.b);
+  return data;
+}
+
+export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers,umbrellas) {
   if (!frame.gestures?.length || frame.player.mode!=='walk' || frame.player.inside || frame.secondary) return;
   if (frame.gestures.length>12) throw Error('Too many gestures');
   const chunks=[];
@@ -380,13 +439,19 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     const action=actions[code-1];
     const ground=action==='pick_up',paper=action==='flyer',snack=action==='snack';
     const bow=action==='bow' || action==='bow_deep';
-    const bend=ground || bow || action==='lean_knees';
+    const bend=ground || bow || action==='lean_knees' || action==='reassure';
     const joined=values.length===11 && action==='reach';
-    const local=action==='touch';
+    const local=action==='touch',rain=action==='umbrella';
     const prior=!local && values.length===10 && {name:action==='text'?'selfie':'wave',t:values[8],w:values[9]};
     const held=values.length===9 && values[7]===-1 &&
       (!code || bow?values[8]===side:action==='thumb_up' && side===-1 && values[8]===1);
-    if ((snack ? values.length!==7 || t>=cues.snack[1] :
+    const closed=rain && t>=.15+1.1*.995;
+    if ((rain ? values.length!==15 || (closed ? w<=0 : w!==1) || t>=2.2 || Math.abs(values[7])>1.5 ||
+          values[8]<=.25 || values[8]>=2.4 || Math.abs(values[9])>1.5 ||
+          (values[12]===-1 ? Math.abs(values[10])>.8 || Math.abs(values[11])>2.23 :
+            Math.abs(values[10])>.4 || Math.abs(values[11])>.4 || t!==0 || values[12]<0 || values[12]>1) ||
+          ![-1,0,1].includes(values[13]) || !Number.isInteger(values[14]) || values[14]<0 || values[14]>0xffffff :
+        snack ? values.length!==7 || t>=cues.snack[1] :
         paper ? values.length!==7 || t>1 :
         ground ? values.length!==11 || Math.abs(values[7])>.6 || Math.abs(values[8])>.15 ||
           values[9]<.1 || values[9]>.8 || ![0,1].includes(values[10]) :
@@ -405,7 +470,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     if (gait?.[0]!==index || actor?.[1]!=='citizen' || frame.faces[cursor]?.[0]!==index)
       throw Error('Missing gesture actor');
     const [arch,n]=actor[2].split('_'),row=Number(n);
-    const paired=!local && !bend && values.length>7 && values[7]!==-1;
+    const paired=!rain && !local && !bend && values.length>7 && values[7]!==-1;
     const other=paired && frame.gestures.find(g=>g[0]===values[7]);
     const receipt=paired && action==='take' && actions[other?.[1]-1]==='flyer';
     const pass=paired && !receipt && (action==='give' || action==='take' && other?.[1]!==code);
@@ -415,7 +480,8 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     // The guest only eats while standing still. A partial stride or a
     // client without the prop must not turn it into an empty-handed bite.
     if (snack && (!skewers || row<16 || row>=20 || gait[4] || !w)) continue;
-    if (snack) contact={height:actor[8],width:actor[8]*width};
+    if (rain) contact=canopyGrip(values,actor[8],actor[8]*width);
+    else if (snack) contact={height:actor[8],width:actor[8]*width};
     else if (paper) {
       let accepted;
       for (const g of frame.gestures) {
@@ -452,31 +518,38 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     } else if (paired) contact=palms(frame,rigs,values,width,other,readFit);
     const name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
     if (!devices && (held || holdsPhone(name))) continue;
-    const phones=snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show ? [] : undefined;
+    const phones=(rain ? !closed : snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
     // A finder can jog after the owner. Keep only the finger grip in
     // that stride and its crossfade, never a greeting or a paired reach.
-    const running=held && !code && stance && row>=32 && row<48;
-    const arms=(row<20 || running) && (!gait[4] || gait[2]===0 || gait[2]===1 ||
-      held && !code && stance && gait[2]===2) && (w || prior || held || ground);
+    const canRun=rain || held && !code && stance;
+    const arms=(!rain || umbrellas) && (row<20 || canRun && row>=32 && row<48) &&
+      (!gait[4] || gait[2]===0 || gait[2]===1 || canRun && gait[2]===2) && (w || prior || held || ground);
     function emit(parts,tips) {
       const giver=tips && frame.actors[values[7]];
       const base=tips?leafletTarget(actor,width,side,w,giver,tips[0]):contact;
-      const crowd=arms && sample(bank,rigs.get(arch),false,row,gait,name,side,t,w,base,prior,phones);
+      const rig=arms && rigs.get(arch);
+      const target=joined && base.family?crowdGrip(base,rig,frame.faces[cursor][2]):base;
+      const crowd=arms && sample(bank,rig,false,row,gait,name,side,t,w,target,prior,phones);
       const close=tips?.[1]?leafletTarget(actor,width,side,w,giver,tips[1]):base;
       const fit=crowd && fitting && sample(bank,readFit?.(fitting[1],fitting[2]),true,row,gait,name,side,t,w,close,prior,phones);
       if (!crowd && !brow && !voice) return;
       const h=Buffer.alloc(24);
       h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
       h.writeUInt32LE(fit?fitting[2]:0,8);
-      const propFlag=phones?.length ? (snack?16:paper?8:2) : 0;
+      const propFlag=closed ? 64 : phones?.length ? (rain?32:snack?16:paper?8:2) : 0;
+      if (closed && crowd) umbrellas.used=true;
       h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
       h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
       parts.push(h);
       if (crowd) parts.push(crowd);
       if (fit) parts.push(fit);
       if (crowd && contact?.stance) { parts.push(...contact.stance);stance.used=true; }
-      if (phones?.length) { parts.push(...phones);(snack?skewers:paper?flyers:devices).used=true; }
+      if (phones?.length) {
+        parts.push(...phones);
+        if (rain) parts.push(canopyStyle(t,contact.mix,values[14]));
+        (rain?umbrellas:snack?skewers:paper?flyers:devices).used=true;
+      }
     }
     if (receipt) {
       // The passer can precede the seller in the frame. Keep the record

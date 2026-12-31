@@ -97,6 +97,20 @@ function tileOrder() {
   sequence = table;
   return table;
 }
+
+// Keep the hot loop outside the generator. A dense cell may cross
+// several pauses. Continue from its previous bounds each time.
+function measure(pos, idx, start, end, box, n) {
+  let ax = box[n], ay = box[n+1], az = box[n+2], bx = box[n+4], by = box[n+5], bz = box[n+6];
+  for (let i = start; i < end; i++) {
+    const k = 3 * idx[i], x = pos[k], y = pos[k+1], z = pos[k+2];
+    if (x < ax) ax = x; if (y < ay) ay = y; if (z < az) az = z;
+    if (x > bx) bx = x; if (y > by) by = y; if (z > bz) bz = z;
+  }
+  box[n] = ax; box[n+1] = ay; box[n+2] = az;
+  box[n+4] = bx; box[n+5] = by; box[n+6] = bz;
+}
+
 // Shared WebGL terrain: a dense square gets its own range. Join up
 // neighbouring squares with few faces. Build exact world bounds from
 // all corners, including triangles spanning more than one cell.
@@ -118,19 +132,18 @@ export function* groundRuns(pos, idx, pause) {
   }
   // The table counts triangles. The upload ranges count indices.
   const data = new Uint32Array(count*8), box = new Float32Array(data.buffer);
-  let next = 3072;
+  let next = pause ? 3072 : Infinity;
   first = 0;
   for (let r = 0; r < count; r++) {
     const end = ends[r], n = r*8;
-    let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
-    for (let i = first*3; i < end*3; i++) {
-      if (pause && i === next) { next += 3072; yield; }
-      const k = 3 * idx[i], x = pos[k], y = pos[k+1], z = pos[k+2];
-      if (x < ax) ax = x; if (y < ay) ay = y; if (z < az) az = z;
-      if (x > bx) bx = x; if (y > by) by = y; if (z > bz) bz = z;
+    box[n] = box[n+1] = box[n+2] = Infinity; data[n+3] = first*3;
+    box[n+4] = box[n+5] = box[n+6] = -Infinity; data[n+7] = (end-first)*3;
+    for (let i = first*3; i < end*3;) {
+      if (i === next) { next += 3072; yield; }
+      const stop = Math.min(next, end*3);
+      measure(pos, idx, i, stop, box, n);
+      i = stop;
     }
-    box[n] = ax; box[n+1] = ay; box[n+2] = az; data[n+3] = first*3;
-    box[n+4] = bx; box[n+5] = by; box[n+6] = bz; data[n+7] = (end-first)*3;
     first = end;
   }
   return [idx, data];

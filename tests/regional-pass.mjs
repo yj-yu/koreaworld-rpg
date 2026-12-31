@@ -105,16 +105,23 @@ for (const id of [busTrip.id,'retired']) {
 const originalFetch = globalThis.fetch;
 try {
   const ctx = session({category:'outings',id:'gw-old',index:0});
-  let requested = false;
+  let requestSignal, activeAtStart, stoppedWithSession;
   globalThis.fetch = async (url,{signal}) => {
-    requested = signal===ctx.signal;
+    requestSignal = signal;
+    activeAtStart = !signal.aborted;
     ctx.controller.abort();
+    stoppedWithSession = signal.aborted;
     ctx.saved.passTrip = {...busTrip};
     return Response.json([['gw-old','local',[['Town','Town']],
       [['A','A',37,127],['B','B',37,128],['C','C',37,129]],'khs']]);
   };
   const api = await connect(ctx);
-  assert.ok(requested);
+  // A request has its own timeout, but session cancellation must reach it
+  // before the buffered response can install another destination.
+  assert.ok(requestSignal instanceof AbortSignal);
+  assert.notEqual(requestSignal,ctx.signal);
+  assert.equal(activeAtStart,true);
+  assert.equal(stoppedWithSession,true);
   assert.equal(api.active,null);
   assert.deepEqual(ctx.saved.passTrip,busTrip);
   assert.equal(ctx.map().dest,null);

@@ -142,6 +142,42 @@ function quarterSteps(x,z,X,Z,offsets){
 const step=quarterSteps(...approach.pts.slice(2,6),[-8.7,-5.8,-2.9,0,2.9,5.8,8.7]);
 assert(step<=.025,'Olympic-daero step over 25 cm '+step);
 
+// Where the two carriageways meet, check both strips of the embankment.
+// A diagonal cutting across the crest used to lower the outside lane.
+const link=decodeChunk(binary('c_-13_6')).roads.find(({c,pts:p})=>
+  c===0 && Math.hypot(p[0]+6232.6,p[1]-3503.6)<.1 && Math.hypot(p[2]+6255.3,p[3]-3491.7)<.1);
+assert(link && Math.abs(link.w-17.4)<.01);
+assert(Math.hypot(approach.pts[6]-link.pts[0],approach.pts[7]-link.pts[1])<.1);
+const across=[-8.7,-7,-5.8,-2.9,0,2.9,5.8,7,8.7];
+const crestStep=quarterSteps(...approach.pts.slice(4,8),across);
+const linkStep=quarterSteps(...link.pts.slice(0,4),across);
+assert(crestStep<=.025 && linkStep<=.025,'Bank crest step over 25 cm '+[crestStep,linkStep]);
+
+// The worker receives a cloned copy of the lower paths. Check it
+// against the draw and collision surface, including each bank edge.
+const {decodeBaseTile,quadFlip}=await import('../src/chunk-base.js');
+const {tile:workerTile}=await import('../src/survey-surface.js');
+const {lowTiles}=await import('../src/streamer.js');
+const buffer=binary('height_-7_3'), low=structuredClone(lowTiles([buffer]));
+assert.equal(low.length,1);
+const worker=workerTile(buffer,decodeBaseTile,low);
+for(const t of [west,worker,low[0]]){
+  const {heights,cover,n,x0,z0,cell}=t;
+  for(let j=0;j<6;j++)for(let k=-1;k<3;k++){
+    const x=-6270+10*(j+k),z=3450+10*j,i=(z-z0)/cell*n+(x-x0)/cell;
+    assert([i,i+1,i+n,i+n+1].every(q=>cover[q]!==3));
+    assert.equal(quadFlip(heights,cover,i,n),k===0 || k===1,'Bank diagonal '+[x,z]);
+  }
+}
+
+// The wide bend upstream crosses three dry posts just above the
+// cycleway. A dip between the posts used to expose the road from below.
+const bend=decodeChunk(binary('c_-13_6')).roads.find(({c,pts:p})=>
+  c===0 && Math.hypot(p[0]+6255.3,p[1]-3491.7)<.1 && Math.hypot(p[2]+6280.1,p[3]-3472.6)<.1);
+assert(bend && Math.abs(bend.w-20.5)<.01);
+const bendStep=quarterSteps(...bend.pts.slice(0,4),[-.5,-.45,-.4,-.3,0,.3,.4,.45,.5].map(k=>k*bend.w));
+assert(bendStep<=.025,'Olympic-daero upstream bend step over 25 cm '+bendStep);
+
 // Fixed portions of the lower paths at z=3500 and the bend below the
 // highway. Follow each centre in both chunks and sample either side.
 let pathStep=0,sideStep=0;
@@ -159,4 +195,4 @@ for(const [x,z,X,Z,w] of [
   sideStep=Math.max(sideStep,quarterSteps(x,z,X,Z,[-w*.4,w*.4]));
 }
 assert(pathStep<=.03 && sideStep<=.06,'Lower paths step over 25 cm '+[pathStep,sideStep]);
-console.log('West approach, largest rise or drop in 25 cm',{step,pathStep,sideStep});
+console.log('West approach, largest rise or drop in 25 cm',{step,crestStep,linkStep,bendStep,pathStep,sideStep});

@@ -1,4 +1,4 @@
-import { planStore, maxStops, buildIndex, candidates, offset } from './plan.js';
+import { planStore, maxStops, buildIndex, candidates, candidatePage, offset } from './plan.js';
 import { overview, color } from './overview.js';
 import { taskFor } from './progress.js';
 
@@ -233,11 +233,10 @@ export function mount(root, ctx) {
     const origin = index.get(ids.at(-1));
     // Typing, changing category and paging leave the distance order intact.
     ranked ??= candidates(index.values(), ids, origin || ctx.position(), '', '', t);
-    const needle = filter.value.trim().toLowerCase().replace(/\s/g, '');
-    const items = ranked.filter(item => (!kind.value || item.point.kind === kind.value) && item.search.includes(needle));
-    hint.textContent = t(origin ? '마지막 장소에서 가까운 순' : '현재 위치에서 가까운 순') + ' / ' + items.length;
+    const { items, total } = candidatePage(ranked, kind.value, filter.value, page);
+    hint.textContent = t(origin ? '마지막 장소에서 가까운 순' : '현재 위치에서 가까운 순') + ' / ' + total;
     results.replaceChildren();
-    for (const { point, name, distance } of items.slice(page * 5, page * 5 + 5)) {
+    for (const { point, name, distance } of items) {
       const row = el('div', '', flex + ';padding:4px 0;border-bottom:1px solid var(--line)');
       const label = el('div', name, 'flex:1;min-width:0;font-weight:650');
       label.append(el('div', t(labels[point.kind]) + '   ' + distanceText(distance), dim + ';color:' + color(point.kind)));
@@ -248,7 +247,7 @@ export function mount(root, ctx) {
       row.append(label, add);
       results.append(row);
     }
-    const pageCount = Math.ceil(items.length / 5);
+    const pageCount = Math.ceil(total / 5);
     if (!pageCount) results.append(el('p', t('검색 결과가 없어요.'), dim));
     if (pageCount > 1) {
       const nav = el('div', '', flex);

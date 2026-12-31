@@ -28,6 +28,7 @@ export function sculpt() {
     // skin('net', { of: point => [along, up] }), skin('water'); skin() ends it. The wear of street furniture stays off
     skin(kind = null, o = {}) {
       if (!kind) { skin = null; return S; }
+      if (kind === 'stone') { skin = { mark: SKIN.stone }; return S; } // projected in metres, no UV
       const bins = flowerBins(o);
       const place = o.of ? t => t.flatMap(o.of).map(v => packed(v, 0, 0)) : t => flat(t, o.at || [0, 0, 0]).map((v, i) => packed(v, bins[i & 1]));
       skin = { mark: SKIN[kind], place };
@@ -42,9 +43,8 @@ export function sculpt() {
       const f = n || (q => [q, q, q])(norm(cross(sub(b, a), sub(d, a))));
       [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow, typeof sway === 'function' ? sway(p) : sway ? max(0, min(1, p[1] / sway)) ** 2 : 0); });
       if (skin) {
-        marks ||= { uv: [], kind: [] };
-        while (marks.kind.length < P.length / 9 - 1) { marks.kind.push(0); marks.uv.push(0, 0, 0, 0, 0, 0); }
-        marks.kind.push(skin.mark); marks.uv.push(...skin.place([a, b, d]));
+        marks ||= [];
+        marks[P.length / 9 - 1] = skin.place ? { mark: skin.mark, uv: skin.place([a, b, d]) } : skin;
         if (!glow) for (let i = 1; i < 4; i++) K[K.length - i * 3 + 1] = UNWORN;
       }
       return S;
@@ -109,8 +109,10 @@ export function sculpt() {
         for (let i = 0; i < n; i++) o.k[i * 4 + 2] = 64;
       }
       if (marks) {
-        o.u ||= new Uint16Array(n * 2);
-        marks.kind.forEach((kind, t) => { if (!kind) return; o.u.set(marks.uv.slice(t * 6, t * 6 + 6), t * 6); for (let i = 0; i < 3; i++) o.k[(t * 3 + i) * 4 + 2] = kind; });
+        marks.forEach(({ mark, uv }, t) => {
+          if (uv) { o.u ||= new Uint16Array(n * 2); o.u.set(uv, t * 6); }
+          for (let i = 0; i < 3; i++) o.k[(t * 3 + i) * 4 + 2] = mark;
+        });
       }
       P = N = C = K = uv = marks = null; return o;
     },
@@ -119,10 +121,31 @@ export function sculpt() {
 }
 
 // The street wear map has both fine grain and larger patches. Only the
-// ivy uses them. The grain stays with each stem when the pool moves.
-const LEAVES = `if (vInk.z > .22 && vInk.z < .28 && uWear > .01) {
+// ivy and summit stone use them here. Keep the grain fixed when the pool moves.
+const GRAIN = `vec3 rockDx = dFdx(vSuAt), rockDy = dFdy(vSuAt);
+if (vInk.z > .22 && vInk.z < .28 && uWear > .01) {
   vec2 spot = texture2D(tWear, vInk.xy * 4.).rb;
   diffuseColor.rgb *= clamp(1. + (spot.y - .5) * 3.4 + (spot.x - .33) * .93, .34, 1.85);
+} else if (abs(vInk.z * 255. - ${SKIN.stone}.) < .5 && uWear > .01) {
+  // The pool origin can move by whole 32 m periods. Keep every scale periodic
+  // and blend the three planes so the grain follows vertical faces too.
+  vec3 w = vWearN * vWearN;
+  w *= w;
+  w /= max(dot(w, vec3(1.)), .0001);
+  // Bend the metre repeat a few centimetres. Both wave counts divide the period.
+  vec3 grainAt = vSuAt + .082 * sin((vSuAt.yzx * 11. + vSuAt.zxy * 5.) * (6.2831853 / 32.));
+  vec2 grain = textureGrad(tWear, grainAt.yz, rockDx.yz, rockDy.yz).rb * w.x
+             + textureGrad(tWear, grainAt.zx, rockDx.zx, rockDy.zx).rb * w.y
+             + textureGrad(tWear, grainAt.xy, rockDx.xy, rockDy.xy).rb * w.z;
+  vec2 slope = vec2(.5, -.75), a = vSuAt.xz + vSuAt.y * slope;
+  vec2 stain = textureGrad(tWear, a * .125, (rockDx.xz + rockDx.y * slope) * .125, (rockDy.xz + rockDy.y * slope) * .125).rb;
+  float mica = smoothstep(.48, .86, grain.x * (.68 + stain.x * .84));
+  float quartz = smoothstep(.49, .74, grain.y) * (1. - mica);
+  float damp = smoothstep(.32, .85, stain.x);
+  float fleck = (grain.y - .5) * 1.35 + quartz * .29 - mica * .39;
+  vec3 tone = diffuseColor.rgb * vec3(.82, .92, 1.09);
+  tone *= mix(vec3(1.), vec3(.66, .63, .58), damp);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tone * clamp(1. + fleck + (stain.y - .5) * .55, .28, 1.72), uWear);
 }
 `;
 const INK = `float ink = vInk.z > .5 ? texture2D(uNatInk, vInk.xy).r : 1.;
@@ -183,12 +206,12 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); Object.assign(s.uniforms, U, surfaceUniforms(THREE));
-    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\nvarying vec3 vSuAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvSuAt = position;\nvInk = vec3(aNatUv.x, aNatUv.y * (aNat.z > .5 ? uNatV : 1.), aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\nvarying vec3 vSuAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvSuAt = position;\nif (abs(aNat.z * 255. - ' + SKIN.stone + '.) < .5) vSuAt.xz += mod(modelMatrix[3].xz, 32.);\nvInk = vec3(aNatUv.x, aNatUv.y * (aNat.z > .5 ? uNatV : 1.), aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
     s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + SURFACE_HEAD + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_COLOUR)
-      .replace('#include <alphatest_fragment>', s.uniforms.tWear && s.uniforms.uWear ? LEAVES + INK : INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);\n' + SURFACE_LIGHT);
+      .replace('#include <alphatest_fragment>', s.uniforms.tWear && s.uniforms.uWear ? GRAIN + INK : INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);\n' + SURFACE_LIGHT);
   };
-  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-4';
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-5';
   const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
   let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };

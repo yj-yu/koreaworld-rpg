@@ -1,19 +1,22 @@
-// Most journeys are outside the named building catalogue. Keep just its
-// bounds, extending them on first use and if more records are appended.
+// Index each 28 m search square in the one or two 256 m strips it touches.
+// Appending in manifest order preserves the first match even across a boundary.
 export function createBuildingLookup(buildings) {
-  const reach = 28;
-  let seen = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const reach = 28, strip = x => Math.floor(x / 256), strips = new Map();
+  const add = (key, b) => {
+    let rows = strips.get(key);
+    if (!rows) strips.set(key, rows = []);
+    rows.push(b);
+  };
+  let seen = 0;
   return (x, z) => {
     while (seen < buildings.length) {
-      const b = buildings[seen++];
-      if (b[0] < minX) minX = b[0];
-      if (b[0] > maxX) maxX = b[0];
-      if (b[1] < minZ) minZ = b[1];
-      if (b[1] > maxZ) maxZ = b[1];
+      const b = buildings[seen++], left = strip(b[0] - reach), right = strip(b[0] + reach);
+      add(left, b);
+      if (left !== right) add(right, b);
     }
-    if (minX - x >= reach || x - maxX >= reach || minZ - z >= reach || z - maxZ >= reach) return '';
-    // A building sign uses a square, with the first manifest entry winning overlaps.
-    for (const b of buildings) {
+    const rows = strips.get(strip(x));
+    if (!rows) return '';
+    for (const b of rows) {
       if (Math.abs(b[0] - x) < reach && Math.abs(b[1] - z) < reach) return b[3] || '';
     }
     return '';

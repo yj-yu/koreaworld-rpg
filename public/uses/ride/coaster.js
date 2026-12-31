@@ -1,5 +1,6 @@
 // A ride on a roller coaster of the map, seen by who sits in the first row: up the chain, down and round along the baked way. coaster-rules.js
 //   ESTIMATED: the fare for one ride. Open in the hours of the park (public/grounds/rides/season.js), not in a storm.
+import { giantDigger } from '../../grounds/rides/coaster/giant-digger.js';
 import { store } from '../../grounds/rides/real.js';
 import { parkOpen } from '../../grounds/rides/season.js';
 import { framesOf } from '../../grounds/rides/sweep.js';
@@ -19,7 +20,7 @@ export function trainOf(run) {
   const frames = framesOf([before, ...points, behind].map(q => ({ p: [q.x, q.y, q.z], face: q.face, bank: q.bank })));
   const at = points.map(q => [q.x, q.y, q.z]);
   const M = measure(at);
-  return { type: run[0].type, closed, frames, at, M, run: runOf(at.map(p => p[1]), M.S, drive, { driven: run[0].type === 1 }), start: at[0], key: `coaster,${Math.round(at[0][0])},${Math.round(at[0][2])}` };
+  return { type: run[0].type, closed, frames, at, M, run: runOf(at.map(p => p[1]), M.S, drive, { driven: run[0].type === 1, launch: giantDigger(run[0]) }), start: at[0], key: `coaster,${Math.round(at[0][0])},${Math.round(at[0][2])}` };
 }
 
 const AXLES = 2; // metres before and behind the rider over which a car evens out how the track lies

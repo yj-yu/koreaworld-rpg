@@ -12,6 +12,8 @@
 //   and of a crouching body, how hard an edge holds).
 //   How a turn is held on the edge instead of steering the speed itself follows the idea of SnowGlider (github.com/den-run-ai/snowglider, MIT);
 //   no code of it is used.
+import { course } from './courses.js';
+import { equipment } from './equipment.js';
 import { dayNumber, dateOf } from '../when.js';
 
 export const LAT = 37.6442, LON = 128.6805;
@@ -131,23 +133,33 @@ export function createLine(pts) {
 // A chair every six seconds. Long lifts let go of the rope in the stations and run fast, short ones hang on it for good and run slowly: ESTIMATE by length,
 // the map does not say which is which.
 export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 13.8 }, GAUGE = 2.2, HURRY = 3;
-/** Every lift brings a chair to the same place again after so many seconds: 27 m at 4.5 m/s, 60 m at 6, 13.8 m at 2.3. So devices that agree on the
- *  time to within a round see the same chairs in the same places */
+// Whole cycles of every lift on a mountain also divide the shared 24-hour clock.
+// Standard chairs and cabins arrive every 6 and 10 seconds. Muju and Yongpyong
+// use intervals of 6, 6.75, 8, 9, 9.6, 12 and 16 seconds across their lines.
 export const ROUND = 30;
-/** seconds that a lift clock c is behind the time of day now (seconds), -15 to 15 */
-export const behind = (c, now) => { const d = (now - c) % ROUND; return d > ROUND / 2 ? d - ROUND : d < -ROUND / 2 ? d + ROUND : d; };
+export const liftRound = id => id === 'muju' || id === 'yongpyong' ? 432 : ROUND;
+export function behind(c, now, period = ROUND) {
+  const d = (now - c) % period;
+  return d > period / 2 ? d - period : d < -period / 2 ? d + period : d;
+}
 /** metres to the right of the rope of seat n on a chair, and how far ahead of its middle; two rows face each other in a cabin */
-export const seatAt = (rule, n) => (rule.seats > 4 ? { side: ((n & 3) - 1.5) * .42, along: n < 4 ? -.6 : .6, turn: n < 4 ? 0 : Math.PI } : { side: (n - (rule.seats - 1) / 2) * .56, along: 0, turn: 0 });
+export const seatAt = (rule, n) => (rule.seats === 8 ? { side: ((n & 3) - 1.5) * .42, along: n < 4 ? -.6 : .6, turn: n < 4 ? 0 : Math.PI } : { side: (n - (rule.seats - 1) / 2) * .56, along: 0, turn: 0 });
 /** The seat to sit on: the one had already, unless it is taken; the middle ones first. taken: numbers of seats */
-export const freeSeat = (rule, taken, mine = -1) => { if (mine >= 0 && !taken.includes(mine)) return mine; for (const n of rule.seats > 4 ? [1, 2, 5, 6, 0, 3, 4, 7] : [1, 2, 0, 3]) if (!taken.includes(n)) return n; return Math.max(0, mine); };
+const order = { 2: [0, 1], 3: [1, 0, 2], 4: [1, 2, 0, 3], 6: [2, 3, 1, 4, 0, 5], 8: [1, 2, 5, 6, 0, 3, 4, 7] };
+export function freeSeat(rule, taken, mine = -1) {
+  const valid = Number.isInteger(mine) && mine >= 0 && mine < rule.seats;
+  if (valid && !taken.includes(mine)) return mine;
+  for (const n of order[rule.seats]) if (!taken.includes(n)) return n;
+  return valid ? mine : 0;
+}
 
 /** grade names of a run by its mean fall in percent */
 export const gradeOf = r => { const g = (r.top - r.low) / r.length * 100; return g < 14 ? '초급' : g < 24 ? '중급' : g < 36 ? '상급' : '최상급'; };
 /** { runs, lifts } with lines; a lift without a name on the map takes that of the run that ends nearest its upper station */
 export function layout(D) {
-  const runs = D.runs.map(r => ({ ...r, line: createLine(r.pts) })), named = runs.filter(r => r.name);
+  const runs = D.runs.map(r => ({ ...r, ...course(D.id, r), line: createLine(r.pts) })), named = runs.filter(r => r.name && !r.closed);
   const lifts = D.lifts.map(r => {
-    const line = createLine(r.pts), e = line.at(line.length), rule = r.kind === 'chair_lift' && line.length < 800 ? SLOW : LIFT[r.kind]; let name = r.name;
+    const line = createLine(r.pts), e = line.at(line.length), rule = equipment(D.id, r, line.length, r.kind === 'chair_lift' && line.length < 800 ? SLOW : LIFT[r.kind]); let name = r.name;
     if (!name) { let best = 400; for (const q of named) { const d = hypot(q.pts[0] - e.x, q.pts[1] - e.z); if (d < best) { best = d; name = q.name; } } }
     return { ...r, name, line, rule, gauge: GAUGE * rule.high / 9.5, posts: [] };
   });
@@ -162,7 +174,7 @@ export function layout(D) {
   return { runs, lifts };
 }
 /** the named run within `reach` metres */
-export function runAt(runs, x, z, reach = 60) { let best = reach, hit = null; for (const r of runs) { if (!r.name) continue; const q = r.line.near(x, z); if (q.d < best) { best = q.d; hit = r; } } return hit; }
+export function runAt(runs, x, z, reach = 60) { let best = reach, hit = null; for (const r of runs) { if (!r.name || r.closed) continue; const q = r.line.near(x, z); if (q.d < best) { best = q.d; hit = r; } } return hit; }
 
 /** width of a run at s metres from its top: [free snow to the left, to the right], metres, as seen downhill (measured every 25 m) */
 export function sides(r, s) { const w = r.wide, n = w ? w.length / 2 - 1 : 0; if (!w) return [15, 15]; const t = max(0, min(n, s / (r.line?.length || r.length) * n)), i = min(n - 1, Math.floor(t)), f = n ? t - i : 0; return n < 1 ? [w[0], w[1]] : [w[2 * i] + (w[2 * i + 2] - w[2 * i]) * f, w[2 * i + 1] + (w[2 * i + 3] - w[2 * i + 1]) * f]; }
@@ -201,7 +213,7 @@ export function nets(runs) {
 }
 /** Where beginners are taught: beside the way down, near the foot of the gentlest covered runs */
 export function classes(runs, n = 2) {
-  const q = {}, out = [], snow = runs.filter(r => !r.bare && r.length > 150), low = min(...snow.map(r => r.low)); for (const r of snow.filter(r => r.low < low + 60).sort((a, b) => (a.top - a.low) / a.length - (b.top - b.low) / b.length)) {
+  const q = {}, out = [], snow = runs.filter(r => !r.bare && r.length > 150 && (!r.rating || ['초심', '초급', '초중급'].includes(r.rating))), low = min(...snow.map(r => r.low)); for (const r of snow.filter(r => r.low < low + 60).sort((a, b) => (a.top - a.low) / a.length - (b.top - b.low) / b.length)) {
     if (out.length >= n) break; const s = r.line.length - 75, [l, w] = sides(r, s), side = l > w ? -1 : 1, off = Math.min(26, max(l, w) - 8); if (off < 6) continue; r.line.at(s, q); const p = { x: q.x - q.v * side * off, z: q.z + q.u * side * off, u: q.u, v: q.v }; if (!out.some(o => hypot(o.x - p.x, o.z - p.z) < 70)) out.push(p);
   } return out;
 }

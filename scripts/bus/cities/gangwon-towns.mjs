@@ -3,6 +3,8 @@
 // 기점과 종점이 같고 마을 이름도 없으면, 거리와 정류장 수가 가장 맞는 곳을 돌아서는 자리로 고른다(실제와 다를 수 있다. est: stops)
 // 지나는 마을은 위키백과 노선 표(gangwon-wiki.mjs)를 먼저 따르고, 표에 없는 노선은 그 표가 닿지 않는 곳에 갈 때만 아래 방법으로 추정한다
 // 먼저: node scripts/bus/get.mjs 15129754, node scripts/bus/cities/gangwon-wiki.mjs get. 사용: node scripts/bus/cities/gangwon-towns.mjs [시군 ...] [-v]
+import { routeStops, terminalIndex } from './gangwon-route-stops.mjs';
+import { platformRoutes } from './gangwon-platforms.mjs';
 import { key, nationalStops, officialRoutes, readRaw, writeCity } from '../lib.mjs';
 import { fill, roadGraph } from '../path.mjs';
 import { xz } from '../../lib/korea-cells.mjs';
@@ -81,9 +83,10 @@ for (const [slug, t] of Object.entries(TOWNS)) {
     if (best) used.add(a.id + best.id); return best;
   };
   const push = (id, no, a, b, J, day, est) => {
-    const S = J.stops.filter((s, i, A) => !i || s.id !== A[i - 1].id); if (S.length < 2 || S.some((s, i) => i && dist(s, S[i - 1]) > 18)) { drop.push(no + ' 정류장 사이가 멂'); return false; }
+    const route = routeStops(J, b.name), S = route.stops;
+    if (S.length < 2 || S.some((s, i) => i && dist(s, S[i - 1]) > 18)) { drop.push(no + ' 정류장 사이가 멂'); return false; }
     for (const s of S) covered.add(key(s.name));
-    routes.push({ id, no, kind: t.kind === 'city' && J.km / 2 > 25 ? 'rural' : t.kind, from: a.name, to: J.turn ? S[J.turn]?.name || b.name : b.name, ...(J.turn > 0 && J.turn < S.length - 1 && { turn: J.turn }), stops: S, ...day, est }); return true;
+    routes.push({ id, no, kind: t.kind === 'city' && J.km / 2 > 25 ? 'rural' : t.kind, from: a.name, ...route, ...day, est }); return true;
   };
   /** 위키백과의 이름 → 정류장 후보 [정류장, 벌점 km] */
   const cands = new Map(), cand = n => {
@@ -122,7 +125,7 @@ for (const [slug, t] of Object.entries(TOWNS)) {
     const { S, miss } = lay(N, lost, new Set([w.from, w.to, w.back]), w.to, reach); if (S.length < 2) return null;
     const A = S.map((q, i) => i ? side(S[i - 1].s, q.s) : q.s), G = [A[0]]; for (const s of A.slice(1)) if (s.id !== G.at(-1).id && leg(G.at(-1), s)) G.push(s); // 길로 닿지 않는 곳은 건너뛴다
     const J = G.length > 1 && join(G); if (!J) return null;
-    const far = J.stops.reduce((m, s, i) => dist(s, A[0]) > dist(J.stops[m], A[0]) ? i : m, 0), at = S.find(q => turn && k(N[q.i]) === k(turn)), ti = at ? J.stops.findIndex(s => k(s.name) === k(at.s.name)) : -1;
+    const far = J.stops.reduce((m, s, i) => dist(s, A[0]) > dist(J.stops[m], A[0]) ? i : m, 0), at = S.find(q => turn && k(N[q.i]) === k(turn)), ti = at ? terminalIndex(J.stops, at.s.name, k) : -1;
     return { ...J, turn: turn === null ? 0 : ti > 0 && ti < J.stops.length - 1 ? ti : far, miss, n: N.length, names: S.length, end: turn === null };
   };
   const W = PAGES[slug] ? wikiRoutes(slug).filter(w => !t.wskip?.test(w.no)) : [], wno = new Set(W.map(w => w.no)), again = new Set(), tally = [];
@@ -182,7 +185,7 @@ for (const [slug, t] of Object.entries(TOWNS)) {
   if (V) for (const r of routes) console.log(' ', r.no, r.from, '>', r.to, r.stops.length, r.how || '', (r.km || []).join('/'), r.wd.join(' '));
   const how = {}; for (const r of routes) { how[r.how || (r.from === r.to ? '' : '시각표')] = (how[r.how || '시각표'] || 0) + 1; delete r.how; delete r.km; }
   const src = [{ name: '국토교통부_대중교통 노선현황', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15129754/fileData.do', date: '2026-07-03', for: '노선 번호, 기점, 종점, 거리, 정류장 수' }];
-  writeCity('gangwon', slug, { city: '강원 ' + t.city, sources: [...(W.length ? [{ name: `위키백과 '${PAGES[slug][0]}'`, license: 'CC BY-SA 4.0', url: 'https://ko.wikipedia.org/w/index.php?oldid=' + PAGES[slug][1], date: PAGES[slug][2], for: '지나는 마을과 하루 횟수(정류장에 맞추고 사이를 채움)' }] : []), ...(t.sort ? src : []), ...(t.official ? [{ name: '한국교통안전공단_버스노선정보, 버스노선 및 시간표정보', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15150451/fileData.do', date: '2026-07', for: '노선 번호, 기점, 종점, 첫차, 막차, 하루 횟수' }] : []), { name: '국토교통부 전국 버스정류장 위치정보', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15067528/fileData.do', for: '정류장 위치(차례는 길을 따라 추정)' }], routes });
+  writeCity('gangwon', slug, { city: '강원 ' + t.city, sources: [...(W.length ? [{ name: `위키백과 '${PAGES[slug][0]}'`, license: 'CC BY-SA 4.0', url: 'https://ko.wikipedia.org/w/index.php?oldid=' + PAGES[slug][1], date: PAGES[slug][2], for: '지나는 마을과 하루 횟수(정류장에 맞추고 사이를 채움)' }] : []), ...(t.sort ? src : []), ...(t.official ? [{ name: '한국교통안전공단_버스노선정보, 버스노선 및 시간표정보', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15150451/fileData.do', date: '2026-07', for: '노선 번호, 기점, 종점, 첫차, 막차, 하루 횟수' }] : []), { name: '국토교통부 전국 버스정류장 위치정보', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15067528/fileData.do', for: '정류장 위치(차례는 길을 따라 추정)' }], routes: platformRoutes(slug, routes) });
   if (V) console.log('  못 찾은 이름', [...lost].join(', '));
   tally.sort((a, b) => a - b); console.log(`  공식 거리와 견줌: ${tally.length}개, 가운데 ${tally[tally.length >> 1]?.toFixed(2)}, 15% 안 ${tally.filter(x => Math.abs(x - 1) < .15).length}, 30% 밖 ${tally.filter(x => Math.abs(x - 1) > .3).length}`);
   const hit = own.filter(s => covered.has(key(s.name))).length; console.log('  근거', JSON.stringify(how), '뺀 것', drop.length, drop.slice(0, 12).join(', '), `정류장 ${hit}/${own.length}을 지남`);

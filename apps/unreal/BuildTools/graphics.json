@@ -1,0 +1,25 @@
+{
+  "mini": {
+    "window": [1440, 900],
+    "commands": [
+      "sg.ShadowQuality 2",
+      "sg.GlobalIlluminationQuality 1",
+      "sg.ReflectionQuality 1",
+      "r.AntiAliasingMethod 2",
+      "r.ScreenPercentage 100",
+      "r.Shadow.Virtual.Clipmap.LastLevel 18",
+      "r.Shadow.Virtual.NonNanite.IncludeInCoarsePages 0",
+      "r.DistanceFieldShadowing 0",
+      "r.NumBufferedOcclusionQueries 2"
+    ]
+  },
+  "full": {
+    "window": [2560, 1440],
+    "commands": [
+      "sg.ShadowQuality 3",
+      "sg.GlobalIlluminationQuality 3",
+      "sg.ReflectionQuality 3",
+      "r.ScreenPercentage 100"
+    ]
+  }
+}

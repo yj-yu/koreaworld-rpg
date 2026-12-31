@@ -119,7 +119,36 @@ assert.match(rowsOf(kiln.place, stateOf(board, night)).at(-1)[0], /불을 때는
   assert.deepEqual([shed.x, shed.z], moved);
   const full = await testEnv({ cover: () => 1, free: () => false });
   const lines = all.find(p => p.role === 'lines');
-  assert.equal(buildSite(theme, { piece: lines, state: 'out', moment: night }, full).tris[0], 0, 'left out where there is no room');
+  const site = { piece: lines, state: 'out', moment: night };
+  let unfinished = theme.build(site, full, {});
+  assert.equal(unfinished.next().done, false);
+  unfinished = null;
+  assert.equal(buildSite(theme, site, full).tris[0], 0, 'left out where there is no room after return');
+}
+
+// A site job is discarded when the player moves beyond its retention band.
+// If its open-ground search yielded, returning must finish the search before building.
+{
+  const returning = await theme.load(env);
+  for (const place of returning.places.all.filter(p => p.crafts.includes('paper'))) {
+    returning.places.near(place.x, place.z, 1);
+    const vat = place.pieces.find(p => p.role === 'vat');
+    const [x, z] = [vat.x, vat.z];
+    const blocked = await testEnv({ cover: () => 1, free: (a, b, r) => Math.hypot(a - x, b - z) > r + 2 });
+    const site = { piece: vat, state: '', moment: night };
+    let job = theme.build(site, blocked, {});
+    assert.equal(job.next().done, false, place.name); // first search ring yielded
+    job = null; // trimJobs drops the unfinished generator without building the site
+    const built = buildSite(theme, site, blocked);
+    if (vat.nowhere) assert.equal(built.tris[0] + built.tris[1], 0, place.name);
+    else {
+      assert.ok(blocked.free(vat.x, vat.z, vat.r * .8), `${place.name}: built on the blocked spot after return`);
+      assert.ok(Math.hypot(vat.x - x, vat.z - z) > 4 && Math.hypot(vat.x - x, vat.z - z) <= 16, place.name);
+      const found = [vat.x, vat.z];
+      buildSite(theme, site, blocked);
+      assert.deepEqual([vat.x, vat.z], found, place.name);
+    }
+  }
 }
 
 // ---- bodies and tools ----

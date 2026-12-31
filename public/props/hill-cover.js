@@ -31,6 +31,21 @@ export const NAMSAN_PAVING = {
     [-3.3,-94.1], [-17.9,-79.8], [-37.4,-73.3],
   ],
 };
+// Tree clearings can still grow short grass. Some sites supply their own
+// planted beds and hard surfaces. Use their fitted outlines just like a
+// campus, including for shoots offset from a clump outside the boundary.
+export function groundExclusions(manifest, districts) {
+  const areas = (manifest?.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
+  if (!manifest?.origin || !districts) return areas;
+  const { lat, lon, kx, kz } = manifest.origin;
+  const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
+  for (const site of districts.SEOUL_HERO_LANDMARKS) {
+    if (site.excludeUnderstory && site.exclusionPoly)
+      areas.push(districts.heroLandmarkExclusion(site, toX, toZ).poly);
+  }
+  return areas;
+}
+
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, hash, run } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, floor: Mfloor, PI } = Math;
@@ -420,7 +435,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
   const placeSteps = o => { const r = run(placeGen(o)); placeSteps.last = placeGen.last; return r; };
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), AZ = new THREE.Vector3(0, 0, 1), C = new THREE.Color();
-    const campuses = (o.manifest?.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
+    const campuses = groundExclusions(o.manifest, L.D);
     const scene = o.scene, extra = [];
     const mk = (geo, mat, max, name) => { const m = new THREE.InstancedMesh(geo, mat, max); m.name = name; m.count = 0; m.visible = false; m.setColorAt(0, C.setRGB(1, 1, 1)); scene.add(m); extra.push(m); return m; };
     const bare = isBare(o.streamer.mats?.tree1?.color), leaves = foliage(leafMap(bare));

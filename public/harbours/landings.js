@@ -44,6 +44,7 @@ function booth() {
 export function createLandings({ THREE, scene, mat, say, tr }) {
   const G = () => globalThis.__game; let cur = null, mesh = null, sign = null, cv = null, tex = null, body = null, wait = 0, face = null;
   const spots = new Map();
+  let owner = null, routes = null, disposed = false;
   const make = () => {
     mesh = new THREE.Mesh(boatGeo(THREE, booth()), mat); mesh.name = 'ferry-booth'; mesh.castShadow = mesh.receiveShadow = true;
     cv = document.createElement('canvas'); [cv.width, cv.height] = FACE; tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace ?? 'srgb'; tex.anisotropy = 4;
@@ -51,7 +52,43 @@ export function createLandings({ THREE, scene, mat, say, tr }) {
     sign = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sign.name = 'ferry-booth-sign';
     for (const m of [mesh, sign]) { m.visible = false; scene.add(m); }
   };
-  const drop = () => { if (body) { solidsOf()?.remove(body); body = null; } if (mesh) mesh.visible = sign.visible = false; cur = null; face = null; };
+  function drop() {
+    if (body) owner.remove(body);
+    owner = body = cur = face = null;
+    if (mesh) mesh.visible = sign.visible = false;
+  }
+  function release() {
+    drop();
+    spots.clear();
+    if (!mesh) return;
+    scene.remove(mesh);
+    scene.remove(sign);
+    mesh.geometry.dispose();
+    sign.geometry.dispose();
+    sign.material.dispose();
+    tex.dispose();
+    mesh = sign = cv = tex = null;
+  }
+  function bind(reg) {
+    if (owner === reg) return;
+    if (body) owner.remove(body);
+    owner = reg;
+    body = null;
+    if (!reg) return;
+    const landing = cur, { r, e, p } = landing;
+    const box = (w, d, low, top) => ({ low, top, pts: [[-w, -d], [w, -d], [w, d], [-w, d]] });
+    body = reg.add([box(W / 2, D / 2, -1, H + 1.1), box(W / 2 + 0.25, D / 2 + 0.25, -1, 0.15)]);
+    reg.move(body, p.x, p.y, p.z, sin(p.yaw), cos(p.yaw));
+    const attached = body;
+    body.spots = [{
+      at: [0, 0.15, D / 2 + 0.8], r: 2, icon: '⛴️',
+      get label() { return tr('카페리 출항 시각 묻기'); },
+      run() {
+        if (body !== attached || cur !== landing || G()?.ferries?.routes !== routes) return false;
+        info(r, e);
+      },
+    }];
+  }
   const mins = s => max(1, ceil(s / 60));
   // A number means a boardable departure. Use a primitive status so that
   // a stationary sign needs neither a new message nor a texture upload.
@@ -81,22 +118,48 @@ export function createLandings({ THREE, scene, mat, say, tr }) {
   const api = {
     get current() { return cur; }, spots,
     update(dt, P) {
-      const F = G()?.ferries; if (!F?.routes) return; wait -= dt;
+      if (disposed) return;
+      const next = G()?.ferries?.routes;
+      if (routes !== next) {
+        // A ferry layer can reload in place, reusing the same route IDs.
+        release();
+        routes = next;
+        wait = 0;
+      }
+      if (!routes?.length) {
+        if (mesh) release();
+        return;
+      }
+      wait -= dt;
       if (wait <= 0) {
-        wait = 1; let best = null, bd = SEE;
-        for (const r of F.routes) for (const e of ['a', 'b']) { const q = r[e].land, d = hypot(q[0] - P.x, q[1] - P.z); if (d < bd) { bd = d; best = { r, e, key: r.id + e }; } }
-        if (!best) { if (cur) drop(); spots.clear(); return; }
-        if (cur?.key !== best.key) {
-          drop(); const p = spots.get(best.key) || lay(best.r, best.e); if (!p) return; spots.set(best.key, p); if (!mesh) make(); cur = { ...best, p };
-          for (const m of [mesh, sign]) { m.position.set(p.x, p.y, p.z); m.rotation.y = p.yaw; m.visible = true; m.updateMatrixWorld(); }
-          const reg = solidsOf(); if (reg) {
-            const box = (w, d, low, top, o) => ({ low, top, pts: [[-w, -d], [w, -d], [w, d], [-w, d]], ...o });
-            body = reg.add([box(W / 2, D / 2, -1, H + 1.1), box(W / 2 + 0.25, D / 2 + 0.25, -1, 0.15)]); reg.move(body, p.x, p.y, p.z, sin(p.yaw), cos(p.yaw));
-            const { r, e } = cur; body.spots = [{ at: [0, 0.15, D / 2 + 0.8], r: 2, icon: '⛴️', get label() { return tr('카페리 출항 시각 묻기'); }, run: () => info(r, e) }];
+        wait = 1;
+        let route = null, end, best = SEE * SEE;
+        for (const r of routes) for (const e of ['a', 'b']) {
+          const q = r[e].land, dx = q[0] - P.x, dz = q[1] - P.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < best) { best = d2; route = r; end = e; }
+        }
+        if (!route) {
+          if (mesh) release();
+          return;
+        }
+        if (cur?.r !== route || cur.e !== end) {
+          drop();
+          const key = route.id + end, p = spots.get(key) || lay(route, end);
+          if (!p) { release(); return; }
+          spots.set(key, p);
+          if (!mesh) make();
+          cur = { r: route, e: end, key, p };
+          for (const m of [mesh, sign]) {
+            m.position.set(p.x, p.y, p.z);
+            m.rotation.y = p.yaw;
+            m.visible = true;
+            m.updateMatrixWorld();
           }
         }
       }
       if (!cur) return;
+      bind(solidsOf());
       const state = status(cur.r, cur.e);
       if (face === state) return;
       face = state;
@@ -108,7 +171,11 @@ export function createLandings({ THREE, scene, mat, say, tr }) {
       const x = cv.getContext('2d'), [w, h] = FACE, t = (s, y, z, c) => { x.font = `bold ${z}px sans-serif`; x.fillStyle = c; x.fillText(s, w / 2, y, w - 24); };
       x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; t(title, 44, 46, '#fff'); t(cur.e === 'a' ? `${cur.r.en} Car Ferry` : `Car Ferry to ${cur.r.en}`, 88, 22, '#b9d2ee'); x.fillStyle = '#081a30'; x.fillRect(0, 108, w, h - 108); t(line, 143, 40, col); tex.needsUpdate = true;
     },
-    dispose() { drop(); if (mesh) { scene.remove(mesh); scene.remove(sign); mesh.geometry.dispose(); sign.geometry.dispose(); sign.material.dispose(); tex.dispose(); } },
+    dispose() {
+      disposed = true;
+      routes = null;
+      release();
+    },
   };
   return api;
 }

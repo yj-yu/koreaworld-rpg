@@ -62,7 +62,9 @@ Object.defineProperty(G, 'traffic', { get: () => ({ riding: null }) });
 Object.defineProperty(G, 'weather', { get: () => ({}) });
 const toasts = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
-const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
+const { SCENE_REWARD } = await import('../public/journey/scenic-core.js');
+const payouts = [];
+const cd = createCityDiscovery({ reward: (...args) => payouts.push(args), toast: m => toasts.push(m), toXZ, G });
 assert.equal(kds.length, 0, 'no key listener away from a spot');
 // 두류공원은 연날리기 장소이기도 하다. CI 실행 시각에 상관없이 엽서만 가능한 새벽과 두 키가 함께 쓰이는 낮을 모두 확인한다.
 const pollAtKst = (hour, minute = 0) => {
@@ -137,14 +139,41 @@ for (const t of toasts) assert.ok(!/[가-힣]/.test(win.__i18n.tr(t)), 'English 
 // Verify the actual JPEG caption against the catalogue, including weekly picks.
 const cityLabels = new Map(cd.core.cities.map(c => [c.id, c.name]));
 assert.ok(cd.scenic.length >= 639);
+// A download can be the first visit on touch devices. A failed export
+// must leave the same first-photo opportunity as the F2 entry point.
+const sample = cd.scenic[0], savedWidth = G.renderer.domElement.width;
+G.renderer.domElement.width = 0;
+const initial = payouts.length;
+assert.equal(cd.makePostcard(sample.x, sample.z), null);
+assert.equal(payouts.length, initial);
+assert.ok(!cd.album.has('s:' + sample.id));
+G.renderer.domElement.width = savedWidth;
 for (const scene of cd.scenic) {
   const city = cityLabels.get(scene.city);
   assert.ok(city, scene.id);
   pcalls.length = 0;
+  const before = payouts.length;
   const card = cd.makePostcard(scene.x, scene.z, Date.UTC(2026, 11, 11, 15, 30));
   assert.equal(card?.place, scene.name, scene.id);
   const caption = pcalls.filter(call => call[0] === 'fillText')[1][1];
   assert.equal(caption, city + '  |  2026.12.12', scene.id);
+  assert.deepEqual(payouts.slice(before), [SCENE_REWARD], scene.id);
 }
+const afterAlbum = payouts.length;
+assert.equal(cd.makePostcard(sample.x, sample.z)?.place, sample.name);
+assert.equal(cd.album.saved['s:' + sample.id].n, 2);
+assert.ok(cd.makePostcard(dx, dz));
+assert.equal(payouts.length, afterAlbum, 'repeat downloads and metro sites do not pay a scenic reward');
+
+// A photo taken after opening the same save must see the postcard key.
+const restored = createCityDiscovery({ toast: () => {}, toXZ, G: { st, heightAt: G.heightAt }, reward: (...args) => payouts.push(args) });
+assert.notEqual(restored.album, cd.album);
+assert.equal(restored.album.saved['s:' + sample.id].n, 2);
+st.pos.x = sample.x; st.pos.z = sample.z;
+doc.body.classList.contains = name => name === 'photo-mode';
+const revisit = restored.checkScene(sample.x, sample.z);
+assert.equal(revisit.first, false);
+assert.equal(restored.album.saved['s:' + sample.id].n, 3);
+assert.equal(payouts.length, afterAlbum, 'F2 cannot reclaim the first postcard reward');
 assert.equal(fetched, 0, 'album captions use existing local data');
 console.log(`[PASS] postcard: Shift+P at a photo spot or summit, framed JPEG download (${L.W}x${L.H} from 1920x1080) with place, city, KST date and postmark, no network, other keys untouched, hint once, English canvas text ("${en[0]}")`);

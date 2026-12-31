@@ -344,10 +344,14 @@ export function buildAirport(T,scene,collider,field,time) {
   scene.add(root);
   let parked=[], big;
   function detach(stand,away) {
+    const wasAway=!!stand.away;
     stand.away=away;
     stand.cabin.visible=!away;
     if(!away)stand.extend(1);
     stand.show(!away);
+    // A late arrival can dock before the first reservation update. The
+    // jet still needs its pose restored, but fill already added its hull.
+    if(wasAway===away)return;
     if(away)collider.removeExtra([stand.hull]);
     else collider.addExtra([stand.hull]);
   }
@@ -372,6 +376,7 @@ export function buildAirport(T,scene,collider,field,time) {
     fill(T,craft,place){
       parked=place(T,craft,root,standsAt);
       collider.addExtra(parked);
+      big?.fill();
       for(const stand of standsAt)stand.cabin.visible=stand.sleeve.visible=true;
     },
     dispose(){

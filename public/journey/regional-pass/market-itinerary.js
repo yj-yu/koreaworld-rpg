@@ -60,12 +60,7 @@ function itinerary(best, requested) {
   };
 }
 
-/**
- * Suggest consecutive challenges using only the packed pickup and delivery dates.
- * The next job begins no earlier than the day after the preceding handoff.
- * Tries to fill the trip count, then favours new jobs, early finish and short transfers.
- * Pass a saved startId to plan onward from a selected job.
- */
+// For long trips, explore the chosen pickup before the regular shortlist.
 export function planDeliveries(routes, options = {}) {
   const settings = normalizeTripOptions(options);
   const nodes = prepareNodes(routes, settings);
@@ -79,11 +74,19 @@ export function planDeliveries(routes, options = {}) {
       if (slot) yield extend(null, node, node.approach, slot, totalKm);
     }
   }
-  function advance(state, {node, km}) {
+  function advance(state, {node, km}, depth, best) {
+    const repeated = state.repeated + node.repeated;
+    if (best && repeated > best.repeated) return null;
     if (state.distance + node.km + km > totalKm || seen(state, node)) return null;
     const slot = nextSlot(state.last + 1, node.pickup[4], node.delivery[4]);
-    return slot && extend(state, node, km, slot, totalKm);
+    if (!slot) return null;
+    if (best && repeated === best.repeated) {
+      const last = slot.last + trips - depth - 1;
+      if (last > best.last || last === best.last && state.transfer + km > best.transfer) return null;
+    }
+    return extend(state, node, km, slot, totalKm);
   }
   const links = state => state.last + 1 >= settings.days ? [] : after(state.node);
-  return itinerary(itinerarySearch(starts(), trips, FRONTIER, better, links, advance), trips);
+  return itinerary(itinerarySearch(starts(), trips, FRONTIER, better, links, advance,
+    startId && trips >= 4), trips);
 }

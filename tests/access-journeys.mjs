@@ -1,5 +1,6 @@
 // Check every checkpoint against the full normalized sources, including
 // districts that change mid-journey and stops without an assigned district.
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { assemble, publish } from '../scripts/regional-access/build.mjs';
@@ -17,6 +18,11 @@ const cache = new Map(), requests = new Set();
 function load(url) {
   assert(!requests.has(url.href), 'duplicate request in one visit');
   requests.add(url.href);
+  const pack = /\/journeys\/(\d+)\.json$/.exec(url.pathname);
+  if (pack) {
+    const digest = createHash('sha256').update(files.get(pack[1])).digest('base64url');
+    assert.equal(url.search, '?' + digest.slice(0, 6));
+  }
   if (!cache.has(url.href)) cache.set(url.href, JSON.parse(readFileSync(url)));
   return cache.get(url.href);
 }
@@ -45,6 +51,16 @@ for (const route of routes) {
 }
 assert.ok(available >= 759 && served >= 2204 && cross > 0);
 const route = routes[0];
+const {keys, ...legacy} = JSON.parse(files.get('index'));
+assert.equal(keys.length, (files.size - 1) * 6);
+const example = routes.find(r => legacy.routes[r.id].some(id => legacy.parts[id] !== undefined));
+const fromIndex = index => url => {
+  assert.equal(url.search, '');
+  return url.pathname.endsWith('/index.json') ? index : JSON.parse(readFileSync(url));
+};
+requests.clear();
+assert.deepEqual(await journeyRows(example, undefined, fromIndex(legacy)), await journeyRows(example, undefined, load));
+await assert.rejects(journeyRows(example, undefined, fromIndex({...legacy, keys: ''})), /supplement key/);
 const controller = new AbortController();
 requests.clear();
 await assert.rejects(journeyRows(route, controller.signal, url => {

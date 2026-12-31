@@ -10,6 +10,7 @@
 // Drawing: while inside the city is not drawn. The room is a scene with two meshes and one 256 px picture drawn here, its light is painted into the corners.
 import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { model, step, open, SOLIDS, CELL, SIGNS, signCell, X0, X1, D, PART, UP, DECK, DOOR, POND, BRIDGE, PEN, LOG, CHAIRS, STAIR } from './insecthouse-room.js';
 import { HOUSE, GARDEN, GATE, PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, floor, round, exp, sqrt } = Math;
@@ -249,6 +250,7 @@ export async function create(ctx) {
       if (!B || !here()) return;
       const O = new T.Vector3(HOUSE.x, g.heightAt(HOUSE.x, HOUSE.z), HOUSE.z), scene = new T.Scene(); scene.background = new T.Color(SKY.noon); const Fog = g.scene.fog?.constructor; scene.fog = Fog ? new Fog(0xc4d6c8, 5, 90) : null; // damp air
       const hemi = new T.HemisphereLight(0xeff7ee, 0xa9b08c, 2.2), sun = new T.DirectionalLight(0xfff4e0, 1.4); sun.position.set(O.x + 8, O.y + 40, O.z + 14); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
+      if (!await roomShaders(R, scene, g.camera, { guests: [g.getPerson?.()], quit: () => !here(), name: '서울숲 곤충식물원' }) || !here()) return;
       const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, hemi, sun, from, x: DOOR[0], y: 0, z: D - 1.5, yaw: PI, t: 0, snd: 3, still: 0, tor: newTortoise(), fish: newCarp(B.m.FISH), hand: new T.Vector3(), at: null, bug: null, leaf: null, photo: null, call: null, crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, rooms: plans(O) };
       prepared = null;
       dress(c, g.env?.tod || 'noon'); put(B, 'green', 0, -5, 0, 0); place(c); s.camYaw = .25; s.camPitch = .12; s.camDist = 3.8; c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);

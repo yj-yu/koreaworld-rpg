@@ -82,6 +82,22 @@ assert.deepEqual(census(suncheon, 359, 1, xz(37.5, 127)), [0, 0, 0, 0], 'none fa
 assert(wary(HOODED) > wary(GOOSE) && wary(HOODED) < SEEN);
 assert(CELL > 16);
 
+// Early rejection must keep the full original probability at the centre,
+// the edge of every feeding site and the two ends of the migration season.
+for (const site of SITES) for (const day of [20, 80, 310, 359]) {
+  const centre = xz(...site.field), share = season(day);
+  for (const at of [centre, [centre[0] + site.field[2] * .9, centre[1]], [centre[0] + site.field[2] * 1.2, centre[1]]]) {
+    for (const [i, j] of cellsRound(...at, SEEN)) {
+      const x = (i + .2 + .6 * plan.chance(i, j, day + 1)) * CELL;
+      const z = (j + .2 + .6 * plan.chance(i, j, day + 2)) * CELL;
+      const u = Math.max(0, Math.min(1, (Math.hypot(x - centre[0], z - centre[1]) / site.field[2] - .55) / (1 - .55)));
+      const patch = .5 + .5 * Math.sin(x / 71 + day) * Math.sin(z / 83 - day * .7);
+      const present = plan.chance(i, j, day + 3) <= .8 * share * patch * (1 - u * u * (3 - 2 * u));
+      assert.equal(!!groupAt(i, j, site, centre, day, share), present);
+    }
+  }
+}
+
 // ---- one bird ----
 
 let last = graze(.37, 0);

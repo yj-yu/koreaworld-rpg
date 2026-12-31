@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {NodeIO} from '@gltf-transform/core';
+import {KHRMeshQuantization} from '@gltf-transform/extensions';
+import {neighbours} from '../scripts/lib/regional-highrises/sites.mjs';
 import {Raycaster,Scene,Vector3} from 'three';
 import {ChunkCollider} from '../src/streamer.js';
 import {localLandmarkFiles} from './helpers/landmark-meshes.mjs';
@@ -14,19 +16,34 @@ const read=k=>JSON.parse(readFileSync('public/'+k+'.json'));
 const world=read('data/world-static'),catalog=read('data/landmarks-meta');
 const {origin}=read('chunks/manifest');
 const X=lon=>(lon-origin.lon)*origin.kx,Z=lat=>(origin.lat-lat)*origin.kz;
-import {sites} from '../scripts/lib/regional-tower-sites.mjs';
+import {sites as firstSurvey} from '../scripts/lib/regional-tower-sites.mjs';
 import {createKoreaTiles} from '../scripts/lib/korea-tiles.mjs';
 import {edges} from '../scripts/lib/residential-shell.mjs';
 const tiles=createKoreaTiles('.');
-assert.equal(sites.length,27);
+assert.equal(firstSurvey.length,27);
+const sites=firstSurvey.concat(neighbours);
+assert.equal(sites.length,31);
 const names=read('i18n/en');
 const meta=[];
-for(const {id,x,z,dem,top:h,entry,title} of sites){
+for(const {id,x,z,dem,top:h,entry,title,encoded,form,floors,name,oldName} of sites){
   const heroes=world.heroLandmarks.filter(h=>h.id===id);
   assert.equal(heroes.length,1);
   const [hero]=heroes,m=catalog.meta.find(m=>m.id===id);
   meta.push(m);
   assert.equal(hero.h,h);
+  assert.equal(hero.name,name);
+  if(form){
+    const at=[];
+    for(const dx of [-1,0,1])for(const dz of [-1,0,1])
+      tiles.loadBlds(Math.floor(x/500)+dx,Math.floor(z/500)+dz,(P,height)=>{
+        if(tiles.pip(x,z,P))at.push(height);
+      });
+    assert.deepEqual(at,[encoded],id+' source shell');
+    if(oldName)assert.ok(!(oldName in names),id+' old name');
+    assert.equal(m.coll[0].pts.length,({ilsan:16,ochang:6,unjeong:8})[form],id+' returns');
+    assert.equal(hero.groundsByOutline,true);
+    assert.equal(!!hero.preserveRelief,!oldName);
+  }
   assert.equal(world.landmarkDemY[id],dem);
   assert.equal(names[hero.name],title);
   assert.ok(Math.hypot(X(hero.lon)-x,Z(hero.lat)-z)<.01);
@@ -69,16 +86,32 @@ for(const {id,x,z,dem,top:h,entry,title} of sites){
   assert.ok(Math.abs(stats.max[1]-h)<.01&&stats.min[1]<=-7);
   const {issues}=await validateBytes(file);
   assert.equal(issues.numErrors+issues.numWarnings,0);
-  const root=(await new NodeIO().readBinary(file)).getRoot();
+  const root=(await new NodeIO().registerExtensions([KHRMeshQuantization]).readBinary(file)).getRoot();
   const glass=root.listMaterials().find(m=>m.getBaseColorTexture());
   const lights=glass.getEmissiveTexture();
   assert.equal(root.listMaterials().filter(m=>m.getEmissiveTexture()===lights).length,2);
   const {data,width}=PNG.sync.read(Buffer.from(lights.getImage()));
-  assert.equal(width,512);
+  assert.equal(width,form==='ilsan'||form==='unjeong'?128:512);
   let lit=0;
-  const rows=Math.round((h-19)/3.25),height=rows*Math.min(9,Math.floor(450/rows));
-  for(let i=(512-height)*width*4;i<data.length;i+=4)if(data[i]>100)lit++;
-  assert.ok(lit>1000&&lit<30000,id);
+  const rows=form?floors-3:Math.round((h-19)/3.25);
+  const height=form==='unjeong'?23*9:form==='ilsan'?28*7:rows*(form==='ochang'?5:Math.min(9,Math.floor(450/rows)));
+  const full=form?256:512;
+  assert.equal(data.length,full*width*4);
+  if(form){
+    // All apartment panes stay in both levels. Frames, transoms
+    // and individual downlights use the detailed index range only near the player.
+    for(const kind of ['panel','water','glow']){
+      const node=root.listNodes().find(n=>n.getName().endsWith('_'+kind));
+      const {standardCount,detailWithin,everyDevice}=node.getExtras();
+      assert.ok(standardCount>0&&standardCount<node.getMesh().listPrimitives()[0].getIndices().getCount(),id);
+      assert.ok(everyDevice&&detailWithin>=m.r&&detailWithin<155,id);
+    }
+    const base=PNG.sync.read(Buffer.from(glass.getBaseColorTexture().getImage()));
+    assert.equal(base.width,256);
+    assert.equal(base.height,full);
+  }
+  for(let i=(full-height)*width*4;i<data.length;i+=4)if(data[i]>100)lit++;
+  assert.ok(lit>1000&&lit<30000,id+' lit '+lit);
 }
 
 const restore=localLandmarkFiles(),local=globalThis.fetch;
@@ -128,4 +161,4 @@ try{
   manager?.dispose();
   restore();
 }
-console.log('[PASS] 27 regional tower silhouettes, entrances, heights, lighting and mesh budgets');
+console.log('[PASS] 31 regional tower silhouettes, entrances, heights, lighting and mesh budgets');

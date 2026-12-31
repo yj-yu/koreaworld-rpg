@@ -2,8 +2,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { regions } from '../public/journey/rural/places.js';
 import { piers } from '../public/journey/islands/piers.js';
-import { buildIndex, planStore, candidates, destination, offset, maxStops } from '../public/journey/regional/plan.js';
-import { journeySession } from '../public/journey/regional/session.js';
+import { buildIndex, planStore, candidates, candidatePage, destination, offset, maxStops } from '../public/journey/regional/plan.js';
+import { handsetDate, journeySession } from '../public/journey/regional/session.js';
+import { itineraries, minute } from '../public/journey/islands/network.js';
+
+// Leaving Sanisudong at 04:06 reaches Seongsan at 08:16. The 15-minute
+// transfer misses the 08:30 boat to Udo by one minute.
+{
+  const utc = Date.UTC(2026, 2, 8);
+  const clock = hours => minute(handsetDate(hours, utc));
+  const arrival = hours => itineraries('sani', clock(hours), { target: 'udo' })[0].end;
+  assert.equal(arrival(246 / 60), 555);
+  assert.equal(arrival(246 / 60 - 1e-12), 525);
+  assert.equal(clock(0.3833333333333333), 22); // Just before 00:23, despite multiplying to 23.
+  for (let m = 0; m < 1440; m++) {
+    assert.equal(clock(m / 60), m);
+    assert.equal(clock((m + 0.99) / 60), m);
+  }
+  assert.equal(clock(24), 0);
+  assert.equal(clock(NaN), 540);
+}
 
 const { rows } = JSON.parse(readFileSync('public/data/trails/catalog.json', 'utf8'));
 const index = buildIndex(regions, piers, rows);
@@ -55,6 +73,27 @@ const near = candidates(index.values(), ['rural:wando'], regions.wando, '', '', 
 assert.equal(near[0].point.id, 'islands:wando');
 assert.equal(candidates(index.values(), [], null, 'islands', 'WANdo  port', t).length, 1);
 assert.equal(candidates(index.values(), [], null, 'trails', '올레', t)[0].point.kind, 'trails');
+{
+  const search = (query, translate) => candidates(index.values(), [], null, 'islands', query, translate)
+    .some(item => item.point.id === 'islands:wando');
+  assert.ok(search('완 도항', t));
+  assert.ok(!search('Port 완', t));
+  assert.ok(!search('항 완', String));
+
+  const translate = word => word === '올레길6' ? 'Olle Trail 6' : t(word);
+  const list = candidates(index.values(), ['rural:wando'], regions.wando, '', '', translate);
+  const first = candidatePage(list, 'trails', '올레길6 1-1', 0);
+  assert.ok(first.total > 0);
+  assert.deepEqual(first, candidatePage(list, 'trails', 'OLLE trail 6 1-1', 0));
+  for (const [kind, query] of [['', ''], ['islands', ''], ['', '항'], ['trails', '올레'], ['rural', '완도항']]) {
+    const expected = candidates(index.values(), ['rural:wando'], regions.wando, kind, query, translate);
+    for (const page of [0, 1, Math.floor(expected.length / 5), Math.ceil(expected.length / 5)]) {
+      const { items, total } = candidatePage(list, kind, query, page);
+      assert.equal(total, expected.length);
+      assert.deepEqual(items, expected.slice(page * 5, page * 5 + 5));
+    }
+  }
+}
 assert.equal(offset(null, regions.wando), null);
 assert.ok(offset(piers.wando, piers.cheong).north < 0);
 

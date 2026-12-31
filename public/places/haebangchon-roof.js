@@ -1,6 +1,6 @@
 // A roof terrace beside Sinheung Market: wooden deck, low tables, strings of bulbs, the city to the south-west and the tower on Namsan behind.
 //   One sits down in the last sun and the lamps of the city come on. The terrace, its name and prices are invented; roofs like it are common here.
-//   It stands on a flat roof that the city already has. The arches of the market are already in the city.
+//   It stands on a flat roof that the city already has.
 import { shapes } from './shapes.js';
 import { C, OW, OH, uvOf, nightOf } from './haebangchon-art.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs } = Math, uv = uvOf(OW, OH);
@@ -9,8 +9,6 @@ const M0 = [(Q[0][0] + Q[1][0]) / 2, (Q[0][1] + Q[1][1]) / 2], M1 = [(Q[2][0] + 
 const YAW = atan2(F[0], F[1]), CEN = [M0[0] - F[0] * 8.1, M0[1] - F[1] * 8.1];
 const W = (x, z) => [CEN[0] + F[0] * z + F[1] * x, CEN[1] + F[1] * z - F[0] * x]; // z towards the view
 
-/** Where one goes in: two of the three arches of the market (props-ext/market-gates-seoul.js), the first is the main one */
-export const GATES = [{ x: 608.3, z: 2323.4 }, { x: 644.5, z: 2297.1 }];
 export function buildRoof(K, mats) {
   const T = K.THREE, g = K.g, coll = K.coll(), S = shapes(T); let y = -Infinity; for (const [a, b] of [[0, 0], [1, 1], [-1, 1], [1, -2], [-1, -2]]) { const h = coll.roofAt(...W(a, b), 1e4); if (Number.isFinite(h)) y = y === -Infinity ? h : min(y, h); } if (!Number.isFinite(y)) y = 100.3;
   S.move(CEN[0], 0, CEN[1], YAW); const D = y + .14, wood = '#fff';
@@ -45,7 +43,9 @@ export function buildRoof(K, mats) {
   const R = K.g.streamer.collider; const deck = K.solid([box(-2.6, 2.6, -2.2, 3, y, D, { walkableRoof: true }), box(-2.6, 2.6, 2.86, 2.98, y, D + 1.1), box(.3, 2.4, -2.05, -1.45, y, D + 1.1), box(-2, 2.1, 1.1, 1.6, y, D + .9)]);
   function box(x0, x1, z0, z1, low, top, o) { const p = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(q => W(...q)), X = p.map(q => q[0]), Z = p.map(q => q[1]); return { pts: p.flat(), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), low, top, ...o }; }
   const env = g.env; let sit = null, t = 0, pin = null, guests = null;
-  const free = () => { if (pin != null) { env.pinTod(pin); pin = null; } }, clearG = () => { if (guests && R.outdoorVisitors === guests) delete R.outdoorVisitors; guests = null; };
+  const free = () => { if (pin != null) { env.pinTod(pin); pin = null; } }, clearG = () => { if (guests) crowd(R, guests, false); guests = null; };
+  // one list of the crowd for everything that stands people into a street (markets/merchants.js). Without that file: only while nobody else holds it
+  let crowd = (c, list, on) => { if (on) { if (!c.outdoorVisitors) c.outdoorVisitors = list; } else if (c.outdoorVisitors === list) delete c.outdoorVisitors; }; import('../markets/merchants.js').then(m => { if (!guests) crowd = m.join; }).catch(() => {});
   function sitDown(q) {
     t = 0; const day = nightOf(K) < .35, far = st.camDist; st.camDist = 2.7; sit = K.hold(q, { seat: .42, doing: 'hands_lap', focusY: 1.2, onStop: () => { sit = null; st.camDist = far; free(); } }); st.camYaw = YAW + PI + (q === seat[0] ? .3 : -.12); st.camPitch = .12;
     if (day && env.pinTod) { pin = env.pinnedTod || ''; env.pinTod('sunset'); K.toast('해가 기울어요. 잠깐 앉아 있어 봐요'); } else K.toast('도시 불빛이 발아래 깔렸어요');
@@ -59,7 +59,7 @@ export function buildRoof(K, mats) {
     prompts(out) { K.prompt(out, goUp); if (on()) { K.prompt(out, goDown); for (const s of sits) K.prompt(out, s); K.prompt(out, order); } },
     tick(dt) {
       const d = hypot(st.pos.x - CEN[0], st.pos.z - CEN[1]); mesh.visible = d < 145;
-      if (on() && !guests && !R.outdoorVisitors) guests = R.outdoorVisitors = [[-2.15, -1.1, PI / 2, '여자', 27], [-1.05, -1.1, -PI / 2, '남자', 31]].map(([a, b, r, sex, age], i) => { const [x, z] = W(a, b); return { id: 'hbc-roof-' + i, uid: 'hbc-roof-' + i, age, sex, x, y: D, z, yaw: YAW + r, mode: 'sit', seatHeight: .45, p: .3 + i * .3 }; }); else if (guests && !on()) clearG();
+      if (on() && !guests) { guests = [[-2.15, -1.1, PI / 2, '여자', 27], [-1.05, -1.1, -PI / 2, '남자', 31]].map(([a, b, r, sex, age], i) => { const [x, z] = W(a, b); return { id: 'hbc-roof-' + i, uid: 'hbc-roof-' + i, age, sex, x, y: D, z, yaw: YAW + r, mode: 'sit', seatHeight: .45, p: .3 + i * .3 }; }); crowd(R, guests, true); } else if (guests && !on()) clearG();
       if (sit) { const o = t; t += dt; if (pin != null && o < 20 && t >= 20) { env.pinTod('night'); K.toast('하나둘 불이 켜져요'); } if (o < 27 && t >= 27 || pin == null && o < 12 && t >= 12) K.reward('sunset', 40, { fx: 'rest', icon: '🌃' }); }
     },
     dispose() { sit?.stop(); free(); clearG(); },

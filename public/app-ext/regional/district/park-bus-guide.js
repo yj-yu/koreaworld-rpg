@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { tableWeekday } from '../../../lib/kr-holidays.js';
 import { read } from '../lookup.js';
 import { parkBuses } from './park-bus-index.js';
@@ -72,7 +73,7 @@ function details(state,name) {
 
 export async function parkBusGuide(action,options,fetchPack=read) {
   const {previous,signal,pos,enN:name=escaped} = options;
-  signal.throwIfAborted();
+  checkAbort(signal);
   let state;
   if (action==='open') {
     const id = previous?.parkDistrict;
@@ -80,7 +81,7 @@ export async function parkBusGuide(action,options,fetchPack=read) {
     if (!Number.isSafeInteger(id) || !area) throw Error('No park district selected');
     const url = parkBuses[id];
     const pack = url ? checkPack(await fetchPack(url,signal,55000),id,area) : null;
-    signal.throwIfAborted();
+    checkAbort(signal);
     const weekday = globalThis.__game?.weekday ?? tableWeekday();
     state = {source:previous,pack,area,pos:{x:pos.x,z:pos.z},day:weekday===0?4:weekday===6?2:1,
       back:0,strict:false,page:0,park:null,trip:0};

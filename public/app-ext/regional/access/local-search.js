@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { canStillRide, planTiles, REGIONS } from './local-cells.js';
 import { bestRides, collectTile } from './local-rides.js';
@@ -5,11 +6,11 @@ import { copyStop } from './plan.js';
 
 export const directory = new URL('../bus-cells.json', import.meta.url);
 export async function findLocal(start, end, { assetUrl, signal, readTile }, plan, fits) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const a = copyStop(start), b = copyStop(end);
   if (!plan) {
     const grid = await read(directory, signal, 24576);
-    signal.throwIfAborted();
+    checkAbort(signal);
     plan = planTiles(grid, a, b);
   }
   const { files, partial, routes = new Map(), next } = plan;
@@ -28,7 +29,7 @@ export async function findLocal(start, end, { assetUrl, signal, readTile }, plan
     const path = 'bus/' + region + '/t_' + key + '.json';
     const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
     const tile = readTile ? await readTile(url) : await read(url, signal, 163840);
-    signal.throwIfAborted();
+    checkAbort(signal);
     // Only consume shared files after validation. Pruned first-leg files
     // remain available to the onward search.
     const shared = next ? next.files.findIndex(f => f.region === region && f.key === key) : -1;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {airports} from '../public/airports/layout.js';
-import {hubOf,flight,gateSlot,nextDomestic,upcoming,OPEN,SHUT,GONE} from '../public/airports/hub-flights.js';
+import {hubOf,flight,boardRows,gateSlot,nextDomestic,upcoming,OPEN,SHUT,GONE} from '../public/airports/hub-flights.js';
 import {followTimetable,schedule,standSchedule,timetable} from '../public/airports/service.js';
 import {useTimetable,useAbroad,realFlight} from '../public/airports/timetable.js';
 
@@ -11,9 +11,70 @@ assert.equal(hubs.length,4);
 const original=timetable();
 const epoch=1800000000;
 let count=0;
+// The crew window includes exactly 190 seconds ahead. Start before the
+// epoch so both the gate rotation and the fallback timetable wrap.
+for(const h of hubs)for(const offset of [-.001,0,.001]){
+  const boundary=-86401, now=boundary*h.period-190+offset, first=offset>0?boundary+1:boundary;
+  for(const [skip,row] of [
+    [60,null], [59,{dest:h.home[0],no:'007',time:'23:59'}], [2,null], [0,{no:'123'}]
+  ]){
+    let calls=0;
+    const overseas={dest:{abroad:true},get no(){assert.fail('no ticket for a skipped flight');}};
+    const source={hub(key,n,at,period){
+      assert.deepEqual([key,n,at,period],[h.key,first+calls,(first+calls)*h.period,h.period]);
+      return calls++<skip?overseas:row;
+    }};
+    const run=nextDomestic(h,now,source);
+    assert.equal(calls,Math.min(60,skip+1));
+    if(skip===60){
+      assert.equal(run,undefined);
+      continue;
+    }
+    const n=first+skip, wrap=size=>(n%size+size)%size;
+    assert.equal(run.slot,n);
+    assert.equal(run.frame,h.gates[h.back.indexOf(wrap(h.gates.length))]);
+    assert.equal(run.gate,run.frame.gate);
+    assert.equal(run.dest,row?.dest??h.home[wrap(h.home.length)]);
+    assert.equal(run.real,!!row);
+    assert.equal(run.number,'KO'+(row?.no??100+wrap(180)));
+    assert.equal(run.time,row?.time??new Date((n*h.period+9*3600)*1000).toISOString().slice(11,16));
+    let reads=0;
+    const ticket=flight(h,n,now,{hub:()=>{reads++;return row;}});
+    assert.equal(reads,1);
+    assert.equal(ticket.frame,run.frame);
+    assert.deepEqual(run,ticket);
+  }
+}
 try {
   useTimetable(read('domestic'));
   useAbroad(read('international'));
+  // At 07:00 KST the counter drops a Jeju flight before its gate
+  // note changes. A key made only of flight, gate and note misses this.
+  const seven=Date.parse('2026-12-28T07:00:00+09:00')/1000;
+  const gmp=hubs.find(h=>h.key==='GMPGMP'), board={};
+  const taking=rows=>rows.find(r=>r.number==='KO1009' && r.dest.code==='CJU')?.left>180;
+  assert.ok(taking(boardRows(board,gmp,seven-1,realFlight,1,false)));
+  assert.equal(taking(boardRows(board,gmp,seven,realFlight,1,false)),false);
+  assert.ok(taking(boardRows(board,gmp,seven-1,realFlight,1,false)));
+
+  // Compare the visible fields at every change, including fractional
+  // seconds, a clock rollback, a timetable reload and a language switch.
+  for(const h of hubs){
+    const state={};
+    const read=rows=>rows.map(r=>[r.slot,r.gate,r.number,r.dest.code,r.time,r.letter,r.open,r.left<200,r.left>180]);
+    let visible,updates=0;
+    for(let i=0;i<=h.period*8;i++){
+      const now=seven+i/4;
+      const fresh=boardRows(state,h,now,realFlight,1,false);
+      if(fresh){visible=read(fresh);updates++;}
+      assert.deepEqual(visible,read(upcoming(h,now,realFlight,26,4)),h.key+' '+i);
+    }
+    assert.ok(updates<=11);
+    const at=seven+2*h.period;
+    assert.equal(boardRows(state,h,at,realFlight,1,false),undefined);
+    assert.ok(boardRows(state,h,at,realFlight,1,true));
+    assert.deepEqual(boardRows(state,h,at,null,2,true),upcoming(h,at,null,26,4));
+  }
   for(const source of [null,realFlight]){
     followTimetable(source);
     for(const h of hubs){

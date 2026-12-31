@@ -11,6 +11,7 @@
 import { boxPool } from './box-pool.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { hash, isBldg, pip } from './alley-life.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const FAR = 90, STEPS = 104, RAILS = 38, SLABS = 24, SOLID = 30;
 export const MAX = STEPS + RAILS + SLABS;
@@ -241,16 +242,16 @@ export function createHillStairs({ THREE }, scene) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
       if (r.value === 1 && !r.done) break; // back in half a second
-      if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+      if (performance.now() - t0 > 2) { if (t.job) raf = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 4) + ',' + Math.round(P.z / 4);
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
-  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead) raf = nextTurn(pump); }, 500);
   return {
     dispose() {
-      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      dead = true; clearInterval(timer); dropTurn(raf); tiles.clear();
       if (solids.length) solids.forEach(solidsOf()?.remove);
       if (pool) { pool.clear('hill-stairs'); pool.release(); pool = null; }
       delete scene.userData.hillStairs;

@@ -64,12 +64,37 @@ const files = { highway: [], intercity: [], airport: [] };
 // 공항버스 번호가 이미 시내버스 자료에 있으면(서울 6000번대) 뺀다
 const have = new Set(); for (const d of fs.readdirSync(path.join(DIR, 'routes'))) for (const f of fs.readdirSync(path.join(DIR, 'routes', d))) for (const r of JSON.parse(fs.readFileSync(path.join(DIR, 'routes', d, f), 'utf8')).routes) if (r.kind === 'airport' || /^\d{4}$/.test(r.no)) have.add(r.no);
 let dup = 0; const ids = new Map(), short = s => shorts.get(s) || s.name;
+// Disambiguate after reconciling tables. A truncated via list must not
+// produce another copy of the same service under a different terminal.
+// Keep other cities' links to Boryeong and Hongseong unchanged.
+function regionalEnd(q) {
+  if (q.page === '경산시외버스정류장' && q.r.b.name === '대천' &&
+      q.S.at(-1).id === '보령시외버스터미널' && q.S.at(-2).id === 'SDGB3660000700') {
+    // Revision 42671161: only the row via Donggok is unambiguous.
+    // Reuse the actual call on the Gyeongsan to Eonyang service.
+    const end = byId.get('STSB366000464');
+    if (!end || end.name !== '대천') throw Error('Check Cheongdo Daechon stop');
+    return end;
+  }
+  if (q.page === '유스퀘어' && q.r.b.name === '광천' &&
+      q.S.at(-1).id === '광천버스터미널 (홍성군)' && q.S.at(-2).id === 'SGSB330000033') {
+    // Revision 43026999: after Seokgok this is Gwangcheon in Juam.
+    const stop = stops.get(key('광천터미널'))?.find(s => s.id === 'GSB330000070');
+    if (!stop) throw Error('Check Juam Gwangcheon stop');
+    return { id: 'S' + stop.id, name: '광천', lat: stop.lat, lon: stop.lon };
+  }
+}
+
 for (const q of routes) {
   if (q.r.no && have.has(q.r.no)) { dup++; continue; }
   const est = []; if (q.S.length - 2 < q.named || q.list) est.push('stops'); if (!q.r.n || q.r.gap) est.push('runs'); if (!q.r.first && !q.r.times) est.push('hours');
   const n = q.r.n || Math.max(3, Math.round(12 - km(q.S[0], q.S.at(-1)) / 40)), day = q.r.times || [q.r.first || '07:00', q.r.last || '20:00', Math.max(1, n)];
   const base = short(q.S[0]) + '~' + short(q.S.at(-1)), c = ids.get(base) || 0; ids.set(base, c + 1);
-  files[q.kind].push({ id: base + (c ? '#' + (c + 1) : ''), no: q.r.no || '', one: q.r.one > 0 ? 1 : 0, S: q.r.one < 0 ? q.S.reverse() : q.S, day, est });
+  // Preserve existing variant numbers, including the independent direct row.
+  const end = regionalEnd(q);
+  if (end) q.S[q.S.length - 1] = end;
+  const label = end ? short(q.S[0]) + '~' + short(end) : base;
+  files[q.kind].push({ id: label + (c ? '#' + (c + 1) : ''), no: q.r.no || '', one: q.r.one > 0 ? 1 : 0, S: q.r.one < 0 ? q.S.reverse() : q.S, day, est });
 }
 for (const [kind, R] of Object.entries(files)) {
   const at = new Map(), S = [], idx = s => { if (!at.has(s)) { at.set(s, S.length); S.push([s.id.startsWith('S') ? s.id : 'T:' + s.id, short(s), +s.lat.toFixed(5), +s.lon.toFixed(5)]); } return at.get(s); };

@@ -1,6 +1,7 @@
+import { checkAbort } from '../abort.js';
 import { directory, findLocal } from './local-search.js';
 import { read } from '../lookup.js';
-import { visitChanges } from './local-rides.js';
+import { sameStop, transferSlot, visitChanges } from './local-rides.js';
 import { transferPlanner } from './local-cells.js';
 import { copyStop, separation } from './plan.js';
 
@@ -14,7 +15,8 @@ function changeStops(selected, rides, incoming) {
       let at = begin;
       while (at < extras.length && extras[at].distance <= distance) {
         const other = extras[at];
-        if (other.stop[3] === stop[3] && other.stop[4] === stop[4]) {
+        // Alternative platforms must match by name to count as a shared stop.
+        if (sameStop(other.stop, stop)) {
           if (hops < other.hops) { other.stop = stop; other.hops = hops; }
           return;
         }
@@ -90,13 +92,13 @@ function shortenWalk(pair, incoming, outgoing) {
 // The middle pin scopes both searches. A traveller walks between the two
 // stops, not via the pin. Common service days do not imply a timed connection.
 export async function findTransfer(a, b, c, context, planner) {
-  context.signal.throwIfAborted();
+  checkAbort(context.signal);
   const start = copyStop(a), via = copyStop(b), end = copyStop(c);
   const direct = separation(start, end), pairs = [];
   const { signal } = context;
   if (!planner) {
     const data = await read(directory, signal, 24576);
-    signal.throwIfAborted();
+    checkAbort(signal);
     planner = transferPlanner(data, start, end);
   }
   const { first, next } = planner(via);
@@ -109,7 +111,7 @@ export async function findTransfer(a, b, c, context, planner) {
   first.selected = [];
   first.next = next;
   const left = await findLocal(start, via, context, first);
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (!left.rides.length) return { pairs, partial: left.partial };
 
   // Release the first leg's route tables before waiting for more data.
@@ -120,7 +122,7 @@ export async function findTransfer(a, b, c, context, planner) {
     first.selected.length = 0;
   }
   const right = await findLocal(via, end, context, next);
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (!right.rides.length) return { pairs, partial: left.partial || right.partial };
 
   let partial = combine(left.rides, right.rides, direct, pairs) || left.partial || right.partial;
@@ -131,6 +133,9 @@ export async function findTransfer(a, b, c, context, planner) {
   if (expand || pairs.some(pair => pair.gap)) {
     incoming ??= changeStops(first.selected, left.rides, true);
     const outgoing = changeStops(next.selected, right.rides, false);
+    // A full list of line pairs can still miss a shorter walk when a
+    // seventh interchange on the same service was outside the search cap.
+    if (incoming.partial || outgoing.partial) partial = true;
     let improved = false;
     for (const pair of pairs) {
       if (pair.gap && shortenWalk(pair, incoming.extras, outgoing.extras)) improved = true;
@@ -142,7 +147,7 @@ export async function findTransfer(a, b, c, context, planner) {
       // Existing choices keep their hop budget. Only fill empty slots
       // with distinct line and calendar combinations.
       const extra = [];
-      partial = combine(a, b, direct, extra, pairs) || incoming.partial || outgoing.partial || partial;
+      partial = combine(a, b, direct, extra, pairs) || partial;
       if (extra.length > LIMIT - pairs.length) partial = true;
       pairs.push(...extra.slice(0, LIMIT - pairs.length));
       if (extra.length) pairs.sort(compare);
@@ -177,13 +182,17 @@ function combine(left, right, direct, pairs, existing) {
     if (index >= 0) {
       if (!worse(pairs[index])) continue;
       spare = pairs.splice(index, 1)[0];
-    } else if (pairs.length === LIMIT) {
-      partial = true;
-      if (!worse(pairs[LIMIT - 1])) continue;
-      spare = pairs.pop();
     }
-    const at = pairs.findIndex(worse);
-    pairs.splice(at < 0 ? pairs.length : at, 0, pair);
+    let at = pairs.length;
+    if (at && worse(pairs[at - 1])) at = pairs.findIndex(worse);
+    if (pairs.length === LIMIT) {
+      partial = true;
+      const slot = transferSlot(pairs, pair, at);
+      if (slot === LIMIT) continue;
+      spare = slot === LIMIT - 1 ? pairs.pop() : pairs.splice(slot, 1)[0];
+      if (slot < at) at--;
+    }
+    pairs.splice(at, 0, pair);
     pair = spare;
   }
   return partial;

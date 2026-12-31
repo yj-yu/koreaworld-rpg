@@ -32,7 +32,20 @@ export function tileReader(bytes) {
   if (MAGIC.some((v, i) => bytes[i] !== v)) throw new Error('not a tile of grounds');
   let at = MAGIC.length;
   const get = () => {
-    let [n, unit, b] = [0, 1, 0];
+    if (at >= bytes.length) throw new Error('a tile of grounds ends too early');
+    let b = bytes[at++];
+    if (b < 128) return (b >>> 1) ^ -(b & 1);
+    let n = b & 127, shift = 7;
+    // Coordinates and lengths in the ground tiles fit in four bytes.
+    // Use the arithmetic decoder once a value needs wider bits.
+    do {
+      if (at >= bytes.length) throw new Error('a tile of grounds ends too early');
+      b = bytes[at++];
+      n |= (b & 127) << shift;
+      shift += 7;
+      if (b < 128) return (n >>> 1) ^ -(n & 1);
+    } while (shift < 28);
+    let unit = 2 ** 28;
     do {
       if (at >= bytes.length) throw new Error('a tile of grounds ends too early');
       b = bytes[at++];

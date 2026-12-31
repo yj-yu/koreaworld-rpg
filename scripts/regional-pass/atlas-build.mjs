@@ -98,10 +98,34 @@ export function assemble(routes) {
   return document;
 }
 
+// Coordinates are published to six decimals or fewer. Offset microdegrees
+// fit into two seven-digit fields, well below Number.MAX_SAFE_INTEGER.
+export function packAtlas(doc) {
+  const groups = new Map();
+  for (const [area,en,refs] of doc.areas) {
+    const province = area.split(' ')[0];
+    const region = en.split(', ').at(-1);
+    if (!groups.has(province)) groups.set(province,[province,region,[]]);
+    const group = groups.get(province);
+    if (group[1]!==region) throw Error('Inconsistent province: '+en);
+    const points = refs.map(([id,lat,lon,...names])=>{
+      const y = Math.round(lat*1e6), x = Math.round(lon*1e6);
+      if (y/1e6!==lat || x/1e6!==lon) throw Error('Coordinate precision: '+id);
+      return [id,(y-33e6)*1e7+x-124e6,...names];
+    });
+    group[2].push([area.slice(province.length+1),en.slice(0,-region.length-2),points]);
+  }
+  const result = {v:2,groups:[...groups.values()]};
+  if (JSON.stringify(decodeAtlas(result))!==JSON.stringify(decodeAtlas(doc))) {
+    throw Error('Regional atlas round trip failed');
+  }
+  return result;
+}
+
 export function build(check) {
   const routes = sourceRoutes();
   const doc = assemble(routes);
-  const text = '{"v":1,"areas":[\n'+doc.areas.map(row=>JSON.stringify(row)).join(',\n')+'\n]}\n';
+  const text = JSON.stringify(packAtlas(doc))+'\n';
   const size = gzipSync(text).length;
   if (size>9000) throw Error('Regional atlas exceeds 9000 gzip bytes');
   if (check) {

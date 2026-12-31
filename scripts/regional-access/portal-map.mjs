@@ -7,7 +7,7 @@ import { districtKey } from '../regional-relay/geography.mjs';
 
 export const mapKey = (name,x,z) => JSON.stringify([name,Math.round(x),Math.round(z)]);
 
-export function registeredPoints(root, catalog, category) {
+export function registeredPoints(root, catalog, category, areaOf = districtKey) {
   const result = new Map();
   for (const box of catalog.nearby[category]) {
     const hash = box.at(-1);
@@ -19,7 +19,7 @@ export function registeredPoints(root, catalog, category) {
     }
     for (const [name,x,z,kind,id] of JSON.parse(text)) {
       if (kind!==category) throw Error('Unexpected place in regional index');
-      const city = districtKey(catalog.areas[id] || '');
+      const city = areaOf(catalog.areas[id] || '');
       if (city) result.set(mapKey(name,x,z),city);
     }
   }

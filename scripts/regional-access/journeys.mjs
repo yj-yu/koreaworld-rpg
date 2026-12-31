@@ -1,6 +1,7 @@
 // node scripts/regional-access/journeys.mjs [--check]
 // Reuse the published mail packs. Only the additional points required
 // by the district outings and regional journeys are shipped here.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,7 +57,9 @@ export function buildJourneys({lookup, byDistrict, packs} = assemble()) {
     rows.push(...extra);
   }
   if (rows.length) flush();
-  const index = JSON.stringify({version:1, parts, routes}) + '\n';
+  // Match the service worker's six-character content keys without adding to the startup table.
+  const keys = [...files.values()].map(data => createHash('sha256').update(data).digest('base64url').slice(0, 6)).join('');
+  const index = JSON.stringify({version:1, parts, routes, keys}) + '\n';
   if (gzipSync(index).length > maxBytes) throw Error('Oversized journey index');
   files.set('index', index);
   return files;

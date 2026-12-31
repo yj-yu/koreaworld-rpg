@@ -29,6 +29,7 @@ EXTRA = {
     "Rain film": {"RainRate":"float"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
+    "Street light pools": {"Paint": "float3"},
     "Lens": {"LensR": "float", "LensG": "float", "LensB": "float"},
     "District stone": {"Paint": "float3"},
     "District lights": {"Windows": "float3", "Levels": "float3", "TrimR": "float", "TrimG": "float", "TrimB": "float"},

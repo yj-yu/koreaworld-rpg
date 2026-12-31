@@ -12,7 +12,7 @@
   "other kind": 12
  },
  "tiles": 303,
- "bytes": 55336,
+ "bytes": 55348,
  "largest": 2320,
  "provinces": {
   "서울": {
@@ -139,10 +139,10 @@
   "충남": {
    "movements": 2202,
    "matched": 976,
-   "closed": 29,
-   "kept": 947,
+   "closed": 28,
+   "kept": 948,
    "left": 157,
-   "right": 123,
+   "right": 124,
    "straight": 8,
    "uturn": 659,
    "matchRate": 0.443
@@ -172,10 +172,10 @@
   "경북": {
    "movements": 3046,
    "matched": 1295,
-   "closed": 42,
-   "kept": 1253,
+   "closed": 41,
+   "kept": 1254,
    "left": 137,
-   "right": 215,
+   "right": 216,
    "straight": 28,
    "uturn": 873,
    "matchRate": 0.425
@@ -206,10 +206,10 @@
  "total": {
   "movements": 18998,
   "matched": 8850,
-  "closed": 208,
-  "kept": 8642,
+  "closed": 206,
+  "kept": 8644,
   "left": 1429,
-  "right": 1361,
+  "right": 1363,
   "straight": 164,
   "uturn": 5688,
   "matchRate": 0.466

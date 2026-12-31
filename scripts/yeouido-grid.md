@@ -133,10 +133,18 @@ yeouido-inland.npz는 이 버전의 선형과 표고 자료를 대상으로 오�
 
 북서쪽 굽이에서도 두 길이 10m 경계의 높이를 번갈아 타면서 급격히 오르내렸다. 두 길의 중심과 폭의 29%, 45% 양쪽을 50cm마다 표본으로 삼아 10m 격자의 육지 44점을 보간했다. 제방 단면의 기존 높이와 양쪽 끝의 높이를 기준으로 종단 경사의 변화와 9.4% 초과 폭을 줄이는 최소제곱 근사다. 9.4%는 보간 목표이며 실제 최대치와 다르다. `extend_paths`는 이 보정값을 cm로 저장한다. 두 경로나 HTM1이 바뀌면 다시 맞춰야 한다.
 
-한강변 도로 보정이 끝난 뒤 1m 격자 생성을 실행한다. `yeouido_inland.py`의 `west_approach`는 기존 전이 칸 (-124, 70)을 다시 맞추고 (-124, 71)을 보간한다. YDM1은 1,242칸이고 원래 조사 범위 밖은 33칸이다. 다른 곳에서 만든 8칸은 그대로 복사한다. `node tests/yeouido-slopes.mjs`로 차도 양 끝을 포함한 7개 선과 아래쪽 두 길에서 25cm씩 전진할 때 높이가 얼마나 변하는지 확인한다.
+상류 폭 20.5m 차도 바깥쪽 아래의 제방은 세 점을 더 보간했다. 10m 격자의 (-6270, 3450), (-6260, 3460), (-6250, 3470) 높이는 각각 18.30m, 18.23m, 18.33m로 추정했다. 차도와 아래 자전거길을 따라 약 20cm 간격으로 지면을 표본 추출했다. 차도 가장자리의 종단 경사와 삼각형 경계에서의 경사 변화를 줄이고, 25cm마다 차도와 자전거길을 다시 확인했다. 기존 경로와 1m 격자를 유지했다.
+
+폭 17.4m 진입로에서 상류 굽이로 이어지는 구간은 제방 마루와 비탈 아래쪽이 북서쪽에서 남동쪽으로 이어진다. 10m 격자 12칸의 대각선을 같은 방향으로 잘라 마루를 가로지르는 삼각형이 생기지 않게 했다. 왼쪽 위 꼭짓점은 (-6270, 3450)과 (-6260, 3450)에서 시작해 두 축을 10m씩 늘려 여섯 줄이다. 지면 메시와 충돌면, 워커에 복사한 하단 경로가 같은 대각선을 쓴다.
+
+한강변 도로 보정이 끝난 뒤 1m 격자 생성을 실행한다. `yeouido_inland.py`의 `west_approach`는 기존 전이 칸 (-124, 70)을 다시 맞추고 (-124, 71)을 보간한다. YDM1은 1,242칸이고 원래 조사 범위 밖은 33칸이다. 다른 곳에서 만든 8칸은 그대로 복사한다. `node tests/yeouido-slopes.mjs`로 양쪽 가장자리를 포함해 서쪽 진입로 7개 선, 연결 구간과 상류 굽이 각각 9개 선과 아래쪽 두 길에서 25cm씩 전진할 때 높이가 얼마나 변하는지 확인한다.
 
 ## Western Olympic-daero and riverside paths
 
 Run the metre fit after grading the Han roads so the final HTM1 boundary is available. The two western cells are estimates outside the survey. They follow the carriageway in `c_-13_7` and both paths across `c_-13_6` and `c_-13_7`. Four northern posts use an estimated cross slope through the two paths at 7.06 m and 5.56 m. Two eastern posts meet the existing metre grid. No new observations were added. Of 1,242 YDM1 cells, 33 lie outside the original footprint, including eight retained from a separate fit. The bend upstream uses 44 dry posts along both paths. The least squares fit sampled the centre and offsets of 29% and 45% of the full width to either side, every 50 cm. It penalized changes of grade and slopes beyond 9.4%, a target for the fit. The estimates in `extend_paths` need recalibration if the routes or HTM1 change.
 
-Run `node tests/yeouido-slopes.mjs` to check 25 cm steps across seven longitudinal profiles on the road and along the paths below it.
+Three further dry posts support the outer lane of the 20.5 m bend upstream. The estimated heights at (-6270, 3450), (-6260, 3460) and (-6250, 3470) are 18.30, 18.23 and 18.33 m. Samples about 20 cm apart along the road and cycleway helped limit grades at the road edge and changes of slope across triangle diagonals. Both routes were checked again at 25 cm intervals. The routes and metre grid stay fixed.
+
+The crest and foot of the slope along the 17.4 m approach run northwest to southeast. Split twelve dry 10 m cells in that direction to avoid cutting across the crest. Their northwest corners start at (-6270, 3450) and (-6260, 3450) and step 10 m along both axes for six rows. The terrain mesh, collision sampling and the worker copy for the lower paths use the same diagonals.
+
+Run `node tests/yeouido-slopes.mjs` to check 25 cm steps across seven longitudinal profiles on the western approach, nine on each connecting section and the upstream bend and the paths below them.

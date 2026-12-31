@@ -129,5 +129,12 @@ export function viaFiller(BOX, city, { alias = {}, max = 15e3, gap = 9e3, extra 
     while (v.length > 2 && off(S) > .25) { let b = null, bd = off(S) - .1; for (let i = 1; i < v.length - 1; i++) { const w = v.filter((_, j) => j !== i), T = run(w); if (off(T) < bd) { bd = off(T); b = w; } } if (!b) break; v = b; S = run(v); }
     return S;
   };
-  return Object.assign(run, { fit, M, lost, report: () => console.log('자리를 모르는 이름', lost.size, [...lost].sort((a, b) => b[1] - a[1]).slice(0, 60).map(v => v.join(' ')).join(', ')) });
+  // A registry match supplies both endpoint objects, bypassing the name
+  // search and its name-keyed cache. Do not bridge a missing road segment.
+  const between = (a, b) => {
+    const path = fill(G, [a, b], list);
+    if (path.miss.length) return null;
+    return tidy(oneSide(mend(path.stops)), gap);
+  };
+  return Object.assign(run, { fit, between, M, lost, report: () => console.log('자리를 모르는 이름', lost.size, [...lost].sort((a, b) => b[1] - a[1]).slice(0, 60).map(v => v.join(' ')).join(', ')) });
 }

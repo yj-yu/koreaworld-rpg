@@ -10,6 +10,7 @@ import { hash } from './alley-life.js';
 import { bayLines, wallTone } from './civic-fronts.js';
 import { FACE, wallClass } from './facade-relief.js';
 import { wallSigns } from './wall-signs.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const FAR = 230, FAR_LOW = 110, MAX = 1600, GLASS = .0627; // depth of window glass in box-surface.js
 export const LEAST = [18, 6]; // metres of wall, storeys
@@ -107,7 +108,7 @@ export function createStairColumns({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 1) { if (t.job) again = setTimeout(pump, 30); break work; }
+      if (performance.now() - t0 > 1) { if (t.job) again = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 25) + ',' + Math.round(P.z / 25);
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
@@ -115,5 +116,5 @@ export function createStairColumns({ THREE }, scene, relief) {
   }
   let again = 0;
   const timer = setInterval(() => { if (!again) pump(); }, 700);
-  return { dispose() { clearInterval(timer); clearTimeout(again); tiles.clear(); if (pool) { pool.clear('stair-columns'); pool.release(); pool = null; } delete scene.userData.stairColumns; } };
+  return { dispose() { clearInterval(timer); dropTurn(again); tiles.clear(); if (pool) { pool.clear('stair-columns'); pool.release(); pool = null; } delete scene.userData.stairColumns; } };
 }

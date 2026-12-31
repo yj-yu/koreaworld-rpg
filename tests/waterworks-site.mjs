@@ -9,6 +9,7 @@ import { makeKit } from '../public/visit/kit.js';
 import { createAxis } from '../public/waterworks/axis.js';
 import { NOTICE, SIREN } from '../public/waterworks/rules.js';
 import { open } from '../public/waterworks/site.js';
+import { walkSites } from '../public/waterworks/field-walk.js';
 import { booths } from '../public/waterworks/stamps.js';
 import { valley } from './lib/waterworks-valley.mjs';
 
@@ -134,6 +135,103 @@ async function stage(file, id) {
   it.near(x + 1, z, out);
   it.near(x + 9, z, out);
   assert.equal(out.length, 1);
+}
+// Walk from the real board, save at each turn and come back in another session.
+{
+  const dams = works('dams');
+  assert.deepEqual(walkSites(dams).map(w => w.id).sort(), ['chungju', 'goesan', 'hoengseong', 'hwacheon', 'uiam']);
+  assert.deepEqual(walkSites(dams.map(w => ({ ...w, limit: undefined }))), []);
+  const xp = [];
+  let saved;
+  globalThis.__god = { s: {}, sv() { saved = JSON.stringify(this.s); } };
+  const visit = async (id, sky) => {
+    const s = await stage('dams', id);
+    s.env.roads = [];
+    s.settle();
+    const sign = s.it.made.sign;
+    assert(sign, id);
+    const g = s.K.G();
+    g.weather.mode = sky;
+    g.ensureQuests = async () => ({ addXp: n => xp.push(n) });
+    const move = d => {
+      g.st.pos.x = s.axis.mid[0] + sign.x + d;
+      g.st.pos.z = s.axis.mid[1] + sign.z;
+      s.run(.7);
+    };
+    move(0);
+    const read = () => {
+      s.offers(sign).find(o => o.icon === '📋').run();
+      return s.said.at(-1);
+    };
+    const levels = () => {
+      for (let i = 0; i < 20; i++) {
+        const text = read();
+        if (text.includes('홍수기 제한수위')) return text;
+      }
+      assert.fail(id);
+    };
+    const leave = () => { s.it.dispose(); s.K.clear(); globalThis.__god.s = JSON.parse(saved); };
+    const collect = async () => {
+      const board = s.offers(sign).find(o => o.icon === '📋');
+      await Promise.all([board.run(), board.run()]);
+      return s.said.at(-1);
+    };
+    return { g, move, read, levels, leave, collect, said: s.said };
+  };
+
+  let s = await visit('hoengseong', 'clear');
+  assert.match(s.levels(), /178.2 m.*1.8 m.*12 m/);
+  s.levels();
+  assert.deepEqual(xp, [], 'reading without walking gives nothing');
+  s.leave();
+  s = await visit('hoengseong', 'rain');
+  assert.match(s.levels(), /12 m/, 'resume the original distance');
+  s.move(14);
+  s.move(0);
+  s.g.st.mode = 'drive';
+  for (let i = 1; i <= 13; i++) s.move(i);
+  s.g.st.mode = 'walk';
+  s.g.st.bike = true;
+  for (let i = 13; i >= 0; i--) s.move(i);
+  s.g.st.bike = false;
+  s.move(0);
+  assert.equal(JSON.parse(saved).visit.damWalks.hoengseong.back, undefined, 'no jump, driving or cycling');
+  s.move(2);
+  s.move(4);
+  s.leave();
+  s = await visit('hoengseong', 'rain');
+  assert.match(s.levels(), /걷기 8 m/);
+  for (const d of [2, 4, 2, 4]) s.move(d);
+  assert.equal(JSON.parse(saved).visit.damWalks.hoengseong.second, .5);
+  s.leave();
+  s = await visit('hoengseong', 'clear');
+  const ensure = s.g.ensureQuests;
+  s.g.ensureQuests = async () => { throw Error('offline'); };
+  assert.equal(await s.collect(), '다시 시도');
+  assert(!JSON.parse(saved).visit.damWalks.hoengseong.done);
+  s.g.ensureQuests = ensure;
+  assert.match(await s.collect(), /0 → 비.*1.8 m.*1\/5.*화천댐.*6 m/);
+  s.g.weather.mode = 'storm';
+  s.levels();
+  assert.match(s.said.at(-2), /지금 강수.*폭우/);
+  assert.deepEqual(xp, [5]);
+  s.leave();
+
+  for (const [id, sky, metres] of [['goesan', 'storm', 6], ['uiam', 'clear', 12],
+    ['chungju', 'rain', 9], ['hwacheon', 'storm', 6]]) {
+    const v = await visit(id, sky);
+    assert(v.levels().includes(`걷기 ${metres} m`));
+    for (let d = 1; d <= metres; d++) v.move(d);
+    for (let d = metres; d >= 0; d--) v.move(d);
+    const result = await v.collect();
+    assert(result.includes('/5'));
+    if (sky === 'clear') assert(result.includes('충주댐'));
+    if (id === 'hwacheon') assert.match(result, /5\/5 일정 완료/);
+    v.read();
+    v.leave();
+  }
+  assert.deepEqual(xp, [5, 5, 15, 5, 25], 'third and last distinct visits earn bonuses');
+  assert.equal(Object.keys(globalThis.__god.s.visit.damWalks).length, 5);
 }
 globalThis.Date = RealDate;
 console.log('waterworks visit: a dam, a weir and a booth from arrival to departure');

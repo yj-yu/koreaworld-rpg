@@ -1,5 +1,5 @@
-import { cargoName, readyDay } from './packing.js';
-import { marketHours, daily, estimate } from './daily.js';
+import { cargoName, methods, permitted, readyDay, withinShift } from './packing.js';
+import { marketHours, daily, dailyRange, estimate, routeMetres } from './daily.js';
 import { apcs } from './jeju.js';
 import { distance, source, regions, route } from './places.js';
 import { loadLimit, channels } from './ledger.js';
@@ -13,17 +13,22 @@ export function quote(lot, env, state) {
   return preview(lot, env, state, route(lot.region, lot.channel));
 }
 
-export function preview(lot, env, state, stops, batch, markets) {
+export function preview(lot, env, state, stops, batch, markets, marketStart = lot.day, knownHours) {
   const buyer = stops.at(-1);
   if (!buyer || env.day < lot.day) return null;
   const first = Math.max(env.day, readyDay(lot));
-  const hours = marketHours(buyer, first, first === env.day ? env.hour : 0);
-  const settlement = hours.next ?? first;
+  const hours = knownHours ?? marketHours(buyer, first, first === env.day ? env.hour : 0);
   const atPickup = batch ?? daily(lot.region, lot.crop, lot.day);
-  const atSale = markets && (markets[settlement - lot.day] ??= daily(lot.region, lot.crop, settlement));
-  const bill = estimate(lot, settlement, state, atPickup, stops, atSale);
+  return price(lot, state, { stops, buyer, first, hours }, env.day, atPickup, markets, marketStart);
+}
+
+function price(lot, state, target, today, atPickup, markets, marketStart) {
+  const { stops, buyer, first, hours, metres } = target;
+  const settlement = hours.next ?? first;
+  const atSale = markets && (markets[settlement - marketStart] ??= daily(lot.region, lot.crop, settlement));
+  const bill = estimate(lot, settlement, state, atPickup, stops, atSale, metres);
   return {
-    buyer, settlement, open: first === env.day && hours.open, start: hours.start, end: hours.end,
+    buyer, settlement, open: first === today && hours.open, start: hours.start, end: hours.end,
     eligible: settlement <= bill.due, ...bill,
   };
 }
@@ -58,10 +63,11 @@ export function nearestCentre(position) {
 // same KST minute as the current screen, including weekday and shift changes.
 export function pickupForecast(region, crop, state, env) {
   const rows = [];
-  for (let offset = 0; offset < 5; offset++) {
+  const batches = dailyRange(region, crop, env.day, 5);
+  for (let offset = 0; offset < batches.length; offset++) {
+    const batch = batches[offset];
     const day = env.day + offset;
     const then = { ...env, day, month: new Date(day * 86400000).getUTCMonth() + 1 };
-    const batch = daily(region, crop, day);
     const duty = crew(region, goods[crop], then);
     const { max } = loadLimit(state, region, crop, then, 'plain', batch, duty);
     rows.push({ day, max: day < state.day ? 0 : max, harvest: duty.harvest, ...batch });
@@ -70,7 +76,9 @@ export function pickupForecast(region, crop, state, env) {
 }
 
 export function compare(state, env, { region, centre, sort, openOnly, channel, pack = 'plain' } = {}) {
-  if (state.lot || state.day > env.day || (pack === 'cure' && openOnly)) return [];
+  if (state.lot || state.day > env.day || !Object.prototype.hasOwnProperty.call(methods, pack)) return [];
+  const first = readyDay({ day: env.day, pack });
+  if (!withinShift(pack, env.hour) || (openOnly && first !== env.day)) return [];
   const results = [];
   for (const [id, place] of Object.entries(regions)) {
     if (region && region !== id) continue;
@@ -78,20 +86,35 @@ export function compare(state, env, { region, centre, sort, openOnly, channel, p
     const approach = distance(env.position, source(id, site));
     // Stops depend on the origin and channel only. Allocate one set per
     // origin, not one per product. No cache survives the comparison.
-    const buyers = channels.filter(kind => !channel || channel === kind)
-      .map(kind => [kind, route(id, kind)]).filter(([, stops]) => stops.length);
+    // Packing fixes the earliest sale day for every product in this
+    // comparison. Reject closed buyers before computing harvests.
+    const buyers = [];
+    for (const kind of channels) {
+      if (channel && kind !== channel) continue;
+      const stops = route(id, kind);
+      if (!stops.length) continue;
+      const buyer = stops[stops.length - 1];
+      const hours = marketHours(buyer, first, first === env.day ? env.hour : 0);
+      if (openOnly && !hours.open) continue;
+      buyers.push({ kind, stops, buyer, first, hours, metres: undefined });
+    }
     if (!buyers.length) continue;
     for (const crop of place.crops) {
+      if (pack !== 'plain' && !permitted(crop, env.month, pack)) continue;
       const product = daily(id, crop, env.day);
       const duty = crew(id, goods[crop], env);
       const { max } = loadLimit(state, id, crop, env, pack, product, duty);
       if (!max) continue;
       const { harvest } = duty;
-      for (const [kind, stops] of buyers) {
-        const lot = { region: id, crop, channel: kind, day: env.day, centre: site, quantity: max, harvest };
+      // Only this crop shares forecasts. Payment and freight still
+      // depend on the specific buyer and the actor's paid routes.
+      const markets = [product];
+      for (const target of buyers) {
+        const lot = { region: id, crop, channel: target.kind, day: env.day, centre: site, quantity: max, harvest };
         if (pack !== 'plain') lot.pack = pack;
-        const bill = preview(lot, env, state, stops, product);
-        if (!bill?.eligible || (openOnly && !bill.open)) continue;
+        target.metres ??= routeMetres(id, site, target.stops);
+        const bill = price(lot, state, target, env.day, product, markets, env.day);
+        if (!bill.eligible) continue;
         const km = (approach + bill.metres) / 1000;
         results.push({
           lot, bill, approach, name: cargoName(lot, product.fresh),

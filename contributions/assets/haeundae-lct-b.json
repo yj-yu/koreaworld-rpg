@@ -15,5 +15,5 @@
     129.1689195,
     35.1607587
   ],
-  "notes": "Original geometry by scripts/gen-lct.mjs. Placement by scripts/gen-lct.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated facade, lighting and ornament."
+  "notes": "Original geometry by scripts/gen-lct.mjs. Placement from OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated wing tips, balcony depths and lit windows."
 }

@@ -1,7 +1,9 @@
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4 } from 'three';
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, StreamDrawUsage } from 'three';
 import { planes, inSphere, inBox } from './shell-pool.js';
 
-const instanceBuffer = size => new InstancedBufferAttribute(new Float32Array(size), 16).setUsage(DynamicDrawUsage);
+// Tell GL these rows are streamed. The packer and falling trees flag
+// edits. DynamicDrawUsage in Three's WebGPU path also resends still trees.
+const instanceBuffer = size => new InstancedBufferAttribute(new Float32Array(size), 16).setUsage(StreamDrawUsage);
 
 // The visible prefix is always written by the packer before drawing.
 // Initialising 24,576 identity matrices on the first distant tile is wasted work.
@@ -104,39 +106,62 @@ export function prepareStands(h) {
   if (h.lod || h.p.im.treeSlot?.startsWith('far')) groupsOf(h);
 }
 
-// Distance from the focus to the box around a stand, height included, so
-// that a wood seen from the air is not drawn leaf by leaf.
-// open: some lone trees ask for less, such as those of apartment yards.
-function sortStand(c, eye, scale, open = OPEN) {
-  const b = c.bounds;
-  let d = 0;
-  for (let i = 0; i < 3; i++) d += Math.max(b[i] - eye[i], 0, eye[i] - b[i + 3]) ** 2;
-  c.full = d < (scale < 1 ? c.dense ? FULL_LOW : Math.min(OPEN_LOW, open) : c.dense ? Math.min(eye[4] ? PHONE : FULL, open) : open) ** 2;
-  c.off = c.thin && d > (THIN * scale) ** 2;
+// Distance includes the vertical axis so a wood seen from the air is
+// not drawn leaf by leaf. Lone trees can ask for a shorter reach.
+function treeDistance(b, eye) {
+  return Math.max(b[0] - eye[0], 0, eye[0] - b[3]) ** 2
+    + Math.max(b[1] - eye[1], 0, eye[1] - b[4]) ** 2
+    + Math.max(b[2] - eye[2], 0, eye[2] - b[5]) ** 2;
 }
 
-// One set of stands per near tile and species. Every pool asks with the same
-// eye, so a tree is in the full pools or in the distant one, never in both.
-function lodStands(h, eye) {
-  const s = h.lod, cells = groupsOf(h);
+// All three pools use the same focus. Test the whole patch first. If
+// none of it can be close, only the thinning distance still matters.
+function lodStands(h, eye, cells = groupsOf(h)) {
+  const s = h.lod;
   if (s && s.at !== eye) {
     s.at = eye;
-    for (const c of cells) sortStand(c, eye, eye[3], s.reach);
+    const open = s.reach ?? OPEN, low = eye[3] < 1;
+    const sparse = (low ? Math.min(OPEN_LOW, open) : open) ** 2;
+    const dense = (low ? FULL_LOW : Math.min(eye[4] ? PHONE : FULL, open)) ** 2;
+    const limit = (THIN * eye[3]) ** 2;
+    const b = s.standBounds;
+    const far = s.far = b && treeDistance(b, eye) >= Math.max(sparse, dense);
+    for (const c of cells) {
+      const d = far && !c.thin ? Infinity : treeDistance(c.bounds, eye);
+      c.full = d < (c.dense ? dense : sparse);
+      c.off = c.thin && d > limit;
+    }
   }
   return cells;
 }
 
-const MAX_RANGES = 128;
-// WebGPU sends each range separately. Join touching writes as trees move
-// into neighbouring slots. After 128 writes before a draw, keep just the
-// span they cover instead of sending the entire visible forest.
-function writeTrees(m, first, end) {
-  const ranges = m.updateRanges, last = ranges[ranges.length - 1];
-  if (!last || first > last.start + last.count || end < last.start)
-    return m.addUpdateRange(first, end - first);
-  end = Math.max(end, last.start + last.count);
-  last.start = Math.min(first, last.start);
-  last.count = end - last.start;
+// A tile swap can move hundreds of trees in several distant parts of
+// the buffer. Keep a span per block so we skip clean stands in between.
+// Scratch space is shared for one synchronous pack. All offsets are floats.
+const MAX_RANGES = 128, JOIN = 160 * 16; // bridge at most 10 KiB between blocks
+const lo = new Uint32Array(MAX_RANGES), hi = new Uint32Array(MAX_RANGES);
+function markTrees(first, end, shift) {
+  const i = first >>> shift;
+  lo[i] = hi[i] ? Math.min(lo[i], first) : first;
+  hi[i] = Math.max(hi[i], end);
+}
+function collectTrees(ranges, end, shift) {
+  for (const r of ranges) markTrees(r.start, r.start + r.count, shift);
+  let n = 0;
+  for (let i = 0; i < MAX_RANGES; i++) {
+    if (!hi[i]) continue;
+    const start = lo[i], stop = Math.min(end, hi[i]);
+    hi[i] = 0;
+    if (start >= stop) continue;
+    const last = n && ranges[n - 1];
+    if (last && start <= last.start + last.count + JOIN) last.count = Math.max(last.count, stop - last.start);
+    else {
+      const r = ranges[n++] ||= { start, count: 0 };
+      r.start = start;
+      r.count = stop - start;
+    }
+  }
+  ranges.length = n;
 }
 
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
@@ -164,12 +189,15 @@ function packStands(p, frustum, eye, same) {
     view.scan = frame;
     view.source = h.a;
     const before = count;
-    const cells = lodStands(h, eye), bounds = (h.lod || h).standBounds;
-    if (!bounds || inBox(frustum, bounds, 0, 3, 0)) for (const c of cells) {
-      if (c.full || c.off || !inBox(frustum, c.bounds, 0, 3, 0)) continue;
+    const cells = groupsOf(h), bounds = (h.lod || h).standBounds;
+    const visible = !bounds || inBox(frustum, bounds, 0, 3, 0);
+    // Reverse the two corners to test the least favourable point of
+    // the patch against each plane. Only split patches need more tests.
+    const inside = visible && bounds && inBox(frustum, bounds, 3, 0, 0);
+    if (visible) for (const c of lodStands(h, eye, cells)) {
+      if (c.full || c.off || !inside && !inBox(frustum, c.bounds, 0, 3, 0)) continue;
       c.frame = frame;
       if (!c.patch) {
-        active.add(c);
         arrivals.push(c);
         added += c.rows.length;
       }
@@ -202,8 +230,9 @@ function packStands(p, frustum, eye, same) {
     order.length = 0;
     m.clearUpdateRanges();
   }
-  const pending = m.updateRanges.length && p.writes || 0;
-  let writes = pending, lo = count * 16, hi = 0;
+  let writes = false;
+  // Power of two blocks, at least 128 matrices apiece.
+  const shift = Math.max(11, Math.ceil(Math.log2(m.array.length / MAX_RANGES)));
   // A patch we reused this frame keeps the result of its last scan. A
   // stand expires when its patch is gone or a later scan skipped it.
   if (removed) for (const c of active) if (c.patch.checked !== frame || c.frame !== c.patch.scan) {
@@ -220,13 +249,14 @@ function packStands(p, frustum, eye, same) {
       order[i] = last; last.slot = i;
       m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
       if (i < count) {
-        if (++writes <= MAX_RANGES) writeTrees(m, i * 16, i * 16 + 16);
-        else { lo = Math.min(lo, i * 16); hi = Math.max(hi, i * 16 + 16); }
+        writes = true;
+        markTrees(i * 16, i * 16 + 16, shift);
       }
     }
   }
   const start = order.length;
   for (const c of arrivals) {
+    active.add(c);
     for (const row of c.rows) {
       row.slot = order.length;
       order.push(row);
@@ -234,22 +264,12 @@ function packStands(p, frustum, eye, same) {
     }
   }
   arrivals.length = 0;
-  if (count > start) {
-    if (++writes <= MAX_RANGES) writeTrees(m, start * 16, count * 16);
-    else { lo = Math.min(lo, start * 16); hi = count * 16; }
-  }
   if (!count) m.clearUpdateRanges();
-  else if (writes !== pending) {
-    p.writes = writes;
-    if (writes > MAX_RANGES) {
-      const ranges = m.updateRanges;
-      for (const r of ranges) {
-        lo = Math.min(lo, r.start);
-        hi = Math.max(hi, r.start + r.count);
-      }
-      if (ranges.length > 1) ranges.length = 1;
-      ranges[0].start = lo;
-      ranges[0].count = Math.min(hi, count * 16) - lo;
+  else if (writes || count > start) {
+    if (!writes && !m.updateRanges.length) m.addUpdateRange(start * 16, (count - start) * 16);
+    else {
+      if (count > start) markTrees(start * 16, count * 16, shift);
+      collectTrees(m.updateRanges, count * 16, shift);
     }
     m.needsUpdate = true;
   }
@@ -300,7 +320,9 @@ export function treePacker(pools, reach = () => 1, phone = () => false) {
       for (let pass = 1; pass <= (shadows ? CASTER : 1); pass++) for (const h of p.hs) {
         if (h.on !== pass) continue;
         if (h.lod) {
-          for (const c of lodStands(h, eye)) if (c.full && (pass === CASTER || o + c.rows.length * 16 <= A.length))
+          const cells = lodStands(h, eye);
+          if (h.lod.far) continue;
+          for (const c of cells) if (c.full && (pass === CASTER || o + c.rows.length * 16 <= A.length))
             for (const { i } of c.rows) if (pass !== CASTER || o < A.length && close(h.a, i, x, z))
               copyTree(A, o, h.a, i, c.dense ? narrow : 1), o += 16;
         } else if (o + h.a.length <= A.length) A.set(h.a, o), o += h.a.length;

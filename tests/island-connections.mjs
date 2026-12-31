@@ -198,6 +198,14 @@ assert.equal(byId('udo').route.legs, 3);
 assert.equal(byId('jeo').route.local, false);
 assert.ok(['gang', 'pohang'].includes(byId('jeo').route.origin));
 assert.ok(matches(byId('udo'), 'new', '성 산 항', id => piers[id].name));
+const korean = id => piers[id].name;
+for (const q of ['영광 이도', '이도 영광']) assert.ok(matches(byId('songi'), 'all', q, korean));
+assert.ok(matches(byId('udo'), 'local', '완도항 ㅊㅈㅎ', korean));
+assert.ok(matches(byId('udo'), 'new', '성산항 천진항', korean));
+assert.ok(!matches(byId('udo'), 'all', '완도항 성산항', korean), 'two origins cannot substitute for an island');
+assert.ok(!matches(byId('udo'), 'all', '송이도 천진항', korean));
+assert.ok(!matches(byId('udo'), 'seen', '완도항 천진항', korean));
+assert.ok(matches(byId('songi'), 'all', 'HYANGHWA ㅅㅇㄷ', id => id === 'hyang' ? 'Hyanghwa' : 'Songi'));
 assert.ok(!matches(byId('udo'), 'seen', '', id => piers[id].name));
 assert.ok(!matches(byId('jeo'), 'local', '', id => piers[id].name));
 show();
@@ -209,6 +217,13 @@ const visible = () => panel.all().filter(e => e.tag === 'section' && !e.hidden);
 assert.equal(visible().length, 2);
 for (const id of ['jeo', 'sadong']) {
   assert.ok(visible().some(card => card.all().some(e => e.textContent === piers[id].name)));
+}
+for (const input of ['향화도 송이도', 'ㅎㅎㄷ ㅅㅇㄷ', '송이도 향ㅎ도', 'ᄒᄒᄃ 송이도']) {
+  search.value = input;
+  search.oninput();
+  assert.equal(visible().length, 1, input);
+  assert.ok(visible()[0].all().some(e => e.textContent === piers.songi.name), input);
+  assert.equal(panel.all().find(e => e.tag === 'input'), search);
 }
 search.value = 'nonexistent';
 search.oninput();
@@ -333,5 +348,69 @@ for (const [origin, route] of [['incheon', 'baengnyeong'], ['sammok', 'jangbong'
   click();
   assert.equal(nav.length, 1, 'the other pier has closed');
 }
+
+// The two counters at the same port lead to different destinations. Use
+// the actual ship endpoints, including reverse sailings from island piers.
+for (const [origin, pairs] of [
+  ['yeosu', [['yeosu', 'yeondo']]],
+  ['yeokpo', [['yeondo', 'yeosu']]],
+  ['jeo', [['jeodong', 'pohang'], ['jeodong2', 'hupo']]],
+  ['incheon', [['incheon', 'baengnyeong'], ['incheon2', 'jawol']]],
+]) {
+  const ports = pairs.flatMap(([id, to]) => {
+    const l = lines.find(r => (r.a === id && r.b === to) || (r.b === id && r.a === to));
+    return [l.a, l.b].map((key, e) => {
+      const [x, z] = PORTS[key].at;
+      return { id: key, e, l, name: PORTS[key].name, quay: { ...port.quay, pl: { x, z, s: 0, c: 1 } } };
+    });
+  }).reverse();
+  let active = true;
+  const nav = [], alerts = [], signs = [], actions = [];
+  const harbours = { ports, now: l => stateAt(l, l.shift + 10), goes: p => !p.stopped };
+  const ctx = { game: { ...game, harbours }, t: s => s, navigate: (...args) => nav.push(args),
+    notify: msg => alerts.push(msg) };
+  const render = () => {
+    signs.length = actions.length = 0;
+    liveBoard(ctx, origin, s => signs.push(s), (label, go) => actions.push({ label, go }), () => active);
+  };
+  render();
+  assert.equal(signs.length, pairs.length, origin);
+  assert.equal(new Set(actions.map(a => a.label)).size, pairs.length, 'distinguish counters by destination');
+  for (const [id, to] of pairs) {
+    const i = signs.findIndex(s => s.includes(PORTS[to].name));
+    assert.notEqual(i, -1, to);
+    const from = ports.find(p => p.id === id);
+    const { lat, lon } = counterLocation(game, from);
+    const { go } = actions[i];
+    go();
+    assert.deepEqual(nav.pop().slice(0, 2), [lat, lon]);
+    from.stopped = true;
+    go();
+    assert.equal(alerts.pop(), '운항 중지');
+    from.stopped = false;
+    const quay = from.quay;
+    from.quay = null;
+    go();
+    from.quay = quay;
+    const detached = ports.filter(p => p.id !== to);
+    harbours.ports = detached;
+    go();
+    harbours.ports = ports;
+    ctx.game.harbours = { ...harbours };
+    go();
+    ctx.game.harbours = harbours;
+    active = false;
+    go();
+    active = true;
+    assert.equal(nav.length, 0, 'never navigate using stale counter coordinates');
+  }
+  if (pairs.length > 1) {
+    ports.find(p => p.id === pairs[0][0]).ok = false;
+    render();
+    assert.equal(actions.length, 1);
+    assert.ok(signs[0].includes(PORTS[pairs[1][1]].name));
+  }
+}
+
 
 console.log('Island transfer, counter navigation and interruption checks passed');

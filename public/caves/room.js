@@ -4,6 +4,7 @@
 // Nothing of it is left after leave().
 import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { indoorUi } from '../interact/indoor-ui.js';
 import { createFlight } from './bats.js';
 import { placeEye } from './camera.js';
@@ -51,8 +52,11 @@ export async function enterCave({ K, cave, low, asleep, onStep, near, onLeave })
   scene.background = new T.Color(0x010102);
   const sky = new T.HemisphereLight(0xffe2ba, 0x4a4238, 1), lamp = new T.DirectionalLight(0xffdcae, .8);
   scene.add(root, sky, lamp, lamp.target);
-  const flight = cave.bats && createFlight(T, R, material), sound = createCaveSound(R);
+  const flight = cave.bats && createFlight(T, R, material);
   if (flight) root.add(flight.mesh);
+  const built = await roomShaders(renderer, scene, camera, { guests: [g.getPerson?.()], quit: () => !arrived(), name: L(cave.ko) }).catch(e => (console.warn('[caves] shaders', e), true));
+  if (!built || !arrived()) { flight?.dispose(); return abandon(); }
+  const sound = createCaveSound(R, low);
   material.uniforms.uHead.value = cave.dark ? HEAD.dark : HEAD.lit;
   const kept = { camPitch: s.camPitch, camDist: s.camDist, near: camera.near };
   let segment = 0, crew = null, npc = null, over = false, last = 0, px = 0, pz = 0;
@@ -86,7 +90,7 @@ export async function enterCave({ K, cave, low, asleep, onStep, near, onLeave })
     if (k !== segment) shift(k);
     place();
     crew?.step(dt, c.s);
-    sound.step(dt, c.s);
+    sound.step(dt, c.s, s.camYaw, hypot(c.x - x, c.z - z));
     flight?.step(dt, c.s, asleep);
     onStep(room, dt);
     return true;

@@ -18,7 +18,8 @@
 //   science     https://junglim.com/busan-science-museum/  https://www.busan.go.kr/news/storyreport/view?dataNo=67858
 //   dadaepo     https://news-wa.com/article/travel/tour-korea/2026/11/25/20261125500049
 // Estimated: facades, colours, lit windows, roof waves and cone of the cinema centre, north part of the BEXCO plan,
-// curve and piers of the skywalk, breakwater shape, everything above the outlines of the beach buildings and aquarium.
+// LCT wing curvature, balcony depth and roof plant, curve and piers of the skywalk, breakwater shape,
+// everything above the outlines of the beach buildings and aquarium.
 import { exportLeveled } from './lib/leveled-kit.mjs';
 import { cinema } from './lib/haeundae/cinema.mjs';
 import { registerFiles } from './watermark-assets.mjs';
@@ -46,6 +47,7 @@ const want = process.argv.slice(2);
 for (const id of want.length ? want : Object.keys(MODELS)) {
   const { L, coll, finish, ...rest } = MODELS[id]();
   const stats = await exportLeveled(L, id, {finish});
+  if (id === 'haeundae-lct') registerFiles(['public/models/heroes/'+id+'.glb']);
   if (id === 'civic-busan-bexco' || id === 'busan-national-science-museum') {
     (id === 'civic-busan-bexco' ? registerBexco : registerScience)({coll,...rest});
     registerFiles(['public/models/heroes/'+id+'.glb']);

@@ -1,5 +1,12 @@
 import { CHANGE_MINUTES } from '../../app-ext/regional-transit/planner.js';
 
+// Recover exact minute boundaries such as 490 / 60 without rounding
+// a genuine fraction of the preceding minute up to the next departure.
+export function clockMinute(hours) {
+  const value = hours * 60, nearest = Math.round(value);
+  return (nearest / 60 === hours ? nearest : Math.floor(value)) % 1440;
+}
+
 // The world clock can be paused while a phone trip advances. Keep the
 // local service day on the same axis across all legs, including midnight.
 export function serviceMinute(start, now) {

@@ -53,7 +53,8 @@ export function adaptiveDpr(renderer) {
       // enlarge it or restore more than our own earlier reduction.
       const cap = automatic ? renderer.getPixelRatio() : Infinity;
       base = ratio > cap ? Math.min(base, ratio) : 0;
-      if (ratio < cap) renderer.setPixelRatio(ratio);
+      // WebGLRenderer.setPixelRatio resets the canvas even when given its current value.
+      if (ratio < cap && (!globalThis.__koopLite || renderer.getPixelRatio() !== ratio)) renderer.setPixelRatio(ratio);
     },
     sample(fps) {
       // The WebGPU renderer keeps the pace itself, by resolution (webgpu/light/tiers.js).
@@ -104,7 +105,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   let qTok = 0, todIndex = 0, cutaway = false, quality = 'high', envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 }, airK = { value: 0 }, airC = { value: scene.fog?.color }; // colour of rain, snow or fog air, and the layer height over its length
   const su = sky.material.uniforms;
-  Object.assign(su, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK });
+  Object.assign(su, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc, uLowCloud: { value: false }, uAir: airC, uAirK: airK });
   // Vite already folded the four cloud layers into the shared sky source.
   if (SKY_FRAG) {
     const src = sky.material.fragmentShader;
@@ -461,6 +462,8 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const previous = quality;
     const q = quality = QO.includes(level) ? level : 'high';
     if (B && !disposed && (previous === 'cinematic') !== (q === 'cinematic') && balanced(curP)) applyLighting(ocv, dsv);
+    // Visible sky and reflection share this uniform, including live preset changes.
+    su.uLowCloud.value = q === 'low' && !!document.body?.classList?.contains('mb-touch');
     const [, cap, sm] = QUALITY[q];
     dpr.set(Math.min(window.devicePixelRatio || 1, globalThis.__koopLite?.cap?.() || cap), automatic);
     // 그림자를 켜고 끄면 모든 재질의 셰이더가 바뀐다. 바뀐 셰이더를 먼저 비동기로 컴파일한 뒤 적용해 한 프레임에 수십 개를 컴파일하는 멈춤을 막는다.

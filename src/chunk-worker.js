@@ -243,9 +243,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     const pts = [], f = r.flags;
     eachPt(r.pts, (x,z) => pts.push([x,z]));
     let parts = SM?.curve(r, pts, isNear) || [pts];
-    if (hanHit && r.c != 8 && pts.length > 1 && !SM?.x(pts)) {
-      parts=survey.clipDeck(r,pts,hanHit,ht,sdir,lp);
-    }
+    if (hanHit) parts = survey.clipDeck(r, pts, hanHit, ht, sdir, lp, SM, parts);
     // Han deck clipping resamples even untouched roads every 8 m.
     // Retain the source for the paint key, including both outside cuts.
     for (const p of parts) ways.push({ paintPath: p !== pts && pts, c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f >> 1 & 2 || f < 128 && f & 8 && 6, pts: p });
@@ -1031,6 +1029,7 @@ self.onmessage = async ({ data: m }) => {
     // Only KP chunks carry this URL. Await before binding the job's DEM.
     if (m.walls) m.walls = (await import(/* @vite-ignore */ m.walls)).default;
     const { tx, tz } = m.ch = decodeChunk(m.buffer), [x,z] = PROFILE[6][0];
+    const near = SM?.near?.(tx, tz); if (near) await near; // walls of a shopping street on their way (public/props-ext/street-areas.js)
     if (m.roofParts || tx === x && tz === z) m.structures = await import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url));
     const buffers=[m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean);
     const maskHan=I.hanBridges?.some(b=>overlaps(tx*500+250,tz*500+250,370,b.x0,b.z0,b.x1b,b.z1b));
@@ -1038,8 +1037,8 @@ self.onmessage = async ({ data: m }) => {
     survey = maskHan || buffers.some(b => b.byteLength > 33091)
       ? riverModule ??= await import(/* @vite-ignore */ new URL('./survey-surface.js', import.meta.url))
       : null;
-    activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile):decodeBaseTile(b,1));
-    activeTiles.low = m.low;
+    activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile,m.low):decodeBaseTile(b,1));
+    ht.low = activeTiles.low = m.low; // the river banks as drawn
     const [res, tr] = buildChunkMesh(m, maskHan && survey.bridgeHit(I, overlaps));
     if (I.ready) finish?.(res, tr, CHUNK_SIZE);
     self.postMessage({ type: 'built', id, key, ...res }, tr);

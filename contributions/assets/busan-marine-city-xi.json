@@ -1,0 +1,19 @@
+{
+  "id": "busan-marine-city-xi",
+  "kind": "landmark",
+  "name": "Marine City Xi (마린시티자이)",
+  "files": [
+    "models/heroes/busan-marine-city-xi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.143295,
+    35.159064
+  ],
+  "notes": "Original geometry and generated lighting by scripts/gen-marine-city.mjs. Plans derived from OpenStreetMap contributors (ODbL). Materials, crown details and occupancy are estimates. 49 floors and 162 m from https://ko.wikipedia.org/wiki/마린시티자이. Estimated terrace heights."
+}

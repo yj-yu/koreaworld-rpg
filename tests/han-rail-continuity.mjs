@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { airportRun, tileApproach, spans } from '../public/props-ext/han-tracks.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { HAN_BRIDGE_PROFILES, bends, offsetAt, bridgeCeilAt, bridgeSurfaceAt, deckYAt } from '../src/han-geo.js';
+import { surveyed } from '../src/han-survey.js';
 import { HAN_RIVER as river } from '../scripts/lib/han-river.mjs';
 
 const key = ([x,z]) => x+','+z;
@@ -48,7 +49,7 @@ for (const file of [...readdirSync('public/rail').map(f=>'rail/'+f),'korea/rw_-1
   }
 }
 assert.equal(airport,2);
-assert.deepEqual(river.rail,spans(river.packed,bends,offsetAt));
+assert.deepEqual(river.rail,spans(river.packed,bends,offsetAt, surveyed));
 assert.deepEqual(Object.keys(river.rail),['1','6','10','12','15','18','20']);
 assert.equal(river.rail[10].length,6);
 let matched=0, portals=0;

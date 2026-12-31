@@ -53,4 +53,16 @@ do {
 assert.equal(turn.value.data, data);
 assert.ok(slices > 1, 'a partially packed sea map spans multiple work slices');
 assert.equal(data[N * N * 4 - 1], 255);
+// Once shore type was sampled, the engine used to revisit all 262,144
+// cells four times. The wave front must keep the same share and extent.
+{
+  const { data } = finish(seaMap(0, 0, () => -1, (x, z) => z > 0 ? Math.abs(x) < 100 ? 0 : 1 : -1));
+  const share = (i, j) => data[((N / 2 + j) * N + N / 2 + i) * 4 + 3];
+  assert.equal(share(9, 1), 0, 'river stays fresh');
+  assert.ok(share(10, 1) > 0 && share(10, 1) < share(14, 1) && share(14, 1) < 255);
+  for (const i of [10, 14, -10, -14, 55]) {
+    for (let j = 0; j >= -3; j--) assert.equal(share(i, j), share(i, 1), 'a stronger late arrival cannot replace the first');
+    assert.equal(share(i, -4), 0, 'run-up stops after four dry cells');
+  }
+}
 console.log('[OK] Open water, isolated coasts and sliced sea map packing');

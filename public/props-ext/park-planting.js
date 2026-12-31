@@ -24,6 +24,7 @@ import { steady } from '../props/hill-view.js';
 import { boxPool } from './box-pool.js';
 import { edgeD, edgeWalk, area, isSmallPark } from './small-parks-seoul.js';
 import { bench, bins, board } from './park-furniture.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const BIG = ['seoul-forest', 'olympic', 'boramae', 'childrens-grand', 'dream-forest'];
 export const T = { hedge: 0, yew: 1, azalea: 2, ball: 3, silver: 4, muhly: 5, liriope: 6 };
@@ -564,7 +565,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
     // trees go in a tile at a time
     if (!more) for (const d of [...done.values(), ...far.values()]) if (d.tr.length) { d.tr.pop()(); more = true; break; }
     stats.maxMs = Math.max(stats.maxMs, performance.now() - t0);
-    if (more && !dead) raf = requestAnimationFrame(pump);
+    if (more && !dead) raf = nextTurn(pump);
   };
   // How far the nearest riverside tree is. street-trees.js draws its costly branches closer in there: a park holds far more trees than a street
   scene.userData.riverTree = (x, z) => {
@@ -692,7 +693,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
   }
   const tick = setInterval(() => {
     if (dead) return; const g = G(), P = g?.st?.pos, st = g?.streamer; if (!P || !st?.collider?.kindAt || !st.roadsOfChunk) return;
-    scan(g, P.x, P.z); if (jobs.size || [...done.values(), ...far.values()].some(d => d.tr.length)) raf ||= requestAnimationFrame(pump);
+    scan(g, P.x, P.z); if (jobs.size || [...done.values(), ...far.values()].some(d => d.tr.length)) raf ||= nextTurn(pump);
     const d = new Date().toDateString(); if (d !== day) { day = d; applySeason(); ver++; }
     glow ||= scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; if (glow) uGlow.value = glow.value;
     // Where the street light map is on, the lamps light the ground, plants and people through it and the painted disc rests.
@@ -706,7 +707,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
   return {
     get count() { return stats.drawn; }, done, stats,
     dispose() {
-      dead = 1; clearInterval(tick); told?.pathLamps?.([]); unprepare(); unrestore(); atlas?.steps?.return(); cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
+      dead = 1; clearInterval(tick); told?.pathLamps?.([]); unprepare(); unrestore(); atlas?.steps?.return(); dropTurn(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
       const beds = layers || staging;
       for (const m of [beds?.[0].mesh, beds?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
       tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting; delete scene.userData.riverTree;

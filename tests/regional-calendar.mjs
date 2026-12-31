@@ -59,6 +59,24 @@ for (const [est, expected] of [
   assert.deepEqual(scheduledDay({ wd: ['15:50', '15:50', 1] }, 1), { departures: [950], estimated: false });
 }
 
+// Gwangju and Jeju ship separate Saturday and Sunday arrays. Reuse
+// one expansion without confusing interpolation with an explicit time.
+{
+  const sunday = { today: 0, yesterday: 6, tomorrow: 1 };
+  const line = (sat, sun) => withCalendar({ routes: [{ service: { wd: [], sat, sun } }] }, sunday).routes[0];
+  for (const times of [[], ['00:20', '07:30', '24:10'], ['05:00', '09:00', 5]]) {
+    const result = line(times, times.slice());
+    assert.equal(result.departures, result.previousDepartures);
+  }
+  const changed = line(['06:00', '06:40', '07:00'], ['06:00', '06:30', '07:00']);
+  assert.deepEqual(changed.previousDepartures, [360, 400, 420]);
+  assert.deepEqual(changed.departures, [360, 390, 420]);
+  const mixed = line(['06:00', '07:00', 3], ['06:00', '06:30', '07:00']);
+  assert.deepEqual(mixed.departures, mixed.previousDepartures);
+  assert.equal(mixed.previousEstimated, true);
+  assert.equal(mixed.departuresEstimated, false);
+}
+
 const load = id => JSON.parse(readFileSync(new URL('../public/data/regional-transit/' + id + '.json', import.meta.url)));
 let variants = 0;
 for (const item of load('index').regions.filter(r => r.id.startsWith('kr-'))) {
@@ -75,3 +93,26 @@ for (const item of load('index').regions.filter(r => r.id.startsWith('kr-'))) {
 }
 assert.ok(variants > 0);
 console.log('PASS municipal schedules, three service days, midnight, holidays and closed days', variants);
+
+{
+  const dates = { yesterday: 6, today: 0, tomorrow: 1 };
+  const line = service => withCalendar({ routes: [{ service }] }, dates).routes[0];
+  // A repeated daily span publishes its boundaries on both service days.
+  // Only the first of tomorrow's two boundaries falls before 03:00.
+  const span = ['02:50', '03:10', 5];
+  const repeated = line({ wd: span, sat: [...span], sun: [...span] });
+  assert.deepEqual(repeated.publishedOrigins, [170, 190, -1270, -1250, 1610]);
+  assert.deepEqual(line({ wd: ['07:00', '07:00', 3] }).publishedOrigins, [420, -1020]);
+  assert.equal(line({ wd: span, est: ['hours'] }).publishedOrigins, undefined);
+  assert.equal(line({ wd: ['07:00', '08:00', '09:00'], est: ['runs'] }).publishedOrigins, undefined);
+  const changed = line({ wd: ['05:00'], sat: ['06:00', '07:00', 3], sun: span });
+  assert.deepEqual(changed.publishedOrigins, [170, 190, -1080, -1020]);
+  // An unsorted explicit table can contain an early run anywhere.
+  assert.deepEqual(line({ wd: ['12:00', '02:59', '03:00', '00:01'] }).nextDepartures, [179, 1]);
+  assert.deepEqual(line({ wd: ['02:50', '03:10', 5] }).nextDepartures, [170, 175]);
+  assert.equal(line({ wd: ['00:00', '00:00', 0] }).nextDepartures, undefined);
+  assert.equal(line({ wd: ['03:00', '10:00', 4] }).nextDepartures, undefined);
+  const different = line({ wd: ['01:10'], sun: ['06:00'] });
+  assert.deepEqual(different.nextDepartures, [70]);
+  assert.deepEqual(different.departures, [360]);
+}

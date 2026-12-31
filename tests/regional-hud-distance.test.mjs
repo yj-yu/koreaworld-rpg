@@ -41,6 +41,24 @@ test('building lookup keeps square corners and the first source match as bounds 
   }
 });
 
+test('nearby building queries keep source order across strip boundaries without reading distant rows again', () => {
+  let reads = 0;
+  const far = [9000, 0, 1, 'far'];
+  Object.defineProperty(far, 0, { get() { reads++; return 9000; } });
+  for (const edge of [-256, 0, 256]) {
+    const rows = [far, [edge + 10, 1, 1, 'first'], [edge - 10, 1, 1, 'second']];
+    const find = createBuildingLookup(rows);
+    assert.equal(find(edge, 1), 'first');
+    reads = 0;
+    assert.equal(find(edge - 1, 1), 'first');
+    assert.equal(find(edge - 18, 1), 'second');
+    assert.equal(find(edge + 38, 1), '');
+    rows.push([edge + 38, 1, 1, 'later']);
+    assert.equal(find(edge + 38, 1), 'later');
+    assert.equal(reads, 0);
+  }
+});
+
 test('station objects and source order survive exact ties and later extensions', () => {
   const stations = [];
   checkStation(stations, 0, 0);

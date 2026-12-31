@@ -15,7 +15,7 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
-  flyers:131072,skewers:262144});
+  flyers:131072,skewers:262144,umbrellas:524288});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -58,7 +58,7 @@ export async function rigTable(session,faces,rigs,tracks) {
         faces.push(passerFace(body.id,person));
         if (rigs && armJoints.every((name,i)=>bones.boneNames[6+i]===name)) {
           const stance=stanceJoints.every((name,i)=>bones.boneNames[i<6?i:i+8]===name);
-          rigs.set(body.id,{...person.motion,stance});
+          rigs.set(body.id,{...person.motion,stance,pivot:person.pivot});
         }
         if (tracks?.length===index) {
           try { tracks.push(person.faceMotion()); }
@@ -212,6 +212,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               publish(join(folder,'Skewer.khp'),handsetTable(session,'skewer'));
               enabled|=capabilities.skewers;
             } catch { console.warn('꼬치 소품 생략 / Skewer unavailable'); }
+            try {
+              publish(join(folder,'Umbrella.khp'),handsetTable(session,'umbrella'));
+              enabled|=capabilities.umbrellas;
+            } catch { console.warn('우산 소품 생략 / Umbrella unavailable'); }
             if (tracks.length===faces.length) {
               try { publish(join(folder,'Motion.kgm'),faceTable(session,tracks,'KGM1')); }
               catch { console.warn('기본 군중 표정 유지 / Keeping the original street faces'); }
@@ -249,8 +253,9 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
         const stance=advertised&capabilities.stance?{}:undefined;
         const flyers=advertised&capabilities.flyers?{}:undefined;
         const skewers=advertised&capabilities.skewers?{}:undefined;
-        const block=gestureBlock(frame,bank,rigs,blocks.NAR1?readFit:null,devices,stance,flyers,skewers);
-        blocks[skewers?.used?'GST5':flyers?.used?'GST4':stance?.used?'GST3':devices?.used?'GST2':'GST1']=block;
+        const umbrellas=advertised&capabilities.umbrellas?{}:undefined;
+        const block=gestureBlock(frame,bank,rigs,blocks.NAR1?readFit:null,devices,stance,flyers,skewers,umbrellas);
+        blocks[umbrellas?.used?'GST6':skewers?.used?'GST5':flyers?.used?'GST4':stance?.used?'GST3':devices?.used?'GST2':'GST1']=block;
       }
       catch { console.warn('기본 동작 유지 / Keeping the original crowd pose'); }
     }

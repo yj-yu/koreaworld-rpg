@@ -26,19 +26,23 @@ export function paint(c, name, rows) {
 export function boardGeometry(sites, names = []) {
   const p = [], uv = [], ix = [];
   const dark = [...DARK_UV, ...DARK_UV, ...DARK_UV, ...DARK_UV];
-  const quad = (a, b, c, d, t) => { const o = p.length / 3; p.push(...a, ...b, ...c, ...d); uv.push(...(t || dark)); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  const quad = (a, b, c, d, t) => { const o = p.length / 3; p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]); uv.push(...(t || dark)); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); };
   for (const { x, y, z, ux, uz, w } of sites) {
     const nx = -uz, nz = ux, hw = Math.min(SIZE[0], w - .9) / 2, hh = hw * SIZE[1] / SIZE[0], y0 = y + BOTTOM, y1 = y0 + 2 * hh, T = .07;
     // 축 방향 t, 폭 방향 o, 높이 v
     const P = (t, o, v) => [x + ux * t + nx * o, v, z + uz * t + nz * o];
-    const box = (t, o, dt, dw, a, b, faces) => {
-      if (faces) { quad(P(t + dt, o + dw, a), P(t + dt, o - dw, a), P(t + dt, o - dw, b), P(t + dt, o + dw, b), [0, .5, 1, .5, 1, 1, 0, 1]); quad(P(t - dt, o - dw, a), P(t - dt, o + dw, a), P(t - dt, o + dw, b), P(t - dt, o - dw, b), [0, .5, 1, .5, 1, 1, 0, 1]); }
-      else { quad(P(t + dt, o + dw, a), P(t + dt, o - dw, a), P(t + dt, o - dw, b), P(t + dt, o + dw, b)); quad(P(t - dt, o - dw, a), P(t - dt, o + dw, a), P(t - dt, o + dw, b), P(t - dt, o - dw, b)); }
-      quad(P(t - dt, o + dw, a), P(t + dt, o + dw, a), P(t + dt, o + dw, b), P(t - dt, o + dw, b)); quad(P(t + dt, o - dw, a), P(t - dt, o - dw, a), P(t - dt, o - dw, b), P(t + dt, o - dw, b));
-      quad(P(t - dt, o + dw, b), P(t + dt, o + dw, b), P(t + dt, o - dw, b), P(t - dt, o - dw, b)); quad(P(t - dt, o - dw, a), P(t + dt, o - dw, a), P(t + dt, o + dw, a), P(t - dt, o + dw, a));
+    // Compute each corner once. Faces still get separate vertices for their UVs.
+    const box = (o, dt, dw, low, high, face) => {
+      const a = P(dt, o + dw, low), b = P(dt, o - dw, low);
+      const c = P(-dt, o - dw, low), d = P(-dt, o + dw, low);
+      const A = P(dt, o + dw, high), B = P(dt, o - dw, high);
+      const C = P(-dt, o - dw, high), D = P(-dt, o + dw, high);
+      quad(a, b, B, A, face); quad(c, d, D, C, face);
+      quad(d, a, A, D); quad(b, c, C, B);
+      quad(D, A, B, C); quad(c, b, a, d);
     };
-    box(0, 0, T, hw, y0, y1, true);
-    for (const s of [-1, 1]) box(0, s * (hw - .12), .045, .045, y - .02, y0);
+    box(0, T, hw, y0, y1, [0, .5, 1, .5, 1, 1, 0, 1]);
+    for (const s of [-1, 1]) box(s * (hw - .12), .045, .045, y - .02, y0);
   }
   addNames(quad, names, NAME_V);
   return { p, uv, i: ix };
@@ -57,9 +61,10 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
     update(dt, px, pz, plats) {
       t += dt; since += dt; if (t < LOOK) return; t = 0;
       const st = service.station(px, pz); if (!st || !Number.isFinite(service.min)) return hide();
-      const rows = service.departures(st.i, ROWS), sites = rows ? boardSites(plats, px, pz, st) : []; if (!sites.length) return hide();
+      const sites = boardSites(plats, px, pz, st, service.store?.index?.stations); if (!sites.length) return hide();
+      const rows = service.departures(st.i, ROWS); if (!rows) return hide();
       if (!mesh) make(); mesh.visible = true;
-      const k = st.i + ':' + sites.map(s => [s.x, s.y, s.z].map(v => v.toFixed(1))).sort().join(';');
+      const k = st.i + ':' + sites.map(s => s.x.toFixed(1) + ',' + s.y.toFixed(1) + ',' + s.z.toFixed(1)).sort().join(';');
       if (k !== key) {
         key = k; named = nameSites(plats, sites, stations, st.i); told = ''; const g = boardGeometry(sites, named), G = new THREE.BufferGeometry(); mesh.geometry.dispose(); mesh.geometry = G;
         G.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2)); G.setIndex(g.i); G.computeBoundingSphere();

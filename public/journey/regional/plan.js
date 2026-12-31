@@ -84,15 +84,46 @@ export function offset(origin, point) {
   return { east, north, distance };
 }
 
+export const normalize = text => text.toLowerCase().replace(/\s/g, '');
+
+export function candidatePage(ranked, kind, query, page) {
+  const needle = normalize(query);
+  const start = page * 5;
+  if (!kind && !needle) return { total:ranked.length, items:ranked.slice(start, start + 5) };
+  const items = [];
+  let total = 0;
+  for (const item of ranked) {
+    if (kind && item.point.kind !== kind || needle && !item.search.includes(needle)) continue;
+    if (total >= start && items.length < 5) items.push(item);
+    total++;
+  }
+  return { total, items };
+}
+
+// A trail can have many sections with the same name. Keep translations
+// local to a single search so changing the language never leaves stale hits.
+export function placeLabel(name, t, translations) {
+  let label = translations.get(name);
+  if (!label) {
+    const text = t(name);
+    label = { text, display:normalize(text), local:text === name ? '' : normalize(name) };
+    translations.set(name, label);
+  }
+  return label;
+}
+
 export function candidates(points, selected, start, kind, query, t) {
-  const needle = query.trim().toLowerCase().replace(/\s/g, '');
+  const needle = normalize(query);
   const matches = [];
   const translations = new Map();
   for (const point of points) {
     if (kind && point.kind !== kind || selected.includes(point.id)) continue;
-    if (!translations.has(point.name)) translations.set(point.name, t(point.name));
-    const name = translations.get(point.name) + (point.suffix || '');
-    const search = (name + ' ' + point.name).toLowerCase().replace(/\s/g, '');
+    const label = placeLabel(point.name, t, translations);
+    const name = label.text + (point.suffix || '');
+    const suffix = point.suffix ? normalize(point.suffix) : '';
+    // A normalized query cannot span the translated and local names.
+    const search = label.local ? [label.display, suffix, '\n', label.local, suffix].join('')
+      : label.display + suffix;
     if (needle && !search.includes(needle)) continue;
     const delta = offset(start, point);
     matches.push({ point, name, search, distance:delta?.distance ?? Infinity });

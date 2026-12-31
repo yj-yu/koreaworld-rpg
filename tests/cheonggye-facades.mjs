@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { MeshStandardMaterial, ShaderLib } from 'three';
+import { MeshStandardMaterial, ShaderLib, Vector3 } from 'three';
 import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -72,6 +72,17 @@ for (const [id, chunk, height, n] of [
   // both skins close to the building, above shop doors, below the roof signs.
   for (const node of root.listNodes()) for (const prim of node.getMesh().listPrimitives()) {
     const pos = prim.getAttribute('POSITION'), mat = node.getWorldMatrix();
+    // With back-face culling, a reversed underside vanishes from the
+    // pavement even if all window positions and lit areas still match.
+    const normal = prim.getAttribute('NORMAL'), indices = prim.getIndices();
+    const vertex = i => new Vector3().fromArray(pos.getElement(indices.getScalar(i), []));
+    let reversed = 0;
+    for (let i = 0; i < indices.getCount(); i += 3) {
+      const a = vertex(i), face = vertex(i+1).sub(a).cross(vertex(i+2).sub(a));
+      const front = new Vector3().fromArray(normal.getElement(indices.getScalar(i), []));
+      if (face.dot(front) <= 0) reversed++;
+    }
+    assert.equal(reversed, 0, node.getName() + ': triangles turned away from the surface normal');
     draws++;
     tris += prim.getIndices().getCount()/3;
     for (let i = 0; i < pos.getCount(); i++) {

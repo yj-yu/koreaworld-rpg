@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {encodeChunk,decodeTerrainTile,decodeTerrainOverview,ROOF_PALETTE} from '../../src/chunk-format.js';
-import {sampleTri,chunkTerrainOffsets} from '../../src/streamer.js';
+import {sampleTri,chunkTerrainOffsets,lowTiles} from '../../src/streamer.js';
 import {createKoreaStreamer,roadReach} from '../../src/korea-stream.js';
 import {ROAD_Y,WORKER_TABLES} from '../../src/worker-tables.js';
 
@@ -47,7 +47,8 @@ export async function workerFor({tx,tz,roads,buildings=[],crossing,raw}) {
   const buffer=raw ?? encodeChunk(tx,tz,buildings,roads);
   function run(hd,full=false,inspect) {
     observer=inspect;
-    self.onmessage({data:{type:'build',lod:'near',buffer,demBuf,extraDemBufs,hd,crossing}});
+    self.onmessage({data:{type:'build',lod:'near',buffer,demBuf,extraDemBufs,hd,crossing,
+      low:lowTiles([demBuf,...extraDemBufs],nativeTiles)}}); // as src/streamer.js sends them, once the river data is set
     observer=undefined;
     assert.equal(msg.type,'built',msg.message);
     return full ? msg : msg.roadSegs;

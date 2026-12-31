@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fineHeight, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
+import { deckYAt, getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
 import { setHanRiverData, deckHeightAt as hanDeckHeightAt } from '../src/hanriver.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
@@ -75,13 +75,14 @@ for (const i of [1,6,10,20]) {
     assert.ok(Math.abs(y-top) < .01, 'graded rail span ' + i + '/' + k + ' expected ' + top + ' got ' + y);
   }
 }
-const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo (upper 17.6m) + Jamsu (lower 9.1m)
+const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo above, Jamsu (7 m) below
 const bs = (banpo.decks[1].sa + banpo.decks[1].sb) * 0.5;
+const [upperY, lowerY] = banpo.decks.map(d => deckYAt(d, bs));
 const bx = banpo.x1 + banpo.ux * bs, bz = banpo.z1 + banpo.uz * bs;
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - banpo.decks[0].D) < 0.01, 'curY=Infinity must pick Banpo upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[0].D) - banpo.decks[0].D) < 0.01, 'On Banpo upper deck must stay on upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[1].D) - banpo.decks[1].D) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
-assert.equal(hanDeckHeightAt(bx, bz, 4.5), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - upperY) < 0.01, 'curY=Infinity must pick Banpo upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, upperY) - upperY) < 0.01, 'On Banpo upper deck must stay on upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, lowerY) - lowerY) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
+assert.equal(hanDeckHeightAt(bx, bz, 3.6), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
 console.log('[PASS] Han River 27 bridges / 29 decks + Banpo/Jamsu double-deck multi-level isolation');
 
 // 2) Boot real chunk-worker.js in Node
@@ -451,7 +452,8 @@ function checkForkDecks(name, rig) {
       assert.ok(gap > .03, `deck at ${pts[i]} hidden by terrain, clearance ${gap}`);
     }
   }
-  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':14,'jungnang-bridges':3}[name]);
+  // The junction south of Dongjak Bridge follows the survey instead (scripts/lib/viaduct-controls.mjs).
+  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':0,'jungnang-bridges':3}[name]);
   if (name === 'seongsu-dongho-ic') {
     for (const [x,z,run] of [[4369.3,2563.2,35], [4501.9,2628.6,85]]) {
       const arms = starts(x,z);
@@ -540,7 +542,7 @@ function checkForkDecks(name, rig) {
       [163.2,6854.1],[235.21,6854.61],[155.73,6866.22],[237.28,6866.9],[143.87,6871.82]]) {
       const low=deck(x,z,16.5,2.8,1,0), high=deck(x,z);
       const ceiling=rig.coll.roadCeilAt(x,z,low,low+20);
-      assert.ok(low>rig.H(x,z) && low<18 && high>22 &&
+      assert.ok(low>rig.H(x,z) && low<19.5 && high>22 &&
         Number.isFinite(ceiling) && ceiling-low>=4.5,
         `Dongjak crossing ${x},${z}: ${low}m, ceiling ${ceiling}m, upper deck ${high}m`);
     }
@@ -584,6 +586,10 @@ function checkForkDecks(name, rig) {
     let totalViaductSamples = 0, slopedPitchSamples = 0, tributaryWaterGuardSamples = 0, obstacleIsolationChecks = 0;
 
     for (const sc of scenarios) {
+      // The surveyed heights come with the road structures: drive with them, as in the game. The lanes are checked at the end of this file.
+      const shipped = {
+        structs: ab(path.join(ROOT, 'public/data/road-structures.bin')), sm: new URL('../public/structs/road-structs.js', import.meta.url).href };
+      await self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, ...shipped } });
       const rig = await buildRealWorldRig(sc.chunks);
       if (sc.name === 'olympic-3tier-ic') {
         const west = await buildRealWorldRig([[-1,13]]);

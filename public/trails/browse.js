@@ -102,16 +102,14 @@ export function browse(view) {
   const summary = live();
   const results = row('tr-results', summary, list);
   function render() {
-    const hits = view.catalog.results(s, view.here(), view.plans);
-    const pages = Math.max(1, Math.ceil(hits.length / LIMIT));
-    s.page = Math.min(s.page, pages - 1);
-    const start = s.page * LIMIT;
-    summary.textContent = hits.length
-      ? t('코스', 'Routes') + ' ' + hits.length + '  (' + (s.page + 1) + '/' + pages + ')'
+    const { hits, total, page, pages } = view.catalog.results(s, view.here(), view.plans, LIMIT);
+    s.page = page;
+    summary.textContent = total
+      ? t('코스', 'Routes') + ' ' + total + '  (' + (s.page + 1) + '/' + pages + ')'
       : s.onlySaved && !view.plans.length
         ? t('구간을 선택해 이 기기에 저장하세요.', 'Choose a section to save it on this device.')
         : t('조건에 맞는 코스가 없습니다.', 'No routes match these filters.');
-    list.replaceChildren(...hits.slice(start, start + LIMIT).map(hit => resultCard(view, hit)));
+    list.replaceChildren(...hits.map(hit => resultCard(view, hit)));
     if (pages > 1) {
       const move = delta => {
         s.page += delta;

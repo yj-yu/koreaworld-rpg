@@ -14,7 +14,11 @@ export function createReader(fetcher = fetch) {
     const timer = setTimeout(() => job.abort(), 10000);
     try {
       const response = await fetcher(url, { signal: job.signal, priority: 'low' });
-      if (!response.ok || +response.headers?.get('content-length') > cap) throw Error('Invalid trail page');
+      if (job.signal.aborted || job !== controller) throw Error('Cancelled');
+      if (!response.ok || +response.headers?.get('content-length') > cap) {
+        job.abort();
+        throw Error('Invalid trail page');
+      }
       const raw = await response.text();
       if (job.signal.aborted || job !== controller) throw Error('Cancelled');
       if (raw.length > cap) throw Error('Trail page too large');
@@ -44,7 +48,14 @@ export function createReader(fetcher = fetch) {
         latestKey = key;
         return result;
       }
-      return readSection(route, index, latest);
+      // Only the requested section is decoded on first load. A broken
+      // sibling must not survive a retry just because that section passed.
+      try {
+        return readSection(route, index, latest);
+      } catch (error) {
+        latest = latestKey = undefined;
+        throw error;
+      }
     },
     cancel,
     dispose() { cancel(); latest = latestKey = undefined; },

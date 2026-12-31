@@ -38,6 +38,46 @@ for(const [i,m] of compact.entries()){
 const compactBytes=compact.reduce((total,m)=>total+size(m),0);
 assert.ok(compactBytes<full/2);
 console.log('Decoded parked jet',full,'→',compactBytes,'bytes');
+// A far triangle can straddle the 16-bit boundary. Its first index is
+// relative to the last near index, even when the near mesh is discarded.
+{
+  const v=65537, t=3;
+  const header=Buffer.from(JSON.stringify([{name:'body',v,t,near:1,lo:[0,0,0],
+    size:[65535,65535,65535],pal:[[0,0,0],[1,0,0]]}]));
+  const raw=Buffer.alloc(4+header.length+15*v+9*t);
+  raw.writeUInt32LE(header.length);
+  header.copy(raw,4);
+  const start=4+header.length;
+  function delta(offset,stride,width,i,d){
+    const bits=(d<<1)^(d>>31);
+    for(let k=0;k<width;k++)raw[start+offset+k*stride+i]=bits>>>(8*k);
+  }
+  delta(0,v,3,0,65535);
+  delta(0,v,3,1,-65535);
+  // The skipped vertices still advance all six accumulators. The last
+  // visible vertex uses deltas from the preceding hidden one.
+  delta(3*v,v,3,65535,65535);
+  delta(3*v,v,3,65536,-1);
+  delta(6*v,v,3,2,8);
+  delta(6*v,v,3,65536,-5);
+  delta(9*v,v,2,2,1023);
+  delta(9*v,v,2,65536,-2046);
+  delta(11*v,v,2,1,-1023);
+  delta(11*v,v,2,2,1023);
+  delta(13*v,v,2,65535,1);
+  const indices=[0,1,65535,65536,0,1,1,0,65536];
+  indices.forEach((n,i)=>delta(15*v,3*t,3,i,n-(indices[i-1]??0)));
+  const full=decode(raw).body;
+  assert.deepEqual(full.idx,Uint32Array.from(indices));
+  assert.deepEqual([...full.pos.slice(-6)],[0,65535,8,0,65534,3]);
+  assert.deepEqual([...full.norm.slice(-6)],[1,0,0,-1,0,0]);
+  const {idx,pos,norm,col}=decode(raw,true).body;
+  assert.deepEqual(idx,new Uint16Array([0,1,2,2,1,0]));
+  assert.deepEqual([...pos],[0,65534,3,65535,0,0,0,0,0]);
+  assert.deepEqual([...norm],[-1,0,0,0,0,1,0,-1,0]);
+  assert.deepEqual([...col],[1,0,0,0,0,0,0,0,0]);
+  for(const a of [idx,pos,norm,col])assert.equal(a.buffer.byteLength,a.byteLength);
+}
 const saved=globalThis.fetch;
 let requests=0;
 try{
@@ -70,6 +110,17 @@ try{
   assert.equal(pack,again);
   assert.deepEqual(Object.keys(pack).sort(),['col','idx','norm','pos']);
   assert.ok(size(pack)<full);
+  // A full flight mesh and a compact download have different vertex
+  // numbers. Both must produce the same door cut and landing gear.
+  const root=new T.Group();
+  parkedJets(T,craft,root,[{t:{x:0,z:0,ry:0,u:1,v:0},d:0}]);
+  const [reference]=root.children;
+  assert.deepEqual(pack.idx,reference.geometry.index.array);
+  for(const [k,v] of [['position','pos'],['color','col'],['normal','norm']])
+    assert.deepEqual(pack[v],reference.geometry.getAttribute(k).array);
+  reference.geometry.dispose();
+  reference.material.dispose();
+  reference.dispose();
   let previous;
   for(const code of ['RSU','PUS','RSU']){
     const field=airports.find(a=>a.code===code),root=new T.Group();
@@ -81,6 +132,30 @@ try{
     for(const [k,v] of [['position','pos'],['color','col'],['normal','norm']])
       assert.equal(jet.geometry.getAttribute(k).array,pack[v]);
     assert.equal(jet.count,stands.length);
+    const [first,second]=stands;
+    assert.equal(jet.visible,true);
+    for(const s of stands)s.show(false);
+    assert.equal(jet.visible,true,'keep the first upload off the return frame');
+    jet.onAfterRender();
+    assert.equal(jet.visible,false,'hide the empty batch after its initial upload');
+    for(const s of stands)s.show(true);
+    first.show(false);
+    const version=jet.instanceMatrix.version;
+    first.show(false);
+    assert.equal(jet.visible,!!second,'the second terminal still has a parked aircraft');
+    assert.equal(jet.instanceMatrix.version,version,'hiding twice needs no new transform');
+    second?.show(false);
+    assert.equal(jet.visible,false,'no draw when every stand is empty');
+    first.idle(3);
+    assert.equal(jet.visible,true,'the departing jet is still taxiing');
+    first.idle(8);
+    assert.equal(jet.visible,false,'the last jet left the apron');
+    const returning=second||first;
+    returning.show(true);
+    returning.show(true);
+    assert.equal(jet.visible,true);
+    returning.show(false);
+    assert.equal(jet.visible,false,'restoring twice counts only one jet');
     previous=jet.geometry;
     jet.geometry.dispose();
     jet.material.dispose();

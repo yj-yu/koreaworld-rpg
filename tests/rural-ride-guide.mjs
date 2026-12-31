@@ -193,10 +193,14 @@ test('Rural picker preserves first usable ride order and isolates adjacent villa
       const ids = [...new Set(rides.map(r=>r.leg[0]))];
       const choices = destinations({...s,target:0});
       assert.deepEqual(choices.map(d=>d.id),ids);
-      for (const {id,both} of choices) {
+        // A previously selected target can disappear on a different day
+        // or when estimated trips or one-way services are excluded.
+        for (let target=0;target<=pack.targets.length;target++) {
+          assert.deepEqual(journeys({...s,target}),rides.filter(r=>r.leg[0]===target));
+        }
+        for (const {id,both} of choices) {
         const selected = rides.filter(r=>r.leg[0]===id);
         assert.equal(both,new Set(selected.map(r=>r.out)).size===2);
-        assert.deepEqual(journeys({...s,target:id}),selected);
       }
     }
   }

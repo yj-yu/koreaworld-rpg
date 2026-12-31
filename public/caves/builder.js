@@ -18,34 +18,72 @@ export function noise(x, y, z) {
 
 /** lightAt(p, n) -> [r, g, b], 1 is a wall right beside a lamp */
 export function createBuilder(lightAt) {
-  const P = [], N = [], C = [], L = [], I = [];
+  // Fixed pages avoid copying earlier vertices while building a long hall.
+  // Only the exact-sized arrays stay with the mesh.
+  const pages = [], indices = [];
+  const size = 2048, block = size * 3;
+  let count = 0, used = 0, P, N, C, L, I;
+  function done() {
+    const p = new Float32Array(count * 3), n = new Int8Array(count * 4);
+    const c = new Uint8Array(count * 4), l = new Uint8Array(count * 4);
+    // WebGL2 reserves 0xffff for primitive restart.
+    const i = count <= 65535 ? new Uint16Array(used) : new Uint32Array(used);
+    for (let k = 0; k < pages.length; k++) {
+      const page = pages[k], start = k * size, len = min(size, count - start);
+      p.set(page.p.subarray(0, len * 3), start * 3);
+      n.set(page.n.subarray(0, len * 4), start * 4);
+      c.set(page.c.subarray(0, len * 4), start * 4);
+      l.set(page.l.subarray(0, len * 4), start * 4);
+    }
+    for (let k = 0; k < indices.length; k++) i.set(indices[k].subarray(0, used - k * block), k * block);
+    return { p, n, c, l, i };
+  }
   let kind = 0, glow = null;
   const B = {
-    get triangles() { return I.length / 3; },
+    get triangles() { return used / 3; },
     /** what the next corners are made of; lamp: a light of their own */
     as(k, lamp = null) { kind = k; glow = lamp; return B; },
     corner(p, n, c) {
       const l = glow || lightAt(p, n);
-      P.push(p[0], p[1], p[2]); N.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
-      C.push(c[0] * 255, c[1] * 255, c[2] * 255, 255);
-      for (const v of l) L.push(255 * Math.sqrt(min(1, max(0, v) / 4)));
-      L.push(kind * 32);
-      return P.length / 3 - 1;
+      const j = count % size, a = j * 3, b = j * 4;
+      if (!j) {
+        P = new Float32Array(size * 3); N = new Int8Array(size * 4);
+        C = new Uint8Array(size * 4); L = new Uint8Array(size * 4);
+        pages.push({ p: P, n: N, c: C, l: L });
+      }
+      for (let k = 0; k < 3; k++) {
+        P[a + k] = p[k]; N[b + k] = n[k] * 127; C[b + k] = c[k] * 255;
+        L[b + k] = 255 * Math.sqrt(min(1, max(0, l[k]) / 4));
+      }
+      C[b + 3] = 255; L[b + 3] = kind * 32;
+      return count++;
     },
-    tri(a, b, c) { I.push(a, b, c); return B; },
+    tri(a, b, c) {
+      const j = used % block;
+      if (!j) indices.push(I = new Uint32Array(block));
+      I[j] = a; I[j + 1] = b; I[j + 2] = c;
+      used += 3;
+      return B;
+    },
     /** four corners, counter clockwise seen from outside */
     face(a, b, c, d, col) {
-      const n = unit(cross(sub(b, a), sub(d, a))), q = [a, b, c, d].map(p => B.corner(p, n, col));
-      return B.tri(q[0], q[1], q[2]).tri(q[0], q[2], q[3]);
+      const n = unit(cross(sub(b, a), sub(d, a))), q = count;
+      B.corner(a, n, col); B.corner(b, n, col); B.corner(c, n, col); B.corner(d, n, col);
+      return B.tri(q, q + 1, q + 2).tri(q, q + 2, q + 3);
     },
     /** rows of points as one smooth skin, seen from the side on which (along the rows) x (from row to row) points */
     skin(rows, colour, ring = false) {
-      const m = rows[0].length, ids = rows.map((row, i) => row.map((p, j) => {
+      const m = rows[0].length, base = count;
+      for (let i = 0; i < rows.length; i++) for (let j = 0; j < m; j++) {
+        const row = rows[i], p = row[j];
         const l = row[j ? j - 1 : ring ? m - 2 : 0], r = row[j < m - 1 ? j + 1 : ring ? 1 : m - 1];
         const lo = rows[max(0, i - 1)][j], hi = rows[min(rows.length - 1, i + 1)][j], n = unit(cross(sub(r, l), sub(hi, lo)));
-        return B.corner(p, n, colour(i, j, p, n));
-      }));
-      for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) B.tri(ids[i][j], ids[i][j + 1], ids[i + 1][j + 1]).tri(ids[i][j], ids[i + 1][j + 1], ids[i + 1][j]);
+        B.corner(p, n, colour(i, j, p, n));
+      }
+      for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) {
+        const q = base + i * m + j;
+        B.tri(q, q + 1, q + m + 1).tri(q, q + m + 1, q + m);
+      }
       return B;
     },
     /** a round body along rings [y, radius] over (x, z): stalagmites upwards, stalactites downwards; rough 0..1, folds: flutes round it */
@@ -71,7 +109,7 @@ export function createBuilder(lightAt) {
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; B.face(A[i], A[j], E[j], E[i], col); }
       return B;
     },
-    done: () => ({ p: new Float32Array(P), n: new Int8Array(N), c: new Uint8Array(C), l: new Uint8Array(L), i: new Uint32Array(I) }),
+    done,
   };
   return B;
 }

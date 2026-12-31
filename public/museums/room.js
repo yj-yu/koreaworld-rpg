@@ -3,6 +3,7 @@
 // out. Nothing of it is left after leave().
 import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { indoorUi } from '../interact/indoor-ui.js';
 import { createCrew } from './crew.js';
 import { fitOut } from './fit.js';
@@ -35,6 +36,8 @@ export async function enterMuseum({ K, museum, at, low, onStep, near, onLeave })
   glass.renderOrder = 3;
   scene.background = new T.Color(0x060606);
   root.position.set(zero.x, zero.y, zero.z); root.add(solid, glass, labels.mesh); scene.add(root, sky, lamp, lamp.target); root.updateMatrixWorld(true);
+  const built = await roomShaders(renderer, scene, camera, { guests: [g.getPerson?.()], quit: () => !arrived(), name: L(museum.ko) }).catch(e => (console.warn('[museums] shaders', e), true));
+  if (!built || !arrived()) { fade.remove(); solid.geometry.dispose(); glass.geometry.dispose(); labels.dispose(); M.dispose(); return null; }
   const kept = { camPitch: s.camPitch, camDist: s.camDist, near: camera.near };
   let crew = null, npc = null, over = false, px = 0, pz = 0;
 

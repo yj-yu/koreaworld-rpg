@@ -20,7 +20,7 @@ export function fromPlayer(stop,position,toXZ) {
 
 export function bookmarks({saved,save}) {
   const keys = Array.isArray(saved.passFavorites) ? saved.passFavorites : [];
-  const favorites = new Set(keys.filter(key=>typeof key==='string' && /^[a-z0-9-]{1,96}$/i.test(key)).slice(-100));
+  const favorites = new Set(keys.filter(key=>validId(key)).slice(-100));
   function toggle(id) {
     if (favorites.has(id)) favorites.delete(id);
     else {
@@ -60,4 +60,24 @@ export function matcher(token, prefix = false) {
   }
   const expression = new RegExp(pattern,'u');
   return key => expression.test(key);
+}
+
+export const maxTrips = 5;
+const validId = id => typeof id==='string' && /^[a-z0-9-]{1,96}$/i.test(id);
+
+export function readPlan(saved,category) {
+  const raw = saved.passPlan;
+  if (!raw || !Array.isArray(raw.ids) || raw.category!==category) return [];
+  if (raw.ids.length>maxTrips || raw.ids.some(id=>!validId(id))) return [];
+  return new Set(raw.ids).size===raw.ids.length ? raw.ids.slice() : [];
+}
+
+export function removePlanItem(saved,category,id) {
+  const ids = readPlan(saved,category);
+  const i = ids.indexOf(id);
+  if (i<0) return false;
+  ids.splice(i,1);
+  if (ids.length) saved.passPlan = {category,ids};
+  else delete saved.passPlan;
+  return true;
 }

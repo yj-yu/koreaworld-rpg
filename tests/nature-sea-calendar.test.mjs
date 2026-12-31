@@ -22,7 +22,7 @@ function coast() {
     const k = i * 1000 + j;
     if (!files.has(k)) {
       const path = 'public/korea/lc_' + i + '_' + j + '.bin';
-      files.set(k, existsSync(path) ? readLand(inflateRawSync(readFileSync(path))) : null);
+      files.set(k, existsSync(path) ? readLand(inflateRawSync(readFileSync(path)), i, j) : null);
     }
     return files.get(k)?.[(Math.floor(z / 40) - 400 * j) * 400 + Math.floor(x / 40) - 400 * i] === 1;
   }

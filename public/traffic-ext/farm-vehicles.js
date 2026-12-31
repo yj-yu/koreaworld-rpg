@@ -148,8 +148,7 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
       const [x, z, yaw] = along(r, t0), y = ground(x, z); if (y === null || hypot(x - P.x, z - P.z) > 900) continue;
       put(x, y + sin(t0 * 9 + r.ph) * 0.015, z, yaw, 0, r.ph); nm++;
     }
-    api.shown[2] = nm; detail.end();
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
+    api.shown[2] = nm; detail.end(mesh, n);
   };
   api.mesh = mesh; api.detail = detail;
   api.dispose = () => {

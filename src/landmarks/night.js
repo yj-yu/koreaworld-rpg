@@ -151,6 +151,12 @@ export function lightPalace(name, model, owner = () => null, stand = null) {
     if (done.has(m)) return;
     done.add(m);
     m.emissive.setRGB(1, .80, .55);
+    // The Gwanghwamun survey uses a cooler, shaded albedo under the eaves.
+    // Light from below still reaches the brackets. Undo the daylight attenuation
+    // for the wash alone, with a cap for dark paint. Leave the plaque alone.
+    if (name === 'gwanghwamun' && m.name.startsWith('M_GHM_')) {
+      m.emissive.multiplyScalar(1 / Math.max(.32, Math.min(1, m.color.g)));
+    }
     m.emissiveIntensity = 0;
     m.customProgramCacheKey = () => 'lm-palace';
     m.onBeforeCompile = shader => {

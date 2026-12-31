@@ -6,6 +6,22 @@ import { decodeDecks, encodeDecks, deckIndex, handOver, handoffWindow, findDeck,
 import { roadNet } from '../scripts/lib/regional-decks/road-net.mjs';
 import { readPacks } from '../scripts/lib/regional-packs.mjs';
 
+// Repeated samples and a return across the chunk edge must retain each
+// deck once, in survey order. A distant cell cannot wrap onto a local one.
+{
+  const back = { Q: [[-250, 250], [260, 250], [260, 250], [-250, 250]] };
+  const next = { Q: [[-260, 250], [-250, 250]] };
+  const distant = { Q: [[249, 250 - 16384 * 500], [250, 250 - 16384 * 500]] };
+  const anchors = [back.Q[0], next.Q[0], distant.Q[0]];
+  const grid = deckIndex({ decks: [back, next, distant], anchors });
+  assert.deepEqual(grid.decks(-1, 0), [back, next]);
+  assert.deepEqual(grid.decks(1, 0), [back], 'exactly 240 m before the edge');
+  assert.deepEqual(grid.anchors(-1, 0), anchors.slice(0, 2));
+  assert.deepEqual(grid.decks(0, -16384), [distant]);
+  assert.deepEqual(grid.anchors(0, -16384), [anchors[2]]);
+  assert.deepEqual(grid.decks(.5, -8192), []);
+}
+
 // Anchors exactly at the reach boundary stay excluded. A negative cell
 // and two source tiles also exercise ordering across the meridian.
 {
@@ -48,6 +64,19 @@ for (const { Q } of all) for (let i = 1; i < Q.length; i++) { const l = Math.hyp
 // Each chunk finds the decks it owns, also the part of a record that runs past its edge, and has ground to stand them on.
 const parts = tiles.map(t => deckIndex(decodeDecks(fs.readFileSync(new URL(t + '.bin', dir))))); let seen = 0, far = 0;
 const known = new Set(all.map(d => id(d.Q[0].slice(0, 2), d.Q.at(-1).slice(0, 2))));
+// Myeongchon Bridge in Ulsan was rejoined from two stubs. A sample
+// restricted to already known decks cannot catch a missing replacement.
+{
+  const crossing = [209764.7, 224417], joint = [209926.8, 223956.4];
+  const road = game.get(id(crossing, joint));
+  assert.ok(road, 'Myeongchon crossing');
+  const P = [];
+  for (let i = 0; i < road.p.length; i += 2) P.push([road.p[i], road.p[i + 1]]);
+  const deck = findDeck(parts.flatMap(p => p.decks(419, 448)), P);
+  assert.ok(deck, 'continuous Myeongchon survey');
+  assert.deepEqual(deck.land, road.land);
+  assert.ok(P.every(p => Number.isFinite(deck.survey(...p))));
+}
 for (const { tx, tz, roads } of readPacks(folder, rTiles).values()) {
   if ((tx * 7 + tz) % 23) continue; // a sample spread over the country
   const mine = roads.filter(r => r.fl & 1 && known.has(id(r.pts.slice(0, 2), r.pts.slice(-2)))); if (!mine.length) continue;

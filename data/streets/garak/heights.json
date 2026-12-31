@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"24_14/248","n":"송파대로34가길 석재 건물","was":3.5,"to":17.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"25_14/336","n":"오금로36길 석재 건물","was":6.8,"to":14.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"25_15/162","n":"양재대로62길 외벽 건물","was":4.3,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

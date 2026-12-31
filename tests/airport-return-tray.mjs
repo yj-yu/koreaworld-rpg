@@ -24,9 +24,33 @@ try {
       const g = stand.security.geometry, pos = g.attributes.position;
       const count = model.root.children.length;
       const rest = pos.array.slice();
-      for (const elapsed of [.4, 1.1, 2.3, beltSeconds, 1.2, .5, 0]) stand.moveCheckpoint(elapsed);
+      const uploaded = rest.slice();
+      function render() {
+        assert.equal(pos.updateRanges.length, 1, 'one pending upload even after several ticks');
+        const { start, count } = pos.updateRanges[0];
+        assert.ok(start >= 0 && count > 0 && start + count <= pos.array.length);
+        uploaded.set(pos.array.subarray(start, start + count), start);
+        assert.deepEqual(uploaded, pos.array, 'all changed coordinates reach the GPU');
+        pos.clearUpdateRanges();
+        return count;
+      }
+      // A frame may skip the entire door animation and see only belt motion on its last tick.
+      for (const elapsed of [.4, 1.1, 2.3, beltSeconds]) stand.moveCheckpoint(elapsed);
+      render();
+      // Top, underside and side walls must stay attached on rotated terminals.
+      for (let box = 0; box < rest.length; box += 24 * 3) {
+        for (let axis = 0; axis < 3; axis++) {
+          const delta = pos.array[box + axis] - rest[box + axis];
+          if (axis === 1) assert.equal(delta, 0);
+          for (let i = box + axis; i < box + 24 * 3; i += 3)
+            assert.ok(Math.abs(pos.array[i] - rest[i] - delta) < .001, 'rigid scanner box');
+        }
+      }
+      for (const elapsed of [1.2, .5, 0]) stand.moveCheckpoint(elapsed);
+      render();
       assert.deepEqual(pos.array, rest, 'a reversed scan restores both doors and trays exactly');
       stand.status(run, panel);
+      assert.ok(render() < pos.array.length, 'arrival skips the stationary claim tray');
       assert.equal(g.drawRange.count, Infinity);
       const revision = pos.version;
       // The last face belongs to the white tag on the orange bag.
@@ -41,9 +65,11 @@ try {
       const tray = g.index.getX(g.drawRange.count - 1);
       assert.ok(pos.getY(tray) < 1.04 && pos.getY(tray) > .9, 'tray remains visible');
       assert.equal(pos.version, revision, 'waiting and collection do not upload vertices');
+      assert.equal(pos.updateRanges.length, 0);
       assert.equal(model.root.children.length, count);
       panel.arrival = false;
       stand.status(run, panel);
+      assert.ok(render() < pos.array.length, 'only the returning tray moves');
       assert.equal(g.drawRange.count, Infinity);
       const [, outbound] = local(t, model.root.position.x + pos.getX(vertex), model.root.position.z + pos.getZ(vertex));
       assert.ok(Math.abs(z - outbound - 4.84) < .001, 'outbound baggage moves through the scanner');

@@ -73,7 +73,10 @@ export function pavementOffset(right, left, share, a, ux, uz) {
     return right - width * share ** 1.3;
   w.side ??= (w.a.z - w.b.z) * ux > (w.a.x - w.b.x) * uz ? 1 : -1;
   const centre = right - width * (w.a.ln ?? share) ** 1.3;
-  return Math.max(.5 - left, Math.min(right - .5, centre)) + (a === w.a ? w.side : -w.side) * .5;
+  // Step 10 cm inward on each side for a shared umbrella. Keep the
+  // same centre and margins. Two separate umbrellas need the full gap.
+  const half = w.canopy && !!(a.passGrip || a.soloCanopy) !== !!(b.passGrip || b.soloCanopy) ? .4 : .5;
+  return Math.max(.5 - left, Math.min(right - .5, centre)) + (a === w.a ? w.side : -w.side) * half;
 }
 
 // A companion has just left this junction. Reuse only an exit that

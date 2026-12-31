@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
 import { label, kindOf, tenants, halves, shape, wallPlan, signWriter, buffers, FIELDS, TRADE, STYLES } from '../public/props-ext/myeongdong-signs.js';
-import { facingWalls, streetDistance, hasShopfront, poleParts, followParts, tableParts, SLAB, AREAS } from '../public/props-ext/myeongdong-street.js';
+import { facingWalls, streetDistance, hasShopfront, joinParts, modelsBy, poleParts, followParts, tableParts, SLAB, AREAS } from '../public/props-ext/myeongdong-street.js';
 
 const root = new URL('../', import.meta.url), read = p => readFileSync(new URL(p, root), 'utf8');
 const D = JSON.parse(read('public/data/myeongdong-street.json')), plan = JSON.parse(read('scripts/blender/myeongdong-layout.json'));
@@ -96,6 +96,48 @@ for (const look of [undefined, 'neon', 'paint']) for (const form of ['box', 'tal
     assert.ok(b.clone().sub(a).cross(c.sub(a)).dot(nn) > -1e-9, form + ' faces inward');
   }
   const z = B.pos.filter((_, i) => i % 3 === 2); assert.ok(Math.max(...z) < 1.7 && Math.min(...z) > -.1, form + ' reach');
+}
+// The parts of a street become one mesh in short steps, with the bounds three.js would find by itself in one long one.
+{
+  const walls = [{ ax: 0, az: 0, rx: 1, rz: 0, nx: 0, nz: 1 }, { ax: 300, az: -80, rx: 0, rz: 1, nx: 1, nz: 0 }], forms = ['box', 'tall', 'flat', 'disc'];
+  const parts = Array.from({ length: 60 }, (_, i) => { const B = buffers(); for (let k = 0; k < 1 + i % 7 * 20; k++) W.sign(B, walls[i & 1], 10, 0, { t: 2 + k % 9, y: 3 + i % 5, w: 1.2, h: 1.2, form: forms[(i + k) % 4], name: '스킨가게', kind: 'beauty' }); return B; });
+  parts.push(buffers()); // a building without a sign
+  for (const plain of [false, true]) {
+    const it = joinParts(parts, plain); let r, turns = 0;
+    for (r = it.next(); !r.done; r = it.next()) turns++;
+    const { fields, index, min, max, radius } = r.value, g = new THREE.BufferGeometry(), n = parts.reduce((s, p) => s + p.em.length, 0);
+    for (const [name, array, w, normalized] of fields) { g.setAttribute(name, new THREE.BufferAttribute(array, w, normalized)); assert.equal(array.length, n * w, name); }
+    assert.deepEqual(fields.map(f => f[0]).sort(), ['aArt', 'aSgEm', 'color', 'normal', 'position', 'uv']);
+    assert.equal(fields.length, FIELDS.length); assert.equal(g.getAttribute('color').itemSize, 3, 'four numbers would switch transparency on');
+    let v = 0, i = 0;
+    for (const p of parts) {
+      for (let k = 0; k < p.em.length; k += 5) for (let j = 0; j < 3; j++) {
+        assert.equal(g.getAttribute('position').array[(v + k) * 3 + j], Math.fround(p.pos[k * 3 + j]));
+        assert.ok(Math.abs(g.getAttribute('normal').getComponent(v + k, j) - p.nor[k * 3 + j]) < .005);
+        assert.ok(Math.abs(g.getAttribute('color').getComponent(v + k, j) - Math.min(1, p.col[k * 3 + j])) < 1e-4);
+      }
+      for (const k of p.idx) assert.equal(index[i++], k + v);
+      v += p.em.length;
+    }
+    assert.equal(i, index.length);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    assert.deepEqual([min, max], [g.boundingBox.min.toArray(), g.boundingBox.max.toArray()]);
+    assert.ok(Math.abs(radius - g.boundingSphere.radius) < 1e-3, 'same sphere');
+    assert.ok(turns > parts.length, 'one pause a part at least: ' + turns);
+  }
+  let r, it = joinParts([], false); do r = it.next(); while (!r.done);
+  assert.equal(r.value.radius, 0); assert.ok(r.value.min.every(q => q === 0));
+}
+// A model decides only about the buildings it can stand in front of. Every wall start that it reaches lies in such a building.
+{
+  const b = { x0: 0, x1: 20, z0: 0, z1: 10 }, m = (id, x, z, r) => ({ id, x, z, r }), models = [m('in', 5, 5, 1), m('beside', 26, 5, 7), m('short', 26, 5, 5), m('far', 400, 5, 60), m('corner', 23, 14, 5.5)];
+  assert.deepEqual(modelsBy(models, b).map(q => q.id), ['in', 'beside', 'corner']);
+  for (const q of models) for (const [x, z] of [[0, 0], [20, 0], [20, 10], [0, 10]]) if (Math.hypot(q.x - x, q.z - z) < q.r) assert.ok(modelsBy([q], b).length, q.id);
+}
+// Walls of modelled blocks are measured with the sorted triangles (tests/floor-signs.mjs), never by asking every triangle of a block.
+{
+  const src = read('public/props-ext/myeongdong-street.js');
+  assert.ok(!/intersectObjects?\(|computeBoundingSphere/.test(src)); assert.ok(/yield\* rays\.first\(/.test(src) && /rays\.endBatch\(/.test(src));
 }
 // furniture boxes stand on the ground, slab size as described
 for (const parts of [poleParts(), followParts(), tableParts(0), tableParts(1)]) for (const [, y, , sx, sy, sz] of parts) assert.ok(sx > 0 && sy > 0 && sz > 0 && y - sy / 2 > -.02);

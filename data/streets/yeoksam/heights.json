@@ -1,0 +1,13 @@
+{ "rows": [
+  {"id":"10_13/323","n":"언주로99길 밝은 석재 건물","was":10.2,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"10_13/367","n":"테헤란로27길 밝은 석재 건물","was":8.6,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"10_13/409","n":"언주로97길 석재 건물","was":9.8,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"10_13/446","n":"테헤란로37길 벽돌 건물","was":12.8,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"10_14/230","n":"논현로86길 유리 건물","was":3.5,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_13/107","n":"논현로105길 어두운 벽돌 건물","was":6.1,"to":10,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_13/255","n":"봉은사로20길 유리 건물","was":7,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_13/260","n":"논현로101길 어두운 벽돌 건물","was":7.5,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_13/57","n":"봉은사로26길 석재 건물","was":7,"to":15,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_13/82","n":"논현로101길 벽돌 건물","was":8,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"9_14/373","n":"논현로97길 석재 건물","was":7,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

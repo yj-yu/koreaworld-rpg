@@ -1,5 +1,5 @@
 // 열차가 두 정차역 사이에서 어느 선로로 갔는지 고른다. KTX는 고속선과 기존선 길을 둘 다 찾아 시각표의 소요 시간에 가까운 쪽을 쓴다.
-import { anchors, route, toXZ } from './rail-graph.mjs';
+import { anchors, GAP_M, route, toXZ } from './rail-graph.mjs';
 const KTX = 0, FAR_M = 800;
 // 이보다 빨라야 맞는 길은 자료에서 선로가 빠져 멀리 돌아간 것이다 (m/s, KTX와 나머지)
 const TOO_FAST = [89, 48];
@@ -8,6 +8,9 @@ const VIA = { fast: tier => (tier === 'branch' ? .6 : 1), slow: tier => (tier ==
 
 export function createRouter(graph, stations) {
   const pos = stations.map(([, la, lo]) => toXZ(lo, la)), near = pos.map(p => anchors(graph, ...p)), memo = new Map(), stats = { legs: 0, slowKtx: 0, none: [] };
+  // anchors() always returns a nearest node, even for an unmapped station.
+  // Do not stretch a short section at Uiseong over the journey to Gunwi.
+  const unmapped = near.map(nodes => nodes.every(([, distance]) => distance > GAP_M));
   const find = (a, b, via) => {
     const key = `${a}|${b}|${via}`; if (memo.has(key)) return memo.get(key);
     const back = memo.get(`${b}|${a}|${via}`), r = back ? { ...back, pts: back.pts.slice().reverse() } : route(graph, near[a], near[b], VIA[via]);
@@ -23,6 +26,7 @@ export function createRouter(graph, stations) {
     return r;
   }
   function choose(type, a, b, min) {
+    if (unmapped[a] || unmapped[b]) return null;
     const slow = find(a, b, 'slow'), fast = type === KTX ? find(a, b, 'fast') : null;
     if (!fast || !slow) return slow || fast;
     if (fast.L === slow.L) return fast;

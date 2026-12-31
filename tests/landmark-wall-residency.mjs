@@ -51,6 +51,11 @@ let batches = 0;
 const remove = coll.removeExtra.bind(coll);
 coll.removeExtra = list => { batches++; remove(list); };
 move(0);
+// A round trip before the first response must not start a second install.
+const pending = porch.collP;
+move(-6000);
+move(0);
+assert.equal(porch.collP,pending);
 await Promise.all(blocks.map(e => e.collP));
 assert.equal(coll.extra.length,1537);
 coll.lastRoof = blocks[0].footprints[0];
@@ -58,9 +63,15 @@ move(-6000);
 assert.equal(batches,1);
 assert.equal(coll.lastRoof,null);
 assert.deepEqual(coll.extra,[other]);
-// The last HTTP response arrives after the player left.
+// The last HTTP response arrives after the player left. No extra update
+// should be needed to keep the collider and the camera clear.
+const awayWalls = coll.viewWalls;
 finish();
 await porch.collP;
+assert.deepEqual(coll.extra,[other]);
+assert.equal(coll.viewWalls,awayWalls);
+assert.equal(porch.footprints.length,0);
+assert.equal(porch.collF,1);
 move(-6000);
 assert.equal(porch.footprints.length,0);
 assert.deepEqual(coll.viewWalls,[canopy]);

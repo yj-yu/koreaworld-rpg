@@ -164,6 +164,8 @@ async function runtime(chunksM) {
   const scene = new THREE.Scene(), api = RS.create({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks: chunksM } });
   assert.ok(api.meshes[1].instanceColor, 'panel instanceColor exists before the first compile');
   const pp = { x: st.tx * CHUNK_SIZE + 250, y: 0, z: st.tz * CHUNK_SIZE + 250 };
+  const before = scene.onBeforeRender, panel = api.meshes[1].onBeforeRender;
+  api.mesh.onBeforeRender(); // complete warm-up before the placements arrive
   shopMat.emissiveIntensity = 0.04;
   for (let f = 0; f < 3000 && (f < 10 || api.busy); f++) { api.update(1 / 60, pp); await new Promise(r => setImmediate(r)); }
   const res = { frames: api.meshes[0].count, panels: api.meshes[1].count, items: api.items.length, day: api.uniforms.uGlow.value };
@@ -172,7 +174,10 @@ async function runtime(chunksM) {
   shopMat.emissiveIntensity = 1.15; api.update(1 / 60, pp); res.night = api.uniforms.uGlow.value;
   shopMat.emissiveIntensity = 3; api.update(1 / 60, pp); res.cap = api.uniforms.uGlow.value;
   assert.equal(api.mesh.name, 'rooftop-signs'); assert.equal(api.meshes[1].name, 'rooftop-signs-panels');
+  if (res.frames) assert.notEqual(scene.onBeforeRender, before, 'frame culling installed after warm-up');
+  assert.equal(api.meshes[1].onBeforeRender, panel, 'atlas panels keep their own render hook');
   api.dispose();
+  assert.equal(scene.onBeforeRender, before, 'release frame culling');
   assert.equal(scene.children.length, 0, 'dispose');
   return res;
 }

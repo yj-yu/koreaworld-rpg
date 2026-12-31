@@ -15,7 +15,19 @@ export function departuresAt(tiles, index, station, { min, wd, day, n = 5 }) {
     if (R[7] === station && !(R[6] === station && p.t0 === dep && p.t1 > dep)) continue;
     seen.add(key);
     const late = delayOf(R, day); if (dep + late < min) continue;
-    out.push({ train: p.train, dep, time: hhmm(dep), type: TYPES[R[0]], no: R[1], to: index.stations[R[7]][0], late });
+    // 지연을 포함해 먼저 떠나는 n편만 남긴다. 같은 분이면 예정 시각, 열차 순서를 따른다.
+    let j = out.length;
+    while (j > 0) {
+      const q = out[j - 1], diff = dep + late - (q.dep + q.late) || dep - q.dep || p.train - q.train;
+      if (diff >= 0) break;
+      j--;
+    }
+    if (j >= n) continue;
+    out.splice(j, 0, { train: p.train, dep, late });
+    if (out.length > n) out.pop();
   }
-  return out.sort((a, b) => a.dep - b.dep || a.train - b.train).slice(0, n);
+  return out.map(({ train, dep, late }) => {
+    const R = index.trains[train];
+    return { train, dep, time: hhmm(dep), type: TYPES[R[0]], no: R[1], to: index.stations[R[7]][0], late };
+  });
 }

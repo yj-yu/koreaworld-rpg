@@ -10,8 +10,9 @@ import { createVisitDay } from '../visit-day.js';
 import { openGround } from './crowd.js';
 
 export function createSite(K, site) {
-  const { THREE, G } = K, [ax, az] = site.at, day = createVisitDay(), night = { value: 0 }, nearby = [], solids = [], people = new Map();
+  const { THREE, G } = K, [ax, az] = site.at, day = createVisitDay(), night = { value: 0 }, solids = [], people = new Map();
   let job = null, T = null, phase = '', tick = 0, lastH = null, lastT = 0, lamp = null, dead = false, faulty = false;
+  let owner = null;
   const S = {
     // slow: true in one frame every half second, for whatever need not be asked each time
     K, THREE, G, on: false, slow: true, R: null, busy: null, ride: null, t: 0, far: 1e9, day: null, wet: false, wind: false, night, crowd: null, extra: [],
@@ -40,9 +41,23 @@ export function createSite(K, site) {
     },
     block(x, z, hw, hd, yaw, top) { const c = Math.cos(yaw), s = Math.sin(yaw); return S.solid([[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]), top); },
     /** A real body of the game for somebody close to the player. There is at most one at each sight. key names who it is */
-    async host(key, look) { if (people.has(key)) return; people.set(key, null); const A = await K.person(look).catch(() => null); if (dead || !people.has(key)) A?.leave(); else if (A) people.set(key, A); else people.delete(key); },
-    person: key => people.get(key) || null,
-    dismiss(key) { people.get(key)?.leave(); people.delete(key); },
+    async host(key, look) {
+      if (dead || people.has(key)) return;
+      // A return visit can request the same key before the first body finishes loading.
+      const slot = { actor: null };
+      people.set(key, slot);
+      let actor;
+      try { actor = await K.person(look); } catch { /* allow another attempt */ }
+      if (people.get(key) !== slot) { actor?.leave(); return; }
+      if (actor) slot.actor = actor;
+      else people.delete(key);
+    },
+    person: key => people.get(key)?.actor || null,
+    dismiss(key) {
+      const slot = people.get(key);
+      people.delete(key);
+      slot?.actor?.leave();
+    },
     /** something that takes a while and that only one can do at a time */
     async act(run) { if (S.busy || !S.on) return; const me = S.busy = {}; try { await run(() => !dead && S.on && S.busy === me); } catch (e) { console.warn('[visit]', K.place.id, e); } finally { if (S.busy === me) S.busy = null; } },
     // Lock the whole counter (including alternative prices) until the
@@ -69,7 +84,11 @@ export function createSite(K, site) {
     return st.collider.warmAt?.(ax, az, 3) !== false && (site.ready?.(S) ?? true);
   };
   function takeDown() {
-    if (!S.on && !job) return; S.ride?.stop(); site.leave?.(S); for (const k of [...people.keys()]) S.dismiss(k);
+    owner = null;
+    const active = S.on || job;
+    if (active) { S.ride?.stop(); site.leave?.(S); }
+    for (const k of [...people.keys()]) S.dismiss(k);
+    if (!active) return;
     const ex = G().streamer?.collider?.extra; if (ex) for (const w of solids) { const i = ex.indexOf(w); if (i >= 0) ex.splice(i, 1); }
     solids.length = 0; for (const o of S.extra) K.drop(o); S.extra.length = 0; if (S.R) { K.drop(S.R.mesh); S.R.free(); S.R = null; }
     S.on = false; S.busy = null; S.crowd = null; job = T = null;
@@ -87,14 +106,29 @@ export function createSite(K, site) {
   return Object.assign(S, {
     near(x, z, out) {
       if (!S.on || !(K.onFoot() || S.ride)) return;
-      nearby.length = 0; site.offers(S, (px, pz, r, icon, label, run, slots) => { const d = Math.hypot(px - x, pz - z); if (d < r) nearby.push({ kind: 'visit', x: px, z: pz, d, r, low: -2, icon, label: K.L(label, slots), run }); });
-      out.push(...nearby);
+      const ride = S.ride;
+      let current;
+      site.offers(S, (px, pz, r, icon, label, run, slots) => {
+        const d = Math.hypot(px - x, pz - z);
+        if (!(d < r)) return;
+        if (!current) {
+          if (!owner?.()) owner = visitor(K);
+          current = owner;
+        }
+        // The interaction menu can keep an action past a rebuild or another ride.
+        out.push({ kind: 'visit', x: px, z: pz, d, r, low: -2, icon, label: K.L(label, slots),
+          run: () => {
+            if (current !== owner || !current() || S.ride !== ride || !S.on || !(ride || K.onFoot())) return;
+            return run();
+          },
+        });
+      });
     },
     step(dt) {
       if (dead) return; const p = S.P; S.far = Math.hypot(p.x - ax, p.z - az); S.t += dt; S.day = day.step(K.hour(), Date.now());
       S.slow = (tick -= dt) <= 0; if (S.slow) { tick = .5; slow(); }
       if (job) { const end = performance.now() + 2; let r; try { do r = job.next(); while (!r.done && performance.now() < end); } catch (e) { faulty = true; takeDown(); throw e; } if (r.done) { job = T = null; S.on = true; } }
-      if (S.on) { site.step(S, dt); for (const A of people.values()) if (A) A.step(dt); S.R.flush(); }
+      if (S.on) { site.step(S, dt); for (const slot of people.values()) slot.actor?.step(dt); S.R.flush(); }
     },
     dispose() { takeDown(); dead = true; K.clear(); },
   });

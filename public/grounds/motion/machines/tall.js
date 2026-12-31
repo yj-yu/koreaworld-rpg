@@ -2,7 +2,7 @@
 //   Drop tower: up at 2.5 m/s, a stop at the top, free fall, brakes over the last third. Ship: swings with the time of a pendulum as long as it is, higher from swing to swing
 //   and lower again. ESTIMATED: speeds, how high they go, how long a run lasts.
 import { COACHES, RIDES, coach, oval, waits } from '../../rides/park/small.js';
-import { HUB, gondola, hull } from '../../rides/park/tall.js';
+import { HUB, gondola, hull, towerOf } from '../../rides/park/tall.js';
 import { frame } from '../../../countryside/hill/frame.js';
 import { ease, run, sample } from '../clock.js';
 import { about, aroundY, aroundZ, on, pose } from '../poses.js';
@@ -16,15 +16,16 @@ const TOP = 5.2;    // metres from the top of the tower down to the ring of seat
 export const FALL = { stand: 40, lift: 2.5, wait: 4, brakes: .36 };
 
 /** Metres of the ring over its place at rest: f(seconds), and how long a round takes */
-export function falling(high) {
+export function falling(high, seconds) {
   const way = high - TOP;
-  const up = way / FALL.lift + 2;
   const free = way * (1 - FALL.brakes);
   const t1 = sqrt(2 * free / G);
   const v = G * t1;
   const t2 = 2 * way * FALL.brakes / v; // brakes to nothing just over the ground
+  // Keep gravity and the braking distance unchanged. Estimate the lift time from the published run.
+  const up = seconds ? seconds - FALL.wait - t1 - t2 : way / FALL.lift + 2;
   const from = FALL.stand / 2;
-  const cycle = Math.ceil(from + up + FALL.wait + t1 + t2 + FALL.stand / 2);
+  const cycle = FALL.stand + (seconds ?? Math.ceil(up + FALL.wait + t1 + t2));
   return {
     cycle, way, fastest: v,
     at(t) {
@@ -44,18 +45,20 @@ export const drop = {
   reach: 480, fine: 28, cost: { corners: 600, parts: 1, texels: 420 }, idle: 'open',
   mode: whenCalm,
   plan(site, mode, place) {
-    const { cycle, way, at } = falling(site.high);
+    const { mast, seats, seconds } = towerOf(site);
+    const { cycle, way, at } = falling(mast, seconds);
     const seed = seedOf(site);
     return ridePlan(site, place, {
-      cycle, reach: site.high + 3,
-      tracks: [{ path: [pose(), pose([0, way, 0])], clock: sample(cycle, cycle * 5, t => at(t) / way) }],
+      cycle, reach: mast + 3,
+      tracks: [{ path: [pose(), pose([0, way, 0])], clock: sample(cycle, Math.min(400, cycle * 5), t => at(t) / way) }],
       parts: [{
         draw(far, near) {
           gondola(far, near, site);
-          for (let i = 0; i < 12; i += 2) {
+          // Six representative seats on either ring, keeping the distant mesh budget unchanged.
+          for (let j = 0; j < 6; j++) {
+            const i = Math.round(j * seats / 6);
             if (!taken(seed, i, .8)) continue;
-            // seats look outwards: a rider for every second one
-            const a = .26 + i / 12 * 2 * PI;
+            const a = .26 + i / seats * 2 * PI;
             around(far, near, a, (f, n) => rider(f, n, 0, 1.65, 2.5, seed + i, { back: .02 }));
           }
         },
@@ -73,14 +76,23 @@ function around(far, near, a, draw) {
 }
 
 export const SWINGS = { cycle: 170, stand: 40, up: 42, down: 40, most: 1.12 };
+// Use one existing ship per park. Positions, boarding and the buildup are still estimates.
+// Daejeon Super Viking, 75 degrees, 4 min 30 s. https://oworld.kr/newkfsweb/cop/bbs/selectBoardArticle2.do?bbsId=BBSMSTR_1445&nttId=200
+// Daegu Viking, 65 degrees to either side. https://eworld.kr/home/joy/attraction/15
+const SHIPS = {
+  // Twelve samples per ten seconds place an exact key at 270 s within the table budget.
+  'ship369532,1412774': { ...SWINGS, cycle: 270 + SWINGS.stand, most: 75 * PI / 180, samples: 372 },
+  'ship1399816,1902212': { ...SWINGS, most: 65 * PI / 180 },
+};
 const LONG = 8.2;   // metres from the axle to the middle of its weight
 /** Angle of the ship from hanging straight down */
-export function swinging(t) {
-  const go = SWINGS.cycle - SWINGS.stand;
+export function swinging(t, ride = SWINGS) {
+  const go = ride.cycle - ride.stand;
   if (t <= 0 || t >= go) return 0;
-  const period = 2 * PI * sqrt(LONG / G) * 1.08; // a little slower than a small swing
+  // The first two amplitude corrections to the small-angle pendulum period.
+  const period = 2 * PI * sqrt(LONG / G) * (1 + ride.most ** 2 / 16 + 11 * ride.most ** 4 / 3072);
   const whole = Math.round(go / period);
-  const high = SWINGS.most * Math.min(ease(t / SWINGS.up), ease((go - t) / SWINGS.down));
+  const high = ride.most * Math.min(ease(t / ride.up), ease((go - t) / ride.down));
   return high * sin(2 * PI * whole * t / go);
 }
 
@@ -90,12 +102,13 @@ export const ship = {
   plan(site, mode, place) {
     const seed = seedOf(site);
     const n = 24;
-    const most = SWINGS.most + .05;
+    const ride = SHIPS[site.k] ?? SWINGS;
+    const most = ride.most + .05;
     return ridePlan(site, place, {
-      cycle: SWINGS.cycle, reach: 14,
+      cycle: ride.cycle, reach: 14,
       tracks: [{
         path: Array.from({ length: n + 1 }, (_, i) => about([0, HUB, 0], aroundZ((i / n * 2 - 1) * most))),
-        clock: sample(SWINGS.cycle, 400, t => (swinging(t) / most + 1) / 2 * n),
+        clock: sample(ride.cycle, ride.samples ?? 400, t => (swinging(t, ride) / most + 1) / 2 * n),
       }],
       parts: [{
         draw(far, near) {

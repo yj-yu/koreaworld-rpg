@@ -3,6 +3,8 @@
 // 차단기가 내려져 있거나 내려지려 할 때, 경보기가 울리는 동안 건널목에 들어가지 않는다). 열린 건널목은 open()의 점 앞에서 일시정지(24조 1항).
 // 경보: 열차 머리가 건널목까지 WARN_S초(지금 속도로) 또는 WARN_MIN m 안에 들어오면 켜고, 꼬리가 CLEAR m 지나면 끈다. 차단기는 BOOM_T초에
 // 수직에서 수평으로(내릴 때도 올릴 때도). 경보등은 좌우가 번갈아 FLASH_HZ로. 시간과 속도는 추정(일반적인 건널목 경보 30초 안팎).
+import { uploadTransforms } from '../npc/instance-uploads.js';
+
 export const WARN_S = 30, WARN_MIN = 60, CLEAR = 5, BOOM_T = 6, FLASH_HZ = 1, ON_RUN = 3, STEP = 2.5;
 const { hypot, max, min, cos, sin, atan2, PI } = Math;
 
@@ -42,23 +44,33 @@ export function createCrossings({ THREE, scene }) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3();
   let list = [], keyed = null, clock = 0;
   const stats = { crossings: 0, shut: 0, posts: 0 };
-  const draw = () => {
+  const phase = () => (clock * FLASH_HZ * 2 | 0) & 1;
+  const draw = (arms = true, lights = true) => {
     let nb = 0, nl = 0;
-    const blink = (clock * FLASH_HZ * 2 | 0) & 1;
+    const blink = phase();
     for (const c of list) for (const [x, y, z, ux, uz, len] of c.posts) {
       if (nb >= CAP) break;
-      // 기둥 길가 쪽 0.18 m, 높이 1.1 m에서 돈다: a 0 수직, 1 수평(찻길 쪽 -u로)
-      const a = c.a * PI / 2, yaw = atan2(ux, uz);
-      E.set(-a, yaw, 0, 'YXZ');
-      booms.setMatrixAt(nb++, M.compose(V.set(x - ux * .18, y + 1.1, z - uz * .18), Q.setFromEuler(E), S.set(1, len, 1)));
-      if (c.on) for (const t of [-1, 1]) {
+      if (arms) {
+        // 기둥 길가 쪽 0.18 m, 높이 1.1 m에서 돈다: a 0 수직, 1 수평(찻길 쪽 -u로)
+        const a = c.a * PI / 2, yaw = atan2(ux, uz);
+        E.set(-a, yaw, 0, 'YXZ');
+        booms.setMatrixAt(nb, M.compose(V.set(x - ux * .18, y + 1.1, z - uz * .18), Q.setFromEuler(E), S.set(1, len, 1)));
+      }
+      nb++;
+      if (lights && c.on) for (const t of [-1, 1]) {
         if ((t > 0) !== !!blink || nl >= CAP) continue;
         E.set(0, atan2(ux, uz), 0, 'YXZ');
         lamps.setMatrixAt(nl++, M.compose(V.set(x + uz * .25 * t + ux * .14, y + 2.2, z - ux * .25 * t + uz * .14), Q.setFromEuler(E), S.set(1, 1, 1)));
       }
     }
-    booms.count = nb; lamps.count = nl; booms.visible = nb > 0; lamps.visible = nl > 0;
-    booms.instanceMatrix.needsUpdate = true; lamps.instanceMatrix.needsUpdate = true;
+    if (arms) {
+      booms.count = nb; booms.visible = nb > 0;
+      if (nb) uploadTransforms(booms, nb);
+    }
+    if (lights) {
+      lamps.count = nl; lamps.visible = nl > 0;
+      if (nl) uploadTransforms(lamps, nl);
+    }
     stats.posts = nb;
   };
   return {
@@ -71,10 +83,14 @@ export function createCrossings({ THREE, scene }) {
     },
     // dt 초, trains: trains.js 열차들, runs: 그 run 목록(바뀌면 건널목의 run 위 자리를 다시 셈)
     update(dt, trains, runs) {
+      const blink = phase();
       clock += dt;
       if (keyed !== runs) { keyed = runs; for (const c of list) c.runS = runs.map(r => sOnRun(r, c.x, c.z)); }
-      let n = 0;
+      // Arm angles and warning lights change independently. The post
+      // layout itself is always republished by set(), even at rest.
+      let n = 0, arms = false, lights = lamps.count > 0 && blink !== phase();
       for (const c of list) {
+        const angle = c.a, on = c.on;
         c.on = false;
         // 플레이어가 움직여 선로를 다시 만들면 달리던 열차는 예전 run에 남는다. 그 run 위 자리도 재서 계속 막는다
         for (const t of trains) {
@@ -92,9 +108,11 @@ export function createCrossings({ THREE, scene }) {
           if (t.v > 0) c.a = max(c.a, 1 - d / (t.v * BOOM_T));
         }
         c.a = max(0, min(1, c.a + (c.on ? dt : -dt) / BOOM_T)); if (c.on || c.a > 0) n++;
+        arms ||= c.a !== angle;
+        lights ||= c.on !== on;
       }
       stats.shut = n;
-      if (list.length) draw();
+      if (arms || lights) draw(arms, lights);
     },
     // 차가 들어가면 안 되는 찻길 위 점 [x, y, z](경보 중이거나 차단기가 아직 덜 올라간 건널목)
     shut() { const out = []; for (const c of list) if (c.on || c.a > .2) for (const p of c.p) out.push(p); return out; },

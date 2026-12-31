@@ -18,13 +18,13 @@ for (const region of readdirSync(root).sort()) {
   for (const f of readdirSync(join(root,region)).filter(s=>s.endsWith('.json')).sort()) {
     const path = join(root,region,f);
     const text = readFileSync(path,'utf8'), input = JSON.parse(text);
-    const matches = lookup(input);
-    if (!matches.size) continue;
+    const weekend = new Map(), matches = lookup(input,weekend);
+    if (!matches.size && !weekend.size) continue;
     let fresh = text;
     for (const line of input.routes) {
       const source = matches.get(line.id);
-      if (!source) continue;
-      const before = JSON.stringify(line), next = JSON.stringify(useDaily(line,source));
+      if (!source && !weekend.has(line.id)) continue;
+      const before = JSON.stringify(line), next = JSON.stringify(source ? useDaily(line,source) : weekend.get(line.id));
       if (!fresh.includes(before)) throw Error('Unexpected route encoding '+path);
       fresh = fresh.replace(before,()=>next);
     }

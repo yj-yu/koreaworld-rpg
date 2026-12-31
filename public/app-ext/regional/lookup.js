@@ -1,3 +1,4 @@
+import { checkAbort } from './abort.js';
 import { initialKey, compact, mixedRange, matchesSuffix, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
 
 export { read, readBytes };
@@ -11,6 +12,7 @@ function pageUrl(hash, assetUrl) {
 }
 
 async function readBytes(url, signal, limit) {
+  checkAbort(signal);
   const response = await fetch(url, { signal });
   // Content-Length can be absent or describe the compressed transfer.
   // Enforce the ceiling on decoded bytes before appending each chunk.
@@ -24,7 +26,7 @@ async function readBytes(url, signal, limit) {
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      signal?.throwIfAborted();
+      checkAbort(signal);
       if (done) break;
       if (value.byteLength > limit - used) throw Error('Oversize regional payload');
       if (!value.byteLength) continue;
@@ -71,12 +73,14 @@ export async function loadIndex(signal, initials = false) {
 }
 
 export async function loadPage(hash, signal, assetUrl, previous, current, budget) {
+  checkAbort(signal);
   if (!/^[a-f0-9]{20}$/.test(hash)) throw Error('Invalid regional page key');
   const url = pageUrl(hash, assetUrl);
   const key = current && hash + ':' + String(url);
   const saved = previous?.get(key);
   const limit = budget ? Math.min(PAGE_BYTES, budget.remaining) : PAGE_BYTES;
   const bytes = saved ?? await readBytes(url, signal, limit);
+  checkAbort(signal);
   if (budget) {
     if (bytes.byteLength > limit) throw Error('Regional byte budget exceeded');
     budget.remaining -= bytes.byteLength;
@@ -170,13 +174,25 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
       partial = true;
       break;
     }
-    signal.throwIfAborted();
+    checkAbort(signal);
     const leaf = table[page];
     const rows = await get(leaf[leaf.length - 1], signal, assetUrl);
-    signal.throwIfAborted();
+    checkAbort(signal);
     count++;
-    const start = kind ? 0 : lowerBound(rows, mixed ? mixed.low : prefix, key, index.sources);
-    let end = rows.length, exactEnd = -1;
+    let start = 0, end = rows.length, exactEnd = -1;
+    // Broad prefixes often cover entire rural stop pages. The directory
+    // bounds can be abbreviated, so confirm the actual endpoints before
+    // skipping the seeks. Only the exact/longer split may remain inside.
+    if (!kind && !mixed && end > 16 && leaf[0].startsWith(prefix) && leaf[1].startsWith(prefix)) {
+      validate(rows[0], index.sources);
+      validate(rows[end - 1], index.sources);
+      const first = key(rows[0][0]), last = key(rows[end - 1][0]);
+      if (first.startsWith(prefix) && last.startsWith(prefix)) {
+        exactEnd = first !== prefix ? 0 : last === prefix ? end :
+          lowerBound(rows, prefix + '\0', key, index.sources, 1, end - 1);
+      }
+    }
+    if (!kind && exactEnd < 0) start = lowerBound(rows, mixed ? mixed.low : prefix, key, index.sources);
     for (let i = start; i < end; i++) {
       const row = rows[i];
       validate(row, index.sources, kind);
@@ -206,6 +222,8 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
       if (facility && (row[3] !== facility.kind || !compact(row[0]).endsWith(facility.suffix))) continue;
       // Either axis alone can rule a point out. Keep hypot for contenders:
       // bookmarks and stable tie order use the original unrounded score.
+      // A shared destination has two category listings but just one name result.
+      if (!kind && !facility && row[3] === 'attraction' && row[5]?.alsoMuseum === true) continue;
       const dx = row[1] - pos.x, dz = row[2] - pos.z;
       if (outer !== undefined && (Math.abs(dx) > outer || Math.abs(dz) > outer)) continue;
       // Once full, even a discarded candidate can prove another page

@@ -92,8 +92,14 @@ for (const missing of [true,false]) {
       35.8,35.9,35.4,34.4,33.3, 35.6,35.6,34.9,33.9,32.7,
     ]);
   }
-  const before=mesh.slice(), anchor=index(167770,-20860);
-  terracePads(167,-21,mesh,cover,new Uint8Array(N*N).fill(+missing),pads);
+  // The city hall shares this tile. Compare the complete tile with and
+  // without the terminal so its earthwork limits apply to its own changes.
+  const anchor=index(167770,-20860), noDem=new Uint8Array(N*N).fill(+missing);
+  const other=pads.filter(([tx,tz,q])=>tx!==167||tz!==-21||q!==anchor);
+  assert.equal(pads.length-other.length,1,'terminal pad');
+  const before=mesh.slice();
+  terracePads(167,-21,before,cover.slice(),noDem,other);
+  terracePads(167,-21,mesh,cover,noDem,pads);
   e.demSynced=false;
   lm.update({x:e.x,z:e.z});
   assert.ok(Math.abs(e.y-before[anchor])<.002,'ground offset');

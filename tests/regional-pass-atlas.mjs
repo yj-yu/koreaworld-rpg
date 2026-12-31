@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assemble,build,sourceRoutes} from '../scripts/regional-pass/atlas-build.mjs';
+import {assemble,build,packAtlas,sourceRoutes} from '../scripts/regional-pass/atlas-build.mjs';
 import {
   areaProgress,categoryFor,decodeAtlas,loadAtlas,makeDirectory,nearestStarts
 } from '../public/journey/regional-pass/atlas-index.js';
@@ -157,7 +157,12 @@ const all = makeDirectory(areas,{done:new Set(byId.keys()),favorites});
 assert.equal(all.started,areas.length);
 assert.equal(all.finished,areas.length);
 
-const valid = pack.areas[0];
+// A tab with a cached v1 directory must see the same IDs, coordinates,
+// bilingual names, order and optional checkpoint labels as a fresh tab.
+const originalPack = assemble(routes);
+assert.deepEqual(areas,decodeAtlas(originalPack));
+assert.deepEqual(pack,packAtlas(originalPack));
+const valid = originalPack.areas[0];
 const row = valid[2][0];
 const withRef = ref=>({v:1,areas:[[valid[0],valid[1],[ref]]]});
 for (const broken of [
@@ -171,6 +176,19 @@ for (const broken of [
   withRef([row[0],35,127,'<tag>','stop'])
 ]) assert.throws(()=>decodeAtlas(broken),/Invalid regional/);
 assert.throws(()=>assemble([{id:'tourism-unmapped',stops:[]}]),/No district/);
+
+const packedArea = point=>({v:2,groups:[['강원','Gangwon',[['강릉시','Gangneung',[point]]]]]});
+for (const code of [null,-1,1.5,'100',NaN,Infinity,61e12,8000001]) {
+  assert.throws(()=>decodeAtlas(packedArea([row[0],code])),/Invalid regional/);
+}
+for (const code of [0,60000008000000]) {
+  const ref = decodeAtlas(packedArea([row[0],code]))[0].routes[0];
+  assert.deepEqual([ref.lat,ref.lon],code ? [39,132] : [33,124]);
+}
+for (const invalid of [null,[],['강원',null,[]],['강원','Gangwon',[[null,'City',[row]]]]]) {
+  assert.throws(()=>decodeAtlas({v:2,groups:[invalid]}),/Invalid regional/);
+}
+assert.throws(()=>packAtlas({areas:[[valid[0],valid[1],[[row[0],35.1234567,127]]]]}),/precision/);
 
 const original = globalThis.fetch;
 try {

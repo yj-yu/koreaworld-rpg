@@ -100,6 +100,23 @@ function lowerLanding(field,t,side){
   wait();
   assert.ok(gate.screened);
   assert.deepEqual(stand.indicators.pass,pass);
+
+  // Back up a little to steer while still inside the marked lane.
+  // Stepping out beside it puts us in the public hall even before the kiosk.
+  const [from,at]=step(0,0);
+  step(side*.8-from,13.55-at);
+  assert.ok(gate.screened,'small correction within the scanner');
+  const [outside]=step(side*.65,0);
+  assert.ok(side*outside>1.4);
+  assert.ok(!gate.screened,'leaving the scanner sideways requires another scan');
+  assert.deepEqual(stand.indicators.pass,pass);
+  step(-outside,0);
+  assert.ok(step(0,-1)[1]>=13.09 && !gate.screened,'no immediate re-entry');
+  for(let i=0;i<30;i++)step(0,0);
+  assert.ok(!gate.screened,'do not reuse elapsed screening time');
+  wait();
+  assert.ok(gate.screened && step(0,-2)[1]<12);
+  assert.deepEqual(stand.indicators.pass,pass);
   gate.clear();
 }
 

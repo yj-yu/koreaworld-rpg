@@ -18,8 +18,8 @@ let index;
 const INDEX = 'data/grounds/index.json'; // which tiles there are; the tiles stand beside it
 const root = () => new URL(INDEX, globalThis.document?.baseURI ?? 'http://localhost/');
 
-export async function fetchFile(name) {
-  const r = await fetch(new URL(name, root()));
+export async function fetchFile(name, signal) {
+  const r = await fetch(new URL(name, root()), signal ? { signal } : undefined);
   if (!r.ok) throw new Error(name + ' ' + r.status);
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
@@ -49,7 +49,7 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
   const tiles = new Map();
   let known = null;
   let asked = false;
-  let lost = false; // the index could not be had
+  let failedAt;
 
   const list = async () => {
     index ||= get('index.json').catch(e => {
@@ -63,7 +63,20 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
 
   async function load(gx, gz, k, tile) {
     try {
-      const bytes = await get(tileName(group, gx, gz));
+      // Only the tile belongs to this store. The shared index must survive
+      // another group leaving, even while its response body is in flight.
+      const name = tileName(group, gx, gz);
+      let bytes;
+      if (get === fetchFile && typeof AbortController === 'function') {
+        tile.request = new AbortController();
+        try {
+          bytes = await get(name, tile.request.signal);
+        } finally {
+          tile.request = null;
+        }
+      } else {
+        bytes = await get(name);
+      }
       const current = () => tiles.get(k) === tile;
       if (!current()) return;
       if (indexTile) {
@@ -81,49 +94,64 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
       }
       Object.assign(tile, read);
     } catch {
-      tile.failed = clock();
+      if (tiles.get(k) === tile) tile.failed = clock();
     }
   }
 
+  // Remove the owner before signalling cancellation. A delayed response,
+  // including one from a client that ignores abort, cannot publish again.
+  function retire(k, tile) {
+    tiles.delete(k);
+    tile.request?.abort();
+  }
+
   const gap = (v, g) => Math.max(g * TILE - v, v - (g + 1) * TILE, 0);
+  // A readiness poll must request and retire the same tiles as a visit,
+  // but it must not open any lazy squares or collect nearby sites.
+  function prepare(x, z) {
+    if (!known) {
+      if (!asked && (failedAt === undefined || clock() - failedAt >= AGAIN)) {
+        asked = true;
+        failedAt = undefined;
+        list().catch(() => {
+          failedAt = clock();
+          asked = false;
+        });
+      }
+      return false;
+    }
+    const [gx, gz] = [Math.floor(x / TILE), Math.floor(z / TILE)];
+    for (let i = gx - 1; i <= gx + 1; i++) {
+      for (let j = gz - 1; j <= gz + 1; j++) {
+        const k = key(i, j);
+        if (!known.has(k) || Math.hypot(gap(x, i), gap(z, j)) > AHEAD) continue;
+        const old = tiles.get(k);
+        if (old && (old.failed === undefined || clock() - old.failed <= AGAIN)) continue;
+        const tile = { i, j };
+        tiles.set(k, tile);
+        load(i, j, k, tile);
+      }
+    }
+    for (const [k, tile] of tiles) {
+      if (Math.hypot(gap(x, tile.i), gap(z, tile.j)) > KEEP) retire(k, tile);
+    }
+    return true;
+  }
+
   return {
     tiles,
-    /** Asks for the tiles near by. true once each of them has come or failed, for work that is done only once */
+    /** True once each nearby tile has arrived or failed. */
     ready(x, z) {
-      this.near(x, z, 0);
-      if (!known) return lost;
-      for (const t of tiles.values()) if (!t.of && !t.failed && Math.hypot(gap(x, t.i), gap(z, t.j)) <= AHEAD) return false;
+      if (!prepare(x, z)) return failedAt !== undefined;
+      for (const t of tiles.values()) {
+        if (!t.of && t.failed === undefined && Math.hypot(gap(x, t.i), gap(z, t.j)) <= AHEAD) return false;
+      }
       return true;
     },
     near(x, z, r) {
-      if (!known) {
-        if (!asked) {
-          asked = true;
-          list().catch(() => {
-            lost = true;
-            setTimeout(() => { asked = false; }, AGAIN);
-          });
-        }
-        return [];
-      }
-      const [gx, gz] = [Math.floor(x / TILE), Math.floor(z / TILE)];
-      for (let i = gx - 1; i <= gx + 1; i++) {
-        for (let j = gz - 1; j <= gz + 1; j++) {
-          const k = key(i, j);
-          if (!known.has(k) || Math.hypot(gap(x, i), gap(z, j)) > AHEAD) continue;
-          const old = tiles.get(k);
-          if (old && !(clock() - old.failed > AGAIN)) continue; // failed is only set after a failure
-          const tile = { i, j };
-          tiles.set(k, tile);
-          load(i, j, k, tile);
-        }
-      }
       const out = [];
-      for (const [k, tile] of tiles) {
-        if (Math.hypot(gap(x, tile.i), gap(z, tile.j)) > KEEP) {
-          tiles.delete(k);
-          continue;
-        }
+      if (!prepare(x, z)) return out;
+      for (const tile of tiles.values()) {
         if (!tile.of) continue;
         const far = r + tile.most;
         for (let i = Math.floor((x - far) / SQUARE); i <= Math.floor((x + far) / SQUARE); i++) {
@@ -145,6 +173,8 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
       }
       return out;
     },
-    clear: () => tiles.clear(),
+    clear() {
+      for (const [k, tile] of tiles) retire(k, tile);
+    },
   };
 }

@@ -134,4 +134,31 @@ try {
   if (original === undefined) delete globalThis.__game;
   else globalThis.__game = original;
 }
+// Both buses can belong to Asan even when the rider chose the Gongju sign.
+{
+  const read = city => JSON.parse(readFileSync(new URL(
+    '../public/data/regional-transit/kr-chungcheong-' + city + '.json', import.meta.url)));
+  const asan = prepare(read('asan')), gongju = read('gongju');
+  const join = () => joinAreas(asan, prepare(gongju));
+  const pack = join(), target = gongju.stops.find(s => s.id === 'gongju-CNB286000201');
+  const dest = pack.views[1].stops.find(s => s.id === target.id).index;
+  assert.equal(pack.stops[dest].id, 'asan-CNB286000201');
+  const start = asan.stops.findIndex(s => s.id === 'asan-GOB286030059');
+  const journey = createPlanner(pack).plan(start, dest, 435);
+  const first = journey.legs.shift();
+  assert.equal(pack.routes[journey.legs.at(-1).route].areaId, asan.id);
+  const state = { pack, journey, origin: first.to, originArea: asan.id, targetArea: gongju.id,
+    dest, plannedAt: 435, arrival: first.arrive, screen: 'plan' };
+  const saved = checkpoint(state, old.time), live = serviceSelection(state);
+  assert.equal(saved.target.id, target.id);
+
+  const [x, z] = project(target.lat, target.lon);
+  target.shelter = [x + 15, z];
+  const split = join();
+  const resumed = restoreTransfer(split, saved);
+  assert.notEqual(resumed.dest, dest);
+  assert.equal(resumed.dest, restoreSelection(split, live).dest);
+  target.lat += .001;
+  assert.equal(restoreTransfer(join(), saved), null);
+}
 console.log('PASS municipal aliases, v1 transfer recovery and direct route service refresh');

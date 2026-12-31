@@ -12,6 +12,7 @@
 //   방법(fitTilt): 다각형 가운데,바닥(다각형 안 최저 꼭짓점)으로 만든 쪽 지면 평면 D(그룹 좌표, 2시그마 반복 제외 최소제곱),
 //     런타임 다각형 지형 최저(lowGround)로 평면 R(세계 높이)을 맞추고, 꼭짓점마다 그룹 y += (R(x, z) − SINK − 그룹 y) / 배율 − D(x, z)
 //     평면 차라 모델이 아주 조금 기울 뿐(전각 모양 그대로), 다각형 충돌 윗면도 가운데 차만큼. 지형 표본 합이 바뀔 때만 다시 씀
+import { bounds, copyRow, orderOf } from '../lib/corner-rows.js';
 export const SINK = 0.4;
 // 거리 소품 맞춤(prepareProps): 조각 묶는 틈 PGAP m, 소품 바닥은 지형 최저 − PSINK m, 상자 충돌은 소품에서 PBOX m 안이면 같이 옮김
 export const PGAP = 0.15, PSINK = 0.05, PBOX = 1.5;
@@ -82,6 +83,13 @@ function village(o, dx, dz) {
 const axes = (orig, dv) => [dv.x, dv.y, dv.z].map((step, k) => step && [k, step, Float32Array.from({ length: orig.length / 3 }, (_, i) => orig[i * 3 + k])]).filter(Boolean);
 const narrow = (cid, count) => count < 65536 ? Uint16Array.from(cid) : cid;
 
+// The box and the ball round a fitted mesh, from its own list of corners
+function enclose(THREE, g, row, n) {
+  const b = bounds(row, n, 3);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...b.center), b.radius);
+}
+
 const PART = 16383; // vertices of a plain loop between two yields of prepareSteps
 export function make(THREE) {
   const { min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, round: Mround } = Math;
@@ -146,7 +154,7 @@ export function make(THREE) {
       const g = o.geometry, pa = g?.attributes?.position; if (!pa) continue;
       o.updateMatrix();
       const M = o.matrix, n = pa.count, orig = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { orig[i * 3] = pa.getX(i); orig[i * 3 + 1] = pa.getY(i); orig[i * 3 + 2] = pa.getZ(i); if ((i & PART) === PART) yield; }
+      for (let i = 0; i < n; i += PART + 1) { copyRow(pa, i, Mmin(n, i + PART + 1), 3, orig, i * 3); if (i + PART < n) yield; }
       // 그룹 y 1만큼 옮기는 메시 좌표 방향(M 선형부 역)
       const L = new THREE.Matrix3().setFromMatrix4(M).invert(), dv = new THREE.Vector3(0, 1, 0).applyMatrix3(L);
       // 그룹 좌표 꼭짓점(Float64: 그려지는 꼭짓점과 같은 값). 기단 옆면이 coll 다각형 변 위에 놓이는 집(하회 2 집 26)은 Float32 반올림이면 '다각형 안'
@@ -156,8 +164,8 @@ export function make(THREE) {
       // 삼각형 이음 조각(union-find)
       const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
       const root = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-      const idx = g.index;
-      if (idx) for (let t = 0, k = 0; t + 2 < idx.count; t += 3) { const a = root(idx.getX(t)), b = root(idx.getX(t + 1)), c = root(idx.getX(t + 2)); par[b] = a; par[root(c)] = a; if ((++k & PART) === 0) yield; }
+      const idx = g.index, order = orderOf(idx), cornerOf = t => order ? order[t] : idx.getX(t);
+      if (idx) for (let t = 0, k = 0; t + 2 < idx.count; t += 3) { const a = root(cornerOf(t)), b = root(cornerOf(t + 1)), c = root(cornerOf(t + 2)); par[b] = a; par[root(c)] = a; if ((++k & PART) === 0) yield; }
       else for (let t = 0; t + 2 < n; t += 3) { par[t + 1] = t; par[t + 2] = t; }
       const cid = new Int32Array(n), sums = new Map();
       for (let i = 0; i < n; i++) { const r = root(i); let s = sums.get(r); if (!s) sums.set(r, s = [0, 0, 0, sums.size]); s[0] += gp[i * 3]; s[1] += gp[i * 3 + 2]; s[2]++; cid[i] = s[3]; if ((i & PART) === PART) yield; }
@@ -189,12 +197,12 @@ export function make(THREE) {
       const g = o.geometry, pa = g?.attributes?.position; if (!pa) continue;
       o.updateMatrix();
       const M = o.matrix, n = pa.count, orig = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { orig[i * 3] = pa.getX(i); orig[i * 3 + 1] = pa.getY(i); orig[i * 3 + 2] = pa.getZ(i); }
+      copyRow(pa, 0, n, 3, orig);
       const L = new THREE.Matrix3().setFromMatrix4(M).invert(), dv = new THREE.Vector3(0, 1, 0).applyMatrix3(L);
       const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
       const root = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-      const idx = g.index;
-      if (idx) for (let t = 0; t + 2 < idx.count; t += 3) { const a = root(idx.getX(t)), b = root(idx.getX(t + 1)), c = root(idx.getX(t + 2)); par[b] = a; par[root(c)] = a; }
+      const idx = g.index, order = orderOf(idx), cornerOf = t => order ? order[t] : idx.getX(t);
+      if (idx) for (let t = 0; t + 2 < idx.count; t += 3) { const a = root(cornerOf(t)), b = root(cornerOf(t + 1)), c = root(cornerOf(t + 2)); par[b] = a; par[root(c)] = a; }
       else for (let t = 0; t + 2 < n; t += 3) { par[t + 1] = t; par[t + 2] = t; }
       const cid = new Int32Array(n), map = new Map();
       for (let i = 0; i < n; i++) {
@@ -266,7 +274,7 @@ export function make(THREE) {
       const { arr, axes, n, gxz } = p;
       for (let i = 0; i < n; i++) { const dd = d(gxz[i * 2], gxz[i * 2 + 1]); for (const [k, step, from] of axes) arr[i * 3 + k] = from[i] + step * dd; }
       const pa = p.g.attributes.position; pa.needsUpdate = true;
-      p.g.computeBoundingSphere(); p.g.computeBoundingBox();
+      enclose(THREE, p.g, arr, n);
     }
     if (fps) F.coll.forEach((c, b) => { const fp = fps[e.coll.indexOf(c)]; if (fp) fp.top = baseY + (c.h ?? e.h) + F.delta[b] * s; });
     return true;
@@ -291,7 +299,7 @@ export function make(THREE) {
       const { arr, axes, own, cid, n } = p;
       for (let i = 0; i < n; i++) { const d = F.delta[own[cid[i]]]; for (const [k, step, from] of axes) arr[i * 3 + k] = from[i] + step * d; }
       const pa = p.g.attributes.position; pa.needsUpdate = true;
-      p.g.computeBoundingSphere(); p.g.computeBoundingBox();
+      enclose(THREE, p.g, arr, n);
     }
     if (fps && F.boxOwn) F.boxOwn.forEach((b, k) => { const fp = fps[k]; if (fp && b >= 0) fp.top = baseY + (e.coll[k][4] ?? e.h) + F.delta[b] * s; });
     else if (fps) F.coll.forEach((c, b) => { const fp = fps[e.coll.indexOf(c)]; if (fp) fp.top = baseY + (c.h ?? e.h) + F.delta[b] * s; });

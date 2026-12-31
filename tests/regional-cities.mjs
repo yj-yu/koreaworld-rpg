@@ -21,7 +21,7 @@ for (const place of ['강원 고성', '경남 고성', '인제', '청양', '곡�
 }
 const exclusions = {
   gumi: { conflictingService: 1 },
-  jeju: { estimatedVariants: 11 },
+  jeju: {},
   gimcheon: { passThroughOrigin: 5 }, goyang: { passThroughOrigin: 1 },
   gochang: { noPassengerSection: 1 }, jangseong: { noPassengerSection: 1 }
 };

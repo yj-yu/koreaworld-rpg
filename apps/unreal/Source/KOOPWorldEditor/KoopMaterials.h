@@ -860,9 +860,20 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(Film,TEXT("RainRate"),Param(TEXT("RainRate"),0,2110));
         Film->OutputType = CMOT_Float1;
         Data->Roughness.Connect(0, Film);
-        Data->EmissiveColor.Connect(0, Custom(TEXT("Street light pools"), TEXT(
-            "float s=sin(Ribbon.y*.9)*.5+.5;return float3(1.,.59,.25)*NightAmount*"
-            "(.018+.10*s*s)*smoothstep(400.,1100.,RoadTag.x);"), -310));
+        // A lamp lights whatever lies on the road. Arrows, crossings and junction fill are faces of
+        // their own whose tag is not a lane width, and stayed black on a glowing carriageway. A
+        // marking takes an average pool. Plain paving, which has no lane to say how wide the road
+        // is, takes the dim end of one. Paint returns more of that light than the asphalt beside
+        // it, up to four times, and dry bare asphalt glows as it did.
+        auto* Pools = Custom(TEXT("Street light pools"), TEXT(
+            "bool lane=RoadTag.x>9.5; bool plain=abs(RoadTag.x)<.5;\n"
+            "float s=lane?sin(Ribbon.y*.9)*.5+.5:.61f;\n"
+            "float reach=lane?smoothstep(400.,1100.,RoadTag.x):(plain?.3f:.7f);\n"
+            "float3 weight=float3(.2126,.7152,.0722);\n"
+            "float tone=clamp(dot(Paint,weight)/max(dot(Tint*.85,weight),.02),1.,4.);\n"
+            "return float3(1.,.59,.25)*NightAmount*(.018+.10*s*s)*reach*tone;"), -310);
+        Input(Pools,TEXT("Paint"),Markings);
+        Data->EmissiveColor.Connect(0, Pools);
     }
     else if (Style == TEXT("terrain"))
     {

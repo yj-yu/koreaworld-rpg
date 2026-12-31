@@ -32,12 +32,14 @@ static void ReadHands(const Collection& Table,const KoopLayers::Frame& Pair,Palm
         const auto G=Pair.At(I);
         auto P=R->Sample(Row,G);
         if (Moving) Cue->Apply(P.V);
-        const auto W=A.Scale*Pair.AtFace(I).Width;
+        const auto F=Pair.AtFace(I);
+        const auto W=A.Scale*F.Width;
+        const Expression E(F,A.Id,Cue);
         const float Yaw=A.Yaw*.01745329252f,C=std::cos(Yaw),S=std::sin(Yaw);
         for (const auto& V:R->Rest)
         {
             if ((U32(V.UV[0])>>8)!=((bool(I)!=OtherSide)?13u:9u)) continue;
-            const auto T=R->Skin(V,P,Row,G);
+            const auto T=R->Detailed ? E.Skin(*R,V,P,Row,G,F) : R->Skin(V,P,Row,G);
             Hands[I].push_back({A.At.X+(C*T.P[0]-S*T.P[1])*W,A.At.Y+(S*T.P[0]+C*T.P[1])*W,
                 A.At.Z+T.P[2]*A.Scale});
         }
@@ -208,6 +210,49 @@ static void CheckHandset(const std::string& Root,const Collection& Table)
     assert(Snack->Prop(true).Centre.Z>LowGrip.Z+15 && Snack->Prop(false).Centre.Z>LowBase.Z+15);
     assert(Frame.Open(Street.data(),Street.size()) && Frame.Gestures.Count==2);
     assert(Frame.Gestures.List[0].IsFlyer() && Frame.Gestures.List[1].IsSkewer());
+    assert(!(KoopLayers::Supported(true,true,true,true,true)&KoopLayers::UmbrellaData));
+    assert(KoopLayers::Supported(true,true,false,false,false,true)&KoopLayers::UmbrellaData);
+    const auto Cloth=Read(Root+"Umbrella.khp");
+    KoopSocial::Handset Cover;
+    assert(!Cover.Open(Cloth.data(),Cloth.size(),Table.Session,PropKind::Skewer));
+    assert(!Cover.Open(Stick.data(),Stick.size(),Table.Session,PropKind::Umbrella));
+    assert(!Cover.Open(Cloth.data(),Cloth.size(),Table.Session+1,PropKind::Umbrella));
+    assert(!Cover.Open(Cloth.data(),Cloth.size()-1,Table.Session,PropKind::Umbrella));
+    assert(Cover.Open(Cloth.data(),Cloth.size(),Table.Session,PropKind::Umbrella));
+    assert(Cover.Points.size()==1704 && Cover.Indices.size()==8346);
+    for (const auto* Stem:{"Rain","Shade","Folded","Dash","Shower"})
+    {
+        const auto Packet=Read(Root+Stem+".kxl");
+        assert(Frame.Open(Packet.data(),Packet.size()));
+        const auto* G=Frame.Gestures.Find(0);
+        assert(G && G->IsUmbrella() && !G->IsFlyer() && !G->IsSkewer() && G->Device);
+        const bool Fit=std::string(Stem)!="Shower";
+        assert(G->Prop(false).Valid() && (G->Hands!=nullptr)==Fit && (!Fit || G->Prop(true).Valid()));
+        const float Expected=std::string(Stem)=="Shade"?1.2f:std::string(Stem)=="Folded"?.57f:1.f;
+        assert(std::abs(G->Canopy.Span-Expected)<1.e-5f);
+        unsigned Tinted=0;
+        for (auto V:Cover.Points)
+        {
+            const auto R=V.R;
+            G->Canopy.Tint(V.R,V.G,V.B);
+            if (R==255 || R==204)
+            {
+                assert(V.R==R && V.G==(R==255?55:44) && V.B==(R==255?13:10));
+                ++Tinted;
+            }
+            else assert(V.R==R);
+        }
+        assert(Tinted==980);
+    }
+    for (const auto* Stem:{"Lift","Reach"})
+    {
+        const auto Packet=Read(Root+Stem+".kxl");
+        assert(Frame.Open(Packet.data(),Packet.size()));
+        const auto* G=Frame.Gestures.Find(0);
+        assert(G && G->H.Moving==65u && G->Body && !G->Device && !G->IsUmbrella());
+        assert((G->Hands!=nullptr)==(std::string(Stem)=="Lift"));
+        assert(!Frame.Open(Packet.data(),Packet.size()-1));
+    }
     const auto Paper=Read(Root+"Flyer.khp");
     KoopSocial::Handset Sheet;
     assert(!Sheet.Open(Paper.data(),Paper.size(),Table.Session));
@@ -313,7 +358,8 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
     };
     const auto Rest=V.Transform(16).Origin;
     float Shallow=0,Deep=0;
-    for (const std::string Which:{"SmallBow","DeepBow","RestKnees","LeftLower","RightLower",
+    for (const std::string Which:{"ChildLower","ChildKneel","ChildRise",
+                                  "SmallBow","DeepBow","RestKnees","LeftLower","RightLower",
                                   "LeftPickup","RightPickup","LeftBusy","RightBusy","CatchOwner"})
     {
         const auto File=Read(Root+Which+".kxl");
@@ -324,6 +370,18 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
         if (Which=="CatchOwner") { assert(!Cue->Legs && Cue->Device);continue; }
         assert(Cue->Legs && Cue->FittedLegs);
         const float Drop=Rest.Z-Cue->Head().Origin.Z;
+        if (Which.rfind("Child",0)==0)
+        {
+            assert(!Cue->Device);
+            float Foot=0;
+            Fit.Move(Cue,[&](U32 I,Point D,Point) {
+                if (V.Point(false,16,I).Point.Z<4) Foot=std::max(Foot,std::sqrt(KoopLive::Dot(D,D)));
+            });
+            std::cout<<Which<<" cm lowered "<<Drop<<", shoe movement "<<Foot<<std::endl;
+            assert(Foot<.1f);
+            if (Which=="ChildKneel") assert(Drop>35 && Drop<60);
+            else assert(Drop>15 && Drop<32);
+        }
         if (Which=="SmallBow") Shallow=Drop;
         if (Which=="DeepBow") Deep=Drop;
         assert(Drop>1);
@@ -434,11 +492,14 @@ static void CheckGestures(const std::string& Root)
     const float Left=PalmGap(Table,Clasp),Right=PalmGap(Table,Clasp,true,true);
     std::cout<<"Hand clasp in cm "<<Left<<" and "<<Right<<std::endl;
     assert(Left<2.f && Right<2.f);
-    for (const auto* Name:{"Holding","HoldingChild","Following"})
+    Collection Detailed;
+    const auto Faces=Read(Root+"Faces.kgf");
+    assert(AddFaces(Table,Faces.data(),Faces.size(),Detailed));
+    for (const auto* Name:{"Holding","HoldingChild","Following","Looking"})
     {
         float Gap=0.f;
         for (U32 K=0;K<16;++K)
-            Gap=std::max(Gap,PalmGap(Table,Read(Root+Name+std::to_string(K)+".kxl")));
+            Gap=std::max(Gap,PalmGap(Detailed,Read(Root+Name+std::to_string(K)+".kxl")));
         std::cout<<Name<<" maximum gap in cm "<<Gap<<std::endl;
         assert(Gap<1.5f);
     }
@@ -557,7 +618,7 @@ int main(int Argc,char** Argv)
         std::cout<<"slot "<<Ticket.Slot<<" revision "<<Ticket.Revision<<" body "<<V.Vertices(false)
             <<" head "<<V.Vertices(true)<<" moving "<<Curves.Vertices()<<"\n";
     }
-    for (unsigned I=0;I<61;++I)
+    for (unsigned I=0;I<74;++I)
     {
         auto Bad=Read(Root+"Bad"+std::to_string(I)+".kxl");
         assert(!Packet.Open(Bad.data(),Bad.size()));
@@ -590,5 +651,5 @@ int main(int Argc,char** Argv)
             ++Phases;
         }
     }
-    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 61 mismatched closeups and gestures.\n";
+    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 74 mismatched closeups and gestures.\n";
 }

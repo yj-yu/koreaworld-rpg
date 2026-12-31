@@ -41,27 +41,37 @@ export function controls(root) {
 // Feed the board directly from the existing physical ships when loaded.
 // Their clock is independent of the illustrative fast travel timetable.
 const physical = {
-  incheon: 'incheon', sammok: 'sammok', jangbong: 'jangbong',
-  jeo: 'jeodong', pohang: 'pohang', mokpo: 'mokpo', jeju: 'jeju',
+  incheon: ['incheon', 'incheon2'], sammok: ['sammok'], jangbong: ['jangbong'],
+  jeo: ['jeodong', 'jeodong2'], pohang: ['pohang'], mokpo: ['mokpo'], jeju: ['jeju'],
+  yeosu: ['yeosu'], yeokpo: ['yeondo'],
 };
 export function liveBoard(ctx, origin, note, button, active) {
   const api = ctx.game?.harbours;
-  if (!physical[origin] || !api?.ports || !api.now || !api.goes) return;
-  const port = api.ports.find(p => p.id === physical[origin]);
-  if (!port || port.ok === false) return;
+  const docks = physical[origin];
+  if (!Array.isArray(docks) || !api?.ports || !api.now || !api.goes) return;
+  for (const id of docks) {
+    const port = api.ports.find(p => p.id === id);
+    if (!port || port.ok === false) continue;
+    const to = port.e ? port.l.a : port.l.b;
+    const other = api.ports.find(p => p.id === to);
+    if (!other || other.ok === false) continue;
+    showCounter(ctx, api, port, other, docks.length > 1, note, button, active);
+  }
+}
+
+function showCounter(ctx, api, port, other, shared, note, button, active) {
   const { t } = ctx;
   const state = api.now(port.l);
   const status = !api.goes(port) ? t('운항 중지') :
     state.open ? t('탑승구 열림') : t('다음 출항까지') + ' ' + Math.ceil(state.left) + ' ' + t('초');
-  const to = port.e ? port.l.a : port.l.b;
-  const other = api.ports.find(p => p.id === to);
-  if (!other) return;
-  note(t('게임 속 매표소') + ' → ' + t(other.name) + ' / ' + status);
+  const destination = ' → ' + t(other.name);
+  note(t('게임 속 매표소') + destination + ' / ' + status);
   if (button && counterLocation(ctx.game, port)) {
     const label = t('매표소 길 안내');
-    button(label, () => {
+    button(shared ? label + destination : label, () => {
       if (!active()) return;
-      const pos = ctx.game?.harbours === api && port.ok !== false && other.ok !== false && counterLocation(ctx.game, port);
+      const pos = ctx.game?.harbours === api && api.ports?.includes(port) && api.ports.includes(other) &&
+        port.ok !== false && other.ok !== false && counterLocation(ctx.game, port);
       if (!pos) ctx.notify(t('매표소가 보이는 거리에서 다시 시도하세요.'));
       else if (!api.goes(port)) ctx.notify(t('운항 중지'));
       else ctx.navigate(pos.lat, pos.lon, label);

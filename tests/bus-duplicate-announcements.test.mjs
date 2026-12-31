@@ -193,3 +193,79 @@ test('Naju 610 lets the rider pick the later 문화예술회관 only with all th
   partial.delete(middle);
   assert.deepEqual(picks({ calls: partial }).map(s => s.edge), [first]);
 });
+
+
+test('assisted exit waits for the scheduled pass over a repeated platform road', () => {
+  const bay = { L: 80, stopS: 25, sn: 'Village', kr: true };
+  const loop = { L: 140 };
+  const seq = [bay, loop, bay, loop, bay];
+  const last = { e: bay, k: 4, i: 5 };
+  const calls = new Map([[bay, { e: bay, k: 0, i: 2, nextVisit: last }]]);
+  const ride = { seq, calls, i: 2, e: bay, s: 10, loop: -1 };
+  const trip = { spawn: 1, bus: { active: true, spawnN: 1, edge: bay, motion: [10, 3, 0] } };
+  const ahead = () => nextStops(ride, 3, true);
+  const [target] = ahead();
+  assert.equal(target.d, 235);
+  assert.equal(dropState(target, ride, trip, ahead()), 'waiting');
+  ride.s = 30;
+  assert.equal(dropState(target, ride, trip, ahead()), 'waiting');
+  ride.i = 4;
+  ride.s = 25;
+  trip.bus.motion = [25, 0, 1];
+  trip.bus.doorAt = 1;
+  assert.equal(dropState(target, ride, trip, ahead()), 'open');
+  ride.s = 31;
+  assert.deepEqual(ahead(), []);
+  assert.equal(dropState(target, ride, trip, []), 'lost');
+});
+
+test('a skipped duplicate platform stays hidden when the road is used again', () => {
+  const edge = sn => ({ L: 100, sn, stopS: 20, kr: true });
+  const [a, b, c, d] = ['문암','문암','학교','시장'].map(edge);
+  const seq = [a, b, c, b, d];
+  const ride = { seq, e: a, i: 0, s: 0, loop: -1, calls: new Set(seq) };
+  const rows = nextStops(ride, 3, true);
+  assert.deepEqual(rows.map(s => s.edge), [a, c, d]);
+  assert.deepEqual(rows, nextStops(ride, 5, true));
+  assert.deepEqual(nextStops(ride, 3), rows.map(({name, d}) => ({ name, d })));
+});
+
+
+test('an earlier pass through the second Munam road must not consume its exit', async t => {
+  const { service, bus } = await launch(t, 'jeolla', '-5_32', tile, route, 2);
+  const pass = service.passes[bus.krt];
+  const [first, last] = pass.calls;
+  // Model an approach along the second platform road before the two
+  // scheduled calls. Keep the surveyed stops and their order unchanged.
+  const edge = last.e;
+  pass.seq.unshift(edge);
+  pass.arc = [0, ...pass.arc.map(d => d + edge.L)];
+  for (const call of pass.calls) {
+    call.k++;
+    call.a += edge.L;
+  }
+  bus.kri = 0;
+  bus.edge = edge;
+  bus.motion = [edge.stopS - 15, 0, 0];
+  const trip = { bus, spawn: bus.spawnN };
+  const snapshot = () => ({ seq: pass.seq, calls: pass.stop, ahead: service.ahead(bus),
+    i: bus.kri, e: bus.edge, s: bus.motion[0], loop: pass.loop });
+  assert.equal(service.calls(bus, edge), false);
+  const ride = snapshot();
+  const picks = nextStops(ride, 3, true);
+  assert.deepEqual(picks.map(({ name, d }) => ({ name, d })), ride.ahead.slice(0, 2));
+  assert.equal(picks[0].edge, first.e);
+  const target = picks[1];
+  assert.equal(target.edge, edge);
+  const state = () => {
+    const rd = snapshot();
+    return dropState(target, rd, trip, nextStops(rd, 3, true));
+  };
+  bus.motion[0] = edge.stopS + 5;
+  assert.equal(state(), 'waiting');
+  bus.kri = last.k;
+  bus.motion = [edge.stopS, 0, 1];
+  bus.doorAt = 1;
+  assert.equal(service.calls(bus, edge), true);
+  assert.equal(state(), 'open');
+});

@@ -7,8 +7,8 @@ import {loadPerson,releaseCitizen} from '../npc/citizen-double.js';
 const {abs,atan2,min,max,hypot,floor}=Math;
 const clamp=(x,a,b)=>max(a,min(x,b));
 // Plain jackets in muted colours, mild and cold weather (estimated). Two of the four riders wear a cap.
-const COAT=[['#39475a','#9da8ac','#737569','#e2e3dc'],['#283246','#522d37','#383c40','#425061']];
-const TROUSERS=['#24272e','#313544','#353a3c','#41414d'],CAP=['#343842',null,'#6c6758',null];
+const COAT=[['#39475a','#9da8ac','#737569','#e2e3dc'],['#283246','#522d37','#383c40','#302e34']];
+const TROUSERS=['#24272e','#313544','#353a3c','#383339'],CAP=['#343842',null,'#6c6758',null];
 
 // One bicycle with its rider: a group that holds the version of the bicycle for this distance (models are shared, wheel and crank
 // angles are its own) and one of the game's citizens on the saddle. `shape(style,level)` returns the shared model.
@@ -20,8 +20,9 @@ function pair(T,shape,style,cold,id) {
   let pose,skins=[],faded=1;
   const name='kp-cyclist-'+id;
   if(people)loadPerson(person,look=>{
-    const seed=look.hashOf(name),profile=look.archAvatar({uuid:name,age:21+seed%42},style===1?'kr-office-f':'kr-office-m',{ht:(seed>>>10)%3-1});
+    const seed=look.hashOf(name),profile=look.archAvatar({uuid:name,age:21+seed%42},style%2?'kr-office-f':'kr-office-m',{ht:(seed>>>10)%3-1});
     delete profile.trim;Object.assign(profile.colors,{top:COAT[+cold][style],bottom:TROUSERS[style],shoes:'#202127'});
+    if(style%2)profile.feet='f-casual-feet';
     if(CAP[style])profile.acc={...profile.acc,hat:['cap',CAP[style]]};
     return {profile};
   }).then(()=>{

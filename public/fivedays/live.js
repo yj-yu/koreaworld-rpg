@@ -37,7 +37,7 @@ export function createLive(env, scene) {
   function enter(m) {
     const K = makeKit({ THREE, scene, place: { id: 'fivedays', x: m.x, z: m.z } });
     const people = createPeople(K);
-    at = { K, people, folk: createFolk(people), acts: createActs(K), sounds: createSounds(() => G().st.pos), next: new Map() };
+    at = { K, people, folk: createFolk(people), acts: createActs(K), sounds: createSounds(() => G().st.pos), stock: new Map(), day: m.now.number };
     market = m;
     version = -1;
   }
@@ -96,8 +96,8 @@ export function createLive(env, scene) {
 
   function clock(P) {
     closures.update(market);
-    const places = market.traders.length ? [...market.pitches, ...market.lorries] : [];
-    parked.update(places, places.length ? market.name : '');
+    if (market.traders.length) parked.update(market.pitches, market.name, market.lorries);
+    else parked.update([], '');
     at.folk.gather(market, P.x, P.z);
     const burst = pop(P);
     const moved = !at.seen || Math.hypot(at.seen[0] - P.x, at.seen[1] - P.z) > 12;
@@ -112,19 +112,42 @@ export function createLive(env, scene) {
     }
   }
 
-  const buy = (trader, item, spot) => at.acts.only(async () => {
-    const { K, acts, next } = at;
-    const m = market;
-    const still = visitor(K);
-    const won = priceOf(item.price, cutOf(scene.userData.fiveDays?.bargain, m.name, today()));
-    if (!await acts.touch({ x: spot.x, y: height(spot.x, spot.z) + .85, z: spot.z }) || !await acts.buy(won) || !still()) return;
-    next.set(trader.no, (next.get(trader.no) || 0) + 1);
-    const towns = keep(K.kept, item.name, m.name);
-    K.save();
-    K.say('{icon} {s} {n}원. 까만 봉지에 담아 주셨어요 (오일장 {k}곳에서 장을 봤어요)', { icon: item.icon, s: K.L(item.name), n: won.toLocaleString('ko-KR'), k: towns });
-    const who = at?.folk.trader(m, trader.no);
-    if (who) at.people.act(who, 'nod', 1.2);
-  });
+  // Keep just the counters visited today. Repeated proximity scans do not
+  // rebuild the same offer list, and a new market day starts with its own crop.
+  function counter(t) {
+    if (at.day !== market.now.number) {
+      at.stock.clear();
+      at.day = market.now.number;
+    }
+    let row = at.stock.get(t.no);
+    if (!row || row.kind !== t.kind) {
+      row = { kind: t.kind, items: offers(t, market, market.now.month), next: 0 };
+      at.stock.set(t.no, row);
+    }
+    return row;
+  }
+
+  function buy(trader, index, item, spot, row, won) {
+    const { K, acts, day } = at;
+    const m = market, turn = row.next, still = visitor(K);
+    // The E candidate may survive closing time, a change of body or a
+    // different bargain. Check again inside pay, after the wallet loads.
+    const current = () => still() && market === m && m.now?.number === day &&
+      m.traders[index] === trader && open(index) && row.next === turn &&
+      K.onFoot() && !acts.away(spot, REACH) &&
+      priceOf(item.price, cutOf(scene.userData.fiveDays?.bargain, m.name, today())) === won;
+    return acts.only(async () => {
+      if (!current()) return;
+      if (!await acts.touch({ x: spot.x, y: height(spot.x, spot.z) + .85, z: spot.z })) return;
+      if (!await acts.buy(won, current) || !still()) return;
+      row.next++;
+      const towns = keep(K.kept, item.name, m.name);
+      K.save();
+      K.say('{icon} {s} {n}원. 까만 봉지에 담아 주셨어요 (오일장 {k}곳에서 장을 봤어요)', { icon: item.icon, s: K.L(item.name), n: won.toLocaleString('ko-KR'), k: towns });
+      const who = at?.folk.trader(m, trader.no);
+      if (who) at.people.act(who, 'nod', 1.2);
+    });
+  }
 
   /** The counter in front of the player: the one stall whose customers' side he stands on */
   function near(x, z, out) {
@@ -135,14 +158,14 @@ export function createLive(env, scene) {
       const p = market.pitches[t.no];
       const spot = { x: p.x + Math.sin(p.yaw) * .7, z: p.z + Math.cos(p.yaw) * .7 };
       const d = Math.hypot(spot.x - x, spot.z - z);
-      if (d < REACH && (!best || d < best.d)) best = { t, spot, d };
+      if (d < REACH && (!best || d < best.d)) best = { t, i, spot, d };
     });
     if (!best) return;
-    const { t, spot } = best;
-    const list = offers(t, market, market.now.month);
-    const item = list[(at.next.get(t.no) || 0) % list.length];
+    const { t, i, spot } = best;
+    const row = counter(t);
+    const item = row.items[row.next % row.items.length];
     const won = priceOf(item.price, cutOf(scene.userData.fiveDays?.bargain, market.name, today()));
-    at.acts.offer(out, x, z, 'stall' + t.no, spot, item.icon, '{s} 사기 {n}원', buy(t, item, spot), { r: REACH, slots: { s: at.K.L(item.name), n: won.toLocaleString('ko-KR') } });
+    at.acts.offer(out, x, z, 'stall' + t.no, spot, item.icon, '{s} 사기 {n}원', buy(t, i, item, spot, row, won), { r: REACH, slots: { s: at.K.L(item.name), n: won.toLocaleString('ko-KR') } });
   }
 
   const unfollow = followNearby(scene, {

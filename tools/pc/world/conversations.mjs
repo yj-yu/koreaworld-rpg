@@ -26,20 +26,22 @@ export function installConversations({origin,budget,cues}) {
   const atWindow=a=>a.st?.scene==='window' && a.st.peer?.st?.scene==='window' &&
     a.st.peer.npc?.guardianUuid===a.npc.uuid;
   const blocked=(a,joining,witness)=>a.ab || a.sit || a.kdT>0 || a.shv || a.re && !witness ||
-    a.specT>0 || a.dgT>0 || a.fell || !joining && (a._crossWalk || a.xg || a._escort && !atWindow(a)) ||
+    a.specT>0 || a.dgT>0 || a.fell || !joining && (a._crossWalk || a.xg || a._escort && !atWindow(a) && !(a.st?.loud && a.st.scene==='child')) ||
     a.st?.loud && a.st.scene!=='child' && a.st.scene!=='elder' ||
     // habits.js suspends screen and call walk styles during a street scene.
     a.hl || a.wsPh && !a.st?.scene || a.gesture && a.gesture!=='none' ||
-    a.gaitMode===2 && !(a.st?.scene==='dropped' && !a.st.peer?.st) ||
+    a.gaitMode===2 && !(a.st?.scene==='dropped' && (!a.st.peer?.st || a.st.returnTo===a.st.peer.npc)) ||
     (a.gaitMode<0 && a.gaitMode!==-3) || globalThis.__koopDetail?.alert?.(a,joining);
   // Respect the original hand assignments in people/habits.js. A briefcase
   // or cane leaves the left hand free, a cup or shopping bag the right.
   const both=cues && new Set(['talk_both','give','take','think','surprise','hips','cheer',
-    'shrug','big_heart','hug','tears','photo','selfie','text','bow','bow_deep','lean_knees','stretch','flyer'].map(name=>cues[name][0]));
+    'shrug','big_heart','hug','tears','photo','selfie','text','bow','bow_deep','lean_knees','stretch','flyer','map_point','reassure'].map(name=>cues[name][0]));
   const replies=cues && new Set(['take','give','wave_small','shake_head']);
+  // _umb is the cached cloth colour. It can outlive a shower.
+  const hasCanopy=a=>a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip;
   const available=a=>{
-    if (a.hH || a.hih && a.st?.scene!=='window' || a.strl || a.soloCanopy || a.sharedCanopy || a.passGrip ||
-        a.liftGrip || a._umb || a.task || a.gaitMode<0 || a.fadeMode<0 || a.wv>0 ||
+    if (a.hH || a.hih && a.st?.scene!=='window' || a.strl || hasCanopy(a) ||
+        a.task || a.gaitMode<0 || a.fadeMode<0 || a.wv>0 ||
         a.carry && typeof a.carry!=='object' || a.sbg && !Number.isInteger(a.sbg)) return 0;
     const right=!(a.carry || a.snack);
     const left=!(a.sbg || a.trl || a.smk || a._dog || a.activity==='dog_walk');
@@ -52,17 +54,106 @@ export function installConversations({origin,budget,cues}) {
     const r=a.re;
     return r.told && r.line && a.gl===r.line && r.t>=r.at?r.t-r.at:Infinity;
   };
+  // A line can be heard before there is a valid pose (e.g. the
+  // listener is still approaching). Retain only the selection for that
+  // speaker, never arm history from a different person or scene.
+  let voices;
+  function selection(a) {
+    const pose=past.get(a);
+    if (pose) return pose;
+    const mark=a.st||a;
+    let voice=voices?.get(mark);
+    if (!voice || voice.npc!==a.npc || voice.id!==a.npc.uuid) {
+      voice={npc:a.npc,id:a.npc.uuid};
+      (voices??=new WeakMap()).set(mark,voice);
+    }
+    return voice;
+  }
   let sequence=0;
-  let past=new WeakMap(),requests=new WeakMap(),grips=new WeakMap(),previous,previousFrame;
+  // turnHead in npc.js supplies the pair and both horizontal turns.
+  // Do not steer either head away from traffic or another response.
+  const distracted=(p,t)=>p.xg || p._crossWalk || p.lrT>t-1.35 || p.talkT>0 || p.grT>0 ||
+    p._cp || p.nodWeight>0 || p.ntL>t || p.snT>t || p.dgL>t || globalThis.__koopDetail?.alert?.(p);
+  function tilt(face,angle,weight) {
+    if (!(weight>0)) return;
+    const start=face[2]<.5?-face[2]*.14:(face[2]-.5)*.44;
+    const bend=start+(angle-start)*weight;
+    face[2]=bend<0?clamp(-bend/.14,0,.49):clamp(.5+bend/.44);
+  }
+  function familyLook(a,b,adult,child,grip,w,t) {
+    const dy=a.y-b.y+.92*(a.hM-b.hM),dt=t-grip.lookT;
+    if (a._bd!==b || !(dy>.02) || !Number.isFinite(dy) || !Number.isFinite(t) ||
+        distracted(a,t) || distracted(b,t)) {
+      grip.look=0;
+      return;
+    }
+    // A fleeting interruption can end before the heads return to
+    // centre. Resume from that angle instead of repeating the nod.
+    const looking=a.chat && b.chat && a._bdT>t;
+    if (!grip.look || !(dt>=0 && dt<=.3)) {
+      grip.look=looking?1:0;
+      grip.age=0;
+    } else {
+      grip.look=clamp(grip.look+(looking?dt:-dt)/.52);
+      if (looking) grip.age+=dt;
+    }
+    grip.lookT=t;
+    if (!grip.look) return;
+    const age=grip.age,delay=.17+.12*variation(a);
+    const angle=Math.atan2(dy,Math.hypot(a.x-b.x,a.z-b.z));
+    const weight=w*rise(grip.look);
+    tilt(child,-Math.min(.064,angle*.11),weight*rise(age/.32)*rise((-child[1]-.08)/.55));
+    tilt(adult,Math.min(.158,angle*.23)+.026*beat(age,delay+.31,.68),
+      weight*rise((age-delay)/.39)*rise((adult[1]-.08)/.55));
+  }
+  let past=new WeakMap(),requests=new WeakMap(),grips=new WeakMap(),carried=new WeakMap(),previous,previousFrame;
   const projectFrame=(viewer,owner,frame,scenes,weather,simTime)=>{
     if (!viewer || owner!==previous || frame<previousFrame) {
-      past=new WeakMap();requests=new WeakMap();grips=new WeakMap();
+      voices=undefined;
+      past=new WeakMap();requests=new WeakMap();grips=new WeakMap();carried=new WeakMap();
     }
     previous=owner;previousFrame=frame;
     if (!viewer) return;
     const cast=new Map(),sample=++sequence;
     let walkers,street,counters;
     const so=globalThis.__seoulsim?.so;
+    // The game owns the umbrella and its place on the walking pair.
+    // Use the same grip as people/habits.js, including the instant the
+    // shaft moves from one person to the other. Never infer one from rain.
+    let covers;
+    function cover(a,face) {
+      const shared=a.passGrip || a.sharedCanopy, grip=shared || a.soloCanopy || a.liftGrip;
+      const range=distance(a,viewer);
+      if (!a.npc?.uuid || a.npc.uuid===owner || !(range<radius*radius) || !(Math.abs(a.y-viewer.y)<2) ||
+          a.sit || a.ab || a.hH || a.hih || a.strl || a.kdT>0 || a.fell || a.shv || a.snack ||
+          a.gaitMode<0 || a.fadeMode<0 && a.fadeWeight || a.st?.loud || a.re?.phone) return;
+      const phase=shared?0:Math.max(0,a.coverPhase||0);
+      // The closed cloth is invisible. The hands are already lifting
+      // before it opens and ease back into the stride after closing.
+      const closed=.15+1.1*.995;
+      const u=clamp((1.46-phase)/(1.46-closed));
+      const weight=grip===a.liftGrip ? grip.weight : grip.opening ? 1 : u*u*(3-2*u);
+      if (!(weight>0 && weight<=1) || phase>=2.2) return;
+      const c=Math.cos(a.yaw),s=Math.sin(a.yaw),dx=grip.x-a.x,dz=grip.z-a.z;
+      const x=c*dx-s*dz,y=grip.y-a.y-.77,z=s*dx+c*dz;
+      if (!(Math.abs(x)<=1.5 && y>.25 && y<2.4 && Math.abs(z)<=1.5)) return;
+      const side=x>0?-1:1;
+      const right=a.carry || a.bagHand,left=a._dog || a.smk || a.activity==='dog_walk';
+      if (side>0 ? right : left) return;
+      const lean=shared?.lean, lx=lean?.[0]??0,lz=lean?.[2]??0;
+      const tilt=shared?clamp(c*lx-s*lz,-.4,.4):grip.tilt??0;
+      const pitch=shared?clamp(s*lx+c*lz,-.4,.4):grip.pitch??0;
+      // Go from one hand to two before letting go. An occupied
+      // second hand never leaves its own grip.
+      const mix=shared?clamp(shared.mix??shared.weight??0):-1;
+      const help=shared ? mix>0 && mix<1 && grip.exchange : phase>0 ? 1 : 0;
+      const assist=help && !right && !left && !a.sbg && !a.trl ? Math.sign(help) : 0;
+      const colour=Number.isInteger(a._umb)?a._umb&0xffffff:0x2b3a55;
+      const action=[face[0],cues.umbrella[0],side,phase,weight,0,0,x,y,z,tilt,pitch,mix,assist,colour];
+      if (!action.every(Number.isFinite) || Math.abs(tilt)>.8 || Math.abs(pitch)>2.23) return;
+      const last=carried.get(a),keep=last?.npc===a.npc && last.sent===sample-1;
+      (covers??=[]).push({a,action,keep,range:keep?Math.max(0,Math.sqrt(range)-.2)**2:range});
+    }
     function observe(a,face,eyes) {
       if (eyes) { eyes.brow=eyes.jaw=eyes.glance=0; eyes.mark=undefined; }
       const line=!cues && eyes && a.st?.scene && scenes?.speechAge;
@@ -72,6 +163,7 @@ export function installConversations({origin,budget,cues}) {
         past.delete(a);
         return;
       }
+      if (cues && hasCanopy(a)) cover(a,face);
       // The source assigns one seller and at most one guest to each
       // counter. Keep those exact identities, even on a crowded street.
       if (cues && a.stall && !a.st && !a.act && !a.hH && !a._cp && !(a.talkT>0 || a.grT>0)) {
@@ -80,7 +172,7 @@ export function installConversations({origin,budget,cues}) {
             a.gaitMode || a.fadeWeight || a.ph || a.chatGaze || a.nodWeight || a.gm>t ||
             a.ntT>t || a.snT>t || a.ang>t || a.nodAt>t-.82 || a.wv>0 || a.task ||
             a.carry && typeof a.carry!=='object' || a.strl || a.trl || a.smk || a.sbg || a._dog ||
-            a.soloCanopy || a.sharedCanopy || a._umb || weather==='rain' || weather==='snow' ||
+            hasCanopy(a) || weather==='rain' || weather==='snow' ||
             !vendor && a._cid!=='guest:'+a.stall ||
             !(distance(a,viewer)<radius*radius && Math.abs(a.y-viewer.y)<2)) {
           past.delete(a);
@@ -120,8 +212,8 @@ export function installConversations({origin,budget,cues}) {
       }
       const t=Number.isFinite(so?.t)?so.t:face[4];
       if (joining) {
-        if (a.strl || a.trl || a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip ||
-            a._umb || a.task || a.gaitMode<0 || a.fadeMode<0 || a.fadeWeight && a.fadeMode===2 ||
+        if (a.strl || a.trl || hasCanopy(a) ||
+            a.task || a.gaitMode<0 || a.fadeMode<0 || a.fadeWeight && a.fadeMode===2 ||
             a.wv>0 || (a.hih ? a.carry || a.snack : a.smk || a._dog || a.activity==='dog_walk')) {
           past.delete(a);
           return;
@@ -166,7 +258,8 @@ export function installConversations({origin,budget,cues}) {
         const i=face[0],j=peer.face[0],range=Math.max(distance(a,viewer),distance(b,viewer));
         row.grip=[i,cues.reach[0],-1,0,w,0,0,j,x,y,z];
         peer.grip=[j,cues.reach[0],1,0,w,0,0,i,x,y,z];
-        out.push({range,action:row.grip,state:grip,linked:true},{range,action:peer.grip,state:grip,linked:true});
+        out.push({range,action:row.grip,state:grip,linked:true,guardian:b.cmp?undefined:a},
+          {range,action:peer.grip,state:grip,linked:true});
       }
     }
     function atCounter(a,{face,t,pair,seed}) {
@@ -278,9 +371,11 @@ export function installConversations({origin,budget,cues}) {
     function streetLines(rows) {
       if (!scenes?.speechAge) return;
       for (const s of scenes.live) {
-        if (s.loud || !cues && !s.cast.some(a=>rows.has(a))) continue;
+        if (s.loud && (!cues || s.kind!=='child' && s.kind!=='elder' || !s.held)) continue;
+        if (!cues && !s.cast.some(a=>rows.has(a))) continue;
         let speaker,age=Infinity;
         for (const a of s.cast) {
+          if (s.loud && (!a.st || s.held.get(a)!==a.st)) continue;
           const elapsed=scenes.speechAge(a);
           if (Number.isFinite(elapsed) && elapsed>=0 && elapsed<age) { age=elapsed;speaker=a; }
         }
@@ -302,10 +397,34 @@ export function installConversations({origin,budget,cues}) {
             }
           }
         }
+        // A direction mark can be a point in space. Only the two people
+        // comparing the map can respond to each other's hands.
+        if (cues && s.kind==='way' && s.held) {
+          const [a,b]=s.cast;
+          if (a?.act?.name==='map_point' && available(a)===2 && paired(a,b,1.4) &&
+              a.st?.scene==='way' && b.st?.scene==='way' && s.held.get(a)===a.st && s.held.get(b)===b.st) {
+            cast.get(a).mapFriend=b;
+            cast.get(b).mapOwner=a;
+          }
+        }
+        // Face the phone being held up in this scene, even when a
+        // selfie mark is just a point in space. A bystander cannot
+        // become the photographer when either actor leaves view.
+        if (cues && (s.kind==='photo' || s.kind==='selfie') && s.held) {
+          const [owner,friend,camera]=s.cast,self=s.kind==='selfie',lens=self?owner:camera;
+          if (lens?.act?.name===s.kind && available(lens)===2 && paired(owner,friend,1) &&
+              s.cast.every(a=>a.st?.scene===s.kind && s.held.get(a)===a.st) &&
+              (self || (owner.st.peer===camera && friend.st.peer===camera &&
+                paired(owner,camera,4.5) && paired(friend,camera,4.5)))) {
+            const a=cast.get(owner),b=cast.get(friend);
+            a.lens=b.lens=lens;a.partner=friend;b.partner=owner;
+          }
+        }
         if (!speaker) continue;
         for (const a of s.cast) {
           const row=rows.get(a);
           if (!row || a.st?.scene!==s.kind || a.talkT>0 || a.grT>0 || a.re) continue;
+          if (s.loud && s.held.get(a)!==a.st) continue;
           if (cues) { row.speaker=speaker;row.since=age;continue; }
           row.mark=a.st;
           if (a===speaker) {
@@ -370,10 +489,10 @@ export function installConversations({origin,budget,cues}) {
           last.frame>frame || last.peer?.npc!==last.person || last.person?.uuid!==last.peerId)) {
         past.delete(a);last=null;
       }
-      // The owner keeps walking and has no marker until the finder
-      // catches up. Only a pickup from this scene can start the carry.
+      // The owner can turn to wait for the finder. Pick up the actual
+      // grip even if this client first sees them during the approach.
       const picking=st?.scene==='dropped' && a.act?.name==='pick_up' && a.act.hold && typeof a.act.at==='function';
-      const found=st?.scene==='dropped' && scene?.npc && (picking || last?.found===scene.npc && a.act?.name!=='give');
+      const found=st?.scene==='dropped' && scene?.npc && (picking || st.returnTo===scene.npc);
       const staged=scene && (scene.npc ? paper || found || farewell || steady || paired(a,scene,6) && scene.st?.scene===st.scene :
         Number.isFinite(scene.x+scene.z) && distance(a,scene)<36);
       if (!row.turn && !row.speaker && a.circle?.peer) row.turn=placeTurn(a);
@@ -399,7 +518,6 @@ export function installConversations({origin,budget,cues}) {
       const shoot=staged && !direct && !greeting && (free===2 || free && st.scene==='dropped') &&
         (st.scene==='photo' || st.scene==='selfie' || st.scene==='dropped');
       if (!shoot || last.st!==st && !found) last.holding=0;
-      if (!shoot || !found) last.found=null;
       const seed=variation(a);
       let yaw=0,bend=0,joy=0,brow=0,voice=0,hand,side=seed<.23?-1:1,elapsed=0,strength=0,exchange,support,leaflet;
       if (peer) {
@@ -493,7 +611,7 @@ export function installConversations({origin,budget,cues}) {
             // Between taking the shot and giving the phone back, keep
             // holding it and signal with the other hand.
             if (name==='photo' || name==='selfie' || name==='text')
-              last.holding=st.scene==='selfie'?-1:1;
+              last.holding=st.scene==='selfie'?(act.side?side:last.holding || -1):1;
             if (last.holding && name==='thumb_up') side=-1;
           }
           // The photographer borrows the phone, then gives it back. Both
@@ -518,7 +636,6 @@ export function installConversations({origin,budget,cues}) {
             move(name,s,.56,.6);
           } else if (found && shoot) {
             side=last.holding=free<0?-1:1;
-            last.found=scene.npc;
             if (picking) {
               const p=act.at(),dx=p.x-a.x,dz=p.z-a.z,c=Math.cos(a.yaw),sn=Math.sin(a.yaw);
               const x=dx*c-dz*sn,y=p.y-a.y-.024,z=dx*sn+dz*c;
@@ -558,6 +675,23 @@ export function installConversations({origin,budget,cues}) {
               last.holding=give===(when<.67)?side:0;
               move(give?'give':'take',when,1,1.36);
             }
+          } else if (name==='map_point' && st.scene==='way' && Number.isFinite(act.arg?.age)) {
+            // The local arm solver accepts six seconds. Pass two seconds
+            // of this long pose per unit. Never restart it on re-entry.
+            const at=act.arg.age,up=envelope(at-1.2,6.9,.55);
+            hand=cues.map_point[0];elapsed=clamp(at*.5,0,6);strength=rise(at/.34);
+            bend=.168*(1-up)*strength;
+            yaw+=(-side*.55-face[1]-yaw)*(1-up)*strength;
+            const b=row.mapFriend;
+            if (b && !a.gaitMode && !b.gaitMode) {
+              const d=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
+              const angle=Math.atan2(Math.sin(d),Math.cos(d));
+              if (Math.abs(angle)<2.7) {
+                const k=beat(at,3.45+.21*seed,2.66);
+                yaw+=(clamp(angle,-.7,.7)-face[1]-yaw)*k;
+              }
+              brow=.26*beat(at,4.9+seed*.25,.92);
+            }
           } else if (name==='phone' || name==='text' || name==='call' || name==='photo' || name==='selfie') {
             side=last.holding || (act.side==='L'?-1:1);
             if (act.hold) {
@@ -576,6 +710,10 @@ export function installConversations({origin,budget,cues}) {
             // This mark is already in the child's local posing space.
             hand=cues.touch[0];elapsed=Math.min(s,5);strength=rise(s/.45);
             last.touch=act.arg.point;
+          } else if (name==='reassure' && st.scene==='child' && act.hold && peer.npc?.guardianUuid===a.npc.uuid &&
+              !a.gaitMode && !peer.gaitMode && distance(a,peer)<1.44) {
+            hand=cues.reassure[0];elapsed=Math.min(s,5);strength=rise(s/.55);
+            brow=.38*strength;
           } else if (name==='lean_knees' && act.hold) {
             hand=cues.lean_knees[0];elapsed=Math.min(s,5);strength=rise(s/.65);
           } else if (steady) {
@@ -622,6 +760,18 @@ export function installConversations({origin,budget,cues}) {
             const glance=Math.atan2(dx,dz)-a.yaw;
             yaw+=((clamp(Math.atan2(Math.sin(glance),Math.cos(glance)),-.92,.92)-face[1])-yaw)*k;
             bend=.152*k;brow=.14*beat(heard,.4,.7);
+          }
+          if (row.mapOwner && !a.gaitMode && !row.mapOwner.gaitMode) {
+            const owner=row.mapOwner,at=owner.act.arg?.age;
+            if (Number.isFinite(at) && (!name || name==='point' && s>2.2)) {
+              const read=(envelope(at-.12,1.95,.39)+rise((at-7.68)/.69))*rise((1.52-Math.abs(turnTo))/.49);
+              bend=.162*read;
+              brow=Math.max(brow,.2*beat(at,.27+.22*seed,.83));
+              // Follow the pointing hand just before the feet turn.
+              const d=owner.st.yaw-a.yaw,angle=Math.atan2(Math.sin(d),Math.cos(d));
+              const k=beat(at,2.12+seed*.28,1.32);
+              yaw+=(clamp(angle,-.73,.73)-face[1]-yaw)*k;
+            }
           }
           if (st.scene==='ask') {
             // The passer notices the raised screen. The owner looks
@@ -699,9 +849,49 @@ export function installConversations({origin,budget,cues}) {
           if (friendly) {
             if (name==='high_five' || name==='wave' || name==='wave_small' || name==='hug' ||
                 name==='v_sign' || name==='big_heart' || name==='thumb_up') joy=.34*envelope(s,cues[name][1],.3);
+            if (row.lens && !a.gaitMode && !row.partner.gaitMode) {
+              // Estimated phone centre at arm's length. Turn the eyes
+              // before smiling. Look across as the hearts go up, then
+              // back at the lens in time for the second picture.
+              const lens=row.lens,self=st.scene==='selfie',shot=t-requests.get(lens.act);
+              const dx=self?(lens.act.side==='L'?.25:-.25):0,dz=self?.49:.41;
+              const x=lens.x-a.x+dx*Math.cos(lens.yaw)+dz*Math.sin(lens.yaw);
+              const z=lens.z-a.z-dx*Math.sin(lens.yaw)+dz*Math.cos(lens.yaw);
+              const aim=Math.atan2(x,z)-a.yaw,angle=Math.atan2(Math.sin(aim),Math.cos(aim));
+              const k=rise((shot-.22-seed*.18)/.48);
+              if (Math.abs(angle)<1.1) {
+                const across=name==='big_heart'?beat(s,.02+seed*.2,.97):0;
+                const b=row.partner;
+                const sign=(b.x-a.x)*Math.cos(a.yaw)>(b.z-a.z)*Math.sin(a.yaw)?1:-1;
+                yaw+=(clamp(angle+sign*.39*across,-.72,.72)-face[1]-yaw)*k;
+                joy=Math.max(joy,.42*rise((shot-.47-seed*.37)/.58));
+                brow=Math.max(brow,.22*beat(shot,.35+seed*.31,.82));
+              }
+            }
+            // Notice the returning wave, then meet the friend's eyes.
+            // Aim near the palm without following each flick of the wrist.
+            if (st.scene==='seeoff' && other?.name==='wave' && peer.st?.scene==='seeoff' &&
+                peer.st.peer===a && !a.gaitMode && !peer.gaitMode && Math.abs(turnTo)<1 && paired(a,peer,8)) {
+              const k=beat(heard,.13+.21*seed,1.36),dx=other.side==='L'?.35:-.35;
+              const x=peer.x-a.x+dx*Math.cos(peer.yaw)+.26*Math.sin(peer.yaw);
+              const z=peer.z-a.z-dx*Math.sin(peer.yaw)+.26*Math.cos(peer.yaw);
+              const d=Math.atan2(x,z)-a.yaw;
+              yaw+=(clamp(Math.atan2(Math.sin(d),Math.cos(d)),-.66,.66)-face[1]-yaw)*k;
+              brow=Math.max(brow,.27*k);
+              joy=Math.max(joy,.39*beat(heard,.36+.23*seed,1.82));
+            }
             if (name==='laugh') joy=.48*envelope(s,cues.laugh[1],.36);
             else if (other?.name==='laugh') joy=Math.max(joy,.4*beat(heard,.18+seed*.17,1.65));
           }
+        } else if (turn?.kind==='shelter') {
+          // A quick thank-you and a smaller answering nod. Keep both
+          // hands in their current jobs and let a spoken line take over.
+          const s=turn.age-(turn.holder ? .36 : .06)-.14*seed;
+          const near=rise((2.1-Math.abs(turnTo))/.46);
+          const glance=near*envelope(s,1.26,.39);
+          yaw=(target-face[1])*.52*glance;
+          bend=(turn.holder ? .061 : .103)*near*beat(s,turn.holder ? .31 : .19,.59);
+          if (friendly) joy=(turn.holder ? .16 : .21)*glance;
         } else if (turn===a.circle) {
           // The small crowd pose already carries the listener's nod.
           // Keep a seller's hands below the customer's face and let the
@@ -864,11 +1054,27 @@ export function installConversations({origin,budget,cues}) {
     // observed on this frame can still take part in a parting glance.
     return {observe,finish(seen=cast,point) {
       if (street) streetLines(street);
-      if (!cast.size && !walkers) return;
+      if (!cast.size && !walkers && !covers) return;
       if (cast.size) { turns(); if (cues) streetLines(cast); }
       if (!cues) {
         for (const [a,row] of cast) project(a,row,seen);
         return;
+      }
+      // Do not thank a companion whose umbrella did not fit in the
+      // previous sample. Only the game's two original walkers qualify.
+      if (covers) for (const {a,keep} of covers) {
+        if (!keep || !a.passGrip) continue;
+        const w=a._wt,top=w?.canopy;
+        if (!top || top.now!==a.coverAt) continue;
+        const age=top.now-top.since,b=a._cp;
+        if (!(age>=0 && age<1.95) || !b || b._cp!==a || b._wt!==w || !paired(a,b,1.12) ||
+            !(w.a===a && w.b===b || w.a===b && w.b===a) ||
+            w.na!==w.a.npc || w.nb!==w.b.npc || w.ua!==w.na.uuid || w.ub!==w.nb.uuid ||
+            a.st || b.st || a.act || b.act || a.grT>0 || b.grT>0 || a.talkT>0 || b.talkT>0) continue;
+        const holder=cast.get(a),guest=cast.get(b);
+        if (holder.turn || guest.turn) continue;
+        holder.turn={kind:'shelter',age,peer:b,holder:true};
+        guest.turn={kind:'shelter',age,peer:a};
       }
       // After the photographer leaves, only the companion still has a
       // reference to the owner who is showing them the picture.
@@ -912,7 +1118,7 @@ export function installConversations({origin,budget,cues}) {
           else if (brow>.01 || voice>.01) action=[row.face[0],0,1,0,0,brow,voice];
         }
         if (!action) continue;
-        if (!row.grip) out.push({action,state:past.get(a),greeting:row.greeting,leaflet:row.leaflet,range:distance(a,viewer)});
+        if (!row.grip) out.push({action,state:selection(a),greeting:row.greeting,leaflet:row.leaflet,range:distance(a,viewer)});
         else {
           row.grip[5]=action[5];
           row.grip[6]=action[6];
@@ -921,7 +1127,7 @@ export function installConversations({origin,budget,cues}) {
             row.grip[3]=1.6*row.turn.age/row.turn.length;
         }
       }
-      if (!out.length) return;
+      if (!out.length && !covers) return;
       // Walking sway can swap two equally distant gestures every other
       // step. Keep the previous selection within a 20 cm margin (estimate).
       // The hard radius and all eligibility checks apply on every sample.
@@ -961,11 +1167,29 @@ export function installConversations({origin,budget,cues}) {
         action[8]=action[2];
         return true;
       };
-      return selected.filter((action,i)=>{
+      const active=selected.filter((action,i)=>{
         if (!ready(action,i)) return false;
-        group[i].state.sent=sample;
+        const {state,guardian}=group[i];
+        state.sent=sample;
+        if (guardian) {
+          const child=guardian.hihK;
+          familyLook(guardian,child,walkers.get(guardian).face,walkers.get(child).face,state,action[4],simTime);
+        }
         return true;
-      }).sort((a,b)=>a[0]-b[0]);
+      });
+      // Fill spare places only. A wave, handoff or other grip wins.
+      // A talking face can keep its own expression under the canopy.
+      if (covers) for (const {a,action} of covers.sort((x,y)=>x.range-y.range)) {
+        const r=active.find(g=>g[0]===action[0]);
+        if (r) {
+          if (r[1] || r.length!==7) continue;
+          action[5]=r[5];action[6]=r[6];
+          active[active.indexOf(r)]=action;
+        } else if (active.length<limit) active.push(action);
+        else continue;
+        carried.set(a,{npc:a.npc,sent:sample});
+      }
+      return active.sort((a,b)=>a[0]-b[0]);
     }};
   };
   if (!cues) return projectFrame;

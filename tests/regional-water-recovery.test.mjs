@@ -30,7 +30,7 @@ test('interrupted port and rural modules recover once while the map is alive', a
     export const createFerries = create('ferry'), createPortBoats = create('port'),
       createHarbourYards = create('yard'), createFuelStations = create('fuel'),
       createOsmFuelStations = create('osm'), createFarmVehicles = create('farm'),
-      createHanFar = create('far'), createHanBanks = create('bank'),
+      createHanFar = create('far'), createHanBanks = create('bank'), createFloatHouses = create('float'),
       createCruiseShip = create('cruise'), createRides = create('rides');
   `;
   const owner = new URL('../public/hanriver/han-water.js', import.meta.url).href;
@@ -107,15 +107,18 @@ test('interrupted port and rural modules recover once while the map is alive', a
       fetch.mock.mockImplementation(async path => Response.json(
         path.endsWith('pools.json') ? { pools } : path.endsWith('lanes.json') ? await d : { piers: [pier] }));
       host.renderer = { isWebGLRenderer: true, extensions: { has: () => multi } };
-      const world = Object.assign(new THREE.Scene(), { created: [], removed: [] });
+      const world = Object.assign(new THREE.Scene(), { created: [], updated: [], removed: [] });
       const river = createHanWater({ THREE, scene: world, assetUrl: p => p });
       if (multi) arrivals({ lanes: [] });
       await settle();
+      // The rims and the pier share the river mesh, which is filled once
+      // the pier near the player is made. The pool water keeps its own draw.
+      for (let i = 0; i < 4; i++) river.update(1 / 60, { x: 0, y: 8, z: 0 });
       const fixtures = [...world.children];
-      assert.equal(fixtures.length, multi ? 3 : 2);
+      assert.deepEqual(fixtures.map(m => m.name).sort(), ['hangang-piers', 'hangang-pools-water']);
       const released = [];
       for (const m of fixtures) {
-        assert.equal(!!m.isBatchedMesh, multi);
+        assert.equal(!!m.isBatchedMesh, multi && m === river.pools.water);
         for (const owned of [m.geometry, m.material, m._indirectTexture, m._matricesTexture]) {
           if (owned) owned.addEventListener('dispose', () => released.push(owned));
         }
@@ -140,7 +143,7 @@ test('interrupted port and rural modules recover once while the map is alive', a
       arrivals({ lanes: [] });
       await settle();
       assert.equal(new Set(released).size, released.length);
-      assert.equal(released.length, fixtures.length * (multi ? 4 : 2));
+      assert.equal(released.length, multi ? 6 : 4);
       assert.deepEqual(world.children, []);
       assert.equal(timers.size, 0);
     }

@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { plainCore } from '../scripts/three-plain-rows.mjs';
 import { restingCore } from '../scripts/vite-three-lean.mjs';
 import { askKinds } from '../scripts/vite-webgpu.mjs';
 import { launch } from './helpers/webgpu-browser.mjs';
@@ -55,7 +56,7 @@ const server = http.createServer((q, r) => {
   if (rel.endsWith('.webp')) { r.setHeader('content-type', 'image/webp'); return void fs.createReadStream(file).pipe(r); }
   r.setHeader('content-type', 'text/javascript');
   // As the build ships them.
-  const change = rel.endsWith('/three.core.js') ? restingCore : rel.endsWith('/three.webgpu.js') ? askKinds : null;
+  const change = rel.endsWith('/three.core.js') ? code => plainCore(restingCore(code)) : rel.endsWith('/three.webgpu.js') ? askKinds : null;
   if (change) return void r.end(change(fs.readFileSync(file, 'utf8')));
   fs.createReadStream(file).pipe(r);
 });
@@ -81,7 +82,12 @@ try {
       mesh.count = 5; twin.count = 2;
       const shot = async () => { r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); return [...await r.readRenderTargetPixelsAsync(target, 0, 0, W, W)]; };
       const put = (i, x, y) => { mesh.setMatrixAt(i, m.makeTranslation(x, y, 0)); mesh.instanceMatrix.addUpdateRange(i * 16, 16); mesh.instanceMatrix.needsUpdate = true; };
-      const steps = [() => {}, () => { mesh.count = 700; }, () => { put(3, .5, .55); put(3000, .7, .7); }, () => { mesh.count = 3500; twin.count = 900; }, () => { mark.fill(8); g.attributes.mark.array.fill(8); g.attributes.mark.needsUpdate = true; mesh.count = 90; },
+      // The first allocation already sends the visible matrices.
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+      const steps = [() => {}, () => {
+        if (snug && mesh.instanceMatrix.updateRanges.length) throw Error('Initial matrix range still pending');
+        mesh.count = 700;
+      }, () => { put(3, .5, .55); put(3000, .7, .7); }, () => { mesh.count = 3500; twin.count = 900; }, () => { mark.fill(8); g.attributes.mark.array.fill(8); g.attributes.mark.needsUpdate = true; mesh.count = 90; },
         () => { unset(2); mesh.instanceMatrix.needsUpdate = true; }, () => { twin.count = 4000; }];
       const shots = []; for (const f of steps) { f(); shots.push(await shot()); }
       return { shots, stats, room: snug && mesh.instanceMatrix.koopRoom };

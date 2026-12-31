@@ -143,3 +143,16 @@ assert.ok(guards.every(g => !coll.extra.includes(g)));
   for (const [x, z] of TANKS) assert.notEqual(cover(x, z), 3, 'a settling tank is no lake');
 }
 console.log('[PASS] Seoul Forest bridges, approaches, paths and guards');
+
+{ // houses known from photographs, and the white letters: built, finite, solid, in budget, each with a key of its own
+  const { sculpt } = await import('../public/nature/kit.js'), H = await import('../public/nature/seoulsup-halls.js'), F = await import('../public/nature/seoulsup.js');
+  const make = (m, s, bare) => { const solids = [], out = { far: sculpt(), near: sculpt(), text() {}, path() {}, crown() {}, solid(...a) { assert.ok(a.every(Number.isFinite), s.k); solids.push(a); } };
+    for (const _ of m.build(s, { H: (x, z) => 15 + .02 * (x - s.x) - .03 * (z - s.z), bare }, out)); const n = out.far.tris + out.near.tris; for (const g of [out.far.done(), out.near.done()]) assert.ok(!g.p || [...g.p].every(Number.isFinite), s.k); return { n, solids }; };
+  const halls = H.sites(null, 5500, 2750, 1500); assert.equal(halls.length, 7); assert.equal(new Set(halls.map(s => s.k)).size, 7);
+  for (const bare of [true, false]) for (const s of halls) { const { n, solids } = make(H, s, bare); assert.ok(n > 80 && n < 2600, `${s.k}: ${n}`); assert.ok(solids.length >= 6, s.k); }
+  const signs = F.sites(null, 5500, 2600, 1500).filter(s => s.k.startsWith('letters')); assert.equal(signs.length, 3); assert.equal(new Set(signs.map(s => s.k)).size, 3);
+  for (const s of signs) assert.ok(make(F, s, true).solids.length >= 9);
+  const { readFileSync: read } = await import('node:fs'), hidden = JSON.parse(read(new URL('../scripts/lib/seoul-new-estates.json', import.meta.url), 'utf8')).hide; // no block of the city stands in them any more
+  for (const [k, x, z] of [['10,4', 5282.5, 2414.3], ['11,6', 5717.7, 3112.3], ['11,6', 5743.6, 3110.2]]) assert.ok(hidden[k].some(([a, b]) => Math.hypot(a - x, b - z) < 4), `${k} ${x},${z}`);
+  console.log('[PASS] Seoul Forest: community centre, toilets, waterworks museum, shelters and three name signs');
+}

@@ -85,7 +85,7 @@ try {
   await link.prepare();
   const ack=Buffer.alloc(12);
   ack.write('KXA1');ack.writeUInt32LE(session,4);
-  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers|capabilities.skewers,8);
+  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers|capabilities.skewers|capabilities.umbrellas,8);
   save('Features.kxl',ack);
   assert.equal(link.canFit,false);
   assert.ok(!link.write(get(),1).includes('NAR1'));
@@ -144,6 +144,10 @@ try {
   // Starting another action must not accumulate elbow or finger rotation.
   for (const [name,[code,seconds]] of Object.entries(cues)) for (const side of [-1,1]) {
     const f={...both,gestures:[[0,code,side,seconds*.48,.97,.18,.12]]};
+    if (name==='umbrella') {
+      assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+      continue;
+    }
     if (name==='snack') {
       assert.deepEqual(link.write(f,3,channel.motion),good,'no skewer while walking');
       continue;
@@ -167,7 +171,7 @@ try {
       assert.throws(()=>gestureBlock({...f,gestures:[[0,code,side,1.1,1,0,0]]}),/Invalid gesture/);
       continue;
     }
-    if (['pick_up','bow','bow_deep','lean_knees'].includes(name)) {
+    if (['pick_up','bow','bow_deep','lean_knees','reassure'].includes(name)) {
       assert.ok(bytes.includes('GST3'));
       assert.equal(bytes.length,acting.length+26*24+48+(name==='pick_up'?56:0));
       assert.equal(gestureBlock(f),undefined,'requires a client with stance support');
@@ -238,6 +242,17 @@ try {
   for (const child of [false,true]) for (let k=0;k<16;k++)
     save((child?'HoldingChild':'Holding')+k+'.kxl',link.write(walk(child,k),4));
   for (let k=0;k<16;k++) save('Following'+k+'.kxl',link.write(walk(true,k,.55),4));
+  // A tall adult, a short child half a stride behind and 5 cm lower.
+  // Include the full nod. On the street rig it rotates both arms.
+  for (let k=0;k<16;k++) {
+    const f=walk(true,k,.54);
+    f.actors[0][8]=1.045;
+    f.actors[1][8]=.95;
+    f.actors[1][4]-=.05;
+    f.faces[0][2]=.5+.184/.44;
+    f.faces[1][2]=.064/.14;
+    save('Looking'+k+'.kxl',link.write(f,4));
+  }
   const walking=walk(false,3);
   walking.near=both.near.map(([i,slot,rev])=>[i,slot,rev,walking.actors[i][0]]);
   const held=link.write(walking,4,channel.motion);
@@ -305,6 +320,77 @@ try {
   save('Picture.kxl',photo);
   const GST2=photo.subarray(photo.indexOf('GST2')+8);
   assert.equal(GST2.length,1320+56);
+  const cover=(phase=0,mix=-1,side=1)=>({...both,
+    gestures:[[0,cues.umbrella[0],side,phase,1,0,0,-side*.22,1.24,.34,.06,.08,mix,0,0xff8040]]});
+  // The elbow used to flip when a bent shoulder came close to the
+  // shaft. Two adjacent 30 Hz samples of the game's walk and fold.
+  function senior(scale,width,side,pose) {
+    const [n,x,y,z,t,tilt,pitch]=pose;
+    const f=structuredClone(cover(t,-1,side)),row=Math.floor(n);
+    f.actors[0][2]='kr-senior-m_'+row;
+    f.actors[0][8]=scale;
+    f.faces[0][5]=width;
+    f.gait[0]=[0,n-row,0,0,0];
+    f.gestures[0].splice(7,7,x,y,z,tilt,pitch,-1,t?1:0);
+    const frame=link.write(f,3),tag=frame.indexOf('GST6');
+    assert.ok(tag>=0);
+    return frame.subarray(tag+32,tag+32+8*24);
+  }
+  for (const [scale,width,side,a,b] of [
+    [1,1.18,-1,[12.26667,.198,1.26696,.33654,0,0,0],[12.8,.19841,1.25882,.34017,0,0,0]],
+    [1.08,1.08,1,[2.13333,-.21983,1.26108,.3163,.96133,.68822,1.12978],
+      [2.66667,-.22014,1.24522,.30643,.99467,.67596,1.26585]]
+  ]) {
+    const prev=senior(scale,width,side,a),next=senior(scale,width,side,b);
+    for (let i=0;i<8*24;i+=2)
+      assert.ok(Math.abs(prev.readInt16LE(i)-next.readInt16LE(i))<.5*4096,'steady arm transform');
+  }
+  const under=link.write(cover(),3,channel.motion),share=link.write(cover(0,1,-1),3,channel.motion);
+  const folded=link.write(cover(.7),3,channel.motion);
+  assert.equal(gestureBlock(cover()),undefined,'keep the original walk if the canopy was not loaded');
+  assert.ok(under.includes('GST6') && !under.includes('private-'));
+  const GST6=under.subarray(under.indexOf('GST6')+8);
+  assert.equal(GST6.length,1320+56+8);
+  assert.equal(GST6.readUInt32LE(12),33);
+  assert.equal(GST6.readFloatLE(GST6.length-8),1);
+  assert.deepEqual([...GST6.subarray(-4)],[255,55,13,0]);
+  for (const [at,value] of [[3,2.2],[4,0],[7,2],[8,0],[9,Infinity],[10,-.9],[11,2.3],[12,1.5],[13,2],[14,0x1000000]]) {
+    const f=cover();
+    f.gestures[0][at]=value;
+    assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+  }
+  const dash=cover();
+  dash.actors=structuredClone(dash.actors);
+  dash.actors[0][2]=first.arch+'_36';
+  assert.ok(link.write(dash,3,channel.motion).includes('GST6'));
+  // No cloth in a closed hand. Raise the arm before the opening
+  // even during a jog, and lower it after folding in either wardrobe.
+  for (const fit of [true,false]) {
+    const stretch=w=>{
+      const f=cover(1.83);
+      f.gestures[0][4]=w;
+      f.actors=dash.actors;
+      const bytes=link.write(f,3,fit?channel.motion:undefined);
+      const marker=bytes.indexOf('GST6');
+      assert.ok(marker>=0);
+      const block=bytes.subarray(marker+8);
+      assert.equal(block.length,fit?1320:216);
+      assert.equal(block.readUInt32LE(12),65);
+      if (w===.5) save(fit?'Lift.kxl':'Reach.kxl',bytes);
+      let max=0;
+      for(let i=24;i<block.length;i+=2) max=Math.max(max,Math.abs(block.readInt16LE(i)));
+      return max;
+    };
+    assert.ok(stretch(.002)<32 && stretch(.5)>400,'arm starts at the original stride');
+  }
+  save('Rain.kxl',under);
+  save('Shade.kxl',share);
+  save('Folded.kxl',folded);
+  save('Dash.kxl',link.write(dash,3,channel.motion));
+  const plain=link.write(cover(),3);
+  assert.equal(plain.length,good.length+8+24+24*8+28+8);
+  save('Shower.kxl',plain);
+  assert.deepEqual(link.write(both,3),good);
   const stationary=structuredClone(both);
   stationary.actors[0][2]=first.arch+'_16';
   stationary.gait[0]=[0,0,0,0,0];
@@ -393,6 +479,22 @@ try {
       return bend('flyer',side,x*x*(3-2*x));
     });
     continuous('skewer',138,i=>link.write(snack(i%138/30,1,side),3,channel.motion));
+    // Sample the approach to the shared grip and its return to the
+    // original hand, then close the canopy. Skip the trailing cloth style.
+    const ease=u=>(u=Math.max(0,Math.min(1,u)),u*u*(3-2*u));
+    continuous('shared umbrella',80,i=>{
+      const t=Math.min(i,80-i)/40,k=ease(t),x=side*(.66*k-.21);
+      const f=cover(0,t?k:-1,x>0?-1:1),g=f.gestures[0];
+      g[7]=x;g[8]+=.04*k;g[9]+=.4*k*(1-k)-.16*ease((t-.3)/.7);
+      g[10]=g[11]=0;g[13]=t?-side:0;
+      return link.write(f,3,channel.motion).subarray(0,-8);
+    });
+    continuous('folding umbrella',50,i=>{
+      const t=i*1.24/50,d=ease((t-.55)*1.23),f=cover(t,-1,side),g=f.gestures[0];
+      g[7]=-side*(.21+.036*d);g[8]-=.25*d;g[9]-=.124*d;
+      g[10]=side*(.79*ease(t*2.9)-.2*d);g[11]=2.22*d;g[13]=1;
+      return link.write(f,3,channel.motion).subarray(0,-8);
+    });
   }
   const desk=structuredClone(stationary);
   desk.actors[1][2]=second.arch+'_16';
@@ -424,6 +526,9 @@ try {
   save('SmallBow.kxl',bend('bow'));
   save('DeepBow.kxl',bend('bow_deep'));
   save('RestKnees.kxl',bend('lean_knees'));
+  save('ChildLower.kxl',bend('reassure',1,.25,.5));
+  save('ChildKneel.kxl',bend('reassure',1,1.2));
+  save('ChildRise.kxl',bend('reassure',-1,3,.5));
   assert.deepEqual(link.write(stationary,3,channel.motion),atRest,'leave the original idle untouched');
   const chase=structuredClone(stationary);
   chase.actors[0][2]=first.arch+'_33';
@@ -444,6 +549,40 @@ try {
   assert.throws(()=>gestureBlock({...both,gestures:[[...signal.slice(0,8),2]]}),/Invalid gesture/);
   assert.throws(()=>gestureBlock({...both,gestures:[[0,cues.thumb_up[0],1,.2,1,0,0,-1,1]]}),/Invalid gesture/);
   assert.deepEqual(show(lower),idle,'return to a relaxed grip');
+  // Lower the screen while pointing. The free arm must move without
+  // shifting the phone in either the crowd or the fitted hand.
+  for (const side of [-1,1]) {
+    const route=t=>show([0,cues.map_point[0],side,t,1,0,0]);
+    const read=route(.4),point=route(1.55),lowered=route(2.6);
+    assert.equal(read.length,photo.length);
+    assert.deepEqual(point.subarray(-56),lowered.subarray(-56));
+    assert.ok(!point.equals(lowered));
+    assert.deepEqual(read,route(4.7));
+    assert.ok(!read.subarray(-56).equals(lowered.subarray(-56)));
+    // Pass the local screen normal through the packet axes. Two
+    // eye points at 1.63 m must see its front, including the fitted rig.
+    for (const n of [56,28]) {
+      const [depth,x,y,qz,u,v,w]=Array.from({length:7},(_,i)=>read.readFloatLE(read.length-n+4*i));
+      const nx=-2*(u*qz+v*w),ny=2*(u*w-v*qz),nz=1-2*(u*u+v*v);
+      assert.ok(-side*x>10 && -side*x<41 && depth<-22);
+      for (const d of [0,72]) {
+        const dx=-side*d*Math.cos(.08)-x,dy=163-y,dz=d*Math.sin(.08)+depth;
+        assert.ok(nx*dx+ny*dy+nz*dz>.5*Math.hypot(dx,dy,dz),'both friends see the map');
+      }
+    }
+  }
+  // Read the screen normal in the same local coordinates as the two
+  // faces, in centimetres. Test both hands and both wardrobe rigs.
+  for (const side of [-1,1]) {
+    const shot=show([0,cues.selfie[0],side,1.6,1,0,0]);
+    for (const n of [56,28]) {
+      const [depth,x,,qz,nx,ny,w]=Array.from({length:7},(_,i)=>shot.readFloatLE(shot.length-n+4*i));
+      const yaw=Math.atan2(-2*(nx*qz+ny*w),2*(nx*nx+ny*ny)-1);
+      assert.ok(depth<-35 && -side*x>12 && -side*x<42,'hold the phone out between the friends');
+      for (const face of [0,-side*54])
+        assert.ok(Math.abs(yaw-Math.atan2(face-x,-depth))<Math.PI/4,'both friends face the screen');
+    }
+  }
   const selfie=[0,cues.selfie[0],-1,4,.96,0,0];
   const review=w=>show([0,cues.text[0],-1,w*.5,w,0,0,-1,selfie[3],selfie[4]]);
   assert.deepEqual(review(0),show(selfie),'keep the raised hand when looking at a selfie');
@@ -545,6 +684,21 @@ try {
     badSnack({GST5:b});
   }
   assert.equal(n,61);
+  bad({GAI1,FAC1,NAR1,GST5:GST6});
+  bad({GAI1,FAC1,NAR1,GST6:GST4});
+  bad({GAI1,FAC1,NAR1,GST6:GST6.subarray(0,-1)});
+  bad({GAI1,FAC1,NAR1,GST1,GST6});
+  for (const flag of [32,35,37,41,49]) {
+    const b=Buffer.from(GST6);b.writeUInt32LE(flag,12);
+    bad({GAI1,FAC1,NAR1,GST6:b});
+  }
+  for (const span of [NaN,0,1.21]) {
+    const b=Buffer.from(GST6);b.writeFloatLE(span,b.length-8);
+    bad({GAI1,FAC1,NAR1,GST6:b});
+  }
+  const reserved=Buffer.from(GST6);reserved[reserved.length-1]=255;
+  bad({GAI1,FAC1,NAR1,GST6:reserved});
+  assert.equal(n,74);
   assert.throws(()=>nearBlock({...both,near:[both.near[0],both.near[0]]}));
   assert.throws(()=>nearBlock({...both,near:[[0,0,1,99]]}));
   assert.throws(()=>nearBlock({...both,player:{...both.player,inside:true}}));

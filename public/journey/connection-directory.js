@@ -58,7 +58,7 @@ function routeCard(item,dialog,options,{pair,routes,reverse},filters,kinds) {
   render(routes);
 }
 
-function renderArea(root,dialog,options,data,pinned,touring=false,menus={},signKinds) {
+export function renderArea(root,dialog,options,data,pinned,touring=false,menus={},signKinds) {
   const kinds = data.school ? {school:'학교 인근 정류장'} : signKinds ?? (touring ? tourCategories : categories);
   const form = element('form',root,null,'md-filters');
   form.onsubmit = e=>e.preventDefault();
@@ -176,7 +176,7 @@ export function openBusDirectory(options,onward) {
           const show = await load();
           if (!dialog.open) return;
           // Let the previous modal release its data and cancel its request.
-          dialog.addEventListener('close',()=>show(options,renderArea,openConnectionDirectory,display),{once:true});
+          dialog.addEventListener('close',()=>show(options,renderArea,openConnectionDirectory,display,routeCard),{once:true});
           dialog.close();
         } catch {
           open.disabled = false;
@@ -187,6 +187,8 @@ export function openBusDirectory(options,onward) {
       open.style.wordBreak = 'keep-all';
       return open;
     }
+    directory('읍면 목적지로 환승 지점 찾기','목적지 목록 다시 불러오기',
+      async()=>(await import('./township-arrivals/view.js')).openArrivals);
     directory('공공도서관 가는 버스','도서관 노선 다시 불러오기',
       async()=>(await import('./library-bus-directory.js')).openLibraries).dataset.libraries = '';
     directory('학교 인근 정류장','학교 인근 노선 다시 불러오기',

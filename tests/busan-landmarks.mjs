@@ -5,6 +5,8 @@ import '../scripts/lib/world-static.mjs';
 import {validateBytes} from 'gltf-validator';
 import {PNG} from 'pngjs';
 import {NodeIO} from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 import {heroLandmarkExclusion,inHeroLandmarkExclusion} from '../src/districts.js';
 import {inspectGlb} from '../public/contribute/asset-checks.mjs';
 
@@ -99,12 +101,15 @@ for(const [suffix,x,z,h] of [['',193390,267011,411.6],['-a',193236,266862,339.1]
   }
   assert.equal(stats.drawCalls,3);
   assert.ok(stats.tris<3000&&glb.length<350000);
-  const doc=await new NodeIO().readBinary(glb);
+  const doc=await new NodeIO().registerExtensions([KHRMeshQuantization]).readBinary(glb);
   const root=doc.getRoot(),trim=root.listMaterials().find(m=>m.getName().endsWith('_glow'));
   const panes=root.listMaterials().find(m=>m.getName().endsWith('_water'));
   assert.equal(panes.getEmissiveTexture(),trim.getEmissiveTexture());
-  const {data}=PNG.sync.read(Buffer.from(trim.getEmissiveTexture().getImage()));
-  const [r,g,b]=data.subarray(4*(2*512+128),4*(2*512+128)+3);
+  assert.equal(panes.getBaseColorTexture(),trim.getBaseColorTexture(),id+' keeps the lamps in the same batch');
+  const {data,width}=PNG.sync.read(Buffer.from(trim.getEmissiveTexture().getImage()));
+  // Sample the crown swatch one quarter of the way across row two.
+  const pixel=4*(2*width+Math.floor(width/4));
+  const [r,g,b]=data.subarray(pixel,pixel+3);
   assert.ok(b>220&&(suffix==='-a'?g>r:r>g),id+' crown colour');
 }
 console.log('[PASS] LCT footprints, mall roof, lighting and adjacent buildings');
@@ -112,15 +117,9 @@ console.log('[PASS] LCT footprints, mall roof, lighting and adjacent buildings')
 // Exercise the real low and normal detail transitions with a mobile portrait camera.
 const lmData = JSON.parse(bytes('data/landmarks-meta.json'));
 lmData.meta = lmData.meta.filter(m => [bifc.id, lct.id].includes(m.id));
-const baseURI = new URL('../public/', import.meta.url).href;
-for (const m of lmData.meta) m.glb = new URL(m.glb, baseURI).href;
-const { document, fetch, ProgressEvent } = globalThis;
-globalThis.document = { baseURI, createElement: () => ({ getContext: () => ({
-  fillRect() {}, createLinearGradient: () => ({ addColorStop() {} })
-}) }) };
-globalThis.ProgressEvent = class {};
+const restore = localLandmarkFiles(), readLocal = globalThis.fetch;
 globalThis.fetch = async u => typeof u === 'string' && u === 'data/landmarks-meta.json'
-  ? Response.json(lmData) : new Response(readFileSync(new URL(u.url)));
+  ? Response.json(lmData) : readLocal(u);
 const { createLandmarkManager } = await import('../src/landmarks/index.js');
 const scene = new Scene();
 let quality = 1;
@@ -154,6 +153,6 @@ try {
   }
 } finally {
   lm.dispose();
-  Object.assign(globalThis, { document, fetch, ProgressEvent });
+  restore();
 }
 console.log('[PASS] Busan skyline at both quality settings, including streaming and eviction');

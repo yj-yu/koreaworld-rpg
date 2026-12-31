@@ -79,14 +79,39 @@ export function pairs(routes) {
   return (from, to) => M.get(from * 4096 + to) || [];
 }
 
+// decodeRoutes checks ascending clock order. Preserve the first grade at
+// tied times, including a midnight listed as both 0 and 1440.
+function nextIndex(deps, m) {
+  let lo = 0, hi = deps.length;
+  if (!hi) return -1;
+  if (!m && deps[0] && deps[hi - 1] === DAY) m = DAY;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (deps[mid] < m) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo === deps.length || (deps[lo] === DAY && !deps[0])) return 0;
+  return lo;
+}
+
+const minuteOfDay = minute => ((minute % DAY) + DAY) % DAY;
+
+function fareGrade(route, i) {
+  if (i >= 0) return route.grade[i];
+  let best, price = Infinity;
+  for (const [grade, fare] of route.fares) {
+    if (fare < price) { best = grade; price = fare; }
+  }
+  return best;
+}
+
 /** 하루의 분 minute 뒤의 첫 출발: { i, at (분, 0 ~ 1439), wait (분), tomorrow }. 막차가 떠났으면 다음 날 첫차.
  *  시각표는 날마다 같다고 보고 돌려 읽는다(자정 출발 1440은 0시의 차). 시각이 없으면 null */
 export function nextDeparture(deps, minute) {
-  if (!deps.length) return null;
-  const m = ((minute % DAY) + DAY) % DAY;
-  let i = 0, wait = Infinity;
-  deps.forEach((d, k) => { const w = ((d - m) % DAY + DAY) % DAY; if (w < wait) { wait = w; i = k; } });
-  return { i, at: deps[i] % DAY, wait, tomorrow: deps[i] % DAY < m };
+  const m = minuteOfDay(minute), i = nextIndex(deps, m);
+  if (i < 0) return null;
+  const at = deps[i] % DAY;
+  return { i, at, wait: minuteOfDay(at - m), tomorrow: at < m };
 }
 
 export const clock = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -96,7 +121,7 @@ export const ageShare = (kind, age) => { const a = age == null ? 99 : +age; retu
 /** 쌍 하나를 지금 시각에서 본 것: { real, kind, first, last, n, untimed, next, wait, tomorrow, grade (이름), fare (어른), night, min, max }
  *  시각이 하나도 없는 쌍은 가장 싼 등급의 요금만 준다(next는 '') */
 export function summary(route, minute, grades) {
-  const nx = nextDeparture(route.deps, minute), g = nx ? route.grade[nx.i] : [...route.fares].sort((a, b) => a[1] - b[1])[0][0], name = grades[g];
+  const nx = nextDeparture(route.deps, minute), g = fareGrade(route, nx?.i ?? -1), name = grades[g];
   return {
     real: true, kind: route.kind, n: route.deps.length, untimed: route.untimed, first: nx ? clock(route.deps[0]) : '', last: nx ? clock(route.deps.at(-1)) : '',
     next: nx ? clock(nx.at) : '', wait: nx ? nx.wait : -1, tomorrow: !!nx?.tomorrow, grade: name, fare: route.fares.get(g), night: name.startsWith('심야'), min: route.min, max: route.max,
@@ -120,11 +145,28 @@ export function tagPlaces(places, db, find, minute) {
   });
 }
 
-/** 낼 요금 { n, night, real: true }: 다음 출발의 등급 요금(실제)에 나이 몫(게임 규칙)을 곱한다. 쌍이 없으면 null */
-export function quote(db, find, from, to, kind, { age = null, min = 720 } = {}) {
+// bus-service names scheduled trips "route|absolute minute,occurrence".
+// The occurrence belongs to the vehicle's share of the timetable. A
+// frequent-mode key, an intermediate fare or a stale route has no match.
+function boardedIndex(route, run) {
+  if (!run.r?.tago || !route.deps.length) return -1;
+  const hit = /^coach:(\d+)\|(-?\d+),(\d+)$/.exec(run.key);
+  if (!hit || run.r.id !== 'coach:' + hit[1]) return -1;
+  const slot = route.rids.indexOf(+hit[1]);
+  if (slot < 0) return -1;
+  const minute = minuteOfDay(+hit[2]), stride = route.rids.length;
+  const first = nextIndex(route.deps, minute);
+  const i = first + (slot + stride - first % stride) % stride + stride * Number(hit[3]);
+  return i < route.deps.length && route.deps[i] % DAY === minute ? i : -1;
+}
+
+/** 탑승편이 확인되면 그 편의 등급을, 그 외에는 다음 출발의 등급을 적용한다. */
+export function quote(db, find, from, to, kind, { age = null, min = 720, run } = {}) {
   const r = findPair(db, find, from, to, kind); if (!r) return null;
-  const s = summary(r, min, db.grades);
-  return { n: 100 * Math.round(s.fare * ageShare(r.kind, age) / 100 + 1e-6), night: s.night, real: true };
+  const boarded = run ? boardedIndex(r, run) : -1;
+  const grade = fareGrade(r, boarded < 0 ? nextIndex(r.deps, minuteOfDay(min)) : boarded);
+  const fare = r.fares.get(grade);
+  return { n: 100 * Math.round(fare * ageShare(r.kind, age) / 100 + 1e-6), night: db.grades[grade].startsWith('심야'), real: true };
 }
 
 /** 노선 k째(m개 가운데)가 맡는 출발: 차례로 하나씩 나눈다 */

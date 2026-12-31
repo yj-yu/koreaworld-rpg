@@ -60,8 +60,9 @@ function* soften(a, n, times) {
   }
 }
 /** Signed distance in cells to the line where `wet` (0 to 1) passes one half, and the index of the cell that line runs by. Water is positive. */
-export function* shoreline(wet, n) {
-  const px = new Float32Array(n * n).fill(1e6), pz = new Float32Array(n * n).fill(1e6), near = new Int32Array(n * n).fill(-1);
+export function* shoreline(wet, n, near = new Int32Array(n * n)) {
+  const px = new Float32Array(n * n).fill(1e6), pz = new Float32Array(n * n).fill(1e6);
+  near.fill(-1);
   // Coordinates are bounded by the map. Compare squared distances and
   // only take a square root when emitting the signed field.
   let coast = false;
@@ -124,51 +125,155 @@ export function openness(x, z, wetAt, sizeAt) {
     const a = i / 8 * Math.PI, dx = Math.cos(a), dz = Math.sin(a);
     let r = 25;
     // Two steps in a row on land end a way, so that a single bad cell does not.
-    for (let dry = 0; r < 9000 && dry < 2; r += sizeAt(r)) dry = wetAt(x + dx * r, z + dz * r) ? 0 : dry + 1;
+    // Each ray is saturated at 6 km, the whole score at 4.2.
+    // Further water samples can only add to an already full score.
+    for (let dry = 0; r < 6000 && dry < 2; r += sizeAt(r)) dry = wetAt(x + dx * r, z + dz * r) ? 0 : dry + 1;
     k += step(1200, 6000, r);
+    if (k >= 4.2) return 1;
   }
   return step(.9, 4.2, k);
+}
+
+// A river and the sea can meet in open water. Let the ocean reflection
+// build up gradually on the seaward side of the boundary. Keep the river
+// at zero, even beside a quay; flats and marine gameplay use the same map.
+// Before the pass 0 is land, 1 is river and 255 is sea. Reuse the finished
+// shoreline's index as a queue. No work per frame or new texture.
+function* fadeEstuary(map, queue, n, cell, joined) {
+  // A visual estimate of the mixing distance, not a salinity model.
+  const reach = 400;
+  const strength = d => max(2, round(255 * step(0, reach, d)));
+  let end = 0, value = strength(.5 * cell);
+  function visit(q, p) {
+    if (map[p] === 255 && (!joined || joined(q, p))) { map[p] = value; queue[end++] = p; }
+  }
+  function around(q) {
+    if (q % n) visit(q, q - 1);
+    if (q % n < n - 1) visit(q, q + 1);
+    if (q >= n) visit(q, q - n);
+    if (q < map.length - n) visit(q, q + n);
+  }
+  // Only start on water connected across a face. A dam or a strip of
+  // ground must not blend the sea with an independent pond.
+  for (let q = 0; q < map.length; q++) {
+    if (map[q] === 1) {
+      around(q);
+      if (n === N) map[q] = 0; // Fresh water cannot seed the near run-up.
+    }
+    if ((q & 32767) === 32767) yield;
+  }
+  for (let i = 0, d = 1.5 * cell; i < end && d < reach; d += cell) {
+    value = strength(d);
+    if (value === 255) break;
+    const last = end;
+    for (; i < last; i++) {
+      around(queue[i]);
+      if ((i & 4095) === 4095) yield;
+    }
+  }
+}
+
+// The first dry ring needs a scan. Only cells touching the last ring
+// can change afterwards. Keep the strongest share arriving on the same
+// step, never overwrite one that arrived earlier. Reuse the shore index.
+function* runUp(open, next, wet, queue, n) {
+  let end = 0;
+  const stop = open.length - n - 1;
+  next.fill(0);
+  for (let q = n + 1; q < stop; q++) {
+    if (wet[q] < .5 && !open[q]) {
+      const share = max(q % n ? open[q - 1] : 0, q % n < n - 1 ? open[q + 1] : 0, open[q - n], open[q + n]);
+      if (share) { queue[end++] = q; next[q] = share; }
+    }
+    if ((q & 16383) === 16383) yield;
+  }
+  function visit(q, share) {
+    if (q <= n || q >= stop || wet[q] >= .5 || open[q] || next[q] >= share) return;
+    if (!next[q]) queue[end++] = q;
+    next[q] = share;
+  }
+  for (let head = 0, step = 1; head < end; step++) {
+    const last = end;
+    for (let i = head; i < last; i++) {
+      open[queue[i]] = next[queue[i]];
+      if ((i & 32767) === 32767) yield;
+    }
+    if (step === 4) break;
+    for (; head < last; head++) {
+      const q = queue[head], share = open[q];
+      if (q % n) visit(q - 1, share);
+      if (q % n < n - 1) visit(q + 1, share);
+      visit(q - n, share);
+      visit(q + n, share);
+      if ((head & 4095) === 4095) yield;
+    }
+    yield;
+  }
 }
 
 // The picture for the player at (px, pz). cover(x, z): land cover of a loaded ground tile, or -1. land(x, z): 1 sea, 0 other water, -1 land.
 // place(x, z): how far the flats of a place reach, or null for a coast without them.
 export function* seaMap(px, pz, cover, land, data, place = null) {
   const X = (round(px / CELL) - N / 2) * CELL, Z = (round(pz / CELL) - N / 2) * CELL, WX = (round(px / WIDE) - M / 2) * WIDE, WZ = (round(pz / WIDE) - M / 2) * WIDE;
-  const wide = new Float32Array(M * M);
-  let any = 0;
+  const wide = new Float32Array(M * M), flat = new Uint8Array(M * M);
+  let any = 0, inland = false, river = false;
   for (let j = 0; j < M; j++) {
     const z = WZ + j * WIDE;
     for (let i = 0; i < M; i++) {
       // Four subcell samples without allocating a list of offsets per cell.
       const x = WX + i * WIDE;
-      const k = (land(x - 32, z - 32) === 1) + (land(x + 32, z - 32) === 1)
-              + (land(x - 32, z + 32) === 1) + (land(x + 32, z + 32) === 1);
-      wide[j * M + i] = k / 4;
+      const a = land(x - 32, z - 32), b = land(x + 32, z - 32), c = land(x - 32, z + 32), d = land(x + 32, z + 32);
+      const q = j * M + i, k = (a === 1) + (b === 1) + (c === 1) + (d === 1);
+      wide[q] = k / 4;
+      if (k) flat[q] = 255;
+      else if (a === 0 || b === 0 || c === 0 || d === 0) { flat[q] = 1; inland = true; }
       any += k;
     }
     if ((j & 15) === 15) yield;
   }
-  if (!any) { spent(wide); return null; }
+  if (!any) { spent(wide, flat); return null; }
   const sea = new Uint8Array(N * N), wet = new Float32Array(N * N), kind = new Uint8Array(N * N);
+  // The shoreline workspace first holds just the ambiguous cells: water
+  // on the terrain, dry on the 40 m map. Most maps need no gap fill.
+  const sites = new Int32Array(N * N);
+  let gaps = 0;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const q = j * N + i, x = X + i * CELL, z = Z + j * CELL, c = cover(x, z), l = land(x, z);
       kind[q] = c < 0 ? 1 : c; wet[q] = (c < 0 ? l >= 0 : c === 3) ? 1 : 0;
       // Drawn water is sea when the 40 m map has sea there or right beside it, so piers and coarse coasts do not cut holes.
-      sea[q] = wet[q] && (l === 1 || l < 0 && (land(x + 50, z) === 1 || land(x - 50, z) === 1 || land(x, z + 50) === 1 || land(x, z - 50) === 1)) ? 1 : 0;
+      if (!wet[q]) continue;
+      if (l === 0) { sea[q] = 1; river = true; }
+      else if (l === 1 || land(x + 50, z) === 1 || land(x - 50, z) === 1 || land(x, z + 50) === 1 || land(x, z - 50) === 1) sea[q] = 255;
+      else sites[gaps++] = q;
     }
     if ((j & 15) === 15) yield;
   }
-  // The rest of the water is sea where it touches sea through up to 150 m of water: narrow places the 40 m map calls land.
-  for (let k = 0; k < 15; k++) {
-    const add = [];
-    for (let q = N; q < N * N - N; q++) if (wet[q] && !sea[q] && (sea[q - 1] || sea[q + 1] || sea[q - N] || sea[q + N]) && land(X + q % N * CELL, Z + floor(q / N) * CELL) !== 0) add.push(q);
-    if (!add.length) break;
-    for (const q of add) sea[q] = 1;
+  // Up to 150 m through drawn water, one layer at a time. Move the
+  // connected cells to the tail before allowing them to seed the next.
+  for (let k = 0; gaps && k < 15; k++) {
+    const end = gaps;
+    for (let i = 0; i < gaps;) {
+      const q = sites[i];
+      if (sea[q - N] === 255 || sea[q + N] === 255 ||
+          (q % N && sea[q - 1] === 255) || (q % N < N - 1 && sea[q + 1] === 255)) {
+        sites[i] = sites[--gaps];
+        sites[gaps] = q;
+      } else i++;
+      if (((end - gaps + i) & 16383) === 16383) yield;
+    }
+    if (gaps === end) break;
+    for (let i = gaps; i < end; i++) sea[sites[i]] = 255;
     yield;
   }
+  // Unresolved drawn water is inland. A long disagreement between
+  // surveys must not draw another hard line at the reach of the fill.
+  if (gaps) {
+    river = true;
+    for (let i = 0; i < gaps; i++) sea[sites[i]] = 1;
+  }
   yield* soften(wet, N, 2);
-  const { dist, near } = yield* shoreline(wet, N);
+  const { dist, near } = yield* shoreline(wet, N, sites);
   // Surge and kind of shore are worked out every 40 m along the shore and handed to the water off it.
   const wetNear = (x, z) => { const i = round((x - X) / CELL), j = round((z - Z) / CELL); if (i >= 0 && j >= 0 && i < N && j < N) return wet[j * N + i] >= .5; const a = round((x - WX) / WIDE), b = round((z - WZ) / WIDE); return a < 0 || b < 0 || a >= M || b >= M || wide[b * M + a] >= .5; };
   const inside = (x, z) => x > X && z > Z && x < X + N * CELL && z < Z + N * CELL;
@@ -189,30 +294,28 @@ export function* seaMap(px, pz, cover, land, data, place = null) {
     const m = near[q];
     if (m >= 0) { if (dist[q] > -5) { const s = spot(m); surge[q] = max(s[0], step(25, 60, dist[q])); sand[q] = s[1]; } }
     else surge[q] = wet[q];
+    // Keep the water-side share here, without another full-grid pass.
+    // Shore type sampling still reads kind, but no longer needs sea.
+    if (m >= 0 && wet[q] < .5) sea[q] = 0;
     // Long runs on the same shore can hit the cache all the way across
     // the map. Bound the slice by pixels as well as by newly sampled spots.
     if (n > 600 || (q & 8191) === 8191) { n = 0; yield; }
   }
   // Sea or river is decided on the water side of the shore and carried a few cells inland for the run-up.
-  // No more shore types are sampled. Reuse the two byte grids for this binary flood fill.
-  const open = kind, was = sea;
-  for (let q = 0; q < N * N; q++) open[q] = wet[q] >= .5 || near[q] < 0 ? sea[q] : 0;
-  spent(near);
-  for (let k = 0; k < 4; k++) {
-    was.set(open);
-    for (let q = N + 1; q < N * N - N - 1; q++) {
-      if (wet[q] < .5 && !was[q]) open[q] = max(was[q - 1], was[q + 1], was[q - N], was[q + N]);
-      if ((q & 32767) === 32767) yield;
-    }
-    yield;
-  }
-  spent(wet, was);
+  // No more shore types are sampled. Reuse the two byte grids for the water share and run-up.
+  const open = sea, was = kind;
+  if (river) yield* fadeEstuary(open, near, N, CELL);
+  yield* runUp(open, was, wet, near, N);
+  spent(near, wet, was);
   yield* soften(surge, N, 3);
   yield* soften(sand, N, 3);
   // Off the shore the bed follows the coast of some 400 m around, not the one clump of trees or the pier that happens to be nearest:
   // the mean over the water, on cells of 80 m.
   const B = N / 8, sum = new Float32Array(B * B), num = new Float32Array(B * B);
-  for (let q = 0; q < N * N; q++) if (dist[q] > 0 && dist[q] < 60) { const b = (q / N >> 3) * B + (q % N >> 3); sum[b] += sand[q]; num[b]++; }
+  for (let q = 0; q < N * N; q++) {
+    if (dist[q] > 0 && dist[q] < 60) { const b = (q / N >> 3) * B + (q % N >> 3); sum[b] += sand[q]; num[b]++; }
+    if ((q & 32767) === 32767) yield;
+  }
   yield* soften(sum, B, 10);
   yield* soften(num, B, 10);
   for (let b = 0; b < B * B; b++) sum[b] = num[b] > .01 ? sum[b] / num[b] : 0;
@@ -231,19 +334,37 @@ export function* seaMap(px, pz, cover, land, data, place = null) {
   if (data === undefined) data = new Uint8Array(N * (N + M) * 4);
   for (let q = 0; q < N * N; q++) {
     const o = q * 4;
-    data[o] = clamp(round((dist[q] * CELL + 24) * 2), 0, 255); data[o + 1] = clamp(surge[q], 0, 1) * 255; data[o + 2] = clamp(sand[q], 0, 1) * 255; data[o + 3] = open[q] * 255;
+    data[o] = clamp(round((dist[q] * CELL + 24) * 2), 0, 255); data[o + 1] = clamp(surge[q], 0, 1) * 255; data[o + 2] = clamp(sand[q], 0, 1) * 255; data[o + 3] = open[q];
     if ((q & 16383) === 16383) yield;
   }
   spent(surge, open, sum, num);
   yield;
-  const flat = wide.slice();
   yield* soften(wide, M, 1);
   const far = yield* shoreline(wide, M);
+  // A 128 m pixel can reach across a pier to an isolated pond. Test
+  // both sample rows at intervals shorter than the underlying 40 m cells.
+  function joined(q, p) {
+    const x = WX + q % M * WIDE, z = WZ + floor(q / M) * WIDE;
+    const dx = (p % M - q % M) * 32, dz = (floor(p / M) - floor(q / M)) * 32;
+    for (let side = -1; side <= 1; side += 2) {
+      const a = x - side * dz, b = z + side * dx;
+      let from = false;
+      for (let i = -1; i <= 5; i++) {
+        const v = land(a + i * dx, b + i * dz);
+        if (v < 0) from = false;
+        else if (i <= 1 && i && v === (flat[q] === 1 ? 0 : 1)) from = true;
+        else if (from && i >= 3 && v === 1) return true;
+      }
+    }
+    return false;
+  }
+  if (inland) yield* fadeEstuary(flat, far.near, M, WIDE, joined);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const q = j * M + i, o = ((N + j) * N + i) * 4, d = far.dist[q] * WIDE;
     data[o] = clamp(round(d / 10), 0, 255); data[o + 1] = 255; data[o + 2] = 0;
-    // Any sea within a cell makes the cell sea: the ground there is drawn as land by its own colour.
-    data[o + 3] = flat[q] || d > -200 ? 255 : 0;
+    // Keep the run-up over unsampled dry cells, never over a known river.
+    data[o + 3] = flat[q] === 1 ? 0 : flat[q] || (d > -200 ? 255 : 0);
+    if ((q & 16383) === 16383) yield;
   }
   if (place) {
     const cell = (x, z) => clamp(round((z - Z) / CELL), 0, N - 1) * N + clamp(round((x - X) / CELL), 0, N - 1);
@@ -273,10 +394,20 @@ export function inlandWindow(x, z, half, hasCover) {
   return true;
 }
 
+// Generated short bays by 16 km tile. Only the sea map uses these
+// additional runs. The ground streamer keeps its original depth mask.
+const INLETS = {"-4_4":[10275,1,399,2,398,2,398,2,398,3,397,5,397,1],"-4_5":[10220,19,381,2,1,14,1,2,380,18,1,3,378,13,4,1,2,2,379,12,4,2,1,1,380,12,5,1,383,11,390,12,389,8,393,3,1,3,394,1],"-4_6":[70207,18,382,18,383,17,383,17,383,17,384,16,384,16,385,15,385,15,385,15,385,15,386,14,386,14,387,13,387,13,387,13,387,13,387,13,388,12,388,12,387,13,387,13,388,12,389,1,3,7,395,5,396,4,396,4,397,3,397,3,396,4,396,4,396,4,396,4,396,4,396,4,396,4,397,3,397,3,398,2,398,2,399,1,3188,2,360,4,34,9],"-4_17":[26115,1,396,4,394,7,392,8,392,8,392,9,391,9,390,10,391,1,1,7,394,6,60607,50,350,51,350,50,350,51,349,51,349,52,348,53,348,52,348,53,348,53,347,52,349,51,349,19,3,31,347,12,10,28,1,2,348,10,14,27,350,7,17,25,351,5,21,3,1,11,5,2,381,11,390,2,2,2,1,1,52706,7,393,6,394,5,395,5,395,5,395,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,4,396,5,395,6],"-4_18":[275,9,391,10,390,10,390,10,390,11,389,12,388,13,387,18,382,22,378,26,374,26,3,1,370,32,368,32,368,33,367,35,365,35,365,36,364,35,365,35,365,35,365,35,365,36,364,36,364,37,363,38,362,38,362,37,363,37,363,37,363,37,363,37,363,1,3,32,364,1,2,33,365,34,365,35,365,35,365,35,365,34,366,34,366,34,366,33,367,33,367,32,368,31,369,29,371,28,372,27,373,27,373,27,373,27,373,28,372,28,372,28,372,27,373,27,373,27,373,27,373,26,374,26,374,26,374,25,375,24,376,24,376,23,377,23,377,23,377,23,377,23,377,23,377,23,377,24,376,24,376,25,375,25,375,25,100425,14,386,15,385,15,385,16,384,15,385,15,385,15,385,15,385,15,385,15,385,14,386,14,386,12,388,11,389,11,389,12,388,12,3,3,382,20,380,20,380,20,380,21,379,22,1,2,375,27,373,27,373,27,373,27,373,27,373,28,372,12,2,14,372,10,5,13,372,10,5,12,373,1,7,2,13,1,376,2,398,1,399,1,399,1,5938,35,364,36,363,37,363,37,363,37,366,34,366,34,366,33,356,2,7,2,1,32,355,7,2,36,353,47,352,48,352,26,1,20,352,48,352,36,1,10,353,38,2,7,352,42,2,4,352,45,355,45,355,44,356,36,1,5,358,35,3,4,358,34,5,2,363,30,371,29],"-4_19":[254,28,372,26,374,25,375,25,375,25,375,23,376,24,369,31,369,30,369,29,366,34,366,34,366,33,367,32,368,32,368,31,369,31,369,30,370,29,368,1,1,30,365,34,364,36,364,36,364,35,364,34],"-2_1":[48183,2,398,2,398,4,396,4,1,1,394,6],"2_18":[97178,1,399,1,399,1,399,2,398,4,397,4,396,8,392,10,393,9,394,6,397,4,397,3,397,3,396,3,396,4,397,3,397,3,397,2,398,2,398,2,398,2,398,2,398,2,398,2,344,3,34,4,1,1,7,1,1,5,342,5,27,2,3,7,6,8,342,7,8,5,2,3,2,2,2,13,5,4,2,3,343,5,1,2,4,7,1,8,1,10,1,2,6,8,344,42,8,6,345,1,1,37,1,1,4,2,3,5,345,39,5,3,3,4,344,44,2,3,2,4,344,56,39683,4],"2_20":[104924,1,397,3,396,4,396,4,396,4,395,5,395,5,395,5,395,5,394,6,394,6,394,6,394,6,393,7,393,7,393,7,393,7,393,7,393,7,393,7,393,7,393,7,394,6,394,6,395,5,396,4,396,4,397,3,399,1,399,1],"3_18":[46930,3,396,4,394,6,393,6,392,8,392,7,393,5,395,3,396,2,399,1,399,1,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2],"4_18":[36474,1,399,1,399,1,398,2,397,3,396,4,396,4,396,4,396,4,397,3,398,2,398,2,399,1,399,1,399,1,399,1],"5_18":[133500,2,398,2,397,3,397,4,395,6,394,6,394,5,394,10,389,11,388,13,387,16,384,18,381,19,381,21,380,22,378,23,377,24,377,6,2,17,375,6,2,19,374,4,2,10,1,11,372,5,1,10,2,10,371,6,2,9,7,5,371,6,2,9,11,1,370,7,2,9,11,1,371,6,2,10,3,1,377,7,2,14,378,6,4,15,375,7,3,17,374,7,2,19,371,8,1,20,371,29,371,29,356,2,13,29,355,5,9,1,1,29,354,7,3,1,3,32,352,48,350,50,350,50,350,50,350,50,350,50,350,50],"6_18":[47230,1,398,5,395,3,393,2,3,2,3,1,389,2,4,14,380,2,4,18,376,2,4,18],"7_18":[52225,1,399,4,396,4,396,4,3198,1,5,2,390,3,1,7,389,12,388,12,388,7,2,3,388,5,4,3,388,5,2,5,388,11,389,10,390,9,391,4,2,1,393,4,2,1,393,4,396,5,395,5,395,6,394,6,394,7,393,7,393,8,392,10,390,10,390,10,390,11,389,11,389,11,389,13,387,13,387,13,387,14,386,14,386,14,386,14,386,13,46537,1,399,4,396,6,394,6,394,6,394,7,393,7,393,7,393,7,393,7,393,7,393,7,393,7,393,6,394,6,394,6,394,1,1,3,397,1],"8_16":[135523,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,398,2,390,3,4,3,391,9,392,8,393,7,393,7,395,5,397,3,397,3,399,1],"8_17":[47624,1,398,2,398,2,399,1],"8_18":[90019,17,385,15,390,3,3,6,395,4,38680,4],"9_18":[10075,16,384,16,384,16,384,17,383,16,384,7,1,8,384,5,4,6,385,4,6,5,395,3,399,1,399,1],"11_16":[144203,2,398,3,397,3,397,3,398,2,398,2,398,2,396,5,395,5,394,6,393,7,370,2,1,2,17,8,370,5,17,8,369,6,16,9,368,7,15,9,768,1,396,4,396,4,396,4,396,4,396,4,395,5,393,7,394,6,395,5,396,4,397,3,397,3,399,1,399,1,1595,3,398,3,395,6,394,6,393,7,393,7],"11_17":[170,5,396,4,397,3,398,2,1999,1,395,1,3,1,395,1,2,2,394,2,1,3,394,6,394,6,393,7,393,7,390,10,390,10,384,1,4,11,383,2,3,12,383,17,383,17,383,17,383,17,383,17],"15_29":[33925,2,398,4,396,5,395,7,393,10,390,11,389,13,387,13,387,13,387,13,387,13,387,12,388,13,387,13,387,2,4,6,388,2,5,4,389,1,6,4,397,3,397,2,3190,3,397,3,397,4,396,5,395,6,394,5,395,2,3571,12,388,12,388,10,391,8,392,8,393,7,393,8,393,7,394,7,394,7,393,7,394,4,396,3,397,1],"15_30":[81635,1,1,4,393,9,391,9,391,9,383,1,6,10,382,2,7,9,382,2,7,10,381,2,8,6,15,1,368,3,7,9,5,1,1,1,4,2,367,4,6,9,5,3,5,2,366,4,6,10,4,3,5,2,366,4,6,10,5,2,4,4,365,4,6,9,7,2,4,3,365,2,9,8,5,6,1,5,364,2,9,8,5,13,363,2,9,8,2,16,363,2,9,25,364,36,364,6,1,29,364,6,1,28,365,11,1,22,366,33,6,1,360,32,6,6,356,32,6,6,356,31,8,5,356,32,8,4,356,35,6,5,354,46,354,45,355,45,355,44,356,42,358,39,361,30,3,4,363,27,6,2,365,27,373,27,373,27,373,27,373,27,373,27,373,27,373,27,373,27,373,27,373,27,12,3,358,27,11,5,357,28,10,6,356,28,10,6,356,28,10,6,356,28,8,7,357,28,7,7,358,28,7,6,359,28,7,6,359,28,7,8,357,29,4,10,357,29,1,13,357,43,357,40,360,37,363,36,364,35,365,34,366,32,368,30,370,28,372,27,373,26,374,26,374,26,374,26],"17_27":[130225,22,378,15,385,6,8,1,385,6,394,5,395,6,394,5,395,5,395,5,395,5,395,4,396,4,396,4,396,3,397,3],"21_25":[70181,18,384,13,389,9,392,8,394,6,395,6,395,6,395,5,397,3]};
+
 /** One 16 km file of the 40 m land cover as a list of 1 sea, 0 other water, -1 land. 255 is no data, far off the coast. The bit is only right for water. */
-export function readLand(u8) {
+export function readLand(u8, gx, gz) {
   const n = LN, out = new Int8Array(n * n).fill(-1), bits = u8.length > 8 + n * n ? 8 + n * n : 0;
   for (let k = 0; k < n * n; k++) { const c = u8[8 + k]; if (c === 13 || c === 255) out[k] = bits && u8[bits + (k >> 3)] & (1 << (k & 7)) ? 1 : 0; }
+  const runs = INLETS[gx + '_' + gz];
+  if (runs) for (let i = 0, k = 0; i < runs.length; i += 2) {
+    k += runs[i];
+    const end = k + runs[i + 1];
+    for (; k < end; k++) if (u8[8 + k] === 13) out[k] = 1;
+  }
   return out;
 }
 
@@ -303,12 +434,19 @@ function marine(data, u, x, z, a, b) {
   return close + (far - close) * step(225, 250, edge);
 }
 
+// Use the same footprint for a walker's footing and tide warning,
+// including the narrow band where the wide water map takes over.
+function flatEdge(d, u, x, z, a, b) {
+  const edge = max(abs(a - 127.5), abs(b - 127.5));
+  return edge >= 124 || marine(d, u, x, z, a * 2, b * 2) <= .001 ? Infinity : edge;
+}
+
 /** Flat channels for walkers and mudflat animals. The flat quarter stores an
  * estimated slope everywhere, even in rivers where the shader rejects it. */
 export function sampleFlat(d, u, x, z) {
   const a = (x - u[0]) * u[2] * .5, b = (z - u[1]) * u[2] * .5;
-  const e = max(abs(a - 127.5), abs(b - 127.5));
-  if (e >= 124 || marine(d, u, x, z, a * 2, b * 2) <= .001) return null;
+  const e = flatEdge(d, u, x, z, a, b);
+  if (e === Infinity) return null;
   const i = floor(a), j = floor(b), s = a - i, t = b - j;
   const o = ((N + j) * N + M + i) * 4;
   return [sample(d, o, s, t), sample(d, o + 1, s, t), sample(d, o + 2, s, t),
@@ -342,7 +480,8 @@ export function createSea({ THREE, json }) {
     tex = null;
   }
   let pending, dead = false, X = 1e9, Z = 1e9, seen = 0, next = 0, tex = null;
-  const flats = createTidalFlats({ json }), stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
+  let flats = createTidalFlats({ json });
+  const stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
   function cancel() {
     pending?.controller.abort();
     pending?.steps?.return();
@@ -362,7 +501,7 @@ export function createSea({ THREE, json }) {
         if (signal.aborted) return;
         const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
         const raw = await new Response(stream).arrayBuffer();
-        if (!signal.aborted) return readLand(new Uint8Array(raw));
+        if (!signal.aborted) return readLand(new Uint8Array(raw), gx, gz);
       }).catch(() => undefined).then(tile => {
         // A late failure must not evict a fresh request for the same tile.
         if (!tile && !signal.aborted) files.delete(k);
@@ -392,7 +531,10 @@ export function createSea({ THREE, json }) {
     };
     const st = g.streamer, drawn = (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1;
     const local = kr.north?.seaMap?.(x, z, drawn, land);
-    const place = await flats.settle(g.manifest.origin, x, z, signal);
+    // The previous texture can stay on screen for several frames. Never
+    // change its water level or forecast until the replacement is ready.
+    const candidate = createTidalFlats({ json });
+    const place = await candidate.settle(g.manifest.origin, x, z, signal);
     if (signal.aborted) return false;
     const steps = job.steps = seaMap(x, z, local?.cover || drawn, local?.land || land, undefined, place);
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
@@ -402,18 +544,36 @@ export function createSea({ THREE, json }) {
     if (!tex) { tex = new THREE.DataTexture(r.data, N, N + M); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else { tex.image.data.set(r.data); spent(r.data); }
     tex.needsUpdate = true; U.tSea.value = tex;
     const o = g.manifest.origin, t = seaTone(o.lat - z / o.kz, o.lon + x / o.kx);
+    flats = candidate;
+    stats.tide = flats.stats;
     u.set([...r.box, ...r.wide, t.wave, ...t.deep, t.bed, ...t.fade, t.milk, ...flats.now(g)]); stats.on = true; stats.maps++;
     return true;
   }
   return {
     stats,
-    /** Metres from a point of the open sea to the shore, 0 on land and on rivers, or null where no map reaches */
-    at(x, z) {
+    /** Distance to shore in metres, 0 on land and rivers, null off the map.
+     * A walker on a tidal flat also sees the water between cell centres. */
+    at(x, z, onFlat = false) {
       const u = U?.uSea.value; if (!tex || !stats.on) return null;
       const d = tex.image.data, i = round((x - u[0]) / CELL), j = round((z - u[1]) / CELL);
-      if (i >= 0 && j >= 0 && i < N && j < N) { const o = (j * N + i) * 4; if (d[o + 3] < 128) return 0; if (d[o] < 250) return max(0, d[o] / 2 - 24); }
-      const a = round((x - u[4]) / WIDE), b = round((z - u[5]) / WIDE); if (a < 0 || b < 0 || a >= M || b >= M) return null;
-      const o = ((N + b) * N + a) * 4; return d[o + 3] < 128 ? 0 : max(d[o] * 10, 100);
+      const near = i >= 0 && j >= 0 && i < N && j < N;
+      if (near) {
+        const o = (j * N + i) * 4;
+        if (d[o + 3] === 0) {
+          // A foot can be on the tidal side of a 10 m sample that rounds
+          // to a river. Farm sites still need the whole centre in the sea.
+          if (!onFlat || u[19] < .5 ||
+              flatEdge(d, u, x, z, (x - u[0]) * u[2] * .5, (z - u[1]) * u[2] * .5) === Infinity) return 0;
+        }
+        if (d[o] < 250) return max(0, d[o] / 2 - 24);
+      }
+      // A saturated 10 m sample is already at least 100 m out. The 128 m
+      // grid can extend that range, but may sample a river across a bank.
+      const a = round((x - u[4]) / WIDE), b = round((z - u[5]) / WIDE);
+      if (a < 0 || b < 0 || a >= M || b >= M) return near ? 100 : null;
+      const o = ((N + b) * N + a) * 4;
+      if (d[o + 3] === 0) return near ? 100 : 0;
+      return max(d[o] * 10, 100);
     },
     /** The flat at a point as the ground shader reads it, between the cells: [0 at the shore to 1 at the lowest water, mud, creeks, a flat at all], or null */
     flat(x, z) {

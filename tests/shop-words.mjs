@@ -58,6 +58,12 @@ const door = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => door.push
 assert.equal(door.length, free.length);
 assert.equal(door.find(w => bayOf(w) === bayOf(free[1]))[5], '정문');
 assert.equal(door.filter(w => w[5] === '정문').length, 1);
+{ // a bay whose chosen front is a blank wall gets no trade word, the others keep theirs
+  const all = run([]), out = [], asked = [], blank = Array(40).fill({ win: 'solid' });
+  for (const _ of shopWords(wall, [], 22, 10, (...a) => out.push(a), [], [], (...a) => (asked.push(a), blank))) ;
+  assert(all.length > 0 && asked.length > 0); assert.equal(out.length, 0);
+  const same = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => same.push(a), [], [], () => null)) ; assert.deepEqual(same, all);
+}
 const far = []; for (const _ of shopWords(wall, [], 22, REACH + 60, (...a) => far.push(a))); assert.equal(far.length, 0);
 let lobbies = 0; for (let i = 0; i < 1000; i++) if (roomOf(i % 31, i) < 0) lobbies++;
 assert.ok(Math.abs(lobbies / 1000 - .28) < .04);

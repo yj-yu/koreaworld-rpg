@@ -40,6 +40,23 @@ def reported(value, limit):
     return number if 0 < number <= limit else None
 
 
+def reviewed_county_inventory(pin, matches):
+    # The county submitted one unchanged library in two editions. Never
+    # deduplicate on name, proximity or newer date alone. Address checks and
+    # reviewed source editions are in docs/COUNTY-LIBRARY-REVIEW.md.
+    if list(pin) != ["칠곡군립도서관", 35.975295, 128.399556] or len(matches) != 2:
+        return None
+    expected = dict(name="칠곡군립도서관", province="경상북도", district="칠곡군",
+                    kind="공공도서관", unavailable=False, seats="582", books="94567",
+                    lat="35.97529549", lon="128.3995557")
+    if any(row.get(k) != v for row in matches for k, v in expected.items()):
+        return None
+    dates = {row.get("date") for row in matches}
+    if dates != {"2025-09-16", "2026-08-19"}:
+        return None
+    return next(row for row in matches if row["date"] == "2026-08-19")
+
+
 def classify(snapshot, records):
     pins = json.loads(snapshot)["groups"]["library"]
     if pins["url"] != SOURCE.url or pins["license"] != LICENSE:
@@ -54,9 +71,9 @@ def classify(snapshot, records):
     rows = []
     for index, pin in enumerate(pins["rows"]):
         matches = found[key(*pin)]
-        if len(matches) != 1:
+        record = matches[0] if len(matches) == 1 else reviewed_county_inventory(pin, matches)
+        if record is None:
             continue
-        record = matches[0]
         if record["kind"] != "공공도서관" or record["unavailable"]:
             continue
         stamp = str(record["date"])

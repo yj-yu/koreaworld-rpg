@@ -20,13 +20,16 @@ function fits(rows) {
 
 // Median splits bound memory even in dense cities. Actual bounding boxes
 // also let offshore searches discard empty ocean without a grid walk.
-export function spatialLeaves(rows, emit, radius = 0, compareBelow = Infinity) {
+export function spatialLeaves(rows, emit, radius = 0, compareBelow = Infinity, rejected) {
   const boxes = [];
   function split(points) {
     const box = bounds(points);
     if (fits(points)) {
-      emit(boxes.length, points);
-      boxes.push(box);
+      const visible = rejected ? points.filter(row => !rejected.has(row)) : points;
+      if (visible.length) {
+        emit(boxes.length, visible);
+        boxes.push(visible.length === points.length ? box : bounds(visible));
+      }
       return;
     }
     if (points.length === 1) throw Error('Oversize point');
@@ -52,14 +55,14 @@ export function spatialLeaves(rows, emit, radius = 0, compareBelow = Infinity) {
   return boxes;
 }
 
-export function nameLeaves(rows, latin, emit) {
+export function nameLeaves(rows, latin, emit, rejected) {
   return sortedLeaves(rows, name => {
     const key = compact(latin ? romanizeKo(name) : name);
     return latin || /[가-힣]/.test(key) ? key : '';
-  }, emit);
+  }, emit, rejected);
 }
 
-export function sortedLeaves(rows, project, emit) {
+export function sortedLeaves(rows, project, emit, rejected) {
   const pairs = [];
   for (const row of rows) {
     const key = project(row[0]);
@@ -70,9 +73,12 @@ export function sortedLeaves(rows, project, emit) {
   const ranges = [];
   let i = 0;
   for (const end of nameCuts(pairs)) {
-    const page = pairs.slice(i, end).map(pair => pair.row);
-    emit(ranges.length, page);
-    ranges.push([pairs[i].key, pairs[end - 1].key]);
+    const page = pairs.slice(i, end);
+    const visible = rejected ? page.filter(pair => !rejected.has(pair.row)) : page;
+    if (visible.length) {
+      emit(ranges.length, visible.map(pair => pair.row));
+      ranges.push([visible[0].key, visible.at(-1).key]);
+    }
     i = end;
   }
   return nameBounds(ranges);

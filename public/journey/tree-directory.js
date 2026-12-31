@@ -4,8 +4,8 @@ import { treeProvinces, treeRows, treeSearch, treeWalk } from './tree-directory-
 
 const PAGE = 5;
 
-function present(root, dialog, rows, options) {
-  const search = treeSearch(rows, value => englishSite(value, window.__i18n));
+function present(root, dialog, rows, options, province) {
+  const search = treeSearch(rows, value => englishSite(value, window.__i18n), province);
   const english = window.__i18n?.on;
   function choices(key, title) {
     const values = [...new Set(rows.map(r => r[key]))];
@@ -111,7 +111,7 @@ export function openTreeDirectory(options, cd) {
     return load(key, data => {
       if (!dialog.open) return;
       if (data?.v !== 1) window.dispatchEvent(new Event('koop:skew'));
-      present(content, dialog, treeRows(data, key, options.position, options.toXZ), options);
+      present(content, dialog, treeRows(data, key, options.position, options.toXZ), options, key);
       status.hidden = true;
     }, () => {
       status.textContent = tr('등록 자료를 불러오지 못했습니다.');

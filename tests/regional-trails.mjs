@@ -288,8 +288,84 @@ cancel();
 assert.equal(activeTrip(ctx), null);
 assert.ok(readJournal(actor).legs[second.row.key].at >= 20);
 const blocked = continuation(ctx, first, route, () => true, () => assert.fail('Already started'));
-blocked.approach({ at: first.length - 100, last: {} });
+const get = storage.getItem;
+let checks = 0;
+storage.getItem = key => { checks++; return get(key); };
+for (let i = 0; i < 40; i++) {
+  time += 250;
+  blocked.approach({ at: first.length - 100 + i, last: {} });
+}
+storage.getItem = get;
+assert.equal(checks, 5, 'do not parse the journal on every fix for an already walked stage');
 assert.equal(blocked.take(), null);
+// Connectivity can disappear partway through the last pack. Exercise a
+// stalled body, a fresh response and a late stale body on a real handoff.
+{
+  const original = { fetch, setTimeout, clearTimeout };
+  const timers = new Map();
+  const bodies = [], signals = [];
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const near = { at: first.length - 116, last: {} };
+  const oldActor = actor;
+  const oldPosition = currentPos;
+  actor = 'mountain-pass';
+  currentPos = second.point(0);
+  const next = continuation(ctx, first, route, () => true);
+  try {
+    globalThis.setTimeout = (fn, ms) => { timers.set(fn, ms); return fn; };
+    globalThis.clearTimeout = id => timers.delete(id);
+    globalThis.fetch = async (url, { signal }) => {
+      signals.push(signal);
+      return { ok: true, json: () => new Promise(resolve => bodies.push(resolve)) };
+    };
+    next.approach(near);
+    await flush();
+    assert.equal(bodies.length, 1);
+    assert.equal(timers.size, 1);
+    const [[expire, delay]] = timers;
+    assert.ok(delay > 0 && delay <= 6000);
+    time += delay;
+    expire();
+    await flush();
+    assert.ok(signals[0].aborted);
+    assert.equal(timers.size, 0);
+    assert.equal(next.take(), null);
+    next.approach(near);
+    assert.equal(signals.length, 1);
+    time += 2000;
+    next.approach(near);
+    await flush();
+    assert.equal(bodies.length, 2);
+    bodies[1](data('pack-' + route[1].pack));
+    await flush();
+    assert.equal(timers.size, 0);
+    const onward = next.take();
+    assert.equal(onward.row.key, second.row.key);
+    bodies[0]({ version: -1 });
+    await flush();
+    assert.equal(next.take(), onward);
+    // Eligibility at the actual transfer still uses the newest journal.
+    assert.ok(saveLeg(actor, route[1].key, { revision: route[1].revision,
+      at: 50, seen: [], day: null }, null, storage));
+    assert.equal(next.take(), null);
+    next.cancel();
+    next.approach(near);
+    assert.equal(signals.length, 2);
+    actor = 'mountain-next';
+    next.cancel();
+    next.approach(near);
+    assert.equal(signals.length, 3);
+    next.cancel();
+    await flush();
+    assert.ok(signals[2].aborted);
+    assert.equal(timers.size, 0);
+  } finally {
+    next.cancel();
+    Object.assign(globalThis, original);
+    actor = oldActor;
+    currentPos = oldPosition;
+  }
+}
 actor = 'F';
 globalThis.document = new EventTarget();
 currentPos = first.point(0);

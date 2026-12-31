@@ -1,9 +1,15 @@
 import { t } from './labels.js';
 import { listPage, findStops, matchesLine } from './directory.js';
-import { clock, roadDiagram } from './ride.js';
+import { clock, roadDiagram, exitPositions } from './ride.js';
 import { history as historyPage } from './history.js';
 import { areaView } from './network.js';
 import { nextBoarding } from './transfer.js';
+
+// A zero-run service day can still have a trip from the previous night.
+function time(entry, route) {
+  if (route && entry.ended) return t(entry.last === null && route.departures?.length === 0 ? 'noTrips' : 'ended');
+  return t(entry.estimated ? 'estimate' : 'time') + ' ' + clock(entry.depart);
+}
 
 export function screens(ui, state, actions) {
   const { btn, card, row, note, m, arr, esc, nm, match, dist, dir, P } = ui;
@@ -18,7 +24,6 @@ export function screens(ui, state, actions) {
   const pageOf = (items, render) => listPage(items, page, render, value => { state.page = value; redraw(); }, btn);
   const line = r => [r.areaName && nm(r.areaName), String(r.name), r.orderEstimated ? '(' + t('preview') + ' ' + t('estimate') + ')' : '', ['up','down','loop'].includes(r.direction) ? t(r.direction) : '',
     ['rural','village','branch'].includes(r.kind) ? t(r.kind) + (r.kindEstimated ? ' (' + t('estimate') + ')' : '') : ''].filter(Boolean).join(' ');
-  const time = entry => t(entry.estimated ? 'estimate' : 'time') + ' ' + clock(entry.depart);
   const taxi = () => btn(t('taxi'), ui.taxi, 'k');
   const fallback = s => guideTo(s) + taxi();
 
@@ -86,6 +91,8 @@ export function screens(ui, state, actions) {
   function board() {
     const from = stop(origin);
     const { boardLine } = state;
+    // Share next-stop text only within this page and language.
+    let previousNext, nextText;
     const entries = planner.board(origin, actions.minute(), boardLine ? r => matchesLine(r, boardLine) : null);
     const all = boardLine ? btn(t('all'), () => { state.boardLine = null; show('board'); }, 'k') : '';
     return card(label(from), arr(esc(from.id), side(from)) + btn(t('choose'), () => search(true)) +
@@ -95,22 +102,29 @@ export function screens(ui, state, actions) {
       + card(t('bus'), all + (pageOf(entries, e => {
         const r = pack.routes[e.route];
         const next = stop(r.stops[e.index + 1]);
+        if (previousNext !== next) {
+          previousNext = next;
+          nextText = t('next') + ' ' + label(next);
+        }
         return row('→', (r.areaName ? nm(r.areaName) + ' ' : '') + String(r.name) + ' → ' + headsign(r, e.index),
-          (r.orderEstimated ? t('estimate') + ' / ' : '') + t('next') + ' ' + label(next),
-          e.ended ? t('ended') : time(e), () => { state.selected = e; show('sequence'); });
+          (r.orderEstimated ? t('estimate') + ' / ' : '') + nextText,
+          time(e, r), () => { state.selected = e; show('sequence'); }, 'data-bus-stop');
       }) || note(t('noLine')))) + (entries.every(e => e.ended) ? taxi() : '') + note(t('sim'));
   }
 
   function sequence() {
     const r = pack.routes[selected.route];
-    const offsets = planner.offsets(selected.route);
-    const first = selected.index + 1;
-    const endpoints = label(stop(origin)) + ' → ' + esc(headsign(r, selected.index, true));
-    return card(esc(line(r)), m(endpoints) + arr(label(stop(origin)), selected.ended ? t('ended') : time(selected))
-      + arr(t('last'), clock(selected.last)) + note(t('sim')))
-      + card(t('exit'), pageOf(r.stops.slice(first), (s, i) =>
-        row('↓', place(stop(s)), esc(stop(s).id), selected.ended ? '' :
-          clock(selected.depart + offsets[first + i] - offsets[selected.index]), () => actions.direct(first + i))));
+    const offsets = selected.ended ? null : planner.offsets(selected.route);
+    const exits = exitPositions(pack, r, selected.index);
+    const from = label(stop(origin));
+    const endpoints = from + ' → ' + esc(headsign(r, selected.index, true));
+    return card(esc(line(r)), m(endpoints) + arr(from, time(selected, r))
+      + (selected.last == null ? '' : arr(t('last'), clock(selected.last))) + note(t('sim')))
+      + card(t('exit'), pageOf(exits, i => {
+        const s = stop(r.stops[i]);
+        return row('↓', place(s), esc(s.id), selected.ended ? '' :
+          clock(selected.depart + offsets[i] - offsets[selected.index]), () => actions.direct(i), 'data-bus-stop');
+      }));
   }
 
   function plan() {

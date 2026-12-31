@@ -64,6 +64,25 @@ function seconds(label, a, b) {
   assert.ok(l && l.st.includes(a) && l.st.includes(b) && a !== b, label);
   return Math.abs(l.seconds[l.st.indexOf(a)] - l.seconds[l.st.indexOf(b)]);
 }
+// The graph anchor for transfers is not the SRT timing point. Estimate
+// both legs independently from the Korail sign, allowing for rounding.
+{
+  const jije = stations.get('평택지제');
+  const [, , x, z] = signs.find(([name]) => name === jije.name);
+  const { params } = JSON.parse(readFileSync(new URL('research/nationsim/data/regional_rail.json', root)));
+  const { speed_kmh, dwell_s } = params.kinds.ktx;
+  assert.ok(Math.hypot(jije.x - x, jije.z - z) < STAMP_R, 'Jije remains walkable');
+  assert.ok(jije.lines.length > 0);
+  for (const line of jije.lines) {
+    for (const name of ['동탄', '천안아산']) {
+      const neighbour = stations.get(name);
+      const [, lat, lon] = data.stations[neighbour.i];
+      const [tx, tz] = toXZ(lat, lon);
+      const expected = Math.hypot(tx - x, tz - z) * params.track_detour * 3.6 / speed_kmh + dwell_s;
+      assert.ok(Math.abs(seconds(line.name, jije, neighbour) - expected) < 2, line.name + ' ' + name);
+    }
+  }
+}
 let direct = 0, transfers = 0;
 for (const a of core.stations) for (const b of core.stations) {
   const trip = ride(a, b);

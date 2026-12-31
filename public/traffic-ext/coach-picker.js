@@ -70,22 +70,26 @@ function districtTerm(token) {
 // consume a space, and punctuation in a name (칠금.금릉동) is literal.
 function addressTerm(token, district) {
   if (token.length < 4 || token.length > 32 || !'읍면동구'.includes(token.at(-1))) return null;
-  // Walk the supplied address literally, without compiling a regex per keystroke.
-  function matches(text, value) {
-    const start = ' ' + value.slice(0, 2);
-    for (let at = text.indexOf(start); at >= 0; at = text.indexOf(start, at + 1)) {
-      let j = at + start.length, i = 2;
-      for (; i < value.length; i++) {
-        if (text[j] === ' ' && value[i] !== ' ' && '시군구'.includes(value[i - 1])) j++;
-        if (text[j++] !== value[i]) break;
-      }
-      if (i === value.length && (j === text.length || text[j] === ' ')) return true;
+  // Build the two candidate prefixes once per input, not for every offered stop.
+  const expanded = district?.slice(1);
+  const start = ' ' + token.slice(0, 2);
+  const province = district?.slice(0, 3);
+  function matches(text, j, value) {
+    for (let i = 2; i < value.length; i++) {
+      if (text[j] === ' ' && value[i] !== ' ' && '시군구'.includes(value[i - 1])) j++;
+      if (text[j++] !== value[i]) return false;
+    }
+    return j === text.length || text[j] === ' ';
+  }
+  function scan(text, prefix, value) {
+    for (let at = text.indexOf(prefix); at >= 0; at = text.indexOf(prefix, at + 1)) {
+      if (matches(text, at + 3, value)) return true;
+      if (province === start && matches(text, at + 3, expanded)) return true;
     }
     return false;
   }
   // 광주시경안동 starts with 광주 but refers to the city in Gyeonggi.
-  const expanded = district?.slice(1);
-  return { test: text => (expanded && matches(text, expanded)) || matches(text, token) };
+  return { test: text => scan(text, start, token) || !!expanded && province !== start && scan(text, province, expanded) };
 }
 
 // Search only this stop's offered destinations. A passenger can type

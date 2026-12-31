@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { argument, between, level, reach, tideAt, turns, PARTS } from '../public/nature/tides.js';
+import { argument, between, level, reach, tideAt, turns, nextTurn, PARTS } from '../public/nature/tides.js';
 import { errors, fit, when, HELD_OUT } from '../scripts/fit-tides.mjs';
 
 execFileSync(process.execPath, ['scripts/fit-tides.mjs', '--check']);
@@ -55,4 +55,53 @@ assert(t.share < .06, `lowest water of the day at Incheon ${t.share}`);
 assert(tideAt(ports, 37.45, 126.59, when('2026-12-25', '17:59')).share > .9);
 assert.equal(tideAt(ports, 37.45, 126.59, when('2026-12-25', '14:30')).rising, true);
 assert(Math.abs(level(port('속초').parts, noon)) < .3);
+// ---- only the next turning point ----
+
+const forecast = 13 * 36e5;
+const coast = [[37.595, 126.42], [34.84, 127.49], [34.72, 125.98], [36.90, 126.36], [33.24, 126.56]];
+const locations = [...ports.map(p => p.parts), ...coast.map(([lat, lon]) => between(ports, lat, lon))];
+for (const parts of locations) {
+  for (const month of [0, 3, 6, 9]) {
+    const first = Date.UTC(2026, month, 15);
+    for (let hour = 0; hour < 24; hour += 1.5) {
+      const from = first + hour * 36e5, to = from + forecast;
+      const expected = turns(parts, from, to).find(t => t.ms > from) || null;
+      assert.deepEqual(nextTurn(parts, from, to), expected);
+    }
+  }
+  // Splitting a day at an arbitrary instant or exactly at a turn must
+  // neither lose nor repeat an event, even for sub-sample windows.
+  const from = Date.UTC(2026, 11, 25, -9);
+  const end = from + 864e5;
+  const day = turns(parts, from, end);
+  const near = day[0].ms;
+  for (const split of [from + 1234567, near, near + 1, end - 1]) {
+    assert.deepEqual([...turns(parts, from, split), ...turns(parts, split, end)], day);
+  }
+  for (const event of day) {
+    const t = event.ms;
+    assert(t >= from && t < end);
+    assert.equal(nextTurn(parts, t - 1, t), null);
+    assert.equal(nextTurn(parts, t, t + 1), null);
+    assert.deepEqual(nextTurn(parts, t - 1, t + 1), event);
+    assert.deepEqual(turns(parts, t, t + 1), [event]);
+  }
+  for (const delta of [-1, 0, 1, 30e3, 3e5]) {
+    const start = near + delta;
+    assert.deepEqual(nextTurn(parts, start, start + forecast),
+      turns(parts, start, start + forecast).find(t => t.ms > start) || null);
+  }
+  assert.equal(nextTurn(parts, from, from), null, 'empty forecast window');
+}
+assert.equal(nextTurn(PARTS.map(() => [0, 0]), noon, noon + forecast), null, 'no changing tide');
+
+// A pure solar tide peaking five minutes after midnight has equal
+// readings on both sides. The earlier centre owns the half-step tie.
+const solar = PARTS.map(k => k === 'S2' ? [1, 2.5] : [0, 0]);
+const peak = { ms: 3e5, level: 1, high: true };
+assert.deepEqual(turns(solar, 0, 6e5), [peak]);
+assert.deepEqual(turns(solar, 3e5, 6e5), [peak]);
+assert.deepEqual(turns(solar, 0, 3e5), []);
+assert.equal(nextTurn(solar, 3e5, 6e5), null);
+
 console.log(`[OK] 14 ports, at most ${worst.toFixed(0)} minutes off on ${HELD_OUT}`);

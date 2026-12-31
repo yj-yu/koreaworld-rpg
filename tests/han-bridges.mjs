@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // [SENTINEL-10] 한강 27개 교량 지형 접합, 수면 중복 도로/AI 경로 마스킹, 세빛섬 이격 회귀 검증
+import { surveyed } from '../src/han-survey.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
-const HG = await imp('src/han-geo.js');
+const HG = await imp('src/han-geo.js'), { offsetAt } = HG;
 const SRC = await imp('src/han-bridges-src.js');
 // 런타임 데이터 public/data/han-river.json, 노드 원천(han-bridges-src.js)과 스파인,교량 표 일치 검증 후 주입
 const HAN_RIVER = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
@@ -74,35 +75,18 @@ let joined = 0;
 for (const b of HAN_BRIDGE_PROFILES) {
   for (const d of b.decks) {
     for (const [sEnd, dir] of [[d.sA, 1], [d.sB, -1]]) {
-      const P = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
+      const P = s => { const l = b.name==='청담대교' ? offsetAt(b.curve, s) : 0; return [b.x1 + b.ux * s - b.uz * l, b.z1 + b.uz * s + b.ux * l]; };
       const [ex, ez] = P(sEnd), endGap = deckYAt(d, sEnd) - H(ex, ez);
       const [fx, fz] = P(sEnd + dir * 8), footGap = deckYAt(d, sEnd + dir * 8) - H(fx, fz);
       if (d.abutA && dir === 1 || d.abutB && dir === -1) { fails.push(`${b.name} 교대 처리(접지 실패)`); continue; }
 
-      // Dongjak south carries both directions over Olympic-daero alongside
-      // the existing line 4 railheads. The clearance here is the difference
-      // to the tracks, not the terrain below this elevated junction.
-      if (b.name==='동작대교' && dir===1) {
-        assert.ok(AUDIT.bridges[12].decks[0].viaductA);
-        assert.ok(endGap>6 && footGap>6);
-        assert.ok(Math.abs(d.D-d.yA) < .06*(d.sa-d.sA));
-        assert.equal(HAN_RIVER.rail[12].length,2);
-        const at=([x,z])=>(x-b.x1)*b.ux+(z-b.z1)*b.uz;
-        for (const [a,c] of HAN_RIVER.rail[12]) for (const s of [d.sA,d.sA+8,d.sa]) {
-          const rail=a[2]+(c[2]-a[2])*(s-at(a))/(at(c)-at(a));
-          const delta=rail-deckYAt(d,s);
-          assert.ok(delta>.45 && delta<.8, `Dongjak south rail gap ${delta} at ${s}`);
-        }
-        joined++;
-        continue;
-      }
       // Banpo's upper south deck continues on two raised carriageways.
       // Check both physical joins on actual worker geometry below.
       if (b.name==='반포대교' && d===b.decks[0] && dir===1) {
         assert.equal(sEnd,129);
         assert.ok(endGap>10 && footGap>10);
         assert.ok(Math.abs(deckYAt(d,sEnd)-24.3)<.01);
-        assert.ok(Math.abs(deckYAt(d,sEnd+8)-23.96)<.05);
+        assert.ok(Math.abs(deckYAt(d,sEnd+8)-24.17)<.05);
         joined++;
         continue;
       }
@@ -134,19 +118,26 @@ for (const b of HAN_BRIDGE_PROFILES) {
         joined++;
         continue;
       }
-      const north=({월드컵대교:[1204,24.6],성산대교:[1206,20.4],양화대교:[981,27.6],영동대교:[828,27.5]})[b.name];
-      if (north && dir===-1) {
-        const [s,y]=north;
+      // Surveyed decks (src/han-survey.js) run on as viaducts at the height of the lanes.
+      const row = d===b.decks[0] && surveyed[HAN_BRIDGE_PROFILES.indexOf(b)];
+      if (row) {
+        const [s,y] = dir===1 ? row[0] : row.at(-1);
         assert.equal(sEnd,s);
-        assert.ok(endGap>7 && footGap>7,b.name+' elevated north end');
-        assert.ok(Math.abs(deckYAt(d,s)-y)<.01);
-        assert.ok(Math.abs(deckYAt(d,s-8)-y)<.31);
-        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0].viaductB,true);
+        assert.ok(Math.abs(deckYAt(d,s)-y)<.01 && endGap>-.35,b.name+' surveyed end '+[s,endGap]);
+        // North of Guri Amsa and Gangdong the map ends, so these two come down to the ground there.
+        const lands = dir===-1 && ['구리암사대교','강동대교'].includes(b.name);
+        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],!lands);
+        if (lands) assert.ok(endGap<.5,b.name+' landing '+endGap);
+        // Line 4 runs between the two carriageways of Dongjak, about half a metre over them.
+        if (b.name==='동작대교') for (const [,a,c] of HAN_RIVER.rail[12]) {
+          const at=([x,z])=>(x-b.x1)*b.ux+(z-b.z1)*b.uz, q=s+dir*8, delta=a[2]+(c[2]-a[2])*(q-at(a))/(at(c)-at(a))-deckYAt(d,q);
+          assert.ok(delta>.45 && delta<.8, `Dongjak rail gap ${delta} at ${q}`);
+        }
         joined++;
         continue;
       }
       // These ends run on over the riverside expressways as viaducts, so the approach roads keep the deck height.
-      const raised=({올림픽대교:[27.5,29],잠실대교:[19.5,28.5],반포대교:[,27.8],양화대교:[23.4]})[b.name]?.[dir>0 ? 0 : 1];
+      const raised=({반포대교:[,27.8]})[b.name]?.[dir>0 ? 0 : 1];
       if (raised && d===b.decks[0]) {
         assert.ok(Math.abs(deckYAt(d,sEnd)-raised)<.01 && endGap>-.35,b.name+' raised end '+[deckYAt(d,sEnd),endGap]);
         assert.ok(Math.abs(d.D-raised)<=.055*Math.abs(dir>0 ? d.sa-d.sA : d.sB-d.sb),b.name+' climb');
@@ -169,7 +160,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         assert.ok(endGap>6 && footGap>5);
         for (const s of [sEnd-8,sEnd]) {
           const y=deckYAt(d,s);
-          if (d===b.decks[0]) assert.ok(Math.abs(y-28.6)<.26);
+          if (d===b.decks[0]) assert.ok(Math.abs(y-37.55)<.26);
           else for (const line of HAN_RIVER.rail[18]) {
             const [x,z,h]=line.at(-1), [X,Z,H]=line.at(-2);
             const at=(u,v)=>(u-b.x1)*b.ux+(v-b.z1)*b.uz;

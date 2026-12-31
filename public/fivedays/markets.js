@@ -9,14 +9,27 @@ const QUARTER = 4;
 
 function decode([name, place, days, x, z, stalls, known, streets], no) {
   const [sido, county, town] = place.split('|');
-  const closed = [];
-  for (let i = 0; i < streets.length; i += 4) closed.push(streets.slice(i, i + 4));
+  const closed = new Array(Math.ceil(streets.length / 4));
+  for (let i = 0; i < streets.length; i += 4) closed[i / 4] = streets.slice(i, i + 4);
   return { no, name, sido, county, town, days, x, z, stalls, known: !!known, closed, pitches: null, lorries: null, today: '', traders: [], stamp: '', states: [] };
 }
 
 /** index: the parsed file, ground(): resolves to the parsed list of pitches, asked for once when the first market comes near */
 export function createMarkets(index, ground, clock = () => performance.now()) {
   const list = index.markets.map(decode);
+  // Keep catalogue order and pitch row numbers intact. Narrow local searches
+  // to a strip of the country using a second array of references.
+  const westToEast = list.slice().sort((a, b) => a.x - b.x);
+  function startOfStrip(west) {
+    let lo = 0, hi = westToEast.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (westToEast[mid].x < west) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
   // The shared response contains packed numbers. Expand only nearby rows and let go of
   // the stalls, sellers and cached geometry descriptions when the player leaves.
   let nearby = [];
@@ -91,15 +104,24 @@ export function createMarkets(index, ground, clock = () => performance.now()) {
     }
     nearby = next;
     if (nearby.length) settle();
+    else cancel();
   }
 
   return {
     list,
-    away() { cancel(); focus([]); },
+    away() { focus([]); },
     near(x, z, r, date) {
-      const limit = (r + WIDE) ** 2;
-      const out = list.filter(m => (m.x - x) ** 2 + (m.z - z) ** 2 < limit &&
-        (date == null || isMarketDay(m.days, date)));
+      const span = Math.abs(r + WIDE);
+      const limit = span * span;
+      const out = [];
+      for (let i = startOfStrip(x - span); i < westToEast.length; i++) {
+        const m = westToEast[i];
+        if (m.x > x + span) break;
+        if ((m.x - x) ** 2 + (m.z - z) ** 2 < limit &&
+            (date == null || isMarketDay(m.days, date))) out.push(m);
+      }
+      // Scene assembly depends on catalogue order.
+      if (out.length > 1) out.sort((a, b) => a.no - b.no);
       focus(out);
       return out;
     },
@@ -122,9 +144,12 @@ export function createMarkets(index, ground, clock = () => performance.now()) {
     onDate(x, z, date, r) {
       let best = null;
       let least = r;
-      for (const m of list) {
+      for (let i = startOfStrip(x - r); i < westToEast.length; i++) {
+        const m = westToEast[i];
+        if (m.x > x + least) break;
+        if (!isMarketDay(m.days, date)) continue;
         const d = Math.hypot(m.x - x, m.z - z);
-        if (d < least && isMarketDay(m.days, date)) { least = d; best = m; }
+        if (d < least || (d === least && best && m.no < best.no)) { least = d; best = m; }
       }
       return best;
     },

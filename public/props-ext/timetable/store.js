@@ -3,21 +3,45 @@
 //   압축을 푼 크기로 타일 하나가 30 KB 안이라 휴대폰에서도 몇 개를 함께 둘 수 있다.
 export const TILE = 16000, REACH = 3500, KEEP = 6;
 
+const valid = (id, n) => Number.isInteger(id) && id >= 0 && id < n;
+
 /** 받은 타일을 쓰기 좋게: 길마다 점 배열 p, 거리 D, 전체 길이 L, 상자 x0~z1 */
-export function decodeTile(j) {
+export function decodeTile(j, index) {
   const ways = j.w.map(a => {
-    const n = a.length / 2, p = new Float32Array(a.length), D = new Float32Array(n);
+    // Coordinates and cumulative distances always leave the tile together.
+    const n = a.length / 2, buffer = new ArrayBuffer(3 * n * Float32Array.BYTES_PER_ELEMENT);
+    const p = new Float32Array(buffer, 0, a.length), D = new Float32Array(buffer, p.byteLength, n);
     p[0] = a[0]; p[1] = a[1]; let x0 = a[0], x1 = x0, z0 = a[1], z1 = z0;
-    for (let i = 1; i < n; i++) { p[2 * i] = p[2 * i - 2] + a[2 * i]; p[2 * i + 1] = p[2 * i - 1] + a[2 * i + 1]; D[i] = D[i - 1] + Math.hypot(a[2 * i], a[2 * i + 1]); x0 = Math.min(x0, p[2 * i]); x1 = Math.max(x1, p[2 * i]); z0 = Math.min(z0, p[2 * i + 1]); z1 = Math.max(z1, p[2 * i + 1]); }
+    for (let i = 1; i < n; i++) {
+      const k = 2 * i, dx = a[k], dz = a[k + 1];
+      p[k] = p[k - 2] + dx;
+      p[k + 1] = p[k - 1] + dz;
+      D[i] = D[i - 1] + Math.sqrt(dx * dx + dz * dz);
+      x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]);
+      z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]);
+    }
     return { p, D, L: D[n - 1], x0, x1, z0, z1 };
   });
   // Drop the four route fields after decoding them. Each
   // call is a triple [station, arrival minute, dwell minutes]. Only the
   // selected train and displayed departures need expanded stop objects.
   const empty = [];
-  const passes = j.p.map(a => ({
-    way: a[0] >> 1, back: a[0] & 1, train: a[1], t0: a[2], t1: a[3], calls: a.length === 4 ? empty : a.slice(4)
-  }));
+  // A tile can come from a different release than its station and train
+  // index. Reject the whole tile before a bad reference reaches dispatch.
+  if (!Array.isArray(j.p)) throw new TypeError('Invalid train passages');
+  const passes = new Array(j.p.length);
+  const trainCount = index?.trains.length ?? Infinity, stationCount = index?.stations.length ?? Infinity;
+  for (let k = 0; k < passes.length; k++) {
+    const a = j.p[k];
+    if (!Array.isArray(a) || a.length < 4 || (a.length - 4) % 3 || !valid(a[0], 2 * ways.length) ||
+        !valid(a[1], trainCount)) throw new RangeError('Invalid train passage');
+    for (let i = 4; i < a.length; i += 3) {
+      if (!valid(a[i], stationCount)) throw new RangeError('Invalid train stop');
+    }
+    // Most stopping passes have exactly one call.
+    const calls = a.length === 4 ? empty : a.length === 7 ? [a[4], a[5], a[6]] : a.slice(4);
+    passes[k] = { way: a[0] >> 1, back: a[0] & 1, train: a[1], t0: a[2], t1: a[3], calls };
+  }
   return { ways, passes, gap: !!j.g };
 }
 /** (x, z)에서 REACH 안에 걸친 타일 이름 */
@@ -66,7 +90,13 @@ export function createStore(base = document.baseURI, ask = getJson) {
         gaps = new Set(data.gaps);
         index = data;
       } else {
-        tiles.set(key, { key, ...decodeTile(data) });
+        try {
+          tiles.set(key, { key, ...decodeTile(data, index) });
+        } catch {
+          failed();
+          if (!last) globalThis.dispatchEvent?.(new Event('koop:skew'));
+          return;
+        }
       }
       clearTimeout(job.timer);
       retries.delete(key);
@@ -77,6 +107,12 @@ export function createStore(base = document.baseURI, ask = getJson) {
 
   return {
     get index() { return index; }, tiles,
+    // With no tracks, near() will no longer run to retire old requests.
+    // Keep completed tiles under KEEP for quick trips back.
+    leave() {
+      if (pending.size) for (const [key, job] of pending) cancel(key, job);
+      if (retries.size) retries.clear();
+    },
     /** 가까운 타일을 모두 받기 전에는 null. 노선이 없는 곳은 빈 배열. */
     near(x, z) {
       if (!index) { start('index'); return null; }

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { xz } from '../scripts/lib/korea-cells.mjs';
 import { culture } from '../scripts/regional-services/culture.mjs';
 import { leisure, leisurePlaces } from '../scripts/regional-services/leisure.mjs';
 import { loadAreas } from '../scripts/regional-services/areas.mjs';
 import { lookup } from '../public/app-ext/regional/lookup.js';
-import { MAX_PAGES, PAGE_BYTES } from '../public/app-ext/regional/indexing.js';
+import { initialKey, MAX_PAGES, PAGE_BYTES } from '../public/app-ext/regional/indexing.js';
 import { romanizeKo } from '../src/road-name-roman.js';
 
 const json = path => JSON.parse(readFileSync(new URL('../' + path, import.meta.url)));
@@ -17,6 +18,33 @@ const areas = loadAreas();
 for await (const { kind, name, x, z } of culture()) {
   if (kind === 'park' || kind === 'museum') groups.get(kind).push([name, Math.round(x), Math.round(z), kind]);
 }
+
+const replacements = [
+  [['익산보석박물관', 56207, 218949, 'museum'], ['익산 보석박물관', 10990, 174845, 'museum']],
+  [['고창고인돌박물관', -31995, 235762, 'museum'], ['고창고인돌박물관', -28722, 235747, 'museum']],
+  [['감귤박물관', -35290, 478080, 'museum'], ['감귤박물관', -32698, 476520, 'museum']],
+];
+
+test('corrected museums retain category listings without duplicate shared destinations', async () => {
+  const live = pins('museum');
+  for (const [old, next] of replacements) {
+    const same = pin => row => pin.every((field, i) => field === row[i]);
+    assert(groups.get('museum').some(same(old)));
+    assert(!live.some(same(old)));
+    assert.equal(live.filter(same(next)).length, 1);
+  }
+  const [query, x, z] = replacements[2][1];
+  const initials = json('public/app-ext/regional-initials.json');
+  for (const opts of [{ query }, { query: romanizeKo(query) }, { query, initials: initialKey(query) },
+    { query, kind: 'museum' }, { query, kind: 'attraction' },
+    { query, facility: { kind: 'attraction', suffix: '박물관' } }]) {
+    const index = opts.initials ? initials : catalog;
+    const { rows } = await lookup(index, { ...opts, signal: new AbortController().signal, pos: { x, z }, romanize: romanizeKo }, page);
+    const hits = rows.filter(row => row[0] === query && row[1] === x && row[2] === z);
+    assert.deepEqual(hits.map(row => row[3]), [opts.kind || opts.facility?.kind || 'museum']);
+  }
+});
+
 
 test('public snapshot stores only the projected site data and explicit provenance', () => {
   const data = json('data/places/portal-leisure.json');
@@ -39,7 +67,16 @@ test('existing public pins and gate exclusions survive the reviewed venue layer'
     const ids = new Set(list.map(row => row[4]).filter(Boolean));
     assert.ok(ids.size >= (kind === 'park' ? 230 : 200));
     for (const row of list) projected.set(key(row), row[4]);
-    for (const pin of groups.get(kind)) assert.ok(projected.delete(key(pin)), pin[0]);
+    for (const pin of groups.get(kind)) {
+      const correction = replacements.find(([old]) => key(old) === key(pin));
+      if (correction) {
+        assert(!projected.has(key(pin)));
+        const corrected = key(correction[1]);
+        // The existing Iksan entry is consumed independently below.
+        if (correction[0][0] === '익산보석박물관') assert(projected.has(corrected));
+        else assert(projected.delete(corrected));
+      } else assert.ok(projected.delete(key(pin)), pin[0]);
+    }
     t.diagnostic(kind + ' ' + list.length + ' pins across ' + ids.size + ' districts');
   }
   for (const { kind, name, x, z, district } of json('data/places/festival-venues-reviewed.json')) {
@@ -48,12 +85,23 @@ test('existing public pins and gate exclusions survive the reviewed venue layer'
     assert.equal(catalog.areas[projected.get(id)], district, name);
     assert.ok(projected.delete(id), name);
   }
+  // The archive still contains the nine reviewed district conflicts.
+  // Match the complete projected pin and consume each hold exactly once.
+  const held = new Set(json('scripts/regional-services/park-review.json')
+    .map(([,, name, lat, lon]) => key([name, ...xz(lon, lat).map(Math.round), 'park'])));
+  assert.equal(held.size, 9);
   const added = projected.size;
   for await (const { kind, name, x, z } of leisure(groups, areas)) {
     const id = key([name, Math.round(x), Math.round(z), kind]);
+    if (held.delete(id)) {
+      assert.equal(projected.has(id), false, name);
+      continue;
+    }
     assert.ok(projected.get(id), name);
+    assert.equal(projected.get(id), areas.at(Math.round(x), Math.round(z)), name);
     projected.delete(id);
   }
+  assert.equal(held.size, 0);
   assert.equal(projected.size, 0);
   assert.ok(added >= 15000);
 });

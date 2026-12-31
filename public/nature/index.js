@@ -71,6 +71,19 @@ export function strip(P, hw, rail, skew = 0) {
   }
   return out;
 }
+export function siteReady(st, s) {
+  const { x, z } = s, radius = Math.max(0, s.r || 0);
+  // Small visual spans need both banks. They can be in the terrain
+  // cache long before the streets and walkable surfaces arrive.
+  if (s.terrainOnly) return st.groundReady(x - radius, z - radius) && st.groundReady(x + radius, z - radius)
+    && st.groundReady(x - radius, z + radius) && st.groundReady(x + radius, z + radius);
+  const r = radius + 20, f = Math.floor;
+  for (let tx = f((x - r) / 500); tx <= f((x + r) / 500); tx++)
+    for (let tz = f((z - r) / 500); tz <= f((z + r) / 500); tz++)
+      if (st.roadsOfChunk(tx, tz, true) === null) return false;
+  return st.collider.warmAt?.(x, z, 3) !== false;
+}
+
 // The player must stay near a ready site for three successive scans.
 // Keep only observations from this scan and the preceding one. Crossing
 // many villages in flight must not accumulate keys for every place passed.
@@ -353,7 +366,7 @@ export function createNature({ THREE, atlas, line, hanDecks }, scene) {
     const ms = performance.now() - t0; if (ms > stats.maxMs) { stats.maxMs = ms; stats.slowest = j.k; } // the longest slice and whose it was
     if (jobs.length) raf = requestAnimationFrame(pump);
   };
-  const ready = s => { const st = G().streamer, f = Math.floor, r = Math.max(0, s.r || 0) + 20; for (let tx = f((s.x - r) / 500); tx <= f((s.x + r) / 500); tx++) for (let tz = f((s.z - r) / 500); tz <= f((s.z + r) / 500); tz++) if (st.roadsOfChunk(tx, tz, true) === null) return false; return st.collider.warmAt?.(s.x, s.z, 3) !== false; };
+  const ready = s => siteReady(G().streamer, s);
   const tick = setInterval(() => {
     const g = G(), P = g?.st?.pos; if (dead || !P || !g.streamer?.collider?.kindAt || !g.streamer.roadsOfChunk || !g.manifest?.origin) return;
     sea.tick(P.x, P.z);

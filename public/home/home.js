@@ -1,4 +1,5 @@
 import { loadRoom } from '../ui/room-transition.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { logSpend } from '../lib/spend-log.js';
 import { friends, homeId, homeOf, homeSpot, open as openPlace } from '../online/place.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
@@ -1251,7 +1252,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const pl = V ? { type: V.type, fl: V.storey, floors: V.storey, cx: spot.x, cz: spot.z, fy: G.heightAt(spot.x, spot.z) + (V.storey - 1) * FLOOR_H + (V.storey > 1 ? .1 : .35), out: { x: st.pos.x, z: st.pos.z } } : placeHome(h); if (opts.type) pl.type = opts.type;
     const look = V || { items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 };
     const dress = fabrics(pl.type);
-    // The family is welcome but not needed. From here to the end nothing waits, so the room is either open or not there.
+    // The family is welcome but not needed. The last wait is for the shaders below: after it the room is either open or not there.
     await Promise.all([new Promise(r => setTimeout(r, 480)), Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
     if (opts.live && !opts.live()) return false;
     const built = build({ type: pl.type, items: look.items, wall: LU.walls[look.wall] ? look.wall : 0, floor: LU.floors[look.floor] ? look.floor : 0 });
@@ -1264,6 +1265,15 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.5, far: 60 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     sun.target.position.copy(O); scene.add(sun, sun.target);
     const hemi = new THREE.HemisphereLight('#f1f5fb', '#e4ddd4', 0); scene.add(hemi);
+    // The street is still drawn behind the loading screen. First the shaders of the light bake in envMap(), then those of the room it lights.
+    // An empty bake of the same size stands in for the real one, which changes nothing but the numbers.
+    const pm = new THREE.PMREMGenerator(R), stand = await (async () => {
+      const quit = () => !!opts.live && !opts.live(), person = G.scene.children.find(o => o.name === 'player');
+      await roomShaders(R, scene, G.camera, { T: THREE, into: 'srgb-linear', people: false, quit });
+      const empty = R.isWebGLRenderer ? pm.fromScene(new THREE.Scene(), 0, .1, 40, { size: 128 }) : null; scene.environment = empty?.texture || null;
+      await roomShaders(R, scene, G.camera, { guests: [person], quit }); scene.environment = null; return empty;
+    })().catch(e => { console.warn('[home] shaders', e); }); pm.dispose(); stand?.dispose();
+    if (opts.live && !opts.live() || cur || st.mode !== 'walk') { scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); }); sun.shadow.map?.dispose(); return false; }
     const tvS = screenTex('tv'), pcS = screenTex('pc'); scr.tv = tvS; scr.pc = pcS;
     const scrM = built.group.getObjectByName('home-screen'), monM = built.group.getObjectByName('home-monitor');
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };

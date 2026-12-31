@@ -7,7 +7,7 @@
 // renderers. While this runs, its meshes are only kept off the picture through their layers.
 // Amounts, sizes and fall speeds are tuned by eye (estimated).
 import { CanvasTexture, DataTexture, DirectionalLight, DoubleSide, FloatType, InstancedBufferGeometry, Layers, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NearestFilter, PlaneGeometry, RedFormat, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Discard, Fn, If, Loop, abs, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, mrt, normalize, output, pow, renderGroup, select, sin, smoothstep, sqrt, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4, vertexStage } from 'three/tsl';
+import { Discard, Fn, If, Loop, abs, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, cos, cross, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, mrt, normalize, output, pow, renderGroup, select, sin, smoothstep, sqrt, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4, vertexStage } from 'three/tsl';
 import { SunCascades } from '../light/sun-cascades.js';
 
 export const LAMPS = 8, TREES = 24, CARS = 8;
@@ -232,6 +232,7 @@ export function createWeather(renderer) {
 
   function fallMesh(kind, place, speed, count) {
     const shown = varying(float(0), 'wxAlpha'), light = varying(vec3(0), 'wxLight'), shape = varying(vec3(0), 'wxShape'), sheet = varying(vec3(0), 'wxSheet'), rain = kind === 'rain', m = unlit('weather.' + kind, sheet.x.oneMinus());
+    const tile = rain ? found.rain.material.uniforms.uSheet.value : null;
     m.vertexNode = Fn(() => {
       const A = place.element(instanceIndex).toVar(), B = speed.element(instanceIndex).toVar(), box = boxOf(instanceIndex).toVar(), seed = B.w, rnd = fract(seed.mul(57.31)).toVar();
       const p = A.xyz.sub(U.eye.draw).toVar(), v = B.xyz.sub(U.view).toVar(), pace = max(length(v), .001).toVar(), q = uv();
@@ -245,9 +246,13 @@ export function createWeather(renderer) {
         const w = max(real.add(max(0, float(1.2).sub(z)).mul(.0011)), U.pixel.mul(z).mul(.62)).toVar();
         const drawn = mix(w, sheetWide, card);
         at.assign(a.sub(t.mul(q.y)).add(across.div(max(al, 1e-4)).mul(drawn).mul(corner)));
-        alpha.assign(smoothstep(.35, .8, z).mul(mix(.3, .7, rnd)).mul(pow(min(1, real.div(w)), .5)).div(sqrt(max(1, pace.mul(1 / 60 / .16)))));
-        alpha.assign(mix(alpha, open.mul(smoothstep(.25, .6, al.div(max(length(t).mul(length(mid)), 1e-4)))).mul(.27), card));
-        shape.assign(vec3(0)); sheet.assign(vec3(card, floor(sheetWide.mul(2).div(U.pixel.mul(z).mul(2.4))).clamp(3, 40), seed.mul(91.7).add(rnd.mul(13))));
+        const streak = pace.mul(1 / 60);
+        alpha.assign(smoothstep(.35, .8, z).mul(mix(.3, .7, rnd)).mul(pow(min(1, real.div(w)), .5)));
+        alpha.assign(mix(alpha, open.mul(smoothstep(.25, .6, al.div(max(length(t).mul(length(mid)), 1e-4)))).mul(.48), card).div(sqrt(max(1, streak.div(.16)))));
+        // Same metres per repeat and exposure as the shared rain texture in precip.js.
+        const acrossUV = corner.mul(sheetWide).mul(.21).add(seed);
+        const downUV = q.y.sub(.5).mul(length(t)).mul(.040).div(streak.clamp(.085, .54)).add(rnd);
+        shape.assign(vec3(0)); sheet.assign(vec3(card, acrossUV, downUV));
       } else {
         If(card.greaterThan(.5), () => { t.assign(t.mul(.001)); mid.assign(a); });
         const real = mix(.0028, .0115, rnd.mul(rnd).mul(rnd)).mul(seed.mul(.2).add(1)), blur = max(0, float(1.7).sub(z)).mul(.0042), sheetWide = box.y.mul(mix(.07, .12, rnd)), w = mix(max(real.add(blur), U.pixel.mul(z).mul(.72)), sheetWide, card).toVar();
@@ -257,14 +262,18 @@ export function createWeather(renderer) {
         at.assign(mid.add(cross(along, view).mul(w).mul(corner)).add(along.mul(w).mul(y)));
         // A flake that has landed sinks into the white.
         alpha.assign(smoothstep(.25, .6, z).mul(pow(min(1, real.div(w)), .9)).mul(1.25).div(h.mul(.55).add(1)).min(.95).mul(select(A.w.lessThan(0), A.w.negate(), float(1))));
-        alpha.assign(mix(alpha, open.mul(.58), card));
-        sheet.assign(vec3(card, floor(sheetWide.mul(2).div(U.pixel.mul(z).mul(2.8))).clamp(3, 34), seed.mul(91.7).add(rnd.mul(13))));
+        // Same metre spacing as the WebGL snow sheets. Fade subpixel flakes
+        // without changing the coordinates of any surviving flake.
+        const fine = float(1).sub(smoothstep(.041, .108, U.pixel.mul(z)));
+        alpha.assign(mix(alpha, open.mul(.58).mul(fine), card));
+        sheet.assign(vec3(card, sheetWide.mul(8), seed.mul(91.7).add(rnd.mul(13))));
         shape.assign(vec3(h, mix(.75, .1, max(smoothstep(0, .004, blur), smoothstep(.4, 2.5, h))), seed.mul(91.7)));
       }
       alpha.mulAssign(side.mul(look.amount[kind]));
       shown.assign(alpha);
       const shade = float(1).sub(U.under.mul(smoothstep(.05, .5, p.y.div(max(far, .1)))).mul(rain ? 0 : 1));
-      light.assign(look.air.mul(look.bright).mul(shade).add(lampLight(p).mul(look.white)));
+      const pos = rain ? mix(p, cameraWorldMatrix.mul(vec4(at, 0)).xyz, card) : p;
+      light.assign(look.air.mul(look.bright).mul(shade).add(lampLight(pos).mul(look.white).mul(rain ? mix(1, .58, card) : 1)));
       const live = rain ? A.w.greaterThanEqual(0).and(A.w.lessThan(1.5)) : A.w.lessThan(1.5);
       return select(live.and(max(a.z, a.z.sub(t.z)).lessThan(-.2)).and(alpha.greaterThan(.004)), cameraProjectionMatrix.mul(vec4(at, 1)), gone);
     })();
@@ -273,20 +282,17 @@ export function createWeather(renderer) {
       const a = float(0).toVar();
       if (rain) {
         a.assign(float(1).sub(x.mul(x)).mul(smoothstep(0, .22, q.y)).mul(float(1).sub(smoothstep(.55, 1, q.y))));
-        If(sheet.x.greaterThan(.5), () => {
-          // Every column has streaks of its own place, length and strength.
-          const f = q.x.mul(sheet.y).toVar(), id = floor(f).toVar(), h = random(id.mul(7.13).add(sheet.z)).toVar(), g = random(id.mul(3.71).add(sheet.z.mul(1.7))).toVar();
-          const down = q.y.mul(floor(g.mul(4)).add(3)).add(h).toVar(), s = fract(down), line = max(0, float(1).sub(abs(fract(f).sub(.5).sub(h.sub(.5).mul(.3))).mul(2.6)));
-          const on = smoothstep(0, .08, s).mul(float(1).sub(smoothstep(.3, .5, s))).mul(step(.42, random(id.add(floor(down).mul(17.3)).add(sheet.z))));
-          const rim = float(1).sub(x.mul(x)).mul(smoothstep(0, .25, q.y)).mul(float(1).sub(smoothstep(.75, 1, q.y)));
-          a.assign(rim.mul(line.mul(on).mul(g.add(.5)).add(.13)));
-        });
+        // Reuse the game's mipmapped sheet. Sample before selection so
+        // implicit texture gradients are valid across the whole fragment quad.
+        const rainMask = texture(tile, sheet.yz).g;
+        const rim = float(1).sub(x.mul(x)).mul(smoothstep(0, .25, q.y)).mul(float(1).sub(smoothstep(.75, 1, q.y)));
+        a.assign(mix(a, rim.mul(rainMask), sheet.x));
       } else {
         const yy = q.y.mul(2).sub(1).mul(shape.x.add(1)), y = max(abs(yy).sub(shape.x), 0).mul(yy.sign()).toVar();
         const d = length(vec2(x, y)).add(shape.y.mul(.266).mul(sin(x.mul(4.6).add(shape.z))).mul(sin(y.mul(5.3).add(shape.z.mul(2.3)))));
         a.assign(float(1).sub(smoothstep(shape.y.mul(.6), 1, d)));
         If(sheet.x.greaterThan(.5), () => {
-          const sum = float(.06).toVar(), v = q.y.mul(2).sub(1);
+          const sum = float(0).toVar(), v = q.y.mul(2).sub(1);
           // Two tilted grids of flakes in different sizes, so no rows can be seen.
           for (const o of [0, 1]) {
             const g = vec2(x.mul(.8).add(v.mul(.6 - o)), v.mul(.8).sub(x.mul(.6 - o))).mul(sheet.y).mul(o ? .29 : .5).add(40).add(sheet.z).toVar(), id = floor(g).toVar();

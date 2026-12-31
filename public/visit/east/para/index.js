@@ -6,6 +6,7 @@ import * as R from './plan.js';
 import { board, sock, cross, wing, pilot } from './build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
+import { visitor } from '../../../lib/visitor.js';
 import { sound } from '../sound.js';
 
 const BOARD = 0, SOCK = 1, SOCK2 = 2, CROSS = 3, WING = 4, PILOT = 5, COUNT = 6, SEAT = 1.15;
@@ -40,7 +41,7 @@ export async function create(K, id = R.HOME) {
           const s2 = spot.sock2; s2.y = high(s2.x, s2.z) - y0; S.R.put(SOCK2, s2.x - at[0], s2.y, s2.z - at[1], atan2(wind.x, wind.z));
         }
       }
-      if (flight) show(dt); S.R.flush?.();
+      if (flight) show(dt);
     },
     offers(S, offer) {
       if (flight) return; const b = spot.board, g = spot.go; if (!b) return;
@@ -80,18 +81,26 @@ export async function create(K, id = R.HOME) {
     });
   }
 
-  /** something else moved the player (a jump on the map, a taxi, a quest): the flight lets go instead of pulling them back */
-  const jumped = (o, f) => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60 || !f; };
   function takeOff() {
-    if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(); const st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
+    if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about();
+    if (!S.on || !K.onFoot() || flight || hypot(S.P.x - spot.go.x, S.P.z - spot.go.z) >= 8) return;
+    const current = visitor(K), st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
     const gear = { is: 'wing', lean: 0 }, r = startRide(S, {
       sit: .4, doing: 'hands_lap', arg, gear, free: Infinity,
       place(dt, o) {
-        if (jumped(o, flight === f)) return false;
-        f.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0);
-        if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
+        if (flight !== f || !current()) return false;
+        const steer = (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0);
+        const pedal = down(GO) ? 1 : down(STOP) ? -1 : 0;
+        // Flight physics accepts 50 ms at a time. Check the terrain and obstacles
+        // on each substep, and bound the work after a long pause.
+        for (let remaining = min(dt, .1); remaining > 0 && !f.landed; remaining -= .05) {
+          f.step(min(remaining, .05), steer, pedal);
+          if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
+        }
         o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw; gear.lean = f.bank;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = f.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
+        // startRide releases the seat before moving the player on the final step.
+        if (f.landed) st.pos.set(o.x, o.y, o.z);
         return !f.landed;
       },
       leave() { if (flight === f) { flight = null; S.R?.hide(WING, 2); gauge?.remove(); gauge = null; told(f); } },

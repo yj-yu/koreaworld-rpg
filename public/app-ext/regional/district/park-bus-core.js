@@ -66,14 +66,44 @@ export function parkTrips(state,id) {
   return found;
 }
 
+// Keep the original leg by reference across temporary empty filters and
+// return trips with a different route number. Explicit navigation resets it.
+function refilter(state,next) {
+  const prior = state.preferred ?? parkTrips(state,state.park)[state.trip];
+  if (!prior) return next;
+  next.preferred = prior;
+  const {lines} = state.pack;
+  const choices = parkTrips(next,next.park);
+  let sameHub = -1;
+  for (let i=0;i<choices.length;i++) {
+    const row = choices[i];
+    if (row[0]!==prior[0]) continue;
+    if (sameHub<0) sameHub = i;
+    if (lines[row[2]][0]===lines[prior[2]][0]) {
+      next.trip = i;
+      return next;
+    }
+  }
+  if (sameHub>=0) next.trip = sameHub;
+  return next;
+}
+
 export function change(state,action) {
   const next = {...state};
-  if (action==='list') next.park = null;
+  next.preferred = undefined;
+  if (action==='list') {
+    if (state.park===null) bad();
+    const index = parkList(state).findIndex(p=>p.id===state.park);
+    next.page = index<0 ? 0 : Math.floor(index/PAGE);
+    next.park = null;
+  }
   else if (action==='out' || action==='back' || action==='strict' || /^day[124]$/.test(action)) {
     if (action==='strict') next.strict = !next.strict;
     else if (action.startsWith('day')) next.day = Number(action[3]);
     else next.back = Number(action==='back');
     next.page = 0;
+    next.trip = 0;
+    if (state.park!==null) return refilter(state,next);
   } else if (action==='prev' || action==='next') {
     if (state.park!==null) bad();
     next.page += action==='next' ? 1 : -1;

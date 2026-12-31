@@ -157,20 +157,22 @@ function join(scene, one) {
   return () => { h.all.delete(one); if (!h.all.size) h.done(); };
 }
 
-// mesh: an InstancedMesh, a mesh of instanced geometry or a plain indexed mesh. It must not turn or scale, only move.
-//   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: the parts are the triangles of its index
-// Call changed() whenever the parts change.
-export function cullToView(scene, mesh, { count, boxOf, plain }) {
+// mesh: an InstancedMesh, a mesh of instanced geometry or a plain triangle mesh. It must not turn or scale, only move.
+//   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: parts are triangles. For non-indexed triangles pass makeIndex(vertexCount).
+// Call changed() whenever static parts change. For moving, supply a
+// fixed-capacity rigid InstancedMesh with its geometry sphere computed.
+export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, few = FEW, recheck = LOOK, moving = false }) {
   const g = mesh.geometry, P = new Float64Array(16), seen = new Float64Array(25), now = new Float64Array(25);
   // where the renderer finds the numbers of an instance
-  const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']] : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
+  const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']].filter(([o, key]) => o[key]) : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
   if (g.isInstancedBufferGeometry) g._maxInstanceCount = Infinity; // three would take the length of the first buffer it meets, which may be the copy
   let cells = null, on, had, packs = null, room = 0, packed = NONE, ready = false, age = 0, kept = null;
   const sign = (camera, to) => { to.set(camera.matrixWorldInverse.elements); const e = camera.projectionMatrix.elements; to[16] = e[0]; to[17] = e[5]; to[18] = e[8]; to[19] = e[9]; to[20] = e[15]; to.set(mesh.matrixWorld.elements.slice(12, 15), 21); return to; };
   function grow(n) {
-    room = Math.ceil(n * 1.25 / 256) * 256;
+    room = moving ? mesh.instanceMatrix.count : Math.ceil(n * 1.25 / 256) * 256;
     packs = slots.map(([from, name], i) => {
-      const a = from[name], k = plain ? 3 : a.itemSize, b = new a.constructor(new a.array.constructor(room * k), plain ? 1 : k);
+      const a = from[name], k = plain ? 3 : a.itemSize;
+      const b = makeIndex ? makeIndex(room * 3) : new a.constructor(new a.array.constructor(room * k), plain ? 1 : k);
       b.usage = 35048; b.keepsArray = true; b.sent = -1;
       // An instance buffer goes to the card with its geometry, under a name no shader asks for. Three sends an index by itself.
       if (!plain) { b.onUpload(() => { b.sent = b.version; }); g.setAttribute('_cull' + i, b); }
@@ -182,29 +184,82 @@ export function cullToView(scene, mesh, { count, boxOf, plain }) {
     const n = inView(cells, P, on, EDGE, TURN, e[12] - m[12], e[13] - m[13], e[14] - m[14]);
     [on, had] = [had, on]; age = 0;
     if (n > cells.n * MOST) return packed = WHOLE; // nearly all of it: the whole mesh does
+    // A fixed view at a campus boundary can repeatedly ask to trim the
+    // same margin. Reuse the copy only when every selected cell matches.
+    if (plain && n === packed) {
+      let i = 0;
+      while (i < on.length && on[i] === had[i]) i++;
+      if (i === on.length) return;
+    }
+    copy(n);
+  }
+  function copy(n) {
     if (n > room) grow(n);
     if (n) slots.forEach(([from, name], i) => {
       const b = packs[i], k = plain ? 3 : b.itemSize;
-      pick(from[name].array, b.array, k, cells.of, had);
+      if (makeIndex) {
+        // Non-indexed geometry: generate the visible indices in source order
+        // without retaining a second index for the whole campus.
+        const dst = b.array, of = cells.of;
+        for (let j = 0, w = 0; j < of.length; j++) if (had[of[j]]) {
+          dst[w++] = 3 * j; dst[w++] = 3 * j + 1; dst[w++] = 3 * j + 2;
+        }
+      } else pick(from[name].array, b.array, k, cells.of, had);
       b.clearUpdateRanges(); b.addUpdateRange(0, n * k); b.needsUpdate = true;
     });
     live.packs++;
     return packed = n;
   }
+  // Small fleets move every frame. One conservative sphere per rigid
+  // instance, without allocating a new spatial index or changing the
+  // source order. The radius includes the offset of the model centre.
+  function fleet(camera) {
+    const n = mesh.count;
+    if (!n) return;
+    if (!cells) {
+      const cap = mesh.instanceMatrix.count;
+      cells = { of: Uint32Array.from({ length: cap }, (_, i) => i) };
+      had = new Uint8Array(cap);
+    }
+    sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, mesh.matrixWorld.elements, P);
+    const A = mesh.instanceMatrix.array, sphere = g.boundingSphere, r = sphere.radius + sphere.center.length() + .1;
+    let seenCount = 0;
+    had.fill(0);
+    next: for (let i = 0; i < n; i++) {
+      const o = i * 16, x = A[o + 12], y = A[o + 13], z = A[o + 14];
+      for (let j = 0; j < 16; j += 4) if (P[j] * x + P[j + 1] * y + P[j + 2] * z + P[j + 3] < -r) continue next;
+      had[i] = 1;
+      seenCount++;
+    }
+    if (seenCount > n * MOST) return;
+    copy(seenCount);
+    sign(camera, seen); ready = true;
+  }
+  // The previous packed copy already covers the tight frustum. Retain the
+  // tight count too so a stationary camera still trims an oversized copy.
+  const previous = new Float64Array(16);
+  let tight;
   function look(camera) {
     ready = false;
     if (!live.enabled || !mesh.visible || !mesh.parent) return;
+    if (moving) return fleet(camera);
     if (!cells) {
       const n = count();
-      if (n < FEW) return;
+      if (n < few) return;
       cells = toCells(n, boxOf); on = new Uint8Array(cells.size.length); had = new Uint8Array(cells.size.length); packed = NONE;
     }
     sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, mesh.matrixWorld.elements, P);
     let miss = packed === NONE;
-    const n = inView(cells, P, on, .05);
-    if (packed >= 0) for (let c = 0; c < on.length; c++) if (on[c] > had[c]) { miss = true; break; }
+    let i = 0;
+    if (!miss) while (i < 16 && P[i] === previous[i]) i++;
+    if (i !== 16) {
+      previous.set(P);
+      tight = inView(cells, P, on, .05);
+      if (packed >= 0) for (let c = 0; c < on.length; c++) if (on[c] > had[c]) { miss = true; break; }
+    }
+    const n = tight;
     // The whole mesh drawn, or a copy that has grown too large for the view (after a turn, or zoomed in): look again now and then.
-    if (age >= LOOK && (packed === WHOLE ? n < cells.n * .6 : n < packed * .5)) { age = 0; miss = true; }
+    if (age >= recheck && (packed === WHOLE ? n < cells.n * .6 : n < packed * .5)) { age = 0; miss = true; }
     age++;
     if (miss) pack(camera);
     if (packed >= 0) { sign(camera, seen); ready = true; }
@@ -229,4 +284,13 @@ export function cullToView(scene, mesh, { count, boxOf, plain }) {
   };
   const leave = join(scene, look);
   return { changed() { cells = null; ready = false; }, dispose: leave, get cells() { return cells; }, get packed() { return ready ? packed : 0; } };
+}
+
+// Unit boxes with a separate instance colour and any rotation or scale.
+export function cullBoxes(scene, mesh) {
+  // half the size of a turned box along the axes of the world: half of the sum of its edges there
+  return cullToView(scene, mesh, { count: () => mesh.count, boxOf(i, b) {
+    const A = mesh.instanceMatrix.array, o = i * 16;
+    for (let q = 0; q < 3; q++) { const h = (Math.abs(A[o + q]) + Math.abs(A[o + 4 + q]) + Math.abs(A[o + 8 + q])) / 2; b[q] = A[o + 12 + q] - h; b[q + 3] = A[o + 12 + q] + h; }
+  } });
 }

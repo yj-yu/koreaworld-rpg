@@ -69,4 +69,17 @@ const invalidStops=await request(false,'bad.json',[null,null,'road.bin']);
 assert.equal(invalidStops.data.partial,true);
 assert.deepEqual(invalidStops.data.labels,[]);
 assert.deepEqual(invalidStops.transfer,[invalidStops.data.image]);
+// Missing layers with open error bodies must not outlive a partial tile.
+let discarded=0;
+const normalFetch=globalThis.fetch;
+globalThis.fetch=async (url,options)=>{
+  if(url!=='busy') return normalFetch(url,options);
+  return new Response(new ReadableStream({cancel(){discarded++;}}),{status:503});
+};
+const busy=await request(false,path,['busy','busy','road.bin']);
+assert.equal(busy.data.partial,true);
+assert.deepEqual(busy.data.labels,overlay.data.labels);
+assert.deepEqual(busy.transfer,[busy.data.image]);
+assert.equal(discarded,2);
+globalThis.fetch=normalFetch;
 console.log('[PASS] Regional bus labels use identical local coordinates without a second bitmap');

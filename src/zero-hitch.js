@@ -44,6 +44,10 @@ export function registerCutaway(materials, opacity = .34) {
   for (const m of materials) if (m) cutaway.set(m, opacity);
 }
 
+// What a warm-up may order shaders for. A mesh without layers is never drawn: the pool of the streets keeps one for every road and shop front
+// as a place to look things up (streamer.js), and each would have ordered the variant for a single mesh, 25 s of building for nothing.
+const seenBy = o => ({ isObject3D: true, traverse: cb => o.traverse(c => { if (c.layers.mask) cb(c); }), traverseVisible: cb => o.traverseVisible(c => { if (c.layers.mask) cb(c); }) });
+
 export function createZeroHitch({ renderer, scene, camera }) {
   const cA = (o, alternate = false) => {
     try {
@@ -51,7 +55,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
       // Keep both shadow variants. Three's compileAsync polls immediately, while earlier
       // draws are still queued, and the next compile can change currentProgram.
       const programs = new Set();
-      for (const m of renderer.compile(o, camera, scene)) {
+      for (const m of renderer.compile(seenBy(o), camera, scene)) {
         const p = props.get(m).currentProgram;
         if (!p?.program || !p.isReady || checked.has(p)) continue;
         // Both variants were submitted. Under load let the unused lighting
@@ -82,11 +86,27 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 비동기 셰이더 컴파일: 새 셰이더 조합을 쓰는 물체가 장면에 붙으면 KHR_parallel_shader_compile로 백그라운드 컴파일이
   // 끝날 때까지 그리지 않는다(visible 게터로 가림, 그 사이 코드가 바꾼 visible 값은 그대로 기억). 첫 등장 때 수백 ms 멈춤 대신 잠깐 늦게 나타난다.
   // three makes a new table when a lost graphics context comes back, so never keep the old one.
-  const props = renderer?.properties && { get: m => renderer.properties.get(m) }, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet(), gates = new Set(), gated = new WeakSet();
+  const props = renderer?.properties && { get: m => renderer.properties.get(m) }, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet(), gates = new Map(), gated = new WeakSet();
   let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || (typeof location !== 'undefined' && /[?&]hz=1/.test(location.search))));
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
-  const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
+  const fresh = o => { let n = 0; o.traverse(c => { if (n || !c.layers.mask || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
   const pending = new Set(), needed = new Set(), checked = new WeakSet();
+  // Is a shader finished? The question goes to the GPU process and the page stands still until the answer is there: 0.3 ms, or 100 to 400 ms
+  // while the process translates another new shader. On a first visit every waiting object asked every 10 ms, 300 questions a second. So a
+  // "not yet" is believed for a while, longer each time (16 ms to a quarter of a second), and only NOT_YET of them are heard in 16 ms.
+  const NOT_YET = 2, unready = new WeakMap(); let heard = 0, heardAt = -Infinity;
+  // A shader counts as stuck when the driver has finished none at all for BUILDING. On a first visit the last of a long row came after more than
+  // two minutes, and giving it up for its age alone stopped the page for the 16 to 28 s it still needed.
+  let lastBuilt = 0; const stuck = since => performance.now() - Math.max(since, lastBuilt) > BUILDING;
+  const isBuilt = p => {
+    if (checked.has(p)) return true;
+    const t = performance.now(), last = unready.get(p);
+    if (t - heardAt >= 16) { heardAt = t; heard = 0; }
+    if (last && t - last.at < last.wait || heard >= NOT_YET) return false;
+    if (p.isReady()) { unready.delete(p); lastBuilt = t; return true; }
+    heard++; unready.set(p, { at: t, wait: last ? Math.min(250, last.wait * 1.6) : 16 });
+    return false;
+  };
   // A landmark may be waiting for the very program the next frame prepares.
   // Share that read, but let the timer keep working if rendering has stopped.
   const waiting = p => {
@@ -96,24 +116,32 @@ export function createZeroHitch({ renderer, scene, camera }) {
   };
   // Batches compiled outside renderFrame share the same first-use queue.
   // If the loop stops, waiting() falls back to polling on the caller's clock.
-  const programReady = p => !p?.program || !p.isReady || checked.has(p) || (!waiting(p) && p.isReady());
+  const programReady = p => !p?.program || !p.isReady || checked.has(p) || (!waiting(p) && isBuilt(p));
   let capturing = false;
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
     // Only what is shown: hidden templates, other levels and parts switched on later are built when first drawn (the skip below
     // covers that). Ordering everything built about a hundred programs that were never drawn in a 30 s walk (cloud, ?hz=1).
-    const ms = [...renderer.compile({ isObject3D: true, traverse: cb => o.traverseVisible(cb), traverseVisible() {} }, camera, scene)], t0 = performance.now();
-    let want = o.visible, live = 1, tid = 0;
+    // Ordered with the next look, not here: whoever adds a thing often finishes it right after (the colours of a set of vehicles, the shadow it
+    // takes), and the shader of the unfinished one was built, 17 s for the cars, and never used. Never asked in the same breath as ordered either.
+    let want = o.visible, live = 1, ms = null, t0 = 0;
     Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
-    const open = () => { if (!live) return; live = 0; clearTimeout(tid); gates.delete(open); gated.delete(o); delete o.visible; o.visible = want; };
-    gates.add(open); gated.add(o);
-    const poll = () => {
-      if (!live) return;
-      if (performance.now() - t0 > BUILDING) return open();
-      for (const m of ms) {
+    const open = () => { if (!live) return; live = 0; gates.delete(open); gated.delete(o); delete o.visible; o.visible = want; };
+    const look = () => {
+      if (!ms) {
+        if (startedMs > START) return;
+        t0 = performance.now(); ms = [];
+        if (!want || !inScene(o)) return open();
+        const parts = [], take = c => { if (c.layers.mask) parts.push(c); };
+        take(o); for (const c of o.children) c.traverseVisible(take);
+        try { ms = [...renderer.compile({ isObject3D: true, traverse: cb => parts.forEach(cb), traverseVisible() {} }, camera, scene)]; } catch (e) { open(); throw e; }
+        startedMs += performance.now() - t0;
+        if (ms.some(m => { const p = props.get(m).currentProgram; return p && !checked.has(p); })) return;
+      }
+      if (!stuck(t0)) for (const m of ms) {
         const p = props.get(m).currentProgram;
-        if (p && !checked.has(p) && !p.isReady()) { tid = setTimeout(poll, 10); return; }
+        if (p && !isBuilt(p)) return;
       }
       if (skipOk) for (const m of ms) {
         const p = props.get(m).currentProgram;
@@ -121,8 +149,17 @@ export function createZeroHitch({ renderer, scene, camera }) {
       }
       open();
     };
-    poll();
+    gates.set(open, look); gated.add(o);
+    gateTimer ||= setTimeout(lookAtGates, 0);
   };
+  // One look for all of them, before a frame or, when nothing is drawn, by the clock.
+  // New shaders are ordered for START ms in one look, the rest in the next.
+  const START = 3; let gateTimer = 0, gatesAt = -Infinity, startedMs = 0;
+  function lookAtGates() {
+    clearTimeout(gateTimer); gateTimer = 0; gatesAt = performance.now(); startedMs = 0;
+    for (const look of [...gates.values()]) try { look(); } catch (e) { asyncOk = false; console.warn('async compile off', e); }
+    if (gates.size) gateTimer = setTimeout(lookAtGates, 16);
+  }
   let patchedAdd = null;
   if (asyncOk) {
     patchedAdd = function (...a) { const r = add0.apply(this, a); try { if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o); } catch (e) { asyncOk = false; console.warn('async compile off', e); } return r; };
@@ -132,7 +169,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 본 화면(main.js 루프)에서 컴파일이 덜 끝난 셰이더를 쓰는 물체는 그 프레임만 건너뛴다. three는 첫 사용 때 링크가 끝날 때까지
   // 메인 스레드를 세우는데, 처음 온 사람은 첫 입장에서 이 대기가 합쳐 8초쯤이었다(M5 맥에서 잼).
   // 한 번만 그려 남기는 그림(아바타 사진, 하늘 반사, 임무 사진)은 frameOn이 꺼져 있어 예전처럼 끝까지 기다린다.
-  // 2분(BUILDING)이 지나도 안 끝난 셰이더와 예상 밖 오류는 원래 방식으로 돌아간다. ?hz=0 이면 쓰지 않는다.
+  // 2분(BUILDING) 동안 드라이버가 셰이더를 하나도 끝내지 못하거나 예상 밖 오류가 나면 원래 방식으로 돌아간다. ?hz=0 이면 쓰지 않는다.
   const gl = renderer?.getContext?.(), SKIP = { skip: 1 }, rbd0 = renderer?.renderBufferDirect;
   let skipOk = asyncOk && !!rbd0 && !(typeof location !== 'undefined' && /[?&]hz=0/.test(location.search)), frameOn = false, catching = false, patient = false, skips = 0, lastSkips = 0, frameN = 0, hooked = null;
   // 준비가 끝난 셰이더도 처음 쓸 때 유니폼 목록을 GPU 프로세스에 물어보느라 메인 스레드가 선다. 새 거리에서 수십 개가 한 프레임에 몰리지 않게
@@ -178,8 +215,8 @@ export function createZeroHitch({ renderer, scene, camera }) {
         if ((freshDraw && born === frameN) || (backlog && !covered && p.program && p.isReady && performance.now() - t0 < 4000)) {
           needed.add(p); throw SKIP;
         }
-        const t = performance.now(), ok = !p.isReady || p.isReady();
-        if (!ok && (patient || t - t0 < BUILDING) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) {
+        const ok = !p.isReady || isBuilt(p);
+        if (!ok && (patient || !stuck(t0)) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) {
           if (p.program) needed.add(p);
           throw SKIP;
         }
@@ -215,7 +252,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     let s = p && proofs.get(p);
     if (s?.ok) return rbd0.call(renderer, cam, sc, geo, mat, obj, grp);
     const full = [cam, sc, geo, mat, obj, grp], plain = [cam, sc, geo, mat.plain, obj, grp];
-    if (s?.ok === false || p && catching && p.isReady && !p.isReady()) return rbd0.apply(renderer, plain);
+    if (s?.ok === false || p && catching && p.isReady && !isBuilt(p)) return rbd0.apply(renderer, plain);
     if (s?.wait && gl.getQueryParameter(s.b, gl.QUERY_RESULT_AVAILABLE)) {
       s.wait = false;
       if (gl.getQueryParameter(s.b, gl.QUERY_RESULT)) s.ok = true;
@@ -225,6 +262,13 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!p || s?.wait || !obj.visible || obj.count === 0) { if (p) rbd0.apply(renderer, plain); return rbd0.apply(renderer, full); }
     if (!s) proofs.set(p, s = { a: gl.createQuery(), b: gl.createQuery(), bad: 0 });
     count(s.a, plain); count(s.b, full); s.wait = true;
+  };
+  // Nothing in the picture is waiting for a shader. What may be needed later (walls that turn clear, things that are hidden, landmarks nearby)
+  // is ordered only then: on a first visit these 46 shaders shared the few builders of the driver with the ground and the streets.
+  let waitedFrom = 0;
+  const spare = () => {
+    if (!gates.size && !lastSkips) { waitedFrom = 0; return true; }
+    return stuck(waitedFrom ||= performance.now());
   };
   // Compile one visible building variant at a time, with the same lights,
   // geometry and output target as the real draw. In the postprocessing path
@@ -241,7 +285,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
       queued = new WeakSet();
     }
     // Visible draws take priority. Leave two frames between background links.
-    if (cuts.length && !covered && !needed.size && frameN % 3 === 0) warmCut();
+    if (cuts.length && !covered && !needed.size && frameN % 3 === 0 && spare()) warmCut();
   }
   function rememberCut(o, m) {
     const p = props.get(m).currentProgram;
@@ -265,18 +309,24 @@ export function createZeroHitch({ renderer, scene, camera }) {
       m.needsUpdate = true;
     }
   }
+  // Check only static survey meshes and only for the current camera.
+  // The shadow pass may need the building even when it is behind us.
+  const surveyBounds = new THREE.Box3();
   const rbd = (cam, sc, geo, mat, obj, grp) => {
+    const box = obj.userData?.surveyBox;
+    if (box && cam === camera && sc === scene && !mat.displacementMap &&
+        !viewFrustum(cam).intersectsBox(surveyBounds.copy(box).applyMatrix4(obj.matrixWorld).expandByScalar(.1))) return;
     if (observed && sc === scene && frameOn && cutaway.has(mat) && !observed.has(mat)) rememberCut(obj, mat);
     const seen = capturing ? null : shown.get(obj);
-    if (!skipOk || !frameOn || catching || (sc && sc !== scene) || sc && !mat.plain && seen?.has(mat)) return drawn(cam, sc, geo, mat, obj, grp);
+    if (!skipOk || !frameOn || catching || (sc && sc !== scene) || sc && !mat.plain && !loading && seen?.has(mat)) return drawn(cam, sc, geo, mat, obj, grp);
     catching = true; patient = !!mat.plain;
     try {
       drawn(cam, sc, geo, mat, obj, grp);
       if (!capturing) { if (seen) seen.add(mat); else shown.set(obj, new WeakSet([mat])); }
     } catch (e) {
       if (e !== SKIP) throw e;
-      patient = false;
-      if (!mat.plain) skips++;
+      patient = false; seen?.delete(mat);
+      if (!mat.plain) { if (!mat.userData?.extra) skips++; } // extra: a refinement of something already drawn (window parts on a wall). The first picture does not wait for it
       else try { rbd0.call(renderer, cam, sc, geo, mat.plain, obj, grp); } catch (e2) { if (e2 !== SKIP) throw e2; skips++; }
     } finally { catching = patient = false; }
   };
@@ -298,6 +348,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   function beginFrame() {
     hookPrograms(); firstMs = firstN = 0; ask();
     prepared = true; lastBegin = performance.now();
+    if (gates.size && lastBegin - gatesAt >= 8) lookAtGates();
     if (!skipOk || !(pending.size || needed.size) || behind || gl?.isContextLost?.()) return;
     // mark() records frameN after the draw. Even one newer submission can
     // make an optional readiness query wait for an entire frame of GPU work.
@@ -311,7 +362,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
       needed.delete(p); pending.delete(p);
       if (!p.program) continue;
       try {
-        if (p.isReady()) {
+        if (isBuilt(p)) {
           p.getUniforms();
           checked.add(p); // also for programs created before the hook was installed
         } else pending.add(p);
@@ -336,11 +387,15 @@ export function createZeroHitch({ renderer, scene, camera }) {
     try { draw(); return skips; } finally { capturing = frameOn = false; skips = s0; }
   }
   // 첫 화면: 로딩 화면 뒤에서 그리다가 빠진 물체 없이 두 번 이어 그리면(늦어도 ms 뒤) 알린다.
+  // While the loading screen hides the city, nothing drawn earlier has to stay in the picture, so nothing waits for a shader that is made
+  // again (the light of the place, the shadows): one such wait held the page for 24 s. New shaders may then also be used as fast as they come.
+  let loading = false;
+  const cover = on => { loading = covered = !!on; };
   const whenWhole = (ms = 4000) => new Promise(res => {
     const t0 = performance.now(); let ok = 0, seen = frameN; covered = true;
     const look = () => {
       if (frameN !== seen) { seen = frameN; ok = lastSkips ? 0 : ok + 1; }
-      if (ok >= 2 || performance.now() - t0 > ms) { covered = false; res(); } else setTimeout(look, 16);
+      if (ok >= 2 || performance.now() - t0 > ms) { covered = loading; res(); } else setTimeout(look, 16);
     };
     look();
   });
@@ -350,7 +405,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 부팅 중에 붙은 숨은 물체는 조명이 다 놓이기 전의 셰이더를 갖고 있으므로, 게임이 시작되고 300 프레임 뒤에 장면 전체에서 한 번 모은다.
   let sweepIn = asyncOk ? 300 : 0;
   const todo = [], slice = { traverse(cb) { const t0 = performance.now(); do cb(todo.shift()); while (todo.length && performance.now() - t0 < 2); }, traverseVisible() {} };
-  // Single meshes of the shared city materials: no first picture needs these shaders. One at a time, after the same 300 steps.
+  // Materials of landmarks nearby: no first picture needs these shaders. One at a time, after the same 300 steps.
   const later = [];
   let laterIn = 300, laterGeo = null;
   const warmLater = () => {
@@ -359,21 +414,22 @@ export function createZeroHitch({ renderer, scene, camera }) {
   };
   function warmStep() {
     if (covered) return;
-    if (laterIn) laterIn--; else if (later.length && !todo.length && !backlog) warmLater();
+    const free = spare();
+    if (laterIn) laterIn--; else if (free && later.length && !todo.length && !backlog) warmLater();
     if (sweepIn && !--sweepIn) {
       const mats = new Set(), look = (o, hid) => {
-        hid ||= !o.visible;
-        if (hid && o.material && !shown.has(o)) for (const m of [].concat(o.material)) if (!mats.has(m)) { mats.add(m); todo.push(o); }
+        hid ||= !o.visible && !gated.has(o); // what waits at a gate has its order
+        if (hid && o.material && o.layers.mask && !shown.has(o)) for (const m of [].concat(o.material)) if (!mats.has(m)) { mats.add(m); todo.push(o); }
         for (const c of o.children) look(c, hid);
       };
       look(scene, false);
     }
     if (_wq.length && ++_wf > 90) for (const o of _wq.splice(0)) {
-      if (inScene(o)) o.traverse(c => { if (c.material) todo.push(c); });
+      if (inScene(o)) o.traverse(c => { if (c.material && c.layers.mask) todo.push(c); });
       else if (!o.userData.wSkip) { o.userData.wSkip = 1; _wq.push(o); }
     }
     const n = todo.length; // WebGPU 렌더러의 compile은 아무것도 꺼내 가지 않는다(build-pace.js가 따로 나눈다): 그러면 목록을 비운다
-    if (n) try { renderer.compile(slice, camera, scene); if (todo.length === n) todo.length = 0; } catch (e) { todo.length = 0; console.warn('warm up skipped', e); }
+    if (n && free) try { renderer.compile(slice, camera, scene); if (todo.length === n) todo.length = 0; } catch (e) { todo.length = 0; console.warn('warm up skipped', e); }
   }
 
   const initTexture = t => { if (t && typeof renderer?.initTexture === 'function') renderer.initTexture(t); };
@@ -381,21 +437,18 @@ export function createZeroHitch({ renderer, scene, camera }) {
   function updateFrustum(cam = camera) {
     if (!cam) return;
     cam.updateMatrixWorld();
+    return viewFrustum(cam);
+  }
+  function viewFrustum(cam) {
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     if (!frOk || !_lpm.equals(_pm)) { _fr.setFromProjectionMatrix(_pm); _lpm.copy(_pm); frOk = true; }
     return _fr;
   }
 
-  // 같은 일을 재질 하나씩 (src/frame-work.js): 장면은 다시 훑지 않고 넘겨받은 재질만 컴파일을 건다
+  // Textures one a step (src/frame-work.js). The materials follow when nothing in the picture waits for a shader (warmLater).
   function* prewarmSteps(mats = [], tex = []) {
-    const g = probe();
-    try {
-      for (const m of mats) if (m) {
-        try { renderer.compile(new THREE.Mesh(g, m), camera, scene); } catch (e) { console.warn('prewarm skipped:', e); return; }
-        yield;
-      }
-      for (const t of tex) { initTexture(t); yield; }
-    } finally { g.dispose(); }
+    for (const m of mats) if (m) later.push(m);
+    for (const t of tex) { initTexture(t); yield; }
   }
   const probe = () => {
     const g = new THREE.BufferGeometry();
@@ -403,12 +456,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
       g.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
     return g;
   };
-  // The live materials alone. Cutaway forms are made from the walls they hide (cuts, above).
-  function prewarmShaders(extraMats = [], extraTex = []) {
+  // What hangs in the scene alone. The walls, roads and shop fronts of the city are drawn as sets (shell-pool.js), so no shader is made for
+  // single meshes of them. Cutaway forms are made from the walls they hide (cuts, above).
+  function prewarmShaders(extraTex = []) {
     const t0 = performance.now();
-    for (const m of extraMats) if (m) later.push(m);
     try {
-      renderer.compile(scene, camera);
+      renderer.compile({ ...seenBy(scene), traverseVisible() {} }, camera, scene);
       for (const t of extraTex) initTexture(t);
       gl?.flush?.(); // no frame follows behind the start screen: without this the browser may keep the last calls to itself until the first one
       prewarmed = true;
@@ -468,12 +521,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
     asyncOk = false; skipOff(); unhook();
     if (fence) { gl.deleteSync(fence); fence = null; }
     if (patchedAdd && Ob.add === patchedAdd) Ob.add = add0;
-    for (const fn of [...gates]) fn();
-    gates.clear();
+    for (const fn of [...gates.keys()]) fn();
+    gates.clear(); clearTimeout(gateTimer);
     cuts.length = _wq.length = todo.length = later.length = sweepIn = 0;
     laterGeo?.dispose(); laterGeo = null;
     warmObj = () => Promise.resolve();
   }
 
-  return { beginFrame, renderFrame, partial, programReady, linkStatus: program => links.get(program), whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { beginFrame, renderFrame, partial, programReady, linkStatus: program => links.get(program), whenWhole, cover, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

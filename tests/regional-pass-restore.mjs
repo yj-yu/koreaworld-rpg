@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {connect} from '../public/journey/regional-pass/index.js';
@@ -143,9 +144,81 @@ async function incompletePack(category,id) {
   assert.equal(writes.length,0);
 }
 
+// Reproduce a server which accepts a request but never sends headers,
+// and one which leaves a successful response body unfinished. The fake
+// transport also delivers the old response after a fresh save is active.
+async function stalled(record,file,headers,cancelSession=false) {
+  const {ctx,map,saved,writes,marker,toasts} = game(record,true);
+  const parent = new AbortController();
+  ctx.signal = parent.signal;
+  const entered = Promise.withResolvers(), late = Promise.withResolvers();
+  const response = {ok:true,json:async()=>responses.get(file)};
+  let child;
+  globalThis.fetch = async(url,{signal})=>{
+    assert.equal(url.pathname.split('/').at(-1),file);
+    child = signal;
+    if (headers) {
+      entered.resolve();
+      return late.promise;
+    }
+    return {ok:true,json:()=>{
+      entered.resolve();
+      return late.promise;
+    }};
+  };
+  mock.timers.enable({apis:['setTimeout']});
+  try {
+    let pass;
+    const connecting = connect(ctx).then(value=>{ pass=value; });
+    await entered.promise;
+    mock.timers.tick(14999);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(pass,undefined);
+    if (cancelSession) parent.abort();
+    else mock.timers.tick(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(pass,'stalled '+file+' must release the pass');
+    await connecting;
+    assert.equal(child.aborted,true);
+    assert.equal(parent.signal.aborted,cancelSession);
+    assert.equal(pass.active,null);
+    assert.equal(saved.passTrip,record);
+    assert.equal(map.dest,marker);
+    assert.equal(writes.length,0);
+
+    if (cancelSession) ctx.signal = new AbortController().signal;
+    globalThis.fetch = async()=>response;
+    const retry = await connect(ctx);
+    assert.equal(retry.active.route.id,record.id);
+    assert.equal(retry.active.index,record.index);
+    const fresh = saved.passTrip;
+    late.resolve(headers ? response : responses.get(file));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(pass.active,null);
+    assert.equal(saved.passTrip,fresh);
+    assert.equal(map.dest,marker);
+    assert.deepEqual(toasts,[]);
+    assert.equal(writes.length,0);
+    retry.dispose();
+    pass.dispose();
+  } finally {
+    mock.timers.reset();
+    globalThis.fetch = local;
+    parent.abort();
+  }
+}
+
 try {
   globalThis.fetch = local;
   const [area,slug] = responses.get(packs.get('bus')).lines[0];
+  const bus = {category:'bus',id:'transit-extra-'+area+'-'+slug,index:1};
+  await stalled(bus,packs.get('bus'),true);
+  await stalled(bus,packs.get('bus'),false,true);
+  const ferry = {category:'ferry',id:'port-extra-'+responses.get(packs.get('ferry')).rows[0][0],index:1};
+  await stalled(ferry,packs.get('ferry'),false);
+  const gangwon = read(new URL('../public/journey/regional-pass/outings/gw.json',import.meta.url));
+  responses.set('gw.json',gangwon);
+  await stalled({category:'outings',id:gangwon[0][0],index:1},'gw.json',false);
   await incompletePack('bus','transit-extra-'+area+'-'+slug);
   await incompletePack('ferry','port-extra-'+responses.get(packs.get('ferry')).rows[0][0]);
   for (const category of ['tourism','trails']) {

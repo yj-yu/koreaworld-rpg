@@ -45,11 +45,26 @@ const before = JSON.stringify(core.saved);
 const list = rows();
 const find = options => findAlbumLocations(list, options, en);
 assert.equal(list[0].distance, 0);
+const byKey = new Map([
+  ...scenic.map(s => ['s:' + s.id, s]),
+  ...photo.spots.map(s => ['p:' + s.id, s]),
+]);
+for (const row of list) {
+  const spot = byKey.get(row.id);
+  assert.ok(spot);
+  for (const field of ['name', 'city', 'x', 'z']) assert.equal(row[field], spot[field]);
+}
 assert.equal(find({ status: 'no' }).length, count - 2);
 const stamped = find({ status: 'yes', recent: true });
 assert.deepEqual(stamped.map(lastPhotoDate), ['2026-12-13', '2026-12-12']);
 assert.deepEqual(stamped.map(row => row.metro), [false, true]);
 assert.equal(find({ status: 'yes', radius: 1, province: list[0].province }).length, 1);
+// Distance, recent and province filters should never eagerly normalize
+// every name. Text queries fill keys for eligible rows only.
+assert.ok(list.every(row => row.search === null));
+const region = list[0].province;
+assert.ok(find({ province: region, query: list[0].name }).includes(list[0]));
+assert.ok(list.every(row => (row.search !== null) === (row.province === region)));
 assert.ok(find({ query: '경 주' }).length);
 // Initials mixed with punctuation remain literal input, not a pattern.
 for (const query of ['ㄱ.*ㄷ', 'ㄱ[', 'ㄱ|ㄹ', 'ㄱ'.repeat(101)]) {

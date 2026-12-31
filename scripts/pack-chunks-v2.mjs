@@ -263,16 +263,25 @@ function tileRows(file, sub, pre, rowsOf, xz, keep) {
     const j = JSON.parse(fs.readFileSync(p, 'utf8')), before = zlib.gzipSync(fs.readFileSync(p)).length, d = path.join(DIST, 'data', 'lm-coll');
     fs.mkdirSync(d, { recursive: true });
     let n = 0;
+    const areas = {};
     for (const e of j.meta) {
       if (!e.coll || JSON.stringify(e.coll).length < 1500) continue;
       if (!/^[\w-]+$/.test(e.id)) throw new Error('landmark id ' + e.id);
+      // The 26 Pangyo models share a 2 km approach radius. Group only
+      // outlines already loaded on demand, in cells about 800 m across.
+      if (/^pangyo[123]-/.test(e.id) && e.walkableRoof && Number.isFinite(e.lat) && Number.isFinite(e.lon)) {
+        const k = `pangyo_${Math.floor(e.lat * 140)}_${Math.floor(e.lon * 110)}`;
+        (areas[k] ||= {})[e.id] = e.coll;
+        delete e.coll; e.collF = 1; e.collG = k; n++;
+        continue;
+      }
       const s = JSON.stringify(e.coll), f = path.join(d, e.id + '.json');
       fs.writeFileSync(f, s);
       if (fs.readFileSync(f, 'utf8') !== s) throw new Error('lm-coll round trip ' + e.id);
       delete e.coll; e.collF = 1; n++;
     }
     // 짧은 외곽은 가까운 것끼리(약 4 km 칸) 한 파일로 묶고 칸 이름을 collG에 단다. 걸어 오르는 지붕은 처음부터 있어야 해서 그대로 둔다
-    const at = new Map(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'public/data/world-static.json'), 'utf8')).heroLandmarks.map(l => [l.id, l])), areas = {};
+    const at = new Map(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'public/data/world-static.json'), 'utf8')).heroLandmarks.map(l => [l.id, l]));
     for (const e of j.meta) {
       const c = { ...at.get(e.id), ...e };
       if (!e.coll || e.walkableRoof || e.plat || c.lat == null || !/^[\w-]+$/.test(e.id)) continue;

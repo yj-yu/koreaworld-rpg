@@ -25,9 +25,9 @@ export async function create(K) {
       put('top', A[0] - sin(yaw) * 7 + cos(yaw) * 5, A[1] - cos(yaw) * 7 - sin(yaw) * 5); put('low', B[0] + sin(yaw) * 8 + cos(yaw) * 6, B[1] + cos(yaw) * 8 - sin(yaw) * 6); yield;
       board(T, BOARD); board(T, BOARD2); yield; tower(T, TOWER, P.tower); deck(T, DECK, P.deck); pulley(T, PULLEY, P.hang); yield;
       for (let i = 0; i < NS; i++) cables(T, SEGS + i, span / NS); yield;
-      S.mesh(COUNT, A[0], y0, A[1], { reach: span + 300 }); refit(); S.R.hide(PULLEY);
+      S.mesh(COUNT, A[0], y0, A[1], { reach: span + 300 }); refit(); tick = 2; S.R.hide(PULLEY);
     },
-    step(S, dt) { if ((tick -= dt) <= 0) { tick = ride ? .5 : 2; refit(); } if (ride) show(dt); S.R.flush?.(); },
+    step(S, dt) { if ((tick -= dt) <= 0) { tick = ride ? .5 : 2; refit(); } if (ride) show(dt); },
     offers(S, offer) {
       if (ride || !spot.top) return; const a = spot.top, b = spot.low;
       offer(a.x, a.z, 2.6, '🧗', '짚와이어 안내 보기', about);
@@ -67,7 +67,8 @@ export async function create(K) {
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 40; };
   function go() {
     if (ride || S.busy || !S.on || !K.onFoot()) return;
-    refit(); if (!ok()) return about();
+    if (!line) refit();
+    if (!ok()) return about();
     const current = visitor(K);
     return S.buy(spot.top, 2.6, R.PRICE, () => {
       if (ride) return false;

@@ -11,6 +11,8 @@
 import { boxPool } from './box-pool.js';
 import { isBldg, pip } from './alley-life.js';
 import { onPlaza } from './red-road-line.js';
+import { underArcade } from '../markets/namdaemun-line.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const HEIGHT = 4.6, DIM = .42; // of the lens over the ground, strength against a street lamp (estimate, as ALLEY_LAMP in props/streetlights.js)
 export const GAP = 32, NEAR_POLE = 22, STREET = 18; // metres to the next light of this file, of a utility pole, of a street lamp
@@ -24,7 +26,7 @@ const grid = () => { const g = new Map(); return { add(x0, z0, x1, z1, v) { for 
 // Returns have with the new ones [{ x, y, z, dx, dz (towards the lane), wall, h, hx, hz, dim }]. A generator, so that it can take a few frames.
 export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], heightAt, skip = () => false, cx = 0, cz = 0, R = Infinity }) {
   const G = grid(), S = grid(), out = [];
-  let n = 0;
+  let n = 0, passed = 0;
   for (const b of houses) { G.add(b.x0, b.z0, b.x1, b.z1, b); if (++n % 200 === 0) yield; }
   for (const r of roads) {
     if (r.c > 7 || !(r.pts?.length > 1)) continue;
@@ -66,7 +68,7 @@ export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], 
   // Lights from the previous pass can predate their street or utility
   // pole. Retest the lane point, not the bracket jutting out from a wall.
   // Do this before adding neighbours so a row cannot evict itself.
-  for (const p of have) if (!lit(p.qx ?? p.hx, p.qz ?? p.hz)) out.push(p);
+  for (const p of have) { if (!lit(p.qx ?? p.hx, p.qz ?? p.hz)) out.push(p); if (++n % 6 === 0) yield; }
   for (const p of out) add(p.hx, p.hz, GAP);
   for (const r of roads) {
     if (r.c < 4 || r.c > 6 || r.bridge || !(r.pts?.length > 1)) continue;
@@ -78,7 +80,8 @@ export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], 
       const ux = (bx - ax) / L, uz = (bz - az) / L;
       for (; a < L; a += STEP) {
         const qx = ax + ux * a, qz = az + uz * a;
-        if (Math.hypot(qx - cx, qz - cz) > R || out.length >= MAX) continue;
+        // The lanes of a whole district out of reach are many points too.
+        if (Math.hypot(qx - cx, qz - cz) > R || out.length >= MAX) { if (++passed % 500 === 0) yield; continue; }
         if (++n % 6 === 0) yield;
         if (lit(qx, qz)) continue;
         // how far the first house stands on each side
@@ -143,7 +146,7 @@ export function createLaneLamps({ THREE }, scene) {
     job = placeSteps({
       roads: [...st.roadWaysAround(P.x, P.z, R)], houses, poles, lamps: g.streetlights.lamps.map(p => [p.hx, p.hz]), heightAt: g.heightAt, cx: P.x, cz: P.z, R,
       have: list.filter(p => Math.hypot(p.x - P.x, p.z - P.z) < R + 30 && !poles.some(q => Math.hypot(q[0] - p.hx, q[1] - p.hz) < 10)),
-      skip: (x, z) => onPlaza(x, z) || zones.some(p => pip(x, z, p)) || st.rail?.blocked(x, z, g.heightAt(x, z)) || north?.filterProps?.([{ x, z }])?.length === 0,
+      skip: (x, z) => onPlaza(x, z) || underArcade(x, z) || zones.some(p => pip(x, z, p)) || st.rail?.blocked(x, z, g.heightAt(x, z)) || north?.filterProps?.([{ x, z }])?.length === 0,
     });
   }
 
@@ -181,11 +184,11 @@ export function createLaneLamps({ THREE }, scene) {
       if (performance.now() - t0 > 2) break;
     }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
-    if (job) raf = requestAnimationFrame(pump); else draw(P);
+    if (job) raf = nextTurn(pump); else draw(P);
   }
-  const timer = setInterval(() => { if (!raf && !dead && G()?.st) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead && G()?.st) raf = nextTurn(pump); }, 500);
   return { stats, dispose() {
-    dead = true; clearInterval(timer); if (raf) cancelAnimationFrame(raf); told?.laneLamps?.([]);
+    dead = true; clearInterval(timer); if (raf) dropTurn(raf); told?.laneLamps?.([]);
     if (pool) { pool.clear('lane-lamps'); pool.release(); pool = null; }
     delete scene.userData.laneLamps;
   } };

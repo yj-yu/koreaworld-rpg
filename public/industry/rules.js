@@ -15,6 +15,10 @@ export function yardWork(h, dow, md, off = false) {
   return day * (dow === 0 ? 0.1 : dow === 6 ? 0.4 : 1);
 }
 export const cranes = (work, wind) => (wind >= GALE ? 0 : work);
+// The [height, volume] model in data/industry/sites.json unique to Pohang No. 1.
+// POSCO Newsroom, 29 December 2021: the furnace was shut down. Keep the structure and safety lights.
+export const retiredBlast = ([h, volume]) => h === 90 && volume === 1660;
+export const blastScale = ([, volume]) => Math.cbrt(volume / 5500);
 /** Visible length of a wet plume, 0.15 to 1: water vapour shows longer in cold and damp air */
 export const plume = (t, rh = 60) => clamp(0.25 + (18 - t) * 0.032 + (rh - 60) * 0.006, 0.15, 1);
 /** Flame on a flare tip, 0.1 to 1: a pilot flame, and now and then an hour of burning off */

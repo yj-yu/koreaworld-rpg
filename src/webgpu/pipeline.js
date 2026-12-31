@@ -236,7 +236,7 @@ export function createPicture(renderer) {
       // While shaders of new things are being made frames are slow for a reason that fewer pixels do not cure. A phone lowered its
       // picture to the coarsest in the first seconds and needed minutes to come back. Not for ever: a long drive always has some.
       building = renderer.unfinished ? building + Math.min(250, now - last) : 0;
-      if (!pinnedTier && uncovered && !(building > 0 && building < 2e4)) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs, globalThis.__game?.st?.fpsCap);
+      if (!pinnedTier && uncovered && !(building > 0 && building < 2e4) && !globalThis.__game?.st?.away) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs, globalThis.__game?.st?.fpsCap);
       // Mirror images go when not even the lowest resolution holds the rhythm, and return with the full one.
       if (scale >= tier.scale) spare = true; else if (scale <= tier.minScale) spare = false;
       renew = scale !== before || frames < 4 ? 3 : renew - 1;

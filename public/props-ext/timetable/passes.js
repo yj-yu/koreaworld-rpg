@@ -11,7 +11,9 @@ export function nearest(p, D, x, z) {
   let best = { d: Infinity, s: 0, ux: 1, uz: 0 };
   for (let i = 0; i + 1 < D.length; i++) {
     const ax = p[2 * i], az = p[2 * i + 1], dx = p[2 * i + 2] - ax, dz = p[2 * i + 3] - az, l2 = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = hypot(ax + dx * t - x, az + dz * t - z);
-    if (d < best.d) { const l = Math.sqrt(l2); best = { d, s: D[i] + l * t, ux: dx / l, uz: dz / l }; }
+    // Use the same rounded distances as the timetable. Adding the exact
+    // segment length can put a reverse departure just before distance zero.
+    if (d < best.d) { const l = Math.sqrt(l2); best = { d, s: min(D[i + 1], D[i] + l * t), ux: dx / l, uz: dz / l }; }
   }
   return best;
 }
@@ -26,9 +28,16 @@ export function onRun(r, x, z) {
 }
 /** 길 위 s 자리를 지나는 분. 타일 안에서 서는 역은 도착과 출발을 그대로 지난다. knots: [[길 위 거리, 도착, 출발], ...] */
 export function timeAt(pass, L, s, knots = []) {
-  const u = pass.back ? L - s : s; let a = [0, pass.t0], b = [L, pass.t1];
-  for (const [ks, arr, dep] of knots) { const v = pass.back ? L - ks : ks; if (v <= u && v >= a[0]) a = [v, dep]; if (v > u && v <= b[0]) b = [v, arr]; }
-  return a[1] + (b[1] - a[1]) * (b[0] > a[0] ? (u - a[0]) / (b[0] - a[0]) : 0);
+  const u = pass.back ? L - s : s;
+  let a = 0, b = L, start = pass.t0, end = pass.t1;
+  for (const [ks, arr, dep] of knots) {
+    const v = pass.back ? L - ks : ks;
+    if (v <= u && v >= a) { a = v; start = dep; }
+    if (v > u && v <= b) { b = v; end = arr; }
+  }
+  // A tile can end at arrival before an unmapped leg. Do not wind
+  // the clock back over the final metres after a scheduled departure.
+  return start + (end - start) * (b > a && end > start ? (u - a) / (b - a) : 0);
 }
 
 /** 자리 (px, pz) 둘레의 run마다 맞는 길들. [{ r, at onRun, ways Map(길 -> 길 위 자리) }]. run 하나마다 쉬어 갈 수 있다 */
@@ -58,14 +67,24 @@ export function pickRun(cands, hx, hz) {
 export function* listPasses(runs, tiles, px, pz, pos, narrow = c => c) {
   const M = yield* matchRuns(runs, tiles, px, pz), out = [], seen = new Map();
   for (const t of tiles) {
+    // Station projections are shared by all trains on a way, but only
+    // during this scan. A new tile may reuse both way and station IDs.
+    const projected = [];
     const by = t.ways.map(w => M.filter(m => m.ways.has(w))); let n = 0;
     for (const p of t.passes) {
       const c = by[p.way]; if (!c.length) continue; if (++n % 40 === 0) yield;
       const w = t.ways[p.way], q0 = c[0].ways.get(w), sg = p.back ? -1 : 1, m = pickRun(narrow(c, p.train), q0.ux * sg, q0.uz * sg), q = m.ways.get(w);
       const knots = [];
       for (let i = 0; i < p.calls.length; i += 3) {
-        const [x, z] = pos(p.calls[i]), arr = p.calls[i + 1];
-        knots.push([nearest(w.p, w.D, x, z).s, arr, arr + p.calls[i + 2]]);
+        const station = p.calls[i], arr = p.calls[i + 1];
+        const stops = projected[p.way] ??= new Map();
+        let s = stops.get(station);
+        if (s === undefined) {
+          const [x, z] = pos(station);
+          s = nearest(w.p, w.D, x, z).s;
+          stops.set(station, s);
+        }
+        knots.push([s, arr, arr + p.calls[i + 2]]);
       }
       const time = timeAt(p, w.L, q.s, knots), dir = (q.ux * m.at.ux + q.uz * m.at.uz) * sg > 0 ? 1 : -1;
       // 역에서 두 길로 나뉘거나 타일 경계에 걸친 열차는 한 번만

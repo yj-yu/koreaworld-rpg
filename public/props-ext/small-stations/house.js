@@ -1,5 +1,6 @@
 // 작은 역사의 겉모습: 박공지붕, 유리 출입문과 캐노피, 역 이름판, 문 옆 의자와 화분. 벽과 창은 지금 서 있는 건물(전국 건물 타일)의 것이다.
 //   크기와 모양은 작은 역에 흔한 꼴로 잡은 추정이고 실제 역사와 다르다. 운영사 마크는 그리지 않는다. 이름은 실제 역 이름이다.
+import { signTitle } from './data.js';
 import { builder, edge, wallFrame } from './mesh.js';
 const { abs, max, min } = Math;
 const GLASS = [.05, .075, .09], FRAME = [.55, .57, .58], CANOPY = [.72, .73, .72], POST = [.42, .44, .45], WALL = [.66, .62, .54], WOOD = [.3, .17, .08], POT = [.34, .3, .26], LEAF = [.06, .13, .035], BOARD = [1, 1, 1], BACK = [.1, .12, .14];
@@ -43,7 +44,7 @@ function pot(g, f, a) { g.box(f, a - .4, a + .4, .35, 1.0, 0, .45, POT); g.box(f
 export function backEdge(P, front) { const a = edge(P, front); let best = -1, v = 0; for (let i = 0; i < P.length / 2; i++) { const e = edge(P, i), s = -(e.nx * a.nx + e.nz * a.nz) * min(e.L, 30); if (s > v && e.L >= 3.5) { v = s; best = i; } } return best; }
 /** 역 하나의 메시 자료. y: 바닥(건물 밑 가장 낮은 땅), ground(x, z) 문 앞 땅 */
 export function buildHouse(s, y, ground) {
-  const g = builder(), { P, front, h, roof } = s.house, e = edge(P, front), title = s.name.replace(/\(.*\)/, ''); if (roof) gable(g, roof, y + h, ROOFS[pickOf(s.name, ROOFS.length)]);
+  const g = builder(), { P, front, h, roof } = s.house, e = edge(P, front), title = signTitle(s.name); if (roof) gable(g, roof, y + h, ROOFS[pickOf(s.name, ROOFS.length)]);
   const at = (q, d) => { const gy = ground((q.ax + q.bx) / 2 + q.nx * d, (q.az + q.bz) / 2 + q.nz * d); return Number.isFinite(gy) && abs(gy - y) < h - 2.8 ? gy : y; }, y1 = at(e, 1.2), A = entrance(g, e, y1, y + h - y1, title, false);
   for (const k of [-1, 1]) { const a = k * (A.half + 1.3); if (abs(a) + 1 < e.L / 2) bench(g, A.f, a); if (abs(a) + 2.6 < e.L / 2) pot(g, A.f, a + k * 1.7); }
   // 선로 위에 걸친 역사는 뒷면이 선로 위일 수 있어 뒷문을 달지 않는다

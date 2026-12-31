@@ -15,7 +15,7 @@ try {
     const page = await browser.newPage({ hasTouch: true, viewport: { width: 320, height: 640 } });
     page.setDefaultTimeout(6000);
     const errors = [], requests = [];
-    let fail = true, release;
+    let fail = true, release, stopRequests = 0;
     const delay = new Promise(resolve => { release = resolve; });
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', async route => {
@@ -27,6 +27,10 @@ try {
       });
       if (!/^\/[\w/-]+\.(?:css|js|json)$/.test(pathname)) return route.abort();
       if (pathname.startsWith('/data/village-halls/')) requests.push(pathname);
+      if (pathname.startsWith('/data/hall-stops/')) {
+        assert.equal(pathname, urlOf(chosen).replace('village-halls', 'hall-stops'));
+        if (++stopRequests === 1) return route.fulfill({ status:503, body:'' });
+      }
       if (pathname === urlOf(delayed)) await delay;
       if (pathname === urlOf(chosen) && fail) {
         fail = false;
@@ -76,6 +80,34 @@ try {
     await nearest.locator('.md-actions button').last().tap();
     await page.locator('#village-halls').waitFor({ state: 'detached' });
     assert.deepEqual(await page.evaluate(() => window.calls), ['mark', 'travel'].map(f => [f, lon / 1e6, lat / 1e6, name]));
+    assert.equal(stopRequests, 0);
+    await page.evaluate(() => window.openHalls());
+    await district.selectOption(chosen[0]);
+    const filter = dialog.locator('.vh-stops'), pins = dialog.locator('.vh-pin');
+    assert.equal(await filter.innerText(), english ? 'Find stops within 300 m of halls' : '회관에서 300m 이내 정류장 찾기');
+    await filter.tap();
+    await dialog.getByText(english ? /Could not load stops/ : /정류장 자료를 불러오지/).waitFor();
+    assert.equal(await cards.count(), 4);
+    await filter.tap();
+    await pins.first().waitFor();
+    assert.equal(await filter.getAttribute('aria-pressed'), 'true');
+    assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await pins.first().evaluate(el => { window.oldPin = el.onclick; });
+    await press('검색 초기화', 'Reset filters');
+    await page.evaluate(() => window.oldPin());
+    assert.equal(await pins.count(), 0);
+    assert.equal(await filter.getAttribute('aria-pressed'), 'false');
+    await filter.tap();
+    assert.equal(stopRequests, 2);
+    await pins.first().tap();
+    await page.locator('#village-halls').waitFor({ state:'detached' });
+    const calls = await page.evaluate(() => window.calls);
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2][0], 'mark');
+    const links = JSON.parse(readFileSync(new URL('../public' +
+      urlOf(chosen).replace('village-halls','hall-stops'), import.meta.url))).matches;
+    assert(links.some(([,,...stops]) => stops.some(([label,y,x]) =>
+      calls[2][1] === x/1e6 && calls[2][2] === y/1e6 && calls[2][3] === label)));
     assert.deepEqual(errors, []);
     await page.close();
   }

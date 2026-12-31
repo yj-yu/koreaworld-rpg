@@ -17,6 +17,7 @@ let worst = 0;
 for (let k = 0; k < 600; k++) {
   const a = k * .37, d = unit(Math.cos(a), .05 + (k % 19) / 20, Math.sin(a));
   const u = sky({ sunPosition: { value: d }, cloudCoverage: { value: .2 + (k % 5) * .08 }, cloudDensity: { value: .4 + (k % 3) * .2 }, time: { value: k * 3.1 } });
+  u.uLowCloud = { value: k % 2 === 0 };
   worst = Math.max(worst, Math.abs(sunCloud(u) - skyCover(u, d.x, d.y, d.z)), Math.abs(sunCloud(u) - coverAt(u, 0, 0, 0, d.x, d.y, d.z)));
 }
 assert.ok(worst < 1e-9, 'the cover at the sun is the sky\'s own');

@@ -44,7 +44,7 @@ export function searchable({routes, regions}, romanize, initials) {
   const areaKeys = regions.map(([p,d]) => [namesByProvince.get(p), keys([d], romanize, initials)]);
   const names = routes.map(r => keys([r.name, r.en, r.from, r.to], romanize, initials));
 
-  function results(filters, here, plans = []) {
+  function results(filters, here, plans = [], pageSize = 0) {
     const { query = '', mode = '', province = '', district = '', order = 'near',
       minM = 0, maxM = Infinity, withStops = false, onlySaved = false } = filters;
     const words = query.trim().slice(0, 100).split(/\s+/).map(keyOf).filter(Boolean);
@@ -79,12 +79,34 @@ export function searchable({routes, regions}, romanize, initials) {
         if (suffix === undefined || (suffix && !contains(names[i], suffix))) return;
         (remaining ??= []).push(areas);
       }
-      const choices = [];
-      route.legs.forEach(([lengthM, lon, lat, ids, count, , gainM], index) => {
-        if (lengthM < minM || lengthM > maxM || withStops && !count) return;
-        if (onlySaved && index !== plan.index) return;
+      const exact = words.length && names[i].includes(exactName) ? 0 : 1;
+      const item = scan(route, i, plan, remaining, exact, !pageSize);
+      if (item) ranked.push(item);
+    });
+    ranked.sort((a,b) => a.exact - b.exact || a.best.rank - b.best.rank
+      || a.best.distance - b.best.distance || a.route.id.localeCompare(b.route.id));
+    if (!pageSize) return ranked;
+    const total = ranked.length;
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(filters.page ?? 0, pages - 1);
+    const hits = [];
+    for (let j = page * pageSize; j < Math.min(total, (page + 1) * pageSize); j++) {
+      const { route, i, plan, remaining, exact } = ranked[j];
+      hits.push(scan(route, i, plan, remaining, exact, true));
+    }
+    return { hits, page, pages, total };
+
+    // Rank every matching route, but only build and sort section choices
+    // for visible cards. Reuse the same district and distance predicates.
+    function scan(route, i, plan, remaining, exact, expand) {
+      const choices = expand ? [] : null;
+      let best;
+      for (let index = 0; index < route.legs.length; index++) {
+        const [lengthM, lon, lat, ids, count, , gainM] = route.legs[index];
+        if (lengthM < minM || lengthM > maxM || withStops && !count) continue;
+        if (onlySaved && index !== plan.index) continue;
         // Every region word and filter must match the same district on this section.
-        const area = ids.find(n => {
+        const area = !province && !district && !remaining ? ids[0] : ids.find(n => {
           if (province && regions[n][0] !== province || district && regions[n][1] !== district) return false;
           if (remaining) for (const parts of remaining) {
             const tail = parts[n];
@@ -92,19 +114,22 @@ export function searchable({routes, regions}, romanize, initials) {
           }
           return true;
         });
-        if (area == null) return;
+        if (area == null) continue;
         const distance = metersFrom(lon / 1e5, lat / 1e5, here);
         const rank = order === 'short' ? lengthM : order === 'long' ? -lengthM
           : order === 'climb' ? gainM ?? Infinity : distance;
-        choices.push({ index, lengthM, area, distance, rank, count, gainM });
-      });
+        if (choices) choices.push({ index, lengthM, area, distance, rank, count, gainM });
+        else if (!best) best = { rank, distance };
+        else if (rank < best.rank || (rank === best.rank && distance < best.distance)) {
+          best.rank = rank;
+          best.distance = distance;
+        }
+      }
+      if (!choices) return best && { route, i, plan, remaining, exact, best };
       if (!choices.length) return;
       choices.sort((a,b) => a.rank - b.rank || a.distance - b.distance || a.index - b.index);
-      const exact = words.length && names[i].includes(exactName) ? 0 : 1;
-      ranked.push({ route, choices, plan, exact, best: choices[0] });
-    });
-    return ranked.sort((a,b) => a.exact - b.exact || a.best.rank - b.best.rank
-      || a.best.distance - b.best.distance || a.route.id.localeCompare(b.route.id));
+      return { route, choices, plan, exact, best: choices[0] };
+    }
   }
 
   function counties(province) {

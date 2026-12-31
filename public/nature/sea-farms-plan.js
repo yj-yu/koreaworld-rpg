@@ -43,7 +43,17 @@ export function inSeason(kind, day) {
 }
 /** Water off a bathing beach stays free of farms: swimmers, boards and tour boats use it (the distance is an estimate) */
 export const FREE = 700;
-export const bathing = (x, z) => MAINLAND_KEEP.some(([a, b]) => hypot(a - x, b - z) < FREE);
+export function bathing(x, z) {
+  // Most beach points are on another coast. Keep the circular cutoff
+  // for nearby points, including beaches on the other side of a bay.
+  for (const p of MAINLAND_KEEP) {
+    const dx = p[0] - x;
+    if (abs(dx) >= FREE) continue;
+    const dz = p[1] - z;
+    if (abs(dz) < FREE && hypot(dx, dz) < FREE) return true;
+  }
+  return false;
+}
 /** The region whose farm a block carries, or null. shore: metres to the shore */
 export function farmAt(regions, i, j, shore, day) {
   const x = (i + .5) * CELL;

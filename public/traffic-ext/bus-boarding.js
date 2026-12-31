@@ -7,7 +7,7 @@
 // 고속버스, 시외버스, 공항버스 정류장에서는 행선지를 골라 둘 수 있다(createPicker). 고르면 그리로 가는 버스만 알리고 태운다. 탄 뒤에는 도착지까지 건너뛸 수 있다(편의 기능).
 import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, oneDoor, stepUp } from './bus-doors.js';
 import { createPicker } from './coach-picker.js';
-import { atCoachPoint, coachQuote, shortStop } from './bus-net.js';
+import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -256,52 +256,56 @@ export function createBusBoarding(c) {
 
   // ---- 고속버스: 행선지와 건너뛰기 ----
   let places = [], placesAt, placesN, service, terminals, opening, CR, disposed = false;
+  // A coach choice belongs to the departure area, not a particular edge.
+  // Keep the coordinates through a tile reload without retaining the route.
+  let departure = '', originX, originZ;
+  function rememberDeparture(S) {
+    departure = S.wish;
+    originX = P.x;
+    originZ = P.z;
+  }
   // The optional module and its data are visit-scoped. Keep the original
   // destinations available while alias search is loading or offline.
   function clearPlaces() {
     if (!placesN) return;
     clearTimeout(opening?.timer);
     opening = null;
+    aliases.clear();
     terminals?.release();
+    timetable.clear();
     CR?.release();
     CR = null;
     terminals = placesAt = placesN = service = null;
     places = [];
     picker.close();
   }
+  const aliases = coachImport(() => import('./bus-terminals.js'), module => {
+    opening = null;
+    terminals = module.createTerminalPlaces(undefined, () => {
+      if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
+    });
+    terminals.prefetch(places);
+  }, () => {
+    const visit = opening;
+    visit.timer = setTimeout(() => {
+      if (opening === visit) aliases.request();
+    }, visit.delay);
+    visit.delay = min(60000, visit.delay * 4);
+  });
   function warmPlaces() {
     if (terminals || opening || !places.length) return;
-    const visit = opening = {};
-    let delay = 1000;
-    function attempt() {
-      if (opening !== visit) return;
-      import('./bus-terminals.js').then(module => {
-        if (opening !== visit) return;
-        opening = null;
-        terminals = module.createTerminalPlaces(undefined, () => {
-          if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
-        });
-        terminals.prefetch(places);
-      }, () => {
-        if (opening !== visit) return;
-        visit.timer = setTimeout(attempt, delay);
-        delay = min(60000, delay * 4);
-      });
-    }
-    attempt();
-    // Load timetable data independently of aliases. Ignore late imports
-    // and callbacks once the player has moved or routes were replaced.
-    const destinations = places;
-    import('./coach-real.js').then(module => {
-      if (places !== destinations || disposed) return;
-      const real = CR = module.createCoachReal(undefined, () => {
-        if (CR !== real || disposed) return;
-        real.tag(places, service.minute);
-        if (picker.open && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
-      });
-      real.tag(places, service.minute);
-    }, () => {});
+    opening = { delay: 1000 };
+    aliases.request();
+    timetable.request();
   }
+  const timetable = coachImport(c.loadTimetable ?? (() => import('./coach-real.js')), module => {
+    const real = CR = module.createCoachReal(undefined, () => {
+      if (CR !== real || disposed) return;
+      real.prefetch(places[0]?.from);
+      if (picker.open && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
+    });
+    real.prefetch(places[0]?.from);
+  });
   function reach() {
     const S = c.service?.();
     if (disposed || !stop || c.rider() || !S?.coach) { clearPlaces(); return places; }
@@ -315,19 +319,36 @@ export function createBusBoarding(c) {
         if (S.target) armed = false;
         S.wish = '';
       }
+      // Reloading the list after each short walk must not move the origin.
+      if (S.wish && places.length && S.wish !== departure) rememberDeparture(S);
     }
     return places;
   }
   /** 깃든 시민의 나이와 버스 시계로 셈한 고속버스 요금. 목록에 보이는 값과 단말기에서 내는 값이 같다 */
-  // 자료에 있는 터미널 쌍은 다음 출발의 실제 등급 요금을 낸다(나이 할인은 게임 규칙). to: 행선지 이름
+  // 실제 운행편은 출발 직후에도 그 편의 등급을 적용한다. to: 행선지 이름
   // origin: 노선의 기점 이름. 공항에서 떠나는 노선이면 공항공사가 실은 요금을 쓴다(service.air, airport-bus.js)
   const passengerAge = () => G()?.npc?.life?.n?.age;
-  const quote = (kind, km, to, origin) => { const o = { age: passengerAge(), min: c.service?.()?.minute, base: c.service?.()?.air?.fare(origin, to) }; return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o); };
+  const quote = (kind, km, to, origin, run) => {
+    const S = c.service?.();
+    const o = { age: passengerAge(), min: S?.minute, base: S?.air?.fare(origin, to), run };
+    return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o);
+  };
   const priced = () => {
     const list = reach();
     const named = terminals ? terminals.tag(list) : list;
     const timed = CR ? CR.tag(named, service.minute) : named;
-    return timed.map(p => ({ ...p, fare: quote(p.kind, p.km, p.name, p.origin).n }));
+    if (!timed.length) return [];
+    // One clock and one passenger for the entire board. tag() has already
+    // looked up each listed pair, including negative results. Only a stop
+    // with a different origin needs the original boarding-point lookup.
+    const from = list[0].from, age = passengerAge(), min = service.minute;
+    const options = { age, min, base: 0 };
+    return timed.map(p => {
+      const real = (p.real || p.from !== from) && CR?.quote(from, p.name, p.kind, options);
+      if (real) return { ...p, fare: real.n };
+      options.base = service.air?.fare(p.origin, p.name);
+      return { ...p, fare: coachQuote(p.kind, p.km, options).n };
+    });
   };
   /** 고른 곳으로 가는 버스가 길 건너 정류장에만 서나 */
   const chosen = (S, p) => p.name === S.wish && atCoachPoint(S.target, p.x, p.z);
@@ -341,6 +362,7 @@ export function createBusBoarding(c) {
     if (S) {
       if (S.select) S.select(name, point);
       else S.wish = name;
+      rememberDeparture(S);
       if (far(name)) armed = false;
       else if (name && !armed) wait(true);
       if (call && !fits(call.bus)) release();
@@ -474,7 +496,7 @@ export function createBusBoarding(c) {
     // distance. Never reuse a price from another bay, service class or town.
     const ticket = to && service?.wish && chosen(service, to) && bus.edge === placesN &&
       places.find(p => p.across === 0 && p.kind === r?.kind && chosen(service, p) && atCoachPoint(to, p.x, p.z));
-    const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from) : null;
+    const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)) : null;
     if (!isCoach(bus) && bus.edge?.kr) {
       const stop = service?.boardingStop?.(bus);
       if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
@@ -552,7 +574,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
-      if (!picker.open) CR?.sweep();
+      if (!picker.open) {
+        if (CR) CR.sweep();
+        else if (places.length) timetable.request();
+      }
       const list = priced(), S = c.service?.();
       picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
     });
@@ -590,6 +615,9 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (!to || bus) picker.close();
     else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
     if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
+    // A short walk across the stop may end before any notice is due.
+    // Build the hidden bar and its listeners only with the first message.
+    if (!bar && !bus && !act && !line) return;
     const key = head + '|' + line + '|' + act + skippable + to;
     if (key === shown) return;
     if (!bar) build();
@@ -601,13 +629,15 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
   }
 
+  const hideRider = a => a === c.rider();
   let tick = 0;
   function frame(dt) {
     if (disposed) return;
     const bus = c.rider(), t = c.trip();
-    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), a => a === bus && !!t?.cabinInside);
+    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), bus && t?.cabinInside ? hideRider : undefined);
     if (step && st.seat !== control) step = null;
     if (bus) {
+      departure = '';
       armed = false; stop = null; clearPlaces();
       if (soon.length) soon = [];
       if (call) release();
@@ -633,6 +663,17 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if ((scan -= dt) <= 0) {
         scan = .4;
+        const S = departure && !step && c.service?.();
+        if (S) {
+          const dx = P.x - originX, dz = P.z - originZ;
+          if (S.wish !== departure) departure = '';
+          // Allow the 130 m opposite-bay search and both walking margins.
+          else if (dx * dx + dz * dz > (130 + 2 * NEAR) ** 2) {
+            S.wish = '';
+            departure = '';
+            armed = false;
+          }
+        }
         const e = st.mode === 'walk' && !busy() && !st.bike ? findStop() : null;
         if (!e && stop && !stop.dead && (stop.stopS > 0 || (gone += .4) < 5) && (step || armed)) { /* 정류장 자료를 다시 만드는 동안에는 기다린다 */ }
         else if (e !== stop) {

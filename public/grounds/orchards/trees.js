@@ -84,9 +84,8 @@ function crown(S, kind, now, y, u, v, q, [sides, rings], seed) {
 }
 
 /** The flat canopy of pears and kiwis, with the side one sees from below */
-function canopy(S, f, kind, now, row, seed) {
+function canopy(S, f, kind, now, row, seed, P) {
   const colour = crownColour(kind, now);
-  const P = along(f, row);
   const half = kind.wide / 2;
   const skin = P.map(({ t, y }, i) => [[-1, .8], [-.84, 1], [.84, 1.02], [1, .8]].map(([a, h]) => [t, y + kind.tall * (h + .05 * hash(seed, i, 213)), row.v + a * half]));
   f.zero(S);
@@ -134,8 +133,7 @@ function* small(S, f, kind, now, trees, seed) {
 }
 
 /** Posts and wires that carry the spindles, or the wires of a canopy */
-function support(near, f, kind, row, high) {
-  const P = along(f, row);
+function support(near, f, kind, row, high, P) {
   const spindle = kind.form === 'spindle';
   if (spindle) {
     const n = max(1, Math.round((row.to - row.from) / 11));
@@ -157,8 +155,10 @@ export function* single(site, f, { far, near }, kind, now, high) {
   const flat = kind.form === 'trellis';
   f.zero(near);
   for (const row of site.rows) {
-    if (flat || kind.form === 'spindle') support(near, f, kind, row, high);
-    if (flat && leafy) canopy(far, f, kind, now, row, site.seed + Math.round(row.v));
+    if (!flat && kind.form !== 'spindle') continue;
+    const profile = along(f, row);
+    support(near, f, kind, row, high, profile);
+    if (flat && leafy) canopy(far, f, kind, now, row, site.seed + Math.round(row.v), profile);
   }
   yield;
   f.zero(far);

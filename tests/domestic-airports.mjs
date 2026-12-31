@@ -88,6 +88,21 @@ import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
 
 const { heroLandmarks } = JSON.parse(readFileSync('public/data/world-static.json'));
 const searchRows = airportRows();
+// A short airport name still selects the original entrance, not a runway
+// or the other passenger building across the road at Gimhae.
+for (const [code, label, query] of [
+  ['CJJ', '', '청주공항여객청사'],
+  ['PUS', 'DOM', '김해공항국내선여객청사'],
+  ['PUS', 'PUS', '김해공항국제선여객청사'],
+  ['PUS', 'DOM', '김해국제공항국내선여객청사'],
+  ['PUS', 'PUS', '김해국제공항국제선여객청사'],
+]) {
+  const terminal = airports.find(a => a.code === code).terminals.find(t => !label || t.label === label);
+  const hits = searchRows.filter(row => row.key.includes(query));
+  assert.equal(hits.length, 1, query);
+  assert.deepEqual(hits[0].slice(3,5), terminal.entry, query);
+  assert.equal(hits[0][6][0], terminal.ry, query);
+}
 assert.deepEqual(airports.map(a=>a.code).sort(), 'CJJ CJU GMP HIN ICN KPO KUV KWJ MWX PUS RSU TAE USN WJU YNY'.split(' '));
 assert.equal(airports.flatMap(a=>a.strips).length,25);
 assert.equal(airports.flatMap(a=>a.terminals).length,18);
@@ -185,7 +200,7 @@ function checkTaxi(field,t) {
 }
 
 let ms=0;
-function checkGate(a,model,s) {
+function checkGate(a,model,s,online=false) {
   const start=schedule(a,s.t,1800000000000).start;
   const atTime=sec=>{ms=(start+sec)*1000;gate.update(p);};
   const {t}=s, gate=model.boarding;
@@ -314,12 +329,39 @@ function checkGate(a,model,s) {
   use();use();
   crew.reply({vehicleId:slot,ok:true});
   assert.ok(!gate.manual,'late confirmation cannot restore a cancelled reservation');
-  delete st.airCrew;
+  if(!online)delete st.airCrew;
   assert.ok(use());assert.equal(st.mode,'walk','pilot waits for departure');
+  if(online)crew.reply({vehicleId:slot,ok:true});
   atTime(departure);move(0,0);
   assert.equal(st.mode,'drive');assert.equal(st.car.id,'airliner');
   assert.ok(!s.cabin.visible&&!coll.extra.includes(s.hull));
   assert.ok(st.car.pos.distanceTo(vector(jetX,jetZ))<.01);
+  if(online) {
+    const route=itinerary(a,t,st.airPilot.run.dest);
+    const origin=st.airPilot.run.at;
+    const step=(clock,elapsed)=>{
+      ms=(origin+clock)*1000;
+      assert.ok(gate.pushback(st,.1));
+      const pose=route.pose(elapsed);
+      assert.ok(Math.hypot(st.car.pos.x-pose.x,st.car.pos.z-pose.z)<.001,
+        'pilot follows taxi position at '+elapsed+' seconds');
+    };
+    step(3,3);
+    step(-3597,3);
+    step(-3597,3);
+    step(-3596.9,3.1);
+    step(-3596.8,3.2);
+    step(3.2,3.2);
+    step(4,4);
+    ms-=3600000;
+    for(let i=0;i<800;i++) {
+      ms+=100;
+      if(!gate.pushback(st,.1))break;
+    }
+    assert.ok(lineup(st.car.pos.x,st.car.pos.z),'pilot reaches runway despite a sustained rollback');
+    assert.equal(gate.pushback(st,.1),false);
+    return;
+  }
   for(let i=0;i<800 && gate.pushback(st,.1);i++);
   assert.ok(lineup(st.car.pos.x,st.car.pos.z));
   atTime(period+10);
@@ -357,6 +399,8 @@ function checkGate(a,model,s) {
   }
   for(const stage of ['release','push','taxi','roll','climb','cruise','approach','land','dock'])assert.ok(stages.has(stage),stage);
   assert.ok(!st.airRide && target.boarding.inside);
+  assert.equal(coll.extra.filter(box=>box===target.boarding.stand.hull).length,1,
+    'normal docking restores the parked aircraft collision shape once');
   assert.ok(Math.abs(p.y-dest.y-sill)<.01);
   assert.equal(st.mode,'walk');
   const door=trip.route.target;
@@ -386,8 +430,14 @@ function checkGate(a,model,s) {
     // This independent walk-up arrival has no seat. A previous hub flight
     // may still have its ticket while waiting for the baggage carousel.
     st.airTrip=null;
+    // A late destination download can put reserve and arrive in one
+    // frame, before update has removed the parked aircraft.
+    atTime(4*period+10);
+    assert.equal(coll.extra.filter(box=>box===s.hull).length,1);
     assert.ok(gate.reserve(t,0));
     gate.arrive(t,st,noop);
+    assert.equal(coll.extra.filter(box=>box===s.hull).length,1,
+      'late docking keeps a single collision shape');
     const messages=[], notify=text=>messages.push(text);
     move(t.door-at()[0],0,notify);
     move(0,-17-at()[1],notify);
@@ -496,6 +546,7 @@ for(const a of airports) {
     model.fill(T,craft,parkedJets);
     assert.equal(model.root.getObjectByName('parked-airliners').count,model.standsAt.length);
   }
+  if(a.code==='RSU')checkGate(a,model,model.standsAt.find(s=>!s.hub),true);
   for(const s of model.standsAt)if(!s.hub)checkGate(a,model,s);
   for(const o of model.root.children) {
     o.geometry.computeBoundingSphere();
@@ -562,6 +613,18 @@ assert.equal(outsidePavement({w:6,flags:64},path),undefined,'keep tunnel');
 const buildings=[{pts:[...point(r,288),...point(r,295),...point(r,290,8)]}],veto=[];
 clearBuildings(buildings,veto);
 assert.deepEqual(veto,[0]);
+// Compare both edge policies to the full signed-distance calculation.
+// Test both shoulders and both ends, including overlapping taxiways.
+for (const a of airports) for (const s of a.area) {
+  for (const margin of [7.999,8,8.001,17.999,18,18.001]) {
+    for (const [x,z] of [point(s,-margin),point(s,s.length+margin),
+      point(s,s.length/2,s.width/2+margin),point(s,s.length/2,-s.width/2-margin)]) {
+      const d=distance(a.area,x,z);
+      assert.equal(pavementLevel(x,z),d<=8 ? a.y : undefined,a.code+' shoulder height');
+      assert.equal(!!airTree(x,z),d<18,a.code+' tree boundary');
+    }
+  }
+}
 assert.equal(grade('unchanged',0,0),'unchanged');
 assert.equal(airTree(0,0),undefined);
 console.log('[PASS] 15 airports, 14 gate halls and passenger journeys, 4 big terminals, 25 runways, 50 departures,',tiles.size,'terrain tiles');

@@ -31,15 +31,55 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; }, mh = s => mix(hash(s));
 const nextArr = (seed, h) => h - (Date.now() / 1e3 + hash(seed) % h) % h;
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', cho = s => s.replace(/[가-힣]/g, c => CHO[F((c.charCodeAt(0) - 44032) / 588)]);
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const norm = s => s.toLowerCase().replace(/\s+/g, '');
+
+// Compare projected code units in place, including untouched punctuation,
+// Latin text and lone jamo. Overlapping prefixes may start at any position.
+function initials(name, q) {
+  if (q.length > name.length) return false;
+  // Bound repeated prefix scans on unusually long pasted queries.
+  if (q.length > 32) return name.replace(/[가-힣]/g, c => CHO[F((c.charCodeAt(0) - 44032) / 588)]).includes(q);
+  scan: for (let i = 0; i <= name.length - q.length; i++) {
+    for (let j = 0; j < q.length; j++) {
+      const c = name.charCodeAt(i + j);
+      const initial = c >= 44032 && c <= 55203 ? CHO.charCodeAt(Math.floor((c - 44032) / 588)) : c;
+      if (initial !== q.charCodeAt(j)) continue scan;
+    }
+    return true;
+  }
+  return false;
+}
 export function match(t, q) {
   if (!q) return true;
   const name = norm(t);
-  // Replacing syllables can only introduce initial consonants. Every
-  // substring without one was already present before that conversion.
-  return name.includes(q) || (/[ㄱ-ㅎ]/.test(q) && cho(name).includes(q));
+  return name.includes(q) || (/[ㄱ-ㅎ]/.test(q) && initials(name, q));
 }
+// Nearby lists show only a few rows. Reject distant points before computing
+// exact distances or checking shop hours. Equal distances keep source order.
+export function nearestRows(points, pos, count, radius = Infinity, accept) {
+  const out = [];
+  if (count <= 0) return out;
+  let limit = radius;
+  for (const p of points) {
+    const dx = p.x - pos.x, dz = p.z - pos.z;
+    if (Math.abs(dx) >= limit || Math.abs(dz) >= limit) continue;
+    const d = H(dx, dz);
+    if (!(d < limit) || (accept && !accept(p))) continue;
+    let lo = 0, hi = out.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (out[mid][0] <= d) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = out.length === count ? out.pop() : [];
+    row[0] = d; row[1] = p;
+    out.splice(lo, 0, row);
+    if (out.length === count) limit = out[count - 1][0];
+  }
+  return out;
+}
+
 // 폰 시계는 게임 시계(__game.clockH: 깃든 시민의 일과 시계, 미니맵 시계)와 같다. 없을 때만 실제 한국 시각. 날짜(달력, 공휴일)는 실제 날짜
 const kst = () => { const h = window.__game?.clockH?.(); if (!(h >= 0)) return new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }); const m = Math.floor(h * 60) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
@@ -137,7 +177,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     else refresh();
   });
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - p.z) / (PI / 4)) + 8) % 8]; // 18차 비평: +12로 방향이 거꾸로였다 (강남역에서 잠실이 '서'). 북이 -z, atan2 0이 북
-  const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
+  const near = (arr, n, r, accept) => nearestRows(arr, P, n, r, accept);
   // 19차 비평: 깃든 동안 받은 문자에 실제 시각(12. 19. 19:45)이 찍혀 게임 시계(15:10)와 달랐다. 깃든 동안은 게임 시각 (gh)
   const stampOf = x => x.gh != null ? `${String(Math.floor(x.gh) % 24).padStart(2, '0')}:${String(Math.floor(x.gh % 1 * 60)).padStart(2, '0')}` : new Date(x.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const msg = (from, t, u) => { const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life, gh = me ? gameHour() : null; sv.msgs.unshift({ from, t, u, at: Date.now(), ...(gh != null ? { gh: +gh.toFixed(3) } : {}) }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
@@ -1076,7 +1116,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
           + btn(T.back, back, 'k');
 
       }
-      const fs = near(S.filter(x => x.c === 0 && openNow(x)), 12, 1500), tip0 = ECO && r ? ECO.calcDeliveryTip(800, r, G.weather?.mode) : 3000;
+      const fs = near(S, 12, 1500, x => x.c === 0 && openNow(x)), tip0 = ECO && r ? ECO.calcDeliveryTip(800, r, G.weather?.mode) : 3000;
       const categories = [...new Set(fs.map(([, x]) => menuOf(x.name)[2]))];
       if (!categories.includes(foodKind)) foodKind = '';
       const tabs = ['', ...categories].map(k => `<button class="${k === foodKind ? 'on' : ''}" data-k=${A(() => { foodKind = k; refresh(); })}>${esc(k || '전체')}</button>`).join('');
@@ -1088,8 +1128,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + btn(hd < 40 ? T.rest : T.restFar, () => { const ps = ws.todPresets || [], i = (ps.findIndex(t => t.id === G.env.tod) + 1) % ps.length; G.env.applyTod(i); toast(f('rested', { t: ps.find(t => t.id === G.env.tod)?.label || '' })); refresh(); }, 'k', hd >= 40)
         + btn(T.goIn, () => { close(); G.enterHome?.(); }, 'g') + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
       if (S === undefined) return top + wait;
-      const ag = near(S.filter(x => x.c === 4 && /공인중개|부동산/.test(x.name)), 1, 1500)[0]?.[1];
-      const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200), rg = curReg();
+      const ag = near(S, 1, 1500, x => x.c === 4 && /공인중개|부동산/.test(x.name))[0]?.[1];
+      const ls = near(allPlaces(), 6, 1200, p => p.e === '🏢'), rg = curReg();
       const OW = globalThis.__koopOwn?.homes; quests(); if (!OW || !ECO) return top + wait;
       const kinds = Object.keys(OW.types), i = homeKind ?? N(3, kinds.indexOf(OW.own?.home?.type) + 1), k = kinds[i], v = OW.offer(k, rg?.rentIdx), own = OW.own, now = OW.day(), hc = OW.cost(own?.home?.type), vc = OW.cost(k, rg?.id);
       const lease = own ? card(T.lease, arr(T.dep, won(own.home.dep)) + (own.home.loan ? arr(T.depLoan, won(own.home.loan)) : '') + arr(T.rent, own.home.rent ? won(own.home.rent) : T.rentNone) + arr(T.upkeep, won(hc.fee)) + (hc.util ? arr(T.utility, won(hc.util)) : '') + arr(T.perDay, won(now.rent + now.home)) + (own.home.free > 0 ? m(f('rentFree', { d: own.home.free })) : '') + (own.due > 0 ? m(f('due', { w: won(own.due) })) : '')) : '';

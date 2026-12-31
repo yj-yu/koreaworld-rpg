@@ -4,15 +4,20 @@ const QUADS = 112;
 const cell = (a,b) => [a,0,b,0,b,1,a,1], CAR = cell(1.1/128,63/128), PLATE = cell(65/128,127/128);
 export function footShade(T, scene) {
   const sun = scene.children.find(o => o.isDirectionalLight);
-  // Left half: the soft surround. Right half: an even plate with a soft rim,
-  // the shade below a car body.
+  // Left: the whole footprint, drawn at every distance. Right: the tight
+  // second layer near the tyres. Bake both into the same 64 x 32 map.
+  const softWidth = .92, softLength = .72;
   const size = 32, rgba = new Uint8Array(size * size * 8).fill(255);
   for (let i = 0; i < size * size * 2; i++) {
     const c = i % (size*2), x = ((c % size) + .5) / size * 2 - 1, z = (Math.floor(i / size / 2) + .5) / size * 2 - 1;
-    const e = Math.max(0,Math.min(1,(1 - Math.hypot(Math.max(0,Math.abs(x)-.45),Math.max(0,Math.abs(z)-.7)*1.8)/.55)));
-    // Darkest where the four tyres touch the ground, by eye.
-    const tyre = Math.max(0,1 - ((Math.abs(x)-.71)/.3)**2 - ((Math.abs(z)-.52)/.17)**2);
-    rgba[i*4 + 3] = Math.round(255 * (c < size ? Math.max(0,1 - x*x - z*z) ** 2 : Math.max(.78*e*e*(3-2*e),Math.sqrt(tyre))));
+    // Measure both in fractions of vehicle width and length. Otherwise
+    // the contact points shift when the wider layer is all that remains.
+    const soft = c < size, u = Math.abs(x) * (soft ? softWidth : .62), v = Math.abs(z) * (soft ? softLength : .56);
+    const rim = Math.hypot(Math.max(0,u-.3), Math.max(0,v-.36)*(soft ? 1.72 : 1.6));
+    const e = Math.max(0,1 - rim/(soft ? .59 : .29));
+    const tyre = Math.max(0,1 - ((u-.44)/.17)**2 - ((v-.29)/.09)**2);
+    const bed = (soft ? .93 : .62)*e*e*(3-2*e);
+    rgba[i*4 + 3] = Math.round(255 * Math.max(bed,tyre*(2-tyre)));
   }
   const map = new T.DataTexture(rgba,size*2,size);
   map.magFilter = map.minFilter = T.LinearFilter;
@@ -40,6 +45,7 @@ export function footShade(T, scene) {
   mesh.visible = mesh.frustumCulled = false;
   scene.add(mesh);
   let count;
+  const distant = [];
   // Shadows cast by street lamps are a separate night batch (lamp-shade.js), fetched once lamps are lit.
   // Low quality, which runs without shadow maps, goes without it.
   let lamp, lampP, gone = false;
@@ -53,10 +59,18 @@ export function footShade(T, scene) {
   // project through a bridge or attach an ellipse to an airborne car.
   // Two layers: the soft surround, and close up a darker core that fills the
   // space between the tyres, where a car hides nearly the whole sky.
-  function chassis(m,k,wid,len,player) {
+  function chassis(m,k,wid,len,player,car) {
     const d = (m[k+12]-player.x)**2 + (m[k+14]-player.z)**2;
-    if (!(d < 36*36 && Math.abs(m[k+13]-player.y)<9) || m[k+5] < .85) return;
-    patch(m,k,wid*.76,len*.7,215*Math.min(1,(1296-d)/620),CAR);
+    const reach = sun.castShadow ? 58 : 36;
+    if (!(d < reach*reach && Math.abs(m[k+13]-player.y)<9) || m[k+5] < .85) return;
+    // Give nearby vehicles the whole batch first. In a full car park a
+    // distant parked vehicle must never displace a car next to the player.
+    if (car && d >= 36*36) {
+      if (distant.length < QUADS) distant.push(car);
+      return;
+    }
+    const fade = Math.min(1,(reach*reach-d)/(reach*reach*.56));
+    patch(m,k,wid*softWidth,len*softLength,230*fade,CAR);
     if (d < 24*24 && count < QUADS) patch(m,k,wid*.62,len*.56,240*Math.min(1,(576-d)/300),PLATE);
   }
   function patch(m,k,w,l,alpha,cell) {
@@ -74,7 +88,7 @@ export function footShade(T, scene) {
     for (const car of list) {
       if (count >= QUADS) break;
       if (!(car.active || car.parked) || car.skid?.height || car.skid?.tip || !car.im || !(car.wid > 0 && car.len > 0)) continue;
-      chassis(car.im.instanceMatrix.array,car.slot*16,car.wid,car.len,player);
+      chassis(car.im.instanceMatrix.array,car.slot*16,car.wid,car.len,player,car);
     }
   }
   // who: for the lamp shadows of the people: { people (people/levels.js), crowd, onFoot (the player is on their feet in the street) }.
@@ -93,11 +107,22 @@ export function footShade(T, scene) {
     }
     vehicles(game?.traffic?.parked,player);
     vehicles(game?.traffic?.agents,player);
+    for (const a of distant) {
+      if (count >= QUADS) break;
+      chassis(a.im.instanceMatrix.array,a.slot*16,a.wid,a.len,player);
+    }
+    distant.length = 0;
     if (!count) return hide();
     // Shadow maps already carry the broad penumbra.
     mat.opacity = sun.castShadow ? .76 : 1;
     geo.setDrawRange(0,count*6);
-    xyz.needsUpdate = tint.needsUpdate = true;
+    // Both arrays are repacked from zero. Only the four vertices of each
+    // drawn quad are read, even after a hidden frame or a change in traffic.
+    for (const a of [xyz, tint]) {
+      a.clearUpdateRanges();
+      if (count < QUADS) a.addUpdateRange(0, count * 4 * a.itemSize);
+      a.needsUpdate = true;
+    }
     mesh.visible = true;
   }
   function hide() { mesh.visible = false; }

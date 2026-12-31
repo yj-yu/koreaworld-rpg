@@ -1,7 +1,7 @@
 import { busAreas } from './rail-transfer-stations.js';
 import { element,button,select,tr,openDirectory,navigation } from './directory-controls.js';
 import { planTransfer,duration } from './rail-transfer-core.js';
-import { nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
+import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
@@ -116,7 +116,7 @@ function mount(view,options,rail) {
       } else plan();
     },end ? ()=>restore() : from ? ()=>choose(false) : null);
   }
-  let active, cursor=0;
+  let active, cursor=0, visibleTarget, stored;
   function restore() {
     if (active) show(active,cursor);
   }
@@ -128,6 +128,10 @@ function mount(view,options,rail) {
       choose(false);
       return;
     }
+    // Reconfirming a station mid-trip must not send the player back to the
+    // origin. A completed trip can still be planned again from the start.
+    if (active && active.start===start && active.end===end &&
+        active.fast===fast && cursor<=active.legs.length) return restore();
     const route = planTransfer(rail,start,end,fast);
     if (!route) {
       savePlan(null);
@@ -136,19 +140,24 @@ function mount(view,options,rail) {
       status.textContent = tr('연결되는 철도 노선이 없습니다.');
       return;
     }
-    show(route,0);
+    show(route,replanIndex(active,cursor,route));
   }
   function show(route,index) {
     active = route;
     const next = nextTarget(route,index,options.position);
+    const saved = savePlan(route,next.index);
+    // A preference change can yield the same remaining trip. Keep the
+    // mounted steps and any expanded stop lists while saving the new mode.
+    if (index>0 && index===cursor && next.index===cursor &&
+        visibleTarget?.isConnected && stored===saved) return;
+    stored = saved;
     cursor = next.index;
-    const saved = savePlan(route,cursor);
     const transfers = route.legs.length-1;
     status.textContent = (transfers ? tr('환승')+' '+transfers : tr('직통'))+' / '+tr('철도 예상 시간')+' '+time(route.seconds);
     body.replaceChildren();
     element('small',body,tr('첫 탑승 준비')+' '+time(route.access)+
       (transfers?' / '+tr('환승 대기')+' '+time(route.transfer)+' × '+transfers:''));
-    const target = element('article',body);
+    const target = visibleTarget = element('article',body);
     if (next.stop) {
       const name = displayStation(next.stop);
       const role = !cursor?'출발역':cursor===route.legs.length?'도착역':'환승역';

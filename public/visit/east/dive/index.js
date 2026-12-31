@@ -24,7 +24,7 @@ export async function create(K) {
       S.mesh(COUNT, at[0], y0, at[1], { reach: 6500 }); const Rg = S.R;
       Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], 0); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], .6); Rg.put(CROSS, 0, .02, 0, 0); park(); Rg.hide(CHUTE, 2); Rg.hide(FALL);
     },
-    step(S, dt) { if ((tick -= dt) <= 0) { tick = 2; if (!jump) park(); } if (jump) show(dt); S.R.flush?.(); },
+    step(S, dt) { if ((tick -= dt) <= 0) { tick = 2; if (!jump) park(); } if (jump) show(dt); },
     offers(S, offer) {
       if (jump) return; const b = spot.board, p = spot.plane, k = K.kept; if (!b) return;
       offer(b.x, b.z, 2.6, '🪂', '강하장 안내 보기', about);
@@ -33,7 +33,10 @@ export async function create(K) {
     },
     leave() { jump = null; gauge?.remove(); gauge = null; },
   });
-  const ok = () => R.jumping(K.hour(), S.wet, S.wind);
+  const ok = () => {
+    const mode = G().weather?.mode;
+    return R.jumping(K.hour(), mode === 'rain' || mode === 'snow', mode === 'storm');
+  };
   /** the aircraft waits beside the field, wheels on the grass */
   function park() { const p = spot.plane; if (!p || !S.R) return; p.y = high(p.x, p.z) - y0; S.R.put(PLANE, p.x - at[0], p.y + WHEELS, p.z - at[1], 0); S.R.put(PROP, p.x - at[0], p.y + WHEELS, p.z - at[1], 0, 0, .4); parked = p; }
   function about() { K.say(ok() ? '🪂 {name}: 교관과 함께 뛰는 텐덤 강하. 2,300m 또는 3,300m에서 뛰어 약 1km에서 낙하산을 폅니다. 9시~18시, 비나 강풍에는 쉽니다' : '🪂 {name}: 지금은 강하하지 않습니다. 9시~18시, 비나 강풍이 없을 때 뜁니다', { name }); }
@@ -47,6 +50,7 @@ export async function create(K) {
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };
   function boardPlane() {
     const k = K.kept; if (k.paid?.n !== S.day.n) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about();
+    if (!S.on || jump || !K.onFoot() || hypot(S.P.x - spot.plane.x, S.P.z - spot.plane.z) >= 9) return;
     const st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, k.paid.alt); let was = 'climb';
     const suit = { id: 'tandem', from: j, dress(p) {
       delete p.trim; p.acc = {};

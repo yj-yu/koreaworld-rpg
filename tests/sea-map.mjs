@@ -32,10 +32,88 @@ assert.equal(openness(0, 0, (x, z) => Math.hypot(x, z) < 400, () => 50), 0);
 
 const files = new Map(), land = (x, z) => {
   const gx = Math.floor(x / 16e3), gz = Math.floor(z / 16e3), k = gx + '_' + gz, f = new URL(`../public/korea/lc_${k}.bin`, import.meta.url);
-  if (!files.has(k)) files.set(k, fs.existsSync(f) ? readLand(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(f)))) : null);
+  if (!files.has(k)) files.set(k, fs.existsSync(f) ? readLand(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(f))), gx, gz) : null);
   const t = files.get(k); return t ? t[Math.floor((z - gz * 16e3) / 40) * 400 + Math.floor((x - gx * 16e3) / 40)] : 1;
 };
 const at = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
+// The 2 km overview used to leave a dark, rectangular corner inside
+// Busan North Port. Walk its two edges every 10 m, including the first
+// sample on the far side. These are all water on the underlying 40 m map.
+function share(r, x, z, far = false) {
+  const [x0, z0, scale] = far ? r.wide : r.box;
+  const i = Math.round((x - x0) * scale), j = Math.round((z - z0) * scale);
+  assert.ok(i >= 0 && j >= 0 && i < (far ? M : N) && j < (far ? M : N));
+  return r.data[((j + (far ? N : 0)) * N + i) * 4 + 3];
+}
+{
+  const original = zlib.inflateRawSync(fs.readFileSync('public/korea/lc_11_17.bin'));
+  const terrain = readLand(original), surface = readLand(original, 11, 17);
+  const quay = 19 * 400 + 169; // 182780,272780
+  assert.equal(terrain[quay], 0, 'the ground bitmap cannot lower the quay');
+  assert.equal(surface[quay], 1);
+  assert.equal(readLand(original)[quay], 0, 'reading a bay does not mutate terrain');
+  const marked = Uint8Array.from(original.subarray(0, 160008));
+  marked[8 + quay] = 255;
+  assert.equal(readLand(marked, 11, 17)[quay], 0, 'missing data is not an inlet');
+  for (let i = 0; i < terrain.length; i++) if (surface[i] !== terrain[i]) {
+    assert.equal(original[i + 8], 13);
+    assert.equal(surface[i], 1);
+  }
+  const r = run(seaMap(182830, 272600, (x, z) => Math.abs(x - 182780) < 80 && Math.abs(z - 272780) < 80 ? 0 : -1, land));
+  assert.equal(share(r, 182780, 272780), 0, 'streamed dry land takes precedence over the basin');
+  function port(x, z) {
+    assert.equal(land(x, z), 1, 'missing inlet at ' + [x, z]);
+    assert.equal(share(r, x, z), 255, 'near sea at ' + [x, z]);
+    assert.equal(share(r, x, z, true), 255, 'distant sea at ' + [x, z]);
+  }
+  for (let d = -20; d <= 20; d += 10) {
+    for (let x = 182400; x < 183000; x += 10) port(x, 273000 + d);
+    for (let z = 272320; z < 273000; z += 10) port(183000 + d, z);
+  }
+  // Two actual ferry placements, plus the other cut-off basins to the north.
+  for (const [x, z] of [[182883, 271794], [182787, 271895], [182980, 271340], [184060, 270980], [183140, 270980]]) port(x, z);
+}
+// The same overview cut bisects a cove in Goseong. The reach of the
+// Nakdong, on the other hand, must remain a river. A shorter view should
+// not move the boundary. Verify both resolutions used by the shader.
+assert.equal(land(121020, 294340), 1, 'Goseong inlet');
+{
+  const r = run(seaMap(174300, 271000, () => -1, land));
+  const x = 174300, z = 271000;
+  assert.equal(land(x, z - 20), 0);
+  assert.equal(land(x, z + 20), 1);
+  let prev = 0;
+  for (let d = -120; d <= 400; d += 10) {
+    const next = share(r, x, z + d);
+    if (d < 0) assert.equal(next, 0, 'no saltwater upstream');
+    assert.ok(next >= prev && next - prev <= 11, 'a seam at ' + d);
+    prev = next;
+  }
+  assert.equal(prev, 255);
+  assert.equal(share(r, x, z - 128, true), 0);
+  assert.equal(share(r, x, z + 512, true), 255);
+  const center = share(r, x, z + 128, true);
+  assert.ok(center > 0 && center < 255);
+}
+// A narrow dry levee separates a reservoir and the sea. The west and
+// east margins of a texture must not become neighbors across the row.
+{
+  const r = run(seaMap(0, 0, () => -1, x => x < -20 ? 0 : x > 20 ? 1 : -1));
+  for (const x of [-2560, -100, -30]) assert.equal(share(r, x, 0), 0);
+  for (const x of [30, 100, 2550]) assert.equal(share(r, x, 0), 255);
+}
+// The terrain may show a channel where the coarse survey has dry
+// samples. Fill only 150 m from the last adjacent-sea sample. The right
+// edge of the picture must not connect back to the left edge.
+{
+  const channel = x => x <= 0 ? 1 : -1;
+  const r = run(seaMap(0, 0, () => 3, channel));
+  assert.equal(share(r, -210, 0), 255);
+  for (let x = -210; x <= 200; x += 10) assert.ok(Math.abs(share(r, x, 0) - share(r, x + 10, 0)) <= 11);
+  assert.ok(share(r, 200, 0) > 0);
+  assert.equal(share(r, 210, 0), 0);
+  assert.equal(share(r, 2550, 0), 0);
+}
 // Mean surge of the water within 60 m of the shore and 800 m of the place, and the share of its water that is sea.
 function coast(lat, lon, quay) {
   const [x, z] = at(lat, lon), r = run(seaMap(x, z, quay ? (a, b) => land(a, b) >= 0 ? 3 : 0 : () => -1, land));

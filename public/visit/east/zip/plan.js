@@ -15,10 +15,19 @@ export const running = (hour, month, wet, storm) => hour >= OPEN && hour < closi
 /** The cable between two points as a parabola that hangs `sag` metres under the straight line in the middle. t: 0 at the top, 1 at the low end */
 export function createLine(ax, ay, az, bx, by, bz, sag) {
   const D = hypot(bx - ax, bz - az), dy = t => (by - ay) - 4 * sag * (1 - 2 * t), ds = t => hypot(D, dy(t));
-  let L = 0; for (let i = 0; i < 200; i++) L += ds((i + .5) / 200) / 200;
+  // dy is linear with slope 8*sag. Integrate hypot(D, dy) once at the
+  // terminal and once at the pulley instead of sampling each frame.
+  const arc = u => .5 * (u * hypot(D, u) + D * D * Math.asinh(u / D));
+  const end = D ? arc(dy(1)) : 0;
+  function left(t) {
+    // A straight cable, or a very short tail, needs no subtraction of close values.
+    if (!D || Math.abs(8 * sag * (1 - t)) < 1e-6 * D) return (1 - t) * ds((1 + t) / 2);
+    return (end - arc(dy(t))) / (8 * sag);
+  }
+  const L = left(0);
   return { D, L, sag, yaw: Math.atan2(bx - ax, bz - az), y: t => ay + (by - ay) * t - 4 * sag * t * (1 - t), at: t => [ax + (bx - ax) * t, ay + (by - ay) * t - 4 * sag * t * (1 - t), az + (bz - az) * t], dy, ds,
     /** metres of cable left from t to the low end */
-    left(t) { let s = 0; const n = 40; for (let i = 0; i < n; i++) s += ds(t + (1 - t) * (i + .5) / n) * (1 - t) / n; return s; } };
+    left };
 }
 /** Fit both strands and their centreline above the ground. A straight
  *  chord through a ridge cannot be fixed by tightening the line. Leave it closed instead. */

@@ -138,7 +138,15 @@ async function runtime(chunks, glowSeq) {
   const p = { x: (hw.tx + 0.5) * 500, y: 0, z: (hw.tz + 0.5) * 500 };
   for (let f = 0; f < 600 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   const res = [];
-  for (const g of glowSeq) { shop.emissiveIntensity = g; layer.update(1 / 60, p); res.push({ g, day: layer.meshes[0].count, neon: layer.meshes[1].count, vis: layer.meshes[1].visible, col: layer.meshes[1].material.emissive.r }); }
+  for (const g of glowSeq) {
+    shop.emissiveIntensity = g; layer.update(1 / 60, p);
+    res.push({ g, day: layer.meshes[0].count, neon: layer.meshes[1].count, vis: layer.meshes[1].visible, col: layer.meshes[1].material.emissive.r });
+    for (const m of layer.meshes) if (m.count) {
+      for (const a of [m.instanceMatrix, m.instanceColor]) if (a) {
+        assert.deepEqual(a.updateRanges, m.count < a.count ? [{ start: 0, count: m.count * a.itemSize }] : [], m.name);
+      }
+    }
+  }
   assert.equal(scene.children.length, 2, 'two meshes');
   layer.dispose();
   assert.equal(scene.children.length, 0, 'dispose');

@@ -19,7 +19,7 @@ for (const file of fs.readdirSync(dir)) {
     const noise = body(text, name), number = name.replace('N', 'H');
     if (!noise) continue;
     found[name] = (found[name] || 0) + 1;
-    assert.equal(noise, `{vec2i=floor(p),f=fract(p);f*=f*(3.-2.*f);returnmix(mix(${number}(i),${number}(i+vec2(1.,0.)),f.x),mix(${number}(i+vec2(0.,1.)),${number}(i+vec2(1.)),f.x),f.y);}`, `${file}: ${name} is another noise now`);
+    assert.equal(noise, '{vec2i=floor(p),f=fract(p);f*=f*(3.-2.*f);vec4c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);a=fract((a+d)*(b+d));vec2m=mix(a.xz,a.yw,f.x);returnmix(m.x,m.y,f.y);}', `${file}: ${name} is another noise now`);
     assert.equal(body(text, number), `{p=fract(mod(p,${SIDE}.)*vec2(127.1,311.7));p+=dot(p,p+34.23);returnfract(p.x*p.y);}`, `${file}: ${number} gives other numbers now`);
   }
 }

@@ -24,7 +24,14 @@ export function continuation(ctx, line, chain, current, load = survey) {
   }
   function approach(state) {
     if (!row || !state.last || request || line.length - state.at > 120 ||
-        (failures && performance.now() < retryAt) || !eligible()) return;
+        performance.now() < retryAt) return;
+    // A previously walked stage cannot be joined automatically. Avoid
+    // reading the full journal on each fix, but recheck after a short
+    // interval in case another tab changes it or storage recovers.
+    if (!eligible()) {
+      retryAt = performance.now() + waits[0];
+      return;
+    }
     request = new AbortController();
     const { signal } = request;
     load(row, signal).then(next => {

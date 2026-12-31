@@ -152,4 +152,21 @@ for (const pack of ['chill', 'cure']) {
     assert.deepEqual(quote(attempt.state.lot, jan8, attempt.state), bill);
   }
 }
+// A single comparison reuses the journey and trading hours across crops.
+// Each quote must still agree with an independent order, even when a
+// processed lot reaches the buyer after a change of month.
+for (const env of [now, site(31, 16), site(8, 9)]) {
+  for (const pack of ['plain', 'chill', 'cure']) {
+    const state = blank();
+    const rows = compare(state, env, { pack, sort: 'rate' });
+    const active = compare(state, env, { pack, sort: 'rate', openOnly: true });
+    assert.deepEqual(active, rows.filter(row => row.bill.open));
+    for (const { lot, bill } of rows) assert.deepEqual(bill, quote(lot, env, state));
+    for (const channel of ['wholesale', 'island', 'fair']) {
+      const selected = compare(state, env, { pack, sort: 'rate', channel });
+      assert.deepEqual(selected, rows.filter(row => row.lot.channel === channel));
+    }
+  }
+}
+assert.deepEqual(compare(blank(), now, { pack: 'unknown' }), []);
 console.log('Insulated and processed consignments, dates, quotas and receipts passed.');

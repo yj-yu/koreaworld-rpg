@@ -23,19 +23,32 @@ function validMinute(value) {
   return Number.isInteger(value) && value >= 0 && value < 2 * DAY;
 }
 
-function departures(route) {
+function departures(route, worker) {
   if (route.departures == null) return estimateService(route.kind);
   // Empty means the source explicitly has no runs for this service day.
   // A broken schedule must never turn into a frequent estimated route.
-  if (!Array.isArray(route.departures) || !route.departures.every(validMinute)) {
+  // Only the worker owns transferred views. The phone accepts ordinary
+  // arrays and keeps private copies even when the feed is sorted.
+  const owned = worker && route.departures instanceof Uint16Array;
+  if (!owned && !Array.isArray(route.departures)) {
     throw new RangeError('Invalid regional service departures');
   }
   // Published schedules are usually strictly increasing. Only pay for
   // sorting and de-duplication if the source actually needs repair.
   const times = route.departures;
-  for (let i = 1; i < times.length; i++) {
-    if (times[i] <= times[i - 1]) return Uint16Array.from(new Set(times)).sort();
+  let sorted = true;
+  for (let i = 0; i < times.length; i++) {
+    if (!validMinute(times[i])) throw new RangeError('Invalid regional service departures');
+    if (i && times[i] <= times[i - 1]) sorted = false;
   }
+  if (!sorted) return Uint16Array.from(new Set(times)).sort();
+  if (owned) return times;
+  // Up to four runs are common on rural lines. A private array literal
+  // costs less than a typed view and buffer for such short timetables.
+  if (times.length === 1) return [times[0]];
+  if (times.length === 2) return [times[0], times[1]];
+  if (times.length === 3) return [times[0], times[1], times[2]];
+  if (times.length === 4) return [times[0], times[1], times[2], times[3]];
   return Uint16Array.from(times);
 }
 
@@ -54,17 +67,19 @@ function offsets(route, stops) {
   // avoid charging a full minute of rounding at every stop.
   const speed = route.kind === 'rural' || route.kind === '농어촌' ? 32 : 24;
   let values = new Uint8Array(sequence.length);
+  const p = stops.positions;
   let elapsed = 0;
   for (let i = 1; i < sequence.length; i++) {
-    const a = sequence[i - 1], b = sequence[i], p = stops.positions;
+    const a = sequence[i - 1], b = sequence[i];
     const meters = p ? segmentMeters(p[2 * a], p[2 * a + 1], p[2 * b], p[2 * b + 1])
       : metersBetween(stops[a], stops[b]);
     elapsed += Math.max(1, 0.33 + meters * 1.2 * 0.06 / speed);
-    if (!Number.isFinite(elapsed) || Math.ceil(elapsed) >= DAY) {
+    // Reject non-finite distances and a rounded trip of 24 hours or more.
+    if (!(elapsed <= DAY - 1)) {
       throw new RangeError('Regional trip exceeds one day');
     }
     // Widen once, before rounding a long trip past the byte boundary.
-    if (elapsed > 255 && values instanceof Uint8Array) {
+    if (elapsed > 255 && values.BYTES_PER_ELEMENT === 1) {
       const wide = new Uint16Array(sequence.length);
       wide.set(values);
       values = wide;
@@ -74,13 +89,46 @@ function offsets(route, stops) {
   return values;
 }
 
+// A slot remembers one previous line, never a platform key or a copy
+// of its calls. On collision compare every visit, including loops.
+// Larger networks may still match the first 65535 recorded variants.
+export function matchingRun(routes, recent, i) {
+  const route = routes[i], seq = route.stops;
+  const slot = (seq[0] * 31 + seq.length) % recent.length;
+  const j = recent[slot] - 1;
+  if (i < 65535) recent[slot] = i + 1;
+  if (j < 0 || routes[j].kind !== route.kind) return -1;
+  const prior = routes[j].stops;
+  if (prior.length !== seq.length) return -1;
+  for (let k = 0; k < seq.length; k++) if (prior[k] !== seq[k]) return -1;
+  return j;
+}
+
+// Explicit offsets always go through their own validation. Two services
+// with the same calls still have independent calendars and departure times.
+export function servicesFor(routes, stops) {
+  const services = new Array(routes.length);
+  const recent = new Uint16Array(Math.min(routes.length, 512));
+  for (let i = 0; i < routes.length; i++) {
+    const route = routes[i];
+    const j = route.offsets == null ? matchingRun(routes, recent, i) : -1;
+    services[i] = makeService(route, stops, j < 0 ? null : services[j].elapsed);
+  }
+  return services;
+}
+
 export function serviceFor(route, stops) {
-  const times = departures(route);
-  const elapsed = offsets(route, stops);
+  return makeService(route, stops);
+}
+
+function makeService(route, stops, shared) {
+  const worker = !!stops?.positions;
+  const times = departures(route, worker);
+  const elapsed = shared ?? offsets(route, stops);
   const estimated = route.departures == null || route.departuresEstimated === true;
   const travelEstimated = route.offsets == null || route.offsetsEstimated === true;
   const previous = route.previousDepartures == null || route.previousDepartures === route.departures
-    ? times : departures({ departures: route.previousDepartures });
+    ? times : departures({ departures: route.previousDepartures }, worker);
   const next = route.nextDepartures?.length ? departures({ departures: route.nextDepartures }) : null;
   return {
     times, previous, next, elapsed, estimated, travelEstimated,
@@ -153,14 +201,25 @@ export function latestOrigin(service, index, deadline, query) {
 }
 
 export function boardEntry(route, index, service, minute) {
-  const { elapsed, travelEstimated } = service;
-  const origin = nextOrigin(service, index, minute);
+  const { elapsed, travelEstimated, times, previous, next } = service;
+  const offset = elapsed[index];
+  const ready = minute - offset;
+  // If yesterday's last trip has already passed and tomorrow isn't
+  // available, both the next and last departures are in today's list.
+  const lastTime = times[times.length - 1];
+  let origin, last;
+  if (!next && previous === times && ready >= 0 && lastTime < DAY) {
+    origin = firstAtLeast(times, ready);
+    last = lastTime + offset;
+  } else {
+    origin = nextOrigin(service, index, minute);
+    last = latestOrigin(service, index, minute + DAY - 1, minute) + offset;
+  }
   const ended = !Number.isFinite(origin);
-  const last = latestOrigin(service, index, minute + DAY - 1, minute) + elapsed[index];
   return {
     route, index, ended, travelEstimated,
     estimated: originEstimated(service, origin) || (index > 0 && travelEstimated),
-    depart: ended ? null : origin + elapsed[index],
+    depart: ended ? null : origin + offset,
     last: last >= 0 ? last : null
   };
 }

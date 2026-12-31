@@ -60,8 +60,9 @@ export function storeFronts(mesh, px, pz) {
 
 // write(x, z, nx, nz, distance, word, width, y, letter height, dark board)
 // wide: x, z, name of windows that belong to a named shop beside them (planSignsGen in src/signs.js).
+// wallAt: the chosen fronts of a wall (storefronts.js). A bay that is a blank wall in the street (win: solid) is no shop, so it gets no trade word.
 // porches: [x, z, radius] of main entrances. The bays there are the building's own doors, not shops.
-export function* shopWords(geometry, rects, px, pz, write, porches = [], wide = []) {
+export function* shopWords(geometry, rects, px, pz, write, porches = [], wide = [], wallAt = null) {
   const { position, normal, uv } = geometry?.attributes || {};
   if (!position?.array?.length || !normal?.array?.length || !uv?.array?.length) return 0;
   let count = 0;
@@ -75,10 +76,12 @@ export function* shopWords(geometry, rects, px, pz, write, porches = [], wide = 
       const t = dx * rx + dz * rz;
       taken.push([t - rects[i + 4] - .15, t + rects[i + 4] + .15]);
     }
+    const chosen = wallAt?.(x + rx * width * bays / 2, z + rz * width * bays / 2, nx, nz);
     let door = null; // the bay nearest to a main entrance, with its distance
     for (let i = 0; i < bays; i++) {
       const bay = first + i * dir, mx = x + rx * (i + .5) * width, mz = z + rz * (i + .5) * width;
       let name;
+      if (chosen?.[i]?.win === 'solid') continue;
       for (let k = 0; k < wide.length && !name; k += 3) if (Math.abs(wide[k] - mx) < 1 && Math.abs(wide[k + 1] - mz) < 1) name = wide[k + 2];
       const words = name ? [name] : WORDS[roomOf(seed, bay)];
       if (!words) continue;

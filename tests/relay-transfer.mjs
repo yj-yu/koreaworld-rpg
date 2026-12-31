@@ -43,6 +43,10 @@ const restore=graph('relay/packs.js');
 assert.ok(!files.has('relay/sheet.js'));
 assert.ok(!files.has('relay/dispatch.js'));
 assert.ok(restore+Math.max(...sizes)<18000);
+// Only the longer saved rounds import the pair table. Include that
+// deferred request in the same cold restore budget as the province.
+const roundRestore=restore+graph('relay/rounds.js');
+assert.ok(roundRestore+Math.max(...sizes)<18000);
 const browse=graph('relay/sheet.js');
 assert.ok(browse<18000);
-console.log({home,restore,browse,maxProvinceGzip:Math.max(...sizes)});
+console.log({home,restore,roundRestore,browse,maxProvinceGzip:Math.max(...sizes)});

@@ -10,6 +10,7 @@
 //   light is painted into the corners. The people are those of the street (public/npc/npc.js guests).
 import { open as openPlace, roomId, seatedAt } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { model, solids, free, open, hits, inVoid, wallD, escY, xmasAt, Y, W, D, DOOR, LIFT, ESC, CAFE, PHOTO, SEATS, TREE, BEDS, EAVE, POOL } from './hyundai-seoul-room.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, floor, exp } = Math;
 
@@ -247,6 +248,7 @@ export async function create(ctx) {
       if (!B || !here()) return;
       const O = new T.Vector3(o0[0] - 4, g.heightAt(o0[0] - 4, o0[1]), o0[1]), scene = new T.Scene(), list = solids(xmas); scene.background = new T.Color(SKY.noon);
       const hemi = new T.HemisphereLight(0xf4f7ff, 0xcfc4b4, 2.4), sun = new T.DirectionalLight(0xfff4e2, 1.6); sun.position.set(O.x + 12, O.y + 40, O.z + 16); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
+      if (!await roomShaders(R, scene, g.camera, { guests: [g.getPerson?.()], quit: () => !here(), name: '더현대 서울' }) || !here()) return;
       const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, list, xmas, hemi, sun, door, from, level: 0, x: 0, z: D - 2.6, y: 0, yaw: PI, t: 0, snd: 0, cabY: 0, cup: 0, sip: 0, ride: null, seat: null, photo: null, taken: new Set(), crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camYaw: s.camYaw, camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, bg: R.render, rooms: plans(list, O) };
       prepared = null;
       dress(c, g.env?.tod || 'noon'); part(B, 0); place(c); s.camYaw = 0; s.camPitch = .1; s.camDist = 4.2;

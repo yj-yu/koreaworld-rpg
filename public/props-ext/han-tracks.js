@@ -92,10 +92,10 @@ export function tileApproach(cls, p) {
     if (last[0]===8048.4 && last[1]===3281) p.push([8007.1,3393,26.5,1]);
     for (const q of p) {
       const s=cheongdamStation(q[0],q[1]);
-      // Keep the paired 20.3/20.5 m anchors, remove the DEM dip over
-      // Gangbyeonbuk-ro and meet the existing grade at s=1250.
-      if (s>1027 && s<1250) q[2]=20.4+(s-1026)*.0175;
-      if (s>=1645) q[2]=Math.min(q[2],26.5-.049*(s-1646));
+      // Level from the bridge to s=1448 (27.1 m in the tile), over Gangbyeonbuk-ro and the park, where the tile sinks to 20 m.
+      // Then down at 3.2 % between the surveyed ramps of the road, which come down over it, to the tunnel at s=1958.
+      if (s>1024 && s<1447) q[2]=27+(s-1026)*.0002;
+      if (s>=1447) q[2]=Math.min(q[2],27.1-.0315*(s-1447));
     }
     return p;
   }
@@ -136,12 +136,13 @@ export function tileApproach(cls, p) {
 // Road and rail share a structure. Keep the running rails parallel between
 // the abutments, then fan out to the actual elevated approach endpoints.
 // Cheongdam dives into a tunnel to the south. Its portal is estimated.
-export function spans(packed, bends, offsetAt) {
+// surveyed: src/han-survey.js, decks known at more points than the two ends and the middle.
+export function spans(packed, bends, offsetAt, surveyed = {}) {
   const lines = { ...crossings };
   for (const [id, south, north, lift] of [
-    [12, [[203.1,6807.4,24],[208.6,6806.1,23.7]], [[453.4,5647.2,23.1],[458.4,5644.5,23.4]], .85],
+    [12, [[203.1,6807.4,27.3],[208.6,6806.1,27]], [[453.4,5647.2,23.7],[458.4,5644.5,23.6]], .85],
     [15, [[4093.3,3886.6,27.1],[4097,3884.7,27.1]], [[3518.7,2847.5,26.1],[3521.9,2844.6,26.1]], .45],
-    [18, null, [[7793.6,3974.6,20.5],[7797.4,3975.9,20.3]], 0],
+    [18, null, [[7793.6,3974.6,27],[7797.4,3975.9,27]], 0],
   ]) {
     const [, , x,z,u,v] = packed[id];
     const [y, start, ground, a,b, stop, bank] = packed[id].slice(id===18 ? 15 : 8);
@@ -159,7 +160,10 @@ export function spans(packed, bends, offsetAt) {
         pt(a,y+lift), ...mid, pt(b,y+lift),
         pt(stop,bank+lift), pt(stop+8,bank+lift), end
       ];
-      return [south?.[i] || pt(start,ground), pt(a,y+lift), ...mid, pt(b,y+lift), end];
+      if (surveyed[id] && south) return [south[i], ...surveyed[id].map(([s,h])=>pt(s,h+lift)), end];
+      // Cheongdam goes down to its portal along the bend of the deck.
+      const down = (bends[id]||[]).filter(([s])=>s>start+1 && s<a-1).map(([s])=>pt(s,ground+(y-ground)*(s-start)/(a-start)+lift));
+      return [pt(start,ground+lift), ...down, pt(a,y+lift), ...mid, pt(b,y+lift), end];
     });
   }
   return lines;

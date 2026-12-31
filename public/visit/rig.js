@@ -28,13 +28,20 @@ export function shapes(THREE) {
       return T;
     },
     /** A smooth skin over rings: [x, y, z, half width, half depth, colour]; a ring without a colour takes that of the ring before. up: rings lie flat, else they stand across the line */
-    skin(b, rings, sides, up = true) {
+    skin(b, rings, sides, up = true, pic = null) {
       let hue = rings[0][5]; const last = rings.length - 1, down = !up && rings[last][1] < rings[0][1] ? -1 : 1, d = new THREE.Vector3(), a = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3();
       const pts = rings.map(([x, y, z, rx, rz = rx], i) => { const g = rings[max(0, i - 1)], h = rings[min(last, i + 1)]; d.set(h[0] - g[0], h[1] - g[1], h[2] - g[2]); if (up || !d.lengthSq()) d.set(0, 1, 0); Q.setFromUnitVectors(n.set(0, down, 0), d.normalize()); return Array.from({ length: sides }, (_, k) => { const t = k / sides * 2 * PI; return new THREE.Vector3(sin(t) * rx, 0, cos(t) * rz).applyQuaternion(Q).add(v.set(x, y, z)); }); });
       const at = (i, k) => pts[i][(k + sides) % sides], normal = (i, k) => { a.subVectors(at(min(last, i + 1), k), at(max(0, i - 1), k)); c.subVectors(at(i, k + 1), at(i, k - 1)); n.crossVectors(c, a); if (n.lengthSq() < 1e-12) n.set(0, i ? down : -down, 0); const o = rings[i]; if (n.dot(f.copy(at(i, k)).sub(v.set(o[0], o[1], o[2]))) < 0) n.negate(); return n.normalize().toArray(); };
       for (let i = 0; i < last; i++) { hue = rings[i + 1][5] ?? rings[i][5] ?? hue; col.setHex(hue); for (let k = 0; k < sides; k++) for (const tri of [[[i, k], [i, k + 1], [i + 1, k + 1]], [[i, k], [i + 1, k + 1], [i + 1, k]]]) {
         // both sides are drawn: the winding has to agree with the normal
-        a.subVectors(at(...tri[1]), at(...tri[0])); c.subVectors(at(...tri[2]), at(...tri[0])); crossed.crossVectors(a, c); if (crossed.lengthSq() < 1e-14) continue; const m = tri.map(q => normal(...q)), flip = crossed.dot(n.set(m[0][0] + m[1][0] + m[2][0], m[0][1] + m[1][1] + m[2][1], m[0][2] + m[1][2] + m[2][2])) < 0; for (const q of flip ? [0, 2, 1] : [0, 1, 2]) vert(at(...tri[q]).toArray(), m[q], col, NONE, b, -T.lit); } }
+        a.subVectors(at(...tri[1]), at(...tri[0])); c.subVectors(at(...tri[2]), at(...tri[0])); crossed.crossVectors(a, c); if (crossed.lengthSq() < 1e-14) continue; const m = tri.map(q => normal(...q)), flip = crossed.dot(n.set(m[0][0] + m[1][0] + m[2][0], m[0][1] + m[1][1] + m[2][1], m[0][2] + m[1][2] + m[2][2])) < 0;
+        // Use the unwrapped corner index: the last sector ends at the right edge of the picture.
+        for (const q of flip ? [0, 2, 1] : [0, 1, 2]) {
+          const [row, side] = tri[q];
+          const tex = pic ? [pic[0] + (pic[2] - pic[0]) * side / sides, pic[1] + (pic[3] - pic[1]) * row / last] : NONE;
+          vert(at(row, side).toArray(), m[q], col, tex, b, -T.lit);
+        }
+      } }
       return T;
     },
     /** uv: false leaves the places on a picture out where there is none */

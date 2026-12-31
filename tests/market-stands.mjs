@@ -7,7 +7,7 @@ import { decodeChunk } from '../src/chunk-format.js';
 import { LANES, laneDistance } from '../public/props-ext/market-lanes.js';
 import { standShops, standFoot, standMesh, STAND } from '../public/props-ext/market-stands.js';
 
-const lane = LANES.find(l => l.id === 'mangwon'), shops = standShops(lane);
+const lane = { ...LANES.find(l => l.id === 'mangwon'), stands: .8 }, shops = standShops(lane);
 assert.ok(shops.length >= 36 && shops.length <= 48, `${shops.length} shops with stands`);
 assert.deepEqual(shops, standShops(lane), 'same places every time');
 const man = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url))), houses = [], roads = [];
@@ -65,3 +65,21 @@ assert.ok(!underRoof(1881, -390) && !underRoof(0, 0));
 const rows = JSON.parse(fs.readFileSync(new URL('../data/real-shops.json', import.meta.url)))['3,-1'], walls = {}; let at = -1;
 for (const d of rows) d < 0 ? walls[at].push(~d) : walls[at += d] = [];
 assert.ok(walls[20].length > 10 && [206, 209, 210, 211, 212].every(i => walls[i]?.length), 'shops on both sides of the food alley');
+
+const { canopyMesh, joinMeshes } = await import('../public/props-ext/market-stands.js'), { CROSSINGS } = await import('../public/props-ext/market-lanes.js');
+const c = joinMeshes([canopyMesh(CROSSINGS, () => 0, { x: 0, y: 0, z: 0 }), standMesh(shops.slice(0, 2), () => 0, { x: 0, y: 0, z: 0 })]);
+assert.ok(c.index.every(i => i < c.position.length / 3)); assert.ok(c.position.every(Number.isFinite));
+for (let i = 0; i < c.index.length; i += 3) {
+  const t = c.index.slice(i, i + 3), [A, B, C] = t.map(k => c.position.subarray(k * 3, k * 3 + 3)), u = [0, 1, 2].map(j => B[j] - A[j]), w = [0, 1, 2].map(j => C[j] - A[j]);
+  const f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  assert.ok(t.reduce((s, k) => s + [0, 1, 2].reduce((q, j) => q + f[j] * c.normal[k * 3 + j], 0), 0) > 0, 'a face of a crossing looks the wrong way');
+}
+for (const [x, z] of CROSSINGS) assert.ok(LANES.some(l => laneDistance(x, z, l.line) < 3 || [l.line[0], l.line.at(-1)].some(p => Math.hypot(p[0] - x, p[1] - z) < 6)), `no covered street at the crossing ${x}, ${z}`);
+console.log(`ok ${CROSSINGS.length} crossings`);
+
+// the numbers for the surface travel as half floats: a millimetre near nothing, a centimetre at a crossing's edge
+const { halves } = await import('../public/props-ext/market-arcade-look.js'), back = h => (h & 0x8000 ? -1 : 1) * 2 ** ((h >> 10 & 31) - 15) * (1 + (h & 1023) / 1024) * (h & 0x7fff ? 1 : 0);
+for (const v of [0, 1, -1, .33, -2.05, 5, 12, 26, 7.9999, -8, .0001]) assert.ok(Math.abs(back(halves([v])[0]) - v) <= Math.abs(v) / 1024, `half ${v}`);
+// from 48 m on a stand is drawn with less than half the points, at the same place
+const [near, far] = [false, true].map(f => standMesh(shops.slice(0, 6), () => 0, { x: 0, y: 0, z: 0 }, f)); assert.ok(far.position.length < near.position.length * .55 && far.index.every(i => i < far.position.length / 3));
+console.log('ok half floats and far stands');

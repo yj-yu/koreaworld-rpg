@@ -27,7 +27,11 @@ for (const [id, [name, x, z]] of s.entries()) {
 }
 // The two wrongly routed Mungyeong kerbs no longer contribute separate
 // links. Keep the existing university and Jeomchon terminal matches.
-assert.equal(linked, 422);
+// The separate Juam bay adds one match without moving Hongseong.
+assert.equal(linked, 423);
+const gwangcheon = s.filter(([name]) => name === '광천');
+assert.deepEqual(gwangcheon.map(([name, x, z]) => terminalOf(all, { name, x, z }).name).sort(),
+  ['광천버스터미널', '주암터미널']);
 for (const [name, expected] of [['청주대', '청주대정류'], ['점촌', '점촌시외버스터미널']]) {
   const [[, x, z]] = s.filter(([label]) => label === name);
   assert.equal(terminalOf(all, { name, x, z }).name, expected);

@@ -67,7 +67,7 @@ export const SHAPES = {
   ],
   coastalFerry: [hull(5.42, -22.7, 9.5, 22.6, 3.0), box(5.3, -20.4, 13.2, 5.83), box(4.4, -13.4, 11.1, 8.33), box(3.9, 5.6, 11, 10.51), box(1.15, -9.4, -5.3, 11.96)],
   carFerry: carFerry(),
-  riverBus: [hull(4.86, -16, 13, 17.4, 1.59, 0.7), hull(4.6, -13.4, 6.5, 11.2, 4.44, 0.5), box(2.6, 1.3, 7.4, 6.13)],
+  riverBus: [hull(4.65, -16.7, 13.6, 18.2, 1.59, 0.7), hull(4.45, -14, 6.8, 11.7, 4.44, 0.5), box(2.5, 1.35, 7.75, 6.13)],
   riverCruiser: Object.assign([hull(6.9, -33, 16, 33, 1.75), hull(6.6, -27, 12, 22.2, 5, 0.4), hull(5.7, -21.6, 8, 17.6, 8, 0.4), box(2.85, 6.4, 12.6, 10.1)], { doors: [1, -1].map(s => ({ x: s * 6.75, z: -21.5, y: 1.75, w: 1.8 })) }), // rooms: river-cruiser-cabin.js
   cruiseShip: CLOSED, // open rooms and decks near the player: cruise-rooms.js
   helicopter: [{ ...box(1.2, -7.6, 2.7, 3.3, 0), air: true }],

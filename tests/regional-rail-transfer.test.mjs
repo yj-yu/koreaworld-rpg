@@ -154,6 +154,63 @@ test('Dongdaegu to Ganam via Chungju is reachable without a direct train', () =>
   assert.deepEqual([best.firstNo, best.secondNo, best.wait, best.arrive], [4301, 734, 75, 678]);
 });
 
+test('stop checking each train when it calls at the opposite endpoint, in either direction', () => {
+  const first = out(300);
+  const second = incoming(350);
+  first.places.push(dest);
+  second.places.push(origin);
+  // A calls at the destination before reaching the interchange. B returns
+  // through the origin after the transfer (its board is in reverse order).
+  first.trips[0].splice(4, 0, 1, 296);
+  second.trips[0].splice(4, 0, 1, 2879 - 360);
+  const directFirst = first.trips[0], directSecond = second.trips[0];
+  const local = [2, 1, 10, 280, 0, 330];
+  const express = [2, 0, 11, 2879 - 450, 0, 2879 - 390];
+  assert.deepEqual(connections(first, { ...second, trips: [express] }, 1), []);
+  assert.deepEqual(connections({ ...first, trips: [local] }, second, 1), []);
+  // A slower train to the same hub must survive. Post-ranking filters
+  // would discard the only usable transfer in two of the three lists.
+  first.trips = [local, directFirst];
+  second.trips = [express, directSecond];
+  for (const options of connectionChoices(first, second, 1)) {
+    assert.deepEqual(options.map(t => [t.firstNo, t.secondNo]), [[10, 11]]);
+  }
+  assert.deepEqual(connections(first, second, 1), connectionChoices(first, second, 1)[0]);
+});
+
+test('a call beyond the transfer does not disqualify the part actually travelled', () => {
+  const first = out(1435, 64), second = incoming(10, 1);
+  first.places.push(dest);
+  second.places.push(origin);
+  first.trips[0].push(1, 1500);
+  second.trips[0].push(1, 2879);
+  const [trip] = connections(first, second, 6);
+  assert.deepEqual([trip.leave, trip.change, trip.arrive], [1430, 1450, 1462]);
+});
+
+test('Ahwa passengers do not overshoot Angang or return through Ahwa en route to North Ulsan', () => {
+  const key = name => file(names.find(p => p[0] === name));
+  const depart = load('links/' + key('아화역'));
+  const angang = load('inbound/' + key('안강역'));
+  const ulsan = load('inbound/' + key('북울산역'));
+  const calls = (page, no) => page.trips.find(t => t[2] === no)
+    .slice(4).filter((_, i) => i % 2 === 0).map(id => page.places[id][0]);
+  const forward = calls(depart, 1851), reverse = calls(ulsan, 1871);
+  assert.deepEqual(forward.slice(0, 5), ['서경주역', '안강역', '포항역', '월포역', '강구역']);
+  assert.deepEqual(reverse.slice(0, 3), ['경주역', '아화역', '영천역']);
+  for (const [board, expected] of [[angang, [1881, 1895]], [ulsan, [1871, 1822]]]) {
+    const lists = connectionChoices(depart, board, 1);
+    const [best] = lists[0];
+    assert.equal(depart.places[best.via][0], '경주역');
+    assert.deepEqual([best.firstNo, best.secondNo], expected);
+    for (const list of lists) for (const item of list) {
+      const via = depart.places[item.via][0];
+      if (item.firstNo === 1851 && board === angang) assert.equal(via, '서경주역');
+      if (item.secondNo === 1871 && board === ulsan) assert.equal(via, '경주역');
+    }
+  }
+});
+
 test('interchanges keep the latest departure then shortest wait at equal arrival', () => {
   const west = ['서쪽역', -450000, 510000];
   const east = ['서쪽역', -449999, -510000];
@@ -213,4 +270,20 @@ test('directory handles weekday-only service, empty days and malformed masks', (
     assert.throws(() => stationGroups([[...to, mask]], from, 1), /transfer days/);
   }
   assert.throws(() => stationGroups([to], from, 7), /weekday/);
+});
+
+test('station keys distinguish adjacent columns and keep service masks out of pins', () => {
+  const first = ['가역', -450000, 510000, 1];
+  const next = ['나역', -449999, -510000, 3];
+  const last = ['다역', 450000, 510000, 127];
+  const rows = [first, next, last];
+  const origin = ['출발역', 0, 0];
+  assert.deepEqual(stationGroups(rows, origin, 0).flatMap(g => g.stations), rows);
+  assert.deepEqual(trainStop(first), ['가역', '기차역', 'p', -450000, 510000]);
+  assert.throws(() => stationGroups([...rows, ['다른역', -450000, 510000]], origin, 0), /Duplicate/);
+  for (const name of ['  ', '역'.repeat(101), '가\u200b역', '<역>']) {
+    const station = [name, 10, 20];
+    assert.throws(() => trainStop(station));
+    assert.throws(() => stationGroups([station], origin, 0));
+  }
 });

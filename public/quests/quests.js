@@ -49,10 +49,17 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const gr = manifest.grid, x1 = gr.x0 + (gr.nx - 1) * gr.cell, z1 = gr.z0 + (gr.nz - 1) * gr.cell;
   const dists = Dist.SEOUL_DISTRICTS.map(d => { const lm = Dist.SEOUL_HERO_LANDMARKS.find(l => l.gu === d.name), [tx, tz] = toXZ(lm ? lm.lat : d.lat, lm ? lm.lon : d.lon); return { ...d, tx, tz, lm: lm?.name || '' }; });
   const photos = PHOTO.map(p => { const [x, z] = toXZ(p.lat, p.lon); return { ...p, x, z }; });
+  const walkId = 'orchard-walk';
+  const english = () => !!globalThis.__i18n?.on;
+  let walk;
+  async function loadWalk() {
+    return walk ||= await import('../grounds/orchards/visit.js');
+  }
   const gates = [...(QSTAT.gates || []), ...Dist.TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = Dist.SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
 
   const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
   const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
+  if (Array.isArray(sv.orchard)) state.orchard = sv.orchard.slice(0, 12);
   // A shop can ask for one favour on the way back. Keep just the latest
   // trip with the player's quest history, independent of a citizen's wallet.
   const shopKey = o => [o.x, o.z, o.shop].join(',');
@@ -264,7 +271,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (a === 'auto') { window.__game?.map?.travel?.(actM); upHud(true); }
     else if (a === 'go') {
       const entrance = actM.phase === QI[18] ? actM.entrance : actM.toEntrance;
-      const offset = entrance ? 0 : 12;
+      const offset = entrance || actM.id === walkId ? 0 : 12;
       if (st.mode === 'walk' && Number.isFinite(entrance?.yaw)) {
         st.camYaw = entrance.yaw; st.camPitch = -.04; st.yaw = st.camYaw - PI;
       }
@@ -416,11 +423,51 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     return actM;
   }
 
-  const startPhoto = id => { const s = photos.find(p => p.id === id) || photos[0]; return activate({ kind: QI[17], phase: 'snap', id: s.id, title: QTI.photo, targetName: s.name, x: s.x, z: s.z }, fmt(QT.photoStart, { n: s.name })); };
+  const aim = (spot, message) => activate({
+    kind: QI[17], phase: 'snap', title: QTI.photo, ...spot,
+  }, message);
+  function startPhoto(id) {
+    if (id === walkId) {
+      if (walk) return beginWalk();
+      const token = ++request;
+      return loadWalk().then(() => token === request ? beginWalk() : null, () => {
+        if (token === request) onToast?.(english() ? 'Try opening the walk again.' : '산책을 다시 열어 주세요.');
+        return null;
+      });
+    }
+    const s = photos.find(p => p.id === id) || photos[0];
+    if (s) return aim({ id: s.id, targetName: s.name, x: s.x, z: s.z }, fmt(QT.photoStart, { n: s.name }));
+  }
+  function beginWalk() {
+    const next = walk.begin(state.orchard, walk.today(), english());
+    return aim(next, fmt(QT.photoStart, { n: next.targetName }));
+  }
   function capturePhoto() {
     if (actM?.kind !== QI[17]) return false;
+    const shot = actM.id === walkId && walk.shoot(state.orchard, actM, P, walk.today(), english());
+    if (shot && !shot.rows) {
+      if (shot.resume) aim(shot.resume, shot.message);
+      else onToast?.(shot.message);
+      return false;
+    }
     const d = Mh(P.x - actM.x, P.z - actM.z); if (d > 140) { onToast?.(fmt(QT.photoFar, { d: Mr(d) })); return false; }
     try { renderNow?.(); const th = photoThumbnail(renderer?.domElement); if (th) thumbs.set(actM.id, th); } catch {}
+    if (shot) {
+      state.orchard = shot.rows;
+      if (shot.next) {
+        save();
+        aim(shot.next, shot.message);
+      } else if (shot.xp) {
+        state.photos[walkId] = { name: actM.targetName, takenAt: Date.now() };
+        doneM(shot.xp, 0, shot.message, 1);
+      } else {
+        actM = null;
+        upMark();
+        upHud(true);
+        onToast?.(shot.message);
+      }
+      return true;
+    }
     const f = !state.photos[actM.id], xp = f ? 250 : 60; state.photos[actM.id] = { name: actM.targetName, takenAt: Date.now() };
     doneM(xp, f ? 2e3 : 500, fmt(QT.photoOk, { t: actM.targetName, xp }), 1); return true;
   }
@@ -532,7 +579,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
-    statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
+    statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length + 1, g: nK(state.gates) });
     const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : ''; lineIcons(cityStat, D);
     for (const b of tabBtns) {
       const active = b.dataset.qtab === tab;
@@ -567,9 +614,23 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     } else if (tab === QI[20]) for (const d of dists) {
       const g = !!state.visited[d.code], tag = d.status === 'enriched' ? QC.enriched : d.lm ? QC.spec + d.lm : QC.ready;
       addCard(g, `${d.name} (${d.en})`, tag + (roofs[d.name] ? fmt(QC.roofDone, { h: roofs[d.name] }) : QC.roofNone) + (titles[d.name] ? ' 👑' : ''), [[QB.go, async () => { toggle(false); await teleport(d.tx, d.tz); visitDistrictAt(d.tx, d.tz); onToast?.(fmt(Q.warpToast, { n: d.name, l: d.lm ? ', ' + d.lm : '' })); }]]);
-    } else if (tab === QI[21]) for (const p of photos) {
-      const g = !!state.photos[p.id], th = thumbs.get(p.id);
-      addCard(g, p.name, `${p.gu}, ${p.tip}`, [[QB.go, async () => { startPhoto(p.id); await teleport(p.x + 18, p.z + 18); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
+    } else if (tab === QI[21]) {
+      const token = ++cityTok;
+      const card = (p, g) => {
+        const th = thumbs.get(p.id);
+        addCard(g, p.name, p.gu ? `${p.gu}, ${p.tip}` : p.tip, [[QB.go, async () => { const m = startPhoto(p.id); const offset = p.id === walkId ? 0 : 18; await teleport(m.x + offset, m.z + offset); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
+      };
+      for (const p of photos) card(p, !!state.photos[p.id]);
+      const series = () => {
+        if (token !== cityTok || !open || tab !== QI[21]) return;
+        const page = walk.summary(state.orchard, walk.today(), english());
+        card({ id: walkId, name: page.title, tip: page.tip }, page.got);
+      };
+      if (walk) series();
+      else loadWalk().then(series, () => {
+        if (token === cityTok && open && tab === QI[21]) onToast?.(english()
+          ? 'Reopen Photos to retry the orchard walk.' : '사진 미션을 다시 열면 과수원 산책을 불러옵니다.');
+      });
     } else if (tab === CTAB) {
       const tok = ++cityTok;
       cityMod().then(cd => {
@@ -910,6 +971,6 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     jobLook, startExam, state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
     onTeleport: pos => { visitDistrictAt(pos.x, pos.z); upMark(); upHud(true); },
     stats: () => ({ xp: state.xp, won: state.won, visitedDistricts: nK(state.visited), photosTaken: nK(state.photos), gatesVisited: nK(state.gates), jobsDone: { ...state.jobsDone }, activeKind: actM?.kind || null, timeMachineOn: tmOn }),
-    dispose: () => { request++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },
+    dispose: () => { request++; cityTok++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },
   };
 }

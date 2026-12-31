@@ -112,3 +112,99 @@ console.log(`gardens shapes: ${seen.size} pieces and states, at most`, JSON.stri
   assert(position.length === normal.length && position.length / 9 < 30 && position.every(Number.isFinite) && normal.every(Number.isFinite));
   console.log('gardens surfaces: flowers, wire, water and panes [OK]');
 }
+
+// A direct journey to Seoul or a scene abort calls away(), not an empty sites() tick.
+// All of the real glasshouse gardens release their panes and their interaction provider.
+{
+  const THREE = await import('three');
+  const { interruptVisitors } = await import('../public/lib/visitor.js');
+  const { pointOf } = await import('../public/gardens/zoo/plan.js');
+  const own = await testEnv({ THREE, dayMs: Date.parse('2027-05-26T09:00+09:00'), hour: 12, H: () => 5 });
+  const liveData = await beds.load(own);
+  const withGlass = liveData.places.all.filter(p => p.houses?.length);
+  const scene = new THREE.Scene(), st = { mode: 'walk', pos: new THREE.Vector3() };
+  const providers = [], messages = [];
+  const previousGame = globalThis.__game;
+  globalThis.__game = { scene, st, interact: { register: p => providers.push(p) }, toast: t => messages.push(t), weather: { liveData: { tempC: 16 } } };
+  const piecesOf = place => (liveData.places.near(place.x, place.z, 1), place.pieces);
+  const scan = (data, piece) => beds.sites(data, piece.x, piece.z, beds.R + 40, own);
+  const first = piecesOf(withGlass[0]).find(p => p.role === 'glass');
+
+  try {
+    scan(liveData, first);
+    const pending = liveData.pending;
+    assert.ok(pending);
+    beds.away(liveData);
+    await pending;
+    assert.equal(liveData.live, null, 'an import finished after direct departure');
+    scan(liveData, first);
+    globalThis.__game.scene = new THREE.Scene();
+    await liveData.pending;
+    assert.equal(liveData.live, null, 'an import finished in another scene');
+    globalThis.__game.scene = scene;
+
+    let stale = null;
+    for (const place of withGlass) {
+      const pieces = piecesOf(place);
+      const glass = pieces.filter(p => p.role === 'glass');
+      for (const p of glass) {
+        const site = scan(liveData, p).find(s => s.piece === p);
+        assert.ok(site, place.name);
+        buildSite(garden, site, own);
+      }
+      await liveData.pending;
+      scan(liveData, glass[0]);
+      const mesh = scene.getObjectByName('garden-panes');
+      assert.ok(mesh, place.name);
+      assert.equal(providers.length, 1, 'only one provider when revisiting');
+      let disposed = 0;
+      mesh.geometry.addEventListener('dispose', () => disposed++);
+      mesh.material.addEventListener('dispose', () => disposed++);
+      const board = pieces.find(p => p.role === 'board');
+      const [x, z] = pointOf(board)(0, 1.2);
+      st.pos.set(x, 5, z);
+      const offers = () => { const out = []; providers[0].near(x, z, out); return out; };
+      const count = messages.length;
+      stale?.run();
+      assert.equal(messages.length, count, 'no reading from a previous visit');
+      const moved = offers()[0];
+      st.pos.x += 5;
+      moved.run();
+      st.pos.x = x;
+      const interrupted = offers()[0];
+      assert.equal(interrupted.run, moved.run, "reuse the still-current sign action");
+      interruptVisitors(st);
+      interrupted.run();
+      assert.equal(messages.length, count);
+      const fresh = offers()[0];
+      assert.notEqual(fresh.run, interrupted.run, "a new trip needs its own action");
+      fresh.run();
+      assert.match(messages.at(-1), new RegExp(place.name));
+      assert.equal(messages.length, count + 1);
+      stale = offers()[0];
+      beds.away(liveData);
+      assert.equal(scene.getObjectByName('garden-panes'), undefined, place.name);
+      assert.equal(disposed, 2, place.name);
+      assert.equal(providers[0].active, null);
+      assert.equal(liveData.live.pieces.length, 0);
+      assert.equal(offers().length, 0);
+      stale.run();
+      assert.equal(messages.length, count + 1);
+    }
+
+    // Scene/theme reload also uses the original append-only registry, not another closure.
+    const reloaded = await beds.load(own);
+    scan(reloaded, first);
+    await reloaded.pending;
+    scan(reloaded, first);
+    assert.equal(providers.length, 1);
+    beds.sites(reloaded, 0, 0, beds.R, own); // ordinary departure
+    assert.equal(providers[0].active, null);
+    beds.away(reloaded);
+    console.log('gardens lifetime:', withGlass.length, 'actual glasshouse gardens, cancellation and repeat visits [OK]');
+  } finally {
+    beds.away(liveData);
+    if (previousGame === undefined) delete globalThis.__game;
+    else globalThis.__game = previousGame;
+  }
+}

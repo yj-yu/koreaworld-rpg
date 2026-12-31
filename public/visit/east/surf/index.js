@@ -35,8 +35,11 @@ export async function create(K) {
   }
   const S = createSite(K, {
     at, r: 160, seen: 900,
+    // Land cover can arrive later than the roads and ground. Retry with the
+    // site's regular readiness checks instead of completing without a mesh.
+    ready: frame,
     *build(S, T) {
-      if (!frame()) return; const p = S.clear(...world(-14, 6), 2.2, 30); spot = { x: p[0], z: p[1], y: S.ground(...p) - F.y }; yield;
+      const p = S.clear(...world(-14, 6), 2.2, 30); spot = { x: p[0], z: p[1], y: S.ground(...p) - F.y }; yield;
       rack(T, RACK); board(T, BOARD); for (let i = 0; i < NM; i++) sitter(T, MATES + i, i); yield;
       wake(T, WAKE, -1); wake(T, WAKE + 1, 1);
       for (let w = 0; w < NW; w++) {
@@ -47,10 +50,14 @@ export async function create(K) {
       S.mesh(COUNT, F.x, F.y, F.z, { reach: 460 });
       bindWaves(S.R.mesh.geometry, WAVES); water(S.THREE, S.R, clock, WAKE, WAVES, ROWS);
       S.R.put(RACK, spot.x - F.x, spot.y, spot.z - F.z, F.yaw + PI); S.R.hide(BOARD);
-      const d = K.kst(); sea = R.createSea(R.swell(d.getUTCMonth() + 1, S.day.n, live()), S.day.n % 97 + 1); for (let i = 0; i < 1200; i++) sea.step(.05);
+      refresh();
     },
     // The seat moved first. Draw the crest it just used before advancing the swell for the next frame.
-    step(S, dt) { if (!sea || !S.R) return; show(); sea.step(min(dt, .1)); },
+    step(S, dt) {
+      if (!sea || !S.R) return;
+      if (S.slow && !me) refresh();
+      show(); sea.step(min(dt, .1));
+    },
     offers(S, offer) {
       if (me || !spot || !sea) return; const k = K.kept, P = S.P, [u, v] = uv(P.x, P.z);
       offer(spot.x, spot.z, 3.2, '🏄', '서핑 안내 보기', about);
@@ -59,10 +66,24 @@ export async function create(K) {
     },
     leave() { me = null; sea = null; spot = null; },
   });
-  const live = () => { const L = G().weather?.liveData; return L?.live && L.waveM > 0 ? L.waveM : null; };
-  const how = () => R.state(K.hour(), sea?.H ?? 0, S.wind);
+  const swell = () => {
+    const live = G().weather?.liveData;
+    return R.swell(S.day.m, S.day.n, live?.live ? live.waveM : null);
+  };
+  let day, line;
+  // Keep a wave being ridden intact. The waiting surfers share one break
+  // distance for the entire swell, even when the camera moves.
+  function refresh() {
+    const H = swell();
+    if (sea && day === S.day.n && sea.H === H) return;
+    day = S.day.n;
+    line = R.breakAt(H * 1.3) + 8;
+    sea = R.createSea(H, day % 97 + 1);
+    for (let i = 0; i < 1200; i++) sea.step(.05);
+  }
+  const how = () => R.state(K.hour(), swell(), G().weather?.mode === 'storm');
   function about() {
-    const h = { name, h: (sea?.H ?? 0).toFixed(1) }, s = how();
+    const h = { name, h: swell().toFixed(1) }, s = how();
     K.say(s === 'on' ? '🏄 {name}: 오늘 파도 약 {h}m. 보드와 슈트를 빌려 바다로 나가세요. 파도가 부서지는 곳 바깥에서 돌아서서, 파도가 올 때 저으면 탑니다. 9시~18시'
       : s === 'flat' ? '🏄 {name}: 오늘은 파도가 약 {h}m로 잔잔합니다. 패들 연습은 할 수 있습니다. 9시~18시'
       : s === 'big' ? '🏄 {name}: 오늘 파도는 약 {h}m로 높아 보드를 빌려주지 않습니다' : '🏄 {name}: 지금은 보드를 빌려주지 않습니다. 9시~18시, 풍랑이 없을 때 엽니다', h);
@@ -77,7 +98,10 @@ export async function create(K) {
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
   function enter() {
     if (K.kept.rent !== S.day.n) return K.say('🎫 먼저 보드를 빌리세요'); const s = how(); if (s !== 'on' && s !== 'flat') return about();
-    const P = S.P, [, v] = uv(P.x, P.z), m = R.createSurfer(sea, 7, max(-R.WIDE, min(R.WIDE, v)));
+    const P = S.P, [u, v] = uv(P.x, P.z);
+    if (me || !sea || !K.onFoot() || u <= -14 || u >= 6 || abs(v) >= R.WIDE) return;
+    refresh();
+    const m = R.createSurfer(sea, 7, v);
     const gear = { is: 'surfboard', lean: 0, down: 0 }, r = startRide(S, {
       sit: .3, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
@@ -145,7 +169,7 @@ export async function create(K) {
         section(b + ROWS, x, z, h > .04 && sea.broken(w, v) ? h + .025 : 0);
       }
     }
-    const line = R.breakAt(sea.H * 1.3) + 8; for (let i = 0; i < NM; i++) { const u = line + i * 4, v = -34 + i * 31; Rg.put(MATES + i, ox * u - oz * v, sea.lift(u, v) + .02, oz * u + ox * v, yaw + (i - 1) * .4); }
+    for (let i = 0; i < NM; i++) { const u = line + i * 4, v = -34 + i * 31; Rg.put(MATES + i, ox * u - oz * v, sea.lift(u, v) + .02, oz * u + ox * v, yaw + (i - 1) * .4); }
     Rg.hide(WAKE, 2);
     if (me && pose) {
       const { x, y, z, yaw, pitch, roll } = deck;

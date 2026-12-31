@@ -6,7 +6,7 @@
 const { abs, floor, max, min } = Math;
 
 /** Marks in the third number of aNat; 64 is the ivy of kit.js, 255 lettering */
-export const SKIN = { net: 90, leaf: 102, shell: 115, water: 40 };
+export const SKIN = { stone: 20, net: 90, leaf: 102, shell: 115, water: 40 };
 const SPAN = 128; // metres in the 16 bits of a coordinate
 const BIN = 8; // metres that a shape may use of it; the number of the bin carries the flower
 

@@ -19,24 +19,27 @@ export const id = 'seonyudo', R = 76, FINE = 27;
 const { hypot, sin, cos, PI, max, min, atan2, round, ceil, abs } = Math;
 const CONC = [.60, .595, .57], OLD = [.43, .415, .385], WOOD = [.49, .405, .32], BROWN = [.33, .205, .135], STEEL = [.70, .715, .72], WHITE = [.80, .81, .80], RED = [.52, .20, .145], DARK = [.20, .19, .18], WATER = [.10, .135, .125], BRICK = [.47, .39, .33], TILE = [.225, .235, .245], LAMP = [1, .82, .55];
 
-// ---- the line of the bridge: s metres from the island (0) to the levee road (246.6), x metres to its left hand side going south (east)
-export const DECK = 16.9, FOOT = 5, RISE = 15, ARCH = [10, 130], END = 249, START = -3.8;
-// The short apron crosses the lip of the levee without extending the arch.
-const APRON = END + 2.5;
+// ---- the line of the bridge: s metres from the island (0) over Olympic-daero (254 to 300, at 12.0 m) and Nodeul-ro (322 to 351, at 14.6 m)
+// to the footpath of Yangpyeong-dong. The roads are surveyed (NGII HD map), the far part follows the footbridge of OpenStreetMap. Its height, piers and stair are estimates.
+//  x metres to its left hand side going south (east)
+export const DECK = 16.9, FOOT = 5, RISE = 15, ARCH = [10, 130], END = 354, START = -3.8;
+/** the climb that lifts the deck over the lorries of Nodeul-ro, and the foot of the stair behind it */
+export const CLIMB = [215, 318, 3.5], FOOT_S = [365.4, 14.2];
 const A = [-7116, 2493.8], DB = [-.5949, .8038], DD = [-.580, .8146], D0 = [-7111.95, 2492.1], LD = 110.7, HD = 6.9;
 export const bp = (s, x = 0) => [A[0] + DB[0] * s + DB[1] * x, A[1] + DB[1] * s - DB[0] * x];
 export const dp = (t, x = 0) => [D0[0] + DD[0] * t + DD[1] * x, D0[1] + DD[1] * t - DD[0] * x];
 export const alongBridge = (x, z) => [(x - A[0]) * DB[0] + (z - A[1]) * DB[1], (x - A[0]) * DB[1] - (z - A[1]) * DB[0]];
 export const archY = s => FOOT + RISE * (1 - ((s - (ARCH[0] + ARCH[1]) / 2) / ((ARCH[1] - ARCH[0]) / 2)) ** 2);
 /** height of the walking surface at s */
-export const deckY = s => s > ARCH[0] && s < ARCH[1] ? max(DECK, archY(s)) : DECK;
+export const deckY = s => s > ARCH[0] && s < ARCH[1] ? max(DECK, archY(s)) : DECK + CLIMB[2] * min(1, max(0, (s - CLIMB[0]) / (CLIMB[1] - CLIMB[0])));
 export const HUMP = 60 * Math.sqrt(1 - (DECK - FOOT) / RISE), S0 = 70 - HUMP, S1 = 70 + HUMP; // where the deck runs on the arch itself
 const W = 2.15, RX = 2.2, STAIR = [198.5, 201.5], RAMP = [204.5, 207.5], ISLE = [-61.9, -57.9], G_ST = 7.5, G_RA = 7.55, G_IS = 10.65;
 const three = (f, a, x, y) => { const [X, Z] = f(a, x); return [X, y, Z]; };
 const ST_X = 3.7 + (DECK - G_ST) * 1.9, IS_X = 8.1 + (DECK - G_IS) * 2.2, RY = 12.2, R1 = 152, R2 = 201;
 // ---- every way to walk on: middle line and half width. Every rail: line, kind (0 brown timber, 1 steel), 1 if it only shows
 export const FLOORS = [
-  ...[[START, S0], [S1, 146], [146, STAIR[1] - 6], [STAIR[1] - 6, APRON]].map(([a, b]) => ['b', [three(bp, a, 0, DECK), three(bp, b, 0, DECK)], W]),
+  ...[[START, S0], [S1, 146], [146, STAIR[1] - 6], [STAIR[1] - 6, CLIMB[0]], [CLIMB[0], CLIMB[1]], [CLIMB[1], END]].map(([a, b]) => ['b', [three(bp, a, 0, deckY(a)), three(bp, b, 0, deckY(b))], W]),
+  ['s', [three(bp, END - .1, 0, deckY(END)), three(bp, FOOT_S[0], 0, FOOT_S[1]), three(bp, FOOT_S[0] + .8, 0, FOOT_S[1] - .3)], 1.8],
   ['b', Array.from({ length: 15 }, (_, i) => { const s = S0 + (S1 - S0) * i / 14; return three(bp, s, 0, deckY(s)); }), W],
   ...[0, 1, 2].map(i => ['d', [three(dp, -LD + LD / 3 * i, 0, DECK), three(dp, -LD + LD / 3 * (i + 1), 0, DECK)], HD]),
   ['i', [three(dp, -59.9, HD - .1, DECK), three(dp, -59.9, 8.1, DECK), three(dp, -59.9, IS_X, G_IS), three(dp, -59.9, IS_X + 1, G_IS - .35)], 2],
@@ -48,7 +51,7 @@ const line = (f, L) => L.map(q => three(f, ...q));
 export const RAILS = [
   ...[-RX, RX].flatMap(x => [[line(bp, [[START, x, DECK], [S0, x, DECK]]), 0], [Array.from({ length: 11 }, (_, i) => { const s = S0 + (S1 - S0) * i / 10; return three(bp, s, x, deckY(s)); }), 1],
     ...[[12, S0 - 1], [S1 + 1, 128]].map(([a, b]) => [Array.from({ length: 6 }, (_, i) => { const s = a + (b - a) * i / 5; return three(bp, s, x * .93, archY(s)); }), 1, 1])]),
-  [line(bp, [[S1, RX, DECK], [STAIR[0], RX, DECK]]), 0], [line(bp, [[STAIR[1], RX, DECK], [APRON - .6, RX, DECK]]), 0], [line(bp, [[S1, -RX, DECK], [RAMP[0], -RX, DECK]]), 0], [line(bp, [[RAMP[1], -RX, DECK], [APRON - .6, -RX, DECK]]), 0],
+  [line(bp, [[S1, RX, DECK], [STAIR[0], RX, DECK]]), 0], [line(bp, [[STAIR[1], RX, DECK], [CLIMB[0], RX, DECK], [CLIMB[1], RX, deckY(END)], [END, RX, deckY(END)]]), 0], [line(bp, [[END, RX, deckY(END)], [FOOT_S[0], RX, FOOT_S[1]]]), 1], [line(bp, [[S1, -RX, DECK], [RAMP[0], -RX, DECK]]), 0], [line(bp, [[RAMP[1], -RX, DECK], [CLIMB[0], -RX, DECK], [CLIMB[1], -RX, deckY(END)], [END, -RX, deckY(END)]]), 0], [line(bp, [[END, -RX, deckY(END)], [FOOT_S[0], -RX, FOOT_S[1]]]), 1],
   [line(dp, [[-LD, -HD, DECK], [0, -HD, DECK]]), 0], [line(dp, [[-LD, HD, DECK], [ISLE[0], HD, DECK]]), 0], [line(dp, [[ISLE[1], HD, DECK], [0, HD, DECK]]), 0], [line(dp, [[-LD, -HD, DECK], [-LD, HD, DECK]]), 0], [line(dp, [[0, -HD, DECK], [0, -4.6, DECK]]), 0], [line(dp, [[0, -.1, DECK], [0, HD, DECK]]), 0],
   ...ISLE.map(t => [line(dp, [[t, HD, DECK], [t, 8.1, DECK], [t, IS_X, G_IS]]), 1]), ...STAIR.map(s => [line(bp, [[s, RX, DECK], [s, 3.7, DECK], [s, ST_X, G_ST]]), 1]),
   [line(bp, [[RAMP[1], -RX, DECK], [RAMP[1], -8, DECK], [RAMP[0], -8, DECK], [RAMP[0], -5.6, DECK], [R1, -5.6, RY]]), 1], [line(bp, [[RAMP[0], -RX, DECK], [RAMP[0], -3.4, DECK], [R1, -3.4, RY]]), 1],
@@ -78,17 +81,17 @@ export function structure(S, ox, oz) {
   }
   S.mark(0, 0); for (const s of [ARCH[0] - 1.2, ARCH[1] + 1.2]) S.box(0, 1, s, 6, FOOT - .1, 5.6, tint(CONC, .92), { taper: .86 });
   // approach spans: planks on a steel box beam with ribs out to the edge
-  for (const [a, b] of [[START, S0], [S1, APRON]]) {
+  for (const [a, b] of [[START, S0], [S1, END]]) {
     const n = ceil((b - a) / 6);
     for (let i = 0; i < n; i++) {
-      const s = a + (b - a) * i / n, t = a + (b - a) * (i + 1) / n, p = (x, y, e) => [x, DECK + y, e ? t : s], c = tint(WOOD, .97 + .05 * hash(i, 3)), low = a < 0 ? s < 34 : t > 106;
+      const s = a + (b - a) * i / n, t = a + (b - a) * (i + 1) / n, p = (x, y, e) => [x, deckY(e ? t : s) + y, e ? t : s], c = tint(WOOD, .97 + .05 * hash(i, 3)), low = a < 0 ? s < 34 : t > 106;
       face(S, p(-W, 0, 0), p(W, 0, 0), p(W, 0, 1), p(-W, 0, 1), c, up); face(S, p(-W, -.3, 0), p(W, -.3, 0), p(W, -.3, 1), p(-W, -.3, 1), tint(WHITE, .8), dn);
       for (const e of [-1, 1]) { face(S, p(e * W, -.3, 0), p(e * W, -.3, 1), p(e * W, 0, 1), p(e * W, 0, 0), WHITE, [e, 0, 0]); if (low) face(S, p(e * .8, -1.25, 0), p(e * .8, -1.25, 1), p(e * .95, -.3, 1), p(e * .95, -.3, 0), WHITE, [e, 0, 0]); }
       if (low) face(S, p(-.8, -1.25, 0), p(.8, -1.25, 0), p(.8, -1.25, 1), p(-.8, -1.25, 1), tint(WHITE, .8), dn);
     }
   }
   // columns; beside the feet of the arch white tubes lean out to carry the ends of the spans
-  for (const s of [0, 137, 160, 184, 214, 236]) { const c = s === 0 || s === 137 ? WHITE : tint(CONC, 1.02); S.bar([0, 2, s], [0, DECK - 2, s], .72, .72, 8, c).box(0, DECK - 2.1, s, 1.5, .9, 1.5, c, { taper: 1.35, bottom: true }); }
+  for (const s of [0, 137, 160, 184, 214, 236, 251.5, 276.3, 304, 319, 335.8, 353]) { const top = deckY(s); const c = s === 0 || s === 137 ? WHITE : tint(CONC, 1.02); S.bar([0, 2, s], [0, top - 2, s], .72, .72, 8, c).box(0, top - 2.1, s, 1.5, .9, 1.5, c, { taper: 1.35, bottom: true }); }
   for (const k of [0, 1]) { const m = s => k ? 140 - s : s; for (const x of [-2.75, 2.75]) S.bar([x, 4.5, m(7)], [x * .62, DECK - .5, m(27)], .36, .36, 7, WHITE).bar([x * .62, DECK - .6, m(4)], [x * .82, 10.6, m(16.9)], .28, .28, 6, WHITE); }
   // view deck: panels of planks laid across each other
   fd(); const n = 16;
@@ -104,6 +107,9 @@ export function structure(S, ox, oz) {
   flight(fb, 3.7, ST_X, DECK, G_ST, 200, 1.5, 28); slab([[W, DECK, 200], [3.7, DECK, 200]], 1.5, WOOD); for (const e of [-1, 1]) slab([[3.7, DECK - .1, 200 + e * 1.4], [ST_X, G_ST - .1, 200 + e * 1.4]], .1, STEEL, .6); S.bar([10, 3, 200], [10, 13.2, 200], .3, .3, 7, CONC);
   slab([[-W, DECK, 206], [-8, DECK, 206]], 1.5); slab([[-4.5, DECK - .01, RAMP[0]], [-4.5, RY, R1]], 1.1); slab([[-3.4, RY, R1 - 1.5], [-8, RY, R1 - 1.5]], 1.5); slab([[-6.9, RY - .01, R1], [-6.9, G_RA, R2]], 1.1);
   for (const s of [206, 192, 178, 164, 150.5]) { const y = s > 204 ? DECK : s < R1 ? RY : RY + (DECK - RY) * (s - R1) / (RAMP[0] - R1); S.bar([-5.7, 3, s], [-5.7, y - .3, s], .32, .32, 7, CONC); if (s < 180) S.box(-5.7, y - .75, s, 2.6, .4, .5, CONC, { bottom: true }); }
+  // the stair down to Yangpyeong-dong, along the bridge
+  fb(); { const k = 36, y0 = deckY(END), l = FOOT_S[0] - END, h = (y0 - FOOT_S[1]) / k; for (let i = 0; i < k; i++) { const a = END + l * i / k, b = END + l * (i + 1) / k, y = y0 - h * (i + .5); face(S, [-1.8, y, a], [1.8, y, a], [1.8, y, b], [-1.8, y, b], tint(CONC, 1.05 + .06 * (i & 1)), up); face(S, [-1.8, y, b], [1.8, y, b], [1.8, y - h, b], [-1.8, y - h, b], tint(CONC, .9), [0, 0, 1]); }
+    for (const e of [-1, 1]) slab([[e * 1.95, y0 - .1, END], [e * 1.95, FOOT_S[1] - .1, FOOT_S[0]]], .2, CONC, .8); face(S, [-1.8, y0 - .7, END], [1.8, y0 - .7, END], [1.8, FOOT_S[1] - .7, FOOT_S[0]], [-1.8, FOOT_S[1] - .7, FOOT_S[0]], tint(CONC, .6), dn); }
   // rails; the timber ones carry the light band of 2023 under the hand rail
   S.at(-ox, 0, -oz, 0); for (const [L, kind] of RAILS) for (let i = 1; i < L.length; i++) {
     const a = L[i - 1], b = L[i], l = hypot(b[0] - a[0], b[2] - a[2]), nx = -(b[2] - a[2]) / l, nz = (b[0] - a[0]) / l; if (l < .3) continue;
@@ -131,7 +137,7 @@ const BANK = [[-7187.8, 2460.4, -7167.1, 2477, -6800.6, 2714.3, -6732.9, 2748.8,
 export function load() {
   const L = [], put = (k, t, x, z, reach, o) => L.push({ k, t, x, z, r: reach - R, ...o });
   // ways: every floor and rail goes to the nearest of these places, whole pieces only
-  const cuts = []; for (const s of [16, 56, 96, 126, 158, 190, 226]) cuts.push(bp(s)); for (const t of [-94, -58, -20]) cuts.push(dp(t)); cuts.push(dp(-59.9, 14), bp(200, 14), bp(178, -6));
+  const cuts = []; for (const s of [16, 56, 96, 126, 158, 190, 226, 262, 298, 334, 362]) cuts.push(bp(s)); for (const t of [-94, -58, -20]) cuts.push(dp(t)); cuts.push(dp(-59.9, 14), bp(200, 14), bp(178, -6));
   const kit = cuts.map(() => ({ floors: [], rails: [] })), near = q => { let b = 0, d = 1e9; cuts.forEach((c, i) => { const e = hypot(c[0] - q[0], c[1] - q[2]); if (e < d) { d = e; b = i; } }); return kit[b]; };
   const cutUp = (P, len) => { const o = []; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = max(1, ceil(hypot(b[0] - a[0], b[2] - a[2]) / len)); for (let j = 0; j < n; j++) o.push([0, 1].map(e => a.map((v, k) => v + (b[k] - v) * (j + e) / n))); } return o; };
   const mid = s => s[0].map((v, k) => (v + s[1][k]) / 2);

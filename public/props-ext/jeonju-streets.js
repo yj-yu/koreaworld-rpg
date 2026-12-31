@@ -10,6 +10,7 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { lin, newPart, shaper, smooth, solid, vert } from './red-road.js';
 import { rows } from './sharosu-gil.js';
 import { EUNHAENG, lineDist, TAEJO } from '../props/jeonju-lines.js';
+import { nextTurn } from '../lib/build-turn.js';
 
 export const TILES = [[30, 388], [31, 388], [30, 389], [31, 389]], MID = [15380, 194375], SHOW = 520;
 const STEP = 3, COLS = 6, LIFT = .015, NOL = [0, 0, 0, 0], LIM = [4.6, 3.9], FARTHEST = 3.05; // half widths, and how far the channel is from the middle where the road is wide enough
@@ -208,7 +209,7 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     const t0 = performance.now(); let r;
     do r = job.next(); while (!r.done && performance.now() - t0 < 4);
     maxMs = Math.max(maxMs, performance.now() - t0);
-    if (!r.done) { setTimeout(pump, 12); return; }
+    if (!r.done) { nextTurn(pump); return; }
     job = null; built = r.value || null;
     if (built) scene.userData.jeonjuStreets = { ...built.stats, maxMs }; else wait = performance.now() + 1500;
   }
@@ -217,7 +218,7 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     if (dead || !p || !sr?.collider?.roadAt || !sr.roadsOfChunk || !g.heightAt) return;
     if (Math.hypot(p.x - MID[0], p.z - MID[1]) > REACH) { show(false); if ((built || job) && ++away > 45) release(); return; }
     away = 0;
-    if (!built && !job && performance.now() > wait) { job = build(); setTimeout(pump, 0); }
+    if (!built && !job && performance.now() > wait) { job = build(); nextTurn(pump); }
     show(!!built);
     uDry.value = dry(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) ? 1 : 0;
     if (sr.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);

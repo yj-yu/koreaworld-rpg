@@ -11,7 +11,7 @@ import { control } from './control.mjs';
 import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
 import { regionQueue } from './link.mjs';
-import { unrealClient } from './unreal-client.mjs';
+import { liveCommands,unrealClient } from './unreal-client.mjs';
 import { bundle } from './region.mjs';
 import { Document } from '@gltf-transform/core';
 import { encodeMesh } from '../unreal.mjs';
@@ -244,6 +244,18 @@ try {
   assert.throws(()=>unrealClient({web:true,client}),/exactly/);
   assert.throws(()=>unrealClient({client:editor}),/Development/);
   assert.throws(()=>unrealClient({client:join(folder,'KOOPWorld-Linux-Shipping')}),/Development/);
+  // The live picture never outruns the sixty states a second of the link. A Mac takes the
+  // light hardware profile that prepare.py uses, and anyone may name one.
+  assert.deepEqual(liveCommands(null,undefined,'linux'),['t.MaxFPS 60']);
+  const light=liveCommands(null,undefined,'darwin');
+  assert.equal(light[0],'t.MaxFPS 60');
+  assert.ok(light.includes('r.AntiAliasingMethod 2') && light.includes('r.ScreenPercentage 100'));
+  assert.deepEqual(liveCommands(null,'mini','win32'),light);
+  assert.ok(liveCommands(null,'full','darwin').includes('sg.ShadowQuality 3'));
+  assert.deepEqual(liveCommands({level:2},undefined,'linux').slice(1),
+    ['r.KOOP.StreetLightDistance 200','r.KOOP.VehicleLightDistance 92','r.KOOP.CrowdRigCount 32','r.KOOP.Precipitation 16384']);
+  assert.throws(()=>liveCommands(null,'cinema','linux'),/--graphics mini or full/);
+  for (const command of light) assert.match(command,/^[A-Za-z][\w.]* -?\d+(?:\.\d+)?$/);
   // Real Node encoder to the same header-only C++ readers used in UE.
   const doc = new Document();
   const attr = doc.createAccessor().setBuffer(doc.createBuffer()).setType('VEC3')

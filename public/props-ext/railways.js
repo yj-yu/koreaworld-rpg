@@ -21,9 +21,11 @@ import { DEPOT_FINISH, depots } from './depot-sheds.js';
 import { createRailBores } from '../structs/rail-bores/layer.js';
 import { createRailBanks, mastFoot } from '../structs/rail-bank/layer.js';
 import { createParkedTrains } from './parked-trains.js';
+import { cullToView } from './view-cull.js';
 import { axisOrder, cullAlong } from './axis-cull.js';
 import { mergeSpans, pack, railRuns } from './rail-runs.js';
 import { levelRun, stationLevels } from './station-level.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
 // 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
 // 두 끝을 잇는 방향 사이 14도 안, 두 방향 차이 10도 안) 그 가운데가 regional_rail 역 600 m 안이면, 두 끝 방향을 접선으로 한 부드러운 곡선(3차 에르미트, 10 m 간격)을
@@ -405,7 +407,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   mat.customProgramCacheKey = () => 'railways-v17';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
-  const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
+  let sleeperView, mastView;
+  const smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
   // 첫 생성 때 렌더 중 셰이더 컴파일 끊김이 없게 세 재질을 미리 병렬 컴파일 (작은 임시 메시, 장면에는 넣지 않음)
   { const wh = window.__game?.zeroHitch?.warmHidden, tg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, .1, -9999, 0, 0, -9999, .1], 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
     if (wh) { const o = new THREE.Group(); o.add(Object.assign(new THREE.Mesh(tg, mat), { receiveShadow: true }), thinLine(new THREE.LineSegments(tg, lmat), .02), new THREE.InstancedMesh(tg, mmat, 1)); wh(o); } }
@@ -476,6 +479,10 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   const gnd = (x, z, y) => { const h = heightAt(x, z); return Number.isFinite(h) ? h : y; };
   const clear = () => {
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
+    mastView?.dispose(); mastView = null;
+    if (masts && masts.geometry !== mgeo) masts.geometry.dispose();
+    sleeperView?.dispose(); sleeperView = null;
+    sleepers?.geometry.dispose();
     masts?.removeFromParent(); masts?.dispose(); sleepers?.removeFromParent(); sleepers?.dispose(); mesh = masts = wires = sleepers = null;
   };
   // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
@@ -485,7 +492,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   let TR = null, trP = null, nBridged = 0, bridgedPts = [];
   // 생성 중이거나 새 타일이 오면 프레임당 한 번만 다음 조각을 만든다.
   const pump = () => { raf = 0; if (!lp || !D) return; api.update(lp[0], lp[1]); if (gen || dirty) kick(); };
-  const kick = () => { if (!dead && !raf) raf = requestAnimationFrame(pump); };
+  const kick = () => { if (!dead && !raf) raf = nextTurn(pump); };
   // 지방 철도 터널(structs/rail-bores): 같은 메시에 그리고, 열차가 다닐 선을 넘긴다
   const bores = createRailBores({ url: new URL('data/rail-tunnels.bin', document.baseURI), heightAt, onReady: () => { dirty = 1; kick(); } });
   // 지방 선로의 둑(structs/rail-bank): 지형이 울퉁불퉁한 곳도 철도다운 경사로 지나가게 흙을 쌓는다
@@ -1191,15 +1198,41 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if(!m.kr && decks.length && nearDeck(m[0],m[1]) && onDeck(m[0],m[1])) continue;
         masts.setMatrixAt(count++, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one));
       }
-      masts.count=count;
+      masts.count = count;
+      if (count >= 24) {
+        // The view copy belongs to this placement, not the shared model.
+        masts.geometry = mgeo.clone();
+        const rows = masts.instanceMatrix.array;
+        mastView = cullToView(scene, masts, {
+          few: 24, count: () => count,
+          boxOf(i, b) {
+            // Yaw only. Include the foot below ground and the cantilever
+            // reaching just over three metres across the track.
+            const j = i * 16, x = rows[j + 12], y = rows[j + 13], z = rows[j + 14];
+            b[0] = x - 3.3; b[1] = y - .7; b[2] = z - 3.3;
+            b[3] = x + 3.3; b[4] = y + 7.9; b[5] = z + 3.3;
+          },
+        });
+      }
       scene.add(masts);
     }
     if (SL.length) {
       const n = Math.min(SLEEPER_MAX, SL.length / 4);
-      sleepers = new THREE.InstancedMesh(sgeo, smat, n); sleepers.name = 'railway-sleepers'; sleepers.frustumCulled = false; sleepers.receiveShadow = true;
+      sleepers = new THREE.InstancedMesh(sleeperGeo(THREE), smat, n); sleepers.name = 'railway-sleepers'; sleepers.frustumCulled = false; sleepers.receiveShadow = true;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       for (let i = 0; i < n; i++) sleepers.setMatrixAt(i, m4.compose(v.set(SL[4 * i], SL[4 * i + 1], SL[4 * i + 2]), q.setFromAxisAngle(up, SL[4 * i + 3]), one));
       scene.add(sleepers);
+      // Only yaw varies. A 1.32 m radius covers every horizontal corner
+      // of the 2.6 by .26 m sleeper, even at the edges of the atlas.
+      const rows = sleepers.instanceMatrix.array;
+      sleeperView = cullToView(scene, sleepers, {
+        count: () => n,
+        boxOf(i, b) {
+          const j = i * 16, x = rows[j + 12], y = rows[j + 13], z = rows[j + 14];
+          b[0] = x - 1.32; b[1] = y - .09; b[2] = z - 1.32;
+          b[3] = x + 1.32; b[4] = y + .09; b[5] = z + 1.32;
+        },
+      });
     }
   }
   return api = {
@@ -1315,6 +1348,6 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if (bores.moved() || probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; cancelAnimationFrame(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); sgeo.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; dropTurn(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }

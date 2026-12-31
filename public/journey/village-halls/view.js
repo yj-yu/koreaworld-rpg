@@ -1,4 +1,5 @@
 import { button, element, navigation, openDirectory, select, tr } from '../directory-controls.js';
+import { stopFilter } from './stop-controls.js';
 import { districts } from './catalog.js';
 import { project, find } from './core.js';
 
@@ -57,7 +58,7 @@ export function openVillageHalls(options) {
       if (!active()) return;
       const halls = project(page, choice, options.toXZ, english);
       status.textContent = help;
-      results(dialog, body, halls, options, active);
+      results(dialog, body, halls, options, active, choice[0], signal);
     } catch {
       if (!active()) return;
       body.replaceChildren();
@@ -67,7 +68,7 @@ export function openVillageHalls(options) {
   }
 }
 
-function results(dialog, body, halls, options, active) {
+function results(dialog, body, halls, options, active, label, signal) {
   const form = element('form', body, null, 'md-filters');
   form.onsubmit = e => e.preventDefault();
   const search = element('input', form, null, 'md-search');
@@ -79,7 +80,8 @@ function results(dialog, body, halls, options, active) {
   const town = select(form, [['', tr('전체 읍면동')], ...names.map(n => [n, display(n)])]);
   const use = select(form, [['', tr('모든 유형')], ['0', tr('마을회관')], ['1', tr('경로당 겸용')]]);
   const age = select(form, [['', tr('건립 연도')], ['old', tr('2000년 이전')], ['new', tr('2000년부터')]]);
-  button(form, tr('검색 초기화'), () => { form.reset(); pivot(null); });
+  button(form, tr('검색 초기화'), () => { form.reset(); stops.reset(); pivot(null); });
+  const stops = stopFilter(body, { label, halls, signal, active, refresh });
   const note = element('div', body);
   const bar = element('div', body, null, 'md-bar');
   const prev = button(bar, tr('이전'), () => page(-1));
@@ -100,7 +102,7 @@ function results(dialog, body, halls, options, active) {
   function refresh() {
     if (!active()) return;
     matches = find(halls, origin || options.position, {
-      query: search.value, town: town.value, use: use.value, age: age.value,
+      links: stops.current(), query: search.value, town: town.value, use: use.value, age: age.value,
     });
     start = 0;
     draw();
@@ -135,6 +137,7 @@ function results(dialog, body, halls, options, active) {
       element('small', card, type + ' / ' + year);
       element('small', card, tr('자료 기준일') + ' ' + row.date);
       navigation(dialog, card, row, name + ' ' + town, options);
+      stops.pins(card, row, options, dialog);
       if (halls.length > 1) {
         const compare = button(card, tr('이곳에서 거리 비교'), () => {
           if (active() && list.contains(card)) pivot(row);

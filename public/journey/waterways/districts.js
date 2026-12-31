@@ -17,7 +17,10 @@ function describe(panel,row) {
   line(tr('수혜면적'),number(benefit)+' ha');
 }
 
-export function showDistricts({ district, controls, game, status, dialog, field, valid },groups) {
+const loadBoard = () => import(new URL('./board.js',import.meta.url).href);
+
+export function showDistricts({ district, controls, game, status, dialog, field, valid },groups,load = loadBoard) {
+  const note = status.textContent;
   const areas = groups.map(([name,rows],i) => [String(i),place(name)+' ('+rows.length+')']);
   const county = field(district,tr('시군구와 시설 수'),areas);
   const body = element('div',district);
@@ -35,8 +38,12 @@ export function showDistricts({ district, controls, game, status, dialog, field,
     const primary = rows.filter(row => row[1] === 'M').length;
     element('small',body,place(area)+' / '+tr('주수원공')+' '+primary+' / '+tr('보조수원공')+' '+(rows.length-primary));
     const shown = () => valid() && body.contains(picker) && !controls.hidden;
+    // Returning to the same facility must not revive an earlier play request.
+    let selection = 0;
     function select() {
       if (!shown()) return;
+      selection++;
+      if (status.textContent !== note) status.textContent = note;
       card.replaceChildren();
       describe(card,rows[picker.selectedIndex]);
       open.disabled = false;
@@ -44,17 +51,19 @@ export function showDistricts({ district, controls, game, status, dialog, field,
     async function play() {
       if (!shown() || open.disabled) return;
       const row = rows[picker.selectedIndex];
+      const attempt = selection;
+      const owns = () => attempt === selection && valid() && body.contains(open);
       open.disabled = true;
       try {
-        const { showBoard } = await import(new URL('./board.js',import.meta.url).href);
-        if (!shown() || row !== rows[picker.selectedIndex]) return;
-        const note = status.textContent;
+        const { showBoard } = await load();
+        if (attempt !== selection || !shown() || row !== rows[picker.selectedIndex]) return;
         const scroll = dialog.scrollTop;
         controls.hidden = true;
         status.textContent = place(area)+' / '+place(row[0]);
         const holder = element('div',game);
         const active = () => valid() && game.contains(holder);
         showBoard(holder,area,row,active,() => {
+          if (!active()) return;
           game.replaceChildren();
           status.textContent = note;
           controls.hidden = false;
@@ -64,12 +73,12 @@ export function showDistricts({ district, controls, game, status, dialog, field,
         dialog.scrollTop = 0;
         holder.querySelector('button:enabled')?.focus({ preventScroll:true });
       } catch {
-        if (!valid() || !body.contains(open)) return;
+        if (!owns()) return;
         game.replaceChildren();
         controls.hidden = false;
         status.textContent = tr('물길 퍼즐을 불러오지 못했습니다.');
       } finally {
-        open.disabled = false;
+        if (owns()) open.disabled = false;
       }
     }
     picker.onchange = select;

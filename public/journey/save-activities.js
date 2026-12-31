@@ -160,6 +160,11 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
     merge: checkpoint.merge,
     read(v, path) {
       const trip = checkpoint.read(v, path);
+      // Market deliveries have one pickup and one drop-off. A stale
+      // checkpoint past the drop-off would displace a valid pickup.
+      if (trip.category === 'delivery' && trip.id.startsWith('cargo-') && trip.index >= 2) {
+        invalid(path + '.index');
+      }
       if (trip.category === 'outings') {
         // Reject an impossible winner before comparing checkpoints. Published
         // IDs end in their theme, checked against each pack in save-activities.

@@ -134,6 +134,7 @@ def download(table, read=get, *, classify_library=False, classify_sports=False, 
                 rows[-1].update(
                     operator=item[codes["박물관미술관구분"]],
                     facilities=item.get(codes["편의시설정보"]),
+                    area=tuple((item.get(codes["소재지도로명주소"]) or "").split()[:3]),
                 )
             if play_equipment:
                 rows[-1]["play"] = item[codes["공원보유시설(유희시설)"]]

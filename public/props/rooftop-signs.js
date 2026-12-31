@@ -13,7 +13,10 @@
 //   인스턴스 색 = (낱말 번호 + 0.5) / 16, (색 번호 + 0.5) / 8, (모양 + 0.5) / 4 를 읽어 아틀라스 칸,색,모양을 고름(인스턴스 색을 곱하지 않음). 기존 셰이더는 안 바꿈
 // 충돌체 없음. 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+import { placedBatches } from './placed-batches.js';
 import { restCanvas } from '../lib/canvas-rest.js';
+import { cullBoxes } from '../props-ext/view-cull.js';
+
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, run, mergeParts, warm, isBldg, ring, insideWithMargin, facesFromShop } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
@@ -186,7 +189,7 @@ vSa = 1.0;
     // instanceColor를 warm 전에 만듦: 셰이더가 vColor(USE_INSTANCING_COLOR)를 읽으므로 첫 컴파일부터 있어야 함
     pm.setColorAt(0, C.setRGB(0.5 / 16, 0.5 / 8, 0.5 / 4));
     pm.count = 0; pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); pm.name = 'rooftop-signs-panels'; o.scene.add(pm); warm(pm);
-    let all;
+    let all, view;
     const glow = () => o.streamer.mats?.shop?.emissiveIntensity ?? 0;
     const draw = placed => {
       const n = [0, 0];
@@ -196,16 +199,21 @@ vSa = 1.0;
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
         m.setColorAt(i, it.t ? C.setRGB((it.w + 0.5) / 16, (it.c + 0.5) / 8, (it.m + 0.5) / 4) : C.setRGB(...it.col));
       }
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); });
+      placedBatches(all, n);
     };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0], radius: [700, 420], move: 80, target: 'coll', withShop: true, col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps(ctx) : []; }, write: () => {},
-      onRebuild: placed => draw(placed),
-      onDispose: () => { o.scene.remove(pm); pm.dispose(); pm.geometry.dispose(); pmat.dispose(); tex?.dispose(); },
+      onRebuild: placed => { draw(placed); view?.changed(); },
+      onDispose: () => { view?.dispose(); o.scene.remove(pm); pm.dispose(); pm.geometry.dispose(); pmat.dispose(); tex?.dispose(); },
     });
     const up = api.update;
-    api.update = (dt, p) => { up(dt, p); U.uGlow.value = Mmin(1.4, glow()); };
+    api.update = (dt, p) => {
+      up(dt, p);
+      // warm() drops its temporary render hook on the first draw.
+      if (!view && api.mesh.frustumCulled && api.mesh.count) view = cullBoxes(o.scene, api.mesh);
+      U.uGlow.value = Mmin(1.4, glow());
+    };
     api.meshes = all = [api.mesh, pm];
     api.mesh.name = 'rooftop-signs';
     api.uniforms = U; api.panelMat = pmat; api.atlas = cv;

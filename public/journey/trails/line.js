@@ -22,10 +22,13 @@ const hash = (x, y) => x * 2048 + y;
 function indexEdges(points, grid, kx, row) {
   const gx = p => Math.floor((p.lon - row.lon) * kx / CELL);
   const gy = p => Math.floor((p.lat - row.lat) * K / CELL);
-  // Edges are <=94 m, shorter than one cell on either axis, so an
-  // edge belongs to at most four cells. Slot zero ends a chain. With
-  // <=4000 points, the edge and next slot each fit in 16 bits.
-  const links = new Uint32Array(1 + 4 * (points.length - 1));
+  // A cell usually contains a continuous run of survey edges. Encode
+  // up to 64 at once. The low 14 bits link to the next run, the next
+  // 12 name the first edge and the high six store the extra edge count.
+  // At most 3999 edges touch four cells each, so even the uncompressed
+  // case fits. Slot zero is the end of a chain.
+  const max = 1 + 4 * (points.length - 1);
+  let links = new Uint32Array(1 + Math.ceil((points.length - 1) / 2));
   let slot = 0;
   let x1 = gx(points[points.length - 1]), y1 = gy(points[points.length - 1]);
   for (let i = points.length - 1; i > 0; --i) {
@@ -33,7 +36,18 @@ function indexEdges(points, grid, kx, row) {
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); ++x) {
       for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); ++y) {
         const key = hash(x, y);
-        links[++slot] = (i << 16) | (grid.get(key) || 0);
+        const head = grid.get(key) || 0;
+        const run = links[head];
+        if (((run >>> 14) & 4095) === i + 1 && (run >>> 26) < 63) {
+          links[head] = run + (1 << 26) - (1 << 14);
+          continue;
+        }
+        if (++slot === links.length) {
+          const larger = new Uint32Array(Math.min(max, links.length * 2));
+          larger.set(links);
+          links = larger;
+        }
+        links[slot] = (i << 14) | head;
         grid.set(key, slot);
       }
     }
@@ -104,23 +118,38 @@ export function decode(row, raw) {
     const x = gx(pos), y = gy(pos);
     let best = null;
     for (let ix = x - 1; ix <= x + 1; ix++) for (let iy = y - 1; iy <= y + 1; iy++) {
-      for (let slot = grid.get(hash(ix, iy)); slot; slot = links[slot] & 0xffff) {
-        const i = links[slot] >>> 16;
-        const a = points[i - 1], b = points[i];
-        // Each chain is ordered by distance along the path.
-        if (a.at > to) break;
-        if (b.at < from) continue;
-        const vx = (b.lon - a.lon) * kx, vy = (b.lat - a.lat) * K;
-        const t = ((pos.lon - a.lon) * kx * vx + (pos.lat - a.lat) * K * vy) / (vx * vx + vy * vy);
-        const u = clamp(t, 0, 1);
-        const at = a.at + u * (b.at - a.at);
-        if (at < from || at > to) continue;
-        const p = interpolate(a, b, u);
-        const d = distance(pos, p);
-        // An out-and-back can use exactly the same mapped edge. For an
-        // equal cross-track error, prefer the expected direction of progress.
-        if (!best || d < best.d - .02 || Math.abs(d - best.d) <= .02 &&
-            Math.abs(p.at - expected) < Math.abs(best.at - expected)) { p.d = d; best = p; }
+      for (let slot = grid.get(hash(ix, iy)); slot; slot = links[slot] & 16383) {
+        const run = links[slot], first = (run >>> 14) & 4095, last = first + (run >>> 26);
+        // Runs follow survey order. Reject whole visits to this cell before
+        // computing the projection of any individual edge.
+        if (points[first - 1].at > to) break;
+        if (points[last].at < from) continue;
+        for (let i = first; i <= last; ++i) {
+          const a = points[i - 1], b = points[i];
+          if (a.at > to) break;
+          if (b.at < from) continue;
+          const vx = (b.lon - a.lon) * kx, vy = (b.lat - a.lat) * K;
+          const t = ((pos.lon - a.lon) * kx * vx + (pos.lat - a.lat) * K * vy) / (vx * vx + vy * vy);
+          const u = clamp(t, 0, 1);
+          const at = a.at + u * (b.at - a.at);
+          if (at < from || at > to) continue;
+          const lat = a.lat + u * (b.lat - a.lat);
+          const north = K * (lat - pos.lat);
+          if (best && Math.abs(north) > best.d + .02) continue;
+          const lon = a.lon + u * (b.lon - a.lon);
+          const d = Math.hypot(north, K * Math.cos((pos.lat + lat) * rad / 2) * (lon - pos.lon));
+          // An out-and-back may share a mapped edge. Keep both visits and
+          // prefer expected progress when cross-track errors are tied.
+          if (!best || d < best.d - .02 || Math.abs(d - best.d) <= .02 &&
+              Math.abs(at - expected) < Math.abs(best.at - expected)) {
+            best ??= {};
+            best.lat = lat;
+            best.lon = lon;
+            best.height = a.height + u * (b.height - a.height);
+            best.at = at;
+            best.d = d;
+          }
+        }
       }
     }
     return best;

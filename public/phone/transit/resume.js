@@ -1,4 +1,4 @@
-import { walkBetween } from '../../app-ext/regional-transit/planner-walk.js';
+import { walkBetween, stopUse, DROP_OFF_ONLY, PICKUP_ONLY } from '../../app-ext/regional-transit/planner-walk.js';
 import { areaView, hasLink } from './network.js';
 import { transferReady } from './transfer.js';
 
@@ -37,12 +37,18 @@ export function checkpoint(state, time) {
   const { pack, origin, originArea, journey, dest, plannedAt, arrival } = state;
   const legs = journey.legs.filter(l => l.type === 'bus');
   const next = legs[0], final = legs[legs.length - 1];
+  // A bus from the first area can serve a destination selected in the
+  // second area's directory. Preserve that selection if the aliases split.
+  const operator = pack.routes[final.route].areaId || pack.id;
+  const selected = state.targetArea;
+  const target = pack.parts && selected && selected !== operator &&
+    areaView(pack, selected)?.stops.some(s => s.index === dest) ? selected : operator;
   return {
     version: 1, time, plannedAt, arrival, ...(state.extended === true && { extended: true }), serviceDate: pack.serviceDate || '',
     areas: (pack.parts || [pack]).map(a => a.id),
     from: location(pack, origin, originArea),
     board: location(pack, next.from, pack.routes[next.route].areaId || pack.id),
-    target: location(pack, dest, pack.routes[final.route].areaId || pack.id)
+    target: location(pack, dest, target)
   };
 }
 
@@ -84,6 +90,9 @@ export function restoreTransfer(pack, p, now) {
   const locate = ref => resolvePlatform(pack, ref.area, ref);
   const from = locate(p.from), board = locate(p.board), target = locate(p.target);
   if (!from || !board || !target || target.index === board.index) return null;
+  const use = stopUse(pack.stops);
+  if (use?.get(from.index) === PICKUP_ONLY || use?.get(board.index) === DROP_OFF_ONLY ||
+      use?.get(target.index) === PICKUP_ONLY) return null;
   let footpath = null;
   if (from.index !== board.index) {
     const link = walkBetween(from, board);

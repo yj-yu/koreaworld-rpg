@@ -16,6 +16,7 @@ function inside(x, z, P) {
 }
 // Loops rather than .some, spreads or closures: lay() runs for every pole while the street tiles load.
 function hit(p, x, y, z) {
+  if (p.roof && y > -Infinity && y < p.roof(x, z)) return true; // no wire through the roof of a covered market street or under it
   const B = p.at(x, z);
   for (let i = 0; i < B.length; i++) { const b = B[i]; if (b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && inside(x, z, b.pts)) return true; }
   return false;
@@ -162,6 +163,7 @@ export function drops(p) {
     let j = END[o];
     for (let k = 0; k < 8; k++) { const t = (k + 1 >> 1) / 4; a[j++] = p.x + dx * t; a[j++] = y0 + dh * t - slack * t * (1 - t); a[j++] = p.z + dz * t; }
     if (throughBuilding(a, END[o], around)) return false;
+    if (p.roof) for (let k = END[o]; k < j; k += 3) if (a[k + 1] < p.roof(a[k], a[k + 2])) return false;
     END[o] = j;
     return true;
   };

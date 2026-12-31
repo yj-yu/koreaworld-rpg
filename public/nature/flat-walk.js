@@ -59,7 +59,7 @@ export function createFlatWalk(sea, prints, pits) {
     if (!stats.on || st.mode !== 'walk') return;
     const tide = sea.next?.();
     if (!tide) return;
-    const what = warning({ rising: tide.high, dry: stats.dry, shore: sea.at(st.pos.x, st.pos.z) ?? 0 }, told, now);
+    const what = warning({ rising: tide.high, dry: stats.dry, shore: sea.at(st.pos.x, st.pos.z, stats.on) ?? 0 }, told, now);
     if (!what) return;
     told[what] = now;
     if (what === 'close') game().toast?.('🌊 물이 발밑까지 들어왔습니다. 지금 뭍으로 나가세요');

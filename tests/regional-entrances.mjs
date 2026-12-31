@@ -90,6 +90,7 @@ console.log('Busan stair traversals',walks,'peak step',peak);
 // Test the shipped triangles, including the simplified list the mobile
 // renderer displays from a distance. Measurements are in local metres.
 
+await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({'meshopt.decoder': MeshoptDecoder});
 async function surfaces(file, distance) {
@@ -228,6 +229,14 @@ const x0=(hero.lon-origin.lon)*origin.kx, z0=(origin.lat-hero.lat)*origin.kz;
 const cos=Math.cos(library.ry), sin=Math.sin(library.ry);
 const cover=new Uint8Array(105*105);
 const [plaza,road]=design;
+const cell=([x,z])=>(z-117980)/10*105+(x-24980)/10;
+// Sejong Convention Center uses the same tile, north of the library.
+// Its upper entrance is the datum for the estimated heights on both maps.
+const hall=cell([25750,118240]);
+const approach=pads.find(([x,z,q])=>x===25 && z===118 && q===hall);
+assert.ok(approach && !approach[4],'missing convention center approach');
+assert.equal(new Set(approach[3].map(([offset])=>offset)).size,117,'convention center terrain samples');
+const libraryCells=new Set(design.flatMap(pad=>pad.nodes.map(cell)));
 for(const missing of [true,false]) {
   const mesh=Float32Array.from(cover,(_,i)=>31+.012*(i%105)+.018*Math.floor(i/105));
   const original=mesh.slice();
@@ -236,16 +245,26 @@ for(const missing of [true,false]) {
   const at=(x,z)=>sampleTri(mesh,105,105,24980,117980,10,x,z,cover);
   const surface=(u,v)=>at(x0+cos*u+sin*v,z0-sin*u+cos*v);
   if(missing) {
-    const cell=([x,z])=>(z-117980)/10*105+(x-24980)/10;
     const level=original[cell(plaza.nodes[0])];
     const expected=original.slice();
     for(const p of plaza.nodes) expected[cell(p)]=level;
-    assert.deepEqual(mesh,expected,'Only level the plaza before its DEM arrives');
+    for(const [offset,dm] of approach[3]) {
+      const i=hall+offset;
+      assert.ok(!libraryCells.has(i),'convention center overlaps library terrain');
+      expected[i]=original[hall]+dm/10;
+    }
+    assert.deepEqual(mesh,expected,'Only the plaza and convention center approach before the DEM arrives');
     assert.ok(Math.abs(surface(0,0)-level)<.001);
   } else {
     for(const [x,z,dm] of road.nodes)
       assert.ok(Math.abs(at(x,z)-road.level-dm/10)<.001,'missing library terrain '+[x,z]);
   }
+  // The lower court stays one floor below the entrance. Only the
+  // western edge changes grade to meet the detailed terrain.
+  const datum=original[hall];
+  assert.ok(Math.abs(at(25750,118240)-datum)<.001,'convention center entrance');
+  assert.ok(Math.abs(at(25790,118240)-datum+3.3)<.001,'lower court');
+  assert.ok(Math.abs(at(25670,118240)-datum-(missing ? .6 : 3))<.001,'west approach');
   for(const u of [-28.5,-24,-19.5,-11,0,24]) for(let v=21.8;v<=36.4;v+=.2)
     assert.ok(Math.abs(surface(u,v)-surface(0,0))<.025,'plaza under glass '+[u,v]);
   for(const u of [-26,-24,-22]) for(let v=22;v<56;v++)

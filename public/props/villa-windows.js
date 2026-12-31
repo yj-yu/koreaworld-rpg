@@ -10,6 +10,7 @@
 // 생략: 창 앞 돌출선(난간 0.1, 화분대 0.35, 베란다 0.7m)의 양끝,가운데가 차도,골목(c ≤ 5, 교량 제외) 위이거나 다른 건물(그 높이까지) 안
 // 메시: 2개(같은 재질이라 그리기 1번). 각 메시는 앞(z > 0) 부품 + 벽 뒤로 접은 부품(geometry z 반전), 인스턴스 z 크기 −1(거울)이면 뒤 부품이 앞으로 나오고 앞 부품은 벽 속(wall-units 방범창과 같은 방식)
 //   메시 0: 창호 난간 / 방범창(거울), 메시 1: 화분대 / 베란다(거울). 크기 s = [창 폭, 층고, ±1], y는 층고 비율, 색은 instanceColor(건물마다 난간색)
+import { placedBatches } from './placed-batches.js';
 import { bareAt } from '../lib/tree-season.js';
 import { toGeometry } from './shop-alley-kit.js';
 import { INST, levels, patch } from './prop-dress.js';
@@ -194,7 +195,7 @@ vec3 vwRoom() {
           m.setColorAt(i, C.setRGB(...it.col));
           n[it.t]++;
         }
-        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); });
+        placedBatches(all, n);
         m1.visible = n[1] > 0 || !m1.frustumCulled;
       },
       onDispose: () => { L.forEach(l => l.dispose()); o.scene.remove(m1); m1.dispose(); m1.geometry.dispose(); mat.dispose(); },

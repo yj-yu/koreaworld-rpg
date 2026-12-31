@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
 import { airports } from '../public/airports/layout.js';
-import { decode, hourBlock, nextDepartures } from '../public/airports/timetable-core.js';
+import { decode, decodeAbroad, hourAbroad, hourBlock, nextDepartures } from '../public/airports/timetable-core.js';
 import { realFlight, useTimetable, useAbroad } from '../public/airports/timetable.js';
 
 const table = kind => JSON.parse(readFileSync(new URL('../public/data/airports/' + kind + '-flights.json', import.meta.url)));
@@ -18,6 +18,24 @@ for (const a of airports) for (let h = 0; h < 168; h++) {
   const hour = first + h * 3600, next = nextDepartures(tt, a.code, hour, 60);
   const expected = next.filter(f => Math.floor(f.at / 3600) === Math.floor(next[0].at / 3600));
   assert.deepEqual(hourBlock(tt, a.code, hour + 3599), expected, a.code + ' hour ' + h);
+}
+// Expand the published Monday-first masks twice so Sunday night can
+// borrow flights from next week. Each hour takes all its flights or at least 12.
+const abroad = decodeAbroad(international), cities = Object.keys(international.cities);
+for (const [key, raw] of Object.entries(international.dep)) {
+  const rows = abroad.get(key).flat(), timeline = [];
+  assert.equal(new Set(rows).size, raw.length / 4, key + ' shares one row per published departure');
+  assert.ok(rows.length > raw.length / 4);
+  for (let day = 0; day < 14; day++) for (let i = 0; i < raw.length; i += 4) {
+    if (raw[i + 3] & (1 << (day % 7))) timeline.push({
+      at: day * 1440 + raw[i], flight: [raw[i], cities[raw[i + 1]], raw[i + 2]],
+    });
+  }
+  for (let h = 0; h < 168; h++) {
+    const expected = timeline.filter(r => r.at >= h * 60).filter((r, i) => i < 12 || r.at < (h + 1) * 60);
+    const hour = hourAbroad(abroad, key, first + h * 3600 + 3599);
+    assert.deepEqual(hour.map(f => [f.min, f.dest.code, f.no]), expected.map(r => r.flight), key + ' hour ' + h);
+  }
 }
 const gate = (key, at) => realFlight.hub(key, 0, at, 60);
 assert.equal(gate('GMPGMP', first), null);
@@ -154,6 +172,41 @@ try {
   assert.deepEqual(calls, ['domestic', 'international']);
   assert.equal(events.filter(e => e.startsWith('fill:')).length, airports.length);
   visit(null);
+  // A bus service can be replaced in the same update as the airport.
+  // It must not receive the previous airport's fares, even for one tick.
+  const game = globalThis.__game, fetch = globalThis.fetch, requests = [];
+  try {
+    const from = { air: null };
+    globalThis.__game = { traffic: { busService: from } };
+    globalThis.fetch = async url => {
+      if (!String(url).includes('/airport-bus/')) return fetch(url);
+      const file = new URL(url).pathname.split('/').pop();
+      requests.push(file);
+      return { ok: true, json: () => JSON.parse(readFileSync(url)) };
+    };
+    visit('PUS');
+    await until(() => from.air?.code === 'PUS');
+    assert.equal(from.air.fare('김해국제공항', '동대구'), 11600);
+    const updates = [];
+    let air = null;
+    globalThis.__game.traffic.busService = {
+      get air() { return air; },
+      set air(value) { air = value; updates.push(value?.code); },
+    };
+    visit('TAE');
+    assert.equal(from.air, null);
+    assert.deepEqual(updates, []);
+    await until(() => air?.code === 'TAE');
+    assert.equal(air.fare('대구공항', '구미'), 8000);
+    visit(null);
+    assert.equal(air, null);
+    assert.deepEqual(updates, ['TAE', undefined]);
+    assert.deepEqual(requests, ['index.json', 'PUS.json', 'TAE.json']);
+  } finally {
+    globalThis.fetch = fetch;
+    if (game === undefined) delete globalThis.__game;
+    else globalThis.__game = game;
+  }
 } finally {
   hooks.deregister();
   delete globalThis.airportFixture;
@@ -162,4 +215,4 @@ try {
 // Keep optimizing compiler jobs from temporarily pinning scene references during GC.
 execFileSync(process.execPath, ['--expose-gc', '--no-concurrent-recompilation',
   fileURLToPath(new URL('./lib/airport-visit-retention.mjs', import.meta.url))], { stdio: 'inherit' });
-console.log('[PASS] 15 airport visits, independent timetable recovery, 2520 KST hours');
+console.log('[PASS] 15 airport visits, independent timetable recovery, 2520 domestic and 504 international KST hours');

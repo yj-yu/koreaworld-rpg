@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { Box3, Frustum, Matrix4, PerspectiveCamera, Scene, Texture } from 'three';
+import { Box3, Frustum, Matrix4, PerspectiveCamera, Raycaster, Scene, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkCollider, pointInPoly } from '../src/streamer.js';
 import { decodeChunk, decodeHLOD, decodeTerrainOverview } from '../src/chunk-format.js';
@@ -76,13 +76,14 @@ try {
     assert.ok(Math.abs(far[0].h - h) < .001);
   }
 
+  const apartments = [];
   // Nominal building heights are independent of the origin of each GLB.
   // The shopping deck at 383, for instance, sits on the centre elevation
   // but shares a raised pivot (+0.99 m) with its retail skin. Apply it once.
-  for (const [id, deck, height, roofOffset, label, samples] of [
-    ['hapjeong-seah-tower', 148, 164, 163.6849, '메세나폴리스 오피스', [[-5699, 1813]]],
-    ['hapjeong-mapohangang', 383, 122.3, 122.3, '마포 한강 푸르지오', [[-5831, 1822], [-5784, 1825]]],
-    ['hapjeong-mapohangang-2', 384, 118.2, 116.457, '마포 한강 2차 푸르지오', [[-5867, 1679], [-5852, 1737]]]
+  for (const [id, deck, height, roofOffset, floor, label, samples] of [
+    ['hapjeong-seah-tower', 148, 164, 163.6849, 163.6849, '메세나폴리스 오피스', [[-5699, 1813]]],
+    ['hapjeong-mapohangang', 383, 122.3, 122.3, 113.64, '마포 한강 푸르지오', [[-5831, 1822], [-5784, 1825]]],
+    ['hapjeong-mapohangang-2', 384, 118.2, 116.457, 110.607, '마포 한강 2차 푸르지오', [[-5867, 1679], [-5852, 1737]]]
   ]) {
     const model = lm.get(id), terrain = world.landmarkDemY[id];
     const top = terrain + roofOffset;
@@ -100,11 +101,13 @@ try {
     const pins = namedBuildings.filter(b => b[3] === label);
     assert.equal(pins.length, 1);
     const [[px, pz, ph]] = pins;
-    assert.ok(Math.abs(roof(px, pz) - top) < .05 && ph === Math.round(height), label);
+    const landing = terrain + floor;
+    if (floor !== roofOffset) apartments.push({ model, deck: floor, samples: [pins[0], ...samples] });
+    assert.ok(Math.abs(roof(px, pz) - landing) < .05 && ph === Math.round(height), label);
     for (const [x, z] of samples) {
-      assert.ok(Math.abs(roof(x, z) - top) < .05, id);
-      assert.ok(!coll.push({ x, z }, .35, top + .5));
-      assert.ok(coll.push({ x, z }, .35, top - .5));
+      assert.ok(Math.abs(roof(x, z) - landing) < .05, id);
+      assert.ok(!coll.push({ x, z }, .35, landing + .5));
+      assert.ok(coll.push({ x, z }, .35, landing - .5));
     }
   }
   // The pin for the old office sat on a shop, and the original podium
@@ -142,6 +145,52 @@ try {
     GLTFLoader.prototype.loadAsync = load;
     globalThis.document = document;
   }
+  // Land on the visible deck, the lift housing or the raised vent at
+  // each point. Read the shipped triangles independently of the physics
+  // data, including the pivot offset and the streamed ground height.
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  function checkLanding(model, x, z, expected) {
+    ray.ray.origin.set(x, 400, z);
+    const surface = ray.intersectObject(model.nearGroup, true)[0]?.point.y;
+    const actual = roof(x, z);
+    const place = model.id + ' at ' + x.toFixed(2) + ', ' + z.toFixed(2);
+    assert.ok(Math.abs(surface - actual) < .035, place + ' geometry ' + surface + ' landing ' + actual);
+    assert.ok(Math.abs(expected - actual) < .035, place + ' expected ' + expected);
+    assert.equal(roof(x, z, actual - .1), actual, place + ' walking height');
+    assert.ok(!coll.push({ x, z }, .35, actual - .1, 400), place + ' approach from above');
+    assert.ok(coll.push({ x, z }, .12, actual - .1), place + ' solid sides');
+  }
+  function checkRoofs() {
+    for (const { model, deck, samples } of apartments) {
+      model.nearGroup.updateMatrixWorld(true);
+      for (const [x, z] of samples) checkLanding(model, x, z, model.y + deck);
+      const raised = model.footprints.filter(fp => fp.low != null);
+      assert.equal(raised.length, model.id.endsWith('-2') ? 48 : 34);
+      for (const { pts, low, top } of raised) {
+        assert.ok(Math.abs(low - model.y - deck) < .01);
+        // A smaller vent can stand on the centre of this housing.
+        // Test an exposed point of every lid, including the vents.
+        let exposed = false;
+        for (const [u, v] of [[.5,.5], [.25,.21], [.75,.79], [.015,.5], [.985,.5], [.3,.92], [.7,.92]]) {
+          const mix = k => (pts[k]*(1-u) + pts[k+2]*u)*(1-v) + (pts[k+6]*(1-u) + pts[k+4]*u)*v;
+          const x = mix(0), z = mix(1);
+          if (raised.some(f => f.top > top && pointInPoly(x, z, f.pts))) continue;
+          checkLanding(model, x, z, top);
+          exposed = true;
+          break;
+        }
+        assert.ok(exposed, model.id + ' should have an exposed surface at ' + top);
+      }
+      if (model.id.endsWith('-2')) {
+        // The glass in front of this rooftop grille projects 21 mm.
+        // A pedestrian on the deck cannot step into that narrow gap.
+        const point = { x: model.x - 44.5432, z: model.z - 25.1721 };
+        const before = { ...point };
+        assert.ok(coll.push(point, .35, model.y + deck + .1));
+        assert.ok(Math.hypot(point.x - before.x, point.z - before.z) > .3);
+      }
+    }
+  }
   const update = () => lm.update(eye.position, eye);
   update();
   assert.ok(lm.entries.every(e => e.nearLoaded && e.nearGroup.visible), 'retain potential shadow casters');
@@ -156,6 +205,7 @@ try {
   for (const ready of [false, true]) {
     terrainReady = ready;
     update();
+    checkRoofs();
     const boxes = lm.entries.map(e => new Box3().setFromObject(e.nearGroup, true));
     for (let i = 0; i < 16; i++) {
       const a = i*Math.PI/8;

@@ -65,6 +65,18 @@ assert.equal(lastConnection('udo', 'seong', 419), null);
 assert.equal(lastConnection('udo', 'seong', 420).start, 405);
 assert.equal(before(null, 700), null);
 
+// A long Yeosu transfer chain mixes ferries and land links. The deadline
+// belongs to the last boat, not the first crossing or a transfer.
+const crossing = lastConnection('yeokpo', 'sonjuk', 1075);
+assert.deepEqual(crossing.legs.map(e => e.to), [
+  'seogoji', 'ando', 'uhak', 'yusong', 'yeocheon', 'songgo',
+  'jabong', 'gaedo', 'jedo', 'yeosu', 'sonjuk',
+]);
+assert.equal(crossing.start, 450);
+assert.equal(crossing.end, 1075);
+assert.equal(lastConnection('yeokpo', 'sonjuk', 1075, true), null);
+assert.equal(lastConnection('yeokpo', 'sonjuk', 1074), null);
+
 // A 15 minute transfer is allowed. The trip via Jodo is still viable at
 // exactly 15:45 but one minute of extra sightseeing misses the connection.
 const jodo = lastConnection('gwan', 'paeng');

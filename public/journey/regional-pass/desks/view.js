@@ -19,7 +19,27 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
   const live = node => !signal.aborted && d.open && body.contains(node);
   const distance = hit => displayKm(hit.distance / 1000);
   const exit = () => action(t('‹ 돌아가기','‹ Back'), back);
-  let offset = 0;
+  let offset = 0, services, records;
+  function offer(reopen) {
+    if (!data.services || records) return;
+    const b = action(t('도로명과 부가서비스 보기','Street addresses and services'), async () => {
+      if (b.disabled || !live(b)) return;
+      b.disabled = true;
+      try {
+        const module = await import('./services.js');
+        if (!live(b)) return;
+        const values = await module.loadServices(data, signal);
+        if (!live(b)) return;
+        services = module;
+        records = values;
+        reopen();
+      } catch {
+        if (!live(b)) return;
+        b.disabled = false;
+        b.textContent = t('부가정보 다시 불러오기','Retry additional information');
+      }
+    });
+  }
 
   function directory() {
     reset();
@@ -32,6 +52,7 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
     input.type = 'search';
     input.maxLength = 60;
     input.placeholder = t('지역이나 안내소 이름','District or information centre');
+    if (records) input.placeholder = t('지역, 안내소 이름, 도로명 또는 도로명과 건물번호','District, name, street or street with building number');
     input.setAttribute('aria-label', input.placeholder);
     input.value = search.query;
     const select = el('select', '', field, body);
@@ -56,6 +77,12 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
       search.allYear = !search.allYear;
       draw(0);
     });
+    offer(directory);
+    if (records) {
+      services.controls(ui, field, search, draw);
+      note(t('등록 자료가 없는 서비스도 있습니다. 기준일은 상세 화면에서 확인하세요.',
+        'Some services are unreported. See the date on each centre.'));
+    }
     const count = note('');
     const alert = item && !match;
     if (alert) note(t('일치하는 등록 정보가 없어 다른 안내소를 표시합니다.',
@@ -79,7 +106,8 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
       daily.setAttribute('aria-pressed', String(search.allYear));
       daily.style.background = search.allYear ? '#a2edc8' : '#21464b';
       daily.style.color = search.allYear ? '#102d32' : '#fff';
-      const hits = filter(data, ranked, search, translate);
+      const hits = records ? services.results(data, ranked, search, translate, records)
+        : filter(data, ranked, search, translate);
       count.textContent = hits.length ? t('검색 결과 ','Results ') + hits.length :
         t('검색 결과가 없어요.','No results.');
       panel.replaceChildren();
@@ -119,6 +147,8 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
     title(place(name));
     note(place(data.districts[area]) + ' / ' + placeStop(hit.at) + ' / ' + distance(hit));
     note(t('자료 기준일 ', 'Reference date ') + day);
+    offer(() => details(hit, leave));
+    if (records) services.describe(ui, hit, records, place);
     note(t('여름 ', 'Summer ') + range(data.hours[summer], missing));
     note(t('겨울 ', 'Winter ') + range(data.hours[winter], missing));
     if (daily) note(t('연중무휴로 등록됨','Listed as open every day'));

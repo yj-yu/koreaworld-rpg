@@ -7,11 +7,37 @@ export const ZOOM = 2.9;          // st.camDist indoors: only its change (wheel,
 const turn = (a, b, k) => { const d = b - a; return a + atan2(sin(d), cos(d)) * k; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Programs asked for with compile() link in the background where the driver can do that.
-export async function shadersReady(renderer, materials, limit) {
-  const props = renderer.properties, t0 = performance.now(), left = new Set(materials);
-  const waiting = () => { for (const m of left) { const p = props?.get(m)?.currentProgram; if (!p?.isReady || p.isReady()) left.delete(m); } return left.size; };
-  while (performance.now() - t0 < limit && waiting()) await sleep(16);
+// Programs asked for with compile() link in the background where the driver can do that. Each question to the driver can hold the page while
+// it is busy with another program, so they are asked one after the other and less often the longer it takes. quit(): nobody waits any more
+export async function shadersReady(renderer, materials, limit, quit) {
+  const props = renderer.properties, t0 = performance.now(), left = new Set(); let pause = 16;
+  for (const m of materials) { const q = props?.get(m), all = q?.programs?.size ? q.programs.values() : [q?.currentProgram]; for (const p of all) if (p?.isReady) left.add(p); }
+  const built = () => { for (const p of left) { if (!p.isReady()) return false; left.delete(p); } return true; };
+  while (performance.now() - t0 < limit && !quit?.() && !built()) { await sleep(pause); pause = Math.min(100, pause * 1.3); }
+}
+// A shop room has a scene of its own with its own lamps: the sun, the night lamps and the sky of the street would leave it black on some phones.
+export function roomStage(THREE, room, layer) {
+  const scene = new THREE.Scene(), hemi = new THREE.HemisphereLight('#fffaf2', '#cfc6ba', 1.25 * (room.light || 1)), sun = new THREE.DirectionalLight('#ffffff', 1.1 * (room.light || 1));
+  sun.position.set(2, 6, 4); hemi.layers.set(layer); sun.layers.set(layer); scene.add(hemi, sun, room.group);
+  return { scene, sun };
+}
+// Orders the shaders of the room and of `guests` (the player), one material at a time. They are built while the player still stands in the
+// street. The first shop used to be drawn 1.5 s after its order, and the first picture stopped for the 4 to 7 s that were missing.
+// crowd: people/stage.js, whose people come in with the player and need shaders for the lamps of the room as well. Gives back all materials.
+export function* orderShaders(renderer, stage, camera, layer, guests = [], crowd = null) {
+  const materials = new Set(); if (!renderer?.isWebGLRenderer || !renderer.compile) return materials;
+  const eye = camera.clone(false), seen = new Set(); eye.layers.set(layer);
+  const order = o => { renderer.compile({ traverse: f => f(o), traverseVisible() {}, layers: o.layers }, eye, stage.scene); for (const m of [].concat(o.material)) materials.add(m); };
+  for (const root of [stage.scene, ...guests]) {
+    const parts = []; root?.traverseVisible(o => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) parts.push(o); });
+    for (const o of parts) {
+      // One material can need several programs: for a plain mesh, an instanced one, one with a colour for each copy
+      const key = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor + !!o.isSkinnedMesh; if (seen.has(key)) continue; seen.add(key);
+      order(o); yield;
+    }
+  }
+  if (crowd) { crowd.light?.(); while (crowd.lightReady === false) yield; yield* crowd.lit(stage.scene, order); }
+  return materials;
 }
 // What one view of the city needs to be drawn, a few materials at a time, so that nobody notices.
 export async function warmView(THREE, renderer, scene, eye) {

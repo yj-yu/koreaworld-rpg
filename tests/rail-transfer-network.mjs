@@ -37,6 +37,16 @@ for (const fast of [false,true]) {
     assert.equal(get(a),null);
     for (const b of stations) if (a!==b) {
       const route = get(b), rides = route.legs.length;
+      // A single destination can stop before the full network search.
+      // Check the exact lines and changes too: equal fares or times alone
+      // are not enough to preserve a saved itinerary across a reload.
+      const single = planTransfer(rail,a,b,fast);
+      assert.equal(single.seconds,route.seconds);
+      assert.equal(single.legs.length,rides);
+      for (let i=0;i<rides;i++) {
+        assert.equal(single.legs[i].line,route.legs[i].line);
+        assert.equal(single.legs[i].to,route.legs[i].to);
+      }
       assert.equal(route.fast,fast);
       assert.equal(route.start,a);
       assert.equal(route.end,b);
@@ -99,6 +109,41 @@ for (const fast of [false,true]) {
   assert.equal(planTransfer(disconnected,a,b,fast,other).seconds,190);
   assert.equal(planTransfer(disconnected,{...a},b,fast,other),null);
 }
+// A direct local train is not necessarily the fastest. In fewest-change
+// mode the second direct line should win even if the first is found first.
+const express = {
+  stations:[['A',0,0],['B',1,1],['C',2,2],['D',3,3]],
+  lines:[
+    ['local','local',[0,1,3],[0,80,300]],
+    ['direct','direct',[3,0],[0,240]],
+    ['branch','branch',[0,2],[0,35]],
+    ['fast','fast',[2,3],[0,80]],
+  ],
+  access:50,transfer:30,
+};
+const services = createRailCore(express,(a,b)=>[a,b],{});
+const [start,,,finish] = services.stations;
+const direct = planTransfer(services,start,finish,false,express);
+assert.equal(direct.seconds,290);
+assert.equal(direct.legs[0].line.id,'direct');
+const connection = planTransfer(services,start,finish,true,express);
+assert.equal(connection.seconds,195);
+assert.deepEqual(connection.legs.map(l=>l.line.id),['branch','fast']);
+
+// Do not rely on the 219-station network fitting in one unsigned byte.
+// A long chain forces a larger ride counter and crosses the sentinel.
+const chain = {
+  stations:Array.from({length:258},(_,i)=>['C'+i,i,i]),
+  lines:Array.from({length:257},(_,i)=>['l'+i,'Line '+i,[i,i+1],[0,60]]),
+  access:60,transfer:30,
+};
+const local = createRailCore(chain,(a,b)=>[a,b],{});
+for (const fast of [false,true]) {
+  const route = planTransfer(local,local.stations[0],local.stations[257],fast,chain);
+  assert.equal(route.legs.length,257);
+  assert.equal(route.seconds,60+257*60+256*30);
+}
+
 // The first line visits C before B. Equal-cost paths still prefer B,
 // the earlier interchange in station order, in both search modes.
 const tie = {stations:[['A',1,1],['B',2,2],['C',3,3],['D',4,4]],

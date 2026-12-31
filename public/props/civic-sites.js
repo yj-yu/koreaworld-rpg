@@ -25,6 +25,8 @@ import { CIVIC_OSM } from './civic-osm-data.js';
 import { CIVIC_EXTRA } from './civic-extra-data.js';
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
 export const WORDS = ['시청', '군청', '구청', '도청', '보건소', '보건지소', '보건진료소', '행정복지센터', '주민센터', '읍사무소', '면사무소', '병원', '의료원', '요양병원'];
+import { uploadTransforms } from '../npc/instance-uploads.js';
+
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, run, warm } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor, abs: Mabs } = Math;
@@ -223,7 +225,7 @@ export function make(L) {
     txt.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(txt); warm(txt);
     const ctxs = new Map(), poi = new Map(); // 'tx,tz' → 청크 계산 입력(길 색인 rd), { ctx, items | null(받는 중) }
     let all, last = [], shown = [], lx = 0, lz = 0, lr = 0, gone = false;
-    const draw = placed => {
+    const draw = (placed, rebuilding = false) => {
       last = placed;
       const n = [0, 0], items = shown = [];
       for (const [k, e] of poi) if (e.items) { const [tx, tz] = k.split(',').map(Number); if (Mhypot((tx + 0.5) * 500 - lx, (tz + 0.5) * 500 - lz) < lr + 360) items.push(...e.items); }
@@ -234,7 +236,16 @@ export function make(L) {
         m.setColorAt(i, C.setRGB(...it.col));
         if (it.t) { mo.morphTargetInfluences.fill(0)[it.g] = 1; m.setMorphAt(i, mo); }
       }
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+      all.forEach((m, t) => {
+        m.count = n[t];
+        if (t) m.visible = m.count > 0 || !m.frustumCulled;
+        if (!m.count) return;
+        // createStreetProps sends the first mesh after a rebuild. Late
+        // POI results must replace any pending range on both meshes.
+        if (t || !rebuilding) uploadTransforms(m, m.count);
+        if (m.morphTexture) m.morphTexture.needsUpdate = true;
+        m.computeBoundingSphere();
+      });
     };
     // 반경 안 지방 청크(계산 입력이 있는 것)의 이름 표지를 한 번씩 읽음(입력이 바뀌면 다시), 먼 청크 기록은 버림
     const fetchPoi = () => {
@@ -255,7 +266,7 @@ export function make(L) {
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [700, 420], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { if (isKr(o, ctx.tx, ctx.tz)) ctxs.set(ctx.tx + ',' + ctx.tz, ctx); return []; }, write: () => {},
-      onRebuild: (placed, x, z, r) => { lx = x; lz = z; lr = r; fetchPoi(); draw(placed); },
+      onRebuild: (placed, x, z, r) => { lx = x; lz = z; lr = r; fetchPoi(); draw(placed, true); },
       onDispose: () => { gone = true; o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); },
     });
     api.meshes = all = [api.mesh, txt];

@@ -1,7 +1,7 @@
 {
   "id": "goyang-baekseok-rise-b",
   "kind": "landmark",
-  "name": "Baekseok, Goyang High-rise B (고양 백석동 고층동 B)",
+  "name": "Residential tower 104 in Baekseok, Goyang",
   "files": [
     "models/heroes/goyang-baekseok-rise-b.glb"
   ],
@@ -15,5 +15,5 @@
     126.7939624,
     37.6417411
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original model and night lighting from scripts/gen-regional-highrises.mjs. Plan based on OpenStreetMap contributors (ODbL). Estimated entrance, facade, roof details and lights. Survey and height sources in audit/regional-landmarks/ilsan-ochang.md."
 }

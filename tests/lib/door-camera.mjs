@@ -36,6 +36,36 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
   const lm = createLandmarkManager({ scene: new Scene(), coll, origin, heightAt: () => ground, hasTerrainAt: () => true });
   const UP = new Vector3(0,1,0);
 
+  function frame(site, baked) {
+    const [ox, oz, yaw] = baked || [0, 0, site.ry || 0];
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const world = (x,y,z) => new Vector3(site.x + ox + c*x + s*z, site.y + y, site.z + oz - s*x + c*z);
+    return {world,yaw,c,s};
+  }
+  function aim(site, baked, [x,z,u,v,y], pitch, d, reverse, camera, id) {
+    const {world,c,s} = frame(site,baked);
+    const foot = world(x + d*u, y, z + d*v);
+    assert.ok(!coll.push(foot.clone(), .35, foot.y + .5), id+' pushed before reaching '+[x,z]);
+    const head = foot.addScaledVector(UP, 1.6);
+    const k = Math.cos(pitch) * (reverse ? 1 : -1);
+    const eye = head.clone().addScaledVector(new Vector3((c*u+s*v)*k,Math.sin(pitch),(-s*u+c*v)*k),7);
+    camera(eye, head, 1/30);
+    const boom = eye.sub(head), length = boom.length();
+    return {head,boom,length};
+  }
+
+  // A visit starts loading the outlines of nearby buildings too. Test
+  // every cold camera before the first update, then keep the same one
+  // through the load. The two halls in Namak are only 121 m apart.
+  const cold = new Map();
+  for (const [id, {posts, baked}] of Object.entries(cases)) {
+    if (!delayed.has(id) || !posts?.length) continue;
+    const camera = createWalkCamera(coll), site = lm.get(id);
+    assert.equal(site.collF,1,id+' already has its outline');
+    assert.ok(aim(site,baked,posts[0],.12,2,false,camera,id).length > 6.99,id+' cold camera blocked');
+    cold.set(id,camera);
+  }
+
   // Points are [x, z, outwardX, outwardZ, standingY] in the architect's
   // local frame. A rotation baked into a model must not be applied twice.
   for (const [id, primary] of Object.entries(cases)) {
@@ -45,19 +75,11 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
     // A previous update may have evicted the next pair of buildings.
     // ensureNear can request both, even when only one door is under test.
     for (const m of pack.meta) lm.get(m.id).nearPromise = Promise.resolve();
-    const [ox, oz, yaw] = baked || [0, 0, site.ry || 0];
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const world = (x,y,z) => new Vector3(site.x + ox + c*x + s*z, site.y + y, site.z + oz - s*x + c*z);
+    const {world,yaw} = frame(site,baked);
     const local = p => p.clone().applyAxisAngle(UP, baked ? 0 : -yaw);
     let rays = 0, nearest = Infinity;
     function arm([x,z,u,v,y], pitch, d, reverse, camera = createWalkCamera(coll)) {
-      const foot = world(x + d*u, y, z + d*v);
-      assert.ok(!coll.push(foot.clone(), .35, foot.y + .5), id+' pushed before reaching '+[x,z]);
-      const head = foot.addScaledVector(UP, 1.6);
-      const k = Math.cos(pitch) * (reverse ? 1 : -1);
-      const eye = head.clone().addScaledVector(new Vector3((c*u+s*v)*k,Math.sin(pitch),(-s*u+c*v)*k),7);
-      camera(eye, head, 1/30);
-      const boom = eye.sub(head), length = boom.length();
+      const {head,boom,length} = aim(site,baked,[x,z,u,v,y],pitch,d,reverse,camera,id);
       const start = local(head.sub(new Vector3(site.x,site.y + (site.yOff || 0),site.z)));
       const direction = local(boom.normalize());
       let gap = Infinity;
@@ -70,8 +92,7 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
       nearest = Math.min(nearest,gap); rays++;
     }
     if (delayed.has(id)) {
-      const camera = createWalkCamera(coll);
-      if (posts.length) assert.ok(arm(posts[0],.12,2,false,camera).length > 6.99);
+      const camera = cold.get(id);
       await lm.ensureNear(site, true);
       assert.equal(site.collF,3);
       if (posts.length) covered(posts[0],.12,2,false,camera);
@@ -85,6 +106,10 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
         const outside = arm(p,.08,1.5,true);
         assert.ok(outside.length > (open?.min || 6.99) && outside.gap > 0, 'obstructed square '+[id,p,outside.length]);
         for (const angle of open?.roof || []) covered(p,angle,1.5,true);
+        for (const angle of open?.sky || []) {
+          const up = arm(p,angle,1.5,true);
+          assert.ok(up.length > 6.99 && up.gap > .08, 'blocked sky '+[id,p,angle,up.length,up.gap]);
+        }
       }
       for (const p of open?.passages || []) {
         const through = arm(p,.08,1.5,false);
@@ -104,6 +129,12 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
     if (y === ground) ground += 10;
     lm.update(site,null,0,true);
     assert.notEqual(site.y,y);
+    for (const key of primary.prefetch || []) {
+      const neighbour = lm.get(key);
+      assert.ok(delayed.has(key) && neighbour.collP,key+' expected a nearby outline request');
+      await neighbour.collP;
+      assert.equal(neighbour.collF,3,key+' outline after visiting '+id);
+    }
     for (const { doors } of entrances) covered(doors[0],.28,1.5);
     console.log(id,rays,readSingleRange ? 'camera probes, minimum gap' : 'camera probes at both ranges, minimum gap',nearest.toFixed(3));
   }

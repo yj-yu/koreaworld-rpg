@@ -4,6 +4,7 @@
 // Rebuild posted speed samples and coverage after changing any SKRR tiles.
 import { fileURLToPath } from 'node:url';
 import { readPacks, savePacks } from './lib/regional-packs.mjs';
+import { joinMyeongchon } from './lib/myeongchon-approach.mjs';
 import { samnangjin, myeongchon } from './lib/southern-bridges.mjs';
 import { jindo } from './lib/jindo-bridge.mjs';
 import { kimDaejung, dongbaek } from './lib/coastal-crossings.mjs';
@@ -35,6 +36,7 @@ function joinGunsan(tiles) {
 function plan(name,{index,old,fresh,anchors}) {
   const tiles = readPacks(root,index);
   if (fresh === dongbaek.fresh) joinGunsan(tiles);
+  if (fresh === myeongchon.fresh) joinMyeongchon(tiles);
   const matches = ([id,r]) => (tiles.get(id)?.roads ?? []).filter(p => p.c === r.c && p.fl === r.fl &&
     p.w10 === r.w10 && p.pts.length === r.pts.length && p.pts.every((x,i) => x === r.pts[i]));
   const original = old.every(r => matches(r).length === 1) && fresh.every(r => !matches(r).length);

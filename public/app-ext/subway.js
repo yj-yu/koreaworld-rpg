@@ -557,18 +557,43 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 매 프레임 불리므로 제곱 거리로 비교하고 sqrt는 마지막에 한 번(Math.hypot 대신)
   // 역 좌표는 Float64Array에 모아 둔다: 역 객체마다 모양이 달라 필드를 읽을 때마다 숫자 상자가 새로 생겼다
   let nsD = Infinity, sxK = 0, SX = new Float64Array(0);
+  // The station centre and its main exit compete as a pair. Extra exits
+  // can enter and leave the search when the nearby instances change.
+  const stationD2 = (i, x, z) => {
+    const o = i * 4, ax = SX[o] - x, az = SX[o + 1] - z, ex = SX[o + 2] - x, ez = SX[o + 3] - z;
+    return Mn(ax * ax + az * az, ex * ex + ez * ez);
+  };
+  const exitD2 = (e, x, z) => (e.x - x) ** 2 + (e.z - z) ** 2;
+  let winner = -1, exit, exits, fromX, fromZ, radius2 = 0;
   const nearestSt = (x, z, md) => {
     const n = stations.length;
-    if (sxK !== sxV || SX.length !== n * 4) { sxK = sxV; if (SX.length !== n * 4) SX = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const s = stations[i]; SX[i * 4] = s.x; SX[i * 4 + 1] = s.z; SX[i * 4 + 2] = s.exitX ?? NaN; SX[i * 4 + 3] = s.exitZ ?? NaN; } }
-    let b = -1, bd = md * md;
-    for (let i = 0, o = 0; i < n; i++, o += 4) { const ax = SX[o] - x, az = SX[o + 1] - z, ex = SX[o + 2] - x, ez = SX[o + 3] - z, d = Mn(ax * ax + az * az, ex * ex + ez * ez); if (d < bd) { bd = d; b = i; } }
-    // The nearby instanced exits also lead to their station, even when the
-    // primary entrance is across the railway or several blocks away.
-    for (const e of mapExits) {
-      const d = (e.x - x) ** 2 + (e.z - z) ** 2;
-      if (d < bd) { bd = d; b = e.s._i; }
+    if (sxK !== sxV || SX.length !== n * 4) { winner = -1; sxK = sxV; if (SX.length !== n * 4) SX = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const s = stations[i]; SX[i * 4] = s.x; SX[i * 4 + 1] = s.z; SX[i * 4 + 2] = s.exitX ?? NaN; SX[i * 4 + 3] = s.exitZ ?? NaN; } }
+    const moved2 = (x - fromX) ** 2 + (z - fromZ) ** 2;
+    let best;
+    if (winner >= 0 && exits === mapExits && (moved2 === 0 || moved2 < radius2)) {
+      best = exit ? exitD2(exit, x, z) : stationD2(winner, x, z);
+    } else {
+      winner = -1; exit = null; exits = mapExits;
+      best = Infinity;
+      let second = Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = stationD2(i, x, z);
+        if (d < best) { second = best; best = d; winner = i; }
+        else if (d < second) second = d;
+      }
+      for (const e of mapExits) {
+        const d = exitD2(e, x, z);
+        if (d < best) { second = best; best = d; winner = e.s._i; exit = e; }
+        else if (d < second) second = d;
+      }
+      // Each distance changes by at most the displacement. Stay strictly
+      // inside half the gap, measured from the last full search, even on ties.
+      fromX = x; fromZ = z;
+      radius2 = ((Msq(second) - Msq(best)) * .5) ** 2;
     }
-    nsD = Msq(bd); return b < 0 ? null : stations[b];
+    if (!(best < md * md)) return null;
+    nsD = Msq(best);
+    return stations[winner];
   };
   const getNearestStation = (x, z, md = Infinity) => { const b = nearestSt(x, z, md); return b ? { station: b, dist: nsD } : null; };
 

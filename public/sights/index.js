@@ -11,6 +11,7 @@ import { PARKS } from '../lib/park-range.js';
 // id: [lat, lon, R]
 export const SIGHTS = {
   ...PARKS,
+  seoulham: [37.55317, 126.89743, 900],
   picnic: [37.5300, 126.9900, 180], pedalo: [37.5300, 126.9900, 320], // margins about the parks and jetties below
 };
 const { hypot, min } = Math;

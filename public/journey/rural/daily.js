@@ -25,7 +25,10 @@ function roll(key, day) {
 // Weather loss is an explicitly hypothetical regional event. A cell lasts
 // three days and hits exposed crops harder than stored or indoor production.
 export function weather(region, day) {
-  const m = monthOf(day);
+  return weatherIn(region, day, monthOf(day));
+}
+
+function weatherIn(region, day, m) {
   const n = roll(region, Math.floor(day / 3));
   if (m >= 7 && m <= 9 && n < .065) return { name: '태풍', loss: .56 };
   if (m >= 6 && m <= 9 && n < .16) return { name: '집중호우', loss: .29 };
@@ -34,10 +37,11 @@ export function weather(region, day) {
   return { name: '평년 수준', loss: 0 };
 }
 
-function production(region, crop, day) {
+export function production(region, crop, day) {
   const product = goods[crop];
-  const level = season(product, monthOf(day));
-  const event = weather(region, day);
+  const month = monthOf(day);
+  const level = season(product, month);
+  const event = weatherIn(region, day, month);
   const exposure = !level ? .1 : product.sector === 'cattle' ? .25 : 1;
   const variability = .82 + .36 * roll(region + crop, day);
   const planned = Math.round(product.output * (level || .3) * variability);
@@ -49,15 +53,38 @@ function production(region, crop, day) {
 // for other traders. No catch-up loop even after years away. The actor can
 // claim only today's allocation, not the entire regional stock.
 export function daily(region, crop, day) {
-  const item = goods[crop];
   const today = production(region, crop, day);
+  const yesterday = production(region, crop, day - 1);
+  const older = today.fresh && goods[crop].life < 2 ? null : production(region, crop, day - 2);
+  return release(region, crop, day, today, yesterday, older);
+}
+
+// A single screen shows at most one week. Only two prior harvests can
+// contribute to a release. Slide those harvests forward without carrying
+// yesterday's unsold reserves a second time or retaining an actor's state.
+export function dailyRange(region, crop, start, days) {
+  if (!Number.isInteger(days) || days < 1 || days > 7) return [];
+  const rows = [];
+  let older = production(region, crop, start - 2);
+  let yesterday = production(region, crop, start - 1);
+  for (let i = 0; i < days; i++) {
+    const day = start + i;
+    const today = production(region, crop, day);
+    rows.push(release(region, crop, day, today, yesterday, older));
+    older = yesterday;
+    yesterday = today;
+  }
+  return rows;
+}
+
+function release(region, crop, day, today, yesterday, older) {
+  const item = goods[crop];
   const { fresh, output } = today;
   const life = fresh ? item.life : 7;
-  let carry = 0;
-  for (let age = 1; age <= Math.min(life, 2); age++) {
-    const prev = production(region, crop, day - age);
-    if (prev.fresh === fresh) carry += Math.floor(prev.output * .36 ** age);
-  }
+  // Round independently by age. A one-day harvest may still be followed
+  // by a seven-day reserve product as the month changes.
+  let carry = yesterday.fresh === fresh ? Math.floor(yesterday.output * .36) : 0;
+  if (life >= 2 && older.fresh === fresh) carry += Math.floor(older.output * .36 ** 2);
   const demand = .85 + roll(regions[region].buyer + crop, day) * .3;
   const pressure = demand / (.6 + .4 * (output + carry) / item.output);
   const price = Math.round(item.base * Math.min(1.65, Math.max(.7, pressure)) / 10) * 10;
@@ -85,13 +112,18 @@ export function invoice(lot, day, state) {
 
 // Comparison only. A transaction always calls invoice with a validated lot
 // and derives all inputs again, even if the preview is still visible.
-export function estimate(lot, day, state, atPickup, stops, atSale) {
-  const { region, crop, quantity, channel, centre } = lot;
+export function routeMetres(region, centre, stops) {
   let previous = source(region, centre), metres = 0;
   for (const stop of stops) {
     metres += distance(previous, stop);
     previous = stop;
   }
+  return metres;
+}
+
+export function estimate(lot, day, state, atPickup, stops, atSale, knownMetres) {
+  const { region, crop, quantity, channel, centre } = lot;
+  const metres = knownMetres ?? routeMetres(region, centre, stops);
   const { quality, rate: conversion, ready, due } = storage(lot, atPickup.life, day);
   const market = day === lot.day ? atPickup : atSale ?? daily(region, crop, day);
   // Keep the original lot type through a seasonal change.

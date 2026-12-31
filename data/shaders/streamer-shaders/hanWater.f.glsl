@@ -230,14 +230,15 @@ float mirrorDepth(vec2 at){
   return uMirrorClip.x*uMirrorClip.y/mix(uMirrorClip.y,uMirrorClip.x,textureLod(uMirrorDepth,at,0.).x);
 }
 // rgb is squared display colour, close to light. a is how far to trust it.
-vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
+vec4 mirrorRay(vec3 ray,float dist,inout float travel,float fit){
   vec3 at=vW+ray*travel;
   vec4 clip=uMirrorVP*vec4(at,1.);
   if(clip.w<=.1)return vec4(0.);
   vec2 uv=.5+.5*clip.xy/clip.w;
   float trust=1.;
   if(uMirrorInfo.y>.5){
-    if(aim){
+    if(fit>0.){
+      float bankTravel=travel;
       // Six strides, each four times the last, find what the ray first passes
       // behind. A short first stride keeps a bank at its own foot.
       float far=max(1.2,.03*dist);
@@ -262,6 +263,7 @@ vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
         float z=mirrorDepth(clamp(.5+.5*clip.xy/clip.w,vec2(.002),vec2(.998)));
         travel=clamp(length(cameraPosition+(at-cameraPosition)*(z/clip.w)-vW),.4,9000.);
       }
+      travel=mix(bankTravel,travel,fit);
       at=vW+ray*travel;
       clip=uMirrorVP*vec4(at,1.);
       if(clip.w<=.1)return vec4(0.);
@@ -295,7 +297,9 @@ void main(){
   // cross-view variations that the longest axis alone would erase.
   vec2 dx=dFdx(vW.xz),dy=dFdy(vW.xz);
   float cellWidth=sqrt(abs(dx.x*dy.y-dx.y*dy.x));
-  float footprint=.13*cellWidth;
+  // Limit anisotropy for extremely long footprints. Otherwise a distant
+  // wave can change slope several times between adjacent screen rows.
+  float footprint=.13*max(cellWidth,pixel*.32);
   for(int i=0;i<4;i++){
     if(footprint>=1.)break;
     vec3 n=vn(q+vec2(t*(i==1?-.34:.38),t*(i==2?-.28:.24)));
@@ -362,13 +366,25 @@ void main(){
     // Waves too small for this pixel still scatter the image, mostly up and
     // down the line of sight. Slope spread follows a light breeze, estimated.
     float blur=mix(.012,.060,S(.012,.55,pixel))*(.55+.45*uWave);
-    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    float facing=max(.12,abs(dot(normalize(vBank.xy),toEye.xz)));
-    float travel=clamp(length(vBank.xy)*(dot(vBank.xy,-toEye.xz)>0.?vU:1.-vU)/facing,40.,2600.);
+    // A shallow pixel may straddle metres of water and a few centimetres
+    // of bank. Fade unreliable depth hits into the geometric bank estimate.
+    float depthFit=1.-S(.9,5.,pixel)*(1.-S(.13,.32,V.y));
+    // When depth is missing or uncertain, looking along the bank
+    // can switch the distance from 40 m to 2600 m in a pixel.
+    // Ease both banks towards the horizon in inverse distance.
+    float across=dot(normalize(vBank.xy),-toEye.xz);
+    float facing=max(.12,abs(across));
+    float path=clamp(length(vBank.xy)*(across>0.?vU:1.-vU),40.*facing,2600.*facing);
+    if(uMirrorInfo.y<.5||depthFit<1.)facing=mix(path/2600.,facing,S(0.,.12,abs(across)));
+    float travel=path/facing;
     vec3 sum=vec3(0.);
     float mirrored=0.;
     for(int i=0;i<6;i++){
-      float o=(float(i)+.6*grain-2.)*.52*blur;
+      // Three pairs of slopes, packed more tightly near the peak.
+      // Aim with the first rising ray. Keep offsets tied to the water
+      // normal so that the skyline does not sparkle as the camera pans.
+      float ring=floor(float(i)*.5);
+      float o=(1.-mod(float(i),2.)*2.)*(.18+.29*ring+.11*ring*ring)*blur;
       vec3 n=normalize(N+toEye*o);
       float c=dot(n,V);
       if(c<.0)n=normalize(n+V*(.01-2.*c)),c=dot(n,V);
@@ -376,7 +392,7 @@ void main(){
       ray.y=abs(ray.y)+.0015;
       ray=normalize(ray);
       float f=.0204+.9796*pow(1.-C(c),5.);
-      vec4 hit=mirrorRay(ray,dm,travel,i==0);
+      vec4 hit=mirrorRay(ray,dm,travel,i==0?depthFit:0.);
       vec3 open=uC[2]*uC[2];
       if(uRiverLight.x>.5){
         open=textureLod(uRiverSky,vec3(ray.x,max(.055,ray.y),ray.z),1.).rgb;
@@ -664,7 +680,7 @@ centre=c;\
 }\
 }
       if(abs(o.x-(10378.50))<1.){\
-c=284.00+88.00*clamp(floor((station-(284.00))/88.00+.5),0.,6.);\
+c=214.00+88.00*clamp(floor((station-(214.00))/88.00+.5),0.,10.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
@@ -701,22 +717,28 @@ across=q;\
 centre=c;\
 }\
 }
-      if(abs(o.x-(13930.90))<1.){\
-c=250.00+82.00*clamp(floor((station-(250.00))/82.00+.5),0.,4.);\
+      if(abs(o.x-(13932.50))<1.){\
+c=278.00+77.00*clamp(floor((station-(278.00))/77.00+.5),0.,2.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
 centre=c;\
 }\
- c=762.00+82.00*clamp(floor((station-(762.00))/82.00+.5),0.,2.);\
+ c=580.00+180.00*clamp(floor((station-(580.00))/180.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=832.00+77.00*clamp(floor((station-(832.00))/77.00+.5),0.,2.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
 centre=c;\
 }\
 }
-      if(abs(o.x-(16578.00))<1.){\
-c=419.00+88.00*clamp(floor((station-(419.00))/88.00+.5),0.,7.);\
+      if(abs(o.x-(16585.60))<1.){\
+c=432.00+125.00*clamp(floor((station-(432.00))/125.00+.5),0.,5.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\

@@ -6,7 +6,7 @@ import {schedule,opens,departure} from '../public/airports/service.js';
 // A walking frame writes a candidate position into st.pos before collision.
 // At the scheduled cut-off, the last accepted footstep decides who boarded.
 const noop=()=>{};
-function doorStep(field,t,aboard) {
+function doorStep(field,t,aboard,offset) {
   const {start}=schedule(field,t,1800000000000);
   const [x,z]=point(t,t.door,24);
   const p={x,z,y:field.y},st={pos:p,mode:'walk',onGround:true};
@@ -37,7 +37,8 @@ function doorStep(field,t,aboard) {
   step(0,-5);
   step(5,0);
   step(0,elbow-local(t,p.x,p.z)[1]);
-  step(jetX+(aboard ? .94 : 1.06),0);
+  step(jetX+offset,0);
+  assert.equal(confirmations,aboard?1:0,field.code+' immediate door confirmation');
   assert.equal(!!gate.cabin(st),aboard);
   step(0,0);
   assert.equal(confirmations,aboard?1:0,field.code+' boarding confirmation at the aircraft door');
@@ -51,8 +52,12 @@ let count=0;
 for(const field of airports){
   if(field.code==='GMP'||field.code==='ICN')continue;
   for(const t of field.terminals) {
-    doorStep(field,t,true);
-    doorStep(field,t,false);
+    doorStep(field,t,true,.94);
+    doorStep(field,t,false,1.06);
+    // A projected step ending exactly one metre from the aisle is
+    // inside. A step just outside must not receive a confirmation.
+    doorStep(field,t,true,1);
+    doorStep(field,t,false,1.00001);
     count++;
   }
 }

@@ -1,0 +1,7 @@
+{ "rows": [
+  {"id":"-19_10/348","n":"신목로 외벽 건물","was":4.5,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-19_10/359","n":"목동 어두운 벽돌 건물","was":7.6,"to":10.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-19_9/50","n":"신목로6길 밝은 외벽 건물","was":3.7,"to":13,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-19_9/89","n":"목동동로12길 어두운 벽돌 건물","was":6,"to":10,"est":1,"source":"road view of Kakao Map, July 2025, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-19_9/96","n":"목동 어두운 벽돌 건물","was":6.5,"to":10.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

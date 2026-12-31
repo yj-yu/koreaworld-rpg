@@ -33,11 +33,11 @@ export function createIndustry(env, scene) {
   // previous visit must never remove the new model or its request.
   const pending = new Map();
   async function request(id, folder) {
-    const ticket = { retry: Infinity };
+    const ticket = { retry: Infinity, controller: new AbortController() };
     pending.set(id, ticket);
     open.set(id, null);
     try {
-      const d = await env.json(`${folder}/${id}.json`);
+      const d = await env.json(`${folder}/${id}.json`, ticket.controller.signal);
       if (pending.get(id) !== ticket) return;
       const site = { id, pieces: M.read(d.p), clock: 0, yard: /yard/.test(id) };
       if (d.station) power.attach(site, d);
@@ -48,6 +48,11 @@ export function createIndustry(env, scene) {
     } catch {
       if (pending.get(id) === ticket) ticket.retry = Date.now() + 10000;
     }
+  }
+  function cancel(id) {
+    const ticket = pending.get(id);
+    pending.delete(id);
+    ticket?.controller.abort();
   }
   function wakePower() {
     if (Date.now() < powerAt) return;
@@ -90,7 +95,7 @@ export function createIndustry(env, scene) {
           if (!ticket || (ticket.retry !== Infinity && Date.now() >= ticket.retry)) request(id, place[4] || 'industry');
         } else if (open.size && open.has(id)) {
           run?.drop(id);
-          pending.delete(id);
+          cancel(id);
           open.delete(id);
         }
       }
@@ -125,7 +130,7 @@ export function createIndustry(env, scene) {
       dead = true;
       run?.dispose();
       run = null;
-      pending.clear();
+      for (const id of pending.keys()) cancel(id);
       open.clear();
       stats.sites = stats.pieces = stats.tris = stats.air = 0;
     },

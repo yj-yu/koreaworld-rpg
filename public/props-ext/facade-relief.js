@@ -489,6 +489,7 @@ export function createFacadeRelief({ THREE }, scene) {
   }
   function build(wall) {
     mat = wall.clone();
+    mat.userData.extra = true; // the wall has painted windows until the parts are there
     mat.defines = { ...mat.defines, FACADE_RELIEF: 1 };
     mat.onBeforeCompile = (s, r) => { wall.onBeforeCompile(s, r); s.vertexShader = main('varying vec4 vPane,vJoin;\n' + s.vertexShader, PLACE + SURFACE + SHAPE + LOOK);
       // The wall paints its bars in short form (street-facades.mjs). Here the pane is glass throughout and the joinery is laid over it.
@@ -515,7 +516,9 @@ export function createFacadeRelief({ THREE }, scene) {
       // of 680,000 pixels differ, by 5 of 255 at most). The opening and its sill keep theirs.
       m.onBeforeShadow = (renderer, object, camera, light) => { if (texel(renderer, light) >= COARSE) s.g.setDrawRange(0, TEMPLATE.simple); };
       m.onAfterShadow = () => s.g.setDrawRange(0, Infinity);
-      m.onBeforeRender = () => { seen = true; };
+      // Three calls this also when the shader is still being built and the parts are left out (src/zero-hitch.js). The walls were cut then,
+      // and for up to half a minute every opening near the player was a hole through the building.
+      m.onBeforeRender = () => { seen ||= G()?.zeroHitch?.drawnOnce?.(m) ?? true; };
       scene.add(m);
       // x z ax az, y0 y1 recess: the opening, with the depth of the glass, the reach of the sill and the height of a coping round it
       const [at, rise, , , , bars] = s.at, tint = s.at[3];

@@ -2,8 +2,10 @@
 // 전국 표본의 일과는 워커가 계산한다. 주변 사람만 상세 객체로 만든다.
 // 서버 모드, 동기 시험, 자료 로드 실패와 기존 연구 상황판에는 이전 인구 모형을 유지한다.
 import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm, setWeekendDow, setLeave, LEAVE_DAY, ROLE_MIX, setShopOff, SHOP_OFF, setKidAcad, KID_ACAD } from './citizen-sim.js';
-import { canPauseForChat, canStop, censusTie, routineTie, sameLevel, sharedHistory } from './citizen-ties.js';
+import { canPauseForChat, canStop, censusTie, clearForChat, routineTie, sameLevel, sharedHistory, tieCandidates } from './citizen-ties.js';
 import { hourSeconds, onlineHour, planOutings, SECONDS_PER_HOUR } from './daily-life.js';
+import { createSharedMeals } from './shared-meal.js';
+import { streetStories } from './street-stories.js';
 import { gameNow } from '../lib/game-day.js';
 import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
@@ -510,6 +512,7 @@ export function create(capBuf, o = {}) {
       anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${nm(wd)} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }
+    origins?.set(npc,feed()?.communityId?.() ?? null);
     return { npc, grp, ar: arOf(age, sx === 1, grp), act: a === ACT.TRANSIT ? 'commute_transit' : nsLunch(ro,hour) ? 'lunch_local' : 'errand_shop' };
   }
 
@@ -654,23 +657,48 @@ export function create(capBuf, o = {}) {
   // The approach uses a short straight walk. Only reserve it on continuous,
   // unobstructed pavement. Actors further apart can meet as their paths converge.
   const meetings = [];
+  const meals = createSharedMeals();
+  let stories;
   // A short-lived follow-up belongs to this pair, never their display names or actor objects.
   const recent = new Map();
   // Only the local world persists. A network visit has a separate session
   // ledger. Never copy a player's journal, a world clock or a room's data.
   const streetKey = 'seoulworld-rpg.street-pairs.v1';
-  let raw, saved, dirtyAt;
+  const kstDay = t => Math.floor((t + 9*3600000) / 86400000);
+  // A local date can be ahead of the device. At real midnight its time
+  // of day wraps, even though the same game date is still being played.
+  // Only trust a clock hint with its original rows. This detects edits
+  // and accidental mismatches, not a deliberately recomputed checksum.
+  function clockCheck(at,day,rows) {
+    const s = JSON.stringify([at,day,rows]);
+    let h = 0;
+    for (let i=0; i<s.length; i++) h = mix(h,s.charCodeAt(i));
+    return h;
+  }
+  let raw, saved, dirtyAt, lastLocal = 0, deviceDay;
   if (!nsOn) try {
     raw = localStorage.getItem(streetKey);
     if (raw !== null) {
       saved = raw.length <= 65536 && JSON.parse(raw);
       if (saved?.version !== 1 || !Array.isArray(saved.rows)) raw = undefined;
+      else if (Array.isArray(saved.clock) && saved.clock.length === 3) {
+        const [at,day,check] = saved.clock;
+        if (Number.isSafeInteger(at) && Number.isSafeInteger(day) && day >= 0 &&
+            kstDay(at) > day && check === clockCheck(at,day,saved.rows)) {
+          lastLocal = at; deviceDay = day;
+        }
+      }
     }
   } catch { raw = undefined; }
+  function localTime(wall = Date.now()) {
+    const at = gameNow(wall);
+    return lastLocal > at && kstDay(wall) > deviceDay && kstDay(at) === kstDay(lastLocal) ? lastLocal : at;
+  }
   // Startup may precede the saved citizen's clock. Leave the local ledger
   // uncommitted until a completed encounter. Rooms always get their own.
-  let local, history;
+  let local, history, preview, previewDay;
   // Actors carry only this generation number, never a room ID or ledger.
+  const origins = nsOn ? new WeakMap() : null;
   let visit = 0, channel, instance, paired = false;
   const cards = new WeakMap();
   function meetingCard(n) {
@@ -694,10 +722,13 @@ export function create(capBuf, o = {}) {
     // replica ID, and a return to the same room is a new visit.
     const prev = visit++;
     channel = room; instance = community;
+    stories?.reset();
     if (history !== local) history.clear();
     // The feed reports a KST calendar already. Device timestamps are UTC.
     history = nsOn ? sharedHistory(null,0,0) : room !== null ? sharedHistory() : local;
     if (!prev) return false;
+    meals.clear();
+    if (nsOn) o.leaveCommunity?.();
     recent.clear(); so.cd.clear(); so.say.length = so.log.length = so.acc = so.live = 0;
     for (const k in so.n) so.n[k] = 0;
     minds.clear();
@@ -715,13 +746,17 @@ export function create(capBuf, o = {}) {
     return true;
   }
   function flushStreet() {
+    stories?.flush();
     if (dirtyAt === undefined || raw === undefined) return;
     try {
       // A newer tab or a reset owns the slot now.
       if (localStorage.getItem(streetKey) !== raw) return;
       // A room may already have reset gameNow to real time, even before
       // changeWorld runs. Flush only the local ledger on its own timeline.
-      const data = JSON.stringify(local.save(Math.max(gameNow(),dirtyAt)));
+      const snapshot = local.save(Math.max(gameNow(),dirtyAt));
+      if (kstDay(lastLocal) > deviceDay)
+        snapshot.clock = [lastLocal,deviceDay,clockCheck(lastLocal,deviceDay,snapshot.rows)];
+      const data = JSON.stringify(snapshot);
       localStorage.setItem(streetKey,data);
       raw = data; dirtyAt = undefined;
     } catch { /* Still usable in memory. */ }
@@ -729,25 +764,66 @@ export function create(capBuf, o = {}) {
   if (raw !== undefined) globalThis.addEventListener?.('pagehide',flushStreet);
   // Hash the midpoint's 250 m square. No coordinates or addresses in saves.
   const place = (a,b) => mix(Math.floor((a.x+b.x)/500),Math.floor((a.z+b.z)/500));
+  // A local preview can predate the restored game day. Rebuild once on
+  // that change, and commit to the timeline only on a completed exchange.
+  function localBook(now) {
+    if (local || !saved) return local;
+    const day = kstDay(now);
+    if (previewDay !== day) {
+      previewDay = day;
+      preview = sharedHistory(saved,now);
+    }
+    return preview;
+  }
+  function onBreak(a,seconds=0) {
+    if (!canPauseForChat(a) || a._rush || a._jog || a._hurryLeft > 0 || a._arc || a.npc.walkTo) return false;
+    return inPlan(a,seconds);
+  }
+  function inPlan(a,seconds,h = o.hr?.()) {
+    return a.npc.plan?.some(r => h >= r[0] && h < r[1] && r[2] === a.activity &&
+      (r[1]-h)*hourSeconds() >= seconds);
+  }
   // No kind means read only. Only a completed exchange or walk can write.
   function pairHistory(pair,kind) {
     if (!kind && !history && !saved) return;
     const {ua,ub} = pair, stamp = nsOn && feed()?.clock?.(), p = place(pair.a,pair.b);
-    const now = stamp ? Math.round((24*stamp.day + stamp.hour)*3600000) : gameNow();
-    const ledger = history || sharedHistory(saved,now);
-    const past = (kind !== 'walk' || pair.entry) && ledger.recall(ua,ub,now,p);
+    const wall = Date.now();
+    const now = stamp ? Math.round((24*stamp.day + stamp.hour)*3600000) :
+      !nsOn && channel === null ? localTime(wall) : gameNow(wall);
+    const ledger = history || localBook(now) || sharedHistory();
+    const past = (kind !== 'walk' || pair.entry) && ledger.recall(ua,ub,now,p,!kind && pair.personal);
     if (!kind) return past;
     // A confirmed pair can recall an earlier exchange. Leave the
     // ledger, names, order and counts out of the desktop observation.
     if (pair.entry && (past?.talks || past?.walks))
       pair.entry.earlier = past.walks ? past.talks ? 'both' : 'walk' : 'talk';
-    if (!history) { history = local = ledger; saved = undefined; }
+    if (!history) { history = local = ledger; saved = preview = undefined; }
     const topic = kind === 'talk' && pair.k === 'nb' ? pair.topic : undefined;
-    const added = history.record(ua,ub,now,p,kind,topic);
-    if (added && kind === 'talk') pair.complete = true;
-    if (history === local && (added || topic !== undefined && past?.talks && past.topic !== topic))
+    const personal = kind === 'talk' && pair.k === 'nb' && pair.personal && onBreak(pair.a) && onBreak(pair.b);
+    const added = history.record(ua,ub,now,p,kind,topic,personal);
+    if (added && kind === 'talk') {
+      pair.complete = true;
+      // The second real exchange can already change how they leave, even
+      // if yesterday's plans took them in different directions.
+      if (personal) pair.close = history.recognize(ua,ub,now,p) === 'friend';
+    }
+    if (history === local && (added || topic !== undefined && past?.talks && past.topic !== topic)) {
       dirtyAt = Math.max(dirtyAt ?? 0,now);
+      if (now !== lastLocal) { lastLocal = now; deviceDay = kstDay(wall); }
+    }
     return past;
+  }
+  // A guest answers after the first pair has finished. An introduction
+  // gives the other listener a face to recognise, never a private talk.
+  function introduceGuest(m) {
+    const {a,b,c,guest:g} = m, listener = g.friend === a ? b : a;
+    if (!local || history !== local || !g.personal || !onBreak(a) || !onBreak(b) || !onBreak(c) ||
+        tie(c.npc.sim,listener.npc.sim) || !clearForChat(c,listener,o.coll) ||
+        !clearPath(c,listener,Math.hypot(c.x-listener.x,c.z-listener.z))) return;
+    const wall = Date.now(), now = localTime(wall);
+    if (!local.introduce(g.id,listener.npc.uuid,now,place(c,listener))) return;
+    dirtyAt = Math.max(dirtyAt ?? 0,now);
+    if (now !== lastLocal) { lastLocal = now; deviceDay = kstDay(wall); }
   }
   function clearPath(a, b, d) {
     if (!Number.isFinite(a.y) || !Number.isFinite(b.y) || Math.abs(a.y - b.y) > .45 + d * .15) return false;
@@ -755,18 +831,19 @@ export function create(capBuf, o = {}) {
     for (let i = 1; i < steps; i++) {
       const t = i / steps, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
       const y = a.y + (b.y - a.y) * t + .9;
-      if ((o.ok && !o.ok(x, z)) || o.coll?.push({ x, z, y }, .22, y)) return false;
+      if ((o.ok && !o.ok(x, z)) || o.coll?.push?.({ x, z, y }, .22, y)) return false;
     }
     return true;
   }
-  function meet(a, b, k, d, key) {
+  function meet(a, b, k, d, key, learned=false, close=false) {
     if (!clearPath(a, b, d)) return false;
+    const personal = !nsOn && channel === null && onBreak(a) && onBreak(b);
     const ux = (b.x - a.x) / d, uz = (b.z - a.z) / d, gap = d <= 1.65 ? d : 1.1;
     a.st = { x: a.x, z: a.z, yaw: Math.atan2(ux, uz), s: 1, peer: b };
     b.st = { x: a.x + ux * gap, z: a.z + uz * gap, yaw: Math.atan2(-ux, -uz), s: 1, peer: a };
     a.wt = b.wt = 6;
     a.ph = b.ph = 0;
-    const m = { a, b, k, key, sa: a.st, sb: b.st, na: a.npc, nb: b.npc, ua:a.npc.uuid, ub:b.npc.uuid, visit, until: so.t + 5 };
+    const m = { a, b, k, key, learned, close, personal, sa: a.st, sb: b.st, na: a.npc, nb: b.npc, ua:a.npc.uuid, ub:b.npc.uuid, visit, until: so.t + 5 };
     meetings.push(m);
     if (gap === d) converse(m);
     return true;
@@ -860,17 +937,41 @@ export function create(capBuf, o = {}) {
     m.entry = recordEncounter(a, b, k, true);
     // Select a matched reply for each prompt. A colleague asks about lunch
     // near midday and about leaving work in the evening (estimated windows).
-    let [intro, topic] = exchange(k, L, h, o.hr?.() ?? 12);
+    const hour = o.hr?.();
+    let [intro, topic] = exchange(k, L, h, hour ?? 12);
     const last = recent.get(m.key);
     const again = last && last.until > so.t;
     const follow = again && k === 'fam' && L.again?.[last.topic];
     const swap = again && last.speaker === (follow ? m.ub : m.ua);
     const [first, second] = swap ? [b,a] : [a,b];
-    const previous = again ? last.topic : k === 'nb' ? pairHistory(m)?.topic : undefined;
-    if (topic === previous) topic = (topic + 1) % L.c.length;
-    if (!follow) m.topic = topic;
+    const past = k === 'nb' && pairHistory(m);
+    const previous = again ? last.topic : past?.topic;
+    const hello = past?.lastHere === 'walk'
+      ? ['여기 오니까 지난번 생각 안 나세요?', '그날은 나란히 걷는 것만으로도 참 편했어요.']
+      : past?.lastHere === 'talk' ? ['어, 안녕하세요! 여기서 또 뵙네요.', '네, 반가워요.'] : null;
+    // Sharing a building says nothing about someone's children or name.
+    if (k === 'nb' && intro === 1 && (m.learned || !past?.talks)) intro = 0;
+    const topics = m.learned ? Math.min(2,L.c.length) : L.c.length;
+    topic %= topics;
+    if (topic === previous) topic = (topic + 1) % topics;
+    // The respondent may have changed plans during the approach. Ask only
+    // about their current break. Remember one topic code for any activity.
+    // All meals share lunch_local. Use the same lunch window as npc-story.
+    const subject = second.activity === 'lunch_local' && (hour < 10 || hour >= 16) ? 'meal' : second.activity;
+    const during = m.personal && k === 'nb' && !again && (previous == null || hello && previous !== L.c.length) &&
+      first.activity !== second.activity && inPlan(second,duration,hour) && L['during_' + subject];
     m.first = first;
-    (follow || [L.a[intro], L.b[intro], L.c[topic], L.d[topic]]).forEach((line, j) => {
+    // Keep a promised reply or an activity-specific exchange ahead of local news.
+    if (!follow && !during && !nsOn && channel === null && k !== 'sch' && o.cam && o.toLL) {
+      const picnic = m.personal && inPlan(a,duration+15) && inPlan(b,duration+15);
+      m.story = (stories ||= streetStories(o,() => P,dongOf)).prepare(first,second,kstDay(localTime()),k,picnic);
+    }
+    // A local story takes the place of the question and answer. Only
+    // remember a family or neighbour topic the pair actually discussed.
+    if (!follow && !m.story) m.topic = during ? L.c.length : topic;
+    const pair = m.story?.lines || during;
+    (follow || [hello?.[0] ?? L.a[intro], hello?.[1] ?? L.b[intro],
+      pair ? pair[0] : L.c[topic], pair ? pair[1] : L.d[topic]]).forEach((line, j) => {
       so.say.push({ a: j % 2 ? second : first, s: fill(line, j % 2 ? first : second), t0: so.t + .3 + j * gp, meeting: m });
     });
     // The live card can show a meeting in progress. Undo that provisional
@@ -903,7 +1004,7 @@ export function create(capBuf, o = {}) {
   function updateGuest(m, all) {
     const { a, b, c, sc, guest: g } = m;
     if (c.st === sc && c.npc === g.person && c.npc.uuid === g.id && all.includes(c) &&
-        !assigned(c) && !interrupted(c) && !phoneBusy(c) && !phoneBusy(g.friend) &&
+        canListen(c) && !phoneBusy(g.friend) &&
         Math.abs(c.y - a.y) < 1 && Math.abs(c.y - b.y) < 1) {
       const d = Math.hypot(c.x - sc.x, c.z - sc.z);
       if (g.joined && d < .45) {
@@ -916,7 +1017,10 @@ export function create(capBuf, o = {}) {
           if (g.heard === undefined) g.heard = clear && so.t < g.hello + (so.J.bubble || 1.9);
           else {
             g.recorded = true;
-            if (clear) exchangeNews(c, p, g.kind, g.key);
+            if (clear) {
+              if (g.personal) g.exchanged = true;
+              else exchangeNews(c, p, g.kind, g.key);
+            }
           }
         }
         return;
@@ -944,8 +1048,8 @@ export function create(capBuf, o = {}) {
       if (recent.size >= 128) recent.delete(recent.keys().next().value);
       recent.set(m.key, {speaker:m.first.npc.uuid, topic:m.topic, until:so.t + 600});
     }
+    m.story?.complete();
     o.shareNews?.(m.na,m.nb);
-    m.past = pairHistory(m,'talk');
   }
   function updateMeetings(all) {
     for (let i = meetings.length - 1; i >= 0; i--) {
@@ -974,7 +1078,14 @@ export function create(capBuf, o = {}) {
         p.st = 0; p.wt = 0;
       }
       meetings.splice(i, 1);
-      if (close && m.finished && !m.c && (m.complete || m.past)) leaveTogether(m,m.past);
+      // The meeting marks block onBreak until the two speakers are free again.
+      if (close && m.finished) {
+        const past = pairHistory(m,'talk');
+        if (m.guest?.exchanged) introduceGuest(m);
+        const eating = !m.c && m.story?.action === 'meal' && onBreak(a,15) && onBreak(b,15) &&
+          meals.start(a,b,m.story.mealDone);
+        if (!eating && !m.c && (m.complete || past)) leaveTogether(m,past,m.close);
+      }
       if (m.cards && !m.complete) for (const [card,name] of m.cards) if (--card[name] === 0) delete card[name];
     }
   }
@@ -1019,15 +1130,17 @@ export function create(capBuf, o = {}) {
     s.fromA = along(a,s); s.fromB = along(b,s); s.end = p[i]*s.ux+p[i+1]*s.uz;
     return s;
   }
-  function leaveTogether(m,past) {
+  function leaveTogether(m,past,friend=false) {
     const {a,b} = m;
     // A familiar corner makes a shared break less awkward. After a real
     // walk, even different errands can start with a few steps together.
     const familiar = m.k === 'fam' || a.activity === 'social_chat' || past?.familiar || past?.talks >= 2;
-    if (!past?.walks && (!familiar || a.activity !== b.activity)) return;
+    if (!friend && !m.story?.action && !past?.walks && (!familiar || a.activity !== b.activity)) return;
     if (!samePath(a,b) || !canPauseForChat(a) || !canPauseForChat(b) || a._arc || b._arc) return;
     const s = markLeg(a,b);
     if (!s) return;
+    if (m.moving && (Math.abs(s.fromA-s.fromB) > 1.2 ||
+        Math.abs((a.x-b.x)*s.uz-(a.z-b.z)*s.ux) < .5)) return;
     // Only the verified straight section, stopping short of the junction.
     const front = Math.max(s.fromA,s.fromB), span = Math.min(14,s.end-front);
     if (span < 7.5) return;
@@ -1051,7 +1164,10 @@ export function create(capBuf, o = {}) {
     }
     startWalk(a,b);
     s.first = a.activity; s.second = b.activity;
+    a._wt.onWalk = m.story?.walked;
     a._wt.step = s; a._wt.ask = m.first; a._wt.topic = m.topic;
+    a._wt.learned = m.learned;
+    return true;
   }
   // Only sample the pairs already checked twice a second. A waiting pair,
   // a repositioned crowd slot or one walker catching up earns no walk.
@@ -1082,6 +1198,7 @@ export function create(capBuf, o = {}) {
         return true;
       }
       if (w.entry) w.entry.pending = false;
+      w.onWalk?.();
       pairHistory(w,'walk');
     }
     return true;
@@ -1154,15 +1271,65 @@ export function create(capBuf, o = {}) {
       !a.st && !b.st && !assigned(a, b) && !assigned(b, a) && !interrupted(a, b) && !interrupted(b, a) &&
       Math.hypot(a.x - b.x, a.z - b.z) <= 2.6 && all.includes(a) && all.includes(b);
   }
+  // Both must choose the reunion. Use the same joint chance as an ordinary
+  // neighbour, tilted toward closer friends. Neither draw depends on the
+  // current order or a crowd slot that may have been recycled.
+  function willing(a,b,t,threshold) {
+    const x = a.agent*64 + (a.replica || 0), y = b.agent*64 + (b.replica || 0);
+    return mix(x,mix(y,t))%1000 < threshold && mix(y,mix(x,t))%1000 < threshold;
+  }
+  function reunions(visible,book,now,room,radius2) {
+    const J = so.J, turn = Math.floor(so.t) + Math.floor((now+9*3600000)/86400000);
+    for (const [u,a] of visible) {
+      const peers = book.peers(u);
+      if (!peers || !a || !free(a,so.t) || !canListen(a)) continue;
+      for (const v of peers) {
+        const b = visible.get(v);
+        if (!b || !free(b,so.t) || !canListen(b)) continue;
+        const d2 = (a.x-b.x)**2 + (a.z-b.z)**2;
+        if (d2 > radius2 || d2 < .7**2) continue;
+        const key = u+'|'+v;
+        if (so.cd.get(key) > so.t) continue;
+        const p = place(a,b), bond = book.recognize(u,v,now,p);
+        if (!bond) continue;
+        const k = tie(a.npc.sim,b.npc.sim), close = bond === 'friend' || bond === 'old';
+        if (k && (k !== 'nb' || !close)) continue;
+        // Do not let the ordinary neighbour pass retry a declined invitation.
+        const d = Math.sqrt(d2);
+        so.cd.set(key,so.t + 2);
+        if (d-1.1 > 4*(b.spd ?? 1.2) || !onBreak(a,6) || !onBreak(b,6) || !clearForChat(a,b,o.coll)) continue;
+        const available = a.activity === 'social_chat' || b.activity === 'social_chat';
+        const chance = (J.p.nb ?? .5) * (available || close ? 1.5 : 1);
+        if (!willing(a.npc.sim,b.npc.sim,turn,Math.sqrt(chance)*1000)) {
+          so.cd.set(key,so.t + (J.cool || 150));
+          continue;
+        }
+        // Close friends already walking side by side can keep moving.
+        // After a week apart, stop for a proper exchange first.
+        if (bond === 'friend' && d <= 1.8 && samePath(a,b) && clearPath(a,b,d) &&
+            leaveTogether({a,b,moving:true,learned:!k,topic:book.recall(u,v,now,p)?.topic},null,true)) {
+          a._mt = b._mt = so.t;
+          so.cd.set(key,so.t + (J.cool || 150));
+        } else {
+          const seconds = .3 + 3*(J.gap || 1.9) + (J.bubble || 1.9) + Math.max(0,d-1.1)/(b.spd || 1.2);
+          if (!onBreak(a,seconds) || !onBreak(b,seconds) || !meet(a,b,'nb',d,key,!k,close)) continue;
+        }
+        if (--room <= 0) return 0;
+        break;
+      }
+    }
+    return room;
+  }
   function tick(all, dt) {
     const before = so.all;
     so.t += dt; so.all = all;
     // A fast server reconnect can happen between two half-second social checks.
     const community = nsOn ? feed()?.communityId?.() ?? null : null;
-    const changed = (instance !== community || meetings.length || paired || so.acc + dt >= .5)
+    const changed = (instance !== community || meetings.length || meals.active || paired || so.acc + dt >= .5)
       && changeWorld(before,all,community);
     if (!changed) mindPoll(dt);
     const J = so.J; if (!J) return;
+    if (meals.active) meals.tick(all,dt,canListen);
     if (meetings.length) updateMeetings(all);
     // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
     if (so.say.length) so.say = so.say.filter(q => {
@@ -1185,12 +1352,20 @@ export function create(capBuf, o = {}) {
     for (let i = bi; i < bubs.length; i++) bubs[i].style.display = 'none';
     if (changed || (so.acc += dt) < 0.5) return; so.acc = 0;
     paired = false;
+    // Only the local half-second scan can see contacts. Ambiguous slots
+    // are skipped instead of greeting the wrong copy of a citizen.
+    const now = !nsOn && channel === null && (local || saved) ? localTime() : null;
+    const book = now !== null && localBook(now);
+    const visible = book?.hasContacts && book.activeAt(now) ? new Map() : null;
     const L = [];
     sample++;
     for (const a of all) {
       if (a.cmp && !a.isCrowd) follow(a,all);
       if (a._cp || a._wt) checkWalk(a, all);
-      if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
+      if (a.isCrowd && a.npc?.sim && !a.ab) {
+        L.push(a); a.npc.ties = [];
+        if (visible) visible.set(a.npc.uuid,visible.has(a.npc.uuid) ? null : a);
+      }
     }
     // 함께 걷기: 새로 나타난 시민이 가족(또는 같은 팀, 같은 반)과 같이 나왔으면, 플레이어 눈에 띄지 않는 거리(J.hideR m 밖)에서
     // 한 사람을 다른 사람 옆으로 옮겨 같은 길을 나란히 걷게 한다. 나란히 걷는 짝은 가끔 짧게 이야기한다.
@@ -1236,7 +1411,7 @@ export function create(capBuf, o = {}) {
       const lines = J.lines[tie(a.npc.sim, b.npc.sim) || 'nb'];
       if (w.lines !== lines || !w.topics.length) {
         w.lines = lines;
-        w.topics = lines.c.map((_, i) => i);
+        w.topics = w.learned ? [0,1] : lines.c.map((_, i) => i);
       }
       const n = w.topics.length;
       let i = mix(ask.hs0 | 0, Math.floor(so.t)) % n;
@@ -1259,7 +1434,7 @@ export function create(capBuf, o = {}) {
         if (c === a || c === b || !free(c, so.t) || (c.x - mx) ** 2 + (c.z - mz) ** 2 > 36) continue;
         if (c.npc.uuid === a.npc.uuid || c.npc.uuid === b.npc.uuid) continue;
         const first = tie(c.npc.sim, a.npc.sim), k = first || tie(c.npc.sim, b.npc.sim);
-        if (!k || !J.lines[k]?.join?.length || phoneBusy(c) ||
+        if (!k || !J.lines[k]?.join?.length || !canListen(c) ||
             (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
         const friend = first ? a : b, key = pairKey(c.npc.uuid, friend.npc.uuid);
         if (so.cd.get(key) > so.t || phoneBusy(friend)) continue;
@@ -1268,10 +1443,11 @@ export function create(capBuf, o = {}) {
         const dist = Math.hypot(x - c.x, z - c.z);
         if (dist - .15 > (c.spd ?? 1.2) * (m.until - so.t) || o.ok && !o.ok(x, z) ||
             !clearPath(c, { x, z, y }, Math.max(.4, dist))) continue;
+        const personal = m.personal && onBreak(c);
         c.st = m.sc = { x, z, yaw: Math.atan2(mx - x, mz - z), s: 1, peer: friend };
         c.wt = m.until - so.t + .25;
         m.c = c; m.joinT = Infinity;
-        m.guest = { person: c.npc, id: c.npc.uuid, friend, key, kind: k,
+        m.guest = { person: c.npc, id: c.npc.uuid, friend, key, kind: k, personal,
           end: m.until, left: m.sa.yaw, right: m.sb.yaw };
         break;
       }
@@ -1279,7 +1455,13 @@ export function create(capBuf, o = {}) {
     so.live = meetings.length * 2;
     let room = (J.maxMeet || 4) - (so.live >> 1);
     const R2 = Math.min(J.meetR || 11, 4.5) ** 2;
+    if (visible && room > 0) room = reunions(visible,book,now,room,R2);
+    const candidate = tieCandidates(L);
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      if (candidate) {
+        j = candidate(i);
+        if (j === L.length) break;
+      }
       const a = L[i], b = L[j], k = tie(a.npc.sim, b.npc.sim); if (!k) continue;
       a.npc.ties.push([b.npc.displayName, k]); b.npc.ties.push([a.npc.displayName, k]);
       if (room <= 0 || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > R2 || !free(a, so.t) || !free(b, so.t)) continue;
@@ -1325,7 +1507,7 @@ export function create(capBuf, o = {}) {
     fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: c ? c.day * 24 + c.hour : (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
       .then(r => r.json()).then(j => { if (visit !== requested) return; for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
   }
-  // [NSIM] ?nationsim과 ?minds가 둘 다 켜졌을 때만(5단계, research/nationsim/minds_bridge.py): 말 거는 서버 시민(복제 0, id nsim:<id>:0)의 마음.
+  // [NSIM] 공유 서버가 이미 보낸 복제 0의 생각은 별도 요청 없이 쓴다. 직접 조회는 ?minds 설정 때만 허용한다.
   // 서버가 마음 서버와 이어져 있으면 답(ans.mind)의 생각, 기억 수, 바뀐 일정을 쓰고, 아니면 마음 서버에 같은 id와 서버 사실로 직접 묻는다.
   // 생각은 persona 끝에 붙고 상황판(minds)에도 들어간다. 답이 없으면 사람은 그대로다
   const NS_MIND = { home: 'home', work: 'work', school: 'school', transit: 'transit' };
@@ -1334,12 +1516,79 @@ export function create(capBuf, o = {}) {
     const got = ans?.mind ? Promise.resolve(ans.mind) : fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: globalThis.AbortSignal?.timeout?.(3000),
       body: JSON.stringify({ t, ids: [n.uuid], profiles: { [n.uuid]: { name: n.displayName, age: n.age, job: n.occupation, activity: NS_MIND[act] || 'out', place: n.sim.home, nsim: n.sim.agent } } }) })
       .then(r => r.json()).then(j => j[n.uuid] || null);
-    return got.then(m => { if (!m?.thought || !current()) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => current() ? q : null);
+    return got.then(m => { if (typeof m?.thought !== 'string' || !m.thought || m.thought.length > 160 || !current()) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).then(() => current() ? q : null);
   }
-  const api = { retainWalker, guided, greet, get census() { return censusStats; }, get censusOn() { return censusOn; },
+  // Only a direct question looks this up. Keep the words and even the
+  // topic here. The existing feed takes a numeric ID, never a text message.
+  async function neighborFacts(n,subject) {
+    if (!n?.sim || !so.all?.some(a => a.npc === n)) return;
+    if (!nsOn) {
+      if (n.sim.nsim || channel !== null || subject !== 'company' || !(local || saved) ||
+          globalThis.__game?.online?.inSession || onlineHour() != null) return;
+      const now = localTime();
+      if (localBook(now)?.hasFriend(n.uuid,now)) return {companion:true};
+      return;
+    }
+    const F = feed(), requested = visit, community = F?.communityId?.(), id = n.sim.agent;
+    if (!community || instance !== community || origins.get(n) !== community || !F.ask || !n.sim.nsim || n.sim.replica !== 0 ||
+        !Number.isSafeInteger(id) || id < 0 || n.uuid !== 'nsim:'+id+':0') return;
+    try {
+      const a = await F.ask(id,1200);
+      if (visit === requested && feed() === F && F.communityId() === community && a?.id === id &&
+          a.mind?.id === n.uuid && so.all?.some(actor => actor.npc === n)) return a.mind;
+    } catch { /* A disconnected resident still has the usual local reply. */ }
+  }
+  // Only the locally possessed copy gets this storage key. The visible
+  // actor and every request to the server keep the numeric replica ID.
+  function visitingId(n) {
+    if (!origins?.has(n)) return;
+    const source = origins.get(n);
+    if (source !== (feed()?.communityId?.() ?? null)) return;
+    return source ? (n.streetId || n.uuid) + '@' + source : n.uuid;
+  }
+  // A saved life can be far from its old street. Only the live world
+  // that issued this slot may identify the resident behind it.
+  async function resumeVisitor(uuid,pool,name,card) {
+    const match = /^nsim:(0|[1-9]\d{0,9}):(0|[1-9]\d{0,3})@([a-f0-9]{32})$/.exec(uuid);
+    if (!match || +match[1] > 0xffffffff) return null;
+    const id = +match[1], replica = +match[2], F = feed(), requested = visit;
+    const current = () => F && F === feed() && F.communityId?.() === match[3] && (!requested || requested === visit);
+    if (!current() || card && replica) return null;
+    let g = F.agent?.(id);
+    const valid = () => g?.id === id && Number.isInteger(g.archetype) && g.archetype >= 0 && g.archetype <= 255 &&
+      Object.hasOwn(NS_ACT,g.activity) && Number.isFinite(g.x) && Number.isFinite(g.z) &&
+      (g.hx === undefined || [g.hx,g.hz,g.wx,g.wz].every(Number.isFinite) && Number.isInteger(g.age) && g.age >= 0);
+    const model = ans => nsPerson(g,replica,F.clock?.()?.hour ?? nsH,lastPool || pool,ans).npc;
+    if (g && !valid()) return null;
+    let n = g && model();
+    // A primary representative met through nsTalk may have a server
+    // persona. Older slots only have the displayed name as a cross-check.
+    const needCard = () => card === true || (!replica && card == null && name && n?.displayName !== name);
+    if (!n || needCard()) {
+      if (!F.ask) return null;
+      let a;
+      try { a = await F.ask(id,1200); } catch { return null; }
+      if (!current() || a?.id !== id || !a.archetype || !a.now || !a.home?.length || !a.work?.length || !a.age_band) return null;
+      g = { id, archetype:a.archetype.id, activity:a.now.act, x:a.now.x, z:a.now.z,
+        hx:a.home[0], hz:a.home[1], wx:a.work[0], wz:a.work[1], age:a.age_band.band };
+      if (!valid()) return null;
+      if (!n) n = model();
+      if (needCard()) {
+        if (!a.ko_persona?.name || a.ko_persona.name !== name) return null;
+        n = model(a);
+      }
+    }
+    // Recreate the street identity without changing any visible actor.
+    if (!current() || visitingId(n) !== uuid || name && name !== n.displayName) return null;
+    n.streetId = n.uuid;
+    n.uuid = uuid;
+    return n;
+  }
+  const api = { retainWalker, guided, greet, neighborFacts, visitingId, resumeVisitor, get census() { return censusStats; }, get censusOn() { return censusOn; },
     dispose() {
+      meals.clear();
       flushStreet(); globalThis.removeEventListener?.('pagehide',flushStreet);
-      local?.clear(); history?.clear(); recent.clear(); visit++;
+      preview?.clear(); local?.clear(); history?.clear(); recent.clear(); visit++;
       stopWorker(); capacity?.cancel(); wReg = PSn = null; censusRows = {};
     },
     gen: 0, minds, prep, warm, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
@@ -1347,16 +1596,17 @@ export function create(capBuf, o = {}) {
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
     nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; },
     // [NSIM] 대화용: 서버에 그 시민을 물어(feed.ask, 부를 때만 한 번) 시군구 이름, 오늘 일정, 날의 상황으로 더 자세한 사람을 만든다.
-    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise. ?minds도 켜져 있으면 마음(sim.mind, nsMind)을 붙인다
+    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise.
     nsTalk(id, k = 0) {
       const F = feed(); if (!F) return Promise.resolve(null);
       const requested = visit, community = F.communityId?.();
-      const current = () => (!requested || requested === visit) && community === feed()?.communityId?.();
+      const current = () => (!requested || requested === visit) && F === feed() && community === F.communityId?.();
       return Promise.resolve(F.ask ? F.ask(id) : null).catch(() => null).then(a => {
-        if (!current()) return null;
+        if (!current() || (a?.id != null && a.id !== id)) return null;
         const g = F.agent?.(id) || (a && { id: a.id, archetype: a.archetype.id, activity: a.now.act, x: a.now.x, z: a.now.z, hx: a.home[0], hz: a.home[1], wx: a.work[0], wz: a.work[1], age: a.age_band.band });
         const q = g ? nsPerson(g, k, F.clock?.().hour ?? nsH, lastPool, a || null) : null;
-        return q && mindsUrl && !k ? nsMind(q, a, a?.now?.act ?? g.activity, F, current) : q;
+        if (!q || k || (a?.mind?.id && a.mind.id !== q.npc.uuid)) return q;
+        return mindsUrl || (community && a?.mind?.id === q.npc.uuid) ? nsMind(q, a, a?.now?.act ?? g.activity, F, current) : q;
       });
     } };
   if (typeof window !== 'undefined') window.__seoulsim = api;

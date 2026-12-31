@@ -12,9 +12,10 @@ The box is x 7690 to 8340, z 2440 to 3200. `areaOf(x, z)` in `areas.mjs` is the 
 
 ## What follows a source and what is an estimate
 
-- 503 buildings have wall colour, material and window pattern after the road view of Kakao Map (taken June 2026, looked at 2026-12-29 KST). Roof, accent and window spacing are estimates, and shades are read by eye.
+- 510 buildings have wall colour, material and window pattern after the road view of Kakao Map (taken June 2026, looked at 2026-12-29 KST). Roof, accent and window spacing are estimates, and shades are read by eye.
 - 166 buildings stood one storey high in the map data. `heights.json` gives them the height of their top measured in the picture, within about 1 m. Heights are estimates and are marked so.
-- 963 shop walls follow the same road view: material, colour of front, sign band and awning, kind of window or shutter, what stands outside. The bay a part belongs to is an estimate where the map's wall and the real one differ.
+- 1,068 shop walls follow the same road view: material, colour of front, sign band and awning, kind of window or shutter, what stands outside. The bay a part belongs to is an estimate where the map's wall and the real one differ.
+- Second look, 2026-12-30: guessed shop walls that a street camera does see were done again. Their `note` names the month of the picture.
 - The other shop walls cannot be seen from a road view position. They are drafted from the trade in the shop's name, and their `note` says `estimate`.
 - Buildings behind scaffolding or tarpaulin in June 2026 and buildings in the second row keep the game's ordinary walls.
 - Dark and strong colours are softened, because the game draws them harder than the street does.

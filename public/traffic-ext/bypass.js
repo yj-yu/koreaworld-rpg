@@ -220,7 +220,10 @@ export function createBypass(c, turnBack = null) {
         const reversing = Y.stop && dir < 0 && a.em?.state === 'drive';
         const margin = reversing ? .85 : go ? .3 : .08;
         const travel = go ? q[1] * t * (maneuverGear(a.yard) || 1) : 0;
-        if (hit(q[4] + q[7] * travel, q[6] + q[8] * travel, q[7], q[8], a.len, a.wid, margin)) {
+        // At a standstill the first 30 cm looks up to 200 ms ahead.
+        // A fast car's tail can still be crossing the nose right now.
+        if (hit(q[4] + q[7] * travel, q[6] + q[8] * travel, q[7], q[8], a.len, a.wid, margin) ||
+            (go && i === Y.i + 1 && m[1] < .2 && hit(q[4], q[6], q[7], q[8], a.len, a.wid, margin))) {
           ag._who = 0; ag._wr = a; return d;
         }
       }
@@ -229,7 +232,17 @@ export function createBypass(c, turnBack = null) {
     }
     return Infinity;
   }
+  function dropPath(Y) {
+    const P = Y.path;
+    if (P.home) Y.trail = flip(P.slice(Y.i));
+    // Replanning several times at the same point must not fabricate a
+    // reverse trail. Keep just the part that the vehicle really travelled.
+    else if (Y.i || Y.k) Y.trail = (Y.trail || []).concat(P.slice(0, Y.i + 1));
+    Y.path = Y.retry = null;
+    Y.wait = 0;
+  }
   function drive(run, Y, ag, m, dt) {
+    if (Y.retry && (Y.retry !== run.search || run.state !== 'drive' || run.turn || run.carry)) dropPath(Y);
     const P = Y.path; let v = 0;
     if (!P) { m[1] = 0; c.draw?.(ag); if (run.state === 'end') { leave(run, Y); if (ag.yard === Y && !Y.path) back(run, Y); } /* 비켜 가던 중에 출동이 끝났다: 길을 다시 찾지 않고 차도로 돌아간다 */ else if ((run.misses || 0) > 1) leave(run, Y); else if (!run.search && !(run.rest > 0)) begin(run); return; }
     const last = P.length - 1, dir = P[min(last, Y.i + 1)].d;
@@ -240,6 +253,9 @@ export function createBypass(c, turnBack = null) {
     if (m[1] < .2 && Y.wait < 3 && around(ag, 8, true).some(q => abs((q[0] - m[4]) * m[7] + (q[1] - m[6]) * m[8]) < ag.len / 2 + .4 && abs((q[0] - m[4]) * m[8] - (q[1] - m[6]) * m[7]) < ag.wid / 2 + .4)) cap = 0; // 바로 옆에 사람이 있으면 지나갈 때까지 출발하지 않는다
     const f = free(ag, Y, 3 + m[1] * m[1] / 5 + m[1], dir); if (f < Infinity) cap = min(cap, f < .9 ? 0 : sqrt(5 * (f - .9)));
     v = min(cap, m[1] + 2.4 * dt); v = max(v, m[1] - 6 * dt, 0); if (f < .3) v = 0; m[1] = v;
+    // The crossing can reopen while the planner is still working. Only
+    // cancel that search when the normal live sweep lets us move again.
+    if (Y.retry && v > 0) { Y.retry = run.search = null; Y.wait = run.misses = 0; }
     let go = v * dt; if (v < .15) Y.wait += dt; else Y.wait = max(0, Y.wait - dt * 2);
     while (go > 0 && Y.i < last) { const a = P[Y.i], b = P[Y.i + 1], L = hypot(b.x - a.x, b.z - a.z) || 1e-6, k = L * (1 - Y.k); if (go < k) { Y.k += go / L; go = 0; } else { go -= k; Y.i++; Y.k = 0; if (P[min(last, Y.i + 1)].d !== b.d) { m[1] = 0; break; } } }
     if (P[Y.i].w) stats.walk += v * dt;
@@ -248,7 +264,11 @@ export function createBypass(c, turnBack = null) {
     if (Y.i >= last) { back(run, Y); return; }
     ag.sig = Y.stop ? 2 : 0; c.draw?.(ag);
     if (Y.stop && Y.wait > 3.5) { back(run, Y); return; }
-    if (!Y.stop && Y.wait > 2 + (ag.order || 0) % 5 * .3) { Y.wait = 0; Y.trail = P.home ? flip(P.slice(Y.i)) : (Y.trail || []).concat(P.slice(0, Y.i + 1)); Y.path = null; begin(run); } // 가던 길이 그새 막혔다: 지금 자리에서 다시 찾는다
+    if (!Y.stop && !Y.retry && Y.wait > 2 + (ag.order || 0) % 5 * .3) {
+      begin(run);
+      if (!v && ag._who === 0 && ag._wr?.active && ag.ru && !P.home && !run.turn && !run.carry && run.state === 'drive') Y.retry = run.search;
+      else dropPath(Y);
+    }
   }
   function pose(ag, m, x, z, tx, tz, dt) {
     const hl = min(2, ag.len * .3), y = c.surf(x, z, m[5]), f = c.surf(x + tx * hl, z + tz * hl, y), r = c.surf(x - tx * hl, z - tz * hl, y), mid = (f + r) / 2, up = max(-.4, min(.4, f - r));
@@ -282,10 +302,12 @@ export function createBypass(c, turnBack = null) {
   function begin(run) { stats.tries++; run.search = search(run); }
   function watch(run, dt) {
     const { ag } = run, m = ag.motion, Y = ag.yard;
+    if (Y?.retry && (Y.retry !== run.search || run.state !== 'drive' || run.turn || run.carry)) dropPath(Y);
     if (run.state !== 'drive' && !Y?.path) { run.search = null; run.jam = 0; return; }
     if (run.search) {
       const t0 = performance.now(); while (performance.now() - t0 < SLICE) {
         const r = run.search.next(); if (!r.done) continue; run.search = null; const w = r.value;
+        if (Y?.retry) dropPath(Y);
         if (run.turn && !run.turn.set) { run.turn.set = true; begin(run); break; }
         run.misses = w ? 0 : (run.misses || 0) + 1; if (!w) { run.rest = min(5, 1 + run.misses); if (run.misses > 9 && !Y) { run.lostWay = true; stats.left++; } if (run.turn && !Y) { run.turn = null; run.rest = 8; } else if (!Y && run.misses === 2 && turnBack) run.search = turnBack(run); break; }
         if (hypot(m[4] - w[0].x, m[6] - w[0].z) > .6 || !ag.active) break; // 그새 움직였다
@@ -296,7 +318,11 @@ export function createBypass(c, turnBack = null) {
     }
     run.rest = max(0, (run.rest || 0) - dt); if (Y) return;
     run.jam = m[1] < .5 && !(m[2] > 0) ? (run.jam || 0) + dt : 0;
-    if (run.jam > WAIT && !run.rest && run.plan && !run.job && (run.left > 28 || run.still > 14 && run.left > 9) && ag.edge && !ag.edge.dead && !ag.leader?.active && !ag._wr?.rl && !ag.skid && ag.ru && !ag.wild) begin(run);
+    if (run.jam > WAIT && !run.rest && run.plan && !run.job && (run.left > 28 || run.still > 14 && run.left > 9) && ag.edge && !ag.edge.dead && !ag.leader?.active && !ag._wr?.rl && !ag.skid && ag.ru && !ag.wild) {
+      // 보행 가능한 현장 바로 앞에서는 새 우회만 잠시 보류한다. 차가 움직이면 평소처럼 계속 주행한다.
+      if (!run.carry && !run.turn && run.waitOnFoot?.(run)) run.rest = 1;
+      else begin(run);
+    }
   }
   return { watch, stats, road, posts, bodies, around, follow };
 }

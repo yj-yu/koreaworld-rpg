@@ -2,6 +2,7 @@ import * as THREE from '../three-ns.js';
 import { giveUp } from '../spent.js';
 import { softenHighlights, facade } from '../street-surfaces.js';
 import { runAll, work } from '../frame-work.js';
+import { boundsOf, copyRow, orderOf, rowOf } from '../../public/lib/corner-rows.js';
 
 // One draw per shader for a landmark GLB on phones (draw-call budget). Parts must share
 // the same texture image, sampler and render state. What differs per part (roughness,
@@ -77,6 +78,8 @@ function patch(U) {
 // The loops over vertices and corners hand the frame back every PART + 1 of them: a palace hall of 160,000 vertices took 134 ms in one
 // piece on arrival, and 134 models are joined on the way into Jongno. The numbers written are the same either way.
 const PART = 4095;
+// Corners of one hand over as three reads them, before they are turned: doubles, so nothing is rounded twice.
+const PIECE = new Float64Array((PART + 1) * 3);
 
 // One attribute of all parts. Bytes and shorts of the file stay what they are when every part has the same kind, else floats.
 // turn: normals of a part that is turned or scaled unevenly.
@@ -85,14 +88,30 @@ function* join(parts, name, size, nv, none, turn) {
   const raw = one.normalized && all.every((a, k) => !a || T[k] === one.array.constructor && a.normalized) && !turn;
   const Kind = raw ? one.array.constructor : Float32Array, full = raw ? 2 ** (8 * Kind.BYTES_PER_ELEMENT - (Kind.name[0] === 'I' ? 1 : 0)) - 1 : 1;
   // Byte vectors of three take four bytes on the card anyway.
-  const n = raw && Kind.BYTES_PER_ELEMENT === 1 ? 4 : size, out = new Kind(nv * n), v = new THREE.Vector3();
+  const n = raw && Kind.BYTES_PER_ELEMENT === 1 ? 4 : size, out = new Kind(nv * n);
   let j = 0;
   for (const [k, o] of parts.entries()) {
-    const a = all[k], d = a?.isInterleavedBufferAttribute ? a.data : null, arr = d ? d.array : a?.array, step = d ? d.stride : a?.itemSize, off = d ? a.offset : 0;
-    for (let i = 0, end = o.geometry.attributes.position.count; i < end; i++, j++) {
-      if ((j & PART) === PART) yield;
-      if (turn) { v.fromBufferAttribute(a, i).applyMatrix3(turn[k]).toArray(out, j * n); continue; }
-      for (let c = 0; c < n; c++) out[j * n + c] = !a || c >= a.itemSize ? none * full : raw ? arr[i * step + off + c] : a.getComponent(i, c);
+    const a = all[k], end = o.geometry.attributes.position.count, r = a && raw ? rowOf(a) : null, own = a ? Math.min(n, a.itemSize) : 0;
+    for (let i = 0; i < end;) {
+      // As far as the next hand over of the frame.
+      const to = Math.min(end, i + PART + 1 - (j & PART)), at = j * n, stop = (j += to - i) * n;
+      if (!a) out.fill(none * full, at, stop);
+      else if (r) {
+        for (let q = at, p = r.from + i * r.step; q < stop; q += n, p += r.step) {
+          for (let c = 0; c < own; c++) out[q + c] = r.row[p + c];
+          for (let c = own; c < n; c++) out[q + c] = none * full;
+        }
+      } else copyRow(a, i, to, n, out, at, none);
+      if (turn) {
+        const e = turn[k].elements;
+        copyRow(a, i, to, 3, PIECE);
+        for (let q = at, p = 0; q < stop; q += 3, p += 3) {
+          const x = PIECE[p], y = PIECE[p + 1], z = PIECE[p + 2];
+          out[q] = e[0] * x + e[3] * y + e[6] * z; out[q + 1] = e[1] * x + e[4] * y + e[7] * z; out[q + 2] = e[2] * x + e[5] * y + e[8] * z;
+        }
+      }
+      i = to;
+      if (!(j & PART)) yield;
     }
   }
   return new THREE.BufferAttribute(out, n, raw);
@@ -113,11 +132,21 @@ function* build(parts) {
   for (const [k, o] of parts.entries()) {
     const g = o.geometry, p = g.attributes.position, m = o.material, ix = g.index, cnt = size(o), far = base(o);
     o.updateMatrix();
-    for (let i = 0, j = o0; i < p.count; i++, j++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix).toArray(P, j * 3); L[j] = k; if ((j & PART) === PART) yield; }
+    const e = o.matrix.elements, n = p.count, order = orderOf(ix);
+    L.fill(k, o0, o0 + n);
+    for (let i = 0; i < n;) {
+      const to = Math.min(n, i + PART + 1);
+      copyRow(p, i, to, 3, PIECE);
+      for (let q = (o0 + i) * 3, c = 0, stop = (o0 + to) * 3; q < stop; q += 3, c += 3) {
+        const x = PIECE[c], y = PIECE[c + 1], z = PIECE[c + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+        P[q] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; P[q + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; P[q + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      }
+      if ((i = to) < n) yield;
+    }
     const flip = o.matrix.determinant() < 0;
     for (let i = 0, c = 0; i < cnt; i += 3) {
       if ((++c & PART) === 0) yield;
-      const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, d = ix ? ix.getX(i + 2) : i + 2, to = i < far ? first : last;
+      const a = order ? order[i] : ix ? ix.getX(i) : i, b = order ? order[i + 1] : ix ? ix.getX(i + 1) : i + 1, d = order ? order[i + 2] : ix ? ix.getX(i + 2) : i + 2, to = i < far ? first : last;
       I[to] = o0 + a; I[to + 1] = o0 + (flip ? d : b); I[to + 2] = o0 + (flip ? b : d);
       if (i < far) first += 3; else last += 3;
     }
@@ -132,10 +161,10 @@ function* build(parts) {
   // Finely modelled towers keep short positions like their files: one even grid for all parts, at most 2 mm off for a tower of 250 m.
   let grid = 0, mid = null;
   if (standard < ni) {
-    const box = new THREE.Box3().setFromArray(P), wide = box.getSize(v); grid = Math.max(wide.x, wide.y, wide.z) / 65534; mid = box.getCenter(new THREE.Vector3());
-    const S = new Int16Array(nv * 4);
+    const b = yield* boundsOf(P, nv, 3); grid = Math.max(...b.max.map((x, c) => x - b.min[c])) / 65534; mid = new THREE.Vector3(...b.center);
+    const S = new Int16Array(nv * 4), [mx, my, mz] = b.center;
     yield;
-    for (let i = 0; i < nv; i++) { for (let c = 0; c < 3; c++) S[i * 4 + c] = Math.round((P[i * 3 + c] - mid.getComponent(c)) / grid); if ((i & PART) === PART) yield; }
+    for (let i = 0; i < nv; i++) { S[i * 4] = Math.round((P[i * 3] - mx) / grid); S[i * 4 + 1] = Math.round((P[i * 3 + 1] - my) / grid); S[i * 4 + 2] = Math.round((P[i * 3 + 2] - mz) / grid); if ((i & PART) === PART) yield; }
     g.setAttribute('position', new THREE.BufferAttribute(S, 4));
   } else g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   // A part that is only moved or scaled evenly keeps the normals of its file.
@@ -147,10 +176,9 @@ function* build(parts) {
   g.setAttribute('lmI', new THREE.BufferAttribute(L, 1));
   g.setIndex(new THREE.BufferAttribute(I, 1));
   yield;
-  g.computeBoundingBox();
-  yield;
-  g.computeBoundingSphere();
-  yield;
+  const p = g.attributes.position, round = yield* boundsOf(p.array, nv, p.itemSize);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(...round.min), new THREE.Vector3(...round.max));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...round.center), round.radius);
   giveUp(g);
   const mat = m0.clone(), kind = pic.map || pic.emissiveMap ? 'lm-merged-pictures' : 'lm-merged';
   Object.assign(mat, { name: 'lm-merged', map: pic.map, emissiveMap: pic.emissiveMap, vertexColors: colours, emissive: new THREE.Color(1, 1, 1), _em: m0._em, _oTr: m0._oTr, _oOp: m0._oOp });

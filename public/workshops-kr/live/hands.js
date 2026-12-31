@@ -5,7 +5,7 @@ import { gameDay } from '../../lib/game-day.js';
 import { startRide } from '../../visit/east/ride.js';
 import { DYER, FULL } from '../cloth/dye.js';
 import { DECK } from '../bamboo/yard.js';
-import { setOut } from '../ferment/terrace.js';
+import { stirringJar } from '../ferment/terrace.js';
 import { ANVIL } from '../fire/forge.js';
 import { SPEC, middleOf } from '../fire/kiln.js';
 import { VAT } from '../paper/vat.js';
@@ -39,13 +39,14 @@ const WORK = {
   dyevat: {
     icon: '🫙', label: '쪽물 들이기', when: s => s === 'dye', at: () => ({ u: DYER.u + .9, v: DYER.v + .7, yaw: PI, floor: DYER.floor }), doing: 'stir',
     says: [[.8, '천을 쪽 항아리에 담갔어요.'], [5, '{n}번째 물들였어요. 공기에 닿으면 파랗게 변해요.']],
-    tell: (p, moment, kept) => { kept.dips = (kept.dips || 0) % FULL + 1; return { n: kept.dips }; },
+    tell: (p, moment, kept) => ({ n: (kept.dips || 0) % FULL + 1 }),
+    finish: (kept, slots) => { kept.dips = slots.n; },
   },
   terrace: {
     icon: '🌶️', label: '장독 젓기', when: s => s.includes('open'), doing: 'stir', says: [[3.5, '나무 주걱으로 장을 고루 저었어요. 고추장은 열 달쯤 익혀요.']],
-    at(p, moment) {
-      const jar = setOut(p.seed)[(p.seed + moment.count + 3) % 8];
-      return { u: jar.u, v: jar.v + .64, yaw: PI };
+    at(p, moment, busy) {
+      const jar = stirringJar(p.seed, moment.count, true, busy && moment.hour <= 12);
+      return jar && { u: jar.u, v: jar.v + .64, yaw: PI };
     },
   },
   forge: {
@@ -64,7 +65,9 @@ export const HANDS = WORK;
 export function spotOf(p, moment, busy) {
   const w = WORK[p.role];
   if (!p.spot || !w?.when(p.state) || w.open && !busy) return null;
-  const { u, v, yaw, floor } = w.at(p, moment);
+  const at = w.at(p, moment, busy);
+  if (!at) return null;
+  const { u, v, yaw, floor } = at;
   const [x, z] = p.spot.point(u, v);
   return { x, z, y: floor === undefined ? undefined : p.spot.y + floor, yaw: p.spot.yaw + yaw };
 }
@@ -74,7 +77,9 @@ export function createHands(K) {
 
   function begin(p, s, moment) {
     const w = WORK[p.role];
-    const kept = K.kept[p.place.name] ||= {};
+    if (S.ride || !K.onFoot() || !w.when(p.state)) return;
+    const progress = K.kept;
+    const kept = progress[p.place.name] || {};
     const slots = w.tell?.(p, moment, kept);
     let t = 0;
     let next = 0;
@@ -85,13 +90,17 @@ export function createHands(K) {
       sit: w.sit || 0,
       doing: w.doing,
       place(dt, o) {
-        Object.assign(o, { x: s.x, y, z: s.z, yaw: s.yaw });
+        o.x = s.x; o.y = y; o.z = s.z; o.yaw = s.yaw;
         t += dt;
-        if (next < w.says.length && t >= w.says[next][0]) K.say(w.says[next++][1], slots);
+        while (next < w.says.length && t >= w.says[next][0]) K.say(w.says[next++][1], slots);
         if (t >= long && !done) {
           done = true;
-          if (kept.day !== gameDay()) {
-            kept.day = gameDay();
+          if (K.kept !== progress) return false;
+          progress[p.place.name] = kept;
+          w.finish?.(kept, slots);
+          const day = gameDay();
+          if (kept.day !== day) {
+            kept.day = day;
             dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'read' } }));
           }
           K.save();

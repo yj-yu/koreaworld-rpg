@@ -8,7 +8,9 @@ import { decodeChunk } from '../src/chunk-format.js';
 import { isHiddenFootprint } from '../scripts/lib/carriageway-buildings.mjs';
 import { PLAN } from '../scripts/lib/hana-tower.mjs';
 import { FRONT, REAR, SHOP } from '../scripts/lib/gwanak-weverpolis.mjs';
-import { TOWERS, star } from '../scripts/lib/castle-gold.mjs';
+import {ChunkCollider} from '../src/streamer.js';
+import {loadLandmarks} from './helpers/landmark-block.mjs';
+import { TOWERS, star, INNER } from '../scripts/lib/castle-gold.mjs';
 
 const read=p=>readFileSync('public/'+p), json=p=>JSON.parse(read(p));
 execFileSync(process.execPath,['scripts/gen-office-towers.mjs','--check'],{stdio:'pipe'});
@@ -33,6 +35,36 @@ assert.ok(sk.at(24.5,0).every(c=>c.low>8),'one can walk under the edge of the to
 const gold=tower('lotte-castle-gold','롯데캐슬골드','Lotte Castle Gold');
 for(const t of TOWERS)assert.ok(gold.top(t[0],t[1])>148,'both towers stand');
 assert.ok(gold.top(0,0)>30&&gold.top(0,0)<40,'low shops between the towers');
+// Check the in-game slope across every glass wing, the smaller upper
+// wings and the helipads. A polygon's highest point cannot check its pitch.
+{
+  const coll=new ChunkCollider();
+  const {lm}=await loadLandmarks(coll,m=>m.id==='lotte-castle-gold',()=>29);
+  try {
+    const m=lm.get('lotte-castle-gold');
+    const at=(x,z,h)=>{
+      const y=coll.roofAt(x+m.x,z+m.z,Infinity)-m.y;
+      assert.ok(Math.abs(y-h)<.04,`Castle Gold at ${x}, ${z} has floor ${y}, expected ${h}`);
+    };
+    for(const t of TOWERS) {
+      const [x,z,points]=t;
+      at(x,z,148.05);
+      for(const [i,pair] of points.entries())for(const [tier,hi] of pair.entries()) {
+        const ring=star(t,tier?INNER:1);
+        const A=ring[2*i],B=ring[(2*i+2)%16],T=ring[2*i+1];
+        for(const u of [.5,.85]) {
+          const [a,b]=T.map((v,j)=>v*u+(A[j]+B[j])*.5*(1-u));
+          at(a,b,hi+.06-u*(tier?6.4:8));
+        }
+      }
+    }
+    at(2,-3,38.9);
+    at(2,5,38.156);
+    at(7,14,33.5);
+    at(0,18,27);
+    at(0,25,22);
+  } finally { lm.dispose(); }
+}
 const [east]=TOWERS, points=star(east), gap=points[2], out=[east[0]+(gap[0]-east[0])*1.15,east[1]+(gap[1]-east[1])*1.15];
 assert.equal(gold.top(...out),0,'open notch between two points of the star');
 

@@ -90,7 +90,10 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
   const {t,en,body,el,button,d} = ui;
   const delivery = key==='delivery';
   const state = {query:'',filter:'',order:'',page:0};
-  let expanded;
+  // In default order the 51 expeditions follow all regular walks.
+  // Hold only complete routes. Never pass a partial list to the planner sheet.
+  const summitCount = 51;
+  let expanded, walks;
   let planner;
   let pending = false;
   let lastFocus;
@@ -165,9 +168,32 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
     if (lastFocus===r.id) b.focus({preventScroll:true});
   }
 
+  function needsSummits() {
+    return walks && (state.query.trim() || state.order || state.filter ||
+      (state.page+1)*pageSize>walks.length);
+  }
+
+  function prepare() {
+    // Use the interval before the first keystroke without moving focus.
+    if (walks) expand(true);
+  }
+
   function draw() {
     results.replaceChildren();
+    if (needsSummits()) {
+      summary.textContent = t('불러오는 중','Loading');
+      expand();
+      return;
+    }
     const page = planner.select(state);
+    if (walks) {
+      page.count += summitCount;
+      page.pages = Math.ceil(page.count/pageSize);
+      if (!pending) {
+        more.style.display = 'none';
+        error.hidden = true;
+      }
+    }
     state.page = page.index;
     summary.textContent = t('검색 결과','Results')+'  '+page.count;
     if (!page.count) {
@@ -179,31 +205,57 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
     pager(results,page);
   }
 
-  async function expand() {
-    if (pending || expanded) return;
+  async function expand(prefetch=false) {
+    if (pending || expanded || signal.aborted) return;
+    const quiet = prefetch===true;
+    if (!quiet) more.style.display = 'block';
     pending = true;
     more.disabled = true;
     more.textContent = t('불러오는 중','Loading');
     error.hidden = true;
     try {
-      const extra = await extend(key,signal);
+      let extra;
+      if (key!=='trails') extra = await extend(key,signal);
+      else if (walks) {
+        const {expeditions} = await import('./summits.js');
+        if (signal.aborted) return;
+        extra = await expeditions(signal);
+        if (extra.length!==summitCount) throw Error('Incomplete expeditions');
+      } else {
+        const {extraRoutes} = await import('./heritage-extra.js');
+        extra = await extraRoutes(key,{signal});
+      }
       if (signal.aborted) return;
       if (!extra.length) throw Error('empty pack');
-      const routes = data.routes.concat(extra);
+      const routes = (walks || data.routes).concat(extra);
       compile(routes);
-      expanded = routes;
-      if (body.contains(more)) {
+      if (quiet && !needsSummits()) {
+        expanded = routes;
+        walks = null;
         more.remove();
-        update();
+        return;
+      }
+      if (key==='trails' && !walks) walks = routes;
+      else {
+        expanded = routes;
+        walks = null;
       }
     } catch {
       if (signal.aborted) return;
+      if (quiet && !needsSummits()) return;
+      more.style.display = 'block';
+      if (walks) summary.textContent = '';
       error.hidden = false;
       more.textContent = t('다시 시도','Retry');
       more.disabled = false;
+      return;
     } finally {
       pending = false;
     }
+    if (!body.contains(more)) return;
+    if (expanded) more.remove();
+    if (key==='trails') draw();
+    else update();
   }
 
   function render() {
@@ -235,6 +287,7 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
     ];
     if (planner.near) orders.push(['nearest',t('가까운 출발점','Nearest start')]);
     sort = select(row,t('정렬','Sort'),orders,'order');
+    if (key==='trails') search.onfocus = sort.onfocus = filter.onfocus = prepare;
     if (supportsMore(key) && !expanded) {
       more = button(pending?t('불러오는 중','Loading'):t('더 많은 지역 보기','Load more areas'),expand,body);
       more.disabled = pending;

@@ -12,12 +12,22 @@ export function packFacts(stamp,kind,keys) {
   let mask = 0;
   for (const key of keys) {
     const bit = facilities.findIndex(([name])=>name===key);
-    if (bit<0 || bit>=10) throw Error('Unknown museum facility');
+    if (bit<0 || bit>=16) throw Error('Unknown museum facility');
     mask |= 1<<bit;
   }
-  const code = (date-since)/day*4096 + mask*4 + owner;
+  const code = (date-since)/day*4096 + (mask & 1023)*4 + owner;
   if (!validFacts(code)) throw Error('Review museum register date');
-  return code;
+  return code | ((mask>>10)<<24);
+}
+
+export function pageFacts(rows,lookup) {
+  const mobility = {};
+  const facts = rows.map((row,i)=>{
+    const code = lookup(row);
+    if (code>>>24) mobility[i] = code>>>24;
+    return code & 0xffffff;
+  });
+  return Object.keys(mobility).length ? {facts,mobility} : {facts};
 }
 
 export function museumDetails(root) {

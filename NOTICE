@@ -39,6 +39,10 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and
   Noto Emoji, SIL Open Font License 1.1, see
   public/data/sign-fonts/OFL.txt.
+- Namdaemun Market lettering (public/markets/fonts/*.woff2): subsets of Black
+  Han Sans, East Sea Dokdo, Song Myung, Do Hyeon, Gothic A1, Nanum Myeongjo,
+  Yeon Sung, Jua and Kaisei Tokumin, SIL Open Font License 1.1, see
+  public/markets/fonts/OFL.txt.
 - Horse gaits (public/visit/east/horse/gait.js): footfall patterns, gait
   choice, stride and body motion ported from "Somewhere, For You" by Ibrahim
   Sultan, https://github.com/xIBBAx/somewhere-for-you (commit e592c98a9d08),

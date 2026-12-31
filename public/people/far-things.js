@@ -15,6 +15,8 @@ const SPARE = '+umbrella', LENT = [{ name: 'umbrella', side: 'R' }];
 
 export function createFarThings({ THREE, bank, props, held, levels }) {
   const shapes = new Map(), bodies = [], tables = new Map(), box = new THREE.Box3(), m = new THREE.Matrix4(); let clock = 0, budget = 0, gone = false;
+  const up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), axis = new THREE.Vector3(), size = new THREE.Vector3();
+  const turn = new THREE.Quaternion(), pole = new THREE.Quaternion();
   // one body per shared rig, standing at the origin
   const bodyOf = rig => bodies[rig] ||= (() => { const r = levels.rigs[rig], b = createBody(THREE, bank, { ...r, skirt: -1 }), bind = jointsOf({ list: r.bones }); return { b, who: { bones: b.bones, bind, marks: measure(bind) } }; })();
 
@@ -51,8 +53,21 @@ export function createFarThings({ THREE, bank, props, held, levels }) {
       const turned = holds.length > 0 && bank.clips.get(play).holds === LENT && holds.find(h => h.name.startsWith('umbrella')).side === 'L';
       if (!body.seen) { far.drew = true; return play; } let all = true; const k = (info.scale || 1) * body.size, co = Math.cos(body.yaw) * k, si = Math.sin(body.yaw) * k, p = body.position, f = (body.phase - Math.floor(body.phase)) * STEPS, i = Math.floor(f) % STEPS, j = (i + 1) % STEPS, w = f - Math.floor(f);
       for (const x of needs) {
-        const grip = HELD[x.name]?.[0]; if (!grip || /^(phone|tip|line|cup)$/.test(grip) || body.distance > (SEEN[x.name] || 110) || x.fold >= .995) continue; const side = turned ? (x.side === 'L' ? 'R' : 'L') : x.side, s = shapeOf(x.name, x.colour, side), t = s && tableOf(info.rig, play, x.name, side); if (!t) { all = false; continue; }
-        const wide = (1 - .86 * (x.fold || 0)) * (x.wide || 1); for (let q = 0; q < 16; q += 4) { const a = i * 16 + q, b = j * 16 + q, z = q === 0 || q === 8 ? wide : 1, X = (t[a] + (t[b] - t[a]) * w) * z, Y = (t[a + 1] + (t[b + 1] - t[a + 1]) * w) * z, Z = (t[a + 2] + (t[b + 2] - t[a + 2]) * w) * z; line[q] = co * X + si * Z; line[q + 1] = Y * k; line[q + 2] = co * Z - si * X; line[q + 3] = q === 12 ? 1 : 0; }
+        const grip = HELD[x.name]?.[0]; if (!grip || /^(phone|tip|line|cup)$/.test(grip) || body.distance > (SEEN[x.name] || 110) || x.fold >= .995) continue; const side = turned ? (x.side === 'L' ? 'R' : 'L') : x.side, s = shapeOf(x.name, x.colour, side);
+        const wide = (1 - .86 * (x.fold || 0)) * (x.wide || 1);
+        if (s && x.name === 'umbrella' && x.to?.axis) {
+          // A baked wrist would jump from left to right. Keep the pole
+          // on its original path, without building another pose table.
+          const { point, axis: { dx, dy, dz }, unit } = x.to;
+          turn.setFromAxisAngle(up, body.yaw);
+          pole.setFromUnitVectors(up, axis.set(dx, dy, dz)).premultiply(turn);
+          v.fromArray(point).multiplyScalar(body.size).applyQuaternion(turn).add(p);
+          size.set(wide, 1, wide).multiplyScalar(body.size * unit);
+          held.later(s.g, m.compose(v, pole, size).elements);
+          continue;
+        }
+        const t = s && tableOf(info.rig, play, x.name, side); if (!t) { all = false; continue; }
+        for (let q = 0; q < 16; q += 4) { const a = i * 16 + q, b = j * 16 + q, z = q === 0 || q === 8 ? wide : 1, X = (t[a] + (t[b] - t[a]) * w) * z, Y = (t[a + 1] + (t[b + 1] - t[a + 1]) * w) * z, Z = (t[a + 2] + (t[b + 2] - t[a + 2]) * w) * z; line[q] = co * X + si * Z; line[q + 1] = Y * k; line[q + 2] = co * Z - si * X; line[q + 3] = q === 12 ? 1 : 0; }
         line[12] += p.x; line[13] += p.y; line[14] += p.z; held.later(s.g, line);
       }
       for (const [name, colour, x, z, a, y] of parked) { if (body.distance > (SEEN[name] || 110)) continue; const s = shapeOf(name, colour, 'R'); if (!s) { all = false; continue; } const c1 = Math.cos(body.yaw), s1 = Math.sin(body.yaw); m.makeRotationY(body.yaw + a).setPosition(p.x + c1 * x + s1 * z, p.y + y - s.low, p.z - s1 * x + c1 * z); held.later(s.g, m.elements); }

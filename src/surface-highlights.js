@@ -293,6 +293,99 @@ function panelFinish(shader) {
 }
 
 // Keep the baked glass and unlit mullions outside the street projection.
+// The atlas in gen_a62_jongno_tower.py has 80 rows for the street, then
+// ten storeys in 160 rows. Align with the model's 56 curved wall segments.
+// Depths behind the glass are estimated. No additional geometry or textures.
+function jongnoGlass(shader) {
+  facade(shader);
+  const hook = '#include <emissivemap_fragment>';
+  shader.fragmentShader = shader.fragmentShader.replace(hook, hook + /* glsl */ `
+#ifdef USE_MAP
+{
+  float row = (1. - vMapUv.y) * 512.;
+  // The last quarter of the top strip holds the paired entrance leaves.
+  float door = step(464., row) * step(.751, vMapUv.x);
+  float lobby = 1. - step(80., row);
+  float nearGlass = (1. - smoothstep(58., 142., length(vViewPosition))) *
+                    (1. - step(240., row) + door);
+  float floorY = (row - 80.) / 16.;
+  float height = mix(3.72, 5.25, max(lobby, door));
+  float y = mix(fract(floorY) * height, row * .111 - .74, lobby);
+  y -= lobby * step(5.25, y) * 5.25;
+  y = mix(y, (row - 464.5) * .105 - 1.4, door);
+  float bay = vMapUv.x * mix(56./3., 14., lobby);
+  bay = mix(bay, (vMapUv.x - .75) * 8., door);
+  vec2 aa = clamp(fwidth(vec2(bay, row * .16)), vec2(.001), vec2(.09));
+  if (nearGlass > .001) {
+    vec3 eye = normalize(vViewPosition);
+    vec3 up = viewMatrix[1].xyz;
+    vec3 right = normalize(cross(up, normal));
+    float face = clamp(dot(eye, normal), 0., 1.);
+    vec2 slope = vec2(dot(-eye, right), dot(-eye, up)) / max(.28, face);
+    // A second line of columns behind the glazing, with a soffit and
+    // ceiling lights projected at their own depths. Shared across bays.
+    vec2 pane = vec2(bay * mix(2.46, 1.54, door), y);
+    float floorHit = max(.0, y) / max(.01, -slope.y);
+    float ceilingHit = max(.0, height - y) / max(.01, slope.y);
+    float depth = min(6.2, min(floorHit, ceilingHit));
+    vec2 back = pane + slope * depth;
+    float ceiling = 1. - smoothstep(6.12, 6.2, ceilingHit);
+    float ground = 1. - smoothstep(6.12, 6.2, floorHit);
+    float colX = abs(fract((pane.x + slope.x * 2.45) / 6. + .5) - .5);
+    vec2 foot = vec2(fract(back.x / 6. + .5) * 6. - 3., depth - 2.45);
+    float contact = 1. - smoothstep(.14, .82, length(foot));
+    float column = (1. - smoothstep(.033, .042, colX)) * smoothstep(2.41, 2.5, depth);
+    float jamb = abs(fract(back.x / 1.52) - .5);
+    float cabinet = smoothstep(.46, .485, jamb);
+    float sill = 1. - smoothstep(.77, .82, back.y);
+    float soffit = 1. - smoothstep(.47, .5, abs(fract(depth * .83) - .5));
+    float tube = (1. - smoothstep(.18, .21, abs(fract(back.x / 3.) - .5))) *
+                 (1. - smoothstep(.025, .055, abs(fract(depth / 2.4) - .5))) * ceiling;
+    float inside = mix(.37 + .2 * cabinet - .19 * sill, .44 + .13 * soffit, ceiling);
+    float tileEdge = max(abs(fract(depth / 1.2) - .5), abs(fract(back.x / 1.2) - .5));
+    float paving = .55 - .11 * smoothstep(.476,.5,tileEdge);
+    paving *= 1. - .69 * contact;
+    paving *= 1. - .48 * smoothstep(5.45, 6.2, depth);
+    inside = mix(inside, paving, ground);
+    // A raised plinth and a line of recessed doorways in the rear wall.
+    float opening = abs(fract(back.x / 5.8) - .5);
+    float recess = (1. - smoothstep(.24, .26, opening)) * (1. - smoothstep(2.78, 2.84, back.y));
+    inside *= 1. - .64 * recess * (1. - ground);
+    float post = (.92 - 8. * colX) * (.46 + .54 * smoothstep(.06, .28, y + 2.45 * slope.y));
+    inside = mix(inside, post, column);
+    float lightPool = 1. - smoothstep(.0, .56, length(fract(vec2(back.x / 3., depth / 2.4)) - .5));
+    inside *= 1. + .36 * lightPool * (1. - column);
+    tube *= (1. - column) * mix(.14, 1., max(lobby, door));
+    // Green frit between office floors, dark rebates, silver edge of
+    // each mullion and a narrow shadow cast inside the glazing.
+    float band = (1. - smoothstep(1.12, 1.19, y)) * (1. - lobby) * (1. - door);
+    float gap = abs(fract(bay + .5) - .5);
+    float rail = abs(fract(y * mix(3./3.72, .49, lobby) + .5) - .5);
+    float bar = min(gap, rail);
+    float blur = max(aa.x, aa.y * .5);
+    float trim = 1. - smoothstep(.009, .016 + blur * .66, bar);
+    float lip = 1. - smoothstep(.003, .009 + blur, abs(bar - .009));
+    float shade = smoothstep(.014, .052 + blur, abs(fract(bay + .5 - .035 * slope.x) - .5));
+    float tint = fract(dot(floor(vec2(bay, floorY * (1. - lobby))), vec2(.357, .627)));
+    float safety = (1. - smoothstep(.016,.023 + aa.y,abs(y - 1.08))) * door;
+    vec3 glass = vec3(.029, .067, .083) * (.77 + .46 * tint);
+    glass *= (.3 + 1.5 * inside) * (.57 + .43 * shade);
+    glass = mix(glass, vec3(.086,.163,.13), band);
+    glass += vec3(.046,.085,.11) * (1. - face) * (1. - .73 * band);
+    glass += vec3(.25,.26,.24) * tube + vec3(.17) * safety;
+    vec3 metal = vec3(.008,.014,.016) + vec3(.065,.08,.082) * lip;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, metal, trim), nearGlass);
+    float finish = mix(mix(.149,.37,band), .33, trim);
+    roughnessFactor = mix(roughnessFactor, finish, nearGlass);
+    vec3 lobbyLight = vec3(1.,.73,.51) * (.022 + inside * inside * .52) + vec3(.84,.78,.64) * tube;
+    vec3 lit = mix(totalEmissiveRadiance * (.26 + inside), emissive * lobbyLight, max(lobby, door));
+    lit *= (1. - trim * .97) * (1. - .84 * band) * (.61 + .39 * shade);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance, lit, nearGlass);
+  }
+}
+#endif`);
+}
+
 function coatedGlazing(shader) {
   softenHighlights(shader, 'wall');
   const end = '#include <lights_fragment_end>';
@@ -1332,6 +1425,10 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
   if (glass) {
     m.roughness = Math.max(.18, m.roughness);
     m.metalness = Math.min(.04, m.metalness);
+  }
+  if (id === 'jongno-tower' && m.name === 'Jonggak_Glazing' && m.map) {
+    m.onBeforeCompile = jongnoGlass;
+    return;
   }
   if (m.name === 'Station dial') {
     m.onBeforeCompile = stationDial;

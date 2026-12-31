@@ -2,10 +2,11 @@ import { freightKey } from './fair-sites.js';
 import { methods, packable, readyDay, storage } from './packing.js';
 import { goods } from './products.js';
 import { regions, islandRuns, route } from './places.js';
-import { daily } from './daily.js';
+import { daily, production } from './daily.js';
 import { apcs } from './jeju.js';
 
 export const receiptLimit = 12;
+const routeLimit = 3 * Object.keys(regions).length;
 const validRoute = (region, channel) => Object.hasOwn(regions, region) &&
   (channel === 'fair' || channel === 'wholesale' || channel === 'island' && Object.hasOwn(islandRuns, region));
 const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -39,7 +40,7 @@ export const paidPoints = row => row.commission + row.harvest + row.freight;
 // a migration write. No receipts are invented for old aggregate totals.
 export function validHistory(state) {
   const { paidRoutes = [], receipts = [], fulfilled = {} } = state;
-  if (!Array.isArray(paidRoutes) || paidRoutes.length > 3 * Object.keys(regions).length ||
+  if (!Array.isArray(paidRoutes) || paidRoutes.length > routeLimit ||
       new Set(paidRoutes).size !== paidRoutes.length) return false;
   for (const key of paidRoutes) {
     if (typeof key !== 'string') return false;
@@ -47,6 +48,8 @@ export function validHistory(state) {
     if (extra !== undefined || !validRoute(region, channel)) return false;
   }
   if (!Array.isArray(receipts) || receipts.length > receiptLimit) return false;
+  if (!fulfilled || typeof fulfilled !== 'object' || Array.isArray(fulfilled)) return false;
+  const shipped = new Map();
   let previous = state.day;
   const totals = {};
   const used = {};
@@ -59,6 +62,14 @@ export function validHistory(state) {
       used[row.pack] = (used[row.pack] || 0) + row.quantity;
       if (!(used[row.pack] <= state.packing?.[row.pack])) return false;
     }
+    // The receipt window may omit older sales. Only require the units
+    // still visible here, and use the pickup date even after a delayed sale.
+    if (row.pickup >= state.day - 6) {
+      const key = row.pickup + '/' + row.region + '/' + row.crop;
+      const units = (shipped.get(key) || 0) + row.quantity;
+      if (!(units <= fulfilled[key])) return false;
+      shipped.set(key, units);
+    }
     const sum = totals[row.region] ??= { points: 0, kg: 0, loads: 0 };
     sum.points += paidPoints(row);
     sum.kg += row.kg;
@@ -67,12 +78,18 @@ export function validHistory(state) {
     if (sum.points > lifetime.points || sum.kg > lifetime.kg || sum.loads > lifetime.loads) return false;
     previous = row.settled;
   }
-  if (!fulfilled || typeof fulfilled !== 'object' || Array.isArray(fulfilled)) return false;
   for (const [key, quantity] of Object.entries(fulfilled)) {
     const [date, region, crop, extra] = key.split('/');
     const day = Number(date);
     if (extra !== undefined || !count(day) || String(day) !== date || day < state.day - 6 ||
         day > state.day || !knownCrop(region, crop) || !count(quantity) || quantity > 12) return false;
+    if (day === state.day) {
+      // Returns keep their allocation, so claims can exceed these two
+      // quantities. At midnight claims reset but delivery history remains.
+      const lot = state.lot;
+      const pending = lot?.day === day && lot.region === region && lot.crop === crop ? lot.quantity : 0;
+      if (quantity + pending > (state.claimed[region + '/' + crop] || 0)) return false;
+    }
   }
   return true;
 }
@@ -113,7 +130,7 @@ export function week(state, region, crop, today) {
   const rows = [];
   let released = 0, shipped = 0, lost = 0;
   for (let day = today - 6; day <= today; day++) {
-    const { output, loss } = daily(region, crop, day);
+    const { output, loss } = production(region, crop, day);
     const delivered = state.fulfilled?.[day + '/' + region + '/' + crop] || 0;
     const kg = goods[crop].kg;
     rows.push({ day, released: output * kg, shipped: delivered * kg });

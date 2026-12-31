@@ -3,9 +3,12 @@
 // Only the sea bit in the near/wide pictures makes that slope walkable.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { setImmediate as flush } from 'node:timers/promises';
 import { inflateRawSync } from 'node:zlib';
-import { N, M, LC, LN, readLand, sampleFlat, seaMap } from '../public/nature/sea.js';
+import * as THREE from 'three';
+import { N, M, LC, LN, createSea, readLand, sampleFlat, seaMap } from '../public/nature/sea.js';
 import { groundOf, footing, WADE } from '../public/nature/flat-ground.js';
+import { createFlatWalk, warning } from '../public/nature/flat-walk.js';
 import { flatAt } from '../public/nature/tidal-flats.js';
 import { between, reach } from '../public/nature/tides.js';
 
@@ -46,7 +49,7 @@ function coast() {
     const key = i * 4096 + j;
     if (!files.has(key)) {
       try {
-        files.set(key, readLand(inflateRawSync(publicFile('korea/lc_' + i + '_' + j + '.bin'))));
+        files.set(key, readLand(inflateRawSync(publicFile('korea/lc_' + i + '_' + j + '.bin')), i, j));
       } catch (e) {
         if (e.code !== 'ENOENT') throw e;
         files.set(key, null);
@@ -55,6 +58,83 @@ function coast() {
     const tile = files.get(key);
     return tile ? tile[Math.floor((z - j * LC) / 40) * LN + Math.floor((x - i * LC) / 40)] : 1;
   };
+}
+
+// Sacheon Bay. A low share in either texture is still seawater. At low
+// tide a walker here used to miss the warning because shore returned 0.
+{
+  const origin = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
+  const land = coast();
+  // Supply the same local files as below through the regional cover hook.
+  const korea = { atlas: { lcTiles: [] }, north: { seaMap: () => ({ land }) } };
+  globalThis.__game = { manifest: { origin }, streamer: { korea, hasTerrainAt: () => false } };
+  globalThis.__koopSea = { tSea: { value: null }, uSea: { value: new Float32Array(24) } };
+  const sea = createSea({ THREE, json: async () => ({ ports }) });
+  try {
+    sea.tick(92740, 283000);
+    await flush();
+    assert.ok(sea.stats.on);
+    const x = 94380, z = 283180;
+    assert.equal(land(x, z), 1);
+    const ground = groundOf(sea.flat(x, z), x, z);
+    const { dry } = footing(ground, .05, sea.stats.tide.range);
+    assert.ok(ground.firm >= .5 && dry > .45);
+    const shore = sea.at(x, z);
+    assert.equal(warning({ rising: true, dry, shore }, {}, 1), 'turned');
+    assert.equal(warning({ rising: true, dry: .1, shore }, {}, 1), 'close');
+    assert.ok(sea.at(92740, 283120) >= 100, 'offshore distance in the wide estuary map');
+    assert.equal(sea.at(92740, 282900), 0, 'freshwater stays outside the tidal area');
+
+    // Before fine terrain arrives the atlas near Incheon has a wet flat
+    // over 100 m out. The coarser cell samples a freshwater neighbour.
+    sea.tick(-38420, -7020);
+    await flush();
+    const a = -38860, b = -7000;
+    assert.equal(land(a, b), 1);
+    const mud = groundOf(sea.flat(a, b), a, b);
+    const walk = footing(mud, .05, sea.stats.tide.range);
+    assert.ok(mud.firm >= .5 && walk.dry > .45);
+    assert.equal(warning({ rising: true, dry: walk.dry, shore: sea.at(a, b) }, {}, 1), 'turned');
+    assert.ok(sea.at(a, b) >= 100, 'a coarse freshwater cell cannot erase an offshore warning');
+
+    // A walker 3 m west of the freshwater sample in the Geum estuary is
+    // already on a mudflat. The nearest 10 m sample is still a river cell.
+    sea.tick(-20980, 173460);
+    await flush();
+    const pos = { x: -21003, z: 175110 };
+    assert.equal(land(pos.x, pos.z), 1);
+    assert.equal(land(-21000, pos.z), 0);
+    assert.equal(sea.flat(-21000, pos.z), null);
+    assert.equal(sea.at(-21000, pos.z, true), 0, 'do not extend a previous tidal step onto a freshwater centre');
+    assert.equal(sea.at(pos.x, pos.z), 0, 'leave the farm placement query alone');
+    assert.ok(sea.at(-21006, pos.z) >= 60);
+    const st = { pos, mode: 'walk' }, messages = [];
+    Object.assign(globalThis.__game, { st, coverAt: () => 3, toast: text => messages.push(text) });
+    const rising = { ...sea, stats: { tide: { ...sea.stats.tide, share: .05 } }, next: () => ({ high: true, ms: 0 }) };
+    const walkIn = createFlatWalk(rising, { walk() {}, tick() {}, dispose() {} });
+    try {
+      const stride = () => {
+        st.mire(pos.x, 0, pos.z, .05);
+        walkIn.tick();
+      };
+      stride();
+      assert.ok(walkIn.stats.on && walkIn.stats.dry > .45);
+      assert.equal(messages.length, 1, 'warn on a walkable sliver next to a river sample');
+      pos.x = -21006;
+      stride();
+      assert.equal(messages.length, 1, 'crossing the sample boundary cannot repeat the warning');
+      pos.x = -21000;
+      stride();
+      assert.ok(!walkIn.stats.on, 'the freshwater centre is not a walkable flat');
+      assert.equal(messages.length, 1);
+    } finally {
+      walkIn.dispose();
+    }
+  } finally {
+    sea.dispose();
+    delete globalThis.__game;
+    delete globalThis.__koopSea;
+  }
 }
 
 for (const [name, x, z] of [

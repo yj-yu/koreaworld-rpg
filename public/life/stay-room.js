@@ -23,6 +23,7 @@
 //   S.close({ x, z, yaw, cam })   out of the room, standing there in the street. Without a place: where they came in
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { card, lock } from './carried.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { loadRoom } from '../ui/room-transition.js';
 import '../ui/indoor-map.js';
 import { open as openPlace, roomId } from '../online/place.js';
@@ -64,7 +65,9 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
   for (const l of lights) { const p = new THREE.PointLight(l.color || '#fff4e2', l.power ?? 6, l.reach ?? 8, 2); p.position.set(ox + l.x, y + l.y, oz + l.z); scene.add(p); }
   room.group.position.set(ox, y, oz); scene.add(room.group); room.group.updateMatrixWorld(true);
   const stage = await import('../people/stage.js').then(m => g.avatar?.realistic ? m.getStage() : null).catch(() => null);
-  if (st.mode !== 'walk') return null;
+  // The street is still drawn behind the loading screen. The room takes over once its shaders are built
+  await roomShaders(R, scene, camera, { guests: [person()], quit: () => st.mode !== 'walk' }).catch(e => console.warn('[stay] shaders', e));
+  if (st.mode !== 'walk') { room.group.removeFromParent(); room.dispose?.(); return null; }
 
   let lx = start.x, lz = start.z, over = false, company = null, lead = null, led = false, asks = false, last = null, doing = null;
   const probe = { x: 0, z: 0 };
@@ -138,8 +141,6 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
     check() { if (!over && (st.mode !== 'walk' || st.seat !== seat)) gone('left'); return !over; },
     close: out => leave(out || from),
   };
-  // 셰이더를 미리 만든다: 화면은 아직 가려져 있다
-  if (R.compile) try { const ms = [...R.compile(scene, camera)], props = R.properties, t0 = performance.now(); while (performance.now() - t0 < 1500 && !ms.every(m => { const q = props.get(m)?.currentProgram; return !q?.isReady || q.isReady(); })) await new Promise(r => setTimeout(r, 16)); } catch {}
   if (st.mode !== 'walk') { leave(); return null; }
   P.set(ox + lx, y, oz + lz); last = null; st.seat = seat; st.stay = S; st.yaw = start.yaw ?? PI; st.camYaw = st.yaw + PI; st.camPitch = .22; open = S;
   if (site) company = openPlace({ id: stayId(kind, name, site), scene, o: { x: ox, y, z: oz }, at: { x: site.x, z: site.z } });

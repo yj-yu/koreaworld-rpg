@@ -2,6 +2,7 @@
 // 경북 영양군: 군이 공개한 농어촌버스 시간표(코스마다 지나는 마을과 시각)를 회차마다 노선으로 (data/bus/README.md)
 // 먼저: node scripts/bus/get.mjs 15054389. 마을 사이의 정류장은 길을 따라 채운 추정이다.
 import path from 'node:path';
+import { exactOrigin } from './three-calls.mjs';
 import { RAW, writeCity } from '../lib.mjs';
 import { STOPS, chain, dist, hm, names, portal, viaFiller, xlsx } from './gyeongbuk-lib.mjs';
 
@@ -35,7 +36,9 @@ for (const p of trips) {
 const routes = [], n = {};
 for (const { no, via, T } of key2.values()) {
   const S = F(via); if (!S) continue; const t = T.sort((a, b) => a - b).map(hm); n[no] = (n[no] || 0) + 1;
-  routes.push({ id: no + '-' + n[no], no, kind: 'rural', from: S[0].name, to: S.at(-1).name, stops: S, wd: t.length < 4 ? [t[0], t.at(-1), t.length] : t, est: ['stops'] });
+  const exact = t.length > 3 || (t.length === 3 && t[0] < t[1] && t[1] < t[2] &&
+    exactOrigin('yeongyang', via[0], S[0]));
+  routes.push({ id: no + '-' + n[no], no, kind: 'rural', from: S[0].name, to: S.at(-1).name, stops: S, wd: exact ? t : [t[0], t.at(-1), t.length], est: ['stops'] });
 }
 writeCity('gyeongbuk', 'yeongyang', { city: '경북 영양군', sources: [portal(15054389, '경상북도 영양군_버스 배차시간표', '2025-11-11', '회차마다 떠나는 시각과 지나는 마을. 그 사이 정류장은 길을 따라 추정'), STOPS], routes });
 console.log('회차', trips.length); F.report();

@@ -3,7 +3,7 @@
 //   The ground shader (the `sea` parts of data/shaders/streamer-shaders/terrain.*.glsl) shows mud, creeks and pools wherever the ground is higher than the water.
 //   ESTIMATED: how far each flat reaches (FLATS, by eye from public maps and the usual slope of mud and sand), its relief, every creek. No sea chart is used.
 //   Water keeps its place in the world, so a boat may stand on the mud, as at any pier of the west coast. Walkers: flat-walk.js.
-import { between, reach, level, tidePorts, turns } from './tides.js';
+import { between, reach, level, tidePorts, nextTurn } from './tides.js';
 import { fieldHour, moment } from '../lib/game-moment.js';
 import { PORTS } from '../harbours/ports.js';
 
@@ -149,7 +149,7 @@ export function createTidalFlats(env) {
     next(game) {
       if (!parts) return null;
       const now = moment(game);
-      return turns(parts, now, now + 468e5).find(t => t.ms > now) || null;
+      return nextTurn(parts, now, now + 468e5);
     },
     /** Level of the water for the shader: [0 lowest to 1 highest water, range in metres, 0, on] */
     now(game) {

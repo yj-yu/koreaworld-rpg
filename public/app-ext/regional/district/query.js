@@ -1,3 +1,5 @@
+import { checkAbort } from '../abort.js';
+import { scopedUnits } from './scoped-units.js';
 import { compact, districtLeaves, initialKey, initialPrefix, MAX_PAGES, namePlan } from '../indexing.js';
 import { loadIndex, loadPage, lookup } from '../lookup.js';
 import { englishFacility, englishLandmark, labels } from '../place.js';
@@ -117,6 +119,10 @@ export function serviceAreas(index, query, romanize) {
   const normalized = query.normalize('NFC');
   if (!/\s|에있는|에서|의/.test(normalized)) return;
   const words = normalized.toLowerCase().trim().split(/\s+/);
+  // Keep an explicit category boundary in 고성 약국 찾기.
+  // Joined shop names such as 고성약국 stay literal.
+  const request = /^찾기$/.test(words.at(-1)) && /^[가-힣ㄱ-ㅎᄀ-ᄒ\s]+$/.test(normalized);
+  if (request) words.pop();
   const separator = words.indexOf('in');
   if (separator > 0 && separator <= 7 && separator < words.length - 1) {
     const kind = category(words.slice(0, separator));
@@ -130,15 +136,17 @@ export function serviceAreas(index, query, romanize) {
   }
   // Only after ordinary district names have had priority. Require a particle
   // and a complete category so a shop name such as 고성약국 remains literal.
-  const text = words.join('');
-  // resolveArea validates the final unit, including phone initials before a particle.
-  if (!/^[가-힣ㄱ-ㅎᄀ-ᄒ]+$/.test(text)) return;
-  for (const match of text.matchAll(/에있는|에서|의/g)) {
+  // Preserve the spaces in ㄱㅇ ㄱㅅ so the first unit still scopes
+  // the second. Only the category may ignore all internal spaces.
+  const text = words.join(' ');
+  if (!/^[가-힣ㄱ-ㅎᄀ-ᄒ ]+$/.test(text)) return;
+  for (const match of text.matchAll(/에 *있 *는|에 *서|의/g)) {
     if (match.index < 2) continue;
-    const suffix = text.slice(match.index + match[0].length).replace(/찾기$/, '');
-    const kind = categories.get(suffix);
+    const suffix = text.slice(match.index + match[0].length).replaceAll(' ', '');
+    const kind = categories.get(request ? suffix : suffix.replace(/찾기$/, ''));
     if (!kind || !index.nearby[kind]) continue;
-    const choices = resolveArea(index, [text.slice(0, match.index)], undefined, kind);
+    const locality = text.slice(0, match.index).trimEnd().split(' ');
+    const choices = resolveArea(index, locality, undefined, kind);
     if (choices) return choices;
   }
 }
@@ -229,8 +237,9 @@ function resolveArea(index, words, romanize, kind, cache, allowInitials = !!kind
   if (latin && !romanize) return;
   // Korean queries do not need to compare or copy the romanization cache.
   if (latin) cache ??= spellings(index.areas, romanize);
-  const expand = allowInitials && !latin && /[ㄱ-ㅎᄀ-ᄒ]$/.test(locality) && initialUnit(locality);
-  const literalStart = !latin && (!expand || /^[가-힣]/.test(locality));
+  const scope = allowInitials && !latin && /[ㄱ-ㅎᄀ-ᄒ]/.test(locality) && scopedUnits(words, regionNames);
+  const expand = !scope && allowInitials && !latin && /[ㄱ-ㅎᄀ-ᄒ]$/.test(locality) && initialUnit(locality);
+  const literalStart = !scope && !latin && (!expand || /^[가-힣]/.test(locality));
   const leading = latin && typeof romanize.leadingSounds === 'function' && romanize.leadingSounds;
   // Romanize administrative units separately so the last consonant never
   // shifts across a boundary. Share converted units across prefixes.
@@ -260,9 +269,15 @@ function resolveArea(index, words, romanize, kind, cache, allowInitials = !!kind
     // including the two separate aliases of 전남광주. Reject unrelated
     // districts before allocating their city, ward and province variants.
     if (literalStart && !area.includes(locality[0])) continue;
+    if (scope && !scope.candidate(area)) continue;
     if (leading && !possibleStart(area, locality, leading)) continue;
     const [region, city, ward] = area.split(' '), province = parents.get(region);
     if (province === undefined) continue;
+    if (scope) {
+      const match = scope.match(region, city, ward);
+      if (match) add(match === 'city' && ward ? region + ' ' + city : area, province, id, false);
+      continue;
+    }
     const aliases = regionNames(region, city || '');
     if (expand) {
       const district = expand(ward);
@@ -419,7 +434,7 @@ async function tryAlias(index, options, get, expanded, ranges = index.ko, facili
 // towns with a common school or bus stop name.
 export async function nameSearch(index, options, get = loadPage) {
   const { query, signal, romanize } = options;
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (options.initials) {
     const input = options.initialArea ?? query;
     if (!input.includes('/')) return lookup(index, options, get);
@@ -437,7 +452,7 @@ export async function nameSearch(index, options, get = loadPage) {
     if (full.rows.length || full.partial || cursor?.page || cursor?.score !== undefined) return full;
     count = full.count;
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (separated && !cursor?.joinedName) {
     // Preserve slashes inside a published name after a full district label.
     const suffix = exact && query.includes('/') && query.slice(exact.length).trim();

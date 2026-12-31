@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { platformRef, restoreTransfer } from '../public/phone/transit/resume.js';
+import { createRide, directLeg, exitPositions } from '../public/phone/transit/ride.js';
 import { createRegional } from '../public/phone/transit/controller.js';
 import { findStops, matchesLine } from '../public/phone/transit/directory.js';
 import { preparePack } from '../public/phone/transit/catalog.js';
@@ -88,4 +90,80 @@ test('phone form to departure, stop selection, back and all services without ano
   buttons.get('전체')();
   assert.ok(rows.some(r => r.name.startsWith('인제-02 →')));
   assert.equal(loads, 1);
+});
+
+test('Wonju keeps its exit and both boarding bays distinct on each lap', () => {
+  const id = 'kr-gangwon-wonju';
+  const pack = withCalendar(preparePack(read(id), id, project), monday);
+  const planner = createPlanner(pack);
+  const bay = suffix => pack.stops.find(s => s.id === 'wonju-WJWJB251068' + suffix);
+  const exit = bay(639), outbound = bay(585), inbound = bay(586);
+  const route = pack.routes.find(r => r.id === 'wonju-WJ5-2-1');
+  const end = route.stops.indexOf(exit.index);
+  const prev = route.stops[end - 1], after = route.stops[end + 2];
+  assert.equal(route.stops[end + 1], outbound.index);
+  assert.deepEqual(planner.board(exit.index, 480), []);
+  for (const s of [exit, outbound, inbound]) {
+    for (const q of [s.name, '5-2번']) {
+      for (const use of ['board', 'exit']) {
+        const hits = findStops(pack, s, q, text, match, '', use, 480);
+        assert.equal(hits.some(([p]) => p === s), use === (s === exit ? 'exit' : 'board'), s.name + q + use);
+      }
+    }
+  }
+  assert.equal(planner.plan(exit.index, after, 480).status, 'unreachable');
+  assert.equal(planner.plan(prev, outbound.index, 480).status, 'unreachable');
+  assert.equal(planner.plan(prev, after, 480, { maxTransfers: 0 }).status, 'ok');
+  const entry = planner.board(prev, 480).find(e => pack.routes[e.route] === route && e.index === end - 1);
+  assert.equal(directLeg(pack, planner, entry, end + 1), null);
+  const leg = directLeg(pack, planner, entry, end + 3);
+  const ride = createRide(pack, planner, leg);
+  ride.advance();
+  assert.equal(ride.current, exit);
+  ride.requestStop();
+  assert.equal(ride.target.index, after);
+  assert.equal(ride.remaining, 2);
+  const transfer = planner.plan(exit.index, after, 480, { transferArrival: 480 });
+  assert.equal(transfer.status, 'ok');
+  assert.equal(transfer.legs[0].type, 'walk');
+  const board = transfer.legs[1].from;
+  assert.ok([outbound.index, inbound.index].includes(board));
+  assert.deepEqual(exitPositions(pack, route, end - 1).slice(0, 3), [end, end + 2, end + 3]);
+  const ref = i => ({ area: id, ...platformRef(pack, id, i) });
+  const pending = { arrival: 480, plannedAt: 480, serviceDate: pack.serviceDate,
+    from: ref(exit.index), board: ref(board), target: ref(after) };
+  assert.ok(restoreTransfer(pack, pending, 480));
+  assert.equal(restoreTransfer(pack, { ...pending, board: ref(exit.index) }, 480), null);
+  assert.equal(restoreTransfer(pack, { ...pending, from: ref(board) }, 480), null);
+  assert.equal(restoreTransfer(pack, { ...pending, target: ref(outbound.index) }, 480), null);
+});
+
+test('signed exits in Seosan and Gyeongju stay reachable but offer no departures', () => {
+  for (const [id, name, line] of [
+    ['osm-ec849cec82b0', '서산공용버스터미널 하차장', '320'],
+    ['osm-eab2bdeca3bc', '부영2단지 하차', '600']
+  ]) {
+    const pack = preparePack(read(id), id, project);
+    const at = pack.stops.find(stop => stop.name === name);
+    const route = pack.routes.find(r => r.name === line && r.stops.includes(at.index));
+    const pos = route.stops.indexOf(at.index);
+    assert.ok(pos > 0 && pos + 1 < route.stops.length);
+    const before = route.stops[pos - 1], after = route.stops[pos + 1];
+    const planner = createPlanner(pack);
+    assert.deepEqual(planner.board(at.index, 480), []);
+    const hits = role => findStops(pack, at, name, text, match, '', role, 480).some(([s]) => s === at);
+    assert.ok(hits('exit'));
+    assert.ok(!hits('board'));
+    const direct = (a, b) => planner.plan(a, b, 480, { maxTransfers: 0 });
+    assert.equal(direct(at.index, after).status, 'unreachable');
+    assert.ok(Number.isFinite(direct(before, at.index).arrive));
+    assert.ok(Number.isFinite(direct(before, after).arrive));
+  }
+});
+
+test('a combined boarding sign, an underpass and a village name keep normal service', () => {
+  const stops = ['시점', '영광군청 시외버스 승하차', '지하차도', '하차면', '종점']
+    .map((name, i) => ({ name, lat: 36, lon: 127 + i * 0.01 }));
+  const planner = createPlanner({ stops, routes: [{ stops: [0, 1, 2, 3, 4], departures: [500] }] });
+  for (let i = 1; i < 4; i++) assert.ok(planner.board(i, 480).length);
 });

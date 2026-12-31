@@ -1,10 +1,16 @@
 // Security lights of lanes without a utility pole (public/props-ext/lane-lamps.js), and every pole lens that shines lights the ground.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createLaneLamps, place, lampBoxes, GAP, NEAR_POLE, HEIGHT } from '../public/props-ext/lane-lamps.js';
+import { createLaneLamps, place, placeSteps, lampBoxes, GAP, NEAR_POLE, HEIGHT } from '../public/props-ext/lane-lamps.js';
 
 const box = (x0, z0, x1, z1, top = 9) => ({ x0, z0, x1, z1, top, pts: [x0, z0, x1, z0, x1, z1, x0, z1] });
 const lane = { c: 5, w: 4, pts: [[0, 0], [200, 0]] }, go = o => place({ roads: [lane], houses: [], heightAt: () => 0, ...o });
+// The lanes of a district out of reach and the lamps kept from before are cut into steps as well: nobody waits for 40,000 points at once.
+{
+  const far = Array.from({ length: 40 }, (_, k) => ({ c: 5, w: 4, pts: [[5000, k * 40], [7000, k * 40]] })), have = Array.from({ length: 90 }, (_, k) => ({ hx: k * 90, hz: 900, qx: k * 90, qz: 900 }));
+  const count = o => { const it = placeSteps({ roads: [], houses: [], heightAt: () => 0, R: 200, ...o }); let n = 1; while (!it.next().done) n++; return n; };
+  assert.ok(count({ roads: far }) > 60, 'far lanes in one step'); assert.ok(count({ have }) >= 15, 'kept lamps in one step');
+}
 const inside = (p, b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1;
 
 assert.equal(go({}).length, 0, 'no lights on a path without houses');

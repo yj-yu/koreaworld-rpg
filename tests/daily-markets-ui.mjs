@@ -95,6 +95,22 @@ try {
     await cards.first().locator('button').last().tap();
     await dialog.waitFor({ state: 'detached' });
     assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), ['travel', 127.499057, 36.100468, '금산수삼시장']);
+    // A former five-day market's alternate spelling must still open its
+    // actual pin from the permanent market directory, in both languages.
+    for (const [area, query, pin] of [
+      ['제주', '중문５일시장', ['mark', 126.423947, 33.250583, '중문오일시장']],
+      ['전남', '완도오일장', ['mark', 126.748019, 34.31617, '완도전통시장(구 완도5일시장)']],
+    ]) {
+      await page.evaluate(() => window.start());
+      await daily();
+      await region.selectOption(area);
+      await dialog.locator('input').fill(query);
+      await cards.first().waitFor();
+      assert.equal(await cards.count(), 1);
+      await cards.first().locator('button').first().tap();
+      await dialog.waitFor({ state: 'detached' });
+      assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), pin);
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

@@ -6,7 +6,7 @@
 // 개수, 굵기, 불투명도는 사진처럼 보이게 맞춘 추정값이다. 진짜 1/60초 사진의 빗줄기는 이보다 훨씬 옅고 훨씬 많다.
 export const PERIOD = 144, WRAP = 2304; /* WRAP: 떨어진 거리를 되감는 주기. 방울마다 다른 빠르기 k(1/16 단위)를 곱해도 모든 상자로 나누어떨어짐 */
 export const BOXES = [[8, 8], [24, 12], [72, 36], [144, 72]]; /* [가로, 세로] m */
-export const COUNT = { rain: 12000, snow: 16000, splash: 640 }, PHONE = .5;
+export const COUNT = { rain: 12000, snow: 16000, splash: 640 }, PHONE = .5, LOW_PHONE = .3;
 export const RAIN_FALL = 7.2, SNOW_FALL = 1.2, EXPOSURE = 1 / 60, SNOW_EXP = 1 / 220; /* m/s 가운데 값: 방울은 k배(.75~1.25)라 비 5.4~9, 눈 0.9~1.5. 셔터 비 1/60초, 눈 1/220초(송이가 점으로 보이는 빠르기) */
 const SPLASH_BOX = 16, SPLASH_T = .36, LAMPS = 8, MAX_SMEAR = 2.2;
 export const wrap = (v, m) => ((v % m) + m) % m;
@@ -82,16 +82,23 @@ const RAIN_V = HEAD + `
   float cards = box.y * mix(.07, .11, rnd);
   w = mix(w, cards, card);
   vec3 c = a - t * position.y + side * w * position.x;
-  float cols = clamp(floor(2. * cards / (uPx * z * 2.4)), 3., 40.);
+  // Fix streak spacing in metres. Quantising columns as the camera moves
+  // made a whole sheet slide sideways each time it gained a column.
+  float trail = clamp(speed * ${EXPOSURE.toFixed(5)}, .085, .54);
+  // A streak covers ~4% of the tile height at half intensity.
+  vec2 sheetUV = vec2(position.x * cards * .21, (position.y - .5) * len * (.040 / trail)) + aSeed.xy;
   float far = length(p);
   float near = smoothstep(.35, .8, z);
-  float alpha = mix(near * mix(.26, .6, rnd) * pow(thin, .55), smoothstep(box.x * .13, box.x * .24, far) * smoothstep(.25, .6, sine) * mix(.28, .24, step(2.5, layer)) * uDense, card);
+  float alpha = mix(near * mix(.26, .6, rnd) * pow(thin, .55), smoothstep(box.x * .13, box.x * .24, far) * smoothstep(.25, .6, sine) * mix(.54, .36, step(2.5, layer)) * uDense, card);
   // 빠르게 달리면 같은 물이 더 긴 줄기로 퍼져 옅어진다
-  alpha *= mix(inversesqrt(max(1., speed * ${EXPOSURE.toFixed(5)} / .16)), 1., card);
+  alpha *= inversesqrt(max(1., speed * ${EXPOSURE.toFixed(5)} / .16));
   alpha *= fade * uAmt * mix(1., smoothstep(9., 16., far), uCover);
-  vUv = vec4(position.x, position.y, (position.x * .5 + .5) * cols / 16. + floor(rnd * 16.) / 16., position.y);
+  vUv = vec4(position.xy, sheetUV);
   vInfo = vec4(card, alpha, len / (cards * 2.) , 0.);
-  vLight = lampLight(p) * uWhite;
+  // Sample light at each corner of a large sheet, in camera-relative
+  // world coordinates. A single bright centre would illuminate every drop.
+  vec3 lightPos = mix(p, c * mat3(viewMatrix), card);
+  vLight = lampLight(lightPos) * uWhite * mix(1., .58, card);
   gl_Position = projectionMatrix * vec4(c, 1.);
   if (max(a.z, a.z - t.z) > -.2 || alpha < .004) gl_Position = vec4(0., 0., 2., 1.);
 }`;
@@ -107,10 +114,10 @@ float hash(float n) { return fract(sin(n) * 43758.547); }
 const RAIN_F = COLOR + `void main() {
   float x = vUv.x;
   float y = vUv.y;
-  float a = (1. - x * x) * smoothstep(0., .22, y) * smoothstep(1., .55, y);
+  float a = (1. - x * x) * smoothstep(0., .22, y) * (1. - smoothstep(.55, 1., y));
   if (vInfo.x > .5) {
     // Many streaks on one sheet: one read of the prepared picture
-    float rim = (1. - x * x) * smoothstep(0., .25, y) * smoothstep(1., .75, y);
+    float rim = (1. - x * x) * smoothstep(0., .25, y) * (1. - smoothstep(.75, 1., y));
     a = rim * texture2D(uSheet, vUv.zw).g;
   }
   gl_FragColor = vec4(uSky * uBright * vShade + vLight, min(1., a * vInfo.y));` + FOOT;
@@ -133,7 +140,6 @@ const SNOW_V = HEAD + `
   float thin = min(1., real / r);
   float cards = box.y * mix(.07, .12, rnd);
   r = mix(r, cards, card);
-  float len = length(t);
   vec3 view = normalize(mid);
   vec3 along = t - view * dot(t, view);
   float al = length(along);
@@ -143,7 +149,9 @@ const SNOW_V = HEAD + `
   float yy = position.y * 2. - 1.;
   vec3 c = mid + side * r * position.x + along * r * yy * (1. + h);
   float far = length(p);
-  float grain = clamp(floor(2. * cards / (uPx * z * 2.8)), 3., 34.);
+  // Use a fixed four-metre repeat. Rounding a projected size to whole rows
+  // rearranged all the flakes on a sheet whenever the camera moved.
+  float grain = cards * 8.;
   float alpha = mix(smoothstep(.25, .6, z) * pow(thin, .95) * 1.25 / (1. + h * .55), smoothstep(box.x * .14, box.x * .26, far) * mix(.66, .5, step(2.5, layer)) * uDense, card);
   alpha = min(alpha, .95) * fade * uAmt * mix(1., smoothstep(9., 16., far), uCover);
   float turn = aSeed.w * 91.7 + rnd * 13.;
@@ -151,20 +159,22 @@ const SNOW_V = HEAD + `
   // A sheet of flakes: turn and shift the picture for every sheet
   if (card > .5) vUv.zw = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vUv.xy * grain / 32. + aSeed.xy;
   vInfo = vec4(card, alpha, h, mix(.75, .1, max(smoothstep(.0, .004, blur), smoothstep(.4, 2.5, h))));
-  vLight = lampLight(p) * uWhite;
+  // The corners of a large sheet do not all pass under the same lamp.
+  vec3 samplePos = mix(p, (vec4(c, 0.) * viewMatrix).xyz, card);
+  vLight = lampLight(samplePos) * uWhite;
   gl_Position = projectionMatrix * vec4(c, 1.);
   if (z < .2 || alpha < .004) gl_Position = vec4(0., 0., 2., 1.);
 }`;
 const SNOW_F = COLOR + `void main() {
   float a = 0.;
   if (vInfo.x > .5) {
-    a = texture2D(uSheet, vUv.zw).r * smoothstep(1., .6, length(vUv.xy));
+    a = texture2D(uSheet, vUv.zw).r * (1. - smoothstep(.6, 1., length(vUv.xy)));
   } else {
     // 둥근 점이 아니라 뭉친 송이: 가장자리를 씨앗마다 다르게 우그린다
     float y = max(abs(vUv.y) - vInfo.z, 0.) * sign(vUv.y);
     float d = length(vec2(vUv.x, y));
     d += .20 * vInfo.w * 1.33 * sin(vUv.x * 4.6 + vUv.w) * sin(y * 5.3 + vUv.w * 2.3);
-    a = smoothstep(1., vInfo.w * .6, d);
+    a = 1. - smoothstep(vInfo.w * .6, 1., d);
   }
   gl_FragColor = vec4(uSky * uBright * vShade + vLight, min(1., a * vInfo.y));` + FOOT;
 
@@ -248,10 +258,10 @@ function quads(THREE, n, pick, rnd) {
   return g;
 }
 // 먼 비와 눈은 한 장에 여러 줄기나 송이를 담은 넓은 장으로 그린다. 장이 화면을 여러 번 덮으므로 무늬를 미리 그려 두고 픽셀마다 한 번만 읽는다.
-//   빨강은 눈송이(네 변이 이어짐), 초록은 빗줄기(가로로 이어지는 열여섯 줄, 세로가 장 하나)
+//   빨강은 눈송이(네 변이 이어짐), 초록은 빗줄기(네 변을 넘어가는 짧은 궤적)
 const SHEET = 256;
 export function sheetPixels(rnd) {
-  const n = SHEET, snow = new Float32Array(n * n).fill(.12), data = new Uint8Array(n * n * 4), wall = x => Math.min(1, Math.max(0, x)), ease = x => (x = wall(x)) * x * (3 - 2 * x);
+  const n = SHEET, snow = new Float32Array(n * n), data = new Uint8Array(n * n * 4), wall = x => Math.min(1, Math.max(0, x)), ease = x => (x = wall(x)) * x * (3 - 2 * x);
   for (const [flakes, cell] of [[320, 16], [100, 28]]) for (let i = 0; i < flakes; i++) {
     const cx = rnd() * n, cy = rnd() * n, r = cell / (4.6 + 4.4 * rnd()), a = .35 + .65 * rnd(), k = Math.ceil(r);
     for (let y = -k; y <= k; y++) for (let x = -k; x <= k; x++) {
@@ -259,14 +269,27 @@ export function sheetPixels(rnd) {
       if (d < r) snow[(py & n - 1) * n + (px & n - 1)] += a * (1 - d / r);
     }
   }
-  const lines = [0, 1].map(() => Array.from({ length: 16 }, () => ({ h: rnd(), g: rnd(), rows: 3 + Math.floor(rnd() * 4), on: Array.from({ length: 8 }, () => rnd() > .42) })));
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let rain = .24;
-    for (let j = 0; j < 2; j++) {
-      const f = (x + .5) / n * 16 + j * .5, L = lines[j][Math.floor(f) & 15], t = (y + .5) / n * L.rows + L.h, s = t % 1;
-      if (L.on[Math.floor(t)]) rain += Math.max(0, 1 - Math.abs(f % 1 - .5 - (L.h - .5) * .3) * 2.6) * ease(s / .08) * ease((.5 - s) / .2) * (.5 + L.g);
+  for (let i = 0; i < snow.length; i++) {
+    data[i * 4] = 255 * wall(snow[i]);
+    data[i * 4 + 3] = 255;
+  }
+  // Transparent air between drops. Wrap footprints at all four edges for
+  // mipmaps. One seed per stroke keeps the shared snow/splash stream in step.
+  for (let i = 0; i < 352; i++) {
+    const seed = rnd() * 0x100000000 >>> 0;
+    const cx = (seed & 1023) * n / 1024, cy = (seed >>> 10 & 1023) * n / 1024;
+    const len = 9 + (seed >>> 20 & 15) * .85, tilt = (seed >>> 24 & 15) * .08 - .6;
+    const gain = (seed >>> 28) / 15, width = 1.1 + .66 * gain;
+    for (let y = Math.floor(cy); y < cy + len; y++) {
+      const t = (y + .5 - cy) / len;
+      const x0 = cx + tilt * t;
+      const alpha = (.35 + .65 * gain) * ease(t / .18) * ease((1 - t) / .42);
+      for (let x = Math.floor(x0) - 2; x <= Math.floor(x0) + 2; x++) {
+        const at = ((y & n - 1) * n + (x & n - 1)) * 4 + 1;
+        const amount = alpha * ease(1 - Math.abs(x + .5 - x0) / width);
+        data[at] = Math.min(255, data[at] + 255 * amount);
+      }
     }
-    const i = y * n + x; data[i * 4] = 255 * wall(snow[i]); data[i * 4 + 1] = 255 * wall(rain); data[i * 4 + 3] = 255;
   }
   return data;
 }
@@ -317,16 +340,34 @@ export function createPrecip({ THREE, scene, root }) {
   // 튀는 물 자리의 땅 높이를 프레임마다 몇 개씩 잰다. 지붕, 다리 밑이면 건너뜀(칸을 틀린 값으로 둠)
   function ground(p, budget) {
     const g = G(), at = g?.surfaceAt, c = g?.streamer?.collider, S = sets.splash; if (!at) return;
-    const geo = S.mesh.geometry, cell = geo.attributes.aCell, sd = geo.attributes.aSeed.array, b = SPLASH_BOX; let changed = 0;
+    const geo = S.mesh.geometry, cell = geo.attributes.aCell, sd = geo.attributes.aSeed.array, b = SPLASH_BOX;
+    let first = cell.array.length, end = 0;
     for (let tried = 0; tried < 160 && budget > 0; tried++) {
       const i = cursor = (cursor + 1) % Math.max(1, S.n), sx = sd[i * 16], sz = sd[i * 16 + 1], ix = Math.round(p.x / b - sx), iz = Math.round(p.z / b - sz), o = i * 12;
       if (cell.array[o + 1] === ix && cell.array[o + 2] === iz && tried > 2) continue; // 그대로인 칸은 프레임마다 셋만 다시 잰다(늦게 받은 길)
       const x = (ix + sx) * b, z = (iz + sz) * b; budget--;
       const y = at(x, z, p.y - .3), dry = !(y < p.y) || g.streamer?.terrainHeightAt?.(x, z) > y + 2.5 /* 터널 안 */ || c?.roofAt?.(x, z, Infinity) > y + .4 || c?.roadCeilAt?.(x, z, y + .2, y + 60) < Infinity;
-      for (let j = 0; j < 4; j++) { cell.array[o + j * 3] = dry ? -1e6 : y; cell.array[o + j * 3 + 1] = ix; cell.array[o + j * 3 + 2] = iz; }
-      changed = 1;
+      // Keep sampling late roads and roofs. All four vertices share one Float32 cell.
+      const height = dry ? -1e6 : Math.fround(y);
+      if (cell.array[o] === height && cell.array[o + 1] === ix && cell.array[o + 2] === iz) continue;
+      for (let j = o; j < o + 12; j += 3) {
+        cell.array[j] = height;
+        cell.array[j + 1] = ix;
+        cell.array[j + 2] = iz;
+      }
+      first = Math.min(first, o);
+      end = Math.max(end, o + 12);
     }
-    if (changed) cell.needsUpdate = true;
+    if (end) {
+      // Indoor frames can advance without a draw. Keep one span until three consumes it.
+      const pending = cell.updateRanges[0];
+      if (pending) {
+        end = Math.max(end, pending.start + pending.count);
+        pending.start = Math.min(first, pending.start);
+        pending.count = end - pending.start;
+      } else cell.addUpdateRange(first, end - first);
+      cell.needsUpdate = true;
+    }
   }
   function light(p) {
     const s = G()?.streetlights, glow = shared.uGlow.value = Math.min(1, s?.glow || 0);
@@ -345,7 +386,10 @@ export function createPrecip({ THREE, scene, root }) {
     for (const key of ['rain', 'snow']) { if (on[key]) ensure(key); else if (sets[key]) sets[key].mesh.visible = false; }
     if (!on.rain && sets.splash) sets.splash.mesh.visible = false;
     if (!on.rain && !on.snow) { seen = false; return; }
-    const g = G(), p = g?.camera?.position || focus, few = /low/.test(g?.env?.quality) || globalThis.matchMedia?.('(pointer: coarse)')?.matches ? PHONE : 1;
+    const g = G(), p = g?.camera?.position || focus, low = g?.env?.quality === 'low';
+    // Keep the same interleaved layers and drift when the preset changes mid-storm.
+    const coarse = globalThis.matchMedia?.('(pointer: coarse)')?.matches;
+    const few = low && (g?.mobile?.enabled ?? coarse) ? LOW_PHONE : low || coarse ? PHONE : 1;
     // 보는 이의 속도: 순간이동이나 시점 바꿈(400 m/s 넘게 튐)은 0
     if (seen && dt > 1e-4) { cur.copy(p).sub(last).multiplyScalar(1 / dt); if (cur.length() > 400) cur.set(0, 0, 0); eye.lerp(cur, Math.min(1, dt * 12)); } else if (!seen) eye.set(0, 0, 0);
     last.copy(p); seen = true; shared.uEye.value.copy(eye);

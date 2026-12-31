@@ -48,12 +48,13 @@ assert.throws(() => new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Ve
   };
   const batch = createZeroHitch({renderer,scene:world,camera});
   const {labels} = batch.createPlaceLabels(places,() => 5);
-  batch.prewarmShaders([new THREE.MeshBasicMaterial()]);
-  assert.deepEqual(calls,[world]);
+  batch.prewarmShaders();
+  assert.equal(calls.length,1);
   assert.deepEqual(sprites,labels);
   world.updateMatrixWorld(true);
   for (const s of labels) assert.ok(s.position.equals(new THREE.Vector3().setFromMatrixPosition(s.matrixWorld)));
   world.add(new THREE.Mesh());
+  batch.beginFrame();
   assert.equal(calls.length,2,'late arrivals still warm independently');
   batch.dispose();
 }

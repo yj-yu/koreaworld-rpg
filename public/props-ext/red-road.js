@@ -23,6 +23,7 @@ import { plantSeason } from './park-planting.js';
 import { kindOf, STYLES } from './myeongdong-signs.js';
 import { BOOTH, FLOOR, GLSL, drawMasks, furnishPlaza, stepParts } from './red-road-plaza.js';
 import { SIDE, plazaLine } from './red-road-line.js';
+import { nextTurn } from '../lib/build-turn.js';
 
 // [lat, lon] north to south, from 홍익로 on
 export const SOUTH = [[37.5540548,126.9223969],[37.5539137,126.9222932],[37.5537349,126.9221734],[37.5537151,126.9221601],[37.553562,126.9220615],[37.5534084,126.9219911],[37.5532744,126.9219317],[37.5529548,126.9218227],[37.5524034,126.9216439],[37.5521762,126.9215836],[37.5519687,126.9215188],[37.5519092,126.9214867],[37.5515124,126.9213957],[37.550833,126.9212544],[37.5507681,126.9212429],[37.550702,126.9212318],[37.5502354,126.921142],[37.5502018,126.9211305],[37.5501574,126.9211114],[37.5493137,126.9207892],[37.5492852,126.9207715],[37.5492547,126.9207602],[37.5486604,126.9204712],[37.548401,126.9203105],[37.5483654,126.9202924],[37.5483237,126.9202779],[37.547961,126.9200955]];
@@ -538,7 +539,7 @@ if(rGround){
     const t0 = performance.now();
     while (job && !dead && performance.now() - t0 < 4) { const r = job.it.next(); if (r.done) { if (job.p) { if (r.value) { job.p.done = 1; dirty = true; } else job.p.wait = performance.now() + 1500; } job = null; } }
     maxMs = Math.max(maxMs, performance.now() - t0);
-    if (job && !dead) setTimeout(pump, 12); else if (!dead) next();
+    if (job && !dead) nextTurn(pump); else if (!dead) next();
   }
   function next() {
     if (job || dead || !pieces) return;
@@ -546,7 +547,7 @@ if(rGround){
     const now = performance.now(); let best = null, bd = SHOW * SHOW;
     for (const p of pieces) { if (p.done || p.wait > now) continue; const d = (p.x - P.x) ** 2 + (p.z - P.z) ** 2; if (d < bd) { bd = d; best = p; } }
     if (dirty && (!best || !furn)) { dirty = false; job = { p: null, it: merge() }; } else if (best) job = { p: best, it: buildPiece(best) };
-    if (job) setTimeout(pump, 0);
+    if (job) nextTurn(pump);
   }
   // Nobody has been near for 45 s: give the numbers back (about 10 MB). The next visit builds them again, the poster picture and the shader stay.
   let away = 0;

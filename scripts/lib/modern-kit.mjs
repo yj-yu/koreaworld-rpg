@@ -301,7 +301,9 @@ export function groundAt(pts, town = true) {
  * Check a finished model, write its GLB and manifest, and write its placement to scripts/regional-landmarks/bespoke/<id>.json.
  * site: { id, name, en, gu, enGu, lat, lon, ry, h?, footprint: [[x, z], ...] local outline that hides mapped buildings,
  *   coll: [[x0, x1, z0, z1, top], { pts: [[x, z], ...], h }], yOff = 0, notes, near = 1800, night = 1.2, treePts?, maxTris = 18000, town = true (false on hills, in parks and woods),
- *   lines = false (true when cables, spokes or a lattice make the look: such a model keeps every part from afar) }
+ *   lines = false (true when cables, spokes or a lattice make the look: such a model keeps every part from afar),
+ *   preserveRelief = false (skip the streamer's broad tower correction), treeCircles?: [[localX, localZ, radius], ...],
+ *   groundsByOutline = false (keep street furniture outside the fitted outline) }
  */
 // A hand modelled frontage can have its own two-tier bake. Feed it through
 // the same siting, road, licence and file size checks as the other places.
@@ -350,6 +352,13 @@ export async function finishSite(b, site, detail) {
   const r2 = (v, k = 6) => +v.toFixed(k), h = r2(site.h ?? s.maxY + yOff, 2);
   // Low sites are only a few pixels tall from afar: they stop earlier than `near`, so that neighbours do not all draw at once.
   const reach = min(near, max(1000, round((45 * h + 6 * rMax) / 100) * 100));
+  // A long frontage can wrap a park or face a wooded hill. In those
+  // cases clear the individual wings instead of the circumscribed disk.
+  const circles = (site.treeCircles || [[0, 0, Math.ceil(rMax + clear)]]).map(([x, z, r], i) => {
+    const [a, b] = toWorld(x, z, ry);
+    const [la, lo] = xzToLatLon(X + a, Z + b);
+    return [r2(la), r2(lo), r, `실제 건물 ${name}${i ? ' ' + (i + 1) : ''}`];
+  });
   const entry = {
     hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1, ...(site.excludeYards && { excludeYards: true }) },
     // Connected buildings can use the fitted terrain at their anchors
@@ -358,9 +367,12 @@ export async function finishSite(b, site, detail) {
     meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, ...(site.viewColl && { viewColl: site.viewColl }), ...(plat.length && { plat }), ...(site.walkSlope && { walkSlope: true }), yOff, ...(treePts && { treePts }) },
     ...(site.pads && { pads: site.pads }),
     ...(farShapes && { farShapes }),
-    treeClear: [r2(lat), r2(lon), Math.ceil(rMax + clear), `실제 건물 ${name}`],
+    treeClear: circles[0],
+    ...(circles.length > 1 && { moreTrees: circles.slice(1) }),
     i18n: { [name]: en, [gu]: enGu },
   };
+  if (site.preserveRelief) entry.hero.preserveRelief = true;
+  if (site.groundsByOutline) entry.hero.groundsByOutline = true;
   fs.writeFileSync(path.join(BESPOKE_DIR, id + '.json'), JSON.stringify(entry, null, 1) + '\n');
   const O = { id, kind: 'landmark', name: `${en} (${name})`, files: [glb], license: 'CC-BY-SA-4.0', attribution: 'KO-OP (yj-yu/koreaworld-rpg)', author: 'yj-yu', ownWork: true, noBrands: true, aiAssisted: true, origin: [r2(lon), r2(lat)], notes };
   fs.writeFileSync(path.join(ROOT, 'contributions/assets', id + '.json'), JSON.stringify(O, null, 2) + '\n');

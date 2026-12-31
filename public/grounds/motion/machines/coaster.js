@@ -2,6 +2,7 @@
 // sums that found the heights of the track), over the brakes and back. The coaster for children is driven all the way.
 //   MEASURED: the way over the ground. ESTIMATED: heights, losses, 45 s in the station, one train a track.
 import { TYPES } from '../../rides/format.js';
+import { CARS, giantDigger, launchSpeed } from '../../rides/coaster/giant-digger.js';
 import { BRAKED, LIFT, after } from '../../rides/coaster/physics.js';
 import { CAR, car } from '../../rides/coaster/station.js';
 import { framesOfTrack } from '../../rides/coaster/track.js';
@@ -118,7 +119,21 @@ export function* rideOf(pieces, origin, count, platform) {
   const marks = turned(fine.marks, from);
   const limit = [...limits(y, marks, fine.step), 0];
   yield;
-  const times = drive({ step: fine.step, limit, gain: marks.includes(CHAIN) ? GAIN : TYRES, brake: marks.includes(CHAIN) ? STOPS : 1, wait: () => STANDS / 2 });
+  let brake = marks.includes(CHAIN) ? STOPS : 1;
+  if (giantDigger(pieces[0])) {
+    const start = marks.indexOf(CHAIN);
+    const end = marks.lastIndexOf(CHAIN);
+    if (start >= 0 && end > start) {
+      for (let i = 0; i <= end; i++) {
+        const speed = launchSpeed(i, start, end, LIFT.speed);
+        limit[i] = i < start ? min(speed, sqrt(2 * TYRES * i * fine.step)) : speed;
+      }
+      // Allow the stronger deceleration on the launch only. Preserve the normal station approach.
+      for (let i = n - 1; i > end; i--) limit[i] = min(limit[i], sqrt(limit[i + 1] ** 2 + 2 * STOPS * fine.step));
+      brake = 9;
+    }
+  }
+  const times = drive({ step: fine.step, limit, gain: marks.includes(CHAIN) ? GAIN : TYRES, brake, wait: () => STANDS / 2 });
   const cycle = times.all;
   yield;
   const coarse = yield* even(frames, STEP, { closed: true });
@@ -152,7 +167,7 @@ function machine(pieces) {
   const [first] = pieces;
   const still = store.near(x, z, r).find(s => s.kind === 'cars') || null;
   const type = TYPES[first.type];
-  const count = still?.count ?? COUNT[type];
+  const count = giantDigger(first) ? CARS : still?.count ?? COUNT[type];
   const seed = seedOf(first);
   return {
     key: `coaster ${first.k}`, x, z, r, reach: 420, fine: 60, sites: still ? [still] : [], idle: 'open',

@@ -5,7 +5,7 @@
 import { weld } from '@gltf-transform/functions';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
-import { addBlob, addBox, addQuad, addStrut, addPolyFrustum, createHeritageBuilder, exportHeritageGlb } from './lib/heritage-park-kit.mjs';
+import { addTri, addBlob, addBox, addQuad, addStrut, addPolyFrustum, createHeritageBuilder, exportHeritageGlb } from './lib/heritage-park-kit.mjs';
 import { terrace } from './lib/bulguksa-terrace.mjs';
 import { stoneWash } from './lib/stone-wash.mjs';
 import { finishStone } from './lib/stone-grain.mjs';
@@ -29,16 +29,30 @@ const four=fn=>{
     fn(pt,block,j);
   }
 };
-function crown(y,h){
-  ring(y,y+h,.055,.013,shade,12);
-  for(let i=0;i<6;i++){
-    const a=y+h*i*.128,r=.35-i*.025;
-    ring(a,a+h*.043,r*.52,r,ash,16);
-    ring(a+h*.043,a+h*.077,r,r*.55,light,16);
-    ring(a+h*.077,a+h*.128,r*.55,r*.38,shade,16);
+// Successive radii share an edge. Internal discs would consume much of
+// the triangle budget and leave coplanar faces inside the carved stone.
+function profile(cx,cz,sides,levels){
+  for(let k=1;k<levels.length;k++){
+    const [y0,r0]=levels[k-1], [y1,r1,hex]=levels[k];
+    addPolyFrustum(b,{cx:x+cx,cz,y0:floor+y0,y1:floor+y1,r0,r1,sides,hex,
+      capBot:k===1,capTop:k===levels.length-1});
   }
-  ring(y+h*.768,y+h*.86,.084,.14,ash,12);
-  ring(y+h*.86,y+h,.14,.013,gray,12);
+}
+function crown(y,h,east=false){
+  // The east finial has a broad inverted bowl below the wheel stack,
+  // ending in a short exposed spindle. The west lotus sits on its own bowl.
+  const levels=east
+    ? [[0,.4],[.07,.47,light],[.14,.4,gray],[.21,.22,gray],[.24,.18,ash]]
+    : [[0,.21],[.04,.38,gray],[.09,.4,light],[.13,.17,ash]];
+  const start=east?.24:.13,step=east?.115:.122;
+  for(let i=0;i<4;i++){
+    const t=start+step*i,r=(east?.41:.375)-.038*i;
+    levels.push([t+step*.24,r,ash],[t+step*.49,r,light],[t+step*.72,r*.46,gray],[t+step,r*.45,ash]);
+  }
+  levels.push([.73,.115,ash],[.75,.32,gray],[.785,.32,light],[.838,.113,gray]);
+  if(east)levels.push([.86,.055,ash],[1,.034,shade]);
+  else levels.push([.87,.075,ash],[.907,.151,gray],[.95,.128,light],[1,.013,gray]);
+  profile(0,0,12,levels.map(([t,r,c])=>[y+h*t,r,c]));
 }
 function enclosure(r){
   four((pt,block)=>{
@@ -59,12 +73,34 @@ function shaft(y,r,h,n){
     block(0,r,y+h-.064,2*r,.028,.064,ash);
   });
 }
-shaft(.26,2.35,.58,3);sq(.84,2.54,.21,light);sq(1.05,1.91,.12,ash);
-shaft(1.17,1.78,1.06,3);sq(2.23,2,.24,light);sq(2.47,1.33,.15,ash);
+// AKS E0024943: sloping capstones, projecting moulding below the
+// upper cap, and two separate courses carrying the first storey.
+function slopingSlab(y,r,depth,rise,inset){
+  sq(y,r,depth,light);
+  four(pt=>addQuad(b,pt(-r,y+depth,r),pt(r,y+depth,r),
+    pt(r-inset,y+depth+rise,r-inset),pt(inset-r,y+depth+rise,r-inset),gray));
+}
+shaft(.26,2.35,.58,3);
+slopingSlab(.84,2.54,.145,.065,.5);
+sq(1.05,2.04,.055,ash);sq(1.105,1.91,.065,gray);
+shaft(1.17,1.78,1.06,3);
+sq(2.23,1.875,.06,ash);
+slopingSlab(2.29,2,.115,.065,.61);
+sq(2.47,1.39,.072,ash);sq(2.542,1.235,.078,gray);
 for(let i=0;i<8;i++){
   const u=Math.cos(i*Math.PI/4),v=Math.sin(i*Math.PI/4),r=3.16/Math.max(Math.abs(u),Math.abs(v));
-  ring(0,.09,.35,.32,gray,16,u*r,v*r);
-  for(let j=0;j<8;j++)ring(.09,.15,.09,.02,light,6,u*r+.19*Math.cos(j*Math.PI/4),v*r+.19*Math.sin(j*Math.PI/4));
+  // Eight lotus seats with a central boss and ridges running down each petal.
+  const cx=u*r,cz=v*r;
+  ring(0,.09,.35,.32,gray,12,cx,cz);
+  ring(.09,.14,.103,.085,light,8,cx,cz);
+  const petal=(j,radius,y)=>p(cx+radius*Math.cos(j*Math.PI/4),y,cz+radius*Math.sin(j*Math.PI/4));
+  for(let j=0;j<8;j++){
+    for(const side of [-1,1]){
+      const q=[petal(j,.07,.125),petal(j,.214,.158),petal(j,.312,.09),petal(j+side*.45,.19,.09)];
+      if(side>0)q.reverse();
+      addQuad(b,...q,side>0?gray:light);
+    }
+  }
 }
 for(const [y,r,h,w,top] of [[2.62,1.1,1.65,1.99,.91],[5.12,.82,.64,1.71,.73],[6.61,.65,.51,1.4,.5]]){
   shaft(y,r,h,1);
@@ -89,11 +125,28 @@ x=half;
 enclosure(3.78);
 sq(0,1.89,.18,ash);sq(.18,1.64,1.85,gray);sq(2.03,1.91,.26,light);
 four((pt,block)=>{
-  for(let j=0;j<10;j++)block(0,3.25-.163*j,0,1.29,.165,(j+1)*.229,j%2?gray:0xb3aa97);
-  for(const u of [-.74,.74]){
-    block(u,3.31,0,.222,.25,1.56,gray);
-    beam(pt(u,.19,3.32),pt(u,2.27,1.76),.164,light);
-    block(u,1.78,.1,.24,.26,2.2,ash);
+  // NRICH 3D assembly record and its reference photograph:
+  // https://portal.nrich.go.kr/kor/threedDabotab.do?menuIdx=748
+  // Four flights have solid sloping stone cheeks and tall free posts
+  // at the foot. There is no thin diagonal handrail suspended in air.
+  const near=1.91,far=3.41,run=(far-near)/9,rise=2.29/9;
+  for(let j=0;j<9;j++){
+    const front=far-j*run,y=rise*j,c=j%2?gray:0xb3aa97;
+    addQuad(b,pt(-.675,y,front),pt(.675,y,front),pt(.675,y+rise,front),pt(-.675,y+rise,front),c);
+    addQuad(b,pt(-.675,y+rise,front),pt(.675,y+rise,front),pt(.675,y+rise,front-run),pt(-.675,y+rise,front-run),light);
+  }
+  block(0,2.57,0,1.92,1.86,.14,ash);
+  for(const side of [-1,1]){
+    const u=side*.803;
+    const l=u-.14,r=u+.14;
+    for(const [a,d] of [[l,1],[r,-1]]){
+      const q=[pt(a,.14,far),pt(a,.14,1.64),pt(a,2.29,near),pt(a,.36,far)];
+      if(d===1)q.reverse();
+      addQuad(b,...q,gray);
+    }
+    addQuad(b,pt(l,.36,far),pt(r,.36,far),pt(r,2.29,near),pt(l,2.29,near),light);
+    block(u,3.403,.14,.31,.312,1.59,gray);
+    block(u,3.403,1.73,.301,.305,.042,light);
   }
   for(const u of [-1.35,1.35])block(u,1.645,.18,.22,.115,1.85,light);
   block(1.06,1.06,2.29,.68,.68,.19,ash);
@@ -114,18 +167,29 @@ ring(4.86,5.52,1.2,1.2,ash);ring(5.52,5.68,1.45,1.45,light);
 ring(5.68,6.42,.78,.78,gray);ring(6.42,6.6,1.26,1.32,light);
 ring(6.6,7.42,.53,.53,ash);
 for(let i=0;i<8;i++){
-  const radial=(j,r,h)=>p(r*Math.cos(j*Math.PI/4),h,r*Math.sin(j*Math.PI/4));
+  // Align railing posts and bamboo joints with the corners of the octagon.
+  const radial=(j,r,h)=>p(r*Math.cos((j+.5)*Math.PI/4),h,r*Math.sin((j+.5)*Math.PI/4));
   beam(radial(i,1.26,5.68),radial(i,1.26,6.31),.084,light);
   for(const y of [5.77,6.25])beam(radial(i,1.26,y),radial(i+1,1.26,y),.066,gray);
-  beam(radial(i,.95,6.6),radial(i,.66,7.42),.13,light);
-  // Upswept lotus leaves carrying the octagonal canopy.
-  for(const s of [-1,1]){
-    addQuad(b,radial(i,.64,7.12),radial(i+s*.44,.81,7.34),radial(i+s*.36,1.03,7.62),radial(i,1.2,7.71),s<0?gray:light);
+  const [cx,,cz]=radial(i,.895,0);
+  profile(cx-x,cz,8,[[6.6,.15],[6.68,.118,gray],[6.89,.105,light],[6.93,.144,ash],
+    [6.975,.113,gray],[7.182,.112,light],[7.26,.156,gray]]);
+  // A rib down the centre and a recessed seam between adjacent lobes.
+  for(const side of [-1,1]){
+    const rib=[[.79,7.205],[1.078,7.34],[1.213,7.615],[1.11,7.71]];
+    const seam=[[.6,7.205],[.821,7.34],[.946,7.615],[1.03,7.71]];
+    for(let k=1;k<rib.length;k++){
+      const edge=i+side*.5;
+      const q=[radial(i,...rib[k-1]),radial(edge,...seam[k-1]),radial(edge,...seam[k]),radial(i,...rib[k])];
+      if(side>0)q.reverse();
+      addQuad(b,...q,side>0?gray:light);
+    }
   }
 }
-ring(7.42,7.71,.83,1.04,gray);
-ring(7.71,7.88,1.57,1.57,light);ring(7.88,8.27,1.57,.44,gray);
-ring(8.27,8.45,.44,.44,ash);crown(8.45,1.84);
+ring(7.18,7.27,1.045,.99,ash);
+profile(0,0,8,[[7.71,1.14],[7.774,1.31,ash],[7.825,1.55,gray],[7.94,1.55,light],
+  [8.13,.92,gray],[8.27,.44,gray],[8.45,.44,ash]]);
+crown(8.45,1.84,true);
 // Level the sandy courtyard over the sloping DEM, then connect the
 // western exit and south gateway with descending stone courses.
 x=0;
@@ -231,7 +295,7 @@ glyph(-1.16,[[1,1,5,.6,5,2.6,1,3],[1,.6,1,7,0,10],[1,5,5,4.6],[2.6,3.4,2.6,7],[4
 
 // The front terrace is a model of its own, so that each file stays inside the landmark budget.
 const front=createHeritageBuilder();
-terrace(front,{addQuad,addBox,addStrut});
+terrace(front,{addQuad,addBox,addStrut,addTri});
 
 async function save(b,id){
   const outPath='public/models/heroes/'+id+'.glb';

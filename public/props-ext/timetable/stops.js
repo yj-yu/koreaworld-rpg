@@ -4,7 +4,16 @@ const { hypot, min, max } = Math;
 
 /** 이 자리에서 가장 가까운 역 번호(없으면 -1). stations: [[이름, x, z], ...] */
 export function stationAt(stations, x, z, R = STATION_R) {
-  let best = -1, bd = R; stations.forEach(([, sx, sz], i) => { const d = hypot(sx - x, sz - z); if (d < bd) { bd = d; best = i; } }); return best;
+  let best = -1, bd = R;
+  for (let i = 0; i < stations.length; i++) {
+    const dx = stations[i][1] - x;
+    if (Math.abs(dx) >= bd) continue;
+    const dz = stations[i][2] - z;
+    if (Math.abs(dz) >= bd) continue;
+    const d = hypot(dx, dz);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
 }
 /** 불러온 타일에서 열차마다 서는 역: Map(열차 -> Map(역 -> { arr, wait })) */
 export function callsOf(tiles) {

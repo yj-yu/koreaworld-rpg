@@ -4,7 +4,7 @@ import { activity, completed } from './log.js';
 import { nearby, displayTime } from './connections.js';
 
 const islands = Object.keys(piers).filter(id => piers[id].island);
-const fold = text => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+const fold = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 
 // Prefer the player's actual pier, even when it requires a transfer. For
 // disconnected groups, suggest the closest reachable road departure. The
@@ -48,16 +48,67 @@ export function optionsFor(pos, time, state) {
     || (a.route?.end ?? Infinity) - (b.route?.end ?? Infinity));
 }
 
-export function matches(row, filter, query, name) {
+// Cache translations only while this journal is mounted, and only for
+// piers actually inspected by a search. Keep the native name in every locale.
+function pierKeys(name) {
+  const keys = Object.create(null);
+  return id => {
+    if (!keys[id]) {
+      const native = fold(piers[id].name), local = fold(name(id));
+      keys[id] = native === local ? native : native + '|' + local;
+    }
+    return keys[id];
+  };
+}
+
+function term(text) {
+  if (!/[\u1100-\u1112]/.test(text)) return key => key.includes(text);
+  // A typed initial covers its 21 vowels and 28 endings. Encode every
+  // other code unit literally so punctuation is never a pattern operator.
+  let pattern = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x1100 && code <= 0x1112) {
+      const base = 0xac00 + (code - 0x1100) * 588;
+      pattern += '[' + String.fromCharCode(base) + '-' + String.fromCharCode(base + 587) + ']';
+    } else pattern += '\\u' + code.toString(16).padStart(4, '0');
+  }
+  const re = new RegExp(pattern);
+  return key => re.test(key);
+}
+
+function queryTest(query) {
+  const compact = fold(query);
+  if (!compact) return null;
+  if (compact.includes('|')) return () => false;
+  const whole = term(compact);
+  const words = query.trim().split(/\s+/);
+  // Keep spaced spellings searchable as one name. When two names are
+  // supplied, one must match the island and one a connected departure.
+  const pair = words.length === 2 ? words.map(word => term(fold(word))) : null;
+  return (row, key) => {
+    const island = key(row.id);
+    if (whole(island)) return true;
+    const first = pair && pair[0](island), second = pair && pair[1](island);
+    const linked = id => {
+      const port = key(id);
+      return whole(port) || (first && pair[1](port)) || (second && pair[0](port));
+    };
+    for (const edge of edges(row.id)) if (linked(edge.to)) return true;
+    return !!row.route && !!linked(row.route.origin);
+  };
+}
+
+function accepts(row, filter, test, key) {
   if (filter === 'new' && row.visited) return false;
   if (filter === 'seen' && !row.visited) return false;
   if (filter === 'local' && !row.route?.local) return false;
   if (filter === 'jobs' && row.done >= row.total) return false;
-  const needle = fold(query);
-  if (!needle) return true;
-  const ids = [row.id, ...edges(row.id).map(e => e.to)];
-  if (row.route) ids.push(row.route.origin);
-  return ids.some(id => fold(name(id)).includes(needle) || fold(piers[id].name).includes(needle));
+  return !test || test(row, key);
+}
+
+export function matches(row, filter, query, name) {
+  return accepts(row, filter, queryTest(query), pierKeys(name));
 }
 
 function dateText(at) {
@@ -148,8 +199,10 @@ export function islandAtlas(root, ui, ctx, state, { name, product, shifts, choos
     list.replaceChildren();
     results.slice(start, start + pageSize).forEach(card);
   }
+  const key = pierKeys(name);
   function update() {
-    results = rows.filter(row => matches(row, filter, query.value, name));
+    const test = queryTest(query.value);
+    results = rows.filter(row => accepts(row, filter, test, key));
     render(0);
   }
   query.oninput = update;

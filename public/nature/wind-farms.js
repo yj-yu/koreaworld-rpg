@@ -125,41 +125,112 @@ export function createWindFarms(env, scene) {
     return o;
   }
   function wind() { const W = globalThis.__game?.weather; speed = tipSpeed(windMs(W)); goal = facing(+W?.liveData?.windDirDeg || 0); if (!set) { set = true; U.uWndYaw.value = goal; } }
-  function put(o, L, ox, oz) {
+  function put(o, L, start, count, ox, oz) {
     const g = o.geometry, a = g.attributes.aAt, d = g.attributes.aDim; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    L.forEach(([, x, z, c, sea, y, i], n) => {
-      const [, h, r] = D.size[c], u = x - ox, v = z - oz, width = r + 8;
-      a.setXYZW(n, u, y, v, sea);
-      d.setXYZW(n, h, r, hash(i, 7) * 2 * PI, c);
+    o.count = count;
+    if (!count) { o.removeFromParent(); return; }
+    for (let n = 0; n < count; n++) {
+      const row = L[start + n], c = row[3], y = row[5], dims = D.size[c];
+      const h = dims[1], r = dims[2], u = row[1] - ox, v = row[2] - oz, width = r + 8;
+      a.setXYZW(n, u, y, v, row[4]);
+      d.setXYZW(n, h, r, hash(row[6], 7) * 2 * PI, c);
       lo[0] = min(lo[0], u - width); hi[0] = max(hi[0], u + width);
       lo[1] = min(lo[1], y - 14); hi[1] = max(hi[1], y + (h + r));
       lo[2] = min(lo[2], v - width); hi[2] = max(hi[2], v + width);
-    });
-    for (const b of [a, d]) { b.clearUpdateRanges(); b.addUpdateRange(0, L.length * 4); b.needsUpdate = true; }
-    o.count = L.length; if (!L.length) { o.removeFromParent(); return; }
+    }
+    for (const b of [a, d]) { b.clearUpdateRanges(); b.addUpdateRange(0, count * 4); b.needsUpdate = true; }
     o.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); o.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
     o.position.set(ox, 0, oz); o.updateMatrix(); o.matrixWorldNeedsUpdate = true; if (!o.parent) scene.add(o);
   }
+  // Source positions and mesh origins are integer metres. At this range
+  // the existing float attributes retain both horizontal offsets exactly.
+  // Compare heights in the same precision that the renderer receives.
+  function height(x, z, sea) {
+    const y = env.H(x, z);
+    return !Number.isFinite(y) ? 0 : sea ? max(0, min(y, 1)) : y;
+  }
+  function settled(o) {
+    if (!o?.count) return true;
+    const a = o.geometry.attributes.aAt.array;
+    for (let i = 0; i < o.count * 4; i += 4) {
+      const y = height(a[i] + o.position.x, a[i + 2] + o.position.z, a[i + 3]);
+      if (Math.fround(y) !== a[i + 1]) return false;
+    }
+    return true;
+  }
+
+  // Keep geometry across short trips over the sight boundary. Release it
+  // after 30 s out of range, even if the player stands still inland.
+  let retire = 0, owner; // Remember the actual collision list, which can be replaced in place.
+  function release() {
+    for (const o of [far, near]) if (o) {
+      o.removeFromParent();
+      o.geometry.dispose();
+      o.material.dispose();
+      o.dispose();
+    }
+    far = near = null;
+    retire = 0;
+  }
+  function removeSolids(old) {
+    if (!old.size || !owner) return;
+    let n = 0;
+    for (const e of owner) if (!old.has(e)) owner[n++] = e;
+    owner.length = n;
+  }
   function block(L) { // towers near the player stop walkers, cars and flight
-    const C = globalThis.__game.streamer?.collider; if (!C?.extra) return; const want = new Map(L.filter(l => l[0] < SOLID).map(l => [l[6], l])), old = new Set();
+    const C = globalThis.__game?.streamer?.collider;
+    if (owner !== C?.extra) {
+      if (solids.size) removeSolids(new Set(solids.values()));
+      solids.clear();
+      owner = C?.extra;
+    }
+    if (!C?.extra) return;
+    const want = new Map(), old = new Set();
+    for (let i = 0; i < L.length && L[i][0] < SOLID; i++) want.set(L[i][6], L[i]);
     for (const [i, b] of solids) if (!want.has(i) || abs(b.y - want.get(i)[5]) > .3) { old.add(b); solids.delete(i); }
-    if (old.size) { let n = 0; for (const e of C.extra) if (!old.has(e)) C.extra[n++] = e; C.extra.length = n; }
+    removeSolids(old);
     for (const [i, [, x, z, c, , y]] of want) if (!solids.has(i)) { const r = 2.1 * D.size[c][1] / 80, b = { pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top: y + D.size[c][1], y }; solids.set(i, b); C.extra.push(b); }
   }
   return {
     stats, get far() { return far; }, get near() { return near; },
     tick(px, pz, lamp, glow) {
+      if (dead) return;
+      if (retire && --retire === 0) release();
       if (!D) { if (!asked && hypot(px, pz) > 32500 - SEEN) { asked = true; env.json('nature/wind-farms.json').then(d => { if (!dead) D = d; }, () => { asked = false; }); } return; }
       if (lamp) U.uWndFill.value.copy(lamp).multiplyScalar(.35); on = glow || 0; wind();
       if (hypot(px - lx, pz - lz) < 60 && ++ver % 6) return; // the ground of the towers arrives later: look again every 3 s
+      // A late terrain tile or a new collider must still reach the full
+      // placement path. Weather and rotor uniforms update independently.
+      if (px === lx && pz === lz && (!stats.seen ||
+        (owner && owner === globalThis.__game?.streamer?.collider?.extra && settled(near) && settled(far)))) return;
       lx = px; lz = pz;
       const L = sightings(D.at, px, pz);
       if (!L.length && !stats.seen) return;
-      L.sort((a, b) => a[0] - b[0]); L.length = min(L.length, MOST); for (const l of L) { const y = env.H(l[1], l[2]); l[5] = l[4] ? max(0, Number.isFinite(y) ? min(y, 1) : 0) : Number.isFinite(y) ? y : 0; }
-      far ||= mesh(false); const close = L.filter(l => l[0] < FINE).slice(0, CLOSE), ox = round(px), oz = round(pz);
-      if (close.length) near ||= mesh(true); if (near) put(near, close, ox, oz); put(far, L.slice(close.length), ox, oz); block(L);
-      stats.seen = L.length; stats.close = close.length;
+      retire = L.length ? 0 : 60;
+      L.sort((a, b) => a[0] - b[0]);
+      L.length = min(L.length, MOST);
+      for (const l of L) l[5] = height(l[1], l[2], l[4]);
+      // After sorting, the detailed towers form a prefix. Both mesh
+      // writers consume one list, including ties at the capacity limit.
+      let close = 0;
+      while (close < L.length && close < CLOSE && L[close][0] < FINE) close++;
+      const ox = round(px), oz = round(pz);
+      far ||= mesh(false);
+      if (close) near ||= mesh(true);
+      if (near) put(near, L, 0, close, ox, oz);
+      put(far, L, close, L.length - close, ox, oz);
+      block(L);
+      if (!L.length) owner = null;
+      stats.seen = L.length;
+      stats.close = close;
     },
-    dispose() { dead = true; if (D && solids.size) block([]); for (const o of [far, near]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } },
+    dispose() {
+      dead = true;
+      removeSolids(new Set(solids.values()));
+      solids.clear();
+      owner = D = null;
+      release();
+    },
   };
 }

@@ -1,3 +1,4 @@
+import { checkAbort } from './abort.js';
 import { read, loadPage } from './lookup.js';
 import { toRow } from './place.js';
 
@@ -17,12 +18,12 @@ function leaf(tree, x, z) {
 
 export async function playSearch(type, label, x, z, seoul, manifest, signal, assetUrl) {
   const index = profiles.get(manifest) ?? await read(url, signal, 4096);
-  signal?.throwIfAborted();
+  checkAbort(signal);
   if (index.version !== 1) throw Error('Unexpected park equipment version');
   const hash = leaf(index.tree, x, z);
   if (manifest && typeof manifest === 'object') profiles.set(manifest, index);
   const rows = await loadPage(hash, signal, assetUrl, null, null, { remaining: 12288 });
-  signal?.throwIfAborted();
+  checkAbort(signal);
   // Rank original references first. Allocate formatted game destinations
   // only for the nearest fourteen, even in a dense residential district.
   const result = [];

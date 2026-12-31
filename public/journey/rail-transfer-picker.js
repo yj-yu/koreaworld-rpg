@@ -16,9 +16,21 @@ export function stationPicker(stations,position,lang) {
     return latin ? pair.en ??= normalize(english(lang,line.name)) : pair.ko;
   }
   const rows = stations.map(station=>({station,ko:normalize(station.name.replace(/역?$/,'역')),
-    distance:Math.hypot(station.x-position.x,station.z-position.z)}));
-  rows.sort((a,b)=>a.distance-b.distance || a.station.i-b.station.i);
+    distance:0}));
+  let lastX, lastZ;
+  // The planner can stay open while a train is moving. Take a snapshot
+  // on a new lookup, leaving the current page stable between user actions.
+  // Reuse the same rows, including translations cached by earlier queries.
+  function locate() {
+    const {x,z} = position;
+    if (x===lastX && z===lastZ) return;
+    lastX=x;
+    lastZ=z;
+    for (const row of rows) row.distance=Math.hypot(row.station.x-x,row.station.z-z);
+    rows.sort((a,b)=>a.distance-b.distance || a.station.i-b.station.i);
+  }
   function find(query) {
+    locate();
     const text = normalize(query).replace(/station$/,'');
     if (!text) return rows;
     const latin = /[a-z]/.test(text) && !/[가-힣]/.test(text), exact=[], prefix=[], other=[];
@@ -31,7 +43,7 @@ export function stationPicker(stations,position,lang) {
     }
     return exact.concat(prefix,other);
   }
-  return {find,nearest:rows[0].station};
+  return {find,get nearest() { locate(); return rows[0].station; }};
 }
 
 // Only mount six results at a time. A long native picker is expensive on

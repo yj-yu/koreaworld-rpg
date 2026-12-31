@@ -8,6 +8,7 @@
 // 메시: 단위 상자 bridge-details 1개(DC +1) + 밤에만 머리 bridge-lamp-heads, 웅덩이 bridge-light-pools(길 가로등 웅덩이 재질 같이 씀). 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // [gpu-a shots-1214-a 광안리 1] 바다 현수교 히어로(광안대교, public/props/sea-bridges.js)도 이 층이 같이 그림(번들 그대로)
+import { cullBoxes } from '../props-ext/view-cull.js';
 import { make as makeSeaBridges } from './sea-bridges.js';
 export function make(L) {
   const { THREE, createStreetProps, run, mergeParts } = L;
@@ -123,17 +124,24 @@ export function make(L) {
   };
   const create = o => {
     const sea = makeSeaBridges(L).create(o), night = nightLayer(o), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), v = new THREE.Vector3(), sc = new THREE.Vector3(), m4 = new THREE.Matrix4(), c = new THREE.Color();
+    let view;
     const inner = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; },
       // 기울기 p: 길 방향(로컬 x)을 위로(먼저 로컬 z축으로 p, 그다음 y축 yaw: q = yaw × p). L.THREE에 Euler 없음
       write: (it, i, mesh) => { mesh.setMatrixAt(i, m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(AY, it.yaw).multiply(qp.setFromAxisAngle(AZ, it.p || 0)), sc.set(...it.s))); mesh.setColorAt(i, c.setRGB(...it.col)); },
-      onRebuild: placed => night.set(placed),
+      onRebuild: placed => { view?.changed(); night.set(placed); },
     });
     inner.mesh.name = 'bridge-details';
     return {
       get items() { return inner.items; }, get busy() { return inner.busy; }, get mesh() { return inner.mesh; }, get night() { return night; }, get sea() { return sea; },
-      update(t, p) { inner.update(t, p); night.update(); sea.update(p); }, dispose() { inner.dispose(); night.dispose(); sea.dispose(); },
+      update(t, p) {
+        inner.update(t, p);
+        // warm() removes its own draw hook on first use. Install ours afterwards.
+        if (!view && inner.mesh.frustumCulled) view = cullBoxes(o.scene, inner.mesh);
+        night.update(); sea.update(p);
+      },
+      dispose() { view?.dispose(); inner.dispose(); night.dispose(); sea.dispose(); },
     };
   };
   return { elevSegs, placeSteps, place: o => run(placeSteps(o)), create };

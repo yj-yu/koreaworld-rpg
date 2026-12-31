@@ -11,6 +11,8 @@
 //   tarmac by eye, number of bays, line width (12 cm) and the wheel stops are estimates; a bay of 2.5 x 5 m is the common size in Korea (주차장법 시행규칙).
 // Squares and rinks (kind 16): event square at Ttukseom, the square west of Banpo bridge, the roller rinks of Ichon and Gwangnaru. Shapes measured on a
 //   satellite picture (half a metre a pixel), heights of the seat walls and the shade roofs are estimates.
+// Baseball ground (kind 17, Gwangnaru): outline of the map, bare earth all over and a paler infield as Sentinel-2 pictures of 2026 show it. The home plate,
+//   the net behind it and the mound are estimates; the bases are 27.43 m apart as the rules have it. The sand field at Jamsil was measured on the same pictures.
 // Facts: the city asks cyclists in the Hangang parks to keep to 20 km/h (서울시, 2021-11-22, mediahub.seoul.go.kr/archives/2003277).
 // Not drawn here: benches, pergolas, ramen kiosks, lamps and bins (drawn by the game), any brand or phone number except 119.
 import { hash, tint, mix } from './kit.js';
@@ -18,7 +20,7 @@ export const id = 'han-park', R = 170, FINE = 50;
 const { sin, cos, PI, max, min, floor, round, hypot, abs } = Math;
 const ORANGE = [.83, .31, .12], WHITE = [.84, .84, .81], RED = [.68, .15, .13], YELLOW = [.86, .69, .16], BLUE = [.13, .29, .55], NAVY = [.13, .19, .29], INK = [.1, .1, .11];
 const STEEL = [.55, .57, .57], ZINC = [.63, .65, .65], IRON = [.23, .24, .25], CONC = [.58, .57, .54], WOOD = [.52, .39, .27], DIRT = [.42, .36, .27], GREEN = [.16, .33, .27];
-const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack', 'field', 'tennis', 'basket', 'turf', 'skate', 'lot', 'plaza'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
+const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack', 'field', 'tennis', 'basket', 'turf', 'skate', 'lot', 'plaza', 'ball'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
 const TW = [1, 0, 0, 0, 0, 1, 1, 1, 0, 1]; // seats and rescue gear may move a little further to find room
 
 export async function load(env) {
@@ -36,6 +38,7 @@ export async function load(env) {
     const rink = parks[p]?.[0] === '이촌' && hypot(x + 407, z - 5545.3) < 10;
     put(grid, { k: 'plazaC' + i, kind: 16, p, x: rink ? -407 : x, z: rink ? 5545.3 : z, r: rink ? 50 : r, ops, rink });
   }
+  for (const [i, [p, X, Z, yaw, o]] of (D.balls || []).entries()) { const P = []; for (let j = 0; j < o.length; j += 2) P.push([o[j], o[j + 1]]); const x = X / 10, z = Z / 10; put(grid, { k: 'ballC' + i, kind: 17, p, x, z, yaw: yaw / 1000, P, L: 0, W: 0, look: 0, r: max(...P.map(q => hypot(q[0] - x, q[1] - z))) }); }
   return grid;
 }
 const put = (grid, s) => { const k = floor(s.x / CELL) + ',' + floor(s.z / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(s); };
@@ -274,6 +277,15 @@ function* court(s, env, out) {
     }
     const Q = [[-a, -b], [a, -b], [a, b], [-a, b]]; for (let i = 0; i < 4; i++) yield* fence(Q[i], Q[(i + 1) % 4], 4, 0, i % 2 ? -1 : 1);
     if (s.a > 1) yield* fence([0, -b], [0, b], 2.2, 0, 2); if (s.b > 1) yield* fence([-a, 0], [a, 0], 2.2, 0, 2);
+  } else if (kind === 17) { // baseball ground, t from the home plate to the middle of the outfield
+    const EARTH = tint(mix(CLAY, SAND, .35), .84), PALE = tint(SAND, 1.06), D = 27.43, k = D * Math.SQRT1_2, base = (t, u, w) => up(N, [[t - w, u], [t, u - w], [t + w, u], [t, u + w]].map(([a, b]) => P(a, b, OL + .02)), WHITE);
+    yield* lay(F, H, s.P, O, (i, j) => tint(EARTH, .992 + .016 * hash(i, j, 17)));
+    yield* lay(F, H, Array.from({ length: 18 }, (_, i) => m(k * 1.02 + 16.5 * cos(i / 9 * PI), 16.5 * sin(i / 9 * PI))), O + .012, PALE); yield* lay(F, H, Array.from({ length: 10 }, (_, i) => m(3.2 * cos(i / 5 * PI), 3.2 * sin(i / 5 * PI))), O + .014, PALE);
+    yield* lay(N, H, Array.from({ length: 12 }, (_, i) => m(18 + 2.7 * cos(i / 6 * PI), 2.7 * sin(i / 6 * PI))), O + .024, tint(CLAY, .95));
+    const end = (a, b) => { let best = 200; const [x, z] = m(0, 0), [X, Z] = m(a, b), dx = X - x, dz = Z - z; for (let i = 0; i < s.P.length; i++) { const p = s.P[i], q = s.P[(i + 1) % s.P.length], ex = q[0] - p[0], ez = q[1] - p[1], d = dx * ez - dz * ex; if (abs(d) < 1e-9) continue; const t = ((p[0] - x) * ez - (p[1] - z) * ex) / d, v = ((p[0] - x) * dz - (p[1] - z) * dx) / d; if (t > 0 && v >= 0 && v <= 1) best = min(best, t); } return best - .5; }; // metres to the edge
+    for (const e of [-1, 1]) { const l = end(Math.SQRT1_2, e * Math.SQRT1_2) * Math.SQRT1_2; line(N, m(.4, e * .4), m(l, e * l), .08, OL, LINE); base(k, e * k, .27); for (const u of [.75, 1.95]) line(N, m(-.9, e * u), m(.9, e * u), .06, OL, LINE); yield; }
+    base(k * 2, 0, .27); base(0, 0, .3); up(N, [[17.96, -.3], [18.1, -.3], [18.1, .3], [17.96, .3]].map(([a, b]) => P(a, b, OL + .03)), WHITE);
+    const net = tint(ZINC, .75); yield* fence([-5, -5], [-5, 5], 6, 0, -1, net); yield* fence([-5, 5], [1, 10], 6, 0, -1, net); yield* fence([1, -10], [-5, -5], 6, 0, -1, net);
   } else { // the skate and inline yard at Ttukseom: outline from the map, ramps where the satellite picture shows them
     const TEAL = [.2, .5, .52], RIM = [.58, .27, .22], Y = s.yard, mid = Y.o.reduce((a, p) => [a[0] + p[0] / Y.o.length, a[1] + p[1] / Y.o.length], [0, 0]), G = [.66, .65, .61]; yield* lay(F, H, Y.o, O, RIM);
     yield* lay(F, H, Y.o.map(([x, z]) => { const l = hypot(x - mid[0], z - mid[1]); return [x + (mid[0] - x) / l * min(5, l * .08), z + (mid[1] - z) * .17]; }), O + .02, TEAL);
@@ -364,6 +376,7 @@ function* ichon(s, { H, low }, out) {
 }
 
 export function* build(s, env, out) {
+  if (s.kind === 17) return yield* court(s, env, out);
   if (s.rink) return yield* ichon(s, env, out);
   if (s.kind > 14) return yield* (s.kind === 15 ? lot : plaza)(s, env, out);
   if (s.kind > 9) return yield* court(s, env, out);
@@ -373,7 +386,9 @@ export function* build(s, env, out) {
   for (const [u, v] of [[0, 0], [2.5, 0], [-2.5, 0], [0, -1.5], [5, 0], [-5, 0], [7.5, -1], [-7.5, -1]].slice(0, TW[kind] ? 8 : 4)) {
     const along = kind > 1 && kind < 5 ? [v, u] : [u, v]; X = s.x + c * along[0] + q * along[1]; Z = s.z - q * along[0] + c * along[1];
     let lo = 1e9, hi = -1e9; for (let i = 0; i < 5; i++) { const y = env.H(X + (i % 4 ? 0 : i ? -rad : rad), Z + (i === 1 ? rad : i === 3 ? -rad : 0)); lo = min(lo, y); hi = max(hi, y); }
-    if (hi - lo < lim * max(1, rad) && env.free(X, Z, kind > 4 ? rad : .35)) { ok = true; break; } yield;
+    // A metre-wide bank can cut through dry cover on the coarser grid.
+    // Check all five footings against the actual Han water level.
+    if (lo > 3.55 && hi - lo < lim * max(1, rad) && env.free(X, Z, kind > 4 ? rad : .35)) { ok = true; break; } yield;
   }
   if (!ok) return;
   yield;

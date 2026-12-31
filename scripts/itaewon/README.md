@@ -14,7 +14,8 @@ The box is x 1040 to 1780, z 3410 to 3850. `areaOf(x, z)` in `areas.mjs` is the 
 
 - Seen in Kakao Map's road view of July 2026, looked at on 2026-12-28 from 249 spots: the street sides of 259 buildings and 329 shop walls (note `road view ...`). Taken from it: material, colour, awning, kind of window and what stands outside.
 - Estimates on those: exact shades, roofs, bay widths, which bay of the game's wall a part belongs to, and the walls behind the street.
-- The other 427 shop walls are drafted from the trade in the shop's name (note `estimate`). Shop names are the map's, so a sign may name an older shop than the front it hangs on.
+- The other 200 shop walls are drafted from the trade in the shop's name (note `estimate`). Shop names are the map's, so a sign may name an older shop than the front it hangs on.
+- Second look, 2026-12-30: guessed shop walls that a street camera does see were done again. Their `note` names the month of the picture.
 - Not followed: heights. The game keeps the heights of its map, though six buildings look taller in the street (`2_7/769`, `2_7/652`, `2_7/640`, `2_7/743`, `3_7/220`, `3_7/221`).
 - Behind sheets or fences in July 2026, left as they were: `2_7/80`, `2_7/228`, `3_7/200`. On the east side of southern Bogwang-ro many shops stand empty with taped windows, waiting for the redevelopment.
 - Road views are looked at, never stored. No logos, no brand names, no copied chain interiors.

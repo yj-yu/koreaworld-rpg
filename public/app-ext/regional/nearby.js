@@ -1,3 +1,4 @@
+import { checkAbort } from './abort.js';
 import { boundedDistance, MAX_PAGES } from './indexing.js';
 import { read, loadNearbyIndex, loadPage, lookup } from './lookup.js';
 import { toRow } from './place.js';
@@ -66,13 +67,13 @@ const directories = new WeakMap(), walking = new WeakMap(), parks = new WeakMap(
 
 export async function nearbyPlaces(kind, pos, seoul, signal, assetUrl, manifest, type = 0) {
   signal ??= new AbortController().signal;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const short = kind === 'park' || kind === 'restroom';
   const radius = short ? 1000 : 5000;
   const cache = type ? parks : short ? walking : directories;
   const limit = type ? 11264 : 6144;
   const directory = cache.get(manifest) ?? await (short ? read(type ? parkUrl : walkingUrl, signal, limit) : loadNearbyIndex(signal));
-  signal.throwIfAborted();
+  checkAbort(signal);
   const pages = candidates(directory, kind, pos, radius);
   if (manifest && typeof manifest === 'object') cache.set(manifest, directory);
   if (!pages.length) return [];

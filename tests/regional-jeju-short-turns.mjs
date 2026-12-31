@@ -12,12 +12,12 @@ import { jejuShortTurns } from '../tools/regional-transit/jeju-short-turns.mjs';
 
 const pack = JSON.parse(readFileSync(new URL('../public/data/regional-transit/kr-jeju-jeju.json', import.meta.url)));
 const day = calendar('2026-05-11');
-const { shortTurns, ...base } = pack;
+const { shortTurns, extensions, ...base } = pack;
 function dated(input) {
   const project = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
   return withCalendar(preparePack(input, input.id, project), day);
 }
-const active = dated(pack);
+const active = dated({ ...base, shortTurns });
 // Typed slices must still produce text on the phone and use the
 // combined network's platform numbers after changing operators.
 const local = active.routes.at(-1);
@@ -66,6 +66,30 @@ for (const [id] of shortTurns) {
 assert.equal(queries, 192);
 assert(recovered > 0 && earlier > 0 && halfHour > 0);
 console.log('Jeju weekday direct trips', { queries, recovered, earlier, halfHour });
+
+// The last two calls of the university extension are beyond the
+// regular 342 terminus. The earlier boarding time belongs only to it.
+const complete = dated(pack);
+const extended = createPlanner(complete);
+const university = complete.routes.find(r => r.id === 'jeju-342-a1');
+const trip = extended.plan(university.stops[0], university.stops.at(-1), 400, direct);
+assert.equal(trip.status, 'ok');
+assert.equal(complete.routes[trip.legs[0].route].id, university.id);
+assert.equal(trip.legs[0].depart, 400);
+assert.equal(trip.estimated, true);
+assert.equal(extensions.length, 11);
+for (const [id] of extensions) {
+  const route = complete.routes.find(r => r.id === id);
+  const index = complete.routes.indexOf(route);
+  for (const time of route.departures) {
+    const first = extended.board(route.stops[0], time).find(b => b.route === index && b.index === 0);
+    assert.equal(first.depart, time);
+  }
+}
+for (const row of [['a', 0, true, [0]], ['b', 1, false, [0]], ['b', 0, 0, [0]],
+  ['b', 0, false, []], ['b', 0, true, [3]], ['b', 0, true, [-1]]]) {
+  assert.throws(() => expandShortTurns({ ...fixture, extensions: [[...row, { wd: ['09:00'] }]] }), RangeError);
+}
 
 // Same number alone does not establish a shared platform pattern.
 const parent = { id: 'jeju-1', name: '1', kind: 'bus', stops: [4, 1, 4, 3], service: { wd: ['09:00'] } };

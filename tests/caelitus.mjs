@@ -28,6 +28,8 @@ const meta = catalog.meta.filter(m=>sites.has(m.id));
 const labels = JSON.parse(read('data/tower-names.json'));
 const sky = decodeHLOD(raw('hlod'));
 const coll = new ChunkCollider();
+// The links hang level at this height, whatever the ground of each tower (gen-caelitus.mjs).
+const SPAN = 75.4;
 const close = (a,b,d=.003) => assert.ok(Math.abs(a-b)<d, a+' vs '+b);
 assert.equal(meta.length,sites.size);
 const savedFetch = globalThis.fetch, savedSelf = globalThis.self;
@@ -146,24 +148,24 @@ try {
       const street=heightAt(ground.x,ground.z);
       const trip=roofStop(coll,ground.x,ground.z,street);
       assert.equal(trip?.n,17);
-      const start=point(3.25,17.85,57);
+      const start=point(3.25,17.85,SPAN-e.y);
       close(trip.x,start.x);
       close(trip.z,start.z);
       close(trip.top,start.y);
-      close(start.y,75.4);
+      close(start.y,SPAN);
       assert.ok(coll.roofAt(start.x,start.z,Infinity)>trip.top+4);
       // Test both exterior and interior surfaces. The ceiling, floor and
       // walls are on the same footprint, but only the floor carries the lift.
       const down=new Vector3(0,-1,0);
       function gallery(x,z,probe){
-        const p=point(x,z,57);
+        const p=point(x,z,SPAN-e.y);
         close(coll.roofAt(p.x,p.z,p.y),p.y);
         assert.ok(!coll.push(p.clone(),.38,p.y+.43));
         assert.ok(!coll.push(p.clone(),.38,p.y+1.87));
         assert.ok(coll.push(p.clone(),.38,p.y-.15));
         assert.ok(coll.push(p.clone(),.38,p.y+3.88));
         if(!probe)return;
-        close(ray(point(x,z,58.6),down).y,p.y,.06);
+        close(ray(point(x,z,SPAN+1.6-e.y),down).y,p.y,.06);
         close(ray(point(x,z,70),down).y,p.y+4.36,.02);
         close(ray(point(x,z,45),new Vector3(0,1,0)).y,p.y-.86,.02);
         assert.ok(ground.distanceTo(new Vector3(p.x,ground.y,p.z))<70);
@@ -179,7 +181,7 @@ try {
           const u=a+(x-a)*i/240,v=20.45+(z-20.45)*i/240;
           gallery(u,v,i%24===12);
           if(i%40===20)for(const sign of [-1,1]){
-            const edge=point(u+sign*(half-.07),v,57);
+            const edge=point(u+sign*(half-.07),v,SPAN-e.y);
             assert.ok(coll.push(edge,.34,edge.y+1.18),'glass wall');
           }
         }
@@ -223,7 +225,7 @@ try {
     const ride=()=>roofStop(late,x,z,ground(x,z));
     const first=ride();
     assert.equal(first?.n,17);
-    close(first.top,e.y+57);
+    close(first.top,SPAN);
     ready=true;
     other.update(e);
     close(e.y,ground(e.x,e.z));

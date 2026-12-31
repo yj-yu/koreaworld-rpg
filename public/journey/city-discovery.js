@@ -34,7 +34,7 @@ import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, m
 import { createClamDig } from './clam-dig.js';
 import { createBankAccess, bankCell, createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { visitLookup } from './visit/nearby.js';
-import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
+import { createKite, kiteSites, windSitesNear, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, localPlaySites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
 import { createYut, NODES, LABEL, YUT_XP, YUT_R } from './yut-core.js';
@@ -587,11 +587,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function errandNow(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
     if (errands.job) { errands.cancel(); erUnmark(); erMsg = '<b>✋ 심부름을 그만뒀어요</b>'; erMsgT = now + 3000; erDraw(x, z, now); return null; }
     if (!erOffer) return null;
-    if (erOffer.key) {
-      const shown = erOffer;
-      checkErrand(x, z, now);
-      if (shown !== erOffer) return null;
-    }
+    const shown = erOffer;
+    checkErrand(x, z, now);
+    if (shown !== erOffer) return null;
     const j = errands.accept(erOffer, now, kstDay(now).key);
     if (!j) return null;
     erOffer = null; erMark(j); save(); erDraw(x, z, now);
@@ -840,7 +838,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // Shift+N(또는 단추)로 띄우고, 바람이 약해지면(💨) 2.5초 안에 Shift+N 로 줄 당기기. 60초 버티면 도시마다 처음 +XP. 연과 줄은 InstancedMesh 1개
   // (상자 7개, 그리기 1번), 떠 있는 동안만 프레임마다 그림. Shift+N 은 칸이 떠 있을 때만 '맡은 키'(Shift+Y 는 whatif 창, 본 게임 N 은 날씨 바꾸기라 Shift 없는 N 은 그대로). 알림 '끔'이면 칸도 연도 없음
   const KT_KEY = { label: 'Shift+N', code: 'KeyN', shift: true };
-  const kite = createKite(core.saved), ktSites = kiteSites(CITY_DATA, VIEW_DATA, toXZ), ktBox = D.createElement('div');
+  const kite = createKite(core.saved), windSite = windSitesNear(kiteSites(CITY_DATA, VIEW_DATA, toXZ), playSites), ktBox = D.createElement('div');
   ktBox.id = 'journey-kite';
   const ktcss = D.createElement('style');
   ktcss.textContent = '#journey-kite{position:fixed;left:16px;bottom:300px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-kite.on{opacity:1;transform:none;pointer-events:auto}#journey-kite button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}#journey-kite .dip{color:#fde68a;font-weight:600}';
@@ -919,10 +917,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
     const h = clockNow(now), day = h >= KITE_DAY_H[0] && h < KITE_DAY_H[1], c = onFoot ? core.cityAt(x, z) : null;
-    ktSite = null;
-    if (c && day && !ktWet()) { let bd = KITE_R; for (const t of ktSites) { if (t.city !== c.id) continue; const d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; ktSite = t; } } }
+    ktSite = c && day && !ktWet() ? windSite(c, x, z, KITE_R) : null;
     if (kite.kite) {
-      if (!onFoot) kiteLand('', now);
+      if (!onFoot || (ktSite && ktSite.city !== kite.kite.city)) kiteLand('', now);
       else if (ktWet()) kiteLand('<b>🌧️ 비가 와서 연을 내렸어요</b>', now);
       else if (!ktSite) kiteLand('<b>🪁 연을 감아 내렸어요</b><div><small>연날리기 하는 곳을 벗어났어요</small></div>', now);
       else { ktEvent(kite.step(now), now); if (kite.kite) { ktDraw(now); ktLoop(); } }
@@ -2101,7 +2098,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<small><span>지방 도시 광장,인도에서 비가 안 올 때 돌려요</span> <span>(${TP_GOAL}초 넘게 돌리면 도시 도장, 영하 ${-ICE_C}도 밑이면 얼음판에서 더 오래)</span></small>`,
     };
   }
-  // 바람개비(pinwheel-core.js): 지방 도시 연날리기 자리(ktSites) PW_R m 안을 낮에 걸을 때 비,눈이 아니면 오른쪽 칸(아래에서 300 px부터,
+  // 바람개비(pinwheel-core.js): 지방 도시 연날리기 자리(windSite) PW_R m 안을 낮에 걸을 때 비,눈이 아니면 오른쪽 칸(아래에서 300 px부터,
   // 같은 쪽에 떠 있는 칸(물수제비 220, 심부름 300, 제기 380, 소풍,불꽃 500, 비눗방울 620, 메아리 740, 종이배 860 px)과 110 px 넘게 떨어진 가장 낮은 자리).
   // '들기'로 손에 들면 실제 날씨 바람(G.weather 바람 벡터, 손 높이로 줄임: 서 있는 땅 coverAt 거칠기)과 내 걸음(위치 변화)에서 앞(st.yaw)으로 받는 바람만큼 돎.
   // 바람을 안고 서거나 걸으면 빨라지고, 뒤에서 불면 느리게 거꾸로 돎. 바람개비 메시 2개(날개 1, 막대 1: 그리기 2번), 든 동안만 메시와 프레임.
@@ -2201,8 +2198,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
     const hr = clockNow(now), day = hr >= PW_DAY_H[0] && hr < PW_DAY_H[1], wx = bbWx(), wet = wx === 'rain' || wx === 'snow', c = onFoot ? core.cityAt(x, z) : null;
-    pwSite = null;
-    if (c && day && !wet) { let bd = PW_R; for (const t of ktSites) { if (t.city !== c.id) continue; const d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; pwSite = t; } } }
+    pwSite = c && day && !wet ? windSite(c, x, z, PW_R) : null;
     const h = pinwheels.held;
     if (h) {
       if (!onFoot || !c || c.id !== h.city) { pwStop('', now); pwMsg = null; }
@@ -3801,9 +3797,9 @@ body.photo-mode #view-hint{display:none}`;
   // 시티 투어 버스(tour-core.js): 도시마다 3~5곳을 도는 기본 코스와 별도로 불러오는 시군 순환 코스와 산책. J 창 카드에서 고르면 다음 정류장을 지도 목적지로(차에서 Z 자동 주행),
   // 미니맵에 고리 선과 번호 점(번들 지도는 그대로: map.drawMini 를 감싸 그린 뒤 같은 캔버스에 덧그림, 불투명 선이라 겹쳐 그려도 같음), 정류장마다 알림
   const tour = createTourCore(tourCatalog(CITY_DATA.cities, toXZ), core.saved,
-    async id => {
+    async (id, signal) => {
       const mod = await import(new URL('./district-tour-core.js', import.meta.url).href);
-      return mod.resolveDistrict(id, core.cities, toXZ);
+      if (!signal.aborted) return mod.resolveDistrict(id, core.cities, toXZ, signal);
     });
   let tourSelection = null;
   let tourD = null, tourPrevD = null;
@@ -3964,6 +3960,11 @@ body.photo-mode #view-hint{display:none}`;
     if (turnedOff) sceneDist = null;
     return turnedOn && s ? frameScene(s) : null;
   }
+  function rewardScene(name) {
+    const R = SCENE_REWARD;
+    toast?.(`🖼️ 엽서 앨범에 담았어요: ${name} (${sceneGot()}/${scenic.length}) +${R[0]} XP`);
+    try { reward?.(R[0], R[1]); } catch {}
+  }
   function frameScene(s, now = Date.now()) {
     const st = G?.st; if (!st?.pos) return null;
     const f = sceneFrame(st.pos, s, G?.heightAt);
@@ -3974,11 +3975,9 @@ body.photo-mode #view-hint{display:none}`;
     st.camPitch = cs.pitch;
     if (Number.isFinite(st.camDist) && cs.dist !== st.camDist) { sceneDist = { prev: sceneDist?.prev ?? st.camDist, set: cs.dist }; st.camDist = cs.dist; }
     f.pitch = cs.pitch; f.dist = cs.dist; f.clear = cs.clear;
-    const ev = album.add(sceneId(s), s.name, '🖼️', now), R = SCENE_REWARD;
-    if (ev.first) {
-      toast?.(`🖼️ 엽서 앨범에 담았어요: ${s.name} (${sceneGot()}/${scenic.length}) +${R[0]} XP`);
-      try { reward?.(R[0], R[1]); } catch {}
-    } else toast?.(`🖼️ ${s.name} 구도를 잡았어요 (앨범에 있어요)`);
+    const ev = album.add(sceneId(s), s.name, '🖼️', now);
+    if (ev.first) rewardScene(s.name);
+    else toast?.(`🖼️ ${s.name} 구도를 잡았어요 (앨범에 있어요)`);
     save();
     return { spot: s, ...f, first: ev.first };
   }
@@ -4032,7 +4031,11 @@ body.photo-mode #view-hint{display:none}`;
     const name = `postcard-${safeName(pl.place)}-${kstStamp(now).file}.jpg`, a = D.createElement('a');
     a.href = url; a.download = name; D.body?.appendChild?.(a); a.click?.(); a.remove?.();
     if (!core.saved.post || typeof core.saved.post !== 'object') core.saved.post = {};
+    // Touch and keyboard exports share the F2 album key. Other stamps
+    // have their own rewards. Only a successful export can claim this one.
+    const firstScene = pl.id.startsWith('s:') && !album.has(pl.id);
     core.saved.post[pl.id] = (core.saved.post[pl.id] || 0) + 1; album.add(pl.id, pl.place, '📮', now); save();
+    if (firstScene) rewardScene(pl.place);
     toast?.(`📮 엽서 저장: ${pl.place}`);
     return { name, url, place: pl.place, w: L.W, h: L.H };
   }

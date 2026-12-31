@@ -37,6 +37,19 @@ function checkLandmark({ id, name, enName, h, ptsLen, maxTris, maxBytes, minTopM
   assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
   assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
 
+  if (id === 's-trenue') {
+    // Glass and lit rooms share a UV layout. Solid fins never emit light.
+    const panels = draws.find(p => model.materials[p.material].emissiveTexture);
+    assert.ok(panels, 'night windows need their own light mask');
+    const mat = model.materials[panels.material];
+    assert.ok(mat.pbrMetallicRoughness.baseColorTexture);
+    assert.notEqual(mat.pbrMetallicRoughness.baseColorTexture.index, mat.emissiveTexture.index);
+    const uv = model.accessors[panels.attributes.TEXCOORD_0];
+    assert.equal(uv.type, 'VEC2');
+    assert.equal(uv.count, model.accessors[panels.attributes.POSITION].count);
+    assert.ok(model.images.every(img => img.bufferView != null && !img.uri), 'maps travel inside the model');
+  }
+
   for (const node of model.nodes) {
     const a = model.accessors[model.meshes[node.mesh].primitives[0].attributes.POSITION];
     const yAt = y => (node.translation?.[1] || 0) + (node.scale?.[1] || 1) * y / (a.normalized ? 32767 : 1);

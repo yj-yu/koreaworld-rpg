@@ -130,8 +130,19 @@ assert.deepEqual(distinctRooms([older,later,nearby]),[later,nearby]);
 assert.deepEqual(distinctRooms([later,older]),[later]);
 assert.deepEqual(distinctRooms([later,{...older,values:older.values.with(2,10000)}]),[]);
 assert.deepEqual(distinctRooms([later,{...older,values:older.values.with(0,'다른도서관')}]),[]);
-assert.equal(total,951);
-assert.equal(districts.size,220);
-assert.equal(counties.size,79);
+// The invalid Singwang position used to suppress a different library
+// five metres away. Preserve the neighbor's own dated figures only.
+const pohang = packs.find(pack=>pack.region==='경북').rows;
+assert.deepEqual(pohang.filter(row=>row[0]==='어린이영어도서관'), [
+  ['어린이영어도서관','포항시 남구',209751,173051,'2026-03-05',43,27492],
+]);
+assert(!pohang.some(row=>row[0]==='신광면/비학산 작은도서관'));
+assert.equal(total,952);
+assert.deepEqual(pohang.filter(row=>row[0]==='칠곡군립도서관'), [
+  ['칠곡군립도서관','칠곡군',125434,176544,'2026-08-19',582,94567],
+]);
+assert(!pohang.some(row=>row[0]==='영양공공도서관' && row[2]===188231 && row[3]===100418));
+assert.equal(districts.size,219);
+assert.equal(counties.size,78);
 assert.equal(rural,171);
 console.log({total,districts:districts.size,counties:counties.size,rural,lookups});

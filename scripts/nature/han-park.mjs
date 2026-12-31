@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Spots of the Hangang park fittings drawn by public/nature/han-park.js.
 // Source: the waterline and revetment width of public/data/han-bank.bin, the paths, roads and buildings of the chunks (OpenStreetMap,
-//   ODbL), the bench, pergola and kiosk spots of public/data/hanriver-parks.json (kept clear).
+//   ODbL), the terrain as the game draws it (no spot in the water, the game would leave it out), the bench, pergola and kiosk spots of public/data/hanriver-parks.json (kept clear).
 // Estimates, not a survey: the west and east end of each park (PARKS), every spot and spacing. The spots follow what the parks look like:
 //   rescue gear at the top of the bank, signs beside the paths, seats on the lawn facing the river.
 // The two gate spots with a name of their own (뚝섬나들목, 망원 한강공원입구) come from public/data/seoul-intersections-raw.json.
@@ -11,13 +11,19 @@
 //   courts: [[kind, park, x*10, z*10, yaw*1000, length*10, width*10, a, b, c, look]], kinds 10 sand field, 11 tennis, 12 basketball, 13 small turf pitches,
 //   14 skate yard (a, b, c, look: see court() of han-park.js); yard: { o: outline, r: [[x, z, width, depth, height, sort]] } of the skate yard.
 //   The outlines are the pitches of public/data/han-parks.json (OpenStreetMap, ODbL). COURTS says what they are: read off a satellite picture, never stored.
+//   One sand field (Jamsil, north of the car park) is missing from that map: place and size measured on four Sentinel-2 pictures of 2026 (10 m a pixel, so about 5 m either way).
+//   balls: [[park, x*10, z*10, yaw*1000, outline [x, z, ...] in metres]]: baseball grounds (BALLS), x, z the home plate, yaw from there to the middle of the outfield.
 //   lots: [[park, tone, outline [x, z, ...] in metres, rows [[x, z, yaw*1000, bays], ...]]]: car parks (LOTS), outlines of the same map; bays of 2.5 x 5 m lie along the
 //   service ways of the chunks where the map has them, else along aisles of the direction a satellite picture shows. How many bays there are is an estimate.
 //   plazas: [[park, x, z, r, [op, ...]]]: squares and rinks (PLAZAS), shapes measured on a satellite picture (half a metre a pixel); the ops are listed at plaza() of han-park.js.
+// Also takes car park models off these grounds (public/chunks/bake.json and its tiles) and keeps trees off them (landmark-tree-clear.json).
 // Usage: node scripts/nature/han-park.mjs
+import { OUTLINES } from '../../public/sights/seoulham-ships.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
+import { inSeoraeChannel } from '../lib/seorae-grade.mjs';
+import { hanGround } from '../lib/han-ground.mjs';
 import { decodeBanks } from '../../public/hanriver/banks.js';
 import { hash } from '../../public/nature/kit.js';
 import { inSquare as inMulbit } from '../fit-mulbit.mjs';
@@ -37,12 +43,15 @@ const isle = (x, z) => { const lo = O.lon + x / O.kx, la = O.lat - z / O.kz; ret
 // kind, park, [lat, lon] of the outline, a, b, c, look, and { L, W } where the outline is not the whole slab
 const COURTS = [
   [10, '여의도', [37.53417, 126.91678], 1], [10, '여의도', [37.53386, 126.91794], 1], [10, '뚝섬', [37.52837, 127.07538], 1, 2], [10, '뚝섬', [37.52803, 127.07635], 1, 2], [10, '양화', [37.54397, 126.89346], 1],
-  [10, '망원', [37.55152, 126.90035], 1], [10, '망원', [37.55193, 126.89979], 0], [10, '망원', [37.55295, 126.89839], 0, 0, 1], [10, '이촌', [37.51796, 126.96959], 1], [10, '광나루', [37.54069, 127.1159], 1], [10, '광나루', [37.55118, 127.12225], 1], [10, '잠원', [37.52567, 127.0167], 1],
+  [10, '망원', [37.55152, 126.90035], 1], [10, '망원', [37.55193, 126.89979], 0], [10, '망원', [37.55295, 126.89839], 0, 0, 1], [10, '이촌', [37.51796, 126.96959], 1], [10, '광나루', [37.54069, 127.1159], 1], [10, '광나루', [37.55118, 127.12225], 1], [10, '잠원', [37.52567, 127.0167], 1], [10, '잠실', [37.51749, 127.08323], 0, 0, 0, 0, { at: [37.51793, 127.08348], L: 122, W: 48 }],
   [11, '뚝섬', [37.5273, 127.07783], 4, 160, 2, 5 + 16 * 8], [11, '망원', [37.55252, 126.89903], 6, 146, 2, 0, { at: [37.55248, 126.89909], L: 90, W: 35 }], [11, '이촌', [37.51568, 126.98531], 8, 139, 3, 0], [11, '광나루', [37.54995, 127.1218], 8, 143, 3, 0], [11, '잠원', [37.52028, 127.01106], 5, 150, 3, 16 * 4],
   [12, '뚝섬', [37.5286, 127.07274], 2, 1, 0, 1], [12, '뚝섬', [37.52782, 127.07691], 2, 1, 1, 0], [12, '망원', [37.55114, 126.90095], 1, 2, 1, 0, { at: [37.55107, 126.90105], L: 32.5, W: 34 }], [12, '이촌', [37.51988, 126.96476], 2, 2, 1, 0], [12, '잠원', [37.52606, 127.01733], 2, 2, 1, 0],
   [12, '광나루', [37.55276, 127.12284], 2, 1, 0, 2], [12, '반포', [37.51417, 127.00411], 1, 1, 1, 3], [12, '반포', [37.51402, 127.00426], 1, 1, 1, 3],
   [13, '뚝섬', [37.52845, 127.07323], 2, 2, 0, 0], [13, '뚝섬', [37.52761, 127.07718], 1, 1, 0, 0], [13, '이촌', [37.51827, 126.96829], 1, 1, 0, 0], [13, '이촌', [37.5186, 126.9686], 1, 1, 0, 0], [13, '이촌', [37.51833, 126.9689], 1, 1, 0, 0], [13, '이촌', [37.51812, 126.96864], 1, 1, 0, 0], [13, '광나루', [37.55312, 127.12294], 1, 1, 0, 2],
 ];
+// baseball grounds: [lat, lon] of the outline, middle of the infield and the way it opens [east, south]. The bare infield shows on Sentinel-2 pictures of 2026
+//   (10 m a pixel); the home plate is put behind it, in the corner of the outline that is nearly square, which is an estimate
+const BALLS = [['광나루', [37.53854, 127.11317], [11944.5, 3105], [-.853, -.522]]];
 // the skate yard: outline by its middle; ramps [metres east, metres south of 37.52985, 127.0716 (measured, a quarter of a metre a pixel), width, depth, height, sort]
 const YARD = [37.52974, 127.07149], YARD_AT = [37.52985, 127.0716], YARD_YAW = -.27, RAMPS = [[-26.3, 3.3, 6.5, 22, 1.7, 1], [-26.8, 14.2, 13, 7, .9, 0], [-10.2, 7.1, 6, 6, .9, 0], [-12.1, 19.4, 9, 8, 1, 0], [4.7, 16.3, 6.5, 25, 1.5, 0], [21.8, 18.2, 13, 9, 1.1, 0], [26.5, 11.1, 5, 5, .6, 2], [33.2, 24.2, 4.5, 20, 1.5, 1], [49, 25.3, 4, 4, .5, 2], [10.4, 24.9, 6, 4.5, .6, 2], [22.3, 28.9, 4, 5, .5, 2]];
 const HP = J('public/data/han-parks.json').parks.flatMap(p => p.h.map(h => { const P = []; for (let i = 0; i < h.length - 2; i += 2) P.push(xz(h[i], h[i + 1])); return { n: p.n, P, c: P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]) }; }));
@@ -84,7 +93,8 @@ const PLAZAS = [
 const hull = L => { const s = L.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = S => { const h = []; for (const p of S) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; }; return [...half(s), ...half(s.reverse())]; };
 const within = (P, x, z, r = 0) => P.every((a, i) => { const b = P[(i + 1) % P.length], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / l > r; }); // outline in the order hull() gives
 const lots = LOTS.map(([name, at, tone, deg, own]) => { const o = outline(at); return { p: PARKS.findIndex(p => p[0] === name), tone, deg, P: hull(own ? own.map(q => [o.c[0] + q[0], o.c[1] + q[1]]) : o.P), c: o.c }; });
-const paved = (x, z, r) => lots.some(l => within(l.P, x, z, -r)) || PLAZAS.some(l => l.ops.some(o => o[0] === 'P' && o[2] === 0 && within(hull(o[3]), x, z, -r)));
+const balls = BALLS.map(([name, at, [x, z], [u, v]]) => ({ p: PARKS.findIndex(p => p[0] === name), x: x - u * 19.4, z: z - v * 19.4, yaw: atan2(u, v), P: hull(outline(at).P) }));
+const paved = (x, z, r) => balls.some(l => within(l.P, x, z, -r)) || lots.some(l => within(l.P, x, z, -r)) || PLAZAS.some(l => l.ops.some(o => o[0] === 'P' && o[2] === 0 && within(hull(o[3]), x, z, -r)));
 
 const G = new Map(), ways = new Map(), put = (s, m) => { for (let i = floor((min(s[0], s[2]) - m) / 25); i <= floor((max(s[0], s[2]) + m) / 25); i++) for (let j = floor((min(s[1], s[3]) - m) / 25); j <= floor((max(s[1], s[3]) + m) / 25); j++) { const k = i + ',' + j; (G.get(k) || G.set(k, []).get(k)).push(s); } };
 const chunks = new Set();
@@ -93,13 +103,38 @@ function loadAt(x, z) {
     const k = i + '_' + j; if (chunks.has(k)) continue; chunks.add(k); const f = path.join(CH, `c_${k}.bin`); if (!fs.existsSync(f)) continue;
     const d = decodeChunk(buf(f));
     for (const r of d.roads) { if (r.c < 8) for (let q = 2; q < r.pts.length; q += 2) put([r.pts[q - 2], r.pts[q - 1], r.pts[q], r.pts[q + 1], r.w / 2, 0], 16); if ((r.c === 6 || r.c === 7) && r.w < 4 && !(r.flags & 2)) ways.set(r.pts.slice(0, 4).join(), r.pts); }
-    for (const { pts: p } of d.buildings) for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) put([p[b], p[b + 1], p[a], p[a + 1], 0, 1], 16);
+    for (const p of [...d.buildings.map(b => b.pts), ...OUTLINES]) for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) put([p[b], p[b + 1], p[a], p[a + 1], 0, 1], 16);
   }
 }
 const clear = (x, z, kind) => { let best = 14; for (const [ax, az, bx, bz, hw, k] of G.get(floor(x / 25) + ',' + floor(z / 25)) || []) { if (k !== kind) continue; const dx = bx - ax, dz = bz - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); best = min(best, hypot(x - ax - dx * t, z - az - dz * t) - hw); } return best; };
 
 const taken = J('public/data/hanriver-parks.json').flatMap(p => [...p.r, ...p.g, ...p.k].map(([la, lo]) => [...xz(la, lo), 4])).concat([[7850.5, 4107.3, 3]]), spots = [], parks = [], count = {};
-const open = (x, z, r, road = .4) => !court(x, z, r + .8) && !paved(x, z, r + .8) && clear(x, z, 0) > r + road && clear(x, z, 1) > r + 1 && !taken.some(t => hypot(t[0] - x, t[1] - z) < t[2] + r + 1);
+const { dry, ground } = hanGround(ROOT); // a spot stands above the water with its whole foot
+const open = (x, z, r, road = .4) => dry(round(x * 10) / 10, round(z * 10) / 10, r) && // as stored, to 0.1 m
+  !court(x, z, r + .8) && !paved(x, z, r + .8) && clear(x, z, 0) > r + road && clear(x, z, 1) > r + 1 && !taken.some(t => hypot(t[0] - x, t[1] - z) < t[2] + r + 1);
+// On Seorae the coarse contour can run down the middle of the channel.
+// On open banks look inland, then to either side. A concrete bank fixes
+// the offset at the top of the steps. Check the last sample in both cases.
+function safetySpot(s, sign = false) {
+  const radius = sign ? .4 : .5, channel = inSeoraeChannel(s.x, s.z);
+  if (sign && !s.w && !channel) return;
+  const first = s.w ? s.w + (sign ? .7 : 1.1) : 3;
+  const last = s.w ? first : channel ? 24 : 15;
+  const yaw = atan2(s.nx, s.nz);
+  for (const turn of s.w ? [0] : [0, -.35, .35, -.6, .6]) {
+    const a = yaw + turn, nx = turn ? Math.sin(a) : s.nx, nz = turn ? Math.cos(a) : s.nz;
+    for (let d = first; d <= last; d += .5) {
+      const x = s.x + nx * d, z = s.z + nz * d;
+      if (!open(x, z, radius)) continue;
+      if (channel) {
+        const X = round(x * 10) / 10, Z = round(z * 10) / 10;
+        const h = [ground(X, Z), ground(X + radius, Z), ground(X - radius, Z), ground(X, Z + radius), ground(X, Z - radius)];
+        if (max(...h) - min(...h) >= .45) continue;
+      }
+      return [x, z, a];
+    }
+  }
+}
 const add = (kind, p, x, z, yaw, r, a = 0, b = 0) => { taken.push([x, z, r]); count[kind] = (count[kind] || 0) + 1; spots.push([kind, p, round(x * 10), round(z * 10), round(atan2(Math.sin(yaw), Math.cos(yaw)) * 100), floor(hash(round(x), round(z), kind) * 1000), a, b]); };
 
 const runs = decodeBanks(buf(path.join(ROOT, 'public/data/han-bank.bin'))), banks = PARKS.map(([, side, w, e]) => {
@@ -115,13 +150,14 @@ banks.forEach((st, p) => {
   let last = -99, lr = null, n = 0;
   for (const s of st) { // rescue gear, about every 110 m of bank
     if (s.r === lr && s.i - last < 20) continue; 
-    let d = s.w ? s.w + 1.1 : 3; while (d < 15 && !open(s.x + s.nx * d, s.z + s.nz * d, .5)) d += s.w ? 99 : .5; if (d > 15) continue; // no revetment: the first room behind the waterline
-    const x = s.x + s.nx * d, z = s.z + s.nz * d;
+    const stand = safetySpot(s);
+    if (!stand) continue;
     last = s.i + floor(hash(s.i, p) * 5); lr = s.r; n++;
-    add(0, p, x, z, atan2(s.nx, s.nz), 1);
+    add(0, p, ...stand, 1);
     if (n % 2) continue; // a warning sign 9 to 17 m further on
-    const o = s.i + 2 + floor(hash(s.i, p, 3) * 2), q = st.find(t => t.r === s.r && t.i === o); if (!q?.w) continue;
-    const X = q.x + q.nx * (q.w + .7), Z = q.z + q.nz * (q.w + .7); if (open(X, Z, .4)) add(1, p, X, Z, atan2(q.nx, q.nz) + (hash(s.i, 9) - .5) * .5, .7);
+    const o = s.i + 2 + floor(hash(s.i, p, 3) * 2), q = st.find(t => t.r === s.r && t.i === o);
+    const sign = q && safetySpot(q, true);
+    if (sign) add(1, p, sign[0], sign[1], sign[2] + (hash(s.i, 9) - .5) * .5, .7);
   }
   // samples along the paths with the distance to the water
   const grid = new Map(); for (const s of st) { const k = floor(s.x / 150) + ',' + floor(s.z / 150); (grid.get(k) || grid.set(k, []).get(k)).push(s); }
@@ -171,8 +207,27 @@ for (let i = spots.length - 1; i >= 0; i--) {
   count[kind]--;
   spots.splice(i, 1);
 }
+// The model of a car park that is laid on every mapped car park (bake-parking-lots.mjs) does not belong on a field, nor on a car park drawn here
+{
+  const at = f => path.join(CH, f), bake = J('public/chunks/bake.json'), slot = J('public/chunks/bake-meta.json').names.indexOf('parking-lot'), out = bake.filter(([s, x, , z]) => s === slot && (court(x, z, 8) || paved(x, z, 8)));
+  if (out.length) {
+    const gone = new Set(out), kept = bake.filter(r => !gone.has(r)), tiles = new Map(out.map(([, x, , z]) => [floor(x / 1e3) + '_' + floor(z / 1e3), []])); for (const r of kept) tiles.get(floor(r[1] / 1e3) + '_' + floor(r[3] / 1e3))?.push(typeof r.at(-1) === 'string' ? r.slice(0, -1) : r);
+    fs.writeFileSync(at('bake.json'), JSON.stringify(kept)); for (const [k, rows] of tiles) fs.writeFileSync(at(`bake_${k}.json`), JSON.stringify(rows));
+  }
+  console.log('car park models taken out', out.map(([, x, , z]) => [round(x), round(z)].join()).join(' ') || 0);
+}
 const dm = v => Array.isArray(v) ? v.map(dm) : typeof v === 'number' ? round(v * 10) / 10 : v;
-const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });
+const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, balls: balls.map(b => [b.p, round(b.x * 10), round(b.z * 10), round(b.yaw * 1000), b.P.flat().map(round)]), lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });
+// no tree of the chunks grows on a court or a car park: circles along the long side of each, a few metres over the edge (a quarter of the width apart)
+{
+  const box = P => { let b = null; P.forEach((p, i) => { const q = P[(i + 1) % P.length], l = hypot(q[0] - p[0], q[1] - p[1]); if (l < 1) return; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], a = P.map(c => c[0] * u[0] + c[1] * u[1]), d = P.map(c => c[1] * u[0] - c[0] * u[1]), a0 = min(...a), a1 = max(...a), d0 = min(...d), d1 = max(...d), A = (a1 - a0) * (d1 - d0); if (!b || A < b.A) { const x = (a0 + a1) / 2, y = (d0 + d1) / 2; b = { A, x: x * u[0] - y * u[1], z: x * u[1] + y * u[0], yaw: atan2(u[0], u[1]), L: a1 - a0, W: d1 - d0 }; } }); return b; };
+  const TC = path.join(ROOT, 'public/data/landmark-tree-clear.json'), TAG = '한강공원 운동장과 주차장 (scripts/nature/han-park.mjs)', j = JSON.parse(fs.readFileSync(TC, 'utf8')), mine = [];
+  for (const b of [...courts.filter(c => c[0] !== 14).map(([, , x, z, yaw, L, W]) => ({ x, z, yaw, L, W })), box(hull(yard.o)), ...lots.map(l => box(l.P)), ...balls.map(l => box(l.P))]) {
+    const [L, W, yaw] = b.L >= b.W ? [b.L, b.W, b.yaw] : [b.W, b.L, b.yaw + Math.PI / 2], n = max(1, Math.ceil(L / (W / 2))), r = hypot(L / n / 2, W / 2) + 1;
+    for (let i = 0; i < n; i++) { const t = ((i + .5) / n - .5) * L, x = b.x + Math.sin(yaw) * t, z = b.z + Math.cos(yaw) * t; mine.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.ceil(r * 10) / 10, TAG]); }
+  }
+  if (JSON.stringify(j.circles.filter(c => c[3] === TAG)) !== JSON.stringify(mine)) { j.circles = j.circles.filter(c => c[3] !== TAG).concat(mine); fs.writeFileSync(TC, JSON.stringify(j, null, 2)); } console.log('tree circles', mine.length);
+}
 fs.mkdirSync(path.join(ROOT, 'public/data/nature'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'public/data/nature/han-park.json'), out);
 for (let k = 0; k < 10; k++) console.log(k, parks.map((p, i) => p[0] + spots.filter(s => s[0] === k && s[1] === i).length).join(' '));
 console.log(out.length, 'bytes', count, parks.map((p, i) => p[0] + ' ' + banks[i].length + '/' + spots.filter(s => s[1] === i).length).join(', '));

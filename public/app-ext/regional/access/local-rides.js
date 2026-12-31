@@ -2,7 +2,8 @@ import { WALK } from './local-cells.js';
 import { separation } from './plan.js';
 
 const integer = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
-const safe = s => typeof s === 'string' && s.trim() && s.length <= 100 && !/[<>\p{Cc}\p{Cf}]/u.test(s);
+const unsafe = /[<>\p{Cc}\p{Cf}]/u, pickupBay = /\(승차전용\)$/, exitBay = /(?:\(하차전용\)| 하차장?)$/;
+const safe = s => typeof s === 'string' && s.trim() && s.length <= 100 && !unsafe.test(s);
 const compare = (a, b) => a.access - b.access || a.hops - b.hops || a.estimate - b.estimate;
 
 function runs(day) {
@@ -15,9 +16,10 @@ function runs(day) {
 }
 
 // One shared list of nearby stops per search. Four tiles of at most
-// 1,500 stops fit in 13 bits. The higher bits are the route position,
-// so numeric order still gives the call order across tile boundaries.
-const SHIFT = 13, MASK = (1 << SHIFT) - 1;
+// 1,500 stops fit in 13 bits. Keep two sign flags below the route
+// position so sorting still follows call order across tile boundaries.
+// Never replace real walk distances with sentinels, even at one-way bays.
+const MASK = (1 << 13) - 1, PICKUP_ONLY = 1 << 13, DROP_ONLY = 1 << 14, SHIFT = 15;
 
 // The route tile's first and last times refer to a terminus. They cannot
 // be used as arrival predictions at these intermediate stops.
@@ -46,9 +48,9 @@ function leg(routes, size) {
   return { routes, points: routes.values().next().value?.points ?? [], hits: new Uint16Array(size) };
 }
 
-function retain(leg, i, stop, start, end) {
+function retain(leg, i, stop, start, end, sign) {
   if (leg.points.length > MASK) throw Error('Too many nearby stops');
-  leg.hits[i] = leg.points.push({ start, end, stop });
+  leg.hits[i] = leg.points.push({ start, end, stop }) + sign;
 }
 
 function nearby(row, a, b, c, source, left, right, i, areas) {
@@ -71,8 +73,15 @@ function nearby(row, a, b, c, source, left, right, i, areas) {
   // The same platform can serve both legs, with different walk distances.
   const label = '버스 정류장, 추정 위치';
   const stop = source ? [row[4], label, 'p', x, z, '', source] : [row[4], label, 'p', x, z];
-  if (Math.min(start, end) <= WALK) retain(left, i, stop, start, end);
-  if (right && Math.min(end, finish) <= WALK) retain(right, i, stop, end, finish);
+  // Match the phone planner's signed bays, not 하차면 or 지하차도.
+  const name = row[4];
+  let sign = 0;
+  if (name.includes('차')) {
+    if (pickupBay.test(name)) sign = PICKUP_ONLY;
+    else if (exitBay.test(name)) sign = DROP_ONLY;
+  }
+  if (Math.min(start, end) <= WALK) retain(left, i, stop, start, end, sign);
+  if (right && Math.min(end, finish) <= WALK) retain(right, i, stop, end, finish, sign);
 }
 
 function service(leg, region, row) {
@@ -96,12 +105,14 @@ export function collectTile(routes, region, tile, a, b, tileKey, next) {
   const right = next && leg(next.routes, tile.s.length);
   for (let i = 0; i < tile.s.length; i++) nearby(tile.s[i], a, b, next?.end, source, left, right, i, tile.a);
   let remaining = 10000;
-  for (const row of tile.r) {
+  for (let r = 0; r < tile.r.length; r++) {
+    const row = tile.r[r];
     if (!Array.isArray(row) || row.length !== 11 || !safe(row[0]) || !Array.isArray(row[10])) {
       throw Error('Invalid route record');
     }
     let route, onward;
-    for (const part of row[10]) {
+    for (let k = 0; k < row[10].length; k++) {
+      const part = row[10][k];
       if (!Array.isArray(part) || part.length < 3 || !integer(part[0], 1000) ||
           part[0] + part.length - 2 > 1000 || (remaining -= part.length - 2) < 0) throw Error('Invalid bus part');
       for (let j = 2; j < part.length; j++) {
@@ -111,9 +122,9 @@ export function collectTile(routes, region, tile, a, b, tileKey, next) {
         if (left.hits[index]) {
           // A nearby stop with no route entry cannot complete a ride.
           if (reached !== 3) {
-            const point = left.points[left.hits[index] - 1];
-            if (point.start <= WALK) reached |= 1;
-            if (point.end <= WALK) reached |= 2;
+            const hit = left.hits[index] - 1, point = left.points[hit & MASK];
+            if (point.start <= WALK && !(hit & DROP_ONLY)) reached |= 1;
+            if (point.end <= WALK && !(hit & PICKUP_ONLY)) reached |= 2;
           }
           route ??= service(left, region, row);
           route.positions.push(position | (left.hits[index] - 1));
@@ -131,18 +142,53 @@ export function collectTile(routes, region, tile, a, b, tileKey, next) {
 // Different route IDs can produce the same option to the rider. Compare
 // only tied scores (same walk, hops and estimate); retain distinct platforms
 // and service counts. Summing frequencies could double-count departures.
-const sameStop = (a, b) => a[3] === b[3] && a[4] === b[4] && a[0] === b[0];
-function offer(result, ride) {
+export const sameStop = (a, b) => a[3] === b[3] && a[4] === b[4] && a[0] === b[0];
+
+// In a full transfer shortlist, protect the best option for each day.
+// Evaluate the insertion in rank order without allocating a thirteenth
+// route record. Return the old slot to reuse, or 12 to reject the insert.
+export function transferSlot(list, candidate, rank) {
+  const first = list[0].counts ?? list[0].days;
+  const tail = rank === 12 ? candidate : list[11];
+  const last = tail.counts ?? tail.days;
+  const discard = rank === 12 ? 12 : 11;
+  if ((!last[0] || first[0]) && (!last[1] || first[1]) && (!last[2] || first[2])) return discard;
+  let seen = 0, spare = -1;
+  for (let i = 0; i <= 12; i++) {
+    const slot = i === rank ? 12 : i < rank ? i : i - 1;
+    const item = slot === 12 ? candidate : list[slot];
+    const days = item.counts ?? item.days;
+    const mask = (days[0] ? 1 : 0) | (days[1] ? 2 : 0) | (days[2] ? 4 : 0);
+    if (!(mask & ~seen)) spare = slot;
+    seen |= mask;
+    if (seen === 7 && i < 12) return discard;
+  }
+  return spare;
+}
+
+function offer(result, ride, selected) {
   // One extra distinct ride beyond the twelve displayed signals truncation.
   const limit = 13;
-  if (result.length === limit && compare(ride, result[limit - 1]) >= 0) return;
-  let i = result.length;
+  if (!selected && result.length === limit && compare(ride, result[limit - 1]) >= 0) return;
+  let i = selected ? Math.min(12, result.length) : result.length;
   while (i && compare(ride, result[i - 1]) < 0) i--;
   for (let j = i - 1; j >= 0 && !compare(ride, result[j]); j--) {
     const r = result[j];
     if (r.no === ride.no && sameStop(r.from, ride.from) && sameStop(r.to, ride.to) &&
         r.counts[0] === ride.counts[0] && r.counts[1] === ride.counts[1] &&
         r.counts[2] === ride.counts[2]) return;
+  }
+  if (selected && result.length >= 12) {
+    const slot = transferSlot(result, ride, i);
+    result[12] = slot === 12 ? ride : result[slot];
+    if (slot === 12) return;
+    for (let j = slot; j < 11; j++) {
+      result[j] = result[j + 1];
+      selected[j] = selected[j + 1];
+    }
+    result.length = 12;
+    selected.length = 11;
+    if (slot < i) i--;
   }
   for (let j = Math.min(result.length, limit - 1); j > i; j--) result[j] = result[j - 1];
   result[i] = ride;
@@ -157,7 +203,9 @@ export function bestRides(routes, a, b, selected, fits, serviceDay) {
   for (const route of routes.values()) {
     const { no, turn, estimate, counts, points } = route;
     const calls = route.positions ?? route.calls;
-    if (calls.length < 2 || !counts.some(Boolean)) continue;
+    // Check the calendar before ranking. A shorter service that does not
+    // run today must never clear the transfer stops of an active line.
+    if (calls.length < 2 || !(serviceDay == null ? counts.some(Boolean) : counts[serviceDay])) continue;
     // A single tile often delivers every call in route order. Avoid sorting
     // those short runs while still joining out-of-order fragments.
     for (let i = 1; i < calls.length; i++) if (points
@@ -169,13 +217,15 @@ export function bestRides(routes, a, b, selected, fits, serviceDay) {
     // while no ordinary service qualifies, using the same bounded list.
     const fallback = selected && direct <= 2 * WALK && (!result.length || result[0].access >= direct);
     let first, boarding, startIndex, from, to, hops, access = fallback ? Infinity : direct, last = -1;
-    for (const call of calls) {
+    for (let j = 0; j < calls.length; j++) {
+      const call = calls[j];
+      const flags = points ? call : 0;
       const index = points ? call >>> SHIFT : call.index;
       const point = points ? points[call & MASK] : call.point;
       if (last === index) throw Error('Duplicate route position');
       last = index;
       if (first && boarding < turn && index > turn) first = undefined;
-      if (first && point.end <= WALK) {
+      if (first && point.end <= WALK && !(flags & PICKUP_ONLY)) {
         const distance = first.start + point.end;
         // A fallback must move away from the start and towards the end.
         // No ordinary service can be displaced, even if it appears last.
@@ -193,15 +243,15 @@ export function bestRides(routes, a, b, selected, fits, serviceDay) {
         }
       }
       if (index === turn) first = undefined;
-      if (point.start <= WALK && (!first || point.start <= first.start)) {
+      if (point.start <= WALK && !(flags & DROP_ONLY) && (!first || point.start <= first.start)) {
         first = point;
         boarding = index;
       }
     }
-    if (!from || (serviceDay != null && !counts[serviceDay])) continue;
+    if (!from) continue;
     const ride = { no, estimate, counts, access, hops,
       from: from.stop, to: to.stop, start: from.start, end: to.end };
-    const rank = offer(result, ride);
+    const rank = offer(result, ride, selected);
     if (!selected && fits && (!usable || compare(ride, usable) < 0) && fits(ride)) usable = ride;
     if (selected && rank < 12) {
       for (let i = Math.min(11, selected.length); i > rank; i--) selected[i] = selected[i - 1];
@@ -231,7 +281,8 @@ export function visitChanges(selected, ride, incoming, add) {
     const from = incoming ? startIndex : index, to = incoming ? index : endIndex;
     if (from >= to || (from < route.turn && to > route.turn)) continue;
     const point = route.points[n & MASK], stop = point.stop;
-    if (stop[3] === best[3] && stop[4] === best[4]) continue;
+    if (n & (incoming ? PICKUP_ONLY : DROP_ONLY)) continue;
+    if (stop === best || sameStop(stop, best)) continue;
     const distance = incoming ? point.end : point.start;
     // The middle pin only defines the search radius. Compare walking to
     // the actual interchange with taking this leg, using distances already

@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { appendStop, MAX_STOPS } from './plan.js';
 import { button, direction, itinerary } from './view.js';
@@ -14,13 +15,13 @@ function index(value, limit) {
 }
 
 async function board(anchor, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   // Only a verified continuation may omit the ordinary shelter read.
   if (!anchor[6]?.bus || anchor[6].roadOnly !== true) {
     const file = 'korea/bus-links/' + bucket(anchor[3], anchor[4]) + '.json';
     const url = assetUrl ? assetUrl(file) : new URL('../../../' + file, import.meta.url);
     const rows = await read(url, signal, 32768);
-    signal.throwIfAborted();
+    checkAbort(signal);
     const links = decodeBoard(rows, anchor);
     if (links.length || !anchor[6]?.bus) return links;
   }
@@ -48,7 +49,7 @@ export async function busGuide(command, value, state, context) {
     try {
       links = await board(anchor, context);
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       const head = nav(title + '<b role=alert>노선을 불러오지 못했습니다.</b>' + button('bus', '다시 시도'));
       return { head, rows: [], access: { base, stops } };
     }

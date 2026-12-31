@@ -5,11 +5,12 @@
 // 3) car ferry: nothing stands in the two car lanes or on the ramps above the deck the cars drive on
 // 4) the river bus passes under the low bridges: no higher above the water than the boat it replaced plus its thin aerials
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as M from '../public/traffic-ext/boat-models.js';
 import * as F from '../public/traffic-ext/boat-details.js';
 import { DECK_Y, deckSlot, DECK } from '../public/traffic-ext/ferries.js';
 
-const LIMIT = { fishingBoat: [2.0, 6.0], coastalFerry: [5.7, 23.3], carFerry: [5.9, 23.45], riverBus: [5.2, 17.6], riverCruiser: [7.3, 33.4] }; // half width, half length
+const LIMIT = { fishingBoat: [2.0, 6.0], coastalFerry: [5.7, 23.3], carFerry: [5.9, 23.45], riverBus: [5.0, 18.35], riverCruiser: [7.3, 33.4] }; // half width, half length
 const box = G => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < G.p.length; i++) { a[i % 3] = Math.min(a[i % 3], G.p[i]); b[i % 3] = Math.max(b[i % 3], G.p[i]); } return [a, b]; };
 const out = [];
 for (const [name, [hw, hl]] of Object.entries(LIMIT)) {
@@ -40,5 +41,50 @@ for (const G of [M.carFerry(0), M.carFerry(1), F.carFerry()]) {
     }
   }
 }
-for (const G of [M.riverBus(0), F.riverBus()]) assert.ok(box(G)[1][1] <= 6.85, 'river bus air draught');
+for (const G of [M.riverBus(0), F.riverBus()]) { const [a, b] = box(G); assert.ok(b[1] <= 6.6 && Math.abs(b[1] - a[1] - 7.45) < 0.12, `river bus: ${b[1] - a[1]} m from the keel to the top`); }
+for (const l of [0, 1]) { const [a, b] = box(M.riverBus(l)), x = l ? b[0] - a[0] : 9.5; assert.ok(Math.abs(x - 9.5) < 0.05 && Math.abs(b[2] - a[2] - 35) < 0.45, 'river bus: 35 x 9.5 m'); }
 console.log(`[PASS] boat models, triangles detailed/normal/far: ${out.join(', ')}`);
+// every group of Han boats that han-water.js draws has its wake and sound (scene-movers.js) and is put away with the river (han-far.js)
+{
+  const src = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), names = new Set(src('hanriver/han-water.js').match(/'hangang-(?:boats|cruiser)[\w-]*'/g)), movers = src('app-ext/scene-movers.js'), far = src('hanriver/han-far.js');
+  assert.ok(names.size >= 2); for (const n of names) assert.ok(movers.includes(n + ':'), n + ' has no wake'); assert.ok(far.includes("'hangang-boats'"), 'the mesh of the boats is put away with the river');
+}
+
+// A bus crossing the edge with no change of model needs a new view,
+// not new vertices. Check the two ends of the fleet and a hidden middle.
+{
+  const T = await import('three'), { createFleetMesh } = await import('../public/hanriver/fleet-mesh.js');
+  const saved = globalThis.__game, scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, .1, 3000);
+  const renderer = { isWebGLRenderer: true, extensions: { has: k => k === 'WEBGL_multi_draw' } };
+  globalThis.__game = { renderer };
+  try {
+    const fleet = createFleetMesh({ THREE: T, scene, name: 'boats', count: 3, shape: (i, l) => l, make: (i, l) => M.riverBus(l) });
+    const m = fleet.mesh, per = M.riverBus(1).i.length;
+    const draw = () => {
+      m.onBeforeRender(renderer, scene, cam);
+      const list = Array.from({ length: m._multiDrawCount }, (_, i) => [m._multiDrawStarts[i] / 4, m._multiDrawCounts[i]]);
+      m.onAfterRender();
+      assert.equal(m._multiDrawCounts[0], m.geometry.index.count);
+      return list;
+    };
+    for (let i = 0; i < 3; i++) fleet.set(i, 1, i === 1 ? 200 : 0, 0, -100, i);
+    fleet.update(1);
+    assert.deepEqual(draw(), [[0, per], [2 * per, per]]);
+    const geo = m.geometry;
+    fleet.set(1, 1, 60, 0, -100, 0); // the bow reaches into view
+    fleet.update(0);
+    assert.equal(m.geometry, geo);
+    assert.deepEqual(draw(), [[0, 3 * per]]);
+    let freed = 0;
+    for (const t of [m._matricesTexture, m._indirectTexture]) t.addEventListener('dispose', () => freed++);
+    fleet.set(0, -1, 0, 0, 0, 0); fleet.set(1, 0, 0, 0, 200, 0);
+    fleet.update(0);
+    assert.equal(freed, 2);
+    assert.deepEqual(draw(), [[M.riverBus(0).i.length, per]]);
+    fleet.dispose();
+    assert.equal(scene.children.length, 0);
+  } finally {
+    if (saved === undefined) delete globalThis.__game;
+    else globalThis.__game = saved;
+  }
+}

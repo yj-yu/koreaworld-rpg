@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const local=f=>new URL(f,import.meta.url);
 const read=f=>JSON.parse(fs.readFileSync(f));
 // north.json: the ground north of z 18690 with the levels of the built district, see fit-north.py. It comes first, the grids overlap.
-const AREAS=[read(local('north.json')),...read(local('ground.json'))].map(g=>({...g,H:(g.fit??g.dm).map(v=>v/10)}));
+export const AREAS=[read(local('north.json')),...read(local('ground.json'))].map(g=>({...g,H:(g.fit??g.dm).map(v=>v/10)}));
 const O=read('public/chunks/manifest.json').origin;
 export const toLatLon=(x,z)=>[+(O.lat-z/O.kz).toFixed(7),+(O.lon+x/O.kx).toFixed(7)];
 

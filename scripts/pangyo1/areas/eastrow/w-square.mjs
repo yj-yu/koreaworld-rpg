@@ -2,7 +2,7 @@
 // After a photograph on Wikimedia Commons (looked at, not copied): a bronze metal box, smooth to the west, with rows of narrow slots to the south, an open slatted
 // storey at the top, a white strip and columns at the foot; a white house and a canopy with pumps before it. The canopy is drawn plain, without a brand.
 // North and east walls, storey heights, levels and the size of the canopy are estimated.
-import { offset, groundSpan, fin, GLASS, GLOW } from '../../site.mjs';
+import { roofSurface, offset, groundSpan, fin, GLASS, GLOW } from '../../site.mjs';
 import { shopfront, columns, prism } from '../../../lib/district/facades.mjs';
 import { roof } from '../../../lib/district/offices.mjs';
 
@@ -20,7 +20,9 @@ export function build(a) {
     e.quad(a.b, 0, e.len, Y, solid, 0, BRONZE); const n = Math.round(e.len / 1.15), w = e.len / n;
     for (let f = 0; f < F; f++) for (let c = 0; c < n; c++) { if ((c * 7 + f * 3) % 11 === 0) continue; const lit = a.rnd() < .12; e.quad(a.b, c * w + .4, c * w + .75, Y + f * H + .7, Y + (f + 1) * H - .7, .015, lit ? 0x8a7a58 : DARK, lit ? GLOW : 0); }
     for (let f = 0; f <= F; f++) e.quad(a.d, 0, e.len, Y + f * H - .03, Y + f * H + .03, .012, 0x5c4a34);
-    // Slats before the roof terrace.
+    // Slats before the roof terrace. Land on the narrow bronze top rail.
+    const rail = [e.p(0, 0, -.25), e.p(e.len, 0, -.25), e.p(e.len, 0, .02), e.p(0, 0, .02)];
+    roofSurface(a.b, rail.map(([x, , z]) => [x, z]), a.up(top) - .45, a.up(top));
     for (let c = 0; c <= n / 1.5; c++) { const s = Math.min(e.len - .16, Math.max(.16, c * w * 1.5)); fin(a.b, e, s - .16, s + .16, solid, a.up(top), -.25, 0, BRONZE); } fin(a.b, e, 0, e.len, a.up(top) - .45, a.up(top), -.25, .02, BRONZE);
   });
   const deckY = foot + F * H, inner = offset(R, -6); a.slab(R, deckY, 0xb0a48e); a.walls(offset(R, -.3), (e, i) => { if (i === 3) e.quad(a.b, 0, e.len, a.up(deckY), a.up(top), 0, 0x695540); });
@@ -28,7 +30,8 @@ export function build(a) {
   roof(a, inner, top - .6, { hex: 0xd9ccae, h: .5, core: [[11769, 18396], [11783, 18396], [11783, 18424], [11769, 18424]], coreH: 3.2, coreHex: 0xd2c29c });
   a.slab(R, foot - .4, 0xcfccc4, { down: true }); a.walls(offset(R, -2.6), e => shopfront(a, e, { low: lo - 2, top: foot, bay: 2.8, lit: .65, wall: WHITE }));
   const P = []; for (let z = 18384; z < 18453; z += 7.45) P.push([11761.2, z], [11790.3, z]); P.push([11771, 18451.8], [11780.5, 18451.8], [11771, 18383.4], [11780.5, 18383.4]); columns(a, P, lo - 2, foot, .42, WHITE);
-  a.mass(R, lo - 2, top, 0x755f45, { wall: 10 });
+  a.mass(R, lo - 2, top, 0x755f45, { wall: 10, roof: deckY });
+  a.cap(inner, deckY, top - .6);
   // Filling station.
   const g = groundSpan(HOUSE), h = g[1] + 6.6; prism(a, HOUSE, g[0] - 2, h, 0xd5d6d2, { roof: 0x9b9a94 }); prism(a, TOWER, h, h + 2.8, 0xd5d6d2, { roof: 0x9b9a94 });
   a.walls(HOUSE, (e, i) => { if (i !== 2) return; e.quad(a.b, 1, e.len - 1, a.up(g[1] + .1), a.up(g[1] + 2.9), .03, 0x50636c, GLASS); e.quad(a.b, 1.4, 8, a.up(g[1] + .3), a.up(g[1] + 2.7), .05, 0x7d7663, GLOW); for (const s of [2, 5, 8]) e.quad(a.b, s, s + 1.2, a.up(g[1] + 4.1), a.up(g[1] + 5.3), .03, 0x3f5f5a, GLASS); });

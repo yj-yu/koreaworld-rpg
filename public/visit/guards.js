@@ -31,7 +31,8 @@ function drumHands(o) {
 for (const [name, run, ease] of [['guard_pole', poleHand, .2], ['guard_drum', drumHands, .12]]) GESTURES[name] ||= { name, seconds: 0, run, ease, need: null };
 
 // ---- one picture for the flags, the head of the drum, the badge of the chief and the board
-const ART = { w: 1024, h: 512, flag: [0, 1, 2, 3].map(i => [i * 256 + 4, 4, 248, 196]), board: [4, 210, 480, 296], skin: [496, 210, 290, 290], badge: [800, 210, 90, 90] };
+const ART = { w: 1024, h: 512, flag: [0, 1, 2, 3].map(i => [i * 256 + 4, 4, 248, 196]), board: [4, 210, 480, 296], skin: [496, 210, 290, 290], badge: [800, 210, 90, 90],
+  plume: [800, 312, 62, 192], robe: [876, 312, 140, 192], belt: [904, 212, 112, 16], cord: [904, 238, 14, 62], felt: [928, 238, 88, 62] };
 const uv = ([x, y, w, h]) => [x / ART.w, 1 - (y + h) / ART.h, (x + w) / ART.w, 1 - y / ART.h];
 function paint(L) {
   const c = document.createElement('canvas'); c.width = ART.w; c.height = ART.h; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round';
@@ -55,23 +56,84 @@ function paint(L) {
   // head of the drum: hide, a ring and the three part swirl
   { const [x, y, w, h] = ART.skin, a = x + w / 2, b = y + h / 2; g.fillStyle = '#d9c39a'; g.fillRect(x, y, w, h); for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(120,84,44,${.02 + (k * 37 % 10) / 200})`; g.fillRect(x + k * 71 % w, y + k * 113 % h, 14, 2); } g.lineWidth = 7; g.strokeStyle = '#7d1c1a'; g.beginPath(); g.arc(a, b, 118, 0, 7); g.stroke();
     ['#b3201f', '#1e4fa3', '#e0ac22'].forEach((col, k) => { g.save(); g.translate(a, b); g.rotate(k * 2 * PI / 3); g.fillStyle = col; g.beginPath(); g.arc(0, 0, 78, -PI / 2, PI / 6); g.arc(78 / 2 * cos(PI / 6), 39 * sin(PI / 6), 39, PI / 6, PI / 6 + PI, true); g.arc(0, -39, 39, PI / 2, -PI / 2, false); g.closePath(); g.fill(); g.restore(); }); }
-  { const [x, y, w, h] = ART.badge; g.fillStyle = '#d6a21f'; g.fillRect(x, y, w, h); g.fillStyle = '#8d1414'; g.textAlign = 'center'; g.font = 'bold 27px serif'; ['守', '門', '將'].forEach((t, i) => g.fillText(t, x + w / 2, y + 30 + i * 26)); }
+  // The remaining corner of the drum sheet. Give the opaque cloth a gutter for mipmaps.
+  function patch([x, y, w, h], bg, draw) {
+    g.save(); g.translate(x, y);
+    if (bg) { g.fillStyle = bg; g.fillRect(-3, -3, w + 6, h + 6); }
+    g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(w, h); g.restore();
+  }
+  patch(ART.badge, '#895417', () => {
+    dot(45, 45, 42, 42, '#edc868'); dot(45, 45, 39, 39, '#9c621b'); dot(45, 45, 37, 37, '#e3b343');
+    g.fillStyle = '#440907'; g.textAlign = 'center'; g.font = 'bold 22px serif';
+    ['守', '門', '將'].forEach((t, i) => g.fillText(t, 45, 31 + i * 21));
+  });
+  patch(ART.plume, null, () => {
+    for (const side of [-1, 1]) for (let i = 0; i < 49; i++) {
+      const y = 155 - i * 2.62, span = side * (8 + 17 * sin(i * .056) + 3 * sin(i * 5));
+      curve([[31, y], [31 + span * .84, y - 18], [31 + span, y - 26 - 3 * cos(i)]], 2.6, ['#203e2a', '#254439', '#7a682b', '#166052'][i % 4]);
+    }
+    curve([[31, 193], [30, 125], [31, 41]], 4, '#513823');
+    curve([[30, 192], [29, 125], [30, 41]], 1.5, '#c49750');
+    for (const [r, col] of [[19, '#12332d'], [16, '#be902e'], [13, '#307c64'], [9, '#165690'], [6, '#141e43']]) dot(31, 30, r, r * 1.21, col);
+  });
+  patch(ART.cord, null, () => {
+    curve([[7, 0], [7, 62]], 3, '#492c1b');
+    for (let i = 0; i < 8; i++) {
+      dot(7, 4 + i * 7.7, 4.6, 4.2, i % 3 ? '#511d19' : '#9b6822');
+      dot(5, 2 + i * 7.7, 1.4, 1.1, '#f4cf91');
+    }
+  });
+  patch(ART.belt, '#202027', (w, h) => {
+    g.fillStyle = '#9f7640'; for (const y of [1, h - 2]) g.fillRect(0, y, w, 1);
+    for (let x = 4; x < w; x += 8) {
+      dot(x, 8, 2.4, 4.8, '#ba8936'); dot(x, 7, 2, 3.6, '#efd07a'); dot(x, 8, 1.1, 2.2, '#833722');
+    }
+  });
+  patch(ART.felt, '#f8f5f0', (w, h) => {
+    g.fillStyle = '#aaa6a1'; g.fillRect(0, 0, w, 10); g.fillRect(0, 45, w, 2); g.fillRect(0, h - 3, w, 3);
+    for (let i = 0; i < w; i += 4) { g.fillStyle = '#ccc7be'; g.fillRect(i, 47, 1, 7); }
+  });
+  patch(ART.robe, '#f6f3ef', (w, h) => {
+    for (let x = 0; x < w; x += 10) {
+      g.fillStyle = '#8e8790'; g.fillRect(x, h - 7, 10, 2);
+      curve([[x + 5, 70], [x + 4, 125], [x + 2, h]], 4, '#d7cfca');
+      for (let y = 8 + x % 20; y < h - 12; y += 22) for (let i = 0; i < 4; i++) {
+        const a = i * PI / 2;
+        dot(x + 5 + 2 * sin(a), y + 3 * cos(a), 1.2, 2.6, '#e0d7cf', -a);
+      }
+    }
+  });
   { const [x, y, w, h] = ART.board; g.fillStyle = '#f3ecdb'; g.fillRect(x, y, w, h); g.fillStyle = '#8b1a18'; g.fillRect(x, y, w, 74); g.textAlign = 'center'; g.fillStyle = '#fff6e2'; g.font = 'bold 42px serif'; g.fillText('광화문 수문장 교대의식', x + w / 2, y + 52); g.fillStyle = '#241c18'; g.font = 'bold 34px sans-serif'; g.fillText('수문장 교대의식  10:00  14:00', x + w / 2, y + 126); g.fillText('광화문 파수의식  11:00  13:00', x + w / 2, y + 176); g.font = '27px sans-serif'; g.fillStyle = '#5a4c42'; g.fillText('화요일은 쉽니다. 비나 눈이 오면 열리지 않습니다', x + w / 2, y + 226); g.fillText('수문군에게 말을 걸거나 만지지 말아 주세요', x + w / 2, y + 268); }
   g.fillStyle = '#fff'; g.fillRect(0, ART.h - 3, 3, 3); return c;          // the corner that plain shapes fall on is solid, for the shadow
 }
 
 function figure(T, THREE, i) {
   const k = KIND[i], b = i * PART, r = k.robe, sleeve = k.chief ? YELLOW : r;
-  T.skin(b + BODY, [[0, .34, 0, .27, .235, r], [0, .70, -.005, .215, .175, r], [0, 1.03, 0, .165, .125, r], [0, 1.24, 0, .205, .135, r], [0, 1.41, -.01, .185, .105, r], [0, 1.485, -.01, .07, .065, r]], 9);
+  T.skin(b + BODY, [[0, .34, 0, .27, .235, r], [0, .70, -.005, .215, .175, r], [0, 1.03, 0, .165, .125, r], [0, 1.24, 0, .205, .135, r], [0, 1.41, -.01, .185, .105, r], [0, 1.485, -.01, .07, .065, r]], 9, true, uv(ART.robe));
   T.skin(b + BODY, [[0, 1.46, -.005, .058, .056, SKIN], [0, 1.53, .005, .052, .056, SKIN], [0, 1.555, .02, .062, .075, SKIN], [0, 1.63, .012, .078, .092, SKIN], [0, 1.70, .008, .078, .094, SKIN], [0, 1.76, 0, .05, .06, BLACK]], 7);
   T.box(b + BODY, WHITE, .042, 1.425, .098, .032, .13, .012, { rz: -.55, rx: -.2 }).box(b + BODY, WHITE, -.042, 1.425, .100, .032, .13, .012, { rz: .55, rx: -.2 });
   T.box(b + BODY, 0x2a1c18, 0, 1.652, .098, .085, .012, .010); if (k.chief) T.box(b + BODY, BLACK, 0, 1.565, .088, .05, .05, .022);          // eyes, the beard of the chief
-  T.skin(b + BELT, [[0, 1.005, 0, .182, .142, BLACK], [0, 1.055, 0, .180, .140, BLACK]], 9).box(b + BELT, GOLD, 0, 1.03, .143, .05, .045, .012).box(b + BELT, k.chief ? BLUE : r === RED ? BLUE : RED, .07, .80, .172, .045, .44, .010, { rx: -.09 });
+  T.skin(b + BELT, [[0, 1.005, 0, .182, .142, 0xffffff], [0, 1.055, 0, .180, .140, 0xffffff]], 12, true, uv(ART.belt)).box(b + BELT, GOLD, 0, 1.03, .143, .05, .045, .012).box(b + BELT, k.chief ? BLUE : r === RED ? BLUE : RED, .07, .80, .172, .045, .44, .010, { rx: -.09 });
   if (k.chief) T.skin(b + BELT, [[.19, 1.10, .16, .014, .014, GOLD], [.20, .98, -.02, .018, .018, BLACK], [.21, .74, -.46, .015, .015, BLACK]], 5, false);          // sword at the left hip
   // hat: felt, a wide brim and a round crown, the tassel; that of the chief is red, with the badge and two feathers
-  const h = k.chief ? 0x9c1218 : BLACK; T.skin(b + HAT, [[0, 1.690, 0, .215, .225, h], [0, 1.712, 0, .10, .115, h], [0, 1.80, 0, .098, .112, h], [0, 1.86, 0, .066, .076, h], [0, 1.885, 0, .004, .004, h]], 9);
-  if (k.chief) { T.geo(b + HAT, new THREE.PlaneGeometry(.075, .075), 0xffffff, 0, 1.775, .117, { pic: uv(ART.badge), rx: -.06 }).box(b + HAT, GOLD, 0, 1.90, 0, .03, .05, .03); for (const s of [-1, 1]) for (const [y, w, c] of [[1.87, .035, 0x3b4a22], [2.04, .07, 0x2e5a34], [2.15, .035, 0x1b3f9a]]) T.box(b + HAT, c, s * (.10 + (y - 1.8) * .13), y, -.02, w, y > 2.1 ? .05 : .2, .008, { rz: -s * .13 }); }
-  else T.skin(b + HAT, [[0, 1.89, 0, .012, .012, GOLD], [0, 1.915, -.02, .035, .03, 0xc21f1f], [0, 1.82, -.13, .042, .02, 0xc21f1f], [0, 1.76, -.15, .01, .01, 0xc21f1f]], 4, false);
+  const h = k.chief ? 0x9c1218 : 0x231f20;
+  T.skin(b + HAT, [[0, 1.690, 0, .215, .225, h], [0, 1.712, 0, .10, .115], [0, 1.80, 0, .098, .112], [0, 1.86, 0, .066, .076], [0, 1.885, 0, .004, .004]], 14, true, uv(ART.felt));
+  for (const side of [-1, 1]) T.geo(b + HAT, new THREE.PlaneGeometry(.024, .202), 0xffffff, side * .105, 1.605, .059, { pic: uv(ART.cord), rz: -side * .145, rx: -.25 });
+  if (k.chief) {
+    T.geo(b + HAT, new THREE.CircleGeometry(.043, 20), 0xffffff, 0, 1.771, .116, { pic: uv(ART.badge), rx: -.06 });
+    T.skin(b + HAT, [[0, 1.874, 0, .024, .024, GOLD], [0, 1.893, 0, .018], [0, 1.90, 0, .022], [0, 1.929, 0, .003]], 8);
+    // Bow each vane across its shaft so the edge has a profile without a seam through the eye.
+    for (const side of [-1, 1]) {
+      const vane = new THREE.PlaneGeometry(.115, .42, 4, 6), { position, uv: tex } = vane.attributes;
+      for (let j = 0; j < position.count; j++) {
+        const u = tex.getX(j) * 2 - 1, v = tex.getY(j);
+        position.setX(j, position.getX(j) + side * (.038 * v * v - .01 * v));
+        position.setZ(j, .015 * (1 - u * u) * v - .034 * v * v);
+      }
+      vane.computeVertexNormals();
+      T.geo(b + HAT, vane, 0xffffff, side * .124, 1.975, -.024, { pic: uv(ART.plume), rz: -side * .19, rx: -.09 });
+    }
+  } else T.skin(b + HAT, [[0, 1.89, 0, .012, .012, GOLD], [0, 1.915, -.02, .035, .03, 0xc21f1f], [0, 1.82, -.13, .042, .02, 0xc21f1f], [0, 1.76, -.15, .01, .01, 0xc21f1f]], 4, false);
   const arm = (id, s, el, ha) => T.skin(id, [[-s * .045, .015, 0, .045, .05, sleeve], [...el, .072, .07, sleeve], [el[0] + (ha[0] - el[0]) * .62, el[1] + (ha[1] - el[1]) * .62, el[2] + (ha[2] - el[2]) * .62, .078, .075, sleeve], [el[0] + (ha[0] - el[0]) * .64, el[1] + (ha[1] - el[1]) * .64, el[2] + (ha[2] - el[2]) * .64, .042, .042, k.chief ? BROWN : WHITE], [...ha, .034, .034, k.chief ? BROWN : WHITE]], 5, false).box(id, SKIN, ha[0], ha[1] - (ha[2] < .1 ? .04 : 0), ha[2] + (ha[2] < .1 ? 0 : .04), .06, .085, .085);
   if (i === DRUMMER) { for (const [id, s] of [[ARM_L, 1], [ARM_R, -1]]) { arm(b + id, s, [s * .07, -.27, .05], [s * .0, -.24, .30]); T.skin(b + id, [[0, -.24, .25, .013, .013, 0xb98a50], [-s * .09, -.21, .66, .013, .013, 0xb98a50]], 4, false).geo(b + id, new THREE.SphereGeometry(.03, 5, 4), RED, -s * .09, -.21, .66); } }
   else { arm(b + ARM_L, 1, [.075, -.27, -.03], [.075, -.52, .07]); arm(b + ARM_R, -1, [-.10, -.26, -.01], [-.15, -.33, .25]); }

@@ -7,6 +7,7 @@ import { SKYWATCH } from '../skywatch/list.js';
 import { WATERWORKS } from '../waterworks/list.js';
 import { GROUNDS } from '../grounds/list.js';
 import { WATERFALLS } from '../waterfalls/list.js';
+import { MARKETS } from '../markets/list.js';
 import { LIGHTHOUSES } from '../lighthouses/list.js';
 export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
@@ -21,6 +22,7 @@ export const PLACES = [
   at('ikseon', 37.5741, 126.9896, 300, () => import('./ikseon.js')),        // Ikseon-dong lanes
   at('gwangjang', 37.5701, 126.9995, 300, () => import('./gwangjang.js')),     // Gwangjang Market
   at('seochon', 37.5806, 126.9702, 320, () => import('./seochon.js')),       // Tongin Market and Seochon
+  ...MARKETS.map(p => at(...p)),          // the famous markets of Seoul
   ...CABLEWAYS.map(p => at(...p)),          // cable cars and rail bikes of the regions
   ...WEST.map(place => at(...place)),          // Jeolla and Chungcheong
   ...EAST.map(p => at(...p)),          // Gyeongsang and Gangwon

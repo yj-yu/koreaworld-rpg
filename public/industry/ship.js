@@ -53,11 +53,14 @@ export function ship(S, [type, L, B, D, stage, sunk], lod) {
       const a = R[i],
         b = R[i + 1],
         m = p => [-p[0], p[1], p[2]];
-      fwd ? S.quad(m(a), a, b, m(b), C.primer) : S.quad(a, m(a), m(b), b, side);
+      if (b[1] === a[1] || b[1] < -1) continue;
+      const paint = stage > 2 && i < 2 ? C.keel : side;
+      fwd ? S.quad(m(a), a, b, m(b), paint) : S.quad(a, m(a), m(b), b, paint);
     }
   };
   cap(row(0), false);
-  if (end < 1) cap(last, true);
+  // The last station retains a finite breadth even at the stem.
+  cap(last, true);
   const deck = base + D;
   if (lod && stage === 1) for (let i = 1; i < 6; i++) S.box(0, base + ht((end * i) / 6) - 0.5, at((end * i) / 6), B * 0.9, 2.6, 0.5, C.primer); // bulkheads that stand out of the open blocks
   if (lod > 1 && stage < 3)
@@ -96,21 +99,41 @@ export function ship(S, [type, L, B, D, stage, sunk], lod) {
       if (abs(t - 0.66) > 0.03) S.box(0, deck, at(t), B * 0.92, stage > 2 ? 9 : 2, lod ? 1.6 : 4, stage > 2 ? C.steel : C.primer);
     }
   if (type === 2 && lod) {
-    S.box(0, deck + 1, at(0.55), 4, 1.2, L * 0.6, C.pipe);
-    for (const s of [-1, 1]) S.box(s * B * 0.2, deck, at(0.53), B * 0.5, 2.2, 2, C.rust);
+    // Cargo lines turn out to the loading manifold on each side amidships.
+    for (const i of [-1, 0, 1]) {
+      const z = at(0.53) + i * 1.6;
+      beam(S, [i * 1.4, deck + 1.4, at(0.22)], [i * 1.4, deck + 1.4, at(0.85)], 0.95, C.pipe);
+      beam(S, [-B * 0.45, deck + 1.4, z], [B * 0.45, deck + 1.4, z], 0.95, C.pipe);
+      if (lod > 1)
+        for (const s of [-1, 1]) S.bar([s * B * 0.45, deck + 1.4, z], [s * B * 0.46, deck + 1.4, z], 0.8, 0.8, 6, C.rust, 2);
+    }
+    for (const s of [-1, 1]) S.box(s * B * 0.4, deck, at(0.53), 2, 1, 6, C.steel);
+    if (lod > 1) for (let i = 0; i < 8; i++) S.box(0, deck, at(0.24 + i * 0.084), 4.5, 1, 0.6, C.steel);
   }
   if (type === 3) for (let i = 0; i < 7; i++) S.box(0, deck, at(0.27 + i * 0.092), B * 0.55, 2.4, L * 0.066, stage > 2 ? C.green : C.primer);
   if (stage < 3) return S;
   // deckhouse and funnel; a large container ship has its bridge forward
   const house = (t, w, l, h) => {
-    S.box(0, deck, at(t), w, h, l, C.white);
+    S.box(0, deck, at(t), w, h - 3, l, C.white);
     if (lod) {
       S.mark(0, stage === 4 ? 0.55 : 0.25);
-      for (let y = 3; y < h - 2; y += lod > 1 ? 3 : 6)
-        for (const s of [-1, 1]) S.box(0, deck + y, at(t) + s * (l / 2 + 0.02), w * 0.86, 1, 0.1, C.black, { bottom: true });
+      // Inset rhythm of accommodation windows, with a wider wheelhouse above.
+      // Only the outer face is visible, leaving room for mullions in the same budget.
+      const windows = (y, width, depth, height, n, offset = 0) => {
+        for (const s of [-1, 1]) {
+          const z = at(t) + offset + s * (depth + 0.06);
+          for (let i = 0; i < n; i++) {
+            const x = width * ((i + 0.5) / n - 0.5),
+              a = (s * width * 0.42) / n;
+            S.quad([x - a, y, z], [x + a, y, z], [x + a, y + height, z], [x - a, y + height, z], C.black);
+          }
+        }
+      };
+      for (let y = 3; y < h - 4; y += lod > 1 ? 3 : 6) windows(deck + y, w * 0.86, l / 2, 1, lod > 1 ? 4 : 1);
+      windows(deck + h - 2.5, B * 0.99, 3.5, 1.65, lod > 1 ? 8 : 3, l / 2 - 3.5);
       S.mark();
     }
-    S.box(0, deck + h - 3, at(t) + l * 0.1, B * 1.02, 2.8, 5, C.white, { bottom: true });
+    S.box(0, deck + h - 3, at(t) + l / 2 - 3.5, B * 1.02, 3, 7, C.white, { bottom: true });
   };
   const back = 0.14;
   if (type === 1 && L > 300) {

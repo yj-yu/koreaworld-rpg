@@ -36,7 +36,7 @@ export function skyCover(u, dx, h, dz, sunH = h) {
   if (h <= .016 || !u.cloudCoverage?.value) return 0;
   const time = u.time.value * u.cloudSpeed.value, scale = 6040 * u.cloudScale.value / ((h + .2) * (1 - .9 * u.cloudElevation.value));
   let x = dx * scale + time * 1000 + 13.43, y = dz * scale + time * 1000 + 8.18, field = 0, weight = 1;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0, layers = u.uLowCloud?.value ? 2 : 4; i < layers; i++) {
     if (i >= 2) { const cutoff = i === 2 ? .047 : .165; weight *= smooth(cutoff, cutoff * 1.6, h); }
     const a = Math.floor(x), b = Math.floor(y), t = ease(x - a);
     const layer = 1.5 * mix(mix(cell(a, b), cell(a + 1, b), t), mix(cell(a, b + 1), cell(a + 1, b + 1), t), ease(y - b));

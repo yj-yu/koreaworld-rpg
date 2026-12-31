@@ -333,14 +333,14 @@ if (boxLamp > 0.) diffuseColor.rgb = vec3(.6, .62, .6);
     float bay = vBxS.x / max(1., floor(vBxS.x / 2. + .5)), x = vBxP.x + vBxS.x * .5, z = abs(vBxP.z), ax = max(fwidth(vBxP.x), .002), az = max(fwidth(vBxP.z), .002);
     float d = abs(fract(x / bay + .5) - .5) * bay, h = abs(fract(x / bay) - .5) * bay, crown = step(.0132, vBxS.y), under = step(vBxN.y, 0.);
     float steel = max(1. - smoothstep(.045, .045 + ax, d), 1. - smoothstep(.035, .035 + az, vBxS.z * .5 - z));
-    steel = max(steel, .8 * max(1. - smoothstep(.014, .014 + ax, h), (1. - crown) * (1. - smoothstep(.014, .014 + az, z))));
+    steel = max(steel, .4 * max(1. - smoothstep(.014, .014 + ax, h), (1. - crown) * (1. - smoothstep(.014, .014 + az, z))));
     // dust lies in drifts, washed down between the bars
     float dust = sideN(vec2(vBxP.x * 1.7 + vBxK * 50., vBxP.z * 5.)) * .6 + sideN(vec2(vBxP.x * 9., vBxP.z * 1.3)) * .4;
     vec3 sheet = diffuseColor.rgb * mix(.8, 1.12, crown) * (.78 + .3 * dust);
     // a tube 1.2 m long under every other rib bay
     float tube = under * crown * step(fract(x / bay * .5), .5) * (1. - smoothstep(.6, .6 + ax, h)) * (1. - smoothstep(.05, .05 + az, z));
-    diffuseColor.rgb = mix(sheet, vec3(.09, .1, .1), steel);
-    boxLit += under * (1. - steel) * sheet * (.62 * (1. - uBoxNight) * mix(.75, 1.25, crown) + vec3(1., .86, .66) * .3 * uBoxLamps * mix(.6, 1.2, crown));
+    diffuseColor.rgb = mix(sheet, vec3(.2, .2, .19), steel);
+    boxLit += under * (1. - steel) * sheet * ((1. - uBoxNight) * mix(1., 1.3, crown) + vec3(1., .86, .66) * .3 * uBoxLamps * mix(.6, 1.2, crown));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.85), tube);
     boxLit = mix(boxLit, vec3(1., .95, .85) * (.25 + 1.6 * uBoxLamps), tube);
   }

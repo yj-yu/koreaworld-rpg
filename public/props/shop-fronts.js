@@ -1,3 +1,4 @@
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { bikeKey, dressScooter, scooterPaint, scooterStub, takenBikes } from './parked-scooter.js';
 import { toGeometry } from './shop-alley-kit.js';
 import { levels, patch, tint } from './prop-dress.js';
@@ -12,6 +13,7 @@ import { coins } from '../props-ext/laundries.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { underRoof } from '../props-ext/market-lanes.js';
+import { underArcade } from '../markets/namdaemun-line.js';
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -162,7 +164,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         }
         let y;
         // In the covered alleys of Gwangjang market the food stalls stand in the middle: no folding tables, motorbikes or goods before the shops.
-        if (underRoof(...P(t, 0, 1.5))) continue;
+        if (underRoof(...P(t, 0, 1.5)) || underArcade(...P(t, 0, 1.5))) continue;
         // Leave the 95 cm door and a little elbow room clear up to the kerb.
         let tables = 0;
         if (kind && kind < 3 && !vac && !rc && h(4) < (kind === 1 ? 0.45 * often : 0.7)) for (let i = 0, m = 1 + (w >= 4 && h(5) < 0.5); i < m; i++) {
@@ -331,7 +333,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       }
       return true;
     };
-    const draw = placed => {
+    const draw = (placed, rebuilding = false) => {
       const n = MAX.map(() => 0), signs = floorSigns();
       night = isNight(); last = placed; bare = bared.rev + garages.rev + coins.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
       const dark = dusk(), rate = late();
@@ -363,11 +365,17 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y + lift(it), it.z), Q.setFromAxisAngle(UP, it.yaw), bare ? SC.set(1, it.s[1], 1) : it.s ? SC.set(...it.s) : SC.set(1, 1, 1)));
         m.setColorAt(i, C.setRGB(...(bare ? ONE : it.col)));
       }
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+      all.forEach((m, t) => {
+        m.count = n[t];
+        // Only the first mesh is published by createStreetProps, and only on a rebuild.
+        if (n[t] && (t || !rebuilding)) uploadTransforms(m, n[t]);
+        if (n[t]) m.computeBoundingSphere();
+        if (t) m.visible = n[t] > 0 || !m.frustumCulled;
+      });
     };
     const api = createStreetProps({
       ...o, geometry: G[0], material: shared, maxCount: 6000, radius: [180, 110], move: 40, target: 'shop', ground: true, col: true,
-      compute: function* (ctx) { while (pedF === undefined) yield 'wait'; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: draw,
+      compute: function* (ctx) { while (pedF === undefined) yield 'wait'; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: placed => draw(placed, true),
       onDispose: () => { L.forEach(l => l.dispose()); extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     const up = api.update;

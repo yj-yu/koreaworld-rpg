@@ -8,6 +8,7 @@ import { farLine } from '../lib/thin-line.js';
 import { TOWER, roadModel, roadLevels } from '../app-ext/road-models.js';
 import { reach } from '../app-ext/prop-levels.js';
 import { TILE, nameOf, read } from './power-tiles.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 const { H: H0, ARMS, INS, half: hw } = TOWER, { hypot, sin, cos, min, max, round, floor, abs } = Math;
 export const SEEN = 3000, NEAR = 450, MOST = 10, FINE = 1400, MOVE = 120, TRIANGLES = 19000;
 /** 높이 h인 탑 모델이 d m에서 쓰는 삼각형 수 (road-models.js tower의 세 단계). 다가갈 만큼(MOVE) 가까이 잡는다 */
@@ -114,7 +115,7 @@ export function createPowerLines({ THREE }, scene, heightAt) {
     stats.towers = 0; for (const t of towers.values()) if (hypot(t[0] - px, t[1] - pz) < SEEN) stats.towers++;
     stats.bars = n / 6; stand(solid);
   }
-  const pump = () => { raf = 0; if (dead || !job) return; const t = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t < 1.5); stats.ms = max(stats.ms, performance.now() - t); if (r.done) job = null; else raf = requestAnimationFrame(pump); };
+  const pump = () => { raf = 0; if (dead || !job) return; const t = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t < 1.5); stats.ms = max(stats.ms, performance.now() - t); if (r.done) job = null; else raf = nextTurn(pump); };
   // 가까운 탑 자리의 땅 높이: 지형이 도착하거나 고와지면 달라진다
   const ground = (px, pz) => { let s = 0, n = 0; for (const T of tiles.values()) if (T?.t) for (let i = 0; i < T.own; i++) { const [x, z] = T.t[i]; if (abs(x - px) < 1200 && abs(z - pz) < 1200) { const h = heightAt(x, z); if (Number.isFinite(h)) { s += h; n++; } } } for (const q of yards?.list || []) if (abs(q.x - px) < 1200 && abs(q.z - pz) < 1200) { const h = heightAt(q.x, q.z); if (Number.isFinite(h)) { s += h; n++; } } return n ? s / n + n * 1e3 : 0; };
   function look(px, pz) {
@@ -129,11 +130,11 @@ export function createPowerLines({ THREE }, scene, heightAt) {
     if (!yards && hypot(px, pz) > 13000) { yards = {}; import('./power-yards.js').then(async m => { const list = await m.loadYards(); if (!dead) { yards = { ...m, list }; at = null; } }).catch(() => setTimeout(() => { yards = null; }, 20000)); }
     if (job) return;
     const g = ground(px, pz); if (at && hypot(px - at[0], pz - at[1]) < MOVE && abs(g - sum) < .3) return;
-    at = [px, pz]; sum = g; job = build(px, pz); raf ||= requestAnimationFrame(pump);
+    at = [px, pz]; sum = g; job = build(px, pz); raf ||= nextTurn(pump);
   }
   const timer = setInterval(() => { const p = globalThis.__game?.st?.pos; if (p) look(p.x, p.z); }, 1000);
   return {
     stats, update: look,
-    dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); job = null; clearNear(); clearWires(); unblock(); tiles.clear(); geo.dispose(); mat.dispose(); lmat.dispose(); },
+    dispose() { dead = true; clearInterval(timer); dropTurn(raf); job = null; clearNear(); clearWires(); unblock(); tiles.clear(); geo.dispose(); mat.dispose(); lmat.dispose(); },
   };
 }

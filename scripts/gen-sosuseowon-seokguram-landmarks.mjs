@@ -1,6 +1,7 @@
 // Original geometry from Wikimedia Commons reference views Seokguram_sukwangjeon.jpg,
 // 정면에서 바라본 경주 석굴암 석굴.jpg, 소수서원 강학당.jpg and Sosuseowon.jpg.
 // No embedded photographs. Estimated dimensions, paint, site orientation and evening light.
+import { carveSeokguramLotus } from './lib/seokguram-lotus.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { weld } from '@gltf-transform/functions';
 import { createHeritageBuilder, exportHeritageGlb, addBox, addQuad, addStrut, addPolyFrustum, addBlob } from './lib/heritage-park-kit.mjs';
@@ -11,7 +12,7 @@ const red=0x8e3428, dark=0x50281d, pine=0x33674e, jade=0x579375, gold=0xe9ac59;
 const gray=0xb7afa1, pale=0xd4ccbb, shadow=0x665e51, paper=0xe6e3d4;
 const tile=0x404348, ridge=0x626469, signs=[-1,1];
 
-for(const grotto of [true,false]){
+for(const grotto of process.argv.includes('--seokguram') ? [true] : [true,false]){
   const id=grotto?'gyeongju-seokguram':'yeongju-sosuseowon';
   const b=createHeritageBuilder({emissive:grotto?[.052,.028,.014]:[.16,.098,.053]});
   const box=(x,y,z,w,h,d,c,k=0)=>addBox(b,x-w/2,x+w/2,y,y+h,z-d/2,z+d/2,c,k,{bottom:true});
@@ -42,7 +43,23 @@ for(const grotto of [true,false]){
     const part=(a,y,t,d,h,c)=>box(x+(turn?t:a),floor+y,z+(turn?a:t),turn?.045:d,h,turn?d:.045,c);
     part(0,.018,0,w,head-floor-.02,pine);
     part(0,.51,.031,w-.105,head-floor-.62,paper);
-    for(let j=0;j<6;j++)part((j-2.5)*w/6,.07,.04,.018,.38,jade);
+    if(grotto){
+      // Fine timber lattice over the recessed paper leaves. The cabinet rails
+      // stand proud of the muntins and carry a pair of dark hinge straps.
+      const pane=(a,y,d,h,c,offset)=>panel(x+a,floor+y,z+offset,d,h,c);
+      for(let i=-3;i<=3;i++)pane(i*w*.107,.51,.014,head-floor-.62,0x638270,.061);
+      for(let i=1;i<16;i++)pane(0,.51+i*(head-floor-.62)/16,w-.105,.013,0x527865,.067);
+      for(const y of [.57,1.55,1.74,2.82]){
+        pane(0,y,w-.032,.051,pine,.073);
+        pane(0,y+.041,w-.032,.01,jade,.079);
+      }
+      for(const y of [.62,2.73])pane(Math.sign(x)*w*.37,y,.192,.034,0x41382d,.081);
+    }
+    for(let j=0;j<6;j++){
+      const offset=(j-2.5)*w/6;
+      if(grotto)panel(x+offset,floor+.07,z+.04,.018,.38,jade);
+      else part(offset,.07,.04,.018,.38,jade);
+    }
     part(0,.485,.057,w,.042,red);
     part(-w*.32,1,.064,.048,.124,0x39332e);
   }
@@ -65,16 +82,21 @@ for(const grotto of [true,false]){
     // Earth above the rotunda stops behind the timber vestibule.
     const mound=-5.73;
     drum(0,-2.4,mound,5.53,5.5,4,0x93897a,32);
-    for(let i=0;i<13;i++){
-      const a=i*Math.PI/26,d=(i+1)*Math.PI/26;
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/24,d=(i+1)*Math.PI/24;
       addPolyFrustum(b,{cz:mound,y0:1.6+9*Math.sin(a),y1:1.6+9*Math.sin(d),
-        r0:5.5*Math.cos(a),r1:i===12?0:5.5*Math.cos(d),sides:32,
+        r0:5.5*Math.cos(a),r1:i===11?0:5.5*Math.cos(d),sides:32,
         hex:i<4?0x577446:i<9?0x668051:0x738e56,capTop:false,capBot:false});
     }
     box(0,floor,-.06,X*2,head-floor,.19,0x342a21);
     for(const s of signs){
       box(s*(X-.06),floor,cz,.11,head-floor,2*Z,0xd38d47);
-      for(let j=0;j<12;j++)box(s*X,floor+1.42,rear+j*.3,.06,1.57,.07,red);
+      // Sashes sit against the outer face of the solid side wall.
+      for(let j=0;j<12;j++){
+        const x=s*(X+.022),z=rear+j*.3;
+        addQuad(b,[x,floor+1.42,z-.035],[x,floor+1.42,z+.035],
+          [x,floor+2.99,z+.035],[x,floor+2.99,z-.035],red);
+      }
       box(s*X,floor+1.36,cz,.122,.13,2*Z,red);
       box(s*2.61,floor,.56,2.77,head-floor,.44,shadow);
       for(let j=0;j<5;j++)box(s*1.38,floor+j*.57,.946,.49,.564,.55,j%2?gray:0xaea18c);
@@ -82,7 +104,7 @@ for(const grotto of [true,false]){
     for(const x of [-3.3,0,3.3])for(const s of signs)door(x+s*1.077,front-.13,.92);
     // Seen through the portal only. Shape the neck, chest and shoulders
     // with elliptical sections instead of stretching a sphere into the torso.
-    const stone=0xc7af89;
+    const stone=0xcbc2b1;
     const oval=(x,y,z,rx,ry,rz,c=stone,sub=1)=>addBlob(b,{x,y:y+floor,z,rx,ry,rz,hex:c,shadeHex:c,sunHex:c,jit:0,sub,flattenBottom:1,skyBias:0});
     const line=(a,d,r,c)=>beam([a[0],a[1]+floor,a[2]],[d[0],d[1]+floor,d[2]],r,c);
     drum(0,floor,.62,.91,.91,.12,shadow);
@@ -105,8 +127,8 @@ for(const grotto of [true,false]){
       oval(s*.43,1.343,.71,.128,.323,.155);
       oval(s*.211,2.026,.685,.046,.146,.071);
     }
-    oval(0,2.054,.695,.226,.278,.232,0xdac39e,2);
-    oval(0,2.222,.666,.24,.174,.223,0xa99272);
+    oval(0,2.054,.695,.226,.278,.232,0xd5cbb9,2);
+    oval(0,2.222,.666,.24,.174,.223,0x999184);
     oval(0,2.389,.669,.071,.054,.089);
     for(const s of signs){
       oval(.088*s,2.045,.895,.065,.018,.024,0xbd9e78);
@@ -119,21 +141,25 @@ for(const grotto of [true,false]){
     oval(0,1.963,.928,.045,.026,.036);
     oval(0,1.91,.9,.064,.01,.013,0x745741);
     oval(0,1.894,.895,.054,.013,.01);
-    oval(-.445,1.123,.89,.101,.139,.227);
-    oval(-.45,.913,1.134,.077,.162,.055);
-    oval(.295,1.104,.856,.219,.119,.158);
-    oval(.121,1.035,1.002,.177,.054,.092);
-    for(let k=0;k<4;k++)line([-.49+k*.026,.868,1.166],[-.5+k*.03,.736,1.149],.014,stone);
-    for(let k=0;k<4;k++){
-      const fold=t=>[t,1.215+.06*k+.69*(t+.24)**2,.704+.309*Math.sqrt(1-(t/.433)**2)];
-      for(let j=-4;j<3;j++)line(fold(j*.082),fold((j+1)*.082),.015,0xab926c);
+    oval(-.445,1.103,.89,.101,.139,.227);
+    oval(-.45,.95,1.077,.077,.162,.083);
+    oval(.295,1.085,.856,.219,.131,.158);
+    oval(.121,1.019,.977,.177,.072,.116);
+    for(let k=0;k<4;k++)line([-.49+k*.026,.868,1.149],[-.5+k*.03,.74+.013*Math.abs(k-1),1.119],.014,stone);
+    // The robe crosses the chest onto the left shoulder. Follow the actual
+    // torso profile right out to the side seam, leaving the right shoulder bare.
+    for(let k=0;k<5;k++){
+      const fold=t=>{
+        const y=1.125+.069*k+.69*(t+.24)**2;
+        const i=sections.findIndex(section=>section[0]>=y);
+        const lo=sections[i-1],hi=sections[i],u=(y-lo[0])/(hi[0]-lo[0]);
+        const width=lo[1]+u*(hi[1]-lo[1]),depth=lo[2]+u*(hi[2]-lo[2]);
+        return [t*width/.4,y,.69+depth*Math.sqrt(1-(t/.4)**2)];
+      };
+      for(let j=-5;j<5;j++)line(fold(j*.08),fold((j+1)*.08),.014,0xb3a997);
     }
-    // Incised nimbus and a pair of round stone jambs frame the statue.
     panel(0,floor+.55,.047,2.38,2.44,0x503e2d,2);
-    for(let k=0;k<32;k++){
-      const halo=j=>[.493*Math.cos(j*Math.PI/16),2.089+.493*Math.sin(j*Math.PI/16),.151];
-      line(halo(k),halo(k+1),.039,0xba9861);
-    }
+    carveSeokguramLotus(b,floor);
     for(const s of signs){
       drum(s*1.074,floor,1.43,.17,.17,2.47,gray);
       for(const y of [.11,1.14,2.25])drum(s*1.074,floor+y,1.43,.208,.206,.136,pale);
@@ -146,8 +172,14 @@ for(const grotto of [true,false]){
   }
   // Stone shoes, tapered round posts, interlocking bracket arms and painted end grain.
   for(const x of columns)for(const z of [rear,front,...(Math.abs(x)===X?[cz-Z/3,cz+Z/3]:[])]){
-    drum(x,base,z,.27,.222,.25,gray);
-    drum(x,base+.25,z,.192,.158,head-base-.24,red);
+    if(grotto){
+      // Open the hidden joints where the post meets the shoe and capital.
+      addPolyFrustum(b,{cx:x,cz:z,y0:base,y1:base+.25,r0:.27,r1:.222,sides:12,hex:gray});
+      addPolyFrustum(b,{cx:x,cz:z,y0:base+.25,y1:head+.01,r0:.192,r1:.158,sides:12,hex:red,capTop:false});
+    }else{
+      drum(x,base,z,.27,.222,.25,gray);
+      drum(x,base+.25,z,.192,.158,head-base-.24,red);
+    }
     for(let j=0;j<3;j++){
       box(x,head+.185*j,z,.37+.315*j,.175,.38+.282*j,j===1?red:pine);
       for(const s of signs)box(x+s*(.123+.151*j),head+.185*j+.033,z,.071,.105,.41+.28*j,jade);
@@ -275,7 +307,8 @@ for(const grotto of [true,false]){
   const grain=prim.getAttribute('TEXCOORD_1');
   for(let i=0;i<pos.getCount();i++){
     const [x,y,z]=pos.getElement(i,[]);
-    if(y>base+.02 && y<eave-.18 && z>rear-.8){
+    const sanctuaryStone=grotto && Math.abs(x)<1.28 && z<1.69 && z>.045 && y>=floor;
+    if(!sanctuaryStone && y>base+.02 && y<eave-.18 && z>rear-.8){
       // The paper and painted timber do not share the masonry's flecks.
       grain.setElement(i,[.501,.501]);
     }

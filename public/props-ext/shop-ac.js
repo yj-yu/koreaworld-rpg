@@ -30,6 +30,7 @@ import { FRAME, wallClass } from './facade-relief.js';
 import { wallReader } from './house-gates.js';
 import { shopFronts } from './shop-frames.js';
 import { signsRev, wallSigns } from './wall-signs.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 const R = 200, MAX = 700, PIECE = 16, COLD = 'cold'; // PIECE: shops looked at in the first piece, then 4 at a time
 // Convenience stores by name.
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
@@ -360,7 +361,7 @@ export function createShopAc({ THREE }, scene) {
         for (const t of pier ? [tp, ...pier.filter(t => t !== tp)] : [0, .6, -.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4].map(dt => tp + dt)) {
           const p = t === tp ? put : spot(t);
           // solid things that came in after the first choice (a street planter, a cabinet): points of the footprint, off the wall itself
-          if (!p || !clearOf(stuff, p[0] + nx * .17, p[1] + nz * .17, yaw, h, d) || shown.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) continue;
+          if (!p || globalThis.__marketFloor?.(p[0], p[1], 0) || !clearOf(stuff, p[0] + nx * .17, p[1] + nz * .17, yaw, h, d) || shown.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) continue;
           if ([-.45, 0, .45].some(a => [.05, .35].some(b2 => coll.hits?.({ x: p[0] + ux * a + nx * b2, z: p[1] + uz * a + nz * b2 }, .12)))) continue;
           body(p).forEach((v, i) => { item[i] = v; });
           return true;
@@ -518,6 +519,7 @@ export function createShopBacks({ THREE }, scene, relief) {
   function draw(px, pz) {
     const near = [], all = [], signs = wallSigns(G().streamer);
     for (const t of tiles.values()) for (const q of t.list || []) {
+      if (globalThis.__marketFloor?.(q.x, q.z, 2.7)) continue; // a market has fronts of its own there (markets/floor.js)
       if (signs.hit(q.x, q.z, q.nx, q.nz, q.y + (q.duct ? 2.2 : 2.6), q.y + q.tall, q.w / 2 + .1)) continue; // behind a shop sign or in front of it
       all.push(q); const d = Math.hypot(q.x - px, q.z - pz); if (d < BACK_R) near.push([d, q]);
     }
@@ -552,16 +554,16 @@ export function createShopBacks({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+      if (performance.now() - t0 > 2) { if (t.job) raf = nextTurn(pump); break work; }
     }
-    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + signsRev(st);
+    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + signsRev(st) + ',' + scene.userData.marketFloorTurn;
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
-  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead) raf = nextTurn(pump); }, 500);
   return {
     dispose() {
-      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      dead = true; clearInterval(timer); dropTurn(raf); tiles.clear();
       if (pool) { pool.clear('shop-backs'); pool.release(); pool = null; }
       delete scene.userData.shopBacks;
     },

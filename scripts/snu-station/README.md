@@ -62,6 +62,7 @@ node scripts/snu-station/look.mjs OUT station-crossing station-clinic station-br
 
 - Commit `data/snu-station/<area>.json`, your own models and the rebuilt registry. When `main` moved, take its registry and run `build.mjs` again: never merge it by hand.
 - Photographs are looked at, never stored or used as textures. No company logos and no tenant names on models.
+- Heights: `data/snu-station/heights.json` lists buildings that stand too low in the city tiles, storeys counted by eye. `node scripts/snu-station/heights.mjs` applies them before `build.mjs`; `--check` only looks.
 - `building-colors.json` colours the far city only after `node scripts/recolor-hlod.mjs --area snu-station`. Run it again after changing a wall colour. Without `--area` it also replaces far colours that other landmarks chose by hand.
 - Pictures of the state before: `node scripts/snu-station/look.mjs` on `main`.
 

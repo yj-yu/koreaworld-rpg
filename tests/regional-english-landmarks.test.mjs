@@ -72,6 +72,22 @@ test('regional guide resolves named facilities without extra page requests', asy
     return new Response(readFileSync(url));
   });
   for (const [query, name, district] of [
+    ['Gyodong Pharmacy', '교동약국', '인천 강화군'],
+    ['Namgung Clinic', '남궁의원', '인천 강화군'],
+    ['Isarang Dental Clinic', '이사랑치과의원', '인천 강화군'],
+    ['Gilsang Korean Medicine Clinic', '길상한의원', '인천 강화군'],
+    ['Bora Bookstore', '보라서점', '전남광주 화순군'],
+    ['Mallipo Gas Station', '만리포주유소', '충남 태안군'],
+    ['Iwon Petrol Station', '이원주유소', '충남 태안군'],
+    ['Toseong Rice Cake Mill', '토성떡방앗간', '강원 철원군'],
+    ['Seongju-eup Farm Machinery Rental', '성주읍 농기계 임대소', '경북 성주군'],
+    ['Pyeonghwa Village', '평화마을', '강원 인제군'],
+    ['Hwagang Homestay', '화강민박', '강원 철원군'],
+    ['Yeondo Grocery Store', '연도슈퍼', '인천 옹진군'],
+    ['Gogu Fishing Spot', '고구낚시터', '인천 강화군'],
+    ['Sahangpogu Public Restroom', '사항포구 공중화장실', '인천 옹진군'],
+    ['Jangchon Public Toilet', '장촌 공중화장실', '인천 옹진군'],
+    ['Daero Auto Repair Shop', '대로자동차공업사', '인천 옹진군'],
     ['Ari Park', '아리공원', '강원 화천군'],
     ['Goam Children’s Park', '고암어린이공원', '충남 홍성군'],
     ['Noam Neighbourhood Park', '노암근린공원', '충북 증평군'],
@@ -130,9 +146,25 @@ test('English facility searches keep exact names, categories and district bounda
   assert.deepEqual(await search('Ari Park', [['Arigongwon', 1, 2, 'park', local]]), []);
 });
 
+test('a fuel sign and a public restroom can share an exact registered name', async () => {
+  const sign = ['만리포주유소', 60, 80, 'fuel', county];
+  const toilet = ['만리포주유소', 0, 0, 'restroom', county];
+  const stop = ['만리포주유소', 5, 5, 'bus', county];
+  const page = [toilet, stop, sign];
+  for (const query of ['Mallipo Gas Station', 'Mallipo Petrol Station']) {
+    let reads = 0;
+    const found = await nameSearch(catalog, args(query), () => { reads++; return page; });
+    assert.deepEqual(found.rows, [sign]);
+    assert.equal(reads, 1);
+    const absent = await nameSearch(catalog, args(query), () => [toilet, stop]);
+    assert.deepEqual(absent.rows, []);
+  }
+});
+
 test('facility fallback rejects unqualified types and respects cancellation and page boundaries', async () => {
   for (const text of ['Park', 'Sports Park', "Children's Park", 'Traditional Market', 'Public Sports Centre',
-    'Natural Recreation Forest', 'Community Service Centre', '123 Park', 'Ab Park', 'Ari <park>', 'A'.repeat(100) + ' Park']) {
+    'Natural Recreation Forest', 'Community Service Centre', 'Farm Machinery Rental', 'Dental Clinic',
+    'Korean Medicine Clinic', 'Public Restroom', 'Gas Station', 'Rice Cake Mill', '123 Park', 'Ab Park', 'Ari <park>', 'A'.repeat(100) + ' Park']) {
     assert.equal(englishFacility(text, romanize), undefined, text);
   }
   assert.equal(englishFacility('Ari Park'), undefined);

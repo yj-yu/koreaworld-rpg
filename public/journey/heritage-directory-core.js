@@ -1,3 +1,6 @@
+import { provinceLoader as createLoader } from './province-loader.js';
+import { localQuery } from './province-query.js';
+
 // Each URL remains a literal so the build versions the individual public files.
 export const provinces = [
   ['경기', 'Gyeonggi', new URL('../data/heritage-local/gg.json', import.meta.url)],
@@ -167,7 +170,7 @@ export function heritageRows(data, province, { x, z }, toXZ, en = s => s) {
   // Registry IDs are already normalized digits.
   const districts = new Map();
   const rows = data.rows.map(([id, district, name, type, lat, lon, stamp = 0]) => {
-    if (typeof id !== 'string' || !/^\d{13}$/.test(id) || !Object.hasOwn(types, type) ||
+    if (typeof id !== 'string' || !/^\d{13}$/.test(id) || !Object.prototype.hasOwnProperty.call(types, type) ||
         !name || !district || ![0, 1].includes(stamp) || !Number.isFinite(lat) || !Number.isFinite(lon) ||
         lat < 33 || lat > 39 || lon < 124 || lon > 132) throw Error('Invalid heritage record');
     const [mx, mz] = toXZ(lat, lon);
@@ -178,10 +181,10 @@ export function heritageRows(data, province, { x, z }, toXZ, en = s => s) {
   return rows.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
 }
 
-export function findHeritage(rows, { query = '', district, type, stamp } = {}) {
+export function findHeritage(rows, { query = '', province, district, type, stamp } = {}) {
   // Keep only the folded English key. Compare raw Korean letters with
   // the same range matcher as initials so spaces require no extra index.
-  const terms = directoryTerms(query, true);
+  const terms = directoryTerms(province ? localQuery(query, province) : query, true);
   return rows.filter(row => {
     if ((district && row.district !== district) || (type && row.type !== type) || (stamp && !row.stamp)) return false;
     for (const term of terms) {
@@ -199,22 +202,5 @@ export function findHeritage(rows, { query = '', district, type, stamp } = {}) {
 
 // Only the most recent selection may publish results, even when the server ignores abort().
 export function provinceLoader(signal, fetchData = fetch, sources = provinces) {
-  let current;
-  signal.addEventListener('abort', () => current?.abort(), { once: true });
-  return async (province, ready, failed) => {
-    if (signal.aborted) return;
-    current?.abort();
-    const request = current = new AbortController();
-    try {
-      const entry = sources.find(([key]) => key === province);
-      if (!entry) throw Error('Unknown region');
-      const response = await fetchData(entry[2], { signal: request.signal });
-      if (!response.ok) throw Error('Regional directory ' + response.status);
-      if (request.signal.aborted) return;
-      const payload = await response.json();
-      if (!request.signal.aborted) ready(payload);
-    } catch (error) {
-      if (!request.signal.aborted) failed(error);
-    }
-  };
+  return createLoader(signal, fetchData, sources);
 }

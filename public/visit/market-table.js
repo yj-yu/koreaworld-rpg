@@ -2,6 +2,7 @@
 // of food, plates, benches; steam and bulbs inside the same mesh; things that move in the hand; a seat at a counter; chopsticks;
 // sellers and customers as street guests of npc.js, who cost no draw call of their own.
 // Drawing: finish() makes ONE mesh (1 draw). hand() makes a second small one that is only there while something in it moves.
+import { join } from '../markets/merchants.js';
 const { sin, cos, PI, min, max, hypot, atan2, abs, exp, floor } = Math, G = () => globalThis.__game;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 export const smooth = k => { k = min(1, max(0, k)); return k * k * (3 - 2 * k); };
@@ -241,11 +242,11 @@ export function crowd() {
   let list = [], mine = null, open = null; const coll = () => G()?.streamer?.collider;
   return {
     /** list of { id, x, y, z, yaw, age, sex, seat height or 0, task, eat } */
-    set(q) { list = q.map(p => ({ id: p.id, uid: p.id, age: p.age, sex: p.sex, x: p.x, z: p.z, floor: p.y, y: -1e4, yaw: p.yaw, mode: p.seat ? 'sit' : 'stand', task: p.task, duty: p.duty, ...(p.col && { col: p.col }), ...(p.seat && { seatHeight: p.seat, tableYaw: p.yaw }), ...(p.eat && { spoon: { weight: 0 } }), p: p.p ?? .5 })); mine = null; },
+    set(q) { list = q.map(p => ({ id: p.id, uid: p.id, age: p.age, sex: p.sex, x: p.x, z: p.z, floor: p.y, y: -1e4, yaw: p.yaw, mode: p.seat ? 'sit' : 'stand', task: p.task, duty: p.duty, ...(p.col && { col: p.col }), ...(p.seat && { seatHeight: p.seat, tableYaw: p.yaw }), ...(p.eat && { spoon: { weight: 0 } }), p: p.p ?? .5 })); },
     /** now and then: only people near the player stand there */
-    step(on) { const c = coll(), P = G()?.st?.pos; if (!c || !P) return; open = on; if (!mine && on && !c.outdoorVisitors) c.outdoorVisitors = mine = list; if (mine && (!on || c.outdoorVisitors !== mine)) { if (c.outdoorVisitors === mine) delete c.outdoorVisitors; mine = null; } const near = list.map(q => (on && !q.away ? hypot(q.x - P.x, q.z - P.z) - (q.y > -1e3 ? 1.5 : 0) : 1e9)), last = Math.min(SEEN, [...near].sort((a, b) => a - b)[MOST - 1] ?? SEEN);
+    step(on) { const c = coll(), P = G()?.st?.pos; if (!c || !P) return; open = on; if (mine && mine !== list) join(c, mine, false); mine = list; join(c, list, !!on); const near = list.map(q => (on && !q.away ? hypot(q.x - P.x, q.z - P.z) - (q.y > -1e3 ? 1.5 : 0) : 1e9)), last = Math.min(SEEN, [...near].sort((a, b) => a - b)[MOST - 1] ?? SEEN);
       list.forEach((q, i) => { if (q.lk && q.task === 'prep') q.lk.taskY = .80; q.y = near[i] <= last && near[i] < SEEN ? q.floor : -1e4; }); },
-    get list() { return list; }, get open() { return open; }, clear() { const c = coll(); if (c && mine && c.outdoorVisitors === mine) delete c.outdoorVisitors; mine = null; },
+    get list() { return list; }, get open() { return open; }, clear() { const c = coll(); if (c && mine) join(c, mine, false); mine = null; },
   };
 }
 export const block = (pts, top) => { const X = pts.map(p => p[0]), Z = pts.map(p => p[1]); return { pts: new Float32Array(pts.flat()), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), top }; };

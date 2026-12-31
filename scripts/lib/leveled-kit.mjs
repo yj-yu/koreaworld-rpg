@@ -213,6 +213,14 @@ export async function exportLeveled({ b, d, everyDevice, fineMargin = 160 }, id,
       .setAttribute('POSITION', attr(Int16Array.from(pos, v => Math.round(v / step)), 'VEC3'))
       .setAttribute('NORMAL', attr(Int8Array.from(s.norm.concat(f.norm), v => Math.round(v * 127)), 'VEC3', true))
       .setAttribute('COLOR_0', attr(Uint8Array.from(s.color.concat(f.color), v => Math.round(v * 255)), 'VEC3', true));
+    // A frame and its pane can share a position and normal but meet at a
+    // texture seam. Include the coordinates in the weld on both levels.
+    if (s.uv || f.uv) {
+      const uv = [...(s.uv || []), ...(f.uv || [])];
+      if (uv.length !== pos.length / 3 * 2 || uv.some(t => !(t >= 0 && t <= 1)))
+        throw Error(`${id}: missing or invalid atlas coordinates for ${name}`);
+      prim.setAttribute('TEXCOORD_0', attr(Uint16Array.from(uv, t => Math.round(t * 65535)), 'VEC2', true));
+    }
     weldPrimitive(prim, { overwrite: true });
     const count = prim.getAttribute('POSITION').getCount();
     if (count < 65535) prim.getIndices().setArray(new Uint16Array(prim.getIndices().getArray()));

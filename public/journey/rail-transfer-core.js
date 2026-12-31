@@ -10,10 +10,10 @@ import { RAIL_DATA } from './rail-data.js';
 function search(rail,start,fast,times,target) {
   const { stations } = rail, n = stations.length;
   if (!start || stations[start.i]!==start) return null;
-  const rides = new Uint16Array(n).fill(65535);
+  const rides = n<256 ? new Uint8Array(n).fill(255) : new Uint16Array(n).fill(65535);
   const seconds = new Float64Array(n).fill(Infinity);
-  const parent = new Int32Array(n).fill(-1);
-  // First half: pending interchanges and target. Second half: settled stations.
+  const parent = n<=32768 ? new Int16Array(n).fill(-1) : new Int32Array(n).fill(-1);
+  // First half: pending interchanges. Second half: settled stations.
   // Both sets fit in 56 bytes for 219 stations.
   const words = Math.ceil(n/32), flags = new Uint32Array(words*2);
   const line = new Array(n);
@@ -33,26 +33,44 @@ function search(rail,start,fast,times,target) {
         if (u<0 || better(rides[i],seconds[i],u)) u=i;
       }
     }
-    if (u<0 || u===target) break;
+    if (u<0) break;
+    const count = rides[u]+1;
+    const base = seconds[u]+(u===start.i ? times.access : times.transfer);
+    // Every remaining stop needs at least one more ride. Once the best
+    // pending interchange loses even before travelling, none can improve
+    // the destination. Keep searching on equal times with fewer rides.
+    if (target>=0 && !better(count,base,target)) break;
     flags[u >>> 5] &= ~(1 << (u & 31));
     flags[words+(u >>> 5)] |= 1 << (u & 31);
-    const base = seconds[u]+(u===start.i ? times.access : times.transfer);
     for (const l of stations[u].lines) {
       if (l===line[u]) continue;
-      const from = l.st.indexOf(stations[u]);
+      // When minimising changes, the last possible ride must go straight
+      // to the endpoint. Compare every such service, including expresses.
+      if (!fast && target>=0 && count===rides[target]) {
+        const j = l.st.indexOf(stations[target]);
+        if (j<0) continue;
+        const from = l.st.indexOf(stations[u]);
+        const arrival = base+Math.abs(l.seconds[from]-l.seconds[j]);
+        if (arrival<seconds[target]) {
+          seconds[target] = arrival;
+          parent[target] = u;
+          line[target] = l;
+        }
+        continue;
+      }
+      const departure = l.seconds[l.st.indexOf(stations[u])];
       for (let j=0;j<l.st.length;j++) {
         const v = l.st[j].i;
         const word = v >>> 5, bit = 1 << (v & 31);
         if (flags[words+word] & bit) continue;
-        const arrival = base+Math.abs(l.seconds[from]-l.seconds[j]);
-        if (better(rides[u]+1,arrival,v)) {
-          // The destination participates in cost ordering, even when
-          // it has no onward services. Other termini need no expansion.
-          if (v===target || stations[v].lines.length>1) flags[word] |= bit;
+        const arrival = base+Math.abs(departure-l.seconds[j]);
+        if (better(count,arrival,v)) {
+          if (v!==target && stations[v].lines.length>1) flags[word] |= bit;
           seconds[v] = arrival;
-          rides[v] = rides[u]+1;
+          rides[v] = count;
           parent[v] = u;
           line[v] = l;
+          if (v===target && !fast) break;
         }
       }
     }

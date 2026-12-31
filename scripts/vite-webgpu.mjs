@@ -2,6 +2,7 @@
 // npm run build && npm run build:webgpu, then npm run preview:webgpu.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { plainCore } from './three-plain-rows.mjs';
 import { lazyRooms, restingCore, skipStillMatrices } from './vite-three-lean.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,7 +115,7 @@ export function webgpuPlugin() {
     transform(code, id) {
       // Objects that stand still keep their matrices, and large rooms for copies stay untouched, as in the normal build. Up to
       // 1,024 copies Three reads the matrices as a block of values, which src/webgpu/memory.js does not see.
-      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: restingCore(lazyRooms(skipStillMatrices(code), 1025)), map: null };
+      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: plainCore(restingCore(lazyRooms(skipStillMatrices(code), 1025))), map: null };
       if (/three[\\/]build[\\/]three\.webgpu\.js$/.test(id)) return { code: askKinds(code), map: null };
       const three = /three[\\/]build[\\/]three\.tsl\.js$/.test(id);
       if (three) {

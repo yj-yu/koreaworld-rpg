@@ -28,7 +28,7 @@ export function build(a) {
     a.walls(offset(r, -1.4), e => { e.quad(a.b, 0, e.len, a.up(DECK), a.up(BASE), 0, 0x5d5a52, GLASS); for (let s = 0; s <= e.len; s += 4) e.quad(a.b, s - .12, s + .12, a.up(DECK), a.up(BASE), .05, WHITE); });
     a.slab(r, BASE, WHITE, { down: true });
     a.walls(r, (e, i) => i % 2 ? bandsOnly(a, e, {}) : rooms(a, e, { solid0: i ? ends[1] : ends[0], solid1: i ? ends[0] : ends[1] }));
-    crown(a, r, ROOF, { rings: 4, step: 2.2, slat: 1.2, out: 1, rim: 1.6 }); solid(a, r, ROOF + 1.6, 0xc3c7c8, DECK);
+    crown(a, r, ROOF, { rings: 4, step: 2.2, slat: 1.2, out: 1, rim: 1.6 }); solid(a, r, ROOF + 1.6, 0xc3c7c8, DECK, ROOF - .1);
   }
   // The link is a little lower and stands back behind both towers.
   a.walls(link, (e, i) => i % 2 === 0 && rooms(a, e, { floors: 9 })); a.slab(link, BASE, WHITE, { down: true }); a.slab(link, ROOF - .2, 0x8f9090); solid(a, link, ROOF - .2, 0x9ba0a1, BASE);

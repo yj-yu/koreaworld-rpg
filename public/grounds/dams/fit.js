@@ -63,9 +63,18 @@ export function fitOf(dam, env) {
 /** Before the parts of a dam are listed: whether the ground or the season is another one than when it was built. It reads ten heights */
 export function settle(dam, env) {
   const { line } = dam;
-  const now = [0, .25, .5, .75, 1].flatMap(q => [0, -dam.crest - 6].map(d => env.H(...line.at(q * line.last, d))));
   const season = seasonOf(env.day);
-  if (dam.read && dam.season === season && now.every((y, k) => Math.abs(y - dam.read[k]) < MOVED)) return dam;
+  const now = new Array(10), point = [];
+  let changed = !dam.read || dam.season !== season;
+  for (let k = 0; k < now.length; k++) {
+    // Reread both sides, even without movement. Refined terrain can arrive
+    // between the two site passes. Keep the last build as the baseline so
+    // several sub-threshold height corrections still add up.
+    const pos = line.at((k >> 1) * .25 * line.last, k & 1 ? -dam.crest - 6 : 0, point);
+    now[k] = env.H(pos[0], pos[1]);
+    if (!changed && !(Math.abs(now[k] - dam.read[k]) < MOVED)) changed = true;
+  }
+  if (!changed) return dam;
   if (dam.read) dam.version++;
   Object.assign(dam, { read: now, season, fit: null });
   for (const p of dam.parts) p.version = dam.version;

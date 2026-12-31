@@ -37,6 +37,13 @@ check(lum(kerb) * .93 * .92 > lum(block), `kerb stone ${(lum(kerb) * .93 * .92).
   check(P && P === G, 'road pavement and shop forecourt paving share one pavers()');
   const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const w = +P.match(/size=kind<1\.5\?vec2\(\.3\):vec2\(\.3,\.6\);[\s\S]*?joint=max\(ageLine\(d\.x,([\d.]+),g\.x\),ageLine\(d\.y,\1,g\.y\)\)/)[1], share = +P.match(/g=([\d.]+)\*f;/)[1];
+  const bevel = P.match(/vec2 visible=1\.-smoothstep\(vec2\(([.\d]+)\),vec2\(([.\d]+)\),f\);/);
+  assert.ok(bevel && P.includes('if(uTrace>.5') && P.includes('profile=vec4(0.)'));
+  const visible = px => 1-S(+bevel[1], +bevel[2], px);
+  check(visible(.003) === 1 && visible(.01) > .5 && visible(.025) === 0,
+    'bevels stay visible at walking distance and fade before a pixel spans several joints');
+  check(walk.includes('walkHeight-=bevel') && J.terrain[3].includes('vec3(lotSlope.x,0.,lotSlope.y)'),
+    'both sidewalk relief and forecourt normals follow the block edges');
   // A walker's eye at 1.6 m, 60 degree view on 720 lines: a pixel is 1.45 mrad, so 26 mm across the street at 18 m.
   const px = d => Math.hypot(d, 1.6) * (60 * Math.PI / 180 / 720), line = d => Math.min(1, w / (share * px(d))), was = d => Math.min(1, .006 / px(d));
   check(w >= .008 && w <= .014 && share >= .6 && share <= 1, `joint with its chamfers is ${w * 1000} mm wide, filtered over ${share} of a pixel`);

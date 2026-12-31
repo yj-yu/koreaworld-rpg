@@ -12,6 +12,14 @@ assert.equal(areaOf(183800, 267600), 'seomyeon-youth'); assert.equal(areaOf(1834
 for (const [name, { AREAS, BOX }] of Object.entries(PLACES)) {
   const d = DISTRICTS.find(d => d.files.includes(`${name}-${AREAS[0]}`)); // by its files, the place in the list may change
   assert.deepEqual(d.box, BOX, name); assert.deepEqual([...d.files].sort(), AREAS.map(a => `${name}-${a}`).sort(), name);
+  if (d.place) {
+    const [west, east, north, south] = BOX;
+    assert.equal(areaOf(west, north), d.files[0]);
+    assert.equal(areaOf(east, south), d.files[0]);
+    for (const [x, z] of [[west - 1, north], [east + 1, south], [west, north - 1], [east, south + 1]]) {
+      assert.equal(placeOf(x, z), null, name + ' extends beyond its box');
+    }
+  }
   assert.equal(registry(name).text, read('public/data/building-colors.json'), 'run node scripts/regional-streets/build.mjs');
   const seen = new Set(); let walls = 0, looked = 0, guessed = 0;
   for (const a of AREAS) {

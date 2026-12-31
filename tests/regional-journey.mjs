@@ -31,6 +31,17 @@ assert.ok(Math.abs(pack.stops[1].x - 900) < .01);
 assert.throws(() => preparePack(raw, 'wrong', project));
 assert.throws(() => preparePack({ ...raw, routes: [{ stops: [0, 4] }] }, 'coast', project));
 assert.equal(closest(pack.stops, { x: 913, z: 0 })[0][0].index, 2);
+// Repeated replacements must never overwrite a neighbour or reverse ties.
+{
+  const stops = Array.from({ length: 160 }, (_, i) => ({ index: i, x: 80 - (i >> 1), z: 0 }));
+  const priority = s => s.index % 7 === 0 ? 0 : 1 + s.index % 3;
+  const origin = { x: 0, z: 0 };
+  const sorted = stops.filter(priority).sort((a, b) => priority(b) - priority(a) || a.x - b.x);
+  for (const size of [0, 1, 4, 8, 14, 200]) {
+    assert.deepEqual(closest(stops, origin, priority, size), sorted.slice(0, size).map(s => [s, s.x]));
+  }
+}
+
 const names = findStops(pack, pack.stops[0], 'Village', v => v, (v, q) => v.toLowerCase().includes(q));
 assert.deepEqual(names.map(([s]) => s.index), [1, 2]);
 assert.equal(hubType('광장지역'), null);

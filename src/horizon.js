@@ -100,6 +100,7 @@ export function createHorizon(lists, ground) {
     return won;
   }
 
+  let revision = 0, stable = false;
   function update(camera) {
     const m = camera.matrixWorld.elements, still = ex === m[12] && ey === m[13] && ez === m[14];
     E[0] = ex = m[12]; E[1] = ey = m[13]; E[2] = ez = m[14];
@@ -113,7 +114,9 @@ export function createHorizon(lists, ground) {
     if (!job && !(Math.abs(ex - wx) < MOVE && Math.abs(ez - wz) < MOVE && Math.abs(ey - wy) < RISE)) { wx = ex; wy = ey; wz = ez; job = pick(); }
     if (job?.next().done) job = null;
     on = now.length > 0 && walls.length > 0;
-    if (!on || still && was === walls) return;
+    stable = on && still && was === walls;
+    if (!on || stable) return;
+    revision++;
     sky.fill(0);
     for (const w of walls) if (w.top > ey + 1.5) add(w);
     for (let i = N, e = N * K; i < e; i++) if (sky[i - N] > sky[i]) sky[i] = sky[i - N];
@@ -142,6 +145,24 @@ export function createHorizon(lists, ground) {
     return true;
   }
   const box = (x0, y0, z0, x1, y1, z1) => { B[0] = x0; B[1] = y0; B[2] = z0; B[4] = x1; B[5] = y1; B[6] = z1; return run(B, 0); };
+  // Shell runs are immutable. Only cache after an unchanged skyline,
+  // so flying through new tiles never allocates a cache for each of them.
+  // A turn can expose new runs but does not change what the walls hide.
+  function shellRun(range, offset) {
+    const F = range.runs;
+    if (!stable) return run(F, offset);
+    let memo = range.horizonMemo;
+    if (memo?.source !== F) {
+      memo = range.horizonMemo = { source: F, revision, values: new Int8Array(F.length / 8) };
+    } else if (memo.revision !== revision) {
+      memo.values.fill(0);
+      memo.revision = revision;
+    }
+    const i = offset / 8;
+    if (!memo.values[i]) memo.values[i] = run(F, offset) ? 1 : -1;
+    return memo.values[i] > 0;
+  }
+
   // Asked by three for every mesh inside the view (scripts/vite-three-lean.mjs). Labels that ignore depth stay.
   const c = new Vector3();
   function hides(o, camera) {
@@ -157,6 +178,6 @@ export function createHorizon(lists, ground) {
   }
 
   // __koopHorizon.enabled = false draws everything again, to compare pictures.
-  const self = globalThis.__koopHorizon = { enabled: true, update, box, run, hides, eye: E, get walls() { return walls.length; } };
+  const self = globalThis.__koopHorizon = { enabled: true, update, box, run, shellRun, hides, eye: E, get walls() { return walls.length; } };
   return self;
 }

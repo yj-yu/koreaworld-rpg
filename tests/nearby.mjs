@@ -87,7 +87,7 @@ try {
   for (const f of ['skywatch/list.js', 'waterworks/list.js', 'waterfalls/list.js', 'lighthouses/list.js', 'lighthouses/stations.js']) assert.ok(loaded.delete(f), `missing registry ${f}`);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
-  assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'grounds/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
+  assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'grounds/list.js', 'markets/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
   const { EAST } = await import('../public/visit/east/list.js');
   globalThis.document ??= { baseURI: root };
   for (const [id] of EAST) {

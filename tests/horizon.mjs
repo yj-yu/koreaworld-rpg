@@ -29,6 +29,29 @@ assert.ok(!horizon.box(-3, 0, -60, 3, 60, -50), 'stands out above it');
 assert.ok(!horizon.box(-3, 0, -15, 3, 5, -12), 'in front of it');
 assert.ok(!horizon.box(-80, 0, -60, 3, 5, -50), 'sticks out at the side');
 assert.ok(!horizon.box(-3, 0, 50, 3, 5, 60), 'on the other side of the eye');
+{
+  const original = lists;
+  const range = { runs: Float32Array.of(-3,0,-60,0,3,5,-50,0, -3,0,-60,0,3,60,-50,0) };
+  const compare = () => {
+    horizon.update(camera);
+    for (const i of [0, 8]) assert.equal(horizon.shellRun(range, i), horizon.run(range.runs, i));
+  };
+  compare();
+  assert.equal(horizon.shellRun(range, 0), true);
+  assert.equal(horizon.shellRun(range, 8), false);
+  look(0, 1.7, 0, Math.PI); compare();
+  look(0, 40, 0); compare(); compare();
+  assert.equal(horizon.shellRun(range, 0), false);
+  look(0, 1.7, 0); settle(); compare();
+  assert.equal(horizon.shellRun(range, 0), true);
+  lists = []; compare(); compare();
+  assert.equal(horizon.shellRun(range, 0), false);
+  lists = original; settle(); compare();
+  assert.equal(horizon.shellRun(range, 0), true);
+  range.runs = range.runs.slice(); range.runs[5] = 60;
+  compare();
+  assert.equal(horizon.shellRun(range, 0), false);
+}
 // People (public/people/behind.js): asked with the eye of this frame, while the skyline is that of the last one.
 assert.ok(behind(0, 0, -60, 1, 0, 0), 'somebody behind the block'); assert.ok(!behind(0, 0, -14, 1, 0, 0) && !behind(60, 0, -60, 1, 0, 0), 'in front of it, or beside it');
 assert.ok(!behind(0, 0, -60, 1, 5, 0), 'nothing is hidden right after the eye has jumped'); assert.ok(!behind(0, -9, -60, 1, 0, 0), 'halls run under the block');

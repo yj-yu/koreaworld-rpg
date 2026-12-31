@@ -5,11 +5,11 @@
 //   Facts and sources of the shapes: haebangchon-stairs.js, haebangchon-market.js. The people, their words and the records are invented.
 import { streetSheets, nightOf } from './haebangchon-art.js';
 import { buildStairs, buildMovers, createLift, STOPZ, toW, toL, U, YAW } from './haebangchon-stairs.js';
-import { buildRoof, GATES } from './haebangchon-roof.js';
+import { buildRoof } from './haebangchon-roof.js';
 import { loadPerson, releaseCitizen } from '../npc/citizen-double.js';
 import { speak, bubble } from '../street/encounters.js';
 const { hypot, max, min, abs, sin, cos, atan2, PI } = Math, D = document;
-const KEY = 'seoulworld-rpg.haebangchon.v1', KID = 11.5;
+const KEY = 'seoulworld-rpg.haebangchon.v1', KID = 11.5, GATE = { x: 609.6, z: 2338.8 }; // the market's gate on Sinheung-ro
 
 export async function create(K) {
   const g = K.g, T = K.THREE, coll = K.coll();
@@ -114,10 +114,20 @@ export async function create(K) {
   const ride = { r: 2, icon: '🛗', label: '', run: () => { g.hands?.react?.('press', { seconds: 1 }); K.cue('kiosk_tap', .35); lift.call(ride.to); rideLog = 1; } }; let rideLog = 0;
   add({ ...w0(-2.1, -4.3), r: 2.3, icon: '🏃', label: '108계단 뛰어오르기', ok: () => !run && !gran?.held, run: begin });
   let sat = null; const seats = [-2.1, 2.1].map(x => ({ ...w0(x, 45.2), y: P.y1 - P.r * 4, yaw: YAW + PI })); seats.forEach(q => add({ x: q.x, z: q.z, r: 1.7, icon: '🪑', label: '계단에 앉아 동네 보기', ok: () => !run && !sat, run: () => { sat = K.hold({ x: q.x - U[0] * .55, y: q.y, z: q.z - U[1] * .55, yaw: q.yaw }, { seat: P.r * 4 + .02, doing: 'lean_knees', focusY: 1.1, onStop: () => { sat = null; } }); g.st.camYaw = YAW; g.st.camPitch = .12; setTimeout(() => sat && K.reward('sit', 20, { fx: 'rest', icon: '🌇' }), 6000); } }));
-  const MAP = [['신흥시장', GATES[0]], ['108계단', w0(0, -5)], ['옥상 달빛 루프탑', roof.door]];
+  const MAP = [['신흥시장', GATE], ['108계단', w0(0, -5)], ['옥상 달빛 루프탑', roof.door]];
   for (const [x, z] of [[P.board0[0], P.board0[1] - .9], [-2.2, 51]]) add({ ...w0(x, z), r: 1.5, icon: '🗺️', label: '마을 지도 보기', run: async () => { const i = await K.ask('해방촌 마을 지도', '어디로 가 볼까요?', MAP.map(m => m[0])); const m = MAP[i]; if (m && !K.closed && g.map) { g.map.dest = { x: m[1].x, z: m[1].z, label: K.tr(m[0]) }; K.say('지도에 {p} 가는 길을 표시했어요', { p: K.tr(m[0]) }); } } });
   const help = { r: 2.2, icon: '🧺', label: '할머니 짐 들어 드리기', x: 0, z: 0, ok: () => gran?.s === 'wait', run: takeBundle }, give = { r: 1.9, icon: '🧺', label: '짐 건네 드리기', x: 0, z: 0, ok: () => gran?.s === 'door' && gran.held, run: giveBundle };
-  for (const q of GATES) add({ ...q, r: 4.5, icon: '🏮', label: '신흥시장 들어가기', run: async () => { const m = await import('./haebangchon-market.js'); if (!K.closed) m.enter(K, save, keep).catch(e => console.warn('[haebangchon]', e)); } });
+  const enterRoom = async id => { const m = await import('./haebangchon-market.js'); if (!K.closed) m.enter(K, save, keep, id).catch(e => console.warn('[haebangchon]', e)); };
+  // the lane of the market: comes and goes with the distance, its files too
+  let lane = null, laneT = 0, laneWait = false; const told = {};
+  const market = dt => {
+    const d = hypot(K.p.x - GATE.x, K.p.z - GATE.z);
+    if (lane && d > 230) { lane.dispose(); lane = null; } else if (!lane && !laneWait && d < 170 && (laneT -= dt) < 0) {
+      laneT = 1; if (![[620, 2334], [620, 2367], [636, 2368]].every(q => Number.isFinite(coll.roofAt(...q, 1e5)))) return; // its houses are not in yet
+      laneWait = true; import('../markets/haebangchon.js').then(m => { if (!K.closed) lane = m.createMarket(K, { room: enterRoom, told }); }).catch(e => { laneT = 30; console.warn('[haebangchon]', e); }).finally(() => { laneWait = false; });
+    }
+    lane?.tick(dt);
+  };
   const roofP = roof.prompts;
 
   noBundle(); let far = false, glow = nightOf(K);
@@ -129,15 +139,15 @@ export async function create(K) {
         if (gran) { help.x = give.x = gran.x; help.z = give.z = gran.z; if (abs(gran.y - p.y) < 2) { K.prompt(out, help); K.prompt(out, give); } }
         else if (granT <= 0 && !run && l[1] < 6 && !sat) callGran();
       }
-      for (const q of pr) K.prompt(out, q); roofP(out);
+      for (const q of pr) K.prompt(out, q); roofP(out); lane?.near(x, z, out);
     },
     tick(dt) {
       const p = K.p, l = toL(p.x, p.z), d = hypot(l[0], l[1] - 22), dk = glow += (nightOf(K) - glow) * min(1, dt * .8); far = d > 260;
       P.mesh.visible = !far; mv.mesh.visible = d < 115; const e = .06 + dk * 1.05; if (abs(mats.still.emissiveIntensity - e) > .004) mats.still.emissiveIntensity = mats.move.emissiveIntensity = e;
       if (d < 120) { const I = lift.inside(p), edge = !I && abs(l[1] - lift.z) < 1 && abs(l[0]) < 1.25 && abs(p.y - lift.y) < 1; lift.tick(min(dt, .1), edge); if (rideLog && I && lift.at >= 0 && !lift.moving && rideLog === 2) { rideLog = 0; K.reward('ride', 20, { icon: '🛗' }); } else if (rideLog === 1 && lift.moving) rideLog = 2; }
-      if (granT > 0) granT -= dt; if (gran) stepGran(min(dt, .1)); if (run) stepRun(dt); roof.tick(dt, d);
+      if (granT > 0) granT -= dt; if (gran) stepGran(min(dt, .1)); if (run) stepRun(dt); roof.tick(dt, d); market(dt);
     },
-    test: { P, lift, save, toW, toL, roof, get gran() { return gran; }, get run() { return run; }, callGran, begin },
-    dispose() { hide(); dropGran(); sat?.stop(); roof.dispose(); lift.dispose(); P.dispose(); if (park) ud.noPark = park; else delete ud.noPark; if (railTrack) rail.track = railTrack; },
+    test: { get lane() { return lane; }, enterRoom, P, lift, save, toW, toL, roof, get gran() { return gran; }, get run() { return run; }, callGran, begin },
+    dispose() { lane?.dispose(); lane = null; hide(); dropGran(); sat?.stop(); roof.dispose(); lift.dispose(); P.dispose(); if (park) ud.noPark = park; else delete ud.noPark; if (railTrack) rail.track = railTrack; },
   };
 }

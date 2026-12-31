@@ -70,6 +70,7 @@ class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.value = ''; }
   appendChild(el) { this.children.push(el); el.parent = this; }
   setAttribute(name, value) { this[name] = value; }
+  querySelectorAll(tags) { return this.all().filter(el => tags.split(',').includes(el.tag)); }
   replaceChildren() { this.children = []; }
   showModal() { this.open = true; }
   close() { this.open = false; this.onclose(); }
@@ -166,9 +167,14 @@ for (const english of [false, true]) {
   const source = body.children[0];
   assert.equal(requests.length, 0);
   source.all('select')[0].value = province;
+  const oldSearch = source.all('input')[0];
   await button(source, '숨은 산책 코스').onclick();
   await tick();
   assert.equal(body.children.length, 1);
+  assert.equal(oldSearch.oninput, null);
+  assert.equal(source.children.length, 0);
+  assert.equal(source.onclose, null);
+  assert.equal(source.onkeydown, null);
   const directory = body.children[0];
   assert.equal(directory.id, 'district-walk-directory');
   assert.equal(requests.length, 1);
@@ -211,7 +217,11 @@ for (const english of [false, true]) {
   button(stale, '산책 이어가기').onclick();
   assert.equal(stale.open, true);
   assert.ok(!button(stale, '산책 이어가기'));
+  const oldControls = stale.querySelectorAll('button,input,select');
+  assert.ok(oldControls.some(el => el.onclick));
   stale.close();
+  assert.equal(stale.children.length, 0);
+  assert.ok(oldControls.every(el => !el.onclick && !el.oninput && !el.onchange));
   assert.equal(body.children.length, 0);
 }
 console.log('[PASS] hidden walk directory, preview, labels, progress, navigation and stale buttons');

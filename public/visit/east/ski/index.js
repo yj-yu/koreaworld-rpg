@@ -13,6 +13,7 @@ import { createMist } from './mist.js';
 import { weld } from '../../weld.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
+import { visitor } from '../../../lib/visitor.js';
 import { dateOf } from '../when.js';
 import { sound } from '../sound.js';
 import { doorsOf, isOpen, porch, facts, desks } from './house.js';
@@ -38,12 +39,15 @@ export async function create(K, id = R.HOME) {
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), gauge = l => l.gauge;
   let y0 = 0, season = false, slopes = null, crowd = null, skiers = null, side = null, was = null, mist = null; const shown = [], seats = new Map(); let glide = null, lift = null, clockL = 0, release = null, ran = 0, tick = 0, look = 0, near = null, swish = 0, onRun = true, lastRun = null, bones = null, bindings = null;
   // The lifts run by the time of day that all devices share, so that players of one channel see each other on the same chairs. mates: who of them is on which
-  const service = serviceClock(), mates = new Map(), time = () => service.now() / 1e3 % 86400, late = () => R.behind(clockL, time()); clockL = time();
+  const shared = typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
+  const service = serviceClock(), mates = new Map(), time = () => service.now() / 1e3 % 86400, late = () => R.behind(clockL, time(), R.liftRound(id)); clockL = time();
   /** seconds that the lifts go on in dt. In a hurry they run ahead on this device alone; afterwards they fall back into step a little slower or faster */
   function run(dt) {
     // by the wall clock: a frame that took long is not counted in full in dt
     const t = performance.now() / 1e3; if (ran && t - ran < 20) dt = max(dt, t - ran); ran = t;
     if (lift && down(GO) && !crew(lift.l, lift.m).length) return dt * R.HURRY;
+    // Offline the service clock cannot synchronize. Let the simulation advance even when local time pauses.
+    if (!shared) return dt;
     const most = dt * (lift ? .1 : .3); return dt + max(-most, min(most, late()));
   }
   /** the other players on chair m of a lift */
@@ -98,7 +102,16 @@ export async function create(K, id = R.HOME) {
     },
     offers(S, offer) {
       const p = S.P, b = spot.board, r = spot.rack, k = K.kept, mine = k.gear?.n === S.day.n ? k.gear.k : '';
-      if (glide) { if (glide.v < 1.5 && !glide.air) { offer(p.x, p.z, 1.5, '🧦', mine === 'ski' ? '스키 벗기' : '보드 벗기', () => S.ride?.stop()); board1(offer, p); } return; }
+      if (glide) {
+        if (canStop()) {
+          const current = glide;
+          offer(p.x, p.z, 1.5, '🧦', mine === 'ski' ? '스키 벗기' : '보드 벗기', () => {
+            if (glide === current && canStop()) S.ride?.stop();
+          });
+          board1(offer, p);
+        }
+        return;
+      }
       if (lift) return;
       offer(b.x, b.z, 2.6, '🎿', '스키장 안내 보기', about);
       for (const d of doors) offer(d.x + d.nx, d.z + d.nz, 3.2, '🚪', '스키하우스 들어가기', () => goIn(d));
@@ -106,13 +119,30 @@ export async function create(K, id = R.HOME) {
       const desk = !doors.length;          // a resort without a known door sells and hires out at the board and the rack
       if (desk && !(k.pass > R.clock(S.day))) offer(b.x, b.z, 2.6, '🎫', '리프트권 사기 (4시간 {won}원)', () => pass(), { won: R.price(id, S.day).pass.toLocaleString('en-US') });
       if (!mine) { if (desk) offer(r.x, r.z, 2.8, '🎿', '스키 빌리기 ({won}원)', () => rent('ski'), { won: R.price(id, S.day).rent.toLocaleString('en-US') }); if (desk) offer(r.x, r.z, 2.8, '🏂', '스노보드 빌리기 ({won}원)', () => rent('board'), { won: R.price(id, S.day).rent.toLocaleString('en-US') }); }
-      else { if (desk) offer(r.x, r.z, 2.8, '↩️', '장비 반납하기', back); if (onSnow(p)) offer(p.x, p.z, 1.5, mine === 'ski' ? '🎿' : '🏂', mine === 'ski' ? '스키 신기' : '보드 신기', () => wear(mine)); }
+      else {
+        const rental = k.gear;
+        if (desk) offer(r.x, r.z, 2.8, '↩️', '장비 반납하기', () => {
+          if (!S.ride && validRental(rental) && outside(r, 2.8)()) back();
+        });
+        if (onSnow(p)) offer(p.x, p.z, 1.5, mine === 'ski' ? '🎿' : '🏂', mine === 'ski' ? '스키 신기' : '보드 신기', () => {
+          if (!S.ride && validRental(rental) && onSnow(S.P)) wear(mine);
+        });
+      }
       board1(offer, p);
     },
     leave() { release?.(); release = null; mates.clear(); seats.clear(); skiers?.mesh.dispose(); slopes?.dispose(); slopes = crowd = skiers = side = mist = null; glide = bindings = lift = near = bones = null; },
   });
   /** the lower station of a lift within reach */
-  function board1(offer, p) { for (const l of lifts) { const a = l.line.at(0, q); if (hypot(a.x - p.x, a.z - p.z) < 14) offer(a.x, a.z, 14, l.kind === 'gondola' ? '🚠' : '🚡', l.kind === 'gondola' ? '{name} 타기' : '{name} 리프트 타기', () => ride(l), { name: l.name || '' }); } }
+  function board1(offer, p) {
+    const from = glide;
+    for (const l of lifts) {
+      const a = l.line.at(0, q);
+      if (hypot(a.x - p.x, a.z - p.z) < 14) offer(a.x, a.z, 14, l.kind === 'gondola' ? '🚠' : '🚡',
+        l.kind === 'gondola' ? '{name} 타기' : '{name} 리프트 타기', () => { if (from === glide) ride(l); }, { name: l.name || '' });
+    }
+  }
+  const validRental = gear => S.on && season && gear && gear === K.kept.gear && gear.n === S.day.n;
+  const canStop = () => glide && glide.v < 1.5 && !glide.air;
   const onSnow = p => season && !!slopes && (slopes.at(p.x, p.z) > .3 || runs.some(r => !r.bare && r.line.near(p.x, p.z).d < 30) || pads.some(c => hypot(c[0] - p.x, c[1] - p.z) < c[2] + 30));
 
   // ---- the ski house and its desks (house.js; the room itself: interact/rooms/ski.js)
@@ -126,17 +156,17 @@ export async function create(K, id = R.HOME) {
   function about() {
     const d = S.day, k = K.kept; if (!season) { const a = dateOf(R.first(d.y, id)); return K.say('🎿 {name}: 지금은 쉬는 철입니다. 다음 시즌은 {m}월 {d}일쯤 엽니다', { name, m: a.m, d: a.d }); }
     const open = R.session(d, id), left = k.pass > R.clock(d) ? Math.ceil((k.pass - R.clock(d)) * 60) : 0;
-    K.say(open ? '🎿 {name}: 슬로프 {runs}면, 리프트 {lifts}기. 주간 {a}~{b}, 야간 {c}~{d}. {pass}' : '🎿 {name}: 지금은 정설 시간입니다. 주간 {a}~{b}, 야간 {c}~{d}. {pass}', { name, ...R.hoursSaid(id), runs: runs.filter(r => r.name).length || runs.length, lifts: lifts.length, pass: left ? K.L('리프트권 {n}분 남음', { n: left }) : K.L('리프트권 없음') });
+    K.say(open ? '🎿 {name}: 슬로프 {runs}면, 리프트 {lifts}기. 주간 {a}~{b}, 야간 {c}~{d}. {pass}' : '🎿 {name}: 지금은 정설 시간입니다. 주간 {a}~{b}, 야간 {c}~{d}. {pass}', { name, ...R.hoursSaid(id), runs: new Set(runs.filter(r => r.name && !r.closed).map(r => r.trail || r.name)).size || runs.length, lifts: lifts.length, pass: left ? K.L('리프트권 {n}분 남음', { n: left }) : K.L('리프트권 없음') });
   }
   // A lift pass and either rental share one till. Do not overwrite a
   // previous purchase if its prompt was still visible when E was pressed.
   const outside = (point, radius) => () => K.onFoot() && !doors.length &&
     Math.hypot(S.P.x - point.x, S.P.z - point.z) < radius;
   async function purchase(item, at, available, issue) {
-    const day = S.day.n, quoted = price()[item];
+    const day = S.day.n, quoted = price()[item], current = visitor(K), book = K.kept;
     let bought = false;
     await S.act(async live => {
-      const valid = () => live() && S.day.n === day && season && !glide && !lift &&
+      const valid = () => live() && current() && K.kept === book && S.day.n === day && season && !glide && !lift &&
         at() && available() && price()[item] === quoted;
       if (!valid()) return;
       if (!await K.pay(quoted, valid)) {
@@ -226,7 +256,7 @@ export async function create(K, id = R.HOME) {
         bones[o + 8] = dx; bones[o + 9] = dy; bones[o + 10] = dz; bones[o + 11] = 0; bones[o + 12] = a.x + nx * k - at[0]; bones[o + 13] = top(a) - y0; bones[o + 14] = a.z + nz * k - at[1]; bones[o + 15] = 1;
       }
     }
-    if (glide) { const hit = R.runAt(runs, glide.x, glide.z, WIDE); onRun = !slopes || slopes.at(glide.x, glide.z) > .3; if (hit && hit !== lastRun && glide.v > 2) { lastRun = hit; K.say('⛷️ {name} 슬로프 ({grade}, {m}m)', { name: hit.name, grade: K.L(R.gradeOf(hit)), m: hit.length }); } }
+    if (glide) { const hit = R.runAt(runs, glide.x, glide.z, WIDE); onRun = !slopes || slopes.at(glide.x, glide.z) > .3; const trail = hit && (hit.trail || hit.name); if (hit && trail !== lastRun && glide.v > 2) { lastRun = trail; K.say('⛷️ {name} 슬로프 ({grade}, {m}m)', { name: trail, grade: K.L(hit.rating || R.gradeOf(hit)), m: hit.metres || hit.length }); } }
   }
   // ---- what stands and moves beside the runs
   const some = (list, p, n, reach) => { const out = []; for (const o of list) { const d = hypot(o.x - p.x, o.z - p.z); if (d < reach) out.push([d, o]); } return out.sort((a, b) => a[0] - b[0]).slice(0, n).map(e => e[1]); };
@@ -266,11 +296,20 @@ export async function create(K, id = R.HOME) {
   function seat(a, out) {
     const l = a.at.l, i = seats.get(l)?.get(a.m);
     if (i === undefined || crowd.given(a)) return false;
-    const off = R.seatAt(l.rule, a.seat).side;
+    const off = R.seatAt(l.rule, a.seat).side / benchWidth(l);
     out.x = at[0] + bones[i + 12] - bones[i] * off; out.y = y0 + bones[i + 13];
     out.z = at[1] + bones[i + 14] - bones[i + 2] * off;
     out.u = bones[i + 8]; out.v = bones[i + 10]; out.sp = 0;
     return true;
+  }
+  // Reuse the same near and far meshes. Scale just the bench axis of each
+  // bone, leaving the rope height and forward direction unchanged.
+  const benchWidth = l => l.kind === 'chair_lift' ? l.rule.seats / 4 : 1;
+  function fitBench(b, l) {
+    const k = benchWidth(l);
+    if (k === 1) return;
+    const i = b * 16;
+    bones[i] *= k; bones[i + 1] *= k; bones[i + 2] *= k;
   }
   /** each frame: the chairs of the nearest lift, on both ropes; those farther along it and on the other lifts in a simpler shape */
   function chairs() {
@@ -284,7 +323,7 @@ export async function create(K, id = R.HOME) {
       for (let j = 0; j < half; j++) {
         const s0 = (m0 + j) * gap + run, s = side ? L - s0 : s0, b = pool[0] + side * half + j; if (s < 0 || s > L) { Rg.hide(b); continue; }
         if (crowd && !side && l.kind === 'chair_lift') note(l, m0 + j, b);
-        const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0));
+        const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0)); fitBench(b, l);
       }
     }
   }
@@ -296,12 +335,17 @@ export async function create(K, id = R.HOME) {
         const along = side ? L - me - run : me - run, m0 = round(along / gap - (CHAIRS / 2 - 1) / 2), mid = m0 + (CHAIRS / 2 - 1) / 2;
         for (let j = 0; j < n && b < end; j++) { const m = own ? (j & 1 ? m0 - 1 - (j >> 1) : m0 + CHAIRS / 2 + (j >> 1)) : round(mid) + (j & 1 ? -1 - (j >> 1) : j >> 1), s0 = m * gap + run, s = side ? L - s0 : s0; if (s < 0 || s > L) continue;
           if (crowd && !side) note(l, m, b);
-          const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b++, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0)); }
+          const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0)); fitBench(b++, l); }
       }
     }
     if (b < end) Rg.hide(b, end - b);
   }
   function ride(l) {
+    // A skier can pick up speed or pass the station while a prompt is visible.
+    if (!S.on || lift || (glide && !canStop())) return;
+    const start = l.line.at(0, q);
+    if (hypot(S.P.x - start.x, S.P.z - start.z) >= 14) return;
+    const rental = K.kept.gear, current = visitor(K);
     const d = S.day, k = K.kept; if (!R.session(d, id)) return K.say('🚡 리프트가 쉬는 시간입니다. 주간 {a}~{b}, 야간 {c}~{d}', R.hoursSaid(id));
     if (!(k.pass > R.clock(d))) return K.say(doors.length ? '🎫 리프트권이 없습니다. 스키하우스 매표소에서 사세요' : '🎫 리프트권이 없습니다. 스키하우스 앞 안내판에서 사세요');
     place(S.P); const kind = glide ? glide.kind : k.gear?.n === d.n ? k.gear.k : ''; if (glide) { const r = S.ride; glide = null; r.stop(); }
@@ -315,16 +359,21 @@ export async function create(K, id = R.HOME) {
         if (jumped(o)) return false;
         me.s = m * l.rule.gap + clockL * l.rule.v; if (me.s >= L) return false;
         // two on one seat: whoever comes later in the list of the channel slides over
-        const had = taken(true); if (had.includes(gear.seat)) gear.seat = R.freeSeat(l.rule, taken(), gear.seat);
+        if (mates.size && taken(true).includes(gear.seat)) gear.seat = R.freeSeat(l.rule, taken(), gear.seat);
         me.side += (R.seatAt(l.rule, gear.seat).side - me.side) * min(1, dt * 3); sit(l, me.s, gear.seat, o, me.side); return true;
       },
       leave(o) {
         if (lift === me) lift = null; if (me.s < L - 1) return;          // taken down on the way: stays where they hang
         // out of the station house, which the map draws as a building: the nearest open ground beyond it
         const c = l.line.at(L, w), st = G().st, [x, z] = S.clear(c.x + c.u * 12, c.z + c.v * 12, 1.2, 45);
-        st.pos.set(x, high(x, z), z); st.yaw = l.dir; const names = [...new Set(runs.filter(r => r.name && hypot(r.pts[0] - x, r.pts[1] - z) < 160).map(r => r.name))];
+        st.pos.set(x, high(x, z), z); st.yaw = l.dir; const names = [...new Set(runs.filter(r => r.name && !r.closed && hypot(r.pts[0] - x, r.pts[1] - z) < 160).map(r => r.trail || r.name))];
         K.say(names.length ? '🏔️ {name} 정상 {y}m. 여기서 {runs} 슬로프가 시작합니다' : '🏔️ {name} 정상 {y}m', { name: l.name || '', y: round(st.pos.y), runs: names.slice(0, 3).join(', ') });
-        if (me.kind) setTimeout(() => { if (S.on && !S.ride && !glide) wear(me.kind, true); }, 0);
+        // Wait for the seat to clear, but never start a new run for a different
+        // visitor, with a replaced rental, or after a jump away from the summit.
+        if (me.kind) setTimeout(() => {
+          if (current() && validRental(rental) && !S.ride && !glide &&
+              hypot(st.pos.x - x, st.pos.z - z) < 2) wear(me.kind, true);
+        }, 0);
       },
     });
     if (!r) return; lift = me; sound('wire', .3); if (!k.rode) { k.rode = 1; K.save(); K.say(S.touch ? '🚡 앉아서 올라갑니다. 스틱을 앞으로 밀고 있으면 빨리 갑니다' : '🚡 앉아서 올라갑니다. W를 누르고 있으면 빨리 갑니다'); }

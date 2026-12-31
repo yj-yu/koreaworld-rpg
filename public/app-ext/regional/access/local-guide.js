@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { findLocal } from './local-search.js';
 import { insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
@@ -38,7 +39,7 @@ export async function localGuide(command, value, state, context) {
   if (command === 'localvia' || command === 'localpairs' || command === 'localpair' ||
       command === 'localauto' || command === 'localchange' || command === 'localroute') {
     const { transferGuide } = await import('./local-change.js');
-    context.signal.throwIfAborted();
+    checkAbort(context.signal);
     return transferGuide(command, value, state, context);
   }
   const { base, stops } = state;
@@ -65,7 +66,7 @@ export async function localGuide(command, value, state, context) {
     try {
       ({ rides, partial } = await findLocal(stops[leg], stops[leg + 1], context, undefined, lastSlot(stops, leg)));
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       return show(legs + '<b role=alert>노선을 불러오지 못했습니다.</b>' + button('localleg:' + leg, '다시 시도'));
     }
   }

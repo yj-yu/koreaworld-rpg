@@ -7,9 +7,15 @@ export function airfields(THREE,scene,collider) {
   // Listed bus times and fares of this airport (traffic-ext/airport-bus.js), fetched on arrival and dropped on leaving.
   let buses, busesAsked;
   const followBuses=code=>{
-    if(!code&&!busesAsked)return;
-    busesAsked||=import('../traffic-ext/airport-bus.js').then(m=>{buses=m.createAirportBus(()=>globalThis.__game?.traffic?.busService);});
-    busesAsked.then(()=>buses.follow(current?.code),()=>{busesAsked=null;});
+    // Drop the old fares before this update can attach them to a new bus
+    // service. Only the first import needs to wait for the current visit.
+    if(buses)return buses.follow(code);
+    if(!code||busesAsked)return;
+    busesAsked=true;
+    import('../traffic-ext/airport-bus.js').then(m=>{
+      buses=m.createAirportBus(()=>globalThis.__game?.traffic?.busService);
+      buses.follow(current?.code);
+    },()=>{busesAsked=false;});
   };
   // Keep only the visit token across awaits. The shared jet request may
   // still be pending long after a terminal and its buffers were disposed.

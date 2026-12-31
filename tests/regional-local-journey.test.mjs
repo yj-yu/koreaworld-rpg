@@ -85,3 +85,30 @@ test('reuse the pinned outer stop when the local stop label and distance agree',
   assert.doesNotMatch(repeated.head, /access:local(change|route):/);
   await assert.rejects(run('localchange:0', repeated), /Repeated stop/);
 });
+
+test('a shared stop keeps the next operator between Chungcheong and Gangwon', async t => {
+  t.mock.method(globalThis, 'fetch', async url => new Response(readFileSync(url)));
+  const via = ['송한2리입구앞', '버스 정류장, 추정 위치', 'p', 111162, 38951, '', { bus: 'chungcheong/13_4' }];
+  const stops = [pin('금마', 111404, 36714), via, pin('계야', 107742, 32310)];
+  const list = await run('localvia:0', { access: { stops } });
+  const i = list.access.pairs.findIndex(p => p.first.no === '950' && p.second.no === '주천~운학');
+  assert.ok(i >= 0);
+  const { first, second, gap } = list.access.pairs[i];
+  assert.equal(gap, 0);
+  assert.deepEqual(first.to, via);
+  assert.equal(second.from[6].bus, 'gangwon/13_4');
+  const detail = await run('localpair:' + i, list);
+  assert.deepEqual(detail.rows, [first.from, second.from, second.to]);
+  assert.match(detail.head, /access:localchange:/);
+  const changed = await run('localchange:' + i, detail);
+  assert.equal(via[6].bus, 'chungcheong/13_4');
+  const saved = snapshot(changed.access.stops);
+  const resumed = await run('tripresume', changed, saved);
+  assert.deepEqual(resumed.access.stops, [stops[0], second.from, stops[2]]);
+  for (const [leg, ride] of [first, second].entries()) {
+    const guide = await run('localleg:' + leg, resumed, saved);
+    assert.ok(guide.access.rides.some(r => r.no === ride.no));
+    const board = await run('bus', { access: { stops: detail.rows.slice(0, leg + 1) } });
+    assert.ok(board.access.links.some(link => link.lines.includes(ride.no)));
+  }
+});

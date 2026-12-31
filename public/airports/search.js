@@ -26,6 +26,8 @@ function runwayRow(a,r,id,labels=airportLabels(a)) {
   return airportRow(a,'활주로 '+id,id+' runway',point(r,reverse?r.length-140:140),yaw,labels);
 }
 
+const passengerTerminal = '여객청사';
+
 export function airportRows() {
   const rows = [];
   for (const a of airports) {
@@ -39,12 +41,14 @@ export function airportRows() {
       // Keep the displayed name, approach and bearing. Only the search key
       // accepts 터미널 as well as 여객청사, including unspaced queries.
       row.key += terminalKeys(short, a.name);
+      if (short !== a.name) row.key += '|' + short + passengerTerminal;
       // Gimhae's PUS and DOM labels identify buildings, not flight schedules.
       if (a.code === 'PUS' && (t.label === 'PUS' || t.label === 'DOM')) {
         const domestic = t.label === 'DOM';
         const service = domestic ? '국내선' : '국제선';
         const terminal = domestic ? 'domesticterminal' : 'internationalterminal';
-        row.key += terminalKeys(short, a.name, service + '터미널') + terminalKeys(short, a.name, service + '청사');
+        for (const suffix of ['터미널','청사',passengerTerminal])
+          row.key += terminalKeys(short, a.name, service + suffix);
         row.en += '|gimhae' + terminal + '|pus' + terminal + (domestic ? '' : '|pusintl');
       }
     }
@@ -55,10 +59,14 @@ export function airportRows() {
 // Derive aliases from the 15 fields already in memory, with no startup index.
 function airportCode(key) {
   if(/^[a-z]{3}$/i.test(key))return key.toUpperCase();
-  if(!/(?:공항|airport)$/i.test(key))return;
+  const korean=key.endsWith('공항');
+  if(!korean && !/airport$/i.test(key))return;
   const name=key.toLowerCase().replace(/[\s-]+/g,'');
   for(const a of airports){
-    if(name===a.name || name===a.name.replace('국제',''))return a.code;
+    if(korean){
+      if(name===a.name || name===a.name.replace('국제',''))return a.code;
+      continue;
+    }
     const city=a.en.toLowerCase().replace(/[\s-]+/g,'');
     if(name===city+'airport' || (a.name.includes('국제') && name===city+'internationalairport'))return a.code;
   }
@@ -67,6 +75,8 @@ function airportCode(key) {
 // Keep one pin per strip in broad searches so reciprocal ends don't crowd
 // out terminals. Only resolve an exact end for an airport name or IATA code.
 function runwayRows(text,category) {
+  // This path also sees ordinary place names while the user types.
+  if(!/[0-9lry로]$/i.test(text))return;
   const end=/(?:(?:활주로|runway)\s*|\s)(\d{1,2})([lr]?)(?:\s*(?:활주로|runway))?$/i.exec(text);
   if(!end)return;
   const code=airportCode(text.slice(0,end.index).trim());

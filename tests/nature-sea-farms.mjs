@@ -23,7 +23,7 @@ function land(x, z) {
   const gx = Math.floor(x / 16e3);
   const gz = Math.floor(z / 16e3);
   const f = `public/korea/lc_${gx}_${gz}.bin`;
-  if (!files.has(f)) files.set(f, existsSync(f) ? readLand(new Uint8Array(inflateRawSync(readFileSync(f)))) : null);
+  if (!files.has(f)) files.set(f, existsSync(f) ? readLand(new Uint8Array(inflateRawSync(readFileSync(f))), gx, gz) : null);
   const t = files.get(f);
   return t ? t[Math.floor((z - gz * 16e3) / 40) * 400 + Math.floor((x - gx * 16e3) / 40)] : 1;
 }

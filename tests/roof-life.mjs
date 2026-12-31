@@ -158,6 +158,10 @@ const counts = meshes.map(m => m.count);
 assert.ok(layer.items.length > 0, 'runtime layer places items');
 assert.equal(counts.reduce((a, b) => a + b, 0), layer.items.length, 'every placed item drawn once');
 assert.ok(meshes.every(m => Array.from(m.instanceMatrix.array.subarray(0, m.count * 16)).every(Number.isFinite)), 'finite instance matrices');
+for (const m of meshes) if (m.count) {
+  for (const a of [m.instanceMatrix, m.instanceColor]) if (a)
+    assert.deepEqual(a.updateRanges, m.count < a.count ? [{ start: 0, count: m.count * a.itemSize }] : [], m.name);
+}
 const viewTris = counts.reduce((a, v, i) => a + v * tris[i], 0);
 layer.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes every mesh');

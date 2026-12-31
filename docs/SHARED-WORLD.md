@@ -42,9 +42,9 @@ flowchart LR
 
 ### 만남을 기억하는 조건
 
-- 길에서는 양쪽이 대화를 마치고 같은 방향의 열린 보도와 일정이 있을 때 보조를 맞춘다. 동행 중에는 한 사람만 길모퉁이에서 임의로 쉬지 않는다. 신호를 기다리거나 각자의 일정으로 돌아갈 수 있다. 양쪽 모두 5m 이상 함께 걸어야 동행으로 남는다. 길이 갈라지거나 배우가 교체되면 중단한다. 짧은 재회에서는 먼저 말을 거는 사람이 바뀔 수 있다. 마지막으로 끝낸 이웃 대화의 주제 번호와 250m 격자의 해시만 기억해 다음에 다른 이야기를 꺼낸다. 긴 외출은 각자의 일정에 맞춰 장보기, 카페 휴식, 공원 산책으로 나뉜다. 이 기억은 기기에 남으며 대사 원문은 저장하지 않는다.
-- 서버에서 자세히 계산 중인 가상 시민은 최근 관측한 상점 또는 여가 정차 구간이 겹쳐야 한다. 20m 격자의 거리 상한이 100m 이하이고, 인사와 왕복을 감당할 시간이 있으며 서로를 골라야 만남으로 본다. 한 번의 방문은 한 번만 센다. 마지막 상대를 기억하면 다음 방문 때 더 짧게 인사할 수 있다. 실제 건물 내부에서 만났다는 보장은 없다.
-- 아무 지역도 구독하지 않을 때도 시계가 흐르는 공유 서버에서는 만남이 생길 수 있다. 5게임분 이상 지나고 기존 심리 갱신 주기가 돌아오면 서로 다른 인구 구간에서 최대 4,096명만 번갈아 살핀다. 상점이나 여가 장소에서 6분 이상 머물렀고 30초 이상 더 머무를 시민 중 이웃한 최대 8명에게만 같은 선택 규칙을 적용한다. 이 관측은 이동을 지시하지 않는다. 후보가 없으면 건너뛰고 구독이 돌아오면 보이는 지역에 계산을 쓴다.
+- 한 기기의 거리 장부에는 최대 128쌍이 남는다. 두 시민이 다른 날에 두 번 여유 있게 대화를 마치면 최대 4주 동안 알아볼 수 있다. 제삼자의 인사는 얼굴만 익힌다. 통화나 이탈로 끊긴 대화는 세지 않는다. 같은 방향의 열린 보도와 각자 일정이 허락할 때만 함께 걷고, 신호가 바뀌거나 길이 갈라지면 헤어질 수 있다.
+- 공유 월드에서는 서버가 최근 관측한 상점이나 여가 장소에서만 만남을 추정한다. 시민은 함께 보낸 시간과 갈등을 기억하고 대화 상대를 스스로 고른다. 서로 아는 이웃이 같은 시간에 모이면 소개가 이어질 수 있고, 믿는 친구의 직업을 알아보다가 지금 일을 계속하기로 결정할 수도 있다.
+- 구독 중인 지역이 없으면 5게임분 이상 간격으로 4,096명 이하의 정차 상태에서 최대 8명만 자세히 본다. 이 표본으로 전국 교류율을 추정하지 않는다. [선택 규칙, 서버 비용과 대조 실험](NEIGHBORHOOD-LIFE.md)을 참고한다.
 - 기준값은 모두 **게임 모형의 가정**이다. 관측된 한국인의 인구 통계나 실측 보행 자료가 아니다.
 
 ### 단절, 복구와 경계
@@ -83,9 +83,9 @@ After a completed economic week, the server can close the loop. At the daily cut
 
 Use `p' = p + 0.08 w (s - mean)`, where `mean` is the weighted mean of the three scores using `w`. A zero denominator leaves the row alone. This preserves the row sum, fixed choices and all commute rules. It bounds a change at two percentage points. The 18:00 KST cutoff applies to the day after tomorrow, since early arrivals can already reserve tomorrow's departure. A restart reconstructs the sealed tables from receipts and the stored employment inputs.
 
-The server can estimate encounters among individually observed public stops. It requires fresh overlapping visits, conservative travel time and reciprocal choice. Only the last partner, encounter time and stop expiry are added to that citizen's checkpoint. Active visits must be observed again. Local street encounters use separate, bounded memory. A completed exchange may change the speaker or make neighbors choose a different topic next time. Only the last topic index is needed. A phone call that interrupts a new exchange creates no such memory. A long outing can pass from shopping to a cafe to a park. The current phase determines whether two walkers have time to keep each other company. Paired walkers skip optional solo stops at waypoints. They still wait for signals and can part. Neither mechanism turns simulated meetings into fresh client submissions.
+Local street memory retains at most 128 pairs. Two completed conversations on different days can turn into recognition for up to four weeks. A group greeting only establishes familiarity. Interrupted conversations earn no credit. Friends can walk together when their schedules and a clear pavement allow it. They wait at crossings and can part.
 
-While a shared server is running without tile subscriptions, its mind service can still observe encounters. After at least five game minutes and the usual service interval, a rotating sample of at most 4,096 people yields up to eight candidates. Each has stopped at a shop or leisure location for six minutes with at least 30 seconds left. The same reciprocal choices apply, with no travel overrides. A sample can be empty. A subscription takes priority. These counts cannot estimate national contact rates.
+Shared citizens choose whom to approach from overlapping public stops. Encounters can lead to friendship, distance, introductions or a change of career interest. The idle server observes at most eight detailed profiles from up to 4,096 stops per interval of at least five game minutes. This panel cannot estimate national contact rates. See [the decision rules, cost and comparison](NEIGHBORHOOD-LIFE.md#english).
 
 The macro service consumes realized population activity and sentiment. It receives no second demand shock from the input scores. It uses the mean of observed quarter-hour samples over the last seven served days, avoiding a weekly update based on a single midnight sample. The same instance and slot cannot advance opinions twice, even after a checkpoint reload. Calendar progress uses elapsed server uptime. No wall time is caught up during downtime.
 
@@ -94,9 +94,13 @@ If the population keeps running while the macro service is unavailable, the back
 <a id="run"></a>
 ## Run
 
-Node 22와 NumPy가 설치된 Python, `flock`을 쓸 수 있는 Linux 또는 WSL에서 아래 두 명령을 각각 별도 터미널에서 실행한다. 첫 번째 명령은 게임, 두 번째는 로컬 공용 월드다. 저장 디렉터리는 월드별로 따로 둔다. 게임 주소에 아래 접속 매개변수를 붙인 뒤 운영자가 확인한 월드 ID와 일치할 때만 `joinCommunity`를 호출한다.
+Node 22와 NumPy, websockets가 설치된 Python, `flock`을 쓸 수 있는 Linux 또는 WSL에서 아래 두 명령을 각각 별도 터미널에서 실행한다. 첫 번째 명령은 게임, 두 번째는 로컬 공용 월드다. 저장 디렉터리는 월드별로 따로 둔다. 게임 주소에 아래 접속 매개변수를 붙인 뒤 운영자가 확인한 월드 ID와 일치할 때만 `joinCommunity`를 호출한다.
 
-Use Node 22, Python with NumPy, a private state directory and the existing Linux or WSL launcher with `flock`. These commands keep the three services on loopback. Serve the game from the exact origin below. Substitute the actual game origin and local port together.
+Use Node 22, Python with NumPy and websockets, a private state directory and the existing Linux or WSL launcher with `flock`. These commands keep the three services on loopback. Serve the game from the exact origin below. Substitute the actual game origin and local port together.
+
+공유 월드는 `--shared-world`로 켠다. 기본 Compose 실행만으로는 켜지지 않는다. 아래 예시는 합성 인구를 쓴다. 별도의 인구 표본을 쓰는 `--personas`에는 PyArrow와 읽기 전용 Parquet 자료가 필요하다. 개별 카드 전체를 읽을 때는 DuckDB도 설치한다. 공유 시민이 직종을 비교할 때는 이미 메모리에 올린 직군만으로 충분하다.
+
+The default Compose launch does not enable `--shared-world`. The example uses synthetic people. For the optional `--personas` path, provide PyArrow and a read-only Parquet source. Install DuckDB to retrieve full individual cards. Occupation comparisons can use the compact column already in memory.
 
 ```bash
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
@@ -172,6 +176,10 @@ With the same synthetic population, a separate stress test supplies a hypothetic
 python3 research/nationsim/client/check_shared_week.py
 ```
 
-선택 검사에는 `websockets>=15`가 필요하다. 실제 실행기를 임시 폴더에서 시작해 시민 24,000명과 거시 서비스를 분리하고 서울 동행 24건을 보낸다. 수신을 확인하면 지역 구독을 모두 해제한다. 시계를 3,600배로 가속한 한 실행에서 4번 구간부터 첫 주 마감까지 활동 표본 668개를 얻었다. 구독이 없는 동안 심리 관측을 451회 시도해 인접한 후보 27쌍을 찾았다. 같은 실행에서 시민이 서로를 선택한 만남은 4건이었다. 양쪽에 긍정적인 관계가 저장된 4쌍 모두 두 번의 재시작 뒤에도 남았다. 후보 수에는 같은 쌍이 다시 포함될 수 있다. 거시 서비스를 켠 뒤 674번 구간에서 1주차, 다시 시작한 뒤 683번 구간에서도 1주차였다. 시작일로부터 9일 뒤의 외출 계획에 저장한 17개 시도의 고용 입력은 거시 서비스 출력과 일치했다. 시각과 부하에 따라 표본 수와 구간 번호는 달라진다.
+선택 검사에는 Python `websockets>=15`가 필요하다. 임시 폴더에서 실제 서버를 켜고 합성 시민 24,000명을 만든다. 같은 월드에 두 번째 쓰기 서버를 붙일 수 없는지 확인한다. 거시 서비스가 꺼진 상태에서 서울 동행 24건을 보내고 수신을 확인한 뒤 지역 구독을 모두 해제한다.
 
-This optional test uses Python `websockets>=15`. It starts the actual stack with 24,000 agents and the economy offline, rejects a second writer and submits 24 walks. It then releases all tile subscriptions. At 3,600 times normal speed, one run started at slot 4 and captured 668 activity samples by the first weekly boundary. The idle sampler reported 27 candidate pairs in 451 attempts, including possible repeat observations. The model recorded four mutually chosen encounters that week. Four distinct pairs had positive ties in both directions. All four were still present in both restored checkpoints. Two restarts reported week 1 at slots 674 and 683. The input to plan day 9 (starting at day 0) matched the economic output in all 17 regions. The counts depend on start time and host load. The check requires a consistent world, retained observations and exactly one weekly update.
+공유 시계를 3,600배로 가속한 한 실행에서 동행 24건은 한 번씩 반영됐다. 55번 구간부터 첫 주 마감까지 활동 표본은 598개였다. 구독이 없는 동안 심리 관측 396회에서 인접 후보 118쌍을 찾았다. 후보에는 재관측이 포함된다. 서로를 선택해 양쪽에 관계가 남은 20쌍은 두 차례 재시작 뒤에도 모두 남았다. 이 수에는 가벼운 지인도 포함된다. 거시 서비스를 켜고 두 번 복구한 시점은 676번과 694번 구간으로, 모두 1주차까지 한 번만 마감했다. 9일째 계획 입력은 17개 시도 모두 거시 서비스의 고용 출력과 일치했다. 이 검사는 표본 수나 만남 횟수를 고정하지 않는다. 시작 시각과 부하에 따라 달라진다.
+
+This optional test uses Python `websockets>=15`. It starts the actual stack in a temporary directory with 24,000 agents, rejects a second writer, submits 24 Seoul walks with the economy offline and releases all tile subscriptions after acknowledgement.
+
+In one run at 3,600 times normal speed, the ledger counted all 24 walks once. Starting at slot 55, it captured 598 activity samples by the first weekly boundary. With no subscribers, 396 probes found 118 candidate pairs, including possible repeat observations. The 20 distinct pairs with positive ties in both directions survived both restarts. They include casual acquaintances. After the economy returned, both restores reported one closed week, at slots 676 and 694. Plan day 9 (starting at day 0) used the model's employment output for all 17 regions. Probe and encounter counts depend on start time and host load.

@@ -80,6 +80,24 @@ for (let i = 0; i < 40; i++) picture(camera); // a copy that is too large is mad
 assert.equal(picture(camera).n, 0, 'nothing in sight'); assert.equal(picture(camera).n, 0);
 camera.position.copy(at); camera.rotation.set(0, 0, 0);
 
+// Reuse only an identical static frustum. A rebuild can change every
+// box even when the camera and the instance count have not moved.
+{
+  cull.changed();
+  const first = picture(camera), cells = cull.cells, mid = cells.mid;
+  let reads = 0;
+  Object.defineProperty(cells, 'mid', { get() { reads++; return mid; } });
+  assert.deepEqual(picture(camera).ids, first.ids);
+  assert.equal(reads, 0, 'no cell scan for the same view');
+  camera.position.x += .001;
+  check(picture(camera), 'small camera move');
+  assert.ok(reads > 0);
+  cull.changed();
+  check(picture(camera), 'new placement at the same eye');
+  assert.notEqual(cull.cells, cells);
+  camera.position.copy(at);
+}
+
 // Shadows from boxes outside the view stay.
 let r = picture(camera);
 assert.ok(r.copy); assert.deepEqual(r.shadow, [N, base]);
@@ -101,14 +119,20 @@ held = mesh.count = 100; cull.changed(); assert.ok(!picture(camera).copy, 'a han
   const g = new THREE.BufferGeometry(), pos = [], idx = [];
   for (let i = 0; i < 400; i++) { const x = at.x + range(-150, 150), z = at.z + range(-150, 150); pos.push(x, 1, z, x + 1, 1, z, x, 2, z); idx.push(i * 3, i * 3 + 1, i * 3 + 2); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const plain = new THREE.Mesh(g, mesh.material), whole = g.index; scene.add(plain);
-  const c = cullToView(scene, plain, { plain: true, count: () => 400, boxOf(i, b) { for (let k = 0; k < 3; k++) { const p = [0, 1, 2].map(n => pos[idx[i * 3 + n] * 3 + k]); b[k] = Math.min(...p); b[k + 3] = Math.max(...p); } } });
-  picture(camera);
-  plain.onBeforeRender(gl, scene, camera); const n = g.drawRange.count / 3, ids = Array.from({ length: n }, (_, i) => g.index.array[i * 3] / 3); assert.ok(g.index !== whole && n > 20 && n < 300);
-  plain.onAfterRender(gl, scene, camera); assert.ok(g.index === whole && g.drawRange.count === Infinity);
-  const P = sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, plain.matrixWorld.elements, new Float64Array(16)), on = new Uint8Array(c.cells.size.length), seen = inView(c.cells, P, on);
-  assert.ok(seen <= n && c.cells.of.every((k, i) => !on[k] || ids.includes(i)));
-  c.dispose();
+  for (const indexed of [true, false]) {
+    if (!indexed) g.setIndex(null);
+    const plain = new THREE.Mesh(g, mesh.material), whole = g.index; scene.add(plain);
+    const makeIndex = indexed ? undefined : n => new THREE.BufferAttribute(new Uint16Array(n), 1);
+    const c = cullToView(scene, plain, { plain: true, makeIndex, count: () => 400, boxOf(i, b) { for (let k = 0; k < 3; k++) { const p = [0, 1, 2].map(n => pos[idx[i * 3 + n] * 3 + k]); b[k] = Math.min(...p); b[k + 3] = Math.max(...p); } } });
+    picture(camera);
+    plain.onBeforeRender(gl, scene, camera); const n = g.drawRange.count / 3, ids = Array.from({ length: n }, (_, i) => g.index.array[i * 3] / 3); assert.ok(g.index !== whole && n > 20 && n < 300);
+    assert.deepEqual([...g.index.array.subarray(0, n * 3)], ids.flatMap(i => [i*3, i*3+1, i*3+2]));
+    assert.deepEqual(ids, [...new Set(ids)].sort((x,y) => x-y));
+    plain.onAfterRender(gl, scene, camera); assert.ok(g.index === whole && g.drawRange.count === Infinity);
+    const P = sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, plain.matrixWorld.elements, new Float64Array(16)), on = new Uint8Array(c.cells.size.length), seen = inView(c.cells, P, on);
+    assert.ok(seen <= n && c.cells.of.every((k, i) => !on[k] || ids.includes(i)));
+    c.dispose(); scene.remove(plain);
+  }
 }
 
 // The sun's shadow of the boxes: every box over the map that is not tiny, in the first frame after a small move of the map too.

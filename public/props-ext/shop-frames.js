@@ -24,6 +24,7 @@ import { sample } from './facade-relief.js';
 import { bayKey, PLATE } from './cafe-fronts.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
 import { doorSteps } from './shop-steps.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const RANGE = 46, HEIGHT = 4.2, MAX = 9000;
 const STEP = 6, SHUT_DAY = .05, CLOSE = 26, LOBBY = .72;
@@ -481,7 +482,7 @@ export function createShopFrames({ THREE }, scene) {
     stats.longest = Math.max(stats.longest, performance.now() - t0);
   }
   stats.tick = tick;
-  const loop = () => { if (dead) return; raf = requestAnimationFrame(loop); tick(); };
-  if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop);
-  return { tick, dispose() { dead = true; cancelAnimationFrame?.(raf); set.dispose(); } };
+  const loop = () => { if (dead) return; raf = nextTurn(loop); tick(); };
+  if (typeof requestAnimationFrame === 'function') raf = nextTurn(loop);
+  return { tick, dispose() { dead = true; dropTurn(raf); set.dispose(); } };
 }

@@ -33,12 +33,34 @@ export function editBank(bytes) {
   assert.equal(bytes.length, edge + 6 + 4 * count);
   for (let i = edge + 6; i < bytes.length; i += 4) rows.set(data.getUint16(i, true), data.getInt16(i + 2, true));
 
+  // A narrow island can be wholly dry on the metre grid while the
+  // 40 m bank filter still colours it as open water. Match dry ground
+  // only under complete patches. Never move an exposed 10 m vertex.
+  const exposed = new Map();
+  function dryCover(i) {
+    assert(cover[i] === 3 && original.cover[i] === 3);
+    assert(before[i] > 3.55 || tile.wf?.[i] >= .5);
+    if (rows.has(i)) return;
+    const x = tile.x0 + i % n * tile.cell;
+    const z = tile.z0 + Math.floor(i / n) * tile.cell;
+    const y = fineHeight(tile, x, z);
+    if (!(y > 3.55)) return;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      assert(fineHeight(tile, x + a, z + b) !== undefined);
+    }
+    heights[i] = y;
+    cover[i] = 2;
+    exposed.set(i, heights[i]);
+  }
+
   function encode() {
     for (let i = 0; i < before.length; i++) {
-      if (Math.abs(heights[i] - before[i]) < .005) continue;
+      if (!exposed.has(i) && Math.abs(heights[i] - before[i]) < .005) continue;
       // The empty basins of the Ttukseom outdoor pool were read as river.
       // Restore the dry DEM there only if the override itself made the pit.
-      if (before[i] <= 3.55) {
+      if (exposed.has(i)) {
+        assert(cover[i] === 2 && heights[i] === exposed.get(i));
+      } else if (before[i] <= 3.55) {
         assert(rows.has(i) && original.cover[i] !== 3 && heights[i] === original.heights[i]);
       }
       assert(cover[i] !== 3 && heights[i] > 3.55);
@@ -77,5 +99,5 @@ export function editBank(bytes) {
     for (const k of ['heights', 'cover', 'wf']) assert.deepEqual(result[k], tile[k]);
     return out;
   }
-  return { original, tile, encode };
+  return { original, tile, dryCover, encode };
 }

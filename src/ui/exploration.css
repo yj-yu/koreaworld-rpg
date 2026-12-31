@@ -150,7 +150,30 @@ html body.explore:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
   /* Keep Follow on the distance row when the district wraps above it. */
   top: max(var(--hud-top) + 54px, var(--follow-y, 0px) - 27px) !important;
   left: calc(var(--edge-x) + 135px) !important;
-  left: calc(anchor(--route-distance right, calc(var(--edge-x) + 125px)) + 10px) !important;
+}
+/* A var() in unsupported anchor() would discard the fallback at computed-value time. */
+@supports (left: anchor(--route-distance right, 0px)) {
+  html body.explore:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
+    left: calc(anchor(--route-distance right, calc(var(--edge-x) + 125px)) + 10px) !important;
+  }
+}
+/* Older engines report zoomed HUD coordinates in different units. Use the
+   bottom of its shared wrapper, and allow for a next-activity start time. */
+@supports not (left: anchor(--route-distance right, 0px)) {
+  #explore-plan:has(.hm-a[data-route] > .hm-e + .hm-r) { --follow-left: 162px; }
+  body.explore:where(:not(:has(#explore-marker:not([hidden]), #speed[style*="block"])))
+    #explore-plan:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
+    position: absolute !important;
+    top: calc(100% - 13px * var(--uiz, 1)) !important;
+    translate: 0 -50%;
+    --follow-x: calc(var(--follow-left, 135px) * var(--uiz, 1));
+    left: var(--follow-x) !important;
+    width: max-content; max-width: calc(100vw - var(--edge-x) - var(--end-x) - var(--follow-x));
+    word-break: keep-all;
+  }
+  @media (max-width: 365px) {
+    html body.explore #explore-plan #npc-life-btn { padding-inline: 6px !important; }
+  }
 }
 .explore #npc-life-btn::before { mask-image: var(--icon-route); }
 html body.explore #npc-life-btn:hover { background: #1a314c !important; }
@@ -531,8 +554,21 @@ html body.explore.mb-land #nw-pill { top: calc(var(--edge-y) + 34px); right: aut
 /* 24차: 시계와 뉴스 묶음(#hud-time) 바로 뒤에. 뉴스 수가 보이면 그만큼 밀린다 */
 html body.explore.mb-land #hud-time { anchor-name: --hud-time; }
 body.explore.mb-land #god-wish.min {
-  left: calc(var(--edge-x) + 214px); left: calc(anchor(--hud-time right, calc(var(--edge-x) + 214px)) + 6px); top: var(--edge-y); bottom: auto;
+  left: calc(var(--edge-x) + 214px); top: var(--edge-y); bottom: auto;
   max-width: min(300px, 100vw - 518px - var(--mb-l) - var(--mb-r)) !important;
+}
+@supports (left: anchor(--hud-time right, 0px)) {
+  body.explore.mb-land #god-wish.min {
+    left: calc(anchor(--hud-time right, calc(var(--edge-x) + 214px)) + 6px);
+  }
+}
+/* Seven tools occupy 308px. On shorter rows keep both wish actions below the clock. */
+@media (max-width: 799px) {
+  body.explore.mb-land #god-wish.min {
+    left: calc(var(--edge-x) + max(80px, var(--radar)) + 8px);
+    top: calc(var(--edge-y) + 48px);
+    max-width: min(240px, 100vw - 318px - var(--mb-l) - var(--mb-r)) !important;
+  }
 }
 body.explore.mb-land:has(#god-wish.min) #god-vg:not(.folded) { top: calc(var(--edge-y) + 76px); }
 body.explore.mb-land #hud:not(.xp) { max-width: 30vw; }
@@ -651,15 +687,25 @@ body.mb-touch #explore-use {
 .mb-touch #use-list { right: 0; left: auto; }
 .mb-touch #use-action span { text-align: right; }
 .mb-touch #explore-use:has(#use-more:not([hidden])) #use-action { padding-left: 10px; }
-/* 26차: 걷기 화면 보기 단추(#mb-btn-view, 오른쪽 아래 46 px)가 다시 보이면서 '차 타기' 줄의 오른쪽 끝을 덮었다. 세로에서는 그 단추 왼쪽에서 끝낸다 */
-body.mb-port:has(#mb-root[data-mode=walk] #mb-btn-view:not([style*="none"])) #explore-use { right: calc(66px + var(--mb-r)); max-width: calc(100vw - 228px - var(--mb-r) - var(--mb-l)); }
+/* Nearby actions are for walking. Reserve the 46px view button and an 8px gap
+   even as WebKit changes its inline styles or the controls finish loading. */
+body.mb-port #explore-use {
+  right: calc(68px + var(--mb-r));
+  max-width: min(310px, 100vw - 82px - var(--mb-r) - var(--mb-l));
+}
 body.mb-land #explore-use { right: calc(178px + var(--mb-r)); bottom: calc(76px + var(--mb-b)); max-width: min(290px, 100vw - 330px); }
 /* 33차: 가로 폰에서 주먹 단추(public/life/fight.js, 사람 곁에서만 보임)가 오른쪽 단추 칸에 더해지면 칸이 왼쪽으로 넓어져 근처 행동 알약(시민 이름)과 46x38 겹쳤다. 그때는 알약을 그 칸 왼쪽으로 */
 body.mb-land:has(#mb-btn-punch:not([style*="none"])) #explore-use { right: calc(276px + var(--mb-r)); max-width: min(290px, 100vw - 430px); }
 body.nearby-mode:not(.mb-touch):has(#god-vg:not(.folded)) #explore-use { top: calc(75dvh - 40px); }
 body.mb-land #use-list { max-height: 42dvh; }
-@media (max-width: 365px) {
-  body.mb-port #explore-use { max-width: calc(100vw - 44px); bottom: calc(232px + var(--mb-b)); }
+/* The schedule can take a third line at 130%. Keep the home prompt between
+   the stick and View on short phones when these are the only side controls. */
+@media (min-width: 550px) and (max-height: 355px) {
+  body.mb-land:has(#npc-life-btn):not(:has(#mb-btn-greet:not([style*="none"]), #mb-btn-punch:not([style*="none"]))) #explore-use {
+    right: calc(274px + var(--mb-r)); bottom: calc(13px + var(--mb-b));
+    max-width: min(290px, 100vw - 412px - var(--mb-l) - var(--mb-r));
+  }
+  body.mb-land #explore-use #use-action { padding-left: 4px; gap: 6px; }
 }
 
 /* Story preview, shared by first arrival and later decisions. */

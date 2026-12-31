@@ -23,7 +23,11 @@ const CLEARANCE = 2;
 function landmark(site) {
   const [x, z] = place([site.lat, site.lon]);
   if (!site.groundsByOutline) return [x, z, (site.exclusionRadius || 20) + CLEARANCE, 'landmark'];
-  const ring = site.exclusionPoly?.map(place) || [];
+  // Hand-built sites may store the same outline in world-axis metres
+  // from the anchor. Match heroLandmarkExclusion, including its scale.
+  const k = site.exclusionScale ?? 1;
+  const ring = site.exclusionPoly?.map(place) ??
+    site.exclusionOutline?.map(([u, v]) => [x + u * k, z + v * k]) ?? [];
   const radius = Math.max(...ring.map(([a, b]) => Math.hypot(a - x, b - z)));
   if (ring.length < 3 || !Number.isFinite(radius)) throw new Error('Invalid landmark outline: ' + site.id);
   return [x, z, radius + CLEARANCE, 'landmark', ring];

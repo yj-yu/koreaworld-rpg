@@ -1,6 +1,7 @@
 // Exercise the shared per-frame budget and actual Three.js upload ranges.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { placedBatches } from '../public/props/placed-batches.js';
 import * as street from '../src/street-props.js';
 import { make as forecourts } from '../public/props/ktx-forecourts.js';
 
@@ -121,6 +122,39 @@ try {
   assert.equal(roof.mesh.instanceMatrix.array.at(-4), Math.fround(line[config.maxCount - 1].x));
   assert.equal(morph.mesh.count, config.maxCount);
   roof.dispose(); morph.dispose();
+
+  // A static layer splits a placement between a base and an extra mesh.
+  // Cross empty and full batches without waiting for a GPU upload.
+  const extra = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
+  extra.setColorAt(0, new THREE.Color());
+  const split = make({
+    *compute({ tx }) { return batch(tx); },
+    write() {},
+    onRebuild(items) {
+      const meshes = [split.mesh, extra], counts = [0, 0];
+      for (const it of items) {
+        const k = +(it.x >= 500), m = meshes[k], i = counts[k]++;
+        m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(it.x, it.y, it.z));
+        m.setColorAt(i, new THREE.Color(...it.col));
+      }
+      placedBatches(meshes, counts);
+    },
+  });
+  for (const x of [495, 430, 250, 440, 495, 560]) {
+    pos.x = x;
+    for (let j = 0; j < 3; j++) await frame(split);
+    for (const [i, m] of [split.mesh, extra].entries()) {
+      const expected = batch(i).filter(it => Math.abs(it.x - x) < 100);
+      assert.equal(m.count, expected.length);
+      if (!m.count) continue;
+      check(m, m.count, m.count === m.instanceMatrix.count);
+      for (const [j, it] of expected.entries()) {
+        assert.equal(m.instanceMatrix.array[16 * j + 12], it.x);
+        assert.deepEqual([...m.instanceColor.array.slice(3 * j, 3 * j + 3)], it.col);
+      }
+    }
+  }
+  split.dispose(); extra.dispose(); extra.geometry.dispose(); extra.material.dispose();
 
   // A shop can repartition a mesh on a clock change between two draws.
   // Its own full upload must not inherit a smaller placement range.

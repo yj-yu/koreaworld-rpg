@@ -12,6 +12,17 @@ export const F = 'Pretendard Variable, Pretendard, "Noto Sans CJK KR", "Noto San
 export const random = seed => { let s = (abs(round(seed)) % 2147483646) + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
 const DAY = h => max(0, min(1, 6.25 - abs(h - 12.5)));
 
+// A room is 0.1 to 0.35 s of work on a fast desktop: the light at every corner, some sixty painted pictures, floor, walls and ceiling. Done
+// at a stretch it stopped the street each time the player came by a new kind of shop, and again at its door. So finish() works in steps:
+// the furniture is only noted down while a room is laid out, and its loops ask due() now and then and hand the page back when their time is up.
+let until = Infinity;
+const due = () => until !== Infinity && performance.now() >= until;
+// Works on for `ms`, without it to the end. true: finished
+export function advance(steps, ms = Infinity) {
+  const was = until; until = ms === Infinity ? ms : performance.now() + ms;
+  try { return !!steps.next().done; } finally { until = was; }
+}
+
 let mats = null;                                 // the materials stay alive between rooms, otherwise every visit compiles again
 function materials(THREE) {
   if (mats?.THREE === THREE) return mats;
@@ -59,10 +70,10 @@ function surface(THREE, [kind, col], seed, low) {
 }
 
 // ---- the picture sheet: surfaces above, the goods and signs of this kind of shop below (art paints them)
-function sheet(THREE, art, low, seed, px = 2048) {
+function* sheet(THREE, art, low, seed, px = 2048) {
   const s = low ? 1024 : px, c = canvas(s, s), x = c.getContext('2d'), q = s / N8, r = random(seed + 7);
   x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
-  const at = (cx, cy, w, h, f) => { x.save(); x.beginPath(); x.rect(cx * q, cy * q, w * q, h * q); x.clip(); x.translate(cx * q, cy * q); x.scale(q / 128, q / 128); f(x, w * 128, h * 128); x.restore(); };
+  const cells = [], at = (...cell) => { cells.push(cell); }, paint = (cx, cy, w, h, f) => { x.save(); x.beginPath(); x.rect(cx * q, cy * q, w * q, h * q); x.clip(); x.translate(cx * q, cy * q); x.scale(q / 128, q / 128); f(x, w * 128, h * 128); x.restore(); };
   const grain = (dark, k) => (g, w, h) => { g.fillStyle = '#ebe6df'; g.fillRect(0, 0, w, h); for (let i = 0; i < k; i++) { g.strokeStyle = `rgba(${dark},${.05 + r() * .13})`; g.lineWidth = .4 + r() * 1.3; const y = r() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * .3, y + r() * 9 - 4.5, w * .6, y + r() * 9 - 4.5, w, y + r() * 4 - 2); g.stroke(); } };
   at(1, 0, 2, 1, grain('70,34,8', 70)); at(0, 1, 2, 1, grain('40,30,24', 40));
   at(3, 0, 1, 1, (g, w) => { g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, w); for (let i = 0; i < w; i += 2) { g.fillStyle = `rgba(0,0,0,${.05 + r() * .09})`; g.fillRect(i, 0, 1, w); g.fillRect(0, i, w, 1); } });
@@ -73,6 +84,7 @@ function sheet(THREE, art, low, seed, px = 2048) {
   at(2, 1, 1, 1, (g, w) => { g.fillStyle = '#eceeec'; g.fillRect(0, 0, w, w); grid(g, w, 4, 4, 'rgba(90,95,92,.6)', 2); });
   at(3, 1, 1, 1, (g, w) => { g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, w, w); for (let i = 0; i < w; i += 6) for (let j = 0; j < w; j += 6) { g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(i + (j / 6 % 2) * 3, j, 1.7, 0, 7); g.fill(); } });
   art?.(at, r);
+  for (const cell of cells) { if (due()) yield; paint(...cell); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 2 : 8; return t;
 }
 
@@ -88,7 +100,7 @@ function mirror(THREE, M, dark) {
 
 export function createKit(THREE, o) {
   const { W, D, H, low = false, seed = 1, hour = 13, dark = false, level = dark ? .5 : 1, light = dark ? 1.15 : LIGHT, bounce = .5 } = o, M = materials(THREE), C = new THREE.Color();
-  const groups = {}, occ = [], big = [], lamps = [], windows = [], rnd = random(seed), linear = new Map();
+  const groups = {}, occ = [], big = [], lamps = [], windows = [], jobs = [], blocks = [], rnd = random(seed), linear = new Map();
   const G = name => groups[name] ||= { p: [], n: [], u: [], c: [], i: [], hard: [] };     // hard: vertices lit one by one
   const lin = col => { let v = linear.get(col); if (!v) { C.set(col); linear.set(col, v = [C.r, C.g, C.b]); } return v; };
   // The plain cell is white all over. One point of it is enough, and a thin rail far away cannot pick up its neighbours on the sheet.
@@ -237,7 +249,7 @@ export function createKit(THREE, o) {
 
   // ---- light: openness of every spot plus the lamps that reach it
   const DIR = []; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) { const n = abs(a) + abs(b) + abs(c); if (n === 1 || n === 3) { const l = sqrt(n); DIR.push([a / l, b / l, c / l]); } }
-  function bake() {
+  function* bake() {
     const O = Float64Array.from(occ), nO = O.length / 6, day = DAY(hour), src = lamps.slice();
     for (const [x, y, a] of windows) if (day > .02) src.push([x, y, D / 2 - .05, .86, .94, 1, a * .30 * day, 2]);
     // t where a ray first meets a box, or `far`
@@ -258,6 +270,7 @@ export function createKit(THREE, o) {
     const e6 = [0, 0, 0, 0, 0, 0], w6 = [0, 0, 0, 0, 0, 0], soft = level * bounce; let sum = 0, count = 0;
     for (const d of DIR) for (let f = 0; f < 6; f++) w6[f] += max(0, d[f >> 1] * (f & 1 ? -1 : 1));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+      if (!(k & 3) && due()) yield;
       const x = max(-W / 2 + .04, min(W / 2 - .04, i / kx - W / 2)), y = max(.05, min(H - .05, j / ky)), z = max(-D / 2 + .04, min(D / 2 - .04, k / kz - D / 2)), at = (i * ny + j) * nz + k, list = around(x, y, z), b = at * 18;
       if (inside(x, y, z, list)) continue; ok[at] = 1; e6.fill(0);
       for (let q = 0; q < DIR.length; q++) { const v = openness(x, y, z, list, q); for (let f = 0; f < 6; f++) { const c = DIR[q][f >> 1] * (f & 1 ? -1 : 1); if (c > 0) e6[f] += v * c; } }
@@ -270,6 +283,7 @@ export function createKit(THREE, o) {
       if (name === 'glow' || name === 'print' || name === 'glass') continue;
       const hard = new Set(g.hard), P = g.p, N = g.n, K = g.c;
       for (let v = 0, n = P.length / 3; v < n; v++) {
+        if (!(v & 31) && due()) yield;
         const a = v * 3, X = N[a], Y = N[a + 1], Z = N[a + 2]; E[0] = E[1] = E[2] = 0; let open = 0;
         if (hard.has(v)) {
           const x = max(-W / 2 + .02, min(W / 2 - .02, P[a] + X * .03)), y = max(.02, min(H - .02, P[a + 1] + Y * .03)), z = max(-D / 2 + .02, min(D / 2 - .02, P[a + 2] + Z * .03)), list = around(x, y, z);
@@ -318,37 +332,56 @@ export function createKit(THREE, o) {
   }
   // Directions as bytes, four a corner: 8 bytes less each on the graphics card, which counts on phones
   const bytes = n => { const out = new Int8Array(n.length / 3 * 4); for (let i = 0, k = 0; i < n.length; i += 3, k += 4) { out[k] = round(n[i] * 127); out[k + 1] = round(n[i + 1] * 127); out[k + 2] = round(n[i + 2] * 127); } return out; };
-  function finish(layer, art) {
-    bake();
-    if (R) for (const g of Object.values(groups)) {
-      // what is behind the glass is left out, what reaches through it ends there
-      const m = g.i.length, ax = R.axis, way = R.side === 'right' ? -1 : 1, before = k => way * (g.p[k * 3 + ax] - R.at) > 1e-4, copy = new Map();
-      const again = k => { // a corner, turned round; only corners that are used come along
-        if (!copy.has(k)) { copy.set(k, g.p.length / 3); for (let q = 0; q < 3; q++) { const p = g.p[k * 3 + q], n = g.n[k * 3 + q]; g.p.push(q === ax ? 2 * R.at - way * max(way * p, way * R.at) : p); g.n.push(q === ax ? -n : n); g.c.push(g.c[k * 3 + q]); } g.u.push(g.u[k * 2], g.u[k * 2 + 1]); }
-        return copy.get(k);
-      };
-      for (let k = 0; k < m; k += 3) { const [a, b, c] = [g.i[k], g.i[k + 1], g.i[k + 2]]; if ((before(a) || before(b) || before(c)) && (g === groups.glow || g === groups.glass || shows(g.p, a * 3, b * 3, c * 3) && !hidden(g.p, a * 3, b * 3, c * 3))) g.i.push(again(a), again(c), again(b)); }
+  // later: the room is handed over empty and its `steps` fill it, a little at a time with advance(). `dress` gives the shared materials the
+  // pictures of this room; whoever let it wait calls that when the player goes in, since another room may have used them meanwhile.
+  function finish(layer, art, later = false) {
+    const group = new THREE.Group(), maps = [], steps = work(); let turn, skin, floors;
+    function dress() {
+      const env = mirror(THREE, M, dark);
+      for (const n of ['matte', 'gloss', 'metal']) { M[n].map = skin; M[n].envMap = env; } M.print.map = skin; M.glass.envMap = env;
+      M.gloss.envMapIntensity = dark ? .7 : .8; M.metal.envMapIntensity = 1; M.matte.envMapIntensity = .35;
+      for (const [n, f] of floors) { M[n].map = f.t; M[n].roughness = f.rough; M[n].envMap = env; M[n].envMapIntensity = n === 'floor' ? .75 : .25; }
+      for (const n of ['matte', 'gloss', 'metal', 'floor', 'wall', 'ceil']) M[n].color.setScalar((o.gain || GAIN) / light);
+      M.matte.envMapIntensity *= light; for (const n of ['floor', 'wall', 'ceil']) M[n].envMapIntensity *= light;
+      if (pane) M.pane.color.set('#26313f').lerp(new THREE.Color('#d3e6f5'), DAY(hour));
     }
-    const group = new THREE.Group(), maps = [], env = mirror(THREE, M, dark), skin = sheet(THREE, art, low, seed, o.px); maps.push(skin);
-    for (const n of ['matte', 'gloss', 'metal']) { M[n].map = skin; M[n].envMap = env; } M.print.map = skin; M.glass.envMap = env;
-    M.gloss.envMapIntensity = dark ? .7 : .8; M.metal.envMapIntensity = 1; M.matte.envMapIntensity = .35;
-    for (const [n, spec] of [['floor', o.floor], ['wall', o.wall], ['ceil', o.ceil]]) { const f = surface(THREE, spec, seed, low); maps.push(f.t); M[n].map = f.t; M[n].roughness = f.rough; M[n].envMap = env; M[n].envMapIntensity = n === 'floor' ? .75 : .25; }
-    for (const n of ['matte', 'gloss', 'metal', 'floor', 'wall', 'ceil']) M[n].color.setScalar((o.gain || GAIN) / light);
-    M.matte.envMapIntensity *= light; for (const n of ['floor', 'wall', 'ceil']) M[n].envMapIntensity *= light;
-    let tris = 0, turn;
-    for (const [name, g] of Object.entries(groups)) {
-      if (!g.i.length) continue; const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); if (g.n.length) geo.setAttribute('normal', new THREE.BufferAttribute(bytes(g.n), 4, true)); if (g.u.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); geo.setIndex(g.i); tris += g.i.length / 3;
-      const mesh = new THREE.Mesh(geo, M[name]); mesh.name = 'room-' + name; mesh.frustumCulled = false; mesh.layers.set(layer); if (name === 'glass') mesh.renderOrder = 3; group.add(mesh); delete groups[name];
+    function* work() {
+      for (const [f, a] of jobs) { if (due()) yield; f(...a); }
+      jobs.length = 0; for (const s of blocks) tall(s);
+      yield* bake();
+      if (R) for (const g of Object.values(groups)) {
+        // what is behind the glass is left out, what reaches through it ends there
+        const m = g.i.length, ax = R.axis, way = R.side === 'right' ? -1 : 1, before = k => way * (g.p[k * 3 + ax] - R.at) > 1e-4, copy = new Map();
+        const again = k => { // a corner, turned round; only corners that are used come along
+          if (!copy.has(k)) { copy.set(k, g.p.length / 3); for (let q = 0; q < 3; q++) { const p = g.p[k * 3 + q], n = g.n[k * 3 + q]; g.p.push(q === ax ? 2 * R.at - way * max(way * p, way * R.at) : p); g.n.push(q === ax ? -n : n); g.c.push(g.c[k * 3 + q]); } g.u.push(g.u[k * 2], g.u[k * 2 + 1]); }
+          return copy.get(k);
+        };
+        for (let k = 0; k < m; k += 3) { if (!(k & 127) && due()) yield; const [a, b, c] = [g.i[k], g.i[k + 1], g.i[k + 2]]; if ((before(a) || before(b) || before(c)) && (g === groups.glow || g === groups.glass || shows(g.p, a * 3, b * 3, c * 3) && !hidden(g.p, a * 3, b * 3, c * 3))) g.i.push(again(a), again(c), again(b)); }
+      }
+      if (due()) yield;
+      skin = yield* sheet(THREE, art, low, seed, o.px); maps.push(skin); floors = [];
+      for (const [n, spec] of [['floor', o.floor], ['wall', o.wall], ['ceil', o.ceil]]) { if (due()) yield; const f = surface(THREE, spec, seed, low); maps.push(f.t); floors.push([n, f]); }
+      let tris = 0;
+      for (const [name, g] of Object.entries(groups)) {
+        if (!g.i.length) continue; if (due()) yield; const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); if (g.n.length) geo.setAttribute('normal', new THREE.BufferAttribute(bytes(g.n), 4, true)); if (g.u.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3)); geo.setIndex(g.i); tris += g.i.length / 3;
+        const mesh = new THREE.Mesh(geo, M[name]); mesh.name = 'room-' + name; mesh.frustumCulled = false; mesh.layers.set(layer); if (name === 'glass') mesh.renderOrder = 3; group.add(mesh); delete groups[name];
+      }
+      if (pane) { pane.layers.set(layer); group.add(pane); if (R) { const b = new THREE.Mesh(pane.geometry, M.pane); b.position.copy(pane.position); b.rotation.y = R.axis ? 0 : PI; b.position.setComponent(R.axis, 2 * R.at - pane.position.getComponent(R.axis)); b.layers.set(layer); group.add(b); } }
+      if (wheels.length) { const w = wheelMesh(); w.mesh.layers.set(layer); group.add(w.mesh); turn = w.turn; tris += wheels.length * 2; }
+      group.userData.triangles = tris;
     }
-    if (pane) { pane.layers.set(layer); M.pane.color.set('#26313f').lerp(new THREE.Color('#d3e6f5'), DAY(hour)); group.add(pane); if (R) { const b = new THREE.Mesh(pane.geometry, M.pane); b.position.copy(pane.position); b.rotation.y = R.axis ? 0 : PI; b.position.setComponent(R.axis, 2 * R.at - pane.position.getComponent(R.axis)); b.layers.set(layer); group.add(b); } }
-    if (wheels.length) { const w = wheelMesh(); w.mesh.layers.set(layer); group.add(w.mesh); turn = w.turn; tris += wheels.length * 2; }
-    group.userData.triangles = tris;
-    return { group, light, turn, openFront: pane ? open => { pane.visible = !open; } : undefined, release: () => maps.forEach(t => t.dispose()) };
+    if (!later) { advance(steps); dress(); }
+    return { group, light, steps, dress, get turn() { return turn; }, get openFront() { return pane ? open => { pane.visible = !open; } : undefined; }, release() { steps.return(); maps.forEach(t => t.dispose()); } };
   }
   // How high the things on each blocked patch of floor stand, for the camera: written as its fifth number.
-  function tops(solid) { for (const s of solid) { let top = s[4] || 0; for (let k = 0; k < occ.length; k += 6) { const x = (occ[k] + occ[k + 3]) / 2, z = (occ[k + 2] + occ[k + 5]) / 2; if (occ[k + 1] < 1.9 && x > s[0] - .1 && x < s[2] + .1 && z > s[1] - .1 && z < s[3] + .1) top = max(top, occ[k + 4]); } s[4] = round(top * 100) / 100; } return solid; }
-  return { tops, box, lathe, cyl, tube, sheet: sheetOf, mesh, print, wheel, glow, glass, wall, front, shadow, rnd, finish, W, D, H, low, mirror: R && { axis: R.axis, at: R.at, holes: R.holes } };
+  function tall(s) { let top = s[4] || 0; for (let k = 0; k < occ.length; k += 6) { const x = (occ[k] + occ[k + 3]) / 2, z = (occ[k + 2] + occ[k + 5]) / 2; if (occ[k + 1] < 1.9 && x > s[0] - .1 && x < s[2] + .1 && z > s[1] - .1 && z < s[3] + .1) top = max(top, occ[k + 4]); } s[4] = round(top * 100) / 100; }
+  const tops = solid => { blocks.push(...solid); return solid; };
+  // Furniture is only noted down here. work() makes it, piece by piece.
+  const noted = f => (...a) => { jobs.push([f, a]); };
+  const shapes = { box, lathe, cyl, tube, sheet: sheetOf, mesh, print, wheel, glow, glass, wall, front, shadow };
+  for (const k in shapes) shapes[k] = noted(shapes[k]);
+  return { ...shapes, tops, rnd, finish, W, D, H, low, mirror: R && { axis: R.axis, at: R.at, holes: R.holes } };
 }
 const GAIN = 2.9, LIGHT = 1.7;   // LIGHT: people stand in stronger lamps than the baked room, whose own colours are taken back by as much

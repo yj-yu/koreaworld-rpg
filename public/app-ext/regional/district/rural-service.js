@@ -79,14 +79,39 @@ function directions(state) {
   return mask;
 }
 
+// For a single destination, the two directions are the only sort keys.
+// Count eligible trips first so an unavailable return needs no trip objects.
+function toTarget(state) {
+  const {pack,index,target} = state;
+  const [,first,n] = pack.names[index];
+  let total = 0, outbound = 0;
+  for (let i=first;i<first+n;i++) {
+    const leg = pack.legs[i];
+    if (leg[0]!==target || !serves(state,leg)) continue;
+    total++;
+    outbound+=leg[1];
+  }
+  const both = outbound>0 && outbound<total;
+  if (!total || (state.pairs && !both)) return [];
+  const list = new Array(total);
+  let away = 0, back = outbound;
+  for (let i=first;i<first+n;i++) {
+    const leg = pack.legs[i];
+    if (leg[0]!==target || !serves(state,leg)) continue;
+    const out = leg[1];
+    list[out ? away++ : back++] = {leg,both,out};
+  }
+  return list;
+}
+
 export function journeys(state) {
-  const {pack,index,pairs,target} = state;
+  if (state.target!==undefined) return toTarget(state);
+  const {pack,index,pairs} = state;
   const masks = directions(state), list = [];
   const [,first,n] = pack.names[index];
   for (let i=first;i<first+n;i++) {
     const leg = pack.legs[i];
     const h = leg[0], bits = masks[h];
-    if (target!==undefined && h!==target) continue;
     if (!bits || (pairs && bits!==3) || !serves(state,leg)) continue;
     list.push({leg,both:bits===3,out:leg[1]});
   }
@@ -111,4 +136,27 @@ export function destinations(state) {
     if (state.pairs) break;
   }
   return single.length ? paired.concat(single) : paired;
+}
+
+// Only use listed rides to the same target. Prefer documented service,
+// then the same public number, then the original order.
+export function returnIndex(state,trips) {
+  const {at,opposite,pack:{lines}} = state;
+  const current = trips[at];
+  if (!current?.both) return -1;
+  if (opposite!==undefined) return opposite;
+  const [hub,,line] = current.leg;
+  let best = -1, rank = 4;
+  for (let i=0;i<trips.length;i++) {
+    const {leg,out} = trips[i];
+    if (leg[0]!==hub || out===current.out) continue;
+    const [number,,estimated] = lines[leg[2]];
+    const score = (estimated ? 2 : 0) + Number(number!==lines[line][0]);
+    if (score<rank) {
+      best = i;
+      rank = score;
+      if (!score) break;
+    }
+  }
+  return best;
 }

@@ -1,7 +1,30 @@
 // The guard at Gwanghwamun (public/visit/guards-core.js): hours, the order of the change, nobody walks through a pier or a comrade, the drum
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as THREE from 'three';
+import { shapes } from '../public/visit/rig.js';
 import * as R from '../public/visit/guards-core.js';
+
+// The first and last edges coincide in space, but use opposite sides of the atlas.
+{
+  const rings = [[0, 0, 0, .16, .12, 0xffffff], [0, .02, 0, .16, .12], [0, .04, 0, .16, .12]];
+  const ring = pic => shapes(THREE).skin(7, rings, 12, true, pic).finish();
+  const band = ring([.5, .25, 1, .5]), plain = ring();
+  for (const key of ['position', 'normal', 'color', 'skinIndex', 'skinWeight']) assert.deepEqual(band.attributes[key].array, plain.attributes[key].array);
+  assert.ok(plain.attributes.uv.array.every(x => x === -1));
+  const { uv, position } = band.attributes;
+  assert.equal(uv.count, 12 * 6 * 2);
+  const seam = new Set();
+  for (let i = 0; i < uv.count; i += 3) {
+    const u = [0, 1, 2].map(k => uv.getX(i + k));
+    assert.ok(Math.max(...u) - Math.min(...u) <= .5 / 12 + 1e-6);
+    for (let k = i; k < i + 3; k++) {
+      if (position.getX(k) === 0 && position.getZ(k) > 0) seam.add(uv.getX(k));
+      assert.ok(Math.abs(uv.getY(k) - (.25 + position.getY(k) * 6.25)) < 1e-6);
+    }
+  }
+  assert.deepEqual(seam, new Set([.5, 1]));
+}
 
 assert.equal(R.program(2, 10.1).on, false, 'closed on Tuesday'); assert.equal(R.program(3, 10.1).show, 'change'); assert.equal(R.program(3, 14.2).show, 'change'); assert.equal(R.program(3, 11.1).show, 'watch');
 assert.equal(R.program(3, 13.6).show, 'drill'); assert.equal(R.program(3, 12).show, null); assert.ok(R.program(3, 12).on && !R.program(3, 18).on); assert.equal(R.program(3, 10.1, true).show, null, 'not in the rain'); assert.ok(R.program(3, 10.1, true).on);

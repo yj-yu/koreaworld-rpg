@@ -799,10 +799,12 @@ export function createStreetClutter({ THREE }, scene) {
     const seoul = scene.userData.mxSeoul?.(), regional = scene.userData.mx;
     if (tile !== cell || metro !== seoul || local !== regional) {
       cell = tile; metro = seoul; local = regional;
-      exitClear = entranceSpace(P.x, P.z, R + 50, metro, local);
+      const exits = entranceSpace(P.x, P.z, R + 50, metro, local);
+      exitClear = (x, z, ...a) => !globalThis.__marketFloor?.(x, z, 0) && exits(x, z, ...a);
       key = tried = '';
     }
-    const h = hourNow(), k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + Math.round(h * 4) + ',' + (g.streamer.committedCount >> 3) + ',' + (g.streamer.collider?.propObstacles?.length || 0) + ',' + (clear?.version || 0) + ',' + homes.version; // hydrants, poles, subway exits and guide tiles arrive later
+    const turn = scene.userData.marketFloorTurn || 0; // a market has come or gone (markets/floor.js)
+    const h = hourNow(), k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + Math.round(h * 4) + ',' + turn + ',' + (g.streamer.committedCount >> 3) + ',' + (g.streamer.collider?.propObstacles?.length || 0) + ',' + (clear?.version || 0) + ',' + homes.version; // hydrants, poles, subway exits and guide tiles arrive later
     if (k === key || globalThis.__koopRush) return;
     if (later && tried === k) return;
     if (tried !== k) wait = 60; tried = k;

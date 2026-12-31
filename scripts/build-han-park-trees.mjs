@@ -21,6 +21,7 @@ import { dryHanBank } from '../src/streamer.js';
 import { local, UP, LOW, FALL } from '../public/nature/mulbit.js';
 import { pip } from '../public/props-ext/alley-life.js';
 import { edgeD } from '../public/props-ext/small-parks-seoul.js';
+import { OUTLINES } from '../public/sights/seoulham-ships.js';
 import { planter, wayIndex, TILE } from '../public/props-ext/park-planting.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), CH = path.join(ROOT, 'public/chunks'), OUT = path.join(ROOT, 'public/data/han-park-trees.bin');
@@ -39,6 +40,7 @@ const world = L => { const o = []; for (let i = 0; i < L.length; i += 2) o.push(
 const DRY = 4.6; // metres, a metre above the water (3.55)
 const COVER = { 1: 1, 2: 1, 5: 1 }, over = (p, x0, z0, x1, z1) => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1;
 const parks = json('public/data/han-parks.json').parks.flatMap(p => { const holes = p.h.map(world); return p.o.map(o => ({ ...world(o), holes })); });
+for (const [, , x, z, yaw, L, W] of json('public/data/nature/han-park.json').courts) { const s = Math.sin(yaw / 1000), c = Math.cos(yaw / 1000), h = box2([[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([a, b]) => [(x + s * L / 2 * a + c * W / 2 * b) / 10, (z + c * L / 2 * a - s * W / 2 * b) / 10])); for (const p of parks) if (over(h, p.x0, p.z0, p.x1, p.z1)) p.holes.push(h); } // courts the map does not have
 
 // The park outline also contains Mulbit Square. In winter the basins
 // are empty, but the pavement, viewing slope and deck stay in place.
@@ -62,7 +64,7 @@ export function build() {
     for (let tx = floor((x0 - 40) / 500); tx <= floor((x1 + 40) / 500); tx++) for (let tz = floor((z0 - 40) / 500); tz <= floor((z1 + 40) / 500); tz++) {
       const c = chunkAt(tx, tz); if (!c) continue;
       for (const r of c.roads) { const pts = []; for (let k = 0; k < r.pts.length; k += 2) pts.push([r.pts[k], r.pts[k + 1]]); if (pts.length > 1) ways.push({ c: r.c, w: r.w, bridge: !!(r.flags & RFLAG_BRIDGE), pts }); }
-      for (const b of c.buildings) { const q = box2(b.pts); if (over(q, x0 - 5, z0 - 5, x1 + 5, z1 + 5)) blds.push(q); }
+      for (const b of [...c.buildings, ...OUTLINES.map(pts => ({ pts }))]) { const q = box2(b.pts); if (over(q, x0 - 5, z0 - 5, x1 + 5, z1 + 5)) blds.push(q); }
     }
     const wayD = wayIndex(ways), close = (q, x, z, r) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r && (pip(x, z, q.P) || edgeD(x, z, q.P) < r);
     const free = (x, z, r) => {

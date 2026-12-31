@@ -1,12 +1,22 @@
 // 기체와 발사체 형상 파일(public/craft/*.bin, scripts/bake-aircraft-models.mjs 가 구움)을 받아 GPU 배열로 푼다.
 // 파일은 gzip 한 덩이: [머리말 길이 u32][머리말 JSON][바이트를 자리별로 나눠 놓은 값들]. 좌표는 상자 안 16 비트, 법선은 팔면체 두 칸, 색은 색표 번호, 색인은 앞 값과의 차이다.
+// Byte planes contain zigzag deltas. Keep signed accumulators even
+// for unsigned coordinates and indices: consecutive values can decrease.
+function delta2(raw, i, n) {
+  const bits = raw[i] | raw[i + n] << 8;
+  return bits >>> 1 ^ -(bits & 1);
+}
+function delta3(raw, i, n) {
+  const bits = raw[i] | raw[i + n] << 8 | raw[i + 2 * n] << 16;
+  return bits >>> 1 ^ -(bits & 1);
+}
+
 /** 푼 파일 내용(Uint8Array)을 { body, glass, parts } 로. 메시마다 { pos, norm, col, idx }.
  * 멀리 버전이 있으면 near(일반 버전의 삼각형 수, 그 뒤가 멀리 버전), swap(멀리로 바꾸는 거리 m), close(디테일로 바꾸는 거리 m)가 붙는다 */
 export function decode(raw, distantOnly = false) {
-  const n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)));
-  let o = 4 + n;
-  // 앞 값과의 차이(지그재그)를 바이트 자리별로 적어 둔 정수열
-  const ints = (count, bytes) => { const a = new Int32Array(count); let p = 0; for (let i = 0; i < count; i++) { let v = 0; for (let b = 0; b < bytes; b++) v |= raw[o + b * count + i] << 8 * b; a[i] = p += v >>> 1 ^ -(v & 1); } o += count * bytes; return a; };
+  const headerSize = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + headerSize)));
+  let o = 4 + headerSize;
   const out = { body: null, glass: null, parts: [] };
   for (const m of head) {
     const { v, t, lo, size, pal } = m;
@@ -15,34 +25,52 @@ export function decode(raw, distantOnly = false) {
     // vertices that only belong to the near mesh, including shared parts.
     const start = o;
     o += v * (3 * 3 + 3 * 2);
-    const indices = ints(t * 3, 3), end = o;
-    o = start;
-    let selected, idx, count = v;
-    if (distantOnly && m.near) {
-      const far = indices.subarray(m.near * 3), remap = new Uint32Array(v);
-      selected = new Uint32Array(v);
+    const Index = v < 65536 ? Uint16Array : Uint32Array;
+    const end = o + t * 9;
+    const skip = distantOnly && m.near ? m.near * 3 : 0;
+    const n = t * 3;
+    let idx = new Index(n - skip), remap, count = v;
+    if (skip) {
       count = 0;
-      for (let i = 0; i < far.length; i++) {
-        const source = far[i];
-        if (!remap[source]) {
-          selected[count] = source;
-          remap[source] = ++count;
-        }
-        far[i] = remap[source] - 1;
-      }
-      idx = count < 65536 ? Uint16Array.from(far) : Uint32Array.from(far);
-    } else idx = v < 65536 ? Uint16Array.from(indices) : Uint32Array.from(indices);
-    const pos = new Float32Array(count * 3), norm = new Float32Array(count * 3), col = new Float32Array(count * 3);
-    for (let k = 0; k < 3; k++) {
-      const q = ints(v, 3);
-      for (let i = 0; i < count; i++) pos[i * 3 + k] = lo[k] + size[k] * q[selected ? selected[i] : i] / 65535;
+      if (skip < n) remap = new Index(v);
     }
-    const a = ints(v, 2), b = ints(v, 2), c = ints(v, 2);
-    for (let i = 0; i < count; i++) {
-      const source = selected ? selected[i] : i;
-      let x = a[source] / 1023, y = b[source] / 1023; const z = 1 - Math.abs(x) - Math.abs(y);
+    // Accumulate the near deltas without storing them. The first far
+    // index is relative to the last near index, even for shared vertices.
+    if (skip < n) {
+      let source = 0;
+      for (let i = 0; i < n; i++) {
+        source += delta3(raw, o + i, n);
+        if (i < skip) continue;
+        if (remap) {
+          if (!remap[source]) remap[source] = ++count;
+          idx[i - skip] = remap[source] - 1;
+        } else idx[i] = source;
+      }
+    }
+    if (count < 65536 && Index === Uint32Array) idx = new Uint16Array(idx);
+    const pos = new Float32Array(count * 3), norm = new Float32Array(count * 3), col = new Float32Array(count * 3);
+    // Decode the six channels together. Every stream must advance across
+    // skipped vertices, but only referenced ones need float conversion.
+    let px = 0, py = 0, pz = 0, u = 0, w = 0, color = 0;
+    const vertices = count ? v : 0;
+    for (let i = 0; i < vertices; i++) {
+      const j = start + i;
+      px += delta3(raw, j, v);
+      py += delta3(raw, j + 3 * v, v);
+      pz += delta3(raw, j + 6 * v, v);
+      u += delta2(raw, j + 9 * v, v);
+      w += delta2(raw, j + 11 * v, v);
+      color += delta2(raw, j + 13 * v, v);
+      if (remap && !remap[i]) continue;
+      const at = (remap ? remap[i] - 1 : i) * 3;
+      pos[at] = lo[0] + size[0] * px / 65535;
+      pos[at + 1] = lo[1] + size[1] * py / 65535;
+      pos[at + 2] = lo[2] + size[2] * pz / 65535;
+      let x = u / 1023, y = w / 1023; const z = 1 - Math.abs(x) - Math.abs(y);
       if (z < 0) { const s = x; x = (1 - Math.abs(y)) * (x < 0 ? -1 : 1); y = (1 - Math.abs(s)) * (y < 0 ? -1 : 1); }
-      const l = Math.hypot(x, y, z); norm[i * 3] = x / l; norm[i * 3 + 1] = y / l; norm[i * 3 + 2] = z / l; col.set(pal[c[source]], i * 3);
+      const l = Math.sqrt(x * x + y * y + z * z), rgb = pal[color];
+      norm[at] = x / l; norm[at + 1] = y / l; norm[at + 2] = z / l;
+      col[at] = rgb[0]; col[at + 1] = rgb[1]; col[at + 2] = rgb[2];
     }
     o = end;
     const mesh = { pos, norm, col, idx, ...(!distantOnly && m.near && { near: m.near, swap: m.swap, close: m.close }) };
@@ -52,7 +80,10 @@ export function decode(raw, distantOnly = false) {
 }
 async function unpack(name, options, distantOnly) {
   const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url), options);
-  if (!r.ok) throw Error(name + ' ' + r.status);
+  if (!r.ok) {
+    r.body?.cancel().catch(() => {});
+    throw Error(name + ' ' + r.status);
+  }
   return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), distantOnly);
 }
 /**
@@ -83,6 +114,10 @@ function join(d, f) {
 export function byDistance(mesh, d, build) {
   const { near, swap, close, idx } = d;
   if (!near) return mesh;
+  // Clones share the BufferGeometry, so drawRange may describe a different
+  // aircraft by the time its passenger switches back to the cabin.
+  const cabin = mesh.name === 'body' ? { start: 0, count: near * 3, drawn: null } : null;
+  if (cabin) mesh.cabinRange = cabin;
   const pick = (renderer, object, camera) => {
     const g = object.geometry, e = object.matrixWorld.elements, c = camera.matrixWorld.elements, zoom = camera.projectionMatrix.elements[5] / 1.732;
     const far = camera.isPerspectiveCamera ? Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) / (zoom * Math.hypot(e[0], e[1], e[2])) : 0, detail = !!build && far < close && renderer?.shadowMap.enabled;
@@ -95,7 +130,17 @@ export function byDistance(mesh, d, build) {
     else if (far > swap) g.setDrawRange(near * 3, idx.length - near * 3);
     else g.setDrawRange(0, near * 3);
   };
-  mesh.onBeforeRender = (renderer, scene, camera) => pick(renderer, mesh, camera);
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    // A swap schedules the joined mesh for the next frame. The old range
+    // still indexes its identical prefix. Ignore shadow-only selections.
+    const g = mesh.geometry;
+    pick(renderer, mesh, camera);
+    if (cabin) {
+      cabin.start = g.drawRange.start;
+      cabin.count = g.drawRange.count;
+      cabin.drawn = g;
+    }
+  };
   mesh.onBeforeShadow = (renderer, object, camera) => pick(renderer, mesh, camera);
   mesh.geometry.setDrawRange(0, near * 3);
   return mesh;

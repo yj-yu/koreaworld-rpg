@@ -169,6 +169,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       // 옆에서 끼어드는 출동차는 앞차 속도로 따라가지 않고 차체가 빠질 때까지 기다린다.
       const dot = o.tx * m[7] + o.tz * m[8], parallel = dot > .8 && !o.maneuver;
       if (near < .2 && parallel && v > 1.5 && front > 0 && o.v < sp + 3) { const c = near < .04 && o.v > 2 ? max(0, o.v - 5) : max(1, o.v - 2.5); if (c < sp) { sp = c; who = o.kind; ag._wr = o.ref; whoV = o.v; } } // 나란히 가다 좁아지면 물러난다
+      if (o.kind === 1 && o.v > .3 && near < 1.7 && front > 0 && v < 4 && sp > 2.3 && abs(dot) < .7) { sp = 2.3; who = 1; ag._wr = o.ref; whoV = 9; } // 서 있다 움직일 때, 앞을 가로질러 걷는 사람이 1.7 m 안에 있으면 걷는 속도로만 간다(추정)
       if (near < .02) { // 이미 닿아 있다: 떨어지는 쪽으로만 간다. 더 파고들면 선다
         let deep = false;
         for (const p of P) { if (p[4] > 4.5) break; const t = p[4] / pace; if (clear(p[0], p[1], p[2], p[3], ag.len, wid, o.x + o.tx * o.v * t, o.z + o.tz * o.v * t, o.tx, o.tz, o.len, o.wid) < near - .03) deep = true; }

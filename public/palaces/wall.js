@@ -42,6 +42,31 @@ export function plainGeometry(T){
   return g;
 }
 
+// One surveyed piece costs nearly 15,000 triangles. Stop at the last
+// piece the camera might see. The matrices stay in place, so the shadow
+// pass and other cameras still get every piece in the original order.
+function trimFence(T,mesh){
+  const g=mesh.geometry,view=new T.Frustum(),m=new T.Matrix4(),boxes=[];
+  if(!g.boundingBox)g.computeBoundingBox();
+  let version=-1,kept=null;
+  mesh.onBeforeRender=function(renderer,scene,camera){
+    if(!renderer.isWebGLRenderer||camera!==globalThis.__game?.camera||kept!==null)return;
+    if(version!==this.instanceMatrix.version){
+      for(let i=0;i<this.count;i++){
+        this.getMatrixAt(i,m);
+        (boxes[i]??=new T.Box3()).copy(g.boundingBox).applyMatrix4(m).expandByScalar(.05);
+      }
+      version=this.instanceMatrix.version;
+    }
+    view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(this.matrixWorld));
+    kept=this.count;
+    while(this.count&&!view.intersectsBox(boxes[this.count-1]))this.count--;
+  };
+  mesh.onAfterRender=function(){
+    if(kept!==null){this.count=kept;kept=null;}
+  };
+}
+
 export function createWall(T,parent,walls,ox,oz,ground,loadFence){
   const list=pieces(walls),n=list.length,o=new T.Object3D(),full=[],m=new T.Matrix4();
   o.rotation.order='YXZ';
@@ -76,6 +101,7 @@ export function createWall(T,parent,walls,ox,oz,ground,loadFence){
         if(!q.isMesh)return;
         const mesh=new T.InstancedMesh(q.geometry,q.material,n);
         mesh.name='palace-wall-fine';mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;
+        trimFence(T,mesh);
         parent.add(mesh);fine.push([mesh,q.matrixWorld.clone()]);
       });
       placed(model,places);state=2;

@@ -52,24 +52,34 @@ export const seatNear=(x,z,reach=1.5,available)=>{
 };
 
 // Light baked for a closed cabin: two ceiling coves along the aisle, daylight from the windows, darker under the seats.
-function lamps([x,y,z],[nx,ny,nz],[r,g,b]) {
+// kit.vertex consumes the three channels synchronously before shading
+// the next vertex. Keep one scratch colour for all the rows.
+const lit=[0,0,0];
+function lamps(p,n,rgb) {
+  const x=p[0],y=p[1],z=p[2],nx=n[0],ny=n[1],nz=n[2];
   let e=.26+.05*ny-.035*nz, sky=0;
-  for(const s of [-1,1]) {
-    let dx=s*.6-x,dy=2.04-y,d=Math.hypot(dx,dy)||1;
+  // Cabin distances are bounded in metres. Avoid generic vector scaling
+  // for the four light samples at every vertex.
+  for(let s=-1;s<=1;s+=2) {
+    let dx=s*.6-x,dy=2.04-y,d=Math.sqrt(dx*dx+dy*dy)||1;
     e+=Math.max(0,(nx*dx+ny*dy)/d+.12)*.42/(.42+d);
-    dx=s*1.72-x;dy=1-y;d=Math.hypot(dx,dy)||1;
-    if(z>.9)sky+=Math.max(0,(nx*dx+ny*dy)/d)*.13/(.35+d);
+    if(z<=.9)continue;
+    dx=s*1.72-x;dy=1-y;d=Math.sqrt(dx*dx+dy*dy)||1;
+    sky+=Math.max(0,(nx*dx+ny*dy)/d)*.13/(.35+d);
   }
   const low=Math.abs(x)>.36?Math.min(1,.4+Math.max(0,y)*1.15):Math.min(1,.8+y);
   e*=low;
   const warm=z<9.7?1.07:1;
-  return [r*(e*warm+sky*.9),g*(e+sky),b*(e*(z<9.7?.92:1.02)+sky*1.12)];
+  lit[0]=rgb[0]*(e*warm+sky*.9);
+  lit[1]=rgb[1]*(e+sky);
+  lit[2]=rgb[2]*(e*(z<9.7?.92:1.02)+sky*1.12);
+  return lit;
 }
 
 const white=0xeceae4,liner=0xdedfdd,grey=0x9aa4ad,dark=0x1d232b,steel=0xb9bfc4,wood=0x5f4636,cream=0xd9ccb6,navy=0x24395c,brass=0xb99a62;
 
 /** Builds the lining and seats. screen(corners,kind,seat) receives every display; corners start bottom left as the reader sees them. */
-export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
+export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{},seatSection=draw=>draw()}={}) {
   const end=cabinLength, both=f=>{f(1);f(-1);};
   const inward=p=>[-p[0],1.1-p[1],0];
   // Long pieces of the lining, drawn as one smooth section from front to back.
@@ -324,7 +334,9 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
     screen([[s*1.08-.41,.625,z+.0215],[s*1.08+.41,.625,z+.0215],[s*1.08+.41,1.09,z+.0215],[s*1.08-.41,1.09,z+.0215]],kind);
     k.soft(s*1.08,1.13,z+.01,.95,.03,.05,.01,brass);
   }
-  rowsAt.forEach(([cls,z],row)=>both(s=>({first,business,economy})[cls.id](z,s,row)));
+  seatSection(()=>{
+    rowsAt.forEach(([cls,z],row)=>both(s=>({first,business,economy})[cls.id](z,s,row)));
+  });
   both(s=>{front(.67,s,s>0?'map':'film');front(2.62+.6,s,s>0?'info':'map');});
   // Screens on the partition for the first business row; the first economy row looks at the divider.
   both(s=>{for(const x of [.755,1.34]) {
@@ -375,13 +387,37 @@ export function flightDeckLeaf(k=kit(lamps,{normals:false})) {
 
 // One geometry for all gates and one for flight. The light is baked, so the material only dims it at night.
 const built={};
+// The seats have identical lighting and screens before and after takeoff.
+// Reuse the first cabin's finished arrays, without caching another mesh.
+// Doors and windows precede the seats, so their vertex offset can differ.
+let seating;
+function appendSeats(k,displays) {
+  const {geometry,first,end,from,to,labels}=seating;
+  const p=geometry.attributes.position.array,c=geometry.attributes.color.array;
+  const idx=geometry.index.array,shift=(k.pos.length-first)/3;
+  // Copy straight into the final buffers. A second set of staging pages
+  // for every seat would coexist with both meshes during pushback.
+  k.pos.append(p.subarray(first,end));
+  k.col.append(c.subarray(first,end));
+  k.idx.append(idx.subarray(from,to),shift);
+  for(const [quad,name] of labels)displays.push([quad.map(point=>point.slice()),name]);
+}
+
 export function cabinShape(T,airborne) {
   const key=airborne?'air':'gate';
   if(!built[key]) {
-    const displays=[], k=cabinInterior(kit(lamps,{normals:false,paged:true}),{airborne,screen:(q,name)=>displays.push([q,name])});
-    // Normals drive lamp shading and triangle winding during construction.
-    // This unlit mesh needs only the baked colours after construction.
-    built[key]={geometry:k.geometry(T),displays,triangles:k.triangles};
+    const displays=[], k=kit(lamps,{normals:false,paged:true});
+    let section;
+    cabinInterior(k,{airborne,screen:(q,name)=>displays.push([q,name]),seatSection(draw) {
+      if(seating)return appendSeats(k,displays);
+      const first=k.pos.length,from=k.idx.length,label=displays.length;
+      draw();
+      section={first,end:k.pos.length,from,to:k.idx.length,labels:displays.slice(label)};
+    }});
+    const geometry=k.geometry(T);
+    built[key]={geometry,displays,triangles:k.triangles};
+    // Once both shapes exist neither needs a recipe for the other.
+    seating=section && {geometry,...section};
   }
   return built[key];
 }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
 import { TILED } from '../scripts/lib/cheonggye-places.mjs';
-import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh } from '../public/props-ext/cheonggye-stream.js';
+import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh, layTrack } from '../public/props-ext/cheonggye-stream.js';
 
 const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
 setCheonggyeData(D);
@@ -82,6 +82,14 @@ assert.equal(wall, n, 'the wall lets a body through');
   for (let k = 0; k < 60; k++) assert.ok(cut.slice(k, k + 11).reduce((p, q) => p + q, 0) < 6000, `cycle track triangles from ${k * 100} m`);
   const t = trackMesh(C, 0, 6000); assert.ok(t.pos.every(Number.isFinite) && t.idx.length / 3 < 19000);
   let down = 0; for (let i = 0; i < t.idx.length; i += 3) { const [A, B, D] = [0, 1, 2].map(j => t.idx[i + j] * 3), v = (p, k) => t.pos[p + k] - t.pos[A + k]; if (v(B, 2) * v(D, 0) - v(B, 0) * v(D, 2) <= 0) down++; } assert.equal(down, 0, 'track faces the ground');
+  // laid a slice at a time while the player walks: the same corners, normals and sphere as three gives for the whole track, in short steps
+  const whole = new THREE.BufferGeometry(), want = { pos: [], col: [], idx: [] }, from = [0];
+  for (let k = 0; k < 60; k++) { const u = trackMesh(C, k * 100, k * 100 + 100), o = want.pos.length / 3; want.pos.push(...u.pos); want.col.push(...u.col); for (const v of u.idx) want.idx.push(o + v); from.push(want.idx.length); }
+  whole.setAttribute('position', new THREE.Float32BufferAttribute(want.pos, 3)); whole.setAttribute('color', new THREE.Float32BufferAttribute(want.col, 3)); whole.setIndex(want.idx); whole.computeVertexNormals(); whole.computeBoundingSphere();
+  const it = layTrack(THREE, C); let r, steps = 0; do { r = it.next(); steps++; } while (!r.done);
+  const { geometry, starts } = r.value; assert.ok(steps > 60, `${steps} steps`); assert.deepEqual(starts, from);
+  for (const k of ['position', 'color', 'normal']) assert.ok(Buffer.from(geometry.attributes[k].array.buffer).equals(Buffer.from(whole.attributes[k].array.buffer)), `the ${k} of the track changed`);
+  assert.deepEqual([...geometry.index.array], want.idx); assert.ok(geometry.boundingSphere.equals(whole.boundingSphere), 'sphere of the track');
 }
 // from .45: beside a bend the foot of the normal lies up to .4 m along from the start of the landing
 for (const t of C.stairs) for (let s = t.s + .45; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .45 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }

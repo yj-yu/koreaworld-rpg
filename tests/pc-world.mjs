@@ -9,3 +9,5 @@ import '../tools/pc/world/test-wardrobe.mjs';
 // import-time setup and teardown before testing the worker in this VM.
 await import('../tools/pc/world/test-minds.mjs');
 await import('../tools/pc/world/test-skate-bindings.mjs');
+// Nothing else ran this one, so it stayed broken after the road input it reads changed.
+await import('../tools/pc/world/test-crossings.mjs');
