@@ -517,7 +517,12 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     setTimeout(() => { if (cur !== me) return; wm.innerHTML = ''; el.classList.remove('ok'); box.result = ''; upChip(); }, 24000); // 큰 소원이 끝나도 작은 소원은 남는다 (다음 사람 찾기, 공유 단추를 누를 시간)
   };
   // 가게와 시민 대화가 보내는 활동. 깃든 사람 자신의 장면 선택(u가 그 사람)은 세지 않는다
-  const onAct = e => { const d = e.detail || {}; if (!me.done && w.k === 'act' && w.fx.includes(d.fx) && d.u !== n.uuid) finish(); };
+  const onAct = e => {
+    const d = e.detail || {};
+    // A simulated work break restores social energy without a partner.
+    if (d.fx === 'talk' && d.slot && d.work && !d.u) return;
+    if (!me.done && w.k === 'act' && w.fx.includes(d.fx) && d.u !== n.uuid) finish();
+  };
   addEventListener('koop:act', onAct);
   const tm = setInterval(() => {
     if (request !== token) return;

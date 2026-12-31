@@ -56,7 +56,12 @@ export function mount(box, J, n, onChange) {
     box.innerHTML = list.length ? `<small>${esc(L(J.ui.small))}</small>` + list.map(x => `<div class="sw${x.ok ? ' ok' : ''}"><b>${x.ok ? '✓' : x.c.i}</b><span translate="no">${esc(L(x.c.t))}</span>${sub(x) ? `<em>${esc(sub(x))}</em>` : ''}</div>`).join('') : '';
     onChange?.();
   };
-  const onAct = e => { const d = e.detail || {}; if (d.u && d.u === n.uuid) return; for (const x of list) if (!x.ok && x.c.k === 'act' && x.c.fx.includes(d.fx)) { done(x); break; } };
+  const onAct = e => {
+    const d = e.detail || {};
+    if (d.fx === 'talk' && d.slot && d.work && !d.u) return;
+    if (d.u && d.u === n.uuid) return;
+    for (const x of list) if (!x.ok && x.c.k === 'act' && x.c.fx.includes(d.fx)) { done(x); break; }
+  };
   addEventListener('koop:act', onAct);
   G()?.ensureQuests?.().then(q => { won = q.state.won; pick(); }, () => pick());
   pick();

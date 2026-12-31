@@ -4,6 +4,29 @@ import { canStop, sameLevel, introductionTie, tipKind, closeTie } from './citize
 // Transport-independent, one instance per player identity. All times are supplied
 // by the caller in epoch milliseconds. No private dialogue enters the relay.
 export const MAX_PEOPLE = 192, MAX_HOPS = 3, TTL = 86400000;
+// One continuous encounter can include a nod, a wave and a conversation.
+// Keep only the strongest of these small gains. The marker belongs to the
+// visible person and never leaves the scene in a save or network message.
+export function playerMeeting(a, at) {
+  const m = a.playerMeeting, id = a.npc.uuid;
+  if (m && m.id === id && at - m.at < TTL) return m;
+  return a.playerMeeting = { id, at, seen:false, talked:false, gain:0 };
+}
+// Use the horizontal reach of a wave. The street's weighted 3D distance
+// puts a person 8.8 m along a gentle slope outside that radius.
+export function leaveMeeting(a, p) {
+  const dx = a.x - p.x, dz = a.z - p.z;
+  if (dx*dx + dz*dz > 81 || Math.abs(a.y - p.y) > 2) a.playerMeeting = null;
+}
+export function endMeetings(people) {
+  for (const a of people) if (a.playerMeeting) a.playerMeeting = null;
+}
+export function greetingGain(meeting, amount) {
+  const more = Math.max(0, amount - meeting.gain);
+  if (more) meeting.gain = amount;
+  return more;
+}
+
 const brief = s => typeof s === 'string' ? s.slice(0, 64) : '';
 const valid = id => typeof id === 'string' && id.length > 0 && id.length <= 128;
 // A song is attached to one completed game, never to a name or an avatar.
@@ -194,7 +217,7 @@ export function citizenMemory(snapshot, changed = () => {}, claim) {
   function heard(id, now, text) {
     return people.get(id)?.news.findLast(r => r.at <= now && r.until > now && (!text || r.text === text));
   }
-  function apply({ type, id, at, place, text, to, name, comforted, greeting, deferCheer, tie, action, origin, kind, pin, start, received, ref, here, notes }) {
+  function apply({ type, id, at, place, text, to, name, comforted, greeting, continuing, deferCheer, tie, action, origin, kind, pin, start, received, ref, here, notes }) {
     if (!valid(id) || !Number.isFinite(at) || !claim && id.startsWith('nsim:')) return null;
     if (typeof to === 'string' && to.startsWith('nsim:') !== !!claim) to = undefined;
     const p = people.get(id);
@@ -357,7 +380,7 @@ export function citizenMemory(snapshot, changed = () => {}, claim) {
     }
     if (type === 'talk') {
       if (p?.last >= at) return null;
-      const visit = !p?.last || at-p.last >= 60000;
+      const visit = !p?.last || (!continuing && at-p.last >= 60000);
       const previous = visit ? p?.place : p?.previous;
       const patch = {};
       if (p?.cheer && (!deferCheer || at >= p.cheer.at + TTL)) patch.cheer = undefined;
@@ -366,7 +389,8 @@ export function citizenMemory(snapshot, changed = () => {}, claim) {
       else if (greeting && reunion(p,place,at))
         patch.kindness = { ...p.kindness, ready:at };
       save(id,{ ...patch, previous:previous || '', visits:(p?.visits || 0) + Number(visit), last:at, place:brief(place) });
-      return null;
+      // Credit the encounter once, even if replies finish out of order.
+      return visit;
     }
     if (type === 'waveBack') {
       if (!canWaveBack(p,place,at)) return null;

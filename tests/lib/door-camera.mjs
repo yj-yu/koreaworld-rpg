@@ -123,7 +123,7 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
     }
     // A rising boom can reach a projecting jamb or soffit between
     // the standard pitches. Sample those exact positions as well.
-    for (const [point, pitch, d] of cases[id].closeViews ?? []) covered(point,pitch,d);
+    for (const [point, pitch, d, reverse] of cases[id].closeViews ?? []) covered(point,pitch,d,reverse);
     const y = site.y;
     // One update can already seat the next building across the street.
     if (y === ground) ground += 10;

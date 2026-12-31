@@ -62,11 +62,51 @@ const setecDocks=[
   setecFace(-8.995,-40.51,0,-.276),
   setecFace(72.599,-23.63,45.98,-.059),
 ];
-function sejongBank(cx,cz,w,y,dx=0,dz=1){
+function doorBank(cx,cz,w,y,dx=0,dz=1){
   return [-.375,-.125,.125,.375].map(t=>[cx+dz*w*t,cz-dx*w*t,dx,dz,y]);
 }
 
 await checkCameras({
+  'wonju-gymnasium':{
+    doors:[-4.474,0,4.474].flatMap(u=>doorBank(u,45.466263,3.864,.376)),
+    distance:3.767,
+    otherEntrances:[
+      {doors:[-11.768,0,11.768].flatMap(v=>doorBank(-42.828283,v,4.421,.376,-1,0)),distance:3.58},
+      {doors:[-2.695,2.695].flatMap(v=>doorBank(-42.828283,v,4.781,4.856,-1,0)),distance:3.646},
+    ],
+    // A short boom can lift under the name. Look both ways below
+    // the projecting parapet and the light beside the main sign.
+    closeViews:[
+      [[1.449,45.466263,0,1,.376],.728,2.046],
+      [[4.957,45.466263,0,1,.376],.86,2.37],
+      [[-5.923,45.466263,0,1,.376],.7,.759,true],
+      [[3.991,45.466263,0,1,.376],.781,1.891,true],
+      [[-42.828283,-13.425875,-1,0,.376],.74,3.126,true],
+      [[-42.828283,12.320625,-1,0,.376],.86,1.722],
+      [[-42.828283,.902125,-1,0,4.856],.86,1.506],
+    ],
+  },
+  'busan-sajik-arena':{
+    doors:[11.313,16.184,21.055].flatMap(u=>doorBank(u,48.029,4.043,.691)),
+    distance:3.834,
+    otherEntrances:[
+      {doors:[27.338,32.209].flatMap(v=>doorBank(48.028,v,4.043,-.367,1,0)),distance:3.498},
+      {doors:[-27.983,24.955].flatMap(u=>doorBank(u,48.029,4.337,9.011)),distance:3.62},
+      {doors:doorBank(48.028,24.413,4.337,9.011,1,0),distance:3.517},
+      {doors:doorBank(.317,-48.249,4.337,9.011,0,-1),distance:3.501},
+      {doors:doorBank(-48.211,-13.872,4.337,9.011,-1,0),distance:3.426},
+      {doors:doorBank(14.484,48.029,4.337,14.771),distance:3.313},
+      {doors:doorBank(48.028,17.315,4.337,14.771,1,0),distance:3.483},
+    ],
+  },
+  'samsan-world-gymnasium':{
+    doors:[12.798,18.971,25.144,31.317].flatMap(u=>doorBank(u,35.331,4.702,.861)),
+    distance:3.847,
+    otherEntrances:[
+      {doors:[8.221,14.061,19.901].flatMap(v=>doorBank(49.733,v,4.377,.861,1,0)),distance:3.695},
+      {doors:doorBank(-13.981,40.738,4.618,.861),distance:3.956},
+    ],
+  },
   setec:{
     posts:[-3.418,23.698].map(u=>[u,31.419,0,1,0]),
     doors:[6.567,13.713].flatMap(x=>[-1.92525,-.64175,.64175,1.92525].map(u=>[x+u,22.305,0,1,.105])),
@@ -95,12 +135,12 @@ await checkCameras({
     ],
   },
   'sejong-convention-center':{
-    doors:[-16.061,-9.389].flatMap(x=>sejongBank(x,17.506,6.022,1.073)),
+    doors:[-16.061,-9.389].flatMap(x=>doorBank(x,17.506,6.022,1.073)),
     distance:3.188,
     otherEntrances:[
-      {doors:sejongBank(43.374,17.458,5.664,-2.927),distance:3.711},
-      {doors:sejongBank(-62.211,12.348,6.154,1.073,-1,0),distance:3.385},
-      {doors:sejongBank(51.773,-23.408,3.774,2.324,0,-1),distance:2.768},
+      {doors:doorBank(43.374,17.458,5.664,-2.927),distance:3.711},
+      {doors:doorBank(-62.211,12.348,6.154,1.073,-1,0),distance:3.385},
+      {doors:doorBank(51.773,-23.408,3.774,2.324,0,-1),distance:2.768},
     ],
     closeViews:[
       // Just before the boom lifts under the three projecting lights.

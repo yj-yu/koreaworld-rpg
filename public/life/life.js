@@ -119,7 +119,19 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     gainSk(sk, xp);
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
     // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
-    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!String(d.u).includes(':fam:') && !contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
+    if (fx === 'talk' && d.u) {
+      // The same replica number can identify different residents in
+      // different communities. Only qualify the local achievement key.
+      const world = /^nsim:\d+:\d+$/.test(d.u) && G.nationsim?.communityId?.();
+      const person = world ? d.u + '@' + world : d.u;
+      if (!sv.cnt.talkU.includes(person)) {
+        sv.cnt.talkU.push(person);
+        if (!String(d.u).includes(':fam:') && !contacts().some(c => c.u === d.u && c.r)) {
+          addMl('newfriend');
+          if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`);
+        }
+      }
+    }
     else if (ml && J.moodlets[ml] && !(d.w < 1) && !d.work) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`); // 33차 비평: 야간 근무 중 쉬는 시간(w .5)에 '즐거운 수다'가 기록됐다. 기분을 얻지 않은 활동은 적지 않는다
     save(); pill(); checkGoal(); refresh();
   }

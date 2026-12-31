@@ -173,6 +173,7 @@ delete globalThis.__game.online;
 const entries = [], writes = [];
 const memory = {
   S: {active:nearby, crowd:[], curGu:'관악구'}, social:{journal:citizenMemory()},
+  findAg: id => nearby.find(a => a.npc.uuid === id),
   pAff: affinity, st: { pos: player }, toLL: (x, z) => [37 + x, 127 + z],
   getMem: peer => { assert.equal(peer, known.npc); return entries; },
   addMem: (list, ...args) => list.push(args),
@@ -196,6 +197,9 @@ assert.match(entries[0][0], /Kim.*Ada.*Morning!/);
 assert.deepEqual(entries[0].slice(3, 5), [37, 127]);
 assert.ok(entries[0][5].includes('p'), 'the active body saves this memory');
 assert.deepEqual(writes, [['Kim', .14]]);
+rememberGreeting(memory, self, known.npc, 'See you!');
+assert.equal(affinity.get('Kim'), .14, 'the same visit earns familiarity only once');
+assert.equal(entries.length, 2, 'the second remark still belongs in memory');
 const seenAgain = citizenMemory(memory.social.journal.snapshot()).recall('Kim');
 assert.equal(seenAgain.visits, 1);
 assert.equal(seenAgain.place, '관악구');
