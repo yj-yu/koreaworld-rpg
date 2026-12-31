@@ -3,6 +3,7 @@
 #include "../Source/KOOPWorld/Public/KoopDistrict.h"
 #include "../Source/KOOPWorld/Public/KoopLayers.h"
 #include "../Source/KOOPWorld/Public/KoopLandmark.h"
+#include "../Source/KOOPWorld/Public/KoopSkyline.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -73,6 +74,38 @@ int main(int Argc,char** Argv)
     assert(Light.At(0).R==0.f && Light.At(1).G==float(.72*.55*1.18));
     assert(Light.At(2).B==float(.68*1.18) && Light.At(3).G==.36f);
     KoopLayers::Frame Frame;
+    std::ifstream Rows(Dir+"Skyline.txt");
+    double Values[8];
+    int Total=0;
+    while (Rows>>Values[0])
+    {
+        for (int I=1;I<8;++I) assert(Rows>>Values[I]);
+        KoopSkyline::Beam Lamp;
+        assert(Lamp.Open(Values));
+        assert(Lamp.A.North==-100.*Values[2] && Lamp.B.North==-100.*Values[5]);
+        assert(Lamp.A.East==100.*Values[0] && Lamp.B.East==100.*Values[3]);
+        assert(Lamp.A.Up==100.*Values[1] && Lamp.B.Up==100.*Values[4]);
+        assert(Lamp.Colour==Values[6] && Lamp.Radius==Values[7]);
+        assert(std::abs(Lamp.B.East-Lamp.A.East-Lamp.Delta.East*100.)<.000001);
+        assert(std::abs(Lamp.B.Up-Lamp.A.Up-Lamp.Delta.Up*100.)<.000001);
+        assert(std::abs(Lamp.B.North-Lamp.A.North-Lamp.Delta.North*100.)<.000001);
+        for (double& V:Values)
+        {
+            const double Good=V;
+            V=std::numeric_limits<double>::quiet_NaN();
+            assert(!Lamp.Open(Values) && Lamp.Radius==0.);
+            V=Good;
+        }
+        ++Total;
+    }
+    assert(Total>0 && Rows.eof());
+    KoopSkyline::Beam RejectedBeam;
+    assert(!RejectedBeam.Open({0,0,0,0,0,0,1234,.5}));
+    assert(!RejectedBeam.Open({0,0,0,1,1,1,1234,0}));
+    assert(!RejectedBeam.Open({0,0,0,1,1,1,16777216,.1}));
+    assert(!RejectedBeam.Open({0,0,0,1,1,1,1234.5,.1}));
+    assert(!RejectedBeam.Open({0,0,0,1,2000,1,1234,.5}));
+    std::cout<<"[PASS] "<<Total<<" roof segments in north, east and up."<<std::endl;
     const auto Legacy=Load(Dir+"Legacy.kxl");
     assert(Frame.Open(Legacy.data(),Legacy.size()));
     for (const auto* Name : {"SkyFirst.kxl","SkyLast.kxl","LandmarkFirst.kxl","LandmarkLast.kxl"})

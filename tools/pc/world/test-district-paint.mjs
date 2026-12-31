@@ -116,6 +116,7 @@ async function compatibility() {
     segments+=lines.length;
   }
   assert.ok(segments>0);
+  save('Skyline.txt',Object.values(source).flat().map(row=>row.join(' ')).join('\n'));
   for (const gain of [NaN,Infinity,1.01,-.01,undefined]) {
     assert.equal(windowBlock({...frame,sky:{...frame.sky,skyline:gain}},true,true,true).length,36);
   }

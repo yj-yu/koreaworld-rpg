@@ -607,6 +607,11 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Weather->SetBoolField(TEXT("twoSided"),true);
         Weather->SetStringField(TEXT("alpha"),TEXT("Blend"));
         if (!BakeMaterial(Source,Weather,Revision)) return 2;
+        auto Skyline=MakeShared<FJsonObject>();
+        Skyline->SetStringField(TEXT("material"),TEXT("skyline"));
+        Skyline->SetBoolField(TEXT("twoSided"),true);
+        Skyline->SetStringField(TEXT("alpha"),TEXT("Blend"));
+        if (!BakeMaterial(Source,Skyline,Revision)) return 2;
         for (const auto* Style:KoopSurfaces::SceneStyles)
         {
             auto Surface=MakeShared<FJsonObject>();

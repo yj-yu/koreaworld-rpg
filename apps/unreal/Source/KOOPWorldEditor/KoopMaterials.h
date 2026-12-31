@@ -79,6 +79,86 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         S->UpdateParameterGuid(true, true);
         return S;
     };
+    if (Style==TEXT("skyline"))
+    {
+        // One depth-tested additive pass per lit building. UV0 contains
+        // side and end, UV1 and UV2 the world-space segment and lens radius.
+        M->SetShadingModel(MSM_Unlit);
+        M->BlendMode=BLEND_Additive;
+        M->TranslucencyPass=MTP_BeforeDOF;
+        auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1300,-1000);
+        Eye->WorldPositionShaderOffset=WPT_CameraRelativeNoOffsets;
+        auto* End=Node<UMaterialExpressionTextureCoordinate>(M,-1300,-820);
+        auto* Delta=Node<UMaterialExpressionTextureCoordinate>(M,-1300,-640);
+        Delta->CoordinateIndex=1;
+        auto* Metric=Node<UMaterialExpressionTextureCoordinate>(M,-1300,-460);
+        Metric->CoordinateIndex=2;
+        auto* Power=Param(TEXT("Night"),0.f,300);
+        auto* Width=Param(TEXT("PixelSpread"),.004f,460);
+        auto RoofCustom=[&](const TCHAR* Title,const FString& Code,int32 Y)
+        {
+            auto* E=Node<UMaterialExpressionCustom>(M,-690,Y);
+            E->Description=Title;
+            E->Code=Code;
+            E->OutputType=CMOT_Float3;
+            E->Inputs.Reset();
+            Input(E,TEXT("Metric"),Metric);
+            return E;
+        };
+        // The projected axis is shared across all four corners. The
+        // fallback remains finite when looking straight along a lamp.
+        const FString SkylineBasis = TEXT(
+            "float3 q = Eye*.01;\n"
+            "float3 beam = float3(RoadTag,Metric.x);\n"
+            "float3 centre = q+(.5-Ribbon.y)*beam;\n"
+            "float3 view = dot(centre,centre)>.0001 ? centre*rsqrt(max(.0001,dot(centre,centre))) : float3(1,0,0);\n"
+            "float3 along = beam-view*dot(view,beam);\n"
+            "float len = length(along);\n"
+            "float3 up = abs(view.z)<.875 ? float3(0,0,1) : float3(0,1,0);\n"
+            "along = len>.002 ? along/max(.002,len) : normalize(cross(view,up));\n"
+            "float d = length(q);\n"
+            "float spread = Metric.y*3.2+min(72.f,PixelSpread*d);\n"
+            "float2 offset = float2(Ribbon.x,2.*Ribbon.y-1.)*spread;\n");
+        auto* Move=RoofCustom(TEXT("Skyline motion"),SkylineBasis+TEXT(
+            "float margin = .5*length(beam);\n"
+            "float range = length(centre);\n"
+            "if (NightAmount<=0. || range-margin>=8600. || range+margin<=125.) return 0.;\n"
+            "float3 across = cross(along,view);\n"
+            "float3 toward = q*min(.002,1.22/max(d,.01));\n"
+            "return 100.*(across*offset.x+along*offset.y-toward);\n"),-1000);
+        auto* Extent=RoofCustom(TEXT("Skyline span"),SkylineBasis+TEXT(
+            "float fade = smoothstep(125.,460.,d)*(1.-smoothstep(3300.,8600.,d));\n"
+            "return float4(offset.x,offset.y+Ribbon.y*len,len,fade);\n"),-600);
+        Extent->OutputType=CMOT_Float4;
+        for (auto* E : {Move,Extent})
+        {
+            Input(E,TEXT("Eye"),Eye);
+            Input(E,TEXT("Ribbon"),End);
+            Input(E,TEXT("RoadTag"),Delta);
+            Input(E,TEXT("PixelSpread"),Width);
+        }
+        Input(Move,TEXT("NightAmount"),Power);
+        Data->WorldPositionOffset.Connect(0,Move);
+        auto* Span=Node<UMaterialExpressionVertexInterpolator>(M,-380,-670);
+        Span->Input.Connect(0,Extent);
+        // Filter across the line in screen space. Estimating the pixel
+        // size along both axes made the core flicker as the camera turned.
+        auto* Shine=RoofCustom(TEXT("Skyline radiance"),TEXT(
+            "float2 segment = float2(Span.x,Span.y-clamp(Span.y,0.,Span.z));\n"
+            "float r2 = dot(segment,segment);\n"
+            "float pixel = max(.025,length(float2(ddx(Span.x),ddy(Span.x))));\n"
+            "float sigma2 = .24*Metric.y*Metric.y+.36*pixel*pixel;\n"
+            "float halo = Metric.y+1.6*pixel;\n"
+            "float core = exp(-.5*r2/sigma2);\n"
+            "float power = .68+.32*min(1.,Metric.y/pixel);\n"
+            "return Tint*(NightAmount*Span.w*power*(core*1.23+.31*exp(-r2/(halo*halo))));\n"),-120);
+        Input(Shine,TEXT("Tint"),Node<UMaterialExpressionVertexColor>(M,-1020,-80));
+        Input(Shine,TEXT("NightAmount"),Power);
+        Input(Shine,TEXT("Span"),Span);
+        Data->EmissiveColor.Connect(0,Shine);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("weather"))
     {
         M->SetShadingModel(MSM_Unlit);

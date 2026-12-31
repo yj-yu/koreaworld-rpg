@@ -15,6 +15,8 @@
 
 ### 장면별 확인
 
+- **한강 야경**은 시네마틱 연결에서 남산타워, 롯데월드타워와 여의도 쪽을 비교합니다. 대낮, 해질녘과 밤에 `r.KOOP.Skyline 0`과 `1`을 번갈아 확인합니다. 기존 창문과 조명은 남고 추가 조명 띠만 사라져야 합니다. LG트윈타워의 방향과 지면 높이 보정, 롯데월드타워 꼭대기의 열린 틈, 가까운 건물 뒤로 가려지는 조명을 확인합니다. 색과 폭은 [공용 야경 자료](../../scripts/patches/han-towers.mjs)의 추정치입니다.
+
 - **관악구청과 광화문 D타워**는 시네마틱으로 창 옆을 걸어 보세요. 블라인드는 창가에 남고 칸막이와 책상, 천장등은 보는 위치에 따라 가려집니다. 낮과 밤, 원거리와 기본 설정을 비교하세요. [공공건물 원본](../../scripts/lib/civic-detail.mjs)의 실내 그림을 바꾸면 [변환기](../../tools/pc/world/landmark-panes.mjs)의 `officeBands`도 확인합니다. 같은 그림의 두 영역에 UV 두 개를 그대로 쓰고, 첫 6비트는 블라인드 끝 행, 다음 1비트는 천장등 모양입니다. 반대 방향의 면과 다른 그림은 그대로 둡니다. 깊이 1.55 m는 시각 효과를 위한 추정값입니다.
 
 - **관악 위버폴리스**에서 한 칸부터 세 칸까지 창짝과 가로대가 낮과 밤에 같은 위치인지 봅니다. [금속 창틀](../../tools/pc/world/landmark-art.mjs)은 원본 두 이미지 영역에서 끝까지 이어지는 선에만 맞춥니다. 야간 조명용 두 번째 UV를 유지하고, 환기구와 이미 입체인 난간, 창턱은 그대로 둡니다.
@@ -41,6 +43,8 @@
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
 
 ### Scene checks
+
+- **Han River skyline.** Use a linked cinematic view of N Seoul Tower, Lotte World Tower and Yeouido. Compare `r.KOOP.Skyline 0` and `1` at noon, sunset and night. The switch should hide only the extra light strips. Check that the LG Twin Towers keep their bearing and adjusted ground height, the gap in the Lotte crown stays open and nearby walls occlude the lights. Colours and widths are estimates from the [shared skyline artwork](../../scripts/patches/han-towers.mjs).
 
 - **Gwanak District Office and D Tower in Gwanghwamun** use parallax only in the cinematic view. Walk past the glass. The blind stays at the front while partitions occlude desks and lamps. Check night, distance and base settings. If the [civic kit](../../scripts/lib/civic-detail.mjs) changes, check `officeBands` in the [converter](../../tools/pc/world/landmark-panes.mjs). It keeps both UVs on the original sheet. Six low bits hold the roller stop row and one bit records a painted luminaire. Reversed pairs and other drawings keep the original coordinates. The 1.55 m recess is a visual estimate.
 

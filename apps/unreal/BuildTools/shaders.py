@@ -17,7 +17,9 @@ SHARED = {
     "SecondsInScene": "float", "NightAmount": "float",
     "Wetness": "float", "SnowCover": "float",
 }
-VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
+VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
+VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion"}
+STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
           "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
@@ -27,6 +29,9 @@ PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Skyline span": STRIP,
+    "Skyline motion": STRIP | {"NightAmount":"float"},
+    "Skyline radiance": {"Metric":"float2", "Span":"float4", "Tint":"float3", "NightAmount":"float"},
     "Shop weather": {"SurfaceNormal":"float3", "DepthM":"float", "WidthM":"float", "HeightM":"float"},
     "Shop pigment": {"DyeR":"float", "DyeG":"float", "DyeB":"float", "Film":"float4", "Metal":"float"},
     "Shop finish": {"Film":"float4", "SurfaceNormal":"float3", "Finish":"float", "MetallicCoat":"float"},
@@ -96,10 +101,12 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
+        if name.startswith("Skyline "):
+            args = EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
-        output = "SV_Position" if name == "Weather motion" or name in VERTEX else "SV_Target"
+        output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
         yield name, f"""
 {resources}
@@ -227,7 +234,7 @@ def main():
             path = Path(directory) / "node.hlsl"
             for name, source in shaders:
                 path.write_text(source)
-                stage = "vert" if name in VERTEX or name == "Weather motion" else "frag"
+                stage = "vert" if name in VERTEX_STAGE else "frag"
                 result = subprocess.run([glslang, "-D", "-V", "-e", "main", "-S", stage, "-o", str(path) + ".spv", str(path)],
                                         capture_output=True, text=True)
                 if result.returncode:
@@ -238,7 +245,7 @@ def main():
         root = Path(directory)
         for i, (name, source) in enumerate(shaders):
             path = root / f"node{i}.hlsl"
-            profile = 'vs_6_0' if name in VERTEX or name == 'Weather motion' else 'ps_6_0'
+            profile = 'vs_6_0' if name in VERTEX_STAGE else 'ps_6_0'
             path.write_text(source)
             for suffix, options in [("dxil", []), ("spv", ["-spirv", "-fspv-target-env=vulkan1.2"])]:
                 output = path.with_suffix("." + suffix)

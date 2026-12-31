@@ -10,6 +10,7 @@
 #include "KoopWeatherLayer.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
+#include "KoopSkylineLayer.h"
 #include "KoopSceneLayer.h"
 #include "KoopShopLayer.h"
 #include "KoopDistrictView.h"
@@ -214,6 +215,7 @@ struct FSiteInstances
 {
     FString Asset;
     KoopLandmark::Schedule Clock;
+    KoopSkyline::FStrip Lamps;
     TArray<FTransform> Transforms;
     bool bTree=false;
 };
@@ -645,6 +647,7 @@ struct FKoopLiveView
     TSet<FString> UnavailableArt;
     TMap<FString,FLiveModel> Actors;
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
+    KoopSkyline::FView Skyline;
     FKoopPavement Pavement;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Lamps;
     uint32 SitePhase=3u;
@@ -773,6 +776,8 @@ struct FKoopLiveView
         uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces,Crowd.Handsets.Ready(),
             Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready(),Crowd.Cups.Ready() && Crowd.Iced.Ready(),Crowd.HasBags());
         if (!bCinematic) Features&=~uint32(KoopLayers::PavementData|KoopLayers::SkylineData);
+        else if (!FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
+            Features&=~uint32(KoopLayers::SkylineData);
         if (bBaseOnly || !Shops.Ready()) Features&=~uint32(KoopLayers::ShopData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!bCinematic || !(Features&KoopLayers::SceneData) || !Catalog.Contains(FKoopHallLayer::Id()))
@@ -853,6 +858,7 @@ struct FKoopLiveView
             for (auto& Batch : Pair.Value.Batches) if (Batch.IsValid()) Batch->DestroyComponent();
         Actors.Empty();
         Materials.Empty();
+        Skyline={};
         Lamps.Empty();
         SitePhase=3u;
         Reading = TFuture<FSceneryBatch>();
@@ -1651,6 +1657,8 @@ void FKoopLiveView::PrefetchProps()
     {
         const auto Group=Catalog.FindRef(Set.Asset);
         if (!Group) continue;
+        if (Set.Lamps && !bBaseOnly && FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
+            Include(KoopSkyline::FView::Package());
         for (const auto& Value : Group->GetArrayField(TEXT("variants")))
         {
             const auto Variant=Value->AsObject();
@@ -1695,6 +1703,8 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
+    if (bSingle && bCinematic && !bBaseOnly && Set.Lamps && !Batches.IsEmpty() && Staging.IsValid())
+        Skyline.Stage(Owner,*Staging.Get(),*Set.Lamps);
     for (auto& B : Batches) if (B.IsValid())
     {
         if (B==Stand.Chairs || B->ComponentHasTag(TEXT("YardMotion"))) continue;
@@ -1758,6 +1768,7 @@ void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& La
     // Worker thread. Carry opaque IDs only. A placement never supplies an
     // Unreal path and cannot touch the game thread's catalogue or UObjects.
     TMap<FString,TArray<int32,TInlineAllocator<1>>> ByAsset;
+    int32 RemainingLamps=KoopSkyline::TileLimit;
     for (const auto& Item : *Items)
     {
         if (Item->Type != EJson::Object) continue;
@@ -1777,6 +1788,8 @@ void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& La
             const int32 Index=Destination.Props.AddDefaulted();
             Destination.Props[Index].Asset=ID;
             Destination.Props[Index].Clock=Clock;
+            if (Clock.Enabled && Row->HasField(TEXT("skyline")))
+                Destination.Props[Index].Lamps=KoopSkyline::Geometry(*Row,Location,RemainingLamps);
             Set=&Sets.Emplace_GetRef(Index);
         }
         Destination.Props[*Set].Transforms.Emplace(FRotator(0,Angle,0),Location,Scale);
@@ -2186,6 +2199,7 @@ void AKoopController::TickLocalGame()
                 SetControlRotation(R);
                 int32 Width = 0, Height = 0;
                 GetViewportSize(Width,Height);
+                L.Skyline.Focus(V.VerticalFov,Height);
                 const float Aspect = Width > 0 && Height > 0 ? float(Width)/Height : V.Aspect;
                 FOV(FMath::RadiansToDegrees(2.f*FMath::Atan(Aspect*FMath::Tan(FMath::DegreesToRadians(.5f*V.VerticalFov)))));
             }
@@ -2245,6 +2259,7 @@ void AKoopController::TickLocalGame()
             L.Shops.Apply(Outside && !L.bBaseOnly ? Layers.Shops : KoopShops::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
+            L.Skyline.Update(Outside && !L.bBaseOnly ? Layers.Skyline : 0.f);
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
             if (L.bCinematic && !L.bBaseOnly)
