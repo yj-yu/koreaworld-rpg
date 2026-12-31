@@ -1,3 +1,4 @@
+import { challenges } from './yard-challenges.js';
 import { panel } from './panel.js';
 import { craftTrip } from './trip.js';
 import { canStep, finishWalk, hintFor, walked, yardFor } from './paths.js';
@@ -15,6 +16,7 @@ export function startStudio(K, place, valid, words, context) {
     reset(L(yard.title) + (walked(kept, yard) ? ' ✓' : ''));
     note(L('장독마당을 본뜬 퍼즐이에요. 실제 길과는 달라요.'));
     button(body, L('장독길 한붓그리기'), play, true);
+    button(body, L('장독길 도전'), () => challenges(K, yard, ui, home), true);
     button(body, L('공예 여행'), trip, true);
   }
 

@@ -107,6 +107,53 @@ try {
     assert(await tiles.first().isDisabled());
     assert((await dialog.innerText()).includes(english ? 'Exact match!' : '예산 일치!'));
     assert(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth+1));
+    const lunch = label('점심 모임 12문제','Lunch club, 12 puzzles');
+    await lunch.tap();
+    const stage = dialog.locator('.meal-club');
+    const cards = stage.locator('.meal-pairs button');
+    await cards.first().waitFor();
+    await stage.locator('.md-actions button').first().tap();
+    await label('연습으로','To practice').tap();
+    await lunch.tap();
+    assert.equal(await stage.locator('[aria-pressed=true]').count(),1);
+    // Exercise complete orders in-page. Keep the touch actions for
+    // opening, leaving, resuming and reviewing so CI stays short.
+    const solved = await stage.elementHandle();
+    assert.equal(await solved.evaluate(first => {
+      const root = first.parentElement;
+      let complete = 0;
+      for (let i=1; i<=12; ++i) {
+        const current = root.firstElementChild;
+        if (!current.querySelector('.meal-total').textContent.includes(i+'/12')) break;
+        const hint = current.querySelector('.md-actions button');
+        const count = i <= 8 ? 2 : 3;
+        for (let j=1; j<count; ++j) hint.click();
+        if (!hint.disabled || current.querySelectorAll('[aria-pressed=true]').length !== count-1) break;
+        for (const card of current.querySelectorAll('.meal-pairs button')) {
+          if (card.getAttribute('aria-pressed') === 'true') continue;
+          card.click();
+          if (card.disabled) break;
+          card.click();
+        }
+        if (!current.querySelector('.meal-pairs button').disabled) break;
+        if (current.querySelectorAll('[aria-pressed=true]').length !== count) break;
+        if (root.scrollWidth > root.clientWidth+1) break;
+        hint.click();
+        // Another click queued on the retired tray must have no effect.
+        hint.click();
+        if (root.querySelector('[aria-pressed=true]')) break;
+        complete++;
+      }
+      return complete;
+    }),12);
+    await solved.dispose();
+    assert((await stage.innerText()).includes('0/12'));
+    await stage.locator('button').first().tap();
+    assert((await stage.locator('.meal-total').innerText()).includes('1/12'));
+    await label('연습으로','To practice').tap();
+    assert.equal(await stage.count(),0);
+    assert(await tiles.first().isDisabled());
+    assert.equal(await selected.count(),2);
     await label('목록으로','Back to list').tap();
     assert.equal(await search.inputValue(),'팥 죽');
     assert.equal(await cap.inputValue(),'7000');
@@ -122,8 +169,10 @@ try {
     await play.tap();
     await tiles.first().waitFor();
     assert.equal(await tiles.count(),4);
+    await lunch.tap();
     await page.evaluate(() => { window.__game.st.tpFrom = {}; });
-    await tiles.first().tap();
+    await cards.first().tap();
+    await stage.locator('.md-actions button').first().tap();
     assert.equal(await selected.count(),0);
     assert.equal(await page.evaluate(() => window.__game.st.money),4321);
     await close.tap();

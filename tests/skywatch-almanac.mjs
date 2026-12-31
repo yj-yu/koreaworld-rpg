@@ -6,7 +6,9 @@ import { RAD, angleTo, dot, lowered, momentOf, moonAt, place, vector } from '../
 import { discOf, jupiterMoons } from '../public/skywatch/planets.js';
 import { BRIGHT, CLUSTERS, SHOWPIECES } from '../public/skywatch/catalog.js';
 import { darkness, field, stands } from '../public/skywatch/seeing.js';
-import { picture } from '../public/skywatch/picture.js';
+import { lessons, powers, experiments } from '../public/skywatch/star-lessons.js';
+import { about } from '../public/skywatch/text.js';
+import { around, lookAt, picture } from '../public/skywatch/picture.js';
 import { closed, sights, turnOf } from '../public/skywatch/programme.js';
 import { planetsAt } from '../public/lib/star-sky.js';
 import { moonFraction, moonPosition, nightMoon } from '../src/sun-pos.js';
@@ -135,5 +137,78 @@ assert.equal(turnOf(night, t).id, turnOf(sights(yeongwol, 800, t + 6e4).list, t 
   for (const o of small.list) if (o.kind === 'open' || o.kind === 'globular') {
     assert.ok(stands(o, small.sky, 200, o.alt) > 0);
   }
+}
+
+// Survey on the same BSC5 sky seen outside the dome. Verify catalogue
+// isolation at both powers, even for fields away from the winter examples.
+{
+  const { sites } = JSON.parse(readFileSync(new URL('../public/data/skywatch/sites.json', import.meta.url)));
+  const english = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url)));
+  const publicDomes = sites.filter(site => site.use === 'public').map(site => site.domes[0]);
+  assert.equal(lessons.length, 45);
+  assert.equal(new Set(lessons.map(o => o.id)).size, lessons.length);
+  for (const o of lessons) {
+    const dome = publicDomes.find(d => powers(o, d.mm));
+    assert.ok(dome, o.id);
+    const [wide, close] = powers(o, dome.mm).map(size => field(size, dome.mm));
+    assert.ok(wide.power * 1.3 <= close.power);
+    for (const view of [wide, close]) {
+      const pair = around(stars, o.v, view.minutes).sort((a, b) => a.mag - b.mag);
+      assert.equal(pair.length, 2, o.id);
+      assert.deepEqual(pair.map(s => s.mag), [o.mag, o.other]);
+      assert.deepEqual(pair.map(s => s.k).sort(), [o.heat, o.heat2].sort());
+      for (const star of pair) near(star.far, o.gap * 30, .001, o.id);
+    }
+  }
+
+  // At both a large and a small telescope, try the observation and use
+  // the following target to check it. Exercise both colour answers.
+  const keys = new Set();
+  for (const [id, day, hour] of [['yeongwol-byeolmaro', 2, 19], ['daejeon-citizen', 20, 21]]) {
+    const house = sites.find(s => s.id === 'astro-' + id);
+    const dome = house.domes[0], time = Date.UTC(2027, 0, day, hour - 9);
+    assert.equal(closed(house, time, {}), '');
+    const night = sights(house, dome.mm, time);
+    const tasks = night.list.filter(o => o.kind === 'field');
+    assert.deepEqual(tasks, night.list.slice(5, 11));
+    assert.equal(new Set(tasks.map(o => o.exercise)).size, 3);
+    for (let i = 0; i < tasks.length; i += 2) {
+      const prompt = tasks[i], reveal = tasks[i + 1];
+      assert.equal(prompt.answer, false);
+      assert.equal(reveal.answer, true);
+      assert.notEqual(prompt.id, reveal.id);
+      assert.deepEqual(prompt.v, reveal.v);
+      assert.ok(lookAt(prompt, dome.mm).power < lookAt(reveal, dome.mm).power);
+      for (const target of [prompt, reveal]) {
+        const [key, slots] = about(target, dome, night, s => s)[1];
+        keys.add(key);
+        assert.ok(english[key], key);
+        for (const line of [key, english[key]]) {
+          const names = [...line.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+          assert.deepEqual(names, Object.keys(slots).sort());
+        }
+        const job = picture(160, target, night, dome, time, stars);
+        let step;
+        do { step = job.next(); } while (!step.done);
+        // Bright pixels on opposite sides of the pointing, even for the
+        // closest pair. The image is rotated and flipped by the telescope.
+        const { data } = step.value;
+        const halves = [0, 0];
+        const a = around(stars, target.v, step.value.minutes)[0];
+        const angle = target.zenith * RAD;
+        const dx = a.e * Math.cos(angle) - a.n * Math.sin(angle);
+        const dy = -a.e * Math.sin(angle) - a.n * Math.cos(angle);
+        for (let p = 0; p < 160 * 160; ++p) {
+          const half = (p % 160 - 79.5) * dx + (Math.floor(p / 160) - 79.5) * dy > 0 ? 1 : 0;
+          halves[half] = Math.max(halves[half], data[4 * p + 1]);
+        }
+        assert.ok(halves.every(peak => peak > 120), target.id);
+      }
+    }
+  }
+  assert.equal(keys.size, 7);
+  const sky = { eye: 6 };
+  assert.deepEqual(experiments(() => ({ alt: 14 }), sky, 800, t, 15), []);
+  assert.deepEqual(experiments(() => ({ alt: 60 }), { eye: -12 }, 800, t, 15), []);
 }
 console.log('skywatch almanac: Moon, planets, stars and seeing agree with the ephemeris');

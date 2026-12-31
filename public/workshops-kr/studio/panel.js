@@ -31,7 +31,7 @@ export function panel(K, hall, valid, title) {
   body.tabIndex = -1;
   body.style.outline = 'none';
   el(header, 'strong', L(hall.name));
-  button(header, L('닫기'), () => d.close());
+  button(header, L('닫기'), () => d.close()).style.flexShrink = '0';
   d.setAttribute('aria-label', L(title));
   for (const event of ['keydown', 'keyup', 'pointerdown', 'touchstart', 'wheel']) d.addEventListener(event, e => e.stopPropagation());
   d.onclose = () => d.remove();

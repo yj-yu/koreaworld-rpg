@@ -47,13 +47,23 @@ assert.deepEqual(f(P('a', 15, '학생')), []);
 const all = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url))).citizens;
 for (const n of all) assert.ok(+n.age < 19 || S.fits(n, S.snap(n, '친구')).length, 'every adult has a story ' + n.uuid);
 
-// Play every help pattern and saved reply for the three neighbourhood stories.
+// Play every help pattern and saved reply for the neighbourhood stories.
 // Leave several calendar days between visits and restore the journal each time.
-for (const [key, anchor] of [['bookswap','h'], ['portrait','l'], ['supper','w']]) {
+for (const [key, anchor] of [
+  ['bookswap','h'], ['portrait','l'], ['supper','w'],
+  ['umbrella','h'], ['scoreboard','l'], ['radio','w'], ['seedling','h'],
+  ['touchline','l'], ['bottle','h'], ['echomap','l'], ['curtain','l']]) {
   const n = P('reader', 42, '사무직'), p = S.snap(n, '친구');
   assert.ok(S.fits(n, p).includes(key));
   assert.ok(!S.fits(n, { ...p, [anchor]: null }).includes(key));
   assert.ok(J.k[key].s.every(c => c.to === anchor));
+  // A returning player can draw the new story without resetting the old journal.
+  const std = Object.keys(J.k).filter(k => k !== key).map(k => ['other', k, day(-10), 2]);
+  assert.equal(S.cast({ std }, [{ n, p }], day(0)).k, key);
+  for (const c of J.k[key].s) {
+    if (c.w === 'stay') assert.ok(c.k === 'stay' && c.s > 0 && c.s < 240);
+    if (c.w === 'greet') assert.equal(c.x.n, 3);
+  }
   for (let mask = 0; mask < 8; mask++) for (const answer of mask & 2 ? [0, 1, 2] : [null]) {
     let s = { st: { reader: { k: key, i: -1, g: [], d: day(0), p } } };
     for (let i = 0; i < 3; i++) {
@@ -79,6 +89,11 @@ for (const [key, anchor] of [['bookswap','h'], ['portrait','l'], ['supper','w']]
 }
 assert.ok(!f(P('student', 22, '대학생')).includes('supper'));
 assert.ok(!f(P('retired', 72, '은퇴')).includes('supper'));
+
+for (const occupation of ['대학생', '구직 중', '은퇴', '']) {
+  assert.ok(!f(P('listener', 32, occupation)).includes('radio'));
+}
+assert.ok(!f(P('watch', 63, '은퇴')).includes('touchline'));
 
 // 날마다 오는 사람: 3주 동안 같은 이야기를 두 번 보지 않는다 (예전에는 5일째에 되풀이됐다)
 { const day = d => new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10), A = all.filter(n => +n.age >= 19), kinds = new Set();

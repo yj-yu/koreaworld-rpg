@@ -111,6 +111,33 @@ try {
       return name.left - code.right >= 8;
     })));
     assert((await dialog.innerText()).includes(english ? 'Sorted!' : '분류 완료!'));
+    await press('분류 훈련 시작','Start drills');
+    const hand = () => cards.locator('b').allTextContents();
+    const prompt = dialog.locator('section [role=status]');
+    const begin = await hand();
+    await cards.nth(begin.indexOf([...begin].sort()[0])).tap();
+    assert.equal(await dialog.locator('.post-sort :disabled').count(),0);
+    for (let i=0; i<8; i++) {
+      if (i) await press('다음 훈련','Next drill');
+      const labels = await hand();
+      if (i===7) {
+        assert.equal(await dialog.locator('.post-sort :disabled').count(),labels.length);
+        await press('번호 가리기','Hide codes');
+        assert((await hand()).every(code=>code==='?????'));
+      }
+      for (let j=0; j<labels.length; j++) {
+        await press('다음 번호 힌트','Hint');
+        const target = (await prompt.textContent()).match(/[0-9]{5}/)[0];
+        assert(labels.includes(target));
+        await cards.nth(labels.indexOf(target)).tap();
+      }
+      assert.equal(await dialog.locator('.post-sort :disabled').count(),labels.length);
+      assert(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth+1));
+    }
+    assert((await prompt.textContent()).includes('0/8'));
+    await press('놓친 유형 복습','Review missed drills');
+    assert((await prompt.textContent()).includes('1/8'));
+    assert.equal(entries.length,2);
     await press('다시 분류하기','New round');
     assert.equal(await dialog.locator('.post-sort :disabled').count(),0);
     await page.evaluate(() => window.fixture.interrupt());

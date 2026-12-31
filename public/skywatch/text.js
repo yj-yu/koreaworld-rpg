@@ -21,12 +21,32 @@ const KIND = {
 };
 const far = (ly, L) => L('{n}광년', { n: (round(ly / 10) * 10).toLocaleString('en-US') });
 
+// A pair of views at the same pointing. Ask first and explain on Next.
+// Catalogue V magnitudes, not the compressed brightness of the display.
+function fieldNote(o, minutes) {
+  if (o.exercise === 'colour') {
+    if (!o.answer) return ['두 별 중 더 밝은 별은 붉은 쪽일까요, 푸른 쪽일까요? 다음 천체에서 확인하세요', {}];
+    const key = o.heat < o.heat2
+      ? '더 밝은 별이 붉은 쪽이에요. 두 별의 온도는 약 {a} K와 {b} K예요'
+      : '더 밝은 별이 푸른 쪽이에요. 두 별의 온도는 약 {a} K와 {b} K예요';
+    return [key, { a: o.heat * 100, b: o.heat2 * 100 }];
+  }
+  if (o.exercise === 'light') {
+    if (!o.answer) return ['두 별의 밝기가 몇 배나 다를까요? 다음 천체에서 등급을 확인하세요', {}];
+    return ['{a}등성과 {b}등성이에요. 지구에 닿는 빛은 약 {ratio}배 차이 나요',
+      { a: o.mag.toFixed(2), b: o.other.toFixed(2), ratio: o.ratio.toFixed(1) }];
+  }
+  if (!o.answer) return ['시야의 지름은 {width}분각이에요. 두 별 사이의 각도를 가늠하고 다음 천체를 보세요', { width: round(minutes) }];
+  return ['두 별은 약 {gap}분각 떨어져 있어요. 배율을 올려도 하늘에서의 각도는 같아요', { gap: round(o.gap) }];
+}
+
 /** One or two lines on what is in the eyepiece. L: translate. Answers [[text, slots], ...] */
 export function about(o, dome, night, L) {
   const name = L(o.name);
-  const { power } = lookAt(o, dome.mm);
+  const { power, minutes } = lookAt(o, dome.mm);
   const lines = [['🔭 {name}: 고도 {alt}도, {power}배로 봅니다', { name, alt: round(o.alt), power: round(power) }]];
-  if (o.kind === 'moon') lines.push(['🌙 밝은 부분 {p}%, 지구에서 {km} km', { p: round(o.frac * 100), km: (round(o.dist / 1000) * 1000).toLocaleString('en-US') }]);
+  if (o.kind === 'field') lines.push(fieldNote(o, minutes));
+  else if (o.kind === 'moon') lines.push(['🌙 밝은 부분 {p}%, 지구에서 {km} km', { p: round(o.frac * 100), km: (round(o.dist / 1000) * 1000).toLocaleString('en-US') }]);
   else if (o.kind === 'planet') {
     const d = discOf(o);
     const slots = { d: (d.a * 2).toFixed(1), au: o.dist.toFixed(2) };

@@ -40,7 +40,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 1));
     assert.equal(state.st.player.d, kday());
   }
-  for (const k of ['bookswap', 'portrait', 'supper']) {
+  for (const k of ['bookswap', 'portrait', 'supper', 'umbrella', 'scoreboard', 'radio', 'seedling', 'touchline', 'bottle', 'echomap', 'curtain']) {
     const x = state.st.player = { k, p, i: -1, g: [], d: kday() };
     const before = rewards.length;
     for (let i = 0; i < 3; i++) {

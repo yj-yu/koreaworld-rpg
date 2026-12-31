@@ -1,3 +1,4 @@
+import { playThrough } from './local-meals-club.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -109,3 +110,5 @@ assert.deepEqual([...round.selected],[start]);
 round.toggle(next.find(n => n !== start));
 assert(round.won && round.attempts === 2);
 console.log('Menus and playable budgets passed', { companies, quotes, counties, rural, largest, zipped });
+playThrough(all);
+playThrough(menu(read('gb11'),'gb11'));

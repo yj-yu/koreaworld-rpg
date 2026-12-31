@@ -28,6 +28,16 @@ const REGIONAL = [
   '충남 부여군', '충남 공주시',
   '충북 충주시', '충북 보은군',
   '제주 서귀포시', '제주 제주시',
+  '강원 고성군', '강원 삼척시', '강원 인제군', '강원 춘천시',
+  '강원 평창군', '경기 광명시', '경기 구리시', '경기 군포시',
+  '경기 양평군', '경기 오산시', '경남 거창군', '경남 고성군',
+  '경남 남해군', '경남 하동군', '경남 함양군', '경북 문경시',
+  '경북 영양군', '경북 영천시', '경북 칠곡군', '세종',
+  '전남 곡성군', '전남 담양군', '전남 보성군', '전남 여수시',
+  '전남 완도군', '전북 군산시', '전북 무주군', '전북 임실군',
+  '전북 전주시', '전북 진안군', '충남 금산군', '충남 서천군',
+  '충남 아산시', '충남 청양군', '충남 홍성군', '충북 괴산군',
+  '충북 옥천군', '충북 제천시', '충북 진천군', '충북 청주시',
 ];
 assert.deepEqual(HEROES.map(h => h[0]), [...METRO, ...REGIONAL]);
 const ROLE = /(할머니|할아버지|기사님|아주머니|아저씨)$/, BAD = ['돈', '지갑', '현금', '카드', '바보', '촌', '놈', '년', '해라', '하냐'];
@@ -139,7 +149,7 @@ assert.deepEqual(toasts, [s1, `📝 ${who} 부탁 (2/${STEPS}): ${dg.steps[1].ta
 G.st.mode = 'drive'; cd.checkHero(dg.steps[1].x, dg.steps[1].z); G.st.mode = 'walk'; assert.equal(cd.heroes.state('대구'), 2);
 // J 카드: 다음 부탁 자리로
 const card = cd.heroCard(0, 0);
-assert.equal(card.title, '🦸 동네 영웅 (0/24)');
+assert.equal(card.title, '🦸 동네 영웅 (0/64)');
 assert.ok(card.desc.includes(`<span>👵 대구</span> <span>${who}</span> <span>부탁 3/${STEPS}</span>`) && card.desc.includes('<span>아직 못 만남</span>'));
 // 셋째: 도장
 toasts.length = 0; runTimers(); toasts.length = 0;
@@ -150,7 +160,7 @@ assert.deepEqual(paid, [HERO_REWARD.step, HERO_REWARD.step, HERO_REWARD.done]);
 assert.equal(JSON.parse(mem.get('koreaCityStamps')).hero.대구, STEPS, 'saved');
 toasts.length = 0; cd.heroTalk(dg.x, dg.z); assert.deepEqual(toasts, [`🗨️ ${who}의 말: ${THANKS}`]);
 const card2 = cd.heroCard(dg.x, dg.z);
-assert.equal(card2.title, '🦸 동네 영웅 (1/24)'); assert.ok(card2.desc.includes(`<span>${who}</span> <span>✅ 도장</span>`));
+assert.equal(card2.title, '🦸 동네 영웅 (1/64)'); assert.ok(card2.desc.includes(`<span>${who}</span> <span>✅ 도장</span>`));
 card2.go(); assert.ok(tps.length === 1 && tps[0][2] !== who, 'goes to the nearest unfinished hero');
 // 멀어지면 사람 모양 치움
 cd.checkHero(dg.x + 2000, dg.z); assert.equal(scene.getObjectByName('journey-local-hero'), undefined);
@@ -214,6 +224,40 @@ assert.ok(gsrc.includes("if (f.heroes) add('heroes', '🦸 동네 영웅', [") &
   const missing = resolveHeroes((kind, name, city) =>
     name === '정선교육도서관' ? { x: 0, z: NaN } : place(kind, name, city));
   assert.deepEqual(missing, H.filter(h => h.city !== '강원 정선군'));
+}
+
+// A player can have errands open in multiple provinces. Keep the old
+// twenty-four stamps, start all new circuits and alternate the direction
+// of travel after each checkpoint. A shared stop name in a different city
+// must never move a second quest or pay a second reward.
+{
+  const old = H.slice(0, 24);
+  const newcomers = H.slice(24);
+  assert.equal(newcomers.length, 40);
+  const prior = Object.fromEntries(old.map(h => [h.city, STEPS]));
+  let saved = { hero: { ...prior } };
+  let active = createHeroes(saved, H);
+  assert.deepEqual(active.progress(), { got: 24, n: 64 });
+  for (const h of newcomers) {
+    assert.equal(active.near(h.x, h.z), h);
+    assert.ok(active.talk(h).start);
+  }
+  for (let stage = 0; stage < STEPS; stage++) {
+    saved = JSON.parse(JSON.stringify(saved));
+    active = createHeroes(saved, H);
+    for (const h of newcomers.reverse()) {
+      const stop = h.steps[stage];
+      assert.equal(active.talk(h).step, stop);
+      const events = active.tick(stop.x, stop.z);
+      assert.equal(events.length, 1, h.city);
+      assert.equal(events[0].h, h);
+      assert.equal(events[0].k, stage + 1);
+      assert.deepEqual(active.tick(stop.x, stop.z), []);
+    }
+    for (const h of old) assert.equal(saved.hero[h.city], prior[h.city]);
+  }
+  assert.deepEqual(active.progress(), { got: 64, n: 64 });
+  for (const h of H) assert.ok(active.talk(h).done);
 }
 
 // 3. 영어

@@ -1,10 +1,11 @@
 import { button, element, tr } from '../directory-controls.js';
+import { counter } from './counter.js';
 import { challenge } from './budget.js';
 import { amount, original } from './text.js';
 
 export function renderRound(panel,rows,active,back) {
   const area = element('section',panel);
-  const current = () => active() && panel.contains(area);
+  const current = () => active() && panel.contains(area) && !area.hidden;
   const head = element('strong',area,null,'meal-total');
   const total = element('div',area);
   total.setAttribute('role','status');
@@ -17,6 +18,20 @@ export function renderRound(panel,rows,active,back) {
   });
   button(bar,tr('새 문제'),() => { if (current()) deal(); });
   button(bar,tr('목록으로'),() => { if (current()) back(); });
+  let resume;
+  const clubBar = element('div',area,null,'md-actions');
+  const club = button(clubBar,tr('점심 모임 12문제'),() => {
+    if (!current()) return;
+    area.hidden = true;
+    const host = element('div',panel);
+    counter(host,rows,() => active() && panel.contains(host),session => {
+      resume = session;
+      host.remove();
+      area.hidden = false;
+      club.focus({preventScroll:true});
+      window.__i18n?.releaseDetached?.();
+    },resume);
+  });
   let round;
   function deal() {
     round = challenge(rows);

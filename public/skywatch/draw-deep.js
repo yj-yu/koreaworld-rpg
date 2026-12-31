@@ -4,6 +4,7 @@
 import { RAD } from './almanac.js';
 import { surface } from './catalog.js';
 import { cloud, seeded } from './field.js';
+import { paintLesson } from './star-lessons.js';
 import { starColor } from '../lib/star-sky.js';
 
 const { sin, cos, exp, sqrt, PI, max, min, hypot, atan2 } = Math;
@@ -87,6 +88,7 @@ function brilliant(F, colour, spikes) {
 /** o: a target of programme.js, view: { limit: faintest star, dim: loss in the air, spikes }, stars: rows of data/stars-bsc5.json that lie in the field */
 export function* drawDeep(F, o, view, stars) {
   const { limit } = view;
+  if (o.kind === 'field') return paintLesson(F, o, stars, starColor);
   dust(F, o.id, limit);
   if (o.kind === 'star') return brilliant(F, starColor((stars[0]?.k ?? 70) * 100), view.spikes);
   for (const s of stars) F.star(s.e, s.n, min(7, power(s.mag, limit)), starColor(s.k * 100), 1.5);

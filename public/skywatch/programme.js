@@ -5,6 +5,7 @@ import { planetsAt } from '../lib/star-sky.js';
 import { lowered, moonAt, place, sunAt } from './almanac.js';
 import { BRIGHT, CLUSTERS, SHOWPIECES } from './catalog.js';
 import { darkness, stands } from './seeing.js';
+import { experiments } from './star-lessons.js';
 import { shut } from './hours.js';
 
 const DUSK = -6;
@@ -83,7 +84,11 @@ export function sights(site, mm, t) {
   // Retain the bright-star choices that were available on sparse nights.
   if (found.length < 4) for (const o of BRIGHT) add(o, at(o.v));
   for (const o of CLUSTERS) include(o);
-  return { list: comparison(found, t), sky, moon: { ...moon, ...spot } };
+  const list = comparison(found, t);
+  // Keep every automatic slot. Next takes the visitor through an exercise
+  // and its answer with no change to the telescope controls.
+  if (list.length >= 5 && sunAlt <= DUSK) list.splice(5, 0, ...experiments(at, sky, mm, t, LOW));
+  return { list, sky, moon: { ...moon, ...spot } };
 }
 const RANK = ['토성', '목성', '화성', '금성', '수성'];
 
