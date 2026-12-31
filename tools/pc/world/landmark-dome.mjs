@@ -11,7 +11,7 @@ import { DECK } from '../../../public/places/gocheok-plan.js';
 import { paintDocument,canPaint } from './transport-paint.mjs';
 import { toUE } from '../ue-mesh.mjs';
 import { append,plan } from './landmark-stands.mjs';
-import { hallId,hallInputs } from './hall-inputs.mjs';
+import { hallId,domeInputs } from './hall-inputs.mjs';
 
 const root=new URL('../../../',import.meta.url);
 
@@ -21,7 +21,7 @@ async function sheets() {
   const images=await paintDocument(add=>{
     // Serve the closed set at the same public URLs as the game. Three
     // belongs to the temporary paint page, outside the game source tree.
-    for (const file of hallInputs) add(file.slice('public/'.length),readFileSync(new URL(file,root)));
+    for (const file of domeInputs) add(file.slice('public/'.length),readFileSync(new URL(file,root)));
   },page=>page.evaluate(async()=>{
     const T=await import(new URL('three.module.js',document.baseURI).href);
     const {buildDome}=await import('/places/gocheok-hall.js');
@@ -293,7 +293,7 @@ export function domeModel(images) {
 export async function domeGroup(parts,cache,writePlan,exterior) {
   if (!canPaint()) return;
   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-  const rules=[...hallInputs,...['hall-inputs','landmark-stands','landmark-dome','transport-paint']
+  const rules=[...domeInputs,...['hall-inputs','landmark-stands','landmark-dome','transport-paint']
     .map(name=>'tools/pc/world/'+name+'.mjs')];
   const entry={
     sha256:sha([exterior,...rules.map(f=>sha(readFileSync(new URL(f,root))))].join('/')),

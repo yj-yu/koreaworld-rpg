@@ -9,6 +9,7 @@ import { sangam, stadiumDetail } from '../../../tools/pc/world/landmark-stands.m
 import { encodeMesh } from '../../../tools/pc/ue-mesh.mjs';
 import { verifyDome } from './hall.mjs';
 import { verifyParks } from './parks.mjs';
+import { verifyGate } from './gates.mjs';
 
 function index(bytes,stride) {
   assert.equal(bytes.readUInt32LE(12),stride);
@@ -152,5 +153,6 @@ function checkSangam() {
   console.log('[PASS] Sangam three moulds, poses, night tint and projected plates',positions.size,checked);
 }
 checkSangam();
+verifyGate();
 verifyDome(index);
 await verifyParks(index);

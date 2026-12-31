@@ -44,6 +44,11 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const generated=new Map();
   const builders=sites.filter(({site})=>!site.glb && !site.park);
   const parks=sites.filter(({site})=>site.park);
+  const gate=sites.find(({row})=>row.asset===stadium);
+  if (gate) {
+    const {gateKey}=await import('./world/landmark-gate.mjs');
+    manifest.assets[stadium].base.gateCook=gateKey(gate.row.light.ramp);
+  }
   for (const {row,site} of sites) {
     if (site.park) manifest.assets[row.asset]??={};
     if (site.parkCut) manifest.assets[row.asset].base.parkCut=site.parkCut;
@@ -80,6 +85,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     // The district still owns all other buildings. Match stripPark on
     // the original node name instead of discarding a whole GLB.
     if (entry.parkCut) source.listNodes().find(n=>n.getName()===entry.parkCut)?.dispose();
+    if (entry.gateCook) {
+      const {appendGate,gatePaint}=await import('./world/landmark-gate.mjs');
+      appendGate(doc,await gatePaint(),gate.row.light.ramp);
+    }
     const parts = [], nodes = [];
     source.listScenes()[0].traverse(node => { nodes.push(node); });
     const lamps=category==='prop'?lightsFor(nodes):null;
@@ -119,7 +128,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
-        if ((generated.has(id) || entry.parkCook) && mat?.getExtras().lampRamp) {
+        if ((generated.has(id) || entry.parkCook || entry.gateCook) && mat?.getExtras().lampRamp) {
           const {lampRamp,vertexLight}=mat.getExtras();
           part.lampRamp=lampRamp;
           if (vertexLight) part.vertexLight=vertexLight;
@@ -133,6 +142,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     if (!parts.length) throw Error('empty mesh ' + id);
     return { tier, sourceHash: entry.sha256, ...(Object.keys(images).length ? { images } : {}),
       ...(entry.parkCut ? {parkCut:entry.parkCut} : {}), ...(entry.parkCook ? {parkCook:entry.parkCook} : {}),
+      ...(entry.gateCook ? {gateCook:entry.gateCook} : {}),
       credit: entry.credit ?? 'KO-OP', license: entry.license ?? 'Review LICENSE-DATA.md', parts };
   }
   function saveMesh(part, bytes) {

@@ -92,6 +92,7 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   function get(id,tier,entry) {
     const v=models.get(id+'/'+tier);
     if (v && v.sourceHash===entry.sha256 && v.parkCook===entry.parkCook && v.parkCut===entry.parkCut &&
+        v.gateCook===entry.gateCook &&
         Object.entries(v.images??{}).every(currentImage) &&
         v.parts.every(p=>check(p,false) &&
       Object.values(p.maps??{}).every(m=>check(m,true)))) {

@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { assets,siteChanges } from '../asset-index.mjs';
 import { meshCache } from '../mesh-cache.mjs';
 import { locations } from './landmarks.mjs';
+import { stadium } from './landmark-stands.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const out=join(root,'out/pc-ue');
@@ -68,6 +69,8 @@ async function check({targets,removed},all) {
       ? {sha256:createHash('sha256').update(readFileSync(join(root,'public',site.glb))).digest('hex'),
         parkCut:site.parkCut}
       : parks.get(asset)?.entry ?? (await build(id)).entry;
+    if (asset===stadium)
+      entry.gateCook=(await import('./landmark-gate.mjs')).gateKey(row.light.ramp);
     // The same receipt used by incremental builds checks converter version,
     // World.json, the source hash and all referenced KWM and KWT bytes.
     const base=cache.get(asset,'base',entry);

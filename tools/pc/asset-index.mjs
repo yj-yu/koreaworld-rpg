@@ -7,11 +7,20 @@ import { join } from 'node:path';
 import { runtimeFiles } from './runtime-index.mjs';
 import { resolveSites } from './world/landmark-rows.mjs';
 import { parkFiles } from './world/park-sites.mjs';
+import { gateFiles,domeInputs,domeSource } from './world/hall-inputs.mjs';
 import { heroImages,headerEnd } from './hero-images.mjs';
 
 const roots=['public','src','data'],entries=['world.json','index.html'];
 const part=s=>s==='.well-known'||(!s.startsWith('.')&&/^[\p{L}\p{M}\p{N} _.,+@&!()-]+$/u.test(s));
 const script=/^(public|src)\/.*\.m?js$/;
+// These web models also add geometry after the initial GLB load.
+function liveModel(file) {
+  if (gateFiles.includes(file) || /^src\/landmarks\/jamsil-[\w-]+\.js$/.test(file))
+    return 'models/heroes/jamsil-stadium';
+  if (domeInputs.includes(file)) return domeSource;
+  if (/^src\/landmarks\/(?:worldcup\.js|worldcup-layout\.json|grandstand\.js)$/.test(file))
+    return 'models/heroes/worldcup';
+}
 // Keep ignored raw downloads and local population build shards out of
 // both the scan and the report. Retain published game tables and models.
 const localSource=path=>/(?:^|\/)(?:raw|hdmap-raw)(?:\/|$)|\/KO-OP-NGII-[^/]*\.zip$|^data\/ko-personas-(?:10pct|51m)\/[^/]+\.parquet$/i.test(path);
@@ -62,7 +71,7 @@ function fingerprint(path,temp,chunks,hero) {
 
 export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFiles(root))) {
   const metadata=new Map(),images=new Map(),builders=new Map(),stands=new Map();
-  const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024);
+  const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024),live=new Map();
   const total={files:0,bytes:0,observed:0,offline:0};
   function visit(file) {
     const path=join(root,file),s=lstatSync(path,{throwIfNoEntry:false});
@@ -75,6 +84,11 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
         visit(file+'/'+name);
       }
       return;
+    }
+    const model=liveModel(file);
+    if (model) {
+      if (!live.has(model)) live.set(model,createHash('sha256'));
+      live.get(model).update(file).update(fingerprint(path,temp).sha256);
     }
     if (script.test(file)) {
       scripts.add(file);
@@ -141,12 +155,14 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       }
       return files;
     };
+    const cooks=new Map([...live].map(([name,hash])=>[name,hash.digest('hex')]));
     report.sites=resolveSites(meta,world,origin).map(({site,row})=>({
       id:row.id,asset:row.asset,tile:row.tile,ground:ground(row),
       ...(site.park ? {apron:apron(row),builder:createHash('sha256').update(JSON.stringify(
         [stadium,stands.get(parkFiles.get(row.id))])).digest('hex')} :
         !site.glb ? {builder:createHash('sha256').update(JSON.stringify(
           [common,builders.get('public/landmarks/'+row.id+'.js')])).digest('hex')} : {}),
+      ...(cooks.has(row.asset)?{builder:cooks.get(row.asset)}:{}),
       ...(images.has(row.asset)?{images:images.get(row.asset)}:{}),
       sha256:createHash('sha256').update(JSON.stringify([site,row])).digest('hex')
     }));

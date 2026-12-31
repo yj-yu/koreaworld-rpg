@@ -500,6 +500,15 @@ def check_pack(directory):
                    "Invalid or duplicated transport key")
             transport_keys.add(transport)
         base = variants[-1]
+        if "gateCook" in base:
+            gates = [p for p in base["parts"] if p.get("sourceNode") == "Jamsil east gates"]
+            ensure(name == "models/heroes/jamsil-stadium" and group["category"] == "prop"
+                   and re.fullmatch(r"[a-f0-9]{64}", base["gateCook"]) and len(gates) == 1,
+                   "Missing or duplicated stadium entrance")
+            maps = set(gates[0].get("maps", {}))
+            ensure((not maps and "lampRamp" not in gates[0])
+                   or (maps == {"albedo", "glow"} and "lampRamp" in gates[0]),
+                   "Incomplete stadium entrance paint")
         park = "parkCook" in base
         if park:
             surfaces = {"Stadium shell", "Approach", "Grass and infield", "Backstop",
