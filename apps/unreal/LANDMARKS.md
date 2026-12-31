@@ -1,0 +1,70 @@
+# 언리얼 랜드마크 작업 / Unreal landmark workflow
+
+[한국어](#한국어) | [English](#english) | [검사 명령 / Commands](#commands)
+
+## 한국어
+
+**한 장소에 한 ID를 씁니다.** 예를 들어 봉은사 마당은 인접한 두 건물과 별개의 기존 장소입니다. `bongeunsa-yard`를 `bongeunsa`나 `palace-bongeunsa`의 새 좌표로 쓰지 않습니다. 배치와 방문 범위는 원본 목록, 지면은 해당 장면의 지형과 주변 건물의 충돌 외곽에서 가져옵니다. 외부 마당의 높이에는 이미 지면이 반영돼 있습니다.
+
+### 원본을 고칠 때
+
+1. 유리창이나 기와의 원본, 경기장 좌석 배치, 출입과 활동은 기존 브라우저 제작기에서 고칩니다. [공통 규칙](../../docs/CLIENTS.md)과 [PC 검증 인계](../../docs/PC-HANDOFF.md)를 따릅니다. 카메라 거리나 그래픽 설정이 저장, 충돌, 승패, 활동 결과에 영향을 주면 안 됩니다.
+2. 고사양 전용 형상은 같은 ID와 피벗, 크기, 방향, 출입구를 사용합니다. [PC 랜드마크 등록 규칙](../../docs/PC-LAYERS.md#pc-랜드마크)에 따라 작가의 모델과 등급을 먼저 확인합니다. `yard-finish.mjs`는 기존 `detail`을 대체하지 않습니다. 원본의 지붕 곡선, 문짝, 종이 등처럼 이미 있는 표면을 따라 추가합니다. 웹 빌드에는 PC용 파일을 넣지 않습니다.
+3. [변환 입력](../../tools/pc/asset-index.mjs)에 원본이 사용하는 파일과 이웃 지형을 포함합니다. [마당](../../tools/pc/world/landmark-yards.mjs)과 [부품 분리](../../tools/pc/world/yard-parts.mjs)를 참고합니다. 소스, 사용 허가, 크레딧과 추정 표시는 유지합니다. 변환 결과나 개인 저장 파일은 올리지 않습니다.
+4. 브라우저 변경을 받으면 기존 추적 자료에 `pc:impact`를 먼저 실행합니다. `pc:sync`로 변경분을 반영하고 `--check`로 확인합니다. 변환 입력이 같은 상태에서 에디터 코드만 바뀌어도 에디터 빌드와 해당 에셋 베이크가 필요합니다. 준비와 실행은 [실행 안내](README.md)를 따릅니다.
+
+### 장면별 확인
+
+- **효창공원과 봉은사**에서는 시네마틱 설정과 Nanite를 사용할 수 있을 때만 `hyochang-park`, `bongeunsa-yard`의 기와, 막새와 서까래를 추가합니다. 문고리와 못은 효창공원의 원본 문에 맞춥니다. 봉은사에서는 연등, 꼬리표, 석등 창을 각각 비교합니다. 보조 메시가 없을 때 원본을 유지합니다.
+- **봉은사와 경의선숲길**은 연동 모드에서 확인합니다. 게임 시각으로 17시에서 20시 사이에 범종을 치고 풍경 근처로 걸어갑니다. 소원등은 원본에서 켜질 때만 보입니다. `forest-park`에서는 방문객이 앉은 자리, 개울의 흐름과 지형이 다시 로드될 때를 확인합니다. `YRD1`은 화면에 필요한 값만 전달합니다. 별도의 타종이나 보상 처리를 추가하지 않습니다.
+- **경기장**에서는 `KST1`과 `KST2`를 통해 원본 좌석 위치마다 같은 의자 모델을 재사용합니다. 잠실 동문 네 경로, 고척돔 출입, 착석과 일어서기를 비교합니다. C는 원본에서 시점 전환이 허용될 때 사용합니다. `HLL1`은 고척돔 실내 상태, `VWR1`은 관람 시점에 사용합니다. 프로야구장 야간에는 `r.KOOP.PitchLights 0`과 `1`을 같은 자리에서 비교합니다.
+
+직접 보기는 외형과 이동을 살피는 모드입니다. 방문, 시간과 시민 행동은 연동 모드에서 원본 창과 F8로 전환해 확인합니다. 원본만 있는 경우, 선택 부품이 빠진 경우, 혼합 등급, 전체 등급을 같은 시점에서 비교합니다. 재입장, 킬로미터 경계 통과, 먼 거리, 회전 중 그림자와 반짝임도 확인합니다.
+
+## English
+
+**One ID per existing site.** The Bongeunsa courtyard is a separate original place beside two buildings. Keep the existing positions of `bongeunsa-yard`, `bongeunsa` and `palace-bongeunsa`. Use the original place catalogue for anchors and visit radii. Sample terrain and nearby collision footprints from that scene. Courtyard vertices already include their ground elevation.
+
+### Editing a source
+
+1. Edit the original builders for window panes, roof courses, seat layouts, access and activities. Follow the [shared rules](../../docs/CLIENTS.md) and [PC handoff](../../docs/PC-HANDOFF.md). Camera distance and graphics settings must leave collision, scores, outcomes and saves unchanged.
+2. Keep the ID, pivot, dimensions, axes and entrances when adding high-end art. Check [registered artist variants](../../docs/PC-LAYERS.md#pc-landmarks) first. `yard-finish.mjs` leaves an existing `detail` variant intact. Fit additions to authored features such as curved roofs, doors and lanterns. Keep PC files out of the web build.
+3. Include dependencies and neighbouring terrain in the [input index](../../tools/pc/asset-index.mjs). See the [courtyard builder](../../tools/pc/world/landmark-yards.mjs) and [part extraction](../../tools/pc/world/yard-parts.mjs). Keep provenance, licence, credits and estimate flags. Exclude generated packs and private saves from commits.
+4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
+
+### Scene checks
+
+- **Hyochang Park and Bongeunsa** use the fitted ceramic courses, end caps and rafters on `hyochang-park` and `bongeunsa-yard` in cinematic mode on Nanite-capable devices. The handles and studs match the original Hyochang doors. Check the paper shells, hanging slips and stone apertures separately at Bongeunsa. Missing optional meshes must leave the original intact.
+- **Bongeunsa and Gyeongui Line Forest Park** share outdoor activity with the game. Ring the bell between 5 and 8 pm in the game and walk up to the chime. The wish lantern follows the original on and off state. At `forest-park`, watch which mats are occupied, the brook phase and the next terrain refresh. `YRD1` supplies visual inputs only. Keep strikes and rewards in the original game.
+- **Venues** use `KST1` and `KST2` for original seating layouts applied to shared chairs. Try all four east gate paths at Jamsil, enter and leave Gocheok Dome, sit down and stand up. C switches cameras when the source session permits it. `HLL1` carries the dome interior state and `VWR1` carries the spectator view. Compare `r.KOOP.PitchLights 0` and `1` from the same baseball seat at night.
+
+Direct mode inspects geometry and movement. Use paired mode and switch with F8 for live visits, time and citizen activity. Compare base only, missing companions, mixed tiers and full detail from the same viewpoint. Return to a site, cross a kilometre boundary and orbit the camera. Check the distance transition, shadows and shimmer.
+
+## Commands
+
+설치와 원본 준비를 마친 뒤 저장소 루트에서 필요한 명령을 고릅니다. 기존 추적 파일이 있을 때 변경 범위부터 확인합니다.
+
+Choose the relevant commands from the repository root after setup. If a previous trace is available, inspect the changes before replacing it.
+
+```sh
+npm run pc:impact
+npm run pc:sync -- --target unreal
+npm run pc:sync -- --target unreal --check
+npm run pc:art:check -- --visit --id bongeunsa-yard --id forest-park --id hyochang-park
+node apps/unreal/BuildTools/yards.mjs
+npm run test:unreal
+```
+
+설치한 언리얼 에디터와 플랫폼 컴파일러가 필요합니다. 한 번에 한 세션만 실행합니다.
+
+The following commands need Unreal Editor and the platform compiler. Run one session at a time.
+
+```sh
+npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic --base
+npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic
+npm run pc:dev -- --paired --graphics cinematic
+```
+
+Linux에서 수행하는 변환과 소프트웨어 셰이더 검사는 실제 기기 측정과 구분합니다. 검수 기록에는 엔진 버전, GPU, 해상도, 설정, 최초 진입 및 재방문 시간과 프레임 시간 분포를 적습니다.
+
+Report Linux conversion and software shader checks separately from device measurements. Record the engine version, GPU, resolution, settings, first and repeat visit times and a frame time distribution.

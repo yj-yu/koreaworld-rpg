@@ -17,6 +17,7 @@
 #include "KoopHallLayer.h"
 #include "KoopGiwa.h"
 #include "KoopEaveLayer.h"
+#include "KoopLanternLayer.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -1351,7 +1352,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         {
             for (const auto& Part : Parts)
             {
-                auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject());
+                auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),Outdoor && Variant->HasField(TEXT("yardFinish")));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -1390,6 +1391,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     Batch->SetCullDistances(0,17500);
                 }
                 if (SurfaceName==TEXT("Floodlights")) Batch->SetCastShadow(false);
+                if (KoopSurfaces::PaperKind(*Part))
+                {
+                    Batch->SetCastShadow(false);
+                    if (KoopLanterns::Plan(Mesh)) Batch->ComponentTags.Add(TEXT("PaperStrings"));
+                }
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
                 auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
                 if (const int32 Slot=KoopSurfaces::YardSlot(*Part))
@@ -1626,7 +1632,8 @@ void FKoopLiveView::PrefetchProps()
             }
             else for (const auto& Part : Parts)
             {
-                Include(KoopSurfaces::PartPackage(*Part->AsObject()));
+                Include(KoopSurfaces::PartPackage(*Part->AsObject(),
+                    Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish"))));
                 if (Roofs)
                 {
                     Include(Roofs->Package(*Variant,*Part->AsObject()));
@@ -1658,6 +1665,10 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
         if (B==Stand.Chairs || B->ComponentHasTag(TEXT("YardMotion"))) continue;
         if (Set.bTree) B->SetCastShadow(false);
         B->AddInstances(Set.Transforms,false,false,false);
+        KoopLanterns::Place(Owner,B.Get(),Set.Transforms,true,[&](UInstancedStaticMeshComponent* String)
+        {
+            Prepared.Props.Emplace(String);
+        });
     }
     if (Stand.Chairs.IsValid())
     {

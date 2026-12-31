@@ -5,6 +5,8 @@
 #include "KoopEaveAsset.h"
 #include "KoopEaveMould.h"
 #include "KoopEavePlan.h"
+#include "KoopLanternPlan.h"
+#include "KoopLanternMould.h"
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -229,6 +231,74 @@ bool BakeEaves(const FString& Source,const FKoopGiwa& Clay,const FJsonObject& Va
     Plan->Cap=Cap;
     Plan->Rows.Append(reinterpret_cast<const uint8*>(Rows.data()),int32(Rows.size()*sizeof(KoopEaves::Row)));
     return SaveGenerated(Plan);
+}
+
+// The original glow mesh is baked separately. An incomplete paper bake
+// must never cost a visitor the original lanterns, labels or stonework.
+UStaticMesh* BakePaperShape(const FString& Name,UMaterialInterface* Material,const KoopPaper::Pattern& Form,
+                            const KoopPaper::Layout* Wish=nullptr)
+{
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path))
+        return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name));
+    auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public | RF_Standalone);
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
+    Mesh->bAutoComputeLODScreenSize=false;
+    constexpr float Sizes[]={1.f,.098f,.022f};
+    for (int32 I=0;I<3;++I)
+    {
+        const auto Level=Wish ? KoopPaper::Wish(*Wish,I) : KoopPaper::Mould(Form,I);
+        if (!AddLevel(Mesh,Level,I,false,true,Sizes[I])) return nullptr;
+    }
+    TArray<FText> Errors;
+    Mesh->Build(true,&Errors);
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
+    return Mesh->GetRenderData() && Mesh->GetNumLODs()>=3 && SaveGenerated(Mesh) ? Mesh : nullptr;
+}
+
+bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
+{
+    const int32 Kind=KoopSurfaces::PaperKind(*Part);
+    if (!Kind) return true;
+    const FString SourceName=Part->GetStringField(TEXT("name"));
+    const FString Original=SourceName+KoopSurfaces::MeshRevision(*Part,FString());
+    const FString Name=Original+KoopSurfaces::PaperSuffix();
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path)) return true;
+    TArray<uint8> Bytes;
+    KoopGeometry::View Reader;
+    KoopPaper::Layout Layout;
+    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),SourceName+TEXT(".kwm"))) ||
+        !Reader.Open(Bytes.GetData(),Bytes.Num()) || !Layout.Read(Reader)) return false;
+    // Use the identical material graph and its two original maps.
+    UStaticMesh* Base=LoadObject<UStaticMesh>(nullptr,*(ContentRoot+Original+TEXT(".")+Original));
+    UMaterialInterface* Material=Base ? Base->GetMaterial(0) : nullptr;
+    if (!Material) return false;
+    if (Kind==2) return Layout.Count==1 && BakePaperShape(Name,Material,Layout.Styles[1],&Layout);
+    auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public | RF_Standalone);
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
+    auto* Plan=NewObject<UKoopLanternPlan>(Mesh);
+    for (int32 I=0;I<2;++I)
+    {
+        const auto& Form=Layout.Styles[I];
+        if (Form.Instances.empty()) continue;
+        auto& Row=Plan->Strings.AddDefaulted_GetRef();
+        Row.Shell=BakePaperShape(Name+FString::Printf(TEXT("_C%d"),I),Material,Form);
+        if (!Row.Shell) return false;
+        for (const auto& P:Form.Instances)
+        {
+            const FQuat Spin(FVector::UpVector,FMath::Atan2(P.S,P.C));
+            Row.Local.Emplace(Spin,FVector(P.X,P.Y,P.Z),FVector(P.Scale));
+        }
+    }
+    Mesh->AddAssetUserData(Plan);
+    if (!AddLevel(Mesh,Layout.Rest,0,Part->GetBoolField(TEXT("recalcNormals")),true,0.f)) return false;
+    TArray<FText> Errors;
+    Mesh->Build(true,&Errors);
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
+    return Mesh->GetRenderData() && SaveGenerated(Mesh);
 }
 
 bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
@@ -456,6 +526,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                 }
                 if (!BakeEaves(Source,Giwa,*Variant->AsObject(),*Part->AsObject()))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakePaper(Source,Part->AsObject()))
+                    UE_LOG(LogTemp,Warning,TEXT("Keeping the original paper lanterns on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 ++Count;
             }
     FAssetCompilingManager::Get().FinishAllCompilation();

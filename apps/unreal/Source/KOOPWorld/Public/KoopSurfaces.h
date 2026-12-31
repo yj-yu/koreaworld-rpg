@@ -74,8 +74,25 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     return FString();
 }
 
-FString PartPackage(const FJsonObject& Part);
+// These two named sheets come from the temple builder. Never infer a
+// light from emissive colour on another landmark or on an artist override.
+inline int32 PaperKind(const FJsonObject& Part)
+{
+    FString Node;
+    if (!Part.HasField(TEXT("lampRamp")) || !Part.HasField(TEXT("maps")) ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Node)) return 0;
+    if (Node==TEXT("place-bongeunsa-yard-glow") && !YardSlot(Part)) return 1;
+    return Node==TEXT("yard-bell-lamp") && YardSlot(Part)==3 ? 2 : 0;
+}
+
+inline FString PaperSuffix()
+{
+    constexpr uint64 Stamp=KOOP_PAPER_KEY;
+    return FString::Printf(TEXT("_P%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+}
+
+FString PartPackage(const FJsonObject& Part,bool bPaper=false);
 bool AllowYardFinish(bool bCinematic);
-UStaticMesh* LoadPart(const FJsonObject& Part);
+UStaticMesh* LoadPart(const FJsonObject& Part,bool bPaper=false);
 bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

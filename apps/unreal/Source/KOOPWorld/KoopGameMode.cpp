@@ -5,6 +5,7 @@
 #include "RHI.h"
 #include "KoopGiwa.h"
 #include "KoopEaveLayer.h"
+#include "KoopLanternLayer.h"
 #include "KoopPace.h"
 
 #include "Async/Async.h"
@@ -95,7 +96,7 @@ bool KoopSurfaces::AllowYardFinish(bool bCinematic)
     return bCinematic && UseNanite(GMaxRHIShaderPlatform,true,true);
 }
 
-FString KoopSurfaces::PartPackage(const FJsonObject& Part)
+FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bPaper)
 {
     FString Seats;
     if (Part.TryGetStringField(TEXT("seatPlan"),Seats))
@@ -103,7 +104,13 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part)
         if (Seats.Len()!=64) return FString();
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
-    return AssetRoot + Part.GetStringField(TEXT("name")) + MeshRevision(Part,Seats);
+    const FString Original=AssetRoot+Part.GetStringField(TEXT("name"))+MeshRevision(Part,Seats);
+    if (bPaper && PaperKind(Part))
+    {
+        const FString Fitted=Original+PaperSuffix();
+        if (FPackageName::DoesPackageExist(Fitted)) return Fitted;
+    }
+    return Original;
 }
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
@@ -117,11 +124,13 @@ bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& P
     return true;
 }
 
-UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
+UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part,bool bPaper)
 {
-    const FString Package = PartPackage(Part);
+    const FString Package = PartPackage(Part,bPaper);
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
+    if (bPaper && PaperKind(Part) && Package.EndsWith(PaperSuffix()) &&
+        (!Mesh || (PaperKind(Part)==1 && !KoopLanterns::Ready(Mesh)))) return LoadPart(Part,false);
     // Retain the same fallback for older local inspection bakes in both modes.
     if (!Mesh && !Part.HasField(TEXT("seatPlan")) && !YardProfile(Part) && !YardSlot(Part))
     {
@@ -276,7 +285,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         {
             for (const auto& Part : Parts)
             {
-                UStaticMesh* Mesh = KoopSurfaces::LoadPart(*Part->AsObject());
+                UStaticMesh* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
+                    Poses->Num()==1 && Variant->HasField(TEXT("yardFinish")));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -332,6 +342,11 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                 if (Surface == TEXT("road") && bCinematic)
                     Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
                 if (Slot==6) Batch->SetCastShadow(false);
+                if (KoopSurfaces::PaperKind(*Part))
+                {
+                    Batch->SetCastShadow(false);
+                    if (KoopLanterns::Plan(Meshes[I])) Batch->ComponentTags.Add(TEXT("PaperStrings"));
+                }
                 if (Surface == TEXT("water"))
                 {
                     Batch->SetCastShadow(false);
@@ -359,6 +374,11 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
             Batch->RegisterComponent();
             if (Model) Model->Batches[Level].Emplace(Batch);
             else Batch->AddInstances(*Poses, false, true, false);
+            KoopLanterns::Place(this,Batch,*Poses,Model!=nullptr,[&](UInstancedStaticMeshComponent* String)
+            {
+                Destination.Add(String);
+                if (Model) Model->Paper.Emplace(String);
+            });
             Destination.Add(Batch);
         }
         if (!Model || Level == 0) return true;
@@ -393,6 +413,7 @@ void AKoopController::UpdateLevels(bool bForce)
             const uint8 Tier = KoopDetail::Select(Distance, Previous, bDetail, bUltra, bCinematic);
             if (!bInitial && Tier == Previous) continue;
             const auto Edit = KoopDetail::Reassign(I, Tier, Model.Entries, Model.Owner, Model.Count);
+            for (const auto& Piece:Model.Paper) if (Piece.IsValid()) Piece->SetVisibility(Tier==1);
             if (bInitial) continue;
             for (const auto& Part : Model.Batches[Previous])
                 if (!Part.IsValid() || !Part->RemoveInstance(Edit.Removed))

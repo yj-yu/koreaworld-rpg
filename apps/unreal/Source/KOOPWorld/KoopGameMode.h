@@ -23,6 +23,7 @@ namespace KoopOverlay { enum class Action : unsigned char; }
 struct FKoopModelLevels
 {
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches[3];
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Paper;
     TArray<KoopDetail::Entry> Entries;
     TArray<int32> Owner[3];
     int Count[3] = {};
