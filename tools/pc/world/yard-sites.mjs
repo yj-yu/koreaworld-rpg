@@ -1,10 +1,13 @@
 // The places manager owns the locations and visit ranges. Do not create
 // a second marker at the nearby temple, museum or station.
 import { chunkTerrainOffsets } from '../../../src/streamer.js';
+import { authoredFootprints } from '../../../src/landmarks/palace-grounds.js';
 import { SITES } from '../../../public/places/sites.js';
 import { CHUNK_SIZE,TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 
 const kinds=new Map([
+  ['bongeunsa-yard',['art','yard-tools']],
+  ['forest-park',['plan']],
   ['hyochang-park',['art','yard-tools']]
 ]);
 export const yards=SITES.filter(site=>kinds.has(site.id));
@@ -28,6 +31,22 @@ export function yardRows(origin,scripts) {
       approxPosition:true,approxDims:true,approxFacade:true};
     return {site:{id,lat,lon,yard:true},row};
   });
+}
+
+// The places manager queries the collider after the authored halls have
+// joined it. Keep the real wall tests, including elevated openings. An edit
+// to a nearby monument must also invalidate the affected yard's receipt.
+export function yardWalls({id,x,z,radius},locations) {
+  if (id==='hyochang-park') return []; // reads only roads and elevation
+  const walls=[];
+  for (const {site,row} of locations) if (site.coll) {
+    const owner={...site,x:row.x,z:row.z};
+    for (const wall of authoredFootprints(owner,row.y)) {
+      if (wall.x1<x-radius || wall.x0>x+radius || wall.z1<z-radius || wall.z0>z+radius) continue;
+      walls.push(wall);
+    }
+  }
+  return walls;
 }
 
 // Mirror openGround's 3x3 collider window. The names in a local report

@@ -48,15 +48,28 @@ inline int32 YardProfile(const FJsonObject& Part)
     return Name==TEXT("yard-timber") ? 3 : 0;
 }
 
+// Bounds checked again in the client, independently of the pack verifier.
+// 1..4 are rigid pieces. The other two have a dynamic material only.
+inline int32 YardSlot(const FJsonObject& Part)
+{
+    double Value=0.;
+    if (!Part.TryGetNumberField(TEXT("yardSlot"),Value) || !(Value>=1. && Value<=6.) ||
+        int32(Value)!=Value) return 0;
+    return int32(Value);
+}
+
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
-inline FString MeshRevision(const FString& Kind, bool bBucket, bool bPanes=false, const FString& Seats=FString(),
-                            int32 Yard=0)
+inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    const int32 Yard=YardProfile(Part),Slot=YardSlot(Part);
+    if (Slot==5) return TEXT("_Picnic")+Suffix();
+    if (Slot==6) return TEXT("_Brook")+Suffix();
     if (Yard) return TEXT("_Yard")+FString::FromInt(Yard)+Suffix();
     if (!Seats.IsEmpty()) return TEXT("_Seat_")+Seats.Left(24)+Suffix();
-    if (bPanes) return TEXT("_Pane")+Suffix();
-    if (bBucket) return Suffix();
+    if (Part.HasField(TEXT("paneGrid"))) return TEXT("_Pane")+Suffix();
+    if (Part.HasField(TEXT("lampRamp"))) return Suffix();
+    const FString Kind=Part.GetStringField(TEXT("material"));
     for (const auto* Style : Styles) if (Kind == Style) return Suffix();
     return FString();
 }

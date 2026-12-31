@@ -409,6 +409,63 @@ struct FSiteLight
     }
 };
 
+// Bind only when the owning tile is published. A replacement can spend
+// several ticks in staging while the old tile is still visible.
+struct FYardPart
+{
+    TWeakObjectPtr<UInstancedStaticMeshComponent> Batch;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+    int32 Slot=0;
+
+    void Apply(const KoopYard::Sample& Data) const
+    {
+        auto* Mesh=Batch.Get();
+        if (!Mesh || !Slot) return;
+        if (Slot>4)
+        {
+            if (auto* Mat=Material.Get())
+            {
+                if (Slot==5) Mat->SetScalarParameterValue(TEXT("PicnicMask"),float(Data.Mats));
+                if (Slot==6) Mat->SetScalarParameterValue(TEXT("BrookFlow"),Data.Flow);
+            }
+            return;
+        }
+        if (!Data.Visible(Slot-1))
+        {
+            if (Mesh->GetInstanceCount()) Mesh->ClearInstances();
+            return;
+        }
+        // Both frames use the player's current kilometre origin. Convert
+        // via the batch's live transform even on a tile rebase.
+        const auto& P=Data.Piece[Slot-1];
+        const FTransform Pose(FQuat(P.X,P.Y,P.Z,P.W).GetNormalized(),LivePoint(P.At));
+        FTransform Last;
+        if (!Mesh->GetInstanceCount()) Mesh->AddInstance(Pose,true);
+        else if (Mesh->GetInstanceTransform(0,Last,true) && !Last.Equals(Pose,1.e-5))
+            Mesh->UpdateInstanceTransform(0,Pose,true,true,true);
+    }
+};
+
+struct FYardView
+{
+    FYardPart Active[6];
+    KoopYard::Sample Current;
+    void Attach(const FYardPart& Part)
+    {
+        Active[Part.Slot-1]=Part;
+        Part.Apply(Current);
+    }
+    void Update(const KoopYard::Sample& Next)
+    {
+        if (!Current.Flags && !Next.Flags) return;
+        for (uint32 I=0;I<4;++I)
+            if (Current.Visible(I) || Next.Visible(I)) Active[I].Apply(Next);
+        if (Current.Mats!=Next.Mats) Active[4].Apply(Next);
+        if (Current.Flow!=Next.Flow) Active[5].Apply(Next);
+        Current=Next;
+    }
+};
+
 struct FLoadedRegion
 {
     FGround Ground;
@@ -416,6 +473,7 @@ struct FLoadedRegion
     int32 Level = KoopScenery::Empty;
     TArray<FStreetHead> Streets;
     TArray<FSiteLight> SiteLights;
+    TArray<FYardPart> Outdoor;
     TArray<FKoopSeatLayer> Stands;
     TArray<FKoopEaveLayer> Eaves;
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
@@ -431,6 +489,7 @@ struct FLoadedRegion
         Stands.Reset();
         Eaves.Reset();
         SiteLights.Reset();
+        Outdoor.Reset();
         if (Mesh.IsValid()) Mesh->DestroyComponent();
         for (auto& Batch : Props) if (Batch.IsValid()) Batch->DestroyComponent();
     }
@@ -597,6 +656,7 @@ struct FKoopLiveView
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
     FKoopHallLayer Hall;
+    FYardView Yards;
     TSharedPtr<FKoopGiwa> Roofs;
     KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
@@ -1232,6 +1292,8 @@ struct FKoopLiveView
                 Light.Apply(SitePhase,Night);
                 Light.SurfaceWeather(Wet,RainRate,Snow);
             }
+            for (const auto& Part : Entry.Outdoor) Yards.Attach(Part);
+            Entry.Outdoor.Reset();
             for (auto& Prop : Entry.Props) if (Prop.IsValid()) Prop->SetVisibility(true);
             if (bRemovedEdge || (Entry.Ground.IsValid() && Entry.Ground->Fine)) JoinNeighbours(Key);
             if (bCinematic && Entry.Level==KoopScenery::Streets)
@@ -1259,7 +1321,8 @@ namespace KoopLiveInternal
 FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJsonLink& Group,
                           const FVector& Offset, TArray<FPartMotion>* Moving = nullptr, bool bOnlyArt=false,
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
-                          bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr)
+                          bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr,
+                          TArray<FYardPart>* Outdoor=nullptr)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1329,6 +1392,18 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 if (SurfaceName==TEXT("Floodlights")) Batch->SetCastShadow(false);
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
                 auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
+                if (const int32 Slot=KoopSurfaces::YardSlot(*Part))
+                {
+                    if (Slot<=4) Batch->ComponentTags.Add(TEXT("YardMotion"));
+                    if (Slot==6) Batch->SetCastShadow(false);
+                    if (Outdoor)
+                    {
+                        auto& Link=Outdoor->AddDefaulted_GetRef();
+                        Link.Slot=Slot;
+                        Link.Batch=Batch;
+                        Link.Material=Mat;
+                    }
+                }
                 if (Moving && Part->HasField(TEXT("wheel")))
                 {
                     const auto Wheel = Part->GetObjectField(TEXT("wheel"));
@@ -1573,13 +1648,14 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     FKoopEaveLayer Trim;
     const bool bSingle=Set.Transforms.Num()==1;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
-                             &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr);
+                             &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr,
+                             bSingle ? &Prepared.Outdoor : nullptr);
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
     for (auto& B : Batches) if (B.IsValid())
     {
-        if (B==Stand.Chairs) continue;
+        if (B==Stand.Chairs || B->ComponentHasTag(TEXT("YardMotion"))) continue;
         if (Set.bTree) B->SetCastShadow(false);
         B->AddInstances(Set.Transforms,false,false,false);
     }
@@ -2109,6 +2185,7 @@ void AKoopController::TickLocalGame()
                 L.Pavement.Apply(L.Materials.FindRef(int32(KoopLive::Surface::Road)).Get(),
                                   Outside && Layers.HasGround ? &Layers.Ground : nullptr);
             L.Shower.Set(Layers,Daylight);
+            L.Yards.Update(Outside ? Layers.Yard : KoopYard::Sample{});
             L.Animate(this,Layers);
         }
     }
@@ -2119,6 +2196,7 @@ void AKoopController::TickLocalGame()
     {
         L.Activities.Clear();
         L.Pavement.Hide();
+        L.Yards.Update(KoopYard::Sample{});
     }
     L.PumpLayers(this);
     L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);

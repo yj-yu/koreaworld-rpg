@@ -24,6 +24,7 @@ import { installRooms, readRoom } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
 import { installScenes } from './scene-source.mjs';
+import { installYards } from './yard-live.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
@@ -168,7 +169,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   const changeView=paired && companion(page,folder,session);
   const layers=frameWriter(folder,session,undefined,['full','ultra'].includes(art?.name));
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
-  let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
+  let scenes,requestedScenes=false,requestedStreet=false,requestedYards=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
   const outfits=art && dresser(folder,session,art.name);
   let residents,tried=false;
@@ -218,6 +219,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (installed && layers.scene && !requestedScenes) {
       requestedScenes=true;
       if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
+    }
+    if (installed && layers.yards && !requestedYards) {
+      requestedYards=true;
+      await page.evaluate(installYards);
     }
     let frame = await page.evaluate(worldFrame);
     if (changeView) await changeView(frame);

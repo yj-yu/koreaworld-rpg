@@ -88,7 +88,29 @@ static void Hall()
     const auto Enter=Read("hall.kwf"),Walk=Read("walk.kwf");
     assert(!Open(Read("duplicate.kwf")));
     const auto Chair=Read("seated.kwf"),Eye=Read("view.kwf");
+    const auto Garden=Read("outside.kwf");
+    assert(Open(Garden) && Frame.Viewer && Frame.Yard.Park() && Frame.Yard.Flow==.375f);
+    assert(Frame.Yard.Mats==0x8121u && Frame.Yard.Visible(0) && Frame.Yard.Visible(1) &&
+           !Frame.Yard.Visible(2) && Frame.Yard.Visible(3));
+    const auto Bell=Frame.Yard.Piece[3];
+    assert(Bell.At.X==1100 && Bell.At.Y==500 && Bell.At.Z==700 && Bell.Z==-.6f && Bell.W==.8f);
+    for (int I=0;I<96;++I) assert(!Frame.Open(Garden.data(),Garden.size()-96+I));
+    const auto Corrupt=[&](unsigned Offset, unsigned Value)
+    {
+        auto Bad=Garden;
+        std::memcpy(Bad.data()+Bad.size()-96+Offset,&Value,4);
+        assert(!Open(Bad) && !Frame.Yard.Flags);
+    };
+    Corrupt(0,32);
+    Corrupt(0,1); // trailing poses
+    Corrupt(4,65536);
+    Corrupt(8,0x7fc00000u);
+    Corrupt(12,0x7f800000u);
+    Corrupt(92,0);
+    assert(!Open(Read("inside.kwf")) && !Frame.Yard.Flags);
+    assert(Open(Garden) && Frame.Yard.Flags);
     assert(Open(Chair) && Frame.Viewer==(KoopLayers::CycleCamera | KoopScene::Seated));
+    assert(!Frame.Yard.Flags);
     assert(Open(Eye) && (Frame.Viewer&KoopScene::Hidden) && !Frame.Tour.Id && !Frame.Secondary.Items);
     assert(!Open(Read("conflict.kwf")) && !Frame.Viewer);
     for (unsigned I=0;I<32;I++)

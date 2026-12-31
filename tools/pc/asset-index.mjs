@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { runtimeFiles } from './runtime-index.mjs';
 import { resolveSites } from './world/landmark-rows.mjs';
 import { parkFiles } from './world/park-sites.mjs';
-import { yardFiles,yards,yardRows,yardTiles } from './world/yard-sites.mjs';
+import { yardFiles,yards,yardRows,yardTiles,yardWalls } from './world/yard-sites.mjs';
 import { gateFiles,domeInputs,domeSource } from './world/hall-inputs.mjs';
 import { heroImages,headerEnd } from './hero-images.mjs';
 
@@ -163,7 +163,7 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
     report.sites=locations.map(({site,row})=>({
       id:row.id,asset:row.asset,tile:row.tile,ground:ground(row),
       ...(site.yard ? {apron:yardTiles(row,manifest),builder:createHash('sha256').update(JSON.stringify(
-        yardFiles(row.id).map(file=>[file,builders.get(file)]))).digest('hex')} :
+        [yardFiles(row.id).map(file=>[file,builders.get(file)]),yardWalls(row,locations)])).digest('hex')} :
         site.park ? {apron:apron(row),builder:createHash('sha256').update(JSON.stringify(
         [stadium,stands.get(parkFiles.get(row.id))])).digest('hex')} :
         !site.glb ? {builder:createHash('sha256').update(JSON.stringify(

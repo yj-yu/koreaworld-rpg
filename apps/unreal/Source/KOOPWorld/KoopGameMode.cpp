@@ -103,9 +103,7 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part)
         if (Seats.Len()!=64) return FString();
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
-    return AssetRoot + Part.GetStringField(TEXT("name")) +
-        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),
-            Part.HasField(TEXT("paneGrid")),Seats,YardProfile(Part));
+    return AssetRoot + Part.GetStringField(TEXT("name")) + MeshRevision(Part,Seats);
 }
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
@@ -125,7 +123,7 @@ UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
     // Retain the same fallback for older local inspection bakes in both modes.
-    if (!Mesh && !Part.HasField(TEXT("seatPlan")) && !YardProfile(Part))
+    if (!Mesh && !Part.HasField(TEXT("seatPlan")) && !YardProfile(Part) && !YardSlot(Part))
     {
         const FString Legacy = AssetRoot + Part.GetStringField(TEXT("name"));
         if (Legacy != Package) Mesh = ReadMesh(Legacy);
@@ -291,6 +289,10 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         }
         for (int32 I = 0; I < Meshes.Num(); ++I)
         {
+            // These shapes have no static world transform. The live
+            // viewer supplies one when the browser shows the object.
+            const int32 Slot=bAuthored ? 0 : KoopSurfaces::YardSlot(*Parts[I]->AsObject());
+            if (Slot>0 && Slot<=4) continue;
             auto* Batch = NewObject<UInstancedStaticMeshComponent>(this);
             Batch->SetMobility(EComponentMobility::Movable);
             Batch->SetStaticMesh(Meshes[I]);
@@ -329,6 +331,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                 }
                 if (Surface == TEXT("road") && bCinematic)
                     Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
+                if (Slot==6) Batch->SetCastShadow(false);
                 if (Surface == TEXT("water"))
                 {
                     Batch->SetCastShadow(false);

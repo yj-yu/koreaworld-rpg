@@ -20,7 +20,7 @@ SHARED = {
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
           "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish",
-          "Yard deposits", "Yard pigment", "Yard finish"}
+          "Yard deposits", "Yard pigment", "Yard finish", "Brook current"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
@@ -32,6 +32,9 @@ EXTRA = {
     "Yard deposits": {"SurfaceNormal": "float3"},
     "Yard pigment": {"Coat": "float3", "Metal": "float"},
     "Yard finish": {"Coat": "float3", "Grain": "float", "SurfaceNormal": "float3", "Finish": "float"},
+    "Picnic occupancy": {"Seats": "float", "Ink": "float"},
+    "Brook current": {"Phase": "float"},
+    "Brook ripples": {"Current": "float4"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
@@ -59,7 +62,7 @@ EXTRA = {
 }
 SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness",
           "Portrait polish", "Portrait reflection", "Portrait jewellery", "Station roughness", "Station metal",
-          "Passenger contact", "Seat hardware"}
+          "Passenger contact", "Seat hardware", "Picnic occupancy"}
 
 
 def expressions(header=HEADER):

@@ -218,6 +218,7 @@ export function worldFrame(g = globalThis.__game) {
     actors,gait,faces,...(gestures && {gestures}),...(street && {candidates}),...(atmosphere && {atmosphere}),
     ...(secondary && {secondary}),
     ...(viewerFlags && {viewerFlags}),
+    ...(!inside && !secondary && globalThis.__koopYards && {yards:globalThis.__koopYards(g,point)}),
     ...(sceneSample?.labels && {boards:sceneSample}),
     ...(!inside && !secondary && globalThis.__koopStreet && {fixtures:globalThis.__koopStreet(ox,oz)}),
     ...(!inside && !secondary && globalThis.__koopActivities && {activity:globalThis.__koopActivities(pos.x,pos.y,pos.z,ox,oz)}),

@@ -11,7 +11,7 @@ import { plan } from '../../../tools/pc/world/landmark-stands.mjs';
 import { worldFrame } from '../../../tools/pc/world/frame.mjs';
 import { installScenes } from '../../../tools/pc/world/scene-source.mjs';
 import { encodeFrame } from '../../../tools/pc/world/protocol.mjs';
-import { hallBlock,viewerBlock,withLayers } from '../../../tools/pc/world/layers.mjs';
+import { hallBlock,viewerBlock,withLayers,yardBlock } from '../../../tools/pc/world/layers.mjs';
 
 export function verifyDome(index) {
   const previous=globalThis.document;
@@ -140,6 +140,18 @@ function checkEntry(hall) {
   assert.match(deck.player.model,/_24$/);
   assert.equal(deck.secondary,undefined);
   const chair=viewerBlock(deck);
+  // A bench can be outside. A cooked indoor hall cannot retain an
+  // outdoor pose, even if its door is in the same streaming cell.
+  const pose={centre:[5,7,-11],q:[0,.6,0,.8]};
+  const yard=yardBlock({...deck,yards:{mats:0x8121,flow:.375,poses:[pose,pose,null,pose]}});
+  assert.equal(yard.length,96);
+  assert.equal(yardBlock(deck),undefined);
+  assert.equal(yardBlock({...deck,yards:{mats:0,flow:0}}).length,12);
+  assert.equal(yardBlock({...deck,player:{inside:true},yards:{poses:[pose]}}),undefined);
+  assert.throws(()=>yardBlock({...deck,yards:{poses:[{...pose,q:[0,0,0,0]}]}}));
+  assert.throws(()=>yardBlock({...deck,yards:{mats:65536,flow:.125}}));
+  writeFileSync('outside.kwf',withLayers(encodeFrame(deck,126,5),{VWR1:chair,YRD1:yard}));
+  writeFileSync('inside.kwf',withLayers(base,{YRD1:yard,HLL1:payload}));
   writeFileSync('seated.kwf',withLayers(encodeFrame(deck,126,3),{VWR1:chair}));
   writeFileSync('conflict.kwf',withLayers(base,{HLL1:payload,VWR1:chair}));
   st.airView.next();

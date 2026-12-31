@@ -1247,6 +1247,21 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(Glow, TEXT("LensB"), Param(TEXT("LensB"), 0, 1060));
         Data->EmissiveColor.Connect(0, Glow);
     }
+    if (Style==TEXT("picnic") && Opacity)
+    {
+        // The game moves an empty mat out of sight. Its original vertex
+        // range shares a single number across each triangle. Preserve the
+        // painted alpha cutout and leave every untagged surface untouched.
+        auto* Visible=Custom(TEXT("Picnic occupancy"),TEXT(
+            "uint id=(uint)clamp(round(RoadTag.x),0.f,16.f);\n"
+            "uint occupied=(uint)clamp(round(Seats),0.f,65535.f);\n"
+            "uint bit=1u<<(max(id,1u)-1u);\n"
+            "return id==0u || (occupied&bit)!=0u ? Ink : 0.f;"),-1450);
+        Visible->OutputType=CMOT_Float1;
+        Input(Visible,TEXT("Seats"),Param(TEXT("PicnicMask"),0,-1750));
+        Input(Visible,TEXT("Ink"),Base,4);
+        Opacity->A.Connect(0,Visible);
+    }
     if (!Layers.IsEmpty() && Glow)
     {
         auto Sample = [&](const FLayer& Layer, int32 Y)
@@ -1547,6 +1562,29 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         {
             auto* E = Custom(TEXT("Albedo"), TEXT("return Tint * ColourMap;"), -880);
             auto* Colour = Sample(*Layer, -950);
+            if (Style==TEXT("brook"))
+            {
+                // Use the actual phase, including pauses. V runs in the
+                // opposite direction in the textured KWM. Integer periods
+                // keep the reflected current continuous at the wrap.
+                auto* Flow=Custom(TEXT("Brook current"),TEXT(
+                    "float2 st=Ribbon-float2(0.f,Phase);\n"
+                    "float2 wave=6.2831853f*float2(4.f*st.x+7.f*st.y,2.f*st.x-5.f*st.y);\n"
+                    "float span=max(length(ddx(st)),length(ddy(st)));\n"
+                    "float2 slope=(1.f-smoothstep(.012f,.069f,span))*float2(.056f,.087f)*sin(wave);\n"
+                    "return float4(st,slope);"),-1280);
+                Flow->OutputType=CMOT_Float4;
+                Input(Flow,TEXT("Phase"),Param(TEXT("BrookFlow"),0,-1520));
+                auto* FlowUV=Node<UMaterialExpressionComponentMask>(M,-160,-1150);
+                FlowUV->Input.Connect(0,Flow);
+                FlowUV->R=FlowUV->G=true;
+                FlowUV->B=FlowUV->A=false;
+                Colour->Coordinates.Connect(0,FlowUV);
+                auto* Ripples=Custom(TEXT("Brook ripples"),TEXT(
+                    "return normalize(float3(Current.zw,1.f));"),10);
+                Input(Ripples,TEXT("Current"),Flow);
+                Data->Normal.Connect(0,Ripples);
+            }
             Input(E, TEXT("ColourMap"), Colour);
             if (Opacity) Opacity->B.Connect(4,Colour);
             Data->BaseColor.Connect(0, E);

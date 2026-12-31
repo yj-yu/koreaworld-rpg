@@ -110,7 +110,9 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
-    const FString Style=KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
+    const int32 Slot=KoopSurfaces::YardSlot(*Part);
+    const FString Style=Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
+        KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")));
     return SaveGenerated(Material) ? Material : nullptr;
@@ -281,7 +283,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
          Kind!=TEXT("prop") || !Part->GetBoolField(TEXT("twoSided")) ||
          Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")) || bPanes)) return false;
     const int32 Yard=KoopSurfaces::YardProfile(*Part);
-    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes,Seats,Yard);
+    const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))

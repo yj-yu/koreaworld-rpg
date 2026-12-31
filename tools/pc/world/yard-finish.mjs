@@ -8,8 +8,12 @@ import { readModel } from '../gltf.mjs';
 import { finish } from './yard-surface.mjs';
 import { clay } from './yard-clay.mjs';
 import * as hyo from '../../../public/places/hyochang-park-art.js';
+import * as temple from '../../../public/places/bongeunsa-yard-art.js';
 
-const art=new Map([['hyochang-park',{...hyo,name:'place-hyochang-park'}]]);
+const art=new Map([
+  ['hyochang-park',{...hyo,name:'place-hyochang-park'}],
+  ['bongeunsa-yard',{...temple,name:'place-bongeunsa-yard-levels'}]
+]);
 
 // Recover complete four-corner patches by their original painted cells.
 // Small partial UVs and unrelated surfaces must not acquire fittings.

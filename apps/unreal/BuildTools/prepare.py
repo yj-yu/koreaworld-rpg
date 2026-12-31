@@ -449,6 +449,13 @@ def check_dome_signs(payload, nv):
                "Invalid dome signage atlas")
 
 
+OUTDOOR_PARTS = {
+    "models/procedural/bongeunsa-yard": [(1, "yard-bell-log"), (2, "yard-bell-ladle"),
+                                         (3, "yard-bell-lamp"), (4, "yard-bell-chime")],
+    "models/procedural/forest-park": [(5, "place-forest-park-levels"), (6, "place-forest-park-water")],
+}
+
+
 def check_pack(directory):
     data = json.loads((directory / "World.json").read_bytes())
     skips = (directory / "Skips.kws").read_bytes()
@@ -528,16 +535,26 @@ def check_pack(directory):
             hall = name == "halls/gocheok-dome"
             additions = 2 if seats and not (hall or park) else 1
             yard = variant.get("yardFinish")
+            live = [p for p in variant["parts"] if "yardSlot" in p]
+            if live or (name in OUTDOOR_PARTS and (variant is base or yard)):
+                ensure((variant is base or yard) and group["category"] == "prop"
+                       and all(type(p["yardSlot"]) is int and p["material"] == "prop" for p in live)
+                       and [(p["yardSlot"], p.get("sourceNode")) for p in live] == OUTDOOR_PARTS.get(name),
+                       "Incomplete outdoor bindings")
             if "yardFinish" in variant:
-                expected_parts = ["yard-ceramics", "yard-forged", "yard-timber"]
+                temple = name == "models/procedural/bongeunsa-yard"
+                expected_parts = ["yard-ceramics", "yard-timber"] if temple else [
+                    "yard-ceramics", "yard-forged", "yard-timber"]
                 additions = len(expected_parts)
                 extra = variant["parts"][-additions:]
                 ensure(isinstance(yard, dict) and "baseHash" in variant and not seats and not park
-                       and group["category"] == "prop" and name == "models/procedural/hyochang-park"
+                       and group["category"] == "prop" and (temple or name == "models/procedural/hyochang-park")
                        and [p.get("sourceNode") for p in extra] == expected_parts
                        and all(p.get("nanite") is True and not p.get("maps") for p in extra)
                        and all(type(yard.get(k)) is int and yard[k] > 0
-                               for k in ("courses", "caps", "rafters", "handles", "studs", "ends", "triangles"))
+                               for k in ("courses", "caps", "rafters", "triangles"))
+                       and all(type(yard.get(k)) is int and (yard[k] == 0 if temple else yard[k] > 0)
+                               for k in ("handles", "studs", "ends"))
                        and sum(p["indices"] for p in extra) == 3 * yard["triangles"],
                        "Incomplete outdoor detail")
             if park and "baseHash" in variant:

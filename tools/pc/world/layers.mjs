@@ -16,7 +16,7 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
-  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152,hall:4194304,viewer:8388608});
+  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152,hall:4194304,viewer:8388608,yards:16777216});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -214,10 +214,37 @@ export function viewerBlock({player,viewerFlags}) {
   return bytes;
 }
 
+export function yardBlock({player,yards}) {
+  if (!yards || player.inside) return;
+  const {mats,flow,poses=[]}=yards;
+  if (!Array.isArray(poses) || poses.length>4) throw Error('Check temple pose count');
+  const park=mats!==undefined;
+  if (park && (!Number.isInteger(mats) || mats<0 || mats>65535 || !Number.isFinite(flow) || flow<0 || flow>1))
+    throw Error('Check park visibility or brook phase');
+  let flags=park?1:0,bytes=park?12:4;
+  for (const [i,p] of poses.entries()) if (p) {flags|=2<<i;bytes+=28;}
+  if (!flags) return;
+  const data=Buffer.alloc(bytes);
+  data.writeUInt32LE(flags);
+  let at=4;
+  if (park) {
+    at=data.writeUInt32LE(mats,at);
+    at=data.writeFloatLE(flow,at);
+  }
+  for (const p of poses) if (p) {
+    const {centre,q}=p;
+    if (centre.length!==3 || !centre.every(v=>Number.isFinite(v) && Math.abs(v)<4000) ||
+        q.length!==4 || !(Math.abs(1-Math.hypot(...q))<.001)) throw Error('Check temple pose');
+    for (const v of [...toUE(...centre),...unrealTurn(q)]) at=data.writeFloatLE(v,at);
+  }
+  return data;
+}
+
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  if (list.length>(blocks.VWR1?.length===4?12:11) || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
+  const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length);
+  if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
   head.writeUInt32LE(base.length,4);
@@ -246,7 +273,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0,bank,rigs;
   async function prepare(shared) {
-    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.transport|capabilities.paint|
+    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.yards|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
       const data=shared??await crowdTables(session,social);
@@ -344,6 +371,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
+    if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
@@ -359,6 +387,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get street(){return !!(advertised&capabilities.street);},
     get scene(){return !!(advertised&capabilities.scene);},
     get hall(){return !!(advertised&capabilities.hall);},
+    get yards(){return !!(advertised&capabilities.yards);},
     get activities(){return !!(advertised&capabilities.activities);},
     get paint(){return !!(advertised&capabilities.paint);}};
 }

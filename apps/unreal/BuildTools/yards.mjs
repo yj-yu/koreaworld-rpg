@@ -5,6 +5,30 @@ import { createHash } from 'node:crypto';
 import { encodeMesh } from '../../../tools/pc/ue-mesh.mjs';
 import { yardModel } from '../../../tools/pc/world/landmark-yards.mjs';
 import { addYardFinish,yardRecipe } from '../../../tools/pc/world/yard-finish.mjs';
+import { installYards } from '../../../tools/pc/world/yard-live.mjs';
+
+// The park rebuilds its paths asynchronously when terrain settles.
+// It must be safe to sample before, during and after that replacement.
+{
+  installYards();
+  const live=new Map(), park={};
+  const sample=()=>globalThis.__koopYards({places:{live}});
+  assert.equal(sample(),undefined);
+  live.set('forest-park',{part:park});
+  park.B={still:{visible:true},mats:[{i:0,on:true},{i:7,on:false},{i:15}]};
+  assert.equal(sample(),undefined);
+  const offset={y:.375};
+  park.mat={water:{map:{offset}}};
+  assert.deepEqual(sample(),{mats:0x8001,flow:.375,poses:undefined});
+  park.B.mats[1].on=true;
+  assert.equal(sample().mats,0x8081);
+  park.B.still.visible=false;
+  assert.equal(sample(),undefined);
+  park.B.still.visible=true;
+  offset.y=NaN;
+  assert.equal(sample(),undefined);
+  delete globalThis.__koopYards;
+}
 
 function verify(position,normal,indices) {
   // Count the faces, including the steep returns under each course.
@@ -23,7 +47,7 @@ function verify(position,normal,indices) {
   return count;
 }
 
-for (const id of ['hyochang-park']) {
+for (const id of ['hyochang-park','bongeunsa-yard']) {
   const {glb,entry}=await yardModel(id,false);
   const base={tier:'base',sourceHash:entry.sha256,parts:[{name:'source'}],...entry};
   const recipe=yardRecipe(id,base);
@@ -56,7 +80,9 @@ for (const id of ['hyochang-park']) {
   assert.equal(detail.baseHash,base.sourceHash);
   assert.notEqual(recipe.sha256,yardRecipe(id,{...base,sourceHash:'1'.repeat(64)}).sha256);
   assert.deepEqual(detail.parts.slice(0,base.parts.length),base.parts);
-  assert.deepEqual(extra.map(p=>p.sourceNode),['yard-ceramics','yard-forged','yard-timber']);
+  const temple=id==='bongeunsa-yard';
+  assert.deepEqual(extra.map(p=>p.sourceNode),temple ? ['yard-ceramics','yard-timber'] :
+    ['yard-ceramics','yard-forged','yard-timber']);
   const count=detail.yardFinish;
   assert.equal(extra.reduce((n,p)=>n+p.indices,0),count.triangles*3);
   assert.ok(count.caps>0 && count.courses>count.caps && count.rafters>0);
@@ -64,7 +90,8 @@ for (const id of ['hyochang-park']) {
   assert.equal(count.hips,4*count.crowns);
   assert.equal(count.rakes,count.hips);
   assert.ok(count.covers>count.crowns*50);
-  assert.ok(count.handles>0 && count.handles*28===count.studs && count.ends%14===0);
+  if (temple) assert.equal(count.handles+count.studs+count.ends,0);
+  else assert.ok(count.handles>0 && count.handles*28===count.studs && count.ends%14===0);
   assert.equal(await addYardFinish(id,glb,[base],fail,{get:()=>detail}),detail.parts);
   console.log('[PASS] Original place, overlay, winding and tier precedence',id,count);
 }

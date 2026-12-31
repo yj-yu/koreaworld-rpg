@@ -113,6 +113,19 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         const panes = category==='prop' && tier==='base' && surface.maps ?
           paneCoordinates(id,node,prim,coords) : undefined;
         if (panes) surface.paneGrid=panes.paneGrid;
+        // Only the original places builder may bind the outdoor feed.
+        // The park's spare channel selects a picnic group per triangle.
+        const slot=tier==='base' && yards.has(id) && mat?.getExtras().yardSlot;
+        if (slot) {
+          if (panes || !Number.isInteger(slot) || slot<1 || slot>6) throw Error('Invalid outdoor part '+id);
+          surface.yardSlot=slot;
+          if (slot===5 && coords) {
+            const mask=prim.getAttribute('TEXCOORD_1');
+            if (coords.channels.length!==1 || mask?.getCount()!==prim.getAttribute('POSITION').getCount())
+              throw Error('No spare picnic channel');
+            coords.channels.push(mask);
+          }
+        }
         const bytes = encodeMesh(node,prim,!!surface.maps,panes??coords,!!surface.alpha);
         const material = category === 'map' ? mat?.getName() : 'prop';
         if (!['prop','terrain','road','wall','shop','glass','det','water'].includes(material)) throw Error('unknown surface');
