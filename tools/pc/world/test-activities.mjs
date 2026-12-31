@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import * as T from 'three';
+import { createVerge } from '../../../public/app-ext/north-cart-verge.js';
+import { edges } from '../../../public/app-ext/north-field-edges.js';
 import { restoreFigure } from '../../../public/app-ext/north-world.js';
 import { travellers } from '../../../public/app-ext/north-forecourt.js';
 import { angler } from '../../../public/app-ext/north-anglers.js';
@@ -223,12 +225,92 @@ async function exercise(level) {
   assert.equal(worldFrame(g).activity,undefined);
   return {counts,packets};
 }
+function roadside() {
+  const dir=join(root,'verges'),scene=new T.Scene(),g=globalThis.__game=game(scene);
+  mkdirSync(dir);
+  const save=(name,data)=>writeFileSync(join(dir,name),data);
+  const bank=createVerge(T,scene),field=edges(T,scene),boxes=new Set();
+  const p=[],pairs=[];
+  for (let i=0;i<336;i++) {
+    const z=pos.z-14+i/12;
+    p.push(pos.x+2,pos.y,z,pos.x+5.2,pos.y+.192,z);
+    const slope=(12<<16)|(5<<24);
+    pairs.push(2*i|1<<21,slope,2*i|1<<20,slope);
+  }
+  const road={pos:Float32Array.from(p),verge:Uint32Array.from(pairs)};
+  const collider={kindAt:()=>0,roadReady:()=>true,hits:()=>false,
+    addExtra:items=>items.forEach(x=>boxes.add(x)),removeExtra:items=>items.forEach(x=>boxes.delete(x))};
+  const ways=[[-10,10].map(d=>({c:2,w:6,pts:[[pos.x+d,pos.z-65],[pos.x+d,pos.z+65]]}))];
+  function season(k) {
+    bank.paint(pos.x,pos.z,[road],()=>({k}));
+    field.visit({...pos,game:{heightAt:(x,z)=>pos.y+(z-pos.z)*.02,coverAt:()=>11},
+      ways,collider,blocked:()=>false,bloom:k!=='bare'});
+  }
+  season('summer');
+  assert.deepEqual(scene.children.map(o=>o.count),[336,96,12,48]);
+  assert.equal(boxes.size,12);
+  assert.ok(installActivities('mini'));
+  assert.equal(worldFrame(g).activity,undefined);
+  assert.ok(installActivities('full'));
+  const full=worldFrame(g).activity;
+  assert.ok(installActivities('ultra'));
+  const stage=activityFiles(dir),expected=[];
+  for (const [i,k] of ['summer','autumn','bare'].entries()) {
+    if (i) season(k);
+    const frame=worldFrame(g),a=frame.activity;
+    if (!i) assert.deepEqual(a,full);
+    assert.equal(a.models.length,i?0:4);
+    const block=stage(a);
+    assert.equal(block.length,i===2?26688:29584);
+    save(tags[i]+'.kwf',withLayers(encodeFrame(frame,902,i+1),{ACT1:block}));
+    if (!i) writeActivityOrders(frame,block,save);
+    const points=[];
+    for (const mesh of scene.children) if (mesh.visible)
+      for (let j=0;j<mesh.count;j++) draw(mesh,j,points);
+    expected.push(Float64Array.from(points));
+    // Replay summer and autumn before the winter holds retire the flower mesh.
+    if (i===2) execFileSync(bin,[dir,...tags],{stdio:'inherit'});
+    for (let s=0;s<60;s++) {
+      const repeat=worldFrame(g).activity;
+      assert.deepEqual(repeat,{sameVerge:a.verge});
+      assert.strictEqual(stage(repeat),block);
+    }
+  }
+  tags.forEach((tag,i)=>compare(join(dir,tag+'.draw'),expected[i]));
+  assert.equal(existsSync(join(dir,'Activity_4.kam')),false,'retire flowers while the winter verge is held');
+  g.st.pos={...pos,z:pos.z+7};
+  const moved=worldFrame(g).activity;
+  assert.ok(moved.poses && !moved.models.length,'a nearby origin change invalidates the cache');
+  assert.ok(Math.abs(stage(moved).readFloatLE(60)+6.12+14)<.03);
+  g.st.pos={...pos,x:pos.x+180};
+  assert.equal(stage(worldFrame(g).activity),undefined);
+  assert.equal(stage({sameVerge:moved.verge}),undefined);
+  g.st.pos=pos;
+  const [grass,gravel,stone]=scene.children;
+  grass.instanceMatrix.array[5]=-1;
+  grass.instanceMatrix.needsUpdate=true;
+  gravel.instanceColor.array[0]=Infinity;
+  gravel.instanceColor.needsUpdate=true;
+  stone.visible=false;
+  assert.equal(worldFrame(g).activity,undefined);
+  season('summer');
+  assert.equal(stage(worldFrame(g).activity).length,29584);
+  g.home={active:true};
+  assert.equal(stage(worldFrame(g).activity),undefined);
+  g.home.active=false;
+  assert.equal(worldFrame(g).activity.models.length,4);
+  bank.dispose();field.dispose();
+  assert.equal(boxes.size,0);
+  assert.equal(stage(worldFrame(g).activity),undefined);
+  console.log('[PASS] 492 roadside instances, three seasons, 180 held samples, cell change and cleanup');
+}
 try {
   const path=fileURLToPath(new URL('../../../apps/unreal/BuildTools/activities.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize') ?
     ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
   compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',...flags,path,'-o',bin],{stdio:'inherit'});
   await exercise('mini');
+  roadside();
   const full=await exercise('full'),ultra=await exercise('ultra');
   assert.deepEqual(full.packets,ultra.packets,'tier must not change motion');
   assert.ok(ultra.counts[0]>full.counts[0]);

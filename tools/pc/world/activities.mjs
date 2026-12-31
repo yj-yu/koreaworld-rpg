@@ -27,8 +27,23 @@ export function geometry(data) {
 export function activityFiles(folder,wardrobe,riders) {
   const live=new Map();
   const file=k=>join(folder,'Activity_'+k+'.kam');
-  let latest=0,serial=0;
+  let latest=0,serial=0,parked;
+  function retain(used) {
+    for (const id of used) { const shape=live.get(id);if (shape) shape.seen=serial; }
+    for (const [id,shape] of live) if (serial-shape.seen>2) {
+      try { rmSync(file(id),{force:true}); live.delete(id); }
+      catch (e) { if (!['EBUSY','EPERM','EACCES'].includes(e.code)) throw e; }
+    }
+    serial++;
+  }
   return input=>{
+    // Only the private page can shorten an unchanged, scenery-only sample.
+    // Keep the previous verified ACT1 bytes and its model files together.
+    if (parked && input?.sameVerge===parked.id && Object.keys(input).length===1) {
+      if (live.size>parked.used.size) retain(parked.used);
+      return parked.block;
+    }
+    parked=undefined;
     const block=input?.poses!==undefined?decode(input.poses,160*1024):undefined;
     const models=input?.models??[];
     if (!Array.isArray(models) || models.length>64 || block && !block.length)
@@ -67,13 +82,10 @@ export function activityFiles(folder,wardrobe,riders) {
       live.set(id,description);
     }
     latest=last;
-    for (const id of used) { const shape=live.get(id);if (shape) shape.seen=serial; }
-    for (const [id,shape] of live) if (serial-shape.seen>2) {
-      try { rmSync(file(id),{force:true}); live.delete(id); }
-      catch (e) { if (!['EBUSY','EPERM','EACCES'].includes(e.code)) throw e; }
-    }
-    serial++;
+    retain(used);
     if (groups) return wardrobe.fit(block,groups,input,{total,vertices,indices,records});
+    if (Number.isSafeInteger(input?.verge) && input.verge>0 && records<=4 && total<=492 &&
+        block && block.length===16*records+60*total) parked={id:input.verge,block,used};
     return block;
   };
 }

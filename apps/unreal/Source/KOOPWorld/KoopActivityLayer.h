@@ -35,6 +35,9 @@ struct FView
     FTable Shapes;
     TArray<U32> Layout;
     TArray<uint8> Latest;
+    TArray<uint8> Submitted;
+    uint64 SubmittedRevision=0;
+    bool bRemember=false;
     FIntPoint Origin=FIntPoint::ZeroValue;
     uint64 Revision=0;
     bool bBuilt=false;
@@ -112,6 +115,7 @@ struct FView
         if (!Layout.IsEmpty()) ++Revision;
         Layout.Reset();
         Latest.Reset();
+        Submitted.Reset();
         Shapes.Reset();
         if (Part.IsValid()) Part->DestroyComponent();
         Part.Reset();
@@ -121,12 +125,24 @@ struct FView
     void Submit(const FString& Folder,const Batch& Actors,FIntPoint Cell)
     {
         if (!Actors.Count) { Clear(); return; }
+        // Match the packet actually sent to the worker, never a queued pose.
+        // A failed build and a new world origin always require a retry.
+        if ((Pending.IsValid() || (bBuilt && Part.IsValid())) &&
+            Cell==Origin && SubmittedRevision==Revision && !Submitted.IsEmpty() &&
+            Submitted.Num()==int32(Actors.Length) &&
+            !FMemory::Memcmp(Submitted.GetData(),Actors.Source,Actors.Length))
+        {
+            Latest.Reset();
+            return;
+        }
+        bRemember=Actors.Count<=4 && Actors.Length<=30*1024;
         TArray<U32> Next;
         Next.Reserve(2*Actors.Count);
         for (U32 I=0;I<Actors.Count;++I)
         {
             Next.Add(Actors.Groups[I].Id);
             Next.Add(Actors.Groups[I].Count);
+            if (Actors.Groups[I].Bones || Actors.Groups[I].Targets) bRemember=false;
         }
         if (Layout!=Next || Cell!=Origin)
         {
@@ -144,6 +160,12 @@ struct FView
     void Dispatch(const FString& Folder)
     {
         if (Pending.IsValid() || Latest.IsEmpty()) return;
+        if (bRemember)
+        {
+            Submitted=Latest;
+            SubmittedRevision=Revision;
+        }
+        else Submitted.Reset();
         Pending=Async(EAsyncExecution::ThreadPool,
             [Folder,Packet=MoveTemp(Latest),Known=Shapes,Generation=Revision,Topology=!bBuilt]()
             {
