@@ -150,6 +150,12 @@ Both scenes appear in dry weather from 8 am to 6 pm. The drinks stand closes whe
 
 Opposite the market in Rajin (42.25124, 130.31523), look for the 자전거보관소 sign. Walk between the rows of 24 parked bicycles and look through the circular opening beside the booth. Two open racks near the shoe factory (42.26850, 130.28858) hold another six. The parked bikes are scenery. [Photo references and estimates](NORTH_PHOTOS.md#rajin-bikes)
 
+### 원산과 사리원 연유판매소 / Fuel stops in Wonsan and Sariwon
+
+**원산 연유판매소 (외관 추정)**에서 푸른 처마를 따라 걸으면 가운데가 솟은 철골 지붕 밑으로 주유기가 두 줄로 보인다. 녹색 마름모를 두른 매장 옆으로 약 407 m 북동쪽에 가면 평지붕을 단 다른 판매소가 나온다. **사리원 문명 연유판매소**는 이층 매장과 타일 기둥 사이로 길이 난다. 주유기 양쪽에는 휘발유, 디젤유 글자가 세로로 붙어 있다. [사진과 지도](NORTH_PHOTOS.md#fuel-courts)를 참고한 외관이다. 건물 안으로 들어가거나 기름을 살 수는 없다.
+
+At **Wonsan Fuel Station (estimated exterior)** the open trusses rise over two rows of pumps. Look for the green diamonds on the office. Another stop with a flat canopy stands about 407 m to the northeast. At **Sariwon Munmyong Fuel Station** the lane runs between tiled columns beside a two-storey shop. The shapes and signs are estimates from photographs. Both places are exterior scenes. The meters stay at zero and there is no fuel purchase.
+
 ### 함흥 신흥관 / Sinhung Restaurant, Hamhung
 
 지도에서 **함흥 신흥관**을 고르면 분수 뒤로 흰 박공과 청록색 기와가 겹쳐 보인다. 정원 한쪽에 선 둥근 분수는 중심에서 금속관이 여러 방향으로 뻗어 있다. 큰길에서 돌길을 따라 여덟 계단을 오르면 긴 회랑에 닿는다. 위를 보면 창살과 처마를 받치는 공포가 보인다. 건물 가운데는 하늘이 보이는 안뜰 두 곳이 있다.
@@ -217,6 +223,16 @@ Approach a pale stone bench by a path outside the station to sit. Move to stand 
 역 광장 양쪽에 초록색 택시 두 대와 흰색 택시 한 대가 서 있다. [사진을 참고한 차체](NORTH_PHOTOS.md#평양역--pyongyang-station)는 역에 가까워질 때 받는 건물 파일에 들어 있다. 세 대는 외관 연출용이며 탑승이나 호출 기능은 없다. 중앙 계단으로 이어지는 길은 비워 뒀다.
 
 Two green taxis and a white checker cab flank the station entrance. The detailed station file includes all three cars. They are parked scenery with no hail or ride service. The path to the central steps stays open.
+
+### 평성 버스 주차장 / Pyongsong Coach Yard
+
+**평성 버스 주차장 (위치 추정)**에서 신의주 행선판 아래를 보면 문 옆의 노란 손잡이와 계단이 보인다. 버스 세 대 사이를 걸어 물을 파는 탁자까지 갈 수 있다. 버스와 발판은 외관만 있고 탑승할 수 없다.
+
+오전 7시부터 오후 6시 전까지 네 명이 버스 앞에 서고 두 명이 짐수레를 옮긴다. 수레가 돌 때 안쪽 바퀴와 바깥쪽 바퀴가 각자 굴러가고 짐칸 양쪽의 손잡이를 따라 손이 움직인다. 폭풍이 오면 사람들과 수레가 사라진다. 동작 줄이기를 켜면 정지한 모습을 볼 수 있다. 이 여섯 명은 인구 통계에 포함되지 않는다. 행선판은 과거 사진과 보도를 참고한 소품이다. [사진과 위치 추정](NORTH_PHOTOS.md#pyongsong-coaches)을 참고할 수 있다.
+
+Search for **Pyongsong Coach Yard (approximate location)**. The open door under the Shinuiju sign has a yellow handrail. Walk between the three parked buses to the enamel basin on the far side. These buses are exterior models. Boarding is unavailable.
+
+From 7 am until 6 pm four passengers wait and two people move a handcart. The wheels turn independently around the bends. The group leaves during storms. Reduced motion holds a still pose. The six figures have no population records. The destination signs refer to past reporting. See [photographs and placement](NORTH_PHOTOS.md#pyongsong-coaches).
 
 ### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
 
@@ -1612,6 +1628,16 @@ The [photographs and maps](NORTH_PHOTOS.md#glasshouses) show broad production ha
 From **Sariwon Folk Street Entrance**, look for the griddle under the eaves. The cook glances up at visitors after turning a pancake. Look above the stack of bowls for a red funnel on the blue rack. Walk past the tray of rice cakes to see two players take turns moving their chariots on a stone janggi table. The griddle and the empty seats stay out overnight.
 
 [사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sariwon-food)
+
+### 안변과 철산 논길 / Paddy paths in Anbyon and Cholsan
+
+**안변 상음리 부근 논길**에서 농로를 건너면 곧게 뻗은 논둑이 나온다. **철산 수부리 부근 논길**은 두 논 사이의 굽은 길로 이어진다. 봄에는 물결 위로 어린 모가 비치고 여름이면 잎이 자란다. 가을에는 물 빠진 논에 누렇게 익은 이삭이 고개를 숙인다. 수확이 끝나고 나면 짧은 그루터기가 남는다.
+
+봄과 가을에는 오전 7시부터 오후 6시 사이에 일하는 두 사람을 볼 수 있다. 비나 눈이 오면 쉬고, 동작 줄이기를 켜면 제자리에 멈춘다. 지도에 기록된 논 안에 [사진과 위성영상](NORTH_PHOTOS.md#rice-paths)을 참고해 만든 장면이다. 논둑과 일하는 사람들, 작업 시기는 추정이다.
+
+Cross the track at **Paddy Path near Sangum-ri, Anbyon** for a straight bank. At **Paddy Path near Subu-ri, Cholsan** follow the bend between the two paddies. Young shoots and water give way to green leaves, then bowed heads of ripe rice and finally stubble.
+
+Look for two people planting or lifting sheaves from 07:00 to 18:00 in spring and autumn. They leave in rain and snow. Reduced motion holds them still. The plots come from the map. The banks, workers and hours are estimates based on [photographs and satellite views](NORTH_PHOTOS.md#rice-paths).
 
 ### 재령 삼지강농장 논판양어 / Rice and fish at Samjigang Farm, Jaeryong
 

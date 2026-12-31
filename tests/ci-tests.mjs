@@ -271,7 +271,8 @@ for (const source of ['data/port-boats.bin', 'traffic-ext/bike-paths.json', 'pro
 }
 // The regional module graph includes lazy transfers under access/ as well as top-level entries.
 for (const file of ['public/app-ext/search.js', 'public/app-ext/regional/access/local-hubs.js',
-  'public/app-ext/regional/district/guide.js']) {
+  'public/app-ext/regional/district/guide.js', 'public/app-ext/regional-transit/planner.js',
+  'public/app-ext/regional-transit/transfer-walks.js']) {
   assert.ok(plan([file], undefined, () => '').selected.has('app-ext-modules.mjs'), file);
 }
 const searchBody = plan(['public/app-ext/search.js']);

@@ -59,6 +59,42 @@ assert.ok(A.every(([x, z]) => busan.some(l => segD(x, z, l.ax, l.az, l.bx, l.bz)
 assert.ok(hy.stacks >= 200, `container stacks (${hy.stacks})`);
 { const M = new THREE.Matrix4(), v = new THREE.Vector3(); let far = 0, maxD = 0; for (let i = 0; i < hy.stacks; i++) { hy.stackMesh.getMatrixAt(i, M); v.setFromMatrixPosition(M); const d = Math.hypot(v.x - cx, v.z - cz); maxD = Math.max(maxD, d); if (!bands.some(s => segD(v.x, v.z, s.ax, s.az, s.bx, s.bz) < 1.5)) far++; }
   assert.equal(far, 0, `${far} containers off a band`); console.log(`[info] containers within ${maxD.toFixed(0)} m (nearest bands first)`); }
+{
+  const m = hy.stackMesh, v = m.instanceMatrix.version, full = m.count;
+  const cam = globalThis.__game.camera = new THREE.PerspectiveCamera(60, 390/664, .1, 3000);
+  const gl = {isWebGLRenderer:true}, vp = new THREE.Matrix4(), frustum = new THREE.Frustum();
+  const matrix = new THREE.Matrix4(), current = new THREE.Matrix4(), box = new THREE.Box3();
+  m.geometry.computeBoundingBox();
+  cam.position.copy(P); cam.position.y = 15;
+  let drawn = 0;
+  for (let i = 0; i < 24; i++) {
+    cam.rotation.y = i * Math.PI / 12; cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    scene.onBeforeRender(gl, scene, cam);
+    for (const a of Object.values(m.geometry.attributes)) if (a.isInstancedBufferAttribute) a.onUploadCallback();
+    const A = m.instanceMatrix, C = m.instanceColor;
+    m.onBeforeRender(gl,scene,cam);
+    let j = 0;
+    for (let k = 0; k < full; k++) {
+      matrix.fromArray(A.array,k*16);
+      if (j < m.count && matrix.equals(current.fromArray(m.instanceMatrix.array,j*16))) {
+        assert.deepEqual(m.instanceColor.array.subarray(j*3,j*3+3),C.array.subarray(k*3,k*3+3));
+        j++;
+      } else assert.ok(!frustum.intersectsBox(box.copy(m.geometry.boundingBox).applyMatrix4(matrix)));
+    }
+    assert.equal(j,m.count); drawn += j;
+    m.onAfterRender(); assert.equal(m.count,full);
+  }
+  assert.ok(drawn > 0 && drawn < full * 24);
+  console.log('Stack instances', drawn, 'of', full*24);
+  await tick('noon',1);
+  assert.equal(m.instanceMatrix.version,v,'stationary stack reuse');
+  globalThis.__game.heightAt = () => 5;
+  await tick('noon',1);
+  assert.ok(m.instanceMatrix.version>v && m.instanceMatrix.array[13]===5);
+  globalThis.__game.heightAt = () => 4;
+  delete globalThis.__game.camera;
+}
 await tick('noon', 5); const Bp = where(); let moved = 0; for (let i = 0; i < Math.min(A.length, Bp.length); i++) if (Math.hypot(A[i][0] - Bp[i][0], A[i][1] - Bp[i][1]) > 1) moved++;
 assert.ok(moved >= A.length * 0.5, `vehicles move (${moved}/${A.length})`);
 const stacksDay = hy.stacks; await tick('night'); const nN = hy.mesh.count; assert.ok(nN >= A.length * 0.6 && nN < A.length, `24 h port: most vehicles at night (${nN}/${A.length})`); assert.equal(hy.stacks, stacksDay, 'stacks stay at night');

@@ -29,6 +29,7 @@ const labels = {
   dest: '도착 정류장',
   choose: '목적지 찾기',
   search: '정류장 이름이나 번호',
+  direct: '정류장 또는 출발 → 도착',
   none: '일치하는 정류장이 없습니다.',
   noLine: '이 정류장에서는 출발하는 노선이 없습니다.',
   unavailable: '버스 자료를 불러오지 못했습니다.',

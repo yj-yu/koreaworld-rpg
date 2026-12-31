@@ -9,7 +9,10 @@ import { isHiddenFootprint } from '../scripts/lib/carriageway-buildings.mjs';
 import { PLAN } from '../scripts/lib/hana-tower.mjs';
 import { FRONT, REAR, SHOP } from '../scripts/lib/gwanak-weverpolis.mjs';
 import {ChunkCollider} from '../src/streamer.js';
-import {loadLandmarks} from './helpers/landmark-block.mjs';
+import {Raycaster,Vector3} from 'three';
+import {heightAt} from '../scripts/bake-props.mjs';
+import {landmarkMeshes} from './helpers/landmark-meshes.mjs';
+import {landmarkBlock,loadLandmarks} from './helpers/landmark-block.mjs';
 import { TOWERS, star, INNER } from '../scripts/lib/castle-gold.mjs';
 
 const read=p=>readFileSync('public/'+p), json=p=>JSON.parse(read(p));
@@ -79,7 +82,30 @@ assert.ok(!json('data/tower-names.json').some(r=>r[7]==='하나은행'&&Math.hyp
 const wever=tower('gwanak-weverpolis','관악위버폴리스','Gwanak Weverpolis'), local=(a,b)=>[a-wever.x,b-wever.z];
 assert.ok(wever.top(...local(-2204,9317))-wever.top(...local(-2168,9274))>2,'the front house is the taller one');
 assert.equal(wever.top(...local(-2187,9296)),0,'open court between the houses');
-for(const [index,ring] of [[367,FRONT],[368,REAR]]){const b=lot('-5_18',index); assert.ok(b.h>SHOP&&b.h<8&&b.pts.length===ring.length*2,'street shops under house '+index);}
+// Compare the shipped faces at both detail levels with the actual shop roofs.
+// Both lots are 6.2 m tall, but they start at different heights on the slope.
+{
+  const {buildings,walls}=await landmarkBlock(-5,18);
+  const meshes=await landmarkMeshes(catalog.meta.find(m=>m.id==='gwanak-weverpolis'));
+  const ground=heightAt(wever.x,wever.z);
+  for(const [index,ring] of [[367,FRONT],[368,REAR]]){
+    const b=buildings[index];
+    assert.ok(b.h>SHOP&&b.h<8&&b.pts.length===ring.length*2,'street shops under house '+index);
+    const roof=walls.find(w=>w.pts&&w.pts[0]===b.pts[0]&&w.pts[1]===b.pts[1]).top-ground;
+    for(const standard of [false,true]){
+      for(const m of meshes)if(m.userData.standardCount)m.geometry.setDrawRange(0,standard?m.userData.standardCount:Infinity);
+      for(const [i,[x,z]] of ring.entries()){
+        const [u,v]=ring.at(i-1), dir=new Vector3(v-z,0,x-u).normalize();
+        for(const t of [.09,.5,.91])for(const y of [.04,.8,1.6]){
+          const [a,c]=local(u+(x-u)*t,v+(z-v)*t);
+          const eye=new Vector3(a,roof+y,c).addScaledVector(dir,-1.2);
+          assert.ok(new Raycaster(eye,dir,0,2).intersectObjects(meshes).length,
+            `gap above shop ${index}, wall ending at ${i}, t=${t}, height=${y}, standard=${standard}`);
+        }
+      }
+    }
+  }
+}
 assert.ok(!json('data/apt-dong-numbers.json').some(r=>Math.hypot(r[0]-wever.x,r[1]-wever.z)<40),'no number of the old box is left in the air');
 
 for(const [t,tile,index] of [[hana,'0_0',189],[gold,'21_11',15],[ls,'-2_8',94],[sk,'0_-1',64]]) {

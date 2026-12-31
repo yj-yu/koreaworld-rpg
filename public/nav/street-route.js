@@ -23,13 +23,23 @@ const flatten = list => {
 export function follow(G) {
   const { map, st } = G, goal = map.phoneGoal;
   if (!goal || !map.network) return stop();
-  if (active?.goal === goal) return;
+  if (active?.goal === goal && active.map === map) return;
   stop();
-  let worker, roads, sent = 0, busy = false, last = null, timer = 0, off = 0, lost = false;
-  const api = active = { goal, way: null, stop() { clearInterval(timer); worker?.terminate(); } };
+  let worker, roads, sent = -Infinity, busy = false, last = null, timer = 0, off = 0, lost = false;
+  function release() {
+    worker?.terminate();
+    worker = roads = null;
+    busy = false;
+  }
+  const api = active = { goal, map, way: null, stop() {
+    clearInterval(timer);
+    release();
+    api.way = null;
+    if (map.street === street) map.street = () => null;
+  } };
   // map.street(goal): the line for the maps, `rev` changes with every new line.
   let rev = 0;
-  map.street = g => g && g === goal && api.way && st.mode !== 'fly' ? api.way : null;
+  const street = map.street = g => g && g === goal && api.way && st.mode !== 'fly' ? api.way : null;
 
   const drives = p => st.mode === 'drive' || hypot(goal.x - p.x, goal.z - p.z) > ON_FOOT;
   const place = () => st.mode === 'drive' && st.car?.pos || st.pos;
@@ -54,22 +64,43 @@ export function follow(G) {
     else for (const p of [a, b]) add(floor(p.x / TILE), floor(p.z / TILE));
     return list;
   }
+  function changed(drive) {
+    const target = !drive && goal.walkTo || goal;
+    return last.drive !== drive || last.gx !== goal.x || last.gz !== goal.z ||
+      last.tx !== target.x || last.tz !== target.z;
+  }
+  function discard() {
+    release();
+    last = null;
+    off = 0;
+    lost = false;
+    if (api.way) {
+      api.way = null;
+      map.streetChanged?.();
+    }
+  }
   function plan() {
     const p = place(), drive = drives(p), now = performance.now();
-    if (busy || now - sent < 4000 && last) return;
+    if (busy || now - sent < 4000) return;
     if (!worker) {
       try { worker = new Worker(new URL('./street-route-worker.js', import.meta.url), { type: 'module' }); }
       catch { return stop(); }
+      const request = worker;
       worker.onmessage = ({ data }) => {
-        if (active !== api) return;
+        if (active !== api || request !== worker) return;
+        if (map.phoneGoal !== goal) return step();
+        if (changed(drives(place()))) {
+          discard();
+          return step();
+        }
         // The network takes about 57 MB: let it go until the next time a way is needed.
-        worker.terminate(); worker = roads = null;
-        busy = false; lost = !data.way;
+        release();
+        off = 0; lost = !data.way;
         if (data.way) { api.way = { ...data.way, i: 1, left: data.way.len, rev: ++rev }; step(true); }
         else api.way = null;
         map.streetChanged?.();
       };
-      worker.onerror = () => { if (active === api) stop(); };
+      worker.onerror = () => { if (active === api && worker === request) stop(); };
     }
     // The lists of the map grow while the game loads (traffic, the country).
     const net = map.network();
@@ -84,18 +115,21 @@ export function follow(G) {
     const local = ways(p.x, p.z, 700).concat(near ? [] : ways(target.x, target.z, 500));
     const packs = tiles(p, target);
     busy = true; sent = now;
-    last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, drive, near, key: roads };
+    last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, tx: target.x, tz: target.z, drive, near, key: roads };
     const packed = { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) };
     worker.postMessage({ id: rev, from: [p.x, p.z], to: [target.x, target.z],
       local: packed, tiles: packs,
       rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
-      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car.yaw ?? st.yaw) : null } },
+      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car?.yaw ?? st.yaw) : null } },
       [packed.flat.buffer, packed.ends.buffer, packed.flags.buffer]);
   }
   function step(quiet) {
     if (map.phoneGoal !== goal) return map.phoneGoal ? follow(G) : stop();
     if (document.hidden || st.mode === 'fly' || st.metro) return;
     const p = place(), drive = drives(p);
+    // An entrance can change without replacing the phone goal. Retire
+    // its worker before a late reply can overwrite the new route.
+    if (last && changed(drive)) discard();
     if (api.way) {
       const at = along(api.way, p.x, p.z, api.way.i);
       api.way.i = at.i; api.way.left = at.left + api.way.end;
@@ -103,7 +137,7 @@ export function follow(G) {
     }
     if (quiet) return;
     // On an island without a road the line stays away until the player has moved on.
-    if (!last || last.drive !== drive || last.gx !== goal.x || last.gz !== goal.z || last.key !== map.network().key ||
+    if (!last || last.key !== map.network().key ||
       off > 3 && hypot(p.x - last.x, p.z - last.z) > 30 || lost && hypot(p.x - last.x, p.z - last.z) > 300 ||
       !last.near && hypot(goal.x - p.x, goal.z - p.z) < 700) plan();
   }

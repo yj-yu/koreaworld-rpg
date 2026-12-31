@@ -57,12 +57,13 @@ export function screens(ui, state, actions) {
       state.filter = key === 'all' ? '' : key;
       redraw();
     }, (state.filter || 'all') === key ? '' : 'k')).join('');
+    const prompt = t(dest ? 'search' : 'direct');
     const switcher = dest && state.neighbors?.length
       ? btn(t('cross'), actions.neighbors, 'k') +
         (state.targetArea !== state.originArea ? btn(t('localOnly'), () => search(true), 'k') : '')
       : '';
     return card(label(view), (dest ? arr(t('origin'), label(from)) : btn(t('other'), actions.home, 'k'))
-      + switcher + '<form data-regional><input name="stop" aria-label="' + esc(t('search')) + '" placeholder="' + esc(t('search')) +
+      + switcher + '<form data-regional><input name="stop" aria-label="' + esc(prompt) + '" placeholder="' + esc(prompt) +
       '" value="' + esc(state.query) + '" autocomplete="off"><button class="btn" type="submit">' + t('find') + '</button></form>'
       + '<div class="two" style="flex-wrap:wrap;display:grid;grid-template-columns:1fr 1fr">' + filters + '</div>' + (state.filter ? note(t('candidate')) : ''))
       + card(t(dest ? 'dest' : 'origin'), hits.map(([s, d, boardLine]) =>
@@ -93,7 +94,9 @@ export function screens(ui, state, actions) {
     const { boardLine } = state;
     // Share next-stop text only within this page and language.
     let previousNext, nextText;
-    const entries = planner.board(origin, actions.minute(), boardLine ? r => matchesLine(r, boardLine) : null);
+    const accept = typeof boardLine === 'function' ? boardLine
+      : boardLine ? r => matchesLine(r, boardLine) : null;
+    const entries = planner.board(origin, actions.minute(), accept);
     const all = boardLine ? btn(t('all'), () => { state.boardLine = null; show('board'); }, 'k') : '';
     return card(label(from), arr(esc(from.id), side(from)) + btn(t('choose'), () => search(true)) +
       two(guideTo(from), btn(t('change'), () => search(false), 'k')))

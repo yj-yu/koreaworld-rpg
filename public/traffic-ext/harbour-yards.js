@@ -7,6 +7,8 @@
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만. 장비는 밤낮(yardShare), 길마다 한 대(종류는 길 번호로), 1.2 km 안 가까운 길 28대. 더미는 밤낮, 900 m 안 띠.
 import { lunarPhase } from '../lib/kr-holidays.js';
 import { iba, box } from './vehicle-geometry.js';
+import { cullToView } from '../props-ext/view-cull.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { workDetail } from './work-models.js';
 const { hypot, sin, atan2, floor, min, max, PI } = Math;
 // 컨테이너 부두는 밤낮 없이 24시간 돌아간다(선석 일정에 맞춰 교대 근무): 밤에도 장비가 다니고, 밤 몫은 YARD_NIGHT(0.8, 추정).
@@ -132,6 +134,22 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
   const stacks = new THREE.InstancedMesh(sgeo, smat, SCAP);
   stacks.name = 'harbour-container-stacks'; stacks.count = 0; stacks.frustumCulled = false; stacks.instanceColor = iba(THREE, new Float32Array(SCAP * 3).fill(1), 3);
   scene.add(stacks);
+  // A container can face either way along a band. Include the entire rotated box.
+  sgeo.computeBoundingSphere();
+  const reach = sgeo.boundingSphere.radius + sgeo.boundingSphere.center.length() + .1;
+  const view = cullToView(scene, stacks, { count: () => stacks.count, boxOf(i, box) {
+    const a = stacks.instanceMatrix.array, p = i * 16 + 12;
+    for (let j = 0; j < 3; j++) {
+      box[j] = a[p + j] - reach;
+      box[j + 3] = a[p + j] + reach;
+    }
+  } });
+  function sameStack(i, matrix, color) {
+    const a = stacks.instanceMatrix.array, b = stacks.instanceColor.array;
+    for (let j = 0; j < 16; j++) if (a[i * 16 + j] !== Math.fround(matrix.elements[j])) return false;
+    for (let j = 0; j < 3; j++) if (b[i * 3 + j] !== Math.fround(color[j])) return false;
+    return true;
+  }
   // 컨테이너 색(선형, 일반 색): 빨강, 짙은 파랑, 초록, 회색, 주황, 흰색, 갈색
   const CC = [[0.45, 0.06, 0.04], [0.04, 0.12, 0.38], [0.08, 0.3, 0.12], [0.45, 0.47, 0.5], [0.7, 0.28, 0.04], [0.82, 0.82, 0.8], [0.3, 0.13, 0.06]];
   // 장비 차체 색: 스트래들 흰색,옅은 회색 / 야드 트럭 노랑, 주황, 흰색 / 지게차 노랑, 주황
@@ -155,21 +173,32 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
       if (movers.length > CAP) movers.length = CAP;
       const bands = segments.nearby(P.x, P.z, true);
       // 더미: 900 m 안 띠, 13 m 간격 칸 두 줄, 단수 1~4
-      let n = 0;
+      let n = 0, changed = false;
       // 가까운 띠부터(상한 SCAP에 걸리면 먼 띠가 빠짐)
       for (const s of bands) {
         if (n >= SCAP) break;
         const ux = (s.bx - s.ax) / s.len, uz = (s.bz - s.az) / s.len, yaw = atan2(ux, uz);
+        Q.setFromAxisAngle(Y, yaw);
         for (let a = 6.5; a + 6.5 <= s.len && n < SCAP; a += 13) for (const w of [-1.4, 1.4]) {
           const x = s.ax + ux * a + uz * w, z = s.az + uz * a - ux * w; if (hypot(x - P.x, z - P.z) > 900) continue; const y = ground(x, z); if (y === null) continue;
           const h = (s.i * 131 + floor(a) * 17 + (w > 0 ? 7 : 0)) % 97, tiers = 1 + h % 4;
           for (let k = 0; k < tiers && n < SCAP; k++) {
-            Q.setFromAxisAngle(Y, yaw); V.set(x, y + k * 2.59, z); M.compose(V, Q, Sc); stacks.setMatrixAt(n, M); const c = CC[(h + k * 3) % CC.length]; stacks.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++;
+            V.set(x, y + k * 2.59, z); M.compose(V, Q, Sc);
+            const c = CC[(h + k * 3) % CC.length];
+            changed ||= n >= stacks.count || !sameStack(n, M, c);
+            if (changed) {
+              stacks.setMatrixAt(n, M);
+              stacks.instanceColor.setXYZ(n, c[0], c[1], c[2]);
+            }
+            n++;
           }
         }
       }
-      stacks.count = n; api.stacks = n;
-      if (n) stacks.instanceMatrix.needsUpdate = stacks.instanceColor.needsUpdate = true;
+      if (changed || n !== stacks.count) {
+        stacks.count = n; api.stacks = n;
+        if (n) uploadTransforms(stacks, n);
+        view.changed();
+      }
     }
     // Clear the last visible vehicles once on departure. No empty uploads
     // or model updates while travelling elsewhere. The clock still runs.
@@ -193,6 +222,7 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
     movers = [];
     if (globalThis.__game?.harbourYards === api) delete globalThis.__game.harbourYards;
     scene.remove(mesh);
+    view.dispose();
     scene.remove(stacks);
     detail.dispose();
     mesh.dispose();

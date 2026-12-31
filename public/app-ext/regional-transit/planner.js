@@ -1,3 +1,4 @@
+import { refineWalks } from './transfer-walks.js';
 import { boardEntry, latestOrigin, nextOrigin, originEstimated, servicesFor } from './planner-time.js';
 import { createWalkIndex, stopUse, PICKUP_ONLY, DROP_OFF_ONLY } from './planner-walk.js';
 
@@ -265,6 +266,7 @@ function itinerary(label, services, query, routes, index) {
   const trip = improveFeeders(legs, routes, services, index, query);
   avoidCrossings(trip, routes, services, index.use, query);
   resumeAtExit(trip, routes, services, index.use, query);
+  refineWalks(trip, routes, services, index, query, CHANGE_MINUTES);
   return { status: 'ok', legs: trip, arrive: label.arrive, estimated: trip.some(leg => leg.estimated) };
 }
 
@@ -432,7 +434,6 @@ export function createPlanner(pack) {
   const index = buildIndex(count, routes);
   index.use = stopUse(stops);
   const services = servicesFor(routes, stops);
-  let walk;
 
   // Repeated checks at the same terminal usually have the same order.
   // Keep at most two lists of visit numbers, never rows or departure
@@ -488,8 +489,8 @@ export function createPlanner(pack) {
       // Start at the confirmed exit, even if its original connection was
       // missed. One ordinary interchange tests all reachable bays using
       // the original walk time. The query clock still rules out past runs.
-      walk ??= createWalkIndex(stops);
-      frontier = interchange(frontier, best, walk, index);
+      index.walk ??= createWalkIndex(stops);
+      frontier = interchange(frontier, best, index.walk, index);
     }
     let allowed;
     for (let round = 0; frontier.size && round <= maxTransfers; round++) {
@@ -507,11 +508,11 @@ export function createPlanner(pack) {
         if (role === PICKUP_ONLY && improved.delete(stop)) times[stop] = stop === from ? seed.arrive + 1 : 0;
       }
       if (!improved.size) break;
-      walk ??= createWalkIndex(stops);
+      index.walk ??= createWalkIndex(stops);
       // Small frontiers cost less to inspect directly.
       allowed = round + 1 === maxTransfers && improved.size >= 32
         ? finalPlatforms(pack, index, to) : null;
-      frontier = interchange(improved, best, walk, index, allowed);
+      frontier = interchange(improved, best, index.walk, index, allowed);
     }
     return itinerary(best.result, services, query, routes, index);
   }

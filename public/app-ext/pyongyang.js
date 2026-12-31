@@ -1,5 +1,8 @@
 // Original parametric landmarks. Only nearby districts request this renderer and the baked model streams.
 // The UV cells match scripts/north/model-kit.mjs. Every window, surface pattern and sign is drawn locally.
+import { cullBoxes } from '../props-ext/view-cull.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
+
 const { sin, cos, PI } = Math;
 const size = 256;
 function paint(THREE, lamps, regional, station, art, ink) {
@@ -547,7 +550,7 @@ export function landmarkContacts(p,spec,registerTread,r=p.angle*PI/180) {
 
 // Distant buildings are drawn from the same measured footprints as the streamer's near meshes.
 // A 500 m block disappears from this draw as soon as its full chunk is committed.
-function distant(T,group,material,blocks) {
+export function createDistantBlocks(T,scene,group,material,blocks) {
   const geometry=new T.BoxGeometry(1,1,1);
   const uv=geometry.attributes.uv, norm=geometry.attributes.normal;
   const colors=new Float32Array(norm.count*3).fill(1);
@@ -560,7 +563,7 @@ function distant(T,group,material,blocks) {
   geometry.setAttribute('color',new T.BufferAttribute(colors,3));
   const districts=Object.entries(blocks).map(([key,rows])=>{
     const [x,z]=key.split(',').map(v=>Number(v)*500+250);
-    return { key, rows, x,z };
+    return { key, rows, x,z, level:0 };
   });
   const mesh=new T.InstancedMesh(geometry,material,districts.reduce((s,p)=>s+p.rows.length,0));
   const obj=new T.Object3D(), tint=new T.Color();
@@ -569,16 +572,26 @@ function distant(T,group,material,blocks) {
   mesh.frustumCulled=false; mesh.count=0;
   group.add(mesh);
   let lastX=-Infinity,lastZ=-Infinity,lastKeys='';
-  return ({x,z},loaded)=>{
+  let view;
+  function update({x,z},loaded){
+    mesh.visible=group.visible;
+    if(!mesh.visible)return;
     const keys=Array.from(loaded.keys()).join('|');
     if(Math.hypot(x-lastX,z-lastZ)<170&&keys===lastKeys)return;
     lastX=x;lastZ=z;lastKeys=keys;
-    let i=0;
+    // Loading a chunk outside the skyline does not change the visible building list.
+    let changed=false;
     for(const p of districts){
       const ds=(x-p.x)**2+(z-p.z)**2;
-      if(ds>4600**2||loaded.has(p.key)) continue;
+      const level=ds>4600**2||loaded.has(p.key) ? 0 : ds>3000**2 ? 1 : 2;
+      if(level!==p.level){p.level=level;changed=true;}
+    }
+    if(!changed)return;
+    let i=0;
+    for(const p of districts){
+      if(!p.level)continue;
       for(const [bx,bz,y,w,d,h,r] of p.rows){
-        if (ds>3000**2&&h<32) continue;
+        if (p.level===1&&h<32) continue;
         obj.position.set(bx,y+h/2-3,bz);
         obj.rotation.y=-r*PI/180;
         obj.scale.set(w,h+6,d);
@@ -587,9 +600,15 @@ function distant(T,group,material,blocks) {
         mesh.setColorAt(i++,tint.setHex(shades[Math.abs(bx*13+bz*19)%shades.length]));
       }
     }
-    mesh.count=i; mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-  };
+    mesh.count=i;
+    if(i){
+      uploadTransforms(mesh,i);
+      // setColorAt creates the colour buffer lazily. Capture both attributes together.
+      view ??= cullBoxes(scene,mesh);
+    }
+    view?.changed();
+  }
+  return { update, dispose(){view?.dispose();} };
 }
 
 // Four faces on Pyongyang Station and two above the Kaeson entrance.
@@ -812,12 +831,13 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
     .map(p=>buildingClock(T,group,p));
   const spray=fountains?.(T,group,sites[0]);
   const effects=scenery?.(T,group,sites);
-  const skyline=blocks ? distant(T,group,material,blocks) : null;
+  const skyline=blocks ? createDistantBlocks(T,scene,group,material,blocks) : null;
   group.visible=false;
   scene.add(group);
   return {
     dispose() {
       scene.remove(group);
+      skyline?.dispose();
       releaseWalls();
       collider.removeExtra?.(shapes);
       // As in update(): geo() made each of these shapes for its mesh alone
@@ -835,6 +855,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
     },
     update(pos, loaded, treeSeason, seasonTint, skyHour) {
       group.visible=sites.some(p=>(pos.x-p.x)**2+(pos.z-p.z)**2<horizon**2);
+      skyline?.update(pos,loaded);
       if(!group.visible)return;
       const hour=globalThis.__game.clockH?.() ?? 12;
       for(const showTime of clocks)showTime(pos,hour);
@@ -901,7 +922,6 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
       }
       spray?.(pos,light,objects[0]?.level,treeSeason);
       effects?.(pos,undefined,treeSeason,light);
-      skyline?.(pos,loaded);
     },
   };
 }

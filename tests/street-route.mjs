@@ -8,6 +8,37 @@ import { ringLine } from '../public/structs/roundabouts/ring.js';
 const read = f => JSON.parse(fs.readFileSync(new URL('../public/' + f, import.meta.url)));
 const near = (a, b, d) => assert.ok(Math.abs(a - b) <= d, `${a} is not within ${d} of ${b}`);
 
+// Compare each indexed cell with the full rectangle scan. A missed cell
+// can hide a junction, and changed visit order breaks equal-distance ties.
+{
+  const roads = [
+    [3, 8, -4200, -1800, 3400, 2900],
+    [3, 8, 3400, 2900, -4200, -1800],
+    [3, 8, -3400, 2900, 4200, -1800],
+    [3, 8, 1300, -4200, -100, 4600],
+    [3, 8, 3999.9, -201.1, -3999.9, 400.1],
+    [3, 8, -400, -400, 200, 200],
+    [3, 8, -400, -400, 0, 0],
+    [3, 8, 100, -4000, 100, 4000],
+    [3, 8, -4000, 100, 4000, 100],
+  ];
+  const g = streetGraph([{ roads, reach: 0 }]);
+  for (let i = -22; i <= 22; i++) for (let j = -22; j <= 24; j++) {
+    const x = i * 200 + 100, z = j * 200 + 100;
+    const want = [], got = [];
+    g.segs.forEach((seg, id) => {
+      const ax = Math.floor(g.X[seg.a] / 200), bx = Math.floor(g.X[seg.b] / 200);
+      const az = Math.floor(g.Z[seg.a] / 200), bz = Math.floor(g.Z[seg.b] / 200);
+      if (i < Math.min(ax, bx) || i > Math.max(ax, bx) ||
+          j < Math.min(az, bz) || j > Math.max(az, bz)) return;
+      const [, u, v] = g.project(seg, x, z);
+      if (Math.max(ax, bx) - i + Math.abs(az - bz) <= 2 || Math.hypot(u - x, v - z) <= 200) want.push(id);
+    });
+    g.lines.near(x, z, 0, id => got.push(id));
+    assert.deepEqual(got, want, 'road candidates in cell ' + i + ',' + j);
+  }
+}
+
 // A square block of 100 m sides. The south side is one way to the east.
 {
   const roads = [[4, 6, 0, 0, 100, 0], [4, 6, 100, 0, 100, -100], [4, 6, 100, -100, 0, -100], [4, 6, 0, -100, 0, 0]];

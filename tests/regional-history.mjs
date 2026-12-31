@@ -84,4 +84,32 @@ assert.equal(readChallenges(reload(heavy)).areas.get('R157').lines[0], '2');
 assert(JSON.stringify(heavy).length < 20000);
 assert.equal(heavy.trips.length, 30);
 assert.equal(heavy.trips[0].region, 'R299');
+
+// Losing a ride must not join the two surviving sides of a transfer.
+// Its local transfer badge and the surrounding valid rides still count.
+const lake = legacy.trips[0];
+const hill = { ...lake, region: 'Hill', transfer: true, time: midnight };
+for (const missing of [null, {}, { ...lake, time: -1 }, { ...hill, stops: 0 }]) {
+  const gap = { version: 1, trips: [hill, missing, lake] };
+  const before = reload(gap);
+  const state = readChallenges(gap);
+  assert.equal(state.crossed, false);
+  assert.equal(state.areas.get('Hill').transferred, true);
+  assert.deepEqual(state.trips.map(t => t.region), ['Hill', 'Lake']);
+  assert.deepEqual(gap, before);
+  let repaired = record(gap, pack, { ...leg, route: 3 }, midnight + 1);
+  for (let i = 0; i < 3; i++) {
+    repaired = record(reload(repaired), pack, leg, midnight + 2 + i);
+    assert.equal(readChallenges(repaired).crossed, false);
+  }
+  // A damaged latest ride also severs the link to the next new record.
+  const tail = { version: 1, trips: [missing, lake] };
+  const next = record(tail, pack, { ...leg, route: 3, transfer: true }, midnight + 1);
+  assert.equal(readChallenges(reload(next)).crossed, false);
+  const resumed = record(next, pack, { ...leg, transfer: true }, midnight + 2);
+  assert.equal(readChallenges(reload(resumed)).crossed, true);
+}
+assert.equal(readChallenges({ version: 1, trips: [null, hill, lake] }).crossed, true);
+assert.equal(readChallenges({ version: 1, trips: [hill, lake, null] }).crossed, true);
+
 console.log('PASS regional history, legacy migration, separate areas, KST dates, durable goals, bounded save');

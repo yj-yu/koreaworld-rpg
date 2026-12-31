@@ -1,7 +1,8 @@
 // The dogs people walk: five breeds with fur, stepping on their own four feet beside the owner. Shapes come from
 // scripts/people/dogs.mjs. A dog goes where it likes within the length of the leash, sniffs and sits when the owner stops.
 // Which breed how often is an estimate after the usual share of small dogs in Korean homes.
-import { dataTexture } from './batch.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
+import { dataTexture, rowUploads } from './batch.js';
 
 const { sin, cos, PI, min, max, abs, hypot, sqrt, atan2, acos, floor, round } = Math, TURN = 2 * PI, clamp = (x, a, b) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, wrap = a => atan2(sin(a), cos(a));
 // share: of 100 dogs. fur: strands a metre and how much they curl. coats: main colour, second colour
@@ -108,8 +109,11 @@ const COLOUR = `
   }
   diffuseColor.rgb = dogTint;`;
 
-export function createDogs({ THREE, group, camera, url }) {
+export function createDogs({ THREE, group, camera, url, renderer }) {
   const rows = new Float32Array(N * 12 * ROOM), joints = dataTexture(THREE, rows, N * 3, ROOM), coats = Array.from({ length: ROOM * 2 }, () => new THREE.Color()), collars = Array.from({ length: ROOM }, () => new THREE.Color()), kinds = {}, all = new Map(), free = Array.from({ length: ROOM }, (_, i) => ROOM - 1 - i), m = new THREE.Matrix4(), turn = new THREE.Quaternion(), lean = new THREE.Quaternion(), right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3(), eye = new THREE.Vector3(), tone = new THREE.Color(); let file = null, asked = false, gone = false, drawn = 0;
+  // A dog keeps its joint row until it leaves. Fur shells, unlike poses,
+  // are packed from the start of each breed's draw every frame.
+  const poses = renderer?.isWebGLRenderer && rowUploads(joints);
   const load = () => { if (asked) return; asked = true; fetch(url).then(r => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.arrayBuffer(); }).then(b => { file = openDogs(b); }).catch(e => console.warn('[people] dogs', e)); };
   function kindOf(name) {
     if (kinds[name]) return kinds[name]; const b = file.breeds[name], k = KINDS[name], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(b.position, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(b.normal, 4, true)); g.setAttribute('tie', new THREE.BufferAttribute(b.tie, 4)); g.setAttribute('coat', new THREE.BufferAttribute(b.coat, 4)); g.setIndex(new THREE.BufferAttribute(b.index, 1));
@@ -137,12 +141,13 @@ export function createDogs({ THREE, group, camera, url }) {
     walk(id, a, seed, dt, ground) {
       if (!file) { load(); return false; } let d = all.get(id);
       if (!d) { if (!free.length) return false; const look = dogOf(seed), kind = kindOf(look.kind), row = free.pop(), gait = createGait(kind.breed); d = { look, kind, row, gait, on: createWalker(gait, look.own) }; coats[row * 2].set(look.coat[0]); coats[row * 2 + 1].set(look.coat[1]); collars[row].set(look.collar); all.set(id, d); }
-      d.seen = true; const s = d.on.step(min(dt, .1), a, d.kind.breed.L * .3), k = d.look.size, y = floor(d, s, a, d.kind.breed.L * k * .5, ground, min(dt, .1)), far = hypot(s.x - eye.x, y - eye.y, s.z - eye.z), mesh = d.kind.mesh; rows.set(d.on.pose(), d.row * N * 12); joints.needsUpdate = true;
+      d.seen = true; const s = d.on.step(min(dt, .1), a, d.kind.breed.L * .3), k = d.look.size, y = floor(d, s, a, d.kind.breed.L * k * .5, ground, min(dt, .1)), far = hypot(s.x - eye.x, y - eye.y, s.z - eye.z), mesh = d.kind.mesh; rows.set(d.on.pose(), d.row * N * 12);
+      if (poses) poses.mark(d.row); else joints.needsUpdate = true;
       const c = d.gait.point(NECK, d.kind.breed.J.collar), sy = sin(s.yaw), cy = cos(s.yaw); a._dog = a._dog || {}; a._dog.collar = d.look.collar; a._dog.x = s.x + (cy * c[0] + sy * c[2]) * k; a._dog.z = s.z + (cy * c[2] - sy * c[0]) * k; a._dog.y = y + c[1] * k;
       m.compose(at.set(s.x, y, s.z).sub(group.position), turn.setFromAxisAngle(up, s.yaw).multiply(lean.setFromAxisAngle(right, d.tilt)), size.setScalar(k)); const n = min(SHELLS.find(q => far < q[0])?.[1] || 1, MOST - mesh.count);
       for (let i = 0; i < n; i++) { const q = mesh.count++; mesh.setMatrixAt(q, m); mesh.setColorAt(q, tone.setRGB(d.row, n > 1 ? i / (n - 1) : 0, n > 1 ? 1 : 0)); } drawn++; return true;
     },
-    end() { for (const [id, d] of all) if (!d.seen) { all.delete(id); free.push(d.row); } for (const k in kinds) { const q = kinds[k].mesh; q.visible = q.count > 0; if (q.count) { q.instanceMatrix.needsUpdate = q.instanceColor.needsUpdate = true; } } },
+    end() { for (const [id, d] of all) if (!d.seen) { all.delete(id); free.push(d.row); } for (const k in kinds) { const q = kinds[k].mesh; q.visible = q.count > 0; if (q.count) uploadTransforms(q, q.count); } },
     dispose() { if (gone) return; gone = true; for (const { mesh, dark } of Object.values(kinds)) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); dark.dispose(); mesh.dispose(); } joints.dispose(); all.clear(); },
   };
 }

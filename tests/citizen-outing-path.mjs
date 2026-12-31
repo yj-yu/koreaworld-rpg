@@ -123,6 +123,121 @@ for(let i=0;i<500 && remaining()>38;i++) {
 }
 assert.ok(remaining()<=38);
 
+// The two branches reunite on the same final pavement. A blocked first
+// branch should not prevent the walker from taking the other one.
+function fork() {
+  const s=scene();
+  const stem=chain(0,0,0,6), left=chain(0,6,-8,18), right=chain(0,6,8,18);
+  const finish=chain(0,30,0,80);
+  for (const arm of [left,right]) {
+    arm.p.push(0,30);
+    arm.l*=2;
+    stem.n1.push([arm,0,false]);
+    arm.n0.push([stem,1,false]);
+    arm.n1.push([finish,0,false]);
+    finish.n0.push([arm,1,false]);
+  }
+  s.net.chs=[stem,left,right,finish];
+  s.coll.push=p=>p.x < -2;
+  return Object.assign(s,{stem,left,right,finish});
+}
+const north={x:0,z:80};
+{
+  const s=fork(), player={...start};
+  let usedRight=false;
+  for (let tick=0;tick<220 && player.z<42;tick++) {
+    const before=s.count.samples;
+    const h=s.guide(north,player,false);
+    assert.ok(s.count.samples-before<=8);
+    if (!h) {
+      assert.ok(s.guide.pending,'stay pending while checking the second branch');
+      continue;
+    }
+    assert.ok(h.x>=0,'never give directions down the rejected arm');
+    if (h.x>5) usedRight=true;
+    const angle=Math.atan2(h.z-player.z,h.x-player.x);
+    player.x+=.5*Math.cos(angle);
+    player.z+=.5*Math.sin(angle);
+  }
+  assert.ok(usedRight && Math.hypot(player.x,80-player.z)<=38);
+  assert.equal(s.count.search,1);
+}
+for (const [why,edit] of Object.entries({
+  'unmarked second crossing':s=>s.stem.n1[1][2]=true,
+  'missing second arm':s=>s.net.chs.splice(2,1),
+  'blocked on both sides':s=>s.coll.push=p=>Math.abs(p.x)>2,
+  'water on the alternative':s=>s.cover=x=>x>2?3:0,
+  'bridge on the alternative':s=>s.right.y1=7,
+  'shared obstacle after rejoining':s=>s.coll.push=p=>p.z>31
+})) {
+  const s=fork();
+  edit(s);
+  assert.equal(poll(s,start,north),null,why);
+  assert.equal(s.guide.pending,false,why);
+  assert.equal(s.count.search,1);
+}
+{
+  const s=fork();
+  let failed=false;
+  s.coll.push=p=>{ if (p.x >= -2) return false; failed=true; return true; };
+  for (let i=0;i<48 && !failed;i++) assert.equal(s.guide(north,start,false),null);
+  assert.ok(failed);
+  s.net.chs=[s.stem];
+  assert.equal(poll(s,start,north,true),null,'discard a pending alternative on stream change');
+  assert.equal(s.count.search,2);
+}
+{
+  const s=fork();
+  const middle=chain(0,6,0,30);
+  middle.n1.push([s.finish,0,false]);
+  s.net.chs.push(middle);
+  s.stem.n1.push([middle,0,false]);
+  let left=false,right=false;
+  s.coll.push=p=>{
+    if (p.x < -2) left=true;
+    if (p.x > 2) right=true;
+    return Math.abs(p.x)>2;
+  };
+  assert.ok(poll(s,start,north),'third branch is clear');
+  assert.ok(left && right);
+  assert.ok(s.count.samples<=301);
+  assert.equal(s.count.search,1);
+}
+// A long common pavement must not consume the probe budget twice.
+{
+  const s=fork();
+  for (const ch of s.net.chs) {
+    for (let i=1;i<ch.p.length;i+=2) ch.p[i]+=69;
+    ch.z+=69;
+  }
+  s.stem.p[1]=s.stem.z=0;
+  s.stem.l=75;
+  let midpoint=0;
+  s.coll.sidewalkAt=(x,z)=>{
+    s.count.samples++;
+    if (z>35 && z<35.5) midpoint++;
+    return 0;
+  };
+  assert.ok(poll(s,start,{x:0,z:149}),'reuse the verified 75 m approach');
+  assert.equal(midpoint,1);
+  assert.ok(s.count.samples<=301);
+}
+
+// A gap between one arm and the shared exit does not close the exit
+// for an arm which meets it flush. Neither arm crosses the carriageway.
+{
+  const s=fork();
+  s.coll.push=()=>false;
+  s.left.p[4]=-1;
+  s.coll.sidewalkAt=(x,z)=>{
+    s.count.samples++;
+    return z===30 && x<0 && x>-1 ? -Infinity : 0;
+  };
+  assert.ok(poll(s,start,north),'approach the same exit over the other seam');
+  s.right.p[4]=-1;
+  assert.equal(poll(s,start,north,true),null,'recheck both seams after reload');
+}
+
 // Optional replay with two real worker meshes, no scene or NPC startup.
 // The six vertices are the public Hongdae station pavement from walkNets.
 if (process.argv.includes('--hongdae')) {

@@ -280,17 +280,24 @@ const free = (g, id) => id >= 0 && (hAt(g, id), !g.blk[id]);
 
 // 막히지 않은 가장 가까운 칸 (목적지가 가게 간판처럼 건물 벽 위에 있거나, 집 앵커처럼 건물 안일 때)
 export function nearestFree(g, id, maxR = 40, goalOK) {
+  if (!Number.isInteger(id) || id < 0 || id >= g.nx * g.nz) return -1;
   if (free(g, id) && (!goalOK || goalOK(...xzOf(g, id)))) return id;
-  if (id < 0) return -1;
   const ci = id % g.nx, cj = (id - ci) / g.nx;
-  for (let r = 1; r <= maxR; r++) {
+  const end = min(maxR, max(ci, cj, g.nx - ci - 1, g.nz - cj - 1));
+  for (let r = 1; r <= end; r++) {
     let best = -1, bd = Infinity;
-    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-      if (max(abs(di), abs(dj)) !== r) continue;
-      const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) continue;
-      const k = j * g.nx + i; hAt(g, k); if (g.blk[k]) continue;
-      const d = di * di + dj * dj + (g.kind[k] === 1 ? 6 : 0); // 같은 거리면 보도, 땅 쪽 (차도 한가운데 말고)
-      if (d < bd && (!goalOK || goalOK(...xzOf(g, k)))) { bd = d; best = k; }
+    // Visit the perimeter in row order so ties and goal predicates see
+    // the same candidates. Interior rows need just the two side cells.
+    for (let dj = max(-r, -cj); dj <= min(r, g.nz - cj - 1); dj++) {
+      const stride = abs(dj) === r ? 1 : 2 * r;
+      for (let di = -r; di <= r; di += stride) {
+        const i = ci + di;
+        if (i < 0 || i >= g.nx) continue;
+        const k = (cj + dj) * g.nx + i;
+        if (!free(g, k)) continue;
+        const d = di * di + dj * dj + (g.kind[k] === 1 ? 6 : 0);
+        if (d < bd && (!goalOK || goalOK(...xzOf(g, k)))) { bd = d; best = k; }
+      }
     }
     if (best >= 0) return best;
   }
@@ -357,8 +364,11 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
         const v = j * nx + i; if (state[v] & CLOSED) continue;
         const hv = hgt[v] === hgt[v] ? hgt[v] : hAt(g, v); if (blk[v]) continue;
         if (d > 3) { // 모서리를 비스듬히 자르지 않는다
-          // Cardinal neighbours are visited first, so both side cells already have water flags.
-          if (blk[u + di] || blk[u + dj * nx]) continue;
+          // A wall cut can skip a cardinal neighbour before its lazy
+          // water check. A diagonal still needs both side cells clear.
+          if (cut & 15) {
+            if (!free(g, u + di) || !free(g, u + dj * nx)) continue;
+          } else if (blk[u + di] || blk[u + dj * nx]) continue;
         }
         const dg = d > 3, L = dg ? SQRT2 * C : C, dh = abs(hv - hu0);
         if (cliff(kind, u, v, dh, L)) continue; // 옹벽, 절벽 (도로면끼리는 계단, 경사로로 이어져 있다고 본다)

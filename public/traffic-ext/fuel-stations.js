@@ -99,7 +99,7 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
   };
   mat.customProgramCacheKey = () => 'fuel-st-part';
   const mesh = new THREE.InstancedMesh(geo, mat, CAP);
-  mesh.name = name; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = name; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
   scene.add(mesh);
   // 차 색: 흰색, 은색, 검정, 짙은 회색, 파랑, 빨강, 흰색, 은색 (선형 색, 흔한 차 색 비율 근사)
@@ -161,7 +161,15 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
       }
     }
     api.shown = [near.length, nc];
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
+    mesh.count = n;
+    if (!n) return;
+    // A hidden forecourt can miss several draws. Replace its pending prefix as a unit.
+    for (const attr of [mesh.instanceMatrix, mesh.instanceColor, kindA]) {
+      attr.clearUpdateRanges();
+      if (n < CAP) attr.addUpdateRange(0, n * attr.itemSize);
+      attr.needsUpdate = true;
+    }
+    mesh.computeBoundingSphere();
   };
   api.mesh = mesh;
   // [BLDG-A] V58 the forecourts drawn now (terrain there, ground flat enough), for the moving cars (src/traffic/index.js, lot-gates.js):

@@ -11,11 +11,38 @@ export const crc32 = bytes => { let c = 0xffffffff; for (let i = 0; i < bytes.le
 const enc = s => new TextEncoder().encode(s), dec = b => new TextDecoder('utf-8', { fatal: true }).decode(b);
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (t.length % 4)) % 4)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
-async function pipe(bytes, Stream, limit = Infinity) {
-  const r = new Blob([bytes]).stream().pipeThrough(new Stream('deflate-raw')).getReader(), parts = [];
+// Constructor presence alone does not tell us which formats work.
+function rawStream(Stream) {
+  if (typeof Stream !== 'function') return null;
+  try { return new Stream('deflate-raw'); }
+  catch (e) {
+    if (e instanceof TypeError || e?.name === 'NotSupportedError') return null;
+    throw e;
+  }
+}
+
+async function pipe(bytes, stream, limit) {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const parts = [];
   let n = 0;
-  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > limit) { r.cancel?.(); throw new SaveCodeError('size'); } parts.push(value); }
-  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      n += value.length;
+      if (n > limit) {
+        await reader.cancel().catch(() => {});
+        throw new SaveCodeError('size');
+      }
+      parts.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(n);
+  let offset = 0;
+  for (const part of parts) { out.set(part, offset); offset += part.length; }
+  return out;
 }
 export class SaveCodeError extends Error { constructor(code, detail = '') { super(`${code}${detail ? ': ' + detail : ''}`); this.code = code; } }
 
@@ -137,12 +164,19 @@ export function validate(obj) {
   return { data, dropped };
 }
 
-export async function encode(saved, { compress = typeof CompressionStream === 'function' } = {}) {
+// SWJ1j. or SWJ1z. followed by unpadded base64url, a dot and 8 hex digits.
+const MAX_BODY = Math.floor((MAX_CODE - 15) * 3 / 4);
+export async function encode(saved, { compress } = {}) {
   const { data } = validate(saved), json = JSON.stringify(data), raw = enc(json);
   if (raw.length > MAX_JSON) throw new SaveCodeError('size');
-  const body = compress ? await pipe(raw, CompressionStream) : raw;
-  const code = `${PREFIX}${VERSION}${compress ? 'z' : 'j'}.${b64u(body)}.${crc32(raw).toString(16).padStart(8, '0')}`;
-  if (code.length > MAX_CODE) throw new SaveCodeError('size');
+  // Automatic backups must round-trip locally. A caller explicitly asking
+  // for compression can still target a different device.
+  const zip = compress === false ? null : rawStream(globalThis.CompressionStream);
+  if (compress && !zip) throw new SaveCodeError('nozip');
+  const useZip = zip && (compress || rawStream(globalThis.DecompressionStream));
+  const body = useZip ? await pipe(raw, zip, MAX_BODY) : raw;
+  if (body.length > MAX_BODY) throw new SaveCodeError('size');
+  const code = `${PREFIX}${VERSION}${useZip ? 'z' : 'j'}.${b64u(body)}.${crc32(raw).toString(16).padStart(8, '0')}`;
   return code;
 }
 
@@ -156,8 +190,9 @@ export async function decode(code) {
   let body; try { body = unb64u(m[3]); } catch { throw new SaveCodeError('format'); }
   let raw;
   if (m[2] === 'z') {
-    if (typeof DecompressionStream !== 'function') throw new SaveCodeError('nozip');
-    try { raw = await pipe(body, DecompressionStream, MAX_JSON); } catch (e) { throw e instanceof SaveCodeError ? e : new SaveCodeError('damaged'); }
+    const unzip = rawStream(globalThis.DecompressionStream);
+    if (!unzip) throw new SaveCodeError('nozip');
+    try { raw = await pipe(body, unzip, MAX_JSON); } catch (e) { throw e instanceof SaveCodeError ? e : new SaveCodeError('damaged'); }
   } else raw = body;
   if (raw.length > MAX_JSON) throw new SaveCodeError('size');
   if (crc32(raw).toString(16).padStart(8, '0') !== m[4]) throw new SaveCodeError('damaged');

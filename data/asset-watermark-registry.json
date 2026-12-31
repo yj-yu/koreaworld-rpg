@@ -33479,17 +33479,17 @@
     {
       "path": "models/heroes/gwanak-weverpolis.glb",
       "watermarkId": "models/heroes/gwanak-weverpolis.glb",
-      "sha256": "0ea0d475be06784473c376ee60086b70a1a993b91411009ca177a8e9a6b0d076",
-      "bytes": 807756,
+      "sha256": "862dd52ce4fdf456738511fff5ebac2791689a368d1402755f08f79d348388ec",
+      "bytes": 808492,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2121,
-      "matchedBits": 1955,
-      "matchRate": 0.921735,
-      "zScore": 38.8454,
-      "tris": 16034,
+      "geomBits": 2119,
+      "matchedBits": 1953,
+      "matchRate": 0.921661,
+      "zScore": 38.8203,
+      "tris": 16050,
       "quantTransforms": [
         {
           "s": [

@@ -61,6 +61,17 @@ export async function weverpolis(site) {
     const pts=ring.map(at), each=(q,fn)=>q.forEach((p,i)=>{const s=strip(p,q[(i+1)%q.length]);fn(s,s.length,i);});
     // ---- shop floors ----
     const storeys=5, S=(LOFT-SHOP)/storeys;
+    // The street worker puts the front shop roof at 43.44 m, 1.46 m below
+    // the curtain wall. Return the opaque band a little inside that roof,
+    // clear of the street facade. The rear roof already reaches the glass.
+    const foot=g+SHOP-(h?0:1.6);
+    if(!h) {
+      const inset=grow(pts,-.06);
+      for(const [i,[x,z]] of pts.entries()){
+        const j=(i+1)%pts.length, [u,v]=pts[j], [a,b]=inset[i], [c,d]=inset[j];
+        face([[a,foot,b],[x,g+SHOP,z],[u,g+SHOP,v],[c,foot,d]],uv(bays[i]?'coat':'side'));
+      }
+    }
     each(pts,(s,L,i)=>{
       const n=bays[i], seed=h*90+i*11;
       if(!n){tiled(s,0,L,g+SHOP,g+CORNICE,0,'wallside',12,F);return;}
@@ -77,8 +88,8 @@ export async function weverpolis(site) {
       s.cap(0,L,g+LOFT+.1,-1.5,0,uv('grey'));
       for(let c=0;c<=n;c++){
         const wide=c===0||c===n?1.5:1.35, a=min(L-wide,max(0,L*c/n-wide/2)), r=a+wide;
-        s.extrusion(a,r,g+SHOP-.1,g+CORNICE,-.2,.5,uv('blue'));
-        for(let y=g+SHOP-.1;y<g+CORNICE-.05;y+=6.4){const Y=min(g+CORNICE,y+6.4);put(s,a,r,y,Y,.512,'tile',0,1,0,(Y-y)/6.4);}
+        s.extrusion(a,r,foot-.1,g+CORNICE,-.2,.5,uv('blue'));
+        for(let y=foot-.1;y<g+CORNICE-.05;y+=6.4){const Y=min(g+CORNICE,y+6.4);put(s,a,r,y,Y,.512,'tile',0,1,0,(Y-y)/6.4);}
         if(c&&c<n)for(const [y,o] of [[21.4,.72],[22,.86],[22.7,.7]])s.extrusion(a-.18,r+.18,g+y,g+y+.22,.4,o,uv('frame'));
       }
     });

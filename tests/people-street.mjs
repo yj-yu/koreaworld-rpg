@@ -320,12 +320,51 @@ for (const x of [.33, -.33]) { const c = citizen({}); c.passGrip = { ...at(c, x,
 }
 
 // 9. dogs: feet on the ground and not sliding, near the owner, sitting down when the owner stays
-const { openDogs, createGait, createWalker, dogOf, KINDS } = await import('../public/people/dogs.js'), dogs = read('../public/avatar-assets/dogs.bin'), pack = openDogs(dogs.buffer.slice(dogs.byteOffset, dogs.byteOffset + dogs.byteLength));
+const { createDogs, openDogs, createGait, createWalker, dogOf, KINDS } = await import('../public/people/dogs.js'), dogs = read('../public/avatar-assets/dogs.bin'), pack = openDogs(dogs.buffer.slice(dogs.byteOffset, dogs.byteOffset + dogs.byteLength));
 assert.deepEqual(Object.keys(pack.breeds).sort(), Object.keys(KINDS).sort()); assert.equal(Object.values(KINDS).reduce((n, k) => n + k.share, 0), 100); assert.equal(new Set(Array.from({ length: 300 }, (_, i) => dogOf(i * 2654435761 >>> 0).kind)).size, 5);
 for (const [name, b] of Object.entries(pack.breeds)) {
   const g = createGait(b), paw = k => { const i = [8, 11, 14, 17][k], j = ['pFL', 'pFR', 'pHL', 'pHR'][k]; return g.point(i, [b.J[j][0], 0, (k < 2 ? b.L / 2 : -b.L / 2 - b.H * .085) + b.H * .01]); };
   for (const v of [.5, 1.2, 2]) { const S = g.stride(v), last = []; let down = 0, slid = 0; for (let s = 0; s <= 200; s++) { g.pose({ phase: s / 200 % 1, v, go: 1 }); for (let k = 0; k < 4; k++) { const p = paw(k); assert.ok(p.every(Number.isFinite) && p[1] > -.012 * b.H / .25, `${name} paw ${k} under the ground: ${p[1]}`); const q = last[k]; if (q && p[1] < .002 && q[1] < .002) { down++; if (Math.abs(p[2] - q[2] + S / 200) > S / 1000) slid++; } last[k] = p; } } assert.ok(down > 330, `${name} hardly touches the ground: ${down}`); assert.ok(slid <= down * .06, `${name} slides on the ground ${slid} of ${down} times at ${v} m/s`); }
   const w = createWalker(g, .4), a = citizen({ gaitMode: 1, gaitSpeed: 1.2 }); for (let t = 0; t < 40; t += 1 / 30) { a.yaw = Math.sin(t * .3); a.x += Math.sin(a.yaw) * .04; a.z += Math.cos(a.yaw) * .04; w.step(1 / 30, a, .1); if (t > 2) assert.ok(Math.hypot(w.x - a.x, w.z - a.z) < 1.9, `${name} is off the leash`); } a.gaitMode = 0; for (let t = 0; t < 14; t += 1 / 30) w.step(1 / 30, a, .1); assert.ok(w.sit > .95 && w.v < .05, `${name} does not sit`);
+}
+// Draw two dogs, then just the second. Its pose stays in the second
+// texture row even when its fur shells move to the first draw slots.
+{
+  const layer = createDogs({ THREE, group: new THREE.Group(), camera: new THREE.PerspectiveCamera(),
+    url: 'dogs.bin', renderer: { isWebGLRenderer: true } });
+  const fetch = globalThis.fetch, walkers = Array.from({ length: 7 }, () => citizen({}));
+  function frame(ids) {
+    layer.begin();
+    for (const id of ids) layer.walk(id, walkers[id], 100, 1 / 30);
+    layer.end();
+  }
+  try {
+    globalThis.fetch = async () => new Response(dogs);
+    frame([0]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(layer.ready);
+    frame([0, 1]);
+    const [dog] = layer.meshes, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    dog.material.onBeforeCompile(shader);
+    const t = shader.uniforms.uJoints.value, width = t.image.width * 4;
+    t.onUpdate(); t.clearUpdateRanges();
+    frame([1]); frame([1]);
+    const row = dog.instanceColor.getX(0);
+    assert.equal(row, 1);
+    assert.deepEqual(t.updateRanges, [{ start: row * width, count: width }]);
+    for (const a of [dog.instanceMatrix, dog.instanceColor]) {
+      assert.deepEqual(a.updateRanges, [{ start: 0, count: dog.count * a.itemSize }]);
+    }
+    frame([1, 0]);
+    assert.deepEqual(t.updateRanges.map(r => r.start), [width, 0], 'reused row and pending row');
+    frame(walkers.keys());
+    assert.deepEqual(t.updateRanges, [], 'one full upload for seven rows');
+    frame([]);
+    assert.equal(layer.meshes.length, 0);
+  } finally {
+    globalThis.fetch = fetch;
+    layer.dispose();
+  }
 }
 // A greeting owns the arm until the wave has finished. No second swing
 // when the animation starts easing out before the greeting timer expires.

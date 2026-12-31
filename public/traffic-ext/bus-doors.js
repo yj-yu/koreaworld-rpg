@@ -112,15 +112,23 @@ export const mine = { at: null, open: 0 };
 /** 문을 연 가까운 버스에 문짝 자리와 실내를 놓는다. hide(ag): 실내 모듈이 직접 그리는 버스 */
 export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) {
   const U = uniform.value;
-  let n = 0;
+  // The door shader still needs a slot for the bus with its own detailed cabin.
+  let n = 0, visible = 0, changed = false;
   const room = M => {
     if (!rooms) {
       rooms = new T.InstancedMesh(inside(T), new T.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 }), SLOTS);
-      rooms.name = 'bus-inside'; rooms.frustumCulled = false; scene.add(rooms);
+      rooms.name = 'bus-inside'; rooms.count = 0; scene.add(rooms);
     }
-    rooms.setMatrixAt(n++, M);
+    const i = visible++, dst = rooms.instanceMatrix.array;
+    if (!changed) {
+      let j = 0;
+      while (j < 16 && dst[i * 16 + j] === Math.fround(M.elements[j])) j++;
+      if (j === 16) return;
+      changed = true;
+    }
+    rooms.setMatrixAt(i, M);
   };
-  if (mine.at?.parent && mine.open > 0) { U[0] = U[1] = 0; U[2] = mine.open; room(mine.at.matrixWorld); }
+  if (mine.at?.parent && mine.open > 0) { U[0] = U[1] = 0; U[2] = mine.open; room(mine.at.matrixWorld); n++; }
   if (agents && eye) for (const a of agents) {
     a._leaf = false;
     if (n >= SLOTS || a.hw || isCoach(a) || formOf(a) || !a.im?.hiIM) continue;
@@ -128,15 +136,23 @@ export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) 
     if (f <= .01 || hypot(m[4] - eye.x, m[5] - eye.y, m[6] - eye.z) > SEE || !drawn(a.im.hiIM, m) && !drawn(a.im.fi?.hiIM, m)) continue;
     a._leaf = true;
     U[n * 3] = m[4]; U[n * 3 + 1] = m[6]; U[n * 3 + 2] = f * f * (3 - 2 * f);
+    n++;
+    if (hide?.(a)) continue;
     const M = drawDoors.m ||= new T.Matrix4();
     a.im.getMatrixAt(a.slot, M);
-    if (hide?.(a)) M.makeScale(0, 0, 0);
     room(M);
   }
   for (let i = n; i < SLOTS; i++) U[i * 3 + 2] = 0;
   if (!rooms) return;
-  if (n || rooms.count) rooms.instanceMatrix.needsUpdate = true;
-  rooms.count = n; rooms.visible = n > 0;
+  changed ||= rooms.count !== visible;
+  rooms.count = visible; rooms.visible = visible > 0;
+  if (visible && changed) {
+    const attr = rooms.instanceMatrix;
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, visible * 16);
+    attr.needsUpdate = true;
+    rooms.computeBoundingSphere();
+  }
   // 문이 열린 안쪽은 지붕 그늘이라 낮에도 조금, 밤에는 실내등만큼 스스로 밝다
   rooms.material.emissive.setScalar(1); rooms.material.emissiveIntensity = .04 + .16 * night;
 }

@@ -22,7 +22,21 @@ function trip(row) {
 
 export function readJournal(value) {
   if (value?.version !== 1 || !Array.isArray(value.trips)) return [];
-  return value.trips.slice(0, MAX_RIDES).map(trip).filter(Boolean);
+  const trips = [];
+  for (const row of value.trips.slice(0, MAX_RIDES)) {
+    const entry = trip(row);
+    if (entry) {
+      if (entry.transfer && row.unlinked === true) entry.unlinked = true;
+      trips.push(entry);
+    } else {
+      // Filtering a damaged row brings unrelated rides together. Keep
+      // this boundary through subsequent saves without losing the
+      // transfer itself or any valid older rides.
+      const newer = trips[trips.length - 1];
+      if (newer?.transfer) newer.unlinked = true;
+    }
+  }
+  return trips;
 }
 
 function credit(areas, region, route, transfer) {
@@ -56,7 +70,7 @@ export function readChallenges(value) {
   for (let i = trips.length - 1; i >= 0; i--) {
     const entry = trips[i];
     credit(areas, entry.region, entry.route, entry.transfer);
-    if (entry.transfer && trips[i + 1] && trips[i + 1].region !== entry.region) crossed = true;
+    if (entry.transfer && !entry.unlinked && trips[i + 1] && trips[i + 1].region !== entry.region) crossed = true;
   }
   return { trips, areas, crossed };
 }
@@ -72,7 +86,11 @@ export function record(value, pack, leg, time) {
   });
   let changedArea = false;
   if (entry) {
-    changedArea = !!(entry.transfer && trips[0] && trips[0].region !== entry.region);
+    if (entry.transfer) {
+      // The first surviving ride may not be the actual previous ride.
+      if (!trips.length || !trip(value.trips[0])) entry.unlinked = true;
+      else changedArea = trips[0].region !== entry.region;
+    }
     credit(areas, entry.region, entry.route, entry.transfer);
     trips.unshift(entry);
   }

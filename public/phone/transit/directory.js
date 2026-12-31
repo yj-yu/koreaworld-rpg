@@ -1,3 +1,4 @@
+import { parseDirect, directCalls } from './direct-search.js';
 import { stopUse, PICKUP_ONLY as BOARD, DROP_OFF_ONLY as EXIT } from '../../app-ext/regional-transit/planner-walk.js';
 import { nextOrigin, serviceFor } from '../../app-ext/regional-transit/planner-time.js';
 import { closest, hubType } from './catalog.js';
@@ -17,29 +18,31 @@ const normalize = s => String(s).toLowerCase().replace(/\s+/g, '');
 // Use the same day and direction rules for the whole directory and for
 // an individual line. A different service at the same bay cannot supply
 // a missing departure, or turn the selected line's terminal into a start.
-function markCalls(flags, route, stops, minute) {
+function markCalls(flags, route, stops, minute, last) {
   const seq = route.stops, use = stopUse(stops);
+  last ??= seq.length - 1;
   if (route.departures?.length !== 0) {
     let first = 0;
-    while (first < seq.length && use?.get(seq[first]) === EXIT) first++;
-    for (let i = first; i < seq.length; i++) {
+    while (first < last && use?.get(seq[first]) === EXIT) first++;
+    for (let i = first; i <= last; i++) {
       if (i > first) flags[seq[i]] |= EXIT;
-      if (i + 1 < seq.length) flags[seq[i]] |= BOARD;
+      if (i < last) flags[seq[i]] |= BOARD;
     }
-    return;
+    return first < last;
   }
   if (!route.previousDepartures?.length && !route.nextDepartures?.length) return;
   // A day off can still have a previous service in flight. A rider
   // cannot exit from it until after a boardable visit in this window.
   const service = serviceFor(route, stops);
   let boarded = false;
-  for (let i = 0; i < seq.length; i++) {
+  for (let i = 0; i <= last; i++) {
     if (boarded) flags[seq[i]] |= EXIT;
-    if (i + 1 < seq.length && use?.get(seq[i]) !== EXIT && Number.isFinite(nextOrigin(service, i, minute))) {
+    if (i < last && use?.get(seq[i]) !== EXIT && Number.isFinite(nextOrigin(service, i, minute))) {
       flags[seq[i]] |= BOARD;
       boarded = true;
     }
   }
+  return boarded;
 }
 
 // Use the stop's position in this view, not stop.index (a joined pack
@@ -340,10 +343,78 @@ function ferryTerm(q, role, filter) {
 
 // Match platform codes, initials, local scripts and the displayed name.
 // Keep results bounded even for a one-character search on a small screen.
+// Search the whole area before the nearest-14 cut. Intersecting two
+// already ranked lists can lose every eligible stop on a long line.
+function compoundStops(pack, origin, parts, names, match, filter, role, minute, includeLine) {
+  const label = lineLabel(normalize(parts.line));
+  if (parts.line && !label) return [];
+  const place = normalize(parts.place);
+  const end = normalize(parts.end);
+  const mask = role || (BOARD | EXIT);
+  const index = indexFor(pack, minute, role);
+  const hubs = hubLinks(pack, index, role);
+
+  function ranker(q, kind, facilities) {
+    if (!q) return () => 1;
+    const alias = facilityAlias(q, kind);
+    const spelling = alternateSign(q);
+    const hit = s => match(s, q) && (!alias || !differentDirection(s, q));
+    return stop => {
+      if (sameLabel(stop.id, q)) return 5;
+      const sign = stop.name;
+      if (sameLabel(sign, q)) return 4;
+      const display = names(sign);
+      if (display !== sign && sameLabel(display, q)) return 4;
+      const links = facilities.get(stop);
+      if (alias && links?.some(alias)) return 3;
+      if (hit(sign) || (display !== sign && hit(display))) return 2;
+      if (links?.some(h => (!kind || h.kind === kind) && (hit(h.name) || hit(names(h.name))))) return 2;
+      return spelling && alternateRank(sign, spelling) ? 1 : 0;
+    };
+  }
+
+  let flags, selection;
+  if (end) {
+    if (role !== BOARD) return [];
+    const use = stopUse(pack.stops);
+    const exits = hubLinks(pack, indexFor(pack, minute, EXIT), EXIT);
+    const direct = directCalls(pack, r => !label || matchesLine(r, label),
+      ranker(end, '', exits), i => use?.get(i) !== BOARD,
+      (out, route, last) => markCalls(out, route, pack.stops, minute, last));
+    flags = restrict(direct.flags, pack.stops);
+    selection = direct.accept;
+  } else {
+    flags = lineCalls(pack, label, minute);
+    if (!flags) return [];
+    selection = label;
+  }
+  const rank = ranker(place, filter, hubs);
+  const hits = closest(pack.stops, origin, (stop, i) => {
+    if (!(flags[i] & mask)) return 0;
+    if (filter && category(stop, filter, pack.hubs) !== filter &&
+        !hubs.get(stop)?.some(h => h.kind === filter)) return 0;
+    return rank(stop);
+  }, 14);
+  if (includeLine && role === BOARD) for (const hit of hits) hit.push(selection);
+  return hits;
+}
+
 export function findStops(pack, origin, query, names, match, filter, use, minute = 0, includeLine = false) {
   const q = normalize(query);
   const alias = q && facilityAlias(q, filter);
   const role = use === 'board' ? BOARD : use === 'exit' ? EXIT : 0;
+  let compound = /@|→|->|번\s/.test(query) && parseDirect(query);
+  if (compound && (compound.end || query.includes('@'))) {
+    // A numbered bay can look like a line prefix (태화강역(2번 정류소)).
+    // Keep explicit @ searches unambiguous even when a sign has that name.
+    if (compound.line && !query.includes('@')) {
+      const sign = normalize(compound.line + compound.place);
+      if (pack.stops.some(s => sameLabel(s.name, sign))) {
+        compound = { line: '', place: sign, end: compound.end };
+      }
+    }
+    return compoundStops(pack, origin, compound, names, match, filter, role, minute, includeLine);
+  }
   const ferry = q.length >= 3 && ferryTerm(q, role, filter);
   if (ferry) {
     const links = hubLinks(pack, indexFor(pack, minute, role), role);
@@ -446,10 +517,17 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
   if (!hits.length && !line) {
     if (variants) return closest(variants, origin, stop => alternateRank(stop.name, spelling), 14);
     const alternate = !filter && alternateSign(q);
-    if (alternate) return closest(pack.stops, origin, (stop, position) => {
-      if (role && !(index.flags[position] & role)) return 0;
-      return alternateRank(stop.name, alternate);
-    }, 14);
+    if (alternate) {
+      const expanded = closest(pack.stops, origin, (stop, position) => {
+        if (role && !(index.flags[position] & role)) return 0;
+        return alternateRank(stop.name, alternate);
+      }, 14);
+      if (expanded.length) return expanded;
+    }
+  }
+  // A literal sign such as 1번 출구 or a full public line label wins.
+  if (!hits.length && !line && compound) {
+    return compoundStops(pack, origin, compound, names, match, filter, role, minute, includeLine);
   }
   // Carry only a short label to the board. Never keep the per-stop flags
   // alive through an event handler or narrow a platform-name selection.

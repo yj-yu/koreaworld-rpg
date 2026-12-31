@@ -1,6 +1,6 @@
 // Shortcuts must preserve A* constraints, even when several walkers ask in one frame.
 import assert from 'node:assert/strict';
-import { cellOf, los, plan, stale, walker } from '../public/nav/nav.js';
+import { cellOf, los, nearestFree, plan, stale, walker } from '../public/nav/nav.js';
 
 const G = { heightAt: () => 0, coverAt: () => 0 };
 function room() {
@@ -8,6 +8,54 @@ function room() {
   return { x0: 0, z0: 0, C: 1, nx, nz, hgt: new Float32Array(n), blk: new Uint8Array(n),
     kind: new Uint8Array(n), cost: new Uint8Array(n).fill(25), dyn: [] };
 }
+// A cut removes a cardinal edge before its neighbour is sampled. A
+// diagonal beside that edge must still detect water on the first plan.
+for (const dx of [-1, 1]) for (const dz of [-1, 1]) for (const horizontal of [false, true]) {
+  const g = room(), a = cellOf(g, 20, 20), b = cellOf(g, 20 + dx, 20 + dz);
+  const side = horizontal ? dx : dz * g.nx, other = b - a - side;
+  const direction = horizontal ? (dx > 0 ? 0 : 1) : (dz > 0 ? 2 : 3);
+  g.cuts = new Map([[a, 1 << direction], [a + side, 1 << (direction ^ 1)]]);
+  g.blk.fill(1);
+  for (const id of [a, b, a + side, a + other]) g.blk[id] = 0;
+  g.hgt.fill(NaN);
+  g.G = { ...G, coverAt: (x, z) => cellOf(g, x, z) === a + side ? 3 : 0 };
+  const bend = horizontal ? [20, 20 + dz] : [20 + dx, 20];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await plan(g.G, 20, 20, 20 + dx, 20 + dz, { grid: g });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.pts, [[20, 20], bend, [20 + dx, 20 + dz]]);
+  }
+  g.blk[a + other] = 1;
+  assert.equal((await plan(g.G, 20, 20, 20 + dx, 20 + dz, { grid: g })).ok, false);
+}
+
+// Check the clipped ring search against a full-grid ordering. Prefer
+// the first reachable ring, then the penalized distance, then row order.
+{
+  const g = room();
+  const ids = Array.from(g.blk.keys());
+  for (const id of ids) {
+    g.blk[id] = id % 7 !== 0;
+    g.kind[id] = id % 3 === 0 ? 1 : 0;
+  }
+  const allowed = (x, z) => (x + 2 * z) % 5 === 1;
+  for (const x of [0, 1, 37, 94, 95]) for (const z of [0, 1, 40, 78, 79]) {
+    const rank = id => {
+      const dx = id % g.nx - x, dz = Math.floor(id / g.nx) - z;
+      return [Math.max(Math.abs(dx), Math.abs(dz)), dx * dx + dz * dz + 6 * g.kind[id]];
+    };
+    const sorted = ids.filter(id => !g.blk[id] && allowed(id % g.nx, Math.floor(id / g.nx)))
+      .sort((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1] || a - b);
+    for (const radius of [0, 1, 3, 40, 100]) {
+      const expected = sorted.find(id => rank(id)[0] <= radius) ?? -1;
+      assert.equal(nearestFree(g, cellOf(g, x, z), radius, allowed), expected);
+    }
+  }
+  assert.equal(nearestFree(g, g.blk.length), -1);
+  g.blk.fill(1);
+  assert.equal(nearestFree(g, 0, 200), -1);
+}
+
 const street = room();
 const route = (grid, ax = 15, az = 36, bx = 74, bz = 36) =>
   plan(G, ax, az, bx, bz, { grid, budget: 1e8, w: 1 });

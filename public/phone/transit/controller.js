@@ -24,6 +24,9 @@ export function createRegional(ui) {
   }
   function activate(pack) {
     const planner = createPlanner(pack);
+    // A direction filter belongs to visits in the old timetable. Do not
+    // apply its route identities to a new date or a joined area.
+    if (typeof state.boardLine === 'function') state.boardLine = null;
     state.search?.dispose();
     Object.assign(state, { pack, planner, search: createSearch(pack, planner) });
   }

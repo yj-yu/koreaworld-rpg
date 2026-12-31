@@ -89,6 +89,16 @@ test('phone form to departure, stop selection, back and all services without ano
   assert.ok(rows.every(r => r.name.startsWith('인제-01 →')));
   buttons.get('전체')();
   assert.ok(rows.some(r => r.name.startsWith('인제-02 →')));
+  phone.back();
+  form.elements.stop.value = '인제-01번 합강2리 -> 서호교';
+  form.onsubmit({ preventDefault() {} });
+  assert.deepEqual(rows.map(r => r.name), ['합강2리']);
+  rows[0].run();
+  assert.ok(rows.length && rows.every(r => r.name.startsWith('인제-01 →')));
+  rows[0].run();
+  assert.ok(rows.some(r => r.icon === '↓' && r.name.includes('서호교')));
+  phone.back();
+  assert.ok(rows.length && rows.every(r => r.name.startsWith('인제-01 →')));
   assert.equal(loads, 1);
 });
 

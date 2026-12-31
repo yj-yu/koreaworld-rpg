@@ -184,7 +184,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
 
   // 업적: 폰에서 한 일을 세고(sv.cnt), 목표에 닿으면 보상을 지갑에 넣는다. 목록과 보상은 phone.json ach.
   sv.cnt ||= {}; sv.ach ||= [];
-  const achVal = k => k === 'chat' ? sv.ct.filter(c => !c.r).length : k === 'home' ? +!!(sv.home && !sv.home.own) : /* 업적은 신의 것: 깃든 몸이 원래 가진 지인과 집은 세지 않는다 */ k === 'gu' ? data.q?.stats?.().visitedDistricts || 0 : sv.cnt[k] || 0;
+  // Family IDs survive an older slot without a contact relationship.
+  // Incoming household news is never an introduction to a new citizen.
+  const household = c => String(c.u).includes(':fam:');
+  const achVal = k => k === 'chat' ? sv.ct.filter(c => !c.r && !household(c)).length : k === 'home' ? +!!(sv.home && !sv.home.own) : /* 업적은 신의 것: 깃든 몸이 원래 가진 지인과 집은 세지 않는다 */ k === 'gu' ? data.q?.stats?.().visitedDistricts || 0 : sv.cnt[k] || 0;
   const cnt = (k, n = 1, mx) => { sv.cnt[k] = mx ? X(sv.cnt[k] || 0, n) : (sv.cnt[k] || 0) + n; save(); achCheck(); };
   function achCheck() {
     for (const [id, e, n, , k, g, w] of J.ach) if (!sv.ach.includes(id) && achVal(k) >= g) {
@@ -1768,8 +1771,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         if (startCall(u, 'talk', true)) return;
       }
     }
-    if (cs.length && Math.random() < .55) {
-      const c = cs[F(Math.random() * cs.length)], n = npc.who(c.u);
+    // Family messages follow the household's own hours below.
+    const peers = cs.filter(c => !household(c));
+    if (peers.length && Math.random() < .55) {
+      const c = peers[F(Math.random() * peers.length)], n = npc.who(c.u);
       const L = (c.r && J.relT?.[c.r]) || J.texts, t = fmt(L[F(Math.random() * L.length)], { p: spot(n)?.name || n.districtShort, d: n.districtShort }); /* 원래 알던 사이(친구, 동료, 이웃)는 그 사이다운 문자 */ msg('💬 ' + n.displayName, t, c.u); remember(c.u, t); toast(f('newText', { n: n.displayName })); refresh(); }
   };
   sv.nextC = X(sv.nextC || 0, Date.now() + 6e5); save();

@@ -202,7 +202,10 @@ export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, stream
       if (extra && Array.isArray(list)) list = list.concat(extra);
     } else {
       const kr = await region();
-      if (!kr?.searchShops) return [];
+      if (!kr?.searchShops) {
+        if (streamer?.enableKorea) throw Error('Regional search unavailable');
+        return [];
+      }
       list = await kr.searchShops(tx, tz);
     }
     if (!Array.isArray(list)) throw Error('Shop tile unavailable');
@@ -212,7 +215,10 @@ export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, stream
   // the nine sign cells. Share the pending decode as well as the final rows.
   function neighbourhood(tx, tz) {
     if (area?.tx === tx && area.tz === tz) return area;
-    const cell = area = { tx, tz };
+    // Carry only the overlap with the last nine cells. Each slot holds
+    // the raw promise, so a rejection reaches every waiting neighbourhood.
+    const previous = area;
+    const cell = area = { tx, tz, slots: [] };
     let loading;
     const region = async () => {
       const kr = streamer?.korea || await (loading ||= streamer?.enableKorea?.());
@@ -224,8 +230,20 @@ export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, stream
       catch { cell.retry = true; return []; }
     };
     const local = [part(labelRows())];
-    for (let i = tx - 1; i <= tx + 1; i++) for (let j = tz - 1; j <= tz + 1; j++)
-      local.push(part(shops(i, j, region)));
+    for (let i = tx - 1; i <= tx + 1; i++) for (let j = tz - 1; j <= tz + 1; j++) {
+      let slot;
+      if (previous && Math.abs(i - previous.tx) <= 1 && Math.abs(j - previous.tz) <= 1) {
+        const mapped = manifest?.chunks?.[i + ',' + j];
+        // A regional visit also needs its own streamer for rural expansion.
+        if (mapped || (streamer?.korea && previous.korea === streamer.korea)) {
+          slot = previous.slots[(i - previous.tx + 1) * 3 + j - previous.tz + 1];
+          if (!mapped) cell.korea = streamer.korea;
+        }
+      }
+      slot ||= shops(i, j, region);
+      cell.slots.push(slot);
+      local.push(part(slot));
+    }
     cell.wait = Promise.all(local).then(parts => {
       if (!labels) cell.retry = true;
       if (cell.retry && area === cell) area = null;
