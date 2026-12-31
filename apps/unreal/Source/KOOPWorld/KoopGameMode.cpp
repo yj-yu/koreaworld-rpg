@@ -1,6 +1,8 @@
 #include "KoopGameMode.h"
 #include "KoopDetail.h"
 #include "KoopSurfaces.h"
+#include "RenderUtils.h"
+#include "RHI.h"
 #include "KoopGiwa.h"
 #include "KoopEaveLayer.h"
 #include "KoopPace.h"
@@ -84,6 +86,13 @@ UStaticMesh* ReadMesh(const FString& Package)
     if (!FPackageName::DoesPackageExist(Package)) return nullptr;
     return LoadObject<UStaticMesh>(nullptr, *Object);
 }
+}
+
+bool KoopSurfaces::AllowYardFinish(bool bCinematic)
+{
+    // Millions of small exposed faces depend on Nanite's cluster culling.
+    // On an unsupported RHI avoid even queuing their fallback meshes.
+    return bCinematic && UseNanite(GMaxRHIShaderPlatform);
 }
 
 FString KoopSurfaces::PartPackage(const FJsonObject& Part)
@@ -245,6 +254,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         const auto Variant = Value->AsObject();
         const FString Tier = Variant->GetStringField(TEXT("tier"));
         if (bBase && Tier != TEXT("base")) continue;
+        if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(bCinematic)) continue;
         const int32 Level = Tier == TEXT("ultra") ? 2 : Tier == TEXT("detail") ? 1 : 0;
         if (Model && !Model->Batches[Level].IsEmpty()) continue;
         const auto& Parts = Variant->GetArrayField(TEXT("parts"));

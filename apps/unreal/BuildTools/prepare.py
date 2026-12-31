@@ -527,6 +527,19 @@ def check_pack(directory):
             seats = [p for p in variant["parts"] if "seatPlan" in p]
             hall = name == "halls/gocheok-dome"
             additions = 2 if seats and not (hall or park) else 1
+            yard = variant.get("yardFinish")
+            if "yardFinish" in variant:
+                expected_parts = ["yard-ceramics", "yard-forged", "yard-timber"]
+                additions = len(expected_parts)
+                extra = variant["parts"][-additions:]
+                ensure(isinstance(yard, dict) and "baseHash" in variant and not seats and not park
+                       and group["category"] == "prop" and name == "models/procedural/hyochang-park"
+                       and [p.get("sourceNode") for p in extra] == expected_parts
+                       and all(p.get("nanite") is True and not p.get("maps") for p in extra)
+                       and all(type(yard.get(k)) is int and yard[k] > 0
+                               for k in ("courses", "caps", "rafters", "handles", "studs", "ends", "triangles"))
+                       and sum(p["indices"] for p in extra) == 3 * yard["triangles"],
+                       "Incomplete outdoor detail")
             if park and "baseHash" in variant:
                 ensure(seats and seats[0].get("sourceNode") == "park-chair"
                        and variant.get("parkCook") == base["parkCook"]
@@ -568,7 +581,7 @@ def check_pack(directory):
                 ensure(expected == check_seats(directory, seats[0]["seatPlan"], base.get("parkSeats")),
                        "Seat plan belongs to a different stand")
             if "baseHash" in variant:
-                ensure((hall or park or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
+                ensure((hall or park or yard or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
                        variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
                        all(part not in base["parts"] for part in variant["parts"][-additions:]),
                        "Stale or duplicated landmark detail")

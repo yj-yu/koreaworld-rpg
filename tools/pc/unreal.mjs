@@ -43,6 +43,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const sites=national?.selectedSites(profile,extraTiles) ?? [];
   const generated=new Map();
   const builders=sites.filter(({site})=>!site.glb && !site.park);
+  const yards=new Map(builders.filter(p=>p.site.yard).map(({row})=>[row.asset,row.id]));
   const parks=sites.filter(({site})=>site.park);
   const gate=sites.find(({row})=>row.asset===stadium);
   if (gate) {
@@ -187,6 +188,13 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     }
     // Authored detail wins. A generated landmark tier reuses the exact base
     // parts without a second model or placement.
+    if (yards.has(id)) {
+      try {
+        const {addYardFinish}=await import('./world/yard-finish.mjs');
+        const reused=await addYardFinish(yards.get(id),generated.get(id),variants,parts,cache);
+        for (const part of reused??[]) { triangles+=part.indices/3; ++count; }
+      } catch (error) { console.warn('Keeping the outdoor base model',id,error.message); }
+    }
     if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');

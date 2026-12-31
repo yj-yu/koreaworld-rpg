@@ -1267,6 +1267,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
     {
         const auto Variant = Value->AsObject();
         if (View.bBaseOnly && Variant->GetStringField(TEXT("tier")) != TEXT("base")) continue;
+        if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(View.bCinematic)) continue;
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
         const auto& Parts=Variant->GetArrayField(TEXT("parts"));
         const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
@@ -1538,6 +1539,7 @@ void FKoopLiveView::PrefetchProps()
         {
             const auto Variant=Value->AsObject();
             if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
+            if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(bCinematic)) continue;
             const auto& Parts=Variant->GetArrayField(TEXT("parts"));
             if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
                 (!bCinematic || Set.Transforms.Num()!=1)) continue;

@@ -46,6 +46,7 @@ inline FString MeshRevision(const FString& Kind, bool bBucket, bool bPanes=false
 }
 
 FString PartPackage(const FJsonObject& Part);
+bool AllowYardFinish(bool bCinematic);
 UStaticMesh* LoadPart(const FJsonObject& Part);
 bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

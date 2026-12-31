@@ -78,6 +78,19 @@ async function check({targets,removed},all) {
     if (site.parkCut) assert.ok(!base.parts.some(p=>p.sourceNode===site.parkCut),'Stale stadium '+id);
     if (site.park && group.variants.some(v=>v.parkCook && v.tier==='detail'))
       assert.ok(cache.frames(asset,base),'Stale stadium seating '+id);
+    if (site.yard) {
+      const detail=group.variants.find(v=>v.tier==='detail');
+      if (detail?.yardFinish) {
+        const {yardRecipe}=await import('./yard-finish.mjs');
+        const entry=yardRecipe(id,base);
+        assert.ok(entry && cache.get(asset,'detail',entry),'Stale outdoor finish '+id);
+        assert.equal(detail.baseHash,base.sourceHash);
+        assert.deepEqual(detail.parts.slice(0,base.parts.length),base.parts);
+        const add=detail.parts.slice(base.parts.length);
+        assert.equal(add.reduce((n,p)=>n+p.indices,0),3*detail.yardFinish.triangles);
+        console.log('Outdoor detail',id,detail.yardFinish);
+      }
+    }
     if (!site.glb) buckets.set(id,base.parts);
     assert.equal(group.variants.find(v=>v.tier==='base')?.sourceHash,entry.sha256,id);
     for (const part of base.parts) {parts++;triangles+=part.indices/3;}
