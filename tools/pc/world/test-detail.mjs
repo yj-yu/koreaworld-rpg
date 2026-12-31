@@ -1,7 +1,9 @@
 import { sampleEdgeAt } from '../../../src/traffic/road-graph.js';
 import { ownOff } from '../../../src/traffic/lanes.js';
 import assert from 'node:assert/strict';
-import { createShelterWait } from '../../../public/npc/regional-crowd.js';
+import { doorPoint, onBus, setForm } from '../../../public/traffic-ext/bus-doors.js';
+import { FORMS } from '../../../public/traffic-ext/bus-forms.js';
+import { createBusRiders, createShelterWait } from '../../../public/npc/regional-crowd.js';
 import { pedestrianFlow } from '../../../public/npc/walking.js';
 import { profile,installDetail,attachDetail } from './detail.mjs';
 
@@ -491,7 +493,7 @@ for (const change of [
   (a,b,g,wait)=>{
     // A bus just opened its door, before the first person steps out.
     const bus={slot:2,active:true,isBus:true,len:11,spawnN:1,doorAt:1,_dw:10,
-      edge:{id:3},motion:[0,0,9,0,-2.5,0,4,0,1]};
+      edge:{id:3},motion:[0,0,9,0,0,0,4,0,1]};
     wait.frame(.05,25,18.2,[{x:-2,z:4,tx:1,tz:0}],[bus],[a,b],{px:0,pz:0,unseen:()=>true});
     assert.equal(wait.stats.calls,1);
     assert.equal(a._rd,10);
@@ -513,4 +515,88 @@ for (const change of [
   assert.ok(rows.slice(157).flat().every(quiet));
 }
 console.log('[PASS] Neighbours at a bus shelter acknowledge an arrival, wait for idle gestures and stop at boarding');
+
+// Take a real door, detour and exit from the bus managers. The person
+// who made room keeps their place while the first passenger steps down.
+function steppingOff(name,reverse=false,change,fps=30) {
+  const bus={slot:7,active:true,isBus:true,kind:'bus',spawnN:1,doorAt:91,len:FORMS.metro.len,
+    edge:{id:3,stopS:5},_dw:10,motion:[5,0,10,0,101,0,217,0,1]};
+  setForm(bus,FORMS.metro);
+  const [x,z]=doorPoint(bus,0,1.95),spot=[{x:x-1.1,z:z-1.5,tx:0,tz:1}];
+  const ctx={px:x,pz:z,unseen:()=>true,ok:(x,z)=>onBus(bus,x,z)[0]<2.65};
+  const riders=createBusRiders({seoul:1}),wait=createShelterWait(riders,{seoul:1});
+  riders.env={h:18.2,pavement:ctx.ok};
+  const people=Array.from({length:12},(_,i)=>({
+    x:x+50+i,z:z+20,y:0,spd:1.3,hs0:(10+i)*7+161,npc:{uuid:'board-'+i},gaitMode:0,yaw:0
+  }));
+  for (let t=1;t<=90;t++) wait.frame(1,t,18.2,spot,[],people,ctx);
+  for (const a of people) if (a.st) { a.x=a.st.x; a.z=a.st.z; }
+  wait.spots[0].t=90;
+  const eye={x:x-2,y:0,z:z-2},dt=1/fps;
+  const game={worldFrames:0,st:{mode:'walk',pos:eye,yaw:0},
+    camera:{position:eye,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:60},
+    manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+    npc:{active:[],crowd:[],visualPose:()=>[0,0,game.worldFrames*dt,0],life:{n:{uuid:'viewer'}}}};
+  installDetail({budget:profile(name)});
+  let a,b;
+  const rows=[];
+  try {
+    for (let i=0;i<4*fps;i++) {
+      riders.frame(dt,91+i*dt,[bus],people,ctx);
+      wait.frame(dt,91+i*dt,18.2,spot,[bus],people,ctx);
+      bus.motion[2]-=dt;
+      a??=people.find(p=>p._rd===2 && !p.ab);
+      if (!a) continue;
+      b??=people.find(p=>p.st?.side && p.st.avoid===a._rb.exit &&
+        p.st.z<z && p.st.z>z-1 && p._rd===10);
+      assert.ok(b);
+      Object.assign(b,{x:b.st.x,z:b.st.z,yaw:b.st.yaw,y:0});
+      a.gaitMode=1; a.y=0;
+      a.x-=a.spd*dt;
+      if (a.x<a.pts[2]) a.vi=2;
+      game.npc.active=reverse?[b,a]:[a,b];
+      game.worldFrames++;
+      if (change) change(i,a,b,game);
+      globalThis.__koopDetail?.frame(game.npc,dt);
+      const sample=worldFrame(game);
+      if (i===2*fps) {
+        assert.deepEqual(worldFrame(game),sample);
+        assert.ok(!JSON.stringify(sample).includes('board-'));
+      }
+      const faces=sample.faces.map(f=>f.slice(1,4));
+      rows.push({i,step:a.buskLift,faces:reverse?faces.reverse():faces,x:a.x,z:a.z});
+    }
+  } finally { delete globalThis.__koopDetail; }
+  return rows;
+}
+const neutral=steppingOff('shared');
+assert.ok(neutral.some(r=>r.step>0) && neutral.every(r=>r.faces.every(quiet)));
+assert.deepEqual(steppingOff('mini'),neutral);
+for (const name of ['full','ultra']) for (const fps of [15,30,60]) {
+  const rows=steppingOff(name,false,null,fps);
+  assert.deepEqual(steppingOff(name,true,null,fps),rows);
+  if (fps===30) assert.deepEqual(rows.map((r,i)=>({...r,faces:neutral[i].faces})),neutral);
+  const first=rows.find(r=>!quiet(r.faces[0])),reply=rows.find(r=>!quiet(r.faces[1]));
+  assert.ok(first && reply && reply.i-first.i>=.2*fps && reply.i-first.i<=.42*fps);
+  assert.ok(rows.every(r=>!(r.step>0) || r.faces.every(quiet)));
+  assert.ok(rows.some(r=>r.faces[0][0]<-.15 && r.faces[0][1]>.55));
+  assert.ok(rows.some(r=>r.faces[1][1]>.53));
+  assert.ok(rows.filter(r=>r.i>first.i+fps).every(r=>r.faces.every(quiet)));
+}
+for (const change of [
+  (a,b)=>{ b.wsPh=true; },
+  (a,b)=>{ b.npc={uuid:'different'}; },
+  (a,b)=>{ b.y=3; },
+  (a,b)=>{ b.st.avoid={...b.st.avoid}; },
+  (a,b)=>{ b.st.side=null; },
+  a=>{ a.lrT=1; },
+  a=>{ a.pts=a.pts.slice(); },
+  (a,b,g)=>{ g.st.pos.x+=30; },
+  (a,b,g)=>{ g.npc.life.n.uuid='different'; }
+]) {
+  const rows=steppingOff('full',false,(i,a,b,g)=>{ if (i===57) change(a,b,g); });
+  assert.ok(rows.some(r=>r.i<57 && !quiet(r.faces[0])));
+  assert.ok(rows.filter(r=>r.i>=57).every(r=>r.faces.every(quiet)));
+}
+console.log('[PASS] A passenger thanks the neighbour who made room at the same door');
 await import('./test-conversations.mjs');

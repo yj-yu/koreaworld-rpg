@@ -47,6 +47,39 @@ assert.deepEqual(f(P('a', 15, '학생')), []);
 const all = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url))).citizens;
 for (const n of all) assert.ok(+n.age < 19 || S.fits(n, S.snap(n, '친구')).length, 'every adult has a story ' + n.uuid);
 
+// Play every help pattern and saved reply for the three neighbourhood stories.
+// Leave several calendar days between visits and restore the journal each time.
+for (const [key, anchor] of [['bookswap','h'], ['portrait','l'], ['supper','w']]) {
+  const n = P('reader', 42, '사무직'), p = S.snap(n, '친구');
+  assert.ok(S.fits(n, p).includes(key));
+  assert.ok(!S.fits(n, { ...p, [anchor]: null }).includes(key));
+  assert.ok(J.k[key].s.every(c => c.to === anchor));
+  for (let mask = 0; mask < 8; mask++) for (const answer of mask & 2 ? [0, 1, 2] : [null]) {
+    let s = { st: { reader: { k: key, i: -1, g: [], d: day(0), p } } };
+    for (let i = 0; i < 3; i++) {
+      const today = day(1 + 4 * i);
+      S.roll(s, today, J);
+      const x = s.st.reader;
+      assert.equal(x.i, i);
+      if (i) assert.equal(S.view(x, J).was, J.k[key].s[i-1][mask & (1 << (i-1)) ? 'y' : 'n']);
+      if (mask & (1 << i)) {
+        const question = S.choice(x, J);
+        assert.ok(S.hit(x, today, question ? question.at(answer) : null));
+        assert.ok(!S.hit(x, today, 0));
+      }
+      s = JSON.parse(JSON.stringify(s));
+    }
+    S.roll(s, day(14), J);
+    const x = s.st.reader, view = S.view(x, J);
+    assert.equal(view.end, mask === 7 ? 3 : mask ? 2 : 1);
+    assert.equal(view.echo, answer == null ? '' : J.k[key].pick.e[answer]);
+    assert.equal(S.echo(x, J, 'm'), answer == null ? '' : J.k[key].pick.m[answer]);
+    assert.equal(s.std.length, 1);
+  }
+}
+assert.ok(!f(P('student', 22, '대학생')).includes('supper'));
+assert.ok(!f(P('retired', 72, '은퇴')).includes('supper'));
+
 // 날마다 오는 사람: 3주 동안 같은 이야기를 두 번 보지 않는다 (예전에는 5일째에 되풀이됐다)
 { const day = d => new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10), A = all.filter(n => +n.age >= 19), kinds = new Set();
   for (let run = 0; run < 40; run++) {

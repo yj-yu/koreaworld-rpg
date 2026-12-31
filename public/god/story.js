@@ -29,6 +29,9 @@ export function fits(n, p, sit = '') {
   if (p.h && age < 60 && /^(혼자|배우자와)/.test(n.family_type || '')) out.push('move');
   if (p.h && age >= 28) out.push('kimchi');
   if (p.l) { if (age < 63) out.push('run'); if (age >= 40) out.push('letter'); if (age >= 30 && age < 66) out.push('band'); out.push('cat'); if (age >= 25) out.push('sleep'); }
+  if (p.h) out.push('bookswap');
+  if (p.l && age >= 28) out.push('portrait');
+  if (p.w && job && n.occupation && !STUDENT.test(o)) out.push('supper');
   return out;
 }
 /** 이야기가 이어지는 동안 그 사람을 다시 찾지 않아도 되게 적어 두는 것: 이름, 친구, 집, 쉬는 곳, 일터 */
@@ -63,7 +66,7 @@ export function roll(s, day, J) {
     if (x.end || !J.k[x.k]) { delete st[u]; continue; } // 결말을 본 다음 날에는 자리를 비운다
     const prev = x.i, hit = x.i >= 0 && !!x.ok;
     if (x.i >= 0) x.g[x.i] = hit ? 1 : 0;
-    x.i++; x.d = day; x.ok = 0; delete x.far; delete x.t; delete x.w0;
+    x.i++; x.d = day; x.ok = 0; delete x.far; delete x.lp; delete x.t; delete x.w0;
     if (x.i >= J.k[x.k].s.length) {
       const c = x.g.reduce((a, b) => a + b, 0), all = x.g.length; x.end = c >= all ? J.k[x.k].pick?.low && x.c === 0 ? 2 : 3 : c ? 2 : 1; // 1 도움 없음, 2 조금, 3 다
       const a = s.std ||= []; a.push([u, x.k, day, x.end]); if (a.length > 40) a.shift();

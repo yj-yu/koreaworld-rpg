@@ -60,7 +60,7 @@ assert.equal(new Set(meals.map(m => m[4])).size, meals.length, 'one result per r
 const allDishes = tourMeals(meals.slice());
 const counts = new Map();
 for (const row of allDishes) counts.set(row[4], (counts.get(row[4]) || 0) + 1);
-assert.equal(allDishes.length, meals.length + 22);
+assert.equal(allDishes.length, meals.length + 22 + 23);
 for (const [, market, lat, lon, dish] of allDishes) {
   const result = has(dish, market);
   assert.deepEqual(result.slice(2), ['l', ...toXZ(lat, lon)], dish);

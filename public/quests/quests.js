@@ -767,6 +767,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
             if (cd.reviewCard) { const v = cd.reviewCard(); addCard(v.got, v.title, v.desc, []); }
             if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
             // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
+            if (cd.capsuleCard) {
+              const v = cd.capsuleCard();
+              addCard(false, v.title, v.desc, [[v.label, v.open]]);
+            }
             if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
             // 친구 엽서: 게임 주마다 다른 광역시 친구가 권한 명소, 버튼은 그 명소로 순간이동
             if (cd.mailCard) { const v = cd.mailCard(); addCard(v.got, v.title, v.desc, v.go ? [['✉️ 엽서 명소로', () => { toggle(false); v.go(); }]] : []); }

@@ -53,3 +53,41 @@ for (const [key] of regions) {
 assert.equal(facilities,3424);
 assert(variants.every(layouts => layouts.size>=20));
 console.log({facilities,layouts:variants.map(v => v.size)});
+
+// Check the shape of the new fields separately from solvability. A
+// connected but unrelated random tree should not pass as a slope or bank.
+function checkParcel(board, first, width, height) {
+  if (width === 1 && height === 1) return true;
+  for (let left=1; left<width; left++) {
+    let crossings = 0;
+    for (let y=0; y<height; y++) if (board[first+4*y+left-1] & 2) crossings++;
+    if (crossings === 1 && checkParcel(board,first,left,height) &&
+        checkParcel(board,first+left,width-left,height)) return true;
+  }
+  for (let top=1; top<height; top++) {
+    let crossings = 0;
+    for (let x=0; x<width; x++) if (board[first+4*(top-1)+x] & 4) crossings++;
+    if (crossings === 1 && checkParcel(board,first,width,top) &&
+        checkParcel(board,first+4*top,width,height-top)) return true;
+  }
+  return false;
+}
+
+for (const key of variants[5]) {
+  const board = key.split(',').map(Number);
+  for (const mask of board.slice(1)) assert([1,8].includes(mask & 9));
+}
+for (const key of variants[6]) {
+  const board = key.split(',').map(Number);
+  const vertical = [1,2,5,6,9,10].every(i => board[i] & 4);
+  const horizontal = [4,5,6,8,9,10].every(i => board[i] & 2);
+  assert.notEqual(vertical,horizontal);
+  const gates = vertical ? [1,5,9,13] : [4,5,6,7];
+  assert.equal(gates.filter(i => board[i] & (vertical ? 2 : 4)).length,1);
+}
+for (const key of variants[7]) {
+  const board = key.split(',').map(Number);
+  assert.deepEqual([board[0],board[3],board[12],board[15]],[6,12,3,9]);
+  assert.equal(board.filter(mask => !(mask & (mask-1))).length,4);
+}
+for (const key of variants[8]) assert(checkParcel(key.split(',').map(Number),0,4,4));

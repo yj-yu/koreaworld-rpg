@@ -1,7 +1,7 @@
 // 이어지는 이야기 카드의 생김새 (day.js가 쓴다, 띄우기와 닫기는 visit.js card): 누구의 무슨 이야기인지, 며칠째인지, 어디서 하고 무엇을 받는지 순서로 읽는다.
 const D = globalThis.document, L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// 그림: 화면의 다른 단추와 같은 흰 선 (24칸, 굵기 1.8, ui/messages.js DRAW와 같은 방식). 앞의 열여덟은 stories.json의 이야기 열쇠
+// 그림: 화면의 다른 단추와 같은 흰 선 (24칸, 굵기 1.8, ui/messages.js DRAW와 같은 방식). 앞의 스물하나는 stories.json의 이야기 열쇠
 export const ICON = {
   interview: 'M3 8h18v12H3ZM9 8V4h6v4M3 13h18M12 12v2',
   shop: 'M5 12v9h14v-9M3 10l2-6h14l2 6q-2.2 3-4.5 0-2.2 3-4.5 0-2.2 3-4.5 0-2.2 3-4.5 0ZM10 21v-5h4v5',
@@ -20,6 +20,9 @@ export const ICON = {
   date: 'M14 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10.5 6.500Q9 2.5 12 2.500t1.5 4M13.5 6.500Q17.5 5 17.5 8t-4 1.500M13.5 9.500q1.5 4-1.5 4t-1.5-4M10.5 9.500Q6.5 11 6.5 8t4-1.500M12 13.500V22M12 20q4 0 5-4',
   team: 'M3 4h18v12H3ZM8 12v-2M12 12V8M16 12v-3M12 16v3M8 22l4-3 4 3',
   sleep: 'M20 14.500A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10.500Z',
+  bookswap: 'M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20M5 9H8M16 9H19',
+  portrait: 'M3 7H7L9 4H15L17 7H21V20H3ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13M18 10H19',
+  supper: 'M3 11H21Q20 19 12 19Q4 19 3 11ZM8 21H16M8 8Q10 6 8 4M14 8Q16 6 14 3',
   noise: 'M5 21V3h14v18ZM9 7h1M14 7h1M9 11h1M14 11h1M10 21v-5h4v5',
   cup: 'M4 9h13v6q0 5-5 5H9q-5 0-5-5ZM17 11h2q2 0 2 2t-2 2h-2M8 3v3M13 3v3',
   done: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',

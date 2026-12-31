@@ -41,6 +41,20 @@ export function createRailCore(data, toXZ, saved) {
   });
   const lines = data.lines.map(([id, name, st, seconds]) => ({ id, name, seconds, st: st.map(i => stations[i]) }));
   for (const l of lines) for (const s of l.st) s.lines.push(l);
+  // Stamp-only visits do not need a trip index. Build it once on the
+  // first actual journey, preserving indexOf's first stop on a loop.
+  let indexed = false;
+  function indexLines() {
+    for (const l of lines) {
+      const Position = l.st.length <= 255 ? Uint8Array : Uint32Array;
+      const position = l.position = new Position(stations.length);
+      for (let i = 0; i < l.st.length; i++) {
+        const id = l.st[i].i;
+        if (!position[id]) position[id] = i + 1;
+      }
+    }
+    indexed = true;
+  }
   // Most regional stops have just one service. Compact the append buffers
   // once the network is linked, preserving station and service order.
   for (const station of stations) station.lines = station.lines.slice();
@@ -74,6 +88,7 @@ export function createRailCore(data, toXZ, saved) {
     if ((tx - fx) ** 2 + (tz - fz) ** 2 < JUMP_M ** 2) return null;
     const b = arrival(tx, tz);
     if (!b) return null;
+    if (!indexed) indexLines();
     const origin = arrival(fx, fz);
     if (origin) return planRailTrip(origin, b, data);
     let best = null, bd = Infinity;
@@ -101,7 +116,7 @@ export function createRailCore(data, toXZ, saved) {
   function connects(a, b) {
     for (const left of a.lines) for (const stop of left.st) {
       if (stop.lines.length < 2) continue;
-      for (const right of b.lines) if (stop.lines.includes(right)) return true;
+      for (const right of b.lines) if (right.position[stop.i]) return true;
     }
     return false;
   }

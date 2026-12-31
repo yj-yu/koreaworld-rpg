@@ -3634,6 +3634,21 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
   // 퀘스트 창 '전국 도시' 탭: 기념품 상자 카드 하나(받은 것 아이콘, 못 받은 곳 ⬜)
+  function capsuleCard() {
+    const en = englishPass(), current = core.saved.capsule;
+    const title = en ? 'Time capsule' : '타임캡슐';
+    const desc = current
+      ? (en ? 'Return to the spot where you left your letter.' : '편지를 묻은 곳으로 돌아가 보세요.')
+      : (en ? 'Leave a souvenir and a letter for yourself in 30 days.' : '30일 뒤의 나에게 기념품과 편지를 남겨 보세요.');
+    const label = current ? (en ? 'Check capsule' : '캡슐 확인') : (en ? 'Write a letter' : '편지 쓰기');
+    async function open() {
+      try {
+        const { openCapsule } = await import('./capsule.js');
+        openCapsule({ G, saved: core.saved, key: STORE_KEY, souvenirs: souv.items(), toXZ, hour: () => clockNow(Date.now()) });
+      } catch { toast?.(englishPass() ? 'Unable to load the time capsule.' : '타임캡슐을 불러오지 못했습니다.'); }
+    }
+    return { title, desc, label, open };
+  }
   function souvenirCard() {
     const { got, n } = souv.progress();
     return {
@@ -4466,7 +4481,13 @@ body.photo-mode #view-hint{display:none}`;
   shelf = makeShelf(core.saved);
   shelf.sync(true);
   // 동네 영웅(hero-core.js): 자리는 명소(spot), 동네 이야기(legend), 맛 지도 시장(food) 이름으로 찾음(새 좌표 없음)
-  const heroPlace = (kind, name) => {
+  const heroPlace = (kind, name, city) => {
+    // Tour stop names repeat across provinces. Resolve against the matching
+    // circuit only and leave the player's tour progress untouched.
+    if (kind === 'tour') {
+      const stop = tour.tours.find(t => t.id === city)?.stops.find(s => s.name === name);
+      return stop && { x: stop.x, z: stop.z };
+    }
     if (kind === 'spot') { for (const c of core.cities) { const s = c.spots.find(q => q.name === name); if (s) return { x: s.x, z: s.z }; } return null; }
     if (kind === 'legend') { for (const c of core.cities) { const p = legends.ofCity(c.id).find(q => q.name === name); if (p) return { x: p.x, z: p.z }; } return null; }
     if (kind === 'food') { for (const c of FOOD_DATA.cities) { const s = c.spots.find(q => q[0] === name); if (s) { const [x, z] = toXZ(s[2], s[3]); return { x, z }; } } return null; }
@@ -4541,7 +4562,7 @@ body.photo-mode #view-hint{display:none}`;
   }
   function heroTalk(x = G?.st?.pos?.x, z = G?.st?.pos?.z) {
     const h = Number.isFinite(x) ? heroAt(x, z) : null;
-    if (!h) { toast?.('🦸 동네 영웅은 광역시 시장과 포구와 역 앞에 있어요. 걸어서 곁에 가면 Shift+R'); return null; }
+    if (!h) { toast?.('🦸 동네 영웅은 광역시 곳곳과 지방 명소에 있어요. 걸어서 곁에 가면 Shift+R'); return null; }
     const t = heroes.talk(h);
     if (t.start) { toast?.(`🗨️ ${h.who}의 말: ${h.hello}`); setTimeout(() => toast?.(`📝 ${h.who} 부탁 (1/${STEPS}): ${t.step.task}`), 1500); save(); }
     else if (t.remind) toast?.(`📝 ${h.who} 부탁 (${t.k + 1}/${STEPS}): ${t.step.task}`);
@@ -4556,7 +4577,7 @@ body.photo-mode #view-hint{display:none}`;
     });
     let nx = null, bd = Infinity;
     for (const h of heroes.heroes) { const k = heroes.state(h.city); if (k === STEPS) continue; const t = k == null ? h : h.steps[k], d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; nx = { x: t.x, z: t.z, l: h.who }; } }
-    const help = `<br><small><span>광역시 동네 영웅 곁에서 Shift+R 로 말을 걸면 명소를 도는 부탁 ${STEPS}가지</span> <span>(지어낸 인물)</span></small>`;
+    const help = `<br><small><span>동네 영웅 곁에서 Shift+R 로 말을 걸면 명소를 도는 부탁 ${STEPS}가지</span> <span>(지어낸 인물)</span></small>`;
     return { got: p.got === p.n, title: `🦸 동네 영웅 (${p.got}/${p.n})`, desc: rows.join('<br>') + help, go: nx && (() => teleport?.(nx.x, nx.z, nx.l)) };
   }
   // 여행 돌아보기: 도장을 모두 합쳐 REVIEW_GOAL 개가 된 다음 폴에서 한 번 알림(🏅, '조용히'에도 보임), J 창 '전국 도시' 탭 맨 위 카드
@@ -4723,6 +4744,9 @@ body.photo-mode #view-hint{display:none}`;
   }
   async function exportCode() {
     let code;
+    if (core.saved.capsule && !globalThis.confirm?.(globalThis.__i18n?.on
+      ? 'The code includes your time capsule. Anyone with the code can read the letter, even before opening day. Copy it?'
+      : '타임캡슐이 포함됩니다. 코드를 가진 사람은 개봉일 전에도 편지를 읽을 수 있습니다. 복사할까요?')) return null;
     try { code = await saveEncode(core.saved); }
     catch (e) { toast?.(codeErr(e)); return null; }
     const ok = await copyText(code);
@@ -4952,7 +4976,7 @@ body.photo-mode #view-hint{display:none}`;
       go: () => teleport?.(s.x, s.z, s.name),
     };
   }
-  Object.assign(api, { mail, checkMail, mailCard });
+  Object.assign(api, { mail, checkMail, mailCard, capsuleCard });
   api.recordRailRide = recordRailRide;
   if (G) G.cities = api;
   return api;

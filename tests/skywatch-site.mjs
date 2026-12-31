@@ -223,4 +223,35 @@ assert.ok(heaviest < 4000, `${heaviest} triangles more at most`);
   assert.ok(S.said.at(-1).includes('1800mm') && !S.game.st.seat);
   S.it.dispose();
 }
+
+// A visitor can step from M46 to M47 without leaving the eyepiece. Let the
+// real dome turn, wait for each field to develop, then check teardown.
+{
+  const saved = now;
+  now = RealDate.parse('2027-01-24T21:00+09:00');
+  const S = await stage('astro-yeongwol-byeolmaro', 21);
+  await S.run(75);
+  const target = () => S.it.state.targets[0].id;
+  S.offers()[0].run();
+  await S.run(1);
+  S.offers()[0].run();
+  await S.run(4, 1 / 60);
+  const { eyepiece } = S.it.state.visit;
+  for (let i = 0; i < 5 && target() !== 'M46'; i++) {
+    S.offers()[0].run();
+    await S.run(75);
+  }
+  assert.equal(target(), 'M46');
+  assert.ok(eyepiece.mesh.visible);
+  const before = eyepiece.mesh.material.map.image.data.slice();
+  S.offers()[0].run();
+  assert.equal(target(), 'M47');
+  await S.run(75);
+  assert.ok(eyepiece.mesh.visible);
+  assert.notDeepEqual(eyepiece.mesh.material.map.image.data, before);
+  S.it.dispose();
+  assert.ok(!S.game.st.seat);
+  assert.equal(S.scene.children.length, 0);
+  now = saved;
+}
 console.log(`skywatch site: ${sites.length} observatories open, turn, shut and are looked through; at most ${heaviest} triangles more`);

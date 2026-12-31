@@ -98,9 +98,12 @@ function tick() {
   const g = G(), P = g?.st?.pos; if (!P || D.hidden || D.getElementById('koop-me')) return; // 누구로 살지 고르는 동안은 기다린다
   if (day0 !== kday()) { if (g.npc?.life?.n || pend || Object.keys(s0().st || {}).length || Object.keys(s0().b || {}).length) sync(); }
   else if (!pend && !s0().stc && g.npc?.life?.n && tried !== g.npc.life.n.uuid) { tried = g.npc.life.n.uuid; sync(); } // 첫 접속: 누구에게든 깃든 뒤에 고른다
-  const s = s0(), me = !g.traffic?.riding && g.st.mode === 'walk';
+  // sync may still be loading the next day. Do not credit a walk to
+  // yesterday while the story is changing.
+  const s = s0(), today = kday(), me = !g.traffic?.riding && g.st.mode === 'walk';
   for (const [u, x] of Object.entries(s.st || {})) {
-    const c = x.i >= 0 && !x.end && !x.ok && J.k[x.k].s[x.i]; if (!c) continue;
+    if (x.d !== today) continue;
+    const c = x.i >= 0 && !x.end && !x.ok && J.k[x.k]?.s[x.i]; if (!c) continue;
     const alone = solo(u, x, c); if (c.v && (c.k === 'earn' || alone)) { const w = g.quests?.state?.won ?? g.quests?.stats?.()?.won; if (w == null) continue; if (x.w0 == null || w < x.w0) x.w0 = w; else if (w - x.w0 >= c.v) did(u); continue; }
     if (c.k === 'act' || alone || c.w === 'fetch') continue; // 사다 주는 일은 근처를 걷는 것으로 끝나지 않는다
     if (g.street?.now?.tale === u) { x.lp = 0; continue; } // 그 사람을 직접 만나는 중 (street/encounters.js)
@@ -125,7 +128,16 @@ function here(px, pz) {
     if (mine(u) || x.i < 0 || x.ok) continue; const K = J.k[x.k], n = who(u), w = names(x.p); if (!K || !n) continue;
     if (x.end) { if (!x.m) return { u, n, end: x.end, s1: [K.m[x.end - 1], S.echo(x, J, 'm')].filter(Boolean).map(t => fill(t, w)).join(' '), did() { x.m = 1; god().sv(); } }; continue; }
     const c = K.s[x.i], q = c.w && !solo(u, x, c) && place(x, c); if (!q || Math.hypot(q.x - px, q.z - pz) > 55) continue;
-    return { u, n, q, w: c.w, s: c.s, x: c.x, fx: c.fx, p: w, got: () => x.got === x.i + 1, s1: fill(c.s1, w), s2: fill(c.s2, w), pick: K.pick?.i === x.i ? K.pick : null, did: c => did(u, c) };
+    // A meeting can finish after midnight or after a different save is
+    // loaded. roll advances the same object, so identity alone is not enough.
+    const step = x.i, day = day0;
+    const current = () => s0().st?.[u] === x && x.i === step && !x.end && day === kday();
+    return {
+      u, n, q, w: c.w, s: c.s, x: c.x, fx: c.fx, p: w,
+      got: () => current() && x.got === step + 1,
+      s1: fill(c.s1, w), s2: fill(c.s2, w), pick: K.pick?.i === step ? K.pick : null,
+      did(answer) { if (current()) did(u, answer); },
+    };
   }
   return null;
 }
@@ -135,7 +147,14 @@ function arrive(x, z) { return land && Math.hypot(land[0] - x, land[1] - z) < 30
 
 const onAct = e => {
   const f = e.detail?.fx; if (!f || e.detail.slot || e.detail.received) return; // slot: 깃든 몸이 일과로 저절로 한 일은 세지 않는다
-  for (const [u, x] of Object.entries(s0().st || {})) { const c = x.i >= 0 && !x.end && !x.ok && J.k[x.k].s[x.i]; if (!c?.fx?.includes(f)) continue; if (c.k === 'act' || solo(u, x, c)) { did(u); break; } if (c.w === 'fetch') { x.got = x.i + 1; god().sv(); break; } }
+  const today = kday();
+  for (const [u, x] of Object.entries(s0().st || {})) {
+    if (x.d !== today || x.i < 0 || x.end || x.ok) continue;
+    const c = J.k[x.k]?.s[x.i];
+    if (!c?.fx?.includes(f)) continue;
+    if (c.k === 'act' || solo(u, x, c)) { did(u); break; }
+    if (c.w === 'fetch') { x.got = x.i + 1; god().sv(); break; }
+  }
 };
 function did(u, c) {
   css();

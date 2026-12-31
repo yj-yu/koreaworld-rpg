@@ -202,6 +202,29 @@ const toasts = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
 const sunRef = cd.sun.saved;
+// The public trip summary never includes the letter. Exporting a private
+// save asks before the clipboard changes, even while the letter is sealed.
+{
+  const letter = journeyActivities(T0).capsule;
+  const oldConfirm = globalThis.confirm, previousClip = clip;
+  cd.core.saved.capsule = letter;
+  try {
+    const summary = await cd.copyShare();
+    assert.ok(!summary.includes(letter.note));
+    globalThis.confirm = () => false;
+    assert.equal(await cd.exportCode(), null);
+    assert.equal(clip, summary);
+    globalThis.confirm = () => true;
+    const exported = await cd.exportCode();
+    assert.equal(clip, exported);
+    assert.deepEqual((await decode(exported)).data.capsule, letter);
+  } finally {
+    if (oldConfirm === undefined) delete globalThis.confirm;
+    else globalThis.confirm = oldConfirm;
+    delete cd.core.saved.capsule;
+    clip = previousClip;
+  }
+}
 // Export records made through the live game and resume on another device.
 // The shelf is a derived display, rebuilt by the shelf core.
 {

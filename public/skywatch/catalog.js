@@ -34,3 +34,49 @@ export const BRIGHT = STARS.map(([name, ra, dec]) => ({ id: name, name, kind: 's
 
 /** Mean brightness of the surface in magnitudes for each square second of arc */
 export const surface = o => o.mag + 2.5 * Math.log10(Math.PI / 4 * o.long * o.wide * 3600);
+
+// Extra fields for comparative viewing. Coordinates (J2000), apparent
+// magnitude, angular diameter in arcminutes and approximate distance in ly
+// from https://www.astropixels.com/messier/messiercat.html, converted to
+// decimal degrees. The existing eyepiece estimates the unresolved stars.
+// Use Messier numbers in both languages, including for neighbouring fields
+// in the same constellation that have no individual common names.
+const OPEN = [
+  ['M6', 265.025, -32.217, 4.2, 25, 1600],
+  ['M7', 268.475, -34.817, 3.3, 80, 800],
+  ['M21', 271.15, -22.5, 6.5, 13, 4250],
+  ['M23', 269.2, -19.017, 6.9, 27, 2150],
+  ['M25', 277.9, -19.25, 6.5, 40, 2000],
+  ['M26', 281.3, -9.4, 8, 15, 5000],
+  ['M29', 305.975, 38.533, 7.1, 7, 4000],
+  ['M34', 40.5, 42.783, 5.5, 35, 1400],
+  ['M36', 84.025, 34.133, 6.3, 12, 4100],
+  ['M38', 82.175, 35.833, 7.4, 21, 4200],
+  ['M39', 323.05, 48.433, 4.6, 32, 825],
+  ['M41', 101.75, -20.733, 4.6, 38, 2300],
+  ['M46', 115.45, -14.817, 6, 27, 5400],
+  ['M47', 114.15, -14.5, 5.2, 30, 1600],
+  ['M48', 123.45, -5.8, 5.5, 54, 1500],
+  ['M50', 105.8, -8.333, 6.3, 16, 3000],
+  ['M52', 351.05, 61.583, 7.3, 13, 5000],
+  ['M93', 116.15, -23.867, 6, 22, 3600],
+  ['M103', 23.3, 60.7, 7.4, 6, 8500],
+];
+const GLOBULAR = [
+  ['M2', 323.375, -.817, 6.5, 12.9, 37900],
+  ['M4', 245.9, -26.533, 5.6, 26.3, 7200],
+  ['M10', 254.275, -4.1, 6.6, 15.1, 14400],
+  ['M12', 251.8, -1.95, 6.7, 14.5, 16000],
+  ['M28', 276.125, -24.867, 6.8, 11.2, 18600],
+  ['M53', 198.225, 18.167, 7.6, 12.6, 59700],
+  ['M56', 289.15, 30.183, 8.3, 7.1, 32900],
+  ['M71', 298.45, 18.783, 8.2, 7.2, 12700],
+  ['M80', 244.25, -22.983, 7.3, 8.9, 32600],
+  ['M92', 259.275, 43.133, 6.4, 11.2, 26700],
+];
+export const CLUSTERS = [];
+for (const [kind, rows] of [['open', OPEN], ['globular', GLOBULAR]]) {
+  for (const [id, ra, dec, mag, size, ly] of rows) {
+    CLUSTERS.push({ id, name: id, kind, ra, dec, v: vector(ra, dec), mag, long: size, wide: size, ly });
+  }
+}

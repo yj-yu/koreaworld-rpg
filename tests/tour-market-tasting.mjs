@@ -15,8 +15,17 @@ const known = new Set(prior.map(([city])=>city));
 const rows = tourMeals(regionalMeals());
 assert.deepEqual(rows.slice(0, prior.length), prior);
 const additions = rows.slice(prior.length);
-const tourMarkets = additions.slice(0,18);
-assert.equal(additions.length,22);
+const previousTour = additions.slice(0,22);
+const gyeonggi = additions.slice(22);
+assert.equal(previousTour.length,22);
+assert.equal(gyeonggi.length,23);
+assert.ok(gyeonggi.every(([city]) => city.startsWith('경기 ')));
+const daily = read('public/data/daily-markets/gg.json').rows;
+const terminals = read('public/data/bus-terminals/gyeonggi.json');
+const extraMarkets = new Set(['동두천제일시장', '오이도전통수산시장', '전곡전통시장']);
+const tourMarkets = previousTour.slice(0,18).concat(gyeonggi.filter(([,name]) =>
+  !extraMarkets.has(name) && name !== '양주역 관광안내소' && name !== '여주종합터미널'));
+assert.equal(tourMarkets.length,36);
 const regional = CITY_DATA.cities.filter(c => !/^경기 |^인천$/.test(c.id));
 assert.equal(regional.length,128);
 assert.equal(new Set(additions.map(([city])=>city)).size, additions.length);
@@ -27,6 +36,28 @@ const game = createTasting(state, FOOD_DATA, toWorld, rows);
 assert.deepEqual(game.log(),previous.log());
 for (const city of regional) assert.ok(game.ofCity(city.id).length, city.id);
 assert.equal(new Set(game.spots.map(s => s.id)).size, game.spots.length);
+// Reload a save with every pre-Gyeonggi dish. Existing rewards and dates
+// must survive, and the next recommendation must be one of the new pins.
+const oldSave = {};
+const oldGame = createTasting(oldSave, FOOD_DATA, toWorld, prior.concat(previousTour));
+for (const [i, spot] of oldGame.spots.entries()) oldGame.taste(spot, 100 + i);
+const upgraded = createTasting(structuredClone(oldSave), FOOD_DATA, toWorld, rows);
+assert.deepEqual(upgraded.log(), oldGame.log());
+assert.equal(upgraded.progress().n - upgraded.progress().got, gyeonggi.length);
+for (const spot of upgraded.log()) {
+  const again = upgraded.taste(spot, 500);
+  assert.ok(!again.first && !again.cityDone);
+  assert.equal(upgraded.saved[spot.id], oldSave.taste[spot.id]);
+}
+for (const [city, name, lat, lon] of gyeonggi) {
+  const [x,z] = toWorld(lat,lon);
+  const next = upgraded.next(x,z);
+  assert.equal(next.id, city + '/' + name);
+  assert.ok(upgraded.taste(next, 600).cityDone);
+  assert.equal(upgraded.taste(next, 601).first, false);
+}
+assert.equal(upgraded.next(0,0), null);
+assert.deepEqual(new Set(game.spots.map(s => s.city)), new Set(CITY_DATA.cities.map(c => c.id)));
 const sources = new Map();
 let farthest = 0;
 for (const [city, name, lat, lon, dish] of additions) {
@@ -37,6 +68,20 @@ for (const [city, name, lat, lon, dish] of additions) {
     const matches = sources.get(province).filter(r=>r[0]===city && r[1]===name && r[4]==='market' && r[5]==='15012894');
     assert.equal(matches.length,1,name);
     assert.deepEqual(matches[0].slice(2,4).map(v=>Math.round(v*1e6)),[lat,lon].map(v=>Math.round(v*1e6)));
+  }
+  if (extraMarkets.has(name)) {
+    const matches = daily.filter(r => r[0] === name && '경기 ' + r[1] === city);
+    assert.equal(matches.length,1,name);
+    assert.deepEqual(matches[0].slice(2,4), [lat,lon].map(v => Math.round(v * 1e6)));
+  }
+  if (name === '양주역 관광안내소') {
+    const station = read('data/journey/tours/경기.json').find(r =>
+      r[0] === city && r[1] === name && r[4] === 'landmark' && r[5] === '15013112');
+    assert.deepEqual(station?.slice(2,4), [lat,lon]);
+  }
+  if (name === '여주종합터미널') {
+    const terminal = terminals.t.find(r => r[0] === name && terminals.c[r[4]].startsWith('여주시 '));
+    assert.deepEqual(terminal?.slice(1,3), toWorld(lat,lon).map(Math.round));
   }
   for (const label of [name,dish]) assert.ok(en[label] && !/[가-힣]/.test(en[label]),label);
   const access = checkAccess(lat,lon);

@@ -75,6 +75,7 @@ try {
   assert.deepEqual(result,{ complete:true, restored:true, inactiveWrites:0 });
   const sequence = await page.evaluate(async () => {
     const { showBoard } = await import('/journey/waterways/board.js');
+    const { stages } = await import('/journey/waterways/fields.js');
     const row = ['강정','M',40000,10980,74800];
     function play(site,solve) {
       document.body.replaceChildren();
@@ -92,7 +93,7 @@ try {
       return board.innerHTML;
     }
     const boards = [];
-    for (let i=0;i<5;i++) {
+    for (let i=0;i<stages;i++) {
       const retry = play(row,false);
       if (retry !== play(row,true)) throw Error('Abandon advanced');
       boards.push(retry);
@@ -100,7 +101,7 @@ try {
     }
     return [new Set(boards).size,play(row,false) === boards[0]];
   });
-  assert.deepEqual(sequence,[5,true]);
+  assert.deepEqual(sequence,[9,true]);
 } finally {
   await browser.close();
 }

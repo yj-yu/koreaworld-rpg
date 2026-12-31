@@ -1,6 +1,5 @@
-// Four fictional 4x4 irrigation layouts. Facility records seed the variants,
+// Fictional 4x4 irrigation layouts. Facility records seed the variants,
 // never a claim about the site's real canals. Each design is a tree.
-export const stages = 5; // original board, then four field designs
 
 function chain(cells, join) {
   for (let i=1; i<cells.length; i++) join(cells[i-1],cells[i]);
@@ -59,7 +58,67 @@ function furrow(join,pick) {
   chain(path,join);
 }
 
-const designs = [terraces,plots,perimeter,furrow];
+// Every field has exactly one upstream neighbour one step closer to the
+// inlet. The opposite corner always receives water in six steps.
+function slope(join,pick) {
+  for (let i=1; i<16; i++) {
+    const west = i<4 || (i%4 !== 0 && pick(2));
+    join(i,west ? i-1 : i-4);
+  }
+}
+
+// Two long mains with one cross gate. The outer banks each have two
+// independently supplied pairs, fed from either end.
+function banks(join,pick) {
+  chain([1,5,9,13],join);
+  chain([2,6,10,14],join);
+  const gate = 1+4*pick(4);
+  join(gate,gate+1);
+  for (const bank of [0,3,8,11]) {
+    join(bank,bank+4);
+    const tap = bank+4*pick(2);
+    join(tap,tap+(bank%4 ? -1 : 1));
+  }
+}
+
+// Four corner branches share an open central channel. Each branch
+// passes through its corner and terminates at the other outside tile.
+function corners(join,pick) {
+  const centre = [5,6,10,9];
+  const gap = pick(4);
+  chain(centre.slice(gap).concat(centre.slice(0,gap)),join);
+  for (const [hub,a,corner,b] of [[5,1,0,4],[6,2,3,7],[10,11,15,14],[9,8,12,13]]) {
+    chain([a,corner,b],join);
+    join(hub,pick(2) ? a : b);
+  }
+}
+
+// Divide a parcel into two smaller fields and give them just one
+// shared sluice. Each cut joins disjoint trees, so no loops can form.
+function parcels(join,pick) {
+  function divide(first,width,height) {
+    if (width===1 && height===1) return;
+    if (height===1 || (width>1 && pick(2))) {
+      const left = 1+pick(width-1);
+      const gate = first+left+4*pick(height);
+      join(gate-1,gate);
+      divide(first,left,height);
+      divide(first+left,width-left,height);
+    } else {
+      const top = 1+pick(height-1);
+      const gate = first+4*top+pick(width);
+      join(gate-4,gate);
+      divide(first,width,top);
+      divide(first+4*top,width,height-top);
+    }
+  }
+  divide(0,4,4);
+}
+
+// Append new designs so every existing facility keeps its first five boards.
+const designs = [terraces,plots,perimeter,furrow,slope,banks,corners,parcels];
+export const stages = designs.length+1;
+
 export function fieldPuzzle(stage,pick,turn) {
   const target = Array(16).fill(0);
   const transpose = pick(2);

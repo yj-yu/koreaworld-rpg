@@ -175,13 +175,3 @@ First version: four kids, one alley, three minutes, and nobody gets hurt. Builds
 Hear the bell at Bosingak on the night of 31 December, stay up and go to see the first sunrise of the year. Choose one citizen to come along, and on the cold path up talk over what you did in this world during the year. As the sun appears you leave one wish, and read it again on the same day a year later.
 
 First version: one route from Bosingak to Namsan or Achasan. Check that year's event times and road closures in the official notice. Builds on the events in `public/news`, `public/journey/sun-core.js` and `public/god/lately.js`.
-
-### 타임캡슐 / Time capsule
-
-좋아하는 자리에 물건 하나와 한 줄 편지를 묻습니다. 실제로 한 달이 지나야 열립니다. 열면 묻던 날 곁에 있던 시민들이 그동안 어떻게 지냈는지 함께 나옵니다. 언제 돌아와도 나를 기다리는 것이 하나쯤 있게 됩니다.
-
-첫 판: 캡슐 하나, 30일, 곁에 있던 시민 셋의 근황. 편지는 플레이어 기기에만 두고, 저장 옮기기에도 포함되는지 확인합니다. 이어 쓸 것: `public/god/lately.js`, `public/journey/save-code.js`.
-
-Bury one object and a one-line letter in a place you like. It opens only after a real month. Inside you also find how the citizens who stood nearby that day have been since. Whenever you come back, something is waiting for you.
-
-First version: one capsule, 30 days, news of three citizens who were there. Keep the letter on the player's device and check that moving a save carries it along. Builds on `public/god/lately.js` and `public/journey/save-code.js`.

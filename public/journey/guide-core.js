@@ -53,7 +53,7 @@ export function buildGuide(f) {
     `주말 밤(금,토,일) 광역시 야시장이 열리면 노점 ${f.bites}곳을 잇는 짧은 길이 미니맵에 점선으로 떠요. 차례로 걸어서 들르면 밤참 도장 (+${xp(f.bitesReward)} XP)`,
   ], [['J', '야시장 밤참 길 카드']]);
   if (f.heroes) add('heroes', '🦸 동네 영웅', [
-    `광역시 ${f.heroes}곳마다 지어낸 동네 사람 한 명이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
+    `전국 ${f.heroes}곳에서 지어낸 동네 사람들이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
   ], [[K.hero.label, '동네 영웅에게 말 걸기 (걸을 때 곁에서)']]);
   add('mail', '💌 친구 엽서', [
     `게임을 ${MAIL_DELAY_S}초 하면 매주 한 번 다른 지역의 친구가 명소를 추천해요. 사진 엽서는 F2로 앨범에 담아요`,

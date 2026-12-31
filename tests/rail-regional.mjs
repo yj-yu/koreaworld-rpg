@@ -147,3 +147,26 @@ assert.deepEqual(platformCore.progress(), { got: matchedSigns, n: stations.size 
 const gzip = gzipSync(readFileSync(new URL('public/journey/rail-data.js', root))).length;
 assert.ok(gzip < 6 * 1024, 'keep the mobile rail payload within 6 KiB compressed');
 console.log('[PASS] rail network', stations.size, 'stops,', direct, 'direct,', transfers, 'one change, gzip', gzip);
+
+// Stamp polling alone must not initialize the departure lookup. Exercise
+// both sides of the byte boundary, including a repeated calling point.
+for (const n of [255, 256]) {
+  const points = Array.from({length:n}, (_, i) => ['s'+i, i*20000, 0]);
+  const ids = points.map((_, i) => i);
+  ids[12] = 1;
+  const seconds = points.map((_, i) => i*60);
+  const network = createRailCore({
+    stations:points, lines:[['local','Local',ids,seconds]], access:0, transfer:0
+  }, (x,z)=>[x,z], {});
+  const line = network.lines[0];
+  network.stamp(0,0);
+  assert.equal(line.position,undefined);
+  const end = points.at(-1)[1];
+  assert.equal(network.trip(20000,0,end,0).min,n-2);
+  const index = line.position;
+  assert.equal(index[12],0);
+  assert.equal(index[1],2);
+  assert.equal(index[n-1],n);
+  assert.equal(network.trip(end,0,20000,0).min,n-2);
+  assert.equal(line.position,index);
+}

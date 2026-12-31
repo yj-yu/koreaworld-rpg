@@ -1,3 +1,4 @@
+import { fieldTrip } from './field-trip.js';
 import { townName } from './towns.js';
 export { townName };
 
@@ -175,6 +176,16 @@ export function makeRound(rows, { cityId, en = false, random = Math.random, limi
     if (subjects.has(p.kind) || !available(p)) continue;
     if (add(p, factQuestion(p, distinct, en, random))) subjects.add(p.kind);
     if (subjects.size >= target) break;
+  }
+
+  // Keep at least one geography or category card. Reuse the same source
+  // and review key so a missed exercise replays with the original numbers.
+  if (cards.length + 1 < Math.floor(limit)) {
+    for (const p of pool) {
+      if (!available(p)) continue;
+      const task = fieldTrip(p, en, random);
+      if (task && add(p, choice(...task, random))) break;
+    }
   }
 
   // In a city round the town is already on screen. Jeju has only two
