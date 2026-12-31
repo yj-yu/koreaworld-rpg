@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { packSeason } from './world/tree-art.mjs';
 import { hallInputs } from './world/hall-inputs.mjs';
+import { yardFiles,yards,yardRows,yardTiles } from './world/yard-sites.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
@@ -35,7 +36,7 @@ const sessionOnly=new Set(['public/god/body.js','public/npc/life-pay.js',
 // portrait. They never enter a cooked region, the rule package or web ZIP.
 // Unclassified tools remain inputs. Do not add a baked asset producer here.
 const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc/impact.mjs','tools/pc/coverage.mjs','tools/pc/storage-index.mjs','tools/pc/asset-index.mjs',...[
-  'check','check-art','visit-art','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','test-closure',
+  'check','check-art','visit-art','visit-yard','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','test-closure',
   'faces','test-faces','nearby','test-nearby',
   'transport','test-transport','test-cyclists','rider','riders','rider-worker',
   'street','street-source','stop-letters','test-stops','check-street',
@@ -99,8 +100,17 @@ function products(folder,name) {
   return record(folder,targets[name].output);
 }
 
-// Only these assets are baked for the live UE viewport. World rules,
-// roads and tile layout are loaded from source when the session runs.
+// A few late-built outdoor places embed their treads in the live slope.
+// Track only cells actually consulted by the local ground sampler.
+function yardInputs(folder) {
+  const path='public/chunks/manifest.json';
+  if (!fingerprint(folder,path)) return [];
+  const map=JSON.parse(readFileSync(join(folder,path)));
+  return yardRows(map.origin).flatMap(({row})=>yardTiles(row,map));
+}
+
+// Only these assets are baked for the live UE viewport. Other road and
+// terrain data is read from source when the session runs.
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
@@ -112,6 +122,7 @@ export function liveArt(folder=root) {
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
+    'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
     ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.

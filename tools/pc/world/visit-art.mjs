@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openSource } from './source.mjs';
 import { localOnly } from './session.mjs';
+import { visitYard } from './visit-yard.mjs';
 
 async function inspectSite({id,x,z,lat,lon}) {
   const g=window.__game,{st,streamer,camera,scene,renderer,THREE}=g;
@@ -109,6 +110,11 @@ export async function visitSites(targets,buckets=new Map()) {
     await page.evaluate(()=>{window.__loopHook=()=>{};});
     for (const {row,site} of targets) {
       const {id,x,z,light}=row;
+      if (site.yard) {
+        assert.equal(heights.get(id),0,'Outdoor place must preserve its absolute heights');
+        await visitYard(page,{site,row},buckets.get(id));
+        continue;
+      }
       let timer,r;
       try {
         r=await Promise.race([

@@ -242,6 +242,25 @@ try {
   const signs=scan();
   writeFileSync(fixture('src/landmarks/ballpark-paint.js'),'shared paint');
   assert.deepEqual(siteChanges(signs,scan()).rows.map(r=>r.id),[park.id,remote.id].sort());
+  // The outdoor builder embeds sampled ground even though its baked
+  // placement uses an absolute Y. Both sides of the 500 m seam count.
+  const {SITES}=await import('../public/places/sites.js');
+  const yard=SITES.find(s=>s.id==='hyochang-park');
+  const yardOrigin={lat:yard.lat+.001,lon:yard.lon+.0001,kx:90000,kz:110000};
+  mkdirSync(fixture('public/places'),{recursive:true});
+  write('places/hyochang-park.js',1);
+  write('chunks/manifest.json',{origin:yardOrigin,terrain,chunks:{'0,0':{file:'c_0_0.bin'}}});
+  const court=scan();
+  write('chunks/height_99_99.bin',2);
+  assert.deepEqual(siteChanges(court,scan()).rows,[]);
+  for (const file of ['height_-1_0.bin','height_0_0.bin','c_0_0.bin']) {
+    const start=scan();
+    write('chunks/'+file,19);
+    assert.deepEqual(siteChanges(start,scan()).rows.map(r=>[r.id,r.change]),[[yard.id,'ground']]);
+  }
+  const bricks=scan();
+  write('places/yard-tools.js',3);
+  assert.deepEqual(siteChanges(bricks,scan()).rows.map(r=>[r.id,r.change]),[[yard.id,'model']]);
   // Audit the names without expanding the handoff. The DB, tab bookmarks
   // and actor-specific prefixes are source names, never stored values.
   const stays={

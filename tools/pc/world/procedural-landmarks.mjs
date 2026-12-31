@@ -6,6 +6,7 @@ import { Document,NodeIO } from '@gltf-transform/core';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
 import { localAsset } from './terrain.mjs';
 import { paintDocument,canPaint } from './transport-paint.mjs';
+import { yards } from './yard-sites.mjs';
 
 async function framework() {
   const previous=globalThis.fetch;
@@ -34,6 +35,7 @@ export async function proceduralModels({paint=canPaint()}={}) {
   const phases=['noon','sunset','night'].map(name=>WORLD_STATIC.todPresets.find(p=>p.id===name));
   const io=new NodeIO();
   return async id=>{
+    if (yards.some(s=>s.id===id)) return (await import('./landmark-yards.mjs')).yardModel(id,paint);
     const load=heroRegionFor(id);
     if (typeof load!=='function' || !/^[\w-]+$/.test(id)) throw Error('Missing landmark builder '+id);
     const assembler=new LandmarkAssembler();

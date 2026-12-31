@@ -17,11 +17,14 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   const {readFileSync}=await import('node:fs');
   const {locations,selectedSites,modelIds}=await import('../tools/pc/world/landmarks.mjs');
   const {parks}=await import('../tools/pc/world/park-sites.mjs');
+  const {SITES}=await import('../public/places/sites.js');
+  const {yards}=await import('../tools/pc/world/yard-sites.mjs');
   const {withParks}=await import('../src/landmarks/ballpark-entry.js');
   const {proceduralModels}=await import('../tools/pc/world/procedural-landmarks.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
   const {meta}=JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json',import.meta.url)));
   const sourceIds=withParks(meta,parks,new Map(),lon=>lon,lat=>lat).map(m=>m.id);
+  sourceIds.push(...SITES.filter(s=>yards.includes(s)).map(s=>s.id));
   assert.deepEqual(selectedSites('atlas').map(p=>p.row.id),sourceIds);
   assert.equal(new Set(sourceIds).size,sourceIds.length);
   assert.deepEqual(locations.filter(p=>p.site.park).map(p=>p.row.id),parks.map(p=>p.id));
@@ -50,6 +53,20 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   const [day,dusk,night]=timber.getExtras().lampRamp;
   assert.ok(0<day && day<dusk && dusk<night);
   assert.ok(model.listMeshes().length>1);
+  const {getBounds}=await import('@gltf-transform/core');
+  for (const s of yards) {
+    const {row}=locations.find(p=>p.row.id===s.id);
+    assert.equal(row.radius,s.r);
+    assert.ok(row.fixed && row.y===0 && selectedSites('world',[row.tile]).some(p=>p.row===row));
+    const {glb}=await build(s.id);
+    assert.equal(globalThis.fetch,previous);
+    const root=(await readModel(glb)).getRoot();
+    const {min,max}=getBounds(root.listScenes()[0]);
+    assert.ok(min[1]>-50 && max[1]<250 && max[1]-min[1]>4,s.id);
+    for (const k of [0,2]) assert.ok(min[k]>-s.r && max[k]<s.r && max[k]-min[k]>25,s.id);
+    assert.equal(root.listTextures().length,0);
+    assert.ok(root.listMeshes().length>=2);
+  }
   await assert.rejects(build('no-such-builder'),/Missing landmark builder/);
   console.log('[PASS] Atlas source coverage, sea-level heights and on-approach heritage lighting');
 }

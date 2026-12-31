@@ -116,6 +116,19 @@ try {
   const lights=liveArt(folder);
   put('src/landmarks/glow.js','export const warmGlow=0xffde87;');
   assert.notEqual(liveArt(folder),lights);
+  const map=JSON.parse(readFileSync(new URL('../public/chunks/manifest.json',import.meta.url)));
+  put('public/chunks/manifest.json',JSON.stringify(map));
+  const yard=liveArt(folder);
+  put('public/chunks/height_99_99.bin','unrelated');
+  assert.equal(liveArt(folder),yard);
+  put('public/chunks/height_-2_2.bin','Hyochang slope');
+  const steps=liveArt(folder);
+  assert.notEqual(steps,yard);
+  put('public/chunks/c_-4_4.bin','neighbouring roadway');
+  const road=liveArt(folder);
+  assert.notEqual(road,steps);
+  put('public/places/hyochang-park-art.js','new plaque');
+  assert.notEqual(liveArt(folder),road);
   // A provider can re-export a helper outside app-ext. Only code in its
   // import graph is a cook input. Check replacement, removal and escape.
   const atlas='public/north/atlas.bin',provider='public/app-ext/north-frontier.js';

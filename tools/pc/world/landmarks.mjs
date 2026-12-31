@@ -4,6 +4,7 @@
 import { readFileSync } from './build-inputs.mjs';
 import { resolveSites } from './landmark-rows.mjs';
 import { parks } from './park-sites.mjs';
+import { yardRows } from './yard-sites.mjs';
 import { approachHeight } from '../../../src/landmarks/ground-reference.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
@@ -11,7 +12,8 @@ import { surfaceAt } from '../surface.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL('../../../public/' + name,import.meta.url)));
 const { origin } = data('chunks/manifest.json');
-export const locations=resolveSites(data('data/landmarks-meta.json'),WORLD_STATIC,origin);
+export const locations=[...resolveSites(data('data/landmarks-meta.json'),WORLD_STATIC,origin),...yardRows(origin)];
+if (new Set(locations.map(s=>s.row.id)).size!==locations.length) throw Error('Duplicate landmark or outdoor place');
 export const landmarks=locations.map(entry=>entry.row);
 const byTile = new Map();
 const byPark = new Map(parks.map(site=>[site.id,site]));
