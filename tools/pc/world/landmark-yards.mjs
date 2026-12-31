@@ -16,7 +16,10 @@ async function paintYard(id) {
   const png=await paintDocument(add=>{
     for (const file of yardFiles(id)) add(file.slice(7),readFileSync(new URL('../../../'+file,import.meta.url)));
   },page=>page.evaluate(async id=>{
-    const T=await import('./three.module.js');
+    // Resolve the closed set served by paintDocument on this page.
+    // These modules do not live next to the Node converter.
+    const source=path=>import(new URL(path,document.baseURI).href);
+    const T=await source('three.module.js');
     // Repaint square atlases in this isolated offline page. The painter
     // owns every glyph, clipping path, margin and UV. Leave the narrow
     // repeating brook tile at its original resolution.
@@ -34,11 +37,11 @@ async function paintYard(id) {
     try {
       const bytes=t=>t.image.toDataURL('image/png').split(',')[1];
       if (id==='forest-park') {
-        const {materials}=await import('./places/forest-park-build.js');
+        const {materials}=await source('places/forest-park-build.js');
         const {still,water}=materials(T);
         return {day:bytes(still.map),light:bytes(still.emissiveMap),water:bytes(water.map)};
       }
-      const art=await import('./places/'+id+'-art.js');
+      const art=await source('places/'+id+'-art.js');
       if (id==='bongeunsa-yard') {
         const {map,glow}=art.pictures(T,false);
         return {day:bytes(map),light:bytes(glow)};

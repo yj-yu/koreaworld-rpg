@@ -43,8 +43,9 @@ export function transportInputs(folder) {
 export const canPaint=()=>existsSync(process.env.CHROME_PATH||chromium.executablePath());
 
 async function paint({fleets,modules}) {
+  // paintDocument serves these files relative to its own origin.
   const [T,{ paint },{ trainPaint },{ trolleybus },{ decoder }]=await Promise.all(
-    [import('./three.module.js'),...modules.map(name=>import('./'+name))]);
+    ['three.module.js',...modules].map(path=>import(new URL(path,document.baseURI).href)));
   const file=async n=>{
     const r=await fetch('./'+n+'.bin');
     if (!r.ok) throw Error('No service file '+n);
