@@ -76,7 +76,7 @@ for (const e of S) for (let i = 0; i < N; i++) {
 }
 const M = ring.length;
 
-export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
+export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt, rim, offsetAt }) {
   const nx = -b.uz, nz = b.ux, ax = [b.ux, 0, b.uz], down = [0, -1, 0], up = [0, 1, 0];
   const uv = (k, a, z, t0 = T, t1 = E) => [-1 - a, k + t0, -1 - z, k + t0, -1 - z, k + t1, -1 - a, k + t1];
   // One lofted ring with smooth normals: half width h across the deck, end radius r.
@@ -97,6 +97,7 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       const j = (i + 1) % M, a = lo[i], z = lo[j];
       if (ring[i][0] === ring[j][0]) { face[2] = face[4] = -run; run += Math.hypot(z[0] - a[0], z[2] - a[2]); face[0] = face[6] = -run; }
       else {
+        if (h0 === r0 && h1 === r1) continue; // A round column has no straight side.
         // Straight side: upright boards, also where the cap widens.
         const e = ring[i][0], u = 60 + e * 20;
         face[2] = -u - e * (h1 - r1); face[0] = -u + e * (h1 - r1); face[4] = -u - e * (h0 - r0); face[6] = -u + e * (h0 - r0);
@@ -115,7 +116,8 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     let A, D;
     for (let i = 0; i < K.length; i++) {
       const [s, y] = K[i], [x, , z] = O[i];
-      const B = [x + nx * l0, y + (f0 ? y0(s) : y0), z + nz * l0], C = [x + nx * l1, y + (f1 ? y1(s) : y1), z + nz * l1];
+      const u = rim ? rim(s,l0) : l0, v = rim ? rim(s,l1) : l1;
+      const B = [x + nx * u, y + (f0 ? y0(s) : y0), z + nz * u], C = [x + nx * v, y + (f1 ? y1(s) : y1), z + nz * v];
       if (i) q(A, B, C, D, c, side, uv(kind, 500 + K[i - 1][0], 500 + s, t0, t1));
       A = B; D = C;
     }
@@ -133,16 +135,16 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
 
   const type = TYPE[bi] || 'B', paint = PAINT[bi] || 0x68787f, conc = bi === 23 ? 0xa89f90 : 0x9b9c9a;
   const near = [], haunch = s => haunchAt(bi, s), reach = bi === 9 ? 50 : 32;
-  const deck = (d, K0, piers = []) => {
-    const K = cut(K0, 150);
+  const deck = (d, K0, piers = [], straight) => {
+    const edge = cut(K0, 150), K = straight || edge;
     const h = d.w * .5, t = d.t, kind = t < 1.6 ? 'I' : type, col = kind === 'P' ? conc : paint, id = kind === 'P' ? DECK : STEEL;
     // Slab edge and the cantilevered part of its underside. It gets darker towards the first girder.
     const out = kind === 'P' ? h * .6 : h - (bi === 4 ? 1.2 : bi === 16 ? .7 : Math.min(2.6, h * .17)), slab = Math.min(.5, t * .3);
     const shade = [conc, conc, mul(conc, .5), mul(conc, .5)];
     for (const e of S) {
       const side = [nx * e, 0, nz * e];
-      strip(K, h * e, 0, h * e, -slab, conc, side, DECK);
-      strip(K, h * e, -slab, out * e, -slab - (kind === 'P' ? .25 : 0), shade, down, DECK, .4, .4);
+      strip(edge, h * e, 0, h * e, -slab, conc, side, DECK);
+      strip(edge, h * e, -slab, out * e, -slab - (kind === 'P' ? .25 : 0), shade, down, DECK, .4, .4);
     }
     const beams = [];
     if (kind === 'P') {
@@ -173,7 +175,7 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
         beams.push([l, w]);
       }
     }
-    near.push({ d, K, h, out, slab, t, kind, col, beams, piers });
+    near.push({ d, K, edge, h, out, slab, t, kind, col, beams, piers });
   };
 
   const shafts = [];
@@ -206,9 +208,14 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
   // (photograph of 2022 named in han-river.js, about 5 m thick, their places across the deck are estimated from it).
   const columns = (s, yT) => {
     const bot = waterY - 4, wT = waterY + 1, top = yT - .35, r = 2.4; if (top < wT + 4) return;
+    // The two half rings meet at the same two points. A pair of
+    // four-sided caps avoids the two collapsed triangles at the ends.
+    const roundLid = (p,c) => {
+      for (let j=0; j<M; j+=N) q(p[j],p[j+1],p[j+2],p[j+3],c,up,flat);
+    };
     for (const l of [-11.5, 0, 11.5]) {
-      lid(loft(s, l, bot, 3.9, 3.9, wT, 3.9, 3.9, conc)[1], conc, up);
-      lid(loft(s, l, wT - .1, r, r, top, r, r, conc, mul(conc, .75))[1], mul(conc, .5), up);
+      roundLid(loft(s, l, bot, 3.9, 3.9, wT, 3.9, 3.9, conc)[1], conc);
+      roundLid(loft(s, l, wT - .1, r, r, top, r, r, conc, mul(conc, .75))[1], mul(conc, .5));
     }
     loft(s, 0, top - 2.2, 12, 1.1, top - .3, 13, 1.1, mul(conc, .6), mul(conc, .7));
     shafts.push([s, top, yT, 13.9, 13.9, wT, top - 2.2]);
@@ -245,9 +252,17 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
   };
 
   // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.
-  const detail = (sides = (e, d, K) => [K], q1 = q, pr1 = pr) => {
+  // Reuse the near batch and only fit out the towers on the south bank.
+  let close = false;
+  const station = rim && ((x,z) => {
+    // Leave some hysteresis so circling the cutoff does not rebuild a bridge.
+    close = (x-b.x1)**2 + (z-b.z1)**2 < (close ? 475 : 420)**2;
+    return close;
+  });
+  const detail = (sides = (e, d, K) => [K], q1 = q, pr1 = pr, south) => {
+    if (south) dongjakTowers({ pt, deck: b.decks[0], deckYAt, offsetAt, bar: pr1, ax });
     const box = (P, Q, w, h, c, k = STEEL) => pr1(P, Q, w, h, c, 0, 0, w, h, uv(k, 1, 1.5, .4, .5));
-    for (const { d, K, h, out, slab, t, kind, col, beams, piers } of near) {
+    for (const { d, K, edge, h, out, slab, t, kind, col, beams, piers } of near) {
       const a = K[0][0], z = K.at(-1)[0], low = Math.min(t - .25, slab + 1.05), ax2 = NEG(ax);
       if (kind !== 'P') for (let s = a + 3; s < z - 2; s += 6) {
         const y = deckYAt(d, s), c = mul(col, .4), c2 = mul(col, .27), tag = uv(STEEL, 0, 2 * out, .3, .4);
@@ -257,14 +272,15 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
         q1(P(.16, out, -low), P(-.16, out, -low), P(-.16, -out, -low), P(.16, -out, -low), mul(col, .55), down, tag);
         // Tapered brackets carry the footway beyond the outer girder.
         if (h - out > .9) for (const e of S) {
-          const A = o => P(o, (h - .15) * e, -slab), B = o => P(o, out * e, -slab), C = o => P(o, out * e, -Math.min(t - .15, slab + 1.3)), k = [mul(col, .85), mul(col, .5), mul(col, .7), mul(col, .8)];
-          q1(A(.06), B(.06), C(.06), P(.06, (h - .15) * e, -slab - .22), k, ax, uv(STEEL, 0, 2, .4, .5));
-          q1(A(-.06), B(-.06), C(-.06), P(-.06, (h - .15) * e, -slab - .22), k, ax2, uv(STEEL, 0, 2, .4, .5));
+          const end = rim ? rim(s,h*e)-.15*e : (h-.15)*e;
+          const A = o => P(o, end, -slab), B = o => P(o, out * e, -slab), C = o => P(o, out * e, -Math.min(t - .15, slab + 1.3)), k = [mul(col, .85), mul(col, .5), mul(col, .7), mul(col, .8)];
+          q1(A(.06), B(.06), C(.06), P(.06, end, -slab - .22), k, ax, uv(STEEL, 0, 2, .4, .5));
+          q1(A(-.06), B(-.06), C(-.06), P(-.06, end, -slab - .22), k, ax2, uv(STEEL, 0, 2, .4, .5));
         }
       }
       // Railing posts. The two rails themselves are part of the far model.
-      for (const e of S) for (const path of sides(e, d, K)) if (path.length > 1) for (let s = path[0][0] + 1; s < path.at(-1)[0]; s += 2.5) {
-        const y = deckYAt(d, s), l = (h - .25) * e;
+      for (const e of S) for (const path of sides(e, d, edge)) if (path.length > 1) for (let s = path[0][0] + 1; s < path.at(-1)[0]; s += 2.5) {
+        const y = deckYAt(d, s), l = rim ? rim(s,(h-.25)*e) : (h-.25)*e;
         box(pt(s, l, y + .5), pt(s, l, y + 1.12), .07, .07, 0x8d9296);
       }
       // Steel finger joints across the road above some piers.
@@ -288,6 +304,99 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch };
+  return { deck, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch, station };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];
+
+export const dongjakOutline = [[-1,-.39],[-.84,-.77],[-.49,-1],[.04,-1],[.24,-.72],[.59,-.72],
+  [.86,-.52],[1,-.15],[.97,.32],[.74,.71],[.43,.92],[-.08,1],[-.62,.86],[-.94,.51]];
+
+// Dongjak, looking back from the river. The deck meets the lift below
+// the two glazed floors. Each has a rounded end, an inset corner and a
+// roof terrace. Photos and floor count from Seoul Metropolitan Government,
+// english.seoul.go.kr/observation-facilities/. Heights, colours, window
+// divisions and the open stair flights are estimates.
+export function dongjakTowers({ pt, deck, deckYAt, offsetAt, quad, bar, glow, ax }) {
+  const white = 0x97968f, dark = 0x0a1014, zinc = 0x474e50;
+  for (const side of S) {
+    const {edge, cafe:[s,l,a,b]} = deck.bays[+(side>0)], y = deckYAt(deck,s);
+    const p = (u,v,h) => pt(s+v,side*(l+u),y+h);
+    const post = (u,v,lo,hi,w,d,col) => bar(p(u,v,lo),p(u,v,hi),w,d,col,hi > 12,ax);
+    const beam = (x,z,w,h,col,caps=0) => bar(p(...x),p(...z),w,h,col,caps);
+    const link = offsetAt(edge,s)-l;
+    // Ruled surfaces with a continuous glass gradient. A dark transom
+    // and slim projecting lips divide the floors without extra materials.
+    const level = (h,k) => dongjakOutline.map(([x,z])=>p(x*k*a,z*k*b,h));
+    const ring = (bottom,top,color) => {
+      for (let i=0,j=bottom.length-1;i<bottom.length;j=i++) {
+        const v = bottom[j], w = bottom[i], dx=w[0]-v[0], dz=w[2]-v[2];
+        quad(v,w,top[i],top[j],color,[-side*dz,0,side*dx]);
+      }
+    };
+    const bottom=level(2.2,.708), lip=level(2.62,.738), sash=level(5.89,.852),
+      sill=level(6.32,.866), glass=level(9.68,.98), roof=level(10.25,1);
+    // Keep the thin metalwork and open stair runs in the existing nearby draw.
+    if (!quad) {
+      for (const v of [-1.94,1.94]) {
+        beam([link,v,.24],[-5.8,v,.24],.14,.48,white);
+        beam([link,v,1.21],[-5.8,v,1.21],.09,.085,zinc);
+        for (let u=link+.6;u<-5.8;u+=2.15) post(u,v,.45,1.22,.065,.065,zinc);
+      }
+      for (const e of S) {
+        post(1.65,e*2.1,-18,2.65,.76,.42,0x5c432c);
+        post(-5.81,e*1.51,0,2.05,.11,.11,zinc);
+      }
+      post(-5.87,0,0,2.15,.09,2.1,0x24333a);
+      // Ground doors face the two one-metre access paths. Their sills
+      // follow height_0_6 at the foot of each shaft, independently.
+      const ground = (side<0 ? 11.98 : 11.6) - y;
+      for (const e of S) post(-5.88,e*.54,ground-.2,ground+2.25,.1,1.03,0x29383f);
+      post(-5.9,0,ground+2.23,ground+2.38,.29,2.34,zinc);
+      for (let i=0;i<5;i++) {
+        const h=-3.15*i;
+        for (const e of S) {
+          const step = h-(e>0 ? 0 : 1.575);
+          beam([.45-1.8*e,1.02*e,step],[.45+1.8*e,1.02*e,step-1.575],1.72,.28,0x707475);
+          beam([.45-1.8*e,1.96*e,step+.44],[.45+1.8*e,1.96*e,step-1.135],.18,.89,white);
+        }
+      }
+      post(-3.25,.69,12.54,14.85,.13,.13,zinc);
+      for (let i=0,j=roof.length-1;i<roof.length;j=i++) {
+        const a=roof[j], b=roof[i], up=v=>[v[0],v[1]+1.05,v[2]];
+        bar(up(a),up(b),.087,.08,zinc);
+        bar(a,up(a),.08,.08,zinc);
+        bar(lip[i],glass[i],.12,.16,dark);
+      }
+      continue;
+    }
+    // The landing ends at the shaft. Keep a clear passage beneath.
+    beam([link,0,-deck.t*.5],[-4,0,-deck.t*.5],4,deck.t,white);
+    // The lift, stairwell spine and returns run all the way to the park.
+    post(-3.75,0,-18,2.65,4.2,4.1,white);
+    post(3.05,0,-18,2.65,1.4,4.1,white);
+    for (let i=0;i<5;i++) {
+      const h=-3.15*i;
+      beam([-2.1,0,h-.1],[4.75,0,h-.1],4.7,.24,white,1);
+    }
+    ring(bottom,lip,white);
+    ring(lip,sash,[0x09141b,0x06111a,0x183949,0x113040]);
+    ring(sash,sill,0x263137);
+    ring(sill,glass,[0x081921,0x06151d,0x235166,0x193e55]);
+    ring(glass,roof,0x697173);
+    const cap = (ring,h,color,up) => {
+      const centre=p(0,0,h);
+      for (let i=0;i<ring.length;i+=2) quad(centre,ring[i],ring[i+1],ring[(i+2)%ring.length],color,[0,up,0]);
+    };
+    cap(bottom,2.2,0x666761,-1);
+    cap(roof,10.25,0x434944,1);
+    post(-3.6,0,10.18,12.45,4.3,4.4,0x373b3d);
+    bar(p(-3.6,0,12.4),p(-3.6,0,12.66),4.65,4.7,0x707474,1,ax);
+    for (let i=0,j=roof.length-1;i<roof.length;j=i++) {
+      // A few lit bays on each floor. Keep the glow on the glass.
+      for (const [line,c] of [[sash,0xffb56d],[glass,0xffdb9a]]) {
+        const window = v=>[v[0],v[1]-.26,v[2]];
+        if (i%2 === +(line===glass)) glow(window(line[j]),window(line[i]),.28,.32,c);
+      }
+    }
+  }
+}

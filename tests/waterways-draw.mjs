@@ -101,7 +101,7 @@ try {
     }
     return [new Set(boards).size,play(row,false) === boards[0]];
   });
-  assert.deepEqual(sequence,[9,true]);
+  assert.deepEqual(sequence,[25,true]);
 } finally {
   await browser.close();
 }

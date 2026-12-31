@@ -639,6 +639,18 @@ Walkable paving replaces short sections of the [side road](https://www.openstree
 
 On 21 September 2025 and 14 May 2026 the median of the 12 Sentinel-2 natural colour pixels centred on the hall footprint was darker than that of the 22 centred on the museum. At 10 m resolution trees and shadows mix with the roofs. Only relative brightness guided the design. The images cannot confirm the materials. Tile 51SYD, Level 2A. Contains modified Copernicus Sentinel data (2025 and 2026).
 
+<a id="windbreaks"></a>
+
+### 들길과 밭둑의 줄나무 / Trees beside lanes and fields
+
+[함흥에서 나오는 길](https://www.flickr.com/photos/toonsarah/49070217471/)의 논 뒤에는 키가 크고 폭이 좁은 나무가 한데 모여 있다. [함흥으로 가는 길](https://www.flickr.com/photos/toonsarah/49070428982/)에서는 밭 너머 낮은 나무의 꼭대기가 들쭉날쭉하다. [고성 고개 남쪽의 밭](https://www.flickr.com/photos/zaruka/4964914651/), [길 가장자리](https://www.flickr.com/photos/zaruka/4965525842/), [마을 앞 들판](https://www.flickr.com/photos/zaruka/4965532498/)을 함께 보고 긴 줄 사이로 경작지가 열리는 모습을 참고했다. 길가 밑동의 흰칠은 [정평 일대 사진](https://www.flickr.com/photos/zaruka/9479448470/)에서 본 처리를 응용했다.
+
+[평안남도](https://www.openstreetmap.org/way/1454947916), [강원도](https://www.openstreetmap.org/way/1548734877), [황해남도](https://www.openstreetmap.org/way/1416523656), [함경북도](https://www.openstreetmap.org/way/548711545) 등의 줄 위치는 OpenStreetMap 기여자의 자료다. 사진은 이 네 지점을 촬영한 기록이 아니다. 줄마다 실제 그루 수, 수종, 흰칠 여부를 알 수 없어 간격과 색을 추정했다. 방풍 효과를 계산하지 않는다.
+
+The two Hamhung views show both tall compact crowns and a lower, uneven line beyond the crops. The southern pass views show gaps between stands, white roadside posts and long views across the fields. A roadside view near Jongphyong informed the short band of limewash. The models use new bark, twigs and leaf shapes drawn in code. The game includes no photo pixels.
+
+Of 194 source ways in the final set, four specify deciduous foliage, three specify broad leaves and the rest have neither tag. The mix of shapes, branch heights, seasons and roadside treatment is an interpretation. A mapped line records neither individual trees nor their present condition. See the [source and licence notes](NORTH.md).
+
 <a id="farm-homes"></a>
 ### 청산리 살림집 / Chongsan-ri Farm Homes
 

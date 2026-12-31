@@ -3,7 +3,7 @@
 //   foot fenders, water gauges and the navigation boards over one span. What tells single bridges apart: the fountain pipe of Banpo, the glass
 //   lounge under Gwangjin, and shelters at the bus stops that lie on a bridge.
 // Axes and elevations come from the live deck profiles via env.hanDecks.
-//   Only bus shelters stand outside the stretch over water,
+//   Only the bus shelters and Dongjak lookouts stand outside the stretch over water,
 //   and nothing on the railway bridges. The stones with the bridge names are in public/props-ext/sign-extras.js.
 // Facts: bridges with lifeline telephones: Lifeline Korea, lifeline.or.kr/business/sos.php (Haengju and Soyang 1 lie outside this map, the Jamsil railway
 //   bridge has no footway here). About four a bridge, two a side, green and white, near a third and two thirds of Mapo, wording of its board: Hankyung
@@ -17,7 +17,7 @@
 export const id = 'han-bridge', R = 200, FINE = 40;
 import { mapoPath } from '../app-ext/mapo-bridge.js';
 import { hash, mix, tint } from './kit.js';
-import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
+import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT, dongjakOutline } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
@@ -30,11 +30,11 @@ const run = (a, z, d, o = []) => { for (let s = a; s < z; s += d) o.push(s); ret
 export function bridges({ profiles, deckYAt, offsetAt, mapoEdge }) {
   return profiles.map(({ w, x1: x, z1: z, ux, uz, sw0: w0, sw1: w1, decks: [U, L], curve }, bi) => {
     const y = s => deckYAt(U, s), off = s => offsetAt(curve, s);
-    const edge = U.mapo ? (s, e) => mapoEdge(s, e, true) : () => w / 2;
+    const edge = U.mapo ? (s, e) => mapoEdge(s, e, true) : U.bays ? (s, e) => offsetAt(U.bays[+(e>0)].edge, s) : () => w / 2;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
     const at = pierStations(bi, U);
     const low = bi === 18, pw = low ? 15 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => deckYAt(L, s) - L.t : s => bi === 4 && s >= 124 ? WATER + ARCH_FOOT : y(s) - U.t - (bi === 16 ? 10.4 : haunchAt(bi, s));
-    const road = U.mapo ? mapoPath.road(w0) : bi === 9 ? 7.2 : w * 5 / 12;
+    const road = U.mapo ? mapoPath.road(w0) : bi === 9 ? 7.2 : U.bays ? w / 2 - 2.45 : w * 5 / 12;
     const centre = U.mapo ? (s, e) => mapoPiers.centre(mapoEdge, s, e) : null;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(U.mapo ? mapoPiers.wet : s => s > w0 + 15 && s < w1 - 15);
     const joints = U.mapo ? mapoPiers.joints.map(s => s + mapoPiers.jointLength / 2) : at.filter((s, i) => i % 3 === 0);
@@ -44,15 +44,20 @@ export function bridges({ profiles, deckYAt, offsetAt, mapoEdge }) {
     const busy = s => bi === POD.bi && abs(s - POD.s + 4.7) < 2 || arcs.some(([p, q, d]) => { return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); });
     const clear = (s, parts) => { for (let i = 0; i < 60 && parts.some(o => busy(s + o)); i++) s += .5; return s; };
     const brk = [...(U.grade || []), ...(curve || []), [U.sa], [U.sb]].map(p => p[0]);
-    return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, edge, pw, under, road, piers, ship, centre, joints, brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
+    if (U.bays) for (const r of U.bays) for (const [s] of r.edge) brk.push(s);
+    return { bi, clear, busy, bays: U.bays, hw: w / 2, ux, uz, w0, w1, y, off, pt, edge, pw, under, road, piers, ship, centre, joints, brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
   });
 }
 
 export async function load(env) {
   const { stops, pod } = await env.json('nature/han-bridge.json'), B = bridges(env.hanDecks()), all = [], bay = run(-2.4, 2.5, .6);
-  for (const [bi, s0, e, name] of stops) { const b = B[bi], s = b.clear(s0 + .3, bay), [x, z] = b.pt(s, e * b.hw); all.push({ k: `s${bi}-${s0}${e > 0 ? 'b' : 'a'}`, x, z, r: 4, b, s, e, name }); }
+  for (const [bi, s0, e, name] of stops) { const b = B[bi], s = b.clear(s0 + .3, bay), [x, z] = b.pt(s, e * b.edge(s,e)); all.push({ k: `s${bi}-${s0}${e > 0 ? 'b' : 'a'}`, x, z, r: 4, b, s, e, name }); }
   { const b = B[POD.bi], [x, z] = b.pt(POD.s, POD.l); all.push({ k: 'g', x, z, r: 14, b, s: POD.s, name: pod }); }
   for (const b of B) {
+    if (b.bays) for (const e of [-1,1]) {
+      const [s] = b.bays[+(e>0)].cafe, mid = (s-9)*.5, [x,z] = b.pt(mid,e*b.edge(mid,e));
+      all.push({ k: e < 0 ? 'c12a' : 'c12b', x, z, r: 36, b, s, e });
+    }
     if (b.bi === 13) for (const e of [1, -1]) for (let i = 0, n = round((JET[1] - JET[0]) / 30); i < n; i++) { const s = JET[0] + 30 * (i + .5), [x, z] = b.pt(s, e * b.hw); all.push({ k: `f${e > 0 ? 'b' : 'a'}${i}`, x, z, r: 15, b, s, e }); }
     if (WALK.includes(b.bi)) {
       const n = floor((b.w1 - b.w0) / SEG), T = b.w1 - b.w0, spots = e => [.34, .68].map((f, i) => b.clear(round(b.w0 + T * (f + .03 * (hash(b.bi, i, e + 2) - .5))) + .3, [0, -.95 * e, 3.2]));
@@ -281,8 +286,44 @@ function* marks({ b, s: s0, half }, out) {
 }
 
 // Shelter at a bus stop on the bridge: roof carried from the back so the footway below stays open, bench, map case, and the pole at the kerb.
+// The lift and stairwell reach the park. Only the two glazed storeys
+// project over the paths. Keep their undersides high enough to walk beneath.
+function* lookout({ b, e, s }, out) {
+  const [,l,a,c] = b.bays[+(e>0)].cafe, y = b.y(s);
+  const volume = (ring, low, top) => {
+    const P = ring.map(([u,v]) => b.pt(s+v,e*(l+u))), X = P.map(p=>p[0]), Z = P.map(p=>p[1]);
+    out.coll?.push({ pts: new Float32Array(P.flat()), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), low: y+low, top: y+top });
+  };
+  const box = (u,v,h) => [[u,-h],[v,-h],[v,h],[u,h]];
+  volume(box(-5.85,4.75,2.1), -18, 2.2);
+  const ring = k => dongjakOutline.map(([u,v]) => [a*u*k,c*v*k]);
+  volume(ring(.815), 2.2, 6.32);
+  volume(ring(.963), 6.32, 10.25);
+  volume(box(-5.92,-1.28,2.35), 10.25, 12.66);
+  yield;
+  // White stall dividers and wheel stops. These are estimates from
+  // the aerial view, along the straight portion of each lay-by.
+  const [x,z] = b.pt(s,e*b.edge(s,e)), F = out.far, N = out.near, yaw = atan2(b.uz*e,-b.ux*e);
+  F.at(x,y,z,yaw); N.at(x,y,z,yaw);
+  const inward = p => e*(b.off(s)-b.off(p));
+  const point = (p,v) => [e*(s-p), b.y(p)-y+.024, inward(p)+v];
+  const stripe = (p,q,v,w) => F.quad(point(p,v),point(q,v),point(q,w),point(p,w),WHITE);
+  const first = e < 0 ? -5 : -10, count = e < 0 ? 10 : 9;
+  F.mark(1);
+  for (let j=0; j<=count; j++) {
+    const p = first+j*2.55;
+    stripe(p-e*.05,p+e*.05,2.8,7.7);
+    if (j<count) {
+      const m = p+1.275;
+      N.box(e*(s-m),b.y(m)-y,3.32+inward(m),1.44,.1,.19,DARK);
+    }
+  }
+  stripe(e>0 ? first : first+count*2.55,e>0 ? first+count*2.55 : first,2.7,2.8);
+  F.mark();
+}
+
 function* shelter({ b, s, e, name }, out) {
-  const F = out.far, N = out.near, y = b.y(s), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz), W = b.hw - b.road, at = (v, q = 0) => b.pt(s + q, e * (b.hw - v)), D = min(1.25, W - .75), [x, z] = at(.62);
+  const F = out.far, N = out.near, y = b.y(s), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz), W = b.hw - b.road, at = (v, q = 0) => b.pt(s + q, e * (b.edge(s + q,e) - v)), D = min(1.25, W - .75), [x, z] = at(.62);
   const c = [.3, .33, .35], frost = [.78, .84, .85]; F.at(x, y, z, yaw); N.at(x, y, z, yaw);
   for (const q of [-2, -.68, .68, 2]) F.box(q, 0, 0, .08, 2.42, .08, c);
   F.box(0, 2.42, D / 2 - .08, 4.5, .07, D, tint(c, 1.15), { bottom: true }); F.box(0, 2.34, D - .1, 4.5, .24, .06, [.16, .3, .5], { bottom: true });
@@ -348,5 +389,5 @@ function* pod({ b, s: s0, name }, out) {
   for (const h of [.5, .8, 1.1, 1.4, 1.7]) N.bar([X(b.hw + .1), T + h, zg - .7], [X(b.hw + .1), T + h, zg + .7], .018, .018, 3, ZINC); // closed gate
   yield;
 }
-const KIND = { w: footway, p: pier, n: marks, s: shelter, f: fountain, g: pod };
+const KIND = { c: lookout, w: footway, p: pier, n: marks, s: shelter, f: fountain, g: pod };
 export function build(s, env, out) { return KIND[s.k[0]](s, out); }

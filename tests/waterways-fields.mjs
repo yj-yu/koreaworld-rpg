@@ -1,8 +1,44 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { records, regions, pageUrl } from '../public/journey/waterways/catalog.js';
-import { stages } from '../public/journey/waterways/fields.js';
+import { fieldPuzzle, firstCourse, stages } from '../public/journey/waterways/fields.js';
 import { createRound, flow, neighbor, puzzle, size, turn } from '../public/journey/waterways/puzzle.js';
+
+// Solve backwards from the bottom right. Constrain east and south exits
+// against already oriented cells. The source is fixed and only an actual
+// win counts. This does not consult the generator's ambiguity filter.
+function solutions(start) {
+  const board = start.slice(), wins = [];
+  function place(i,moves) {
+    if (i<0) {
+      if (flow(board).size===16) wins.push(moves);
+      return;
+    }
+    const south = i<12 && !!(board[i+4]&1);
+    const east = i%4!==3 && !!(board[i+1]&8);
+    let mask = start[i], cost = 0;
+    do {
+      board[i] = mask;
+      if (!!(mask&4)===south && !!(mask&2)===east &&
+          (i>=4 || !(mask&1)) && (i%4 || !(mask&8))) {
+        place(i-1,moves+cost);
+      }
+      if (i===0) break;
+      mask = turn(mask);
+      cost++;
+    } while (mask!==start[i]);
+  }
+  place(15,0);
+  return wins;
+}
+
+assert.equal(firstCourse,9);
+assert.equal(stages,25);
+for (let stage=firstCourse;stage<stages;stage++) {
+  // First choices also form the bounded fallback for an unlucky seed.
+  const {start} = fieldPuzzle(stage,()=>0,turn);
+  assert.deepEqual(solutions(start),[20+stage-firstCourse]);
+}
 
 const variants = Array.from({length:stages},() => new Set());
 let facilities = 0;
@@ -13,6 +49,7 @@ for (const [key] of regions) {
       const starts = new Set();
       for (let stage=0; stage<stages; stage++) {
         const { start,target } = puzzle(area,row,stage);
+        if (stage>=firstCourse) assert.deepEqual(solutions(start),[20+stage-firstCourse]);
         starts.add(start.join(','));
         variants[stage].add(target.join(','));
         if (!stage) continue;
@@ -91,3 +128,29 @@ for (const key of variants[7]) {
   assert.equal(board.filter(mask => !(mask & (mask-1))).length,4);
 }
 for (const key of variants[8]) assert(checkParcel(key.split(',').map(Number),0,4,4));
+
+// Check the hint independently by trying all legal single-tile repairs.
+// A gate must attach to the solved supply line and maximise its growth.
+function supplied(board,target) {
+  return flow(board.map((mask,i)=>mask===target[i] ? mask : 0)).size;
+}
+const sample = ['강정','M',40000,10980,74800];
+for (let stage=firstCourse;stage<stages;stage++) {
+  const round = createRound('강진군',sample,stage);
+  const {target} = puzzle('강진군',sample,stage);
+  for (let i=1;i<16;i+=2) round.rotate(i);
+  let previous = supplied(round.board,target);
+  while (round.wet.size<16) {
+    let best = previous;
+    for (let i=1;i<16;i++) {
+      const candidate = round.board.slice();
+      candidate[i] = target[i];
+      best = Math.max(best,supplied(candidate,target));
+    }
+    assert(best>previous);
+    assert(round.help());
+    assert.equal(supplied(round.board,target),best);
+    previous = best;
+  }
+  assert.equal(previous,16);
+}

@@ -128,6 +128,11 @@ export function fitRiverApproach(surveyed,points, heights, chain, ground, rise) 
 
 
 export function replacesBuilding(ch,P,n,h){
+    // The lifted Dongjak observatories replace these exact two shells.
+    // Match their height and first corner as well as the tile and ring size.
+    if (ch.tx===0 && ch.tz===13 && (
+        n===15 && abs(h-10.4)<.05 && abs(P[0]-167.6)<.1 && abs(P[1]-6715.7)<.1 ||
+        n===11 && h===7 && abs(P[0]-282.7)<.1 && abs(P[1]-6727.9)<.1)) return true;
     // Mulbit floating stage. Replace only the extruded shell, retain the chunk ID.
     if (ch.tx===-9 && ch.tz===7 && n===44 && h===12 &&
         abs(P[0]+4411.5)<.1 && abs(P[1]-3792.4)<.1) return true;
@@ -156,11 +161,25 @@ export function clipPaint(hd,surveyed){
 const {round}=Math;
 const clamp=(x,a,b)=>min(b,max(a,x));
 export function bridgeHit(I,overlaps){
-  return function hanHit(x, z, ux, uz, m) {
+  function hanHit(x, z, ux, uz, m) {
   for (const b of I.hanBridges || []) {
     if (m == 1 && b.railOnly || !overlaps(x, z, 0, b.x0, b.z0, b.x1b, b.z1b) || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .3 : .72)) continue;
     const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, {sA,sB,D,sa,sb} = b;
-    if (abs(px * b.nx + pz * b.nz - (b.off?.[round(s)] || 0)) > b.w * .5 + [s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5, 10, 18, 2.2][m]) continue;
+    const lat = px * b.nx + pz * b.nz - (b.off?.[round(s)] || 0);
+    let half = b.w * .5;
+    if (b.bays) {
+      // The parking ramps are part of the south deck. The cycle paths
+      // directly below them are on the ground and must remain continuous.
+      const edge = b.bays[+(lat>0)].edge;
+      if (s < edge.at(-1)[0]) {
+        if (m === 2) continue;
+        let i = 1;
+        while (edge[i][0] < s) i++;
+        const [a,p] = edge[i-1], [z,q] = edge[i];
+        half = mix(p,q,max(0,(s-a)/(z-a)));
+      }
+    }
+    if (abs(lat) > half + [s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5, 10, 18, 2.2][m]) continue;
     // Keep the oblique ground ribbons until the deck covers their full width.
     if (!(m & 1)) { if (s >= (m ? sA + 4 : b.junctionEnd ?? sA + 4) && s <= sB - 4) return 1; continue; }
     const mg = m == 3 ? 4 : 16;
@@ -169,10 +188,19 @@ export function bridgeHit(I,overlaps){
     return b.top?.[round(sc)] ?? (sc < sa ? D + (b.yA-D)*(sa-sc)/(sa-sA) : sc > sb ? D + (b.yB-D)*(sc-sb)/(sB-sb) : D);
   }
   return null;
-};
+  }
+  hanHit.dongjak = I.hanBridges?.[12];
+  return hanHit;
 }
 
 export function pathPaint(ch,pts,r,P,w,ry,ribbon,lin,dst){
+  if (pts.liftPath) {
+    // These are the narrow unmarked approaches. The main cycleway
+    // keeps its two directions, borders and centreline.
+    r.w = 1;
+    ribbon(P,r.w,ry,lin([.59,.565,.53]),0);
+    return true;
+  }
   if(ch.tx===-9 && !r.b &&
         ((ch.tz===7 && dst(pts[0],[-4562,3790])<2 && dst(pts.at(-1),[-4250,3967])<2) ||
          (ch.tz===8 && dst(pts[0],[-4314,4040])<2 && dst(pts.at(-1),[-4006,4293])<2))) {
@@ -209,9 +237,41 @@ export function apron(x,z,surveyed,ht){
   if(x>=-3292 && x<=-3248 && z>=4648 && z<=4652 && surveyed(x,4652))return max(3.53,ht(x,z));
 }
 
+// Dongjak south, OSM ways 538875772/3/4 and 919393792/3 (width 1 m).
+// Two short spurs run from the lifts to motorway nodes on the deck.
+// The upper links are part of the slab. End the ground paths at the
+// actual lift doors instead of drawing three paths on top of each other.
+function liftPath(b, pts) {
+  const [a,p] = pts;
+  const is = ([x,z],u,v) => abs(x-u)<.25 && abs(z-v)<.25;
+  const west = q => is(q,191.2,6713.9), east = q => is(q,266.7,6731.3);
+  if (west(a) && is(p,177.9,6761.2) || is(a,258.4,6779.7) && east(p) || east(a) && west(p)) {
+    return pts.slice();
+  }
+  if (!west(a) && !east(a)) return;
+  const i = +east(a), {cafe:[s,l],fit} = b.bays[i];
+  if (fit?.[round(p[1])]?.[0] !== round(p[0])) return;
+  const u = (i ? 1 : -1)*(l-5.6) + b.off[round(s)];
+  return [a,[b.x1+b.ux*s+b.nx*u,b.z1+b.uz*s+b.nz*u]];
+}
+
 // Split the source line at both ends of a Han deck, keeping its paint key.
 export function clipDeck(r,pts,hanHit,ht,sdir,lp,structures,original){
   if (r.c === 8 || pts.length < 2 || structures?.x(pts)) return original;
+  // Keep the raw coordinates in the source and paint key. The same
+  // endpoints in the traffic graph have been rounded to metres.
+  const b = hanHit.dongjak;
+  if (b?.bays && r.c===7 && !r.flags && pts.length===2) {
+    const access = liftPath(b,pts);
+    if (access) {
+      access.liftPath = true;
+      return [access];
+    }
+  }
+  if (b?.fit && r.c<=1 && (r.flags&1)) pts = pts.map(p => {
+    const q = b.fit[round(p[1])];
+    return q && abs(q[0]-p[0])<=.51 ? [q[1],q[2]] : p;
+  });
   const ceil=Math.ceil, INF=1e9, parts=[];
   const m = r.c > 4 ? 2 : 0; let run = [];
   const fls = () => { if (run.length > 1) parts.push(run); run = []; };

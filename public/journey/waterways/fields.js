@@ -1,6 +1,8 @@
 // Fictional 4x4 irrigation layouts. Facility records seed the variants,
 // never a claim about the site's real canals. Each design is a tree.
 
+import { courses, scramble, unambiguous } from './courses.js';
+
 function chain(cells, join) {
   for (let i=1; i<cells.length; i++) join(cells[i-1],cells[i]);
 }
@@ -115,20 +117,26 @@ function parcels(join,pick) {
   divide(0,4,4);
 }
 
-// Append new designs so every existing facility keeps its first five boards.
+// Append new designs so every existing facility keeps its first nine boards.
 const designs = [terraces,plots,perimeter,furrow,slope,banks,corners,parcels];
-export const stages = designs.length+1;
+export const firstCourse = designs.length+1;
+export const stages = firstCourse+courses.length;
 
 export function fieldPuzzle(stage,pick,turn) {
-  const target = Array(16).fill(0);
-  const transpose = pick(2);
-  const project = i => transpose ? (i%4)*4+(i>>2) : i;
-  designs[stage-1]((from,to) => {
-    const a = project(from), b = project(to);
-    const d = b>a ? (b-a===1 ? 1 : 2) : (a-b===1 ? 3 : 0);
-    target[a] |= 1 << d;
-    target[b] |= 1 << (d^2);
-  },pick);
+  const index = stage-firstCourse;
+  if (index>=0) {
+    for (let attempt=0; attempt<16; attempt++) {
+      const target = layout(courses[index],pick);
+      if (!unambiguous(target,turn)) continue;
+      const start = scramble(target,pick,turn,20+index);
+      if (start) return {target,start};
+    }
+    // Each course has a verified first-choice layout. Bound retries for
+    // seeds that repeatedly produce ambiguous or low-capacity trees.
+    const target = layout(courses[index],()=>0);
+    return {target,start:scramble(target,pick,turn,20+index)};
+  }
+  const target = layout(designs[stage-1],pick);
 
   // Scramble distinct movable tiles. A straight pipe has only two states.
   // Restoring the canonical solution gets progressively more expensive.
@@ -142,4 +150,17 @@ export function fieldPuzzle(stage,pick,turn) {
     for (let n=cost; n<4; n++) start[cell] = turn(start[cell]);
   }
   return { target,start };
+}
+
+function layout(design,pick) {
+  const target = Array(16).fill(0);
+  const transpose = pick(2);
+  const project = i => transpose ? (i%4)*4+(i>>2) : i;
+  design((from,to) => {
+    const a = project(from), b = project(to);
+    const d = b>a ? (b-a===1 ? 1 : 2) : (a-b===1 ? 3 : 0);
+    target[a] |= 1 << d;
+    target[b] |= 1 << (d^2);
+  },pick);
+  return target;
 }

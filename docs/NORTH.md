@@ -488,6 +488,12 @@ Search for `Indoor Swimming Pool Complex` in Pyongyang and find its green glass 
 
 Search for `Chongnyon Hotel` in Pyongyang. Climb the stone steps of the green building on Kwangbok Street to see its white canopy and cylindrical stair towers. At `Sosan Hotel`, look for balconies on three faces and curved windows near the roof. Beyond the covered driveway, the path in the park runs through a series of white arches. Lights in three colours trace their curves after sunset. Both [exteriors follow photographs and maps](NORTH_PHOTOS.md#chongchun-hotels). The lobbies and guest rooms are closed.
 
+### 들길과 밭둑의 줄나무 / Rows of trees in the countryside
+
+[평안남도 길가](https://www.openstreetmap.org/way/1454947916)에서 흰칠한 줄기를 따라 걸어 보자. [함경북도 들판](https://www.openstreetmap.org/way/548711545)에는 낮은 가지가 옆으로 퍼진다. 봄에는 듬성듬성 연두색 잎이 나고 가을에는 잎이 누렇게 변한다. 겨울에는 안쪽의 잔가지와 갈색 마른 풀이 남는다. [사진과 위치 근거](NORTH_PHOTOS.md#windbreaks)
+
+The roadside row in South Phyongan has a band of whitewash below the first branches. The field trees in North Hamgyong branch closer to the ground. Look between the branches in spring, under the canopy in summer and at the seed heads below the bare branches in winter.
+
 ### 청산리 / Chongsan-ri
 
 북한 지도에서 `청산리혁명사적관`을 검색하면 남포시의 넓은 마당에 도착한다. 잔디 사이로 난 길을 따라 두 차례 계단을 오르면 세 쌍의 나무문과 꽃무늬 부조가 보인다. 서쪽으로는 낮은 별관과 깃대가 있다. [사진과 지도](NORTH_PHOTOS.md#chongsan)에서 확인한 정면을 중심으로 만들었다. 계단 높이와 보행자의 동선은 추정이다. 문 안으로는 들어갈 수 없다.
@@ -979,6 +985,16 @@ node "$tools/verify.mjs"
 Run `cart-roads.py` after adding houses. The surface table and its 4 km request mask come from the same OpenStreetMap way records as the published roads. The bake matches each clipped record byte for byte. Repeat after repacking the road or building pages. A mismatched page name keeps the old surface.
 
 `streets.py`의 첫 철도 좌표는 세계 좌표를 10 cm 단위로 기록한 값이다. 다음 점부터는 직전 점과의 차이만 기록한다. 새로 집을 추정할 때는 철로 양옆 8 m를 비운다. 이미 배포한 지도는 `python scripts/north/rail_clearance.py`로 검사한다. 지상 일반철도에서 선로 중심부터 자갈층 가장자리까지 2.3 m, 거기서 집까지 0.5 m를 확보한다. 외곽선이 있는 건물은 유지한다. 고가 선로와 노면전차는 이 검사에서 제외한다.
+
+
+```sh
+python "$tools/windbreaks.py"
+node "$tools/windbreaks.mjs"
+```
+
+원본 자료 폴더에서 `windbreaks.py`가 나무가 늘어선 선과 가까운 철도, 송전선, 물길을 추린다. `windbreaks.mjs`가 실제 도로, 지면, 건물, 기존 수목을 읽어 8 m 안팎으로 심을 자리를 찾는다. 네 그루 이상이 이어지고 밭에서 가까운 구간만 남긴다. `windbreaks.bin`을 `public/north/`에, `belt-cells.txt`의 목록을 `public/app-ext/north-world.js`에 반영한 뒤 `node "$tools/windbreaks.mjs" --check`로 둘을 대조한다.
+
+Run both windbreak tools in the source cache after building the road, terrain and house pages. The Python pass selects lines and nearby exclusions. The second pass samples the walkable scene outside Pyongyang. Of 1,497 mapped rows it keeps parts of 194, split into 225 runs with room for 2,340 estimated trees. Copy `windbreaks.bin` to `public/north/` and the generated `beltCells` declaration to `public/app-ext/north-world.js`. Run `node "$tools/windbreaks.mjs" --check` against the deployed pair. The row file contains coordinates, height, local slope and a shared seed. It has no resident or population records.
 
 기존 추정 주택을 정리하려면 `--out` 뒤에 새 폴더 이름을 지정한다. 새 폴더의 `atlas.bin`과 `p_*.bin`을 한 묶음으로 교체하고 이전 목록에서만 참조한 페이지를 걷어 낸다. 북한의 다른 자산은 그대로 둔다. 이때 철도와 건물이 서로 다른 페이지에 있을 수 있으므로 전체 목록을 쓴다.
 

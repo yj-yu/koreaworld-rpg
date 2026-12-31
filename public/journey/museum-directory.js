@@ -14,7 +14,21 @@ function filterSelect(form,label,mask,labels,column,byName=false) {
   return field;
 }
 
-function renderProvince(root,dialog,rows,options,en,province) {
+function renderProvince(root,dialog,rows,options,en,province,records) {
+  const launch = button(root,tr('순회 전시 기획단'),async () => {
+    const current = () => dialog.open && dialog.contains(launch);
+    if (!current() || launch.disabled) return;
+    launch.disabled = true;
+    try {
+      const {openTour} = await import('./exhibit/index.js');
+      if (current()) openTour({parent:dialog, rows, records, options, en, province});
+    } catch {
+      if (current()) launch.textContent = tr('순회 전시 기획단') + ' / ' + tr('다시 시도');
+    } finally {
+      if (current()) launch.disabled = false;
+    }
+  });
+  launch.style.cssText = 'display:block;width:100%;margin-top:10px;background:#a3ebcc;color:#102e2b;font-size:16px;font-weight:650';
   const hasHeritage = provinces.some(([key])=>key===province);
   const form = element('form',root,null,'md-filters');
   form.onsubmit = event=>event.preventDefault();
@@ -133,7 +147,7 @@ export function openMuseumDirectory(options,cd) {
       if (!dialog.open) return;
       const rows = museumRows(data,key,options.position,options.toXZ,s=>englishSite(s,window.__i18n));
       const fragment = document.createDocumentFragment();
-      renderProvince(fragment,dialog,rows,options,en,key);
+      renderProvince(fragment,dialog,rows,options,en,key,data.rows);
       content.appendChild(fragment);
       status.hidden = true;
     },()=>{

@@ -9,7 +9,7 @@
 //   6. 0 chunk-edge mid-air bridge cliffs meeting ground roads (was 249) & 0 dropped short stubs (was 34)
 //   7. Seamless Han River bridge <-> real OSM approach road alignment & elevation continuity
 //   8. Smooth elevated viaduct deck profiles (meanDeckCurvatureM < 0.008m)
-//   9. 0 blue soundwalls blocking merging elevated ramps/viaducts across all 13 QA interchange chunks
+//   9. 0 blue soundwalls blocking merging elevated ramps/viaducts across the QA interchange chunks
 import { viaductControls } from '../scripts/lib/viaduct-controls.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -595,7 +595,7 @@ for (const b of HAN) {
 }
 assert.equal(hanBadEnds, 0, `Han River bridge floating/ungrounded ends: ${hanBadEnds}`);
 
-// 8 & 9) Boot REAL chunk-worker.js on 16 major Seoul IC & viaduct chunks to verify:
+// 8 & 9) Boot REAL chunk-worker.js on major Seoul IC & viaduct chunks to verify:
 //   - 0 interior junction vertical step cliffs (> 0.5m)
 //   - Smooth concrete girder profile (meanDeckCurvatureM < 0.008m, interior < 0.005m)
 //   - Open viaduct merge clearance (0 soundwall triangles blocking another merging elevated deck)
@@ -618,6 +618,7 @@ const QA_CHUNKS = [
   [-7, 6, 'mapo-north-ic'],
   [-5, 8, 'wonhyo-north-ic'],
   [5, 7, 'hannam-north-ic'],
+  [0, 11, 'dongjak-north-ic'],
   [0, 13, 'olympic-exp'],
   [-1, 13, 'olympic-west-ic'],
   [11, -8, 'jungnang-ic'],
@@ -652,6 +653,25 @@ for (const [tx, tz, label] of QA_CHUNKS) {
       maxInteriorStep = Math.max(maxInteriorStep, d1, d2);
       curvSum += cv; curvCount++;
       if (i > 18 && i < s.ys.length - 19) { intCurvSum += cv; intCurvCount++; }
+    }
+  }
+  // A moved deck end can miss its keyed grade. All three arms at the
+  // north fork can then fall together, with no step between them.
+  if (tx===0 && (tz===11 || tz===13)) {
+    const b = hanBridges[12], d = b.decks[0], north = tz===11;
+    const end = north ? d.sB : d.sA, joins = new Set();
+    for (const {s:r,x,z,y} of ends) {
+      const along = (x-b.x1)*b.ux+(z-b.z1)*b.uz;
+      const across = (x-b.x1)*b.nx+(z-b.z1)*b.nz;
+      if (r.c>1 || Math.abs(across)>40 || Math.abs(along-end)>(north ? 50 : 5)) continue;
+      assert.ok(Math.abs(y-deckYAt(d,end))<.15, '동작대교 접속 단차 '+[x,z,y]);
+      joins.add(r);
+    }
+    assert.equal(joins.size,north ? 5 : 6,'동작대교 접속로 '+label);
+    for (const {pts,ys} of joins) {
+      const key = [...pts[0],...pts.at(-1)].map(dm).join(), fit = viaductControls.get(key);
+      assert.ok(fit && Math.abs(ys[0]-fit[0])<.02 && Math.abs(ys.at(-1)-fit[1])<.02,
+        '동작대교 고가도로 높이 '+key);
     }
   }
   for (let i = 0; i < ends.length; i++) {

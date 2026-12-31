@@ -1,5 +1,5 @@
 import { Mmin, Mmax, Mabs, Mfloor, Mround, Mceil, Msin, Mcos, Matan2, Msqrt } from './math.js';
-import { bridgeSurfaceAt, inHanBridgeWaterCorridor } from '../han-geo.js';
+import { bridgeSurfaceAt, inHanBridgeWaterCorridor, HAN_BRIDGE_PROFILES } from '../han-geo.js';
 import { hypot as Mhypot } from '../hyp.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
 import { getTrafficMeta } from '../props/streetlights.js';
@@ -172,6 +172,7 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
       else arcs.set(i, road);
     }
   }
+  const fit = HAN_BRIDGE_PROFILES[12]?.decks[0].fit;
   for (let i = 0; i < (mapRoads?.length || 0); i++) {
     const r = mapRoads[i];
     if (!(i + 1 & 1023)) yield;
@@ -180,6 +181,18 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
     let row = r;
     if (mapW?.[i]) { row = r.slice(); row[1] = mapW[i]; }
+    // Dongjak. Shift the endpoints before building the nodes, including
+    // the ramp ends shared with the two main carriageways. Work on the
+    // width-adjusted copy, never on the map or the navigation data.
+    if (fit && row !== r && r[0] <= 1 && mapOW?.[i] === '1') {
+      for (let j=2; j<row.length; j+=2) {
+        const p = fit[row[j+1]];
+        if (p && p[0] === row[j]) {
+          row[j] = p[1]; row[j+1] = p[2]; row.onDeck = true;
+          if (p[3]) row[1] = p[3];
+        }
+      }
+    }
     roads.push(row); rOW.push(mapOW?.[i]); rI.push(i);
     // An ordinary vertex beside a ring is not a junction. Only its arm tips join.
     if (r.ringStops) continue;
@@ -242,7 +255,7 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
   };
   const oneWay = [];
   for (let ri = 0; ri < roads.length; ri++) { if (!(ri & 511)) yield; oneWay.push(oneWayOf(roads[ri], ri)); }
-  const pushPair = (u, v, cls, w, arr, ow, ri, ring) => {
+  const pushPair = (u, v, cls, w, arr, ow, ri, ring, onDeck) => {
     if (u === v || arr.length < 4) return;
     // 30m 안에서 되돌아가는(130도 넘게 꺾이는) 꼭짓점이 있는 구간은 지도 선 오류(교차로 고리 등)라 차가 서로 겹쳐 달리므로 뺀다.
     for (let i = 2; i + 3 < arr.length; i += 2) {
@@ -286,6 +299,14 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
       const sides = opt?.laneBounds?.[ri];
       if (ow && sides) { [e.cl,e.cr] = sides; e.fitted = 1; if (sides[2]) e.fitLanes = sides[2]; }
       e.bridge = h === 1; e.ri = ri; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
+      // The metres of deck above dry land include the two forks.
+      // They need the deck height before a vehicle reaches the water.
+      if (onDeck && (h || bridgeSurfaceAt(P[0],P[1],0) != null || bridgeSurfaceAt(P[n-2],P[n-1],0) != null)) {
+        e.bridge = true;
+        e.fitted = e.ow = 1; e.sep = 0;
+        e.cl = e.cr = Mmin(w*.5,5.15);
+        e.deckLanes = Mround(w/3.5);
+      }
       // Each restored one-way link owns a unique negative road number.
       // Adding streets elsewhere shifts these edges in the graph. Keep
       // route and stop choices stable, with a nonnegative seed for dwell.
@@ -322,7 +343,7 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
         // next northbound node. Include the last bend on both incoming paths.
         if (x === 3088 && z === 9469 && (rI[ri] === 12017 || rI[ri] === 12020) &&
             nodes[v][0] === 3086 && nodes[v][1] === 9464) run.push(3086,9464);
-        pushPair(u, v, P[0], P[1], run, oneWay[ri], rI[ri], P.ring);
+        pushPair(u, v, P[0], P[1], run, oneWay[ri], rI[ri], P.ring,P.onDeck);
         u = v; run = [x, z];
       }
     }

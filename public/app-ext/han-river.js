@@ -3,7 +3,7 @@ import {buildMapo, mapoPath, mapoLanes, ROAD_UV as ROAD} from './mapo-bridge.js'
 // Han River water and bridges, built once at the start. Moved out of the Vite bundle (2026-12-23, JS total guard):
 // src/main.js loads it by URL while the start screen loads and calls make(dependencies). Node tests and the WebGPU
 // scene get the same buildHanRiverSystem from src/han-river-build.js. River data stays in src/hanriver.js (H reads it live).
-import { bridgeParts, pierStations, mapoPiers, JET, ARCH_FOOT } from './han-parts.js';
+import { bridgeParts, dongjakTowers, pierStations, mapoPiers, JET, ARCH_FOOT } from './han-parts.js';
 // The rainbow fountain of Banpo: 380 swinging nozzles (30 degrees up, 15 down) on both edges of the bridge.
 // ESTIMATE: 16 m/s at the nozzle and the dance patterns. About 9,100 triangles, one draw, only during a show.
 function jets(THREE, pt, f0, f1, half, y0) {
@@ -235,8 +235,9 @@ function mkBuf(hasUv, hasN, size = 8192) {
   const n0 = () => count, box = (first, ranges, ux, uz) => {
     if (first === count) return;
     // Mapo's two carriageways, rails, piers and lamps run the length of
-    // the bridge in separate passes. Only group the index of a large deck.
-    const dense = count - first >= 131072;
+    // the bridge in separate passes. Group light ribbons along the river
+    // in the same way, keeping the original bank and bridge vertex order.
+    const dense = hasN < 0 || ranges.bySpan || count - first >= 131072;
     const band = dense && new Uint8Array((count - first) / 4);
     const next = dense && new Uint32Array(bins);
     const groups = Array.from({ length: dense ? bins : 1 }, () => []);
@@ -316,6 +317,40 @@ function mkBuf(hasUv, hasN, size = 8192) {
     p = n = c = u = null;
     return giveUp(geo);
   }, n0, box];
+}
+// hanWater.beam fades every vertex to black by 4900 m (bank rows by
+// 3100 m), before expanding the ribbon. Keep one indexed draw, including
+// the gaps between lit bands. Bounds depend on the eye, never its heading.
+function limitBeams(mesh, cuts) {
+  const g = mesh.geometry, local = new THREE.Matrix4();
+  const before = mesh.onBeforeRender, after = mesh.onAfterRender;
+  const whole = () => g.setDrawRange(0, Infinity);
+  function trim(renderer, scene, camera) {
+    if (camera.isArrayCamera) return whole();
+    // Inverse rows give the support of the view-space sphere along each
+    // local axis, even under a scaled parent. One metre for roundoff.
+    const m = local.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld).invert().elements;
+    if (!m[15]) return whole();
+    const x = 4901 * Math.hypot(m[0], m[4], m[8]), y = 4901 * Math.hypot(m[1], m[5], m[9]), z = 4901 * Math.hypot(m[2], m[6], m[10]);
+    let first = -1, end = 0;
+    for (let i = 0; i < cuts.length; i += 8) {
+      if (m[12] + x < cuts[i] || m[12] - x > cuts[i+4] ||
+          m[13] + y < cuts[i+1] || m[13] - y > cuts[i+5] ||
+          m[14] + z < cuts[i+2] || m[14] - z > cuts[i+6]) continue;
+      if (first < 0) first = cuts[i+3];
+      end = cuts[i+3] + cuts[i+7];
+    }
+    if (first < 0) g.setDrawRange(0, 0);
+    else g.setDrawRange(first, end - first);
+  }
+  mesh.onBeforeRender = trim;
+  mesh.onAfterRender = whole;
+  g.addEventListener('dispose', function release() {
+    g.removeEventListener('dispose', release);
+    if (mesh.onBeforeRender === trim) mesh.onBeforeRender = before;
+    if (mesh.onAfterRender === whole) mesh.onAfterRender = after;
+    whole();
+  });
 }
 // 289^2 RGBA32F texels, once per context. Keep the procedural path on
 // devices without a renderable float attachment.
@@ -494,7 +529,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
   const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); if (mirror) riverMesh.onBeforeRender = mirror.bind; riverMesh.renderOrder = 1; riverMesh.name = 'han-water'; group.add(riverMesh);
 
   const C = 0x9ea4ac, CD = 0x7c828b, WD = 0x5d646d, W = 0xc3c7ca, ST = 0x375678, DK = 0x484f58, GD = 0xd9a844;
-  const [Dq, Dp, Dg, Dn, Db] = mkBuf(1, 1, 408e3), [Aq, Ap, Ag, An, Ab] = mkBuf(0, 1, 148e3), [Gq, bulb, Gg] = mkBuf(!!beams, beams ? -1 : 0, 22e3);
+  const [Dq, Dp, Dg, Dn, Db] = mkBuf(1, 1, 408e3), [Aq, Ap, Ag, An, Ab] = mkBuf(0, 1, 148e3), [Gq, bulb, Gg, , Gb] = mkBuf(!!beams, beams ? -1 : 0, 22e3);
   // One screen-facing ribbon per source. Reuse the builder's normal slot
   // for the tangent. The vertex shader expands the two sides of the line.
   const Gp = !beams ? bulb : (a,b,w,h,c) => {
@@ -554,11 +589,20 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       return;
     }
     const lc = s => brCol(bi, s, lenU).getHex();
+    // Only the flared shoulders move. Girders, track bed and arch ribs
+    // keep their own offsets. The same profile feeds the walking surface.
+    const rim = U.bays && ((s,l) => Math.abs(l) < hw-.5 ? l :
+      l + Math.sign(l) * (offsetAt(U.bays[+(l>0)].edge,s)-hw));
     // Include every bend in the deck, barrier and light sweeps in station order.
-    const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,d.junctionEnd ?? d.sA,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(d.roadways||[]).flatMap(r=>[...r.in,...r.out,...r.n].map(p=>p[0])),...(b.curve || []).map(p=>p[0])])]
-      .filter(s=>s>=d.sA && s<=d.sB).sort((a,b)=>a-b).map(s=>[s,deckYAt(d,s)]);
+    const dk = d => {
+      const ways = (d.roadways || []).flatMap(r => [...r.in, ...r.out, ...r.n, ...(r.edge || [])]);
+      const stations = [d.sA, d.sa, d.sb, d.sB, d.junctionEnd ?? d.sA, ...(d.exits?.flat() || []),
+        ...(bi === 11 ? turnGaps.flat() : []), ...[...(d.grade || []), ...ways, ...(b.curve || [])].map(p => p[0])];
+      return [...new Set(stations)].filter(s => s >= d.sA && s <= d.sB)
+        .sort((a,b) => a-b).map(s => [s, deckYAt(d,s)]);
+    };
     const st = (P, K, w, t, l, c, dy = 0) => {
-      for (let i = 0; i + 1 < K.length; i++) P(pt(K[i][0], l, K[i][1] + dy - t * 0.5), pt(K[i + 1][0], l, K[i + 1][1] + dy - t * 0.5), w * 2, t, typeof c === 'function' ? c((K[i][0] + K[i + 1][0]) * 0.5) : c);
+      for (let i = 0; i + 1 < K.length; i++) P(pt(K[i][0], rim ? rim(K[i][0],l) : l, K[i][1] + dy - t * 0.5), pt(K[i + 1][0], rim ? rim(K[i+1][0],l) : l, K[i + 1][1] + dy - t * 0.5), w * 2, t, typeof c === 'function' ? c((K[i][0] + K[i + 1][0]) * 0.5) : c);
     };
     // Both the running rails and their supports follow the same endpoints.
     // Keep the full crossing in the existing river batches, independent of
@@ -577,8 +621,10 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
         const bar = (P,l,h,w,t,col) => P(pos(-.1,l,h),pos(len+.1,l,h),w,t,col,1);
         const single = bi === 10 && j >= 4, side = j%2 ? 1 : -1;
         // The centre of a shared road bridge already has a deck.
-        const depth = !rail && i > 1 && i < path.length-1 ? .28 : 1.85;
-        bar(Dp,0,.3-depth/2,single ? 5.6 : 4.5,depth,iron ? 0x182625 : DK);
+        // On Dongjak, the Line 4 rails run on the shared bed below.
+        // Leave the separate beams only on the two approaches.
+        const inside = !rail && i > 1 && i < path.length-1, depth = inside ? .28 : 1.85;
+        if (bi !== 12 || !inside) bar(Dp,0,.3-depth/2,single ? 5.6 : 4.5,depth,iron ? 0x182625 : DK);
         for (const s of S) bar(Ap,s*.7175,.385,.09,.17,0x87827b);
         if (rail) {
           const col = bi===10 ? (single ? 0x023c30 : j<2 ? 0x074320 : 0x545e66) : ST;
@@ -679,7 +725,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       }
     }
     if (rail && lines) return;
-    const railBed = (K, bw, bh, tr) => { if (bw) st(Dp, K, bw, bh, 0, DK, bh); if (lines) return; [-tr, -tr * 0.5, tr * 0.5, tr].forEach(l => st(Ap, K, 0.12, 0.16, l, DK, bh + 0.16)); };
+    const railBed = (K, bw, bh, tr, color = DK) => { if (bw) st(Dp, K, bw, bh, 0, color, bh); if (lines) return; [-tr, -tr * 0.5, tr * 0.5, tr].forEach(l => st(Ap, K, 0.12, 0.16, l, DK, bh + 0.16)); };
 
     const arch = (s0, s1, hA, col, segs = 12, lean = 0, niel, midLane = 0, ties) => {
       const l0 = hw - 0.7 - Math.abs(midLane), rW = lean ? 1.5 : 1.2, rH = lean ? 1.8 : 1.4, mid = (s0 + s1) * 0.5;
@@ -737,7 +783,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       }
     };
 
-    const parts = bridgeParts({ q: Dq, pr: Dp, pt, b, bi, waterY, deckYAt }), { pier, strip } = parts;
+    const parts = bridgeParts({ q: Dq, pr: Dp, pt, b, bi, waterY, deckYAt, rim, offsetAt }), { pier, strip } = parts;
     near.push([b, parts, (e, d, K) => sides(e, K, d)]);
     const rPiers = (d, tw, last = -1e9) => {
       const f = s => s > last + 20 && pier(s, deckYAt(d, s) - d.t, d.w * 0.72, tw);
@@ -757,6 +803,27 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
         runs.push(path.filter(([s])=>(!j || s>=gap[j-1]) && (j===gap.length || s<=gap[j])));
       return runs;
     };
+    // Join a tapering outer lane to the through lanes without squeezing
+    // their dash pattern. The last UV interval shrinks with that lane.
+    function flaredRoad(r, e, s0, y0, s1, y1) {
+      const value = (l, s) => typeof l === 'function' ? l(s) : l;
+      const paint = (lo, hi, u, v, kind, width) => {
+        const A = value(lo,s0), B = value(hi,s0), C = value(hi,s1), D = value(lo,s1);
+        Dq(pt(s0,e*A,y0),pt(s0,e*B,y0),pt(s1,e*C,y1),pt(s1,e*D,y1),
+          paved(kind,width),[0,1,0],[ROAD+value(u,s0),s0,ROAD+value(v,s0),s0,ROAD+value(v,s1),s1,ROAD+value(u,s1),s1]);
+      };
+      const inner = e*r.in[0][1], outer = e*r.out.at(-1)[1], main = outer-inner;
+      const end = s => Math.max(outer+.04,e*offsetAt(r.out,s)), walk = s => offsetAt(r.edge,s)-2.45;
+      const apron = s => 2+main+walk(s)-outer;
+      // Yellow edge beside the tracks, then the white edge and the curb.
+      if (s0 < r.out.at(-1)[0]) {
+        const full = main*4/3;
+        paint(inner-.6,outer,1.4,2+main,8,4+full);
+        paint(outer,end,2+main,2+full,8,4+full);
+        paint(end,walk,2+full,s=>2+full+walk(s)-end(s),8,4+full);
+      } else paint(inner-.6,walk,1.4,apron,7,4+main);
+      paint(walk,s=>walk(s)+2.45,0,2.45,5,8);
+    }
     // Several roadways on one deck: asphalt with its own lanes for each, slab between them. The outer ones reach the parapets.
     const roadway = (d, s0, y0, s1, y1, h) => {
       const R = d.roadways, at = (line, s) => offsetAt(line, s), mid = (s0 + s1) / 2, bands = [];
@@ -765,7 +832,8 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
         const g = toward(r), lo = s => i ? at(r.in, s) - .6 : -h, hi = s => i === R.length - 1 ? h : i ? at(r.out, s) + .6 : at(r.in, s) + .6;
         const n = r.n.findLast(q => q[0] <= mid + .01)?.[1] ?? r.n[0][1], w = Math.abs(at(r.out, mid) - at(r.in, mid));
         const lines = r.n.length > 1 && n < r.n[0][1] ? n * 3.41 : w;
-        bands.push([lo, hi, n + 4, lines + 4, (s, l) => g * (l - inward(r, s)) + 2]);
+        if (r.edge) flaredRoad(r, g, s0, y0, s1, y1);
+        else bands.push([lo, hi, n + 4, lines + 4, (s, l) => g * (l - inward(r, s)) + 2]);
         if (i + 1 < R.length) bands.push([hi, s => at(R[i + 1].in, s) - .6, 5, 8, (s, l) => l]);
       });
       for (const [lo, hi, kind, wide, x] of bands) {
@@ -783,15 +851,19 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       for (let i = 0; i + 1 < KR.length; i++) {
         const [s0, y0] = KR[i], [s1, y1] = KR[i + 1];
         // Leave junction paint to the approaches until the median starts.
-if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
+        if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
         const kind = d.junctionEnd != null && s0 < d.junctionEnd ? 0 : bi === 11 ? 2 : bi === 8 ? 3 : bi === 9 ? 4 : 1;
         Dq(pt(s0, dhw, y0), pt(s1, dhw, y1), pt(s1, -dhw, y1), pt(s0, -dhw, y0), road ? paved(kind, d.w) : DK, [0, 1, 0], road && lanes(s0, s1, dhw));
       }
       for (const [i, dr] of [[0, -1], [KR.length - 1, 1]]) {
         const [s, y] = KR[i];
-        Dq(pt(s, dhw, y), pt(s, -dhw, y), pt(s, -dhw * .7, y - d.t), pt(s, dhw * .7, y - d.t), CD, [b.ux * dr, 0, b.uz * dr], Array(8).fill(0));
+        const a = rim ? rim(s,dhw) : dhw, c = rim ? rim(s,-dhw) : -dhw;
+        Dq(pt(s, a, y), pt(s, c, y), pt(s, c * .7, y - d.t), pt(s, a * .7, y - d.t), CD, [b.ux * dr, 0, b.uz * dr], Array(8).fill(0));
       }
-      parts.deck(d, KR, at);
+      // The road tapers and gaps in the railing do not bend the
+      // straight girders or rail bed under Line 4.
+      const core = d.bays ? parts.cut(d.grade,150) : K;
+      parts.deck(d, KR, at, d.bays && [KR[0], ...core, KR.at(-1)]);
 
       if (!road) railBed(K, 0, 0, 3.2);
       for (const sg of S) for (const path of sides(sg,K,d)) {
@@ -801,8 +873,8 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
         for (const y of path.length > 1 ? [1.2, .9] : []) st(Ap, parts.cut(path, 150), .045, .09, l - sg * .25, 0x9aa0a4, y);
       }
       // Concrete barriers beside the gaps between roadways.
-      for (const wall of d.walls || []) for (let k = 1; k < K.length; k++) {
-        const [s0, y0] = K[k - 1], [s1, y1] = K[k], l0 = offsetAt(wall, s0), l1 = offsetAt(wall, s1), q = (e, u) => [pt(s0, l0 + e, y0 + u), pt(s1, l1 + e, y1 + u)];
+      for (const wall of d.walls || []) for (let k = 1; k < core.length; k++) {
+        const [s0, y0] = core[k - 1], [s1, y1] = core[k], l0 = offsetAt(wall, s0), l1 = offsetAt(wall, s1), q = (e, u) => [pt(s0, l0 + e, y0 + u), pt(s1, l1 + e, y1 + u)];
         for (const e of [-.14, .14]) { const [a, c] = q(e, 0), [f, g] = q(e, .85); Dq(a, c, g, f, C, [nx * Math.sign(e), 0, nz * Math.sign(e)]); }
         const [a, c] = q(.14, .85), [f, g] = q(-.14, .85); Dq(a, c, g, f, C, [0, 1, 0]);
       }
@@ -820,7 +892,7 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
       }
       if (lights && !di) {
         const post = (s, sg) => {
-          const y0 = deckYAt(d, s), pl = sg * (dhw - 0.35), tp = pt(s, pl - sg * 2.2, y0 + 8.3); Ap(pt(s, pl, y0 + 0.5), pt(s, pl, y0 + 7.8), 0.22, 0.22, DK, 0, 0, 0.14, 0.14); as(pt(s, pl, y0 + 7.6), tp, 0.12, DK); Gp(tp, pt(s, pl - sg * 2.8, y0 + 8.2), 0.35, 0.2, 0xffedbc);
+          const y0 = deckYAt(d, s), pl = (rim ? rim(s,sg*dhw) : sg*dhw) - sg*.35, tp = pt(s, pl - sg * 2.2, y0 + 8.3); Ap(pt(s, pl, y0 + 0.5), pt(s, pl, y0 + 7.8), 0.22, 0.22, DK, 0, 0, 0.14, 0.14); as(pt(s, pl, y0 + 7.6), tp, 0.12, DK); Gp(tp, pt(s, pl - sg * 2.8, y0 + 8.2), 0.35, 0.2, 0xffedbc);
           // Rows for the lamp map (street-glow.js). h is the spread, not the height: posts 52 m apart throw their light far along the road (estimate).
           // Weaker over Jamsu Bridge: the map knows one height for each spot, and the tubes of the lower road (public/nature/jamsu.js) need their strip of it.
           lamps.push({ hx: tp[0], hz: tp[2], y: y0, h: 14, r: 46, dim: bi === 13 ? 1.44 : 2.2 });
@@ -835,7 +907,16 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
       if (lights && (!di || bi === 13)) {
         const fk = []; for (let i = 0; i + 1 < K.length; i++) { const [s0, y0] = K[i], [s1, y1] = K[i + 1], n = Math.max(1, Math.ceil((s1 - s0) / 45)); for (let j = 0; j < n; j++) fk.push([s0 + (s1 - s0) * j / n, y0 + (y1 - y0) * j / n]); } fk.push(K[K.length - 1]);
         if (bi === 18) fk.splice(0, fk.findIndex(([s]) => s > -12)); // south of that the slab is inside the hill
-        for (const sg of S) { for (const path of sides(sg,fk,d)) st(Gp, path, 0.12, 0.2, sg * (dhw - 0.25), lc, 1.25); st(Gp, fk, 0.1, Math.min(0.75, d.t * 0.4), sg * (dhw + 0.1), lc, -0.25); }
+        for (const sg of S) {
+          let rimPath = fk;
+          if (d.bays) {
+            const i=+(sg>0), {edge}=d.bays[i];
+            const knots = new Set([...edge.map(p=>p[0]),...d.exits[i],d.sB]);
+            rimPath=parts.cut([...knots].sort((a,b)=>a-b).map(v=>[v,deckYAt(d,v)]),45);
+          }
+          for (const path of sides(sg,rimPath,d)) st(Gp, path, 0.12, 0.2, sg * (dhw - 0.25), lc, 1.25);
+          st(Gp, rimPath, 0.1, Math.min(0.75, d.t * 0.4), sg * (dhw + 0.1), lc, -0.25);
+        }
       }
       if (at.length) {
         // The Seongsu truss hangs below the deck and stands on short wall piers.
@@ -973,17 +1054,14 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
     else if (bi === 12) { // 동작대교: 4호선 위 하늘색 80 m 아치 12개 (위치, 폭, 색은 위성 사진, 높이는 추정) + 남단 노을,구름카페
       // Pale blue arches on sky blue girders: commons.wikimedia.org/wiki/File:Dongjak_Bridge2.jpg.
       const rail = s => deckYAt(U, s) + .6, sky = 0x6fa6bd;
-      railBed(dk(U), 4.4, 0.85, 2.4);
+      railBed(parts.cut(U.grade, 150), 4.4, 0.85, 2.4, 0x1b1c1d);
       for (let k = 0; k < 12; k++) {
         const a = 117 + 80 * k, z = a + 80;
         basket(a + 1, z - 1, 0, 5.2, 13, .5, sky, 10, 1, .8, rail);
         for (const sg of S) Ap(pt(a, sg * 5.2, rail(a) - .1), pt(z, sg * 5.2, rail(z) - .1), .6, 1.3, sky);
       }
-      const sC = U.sa + 44;
-      for (const sg of S) {
-        const [cx, , cz] = pt(sC, sg * (hw + 5.2), 0);
-        for (const [P, y0, y1, r, c] of [[Dp, waterY - 4 - deckY, -1.5, 4, CD], [Dp, -1.5, 3.5, 5.5, cS], [Ap, 3.5, 11.8, 5.3, ST], [Ap, 11.8, 13.4, 6.5, W], [Gp, 4.6, 7.2, 5.5, 0xffc770], [Gp, 8.4, 10.6, 5.5, 0xffd68c]]) oct(P, cx, cz, deckY + y0, deckY + y1, r, c);
-        Dp(pt(sC, sg * hw, deckY + 0.4), pt(sC, sg * (hw + 4.5), deckY + 0.4), 3.6, 1.2, cS, 1);
+      if (U.bays) {
+        dongjakTowers({ pt, deck: U, deckYAt, offsetAt, quad: Aq, bar: Ap, glow: Gp, ax });
       }
     } else if (bi === 16) {
       // Deck truss: the road runs on top, 120 m spans, an arched lower chord. Depths of 12.6 m over the piers and 6 to 7 m
@@ -1074,9 +1152,15 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
     }).filter(v => v[0] < 900).sort((a, z) => a[0] - z[0]).slice(0, 2), key = list.map(v => v[1]+':'+(v[3]??'')).sort().join();
     if (key === nearKey) return;
     let g = null;
+    const spans = { cuts: [], axes: [], bySpan: true };
     if (list.length) {
-      const [q, pr, geo] = mkBuf(1, 1, 36e3);
-      for (const v of list) v[2].detail(near[v[1]][2], q, pr, v[3]);
+      const [q, pr, geo, n, box] = mkBuf(1, 1, 36e3);
+      for (const [,i,parts,station] of list) {
+        const [b,,sides] = near[i], start = n();
+        parts.detail(sides, q, pr, station);
+        const len = Math.hypot(b.ux,b.uz);
+        box(start, spans, b.ux/len, b.uz/len);
+      }
       g = geo(true);
     }
     const previous = nearMesh.geometry;
@@ -1084,6 +1168,9 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
     nearMesh.visible = !!g;
     nearKey = key;
     retireNear(previous);
+    // Only submit the visible length of the railing and brackets.
+    // One continuous range keeps picking intact and needs no batch textures.
+    if (g) viewRuns(THREE, nearMesh, new Float32Array(spans.cuts), false, new Float32Array(spans.axes));
   };
   const steelMesh = addM(Ag(), accentMat, { receiveShadow: true });
   function clip(mesh, ranges) {
@@ -1091,7 +1178,10 @@ if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
   }
   clip(deckMesh, decks);
   if (steelMesh) clip(steelMesh, trusses);
+  const ribbons = { cuts: [], axes: [] };
+  if (beams) Gb(0, ribbons, 1, 0);
   const lightMesh = addM(Gg(), lightMat, { name: 'han-bridge-lights', visible: false, renderOrder: 2 });
+  if (beams && lightMesh) limitBeams(lightMesh, new Float32Array(ribbons.cuts));
   const fountainMesh = addM(fountainGeo, fountainMat, { name: 'banpo-rainbow-fountain', visible: false, renderOrder: 2 });
   scene.add(group); warmHidden(lightMesh); warmHidden(fountainMesh);
 

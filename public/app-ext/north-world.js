@@ -687,6 +687,25 @@ export const cycleLots=[
   {x:294468.36,z:-519771.56,y:20.531,angle:204.766,dx:-.01196,dz:.03337,covered:true,clear:[[0,0,42.3,9.16]]},
   {x:292117.22,z:-521687.22,y:17.486,angle:139.277,dx:-.00887,dz:-.0078,covered:false,clear:[[0,0,6,4.36]]},
 ];
+// scripts/north/windbreaks.mjs, OSM tree rows next to fields.
+const beltCells=new Set([
+  -125053,-125052,-118916,-106610,-101532,-99382,-91175,-82986,-82985,-81962,-81961,-77958,
+  -75864,-74840,-74760,-74759,-73768,-73736,-73735,-72715,-72714,-71748,-71747,-71691,
+  -71690,-70724,-70723,-70668,-70667,-70666,-69643,-68756,-68755,-67732,-67731,-67659,
+  -67658,-66635,-66634,-66574,-66573,-64590,-64547,-64546,-63523,-63522,-62541,-55348,
+  -54324,-53296,-52336,-52335,-48152,-48151,-47127,-46105,-46103,-45081,-45080,-44133,
+  -44111,-44082,-44057,-44056,-43109,-43058,-41010,-38955,-38924,-38923,-37931,-37900,
+  -37899,-36876,-27702,-26678,-22697,-15495,-3217,-3216,-3150,-3149,-2126,-2125,
+  -67,1980,1981,13158,13159,13165,13166,14182,14183,15271,16243,16244,
+  16245,16330,16331,18346,18347,19370,19371,20342,20343,21363,21366,21367,
+  22378,22384,22387,22388,22403,23386,23387,23402,23408,23409,23410,24410,
+  24411,24425,24426,24427,25449,25450,25452,25453,25468,26452,26464,26476,
+  26477,28509,33662,59330,60354,61212,62322,62323,63346,63347,73577,73578,
+  108341,109365,113396,120601,120605,124670,131794,132874,133896,133898,134922,137973,
+  140015,140016,140018,140019,140021,140035,140036,141039,141040,148219,149243,151276,
+  152300,158440,159466
+]);
+
 // Generated from the final packed seats by scripts/north/park-seats.mjs.
 export const seatCells=new Set([
   -15532357,-14549304,-14483786,-14352704,-14352703,-14287168,-14221644,
@@ -2014,6 +2033,46 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     return job.task;
   }
 
+  // A 2 km mask keeps the row file out of cities and unvisited fields.
+  // The closer test in north-windbreaks.js controls the meshes and trunks.
+  let belts,beltJob,beltRetry=0;
+  function releaseBelts(){
+    beltJob?.abort();
+    beltJob=null;
+    belts?.dispose();
+    belts=null;
+  }
+  function fieldEdges(pos,collider,season){
+    if(!scene||!loadHeritage||signal.aborted||!collider?.addExtra)return;
+    const k=floor(pos.x/2000)*1024+floor(pos.z/2000);
+    if(!beltCells.has(k)){
+      if(belts||beltJob)releaseBelts();
+      return;
+    }
+    if(belts)return belts.update(pos,collider,season);
+    if(beltJob){
+      beltJob.at={pos,collider,season};
+      return;
+    }
+    const T=globalThis.__game?.THREE;
+    if(!T||Date.now()<beltRetry)return;
+    const job=beltJob=new AbortController();
+    job.at={pos,collider,season};
+    Promise.all([loadHeritage('north-windbreaks.js'),file('windbreaks',job.signal)])
+      .then(([m,buf])=>{
+        if(job!==beltJob||job.signal.aborted||signal.aborted)return;
+        const a=job.at;
+        belts=m.createRows({T,scene,buf,blocked});
+        belts.update(a.pos,a.collider,a.season);
+      }).catch(e=>{
+        if(job!==beltJob||job.signal.aborted)return;
+        belts?.dispose();
+        belts=null;
+        beltRetry=Date.now()+15000;
+        console.warn('KP field trees',e);
+      }).finally(()=>{if(job===beltJob)beltJob=null;});
+  }
+
   const terrain=terrainReader(terrainField,bank,grade);
   // Reuse the normal 90 m scenery refresh,
   // including after a teleport that overtakes the first module request.
@@ -2746,6 +2805,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       rideJob?.controller.abort();
       bus?.dispose();bus=null;
       stopJob?.controller.abort();
+      releaseBelts();
       releaseSquare();
       shelters?.dispose();
       intercity.release();
@@ -2987,6 +3047,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       visitFields(pos,loaded,collider,treeSeason);
       if((pos.x-lastX)**2+(pos.z-lastZ)**2>90**2)primeCity(pos.x,pos.z,collider);
       else shelters?.rebuild(pos.x,pos.z);
+      fieldEdges(pos,collider,treeSeason);
       const light=lightHour();
       gates.current?.watch(light);
       repairs.current?.watch(light,pos);

@@ -382,7 +382,26 @@ for (const b of out) for (const d of b.decks) for (const lm of WATER_LM) {
 
 // 런타임 번들(메인+워커 중복 포함)은 최소 packed 배열만, 진단,근거는 audit/han-bridges.json(비번들)으로 분리
 const STYLE = ['beam', 'arch', 'cable', 'truss', 'double'];
-const extra = i => surveyed[i] || surveyedLower[i] || roadways[i] || rampExits[i] ? [{ up: surveyed[i], low: surveyedLower[i], ways: roadways[i], gaps: rampExits[i] }] : [];
+// The same alignment moves the coarse map points used by traffic and
+// their decimetre counterparts in the road tiles. Bake it once. A key is
+// the original rounded z, with x checked separately at both consumers.
+function fittedRoadways(i) {
+  const b = out[i];
+  return roadways[i]?.map(({links, ...r}) => {
+    if (!links) return r;
+    const l = (r.in[0][1] + r.out.at(-1)[1]) / 2;
+    const fit = {};
+    for (const [x,z,target=l,width] of links) {
+      if (fit[z]) throw Error('Ambiguous bridge anchor ' + z);
+      const s = (x-b.x1)*b.ux + (z-b.z1)*b.uz;
+      const t = offsetAt(bends[i],s) + target;
+      fit[z] = [x,r1(b.x1+b.ux*s-b.uz*t),r1(b.z1+b.uz*s+b.ux*t)];
+      if (width) fit[z].push(width);
+    }
+    return {...r,fit};
+  });
+}
+const extra = i => surveyed[i] || surveyedLower[i] || roadways[i] || rampExits[i] ? [{ up: surveyed[i], low: surveyedLower[i], ways: fittedRoadways(i), gaps: rampExits[i] }] : [];
 const packed = out.map((b, i) => [STYLE.indexOf(b.style), b.w, b.x1, b.z1, +b.ux.toFixed(5), +b.uz.toFixed(5), b.sw0, b.sw1,
   ...b.decks.flatMap(d => [d.D, d.sA, d.yA, d.sa, d.sb, d.sB, d.yB]), ...extra(i)]);
 // 런타임 데이터는 JS 번들 대신 public/data/han-river.json (AUTO-GENERATED, 수동 편집 금지)

@@ -2191,6 +2191,12 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-sindo-paint.js']);
   } else if (f === 'public/app-ext/north-haeju-steps.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-haeju-hotel.js', './north-park-kit.js']);
+  } else if (f === 'public/app-ext/north-windbreaks.js') {
+    assert.deepEqual(imps, ['./north-belt-sprays.js', './north-belt-wood.js', './north-display-kit.js']);
+  } else if (f === 'public/app-ext/north-belt-wood.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-belt-sprays.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-park-kit.js') {
     assert.deepEqual(imps, []);
     assert.equal(typeof (await import('../public/app-ext/north-park-kit.js')).parkMesh, 'function');

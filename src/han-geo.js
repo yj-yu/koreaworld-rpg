@@ -26,6 +26,8 @@ export const corners = {
   8: [[-75,1],[1142,2.6],[1448,4.3]],
   9: [[-113,-4.5],[85,-4.1],[1258,3.25],[1380,5.4]],
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
+  // Dongjak. Midpoint of the two innermost B2 501 markings (NGII HD Map).
+  12: [[-42,-1.11],[1077,-4.56]],
   // Cheongdam: within 1 m of the centre between the mapped carriageways (c_14_9, c_15_9). The slab ends at
   // station 4, where both carriageways run on as viaducts.
   18: [[-28,97.6],[102.5,-2,100],[875,3]],
@@ -202,11 +204,27 @@ function unpackProfile(a, bi) {
   if (ways) {
     // A barrier stands .75 m beside the yellow line on both sides of each gap between two roadways.
     decks[0].roadways = ways;
-const edge = (line, by) => line.map(([s, l]) => [s, l + by]);
+    if (ways[0].edge) {
+      const d = decks[0];
+      d.bays = ways;
+      d.fit = {...ways[0].fit, ...ways[1].fit};
+      // The side roads now enter at the end of the slab. Leave openings
+      // for the pedestrian links instead, one at each lift.
+      d.exits = ways.map(({cafe:[s]}) => [s-2,s+2]);
+    }
+    const edge = (line, by) => line.map(([s, l]) => [s, l + by]);
     decks[0].walls = ways.slice(1).flatMap((r, i) => [edge(ways[i][i ? 'out' : 'in'], .75), edge(r.in, -.75)]);
   }
   openRails(gaps, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
+}
+
+// The two flared shoulders continue out to the tower landings only
+// across each 4 m walkway. Road search stays on the carriageways.
+function slabHalf(d,s,l,routing) {
+  if (!d.bays) return d.w * .5;
+  const {edge,cafe:[at,r]} = d.bays[+(l>0)];
+  return !routing && Math.abs(s-at)<=2 ? r-5.7 : offsetAt(edge,s);
 }
 
 // 상판 상면 고도 (선형 3구간: 시점램프 → 수평 상판 → 종점램프)
@@ -288,7 +306,7 @@ function surface(x, z, latTol, maxY, routing, paving, feet) {
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
     // 잠실 측도는 북단 램프만 자동 경로에 들어오면 남쪽으로 연결되지 않는다.
     if (routing && d.manual) return;
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= d.w * 0.5 + latTol)) {
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= slabHalf(d,s,sl,routing) + latTol)) {
       const top = deckYAt(d, s, sl);
       let y = top;
       if (paving && d.mapo && s >= mapoPath.start) {
@@ -301,7 +319,7 @@ function surface(x, z, latTol, maxY, routing, paving, feet) {
       // up from the paving underneath a rail.
       if (paving && feet !== Infinity && feet > y + .5 && s >= d.sA + 1.5 && s <= d.sB - 1.5) {
         const side = sl < 0 ? -1 : 1, cap = top + (d.mapo ? 2.28 : 1.25);
-        const centre = d.mapo ? mapoEdge(s, sl, true) - .15 - .56 : d.w * .5 - .25;
+        const centre = d.mapo ? mapoEdge(s, sl, true) - .15 - .56 : slabHalf(d,s,sl) - .25;
         if (cap <= maxY && feet >= cap - .25 && Math.abs(lat - centre) <= .12 &&
             (!d.side || d.side === side) && !railGap(d, s, side)) y = cap;
       }
@@ -315,7 +333,7 @@ function surface(x, z, latTol, maxY, routing, paving, feet) {
 export function bridgeCeilAt(x, z, y0, y1, fromRoad = false) {
   let best = Infinity;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+.35 && lat+.35>=mapoEdge(s,sl) : lat <= d.w * 0.5 + 0.35)) {
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+.35 && lat+.35>=mapoEdge(s,sl) : lat <= slabHalf(d,s,sl) + 0.35)) {
       const top = deckYAt(d, s, sl), bot = top - d.t;
       // The apron continues the roadway over earth fill. A ground ribbon
       // embedded in that fill has no overhead crossing at the buried soffit.
@@ -332,8 +350,20 @@ export function pushBridgeWalls(p, r, y, hitOut) {
   let hit = null;
   forDecks(p.x, p.z, r, (b, d, s, sl, lat) => {
     if (s < d.sA + 1.5 || s > d.sB - 1.5) return;
-    const top = deckYAt(d, s, sl), hw = d.mapo ? mapoEdge(s,sl,true)-.15 : d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
+    const top = deckYAt(d, s, sl), hw = d.mapo ? mapoEdge(s,sl,true)-.15 : slabHalf(d,s,sl), sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
     if (d.side && sg!==d.side) return;
+    if (d.bays) {
+      const {edge,cafe:[at,end]} = d.bays[+(sl>0)];
+      const dist = Math.abs(s-at) - 2;
+      if (Math.abs(dist) < r && lat < end-5.7 && lat > offsetAt(edge,s) &&
+          y >= top - d.t && y <= top + 1.25) {
+        const dir = (dist > .18 ? 1 : -1) * (s < at ? -1 : 1);
+        const ds = (dist > .18 ? r+.01-dist : r+.01+dist) * dir;
+        p.x += b.ux * ds; p.z += b.uz * ds;
+        hit = hitOut; hit.nx = b.ux * dir; hit.nz = b.uz * dir; hit.b = d;
+        return;
+      }
+    }
     if (y >= (out ? top - d.t : top - 0.35) && y <= top + (d.mapo ? 2.28 : 1.25) && lat > hw - r && lat < hw + r) {
       if (railGap(d, s, sg)) return;
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);

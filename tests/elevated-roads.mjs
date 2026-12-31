@@ -482,7 +482,7 @@ function checkForkDecks(name, rig) {
   } else if (name === 'olympic-3tier-ic') {
     // Dongjak south spans Olympic-daero, with both road directions
     // joining the same raised deck. Check both fallback and tagged builds.
-    for (const [x,z,j] of [[197.82,6794.58,0],[214,6997.8,-1]]) {
+    for (const [x,z,j] of [[198,6794.7,0],[214,6997.8,-1]]) {
       const [{pts,ys}] = starts(x,z);
       assert.ok(Math.abs(ys.at(j)-bridgeSurfaceAt(...pts.at(j),0)) < .03, 'Dongjak deck seam');
       for (let i=1;i<pts.length;i++) {
@@ -505,7 +505,9 @@ function checkForkDecks(name, rig) {
         const [u,v]=pts[i-1], dx=pts[i][0]-u, dz=pts[i][1]-v;
         if (u<135 || u>260 || v<6758 || v>6934) continue;
         const d=Math.hypot(dx,dz), n=Math.ceil(2*d);
-        for (const l of [-w/4,0,w/4]) for (let k=0;k<n;k++) {
+        // Include the outer lane centres on three-lane approaches.
+        const offsets=w>=10 ? [-w/3,-w/4,0,w/4,w/3] : [-w/4,0,w/4];
+        for (const l of offsets) for (let k=0;k<n;k++) {
           const x=u+dx*k/n-l*dz/d, z=v+dz*k/n+l*dx/d;
           if (x<139 || x>255 || z<6762 || z>6930) continue;
           const h=ys[i-1]+(ys[i]-ys[i-1])*k/n;
@@ -514,7 +516,38 @@ function checkForkDecks(name, rig) {
         }
       }
     }
+    // The survey replaces the last part of each ramp with the flared
+    // slab. Continue the half-metre sweep on that surface, through both
+    // merges. Three through lanes hold their spacing on each side.
+    const b=HAN_BRIDGE_PROFILES[12], d=b.decks[0];
+    const at = (s,offset) => {
+      const l=offsetAt(b.curve,s)+offset;
+      return {x:b.x1+b.ux*s-b.uz*l,z:b.z1+b.uz*s+b.ux*l};
+    };
     assert.ok(sweeps>7500);
+    let deckSweeps=0;
+    for (const sign of [-1,1]) {
+      const side=d.bays[+(sign>0)];
+      const inner=side.in[0][1], step=(side.out.at(-1)[1]-inner)/3;
+      for (let s=d.sA+4;s<=120;s+=.5) {
+        for (let lane=0;lane<4;lane++) {
+          const offset=inner+(lane+.5)*step;
+          if (lane===3 && Math.abs(offset)+1.25>Math.abs(offsetAt(side.out,s))) continue;
+          const {x,z}=at(s,offset), y=deckYAt(d,s);
+          assert.ok(Math.abs(bridgeSurfaceAt(x,z,0)-y)<.02 && !obstacle.push({x,z},1.7,y+.6),
+            'blocked Dongjak deck lane '+[s,sign,lane,x,z]);
+          deckSweeps++;
+        }
+      }
+      // Preserve both physical edges. The old fixed edge at the car
+      // park is now in the fourth lane, well inside the new parapet.
+      for (const s of [-10,120]) {
+        const p=at(s,sign*(offsetAt(side.edge,s)-.5));
+        assert.ok(obstacle.push(p,1.7,deckYAt(d,s)+.6)?.b===d,'Dongjak parapet '+[s,sign]);
+      }
+    }
+    assert.ok(deckSweeps>2200);
+    console.log('Dongjak lane samples',{sweeps,deckSweeps});
     // The terrain crest falls between the two road vertices. Test the
     // interpolated surface at the crest and on the adjacent wheel path.
     const lower = rig.allSegs.find(s => s.ys && key(s.pts[0])==='459,6874' && key(s.pts.at(-1))==='-27,6902');
@@ -526,13 +559,6 @@ function checkForkDecks(name, rig) {
       const t=((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz);
       const h=ys[i-1]+t*(ys[i]-ys[i-1]);
       assert.ok(h>rig.H(x,z)+.08 && Math.abs(deck(x,z,h,2.8,1,0)-h)<.05, 'Olympic-daero crest through the asphalt');
-    }
-    // The opening is local. Both edge barriers must still work on the span.
-    const b=HAN_BRIDGE_PROFILES[12], d=b.decks[0];
-    for (const sign of [-1,1]) {
-      const s=-10, l=offsetAt(b.curve,s)+sign*(d.w/2-.5);
-      const x=b.x1+b.ux*s-b.uz*l, z=b.z1+b.uz*s+b.ux*l;
-      assert.ok(obstacle.push({x,z},1.7,bridgeSurfaceAt(x,z,0)+.6)?.b===d);
     }
     // All five east-west roads must pass UNDER both north-south roads.
     // Also sample the side ramps at their closest crossings and shoulders.
