@@ -2,7 +2,7 @@
 // service. Only the optional paint canvas is stubbed in this Node test.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync,writeFileSync,existsSync,rmSync,mkdtempSync } from 'node:fs';
+import { readFileSync,writeFileSync,existsSync,rmSync,mkdtempSync,mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ import { encodeFrame } from './protocol.mjs';
 import { withLayers,frameWriter,capabilities } from './layers.mjs';
 import { installTransport } from './transport-source.mjs';
 import { transportBlock,transportFiles,liveryBlock } from './transport.mjs';
-import { paintSheets,stageLiveries } from './transport-paint.mjs';
+import { paintSheets,stageLiveries,transportInputs } from './transport-paint.mjs';
 import { stageTransport } from './transport-art.mjs';
 import { actorReference,checkArt } from './art.mjs';
 import { compile } from '../../../scripts/lib/cxx.mjs';
@@ -63,6 +63,19 @@ function match(mesh,i,rows) {
 const ack=Buffer.alloc(12);
 ack.write('KXA1');ack.writeUInt32LE(987,4);ack.writeUInt32LE(capabilities.transport,8);
 try {
+  // The vehicle painters also run without a district atlas. Pull a new
+  // renderer helper through two levels, preserving its public path.
+  for (const folder of ['app-ext','drivers','props-ext']) mkdirSync(join(dir,'public',folder),{recursive:true});
+  for (const entry of ['north-transit','north-trains','north-trolley']) save('public/app-ext/'+entry+'.js','export {}');
+  save('public/app-ext/pyongyang.js',"import '../drivers/visible.js'");
+  save('public/drivers/visible.js',"export {draw} from '../props-ext/submit.js'");
+  save('public/props-ext/submit.js','export const draw=true');
+  save('public/drivers/extra.js','export const unused=true');
+  const deps=transportInputs(dir);
+  assert.ok(deps.includes('public/drivers/visible.js') && deps.includes('public/props-ext/submit.js'));
+  assert.ok(!deps.includes('public/drivers/extra.js'));
+  save('public/drivers/visible.js','export const get=name=>import(name)');
+  assert.throws(()=>transportInputs(dir),/Unresolved transport source/);
   // Export the models before installing the browser fixtures used by live trains.
   assert.equal(typeof document,'undefined');
   const staged=new Map();

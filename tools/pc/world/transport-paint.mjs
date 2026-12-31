@@ -1,23 +1,50 @@
 // Run the original vehicle painters in a disposable document. The file
 // table is closed: no game page, network, user data or remote image.
-import { existsSync,readFileSync } from 'node:fs';
+import { existsSync,readFileSync,realpathSync } from 'node:fs';
+import { join,posix } from 'node:path';
+import { moduleRequests } from '../runtime-index.mjs';
 import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { installTransport } from './transport-source.mjs';
 
-const modules=['north-transit','north-trains','north-trolley','pyongyang'];
+const modules=['north-transit','north-trains','north-trolley','pyongyang'].map(n=>'app-ext/'+n+'.js');
 const fleets=['trolley','hamhung-trolley'];
 const inputs=['transit',...fleets.flatMap(n=>[n,n+'-cars'])];
 const root=new URL('../../../',import.meta.url);
-export const transportInputs=[
-  ...['trains','train-models','rail-kit'].map(n=>'public/props-ext/'+n+'.js'),
-  ...modules.map(n=>'public/app-ext/'+n+'.js'),...inputs.map(n=>'public/north/'+n+'.bin')];
+// Share the closed import graph with district painters. Resolve literal
+// imports and re-exports under their original public paths before opening
+// Chromium. The synthetic document can only see the resulting table.
+export function paintModules(folder,entries,kind) {
+  const dir=realpathSync(folder),found=new Set(entries);
+  for (const name of found) {
+    if (!/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.m?js$/.test(name) || found.size>256)
+      throw Error('Unexpected '+kind+' source '+name);
+    const file=join(dir,name);
+    if (realpathSync(file)!==file) throw Error('Linked '+kind+' source');
+    const {requests,dynamic}=moduleRequests(name,readFileSync(file,'utf8'));
+    if (dynamic) throw Error('Unresolved '+kind+' source '+name);
+    for (const spec of requests) {
+      if (!/^\.{1,2}\//.test(spec)) throw Error('Non-local '+kind+' source');
+      found.add(posix.join(posix.dirname(name),spec));
+    }
+  }
+  return Array.from(found).sort();
+}
+
+export function transportInputs(folder) {
+  const dir=join(folder,'public');
+  // Keep the entry names in incomplete checkouts so adding the missing
+  // painter invalidates the previous receipt, even without a north atlas.
+  const paths=modules.every(n=>existsSync(join(dir,n))) ? paintModules(dir,modules,'transport') : modules;
+  return [...['trains','train-models','rail-kit'].map(n=>'public/props-ext/'+n+'.js'),
+    ...paths.map(n=>'public/'+n),...inputs.map(n=>'public/north/'+n+'.bin')];
+}
 export const canPaint=()=>existsSync(process.env.CHROME_PATH||chromium.executablePath());
 
-async function paint(fleets) {
+async function paint({fleets,modules}) {
   const [T,{ paint },{ trainPaint },{ trolleybus },{ decoder }]=await Promise.all(
-    ['three.module','north-transit','north-trains','north-trolley','pyongyang'].map(n=>import('./'+n+'.js')));
+    [import('./three.module.js'),...modules.map(name=>import('./'+name))]);
   const file=async n=>{
     const r=await fetch('./'+n+'.bin');
     if (!r.ok) throw Error('No service file '+n);
@@ -75,8 +102,8 @@ export async function paintDocument(fill,inspect) {
 export async function paintSheets() {
   const selected=[];
   return paintDocument(add=>{
-    for (const name of modules)
-      add(name+'.js',readFileSync(new URL('public/app-ext/'+name+'.js',root)));
+    for (const name of paintModules(new URL('public/',root),modules,'transport'))
+      add(name,readFileSync(new URL('public/'+name,root)));
     for (const name of inputs) {
       const url=new URL('public/north/'+name+'.bin',root);
       if (existsSync(url)) {
@@ -84,7 +111,7 @@ export async function paintSheets() {
         if (fleets.includes(name)) selected.push(name);
       }
     }
-  },page=>page.evaluate(paint,selected));
+  },page=>page.evaluate(paint,{fleets:selected,modules}));
 }
 
 export async function registerSheets(pack,cache) {

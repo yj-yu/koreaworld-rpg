@@ -123,7 +123,7 @@ export function liveArt(folder=root) {
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
-    ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+    ...districtInputs(folder),...transportInputs(folder),'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.
   const separate=new Set([...liveTools,...inputs]);
