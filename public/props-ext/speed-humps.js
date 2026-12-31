@@ -12,6 +12,7 @@
 //   After dark it takes the same street light as the road's own paint, and snow lies on it as on the road (before, it was a black slab at
 //   night and bare paint in a snowed up street).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { watchZones, zonesNear } from '../lib/school-zones.js';
 import { hash } from './alley-life.js';
 import { inZone } from './school-zone.js';
@@ -125,7 +126,8 @@ export function createSpeedHumps({ THREE }, scene) {
         mesh.setMatrixAt(n++, o3.matrix);
       }
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = n;
+    if (mesh.count) uploadTransforms(mesh, mesh.count);
     // drawn only when some of it can be in view: the sphere around this rebuild's humps (same pixels, one draw call less when they are all behind the camera)
     if (n) { mesh.computeBoundingSphere(); mesh.frustumCulled = true; }
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();

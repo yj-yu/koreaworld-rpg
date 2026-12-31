@@ -194,7 +194,40 @@ const own = planter({ free, H, river: true, trees: [], lit: () => true }); for (
       }
     }
   }
-  plants.dispose(); Object.assign(globalThis, { fetch: kept.fetch, document: kept.document, setInterval: kept.setInterval, requestAnimationFrame: kept.raf, cancelAnimationFrame: kept.caf, __game: kept.__game });
+  plants.dispose();
+  // Two tiles of a tree-lined KAIST approach. Leave the intersecting road,
+  // the bridge, a building and the water clear, including across tile edges.
+  const verges = await import('../public/props-ext/kaist-verges.js');
+  const roads = [
+    { c: 2, w: 14, pts: [[33860, 133190], [34160, 133190]] },
+    { c: 4, w: 5, pts: [[34000, 133130], [34000, 133250]] },
+    { c: 2, w: 14, bridge: true, pts: [[33860, 133150], [34160, 133150]] },
+  ];
+  const game = globalThis.__game, trees = new Set();
+  game.st.pos = { x: 34000, z: 133190 };
+  game.coverAt = x => x > 34100 ? 3 : 5;
+  game.streamer.collider.hits = p => p.x < 33900;
+  game.streamer.roadWaysAround = () => roads;
+  game.streamer.addTrees = (species, matrices) => {
+    trees.add(matrices);
+    return () => trees.delete(matrices);
+  };
+  const verge = createParkPlanting({ THREE }, scene, undefined, verges);
+  await run(45);
+  const positions = [...verge.done.values()].flatMap(d => Array.from(d.at));
+  assert.ok(positions.length > 12 && trees.size);
+  assert.ok([...verge.done.values()].some(d => d.f.length));
+  const unique = new Set();
+  for (let i = 0; i < positions.length; i += 2) {
+    const x = positions[i], z = positions[i + 1];
+    assert.ok(x >= 33900 && x <= 34100 && Math.abs(x - 34000) > 5);
+    assert.ok(Math.abs(z - 133190) > 9 && Math.abs(z - 133190) < 14);
+    unique.add(x + ',' + z);
+  }
+  assert.equal(unique.size * 2, positions.length);
+  verge.dispose();
+  assert.equal(trees.size, 0);
+  Object.assign(globalThis, { fetch: kept.fetch, document: kept.document, setInterval: kept.setInterval, requestAnimationFrame: kept.raf, cancelAnimationFrame: kept.caf, __game: kept.__game });
   console.log('plants drawn: ' + seen + ' of ' + all);
 }
 console.log('park-planting: PASS (' + tri + ' triangles a plant, ' + A.fol.length + ' plants and ' + A.trees.length + ' trees on 200 m of path, ' + nt + ' trees in the Han River parks)');

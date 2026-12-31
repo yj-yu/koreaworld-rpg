@@ -40,8 +40,21 @@ export function createGlassBits(THREE, scene, floorAt) {
       }
     }
   }
-  const sent = names => { for (const n of names) { const a = mesh.geometry.attributes[n]; a.needsUpdate = true; } };
-  function clear() { for (const b of bits) b.on = b.move = false; pos.fill(0); live = busy = next = 0; if (mesh) { mesh.visible = false; sent(['position']); } }
+  // Slots fill from zero and only wrap once every slot is live. Include
+  // sleeping pieces too, in case the renderer skipped their final update.
+  function sent(names) {
+    for (const name of names) {
+      const a = mesh.geometry.attributes[name];
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, live * V * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+  function clear() {
+    for (const b of bits) b.on = b.move = false;
+    pos.fill(0); live = busy = next = 0;
+    if (mesh) { mesh.visible = false; mesh.geometry.setDrawRange(0, 0); }
+  }
   function drop(sort, x, y, z, car, half, ox, oz) { // ox, oz 는 깨진 면이 바깥을 보는 방향
     const [count, r0, r1, thick, tint] = SORTS[sort];
     for (let n = 0; n < count; n++) {
@@ -73,11 +86,15 @@ export function createGlassBits(THREE, scene, floorAt) {
       const side = b.sort === 1 && Math.abs(b.x) > .45, q = Math.sign(side ? b.x : b.z) || 1; // 문 유리는 옆으로, 나머지는 앞뒤로
       drop(b.sort, car.x + fx * b.z + fz * b.x, car.y + b.y, car.z + fz * b.z - fx * b.x, car, b.half, side ? fz * q : fx * q, side ? -fx * q : fz * q); any = true;
     }
-    if (any) { busy = 1; mesh.visible = true; mesh.frustumCulled = false; step(0); sent(['color']); }
+    if (any) {
+      busy = 1; mesh.visible = true; mesh.frustumCulled = false;
+      mesh.geometry.setDrawRange(0, live * V);
+      step(0); sent(['color']);
+    }
   }
   function step(dt) {
     let moving = 0;
-    for (let i = 0; i < CAP; i++) {
+    for (let i = 0; i < live; i++) {
       const b = bits[i]; if (!b.move) continue;
       if (b.floor === null) b.floor = floorAt(b.x + O.x, b.z + O.z, b.y + O.y) - O.y + .002;
       if (b.y > b.floor || b.vy > 0) {
@@ -94,7 +111,7 @@ export function createGlassBits(THREE, scene, floorAt) {
       if ((b.t += dt) > 8) { b.move = false; b.roll = 0; b.y = b.floor; }
       write(i); moving++;
     }
-    sent(['position', 'normal']);
+    if (moving) sent(['position', 'normal']);
     return moving;
   }
   function settle() {

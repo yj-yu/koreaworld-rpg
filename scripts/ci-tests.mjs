@@ -428,6 +428,7 @@ const owners = [
   [/^(?:public\/(?:sw|lib\/keep-files)\.js|scripts\/(?:content-keys|vite-public-modules|pack-chunks-v2)\.mjs|src\/chunk-format\.js)$/, ['keep-files', 'module-versions']],
   [/^(?:public\/models\/[^/]+\.glb|public\/data\/(?:prop-levels|rooftop-props-meta)\.json|scripts\/prop-levels\.mjs)$/, ['prop-levels']],
   [/^(?:scripts\/shaders\.mjs|public\/data\/(?:streamer-shaders|traffic-meta)\.json)$/, ['shader-sources']],
+  [/^(?:src\/road-snow\.js|public\/traffic-ext\/(?:snow-truck|night-services)\.js|data\/shaders\/streamer-shaders\/road\.[01]\.1\.glsl)$/, ['snow-plough', 'snow-view', 'road-grip', 'seoul-road-services']],
   [/^data\/shaders\/streamer-shaders\/road\.[\d.]+\.glsl$/, ['kerb-line', 'wet-day-road']],
   [/^data\/shaders\/streamer-shaders\/(?:terrain\.[01]|road\.[01]\.1)\.glsl$/, ['trodden-snow']],
   [/^(?:public\/data\/(?:seoul-community-props|rooftop-props-meta)\.json|scripts\/(?:(?:gen|place)-small-fittings|bake-props|lib\/(?:small-fittings|fittings-mesh|near-world))\.mjs)$/, ['small-fittings']],
@@ -489,6 +490,7 @@ const owners = [
   [/^public\/campus\/|gen-kaist-(?:rooms|campus)|^src\/(?:walking|hall)\.js$|kaist-(?:rooms|campus)/, ['kaist-rooms']],
   [/^public\/campus\/yard|gen-kaist-yard|kaist-yard|^src\/walking\.js$|campus-draw/, ['kaist-yard']],
   [/^(?:public\/(?:app-ext\/(?:campus-ground|korea-stream)\.js|data\/campus-ground-)|src\/landmarks\/groves\.js|tools\/pc\/(?:tile|world\/terrain)\.mjs)/, ['pc-campus']],
+  [/^public\/(?:app-ext\/(?:snow-tracks|weather|fleet)|people\/street|traffic-ext\/sign-wheel)\.js$/, ['snow-tracks']],
   [/^(?:public\/(?:app-ext\/(?:car|block)-draw|traffic-ext\/(?:sign-wheel|car-cabin))\.js|src\/fleet\/exterior\.js)$/, ['car-draw']],
   // Game code and models that change what gets drawn in the sampled scenes.
   [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|npc|people|lib)\/(?!north-|pyongyang)|public\/(?:landmarks|palaces|models)\/|public\/data\/(?:landmarks-meta|world-static)\.json$|tests\/helpers\/scene-triangles\.mjs$|data\/shaders\/|scripts\/vite-three-lean\.mjs$)/, ['scene-cost']],
@@ -704,6 +706,7 @@ const owners = [
   [/^public\/props-ext\/busan-beach-[a-z]+\.js$/, ['busan-places']],
   [/^public\/(?:interact\/(?:vault|city-interact)|people\/contact-moves)\.js$/, ['vault']],          // climbing over fences and low walls
   [/^public\/(?:interact\/(?:loose|hands|city-interact)|people\/contact-moves)\.js$/, ['loose-things']],
+  [/^public\/(?:props-ext\/(?:bag-setout|night-trash|house-goods)|carjack\/street-traffic)\.js$/, ['bag-setout', 'night-trash', 'house-goods']],
   [/^public\/(?:interact\/(?:knock|city-interact)|props-ext\/(?:street-clutter|house-goods))\.js$/, ['knock']],          // boards, crates, bags and scooters fall over
   [/^public\/interact\/shop-door\.js$/, ['street-scenes', 'shop-doorway']],          // customers and the player have it in hand too
   [/^public\/(?:interact\/shop-door|app-ext\/prop-levels|props\/shop-(?:fronts|alley-shapes))\.js$/, ['shop-door']],          // the door it swings, and where its hinge and handle are
@@ -712,6 +715,7 @@ const owners = [
   [/^public\/(?:interact\/(?:hands|contact|city-interact)|people\/contact-moves)\.js$|^public\/data\/city-interact\.json$/, ['hands-contact', 'indoor-seats']],
   [/^public\/(?:npc\/(?:bridge-walks|crosswalk|regional-crowd|npc-sim)|carjack\/street-traffic|lib\/road-structures)\.js$|^public\/data\/road-structures\.bin$/, ['bridge-walks']],          // citizens over footbridges
   [/^(?:public\/traffic-ext\/(?:signal-plan|signal-split|regional)|src\/traffic\/(?:signals|index|road-graph))\.js$/, ['signal-plan', 'signal-split', 'signal-plan-regional', 'signal-countdown', 'traffic-signals']],
+  [/^public\/(?:traffic-ext\/collection|carjack\/street-traffic|props-ext\/night-trash)\.js$/, ['curbside-collection', 'night-trash']],
   [/^public\/carjack\/street-traffic\.js$/, ['traffic-uturn-standoff', 'turn-round']],
   [/^(?:public\/traffic-ext\/lane-choice\.js|scripts\/(?:build-turn-links|lib\/open-ends)\.mjs|public\/data\/turn-links\.json|src\/traffic\/index\.js)$/, ['traffic-flow-lanes']],
   [/^public\/traffic-ext\/lane-choice\.js$/, ['lane-discipline', 'autopilot-drive', 'traffic-cost']],

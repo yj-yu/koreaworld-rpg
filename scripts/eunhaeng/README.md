@@ -18,6 +18,10 @@
 
 Seven of 89 walls were compared with October 2026 Kakao Map Roadview on 2026-12-30. See each wall's `note` for the panorama and heading. Unseen bays, exact colours, storey counts and spacing are estimates. The 206 bays use existing signs and game geometry. No street imagery is included. Views use world metres.
 
+본점은 네 칸의 차양을 이어 붙이고 케익부띠끄는 세 진열창의 차양을 분리했다. 기존 간판과 출입구는 그대로 둔다. 40칸에 적용한 진열 상품과 세부 치수는 추정이다.
+
+Four canopy sections meet at the bakery. Three individual shades sit between the cake shop piers. Stock and fine dimensions for the 40 updated bays are estimates.
+
 ```sh
 node scripts/regional-streets/build.mjs eunhaeng
 node scripts/snu-station/fronts.mjs

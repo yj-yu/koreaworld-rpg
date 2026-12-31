@@ -24,7 +24,14 @@ import { BOAT_ID, BOAT_SPEC, BOAT_FUEL, boatUse, createBoats } from './fleet-boa
 //   눈길(눈 오는 중이나 3 cm 넘게 쌓임) GRIP.snow(추정: 눈길 마찰계수 0.3~0.4 / 마른 0.8로 흔히 듦), 언 길(weather.icy) GRIP.ice(교통안전공단 2022 시속 60 km 승용차 마른 10.1, 빙판 49.9 m).
 //   제동 감속, 회전 붙잡는 힘(fleet-drive.js mu)에 곱하고, 가속은 바퀴가 헛돌아 min(1, 2 x 붙잡는 힘)(추정)
 export const GRIP = { wet: .91, snow: .4, ice: .2 };
-export const roadGrip = (W = globalThis.__game?.weather) => !W ? 1 : W.icy ? GRIP.ice : W.mode === 'snow' || (W.snowCover ?? 0) >= 1 ? GRIP.snow : W.mode === 'rain' || W.wetCover > 0 ? GRIP.wet : 1;
+export function roadGrip(W = globalThis.__game?.weather, coll, pos) {
+  if (!W) return 1;
+  if (W.icy || W.mode === 'snow' || W.snowCover >= 1) {
+    if (pos && coll?.clearedAt?.(pos)) return GRIP.wet;
+    return W.icy ? GRIP.ice : GRIP.snow;
+  }
+  return W.mode === 'rain' || W.wetCover > 0 ? GRIP.wet : 1;
+}
 // 손으로 몰기 시작해 눈길, 언 길이면 한 번 알림(차마다, 붙잡는 힘이 바뀌면 다시)
 export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천히 달리고 일찍 브레이크를 밟으세요', ice: '🧊 길이 얼었어요. 제동거리가 마른 길보다 약 5배 길어요. 천천히, 앞차와 멀리' };
 // 연료(땅 위 차, 경주 빼고): 연료통 FUEL.tank L, 연비 FUEL.kmL km/L(국산 중형 승용 복합연비 어림, 추정)로 달린 거리만큼 줄고,
@@ -555,7 +562,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       if (touch.gas) acc = touch.throttle ?? 1;
       if (touch.brake) { acc = 0; brk = touch.brakePressure ?? 1; }
     }
-    const ai = c.ai, gk = roadGrip(), hp = c.hp ?? 100, two = spec.kind === 'moto';
+    const ai = c.ai, gk = roadGrip(undefined, coll, c.pos), hp = c.hp ?? 100, two = spec.kind === 'moto';
     // 상한 차: 내구도 70부터 엔진 힘이 줄고(0에서 절반), 앞을 박아 휜 바퀴는 한쪽으로 끈다. 고치면 돌아온다(크기는 추정)
     const weak = 1 - .5 * clamp((70 - hp) / 70, 0, 1); if (hp >= 100) { c.bent = 0; c.flat = null; }
     if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[gk <= GRIP.ice ? 'ice' : 'snow']); }
@@ -830,6 +837,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),
     remember, recall, boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); }, get isBoat() { return currentId === BOAT_ID; }, boatNear, leaveHelm, get sea() { return boats; },
+    get snowAxles() { return rest; },
     get wheelSpin() { return levels?.spin ?? null; },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },
     // 함께 하기에서는 차 이름이 글자와 숫자만으로 온다(fishing_boat -> fishingboat)

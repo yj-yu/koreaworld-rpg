@@ -645,6 +645,21 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   }
   if (liveOn) liveTick(null, true);
 
+  let tracks, makeTracks, loadingTracks, retryTracks=0;
+  function footprints(dt,pos){
+    const g=globalThis.__game,cover=Math.max(ground.lying,snowCover);
+    if(!pos || cover<.07 || !g?.streamer?.collider || !g.surfaceAt || g.st.mode==='fly'){
+      tracks?.dispose();tracks=null;return;
+    }
+    if(!makeTracks && !loadingTracks && (retryTracks-=dt)<=0){
+      loadingTracks=import('./snow-tracks.js').then(m=>{if(!gone)makeTracks=m.createSnowTracks;})
+        .catch(e=>{retryTracks=30;console.warn('Snow tracks',e);}).finally(()=>{loadingTracks=null;});
+    }
+    if(makeTracks){
+      tracks??=makeTracks(THREE,scene,g);
+      tracks.update(dt,pos,cover,mode==='snow'?fallK().snow:0);
+    }
+  }
   function update(dt, focusPos, todId = 'noon') {
     if (mode === 'rain' && (autoMode !== null && mode === autoMode && liveData.weatherCode >= 95 || climThunder(climOn, liveData.precipMm)) && !noFlash()) { if ((flashNext -= dt) <= 0) { flashAge = 0; flashNext = 8 + Math.random() * 17; } }
     flashAge += dt; flash = flashAge < .3 ? FLASH.find(f => flashAge < f[0])?.[1] ?? 0 : 0;
@@ -675,6 +690,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     { const lv = autoMode !== null && mode === autoMode, t = mode !== 'haze' || foggy ? 0 : lv && dustBad(liveData) ? dustLevel(liveData) : .45; dustO += (t - dustO) * Math.min(1, dt * .5); if (Math.abs(t - dustO) < 1e-3) dustO = t; } /* 먼지 하늘: 실황이면 그 값, 고른 박무는 0.45 */
     if (ground.wet || ground.lying || mode === 'rain' || mode === 'snow') groundStep(ground, dt, { ...fallK(), tempC: known() ? liveData.tempC : null });
     sync(Math.min(1, dt * .8));
+    footprints(dt,focusPos);
     const cx = focusPos ? focusPos.x : 0, cy = focusPos ? focusPos.y : 20, cz = focusPos ? focusPos.z : 0;
     const fog = scene.fog;
     if (fog) {
@@ -726,7 +742,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     setOrigin(o) { curOrigin = o || SEOUL_ORIGIN; }, setWeather,
     cycleWeather(silent = false) { return setWeather(WEATHER_MODES[(modeIdx + 1) % WEATHER_MODES.length], silent); },
     getWindVector, syncLiveWeather, liveTick, update,
-    dispose() { retire(); ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); rbGeo.dispose(); rbMat.dispose(); },
+    dispose() { tracks?.dispose();tracks=null; retire(); ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); rbGeo.dispose(); rbMat.dispose(); },
   };
 }
 return { WEATHER_MODES, WEATHER_LABELS, DUST_BAD, dustBad, liveMode, normalTempC, liveTempAt, createWeatherSystem };

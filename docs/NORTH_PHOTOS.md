@@ -1681,6 +1681,17 @@ The mapped double chairlift and downhill run locate the older Pegaebong slope we
 
 The [mapped run](https://www.openstreetmap.org/way/202491785) gives a centre line. The two lanes, pace and visitors are invented. Gravity, drag and braking shape the speed along the sampled terrain. Visitors lean into bends, flex their knees and raise snow from the loaded edge. They appear only when the chairlift is in service. The green gable is a tentative match to the winter photograph. Roofs and porches on the other four footprints are estimates.
 
+<a id="sasumgol"></a>
+### 덕천 사슴골분교 / Sasumgol Branch School, Tokchon
+
+[2016년 사진](https://exploredprk.com/articles/a-school-in-mountainous-village-school-in-mountainous-village/)과 [화보 34쪽과 35쪽](https://kkfonline.com/wp-content/uploads/2020/08/Dpr-Korea-Juche-105-12.pdf#page=19)에서 연분홍 한 층 교사, 비대칭 창 네 쌍, 회색 기와, 돌축대, 계단 여섯 단과 노란 다리를 참고했다. [2025년 현관 사진](https://www.dailynk.com/20251119-1/)에 보이는 덕천시삼탄소학교 사슴골분교 현판과 철제 종은 별도로 만들었다. [2025년 5월 기사](https://chosonsinbo.com/2025/05/30-266/)는 금성호반에 학생 두 명이 다니는 분교가 있다고 전한다.
+
+공개 자료로 분교의 좌표를 특정할 수 없어 금성호 서쪽 물가 산길의 [용도 미상 건물](https://www.openstreetmap.org/way/1010901589)에 배치했다. 폭 약 16m, 깊이 약 8m의 윤곽과 [옆길](https://www.openstreetmap.org/way/1010901586), 경사를 기준으로 삼았다. [Sentinel-2 5월 1일](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_52TBK_20260501_0_L2A)과 [9월 11일](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_52TBK_20260911_0_L2A)의 2026년 10m 자연색 영상으로 호안과 수림의 범위만 비교했다. [ㄷ자형 주택](https://www.openstreetmap.org/way/693614287)은 지도 윤곽을 따랐다. 외장은 [덕천 신성농장과 성천군의 주택 사진](https://www.kancc.org/bbs/board.php?bo_table=news&wr_id=40561)을 참고했다. 어느 사진도 해당 주택의 주소를 확인해 주지 않는다.
+
+The 2016 views show a single storey, pale plaster, four paired windows and an ash grey tiled roof above the stone terrace. The doorway in the 2025 photograph has a burgundy board and an iron bell. A May 2025 account places the school on Lake Kumsong and mentions two students.
+
+The chosen footprint, about 16 by 8 m on a wooded slope, has no recorded use. Two Sentinel-2 scenes from 2026 help trace the shore and woods at 10 m resolution. The pin is an estimate. The divided roofs, brick piers and white rails on the neighbouring courtyard house borrow from photos of rural housing in Tokchon and Songchon. The stream bed, footbridge alignment, window trim, plantings, notice layout, play schedule and two generic figures are interpretations.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

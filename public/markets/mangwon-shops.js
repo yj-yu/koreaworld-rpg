@@ -49,7 +49,7 @@ export function dress(m, q, P, { far = false, open = true, night = 0 } = {}) {
 
   function table(front, top = STEEL, h = .84, d = .66) { b(0, .08, DEPTH - d / 2, W, h - .12, d - .06, front); b(0, 0, DEPTH - d / 2, W - .1, .09, d - .16, BLACK); b(0, h - .045, DEPTH - d / 2, W + .02, .045, d, top, { lit: .12 }); }
   function pictures(names) { if (far) return; const n = min(3, floor(W / .9)); for (let i = 0; i < n; i++) card(names[(i + q.h) % names.length], -W / 2 + W * (i + .5) / n, .12, DEPTH - .022, W / n - .06, .64, { lit: .12 }); }
-  function price(r, y, f, i) { if (!far) card('card' + (1 + (i + q.h) % 4), r, y, f, .17, .12, { lean: .03, lit: .15 }); }
+  function price(r, y, f, i) { if (!far && !q.price) card('card' + (1 + (i + q.h) % 4), r, y, f, .17, .12, { lean: .03, lit: .15 }); }
   function scale(r) { if (!far) { card('scale', r, .84, .98, .26, .31); } }
   function cooked() {
     const front = { chicken: YELLOW, croquette: WOOD, hotteok: PALE, jeon: WHITE, bunsik: RED, banchan: STEEL, tteok: PALE, galbi: BLACK, mandu: WHITE }[T], PH = { chicken: ['photo-chicken'], croquette: ['photo-croquette'], jeon: ['photo-pancake'], bunsik: ['photo-tteok', 'photo-croquette', 'photo-tteok'], banchan: ['photo-pancake', 'photo-tteok'], galbi: ['trotters', 'patty', 'sundae'], mandu: ['photo-pancake'] }[T];

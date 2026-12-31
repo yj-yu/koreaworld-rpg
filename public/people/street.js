@@ -177,5 +177,8 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   }
   function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || lobby || scene, inn?.layer); }
   function dispose() { off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
-  return { step, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
+  function walkers(visit) {
+    for(const e of cast.values())if(e.listed && e.body.visible && e.body.ready && e.body.grounded)visit(e.a,e.body,levels.group.position);
+  }
+  return { step, walkers, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }

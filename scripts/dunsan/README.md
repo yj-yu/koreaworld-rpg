@@ -23,6 +23,10 @@
 
 Ten of 44 walls were compared with September and October 2026 Kakao Map Roadview on 2026-12-30. The panorama and heading are in each wall's `note`. Where game signs face a different street, the treatment follows the sign in game. Unseen bays, exact colours, storey counts and spacing are estimates. No street imagery is included. Views use world metres.
 
+굴뚝막창 앞은 보도의 폭과 경사에 따라 두 단, 한 단 또는 평지로 표시한다. 25칸에 업종별 진열이나 계단을 적용했다. 진열 상품과 단 높이는 추정이다.
+
+The grill entrance uses two treads, one or none according to the pavement. The 25 updated bays use estimated stock and step heights.
+
 ```sh
 node scripts/regional-streets/build.mjs dunsan
 node scripts/snu-station/fronts.mjs

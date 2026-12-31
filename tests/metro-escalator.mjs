@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { fareHalls } from '../scripts/lib/metro-halls.mjs';
 import { entranceRoute, entrySlope } from '../public/metro/metro-concourse.js';
+import { measure } from '../public/metro/metro-rail.js';
 import { transferMesh } from '../public/metro/metro-tunnel.js';
 import { beltAt, beltSteps, carry, phase, stepUnder, turnBelts, LANE, SPEED } from '../public/metro/metro-escalator.js';
 
@@ -74,4 +75,26 @@ assert.ok(position.array.every(Number.isFinite) && glide.array.every(Number.isFi
 const triangles=mesh.geometry.index.count/3;
 console.log('triangles of one passage',triangles);
 assert.ok(triangles<12000);
+// On a transfer stair the safety strip spans the full tread, including
+// the inner edge 45 mm back, even when the walls flare out at a landing.
+{
+  const route=measure([{x:0,y:0,z:0,yaw:0,half:1.2},
+    {x:0,y:.15,z:.3,yaw:0,step:true,half:1.6},
+    {x:0,y:.3,z:.6,yaw:0,step:true,half:1.2},
+    {x:0,y:.45,z:.825,yaw:0,step:true}]);
+  const steps=transferMesh(THREE,route,'#326ad2',{uniforms:{}});
+  const {position,section}=steps.geometry.attributes;
+  const widths=[];
+  for(let i=0;i<section.count;i+=4) {
+    if(abs(section.getZ(i)-.009)>1e-6 || section.getY(i)>-1) continue;
+    for(let j=0;j<4;j++) {
+      assert.ok(abs(section.getY(i+j)-position.getX(i+j))<1e-6);
+      widths.push(Math.round(position.getX(i+j)*1000));
+    }
+  }
+  assert.deepEqual(widths,[-1600,1600,1540,-1540,
+    -1200,1200,1260,-1260,-1150,1150,1160,-1160]);
+  steps.geometry.dispose();
+  steps.material.dispose();
+}
 console.log('PASS escalators at every sloping exit, lanes',-LANE,LANE);

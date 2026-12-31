@@ -20,12 +20,16 @@ import { SEONGNAM as SEONGNAM_DATA } from './ulsan-sites-data.js';
 // 제주 동문시장,칠성로(다섯째,여섯째 자리, 지붕 그림, 감귤,생선 좌판)
 import { DONGMUN, CHILSEONG } from './sokcho-market.js';
 import { DONGMUN as DONGMUN_DATA, CHILSEONG as CHILSEONG_DATA } from './jeju-market-data.js';
+// Optional stall profile: canopy and merchandise colours, lamp length (m).
 export const MARKETS = [
   ['daegu-seomun', 35.86943, 128.57991, 170],
+  ['busan-paldo', 35.1694653, 129.1169461, 125, { display: 'snacks', cloth: 0x913733, goods: [0xf2ce69, 0xf8ebd2, 0xbf3926, 0x7b983d], lamp: 1.05 }],
   ['jeonju-nambu', 35.8124, 127.1468, 140],
   ['busan-bupyeong', 35.10137, 129.02456, 180],
+  ['busan-yongho', 35.1169191, 129.1122202, 149, { display: 'produce', cloth: 0x158379, goods: [0x699b37, 0x42733e, 0xe78a28, 0xdee7a5], lamp: 2.45 }],
   ['cheongju-yukgeori', 36.62826, 127.49053, 150],
   ['pohang-jukdo', 36.03523, 129.36826, 200],
+  ['busan-chungmu', 35.0947289, 129.0232556, 133, { display: 'fish', cloth: 0x235e95, goods: [0xadcbd3, 0xe7ece9, 0x829998, 0xbd7950], lamp: 0.65 }],
   ['suwon-paldalmun', 37.27658, 127.01885, 180],
 ];
 // 큰 지방 시장 더(추정): [id, 위도, 경도, 반경 m, 근거 이름 줄기]. 근거 = 저장소 OSM via Overture 가게 표지(public/korea m_)나 버스 정류장 이름(bs_)에 시장 이름,
@@ -42,7 +46,7 @@ export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
-  const circlesOf = o => { const O = o.manifest?.origin; return O ? [...MARKETS, ...MARKETS_BIG].map(([id, la, lo, r]) => ({ id, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : []; };
+  const circlesOf = o => { const O = o.manifest?.origin; return O ? [...MARKETS, ...MARKETS_BIG].map(([id, la, lo, r, profile]) => ({ id, stall: profile?.goods ? profile : null, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : []; };
   const STEP = 3, RISE = 0.18, ROWS = 3;
   const rise = span => Mmin(span, 6) * RISE;
   // 반환 [{ t: 0 지붕 / 1 철골, x, y, z, yaw, s, pt(철골 기울기) }]. 항목 키 r은 공용 street-props의 항목별 설치 반경이라 쓰지 않음, 기록 placeSteps.last = { lanes: [{ id, n, span, y }] }
@@ -84,7 +88,7 @@ export function make(L) {
               const span = c.dl + c.dr - 0.2, off = (c.dl - c.dr) / 2, cx = c.px + nx * off, cz = c.pz + nz * off, rs = rise(span);
               spanMax = Mmax(spanMax, span);
               // 지붕 띠 로컬 x(아치 가로) = 골목 가로가 되게 yaw + 90°
-              out.push({ t: 0, x: cx, y, z: cz, yaw: yaw + Math.PI / 2, s: [span, rs, STEP + 0.06] });
+              out.push({ t: 0, stall: m.stall, x: cx, y, z: cz, yaw: yaw + Math.PI / 2, s: [span, rs, STEP + 0.06] });
               // 아치 갈비: 지붕 곡선 y = rs(1 − 4u²)을 6토막 직선으로. yaw에서 상자 로컬 z = 골목 가로(n), 로컬 x축으로 −r 돌려 z를 기울임
               for (let j = 0; j < 6; j++) {
                 const u0 = -0.5 + j / 6, u1 = u0 + 1 / 6, y0 = rs * (1 - 4 * u0 * u0), y1 = rs * (1 - 4 * u1 * u1), um = (u0 + u1) / 2, dx = span / 6, dy = y1 - y0;

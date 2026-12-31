@@ -10,15 +10,22 @@ function available(a) {
     !a.npc.walkTo && !(a._hurryLeft > 0) && a.activity !== 'commute_transit';
 }
 
-function takePlace(actor, other, meal) {
+function takePlace(actor, other, meal, second) {
+  // Keep the event clock intact. Only the time along the 4.6 second
+  // hand movement varies. Both people finish three bites and have
+  // time to lower the food before the place is released.
+  const seed = (Math.imul(actor.hs0 | 0, 2654435761) >>> 24) / 256;
+  const wait = (second ? 1.75 : .08) + .2 * seed;
+  const pace = 1 + .013 * seed;
   const diner = {
     actor, person: actor.npc, id: actor.npc.uuid, activity: actor.activity,
-    ready: false, snack: 0,
+    other, ready: false, snack: 0, foodTime: 0,
     bite(free) {
       // npc.js calls this only when the actor is actually updated. If a
       // crowd slot goes idle, time alone cannot finish the pair's meal.
       this.ready = !!free;
       this.snack = free ? Math.max(.001, meal.elapsed) : 0;
+      this.foodTime = Math.max(0, this.snack - wait) * pace;
       return this.snack;
     }
   };
@@ -56,8 +63,10 @@ export function createSharedMeals() {
     const distance = Math.hypot(a.x - b.x, a.z - b.z);
     if (distance < .65 || distance > 2) return false;
     const meal = { elapsed: 0, done };
-    meal.left = takePlace(a, b, meal);
-    meal.right = takePlace(b, a, meal);
+    const first = a.hs0 >>> 0, next = b.hs0 >>> 0;
+    const later = first === next ? a.npc.uuid > b.npc.uuid : first > next;
+    meal.left = takePlace(a, b, meal, later);
+    meal.right = takePlace(b, a, meal, !later);
     pairs.push(meal);
     return true;
   }

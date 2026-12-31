@@ -1,9 +1,18 @@
 // [BLDG-D] gpu-a shots-1214-h 수원 4: 팔달문시장 아케이드(37.2762,127.0180)에 좌판,물건이 없고 밤에 속이 어두움 검사 (node tests/regional-market-arcade-stalls.mjs)
-//   public/props/market-streets.js arcadeStalls 옵션(런타임 create는 ARCADE_STALLS = 수원 팔달문시장만): market-arcades.js 지붕 칸마다 좌판 + 물건, 칸 2개마다 매단 등(t: 2), 밤 층(등 발광 + 웅덩이)
-//  1. 옵션 없음: 팔달문 3×3 배치에 t: 2, rec.under 없음(예전과 같음). ARCADE_STALLS = ['suwon-paldalmun']
+//   public/props/market-streets.js arcadeStalls 옵션(런타임 create는 ARCADE_STALLS = 수원 팔달문시장 및 지역별 좌판): market-arcades.js 지붕 칸마다 좌판 + 물건, 칸 2개마다 매단 등(t: 2), 밤 층(등 발광 + 웅덩이)
+//  1. 옵션 없음: 팔달문 3×3 배치에 t: 2, rec.under 없음(예전과 같음). 수원 팔달문시장 포함
 //  2. 옵션: 결정적, 쏜 자리 40 m 안 좌판 6+, 등 4+, 좌판마다 가운데,네 모서리가 건물 밖이고 지붕 칸 안(가로 반폭 안, 골목 1.6 m 안), 좌판 위 물건 2 ~ 3, 물건 바닥 = 좌판 윗면
 //     등 = 지붕 칸 가운데 처마 − 0.45 m, 등 수 = 칸 수 절반(올림), 좌판 수 ≤ 칸 × 2, 칸 폭 < 4.4 m엔 좌판 없음
 //  3. 런타임(create): 낮(uGlow 0)엔 메시 2개 그대로, 밤(streetlight-pools uGlow 1)엔 market-arcade-lamps(등 수, 발광 = 1.2)와 웅덩이(같은 재질), 좌판,물건은 상자 메시(t: 2는 안 그림), dispose 뒤 장면 빔
+import { MARKETS as VISITS } from '../public/markets/list.js';
+import { table, MENU } from '../public/markets/mangwon-eat.js';
+import { isOpen } from '../public/markets/mangwon-plan.js';
+import { makeKit } from '../public/visit/kit.js';
+import { counter } from '../public/markets/busan.js';
+import { SHEETS, dress, stand } from '../public/markets/mangwon-shops.js';
+import { maker } from '../public/markets/kit/build.js';
+import { loadTable } from '../public/markets/kit/sheets.js';
+import { MARKETS } from '../public/props/market-arcades.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,12 +41,12 @@ globalThis.fetch = async url => {
   if (i >= 0) { const fp = path.join('public', s.slice(i)); if (!fs.existsSync(fp)) return { ok: false, status: 404 }; const b = fs.readFileSync(fp); return { ok: true, status: 200, arrayBuffer: async () => ab(b) }; }
   return new Response(null, { status: 404 });
 };
-const SITES = [['suwon-paldalmun', 37.2762, 127.0180]].map(([id, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, x, z, TX: Math.floor(x / CHUNK_SIZE), TZ: Math.floor(z / CHUNK_SIZE), raws: [] }; });
+const SITES = [['suwon-paldalmun', 37.2762, 127.0180], ...MARKETS.filter(m => m[4]?.goods)].map(([id, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, x, z, TX: Math.floor(x / CHUNK_SIZE), TZ: Math.floor(z / CHUNK_SIZE), raws: [] }; });
 
 const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
 await kr.readyP;
 const st = SITES[0];
-for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const ch = await kr.buildChunk(st.TX + dx, st.TZ + dz); st.raws.push({ tx: st.TX + dx, tz: st.TZ + dz, buf: ch.raw }); }
+for (const site of SITES) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const ch = await kr.buildChunk(site.TX + dx, site.TZ + dz); site.raws.push({ tx: site.TX + dx, tz: site.TZ + dz, buf: ch.raw }); }
 globalThis.fetch = origFetch;
 let last, rr;
 const ready = new Promise(r => { rr = r; });
@@ -55,13 +64,104 @@ const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp
 const MSmod = await import('../public/props/market-streets.js'), MS = MSmod.make(L), MA = MS.A;
 const mk = MA.circlesOf({ manifest });
 
+for (const st of SITES.slice(1)) {
+  const H = (x, z) => 0.002 * (x - st.x) + 0.001 * (z - st.z);
+  const blds = st.built.flatMap(c => c.coll.filter(b => sp.isBldg(b) && b.pts)), roads = st.built.flatMap(c => c.roads);
+  const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
+  const inB = (x, z) => bAt(x, z).some(o => sp.isBldg(o) && sp.pip(x, z, o.pts));
+  const ua = mk.filter(m => m.id === st.id);
+
+  const { site } = await VISITS.find(v => v[0] === 'market-' + st.id)[4]();
+  await Promise.all(SHEETS.map(loadTable));
+  const anchors = [], trades = new Set();
+  let triangles = 0;
+  const total = { cells: 0, lamps: 0, stalls: 0, goods: 0 };
+  for (const c of st.built) {
+    const ctx = { tx: c.tx, tz: c.tz, roads, bAt, rd, H, mk, arcadeStalls: ua };
+    // Chungmu shares a tile with existing stalls around Jagalchi.
+    const base = MS.place({ ...ctx, arcadeStalls: [] });
+    const placed = MS.place(ctx), counts = MS.placeSteps.last.under;
+    assert.deepEqual(placed.slice(0, base.length), base);
+    const out = placed.slice(base.length);
+    if (!counts) continue;
+    assert.deepEqual(MS.place(ctx), placed);
+    for (const key in total) total[key] += counts[key];
+    for (const item of out) assert.ok([item.x, item.y, item.z, ...item.s].every(Number.isFinite));
+    const counters = out.filter(i => i.s[0] === 2.6);
+    assert.equal(counters.length, counts.stalls);
+    const shops = out.filter(i => i.shop).map(i => i.shop);
+    assert.equal(shops.length, counts.stalls);
+    for (const anchor of shops) {
+      anchors.push(anchor);
+      assert.equal(anchor.type, site.type);
+      const { q, P } = counter(site, anchor), seller = stand(q, P);
+      trades.add(q.trade);
+      for (const e of [-1.26, 0, 1.26]) assert.ok(!rd(...P.at(e, 1.4), 0, 5), q.id + ' road');
+      assert.ok(!inB(seller.x, seller.z), q.id + ' seller');
+      assert.ok(!inB(...P.at(0, 1.9)), q.id + ' customer');
+      for (const open of [true, false]) {
+        const m = maker(anchor, SHEETS);
+        dress(m, q, P, { open });
+        assert.ok(m.triangles > 0);
+        if (open) triangles += m.triangles;
+      }
+    }
+    assert.equal(out.filter(i => i.s[0] === 2.88).length, 2 * counts.stalls);
+    for (const i of counters) {
+      assert.ok(!inB(i.x, i.z));
+      for (const e of [-1.3, 1.3]) for (const d of [-0.45, 0.45]) {
+        const x = i.x + Math.cos(i.yaw) * e + Math.sin(i.yaw) * d;
+        const z = i.z - Math.sin(i.yaw) * e + Math.cos(i.yaw) * d;
+        assert.ok(!inB(x, z), st.id);
+      }
+    }
+    const pieces = { snacks: 8, fish: 5, produce: 4 }[ua[0].stall.display];
+    assert.equal(out.length, 3 * (counts.stalls + counts.lamps) + pieces * counts.goods);
+    assert.equal(out.filter(i => i.t === 2 && i.s[2] === ua[0].stall.lamp).length, counts.lamps);
+  }
+  assert.ok(total.cells >= 15 && total.stalls >= 4 && total.lamps >= 8, st.id);
+  assert.ok(total.goods >= 2 * total.stalls);
+  assert.equal(new Set(anchors.map(a => a.id)).size, total.stalls);
+  assert.ok(trades.size >= 4);
+  // Pay once on foot. A stale order must not debit a player after closing.
+  const prev = globalThis.__game, save = globalThis.__god, paid = [];
+  const a = counter(site, anchors[0]), [x, z] = a.P.at(0, 1.9);
+  const player = { mode: 'walk', pos: { x, z } };
+  let hour = 13;
+  globalThis.__god = { s: {}, sv() {} };
+  globalThis.__game = { st: player, clockH: () => hour, heightAt: () => 0, surfaceAt: () => 0,
+    ensureQuests: async () => ({ stats: () => ({ won: 20000 }), addWon: n => paid.push(n) }) };
+  const kit = makeKit({ THREE, scene: new THREE.Scene(), place: { id: 'market-' + st.id } });
+  const orders = table(kit, [a], () => null);
+  try {
+    const out = [];
+    orders.near(x, z, out, q => isOpen(q, hour, 3));
+    assert.equal(out[0].s, a.q.id);
+    const pending = out[0].run();
+    hour = 3;
+    await pending;
+    assert.deepEqual(paid, []);
+    hour = 13;
+    await out[0].run();
+    assert.deepEqual(paid, [-a.q.price]);
+    if (MENU[a.q.trade]) assert.ok(player.seat);
+    else assert.equal(kit.kept.bag[a.q.trade], 1);
+  } finally {
+    orders.dispose();
+    kit.clear();
+    globalThis.__game = prev;
+    globalThis.__god = save;
+  }
+  console.log(st.id, total, trades.size, 'trades', triangles, 'close triangles');
+}
+
 const H = (x, z) => 0.002 * (x - st.x) + 0.001 * (z - st.z);
 const blds = st.built.flatMap(c => c.coll.filter(b => sp.isBldg(b) && b.pts)), roads = st.built.flatMap(c => c.roads);
 const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
 const inB = (x, z) => bAt(x, z).some(o => sp.isBldg(o) && sp.pip(x, z, o.pts));
 const ua = mk.filter(m => m.id === 'suwon-paldalmun');
 // 1
-assert.deepEqual(MSmod.ARCADE_STALLS, ['suwon-paldalmun']);
+assert.deepEqual(MSmod.ARCADE_STALLS, ['suwon-paldalmun', ...mk.filter(m => m.stall).map(m => m.id)]);
 const all = [], res = { cells: 0, stalls: 0, goods: 0, lamps: 0 };
 for (const c of st.built) {
   const ctx = { tx: c.tx, tz: c.tz, roads, bAt, rd, H, mk };

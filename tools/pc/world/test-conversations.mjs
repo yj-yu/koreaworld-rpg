@@ -1,3 +1,4 @@
+import { createSharedMeals } from '../../../public/npc/shared-meal.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { create } from '../../../public/npc/npc-sim.js';
@@ -55,6 +56,86 @@ try {
     delete globalThis.__koopDetail;
   }
   await attach('full');
+  // The conversation ended. The two people still have 14 seconds
+  // at the same place. No seller or ordinary speaking turn is needed.
+  {
+    const a=actor(250,0),b=actor(251,1),meal=createSharedMeals();
+    actors(a,b);
+    a.hdY=.24;b.hdY=-.32;
+    let done=0;
+    assert.ok(meal.start(a,b,()=>done++));
+    const eating=(actor,dt)=>{
+      actor.snack=actor.st.sharedMeal.bite(true);
+      actor.wt-=dt;
+    };
+    const count=[0,0],yes=[false,false];
+    let listening=0,looks=0;
+    for (let i=0;i<280;i++) {
+      eating(a,.05);eating(b,.05);
+      const f=step(.05,false);
+      for (const [j,diner] of [a,b].entries()) {
+        const offer=byIndex(f,j);
+        if (!i) continue;
+        assert.equal(offer?.[1],cues.snack[0],'meal after a street conversation');
+        assert.equal(offer[2],1);
+        assert.equal(offer[3],diner.st.sharedMeal.foodTime%cues.snack[1]);
+        if (offer[6] && !yes[j]) count[j]++;
+        yes[j]=!!offer[6];
+        if (offer[5] && !offer[6]) {
+          listening++;
+          if (Math.abs(f.faces[j][1])<.19) looks++;
+        }
+        if (offer[6]>.15) assert.ok(Math.abs(f.faces[j][1])<.04);
+      }
+      assert.ok(!yes.every(Boolean),'give the other person time to eat');
+      if (i===40) {
+        const covered=game.npc.visualPose;
+        game.npc.visualPose=()=>[0,0,so.t,1];
+        const hidden=view();
+        for (const j of [0,1]) {
+          const g=byIndex(hidden,j);
+          assert.ok(g && !g[3] && !g[5] && !g[6],'do not bite or follow a masked companion');
+        }
+        game.npc.visualPose=covered;
+        actors(b);
+        assert.equal(byIndex(view(),0)[5],0,'no offscreen acknowledgement');
+        actors(b,a);
+        assert.deepEqual(view().gestures.map(g=>g.slice(1)),f.gestures.slice().reverse().map(g=>g.slice(1)));
+        actors(a,b);
+      }
+      if (i===20) {
+        a.carry={};
+        assert.equal(byIndex(step(.01,false),0)?.[2],-1);
+        a.sbg=1;
+        assert.equal(byIndex(step(.01,false),0),undefined);
+        delete a.sbg;delete a.carry;
+      }
+      meal.tick([a,b],.05,()=>true);
+    }
+    assert.deepEqual(count,[3,3]);
+    assert.ok(listening>0 && looks>0);
+    assert.equal(done,1);
+    assert.equal(step(.05,false).gestures,undefined);
+    assert.ok(meal.start(a,b));
+    eating(a,.05);eating(b,.05);
+    meal.tick([a,b],.4,()=>true);
+    eating(a,.05);eating(b,.05);
+    assert.ok(byIndex(step(.05,false),0));
+    const occupant=a.npc;
+    a.npc=actor(252,0).npc;
+    assert.equal(byIndex(step(.05,false),0),undefined,'no borrowed meal on a new occupant');
+    a.npc=occupant;
+    meal.clear();
+    const crowd=Array.from({length:8},(_,j)=>actor(260+j,j));
+    actors(...crowd);
+    for (let j=0;j<crowd.length;j+=2) assert.ok(meal.start(crowd[j],crowd[j+1]));
+    for (const c of crowd) eating(c,.05);
+    meal.tick(crowd,.25,()=>true);
+    for (const c of crowd) eating(c,.05);
+    assert.deepEqual(view().gestures.map(g=>g[0]),[0,1,2,3,4,5]);
+    meal.clear();
+  }
+
   // Follow a citizen's actual walk style even when no conversation
   // with another simulated person is in progress.
   {

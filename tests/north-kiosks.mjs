@@ -102,6 +102,8 @@ import { lodges } from '../public/app-ext/north-pegae-parcels.js';
 import { createScenery as summitView } from '../public/app-ext/north-pegae-crest.js';
 import { createScenery as descentView } from '../public/app-ext/north-pegae-descent.js';
 import { createScenery as pegaeView } from '../public/app-ext/north-pegae-yard.js';
+import { sasum } from '../public/app-ext/north-world.js';
+import { createScenery as sasumView } from '../public/app-ext/north-sasum-lane.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -295,6 +297,7 @@ try{
   points.push([restaurantRow.x,restaurantRow.z],[restaurantRow.x-32,restaurantRow.z-161],[restaurantRow.x+35,restaurantRow.z+166]);
   points.push([phungdok.x,phungdok.z],[phungdok.x-98,phungdok.z-111],[phungdok.x+72,phungdok.z+92]);
   points.push([pegae.x,pegae.z],[pegae.x+62,pegae.z-29],[pegae.x-799,pegae.z-76]);
+  points.push([sasum.x,sasum.z],[sasum.x-39,sasum.z-57],[sasum.x+63,sasum.z+59]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -7186,6 +7189,81 @@ try{
       if(game===undefined)delete globalThis.__game;else globalThis.__game=game;
     }
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+  }
+  // Tokchon. Cross the gully, climb the terrace and walk between
+  // two catches without colliding with either set of steps.
+  {
+    const n=world.north,place=n.places.find(p=>p.name==='덕천 사슴골분교 (위치 추정)');
+    assert.equal(place?.en,'Sasumgol Branch School, Tokchon (approximate location)');
+    assert.match(n.walls(-107,-490),/north-sasum-block\.js$/);
+    const [X,Z,yaw]=n.view(place.name,place.x,place.z);
+    assert.ok(Math.hypot(X+53299.611006,Z+244795.656514)<.075);
+    assert.ok(Math.cos(Math.atan2(17.8885,6.7502315)+yaw)>.999);
+    const {x,z,angle}=sasum,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const view=sasumView({T,scene,collider,sites:[sasum],terrain:n.terrain});
+    await view.ready;
+    const mesh=scene.getObjectByName('KP Kumsong lakeside school');
+    const crew=scene.getObjectByName('KP Kumsong playground');
+    const g=mesh.geometry,h=g.attributes.color,still=measure(mesh,true,false,true);
+    const moving=measure(crew,false,false,true);
+    const tris=still.tris+moving.tris,bytes=still.bytes+moving.bytes;
+    assert.ok(tris<41500&&bytes<1850000);
+    assert.ok(g.index.array instanceof Uint16Array&&g.attributes.position.count<65535);
+    const pos={x:X,z:Z};
+    function show(k,hour){
+      view.watch(()=>({k}),hour);view.frame(79,pos,hour);
+      return g.drawRange.count;
+    }
+    assert.equal(show('summer',12),g.index.count);
+    const colors=h.array.slice();
+    assert.ok(crew.visible);
+    const winter=show('bare',12);
+    assert.ok(!crew.visible&&winter<g.index.count);
+    assert.equal(show('spring',11),g.index.count);
+    assert.notDeepEqual(h.array,colors);
+    assert.equal(show('autumn',13),g.index.count);
+    assert.notDeepEqual(h.array,colors);
+    show('summer',12);
+    assert.deepEqual(h.array,colors);
+    const find=key=>crew.skeleton.bones.find(b=>b.name===key);
+    const ball=find('ball'),hand=find('1hand1'),shoe=find('0shoe1');
+    const point=id=>new T.Vector3().setFromMatrixPosition(id.matrixWorld);
+    const foot=point(shoe);
+    let high=0,error=0;
+    for(let i=0;i<=110;i++){
+      view.frame(i*20,pos,12);
+      const p=point(ball);
+      high=Math.max(high,p.y);
+      assert.ok(foot.distanceTo(point(shoe))<.0001);
+      if(i>=45)error=Math.max(error,Math.abs(p.distanceTo(point(hand))-.14441));
+    }
+    assert.ok(high>1.81&&high<1.82&&error<.00001);
+    const [u,v]=at(3.412,10.922);
+    view.frame(2512,{x:u,z:v},12);
+    assert.ok(!crew.visible);
+    let count=0;
+    function visit(a,b,m,n){
+      const steps=Math.ceil(Math.hypot(m-a,n-b)/.106);
+      let last;
+      for(let i=0;i<=steps;i++){
+        const [x,z]=at(a+(m-a)*i/steps,b+(n-b)*i/steps);
+        const y=Math.max(surfaceAt(x,z),view.surface.floor(x,z)??-Infinity);
+        assert.ok(!collider.push({x,z},.325,y+.47));
+        assert.ok(!i||Math.abs(last-y)<.19);
+        last=y;count++;
+      }
+    }
+    visit(8.516,28.87,7.584,9.773);
+    for(const d of [-.53,0,.53]){
+      visit(8.275+d,31,8.275+d,8);
+      visit(8.275,8+d,-12.85,8+d);
+      visit(d,8,d,4.763);
+    }
+    view.dispose();view.dispose();
+    assert.equal(still.getReleased(),3);assert.equal(moving.getReleased(),2);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Sasumgol bridge, terrace, ball and release',tris,'triangles',bytes,'bytes',count,'steps');
   }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.

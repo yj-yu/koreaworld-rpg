@@ -1,3 +1,4 @@
+import { busyRoad, sweptAt, ploughPaths } from './road-snow.js';
 import { firstAtlas } from './first-atlas.js';
 import { restCanvas } from '../public/lib/canvas-rest.js';
 import { tileFiles, retrySources, waitForMap, trimLandHints } from './tile-files.js';
@@ -1205,6 +1206,11 @@ const rbLend = n => { for (let i = rbFree.length - 1; i >= 0; i--) if (rbFree[i]
 const rbGrow = (T, used) => { const N = new Uint32Array(T.length * 2); N.set(T.subarray(0, used)); T.buffer.transfer?.(0); return N; };
 const rbBack = T => { if (!T.length) return; if (rbFree.length < 4) rbFree.push(T); else { let k = 0; for (let i = 1; i < 4; i++) if (rbFree[i].length < rbFree[k].length) k = i; if (rbFree[k].length < T.length) { rbFree[k].buffer.transfer?.(0); rbFree[k] = T; } else T.buffer.transfer?.(0); } };
 export class ChunkCollider {
+  clearedAt(pos) {
+    const profile = {};
+    return this.kindAt(pos.x, pos.z, true, pos.y, profile) === 1 && (profile.busy || sweptAt(pos));
+  }
+
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
     this._overhang = new Map(); this._cells = new Map();
@@ -1539,6 +1545,7 @@ export class ChunkCollider {
           // make the painted divider ambiguous at this sample.
           if (paint && d?.[s[i]/3] >= 10) {
             const code = d[s[i]/3];
+            if (busyRoad(code)) paint.busy = true;
             paint.code = !paint.code || paint.code === code ? code : -1;
           }
           k=1;
@@ -2096,6 +2103,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (vh === 'rd') s.vertexShader = pFrag(s.vertexShader, [['common', SH.misc.gl[4]], ['worldpos_vertex', SH.misc.gl[5]]]);
     s.fragmentShader = pFrag(s.fragmentShader, SH?.[fk]); if (t4) t45Uv(s);
     if (mk === 'road') {
+      s.uniforms.uPlough = ploughPaths;
       s.uniforms.uMetroOpening={value:metroOpening};
       s.fragmentShader=pFrag(s.fragmentShader,[['common','uniform vec4 uMetroOpening[2];'],
         ['color_fragment', `if(uMetroOpening[1].x>0.) {

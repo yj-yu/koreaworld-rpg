@@ -76,6 +76,7 @@ const lights = createStreetlights({
   heightAt: slope, coverAt: () => 0, isLowSpec: () => false,
   streamer: { hasTerrainAt: () => true, roadWaysAround: () => roadWays },
   coll: { push: () => null },
+  getPoles: () => [{ x: 3, y: 0, z: 5, yaw: 0 }],
 });
 lights.update(1, { x: 0, z: 0 }, 'day');
 assert.equal(lights.poles.count, 2);
@@ -91,6 +92,15 @@ assert.equal(lights.pools.visible, true);
 // both sides of a cross slope using the actual underside from the model.
 const led = traffic.poleParts.find(part => part[8] === 2);
 const pool = lights.pools, head = pool.geometry.getAttribute('aType');
+// A placement can change again before a hidden light reaches the GPU.
+function checkUpload(mesh) {
+  assert.ok(mesh.count > 0 && mesh.count < mesh.instanceMatrix.count);
+  assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 16 * mesh.count }]);
+}
+checkUpload(lights.poles);
+checkUpload(pool);
+checkUpload(scene.getObjectByName('alley-light-pools'));
+assert.deepEqual(head.updateRanges, [{ start: 0, count: pool.count }]);
 assert.equal(pool.geometry.index.count, 12);
 assert.equal(pool.material.depthTest, true);
 assert.equal(pool.material.depthWrite, false);
@@ -106,6 +116,9 @@ roadWays[0] = { ...straight, lit: { tee: true, start: 48, count: 1 } };
 lights.update(1, { x: 125, z: 0 }, 'night');
 assert.equal(pool.count, 2);
 assert.ok(head.version > upload);
+checkUpload(scene.getObjectByName('streetlights-tee'));
+checkUpload(pool);
+assert.deepEqual(head.updateRanges, [{ start: 0, count: pool.count }]);
 assert.equal(head.getX(0), 0, 'no false glint between the two LEDs');
 assert.equal(head.getX(1), 0);
 let released = 0;

@@ -66,7 +66,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       if (e.kr && !e.c && HEAVY.has(ag.kind)) v = min(v, HEAVY_V);
       if (ag._ps) { ag.maxSpeed = max(1.2, min(v, Math.sqrt(3 * max(0, ag._ps - m[0])))); continue; }
       if (ag.isBus && ag.kind !== 'coach') v = min(v, 16);
-      if (ag.kind === 'garbage') v = c >= 2 ? 2.8 : min(v, 11);
+      if (ag.kind === 'garbage') v = c >= 2 || ag._collectionEdge === e ? 2.8 : min(v, 11);
       if (night) v *= 1.08;
       // 지방 길(e.kr)의 막힘은 regional.js(jamZone, jamArterial: 큰 도시 교차로, 간선, 시각별)가 자리에 맞게 한다: 시골 국도에 출퇴근 파동, 한낮 감속을 겹치지 않음
       else if (e.kr) { /* regional congestion only */ }
@@ -110,6 +110,17 @@ export function createStreetTraffic({ THREE = null } = {}) {
   // 쓰레기 수거차: 서울은 주로 밤에 동네 길을 돌며 수거한다(자치구별 수거 시간은 다르고 여기서는 밤만 쓴다, 추정).
   // 교통 그래프에는 간선(등급 0~2)만 있어 골목 대신 가장 좁은 등급 2 길에서 일한다. 낮에는 숨기고(lowSpec과 같은 c0 플래그),
   // 밤에는 연석에 붙어 천천히 가다 25~45m마다 6~10초 서서 비상등과 호박색 경광등을 켠다.
+  function collection(tr, dt) {
+    const g = G(), curb = g.scene?.userData?.curbBags;
+    if (!curb || (!curb.route && !curb.available.size)) return;
+    if (!curb.route && !curb.pending && THREE) {
+      curb.pending = true;
+      import('../traffic-ext/collection.js').then(m => {
+        if (g.scene.userData.curbBags === curb) curb.route = m.createCollection(THREE, g.scene, curb, undefined, unseen);
+      }).catch(() => { curb.pending = false; });
+    }
+    curb.route?.update(tr, g.st.pos, dt);
+  }
   function garbage(tr, dt) {
     // [BLDG-B] regional cities run their garbage trucks by the in-game hour (public/traffic-ext/night-services.js): stand aside there
     if (tr.regional) { for (const ag of tr.agents) if (ag.kind === 'garbage' && ag._c0 !== undefined) ag.c0 = ag._c0; return; }
@@ -117,6 +128,11 @@ export function createStreetTraffic({ THREE = null } = {}) {
     const night = G().env?.tod === 'night' && collectDay();
     for (const ag of tr.agents) {
       if (ag.kind !== 'garbage') continue;
+      // Keep one scheduled crew through the midnight fall in private traffic.
+      if (ag.kI === 1) {
+        ag._garbageRoll ??= ag.densityRoll;
+        ag.densityRoll = night ? 0 : ag._garbageRoll;
+      }
       ag._c0 ??= ag.c0;
       ag.c0 = ag._c0 || !night;
       if (!night || !ag.active || !ag.edge || ag === tr.riding?.agent) continue;
@@ -127,7 +143,8 @@ export function createStreetTraffic({ THREE = null } = {}) {
         const nd = tr.graph?.nodes?.[e.v], al = (nd?.[3] || []).map(id => tr.graph.edges[id]).filter(c => c && c.c >= 2 && c.v !== e.u && !c.ys && c.L > 20);
         if (al.length) { const c = al[floor(hash(ag.slot, e.id) * al.length)], r = c.dx0 * -e.dz1 + c.dz0 * e.dx1; ag.nx = c; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
       }
-      if ((e.c | 0) <= 1) {
+      if (ag._collectionEdge !== e) ag._collectionEdge = null;
+      if ((e.c | 0) <= 1 && !ag._collectionEdge) {
         // 큰길에 나왔으면 플레이어에게 안 보이는 곳(150~600m)의 등급 2 길로 옮겨 놓는다
         if ((ag._rs = (ag._rs || 0) + dt) > 3) {
           const P = G().st?.pos; ag._rs = 0;
@@ -385,6 +402,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       clock += dt;
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
+      G().scene?.userData?.bagSetout?.update(dt, P);
       if (!limSt) loadLimits(tr);
       if (!tbSt) loadTurnBans(tr);
       if (!lnSt) loadLanes(tr);
@@ -394,6 +412,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       flow(tr, dt);
       stops(tr, dt);
       garbage(tr, dt);
+      collection(tr, dt);
       after.update(dt);
       uturn(tr, dt);
       manners.update(tr, dt);

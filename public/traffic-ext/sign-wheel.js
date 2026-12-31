@@ -173,5 +173,5 @@ function wheelMat(base, g, name, TM, lowSpec, far) {
   // CAR_SEATS: solid seats and people (cars, vans, lorries); a coach keeps its rows of cut-outs, a city bus has a room of its own.
   // far: beyond 60 m no cabin is drawn, and all kinds keep one shader, so that they stay one draw (app-ext/car-draw.js)
   if (!lowSpec) { m.defines.CAR_CABIN = 1; if (/Bus/.test(name)) m.defines.CAR_BUS = 1; else if (far || !name.endsWith('coach')) m.defines.CAR_SEATS = 1; }
-  return Object.assign(m, { uZ, wR: uB[1] || 0.33, wA: A, wB: wb });
+  return Object.assign(m, { uZ, wR: uB[1] || 0.33, wA: A, wB: wb, halfTrack: uB[2] });
 }

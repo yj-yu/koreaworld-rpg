@@ -116,13 +116,29 @@ for (const k of KINDS) {
 const hw = createHanWater({ THREE, scene, assetUrl: p => p });
 for (let k = 0; k < 40 && !globalThis.__game.ferries?.routes?.length; k++) await new Promise(r => setTimeout(r, 30));
 const fe = globalThis.__game.ferries; assert.equal(fe?.routes?.length, 3, 'ferries loaded through han-water.js');
-const [FM] = fe.meshes, CARS = fe.cars, P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
+const [FM, , ramps, wires] = fe.meshes, CARS = fe.cars, P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
 const Pc = 2 * (F.DWELL + T0.T), off = fe.routes[0].off, M = new THREE.Matrix4(), pos = new THREE.Vector3();
 // run the module clock to the start of a cycle (ferry just docked at a)
 hw.update(((Pc - off) % Pc + Pc) % Pc, P0, 'noon');
+function checkFerryUploads() {
+  let near = 0;
+  for (let i = 0; i < FM.count; i++) {
+    FM.getMatrixAt(i, M); pos.setFromMatrixPosition(M);
+    if (Math.hypot(pos.x - P0.x, pos.z - P0.z) < 500) near++;
+  }
+  assert.equal(ramps.count, FM.count * 2);
+  assert.equal(wires.count, near * 4);
+  for (const mesh of [FM, ramps, wires]) {
+    assert.equal(mesh.visible, mesh.count > 0);
+    const a = mesh.instanceMatrix;
+    if (mesh.count) assert.deepEqual(a.updateRanges, mesh.count === a.count ? [] : [{ start: 0, count: mesh.count * 16 }]);
+  }
+}
 let maxQ = 0, maxAboardCross = 0, sawB = false, deckOK = true, groundOK = true, drivingOff = 0;
 for (let t = 0; t < Pc; t += 2) {
   hw.update(2, P0, 'noon');
+  checkFerryUploads();
+  if (t % 8 === 0) for (const m of [FM, ramps, wires]) m.instanceMatrix.clearUpdateRanges();
   const st = fe.stats; maxQ = Math.max(maxQ, st.queued[0]);
   const fs0 = F.ferryState(T0, (t + 2), 0);
   if (fs0.at === null && fs0.u < F.DWELL + T0.T) maxAboardCross = Math.max(maxAboardCross, st.aboard[0]);
@@ -151,9 +167,11 @@ assert.equal(maxAboardCross, F.carsPerTrip(8), `the load rides across (${maxAboa
 assert.ok(sawB && drivingOff >= 1, `cars drive off at the island (${drivingOff})`);
 // hidden when the ferry's cell is land
 hw.update(1, P0, 'noon'); FM.getMatrixAt(0, M); pos.setFromMatrixPosition(M); landAt = [pos.x, pos.z]; hw.update(0.001, P0, 'noon');
+checkFerryUploads();
 assert.equal(FM.count, 0, 'ferry on a land cell is hidden'); landAt = null;
 // off service: lies at a, no cars
 globalThis.__game.hour = 23; hw.update(1, P0, 'night');
+checkFerryUploads();
 FM.getMatrixAt(0, M); pos.setFromMatrixPosition(M);
 assert.ok(FM.count === 1 && Math.hypot(pos.x - R0.a.c[0], pos.z - R0.a.c[1]) < 0.5 && CARS.drawn === 0, 'off service: at a, no cars');
 // far away: nothing

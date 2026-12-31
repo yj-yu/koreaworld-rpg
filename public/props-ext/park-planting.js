@@ -264,7 +264,7 @@ export function planter(env) {
     take(x, z, .35); const k = cellOf(x, z); trunks.has(k) ? trunks.get(k).push([x, z]) : trunks.set(k, [[x, z]]);
     out.trees.push(t); if (kind === 1 && h2(x, z, 6) < .55) out.wraps.push([x, H(x, z), z, h, rot]);
   }
-  return { out, way, edge, groves, estate, tree, take, taken };
+  return { out, way, edge, groves, estate, tree, take, taken, run };
 }
 
 // ---- drawing --------------------------------------------------------------------------------------------------------------------------
@@ -430,7 +430,7 @@ function bindRender(scene, name, fn) {
     }
   };
 }
-export function createParkPlanting({ THREE }, scene, signal) {
+export function createParkPlanting({ THREE }, scene, signal, verges) {
   const G = () => globalThis.__game, done = new Map(), wait = new Map(), jobs = new Map(), far = new Map(), Z = [];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   let big = [], han = [], hanRaw = null, stand = null, asked = 0, yards = null, small = [], layers = null, lamps = null, pool = null, tex = null, dead = 0, raf = 0, lx = 1e9, lz = 1e9, bx = 1e9, bz = 1e9, ver = 0, seen = -1, told = null, day = '', sea = plantSeason(), glow = null;
@@ -444,11 +444,12 @@ export function createParkPlanting({ THREE }, scene, signal) {
   const get = f => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.json());
   const get2 = f => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status));
   let raw = null;
-  get('seoul-park-boundaries.json').then(j => { if (!dead) raw = j.parks; }, () => {});
-  fetch(new URL('data/han-parks.json', document.baseURI), { signal }).then(r => r.json()).then(j => { if (!dead) hanRaw = j.parks; }, () => {});
-  get('seoul-small-parks.json').then(j => { if (!dead) small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => isSmallPark(p) && !/한강|서울함/.test(p.nm)); }, () => {});
-
-  get2('seoul-estate-green.bin').then(b => { if (!dead) yards = readGreen(b); }, () => {});
+  if (!verges) {
+    get('seoul-park-boundaries.json').then(j => { if (!dead) raw = j.parks; }, () => {});
+    fetch(new URL('data/han-parks.json', document.baseURI), { signal }).then(r => r.json()).then(j => { if (!dead) hanRaw = j.parks; }, () => {});
+    get('seoul-small-parks.json').then(j => { if (!dead) small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => isSmallPark(p) && !/한강|서울함/.test(p.nm)); }, () => {});
+    get2('seoul-estate-green.bin').then(b => { if (!dead) yards = readGreen(b); }, () => {});
+  }
 
   // The atlas is drawn a tile per frame first. Without the frame allowance (tests) it is drawn at once.
   let atlas = null, staging = null, warmed = false;
@@ -521,7 +522,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
   function* work(job) {
     const g = G(), st = g.streamer, coll = st.collider, { x0, z0, x1, z1 } = job, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const near2 = [...st.roadWaysAround(cx, cz, Math.max(x1 - x0, z1 - z0) / 2 + 30)], wayD = wayIndex(near2); yield;
-    const green = job.yard && ((x, z) => greenAt(job.yard, x - x0, z - z0)), inside = green || (job.P ? (x, z) => pip(x, z, job.P) : (x, z) => { for (const p of job.parks) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && pip(x, z, p.P) && edgeD(x, z, p.P) > 3) return true; return false; });
+    const green = job.yard && ((x, z) => greenAt(job.yard, x - x0, z - z0)), inside = verges?.inside || green || (job.P ? (x, z) => pip(x, z, job.P) : (x, z) => { for (const p of job.parks) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && pip(x, z, p.P) && edgeD(x, z, p.P) > 3) return true; return false; });
     // beside the river: off the waterline, the pitches and pools, and out from under the bridges
     const river = !!job.parks?.some(p => p.holes), holes = river ? job.parks.flatMap(p => p.holes || []) : null, deck = river && g.hanRiver?.deckHeightAt, WET = [[12, 0], [-12, 0], [0, 12], [0, -12]];
     const riverside = (x, z, r) => {
@@ -536,7 +537,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
     const free = (x, z, r) => {
       if (onPlaza(x, z)) return false; // Hongdae's paved plaza is a park on the map, red-road.js furnishes it
       if (!job.P && (x < x0 || x >= x1 || z < z0 || z >= z1)) return false; // a way crosses tiles: each tile keeps its own part
-      if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
+      if (wayD(x, z) < r + (verges ? 1.65 : .12) || !inside(x, z)) return false;
       if (COVER) { if (!COVER[g.coverAt(x, z)]) return false; for (let k = 0; k < 4; k++) if (g.coverAt(x + (k === 0 ? 5 : k === 1 ? -5 : 0), z + (k === 2 ? 5 : k === 3 ? -5 : 0)) === 3) return false; } else if (g.coverAt(x, z) === 3) return false;
       if (river && !riverside(x, z, r)) return false;
       if (coll.kindAt(x, z) || (g.wadeAt?.(x, z, true) ?? null) !== null) return false; // the Cheonggyecheon plants its own banks
@@ -545,7 +546,8 @@ export function createParkPlanting({ THREE }, scene, signal) {
     // The Yeouido street model brings tall lamps of its own.
     const own = river && LIT.map(([la, lo, r]) => { const { lat, lon, kx, kz } = g.manifest.origin; return [(lo - lon) * kx, (lat - la) * kz, r]; }), lit = (x, z) => own.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2]);
     const pl = planter({ free, open: forest ? (x, z) => x < ECO || g.coverAt(x, z) !== 2 : null, H: (x, z) => g.heightAt(x, z), lit, river, yard: !!green, trees: river ? stand?.get(job.k) || [] : null });
-    if (job.P) { for (const [x, z, r] of job.taken) if (r !== 8) pl.take(x, z, r === 3 ? .15 : r * .62); yield* pl.edge(job.P); }
+    if (verges) yield* verges.plant(pl, near2, x0, z0, TILE);
+    else if (job.P) { for (const [x, z, r] of job.taken) if (r !== 8) pl.take(x, z, r === 3 ? .15 : r * .62); yield* pl.edge(job.P); }
     else if (green) yield* pl.estate(x0, z0, job.yard.yaw, green);
     else {
       for (const r of near2) if ((r.c === 6 || r.c === 7) && !r.bridge && r.pts.length > 1) yield* pl.way(r.pts, r.w);
@@ -598,7 +600,7 @@ export function createParkPlanting({ THREE }, scene, signal) {
     for (let i = C((px - R) / TL); i <= C((px + R) / TL); i++) for (let j = C((pz - R) / TL); j <= C((pz + R) / TL); j++) {
       const k = 't' + i + ',' + j, ek = 'e' + i + ',' + j, yard = yards?.get(ek); if (done.has(k) && (!yard || done.has(ek))) continue;
       const x0 = i * TL, z0 = j * TL, x1 = x0 + TL, z1 = z0 + TL, by = p => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1;
-      const parks = [...big, ...han].filter(by), park = parks.length && (stand || !parks.some(p => p.holes)); if (!park && !yard) continue;
+      const parks = [...big, ...han].filter(by), park = verges || parks.length && (stand || !parks.some(p => p.holes)); if (!park && !yard) continue;
       // every chunk within 40 m must be in, so that a tile always sees the same ways
       let ok = true; for (let tx = C((x0 - 40) / 500); tx <= C((x1 + 40) / 500); tx++) for (let tz = C((z0 - 40) / 500); tz <= C((z1 + 40) / 500); tz++) if (st.roadsOfChunk(tx, tz, true) === null) ok = false;
       if (!ok || st.collider.warmAt?.(x0 + TL / 2, z0 + TL / 2, 3) === false) continue;

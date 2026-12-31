@@ -181,3 +181,18 @@ console.log('[PASS] Seoul skyline, portrait ' + count + '/' + mesh.count + ' ins
   assert.deepEqual(area(24, g.index.count), [1, 1, 1, 0, 1, 1], 'ringed box');
   assert.deepEqual([g.drawRange.start, g.drawRange.count], [0, 30]);
 }
+
+// Four towers leave the corners of their shared box empty. The old sphere
+// reached a side plane 500 m away. Keep the east tower at a grazing angle.
+{
+  const city = new T.Scene(), eye = new T.OrthographicCamera(-50, 50, 50, -50, .1, 5000);
+  const rows = [[-400, 0], [400, 0], [0, 400], [0, -400]].map(([cx, cz]) =>
+    ({ cx, cz, w: 10, d: 10, h: 20, yaw: Math.PI / 4, r: 127, g: 82, b: 52, kind: 1 }));
+  buildHLODMesh(city, encodeHLOD(rows));
+  for (const [x, expected] of [[550, 0], [456, rows.length]]) {
+    eye.position.set(x, 10, 1000);
+    eye.updateMatrixWorld();
+    city.onBeforeRender(null, city, eye);
+    assert.equal(city.children[0].count, expected, 'rotated tower group at x=' + x);
+  }
+}

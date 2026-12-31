@@ -1325,6 +1325,16 @@ The double chairlift runs from 8 am until 5 pm on the game clock in snowy winter
 
 From the upper station look for the roof light on the green gable. The steps across the saddle turn away from the neighbouring wall. Watch the downhill run beside the lift in winter. Reduced motion holds each skier in place. [사진과 추정 범위 / Photographs and estimates](NORTH_PHOTOS.md#pegaebong-upper)
 
+### 덕천 사슴골분교 (위치 추정) / Sasumgol Branch School, Tokchon (approximate location)
+
+**덕천 사슴골분교 (위치 추정)**를 검색하면 금성호 근처 개울가에 도착한다. 노란 난간 사이로 나무다리를 건너 돌계단을 오르면 운동장이다. 분교 현판 옆에는 줄을 당겨 울리는 종이 달려 있다. 철봉 반대편에는 벤치가 있고 그 뒤로 산길이 이어진다.
+
+비나 눈이 내리지 않는 봄부터 가을 사이에는 오전 8시부터 오후 4시 30분까지 학생 둘이 공을 주고받는다. 동작 줄이기를 켜면 한 명이 공을 든 자세로 멈춘다. 학교의 정확한 위치와 놀이 시간은 추정했다. [자료와 추정한 범위](NORTH_PHOTOS.md#sasumgol)
+
+Search for **Sasumgol Branch School, Tokchon (approximate location)**. Cross the timber bridge with yellow rails by Lake Kumsong and climb the six steps to the playground. Look for the bell beside the school sign, then take the footpath behind the bench opposite the climbing bars.
+
+Two pupils play catch from 8 am to 4.30 pm in dry weather from spring through autumn. With reduced motion, one stands holding the ball. The site and hours are estimates. [Sources and estimates](NORTH_PHOTOS.md#sasumgol)
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

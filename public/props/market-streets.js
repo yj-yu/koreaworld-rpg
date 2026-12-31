@@ -19,19 +19,49 @@
 import { restCanvas } from '../lib/canvas-rest.js';
 import { MARKET_STREETS } from './market-streets-data.js';
 import { make as makeGates } from './market-gates.js';
-import { make as makeArcades } from './market-arcades.js';
+import { make as makeArcades, MARKETS } from './market-arcades.js';
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
 export const LABEL = '전통시장';
 // 아케이드 밑 좌판,등을 런타임에서 켜는 시장(market-arcades.js MARKETS id)
-export const ARCADE_STALLS = ['suwon-paldalmun'];
+export const ARCADE_STALLS = ['suwon-paldalmun', ...MARKETS.filter(m => m[4]?.goods).map(m => m[0])];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, warm, hash, run, facesFromShop } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor, round: Mround, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
+  const colour = n => lin([(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]);
+  const displays = new Map(MARKETS.filter(m => m[4]?.goods).map(([, , , , p]) =>
+    [p, { cloth: colour(p.cloth), goods: p.goods.map(colour) }]));
   const CLOTH = [[0.62, 0.16, 0.13], [0.16, 0.3, 0.58], [0.18, 0.45, 0.26], [0.85, 0.45, 0.12], [0.88, 0.75, 0.2], [0.82, 0.82, 0.78]].map(lin);
   const CRATE = [[0.2, 0.38, 0.68], [0.7, 0.18, 0.14], [0.55, 0.55, 0.55], [0.52, 0.38, 0.22]].map(lin);
   const GOODS = [[0.78, 0.16, 0.12], [0.92, 0.52, 0.12], [0.36, 0.6, 0.2], [0.9, 0.8, 0.3], [0.6, 0.42, 0.28], [0.85, 0.85, 0.82]].map(lin);
   const LAMPC = lin([0.95, 0.9, 0.78]), LAMP_LED = [1, 0.82, 0.55], ARC_GLOW = 1.2, LAMP_MAX = 2000, PX = 3.2, PZ = 3.2, LIFT = 0.06;
+  const ICE = colour(0xe1edf0), STEEL = colour(0x63747a), WOOD = colour(0xe0b36b);
+  // Local axes along the counter and across the tray, heights above its top.
+  function tray(out, kind, x, y, z, yaw, width, height, col) {
+    const u = Math.cos(yaw), v = Math.sin(yaw);
+    const add = (a, b, h, w, d, t, paint) => out.push({
+      t: 0, x: x + u * a + v * b, y: y + h + t / 2, z: z - v * a + u * b, yaw, s: [w, t, d], col: paint,
+    });
+    if (kind === 'fish') {
+      add(0, 0, 0, width, 0.68, 0.12, ICE);
+      for (const side of [-1, 1]) {
+        add(-0.04 * side, side * 0.14, 0.12, width * 0.62, 0.12, 0.07, col);
+        add(side * width * 0.33, side * 0.14, 0.12, 0.11, 0.19, 0.035, STEEL);
+      }
+    } else if (kind === 'produce') {
+      add(0, 0, 0, width, 0.68, height * 0.6, WOOD);
+      for (const side of [-1, 0, 1]) {
+        add(side * width * 0.3, 0, height * 0.6, width * 0.26, 0.54, side ? 0.12 : 0.18, col);
+      }
+    } else {
+      add(0, 0, 0, width, 0.64, 0.09, STEEL);
+      add(0, 0, 0.09, width - 0.06, 0.57, 0.05, col);
+      for (const side of [-1, 0, 1]) {
+        add(side * width * 0.26, 0, 0.14, 0.075, 0.32, 0.065, WOOD);
+        add(side * width * 0.26, 0.24, 0.14, 0.018, 0.21, 0.018, WOOD);
+      }
+    }
+  }
   const G = makeGates(L), A = makeArcades(L);
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
@@ -158,22 +188,50 @@ export function make(L) {
       roofs.forEach((r, k) => {
         // 지붕 로컬 x(가로) = (cos yaw, −sin yaw), 로컬 z(골목) = (sin yaw, cos yaw)
         const ax = Math.cos(r.yaw), az = -Math.sin(r.yaw), lx = Math.sin(r.yaw), lz = Math.cos(r.yaw), span = r.s[0], ly = r.yaw - PI / 2;
+        const display = displays.get(r.stall);
         U.cells++;
-        if (k % 2 === 0) { out.push({ t: 2, x: r.x, y: r.y - 0.45, z: r.z, yaw: r.yaw, s: [0.34, 0.26, 0.34] }); U.lamps++; }
+        if (k % 2 === 0) {
+          const fixture = { x: r.x, z: r.z, yaw: r.yaw };
+          if (display) {
+            // The housing and suspension remain visible while the night mesh is off.
+            const drop = r.s[1] + 0.39;
+            out.push({ ...fixture, t: 0, y: r.y + r.s[1] - drop / 2, s: [0.045, drop, 0.045], col: CRATE[2] });
+            out.push({ ...fixture, t: 0, y: r.y - 0.42, s: [0.26, 0.11, r.stall.lamp + 0.04], col: LAMPC });
+          }
+          out.push({ ...fixture, t: 2, y: r.y - 0.45, s: display ? [0.22, 0.12, r.stall.lamp] : [0.34, 0.26, 0.34] });
+          U.lamps++;
+        }
         if (span < 4.4) return;
         for (const sd of [1, -1]) {
           const h = hash(r.x * 1.3 + sd * 5.1, r.z * 0.7 - sd * 2.3);
-          if (h >= 0.7) continue;
+          if (h >= (display ? 0.9 : 0.7)) continue;
           const off = span / 2 - 0.6, cx = r.x + ax * off * sd, cz = r.z + az * off * sd;
           if ([[-1.3, -0.45], [-1.3, 0.45], [1.3, -0.45], [1.3, 0.45], [0, 0]].some(([e, o]) => inB(cx + lx * e + ax * o, cz + lz * e + az * o).length)) continue;
-          const g = H(cx, cz);
+          if (display && [-1.3, 0, 1.3].some(e =>
+            rd(cx + lx * e - ax * sd * 0.45, cz + lz * e - az * sd * 0.45, 0, 5))) continue;
+          const first = out.length, g = H(cx, cz);
+          if (display) {
+            // Keep the canopy above heads and the counter outside the central passage.
+            const y = g + 2.75;
+            out.push({ t: 0, x: cx, y, z: cz, yaw: ly, s: [2.88, 0.09, 1.12], col: display.cloth });
+            out.push({ t: 0, x: cx - ax * sd * 0.52, y: y - 0.12, z: cz - az * sd * 0.52, yaw: ly, s: [2.88, 0.22, 0.07], col: display.cloth });
+          }
           out.push({ t: 0, x: cx, y: g + 0.375, z: cz, yaw: ly, s: [2.6, 0.75, 0.9], col: CRATE[Mfloor(h * 40) % CRATE.length] });
           U.stalls++;
+          const goods = display?.goods || GOODS;
           const ng = 2 + (h * 97 % 1 < 0.5 ? 1 : 0);
           for (let j = 0; j < ng; j++) {
             const e = (j - (ng - 1) / 2) * 0.82, hh = hash(cx * 2.1 + j, cz * 1.7 - j), w = 0.5 + hh * 0.3, t = 0.18 + hh * 0.22;
-            out.push({ t: 0, x: cx + lx * e, y: g + 0.75 + t / 2, z: cz + lz * e, yaw: ly, s: [w, t, 0.6], col: GOODS[Mfloor(hh * 60) % GOODS.length] });
+            const col = goods[Mfloor(hh * 60) % goods.length];
+            if (display) tray(out, r.stall.display, cx + lx * e, g + 0.75, cz + lz * e, ly, w, t, col);
+            else out.push({ t: 0, x: cx + lx * e, y: g + 0.75 + t / 2, z: cz + lz * e, yaw: ly, s: [w, t, 0.6], col });
             U.goods++;
+          }
+          // The visit layer replaces this whole group at once, including its awning.
+          if (display) {
+            const id = r.stall.display + '/' + cx.toFixed(2) + '/' + cz.toFixed(2);
+            out[first].shop = { id, type: r.stall.display, x: cx, y: g, z: cz, yaw: ly + (sd < 0 ? PI : 0) };
+            for (let i = first; i < out.length; i++) out[i].counter = id;
           }
         }
       });
@@ -197,26 +255,37 @@ export function make(L) {
     txt.count = 0; txt.visible = false; txt.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(txt); warm(txt);
     const mk = A.circlesOf(o), ua = mk.filter(m => ARCADE_STALLS.includes(m.id));
     let all = null, lit = [], dirty = false;
+    let placedNow = [], hidden = new Set();
+    const counters = {
+      shops: [],
+      replace(ids) { hidden = ids; draw(); },
+    };
+    function draw() {
+      const n = [0, 0];
+      for (const it of placedNow) {
+        if (it.t === 2 || (it.counter && hidden.has(it.counter)) || n[it.t] >= MAX[it.t]) continue;
+        const m = all[it.t], i = n[it.t]++;
+        Q.setFromAxisAngle(UP, it.yaw);
+        if (it.pt) Q.multiply(QR.setFromAxisAngle(RX, -it.pt));
+        if (it.rl) Q.multiply(QR.setFromAxisAngle(FZ, it.rl));
+        m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
+        if (!it.t) m.setColorAt(i, C.setRGB(...it.col));
+      }
+      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0; });
+    }
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0], radius: [520, 320], move: 60, target: 'coll', withShop: true, col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps({ ...ctx, mk, arcadeStalls: ua }) : []; }, write: () => {},
       onRebuild: placed => {
-        const n = [0, 0];
+        placedNow = placed;
         lit = placed.filter(it => it.t === 2); dirty = true;
-        for (const it of placed) {
-          if (it.t === 2 || n[it.t] >= MAX[it.t]) continue;
-          const m = all[it.t], i = n[it.t]++;
-          Q.setFromAxisAngle(UP, it.yaw);
-          if (it.pt) Q.multiply(QR.setFromAxisAngle(RX, -it.pt));
-          if (it.rl) Q.multiply(QR.setFromAxisAngle(FZ, it.rl));
-          m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
-          if (!it.t) m.setColorAt(i, C.setRGB(...it.col));
-        }
-        all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0; });
+        counters.shops = placed.filter(it => it.shop).map(it => it.shop);
+        draw();
       },
       onDispose: () => { o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); if (heads) { o.scene.remove(heads); heads.dispose(); hg.dispose(); hm.dispose(); } if (pools) { o.scene.remove(pools); pools.dispose(); pg.dispose(); } heads = pools = null; },
     });
     api.meshes = all = [api.mesh, txt];
+    api.mesh.userData.counters = counters;
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): market-streets = 차양,좌판,문 상자, market-streets-text = 문 이름 판
     api.mesh.name = 'market-streets'; txt.name = 'market-streets-text';
     const tm = txt.material, up = api.update;

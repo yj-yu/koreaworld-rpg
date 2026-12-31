@@ -1,5 +1,6 @@
 // 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 import { Mmin, Mmax, Mabs, Mfloor, Mround, Mceil, Msin, Mcos, Matan2, Msqrt, PI } from './math.js';
+import { ploughPaths } from '../road-snow.js';
 import { alleyTurnEntry } from './alley-entry.js';
 import { uploadPrefix } from '../instance-prefix.js';
 import { CELL_SIZE as OB, createObstacleGrid } from './obstacles.js';
@@ -772,6 +773,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const farD = (cam ? cam.projectionMatrix.elements[5] * 34.6 : 60) ** 2, midD = sun && !sun.castShadow ? 0 : farD / 5.76;
     impacts?.dents?.begin(publishCars, midD > 0);
     for (const im of meshList) {
+      const winter = im.winter;
+      winter?.fleet.begin();
       const h = im.hiIM, r = im.rIM, S = r.std, w = r.far, M = im.instanceMatrix.array, C = im.instanceColor?.array;
       const slots = riders && r.visible ? im.riderSlots : 0;
       if (C) for (const m of [r, S, w]) if (m && !m.instanceColor) m.setColorAt(0, _col.setHex(0xffffff));
@@ -782,6 +785,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         // 카메라 뒤 차량이 앞쪽 차량의 고정밀 슬롯까지 차지하지 않게 두 단계에 같은 시야 검사를 쓴다.
         if (!live || cam && !_fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz)))) continue;
         const e = (M[o + 12] - vx) ** 2 + (M[o + 14] - vz) ** 2;
+        if (winter?.slots[i]) {
+          if (cast && e < reach) hulls.add(M, o, winter.fleet.fit);
+          if (i !== cabin) winter.fleet.add(winter.slots[i], M, i, e, midD, farD);
+          continue;
+        }
         const X = im.form?.[i]; // a bus of another shape: traffic-ext/bus-forms.js
         if (cast && e < reach) hulls.add(M, o, X ? X.fit : i < slots && !im.unseated?.has(i) ? im.fitR : im.fit);
         if (im.dent && !X && e < farD * 2 && im.dent(im, i, M, C, im.sigA[i] + 32 * i)) continue; // dented by a crash: traffic-ext/street-dents.js draws it alone
@@ -1186,7 +1194,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         let pick = sum * (u / weight);
         for (const e of _candEdges) if ((pick -= e.vm) < 0) return e;
       }
-    } else if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && (!zn || (zn === 'xo' ? e.kr && !e.c : FX ? FX.edgeOk(zn, e) : zn === 'sweep')) && ok(e)) _candEdges.push(e);
+    } else if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && (!zn || (zn === 'xo' ? e.kr && !e.c : zn === 'sweep' ? onNetwork(e) : FX?.edgeOk(zn, e))) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
       const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => {
@@ -1216,7 +1224,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         }
         while (k--) _candEdges.push(e);
       }, r);
-      scan(e => (!wantBus || e.b) && !(hw && e.c) && (!zn || (zn === 'xo' ? e.kr && !e.c : FX ? FX.edgeOk(zn, e) : zn === 'sweep')) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
+      scan(e => (!wantBus || e.b) && !(hw && e.c) && (!zn || (zn === 'xo' ? e.kr && !e.c : zn === 'sweep' ? onNetwork(e) : FX?.edgeOk(zn, e))) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
       if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && !e.kr && e.L >= 20 && ok(e));
     }
     // [BLDG-B] a regional city bus starts on the route with fewest buses among those in reach (krPick then takes it), so every estimated
@@ -1230,6 +1238,18 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (rb >= 0) { let w = 0; for (const e of _candEdges) if (e.nbs && rb in e.nbs) _candEdges[w++] = e; _candEdges.length = w; }
     }
     if (!_candEdges.length) return null;
+    // Prefer a nearby arterial on snow duty. Keep the normal visibility and
+    // clearance checks, and retain a fallback for places with only local roads.
+    if (zn === 'sweep' && NS?.plowing) {
+      let count = 0, rank = 0;
+      for (const e of _candEdges) {
+        if (e.cf || e.ys || e.dead || !onNetwork(e) || e.c < 1 || e.c > 2) continue;
+        const score = (e.mx-px)**2 + (e.mz-pz)**2 < 180**2 ? 2 : 1;
+        if (score > rank) { count = 0; rank = score; }
+        if (score === rank) _candEdges[count++] = e;
+      }
+      if (count) _candEdges.length = count;
+    }
     // A short exit ramp can still be tagged as expressway. Prefer through
     // links for Seoul coaches. Streamed decks may lack a graph node.
     // Keep the original pool if no through link is known.
@@ -3732,7 +3752,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (!srP) srP = trafficExt('school-runs.js').then(m => { SR = m.createSchoolRuns(); srM = m; }, () => {});
     if (SR) { srX = px; srZ = pz; SR.update(dt, simTime, px, pz, serviceHour, srCtx); } /* 서울은 어린이보호구역 학교 */
     // 서울도 같은 쓸기, 제설(눈), 물청소(폭염) 차(서울시 도로 청소 차량 운영, 시각과 몫은 지방과 같은 추정)
-    if (!nsP) nsP = trafficExt('night-services.js').then(m => { NS = m.createNightServices({ THREE, scene }); }, () => {});
+    if (!nsP) nsP = trafficExt('night-services.js').then(m => { NS = m.createNightServices({ THREE, scene, paths: ploughPaths.value }); }, () => {});
     if (NS) { nsX = px; nsZ = pz; NS.update(dt, simTime, px, pz, serviceHour, nsCtx); } /* 서울은 rushH가 없어 게임 시각 */
     // [BLDG-B] intercity express coach routes on the expressways (traffic-ext/intercity.js); due starts once a frame
     if (krN && !icP) icP = trafficExt('intercity.js').then(m => { IC = m.createIntercity({ origin: manifest.origin }); if (krN) regionalBuses(); }, () => {});
@@ -3767,7 +3787,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         ag.isBus && krN > 0 && !krR.length ||
         ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N ||
         ag.isBus && dayLimit >= 0 && ag.dayOff ||
-        !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && xoOff(ag, Mmin(0.9999, ag.densityRoll / densityWeight(ag.kind)) % 1, (ag.kind === 'taxi' ? dnT : dn) * devK, ag.hw || ag.fz && ag.fz !== 'rural') ||
+        !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && ag.kind === 'garbage' || ag.fz === 'sweep' && (krN > 0 || NS?.plowing)) && xoOff(ag, Mmin(0.9999, ag.densityRoll / densityWeight(ag.kind)) % 1, (ag.kind === 'taxi' ? dnT : dn) * devK, ag.hw || ag.fz && ag.fz !== 'rural') ||
         (ag.police && !ag.pursuit || ag.emg && !ag.sr) && ag.serviceRoll > plK * (ag.police ? 0.5 : 0.25);
   }
   // The car has come to the end of e: onto the next road, or (true) placed anew.

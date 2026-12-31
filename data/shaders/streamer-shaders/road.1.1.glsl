@@ -1,4 +1,4 @@
-float lanePaint=0.;\
+float lanePaint=0.,rdClear=0.;\
 float pathEdge=1.;\
 float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdGut=0.,rdRut=0.,rdRun=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.9),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
 vec3 rdStud=vec3(0.),rdSpill=vec3(0.);
@@ -486,6 +486,11 @@ if(uSnow>.001){
   // Old snow: the carriageway is ploughed and salted. What was pushed aside lies behind the kerb, on the pavement.
   rdSn*=1.-max(uSnowAge,0.);
   rdGrime=(1.-edge)*mix(clamp(.4+.25*mid+.4*busy+.4*tyre,0.,1.),.7,cross);
+  // Match busyRoad in road-snow.js. Regular traffic and treatment keep
+  // the carriageway wet even before a nearby service vehicle arrives.
+  float signedLanes=floor((rdDet-code)*32.+.5);
+  if(isExp>.5 || (signedLanes>=2. && signedLanes<=11.) || fullW>=(ow>.5?3.:5.5))
+    rdClear=1.-S(hw-.55,hw-.15,absA);
 }
 }\
 rdRough=mix(rdRough,.77+.05*(1.-grit),anyP);\
@@ -587,7 +592,24 @@ if(uSnowAge<0.){
   rdSn=S(.22+.05*near,.46-.05*near,depth)*S(0.,.06,uSnow*rdSn);
   // Covered paint gives way to the snow on the asphalt below it, so both show the same tracks.
   // Its own rim breaks into grains, so no line of paint ends as if cut. Too far for grains, only paint swept bare stays.
-  if(paint&&rdSn+grit*1.1+(crumb-.5)*.5>mix(.12,.45,near))discard;
+  if(isWalk<.5 && (rdAsp>=.65 || paint)){
+    if(rdDet>1.5 && rdDet<2.5 && vColor.b>=-.39 && vColor.r*30.>=(vColor.g>.5?3.:5.5))rdClear=1.;
+    if(rdClear<1. && uPlough[0].w>0.){
+      for(int i=0;i<16;i++){
+        vec4 a=uPlough[i*2],b=uPlough[i*2+1];
+        if(a.w<=0.)break;
+        vec2 ab=b.xz-a.xz,ap=vR01L.xz-(a.xz-uR01O.xz);
+        float t=clamp(dot(ap,ab)*b.w,0.,1.);
+        // Stop at the angled cutting edge, not a round cap ahead of it.
+        vec2 tip=ap-ab;
+        float past=dot(tip,ab+.47*vec2(ab.y,-ab.x))*sqrt(b.w);
+        if(past<.08 && abs(vR01W.y-mix(a.y,b.y,t))<1.25)
+          rdClear=max(rdClear,a.w*(1.-S(1.26,1.64,length(ap-t*ab)+.14*(crumb-.5))));
+      }
+    }
+    rdSn*=1.-rdClear;
+  }
+  if(paint&&rdClear<.95&&rdSn+grit*1.1+(crumb-.5)*.5>mix(.12,.45,near))discard;
   rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
   // Feet press the pavement snow flat and grey along the middle.
   if(isWalk>.5)rdGrime=max(max(.55*S(.42,.7,lump*.6+crumb*.4),tread*(.75+.25*crumb))*S(.3,1.,uSnow),uSnowAge*S(.35,.7,lump*.5+crumb*.5)*.8);

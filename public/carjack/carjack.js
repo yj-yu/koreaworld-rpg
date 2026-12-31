@@ -100,7 +100,7 @@ export function createCarjack(g) {
   // 사양에 길이,폭,높이가 빠진 차(기본 차, 로딩 전 대체 객체)도 승용차 크기로 채운다. 빠지면 위치가 NaN이 되어 화면이 검게 된다.
   const curSpec = () => { const s0 = fl()?.currentSpec; return s0 ? { ...s0, length: +s0.length || 4.6, width: +s0.width || 1.85, height: +s0.height || 1.5, kind: s0.kind || 'car' } : null; };
   const specOf = id => fl()?.specs?.[id];
-  const agDims = ag => { const s = specOf(ag.model); return [(+ag.len || 4.6) * 0.5, (+ag.wid || 1.85) * 0.5, ag.isBus ? 3.1 : +s?.height || 1.5]; };
+  const agDims = ag => { const s = specOf(ag.model); return [(+ag.len || 4.6) * 0.5, (+ag.wid || 1.85) * 0.5, ag.im?.winter ? 3.18 : ag.isBus ? 3.1 : +s?.height || 1.5]; };
   const agents = () => tr()?.agents || [];
 
   // ---- 1. 차는 통과할 수 없음 + 지붕 위에 서서 타고 가기 + 빠른 차에 치이면 날아감 ----
@@ -768,6 +768,9 @@ export function createCarjack(g) {
     if (moto) return places({ moto, hl, hw });
     const F = fl(), mine = !ag, gate = isGated(ag || { model }) ? (mine ? skin?.gate : null) || busGate(ag) : null;
     const own = mine && F.root.children.find(seatModel), geo = mine ? skin?.m.geometry : ag.im?.rIM?.geometry || ag.im?.geometry;
+    if (ag?.im?.winter || mine && skin?.winter) {
+      return Object.assign(places({door:{hinge:2.26,rear:.47,y0:1.05,y1:2.73}, hl, hw:1.15, seat:[.62,1.5,1.39]}), {high:1.5});
+    }
     const info = !gate && geo?.attributes?.position && prints?.door(mine ? skin.base : model, trisOf(geo)), src = !gate && !info && own && driverDoor(own);
     const door = info ? streetDoor(geo, info) : src ? modelDoor(src) : null;
     const cab = (mine ? skin?.cab : CABS[gate ? gate.cab : info?.key]) || oc?.CABIN[model], seat = cab?.seats?.[0] || own?.userData?.seats?.[0];
@@ -874,6 +877,7 @@ export function createCarjack(g) {
       }
     }
     const form = im.form?.[i]?.made?.[0]; if (form) source = form; // 광역, 2층, 마을버스는 제 모델이 따로 있다(traffic-ext/bus-forms.js)
+    if (im.winter) source = im.winter.fleet.body();
     if (!source.geometry || !source.material) return;
     const geo = source.geometry.clone(), sa = geo.attributes.aSig;
     if (sa) geo.setAttribute('aSig', new sa.constructor(new Float32Array(1), 1));
@@ -883,10 +887,14 @@ export function createCarjack(g) {
     m.setMatrixAt(0, new THREE.Matrix4()); m.rotation.y = PI;
     const color = new THREE.Color();
     if (ag.paint) color.copy(ag.paint); else if (im.instanceColor) im.getColorAt(i, color);
-    m.setColorAt(0, color);
+    m.setColorAt(0, im.winter ? color.setHex(0xffffff) : color);
     skin = { m, base: ag.model, fine: source === im.hiIM || source === im.fi?.hiIM, gate: isGated(ag) ? busGate(ag) : null, cab: null, prints: ag.police && ag.kind !== 'swat' ? prints?.dress(m) : null, sa: geo.attributes.aSig, id: F.currentId, slot: row(source.geometry),
       x: C.pos.x, z: C.pos.z, phase: ag.wp || 0, flash: 0, signal: im.sigA?.[i] };
     skin.key = skin.gate ? skin.gate.cab : prints?.door(ag.model, trisOf(source.geometry))?.key; skin.cab = CABS[skin.key] || null;
+    if (im.winter) {
+      skin.winter = { ...im.winter.slots[i] };
+      skin.cab = { ...CABS['truck_1t:dump'], wheel:[1.86,1.89], seats:[[.62,1.5,1.39],[-.62,1.5,1.39]] };
+    }
     cover(hid);
     F.root.add(m);
   }
@@ -901,6 +909,15 @@ export function createCarjack(g) {
       skin.hid = null;
       const next = F.root.children.find(seatModel);
       if (next) cover(next);
+    }
+    if (skin.winter) {
+      const v=skin.winter, a=skin.m.geometry.attributes.plowState;
+      const speed=st.mode === 'drive' ? C.speed : 0;
+      v.tyre += speed*lastDt/.49; v.clock += lastDt;
+      if (speed>.3) v.rotor += lastDt*17;
+      a.setXYZW(0,v.tyre,v.rotor,v.clock,speed>.3?0:-.15);
+      a.needsUpdate=true;
+      return;
     }
     const a = skin.sa;
     if (!a) return;

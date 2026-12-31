@@ -128,7 +128,7 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
 // The planting and furniture timers share the same park footprints. Keep
 // them together, with room beyond the outermost trees for the distant view.
 export function watchSeoulParks(deps, scene) {
-  let visit, sp, ppl;
+  let visit, sp, ppl, campus;
   function leave() {
     visit?.abort();
     sp?.dispose(); ppl?.dispose();
@@ -136,8 +136,18 @@ export function watchSeoulParks(deps, scene) {
   }
   const detach = followNearby(scene, { period: 1, scan(p, below) {
     const distance = below ? Infinity : Math.max(Math.abs(p.x), Math.abs(p.z));
-    if (visit && distance > 30000) leave();
+    const gap = below ? Infinity : Math.max(33120 - p.x, p.x - 35200, 131500 - p.z, p.z - 133800);
+    if (visit && (campus ? gap > 550 : distance > 30000)) leave();
+    if (!visit && gap <= 260) {
+      campus = true;
+      visit = new AbortController();
+      const { signal } = visit;
+      Promise.all([import('./park-planting.js'), import('./kaist-verges.js')]).then(([parks, verges]) => {
+        if (!signal.aborted) ppl = parks.createParkPlanting(deps, scene, signal, verges);
+      }, () => { if (!signal.aborted) leave(); });
+    }
     if (!visit && distance <= 25000) {
+      campus = false;
       visit = new AbortController();
       const { signal } = visit;
       import('./small-parks-seoul.js').then(m => {

@@ -29,6 +29,31 @@ assert.equal(find(w.at[0], w.at[1], -Math.sin(f), Math.cos(f)), null);
 assert.equal(find(w.at[0] + 900, w.at[1], Math.sin(f), -Math.cos(f)), null);
 
 const draw = (o, width, bay, lv = 2, can) => { const W = writer(); W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 }, 5); front(W, { s: 5, ...o }, width, bay, lv, can); return W; };
+// A stepped entrance falls back to a single tread or an unobstructed walk.
+for (const [room, expected] of [[1, .66], [.45, .33], [.2, 0]]) {
+  const W = draw({ k: 'grill', hood: 'none', lamp: null, out: ['terrace'] }, 4, 0, 2, (a, d) => d < room);
+  const steps = W.P.filter((v, i) => i % 3 === 2 && v >= .32 && W.P[i - 1] <= .12);
+  assert.equal(Math.max(0, ...steps), expected);
+}
+// Dunsan grill. The walk drops from .206 to .409 m below the doorway.
+for (const bay of [0, 1]) {
+  const W = writer();
+  W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 });
+  front(W, { k: 'grill', hood: 'none', out: ['terrace'] }, 4.76, bay, 2, () => true, true, 4.2, a => -.206 - .203 * a / 4.76);
+  const edge = W.P.filter((y, i) => i % 3 === 1 && W.P[i + 1] === .915);
+  assert.ok(edge.length && Math.max(...edge) < 0 && Math.min(...edge) >= -.15);
+  assert.ok(W.P.some((z, i) => i % 3 === 2 && z === .64 && W.P[i - 1] === .012));
+}
+// The planted bed remains outside the opening for either door orientation.
+for (const width of [2.7, 4.13, 6.2]) for (const bay of [0, 1]) {
+  const opts = { k: 'cafe', win: 'pastry', hood: 'inset', out: ['hedge'] };
+  const W = draw(opts, width, bay), [a, b] = doorOf(width, bay);
+  assert.ok(W.triangles < 900);
+  const plants = W.P.filter((x, i) => i % 3 === 0 && W.P[i + 1] < 1 && W.P[i + 2] > .38);
+  assert.ok(plants.length && plants.every(x => x <= a || x >= b));
+  const tight = draw(opts, width, bay, 2, () => false);
+  assert.equal(tight.triangles, draw({ ...opts, out: [] }, width, bay, 2, () => false).triangles);
+}
 let most = 0;
 for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1, -3]) {
   const W = draw({ k, out: OUT }, width, bay), [a, b] = doorOf(width, bay), at = i => W.P.slice(i * 3, i * 3 + 3);

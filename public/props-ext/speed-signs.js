@@ -9,6 +9,7 @@
 //   Outside Seoul: roads of the street graph whose limit is posted (traffic-ext/speed-survey, OpenStreetMap maxspeed) get signs by
 //   speed-signs-regional.js through the same mesh; roads with an estimated limit get none.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 300, RLOW = 180, MAX = 160, AT = 22, MIN_L = 60;
@@ -157,7 +158,8 @@ export function createSpeedSigns({ THREE }, scene) {
     const gr = g.traffic?.graph;
     if (gr?.vlReal) { if (RG) for (const c of RG.regionalSigns(gr, px, pz, RR, VALUES, signSpots)) put(c); else if (!rgAsked++) import('./speed-signs-regional.js').then(m => { RG = m; key = ''; }, () => {}); }
     if (colls.length) ex.push(...colls);
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+    mesh.count = n;
+    if (mesh.count) uploadTransforms(mesh, mesh.count);
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     scene.userData.speedSigns = { n, last: placed.slice(0, 6), why };
     return !cold;

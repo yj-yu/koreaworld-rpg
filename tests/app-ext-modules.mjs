@@ -1789,6 +1789,54 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-pegae-print.js', './north-pegae-tube.js']);
   } else if (f === 'public/app-ext/north-pegae-pines.js') {
     assert.deepEqual(imps, ['./north-pegae-tube.js']);
+  } else if (f === 'public/app-ext/north-sasum-hall.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-block.js') {
+    assert.deepEqual(imps, ['./north-sasum-row.js', './north-homes.js', './north-rajin-masonry.js', './north-sasum-hall.js']);
+  } else if (f === 'public/app-ext/north-sasum-lane.js') {
+    assert.deepEqual(imps, ['./north-sasum-bars.js', './north-sasum-pupils.js', './north-sasum-drain.js', './north-sasum-garden.js', './north-sasum-season.js', './north-sasum-stone.js', './north-sasum-bridge.js', './north-sasum-bank.js', './north-display-kit.js', './north-park-kit.js', './north-sasum-print.js', './north-sasum-frames.js', './north-sasum-eaves.js', './north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-eaves.js') {
+    assert.deepEqual(imps, ['./north-sasum-hall.js']);
+  } else if (f === 'public/app-ext/north-sasum-frames.js') {
+    assert.deepEqual(imps, ['./north-sasum-hall.js', './north-moorings.js', './north-sasum-print.js']);
+  } else if (f === 'public/app-ext/north-sasum-print.js') {
+    assert.deepEqual(imps, ['./north-sasum-ochre.js', './north-sasum-sprig.js']);
+  } else if (f === 'public/app-ext/north-sasum-yard.js') {
+    assert.deepEqual(imps, ['./north-sasum-ochre.js']);
+  } else if (f === 'public/app-ext/north-sasum-bridge.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-bank.js') {
+    assert.deepEqual(imps, ['./north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-stone.js') {
+    assert.deepEqual(imps, ['./north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-sprig.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js']);
+  } else if (f === 'public/app-ext/north-sasum-garden.js') {
+    assert.deepEqual(imps, ['./north-sasum-grove.js', './north-kimchaek-kit.js', './north-moorings.js', './north-sasum-sprig.js', './north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-season.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-drain.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-pupils.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-pedestrian.js', './north-rigid-skin.js', './north-sasum-uniform.js', './north-sasum-throw.js', './north-sasum-ball.js', './north-sasum-pass.js', './north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-pass.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-uniform.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-ball.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-sasum-throw.js') {
+    assert.deepEqual(imps, ['./north-pedestrian.js', './north-sasum-pass.js', './north-sasum-yard.js']);
+  } else if (f === 'public/app-ext/north-sasum-bars.js') {
+    assert.deepEqual(imps, ['./north-sasum-yard.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-sasum-ochre.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js']);
+  } else if (f === 'public/app-ext/north-sasum-grove.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js', './north-moorings.js', './north-sasum-sprig.js']);
+  } else if (f === 'public/app-ext/north-sasum-row.js') {
+    assert.deepEqual(imps, ['./north-sasum-loggia.js']);
+  } else if (f === 'public/app-ext/north-sasum-loggia.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-apple-picker.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
   } else if (f === 'public/app-ext/north-musan-centre.js') {
@@ -2190,6 +2238,11 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/lm-shadow.js') {
     // How one part is made ready, and where it lies on the card. Only this batch uses either.
     assert.deepEqual(imps, ['./lm-shadow-bake.js', './lm-shadow-rows.js']);
+  } else if (f === 'public/app-ext/weather.js') {
+    assert.deepEqual(imps, ['./snow-tracks.js']);
+    assert.match(rd(f), /import\('\.\/snow-tracks\.js'\)/);
+  } else if (f === 'public/app-ext/snow-tracks.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/flight-feel.js') {
     // The AI assist view of the suit, fetched the first time somebody looks through its eyes.
     assert.deepEqual(imps, ['./suit-view.js']);

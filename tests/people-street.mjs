@@ -1,3 +1,4 @@
+import { createSharedMeals } from '../public/npc/shared-meal.js';
 // What npc.js decides for a citizen must reach the hands of the realistic people: the right thing in the right hand, once, and put away again.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,48 @@ const read = f => readFileSync(new URL(f, import.meta.url)), rigs = JSON.parse(r
 const citizen = o => ({ npc: { age: 40 }, x: 10, z: -4, y: 2, _gy: 2, yaw: 1.1, gaitMode: 0, _size: 1, ...o }), office = { w: .082, body: 0x7d5643 }, seat = { sit: true, st: { seatHeight: .45 } };
 const at = (c, x, z) => ({ x: c.x + Math.cos(c.yaw) * x + Math.sin(c.yaw) * z, z: c.z - Math.sin(c.yaw) * x + Math.cos(c.yaw) * z, y: 4.4 });
 function live(c, seconds = 1, options) { const acts = createActor(), h = createHabits(acts, { seed: 77, ...options }), run = s => { for (let t = 0; t < s; t += .05) { h.step(c, .05); acts.step(.05); } return acts.needs().map(x => `${x.name}.${x.side}`).sort().join(' '); }; return { acts, h, run, first: run(seconds) }; }
+
+// A pair shares the meal clock, never a wrist clock. Keep the existing
+// prop between bites and put it away when the shared event is over.
+{
+  const a=citizen({npc:{uuid:'first'},hs0:81}),b=citizen({npc:{uuid:'second'},x:11,hs0:389});
+  const meals=createSharedMeals(),guests=[a,b];
+  let completed=0;
+  assert.ok(meals.start(a,b,()=>completed++));
+  const hands=guests.map(c=>live(c,0));
+  const grips=[],bites=[0,0],was=[false,false],replay=[];
+  for (let i=0;i<280;i++) {
+    for (const [j,c] of guests.entries()) {
+      c.snack=c.st.sharedMeal.bite(true);
+      c.wt-=.05;
+      const {h,run}=hands[j];
+      run(.05);
+      const grip=h.get('snack');
+      assert.ok(grip);
+      grips[j]??=grip;
+      assert.equal(grip,grips[j]);
+      const up=grip.t>1.46 && grip.t<1.92;
+      if (up && !was[j]) bites[j]++;
+      was[j]=up;
+    }
+    replay.push(guests.map(c=>c.st.sharedMeal.foodTime));
+    assert.equal(a.snack,b.snack);
+    assert.ok(!was.every(Boolean),'friends should not bite in unison');
+    meals.tick(guests,.05,()=>true);
+  }
+  assert.deepEqual(bites,[3,3]);
+  assert.equal(completed,1);
+  assert.ok(meals.start(b,a));
+  for (const expected of replay) {
+    for (const c of guests) { c.snack=c.st.sharedMeal.bite(true); c.wt-=.05; }
+    assert.deepEqual(guests.map(c=>c.st.sharedMeal.foodTime),expected);
+    meals.tick(guests,.05,()=>true);
+  }
+  for (const {run,acts} of hands) {
+    run(.5);
+    assert.ok(!acts.playing('snack'));
+  }
+}
 
 // Ask how the other person is doing without handing them a bag.
 for (const [items, side, one, none] of [

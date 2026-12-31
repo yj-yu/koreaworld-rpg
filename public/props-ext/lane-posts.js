@@ -7,6 +7,7 @@
 //   (onLine); a row that finds none is left out.
 //   They bend under the player's car and stand up again, so they are not solid. Drawing: the bollards of road-covers.js share their
 //   material, so both come in one draw.
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { attachLevels, touch } from '../app-ext/prop-levels.js';
 const R = 240, MAX = 400, { hypot, abs, min, max, round, floor } = Math;
 const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -103,7 +104,8 @@ export function createLanePosts({ THREE, scene, material }) {
       if (stand.length >= 5 && out.length + stand.length <= MAX) out.push(...stand);
     }
     items = out; items.forEach((p, i) => set(i, p));
-    mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = items.length;
+    if (mesh.count) uploadTransforms(mesh, mesh.count);
     if (items.length && !mesh.parent) scene.add(mesh); else if (!items.length && mesh.parent) mesh.removeFromParent();
     scene.userData.lanePosts = items;
   }

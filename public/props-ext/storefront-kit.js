@@ -114,7 +114,7 @@ export const KINDS = {
   dabang: { wall: 'brick', c: '#5c3728', trim: '#2c1d15', win: 'grid', sill: .95, top: 'wood', tc: '#2f1e15', hood: 'flat', hc: '#2c1d15', deep: .5, out: ['pots'], lamp: 'globes' },
   dark: { wall: 'steel', c: '#2a2c2f', trim: '#1b1c1e', win: 'dark', sill: .1, top: 'steel', hood: 'flat', hc: '#1b1c1e', deep: .7, out: ['planter'], lamp: 'strip' },
 };
-export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'books', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'pastry', 'floats', 'dryfish', 'produce', 'espresso', 'loaves', 'cycle', 'brazier', 'press', 'propeller', 'roaster', 'eomuk', 'scuba', 'livewell', 'onggi', 'noodles', 'photobooth', 'copier', 'bowls', 'florist', 'taps', 'sofa', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby', 'roller'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
+export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'books', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'pastry', 'floats', 'dryfish', 'produce', 'espresso', 'loaves', 'cycle', 'brazier', 'press', 'propeller', 'roaster', 'eomuk', 'scuba', 'livewell', 'onggi', 'noodles', 'photobooth', 'copier', 'bowls', 'florist', 'taps', 'sofa', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby', 'roller'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp', 'continuous', 'inset'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub', 'hedge', 'terrace'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
 
 // Many of the game's signs are bare white letters. On a pale front the band behind them is a darker shade of the wall, or the colour of the posts.
 const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -139,12 +139,15 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
   if (k.win === 'lowfold') return lowFoldingFront(W, k, w, da, db, lv, can, open);
   const near = lv > 1, x0 = left ? db + .05 : e, x1 = left ? w - e : da - .05, seed = o.s || 0, H = 3.06, dep = .11;
   let hood = k.hood && k.hood !== 'none' ? k.hood : null, deep = hood ? k.deep || .9 : 0;
-  const fabric = hood === 'cloth' || hood === 'stripes';
+  const continuous = hood === 'continuous', recessed = hood === 'inset';
+  const fabric = continuous || recessed || hood === 'cloth' || hood === 'stripes';
+  const fabricSurface = hood === 'stripes' ? S.stripes : S.cloth;
+  const valance = recessed ? .065 : .22;
   while (deep > .4 && !can(w / 2, deep)) deep -= .2;
   // The uphill edge of a level shop can be more than a metre below
   // the pavement. Flatten the cloth first, shorten its hanging edge next,
   // then leave it rolled up if even a shallow pitch cannot clear the walk.
-  let hem = 3.1 - .52 * deep - .22, inset = false;
+  let hem = 3.1 - (recessed ? .35 : .52) * deep - valance, inset = false;
   if (fabric && grade && deep > .4) {
     const high = Math.max(0, grade(.04, deep, true), grade(w / 2, deep, true), grade(w - .04, deep, true));
     const clear = (1.98 + high) * 4.2 / height;
@@ -246,13 +249,23 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
   // Canopy: below the sign, so the sign stays readable.
   if (hood === 'tarp') tarp(W, w, deep, rgb(k.hc || '#3d6a50'), near, seed);
   else if (hood) {
-    const hc = rgb(k.hc || '#444444'), a0 = .04, a1 = w - .04, y0 = 3.1, drop = hood === 'flat' ? 0 : hood === 'metal' ? .22 : .38, y1 = fabric ? Math.min(3.04, hem + .22) : y0 - drop * deep;
+    // Meet the adjoining canopy at the seam or expose a stone pier between shades.
+    const edge = continuous ? 0 : recessed ? .23 : .04;
+    const hc = rgb(k.hc || '#444444'), a0 = edge, a1 = w - edge, y0 = 3.1, drop = hood === 'flat' ? 0 : hood === 'metal' ? .22 : .38, y1 = fabric ? Math.min(3.04, hem + valance) : y0 - drop * deep;
     W.shade = 1;
     if (hood === 'flat') W.box(a0, a1, y0 - .1, y0, 0, deep, hc, S.paint);
-    else W.slope(a0, a1, y0, .1, y1, deep, fabric ? .02 : .06, hc, hood === 'metal' ? S.corrugated : hood === 'shingle' ? S.shingle : hood === 'cloth' ? S.cloth : S.stripes, hood === 'shingle' ? rgb('#5a3d26') : hc);
+    else W.slope(a0, a1, y0, .1, y1, deep, fabric ? .02 : .06, hc, hood === 'metal' ? S.corrugated : hood === 'shingle' ? S.shingle : fabricSurface, hood === 'shingle' ? rgb('#5a3d26') : hc);
     // The slope already closes its 2 cm edge. Start the valance immediately below it.
-    if (fabric) W.quad([[a0, hem, deep], [a1, hem, deep], [a1, y1 - .02, deep], [a0, y1 - .02, deep]], [0, 0, 1], hc, hood === 'cloth' ? S.cloth : S.stripes, [[a0, 9], [a1, 9], [a1, 8.8], [a0, 8.8]], near);
+    if (fabric) W.quad([[a0, hem, deep], [a1, hem, deep], [a1, y1 - .02, deep], [a0, y1 - .02, deep]], [0, 0, 1], hc, fabricSurface, [[a0, 9], [a1, 9], [a1, 8.8], [a0, 8.8]], near);
     else if (near && hood !== 'flat') for (const a of [a0 + .25, a1 - .25]) W.box(a - .025, a + .025, y1 - .16, y1 - .06, .1, deep - .08, rgb('#2f2620'), S.wood, 't');
+    if (lv && (continuous || recessed)) {
+      for (const a of [.095, w - .095]) {
+        W.box(a - .091, a + .091, FOOT, H, .11, .17, recessed ? c : trim, recessed ? S.stone : S.wood, 'b');
+        if (recessed) W.box(a - .095, a + .095, 2.91, 3.05, .17, .22, mul(c, .88), S.stone);
+      }
+      if (near && !inset && deep > .45) for (const a of [a0 + .15, a1 - .15])
+        W.slope(a - .014, a + .014, 2.43, .12, y1 - .05, deep - .04, .025, trim, S.steel);
+    }
     // Keep the diagonal supports below the board, even on narrow shop fronts.
     if (near && hood === 'flat' && deep > .2) for (const a of [a0 + .3, a1 - .3]) W.slope(a - .012, a + .012, y0 - .49, .10, y0 - .096, deep - .075, .024, hc, 0);
   }
@@ -278,7 +291,28 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
   const place = (len, d) => { if (at + len > room) return null; const a = far + sgn * (at + len / 2); if (!can(a - len / 2, d) || !can(a + len / 2, d)) return null; at += len + .08; W.stand(a, d * .6); return a; };
   const list = [k.out, ...(k.more ? [k.more] : [])].flat().filter(Boolean);
   if (list.includes('deck') && can(w / 2, 1.1)) W.box(Math.min(x0, x1) - .1, Math.max(x0, x1) + .1, -.3, .1, 0, 1.05, rgb('#7c5a3a'), S.planks);
-  if (list.includes('step')) W.box(0, w, -.3, .06, 0, .34, k.wall === 'paint' ? mul(c, .9) : rgb('#8f8c86'), k.wall === 'paint' ? 0 : S.stone);
+  // Keep both treads below the door clearance and retreat on narrow pavements.
+  if (list.includes('terrace')) {
+    const across = [.04, w / 2, w - .04];
+    const fits = d => across.every(a => can(a, d));
+    const levels = grade ? across.map(a => grade(a, .66)) : [0];
+    const high = Math.max(...levels), low = Math.min(...levels);
+    const raised = high < -.08, landing = raised ? .64 : .33, edge = raised ? .92 : .66;
+    // A raised doorway already has narrow automatic steps. Extend the landing
+    // over their .62 m lip and follow the pavement at the door, not the low end.
+    if (low >= -.48 && high <= .04 && high - low <= .28 && fits(landing)) {
+      const wide = fits(edge), stone = rgb('#958f84'), mat = rgb(k.c2 || '#38553c');
+      const lower = raised ? Math.max(-.15, Math.min(high, grade((da + db) / 2, .66)) / 2 + .015) : .05;
+      const upper = raised ? .012 : .105;
+      W.box(0, w, FOOT, wide ? lower : upper, 0, wide ? edge : landing, stone, S.stone, 'b');
+      if (wide) {
+        W.box(0, w, lower, upper, 0, landing, stone, S.stone, 'b');
+        for (const a of [0, w - .16]) W.box(a, a + .16, lower, upper + .175, .12, edge, c, S.stone, 'b');
+        W.box(.17, w - .17, lower, lower + .009, landing, edge - .005, mat, S.cloth, 'b');
+        W.box(.17, w - .17, upper, upper + .009, 0, landing - .005, mat, S.cloth, 'b');
+      }
+    }
+  } else if (list.includes('step')) W.box(0, w, -.3, .06, 0, .34, k.wall === 'paint' ? mul(c, .9) : rgb('#8f8c86'), k.wall === 'paint' ? 0 : S.stone);
   for (const [i, t] of list.entries()) {
     if (!open && (t === 'board' || t === 'menu' || t === 'banner' || t === 'crates' || t === 'drum' || t === 'basins')) continue;
     const h = q => rnd(seed + i * 17.7, q);
@@ -286,6 +320,17 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
     if (t === 'pots') for (let j = 0, m = 1 + (h(2) < .7) + (h(3) < .35); j < m; j++) {
       const r = .13 + .07 * h(10 + j), a = place(r * 2 + .12, .5); if (a === null) break; const y = .2 + .22 * h(20 + j), col = POT[Math.floor(h(30 + j) * POT.length)], d = .3 + .06 * h(5 + j), g = LEAF[Math.floor(h(40 + j) * 4)], tall = .22 + .4 * h(50 + j);
       W.cyl(a, d, 0, y, r * .75, r, near ? 8 : 5, col, S.paint, false); if (near) W.cyl(a, d, y - .04, y - .03, r * .95, r * .95, 8, rgb('#2c211a')); W.bush(a, y + tall * .8, d, r * 1.25, tall, r * 1.2, g, near ? 13 : 5, near ? .12 : .2);
+    }
+    if (t === 'hedge' && !at && span > .8 && [x0, (x0 + x1) / 2, x1].every(a => can(a, .9))) {
+      // Reserve the whole window. End shrubs stay back from both door jambs.
+      at = room;
+      W.stand((x0 + x1) / 2, .55);
+      W.block(x0, x1, -.08, .22, .39, .73, rgb('#938879'), S.stone);
+      const n = Math.min(9, 1 + Math.ceil((span - .8) / .38));
+      for (let j = 0; j < n; j++) {
+        const a = x0 + .4 + (span - .8) * j / (n - 1);
+        W.bush(a, .39, .56, .22, .21 + h(j) * .07, .16, LEAF[j % 4], near ? 7 : 3, .14);
+      }
     }
     if (t === 'planter') { const len = Math.min(1.6, room - at - .05); if (len < .7) continue; const a = place(len, .45); if (a === null) continue; const col = k.pc ? rgb(k.pc) : h(1) < .5 ? BLACK : rgb('#6b4a2e'); W.block(a - len / 2, a + len / 2, 0, .46, .12, .45, col, S.planks); for (let j = 0, m = Math.round(len / .4); j < m; j++) W.bush(a - len / 2 + len * (j + .5) / m, .62, .28, .24, .2 + .1 * h(6 + j), .18, LEAF[Math.floor(h(7) * 4)], near ? 9 : 4, near ? .12 : .2); }
     if (t === 'tub') { const a = place(.75, .7); if (a === null) continue; W.cyl(a, .42, 0, .42, .24, .3, near ? 10 : 6, POT[Math.floor(h(1) * 5)], 0, false); W.cyl(a, .42, .42, .75, .03, .025, 4, rgb('#5a4632'), 0, false); W.bush(a, 1.15, .42, .36, .5, .32, LEAF[Math.floor(h(2) * 4)], near ? 26 : 8, near ? .15 : .28); }
