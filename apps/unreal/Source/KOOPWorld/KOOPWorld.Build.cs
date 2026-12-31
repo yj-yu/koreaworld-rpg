@@ -16,6 +16,16 @@ public class KOOPWorld : ModuleRules
         string Digest = Convert.ToHexString(SHA256.HashData(Text));
         PublicDefinitions.Add("KOOP_SURFACE_KEY=0x" + Digest.Substring(0, 16) + "ULL");
 
+        // The cap and its row format change independently of the source
+        // buildings and their materials. Keep the previous bake usable.
+        string Rows = Path.Combine(ModuleDirectory, "Public", "KoopEaves.h");
+        string Cap = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopEaveMould.h");
+        ExternalDependencies.Add(Rows);
+        ExternalDependencies.Add(Cap);
+        byte[] Shape = Encoding.UTF8.GetBytes((File.ReadAllText(Rows) + File.ReadAllText(Cap)).Replace("\r\n", "\n"));
+        string Stamp = Convert.ToHexString(SHA256.HashData(Shape));
+        PublicDefinitions.Add("KOOP_EAVE_KEY=0x" + Stamp.Substring(0, 16) + "ULL");
+
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json" });
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "ProceduralMeshComponent", "RHI" });

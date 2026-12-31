@@ -2,6 +2,7 @@
 #include "KoopDetail.h"
 #include "KoopSurfaces.h"
 #include "KoopGiwa.h"
+#include "KoopEaveLayer.h"
 #include "KoopPace.h"
 
 #include "Async/Async.h"
@@ -323,6 +324,21 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                     if (ID == TEXT("centre")) RiverMaterials.Add(Mat);
                 }
                 Batch->SetMaterial(0, Mat);
+                if (Giwa && !bBase && !bMap && !Model && !bShowcase && Poses->Num()==1)
+                {
+                    const FString Plan=KoopEaveAsset::Package(*Giwa,*Variant,*Part);
+                    if (!Plan.IsEmpty())
+                    {
+                        auto Trim=MakeShared<FKoopEaveLayer>();
+                        Trim->Bind(this,Batch,Plan,FVector::ZeroVector,false);
+                        if (Trim->Caps.IsValid())
+                        {
+                            Trim->Site=(*Poses)[0];
+                            Destination.Add(Trim->Caps.Get());
+                            Eaves.Add(Trim);
+                        }
+                    }
+                }
                 Dynamic.Add(Mat);
             }
             if (Model) Batch->SetRemoveSwap();
@@ -389,6 +405,7 @@ void AKoopController::ToggleModels()
 {
     bBase = !bBase;
     Levels.Reset();
+    Eaves.Reset();
     for (auto* Set : { &City, &Studio })
         for (int32 I = Set->Num() - 1; I >= 0; --I)
         {
@@ -693,6 +710,13 @@ void AKoopController::PlayerTick(float DeltaSeconds)
     if (!bLoaded || !IsLocalController()) return;
     if (bFirstPose) ResetView();
     UpdateLevels();
+    if (!bStudio && !Eaves.IsEmpty())
+    {
+        FVector Eye;
+        FRotator Rotation;
+        GetPlayerViewPoint(Eye,Rotation);
+        for (const auto& Trim:Eaves) Trim->Draw(Eye);
+    }
     if (!ReviewDirectory.IsEmpty()) { RunReview(); return; }
     if (bVerify || bMeasure) { RunChecks(); return; }
 

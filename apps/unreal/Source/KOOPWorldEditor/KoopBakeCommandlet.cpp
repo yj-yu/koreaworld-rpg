@@ -2,6 +2,9 @@
 #include "KoopMaterials.h"
 #include "KoopSurfaces.h"
 #include "KoopGiwa.h"
+#include "KoopEaveAsset.h"
+#include "KoopEaveMould.h"
+#include "KoopEavePlan.h"
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -114,7 +117,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 
 // All imported sizes use the exact same material slot and vertex basis.
 // Each level is the original model, with no second reduction pass.
-bool AddLevel(UStaticMesh* Mesh,const KoopGeometry::View& Reader,int32 Level,
+template<class ReaderType>
+bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize)
 {
     FMeshDescription Desc;
@@ -177,6 +181,49 @@ bool AddLevel(UStaticMesh* Mesh,const KoopGeometry::View& Reader,int32 Level,
     Mesh->CreateMeshDescription(Level, MoveTemp(Desc));
     Mesh->CommitMeshDescription(Level);
     return true;
+}
+
+// A single mould serves every roof sharing a strip layout. The component
+// overrides the neutral slot with its parent's original atlas material.
+UStaticMesh* BakeCap(KoopEaves::Layout Kind)
+{
+    const FString Name=KoopEaveAsset::Name(Kind)+TEXT("Cap");
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path))
+        return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name));
+    auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(UMaterial::GetDefaultMaterial(MD_Surface),SlotName,SlotName));
+    Mesh->bAutoComputeLODScreenSize=false;
+    const float Sizes[]={1.f,.042f,.015f};
+    for (int32 I=0;I<3;++I)
+        if (!AddLevel(Mesh,KoopEaves::Mould(Kind,I),I,false,true,Sizes[I])) return nullptr;
+    TArray<FText> Errors;
+    Mesh->Build(true,&Errors);
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s"),*Error.ToString());
+    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<3) return nullptr;
+    return SaveGenerated(Mesh) ? Mesh : nullptr;
+}
+
+bool BakeEaves(const FString& Source,const FKoopGiwa& Clay,const FJsonObject& Variant,const FJsonObject& Part)
+{
+    const auto Kind=KoopEaveAsset::Kind(Clay,Variant,Part);
+    if (Kind==KoopEaves::Layout::None) return true;
+    const FString Stem=Part.GetStringField(TEXT("name"));
+    const FString Name=KoopEaveAsset::Name(Kind)+Stem,Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path)) return true;
+    TArray<uint8> Bytes;
+    KoopGeometry::View Input;
+    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Source,TEXT("Meshes"),Stem+TEXT(".kwm"))) ||
+        !Input.Open(Bytes.GetData(),Bytes.Num())) return false;
+    const auto Rows=KoopEaves::Extract(Input,Kind);
+    if (Rows.empty()) return true;
+    auto* Cap=BakeCap(Kind);
+    if (!Cap) return false;
+    auto* Plan=NewObject<UKoopEavePlan>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
+    Plan->Cap=Cap;
+    Plan->Rows.Append(reinterpret_cast<const uint8*>(Rows.data()),int32(Rows.size()*sizeof(KoopEaves::Row)));
+    return SaveGenerated(Plan);
 }
 
 bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
@@ -399,6 +446,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                     UE_LOG(LogTemp, Error, TEXT("KO-OP failed to bake %s"), *Group->AsObject()->GetStringField(TEXT("id")));
                     return 2;
                 }
+                if (!BakeEaves(Source,Giwa,*Variant->AsObject(),*Part->AsObject()))
+                    UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 ++Count;
             }
     FAssetCompilingManager::Get().FinishAllCompilation();

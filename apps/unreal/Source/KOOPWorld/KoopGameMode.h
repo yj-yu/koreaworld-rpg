@@ -15,6 +15,7 @@ class USkyAtmosphereComponent;
 class USkyLightComponent;
 class SKoopPanel;
 struct FKoopGiwa;
+struct FKoopEaveLayer;
 struct FKoopLiveView;
 namespace KoopOverlay { enum class Action : unsigned char; }
 
@@ -60,6 +61,7 @@ private:
 
     TSharedPtr<FJsonObject> Document;
     TSharedPtr<FKoopGiwa> Giwa;
+    TArray<TSharedPtr<FKoopEaveLayer>> Eaves;
     TSharedPtr<FKoopLiveView> Live;
     bool bCinematic = false;
     uint8 PresentationFrames = 0;

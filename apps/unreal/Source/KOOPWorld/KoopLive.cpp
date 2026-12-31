@@ -16,6 +16,7 @@
 #include "KoopSeatLayer.h"
 #include "KoopHallLayer.h"
 #include "KoopGiwa.h"
+#include "KoopEaveLayer.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -45,6 +46,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/PackageName.h"
 #include "ProceduralMeshComponent.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 #include "Serialization/JsonReader.h"
@@ -412,6 +414,7 @@ struct FLoadedRegion
     TArray<FStreetHead> Streets;
     TArray<FSiteLight> SiteLights;
     TArray<FKoopSeatLayer> Stands;
+    TArray<FKoopEaveLayer> Eaves;
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Props;
     void Move(const FVector& By)
@@ -422,6 +425,7 @@ struct FLoadedRegion
     void Dispose()
     {
         Stands.Reset();
+        Eaves.Reset();
         SiteLights.Reset();
         if (Mesh.IsValid()) Mesh->DestroyComponent();
         for (auto& Batch : Props) if (Batch.IsValid()) Batch->DestroyComponent();
@@ -1246,7 +1250,7 @@ namespace KoopLiveInternal
 FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJsonLink& Group,
                           const FVector& Offset, TArray<FPartMotion>* Moving = nullptr, bool bOnlyArt=false,
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
-                          bool bStage=false,FKoopSeatLayer* Stand=nullptr)
+                          bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1375,6 +1379,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     else if (!bSelfLit) View.Lamps.Emplace(Mat);
                 }
                 Batch->SetMaterial(0,Mat);
+                if (Trim && View.Roofs)
+                    Trim->Bind(Owner,Batch,KoopEaveAsset::Package(*View.Roofs,*Variant,*Part),Offset,bStage);
             }
             Batch->SetWorldLocation(Offset);
             if (bStage) Batch->SetVisibility(false);
@@ -1517,7 +1523,12 @@ void FKoopLiveView::PrefetchProps()
             else for (const auto& Part : Parts)
             {
                 Include(KoopSurfaces::PartPackage(*Part->AsObject()));
-                if (Roofs) Include(Roofs->Package(*Variant,*Part->AsObject()));
+                if (Roofs)
+                {
+                    Include(Roofs->Package(*Variant,*Part->AsObject()));
+                    const FString Trim=KoopEaveAsset::Package(*Roofs,*Variant,*Part->AsObject());
+                    if (!Trim.IsEmpty() && FPackageName::DoesPackageExist(Trim)) Include(Trim);
+                }
             }
             break;
         }
@@ -1530,8 +1541,10 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
 {
     auto& Prepared=TileUpload.Prepared;
     FKoopSeatLayer Stand;
+    FKoopEaveLayer Trim;
+    const bool bSingle=Set.Transforms.Num()==1;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
-                             &Set.Clock,&Prepared.SiteLights,true,Set.Transforms.Num()==1 ? &Stand : nullptr);
+                             &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr);
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
@@ -1545,6 +1558,12 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     {
         Stand.Site=Set.Transforms[0];
         Prepared.Stands.Add(MoveTemp(Stand));
+    }
+    if (Trim.Caps.IsValid())
+    {
+        Trim.Site=Set.Transforms[0];
+        Prepared.Props.Add(Trim.Caps);
+        Prepared.Eaves.Add(MoveTemp(Trim));
     }
     if (bCinematic && !bBaseOnly && Set.Asset==TEXT("models/heroes/gocheok-dome") && !Batches.IsEmpty())
         Hall.Exterior=Batches[0];
@@ -2017,7 +2036,10 @@ void AKoopController::TickLocalGame()
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             if (L.bCinematic && !L.bInside && !L.bCutaway)
                 for (auto& Region:L.Loaded)
+                {
                     for (auto& Stand:Region.Value.Stands) Stand.Draw(LivePoint(F.View.Eye));
+                    for (auto& Trim:Region.Value.Eaves) Trim.Draw(LivePoint(F.View.Eye));
+                }
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
             if (L.bCutaway)
