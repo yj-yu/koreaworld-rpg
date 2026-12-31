@@ -660,6 +660,13 @@ function farmReach(x0,z0,n,h,cover,wet){
   }
 }
 
+// Kaesong-bound carriageway, about 742 m before the loop exit.
+// Road centre and foot heights sampled separately on way 209139258.
+export const kaesongExit={
+  x:-38210.365586,z:-44048.647029,y:90.494,angle:98.394469,
+  median:89.989,shoulder:90.725
+};
+
 // The entrance map faces the path to the first gate at the Koryo Museum.
 export const museumPlan=[
   {x:-35886.584,z:-47055.482,y:52.336,angle:108.9784},
@@ -2112,6 +2119,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     }
     return {refresh,release,get current(){return view;}};
   }
+  const exitBoards=streetDisplays([kaesongExit],'north-kaesong-gantry.js',378,84);
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const intercity=streetDisplays([coachYard],'north-pyongsong-turn.js',235,58);
   const potatoField=streetDisplays([taehongdan],'north-taehongdan.js',214);
@@ -2485,6 +2493,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(gardens)work.push(gardens);
     const atPyongsong=intercity.refresh(x,z,collider);
     if(atPyongsong)work.push(atPyongsong);
+    const boards=exitBoards.refresh(x,z,collider);
+    if(boards)work.push(boards);
     const farm=farmBank.refresh(x,z,collider);
     if(farm)work.push(farm);
     const potatoBeds=potatoField.refresh(x,z,collider);
@@ -2809,6 +2819,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       releaseSquare();
       shelters?.dispose();
       intercity.release();
+      exitBoards.release();
       farmBank.release();
       potatoField.release();
       reeds.release();
