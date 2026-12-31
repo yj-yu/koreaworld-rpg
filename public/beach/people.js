@@ -1,6 +1,7 @@
 // The people of the beaches near the player: bodies of the street crowd for those close by, one merged mesh of small figures for the rest.
 //   guests.js says who is where. A body takes the place of a figure as soon as it is dressed, and gives it back when it goes.
 import { siteMaterial } from '../props-ext/site-kit.js';
+import { canDraw } from '../people/switch.js';
 import { loadPerson, releaseCitizen, keepDoing, citizenWear } from '../npc/citizen-double.js';
 import { guests, move, crowd } from './guests.js';
 import { figure } from './figures.js';
@@ -134,7 +135,7 @@ export function createBeachPeople(scene) {
       // at low tide the bathers of a flat beach go out after the water
       const at = g.mudflat?.at; if (at) { b.tide ||= createTide(shore); b.tide.look(at, 2); b.turn = (b.turn + 1 || 0) % 4; let far = 0, i = 0; for (const u of b.list) if (u.d > 0) { const d = u.d, near = b.bodies.has(u.id); if (i++ % 4 !== b.turn && !near && u.d0 !== undefined) continue; const here = b.tide.place(u, at, u.d0 === undefined ? 0 : .3); if (here === !!u.bare) { u.bare = !here; fresh = true; } if (near && u.d !== d) { const n = b.bodies.get(u.id); n.y0 = undefined; } if (b.ranges?.has(u.id)) far = Math.max(far, Math.abs(u.d - u.drawn)); } if (far > 4) fresh = true; }
       if (now.now - (b.bareAt || 0) > 2e4) { b.bareAt = now.now; for (const u of b.list) { if (u.d > 0) continue; const dry = !!shore.taken?.has(u.unit); if (dry !== !!u.bare) { u.bare = dry; fresh = true; } } }
-      if (!stage) import('../people/stage.js').then(m => m.getStage()).then(s => { stage = s; }, () => {});
+      if (!stage && canDraw()) import('../people/stage.js').then(m => canDraw() ? m.getStage() : null).then(s => { stage = s; }, () => {});
       if (fresh || Math.hypot(c.x - b.px, c.z - b.pz) > STEP) repaint(b, c.x, c.z);
       choose(b, c.x, c.z, Math.max(4, Math.round(BODIES[+phone()] / beaches.size))); if (!raf && b.bodies.size) { last = performance.now(); raf = requestAnimationFrame(frame); }
     },

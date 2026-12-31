@@ -55,7 +55,7 @@ struct CanopyStyle
     }
 };
 static_assert(sizeof(CanopyStyle)==8,"Unexpected canopy packing");
-enum class PropKind { Phone, Flyer, Skewer, Umbrella, Cup, Iced };
+enum class PropKind { Phone, Flyer, Skewer, Umbrella, Cup, Iced, Briefcase, Handbag, Tote, Plum };
 struct Handset
 {
     static constexpr U32 Budget=16+2048*sizeof(HandsetVertex)+8192*2;
@@ -66,9 +66,12 @@ struct Handset
     {
         *this=Handset{};
         const bool Rain=Kind==PropKind::Umbrella;
-        const char* Code=Kind==PropKind::Iced?"KIC1":Kind==PropKind::Cup?"KCP1":
+        const char* Code=Kind==PropKind::Briefcase?"KBC1":Kind==PropKind::Handbag?"KBH1":
+            Kind==PropKind::Tote?"KBT1":Kind==PropKind::Plum?"KBP1":Kind==PropKind::Iced?"KIC1":Kind==PropKind::Cup?"KCP1":
             Rain?"KUM1":Kind==PropKind::Skewer?"KSK1":Kind==PropKind::Flyer?"KFL1":"KHP1";
-        const float Limit=Rain?66.f:Kind==PropKind::Iced?14.f:Kind==PropKind::Skewer?17.f:Kind==PropKind::Flyer?14.f:12.f;
+        const float Limit=Kind==PropKind::Tote?70.f:
+            (Kind==PropKind::Briefcase || Kind==PropKind::Handbag || Kind==PropKind::Plum)?35.f:
+            Rain?66.f:Kind==PropKind::Iced?14.f:Kind==PropKind::Skewer?17.f:Kind==PropKind::Flyer?14.f:12.f;
         if (!Data || !Session || Size<16 || Size>Budget || !KoopLive::Setup(Data,Size,Code) ||
             Read<U32>(Data+4)!=Session) return false;
         const U32 N=Read<U32>(Data+8),M=Read<U32>(Data+12);

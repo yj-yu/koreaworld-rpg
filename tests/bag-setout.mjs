@@ -1,5 +1,6 @@
 // Delivery and handoff to both overnight renderers, independently of traffic.
 import assert from 'node:assert/strict';
+import { giveUp } from '../public/people/switch.js';
 import * as T from 'three';
 import { createSetout, tripFrom } from '../public/props-ext/bag-setout.js';
 import { bagGeometry } from '../public/props-ext/night-trash.js';
@@ -58,4 +59,13 @@ late.shop(b); late.update(.05, pos); late.dispose();
 spawn(actor()); await Promise.resolve();
 assert.equal(disposed, 3);
 assert.equal(scene.children.length, 0);
+// If bodies go away between the layout and the first step, return the bag
+// to the curb renderer instead of waiting for a resident who cannot appear.
+const retry = createSetout(T, scene, source, () => {}, async () => actor());
+assert.ok(retry.shop(b));
+giveUp('no people', null, true);
+retry.update(.05, pos);
+assert.equal(retry.shop(b), false);
+assert.equal(retry.shop({ ...b, id: 'next' }), false);
+retry.dispose();
 console.log('[PASS] evening walk, lowering, handoff, return, rerender, interruption and late avatar');

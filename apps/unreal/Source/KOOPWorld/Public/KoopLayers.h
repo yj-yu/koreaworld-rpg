@@ -21,14 +21,17 @@ using KoopLive::U32;
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
     FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u,
-    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u,HallData=4194304u,ViewerData=8388608u,YardData=16777216u };
+    UmbrellaData=524288u,CupData=1048576u,BagData=2097152u,ScreenData=4194304u,
+    // The shared client allocates low bits. Keep this development view
+    // at the high end, below the signed bit in the JS bit mask.
+    PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
 constexpr U32 CycleCamera=8u;
-inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false)
+inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false,bool HasBags=false)
 {
     return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | HallData | ViewerData | YardData | StreetData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
-            (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
-            (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) : 0u) : 0u);
+            (HasHandset ? HandsetData | ScreenData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
+            (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) | (HasBags ? BagData : 0u) : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
 struct Fitting
@@ -335,7 +338,7 @@ struct Frame
                 PaintBytes=Data+Cursor;
                 PaintLength=Bytes;
             }
-            else if (!std::memcmp(Tag,"GST",3) && Tag[3]>='1' && Tag[3]<='7')
+            else if (!std::memcmp(Tag,"GST",3) && Tag[3]>='1' && Tag[3]<='9')
             {
                 if (Result.Gestures.Count || !Result.Gestures.Open(Data+Cursor,Bytes,Tag[3])) return false;
             }
@@ -432,8 +435,10 @@ struct Frame
                 if (H.Revision && (!C || H.Revision!=C->Revision)) return false;
                 U32 Prefix,Row;
                 const auto G=Result.At(J);
-                const auto CanMove=[&](float R) {return R<20 || ((H.Moving==3 || Action.IsUmbrella() || Action.IsFolding()) && R>=32 && R<48);};
+                const auto Screen=[](float R){return R>=20 && R<24;};
+                const auto CanMove=[&](float R) {return R<20 || (Action.Reading() && Screen(R)) || (!Action.Load() && (H.Moving==3 || Action.IsUmbrella() || Action.IsFolding()) && R>=32 && R<48);};
                 if (H.Moving && (!Split(A.Model,Prefix,Row) || !CanMove(float(Row)) || (G.Weight && !CanMove(G.From)) ||
+                    (Action.Reading() && !Screen(float(Row)) && !(G.Weight && Screen(G.From))) ||
                     (Action.IsSkewer() && (Row<16 || G.Weight))))
                     return false;
             }

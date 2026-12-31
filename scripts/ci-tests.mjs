@@ -625,6 +625,9 @@ const owners = [
   [/^(?:public\/(?:data\/korea-tunnels\.bin|structs\/(?:korea-tunnels|tunnels|tunnel-detail|road-structs)\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-korea-tunnels|lib\/bore-axis)\.mjs|data\/ngii\/tunnels-n3a-a0110020\.geojson\.gz)$/, ['korea-tunnels']],
   // Ground under a portal or beside the old city wall: cars jumped and the wall's bank stood free (PR 1425).
   [/^(?:public\/(?:chunks\/height_-?\d+_-?\d+\.bin|structs\/tunnels\.js|data\/road-structures\.bin)|scripts\/(?:smooth-road-ground|lib\/ground-pins)\.mjs)$/, ['tunnel-drive', 'tunnel-detail', 'hanyang-wall-ground']],
+  // Naksan shares the Han metre grid. A terrace can meet its tile
+  // exactly but leave a steep step a few metres before that seam.
+  [/^(?:scripts\/naksan\/(?:ground|line)\.mjs|data\/naksan\/wall\.json|public\/chunks\/height_2_-[12]\.bin)$/, ['naksan', 'han-bank-edges', 'han-bank-survey']],
   // Campus paving is a model cut to this ground.
   [/^public\/(?:chunks\/height_-[23]_1[0-3]\.bin|zones\/snu(?:-roads\.glb|\.json))$/, ['snu-roads']],
   [/^(?:scripts\/paint-yards-seoul\.mjs|data\/overture-yards\.json|public\/chunks\/height_7_[56]\.bin)$/, ['station-gbc']],

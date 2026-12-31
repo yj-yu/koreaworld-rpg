@@ -45,7 +45,7 @@ export function createFarThings({ THREE, bank, props, held, levels }) {
     put(name, matrix, colour) { const s = shapeOf(name, colour, 'R'); if (s) held.later(s.g, matrix.elements); return !!s; },
     // One far person. on: createActor().active(). needs, parked: as for held.js. Returns the clip to play; `far.drew` tells whether everything found its place.
     show(body, clip, on, needs, parked) {
-      const info = body.info; far.drew = false; if (!info) return clip; clip = bank.clips.get(clip)?.far || clip; const c = bank.clips.get(clip), holds = [], hands = new Set();
+      const info = body.info; far.drew = false; far.missing.length = 0; if (!info) return clip; clip = bank.clips.get(clip)?.far || clip; const c = bank.clips.get(clip), holds = [], hands = new Set();
       for (const a of on) { const name = AS[a.name] || a.name; if (!ARMS.has(name) || a.ending || c.kind === 'sit') continue; const both = name === 'stroller', mine = both ? ['L', 'R'] : [a.side]; if (mine.some(x => hands.has(x))) continue; mine.forEach(x => hands.add(x)); holds.push({ name, side: a.side }); }
       if (on.some(a => (a.name === 'knocked_down' || a.name === 'on_stretcher') && !a.ending)) holds.splice(0, 9, { name: 'knocked_down', side: 'R' }); // somebody lying in the street is seen lying from afar as well (life/casualties.js)
       holds.sort((a, b) => (a.name < b.name ? -1 : 1)); const still = !(c?.stride > 0), base = holds.length ? (still ? 'stand' : /^(run|jog|sprint|kid)/.test(c.name) ? c.name : 'plain') : clip, play = clipFor(info.rig, base, holds, still) || clip;
@@ -66,14 +66,14 @@ export function createFarThings({ THREE, bank, props, held, levels }) {
           held.later(s.g, m.compose(v, pole, size).elements);
           continue;
         }
-        const t = s && tableOf(info.rig, play, x.name, side); if (!t) { all = false; continue; }
+        const t = s && tableOf(info.rig, play, x.name, side); if (!t) { far.missing.push(x.name); all = false; continue; }
         for (let q = 0; q < 16; q += 4) { const a = i * 16 + q, b = j * 16 + q, z = q === 0 || q === 8 ? wide : 1, X = (t[a] + (t[b] - t[a]) * w) * z, Y = (t[a + 1] + (t[b + 1] - t[a + 1]) * w) * z, Z = (t[a + 2] + (t[b + 2] - t[a + 2]) * w) * z; line[q] = co * X + si * Z; line[q + 1] = Y * k; line[q + 2] = co * Z - si * X; line[q + 3] = q === 12 ? 1 : 0; }
         line[12] += p.x; line[13] += p.y; line[14] += p.z; held.later(s.g, line);
       }
-      for (const [name, colour, x, z, a, y] of parked) { if (body.distance > (SEEN[name] || 110)) continue; const s = shapeOf(name, colour, 'R'); if (!s) { all = false; continue; } const c1 = Math.cos(body.yaw), s1 = Math.sin(body.yaw); m.makeRotationY(body.yaw + a).setPosition(p.x + c1 * x + s1 * z, p.y + y - s.low, p.z - s1 * x + c1 * z); held.later(s.g, m.elements); }
+      for (const [name, colour, x, z, a, y] of parked) { if (body.distance > (SEEN[name] || 110)) continue; const s = shapeOf(name, colour, 'R'); if (!s) { far.missing.push(name); all = false; continue; } const c1 = Math.cos(body.yaw), s1 = Math.sin(body.yaw); m.makeRotationY(body.yaw + a).setPosition(p.x + c1 * x + s1 * z, p.y + y - s.low, p.z - s1 * x + c1 * z); held.later(s.g, m.elements); }
       far.drew = all; return play;
     },
-    drew: false, get shapes() { return shapes.size; }, get tables() { return tables.size; },
+    drew: false, missing: [], get shapes() { return shapes.size; }, get tables() { return tables.size; },
     dispose() { if (gone) return; gone = true; for (const s of shapes.values()) s.h.dispose(); shapes.clear(); tables.clear(); },
   };
   return far;

@@ -447,7 +447,7 @@ const loop = (B, x, y, h, r, z = 0, flat = .5) => B.tube(line(12, u => { const a
 const STRAP = .42, RUB = 3, WITH_ARM = .3, TAKEN = 30, SLOW = 1.5, FORE = .3; // a shoulder bag: metres to its load, damping 1/s, share of the arm's swing, how hard the arm takes it 1/s^2, seconds over which the arm's rest is found, most radians
 export const HELD = {
   phone: ['phone', (B, c) => { B.ink(c || '#1b1c20', [.3, 0, 0]).box([0, 0, 0], [.0735, .150, .0078], .0036); B.ink([.010, .012, .018], [.05, 0, 0]).box([0, 0, .0040], [.0675, .144, .0008], .0003); B.ink([.32, .40, .52], GLOW).box([0, .004, .0044], [.063, .120, .0003], .0001); B.ink('#101114', GLOSS).box([.020, .054, -.0048], [.024, .030, .0024], .001); for (const y of [.061, .047]) B.ink('#0a0c12', GLOSS).ball([.020, y, -.0060], [.0052, .0052, .0014], 8); }],
-  umbrella: ['grip', (B, c) => { canopy(B, c || '#2b3a55', .62, .53, .17); B.ink('#a9acb0', METAL).tube([[0, -.06, 0], [0, .655, 0]], .0046, 8).ink('#2a211b', WOOD).tube([[0, .055, 0], [0, -.075, 0], [0, -.105, .004], [0, -.128, .020], [0, -.130, .042], [0, -.112, .058], [0, -.092, .060]], .0105, 9); }],
+  umbrella: ['grip', (B, c) => { canopy(B, c || '#2b3a55', .62, .53, .17); B.ribs = B.v.length; B.ink('#a9acb0', METAL).tube([[0, -.06, 0], [0, .655, 0]], .0046, 8).ink('#2a211b', WOOD).tube([[0, .055, 0], [0, -.075, 0], [0, -.105, .004], [0, -.128, .020], [0, -.130, .042], [0, -.112, .058], [0, -.092, .060]], .0105, 9); }],
   'umbrella-clear': ['grip', (B, c, side, G) => { const M = builder(); canopy(M, '#dfe8ec', .62, .53, .19); G.push(M); B.ink('#e9edf0', METAL).tube([[0, -.06, 0], [0, .655, 0]], .0046, 8).ink(c || '#e8eaec', GLOSS).tube([[0, .055, 0], [0, -.075, 0], [0, -.105, .004], [0, -.128, .020], [0, -.130, .042], [0, -.112, .058], [0, -.092, .060]], .0100, 9); }],
   'umbrella-closed': ['hang', (B, c) => { B.ink('#2a211b', WOOD).tube([[0, -.055, .026], [0, -.012, .030], [0, .006, .018], [0, .006, -.006], [0, -.02, -.012], [0, -.14, -.012]], .0105, 9).ink(c || '#2b3a55', [.6, 0, 1]).tube([[0, -.13, -.012], [0, -.17, -.012], [0, -.42, -.012], [0, -.76, -.012], [0, -.80, -.012]], k => mix(.030, .010, k) * (1 + .10 * sin(k * 30)), 12).ink('#a9acb0', METAL).tube([[0, -.79, -.012], [0, -.86, -.012]], .0035, 6); }],
   cup: ['cup', (B, c) => { B.ink('#f3f1ec', PAPER).lathe([[0, -.055], [.0285, -.055], [.0290, -.054], [.0405, .050]], 26).ink(c || '#7a5a3f', PAPER).lathe([[.0312, -.036], [.0318, -.036], [.0382, .022], [.0375, .022]], 26).ink('#2a2726', [.35, 0, 0]).lathe([[.0415, .048], [.0425, .050], [.0425, .055], [.0385, .057], [.0370, .064], [.0350, .064], [.0340, .061], [0, .061]], 26); }],
@@ -639,6 +639,25 @@ export function propMaterial(THREE, glass = false) {
   };
   m.userData.u = {}; return m;
 }
+// Only the player changes the shape of this mesh. Keep the shared
+// umbrella intact for bystanders and move each rib about its crown.
+// Narrowing the cloth should not shorten the ribs or squash the handle.
+function spreadCanopy(obj, store, span) {
+  if (obj.geometry === store.g) {
+    obj.geometry = store.g.clone();
+    obj.geometry.computeBoundingSphere();
+  }
+  const { position, normal } = obj.geometry.attributes, out = position.array, src = store.g.attributes.position.array;
+  for (let i = 0; i < store.ribs; i += 3) {
+    const x = src[i], dy = .62 - src[i + 1], z = src[i + 2];
+    out[i] = x * span; out[i + 2] = z * span;
+    out[i + 1] = span === 1 ? src[i + 1] : .62 - sqrt(dy * dy + (x * x + z * z) * (1 - span * span));
+  }
+  position.needsUpdate = true;
+  if (span === 1) { normal.array.set(store.g.attributes.normal.array); normal.needsUpdate = true; }
+  else obj.geometry.computeVertexNormals();
+}
+
 export function createProps({ THREE }) {
   const mats = {}, solid = () => (mats.solid ||= propMaterial(THREE)), glass = o => (mats['g' + o] ||= Object.assign(propMaterial(THREE, true), { opacity: o })), held = new Map();
   const geometry = B => { const g = new THREE.BufferGeometry(), a = packed(B); for (const [k, [array, n]] of Object.entries(a.attributes)) g.setAttribute(k, new THREE.BufferAttribute(array, n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); return g; };
@@ -661,14 +680,24 @@ export function createProps({ THREE }) {
   // one thing in a hand. update(dt) places it after the pose was written.
   function hold(person, name, { side = 'R', colour, to, parent = person.group, coarse = false } = {}) {
     const [grip, build, extra = {}] = HELD[name], J = jointsOf(person), M = person.marks ||= measurePerson(person), k = side === 'L' ? 1 : -1, other = side === 'L' ? 'R' : 'L', scale = M.size, legH = J.Hips.p[1], len = extra.reach != null ? Math.round((extra.reach < 0 ? hypot(.42, .74 * legH / .86) : .82 * scale) * 25) / 25 : 0, id = `${name} ${colour || ''} ${side} ${len.toFixed(2)}${coarse ? ' coarse' : ''}`;
-    if (!held.has(id)) { const B = builder(coarse), clear = []; build(B, colour, side, clear, len); held.set(id, { g: geometry(B), clear: clear.map(g => geometry(g)), users: 0 }); } const store = held.get(id); store.users++;
+    if (!held.has(id)) { const B = builder(coarse), clear = []; build(B, colour, side, clear, len); held.set(id, { g: geometry(B), ribs: B.ribs, clear: clear.map(g => geometry(g)), users: 0 }); } const store = held.get(id); store.users++;
     const obj = new THREE.Mesh(store.g, solid()), swing = { x: 0, z: 0, vx: 0, vz: 0, p: null, v: null }; obj.name = 'prop-' + name; obj.castShadow = obj.receiveShadow = true; for (const g of store.clear) { const m = new THREE.Mesh(g, glass(.2)); m.renderOrder = 4; obj.add(m); } parent?.add(obj);
+    let span = 1;
     const palm = s => { const w = J[`Wrist.${s}`], f = unit(sub(J[`Middle2.${s}`].p, w.p)), long = hypot(...sub(J[`Middle2.${s}`].p, w.p)), q = conj(w.q), n0 = cross(f, sub(J[`Index2.${s}`].p, J[`Pinky2.${s}`].p)), n = unit(n0.map(x => x * (s === 'L' ? 1 : -1))), r = unit(cross(n, f)).map(x => x * (s === 'L' ? 1 : -1)); return { f: turn(q, f), n: turn(q, n), r: turn(q, r), long }; }, P = { L: palm('L'), R: palm('R') };
     const world = n => { let p = [0, 0, 0], q = [0, 0, 0, 1]; const chain = []; for (let b = n; b && person.bones[b]; b = J[b].parent) chain.unshift(person.bones[b]); for (const b of chain) { p = plus(p, turn(q, [b.position.x, b.position.y, b.position.z])); q = mulQ(q, [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]); } return { p, q }; }, spot = n => { const m = M[n], w = world(m.bone); return plus(w.p, turn(w.q, m.p)); };
     const hand = s => { const w = world(`Wrist.${s}`), h = P[s], d = v => turn(w.q, v), at = (f, n, r = 0) => plus(plus(plus(w.p, d(h.f), h.long * f), d(h.n), n * scale), d(h.r), r * scale); return { ...w, f: d(h.f), n: d(h.n), r: d(h.r), at }; };
     const tip = s => { const a = world(`Index4.${s}`).p, b = world(`Thumb3.${s}`).p; return lerp(a, b, .35); };
     const place = {
-      grip() { const h = hand(side); return [h.at(.98, .030), facing(name === 'fishing-rod' ? plus(h.r.map(x => x * .5), [0, .35, .75]) : h.r, h.f)]; }, cup() { const h = hand(side); return [h.at(.90, .050), facing(lerp(h.r, [0, 1, 0], .35), h.f)]; },
+      grip() {
+        const h = hand(side), p = h.at(.98, .030);
+        if (store.ribs && to?.span != null) {
+          if (span !== to.span) spreadCanopy(obj, store, span = to.span);
+          const { dx, dy, dz } = to.axis;
+          return [p, arc([0, 1, 0], [dx, dy, dz]), to.unit / mix(1, scale, .5)];
+        }
+        return [p, facing(name === 'fishing-rod' ? plus(h.r.map(x => x * .5), [0, .35, .75]) : h.r, h.f)];
+      },
+      cup() { const h = hand(side); return [h.at(.90, .050), facing(lerp(h.r, [0, 1, 0], .35), h.f)]; },
       phone() { const h = hand(side), up = unit(plus(h.f, h.r, .42)); return [plus(h.at(1.12, .030), up, .020), facing(up, h.n)]; },
       tip() { const h = hand(side), m = spot('mouth'), t = tip(side), away = name === 'cigarette' ? unit(plus(h.n.map(x => -x), h.f, .25)) : unit(plus(sub(m, t), h.r, name === 'skewer' ? .002 : .02)); return [t, facing(name === 'cigarette' ? unit(plus(sub(t, m), [0, -.004, 0])) : away, h.r)]; },
       hang(dt) { const h = hand(side), p = h.at(.92, .034); let v = [0, 0, 0]; if (dt > 0 && swing.p) { v = sub(p, swing.p).map(x => x / dt); const a = swing.v ? sub(v, swing.v).map(x => clamp(x / dt, -12, 12)) : [0, 0, 0], step = min(dt, .05), L = .28; swing.vx += (-9.8 / L * swing.x - a[2] / L - 2.6 * swing.vx) * step; swing.vz += (-9.8 / L * swing.z + a[0] / L - 2.6 * swing.vz) * step; swing.x = clamp(swing.x + swing.vx * step, -.5, .5); swing.z = clamp(swing.z + swing.vz * step, -.12, .4 * k + .5); swing.v = v; } swing.p = p; const out = name === 'umbrella-closed' ? 0 : k * .10; return [p, mulQ([0, sin(PI / 4), 0, cos(PI / 4)].map((x, i) => (i === 1 ? x : x)), mulQ([sin(swing.z / 2), 0, 0, cos(swing.z / 2)], [0, 0, sin((swing.x + out * 0) / 2), cos(swing.x / 2)]))]; },
@@ -688,7 +717,7 @@ export function createProps({ THREE }) {
       line() { const a = hand(side).at(.98, .03), b = to || [a[0] + k * .1, .32, a[2] + 1.1], d = sub(b, a); return [a, facing(unit(d).map(x => -x), [0, -1, 0]), [1, hypot(...d), clamp(.42 - hypot(...d) * .3, .05, .22)]]; }          // the less it is stretched the more it hangs,
     }[grip];
     const update = (dt = 0) => { const [p, q, z = 1] = place(dt); obj.position.set(p[0], p[1], p[2]); obj.quaternion.set(q[0], q[1], q[2], q[3]); Array.isArray(z) ? obj.scale.set(...z) : obj.scale.setScalar(z * (/^(ground|push|line)$/.test(grip) ? 1 : mix(1, scale, .5))); }; update(0);
-    return { name, side, object: obj, update, aim(p) { to = p; }, dispose() { obj.removeFromParent(); if (!--store.users) { store.g.dispose(); store.clear.forEach(g => g.dispose()); held.delete(id); } } };
+    return { name, side, object: obj, update, aim(p) { to = p; }, dispose() { obj.removeFromParent(); if (obj.geometry !== store.g) obj.geometry.dispose(); if (!--store.users) { store.g.dispose(); store.clear.forEach(g => g.dispose()); held.delete(id); } } };
   }
 
   // look.wear[i].pattern onto the garments of a person
@@ -699,7 +728,10 @@ export function createProps({ THREE }) {
     let worn = null, key = '[]'; const hands = new Map();
     return {
       wear(list) { const k = JSON.stringify(list); if (k === key) return; key = k; worn?.dispose(); worn = list?.length ? wear(person, list) : null; },
-      hold(list = []) { const want = new Map(names_(list).filter(x => HELD[x.name]).map(x => [`${x.name}.${x.side || 'R'}.${x.colour || ''}`, x])); for (const [k, h] of hands) if (!want.has(k)) { h.dispose(); hands.delete(k); } for (const [k, x] of want) if (!hands.has(k)) hands.set(k, hold(person, x.name, x)); },
+      hold(list = []) { const want = new Map(names_(list).filter(x => HELD[x.name]).map(x => [`${x.name}.${x.side || 'R'}.${x.colour || ''}`, x])); for (const [k, h] of hands) if (!want.has(k)) { h.dispose(); hands.delete(k); } for (const [k, x] of want) {
+        if (!hands.has(k)) hands.set(k, hold(person, x.name, x));
+        else if (x.name === 'umbrella') hands.get(k).aim(x.to);
+      } },
       update(dt) { for (const h of hands.values()) h.update(dt); }, held: hands, get worn() { return worn; }, dispose() { worn?.dispose(); worn = null; key = '[]'; for (const h of hands.values()) h.dispose(); hands.clear(); },
     };
   }

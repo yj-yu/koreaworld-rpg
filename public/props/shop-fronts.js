@@ -40,9 +40,10 @@ import { shopClock, shopQuarter as hbNow, shopKey, isOpen } from './shop-hours.j
 // 계단 입구 칸(shop-frames.js stairOf, 추정): 셔터 함과 셔터를 달지 않고, 유리문은 셰이더가 문 있는 입구로 그린 칸에만. 실제 간판이 그 칸에 있으면 보통 가게로
 //   문 색: 창틀이 어두운 가게(셰이더 h8 < .61)는 문도 어둡게(DARK)
 // 충돌체 없음(보행 통과). 색은 instanceColor(셔터 함,문 1, 플라스틱 세트,오토바이 색)
-// 물건 모양: 과일 진열대, 양동이 꽃, 옷걸이 봉 둘, 할인 매대 둘, 분식 조리대, 틀 없는 강화유리문(물건이 아니라 문: DOOR), 삼색등(마지막, POLE)
-export const GOODS = [[S.displayStand], [S.flowerBuckets], [S.clothesRail, { seed: 1 }], [S.clothesRail, { seed: 2 }], [S.bargainTable, { seed: 1 }], [S.bargainTable, { seed: 2 }], [S.snackCounter], [S.patchDoor], [S.salonPole]];
-export const POLE = 4 + GOODS.length - 1, DOOR = POLE - 1;
+// 물건 모양: 과일 진열대, 양동이 꽃, 옷걸이 봉 둘, 할인 매대 둘, 분식 조리대, 틀 없는 강화유리문(물건이 아니라 문: DOOR), 삼색등(POLE), 일반 벽에 덧대는 문틀
+export const GOODS = [[S.displayStand], [S.flowerBuckets], [S.clothesRail, { seed: 1 }], [S.clothesRail, { seed: 2 }], [S.bargainTable, { seed: 1 }], [S.bargainTable, { seed: 2 }], [S.snackCounter], [S.patchDoor], [S.salonPole], [S.shopSurround]];
+const SURROUND = 4 + GOODS.length - 1;
+export const POLE = SURROUND - 1, DOOR = POLE - 1;
 // 틀 없는 강화유리문을 단 가게의 몫(추정): 열에 넷. 계단 입구 문은 늘 틀이 있다
 export const FRAMELESS = .4;
 export const frameless = bay => !!bay && sample(...bay, 107) < FRAMELESS;
@@ -80,6 +81,29 @@ function byPlace(C) {
     },
     at: (x, z) => cells.get(key(Math.floor(x / C), Math.floor(z / C))) || NONE,
   };
+}
+
+// The hand approaches 22 cm off centre (doorway.js). There must be room to stand there,
+// and for the leaf to swing across the threshold. Sample the street at
+// the height of the tenant, not the highest road at these coordinates.
+function streetDoor(s, coll) {
+  const [x, z, bottom, , , nx, nz] = s;
+  let low = Infinity, high = -Infinity;
+  for (const u of [-.475, 0, .475]) {
+    const X = x + nx * .14 + nz * u, Z = z + nz * .14 - nx * u;
+    if (coll.hits({ x: X, z: Z }, .08)) return;
+    const y = coll.surfaceAt(X, Z, bottom - 3);
+    low = Math.min(low, y); high = Math.max(high, y);
+  }
+  // The .95 m leaf and its 15 mm sill must fit in one step.
+  if (!(high + .015 - low <= .20 && bottom - high >= 2.35 && bottom - high < 5)) return;
+  const door = { x: x + nx * .10, z: z + nz * .10, y: high, yaw: Math.atan2(nx, nz) };
+  for (const u of [-.22, .34]) {
+    const X = door.x + nx * .74 + nz * u, Z = door.z + nz * .74 - nx * u;
+    if (coll.hits({ x: X, z: Z }, .31) || coll.inTrafficLane?.(X, Z, high) ||
+        Math.abs(high - coll.surfaceAt(X, Z, high)) > .18) return;
+  }
+  return door;
 }
 
 export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, lin }) {
@@ -268,6 +292,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     };
     // Real signs on the ground floor, by 8 m cell. They load after the shops are laid out, so what stands outside is settled here.
     let signs = 0, look = 0, step = 0, bare = -1;
+    let viewer, lastSchedule, schedules = new WeakMap();
     const signMeshes = function* () { for (const g of o.streamer.root?.children || []) for (const c of g.children || []) if (c.userData?.signInfo) yield c.userData.signInfo; };
     // Two streamed streets can swap equally many signs in a single update.
     // Watch the lists without retaining the departed street.
@@ -282,12 +307,16 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       return n !== signs;
     };
     const cell = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
-    const floorSigns = () => {
+    const floorSigns = fronts => {
       const at = new Map(); signs = 0; revision++;
       for (const list of signMeshes()) {
         drawn.set(list, revision);
         signs += list.length;
-        for (const s of list) if (s[7] === 1) { const k = cell(s[0], s[1]); at.has(k) ? at.get(k).push(s) : at.set(k, [s]); }
+        for (const s of list) if (s[7] === 1) {
+          const k = cell(s[0], s[1]);
+          at.has(k) ? at.get(k).push(s) : at.set(k, [s]);
+          if (s.plainShop && viewer && (s[0] - viewer.x) ** 2 + (s[1] - viewer.z) ** 2 <= 96 ** 2) fronts.push(s);
+        }
       }
       return at;
     };
@@ -343,7 +372,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       return true;
     };
     const draw = (placed, rebuilding = false) => {
-      const n = MAX.map(() => 0), signs = floorSigns();
+      const n = MAX.map(() => 0), fronts = [], signs = floorSigns(fronts);
       // Index only the glass actually drawn. A wide shop can have several
       // doors, and a sign can disappear when its tile is replaced.
       const entrances = new WeakMap(), landings = [], old = o.scene.userData.shopLandings;
@@ -358,7 +387,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       night = isNight(); last = placed; bare = bared.rev + garages.rev + coins.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
       const dark = dusk(), rate = late();
       all.forEach((m, t) => m.material.emissive?.setRGB(...SPILL_TINT.map(c => c * SPILL[t] * night)));
-      const { h, closesAt } = shopClock();
+      const { h, t, closesAt } = shopClock();
       // Locally fitted low shops have no room for a shutter housing. Their
       // glass uses the same instance pool and moving hinges as a tall shop.
       const leaves = globalThis.__storefronts?.leaves;
@@ -399,6 +428,45 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         m.setMatrixAt(i, M4.compose(V.set(it.x, seat?.y ?? it.y + lift(it), it.z), Q.setFromAxisAngle(UP, it.yaw), scale));
         m.setColorAt(i, C.setRGB(...(bare ? ONE : it.col)));
       }
+      // Some real ground-floor tenants are mapped to an ordinary wall.
+      // Use the same sign object as the till and the same leaf as low shops.
+      // Existing doors and shutters get their usual slots first.
+      const api = globalThis.__game?.interact, hour = api?.metroHour?.();
+      if (lastSchedule !== api?.shopSchedule) {
+        lastSchedule = api?.shopSchedule;
+        schedules = new WeakMap();
+      }
+      if (fronts.length && lastSchedule && Number.isFinite(hour) && o.coll?.surfaceAt && o.coll.hits) {
+        const coll = o.coll, custom = globalThis.__storefronts;
+        const set = (k, it, sx, sy, light) => {
+          const i = n[k]++, m = all[k];
+          m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), SC.set(sx, sy, 1)));
+          m.setColorAt(i, C.setRGB(light, light, light));
+        };
+        const used = byPlace(4);
+        for (const d of landings) used.add(d.x, d.z, 1.3, d);
+        for (const s of fronts) {
+          if (entrances.has(s) || n[SURROUND] >= MAX[SURROUND]) continue;
+          const [x, z] = s;
+          if (garages.at(x, z) || custom?.guest?.at(x, z) || custom?.owns?.(x, z)) continue;
+          if (!schedules.has(s)) schedules.set(s, lastSchedule(s));
+          const trades = schedules.get(s);
+          if (!trades) continue;
+          const open = trades(hour, t), k = open ? DOOR : 1;
+          if (n[k] >= MAX[k]) continue;
+          const d = streetDoor(s, coll);
+          if (!d || blocked(d) || used.at(d.x, d.z).some(a => (a.x - d.x) ** 2 + (a.z - d.z) ** 2 < 1.3 ** 2 && Math.abs(a.y - d.y) < 2.3)) continue;
+          used.add(d.x, d.z, 1.3, d);
+          // The surround and the slats carry their own depth from the wall.
+          // Only the swinging leaf is mounted on the projecting hinge.
+          const wall = { x, z, y: d.y, yaw: d.yaw };
+          set(SURROUND, wall, 1, 1, open ? night ? 2 : 1 : .48);
+          if (open) {
+            set(DOOR, d, 1, 1, 1);
+            entrance(s, d, d.y);
+          } else set(1, wall, 1.02, 2.12, 1);
+        }
+      }
       all.forEach((m, t) => {
         m.count = n[t];
         // Only the first mesh is published by createStreetProps, and only on a rebuild.
@@ -423,11 +491,12 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     });
     const up = api.update;
     api.update = (dt, p) => {
+      viewer = p;
       up(dt, p);
       const read = (look += dt) > 2 && (bare !== bared.rev + garages.rev + coins.rev || signsChanged()); // signs of a street arrive some time after its shops
       if (look > 2) look = 0;
       const freed = clear && (step += dt) > .25 && (step = 0, survey());
-      if (night >= 0 && (freed || read || isNight() !== night || hbNow() !== hb || shadeKey() !== sb || (globalThis.__storefronts?.rev || 0) !== own)) draw(last);
+      if (night >= 0 && (freed || read || lastSchedule !== globalThis.__game?.interact?.shopSchedule || isNight() !== night || hbNow() !== hb || shadeKey() !== sb || (globalThis.__storefronts?.rev || 0) !== own)) draw(last);
     }; // 낮,밤이나 시계 15분이 바뀌면 같은 배치로 다시 그림
     api.meshes = all = [api.mesh, ...extra];
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): shop-fronts, shop-fronts-1 … shop-fronts-9(종류 순서, 4부터 GOODS)

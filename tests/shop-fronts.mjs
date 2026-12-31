@@ -211,6 +211,14 @@ assert.ok(nightC.slice(4, fronts.DOOR).every(n => !n), 'goods are taken in at ni
     if (f.name === 'patchDoor') continue; // a door, below
     const [far, std, hi] = [0, 1, 2].map(l => shape(f, l, o));
     assert.ok(far.tris <= 400 && std.tris <= 3000 && hi.tris <= 6000 && far.tris < std.tris && std.tris < hi.tris, `${f.name} ${far.tris}/${std.tris}/${hi.tris}`);
+    if (f.name === 'shopSurround') {
+      for (const k of [far, std, hi]) {
+        assert.ok(k.tris <= 160);
+        for (const [x, y, z] of k.v) assert.ok(Math.abs(x) <= .66 && y >= -.26 && y <= 2.31 && z >= -.02 && z <= .2);
+        assert.ok(k.v.some(([, y]) => y >= 2.3) && k.v.some(([, y]) => y <= -.2));
+      }
+      continue;
+    }
     for (const k of [far, std, hi]) for (const v of k.v) assert.ok(Math.abs(v[0]) < .76 && v[1] > -.001 && v[1] < 1.7 && v[2] > .03 && v[2] < 1, `${f.name} stays in its place ${v.slice(0, 3)}`);
   }
 }

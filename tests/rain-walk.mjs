@@ -153,10 +153,25 @@ function street(hz = 60, pavement = () => true, remembers, dry) {
   return {a,p,pair,walk};
 }
 
+{
+  const {a,p,pair,walk} = street();
+  assert.equal(pair.updateRain(true, null), true);
+  assert.deepEqual(walk(.1), ['invite']);
+  assert.equal(pair.covers(p),false,'still raising the umbrella');
+  walk(.7);
+  assert.equal(pair.covers(p),true);
+  assert.equal(pair.updateRain(true, [{need:'umbrella'}]),false,'no overlapping invitation');
+  assert.equal(a.sharedCanopy,null);
+  assert.equal(pair.covers(p),false);
+  assert.equal(pair.updateRain(false, null),false);
+}
+
 for (const hz of [15,30,60,120]) {
   const {a,p,pair,walk} = street(hz);
   assert.deepEqual(walk(2.7), ['invite']);
   assert.equal(pair.cover, 1);
+  assert.equal(pair.covers(p),true);
+  assert.equal(pair.covers({...p,y:p.y+3}),false);
   assert.ok(a.sharedCanopy.y > a.y+2 && a.sharedCanopy.weight===1);
   assert.ok(Math.abs(a.sharedCanopy.x-(a.x+p.x)/2)<1e-8);
   assert.ok(Math.abs(a.sharedCanopy.z-(a.z+p.z)/2)<1e-8);
@@ -165,10 +180,60 @@ for (const hz of [15,30,60,120]) {
   assert.deepEqual(walk(5), []);
   assert.ok(Math.abs(p.x-a.x)<.2);
   p.z = 1.8;
+  assert.equal(pair.covers(p),false,'already outside the canopy');
   walk(.1);
   assert.equal(pair.cover, 0);
   assert.equal(a.sharedCanopy,null);
   assert.equal(pair.pace(a,1.65,1.4), 1.65);
+}
+
+// A light can hold a pair on the kerb for a full cycle. They can keep
+// sharing, but neither waiting nor crossing earns a walk or a second invite.
+for (const hz of [15,60]) {
+  let onStreet = false;
+  const {a,p,pair,walk} = street(hz, () => !onStreet);
+  walk(1);
+  assert.equal(pair.cover,1);
+  const dx = 1.4 / hz;
+  let t = 1;
+  function tick(step = 0, player = step) {
+    a._walk.x = a.x; a._walk.z = a.z; a.x += step; p.x += player;
+    const event = pair.step(a,p,player,0,t += 1/hz,1/hz);
+    pair.place(p);
+    return event;
+  }
+  Object.assign(a,{xg:1,_crossWalk:true,_red:1,wt:.3});
+  for (let i = 0; i < 55 * hz; i++) assert.equal(tick(),undefined);
+  assert.equal(pair.covers(p),true,'sheltered together at the red light');
+  Object.assign(a,{_red:0,_lrOn:1,wt:.8});
+  for (let i = 0; i < Math.round(.8 * hz); i++) assert.equal(tick(),undefined);
+  assert.equal(pair.covers(p),true,'looking left and right');
+  a.wt = a.xg = 0;
+  onStreet = true;
+  for (let i = 0; i < 6 * hz; i++) {
+    assert.equal(pair.pace(a,1.65,1.4),1.65,'nobody slows a citizen on the road');
+    assert.equal(tick(dx),undefined);
+    assert.equal(pair.covers(p),true);
+  }
+  onStreet = a._crossWalk = false;
+  const events = [];
+  for (let i = 0; i < 3 * hz; i++) if (tick(dx)) events.push(i);
+  assert.equal(events.length,1);
+  assert.ok(events[0] > 1.7 * hz && events[0] < 2 * hz,'only steps on the pavement count');
+}
+for (const flag of [{ab:1}, {kdT:1}, {y:7}, {re:{hot:true}}, {talkT:1}, {far:true}, {turn:true}, {rush:true}]) {
+  const {a,p,pair,walk} = street();
+  walk(1);
+  Object.assign(a,{_crossWalk:true,xg:1,_red:1},flag);
+  a._walk.x = a.x; a._walk.z = a.z;
+  if (flag.far) p.z = 1.7;
+  const stride = flag.turn ? .025 : 0, step = flag.rush ? .1 : -stride;
+  p.x += step; a.x += stride;
+  assert.equal(pair.step(a,p,step,0,1+1/60,1/60),undefined);
+  pair.place(p);
+  assert.equal(pair.cover,0);
+  assert.equal(pair.covers(p),false);
+  assert.equal(a.sharedCanopy,null);
 }
 
 for (const flag of [{xg:1}, {_crossWalk:true}, {kdT:2}, {sit:1}, {y:7}, {ab:1}, {hl:1},

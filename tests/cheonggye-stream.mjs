@@ -4,13 +4,61 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
 import { TILED } from '../scripts/lib/cheonggye-places.mjs';
-import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh, layTrack } from '../public/props-ext/cheonggye-stream.js';
+import { solids, plants, plantView, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh, layTrack } from '../public/props-ext/cheonggye-stream.js';
 
 const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
 setCheonggyeData(D);
 const root = new THREE.Group(); await buildCgcMeshes(root, new THREE.MeshBasicMaterial());
 const C = root.children[0].userData.cgc; C.street = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggye-track.json', import.meta.url)));
 const end = (D.s.length - 2) * D.step, last = Math.floor(end / PIECE);
+
+// Sweep the banks in portrait. Even at full sway every omitted clump must miss the view.
+{
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 390 / 664, .1, 500);
+  const gl = { isWebGLRenderer: true }, frustum = new THREE.Frustum(), vp = new THREE.Matrix4();
+  const s = 59 * PIECE, candidates = [];
+  for (let k = Math.floor((s - RANGE) / PIECE); k <= Math.floor((s + RANGE) / PIECE); k++) {
+    const d = Math.abs((k + .5) * PIECE - s);
+    for (const p of plants(C, k)) if (d < RANGE / 2 || p[8] < .6) candidates.push([p[8] * (.35 + d / RANGE), p]);
+  }
+  const rows = candidates.sort((a, b) => a[0] - b[0]).slice(0, CAP).map(pair => pair[1]);
+  const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), rows.length);
+  const obj = new THREE.Object3D(), box = new THREE.Box3(), current = new THREE.Matrix4();
+  rows.forEach(([x, y, z, t, w, h, card, shade], i) => {
+    obj.position.set(x, y, z); obj.rotation.y = t; obj.scale.set(w, h, w); obj.updateMatrix();
+    mesh.setMatrixAt(i, obj.matrix); mesh.setColorAt(i, new THREE.Color(card / 8, shade, 0));
+  });
+  scene.add(mesh);
+  const view = plantView(scene, mesh), saved = globalThis.__game, P = at(C, s);
+  globalThis.__game = { camera };
+  camera.position.set(P.x, P.y + 1.7, P.z);
+  const A = mesh.instanceMatrix, colors = mesh.instanceColor;
+  let drawn = 0;
+  for (let i = 0; i < 24; i++) {
+    camera.rotation.y = i * Math.PI / 12; camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    scene.onBeforeRender(gl, scene, camera);
+    for (const attr of Object.values(mesh.geometry.attributes)) if (attr.isInstancedBufferAttribute) attr.onUploadCallback();
+    mesh.onBeforeRender(gl, scene, camera);
+    let j = 0;
+    rows.forEach(([x, y, z, , w, h], k) => {
+      if (j < mesh.count && current.fromArray(mesh.instanceMatrix.array, j * 16).equals(obj.matrix.fromArray(A.array, k * 16))) {
+        assert.deepEqual(mesh.instanceColor.array.subarray(j * 3, j * 3 + 3), colors.array.subarray(k * 3, k * 3 + 3));
+        j++;
+      } else {
+        const r = .596 * w;
+        box.min.set(x - r, y, z - r); box.max.set(x + r, y + h, z + r);
+        assert.ok(!frustum.intersectsBox(box));
+      }
+    });
+    assert.equal(j, mesh.count); drawn += j;
+    mesh.onAfterRender(); assert.equal(mesh.count, rows.length);
+    assert.equal(mesh.instanceMatrix, A); assert.equal(mesh.instanceColor, colors);
+  }
+  assert.ok(drawn > 0 && drawn < rows.length * 24);
+  console.log('Stream plants', drawn, 'of', rows.length * 24);
+  view.dispose(); globalThis.__game = saved;
+}
 
 // triangles face the way their normals say, and nothing is NaN
 let flipped = 0, all = 0; const tri = [], leaf = [];

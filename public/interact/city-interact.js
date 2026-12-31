@@ -35,7 +35,7 @@ import { streetCleaners } from './street-cleaners.js';
 import { createLoose } from './loose.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { createKnock, SHOP } from './knock.js';
-import { createHands, THINGS, GYM, spotOf } from './hands.js';
+import { createHands, shopUmbrella, shopWeather, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
 import { createVault } from './vault.js';
 export { restEv };
@@ -365,6 +365,7 @@ export async function createCityInteract(g) {
     sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight || n === J.fare.early.subway || n === J.fare.early.bus || Object.values(J.transitRegion || {}).some(v => v.bus === n || v.subway === n) || okMsg?.startsWith?.('🚇') || okMsg?.startsWith?.('🚌') ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg, tell); // tell: 큰돈이라 메시지를 줄여도 보인다 (ui/messages.js)
     if (q.addWon && n > 0 && receipt) {
+      if (receipt[0] === 'conv' && receipt[1].includes(umbrellaItem)) umbrella.paid();
       paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n);
       const feed = globalThis.__game?.nationsim;
       if (feed && receipt[1].some(name => isMeal(receipt[0],name))) feed.observe?.('meal');
@@ -745,7 +746,7 @@ export async function createCityInteract(g) {
   const isOpen = (k, c) => isOpenAt(k, hourNow(), acadJ(k), undefined, c ? shopHours.shopClockId(c) : '');
   // 철 음식(J.season: 이름 -> [처음 달, 마지막 달], 해를 넘을 수 있음)은 그 철에만 판다. 달은 실제 KST 달
   const fluOn = (t = Date.now()) => { const F = J.flu, d = new Date(t + 9 * 36e5).toISOString().slice(0, 10); return !!F && d >= F.from && d <= F.until; };
-  const wxOk = name => { const w = J.wxItem?.[name]; return !Array.isArray(w) || w.includes(g.weather?.()?.mode); }; // 날씨 따라 내놓는 물건(J.wxItem): 비, 눈 오는 날 일회용 우산
+  const wxOk = name => { const w = J.wxItem?.[name]; return !Array.isArray(w) || w.includes(shopWeather(g)?.mode); }; // 날씨 따라 내놓는 물건(J.wxItem): 비, 눈 오는 날 일회용 우산
   // 철 값은 [처음 달, 마지막 달], 날짜 ['MMDD', 'MMDD'] (크리스마스 케이크처럼 며칠만 파는 것), 또는 ['L', 앞 날, 뒤 날, 명절 번호]: 설날이나 추석(lib/kr-holidays.js LUNAR)에서 며칠 (명절 선물세트). 번호 0이면 설날만 (정월대보름은 설날 + 14일)
   const lunarNear = (t, a, b, i) => { const d = new Date(t + 9 * 36e5), y = d.getUTCFullYear(), now = Date.UTC(y, d.getUTCMonth(), d.getUTCDate()); return [y, y + 1].some(Y => (LUNAR[Y] || []).slice(i == null ? 0 : i, i == null ? 2 : i + 1).some(md => { const g = (now - Date.UTC(Y, +md.slice(0, 2) - 1, +md.slice(2))) / 864e5; return g >= a && g <= b; })); };
   // ['T', 절기, 앞 날, 뒤 날]: 그 해 절기(lib/sun-times.js termDay, 태양 황경) 날짜에서 며칠 (동지 팥죽)
@@ -797,6 +798,7 @@ export async function createCityInteract(g) {
   const checkOk = name => { const C = J.checkup; if (!C || name !== C.name) return true; const a = +g.npc?.()?.life?.n?.age; if (!(a >= C.minAge)) return false; let d = null; try { d = JSON.parse(localStorage.getItem(CK_KEY)); } catch {} return (yNow() - a) % 2 === yNow() % 2 && d?.[g.npc?.()?.life?.n?.uuid] !== yNow(); };
   // 의원 진료를 받으면 처방전, 약국에서 한 번 쓴다(lib/prescription.js). 누른 일의 답이라 알림 예산에 걸리지 않게 true
   const rxId = () => g.npc?.()?.life?.n?.uuid || 'me';
+  const umbrellaItem = '일회용 우산', umbrella = shopUmbrella(g, J.wxItem?.[umbrellaItem], rxId);
   // 우체국 창구, 우체통(post-office.js): 부친 우편은 근무일로 세어 닿고, 등기는 배달되면 알린다
   const post = createPostOffice({ who: rxId, sido: () => regionSido(st.pos), hour: () => hourNow() % 24, say: s => g.toast(s, true), pay: (n, s) => pay(n, s, null, null, null, null, true), T });
   setInterval(post.tick, 5000)?.unref?.();
@@ -872,9 +874,9 @@ export async function createCityInteract(g) {
   // Check after waiting for the wallet, before taking any money. Already served
   // meals use settle(), including at closing time.
   function shopOffer(c) {
-    const who = g.npc?.()?.life, body = who?.n?.uuid, room = inside, seat = seatAt, mode = st.mode;
+    const buyer = currentBuyer(), who = g.npc?.()?.life, body = who?.n?.uuid, room = inside, seat = seatAt, mode = st.mode;
     return { shop: true, check: () =>
-      who === g.npc?.()?.life && body === who?.n?.uuid && inside === room && seatAt === seat && st.mode === mode &&
+      buyer() && who === g.npc?.()?.life && body === who?.n?.uuid && inside === room && seatAt === seat && st.mode === mode &&
       (room ? room.arrival === st.tpFrom : c.r == null || hypot(st.pos.x - c.x, st.pos.z - c.z) <= c.r &&
         (c.signY == null || Math.abs(c.signY - st.pos.y) <= 7) && !g.traffic?.()?.riding) &&
       !shopLimit(c.sk) && isOpen(c.sk, c) };
@@ -1005,8 +1007,8 @@ export async function createCityInteract(g) {
       const age = +work.life?.n?.age;
       if (work.paid) return T.jobsPaid;
       if (age >= 0 && age < L.minAge) return T.jobsMinor;
-      if (/rain|storm|snow/.test(g.weather?.()?.mode || '')) return T.jobsRain;
-      if (g.weather?.()?.feelsC >= L.heatRest[3]) return T.jobsHeatStop; /* 체감 38도 이상(폭염중대경보 수준)은 바깥 공사를 멈춤: traffic-ext/freight.js HEAT_STOP.all과 같은 값 */
+      if (/rain|storm|snow/.test(shopWeather(g)?.mode || '')) return T.jobsRain;
+      if (shopWeather(g)?.feelsC >= L.heatRest[3]) return T.jobsHeatStop; /* 체감 38도 이상(폭염중대경보 수준)은 바깥 공사를 멈춤: traffic-ext/freight.js HEAT_STOP.all과 같은 값 */
       return h >= L.h[0] && h < L.h[1] ? null : T.jobsEarly;
     };
     const why = reason(offer,hourNow());
@@ -1022,7 +1024,7 @@ export async function createCityInteract(g) {
       work.record();
       g.npc?.()?.advClock?.(Math.round((L.back - h) * 60));
       g.toast(fmt(globalThis.__i18n?.tr?.(T.jobsDone) ?? T.jobsDone, { n: n.toLocaleString(), w: L.wage.toLocaleString(), f: f.toLocaleString(), e: e.toLocaleString() }));
-      if (g.weather?.()?.feelsC >= L.heatRest[0]) g.toast(T.jobsHeat); else if (g.weather?.()?.feelsC <= L.coldStart[0]) g.toast(T.jobsCold); /* 한파(체감 -12도 이하): 현장 일은 9시부터(freight.js COLD_SHIFT와 같음), 끝 시각과 일당은 그대로(단순화) */ /* 폭염작업 휴식(산업안전보건기준에 관한 규칙, 2025-07-17): 체감 33도 이상이면 2시간마다 20분 쉼, 일당은 그대로 */
+      if (shopWeather(g)?.feelsC >= L.heatRest[0]) g.toast(T.jobsHeat); else if (shopWeather(g)?.feelsC <= L.coldStart[0]) g.toast(T.jobsCold); /* 한파(체감 -12도 이하): 현장 일은 9시부터(freight.js COLD_SHIFT와 같음), 끝 시각과 일당은 그대로(단순화) */ /* 폭염작업 휴식(산업안전보건기준에 관한 규칙, 2025-07-17): 체감 33도 이상이면 2시간마다 20분 쉼, 일당은 그대로 */
       return true;
     }]);
     return show(c.icon + ' ' + c.name, '', rows, link);
@@ -1345,7 +1347,7 @@ export async function createCityInteract(g) {
       if (k === 'pharm') rows.push([T.pharmAsk, null, () => { g.toast(T.pharmTip); return true; }]); // 처방전 사용기간(흔히 3일), 공공심야약국(NIGHT_PHARM)
       if (k === 'lib') rows.splice(0, rows.length, ...library.rows(c, rows), [T.libAsk, null, () => { g.toast(T.libTip); return true; }]); // 책이음 서비스(국립중앙도서관), 흔한 대출 규칙
       if (k === 'civic') rows.push([T.civicAsk, null, () => { g.toast(T.civicTip); return true; }]); // 주민등록법: 전입신고 14일 안
-      if (k === 'civic') { const fc = g.weather?.()?.feelsC; if (fc >= 33 || fc <= -12) rows.push([fc >= 33 ? T.civicHeatAsk : T.civicColdAsk, null, () => { g.toast(fc >= 33 ? T.civicHeat : T.civicCold); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'shelter', icon: fc >= 33 ? '🧊' : '♨️' } })); return true; }]); } /* 쉼터에서 쉬면 깃든 시민 기운 +10 (life.json acts.shelter) */ // 체감 33도 이상, -12도 이하인 날: 행정복지센터는 무더위쉼터, 한파쉼터 (전국 무더위쉼터 약 9만 3천 곳, 2026 보도)
+      if (k === 'civic') { const fc = shopWeather(g)?.feelsC; if (fc >= 33 || fc <= -12) rows.push([fc >= 33 ? T.civicHeatAsk : T.civicColdAsk, null, () => { g.toast(fc >= 33 ? T.civicHeat : T.civicCold); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'shelter', icon: fc >= 33 ? '🧊' : '♨️' } })); return true; }]); } /* 쉼터에서 쉬면 깃든 시민 기운 +10 (life.json acts.shelter) */ // 체감 33도 이상, -12도 이하인 날: 행정복지센터는 무더위쉼터, 한파쉼터 (전국 무더위쉼터 약 9만 3천 곳, 2026 보도)
       if (k === 'bank' && mk2 !== 'post') rows.push([T.bankAsk, null, () => { g.toast(T.bankTip); return true; }]); // 전기통신금융사기: 지급정지 요청
       if (k === 'fuel' && st.car?.tank > 0 && Number.isFinite(st.car.fuel) && st.car.tank - st.car.fuel >= 1) { // 가득 넣기: 연료통에 들어갈 만큼, 그 값(원 단위)만
         const fp = fuelOf(J.fuelPrice, st.car.vid, regionSido(st.pos) ?? '서울', c.name ?? '').p, l = st.car.tank - st.car.fuel, w = Math.round(l * fp);
@@ -1510,7 +1512,7 @@ export async function createCityInteract(g) {
     post: () => post.drop(),
     cross(c) { crossL = c.L; g.toast(T.crossWait); },
     phone: c => show('☎️ ' + c.label, '', J.phone.map(([name, k]) => [name, null, () => {
-      const msg = k === 'time' ? fmt(T.time, { h: hourNow() % 24, m: String(new Date().getMinutes()).padStart(2, '0') }) : k === 'wx' ? fmt(globalThis.__i18n?.tr?.(T.wx) ?? T.wx, { w: (w => globalThis.__i18n?.tr?.(w) ?? w)(T.wxN[g.weather()?.mode] || T.wxN.clear), s: hereSido() }) /* 틀과 날씨 낱말을 먼저 번역하고 채운다 */ : T[k];
+      const msg = k === 'time' ? fmt(T.time, { h: hourNow() % 24, m: String(new Date().getMinutes()).padStart(2, '0') }) : k === 'wx' ? fmt(globalThis.__i18n?.tr?.(T.wx) ?? T.wx, { w: (w => globalThis.__i18n?.tr?.(w) ?? w)(T.wxN[shopWeather(g)?.mode] || T.wxN.clear), s: hereSido() }) /* 틀과 날씨 낱말을 먼저 번역하고 채운다 */ : T[k];
       g.toast(msg);
     }])),
     loose: c => { void loose.pick(c.thing); }, toss: () => { void loose.toss(); }, upright: c => { void knock.stand(c.thing); },
@@ -1730,7 +1732,7 @@ export async function createCityInteract(g) {
   const lowRooms = () => /[?&]lowspec=1/.test(location.search) || !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   const roomWish = (c, real) => { const kind = J.rooms[c.sk]; return { shop: c, kind, menu: J.menu[kind] || J.menu[c.sk], hour: hourNow(), low: lowRooms(), real, board: kind === 'rest' ? menuAt(c).items : undefined }; };
   const roomsOf = mod => rooms?.mod === mod ? rooms : (g.avatar?.()?.realistic && import('../people/stage.js').then(m => { stageNow = m.stageNow; }, () => {}), rooms = Object.assign(mod.createRoomsAhead({
-    make: w => mod.buildInterior(g.THREE, w.kind, w.shop.name, w.menu, w.shop.sk, { ...w, weather: g.weather?.(), later: true }),
+    make: w => mod.buildInterior(g.THREE, w.kind, w.shop.name, w.menu, w.shop.sk, { ...w, weather: shopWeather(g), later: true }),
     order: room => orderShaders(window.__game?.renderer, room.stage = roomStage(g.THREE, room, mod.LAYER), g.camera, mod.LAYER, [g.getPerson()], crowd()),
   }), { mod }));
   // Fetch what every room needs as soon as a shop door is close. The room of the shop the player stands at is then made ahead,
@@ -1864,7 +1866,7 @@ export async function createCityInteract(g) {
     } });
     // The window can be upstairs. Keep the feet at the street door for the return trip.
     const sill = Math.max(st.pos.y, floor);
-    const lookout = { eye: [st.pos.x, sill, st.pos.z], rise: sill - st.pos.y, yaw: at.heading }, sky = () => (g.weather?.()?.mode ?? '') + ' ' + (g.env?.tod ?? '');
+    const lookout = { eye: [st.pos.x, sill, st.pos.z], rise: sill - st.pos.y, yaw: at.heading }, sky = () => (shopWeather(g)?.mode ?? '') + ' ' + (g.env?.tod ?? '');
     const mask0 = baseMask ?? cam.layers.mask; let outlook = null;
     // The real street, drawn anew in every picture. The WebGPU renderer composes its picture differently and keeps the single shot.
     if (GR?.isWebGLRenderer && GR.clearDepth && openGlass(room)) {
@@ -2145,9 +2147,10 @@ export async function createCityInteract(g) {
       sites?.step(dt); window.__game?.places?.step?.(dt);
       if (!inside) door.tick(dt); hands.step(dt); contact.step(dt); vault.step(); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); knock.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); keeper?.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); talking();
       cleaners.step(dt, inside || st.home?.active || st.stay || st.metro, open);
-      if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; rooms?.drop(); return; }
+      if (st.metro || st.stay) { st.rainHands = null; cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; rooms?.drop(); return; }
       if (inside && st.mode !== 'walk') exit();
       if (!inside) outOfShop(dt);
+      st.rainHands = inside ? null : umbrella.outside();
       roomAhead(dt);
       inside?.outlook?.toRoom(); if (!door.afterCamera() && inside) { door.view(inside.room, dt, control.focusY); salon?.view(g.camera, dt || 1 / 60, g.getPerson()); }
       // 안전장치: 실내가 아닌데 그리기가 실내에 묶여 있거나 카메라가 실내 층만 보면 바깥으로 되돌린다

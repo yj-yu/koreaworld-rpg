@@ -170,6 +170,44 @@ for(const [pts,shape,h,count]of [
   assert.ok(!tall.detail.some((v,i)=>v===7000&&tall.pos[3*i+1]<1));
 }
 
+// A mapped home in Sariwon, above the front windows. Send the
+// hanger location separately from the clickable and solid walls.
+{
+  const pts=[-107868.203125,-104582.703125,-107851.5,-104588.1015625,
+    -107850.1015625,-104583.703125,-107866.796875,-104578.3984375];
+  const {coll,det}=await build(true,2,7,pts);
+  const rails=structuredClone(coll).cornRails;
+  assert.equal(coll.length,1);
+  assert.equal(rails?.length,1);
+  const [{x,y,z,nx,nz,width}]=rails;
+  assert.ok(Math.abs(x+107855.11)<.03&&Math.abs(z+104582.11)<.03);
+  assert.ok(Math.abs(Math.hypot(nx,nz)-1)<1e-6&&nz>.92);
+  assert.ok(y>2.3&&y<4&&width>1.6&&width<=2.11);
+  // Frame, shallow fixed light and bent pull. Count one doorway
+  // and check its winding independently of the window shader.
+  let doors=0;
+  const {pos,norm,idx,detail}=det;
+  for(let j=0;j<idx.length;j+=3){
+    const k=idx[j];
+    // The ridge flashing uses the same finish, well above the door.
+    if(detail[k]!==5000||pos[3*k+1]>=y-.56)continue;
+    const along=(pos[3*k]-x)*nz-(pos[3*k+2]-z)*nx;
+    assert.ok(Math.abs(along+3.5)<.71);
+    const a=new T.Vector3().fromArray(pos,k*3);
+    const b=new T.Vector3().fromArray(pos,idx[j+1]*3).sub(a);
+    const c=new T.Vector3().fromArray(pos,idx[j+2]*3).sub(a);
+    assert.ok(b.cross(c).dot(new T.Vector3().fromArray(norm,k*3))>1e-6);
+    doors++;
+  }
+  assert.equal(doors,42);
+  for(const local of [false,true]){
+    for(const [shape,k,h] of [[0,2,5],[3,2,5],[2,6,5],[2,2,9]]){
+      assert(!(await build(local,shape,7,pts,k,h)).coll.cornRails);
+    }
+  }
+  assert(!(await build(false,2,7,pts)).coll.cornRails);
+  assert(!(await build(true,2,7,pts,2,5,'mid')).coll);
+}
 // A long livestock building has a high ventilation band and a
 // single door in each end. It must never acquire office windows.
 const byre=[18,18,69,18,69,27,18,27];

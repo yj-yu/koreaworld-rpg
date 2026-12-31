@@ -128,24 +128,30 @@ function solver(bank,rig,fitted) {
   const rest=new Float32Array(bones.length*12),posed=new Float32Array(rest.length);
   const walk=bank.clips.get(clips.walk),idle=bank.clips.get(clips.idle);
   const run=bank.clips.get(clips.run);
-  const clip=mode=>mode===2?run:mode?walk:idle;
-  const phase=(walking,p)=>walking?p:.6*(1-Math.cos(Math.PI*2*p))/idle.T;
+  // The four standing phone rows use standScreen on the street rig.
+  // Fitted outfits have the same idle clock, with sixteen plain rows.
+  const screen=fitted?idle:bank.clips.get('standScreen');
+  const clip=mode=>mode===-1?screen:mode===2?run:mode?walk:idle;
+  const phase=(mode,p)=>mode>0?p:.6*(1-Math.cos(Math.PI*2*p))/clip(mode).T;
   const spine=['Body','Hips','Abdomen','Torso','Chest'].map(k=>[body.bones[k],new THREE.Quaternion()]);
   const start=new THREE.Vector3();
   const stance=(fitted?fittedStance:stanceJoints).map(name=>body.names.indexOf(name)*12);
   const canBend=stance.every(j=>j>=0);
-  let blend,phone,leaflet,skewer,umbrella,cup;
-  return (row,gait,name,side,t,w,contact,prior,phones)=>{
+  let blend,phone,leaflet,skewer,umbrella,cup,bag,tote;
+  return (row,gait,name,side,t,w,contact,prior,phones,load)=>{
     if (contact?.stance && !canBend) return;
     const [,frac,from,before,fade]=gait;
-    const walking=row<16?1:row>=32?2:0;
-    const p=(row-(walking===1?0:walking?32:16)+frac)/(walking?16:4);
+    const walking=row<16?1:row>=32?2:row>=20?-1:0;
+    const p=(row-(walking===1?0:walking===2?32:walking===-1?20:16)+frac)/(walking>0?16:4);
+    if (!clip(walking) || fade && !clip(from)) return;
     // The PC crowd and fitted outfits sample the same stride. Never let
     // a previous caller's hand or a different wardrobe affect this one.
-    const play=()=>{
-      body.play(clip(walking),phase(walking,p),fade?clip(from):null,
-        fade?phase(from,before):0,1-(fade||0));
-      relax((walking?0:1-(fade||0))+(from===0?fade||0:0));
+    const play=neutral=>{
+      const current=neutral && walking===-1?0:walking,last=neutral && from===-1?0:from;
+      body.play(clip(current),phase(current,p),fade?clip(last):null,
+        fade?phase(last,before):0,1-(fade||0));
+      relax((current===0 || fitted && current===-1?1-(fade||0):0)+
+        (last===0 || fitted && last===-1?fade||0:0));
     };
     play();
     poser.apply({},[]);
@@ -153,7 +159,7 @@ function solver(bank,rig,fitted) {
     body.write(rest,0);
     let device;
     const paper=name==='flyer',snack=name==='snack',rain=name==='umbrella';
-    if (phones) {
+    if (phones && (!load || bagPartner(name,contact?.folded))) {
       if (name==='cup') device=cup??=grip(body,bones,scale,'cup');
       else if (rain) device=umbrella??=grip(body,bones,scale,'umbrella');
       else if (snack) device=skewer??=grip(body,bones,scale,'skewer');
@@ -163,6 +169,11 @@ function solver(bank,rig,fitted) {
     }
     for (const [bone,q] of spine) q.copy(bone.quaternion);
     start.copy(body.bones.Body.position);
+    // standScreen already lifts the arm during a short stride fade.
+    // Keep the sampled base for the offsets, but reach from relaxed
+    // shoulders once, at the pace of the hand rather than the feet.
+    const neutral=!fitted && (walking===-1 || fade && from===-1);
+    if (neutral) play(true);
     // Street selfies include a second person. Keep the same wrist
     // angle through the start of the transition to reviewing the shot.
     const dual=contact?.right?.phone;
@@ -192,11 +203,14 @@ function solver(bank,rig,fitted) {
         at(change.name,change.t,{side:opts.side,w:change.w,arg:change.name==='selfie'?{pair:true}:undefined});
       poser.apply({},[before]);
       for (const joint of blend) joint.from.copy(joint.q);
-      play();
+      play(neutral);
     }
-    const holding=phones && name!=='cup' && !rain && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
+    const holding=phones && !load && name!=='cup' && !rain && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
     const gripSide=holding && name==='thumb_up'?1:side;
     const pose=holding?[{...carry,side:gripSide<0?'L':'R'}]:[];
+    // A wave can turn the spine temporarily. Solve the occupied wrist
+    // first, against the same shoulders as in the unaccompanied walk.
+    if (load) pose.push(at(load===3?'tote':'bag',0,{side:'R',w:1}));
     if (gripping && !dual) pose.push(handset(name,opts.side,opts.w,gripping));
     else if (rain) {
       const {x,y,z,width,height}=contact;
@@ -275,7 +289,7 @@ function solver(bank,rig,fitted) {
       contact.stance.push(offsets(stance,posed,rest));
       if (fitted) contact.stance.push(headPose(body));
     }
-    if (phones) {
+    if (device) {
       const target=contact && fitted?{...contact,height:1,width:1}:contact;
       if (target?.ground) target.lift=t>=1.25;
       phones.push(device.pose(gripSide,name,target,w));
@@ -284,20 +298,28 @@ function solver(bank,rig,fitted) {
         phones.push(phone.pose(1,contact.right.name,null,contact.right.w));
       }
     }
+    if (load) {
+      const prop=load===3?(tote??=grip(body,bones,scale,'tote')):(bag??=grip(body,bones,scale,'handbag'));
+      // At the join use both original stride phases. A shoulder strap
+      // travels less than a hand grip. The lag and swing are estimates.
+      const arc=(x)=>Math.sin((x-.09)*Math.PI*2);
+      const swing=(walking===1?arc(p)*(1-fade):0)+(from===1 && fade?arc(before)*fade:0);
+      phones.push(prop.pose(1,'bag',{arc:(load===3?.033:.083)*swing},1));
+    }
     // Return finger ownership to the poser before the next actor.
     if (change) for (const {q,to} of blend) q.copy(to);
     return offsets(joints,posed,rest);
   };
 }
 
-function sample(bank,rig,fitted,row,gait,name,side,t,w,contact,prior,phones) {
+function sample(bank,rig,fitted,row,gait,name,side,t,w,contact,prior,phones,load) {
   if (!rig || !(w || prior || phones)) return;
   if (!motion.has(rig)) motion.set(rig,solver(bank,rig,fitted));
   const solve=motion.get(rig);
   // Use the endpoint directly. A second solve and interpolation can
   // change the last bit of a quantized rotation at the handoff.
-  if (prior && w===0) return solve(row,gait,prior.name,side,prior.t,prior.w,contact?.device?contact:null,null,phones);
-  return solve(row,gait,name,side,t,w,contact,w===1?null:prior,phones);
+  if (prior && w===0) return solve(row,gait,prior.name,side,prior.t,prior.w,contact?.device?contact:null,null,phones,load);
+  return solve(row,gait,name,side,t,w,contact,w===1?null:prior,phones,load);
 }
 
 // Two palms share a target in metres. Project it back through each person's
@@ -512,6 +534,8 @@ function canopyStyle(phase,mix,colour) {
 }
 
 const freeHand=new Set(['talk_hand','wave_small','wave','point','thumb_up'].map(n=>cues[n][0]));
+// A free-hand point or wave carries no device of its own.
+const bagPartner=(name,closed)=>!closed && (name==='cup' || name==='umbrella' || holdsPhone(name));
 const phoneCode=code=>code===cues.phone[0] || code===cues.call[0];
 const beforePhone=name=>name==='phone'?'call':'phone';
 // A drink stays in the left hand. The right may answer a speaker,
@@ -537,12 +561,14 @@ function takeaway(raw,cups,devices) {
     return [i,raw[1],left,0,1,brow,jaw,kind,strength?right:cues[beforePhone(actions[right-1])][0],t,1];
   return raw;
 }
-export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers,umbrellas,cups) {
+export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers,umbrellas,cups,bags) {
   if (!frame.gestures?.length || frame.player.mode!=='walk' || frame.player.inside || frame.secondary) return;
   if (frame.gestures.length>12) throw Error('Too many gestures');
   const chunks=[];
   let sheets,replies;
-  let cursor=0,previous=-1;
+  let cursor=0,previous=-1,carried=0;
+  const loads=bags && frame.bags;
+  if (loads && (!Array.isArray(loads) || loads.length>frame.gestures.length)) throw Error('Invalid bag count');
   for (const raw of frame.gestures) {
     const values=raw[1]===cues.cup[0]?takeaway(raw,cups,devices):raw;
     const [index,code,side,t,w,brow,voice]=values;
@@ -560,7 +586,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     const joined=values.length===11 && action==='reach';
     const local=action==='touch',rain=action==='umbrella',coffee=action==='cup';
     const switchPhone=values[7]===-1 && phoneCode(code);
-    const prior=!local && values.length===10 && {
+    let prior=!local && values.length===10 && {
       name:switchPhone?beforePhone(action):action==='text'?'selfie':'wave',t:values[8],w:values[9]};
     const held=values.length===9 && values[7]===-1 &&
       (!code || bow?values[8]===side:action==='thumb_up' && side===-1 && values[8]===1);
@@ -659,31 +685,52 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
           actions[other[1]-1] !== (action==='give'?'take':'give')) throw Error('Unpaired handoff');
       if (!devices || !(contact=exchangeTarget(frame,rigs,values,width,action==='give'))) continue;
     } else if (paired) contact=palms(frame,rigs,values,width,other,readFit);
-    const name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
-    if (!devices && (held || holdsPhone(name))) continue;
-    const phones=(rain ? !closed : coffee || snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
+    // A phone owner may blend between the idle, walk and four
+    // standScreen rows. No seat, hail, jog or two-person handoff.
+    const reading=phoneCode(code) && !paired && (row>=20 && row<24 || gait[4]>0 && gait[2]===-1) &&
+      row<24 && (!gait[4] || gait[2]===-1 || gait[2]===0 || gait[2]===1);
+    let name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
+    let load=0;
+    if (loads?.[carried]?.[0]===index) {
+      const pair=loads[carried++];
+      if (!Array.isArray(pair) || pair.length!==2 || !Number.isInteger(pair[1]) || pair[1]<1 || pair[1]>4 ||
+          raw[1]===cues.cup[0] && raw[8] || !reading && (row>=20 || gait[4] && gait[2]!==0 && gait[2]!==1) ||
+          (code ? side!==-1 || !(rain && !values[13] || coffee && !values[8] ||
+            phoneCode(code) && !paired || values.length===7 && freeHand.has(code)) : values.length!==7)) throw Error('Invalid bag grip');
+      load=pair[1];
+      if (closed) contact.folded=true;
+      // Missing optional art on the left must not drop the bag on the
+      // right, nor the other people in this block. Lose the blend too.
+      if (rain && !umbrellas || phoneCode(code) && !devices) {
+        name=undefined;contact=undefined;prior=undefined;
+      }
+    }
+    if (reading && !devices?.screen || !devices && (held || holdsPhone(name))) continue;
+    const phones=load || (rain ? !closed : coffee || snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
     // A finder can jog after the owner, and a fall can interrupt a
     // run. Never apply a greeting or paired reach to a running stride.
     const canRun=rain || bumped || prone || held && !code && stance;
-    const arms=(!rain || umbrellas) && (row<20 || canRun && row>=32 && row<48) &&
-      (!gait[4] || gait[2]===0 || gait[2]===1 || canRun && gait[2]===2) && (w || prior || held || ground);
+    const arms=(!rain || umbrellas || load) && (reading || (row<20 || canRun && row>=32 && row<48) &&
+      (!gait[4] || gait[2]===0 || gait[2]===1 || canRun && gait[2]===2)) && (w || prior || held || ground || load);
     function emit(parts,tips) {
       const giver=tips && frame.actors[values[7]];
       const base=tips?leafletTarget(actor,width,side,w,giver,tips[0]):contact;
       const rig=arms && rigs.get(arch);
       const target=joined && base.family?crowdGrip(base,rig,frame.faces[cursor][2]):base;
-      const crowd=arms && sample(bank,rig,false,row,gait,name,side,t,w,target,prior,phones);
+      const crowd=arms && sample(bank,rig,false,row,gait,name,side,t,w,target,prior,phones,load);
       const close=tips?.[1]?leafletTarget(actor,width,side,w,giver,tips[1]):base;
-      const fit=crowd && fitting && sample(bank,readFit?.(fitting[1],fitting[2]),true,row,gait,name,side,t,w,close,prior,phones);
+      const fit=crowd && fitting && sample(bank,readFit?.(fitting[1],fitting[2]),true,row,gait,name,side,t,w,close,prior,phones,load);
       if (!crowd && !brow && !voice) return;
       const h=Buffer.alloc(24);
       h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
       h.writeUInt32LE(fit?fitting[2]:0,8);
-      const propFlag=closed ? 64 : phones?.length ?
+      const bagOnly=load && !bagPartner(name,closed);
+      const propFlag=bagOnly ? 0 : closed ? 64 : phones?.length ?
         (coffee?(contact.ice?256:128)+(contact.right?.phone?2:0):rain?32:snack?16:paper?8:2) : 0;
-      if (closed && crowd) umbrellas.used=true;
-      h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
+      if (closed && crowd && !load) umbrellas.used=true;
+      if (crowd && reading) devices.read=true;
+      h.writeUInt32LE(crowd?1+512*load+propFlag+(contact?.stance?4:0)+(reading?4096:0):0,12);
       h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
       parts.push(h);
       if (crowd) parts.push(crowd);
@@ -691,8 +738,9 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
       if (crowd && contact?.stance) { parts.push(...contact.stance);stance.used=true; }
       if (phones?.length) {
         parts.push(...phones);
-        if (rain) parts.push(canopyStyle(t,contact.mix,values[14]));
-        (coffee?cups:rain?umbrellas:snack?skewers:paper?flyers:devices).used=true;
+        if (rain && name && !closed) parts.push(canopyStyle(t,contact.mix,values[14]));
+        if (load) bags.used=true;
+        if (!bagOnly) (coffee?cups:rain?umbrellas:snack?skewers:paper?flyers:devices).used=true;
         if (coffee && contact.right?.phone) devices.used=true;
       }
     }
@@ -707,6 +755,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
       });
     } else emit(chunks);
   }
+  if (loads && carried!==loads.length) throw Error('Unmatched bag');
   if (replies) for (const reply of replies) reply();
   const data=replies?chunks.flat():chunks;
   if (data.length) return Buffer.concat(data);

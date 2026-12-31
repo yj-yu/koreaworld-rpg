@@ -232,7 +232,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     else if (st.mode === 'drive') { sv.n.fun = cl(sv.n.fun + 0.05); if (!sv.ml.drive) addMl('drive'); }
     if (typeof st.seat === 'function') sv.n.ene = cl(sv.n.ene + 0.3);
     if (here) { sv.n.ene = cl(sv.n.ene + 0.05); if ((sv.dec || 0) >= 40) addMl('cozy'); }
-    if (weather?.mode === 'rain' && st.mode === 'walk' && !here && !G.interact?.open) addMl('rain');
+    if (weather?.mode === 'rain' && st.mode === 'walk' && !here && !G.interact?.open && !st.rainHands && !G.npc?.underSharedUmbrella) addMl('rain');
     // 18차 비평: 빨리 감기(배속 + 일정 따라가기)에서는 욕구가 60배로 줄어 3분마다 배고픔, 졸림 알림이 쌓였다. 그동안은 알리지 않는다 (일정이 먹고 쉰다)
     // 23차 비평: 1분 만에 욕구 알림 3~5장이 몰려왔다. 가장 급한 욕구 하나만, 욕구,기분 알림은 90초에 한 장. 나머지는 기분 알약의 '+N'으로 남긴다
     const now = performance.now(), low = J.needs.filter(([k]) => sv.n[k] < 20).sort((a, b) => sv.n[a[0]] - sv.n[b[0]]);

@@ -36,6 +36,10 @@ struct FHandsets
         Clear();
         bCanopy=Kind==KoopSocial::PropKind::Umbrella;
         const FString File=FPaths::Combine(Folder,bCanopy ? TEXT("Umbrella.khp") :
+            Kind==KoopSocial::PropKind::Briefcase ? TEXT("Case.khp") :
+            Kind==KoopSocial::PropKind::Handbag ? TEXT("Handbag.khp") :
+            Kind==KoopSocial::PropKind::Tote ? TEXT("Tote.khp") :
+            Kind==KoopSocial::PropKind::Plum ? TEXT("Plum.khp") :
             Kind==KoopSocial::PropKind::Iced ? TEXT("Iced.khp") :
             Kind==KoopSocial::PropKind::Cup ? TEXT("Cup.khp") :
             Kind==KoopSocial::PropKind::Skewer ? TEXT("Skewer.khp") :
@@ -106,7 +110,8 @@ struct FHandsets
         }
         if (bNew) Mesh->RegisterComponent();
         const FQuat Q=FQuat(P.X,P.Y,P.Z,P.W).GetNormalized();
-        const FVector Scale(Style.Span,Style.Span,1);
+        const float Span=bCanopy ? Style.Span : 1.f;
+        const FVector Scale(Span,Span,1);
         Mesh->SetWorldTransform(FTransform(Q,FVector(P.Centre.X,P.Centre.Y,P.Centre.Z),Scale)*Root);
         ++Used;
     }

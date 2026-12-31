@@ -173,6 +173,26 @@ for (const g of ['phone', 'sleeve', 'breathe', 'watch', 'scratch', 'stretch', 'l
 // 4. an umbrella folds and opens, and someone knocked down lets go of everything
 { const c = umbrella(.2, { coverPhase: .9 }), r = live(c, .5), u = r.acts.needs().find(x => x.name === 'umbrella'); assert.ok(u.fold > .4 && u.fold < 1 && r.acts.playing('umbrella_fold')); c.coverPhase = -.1; r.run(1); assert.ok(r.acts.playing('umbrella') && !r.acts.needs()[0].fold); c.kdT = 4; assert.equal(r.run(1), ''); assert.ok(r.acts.playing('knocked_down')); }
 
+// Let the arm settle, but remove the thing the instant it leaves the
+// hand. The next frame may put it on the ground or give it back.
+{
+  const c = umbrella(.2), a = createActor(), h = createHabits(a);
+  const tick = () => { h.step(c, .05); a.step(.05); return a.needs().map(n => n.name); };
+  for (let i = 0; i < 8; i++) assert.deepEqual(tick(), ['umbrella']);
+  const pole = c.soloCanopy;
+  c.soloCanopy = null;
+  assert.deepEqual(tick(), [], 'the released canopy no longer belongs to the hand');
+  assert.ok(a.active().some(x => x.ending && x.name === 'umbrella'), 'the arm can finish lowering');
+  c.soloCanopy = pole;
+  assert.deepEqual(tick(), ['umbrella'], 'a second shower does not draw two canopies');
+  c.soloCanopy = null;
+  c.strl = true;
+  for (let i = 0; i < 8; i++) assert.deepEqual(tick(), ['stroller']);
+  Object.assign(c, seat);
+  assert.deepEqual(tick(), []);
+  assert.equal(h.parked.filter(([n]) => n === 'stroller').length, 1);
+}
+
 // 5. seated: things stand beside the seat, and a skirt keeps its knees together
 { const r = live(citizen({ ...seat, strl: true, sbg: 1, carry: office, xl: 1 }), 1, { skirt: true }); assert.deepEqual(r.h.parked.map(x => x[0]), ['stroller', 'handbag', 'grocery-bag']); assert.ok(!r.acts.playing('cross_leg')); assert.ok(live(citizen({ ...seat, xl: 1 })).acts.playing('cross_leg')); }
 for (let seed = 1; seed < 400; seed++) assert.notEqual(pickClip(0, citizen(seat), { seed: seed * 7919, slot: seed, skirt: true }), 'sitChin'); assert.equal(pickClip(0, citizen({ ...seat, sph: true }), { seed: 5, skirt: 'short' }), 'sit');
@@ -278,7 +298,11 @@ for (const x of [.33, -.33]) { const c = citizen({}); c.passGrip = { ...at(c, x,
   const later = [], levels = { rigs: [rig], walks: { used: 0, has: () => false } }, far = createFarThings({ THREE: lent, bank, props, held: { later: (g, m) => later.push([g, [...m]]) }, levels }), body = { info: { rig: 0, scale: 1 }, size: 1, seen: true, distance: 60, position: spot, yaw: .4, phase: .3 };
   const c = umbrella(.2, { carry: office, gaitMode: 1 });
   c.soloCanopy.y = c.y + 1.68 + .39;
-  const r = live(c), show = () => { later.length = 0; far.begin(.1); return far.show(body, 'plain', r.acts.active(), r.acts.needs(), r.h.parked); }; let clip; for (let i = 0; i < 6; i++) clip = show();
+  const r = live(c), show = () => { later.length = 0; far.begin(.1); return far.show(body, 'plain', r.acts.active(), r.acts.needs(), r.h.parked); }; let clip = show();
+  assert.ok(!far.drew && later.length === 1, 'first bake only has room for the umbrella');
+  assert.deepEqual(far.missing, ['handbag']);
+  for (let i = 1; i < 6; i++) clip = show();
+  assert.deepEqual(far.missing, []);
   assert.equal(clip, 'plain+umbrella.L'); assert.ok(far.drew && later.length === 2, 'umbrella and bag are drawn'); for (const [g, m] of later) { assert.ok(g.index.count / 3 < 700); assert.ok(Math.hypot(m[12] - spot.x, m[14] - spot.z) < .7 && m[13] - spot.y > .4 && m[13] - spot.y < 1.5, `in a hand: ${m.slice(12)}`); }
   assert.equal(far.show(body, 'stand', [{ name: 'knocked_down', side: 'R' }], [], []), 'stand+knocked_down.R', 'lies on the ground from afar too');
   body.distance = 200; show(); assert.equal(later.length, 1, 'only the umbrella from 200 m');
@@ -434,12 +458,19 @@ for (const bag of [0, 1]) {
   const { createNearAvatars } = await import('../public/people/street.js');
   hooks.deregister();
   const body = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 55, seen: true };
-  let active, held;
+  let active, held, inRange = true;
+  const far = { drew: true, show(b, clip, on, needs) { active = on; held = needs.map(n => n.name); return clip; } };
   (await import(stageURL)).set({
     THREE, bank, levels: { seats: [0], add: () => body, fade() {}, remove() {} },
     room() {}, dogs: { begin() {}, end() {} },
-    far: { drew: true, show(b, clip, on, needs) { active = on; held = needs.map(n => n.name); return clip; } },
-    finish() { if (body.visible) body.onFar(); },
+    far,
+    held: { owner: () => ({ show(needs) { held = needs.map(n=>n.name); }, dispose() {} }) },
+    finish() {
+      if (body.visible && inRange) {
+        if (body.row < 0) body.onFar();
+        else body.onPose(bodies[0].bones);
+      }
+    },
   });
   const street = createNearAvatars({ THREE, scene: new THREE.Scene() });
   await street.ready;
@@ -452,8 +483,53 @@ for (const bag of [0, 1]) {
     assert.equal(c._held, DRAWN.umbrella);
     assert.ok(Math.abs(body.position.x - c.x) < .08);
   }
+  // Dropping a prop outside both the picture and the shadow range can
+  // change the grip on a frame when no pose callback runs. On the way
+  // back in, even a skipped animation tick must use the updated hands.
+  const canopy = c.soloCanopy;
+  body.seen = false;
+  inRange = false;
+  c.soloCanopy = null;
+  for (let i = 0; i < 4 && (c._held & DRAWN.umbrella); i++) frame();
+  assert.equal(c._held & DRAWN.umbrella, 0);
+  inRange = true;
+  frame();
+  assert.ok(!held.includes('umbrella'), 'do not replay a grip released out of view');
+  assert.ok(held.includes('handbag'));
+  body.seen = true;
+  c.soloCanopy = canopy;
+  frame();
+  frame();
+  assert.ok(held.includes('umbrella'));
+  // A retained body can meet the same citizen again on a short tick.
+  for (let i = 0; i < 2; i++) {
+    street.step(.05, []);
+    street.finish();
+    assert.equal(c._av, 0);
+    c.soloCanopy = null;
+    frame();
+    assert.ok(!held.includes('umbrella'), 'a retained body does not bring back an old canopy');
+    c.soloCanopy = canopy;
+    frame();
+    frame();
+    assert.ok(held.includes('umbrella'));
+  }
+  far.drew = false; far.missing = ['handbag']; frame();
+  assert.equal(c._held, DRAWN.umbrella, 'do not draw the same canopy twice');
+  far.missing = ['umbrella']; frame();
+  assert.equal(c._held, 0, 'use the fallback for the missing canopy');
+  far.drew = true;
+  // The first frame with a full skeleton must already own the prop.
+  Object.assign(body, { row: 0, info: { bones: bodies[0].list }, bodyY: bodies[0].bodyY });
+  frame();
+  assert.ok(held.includes('umbrella'));
+  assert.equal(c._held, DRAWN.umbrella);
+  body.row = -1;
   c.carry = c.soloCanopy = null;
   body.distance = 8;
+  frame();
+  assert.ok(!held.includes('umbrella'), 'no canopy on a lowering arm in the far batch');
+  assert.equal(c._held & DRAWN.umbrella, 0);
   for (let i = 0; i < 20; i++) frame();
   assert.deepEqual(held, []);
   c._bt = 'hello';

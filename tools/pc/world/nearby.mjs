@@ -7,7 +7,9 @@ import { cues } from './conversations.mjs';
 
 // Serialized by Playwright. Resolve seasonal choices in the existing
 // page, where the live weather uniforms have already been updated.
-export async function enableCloseups(stance=false) {
+export async function enableCloseups(features=false) {
+  const stance=features===true || features?.stance;
+  const bags=!!features?.bags,screen=!!features?.screen;
   const body=window.__game?.residentBody;
   if (!body) return false;
   const style=await import(new URL('npc/walk-style.js',document.baseURI).href);
@@ -45,11 +47,15 @@ export async function enableCloseups(stance=false) {
     return {token:record.token};
   }
   body.street={
+    bags,screen,
     begin() { pending.clear();seen.clear(); },
-    consider(a,k,eye,out,ground=a.y) {
-      // Held props and gestures belong to their original rigs.
-      if (!a.avatar || a.sit || a.carry || a.ab || a.st && !(a.wt>0) ||
-          a.kdT>0 && !stance || a.wv>0 || a.gaitMode<0 || a.fadeMode<0 || !a.lk) return;
+    consider(a,k,eye,out,ground=a.y,selected=false) {
+      // Only consider a reader after assigning the handset. The idle
+      // outfit otherwise stands still while the street rig reads.
+      const reading=screen && selected && (a.gaitMode===-1 || a.fadeWeight>0 && a.fadeMode===-1);
+      // Canes and clients without grip tables keep the crowd model.
+      if (!a.avatar || a.sit || a.carry && !(selected && bags && a.carry.w) || a.ab || a.st && !(a.wt>0) ||
+          a.kdT>0 && !stance || a.wv>0 || a.gaitMode<(reading?-1:0) || a.fadeMode<(reading?-1:0) || !a.lk) return;
       // The guest rig gives its live floor as _gy. A street elevation
       // can be several floors above the platform or carriage.
       const distance=Math.hypot(a.x-eye.x,ground+1.5-eye.y,a.z-eye.z);

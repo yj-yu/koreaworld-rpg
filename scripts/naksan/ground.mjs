@@ -53,7 +53,13 @@ function square(x, z) {
   const P = SQUARE.line, y0 = SQUARE.y, was = base(x, z); let odd = false, e = Infinity;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [c, d] = P[j]; if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) odd = !odd; const u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v), 0, 1); e = Math.min(e, Math.hypot(x - a - u * t, z - b - v * t)); }
   if (odd) return y0;
-  const y = was > y0 ? y0 + (was - y0) * step(0, 8, e) : e < 1 ? y0 + (was - y0) * e : was;
+  // Leave an 80 cm lip outside the paving so the uphill triangles
+  // cannot stick through it. Limit the cut to a 1:1 bank. Below the
+  // north corner, ease the soil out under the granite over the width
+  // of one flight. Keep the street wall steep south of the stairs.
+  const west = SQUARE.ways[0], run = 1 + west.half * step(west.from[1], west.to[1] - west.half, z);
+  const y = was > y0 ? y0 + Math.min(Math.max(0, e - .8), (was - y0) * step(0, 8, e))
+    : y0 + (was - y0) * Math.min(1, e / run);
   for (const w of SQUARE.ways) {
     const [a, b] = w.from, u = w.to[0] - a, v = w.to[1] - b, L = Math.hypot(u, v);
     const t = ((x - a) * u + (z - b) * v) / L, q = Math.abs((x - a) * v - (z - b) * u) / L;

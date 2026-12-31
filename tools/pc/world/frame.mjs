@@ -58,7 +58,7 @@ export function worldFrame(g = globalThis.__game) {
   body?.street?.begin();
   const street=st.mode==='walk' && !inside ? body?.street : null,candidates=[];
   const viewer=st.mode==='walk' && !inside && !secondary ? pos : null;
-  const social=globalThis.__koopConversations?.(viewer,person?.uuid,g.worldFrames,g.npc?.scenes,g.weather?.mode,g.npc?.simTime);
+  const social=globalThis.__koopConversations?.(viewer,person?.uuid,g.worldFrames,g.npc?.scenes,g.weather?.mode,g.npc?.simTime,street?.screen);
   const people=isolated?[]:[g.npc?.active,g.npc?.crowd];
   const guests=secondary && globalThis.__koopScenes.guests;
   if (guests) people.push(guests);
@@ -104,7 +104,10 @@ export function worldFrame(g = globalThis.__game) {
     }
   }
   if (atDoors) globalThis.__koopScenes.passDoors?.(atDoors);
-  const gestures=social?.finish(seen,point);
+  // Delay fitting a bag or standing phone until the gesture budget is known.
+  // The callback receives the original actor, with no second lookup.
+  const fitGrip=street?.bags || street?.screen ? (a,i)=>street.consider(a,i,camera.position,candidates,actors[i][4],true) : undefined;
+  const gestures=social?.finish(seen,point,fitGrip);
   const sun = g.env?.sun, moon = sun?.moon, weather = g.weather;
   // A night preset keeps the astronomical sun under the moon record.
   // The clock can advance even when the sky direction is below its redraw threshold.
@@ -215,7 +218,7 @@ export function worldFrame(g = globalThis.__game) {
       weather: symbol(weather?.mode), wet: optional(weather?.wet), snow: optional(weather?.lying ?? weather?.snowCover),
       cloud: optional(weather?.cloudO) },
     ...(motion && {flight:motion}),...(pose && {pose}),
-    actors,gait,faces,...(gestures && {gestures}),...(street && {candidates}),...(atmosphere && {atmosphere}),
+    actors,gait,faces,...(gestures && {gestures}),...(social?.bags && {bags:social.bags}),...(street && {candidates}),...(atmosphere && {atmosphere}),
     ...(secondary && {secondary}),
     ...(viewerFlags && {viewerFlags}),
     ...(!inside && !secondary && globalThis.__koopYards && {yards:globalThis.__koopYards(g,point)}),

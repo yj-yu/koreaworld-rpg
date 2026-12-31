@@ -1,4 +1,4 @@
-import { canStop, sameLevel } from './citizen-ties.js';
+import { canStop, canWalk, sameLevel } from './citizen-ties.js';
 
 // 보행의 거리, 시간은 게임 추정값이다. 한 프레임의 시작 위치를 모두 저장한 뒤
 // 같은 표본으로 서로의 최단 접근을 계산한다. 먼저 움직인 시민에게 유리하지 않게 한다.
@@ -415,8 +415,9 @@ export function rainGreetingBit(memory, rainy, clear, a, toX, toZ) {
   return 2;
 }
 
-function canPair(a,p,now) {
-  if (!a?._walk || !a.npc?.uuid || !(a.npc.age >= 19) || !sameLevel(a,p) || !canStop(a)) return false;
+function canPair(a,p,now, crossing = false) {
+  if (!a?._walk || !a.npc?.uuid || !(a.npc.age >= 19) || !sameLevel(a,p)) return false;
+  if (!(crossing ? canWalk(a) : canStop(a))) return false;
   return !(a.sit || a.st || a._escort || a.cmp || a._cp || a._rd || a.hl || a.wv > 0 ||
     a.grT > 0 || a.talkT > 0 || a.specT > 0 || a.bkT > now - 7 || a.activity === 'dog_walk');
 }
@@ -483,7 +484,8 @@ export function rainWalk(paved, remembers = () => false, dry = false) {
   let asked = false, waited = false;
   let familiar = false, waitUntil = 0, ease = 0;
   let actor, metres = 0, cover = 0, lastStep = 0, nextInvite = 0;
-  const canopy = {};
+  // The shared canopy has an inscribed radius of 83 cm (npc-places).
+  const canopy = { radius: .83 };
   // Count only consecutive visible walking frames. A passing glimpse must
   // not spend a one-time invitation, even when the player later reloads.
   let invited = null, reader = null, readTime = 0, lastRead = -1;
@@ -520,6 +522,17 @@ export function rainWalk(paved, remembers = () => false, dry = false) {
       a.gl = '';
       a.gw = a.gm = a.courtesyUntil = a.rainUntil = 0;
     }
+  }
+  function updateRain(raining, ownUmbrella) {
+    if (raining && !ownUmbrella) return true;
+    if (actor) reset();
+    return false;
+  }
+  // An invitation alone gives no shelter. Use the shared walking position
+  // even if the camera turns away or the next frame has yet to be drawn.
+  function covers(p) {
+    return !!p && actor?.sharedCanopy === canopy && cover === 1 && !actor.ab && sameLevel(actor,p) &&
+      (p.x - canopy.x) ** 2 + (p.z - canopy.z) ** 2 <= canopy.radius ** 2;
   }
   // The hand and canopy use the same world-space anchor. Keep the shaft
   // vertical, with room over both heads as the walkers come together.
@@ -594,12 +607,21 @@ export function rainWalk(paved, remembers = () => false, dry = false) {
   function step(a, p, dx, dz, now, dt) {
     if (actor !== a) reset();
     if (dry && !cover && !(a?.strollUntil > now)) return reset();
-    if (!canPair(a,p,now)) return reset();
+    const crossing = !dry && cover === 1 && a === actor && a._crossWalk;
+    if (!canPair(a,p,now,crossing)) return reset();
     const x = p.x - a.x, z = p.z - a.z;
     const ax = a.x - a._walk.x, az = a.z - a._walk.z;
     const stride = sqrt(ax * ax + az * az), move = sqrt(dx * dx + dz * dz);
     const gap2 = x * x + z * z;
-    if (gap2 > 2.4 ** 2 || !paved(a.x,a.z) || !paved(p.x,p.z) || move > 2.3 * dt || stride > 2.3 * dt) return reset();
+    if (gap2 > 2.4 ** 2 || move > 2.3 * dt || stride > 2.3 * dt) return reset();
+    // Keep an already shared canopy at the red light and on the stripes.
+    // No invitation, pace change or walk credit until both are back on
+    // the pavement. The signal and traffic still decide when to step off.
+    if (crossing) {
+      if (gap2 > 1.28 ** 2 || (stride >= .45 * dt && move >= .45 * dt && ax * dx + az * dz < .82 * move * stride)) reset();
+      return;
+    }
+    if (!paved(a.x,a.z) || !paved(p.x,p.z)) return reset();
     // No distance for pausing, bumping into someone, following behind, or
     // walking the other way. Allow a brief hesitation at a path vertex.
     if (stride < .45 * dt || move < .45 * dt) {
@@ -661,7 +683,7 @@ export function rainWalk(paved, remembers = () => false, dry = false) {
     }
     return (cover || asked && lastStep < waitUntil) && people.includes(actor) ? actor : nearest;
   }
-  return { step, pace, match, place, reset, changeBody, partner, readOffer, get shoulder() { return shoulder; }, get pending() { return invited || actor; }, get waited() { return waited; }, get actor() { return actor; }, get cover() { return cover; } };
+  return { step, pace, match, place, updateRain, covers, reset, changeBody, partner, readOffer, get shoulder() { return shoulder; }, get pending() { return invited || actor; }, get waited() { return waited; }, get actor() { return actor; }, get cover() { return cover; } };
 }
 
 // A* 꼭짓점은 긴 직선 양끝에만 있을 수 있다. 진입 직전의 보도에서 대기하고,

@@ -28,6 +28,14 @@ async function serve(deny) {
 
 // Everything below runs in the page.
 const inPage = {
+  async watchMissing() {
+    const S = await import(new URL('people/switch.js', location.href).href);
+    // A slow first frame can outlast the whole retry delay. Sample after
+    // all the other onGiveUp listeners (including the crowd) have run.
+    S.onGiveUp(() => queueMicrotask(() => {
+      window.PUT_AWAY ??= { wanted: S.wanted(), reason: S.reason(), near: !!__game.npc?.nearAv, group: !!__game.scene.getObjectByName('people') };
+    }));
+  },
   async state() {
     const G = __game, S = await import(new URL('people/switch.js', location.href).href), near = G.npc?.nearAv, levels = near?.levels, body = G.scene.getObjectByName('seoul-quaternius-avatar');
     let cloth = 0; G.scene.getObjectByName('player')?.traverse(o => { if (/^cloth-/.test(o.name)) cloth++; });
@@ -74,6 +82,7 @@ async function run(name) {
     if (name === 'missing') await page.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 12e4 || ms === 3e5 ? 3e4 : ms, ...a); });
     await page.goto(`${S.url}?lat=37.4999&lon=127.0265&lang=en&touch=0&lowspec=1${name === 'off' ? OFF : '&people=1'}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__game && document.getElementById('start').style.display === 'block', null, { timeout: 90000 });
+    if (name === 'missing') await page.evaluate(inPage.watchMissing);
     await page.evaluate(() => __game.renderer.setPixelRatio(.5)); await page.click('#start');
     await page.waitForFunction(() => __game.worldFrames >= 2 && __game.npc && __game.avatar?.ready, null, { timeout: 90000 }); say('game runs');
 
@@ -87,7 +96,10 @@ async function run(name) {
       const extra = S.asked.filter(u => /^\/(people-packs\/|people\/(stage|street|levels|walkers|player)\.js)/.test(u)); if (extra.length) problems.push('files for drawing people were requested: ' + extra.slice(0, 5));
       await page.evaluate(() => { __game.renderer.render = window.DRAW; });
     } else if (name === 'missing') {
-      const t = await until('put away', s => s.reason, 60000, true); if (!t.wanted || t.group || t.near) problems.push('not all are away, or for good ' + JSON.stringify(t));
+      const first = await page.waitForFunction(() => window.PUT_AWAY, null, { timeout: 60000, polling: 200 });
+      const t = await first.jsonValue(), now = await page.evaluate(inPage.state);
+      if (!t.reason || !t.wanted || t.group || t.near || !now.wanted || now.reason && (now.group || now.near))
+        problems.push('not all are away, or for good ' + JSON.stringify({ t, now }));
       if (PACKS) { gone = false; await until('they come once the files are there', s => s.player && s.near && s.fresh && s.group && !s.reason, 200000, true); }
     } else {
       await until('the player has the new body', s => s.player && s.fresh, 90000);

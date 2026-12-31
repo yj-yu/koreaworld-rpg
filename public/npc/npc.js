@@ -321,7 +321,7 @@ export function createNpcManager(
     NP.walk = (!st || st.mode === 'walk') && !st?.bike && !st?.inCar && !globalThis.__game?.traffic?.riding;
     NP.swim = !!st?.swimP; NP.fly = st?.mode === 'fly'; NP.down = doing === 'thrown' || doing === 'sprawl'; NP.cam = (st?.camYaw || 0) + Math.PI;
     const top = globalThis.__game?.cj?.onCar?.who; NP.up = top?.flat && still ? top.h : y > -1e8 ? p.y - y : 0; NP.rideId = car ? car.id : ''; NP.ride = car && !(car.agl > 3) ? showOf(car.id, FleetSpecs[car.id]?.kind) : 0;
-    NP.clatter = globalThis.__game?.knock?.noise < .3; NP.rain = rain; NP.night = todOf() === 'night' || sunPhase(effH(), oLat - p.z / kz, oLon + p.x / kx) === 'night'; NP.open = open; NP.busy = open || bub.style.display === 'block';
+    NP.clatter = globalThis.__game?.knock?.noise < .3; NP.rain = rain; NP.covered = !!st?.rainHands || umbrella.covers(p); NP.night = todOf() === 'night' || sunPhase(effH(), oLat - p.z / kz, oLon + p.x / kx) === 'night'; NP.open = open; NP.busy = open || bub.style.display === 'block';
     notice.frame(simT, dt, NP);
   }
   const track = n => { if (!n?.plan || n.npc_id || isKid(n) || trk?.n === n || crowd.some(a => a.npc?.uuid === n.uuid)) return; const o = trk && activeActor(trk.n.uuid); if (o) o._g = 0; trk = { n }; trkT = 9; };
@@ -3064,7 +3064,7 @@ export function createNpcManager(
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
     const clearWalk = !isR && wMode === NK[25] && weather?.mode !== 'snow';
     const pair = isR ? umbrella : stroll;
-    if (!isR && umbrella.actor) umbrella.reset();
+    const shareRain = umbrella.updateRain(isR, st?.rainHands);
     if (!clearWalk && stroll.actor) stroll.reset();
     const dxP = px - pvX, dzP = pz - pvZ, moved = hy(dxP,dzP);
     const canPass = walking && !open && !ride && !st?.seat && !st?.bike && !st?.inCar && st?.onGround !== false &&
@@ -3278,7 +3278,7 @@ export function createNpcManager(
         const wave = promiseWelcome(history?.promise,curGu,now,a.activity);
         if (pending && (open || nc || hl)) a.gw = simT + 3;
         const silent = history?.promise?.style === 'quiet' && history.promise.place === curGu;
-        const rainBit = !silent && walkGreeting(saved[u],now,isR,clearWalk,a,toX,toZ);
+        const rainBit = !silent && walkGreeting(saved[u],now,shareRain,clearWalk,a,toX,toZ);
         if (isWalkOffer(rainBit) && !(a.rainHeard & rainBit) && (open || nc || hl)) a.gw = simT + 3;
         const rm = rep[curGu], rk = !silent && rm && Date.now() - rm.t < 2.6e8 && !(af > .1 || cm?.length) && a.hs0 % 10 < 2 && ui.rc?.g?.[rm.k];
         const witness = canWaveBack(history,curGu,now), route = a.outingRoute;
@@ -3331,7 +3331,7 @@ export function createNpcManager(
           a.rainBit = rainBit;
           a.gl = rainBit === SHARED_STREET ? '이 길 기억나요? 옆자리 비워 뒀어요.' :
             rainBit === OTHER_STREET ? '여기서도 만나네요. 같이 걸을까요? 제가 맞출게요.' :
-            rainBit === 4 ? '여기서 우산 같이 썼죠? 오늘도 나란히 걸어요.' : isR ? '오늘도 우산 같이 쓸까요?' : '같이 우산 쓰고 걷던 날 기억나요?';
+            rainBit === 4 ? '여기서 우산 같이 썼죠? 오늘도 나란히 걸어요.' : shareRain ? '오늘도 우산 같이 쓸까요?' : '같이 우산 쓰고 걷던 날 기억나요?';
         } else if (backAt) {
           if (!(saved[u].walkHello >= backAt[1])) {
             a.gw = simT + .25;
@@ -3858,7 +3858,7 @@ export function createNpcManager(
       if (a._av) a.eyeYaw = ht - a.hdY;
     }
 
-    if ((isR || clearWalk && stroll.pending) && canPass && pl && !ux?.life?.sleeping && bestD < 2.6 && (!isR || bestA.npc?.uuid !== ux?.life?.n.uuid)) {
+    if ((shareRain || clearWalk && stroll.pending) && canPass && pl && !ux?.life?.sleeping && bestD < 2.6 && (!isR || bestA.npc?.uuid !== ux?.life?.n.uuid)) {
       const companion = pair.partner(bestA,all,simT);
       const action = pair.step(companion,playerPos,dxP,dzP,simT,dt);
       if (isR) umbrella.place(playerPos);
@@ -3915,11 +3915,14 @@ export function createNpcManager(
         companion.rainUntil = companion.courtesyUntil = companion.gm = simT + 2.5;
       }
     } else if (pair.actor) pair.reset();
-    pl?.props(all, isR);
+    // Grips are input to the pose. Only afterwards do we know which
+    // of the simple props still need to be drawn this frame.
+    const drawProps = pl?.prepareProps(all, isR);
     // Defer the bubble before recording a greeting as seen on landscape phones.
     if (bubA && D.body.classList.contains?.('mb-land') && D.querySelector('#god-vg, #god-wish:not(.min), #hud.xp')) bubA = null;
     drawNear(dt, all, playerPos, bubA);
     finishDraw();
+    drawProps?.();
     ambFrame(dt, px, pz, h, wKey, low);
     if (!flyH) {
       // The people bring their own shade. Vehicles need this one, and the lamps at night.
@@ -4282,6 +4285,7 @@ export function createNpcManager(
       if (!saved) onToast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');
       return saved;
     },
+    get underSharedUmbrella() { return umbrella.covers(st?.pos); },
     canMeet: a => ux?.canMeet?.(a),
     canContact: id => ux?.canContact(id), atWalkingStop,
     meetingSpot: (u,end) => ux?.meetingSpot?.(u,end),

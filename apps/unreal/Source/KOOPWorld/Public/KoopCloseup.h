@@ -33,11 +33,15 @@ struct Closeup
     bool Set(U32 Row,const Gait& G,const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr,
              const Rig* Model=nullptr)
     {
-        const auto Fits=[](U32 R){ return R<20 || (R>=32 && R<48); };
+        // A phone pose adds arms to the outfit's idle cycle. Without
+        // matching offsets stay on the ordinary four crowd poses.
+        const bool Reading=Cue && Cue->Reading() && Cue->Hands;
+        const auto Fits=[&](U32 R){ return R<20 || (Reading && R<24) || (R>=32 && R<48); };
+        const auto Base=[](U32 R){return R>=20 && R<24 ? R-4 : R;};
         if (!Fits(Row) || (G.Weight>0 && !Fits(U32(G.From)))) return false;
-        Current=FittedStep(Row,G.Phase);
+        Current=FittedStep(Base(Row),G.Phase);
         Weight=G.Weight;
-        if (Weight>0) Previous=FittedStep(U32(G.From),G.From-float(U32(G.From)));
+        if (Weight>0) Previous=FittedStep(Base(U32(G.From)),G.From-float(U32(G.From)));
         // Match the blink and glance on either side of a detail change.
         // Map to the fitted portrait's curved upper and lower eyelid arcs.
         Ground={};

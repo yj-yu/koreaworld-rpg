@@ -25,24 +25,34 @@ function icedCup() {
   return {position:p,normal:n,color:c,index:tri};
 }
 
+// The four current hand-carried looks in citizen-avatar.js. Use
+// the source shape unmodified, including the senior's plum handbag.
+export const satchels=[
+  ['Case.khp','briefcase','KBC1'],
+  ['Handbag.khp','handbag','KBH1'],
+  ['Tote.khp','tote','KBT1'],
+  ['Plum.khp','handbag','KBP1','#8d6080']
+];
+
 // One immutable, session-local mesh for all wearers, in UE centimetres.
 export function handsetTable(session,kind='phone') {
+  const bag=satchels.find(([file])=>file===kind);
   const cold=kind==='cup-iced',coffee=cold || kind==='cup';
-  if (!coffee && kind!=='phone' && kind!=='flyer' && kind!=='skewer' && kind!=='umbrella') throw Error('Invalid hand prop');
+  if (!bag && !coffee && kind!=='phone' && kind!=='flyer' && kind!=='skewer' && kind!=='umbrella') throw Error('Invalid hand prop');
   // A white canopy preserves the darker underside. Tint only the cloth
   // on the client, so differently coloured umbrellas share one model.
   const rain=kind==='umbrella';
-  const {position:p,normal:n,color:c,index:tri}=cold?icedCup():shapeOf(kind,rain?'#ffffff':undefined);
+  const {position:p,normal:n,color:c,index:tri}=bag?shapeOf(bag[1],bag[3]):cold?icedCup():shapeOf(kind,rain?'#ffffff':undefined);
   const count=p.length/3,end=16+count*28;
   if (!session || count>2048 || count<3 || n.length!==p.length || p.length!==c.length ||
       !tri.length || tri.length>(rain?8346:8192) || tri.length%3 || end+tri.length*2>16+2048*28+8192*2) throw Error('Invalid handset');
   const bytes=Buffer.alloc(end+tri.length*2);
-  bytes.write(cold?'KIC1':coffee?'KCP1':rain?'KUM1':kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
+  bytes.write(bag?bag[2]:cold?'KIC1':coffee?'KCP1':rain?'KUM1':kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
   bytes.writeUInt32LE(session,4);
   bytes.writeUInt32LE(count,8);
   bytes.writeUInt32LE(tri.length,12);
   // Paper or the food surface on the skewer, matching people/props.js.
-  const roughness=cold?64:coffee?189:rain?140:kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
+  const roughness=bag?(bag[1]==='tote'?210:138):cold?64:coffee?189:rain?140:kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
   for (let j=0,i=16;j<p.length;j+=3,i+=28) {
     const v=[-p[j+2]*100,p[j]*100,p[j+1]*100,-n[j+2],n[j],n[j+1]];
     for (let k=0;k<6;k++) bytes.writeFloatLE(v[k],i+k*4);
@@ -120,6 +130,11 @@ export function grip(body,bones,scale,kind='phone') {
       q.slerp(turn.set(0,Math.cos(half),Math.sin(half),0),2*blend);
     }
     p.multiplyScalar(scale);
+    if (name==='bag' && contact?.arc) {
+      // Roll the hanging load a little after each step. Never borrow a
+      // previous swing from another wearer of the same base rig.
+      q.premultiply(turn.setFromAxisAngle(across.set(1,0,0),contact.arc));
+    }
     if (name==='cup') {
       // Keep the diameter independent of the wearer's scale. Guide
       // the last centimetre between the relaxed grip and the mouth.

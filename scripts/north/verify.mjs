@@ -822,6 +822,7 @@ globalThis.createImageBitmap=async blob=>{
   return { close(){closed++} };
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
+let pendingCorn;
 let pendingFilm;
 let skiSigns=0,hotelSigns=0;
 let sinuijuSigns=0;
@@ -832,6 +833,7 @@ const local = await loadNorth({ toXZ:xy, scene, land, sampleTri,
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
   loadStops:()=>import('../../public/app-ext/north-stops.js'),
   loadHeritage:async name=>{
+    if(name==='north-corn-strings.js')return new Promise(resolve=>{pendingCorn=resolve;});
     if(name==='north-film.js')return new Promise(resolve=>{pendingFilm=resolve;});
     if(name==='north-skaters.js')return import('../../public/app-ext/north-skaters.js');
     if(name==='north-plaza.js')return import('../../public/app-ext/north-plaza.js');
@@ -5647,6 +5649,52 @@ for(const p of heritage) {
     displayHour=saved;
   }
 }
+// Approach the theatre twice, leave once while its street display loads.
+{
+  const hall=sites.ryanggangTheatre,game=globalThis.__game;
+  const name='KP Hyesan theatre paving',company='KP Hyesan fan dance';
+  const [x,z]=world(hall,-19.54,57),pos={x,z};
+  const tread=()=>local.railPlatform(...world(hall,-19.54,51.34));
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name)&&!scene.getObjectByName(company));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const start of [10,15]){
+      displayHour=start;
+      game.env=undefined;game.weather={mode:'clear'};
+      await local.prime(x,z,collider);
+      function update(k,h=start){
+        displayHour=h;
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(380,pos);
+      }
+      update('summer');
+      const step=scene.getObjectByName(name),dancers=scene.getObjectByName(company);
+      assert.ok(step&&dancers.visible);
+      assert.ok(Math.abs(tread()-hall.y-.109)<.001);
+      for(const mode of ['snow','rain','storm','clear']){
+        game.weather={mode};update('spring');
+        assert.equal(dancers.visible,mode==='clear');
+      }
+      update('bare');
+      assert.ok(!dancers.visible&&step.visible);
+      for(const hour of [7.99,8,17.99,18]){
+        update('autumn',hour);
+        assert.equal(dancers.visible,hour>=8&&hour<18);
+      }
+      await local.prime(0,0,collider);
+      assert.equal(tread(),undefined);
+      assert.ok(!step.parent&&!dancers.parent&&!scene.getObjectByName(name));
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+
 // Pegaebong. No floor in the cable span. The two station treads
 // and the lift leave together, even after an interrupted approach.
 {
@@ -6334,6 +6382,70 @@ assert.ok(!fleet.children.some(m=>m.visible));
   obstacles(false);
   await local.prime(0,0,collider);
   console.log('Seomun flower table, 1225 sidewalk samples and both clear paths');
+}
+// Sariwon. Keep only the nearest lines in dry autumn weather and
+// discard a late module after crossing to a different chunk.
+{
+  const x=-107855,z=-104582;
+  const key=Math.floor(x/500)+','+Math.floor(z/500),game=globalThis.__game;
+  const rows=[{x0:x-5,z0:z-5,x1:x+5,z1:z+5,top:23}];
+  rows.cornRails=Array.from({length:7},(_,i)=>({
+    x:x+6*i,y:21.56,z,nx:.3,nz:Math.sqrt(.91),width:2.11,seed:3320312917+i,
+  }));
+  const near=()=>scene.getObjectByName('KP maize under the eaves');
+  const view=(dx,k='autumn',y=20)=>local.update({x:x+dx,z,y},new Map(),collider,()=>({k}));
+  const module=await import('../../public/app-ext/north-corn-strings.js');
+  const release=async()=>{
+    assert.ok(pendingCorn);
+    pendingCorn(module);
+    pendingCorn=null;
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  const weather=game.weather,mobile=game.mobile,previous=collider.byChunk;
+  try{
+    collider.byChunk=new Map([[key,rows]]);
+    game.weather={mode:'clear'};
+    game.mobile={lowSpecActive:false};
+    view(-20,'bare');view(0,'summer');view(20,'spring');
+    assert.ok(!near()&&!pendingCorn);
+    view(0);
+    view(152);
+    await release();
+    assert(!near());
+    view(0);
+    await release();
+    const mesh=near(),m=mesh.material,g=mesh.geometry;
+    assert.equal(mesh.count,5);
+    assert.ok(g.index.count/3<2400&&g.attributes.position.array.every(Number.isFinite));
+    const matrix=new THREE.Matrix4(),anchor=new THREE.Vector3();
+    mesh.getMatrixAt(0,matrix);
+    anchor.setFromMatrixPosition(matrix).add(mesh.position);
+    assert.ok(anchor.distanceTo(new THREE.Vector3(x,21.56,z))<.001);
+    const resources=[mesh,m,m.map,g],disposed=new Set();
+    for(const r of resources)r.addEventListener('dispose',()=>disposed.add(r));
+    game.mobile.lowSpecActive=true;
+    view(18);
+    assert.equal(near(),mesh);
+    assert.equal(mesh.count,2);
+    game.weather.mode='rain';
+    view(0);
+    assert.ok(!near()&&disposed.size===4);
+    game.weather.mode='snow';view(20);
+    game.weather.mode='storm';view(0);
+    assert.ok(!pendingCorn);
+    game.weather.mode='clear';view(18);
+    await release();
+    assert.equal(near().count,2);
+    view(0,'autumn',160);
+    assert(!near());
+    collider.byChunk.clear();
+    view(24);
+    assert(!pendingCorn);
+  }finally{
+    if(previous===undefined)delete collider.byChunk;else collider.byChunk=previous;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    if(mobile===undefined)delete game.mobile;else game.mobile=mobile;
+  }
 }
 // A delayed film request must not draw in a different tile. Repeat with
 // an active sheet at Chongsan-ri, then climb above the visible radius.

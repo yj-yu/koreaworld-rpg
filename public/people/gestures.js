@@ -455,7 +455,7 @@ export function createActor() {
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
     active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending, t: a.t, need: a.need })),
-    needs() { return on.filter(a => (a.need || a.g.need) && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
+    needs() { return on.filter(a => (a.need || a.g.need) && !a.released && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },
     advance(dt) {

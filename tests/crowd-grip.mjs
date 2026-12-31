@@ -58,7 +58,86 @@ for (const {id:arch,heightM:h} of pack.archetypes) {
       }
     }
     // No umbrella without the person who holds it, and none beside the one a body has in its hand.
-    for (const bits of [NOBODY,1]) { a._held = bits; props.props([a],true,sec+=3); scene.children[0].getMatrixAt(0,matrix); assert.equal(matrix.elements[0],0); }
+    for (const bits of [NOBODY,1]) { a._held = bits; props.props([a],true,sec+=3); assert.equal(scene.children[0].count,0); assert.ok(!scene.children[0].visible); }
+  }
+}
+
+// Select the fallback after the current poses, including a near to far
+// handoff. A hidden slot still costs a draw and displaces a real owner.
+{
+  const walkers = Array.from({ length: 96 }, (_,i)=>({
+    x:i*2, y:0, _gy:0, z:0, yaw:.4, hM:1.7, p:.2, npc:{uuid:'grip-'+i}
+  }));
+  Object.assign(walkers[0], {activity:'dog_walk'});
+  walkers[1].strl = true;
+  walkers[2].trl = true;
+  Object.assign(walkers[3], {sbg:1, sbH:{x:6,y:.5,z:0}});
+  const [u,d,,,,,,st,tl,sb] = scene.children;
+  const at = (time, held, rain = true) => {
+    const finish = props.prepareProps(walkers, rain, time);
+    walkers.forEach((a,i)=>{ a._held = held(i); });
+    finish();
+    assert.equal(u.count, walkers.filter(a=>a.soloCanopy && !(a._held & 1)).length);
+  };
+  wx = 'rain';
+  const old = u.instanceMatrix.version;
+  at(2000, ()=>NOBODY);
+  assert.equal(u.instanceMatrix.version, old);
+  assert.ok([u,d,st,tl,sb].every(m=>!m.visible && !m.count));
+  for (let i=0;i<4;i++) {
+    at(2001+i, j=>j%4===i ? 0 : 31);
+    assert.equal(u.count,24);
+    assert.deepEqual([d,st,tl,sb].map(m=>m.count),[0,1,2,3].map(n=>+(n===i)));
+    assert.deepEqual(u.instanceMatrix.updateRanges,[{start:0,count:24*16}]);
+    for (let n=0;n<24;n++) {
+      const owner = walkers[n*4+i], g = owner.soloCanopy, colour = new T.Color();
+      u.getMatrixAt(n,matrix); u.getColorAt(n,colour);
+      assert.ok(Math.hypot(matrix.elements[12]-g.x,matrix.elements[13]-g.y,matrix.elements[14]-g.z)<.0001);
+      assert.equal(colour.getHex(),owner._umb);
+    }
+  }
+  const target = {morphTargetInfluences:[0,0,0,0]};
+  at(2004.94, i=>i%2, false);
+  u.getMorphAt(0,target);
+  assert.ok(target.morphTargetInfluences.some(v=>v>0));
+  at(2006, ()=>0, false);
+  assert.equal(u.count,0);
+  // Two shared canopies arrive at a full stop. They should not evict
+  // each other while two solo places are still available.
+  const owners = walkers.concat([96,97].map(i=>({
+    x:i*2,y:0,z:0,yaw:.4,hM:1.7,p:.2,npc:{uuid:'shared-'+i},
+    sharedCanopy:{x:i*2,y:2,z:.4,weight:1}
+  })));
+  props.props(owners,true,2010);
+  assert.equal(u.count,96);
+  assert.equal(owners.filter(a=>a.soloCanopy).length,94);
+  assert.ok(owners.slice(-2).every(a=>a.passGrip));
+  u.getMorphAt(0,target);
+  assert.ok(target.morphTargetInfluences.every(v=>!v));
+}
+// The rain can start while this pedestrian has the other hand full.
+// The shop bag stays visible until their detailed hand takes it.
+{
+  const a = { x:1, y:0, z:0, _gy:0, yaw:.3, hM:1.66, p:.5, _av:1, npc:{uuid:'lift'},
+    sbg:1, sbH:{x:1.2,y:.5,z:0} };
+  const bag = scene.children[9], breath = scene.getObjectByName('npc-breath');
+  wx = 'clear';
+  props.props([a],false,2020);
+  assert.equal(bag.count,1);
+  wx = 'rain';
+  props.props([a],true,2021);
+  assert.ok(a.liftGrip);
+  assert.equal(bag.count,1, 'a free hand keeps the bag while reaching for the umbrella');
+  const courier = { ...a, x:4, _cid:'dl:4', pts:[2,3,4,5], liftGrip:null, sbH:null, sbg:0 };
+  const scooter = scene.getObjectByName('npc-parked-scooter'), kit = scene.children[4];
+  a.smP = .3;
+  for (const h of [NOBODY, 0]) {
+    const finish = props.prepareProps([a,courier],true,2022);
+    a._held = courier._held = h;
+    finish();
+    assert.equal(breath.count, h ? 0 : 1, 'no puff without the person');
+    assert.equal(kit.count, h ? 0 : 1, 'no delivery kit without the rider');
+    assert.equal(scooter.count,1, 'parking does not depend on the rider being drawn');
   }
 }
 props.dispose();

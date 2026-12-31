@@ -6,7 +6,7 @@ import { getStage, air } from './stage.js';
 import { createSolo } from './actor.js';
 import { lookFrom, piece } from './wardrobe.js';
 import { gesture } from './gestures.js';
-import { createStroke, STROKE, HOME } from './player-moves.js';
+import { createStroke, STROKE, HOME, carryGoods } from './player-moves.js';
 import './contact-moves.js';
 import { pickCitizenArchetype } from '../npc/core.js';
 import { createWeight } from './feet.js';
@@ -26,17 +26,6 @@ export async function createPlayer(host, localSkin) {
   if (globalThis.__koopLib?.assetUrl) void loadStairs(globalThis.__koopLib.assetUrl('data/road-structures.bin'));
   const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2) - (game().st?.mud || 0); }; // mud: how deep the feet are in it (nature/flat-walk.js)
   const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
-
-  // What the hands hold while the player walks about: st.seat.hands in a shop (interact/till.js), st.hands in the street. Entries
-  // { key, do, side, need, colour, arg, at }, at: a spot of the world the hand is at instead of an arg. The body walks on as usual.
-  function carry(list) {
-    for (const [key, a] of carried) if (!list?.some(x => x.key === key && x.do === a.g.name) || a.ending) { a.ending = true; carried.delete(key); }
-    if (list) for (const x of list) {
-      const g = gesture(x.do); if (!g) continue; const a = body.acts.start(x.do, { key: x.key, side: x.side || 'R', need: x.need, colour: x.colour, seconds: 1e9 }); carried.set(x.key, a);
-      if (g.seconds && a.t > g.seconds) a.t -= g.seconds;
-      if (x.at) { const p = host.position, s = Math.sin(host.rotation.y), k = Math.cos(host.rotation.y), z = 1 / (body.obj.scale.y || 1), dx = x.at.x - p.x, dz = x.at.z - p.z; a.arg = { p: [(dx * k - dz * s) * z, (x.at.y - p.y) * z, (dx * s + dz * k) * z], how: x.how, lean: x.lean }; } else a.arg = x.arg || null;
-    }
-  }
 
   // Living as a citizen: the same face and the same clothes as the person who was seen in the street (street.js), until the
   // player dresses them otherwise. Their own avatar never gets anything it was not given.
@@ -104,9 +93,11 @@ export async function createPlayer(host, localSkin) {
       // the place's own movements. Those with an end start over for as long as they are asked for
       const list = job?.do ? [].concat(job.do) : []; if (job?.at) for (const k in job.at) job.arg[k] = own(job.at[k]); for (const x of jobs) if (!list.includes(x)) { jobs.delete(x); body.acts.stop(x); }
       for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9, out: .15 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; if (job.fresh) a.t = 0; } if (job?.fresh) job.fresh = false;
-      carry(state.mode === 'walk' && !busy && !swim && !fly && !falling && !state.bike ? state.seat?.hands || state.hands : null);
+      const hands = state.seat ? state.seat.hands : state.rainHands;
+      const free = state.mode === 'walk' && !busy && !swim && !fly && !falling && !state.bike;
+      carryGoods(body, carried, host, free ? hands || state.hands : null, dt, free && !state.seat);
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
-      const now = mo.fid && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
+      const now = mo.fid && !carried.size && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
       const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high;
       if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); c.st.tableYaw = asked?.tableYaw; }
       const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;

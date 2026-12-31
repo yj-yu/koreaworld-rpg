@@ -586,6 +586,21 @@ In the photograph of goats grazing at Namyang, pale ridges rise slightly at the 
 
 Two photographs of the display house at Mangyongdae show the narrow feet and rounded shoulders, a straw cover, and pots in different shades of brown and grey. A few low homes in the game have one or two such jars along a side wall. A band circles the belly below the neck and lid. The model borrows shapes from this exhibit. Dimensions, colours and locations are estimates.
 
+<a id="hanging-maize"></a>
+### 처마 밑 강냉이 / Maize under the eaves
+
+[홍원과 리원 사이에서 에드 존스가 찍은 사진](https://www.ibtimes.co.uk/bleak-photos-daily-life-poverty-stricken-rural-villages-north-korea-1649778)에는 흰 벽에 푸른 문을 단 기와집과 처마 밑에 매달린 노란 강냉이가 보인다. [다른 접경 마을의 수확기 사진과 위성 영상](https://www.38north.org/2026/10/across-the-border-an-area-awaiting-rural-development/)에서는 마당과 지붕에 곡식을 널었다.
+
+[함흥에서 부전군으로 가는 길에 찍은 사진](https://theramblingwombat.com/2020/09/09/driving-from-hamhung-to-pujon-county-north-korea-part-b/)에서는 기와와 슬레이트를 섞어 얹은 집의 푸른 문짝과 윗창을 참고했다.
+
+게임에서는 첫 사진에 보이는 다발을 본떠 강냉이 두 개씩을 껍질로 묶고, 끝이 가늘어지는 이삭에 낟알을 엇갈려 그렸다. 북한 지방의 일부 단층집에 두되 함경남도 해안에서는 조금 더 자주 보인다. 어느 집에 매달았는지, 크기와 수량, 걷어 들이는 날씨는 추정했다.
+
+In [Ed Jones's photographs for AFP between Hongwon and Riwon](https://www.ibtimes.co.uk/bleak-photos-daily-life-poverty-stricken-rural-villages-north-korea-1649778), maize hangs from the eaves of a white house with a blue door. [Views of another village at harvest](https://www.38north.org/2026/10/across-the-border-an-area-awaiting-rural-development/) show crops laid out on roofs and in a yard.
+
+[A house on the way from Hamhung to Pujon](https://theramblingwombat.com/2020/09/09/driving-from-hamhung-to-pujon-county-north-korea-part-b/) shows blue doors with glazed upper panels below a patchwork roof.
+
+The first scene inspired the paired ears, folded husks and staggered rows of kernels. The game puts them on a few single-storey homes outside central Pyongyang, more often along the South Hamgyong coast. The individual houses, dimensions, quantities and weather for bringing them indoors are estimates.
+
 <a id="chongsan"></a>
 ### 청산리혁명사적관 / Chongsan-ri Revolutionary Museum
 
@@ -833,6 +848,17 @@ Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long re
 아시아프레스의 [두 번째 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/010_solarpanel-1-1.jpg)은 2013년 10월 혜산 시내에서 찍은 손수레다. 높이가 다른 노란 포대와 붉은 포대, 흰 묶음, 짐을 가로지르는 끈을 참고했다. 사진의 정확한 위치는 알 수 없다. 역 앞 세 수레는 기존 위치를 따르고 포대의 주름과 매듭, 빈 수레의 밧줄, 바퀴살과 손잡이의 마모는 새로 그렸다.
 
 The second Asia Press photograph was taken in Hyesan in October 2013. It shows the sacks standing at different heights, white ties and a strap across the load. The street is unidentified. The three barrows retain their earlier positions outside the station. The folds, knots, coil, spokes and wear on the handles are interpretations.
+
+<a id="hyesan-fans"></a>
+### 혜산 극장 앞 부채춤 / Fan dance in Hyesan
+
+[극장 윤곽](https://www.openstreetmap.org/way/425915424), [강 건너에서 본 혜산](https://chejiahao.m.autohome.com.cn/info/7093091)과 [2014년 강변 사진](https://www.asiapress.org/rimjin-gang/2014/07/news/photoreport-border-crackdowns/)을 대조했다. 2025년 9월 18일과 2026년 5월 1일의 Sentinel-2 영상은 강과 시가지의 방향을 확인할 때만 썼다. 10 m 해상도로는 바닥 무늬나 사람을 구별할 수 없다.
+
+[2015년 7월호 35쪽](https://www.bannedthought.net/Korea-DPRK/KoreaToday/2015/KoreaToday-2015-07.pdf#page=35)에서 흰 치마와 옥색 저고리, 한 손에 든 부채와 반대편 손의 긴 천을 참고했다. [2023년 4월호 61쪽](https://assets.korearisk.com/uploads/sites/5/2023/04/DPRKorea-2023-0401.pdf#page=61)의 야외 사진은 분홍 저고리와 푸른 치마, 머리 위로 들어 올린 부채의 모양을 보여 준다. [북한지역정보넷의 춤 설명](https://www.cybernk.net/infoText/InfoFolkDetail.aspx?direct=1&sc=C98043511&tid=C900053091)도 참고했다. 혜산에서 이 공연을 확인한 자료는 없다. 돌바닥의 부채꼴 무늬, 무용수와 관객, 소품, 안무와 시간은 게임을 위해 만들었다.
+
+Views across the river and the mapped theatre outline helped place the entrance. Two 10 m Sentinel-2 views from September 2025 and May 2026 locate the river and town but cannot resolve paving or people.
+
+The July 2015 photograph shows a pale skirt, a teal jacket and a fan held opposite a trailing strip of fabric. The outdoor photograph from April 2023 shows a pink jacket, a blue skirt and an overhead fan. We also consulted the dance description linked above. None of these sources places this performance in Hyesan. The inlays, dancers, audience, belongings, choreography and schedule are fictional.
 
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront

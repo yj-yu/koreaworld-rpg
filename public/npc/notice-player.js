@@ -56,7 +56,7 @@ export function createNotice({ floor, known = () => false }) {
   function show(kind, r, w = 1) { S.id++; S.kind = kind; S.r = r; S.w = w; S.at = S.last = now; S.stops = S.helps = 0; }
 
   // p: { x, y, z, vx, vz, walk, ground, swim, fly, down, cam (yaw the camera looks to), vy, up (m above the pavement when standing still),
-  //   ride (showOf), rideId, rain, night, busy (somebody is speaking already), open (in a conversation) }
+  //   ride (showOf), rideId, rain, covered, night, busy (somebody is speaking already), open (in a conversation) }
   function frame(t, step, p) {
     now = t; dt = step; busy = !!p.busy; crowd = crowdN; crowdN = 0;
     P.x = p.x; P.y = p.y; P.z = p.z; P.foot = !!p.walk; P.vx = p.vx; P.vz = p.vz; const v = P.v = hypot(p.vx, p.vz);
@@ -80,9 +80,10 @@ export function createNotice({ floor, known = () => false }) {
     else if (p.clatter && now - S.last > 3) { show('clatter', 14); S.last = now + 1; }          // something fell over (interact/knock.js)
     if (p.fly) wasFly = true; else if (!foot && !p.down) wasFly = false;
     if (p.ride > 0 || P.foot) { wasRide = p.ride || 0; if (p.ride > 0) rideId = p.rideId; else if (wasRide === 0) rideId = ''; }
-    wetT = foot && p.rain ? wetT + dt : 0;
+    wetT = foot && p.rain && !p.covered ? wetT + dt : 0;
     if (wetT > 8 && now - S.last > 40) { show('wet', 5); S.last = now + 3; }
-    shown = now - S.last < .5;
+    // A newly opened umbrella also stops a bystander responding to the previous wet frame.
+    shown = now - S.last < .5 && (S.kind !== 'wet' || wetT > 8);
     // whom the player has been looking at, and behind whom they have been walking
     if (gazeNew && gazeNew === gaze) { gazeT += dt; stareAt(gaze); } else { gaze = gazeNew; gazeT = gazeStage = 0; }
     gazeNew = null; gazeOff = .17;

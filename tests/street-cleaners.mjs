@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { giveUp } from '../public/people/switch.js';
 import { Scene, Group, Vector3 } from 'three';
 import { createLoose, streetLitter } from '../public/interact/loose.js';
 import { cleanerRoute, streetCleaners } from '../public/interact/street-cleaners.js';
@@ -85,4 +86,33 @@ go(5);
 cleaners.dispose();
 await Promise.resolve();
 assert.ok(actor.disposed && !scene.children.length, 'late load was released');
+// The switch can change while an actor is pending, between two steps.
+// Resolve that request with the fallback active, then re-enter immediately.
+let wanted;
+const pending = streetCleaners(g, loose, show, (id, needed) => {
+  wanted = needed;
+  return hire();
+});
+pending.step(.1);
+const first = actor;
+assert.ok(wanted());
+avatar.realistic = false;
+assert.ok(!wanted());
+await Promise.resolve();
+assert.ok(first.disposed && !scene.children.length);
+avatar.realistic = true;
+pending.step(.1);
+await Promise.resolve();
+assert.notEqual(actor, first);
+assert.equal(actor.obj.parent, scene);
+pending.dispose();
+
+// A second stretch of pavement must not hire a replacement while bodies are off.
+assert.ok(cleanerRoute(g));
+giveUp('no people', null, true);
+actor = null;
+const off = streetCleaners(g, loose, show, hire);
+off.step(.1);
+assert.equal(actor, null);
+off.dispose();
 console.log('Street cleaner OK');

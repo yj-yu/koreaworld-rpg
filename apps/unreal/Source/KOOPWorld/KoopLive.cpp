@@ -768,7 +768,7 @@ struct FKoopLiveView
         if (bBaseOnly) return;
         Crowd.Attach(Folder,Session);
         uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces,Crowd.Handsets.Ready(),
-            Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready(),Crowd.Cups.Ready() && Crowd.Iced.Ready());
+            Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready(),Crowd.Cups.Ready() && Crowd.Iced.Ready(),Crowd.HasBags());
         if (!bCinematic) Features&=~uint32(KoopLayers::PavementData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!bCinematic || !(Features&KoopLayers::SceneData) || !Catalog.Contains(FKoopHallLayer::Id()))

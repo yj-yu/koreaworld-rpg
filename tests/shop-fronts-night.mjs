@@ -56,4 +56,78 @@ prefix(mainMesh); prefix(api.meshes[2]);
 api.dispose?.();
 assert.ok(!/[\u00b7\u2013\u2014]/.test(readFileSync(new URL('../public/props/shop-fronts.js', import.meta.url), 'utf8')));
 console.log(`[PASS] shop-fronts night spill: emissive ${SF.SPILL.join('/')} x warm tint at night only (day, sunset 0), no material rebuild; red table at night ${lit.map(v => v.toFixed(3)).join(',')} -> ${after.map(v => v.toFixed(3)).join(',')} (linear)`);
+
+// One shop sign over an ordinary wall, with a different tenant next door.
+// A clock change must use the same tenant as the counter. Never reach
+// through the wall or give a boarded up neighbour this handle.
+{
+  const { shopFrontInfo } = await import('../src/signs.js');
+  const { createShopDoor, FRAMELESS } = await import('../public/interact/shop-door.js');
+  const face = [0, 0, 0, 0, 0, 10, 0, 1, 1, 0, 10, { k: 3 }, 0];
+  const sign = (x, f = face, floor = 1) =>
+    shopFrontInfo(Object.assign([f, x, 1.1, 0, 3, 3.75, floor, 1, '편의점'], { tenant: [22, 32] }), x, 0);
+  const scene = new THREE.Scene(), shop = sign(3), neighbour = sign(6);
+  const userData = { signInfo: [shop, neighbour] };
+  const streamer = { root: { children: [{ children: [{ userData }] }] } };
+  let hour = 15, slope = .02, wall = false, lane = false;
+  const coll = { surfaceAt: x => slope * (x - 3), hits: () => wall, inTrafficLane: () => lane };
+  const fronts = SF.create({ scene, streamer, coll, manifest: { chunks: {} }, shopFrontsPed: null });
+  fronts.update(.1, { x: 3, z: 1 });
+  rebuild([]);
+  assert.equal(scene.userData.shopLandings.length, 0);
+  const original = globalThis.__game;
+  try {
+    globalThis.__game = {
+      clockH: () => hour,
+      interact: { metroHour: () => hour, shopSchedule: s => s === neighbour ? null : h => h < 18 }
+    };
+    const door = createShopDoor({ THREE, G: () => ({ scene }) });
+    const at = () => scene.userData.shopEntrances.get(shop)?.[0];
+    fronts.update(.1, { x: 3, z: 1 });
+    assert.ok(at(), 'an entering player needs a real handle below the sign');
+    assert.equal(scene.userData.shopLandings.length, 1);
+    assert.ok(!scene.userData.shopEntrances.has(neighbour));
+    assert.ok(Math.abs(at().y - .475 * slope) < 1e-6);
+    assert.ok(at().z > .08 && at().z < .15 && at().x === shop[0]);
+    // The glass backing ends at .095 m. Check the actual instance
+    // transforms so a second hinge offset cannot hide the lock and grip.
+    const backing = fronts.meshes.at(-1).instanceMatrix.array[14];
+    const leaf = door.find(3, 0, 0, 1);
+    assert.equal(leaf.m.name, FRAMELESS);
+    assert.ok(backing + .095 < leaf.base[14] && backing >= 0);
+    assert.ok(Math.abs(leaf.base[14] - at().z) < 1e-5);
+    assert.ok(door.take(3, 0, 0, 1));
+    door.swing(1, .2);
+    rebuild([]);
+    assert.ok(door.open > .4, 'clock repaint keeps the hinge in the hand');
+    door.shut();
+    hour = 18;
+    fronts.update(.1, { x: 3, z: 1 });
+    assert.ok(!at() && !door.find(3, 0, 0, 1));
+    assert.equal(fronts.meshes[1].count, 1, 'only the closed shop has a shutter');
+    assert.equal(fronts.meshes[1].instanceMatrix.array[14], backing);
+    hour = 15;
+    for (const conditions of [[.2, false, false], [0, true, false], [0, false, true]]) {
+      [slope, wall, lane] = conditions;
+      rebuild([]);
+      assert.ok(!at() && !door.find(3, 0, 0, 1));
+    }
+    lane = false;
+    for (const s of [sign(.4), sign(3, face, 2), sign(3, [...face.slice(0, 12), 1]), sign(3, [...face.slice(0, 11), { k: 3, pil: true }, 0])]) {
+      userData.signInfo = [s];
+      rebuild([]);
+      assert.equal(scene.userData.shopLandings.length, 0);
+    }
+    userData.signInfo = [shop];
+    rebuild([]);
+    assert.ok(at());
+    userData.signInfo = [neighbour];
+    fronts.update(2.1, { x: 3, z: 1 });
+    assert.ok(!at() && !door.find(3, 0, 0, 1), 'leaving the tile clears the handle');
+  } finally {
+    globalThis.__game = original;
+    fronts.dispose();
+  }
+  console.log('[PASS] Named doors on plain walls follow shop hours, clear ground and streamed signs');
+}
 process.exit(0);

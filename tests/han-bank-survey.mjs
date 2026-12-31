@@ -2,6 +2,7 @@ import {laneSpots} from '../scripts/lib/lane-spots.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {checkNodeul} from './helpers/nodeul-survey.mjs';
+import {SQUARE} from '../public/visit/naksan-line.js';
 import {decodeTerrainTile,fineHeight,quadH,quadFlip} from '../src/chunk-decode.js';
 import {decodeSurfaceTile,buildTerrainTileMesh} from '../src/streamer.js';
 import {setHanRiverData} from '../src/hanriver.js';
@@ -108,6 +109,31 @@ for(const offset of [-1.68,0,1.68]){
     last=y;
   }
 }
+
+// Terrain triangles just outside the square crossed the edge of
+// the granite by up to 9 mm, visible when looking along the paving.
+for(let i=0;i<SQUARE.line.length;i++){
+  const [x,z]=SQUARE.line[i],[u,v]=SQUARE.line[(i+1)%SQUARE.line.length];
+  const n=Math.ceil(Math.hypot(u-x,v-z)*25);
+  for(let j=0;j<=n;j++){
+    const a=x+(u-x)*j/n,b=z+(v-z)*j/n;
+    assert(level(hill,a,b)<SQUARE.y+.07,'ground through paving '+[a,b]);
+  }
+}
+
+// The north-west corner used to drop 3.68 m in two metres and
+// the rock bank east of the building rose 3.55 m over the same run.
+// Check through the last fine samples and onto the coarse hillside.
+for(let x=2544;x<=2548;x++)for(let z=-1540;z>=-1548;z--){
+  const fall=level(hill,x,z)-level(hill,x,z-2);
+  assert(Math.abs(fall)<=2.01,'Naksan north shoulder '+[x,z,fall]);
+}
+for(let z=-1526;z<=-1518;z++)for(let x=2590;x<=2598;x++){
+  const rise=level(hill,x+2,z)-level(hill,x,z);
+  assert(Math.abs(rise)<=(x===2598?1.6:2.01),'Naksan east bank '+[x,z,rise]);
+}
+assert(Math.abs(level(hill,2546,-1542)-72.4)<.01);
+assert(level(hill,2599,-1521)-level(hill,2590,-1521)>7);
 
 // Compare all 81 perimeter patches on the same original dry mask. Sample
 // across neighbouring patches, including the coarse side of a transition.

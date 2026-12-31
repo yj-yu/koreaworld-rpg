@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { massOf, collide, balance, createContact, TOUCH } from '../public/interact/contact.js';
-import { createHands, spotOf, THINGS, GYM } from '../public/interact/hands.js';
+import { createHands, shopUmbrella, spotOf, THINGS, GYM } from '../public/interact/hands.js';
 import { streetPropsNear } from '../public/interact/city-interact.js';
 import { CONTACT_MOVES } from '../public/people/contact-moves.js';
+
+import { gameDay, setGameDay, savedKey, addDays } from '../public/lib/game-day.js';
+import { carryHome, handsFor } from '../public/interact/till.js';
+import { goodOf } from '../public/people/goods.js';
 
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
 const world = () => {
@@ -13,6 +17,107 @@ const world = () => {
   const hands = createHands({ st, keys, velVec, coll: null, G: () => g }), contact = createContact({ st, velVec, coll: null, G: () => g });
   Object.assign(g, { hands, contact }); return { st, velVec, keys, npc, g, hands, contact };
 };
+// Only a paid umbrella travels with its buyer. Opening it must not replace
+// a second purchase, use a third hand or restart either item's timer.
+{
+  const { g, st } = world(), before = savedKey(), storage = globalThis.localStorage;
+  const item = '일회용 우산', modes = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json',import.meta.url))).wxItem[item];
+  let id = 'a', mode = 'rain', saves = 0;
+  const make = () => shopUmbrella({ st, weather: () => ({mode}), G: () => g }, modes, () => id);
+  g.manifest = {worldId:'city'};
+  g.life = { state: {xp:7}, save(){ saves++; } };
+  const service = make(), carry = carryHome(st);
+  assert.equal(service.outside(),null);
+  service.paid();
+  const saved = JSON.stringify(g.life.state);
+  const scene = { st, weather: { mode: 'clear' }, G: () => g };
+  const direct = shopUmbrella(scene, modes, () => id);
+  assert.equal(direct.outside(), null);
+  scene.weather = { mode: 'rain' };
+  assert.equal(direct.outside()[0].need, 'umbrella');
+  scene.weather = undefined;
+  assert.equal(direct.outside(), null);
+  assert.equal(saves,1);
+  const pole = goodOf(item);
+  assert.equal(pole.id,'umbrella-closed');
+  carry(0,handsFor([pole],''),()=>true);
+  const [folded] = st.hands, open = service.outside();
+  assert.equal(open[0].do,'umbrella');
+  assert.equal(open[0].side,folded.side);
+  assert.equal(open[0].need,'umbrella');
+  assert.equal(folded.need,'umbrella-closed');
+  assert.equal(open,service.outside());
+  carry(70);
+  carry(0,handsFor([goodOf('소보로빵')],''),()=>true);
+  const both = service.outside();
+  assert.equal(both.length,2);
+  assert.equal(new Set(both.map(h=>h.side)).size,2);
+  assert.equal(both.find(h=>h.do!=='umbrella'),st.hands[0]);
+  mode='clear';
+  assert.equal(service.outside(),null);
+  assert.equal(st.hands[1],folded);
+  carry(50);
+  assert.equal(st.hands.length,1);
+  mode='storm';
+  assert.equal(service.outside().length,2);
+  carry(70);
+  assert.equal(st.hands,null);
+  assert.equal(service.outside().length,1);
+  for (const key of ['bike','home','swimP','seat','doing','inCar']) {
+    st[key]={active:true};
+    assert.equal(service.outside(),null,key);
+    delete st[key];
+  }
+  st.mode = 'drive'; assert.equal(service.outside(),null); st.mode='walk';
+  g.traffic = {riding:true}; assert.equal(service.outside(),null); g.traffic = null;
+  mode='snow';
+  assert.equal(service.outside().length,1);
+  for(const names of [['감자칩','젤리'],[item,item]]){
+    st.hands=handsFor(names.map(name=>goodOf(name)),'');
+    const pair=service.outside();
+    if(names[0]===item) assert.equal(pair.filter(h=>h.do==='umbrella').length,1);
+    else assert.equal(pair,null);
+  }
+  st.hands=handsFor([goodOf('소보로빵')],'bakery');
+  assert.equal(service.outside(),null);
+  st.hands=null;
+  id='b'; assert.equal(service.outside(),null); id='a';
+  g.manifest.worldId='other'; assert.equal(service.outside(),null); g.manifest.worldId='city';
+  assert.equal(JSON.stringify(g.life.state),saved);
+  assert.equal(saves,1);
+  g.life.state=JSON.parse(saved);
+  assert.equal(make().outside()[0].do,'umbrella');
+  delete g.life.state.umbrella;
+  assert.equal(service.outside(),null);
+  try {
+    let slot=JSON.stringify({xp:7}), reads=0;
+    globalThis.localStorage={
+      getItem(key){assert.equal(key,'seoulworld-rpg.life.v1'); reads++; return slot;},
+      setItem(key,s){assert.equal(key,'seoulworld-rpg.life.v1'); slot=s;}
+    };
+    g.life=null;
+    const cold=make();
+    assert.equal(cold.outside(),null);
+    for(let i=0;i<60;i++) assert.equal(cold.outside(),null);
+    assert.equal(reads,1);
+    cold.paid();
+    assert.equal(slot,saved);
+    assert.equal(make().outside().length,1);
+    g.life={ state:JSON.parse(slot) };
+    assert.equal(cold.outside().length,1);
+    setGameDay(addDays(gameDay(),1),true);
+    assert.equal(cold.outside(),null);
+    g.life=null;
+    slot='not-json';
+    make().paid();
+    assert.equal(slot,'not-json');
+  } finally {
+    setGameDay(before,true);
+    if(storage) globalThis.localStorage=storage;
+    else delete globalThis.localStorage;
+  }
+}
+
 const adult = (o = {}) => ({ x: 0, y: 0, z: .4, yaw: 0, hs0: 0, npc: { age: 40, gender: 'm' }, ...o });
 
 // Two samples of a passing crowd walker at a Busan resume point. The second

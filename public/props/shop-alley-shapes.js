@@ -806,3 +806,37 @@ export function unitBars(k) {
   for (const y of lv ? [.02, .34, .68, .965] : [.02, .5, .965]) k.plate(-X - .012, X + .012, y, y + .018, z + .004, c);
   if (lv > 1) for (const s of [-1, 1]) for (const y of [.02, .965]) k.box(s * (X + .012) - .006, s * (X + .012) + .006, y, y + .018, 0, z + .004, d, 'kfb');
 }
+
+// A small aluminium surround fitted over an ordinary wall. The deepest
+// projecting sill on those walls is 8 cm (facade-relief). Keep the glass
+// out in front of it, behind the swinging patch fittings and the shutter.
+export function shopSurround(k) {
+  const channel = hex(0x26353a), lip = hex(0x74838a), brush = hex(0x99a9ad);
+  const low = hex(0x253b40), high = hex(0x54727b);
+  k.face([[-.5, 0, .09], [.5, 0, .09], [.5, 2.13, .09], [-.5, 2.13, .09]], low, null, [low, shade(low, .6), high, shade(high, 1.35)]);
+  for (const x of [-.57, .57]) {
+    k.box(x - .09, x + .09, -.26, 2.12, -.015, .157, channel, 'btk');
+    k.plate(x - .069, x + .069, 0, 2.12, .16, lip);
+  }
+  k.box(-.66, .66, 2.12, 2.31, -.015, .19, channel, 'k');
+  k.box(-.48, .48, -.2, .015, -.015, .17, lip, 'bk');
+  if (!k.lv) return;
+  k.plate(-.655, .655, 2.15, 2.295, .193, lip);
+  k.plate(-.655, .655, 2.28, 2.295, .194, brush);
+  for (const x of [-.57, .57]) {
+    k.plate(x - .069, x - .061, 0, 2.12, .163, brush);
+    k.plate(x + .03, x + .035, 0, 2.12, .163, channel);
+    k.plate(x - .07, x + .07, 0, .19, .164, brush);
+  }
+  // A softly lit ceiling and the reflection of the street across it.
+  const sky = hex(0x79939d), edge = hex(0x35515a);
+  k.face([[-.47, 1.43, .092], [.47, 1.55, .092], [.47, 1.98, .092], [-.47, 1.94, .092]], sky, null, [edge, edge, sky, shade(sky, 1.33)]);
+  for (const y of [1.73, 1.84]) k.face([[-.46, y - .025, .094], [.15, y, .094], [.21, y + .025, .094], [-.46, y, .094]], hex(0xa8b9b7));
+  k.plate(-.44, .44, .98, 1.035, .095, hex(0x849797));
+  k.plate(-.44, .44, 1.046, 1.052, .095, hex(0xb0bec0));
+  k.plate(-.48, .48, .18, .2, .094, edge);
+  if (k.lv > 1) {
+    for (const x of [-.57, .57]) for (const y of [.085, 2.22]) k.disc(x, y, y < 1 ? .166 : .196, .006, 6, channel);
+    for (let j = 0; j < 2; j++) k.plate(-.47, .47, .003 + j * .008, .006 + j * .008, .172, brush);
+  }
+}

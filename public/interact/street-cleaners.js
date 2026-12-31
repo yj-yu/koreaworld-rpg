@@ -1,4 +1,5 @@
 import { streetLitter } from './loose.js';
+import { canDraw } from '../people/switch.js';
 
 // Estimated beat for one local cleaner. Use the pavement triangles, never the
 // road centre line. The worker, loose objects and player all use world metres.
@@ -70,6 +71,7 @@ async function hire(id, needed) {
   ]);
   if (!needed()) return;
   const stage = await getStage();
+  if (!needed()) return;
   GESTURES.street_sweep ??= { name: 'street_sweep', run: sweep, seconds: 0, need: 'broom', ease: .01 };
   const profile = citizenAvatar({ uuid: id, age: 47 }, 'kr-worker', undefined, 1.71);
   return stage.double(profile, {
@@ -90,6 +92,7 @@ const tips = {
 export function streetCleaners(g, loose, show, hireWorker = hire) {
   const p = g.st.pos;
   let beat, scan = 0;
+  const enabled = () => canDraw() && g.avatar?.()?.realistic;
   function leave() {
     beat?.actor?.dispose();
     beat = null;
@@ -98,9 +101,12 @@ export function streetCleaners(g, loose, show, hireWorker = hire) {
   function start(r) {
     const id = 'clean:' + round(r.x) + ':' + round(r.z);
     const b = beat = { r, t: -2.9, dir: 1, pause: 0, helping: 0, action: '', yaw: atan2(r.u, r.v) };
-    const needed = () => b === beat;
+    const needed = () => b === beat && enabled();
     hireWorker(id, needed).then(actor => {
-      if (!needed()) return actor?.dispose();
+      if (!needed()) {
+        if (b === beat) leave();
+        return actor?.dispose();
+      }
       if (!actor) { leave(); scan = 8; return; }
       b.actor = actor;
       actor.obj.name = 'Street cleaner';
@@ -115,7 +121,7 @@ export function streetCleaners(g, loose, show, hireWorker = hire) {
           loose.leaveLitter(id + ':' + t, kind, x, y, z);
       }
     }).catch(e => {
-      if (needed()) { leave(); scan = 15; }
+      if (b === beat) { leave(); scan = 15; }
       console.warn('[street cleaner]', e);
     });
   }
@@ -186,7 +192,7 @@ export function streetCleaners(g, loose, show, hireWorker = hire) {
   }
   function step(dt, hidden, open) {
     // Skip route selection and the lazy stage import while the people renderer is off.
-    if (hidden || g.st.mode !== 'walk' || !g.avatar?.()?.realistic) { if (beat) leave(); return; }
+    if (hidden || g.st.mode !== 'walk' || !enabled()) { if (beat) leave(); return; }
     if (beat && (distance(p, beat.r) > 65 || abs(p.y - beat.y) > 8)) leave();
     if (!beat) {
       if ((scan -= dt) > 0) return;

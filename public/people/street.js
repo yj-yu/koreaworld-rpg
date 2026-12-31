@@ -85,7 +85,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     if (look.sex === 'm' && look.shoes?.name === 'long-boots') look.shoes = { ...look.shoes, name: 'work-boots' }; // rubber boots of the fish stalls: the long ones are cut for women only
     if (a.inside === 'home') look.shoes = piece('slides', SLIPPERS[seedOf(id) % SLIPPERS.length]); // no street shoes in a Korean home
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
-    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
+    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, gripDirty: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
     body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) });
     e.habits.masked = look.props.some(p => p.name === 'mask');
     const list = () => body.info.bones;
@@ -93,14 +93,20 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     body.onPose = bones => {
       held = null;
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked; body.falls = e.driver.acts.playing('knocked_down');
-      if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0; e.posed = true;
+      if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt);
+      if (e.a) {
+        e.a._held = (e.a._held & DRAWN.dog) | e.habits.drawn;
+        table(e);
+      }
+      if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0; e.posed = true;
     };
     // The prop batch starts empty every frame. Decide which hands to use
     // after this frame's visibility and joint rows are known. On a skipped
     // animation tick keep the grip, but place it at the new world position.
     body.onFar = () => {
       const { acts } = e.driver;
-      if (!e.owed || !held) {
+      if (e.gripDirty || !held) {
+        e.gripDirty = false;
         acts.advance(e.dt); e.dt = 0;
         if (acts.busy || e.habits.parked.length) {
           held ||= {};
@@ -108,7 +114,19 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
         } else held = null;
       }
       body.farClip = held ? stage.far.show(body, body.clip, held.on, held.needs, e.habits.parked) : null;
-      if (e.a) e.a._held = (e.a._held & DRAWN.dog) | (held && stage.far.drew ? e.habits.drawn : 0);
+      if (e.a) {
+        // A first bake can run out of time for a second prop. Never
+        // duplicate one the distant body has already put in the draw.
+        let bits = held ? e.habits.drawn : 0;
+        if (bits && !stage.far.drew) {
+          if (!stage.far.missing?.length) bits = 0;
+          else for (const name of stage.far.missing) {
+            if (name === 'grocery-bag' || name === 'shopping-bag' || name === e.a.buy?.id) bits &= ~DRAWN.bag;
+            else bits &= ~DRAWN[name];
+          }
+        }
+        e.a._held = (e.a._held & DRAWN.dog) | bits;
+      }
     };
     cast.set(id, e); return e;
   }
@@ -153,11 +171,14 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       const { body, driver } = e; if (!body.visible) e.k = same ? 1 : 0; else if (e.k < 1 && body.ready) e.k = body.seen && body.distance > NEAR ? Math.min(1, e.k + dt / IN) : 1;
       body.visible = soft > .02; fade(e);
       body.tip = a.tip || null; // a seat of a ride carries them along
-      if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; continue; }
+      if (a._av && aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; continue; }
       // Outside the shadow range neither pose callback runs. Age old
       // gestures before starting a new one when the person comes back.
       if (!body.seen && e.dt > dt) { driver.acts.advance(e.dt - dt); e.dt = dt; }
       if (a.tip) e.weight.set(a.x, a.z, a.yaw); const since = dt + e.owed; e.owed = 0; driver.mind.close = body.row >= 0; const line = a === speaker ? a._bt || '' : a.murmur || ''; /* people in a shop talk among themselves */ const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
+      // Habits can change outside the shadow range, without an onFar
+      // call. Refresh the saved hands the next time the body is drawn.
+      e.gripDirty = true;
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; let y = a._gy;
       // Somebody drawn with joints of their own stands on the slope, step or kerb under each foot. Only those the street puts on the ground: _syT.
       if (foot && body.row >= 0 && body.seen && body.grounded && a._syT != null && !a.buskLift && !a.inside && !a.guestScene) { const g = body.footing = e.footing ||= createFooting(); g.tread = treadAt; y = g.step(dt, on.x, on.z, on.yaw, a._gy, foot, a) + g.drop; } else if (body.footing) { body.footing.reset(); body.footing = null; }

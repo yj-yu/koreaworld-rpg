@@ -76,6 +76,22 @@ const PI = Math.PI, { abs, hypot } = Math;
   assert.equal(go(0), 0); const n = go(.8); assert.ok(n > 4 && n < 20, `${n} of 30 look`);
   const w = world(); for (let i = 0; i < 20; i++) w.add(8 * Math.sin(i), 8 * Math.cos(i), 0, { stand: 1 }); w.p.walk = false; w.p.fly = true; w.run(1); assert.ok(!w.people.some(a => a.ntL)); w.p.fly = false; w.p.walk = true; w.run(3); assert.ok(w.people.filter(a => a.ntL).length > 8);
 }
+{
+  const w = world();
+  w.p.rain = w.p.covered = true;
+  w.run(11);
+  assert.notEqual(w.N.S.kind,'wet');
+  w.p.covered = false;
+  w.run(7);
+  assert.notEqual(w.N.S.kind,'wet');
+  w.run(1.2);
+  assert.equal(w.N.S.kind,'wet');
+  const id = w.N.S.id;
+  w.p.covered = true;
+  const a = w.add(2,0,0,{stand:1,soloCanopy:{}});
+  w.run(1);
+  assert.notEqual(a.ntI,id,'new witnesses see the umbrella');
+}
 { // Out of the water, up on a bench, in the rain without an umbrella: each its own words; and now and then somebody films
   const lines = set => set && Object.keys(LINES).find(k => LINES[k].includes(set)), kinds = new Set(), cues = new Set();
   for (let k = 0; k < 8; k++) for (const what of ['swim', 'perch', 'rain']) {

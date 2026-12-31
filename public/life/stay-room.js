@@ -64,7 +64,9 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
   key.position.set(ox + 2, y + 7, oz + 3); key.target.position.set(ox, y, oz); scene.add(up, key, key.target);
   for (const l of lights) { const p = new THREE.PointLight(l.color || '#fff4e2', l.power ?? 6, l.reach ?? 8, 2); p.position.set(ox + l.x, y + l.y, oz + l.z); scene.add(p); }
   room.group.position.set(ox, y, oz); scene.add(room.group); room.group.updateMatrixWorld(true);
-  const stage = await import('../people/stage.js').then(m => g.avatar?.realistic ? m.getStage() : null).catch(() => null);
+  const stage = g.avatar?.realistic
+    ? await import('../people/stage.js').then(m => g.avatar?.realistic ? m.getStage() : null).catch(() => null)
+    : null;
   // The street is still drawn behind the loading screen. The room takes over once its shaders are built
   await roomShaders(R, scene, camera, { guests: [person()], quit: () => st.mode !== 'walk' }).catch(e => console.warn('[stay] shaders', e));
   if (st.mode !== 'walk') { room.group.removeFromParent(); room.dispose?.(); return null; }

@@ -19,7 +19,7 @@ const element = () => ({
     return this.children.filter(row => 'aria-pressed' in row);
   },
 });
-const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
+const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, querySelector: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, innerWidth: 360, innerHeight: 480, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
 globalThis.__game = { hour: 14, weekday: 3 };
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
@@ -863,6 +863,78 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   assert.ok(!(await rowsAt('OO편의점', y)).includes('일회용 우산'), '맑은 날');
   wxNow = { mode: 'rain' }; assert.ok((await rowsAt('OO편의점', y)).includes('일회용 우산'), '비');
   wxNow = { mode: 'snow' }; assert.ok((await rowsAt('OO편의점', y)).includes('일회용 우산'), '눈');
+  const { manifest, life } = __game, previous = wallet.addWon, npc = worker, paid = [];
+  try {
+    st.seat?.(.02); // finish returning to the street from the previous room
+    assert.equal(st.seat,null);
+    __game.manifest = {worldId:'rain-walk'};
+    __game.life = { state:{}, save(){} };
+    const row = () => all('ci-row').find(r => r.children[0].textContent === '일회용 우산');
+    wallet.addWon = () => false;
+    await pay(row());
+    ci.update(.02);
+    assert.equal(st.rainHands,null,'declined card');
+    await rowsAt('OO편의점', y);
+    wallet.addWon = n => paid.push(n);
+    __game.manifest.worldId = 'other';
+    await pay(row());
+    assert.deepEqual([paid,__game.life.state],[[],{}],'order was opened in a different world');
+    __game.manifest.worldId = 'rain-walk';
+    await rowsAt('OO편의점', y);
+    const crossing = pay(row());
+    __game.manifest.worldId = 'other';
+    await crossing;
+    assert.deepEqual([paid,__game.life.state],[[],{}],'world changed while paying');
+    __game.manifest.worldId = 'rain-walk';
+    await rowsAt('OO편의점', y);
+    const pending = pay(row());
+    __game.life.state = { xp:7 };
+    await pending;
+    assert.deepEqual([paid,__game.life.state],[[],{xp:7}],'active save replaced while paying');
+    __game.life.state = {};
+    worker = {life:{n:{uuid:'buyer'}}};
+    await rowsAt('OO편의점', y);
+    const switched = pay(row());
+    worker.life.n = {uuid:'someone-else'};
+    await switched;
+    assert.deepEqual([paid,__game.life.state],[[],{}],'body changed while paying');
+    worker = npc;
+    wxNow = { mode:'rain' };
+    const {createLife} = await import('../public/life/life.js');
+    const interval = globalThis.setInterval, companion = {underSharedUmbrella:true};
+    let step;
+    try {
+      globalThis.setInterval = (fn, ms) => { if (ms === 1000) step = fn; };
+      __game.life = await createLife({G:{st, npc:companion, ensureWeather:async () => wxNow}});
+    } finally { globalThis.setInterval = interval; }
+    step();
+    const {ml} = __game.life.state;
+    assert.equal(ml.rain,undefined, 'stays dry with a companion before buying anything');
+    companion.underSharedUmbrella = false;
+    step();
+    assert.ok(ml.rain > Date.now(), 'caught out in the rain');
+    const until = ml.rain = Date.now() + 15000;
+    await rowsAt('OO편의점', y);
+    await pay(row());
+    ci.update(.02);
+    assert.deepEqual(paid,[-5000]);
+    assert.equal(st.rainHands?.[0].do,'umbrella');
+    const again = await openPanel();
+    again.update(.02);
+    assert.equal(st.rainHands?.length,1);
+    assert.equal(st.rainHands[0].need,'umbrella');
+    step();
+    assert.equal(ml.rain, until, 'the umbrella stops new rain without drying wet clothes immediately');
+    delete ml.rain;
+    step();
+    assert.equal(ml.rain, undefined, 'stays dry while walking under the umbrella');
+    wxNow = { mode:'clear' };
+    again.update(.02);
+    assert.equal(st.rainHands,null);
+    assert.deepEqual(paid,[-5000]);
+  } finally {
+    __game.manifest=manifest; __game.life=life; wallet.addWon=previous; worker=npc; ci.close();
+  }
   wxNow = { mode: 'clear' };
 }
 // 체감 33도 이상이면 행정복지센터에 무더위쉼터 줄, -12도 이하면 한파쉼터 줄, 보통 날은 없음

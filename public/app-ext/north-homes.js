@@ -929,6 +929,54 @@ function porch(detail,quad,side,face,s,y,H,w,eave,run,tx,tz,nx,nz,wash,tile,pain
   detail.q(grip(a,.804,dark),grip(b,.804,brass),grip(b,1.081,lime),grip(a,1.081,brass));
 }
 
+const cobalt=linear([.168,.265,.497]);
+// A painted sash above boards, sometimes with a narrow fixed light.
+// Use shared edges and vary the colour across the inset panels
+// at the coarse Float32 spacing near the far northern edge.
+function farmDoor(detail,face,side,quad,s,y,H,w,tx,tz,nx,nz,seed){
+  const paint=[indigo,reed,cobalt][seed%3],jamb=tint(paint,.58);
+  const wood=tint(paint,1.31),blue=linear([.263,.338,.366]);
+  const far=abs(side(s,y)[2])>524284,gap=far?.093:.059;
+  const d=.067+gap;
+  const panel=(l,r,b,t,z,c)=>face(detail,s+l,s+r,y+b,y+t,z,c,5000);
+  const edge=w-.095,split=seed&1?w*.26:0;
+  panel(-w,w,-.069,H,d,jamb);
+  for(const sign of [-1,1]){
+    const p=side(s+sign*w,y-.069),q=side(s+sign*w,y+H);
+    quad(detail,[p,q,side(s+sign*w,y+H,d),side(s+sign*w,y-.069,d)],
+      tx*sign,0,tz*sign,tint(jamb,.73),5000);
+  }
+  const lintel=(h,z)=>side(s+h,y+H,z);
+  quad(detail,[lintel(-w,0),lintel(-w,d),lintel(w,d),lintel(w,0)],0,1,0,wood,5000);
+  const front=d+gap;
+  const pin=(x,h,c)=>detail.v(...side(s+x,y+h,front+gap),nx,0,nz,c,5000);
+  const light=tint(paint,1.61);
+  // Brush highlights on the rails and a thin line of reflected sky.
+  function wash(a,b,h,t,low,high){
+    detail.q(pin(a,h,low),pin(b,h,low),pin(b,t,high),pin(a,t,high));
+  }
+  for(const [l,r]of [[-edge,split-.046],[split+.046,edge]]){
+    const a=l+.057,b=r-.057;
+    panel(l,r,.042,H-.088,front,paint);
+    wash(a,b,.145,H*.463,wood,jamb);
+    panel(a,b,.089,.145,front+gap,light);
+    const glass=l<0?blue:tint(blue,1.26);
+    wash(a,b,H*.537,H*.67,tint(glass,.61),glass);
+    wash(a,b,H*.67+.062,H-.247,tint(glass,1.54),glass);
+    panel(a,b,H*.67,H*.67+.062,front+gap,jamb);
+    panel(a,b,H-.247,H-.181,front+gap,wood);
+  }
+  // Offset the pull from the stile with two small bent ends.
+  const p=split-.114;
+  const end=(t,h,z,c)=>detail.v(...side(s+p+t,y+h,front+z),nx,0,nz,c,5000);
+  const pair=(h,z,c)=>[end(-gap*.61,h,z,c),end(gap*.61,h,z,brass)];
+  let last=pair(.77,gap*.107,coal);
+  for(const [h,z,c]of [[.824,gap*1.52,strap],[.971,gap*1.52,brass],[1.03,gap*.107,lime]]){
+    const next=pair(h,z,c);
+    detail.q(last[0],last[1],next[1],next[0]);last=next;
+  }
+}
+
 function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, quad, earcut,
               ax, az, u0, v0, u1, v1, palette, counter) {
   // Glass landmarks retain the common curtain-wall path. Bits 6 and 7 are
@@ -1279,9 +1327,34 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       const [px,,pz]=side(s,0), y=height(px,pz)+.13, w=min(slot*.43,industrial ? 1.8 : .67);
       const H=min(industrial ? 3.5 : 2.19,eave-y-.16);
       if (H>1.7) {
-        if(home)face(detail,s-slot*.33,s+slot*.33,skirt,porchRoof?eave-.13:min(eave-.13,max(y+H+.27,feet+.87*floorH)),.067,tiled?timber:wc);
+        let paintedDoor=false;
+        // A few single-storey homes have maize tied along one opening
+        // beside the entrance in autumn. Send only the anchor. The same
+        // plain wall, windows and collision outline serve all seasons.
+        if(k===2&&rect&&shape&&!counter&&!gate&&!porchRoof&&front&&south&&
+          rows===1&&h>=3.5&&h<=5.5&&bays>=3&&half>3.95&&half<9.84&&
+          run>=2.04&&run<=5.08&&rise>.5&&eave-high>2.67&&
+          (abs(cx+108000)>=18000||abs(cz+162000)>=18000)&&
+          (seed>>>19)%100>=28&&(seed>>>19)%100<39){
+          // Hang more strings along the photographed coast.
+          const coast=cx>84000&&cx<153000&&cz< -252000&&cz> -325000;
+          if(coast||(seed>>>19)%100<33){
+            paintedDoor=true;
+            const bay=entranceBay>0?entranceBay-1:1;
+            const [x,,z]=side((bay+.5)*slot,0);
+            (coll.cornRails ||= []).push({x,z,y:eave-.365,nx,nz,width:min(2.11,slot*.78),seed});
+          }
+        }
+        if(paintedDoor){
+          // Keep the plaster infill between the existing uprights and
+          // leave both the sill and the dark fascia uninterrupted.
+          const rim=tiled?slot*.5-.074:slot*.33;
+          face(detail,s-rim,s+rim,skirt+(tiled?.076:0),eave-.31,.067,tone,7000);
+        }else if(home)face(detail,s-slot*.33,s+slot*.33,skirt,porchRoof?eave-.13:min(eave-.13,max(y+H+.27,feet+.87*floorH)),.067,tiled?timber:wc);
         if(porchRoof){
           porch(detail,quad,side,face,s,y,H,w,eave,run,tx,tz,nx,nz,wc,rc,porchTrim);
+        }else if(paintedDoor){
+          farmDoor(detail,face,side,quad,s,y,H,w,tx,tz,nx,nz,seed);
         }else{
           face(detail,s-w,s+w,y-.09,y+H,.085,coal);
           face(detail,s-w+.09,s+w-.09,y+.015,y+H-.12,.10,gate?timber:paint);

@@ -402,6 +402,16 @@ Stand by the coach at `Songdowon Hotel` for a view of the entrance canopy and th
 
 Look for fabric and bowls in the windows at `Kwangjang Department Store`. At `Hyesan City Cultural Hall`, follow the passage beside the mural to the open courtyard. Fly over `Octagonal Roof by Hyesan Square` for a view of the tiers. East of the square, look for a gold atom at `Ryanggang Provincial Sci-Tech Library (approximate location)`. [Photo notes](NORTH_PHOTOS.md#hyesan-square)
 
+### 혜산 극장 앞 부채춤 / Fan dance in Hyesan
+
+**량강도예술극장**을 검색하고 현관을 마주 본 채 왼편의 두 긴 의자 앞으로 가 보자. 무용수 다섯이 흰빛과 분홍빛이 도는 부채를 펴면 다른 손에 든 긴 천이 뒤따라 흐른다. 앞줄의 옥색 저고리 사이로 뒷줄의 푸른 치마가 보인다. 공연을 보는 두 사람 곁에 부채 상자와 보온병이 놓여 있다.
+
+봄부터 가을까지 게임 시각 오전 8시부터 오후 6시 전까지 볼 수 있다. 비나 눈이 오거나 폭풍이 불면 무늬가 있는 돌바닥만 남는다. 동작 줄이기를 켜면 한 자세로 멈춘다. 이곳에서 공연한다는 설정은 [여러 공연 사진을 보고 상상한 장면](NORTH_PHOTOS.md#hyesan-fans)이다.
+
+Search for **Ryanggang Provincial Art Theatre**. Face the entrance and walk towards the two benches on the left. Five dancers open pink and white fans as ribbons trail from their free hands. Look between the teal jackets for the blue skirts in the second row. A fan case and a flask sit beside the two spectators.
+
+The group appears from 8 am until 6 pm in game time, from spring to autumn. The inlaid paving stays in rain, snow and storms. Reduced motion holds a single pose. [Photographs of different performances](NORTH_PHOTOS.md#hyesan-fans) inspired this fictional scene.
+
 ### 혜산의 극장과 강변 / Theatre and flats in Hyesan
 
 `량강도예술극장`의 계단을 올라 기둥 사이를 걸어 보자. 긴 의자 곁에 부채와 건반을 그린 공연 안내판이 서 있다. `혜산 극장 옆 안마당`에서 현관을 찾아보고 `혜산 압록강변 살림집`의 강 쪽 베란다와 뒤편 출입구를 돌아볼 수 있다. [사진에서 확인한 부분과 추정한 부분](NORTH_PHOTOS.md#ryanggang-river)을 구분했다.
@@ -871,6 +881,10 @@ A house about 7 m east and 26 m south of the Sariwon pin has [a white ridge with
 안주시 지도 핀에서 동쪽 10m, 남쪽 25m쯤에 있는 낮은 집 옆에 [높이가 다른 옹기 두 개](NORTH_PHOTOS.md#earthen-jars)가 보인다. 한쪽은 짚으로 덮었다.
 
 Look along the end wall of the low house about 10 m east and 25 m south of the Anju pin. One of the [two storage jars](NORTH_PHOTOS.md#earthen-jars) has a straw cover.
+
+가을에 비나 눈이 오지 않을 때 사리원시 지도 핀에서 동쪽 11 m, 남쪽 27 m쯤 걸으면 푸른 문 옆 창가에 매달린 [강냉이](NORTH_PHOTOS.md#hanging-maize)를 볼 수 있다. 개성 북안동 기와골목에서 동쪽으로 70 m쯤 가면 기와 처마 아래에도 보인다.
+
+On a dry autumn day, look above the window beside a blue-green door about 11 m east and 27 m south of the Sariwon city pin for [maize hanging under the eaves](NORTH_PHOTOS.md#hanging-maize). Another row hangs from a tiled house about 70 m east of the Buk-an-dong Tiled Alley pin in Kaesong.
 
 북한 건물을 그리는 모듈은 해당 구역의 건물을 처음 그릴 때 불러온다. 한 지붕의 용마루와 처마 높이는 근경과 중경에서 같다. 마당이 파인 집은 실제 외곽선을 따라 지붕을 나눈다. 경사진 지붕은 충돌면도 경사를 적용한다. 지표 고도는 기본 40 m 격자에 맞췄고 주요 지역에는 더 조밀한 격자를 쓴다. 난간, 처마, 돌계단, 교량 부재와 야간 조명은 추정이다.
 

@@ -212,6 +212,72 @@ static void CheckHandset(const std::string& Root,const Collection& Table)
     assert(Frame.Gestures.List[0].IsFlyer() && Frame.Gestures.List[1].IsSkewer());
     assert(!(KoopLayers::Supported(true,true,true,true,true,true)&KoopLayers::CupData));
     assert(KoopLayers::Supported(true,true,false,false,false,false,true)&KoopLayers::CupData);
+    assert(!(KoopLayers::Supported(true,true,true,true,true,true,true)&KoopLayers::BagData));
+    assert(KoopLayers::Supported(true,true,false,false,false,false,false,true)&KoopLayers::BagData);
+    const char* Files[]={"Case.khp","Handbag.khp","Tote.khp","Plum.khp"};
+    const PropKind Kinds[]={PropKind::Briefcase,PropKind::Handbag,PropKind::Tote,PropKind::Plum};
+    for (unsigned J=0;J<4;++J)
+    {
+        const auto Mesh=Read(Root+Files[J]);
+        KoopSocial::Handset Carry;
+        assert(!Carry.Open(Mesh.data(),Mesh.size(),Table.Session,Kinds[(J+1)%4]));
+        assert(!Carry.Open(Mesh.data(),Mesh.size(),Table.Session+1,Kinds[J]));
+        assert(!Carry.Open(Mesh.data(),Mesh.size()-1,Table.Session,Kinds[J]));
+        assert(Carry.Open(Mesh.data(),Mesh.size(),Table.Session,Kinds[J]));
+    }
+    assert(!(KoopLayers::Supported(true,true)&KoopLayers::ScreenData));
+    assert(KoopLayers::Supported(true,true,true)&KoopLayers::ScreenData);
+    for (const std::string Which:{"PhoneUp","PhoneHeld","PhoneDown"})
+    {
+        const auto File=Read(Root+Which+".kxl");
+        assert(Frame.Open(File.data(),File.size()) && Frame.Gestures.Count==1);
+        const auto& G=Frame.Gestures.List[0];
+        assert(G.Reading() && G.Hands && G.Action()==3 && (G.Load()==1)==(Which=="PhoneHeld"));
+        const auto A=Frame.Base.At(0);
+        U32 Row=0;
+        const Rig* R=Table.Find(A.Model,Row);
+        const auto T=Frame.At(0);
+        const auto F=Frame.AtFace(0);
+        Closeup Look;
+        assert(R && !Look.Set(Row,T,F,A.Id));
+        assert(Look.Set(Row,T,F,A.Id,&G,R));
+        const auto Step=Which=="PhoneDown" ? Look.Previous : Look.Current;
+        assert(Step.A>=16 && Step.A<32 && Step.B>=16 && Step.B<32);
+        if (Which=="PhoneUp") assert(Step.A==25 && Step.B==26 && Step.Alpha==.5f);
+        if (Which=="PhoneDown") assert(Step.A==21 && Step.B==22 && Step.Alpha==0);
+        for (const bool Fitted:{false,true})
+        {
+            const auto Device=G.Prop(Fitted);
+            assert(Device.Valid());
+            if (!G.Load()) continue;
+            const auto Luggage=G.Prop(Fitted,true);
+            assert(Luggage.Valid() && Device.Centre.Y>Luggage.Centre.Y);
+        }
+    }
+    const char* Carried[]={"Briefcase","BagBase","ToteSip","BagCup","BagRain","BagCall"};
+    const unsigned Styles[]={1,2,3,2,4,1};
+    for (unsigned J=0;J<6;++J)
+    {
+        const auto Sample=Read(Root+Carried[J]+".kxl");
+        assert(Frame.Open(Sample.data(),Sample.size()) && Frame.Gestures.Count==1);
+        const auto& G=Frame.Gestures.List[0];
+        assert(G.Load()==Styles[J] && G.OnlyBag()==(J<2) && G.TwoProps()==(J>=2));
+        assert(G.IsIced()==(J==2) && G.IsCup()==(J==3) && G.IsUmbrella()==(J==4));
+        if (J==4) assert(G.Canopy.Valid());
+        assert(bool(G.Hands)==(J!=1) && !G.WithPhone());
+        for (const bool Fitted : {false,true})
+        {
+            if (Fitted && !G.Hands) continue;
+            const auto Right=G.Prop(Fitted,J>=2);
+            assert(Right.Valid());
+            if (J<2) continue;
+            const auto Left=G.Prop(Fitted);
+            assert(Left.Valid() && Left.Centre.Y>Right.Centre.Y);
+            // A tote hangs from the shoulder. The other bags hang low.
+            if (J==2) assert(Right.Centre.Z>120 && Right.Centre.Z<160);
+            else assert(Left.Centre.Z>Right.Centre.Z && Right.Centre.Z<100);
+        }
+    }
     const auto Hot=Read(Root+"Cup.khp"),Cold=Read(Root+"Iced.khp");
     KoopSocial::Handset Drink;
     assert(!Drink.Open(Cold.data(),Cold.size(),Table.Session,PropKind::Cup));
@@ -794,7 +860,7 @@ int main(int Argc,char** Argv)
         std::cout<<"slot "<<Ticket.Slot<<" revision "<<Ticket.Revision<<" body "<<V.Vertices(false)
             <<" head "<<V.Vertices(true)<<" moving "<<Curves.Vertices()<<"\n";
     }
-    for (unsigned I=0;I<92;++I)
+    for (unsigned I=0;I<120;++I)
     {
         auto Bad=Read(Root+"Bad"+std::to_string(I)+".kxl");
         assert(!Packet.Open(Bad.data(),Bad.size()));
@@ -827,5 +893,5 @@ int main(int Argc,char** Argv)
             ++Phases;
         }
     }
-    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 92 mismatched closeups and gestures.\n";
+    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 120 mismatched closeups and gestures.\n";
 }

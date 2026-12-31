@@ -109,8 +109,16 @@ struct FView
 {
     Collection Data,WithFaces;
     FHandsets Handsets,Flyers,Skewers,Umbrellas,Cups,Iced;
-    FHandsets& Props(const KoopSocial::Gesture& Action)
+    FHandsets Bags[4];
+    bool HasBags() const
     {
+        for (const auto& Bag:Bags) if (!Bag.Ready()) return false;
+        return true;
+    }
+    FHandsets& Props(const KoopSocial::Gesture& Action,bool Second=false)
+    {
+        if (Action.OnlyBag() || (Second && Action.Load())) return Bags[Action.Load()-1];
+        if (Second) return Handsets;
         if (Action.IsCup()) return Cups;
         if (Action.IsIced()) return Iced;
         return Action.IsUmbrella() ? Umbrellas : Action.IsSkewer() ? Skewers : Action.IsFlyer() ? Flyers : Handsets;
@@ -132,6 +140,7 @@ struct FView
         Umbrellas.Clear();
         Cups.Clear();
         Iced.Clear();
+        for (auto& Bag:Bags) Bag.Clear();
         ActiveSlots=0;
         People.Empty();
         Data=Collection{};
@@ -164,6 +173,10 @@ struct FView
         Umbrellas.Attach(Folder,Session,KoopSocial::PropKind::Umbrella);
         Cups.Attach(Folder,Session,KoopSocial::PropKind::Cup);
         Iced.Attach(Folder,Session,KoopSocial::PropKind::Iced);
+        Bags[0].Attach(Folder,Session,KoopSocial::PropKind::Briefcase);
+        Bags[1].Attach(Folder,Session,KoopSocial::PropKind::Handbag);
+        Bags[2].Attach(Folder,Session,KoopSocial::PropKind::Tote);
+        Bags[3].Attach(Folder,Session,KoopSocial::PropKind::Plum);
         const FString Motion=FPaths::Combine(Folder,TEXT("Motion.kgm"));
         const int64 MotionBytes=IFileManager::Get().FileSize(*Motion);
         if (MotionBytes>=16 && MotionBytes<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Motion))
@@ -179,8 +192,9 @@ struct FView
         Skewers.Begin();
         Cups.Begin();
         Iced.Begin();
+        for (auto& Bag:Bags) Bag.Begin();
         Umbrellas.Begin();
-        if (!Ready) { Handsets.End(); Flyers.End(); Skewers.End(); Umbrellas.End(); Cups.End(); Iced.End(); return; }
+        if (!Ready) { Handsets.End(); Flyers.End(); Skewers.End(); Umbrellas.End(); Cups.End(); Iced.End(); for (auto& Bag:Bags) Bag.End(); return; }
         const auto& Packet=Layers.Base;
         const auto& F=Packet.State;
         const int32 Limit=FMath::Clamp(NearCount.GetValueOnGameThread(),0,512);
@@ -251,7 +265,7 @@ struct FView
                         {
                             const FTransform At(FRotator(0,A.Yaw,0),FVector(A.At.X,A.At.Y,A.At.Z));
                             Props(*Action).Draw(Owner,Action->Prop(true),At,Action->Canopy);
-                            if (Action->WithPhone()) Handsets.Draw(Owner,Action->Prop(true,true),At,Action->Canopy);
+                            if (Action->TwoProps()) Props(*Action,true).Draw(Owner,Action->Prop(true,true),At,Action->Canopy);
                         }
                         Shown.Add(C.Motion.Index);
                         continue;
@@ -265,12 +279,12 @@ struct FView
                 {
                     const FTransform At(FRotator(A.Pitch,A.Yaw,A.Roll),FVector(A.At.X,A.At.Y,A.At.Z));
                     const float Bend=Expression(C.Look,C.Id,Action).Bend;
-                    const auto Grip=[&](bool Phone)
+                    const auto Grip=[&](bool Second)
                     {
-                        return Action->Prop(false,Phone).OnCrowd(C.Model->Waist,C.Model->HeadZ,Bend,C.Look.Width,A.Scale);
+                        return Action->Prop(false,Second).OnCrowd(C.Model->Waist,C.Model->HeadZ,Bend,C.Look.Width,A.Scale);
                     };
                     Props(*Action).Draw(Owner,Grip(false),At,Action->Canopy);
-                    if (Action->WithPhone()) Handsets.Draw(Owner,Grip(true),At,Action->Canopy);
+                    if (Action->TwoProps()) Props(*Action,true).Draw(Owner,Grip(true),At,Action->Canopy);
                 }
                 Shown.Add(C.Motion.Index);
             }
@@ -281,6 +295,7 @@ struct FView
         Umbrellas.End();
         Cups.End();
         Iced.End();
+        for (auto& Bag:Bags) Bag.End();
         for (uint32 I=0;I<KoopLayers::CloseupLimit;++I)
             if ((ActiveSlots&~Used)&(1u<<I)) Fittings[I].Clear();
         ActiveSlots=Used;

@@ -1,5 +1,6 @@
 // Short evening trips from actual shop doors and residential entrances.
 // The curb renderer owns the bag again as soon as its next layout accepts it.
+import { canDraw } from '../people/switch.js';
 const { abs, atan2, cos, hypot, min, max, sin, PI } = Math;
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z);
 const mix = (a, b, f) => a + (b - a) * f;
@@ -44,7 +45,7 @@ async function resident(id, needed) {
   const [{ citizenAvatar }, { getStage }, { GESTURES }] = await Promise.all([
     import('../npc/citizen-avatar.js'), import('../people/stage.js'), import('../people/gestures.js')
   ]);
-  if (!needed()) return;
+  if (!needed() || !canDraw()) return;
   const stage = await getStage();
   // Same hand target in metres for the walk and the lowering motion.
   const grip = (o, k) => o.hand('R', { point: [-.31, .78 - .4 * k, .16 + .24 * k],
@@ -78,6 +79,7 @@ export function createSetout(T, scene, source, invalidate, hire = resident) {
     redraw();
   }
   function offer(b, doors) {
+    if (!canDraw()) return false;
     if (job?.b.id === b.id && job.placed) {
       sack.visible = false;
       return false;
@@ -158,6 +160,10 @@ export function createSetout(T, scene, source, invalidate, hire = resident) {
         clear: !!tint }, doors);
     },
     update(dt, pos) {
+      if ((job || pending.size) && !canDraw()) {
+        finish(); pending.clear(); redraw();
+        return;
+      }
       if (!job && pending.size) {
         let nearest;
         for (const j of pending.values()) if (!nearest || distance(pos, j.b) < distance(pos, nearest.b)) nearest = j;

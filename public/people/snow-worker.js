@@ -1,5 +1,5 @@
 import { citizenAvatar } from '../npc/citizen-avatar.js';
-import { getStage } from './stage.js';
+import { canDraw } from './switch.js';
 import { GESTURES } from './gestures.js';
 
 // Keep the ordinary walking clip below the waist. Both palms meet the crossbar
@@ -21,8 +21,11 @@ GESTURES.push_snow = {
 };
 
 export async function snowWorker(id, stillNeeded) {
+  if (!canDraw() || !stillNeeded()) return null;
+  const { getStage } = await import('./stage.js');
+  if (!canDraw() || !stillNeeded()) return null;
   const stage = await getStage();
-  if (!stillNeeded()) return null;
+  if (!canDraw() || !stillNeeded()) return null;
   const npc = { uuid: id, age: 36 + id.length % 15, sex: 'm' };
   const profile = citizenAvatar(npc, 'kr-worker', undefined, 1.73);
   profile.acc.hat = ['helmet', '#e7ac22'];

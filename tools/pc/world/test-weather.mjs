@@ -10,7 +10,7 @@ import * as THREE from '../../../src/three-ns.js';
 import { createWeatherSystem } from '../../../src/weather.js';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities } from './layers.mjs';
+import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures } from './layers.mjs';
 import { pavement } from '../../../public/winter/pavement.js';
 import { compile } from '../../../scripts/lib/cxx.mjs';
 
@@ -109,6 +109,34 @@ try {
   assert.deepEqual(cold.atmosphere.pavement.centre,[1000,20,1000]);
   const base=encodeFrame(cold,session,serial);
   assert.deepEqual(driver.write(cold,serial),withLayers(base,{ATM1:air}),'legacy weather');
+  const masks=Object.values(capabilities);
+  assert.equal(new Set(masks).size,masks.length);
+  assert.ok(masks.every(bit=>bit>0 && !(bit&(bit-1))));
+  assert.equal(capabilities.bags,1<<21);
+  assert.equal(capabilities.screen,1<<22);
+  assert.equal(sessionFeatures(1<<23),1<<23,'An unknown isolated bit cannot opt in to spectators');
+  const common=(1<<21)-1;
+  for (let i=0;i<4;i++) {
+    const pair=i<<21;
+    const main=common|pair;
+    assert.equal(sessionFeatures(main),main);
+    for (let j=0;j<2;j++) {
+      const preview=main|(1<<23)|(j<<24);
+      const expected=common|capabilities.viewer|(j?capabilities.yards:0)|
+        (i&1?capabilities.pavement:0)|(i&2?capabilities.hall:0);
+      assert.equal(sessionFeatures(preview),expected);
+      assert.equal(sessionFeatures(preview)&(capabilities.bags|capabilities.screen),0);
+      const current=expected|pair;
+      assert.equal(sessionFeatures(current),current);
+    }
+  }
+  // The shared bag flag cannot upgrade weather to ATM2 by accident.
+  const luggage=frameWriter(dir,session);
+  await luggage.prepare();
+  ack.writeUInt32LE(capabilities.atmosphere|capabilities.bags|capabilities.screen,8);
+  writeFileSync(join(dir,'Features.kxl'),ack);
+  assert.deepEqual(luggage.write(cold,serial),withLayers(base,{ATM1:air}));
+  assert.ok(!luggage.hall && !luggage.yards);
   const cinematic=frameWriter(dir,session);
   await cinematic.prepare();
   ack.writeUInt32LE(capabilities.atmosphere|capabilities.pavement,8);
@@ -142,17 +170,18 @@ try {
   // scenery must leave the weather-only negotiation above unchanged.
   const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);
   const rig=capabilities.gait,faces=capabilities.faces|capabilities.near|capabilities.social|capabilities.stance;
-  const support=Buffer.alloc(128*4);
-  for (let i=0;i<128;i++) {
+  const support=Buffer.alloc(256*4);
+  for (let i=0;i<256;i++) {
     const hasRig=(i&2)!==0,hasFaces=hasRig && (i&1)!==0;
     const hasHandset=hasFaces && (i&4)!==0;
     const hasFlyer=hasFaces && (i&8)!==0;
     const hasSkewer=hasFaces && (i&16)!==0;
     const hasUmbrella=hasFaces && (i&32)!==0;
     const hasCups=hasFaces && (i&64)!==0;
-    const missing=(hasRig?0:rig)|(hasFaces?0:faces)|(hasHandset?0:capabilities.handsets)|
+    const hasBags=hasFaces && (i&128)!==0;
+    const missing=(hasRig?0:rig)|(hasFaces?0:faces)|(hasHandset?0:capabilities.handsets|capabilities.screen)|
       (hasFlyer?0:capabilities.flyers)|(hasSkewer?0:capabilities.skewers)|(hasUmbrella?0:capabilities.umbrellas)|
-      (hasCups?0:capabilities.cups);
+      (hasCups?0:capabilities.cups)|(hasBags?0:capabilities.bags);
     support.writeUInt32LE(all & ~missing,4*i);
   }
   writeFileSync(join(dir,'Support.bin'),support);

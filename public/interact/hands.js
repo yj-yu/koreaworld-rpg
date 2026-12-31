@@ -2,10 +2,60 @@
 // when it is there, so that sound, words and money follow the touch and not the key. react() lays a short movement over whatever
 // the body is doing. Movement keys always win: they let go at once. The realistic body draws it (people/player.js, `at` and
 // `over`); the earlier body only walks and turns. Reaching distances and times are estimates.
+import { gameDay } from '../lib/game-day.js';
+
 const { hypot, max, min, atan2, sin, cos, exp, PI, abs } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const wrap = a => a - 2 * PI * Math.round(a / (2 * PI));
 export const WALK = 1.25, REACH = .32, BACK = .30;          // m/s for the last steps, seconds for the hand to get there and back
+
+// The game supplies a live reader. Some scenes already have the weather object.
+export const shopWeather = g => typeof g.weather === 'function' ? g.weather() : g.weather;
+
+// A disposable umbrella lasts for this game day, including a ride or a second visit.
+// Keep the receipt intact while the player opens and closes the umbrella.
+export function shopUmbrella(ctx, modes, person) {
+  const { st, G = () => globalThis.__game } = ctx;
+  const store = 'seoulworld-rpg.life.v1';
+  let cold, held, open;
+  function read() {
+    try { return JSON.parse(localStorage.getItem(store) || '{}'); } catch {}
+  }
+  function paid() {
+    const g = G(), world = g?.manifest?.worldId, id = person();
+    if (!world || !id) return;
+    const entry = [world, id, gameDay()], state = g.life?.state;
+    if (state) { cold = null; state.umbrella = entry; g.life.save?.(); return; }
+    // The till can open before life.js. Leave unrelated and unreadable saves alone.
+    cold = { world, id, entry };
+    const sv = read();
+    if (sv && typeof sv === 'object' && !Array.isArray(sv)) {
+      sv.umbrella = entry;
+      try { localStorage.setItem(store, JSON.stringify(sv)); } catch {}
+    }
+  }
+  function outside() {
+    if (st.mode !== 'walk' || st.seat || st.bike || st.swimP || st.doing || st.home?.active ||
+        st.inCar || !modes?.includes(shopWeather(ctx)?.mode)) return null;
+    const g = G(), world = g?.manifest?.worldId;
+    if (!world || g.traffic?.riding) return null;
+    const id = person(), state = g.life?.state;
+    if (state) cold = null;
+    else if (cold?.world !== world || cold.id !== id) cold = { world, id, entry: read()?.umbrella };
+    const entry = state ? state.umbrella : cold.entry;
+    if (!Array.isArray(entry) || entry[0] !== world || entry[1] !== id || entry[2] !== gameDay()) return null;
+    const goods = st.hands;
+    if (open && goods === held) return open;
+    const pole = goods?.find(h => h.need === 'umbrella-closed');
+    if (!pole && (goods?.length > 1 || goods?.[0]?.grip === 'both')) return null;
+    const side = pole?.side || (goods?.[0]?.side === 'L' ? 'R' : 'L');
+    const canopy = { key: side + 'umbrella', do: 'umbrella', side, need: 'umbrella', colour: '#2b3a55' };
+    held = goods;
+    open = pole ? goods.map(h => h === pole ? canopy : h) : goods?.length ? [...goods, canopy] : [canopy];
+    return open;
+  }
+  return { paid, outside };
+}
 
 export function createHands({ st, keys, velVec, coll, G = () => globalThis.__game }) {
   const P = st.pos; let job = null, act = null, load = null;          // job: hands on something. act: a passing movement

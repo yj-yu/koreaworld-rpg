@@ -29,7 +29,9 @@ for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '
   const timers = globalThis.setTimeout, rests = []; let end = null; globalThis.setTimeout = (f, ms) => { rests.push(ms); end = f; return 0; };
   const S = await open(true); let told = 0, not = 0, back = 0; S.onGiveUp(() => { throw new Error('one listener fails'); }); S.onGiveUp(() => told++); S.onGiveUp(() => not++)(); S.onAgain(() => back++); await S.calm();
   S.giveUp('test', new Error('x')); S.giveUp('again'); assert.deepEqual([S.wanted(), told, not, back, S.lite()], [true, 1, 0, 0, false]); assert.match(S.reason(), /^test: x/); S.onGiveUp(() => told++); assert.equal(told, 2);
+  assert.ok(!S.canDraw(), 'keep street jobs out during a retry');
   let free = false; const waits = S.calm().then(() => (free = true)); await null; assert.ok(!free); end(); await waits; assert.deepEqual([S.reason(), back], ['', 1]);
+  assert.ok(S.canDraw());
   S.giveUp('test'); assert.ok(told === 4 && S.lite(), 'the second time in their light setting'); for (let i = 0; i < 4; i++) { end(); S.giveUp('test'); } assert.deepEqual(rests, [8e3, 3e4, 12e4, 3e5, 3e5, 3e5]); end();
   // a file that is missing touches nobody else, an end of the worker everybody, other faults the third time
   const n = rests.length, P = await open(true); for (let i = 0; i < 9; i++) P.trouble('coat', new Error('PackError coat-f.kpl 404')); P.trouble('a', new Error('odd look')); P.trouble('b', new Error('odd look')); assert.equal(P.reason(), ''); P.trouble('c', new Error('odd look')); assert.match(P.reason(), /odd look/);
@@ -71,6 +73,12 @@ for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '
   assert.ok(Math.abs(size.x - .8) < 1e-6 && at.distanceTo(new THREE.Vector3(3, 1, 2)) < 1e-6); assert.ok(Math.abs(now.leg.rotation.x - 1.2) < 1e-6 && now.body.position.y === .7, 'the pose is taken over'); assert.ok(!was.mesh.visible && now.mesh.visible && handle.earlier === false);
   assert.equal(handle.look, 'now'); handle.look = 'other'; assert.equal(next.look, 'other', 'what else a body has comes from the new one');
   handle.step(.1); street.updateMatrixWorld(true); street.updateMatrixWorld(true); assert.ok(steps === 1 && Math.abs(now.leg.rotation.x - .1) < 1e-6, 'a step is not overwritten'); was.leg.rotation.x = 1; handle.step(.1); street.updateMatrixWorld(true); assert.ok(Math.abs(now.leg.rotation.x - 1) < 1e-6, 'a new pose from outside wins'); handle.dispose(); assert.ok(gone === 2 && !handle.obj.parent);
+}
+{ // A snowy pavement must respect the same explicit opt-out, before getStage.
+  globalThis.location = { search: '?people=0' };
+  const { snowWorker } = await import('../public/people/snow-worker.js');
+  assert.equal(await snowWorker('test', () => true), null);
+  delete globalThis.location;
 }
 console.warn = warn;
 console.log('people-switch: one line, one visit by address, and loaded again after a fault');

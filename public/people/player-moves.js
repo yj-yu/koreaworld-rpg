@@ -1,13 +1,69 @@
 // Movements only the player makes: at home, at a car, in the water, after being knocked over. Same recipes as gestures.js
 // (hands in arm lengths from the shoulder: x away from the middle, y up, z ahead), kept apart because no citizen needs them.
 // arg.k is how far a movement that somebody else times has gone, 0 to 1.
-import { GESTURES } from './gestures.js';
+import { GESTURES, gesture } from './gestures.js';
 import { smooth } from './poser.js';
 
 const { sin, cos, PI, max, abs } = Math, TURN = 2 * PI;
 const both = f => { f('L', 1); f('R', -1); }, pulse = (x, at, len) => { x = (x - at) / len; return x <= 0 || x >= 1 ? 0 : sin(PI * x) ** 2; };
 const front = (o, x, y, z) => [x * o.scale, y, o.joint('Chest')[2] + z * o.scale];          // a spot of the room: metres from the middle, above the floor, ahead of the chest
 const top = o => o.arg?.height || .90;                                                       // worktop, basin
+
+// Raise the tip in front of the body before spreading the ribs. Reversing
+// during a shower uses the same hand and the same progress, even mid turn.
+const pole = x => !x.at && (x.need === 'umbrella' || x.need === 'umbrella-closed');
+function liftPole(a, dt, open, spare, unit) {
+  const t = a.lift = Math.max(0, Math.min(1, (a.lift || 0) + dt * (open ? 1 : -1) / .85));
+  // Open in front of the forehead. A spreading rib is lower than the
+  // final rim and would pass through the face if centred too early.
+  const h = smooth(t / .42), spread = smooth((t - .42) / .34), over = smooth((t - .76) / .24);
+  const side = a.side === 'L' ? 1 : -1;
+  const grip = a.arg = a.to ||= { point: [0, 0, 0], axis: {}, unit };
+  grip.span = .055 + .945 * spread;
+  const p = grip.point, axis = grip.axis;
+  p[0] = side * (.30 - .10 * h - .02 * over) * unit;
+  p[1] = (.88 + .53 * h - .07 * over) * unit;
+  p[2] = (.12 + .28 * h - .08 * over) * unit;
+  const pitch = 3.03 - 2.67 * h - .56 * over, roll = side * (.14 - .32 * over);
+  axis.dx = sin(roll); axis.dy = cos(roll) * cos(pitch); axis.dz = cos(roll) * sin(pitch);
+  axis.shift = 0;
+  axis.assist = spare ? smooth((t - .28) / .18) * smooth((.88 - t) / .15) : 0;
+  axis.other = .09 + .13 * spread;
+}
+
+// What the hands hold while the player walks about: st.seat.hands in a shop (interact/till.js), st.hands in the street. Entries
+// { key, do, side, need, colour, arg, at }, at: a spot of the world the hand is at instead of an arg. The body walks on as usual.
+export function carryGoods(body, carried, host, list, dt, street) {
+  for (const [key, a] of carried) {
+    if (a.to?.span != null) {
+      if (street && list?.some(x => pole(x) && x.side === a.side)) continue;
+      // The receipt can outlive the parcels. Put a lone umbrella away
+      // when it clears, but give the hand to a door or another item at once.
+      if (street && a.lift && !list?.some(x => pole(x) || x.side === a.side || x.grip === 'both')) {
+        liftPole(a, dt, false, !list?.length, a.to.unit);
+        continue;
+      }
+      a.k = 0;
+    } else {
+      if (!a.ending && list?.some(x => x.key === key && x.do === a.g.name && !(street && pole(x)))) continue;
+      if (a.need === 'umbrella-closed') a.k = 0;
+    }
+    a.ending = true;
+    carried.delete(key);
+  }
+  if (list) for (const x of list) {
+    if (street && pole(x)) {
+      const key = 'pole.' + x.side;
+      const a = body.acts.start('umbrella', { key, side: x.side, need: 'umbrella', colour: x.colour });
+      carried.set(key, a);
+      liftPole(a, dt, x.need === 'umbrella', list.length === 1, body.driver.marks.size);
+      continue;
+    }
+    const g = gesture(x.do); if (!g) continue; const a = body.acts.start(x.do, { key: x.key, side: x.side || 'R', need: x.need, colour: x.colour, seconds: 1e9 }); carried.set(x.key, a);
+    if (g.seconds && a.t > g.seconds) a.t -= g.seconds;
+    if (x.at) { const p = host.position, s = Math.sin(host.rotation.y), k = Math.cos(host.rotation.y), z = 1 / (body.obj.scale.y || 1), dx = x.at.x - p.x, dz = x.at.z - p.z; a.arg = { p: [(dx * k - dz * s) * z, (x.at.y - p.y) * z, (dx * s + dz * k) * z], how: x.how, lean: x.lean }; } else a.arg = x.arg || null;
+  }
+}
 
 const LIST = {
   // ---- in the air. kind: 0 both feet, 1 off one foot while running, 2 arms up. v: 1 leaving the ground, 0 at the top, -1 coming down

@@ -6,6 +6,7 @@
 import { friends, seatedAt } from '../online/place.js';
 import { createCrew, CREW } from './shop-crew.js'; // greeting, small work, browsing, the queue, talk at the tables
 import { blocked } from './shop-floor.js';
+import { canDraw } from '../people/switch.js';
 const { sin, cos, atan2, hypot, min, max, floor, random, PI, abs, round } = Math;
 const h32 = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
 const ang = a => atan2(sin(a), cos(a));
@@ -683,7 +684,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
 
   // Whoever stands in front of a wall of mirror shows in it (public/people/mirror.js), the player too.
   let mirror = null, shut = false; const seenBy = [];
-  if (room.mirror) import('../people/mirror.js').then(m => m.createMirror({ axis: room.mirror.axis, plane: (room.mirror.axis ? O.z : O.x) + room.mirror.at, player: () => G.scene?.getObjectByName('seoul-quaternius-avatar') })).then(m => { if (shut) m.dispose(); else mirror = m; }).catch(e => console.warn('mirror', e));
+  if (room.mirror && canDraw()) import('../people/mirror.js').then(m => m.createMirror({ axis: room.mirror.axis, plane: (room.mirror.axis ? O.z : O.x) + room.mirror.at, player: () => G.scene?.getObjectByName('seoul-quaternius-avatar') })).then(m => { if (shut) m.dispose(); else mirror = m; }).catch(e => console.warn('mirror', e));
 
   N.guests = out; N.guestOnly = true;
   return {

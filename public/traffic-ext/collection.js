@@ -2,6 +2,7 @@ import { planTrip, transfer } from './refuse-trip.js';
 
 // Last metres of the district collection run. Traffic owns the chassis, routing,
 // lights and queues. Distances and handling times are animation estimates.
+import { canDraw } from '../people/switch.js';
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = t => t * t * (3 - 2 * t);
 const slots = [.41, 0, -.41];
@@ -12,7 +13,7 @@ export async function hire(id, needed) {
   const [{ citizenAvatar }, { getStage }, { GESTURES }] = await Promise.all([
     import('../npc/citizen-avatar.js'), import('../people/stage.js'), import('../people/gestures.js')
   ]);
-  if (!needed()) return;
+  if (!needed() || !canDraw()) return;
   const stage = await getStage();
   const grip = (o, y, z) => o.hand('R', { point: [-.31, y, z], palm: [-.9, 0, .1],
     fingers: [-.05, .1, 1], pole: [.7, -.8, -.5], hand: 'shaft', via: 'grip' });
@@ -396,6 +397,7 @@ export function createCollection(T, scene, curb, recruit = hire, unseen) {
     get state() { return job?.state ?? trip?.state; },
     get loaded() { return load.length; },
     update(tr, p, dt) {
+      if (!canDraw()) { if (truck) dispose(); return; }
       check -= dt; dispatch -= dt;
       const near = (ag, range = 72) => ag.active && ag.edge && !ag.off && !ag.c0 && ag !== tr.riding?.agent &&
         Math.hypot(ag.motion[4] - p.x, ag.motion[6] - p.z) < range;

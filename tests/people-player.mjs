@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
-import { GESTURES, gesture, at } from '../public/people/gestures.js';
-import { prop } from '../public/people/props.js';
+import { GESTURES, gesture, at, createActor } from '../public/people/gestures.js';
+import { createProps, prop } from '../public/people/props.js';
 import { holdStill, unveil, warm } from '../public/ui/people-photo.js';
-import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
+import { MOVES, HOME, STROKE, createStroke, carryGoods } from '../public/people/player-moves.js';
 import '../public/people/contact-moves.js'; // player.js loads these too
 
 const text = f => readFileSync(new URL(f, import.meta.url), 'utf8'), file = readFileSync(new URL('../public/avatar-assets/motion.bin', import.meta.url));
@@ -20,6 +20,82 @@ function person(name) {
 const people = Object.keys(rigs).map(person), posers = people.map(p => createPoser(bank, p));
 const where = (p, n) => { p.group.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(p.bones[n].matrixWorld).toArray(); };
 const each = f => people.forEach((p, i) => f(p, (n, t = 1, o = {}, state = {}) => { posers[i].apply({ clip: 'stand', phase: .3, ...state }, [at(n, t, o)]); return p; }));
+
+// A customer turns through the rainy doorway, the shower stops, then
+// starts again while the umbrella is still closing. Also try an occupied hand.
+{
+  const props = createProps({ THREE });
+  const step = (p, side, dt, busy) => {
+    const pose = createPoser(bank, p), acts = createActor(), carried = new Map(), kit = props.attach(p);
+    const body = { acts, driver: pose }, host = new THREE.Group();
+    const up = { key: side + 'umbrella', do: 'umbrella', side, need: 'umbrella' };
+    const down = { key: side + 'folded', do: 'bag', side, need: 'umbrella-closed' };
+    const cup = { key: 'drink', do: 'cup', side: side === 'R' ? 'L' : 'R', need: 'cup' };
+    const other = props.hold(p, 'umbrella', { side });
+    const cloth = other.object.geometry.attributes.position, original = cloth.array.slice();
+    // The actor keeps fading gestures in its prop list. Test that list
+    // directly, including a second change within the fade.
+    const tick = x => {
+      carryGoods(body, carried, host, x ? [x] : null, dt, !!x);
+      acts.advance(dt);
+      assert.equal(acts.needs().filter(n => n.name.startsWith('umbrella')).length, x ? 1 : 0, 'more than one umbrella in one hand');
+    };
+    for (let i = 0; i < .5 / dt; ++i) tick(up);
+    tick(down); tick(up); tick(null);
+    let first, clock = 0;
+    function frame(x, street = true) {
+      const list = x ? busy ? [cup, x] : [x] : null;
+      carryGoods(body, carried, host, list, dt, street);
+      pose.apply({ clip: busy ? 'standBehind' : 'plain', phase: (clock += dt) % 1 }, acts.step(dt));
+      const needs = acts.needs();
+      kit.hold(needs); kit.update(dt);
+      const held = Array.from(kit.held.values()).filter(h => h.name.startsWith('umbrella'));
+      assert.equal(held.length, Number(!!x), 'two umbrellas appeared at a change of weather');
+      if (!x) return;
+      const pole = held[0].object;
+      if (!first) first = pole;
+      assert.equal(pole, first);
+      assert.equal(kit.held.size, busy ? 2 : 1);
+      const aim = needs.find(h => h.name === 'umbrella').to;
+      if (busy) assert.equal(aim.axis.assist, 0);
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(pole.quaternion);
+      const hand = where(p, 'Middle2.' + side);
+      assert.ok(pole.position.distanceTo(new THREE.Vector3(...hand)) < .09);
+      assert.ok(aim.span > 0 && aim.span <= 1);
+      assert.ok(axis.y > .9 || aim.span < .06, 'an open canopy passed through a shoulder');
+      const crown = new THREE.Vector3(...p.marks.crown.p).applyMatrix4(p.bones.Head.matrixWorld);
+      const tip = pole.position.clone().addScaledVector(axis, .62 * pole.scale.y);
+      assert.ok(tip.y > 0);
+      if (aim.span > .6) assert.ok(tip.y > crown.y + .08, p.name + ' needs headroom');
+      if (aim.span > .08) {
+        // The crown must be below the actual cloth, not just its tip.
+        const point = pole.worldToLocal(crown.clone()), positions = pole.geometry.attributes.position;
+        let clear = Infinity;
+        for (let i = 0; i < positions.count; i++) {
+          const x = positions.getX(i) - point.x, z = positions.getZ(i) - point.z;
+          if (x*x + z*z < .10 ** 2) clear = Math.min(clear, positions.getY(i) - point.y);
+        }
+        assert.ok(clear > .02, p.name + ' touched the cloth, clearance ' + clear);
+      }
+      return aim.span;
+    }
+    const run = (x, n) => { let last; for (let i = 0; i < n; i++) last = frame(x); return last; };
+    const full = Math.ceil(1 / dt);
+    assert.equal(run(up, full), 1);
+    const partial = run(down, Math.ceil(.32 / dt));
+    assert.ok(partial > .06 && partial < 1);
+    assert.equal(run(up, full), 1);
+    assert.ok(run(down, full) < .06);
+    assert.deepEqual(cloth.array, original);
+    assert.notEqual(first.geometry, other.object.geometry);
+    const closed = first.geometry.attributes.position;
+    assert.ok(closed.array.every(Number.isFinite));
+    assert.ok(closed.array.every((v, i) => i % 3 === 1 || Math.abs(v) < .07));
+    frame(null, false);
+    other.dispose(); kit.dispose();
+  };
+  for (const p of people) for (const side of ['L', 'R']) step(p, side, side === 'L' ? 1 / 15 : 1 / 60, side === 'R');
+}
 
 // The home table can be only 70 cm wide. Even at the fullest reach, keep
 // heads on their own side and bring the spoon to the lips of the posed rig.

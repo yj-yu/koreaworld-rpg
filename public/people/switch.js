@@ -24,6 +24,8 @@ const phone = () => { const q = new URLSearchParams(globalThis.location?.search 
 export const wanted = () => !lost && (asked ? asked === '1' : ON && (PHONES || !phone()));
 /** Why the people are away at this moment, or ''. */
 export const reason = () => why;
+/** Optional street jobs must not start a stage while drawing is off or waiting for a retry. */
+export const canDraw = () => !why && wanted();
 /** Calls f every time the people are put away (at once too, if they are away now). Returns a function that takes it back. */
 export function onGiveUp(f) { if (why) f(why); after.add(f); return () => after.delete(f); }
 /** Calls f every time they may be loaded again. Returns a function that takes it back. */

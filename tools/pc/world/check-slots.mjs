@@ -35,6 +35,10 @@ const storage=values=>({
   removeItem:k=>{delete values[k];}
 });
 const now=Date.now();
+// Both the work and rest plans of the Busan host have a long stay at
+// home here. Starting at 12:30 can roll past a missed 12:45 lunch on
+// the return trip and correctly debit 3000 won for a meal at home.
+const startHour=16.5;
 const parkKey='seoulworld-rpg:rides-pass', parkDay=new Date(now+9*36e5).toISOString().slice(0,10);
 const host=residents(regions.find(r=>r.sido==='부산').key,now)
   .find(n=>n.age>25 && n.age<50 && n.anchors?.home && n.plan?.length);
@@ -54,7 +58,7 @@ function choose() {
   const i=t.id.findIndex((id,i)=>(t.sexage[i]&127)>=25 && t.work[i] && tileKey(t.x[i]/500,t.z[i]/500)===cell);
   assert.ok(i>=0);
   const u='census:'+t.id[i];
-  return residentBody(u,now,undefined,{u,cell,h:12.5}).person;
+  return residentBody(u,now,undefined,{u,cell,h:startHour}).person;
 }
 const resident=choose();
 const initial=storage({});
@@ -64,13 +68,17 @@ const {lat,lon}=host.anchors.home;
 let payment,order;
 const activation=JSON.parse(readFileSync(new URL('../../../public/data/phone.json',import.meta.url))).fare.gift;
 let expectedWon=432100+REWARD.arrive[1]+REWARD.spot[1];
-// A workday at home can finish an actual schedule slot on arrival.
-const block=planAt(resident,12.5);
-const homeXp=kind==='national' && block[2]==='home_rest' && block[3]==='home'?slotReward(block[2]).xp:0;
+// At home the host can finish one actual schedule slot on arrival.
+const block=planAt(resident,startHour);
+if (kind==='national') {
+  assert.deepEqual(block.slice(2,4),['home_rest','home']);
+  assert.ok(block[1]-startHour>=1,'leave time for both visits before the next activity');
+}
+const homeXp=kind==='national'?slotReward(block[2]).xp:0;
 const expectedXp=123+REWARD.arrive[0]+REWARD.spot[0]+homeXp;
 let firstStamp,native,hover,portrait,miracle;
 initial.setItem(RESUME,JSON.stringify({u:resident.uuid,nm:resident.displayName,
-  pl:host.district,h:12.5,t:now,lat,lon,cell}));
+  pl:host.district,h:startHour,t:now,lat,lon,cell}));
 initial.setItem(QUEST,JSON.stringify({won:432100,xp:123}));
 noteAdvance(10320,initial,'day-test',[[8,9]]);
 logSpend('☕','동네 카페',3000,now,initial);

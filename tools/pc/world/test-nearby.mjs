@@ -12,7 +12,7 @@ import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { capabilities,gaitBlock,withLayers,frameWriter,nearBlock } from './layers.mjs';
 import { faceBlock } from './faces.mjs';
-import { cues } from './conversations.mjs';
+import { cues,installConversations } from './conversations.mjs';
 import { holdsPhone } from './handset.mjs';
 import { gestureBlock } from './social-motion.mjs';
 import { attachDetail,profile } from './detail.mjs';
@@ -43,6 +43,46 @@ try {
   try { await enableCloseups(); } finally { delete globalThis.window;delete globalThis.document; }
   const read=token=>game.residentBody.street.read(token);
   const get=()=>worldFrame(game);
+  {
+    // Only a selected bag may enter the regular fitting budget. The
+    // stance bit remains independent, and old clients still skip bags.
+    const old=game.residentBody.street;
+    const setup=async bags=>{
+      globalThis.window={__game:game};
+      globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href};
+      try { await enableCloseups({bags,stance:false}); }
+      finally { delete globalThis.window;delete globalThis.document; }
+    };
+    try {
+      installConversations({budget:{level:2},cues});
+      first.carry=lookFor({sex:'여자',age:31},first.arch,1,1.71).carry;
+      assert.ok(first.carry?.w);
+      await setup(false);
+      assert.deepEqual(get().bags,[[0,2]]);
+      assert.deepEqual(get().candidates.map(c=>c[0]),[1]);
+      await setup(true);
+      const f=get();
+      assert.deepEqual(f.bags,[[0,2]]);
+      const row=f.candidates.find(c=>c[0]===0);
+      assert.ok(row,'a selected handbag lost its wardrobe');
+      const token=row[1];
+      assert.deepEqual(read(token).base,first.avatar);
+      first.sbg=1;
+      assert.equal(get().candidates.length,1);
+      assert.equal(read(token),undefined);
+      delete first.sbg;
+      assert.equal(get().candidates.find(c=>c[0]===0)[1],token);
+      first.kdT=2;
+      assert.equal(get().candidates.length,1);
+      first.kdT=0;
+      first.carry={h:.95};
+      assert.deepEqual(get().candidates.map(c=>c[0]),[1]);
+    } finally {
+      delete first.sbg;first.kdT=0;first.carry=null;
+      delete globalThis.__koopConversations;
+      game.residentBody.street=old;
+    }
+  }
   const initial=get();
   assert.equal(initial.candidates.length,2);
   assert.ok(!JSON.stringify(initial).includes('private-'));
@@ -134,7 +174,7 @@ try {
   await link.prepare();
   const ack=Buffer.alloc(12);
   ack.write('KXA1');ack.writeUInt32LE(session,4);
-  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers|capabilities.skewers|capabilities.umbrellas|capabilities.cups,8);
+  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers|capabilities.skewers|capabilities.umbrellas|capabilities.cups|capabilities.bags|capabilities.screen,8);
   save('Features.kxl',ack);
   assert.equal(link.canFit,false);
   assert.ok(!link.write(get(),1).includes('NAR1'));
@@ -486,6 +526,106 @@ try {
   assert.deepEqual(link.write(social,3,channel.motion),acting);
   const cover=(phase=0,mix=-1,side=1)=>({...both,
     gestures:[[0,cues.umbrella[0],side,phase,1,0,0,-side*.22,1.24,.34,.06,.08,mix,0,0xff8040]]});
+  // One slot per owner. The fitted outfit carries its own pair of
+  // matrices after the crowd pair. No extra space on a legacy link.
+  const caseOf=(frame,kind=1)=>({...frame,bags:[[0,kind]]});
+  const alone=caseOf({...both,gestures:[[0,0,1,0,0,0,0]]});
+  assert.equal(gestureBlock(alone),undefined);
+  const bagsOnly=f=>gestureBlock(f,new Map(),new Map(),null,null,null,null,null,null,null,{});
+  assert.equal(bagsOnly(caseOf(dial('call',.31,true,-1))).length,24,'keep the face without the rig');
+  assert.equal(bagsOnly(caseOf(cover(0,-1,-1))),undefined);
+  for (const badGrip of [caseOf(cover()),caseOf(dial('phone')),caseOf(drink(5,0,true)),
+    caseOf(twin('call')),caseOf(alone,5),caseOf(alone,0),caseOf(alone,1.5),
+    {...alone,bags:[[0,1],[0,2]]},{...alone,bags:[[1,3]]}])
+    assert.throws(()=>bagsOnly(badGrip),/bag/i);
+  const packedBag=(f,flag,n,file)=>{
+    const packet=link.write(f,3,channel.motion),at=packet.indexOf('GST8');
+    assert.ok(at>0);
+    const bag=packet.subarray(at+8);
+    assert.equal(bag.length,n);
+    assert.equal(bag.readUInt32LE(12),flag);
+    save(file+'.kxl',packet);
+    return bag;
+  };
+  // A planned pause alone does not make a standing handset legal.
+  // Exercise the actual four rows, both directions of the gait blend,
+  // a fitted revision and a second grip on the other arm.
+  const screenPose=(row,from,weight)=>{
+    const f=structuredClone(dial('phone',.65,false,-1));
+    f.actors[0][2]=f.actors[0][2].replace(/_\d+$/,'_'+row);
+    f.gait[0]=[0,.375,from,.3125,weight];
+    return f;
+  };
+  const screenFrame=screenPose(22,1,.25);
+  const screenPacket=(name,f,mask=4099)=>{
+    const packet=encodeDevice(f),at=packet.indexOf('GST9');
+    assert.ok(at>0,name);
+    const b=packet.subarray(at+8);
+    assert.equal(b.readUInt32LE(12),mask);
+    assert.equal(b.length,1320+(mask===4099?56:112));
+    save(name+'.kxl',packet);
+    return b;
+  };
+  assert.ok(link.screen);
+  const GST9=screenPacket('PhoneUp',screenFrame);
+  screenPacket('PhoneHeld',caseOf(screenPose(21,0,0)),4611);
+  screenPacket('PhoneDown',screenPose(7,-1,.65));
+  // The same breathing pose on either side of the standing loop must
+  // not make the bag swing as if this person were mid-stride.
+  for (const kind of [1,3]) {
+    const first=caseOf(screenPose(20,0,0),kind),last=caseOf(screenPose(23,0,0),kind);
+    last.gait[0][1]=1-first.gait[0][1];
+    const a=encodeDevice(first),b=encodeDevice(last);
+    assert.ok(a.includes('GST9') && b.includes('GST9'));
+    for (const offset of [84,28]) for (let i=0;i<28;i+=4)
+      assert.ok(Math.abs(a.readFloatLE(a.length-offset+i)-b.readFloatLE(b.length-offset+i))<1e-5,
+        'standing bag holds the same position and orientation');
+  }
+  for (const row of [20,21,22,23]) {
+    const f=screenPose(row,0,0);
+    assert.ok(encodeDevice(f).includes('GST9'));
+    // No standing arm block for old handset readers.
+    assert.equal(gestureBlock(f,new Map(),new Map(),null,{}),undefined);
+  }
+  for (const [row,from,w] of [[24,0,0],[28,-1,.4],[32,-1,.4],[21,2,.2],[20,-2,.4]])
+    assert.ok(!encodeDevice(screenPose(row,from,w)).includes('GST9'));
+  const GST8=packedBag(alone,513,1320+56,'Briefcase');
+  for (const cue of ['wave','wave_small','talk_hand','point','thumb_up']) {
+    const talk={...both,gestures:[[0,cues[cue][0],-1,.57,.92,0,0]]};
+    const base=link.write(talk,3,channel.motion),at=base.indexOf('GST1');
+    assert.ok(at>0);
+    const frame=caseOf(talk);
+    const next=link.write(frame,3,channel.motion),to=next.indexOf('GST8');
+    assert.ok(to>0);
+    const g=next.subarray(to+8);
+    assert.equal(g.readUInt32LE(12),513,'no phone in a free hand');
+    assert.equal(g.length,GST8.length);
+    assert.deepEqual(g.subarray(24,120),base.subarray(at+32,at+128),'unchanged left arm');
+    assert.deepEqual(g.subarray(120,216),GST8.subarray(120,216),'fixed grip');
+    assert.deepEqual(g.subarray(-28),GST8.subarray(-28),'fitted right bag');
+    frame.gestures[0][2]=1;
+    assert.throws(()=>bagsOnly(frame),/bag/i);
+  }
+  packedBag(caseOf({...alone,near:undefined},2),1025,216+28,'BagBase');
+  packedBag(caseOf(drink(4,.52),3),1536+257,1320+112,'ToteSip');
+  packedBag(caseOf(drink(5,0),2),1024+129,1320+112,'BagCup');
+  packedBag(caseOf(cover(0,-1,-1),4),2048+33,1320+112+8,'BagRain');
+  // The bag must not jump or blink when the envelope crosses the last
+  // visible frame of cloth. The idle right wrist is always the same.
+  for (const [phase,w] of [[.73,1],[1.24,1],[1.25,1],[1.36,.48],[1.83,.25]]) {
+    const f=caseOf(cover(phase,-1,-1));
+    f.gestures[0][4]=w;
+    const packet=link.write(f,3,channel.motion),at=packet.indexOf('GST8');
+    assert.ok(at>0);
+    const block=packet.subarray(at+8),shown=phase<.15+1.1*.995;
+    assert.equal(block.readUInt32LE(12),shown?545:513);
+    assert.equal(block.length,GST8.length+(shown?64:0));
+    assert.deepEqual(block.subarray(120,216),GST8.subarray(120,216),'right arm');
+    const end=block.length-(shown?8:0);
+    assert.deepEqual(block.subarray(end-28,end),GST8.subarray(-28),'right bag');
+  }
+  const bagCall=packedBag(caseOf(dial('call',.7,true,-1)),515,1320+112,'BagCall');
+  assert.deepEqual(link.write(social,3,channel.motion),acting);
   // The elbow used to flip when a bent shoulder came close to the
   // shaft. Two adjacent 30 Hz samples of the game's walk and fold.
   function senior(scale,width,side,pose) {
@@ -994,7 +1134,32 @@ try {
   }
   const reserved=Buffer.from(GST6);reserved[reserved.length-1]=255;
   bad({GAI1,FAC1,NAR1,GST6:reserved});
-  assert.equal(n,92);
+  bad({GAI1,FAC1,NAR1,GST7:GST8});
+  bad({GAI1,FAC1,NAR1,GST8:GST7});
+  bad({GAI1,FAC1,NAR1,GST7,GST8});
+  bad({GAI1,FAC1,NAR1,GST8:bagCall.subarray(0,-28)});
+  for (const flag of [512,513+4,513+8,513+16,513+64,513+130,513+258,2561]) {
+    const b=Buffer.from(GST8);b.writeUInt32LE(flag,12);
+    bad({GAI1,FAC1,NAR1,GST8:b});
+  }
+  for (const bytes of [28,84]) {
+    const b=Buffer.from(bagCall);b.writeFloatLE(NaN,b.length-bytes);
+    bad({GAI1,FAC1,NAR1,GST8:b});
+  }
+  // A marker must match a standing phone in this pose or in the
+  // previous pose of an active fade. Other props cannot borrow it.
+  bad({GAI1,FAC1,NAR1,GST9});
+  bad({GAI1,FAC1,NAR1,GST8:GST9});
+  bad({GAI1,FAC1,NAR1,GST9:GST8});
+  bad({GAI1,FAC1,NAR1,GST9,GST8});
+  const fromScreen=gaitBlock(screenPose(7,-1,.65));
+  for (const flag of [3,4097,4101,4105,4113,4129,4225,8195,0x80001003]) {
+    const b=Buffer.from(GST9);
+    b.writeUInt32LE(flag,12);
+    bad({GAI1:fromScreen,FAC1,NAR1,GST9:b});
+  }
+  bad({GAI1:fromScreen,FAC1,NAR1,GST9:GST9.subarray(0,-1)});
+  assert.equal(n,120);
   assert.throws(()=>nearBlock({...both,near:[both.near[0],both.near[0]]}));
   assert.throws(()=>nearBlock({...both,near:[[0,0,1,99]]}));
   assert.throws(()=>nearBlock({...both,player:{...both.player,inside:true}}));

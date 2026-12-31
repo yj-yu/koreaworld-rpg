@@ -11,6 +11,8 @@
 // The street above the walls (railing gaps at the bridges, railings along the decks, cycle tracks): data/cheonggye-track.json, made by
 //   scripts/lib/cheonggye-street.mjs. The place of the tracks is surveyed; their colour, lines and symbols are estimates.
 // Textures: scripts/textures/build-cheonggye.mjs (drawn, no photographs). Loaded by sign-extras.js, follows the player by itself.
+import { cullToView } from './view-cull.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { fold, reeds } from './brook-mesh.js';
 import { arch, edges, mouth } from './stream-mouth.js';
 import { bareAt, foliageAt } from '../lib/tree-season.js';
@@ -587,13 +589,24 @@ const PLANT_V = `#include <begin_vertex>
   transformed.x+=sway;transformed.z+=sway*.6;
 }`;
 
+// PLANT_V shrinks each card before adding wind. Its horizontal radius is at most
+// hypot(.5, .1) + .05 * 1.45 * hypot(1, .6) before the clump's yaw and scale.
+export function plantView(scene, leaves) {
+  return cullToView(scene, leaves, { count: () => leaves.count, boxOf(i, b) {
+    const a = leaves.instanceMatrix.array, o = i * 16, x = a[o + 12], y = a[o + 13], z = a[o + 14];
+    const r = .62 * Math.hypot(a[o], a[o + 2]) + .02;
+    b[0] = x - r; b[1] = y - .02; b[2] = z - r;
+    b[3] = x + r; b[4] = y + a[o + 5] + .02; b[5] = z + r;
+  } });
+}
+
 // the two streams wear the same pictures: loaded once, given back with the last of them
 const sheets = new Map();
 export function createCheonggyeStream({ THREE: T0 }, scene, name = 'cheonggyecheon') {
   const main = name === 'cheonggyecheon';
   const U = { tCg: { value: null }, tCgArt: { value: null }, uCgNight: { value: 0 }, uCgGreen: { value: 0 }, uCgTime: { value: 0 }, uCgWet: { value: 0 }, uCgSnow: { value: 0 } };
   const base = document.baseURI, solid = new Map(), plant = new Map();
-  let C = null, dead = false, timer = 0, body = null, leaves = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null, lane = null, starts = [], paint = null, road = null;
+  let C = null, dead = false, timer = 0, body = null, leaves = null, leafView = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null, lane = null, starts = [], paint = null, road = null;
   // the street above the walls: without the file the railing stops at the street masks and there is no cycle track
   let street = null; if (main) fetch(new URL('data/cheonggye-track.json', base)).then(r => r.ok ? r.json() : null).then(d => { street = d; if (C && d) { C.street = d; fenceAt = NaN; } }, () => {});
   // 22,000 corners. In one go this was a frame of 80 ms on the way into Jongno and Myeongdong, so it takes its turns like the rest.
@@ -644,6 +657,7 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
     m.customProgramCacheKey = () => 'cgc-plant-1';
     leaves = new T0.InstancedMesh(g, m, CAP); leaves.name = 'cgc-plants-levels'; leaves.count = 0; leaves.visible = false; leaves.frustumCulled = false; leaves.receiveShadow = true; leaves.raycast = () => {};
     leaves.setColorAt(0, new T0.Color(0, 0, 0)); scene.add(leaves);
+    leafView = plantView(scene, leaves);
   }
   function* rebuild(s) {
     const a = floor((s - RANGE) / PIECE), b = floor((s + RANGE) / PIECE), list = []; let nv = 0, ni = 0;
@@ -669,7 +683,9 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
     for (let k = a; k <= b; k++) { const away = abs((k + .5) * PIECE - s); for (const p of plant.get(k)) if (away < RANGE * .5 || p[8] < .6) all.push([p[8] * (.35 + away / RANGE), p]); }
     all.sort((p, r) => p[0] - r[0]);
     const n = min(CAP, all.length); for (let i = 0; i < n; i++) { const [x, y, z, t, w, h, card, shade] = all[i][1]; leaves.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, t), Z.set(w, h, w))); leaves.setColorAt(i, K.setRGB(card / 8, shade, 0)); }
-    leaves.count = n; leaves.visible = n > 0; leaves.instanceMatrix.needsUpdate = leaves.instanceColor.needsUpdate = true;
+    leaves.count = n; leaves.visible = n > 0;
+    if (n) uploadTransforms(leaves, n);
+    leafView.changed();
     api.stats = { triangles: ni / 3 + n * 12, plants: n, solids: ni / 3 };
   }
   const strip = () => { if (tub && !bare) { job = null; tub.set(0, [], -1); bare = true; } }; // nobody near: walls and water in long pieces
@@ -693,7 +709,7 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
       if (d > 160 || scene.userData.underRoof) { if (body) body.visible = leaves.visible = false; atS = NaN; strip(); return; }
       if (!job && (!(abs(s - atS) < MOVE) || tub && stood !== (scene.userData.streamTrees || stood))) { atS = s; job = rebuild(s); pump(); }
     },
-    dispose() { dead = true; clearInterval(timer); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } if (lane) { lane.removeFromParent(); lane.geometry.dispose(); } paint?.dispose(); for (const u of [U.tCg, U.tCgArt]) if (u.value && u.value !== blank) give(u.value); blank?.dispose(); unfence(); },
+    dispose() { dead = true; clearInterval(timer); leafView?.dispose(); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } if (lane) { lane.removeFromParent(); lane.geometry.dispose(); } paint?.dispose(); for (const u of [U.tCg, U.tCgArt]) if (u.value && u.value !== blank) give(u.value); blank?.dispose(); unfence(); },
   };
   timer = setInterval(api.update, 400);
   return api;

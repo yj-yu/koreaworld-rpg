@@ -938,6 +938,12 @@ export function shopFrontInfo(it, x, z) {
   const f = it[0], pin = it.tenant;
   const row = [x, z, it[4], it[8], it[7], f[6], f[7], it[6]];
   if (pin) { row.pinX = pin[0]; row.pinZ = pin[1]; }
+  // A first-floor tenant can have its board on an ordinary wall with
+  // no shop bays. Leave fitted fronts, lobbies and narrow ends alone.
+  const b = f[11];
+  if (pin && it[6] === 1 && !f[12] && (b?.k === 2 || b?.k === 3) &&
+      !b.gw && !b.pil && !b.glassLobby && f[19] === undefined && f[20] === undefined &&
+      Mmin(it[2], it[1], f[10] - it[1]) >= .72) row.plainShop = true;
   if (it.entryY != null) row.entryY = it.entryY;
   if (it.floorY != null) row.floorY = it.floorY;
   return row;

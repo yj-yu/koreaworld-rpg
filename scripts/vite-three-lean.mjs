@@ -34,7 +34,17 @@ function skipEmptyDraws(code) {
 // A mesh inside the view can still stand behind the buildings. renderer.occluded(object, camera), when set, answers that
 // (src/horizon.js). Asked here it saves the sorting and the whole draw, and the shadow map, which has its own walk, is not touched.
 const VIEW_AT = 'else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\n\t\t\t\t\tif ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) {\n';
-const VIEW_NEW = VIEW_AT.replace('object.intersectsFrustum( frustum )', 'object.intersectsFrustum( frustum ) && ! ( _this.occluded && _this.occluded( object, camera ) )');
+// An instanced mesh with no instances draws nothing (a kind of car that nobody drives just now, the boats of a harbour far away:
+// 104 of the 224 instanced meshes at Gangnam), and renderBufferDirect leaves at once (above). It was still put on the render list
+// in every frame, sorted there, and given its model view and normal matrix. It is left out here once objects.update has seen its
+// geometry, which is what creates the vertex buffers, and only while it has no render hook of its own: a hook may be what fills it.
+// The first frame with instances takes the usual way again, and its children are walked as before.
+export const EMPTY_MESH = 'object.count === 0 && object.isInstancedMesh === true';
+const EMPTY_SEEN = `${EMPTY_MESH} && object._emptyOf === object.geometry.id && ! Object.hasOwn( object, 'onBeforeRender' ) && ! Object.hasOwn( object, 'onAfterRender' )`;
+const SEEN_AT = '\t\t\t\t\t\tconst geometry = objects.update( object );\n\t\t\t\t\t\tconst material = object.material;\n\n\t\t\t\t\t\tif ( sortObjects ) {\n\n\t\t\t\t\t\t\tif ( object.boundingSphere !== undefined ) {\n';
+const SEEN_NEW = SEEN_AT.replace('\n', `\n\t\t\t\t\t\tif ( ${EMPTY_MESH} ) object._emptyOf = geometry.id;\n`);
+const VIEW_NEW = VIEW_AT.replace('if ( ! object.frustumCulled || object.intersectsFrustum( frustum ) )',
+  `if ( ! ( ${EMPTY_SEEN} ) && ( ! object.frustumCulled || object.intersectsFrustum( frustum ) && ! ( _this.occluded && _this.occluded( object, camera ) ) ) )`);
 // Point sizes follow the canvas. The world can be drawn into smaller targets (renderer.viewScale, public/app-ext/street-ao.js), points shrink with it.
 const DOT_AT = 'materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, ';
 function scaleDots(code) {
@@ -56,9 +66,9 @@ export function shareFrame(code) {
   return once(code.replaceAll(EYES_AT, EYES_AT + '\t\t\t_this.frameBlock?.next();\n'), DATA_AT,
     '\t\t\tif ( program.frameLayout !== undefined ) _this.frameBlock.use( program.frameLayout, camera, lights.state, _this.toneMappingExposure, fog, materials );\n\n' + DATA_AT, 'setProgram');
 }
-function skipHidden(code) {
-  if (code.split(VIEW_AT).length !== 2) throw new Error('vite-three-lean: projectObject changed, recheck the hidden mesh skip');
-  return code.replace(VIEW_AT, VIEW_NEW);
+export function skipHidden(code) {
+  if (code.split(VIEW_AT).length !== 2 || code.split(SEEN_AT).length !== 2) throw new Error('vite-three-lean: projectObject changed, recheck the hidden mesh skip');
+  return code.replace(VIEW_AT, VIEW_NEW).replace(SEEN_AT, SEEN_NEW);
 }
 // Most objects stand still (39 of 1,049 moved per frame in Gangnam), yet updateMatrixWorld recomposed every local matrix and so
 // recomputed every world matrix below it each frame (0.5 ms on an M5 Pro). Recompose only when position, quaternion or scale changed,

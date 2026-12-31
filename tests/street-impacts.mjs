@@ -253,6 +253,35 @@ for (const change of ['short', 'swap', 'hidden', 'arrives', 'pause', 'rebuild', 
   props.update(.016,0,0);
   const copy = scene.children.find(o=>o!==mesh && o.geometry===geo);
   assert.ok(copy.morphTexture && props.broken === 1);
+  const debris = scene.getObjectByName('prop-debris'), A = debris.instanceMatrix, B = debris.instanceColor;
+  assert.equal(debris.count,10);
+  assert.deepEqual(A.updateRanges,[{start:0,count:160}]);
+  assert.deepEqual(B.updateRanges,[{start:0,count:30}]);
+  const colorVersion = B.version, matrixVersion = A.version;
+  props.update(.016,0,0);
+  assert.equal(B.version,colorVersion);
+  assert.equal(A.version,matrixVersion+1);
+  // Fill and wrap the ring. A further impact changes slot 2 even at constant count.
+  const hit = () => {
+    props.setLayers([{mesh:layer('pot',matrix(0,0,2)),items:[{x:0,y:0,z:2}]}]);
+    props.update(.016,0,0);
+  };
+  for (let i=0;i<4;i++) hit();
+  assert.equal(debris.count,48);
+  const fullVersion = B.version;
+  hit();
+  assert.equal(debris.count,48);
+  assert.ok(B.version>fullVersion);
+  assert.deepEqual(B.updateRanges,[]);
+  const read = new THREE.Color();
+  const color = i => { debris.getColorAt(i,read); return read; };
+  assert.equal(color(2).getHex(),0x8a5a3c);
+  assert.equal(color(12).getHex(),0xd9d4c7);
+  props.update(2.18,0,0);
+  props.update(.016,0,0);
+  assert.equal(debris.count,10);
+  assert.equal(color(0).getHex(),0x8a5a3c);
+  assert.deepEqual(B.updateRanges,[{start:0,count:30}]);
   props.dispose();
 }
 console.log('[PASS] swept impacts, pedestrians, riders, breakaway energy, lights, tree pairs, hydrants, repacking and cleanup');

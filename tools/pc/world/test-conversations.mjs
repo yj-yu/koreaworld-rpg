@@ -1,3 +1,5 @@
+import { idleCue,stepGait } from '../../../public/npc/gait.js';
+import { lookFor } from '../../../public/npc/citizen-avatar.js';
 import { createSharedMeals } from '../../../public/npc/shared-meal.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,6 +40,18 @@ function sample(n,run=false) {
 }
 const byIndex=(f,i)=>f.gestures?.find(g=>g[0]===i);
 const hands=f=>(f.gestures||[]).filter(g=>g[4]>0).map(g=>g[0]);
+// Use the same look as the pedestrian renderer. A cane has no width.
+function shopper(i,x=i) {
+  const arch=['kr-office-m','kr-office-f','kr-youth-f','kr-senior-f','kr-senior-m'][i%5];
+  const a=actor(270+i,x);
+  a.npc.age=i%5>=3?76:31;
+  a.npc.sex=arch.endsWith('-m')?'남자':'여자';
+  for (let seed=1;seed<128;seed++) {
+    const {carry}=lookFor(a.npc,arch,seed,1.7);
+    if (carry) return Object.assign(a,{arch,carry,gaitMode:1,p:.2});
+  }
+  assert.fail(arch);
+}
 const attach=async name=>{
   const url='http://127.0.0.1:5050/';
   // Match Playwright's serialization boundary, including origin checks.
@@ -51,11 +65,75 @@ globalThis.__seoulsim=sim;
 try {
   for (const budget of ['shared','mini']) {
     await attach(budget);
+    actors(shopper(0));
+    assert.equal(view().bags,undefined);
     assert.equal(globalThis.__koopConversations,undefined);
     assert.equal(view().gestures,undefined);
     delete globalThis.__koopDetail;
   }
   await attach('full');
+  {
+    const [walk,shop,tote,senior,cane]=Array.from({length:5},(_,i)=>shopper(i));
+    actors(walk,shop,tote,senior,cane);
+    const take=()=>step(.04,false);
+    const first=take();
+    assert.deepEqual(first.bags,[[0,1],[1,2]]);
+    assert.deepEqual(first,view());
+    // Keep the selection through a small wobble near the cutoff.
+    tote.x=.9;
+    assert.deepEqual(take().bags,first.bags);
+    tote.x=2;
+    const current=walk.npc;
+    for (const key of ['trl','strl','hH','hih','hihK','act','sit','smk','_dog','shv','fell','re','ab']) {
+      walk[key]=true;
+      assert.ok(!take().bags?.some(([,kind])=>kind===1),key);
+      delete walk[key];
+    }
+    Object.assign(walk,{ws:STY.call,wsPh:true,w:true});
+    shop.sbg=4;
+    const dual=take();
+    assert.equal(byIndex(dual,0)[2],-1);
+    assert.equal(byIndex(dual,1)[1],cues.cup[0]);
+    assert.deepEqual(dual.bags,[[0,1],[1,2],[2,3],[3,4]]);
+    assert.ok(!byIndex(dual,4),'never draw a cane as a bag');
+    delete walk.wsPh;delete walk.w;walk.ws=0;
+    actors(walk,cane);
+    walk.gaitMode=2;
+    assert.equal(take().bags,undefined);
+    walk.gaitMode=1;walk.fadeMode=2;walk.fadeWeight=.4;
+    assert.equal(take().bags,undefined);
+    walk.fadeMode=0;
+    assert.deepEqual(take().bags,[[0,1]]);
+    walk.x=8;
+    assert.equal(take().bags,undefined);
+    walk.x=1;walk.npc={...current,uuid:'new'};walk.carry=tote.carry;
+    assert.deepEqual(take().bags,[[0,3]]);
+    // Occupied right hand. Keep its load through the visible fold,
+    // lowering the bare arm and reaching for the next opening.
+    walk.yaw=0;
+    walk.soloCanopy={x:walk.x+.22,y:2,z:.35,solo:true};
+    for (const phase of [0,.15,.66,1.22,1.28,1.41]) {
+      walk.coverPhase=phase;
+      const f=take();
+      assert.equal(byIndex(f,0)?.[1],cues.umbrella[0]);
+      assert.deepEqual(f.bags,[[0,3]],'bag lost during umbrella fold at '+phase);
+    }
+    delete walk.soloCanopy;
+    walk.coverPhase=1.83;
+    walk.liftGrip={x:walk.x+.22,y:2,z:.35,weight:.42};
+    assert.deepEqual(take().bags,[[0,3]]);
+    delete walk.liftGrip;delete walk.coverPhase;
+    // A phone check can remain pending for several seconds. This intent
+    // can last throughout another idle cue, including a sleeve tug.
+    walk.ph=1;walk.gaitMode=0;
+    for (const cue of ['none','sleeve']) {
+      walk.gesture=cue;
+      assert.deepEqual(take().bags,[[0,3]],'keep the bag while deciding to check a phone');
+    }
+    delete walk.ph;delete walk.gesture;
+    delete walk.carry;
+    assert.equal(take().bags,undefined);
+  }
   // The conversation ended. The two people still have 14 seconds
   // at the same place. No seller or ordinary speaking turn is needed.
   {
@@ -134,6 +212,171 @@ try {
     for (const c of crowd) eating(c,.05);
     assert.deepEqual(view().gestures.map(g=>g[0]),[0,1,2,3,4,5]);
     meal.clear();
+  }
+
+  // The standing screen animation starts only after idleCue grants a
+  // long enough pause. The previous hand belongs to the same person.
+  {
+    const a=actor(240,0);
+    actors(a);
+    Object.assign(a,{ph:1,gesture:'none',wt:8,restSeed:2,idlePhase:.21});
+    const show=()=>byIndex(step(.05,false),0);
+    assert.equal(show(),undefined,'no phone for a possible future pause');
+    a.gesture=idleCue(a,.05,false,false,12,22);
+    assert.equal(a.gesture,'phone');
+    stepGait(a,0,.05,false,-1);
+    assert.equal(show(),undefined,'wait for client features');
+    game.residentBody={street:{begin(){},consider(){},screen:false}};
+    assert.equal(show(),undefined,'an older phone reader cannot fit this pose');
+    game.residentBody.street.screen=true;
+    let weight=0;
+    for (let i=0;i<12;i++) {
+      if (i) a.gesture=idleCue(a,.05,false,false,12,22);
+      stepGait(a,0,.05,false,-1);
+      const g=show();
+      assert.equal(g[1],cues.phone[0]);
+      assert.equal(g[2],-1);
+      assert.ok(g[4]>=weight && g[4]-weight<.2);
+      weight=g[4];
+    }
+    assert.equal(weight,1);
+    for (const [k,v] of Object.entries({ab:true,sit:true,task:true,sbg:1,act:{name:'wave'},
+          wv:1,st:{scene:'chat'},re:{hot:true},snack:true,hH:true,wt:0,gesture:'none'})) {
+      const save=a[k];
+      a[k]=v;
+      if (k==='sbg') a.carry={};
+      assert.notEqual(show()?.[1],cues.phone[0],k);
+      a[k]=save;
+      a.carry=undefined;
+    }
+    // Keep a bag on the other hand when standing or putting the device away.
+    a.carry=shopper(0).carry;
+    const up=sample(5,false);
+    assert.equal(byIndex(up,0)[2],-1);
+    assert.deepEqual(up.bags,[[0,1]]);
+    a.gesture='none';
+    stepGait(a,.06,.05,true);
+    const f=step(.05,false);
+    assert.ok(byIndex(f,0)[4]>0 && byIndex(f,0)[4]<byIndex(up,0)[4]);
+    assert.deepEqual(f.bags,up.bags);
+    a.npc=actor(260,0).npc;
+    assert.notEqual(show()?.[1],cues.phone[0],'no inherited phone on release');
+    assert.equal(view().bags,undefined);
+    const b=actor(250,1);
+    actors(b);
+    Object.assign(b,{ph:1,gesture:'none',wt:7,restSeed:2,idlePhase:.3});
+    let last=0,peak=0;
+    for (let i=0;i<6*60;i++) {
+      b.wt-=1/60;
+      b.gesture=idleCue(b,1/60,false,false,12,22);
+      stepGait(b,0,1/60,false,b.gesture==='phone'?-1:0);
+      const current=byIndex(step(1/60,false),0);
+      assert.ok(b.gesture!=='phone' || current?.[1]===cues.phone[0]);
+      const w=current?.[4]||0;
+      assert.ok(Math.abs(w-last)<.075,'raising and lowering the phone');
+      last=w;
+      peak=Math.max(peak,w);
+    }
+    assert.equal(peak,1);
+    assert.equal(last,0);
+  }
+
+  // Leave halfway through the change from ear to screen. The phone
+  // must keep travelling on the same hand after the short gait fade.
+  for (const stop of [2,5,12]) {
+    const a=actor(253+stop,0);
+    actors(a);
+    Object.assign(a,{ws:STY.call,wsPh:true,gaitMode:1,w:true,carry:shopper(0).carry,
+      restSeed:2,idlePhase:.2,ph:1});
+    const call=byIndex(step(.05,false),0);
+    assert.deepEqual(call.slice(1,3),[cues.call[0],-1]);
+    let last=2;
+    for (let i=0;i<stop+22;i++) {
+      const walk=i>=stop;
+      a.wt=walk?0:8-.05*i;
+      a.w=walk;
+      a.gesture=idleCue(a,.05,walk,false,12,22);
+      Object.assign(a,{ws:0,wsPh:false,wsP:STY.call,wsB:Math.max(0,1-(i+1)/8)});
+      stepGait(a,walk ? .06 : 0,.05,walk,walk?0:-1);
+      const f=step(.05,false),g=byIndex(f,0);
+      assert.deepEqual(view(),f);
+      assert.deepEqual(f.bags,[[0,1]]);
+      if (g[1]) {
+        assert.equal(g[1],cues.phone[0]);
+        assert.equal(g[2],call[2]);
+      } else assert.deepEqual(g,[0,0,1,0,0,0,0],'the bag remains after lowering the phone');
+      const current=g[7]===-1?2-g[4]:g[4];
+      assert.ok(current<=last && last-current<.19,'keep travelling through a cancelled pause');
+      if (i===stop+4) assert.ok(current>0 && !a.fadeWeight);
+      last=current;
+    }
+    assert.equal(last,0);
+  }
+
+  delete game.residentBody;
+
+  // A real walking pair closes a gap without another line of dialogue.
+  // Passers-by, old slots, traffic and two people already abreast stay quiet.
+  for (const hz of [10,30,60]) for (const role of ['behind','reverse','traffic','wrong','level','glance','brief','wave','player','turn','pause']) {
+    const a=actor(154,0),b=actor(155,.82);
+    const reverse=role==='reverse';
+    for (const p of [a,b]) Object.assign(p,{yaw:0,gaitMode:1,w:true,hdY:0});
+    actors(...(reverse?[b,a]:[a,b]));
+    a._cp=b;b._cp=a;
+    const route=a._wt=b._wt={a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid};
+    if (role==='traffic') b._crossWalk=true;
+    if (role==='glance') a.chatGaze=true;
+    if (role==='wave') b.wv=1;
+    if (role==='player') a.chat=1;
+    if (role==='turn') b.yaw=1.5;
+    let first=-1,reply=-1,peak=0,nod=0,last=0;
+    for (let i=0;i<4*hz;i++) {
+      const t=i/hz;
+      const gap=role==='level'?0:role==='brief'?(i?0:1):Math.min(1,Math.max(0,1.48-t));
+      a.z=t;
+      b.z=t+(reverse?gap:-gap);
+      if (role==='wrong' && t>=1 && b.npc===route.nb) b.npc={...b.npc};
+      if (role==='pause') a.chatGaze=t>=.7 && t<1;
+      const f=step(1/hz,false);
+      assert.ok(!f.gestures?.length,'no hand or voice needed');
+      const [lead,back]=f.faces,side=reverse?-1:1;
+      const seen=side*lead[1],look=-side*back[1];
+      if (look>.13 && first<0) first=t;
+      if (seen>.13 && reply<0) reply=t;
+      peak=Math.max(peak,Math.abs(look),Math.abs(seen));
+      nod=Math.max(nod,lead[2]);
+      assert.ok(Math.abs(look-last)<=3.1/hz+.001);
+      last=look;
+      if (i===2*hz) assert.deepEqual(f,view(),'do not advance on a second read');
+    }
+    if (role==='behind' || reverse) {
+      assert.ok(first>1 && reply>first && reply<first+.74,'look back after catching up');
+      assert.ok(peak>.27 && peak<.5 && nod>.56);
+      assert.ok(Math.abs(last)<.005);
+    } else assert.equal(peak,0,role);
+    assert.equal(a._wt,route);assert.equal(b._wt,route);
+  }
+
+  // A quick stop or a traffic check must not rearm the same nod.
+  {
+    const a=actor(158,0),b=actor(159,.85);
+    for (const p of [a,b]) Object.assign(p,{yaw:0,gaitMode:1,w:true,hdY:0});
+    actors(a,b);
+    a._cp=b;b._cp=a;
+    a._wt=b._wt={a,b,na:a.npc,nb:b.npc,ua:a.npc.uuid,ub:b.npc.uuid};
+    const peaks=[];
+    for (let k=0;k<4;k++) {
+      let peak=0;
+      for (let i=0;i<32;i++) {
+        b.z=-Math.min(1,Math.max(0,1.42-i/10));
+        a._crossWalk=i===0 || k===0 && i===20;
+        const f=step(.1,false);
+        peak=Math.max(peak,-f.faces[1][1]);
+      }
+      peaks.push(peak);
+    }
+    assert.ok(peaks[0]>.32 && peaks[3]>.32,peaks.join(','));
+    assert.ok(peaks[1]<.005 && peaks[2]<.005,'do not repeat at each stop');
   }
 
   // Follow a citizen's actual walk style even when no conversation
@@ -1113,6 +1356,29 @@ try {
     delete game.npc.scenes;
   }
 
+  // Keep the right wrist occupied as the guide speaks, points with
+  // the left hand, then drops it to listen to the next question.
+  {
+    const guide=shopper(0,0),guest=actor(370,1);
+    guide.gaitMode=0;
+    guide.st={scene:'ask',peer:guest,yaw:guide.yaw};
+    guest.st={scene:'ask',peer:guide,yaw:guest.yaw};
+    const cast=[guide,guest];
+    actors(...cast);
+    game.npc.scenes={live:[{kind:'ask',cast}],speechAge:p=>p===guide ? .6:undefined};
+    for (const cue of ['talk_hand','point',null]) {
+      guide.act=cue?{name:cue}:null;
+      let raised=false;
+      for (let i=0;i<28;i++) {
+        const f=step(.05,false),arm=byIndex(f,0);
+        assert.deepEqual(f.bags,[[0,1]],'lost bag when giving directions');
+        if (arm[1]) assert.equal(arm[2],-1);
+        if (cue && arm[1]===cues[cue][0] && arm[4]>.45) raised=true;
+      }
+      if (cue) assert.ok(raised,cue);
+    }
+    delete game.npc.scenes;
+  }
   // An existing direction request. Wait for the speaker to point, then
   // look along the indicated street and turn back to the speaker.
   {
@@ -1772,6 +2038,8 @@ try {
   delete globalThis.__koopDetail;delete globalThis.__koopConversations;
   await attach('ultra');
   assert.equal(sample(14).gestures.length,12);
+  actors(shopper(0,10),shopper(1),shopper(2),shopper(3),shopper(4),shopper(5,11));
+  assert.deepEqual(step(.04,false).bags,[[0,1],[1,2],[2,3],[3,4]]);
   game.st.pos.x=30;assert.equal(step(.05,false).gestures,undefined,'out of range');
   game.st.pos.x=0;
   {
