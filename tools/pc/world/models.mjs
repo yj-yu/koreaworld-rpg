@@ -160,6 +160,30 @@ export async function citizens(add) {
   }
 }
 
+// This FMB is requested separately on duty. Its near body is not in
+// fleet-pack and must not become a new selectable vehicle or driver.
+export async function sanitationTruck(add,detail) {
+  const {readPack}=await import('../../../src/fleet/models.js');
+  const {driverModel}=await import('./protocol.mjs');
+  const path='models/sanitation.fmb',bytes=read(path);
+  const previous=globalThis.fetch;
+  let pack;
+  try {
+    globalThis.fetch=async url=>url===path?new Response(bytes):new Response(null,{status:404});
+    pack=await readPack(path);
+  } finally { globalThis.fetch=previous; }
+  const model=pack.models.near,body=model.c.find(p=>p.n==='body');
+  const name=driverModel({vehicle:model.n,sanitation:model.u?.sanitation});
+  if (!body || name===model.n) throw Error('Review sanitation truck body');
+  const options=detail && finishOptions(model,pack.getGeo(body.g));
+  const [node,prim]=vehicle(model,pack.getGeo,options);
+  const id='fleet/'+name;
+  add(id,digest(bytes),{credit:'KO-OP, scripts/bake-fleet-models.mjs, '+path,
+    license:'Review LICENSE-DATA.md and NOTICE'},node,prim);
+  if (options) detail.set(id,await buildCar(model.n,prim,options));
+  return pack;
+}
+
 export async function stageActors(encode, save, detail) {
   const groups = [];
   function add(id, sourceHash, info, node,prim) {
@@ -171,6 +195,7 @@ export async function stageActors(encode, save, detail) {
     groups.push({ id, category:'actor', variants:[{ tier:'base', ...info, sourceHash, parts:[part] }] });
   }
   await cars(add,detail);
+  await sanitationTruck(add,detail);
   if (detail) {
     // Traffic uses the exact local offsets already consumed by the game's
     // headlamps.js. Some equipment has no registered lens. Leave it dark.

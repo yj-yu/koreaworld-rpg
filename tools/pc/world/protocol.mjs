@@ -51,6 +51,13 @@ export async function publishFrame(path, bytes, replace=renameSync) {
   }
 }
 
+// A public works shift replaces the body on the same drivable truck.
+// The appearance key belongs only to the renderer, never to a save, the
+// garage, the fleet selector or physics. Keep the fixed size model field.
+export function driverModel({vehicle,sanitation}) {
+  return vehicle==='truck_1t' && sanitation===true ? 'truck_1t_sanitation' : vehicle;
+}
+
 export function encodeFrame(frame, session, serial) {
   const { player, actors, camera, tile, sky } = frame;
   if (frame.schema !== 1 || frame.world !== 'seoulworld-rpg' || frame.units !== 'm' ||
@@ -99,7 +106,7 @@ export function encodeFrame(frame, session, serial) {
   u(116,+hasSun);
   u(120,Math.max(0,skies.indexOf(sky.weather)));
   u(124,+(player.inside === true));
-  out.write(vehicle(player.mode === 'drive' ? player.vehicle : player.model),128,'ascii');
+  out.write(vehicle(player.mode === 'drive' ? driverModel(player) : player.model),128,'ascii');
   const [x,y,z] = sky.wind ?? [0,0,0];
   f(160,(player.pitch ?? 0)*-toDegrees,(player.roll ?? 0)*toDegrees,
     sky.moonAltitude ?? -90,sky.moonAzimuth ?? 0,unit(sky.moonFraction),-z,x,y);

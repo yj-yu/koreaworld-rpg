@@ -200,6 +200,7 @@ export function worldFrame(g = globalThis.__game) {
       thrust,
       roll: st.mode === 'drive' ? optional(st.car.roll) : flight ? optional(st.flight?.bank) ?? 0 : 0,
       inside,
+      ...(st.mode==='drive' && g.fleet?.isSanitationTruck===true ? {sanitation:true} : {}),
       vehicle: st.mode === 'drive' ? symbol(st.car.id) : null },
     camera: { position: point(eye.x,eye.y,eye.z), quaternion: [q.x,q.y,q.z,q.w],
       verticalFov: camera.fov, aspect: camera.aspect },

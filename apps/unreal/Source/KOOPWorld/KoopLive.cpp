@@ -1740,7 +1740,10 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
     if (F.Mode == 2)
     {
         const auto R = KoopLive::DrivenMesh(F);
-        const FString ID = FString(TEXT("fleet/")) + UTF8_TO_TCHAR(F.Model);
+        FString ID = FString(TEXT("fleet/")) + UTF8_TO_TCHAR(F.Model);
+        // Retain the host truck in an older local art pack.
+        if (ID==TEXT("fleet/truck_1t_sanitation") && !Catalog.Contains(ID))
+            ID=TEXT("fleet/truck_1t");
         Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,nullptr,true);
     }
     else if (F.Mode == 3 && Layers.HasPose && !bFitted && !bHidden)
