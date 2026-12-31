@@ -162,3 +162,17 @@ for (const bad of [{ crop: 'kelp' }, { region: 'toString' }, { centre: 0 },
 }
 assert.deepEqual(initial, blank());
 console.log('Rural fair dispatch passed for ' + alternatives + ' alternative links');
+
+// Older WebViews still need the fair picker after returning from a village.
+{
+  const { hasOwn } = Object;
+  const env = envAt(dayOf(2, 28), regions.wando);
+  const choice = { region: 'wando', crop: regions.wando.crops[0] };
+  try {
+    Object.hasOwn = undefined;
+    assert.ok(fairBoard(blank(), env, choice).length);
+    assert.deepEqual(fairBoard(blank(), env, { ...choice, region: 'constructor' }), []);
+  } finally {
+    Object.hasOwn = hasOwn;
+  }
+}

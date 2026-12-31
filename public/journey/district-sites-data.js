@@ -11,6 +11,16 @@ const validHit = ([kind, name, distance, direction]) =>
   Number.isInteger(direction) && direction >= -1 && direction < 8;
 
 export async function readSites(route, toXZ, signal, read = fetch) {
+  if (route.id.startsWith('district:link:') && route.sources?.length === 2) {
+    const packs = await Promise.all(route.sources.map(source => readSites(source, toXZ, signal, read)));
+    return route.stops.map(stop => {
+      for (const [i, source] of route.sources.entries()) {
+        const j = source.stops.findIndex(s => s.name === stop.name && s.x === stop.x && s.z === stop.z);
+        if (j >= 0) return packs[i][j];
+      }
+      throw Error('Unknown linked stop');
+    });
+  }
   const match = /^district:(walk:)?([가-힣]+ [가-힣]+)$/.exec(route.id);
   if (!match || signal.aborted) throw Error('Invalid tour');
   const host = match[2];

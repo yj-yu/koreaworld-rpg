@@ -7,17 +7,17 @@ import { apcs } from './jeju.js';
 
 export const receiptLimit = 12;
 const routeLimit = 3 * Object.keys(regions).length;
-const validRoute = (region, channel) => Object.hasOwn(regions, region) &&
-  (channel === 'fair' || channel === 'wholesale' || channel === 'island' && Object.hasOwn(islandRuns, region));
+const validRoute = (region, channel) => Object.prototype.hasOwnProperty.call(regions, region) &&
+  (channel === 'fair' || channel === 'wholesale' || channel === 'island' && Object.prototype.hasOwnProperty.call(islandRuns, region));
 const count = value => Number.isSafeInteger(value) && value >= 0;
-const knownCrop = (region, crop) => Object.hasOwn(regions, region) && regions[region].crops.includes(crop);
+const knownCrop = (region, crop) => Object.prototype.hasOwnProperty.call(regions, region) && regions[region].crops.includes(crop);
 
 // Paid amounts are snapshots. In particular, an older sale must not change
 // when the production model or the date of the next market changes.
 function validReceipt(row, state) {
   if (!row || typeof row.region !== 'string' || !knownCrop(row.region, row.crop) ||
-      !route(row.region, row.channel).length || !Object.hasOwn(state.stats, row.region)) return false;
-  if (row.region === 'jeju' ? !count(row.centre) || !Object.hasOwn(apcs, row.centre) : row.centre !== 0) return false;
+      !route(row.region, row.channel).length || !Object.prototype.hasOwnProperty.call(state.stats, row.region)) return false;
+  if (row.region === 'jeju' ? !count(row.centre) || !Object.prototype.hasOwnProperty.call(apcs, row.centre) : row.centre !== 0) return false;
   const { quantity, unit, freight, harvest, commission, pickup, settled, quality, metres, fresh, kg } = row;
   if (![quantity, unit, freight, harvest, commission, pickup, settled, quality, metres, kg].every(count)) return false;
   if (row.pack !== undefined) {
@@ -54,7 +54,7 @@ export function validHistory(state) {
   const totals = {};
   const used = {};
   if (state.lot?.pack && state.lot.day === state.day && typeof state.lot.pack === 'string' &&
-      Object.hasOwn(methods, state.lot.pack)) used[state.lot.pack] = state.lot.quantity;
+      Object.prototype.hasOwnProperty.call(methods, state.lot.pack)) used[state.lot.pack] = state.lot.quantity;
   for (const row of receipts) {
     if (!validReceipt(row, state) || row.settled > previous) return false;
     if (row.settled === state.day && !paidRoutes.includes(freightKey(row.region, row.channel))) return false;

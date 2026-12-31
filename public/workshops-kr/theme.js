@@ -72,7 +72,7 @@ function wake(data, near, x, z, env, moment) {
     request.then(m => {
       if (request !== data.pending) return;
       data.pending = null;
-      if (scene === globalThis.__game?.scene) data.live = m.createLive(env, scene);
+      if (scene === globalThis.__game?.scene) data.live = m.createLive(env, scene, data.places.all);
     }, () => { if (request === data.pending) data.pending = null; });
   }
 }

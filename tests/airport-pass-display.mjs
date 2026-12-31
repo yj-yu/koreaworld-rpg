@@ -68,6 +68,7 @@ try {
   assert.ok(rows.every(r=>r.y<576),'tag changes leave the departure list in place');
   read = paint(flight(31),state);
   assert.ok(read(2).includes('71s'));
+  assert.ok(rows.every(r=>r.y>=192),'a countdown leaves the scanner and printed pass intact');
   assert.ok(rows.every(r=>r.y<576),'countdown does not repaint three departure rows');
   assert.ok(!rows.some(r=>r.value.includes(pass.tag)),'claim number stays private');
   read = paint(run,{...state,pass:{...pass,label:'18C'}});
@@ -128,10 +129,22 @@ try {
     const afterReload=texture.version;
     stand.status(live,{open:true,checking:0});
     assert.equal(texture.version,afterReload,'same revision reuses the refreshed texture');
+    let calls=0, number='8902';
+    const closedPicker=()=>{ calls++; return {...pick(),no:number}; };
+    followTimetable(closedPicker);
     const waiting=flight(closes);
     const snapshot={...waiting};
-    paint(waiting);
+    assert.ok(paint(waiting)(1).includes('KO8902'));
+    const lookups=calls;
+    for(let second=1;second<period-closes;second++){
+      const countdown=paint({...waiting,left:waiting.left-second,next:waiting.next-second});
+      assert.ok(countdown(2).includes((waiting.left+period-second)+'s'));
+      assert.equal(calls,lookups,'the next flight is already on the board');
+    }
     assert.deepEqual(waiting,snapshot,'next-service countdown leaves the stand clock intact');
+    number='8903';
+    followTimetable(closedPicker);
+    assert.ok(paint(waiting)(1).includes('KO8903'),'a reload replaces the cached next flight');
   } finally {
     followTimetable(undefined);
   }

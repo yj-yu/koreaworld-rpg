@@ -1,9 +1,9 @@
-export { refineMeter, patchHalf } from './meter-mesh.js';
+export { refineMeter, refineSteps, patchHalf } from './meter-mesh.js';
 
 // YDM1 stores signed centimetre deltas split into low and high byte planes.
 export function decodeMeter(buf, offset, heights, cover) {
   if(buf.byteLength<offset+4) return;
-  const v=new DataView(buf.buffer||buf,buf.byteOffset||0,buf.byteLength);
+  const v=new DataView(buf.buffer||buf,buf.byteOffset||0,buf.byteLength), bytes=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   const fine=new Map();
   // HBM1 follows optional YDM1. Eight 2-bit surface codes per extra word.
   // Keep the codes on the array so transfer to a worker retains the distinction.
@@ -17,9 +17,10 @@ export function decodeMeter(buf, offset, heights, cover) {
       if(fine.has(key)) throw Error('Duplicate terrain patch');
       const h=new Int16Array(2601+words);
       offset+=4;
-      for(let j=0;j<2601;j++){
-        const delta=v.getUint8(offset+j)|(v.getUint8(offset+j+2601)<<8);
-        h[j]=delta+(j?h[j%51?j-1:j-51]:0);
+      // Each row goes on from the start of the row above it.
+      for(let row=0,j=0,low=offset,high=offset+2601;row<51;row++){
+        let last=row?h[j-51]:0;
+        for(const end=j+51;j<end;j++) h[j]=last+=bytes[low++]|bytes[high++]<<8;
       }
       offset+=5202;
       for(let j=0;j<words;j++,offset+=2) h[2601+j]=v.getInt16(offset,true);

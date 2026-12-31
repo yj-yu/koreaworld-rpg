@@ -38,6 +38,61 @@ assert.equal(find(w.at[0] + .3, w.at[1], Math.sin(f), -Math.cos(f)), w);
 assert.equal(find(w.at[0], w.at[1], -Math.sin(f), Math.cos(f)), null);
 assert.equal(find(w.at[0] + 900, w.at[1], Math.sin(f), -Math.cos(f)), null);
 
+// A shop that turns the corner on a sloping street. Sample the same
+// pavement under every foot, including both sides of the door.
+{
+  const drawOn = (out, bay, ground) => {
+    const W = writer();
+    W.put({ x: -5, y: 12, z: 9, rx: 0, rz: 1, nx: -1, nz: 0, ky: 1, ground });
+    front(W, { k: 'clean', out, s: 1 }, 4.5, bay);
+    return W.P;
+  };
+  for (const bay of [0, 1]) {
+    const bare = drawOn([], bay, () => 12).length;
+    const slope = (x, z) => 12 + .085 * (z - 11) - .12 * (x + 5);
+    for (const item of ['crates', 'bench', 'board', 'planter', 'chairs', 'stools']) {
+      const level = drawOn([item], bay, () => 12), hill = drawOn([item], bay, slope);
+      assert.equal(hill.length, level.length);
+      const feet = new Set();
+      let rise;
+      for (let i = bare; i < level.length; i += 3) {
+        const [x, y, z] = hill.slice(i, i + 3);
+        if (level[i + 1] !== 12) {
+          rise ??= y - level[i + 1];
+          assert.ok(Math.abs(y - level[i + 1] - rise) < 1e-6, item + ' tilts above its feet');
+          continue;
+        }
+        assert.ok(Math.abs(y - slope(x, z)) < 1e-6, item + ' floats or sinks');
+        feet.add(x + ',' + z);
+      }
+      assert.ok(feet.size >= 4, item + ' needs supports on both sides');
+      if (item === 'crates') {
+        const heights = level.slice(bare).filter((_, i) => i % 3 === 1);
+        assert.equal(new Set(heights).size, 4, 'three stacked crates touch at two shared heights');
+      }
+    }
+    // A long window box can be stepped between shrubs on a hill.
+    const row = drawOn(['hedge'], bay, slope), flat = drawOn(['hedge'], bay, () => 12);
+    assert.ok(flat.length > bare && row.length > flat.length, 'keep the shrubs on a stepped footing');
+    const ends = new Set(), rims = new Map();
+    for (let i = bare; i < row.length; i += 3) {
+      const [x, y, z] = row.slice(i, i + 3);
+      if (Math.min(Math.abs(x + 5.39), Math.abs(x + 5.73)) > 1e-6) continue;
+      const h = y - slope(x,z);
+      if (h < .07) {
+        assert.ok(Math.abs(h) < 1e-6, 'hedge base follows the slope');
+        ends.add(x + ',' + z);
+      } else {
+        if (!rims.has(y)) rims.set(y, new Set());
+        rims.get(y).add(x + ',' + z);
+      }
+    }
+    assert.ok(ends.size >= 6 && rims.size >= 2 && [...rims.values()].every(r => r.size === 4));
+    const step = (x, z) => 12 + (x < -5.32 ? .15 : 0);
+    assert.equal(drawOn(['bench'], bay, step).length, bare, 'no bench straddles a step');
+  }
+}
+
 const draw = (o, width, bay, lv = 2, can) => { const W = writer(); W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 }, 5); front(W, { s: 5, ...o }, width, bay, lv, can); return W; };
 // A stepped entrance falls back to a single tread or an unobstructed walk.
 for (const [room, expected] of [[1, .66], [.45, .33], [.2, 0]]) {

@@ -4,7 +4,12 @@ import { surveyEdges } from './meter-seams.js';
 const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
 // Optional 50 m patches replace the matching 25 coarse quads.
 // true keeps all samples addressable by row. 'packed' is for rendering only.
-export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims, render=false) {
+export function refineMeter(...args) { const it = refineSteps(...args); let r; while (!(r = it.next()).done); return r.value; }
+// Where each metre of a patch lies on the 10 m grid, and its neighbours for the slope. One-sided on the rim.
+const CELL = new Uint8Array(51), PART = new Float64Array(51), BACK = new Uint8Array(51), AHEAD = new Uint8Array(51), SPAN = new Uint8Array(51);
+for (let t = 0; t < 51; t++) { CELL[t] = Math.min(4, Math.floor(t / 10)); PART[t] = t / 10 - CELL[t]; BACK[t] = t > 0 ? 1 : 0; AHEAD[t] = t < 50 ? 1 : 0; SPAN[t] = t && t < 50 ? 200 : 100; }
+// The same a patch of 50 m at a time. A tile in the middle of Seoul holds up to 400 of them, a million corners, 20 to 50 ms in one go.
+export function* refineSteps(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims, render=false) {
   if (!fine?.size && !rims) return base;
   const seams = surveyEdges(base, fine, ox, oz, size, rims);
   if (!fine?.size) {
@@ -32,14 +37,18 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
       offset+=625;
       vertices+=layout(h,cells);
       layouts.set(h,cells);
+      yield;
     }
   } else vertices=fine.size*2601;
   const length = base.pos.length + (compact==='packed' ? vertices : fine.size*2601)*3;
   const total = length + seams.vertices*3;
-  const pos=new Float32Array(total), norm=new Float32Array(total), col=new Float32Array(total);
+  // Up to 60 MB in all: fresh pages cost several ms, so each array is a part of its own.
+  const pos=new Float32Array(total); pos.set(base.pos); yield;
+  const norm=new Float32Array(total); yield;
+  const col=new Float32Array(total); col.set(base.col); yield;
   const idx=new Uint32Array(base.idx.length + 6*(vertices-fine.size*126) + seams.indices);
-  pos.set(base.pos); col.set(base.col);
   if(base.norm) norm.set(base.norm);
+  yield;
   let n=0,p=base.pos.length,patches=0;
   const row=(size+1)*3, C=base.col;
   const used = compact === 'packed' ? new Uint16Array(2601) : null;
@@ -66,34 +75,34 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
       for (let k=first;k<n;k++) used[idx[k]-start]=1;
     }
     const x0=ox+i*10,z0=oz+j*10;
+    if (!compact) for (let z=0;z<50;z++) for (let a=start+z*51, end=a+50; a<end; a++) {
+      idx[n++]=a;idx[n++]=a+51;idx[n++]=a+1;idx[n++]=a+1;idx[n++]=a+51;idx[n++]=a+52;
+    }
+    const inked=h.length>2601;
     for(let z=0;z<=50;z++){
-      const v=Math.min(4,Math.floor(z/10)),rz=z/10-v,line=(j+v)*row+i*3;
-      for(let x=0;x<=50;x++){
-        const t=z*51+x;
+      const rz=PART[z],sz=1-rz,line=(j+CELL[z])*row+i*3,up=BACK[z]*51,down=AHEAD[z]*51,wz=SPAN[z];
+      for(let x=0,t=z*51;x<=50;x++,t++){
         if (used) {
           if (!used[t]) continue;
           used[t]=p/3-start;
         }
-        if(!compact && x<50 && z<50){
-          const a=p/3,b=a+1,c=a+51,d=c+1;
-          idx[n++]=a;idx[n++]=c;idx[n++]=b;idx[n++]=b;idx[n++]=c;idx[n++]=d;
-        }
         pos[p]=x0+x;pos[p+1]=h[t]/100;pos[p+2]=z0+z;
-        const nx=(h[t-(x>0?1:0)]-h[t+(x<50?1:0)])/(x&&x<50?200:100);
-        const nz=(h[t-(z>0?51:0)]-h[t+(z<50?51:0)])/(z&&z<50?200:100);
+        const nx=(h[t-BACK[x]]-h[t+AHEAD[x]])/SPAN[x];
+        const nz=(h[t-up]-h[t+down])/wz;
         const scale=1/Math.sqrt(1+nx*nx+nz*nz);
         norm[p]=nx*scale;norm[p+1]=scale;norm[p+2]=nz*scale;
-        const u=Math.min(4,Math.floor(x/10)),rx=x/10-u,q=line+u*3;
-        const tint=h.length>2601 && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
-        for(let k=q;k<q+3;k++){
-          const baseColor=(1-rz)*((1-rx)*C[k]+rx*C[k+3])+rz*((1-rx)*C[k+row]+rx*C[k+row+3]);
-          col[p++]=tint?baseColor*.14+tint[k-q]*.86:baseColor;
-        }
+        const rx=PART[x],sx=1-rx,q=line+CELL[x]*3,e=q+row;
+        const tint=inked && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
+        const red=sz*(sx*C[q]+rx*C[q+3])+rz*(sx*C[e]+rx*C[e+3]), green=sz*(sx*C[q+1]+rx*C[q+4])+rz*(sx*C[e+1]+rx*C[e+4]), blue=sz*(sx*C[q+2]+rx*C[q+5])+rz*(sx*C[e+2]+rx*C[e+5]);
+        if (tint) { col[p]=red*.14+tint[0]*.86; col[p+1]=green*.14+tint[1]*.86; col[p+2]=blue*.14+tint[2]*.86; }
+        else { col[p]=red; col[p+1]=green; col[p+2]=blue; }
+        p+=3;
       }
     }
     seams.lineUp(pos, h, start, used);
     if (used) for (let k=first;k<n;k++) idx[k]=start+used[idx[k]-start];
     meter?.push({ first, end:n, base:start, count:p/3-start, h });
+    yield;
   }
   if (patches!==fine.size || n+seams.indices!==idx.length || p!==length) throw Error("Misaligned terrain patch");
   seams.write(pos, norm, col, idx, p, n);

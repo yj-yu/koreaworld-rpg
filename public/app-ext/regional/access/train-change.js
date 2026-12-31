@@ -6,20 +6,23 @@ import { appendStop, units, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
 
 const key = p => p[1] + '_' + p[2];
-function distance(p, stop) {
-  const delta = Math.hypot(p[1] - stop[3], p[2] - stop[4]);
-  return delta && delta <= 2 && sameStation(p, stop) ? 0 : delta;
+// Math.hypot can round an exact 30 km offset (8400, 28800) out of range.
+// Keep metres squared until we format a visible station's distance.
+function squared(p, stop) {
+  const x = p[1] - stop[3], z = p[2] - stop[4];
+  const d2 = x * x + z * z;
+  return d2 && d2 <= 4 && sameStation(p, stop) ? 0 : d2;
 }
-const nearby = (places, stop) => places.filter(p => distance(p, stop) <= 30000)
-  .sort((a, b) => distance(a, stop) - distance(b, stop));
+const nearby = (places, stop) => places.filter(p => squared(p, stop) <= 30000 ** 2)
+  .sort((a, b) => squared(a, stop) - squared(b, stop));
 
 // Keep both original pins (including any landing metadata). Only the
 // boarding and alighting stations may coincide with their respective pins.
 function insert(stops, leg, from, via, to) {
   const route = stops.slice(0, leg + 1);
-  if (distance(from, stops[leg])) route.push(trainStop(from));
+  if (squared(from, stops[leg])) route.push(trainStop(from));
   route.push(trainStop(via));
-  if (distance(to, stops[leg + 1])) route.push(trainStop(to));
+  if (squared(to, stops[leg + 1])) route.push(trainStop(to));
   return route.concat(stops.slice(leg + 1)).reduce(appendStop, []);
 }
 
@@ -44,7 +47,7 @@ export async function segmentGuide(command, value, state, context) {
     const size = 8, start = page * size;
     return nav(action + 'page', page, list.length, size) +
       list.slice(start, start + size).map((p, i) => button(action + ':' + (start + i),
-        enN(p[0]) + ', ' + units(distance(p, stop)))).join('');
+        enN(p[0]) + ', ' + units(Math.sqrt(squared(p, stop))))).join('');
   }
   let { from, targets, to, options, startPage = 0, endPage = 0 } = state;
   if (command === 'trainx' || command === 'trainxfrompage' || command === 'trainxfrom') {

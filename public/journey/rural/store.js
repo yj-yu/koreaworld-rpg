@@ -11,7 +11,7 @@ function read(storage, actor) {
   if (file?.version !== 1 || !file.players || typeof file.players !== 'object' ||
       Array.isArray(file.players)) throw Error('version');
   const key = 'id/' + actor;
-  const state = Object.hasOwn(file.players, key) ? file.players[key] : blank();
+  const state = Object.prototype.hasOwnProperty.call(file.players, key) ? file.players[key] : blank();
   return { file, state, key, raw };
 }
 

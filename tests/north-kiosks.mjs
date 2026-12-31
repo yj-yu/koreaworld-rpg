@@ -104,6 +104,8 @@ import { createScenery as descentView } from '../public/app-ext/north-pegae-desc
 import { createScenery as pegaeView } from '../public/app-ext/north-pegae-yard.js';
 import { sasum } from '../public/app-ext/north-world.js';
 import { createScenery as sasumView } from '../public/app-ext/north-sasum-lane.js';
+import { changsonggak } from '../public/app-ext/north-world.js';
+import { createScenery as courtView } from '../public/app-ext/north-changsonggak-lane.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -155,6 +157,8 @@ import { taehongdan } from '../public/app-ext/north-world.js';
 import { createScenery as potatoes } from '../public/app-ext/north-taehongdan.js';
 import { createScenery as rimhanCourts } from '../public/app-ext/north-rimhan-courts.js';
 import { createScenery as posang } from '../public/app-ext/north-posang.js';
+import { manpoCargo } from '../public/app-ext/north-world.js';
+import { createScenery as cargoView } from '../public/app-ext/north-manpo-yard.js';
 import { createScenery as manpo } from '../public/app-ext/north-manpo.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { hotelSteps, taebong } from '../public/app-ext/north-world.js';
@@ -298,6 +302,7 @@ try{
   points.push([phungdok.x,phungdok.z],[phungdok.x-98,phungdok.z-111],[phungdok.x+72,phungdok.z+92]);
   points.push([pegae.x,pegae.z],[pegae.x+62,pegae.z-29],[pegae.x-799,pegae.z-76]);
   points.push([sasum.x,sasum.z],[sasum.x-39,sasum.z-57],[sasum.x+63,sasum.z+59]);
+  points.push([changsonggak.x,changsonggak.z],[changsonggak.x-38,changsonggak.z-73],[changsonggak.x+47,changsonggak.z+39]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -1209,6 +1214,82 @@ try{
     const late=make(()=>Promise.resolve(null));
     late.dispose();
     await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    // Both pavements remain open between the village and the truck.
+    const makeCargo=(terrain=n.terrain)=>cargoView({T,scene,collider,terrain,sites:[manpoCargo]});
+    const prior=globalThis.__game,media=globalThis.matchMedia,still={matches:false};
+    const clear={mode:'clear'};
+    let cargo;
+    try{
+      globalThis.__game={...prior,weather:clear};
+      globalThis.matchMedia=()=>still;
+      cargo=makeCargo();
+      await cargo.ready;
+      const body=scene.getObjectByName('KP Manpo cargo truck');
+      const cloud=scene.getObjectByName('KP Manpo wisps');
+      assert.ok(body.isMesh&&cloud.isPoints&&!cloud.visible);
+      const report=measure(body,false,false,true);
+      assert.ok(report.tris>17000&&report.tris<=21000);
+      const smokeBytes=cloud.material.map.image.data.byteLength+
+        Object.values(cloud.geometry.attributes).reduce((n,a)=>n+a.array.byteLength,0);
+      assert.ok(report.bytes+smokeBytes<375000);
+      let freed=0;
+      for(const r of [cloud.geometry,cloud.material,cloud.material.map])r.addEventListener('dispose',()=>freed++);
+      assert.equal(collider.extra.length,base+1);
+
+      // Measure the lowest tread on all six tyres against the in-game tile.
+      const wheels=[[2.17,-.939],[2.17,.939]];
+      for(const side of [-1,1])for(const d of [.783,1.095])wheels.push([-1.98,side*d]);
+      const gaps=wheels.map(()=>Infinity),p=new T.Vector3();
+      const attr=body.geometry.attributes.position;
+      for(let j=0;j<attr.count;j++){
+        p.fromBufferAttribute(attr,j).multiply(body.scale);
+        if(p.y>.084)continue;
+        const i=wheels.findIndex(([u,v])=>Math.abs(u-p.x)<.28&&Math.abs(v-p.z)<.125);
+        if(i<0)continue;
+        p.applyQuaternion(body.quaternion).add(body.position);
+        gaps[i]=Math.min(gaps[i],p.y-surfaceAt(p.x,p.z));
+      }
+      assert.ok(gaps.every(h=>Math.abs(h)<.006),gaps.join(' '));
+      const {x:cx,z:cz}=manpoCargo;
+      assert.ok(collider.push({x:cx,z:cz},.35,surfaceAt(cx,cz)+.52));
+      for(let i=-21;i<=21;i++){
+        const u=-48.5+i*.24;
+        for(const v of [-8.6,8.6,11.62,15.72])walk(lower(u,v));
+      }
+      for(const u of [-53.1,-43.91])for(let v=10.4;v<=16;v+=.21)walk(lower(u,v));
+
+      cargo.watch(null,12,manpoCargo);
+      cargo.frame(312,manpoCargo);
+      assert.ok(cloud.visible);
+      const dots=cloud.geometry.attributes.position.array.slice();
+      cargo.frame(993,manpoCargo);
+      assert.notDeepEqual(cloud.geometry.attributes.position.array,dots);
+      cargo.frame(1010,{x:cx+52,z:cz});
+      assert.ok(!cloud.visible);
+      still.matches=true;
+      cargo.frame(1020,manpoCargo);
+      assert.ok(!cloud.visible);
+      still.matches=false;
+      for(const [time,weather] of [[18,'clear'],[6,'clear'],[15,'storm'],[12,'rain'],[11,'snow']]){
+        clear.mode=weather;
+        cargo.watch(null,time,manpoCargo);
+        assert.ok(!cloud.visible);
+      }
+      cargo.dispose();
+      assert.equal(report.getReleased(),2);
+      assert.equal(freed,3);
+      console.log('[PASS] Manpo cargo lorry, six tyres, both pavements, wisps and release',
+        report.tris,'triangles',report.bytes+smokeBytes,'bytes');
+    }finally{
+      cargo?.dispose();
+      if(prior===undefined)delete globalThis.__game;else globalThis.__game=prior;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+    const delayed=makeCargo(()=>Promise.resolve(null));
+    delayed.dispose();
+    await delayed.ready;
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Manpo, hillside stairs and eight gates',tris,'triangles',bytes,'bytes');
@@ -7324,6 +7405,83 @@ try{
     assert.equal(still.getReleased(),3);assert.equal(moving.getReleased(),2);
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Sasumgol bridge, terrace, ball and release',tris,'triangles',bytes,'bytes',count,'steps');
+  }
+  // Changsong. Enter from the high street, take the steps and
+  // approach the counter from the side of the lane.
+  {
+    const n=world.north,place=n.places.find(p=>p.name==='창성각 앞골목 (위치 추정)');
+    assert.equal(place?.en,'Changsonggak restaurant lane (approximate location)');
+    for(const j of [-640,-641])assert.match(n.walls(-312,j),/north-changsonggak-block\.js$/);
+    const [X,Z,yaw]=n.view(place.name,place.x,place.z);
+    assert.ok(Math.hypot(X+155530.338722,Z+320026.077054)<.075);
+    assert.ok(Math.cos(Math.atan2(18.492065,-45.426378)+yaw)>.999);
+    const {x,z,angle}=changsonggak,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const view=courtView({T,scene,collider,sites:[changsonggak],terrain:n.terrain});
+    await view.ready;
+    const mesh=scene.getObjectByName('KP Changsong restaurant court');
+    const crew=scene.getObjectByName('KP bread counter');
+    const g=mesh.geometry,h=g.attributes.color,still=measure(mesh,true,false,true);
+    const moving=measure(crew,false,false,true);
+    const tris=still.tris+moving.tris,bytes=still.bytes+moving.bytes;
+    assert.ok(tris<48300&&bytes<1650000);
+    assert.ok(g.index.array instanceof Uint16Array&&g.attributes.position.count<65535);
+    const pos={x:crew.position.x-3,z:crew.position.z+2};
+    function show(k,hour){
+      view.watch(()=>({k}),hour);view.frame(79,pos,hour);
+      return g.drawRange.count;
+    }
+    assert.equal(show('summer',12),g.index.count);
+    const colors=h.array.slice();
+    assert.ok(crew.visible&&crew.geometry.drawRange.start>0);
+    assert.ok(show('bare',12)<g.index.count);
+    assert.equal(crew.geometry.drawRange.start,0);
+    assert.equal(show('spring',11),g.index.count);
+    assert.notDeepEqual(h.array,colors);
+    assert.equal(show('autumn',13),g.index.count);
+    assert.notDeepEqual(h.array,colors);
+    show('summer',12);
+    assert.deepEqual(h.array,colors);
+    const find=key=>crew.skeleton.bones.find(b=>b.name===key);
+    const tray=find('tray'),hands=[find('hand-1'),find('hand1')];
+    const end=new T.Vector3(),tip=new T.Vector3();
+    let high=0,low=Infinity;
+    for(let i=0;i<=475;i++){
+      view.frame(i*20,pos,12);
+      const {x,y,z}=tray.position;
+      high=Math.max(high,y);low=Math.min(low,y);
+      for(const s of [-1,1]){
+        end.set(0,-.259,0).applyMatrix4(find('fore'+s).matrixWorld);
+        const hand=hands[(s+1)/2].position;
+        assert.ok(end.distanceTo(hand)<.00001);
+        assert.ok(tip.set(x+.249*s,y+.039,z-.036).distanceTo(hand)<.00001);
+      }
+    }
+    assert.ok(high>1.1&&low>.923&&low<.926);
+    let count=0;
+    function visit(a,b,m,n){
+      const steps=Math.ceil(Math.hypot(m-a,n-b)/.091);
+      let last;
+      for(let i=0;i<=steps;i++){
+        const [x,z]=at(a+(m-a)*i/steps,b+(n-b)*i/steps);
+        const y=Math.max(surfaceAt(x,z),view.surface.floor(x,z)??-Infinity);
+        assert.ok(!collider.push({x,z},.4,y+.47));
+        assert.ok(!i||Math.abs(last-y)<.19);
+        last=y;count++;
+      }
+    }
+    visit(10.214,63.612,.273,15.584);
+    for(const d of [-1.63,0,1.63]){
+      visit(8.18+d,65,8.18+d,33);
+      visit(8.18+d,33,d,20);
+      visit(d,20,d,11.28);
+      visit(-29.277,26+d,23.96,26+d);
+    }
+    visit(8.18,33,14.866,31.977);
+    view.dispose();view.dispose();
+    assert.equal(still.getReleased(),3);assert.equal(moving.getReleased(),2);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Changsonggak stairs, service and release',tris,'triangles',bytes,'bytes',count,'steps');
   }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.

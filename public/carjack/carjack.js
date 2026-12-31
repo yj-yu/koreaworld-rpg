@@ -489,14 +489,14 @@ export function createCarjack(g) {
         }
         // 플레이어도 비켜 간다
         const qx = P.x - a.x, qz = P.z - a.z, ah = qx * fx + qz * fz, lt = qx * -fz + qz * fx;
-        if (st.mode === 'walk' && ah > 0 && ah < 1.8 && abs(lt) < 0.8 && ah < best) { best = ah; side = lt >= 0 ? -1 : 1; }
+        if (st.mode === 'walk' && !a.givingWay && ah > 0 && ah < 1.8 && abs(lt) < 0.8 && ah < best) { best = ah; side = lt >= 0 ? -1 : 1; }
         // 고른 쪽을 잠시 기억해 좌우로 흔들리지 않게 한다
         if (side) { if (a._sdT > 0) side = a._sd; else { a._sd = side; } a._sdT = 1.2; }
         else a._sdT = (a._sdT || 0) - dt;
         if (side && !(a._esc > 0)) { const k = min(1.3, (1.6 - best) * 2.6 + 0.6) * dt; a.x += -fz * side * k; a.z += fx * side * k; }
         // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다. 필드 이름은 npc.js의 것(_st, _sx, _sz)과 겹치면 안 된다: 겹치면 잘 걷던 시민이 막힌 줄 알고 돌아선다
         // Only with a thing in the way (_sdT). Behind other people they wait: escaping there slid them sideways and back.
-        if ((a._avT = (a._avT || 0) + dt) > 1) { if (!a._esc && a._sdT > 0 && hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
+        if ((a._avT = (a._avT || 0) + dt) > 1) { if (!a._esc && !a.givingWay && a._sdT > 0 && hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
         if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
       }
       pushProps(a, 0.3, a.y ?? P.y, 1); a._pk = _pkHit; G().loose?.block?.(a);
@@ -506,6 +506,41 @@ export function createCarjack(g) {
       a._cx = a.x; a._cz = a.z;
     }
   }
+
+  // The crowd reads the same direction and speed for the whole step.
+  const walker = {};
+  avoid.walking = () => {
+    if (st.mode !== 'walk' || st.seat || st.inCar || st.bike || !st.onGround) return null;
+    const speed = hypot(velVec.x, velVec.z);
+    if (speed < .4 || speed > 2.2) return null;
+    walker.ux = velVec.x / speed; walker.uz = velVec.z / speed;
+    walker.speed = speed; walker.y = P.y;
+    return walker;
+  };
+
+  // At walking speed a person about to cross our path can shorten a
+  // step and pass behind us. A sidestep around our *current* position
+  // would instead keep them in front of us as we move. Return Infinity
+  // to use ordinary avoidance. Distances in metres, speeds in m/s.
+  // The approach angle, walking speeds and lookahead are estimates.
+  avoid.passBehind = (x, y, z, fx, fz, pace, clearance, yielding, player = avoid.walking()) => {
+    if (!player || abs(y - player.y) > 1.5) return Infinity;
+    const { ux, uz, speed } = player;
+    const across = fx * uz - fz * ux;
+    if (abs(across) < .5) return Infinity; // nearly parallel or head-on
+    const dx = x - P.x, dz = z - P.z;
+    const side = dx * uz - dz * ux, distance = -side / across;
+    if (distance <= 0 || distance > 2.2) return Infinity;
+    // A walker already committed to the crossing must carry on or
+    // dodge. Use the crowd's 3 m/s² braking limit to check room to stop.
+    if (!yielding && abs(side) < clearance + abs(across) * pace * pace / 6) return Infinity;
+    // Distances along the two paths to their intersection. If the
+    // player is already clear or the walker will clear first, go on.
+    const ahead = (dx + distance * fx) * ux + (dz + distance * fz) * uz;
+    if (ahead < -clearance || ahead > speed * 1.5 || pace * ahead > speed * distance + clearance * (speed + pace)) return Infinity;
+    // Allow up to half a second to ease off before the player's lane.
+    return max(0, abs(side) - clearance) / (abs(across) * .5);
+  };
 
   // Test proposed positions without pushing anyone or changing contact state.
   const stance = { x: 0, z: 0 };

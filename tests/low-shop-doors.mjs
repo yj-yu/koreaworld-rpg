@@ -26,6 +26,16 @@ function wall(ax, az, bx, bz, y, high, u, v, n) {
   const [f] = shopFronts(position.array, normal.array, uv.array, ax, az);
   return { b, f };
 }
+
+// The north end of the Namdaemun canopy crosses this four-bay wall.
+// Keep glass doors even where the market supplies the stands.
+{
+  const { b } = wall(-64, 690, -64, 708, 0, 4.2, 0, 4112, 4);
+  const items = placeShopFronts({ tx: -1, tz: 1, shop: b, coll: [], H: () => 0, ter: () => true, bAt: () => [], rd: () => false, rm: [] });
+  assert.deepEqual(items.filter(i => i.door).map(i => i.bay[1]), [0, 1, 2, 3], 'four entrances across the roof line');
+  assert.deepEqual(items.filter(i => i.t === 1 && i.ph === 2).map(i => i.bay[1]), [0, 1], 'only the uncovered bays get ordinary stands');
+}
+
 const close = (a, b, d = .002) => assert.ok(Math.abs(a - b) < d, a + ' vs ' + b);
 for (const [tx, tz, args] of [
   [-15, 11, [-7401.8, 5830.2, -7415.4, 5821.7, 14.814, 2.9585, 6, 4112, 4]],
@@ -97,11 +107,32 @@ for (const [tx, tz, args] of [
   assert.ok(!shortLeaf(f, 0, 2.13, [], flat, () => y - 1), 'housing can fit downhill');
   const normal = f.slice(); normal[7] = 4.2;
   assert.ok(!shortLeaf(normal, 0, 2.13, [], flat, ground));
+  // Hold the rightmost door as the other shops close. Its hinge stays put
+  // even when the new, shorter instance buffer puts it in the first slot.
+  const row = shops.meshes[DOOR];
+  const along = it => (it.x - X) * rx + (it.z - Z) * rz;
+  const late = leaves.reduce((a, b) => along(a) > along(b) ? a : b);
+  const slot = doors.find(late.x, late.z, nx, nz).i;
+  assert.notEqual(slot, 0);
+  assert.ok(doors.take(late.x, late.z, nx, nz));
+  const angle = doors.swing(1.2, 1);
+  assert.ok(angle > 1);
+  const open = new THREE.Matrix4();
+  row.getMatrixAt(slot, open);
+  row.instanceMatrix.clearUpdateRanges();
+  row.instanceColor.clearUpdateRanges();
   relief.night.value = 1;
   mats.shop.emissiveIntensity = 1.15;
   shift(Array.from({ length: n }, (_, i) => i === n - 1));
   await settle();
   assert.equal(shops.meshes[DOOR].count, 1, 'a single late trade');
+  assert.equal(doors.open, angle);
+  const held = new THREE.Matrix4();
+  row.getMatrixAt(0, held);
+  assert.deepEqual(held.elements, open.elements);
+  for (const a of [row.instanceMatrix, row.instanceColor])
+    assert.deepEqual(a.updateRanges, [{ start: 0, count: a.itemSize }]);
+  doors.shut();
   const visible = doors.near(X, Z, 30);
   assert.equal(visible.length, 1);
   assert.ok((visible[0].x - X) * rx + (visible[0].z - Z) * rz > 0, 'right-hand bay on a reversed quad');

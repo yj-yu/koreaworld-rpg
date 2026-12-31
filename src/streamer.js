@@ -39,7 +39,7 @@ import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePas
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileKey,
-  decodeTerrainTile, prepareSurvey, refineMeter, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
+  decodeTerrainTile, prepareSurvey, refineSteps, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands, setSignFaces } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
@@ -555,9 +555,12 @@ export function dryHanBank(d) {
   const near = hanSegs().filter(([ax, az, bx, bz, r]) => Mx(ax, bx) + r >= x0 && Mn(ax, bx) - r <= x0 + ext && Mx(az, bz) + r >= z0 && Mn(az, bz) - r <= z0 + ext);
   if (!near.length) return d;
   const Z = new Uint8Array(n * n), W = new Uint8Array(n * n), wf = d.wf = new Float32Array(n * n);
+  let beside = near;
   for (let q = 0; q < n * n; q++) {
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
-    let e = 1e9; for (let i = 0; i < near.length; i++) { const s = near[i]; e = Mn(e, Math.sqrt(segProj(x, z, s[0], s[1], s[2], s[3])[3]) - s[4] + 150); } // 강물 띠 가장자리에서 거리(m)
+    // Only e up to 150 counts: a reach of the river that this row cannot come so close to is left out (a metre to spare).
+    if (q % n === 0) beside = near.filter(([, az, , bz, r]) => z >= Mn(az, bz) - r - 1 && z <= Mx(az, bz) + r + 1);
+    let e = 1e9; for (let i = 0; i < beside.length; i++) { const s = beside[i]; e = Mn(e, Math.sqrt(segProj(x, z, s[0], s[1], s[2], s[3])[3]) - s[4] + 150); } // 강물 띠 가장자리에서 거리(m)
     if (e > 150) continue; Z[q] = 1;
     // The east tip of Bamseom has a short strip labelled as man-made
     // cover under the bridge. It otherwise bypasses the natural bank
@@ -581,10 +584,13 @@ export function dryHanBank(d) {
   // parallel to the edge, only clip across it to the common halo.
   const last = n-1, h = d.halo;
   const reach = i => Mn(4, last-i, i<=h+1 ? 2*h-i : 4);
+  // Wet cells from the start of a row on: the disc of 49 cells round each of 11,000 becomes nine subtractions.
+  const wet = new Uint16Array((n + 1) * n), WIDE = [0, 2, 3, 3, 4, 3, 3, 2, 0]; // half the disc's width, 4 rows down to 4 rows up
+  for (let j = 0, k = 0, q = 0; j < n; j++, k++) for (let i = 0; i < n; i++, k++, q++) wet[k + 1] = wet[k] + W[q];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q = j * n + i; if (!Z[q]) continue; let s = 0, c = 0;
     const left = -reach(last-i), right = reach(i), bottom = reach(j);
-    for (let b = -reach(last-j); b <= bottom; b++) for (let a = left; a <= right; a++) if (a*a + b*b <= 16) { s += W[q + b * n + a]; c++; }
+    for (let b = -reach(last-j); b <= bottom; b++) { const k = (j + b) * (n + 1) + i, w = WIDE[b + 4], l = Mx(left, -w), m = Mn(right, w); if (m >= l) { s += wet[k + m + 1] - wet[k + l]; c += m - l + 1; } }
     const f = s / c, k = CV[q], nat = k == 2 || k == 6 || k == 8;
     if (!f) { if (k == 6) CV[q] = 2; continue; } wf[q] = f;
     if (f >= .5) { if (W[q] || nat) CV[q] = 3, H[q] = Mn(H[q], 3.55 - (f - .5) * 8); }
@@ -701,7 +707,10 @@ export function lowTiles(bufs, own) {
     if (t === undefined) {
       // The bank sampler needs a private copy. Registering its temporary
       // decode as the live grid would break reuse on a quick return.
-      const { tx, tz, x0, z0, n, cell, heights, cover, wf } = decodeTerrainTile(buf, 1, dryHanBank);
+      // The streamer has usually decoded the same file already: copy that instead of a second 5 to 14 ms.
+      const source = tileSources.get(buf), near = source?.spine === HAN_RIVER_SPINE ? source.made.deref() : null;
+      const { tx, tz, x0, z0, n, cell, heights: H, cover: CV, wf } = near || decodeTerrainTile(buf, 1, dryHanBank);
+      const heights = near ? H.slice() : H, cover = near ? CV.slice() : CV;
       lowBanks.set(buf, t = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz))) ? { tx, tz, x0, z0, n, cell, heights, cover } : null);
     }
     if (t) out.push(t);
@@ -712,7 +721,7 @@ export function lowTiles(bufs, own) {
 // keeping either alive, and invalidate the match when the river data changes.
 const tileSources = new WeakMap();
 export function decodeSurfaceTile(buf) {
-  const tile = decodeTerrainTile(buf, 1, dryHanBank), source = { spine: HAN_RIVER_SPINE };
+  const tile = decodeTerrainTile(buf, 1, dryHanBank), source = { spine: HAN_RIVER_SPINE, made: new WeakRef(tile) };
   tileSources.set(buf, source);
   tileSources.set(tile, source);
   return tile;
@@ -789,7 +798,7 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
       const t = f > 0 && !(f >= .5 && CV[q] === 2) ? Mx(0, Mn(1, .5 + (f - .5) * 9)) : 1;
       if (t < 1) { if (CV[q] == 3) tCol(col, k, 2, Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] += (COVER_COL[3][m] - col[k + m]) * t; }
     }
-    if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
+    if (!imm && !((j + 1) % 25)) await work.turn();
   }
   // 땅 종류 경계(잔디,숲,맨땅,도시)가 10 m 칸 톱니로 보이지 않게 경계 꼭짓점 색만 이웃과 섞는다 (물은 제외)
   if (isSeoul) {
@@ -813,6 +822,7 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
     }
     spent(c0);
   }
+  if (!imm) await work.turn();
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
   const cb = isSeoul && cgcBBox();
   if (cb && bX + TERRAIN_TILE_SIZE >= cb[0] && bX <= cb[2] && bZ + TERRAIN_TILE_SIZE >= cb[1] && bZ <= cb[3]) { // [CGC] 청계천 수로 띠 안 지형 삼각형 제외
@@ -826,7 +836,13 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   const rims = isSeoul && reuse && grids && stp === 100 && sharedRims(cached, pos, grids);
   if (!fine && !rims) return mesh;
   if (!fine) await prepareSurvey();
-  return refineMeter(mesh, fine, bX, bZ, stp, compact && 'packed', rims, render);
+  // A few ms in each frame. Timers put up to four such parts, 16 ms, into one frame.
+  const steps = refineSteps(mesh, fine, bX, bZ, stp, compact && 'packed', rims, render);
+  for (let since = performance.now(); ;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+    if (!imm && performance.now() - since > 4) { await work.turn(); since = performance.now(); }
+  }
 }
 
 function recipeTex(k) {
@@ -2762,6 +2778,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (!buf) return null;
         if (isS) await prepareSurvey(buf);
         await airData;
+        if (isS && ab) await work.turn(); // files arrive together: one is decoded in a frame, 5 to 10 ms
         if (fields) buf = fields.grade(buf,tx,tz,decodeTerrainTile,encodeTerrainTile);
         // [BLDG-C] a regional tile built while its DEM failed (korea-stream demMissed) stays 'fast', so the upgrade below builds it again
         const miss = !isS && !!krMod?.demMissed?.(tx, tz), upgraded = tFast.has(k) && !fast && !miss;

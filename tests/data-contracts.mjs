@@ -5,6 +5,8 @@ import { regions as campRegions, validate as checkCamps } from '../public/journe
 import { areas as mealAreas } from '../public/journey/meals/areas.js';
 import { pageUrl as mealUrl, menu as readMenu } from '../public/journey/meals/menu.js';
 import { provinces as villageRegions } from '../public/journey/rural/villages/catalog.js';
+import { files as villageRideFiles } from '../public/journey/rural/villages/ride-files.js';
+import { matchPage as checkVillageRides } from '../public/journey/rural/villages/ride-data.js';
 import { validate as checkVillages } from '../public/journey/rural/villages/directory.js';
 import { regions as waterRegions, pageUrl as irrigationPage, records as waterRows } from '../public/journey/waterways/catalog.js';
 import { districtRows as heritageRows } from '../public/journey/local-heritage/catalog.js';
@@ -497,16 +499,26 @@ for (const [, , , areas] of mealAreas) {
     buildConsumers[name] = ['public/journey/meals/menu.js'];
   }
 }
-const villagePages = new Set();
+const villagePages = new Set(), villageRidePages = new Set();
 for (const [province, , url] of villageRegions) {
   const name = 'village-programs/' + url.pathname.split('/').at(-1);
   assert.equal(url.href, new URL('../public/data/' + name, import.meta.url).href);
   assert.ok(!villagePages.has(name), 'duplicate village pack ' + name);
-  checkVillages(json(name), province);
+  const villages = checkVillages(json(name), province);
   villagePages.add(name);
   provincialGuides.push(name);
+  const ride = villageRideFiles.get(province);
+  if (!ride) continue;
+  const path = name.replace('village-programs/', 'program-rides/');
+  assert.equal(ride.href, new URL('../public/data/' + path, import.meta.url).href);
+  assert.ok(!villageRidePages.has(path), 'duplicate village bus pack ' + path);
+  assert.ok(checkVillageRides(json(path), villages).size, 'empty village bus pack ' + path);
+  villageRidePages.add(path);
+  provincialGuides.push(path);
 }
 assert.equal(villagePages.size, 16, 'village program provinces');
+assert.equal(villageRidePages.size, villageRideFiles.size, 'unknown village bus province');
+assert.equal(villageRidePages.size, 14, 'village bus provinces');
 const tourGuides = tours.map(([id, , url]) => {
   const name = `connection-tours/${id}.json`;
   assert.equal(url.href, new URL('../public/data/' + name, import.meta.url).href);

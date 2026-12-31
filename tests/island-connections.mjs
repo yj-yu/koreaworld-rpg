@@ -134,7 +134,7 @@ for (const id of ['jeju', 'seong', 'udo']) {
   assert.equal(book(actor).current().trip.to, id);
   if (id === 'seong') assert.deepEqual(pos, { lat: 33.472708, lon: 126.935001 });
   show({ intent: { from: 'pohang', to: 'jeo' } });
-  button('하선하고 방문 기록')();
+  button(id === 'seong' ? '현재 선착장 방문 확인' : '하선하고 방문 기록')();
   assert.equal(stamps.at(-1)[2], id);
 }
 assert.equal(book(actor).current().plan, null);
@@ -296,7 +296,8 @@ for (const from of ['udo', 'udo2']) {
   assert.ok(book(actor).current().deliveries[from + '/seong']);
   await button('섬 안 빠른 이동 → 제주항')();
   show();
-  button('하선하고 방문 기록')();
+  button('현재 선착장 방문 확인')();
+  assert.ok(book(actor).current().deliveries[from + '/seong']);
   assert.deepEqual(book(actor).current().back.stops, ['jeju', 'seong', from]);
 }
 

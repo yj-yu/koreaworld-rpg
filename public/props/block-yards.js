@@ -790,9 +790,18 @@ export function make(L) {
   //   the inner court of Unjoru, Gurye). The circles of data/landmark-tree-clear.json, at most 60 m: the ground around a big site keeps its yards
   // A clipped site already has an exact outline. Applying its extra
   // tree clearings here would rotate the entire grid before clipping.
-  const siteEx = (t, O, names = []) => O ? (t?.circles || [])
-    .filter(c => !names.some(name => c[3] === '지방 랜드마크 ' + name || (typeof c[3] === 'string' && c[3].startsWith(name + ' '))))
-    .map(c => [(c[1] - O.lon) * O.kx, (O.lat - c[0]) * O.kz, Mmin(c[2], 60)]) : [];
+  // Hundreds of clipped sites and thousands of circles: a name is looked up, not compared with every other one (32 ms at once before).
+  const siteEx = (t, O, names = []) => {
+    if (!O) return [];
+    const set = new Set(names), kr = new Set(names.map(name => '지방 랜드마크 ' + name));
+    const clipped = s => {
+      if (typeof s !== 'string') return false;
+      if (kr.has(s)) return true;
+      for (let i = s.indexOf(' '); i >= 0; i = s.indexOf(' ', i + 1)) if (set.has(s.slice(0, i))) return true;
+      return false;
+    };
+    return (t?.circles || []).filter(c => !set.size || !clipped(c[3])).map(c => [(c[1] - O.lon) * O.kx, (O.lat - c[0]) * O.kz, Mmin(c[2], 60)]);
+  };
   const create = o => {
     const { scene } = o, H = o.heightAt, st = o.streamer, mk = AL.circlesOf(o);
     const clips = st?.yardClips || [];

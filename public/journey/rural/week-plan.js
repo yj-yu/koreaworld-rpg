@@ -1,7 +1,7 @@
 import { methods, methodOf, cargoName, readyDay, crateKg } from './packing.js';
 import { daily, dailyRange, marketHours, iso } from './daily.js';
 import { goods } from './products.js';
-import { regions, route } from './places.js';
+import { regions, route, routeEnd } from './places.js';
 import { crew, hours } from './crew.js';
 import { loadLimit } from './ledger.js';
 import { preview } from './planner.js';
@@ -10,6 +10,10 @@ import { won } from './view.js';
 const time = slot => hours([[slot, slot + 1]], '').split('~')[0];
 const slotNow = env => env.hour * 4 + Math.floor((env.minute ?? 0) / 15);
 
+function elapsed({ day, slot }, env) {
+  return day < env.day || (day === env.day && slot < slotNow(env));
+}
+
 // Only build these seven rows after the player opens the planning tool.
 // Each row uses the same selected KST time. A past time on the first day
 // is unavailable, even when that day's fair is still open.
@@ -17,7 +21,7 @@ export function weekPlan(state, env, choice, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= 96) return [];
   const { region, crop, centre, channel } = choice;
   const stops = route(region, channel);
-  const buyer = stops.at(-1);
+  const buyer = stops[stops.length - 1];
   if (!buyer) return [];
   const rows = [];
   const batches = dailyRange(region, crop, env.day, 7);
@@ -34,13 +38,13 @@ export function weekPlan(state, env, choice, slot) {
     };
     const duty = crew(region, goods[crop], then);
     const { max } = loadLimit(state, region, crop, then, pack, product, duty);
-    const past = day < state.day || (!offset && slot < slotNow(env));
     const plan = { region, crop, channel, centre, day, slot };
+    const past = day < state.day || elapsed(plan, env);
     if (pack !== 'plain') plan.pack = pack;
     const first = readyDay(plan);
     const market = marketHours(buyer, first, first === day ? then.hour : 0);
     const bill = max && !past
-      ? preview({ ...plan, quantity: max, harvest: duty.harvest }, then, state, stops, product, markets, env.day)
+      ? preview({ ...plan, quantity: max, harvest: duty.harvest }, then, state, stops, product, markets, env.day, market)
       : null;
     rows.push({ plan, duty, market, max, past, product, bill });
   }
@@ -99,13 +103,14 @@ export function planView(ui, parent, t, state, env, choice, action) {
 }
 
 export function reminder(ui, parent, t, plan, env, action, review) {
-  const title = plan.day === env.day ? '오늘 출하 예정' : '저장한 출하 계획';
+  const past = elapsed(plan, env);
+  const title = !past && plan.day === env.day ? '오늘 출하 예정' : '저장한 출하 계획';
   const pane = ui.box(parent, t(title) + ' / ' + iso(plan.day) + ' ' + time(plan.slot));
-  const buyer = route(plan.region, plan.channel).at(-1);
+  const buyer = routeEnd(plan.region, plan.channel);
   const item = daily(plan.region, plan.crop, plan.day);
   if (plan.pack) ui.line(pane, t(methods[plan.pack].label));
   ui.line(pane, t(regions[plan.region].name) + ' / ' + t(cargoName(plan, item.fresh)) + ' → ' + t(buyer.name));
-  if (plan.day < env.day) ui.line(pane, t('예정일이 지났어요.'));
+  if (past) ui.line(pane, t('예정일이 지났어요.'));
   ui.line(pane, t('계획을 열면 오늘 조건으로 다시 계산해요.'));
   const controls = ui.row(pane);
   ui.button(controls, t('계획 열기'), () => review(plan), true);

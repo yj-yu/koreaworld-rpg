@@ -127,6 +127,45 @@ try {
 }
 
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url));
+// The only sign in range here is exactly 960 m west and 280 m north.
+// Rounding the separate metre coordinates used to hide it completely.
+{
+  const rows = JSON.parse(read('korea/bs_0_5.json'));
+  const load = path => path.endsWith('stops.json') ? { k: [0, 5] } : rows;
+  const at = x => localBoards({ x, z: 82588 }, load);
+  const edge = await at(1328);
+  assert.deepEqual(edge.map(([s, d]) => [s.name, s.ref, d]), [['쌍죽리', '10146', 1000]]);
+  assert.equal((await at(1328.001)).length, 0);
+  assert.equal((await at(1327.999))[0][0].ref, '10146');
+}
+
+// Loading across a corner must preserve the eight visible signs even if
+// the last tile resolves first and fills every slot at the same distance.
+{
+  const visit = async order => {
+    const pending = new Map();
+    const result = localBoards({ x: 0, z: 0 }, path => {
+      if (path.endsWith('stops.json')) return { k: [-1, -1, 0, -1, -1, 0, 0, 0] };
+      if (path === 'korea/bs_-1_0.json') throw Error('not installed');
+      return new Promise(resolve => pending.set(path, resolve));
+    });
+    await Promise.resolve();
+    assert.equal(pending.size, 3);
+    for (const key of order) {
+      const [x, z] = key.split('_').map(Number);
+      const rows = Array.from({ length: key === '0_0' ? 9 : 3 }, (_, i) =>
+        [x < 0 ? -30 : 30, z < 0 ? -40 : 40, 0, 0, 'Platform', key + '/' + i]);
+      if (key === '0_-1') rows.push([0, -10, 0, 0, 'Near', 'first']);
+      pending.get('korea/bs_' + key + '.json')(rows);
+      await Promise.resolve();
+    }
+    return (await result).map(([s]) => s.ref);
+  };
+  const expected = ['first', '-1_-1/0', '-1_-1/1', '-1_-1/2', '0_-1/0', '0_-1/1', '0_-1/2', '0_0/0'];
+  assert.deepEqual(await visit(['-1_-1', '0_-1', '0_0']), expected);
+  assert.deepEqual(await visit(['0_0', '0_-1', '-1_-1']), expected);
+}
+
 // Even a diagonal seam or a negative coordinate must not require a second
 // request. All signs below fit inside a circle centred at a cell corner.
 for (const x of [-64000, -32000, 0, 32000]) for (let z = -128000; z <= 128000; z += 32000) {

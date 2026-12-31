@@ -31,7 +31,7 @@ export function nearbyActions(game, doc = document) {
     // Only flights within the country can be flown by hand: the game has no airport abroad.
     if (target && !gate.occupied && !gate.booking?.dest.abroad) out.push({id:'airliner',target,d:0,icon:'hand',text:local(gate.manual?'승객으로 전환':'직접 조종 예약'),
       run:()=>{if(gate.cabin(game.st)===target)game.toggleCar();}});
-    if (gate.hub && !target && game.st.airTrip?.flight) out.push({id:'airpass',target:game.st.airTrip,d:0,icon:'book',text:local('탑승권 보기'),run:()=>gate.hub?.pass()});
+    if (gate.hub && !target && game.st.airTrip?.flight && !gate.hub.walker?.handingIn) out.push({id:'airpass',target:game.st.airTrip,d:0,icon:'book',text:local('탑승권 보기'),run:()=>gate.hub?.pass()});
     return out;
   }
   const city = doc.querySelector('.ci-prompt'), npc = doc.getElementById('npc-prompt');

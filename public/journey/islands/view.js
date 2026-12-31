@@ -25,14 +25,21 @@ export function controls(root) {
       return el;
     },
     select(options, current, label, change) {
-      const el = node('select', '', root, field);
+      // Build the pier list off-screen. The phone and its translation
+      // observer only need to see the completed selection.
+      const el = document.createElement('select');
+      el.style.cssText = field;
       el.setAttribute('aria-label', label);
       for (const [value, title] of options) {
-        const item = node('option', title, el, 'color:var(--ink);background:var(--surface)');
+        const item = document.createElement('option');
+        item.style.cssText = 'color:var(--ink);background:var(--surface)';
+        item.textContent = title;
         item.value = value;
-        item.selected = value === current;
+        if (value === current) item.selected = true;
+        el.append(item);
       }
       el.onchange = () => change(el.value);
+      root.append(el);
       return el;
     },
   };

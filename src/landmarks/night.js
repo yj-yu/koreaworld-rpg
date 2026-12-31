@@ -1,6 +1,7 @@
 import * as THREE from '../three-ns.js';
 import { facade, officeNight, windowRates } from '../street-surfaces.js';
 import { modelModule } from '../model-module.js';
+import { runAll, work } from '../frame-work.js';
 
 // Night look of a few landmark GLBs, loaded with them. No lights are added: the floodlighting
 // is worked out in the shader from height and facing, and office rooms follow the hour like
@@ -198,14 +199,17 @@ const GLASS = /^(InsulatedGlass|OfficeGlow|LobbyGlow)$/;
 
 // Splits a glass mesh into room quads (corners in metres, seen from outside: bottom left,
 // bottom right, top right, top left) and the index of everything that is not a room.
-export function roomQuads(position, color, index, matrix) {
+export const roomQuads = (...a) => runAll(roomQuadSteps(...a));
+export function* roomQuadSteps(position, color, index, matrix) {
   const n = position.count, up = new Uint32Array(n), P = new Float32Array(n * 3), v = new THREE.Vector3();
-  for (let i = 0; i < n; i++) { up[i] = i; v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(P, i * 3); }
+  for (let i = 0; i < n; i++) { if ((i & PART) === PART) yield; up[i] = i; v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(P, i * 3); }
   const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  for (let i = 0; i < index.length; i += 3) { up[find(index[i])] = find(index[i + 1]); up[find(index[i + 2])] = find(index[i + 1]); }
+  for (let i = 0; i < index.length; i += 3) { if (i % 6144 === 6141) yield; up[find(index[i])] = find(index[i + 1]); up[find(index[i + 2])] = find(index[i + 1]); }
   const parts = new Map();
-  for (let i = 0; i < n; i++) { const r = find(i), a = parts.get(r); if (a) a.push(i); else parts.set(r, [i]); }
+  for (let i = 0; i < n; i++) { if ((i & PART) === PART) yield; const r = find(i), a = parts.get(r); if (a) a.push(i); else parts.set(r, [i]); }
+  let seen = 0;
   for (const [r, a] of parts) {
+    if ((++seen & 511) === 0) yield;
     if (a.length !== 4) continue;
     a.sort((i, j) => P[i * 3 + 1] - P[j * 3 + 1]);
     const [y0, y1, y2, y3] = a.map(i => P[i * 3 + 1]);
@@ -214,7 +218,9 @@ export function roomQuads(position, color, index, matrix) {
       parts.delete(r);
   }
   const rest = [], out = [], normal = new THREE.Vector3(), edge = new THREE.Vector3();
+  yield;
   for (let i = 0; i < index.length; i += 3) {
+    if (i % 1536 === 1533) yield;
     const r = find(index[i]), q = parts.get(r);
     if (q === null) continue; // both triangles belong to the room already emitted
     if (q?.length !== 4) { rest.push(index[i], index[i + 1], index[i + 2]); continue; }
@@ -229,7 +235,8 @@ export function roomQuads(position, color, index, matrix) {
   return { rooms: out, rest };
 }
 
-export function openRooms(scene, tower) {
+const PART = 2047; // corners between two chances for a frame to come first
+export function* roomSteps(scene, tower) {
   const position = [], normal = [], color = [], room = [], index = [], src = [];
   scene.traverse(o => { if (o.isMesh && GLASS.test(o.material.name) && o.geometry.index) src.push(o); });
   const glass = src.find(o => o.material.name === 'InsulatedGlass');
@@ -237,7 +244,8 @@ export function openRooms(scene, tower) {
   // Rooms of one wall share a column and storey grid, so a tenant can cross panes.
   const walls = new Map();
   for (const o of src) {
-    const g = o.geometry, q = roomQuads(g.attributes.position, g.attributes.color, g.index.array, o.matrixWorld);
+    const g = o.geometry, q = yield* roomQuadSteps(g.attributes.position, g.attributes.color, g.index.array, o.matrixWorld);
+    yield;
     for (const r of q.rooms) {
       const [x, , z] = r.p[0], key = [r.n[0] * 20, r.n[2] * 20, x * r.n[0] + z * r.n[2]].map(Math.round).join();
       r.color = g.attributes.color;
@@ -249,6 +257,7 @@ export function openRooms(scene, tower) {
   }
   let who = 0;
   for (const wall of walls.values()) {
+    yield;
     const [x, , z] = wall[0].p[0], hotel = Math.hypot(x - tower.hotel[0], z - tower.hotel[1]) < tower.hotel[2];
     const bay = hotel ? 3.6 : tower.bay, left = Math.min(...wall.map(r => r.left));
     who++;
@@ -264,6 +273,7 @@ export function openRooms(scene, tower) {
     }
   }
   if (!index.length) return 0;
+  yield;
   const g = new THREE.BufferGeometry(), m = glass.material.clone();
   for (const [k, a, n] of [['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['aRoom', room, 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n));
   g.setIndex(index);
@@ -323,7 +333,8 @@ export function prepareNight(e, scene, streamer) {
     return campus().then(M => M.prepareCampus(THREE, scene));
   }
   if (id.startsWith('daejeon-district-')) return campus().then(M => M.prepareDistrict(THREE, scene));
-  if (TOWERS[id]) return openRooms(scene, TOWERS[id]);
+  // Two towers have 2,000 to 4,000 rooms, 42 ms of work: in the game it is spread over frames, the caller waits for it.
+  if (TOWERS[id]) return streamer ? work.run(roomSteps(scene, TOWERS[id])) : runAll(roomSteps(scene, TOWERS[id]));
   if (id === 'bongeunsa') { scene.traverse(o => { if (o.material?.name === 'Granite_Terrace_Buddha') { statue(o.material, o); lit.push(o); } }); return lit.length; }
   // The lamps in the grass round the bailey are painted on its wall: here they light the ground.
   if (id === 'heunginjimun-walls') { scene.traverse(o => { if (o.isMesh) lit.push(o); }); spill(lit, e); return lit.length; }

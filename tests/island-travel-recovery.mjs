@@ -44,7 +44,7 @@ function phone() {
     assert.equal(el?.tag, 'button', label);
     return el.onclick();
   };
-  return { root, trip, click, book, notices, open: () => mount(root, ctx) };
+  return { root, trip, click, book, notices, open: intent => mount(root, { ...ctx, intent }) };
 }
 
 // At Wando the board offers a direct crossing as well as the itinerary
@@ -212,5 +212,94 @@ test('cancelling a prior crossing cannot cancel a later boarding', async () => {
   click('위치와 시간 새로고침');
   click('하선하고 방문 기록');
   assert.equal(book.current().home, 'wando');
+  dispose();
+});
+
+test('an unfinished overland leg uses the saved piers even without an itinerary', () => {
+  const { root, trip, click, book, notices, open } = phone();
+  trip.pos = piers.jeju;
+  book.apply({ type: 'board', to: 'seong' },
+    { at: trip.date.getTime(), position: trip.pos, mode: 'foot' });
+  assert.equal(book.current().plan, null);
+  const dispose = open({ from: 'wando', to: 'cheong' });
+  assert.ok(root.find('도착 선착장 반경 180m 안에서 방문을 확인하세요.'));
+  assert.ok(!root.find('현재 선착장 방문 확인'));
+  assert.ok(!root.find('승선 취소'));
+  click('여정 지우기');
+  assert.equal(book.current().trip, null);
+  assert.equal(notices.at(-1), '여정을 지웠어요.');
+  dispose();
+});
+
+const freight = { from: 'jeju', to: 'cheong', cargo: true };
+
+test('changing to the current pier never assigns Jeju freight to a Gopado crossing', () => {
+  const { trip, root, click, book, open } = phone();
+  trip.pos = piers.gopa;
+  const dispose = open(freight);
+  assert.ok(root.find('산지 화물 운송 중'));
+  click('이 여정 저장');
+  const saved = book.current();
+  assert.equal(saved.plan.freight, true);
+  const previous = root.find('현재 선착장 선택');
+  click('현재 선착장 선택');
+  assert.ok(!root.find('산지 화물 운송 중'));
+  assert.ok(root.find('배송 맡기'));
+  assert.deepEqual(book.current(), saved);
+  click('저장한 여정 보기');
+  const restored = root.find('현재 선착장 선택');
+  previous.onclick();
+  assert.equal(root.find('현재 선착장 선택'), restored);
+  assert.ok(root.find('산지 화물 운송 중'));
+  click('현재 선착장 선택');
+  click('배송 맡기');
+  const local = book.current();
+  assert.deepEqual(local.plan, { stops: ['gopa', 'gudo'], index: 0 });
+  assert.deepEqual(local.parcel, { from: 'gopa', to: 'gudo', crossed: false });
+  dispose();
+});
+
+test('a journey cancelled elsewhere does not leave the local trip in freight mode', () => {
+  const { trip, root, click, book, open } = phone();
+  const dispose = open(freight);
+  click('이 여정 저장');
+  book.apply({ type: 'cancel' }, { at: trip.date.getTime() });
+  const cancelled = book.current();
+  click('출발지 길 안내');
+  assert.deepEqual(book.current(), cancelled);
+  assert.ok(!root.find('산지 화물 운송 중'));
+  assert.ok(root.find('배송 맡기'));
+  dispose();
+});
+
+test('a successful rescue clears the cancelled freight restriction at Wando', async () => {
+  const { trip, root, click, book, open } = phone();
+  const dispose = open(freight);
+  click('이 여정 저장');
+  click('육지로 긴급 복귀');
+  const pending = click('복귀 확정');
+  trip.pos = piers.wando;
+  trip.finish(true);
+  await pending;
+  assert.equal(book.current().home, 'wando');
+  assert.equal(book.current().plan, null);
+  assert.ok(!root.find('산지 화물 운송 중'));
+  click('배송 맡기');
+  assert.equal(book.current().parcel.from, 'wando');
+  dispose();
+});
+
+test('a stale local save restores freight accepted in a second panel', () => {
+  const { trip, root, click, book, open } = phone();
+  const dispose = open();
+  assert.ok(root.find('배송 맡기'));
+  const plan = { stops: ['cheong', 'wando'], index: 0, freight: true };
+  book.apply({ type: 'plan', plan }, { at: trip.date.getTime() });
+  const saved = book.current();
+  assert.deepEqual(saved.plan, plan);
+  click('이 여정 저장');
+  assert.deepEqual(book.current(), saved);
+  assert.ok(root.find('산지 화물 운송 중'));
+  assert.ok(!root.find('배송 맡기'));
   dispose();
 });

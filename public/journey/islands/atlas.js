@@ -1,5 +1,5 @@
 import { piers } from './piers.js';
-import { edges, minute, arrivalSummaries } from './network.js';
+import { edges, leg, minute, arrivalSummaries } from './network.js';
 import { activity, completed } from './log.js';
 import { nearby, displayTime } from './connections.js';
 
@@ -126,7 +126,8 @@ export function islandAtlas(root, ui, ctx, state, { name, product, shifts, choos
   title(t('섬 도감') + '  ' + count + ' / ' + rows.length);
   note(t('부두별로 첫 방문을 기록해요.'));
   note(t('도착 예정 시각은 게임 속 추정치입니다.'));
-  if (state.trip) note(t('먼저 현재 여정에서 하선하세요.'));
+  if (state.trip) note(t(leg(state.trip.from, state.trip.to).land
+    ? '도착 선착장 반경 180m 안에서 방문을 확인하세요.' : '먼저 현재 여정에서 하선하세요.'));
   const suggestion = rows.find(row => !row.visited && row.route);
   if (suggestion && !state.trip) {
     button(t('다음 미방문 섬으로') + ' → ' + name(suggestion.id),

@@ -185,6 +185,23 @@ const near = (a, b, d) => assert.ok(Math.abs(a - b) <= d, `${a} is not within ${
   }
 }
 
+// A start node can have index zero and cost zero. Route through it in
+// either direction and check that failed searches cannot leak old parents.
+{
+  const roads = [[3, 6, 0, 0, 100, 0], [3, 6, 0, 0, 0, 100],
+    [3, 6, 100, 0, 200, 0], [3, 6, 500, 0, 600, 0]];
+  const g = streetGraph([{ roads, ow: '0010' }]);
+  for (const mode of ['walk', 'drive', 'walk']) {
+    const route = (a, b) => findWay(g, a, b, { mode });
+    assert.deepEqual(route([0, 0], [180, 0]).pts, [[0, 0], [100, 0], [180, 0]]);
+    assert.equal(route([0, 10], [550, 0]), null);
+    assert.deepEqual(route([0, 70], [180, 0]).pts, [[0, 70], [0, 0], [100, 0], [180, 0]]);
+    const reverse = route([180, 0], [0, 70]);
+    if (mode === 'walk') near(reverse.len, 250, .01);
+    else assert.equal(reverse, null);
+  }
+}
+
 const m = read('chunks/manifest.json'), l = read('data/road-links.json'), s = read('data/side-roads.json'), t = read('data/tunnel-roads.json'), a = read('data/korea-atlas.json');
 const G = streetGraph([{ roads: m.mapRoads, ow: m.mapOW }, { roads: t }, l.roads && { roads: l.roads, ow: l.ow }, { roads: s.roads, ow: s.ow }, { roads: a.roads, reach: 600 }].filter(Boolean));
 const at = (lat, lon) => [(lon - m.origin.lon) * m.origin.kx, -(lat - m.origin.lat) * m.origin.kz];

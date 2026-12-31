@@ -29,11 +29,30 @@ export function createNotes() {
 }
 export const unpack = (data, [first, v, f]) => [v.map(i => data.lines[i]).join('\n'), f.map(i => data.lines[i]).join('\n'), first];
 
+// The text of JSON.stringify(data) in pieces of about 60,000 letters: the whole of it, 2 MB, took 22 to 31 ms at once, in play.
+export function* textOf(data, most = 6e4) {
+  let text = '{', first = true;
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    text += (first ? '' : ',') + JSON.stringify(k) + ':'; first = false;
+    if (!Array.isArray(v)) { text += JSON.stringify(v); continue; }
+    text += '[';
+    for (let i = 0; i < v.length; i++) { text += (i ? ',' : '') + (JSON.stringify(v[i]) ?? 'null'); if (text.length > most) { yield text; text = ''; } }
+    text += ']';
+  }
+  yield text + '}';
+}
+const turn = () => globalThis.__koopWork?.turn() ?? wait(0);
+
 // One list per renderer: 'last' is WebGL's.
-export const storeFor = key => ({
+export const storeFor = (key, asked = 0) => ({
   async read() { const r = await (await caches.open(NAME)).match(key); return r ? r.json() : null; },
-  async write(data) { await (await caches.open(NAME)).put(key, new Response(JSON.stringify(data))); },
-  async forget() { return (await caches.open(NAME)).delete(key); },
+  async write(data) {
+    const parts = [], mine = ++asked;
+    for (const text of textOf(data)) { parts.push(new Blob([text])); await turn(); if (mine !== asked) return; } // written again or forgotten meanwhile
+    await (await caches.open(NAME)).put(key, new Response(new Blob(parts)));
+  },
+  async forget() { asked++; return (await caches.open(NAME)).delete(key); },
 });
 
 // hurry: resolves at the press of Start, from then on nothing is spread out. done: resolves when play has begun.

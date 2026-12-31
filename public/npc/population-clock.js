@@ -88,7 +88,7 @@ export const WEEKDAY_OUT = [[.62, 10.6, 1.1, .8, 1.2], [.3, 15, 1, .6, .8], [.37
 const OUT_HASH = [[37, 11, 23, 7, 13, 29], [45, 3, 29, 17, 51, 41], [19, 37, 53, 23, 11, 5]];
 function homeDay(v, walk, outs, from, skip = 0) {
   const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4), rows = [...walk];
-  let last = walk.at(-1)?.[0] ?? from;
+  let last = walk[walk.length - 1]?.[0] ?? from;
   outs.forEach(([p, m, s, d, w], i) => {
     const [a1, b1, a2, b2, a3, b3] = OUT_HASH[i + skip];
     if (u(a1, b1) >= p) return;

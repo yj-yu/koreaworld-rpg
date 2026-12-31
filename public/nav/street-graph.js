@@ -253,14 +253,14 @@ function streetEdges(X, Z, segs, links) {
 const COST = { drive: [.75, .75, .88, 1, 1.25, 1.4], walk: [0, 1, 1, 1, 1, 1, .95, .95] };
 
 // After exhausting the graph, stop on a reachable surface segment. Never draw the gap to the pin.
-function approach(G, g, cost, to, B, limit, close) {
+function approach(G, g, via, cost, to, B, limit, close) {
   const { X, Z, lines, segs, surface } = G, [x, z] = to;
   let best = hypot(X[close] - x, Z[close] - z), result = null;
   if (!surface || best < 5) return null;
   // A shorter final gap should not send the player on a long detour.
   const budget = g[close] + min(350, best) * 1.4;
   function piece(a, b, rate) {
-    if (a === b || !Number.isFinite(g[a]) || !Number.isFinite(g[b])) return;
+    if (a === b || !via[a] || !via[b]) return;
     const dx = X[b] - X[a], dz = Z[b] - Z[a], L = hypot(dx, dz);
     const t = max(0, min(1, ((x - X[a]) * dx + (z - Z[a]) * dz) / (L * L)));
     const u = X[a] + dx * t, v = Z[a] + dz * t, d = hypot(u - x, v - z);
@@ -317,7 +317,9 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   };
   const [a0, a1] = ends(A), [b0, b1] = ends(B), same = a0 === b0 && a1 === b1;
   if (same && (walk || !A.s.way || (B.t - A.t) * A.s.way >= 0)) return finish([[A.x, A.z], [B.x, B.z]]);
-  const g = new Float64Array(X.length).fill(Infinity), via = new Int32Array(X.length).fill(-1);
+  // Zero means unseen, -1 a start, positive values encode parent + 1.
+  // Local trips need not touch every page of the national graph.
+  const g = new Float64Array(X.length), via = new Int32Array(X.length);
   const h = n => hypot(X[n] - B.x, Z[n] - B.z) * .75;
   // Adjacent score and node slots. Move parents into the hole, preserving ties.
   const heap = [];
@@ -332,6 +334,8 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   }
   const start = (n, open) => { if (open) { g[n] = hypot(X[n] - A.x, Z[n] - A.z) * cost[A.s.c]; push(g[n] + h(n), n); } };
   start(a1, walk || A.s.way >= 0); start(a0, walk || A.s.way <= 0);
+  // The heap contains only the legal start nodes, including zero-cost pins.
+  for (let i = 1; i < heap.length; i += 2) via[heap[i]] = -1;
   let found = -1, total = Infinity, close = -1, cd = Infinity;
   while (heap.length && heap[0] < total) {
     const f = heap[0], n = heap[1], tail = heap.pop(), score = heap.pop();
@@ -356,7 +360,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
       const flags = out.flags[i], k = cost[flags & CLASS];
       if (!k || !walk && !(flags & DRIVE)) continue;
       const v = out.targets[i], c = g[n] + out.lengths[i] * k + (walk ? 0 : 1);
-      if (c < g[v]) { g[v] = c; via[v] = n; push(c + h(v), v); }
+      if (!via[v] || c < g[v]) { g[v] = c; via[v] = n + 1; push(c + h(v), v); }
     }
   }
   const whole = found >= 0;
@@ -364,11 +368,11 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   if (!whole) {
     if (close < 0) return null;
     const limit = .4 * hypot(A.x - B.x, A.z - B.z);
-    const end = approach(G, g, cost, to, B, limit, close);
+    const end = approach(G, g, via, cost, to, B, limit, close);
     if (end) { close = end.node; pts.push(end.point); }
     else if (cd > limit) return null;
   }
-  for (let n = whole ? found : close; n >= 0; n = via[n]) pts.push([X[n], Z[n]]);
+  for (let n = whole ? found : close; n >= 0; n = via[n] - 1) pts.push([X[n], Z[n]]);
   pts.push([A.x, A.z]);
   return finish(pts.reverse());
   function finish(list) {

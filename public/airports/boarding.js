@@ -16,7 +16,10 @@ const scanLine=13.1, scannerHalf=1.12, gateHalf=1.05, bridgeStart=-19;
 const stairHalf=2.1, landingEnd=6.48;
 // A step exactly on the one-metre cabin boundary can round either way
 // when projected back from world coordinates. Use the same limit at takeoff.
-const doorReach=1+1e-7;
+const projectionError=1e-7, doorReach=1+projectionError;
+// Touching either gate edge does not cross it. Keep the same strict
+// comparison after a terminal's rotation into world coordinates.
+const gateEntry=-16.8-projectionError, gateRelease=-16.7+projectionError;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
 const gateHint=()=>sign('여객청사 정문에서 탑승교를 따라 기내로 들어가세요.');
@@ -237,7 +240,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       // Use the full stair width only above the first scanner narrowing.
       const half=centre&&k<landingEnd&&nz<landingEnd?stairHalf-1e-6:gateHalf-1e-6;
       if(Math.abs(d-t.door)<half&&Math.abs(nx-t.door)<half&&
-         (centre || open&&(arrival||run)&&k<bridgeStart&&nz<bridgeStart&&k>elbow+4&&nz>elbow+4)){
+         (centre || open&&(arrival||run)&&!leavingHall&&k<bridgeStart&&nz<bridgeStart&&k>elbow+4&&nz>elbow+4)){
         st.vy=0;
         return field.y+floorAt(nz,nx-t.door,t.hub);
       }
@@ -245,7 +248,11 @@ export function boarding(field,stands,ready,detach,time=clock) {
     // Substeps prevent sprinting through a railing or the bend at low fps.
     // Stationary and normal walking frames need only one collision step.
     const travelX=nx-d, travelZ=nz-k;
-    const steps=travelX*travelX+travelZ*travelZ<.15*.15?1:Math.ceil(Math.hypot(travelX,travelZ)/.15);
+    // On the unobstructed centre line, a single collision step also
+    // handles long frames. Still process gate, bag and exit events below.
+    const straight=screened&&!t.hub&&k>elbow+4&&nz>elbow+4&&
+      (open||Math.min(k,nz)>-13.6)&&Math.abs(d-t.door)<gateHalf-1e-6&&Math.abs(nx-t.door)<gateHalf-1e-6;
+    const steps=straight||travelX*travelX+travelZ*travelZ<.15*.15?1:Math.ceil(Math.hypot(travelX,travelZ)/.15);
     const dx=travelX/steps,dz=travelZ/steps;
     let x=d-t.door,z=k;
     // Roundoff from projecting back out of world coordinates can put a
@@ -289,17 +296,17 @@ export function boarding(field,stands,ready,detach,time=clock) {
     // The gate releases the stand as soon as the passenger reaches the
     // lounge. Keep directions separate from that boarding state. A long
     // step can cross both the gate and the street doors in one frame.
-    if(arrival && !t.hub && z> -16.7){
+    if(arrival && !t.hub && z>gateRelease){
       leavingHall=true;
       if(z< -6)toast(sign('중앙 계단을 내려가 정문으로 곧장 나가세요.'));
     }
-    if(leavingHall && z>=19.8){
+    if(leavingHall && z>=19.8-projectionError){
       leavingHall=false;
       showArrivalGuide(field.code,toast);
     }
     // The gate was released in the lounge. Keep the tag until the
     // passenger crosses the landside end of the belt, even in a long step.
-    if(claimTag && z>=claimLine){
+    if(claimTag && z>=claimLine-projectionError){
       const tag=claimTag;
       claimTag=undefined;
       toast(bagReceipt(tag),true);
@@ -319,7 +326,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     // A long diagonal step may already have rounded the bend. Only the
     // lounge windows beside the barrier can be outside the lane before
     // the straight bridge, so keep those visitors on the public side.
-    if(!arrival && !run && open && z< -16.8 && (Math.abs(x)<gateHalf || z<bridgeStart)){
+    if(!arrival && !run && open && z<gateEntry && (Math.abs(x)<gateHalf || z<bridgeStart)){
       if(!t.hub && !checkIn.validate(service,toast)){
         [p.x,p.z]=point(t,t.door,-11);
         st.vy=0;
@@ -331,12 +338,12 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     // A passenger can back through the gate and turn around before the
     // straight bridge. Retire the arrival only once they enter that span.
-    if(leavingHall && run && z<bridgeStart){
+    if(leavingHall && run && z<bridgeStart-projectionError){
       leavingHall=false;
       claimTag=undefined;
     }
     if(pilot && !cabin(st))cancelPilot();
-    if(z> -16.7){
+    if(z>gateRelease){
       run=cabinRow=undefined;
       arrival=false;
     }

@@ -18,13 +18,13 @@ export function before(line, deadline) {
 // Search in order of increasing transfer count, as in the forward
 // planner. A route with fewer changes may leave a transfer pier earlier
 // but still catch exactly the same first sailing from the origin.
-export function lastConnection(from, to, deadline = DAY - 1, exitOnly = false) {
+function lastChain(from, to, deadline = DAY - 1, exitOnly = false, earliest = 0) {
   if (!Object.hasOwn(piers, from) || !Object.hasOwn(piers, to) ||
       !validMinute(deadline) || from === to) return null;
   const destination = { from: to, start: deadline, depth: 0 };
   const best = new Map([[to, destination]]);
   const queue = [destination];
-  let latest = -1;
+  let latest = earliest - 1;
   for (let i = 0; i < queue.length; i++) {
     const route = queue[i];
     const limit = route.start - (route === destination ? 0 : CHANGE);
@@ -53,13 +53,29 @@ export function lastConnection(from, to, deadline = DAY - 1, exitOnly = false) {
       }
     }
   }
-  const chosen = best.get(from);
+  return best.get(from);
+}
+
+function describeChain(chosen, from, to) {
   if (!chosen) return null;
   const legs = [];
   for (let step = chosen; step.line; step = step.onward) {
     legs.push({ ...step.line, start: step.start, end: step.end });
   }
   return { from, to, start: chosen.start, end: legs.at(-1).end, legs };
+}
+
+export function lastConnection(from, to, deadline = DAY - 1, exitOnly = false) {
+  return describeChain(lastChain(from, to, deadline, exitOnly), from, to);
+}
+
+function visitChain(outbound, origin) {
+  const earliest = outbound.end + CHANGE;
+  return earliest < DAY ? lastChain(outbound.to, origin, DAY - 1, false, earliest) : null;
+}
+
+export function lastVisitStart(outbound, origin) {
+  return visitChain(outbound, origin)?.start;
 }
 
 // Suggestions for a day out never change the player's clock or book.
@@ -73,11 +89,7 @@ export function visitWindow(outbound, stay, origin) {
   const ready = outbound.end + stay;
   const [back] = itineraries(from, ready, { target: to });
   if (!back) return null;
-  // Shortening a long stay can still rescue a day trip, but the last
-  // departure must leave room for even the shortest selectable visit.
-  const earliest = outbound.end + CHANGE;
-  const candidate = earliest < DAY ? lastConnection(from, to) : null;
-  const last = candidate && candidate.start >= earliest ? candidate : null;
+  const last = describeChain(visitChain(outbound, to), from, to);
   const spare = last ? last.start - ready : null;
   return { ready, back, last, spare, sameDay: back.end < DAY };
 }

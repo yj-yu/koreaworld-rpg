@@ -143,6 +143,48 @@ try{
   draw();
   assert.ok(labels.includes('Docking')&&labels.includes('0:00'));
   assert.ok(!button().disabled);
+  // A human pilot sends attitude, so the three passenger readouts use
+  // distance between screen updates. Vertical movement is not ground speed.
+  const clock=globalThis.performance;
+  let time=1000;
+  try{
+    globalThis.performance={now:()=>time};
+    ride.manual=true;
+    ride.stage='manual';
+    const sample=(ms,x,y,z,kmh)=>{
+      time+=ms;st.pos.x+=x;st.pos.y+=y;st.pos.z+=z;
+      labels.length=0;
+      draw(1);
+      assert.deepEqual(labels.filter(t=>String(t).endsWith(' km/h')),Array(3).fill(kmh+' km/h'));
+    };
+    sample(0,0,0,0,0);
+    sample(1500,180,45,-240,720);
+    const moving=tex.version;
+    draw(.5);
+    assert.equal(tex.version,moving,'motion must not force an extra atlas upload');
+    time+=1000;
+    st.pos.x+=1;
+    draw(1);
+    assert.equal(tex.version,moving,'a speed change inside one map cell must reuse the atlas');
+    for(let i=0;i<8;i++){
+      time+=1000;
+      st.pos.x+=1;
+      draw(1);
+    }
+    assert.equal(tex.version,moving,'slow taxiing should share a map refresh');
+    sample(1000,1,0,0,4);
+    sample(1000,0,35,0,0);
+    sample(1000,10000,0,0,0);
+    sample(5000,200,-40,0,0);
+    sample(1000,45,0,0,162);
+    ride.canExit=true;
+    sample(1000,4,0,0,0);
+    ride.manual=false;
+    draw(1);
+    assert.ok(labels.includes('0:00'));
+  }finally{
+    globalThis.performance=clock;
+  }
   let released=0;
   tex.addEventListener('dispose',()=>released++);
   view.dispose();

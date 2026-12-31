@@ -2,7 +2,7 @@
 // contracts. Never add crate counts across products with different weights.
 import { daily, marketHours } from './daily.js';
 import { goods, season } from './products.js';
-import { regions, route, islandRuns, source, distance } from './places.js';
+import { regions, routeEnd, islandRuns, source, distance } from './places.js';
 import { nearestCentre } from './planner.js';
 
 function empty() {
@@ -46,7 +46,7 @@ export function outlook(state, env, { buyer, sector, crop, offset = 0 } = {}) {
     hubs.set(place.buyer, hub);
     const centre = id === 'jeju' ? nearestCentre(env.position) : 0;
     const metres = distance(env.position, source(id, centre));
-    const fair = route(id, 'fair').at(-1);
+    const fair = routeEnd(id, 'fair');
     const hours = fair?.digits ? marketHours(fair, day, env.hour) : null;
     areas.push({ id, centre, metres, totals, products, fair, hours, island:!!islandRuns[id] });
   }

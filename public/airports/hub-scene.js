@@ -214,7 +214,7 @@ export function hubScene(T, root, scene, field, stands, gate, collider, time, sh
     fill() { for (const s of list) attachFleet(s); },
     /** Floor plan for the minimap (ui/indoor-map.js), null on the bridge and in the cabin. */
     map: (st, size) => walker.on && !gate.inside ? maps.plan(walker, view(walker.on), st, size) : null,
-    pass() { const J = walker.trip; if (J?.flight) ui.pass(J, walker.on.plan, time.now() / 1000); },
+    pass() { const J = walker.trip; if (J?.flight && !walker.handingIn) ui.pass(J, walker.on.plan, time.now() / 1000); },
     walk(p, x, z, st, toast, dt) { return walker.walk(p, x, z, st, toast, dt); },
     update(pos) {
       const t = time.now(), dt = Math.min(.1, Math.max(0, t - last) / 1000); last = t;

@@ -77,7 +77,16 @@ function resume(t, active, saved) {
     if (matches(old) > matches(order)) previous = old;
   }
   const got = [...new Set(indices.map(i => order.indexOf(previous[i])).filter(i => i >= 0))];
-  return got.length === order.length ? null : { id: t.id, order, got };
+  return got.length === order.length ? null : { id: t.id, order, got: arrivalOrder(t.id, got) };
+}
+
+const isLink = id => typeof id === 'string' && id.startsWith('district:link:');
+
+// Only a consecutive prefix survives a changed schedule or imported save.
+function arrivalOrder(id, got) {
+  if (!isLink(id)) return got;
+  const gap = got.findIndex((index, i) => index !== i);
+  return gap < 0 ? got : got.slice(0, gap);
 }
 
 const isDistrict = id => typeof id === 'string' && id.startsWith('district:');
@@ -90,7 +99,16 @@ export function createTourCore(tours, saved, resolveDistrict) {
 
   // Extra walks unlock after the local circuit, whichever catalogue supplied
   // it. Unlike ordinary tours, these pay once per city, including on import.
+  let linkId, keys;
   function permitted(id) {
+    if (isLink(id)) {
+      if (linkId !== id) {
+        linkId = id;
+        keys = id.slice('district:link:'.length).split(' ↔ ').map(city => 'district:walk:' + city);
+      }
+      return keys.length === 2 && !Object.hasOwn(S.done, id) &&
+        (Object.hasOwn(S.done, keys[0]) || Object.hasOwn(S.done, keys[1]));
+    }
     if (!isDistrict(id) || !id.startsWith('district:walk:')) return true;
     const city = id.slice('district:walk:'.length);
     return !Object.hasOwn(S.done, id) &&
@@ -190,7 +208,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     delete paused[id];
     syncPaused();
     // A shortened route must not pay completion credit on load.
-    act = S.active = { id, order, got: got.length === order.length ? [] : got };
+    act = S.active = { id, order, got: got.length === order.length ? [] : arrivalOrder(id, got) };
     route = t;
     return t;
   }
@@ -215,7 +233,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
       const dz = s.z - z;
       if (Math.abs(dz) < REACH_M && !act.got.includes(i) && Math.hypot(dx, dz) < REACH_M) break;
     }
-    if (i === t.stops.length) return null;
+    if (i === t.stops.length || (isLink(t.id) && i !== act.got.length)) return null;
     act.got.push(i);
     const done = act.got.length === t.stops.length;
     if (done) { S.done[t.id] = now; act = S.active = route = null; }

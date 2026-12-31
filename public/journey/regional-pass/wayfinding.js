@@ -1,4 +1,5 @@
-import {distance,fromPlayer} from './planner.js';
+import {distance} from './planner.js';
+import {atLanding} from './progress.js';
 
 const directions = [
   ['북쪽','North'],
@@ -34,8 +35,12 @@ export function remaining(active,position,toXZ,reach) {
   const {route,index} = active;
   if (!Number.isInteger(index) || index<0 || index>=route.stops.length) return null;
   const target = route.stops[index];
-  const km = fromPlayer(target,position,toXZ);
-  const [x,z] = toXZ(target[2],target[3]);
+  const located = Number.isFinite(position?.x) && Number.isFinite(position?.z);
+  let {x,z} = active;
+  if (located && atLanding(active.landing,position.x,position.z)) [x,z] = active.landing;
+  else if (active.stop !== target) [x,z] = toXZ(target[2],target[3]);
+  const metres = located ? Math.hypot(x-position.x,z-position.z) : null;
+  const km = Number.isFinite(metres) ? metres/1000 : null;
   let after = 0;
   const stops = [];
   for (let i=index;i<route.stops.length;i++) {

@@ -66,7 +66,10 @@ const duties = {
 
 export function shift(product, month, hour) {
   const role = season(product, month) ? product.sector : 'storage';
-  const onDuty = duties[role].filter(([at]) => hour >= at).at(-1);
+  const shifts = duties[role];
+  let i = shifts.length - 1;
+  while (i >= 0 && !(hour >= shifts[i][0])) i--;
+  const onDuty = shifts[i];
   if (!onDuty || hour >= 20) return { task: '야간 당직', limit: 1 };
   if (hour === 12) return { task: '교대 시간', limit: 2 };
   return { task: onDuty[1], limit: 12 };

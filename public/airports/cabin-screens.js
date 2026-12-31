@@ -78,6 +78,7 @@ export function cabinScreens(T) {
     });
   }
   let key,wait=0,lang,lit,lastFrom,lastTo;
+  let sampleRide,sampleTime,sampleX,sampleZ,shownAt,shownSpeed;
   // Read the ride at display cadence. Only belt changes need to preempt
   // the timer, even when the countdown still shows the same second.
   function update(ride,pos,speed,dt) {
@@ -86,10 +87,30 @@ export function cabinScreens(T) {
     wait=1;
     const run=ride?.run,from=ride?.field,total=ride?.route?.duration,ko=!english();
     const left=total!=null&&!ride.manual?Math.max(0,total-ride.elapsed):null;
+    // The pilot sends attitude in the speed slot. Sample horizontal travel
+    // only at the atlas refresh rate, dropping gaps after a hidden cabin.
+    if(ride?.manual){
+      const now=performance.now(),seconds=(now-sampleTime)/1000;
+      if(sampleRide===ride&&!ride.canExit&&seconds>0&&seconds<=3){
+        const ground=Math.hypot(pos.x-sampleX,pos.z-sampleZ)/seconds;
+        // A position correction can move a passenger across the map.
+        if(ground<400)speed=ground;
+      }
+      sampleRide=ride;sampleTime=now;sampleX=pos.x;sampleZ=pos.z;
+    }else sampleRide=null;
     const lon=longitude(pos.x),lat=latitude(pos.z),alt=Math.round(pos.y/10)*10,kmh=Math.round(speed*3.6);
     const mins=left==null?null:Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
-    const now=[ko,stage,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
-    if(now===key&&lastFrom===from?.code&&lastTo===run?.dest?.code)return;
+    // Match the precision of the map marker and the printed coordinates.
+    const location=ride?.manual
+      ? `${Math.round(mapX(lon))},${Math.round(mapY(lat))},${lon.toFixed(1)},${lat.toFixed(1)}`
+      : `${lon.toFixed(2)},${lat.toFixed(2)}`;
+    // Starting and stopping repaint immediately. Otherwise share the next
+    // position or altitude refresh, with a ten-second limit at taxi speed.
+    const motion=ride?.manual?kmh>0:kmh;
+    const now=`${ko},${stage},${run?.number},${mins},${alt},${motion},${location}`;
+    const stale=ride?.manual&&kmh!==shownSpeed&&sampleTime-shownAt>=10000;
+    if(!stale&&now===key&&lastFrom===from?.code&&lastTo===run?.dest?.code)return;
+    shownAt=sampleTime;shownSpeed=kmh;
     lastFrom=from?.code;
     lastTo=run?.dest?.code;
     key=now;

@@ -3,6 +3,9 @@
 // https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000002818754&fileDetailSn=1
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { piers } from '../public/journey/islands/piers.js';
+import { createPass, reach } from '../public/journey/regional-pass/progress.js';
+import { remaining } from '../public/journey/regional-pass/wayfinding.js';
 import { routes } from '../public/journey/regional-pass/ferry.js';
 
 // Primary and secondary port IDs in play order. The guide's weekend Nangdo
@@ -62,3 +65,52 @@ for (const route of routes) {
 }
 assert.equal(seen.size, 22);
 console.log('Regional ferries passed for 4 courses, 22 ports' + (source ? ' with municipal CSV' : ''));
+
+// The phone sends travellers to the nearest dry road, not the register's
+// offshore coordinates. Walk the four courses at their actual spawn points.
+const { origin } = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+const project = (lat, lon) => [(lon-origin.lon)*origin.kx, (origin.lat-lat)*origin.kz];
+const landings = {
+  'ferry-nangdo': ['nangdo', 'sado', 'chudo', 'sanghwa', 'hahwa'],
+  'ferry-hamgumi': ['yeosu', 'jedo', 'gaedo', 'jabong', 'songgo', 'hamgumi'],
+  'ferry-yeondo': ['yeocheon', 'yusong', 'uhak', 'ando', 'seogoji', 'yeokpo'],
+  'ferry-geomundo': ['yeosu', 'sonjuk', 'daedong', 'dongdo', 'seodo', 'geo'],
+};
+let alternate = 0;
+for (const route of routes) {
+  const saved = {}, map = { dest: null };
+  const ctx = { saved, save() {}, map: () => map, toXZ: project, english: () => false };
+  const pass = createPass(ctx);
+  pass.start('ferry', route);
+  for (const [i, id] of landings[route.id].entries()) {
+    const p = piers[id].hall ?? piers[id];
+    const [x,z] = project(p.lat,p.lon);
+    const [,,lat,lon] = route.stops[i];
+    const [mx,mz] = project(lat,lon);
+    assert.deepEqual([map.dest.x,map.dest.z], [mx,mz], id);
+    if (Math.hypot(x-mx,z-mz) > reach) {
+      alternate++;
+      assert.deepEqual(route.landings[i], [p.lat,p.lon], id);
+      const before = saved.passTrip;
+      const away = { x:x+21, z };
+      assert.equal(remaining(pass.active,away,project,reach).reached, false);
+      assert.equal(pass.step(away.x,z), false);
+      assert.equal(pass.step(NaN,z), false);
+      assert.equal(saved.passTrip, before);
+      const restored = createPass({ ...ctx, saved: { passTrip: before }, map: () => null });
+      restored.start('ferry', route, before.index, true);
+      assert.ok(restored.step(x+20,z));
+      assert.ok(!restored.step(x,z), 'do not advance again at the same landing');
+    } else {
+      assert.equal(pass.active.landing, undefined);
+    }
+    const info = remaining(pass.active,{x,z},project,reach);
+    assert.equal(info.reached, true, id);
+    assert.equal(pass.active.index, i);
+    assert.ok(pass.step(x,z), id);
+    assert.equal(pass.step(x,z), false);
+  }
+  assert.equal(pass.active, null);
+  assert.deepEqual(saved.passStamps, [route.id]);
+}
+assert.equal(alternate, 4);

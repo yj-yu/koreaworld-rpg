@@ -223,4 +223,57 @@ for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
   assert.equal(passes, printed);
   assert.equal(walker.trip.flight, null);
 }
+// The belt can finish inside the one-second grace period of a closed
+// gate. A live ticket at drop-off is not enough to print a second pass.
+for (const left of [SHUT + .001, SHUT, SHUT - .5]) {
+  choose(0, 'drop', '14A');
+  const drop = counter(), { flight } = walker.trip;
+  const printed = passes;
+  now = flight.at - left - 2.6;
+  view.spots.push(kiosk); // The wayfinder needs the rebooking desk after expiry.
+  drop();
+  const { x, z } = pos;
+  pos.x += .4;
+  pos.z -= .3;
+  walker.walk(pos, x, z, who, noop, 1);
+  assert.equal(pos.x, x);
+  assert.equal(pos.z, z);
+  assert.ok(view.S.bag);
+  now = flight.at - left;
+  tick(1.6);
+  assert.equal(view.S.bag, null);
+  if (left > SHUT) {
+    assert.equal(passes, printed + 1);
+    assert.equal(walker.trip.bag, 'sent');
+  } else {
+    assert.equal(passes, printed, 'belt printed a pass after gate closure');
+    assert.equal(walker.trip.flight, null);
+    assert.ok(!walker.trip.bag && !walker.trip.tag);
+  }
+  now = flight.at + 1;
+  tick();
+}
+// A pass can stay open during a clock jump. The old modal must not
+// cover the rebooking prompt or follow the passenger out of the hall.
+let closes = 0;
+ui.close = () => { ui.open = false; closes++; };
+choose(0, 'hand', '15A');
+ui.open = true;
+now = walker.trip.flight.at - SHUT + .99;
+tick();
+assert.equal(ui.open, true, 'keep the pass until the grace period ends');
+now = walker.trip.flight.at - SHUT + 1;
+tick();
+assert.equal(walker.trip.flight, null);
+assert.equal(ui.open, false, 'close the expired boarding pass');
+assert.equal(closes, 1);
+tick();
+assert.equal(closes, 1);
+choose(0, 'hand', '16A');
+const unused = walker.trip.flight;
+ui.open = true;
+walker.leave();
+assert.equal(ui.open, false, 'no modal after leaving the terminal');
+reenter();
+assert.equal(walker.trip.flight, unused, 'closing the dialog does not revoke a usable ticket');
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

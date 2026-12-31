@@ -15,6 +15,7 @@ try {
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  const radioRequests = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     assert.equal(url.origin, origin);
@@ -22,6 +23,10 @@ try {
       contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><main style="width:260px"></main>',
     });
     if (!/^\/[\w/-]+\.js$/.test(url.pathname)) return route.abort();
+    if (url.pathname === '/journey/rural/radio/panel.js') {
+      radioRequests.push(url.search);
+      if (radioRequests.length === 1) return route.abort();
+    }
     const code = await readFile(new URL('../public' + url.pathname, import.meta.url));
     return route.fulfill({ contentType: 'text/javascript', body: code });
   });
@@ -59,6 +64,15 @@ try {
     el.scrollWidth <= el.clientWidth), true);
   const source = { lat: 36.432, lon: 129.058 };
   await open(source, 'ko');
+  // A failed module stays cached for this document. Reopening the studio
+  // must issue one fresh request, then reuse the recovered module.
+  await tap('우리 고장 방송국');
+  await page.getByText('방송국을 열지 못했습니다. 다시 시도해 주세요.').waitFor();
+  await tap('우리 고장 방송국');
+  await tap('출하 화면');
+  await tap('우리 고장 방송국');
+  await tap('출하 화면');
+  assert.deepEqual(radioRequests, ['', '?retry=1']);
   const fairs = page.locator('details').filter({ hasText: '주변 오일장 비교' });
   await fairs.locator('summary').tap();
   const search = fairs.getByRole('searchbox');

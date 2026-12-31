@@ -22,6 +22,7 @@ export function mount(root, ui, ctx, back) {
     return lang.place(m[1]) + suffix;
   }
   const regions = provinces.map(([ko, en], i) => [i, lang?.on ? en : ko]);
+  let request;
   let live = true, data, generation = 0, town = -1, category = -1;
   const current = () => live && ctx.current?.() !== false && ctx.active() === owner;
   const previous = routes.get(game);
@@ -44,6 +45,8 @@ export function mount(root, ui, ctx, back) {
     const token = ++generation;
     data = null;
     town = category = -1;
+    request?.abort();
+    request = undefined;
     source.cancel();
     section.replaceChildren();
     if (index < 0) return;
@@ -81,11 +84,67 @@ export function mount(root, ui, ctx, back) {
       category = Number(id);
       show(0);
     });
+    const en = !!lang?.on;
+    const tools = row(section);
+    const status = line(section, '');
+    status.setAttribute('role', 'status');
+    let index, transport, onlyRoutes = false;
+    function menu() {
+      tools.replaceChildren();
+      if (!index) {
+        button(tools, en ? 'Bus stops and routes' : '정류장과 버스 노선', loadBus);
+        return;
+      }
+      button(tools, en ? 'All villages' : '모든 마을', () => {
+        if (!valid()) return;
+        index = transport = undefined;
+        onlyRoutes = false;
+        status.textContent = '';
+        menu();
+        show(0);
+      });
+      const caption = onlyRoutes ? (en ? 'Include stop pins' : '정류장도 포함') : (en ? 'Routes only' : '노선만 보기');
+      button(tools, caption, () => {
+        if (!valid()) return;
+        onlyRoutes = !onlyRoutes;
+        menu();
+        show(0);
+      });
+    }
+    async function loadBus() {
+      if (!valid() || request || index) return;
+      const token = request = new AbortController();
+      status.textContent = en ? 'Loading bus stops' : '정류장을 불러오는 중입니다.';
+      try {
+        const module = await import('./ride-card.js');
+        if (!valid() || token !== request) return;
+        const pins = await module.load(data, token.signal);
+        if (!valid() || token !== request) return;
+        if (!pins.size) {
+          status.textContent = en ? 'No matching stops in this province.' : '이 지역에 연결된 정류장이 없어요.';
+          return;
+        }
+        index = pins;
+        transport = module.transport;
+        status.textContent = en
+          ? 'Game routes and straight-line distances. A stop pin alone does not confirm service.'
+          : '게임 노선과 직선거리입니다. 정류장만 표시된 곳은 운행 여부를 알 수 없어요.';
+        menu();
+        show(0);
+      } catch {
+        if (valid() && token === request) status.textContent = en
+          ? 'Could not load stops. Try again.' : '정류장을 불러오지 못했어요. 다시 시도하세요.';
+      } finally {
+        if (request === token) request = undefined;
+      }
+    }
+    menu();
     const results = add(section, 'div');
     let revision = 0;
     function show(page) {
       if (!valid()) return;
-      const list = filter(data, town, category, ctx.position());
+      const matches = filter(data, town, category, ctx.position());
+      const list = index ? matches.filter(({row}) => onlyRoutes ? index.get(row)?.rides.length : index.has(row)) : matches;
       const total = Math.ceil(list.length / pageSize);
       const id = ++revision;
       const here = () => valid() && id === revision;
@@ -105,6 +164,9 @@ export function mount(root, ui, ctx, back) {
         const card = box(results, label);
         line(card, place(data.towns[item[1]]) + ' / ' + km(d));
         line(card, categories.filter(([bit]) => item[4] & (1 << bit)).map(([, text]) => text).join(', '));
+        if (index) transport(card, index.get(item), ui, en, place, (lat, lon, name) => {
+          if (ctx.navigate(lat, lon, name) && game) routes.set(game, { owner, province });
+        }, here);
         const actions = row(card);
         const message = line(card, '');
         message.setAttribute('role', 'status');
@@ -129,6 +191,8 @@ export function mount(root, ui, ctx, back) {
   if (resume >= 0) choose(resume);
   return () => {
     live = false;
+    request?.abort();
+    request = undefined;
     source.cancel();
     data = null;
     section.replaceChildren();

@@ -30,7 +30,7 @@ export function permitted(crop, month, pack) {
   if (pack === 'plain') return true;
   if (!season(goods[crop], month)) return false;
   if (pack === 'chill') return goods[crop].life <= 5;
-  return pack === 'cure' && Object.hasOwn(recipes, crop);
+  return pack === 'cure' && Object.prototype.hasOwnProperty.call(recipes, crop);
 }
 
 export function withinShift(pack, hour) {
@@ -38,7 +38,7 @@ export function withinShift(pack, hour) {
 }
 
 export function packable(crop, day, slot, pack) {
-  return typeof pack === 'string' && Object.hasOwn(methods, pack) &&
+  return typeof pack === 'string' && Object.prototype.hasOwnProperty.call(methods, pack) &&
     permitted(crop, new Date(day * 86400000).getUTCMonth() + 1, pack) &&
     withinShift(pack, Math.floor(slot / 4));
 }

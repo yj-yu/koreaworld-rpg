@@ -3,7 +3,7 @@ import { clock, iso, invoice } from '../public/journey/rural/daily.js';
 import { regions, route, fairOptions } from '../public/journey/rural/places.js';
 import { blank, execute, valid, available } from '../public/journey/rural/ledger.js';
 import { quote, holdOptions } from '../public/journey/rural/planner.js';
-import { weekPlan } from '../public/journey/rural/week-plan.js';
+import { weekPlan, reminder } from '../public/journey/rural/week-plan.js';
 import { load, transact } from '../public/journey/rural/store.js';
 
 const now = { ...clock(new Date(2026, 10, 30, 9, 15)), mode: 'foot', actor: 'a' };
@@ -34,6 +34,43 @@ for (const bad of [{ region: '__proto__' }, { channel: 'island' }, { slot: -1 },
   assert.equal(valid({ ...old, plan: { ...plan, ...bad } }), false);
   assert.equal(execute(old, pin({ ...plan, ...bad }), now).error, 'invalid');
 }
+// A saved quarter-hour stays current until the next slot. Opening a
+// reminder later must agree with both the picker and a fresh pin request.
+function reminderText(plan, env) {
+  const text = [];
+  const ui = {
+    box: (_, title) => text.push(title),
+    line: (_, value) => text.push(value),
+    row() {}, button() {},
+  };
+  reminder(ui, null, value => value, plan, env);
+  return text;
+}
+
+for (const date of [new Date(2028, 1, 29, 9, 15), new Date(2028, 11, 31, 9, 15)]) {
+  const env = { ...now, ...clock(date) };
+  const today = weekPlan(old, env, choice, 37)[0].plan;
+  const command = { ...pin(today), day: env.day };
+  const saved = execute(old, command, env).state;
+  assert.deepEqual(saved.plan, today);
+  for (const [day, hour, minute, past] of [
+    [env.day, 9, 29, false], [env.day, 9, 30, true],
+    [env.day, 23, 59, true], [env.day + 1, 0, 0, true],
+  ]) {
+    const at = { ...env, day, hour, minute, month: new Date(day * 86400000).getUTCMonth() + 1 };
+    const text = reminderText(saved.plan, at);
+    assert.equal(text[0].startsWith('오늘 출하 예정'), !past);
+    assert.equal(text.includes('예정일이 지났어요.'), past);
+    const result = execute(saved, { ...command, rev: saved.rev, day }, at);
+    assert.equal(result.error, past ? 'stale' : undefined);
+    if (day === env.day) assert.equal(weekPlan(saved, at, choice, 37)[0].past, past);
+  }
+  const tomorrow = weekPlan(old, env, choice, 0)[1].plan;
+  const early = reminderText(tomorrow, { ...env, hour: 23, minute: 59 });
+  assert.ok(!early.includes('예정일이 지났어요.'));
+  assert.ok(!early[0].startsWith('오늘 출하 예정'));
+}
+
 const remove = { type: 'unpin', actor: 'a', rev: 1, day: now.day };
 assert.equal(execute(pinned, remove, now).state.plan, undefined);
 let closed = 0;

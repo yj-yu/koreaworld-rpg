@@ -39,6 +39,23 @@ test('transfer station pages respect distance, day masks, cancellation and selec
   assert.equal(reads, 1);
 });
 
+test('both transfer pickers include oblique 30 km boundaries and keep ties stable', async t => {
+  const stops = [trainStop(['start', 0, 0]), trainStop(['end', 100000, 0])];
+  const origins = [['A', 8400, 28800], ['B', 30000, 0], ['C', 8401, 28800]];
+  const targets = [['가', 71200, -8400], ['나', 70000, 0], ['다', 71200, -8401]];
+  const context = { signal: new AbortController().signal, enN: s => s };
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.match(String(url), /to-8400_28800\.json$/);
+    return Response.json(targets);
+  });
+  const state = { stops, leg: 0, day: 1, data: { places: origins } };
+  const page = await trainGuide('trainx', '', state, context);
+  assert.match(page.head, /A, 30\.0 km.*B, 30\.0 km/);
+  assert.doesNotMatch(page.head, /C, /);
+  const result = await trainGuide('trainxfrom', '0', page.access, context);
+  assert.deepEqual(result.access.targets, targets.slice(0, 2));
+});
+
 test('one-change trips fit between existing pins without replacing either endpoint', async t => {
   const station = name => trainStop(places.find(p => p[0] === name));
   const from = station('동대구역'), to = station('가남역');

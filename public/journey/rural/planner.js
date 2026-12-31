@@ -14,7 +14,7 @@ export function quote(lot, env, state) {
 }
 
 export function preview(lot, env, state, stops, batch, markets, marketStart = lot.day, knownHours) {
-  const buyer = stops.at(-1);
+  const buyer = stops[stops.length - 1];
   if (!buyer || env.day < lot.day) return null;
   const first = Math.max(env.day, readyDay(lot));
   const hours = knownHours ?? marketHours(buyer, first, first === env.day ? env.hour : 0);

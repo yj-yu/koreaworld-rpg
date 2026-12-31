@@ -46,17 +46,27 @@ export const hueOf = (r, g, b) => r > 184 && g > 184 ? 'f' : b > r && r > g * 1.
   : r > 56 && g < r * .32 ? (b > g ? 'f' : 'r') : g >= 44 && g > r * 1.5 && g > b * 2 ? 'g' : '';
 
 /** 정점색 메쉬에서 철 따라 바뀌는 조각을 고른다: flower(겨울에 감춤), leaf(화분 나무 잎 덩어리), dome(둥근 관목). pos, col은 정점 배열(col은 0~255), idx는 삼각형 색인, sc는 모델 단위 → m 배율. 돌려주는 값: 조각별 정점 목록 */
-export function winterParts(pos, col, idx, sc = 1, cs = 3) {
+export function winterParts(...a) { const it = winterSteps(...a); let r; do r = it.next(); while (!r.done); return r.value; }
+/** 같은 일을 조금씩 나눠 한다 (한 번에 하면 25 ms) */
+export function* winterSteps(pos, col, idx, sc = 1, cs = 3) {
   const n = pos.length / 3, par = new Int32Array(n).map((_, i) => i);
   const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
   // 내보내기가 같은 자리 정점을 면마다 따로 둘 수 있어 자리(양자화 격자)로도 묶는다
-  const at = new Map();
-  for (let i = 0; i < n; i++) { const k = pos[i * 3] + ',' + pos[i * 3 + 1] + ',' + pos[i * 3 + 2], j = at.get(k); if (j === undefined) at.set(k, i); else par[find(i)] = find(j); }
-  for (let f = 0; f < idx.length; f += 3) { const a = find(idx[f]); par[find(idx[f + 1])] = a; par[find(idx[f + 2])] = a; }
+  let size = 1024; while (size < n * 2) size *= 2;
+  const at = new Int32Array(size).fill(-1), own = new Uint8Array(n), F = new Float32Array(3), B = new Int32Array(F.buffer);
+  for (let i = 0; i < n; i++) {
+    if ((i & 2047) === 2047) yield;
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; F[0] = x + 0; F[1] = y + 0; F[2] = z + 0;
+    let k = Math.imul(Math.imul(Math.imul(B[0], 73856093) ^ B[1], 19349663) ^ B[2], 83492791); k = (k ^ k >>> 15) & size - 1;
+    let j; while ((j = at[k]) >= 0 && (pos[j * 3] !== x || pos[j * 3 + 1] !== y || pos[j * 3 + 2] !== z)) k = k + 1 & size - 1;
+    if (j < 0) { at[k] = i; own[i] = 1; } else par[find(i)] = find(j);
+  }
+  for (let f = 0; f < idx.length; f += 3) { if (f % 6144 === 6141) yield; const a = find(idx[f]); par[find(idx[f + 1])] = a; par[find(idx[f + 2])] = a; }
   const C = new Map();
-  for (let i = 0; i < n; i++) { const r = find(i); let c = C.get(r); if (!c) C.set(r, c = { v: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], h: {}, p: new Set() }); c.v.push(i); c.p.add(pos[i * 3] + ',' + pos[i * 3 + 1] + ',' + pos[i * 3 + 2]); for (let k = 0; k < 3; k++) { const q = pos[i * 3 + k] * sc; if (q < c.lo[k]) c.lo[k] = q; if (q > c.hi[k]) c.hi[k] = q; } const u = hueOf(col[i * cs], col[i * cs + 1], col[i * cs + 2]); c.h[u] = (c.h[u] || 0) + 1; }
+  for (let i = 0; i < n; i++) { if ((i & 2047) === 2047) yield; const r = find(i); let c = C.get(r); if (!c) C.set(r, c = { v: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], h: {}, np: 0 }); c.v.push(i); c.np += own[i]; for (let k = 0; k < 3; k++) { const q = pos[i * 3 + k] * sc; if (q < c.lo[k]) c.lo[k] = q; if (q > c.hi[k]) c.hi[k] = q; } const u = hueOf(col[i * cs], col[i * cs + 1], col[i * cs + 2]); c.h[u] = (c.h[u] || 0) + 1; }
   const all = [...C.values()];
-  for (const c of all) { c.w = Math.max(c.hi[0] - c.lo[0], c.hi[2] - c.lo[2]); c.t = c.hi[1] - c.lo[1]; c.x = (c.lo[0] + c.hi[0]) / 2; c.z = (c.lo[2] + c.hi[2]) / 2; c.hue = Object.entries(c.h).sort((a, b) => b[1] - a[1])[0][0]; c.np = c.p.size; }
+  for (const c of all) { c.w = Math.max(c.hi[0] - c.lo[0], c.hi[2] - c.lo[2]); c.t = c.hi[1] - c.lo[1]; c.x = (c.lo[0] + c.hi[0]) / 2; c.z = (c.lo[2] + c.hi[2]) / 2; c.hue = Object.entries(c.h).sort((a, b) => b[1] - a[1])[0][0]; }
+  yield;
   // 화분 나무 줄기: 가늘고(폭 15 cm 아래) 0.8 ~ 2.2 m 높이의 조각. 잎 덩어리는 줄기 둘레에 셋씩 모여 있다
   const stems = all.filter(c => c.w < .15 && c.t > .8 && c.t < 2.2);
   const out = [];
@@ -176,17 +186,25 @@ export function createPlazaSeason({ THREE }, scene) {
     if (K.data) K.data.needsUpdate = true; else K.needsUpdate = true;
   };
   let dead = 0, root = null;
+  // 처음 보는 모델은 조각을 고르는 데 오래 걸린다: 프레임마다 조금씩 하고, 끝난 뒤 한꺼번에 올린다. 나누어 줄 곳이 없으면(시험) 바로 한다
+  let busy = null;
   const apply = () => {
-    if (dead) return;
+    if (dead || busy) return;
+    const it = steps(), W = globalThis.__koopWork;
+    if (W?.run) busy = W.run(it).catch(e => console.warn('[plaza season]', e)).then(() => { busy = null; });
+    else while (!it.next().done);
+  };
+  const steps = function* () {
     root = root?.parent ? root : scene.getObjectByName('seoul-hero-landmarks');
     if (!root) return;
     const bare = bareAt(), season = bare ? 'bare' : (typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null) === 'autumn' || foliageAt(Date.now()) > .3 ? 'autumn' : 'summer', dry = Math.round(lawnDry() * 20) / 20;
-    for (const g of root.children) {
+    for (const g of [...root.children]) {
+      if (dead) return;
       const F = FIELDS[g.name] || (isTomb(g.name) ? MOUND : g.name.startsWith('lm-near-kr-hwaseong-wall-') ? BANK : null);
-      if (F) for (const m of g.children) dryField(m, F, dry);
-      if (LAWNS.has(g.name.slice(8))) for (const m of g.children) dryLawn(m, dry);
+      if (F) for (const m of [...g.children]) { dryField(m, F, dry); yield; }
+      if (LAWNS.has(g.name.slice(8))) for (const m of [...g.children]) { dryLawn(m, dry); yield; }
       if (!NAMES.includes(g.name)) continue;
-      for (const m of g.children) {
+      for (const m of [...g.children]) {
         if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData, k = STRAW.lawn; u.turf ||= c.clone(); c.setRGB(u.turf.r * (1 + (k[0] - 1) * dry), u.turf.g * (1 + (k[1] - 1) * dry), u.turf.b * (1 + (k[2] - 1) * dry)); }
         const G = m.geometry, P = G?.attributes?.position, K = G?.attributes?.color;
         if (!m.isMesh || !P || !K || !G.index || P.count < 1000) continue;
@@ -194,14 +212,18 @@ export function createPlazaSeason({ THREE }, scene) {
         if (!s) {
           // 위치는 끼워 넣은 버퍼(양자화 정수)일 수 있어 getX로 읽고 setXYZ로 쓴다
           const n = P.count, pos = new Float32Array(n * 3), col = new Uint8Array(n * 3);
-          for (let i = 0; i < n; i++) { pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i); col[i * 3] = K.getX(i) * 255; col[i * 3 + 1] = K.getY(i) * 255; col[i * 3 + 2] = K.getZ(i) * 255; }
+          for (let i = 0; i < n; i++) { if ((i & 2047) === 2047) yield; pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i); col[i * 3] = K.getX(i) * 255; col[i * 3 + 1] = K.getY(i) * 255; col[i * 3 + 2] = K.getZ(i) * 255; }
           m.updateMatrixWorld(true); const sc = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).y;
-          done.set(G, s = { parts: winterParts(pos, col, G.index.array, sc), pos, col, sc, on: '' });
+          s = { parts: yield* winterSteps(pos, col, G.index.array, sc), pos, col, sc, on: '' };
+          if (dead || m.geometry !== G || !G.index) continue; // 그사이 치워졌다
+          done.set(G, s); yield;
           if (s.parts.some(p => p.kind !== 'flower')) leafy(THREE, m, s.parts);
         }
         if (s.on === season) continue;
         s.on = season;
+        let count = 0;
         for (const p of s.parts) {
+          if ((count += p.v.length) > 600) { count = 0; yield; }
           const o = p.v[0] * 3, red = s.col[o] > s.col[o + 1], tone = p.kind === 'flower' ? null : bare ? WINTER[p.kind] : red && season === 'autumn' ? [0, 1, 2].map(k => s.col[o + k] / 255 * AUTUMN) : SUMMER, lead = red ? 0 : 1, top = tone && Math.max(...p.v.map(i => s.col[i * 3 + lead]));
           for (const i of p.v) {
             let q = [0, 1, 2].map(k => s.pos[i * 3 + k]);

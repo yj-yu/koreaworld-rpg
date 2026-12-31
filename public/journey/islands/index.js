@@ -4,7 +4,7 @@ import { islandAtlas } from './atlas.js';
 import { activity, cargo, completed, openBook, rescue, rescueFrom } from './log.js';
 import { controls, liveBoard } from './view.js';
 import { prepare, remaining, nearby, displayTime, dayReturn, fromHere, follows } from './connections.js';
-import { localPier } from './return-window.js';
+import { lastVisitStart, localPier } from './return-window.js';
 import { returnView } from './return-view.js';
 import { boardView } from './port-board.js';
 
@@ -206,10 +206,12 @@ export function mount(root, ctx) {
 
   function pending(s, here, current) {
     if (s.trip) {
+      // The saved crossing survives a reload even without its itinerary.
+      const land = leg(s.trip.from, s.trip.to).land;
       const p = group();
       text(route(s.trip), p);
       if (here === s.trip.to) {
-        button(t('하선하고 방문 기록'), () => {
+        button(t(land ? '현재 선착장 방문 확인' : '하선하고 방문 기록'), () => {
           if (!current()) return;
           direct = false;
           origin = here;
@@ -218,7 +220,7 @@ export function mount(root, ctx) {
           act({ type: 'land' }, '도착을 기록했어요.');
         }, p, true);
       } else {
-        note(t('도착 선착장에서 하선을 확인하세요.'), p);
+        note(t(land ? '도착 선착장 반경 180m 안에서 방문을 확인하세요.' : '도착 선착장에서 하선을 확인하세요.'), p);
         if (here === s.trip.from) button(t('출발지에서 다시 시도'), () => {
           if (!current()) return;
           origin = here;
@@ -227,11 +229,11 @@ export function mount(root, ctx) {
         }, p);
         button(t('도착지 길 안내'), () => current() && navigate(s.trip.to), p);
       }
-      button(t('승선 취소'), () => {
+      button(t(land ? '여정 지우기' : '승선 취소'), () => {
         if (!current()) return;
         origin = dest = null;
         direct = freight = false;
-        act({ type: 'cancel' }, '승선을 취소했어요.');
+        act({ type: 'cancel' }, land ? '여정을 지웠어요.' : '승선을 취소했어요.');
       }, p);
     }
     if (s.parcel) {
@@ -261,6 +263,12 @@ export function mount(root, ctx) {
   }
 
   function planner(s, here, close, current) {
+    function selectOrigin(id) {
+      origin = id;
+      direct = freight = false;
+      dest = null;
+      draw();
+    }
     const now = ctx.now();
     const time = minute(now);
     if (!Number.isFinite(time)) return note(t(errors.clock));
@@ -303,10 +311,7 @@ export function mount(root, ctx) {
       : Object.keys(piers).map(id => [id, name(id)]);
     select(choices, origin, t('출발 선착장'), id => {
       if (!current()) return;
-      origin = id;
-      direct = freight = false;
-      dest = null;
-      draw();
+      selectOrigin(id);
     });
     const away = close.find(q => q.id === origin);
     if (away) note(t('선착장까지 직선거리') + ' ' + (away.metres < 1000
@@ -314,7 +319,7 @@ export function mount(root, ctx) {
     if (here !== origin) {
       button(t('출발지 길 안내'), () => current() && navigate(from, true));
       if (!piers[from].island && !s.trip) button(t('출발 항구로 빠른 이동'), () => current() && travel(from));
-      if (here) button(t('현재 선착장 선택'), () => { if (current()) { origin = here; draw(); } });
+      if (here) button(t('현재 선착장 선택'), () => current() && selectOrigin(here));
     } else if (!s.trip && (!s.visits[origin] || ctx.isNext?.('islands', origin))) {
       button(t(s.visits[origin] ? '현재 선착장 방문 확인' : '방문 도장 찍기'),
         () => current() && act({ type: 'visit', pier: origin }, '도착을 기록했어요.'));
@@ -351,7 +356,12 @@ export function mount(root, ctx) {
       note(show(e.start) + ' → ' + show(e.end) + ' / ' + t(e.land ? '섬 안 이동' : '추정 운항'), p);
       if (!e.land) note(t(vessel[e.vessel]), p);
     }
-    if (trip.legs.length === 1 && !line.land) {
+    if (trip.legs.length === 1 && itinerary.index > 0) {
+      const home = itinerary.stops[0];
+      const last = lastVisitStart(trip, home);
+      note(last != null ? t('오늘 복귀할 수 있는 마지막 출발') + ' ' + show(last) + ' → ' + name(home)
+        : t('도착 후 오늘 안에 출발지로 돌아갈 연결편이 없어요.'));
+    } else if (trip.legs.length === 1 && !line.land) {
       const back = dayReturn(line);
       note(back ? t('오늘 돌아오는 마지막 배 추정') + ' ' + show(back.last.start)
         : t('오늘 안에 돌아오는 배가 없을 수 있어요.'));
@@ -369,11 +379,12 @@ export function mount(root, ctx) {
       if (!blocked) {
         const label = line.land ? '섬 안 빠른 이동' : '승선 후 빠른 이동';
         button(t(label) + ' → ' + name(line.to), () => current() && travel(line.to, true), root, true);
-        note(t('이동 후 섬과 항구를 다시 열어 하선하세요.'));
+        note(t(line.land ? '이동 후 섬과 항구를 다시 열어 도착을 확인하세요.' : '이동 후 섬과 항구를 다시 열어 하선하세요.'));
       }
     }
     note(t('모든 시각은 게임용 추정입니다. 실제 운항은 미확인입니다.'));
-    note(t('빠른 이동은 도보 전용입니다. 대기와 항해를 생략하며 게임 시각은 그대로입니다.'));
+    note(t(line.land ? '섬 안 빠른 이동은 도보 전용입니다. 게임 시각은 그대로입니다.'
+      : '빠른 이동은 도보 전용입니다. 대기와 항해를 생략하며 게임 시각은 그대로입니다.'));
     note(t('자료: 해양수산부 바다내비, 한국해양교통안전공단 여객선 항해정보, 비짓제주'));
   }
 
@@ -413,6 +424,10 @@ export function mount(root, ctx) {
       origin = s.plan.stops[s.plan.index];
       dest = s.plan.stops.at(-1);
       freight = !!s.plan.freight;
+      direct = false;
+    } else if (!origin) {
+      // A rescue or a stale write can clear the plan in another panel.
+      direct = freight = false;
     }
     // Reuse the sorted distances when it also determines the default pier.
     let close;

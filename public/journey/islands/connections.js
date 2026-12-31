@@ -3,9 +3,12 @@
 import { piers } from './piers.js';
 import { leg, next, meetingDistance, lastDeparture } from './network.js';
 
+// The route graph and its set of pier IDs stay fixed for this module's lifetime.
+const pierIds = Object.keys(piers);
+
 export function validPlan(plan) {
   const stops = plan?.stops;
-  return Array.isArray(stops) && stops.length >= 2 && stops.length <= Object.keys(piers).length
+  return Array.isArray(stops) && stops.length >= 2 && stops.length <= pierIds.length
     && Number.isInteger(plan.index) && plan.index >= 0 && plan.index < stops.length - 1
     && new Set(stops).size === stops.length
     && stops.every((id, i) => typeof id === 'string' && Object.hasOwn(piers, id)
@@ -59,7 +62,7 @@ export function fromHere(id, plan) {
 
 export function nearby(pos) {
   const results = [];
-  for (const id of Object.keys(piers)) {
+  for (const id of pierIds) {
     const metres = meetingDistance(pos, piers[id]);
     if (Number.isFinite(metres)) results.push({ id, metres });
   }

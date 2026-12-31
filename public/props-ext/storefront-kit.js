@@ -12,14 +12,37 @@ const mul = (c, k) => c.map(v => Math.min(1, v * k));
 /** Growing vertex lists. put(frame) sets where the next shapes go: { x, y, z, rx, rz, nx, nz, ky } */
 export function writer() {
   const P = [], N = [], C = [], U = [], F = [], I = [];
-  let f = null, closed = false, shade = 1, seed = 0, foot = null, lift = 0;
+  let f = null, closed = false, shade = 1, seed = 0, foot = null, lift = 0, support = null;
+  const ground = (a, d) => f.ground(f.x + f.rx * a + f.nx * d, f.z + f.rz * a + f.nz * d);
+  // Keep the seat, shelf or hinge level. Only the feet and the bottom edge
+  // meet the paving. Never stretch a support across a step or a gutter.
+  function stand(a, d, half, back, front) {
+    foot = support = null;
+    if (a === null || !f.ground) { foot = a === null ? null : f.y; return true; }
+    if (!half) { foot = ground(a, d); return true; }
+    const left = a - half, right = a + half;
+    const bl = ground(left, back), br = ground(right, back);
+    const fl = ground(left, front), fr = ground(right, front);
+    const mid = ground(a, (back + front) / 2), mean = (bl + br + fl + fr) / 4;
+    // Game tolerances in metres. Leave the space clear at a sudden change
+    // in height or where most of the bottom crate would be buried.
+    if (!(Math.abs(mean - mid) < .025 && Math.abs(bl - br - fl + fr) < .06 &&
+          Math.max(mean - Math.min(bl, br, fl, fr), Math.max(bl, br, fl, fr) - mean) < .14)) return false;
+    foot = mean;
+    support = (x, z) => {
+      const t = (x - left) / (2 * half), rear = bl + (br - bl) * t;
+      return rear + (fl + (fr - fl) * t - rear) * ((z - back) / (front - back));
+    };
+    return true;
+  }
   const vert = (a, y, d, na, ny, nd, c, u, v, s) => {
     const { x, z, rx, rz, nx, nz } = f;
     if (closed && (s === S.lamp || s === S.glass)) s = S.paint;
     // A low room compresses the transom first. The sign band starts at 3.06
     // in this frame and stays on the original shop grid.
     const dy = lift && y > 0 && y < 3.06 ? lift * Math.min(y / 2.42, (3.06 - y) / .64) : 0;
-    P.push(x + rx * a + nx * d, foot === null ? f.y + y * f.ky + dy : foot + y, z + rz * a + nz * d); N.push(rx * na + nx * nd, ny, rz * na + nz * nd); C.push(c[0], c[1], c[2]); U.push(u, v); F.push(s, seed, shade);
+    const height = foot === null ? f.y + y * f.ky + dy : support && y === 0 ? support(a, d) : foot + y;
+    P.push(x + rx * a + nx * d, height, z + rz * a + nz * d); N.push(rx * na + nx * nd, ny, rz * na + nz * nd); C.push(c[0], c[1], c[2]); U.push(u, v); F.push(s, seed, shade);
     return P.length / 3 - 1;
   };
   // corners counterclockwise as seen from outside, uv in metres
@@ -69,7 +92,7 @@ export function writer() {
   };
   return { P, N, C, U, F, I, quad, box, block, slope, cyl, bulb, bush,
     put(frame, s = 0) {
-      f = frame; seed = s; shade = 1; foot = null;
+      f = frame; seed = s; shade = 1; foot = support = null;
       lift = 0;
     },
     // Only the standard profile has a 2.42 m door under a 3.06 m transom.
@@ -78,7 +101,7 @@ export function writer() {
       lift = standard ? Math.max(0, Math.min(.32 * f.ky, 2.22 - 2.42 * f.ky)) : 0;
     },
     // things on the pavement stand on the ground there, not at the foot of the wall
-    stand(a, d) { foot = a === null ? null : f.ground ? f.ground(f.x + f.rx * a + f.nx * d, f.z + f.rz * a + f.nz * d) : f.y; }, set closed(v) { closed = v; }, set shade(v) { shade = v; }, get triangles() { return I.length / 3; } };
+    stand, set closed(v) { closed = v; }, set shade(v) { shade = v; }, get triangles() { return I.length / 3; } };
 }
 
 // The glass door of the bay stands at [from, to] (public/props/shop-fronts.js): never cover it.
@@ -294,7 +317,14 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
   // Things on the pavement, from the end post towards the door. They never stand before the door.
   const far = left ? w - .12 : .12, sgn = left ? -1 : 1, room = (left ? w - .1 : da - .1) - (left ? db + .15 : .1);
   let at = 0;
-  const place = (len, d) => { if (at + len > room) return null; const a = far + sgn * (at + len / 2); if (!can(a - len / 2, d) || !can(a + len / 2, d)) return null; at += len + .08; W.stand(a, d * .6); return a; };
+  // The clear spot includes elbow room. Fit the actual feet inside it.
+  const place = (len, d, half, back, front) => {
+    if (at + len > room) return null;
+    const a = far + sgn * (at + len / 2);
+    if (!can(a - len / 2, d) || !can(a + len / 2, d)) return null;
+    at += len + .08;
+    return W.stand(a, d * .6, half, back, front) ? a : null;
+  };
   const list = [k.out, ...(k.more ? [k.more] : [])].flat().filter(Boolean);
   if (list.includes('deck') && can(w / 2, 1.1)) W.box(Math.min(x0, x1) - .1, Math.max(x0, x1) + .1, -.3, .1, 0, 1.05, rgb('#7c5a3a'), S.planks);
   // Keep both treads below the door clearance and retreat on narrow pavements.
@@ -322,7 +352,7 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
   for (const [i, t] of list.entries()) {
     if (!open && (t === 'board' || t === 'menu' || t === 'banner' || t === 'crates' || t === 'drum' || t === 'basins')) continue;
     const h = q => rnd(seed + i * 17.7, q);
-    if (t === 'bench') { const a = place(1.25, .5); if (a === null) continue; const b = rgb(h(1) < .5 ? '#9a6b3c' : '#5a3c24'); W.block(a - .6, a + .6, .38, .43, .16, .48, b, S.wood); for (const q of [-.5, .5]) W.block(a + q - .03, a + q + .03, 0, .38, .2, .44, mul(b, .7), S.wood); }
+    if (t === 'bench') { const a = place(1.25, .5, .53, .2, .44); if (a === null) continue; const b = rgb(h(1) < .5 ? '#9a6b3c' : '#5a3c24'); W.block(a - .6, a + .6, .38, .43, .16, .48, b, S.wood); for (const q of [-.5, .5]) W.block(a + q - .03, a + q + .03, 0, .38, .2, .44, mul(b, .7), S.wood); }
     if (t === 'pots') for (let j = 0, m = 1 + (h(2) < .7) + (h(3) < .35); j < m; j++) {
       const r = .13 + .07 * h(10 + j), a = place(r * 2 + .12, .5); if (a === null) break; const y = .2 + .22 * h(20 + j), col = POT[Math.floor(h(30 + j) * POT.length)], d = .3 + .06 * h(5 + j), g = LEAF[Math.floor(h(40 + j) * 4)], tall = .22 + .4 * h(50 + j);
       W.cyl(a, d, 0, y, r * .75, r, near ? 8 : 5, col, S.paint, false); if (near) W.cyl(a, d, y - .04, y - .03, r * .95, r * .95, 8, rgb('#2c211a')); W.bush(a, y + tall * .8, d, r * 1.25, tall, r * 1.2, g, near ? 13 : 5, near ? .12 : .2);
@@ -330,19 +360,29 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true, heigh
     if (t === 'hedge' && !at && span > .8 && [x0, (x0 + x1) / 2, x1].every(a => can(a, .9))) {
       // Reserve the whole window. End shrubs stay back from both door jambs.
       at = room;
-      W.stand((x0 + x1) / 2, .55);
-      W.block(x0, x1, -.08, .22, .39, .73, rgb('#938879'), S.stone);
       const n = Math.min(9, 1 + Math.ceil((span - .8) / .38));
-      for (let j = 0; j < n; j++) {
-        const a = x0 + .4 + (span - .8) * j / (n - 1);
-        W.bush(a, .39, .56, .22, .21 + h(j) * .07, .16, LEAF[j % 4], near ? 7 : 3, .14);
+      const pos = j => x0 + .4 + (span - .8) * j / (n - 1);
+      // On a hill step the bed between shrubs, keeping every rim level.
+      // Stop at a single shrub if even its own footing straddles a kerb.
+      function bed(lo, hi, left, right) {
+        if (!W.stand((left + right) / 2, .55, (right - left) / 2, .39, .73)) {
+          if (hi - lo === 1) return;
+          const mid = (lo + hi) >> 1, edge = pos(mid - .5);
+          bed(lo, mid, left, edge);
+          bed(mid, hi, edge, right);
+          return;
+        }
+        W.block(left, right, 0, .22, .39, .73, rgb('#938879'), S.stone);
+        for (let j = lo; j < hi; j++)
+          W.bush(pos(j), .39, .56, .22, .21 + h(j) * .07, .16, LEAF[j % 4], near ? 7 : 3, .14);
       }
+      bed(0, n, x0, x1);
     }
-    if (t === 'planter') { const len = Math.min(1.6, room - at - .05); if (len < .7) continue; const a = place(len, .45); if (a === null) continue; const col = k.pc ? rgb(k.pc) : h(1) < .5 ? BLACK : rgb('#6b4a2e'); W.block(a - len / 2, a + len / 2, 0, .46, .12, .45, col, S.planks); for (let j = 0, m = Math.round(len / .4); j < m; j++) W.bush(a - len / 2 + len * (j + .5) / m, .62, .28, .24, .2 + .1 * h(6 + j), .18, LEAF[Math.floor(h(7) * 4)], near ? 9 : 4, near ? .12 : .2); }
+    if (t === 'planter') { const len = Math.min(1.6, room - at - .05); if (len < .7) continue; const a = place(len, .45, len / 2, .12, .45); if (a === null) continue; const col = k.pc ? rgb(k.pc) : h(1) < .5 ? BLACK : rgb('#6b4a2e'); W.block(a - len / 2, a + len / 2, 0, .46, .12, .45, col, S.planks); for (let j = 0, m = Math.round(len / .4); j < m; j++) W.bush(a - len / 2 + len * (j + .5) / m, .62, .28, .24, .2 + .1 * h(6 + j), .18, LEAF[Math.floor(h(7) * 4)], near ? 9 : 4, near ? .12 : .2); }
     if (t === 'tub') { const a = place(.75, .7); if (a === null) continue; W.cyl(a, .42, 0, .42, .24, .3, near ? 10 : 6, POT[Math.floor(h(1) * 5)], 0, false); W.cyl(a, .42, .42, .75, .03, .025, 4, rgb('#5a4632'), 0, false); W.bush(a, 1.15, .42, .36, .5, .32, LEAF[Math.floor(h(2) * 4)], near ? 26 : 8, near ? .15 : .28); }
-    if (t === 'board') { const a = place(.62, 1); if (a === null) continue; const col = h(1) < .6 ? BLACK : rgb('#7a5534'); for (const q of [-1, 1]) W.quad([[a - .27 * q, 0, .62 + q * .2], [a + .27 * q, 0, .62 + q * .2], [a + .27 * q, .95, .62 + q * .03], [a - .27 * q, .95, .62 + q * .03]], [0, .2 * q, .98 * q], col, 0, [[0, 0], [1, 0], [1, 1], [0, 1]], true); W.quad([[a - .22, .12, .81], [a + .22, .12, .81], [a + .22, .88, .665], [a - .22, .88, .665]], [0, .19, .98], rgb(h(2) < .5 ? '#22312a' : '#efe9da'), S.print, [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+    if (t === 'board') { const a = place(.62, 1, .27, .42, .82); if (a === null) continue; const col = h(1) < .6 ? BLACK : rgb('#7a5534'); for (const q of [-1, 1]) W.quad([[a - .27 * q, 0, .62 + q * .2], [a + .27 * q, 0, .62 + q * .2], [a + .27 * q, .95, .62 + q * .03], [a - .27 * q, .95, .62 + q * .03]], [0, .2 * q, .98 * q], col, 0, [[0, 0], [1, 0], [1, 1], [0, 1]], true); W.quad([[a - .22, .12, .81], [a + .22, .12, .81], [a + .22, .88, .665], [a - .22, .88, .665]], [0, .19, .98], rgb(h(2) < .5 ? '#22312a' : '#efe9da'), S.print, [[0, 0], [1, 0], [1, 1], [0, 1]]); }
     if (t === 'banner') { const a = place(.7, .8); if (a === null) continue; const col = rgb(k.bc || ['#c22f4f', '#2f7a55', '#e4b23a', '#f2efe8'][Math.floor(h(1) * 4)]); W.quad([[a - .3, .12, .45], [a + .3, .12, .45], [a + .3, 1.85, .4], [a - .3, 1.85, .4]], [0, 0, 1], col, S.print, [[0, 0], [1, 0], [1, 2.6], [0, 2.6]], true); W.block(a - .3, a + .3, 0, .07, .3, .6, BLACK); W.box(a - .012, a + .012, .07, 1.9, .38, .4, rgb('#8b8d8f'), 15, 'bt'); }
-    if (t === 'crates') { const a = place(.5, .5); if (a === null) continue; const m = 1 + Math.floor(h(1) * 3); for (let j = 0; j < m; j++) W.block(a - .21, a + .21, j * .27, j * .27 + .255, .14, .46, rgb(['#1f6b45', '#b3392c', '#d4a127', '#2f5f9a'][Math.floor(h(2 + (j >> 1)) * 4)]), S.corrugated); }
+    if (t === 'crates') { const a = place(.5, .5, .21, .14, .46); if (a === null) continue; const m = 1 + Math.floor(h(1) * 3); for (let j = 0; j < m; j++) W.block(a - .21, a + .21, j * .255, (j + 1) * .255, .14, .46, rgb(['#1f6b45', '#b3392c', '#d4a127', '#2f5f9a'][Math.floor(h(2 + (j >> 1)) * 4)]), S.corrugated); }
     if (OLD[t]) OLD[t](W, place, h, near);
     if (t === 'menu') { W.stand(null); const a = left ? w - e / 2 - .28 : e / 2 + .28; W.box(a - .3, a + .3, 1.15, 1.95, dep, dep + .03, BLACK); W.box(a - .26, a + .26, 1.19, 1.91, dep, dep + .034, rgb('#f1ead9'), S.print, 'btlr'); }
   }
@@ -425,9 +465,9 @@ const stool = (W, a, d, y, c, legs) => {
   if (legs) for (const i of [-1, 1]) for (const j of [-1, 1]) W.block(a + i * .135 - .018, a + i * .135 + .018, y, y + .4, d + j * .135 - .018, d + j * .135 + .018, c);
 };
 const OLD = {
-  stools(W, place, h, near) { const a = place(.42, .5); if (a === null) return; const c = PLASTIC[Math.floor(h(1) * 4)], n = 2 + Math.floor(h(2) * 4); for (let j = 0; j < n; j++) stool(W, a + (h(j + 3) - .5) * .02, .32, j * .075, c, near && !j || near && j === n - 1); },
+  stools(W, place, h, near) { const a = place(.42, .5, .16, .167, .473); if (a === null) return; const c = PLASTIC[Math.floor(h(1) * 4)], n = 2 + Math.floor(h(2) * 4); for (let j = 0; j < n; j++) stool(W, a + (h(j + 3) - .5) * .02, .32, j * .075, c, near && !j || near && j === n - 1); },
   chairs(W, place, h, near) {
-    const a = place(.56, .6); if (a === null) return; const c = h(1) < .55 ? rgb('#2f62a8') : rgb('#c9c6ba'), n = 3 + Math.floor(h(2) * 3);
+    const a = place(.56, .6, .22, .14, .52); if (a === null) return; const c = h(1) < .55 ? rgb('#2f62a8') : rgb('#c9c6ba'), n = 3 + Math.floor(h(2) * 3);
     for (const i of [-1, 1]) for (const d of [.16, .5]) W.block(a + i * .2 - .02, a + i * .2 + .02, 0, .42, d - .02, d + .02, c);
     for (let j = 0; j < n; j++) { const y = .42 + j * .085; W.block(a - .23, a + .23, y, y + .035, .12 + j * .012, .54 + j * .012, c); if (near || j === n - 1) W.block(a - .22, a + .22, y + .1, y + .42, .11 + j * .012, .135 + j * .012, c); }
   },

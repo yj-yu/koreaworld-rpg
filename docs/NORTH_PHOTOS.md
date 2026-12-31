@@ -1218,6 +1218,16 @@ The Manpo photographs inform the cart, clothing and resting ox. The example from
 
 © OpenStreetMap contributors. Contains modified Copernicus Sentinel data (2026).
 
+<a id="manpo-lorry"></a>
+
+### 만포의 목탄차 / A wood gas lorry in Manpo
+
+- 아시아프레스의 [2024년 만포 사진](https://www.asiapress.org/korean/2024/11/photo/superlens-4/)에서 긴 짙은 녹색 차체, 은색 가로줄이 들어간 앞면, 둥근 전조등 네 개, 높은 짐칸과 밝은 자루를 참고했다. 기사도 자루에 든 물건을 식량으로 추정할 뿐이다.
+- 에릭 라포르그가 [2011년 청산리에서 찍은 통](https://www.flickr.com/photos/mytripsmypics/28110128859)을 보고 뚜껑 손잡이와 바깥 고리, 둥근 손잡이, 그을음 사이로 드러난 녹슨 자국을 그렸다. [2010년 고성 고갯길 사진](https://www.flickr.com/photos/zaruka/4965510092/)은 연기의 색과 퍼지는 방향, [조지프 페리스의 2013년 사진 모음](https://josephferrispics.wordpress.com/2013/06/17/north-korean-wood-gasification-trucks/)은 짐칸의 널판과 걸쇠, 뒤판의 흰 글씨를 확인하는 데 썼다.
+- 만포에서 촬영된 차량을 다른 지역 차량의 세부와 조합했다. 주차 지점과 작업 번호, 자루 수와 묶는 방법, 운행 시간과 바퀴 자국은 게임을 위해 정했다. 현장 인물과 차량 식별 번호는 옮기지 않았다.
+
+The [Manpo photograph](https://www.asiapress.org/korean/2024/11/photo/superlens-4/) shows a long green cab, bright grille rails and four round lights below pale sacks. The cargo is unidentified. The lid and rust marks follow [a different vehicle at Chongsan-ri](https://www.flickr.com/photos/mytripsmypics/28110128859). The [rural pass](https://www.flickr.com/photos/zaruka/4965510092/) and [Joseph Ferris's photographs](https://josephferrispics.wordpress.com/2013/06/17/north-korean-wood-gasification-trucks/) show the drifting plume and folding sides. The parking place, paint numbers, lashings, wheel tracks and hours are imagined. All geometry and colours were made for the game.
+
 <a id="manpo-river-homes"></a>
 
 ### 만포 강변마을 / Manpo Riverside Village
@@ -1691,6 +1701,17 @@ The [mapped run](https://www.openstreetmap.org/way/202491785) gives a centre lin
 The 2016 views show a single storey, pale plaster, four paired windows and an ash grey tiled roof above the stone terrace. The doorway in the 2025 photograph has a burgundy board and an iron bell. A May 2025 account places the school on Lake Kumsong and mentions two students.
 
 The chosen footprint, about 16 by 8 m on a wooded slope, has no recorded use. Two Sentinel-2 scenes from 2026 help trace the shore and woods at 10 m resolution. The pin is an estimate. The divided roofs, brick piers and white rails on the neighbouring courtyard house borrow from photos of rural housing in Tokchon and Songchon. The stream bed, footbridge alignment, window trim, plantings, notice layout, play schedule and two generic figures are interpretations.
+
+<a id="changsonggak"></a>
+### 창성각 앞골목 / Changsonggak restaurant lane
+
+[창성각 정면](https://kancc.org/bbs/board.php?bo_table=news&wr_id=38454)에서 가운데가 들어간 현관, 청록색 기와, 흰 기둥과 난간, 금빛 글자와 붉은 판을 확인했다. 작은 글은 읽을 수 없어 줄로만 표시했다. [2012년 창성읍 전경](https://bannedthought.net/Korea-DPRK/PictorialKorea/2012/PK2012-11-OCR.pdf#page=6)에서 주변 살림집의 지붕색과 층수를, [2013년 현지 사진](https://michaelharrison.org.uk/wp-content/uploads/2021/07/Korea-Pictorial-2013-08.pdf#page=3)과 같은 해 6월의 창성군 보도 사진 묶음(Paperblog 559665)에서 병 뚜껑, 빵 모양과 흰 상의에 푸른 앞치마를 두른 차림을 참고했다.
+
+[창성읍](https://www.openstreetmap.org/node/3706915185)과 [영주천](https://www.openstreetmap.org/way/37181481)을 따라 2013년 보도에 실린 위성 사진과 2026년 5월 4일과 8월 27일 Sentinel-2의 10 m 영상(51TXE)을 대조해 하천과 시가지 방향을 살폈다. [식당으로 잡은 건물](https://www.openstreetmap.org/way/768677849), [상점](https://www.openstreetmap.org/way/768677859)과 [살림집](https://www.openstreetmap.org/way/768677860)은 윤곽만 확인했다. 세 곳의 용도와 높이, 벽의 꽃무늬, 보도, 화단과 빨래는 추정이다. 실내에 진열된 빵과 병을 참고해 야외 판매대와 가상의 판매원을 만들었다. 자리와 영업시간은 게임용 설정이다.
+
+The front view shows a recessed entrance, blue-green tiles, pale columns and railings, gold letters and a red plate. Only bands stand in for unreadable lines. The town panorama informed the roof colours and storey counts. The 2013 pictures show jar lids, loaves, white shirts and blue aprons.
+
+An overhead view published in 2013 and two 10 m Sentinel-2 scenes from May and August 2026 helped orient the settlement along the river. The three footprints have no recorded use. Their functions, heights, floral reliefs, paving, planting and laundry are estimates. Indoor displays inspired the outdoor counter. The vendor, stall location and opening hours are fictional.
 
 <a id="rajin-shore-homes"></a>
 

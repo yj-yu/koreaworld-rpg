@@ -1,3 +1,4 @@
+import { nextTurn } from '../lib/build-turn.js';
 import {PONDS,STEP,world,round,soil,deck,cover} from './pond-plan.js';
 // The stone banks, islands and bridges of the ponds in the palaces and in Jongmyo: for each palace one mesh of stone and wood, one of earth, one of water. Plan and sources: pond-plan.js.
 // The shapes of the rails, the courses of the walls and the pines are estimates.
@@ -43,8 +44,14 @@ function dressed(T){
     for(const o of [0,-1024]){pen.fillStyle=`rgb(${g},${g-3},${g-10})`;pen.fillRect(x+o+3,y+3,w-6,122);pen.fillStyle='#ffffff28';pen.fillRect(x+o+3,y+3,w-6,4);pen.fillStyle='#4b483f30';pen.fillRect(x+o+3,y+119,w-6,6);}
     x+=w;
   }
-  for(let i=0;i<26000;i++){const s=rnd()>.8?3:2;pen.fillStyle=['#8f8b8450','#b9b4aa50','#ffffff48','#cfc9bd50','#6f6a6240'][rnd()*5|0];pen.fillRect(rnd()*1024|0,rnd()*512|0,s,s);}
   const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  // The grain of the stone, 26,000 dots, follows over a few frames: at once it held one for 14 ms.
+  let left=26000;
+  const grain=()=>{
+    for(const end=left-2600;left>end;left--){const s=rnd()>.8?3:2;pen.fillStyle=['#8f8b8450','#b9b4aa50','#ffffff48','#cfc9bd50','#6f6a6240'][rnd()*5|0];pen.fillRect(rnd()*1024|0,rnd()*512|0,s,s);}
+    if(left)nextTurn(grain);else map.needsUpdate=true;
+  };
+  nextTurn(grain);
   return map;
 }
 

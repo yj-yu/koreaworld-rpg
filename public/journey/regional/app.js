@@ -7,6 +7,7 @@ const sections = [
   ['rural', '산지 장터', () => import('../rural/index.js')],
   ['islands', '섬과 항구', () => import('../islands/index.js')],
   ['trails', '여행 코스', () => import('../trails/index.js')],
+  ['postcard', '땅끝길', () => import('../postcard/index.js')],
   ['journal', '발자취', () => import('./history.js')],
 ];
 
@@ -22,7 +23,7 @@ function screenContext(session, intent, change) {
 
 export function createRegional(options, tabs = sections) {
   const { toast, t = text => globalThis.__i18n?.tr?.(text) ?? text, actor = current } = options;
-  let person = actor(), selected = 0, progress = progressFor(person);
+  let person = actor(), selected = 0, progress = progressFor(person), arrival;
   const session = journeySession({
     ...options, actor: () => person, t,
     progress: () => progress,
@@ -88,8 +89,10 @@ export function createRegional(options, tabs = sections) {
       try {
         const feature = await tabs[index][2]();
         if (!live()) return;
+        if (tabs[index][0] === 'postcard') arrival ??= feature.createArrival?.(options.G);
         root.replaceChildren();
         screen = screenContext(session, intent, (section, next) => live() && switchTo(section, next));
+        if (tabs[index][0] === 'postcard') screen.ctx.arrival = arrival;
         const cleanup = await feature.mount(root, screen.ctx);
         if (live()) release = cleanup;
         else cleanup?.();
@@ -114,8 +117,13 @@ export function createRegional(options, tabs = sections) {
     };
   }
   return {
-    open, tick: session.tick,
+    open,
+    tick() {
+      session.tick();
+      arrival?.sample();
+    },
     reset() {
+      arrival = null;
       session.reset();
       selected = 0;
       person = actor();

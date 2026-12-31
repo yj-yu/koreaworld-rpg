@@ -23,6 +23,27 @@ export function onShopWall(list, x, z) {
   }
   return false;
 }
+/** 수레 [x, z, yaw] 목록에서 (x, z)가 어느 수레의 것인지: 그 수레가 불을 끄는 차례(.25 ~ 1), 수레 밖이면 0 */
+export function stallShare(stalls) {
+  const near = new Map(), key = (i, j) => i * 100003 + j;
+  // 3 m 안의 수레는 같은 3 m 칸이나 그 옆 칸에 있다. 정점마다 모든 수레를 물으면 명동에서 한 번에 46 ms 걸린다
+  stalls.forEach(([x, z, yaw], i) => {
+    const s = [x, z, Math.cos(yaw), Math.sin(yaw), .25 + .75 * ((Math.imul(i + 7, 2654435761) >>> 8) % 1000) / 1000];
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
+      const k = key(Math.floor(x / 3) + a, Math.floor(z / 3) + b), list = near.get(k);
+      if (list) list.push(s); else near.set(k, [s]);
+    }
+  });
+  return (x, z, pad) => {
+    for (const s of near.get(key(Math.floor(x / 3), Math.floor(z / 3))) || []) {
+      const dx = x - s[0], dz = z - s[1];
+      if (dx * dx + dz * dz > 9) continue;
+      // fit-myeongdong-stalls.mjs rect: u = dx cos - dz sin (반 폭 1.1), v = dx sin + dz cos (반 깊이 .58)
+      if (Math.abs(dx * s[2] - dz * s[3]) < 1.1 + pad && Math.abs(dx * s[3] + dz * s[2]) < .58 + pad) return s[4];
+    }
+    return 0;
+  };
+}
 export default function make(__lib) {
 const { THREE, tex, createLevelPage, attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;
 const { wearProp = m => m, soften = g => g, importExt } = __lib; // a page kept open over an update hands over neither
@@ -447,15 +468,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const g = mesh.geometry, P = g?.attributes?.position;
     if (!P || g.attributes.aStall) return;
     const a = new Float32Array(P.count), e = mesh.matrixWorld.elements, pad = mesh.material?.transparent ? 1.6 : .55;
-    const S = stallAll.map(([x, z, yaw], i) => [x, z, Math.cos(yaw), Math.sin(yaw), .25 + .75 * ((Math.imul(i + 7, 2654435761) >>> 8) % 1000) / 1000]);
+    const at = stallShare(stallAll);
     for (let i = 0; i < P.count; i++) {
-      const lx = P.getX(i), ly = P.getY(i), lz = P.getZ(i), wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-      for (const s of S) {
-        const dx = wx - s[0], dz = wz - s[1];
-        if (dx * dx + dz * dz > 9) continue;
-        // fit-myeongdong-stalls.mjs rect: u = dx cos - dz sin (반 폭 1.1), v = dx sin + dz cos (반 깊이 .58)
-        if (Mabs(dx * s[2] - dz * s[3]) < 1.1 + pad && Mabs(dx * s[3] + dz * s[2]) < .58 + pad) { a[i] = s[4]; break; }
-      }
+      const lx = P.getX(i), ly = P.getY(i), lz = P.getZ(i);
+      a[i] = at(e[0] * lx + e[4] * ly + e[8] * lz + e[12], e[2] * lx + e[6] * ly + e[10] * lz + e[14], pad);
     }
     g.setAttribute('aStall', new THREE.BufferAttribute(a, 1));
     for (const m of [].concat(mesh.material)) {

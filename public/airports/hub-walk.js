@@ -146,6 +146,7 @@ export function hubs(field, api) {
   }
   function closeHall() {
     visit++;
+    api.ui.close?.();
     // A nearby hall stays loaded. Neither an interrupted drop nor an
     // unclaimed suitcase belongs on the belt during the next visit.
     api.view(on).S.bag = null;
@@ -219,9 +220,15 @@ export function hubs(field, api) {
     const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0'); aimKey = '';
     const near = api.view(on).scales.filter(q => q.letter === spot.letter && abs(q.y - y) < 1).reduce((a, q) => !a || hypot(q.from[0] - d, q.from[1] - k) < hypot(a.from[0] - d, a.from[1] - k) ? q : a, null), [a, b] = [near.from, near.to], yaw = atan2(b[0] - a[0], b[1] - a[1]);
     { const [x, z] = on.world(d, k), [u, v] = on.world(...a); st.camYaw = atan2(x - u, z - v); st.camPitch = .16; }
-    busy = { t: 0, step(dt) {
-      this.t += dt; const u = min(1, max(0, this.t - .7) / 1.9); S.bag = { d: a[0] + (b[0] - a[0]) * u, k: a[1] + (b[1] - a[1]) * u, y: y + .42 + max(0, .3 - this.t) * 1.2, yaw };
-      if (u >= 1) { S.bag = null; busy = null; say(toast, '수하물을 부쳤습니다. 도착지에서 찾으세요.', 'must'); api.ui.pass(J, on.plan, now()); }
+    // Only this drop owns the moving case. Leave the arrival carousel separate.
+    const bag = { d: a[0], k: a[1], y, yaw };
+    busy = { t: 0, step(dt, at) {
+      this.t += dt; const u = min(1, max(0, this.t - .7) / 1.9);
+      bag.d = a[0] + (b[0] - a[0]) * u;
+      bag.k = a[1] + (b[1] - a[1]) * u;
+      bag.y = y + .42 + max(0, .3 - this.t) * 1.2;
+      S.bag = bag;
+      if (u >= 1) { S.bag = null; busy = null; say(toast, '수하물을 부쳤습니다. 도착지에서 찾으세요.', 'must'); api.ui.pass(J, on.plan, at); }
     } };
   }
   /** The one thing that can be done here now: { text, run }, or null. */
@@ -314,6 +321,7 @@ export function hubs(field, api) {
       // must survive both the bridge handoff and the walk to the exit.
       if (back.arrived && st.airTrip && st.airTrip !== back.trip) arrivalOnly = newTrip();
       const J = trip();
+      if (back.arrived || back.missed) api.ui.close?.();
       if (back.arrived) {
         J.arrived = true; J.stage = 3; J.flight = null; aimKey = '';
         if (J.bag === 'sent') {
@@ -334,12 +342,23 @@ export function hubs(field, api) {
       }
       return;
     }
+    // The desk holds the passenger in place until the belt stops. Advance
+    // the clock and guidance without testing walkways or moving the player.
+    if (busy) {
+      const at = now();
+      stage(dt, toast, api.view(on), at);
+      busy?.step(dt, at);
+      near = offer(toast);
+      guide(dt);
+      p.x = oldX; p.z = oldZ; who.vy = 0;
+      return field.y + y;
+    }
     const J = trip(), v = api.view(on), [e0, g0] = local(on.t, oldX, oldZ), [e1, g1] = local(on.t, p.x, p.z);
     if (crew() && !J.flight && !J.arrived && J.stage < 3) { // aircrew carry a pass for the next flight they can take
       const r = nextDomestic(on, now(), api.real()); if (r) { checkIn({ ...r, bag: 'hand', seat: null }); J.stage = 3; say(toast, `${r.number}편 승무원 확인. ${r.gate}번 탑승구로 가세요`, 'must'); }
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
-    if (busy || api.ui.open) dx = dz = 0;
+    if (api.ui.open) dx = dz = 0;
     { const k = globalThis.__game?.npc?.room?.ease(p.x - oldX, p.z - oldZ) ?? 1; dx *= k; dz *= k; } // held by somebody, or people in the way: npc/room-help.js
     // Belts of the stairs and walkways carry people along.
     for (const e of on.plan.escalators) { const [s, t] = e.f.from(d, k); if (abs(s) < 1.9 && t > -.4 && t < e.run + .4 && abs(level({ ...e }, d, k) - y) < .5) { const up = e.name === 'arrivals' ? s < 0 ? 1 : -1 : s > 0 ? 1 : -1, a = e.f.to(0, 0), b = e.f.to(0, 1); if (e.name !== 'arrivals' || up < 0) { dx += (b[0] - a[0]) * up * dt * .6; dz += (b[1] - a[1]) * up * dt * .6; } } }
@@ -352,15 +371,15 @@ export function hubs(field, api) {
       if (st.airTrip === J && (J.arrived || J.leaving || J.stage >= 1)) st.airTrip = null;
       p.x = x; p.z = z; leave(); return;
     }
-    // Check expiry first, even on the last frame of the bag drop.
-    stage(dt, toast, v); busy?.step(dt); near = offer(toast); guide(dt);
+    stage(dt, toast, v); near = offer(toast); guide(dt);
     const [x, z] = on.world(d, k); p.x = x; p.z = z; who.hallEye = true; who.vy = 0;
     const b = doorOf(d, k); if (b && b.t > .2 && mayBoard(b.G)) api.board(on, b.G, who);
     return field.y + y;
   }
   /** Standing at a reader, an arch or a passport gate. */
-  function stage(dt, toast, v) {
-    const J = trip(), a = hallOf(d, k), b = !a && doorOf(d, k), open = v.S.open; let key = '';
+  function stage(dt, toast, v, beltTime = null) {
+    // A passenger handing in a bag is held at the desk, away from readers and gates.
+    const J = trip(), a = !busy && hallOf(d, k), b = !busy && !a && doorOf(d, k), open = v.S.open; let key = '';
     if (a && abs(y - UPPER) < .2) {
       const { c, s, t } = a, i = lanes(c).findIndex(q => abs(q - s) < .75), n = v.checks.findIndex(q => q.c === c && q.i === i);
       if (i >= 0) {
@@ -391,9 +410,11 @@ export function hubs(field, api) {
     if (b && b.t > -2.6 && b.t < -.9 && J.stage >= 3 && !J.arrived) {
       const r = run(J); if (!r) J.leaving || say(toast, '탑승권이 없습니다. 먼저 체크인하세요.', 'must'); else if (r.gate !== b.G.no) say(toast, `여기는 ${b.G.no}번 탑승구입니다. 탑승권의 탑승구는 ${r.gate}번입니다.`, 'must'); else if (!r.open && r.left > SHUT) say(toast, `아직 탑승 전입니다. ${clock(r.next)} 뒤에 탑승을 시작합니다.`, 'must');
     }
-    // Retire the printed pass one second after closure, including during a
-    // belt handoff. Its deadline needs no new timetable row each frame.
-    if (J.flight && !J.arrived && J.stage >= 0 && J.flight.at - now() <= SHUT - 1) {
+    // The one-second grace for a printed pass cannot authorize a bag shipment.
+    const cutoff = beltTime === null ? SHUT - 1 : SHUT;
+    if (J.flight && !J.arrived && J.stage >= 0 && J.flight.at - (beltTime ?? now()) <= cutoff) {
+      // The pass and any pending seat change both belong to this ticket.
+      api.ui.close?.();
       if (J.stage >= 1) {
         // Domestic departures from a mixed terminal skip passport control
         // even when the departure expires in the security lane.
@@ -443,6 +464,7 @@ export function hubs(field, api) {
   }
   let crowdT = 0;
   return {
+    get handingIn() { return !!busy; },
     list, walk, leave, get on() { return on; }, get trip() { return arrivalOnly || st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; return people(e); },
     /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */

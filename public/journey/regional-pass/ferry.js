@@ -7,9 +7,15 @@
 const source = 'Yeosu City, data.go.kr';
 const yeosu = ['여수항', 'Yeosu Port', 34.738467, 127.732607];
 
+// Dry road arrivals from ../islands/piers.js (OSM via Overture, ODbL,
+// ESA WorldCover, CC BY 4.0). Keep the municipal checkpoints intact.
+// Only these landings fall outside their checkpoint's 120 m radius.
+const yeosuLanding = [34.738976, 127.737004];
+
 export const routes = [
   {
     id: 'ferry-nangdo', name: '낭도에서 꽃섬 하화도까지',
+    landings: { 3: [34.5982539, 127.6035138] },
     en: 'Nangdo to the flower island of Hahwado', source,
     stops: [
       ['낭도', 'Nangdo', 34.605533, 127.538539],
@@ -21,6 +27,7 @@ export const routes = [
   },
   {
     id: 'ferry-hamgumi', name: '여수에서 개도를 거쳐 함구미로',
+    landings: { 0: yeosuLanding },
     en: 'Yeosu to Hamgumi via Gaedo', source,
     stops: [
       yeosu,
@@ -45,6 +52,7 @@ export const routes = [
   },
   {
     id: 'ferry-geomundo', name: '여수에서 손죽도와 초도를 지나 거문도로',
+    landings: { 0: yeosuLanding, 5: [34.027869, 127.310682] },
     en: 'Yeosu to Geomundo via Sonjukdo and Chodo', source,
     stops: [
       yeosu,

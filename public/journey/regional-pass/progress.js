@@ -1,11 +1,17 @@
 import { releasePin, setPin } from '../map-pins.js';
 
 export const reach = 120;
+// Ferry spawn radius, in metres.
+export function atLanding(p,x,z) {
+  return !!p && (x-p[0])**2 + (z-p[1])**2 <= 20*20;
+}
+
 export function createPass({ saved, save, map, toXZ, toast, english }, onComplete) {
   // Keep the last 500 stamps per catalogue.
   const read = ids => Array.isArray(ids)
     ? ids.filter(id => typeof id === 'string').slice(-500) : [];
-  const done = new Set([...read(saved.passStamps),...read(saved.passOutings)]);
+  const done = new Set(saved.passStamps || saved.passOutings
+    ? [...read(saved.passStamps),...read(saved.passOutings)] : undefined);
   function stamp(category,id) {
     if (done.has(id)) return;
     const key = category==='outings' ? 'passOutings' : 'passStamps';
@@ -34,7 +40,6 @@ export function createPass({ saved, save, map, toXZ, toast, english }, onComplet
       if (!savedPin && m.dest) return;
     }
     savedPin = setPin(m,savedPin,marker,force);
-    // setPin can update in place.
     if (savedPin) marker = savedPin.marker;
   }
   function point(force = false) {
@@ -46,7 +51,8 @@ export function createPass({ saved, save, map, toXZ, toast, english }, onComplet
   function target(category, route, index) {
     const stop = route.stops[index];
     const [x,z] = toXZ(stop[2],stop[3]);
-    active = { category, route, index, stop, x, z };
+    const p = category === 'ferry' && route.landings?.[index];
+    active = { category, route, index, stop, x, z, landing: p ? toXZ(p[0],p[1]) : undefined };
     saved.passTrip = { category, id:route.id, index };
   }
   let disposed = false;
@@ -71,7 +77,7 @@ export function createPass({ saved, save, map, toXZ, toast, english }, onComplet
   function step(x,z) {
     if (!active) return false;
     const dx = x-active.x, dz = z-active.z;
-    if (!(dx*dx + dz*dz <= reach*reach)) {
+    if (!(dx*dx + dz*dz <= reach*reach || atLanding(active.landing,x,z))) {
       syncPin(map());
       return false;
     }
