@@ -187,15 +187,21 @@ for (const [wd, h] of [[3, 14], [3, 20], [5, 20], [3, 23]]) {
   // On the Odongdo causeway, a walker can spend the first minute
   // going out along an 80 m path. Include the return at midday.
   const seconds = h === 14 && process.argv[4] === '--causeway' ? 120 : 60;
-  let onBeachTile = 0;
+  let onBeachTile = 0, shore = 0, leisure = 0, idleHome = 0;
   let s = 0, s80 = 0, sp = 0, n = 0; for (let k = 0; k < seconds; k++) { await frames(30); if (k < 6) ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length;
-    for (const a of L) if (a.ch?.beach && a.ch.tx === TX && a.ch.tz === TZ) onBeachTile++;
+    for (const a of L) {
+      if (a.ch?.beach && a.ch.tx === TX && a.ch.tz === TZ) onBeachTile++;
+      if (!a.ch?.seaSide || a.pts !== a.ch.p || a.npc?.walkTo) continue;
+      shore++;
+      if (a.activity === 'park_leisure') leisure++;
+      if (a.activity === 'home_rest') idleHome++;
+    }
     n++; }
   await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });
   const r = npc.countInView().regional;
   let tx = 0; for (let k = 0; k < 10; k++) { await frames(15); tx += T.agents.filter(q => q.active && !q.off && q.kind === 'taxi' && Math.hypot(q.motion[4] - st.pos.x, q.motion[6] - st.pos.z) < 300).length; }
   const f0 = +RC.at(st.pos.x, st.pos.z, h, 11, undefined).f.toFixed(4);
-  res[wd + ' ' + h] = { onBeachTile: +(onBeachTile / n).toFixed(2), people: Math.round(s / n), in80: Math.round(s80 / n), mean80: +(s80 / n).toFixed(2), prom: Math.round(sp / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
+  res[wd + ' ' + h] = { shore, leisure, idleHome, onBeachTile: +(onBeachTile / n).toFixed(2), people: Math.round(s / n), in80: Math.round(s80 / n), mean80: +(s80 / n).toFixed(2), prom: Math.round(sp / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
 }
 console.log('RES ' + JSON.stringify(res));
 process.exit(0);

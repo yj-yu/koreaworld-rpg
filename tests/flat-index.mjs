@@ -32,7 +32,19 @@ for (const e of edges) {
 const gc = (await import('node:vm')).runInNewContext('gc');
 gc(); gc();
 const before = process.memoryUsage().arrayBuffers;
-const grid = segmentCells(edges, size);
+// Keep the lookup alive while checking that construction memory is returned.
+const transfer = ArrayBuffer.prototype.transfer;
+let grid, released = 0;
+try {
+  if (transfer) ArrayBuffer.prototype.transfer = function (n) {
+    if (n === 0) released += this.byteLength;
+    return transfer.call(this, n);
+  };
+  grid = segmentCells(edges, size);
+  if (transfer) assert.ok(released >= grid.edge.length * 14, 'release the temporary edge IDs, offsets and sort keys');
+} finally {
+  if (transfer) ArrayBuffer.prototype.transfer = transfer;
+}
 gc(); gc();
 const retained = process.memoryUsage().arrayBuffers - before;
 // Each entry needs its edge and point, each square its row and start.
@@ -51,6 +63,16 @@ for (let i = 0; i < 5000; i++) {
 assert.ok(squares.size > 9000 && empty > 1000);
 const none = segmentCells([], size);
 assert.equal(none.find(0, 0), none.end);
+if (transfer) {
+  // Older browsers collect the scratch arrays themselves.
+  let fallback;
+  try {
+    ArrayBuffer.prototype.transfer = undefined;
+    fallback = segmentCells(edges, size);
+  } finally { ArrayBuffer.prototype.transfer = transfer; }
+  assert.deepEqual(fallback.edge, grid.edge);
+  assert.deepEqual(fallback.point, grid.point);
+}
 
 // Road names: a tile answers for the 64 m squares its segments touch and no others.
 const CELL = 64;

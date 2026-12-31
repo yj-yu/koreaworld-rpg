@@ -356,9 +356,34 @@ if (weatherRun) {
     }
   }
   assert.ok(core>0 && extra>0 && same>=10 && retarget>0,'same walkers, new destinations');
+  // The emergency crew owns the same body while the street changes shifts.
+  // It may be out of view, but a rebuilt roster must not drop its treatment.
+  const a = npc.active.find(p => p.npc?.uuid && !p.ab && !p.kdT && !p.st && !p.sit);
+  assert.ok(a, 'a named pedestrian is present');
+  npc.scenes.install(({ o }) => { assert.ok(o.faint(a, '')); return {}; });
+  const C = globalThis.__koopCasualties, patient = a.fell, id = patient.id;
+  assert.ok(C.claim(id,'ambulance') && C.treat(id,'ambulance'));
+  const bed = { x:a.x+.4, y:a.y+.85, z:a.z, yaw:a.yaw };
+  assert.ok(C.place(id,'ambulance',bed));
   const before=npc.refreshCount;
   globalThis.__game.hour=19; tick();
   assert.ok(npc.refreshCount>before,'a new schedule still rebuilds');
+  assert.ok(C.of(a.npc.uuid)===patient && patient.state==='treating','the same patient is still on the stretcher');
+  assert.ok(npc.active.includes(a) && cast().filter(p=>p.npc.uuid===a.npc.uuid).length===1);
+  assert.ok(npc.active.length<=5 && npc.crowd.length<=7);
+  // The streamer unloads and rebuilds the roads after a lost GPU context.
+  const tiles = npc.walkNets.map(n=>[n.tx+','+n.tz,n.pk]);
+  assert.ok(tiles.length);
+  for (const [key] of tiles) coll.setRoad(key,null);
+  weather.mode='clear'; tick();
+  assert.equal(npc.walkNets.length,0);
+  assert.ok(npc.active.includes(a) && C.of(a.npc.uuid)===patient && patient.bed===bed);
+  for (const [key,pk] of tiles) coll.setRoad(key,pk,ways.get(key));
+  for (let i=0;i<900 && npc.walkNets.length<tiles.length;i++) tick();
+  assert.equal(npc.walkNets.length,tiles.length);
+  assert.ok(npc.active.includes(a) && C.of(a.npc.uuid)===patient && patient.bed===bed);
+  assert.ok(C.finish(id,'ambulance',{away:true}));
+  assert.ok(!a.fell && a.ab && !C.of(a.npc.uuid),'the crew can take the patient away once');
   console.log('Gwanghwamun', {same,core,extra,retarget,maxFiveFrames:worst.toFixed(3)});
   npc.dispose();
   process.exit(0);
@@ -1778,7 +1803,10 @@ if (!process.argv[2]) {
       for (const a of [...npc.active,...npc.crowd]) {
         if (a.ln !== share) { a.ln = share; a._tv = -1; } if (i < 300 || i % 30) continue;
         const c = a.ch; if (!c?.p || c.c > 3 || c.trail || a.pts !== c.p || a.st || a.xg || a._crossWalk || a.vi < 1 || a.vi >= c.u.length - 1) continue;
-        const j = a.vi * 2, x0 = c.p[j-2], z0 = c.p[j-1], dx = c.p[j]-x0, dz = c.p[j+1]-z0, off = ((a.z-z0)*dx-(a.x-x0)*dz)/Math.hypot(dx,dz)*(a.d||1);
+        // Measure from the segment the person is walking, in their own
+        // direction. On the return journey the previous point is vi+1.
+        const j = a.vi * 2, last = j - 2 * (a.d || 1), x0 = c.p[last], z0 = c.p[last+1];
+        const dx = c.p[j]-x0, dz = c.p[j+1]-z0, off = ((a.z-z0)*dx-(a.x-x0)*dz)/Math.hypot(dx,dz);
         if (Math.abs(off) < 7) out.push(off);
       }
     }

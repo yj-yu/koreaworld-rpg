@@ -144,6 +144,8 @@ Use `npm run test:pc-districts -- --visit --sanitize` to check Hamhung, adjacent
 
 ### 같은 원본을 쓰는 방법
 
+브랜치를 바꾸면 경찰버스 출동 조건처럼 교통표에 새로 들어온 설정이 로컬 파일에 빠져 있을 수 있다. `pc:sync`는 첫 비교 전에 웹과 같은 생성기로 `data/shaders`와 `public/data`의 셰이더와 교통표를 맞춘다. 언리얼이나 Godot만 준비할 때도 이 순서를 지킨다. `--check`는 다른 표의 경로를 알려 주고 마지막으로 일치한 표도 그대로 둔다. 양쪽을 직접 고친 경우 `npm run shaders`의 안내를 따라 `data/shaders`에서 충돌을 정리한다.
+
 한 번 설치한 뒤 저장소 루트에서 `npm run pc:sync`를 실행한다. 첫 실행은 웹의 로컬 게임 파일과 언리얼용 전국 입력을 만든다. 다음부터는 원본과 산출물의 내용이 바뀐 대상만 다시 만든다. 예를 들어 PC용 상세 모델만 교체하면 웹 빌드는 건너뛴다. 공통 데이터가 달라지면 두 대상을 모두 검사한다. 단위는 대상 전체다. 개별 삼각형이나 셰이더 단위의 증분 빌드는 엔진이 담당한다.
 
 공통 규칙은 원본 모듈에서 수정한다. 개발 세션은 원본을 직접 읽거나 로컬 웹 빌드 한 곳에서 실행한다. 오프라인 실행에 필요한 모듈 사본은 원본과 바이트 단위로 맞는지 확인한다. 모델은 원본을 변환하므로 같은 논리 ID와 좌표, 기준 치수, 출처를 검사한다. 앱 UI, 원근감과 조명은 각 클라이언트의 몫이다.
@@ -151,6 +153,8 @@ Use `npm run test:pc-districts -- --visit --sanitize` to check Hamhung, adjacent
 `--check`는 파일을 쓰지 않고 갱신이 필요하면 종료 코드 1을 반환한다. 확인 기록은 `out/pc-sync`에 저장한다. 환경별 웹 설정이 있으면 그 값을 기록하지 않고 웹 빌드를 다시 만든다. 동시에 다른 빌드를 돌리거나 원본을 바꾸면 완료 후 다시 검사한다. 이 명령은 패키지 배포, 게임 저장이나 로그인, 클라우드 동기화, 언리얼 에디터 설치와 실행을 수행하지 않는다.
 
 ### Keeping builds together
+
+After a branch switch, local tables can lack new settings such as the police bus dispatch threshold. `pc:sync` runs the web game's shader and traffic table generator before comparing inputs, even for a standalone Unreal or Godot export. `--check` reports differing table paths and leaves the last common version untouched. If both sides were edited, follow `npm run shaders` and resolve conflicts in `data/shaders`.
 
 After installation run `npm run pc:sync` at the repository root. The first run stages the local web game and the national Unreal inputs. Later runs compare inputs and generated files by content. Only stale targets rebuild. Replacing a PC-only high-detail model leaves the web target current. Shared changes invalidate both. Each target builds as a unit. The engine handles incremental compilation and cooking.
 
@@ -174,7 +178,11 @@ npm run pc:sync -- --force --target web
 
 연속 근무와 순간이동으로 마친 일의 횟수, 매직아일랜드, 에버랜드, 서울랜드, 경주월드의 당일권은 플레이어 기록으로 옮긴다. 공원을 떠나거나 인물을 바꿔도 이용권은 유지한다. 한국 날짜를 원문 그대로 저장하고 만료는 게임에서 판정한다. 이전 버전의 PC 도구는 당일권이 든 새 파일을 거부하므로 양쪽 도구를 먼저 갱신한다.
 
-새 저장 항목은 먼저 웹의 소유자와 쓰는 시점을 확인한다. 몸에 속하면 `public/god/body.js`의 범위와 기존 저장 이력을 함께 검사한다. 플레이어에게 속하면 `tools/pc/world/player-records.mjs`에서 쓰는 필드와 허용 형식을 지정한다. 새 저장 칸, 기존 파일, 서로 다른 두 로컬 주소와 시민 전환을 재생한다. 개인 기기의 저장소 전체를 복사하지 않는다.
+장소별 방문과 보상, 명소의 표와 도장, 성수동 구두 수선, 해방촌 계단, 볼링 최고점과 응급실 미납금도 플레이어 기록이다. 표와 사용 이력은 한 묶음으로 검증한다. 읽지 못하는 필드가 있으면 저장을 중단하고 이전 판을 보존한다. 알림 설정과 시작 및 서비스 워커 복구 상태는 각 기기에 남긴다. 이 규칙은 직접 지정한 로컬 저장 칸에 적용한다. 설치 앱의 프로필이나 공개 사이트의 저장소를 자동으로 가져오지 않는다.
+
+여의도 승선권은 탑승하면 사라진다. 섬 배송과 농촌 거래 장부, 지역 일정과 진행 순서, 여행 기념 기록, 길 완주와 일정은 게임이 저장한 시민별 구분을 그대로 유지한다. 판매를 정산하거나 배송을 마친 뒤 다시 열어도 같은 보상을 받지 않는다. 지역 여행 기록이 포함된 파일은 비공개로 보관한다. 기기 전용 교통 방문 기록과 둘레길 계획 설정, 이번 창의 열차 환승과 당일 길 안내는 옮기지 않는다.
+
+새 저장 항목은 먼저 웹의 소유자와 쓰는 시점을 확인한다. 몸에 속하면 `public/god/body.js`의 범위와 기존 저장 이력을 함께 검사한다. 플레이어에게 속하면 `tools/pc/world/player-records.mjs`에서 쓰는 필드와 허용 형식을 지정한다. 여행은 `tools/pc/world/travel-records.mjs`에서 원래 게임의 읽기 함수를 쓴다. 시민마다 이름이 다른 키는 등록된 네 종류만 확인하고 검사 보고서에 시민 식별자를 남기지 않는다. 새 저장 칸, 기존 파일, 서로 다른 두 로컬 주소와 시민 전환을 재생한다. 개인 기기의 저장소 전체를 복사하지 않는다.
 
 `pc:sync`는 로컬 빌드를 갱신한다. 인물을 남기려면 `--slot`으로 저장 칸을 지정한다. 실행 중에는 로컬 게임 한 곳에서만 시간과 결제, 이동을 처리한다. 같은 컴퓨터에서는 두 실행 명령에 같은 이름을 쓴다. 아래에서 한 창을 닫고 저장이 끝난 후 다음 창을 연다. 언리얼은 엔진과 빌드한 프로젝트, 저장소가 필요하다.
 
@@ -201,7 +209,11 @@ Receipts, monthly totals, K-Pass rides and unclaimed tickets follow the paying c
 
 Job streaks, counts of jobs finished by teleporting and passes for Magic Island, Everland, Seoul Land and Gyeongju World stay with the player across visits and actor changes. Keep the Korean date as plain text. The game checks expiry. Update both PC tools before transferring a file with passes because older readers reject unfamiliar fields.
 
-Before adding a record, check who owns it and when the web game writes it. Test body fields in `public/god/body.js` against prior histories. Define allowed player fields and types in `tools/pc/world/player-records.mjs`. Replay a new slot, an older file, two independent local origins and an actor switch. Never import the device's entire storage.
+Visits and rewards, landmark tickets and stamps, shoe repairs in Seongsu, the Haebangchon stairs, bowling scores and outstanding emergency room fees also follow the player. Validate a ticket and its use together. An unreadable record stops the save and preserves the previous revision. Notification preferences, startup recovery and service worker state stay on each device. This applies to explicitly selected local slots. Neither the installed app's profile nor storage on the public site is imported automatically.
+
+The Yeouido ticket is consumed on boarding. Keep the game's citizen IDs on island deliveries, rural ledgers, planned and active routes, regional mementos, trail certificates and schedules. A return trip must never pay a sale or complete a delivery twice. Keep these files private. Device-only transit visits and trail planning preferences stay on the device. Rail transfers and day trip directions end with the window.
+
+Before adding a record, check who owns it and when the web game writes it. Test body fields in `public/god/body.js` against prior histories. Define allowed player fields and types in `tools/pc/world/player-records.mjs`. For travel use the game's readers in `tools/pc/world/travel-records.mjs`. Only four journal names may carry citizen suffixes. Keep the identifiers out of inspection reports. Replay a new slot, an older file, two independent local origins and an actor switch. Never import the device's entire storage.
 
 `pc:sync` refreshes the local builds. To retain a citizen, specify `--slot`. Use the same name for local web play and the Unreal link on one computer. Close one session normally and wait for the launcher to exit before opening the other. The local game owns time, movement and transactions. The UE link requires a built project, the engine and a checkout.
 
@@ -332,6 +344,8 @@ Derive PC models from the original game when the road or pavement layout changes
 
 시민 슬롯은 일과와 통행 수요를 처리하는 상한이다. 일반 교통량은 승용차와 오토바이의 후보 수에만 적용한다. 버스 운행, 긴급 출동, 배달 업무, 퀘스트, 임금과 소지금 규칙은 같다. 보행자의 최근 이동으로 차선을 가로지를 시점을 추정한다. 운전자는 같은 높이와 도로 구간에서만 추가 감속한다. 실제 이동, 제동, 신호는 공통 코드가 담당한다. 따라서 근처의 차와 사람이 완전히 같은 궤적을 따르지는 않는다. 저장 칸을 바꾸거나 새 인물 명부를 만들 필요가 없다.
 
+언리얼로 내보낼 때 경찰 기동대 버스는 `agentSpec`의 `policecoach`와 웹의 `FORMS`를 연결한다. 기본형과 바퀴를 분리한 상세형 모두 웹의 `models/bus-forms/police.fmb`에 있는 근거리 차체를 쓴다. 파일이 없으면 같은 교통 팩의 고속버스 차체를 쓴다. 기존 파일이 깨졌다면 변환을 중단한다. 노선에 따라 달라지는 시내버스와 출동 판단은 게임이 계속 맡는다. `npm run test:pc-vehicles`로 측면 도색과 바퀴 축을 확인한다.
+
 PC가 켜 둔 예측 기능은 게임에서 쓰는 `sampleEdgeAt`과 `ownOff`를 받는다. 굽은 길에서는 현재 차선의 폭과 방향을 따라 차의 앞뒤가 지나갈 시간을 계산한다. 경사로는 해당 위치의 교량 높이를 쓴다. 다른 길까지 미리 고르지 않는다. 보행자는 가까운 차와 경로가 겹칠 때만 잠깐 고개를 돌린다. 대화, 인사와 횡단보도 동작을 우선하며 시민이나 저장 파일의 상태를 변경하지 않는다. `npm run test:pc-detail`로 양방향 접근, 인접 차로, 고가와 지하, 인물 교체를 확인한다.
 
 | 설정 / Profile | 주요 시민 / Residents | 보행자 기본 한도 / Walkers | 일반 차량 / Traffic | 경로 탐색 시간 / Search slice | 예측 / Look ahead | 가로등, 차량 / Lights |
@@ -348,6 +362,8 @@ Run `npm run pc:dev -- --slot busan --profile ultra`. Add `--direct` for movemen
 `auto` starts at `ultra` with at least 48 GiB and 16 available CPU threads, `full` with 24 GiB and eight threads and `mini` otherwise. These starting points imply no frame-rate guarantee. Adjust UE resolution, shadows and reflections separately. To override the local light radii in metres, change `r.KOOP.StreetLightDistance` and `r.KOOP.VehicleLightDistance`.
 
 Extra slots accommodate actual commuter and foot traffic demand. Only ordinary car and motorbike pools grow. Bus service, emergency vehicles, delivery jobs, quests, wages and wallets retain their shared rules. A driver can slow earlier for a pedestrian likely to cross the lane on this road and deck. The common code remains responsible for motion, braking and signals. Local trajectories can diverge without forking the roster or changing the save format.
+
+The Unreal export matches `policecoach` in `agentSpec` to the game's `FORMS`. Both the base mesh and the articulated version use the near body from `models/bus-forms/police.fmb`. A missing file leaves the original traffic coach in place. A corrupt file stops the export. The game still chooses city bus routes and dispatches responders. Run `npm run test:pc-vehicles` to check the side stripe and wheel pivots.
 
 PC prediction receives the game's own `sampleEdgeAt` and `ownOff`. It estimates when both ends of the car will pass along a curved lane. On a ramp it uses the deck height at the encounter. It never chooses a future road. A walker can glance at a nearby approaching vehicle when their paths intersect. Conversations, greetings and crossing gestures take priority. The glance is local to the displayed pose. Run `npm run test:pc-detail` for crossings from either side, adjacent lanes, stacked roads and actor reuse.
 

@@ -127,13 +127,12 @@ export function segmentCells(edges, size) {
   };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, n = 0;
   each((x, z, v) => { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); n += v - z + 1; });
-  const columns = n ? x1 - x0 + 1 : 0, first = new Uint32Array(columns + 1);
-  each((x, z, v) => { first[x - x0] += v - z + 1; });
-  for (let c = 0, sum = 0; c <= columns; c++) { sum += first[c]; first[c] = sum; }
+  const columns = n ? x1 - x0 + 1 : 0, at = new Uint32Array(columns + 1);
+  each((x, z, v) => { at[x - x0] += v - z + 1; });
+  for (let c = 0, sum = 0; c <= columns; c++) { sum += at[c]; at[c] = sum; }
   const ids = new Uint32Array(n), points = new Uint16Array(n), order = new Float64Array(n);
   // Entries of a square keep the order of the edges, as ties between two roads depend on it.
   let k = 0;
-  const at = first.slice();
   each((x, z, v, id, i) => { for (; z <= v; z++) { ids[k] = id; points[k] = i; order[--at[x - x0]] = (z - z0) * n + k++; } });
   const edge = new Uint32Array(n), point = new Uint16Array(n);
   let cells = 0;
@@ -150,6 +149,8 @@ export function segmentCells(edges, size) {
     edge[q] = ids[o]; point[q] = points[o];
   }
   from[cells] = n;
+  // These arrays belong to the sort. Keeping them after driving costs 11 MiB in Seoul.
+  for (const tmp of [ids, points, order, at]) tmp.buffer.transfer?.(0);
   return roadSquares(x0, columns, start, row, from, edge, point);
 }
 
@@ -858,7 +859,7 @@ export function createAutopilot(X) {
     AP.pl = AP.lane;
     let len = -AP.s; for (let i = 0; i < AP.path.length; i++) len += AP.path[i].L - OFF(i);
     if (AP.dest) len -= AP.path[AP.path.length - 1].L - AP.goalS;
-    Object.assign(AP, { lc: null, pn: null, rv: null, sbT: 0, sb: Infinity, sw: Infinity, on: true, nud: null, goL: null, done: 0, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, rorK: -1, lvT: 0, lsR: null, lsPass: false, lsT: 0, ov: null, kt: null, ktN: 0, t0: 0 });
+    Object.assign(AP, { lc: null, pn: null, rv: null, mwT: 0, yieldUntil: 0, sbT: 0, sb: Infinity, sw: Infinity, on: true, nud: null, goL: null, done: 0, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, rorK: -1, lvT: 0, lsR: null, lsPass: false, lsT: 0, ov: null, kt: null, ktN: 0, t0: 0 });
     c.ai = { st: 0, a: 0, b: 0 }; c.onTakeover = () => { AP.on = false; X.toast('apOff'); };
     X.toast(AP.dest ? 'apGo' : 'apOn', { d: (max(0, len) / 1000).toFixed(1) });
     return true;
@@ -1143,12 +1144,19 @@ export function createAutopilot(X) {
     const merge = nL > 1 && AP.lane === nL - 1 && exit && rem < H && e.v >= 0 && e.v === exit.u &&
       !OFF(AP.k + 1) && e.dx1 * exit.dx0 + e.dz1 * exit.dz0 > .985 &&
       X.laneCount(exit) === nL - 1 && entryLane(AP.k + 1) === nL - 2;
-    let lead = null;
+    let lead = null, crossing = false;
+    const yielding = AP.t0 < AP.yieldUntil;
     X.obs(c.pos.x, c.pos.z, ns * STEP + 10, o => {
       if (o.kind > 1) return;
       const car = o.kind === 0, om = car ? o.ref.motion : null, ov = car ? om[1] : 0, vx = car ? om[7] * ov : 0, vz = car ? om[8] * ov : 0;
       const ow = car ? o.ref.wid * 0.5 : o.r, olen = car ? o.ref.len * 0.5 : o.r;
       if (abs(o.y - c.pos.y) > 3.5) return;
+      // The next crossing car can still be outside the selected route.
+      // Reuse this obstacle pass, looking up to three car lengths ahead.
+      if (yielding && !crossing && car && om[7] * fx + om[8] * fz < .7) {
+        const dx = o.x - c.pos.x, dz = o.z - c.pos.z, ahead = dx * fx + dz * fz;
+        if (ahead > 0 && ahead < 3 * len && abs(dx * fz - dz * fx) < wid() * .5 + olen + NOSE) crossing = true;
+      }
       // 분기에서 앞차와 다른 길로 가는 자전거도 회전 중인 차의 앞 모서리에 닿을 수 있다.
       // 차간 시간 안에 따라잡으면 현재 조향으로 그릴 원호와 차체를 진행 방향의 법선에 투영한다.
       if (inJ && car && o.ref.kind === 'bicycle') {
@@ -1343,8 +1351,11 @@ export function createAutopilot(X) {
         }
       }
       // 서로 기다림: 앞차가 나 때문에(내 차를 보고) 서 있고 나도 그 차 때문에 4초 넘게 서 있으면 내가 뒤로 조금 물러나 길을 내준다.
-      if (o.kind === 0 && o.ref._who === 3 && om[1] < 0.3 && spd < 0.3 && !AP.rv) { if ((AP.mwT = (AP.mwT || 0) + dt) > 4) { AP.mwT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 }; } } else AP.mwT = 0;
-    } else { AP.lvT = AP.lsT = 0; AP.lsR = null; }
+      if (o.kind === 0 && o.ref._who === 3 && om[1] < .3 && spd < .3 && !AP.rv && AP.t0 >= AP.yieldUntil) {
+        if (!AP.lsT) AP.mwT = 0;
+        if ((AP.mwT += dt) > 4) { AP.mwT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0, mutual: true }; }
+      } else AP.mwT = 0;
+    } else { AP.lvT = AP.lsT = AP.mwT = 0; AP.lsR = null; }
     // --- 고정 장애물(고가 기둥, 길 위 구조물, 방호벽): 게임 충돌 원(차 폭 x 0.88)으로 기준 경로를 0.2초마다 훑는다.
     // 막혔으면 1) 그 자리가 비는 옆 차로로(MOBIL 필수 변경, 뒤차 안전 확인) 2) 차도 위에서 비켜 지날 횡 오프셋 3) 그래도 없으면 앞에 선다.
     const cr = max(1.1, min(2.6, (sp.width || 1.85) * 0.88)) + 0.15, cy = c.pos.y + 0.6;
@@ -1472,9 +1483,16 @@ export function createAutopilot(X) {
         if (m && m[1] < .1) { const dx = o.x - c.pos.x, dz = o.z - c.pos.z; if (dx * fx + dz * fz < 0 && bodiesTouch(dx + fx * room, dz + fz * room, -fx, -fz, hl, wid() * .5, m[7], m[8], o.ref.len * .5, o.ref.wid * .5)) clr = false; return; }
         const px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
       // 골목 간선(e.al)은 차도 판정(X.road)에 없다. 골목에서는 지나온 길이 남은 만큼 물러난다(골목 입구에서 나를 기다리는 차와 서로 기다리던 것).
-      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || X.road(c.pos.x, c.pos.z) && !(X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5)) || e.al && AP.s > hl + 1)) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
+      const backed = hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z);
+      // Only a real retreat for another driver opens a gap. Allow one
+      // slow vehicle to cross (about 4.9 m at 1.4 m/s, estimates).
+      if (AP.rv.mutual && backed > .75) AP.yieldUntil = AP.t0 + 3.5;
+      if (backed > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || X.road(c.pos.x, c.pos.z) && !(X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5)) || e.al && AP.s > hl + 1)) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
       else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
     }
+    // Keep the gap only while occupied. The normal signal, pedestrian
+    // and following checks still decide when the car can move again.
+    if (crossing && spd < .3) { acc = 0; brk = 1; AP.aD = 0; }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.
     if (acc > 0.03 && vv < 0.3 && !AP.rv) AP.jT = (AP.jT || 0) + dt; else AP.jT = 0;
     if (AP.jT > 2) {

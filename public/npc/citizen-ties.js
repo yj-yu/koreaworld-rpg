@@ -146,6 +146,15 @@ function namedTie(a,b) {
   return a.rel?.find(r => r[0] === b.uuid)?.[1];
 }
 
+// Only the original routine table supplies these links. A visiting player,
+// a regional likeness or a generated neighbour is not the person in the table.
+const roster = n => n && !n.sim && !n.local && !n.base && typeof n.uuid === 'string' && /^[0-9a-f]{32}$/.test(n.uuid);
+export function routineTie(a,b) {
+  if (!roster(a) || !roster(b) || a.uuid === b.uuid) return;
+  const rel = namedTie(a,b) || namedTie(b,a);
+  return rel === 'f' ? 'friend' : rel === 'c' ? 'cow' : rel === 'n' ? 'nb' : undefined;
+}
+
 export function introductionTie(a,b) {
   if (a.sim?.pop === 'census' || b.sim?.pop === 'census')
     return censusTie(a.sim,b.sim) || 'nb';
@@ -218,7 +227,7 @@ const tile = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
 // Keep the population namespace and regional roster tag, including signed
 // grid indices. A slot, a display name and a player profile are not IDs.
 const citizen = id => typeof id === 'string' && id.length <= 64 &&
-  /^(?:census:[1-9]\d*|nsim:\d+:\d+|sim:(?:(?:seoul|r-?\d+,-?\d+):)?\d+(?::\d+)?|\d+:\d+)$/.test(id);
+  /^(?:cast:[0-9a-f]{32}|census:[1-9]\d*|nsim:\d+:\d+|sim:(?:(?:seoul|r-?\d+,-?\d+):)?\d+(?::\d+)?|\d+:\d+)$/.test(id);
 const pair = (a,b) => a < b ? a + '|' + b : b + '|' + a;
 
 export function sharedHistory(saved, now, utcOffset = 9) {

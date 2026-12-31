@@ -3,9 +3,12 @@
 // Keep the original key names to avoid a second implementation of a rule.
 import { readFileSync } from 'node:fs';
 import { PHONE,parseGameRecord } from '../life-state.mjs';
+import { tripRecords,journalPrefix,validJournal } from './travel-records.mjs';
 import { DEFAULT_POLICY as rates } from '../../../public/economy/econ-core.js';
 import { DEFAULT_POLICY as metro } from '../../../public/gov/gov-model.js';
 import { NDEFAULT as nation } from '../../../public/gov/gov-nation.js';
+import { COLORS,WISHES,KEEP } from '../../../public/sites/namsan-summit-rules.js';
+import { WHO } from '../../../public/sites/shinsegae-square-cathedral.js';
 
 export const GOVERNMENT='seoulworld-rpg.gov.v1',ECONOMY='seoulworld-rpg.econ.v1';
 export const POWERS='seoulworld-rpg.god.v1';
@@ -13,6 +16,8 @@ export const CHECKUP='seoulworld-rpg.checkup.v1', WORKDAY='seoulworld-rpg.workda
 export const RX='seoulworld-rpg.rx.v1', SCALING='seoulworld-rpg.scaling.v1', CHUNA='seoulworld-rpg.chuna.v1', VACCINES='seoulworld-rpg.vaccines.v1', MAIL='seoulworld-rpg.mail.v1', LIBRARY='seoulworld-rpg.library.v1';
 export const TRAINING='seoulworld-rpg.safety-edu.v1', PARTTIME='seoulworld-rpg.parttime.v1';
 export const VEHICLE='seoulworld-rpg.carjack.v1', NEEDS='seoulworld-rpg.needs.v1', MIND='seoulworld-rpg.mind.v1';
+export const VISITS='seoulworld-rpg.places.v1', SITES='koop.sites', SHOES='seoulworld-rpg.seongsu-shoes.v1';
+export const STEPS='seoulworld-rpg.haebangchon.v1', BOWLING='seoulworld-rpg.ci.bowl', ER_DEBT='seoulworld-rpg.er-debt.v1';
 // src/walking.js uses the first six slots from the boot manifest. Read
 // exactly these slots. A new config entry must not widen the handoff.
 const boot=JSON.parse(readFileSync(new URL('../../../public/data/streamer-shaders.json',import.meta.url)));
@@ -57,6 +62,48 @@ const parts={
 };
 // 놀이공원은 한국 날짜를 JSON 따옴표 없이 저장한다. 만료 판정은 게임이 맡는다.
 const passDay=s=>day(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s;
+// Site objects mix kit.once timestamps with typed notes (including the
+// admission ticket and stamped cards). Preserve a set together. Skipping a
+// field on an unknown version can pay a bonus or spend a ticket twice.
+const pair=a=>list(a,count)&&a.length===2;
+const triple=a=>list(a,count)&&a.length===3;
+const counts=v=>all(v,count);
+const row=(v,checks)=>fields(v,checks)&&Object.keys(checks).every(k=>Object.hasOwn(v,k));
+const lock=v=>row(v,{t:count,c:i=>count(i)&&i<COLORS.length,w:i=>count(i)&&i<WISHES.length});
+const card=v=>fields(v,{t:count,who:s=>['me','friend','home'].includes(s),h:n=>count(n)&&n<24,
+  m:s=>typeof s==='string'&&/^[a-z]{1,24}$/.test(s),g:count,night:flag,read:flag}) &&
+  ['t','who','h','m','g','night'].every(k=>Object.hasOwn(v,k));
+const shopDay=o=>fields(o,{day:count,tried:counts,asked:a=>list(a,count),got:flag}) &&
+  count(o.day)&&table(o.tried)&&Array.isArray(o.asked);
+const notes={
+  all:{tower:flag},
+  'namsan-cable':{ride:v=>row(v,{n:count,day:count}),count,views:count},
+  'namsan-summit':{locks:a=>list(a,lock)&&a.length<=KEEP,keeper:count,views:counts},
+  'namsan-tower':{blank:count,cards:a=>list(a,card)&&a.length<=12,cities:counts,seen:counts},
+  'myeongdong-stalls':{sellers:v=>all(v,pair),best:counts,others:counts},
+  'myeongdong-alley':{got:v=>row(v,{day:count,list:a=>list(a,count)})},
+  'shinsegae-square':{album:v=>all(v,triple)},
+  'myeongdong-cathedral':{candles:a=>list(a,v=>row(v,{day:passDay,who:x=>WHO.some(([w])=>w===x)}))},
+  'namdaemun-market':{bag:counts,days:a=>list(a,count)&&a.length<=30,today:shopDay,finds:count,saved:count},
+  'namdaemun-alleys':{still:count},
+  'ddp-visit':{chair:triple,roof:a=>list(a,count),seen:v=>all(v,a=>list(a,key))},
+  'dongdaemun-malls':{dance:count,round:v=>row(v,{night:count,malls:a=>list(a,key)}),style:v=>row(v,{day:count,score:count})},
+  'dongdaemun-night':{found:count,finds:a=>list(a,count),runs:pair},
+  'street-food':{goods:counts},
+  'heunginjimun-park':{}
+};
+function siteBook(value) {
+  return table(value)&&Object.entries(value).every(([site,items])=>Object.hasOwn(notes,site)&&table(items)&&
+    Object.entries(items).every(([name,v])=>{
+      const rules=notes[site];
+      if (Object.hasOwn(rules,name)) return rules[name](v);
+      if (site==='dongdaemun-night' && /^ask\d+$/.test(name)) return v===-1||count(v);
+      // kit.once dynamically names each first visit, view and object.
+      return site!=='all' && key(name) && count(v) && v>0;
+    }));
+}
+const shoes=v=>v===null||row(v,{feet:s=>typeof s==='string'&&/^[mf]-[a-z0-9_-]{1,72}-feet$/i.test(s),
+  color:s=>s===null||typeof s==='string'&&/^#[0-9a-f]{6}$/i.test(s)});
 const parkPasses={
   'seoulworld-rpg:rides-pass':passDay,
   'seoulworld-rpg:everland-pass':passDay,
@@ -65,6 +112,13 @@ const parkPasses={
 };
 const whole={
   ...parkPasses,
+  ...tripRecords,
+  [SITES]:siteBook,
+  [VISITS]:o=>table(o)&&Object.entries(o).every(([k,v])=>/^[a-z0-9-]{1,80}\/[a-z0-9_-]{1,80}$/i.test(k)&&pair(v)&&v[0]>0),
+  [SHOES]:v=>fields(v,{coupon:flag,old:shoes,errand:count,shine:count}),
+  [STEPS]:v=>fields(v,{kid:flag,best:n=>Number.isFinite(n)&&n>=0}),
+  [BOWLING]:v=>count(v)&&v<=300,
+  [ER_DEBT]:count,
   [ROOFS]:o=>all(o,count),
   [BEST]:count,
   [TANKS]:a=>locations(a) && a.length<=500,
@@ -91,14 +145,19 @@ export const playerKeys=Object.freeze([...Object.keys(parts).filter(k=>k!==PHONE
 export function checkRecords(values) {
   if (!table(values)) throw Error('Invalid player records');
   for (const [k,v] of Object.entries(values)) {
-    if (Object.hasOwn(parts,k)?!fields(v,parts[k]):!Object.hasOwn(whole,k)||!whole[k](v))
+    const valid=Object.hasOwn(parts,k) ? fields(v,parts[k]) :
+      Object.hasOwn(whole,k) ? whole[k](v) : validJournal(k,v);
+    if (!valid)
       throw Error('Unexpected local gameplay record');
   }
 }
 
 export function takeRecords(rows) {
   const values={};
-  for(const k of [PHONE,...playerKeys]) {
+  // Storage enumeration order can change with the origin. A different
+  // order alone must not create a new handoff generation.
+  const journals=Object.keys(rows).filter(journalPrefix).sort();
+  for(const k of [PHONE,...playerKeys,...journals]) {
     if (rows[k]===undefined) continue;
     const raw=Object.hasOwn(parkPasses,k) ? rows[k] : parseGameRecord(rows[k]);
     if (parts[k]) {

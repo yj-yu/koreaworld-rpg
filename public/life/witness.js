@@ -42,7 +42,19 @@ export function createWitness({ casualties = () => globalThis.__koopCasualties, 
   function call(o) {
     const old = o.id != null && calls.get(o.id); if (old) { old.asked = now; return old; }
     const c = { see: 45, near: 0, ...o, id: o.id ?? 'call' + ++serial, state: 'look', t: now, asked: now, by: null, who: null, talk: 0 };
-    if (c.near) { const p = place(c); for (const q of calls.values()) { if (q.kind !== c.kind || q.state === 'none') continue; const r = place(q); if (hypot(r.x - p.x, r.z - p.z) < c.near) { calls.set(c.id, q); q.asked = now; if (q.end != null) c.done?.(true, q); else (q.also ||= []).push(c); return q; } } }
+    if (c.near) {
+      const p = place(c);
+      for (const q of calls.values()) {
+        if (q.kind !== c.kind || q.state === 'none') continue;
+        const r = place(q);
+        if (c.kind === 'fallen' && Math.abs(r.y - p.y) >= 2.5) continue; // overpass and surface road
+        if (hypot(r.x - p.x, r.z - p.z) < c.near) {
+          calls.set(c.id, q); q.asked = now;
+          if (q.end != null) c.done?.(true, q); else (q.also ||= []).push(c);
+          return q;
+        }
+      }
+    }
     calls.set(c.id, c);
     if (!take(c) && c.alone == null) finish(c, false);
     return c;

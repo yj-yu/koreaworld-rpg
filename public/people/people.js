@@ -29,8 +29,8 @@ export const shellRough = p => (SHELL.test(p.name) ? Math.max(p.fx.rough, SHELL_
 // lets a frame be drawn between two pieces of work
 const breathe = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); }));
 
-export function createPeople({ THREE, base, image, pictures = null, pack = createStore(base), shade = true }) {
-  const mats = createMaterials(THREE), ground = shade ? createGround(THREE) : null, textures = new Map(); let moves = null;
+export function createPeople({ THREE, renderer, base, image, pictures = null, pack = createStore(base), shade = true }) {
+  const mats = createMaterials(THREE, renderer), ground = shade ? createGround(THREE) : null, textures = new Map(); let moves = null;
   const load = image || (async (u, name) => {
     const b = await createImageBitmap(await get(u, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); if (useOf(name) !== 'pair') return b;
     const c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d'); x.drawImage(b, 0, 0); b.close(); const d = x.getImageData(0, 0, c.width, c.height); second(d.data); x.putImageData(d, 0, 0); return c; // as pictures-worker.js does it

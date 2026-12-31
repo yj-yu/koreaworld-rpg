@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { fullWalkerLimit, outerWalkerLimit } from '../public/npc/ambient-budget.js';
+import { outsideStride, fullWalkerLimit, outerWalkerLimit } from '../public/npc/ambient-budget.js';
+
+// Allow longer path sampling only under sustained CPU pressure.
+assert.equal(outsideStride(0,1/60,.6),0);
+assert.equal(outsideStride(0,1/60,.61),8);
+assert.equal(outsideStride(8,1/30,.51),8);
+assert.equal(outsideStride(8,1/20,.51),4);
+assert.equal(outsideStride(4,1/30,.44),0);
+assert.equal(outsideStride(8,1/10,.9),0);
+assert.equal(outsideStride(4,0,.9),0);
 
 // Both tiers spend a single frame allowance. Previously at .65 ms the
 // full tier shrank, but the lighter tier still spawned more pedestrians.

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; style-src 'unsafe-inline'">
+<title>KO-OP gameplay recorder</title>
+<style>
+  body { margin:0; color:white; overflow:hidden; }
+  button { display:flex; align-items:center; justify-content:center; gap:9px; width:100%; height:32px;
+    font:600 14px/1 system-ui,sans-serif; font-variant-numeric:tabular-nums; color:inherit;
+    background:#111925f5; border:1px solid #56657a; border-radius:9px; cursor:pointer; }
+  button:hover, button:focus-visible { background:#27384d; border-color:white; outline:none; }
+  button:active { background:#461e29; }
+  button::before { content:""; width:10px; height:10px; border-radius:50%; background:#ff6365; }
+  button:hover::before { border-radius:2px; }
+  span { color:#bed1e4; font-size:12px; }
+</style>
+<button type="button" disabled><time>00:00</time><span>F9</span></button>

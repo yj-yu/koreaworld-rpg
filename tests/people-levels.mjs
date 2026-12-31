@@ -7,12 +7,51 @@ import * as THREE from 'three';
 import { Store, chipBuffer, createBatches, inShadow, layoutOf, dataTexture, rowUploads } from '../public/people/batch.js';
 import { createMaterials } from '../public/people/materials.js';
 import { SHARE } from '../public/people/parts.js';
-import { QUALITY, createCastQueue, placeRange } from '../public/people/levels.js';
+import { createCastQueue, createLevels, QUALITY, placeRange } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
 import { createFlock } from '../public/people/flock.js';
 import { arrival, canMeet, castLooks } from '../public/people/walkers.js';
+
+// The canvas can come back while the worker is opening or while a face
+// pack is in flight. A failed attempt must leave no stale canvas listener.
+{
+  const previous = globalThis.document;
+  const canvas = new THREE.EventDispatcher(), restored = () => canvas.dispatchEvent({ type:'webglcontextrestored' });
+  let allocations = 0, open, stopped = 0, held = 0;
+  const gl = { getExtension() {}, getParameter() {}, bindBuffer() {}, bindVertexArray() {}, bufferData() {},
+    createBuffer() { allocations++; return {}; }, deleteBuffer() {} };
+  const renderer = { domElement:canvas, getContext:() => gl };
+  const pictures = { get() { held++; return { t:new THREE.Texture(), ready:Promise.resolve() }; }, drop() { held--; } };
+  const worker = () => ({
+    postMessage({ id }) { open = () => this.onmessage({ data:{ id, out:[] } }); },
+    terminate() { stopped++; },
+  });
+  const start = Promise.withResolvers(), face = Promise.withResolvers();
+  try {
+    globalThis.document = { baseURI:'https://example.invalid/' };
+    const loading = createLevels({ THREE, renderer, worker, pictures, bank:{ bones:[], clips:new Map() },
+      base:'./', motion:'./', quality:'lite', people:{ pack() { start.resolve(); return face.promise; } } });
+    assert.ok(allocations > 0 && held > 0);
+    assert.doesNotThrow(restored);
+    open();
+    await Promise.race([start.promise, loading]);
+    const before = allocations;
+    assert.doesNotThrow(restored);
+    assert.ok(allocations > before, 'live GPU stores rebuilt during loading');
+    face.reject(new Error('missing face pack'));
+    await assert.rejects(loading, /missing face pack/);
+    assert.equal(stopped, 1);
+    assert.equal(held, 0);
+    const after = allocations;
+    restored();
+    assert.equal(allocations, after, 'failed scene detached');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
 
 // A mesh becoming ready must not dither a nearby pedestrian or defer the
 // switch to a full body. The simulation still owns its separate opacity.
@@ -189,7 +228,26 @@ for (const limit of [0, 31, 32]) {
   const renderer = limit ? { isWebGLRenderer: true, capabilities: { maxTextureSize: limit } } : {};
   const tex = () => ({ value: new THREE.Texture() }), pair = () => ({ c: { name: 'c' + pair.n, at: 'at_big', texture: tex() }, n: { name: 'n' + pair.n++, at: 'at_big', texture: tex() } }); pair.n = 0;
   const art = { plain: () => new THREE.Texture(), skin: { name: 'aSkin', at: 'at_skin', texture: tex() }, old: { name: 'aOld', at: 'at_old', texture: tex() }, weave: { name: 'aWeave', at: 'at_weave', texture: tex() }, big: pair(), small: pair() };
-  const size = [30, 30], B = createBatches({ THREE, renderer, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } }); let seen = 0;
+  const size = [30, 30], make = renderer => createBatches({ THREE, renderer, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } });
+  // Coverage is a sample mask, not permission to show the page behind an opaque head.
+  if (!limit) for (const antialias of [false, true]) {
+    const renderer = { isWebGLRenderer: true, getContextAttributes: () => ({ antialias }) };
+    const batch = make(renderer), solo = createMaterials(THREE, renderer);
+    const strand = { map: new THREE.Texture(), colour: [0, 0, 0] };
+    const player = { hair: solo.hair(strand), soft: solo.hair({ ...strand, soft: true }) };
+    for (const { hair, soft } of [player, batch.materials]) {
+      assert.equal(hair.alphaToCoverage, antialias);
+      assert(!hair.transparent && hair.depthWrite && hair.alphaTest === .5);
+      assert(soft.transparent && !soft.depthWrite && !soft.alphaToCoverage);
+      if (antialias) assert.deepEqual([hair.blending, hair.blendSrc, hair.blendDst, hair.blendSrcAlpha, hair.blendDstAlpha],
+        [THREE.CustomBlending, THREE.OneFactor, THREE.ZeroFactor, THREE.ZeroFactor, THREE.OneFactor]);
+      else assert.equal(hair.blending, THREE.NormalBlending);
+    }
+    player.hair.dispose(); player.soft.dispose(); strand.map.dispose();
+    batch.dispose();
+  }
+  const B = make(limit ? renderer : { isWebGPURenderer: true, getContextAttributes: () => ({ antialias: false }) }); let seen = 0;
+  if (!limit) assert(B.materials.hair.alphaToCoverage && B.materials.hair.blending === THREE.NormalBlending);
   assert.deepEqual([B.place.image.width, B.place.image.height], limit === 32 ? [32, 1] : [4, 8]);
   // Off the face, an entire neck or hand triangle can fall beyond both edges. Keep its gradients up to the texture lookup.
   const skinUV = (fs, batch) => {

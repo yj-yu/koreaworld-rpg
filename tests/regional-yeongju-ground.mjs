@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync as read } from 'node:fs';
 import { decodeTerrainTile } from '../src/chunk-decode.js';
-import { decodeDemPatches } from '../src/dem-patches.js';
+import { decodeDemPatches, patchHeight } from '../src/dem-patches.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { sampleTri } from '../src/streamer.js';
 import { MU, LEVEL } from '../public/nature/museom-ground.js';
 import { JOINTS } from '../scripts/lib/north-gyeongbuk/museom.mjs';
+import { openMap } from '../tools/pc/world/terrain.mjs';
+import { landmarks, placements } from '../tools/pc/world/landmarks.mjs';
 
 const local = path => new URL('../public/' + path, import.meta.url);
 const manifest = JSON.parse(read(local('chunks/manifest.json'))), O = manifest.origin;
@@ -34,7 +36,9 @@ async function make() {
 const build = async (kr, x, z, fast) => decodeTerrainTile(await kr.buildTerrain(x, z, undefined, fast), true);
 const height = (t, x, z) => sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
 const index = (t, x, z) => (z - t.z0) / t.cell * t.n + (x - t.x0) / t.cell;
+const visited = new Set();
 function seat(t, id) {
+  visited.add(id);
   const h = heroLandmarks.find(p => p.id === id);
   const y = height(t, (h.lon - O.lon) * O.kx, (O.lat - h.lat) * O.kz);
   assert.ok(Math.abs(y - landmarkDemY[id]) < .15, id + ' ground at ' + y);
@@ -103,3 +107,35 @@ try {
   assert.ok(!kr.demMissed(141, 70));
 } finally { delete performance.now; }
 console.log('[PASS] Yeongju fast and offline terrain, seven sites, shared edges, bridge landings and file retry');
+
+// Export the same seven anchors through the PC terrain mesh. A fast
+// arrival, a detailed tile and its neighbours should share each file.
+const map = await openMap(), fetchLocal = globalThis.fetch;
+const reads = [], grids = [], tiles = new Map();
+globalThis.fetch = async url => {
+  if (/^data\/yeongju-/.test(url)) {
+    reads.push(url);
+    grids.push(...decodeDemPatches(Uint8Array.from(read(local(url))).buffer));
+  }
+  return fetchLocal(url);
+};
+try {
+  assert.equal(visited.size, 7);
+  for (const id of visited) {
+    const { x, y, z, tile } = landmarks.find(p => p.id === id);
+    const key = tile.join(',');
+    if (!tiles.has(key)) {
+      const fast = await build(map.korea, ...tile, true);
+      const mesh = await map.mesh(...tile);
+      tiles.set(key, { fast, actors:placements(...tile, mesh) });
+    }
+    const { fast, actors } = tiles.get(key), placed = actors.find(p => p.id === id);
+    assert.equal(patchHeight(grids, x, z)?.[1], 1, id);
+    assert.ok(Math.abs(height(fast, x, z) - y) < .1, 'fast ground ' + id);
+    assert.equal(placed.datum, 'terrain');
+    assert.ok(Math.abs(placed.location[2] / 100 - y) < .1, 'PC ' + id);
+  }
+  assert.equal(reads.length, 4);
+  assert.equal(new Set(reads).size, 4);
+} finally { map.restore(); }
+console.log('[PASS] Seven PC model anchors on the same four shared terrain files');

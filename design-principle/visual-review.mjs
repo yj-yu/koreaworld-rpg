@@ -46,7 +46,9 @@ async function isolated(page, selector, allowMissing) {
   } finally { await style.evaluate(el => el.remove()); }
 }
 
-const browser = await chromium.launch({ channel: process.env.UI_BROWSER_CHANNEL, args: ['--enable-unsafe-swiftshader'] });
+const channel = process.env.UI_BROWSER_CHANNEL;
+const browser = await chromium.launch({ channel, executablePath: channel ? undefined : process.env.CHROMIUM_PATH,
+  args: ['--enable-unsafe-swiftshader'] });
 try {
   for (const [device, [width, height, touch]] of Object.entries(views)) {
     const pairs = new Map();

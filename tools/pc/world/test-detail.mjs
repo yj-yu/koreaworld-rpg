@@ -58,6 +58,105 @@ for (const name of ['mini','full','ultra']) {
 }
 console.log('[PASS] Original service counts, pedestrian prediction, decks, turns and red lights');
 
+// Use the same moving player the game sends to the obstacle grid. No new
+// pedestrian is created. The bus, swimming and wardrobe state are read only.
+function stepOffKerb(fps) {
+  const st={mode:'walk',pos:{x:3.5,y:0,z:12},swim:()=>false,onGround:true};
+  globalThis.__game={st,traffic:{},residentBody:{person:{uuid:'first'}}};
+  installDetail({budget:profile('full')});
+  try {
+    const {frame,approach,stats}=globalThis.__koopDetail;
+    const step=(vx,driver=car)=>{
+      st.pos.x+=vx/fps;
+      frame(null,1/fps);
+      return approach(driver,limit);
+    };
+    assert.equal(step(0),limit);
+    assert.equal(step(0),limit,'still on the pavement');
+    assert.equal(step(2),limit,'walking away');
+    const cap=step(-2);
+    assert.ok(cap>0 && cap<limit,'yield before the player reaches the lane');
+    assert.equal(stats.playerYields,1);
+    assert.equal(approach({...car,reck:true},limit),limit);
+    assert.equal(approach({...car,ru:true},limit),limit);
+    assert.equal(approach({...car,sr:true},limit),limit);
+    assert.equal(approach(car,0),0,'keep the red light');
+    globalThis.__game.residentBody.person.uuid='second';
+    assert.equal(step(-2),limit,'changing bodies');
+    for (const key of ['seat','swimP','bike','inCar','metro','hallEye']) {
+      st[key]=true; assert.equal(step(-2),limit,key); delete st[key];
+      assert.equal(step(2),limit,'back on foot');
+    }
+    globalThis.__game.traffic.busTrip={};
+    assert.equal(step(-2),limit);
+    globalThis.__game.traffic.busTrip=null;
+    st.pos.x=90;
+    assert.equal(step(0),limit);
+    st.pos.x=3.5;
+    assert.equal(step(-2),limit,'jump in position');
+    st.pos.y=6;
+    assert.equal(step(-2),limit);
+    assert.equal(step(-2),limit,'another deck');
+    return cap;
+  } finally {delete globalThis.__game;delete globalThis.__koopDetail;}
+}
+assert.equal(stepOffKerb(30),stepOffKerb(120),'same stride and limit at the same place');
+
+installDetail({budget:profile('ultra')});
+try {
+  const {frame,approach,stats}=globalThis.__koopDetail;
+  // Crossing two cell boundaries must not count the same person twice.
+  const a={x:-12.4,y:0,z:24.1},crowd=[a];
+  frame({active:crowd,crowd},.1);
+  a.x+=.4; a.z-=.3;
+  frame({active:crowd,crowd},.1);
+  const driver={...car,motion:[0,5,0,0,-3,0,12,0,1]};
+  assert.ok(approach(driver,limit)<limit);
+  assert.equal(stats.candidates,1);
+  assert.equal(stats.tracks,1);
+  frame(null,.1);
+  assert.equal(approach(driver,limit),limit,'no stale grid after leaving');
+} finally {delete globalThis.__koopDetail;}
+console.log('[PASS] Moving player and swept cells at the kerb, deck and body changes');
+
+// A committed turn across an edge boundary. The real road sampler
+// corrects the exit centre after the downstream tile arrives.
+for (const name of ['mini','full','ultra']) {
+  installDetail({budget:profile(name)});
+  try {
+    const {frame,approach,stats}=globalThis.__koopDetail;
+    const curve=[0,0,0,10,10,10,10,0];
+    const entry={...car,edge:{L:40},motion:[30,9,0,0,0,0,0,0,1],cv:curve};
+    const check=(x,z,v,driver=entry,y=0)=>{
+      const a={x,y,z:z-v*.1},list={active:[a]};
+      frame(list,.1,sampleEdgeAt,ownOff);
+      a.z=z;
+      frame(list,.1,sampleEdgeAt,ownOff);
+      return approach(driver,limit);
+    };
+    const before=structuredClone(entry);
+    assert.equal(check(0,11,0),limit,'empty pavement on the old tangent');
+    assert.ok(check(6.4,9.6,0)<limit,'crossing at the end of the turn');
+    assert.ok(check(6.4,13.2,-2)<limit,'walking into the exit');
+    assert.equal(check(6.4,13.2,2),limit,'walking away from the exit');
+    assert.equal(check(6.4,9.6,0,entry,4),limit,'other deck');
+    assert.equal(check(6.4,9.6,0,{...entry,sr:true}),limit,'emergency');
+    assert.equal(check(6.4,9.6,0,{...entry,nx:{ys:[0,5]}}),limit,'no guessed ramp');
+    assert.equal(check(6.4,9.6,0,{...entry,cv:[...curve,1,NaN,1]}),limit,'bad control point');
+    assert.deepEqual(entry,before);
+    const edge={pts:[0,12.75,35,12.75],cumLen:[0,35],L:35,w:7,ow:true};
+    const exit={...entry,lane:0,lo:-1.75,edge,cv:[...curve.slice(0,7),1],
+      motion:[0,9,0,0,2.5,0,7.5,Math.SQRT1_2,Math.SQRT1_2]};
+    assert.equal(ownOff(exit,edge,10),-1.75);
+    assert.ok(check(14,11,0,exit)<limit,'lane continues after exit correction');
+    assert.equal(check(14,8.8,0,exit),limit,'old exit is clear');
+    assert.equal(check(14,19,0,exit),limit,'already off the old heading');
+    assert.equal(check(1e20,1e20,0),limit,'reject invalid coordinates before indexing');
+    assert.ok(stats.turns>=4);
+  } finally { delete globalThis.__koopDetail; }
+}
+console.log('[PASS] Committed junction turns, exit tile adjustments and walking directions');
+
 // Deliberately use the game's own road and lane readers. On this eastbound
 // bend, the tangent continues north across an empty pavement.
 const corner={pts:[0,0,0,10,24,10],cumLen:[0,10,34],L:34,w:7,ow:true};

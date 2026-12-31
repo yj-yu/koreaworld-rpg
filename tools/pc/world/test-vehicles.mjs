@@ -1,7 +1,9 @@
-// Manual art validation. This regenerates every vehicle from the two FMB
+// Manual art validation. This regenerates every vehicle from the shared FMB
 // packs. It never reads game saves or changes the artist's working files.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { FORMS } from '../../../public/traffic-ext/bus-forms.js';
 import { NodeIO } from '@gltf-transform/core';
 import { encodeMesh } from '../unreal.mjs';
 import { checkArt } from './art.mjs';
@@ -13,10 +15,23 @@ import { bindVehicle } from './garage.mjs';
 
 const base = new Map(), detailed = new Map(), sha = d => createHash('sha256').update(d).digest('hex');
 const originalFetch = globalThis.fetch;
+const bus = 'traffic/'+FORMS.police.name;
+function sideStripe(prim) {
+  const pos = prim.getAttribute('POSITION'), rgb = prim.getAttribute('COLOR_0');
+  for (let i=0;i<pos.getCount();i++) {
+    const [r,,b] = rgb.getElement(i,[]);
+    if (Math.abs(pos.getElement(i,[])[0])>1.2 && b>.25 && b>6*r) return true;
+  }
+  return false;
+}
 await cars((id,hash,license,node,prim) => {
   const bytes = encodeMesh(node,prim);
+  if (id===bus) assert.ok(sideStripe(prim),'missing police coach side stripe');
   base.set(id,{ bytes, hash, license:{ ...license,baseSha256:sha(bytes) } });
 },detailed);
+assert.equal(base.get(bus).hash,sha(readFileSync(new URL('../../../public/models/bus-forms/police.fmb',import.meta.url))));
+assert.notEqual(base.get(bus).license.baseSha256,base.get('traffic/coach').license.baseSha256);
+assert.deepEqual(detailed.get(bus).joints,detailed.get('traffic/coach').joints);
 const references = await driverReferences();
 assert.equal(globalThis.fetch,originalFetch);
 const source = await loadFleetPack('models/fleet-pack.fmb');
@@ -29,6 +44,7 @@ for (const [id,{bytes,license}] of base) {
   await checkArt(license,bytes,glb);
   const doc = await new NodeIO().readBinary(glb);
   const nodes = doc.getRoot().listNodes(), names = new Set(nodes.map(o => o.getName()));
+  if (id===bus) assert.ok(nodes.some(n => n.getMesh().listPrimitives().some(sideStripe)),'missing articulated coach side stripe');
   assert.equal(names.size,nodes.length);
   const partsToBind = nodes.map(node => ({sourceNode:node.getName()}));
   bindVehicle(id,partsToBind,car);

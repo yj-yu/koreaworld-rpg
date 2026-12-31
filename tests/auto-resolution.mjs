@@ -1,5 +1,7 @@
 // Replay the menu's 2 second samples without needing a GPU.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { adaptiveDpr } from '../src/environment.js';
 
 function rig(initial) {
@@ -260,3 +262,20 @@ for (const [device, expected] of [
   assert.equal(saved.q, 'med');
 }
 console.log('ok: cinematic preference and quality shortcut respect device support');
+
+// The actual bootstrap decides which settings and native cache can be used.
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const boot = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+for (const [search, saved, ua, bridge, expected] of [
+  ['?app=desktop', 'desktop', '', false, undefined],
+  ['', 'desktop', 'KOOPApp/1.2.0 (desktop; win32)', false, undefined],
+  ['', '', 'KOOPApp/1.1.0 (desktop; darwin)', true, 'desktop'],
+  ['?app=android', '', '', false, 'android'],
+  ['', '', 'KOOPApp/1.2.0 (android)', false, 'android'],
+]) {
+  const window = { koopDesktop:bridge ? { toggleFullscreen() {} } : undefined };
+  const document = { documentElement:{ classList:{ add() {} } } };
+  const sessionStorage = { getItem:() => saved, setItem() {} };
+  runInNewContext(boot, { window, document, sessionStorage, URLSearchParams, location:{ search }, navigator:{ userAgent:ua } });
+  assert.equal(window.__koopApp, expected);
+}

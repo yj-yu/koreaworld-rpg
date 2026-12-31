@@ -92,6 +92,30 @@ const crowd = [{ x: 2, y: 0, z: 2, shade: 1 }, { x: -3, y: 0, z: 1, shade: 0 }];
 S.update(lights, player, false, true, game, crowd); assert.equal(S.stats.walkers, 1);
 crowd.sim = { N: 3, x: [2, -3, 5], y: [0, 0, 0], z: [2, 1, -1], fade: [1, 1, 0], ch: [1, 1, 1] };
 S.update(lights, player, false, true, game, crowd); assert.equal(S.stats.walkers, 2);
+{
+  // Reuse the complete avoidance list without a second simulation
+  // scan. Include the original fade and keep the same vertex data.
+  const near = Object.assign([walk(2, 2), walk(-3, 1)], { sim: crowd.sim, reach: 60, x: 0, z: 0 });
+  near[1].shade = near.sim.fade[1] = .375;
+  const picture = list => {
+    S.update(lights, player, false, true, game, list);
+    const n = geo.drawRange.count / 6 * 4;
+    return Object.values(geo.attributes).map(a => a.array.slice(0, n * a.itemSize));
+  };
+  const reference = picture(crowd);
+  let read = 0;
+  near.sim.ch = new Proxy(near.sim.ch, { get(a, k) { read++; return a[k]; } });
+  assert.deepEqual(picture(near), reference);
+  assert.equal(read, 0);
+  near.x = 50;
+  near.pop();
+  assert.deepEqual(picture(near), reference, 'moved outside the covered square');
+  assert.equal(read, 3);
+  near.x = near.reach = 0;
+  near.sim.slotEnd = 2;
+  assert.deepEqual(picture(near), reference, 'a capped list may miss a closer walker');
+  assert.equal(read, 5, 'scan only occupied slots in a sparse pool');
+}
 S.update(lights, player, true, true, game, Array.from({ length: 200 }, (_, i) => walk(2 + (i % 20) * .3, -3 + (i / 20 | 0) * .6)));
 assert.ok(S.stats.walkers <= WALKERS * PER && S.stats.quads <= QUADS && geo.drawRange.count === S.stats.quads * 6);
 
@@ -176,6 +200,10 @@ const people = { group, people: new Map() };
   // The others (out of the picture) keep the standing outline.
   const far = [{}]; far.sim = { N: 3, x: Float32Array.of(4, 2, 5), y: new Float32Array(3), z: Float32Array.of(0, 2, -1), fade: Float32Array.of(1, 1, 0), ch: [1, 1, 1] };
   B.update(lights, player, false, true, game, far, people); assert.deepEqual([B.stats.bodies, B.stats.walkers], [1, 2]);
+  Object.assign(far, { x: 0, z: 0, reach: 60 });
+  far.splice(0, 1, walk(4, 0), walk(2, 2));
+  B.update(lights, player, false, true, game, far, people);
+  assert.deepEqual([B.stats.bodies, B.stats.walkers], [1, 2], 'one shadow per person when reusing the square');
   sc.remove(group); B.update(lights, player, false, true, game, far, people); assert.ok(!mesh.visible, 'in a room the street crowd is not drawn either'); sc.add(group);
   // The player's own body is a skinned figure under the group 'player' with the same joints, their names without the dot.
   const host = new T.Group(), figure = new T.Group(), bones = Object.entries(POSE).map(([name, at]) => { const b = new T.Bone(); b.name = name.replace('.', ''); b.position.set(...at); return b; });

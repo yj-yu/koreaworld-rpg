@@ -59,16 +59,19 @@ export function railReserve(surfaceAt) {
   // The same positions feed trunks, foliage, shadow and collision. Never
   // move the source matrices in place: another pool can share the buffer.
   function trim(a) {
-    let copy,offset=0;
+    let copy,from=0,offset=0;
     for(let i=0;i<a.length;i+=16) {
-      if(tree(a[i+12],a[i+14],a[i+13],a[i+5])) {
-        copy??=a.slice();
-        continue;
-      }
-      if(copy) copy.copyWithin(offset,i,i+16);
-      offset+=16;
+      if(!tree(a[i+12],a[i+14],a[i+13],a[i+5])) continue;
+      // The private copy already holds the first run. Close gaps in
+      // whole runs without allocating a subarray for every survivor.
+      if(!copy) copy=a.slice();
+      else copy.copyWithin(offset,from,i);
+      offset+=i-from;
+      from=i+16;
     }
-    return copy?copy.subarray(0,offset):a;
+    if(!copy) return a;
+    copy.copyWithin(offset,from);
+    return copy.subarray(0,offset+a.length-from);
   }
   // Street placement stores stems before the species marker shifts x.
   // Test the same float coordinates as the live instance matrices.

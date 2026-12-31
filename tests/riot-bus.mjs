@@ -44,6 +44,11 @@ const worn = [], body = p => ({ size: 1, obj: new THREE.Object3D(), dispose() {}
 const G = globalThis.__game = { env: { tod: 'noon' }, hour: 12, weekday: 3, weather: { mode: 'clear' }, avatar: { makeDouble: async () => body() }, coverAt: () => 0, fires: [] }; G.ensureAvatar = async () => G.avatar; globalThis.dispatchEvent = () => true; globalThis.addEventListener ||= () => {};
 const st = G.st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0, camDist: 5 }, said = [];
 const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => 0, kindAt: () => 1, push: () => null, roofAt: () => -Infinity };
+// As in emergency-kerb.mjs, give each traffic update a reproducible amount
+// of work for spawning cars and finding detours. DT drives the arrival limit.
+const wallNow = performance.now;
+let budgetMs = 0;
+performance.now = () => budgetMs += .01;
 const T = G.traffic = createTrafficManager({ scene: new THREE.Scene(), manifest: json('public/chunks/manifest.json'), heightAt: () => 0, coverAt: () => 0, coll, st, streamer: null, onToast: s => said.push(s), isLowSpec: () => false });
 await T.readySignals;
 const tick = ms => new Promise(r => setTimeout(r, ms)), DT = 1 / 20;
@@ -91,6 +96,7 @@ W.clear(); let early = false; assert.ok(await run(140, () => !PU().riot.length &
 assert.equal(R().phase, ''); assert.equal(buses().length, 0); assert.ok(b.ag.home || !b.ag.active || b.ag.off, '돌아간다'); assert.equal(most, 1);
 st.pos.x += 4000; T.onTeleport(st.pos); assert.ok(await run(120, () => !T.agents.some(a => a.kind === 'policecoach')), '예비 칸으로'); assert.ok(T.agents.length <= rest + 1);
 W.tick = tickW;
+performance.now = wallNow;
 // 6. 교차 차량은 우회로 탐색 때 움직여 비어 보이지만, 첫 30cm를 갈 때 다시 앞을 가로막는다.
 // 새 우회마다 정차 시간이 그대로라, 예전에는 150초가 지나도 현장 55m 앞에서 내리지 못했다.
 {

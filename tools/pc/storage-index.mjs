@@ -6,6 +6,7 @@ import { parseSync } from 'vite';
 import { SCOPE,STORE } from '../../public/god/body.js';
 import { ACTIVE,RESUME } from './life-state.mjs';
 import { slotKeys } from './world/progress.mjs';
+import { journalPrefixes,travelBooks } from './world/travel-records.mjs';
 
 const settings={
   interface:['koop.app','koreaJourneyToasts','koopMessages','koreaworld.lighting.v1',
@@ -30,35 +31,29 @@ const settings={
 // Gameplay still waiting for a validated import and restore path. Keep
 // these records at the source, separate from preferences and slotKeys.
 const unported={
-  // Shared by this player's characters. Includes one-time rewards, scores,
-  // bills, entitlements, route plans and the timed stop visit journal.
-  localplay:['koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.haebangchon.v1','seoulworld-rpg.ci.bowl',
-    // Street relationships, households and county visits belong to
-    // the shared local world across changes of the active body.
-    'koop.neighbor-stories.v1','koreaworld.county-life.v1',
-    'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
-    'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
-  // Island and rural books nest entries by actor. The other four append an
-  // encoded actor ID. Only the literal prefixes belong in a source report.
-  localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
-    'seoulworld-rpg.journey.plan.v1.','seoulworld-rpg.journey.regional.v1.','seoulworld-rpg.journey.trails.v1.'],
+  // Local stories and county visits stay in the shared world. Routes and stops still lack slot importers.
+  localplay:['koop.neighbor-stories.v1','koreaworld.county-life.v1','seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+  // The actor books and four reviewed journey stems now have validators.
+  localactor:[],
   // Tab-scoped navigation pins. Neither pin proves completion.
   session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1']
 };
 const local=new Map(Object.entries({...settings,...unported}).flatMap(([reason,names])=>names.map(key=>[key,reason])));
-export const reviewed=Object.freeze([...new Set([...slotKeys,...local.keys()])].sort());
+const portable=[...slotKeys,...journalPrefixes];
+export const reviewed=Object.freeze([...new Set([...portable,...local.keys()])].sort());
 // Runs only on a disposable local page. Return numeric positions and a
 // count. Neither unrecognised identifiers nor any stored values leave it.
-export function sampleStorageNames({origin,keys}) {
+export function sampleStorageNames({origin,keys,journals=[]}) {
   if (location.origin!==origin || location.hostname!=='127.0.0.1') throw Error('Expected a local game page');
-  const ids=[];
+  const ids=new Set();
   let unknown=0;
   for (let i=0;i<localStorage.length;i++) {
-    const id=keys.indexOf(localStorage.key(i));
-    if (id>=0) ids.push(id);
+    const key=localStorage.key(i);
+    const id=keys.indexOf(journals.find(prefix=>key?.startsWith(prefix))??key);
+    if (id>=0) ids.add(id);
     else unknown++;
   }
-  return {ids,unknown};
+  return {ids:[...ids],unknown};
 }
 const prefix=/^(?:seoulworld(?:-rpg)?[._:]|seoulsim\.nim\.key\.|koreaCityStamps)/;
 const serial=/^[\w.:-]{1,120}$/;
@@ -203,10 +198,11 @@ export function discover(file,code,npcKey) {
 
 function owner(key) {
   if (local.has(key)) {
-    if (slotKeys.includes(key)) throw Error('Local-only key in portable storage');
+    if (portable.includes(key)) throw Error('Local-only key in portable storage');
     return local.get(key);
   }
-  if (!slotKeys.includes(key)) return 'review';
+  if (!portable.includes(key)) return 'review';
+  if (journalPrefixes.includes(key) || travelBooks.includes(key)) return 'citizen';
   if (Object.hasOwn(SCOPE,key)) return SCOPE[key]==='*'?'citizen':'mixed';
   return [STORE,ACTIVE,RESUME].includes(key)?'citizen':'player';
 }
@@ -235,9 +231,9 @@ export function storageIndex(root,files,samples) {
       return v;
     });
   }
-  for (const key of slotKeys) if (!paths.has(key)) paths.set(key,new Set());
+  for (const key of portable) if (!paths.has(key)) paths.set(key,new Set());
   const rows=[...paths.keys()].sort().map(key=>({key,owner:owner(key),sources:[...paths.get(key)].sort()}));
-  const total={portable:slotKeys.length,review:rows.filter(row=>row.owner==='review').length,
+  const total={portable:portable.length,review:rows.filter(row=>row.owner==='review').length,
     device:rows.filter(row=>Object.hasOwn(settings,row.owner)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
   for (const group of Object.keys(unported)) total[group]=rows.filter(row=>row.owner===group).length;
   if (samples) {

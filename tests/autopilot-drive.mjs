@@ -443,6 +443,40 @@ try {
     }
     console.log('[autopilot-drive]', JSON.stringify(r));
   }
+  // A car was reversing out of another driver's way and then taking the
+  // space back before that driver could clear the crossing (Gwanghwamun).
+  if (!only || only.includes('교차로양보')) {
+    await traffic.prepareAutopilot();
+    const X = traffic.apm.X, suv = FleetSpecs.suv_mid;
+    piers.length = 0;
+    for (const hz of [30, 60]) for (const speed of [1.4, 5]) {
+      const dt = 1 / hz, z = 5.25, start = 105;
+      const e = Object.assign(X.mkEdge(1, 14, [0, 0, 400, 0]), { id: 0, u: 0, v: 1, ow: 1 });
+      const car = { id: 'sedan_c', pos: new THREE.Vector3(start, 0, z), yaw: -Math.PI / 2, speed: 0, steer: 0 };
+      const motion = new Float64Array(14);
+      const crossing = { kind: 0, x: start + 4.5, y: 0, z, ref: { kind: 'suv_mid', motion, len: suv.length, wid: suv.width, _who: 3 } };
+      const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, edges: [e], nodes: [], tb: () => null,
+        edgesNear: (x, z, add) => add(0), laneOff: (e, l) => 3.5 * (l - 1.5),
+        road: () => true, hit: () => false, obs(x, z, r, add) { if (Math.hypot(x - crossing.x, z - crossing.z) <= r) add(crossing); } });
+      assert.ok(pilot.set(true, 390, 0));
+      let back = start, elapsed = 0;
+      for (let i = 0; i < hz * 18 && car.pos.x <= start + 3; i++) {
+        if (elapsed || (back < start - 1 && Math.abs(car.speed) < .3)) elapsed += dt;
+        crossing.z = z + speed * elapsed;
+        crossing.ref._who = elapsed ? -1 : 3;
+        motion.set([0, elapsed ? speed : 0, 0, 0, crossing.x, 0, crossing.z, 0, 1]);
+        pilot.update(dt);
+        stepCar(car, spec, dt);
+        back = Math.min(car.pos.x, back);
+        assert.ok(!obbHit(crossing.x - car.pos.x, crossing.z - car.pos.z, -Math.sin(car.yaw), -Math.cos(car.yaw),
+          spec.length, spec.width, 0, 1, suv.length, suv.width), 'no contact with crossing SUV');
+        if (elapsed > 0 && elapsed < 2 && speed < 2) assert.ok(car.pos.x - back < .15, 'keep the gap open while the SUV crosses');
+        if (speed === 5 && elapsed >= 2.5) assert.ok(car.pos.x - back > .4, 'resume once the crossing clears');
+      }
+      assert.ok(back < start - 1 && car.pos.x > start + 3, 'give way then resume driving');
+    }
+    console.log('[PASS] Mutual yield and restart at 30 and 60 Hz');
+  }
   // 골목 출발 때 4→3차로 합류에서 SUV 뒤 모서리를 보고 제동하기엔 이미 늦었다.
   if (!only || only.includes('직진합류')) {
     await traffic.prepareAutopilot();
@@ -817,6 +851,9 @@ try {
   const arrived = rows.filter(r => r.arrived).length;
   for (const r of rows) {
     assert.equal(r.errs, 0, `${r.name}: traffic update threw while on autopilot`);
+    // The first three trips set up the queue. This used to stop 2.35 km short
+    // while still meeting the aggregate arrival threshold.
+    if (r.name === '광화문' && !only) assert.ok(r.arrived, '광화문 교차로에서 양보한 뒤 목적지 도착');
     assert.ok(r.offPct <= 1.5, `${r.name}: ${r.offPct}% of samples with a corner off the carriageway`);
     // Starting here alone misses the sedan at the bend. The first three
     // trips leave traffic that used to stall the fourth 2.35 km short.

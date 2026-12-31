@@ -1,4 +1,4 @@
-import { fullWalkerLimit, outerWalkerLimit } from './ambient-budget.js';
+import { fullWalkerLimit, outerWalkerLimit, outsideStride, walkerProjection } from './ambient-budget.js';
 // Far street crowd: hundreds of cheap pedestrians on the same pavement graph as the near citizens (npc.js chunk nets).
 // The near tier (npc.js active and crowd, about 50 people) keeps the detailed life: names, talk, plans, benches, shops.
 // This tier only walks, so it scales: typed arrays, no per person objects, one sort per frame, no allocation per frame.
@@ -27,6 +27,7 @@ import { crossingPace } from './crosswalk.js';
 import { kerbDelay, crossLook } from './walk-style.js';
 import { uploadTransforms } from './instance-uploads.js';
 import { createCrowdEvents, GAIT } from './ambient-events.js';
+import { reachesLevel } from './street-events.js';
 import { behind } from '../people/behind.js';
 export { counted, onCounted, hourOf, hongdaeHour, inHongdae, markHongdae } from './street-counts.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
@@ -275,6 +276,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const landed = F(), still = F(), edge = F(), pausePose = new Int8Array(N);
   const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), planD = new Int8Array(N), planL = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F(), hold = F(), rest = F(), tried = F(), wayT = F(), wayX = F(), wayZ = F(), owed = F();
   const hl = new Uint8Array(N), tp = new Uint8Array(N), hlT = new Float32Array(N), dr = new Uint8Array(N), drX = new Float32Array(N), drZ = new Float32Array(N), d = new Int8Array(N), st = new Uint8Array(N), sg = new Int16Array(N), fdir = new Int8Array(N), mate = new Int16Array(N).fill(-1), g3 = new Int16Array(N).fill(-1), gait = new Int8Array(N), sd = new Int8Array(N);
+  const outside = new Uint8Array(N);
   const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), hid = new Uint8Array(N), red = new Uint8Array(N), hur = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
   const ordOk = i => ch[i] && (st[i] === WALK || st[i] === STOP || st[i] === WAIT);
   // A country road can have tens of walkers in a pool sized for a city.
@@ -342,6 +344,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     if (n && c.c <= 4 && EE?.kerb) { at(c, c.l * .5, 0); const k = EE.kerb(P.x, P.z, -P.tz, P.tx), m = c.c <= 3 ? 1.2 : .8; if (k > 0) { const w = max(.15, min(c._wr, r - m)); c._kz = c._wr - w; c._wr = w; } else if (k < 0) { const w = max(.15, min(c._wl, l - m)); c._kz = c._wl - w; c._wl = w; } }
   }
   const latMax = (c, sgn) => c._wr === undefined ? latBase(c) : sgn < 0 ? c._wl : c._wr;
+  // Use the same nearby circle for new arrivals, kerb stops and detours.
+  const avoidRadius2 = 45 * 45;
   // Where a walker keeps, q from -1 (one edge of the usable pavement) to 1 (the other). The chain line lies near the kerb, so both
   // directions share the whole width: counted from the line, everyone whose right hand is the kerb had a few centimetres and filed along it.
   const latOf = (c, q) => c._wr === undefined ? q * latBase(c) : (c._wr - c._wl) * .5 + q * (c._wr + c._wl) * .5;
@@ -368,7 +372,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     vxS[i] = P.tx * dir * v0[i]; vzS[i] = P.tz * dir * v0[i];
     const g = gAt(E, c, x[i], z[i]); y[i] = yG[i] = Number.isFinite(g) ? g : (dir > 0 ? c.y0 : c.y1) ?? 0;
     const clear = E.avoid?.clear;
-    if (clear && (x[i] - E.px) ** 2 + (z[i] - E.pz) ** 2 < 45 ** 2 && !clear(x[i], z[i], y[i])) {
+    if (clear && (x[i] - E.px) ** 2 + (z[i] - E.pz) ** 2 < avoidRadius2 && !clear(x[i], z[i], y[i])) {
       for (let k = 1; k <= 10; k++) {
         const side = offset + (k & 1 ? dir : -dir) * ceil(k / 2) * .55;
         if (abs(side) > latMax(c, side)) continue;
@@ -430,7 +434,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     if (px[i]?.npc) px[i] = null;
     self.fights?.gone(i);
     if (!ch[i] && st[i] === FREE) return;
-    ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = hid[i] = 0; react.reset(i);
+    ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = outside[i] = hid[i] = 0; react.reset(i);
     if (mate[i] >= 0 && mate[mate[i]] === i) mate[mate[i]] = -1;
     mate[i] = -1; g3[i] = -1; live--;
     while (slotEnd && !ch[slotEnd - 1]) slotEnd--;
@@ -830,7 +834,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   function roomToStop(i, side, E) {
     if (E.avoid && px[i]?.route) return false;
     const clear = E.avoid?.clear;
-    if (!clear || (x[i] - E.px) ** 2 + (z[i] - E.pz) ** 2 > 45 ** 2) return true;
+    if (!clear || (x[i] - E.px) ** 2 + (z[i] - E.pz) ** 2 > avoidRadius2) return true;
     at(ch[i], s[i], sg[i]);
     return canReach(i, P.x - P.tz * side, P.z + P.tx * side, clear);
   }
@@ -843,8 +847,9 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     }
     return true;
   }
-  function step(i, dt, E) {
-    const c = ch[i];
+  // Keep the rare crossing, kerb and taxi branches out of the regular stride.
+  // A new turn can invalidate compiled code while hundreds of other people are walking.
+  function stepAtCrossingOrStop(i, dt, E, c) {
     if (st[i] === CROSS) {
       const P2 = path[i], pts = P2.pts;
       // The walk light starts to blink with people still on the road: they step it out (1.35 x, at most 2.3 m/s, estimated).
@@ -929,6 +934,10 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       }
       return;
     }
+  }
+  function step(i, dt, E) {
+    const c = ch[i];
+    if (st[i] !== WALK) return stepAtCrossingOrStop(i, dt, E, c);
     // walking along the chain; off the measured pavement (a plaza that ended, a kiosk) the lateral aim comes back toward the line
     latT[i] = pavement(i, c, latT[i], dt);
     // Most steps have no sway. The pavement target is already clamped.
@@ -939,6 +948,17 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     }
     const s0 = s[i]; s[i] += d[i] * v[i] * dt;
     // a square beside the road (plazaChains): now and then a walker turns off across it (solo walkers, estimated share)
+    if (c._pz || c._hk?.length) checkPlaza(i, c, s0, E);
+    const e0 = c._e0 || 0, e1 = c._e1 ?? c.l, left = d[i] > 0 ? e1 - s[i] : s[i] - e0;
+    if (ch[i] === c && left < JOIN && (planD[i] !== d[i] || plan[i] && !chainOk(E, plan[i][0]))) { plan[i] = chooseNext(i, E); planD[i] = d[i]; planL[i] = leaveAt(i, c, plan[i]); }
+    if (ch[i] === c && left < JOIN && (left <= 0 || left < planL[i] && plan[i]?.[2])) {
+      if (!passEnd(i, c, E)) return;
+    }
+    // Finish the turn before picking a side. The previous kerb can
+    // point in the opposite direction on the very frame of a join.
+    if ((ev[i] -= dt) <= 0 && st[i] === WALK && mate[i] < 0 && !act[i] && landed[i] <= clk && hold[i] <= 0 && rest[i] <= 0) streetStop(i, c, E);
+  }
+  function checkPlaza(i, c, s0, E) {
     if (c._pz && landed[i] <= clk && mate[i] < 0 && !hl[i] && !act[i]) for (const q of c._pz) if ((q.t - s0) * (q.t - s[i]) < 0 && rand() < q.p && chainOk(E, q.P)) {
       // Near the first corner of a square take the path that comes
       // out ahead. Otherwise a step off the kerb can reverse the walk.
@@ -953,53 +973,49 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       stats.plaza++; break;
     }
     if (ch[i] === c && c._hk?.length && !act[i]) for (const q of c._hk) if ((q - s0) * (q - s[i]) < 0) { pauseBeforeTurn(i); break; }
-    const e0 = c._e0 || 0, e1 = c._e1 ?? c.l, left = d[i] > 0 ? e1 - s[i] : s[i] - e0;
-    if (ch[i] === c && left < JOIN && (planD[i] !== d[i] || plan[i] && !chainOk(E, plan[i][0]))) { plan[i] = chooseNext(i, E); planD[i] = d[i]; planL[i] = leaveAt(i, c, plan[i]); }
-    if (ch[i] === c && left < JOIN && (left <= 0 || left < planL[i])) {
-      s[i] = max(0, min(c.l, s[i]));
-      const l = plan[i]; plan[i] = null; planD[i] = 0;
-      if (!l) {
-        // A walker already leaving through a doorway must not roll a new
-        // choice on every fade frame and turn around halfway through.
-        if (fdir[i] < 0) return;
-        // Dead end: a doorway or a shop when nobody watches; in view, turn back (vanishing in front of the camera looks wrong).
-        if (rand() < .6 && !seen(i, E)) leave(i); else if (react.flees(i)) react.corner(i); else { d[i] = -d[i]; latT[i] = latOf(c, d[i] * rr[i]); pauseBeforeTurn(i); stats.turned++; }
-      } else if (l[2]) {
-        // back over the road they came along: a moment first here too
-        way(c, s[i], -d[i]); nx[i] = l; st[i] = WAIT; sdT[i] = 0; const hx = -W.x, hz = -W.z, gx = (l[3]?.[0] ?? x[i]) - x[i], gz = (l[3]?.[1] ?? z[i]) - z[i], gl = hypot(gx, gz);
-        const back = leads(l, hx, hz, x[i], z[i]) < ROUND || gl > .3 && (gx * hx + gz * hz) / gl < ROUND;
-        // A partner can already be past the first stripe. Wait where
-        // their feet are, instead of walking farther away during the pause.
-        if (back) s[i] = joinAt(c, d[i] > 0, x[i], z[i]);
-        tm[i] = back ? 1 + rand() * 1.5 : 0; cap[i] = 0; latT[i] = lat[i];
-      } else {
-        way(c, s[i], -d[i]); const hx = -W.x, hz = -W.z; enterChain(i, l[0], l[1], l[4], l[5], l[7]);
-        // no other way than back: they stop and think first
-        if (!act[i] && turnsBack(i, hx, hz)) { pauseBeforeTurn(i); stats.back = (stats.back || 0) + 1; }
-      }
+  }
+  function passEnd(i, c, E) {
+    s[i] = max(0, min(c.l, s[i]));
+    const l = plan[i]; plan[i] = null; planD[i] = 0;
+    if (!l) {
+      // A walker already leaving through a doorway must not roll a new
+      // choice on every fade frame and turn around halfway through.
+      if (fdir[i] < 0) return false;
+      // Dead end: a doorway or a shop when nobody watches; in view, turn back (vanishing in front of the camera looks wrong).
+      if (rand() < .6 && !seen(i, E)) leave(i); else if (react.flees(i)) react.corner(i); else { d[i] = -d[i]; latT[i] = latOf(c, d[i] * rr[i]); pauseBeforeTurn(i); stats.turned++; }
+    } else if (l[2]) {
+      // back over the road they came along: a moment first here too
+      way(c, s[i], -d[i]); nx[i] = l; st[i] = WAIT; sdT[i] = 0; const hx = -W.x, hz = -W.z, gx = (l[3]?.[0] ?? x[i]) - x[i], gz = (l[3]?.[1] ?? z[i]) - z[i], gl = hypot(gx, gz);
+      const back = leads(l, hx, hz, x[i], z[i]) < ROUND || gl > .3 && (gx * hx + gz * hz) / gl < ROUND;
+      // A partner can already be past the first stripe. Wait where
+      // their feet are, instead of walking farther away during the pause.
+      if (back) s[i] = joinAt(c, d[i] > 0, x[i], z[i]);
+      tm[i] = back ? 1 + rand() * 1.5 : 0; cap[i] = 0; latT[i] = lat[i];
+    } else {
+      way(c, s[i], -d[i]); const hx = -W.x, hz = -W.z; enterChain(i, l[0], l[1], l[4], l[5], l[7]);
+      // no other way than back: they stop and think first
+      if (!act[i] && turnsBack(i, hx, hz)) { pauseBeforeTurn(i); stats.back = (stats.back || 0) + 1; }
     }
-    // events: a stop by the building side on a busy street, a doorway out of sight
-    // Finish the turn before picking a side. The previous kerb can
-    // point in the opposite direction on the very frame of a join.
-    if ((ev[i] -= dt) <= 0 && st[i] === WALK && mate[i] < 0 && !act[i] && landed[i] <= clk && hold[i] <= 0 && rest[i] <= 0) {
-      const busy = c.zn === 'commercial' || c.zn === 'subway' || c.v >= .75;
-      ev[i] = 8 + rand() * 30;
-      const r = rand();
-      // late night by a main or side road: hail a taxi at the kerb, facing the traffic (E.hail by hour and district, estimated)
-      if (E.hail > 0 && c.c <= 3 && rand() < E.hail) {
-        const k = kerb(c, E), side = k * (latMax(c, k) + (c._kz || 0));
-        if (!roomToStop(i, side, E)) { ev[i] = 2; return; }
-        latT[i] = side;
-        st[i] = STOP; pausePose[i] = 1; hl[i] = 1; hlT[i] = rand() * 3; tm[i] = 25 + rand() * 70; gait[i] = 0; stats.hails++;
-      }
-      else if (r < (busy ? AMB.stopRate : AMB.stopRate * .4) * 30 * (E.stopMul || 1)) {
-        const k = -kerb(c, E), side = k * latMax(c, k);
-        if (!roomToStop(i, side, E)) { ev[i] = 2; return; }
-        latT[i] = side;
-        st[i] = STOP; tm[i] = (3 + rand() * 9) * (E.stopMul > 1 ? 1.6 : 1); pausePose[i] = rand() < .4 && !E.umb ? -1 : 1; // no phone pose under an umbrella
-      }
-      else if (r > 1 - AMB.churn * 30 * (busy ? 1.6 : .8) && !seen(i, E)) leave(i);
+    return true;
+  }
+  function streetStop(i, c, E) {
+    const busy = c.zn === 'commercial' || c.zn === 'subway' || c.v >= .75;
+    ev[i] = 8 + rand() * 30;
+    const r = rand();
+    // late night by a main or side road: hail a taxi at the kerb, facing the traffic (E.hail by hour and district, estimated)
+    if (E.hail > 0 && c.c <= 3 && rand() < E.hail) {
+      const k = kerb(c, E), side = k * (latMax(c, k) + (c._kz || 0));
+      if (!roomToStop(i, side, E)) { ev[i] = 2; return; }
+      latT[i] = side;
+      st[i] = STOP; pausePose[i] = 1; hl[i] = 1; hlT[i] = rand() * 3; tm[i] = 25 + rand() * 70; gait[i] = 0; stats.hails++;
     }
+    else if (r < (busy ? AMB.stopRate : AMB.stopRate * .4) * 30 * (E.stopMul || 1)) {
+      const k = -kerb(c, E), side = k * latMax(c, k);
+      if (!roomToStop(i, side, E)) { ev[i] = 2; return; }
+      latT[i] = side;
+      st[i] = STOP; tm[i] = (3 + rand() * 9) * (E.stopMul > 1 ? 1.6 : 1); pausePose[i] = rand() < .4 && !E.umb ? -1 : 1; // no phone pose under an umbrella
+    }
+    else if (r > 1 - AMB.churn * 30 * (busy ? 1.6 : .8) && !seen(i, E)) leave(i);
   }
 
   // Walkers behind a building step every eighth frame, companions in the same one.
@@ -1015,7 +1031,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     }
     order[q] = i;
   }
-  function interact(dt, E) {
+  function sortWalkers() {
     // Keep last frame's almost sorted order by pavement, position and slot.
     // Compact and insert together. The write cursor never overtakes k.
     const prev = nOrd; nOrd = 0;
@@ -1026,21 +1042,25 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     if (nOrd < live) for (let i = 0; i < slotEnd; i++) if (!inO[i] && ordOk(i)) {
       inO[i] = 1; insertWalker(i);
     }
-    const oth = E.oth, no = E.nOth | 0;
-    if (no) {
-      heads.fill(-1); occupied.fill(0);
-      if (nextOther.length < no) nextOther = new Int32Array(no * 2);
-      // Prepend backwards to keep the original order within each cell.
-      for (let k = no - 1; k >= 0; k--) {
-        const X = oth[k * 2], Z = oth[k * 2 + 1], key = cellKey(floor(X / 2), floor(Z / 2));
-        nextOther[k] = heads[key]; heads[key] = k;
-        const col = floor(X / 4), row = floor(Z / 4);
-        const bits = (1 << (col - 1)) | (1 << col) | (1 << (col + 1));
-        occupied[(row - 1) & 63] |= bits;
-        occupied[row & 63] |= bits;
-        occupied[(row + 1) & 63] |= bits;
-      }
+  }
+  function indexOthers(oth, no) {
+    heads.fill(-1); occupied.fill(0);
+    if (nextOther.length < no) nextOther = new Int32Array(no * 2);
+    // Prepend backwards to keep the original order within each cell.
+    for (let k = no - 1; k >= 0; k--) {
+      const X = oth[k * 2], Z = oth[k * 2 + 1], key = cellKey(floor(X / 2), floor(Z / 2));
+      nextOther[k] = heads[key]; heads[key] = k;
+      const col = floor(X / 4), row = floor(Z / 4);
+      const bits = (1 << (col - 1)) | (1 << col) | (1 << (col + 1));
+      occupied[(row - 1) & 63] |= bits;
+      occupied[row & 63] |= bits;
+      occupied[(row + 1) & 63] |= bits;
     }
+  }
+  function interact(dt, E) {
+    sortWalkers();
+    const oth = E.oth, no = E.nOth | 0;
+    if (no) indexOthers(oth, no);
     // under umbrellas people keep wider gaps: canopies about 1 m across (gk 1 dry)
     const uk = E.umb > 0 ? 1.45 : 1;
     for (let k = 0; k < nOrd; k++) {
@@ -1087,8 +1107,9 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         // whoever kept to the edge was pressed against it and walked through the person.
         const at0 = lat[i] + blockLat;
         if (sdT[i] <= 0) {
-          const near1 = blockLat * di >= 0 ? -1 : 1, free1 = q => abs(clampLat(c, at0 + q * di * .6) - at0);
-          sd[i] = free1(near1) >= .45 || free1(near1) >= free1(-near1) ? near1 : -near1; sdT[i] = 1.2; stats.dodged++;
+          const near1 = blockLat * di >= 0 ? -1 : 1, shift = near1 * di * .6;
+          const space = abs(clampLat(c, at0 + shift) - at0);
+          sd[i] = space >= .45 || space >= abs(clampLat(c, at0 - shift) - at0) ? near1 : -near1; sdT[i] = 1.2; stats.dodged++;
         }
         latT[i] = clampLat(c, at0 + sd[i] * di * .6);
       } else if (lead >= 0) {
@@ -1236,7 +1257,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   function tailEvents(E) {
     for (const e of react.list) if (e.id > tLast) for (let b = 0; b < TN; b++) {
       if (!tc[b] || tlead[b] >= 0 || tRun[b] || tfd[b] < 0) continue; tPos(b);
-      const q = hypot(tx[b] - e.x, tz[b] - e.z); if (q > e.K.run * (.6 + .4 * e.power) || abs(ty[b] - e.y) > 12) continue;
+      const q = hypot(tx[b] - e.x, tz[b] - e.z); if (q > e.K.run * (.6 + .4 * e.power) || !reachesLevel(e, ty[b])) continue;
       const f = tfol[b], kid = E.tkid?.(b) || f >= 0 && E.tkid?.(f); tEv[b] = e; tv0[b] = tv[b]; tRun[b] = clk + 5 + 6 * rand() + (e.K.run - q) / 5;
       tv[b] = kid ? 2.8 : tv[b] < 1.15 ? 1.9 : 3 + rand();
       if (tVx[b] * (e.x - tx[b]) + tVz[b] * (e.z - tz[b]) > 0) tBack(b, E); else { const s1 = tsB[b] - td[b] * tSpeed[b] * max(0, tEnd[b] - clk); tCut(b, E); tsB[b] = min(tc[b].l, max(0, s1)); tPiece(b, E, false); }
@@ -1630,7 +1651,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     stats.walk = stats.wait = stats.cross = stats.stop = 0;
     ob.length = 0;
     const out2 = (AMB.rOut + 25) ** 2, handoff2 = E.air ? 0 : AMB.cOut ** 2;
-    self.fights?.frame(dt); const av = E.avoid, avR = 45, phase3 = frameN % 3;
+    self.fights?.frame(dt);
+    const spacing = E.outsideStride, view = E.walkerView;
     for (let i = 0; i < slotEnd; i++) {
       if (!ch[i]) continue;
       const dx = x[i] - E.px, dz = z[i] - E.pz, dist2 = dx * dx + dz * dz;
@@ -1668,9 +1690,24 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       // check, stagger whole groups together by their leader's slot.
       const calm = dist2 > 50 * 50 && st[i] === WALK && !hl[i] && fade[i] >= 1 && !act[i] && gait[i] !== GAIT.RUN;
       const away = calm && hid[i] > 0, lod = calm && (away || dist2 > 75 * 75 || mate[i] < 0 && g3[i] < 0);
-      const lk = away ? 8 : lod ? dist2 > 110 * 110 ? 4 : 2 : 1;
+      const leader = lod ? turnOf(i) : i;
+      let lk = away ? 8 : lod ? dist2 > 110 * 110 ? 4 : 2 : 1;
+      // Stay outside the 60 m vehicle reaction zone. A group still
+      // samples together when turning away from the camera. Every
+      // visible step and every shadow is drawn even between samples.
+      if (spacing && lod && !away && dist2 > 60 * 60) {
+        if (outside[i] > 1 && outside[leader] > 1)
+          lk = dist2 > 75 * 75 ? spacing : 4;
+        else if (view && dist2 > 75 * 75 && !hold[i] && !ch[i].strideGain) {
+          // Depth in the current lens, including zoom. Leave a close-up
+          // on the usual schedule even with the player far from the camera.
+          const depth = -(view[2] * x[i] + view[6] * (y[i] + .9) + view[10] * z[i] + view[14]);
+          if (dist2 > 110 * 110 && depth > E.tinyDepth) lk = spacing;
+          else if (depth > E.smallDepth) lk = 4;
+        }
+      }
       far[i] = lod ? lk : 0;
-      if (lod && (turnOf(i) + frameN) & (lk - 1)) {
+      if (lod && (leader + frameN) & (lk - 1)) {
         owed[i] += dt; stats.walk++; if (away) continue; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
         const e = length2(ex, ez); if (e > 1e-5) ph[i] = E.phase ? E.phase(ph[i], e, arch[i], i) : (ph[i] + e * .7) % 1;
         continue;
@@ -1678,162 +1715,186 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const dl = dt + owed[i]; owed[i] = 0; // the time really passed: counting two frames where only one was skipped threw them forward at the 50 m line
       if (E.hidden && (lk > 1 || !((i + frameN) & 7))) hid[i] = E.hidden(x[i], z[i], y[i]) ? 1 : 0;
       if (dist2 > out2 || !chainOk(E, ch[i]) && st[i] !== CROSS) { free(i); continue; }
-      if (tOn && dist2 > handoff2 && fdir[i] > 0 && st[i] === WALK && fade[i] >= 1 && g3[i] < 0 && !hl[i] && !(E.air && (d[i] > 0 ? ch[i].l - s[i] : s[i]) < 1.5) && toTail(i, E)) continue;
-      // The target drops while tiles ahead are still being linked. A passing car (E.passing) keeps the people beside it.
-      if (over > 0 && fdir[i] > 0 && st[i] === WALK && !(E.passing && dist2 < 80 * 80) && !seen(i, E)) { leave(i); over--; }
-      // over the cap the outer ring keeps its thinner share: walkers who drift past 150 m turn off unseen (a doorway, a side
-      // street) about once a minute, and their places respawn by the weights above, mostly near the player
-      else if (capped && dist2 > 150 * 150 && fdir[i] > 0 && st[i] === WALK && mate[i] < 0 && g3[i] < 0 && ((seed[i] + frameN) % 1800) < lk && !seen(i, E)) leave(i);
-      else if (capped && ch[i]._over > 0 && ch[i]._shN === shareN && fdir[i] > 0 && st[i] === WALK && !hl[i] && !act[i] && (mate[i] < 0 || mate[i] > i) && g3[i] < 0 && ((seed[i] + frameN) & 31) < lk && !seen(i, E)) { ch[i]._over -= mate[i] < 0 ? 1 : 2; leave(i); }
-      if (fdir[i] < 0) {
-        if ((fade[i] -= dl / .9) <= 0) { free(i); continue; }
-      } else if (fade[i] < 1) fade[i] = min(1, fade[i] + dl / 1.4);
-      if (act[i] && react.tick(i, dl, E)) { // startled or crouched
-        vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += ((react.gazes(i) ? react.turned(i) : 0) - hd[i]) * min(1, dl * 6);
-        if (E.car && dist2 < 60 * 60 && gait[i] !== GAIT.DUCK) carScare(i, E, dl);
-        continue;
+      if (tOn && dist2 > handoff2 && tryHandoff(i, E)) continue;
+      if (over > 0 || capped) over = leaveIfCrowded(i, over, dist2, lk, E);
+      // Fully visible walkers normally stay at 1. Avoid two Float32 writes per step.
+      if (fade[i] < 1 || fdir[i] < 0) {
+        fade[i] += fdir[i] * dl / (fdir[i] > 0 ? 1.4 : .9);
+        if (fade[i] <= 0 && fdir[i] < 0) { free(i); continue; }
+        if (fade[i] > 1) fade[i] = 1;
       }
-      const last = px[i];
-      if (last?.route && (!av || dist2 >= avR * avR || st[i] !== WALK || last.chain !== ch[i] ||
-          last.dir !== d[i] || ch[i].strideGain)) last.route = last.vehicle = last.chain = null;
-      const was = st[i], m = mate[i], alone = !(m >= 0 && mate[m] === i) && g3[i] < 0;
-      // Standing a moment (blocked, or about to turn back): alone, or with the one who leads the group.
-      const L0 = m >= 0 && m < i ? m : g3[i] >= 0 ? g3[i] : i;
-      if (rest[i] > 0 && !ch[i].strideGain) rest[i] = 0;
-      if (st[i] === WALK && (rest[i] > 0 || L0 !== i && rest[L0] > 0 && ch[L0] === ch[i])) { rest[i] -= dl; gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5); continue; }
-      if (st[i] === WALK && !ch[i].strideGain && ((hold[i] > 0 || L0 === i && !lod) && stuck(i, dl) || L0 !== i && hold[L0] > 0)) {
-        gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5);
-        // A deliberate about-turn starts on the spot. A blocked walker
-        // still faces the way ahead, and the pair turn together.
-        const leader = hold[i] > 0 ? i : L0;
-        if (tried[leader] < 0 && hold[leader] < .55 && ch[i] === ch[leader]) {
-          way(ch[i], s[i], d[leader]);
-          face(i, atan2(W.x, W.z), dl * 7, dt);
-        }
-        if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
-        continue;
-      }
-      if (last?.route || L0 !== i) groupStep(i, dl, E, m, L0, last, dist2 < avR * avR);
-      else step(i, dl, E);
-      if (!ch[i]) continue;
-      if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
-      const S = st[i];
-      // The turn may have begun in this very step. Don't take a
-      // single stride in the new direction before the rest of the pause.
-      if (S === WALK && (hold[i] > 0 || L0 !== i && hold[L0] > 0 && ch[i] === ch[L0])) {
-        stats.stop++; gait[i] = 0; vxS[i] = vzS[i] = 0;
-      } else if (S === WALK && was !== CROSS) {
-        stats.walk++;
-        // a jam (a narrow path blocked by someone standing, a short dead-end piece): after 6 s at a standstill a walker gives up the
-        // way, out of sight it leaves, in sight it turns back (as people do), so a queue never grows without end
-        if (v[i] < .05 && !(mate[i] >= 0 && mate[mate[i]] === i && mate[i] < i) && g3[i] < 0) { if ((stk[i] += dl) > 6) { stk[i] = 0; stats.unjam = (stats.unjam || 0) + 1; if (!seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = latOf(ch[i], d[i] * rr[i]); v[i] = v0[i] * .5; } } }
-        else stk[i] = 0;
-        sg[i] = at(ch[i], s[i], sg[i]);
-        const ox = x[i], oz = z[i]; nxW[i] = -P.tz; nzW[i] = P.tx; const wx = P.tx * d[i], wz = P.tz * d[i];
-        const interval = moveOnPath(i, hid[i] ? dl : dt, 7, ch[i].strideGain, dt, lk);
-        if (!alone && !hid[i] && !ch[i].strideGain) roomForGroup(i, m, L0, ox, oz);
-        const stride = runs(i);
-        // props, the player and the near citizens: the carjack avoid() through a proxy, every third frame near the player
-        if (av && dist2 < avR * avR && i % 3 === phase3) {
-          if (walkAround(i, E, dl, dist2, stride, L0, wx, wz)) continue;
-        }
-        const mx = x[i] - ox, mz = z[i] - oz, ml = length2(mx, mz);
-        vxS[i] = mx / interval; vzS[i] = mz / interval;
-        movingFeet(i, ml, interval, stride);
-        if (ml > 1e-4) {
-          const own = v[i] < .35 || mx * wx + mz * wz < 0;
-          face(i, own ? atan2(wx, wz) : atan2(mx, mz), dl * 6, dt);
-        }
-        ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
-      } else if (S === WAIT) {
-        stats.wait++;
-        sg[i] = at(ch[i], s[i], sg[i]);
-        nxW[i] = -P.tz; nzW[i] = P.tx;
-        const ox = x[i], oz = z[i];
-        moveOnPath(i, dt, 3);
-        if (!alone) roomForGroup(i, m, L0, ox, oz);
-        const ml = length2(x[i] - ox, z[i] - oz);
-        movingFeet(i, ml, dt, 1);
-        if (gait[i] && ml) ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
-        // face the crossing
-        if (nx[i]) {
-          const q = nx[i][3];
-          if (q?.length >= 4 && (q[0] - x[i]) ** 2 + (q[1] - z[i]) ** 2 > 1) { P.x = q[0]; P.z = q[1]; }
-          else landing(nx[i]);
-          face(i, atan2(P.x - x[i], P.z - z[i]), dl * 4, dt);
-        }
-      } else if (S === CROSS || was === CROSS) { // who steps off the crossing has made this frame's step already: a second one looked like a dart
-        stats.cross++; gait[i] = runs(i);
-        ob.push(i);
-      } else if (dr[i]) {
-        // a taxi stopped for them: walk off the kerb to its door (the traffic sets the door point and takes them in, door())
-        stats.stop++;
-        const dx = drX[i] - x[i], dz = drZ[i] - z[i], L = length2(dx, dz), stride = min(L, 1.25 * dl);
-        if (L > .02) {
-          x[i] += dx / L * stride; z[i] += dz / L * stride;
-          face(i, atan2(dx, dz), dl * 6, dt);
-          gait[i] = 1;
-          ph[i] = E.phase ? E.phase(ph[i], stride, arch[i], i) : (ph[i] + stride * .7) % 1;
-        } else gait[i] = 0;
-      } else {
-        stats.stop++;
-        // Finish the walk to the building or kerb before taking out a phone or hailing a taxi.
-        sg[i] = at(ch[i], s[i], sg[i]);
-        lat[i] += max(-.5 * dl, min(.5 * dl, latT[i] - lat[i]));
-        const ox = x[i], oz = z[i];
-        moveOnPath(i, dt, 2);
-        if (pausePose[i]) {
-          const dx = x[i] - ox, dz = z[i] - oz, ml = length2(dx, dz);
-          if (!act[i] && (ml > .1 * dt || abs(latT[i] - lat[i]) > .06)) {
-            gait[i] = 1;
-            ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
-            if (ml > .1 * dt) face(i, atan2(dx, dz), dl * 5, dt);
-          } else {
-            if (!act[i]) gait[i] = min(0, pausePose[i]);
-            pausePose[i] = 0;
-          }
-        }
-        if (hl[i] && !pausePose[i]) {
-          // hailing: turn to the road, arm up for about 2.5 s every 7 s (the wave clip, -3), else stand watching the traffic
-          const kb = kerb(ch[i], E), ry = atan2(-P.tz * kb, P.tx * kb);
-          face(i, ry, dl * 3, dt);
-          const c7 = ((hlT[i] += dl) % 7);
-          if (c7 < 2.5 && abs(lat[i] - latT[i]) < .3) { gait[i] = -3; ph[i] = .4 + .1 * sin(c7 * 7); } else gait[i] = 0;
-        }
-      }
-      // head: companions glance at each other, people glance at a player within 5 m ahead (like the near citizens), else ahead
-      let ht = 0;
-      if ((hdT[i] -= dl) <= 0) { hdT[i] = 3 + rand() * 7; hdA[i] = m >= 0 && mate[m] === i ? (rand() < .6 ? 1.2 : 0) : rand() < .25 ? 1 : 0; }
-      if (scT[i] > 0 && E.car) {
-        // jumped aside: the eyes stay on the car until it is well past
-        scT[i] -= dl;
-        const r = atan2(E.car.x - x[i], E.car.z - z[i]) - yaw[i]; ht = max(-1, min(1, turnDelta(r)));
-      } else if (lrT[i] > 0) {
-        // stepping off the kerb: left first, where the near lane's cars come from, then right
-        lrT[i] -= dl; ht = lrT[i] > .65 ? .95 : -.85;
-      } else if (act[i] && react.gazes(i)) ht = react.turned(i);
-      else if (hdA[i] > 0) {
-        hdA[i] -= dl;
-        if (m >= 0 && mate[m] === i) { const r = atan2(x[m] - x[i], z[m] - z[i]) - yaw[i]; ht = max(-1, min(1, turnDelta(r))); }
-        else ht = (seed[i] >>> 2) & 1 ? .6 : -.6;
-      } else if (dist2 < 5 * 5 && S !== CROSS) {
-        const r = atan2(E.px - x[i], E.pz - z[i]) - yaw[i], rr2 = turnDelta(r);
-        if (abs(rr2) < 1.6 && ((seed[i] >>> 5) % 10) < 6) ht = max(-1, min(1, rr2));
-      }
-      hd[i] += (ht - hd[i]) * min(1, dl * 3.5);
-      // A two-frame stride must not turn an old half-second timer into
-      // a short, apparently fresh one when we come close to steps.
-      const delay = ch[i]?.groundDelay;
-      if (delay && dist2 < 55 * 55 && (yT[i] > Math.fround(delay) || yT[i] <= dl)) {
-        // Carry this stride to the round-robin pass, to take the step on
-        // the same frame the new height arrives, not another stride later.
-        yT[i] = -dl;
-        continue;
-      }
-      yT[i] = max(0, yT[i] - dl);
-      followGround(i, dl);
+      advanceOne(i, dt, dl, lk, dist2, E);
     }
     groundPass(dt, E);
+  }
+  function tryHandoff(i, E) {
+    return fdir[i] > 0 && st[i] === WALK && fade[i] >= 1 && g3[i] < 0 && !hl[i] && !(E.air && (d[i] > 0 ? ch[i].l - s[i] : s[i]) < 1.5) && toTail(i, E);
+  }
+  function leaveIfCrowded(i, over, dist2, lk, E) {
+    if (fdir[i] <= 0 || st[i] !== WALK) return over;
+    // The target drops while tiles ahead are still being linked. A passing car (E.passing) keeps the people beside it.
+    if (over > 0 && !(E.passing && dist2 < 80 * 80) && !seen(i, E)) { leave(i); over--; }
+    // over the cap the outer ring keeps its thinner share: walkers who drift past 150 m turn off unseen (a doorway, a side
+    // street) about once a minute, and their places respawn by the weights above, mostly near the player
+    else if (capped && dist2 > 150 * 150 && mate[i] < 0 && g3[i] < 0 && ((seed[i] + frameN) % 1800) < lk && !seen(i, E)) leave(i);
+    else if (capped && ch[i]._over > 0 && ch[i]._shN === shareN && !hl[i] && !act[i] && (mate[i] < 0 || mate[i] > i) && g3[i] < 0 && ((seed[i] + frameN) & 31) < lk && !seen(i, E)) { ch[i]._over -= mate[i] < 0 ? 1 : 2; leave(i); }
+    return over;
+  }
+  function advanceOne(i, dt, dl, lk, dist2, E) {
+    if (act[i] && react.tick(i, dl, E)) { // startled or crouched
+      vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += ((react.gazes(i) ? react.turned(i) : 0) - hd[i]) * min(1, dl * 6);
+      if (E.car && dist2 < 60 * 60 && gait[i] !== GAIT.DUCK) carScare(i, E, dl);
+      return;
+    }
+    const last = px[i];
+    if (last?.route && (!E.avoid || dist2 >= avoidRadius2 || st[i] !== WALK || last.chain !== ch[i] ||
+        last.dir !== d[i] || ch[i].strideGain)) last.route = last.vehicle = last.chain = null;
+    const was = st[i], m = mate[i], alone = !(m >= 0 && mate[m] === i) && g3[i] < 0;
+    // Standing a moment (blocked, or about to turn back): alone, or with the one who leads the group.
+    const L0 = m >= 0 && m < i ? m : g3[i] >= 0 ? g3[i] : i;
+    if (rest[i] > 0 && !ch[i].strideGain) rest[i] = 0;
+    if (st[i] === WALK && (rest[i] > 0 || L0 !== i && rest[L0] > 0 && ch[L0] === ch[i])) { rest[i] -= dl; gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5); return; }
+    if (st[i] === WALK && !ch[i].strideGain && ((hold[i] > 0 || L0 === i && lk === 1) && stuck(i, dl) || L0 !== i && hold[L0] > 0)) {
+      gait[i] = 0; vxS[i] = vzS[i] = 0; stats.stop++; hd[i] += (0 - hd[i]) * min(1, dl * 3.5);
+      // A deliberate about-turn starts on the spot. A blocked walker
+      // still faces the way ahead, and the pair turn together.
+      const leader = hold[i] > 0 ? i : L0;
+      if (tried[leader] < 0 && hold[leader] < .55 && ch[i] === ch[leader]) {
+        way(ch[i], s[i], d[leader]);
+        face(i, atan2(W.x, W.z), dl * 7, dt);
+      }
+      if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
+      return;
+    }
+    if (last?.route || L0 !== i) groupStep(i, dl, E, m, L0, last, dist2 < avoidRadius2);
+    else step(i, dl, E);
+    if (!ch[i]) return;
+    if (E.car && dist2 < 60 * 60) carScare(i, E, dl);
+    const S = st[i];
+    // The turn may have begun in this very step. Don't take a
+    // single stride in the new direction before the rest of the pause.
+    if (S === WALK && (hold[i] > 0 || L0 !== i && hold[L0] > 0 && ch[i] === ch[L0])) {
+      stats.stop++; gait[i] = 0; vxS[i] = vzS[i] = 0;
+    } else if (S === WALK && was !== CROSS) {
+      if (strideAlong(i, dt, dl, lk, dist2, E, m, L0, alone)) return; // knocked down, the fall takes over
+    } else moveAtCrossingOrStop(i, dt, dl, S, was, E, m, L0, alone);
+    glance(i, dl, m, dist2, S, E);
+    // A two-frame stride must not turn an old half-second timer into
+    // a short, apparently fresh one when we come close to steps.
+    const delay = ch[i]?.groundDelay;
+    if (delay && dist2 < 55 * 55 && (yT[i] > Math.fround(delay) || yT[i] <= dl)) {
+      // Carry this stride to the round-robin pass, to take the step on
+      // the same frame the new height arrives, not another stride later.
+      yT[i] = -dl;
+      return;
+    }
+    yT[i] = max(0, yT[i] - dl);
+    followGround(i, dl);
+  }
+  function strideAlong(i, dt, dl, lk, dist2, E, m, L0, alone) {
+    stats.walk++;
+    // a jam (a narrow path blocked by someone standing, a short dead-end piece): after 6 s at a standstill a walker gives up the
+    // way, out of sight it leaves, in sight it turns back (as people do), so a queue never grows without end
+    if (v[i] < .05 && !(mate[i] >= 0 && mate[mate[i]] === i && mate[i] < i) && g3[i] < 0) { if ((stk[i] += dl) > 6) { stk[i] = 0; stats.unjam = (stats.unjam || 0) + 1; if (!seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = latOf(ch[i], d[i] * rr[i]); v[i] = v0[i] * .5; } } }
+    else stk[i] = 0;
+    sg[i] = at(ch[i], s[i], sg[i]);
+    const ox = x[i], oz = z[i]; nxW[i] = -P.tz; nzW[i] = P.tx; const wx = P.tx * d[i], wz = P.tz * d[i];
+    const interval = moveOnPath(i, hid[i] ? dl : dt, 7, ch[i].strideGain, dt, lk);
+    if (!alone && !hid[i] && !ch[i].strideGain) roomForGroup(i, m, L0, ox, oz);
+    const stride = runs(i);
+    // props, the player and the near citizens: the carjack avoid() through a proxy, every third frame near the player
+    if (E.avoid && dist2 < avoidRadius2 && i % 3 === frameN % 3) {
+      if (walkAround(i, E, dl, dist2, stride, L0, wx, wz)) return true;
+    }
+    const mx = x[i] - ox, mz = z[i] - oz, ml = length2(mx, mz);
+    vxS[i] = mx / interval; vzS[i] = mz / interval;
+    movingFeet(i, ml, interval, stride);
+    if (ml > 1e-4) {
+      const own = v[i] < .35 || mx * wx + mz * wz < 0;
+      face(i, own ? atan2(wx, wz) : atan2(mx, mz), dl * 6, dt);
+    }
+    ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
+    return false;
+  }
+  function moveAtCrossingOrStop(i, dt, dl, S, was, E, m, L0, alone) {
+    if (S === WAIT) {
+      stats.wait++;
+      sg[i] = at(ch[i], s[i], sg[i]);
+      nxW[i] = -P.tz; nzW[i] = P.tx;
+      const ox = x[i], oz = z[i];
+      moveOnPath(i, dt, 3);
+      if (!alone) roomForGroup(i, m, L0, ox, oz);
+      const ml = length2(x[i] - ox, z[i] - oz);
+      movingFeet(i, ml, dt, 1);
+      if (gait[i] && ml) ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
+      // face the crossing
+      if (nx[i]) {
+        const q = nx[i][3];
+        if (q?.length >= 4 && (q[0] - x[i]) ** 2 + (q[1] - z[i]) ** 2 > 1) { P.x = q[0]; P.z = q[1]; }
+        else landing(nx[i]);
+        face(i, atan2(P.x - x[i], P.z - z[i]), dl * 4, dt);
+      }
+    } else if (S === CROSS || was === CROSS) { // who steps off the crossing has made this frame's step already: a second one looked like a dart
+      stats.cross++; gait[i] = runs(i);
+      ob.push(i);
+    } else if (dr[i]) {
+      // a taxi stopped for them: walk off the kerb to its door (the traffic sets the door point and takes them in, door())
+      stats.stop++;
+      const dx = drX[i] - x[i], dz = drZ[i] - z[i], L = length2(dx, dz), stride = min(L, 1.25 * dl);
+      if (L > .02) {
+        x[i] += dx / L * stride; z[i] += dz / L * stride;
+        face(i, atan2(dx, dz), dl * 6, dt);
+        gait[i] = 1;
+        ph[i] = E.phase ? E.phase(ph[i], stride, arch[i], i) : (ph[i] + stride * .7) % 1;
+      } else gait[i] = 0;
+    } else {
+      stats.stop++;
+      // Finish the walk to the building or kerb before taking out a phone or hailing a taxi.
+      sg[i] = at(ch[i], s[i], sg[i]);
+      lat[i] += max(-.5 * dl, min(.5 * dl, latT[i] - lat[i]));
+      const ox = x[i], oz = z[i];
+      moveOnPath(i, dt, 2);
+      if (pausePose[i]) {
+        const dx = x[i] - ox, dz = z[i] - oz, ml = length2(dx, dz);
+        if (!act[i] && (ml > .1 * dt || abs(latT[i] - lat[i]) > .06)) {
+          gait[i] = 1;
+          ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
+          if (ml > .1 * dt) face(i, atan2(dx, dz), dl * 5, dt);
+        } else {
+          if (!act[i]) gait[i] = min(0, pausePose[i]);
+          pausePose[i] = 0;
+        }
+      }
+      if (hl[i] && !pausePose[i]) {
+        // hailing: turn to the road, arm up for about 2.5 s every 7 s (the wave clip, -3), else stand watching the traffic
+        const kb = kerb(ch[i], E), ry = atan2(-P.tz * kb, P.tx * kb);
+        face(i, ry, dl * 3, dt);
+        const c7 = ((hlT[i] += dl) % 7);
+        if (c7 < 2.5 && abs(lat[i] - latT[i]) < .3) { gait[i] = -3; ph[i] = .4 + .1 * sin(c7 * 7); } else gait[i] = 0;
+      }
+    }
+  }
+  function glance(i, dl, m, dist2, S, E) {
+    // head: companions glance at each other, people glance at a player within 5 m ahead (like the near citizens), else ahead
+    let ht = 0;
+    if ((hdT[i] -= dl) <= 0) { hdT[i] = 3 + rand() * 7; hdA[i] = m >= 0 && mate[m] === i ? (rand() < .6 ? 1.2 : 0) : rand() < .25 ? 1 : 0; }
+    if (scT[i] > 0 && E.car) {
+      // jumped aside: the eyes stay on the car until it is well past
+      scT[i] -= dl;
+      const r = atan2(E.car.x - x[i], E.car.z - z[i]) - yaw[i]; ht = max(-1, min(1, turnDelta(r)));
+    } else if (lrT[i] > 0) {
+      // stepping off the kerb: left first, where the near lane's cars come from, then right
+      lrT[i] -= dl; ht = lrT[i] > .65 ? .95 : -.85;
+    } else if (act[i] && react.gazes(i)) ht = react.turned(i);
+    else if (hdA[i] > 0) {
+      hdA[i] -= dl;
+      if (m >= 0 && mate[m] === i) { const r = atan2(x[m] - x[i], z[m] - z[i]) - yaw[i]; ht = max(-1, min(1, turnDelta(r))); }
+      else ht = (seed[i] >>> 2) & 1 ? .6 : -.6;
+    } else if (dist2 < 5 * 5 && S !== CROSS) {
+      const r = atan2(E.px - x[i], E.pz - z[i]) - yaw[i], rr2 = turnDelta(r);
+      if (abs(rr2) < 1.6 && ((seed[i] >>> 5) % 10) < 6) ht = max(-1, min(1, rr2));
+    }
+    hd[i] += (ht - hd[i]) * min(1, dl * 3.5);
   }
   function followGround(i, dl) {
     y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i]));
@@ -1857,7 +1918,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   }
 
   const self = {
-    N, frame, stats, ob, falls, react, knock, loosen,
+    N, frame, stats, ob, outside, falls, react, knock, loosen,
     bump(i) { const b = px[i]?.shv; return b?.until > clk ? b : null; },
     get slotEnd() { return slotEnd; }, get tailEnd() { return tailEnd; },
     // ambient-fight.js holds a walker for a while: their age, a step to a place, the ground under them, and back to their own way
@@ -1887,6 +1948,7 @@ export function createAmbientCrowd(o) {
   // tail looks (the light outer ring): picked once, handed over with the walker both ways
   const tlooks = new Array(TN).fill(null), tpers = new Array(TN).fill(null), tsty = new Uint8Array(TN);
   const looks = new Array(N).fill(null), pers = new Array(N).fill(null), sty = new Uint8Array(N), styN = new Uint8Array(N), styT = new Float32Array(N);
+  let spacing = 0;
   let styClock = 0, umbOn = false, umbT = -1e9, umbS = 0;
   let W = null, waiting = N > 0, closed = false; // W: people/walkers.js
   const kinds = archs.map(a => ({ id: a.id })), usable = kinds.map((_, k) => k);
@@ -1975,20 +2037,36 @@ export function createAmbientCrowd(o) {
   const CASES = ['#17181b', '#2b2f3a', '#d9d6cf'];
   function phoneUp(H, YW, sd) { pm.makeRotationY(YW + 2.4).setPosition(H[0], H[1] + .045, H[2]); W.thing('phone', pm, CASES[(sd >>> 9) % 3]); }
   const HOW = { plain: false, waiting: false, held: false, tipsy: false, turn: 0, seen: true, fall: 0, bed: false };
-  function drawPeople(dt, E, camera) {
+  function drawPeople(dt, E, camera, height) {
     const { x, y, z, yaw, ph, gait, fade, ch, hd, seed, mate, st, tp } = sim, T = sim.tail, tk = T.clk;
     const TN = sim.tailEnd; // Limit this draw pass to occupied slots.
     const solid = E.show ?? 1, wet = U ? E.umb || 0 : 0; if (U) U.n = 0;
     if ((wet > 0) !== umbOn) { umbOn = wet > 0; umbT = styClock < 3 ? -1e9 : styClock; if (wet > 0) umbS = wet; }
     const share = umbOn ? wet : umbS, umbAge = styClock - umbT, open = sd => share > 0 && (umbOn ? umbAge >= 2 + ((sd >>> 17) % 64) * .9 : umbAge < 2 + ((sd >>> 17) % 64) * .9) && (sd >>> 5) % 100 < share * 100;
-    W.begin(dt, camera, o.height?.() || globalThis.__game?.renderer?.domElement.height || 900);
+    W.begin(dt, camera, height);
     HOW.plain = !!E.air; // from the air: nobody gets a full body, and whoever is out of the picture is left out
+    const { outside, g3 } = sim;
+    const fights = sim.fights?.size ? sim.fights : null, falls = sim.falls.size ? sim.falls : null;
+    const canOpen = !!U && share > 0;
     for (let i = 0, n = sim.slotEnd; i < n; i++) {
-      const L = looks[i]; if (!ch[i] || fade[i] <= .02 || !L) continue; const sd = seed[i], m2 = mate[i], pair = m2 >= 0 && mate[m2] === i, fol = pair && m2 < i, held = !!U && fade[i] * solid > .5 && open(sd) && !(fol && sim.shareUmb(m2)), fresh = styT[i] === 0;
+      const L = looks[i]; if (!ch[i] || fade[i] <= .02 || !L) continue; const sd = seed[i], m2 = mate[i], pair = m2 >= 0 && mate[m2] === i, fol = pair && m2 < i, held = canOpen && fade[i] * solid > .5 && open(sd) && !(fol && sim.shareUmb(m2)), fresh = styT[i] === 0;
       if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; tctx.umbrella = held; tctx.wait = st[i] === 2; styN[i] = pickStyle(pers[i], tctx); }
       if (styN[i] !== sty[i] && (fresh || switchOk(ph[i], gait[i] === 1))) sty[i] = styN[i]; // in the middle of a step, where most walks look alike
-      sp.center.set(x[i], y[i] + .9, z[i]); const f = sim.falls.size && sim.falls.get(i);
-      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); if (sim.hid[i] && !f && !L.body && (x[i] - camX) ** 2 + (z[i] - camZ) ** 2 > AMB.hid ** 2) { L.ready = 1; continue; } HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed; HOW.knock = sim.fights?.size ? sim.fights.knock(i) : null; HOW.act = sim.fights?.size ? sim.fights.act(i) : null; if (HOW.plain && !HOW.seen) continue;
+      const f = falls?.get(i);
+      if (sim.hid[i] && !f && !L.body && (x[i] - camX) ** 2 + (z[i] - camZ) ** 2 > AMB.hid ** 2) { L.ready = 1; continue; }
+      sp.center.set(x[i], y[i] + .9, z[i]);
+      HOW.seen = fr.intersectsSphere(sp);
+      // A visible companion keeps the whole group at its normal rate.
+      // Two misses also cover the case where the leader is drawn last.
+      if (HOW.seen) {
+        outside[i] = 0;
+        if (pair) outside[m2] = 0;
+        if (g3[i] >= 0) outside[g3[i]] = 0;
+      } else if (outside[i] < 2) outside[i]++;
+      if (HOW.plain && !HOW.seen) continue;
+      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i];
+      HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed;
+      HOW.knock = fights ? fights.knock(i) : null; HOW.act = fights ? fights.act(i) : null;
       if (!HOW.knock && HOW.seen && !f) HOW.knock = sim.bump(i);
       const H = W.add(L, x[i], y[i], z[i], yaw[i], ph[i], gait[i], sty[i], fade[i] * solid, HOW);
       if (H && HOW.seen && gait[i] === GAIT.FILM) { phoneUp(H, yaw[i], sd); continue; }
@@ -1999,7 +2077,7 @@ export function createAmbientCrowd(o) {
       const L = tlooks[b]; if (T.tfade[b] <= .02 || !T.tc[b] || !L) continue; const te = min(tk, T.tEnd[b]) - T.tt0[b], X = T.tAx[b] + T.tVx[b] * te, Y = T.tAy[b] + T.tVy[b] * te, Z = T.tAz[b] + T.tVz[b] * te;
       sp.center.set(X, Y + .9, Z); HOW.seen = fr.intersectsSphere(sp); if (HOW.plain && !HOW.seen || gone(L, X, Y, Z)) continue;
       const v = T.tSpeed[b], sd = T.tseed[b];
-      HOW.held = !!U && T.tfade[b] * solid > .5 && open(sd);
+      HOW.held = canOpen && T.tfade[b] * solid > .5 && open(sd);
       const H = W.add(L, X, Y, Z, T.tyaw[b], v > 0 ? stepOf(T.tph[b], v * te, null, b) : T.tph[b], v > 0 && tk < T.tEnd[b] ? tRunning(b) ? GAIT.RUN : 1 : 0, tsty[b], T.tfade[b] * solid, HOW); if (H && HOW.seen) canopy(H, X, Z, T.tyaw[b], sd, false, -1);
     }
     // people another module moves (the skaters of props-ext/plaza-rink.js): scene.userData.moved() gives [{ arch, seed, x, y, z, yaw, ph, sty }]
@@ -2037,10 +2115,13 @@ export function createAmbientCrowd(o) {
     tctx.tempC = wx?.liveData?.tempC;
     tctx.t = styClock + dt;
     tctx.umbrella = false;
+    E.outsideStride = spacing = outsideStride(spacing,dt,ms);
+    const height = o.height?.() || globalThis.__game?.renderer?.domElement.height || 900;
+    walkerProjection(E, camera, height);
     sim.frame(dt, E);
     syncHail();
     styClock += dt;
-    drawPeople(dt, E, camera); spent(t0, E);
+    drawPeople(dt, E, camera, height); spent(t0, E);
   }
   function spent(t0, E) {
     const tq = performance.now() - t0; ms = ms * .95 + tq * .05; spentT += tq;

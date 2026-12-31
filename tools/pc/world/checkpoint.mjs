@@ -1,6 +1,7 @@
 // One disposable Playwright context and one loopback origin. Keep browser
 // cookies, preferences and logins out of both the player and the body.
 import { FLIGHT,slotKeys } from './progress.mjs';
+import { journalPrefixes } from './travel-records.mjs';
 import { ACTIVE } from '../life-state.mjs';
 import { localOnly } from './session.mjs';
 import { saveGauges } from './energy.mjs';
@@ -92,12 +93,19 @@ export async function launchLocal(browser,url,slot,options={}) {
           if (error.name!=='TimeoutError') throw error;
           throw Error('No body snapshot received, local slot unchanged');
         });
-      const {rows,car}=await reader.evaluate(({origin,keys,seal})=>{
+      const {rows,car}=await reader.evaluate(({origin,keys,seal,journals})=>{
         if (location.origin!==origin) throw Error('Wrong game origin');
         if (localStorage.getItem(seal)!=='ok') throw Error('Incomplete body snapshot, local slot unchanged');
+        // Only the four game journals can have a citizen suffix. They may
+        // outlive a body evicted from the bounded roster. Read no other
+        // values from this disposable origin. The slot checks each suffix.
+        for (let i=0;i<localStorage.length;i++) {
+          const key=localStorage.key(i);
+          if (key && journals.some(prefix=>key.startsWith(prefix))) keys.push(key);
+        }
         const rows=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]).filter(([,v])=>v!==null));
         return {rows,car:JSON.parse(localStorage.getItem(seal+'.car'))};
-      },{origin:new URL(url).origin,keys:slotKeys,seal});
+      },{origin:new URL(url).origin,keys:slotKeys,seal,journals:journalPrefixes});
       saveGauges(rows,car);
       if (start[SCULPT]!==undefined) rows[SCULPT]=start[SCULPT];
       if (Object.keys(rows).length) await slot.save(rows);

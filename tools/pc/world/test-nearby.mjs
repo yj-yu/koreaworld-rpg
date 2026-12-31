@@ -12,7 +12,7 @@ import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { capabilities,gaitBlock,withLayers,frameWriter,nearBlock } from './layers.mjs';
 import { faceBlock } from './faces.mjs';
-import { cues } from './conversations.mjs';
+import { cues } from './gesture-cues.mjs';
 import { holdsPhone } from './handset.mjs';
 import { gestureBlock } from './social-motion.mjs';
 import { attachDetail,profile } from './detail.mjs';

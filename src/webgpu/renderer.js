@@ -1,6 +1,7 @@
 // WebGPURenderer behind the calls the game makes on WebGLRenderer.
 // Three falls back to its own WebGL 2 backend when the browser has no WebGPU.
 import { Material, Object3D, PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { weakChip } from '../../public/lib/weak-chip.js';
 import './draw-lists.js';
 import { installVaryings } from './varyings.js';
 import { installMeasure, timed } from './measure.js';
@@ -115,6 +116,7 @@ export class GameRenderer extends WebGPURenderer {
     return out;
   }
   getContext() { return this.idleGL; }
+  weakChip() { return weakChip(this); }
   // The temporal pass covers thin alpha the way samples do, see light/coverage.js.
   getContextAttributes() { return { antialias: this.main === true || this.samples > 0 }; }
   render(scene, camera) {

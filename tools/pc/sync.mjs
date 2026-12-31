@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { packSeason } from './world/tree-art.mjs';
 import { python } from '../../scripts/lib/python.mjs';
+import { names as tables, sync as syncTables } from '../../scripts/shaders.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
 import { transportInputs,canPaint } from './world/transport-paint.mjs';
@@ -102,7 +103,8 @@ function products(folder,name) {
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',
+    'public/npc/gait.js','public/traffic-ext/bus-forms.js','public/data/traffic-meta.json',
+    'public/data/fleet-meta.json','public/data/streamer-shaders.json',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
     // the trees are grown from the browser's (world/tree-art.mjs)
@@ -167,6 +169,20 @@ function build(folder,name,{rules,force}={}) {
     ['-B','apps/unreal/BuildTools/prepare.py','verify']);
 }
 
+// A branch update changes the tracked shader and traffic sources. Native
+// exporters also need the generated JSON, even when Vite never starts.
+// Resolve it before taking the first fingerprint, never between targets.
+function prepareTables(folder,check,log) {
+  // No generated writes through a link before the full input walk.
+  for (const path of ['data','data/shaders','public','public/data','.cache','.cache/shaders',
+    ...tables.flatMap(k=>['public/data/'+k+'.json','.cache/shaders/'+k+'.json'])]) {
+    if (lstatSync(join(folder,path),{throwIfNoEntry:false})?.isSymbolicLink())
+      throw Error('Unexpected linked input '+path);
+  }
+  for (const name of tables) fingerprint(folder,'data/shaders/'+name);
+  return syncTables({root:folder,check,log}) ?? [];
+}
+
 // A build in another terminal or a new checkout must not make a stale
 // output appear current. Check the same inputs again before accepting.
 export function synchronize({folder=root,requested=['web','unreal'],check=false,force=false,
@@ -175,10 +191,12 @@ export function synchronize({folder=root,requested=['web','unreal'],check=false,
     throw Error('Choose web, unreal or godot, and either --check or --force');
   const native=new Map(), results=[];
   const selected=[...new Set(requested)];
+  const stale=prepareTables(folder,check,log);
   const plans=selected.map(name=>({name,source:sources(folder,name,name==='web'?new Map():native)}));
   for (const {name,source} of plans) {
     const last=readReceipt(folder,name);
     const reasons=!last?['first build']:changed(last.source,source);
+    for (const table of stale) reasons.push('public/data/'+table+'.json');
     if (!reasons.length || reasons.every(k=>k.startsWith('session/')))
       reasons.push(...changed(last.output,products(folder,name)));
     if (force) reasons.push('requested');

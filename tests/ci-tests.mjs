@@ -221,6 +221,15 @@ assert.equal(groups.length, 8);
   assert.equal(cases.filter(n => n.startsWith('webgpu-hooks.mjs ')).length, 4);
   assert.deepEqual(shards(everything), groups, 'the planner and every job need identical assignments');
 }
+{
+  // The two split suites above plus palace, culling and parity fill five runners.
+  const checks = ['webgpu-hooks.mjs', 'webgpu-pipeline.mjs', 'webgpu-palace.mjs', 'webgpu-cull.mjs', 'webgpu-parity.mjs'];
+  const graphics = shards(checks);
+  assert.equal(graphics.length, 5);
+  assert.equal(graphics.flat().length, 17);
+  assert.deepEqual(graphics.flat().sort(), executionPlan(checks).map(e => [e.name, ...e.args].join(' ')).sort());
+  assert.ok(!graphics.some(g => g.includes('webgpu-palace.mjs') && g.includes('webgpu-hooks.mjs --target --usual')));
+}
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
 assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
 for (const name of ['public-loading.mjs', 'public-module-minification.mjs', 'people-fallback.mjs']) assert.ok(!groups.flat().includes(name), name);
@@ -509,6 +518,14 @@ for (const path of ['src/model-module.js','src/glb-lite.js','src/gltf-lazy.js','
 }
 assert.ok(names(['apps/unreal/KOOPWorld.uproject']).includes('pc-compat.mjs'));
 assert.ok(names(['apps/unreal/Source/KOOPWorld/KoopOverlay.h']).includes('pc-unreal.mjs'));
+assert.ok(names(['apps/desktop/recorder.html']).includes('desktop-video.mjs'));
+assert.ok(names(['apps/desktop/panel-preload.js']).includes('desktop-ai.mjs'));
+assert.ok(names(['apps/desktop/play.js']).includes('app-files.mjs'));
+assert.ok(names(['apps/desktop/main.js']).includes('desktop-picture.mjs'));
+assert.ok(names(['public/lib/weak-chip.js']).includes('desktop-picture.mjs'));
+assert.ok(names(['tools/pc/world/street-memory.mjs']).includes('desktop-street.mjs'));
+assert.ok(names(['apps/desktop/street.js']).includes('desktop-street.mjs'));
+assert.ok(!names(['apps/desktop/panel.js']).includes('desktop-video.mjs'));
 assert.ok(names(['public/journey/skip-core.js']).includes('pc-unreal.mjs'));
 assert.ok(!names(['src/sky-clouds.js']).includes('pc-unreal.mjs'));
 assert.ok(names(['tools/pc/life.mjs']).includes('pc-life.mjs'));

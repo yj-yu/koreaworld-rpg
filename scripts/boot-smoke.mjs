@@ -58,7 +58,15 @@ def settle(page):
 with sync_playwright() as p:
     b = p.chromium.launch(**kw)
     pg = b.new_page(viewport={"width": 960, "height": 540}, reduced_motion="reduce")
-    pg.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
+    # The desktop starts background work at window.load. Hold the optional
+    # stylesheet until then. A published page may still use the old markup.
+    pending_fonts = []
+    def stylesheet(route):
+        if "pretendard" in route.request.url and not os.environ.get("SMOKE_URL"):
+            pending_fonts.append(route)
+        else:
+            route.fulfill(status=200, body="", content_type="text/css")
+    pg.route("https://cdn.jsdelivr.net/**", stylesheet)
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pg.on("request", lambda req: errors.append("Unexpected PC asset request: " + req.url)
           if any(s in req.url for s in ("/tools/pc/", "/apps/unreal/", "/pc-ue/", "/out/pc/", "/pc-staging/", "/web-staging/", "/pc-native/", "/pc-export/")) else None)
@@ -77,6 +85,11 @@ with sync_playwright() as p:
     if hosted:
         url += ("&" if "?" in url else "?") + "touch=0&lowspec=1"
     pg.goto(url, wait_until="domcontentloaded", timeout=20000)
+    if not os.environ.get("SMOKE_URL"):
+        pg.wait_for_load_state("load", timeout=20000)
+        assert len(pending_fonts) == 1, "expected one UI stylesheet"
+        pending_fonts.pop().fulfill(status=200, body=":root{--font-test:ok}", content_type="text/css")
+        pg.wait_for_function("getComputedStyle(document.documentElement).getPropertyValue('--font-test') === 'ok'", timeout=5000)
     try:
         pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
     except Exception:
@@ -108,16 +121,27 @@ with sync_playwright() as p:
     # after release. A wall-clock sleep cannot guarantee either on SwiftShader.
     pg.wait_for_function("() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=100000) # the city opens when it is complete, after a minute at most: a machine without a graphics card needs about that
     out["samples"].append(pg.evaluate(probe))
+    def expect_step(held):
+        # On software WebGL, polling from the driver can miss a rendered
+        # frame even if the game has already consumed the key. Observe it
+        # in the page. The same 20 s includes arming the observer.
+        tag = "[walk] held" if held else "[walk] released"
+        with pg.expect_console_message(lambda m: m.type == "debug" and m.text == tag, timeout=20000):
+            pg.evaluate("""([held, tag]) => {
+              const first = window.__game.worldFrames;
+              requestAnimationFrame(function check() {
+                const g = window.__game;
+                if (g.worldFrames > first && g.keys.has('KeyW') === held) console.debug(tag);
+                else requestAnimationFrame(check);
+              });
+            }""", [held, tag])
+        out["samples"].append(pg.evaluate(probe))
     pg.keyboard.down("KeyW")
     try:
-        frame = pg.evaluate("window.__game.worldFrames")
-        pg.wait_for_function("f => window.__game.worldFrames > f && window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
-        out["samples"].append(pg.evaluate(probe))
+        expect_step(True)
     finally:
         pg.keyboard.up("KeyW")
-    frame = pg.evaluate("window.__game.worldFrames")
-    pg.wait_for_function("f => window.__game.worldFrames > f && !window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
-    out["samples"].append(pg.evaluate(probe))
+    expect_step(False)
     out["frames"] = pg.evaluate("window.__game.worldFrames")
     assert pg.evaluate("window.__game.renderer.info.render.frame") > before, "3D world failed to start"
     assert pg.evaluate("window.__game.worldFrames > 0"), "no City frame rendered"

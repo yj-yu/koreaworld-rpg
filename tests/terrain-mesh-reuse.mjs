@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildTerrainTileMesh, decodeSurfaceTile, fillGridIdx, seoulRock } from '../src/streamer.js';
 import { terrainTileKey } from '../src/chunk-format.js';
+import { runs } from '../public/lib/tile-ready.js';
 import { setHanRiverData } from '../src/hanriver.js';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
@@ -47,6 +48,17 @@ for(let i=101*101*3;i<mesh.pos.length;i+=3){
 for (const cached of [shared, dry]) {
   assert.deepEqual(await buildTerrainTileMesh(bank, true, true, null, cached), mesh);
 }
+// Leave during preparation and return with the same DEM. A retired
+// ticket cannot publish its survey or consume the next visit's heights.
+const survey = structuredClone(dry);
+assert.equal(await buildTerrainTileMesh(bank,false,true,null,dry,true,undefined,()=>false),null);
+const card = await buildTerrainTileMesh(bank,false,true,null,dry,false,undefined,()=>true);
+assert.ok(card.cut.length && card.packed.length);
+for (const key of ['pos','norm','col','bs','lake']) assert.deepEqual(card[key],mesh[key]);
+assert.equal(card.idx.length,mesh.idx.length);
+assert.deepEqual(dry,survey);
+assert.deepEqual(await buildTerrainTileMesh(bank,true,true,null,dry),mesh);
+
 // Build both ways round. The adjoining ordinary DEM differs by up
 // to 30 cm from the survey tile's own coarse rim. A rebuilt first tile
 // must leave an existing neighbour's join alone.
@@ -65,6 +77,18 @@ async function joins(names, compact) {
       assert.deepEqual(joined.idx.slice(0,n), alone.idx);
       assert.deepEqual(joined.pos.slice(0,first*3), alone.pos);
       assert.deepEqual(joined.idx, (await build()).idx);
+      const transfer = await buildTerrainTileMesh(raw, false, true, null, tile, compact, grids, ()=>true);
+      const [order, cut] = runs(joined.pos, joined.idx, true, false).next().value;
+      assert.deepEqual(transfer.cut, cut);
+      assert.equal(transfer.idx.length, order.length);
+      // Verify every boundary face after packing and grouping for upload.
+      let edges = 0;
+      for (let j=0; j<order.length; j++) if (order[j] >= first) {
+        edges++;
+        for (const key of ['pos','norm','col']) for (let c=0; c<3; c++)
+          assert.equal(transfer[key][3*transfer.idx[j]+c], joined[key][3*order[j]+c]);
+      }
+      assert.equal(edges, joined.idx.length-n);
       tail = { vertices: joined.pos.slice(first*3), normals: joined.norm.slice(first*3),
         indices: Array.from(joined.idx.subarray(n), i => i-first) };
       assert.ok(tail.indices.every(i => i >= 0 && i < tail.vertices.length/3));

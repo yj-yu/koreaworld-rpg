@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addDays, gameNow, realKey, setGameDay } from '../public/lib/game-day.js';
 import { create } from '../public/npc/npc-sim.js';
-import { hashString } from '../public/npc/core.js';
-import { sharedHistory } from '../public/npc/citizen-ties.js';
+import { hashString, stepNeighborGreeting } from '../public/npc/core.js';
+import { routineTie, sharedHistory } from '../public/npc/citizen-ties.js';
 
 const H = 3600000, D = H * 24, start = Date.parse('2026-12-21T08:00:00+09:00');
 const a = 'census:1079', b = 'census:53', park = 0, office = 0xffffffff;
@@ -264,6 +264,91 @@ assert.deepEqual(sharedHistory(ends,start+132).save(start+132),ends);
         assert.deepEqual(JSON.parse(stored).rows.map(row => row.slice(0,2)),[['1:0','1:1'],['2:0','2:1']],boot);
       }
     }
+    // Drive the ordinary cast from its real routine links. These citizens
+    // have neither a population slot nor a separate PC schedule.
+    const {rel} = JSON.parse(readFileSync('public/data/npc/routines.json','utf8'));
+    const cast = JSON.parse(readFileSync('public/data/npc/seoul-citizens.json','utf8')).citizens;
+    const people = new Map(cast.map(n => [n.uuid,{...n,rel:rel[n.uuid]}]));
+    function actors(k) {
+      const a = cast.find(n => rel[n.uuid]?.some(r => r[1] === k));
+      const u = rel[a.uuid].find(r => r[1] === k)[0];
+      const pts = [0,0,80,0], ch = {p:pts};
+      return [a.uuid,u].map((id,i) => ({
+        npc:people.get(id), hs0:hashString(id), gu:'서울', activity:'lunch_local',
+        x:5, y:0, z:1.2*i, vi:1, d:1, pts, ch, spd:1.2
+      }));
+    }
+    function greet(s,pair,hz,interrupt) {
+      const [a,b] = pair;
+      stepNeighborGreeting(pair,0,1/hz);
+      const g = a._gr;
+      assert.ok(g && g.b === b);
+      g.checked = true;
+      assert.ok(s.greet(g,0));
+      for (let i=1;i<=2*hz && a._gr;i++) {
+        if (i === hz && interrupt) interrupt(a,b);
+        stepNeighborGreeting(i%2?[b,a]:pair,i/hz,1/hz);
+        s.tick(pair,1/hz);
+      }
+      assert.ok(!a._gr);
+      return [a.gl,b.gl];
+    }
+    function stroll(s,pair,change) {
+      const [a,b] = pair;
+      a._escort = true; b.cmp = a.npc.uuid;
+      s.o.leader = u => u === b.cmp ? a : undefined;
+      for (let i=0;i<=18;i++) {
+        a.x += .55; b.x += .55;
+        if (i === 9 && change) change(a,b);
+        s.tick(i%2?[b,a]:pair,.51);
+        if (i <= 9) assert.equal(s.so.log.length,0);
+      }
+    }
+    for (const [k,role,hz] of [['f','friend',30],['c','cow',60],['n','nb',120]]) {
+      stored = null; writes = 0;
+      const [a,b] = actors(k);
+      assert.equal(routineTie(b.npc,a.npc),role);
+      for (const fields of [{local:true},{uuid:'me'},{base:a.npc.uuid},{sim:{}}])
+        assert.equal(routineTie({...a.npc,...fields},b.npc),undefined);
+      const {s} = load();
+      s.tick([],.6);
+      for (const change of [
+        (p,q)=>{ q.kdT=5; }, (p,q)=>{ q.y=4; }, (p,q)=>{ q.gl='busy'; },
+        (p,q)=>{ q.wsPh=1; }, (p,q)=>{ q.npc={...q.npc}; }
+      ]) greet(s,actors(k),hz,change);
+      assert.equal(s.so.log.length,0);
+      for (const change of [
+        (p,q)=>{ q.y=4; }, (p,q)=>{ q.activity='commute_transit'; },
+        (p,q)=>{ q.x+=10; p.x+=10; }, (p,q)=>{ q.cmp=null; },
+        (p,q)=>{ q.ch={...q.ch}; }, (p,q)=>{ q.kdT=2; }
+      ]) stroll(s,actors(k),change);
+      assert.equal(s.so.log.length,0);
+      assert.deepEqual(greet(s,actors(k),hz),J.passing[role][0]);
+      assert.equal(s.so.log.length,1);
+      assert.equal(s.so.log[0][6],role);
+      assert.equal(s.so.log[0].earlier,undefined);
+      s.dispose();
+      assert.equal(writes,1);
+      const data = JSON.parse(stored);
+      assert.deepEqual(data.rows[0].slice(0,2),[a,b].map(p=>'cast:'+p.npc.uuid).sort());
+      assert.equal(data.rows[0][2].length,1);
+      const next = load().s;
+      setGameDay(addDays(day,1),true);
+      stroll(next,actors(k));
+      assert.equal(next.so.log.length,1);
+      assert.equal(next.so.log[0][6],role+'_walk');
+      assert.equal(next.so.log[0].earlier,'talk');
+      assert.deepEqual(greet(next,actors(k).reverse(),hz),J.passing[role][1]);
+      assert.equal(next.so.log[1].earlier,'both');
+      fake.__game.online=online;
+      next.tick([],.6);
+      assert.deepEqual(greet(next,actors(k),hz),J.passing[role][0]);
+      assert.equal(next.so.log[0].earlier,undefined);
+      next.dispose();
+      delete fake.__game.online;
+      setGameDay(day,true);
+    }
+
     // KST midnight can move the *time* on an advanced game date backwards.
     // Finish a real encounter so the room/slot writer owns the snapshot.
     const realNow = Date.now;

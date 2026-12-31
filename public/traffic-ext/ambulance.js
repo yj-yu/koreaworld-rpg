@@ -210,12 +210,14 @@ export function createService(c) {
   }
   // 들것을 댈 자리 { x, z, yaw, s }: 들것과 미는 사람까지 울타리에 걸치지 않게 환자 곁, 안 되면 조금 돌려서, 그래도 안 되면 머리나 발 앞에
   function dock(job) {
-    const q = body(job.e), side = job.side ?? sides(job, job.a).s, shut = crew.env.test(q.y, .3, crew.env.cars(q.x, q.z, 12)), L = []; let best = null, low = Infinity;
+    const q = body(job.e), side = job.side ?? sides(job, job.a).s, narrow = crew.env.test(q.y, 1.1, []);
+    const shut = crew.env.test(q.y, .3, crew.env.cars(q.x, q.z, 12)), L = []; let best = null, low = Infinity;
     for (const turn of [0, .35, -.35, .7, -.7, 1.1, -1.1]) for (const s of [-side, side]) L.push([turn, s, .82 + Math.abs(sin(turn)) * .75, .05, s === side ? 3 : 0]);
     for (const turn of [0, .5, -.5]) for (const along of [2, -2]) L.push([turn, -side, 0, along, 2]);
     for (const [turn, s, off, along, extra] of L) {
       const [x, z] = beside(q, s, off, along), yaw = q.head + turn, hx = sin(yaw), hz = cos(yaw); let v = Math.abs(turn) + extra;
       for (const k of [.9, .45, 0, -.45, -.9, -1.55]) if (shut(x + hx * k, z + hz * k)) v += 10;
+      if (v < low && narrow(x, z)) v += 2.5; // 회전할 공간이 있는 곳을 우선하되 좁은 자리도 후보로 둔다.
       if (v < low && !crew.env.open([q.x, q.z], [x, z], q.y)) v += 40;
       if (v < low) { low = v; best = { x, z, yaw, s }; }
     }
@@ -223,10 +225,27 @@ export function createService(c) {
   }
   // 들것을 돌릴 방향: 짧은 쪽으로 돌면 미는 사람이 울타리나 벽을 뚫고 지나가면 반대로 크게 돈다
   function around(job, d) {
-    if (Math.abs(d) < .3) return d;
-    const { b } = job, wall = crew.env.test(b.y, .1, []), hits = a => { for (let k = .15; k < Math.abs(a); k += .15) { const y = b.yaw + Math.sign(a) * k; if ([1.55, .95].some(r => wall(b.x - sin(y) * r, b.z - cos(y) * r)) || wall(b.x + sin(y) * .95, b.z + cos(y) * .95)) return true; } return false; }, other = d - Math.sign(d) * 2 * PI;
+    if (Math.abs(d) < .3) { job.arc = null; return d; }
+    const { b, arc } = job, other = d - Math.sign(d) * 2 * PI;
+    // 제자리에서 같은 방향으로 돌 때는 이미 확인한 회전 경로를 따른다.
+    // 매번 다른 각도에서 다시 재면 봉의 가장자리에 스칠 때 좌우로 떨린다.
+    if (arc && b.x === arc.x && b.z === arc.z && Math.abs(b.y - arc.y) < .05) {
+      if (Math.abs(b.yaw + other - arc.end) < .001) return other;
+      if (Math.abs(b.yaw + d - arc.end) < .001) return d;
+    }
+    job.arc = null;
+    const wall = crew.env.test(b.y, .1, []);
+    function hits(a) {
+      const side = Math.sign(a);
+      for (let k = .15; k < Math.abs(a); k += .15) {
+        const y = b.yaw + side * k, x = sin(y), z = cos(y);
+        if (wall(b.x - x * 1.55, b.z - z * 1.55) || wall(b.x - x * .95, b.z - z * .95) ||
+            wall(b.x + x * .95, b.z + z * .95)) return true;
+      }
+      return false;
+    }
     if (!hits(d)) { job.shift = 0; return d; }
-    if (!hits(other)) return other;
+    if (!hits(other)) { job.arc = { x: b.x, y: b.y, z: b.z, end: b.yaw + other }; return other; }
     // 어느 쪽으로도 못 돈다: 2초까지는 막은 것에서 물러나며 자리를 만든다. 그래도 좁으면 그냥 돌린다
     const p = { x: b.x, z: b.z }; crew.env.push(p, 1.7, b.y); const w = hypot(p.x - b.x, p.z - b.z), k = min(1, .9 * job.dt / (w || 1));
     if (w < .04 || (job.shift = (job.shift || 0) + job.dt) > 2) return d;
@@ -367,8 +386,7 @@ export function createService(c) {
           yield* take(job, q, s);
         } else if (onSpot(job)) while (alive(job) && !job.done && !job.away) { push(job); yield; }
       }
-      const [ox, oz] = run.place(0, OUT); yield* roll(job, ox, oz, y, () => true);
-      yield* slide(job, OUT, job.kit?.inn ?? IN, 2.1); job.bedOut = false;
+      yield* loadBed(job, y); job.bedOut = false;
     } else if (!onSpot(job)) { const t0 = job.t; while (alive(job) && !job.away && !((job.kneel || 0) > CARE + 4) && job.t < t0 + 70) yield; }
     a.hold = null; a.act(null);
     if (!job.loaded && alive(job) && !onSpot(job)) {
@@ -479,9 +497,40 @@ export function createService(c) {
     const cars = crew.env.cars(x, z, 12).filter(q => hypot(q[0] - mine[4], q[1] - mine[6]) > .5), t = crew.env.test(mine[5], .35, cars), f = [sin(mine[9]), cos(mine[9])];
     return ![-.7, 0, .5].some(k => t(x + f[0] * k, z + f[1] * k));
   }
+  // 환자를 옮기는 사이 뒷문 앞에 차가 서면 잠시 기다렸다가 길을 한 번 더 찾는다.
+  function* loadBed(job, yaw) {
+    const { a, b, run } = job, [x, z] = run.place(0, OUT), inside = job.kit?.inn ?? IN;
+    const canLoad = () => b.at && hypot(x - b.x, z - b.z) < 1 && crew.env.open([b.x, b.z], [x, z], b.y) && free(job);
+    yield* roll(job, x, z, yaw, () => true);
+    let room = canLoad();
+    if (!room && job.loaded && alive(job)) {
+      b.stop(); push(job); yield* wait(job, 1);
+      const until = job.t + 6;
+      yield* roll(job, x, z, yaw, () => job.t < until);
+      room = canLoad();
+    }
+    if (!room) {
+      // 닿지 못하면 환자를 벽 너머로 옮기지 않고 helper의 현장 치료나 부축으로 이어진다.
+      job.loaded = false; job.bed.o.visible = false; aboard(job, inside); return;
+    }
+    // 길 찾기가 끝나는 지점에서 문턱까지 남은 거리를 초속 1 m로 맞춘다.
+    const ox = b.x, oz = b.z, gap = hypot(x - ox, z - oz);
+    for (let t = job.dt; t < gap; t += job.dt) {
+      if (a.down) yield* ready(a);
+      b.x = mix(ox, x, t / gap); b.z = mix(oz, z, t / gap); b.v = 1; push(job); rolling(b, b.v); yield;
+    }
+    yield* slide(job, OUT, inside, 2.1);
+  }
   function* slide(job, from, to, sec) {
     const { a, b } = job;
-    aboard(job, from); { const [x, z] = foot(b), [sx, sz] = from < to ? [x, z] : job.run.place(...(job.kit?.pull || [0, -3.5])); yield* walk(job, a, sx, sz, { speed: WALK, near: .25, face: facing(job) }, 8); }
+    aboard(job, from);
+    // 손잡이를 쥐고 있는 대원은 매 프레임 들것을 따라가며 보행 목표가 지워진다.
+    // 꺼낼 때나 손잡이를 놓쳤을 때만 걸어서 자리를 잡는다.
+    if (to < from || !a.hold || a.down) {
+      a.hold = null;
+      const [sx, sz] = from < to ? foot(b) : job.run.place(...(job.kit?.pull || [0, -3.5]));
+      yield* walk(job, a, sx, sz, { speed: WALK, near: .25, face: facing(job) }, 8);
+    }
     const x0 = a.x, z0 = a.z;
     for (let t = 0; t < sec; t += job.dt) {
       const k = ease(t / sec), was = b.ahead; aboard(job, mix(from, to, k)); b.v = 0; const sp = (b.ahead - was) / max(1e-3, job.dt); b.v = Math.abs(sp); rolling(b, Math.abs(sp)); if (b.turned) { if (a.hold) a.hold.v = 0; } else push(job, 1); // 안에서 돌아가는 들것은 받침이 돌린다
@@ -494,12 +543,35 @@ export function createService(c) {
     }
     aboard(job, to);
   }
+  // 벽 앞에서 들것 중심은 지나가도 꺾는 순간 머리나 발 쪽이 걸릴 수 있다.
+  const ends = [.90, -.90, .53, -.53], tip = { x: 0, z: 0 };
+  function clearEnds(b, dt) {
+    const hx = sin(b.yaw), hz = cos(b.yaw);
+    for (const d of ends) {
+      const x = tip.x = b.x + hx * d, z = tip.z = b.z + hz * d;
+      if (!crew.env.push(tip, .22, b.y)) continue;
+      const dx = tip.x - x, dz = tip.z - z;
+      const k = min(1, ROLL * dt / (hypot(dx, dz) || 1));
+      b.x += dx * k; b.z += dz * k; crew.env.push(b, b.r * .9, b.y);
+      break;
+    }
+  }
   // 들것을 목표까지 민다: 들것이 길을 찾아 가고 사람은 발 쪽에 붙어 걷는다. 다 와서 방향을 맞춘다
   function* roll(job, x, z, yaw, on) {
-    const { b } = job; b.inside = false; b.h = HIGH; b.tuck = 0;
+    const { b } = job; b.inside = false; b.h = HIGH; b.tuck = 0; job.arc = null; job.shift = 0;
+    let aligned = !job.loaded;
     for (let t = 0; t < 60 && on(); t += job.dt) {
       if (job.a.down) { b.v = 0; yield; continue; }
-      b.go(x, z, { speed: ROLL, near: .22, face: yaw }); b.step(job.dt); push(job); rolling(b, b.v);
+      const before = b.yaw;
+      // 환자가 타면 처음에 들것의 긴 쪽을 길에 맞춘다. 막혀도 5초 뒤에는 보행기의 우회를 쓴다.
+      b.go(x, z, { speed: aligned || t > 5 ? ROLL : 0, near: .22, face: yaw }); b.step(job.dt);
+      if (!aligned && b.path?.length) {
+        const [px, pz] = b.path[0];
+        aligned = cos(atan2(px - b.x, pz - b.z) - b.yaw) > cos(.3);
+      }
+      // 곧게 속도가 붙었을 때는 이미 길을 확인했다. 제동하거나 돌 때만 양끝을 더 본다.
+      if (b.v < ROLL * .9 || Math.abs(b.yaw - before) > .25 * job.dt) clearEnds(b, job.dt);
+      push(job); rolling(b, b.v);
       if (b.at && Math.abs(atan2(sin(yaw - b.yaw), cos(yaw - b.yaw))) < .06) break;
       yield;
     }

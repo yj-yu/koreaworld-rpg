@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createBody } from '../../../public/people/pose.js';
 import { createPoser } from '../../../public/people/poser.js';
 import { at,umbrellaGrip } from '../../../public/people/gestures.js';
-import { actions,cues } from './conversations.mjs';
+import { actions,cues } from './gesture-cues.mjs';
 import { armRoom } from './arm-room.mjs';
 import { exchangeTarget,grip,holdsPhone } from './handset.mjs';
 

@@ -3,7 +3,7 @@
 // npc.js asks step() once a frame for everybody while the list has something in it or somebody still reacts, and moves nobody itself
 // while step() answers. No THREE and no DOM: tests/street-reacts.mjs runs whole scenes on a flat street.
 // Every time, distance and share here is an estimate.
-import { respond, away, KINDS } from './street-events.js';
+import { respond, away, KINDS, reachesLevel } from './street-events.js';
 import { REACH } from '../life/blow.js';
 import { fightOf, join, keep, lastWord, nextLine, placeOf, rages, roomFor, turn } from './step-in.js';
 const { min, max, abs, sin, cos, atan2, hypot, floor, PI } = Math;
@@ -92,7 +92,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     for (const e of street.live()) {
       const again = e.kind === 'danger' || e.kind === 'chase';
       if (again ? clock() - e.last > .8 || e.kind === 'chase' && e.id === a.reN && !(now > a.reU) : e.id === a.reN || e.id === a.reM) continue;
-      if (a.y != null && abs(e.y - a.y) > 12) continue;
+      if (!reachesLevel(e, a.y)) continue;
       const d = hypot(a.x - e.x, a.z - e.z), r = e.K.r * (.5 + .5 * e.power); if (d > r) continue;
       const w = e.K.fear * (1 - d / r); if (w > bw) { bw = w; best = e; }
     }
@@ -471,10 +471,11 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
       if (handsFull(a) || R?.ph === 'startle' && R.act === 'help') return 25;
       return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0;
     },
-    phone(a, p, line) {
+    phone(a, p, line, otherDeck) {
       let R = a.re; const runs = R && /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act);
       if (!runs) {
-        const e = R && hypot(R.e.x - p.x, R.e.z - p.z) < 8 ? R.e : street.live().find(q => !q.K.brief && hypot(q.x - p.x, q.z - p.z) < 8) || { id: 0, kind: 'crash', x: p.x, y: p.y ?? 0, z: p.z, vx: 0, vz: 0, who: null, power: 1, at: clock(), last: Infinity, K: KINDS.crash };
+        const here = e => !otherDeck?.(e.y) && hypot(e.x - p.x, e.z - p.z) < 8;
+        const e = R && here(R.e) ? R.e : street.live().find(q => !q.K.brief && here(q)) || { id: 0, kind: 'crash', x: p.x, y: p.y ?? 0, z: p.z, vx: 0, vz: 0, who: null, power: 1, at: clock(), last: Infinity, K: KINDS.crash };
         const beside = /fire|blast/.test(e.kind) && hypot(e.x - a.x, e.z - a.z) < e.K.run + 1; // first out of the heat
         R = start(a, e, beside ? 'flee' : 'call', { delay: .3, dur: 4, ring: e.K.ring, speed: 3.2 }, 0); if (e.id) { a.reN = e.id; a.reU = now + 60; roleOf(e).call++; } if (!beside) phoning(R);
       }

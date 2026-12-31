@@ -34,9 +34,40 @@ try {
   for (const f of [rule,'world.json','package.json','package-lock.json','src/main.js','data/world.bin',
     'scripts/lib/defaults.mjs','index.html','vite.config.js','tools/pc/world/archive.py']) put(f);
   put('tools/pc/runtime-files.json',JSON.stringify([rule]));
+  const traffic='public/data/traffic-meta.json', last='.cache/shaders/traffic-meta.json';
+  const source='data/shaders/traffic-meta/index.json';
+  put(source,'{"wanted":{}}');
+  put('data/shaders/streamer-shaders/index.json','{"wall":{"glsl":"wall.glsl"}}');
+  put('data/shaders/streamer-shaders/wall.glsl','vec3 paint;\n');
   assert.deepEqual(results({check:true}),['stale','stale']);
   assert.ok(!existsSync(path('out')));
+  assert.ok(!existsSync(path(traffic)) && !existsSync(path(last)));
   assert.deepEqual(results(),['refreshed','refreshed']);
+  assert.equal(text('public/data/streamer-shaders.json'),'{"wall":"vec3 paint;"}');
+  // After a merge, the native-only path has no Vite build to refresh
+  // the dispatch table. The export and its receipt must agree first try.
+  const oldTraffic=text(traffic);
+  put(source,'{"wanted":{"riot":3}}');
+  const pending=synchronize({...options,requested:['unreal'],check:true});
+  assert.equal(pending[0].status,'stale');
+  assert.ok(pending[0].reasons.includes(traffic));
+  assert.equal(text(traffic),oldTraffic);
+  assert.equal(text(last),oldTraffic);
+  assert.deepEqual(results({requested:['unreal'],run(...args){
+    assert.equal(JSON.parse(text(traffic)).wanted.riot,3);
+    options.run(...args);
+  }}),['refreshed']);
+  assert.deepEqual(results({check:true}),['stale','current']);
+  assert.deepEqual(results(),['refreshed','current']);
+  if (process.platform!=='win32') {
+    const safe=text(traffic);
+    rmSync(path(traffic));
+    symlinkSync(path('world.json'),path(traffic));
+    assert.throws(()=>results(),/Unexpected linked input/);
+    assert.equal(text('world.json'),'0');
+    rmSync(path(traffic));
+    put(traffic,safe);
+  }
   assert.deepEqual(results({run(){assert.fail('Unchanged layers must be skipped');}}),['current','current']);
   put('tools/pc/studio/editor.mjs','preview');
   put('tools/pc/world/portrait.mjs','dynamic portrait');
@@ -105,8 +136,14 @@ try {
   put('public/app-ext/north-transit.js','new route panel');
   const repainted=liveArt(folder);
   assert.notEqual(repainted,prior);
+  for (const file of ['traffic-ext/bus-forms.js','data/traffic-meta.json','data/fleet-meta.json','data/streamer-shaders.json']) {
+    const before=liveArt(folder);
+    put('public/'+file,'new vehicle source');
+    assert.notEqual(liveArt(folder),before,file);
+  }
+  const beforeTrolley=liveArt(folder);
   put('public/north/hamhung-trolley-cars.bin','new vehicle');
-  assert.notEqual(liveArt(folder),repainted);
+  assert.notEqual(liveArt(folder),beforeTrolley);
   const local=liveArt(folder);
   put('public/props-ext/trains.js','new engine');
   assert.notEqual(liveArt(folder),local);

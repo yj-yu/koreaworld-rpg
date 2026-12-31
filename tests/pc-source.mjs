@@ -7,6 +7,7 @@ import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
 import { heroImages } from '../tools/pc/hero-images.mjs';
 import { impact } from '../tools/pc/impact.mjs';
 import { discover,reviewed,sampleStorageNames,storageChanges,storageIndex } from '../tools/pc/storage-index.mjs';
+import { journalPrefixes } from '../tools/pc/world/travel-records.mjs';
 import { slotKeys } from '../tools/pc/world/progress.mjs';
 import { sourceOptions } from '../tools/pc/world/source.mjs';
 import { resolveConfig } from 'vite';
@@ -212,23 +213,31 @@ try {
     connection:['seoulworld-rpg.community','seoulworld-rpg.community.allow'],
     private:['seoulworld-rpg.street-pairs.v1'],
     session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
-    localplay:['koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
-      'koop.neighbor-stories.v1','koreaworld.county-life.v1',
+    localplay:['koop.neighbor-stories.v1','koreaworld.county-life.v1','seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+    localactor:[]
+  };
+  // Keys with a validated PC slot restore have a more specific owner.
+  const restored={
+    player:['koop.sites','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
       'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1',
-      'seoulworld-rpg.yeouido.ticket.v1','seoulworld.trail-plans.v1'],
-    localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
+      'seoulworld-rpg.yeouido.ticket.v1'],
+    citizen:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
       'seoulworld-rpg.journey.plan.v1.','seoulworld-rpg.journey.regional.v1.','seoulworld-rpg.journey.trails.v1.']
   };
   write('data/streamer-shaders.json',{ui:{npc:{id:['npc']}}});
   for (const name of ['avatar-meta','quests-catalog','npc/templates']) write('data/'+name+'.json',{});
   const unreviewed='seoulworld-rpg.journey.plan.v2.';
-  writeFileSync(fixture('src/main.js'),[...Object.values(stays).flat(),unreviewed]
+  writeFileSync(fixture('src/main.js'),[...Object.values(stays).flat(),...Object.values(restored).flat(),unreviewed]
     .map(key=>'store.getItem('+JSON.stringify(key)+');').join('\n'));
   const audit=storageIndex(testFolder,['src/main.js']);
   const byKey=new Map(audit.rows.map(r=>[r.key,r.owner]));
   for (const [owner,keys] of Object.entries(stays)) for (const key of keys) {
     assert.equal(byKey.get(key),owner,key);
     assert.ok(reviewed.includes(key) && !slotKeys.includes(key),key);
+  }
+  for (const [owner,keys] of Object.entries(restored)) for (const key of keys) {
+    assert.equal(byKey.get(key),owner,key);
+    assert.ok(reviewed.includes(key) && (slotKeys.includes(key) || journalPrefixes.includes(key)),key);
   }
   assert.equal(byKey.get(unreviewed),'review');
   assert.equal(audit.total.review,1);
@@ -319,8 +328,14 @@ const npc=discover('public/npc/npc-ui.js',[
 assert.deepEqual([...npc.names].sort(),['seoulsim.nim.key.llm','ui.saved']);
 assert.equal(npc.unresolved,2);
 assert.equal(new Set(slotKeys).size,slotKeys.length);
-for (const key of ['nationsim','seoulworld-rpg.community.allow','seoulworld-rpg.street-pairs.v1','univ.passport.v1','seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.online.v1'])
+for (const key of ['nationsim','seoulworld-rpg.community.allow','seoulworld-rpg.street-pairs.v1','univ.passport.v1','seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.online.v1',
+  'koop.run.last','koop.sw.off','koop.sw.try','koopMessages','seoulworld.trail-plans.v1',
+  'koreaworld.intermodal.visits.v1','koop:rail-itinerary:1','seoulworld-rpg:day-trip:1',...journalPrefixes])
   assert.ok(reviewed.includes(key) && !slotKeys.includes(key));
+for (const key of ['koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.haebangchon.v1',
+  'seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1','seoulworld-rpg.islands.v1',
+  'seoulworld-rpg.rural.v1','seoulworld-rpg.yeouido.ticket.v1'])
+  assert.ok(slotKeys.includes(key));
 const mock={length:2,key:i=>i?'private-test-key':slotKeys[0],getItem(){assert.fail('Storage contents read');}};
 const preserve=Object.getOwnPropertyDescriptors(globalThis);
 try {
@@ -336,6 +351,11 @@ try {
   // Only the static stem was reviewed. A runtime actor ID must stay opaque.
   mock.key=i=>i?'seoulworld-rpg.journey.plan.v1.private-actor':'koop.sites';
   assert.deepEqual(sampleStorageNames({origin,keys:reviewed}),{ids:[reviewed.indexOf('koop.sites')],unknown:1});
+  const names=journalPrefixes.flatMap(prefix=>[prefix+'me',prefix+'second-actor']);
+  mock.key=i=>names[i];
+  mock.length=names.length;
+  assert.deepEqual(sampleStorageNames({origin,keys:reviewed,journals:journalPrefixes}),
+    {ids:journalPrefixes.map(k=>reviewed.indexOf(k)),unknown:0});
   assert.throws(()=>sampleStorageNames({origin:'http://localhost',keys:reviewed}),/local game page/);
 } finally {
   for (const key of ['localStorage','location']) {

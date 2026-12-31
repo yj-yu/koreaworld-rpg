@@ -38,7 +38,7 @@ import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import { claimed } from './key-claims.js';
 import { awayCap, frameLimit } from '../public/lib/frame-pacer.js';
 import { panelCover } from '../public/lib/panel-cover.js';
-import { weakChip } from '../public/lib/weak-chip.js';
+import { startLow } from '../public/lib/weak-chip.js';
 import './ui/ui.css';
 import './ui/exploration.css';
 import './ui/panels.css';
@@ -67,8 +67,10 @@ for (const setting of [0xcf2, 0xcf3, 0xcf4, 0x806d, 0x806e]) renderer.state?.pix
 // still loaded). Turn on now, while the card is idle, the ones that modules ask for later; later calls get the kept object.
 { const gl = renderer.getContext(); for (const n of gl.getSupportedExtensions?.() || []) if (/compression|color_buffer_(half_)?float|parallel_shader|multi_draw|debug_renderer/.test(n)) gl.getExtension(n);
   renderer.gpuName = String(gl.getParameter?.(gl.getExtension('WEBGL_debug_renderer_info') ? 0x9246 : 0x1f01) || ''); } // public/mobile/mobile.js
+// WebGL already knows its chip. Only the WebGPU build needs to probe the adapter once the device is ready.
+const weakGl = renderer.isWebGLRenderer && startLow(renderer.gpuName);
 // Before the first shader. Without the module (offline, an old copy) the page still runs, as Low.
-if (lite || renderer.isWebGLRenderer && weakChip(renderer)) await import(/* @vite-ignore */ new URL('lib/lite.js', D.baseURI).href).then(m => m.begin(renderer)).catch(console.warn);
+if (lite || weakGl) await import(/* @vite-ignore */ new URL('lib/lite.js', D.baseURI).href).then(m => m.begin(renderer)).catch(console.warn);
 if (lite) renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .56;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in three r18x (it fell back to PCF with a warning)
@@ -179,7 +181,7 @@ try {
     // chips, here, so the shaders built while loading already have its lights and shadows; otherwise Low built them all twice.
     let q = ''; try { q = JSON.parse(localStorage.getItem('seoulworld.ui.v1') || '{}').q || ''; } catch {}
     const touch = qP.get('touch') === '1' || qP.get('touch') !== '0' && matchMedia?.('(pointer: coarse)').matches;
-    if (['high', 'med', 'low'].includes(q)) env.setQuality(q, false, true); else if (!q && (touch || weakChip(renderer, D))) env.setQuality('low', false, true);
+    if (['high', 'med', 'low'].includes(q)) env.setQuality(q, false, true); else if (!q && (touch || weakGl || renderer.weakChip?.())) env.setQuality('low', false, true);
   }
   await tiles;
   await step(UI.st[3], .9);

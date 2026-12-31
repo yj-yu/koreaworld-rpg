@@ -26,6 +26,7 @@ assert.ok(files.reduce((n, f) => n + fs.statSync('public/' + f).size, 0) < 16e6,
 const m = await import('data:text/javascript,' + encodeURIComponent(src.replaceAll('import.meta.resolve(url)', 'url')));
 const t0 = performance.now();
 void m.start();
+assert.equal(globalThis.__koopWhen, m.when, 'installed games recognize the live queue by its own function');
 assert.equal(await Promise.race([m.when('body', 9e3).then(() => 'body'), m.when('cars', 9e3).then(() => 'cars')]), 'body');
 assert.ok(asked.some(([f]) => f === 'avatar-assets/manifest.json') && asked.some(([f]) => f.endsWith('motion.bin')) && asked.some(([f]) => /people-packs\/.*body-f/.test(f)), 'the body comes with its movement and packs');
 assert.ok(['avatar/avatar.js', 'npc/npc.js', 'people/player.js', 'people/people.js'].every(f => asked.some(([a]) => a === f)), 'modules come with their imports');
@@ -33,10 +34,12 @@ assert.equal(new Set(asked.map(([f]) => f)).size, asked.length, 'nothing twice')
 assert.deepEqual([...src.matchAll(/\bimport\(at\('([^']+)/g)].map(m => m[1]).filter(f => /__koopLib|__game/.test(fs.readFileSync('public/' + f, 'utf8'))), [], 'only modules that need nothing run early');
 assert.ok(asked.every(([f, p]) => p === 'low' || f === 'people-packs/list.json'), 'the city goes first');
 await m.when('cars', 40);
+assert.equal(m.arrived('cars'), false, 'a timeout alone cannot start PC traffic');
 assert.ok(performance.now() - t0 < 8e3, 'a wait has an end');
 while (!held.has('cars')) await new Promise(r => setTimeout(r, 5));
 held.get('cars')();
 await m.when('cars', 9e3);
+assert.equal(m.arrived('cars'), true);
 globalThis.__game = { streamer: { stats: () => ({ inFlight: 1, queued: 0 }) } };
 const t1 = performance.now(); await m.when('calm', 300);
 assert.ok(performance.now() - t1 >= 290, 'a busy city holds the rest back, up to the limit');

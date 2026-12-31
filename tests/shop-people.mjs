@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { shopEntry, serviceMenu } from '../public/interact/city-interact.js';
+import { sense } from '../tools/pc/world/mind-scene.mjs';
 
 const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : t[k] ?? (() => {})), set: (t, k, v) => ((t[k] = v), true) });
 const el = () => ({ getContext: () => ctx, style: {}, remove() {}, width: 0, height: 0 });
@@ -301,6 +302,15 @@ for (const sk of ['cafe','food']) {
   assert.equal(friend.activity,sk==='cafe'?'cafe_break':'lunch_local');
   assert.equal(friend.table.again,false);
   const table = friend.table; assert.ok(!table.last && !table.served);
+  // The PC observer reads the same guests, seats and service callbacks.
+  // A street actor at the window must not leak into this conversation.
+  const seated = () => {
+    const npc={...N,talkingTo:peer.uuid,active:[{...friend,inside:false,table:null}]};
+    const scene=sense(4,{}, {npc,st:{pos:{x:100,y:20,z:200}}},null);
+    assert.doesNotMatch(JSON.stringify(scene),/오늘의 메뉴|김금순|카페돌담콩/);
+    return scene.people.map(a=>a.doing);
+  };
+  assert.deepEqual(seated(),['seated']);
   function watch(v,q,frames=48) {
     let nods=0, down=false, turn=0, lean=0;
     for (let i=0;i<frames;i++) {
@@ -324,14 +334,17 @@ for (const sk of ['cafe','food']) {
   const order=sk==='food' ? ['served','paid'] : ['paid','served'];
   tab(order[0]);
   assert.equal(G.life.state.dining,undefined,'neither a charge nor a tray alone counts');
+  assert.deepEqual(seated(),[sk==='food'?'served':'seated']);
   if(sk==='food') {
     first.sp.update(.05,0,3);
     const q=N.guests.find(g=>g.npc===peer);
     assert.ok(q.spoon && Number.isFinite(q.spoon.weight),'invited diner has no timed party');
     first.sp.stand();
+    assert.deepEqual(seated(),[]);
   }
   tab(order[1]); tab('paid');
   assert.equal(table.served,'오늘의 메뉴');
+  assert.deepEqual(seated(),sk==='food'?[]:['served']);
   const row=G.life.state.dining[0];
   assert.equal(row[5],peer.uuid); assert.notEqual(row[6],row[7]);
   assert.equal(first.room.seatTables[row[6]],first.room.seatTables[row[7]]);
@@ -373,6 +386,7 @@ for (const sk of ['cafe','food']) {
   assert.equal(paused.nods,0,'no replay on a second helping');
   assert.equal(paused.lean,0);
   assert.equal(q.table.served,q.table.last);
+  assert.deepEqual(seated(),['served']);
   N.talkingTo=N.opened=null;
   assert.ok(watch(repeat,q,130).lean>.04,'resume eating after the drawer closes');
   repeat.sp.stand();

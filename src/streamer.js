@@ -38,7 +38,7 @@ import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePas
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileKey,
-  decodeTerrainTile, prepareSurvey, refineMeter, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
+  decodeTerrainTile, prepareSurvey, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands, setSignFaces } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
@@ -48,7 +48,7 @@ import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight, inSeorae } from './hanriver.js';
 import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
-import { createShellPool, SMALL, planes } from './shell-pool.js';
+import { createShellPool, SMALL, planes, RCELL, ROAD_REACH, rcKey, chunkBounds, prepareRoadCells } from './shell-pool.js';
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
 import { signView } from './sign-view.js';
@@ -735,7 +735,8 @@ function sharedRims(tile, pos, grids) {
   terrainRims.set(tile, { rim, owned });
   return joins;
 }
-export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids, render = false) {
+export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids, current, render = false) {
+  if (current && !current()) return null;
   // Regional meshes read the unmodified DEM. A Han bank correction sets wf
   // and can change both cover and height, so never borrow that surface here.
   const source = tileSources.get(buf);
@@ -805,11 +806,14 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   }
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  const mesh = { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
+  const base = { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
   const rims = isSeoul && reuse && grids && stp === 100 && sharedRims(cached, pos, grids);
-  if (!fine && !rims) return mesh;
-  if (!fine) await prepareSurvey();
-  return refineMeter(mesh, fine, bX, bZ, stp, compact && 'packed', rims, render);
+  if (!fine?.size && !rims) return base;
+  // Only the WebGL pool consumes prepared ranges. Native exports, map
+  // tools and non-pooled clients keep the full source order and normals.
+  const meter = await import(/* @vite-ignore */ new URL('lib/meter-mesh.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href);
+  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current, rims, render) :
+    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed', rims, render);
 }
 
 function recipeTex(k) {
@@ -1111,9 +1115,7 @@ const bcSync = (G, list) => {
   G.n = list.length; G.f = list[0]; G.l = list[list.length - 1];
   return true;
 };
-const cKey = (tx, tz) => tx * 65536 + tz, RCELL = 20, rcKey = (x, z) => x * 131072 + z;
-// 경계를 넘는 램프의 바깥 차로까지 두 칸을 온전히 조회한다. 예열과 주행에 같은 범위를 쓴다.
-const ROAD_REACH = 2 * RCELL;
+const cKey = (tx, tz) => tx * 65536 + tz;
 function slopeTop(b, x, z) {
   const r = b.ridge; if (!r) return b.top;
   const dx = r[2] - r[0], dz = r[3] - r[1], L = Mh(dx, dz) || 1, ux = dx / L, uz = dz / L, qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz;
@@ -1151,7 +1153,8 @@ const walkKinds = ({ s, d }) => { const w = new Uint8Array(s.length / 3); for (l
 // The grid is populated incrementally. Reuse only the bounds of the
 // current set of triangles. Heights and surface codes remain live.
 function cellBounds(cell) {
-  return cell.bb?.length * 3 === cell.s.length * 4 ? cell.bb : cell.bb = triBounds(cell.p, cell.s);
+  if (cell.bb?.length * 3 === cell.s.length * 4) return cell.bb;
+  return cell.bb = triBounds(cell.p, cell.s);
 }
 
 export const pickY = (b, y, c = Infinity) => {
@@ -1161,43 +1164,7 @@ export const pickY = (b, y, c = Infinity) => {
   return dy <= 1.4 ? (db <= 1.4 ? Mx(b, y) : y) : db <= 1.4 ? b : dy < db + (y > b ? .3001 : -.3) ? y : b;
 };
 
-// Use actual footprints, including those that cross a chunk boundary.
-function* chunkBounds(list, sliced) {
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i];
-    x0 = Mn(x0, b.x0); x1 = Mx(x1, b.x1);
-    z0 = Mn(z0, b.z0); z1 = Mx(z1, b.z1);
-    if (sliced && (i & 127) === 127) yield;
-  }
-  return { n: list.length, f: list[0], l: list[list.length - 1], x0, z0, x1, z1 };
-}
-
-// Build the remote 20 m cell index in the same time slices as mesh
-// preparation. Do not publish any part of it until the entire tile is
-// ready. A cancelled job then leaves the old drivable surface intact.
-export function* roadCells(tx,tz,roads,sliced) {
-  const x0 = tx*CHUNK_SIZE-ROAD_REACH, z0 = tz*CHUNK_SIZE-ROAD_REACH;
-  const x1 = x0+CHUNK_SIZE+2*ROAD_REACH, z1 = z0+CHUNK_SIZE+2*ROAD_REACH;
-  let cells=null, work=0;
-  // Ground carriageways also cross ownership boundaries. An A2 link
-  // on Gangbyeonbuk-ro starts 96 m outside its source chunk.
-  for (const r of roads) if (r.c<=4) {
-    const pad = r.w*.5+3;
-    for (let j=1; j<r.pts.length; j++) {
-      if (sliced && ++work===64) { work=0; yield; }
-      const a=r.pts[j-1], b=r.pts[j];
-      const l=Mn(a[0],b[0])-pad, h=Mx(a[0],b[0])+pad, t=Mn(a[1],b[1])-pad, u=Mx(a[1],b[1])+pad;
-      if (l>=x0 && h<x1 && t>=z0 && u<z1) continue;
-      for (let x=Mf(l/RCELL); x<=Mf(h/RCELL); x++) for (let z=Mf(t/RCELL); z<=Mf(u/RCELL); z++) {
-        if (sliced && ++work===64) { work=0; yield; }
-        if (x*RCELL>=x0 && x*RCELL<x1 && z*RCELL>=z0 && z*RCELL<z1) continue;
-        (cells ??= new Set()).add(rcKey(x,z));
-      }
-    }
-  }
-  return cells;
-}
+export const roadCells = (tx, tz, roads, sliced) => prepareRoadCells(tx, tz, roads, sliced, CHUNK_SIZE);
 
 // Lists lent to ChunkCollider._rb while it builds the road grid of a tile, and taken back: a few stay for the next tile.
 const rbFree = [];
@@ -1208,7 +1175,8 @@ export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
     this._overhang = new Map(); this._cells = new Map();
-    this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._c = []; this._lastRoad = {}; this._rh = {};
+    this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._rh = {};
+    this._roadOwners = []; this._roadUsed = []; this._faces = new Uint32Array(128);
     this._blocks = []; this._blockKey = NaN;
     this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
   }
@@ -1234,7 +1202,9 @@ export class ChunkCollider {
     return out;
   }
   setRoad(key, pk, roads, prepared) {
-    this._lastRoad.ck = NaN;
+    // Drop every reference before giving the old tile its buffers back.
+    for (const entry of this._roadUsed) { entry.ck = null; entry.cells.length = 0; }
+    this._roadUsed.length = 0;
     const nk = this._nk(key), was = this._p.get(nk), half = this._pg.get(nk), grid = this._g.get(nk); this._g.delete(nk); this._pg.delete(nk);
     if (half) rbBack(half.t);
     if (grid) spent(grid.S); // the cells of the old grid are dropped with it, and the list above forgets them: their corners go back now
@@ -1365,18 +1335,22 @@ export class ChunkCollider {
     if (extra) for (const nk of extra) if (!this._g.has(nk)) return false;
     return ok;
   }
-  _owner(nk, ck) {
+  _owner(out, nk, ck) {
     const cl = this._rg(nk)?.get(ck);
-    if (cl && !this._c.includes(cl)) this._c.push(cl);
+    if (cl && !out.includes(cl)) out.push(cl);
   }
   _rc(x, z) {
-    // Nearby probes often share the same road cells. Reuse only the owner
-    // list, keeping the exact chunk bounds and the two outlying viaducts.
-    const out = this._c, ck = rcKey(Mf(x / RCELL), Mf(z / RCELL)), last = this._lastRoad;
+    // A crowd alternates between nearby cells. Keep up to 512 owner lists.
+    // A colliding slot never changes which chunks or viaducts we check.
+    const col = Mf(x / RCELL), row = Mf(z / RCELL), ck = rcKey(col, row);
+    const slot = (col * 23 + row) & 511;
+    const last = this._roadOwners[slot] ||= { ck: null, cells: [] };
     const x0 = Mf((x - ROAD_REACH) / CHUNK_SIZE), x1 = Mf((x + ROAD_REACH) / CHUNK_SIZE);
     const z0 = Mf((z - ROAD_REACH) / CHUNK_SIZE), z1 = Mf((z + ROAD_REACH) / CHUNK_SIZE);
     const owner = x>7430 && x<8200 && z>3070 && z<4010 ? (x<7770 ? 7 : 6) : x>-4070 && x<-2950 && z>5430 && z<5720 ? -8 : 0;
-    if (ck === last.ck && x0 === last.x0 && x1 === last.x1 && z0 === last.z0 && z1 === last.z1 && owner === last.owner) return out;
+    if (ck === last.ck && x0 === last.x0 && x1 === last.x1 && z0 === last.z0 && z1 === last.z1 && owner === last.owner) return last.cells;
+    if (last.ck === null) this._roadUsed.push(last);
+    const out = last.cells;
     last.ck = ck; last.x0 = x0; last.x1 = x1; last.z0 = z0; last.z1 = z1; last.owner = owner;
     out.length = 0;
     for (let tx = x0; tx <= x1; tx++)
@@ -1385,10 +1359,10 @@ export class ChunkCollider {
         if (cl) out.push(cl);
       }
     const extra = this._overhang.get(ck);
-    if (extra) for (const nk of extra) this._owner(nk,ck);
+    if (extra) for (const nk of extra) this._owner(out, nk, ck);
     // 능동로 고가와 노량진 올림픽대로는 원본 청크 밖으로 수백 m 이어진다.
-    if (owner > 0) for (let i=owner;i<=7;i++) this._owner(cKey(15,i),ck);
-    if (owner === -8) this._owner(cKey(-8,11),ck);
+    if (owner > 0) for (let i=owner;i<=7;i++) this._owner(out, cKey(15,i), ck);
+    if (owner === -8) this._owner(out, cKey(-8,11), ck);
     return out;
   }
   _sc(x, z, fn) {
@@ -1397,13 +1371,25 @@ export class ChunkCollider {
       for (let k = from; k < to; k++) { const i = list[k] * 3, y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z); if (y === y) fn(y, cl, s[i]); }
     }
   }
+  // Reuse the pavement lookup for wheels and feet. Return only offsets
+  // inside the exact bounds, in the original order for stacked roads.
+  _surface(cell, x, z) {
+    const { B, list, from, to } = nearTris(cell, x, z);
+    let out = this._faces, count = 0;
+    if (out.length <= to - from) out = this._faces = new Uint32Array((to - from) * 2);
+    for (let k = from; k < to; k++) {
+      const face = list[k], q = face * 4;
+      if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = face * 3;
+    }
+    out[0] = count;
+    return out;
+  }
   roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
     for (const cl of this._rc(x, z)) {
-      const { p, s } = cl, { B, list, from, to } = nearTris(cl, x, z);
-      for (let k = from; k < to; k++) {
-        const i = list[k] * 3, j = list[k] * 4;
-        if (x < B[j] || x > B[j + 1] || z < B[j + 2] || z > B[j + 3]) continue;
+      const { p, s } = cl, hits = this._surface(cl, x, z);
+      for (let k = 1; k <= hits[0]; k++) {
+        const i = hits[k];
         const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
         if (y <= maxY) best = pickY(best, y, refY);
       }
@@ -1524,10 +1510,9 @@ export class ChunkCollider {
   kindAt(x,z,br,level,paint) {
     let k=0, other=0;
     for (const cell of this._rc(x,z)) {
-      const {p,s,d}=cell, {B,list,from,to}=nearTris(cell,x,z);
-      for (let j=from;j<to;j++) {
-        const i=list[j]*3, q=list[j]*4;
-        if (x<B[q] || x>B[q+1] || z<B[q+2] || z>B[q+3]) continue;
+      const { p, s, d } = cell, hits = this._surface(cell, x, z);
+      for (let j = 1; j <= hits[0]; j++) {
+        const i = hits[j];
         const y=triHitY(p,s[i],s[i+1],s[i+2],x,z);
         if(y!==y)continue;
         const sw=d?.[s[i]/3]===1;
@@ -1555,10 +1540,9 @@ export class ChunkCollider {
   inTrafficLane(x, z, level, underWalk = false) {
     let road = -Infinity, walk = -Infinity;
     for (const cell of this._rc(x,z)) if (cell.d) {
-      const {p,s,d}=cell, {B,list,from,to}=nearTris(cell,x,z);
-      for (let j=from;j<to;j++) {
-        const i=list[j]*3, q=list[j]*4;
-        if (x<B[q] || x>B[q+1] || z<B[q+2] || z>B[q+3]) continue;
+      const { p, s, d } = cell, hits = this._surface(cell, x, z);
+      for (let j = 1; j <= hits[0]; j++) {
+        const i = hits[j];
         const a = s[i], detail = d[a/3];
         if (detail < 10 && (underWalk || detail !== 1)) continue;
         const y = triHitY(p,a,s[i+1],s[i+2],x,z);
@@ -2607,11 +2591,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (sliced && sp) yield;
       yield* add('road', mats.road, false);
       if (sliced && built.road) yield;
-      if (sliced && near && built.roadSegs?.length) {
+      if (sliced && near && built.roadCells === undefined && built.roadSegs?.length) {
         built.roadCells=yield* roadCells(built.tx,built.tz,built.roadSegs,true);
         yield;
       }
-      if (sliced && near && built.coll?.length >= 48) {
+      if (sliced && near && !built.bounds && built.coll?.length >= 48) {
         built.bounds = yield* chunkBounds(built.coll, true);
         yield;
       }
@@ -2930,11 +2914,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   // A queued job keeps its iterator and token until its replacement is ready.
   // A tile that was left before it was drawn: a fast flight throws away one in four.
-  const dropBuilt = b => { for (const k of ['wall', 'det', 'glass', 'shop', 'road']) drop(b?.[k], [...TILE, 'packed']); };
+  const preparedFields = [...TILE, 'packed', 'cut'];
+  const dropBuilt = b => { for (const k of ['wall', 'det', 'glass', 'shop', 'road']) drop(b?.[k], preparedFields); };
   const dropCommit = it => {
     if (it.ready) { const v = it.ready.value; if (it.t) v && shell.free(v); else { shellFree(v); defDisp(v, false); } it.ready = null; }
     else it.prep?.return();
-    if (it.t) drop(it.b); else dropBuilt(it.b);
+    if (it.t) drop(it.b, preparedFields); else dropBuilt(it.b);
   };
 
   function cmtChunk(e, deadline = Infinity) {
@@ -3149,12 +3134,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !tCur(k, tk)) return;
     stages.dem(k, tk, 'mesh');
     // More terrain ranges only help if the renderer submits them together.
-    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC, !!(shell && multi));
+    const current = () => i || (tCur(k, tk) && !(hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)));
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC, shell?.ready && tSet.has(k) ? current : null, !!(shell && multi));
+    if (!b) return tClr(k, tk);
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
-    if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return drop(b), tClr(k, tk);
+    if (!current()) return drop(b, preparedFields), tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
     stages.dem(k, tk, 'commit');
-    if (!i) cmtQ.push(p); else if (!cmtTerr(p)) drop(b);
+    if (!i) cmtQ.push(p); else if (!cmtTerr(p)) drop(b, preparedFields);
   });
   const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async function build(retry = i) {
     const { k, m, lod } = it, at = s => stage(k, tk, s);

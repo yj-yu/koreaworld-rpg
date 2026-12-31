@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { meterView } from '../src/meter-view.js';
 import { refineMeter } from '../src/meter-mesh.js';
+import { drawMeter, prepareMeter } from '../public/lib/meter-mesh.js';
+import { rimLines } from '../public/lib/meter-seams.js';
+import { runs, packNormals } from '../public/lib/tile-ready.js';
 
 const base = {
   pos: new Float32Array(36*3), col: new Float32Array(36*3), idx: new Uint32Array(5*5*6),
@@ -165,6 +168,28 @@ for (const corner of [0, 2600]) for (const edge of [1,51]) {
   assert.ok(src.byteLength + pack.pos.length / 3 * 23 <= beforeUpload);
   for (const [i, f] of ['pos','norm','col'].entries()) assert.equal(pack[f], arrays[i]);
   assert.deepEqual(survey, patch);
+  // The helper drops unused coarse corners. Compare the full transfer
+  // with the identical input grouped on the owning page. The single-
+  // mesh path must see only the close faces, even when both are present.
+  for (const hdr of [false, true]) {
+    const base = {...ground,col:ground.col.slice()};
+    if (hdr) base.col[0]=1.5;
+    const job = await prepareMeter(base,map,0,0,100,'packed');
+    const got = structuredClone(job.value,{transfer:job.move});
+    assert.ok(job.move.every(b=>!b.byteLength));
+    const mesh = refineMeter(base,map,0,0,100,'packed',undefined,false,true);
+    const expected = meterView(mesh,false,!hdr).next().value;
+    assert.deepEqual(got.idx,mesh.idx);
+    assert.deepEqual(new Uint32Array(got.idx.buffer),expected.src);
+    assert.deepEqual(got.bands,expected.bands);
+    assert.deepEqual(got.cut,expected.cut);
+    assert.equal(got.idx.length,got.bands.near);
+    assert.equal(got.meter,null);
+    assert.equal(got.bands.far.some(Boolean),!hdr);
+    if (hdr) assert.equal(got.surveyRGB,undefined);
+    else assert.deepEqual(got.surveyRGB,Uint8Array.from(mesh.col,c=>c*255+.5));
+    assert.deepEqual(got.packed,packNormals(mesh.norm).next().value);
+  }
   for (let j = 0; j < close.length; j++) {
     const o = cut.length - (close.length - j)*8;
     assert.equal(cut[o+7], close[j].length);
@@ -214,8 +239,15 @@ for (const corner of [0, 2600]) for (const edge of [1,51]) {
   assert.ok(!refineMeter(ground, small, 0, 0, 100, false, null, true).meter);
   const deck = refineMeter(ground, fullGrid, 0, 0, 100, false, null, true);
   assert.equal(deck.fullMeter, true);
+  // A worker upload may compact the arrays independently of the full-grid view switch.
+  const prepared = await prepareMeter(ground, fullGrid, 0, 0, 100, false, null, true);
+  const transferred = structuredClone(prepared.value, { transfer: prepared.move });
+  assert.equal(transferred.fullMeter, true);
   const source = deck.meter;
   const distant = meterView(deck, false, true).next().value;
+  assert.deepEqual(transferred.bands, distant.bands);
+  assert.deepEqual(transferred.cut, distant.cut);
+  assert.deepEqual(new Uint32Array(transferred.idx.buffer), distant.src);
   for (const [key, mark] of [[0, step], [2048, ridge]]) {
     const i = source.findIndex(p => p.h === fullGrid.get(key));
     assert.ok(i >= 0);
@@ -255,19 +287,72 @@ const build=mode=>refineMeter(land,patches,-1000,1000,size,mode);
 const reference=build(true), packed=build('packed');
 assert.ok(packed.pos.length<reference.pos.length*.8,'omit unused survey vertices on mobile');
 assert.equal(packed.idx.length,reference.idx.length);
-const seen = new Set();
-for (const part of ['pos','col','norm','idx'])
-  assert.equal(packed[part].byteLength,packed[part].buffer.byteLength,'no unused allocation');
+// The worker can discard unreferenced coarse samples too. Its local
+// offsets fit 16 bits even when the final vertex indices do not.
+const upload=refineMeter(land,patches,-1000,1000,size,true,undefined,false,true);
+const seen = new Set(), samples = new Set();
+assert.equal(upload.idx.length,reference.idx.length);
+assert.ok(upload.pos.length<packed.pos.length,'drop only unused coarse samples on upload');
+for (const mesh of [packed,upload]) for (const part of ['pos','col','norm','idx'])
+  assert.equal(mesh[part].byteLength,mesh[part].buffer.byteLength,'no unused allocation');
 for (let i=0; i<packed.idx.length; i++) {
   const a=packed.idx[i], b=reference.idx[i];
   assert.ok(a>=0 && a<packed.pos.length/3);
   if (a>=coarse) seen.add(a);
-  for (const part of ['pos','norm','col']) for (let k=0; k<3; k++)
+  samples.add(b);
+  const c=upload.idx[i];
+  for (const part of ['pos','norm','col']) for (let k=0; k<3; k++) {
     assert.equal(packed[part][a*3+k],reference[part][b*3+k]);
+    assert.equal(upload[part][c*3+k],reference[part][b*3+k]);
+  }
 }
+assert.equal(upload.pos.length/3,samples.size);
+assert.equal(new Set(upload.idx).size,samples.size);
 assert.ok(seen.size>65535);
 assert.equal(seen.size,packed.pos.length/3-coarse);
 assert.equal(refineMeter(land,null,0,0,size,'packed'),land);
+// Resolve every index back to its original attributes after the same
+// visibility grouping the WebGL pool used to do on the game thread.
+for (const low of [false,true]) {
+  const source = low ? compact : full;
+  const [order,cut] = runs(source.pos,source.idx,true,false).next().value;
+  const job = await prepareMeter(base,new Map([[0,h]]),0,0,5,low);
+  assert.equal(job.__give,true);
+  const mesh = structuredClone(job.value,{transfer:job.move});
+  assert.ok(job.move.every(b=>!b.byteLength),'worker transferred all buffers');
+  assert.deepEqual(mesh.cut,cut);
+  assert.deepEqual(mesh.packed,packNormals(mesh.norm).next().value);
+  assert.equal(mesh.idx.length,order.length);
+  for (const key of ['pos','norm','col','idx','cut','packed'])
+    assert.equal(mesh[key].byteLength,mesh[key].buffer.byteLength,key);
+  if (low) {
+    assert.equal(mesh.pos.length/3,used.size);
+    assert.ok(mesh.pos.byteLength < compact.pos.byteLength*.4);
+  } else {
+    assert.deepEqual(mesh.idx,order);
+    assert.deepEqual(mesh.pos,full.pos);
+  }
+  for(let t=0;t<order.length;t++) for(const key of ['pos','norm','col']) for(let k=0;k<3;k++)
+    assert.equal(mesh[key][mesh.idx[t]*3+k],source[key][order[t]*3+k]);
+}
+// No Worker, as on a blocked page. The old sliced path still has its data.
+try {
+  globalThis.document = {};
+  const lake = { idx:new Uint16Array([0,1,2]) };
+  const work = drawMeter({...base,lake},new Map([[0,h]]),0,0,5,true);
+  let near = true;
+  const stale = drawMeter(base,new Map([[0,h]]),0,0,5,true,()=>near);
+  const revisit = drawMeter(base,new Map([[0,h]]),0,0,5,false,()=>true);
+  near = false;
+  const local = await work;
+  assert.equal(await stale,null,'do not start work for a retired tile');
+  assert.deepEqual(await revisit,full);
+  assert.equal(local.lake,lake);
+  assert.deepEqual(local,{...compact,lake});
+  assert.deepEqual(h,before);
+} finally { delete globalThis.document; }
+console.log('[PASS] Same indexed terrain in both profiles, transferred buffers and local fallback');
+
 // A 50 m square inside a 150 m tile, with a lower (or higher)
 // coarse mesh on every side. The step is a vertical face, never a
 // triangle through which a walker can see the underside of the road.
@@ -333,3 +418,27 @@ assert.equal(rendered.idx.length,field.idx.length+14850);
 assert.ok(Math.abs(rendered.pos[3*(256+11)+1]-.003)<1e-6);
 assert.equal(slope[11],0);
 console.log('[PASS] Mobile survey mesh, paving, winding and all metre seams');
+
+// The worker only needs the measured side, including the very last post.
+// Never clone other patches or borrow a view of their complete buffer.
+for (const vertical of [false,true]) {
+  const x=-1, z=3, key=(x*20+(vertical?0:19))*2048+z*20+(vertical?19:0);
+  const data=Int16Array.from({length:2601+326},(_,i)=>i-100);
+  const link=key=>({grid:new Int16Array(101),fine:new Map([[key,data],[1234,new Int16Array(2601)]])});
+  const rims=[{x,z,vertical,from:link(vertical?key-2048:key),to:link(vertical?key:key-1)}];
+  const job=structuredClone(rimLines(rims));
+  assert.equal(rimLines(job),job);
+  assert.equal(rims[0].from.fine.size,2);
+  for(const side of ['from','to']) {
+    const rim=job[0][side];
+    assert.equal(rim.fine,undefined);
+    assert.equal(rim.lines.filter(Boolean).length,1);
+    const row=rim.lines[19];
+    assert.equal(row.buffer.byteLength,102);
+    for (let j=0;j<=50;j++) {
+      const i=vertical ? 51*j+(side==='from'?50:0) : j+(side==='from'?0:2550);
+      assert.equal(row[j],data[i]);
+    }
+  }
+}
+console.log('[PASS] Send only the 51 touching heights of each neighbouring patch');

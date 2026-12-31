@@ -1,7 +1,6 @@
 // Simulation work is independent of UE's graphics settings. These modules
 // live outside the production browser build, including the look-ahead grid.
 import { availableParallelism, totalmem } from 'node:os';
-import { installConversations,cues } from './conversations.mjs';
 
 export function profile(name='auto',threads=availableParallelism(),memory=totalmem()) {
   if (name==='auto') {
@@ -16,26 +15,183 @@ export function profile(name='auto',threads=availableParallelism(),memory=totalm
     navMs:[1.5,2,3,5][level],horizon:[0,2,3,4][level]});
 }
 
+// Same exact questions in the street and the local settings window.
+export function residentReply(row,text,english,missing,company) {
+  if (typeof text!=='string' || text.length>56) return;
+  // Answer only specific questions from firsthand observations. Leave
+  // all other turns, promises and transactions with the original game.
+  const question=text.trim();
+  const i=+!!english;
+  const short=question.toLowerCase().replace(/\s+/g,'').replace(/[?？!.]+$/,'').replace(/^혹시/,'');
+  // A wave alone does not identify its recipient, even at arm's length.
+  if (/^(?:(?:방금|아까)?손(?:을)?흔(?:들었어요|드셨어요|든거예요|드신거예요)|didyou(?:just)?wave|wereyouwaving)$/.test(short)) {
+    if (row.facts?.doing==='wave') return row.current?.[i]??missing;
+    if (row.facts?.last==='wave') return row.previous?.[i]??missing;
+    return missing;
+  }
+  if (/^(?:(?:지금)?누구(?:랑|하고|와)(?:같이|함께)?(?:걸어요|걷고(?:있어요|계세요)|가세요|가요)|whoareyouwalkingwith(?:rightnow)?)$/.test(short)) {
+    const withMe={
+      fam:['가족이랑 같이 걷고 있어요.','I’m walking with my family.'],
+      friend:['친구랑 같이 가는 길이에요.','I’m walking with a friend.'],
+      sch:['같은 학교 다니는 사람이랑 걷고 있어요.','I’m walking with someone from school.'],
+      cow:['같은 직장에 다니는 분이랑 가고 있어요.','I’m walking with someone from work.'],
+      colleague:['동료랑 같이 가는 길이에요.','I’m walking with a colleague.'],
+      nb:['이웃이랑 같이 걷고 있어요.','I’m walking with a neighbour.']
+    };
+    const role=company?.();
+    return typeof role==='string' && Object.hasOwn(withMe,role)?withMe[role][i]:missing;
+  }
+  // Company was checked against the two live walkers. All other
+  // observations still need their own row from the street worker.
+  if (!row) return;
+  if (/^(?:(?:우리)?(?:음식|주문|주문한거)(?:이|가)?(?:벌써|이제)?나왔(?:어요|어|나요)|isour(?:food|order)here|hasour(?:food|order)arrived)$/.test(short)) {
+    if (row.facts?.doing==='seated') return english?'Nothing has arrived yet.':'아직 나온 건 없어요.';
+    return row.facts?.doing==='served'?row.current?.[i]??missing:missing;
+  }
+  // Use only the current plan, never a guessed duration, venue or booking.
+  const noPlan=row.facts?.dayEnd===true && !row.facts.next
+    ? english?'I don’t have anything else scheduled today.':'오늘은 이 뒤로 따로 잡아 둔 일정이 없어요.' : missing;
+  const when=/^(?:다음일정(?:은|이)?(?:몇시|언제)(?:예요|에요|인가요|야)|(?:whenis|whattimeis)yournext(activity|shift|class))$/.exec(short);
+  const until=/^(?:다음일정까지(?:시간이)?(?:얼마나?|몇분)남았(?:어요|나요|어)|howlong(?:isit)?untilyournext(activity|shift|class))$/.exec(short);
+  if (when || until) {
+    const minute=row.facts?.nextMinute;
+    const kind=(when || until)[1];
+    if (!row.upcoming?.[i] && (!kind || kind==='activity')) return noPlan;
+    if (!row.upcoming?.[i] || !Number.isInteger(minute) || minute<=0 || minute>=1440 ||
+        (kind && kind!=='activity' && row.facts.next!==kind)) return missing;
+    if (until) {
+      const left=row.facts.nextIn;
+      if (!Number.isInteger(left) || left<1 || left>minute) return missing;
+      if (left>90 && !short.includes('몇분')) {
+        const h=Math.floor(left/60),m=left%60;
+        const duration=english ? h+(h===1?' hour':' hours')+(m?' and '+m+(m===1?' minute':' minutes'):'') :
+          h+'시간'+(m?' '+m+'분':'');
+        return row.upcoming[i]+' '+(english?'About '+duration+' to go.':duration+' 정도 남았어요.');
+      }
+      const wait=english ? 'About '+left+(left===1?' minute':' minutes')+' to go.' :
+        left+'분 정도 남았어요.';
+      return row.upcoming[i]+' '+wait;
+    }
+    const hour=Math.floor(minute/60),m=minute%60;
+    const clock=english ? 'Around '+(hour%12||12)+':'+String(m).padStart(2,'0')+(hour<12?' am.':' pm.') :
+      (hour<12?'오전 ':'오후 ')+(hour%12||12)+'시'+(m?' '+m+'분':'')+'쯤이요.';
+    return row.upcoming[i]+' '+clock;
+  }
+  if (/^(?:(?:평소(?:에|엔|에는)?|보통)?(?:한가하면|시간(?:이)?나면|쉴때|쉬는시간|여유가생기면)(?:은|는|엔|에|에는)?(?:보통|주로)?(?:뭐(?:하세요|해요|하고지내세요)|어떻게시간을보내세요)|(?:howdoyouspend|whatdoyoudoin)your(?:spare|free)time)$/.test(short))
+    return row.hobby?.[i]??missing;
+  if (/^(?:지금)?(?:뭐|무엇을)(?:하시는지|하고계신지)궁금해요$/.test(short))
+    return row.current?.[i]??missing;
+  if (/^(?:지금|오늘)?(?:배(?:가)?고프세요|배고파요|출출하세요|areyouhungry)$/.test(short) && row.facts)
+    return row.facts.need==='hungry'?row.condition?.[i]??missing:missing;
+  if (/^(?:지금|오늘)?(?:피곤하세요|피곤해요|많이피곤하시죠|areyoutired)$/.test(short) && row.facts)
+    return row.facts.need==='tired'?row.condition?.[i]??missing:missing;
+  if (/^(?:왜(?:그렇게|이렇게)?(?:서두르세요|서둘러요|뛰어가세요)|whyareyou(?:rushing|hurrying|inahurry))$/.test(short))
+    return row.cue==='hurry' && row.facts?.doing==='hurry' ? row.current?.[i]??missing : missing;
+  if (/^(?:(?:아까|방금)?왜(?:그렇게)?(?:서두르셨어요|서둘렀어요|뛰어가셨어요)|whywereyou(?:rushing|hurrying|inahurry))$/.test(short))
+    return row.facts?.last==='hurry' ? row.previous?.[i]??missing : missing;
+  if (/^(?:(?:요즘(?:은)?\s*)?(?:취미(?:가|는)?\s*(?:뭐예요|뭐야|어떻게\s*되세요)|(?:뭘|뭐|무엇을)\s*할\s*때(?:가)?\s*(?:(?:가장|제일)\s*)?(?:즐거워요|좋아요|재밌어요)|쉬는\s*날(?:엔|에는)?\s*뭐\s*(?:하세요|해요))|what (?:do you (?:like to do|do) for fun|are your hobbies|is your hobby|makes you (?:happy|happiest)))[?？!. ]*$/i.test(question))
+    return row.hobby?.[i]??missing;
+  if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
+    return row.current?.[i]??missing;
+  if (/^(?:(?:지금)?어디(?:로)?(?:가세요|가(?:시)?는(?:길이에요|중이에요|거예요|(?:길인)?지궁금해요)|가요|가)|whereareyou(?:going|headed|heading)(?:now)?)$/.test(short))
+    return ['food','toward','dog','hike','run','walk','errand','visit','cafe','transit'].includes(row.facts?.doing)
+      ? row.current?.[i]??missing : missing;
+  if (/^(?:(?:(?:아까|방금|좀\s*전(?:에)?|그\s*전에(?:는)?)\s*)?(?:뭐|무엇을)\s*(?:하다(?:가)?\s*(?:오셨어요|왔어요|왔어)|하고\s*(?:계셨어요|있었어요|있었어))|what were you doing (?:earlier|before(?: this)?|just now))[?？!. ]*$/i.test(question))
+    return row.previous?.[i]??missing;
+  if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?(?:일정(?:이|은)?뭐예요|뭐(?:하실거예요|할거야|할거예요|하세요|하실(?:계획|생각)(?:이에요|이세요|인지궁금(?:해요|한데요))))|what(?:'s|is)next(?:foryou)?|what(?:willyoudo|areyoudoing)next)$/.test(short))
+    return row.upcoming?.[i]??noPlan;
+  if (/^(?:(?:(?:지금|오늘)\s*)?컨디션(?:은|이)?\s*어때(?:요)?|how (?:do you feel|are you feeling)(?: (?:today|now))?)[?？!. ]*$/i.test(question))
+    return row.condition?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*무슨\s*일(?:이)?\s*(?:있었|났)(?:어|어요|나요)|what happened before that)[?？!. ]*$/i.test(question))
+    return row.before?.report?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?신고했(?:어|어요|나요)|who (?:called|reported it) before that)[?？!. ]*$/i.test(question))
+    return row.before?.call?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?도와줬(?:어|어요|나요)|who helped before that)[?？!. ]*$/i.test(question))
+    return row.before?.help?.[i]??missing;
+  if (/^(?:그때\s*(?:뭐|어떻게)\s*(?:하셨어요|했어요|했어)|what did you do then)[?？!. ]*$/i.test(question))
+    return row.action?.[i]??missing;
+  if (/^(?:(?:아까\s*|방금\s*)?무슨\s*일(?:이)?\s*(?:있었(?:어|어요|나요)|났(?:어|어요|나요)|이에요)|what happened(?: here| earlier)?)[?？!. ]*$/i.test(question))
+    return row.report?.[i]??missing;
+  if (/^(?:(?:경찰(?:차)?|순찰차)(?:은|는|가|이)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:(?:the )?police|(?:the|a) patrol car) (?:arrive|come))[?？!. ]*$/i.test(question))
+    return row.police?.[i]??missing;
+  if (/^(?:구급차(?:는|가)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:an|the) ambulance (?:arrive|come))[?？!. ]*$/i.test(question))
+    return row.ambulance?.[i]??missing;
+  if (/^(?:(?:누가\s*)?신고했(?:어|어요|나요)|(?:who (?:called|reported)|did anyone (?:call|report))(?: it| for help)?)[?？!. ]*$/i.test(question))
+    return row.call?.[i]??missing;
+  if (/^(?:(?:누가\s*)?도와줬(?:어|어요|나요)|who helped|did anyone help)[?？!. ]*$/i.test(question))
+    return row.help?.[i]??missing;
+  if (/^(?:(?:아까\s*)?(?:누구|누굴)\s*만났(?:어|어요|나요)|who did you (?:meet|see)(?: earlier)?)[?？!. ]*$/i.test(question))
+    return row.meeting?.[i]??missing;
+  if (/^(?:(?:아까\s*)?(?:누구(?:한테|에게)\s*)?길(?:을)?\s*(?:물어봤|알려\s*(?:줬|드렸))(?:어|어요|나요)|did you (?:ask (?:someone )?for|give(?: someone)?) directions)[?？!. ]*$/i.test(question))
+    return /^(ask|guide)_/.test(row.facts?.met)?row.meeting?.[i]??missing:missing;
+  if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
+  if (!row.line) return missing;
+  return english?row.en:row.cue==='witness'?row.line:'“'+row.line+'” 하는 생각이 들었어요.';
+}
+
 // Also installed before the first script on the private loopback page.
 // Must remain self-contained for Playwright. Never attach to the public game.
-export function installDetail({budget,origin}) {
+export function installDetail({budget,origin,early,session},reply=residentReply) {
   if (origin && (location.origin!==origin || window!==window.top)) return;
   if (!budget.level) return;
-  if (globalThis.__koopDetail) throw Error('A detail layer is already active');
+  if (globalThis.__koopDetail && !(early?.desktopPending && globalThis.__koopDetail===early))
+    throw Error('A detail layer is already active');
   // Increase everyday traffic only. Keep buses, emergency vehicles,
   // deliveries and special-duty fleets tied to the original service.
   const kinds=new Set(['sedan','sedan_l','ev','suv','suv_mid','kcar_box','hatch','moto']);
-  const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,risks:0};
+  const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,turns:0,risks:0,playerYields:0};
   const history=new WeakMap(), cells=new Map(), bins=[];
   const span=12, key=(x,z)=>x*1048576+z;
-  let used=0, epoch=0,west,east,north,south,reachPad;
+  const extent=span*524288;
+  let used=0,epoch=0,west,east,north,south;
   // Resolve the actual neighbour chosen by pedestrianFlow.steer. A
   // stroller, street prop or far-crowd proxy has no speaking partner here.
   const walkers=budget.level>=2 ? new WeakMap() : null;
   let clock=0;
-  // Read even a fallen pedestrian who no longer has a traffic track.
+  // Index where each person can walk during the look-ahead. One runner
+  // used to widen every driver's search by as much as 24 m on all sides.
+  // A track that crosses several cells is tested just once per vehicle.
+  function insert(t) {
+    if (!(Math.abs(t.x)<extent && Math.abs(t.z)<extent)) return;
+    const endX=t.x+t.vx*budget.horizon,endZ=t.z+t.vz*budget.horizon;
+    t.x0=Math.min(t.x,endX); t.x1=Math.max(t.x,endX);
+    t.z0=Math.min(t.z,endZ); t.z1=Math.max(t.z,endZ);
+    west=Math.min(west,t.x0); east=Math.max(east,t.x1);
+    north=Math.min(north,t.z0); south=Math.max(south,t.z1);
+    const x1=Math.floor(t.x1/span),z1=Math.floor(t.z1/span);
+    for (let x=Math.floor(t.x0/span);x<=x1;x++) for (let z=Math.floor(t.z0/span);z<=z1;z++) {
+      const idx=key(x,z);
+      let list=cells.get(idx);
+      if (!list) {
+        list=bins[used++]??=[];
+        list.length=0;
+        cells.set(idx,list);
+      }
+      list.push(t);
+    }
+  }
+  // The base game's obstacle grid already sees somebody standing in the
+  // street. Predict only a real stride on foot, including the first steps
+  // off the pavement. A bus passenger, a new body or a teleport has no track.
+  const player={player:true};
+  function stride(g,dt) {
+    const s=g?.st,p=s?.pos;
+    if (s?.mode!=='walk' || !p || s.seat || s.inCar || s.bike || s.hallEye || s.metro || s.swimP ||
+        s.onGround===false || g.traffic?.busTrip || !Number.isFinite(p.x+p.y+p.z)) return;
+    const id=g.residentBody?.person?.uuid??g.npc?.life?.n?.uuid;
+    const dx=p.x-player.x,dz=p.z-player.z,speed2=(dx*dx+dz*dz)/(dt*dt);
+    const valid=player.epoch===epoch-1 && id===player.id && Math.abs(p.y-player.y)<1 && speed2>.04 && speed2<=64;
+    player.epoch=epoch; player.id=id;
+    player.x=p.x; player.y=p.y; player.z=p.z;
+    if (!valid) return;
+    player.vx=dx/dt; player.vz=dz/dt;
+    insert(player);
+  }
+  // One recent fall during player contact. Read it on the existing
+  // pedestrian pass, even though the fallen person has no traffic track.
   let fallen=null,contact=null;
   function frame(npc,dt,sample,offset) {
+    if (!budget.horizon) return;
     fallen=contact=null;
     stats.ticks++;
     sampleEdge=sample;
@@ -46,11 +202,13 @@ export function installDetail({budget,origin}) {
     cells.clear();
     used=0;
     epoch++;
-    if (!npc || !(dt>0 && dt<=.2)) return;
+    if (!(dt>0 && dt<=.2)) return;
     clock+=dt;
     west=north=Infinity;
     east=south=-Infinity;
-    let tracks=0,fastest=0;
+    stride(globalThis.__game,dt);
+    if (!npc) return;
+    let tracks=0;
     for (const group of [npc.active,npc.crowd]) for (const a of group||[]) {
       if (!a || a.ab || a.sit || !Number.isFinite(a.x+a.y+a.z)) continue;
       if (a.kdT>0) {
@@ -93,29 +251,71 @@ export function installDetail({budget,origin}) {
       t.vx=ok?dx/dt:0;
       t.vz=ok?dz/dt:0;
       t.x=a.x; t.y=a.y; t.z=a.z; t.epoch=epoch;
-      const idx=key(Math.floor(a.x/span),Math.floor(a.z/span));
-      let list=cells.get(idx);
-      if (!list) {
-        list=bins[used]??=[];
-        used++;
-        cells.set(idx,list);
-      }
-      list.push(t);
-      west=Math.min(west,t.x); east=Math.max(east,t.x);
-      north=Math.min(north,t.z); south=Math.max(south,t.z);
-      fastest=Math.max(fastest,t.vx*t.vx+t.vz*t.vz);
+      insert(t);
       tracks++;
     }
-    reachPad=Math.sqrt(fastest)*budget.horizon;
     stats.tracks=Math.max(stats.tracks,tracks);
   }
   // Follow the very same edge samples used by updateAgentPose. The car
   // may still be pulling out or approaching a stop. Start at its measured
   // position, following changes to the lane without snapping to its centre.
-  // No navigation calls, future edges, edits to the car, or per-car arrays.
+  // No navigation calls, speculative routes, edits to the car, or per-car arrays.
   const sample=new Float64Array(6);
   const path=new Float64Array(4*32);
   let sampleEdge,ownOffset;
+  // During an actual turn the incoming tangent can point straight at an
+  // empty pavement. Follow the steering curve already committed by
+  // updateAgentPose, including its moving control point. Never choose an exit.
+  // Leave roundabouts with custom timing, ramps and incomplete data alone.
+  function turnPath(a,reach) {
+    const c=a.cv,m=a.motion,e=a.edge;
+    if (!c || c.length<8 || c.distances || c[14] || e.ys || a.nx?.ys || a.rampExit ||
+        a.swT>0 || !(c[6]>0) || !(reach>0)) return 0;
+    const exit=c[13]||c[6], total=c[6]+exit, at=c[6]+m[0]-(c[7]?0:e.L);
+    if (!(exit>0 && at>=0 && at<total && Number.isFinite(total))) return 0;
+    let dx=0,dz=0;
+    // Once the exit road is loaded, its lane centre can differ from the
+    // original control point. Use the game's own endpoint correction.
+    const lane=c[7] && sampleEdge && ownOffset && e.pts && e.cumLen && exit<=e.L && a.pk!==e;
+    if (lane) {
+      sample[0]=exit;
+      sampleEdge(e,sample,sample);
+      const offset=ownOffset(a,e,exit);
+      dx=sample[0]-sample[3]*offset-c[4];
+      dz=sample[1]+sample[2]*offset-c[5];
+    }
+    const left=total-at, end=Math.min(reach,lane?e.L-m[0]:left);
+    if (!(end>.01)) return 0;
+    const steps=Math.min(31,Math.ceil(end/(budget.level===3?1.25:budget.level===2?1.75:2.5)));
+    let n=0;
+    for (let j=0;j<=steps;j++) {
+      const d=end*j/steps;
+      let x,z;
+      if (d<=left || !lane) {
+        const t=Math.min(1,(at+d)/total), k=1-t, b=2*t*k;
+        x=k*k*c[0]+b*(c[2]+(c[8]?t*c[9]:0))+t*t*c[4];
+        z=k*k*c[1]+b*(c[3]+(c[8]?t*c[10]:0))+t*t*c[5];
+        if (lane) {
+          const u=(m[0]+d)/exit,f=u*u*(3-2*u);
+          x+=dx*f; z+=dz*f;
+        }
+      } else {
+        const s=m[0]+d;
+        sample[0]=s;
+        sampleEdge(e,sample,sample);
+        const offset=ownOffset(a,e,s);
+        x=sample[0]-sample[3]*offset; z=sample[1]+sample[2]*offset;
+      }
+      if (!Number.isFinite(x+z)) return 0;
+      if (!j) {
+        if (Math.hypot(x-m[4],z-m[6])>1) return 0;
+        x=m[4]; z=m[6];
+      } else if (Math.hypot(x-path[n-4],z-path[n-2])>2*(d-path[n-1])+1) return 0;
+      path[n++]=x; path[n++]=m[5]; path[n++]=z; path[n++]=d;
+    }
+    stats.turns++;
+    return n;
+  }
   function trace(a,reach) {
     const m=a.motion,e=a.edge,s=m[0];
     if (!(reach>.01) || !sampleEdge || !ownOffset || !e.pts || !e.cumLen || !(s>=0 && s<e.L) ||
@@ -187,17 +387,18 @@ export function installDetail({budget,origin}) {
     const m=a.motion, x=m[4],y=m[5],z=m[6],fx=m[7],fz=m[8];
     const speed=Math.max(m[1],Math.min(3,limit));
     const half=a.len*.5, width=a.wid*.5+.48;
-    if (!(speed>0 && Math.abs(fx*fx+fz*fz-1)<.01) || !Number.isFinite(x+y+z+half+width)) return limit;
+    if (!(speed>0 && Math.abs(fx*fx+fz*fz-1)<.01 && half>0 && half<=32 && width>0 && width<=12 &&
+        Math.abs(x)<extent && Math.abs(z)<extent) || !Number.isFinite(x+y+z+speed)) return limit;
     stats.queries++;
-    // Never extend into another edge. On a simple straight road, or a
-    // source without the sampler, retain the original tangent calculation.
-    const range=Math.min(55,speed*budget.horizon+half+1,a.edge.L-m[0]+half);
+    // Only an already committed steering curve can cross a road boundary.
+    const reach=Math.min(55,speed*budget.horizon+half+1);
+    const range=Math.min(reach,a.edge.L-m[0]+half);
     if (!(range>0)) return limit;
     // Distant vehicles must not sample roads for an empty neighbourhood.
-    const padding=width+half+reachPad;
-    const radius=range+padding+Math.abs(a.lo||0)+Math.abs(a.edge.w||0)+2;
+    const padding=width+half;
+    const radius=(a.cv?reach*2:range)+padding+Math.abs(a.lo||0)+Math.abs(a.edge.w||0)+2;
     if (x<west-radius || x>east+radius || z<north-radius || z>south+radius) return limit;
-    const n=trace(a,range-half);
+    const n=a.cv?turnPath(a,reach-half):trace(a,range-half);
     let x0=x,x1=x,z0=z,z1=z;
     if (n) {
       for (let i=4;i<n;i+=4) {
@@ -208,7 +409,7 @@ export function installDetail({budget,origin}) {
       x0=Math.min(x,x+range*fx); x1=Math.max(x,x+range*fx);
       z0=Math.min(z,z+range*fz); z1=Math.max(z,z+range*fz);
     }
-    const pad=n?padding:width+reachPad;
+    const pad=n?padding:width;
     const ax=Math.floor((x0-pad)/span),bx=Math.floor((x1+pad)/span);
     const az=Math.floor((z0-pad)/span),bz=Math.floor((z1+pad)/span);
     let target=limit;
@@ -216,11 +417,14 @@ export function installDetail({budget,origin}) {
       const list=cells.get(key(i,j));
       if (!list) continue;
       for (const t of list) {
+        if (t.query===stats.queries) continue;
+        t.query=stats.queries;
+        if (t.player && (a.reck || a.ru)) continue;
+        if (t.x1<x0-pad || t.x0>x1+pad || t.z1<z0-pad || t.z0>z1+pad) continue;
         stats.candidates++;
         let eta,gap;
         const dx=t.x-x,dz=t.z-z;
         if (n) {
-          if (t.x<x0-pad || t.x>x1+pad || t.z<z0-pad || t.z>z1+pad) continue;
           eta=meet(t,n,speed,half,width);
           if (!Number.isFinite(eta)) continue;
           gap=eta*speed;
@@ -249,7 +453,9 @@ export function installDetail({budget,origin}) {
         }
         // Allow 1.4 m at rest, reaction time and 2.4 m/s² comfortable deceleration.
         const free=gap-1.4-Math.max(0,m[1])*.45;
-        target=Math.min(target,Math.sqrt(4.8*Math.max(0,free)));
+        const cap=Math.sqrt(4.8*Math.max(0,free));
+        if (t.player && cap<limit) stats.playerYields++;
+        target=Math.min(target,cap);
       }
     }
     if (target<limit) { stats.slowed++; if (target===0) stats.stops++; }
@@ -629,9 +835,53 @@ export function installDetail({budget,origin}) {
       case 'fam': case 'sch': case 'nb': case 'cow':
         expression=.26;
         break;
-      case 'meal': case 'rest': expression=.11;break;
+      case 'meal': case 'rest': case 'food': case 'cafe':
+        expression=.11;break;
+      case 'walk': case 'hike': case 'dog': case 'visit':
+        expression=.14;
+        yaw=.09*Math.sin(1.65*age);
+        break;
+      case 'seaside': case 'seaRest': {
+        if (actor.ph || actor.xg || actor.st || actor._np || actor.activity!=='park_leisure' ||
+            !actor.ch?.seaSide || actor.pts!==actor.ch.p) return;
+        if (row.cue==='seaRest') {
+          // The street turns the body. Scan the view once with the head.
+          if (!(actor.wt>0) || !Number.isFinite(actor.restYaw)) return;
+          yaw=.13*Math.sin(1.8*age);
+          expression=.10;
+          break;
+        }
+        // The sign belongs to the path. Look the other way on the
+        // return leg and stagger the glance within the same window.
+        if (actor.gaitMode!==1 || actor.wt>0) return;
+        const side=actor.ch.seaSide*actor.d;
+        if (Math.abs(side)!==1 || ref.side && ref.side!==side) return;
+        ref.side=side;
+        const t=age-(actor.hs0>>>5 & 7)*.12;
+        yaw=-.18*side*smooth(t/.6)*smooth((2.5-t)/1.35);
+        expression=.12;
+        break;
+      }
+      case 'toward': case 'errand': case 'door':
+        yaw=.1*Math.sin(2.3*age);break;
+      case 'snow': case 'rain': case 'shelter':
+        // Briefly check the footing. Stay within the same half of the
+        // native posture encoding and yield to the umbrella animation.
+        if (q>=.5 && !actor.umbrella) bend=Math.min(.085,1-q);
+        break;
       case 'shift': case 'class': case 'leave':
         yaw=.11*Math.sin(3.1*age);
+        break;
+      case 'hurry':
+        // A short, focused dip. Do not change the stride, steer the head
+        // away from traffic or play a stale worker sample after a stop.
+        if (budget.level<2 || alert || !actor._rush || actor.gaitMode!==2 || !actor._clear ||
+            actor._jog || actor.xg || actor.umbrella || actor._rd || q<.5) {
+          gestures.delete(actor);
+          return;
+        }
+        bend=Math.min(.12,1-q)*(.65+.35*pulse(age,.4,1.3));
+        expression=-.085;
         break;
       case 'hungry': expression=-.105;break;
       case 'tired':
@@ -645,22 +895,87 @@ export function installDetail({budget,origin}) {
     const freedom=weight*(1-Math.abs(smile)/.65);
     return [head+yaw*weight*(1-Math.abs(head)/.32),q+bend*freedom,smile+expression*freedom];
   }
+  // These are live links from npc-sim.js and npc.js. A prior encounter,
+  // nearby stranger or shared destination cannot establish present company.
+  // Never send the other person's name, ID or relationship list to a worker.
+  const calendar={};
+  let walking, change=0;
+  function company(id,g=globalThis.__game,observe) {
+    const npc=typeof g?.npc==='function'?g.npc():g?.npc;
+    if (!id || npc?.talkingTo!==id || npc.guestOnly) return;
+    const owner=g.residentBody?.person?.uuid??npc.life?.n?.uuid;
+    // canContact also requires a local phone owner. A visitor without a
+    // resident body may still ask the current person a street question.
+    if (owner && npc.canContact?.(id)===false) return;
+    const live=a=>a?.npc?.uuid && a.npc.uuid!==owner && !a.ab && !a.inside && !a.sit &&
+      !a.fell && !a.re && !(a.kdT>0) && !a._rd && Number.isFinite(a.y);
+    const byId=a=>a?.npc?.uuid===id;
+    const a=npc.active?.find(byId)??npc.crowd?.find(byId);
+    if (!live(a)) return;
+    const b=a._cp || (a.cmp ? npc.active?.find(t=>t?.npc?.uuid===a.cmp) :
+      npc.active?.find(t=>t?.cmp===id));
+    if (!live(b) || b.npc.uuid===id || !(Math.hypot(b.x-a.x,b.z-a.z)<=2.6) ||
+        !calendar.sameLevel?.(a,b)) return;
+    // Only an explicit question needs a way to compare the two ends of
+    // a slow reply. Keep a weak reference to one pair, never a resident list.
+    function present(tie) {
+      if (tie && observe) {
+        if (!walking?.has(a.npc) || !walking.has(b.npc)) {
+          walking=new WeakSet([a.npc,b.npc]);
+          change++;
+        }
+        observe(change);
+      }
+      return tie;
+    }
+    if (a._cp) {
+      if (b._cp!==a || !(npc.active?.includes(b) || npc.crowd?.includes(b))) return;
+      const tie=calendar.censusTie?.(a.npc.sim,b.npc.sim);
+      if (tie) return present(tie);
+      // Non-census populations keep the relationship calculation private.
+      // Their simulator records the kind when it forms this walking pair.
+      const log=globalThis.__seoulsim?.so?.log??npc.encounters;
+      const peer=b.npc.uuid;
+      if (Array.isArray(log)) for (let j=log.length-1;j>=Math.max(0,log.length-128);j--) {
+        const entry=log[j];
+        if (!Array.isArray(entry) || !((entry[2]===id && entry[4]===peer) ||
+            (entry[2]===peer && entry[4]===id))) continue;
+        if (['fam_walk','cow_walk','sch_walk'].includes(entry[6])) return present(entry[6].slice(0,3));
+      }
+      return;
+    }
+    const lead=a.cmp?b:a,follow=a.cmp?a:b;
+    const tie=lead.npc.rel?.find?.(r=>r?.[0]===follow.npc.uuid)?.[1];
+    if (follow.cmp!==lead.npc.uuid || !['f','c','n'].includes(tie)) return;
+    return present(calendar.introductionTie?.(lead.npc,follow.npc));
+  }
   function recall(id,text,english) {
     const row=minds.get(id);
-    if (!row || typeof text!=='string' || text.length>56) return;
-    // Only answer a direct question about the current thought. A reply
-    // comes from witnessed events, never from a prompt or generated text.
-    if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
-    return english?row.en:'“'+row.line+'” 하는 생각이 들었어요.';
+    const g=globalThis.__game;
+    if (id===(g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid)) return;
+    // The tray or seats can change between a sample and the question.
+    if (g?.npc?.guestOnly || row?.facts?.doing==='served' || row?.facts?.doing==='seated') {
+      const guest=g?.npc?.guestOnly && g.npc.talkingTo===id && g.npc.guests?.find(a=>a.npc?.uuid===id);
+      if (!guest?.inside || !guest.table || guest.mode!=='sit' || g.npc.canContact?.(id)===false ||
+          row?.facts?.doing!==(guest.table.served?'served':'seated')) return;
+    }
+    return reply(row,text,english,undefined,()=>company(id,g));
   }
-  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},
-    count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count});
+  const layer=early??{};
+  delete layer.desktopPending;
+  globalThis.__koopDetail=Object.freeze(Object.assign(layer,{budget,stats,frame,approach,minds,recall,react,alert:risk,calendar,company,session,
+    count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count}));
 }
 
 export async function attachDetail(page,url,budget) {
   if (!budget.level) return;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) throw Error('Expected loopback');
   const origin=new URL(url).origin;
-  await page.addInitScript(installDetail,{origin,budget});
-  if (budget.level>=2) await page.addInitScript(installConversations,{origin,budget,cues});
+  await page.addInitScript({content:'('+installDetail+')('+JSON.stringify({origin,budget})+','+residentReply+')'});
+  if (budget.level>=2) {
+    // Only the native pose reader needs the full gesture and wardrobe graph.
+    const {installConversations}=await import('./conversations.mjs');
+    const {cues}=await import('./gesture-cues.mjs');
+    await page.addInitScript(installConversations,{origin,budget,cues});
+  }
 }

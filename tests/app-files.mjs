@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { listFiles, sorter, PACKS } from '../scripts/app-files.mjs';
 
 const { createFiles, parse, fits } = createRequire(import.meta.url)('../apps/desktop/files.js');
+const { desktopFiles, memoryBudget, recent, priority } = createRequire(import.meta.url)('../apps/desktop/play.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-app-files-'));
 const sha = s => createHash('sha256').update(s).digest(), key = (s, n = 6) => sha(s).toString('base64url').slice(0, n);
 
@@ -64,6 +65,7 @@ assert.equal(packOf('models/heroes/n-tower.glb'), 'seoul'); assert.equal(packOf(
 assert.equal(packOf('korea/lc_0_28.bin'), 'jeju'); assert.equal(packOf('korea/m_0_1.bin'), 'capital'); assert.equal(packOf('korea/x.json'), 'base'); assert.equal(packOf('data/a.json'), 'base');
 assert.equal(list.files.get('lib/x.js').key, 'Key_-1', 'built modules keep their own key'); assert.equal(list.files.get('data/a.json').key, '');
 assert.throws(() => parse(build(first).slice(0, -1)), /bad list/, 'a list that was cut off is refused');
+assert.throws(() => parse(build(first) + build(first)), /bad list/);
 { // the real places: every pack gets something, Busan is not in Seoul
   const pub = path.resolve('public'), place = sorter(pub), names = fs.readdirSync(path.join(pub, 'models/heroes')).map(f => 'models/heroes/' + f);
   const busRoot = 'data/regional-transit/';
@@ -139,11 +141,19 @@ async function cases(name, open) {
   assert.ok(st.chosen && st.online && !st.running && st.free > 0); s.end();
   // Without a network, after a new start, with a write that never ended
   fs.writeFileSync(path.join(dir, 'store/ab/' + 'ab'.repeat(10) + '.1.part'), 'x');
+  const prefix = path.join(dir,'store/ab/' + 'ab'.repeat(10));
+  const active = prefix + '.0.2.part', abandoned = prefix + '.0.3.part';
+  fs.writeFileSync(active,'writing');
+  fs.writeFileSync(abandoned,'old');
+  fs.utimesSync(abandoned,1,1);
   down = true; s = open(dir); hits = [];
   eq(await s.do('answer', base), 'index.html <html data-build="aaaaa1">', 'opens offline');
   eq(await s.do('answer', base + 'assets/index-12345678.js'), 'assets/index-12345678.js main', 'the code offline');
   eq(await s.do('answer', base + 'models/khs/hall.glb'), 'models/khs/hall.glb failed', 'what is not here fails');
-  eq((await state(s)).online, false, 'knows that it is offline'); eq(fs.readdirSync(path.join(dir, 'store/ab')).filter(f => f.endsWith('.part')).length, 0, 'cleans up');
+  eq((await state(s)).online, false, 'knows that it is offline');
+  eq(fs.readFileSync(active,'utf8'),'writing','protect another process during its write');
+  fs.unlinkSync(active);
+  eq(fs.readdirSync(path.join(dir, 'store/ab')).filter(f => f.endsWith('.part')).length, 0, 'cleans up');
   // A new version: only what changed is loaded, what is gone is dropped
   down = false; build({ ...first, build: 'bbbbb2', 'data/a.json': '{"a":2}', 'models/heroes/n-tower.glb': 'seoul 2' });
   await s.do('refresh'); hits = []; await s.do('sync', '4'); st = await state(s);
@@ -186,6 +196,186 @@ async function cases(name, open) {
   s.end();
 }
 await cases('desktop', desktop);
+
+// PC scheduling uses the same real store and files. Gates below are
+// released by the test, never by an assumed network speed or frame time.
+async function playCases() {
+  const dir = path.join(tmp, 'pc');
+  fs.mkdirSync(dir);
+  const fetchFile = async url => {
+    const r = await fetch(url);
+    return { status:r.status, bytes:Buffer.from(await r.arrayBuffer()) };
+  };
+  // Three addresses share one disk entry. Progress counts each address
+  // exactly once, even across removal, corruption and repair.
+  {
+    build({ ...first, 'data/alias.bin':'seoul', 'north/alias.bin':'seoul' });
+    const cache = createFiles({ dir, base, get:fetchFile });
+    await cache.ready;
+    await cache.refresh();
+    const manifest = cache.list;
+    const shared = manifest.files.get('data/alias.bin').hash;
+    const progress = () => cache.state().packs.filter(p => p.haveFiles).map(p => [p.id, p.haveFiles, p.haveBytes]);
+    const expected = ['base','seoul','north'].map(id => [id,1,5]);
+    await cache.answer(base + 'data/alias.bin');
+    await cache.answer(base + 'north/alias.bin');
+    assert.deepEqual(progress(), expected);
+    await cache.remove('seoul');
+    const values = manifest.files.values;
+    manifest.files.values = () => assert.fail('a progress poll must not scan the catalog');
+    assert.deepEqual(progress(), expected);
+    fs.writeFileSync(path.join(dir,'store',shared.slice(0,2),shared), 'bad');
+    down = true;
+    await assert.rejects(cache.answer(base + 'data/alias.bin'));
+    assert.deepEqual(progress(), []);
+    down = false;
+    await cache.answer(base + 'data/alias.bin');
+    assert.deepEqual(progress(), expected);
+    manifest.files.values = values;
+  }
+  build(first); down = false;
+  {
+    const held = Promise.withResolvers(), go = Promise.withResolvers();
+    const cache = createFiles({ dir:path.join(tmp,'queue'), base, get:fetchFile,
+      waitForPlay:async () => { held.resolve(); await go.promise; } });
+    await cache.refresh();
+    await cache.choose(['seoul']);
+    await cache.prepareProgress();
+    const files = cache.list.files;
+    const iterator = files.values.bind(files);
+    let visited = 0;
+    files.values = function* () { for (const file of iterator()) { visited++; yield file; } };
+    const downloading = cache.sync(1);
+    await held.promise;
+    await cache.country();
+    assert.equal(visited,0,'do not walk the national queue behind a closed foreground gate');
+    assert.equal((await cache.answer(base+'data/a.json')).bytes.toString(),first['data/a.json']);
+    go.resolve();
+    await downloading;
+    assert.ok(visited>0);
+    assert.ok(cache.state().packs.every(p => p.haveFiles===p.files && p.haveBytes===p.bytes));
+    visited = 0;
+    await cache.sync(4);
+    assert.equal(visited,0,'the full country does not need another queue');
+  }
+  hits = [];
+  const cold = desktopFiles({ dir, base, request:fetchFile });
+  await cold.files.refresh();
+  await cold.files.country();
+  await cold.files.sync(4);
+  assert.ok(cold.files.state().packs.every(p => p.want && p.haveFiles === p.files));
+  await cold.files.remove('seoul');
+  assert.deepEqual(cold.files.state().packs.filter(p => !p.want).map(p => p.id), ['seoul']);
+  hits = [];
+  const check = Promise.withResolvers();
+  let probes = 0;
+  const warm = desktopFiles({ dir, base, grace:0, request:async url => {
+    if (url.startsWith(base + 'index.html.id')) { probes++; return check.promise; }
+    return fetchFile(url);
+  } });
+  warm.prime();
+  const home = await warm.answer(base, false);
+  assert.equal(home.build, first.build);
+  const version = warm.answer(base+'index.html.id');
+  const page = warm.background();
+  assert.equal(probes, 1);
+  const file = base + 'data/a.json?' + key(first['data/a.json']);
+  const [one, two] = await Promise.all([warm.answer(file), warm.answer(file)]);
+  assert.equal(one.bytes.toString(), first['data/a.json']);
+  assert.equal(one.bytes, two.bytes, 'one concurrent read');
+  assert.equal(one.bytes, (await warm.answer(file)).bytes, 'a repeated request stays in RAM');
+  assert.equal(await warm.answer(file.replace(/\?.*/, '?abcdef')), null);
+  assert.equal(await warm.answer('https://example.com/files'), null);
+  // A slow, changed deployment must not sweep the running page.
+  const second = { ...first, build:'ccccc3', 'data/a.json':'{"a":3}' };
+  build(second);
+  check.resolve({ status:200, bytes:Buffer.from(second.build) });
+  assert.equal((await version).bytes.toString(), second.build);
+  await page;
+  assert.equal(warm.files.state().build, first.build);
+  assert.deepEqual(hits, []);
+  // On the next navigation the new document can open even if the list
+  // is still downloading. Don't answer unkeyed data with stale bytes.
+  const release = Promise.withResolvers(), requested = Promise.withResolvers();
+  const newer = desktopFiles({dir, base, request:async url => {
+    if (url.startsWith(base + 'index.html.id?')) return { status:200, bytes:Buffer.from(second.build) };
+    if (url.startsWith(base + 'app-files.txt')) { requested.resolve(); await release.promise; }
+    return fetchFile(url);
+  }});
+  newer.prime();
+  const next = await newer.answer(base, true);
+  assert.match(next.bytes.toString(), /ccccc3/);
+  await requested.promise;
+  assert.equal(await newer.answer(base+'data/a.json'), null);
+  // A second window can finish scanning the cache between writing the
+  // new page and renaming it. Reproduce that order without a timer.
+  const hash = sha(next.bytes).toString('hex').slice(0,20);
+  const target = path.join(dir,'store',hash.slice(0,2),hash);
+  const rename = fs.promises.rename;
+  let scanned = false;
+  try {
+    fs.promises.rename = async (part, destination) => {
+      if (!scanned && destination === target) {
+        scanned = true;
+        await createFiles({ dir, base, get:fetchFile }).ready;
+      }
+      return rename(part,destination);
+    };
+    release.resolve();
+    newer.shown();
+    await newer.background();
+  } finally { fs.promises.rename = rename; }
+  assert.ok(scanned,'the new page was written while another cache reader started');
+  assert.equal(await newer.answer(file), null, 'old key after update');
+  assert.equal((await newer.answer(base+'data/a.json')).bytes.toString(), second['data/a.json']);
+  assert.equal(hits.filter(f => f === 'index.html').length, 1, 'the new page was saved without a second fetch');
+  const again = desktopFiles({dir, base, request:async () => { throw Error('offline'); }});
+  assert.equal((await again.answer(base, true)).build, second.build);
+  assert.equal((await again.answer(base+'data/a.json')).bytes.toString(), second['data/a.json']);
+  await again.files.ready;
+  const ram = recent(6);
+  ram.put('a', Buffer.alloc(3)); ram.put('b', Buffer.alloc(3)); ram.get('a');
+  ram.put('c', Buffer.alloc(3)); ram.put('oversized', Buffer.alloc(7));
+  assert.ok(ram.get('a') && ram.get('c') && !ram.get('b') && !ram.get('oversized'));
+  assert.ok(memoryBudget(32 * 2**30, 1 * 2**30) < memoryBudget(32 * 2**30, 8 * 2**30));
+  let tick = 0;
+  const gate = priority(() => tick);
+  gate.begin(); gate.loaded();
+  assert.ok(gate.held(0));
+  tick = 1001;
+  assert.ok(!gate.held(9));
+  const burst = Promise.withResolvers();
+  const loads = Array.from({length:3}, () => gate.request(() => burst.promise));
+  assert.ok(gate.held(0));
+  burst.resolve(); await Promise.all(loads);
+  assert.ok(!gate.held(0) && gate.held(2));
+  tick += 801;
+  assert.ok(!gate.held(2));
+  gate.street(); assert.ok(gate.held(0));
+  gate.shown(); assert.ok(!gate.held(0));
+  gate.busy(); assert.ok(!gate.held(0) && gate.held(1));
+  tick += 3501;
+  assert.ok(!gate.held(1));
+  gate.recording(true);
+  tick += 60000;
+  assert.ok(!gate.held(0) && gate.held(1) && gate.held(9));
+  gate.busy();
+  assert.ok(gate.held(0));
+  await gate.request(async () => { assert.ok(gate.held(0)); });
+  tick += 3501;
+  assert.ok(!gate.held(0) && gate.held(1));
+  gate.recording(false);
+  assert.ok(!gate.held(9));
+  gate.stall();
+  assert.ok(gate.held(0));
+  await gate.request(async () => { assert.ok(gate.held(0),'foreground street requests still run'); });
+  tick += 1501; assert.ok(!gate.held(0) && gate.held(1));
+  tick += 2000; assert.ok(!gate.held(1));
+  gate.street(); gate.stall(); tick += 3501;
+  assert.ok(gate.held(0),'a stall must not shorten the entry hold');
+  console.log('[PASS] Desktop country download, foreground priority, memory, slow update, offline restart');
+}
+await playCases();
 const jdk = spawnSync('javac', ['-version']).status === 0;
 if (jdk || process.argv.includes('--java')) {
   const src = 'apps/android/app/src/main/java/io/github/yjyu/koop/Files.java';

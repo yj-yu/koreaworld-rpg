@@ -1,7 +1,7 @@
 // Web Worker: 500m 바이너리 청크 오프스레드 지오메트리 빌더 (Zero-copy Transferable, 무의존 경량 코어)
 import earcut from './earcut.js';
 import {
-  decodeChunk, decodeBaseTile, TERRAIN_TILE_SIZE,
+  decodeChunk, decodeBaseTile, TERRAIN_TILE_SIZE, CHUNK_SIZE,
   BFLAG_FILL, RFLAG_BRIDGE,
   RFLAG_CONT0, RFLAG_LAYER_SHIFT, RFLAG_EXPLICIT, REGIONAL_ROUTED,
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
@@ -113,10 +113,13 @@ const wq = (B, xa, za, xb, zb, y0, y1, nx, nz, c, d, u1, u0, v0, v1 = v0, ny = 0
       B.v(xb, y1, zb, nx, ny, nz, c, d, u1, v1), B.v(xa, y1, za, nx, ny, nz, c, d, u0, v1));
 
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0, det, closed = det < 0) {
-  const C = rect4(cx, cz, w / 2, d / 2, ux, uz), N = [-uz, ux, ux, uz, uz, -ux, -ux, -uz], y1 = y + h;
+  const C = rect4(cx, cz, w / 2, d / 2, ux, uz), y1 = y + h;
+  // Rotate the local axes a quarter turn between faces instead of
+  // allocating eight normal components for every piece of facade trim.
   for (let k = 0; k < 4; k++) {
     const a = ((5 - k) & 3) * 2, b = ((4 - k) & 3) * 2;
-    wq(B, C[a], C[a + 1], C[b], C[b + 1], y, y1, N[k * 2], N[k * 2 + 1], c, det);
+    wq(B, C[a], C[a + 1], C[b], C[b + 1], y, y1, -uz, ux, c, det);
+    const old = ux; ux = uz; uz = -old;
   }
   const cp = (cy, ny, f) => quad(B, AR[0].map(i => [C[i * 2], cy, C[i * 2 + 1]]), 0, ny, 0, mul(c, f), det);
   cp(y1, 1, .8);
@@ -1047,7 +1050,7 @@ self.onmessage = async ({ data: m }) => {
     activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile,m.low):decodeBaseTile(b,1));
     ht.low = activeTiles.low = m.low; // the river banks as drawn
     const [res, tr] = buildChunkMesh(m, maskHan && survey.bridgeHit(I, overlaps));
-    if (I.ready) finish?.(res, tr);
+    if (I.ready) finish?.(res, tr, CHUNK_SIZE);
     self.postMessage({ type: 'built', id, key, ...res }, tr);
   } catch ({ message }) {
     self.postMessage({ type: 'error', id, key, message });

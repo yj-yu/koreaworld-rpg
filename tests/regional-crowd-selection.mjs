@@ -71,6 +71,32 @@ assert.equal(people[1]._rd, 5);
 assert.ok(!people[0]._rd && !people[2]._rd);
 down.frame(1, 2, [], [], ctx);
 assert.equal(people[1]._rd, 0);
+// A stretcher and an arriving team track the actual actor. Even out of sight
+// they must not lose that patient to a stairwell or an old passenger position.
+for (const far of [false, true]) {
+  const gate = createMetroFlow({ rate: () => [0, 60] });
+  const rider = { x: far ? 70 : 1, z: 1, y: 5, kdT: 9, fell: {} };
+  const passengerCtx = { ...ctx, unseen: () => true };
+  gate.env = { liveCrowd: new Set([rider]) };
+  const frame = t => gate.frame(1, t, [entrances[3]], [rider], passengerCtx);
+  const original = { ...rider };
+  frame(1);
+  assert.deepEqual(rider, original);
+  rider.fell = null;
+  frame(2);
+  assert.ok(!rider._rd, 'still getting up');
+  rider.kdT = 0;
+  frame(3);
+  assert.equal(rider._rd, 5);
+  // A second accident happens after the person joined the queue.
+  Object.assign(rider, { x: 2.4, z: 3.1, y: 2, fell: {}, kdT: 9 });
+  frame(4);
+  assert.equal(gate.walking, 0);
+  assert.equal(gate.pool, 0);
+  assert.equal(rider._rd, 0);
+  assert.ok(!rider.ab && !rider._rb && !rider.st);
+  assert.deepEqual([rider.x, rider.y, rider.z], [2.4, 2, 3.1]);
+}
 const terminal = createTerminalFlow();
 const bay = x => ({ x, z: 0, fx: 1, fz: 0, rx: 0, rz: 1, left: -1, arr: -1 });
 terminal.frame(0.01, 1, [bay(TERM_NEAR), bay(TERM_NEAR + 1)], [], ctx);

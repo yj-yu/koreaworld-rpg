@@ -52,9 +52,23 @@ export function createEr({ dispatch = null, toast = null } = {}) {
   const CA = () => globalThis.__koopCasualties;
   const heal = v => { if (CA()) CA().setHp('player', max(CA().hp('player'), v)); };
   const here = base => { const t = Date.now(); for (let i = ward.length; i--;) if (t - ward[i].at > STAYS) ward.splice(i, 1); return ward.filter(w => w.base === base.name); };
+  function patient(e) {
+    if (e.who !== 'citizen' || !e.key) return null;
+    if (e.citizen?.uuid === e.key) return e.citizen;
+    const n = G()?.npc, N = typeof n === 'function' ? n() : n, known = N?.who?.(e.key);
+    if (known?.uuid === e.key) return known;
+    return (N?.pool?.(e.x, e.z) || N?.citizens || []).find(c => c?.uuid === e.key) || null;
+  }
   function admit(e, base) {
-    if (!base || e?.who === 'player') return; const n = G()?.npc, N = typeof n === 'function' ? n() : n, npc = e.who === 'citizen' ? (N?.pool?.(e.x, e.z) || N?.citizens || []).find(c => c?.uuid === e.key) : null;
-    ward.push({ id: String(e.key), npc, name: e.who === 'citizen' ? e.name : '', base: base.name, at: Date.now() }); if (ward.length > 12) ward.shift();
+    if (!e || !base || e.who === 'player') return;
+    const npc = patient(e), id = String(e.key);
+    // Re-admission moves the patient to the latest ward, even across hospitals.
+    if (e.who === 'citizen' && e.key) {
+      const i = ward.findIndex(w => w.who === 'citizen' && w.id === id);
+      if (i !== -1) ward.splice(i, 1);
+    }
+    ward.push({ id, who: e.who, npc, name: e.who === 'citizen' ? e.name || npc?.name || '' : '', base: base.name, at: Date.now() });
+    if (ward.length > 12) ward.shift();
   }
 
   // 병원 문 앞. 건물을 못 찾으면 길가: 지도에 찍힌 자리는 건물 한가운데일 때가 많다

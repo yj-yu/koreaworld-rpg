@@ -2,6 +2,7 @@
 // only first-party source paths, phase labels and distinct function counts.
 // No script text, URL parameters, player values or call arguments are saved.
 import { reviewed,sampleStorageNames } from './storage-index.mjs';
+import { journalPrefixes } from './world/travel-records.mjs';
 import { assetPath } from './asset-index.mjs';
 const known=new Set(['startup','appearance','walk','drive','flight','citizens','interiors','night',
   'busan','jeju','seoul','metro','jobs','purchase','phone','places','map','search','residents',
@@ -81,7 +82,7 @@ export async function traceSession(page,url) {
       addPhase(activity,origin,phase,result);
       for (const file of delivered) entry(activity,file).phases.add(phase);
       delivered.clear();
-      const sample=await page.evaluate(sampleStorageNames,{origin,keys:reviewed});
+      const sample=await page.evaluate(sampleStorageNames,{origin,keys:reviewed,journals:journalPrefixes});
       samples.push({phase,...sample});
     },
     async close() {

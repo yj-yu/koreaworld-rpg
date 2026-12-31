@@ -918,6 +918,33 @@ console.log('[ambient] ok');
   assert.deepEqual(midnight, await clips(23.99));
   assert.deepEqual(midnight, await clips(.01));
   assert.notDeepEqual(midnight, await clips(12));
+
+  {
+    // Rotate across a real camera rather than changing a body's visibility.
+    // An offscreen figure still reaches the renderer for its shadow.
+    const turn = await make();
+    const view = { ...E, pairs:0, nets:[{chs:[-110,-90].map(z=>chain([-55,z,55,z]))}] };
+    const step = () => turn.frame(1/30,view,camera);
+    const { ch, outside, seed } = turn.sim;
+    for (let f=0;f<80;f++) step();
+    const visible = ch.findIndex(Boolean);
+    assert.ok(visible >= 0);
+    const person = seed[visible];
+    const drawn = () => shown.find(p=>p.w.seed === person);
+    assert.ok(drawn()?.seen);
+    assert.equal(outside[visible],0);
+    camera.lookAt(0,0,95);
+    step();
+    assert.equal(drawn()?.seen,false);
+    assert.equal(outside[visible],1);
+    step();
+    assert.equal(outside[visible],2);
+    camera.lookAt(0,0,-90);
+    step();
+    assert.ok(drawn()?.seen);
+    assert.equal(outside[visible],0);
+    turn.dispose();
+  }
 }
 
 // More people than can be simulated: the street in front of the eye and all within AMB.near are full, those behind the buildings

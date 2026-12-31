@@ -1,16 +1,197 @@
 import assert from 'node:assert/strict';
-import { profile,installDetail } from './detail.mjs';
+import { profile,installDetail,residentReply } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { neighbours,mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
-import { dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
+import { createNeedsReader,dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
 import { planAt } from '../../../public/npc/core.js';
 import { storyRole } from '../../../public/npc/npc-story.js';
 import { isMealActivity } from '../../../public/npc/work-day.js';
+import { schedulePace,streetPace } from '../../../public/npc/pace.js';
+import { stepGait } from '../../../public/npc/gait.js';
 import { worldFrame } from './frame.mjs';
 import { faceBlock } from './faces.mjs';
 
 const mini=profile('mini'),config=mindBudget(mini);
+// A scheduled lunch, a walk to the shop, a pause at the entrance and
+// the first actual bite must not become four meals. Use the live selectors.
+{
+  const plan=[[0,7,'home_rest','home',0,0,'sleep'],[7,12,'work_focus','office'],
+    [12,12.08,'lunch_local','restaurant'],[12.08,13,'commute_transit'],[13,24,'work_focus']];
+  const person={uuid:'shift',age:37,plan};
+  const a={x:0,y:0,z:0,npc:person,activity:'work_focus'};
+  const game={hour:-1,clockH:()=>1,npc:{active:[a],simH:11.95},st:{pos:{x:0,y:0,z:0}}};
+  let calls=0;
+  const cal={planAt,sleepPeriod,storyRole,isMealActivity,cache:new WeakMap(),
+    dailyNeeds(n,h) { calls++;return dailyNeeds(n,h); }};
+  const read=()=>sense(1,cal,game,null);
+  const worker=neighbours(config);
+  const sample=async()=> (await worker.sample(read()))[0];
+  const before=structuredClone(person);
+  assert.equal(read().time,11.95);
+  assert.equal(read().people[0].next,'meal','do not skip a short break to see the next journey');
+  assert.equal(calls,1);
+  const working=await sample();
+  assert.match(residentReply(working,'다음 일정은 뭐예요?',false),/밥을 먹을 생각/);
+  assert.match(residentReply(working,'다음 일정은 몇 시예요?',false),/오후 12시쯤/);
+  assert.match(residentReply(working,'When is your next activity?',true),/12:00 pm/);
+  assert.equal(residentReply(working,'When is your next shift?',true),undefined);
+  assert.equal(residentReply(working,'몇 시에 우리 만나요?',false),undefined);
+  assert.equal(residentReply(working,'방금 뭐하고 계셨어요?',false),undefined);
+  game.npc.simH+=.001;
+  assert.equal(read().people[0].activity,'work');
+  assert.equal(calls,1,'ambient needs stay cached in the same game minute');
+  game.npc.talkingTo=person.uuid;
+  read();read();
+  assert.equal(calls,3,'fresh needs for every request from a conversation');
+  game.npc.talkingTo=null;
+  const live={planAt,sleepPeriod,storyRole,isMealActivity,dailyNeeds:createNeedsReader()};
+  const exact={...live,dailyNeeds};
+  for (const hour of [11.96,11.961,11.999,12,12.003,12.01,13.01,23.998,.01,10.02]) {
+    const g={...game,hour};
+    assert.deepEqual(sense(1,live,g,null),sense(1,exact,g,null));
+  }
+  game.npc.simH=12.01;
+  a.activity='lunch_local';
+  let row=await sample();
+  assert.match(residentReply(row,'지금 뭐 하세요?',false),/먹으러/);
+  for (const q of ['어디 가시는 거예요?','어디 가세요?','어디 가는 길인지 궁금해요.','혹시 지금 어디로 가시는지 궁금해요'])
+    assert.match(residentReply(row,q,false),/먹으러/);
+  assert.match(residentReply(row,'이따 뭐 하실 생각인지 궁금한데요.',false),/이동/);
+  assert.match(residentReply(row,'지금 뭐 하고 계신지 궁금해요.',false),/먹으러/);
+  assert.match(residentReply(row,'다음 일정은 언제인가요?',false),/오후 12시 5분/);
+  assert.equal(residentReply(row,'지금 뭐 하고 계신지 궁금해요. 저랑 같이 갈래요?',false),undefined);
+  assert.match(residentReply(row,'Where are you headed?',true),/something to eat/);
+  assert.equal(residentReply(row,'저랑 같이 어디 가요?',false),undefined);
+  assert.match(residentReply(row,'뭐 하다 오셨어요?',false),/일하고/);
+  assert.match(residentReply(row,'What were you doing earlier?',true),/working/);
+  assert.match(residentReply(row,'What is next for you?',true),/head out/);
+  assert.equal(residentReply(row,'지금 뭐 하세요? 돈 주세요.',false),undefined);
+  a._np={meal:{turn:3,shop:{name:'private',receipt:42893}}};
+  assert.match((await sample()).current[1],/way to stop/);
+  a._np.meal.arrived=true;a.vi=4;a.wt=5;
+  row=await sample();
+  assert.match(row.current[0],/가게 앞/);
+  assert.equal(row.cue,'door');
+  assert.match(row.previous[1],/towards a shop/);
+  assert.equal(residentReply(row,'어디 가세요?',false),undefined);
+  a.wt=0;delete a._np;
+  a.snackAt=12;
+  assert.match((await sample()).previous[0],/멈췄/);
+  a.snack=.3;
+  assert.match((await sample()).current[1],/having a snack/);
+  a.snack=0;a.st={rest:true};a.sit=true;
+  row=await sample();
+  assert.match(row.previous[0],/간식/);
+  assert.match(row.current[0],/앉아서/);
+  assert.equal(row.cue,'bench');
+  assert.match(row.en,/sit down/);
+  assert.doesNotMatch(JSON.stringify(row.facts),/private|42893|restaurant|office|12\.08/);
+  assert.deepEqual(person,before);
+  game.npc.simH=13.7;
+  delete a.st;a.sit=false;a.activity='work_focus';
+  assert.equal((await sample()).previous,undefined,'a long unobserved gap cannot confirm a transition');
+  game.npc.simH=23.92;
+  assert.equal(read().people[0].next,undefined,'do not read tomorrow from today');
+  assert.equal(residentReply(await sample(),'다음 일정은 몇 시예요?',false),undefined);
+  game.npc.simH=.03;
+  a.activity='home_rest';
+  assert.equal(read().sleeping,1);
+  console.log('[PASS] Observed stops, no invented meal, short shifts, clock precedence and need cache');
+}
+// Running is visible. Only the actual schedule controller knows whether
+// the runner is trying to get somewhere on time.
+for (const hz of [30,60,120]) {
+  const commute=[8,9,'commute_transit','work'], plan=[commute,[9,15,'work_focus','work']];
+  const a={npc:{uuid:'late',age:28,plan},activity:commute[2],_gk:commute[0]+commute[2],
+    spd:1.32,hs0:10,p:.1,hs:1,arch:'kr-casual-m',x:0,y:0,z:0};
+  const g={hour:8.95,npc:{active:[a]},st:{pos:{x:12,y:0,z:12}}};
+  const view=()=>sense(1,{planAt},g,null), worker=neighbours(config);
+  schedulePace(a,commute,g.hour,98);
+  const move=()=>{for(let i=0;i<3*hz;i++) {
+    const v=streetPace(a,1/hz,false,false,1,0);
+    stepGait(a,v/hz,1/hz,true);
+  }};
+  assert.notEqual(view().people[0].doing,'hurry');
+  move();
+  const frozen=structuredClone(a);
+  const [rush]=await worker.sample(view());
+  assert.equal(rush.cue,'hurry');
+  assert.match(residentReply(rush,'왜 그렇게 서두르세요?',false),/시간에 맞춰/);
+  assert.match(residentReply(rush,'Why are you in a hurry?',true),/on time/);
+  assert.deepEqual(a,frozen);
+  for (const change of [{_rush:false},{re:{}},{_gk:'9work_focus'},{_jog:true},{xg:{}},
+    {_at:1},{_clear:0},{_crossWalk:true},{_rd:5},{cmp:{}},{_cp:{}},{gaitMode:0}]) {
+    g.npc.active[0]={...a,...change};
+    assert.notEqual(view().people[0].doing,'hurry',JSON.stringify(change));
+  }
+  g.npc.active[0]=a;
+  g.hour=8.98;
+  schedulePace(a,commute,g.hour,50);
+  move();
+  const [walk]=await worker.sample(view());
+  assert.equal(walk.facts.doing,'walking');
+  assert.equal(residentReply(walk,'왜 서둘러요?',false),undefined);
+  assert.match(residentReply(walk,'아까 왜 서두르셨어요?',false),/서둘렀어요/);
+}
+// A long shift is still one plan. Only the person being asked can look
+// beyond the ambient window. No extra destinations go to the worker.
+{
+  const plan=[[0,12,'home_rest','home'],[12,15,'work_focus','office'],
+    [15,18.25,'work_focus','office'],[18.25,18.75,'commute_transit','home'],
+    [18.75,24,'home_rest','home']];
+  const a={npc:{uuid:'a',age:31,plan},activity:'work_focus',x:0,y:0,z:1};
+  const peer={...a,npc:{...a.npc,uuid:'b'}};
+  const g={hour:14.5,npc:{active:[peer,a],talkingTo:'a'},st:{pos:{x:0,y:0,z:0}}};
+  const read=()=>sense(2,{planAt,storyRole,isMealActivity},g,null);
+  const city=neighbours(config), ask=async()=> (await city.sample(read()))[0];
+  const snapshot=structuredClone(plan);
+  let row=await ask();
+  assert.equal(row.id,'a');
+  assert.equal(row.facts.next,'homeward');
+  assert.equal(row.facts.nextMinute,1095);
+  assert.equal(row.facts.nextIn,225);
+  assert.equal(read().people[1].next,undefined);
+  assert.doesNotMatch(JSON.stringify(read()),/office|work_focus|commute_transit/);
+  assert.match(residentReply(row,'다음 일정은 몇 시예요?',false),/집에 가려고요.*오후 6시 15분/);
+  assert.match(residentReply(row,'다음 일정까지 얼마나 남았어요?',false),/3시간 45분/);
+  assert.match(residentReply(row,'다음 일정까지 몇 분 남았어요?',false),/225분/);
+  assert.match(residentReply(row,'How long until your next activity?',true),/3 hours and 45 minutes/);
+  assert.deepEqual(plan,snapshot);
+  g.hour=15.25;
+  assert.equal(read().people[1].next,undefined,'no distant plan on a bystander');
+  assert.match(residentReply(await ask(),'다음 일정까지 얼마나 남았어요?',false),/3시간 정도/);
+  g.hour=17;
+  assert.equal(read().people[1].next,'leave');
+  g.hour=18.1;
+  assert.equal(read().people[0].cue,'leave');
+  g.hour=19;
+  row=await ask();
+  assert.equal(row.facts.next,undefined);
+  assert.match(residentReply(row,'다음 일정은 뭐예요?',false),/오늘.*없어요/);
+  assert.match(residentReply(row,'When is your next activity?',true),/scheduled today/);
+  assert.equal(residentReply(row,'When is your next shift?',true),undefined);
+  g.npc.talkingTo='b';
+  assert.equal((await city.sample(read()))[1].facts.dayEnd,undefined);
+  g.npc.talkingTo='a';
+  g.hour=15.25;
+  // A night shift, an actual change of direction, and a short errand.
+  const set=r=>{a.npc.plan=r;return read().people[0];};
+  const home=[0,19,'home_rest','home'];
+  assert.equal(set([home,[19,21,'home_rest','home'],[21,24,'home_rest','home']]).dayEnd,true);
+  assert.match(residentReply(await ask(),'다음 일정은 뭐예요?',false),/오늘.*없어요/);
+  assert.equal(set([home,[19,24,'home_rest','home',0,0,'different']]).dayEnd,undefined);
+  assert.equal(set([home,[19,21,'home_rest','home'],[21.1,24,'home_rest','home']]).dayEnd,undefined);
+  assert.equal(set([home,[19,20,'commute_transit','work']]).next,'toWork');
+  assert.equal(set([[0,19,'commute_transit','visit7'],[19,20,'commute_transit','home']]).next,'homeward');
+  assert.equal(set([home,[19,19.05,'errand_shop','shop'],[19.05,20,'commute_transit','work']]).next,'errand');
+  for (const next of [[19,20,'unknown'],[18,20,'work_focus'],[19.1,20,'work_focus'],[19,25,'work_focus']]) {
+    assert.equal(set([home,next]).next,undefined);
+    assert.equal((await ask()).facts.dayEnd,undefined);
+  }
+  assert.equal(set([home]).dayEnd,undefined,'a partial plan cannot rule out later plans');
+  console.log('[PASS] Direct same-day questions, short stops, sparse plans and unchanged ambient horizon');
+}
 assert.equal(mindChannel(profile('shared')),undefined);
 assert.throws(()=>mindChannel(profile('shared'),null,'local'));
 assert.throws(()=>mindBudget(mini,'http://example.com/ model'));
@@ -25,7 +206,34 @@ const repeated=await city.sample(sample);
 assert.deepEqual(first,repeated);
 assert.equal(city.stats().updates,2);
 const whole={...sample,time:23.5,weather:'other',encounters:[{stamp:'first',a:'a',b:'b',kind:'nb'}]};
+{
+  const street=neighbours(config,()=>{throw Error('Unexpected request');});
+  const [solo]=await street.sample({...whole,people:whole.people.slice(1,2)});
+  assert.equal(street.stats().meetings,1);
+  const pair=await street.sample({...whole,encounters:[{stamp:'first',a:'b',b:'a',kind:'nb'}]});
+  assert.equal(street.stats().meetings,2,'the second person enters the sample later');
+  assert.equal(pair[1].meetingSerial,solo.meetingSerial);
+  assert.ok(pair[0].meetingSerial>solo.meetingSerial);
+  assert.deepEqual(await street.sample(whole),pair);
+  assert.equal(street.stats().meetings,2,'no duplicate contact after swapping the order again');
+}
 const found=await city.sample(whole);
+for (const place of ['exit','cv','mk']) {
+  const street=neighbours(config,()=>{throw Error('Unexpected request');});
+  const view={...whole,encounters:[{stamp:'guided',a:'a',b:'b',kind:'ask_'+place}]};
+  const [second]=await street.sample({...view,people:whole.people.slice(1,2)});
+  assert.equal(second.facts.met,'guide_'+place);
+  const pair=await street.sample(view);
+  assert.equal(pair[0].facts.met,'ask_'+place);
+  assert.notEqual(second.meeting[0],pair[0].meeting[0]);
+  assert.notEqual(second.meeting[1],pair[0].meeting[1]);
+  assert.equal(second.meetingSerial,pair[1].meetingSerial);
+  for (const kind of ['guide_'+place,'ask_'+place+'_walk','ask_unknown'])
+    await street.sample({...view,encounters:[{stamp:'ignored',a:'a',b:'b',kind}]});
+  assert.equal(street.stats().meetings,2,'one direction exchange, once for each party');
+  const ended=await street.sample({...view,time:1.5});
+  assert.ok(ended.every(a=>!a.meetingSerial && !a.meeting));
+}
 assert.equal(found[0].cue,'nb');
 assert.equal(city.stats().meetings,2);
 assert.deepEqual(await city.sample(whole),found);
@@ -76,6 +284,31 @@ try {
   assert.doesNotMatch(JSON.stringify(scene),/Sensitive|Name|Private|Another/);
   assert.equal(showMinds([]),0);
   assert.equal(map.get('other').thought,'retained');
+  {
+    const npc=globalThis.__game.npc, guest={...actor,mode:'sit',inside:true,table:{again:false},activity:'lunch_local'};
+    Object.assign(npc,{guestOnly:true,guests:[guest],talkingTo:'test'});
+    const seated=sense(4);
+    assert.equal(seated.people[0].doing,'seated');
+    assert.deepEqual(seated.encounters,[]);
+    const menu=neighbours(mindBudget(mini));
+    const before=await menu.sample(seated);
+    const {recall}=globalThis.__koopDetail;
+    assert.equal(showMinds(before),1);
+    assert.match(recall('test','우리 음식 나왔나요?',false),/아직/);
+    guest.table.served='Private order';
+    assert.equal(recall('test','우리 음식 나왔나요?',false),undefined);
+    assert.equal(showMinds(before),0,'discard a late reply from before service');
+    const served=await menu.sample(sense(4));
+    assert.doesNotMatch(JSON.stringify(served),/Private/);
+    assert.equal(showMinds(served),1);
+    assert.match(recall('test','Is our order here?',true),/order is here/);
+    assert.match(recall('test','아까 뭐 하고 있었어요?',false),/앉아서/);
+    guest.table=null;
+    assert.equal(recall('test','Is our order here?',true),undefined);
+    assert.equal(showMinds(served),0);
+    delete npc.guestOnly;delete npc.guests;delete npc.talkingTo;
+    assert.equal(showMinds(served),0,'the street double is not at the table');
+  }
   const plan=[[0,7,'home_rest','private',0,0,'sleep'],[7,10.2,'commute_transit'],[10.2,16,'work_focus']];
   const person=actor.npc;
   person.plan=plan;
@@ -83,10 +316,29 @@ try {
   const view=sense(5,cal);
   // Older local packs expose the day and needs without meal or role helpers.
   assert.equal(sense(5,{dailyNeeds,sleepPeriod,planAt}).people[0].cue,'shift');
-  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift'}]);
+  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift',next:'shift',nextMinute:612,nextIn:12,need:'hungry'}]);
   const brain=neighbours(config);
   const alone={...view,encounters:[]};
-  assert.equal((await brain.sample(alone))[0].cue,'shift');
+  const commuter=(await brain.sample(alone))[0];
+  assert.equal(commuter.cue,'shift');
+  assert.match(residentReply(commuter,'What time is your next shift?',true),/10:12 am/);
+  assert.match(residentReply(commuter,'다음 일정까지 얼마나 남았어요?',false),/12분/);
+  assert.match(residentReply(commuter,'How long until your next shift?',true),/12 minutes/);
+  assert.equal(residentReply(commuter,'How long until your next class?',true),undefined);
+  {
+    const trip=neighbours(config);
+    const at=async hour=>{
+      const g={...globalThis.__game,hour};
+      const [row]=await trip.sample(sense(5,cal,g));
+      return residentReply(row,'How long until your next activity?',true);
+    };
+    assert.match(await at(10+5/60),/7 minutes/);
+    assert.match(await at(10+11.9/60),/1 minute to go/);
+    assert.equal(await at(10.2),undefined,'do not continue a countdown past the transition');
+    assert.equal(await at(23.98),undefined,'do not project tomorrow’s schedule');
+  }
+  assert.match(residentReply(commuter,'배고프세요?',false),/배가 고파/);
+  assert.equal(residentReply(commuter,'피곤하세요?',false),undefined);
   assert.equal((await brain.sample(alone))[0].cue,'shift');
   assert.equal(brain.stats().plans,1);
   assert.doesNotMatch(JSON.stringify(view),/private|Sensitive|work_focus|10\.2/);

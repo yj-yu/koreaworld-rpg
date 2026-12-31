@@ -27,10 +27,13 @@
   <meta name="robots" content="noai, noimageai" />
   <meta name="tdm-reservation" content="1" />
   <script>
-    // 앱 실행 표시: 앱은 UA에 KOOPApp 과 기기 종류를 적는다 (예전 안드로이드 앱은 ?app=android). 한 번 알면 이 탭 동안 기억
+    // Installed desktop supplies a bridge before this script. A query,
+    // saved tab or user agent alone must not select PC-only settings.
     (() => { try {
       const q = new URLSearchParams(location.search).get('app'), S = sessionStorage, ua = navigator.userAgent;
-      const a = /KOOPApp\/[\d.]+ \((desktop|android)/.exec(ua)?.[1] || (q === 'android' || q === 'desktop' ? q : S.getItem('koop.app'));
+      const native = /KOOPApp\/[\d.]+ \((desktop|android)/.exec(ua)?.[1];
+      const a = native === 'desktop' && typeof window.koopDesktop?.toggleFullscreen === 'function' ? 'desktop'
+        : native === 'android' || q === 'android' || S.getItem('koop.app') === 'android' ? 'android' : '';
       if (a) { S.setItem('koop.app', a); document.documentElement.classList.add('koop-app', 'koop-' + a); window.__koopApp = a; }
     } catch {} })();
   </script>
@@ -156,7 +159,8 @@
       }, true);
     } catch {} })();
   </script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <!-- Start with system fonts. A slow font host must not hold up scripts or the app's load event. -->
+  <link rel="preload" as="style" fetchpriority="low" onload="this.onload=null;this.rel='stylesheet'" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <script>
     // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
     // English일 때 public/i18n/i18n.js와 en.json을 바로 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지

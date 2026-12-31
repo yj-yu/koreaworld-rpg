@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { QUEST, PHONE, ACTIVE } from '../life-state.mjs';
 import { openSlot,openTransfer } from './slots.mjs';
+import { travelTransfer } from './test-travel-records.mjs';
 import { openPlaySlot } from './exchange.mjs';
 import { JOURNEY,PENDING,slotKeys } from './progress.mjs';
 import { policyAt } from '../../../public/economy/econ-core.js';
@@ -14,7 +15,10 @@ import { normNation } from '../../../public/gov/gov-nation.js';
 import { ECONOMY,GOVERNMENT,POWERS,WORKDAY,TRAINING,CHECKUP,PARTTIME,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA,VACCINES,MAIL,LIBRARY } from './player-records.mjs';
 import { calcTransitFare } from '../../../public/lib/kr-life-economy.js';
 import { SPEND } from '../../../public/lib/spend-log.js';
-import { roofKeys } from './player-records.mjs';
+import { roofKeys,VISITS,SITES,SHOES,STEPS,BOWLING,ER_DEBT } from './player-records.mjs';
+import { createKit } from '../../../public/sites/kit.js';
+import { left as remainingRides } from '../../../public/sites/namsan-cable-rules.js';
+import { hang } from '../../../public/sites/namsan-summit-rules.js';
 import { createWalking } from '../../../src/walking.js';
 
 const root=mkdtempSync(join(tmpdir(),'KO-OP slots '));
@@ -24,6 +28,7 @@ const wallet=won=>({[QUEST]:JSON.stringify({won,xp:22}),[PHONE]:'{"ct":[],"wall"
 const balance=slot=>JSON.parse(slot.rows[QUEST]).won;
 
 try {
+  await travelTransfer(profile,file);
   // 놀이공원 입장 날짜는 플레이어에게 속하며 저장소에는 JSON 따옴표가 없다.
   {
     const keys=['rides','everland','seoulland','gyeongju'].map(p=>'seoulworld-rpg:'+p+'-pass');
@@ -94,7 +99,21 @@ try {
   const plan={tl:[{week:2,patch:{minWage:12000,autoRate:false,rentCapPct:null}},
     {week:4,patch:{baseRate:4.5,wfh:.24}}],newsDay:20803,work:{n:1,won:48700,rep:{shop:{d:20803,g:'good'}}}};
   const discoveries=[{'강북구':47},6,['-23,45','-17,35'],['100,-5'],{'강북구':1},['0,0']];
+  const visited={
+    all:{tower:1},'namsan-cable':{ticket:when,ride:{n:1,day:20803},count:3,views:2},
+    'namsan-summit':{locks:hang([],{t:when,c:1,w:0}),keeper:20803,views:{spring:when}},
+    'namsan-tower':{cards:[{t:when,who:'friend',h:10,m:'rain',g:2,night:0}],blank:1,seen:{park:3}},
+    'myeongdong-stalls':{sellers:{3:[2,20803]},best:{bun:3},others:{'만두':1}},
+    'myeongdong-cathedral':{candles:[{day:'2026-12-16',who:'가족'}]},
+    'namdaemun-market':{bag:{'김':2},today:{day:20803,tried:{3:10},asked:[3],got:1},days:[20803]},
+    'dongdaemun-night':{finds:[2],runs:[20803,3],ask20803:-1},
+    'dongdaemun-malls':{round:{night:20803,malls:['apm']},style:{day:20803,score:80}},
+    'ddp-visit':{roof:[1,3],chair:[2,0,1],seen:{a:['여름']}},'shinsegae-square':{album:{winter:[1,0,2]}}
+  };
   const earnedRows={...wallet(45000),
+    [SITES]:JSON.stringify(visited),[VISITS]:JSON.stringify({'seongsu-shoes/pair':[2,when]}),
+    [BOWLING]:'300',[ER_DEBT]:'32000',[STEPS]:'{"best":11.13,"kid":1}',
+    [SHOES]:'{"old":{"feet":"m-suit-feet","color":"#1f2e3a"},"coupon":1,"errand":12345}',
     ...Object.fromEntries(roofKeys.map((k,i)=>[k,JSON.stringify(discoveries[i])])),
     [VEHICLE]:'{"n":3,"fares":6,"rescues":7,"fires":9,"escapes":1,"busted":0,"stunt":4.3}',
     [NEEDS]:JSON.stringify({customer:{t:when,n:{soc:45.5,ene:0,fun:100,hun:85,hyg:22}}}),
@@ -123,6 +142,11 @@ try {
     const {ui}=JSON.parse(readFileSync(new URL('../../../public/data/streamer-shaders.json',import.meta.url)));
     const progress=createWalking([{},{}],[],ui).getRoofProgress();
     assert.deepEqual(progress,{roofs:discoveries[0],hopBest:6,tankN:2,titles:discoveries[4]});
+    const site=createKit({quests:()=>assert.fail('replayed admission bonus')},{}).scope('namsan-cable');
+    assert.equal(await site.once('ticket',40),false);
+    assert.equal(remainingRides(site.note('ride'),20803),1);
+    assert.equal(remainingRides(site.note('ride'),20804),0);
+    assert.equal(site.carry('tower'),1);
   } finally {
     if (prior) Object.defineProperty(globalThis,'localStorage',prior);
     else delete globalThis.localStorage;
@@ -135,7 +159,8 @@ try {
   assert.equal(recall(economy.work.rep.shop,20804),'again');
   for (const week of [0,2,3,4,52])
     assert.deepEqual(policyAt({},economy.tl,week),policyAt({},plan.tl,week));
-  for(const k of [TRAINING,PARTTIME,WORKDAY,CHECKUP,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA,VACCINES,MAIL,LIBRARY])
+  for(const k of [TRAINING,PARTTIME,WORKDAY,CHECKUP,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA,VACCINES,MAIL,LIBRARY,
+    SITES,VISITS,SHOES,STEPS,BOWLING,ER_DEBT])
     assert.deepEqual(JSON.parse(restored[k]),JSON.parse(earnedRows[k]));
   const fare=prevTap=>calcTransitFare({...params,mode:'bus',prevTap,nowMs:when+60000});
   assert.deepEqual(fare(JSON.parse(restored[PHONE]).lastTap),fare(tap));
@@ -143,6 +168,11 @@ try {
   assert.equal(await otherClient.save(restored),false);
   const stampBefore=otherClient.stamp;
   for (const [k,v] of [[PHONE,{gift:2}],[PHONE,{lastTap:{...tap,count:-1}}],
+    [BOWLING,301],[BOWLING,2.5],[ER_DEBT,-10],[ER_DEBT,1.5],[VISITS,{'walk/first':[1]}],
+    [SHOES,{old:{feet:'unknown',color:null}}],[STEPS,{kid:1,best:-1}],[STEPS,{future:2}],
+    [SITES,{'namsan-tower':{cards:[{...visited['namsan-tower'].cards[0],message:'private'}]}}],
+    [SITES,{'namsan-summit':{locks:[{t:when,c:555,w:1}]}}],[SITES,{'namsan-cable':{ride:{n:-1,day:20803}}}],
+    [SITES,{'future':{visit:1}}],[SITES,{'ddp-visit':{future:{key:1}}}],
     [VEHICLE,{rescues:-1}],[VEHICLE,{stunt:'one'}],[MIND,{customer:when}],[RX,{customer:when}],
     [NEEDS,{customer:{t:when,n:{soc:100.01}}}],
     [roofKeys[0],{'강북구':-1}],[roofKeys[2],['not a coordinate']],[roofKeys[5],Array(501).fill('1,1')],

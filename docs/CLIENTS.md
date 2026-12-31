@@ -38,6 +38,8 @@
 
 ### 에셋을 한 벌씩 높이는 방법
 
+[고폴리 원본과 단계별 제작 및 검수](PC-ASSET-GUIDE.md#한국어)
+
 기본은 기존 웹 GLB다. PC는 가까운 곳에서 `ultra → detail → base` 순으로 가능한 모델을 고른다. 먼 곳은 기본형이나 구역 묶음을 쓴다. 신규 웹 모델은 목록을 다시 만들면 자동 등록된다. 선택 팩이 없으면 추가 작업이 없다. 현재 키는 `public/` 아래 상대 경로에서 `.glb`를 뺀 값이다. 기본 파일을 옮기기 전 키의 이관과 기존 배치 참조를 먼저 처리한다.
 
 - PC 제작 원본과 선택 팩은 별도 저장소나 빌드 보관소에서 관리한다. 웹에는 승인된 경량 결과만 들어간다. 기본을 확대해 고급으로 표시하지 않는다. 등 하나도 근경에서는 렌즈 굴곡, 방수 실링, 체결부와 야간 발광을 따로 다듬는다. 제작 우선순위는 화면 점유 면적, 방문 빈도, 상호작용 시간과 시민 생활에 주는 가치를 함께 본다.
@@ -95,6 +97,8 @@ A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone m
 - Use the origin in `public/chunks/manifest.json` and metres east X, up Y, south Z. Distinguish 1 km terrain tiles from 500 m chunks. Subtract the tile anchor before rendering. For Unreal +X north, local centimetres are `(-z, x, y) * 100`. Check cardinal directions, vertical scale and winding. Apply conversions only once if the importer already changes axes or units.
 
 ### Progressive art
+
+[Master geometry, web budgets and PC detail review](PC-ASSET-GUIDE.md#english)
 
 Regenerate the catalog to include new web GLBs automatically. Choose `ultra → detail → base` nearby and use base or clustered substitutes at distance. Keys currently use the path below `public/` without `.glb`. Migrate keys and placement references before renaming a base file.
 

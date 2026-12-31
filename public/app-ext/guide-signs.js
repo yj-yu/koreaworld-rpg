@@ -5,7 +5,7 @@
 //   왼쪽 판 = 직진 방향, 오른쪽 판 = 우회전 방향. 양면 표지판이라 반대 방향 운전자는 반대쪽 행선지를 봅니다.
 // - 글자는 간판과 같은 공용 글리프 아틀라스(src/sign-glyphs.js) 재질 1개, 보이는 표지판 전체가 메시 1개(Draw Call 1)
 export default function make(__lib) {
-const { THREE, getSignAtlas, getSignMaterial, J, masts } = __lib;
+const { THREE, getSignAtlas, getSignMaterial, J, masts, groupStreet } = __lib;
 
 // highway-gantry.glb 판면 치수(scripts/blender/gen_seoul_road_racing.py): 판 중심 x = ±4.25, 판면 중심 높이 7.52, 녹색 면 반폭 3.44, 앞면 z = ±0.47
 const PANEL_X = 4.25, PANEL_Y = 7.52, FIELD_HW = 3.2, FACE_Z = .53, ARROW_X = 1.7;
@@ -28,6 +28,12 @@ const line = (atlas, uv, P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
   }
 };
 
+const groupNames = new Set(['guide-sign-legends', 'roof-billboard-legends', 'bus-boards', 'tower-names']);
+function added() {
+  let scene = this.parent;
+  while (scene && !scene.isScene) scene = scene.parent;
+  groupStreet(THREE, scene, this);
+}
 const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
   atlas.flush();
   const geo = new THREE.BufferGeometry(), n = P.length / 3;
@@ -37,7 +43,9 @@ const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
   geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(em), 1));
   geo.setIndex(I);
   geo.computeVertexNormals();
-  return Object.assign(new THREE.Mesh(geo, getSignMaterial()), { name, userData: { isSign: 1 } });
+  const mesh = Object.assign(new THREE.Mesh(geo, getSignMaterial()), { name, userData: { isSign: 1 } });
+  if (groupStreet && groupNames.has(name)) mesh.addEventListener('added', added);
+  return mesh;
 };
 
 // 옥상 광고판 글자, 아파트 동 번호: 번들 밖 모듈(public/props-ext/sign-extras.js). 받기 전에는 아무것도 그리지 않음

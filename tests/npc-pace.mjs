@@ -2,7 +2,51 @@ import assert from 'node:assert/strict';
 import { companionTurn, pavementOffset, streetPace, schedulePace } from '../public/npc/pace.js';
 import { hashString } from '../public/npc/core.js';
 import { meetStride, stepGait } from '../public/npc/gait.js';
-import { pedestrianFlow } from '../public/npc/walking.js';
+import { kerbEnd, pavementApproach, pauseAtSide, pedestrianFlow } from '../public/npc/walking.js';
+
+// An elbow with a 20 m run on each side. A person walking back to the
+// bend keeps the same kerb as someone who just turned the corner.
+{
+  const pts = [0,0,20,0,20,20], ch = { p:pts, c:1 };
+  const a = { pts,ch,x:20,z:20,d:-1,vi:1 };
+  assert.equal(kerbEnd(a),4);
+  assert.equal(kerbEnd({...a,d:1}),2);
+  assert.equal(kerbEnd({...a,vi:2}),4);
+  const pavement = { kindAt:()=>2 };
+  const aim = (actor=a,x=19,clear=()=>true,world=pavement) =>
+    pavementApproach(actor,0,-1,20,x,0,world,clear);
+  const legs = [];
+  assert.deepEqual(aim(a,19,(...p)=>{ legs.push(p); return true; }),{x:19,z:15,ux:0,uz:-1});
+  assert.deepEqual(legs,[[20,20,19,15],[19,15,19,0]]);
+  assert.ok(3/(20-aim(a,17).z) <= .33+1e-9);
+  assert.equal(aim(a,19.7),undefined);
+  assert.equal(aim({...a,z:7}),undefined);
+  assert.equal(aim(a,19,()=>false),undefined);
+  assert.equal(aim(a,19,(_,z)=>z===20),undefined);
+  assert.equal(aim(a,19,undefined,{kindAt:(x,z)=>z>0?1:2}),undefined);
+  for (const change of [{_np:{}},{xg:1},{_crossWalk:true},{ch:{...ch,bridge:true}},{ch:{...ch,trail:1}},{vi:0}])
+    assert.equal(aim({...a,...change}),undefined);
+  const fwd = {...a,d:1,x:0,z:0};
+  assert.deepEqual(pavementApproach(fwd,1,0,20,20,1,pavement,()=>true),{x:5,z:1,ux:1,uz:0});
+  assert.deepEqual(a,{ pts,ch,x:20,z:20,d:-1,vi:1 });
+
+  const lead = {...aim(a),pause:17};
+  const back = {...a,x:19.25,z:16.45,wt:0};
+  for (const change of [{_np:{}},{_nq:1},{_cp:{}},{_rd:1},{xg:1},{_crossWalk:true},
+      {wsPh:true},{gesture:'phone'},{talkT:1},{re:{hot:true}},{fell:true},{z:17}]) {
+    const b = {...back,...change};
+    pauseAtSide(b,lead,pavement);
+    assert.equal(b.wt,0);
+  }
+  pauseAtSide(back,lead,{kindAt:()=>1});
+  pauseAtSide(back,lead,{...pavement,inTrafficLane:()=>true});
+  assert.equal(back.wt,0);
+  pauseAtSide(back,lead,pavement);
+  assert.deepEqual(back,{...a,x:19.25,z:16.45,wt:17});
+  back.wt = 22;
+  pauseAtSide(back,lead,pavement);
+  assert.equal(back.wt,22);
+}
 
 const commute = [8, 9, 'commute_transit'];
 const person = () => ({ npc: { age: 28 }, spd: 1.32, hs0: 10, p: .1, hs: 1, arch: 'kr-casual-m', x: 0, z: 0 });

@@ -1,8 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import { mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
-import { dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
-import { planAt } from '../../../public/npc/core.js';
+import { createNeedsReader,sleepPeriod } from '../../../public/npc/daily-life.js';
+import { planAt,npkTrait,getNpcTemplates } from '../../../public/npc/core.js';
 import { storyRole } from '../../../public/npc/npc-story.js';
 import { isMealActivity } from '../../../public/npc/work-day.js';
 
@@ -11,13 +11,18 @@ import { isMealActivity } from '../../../public/npc/work-day.js';
 async function attachCalendar() {
   const local=globalThis.__koopDetail?.calendar;
   if (!local || location.protocol!=='http:' || location.hostname!=='127.0.0.1' || window!==window.top) return;
+  import('/npc/citizen-ties.js').then(ties=>{
+    Object.assign(local,{sameLevel:ties.sameLevel,censusTie:ties.censusTie,introductionTie:ties.introductionTie});
+  }).catch(()=>{});
   const [daily,core,story,day]=await Promise.all([
     import('/npc/daily-life.js'),import('/npc/core.js'),import('/npc/npc-story.js'),import('/npc/work-day.js')
   ]);
-  Object.assign(local,{dailyNeeds:daily.dailyNeeds,sleepPeriod:daily.sleepPeriod,
-    planAt:core.planAt,storyRole:story.storyRole,isMealActivity:day.isMealActivity});
+  const read=daily.createNeedsReader?.();
+  Object.assign(local,{cache:read?undefined:new WeakMap(),dailyNeeds:read||daily.dailyNeeds,sleepPeriod:daily.sleepPeriod,
+    planAt:core.planAt,storyRole:story.storyRole,isMealActivity:day.isMealActivity,
+    npkTrait:core.npkTrait,getNpcTemplates:core.getNpcTemplates});
 }
-const calendar={dailyNeeds,sleepPeriod,planAt,storyRole,isMealActivity};
+const calendar={dailyNeeds:createNeedsReader(),sleepPeriod,planAt,storyRole,isMealActivity,npkTrait,getNpcTemplates};
 
 export function mindChannel(budget,page,model,warning=console.warn) {
   if (!budget?.level) {

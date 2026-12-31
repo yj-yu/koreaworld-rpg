@@ -27,7 +27,7 @@ const pass = (light, kept) => {
   const list = []; scene.traverseVisible(o => { if (o.isMesh && o.castShadow && o.layers.test(kept ? light.shadow.camera.layers : sun.layers)) list.push(o.name); });
   drawn.push([kept ? 'kept' : 'sun', list]); light.shadow.needsUpdate = false;
 };
-const renderer = { getContext: () => gl, domElement: {}, state: { buffers: { depth: { getReversed: () => false } } }, initRenderTarget(t) { ids.set(t, names.shift() || 'more'); },
+const renderer = { getContext: () => gl, domElement: new EventTarget(), state: { buffers: { depth: { getReversed: () => false } } }, initRenderTarget(t) { ids.set(t, names.shift() || 'map-' + ids.size); },
   properties: { get: t => ({ __webglFramebuffer: ids.get(t) }) }, shadowMap: { enabled: true, render: ([l]) => pass(l, true) } };
 const still = createStillShadow({ THREE, scene, sun, far: far.shadow, renderer });
 let now = 1e5, x = 0, tiles = 0;
@@ -103,7 +103,23 @@ still.enabled = false; f = frame(); assert.equal(f.length, 1); assert.equal(f[0]
 // A phone asks for 16 bit depth: the map made before (24 bits) is made anew, since the copy needs the same kind on both sides.
 still.bits = 16; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedShortType); assert.equal(sun.shadow.map.texture.format, THREE.RedFormat);
 still.bits = 24; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedIntType);
-still.enabled = true; sun.castShadow = false; frame(); assert.equal(still.rest, 0);
+still.enabled = true;
+frame(); frame(); frame(200);
+const prior = renderer.properties, oldCopies = copies;
+renderer.properties = { get: () => ({ __webglFramebuffer:'same' }) };
+renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+frame(); f = frame(200);
+assert.equal(copies, oldCopies, 'do not blit a buffer into itself');
+assert.equal(sun.shadow.camera.userData.shellCopy, 0, 'keep shell casters when both handles point to the live map');
+assert.equal(f.at(-1)[1].length, all + 1, 'unavailable buffers keep all casters');
+renderer.properties = { get: () => ({}) };
+frame(200);
+assert.equal(copies, oldCopies, 'a missing buffer never hides the building');
+assert.equal(sun.shadow.camera.userData.shellCopy, 0, 'only an actual copy can replace the shell');
+renderer.properties = prior;
+frame(200); assert.equal(copies, oldCopies + 1, 'resume using the new property store');
+assert.ok(sun.shadow.camera.userData.shellCopy > 0, 'resume skipping the copied shell after restoration');
+sun.castShadow = false; frame(); assert.equal(still.rest, 0);
 assert.equal(createStillShadow({ THREE, scene, sun, renderer: { domElement: {} } }), null, 'other renderers keep their own way');
 // Two staggered cascades can contain different revisions of the same street.
 {

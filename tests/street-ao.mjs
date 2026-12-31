@@ -229,6 +229,35 @@ assert.equal(bounceTarget.width, 400);
 lit.dispose();
 console.log('[PASS] Screen reflections share depth and restrict alpha tags to the scene draw');
 
+// Loss can occur between the menu selection and the first HDR sample query.
+// A new Three properties store invalidates the old allocation and history.
+{
+  let lost = false, formats = null, probes = 0;
+  gl.isContextLost = () => lost;
+  gl.getInternalformatParameter = () => { probes++; return formats; };
+  const reset = createStreetAO(THREE, renderer, camera, trace);
+  assert.ok(reset.render(draw, true));
+  assert.equal(target.texture.internalFormat, 'RGBA8');
+  lost = true;
+  assert.ok(reset.render(() => assert.fail('draw during reset'), true));
+  assert.equal(probes, 1);
+  lost = false;
+  renderer.properties = {};
+  formats = [4];
+  assert.ok(reset.render(draw, true));
+  assert.equal(target.texture.internalFormat, 'RGBA16F');
+  const first = target;
+  renderer.properties = {};
+  frames.length = 0;
+  assert.ok(reset.render(draw, true));
+  assert.notEqual(first, target);
+  assert.equal(probes, 3);
+  assert.equal(frames.at(-2)[1].uniforms.historyWeight.value, 0);
+  reset.dispose();
+  delete gl.isContextLost;
+}
+console.log('[PASS] A graphics reset across a cinematic switch keeps the pass and replaces stale history');
+
 // Some GPUs expose floating point textures but no multisampled RGBA16F.
 // Others reject only the large scene attachment. Both keep LDR cinematic.
 for (const advertised of [false,true]) {
@@ -323,7 +352,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   // Resize the same camera across the temporal pass's sample-count limit.
   const mirror=city.scene.userData.mirror;
   assert.ok(mirror.ready && mirror.texture && mirror.depth);
-  function resize(width,height,samples) {
+  function resize(width,height,samples,cinematic=true) {
     Object.assign(renderer.domElement,{width,height});
     assert.ok(world.render(()=>{
       assert.equal(bound.samples,samples);
@@ -332,7 +361,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
       assert.equal(mirror.texture,null);
       assert.equal(mirror.depth,null);
       draw();
-    },true));
+    },cinematic));
     assert.equal(mirror.ready,samples>0);
   }
   resize(2000,1500,4);
@@ -340,6 +369,12 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   resize(960,540,4);
   resize(3840,2160,0);
   resize(960,540,4);
+  assert.equal(mirror.texture,target.texture);
+  assert.equal(mirror.depth,target.depthTexture);
+  // An unchanged size and mode can still refer to the old WebGL context.
+  resize(960,540,4,false);
+  renderer.properties={};
+  resize(960,540,4,false);
   assert.equal(mirror.texture,target.texture);
   assert.equal(mirror.depth,target.depthTexture);
   world.dispose();

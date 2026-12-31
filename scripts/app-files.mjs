@@ -28,6 +28,7 @@ export const PACKS = [
 const AREA = { 서울: 'seoul', 경기: 'capital', 인천: 'capital', 강원: 'gangwon', 대전: 'chungcheong', 세종: 'chungcheong', 충남: 'chungcheong', 충북: 'chungcheong',
   광주: 'jeolla', 전북: 'jeolla', 전남: 'jeolla', 대구: 'gyeongsang', 경북: 'gyeongsang', 울산: 'gyeongsang', 부산: 'gyeongsang', 경남: 'gyeongsang', 제주: 'jeju' };
 const TILE = 16000; // metres, the tiles of public/korea
+export const REGION_TILE = /^korea\/\w+?_(-?\d+)_(-?\d+)\./;
 
 // Pages for reading, not part of the game, and files whose address must always reach the site.
 const OUT = /^(?:project|contribute)\/|^(?:_headers|sw\.js|app-files\.txt|ai\.txt|llms\.txt|robots\.txt|.*\.id|\..*|.*\/\..*)$/;
@@ -85,7 +86,7 @@ export function sorter(dist) {
     if (file.startsWith('models/khs/')) return 'palaces';
     if (file.startsWith('north/')) return 'north';
     if (file.startsWith('models/heroes/')) return hero(path.posix.basename(file).replace(/\.\w+$/, ''));
-    const tile = /^korea\/\w+?_(-?\d+)_(-?\d+)\./.exec(file);
+    const tile = REGION_TILE.exec(file);
     if (tile) return area(O.lat - (+tile[2] + 0.5) * TILE / O.kz, O.lon + (+tile[1] + 0.5) * TILE / O.kx);
     return 'base';
   };

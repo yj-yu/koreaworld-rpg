@@ -9,9 +9,11 @@
 import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
-import { groundRuns, regroup, split } from './clusters.js';
-import { meterView, farPatch } from './meter-view.js';
-import { packNormals, STEP, RUN, FEW, SPAN } from '../public/lib/tile-ready.js';
+import { runs, packNormals, STEP, RUN, RCELL, ROAD_REACH, rcKey, chunkBounds, roadCells } from '../public/lib/tile-ready.js';
+import { meterView, farPatch, colorsToBytes } from './meter-view.js';
+
+// The same tile preparation path serves raw meshes and collision data when the builder did not finish them.
+export { RCELL, ROAD_REACH, rcKey, chunkBounds, roadCells as prepareRoadCells };
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)
@@ -30,16 +32,6 @@ export const inSphere = (P, x, y, z, r) => {
   for (const p of P) if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false;
   return true;
 };
-// Survey colours are linear RGB. Use three normalised bytes and keep the
-// same shader, including its alpha, on the terrain pages.
-function colorsToBytes(out, a, start, end) {
-  for (let i = start; i < end; i++) {
-    const x = a[i];
-    if (!(x >= 0 && x <= 1)) return false;
-    out[i] = x * 255 + .5;
-  }
-  return true;
-}
 function* surveyColors(a, sliced) {
   const data = new Uint8Array(a.length), step = sliced ? STEP * 3 : Math.max(1, a.length);
   let done = false;
@@ -105,6 +97,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0, changed = 0;
   const UPB = 6 << 20, FAST_REVEALS = 3;
+  let quota = FAST_REVEALS, nextQuota = FAST_REVEALS, light = 0;
   // Several tiles can return the same size in one draw. Keep exact fits,
   // dropping the oldest first to stay below 2 MiB even after a long flight.
   const indexBuffers = [];
@@ -180,12 +173,13 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   }
 
   function upload(renderer, camera) {
-    const f = renderer.info?.render?.frame ?? NaN;
-    if (upF !== f) { upF = f; upB = revealed = changed = 0; }
+    const f = renderer.info?.render?.frame ?? NaN, flying = fast?.();
+    if (!flying) { nextQuota = FAST_REVEALS; light = 0; }
+    if (upF !== f) { upF = f; upB = revealed = changed = 0; quota = nextQuota; }
     // Many tiny tiles fit in 6 MiB after a turn. Each visibility change also
     // retires a scene node, masks the skyline and repacks visible trees.
     // Keep later tiles queued, still cancellable, in camera priority order.
-    const rushed = fast?.(), limit = rushed ? FAST_REVEALS : Infinity;
+    const limit = flying ? quota : Infinity;
     if (!pending.size || upB === UPB || revealed >= limit) return;
     const W = gl.COPY_WRITE_BUFFER, pos = camera.position;
     for (const r of pending) {
@@ -200,9 +194,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     }
     order.sort((a, b) => a.priority - b.priority);
     for (const r of order) {
-      // Defer only the final range, so a new camera position can still
-      // cancel it. The nearest tile always fits an empty frame.
-      if (rushed && revealed && r.batch?.left === 1 &&
+      // Defer only the final range. It still belongs to the batch and can
+      // be cancelled if the next frame takes us elsewhere.
+      // A dense tile can outweigh the reduced quota. Let it finish on
+      // its own or it could keep every tile behind it in the queue.
+      if (flying && revealed && r.batch?.left === 1 &&
           (revealed + r.batch.weight > limit || changed + r.batch.parts > 9)) break;
       const q = r.q, g = r.page.m.geometry;
       while (q.length && upB < UPB) {
@@ -239,7 +235,18 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     }
     if (order.length) { gl.bindBuffer(W, null); order.length = 0; }
     if (ready.length) {
-      if (present) present(ready, camera);
+      if (present && flying) {
+        // Measure the actual skyline and forest swap, independently of GL
+        // uploads. At half the 1.8 ms budget leave room for a denser tile.
+        // Recover after four light batches. Other passes keep this frame's
+        // quota, even when the next frame can afford another tile.
+        const start = now();
+        present(ready, camera);
+        const cost = now() - start;
+        if (cost >= .9) nextQuota = cost >= 1.35 ? 1 : Math.max(1, ready.length - 1);
+        if (cost >= .45) light = 0;
+        else if (quota < FAST_REVEALS && revealed >= quota && ++light === 4) { nextQuota = quota + 1; light = 0; }
+      } else if (present) present(ready, camera);
       else for (const fn of ready) fn();
       ready.length = 0;
     }
@@ -491,14 +498,6 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   }
   if (typeof document === 'object') setInterval(sweep, 5e3).unref?.(); // between frames, never while a page is being drawn (unref: node tests exit)
 
-  function* runs(pos, idx, flat, sliced) {
-    // Terrain comes in long rows. Its heights never overlap, so it may be regrouped into squares.
-    // Use the fixed grid once a survey averages 32 faces per cell.
-    // Smaller tiles keep adaptive cells and the existing span limit.
-    if (flat && idx.length >= 64 * 64 * 32 * 3) return yield* groundRuns(pos, idx, sliced);
-    if (flat) idx = yield* regroup(pos, idx, sliced);
-    return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
-  }
   // Tiles that came in a flight, one after another once it is over and nothing waits for its upload.
   const uncut = new Map();
   let cutting = null;
@@ -557,9 +556,14 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     const flat = name === 'terrain' || name === 'plaza';
     // Metre surveys have square cuts. Pack them in slices
     // before reserving space. The source heights stay with the terrain.
-    // In a fast flight the full mesh goes up first. Let cutLater
-    // divide it when the flight slows down and the queue is empty.
-    if (flat && pack.meter?.length && !cut && !shared && !pack.packed && !pack.uv && !pack.detail &&
+    if (flat && cut && pack.bands && !shared && !pack.uv && !pack.detail &&
+        !pack.idx.byteOffset && ['pos','norm','col','idx'].every(f => spare?.includes(f))) {
+      // The helper has already built both distances. Only the pool may
+      // draw from the longer view, with exactly one distance per patch.
+      src = new Uint32Array(pack.idx.buffer);
+      bands = pack.bands;
+      rgb = pack.surveyRGB;
+    } else if (flat && pack.meter?.length && !cut && !shared && !pack.packed && !pack.uv && !pack.detail &&
         !(pack.fullMeter && sliced && fast?.()) &&
         ['pos', 'norm', 'col', 'idx'].every(f => spare?.includes(f) && whole(pack[f]))) {
       rgb = yield* surveyColors(pack.col, sliced);

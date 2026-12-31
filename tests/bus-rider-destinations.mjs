@@ -29,6 +29,28 @@ function fixture(seoul, h = 8) {
 }
 
 for (const seoul of [true,false]) {
+  const {flow,person,stop,close} = fixture(seoul);
+  const resting = person('patient',140), queue = person('in-line',160);
+  const pedestrian = person('walking-to-work',160);
+  pedestrian.npc.commute = 'walk';
+  resting.fell = {};
+  stop(0,0);
+  assert.ok(!resting._rd && !resting.st);
+  assert.ok(!pedestrian._rd && !pedestrian.st);
+  assert.equal(queue._rd,1);
+  Object.assign(queue,{x:2,z:3,y:5,fell:{}});
+  queue.st.in = true;
+  close(1);
+  assert.equal(flow.pool,0);
+  assert.deepEqual(flow.stats.perCall[0].slice(2,4),[1,1],'only the waiting commuter counted at this stop');
+  assert.ok(!queue.ab && !queue._rd && !queue.st && !queue._rb);
+  assert.deepEqual([queue.x,queue.y,queue.z],[2,5,3]);
+  stop(2,0);
+  close(3);
+  assert.deepEqual(flow.stats.perCall.at(-1).slice(2),[0,0,-1],'no eligible rider or queue distance');
+}
+
+for (const seoul of [true,false]) {
   const {bus,flow,person,frame,stop,close,exits} = fixture(seoul);
   const far = person('further',325), behind = person('behind',120),
     ahead = person('ahead',170,[[7,9,'commute_transit','shelter'],[9,17,'work_focus','work']]);

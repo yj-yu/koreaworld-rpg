@@ -339,6 +339,24 @@ for (const bag of [0, 1]) {
   assert.ok(angle(null) < .005);
 }
 
+// A visible bubble can be followed by listening or a quiet street
+// exchange. The next expression needs a free mouth, even at high refresh.
+for (const hz of [24, 60, 120]) {
+  const driver = createDriver(bank, {}, 17), body = bodies[0], c = citizen({}), dt = 1 / hz;
+  const advance = (line, frames) => {
+    for (let i = 0; i < frames; i++) driver.think(dt, 0, null, c, line, body.leg);
+    return driver.pose(body, dt).talk;
+  };
+  assert.equal(advance('', 1), 0);
+  const speaking = advance('hello', hz);
+  assert.ok(speaking > .99);
+  const fading = advance('', 1);
+  assert.ok(fading > .5 && fading < speaking, 'finish the syllable');
+  assert.ok(advance('again', 1) > fading, 'another line can interrupt the fade');
+  assert.equal(advance('', Math.ceil(1.25 * hz)), 0, 'return the mouth to the listener');
+  assert.ok(advance('thanks', 1) > 0);
+}
+
 // The street calls step(dt, list, speaker). Record the commands sent to
 // the far batch, which starts empty on *every* frame, including skipped ticks.
 {
@@ -352,12 +370,21 @@ for (const bag of [0, 1]) {
   const { createNearAvatars } = await import('../public/people/street.js');
   hooks.deregister();
   const body = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 55, seen: true };
-  let active, held;
+  const joint = bodies[0], carries = createHeld({ THREE: lent, props, group, vertices: 4000 });
+  let active, held, seen = true;
   (await import(stageURL)).set({
     THREE, bank, levels: { seats: [0], add: () => body, fade() {}, remove() {} },
     room() {}, dogs: { begin() {}, end() {} },
     far: { drew: true, show(b, clip, on, needs) { active = on; held = needs.map(n => n.name); return clip; } },
-    finish() { if (body.visible) body.onFar(); },
+    held: carries,
+    finish() {
+      carries.begin(.05);
+      if (body.visible && seen) {
+        if (body.row >= 0) body.onPose(joint.bones);
+        else body.onFar();
+      }
+      carries.end();
+    },
   });
   const street = createNearAvatars({ THREE, scene: new THREE.Scene() });
   await street.ready;
@@ -379,7 +406,27 @@ for (const bag of [0, 1]) {
   assert.ok(active.some(a => a.name === 'talk_hand'));
   for (let i = 0; i < 20; i++) frame();
   assert.ok(!active.some(a => a.name === 'talk_hand'), 'a stale bubble is silent');
+  // A joint row arrives this frame. Use the actual cup immediately,
+  // even if an earlier far pose left the slot to the fallback renderer.
+  c._bt = '';
+  Object.assign(body,{ distance:2, row:0, bodyY:joint.bodyY, leg:joint.leg,
+    info:{ bones:joint.list }, face:{look(){}}, mood(){} });
+  c.sbg = 5;
+  frame();
+  assert.ok(c._held & DRAWN.bag, 'first close pose already carries the cup');
+  assert.equal(carries.count,1);
+  for (let i=0;i<8;i++) frame();
+  assert.equal(carries.count,1);
+  body.row = -1;
+  frame();
+  assert.ok(held.includes('cup') && c._held & DRAWN.bag);
+  // An unseen, still loading shape cannot leave a loose drink.
+  seen = false;
+  c.sbg = 0;
+  frame();
+  assert.ok(c._held & 32);
   street.dispose();
+  carries.dispose();
 }
 
 console.log(`people street ok: ${names2.length} things, one draw for all of them`);

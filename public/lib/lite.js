@@ -3,7 +3,7 @@
 // 뺀 셰이더(이 파일), 작은 도시 범위와 메모리(index.html의 __koopLean, src/shell-pool.js), 계단 현상 제거 끔(src/main.js).
 // 켜고 끌 때는 페이지를 다시 연다. 셰이더와 그래픽 버퍼 크기가 시작할 때 정해지기 때문이다.
 // Lowest preset for old integrated graphics and little memory. Same game and simulation, plainer picture.
-import { chipName } from './weak-chip.js';
+import { chipName, softwareDesktop } from './weak-chip.js';
 
 export const PIXELS = 520e3, LEAST = 230e3; // about 960 x 540 to begin with, 640 x 360 when even that is slow
 
@@ -96,7 +96,7 @@ export function reopen(quality, W = window) {
   return true;
 }
 
-/** Called by src/main.js before the first shader, in this preset or on a weak Intel chip. Never settles when the page opens again. */
+/** Called by src/main.js before the first shader. Never settles when the page opens again. */
 export function begin(renderer, W = window) {
   if (W.__koopLite) {
     const cap = () => ratio(W.innerWidth, W.innerHeight, W.devicePixelRatio);
@@ -111,8 +111,10 @@ export function begin(renderer, W = window) {
     renderer.setPixelRatio(last);
     return;
   }
-  // An old chip opens here by itself once, while its owner has chosen nothing.
+  // Without an accelerator the first street can reset the graphics process
+  // even on Low. Reuse the one-time switch used by older Intel chips.
   let ui; try { ui = JSON.parse(W.localStorage.getItem(UI) || '{}'); } catch {}
-  if (!ui || ui.q || ui.lited || W.navigator.webdriver || new URLSearchParams(W.location.search).has('lite')) return;
-  if (oldName(chipName(renderer)) && reopen('lite', W)) return new Promise(() => {});
+  if (!ui || ui.q || ui.lited || new URLSearchParams(W.location.search).has('lite')) return;
+  const name = renderer.gpuName || chipName(renderer);
+  if ((softwareDesktop(name, W) || !W.navigator.webdriver && oldName(name)) && reopen('lite', W)) return new Promise(() => {});
 }

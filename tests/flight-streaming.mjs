@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import '../scripts/lib/han-river.mjs';
 import { getWorkerBridges } from '../src/han-geo.js';
-import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { CHUNK_SIZE, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { finish } from '../public/lib/tile-ready.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { initTerrainOverview, resumeCommit } from '../src/streamer.js';
+import { initTerrainOverview, resumeCommit, roadCells } from '../src/streamer.js';
 import { Group, MeshBasicMaterial, Object3D, Scene } from 'three';
 import { createShellPool } from '../src/shell-pool.js';
 import { facadeGrid } from '../src/facade-grid.js';
@@ -72,10 +73,18 @@ assert.ok(same > glass.near.size / 2, 'the same towers at both levels');
   await self.onmessage({ data:{ ...ask, ...files() } });
   const plain = msg;
   assert.ok(!plain.wall.cut && !plain.wall.packed && !plain.facadeGrid, 'other readers of the builder get what they always got');
+  assert.ok(!('roadCells' in plain) && !('bounds' in plain));
   await self.onmessage({ data:{ ...first, ready:1 } });
   await self.onmessage({ data:{ ...ask, ...files() } });
   const done = msg, scene = new Scene();
   const settle = g => { let s; do s = g.next(); while (!s.done); return s.value; };
+  const { coll, bounds, roadCells: cells } = structuredClone({ coll: done.coll, bounds: done.bounds, roadCells: done.roadCells });
+  assert.deepEqual(cells, settle(roadCells(tx, tz, plain.roadSegs, true)));
+  assert.equal(bounds.n, coll.length);
+  assert.equal(bounds.f, coll[0], 'the bounds still refer to the delivered list after postMessage');
+  assert.equal(bounds.l, coll.at(-1));
+  for (const [axis, reduce] of [['x0', Math.min], ['z0', Math.min], ['x1', Math.max], ['z1', Math.max]])
+    assert.equal(bounds[axis], reduce(...plain.coll.map(b => b[axis])));
   assert.deepEqual(done.facadeGrid, settle(facadeGrid([plain.wall, plain.det, plain.glass, plain.shop], true)));
   let cut = 0;
   for (const k of ['wall', 'det', 'glass', 'shop', 'road']) {
@@ -88,5 +97,19 @@ assert.ok(same > glass.near.size / 2, 'the same towers at both levels');
     if (b.runs) cut++;
   }
   assert.ok(cut >= 3, 'large packs are cut: ' + cut);
+}
+// A ready but empty road index must be distinguishable from an older builder's raw tile.
+{
+  const build = (x, size = CHUNK_SIZE, lod = 'near') => {
+    const tile = { tx: -1, tz: 0, lod, coll: Array(47).fill({}), roadSegs: [{ c: 1, w: 4, pts: [[x, 65], [-497, 65]] }] };
+    finish(tile, [], size);
+    return structuredClone(tile);
+  };
+  const remote = build(-563);
+  assert.deepEqual(remote.roadCells, new Set([-29 * 131072 + 3, -28 * 131072 + 3]));
+  assert.equal(remote.bounds, undefined);
+  assert.equal(build(-450).roadCells, null);
+  assert.equal(build(-563, null).roadCells, undefined);
+  assert.equal(build(-563, CHUNK_SIZE, 'mid').roadCells, undefined);
 }
 console.log('[PASS] flight-streaming');

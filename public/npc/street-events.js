@@ -21,6 +21,13 @@ export const KINDS = {
   theft:  { r: 40,  run: 5,  ring: 9,  life: 16, fear: .45 },   // a driver is dragged out of the car
   pursuit: { r: 70, run: 0,  ring: 0,  life: 4,  fear: .22 },   // patrol cars chase a car down the road, renewed while they do
 };
+// Use the same road height for noticing a collision and joining a report.
+// Fire, a blast and sounds can still reach people on other levels.
+export function reachesLevel(e, y) {
+  if (y == null || e.y == null) return true;
+  const d = Math.abs(e.y - y);
+  return e.kind === 'hit' || e.kind === 'crash' ? d < 2.5 : d <= 12;
+}
 const MAX = 12;
 let nextId = 1;
 
@@ -30,7 +37,8 @@ export function createStreetEvents(clock = () => performance.now() / 1000) {
   function post(kind, x, z, { y = 0, power = 1, vx = 0, vz = 0, who = null } = {}) {
     const K = KINDS[kind]; if (!K || !Number.isFinite(x) || !Number.isFinite(z)) return null;
     const t = clock(); live(t);
-    let e = list.find(q => q.kind === kind && (who ? q.who === who : hypot(q.x - x, q.z - z) < 6));
+    const road = kind === 'hit' || kind === 'crash';
+    let e = list.find(q => q.kind === kind && (!road || reachesLevel(q, y)) && (who ? q.who === who : hypot(q.x - x, q.z - z) < 6));
     if (e) { e.x = x; e.z = z; e.y = y; e.vx = vx; e.vz = vz; e.last = t; e.power = max(e.power, power); return e; }
     if (list.length >= MAX) list.splice(list.reduce((o, q, i) => q.last < list[o].last ? i : o, 0), 1);
     e = { id: nextId++, kind, x, y, z, vx, vz, who, power: min(1, max(.1, power)), at: t, last: t, K };
@@ -41,7 +49,7 @@ export function createStreetEvents(clock = () => performance.now() / 1000) {
   function at(x, z, y = null, fresh = Infinity) {
     let best = null, bw = .04; const t = clock();
     for (const e of live(t)) {
-      if (t - e.last > fresh || y != null && Math.abs(e.y - y) > 12) continue;
+      if (t - e.last > fresh || !reachesLevel(e, y)) continue;
       const d = hypot(x - e.x, z - e.z), R = e.K.r * (.5 + .5 * e.power); if (d > R) continue;
       const w = e.K.fear * (1 - d / R); if (w > bw) { bw = w; best = e; }
     }

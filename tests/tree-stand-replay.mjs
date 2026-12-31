@@ -2,7 +2,7 @@
 // forest. Compare both passes to a forced fresh scan before any GPU upload.
 import assert from 'node:assert/strict';
 import { Group, Matrix4, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera } from 'three';
-import { attachTrees, detachTrees } from '../src/tile-presentation.js';
+import { attachTrees, createTilePresentation, detachTrees } from '../src/tile-presentation.js';
 import { prepareStands, treeInstances, treePacker } from '../src/tree-shadows.js';
 
 const camera = new OrthographicCamera(-360,360,80,-80,.1,1200);
@@ -52,10 +52,24 @@ function pass(change) {
 pass();
 assert.ok(test.far.im.count && test.pools[0].im.count);
 assert.notEqual(test.pools[0].im.instanceMatrix.array[1],0,'fallen tree pose');
+let sweeps = 0;
+test.far.active[Symbol.iterator] = function () {
+  sweeps++;
+  return Set.prototype.values.call(this);
+};
 pass(f=>attachTrees(f.tile));
 assert.equal(checks,0,'new tile must not retest unchanged forest bounds');
+assert.equal(sweeps,0,'appending a tile should not sweep already packed trees');
+delete test.far.active[Symbol.iterator];
 pass(f=>{ f.group.visible=false; });
 assert.equal(test.far.im.count,1);
+pass(f=>{
+  detachTrees(f.tile);
+  f.tile = { p:f.far, a:Float32Array.from(new Matrix4().setPosition(44,1,-210).elements), on:false };
+  attachTrees(f.tile);
+});
+assert.equal(test.far.im.count,1);
+assert.equal(test.far.im.instanceMatrix.array[12],44,'a same-size replacement must evict the old tree');
 pass(f=>{ f.group.visible=true; });
 assert.ok(checks>0,'revealed proxy needs a fresh test');
 pass(f=>{ detachTrees(f.tile); attachTrees(f.tile); });
@@ -201,9 +215,12 @@ for (const pending of [false, true]) {
     return { im, hs: new Set() };
   });
   const handles = pools.map(p => ({ p, a: source, lod, b: [0, 0, -130, 200], on: false }));
-  const tile = { waiting: pending, group: { userData: { shell: [{ q: [] }, ...handles] } } };
+  const group = new Group(), tile = { group, tx: 0, tz: -1 };
+  group.userData.shell = [{ q: [] }, ...handles];
   const pack = treePacker(pools);
   function check(close, far) {
+    assert.equal(handles[0].a.length, (close.length + far.length) * 16);
+    assert.ok(handles.every(h => h.a === handles[0].a));
     pack(cam, true, eye);
     for (const { im, near } of pools) {
       const a = im.instanceMatrix.array.subarray(0, im.count * 16);
@@ -219,17 +236,21 @@ for (const pending of [false, true]) {
     rail.refresh(pools, [tile]);
   }
   handles.forEach(prepareStands);
-  if (!pending) {
-    handles.forEach(attachTrees);
-    check([-32, 0, 26], [-282, -235]);
-  }
+  handles.forEach(attachTrees);
+  let show;
+  if (pending) {
+    const pool = { stage(handles, x, z, size, ready) { show = ready; } };
+    const view = createTilePresentation(new Group(), pool, () => {}, () => {}, () => {});
+    view.replace(tile, null, 500);
+    view.prepare(1, () => 0);
+    assert.ok(tile.waiting && lod.cells && pools.every(p => !p.hs.size));
+  } else check([-32, 0, 26], [-282, -235]);
   track(0);
   if (pending) {
-    tile.waiting = false;
-    handles.forEach(attachTrees);
+    show();
+    assert.ok(!tile.waiting && pools.every(p => p.hs.size === 1));
   }
   check([-32, 26], [-282, -235]);
-  assert.ok(handles.every(h => h.a === handles[0].a));
   const trimmed = handles[0].a;
   rail.refresh(pools, [tile]);
   assert.ok(handles.every(h => h.a === trimmed), 'a station update with no change reuses the rows');

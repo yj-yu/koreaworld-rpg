@@ -32,6 +32,20 @@ import '../scripts/lib/han-river.mjs';
     const Q = createRush({ sample: (_, i, o) => { o[0] = 50; o[1] = i[0]; o[2] = 0; o[3] = 1; }, laneMin: () => -5, laneRight: () => 7, obAt: () => null, OB, st: {}, agents: [] }); cross.motion[0] = -9; cross.lo = 0;
     assert.ok(Q.mind(cross, 14, [w]) < 9, 'a crossing car brakes for it'); w.motion[4] = 70; assert.equal(Q.mind(cross, 14, [w]), 14, 'but not when it is out of the way');
     const near = car(50, 2.6, 5); w.motion[4] = 50; assert.ok(R.hold(near, -.5, [w]) > 2.0, 'nor does the car beside it move over into it'); assert.equal(R.hold(near, 5, [w]), 5);
+    // 나란히 달리다 방향을 바꿔도 횡속도는 한동안 남는다. 20 Hz에서
+    // 초속 3 m로 15 cm 더 밀리면 남은 10.5 cm를 넘어 옆차와 겹친다.
+    for (const dir of [-1, 1]) {
+      const peer = Object.assign(car(49, dir * 1.98, 31), { ru: true });
+      const vanA = Object.assign(van(0, 31), { ru: true, lv: dir * 3 });
+      set(peer);
+      const away = -dir * 3;
+      assert.equal(R.steer(vanA, e, .05, away, true), vanA.lo, 'stop drifting into the other responder');
+      vanA.lv = 0;
+      assert.equal(R.steer(vanA, e, .05, away, true), away, 'steer away as soon as the drift stops');
+      peer.motion[5] = 7;
+      vanA.lv = dir * 3;
+      assert.equal(R.steer(vanA, e, .05, away, true), away, 'no lateral hold for a responder on a bridge');
+    }
   }
   { // 도착한 차는 뒤차보다 출동 순서가 늦어도 더는 비켜 줄 수 없다.
     const parked = Object.assign(car(55.8, 0), { ru: true, em: { state: 'there' } });
@@ -44,6 +58,22 @@ import '../scripts/lib/han-river.mjs';
   { // 빨간불: 지나갈 때 상자에 있을 차가 없으면 줄이지 않는다
     const side = car(150, -30, 10), Q = createRush({ sample() {}, laneMin: () => 0, laneRight: () => 7, obAt: () => null, OB, st: {}, agents: [side] }), L = [150, 0, 0, 0, 0, 0, 0, 12]; side.motion[7] = 0; side.motion[8] = 1;
     a = van(0, 30); assert.ok(Q.red(a, L, 88) < 40, 'slows for a car that would meet it in the box'); side.motion[6] = 40; assert.ok(Q.red(a, L, 88) > 40, 'not for one that has left it'); side.motion[6] = -30; side.motion[1] = 0; assert.ok(Q.red(a, L, 88) > 40, 'nor for one that waits');
+  }
+  { // 길을 가로지르는 우회 차량을 앞차로 보고 따라가면 뒤 모서리와 부딪힌다.
+    const crossing = car(52.55, -1.98, 2.38);
+    crossing.motion[7] = Math.cos(.51);
+    crossing.motion[8] = Math.sin(.51);
+    crossing.yard = { path: [{ d: 1 }, { d: 1 }], i: 0 };
+    set(crossing);
+    assert.equal(R.ahead(car(50, 0, 1.24), 10), 0, 'yield to a responder turning across our path');
+    const lead = car(58, 0, 1.8);
+    set(lead);
+    for (const type of ['path', 'P']) {
+      lead.yard = { [type]: [{ d: 1 }, { d: -1 }], i: 0 };
+      assert.equal(R.ahead(car(50, 0, 2), 10), 0, 'a reversing vehicle is coming towards us');
+      lead.yard[type][1].d = 1;
+      assert.ok(R.ahead(car(50, 0, 2), 10) > 0, 'continue once it pulls away');
+    }
   }
   const wall = [-5.5, -2.8, 0, 2.8, 5.5].map(z => car(75, z)); set(...wall); a = van(); R.steer(a, e, .03, 0, false); const v = R.ahead(a, 25); assert.ok(v < 18, 'brakes for a full road: ' + v);
   a = van(0, 0); a.motion[0] = a.motion[4] = 66; R.steer(a, e, .03, 0, false); assert.ok(R.ahead(a, 25) < .3, 'and stands before it'); assert.equal(a._who, 0);

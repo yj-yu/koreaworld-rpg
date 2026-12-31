@@ -106,7 +106,12 @@ export function createDriver(bank, look, seed) {
       // The player's head is already animated. A conversation partner
       // receives a target pitch (different heights, stairs), not a pose.
       gaze[1] = c?.chatGaze?.head ?? ease(gaze[1], c?.chatGaze?.pitch || 0, dt * 7);
-      talk = ease(talk, line ? 1 : 0, dt * 8);
+      // Listeners need an exact rest value. At steady frame rates the
+      // fade alone can leave a silent face marked as speaking indefinitely.
+      if (line || talk) {
+        talk = ease(talk, line ? 1 : 0, dt * 8);
+        if (!line && talk < .0001) talk = 0;
+      }
     },
     // puts the pose on the bones. played: levels.js has already done the clip.
     pose(body, dt, played = false) {

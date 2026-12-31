@@ -215,16 +215,25 @@ function packStands(p, frustum, eye, same) {
   p.d = 0;
   p.im.count = count;
   p.im.visible = count > 0;
-  const removed = order.length > count - added;
+  const kept = count - added, removed = order.length > kept;
   if (!added && !removed) return;
   let m = p.im.instanceMatrix;
   if (count > m.count) {
     // A dense hillside can have more than one third of the original
     // capacity in a single species. Retire its old GPU buffer first.
     p.im.dispose();
-    const next = instanceBuffer(Math.max(count, 24576) * 16);
-    next.array.set(m.array);
+    // Beyond the usual 24,576 rows, reserve up to another 256 KiB.
+    // A single incoming grove must not rebuild the whole GPU buffer.
+    const capacity = Math.max(24576, Math.ceil(count / 4096) * 4096);
+    const next = instanceBuffer(capacity * 16);
+    if (kept) next.array.set(m.array.subarray(0, order.length * 16));
     p.im.instanceMatrix = m = next;
+  }
+  // With no survivors the visible prefix is entirely new. No matrix
+  // from the old tail needs to move, even before the first GPU upload.
+  if (removed && !kept) {
+    order.length = 0;
+    m.clearUpdateRanges();
   }
   let writes = false;
   // Power of two blocks, at least 128 matrices apiece.
@@ -234,6 +243,10 @@ function packStands(p, frustum, eye, same) {
   if (removed) for (const c of active) if (c.patch.checked !== frame || c.frame !== c.patch.scan) {
     active.delete(c);
     c.patch = null;
+    if (!kept) {
+      for (const row of c.rows) row.slot = -1;
+      continue;
+    }
     for (const row of c.rows) {
       const last = order.pop(), i = row.slot;
       row.slot = -1;

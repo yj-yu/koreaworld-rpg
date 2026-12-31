@@ -1,13 +1,15 @@
 // Bake the actual game's model packs for the editor. Use the shipping FMB
 // decoder and the crowd's 20-bone weights, never another traffic simulation.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Color, Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { loadFleetPack, loadTrafficPack, parkedGeometry } from '../../../src/fleet/models.js';
+import { loadFleetPack, loadTrafficPack, parkedGeometry, readPack } from '../../../src/fleet/models.js';
+import { FORMS } from '../../../public/traffic-ext/bus-forms.js';
 import { buildCar, finishOptions, measureWheels, spinReference, trafficOptions } from './garage.mjs';
 
-const read = path => readFileSync(new URL('../../../public/' + path, import.meta.url));
+const asset = path => new URL('../../../public/' + path, import.meta.url);
+const read = path => readFileSync(asset(path));
 const json = path => JSON.parse(read(path));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const io = new NodeIO();
@@ -56,24 +58,37 @@ function vehicle(root, meshFor, options) {
   return [doc.createNode('vehicle'),prim];
 }
 
-async function packs(traffic) {
+async function packs(agents = []) {
+  // Match only a dedicated agent kind. Route changes on ordinary city buses
+  // belong to the game. Missing optional shapes keep the shared coach body.
+  const files = new Map(), forms = new Map();
+  for (const [kind,{ name }] of Object.entries(FORMS)) {
+    if (!agents.some(([id]) => id === name)) continue;
+    const path = 'models/bus-forms/' + kind + '.fmb';
+    if (existsSync(asset(path))) files.set(path,{ name, bytes:read(path) });
+  }
   const previous = globalThis.fetch;
   globalThis.fetch = async path => {
+    if (files.has(path)) return new Response(files.get(path).bytes);
     if (!['models/traffic-pack.fmb','models/fleet-pack.fmb','data/fleet-meta.json'].includes(path))
       return new Response(null,{ status: 404 });
     return new Response(read(path));
   };
   try {
     const fleet = await loadFleetPack('models/fleet-pack.fmb');
-    if (traffic) await loadTrafficPack('models/traffic-pack.fmb');
-    return fleet;
+    if (agents.length) await loadTrafficPack('models/traffic-pack.fmb');
+    for (const [path,{ name,bytes }] of files) {
+      const pack = await readPack(path,false);
+      forms.set(name,{ geometry:pack.getGeo(pack.models.near), hash:digest(bytes) });
+    }
+    return { fleet,forms };
   } finally {
     globalThis.fetch = previous;
   }
 }
 
 export async function driverReferences() {
-  const fleet = await packs(false), result = {};
+  const { fleet } = await packs(), result = {};
   for (const [id,model] of Object.entries(fleet.models)) {
     const body = model.c.find(part => part.n === 'body');
     if (!body) continue;
@@ -84,8 +99,10 @@ export async function driverReferences() {
 }
 
 export async function cars(add, detail) {
-  const fleet = await packs(true);
+  const agents = json('data/traffic-meta.json').agentSpec;
+  const { fleet,forms } = await packs(agents);
   const license = { credit: 'gwanak-rpg and KO-OP, scripts/bake-fleet-models.mjs', license: 'Review LICENSE-DATA.md and NOTICE' };
+  const busLicense = { ...license, credit:'KO-OP, scripts/bake-bus-forms.mjs' };
   const source = digest(read('models/fleet-pack.fmb')), traffic = digest(read('models/traffic-pack.fmb'));
   for (const [name,model] of Object.entries(fleet.models)) {
     const body = model.c.find(part => part.n === 'body');
@@ -94,10 +111,10 @@ export async function cars(add, detail) {
     add('fleet/' + name,source,license,node,prim);
     if (options) detail.set('fleet/'+name,await buildCar(name,prim,options));
   }
-  for (const [name,id,finish] of json('data/traffic-meta.json').agentSpec) {
-    const g = parkedGeometry(id,finish);
+  for (const [name,id,finish] of agents) {
+    const form = forms.get(name), g = form?.geometry ?? parkedGeometry(id,finish);
     const [node,prim] = vehicle({g:0},() => g);
-    add('traffic/'+name,traffic,license,node,prim);
+    add('traffic/'+name,form?.hash ?? traffic,form ? busLicense : license,node,prim);
     const options = detail && trafficOptions(g,name);
     if (options) detail.set('traffic/'+name,await buildCar(name,prim,options));
   }

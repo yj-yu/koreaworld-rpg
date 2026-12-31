@@ -58,8 +58,47 @@ for (const {id:arch,heightM:h} of pack.archetypes) {
       }
     }
     // No umbrella without the person who holds it, and none beside the one a body has in its hand.
+    for (const hold of [1,0]) {
+      const done = props.props([a],true,sec+=3,true);
+      a._held = hold;
+      done();
+      scene.children[0].getMatrixAt(0,matrix);
+      assert.equal(matrix.elements[5]===0,!!hold,'same frame umbrella handoff');
+    }
     for (const bits of [NOBODY,1]) { a._held = bits; props.props([a],true,sec+=3); scene.children[0].getMatrixAt(0,matrix); assert.equal(matrix.elements[0],0); }
   }
+}
+// On a near/far switch a prop appears or disappears after the grip
+// positions have already been set. The same frame has exactly one owner.
+wx = 'clear';
+const object = { npc:{uuid:'buyer'}, x:1, y:0, z:4, yaw:0, _held:0, sbg:5,
+  sbH:{x:1.2,y:.92,z:4} };
+const bag = scene.getObjectByName('npc-bags');
+const future = () => props.props([object],false,10,true);
+let done = future();
+object._held = 8;
+done();
+assert.ok(bag && bag.count===0 && !bag.visible,'no second cup on entry');
+done = future();
+object._held = 0;
+done();
+assert.equal(bag.count,1,'fallback on the same frame the hands let go');
+assert.ok(bag.visible);
+done = future();
+object._held = NOBODY;
+done();
+assert.equal(bag.count,0);
+// Independent wheels and a dog on the same pavement.
+const wheels = ['npc-strollers','npc-trolleys'].map(name => scene.getObjectByName(name));
+const pet = scene.getObjectByName('npc-dogs');
+const walkers = [{strl:1},{trl:1},{activity:'dog_walk'}].map((job,i) => ({
+  x:i*3+1,y:0,z:0,yaw:.3,npc:{uuid:'walker'+i},_held:0,...job
+}));
+for (const bits of [[2,4,16],[0,0,0],[2,0,0]]) {
+  const done = props.props(walkers,false,15,true);
+  walkers.forEach((a,i) => { a._held = bits[i]; });
+  done();
+  assert.deepEqual([...wheels,pet].map(m => m.count),bits.map(b => b ? 0 : 1));
 }
 props.dispose();
 console.log('umbrella grips, handle (mm), reach',count,Math.ceil(worst*1000),reach.toFixed(3),'folding',folded,foldedReach.toFixed(3));

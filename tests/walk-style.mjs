@@ -1,7 +1,7 @@
 // 걸음걸이 개성(public/npc/walk-style.js): 스타일 번호 인코딩, 사람마다 고르는 비율, 버릇과 소지품의 몫을 브라우저 없이 확인한다.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { STYLES, STY, styPose, pickStyle, phoneShare, crowdPerson, nearPose, strideOf, paceOf, switchOk, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeRate, smokeBeat, sleeveShare, longSleeve, SLEEVE, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, crossOk, takeoutCup, crossLook, HOME_CARE, careK } from '../public/npc/walk-style.js';
+import { STYLES, STY, styPose, pickStyle, canAnswerPasserby, streetConversation, phoneShare, crowdPerson, nearPose, strideOf, paceOf, switchOk, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeRate, smokeBeat, sleeveShare, longSleeve, SLEEVE, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, crossOk, takeoutCup, crossLook, HOME_CARE, careK } from '../public/npc/walk-style.js';
 
 // styPose를 푸는 식 (walk-style.js 설명, PC판): 스타일 번호, 섞는 중인 직전 스타일과 무게
 const parts = y => { const u = (y - Math.floor(y + .5)) / .38 * 64, a = (u - Math.floor(u)) * 16, b = (a - Math.floor(a)) * 16; return [a, b, (b - Math.floor(b)) * 8].map(v => Math.floor(v)); };
@@ -49,6 +49,32 @@ assert.ok(cold(STY.pocket) > .15 && warm(STY.pocket) === 0, 'pockets in the cold
 assert.ok(count({ rain: true }, c => c.age >= 13)(STY.screen) < adults(STY.screen), 'fewer phones in the rain');
 const focused = count({ conversation: true }, c => c.age >= 13);
 assert.equal(focused(STY.screen) + focused(STY.call), 0, 'do not reach for a phone during a conversation');
+{
+  const a = { ws: STY.screen, talkT: 5 }, b = { ws: STY.screen, talkT: 5 };
+  const lunch = { seed: 8, age: 28, activity: 'lunch_local' };
+  const pose = () => pickStyle(lunch, { hour: 12.5, t: 4, conversation: streetConversation(a) });
+  a.w = b;
+  assert.equal(streetConversation(a), false, 'a one-sided cue is not a street conversation');
+  assert.equal(pose(), STY.screen);
+  b.w = a;
+  assert.ok([a,b].every(canAnswerPasserby) && [a,b].every(streetConversation));
+  assert.ok(![STY.screen, STY.call].includes(pose()), 'put the screen away for the reply');
+  for (const caller of [a,b]) {
+    caller.ws = STY.call;
+    assert.ok(!canAnswerPasserby(caller) && ![a,b].some(streetConversation));
+    caller.ws = STY.screen;
+    caller.gesture = 'phone';
+    assert.ok(!canAnswerPasserby(caller) && ![a,b].some(streetConversation));
+    caller.gesture = 'none';
+  }
+  b.talkT = 0;
+  assert.ok(![a,b].some(streetConversation), 'a stale partner must not block phone use');
+  assert.equal(pose(), STY.screen, 'resume the original lunch break without changing the plan');
+  a._wt = { focus: true };
+  assert.ok(streetConversation(a) && !canAnswerPasserby(a));
+  a.ws = STY.call;
+  assert.equal(streetConversation(a), false, 'a passing exchange cannot displace a call');
+}
 assert.ok(phoneShare(25) > phoneShare(65));
 assert.ok(count({ rain: true }, c => c.age >= 13 && c.age < 75)(STY.brisk) > .7 && count({ rain: true, umbrella: true }, c => c.age >= 13 && c.age < 75)(STY.brisk) < .4, 'caught in the rain without an umbrella, people hurry');
 // 같은 사람, 같은 시각이면 같은 선택

@@ -126,25 +126,39 @@ for (const hz of [10, 30, 120]) for (const stop of ['none', 'kerb', 'passer', 's
 
 // Ask once, let both people turn to the actual location and make
 // sure even a fast client walks the final centimetres to the mark.
-for (const hz of [10, 30, 120]) for (const mode of ['exit','mk','cv','near','across','unknown','interrupt']) {
+for (const hz of [10, 30, 120]) for (const mode of ['exit','mk','cv','near','across','unknown','interrupt','reused','split','hurt','quiet','missed']) {
   const all = [walker(-2, 8, 1, 31), walker(2, 8, -1, 23)];
+  const visits = [];
   let target, requests = 0;
   const scenes = createStreetScenes({ ok:pave, wall:()=>false, rand:()=>.8,
+    guided:(...args)=>visits.push(args), quiet:()=>mode==='quiet',
     directions(x,z) {
       requests++;
       if (mode === 'unknown') return [];
+      if (mode === 'missed') b.y = 4; // The guide misses the question, then rejoins.
       const across = mode === 'across', kind = ['exit','mk'].includes(mode) ? mode : 'cv';
       target = {kind, x:across ? x - 20 : x, z:across ? z : z + (mode === 'near' ? .2 : mode === 'cv' ? 32 : 103)};
+      if (mode==='exit') return [target,{kind:'cv',x,z}];
+      if (mode==='mk' || mode==='cv') return [target,
+        {kind:mode==='mk'?'cv':'mk',x,z:z+120},{kind:'exit',x,z}];
       return [target];
     } });
   scenes.step(0, 0, all, 0, 0, 15);
   const scene = scenes.start('ask'), [a,b] = scene.cast;
+  if (mode==='exit') a.activity='commute_transit';
+  if (mode==='mk' || mode==='cv') a.activity='errand_shop';
   const actions = new Set(), lines = new Set();
   const interrupt = mode === 'interrupt';
   let gone = false, age = 0, both = false;
   for (let n = 1; n < 22*hz && scenes.live.includes(scene); n++) {
     const stop = interrupt && a.act?.name === 'text';
+    if (a.act?.name === 'text') {
+      if (mode === 'reused') a.npc = {...a.npc,uuid:'replaced'};
+      if (mode === 'hurt') b.re = {hot:true};
+      if (mode === 'split') b.y = 4;
+    }
     scenes.step(n/hz, 1/hz, all, 0, 0, 15, stop ? b.npc.uuid : null);
+    if (mode === 'missed') b.y = a.y;
     if (stop) gone = true;
     if (!scenes.live.includes(scene)) break;
     for (const p of all) {
@@ -166,6 +180,12 @@ for (const hz of [10, 30, 120]) for (const mode of ['exit','mk','cv','near','acr
   }
   assert.equal(requests, 1);
   assert.ok(!scenes.live.length && all.every(p=>!p.act && !p.st));
+  const guided = ['exit','mk','cv','near','across','quiet'].includes(mode);
+  assert.deepEqual(visits, guided ? [[a,b,target.kind]] : [], mode);
+  if (['exit','mk','cv'].includes(mode))
+    assert.ok(cos(a.yaw-atan2(target.x-a.x,target.z-a.z))>.9,'look down the street before leaving');
+  if (mode==='quiet') { assert.equal(lines.size,0); continue; }
+  if (['reused','split','hurt','missed'].includes(mode)) continue;
   const pointing = ['exit','mk','cv'].includes(mode);
   assert.equal(actions.has(b), pointing);
   assert.equal(both, pointing);

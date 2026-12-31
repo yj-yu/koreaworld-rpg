@@ -6,7 +6,7 @@
 // Keeps the roads ahead of the camera as full as the others. Cars used to appear outside the picture only, so the avenue ahead drained.
 //   frame(dt, px, pz, cam): twice a second, works out D (m), the distance where a car is under TINY pixels high, and which roads lack cars
 //   pick(salt) -> a road link to start on (D to D + BAND m ahead, or out of the picture), or null for the usual choice
-//   fits(x, z): may the car just picked appear here?   gone(d2): may a car leave although it is in the picture?
+//   fits(x, z): may the car just picked appear here?   gone(d2, a): may a car leave although it is in the picture?
 //   recall(): a car out of the picture that may be sent elsewhere now, or null
 //   fill: share of the extra cars in service, never under `least`, so there are never fewer cars than before
 const CAR_H = 1.5, TINY = 3.2, NEAR = 380, MOST = 620, BAND = 140, KEEP = 40;
@@ -29,7 +29,7 @@ export function createAhead({ agents, near, laneCount, pose, seed, roomy, shown,
   let D = Infinity, t = 0, rest = 0, lack = 0, few = 0, coming = 0, hx = 0, hz = 0, x0 = 0, z0 = 0, turn = 0, share = 0, fill = 1, v = NaN, open = 0, spot = null;
   const ahead = (dx, dz) => dx * hx + dz * hz > COS * hypot(dx, dz);
   const mine = a => a.active && a.edge && !a.isBus && !a.hw && !a.fz && !a.emg && !a.police;
-  const busy = a => a.hl || a.run || a.sch || a.em || a.sr || a.yard || a.towed || a.skid || a.respawn;
+  const busy = a => a.hl || a.run || a.sch || a.em || a.home || a.sr || a.yard || a.towed || a.skid || a.respawn;
   // may a car appear at x, z? Out of the picture, and near the player only behind the camera
   const clear = (x, z) => {
     const dx = x - x0, dz = z - z0, d = hypot(dx, dz), m = ghost.motion;
@@ -138,12 +138,17 @@ export function createAhead({ agents, near, laneCount, pose, seed, roomy, shown,
       if (dx * dx + dz * dz > 22500 && dx * hx + dz * hz < 0 && !shown(a) && roomy(a, x0, z0)) return a;
     }
     if (open < 3 && few < 1) return null;
+    // Dispatch can take a car after the last traffic sample.
     let best = null;
-    for (const L of links.values()) if (L.last && L.over > (best?.over || 0) && L.last.active && L.last.edge === L.e && hypot(L.last.motion[4] - x0, L.last.motion[6] - z0) > 90 && roomy(L.last, x0, z0)) best = L;
+    for (const L of links.values()) if (L.last && L.over > (best?.over || 0) && mine(L.last) && !busy(L.last) && L.last.edge === L.e && hypot(L.last.motion[4] - x0, L.last.motion[6] - z0) > 90 && roomy(L.last, x0, z0)) best = L;
     if (!best) return null;
     const a = best.last; best.last = null; best.over--; return a;
   }
+  // The camera may discard distant passing cars. Keep an assigned vehicle
+  // until dispatch releases it or the traffic manager's outer limit applies.
+  // Its siren can be off. The run handle can also outlive the assignment.
+  const gone = (d2, a) => d2 > (D + BAND + KEEP) ** 2 && !a?.em && !a?.home;
   const took = () => { if (!spot) return void lack--;
     const w = spot.w; spot.w = max(0, w - 1); if (spot.far) few--, coming -= w - spot.w; else open -= w - spot.w; };
-  return { frame, pick, place, fits, recall, took, gone: d2 => d2 > (D + BAND + KEEP) ** 2, get fill() { return fill; }, stats: () => ({ cells: cells.length, D, lack, share, fill, v, open, few }) };
+  return { frame, pick, place, fits, recall, took, gone, get fill() { return fill; }, stats: () => ({ cells: cells.length, D, lack, share, fill, v, open, few }) };
 }

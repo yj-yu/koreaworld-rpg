@@ -7,6 +7,39 @@ const { abs, min, max, floor, sqrt, ceil } = Math;
 // aliases, including pedestrians on opposite sides of the wrapped grid.
 const cell = (x, z) => ((x & 63) << 6) | (z & 63);
 
+// vi is the point ahead. The kerb normal is stored in chain order even
+// when someone walks from vi+1 to vi. At a bend the next segment differs.
+export const kerbEnd = a => min(a.vi + (a.d < 0 ? 1 : 0), (a.pts.length >> 1) - 1) * 2;
+
+// On a long pavement a direct line to the next vertex made people drift
+// across the flow for a whole block. Fit a short approach to their own
+// place, only if both legs are open. Distances are estimates in metres.
+export function pavementApproach(a, ux, uz, length, tx, tz, coll, openWay) {
+  const c = a.ch, i = a.vi * 2;
+  if (!c || !(c.c <= 4) || c.p !== a.pts || c.trail || c.deck || c.bridge || c.sky || c.wy ||
+      a._np || a._crossWalk || a.xg || a._rd || a.st || !coll.kindAt || i < 0 || i >= c.p.length) return;
+  // Only a known dead end has room here. At a junction the exit and
+  // the traffic light own the approach, even for a pair walking abreast.
+  if (i === 0 && c.n0?.length !== 0 || i === c.p.length - 2 && c.n1?.length !== 0) return;
+  const dx = tx - a.x, dz = tz - a.z, side = abs(dz * ux - dx * uz);
+  if (side <= .45) return;
+  const ahead = dx * ux + dz * uz, reach = a._cp ? max(6, side * 4) : max(5, side / .33);
+  if (ahead <= reach + 3 || ahead > length + 1 || coll.kindAt(c.p[i], c.p[i + 1]) !== 2) return;
+  const x = tx - ux * (ahead - reach), z = tz - uz * (ahead - reach);
+  if (coll.kindAt(x, z) === 2 && openWay(a.x, a.z, x, z) && openWay(x, z, tx, tz))
+    return { x, z, ux, uz };
+}
+
+// The marker belongs to one approach only. A new path discards it.
+// Don't stop short in traffic or interrupt a companion or a phone call.
+export function pauseAtSide(a,lead,coll) {
+  if (a._cp || a._np || a._nq || a._rd || a._g || a.st || a.cmp || a.sit || a.wsPh ||
+      a.gesture === 'phone' || a.talkT > 0 || a.fell || !canStop(a) ||
+      !((a.x-lead.x)**2 + (a.z-lead.z)**2 <= 1.75**2) ||
+      coll.kindAt?.(a.x,a.z,true) !== 2 || coll.inTrafficLane?.(a.x,a.z,a.y)) return;
+  a.wt = max(a.wt || 0,lead.pause);
+}
+
 // A group can occupy the last metre of a park visit for minutes. A*
 // may finish far from the original walk. Backtrack on its own waypoints
 // instead of cutting straight through the park. Signal gates point in

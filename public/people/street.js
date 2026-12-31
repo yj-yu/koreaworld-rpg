@@ -85,15 +85,16 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     if (look.sex === 'm' && look.shoes?.name === 'long-boots') look.shoes = { ...look.shoes, name: 'work-boots' }; // rubber boots of the fish stalls: the long ones are cut for women only
     if (a.inside === 'home') look.shoes = piece('slides', SLIPPERS[seedOf(id) % SLIPPERS.length]); // no street shoes in a Korean home
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
-    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
+    const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
     body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) });
-    e.habits.masked = look.props.some(p => p.name === 'mask');
+    e.habits.masked = !!look.props?.some(p => p.name === 'mask');
     const list = () => body.info.bones;
     let held = null;
     body.onPose = bones => {
       held = null;
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked; body.falls = e.driver.acts.playing('knocked_down');
-      if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0; e.posed = true;
+      if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0;
+      if (e.a) e.a._held = (e.a._held & DRAWN.dog) | e.habits.drawn;
     };
     // The prop batch starts empty every frame. Decide which hands to use
     // after this frame's visibility and joint rows are known. On a skipped
@@ -169,8 +170,11 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       // No umbrella without anybody while the shape is on its way.
       if (!body.ready) { a._av = 0; a._held = NOBODY; continue; }
       a._av = 1; // far away the arms come out of the baked walks
-      const mine = e.posed || !body.seen;
-      const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground); a._held = (mine ? e.habits.drawn : 0) | (dog ? DRAWN.dog : 0); e.posed = false; shown++;
+      const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground);
+      // Both pose callbacks confirm the current grip. An incoming shape
+      // that is still hidden must not leave a cup or a bag in the air.
+      a._held = dog ? NOBODY : NOBODY & ~DRAWN.dog;
+      shown++;
     }
     stage.dogs.end();
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }

@@ -9,7 +9,7 @@ import { seedOf,swap } from '../../../public/god/body.js';
 import { FUEL,BATT } from '../../../public/app-ext/fleet.js';
 import { planAt } from '../../../public/npc/core.js';
 import { noteAdvance,paidIv,slotReward } from '../../../public/npc/life-pay.js';
-import { ECONOMY,POWERS } from './player-records.mjs';
+import { ECONOMY,POWERS,SITES,ER_DEBT,BOWLING } from './player-records.mjs';
 import { purchase } from './purchase.mjs';
 import { logSpend,SPEND } from '../../../public/lib/spend-log.js';
 import { ACTIVE,RESUME,QUEST,PHONE,sampleStorage } from '../life-state.mjs';
@@ -58,7 +58,11 @@ function choose() {
 }
 const resident=choose();
 const initial=storage({});
+initial.setItem(ER_DEBT,'28000');
+initial.setItem(BOWLING,'204');
+initial.setItem(SITES,JSON.stringify({'namsan-cable':{ticket:now}}));
 swap(initial,resident.uuid,()=>seedOf(resident,{},now),now);
+assert.equal(initial.getItem(ER_DEBT),'28000','a new body does not clear the player’s unpaid bill');
 initial.setItem(ACTIVE,resident.uuid);
 const {lat,lon}=host.anchors.home;
 let payment,order;
@@ -122,6 +126,31 @@ async function checkMiracle(page,first) {
   else assert.deepEqual(result,miracle);
 }
 
+async function checkJournal(page,first) {
+  const result=await page.evaluate(async ({actor,first})=>{
+    const {planStore}=await import('/journey/regional/plan.js');
+    const {progressFor}=await import('/journey/regional/progress.js');
+    const {readLog,addEntry}=await import('/journey/regional/log.js');
+    const {readJournal,saveLeg}=await import('/journey/trails/journal.js');
+    const plan=planStore(actor), leg='123-1-1';
+    const stops=[{id:'islands:wando',name:'완도'},{id:'islands:cheong',name:'청산도'}];
+    const prior=plan.read();
+    if (first) {
+      if (prior.length || plan.edit('append',stops.map(s=>s.id))!=='saved') throw Error('Unexpected base plan');
+      const run=progressFor(actor);
+      if (!run.start(stops) || run.arrive('islands','wando')!=='advanced') throw Error('Journey start');
+      if (!addEntry(actor,'islands','완도') ||
+          !saveLeg('me',leg,{revision:'a0b1c2d3e4f5',at:400,day:null,seen:[100]})) throw Error('Journal write');
+      localStorage.setItem('koreaworld.intermodal.visits.v1','private-test');
+      localStorage.setItem('seoulworld.trail-plans.v1','device-test');
+      sessionStorage.setItem('koop:rail-itinerary:1','window-test');
+    }
+    return [progressFor(actor).current?.index,progressFor('me').current,readLog(actor)?.[0]?.name,
+      readJournal('me')?.legs[leg]?.at,readJournal(actor)?.recent??null];
+  },{actor:resident.uuid,first});
+  assert.deepEqual(result,[1,null,'완도',400,null]);
+}
+
 async function visit(slot,byTab) {
   const server=await local();
   const origin=JSON.parse(slot.rows[RESUME]);
@@ -143,6 +172,8 @@ async function visit(slot,byTab) {
     assert.match(label,/이어서 살기/);
     assert.ok(label.includes(resident.displayName));
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),parkKey),parkDay);
+    await checkJournal(page,byTab);
+    assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.['namsan-cable']?.ticket,SITES),now);
     const boot=await page.evaluate(({lat,lon})=>{
       const {st,manifest:{origin:o}}=window.__game;
       return Math.hypot(st.pos.x-(lon-o.lon)*o.kx,st.pos.z-(o.lat-lat)*o.kz);
@@ -155,18 +186,21 @@ async function visit(slot,byTab) {
     });
     // Observe the first airborne frame. By the time the identity and
     // portrait checks finish, the simulation has already moved on.
-    if (hover) await page.evaluate(()=>{
+    await page.evaluate(flying=>{
       const g=window.__game, {st,manifest:{origin:o}}=g;
       const fix=()=>({lat:o.lat-st.pos.z/o.kz,lon:o.lon+st.pos.x/o.kx,alt:st.pos.y});
+      // Only the fixture origin sees this observation. A real tab close
+      // destroys sessionStorage, so read the fix on the inert reader page.
+      addEventListener('koop:body-save',()=>{
+        localStorage.setItem('test-save-fix',JSON.stringify({...fix(),mode:st.mode}));
+      },{capture:true});
+      if (!flying) return;
       const first=()=>{
         if (st.mode!=='fly') return requestAnimationFrame(first);
         window.firstFlightFix={mode:st.mode,...fix(),speed:st.flyVel.length(),yaw:st.yaw};
       };
       requestAnimationFrame(first);
-      addEventListener('koop:body-save',()=>{
-        sessionStorage.setItem('test-flight-fix',JSON.stringify(fix()));
-      },{capture:true});
-    });
+    },!!hover);
     await page.click('#start');
     await page.waitForFunction(()=>window.__game.worldFrames>1 &&
       getComputedStyle(document.querySelector('#loading')).display==='none');
@@ -206,6 +240,12 @@ async function visit(slot,byTab) {
       return [fuelLoadBy('sedan_c'),battLoadBy('suv_ev')];
     });
     assert.deepEqual(amounts,[17.456789,42.2026]);
+    const admission=await page.evaluate(async()=>{
+      const {createKit}=await import('/sites/kit.js');
+      const kit=createKit(window.__game,{}).scope('namsan-cable');
+      return [await kit.once('ticket',40),await kit.once('up')];
+    });
+    assert.deepEqual(admission,[false,byTab],'the original reader pays a first visit once across clients');
     const info=await page.evaluate(key=>({
       frames:window.__game.worldFrames,
       balance:JSON.parse(localStorage.getItem(key)).won,
@@ -264,6 +304,9 @@ async function visit(slot,byTab) {
     await session.finish();
     assert.deepEqual(errors,[]);
     const rows=slot.rows;
+    assert.equal(rows[ER_DEBT],'28000');
+    assert.equal(rows[BOWLING],'204');
+    assert.ok(JSON.parse(rows[SITES])['namsan-cable'].up>0);
     assert.equal(rows[ACTIVE],resident.uuid);
     assert.equal(rows[parkKey],parkDay);
     assert.equal(JSON.parse(rows[RESUME]).u,resident.uuid);
@@ -283,6 +326,8 @@ async function visit(slot,byTab) {
       assert.equal(progress.slots.filter(s=>s===JSON.stringify(block.slice(0,4))).length,1);
     }
     assert.equal(rows.unrelated,undefined);
+    for (const key of ['koreaworld.intermodal.visits.v1','seoulworld.trail-plans.v1','koop:rail-itinerary:1'])
+      assert.equal(rows[key],undefined);
     assert.equal(JSON.parse(rows[QUEST]).xp,expectedXp);
     const ledger=JSON.parse(rows[JOURNEY]);
     const stamps=[ledger.cities['부산'],ledger.spots['부산/부산 해운대해수욕장']];
@@ -290,15 +335,17 @@ async function visit(slot,byTab) {
     if (byTab) firstStamp=stamps;
     else assert.deepEqual(stamps,firstStamp);
     const delta=JSON.parse(rows[RESUME]);
+    const reader=byTab?page.context().pages().find(p=>p.url().startsWith(server.url+'__slot_')):page;
+    const saved=await reader.evaluate(()=>JSON.parse(localStorage.getItem('test-save-fix')));
+    assert.equal(rows['test-save-fix'],undefined);
+    assert.equal(saved.mode,native?'fly':'walk');
+    const error=Math.hypot((delta.lat-saved.lat)*111000,(delta.lon-saved.lon)*91000);
+    console.log(saved.mode,'movement',Math.hypot((saved.lat-origin.lat)*111000,(saved.lon-origin.lon)*91000),'m, save error',error,'m');
+    assert.ok(error<.1);
     if (native) {
-      const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('test-flight-fix')));
-      const error=Math.hypot((delta.lat-saved.lat)*111000,(delta.lon-saved.lon)*91000);
-      console.log('Flight movement',Math.hypot((saved.lat-native.lat)*111000,(saved.lon-native.lon)*91000),'m, save error',error,'m');
-      assert.ok(error<.1);
       const airborne=JSON.parse(rows[FLIGHT]);
       assert.ok(Math.abs(airborne.alt-saved.alt)<.01);
     } else {
-      assert.ok(Math.hypot((delta.lat-origin.lat)*111000,(delta.lon-origin.lon)*91000)<.1);
       assert.equal(rows[FLIGHT],undefined);
     }
     console.log('After pagehide',delta.h,Math.round(Math.hypot((delta.lat-lat)*111000,(delta.lon-lon)*91000)),'m');
@@ -340,7 +387,11 @@ try {
   const left=across?await open('web'):await openSlot('web',root);
   const vehicles={[FUEL.keyBy]:JSON.stringify({sedan_c:17.456789}),
     [BATT.keyBy]:JSON.stringify({suv_ev:42.2026})};
-  await left.save({...sampleStorage(initial),...vehicles,[parkKey]:parkDay});
+  // sampleStorage intentionally captures body state only. Include the
+  // synthetic player records separately, just like the vehicle records.
+  const visits=Object.fromEntries([ER_DEBT,BOWLING,SITES].map(k=>[k,initial.getItem(k)]));
+  await left.save({...sampleStorage(initial),...vehicles,...visits,[parkKey]:parkDay});
+  assert.equal(left.rows[SITES],initial.getItem(SITES));
   await visit(left,true);
   if (across) {
     assert.equal(await left.finishExchange(),'published');
@@ -361,6 +412,8 @@ try {
     const pc=await open('pc');
     assert.equal(home.revision,pc.revision);
     assert.equal(pc.rows[parkKey],parkDay);
+    assert.equal(pc.rows[SITES],home.rows[SITES]);
+    assert.equal(pc.rows[ER_DEBT],'28000');
     // The PC must receive exactly the pose that the browser just saved.
     assert.equal(pc.rows[FLIGHT],home.rows[FLIGHT]);
     await refusePartialSnapshot(home);

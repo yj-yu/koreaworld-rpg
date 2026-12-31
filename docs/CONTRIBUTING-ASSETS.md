@@ -2,6 +2,8 @@
 
 [English](#english) | [한국어](#한국어)
 
+[원본과 PC 상세형 제작 기준](PC-ASSET-GUIDE.md#한국어) | [Master, browser and PC art](PC-ASSET-GUIDE.md#english)
+
 <a id="english"></a>
 
 KO-OP is an open, playable digital twin of Korea that runs in a web browser. Every model you add is streamed to phones and laptops, so assets have to be small, honest about where they came from, and free of brands. This guide explains what to make, how to check it, and how it reaches the game.

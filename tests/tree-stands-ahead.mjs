@@ -113,6 +113,18 @@ assert.ok(drawn > 900, 'the camera must see the trees: ' + drawn);
   assert.deepEqual(rowOrder(west), rowOrder(tile));
 }
 
+// Preserve the original row-major order, including the last square on
+// the negative side of a tile boundary. Insert the four children backwards.
+for (const origin of [-531.25,-31.25,0,468.75]) {
+  const tile = { lod:{ pine:true }, a:trees(16) };
+  for (let i=0;i<16;i++) {
+    tile.a[i*16+12] = origin + (i&4 ? 0 : 15.625);
+    tile.a[i*16+14] = origin + (i&8 ? 0 : 15.625);
+  }
+  prepareStands(tile);
+  assert.deepEqual(tile.lod.cells.map(c => c.rows[0].i/16),[12,13,8,9,4,5,0,1]);
+}
+
 // Preparing twice, or after the packer, keeps the same partition.
 for (const h of ahead.hs) { const cells = h.lod ? h.lod.cells : h.cells; prepareStands(h); assert.equal(h.lod ? h.lod.cells : h.cells, cells); }
 for (const h of lazy.hs) assert.ok(h.lod ? h.lod.cells : h.cells, 'the packer still partitions an unprepared patch');

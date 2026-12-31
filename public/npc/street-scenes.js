@@ -86,6 +86,7 @@ export function createStreetScenes(o) {
     if (bubble) { a.gm = T + sec; a.gl = line; }
     else if (a.gm > T) return;
     said.set(a, { npc: a.npc, at: T, until: T + sec, bubble, gl: a.gl, gm: a.gm });
+    return true;
   };
   // Another event can reuse the same bubble, even with the same expiry.
   // Give readers only elapsed simulation time for our own current line.
@@ -340,15 +341,32 @@ export function createStreetScenes(o) {
       *play(s, [a, b], { x, z }) {
         // The mark is 1.2 m in front of this passer. Stop them at
         // that spot before they walk into the person approaching.
+        const asker = a.npc, guide = b.npc, first = asker?.uuid, second = guide?.uuid;
+        const together = () => first && second && first !== second &&
+          a.npc === asker && b.npc === guide && first === asker.uuid && second === guide.uuid &&
+          dist(a, b) < 1.7 && abs(a.y - b.y) < .9 && !a.re && !b.re;
         put(s, a, x, z, toward(a, b), 1.8, b); stay(s, b, a);
         yield .7; yield there(s);
-        const to = pick(o.directions?.(b.x, b.z) || []);
+        // Use one query and one roll as before. Commuters prefer
+        // a station entrance. On an errand ask about the closer shop.
+        const places = o.directions?.(b.x, b.z) || [];
+        let to = pick(places);
+        if (a.activity === 'commute_transit') {
+          to = places.find(p => p.kind === 'exit') || to;
+        } else if (a.activity === 'errand_shop') {
+          let closest;
+          for (const p of places) if ((p.kind === 'mk' || p.kind === 'cv') &&
+              (!closest || dist(a, p) < dist(a, closest))) closest = p;
+          to = closest || to;
+        }
+        const heard = together();
         act(a, 'nod');
-        say(a, to?.kind === 'exit' ? '지하철 타려면 어느 쪽으로 가야 해요?' :
+        const asked = say(a, to?.kind === 'exit' ? '지하철 타려면 어느 쪽으로 가야 해요?' :
           to?.kind === 'mk' ? '저기요, 시장이 어느 쪽이에요?' : '저기요, 이 근처에 편의점 있어요?');
         yield .9; if (empty(a)) map(a);
         yield 1.6; act(b, empty(b) ? 'think' : 'nod');
         yield 1.7; calm(a);
+        let answered, nearby;
         if (to && dist(b, to) >= 4) {
           const way = toward(b, to);
           // Do not reach through the other person's face. Each
@@ -357,7 +375,8 @@ export function createStreetScenes(o) {
           face(b, way); yield .8;
           const side = sin(toward(b, a) - way) > 0 ? 'R' : 'L';
           act(b, across ? 'talk_hand' : 'point', empty(b) ? { side } : undefined);
-          say(b, to.kind === 'exit' ? '저기 지하철 입구가 있어요.' :
+          nearby = together();
+          answered = say(b, to.kind === 'exit' ? '저기 지하철 입구가 있어요.' :
             to.kind === 'mk' ? '시장은 저쪽이에요.' : '저쪽으로 조금만 가시면 있어요.');
           const follow = toward(a, to);
           yield .55; face(a, follow); yield 1.95;
@@ -373,11 +392,25 @@ export function createStreetScenes(o) {
           face(a, toward(a, b), b);
         } else {
           act(b, to ? 'nod' : empty(b) ? 'shrug' : 'shake_head');
-          say(b, to ? '어, 바로 여기예요.' : '죄송해요, 저도 잘 모르겠어요.');
+          nearby = together();
+          answered = say(b, to ? '어, 바로 여기예요.' : '죄송해요, 저도 잘 모르겠어요.');
           yield 2.3;
         }
         nod(a); yield 1.3;
-        act(a, empty(a) ? 'bow' : 'nod'); say(a, '아, 감사합니다!'); yield .5; act(b, 'nod'); yield 1.6;
+        act(a, empty(a) ? 'bow' : 'nod');
+        const thanked = say(a, '아, 감사합니다!');
+        // A point or an approach alone is not a conversation. The same
+        // two people have to finish all three turns within earshot.
+        const understood = asked && heard && answered && nearby && thanked && to && together();
+        if (understood) o.guided?.(a, b, to.kind);
+        yield .5; act(b, 'nod'); yield 1.1;
+        // Check the bearing again as the bow ends. Resume the real
+        // pavement route after the scene. A bearing is not a path.
+        if (understood && together() && dist(a, to) > 4) {
+          a.act = null;
+          face(a, toward(a, to));
+        }
+        yield .5;
         a.act = b.act = null;
       },
     },

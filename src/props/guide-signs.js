@@ -14,7 +14,10 @@ const J = { 'data/guide-sign-dests.json': () => fetch('data/guide-sign-dests.jso
 let G, gP;
 // The list of one-post signs comes with the module, so a portal never shows first and then turns into a post.
 const getMasts = () => Promise.resolve().then(() => fetch('data/guide-masts.json')).then(r => r.json()).catch(() => null);
-export const loadGuideSigns = () => (gP ||= Promise.all([import(/* @vite-ignore */ appExtUrl('guide-signs.js')), getMasts()]).then(([m, masts]) => (G = m.default({ masts, THREE, hanDecks, sceneryKit: new URL('./scenery-kit.js', import.meta.url), getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
+export const loadGuideSigns = () => (gP ||= Promise.all([
+  import(/* @vite-ignore */ appExtUrl('guide-signs.js')), getMasts(),
+  import(/* @vite-ignore */ appExtUrl('street-draw.js')).catch(() => ({}))
+]).then(([m, masts, { groupStreet }]) => (G = m.default({ masts, groupStreet, THREE, hanDecks, sceneryKit: new URL('./scenery-kit.js', import.meta.url), getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
 if (!import.meta.env?.PROD) await loadGuideSigns();
 export const createRoofBillboards = host => G.createRoofBillboards(host);
 export const createAptNumbers = (scene, heightAt) => G.createAptNumbers(scene, heightAt);
