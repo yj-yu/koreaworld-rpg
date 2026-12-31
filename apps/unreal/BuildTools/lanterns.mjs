@@ -32,7 +32,7 @@ const root=(await new NodeIO().readBinary(glb)).getRoot();
   normal.setArray(new Float32Array(normal.getArray().length));
   assert.equal(measureBell(body),undefined,'Never synthesize a missing set of bosses');
 }
-for (const name of ['place-bongeunsa-yard-glow','yard-bell-lamp','yard-bell-chime']) {
+for (const name of ['place-bongeunsa-yard-glow','yard-bell-lamp','yard-bell-chime','yard-bell-log','yard-bell-ladle']) {
   const node=root.listNodes().find(n=>n.getName()===name);
   const prim=node.getMesh().listPrimitives()[0];
   const encode=()=>encodeMesh(node,prim,true,null,true);

@@ -37,6 +37,12 @@ public class KOOPWorld : ModuleRules
         string Print = Convert.ToHexString(SHA256.HashData(Pattern));
         PublicDefinitions.Add("KOOP_PAPER_KEY=0x" + Print.Substring(0, 16) + "ULL");
 
+        string Turning = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopYardMould.h");
+        ExternalDependencies.Add(Turning);
+        byte[] Profiles = Encoding.UTF8.GetBytes((File.ReadAllText(Turning) + File.ReadAllText(Paper)).Replace("\r\n", "\n"));
+        string Shapes = Convert.ToHexString(SHA256.HashData(Profiles));
+        PublicDefinitions.Add("KOOP_TURNING_KEY=0x" + Shapes.Substring(0, 16) + "ULL");
+
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json" });
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "ProceduralMeshComponent", "RHI", "RenderCore" });

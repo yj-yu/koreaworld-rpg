@@ -229,6 +229,111 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("turning"))
+    {
+        // Cut follows the local axis through swings and world rebases.
+        // Keep the untagged far mesh on the stock vertex colour and finish.
+        auto* Cut=Custom(TEXT("Turned grain"),TEXT(
+                "float2 d=fwidth(Ribbon);\n"
+                "int kind=int(floor(RoadTag.y+.5f));\n"
+                "if (kind==0) return 0.f;\n"
+                "float pi2=6.28318530718f;\n"
+                "float a=pi2*(frac(Ribbon.x+.5f)-.5f);\n"
+                "float v=Ribbon.y;\n"
+                "float radius=max(.0003f,RoadTag.x);\n"
+                "float2 slope=0.f;\n"
+                "float mark=0.f,oxide=0.f;\n"
+                "if (kind==1) {\n"
+                "    float n=radius>.032f ? 58.f : 15.f;\n"
+                "    float bend=1.04f*sin(a*3.f+v*6.f)+.73f*sin(7.f*a-v*4.5f)+.15f*sin(17.f*a+21.f*v);\n"
+                "    float phase=a*n+2.45f*bend+.54f*sin(v*9.f);\n"
+                "    float stepU=n*d.x+9.f*d.y;\n"
+                "    float growth=1.f-smoothstep(.145f,.45f,stepU);\n"
+                "    float fibre=1.f-smoothstep(.04f,.136f,stepU);\n"
+                "    float band=sin(phase);\n"
+                "    float lines=sin(phase*3.f+2.8f*sin(4.f*a+16.f*v)+sin(v*56.f));\n"
+                "    float pore=smoothstep(.77f,1.f,lines)*fibre;\n"
+                "    mark=.126f*(band-.62f*smoothstep(.66f,1.f,-band))*growth-.14f*pore;\n"
+                "    mark+=.075f*sin(6.f*a+1.7f*bend)* (1.f-smoothstep(.014f,.061f,d.x+d.y));\n"
+                "    slope=float2(.048f*cos(phase)*growth+.061f*lines*fibre,.012f*pore);\n"
+                "} else if (kind==2) {\n"
+                "    float2 p=Ribbon+radius*float2(.087f,-.061f);\n"
+                "    float r=length(p);\n"
+                "    float2 ray=p/max(.00001f,r);\n"
+                "    float scale=radius>.032f ? 176.f : 541.f;\n"
+                "    float fine=1.f-smoothstep(.14f,.46f,length(d)*scale);\n"
+                "    float phase=pi2*scale*(r+.00087f*sin(p.x*124.f)*sin(p.y*67.f));\n"
+                "    float ring=sin(phase);\n"
+                "    float check=abs(dot(ray,float2(.81f,-.58643f)));\n"
+                "    float split=(1.f-smoothstep(.003f,.019f,check))*smoothstep(.52f,.83f,r/radius);\n"
+                "    mark=(.131f*ring-.096f*smoothstep(.74f,1.f,-ring)-.28f*split)*fine;\n"
+                "    slope=ray*(.061f*cos(phase)*fine);\n"
+                "} else if (kind==3) {\n"
+                "    float lay=7.f*a+v*139.f;\n"
+                "    float fine=1.f-smoothstep(.13f,.43f,7.f*d.x+22.f*d.y);\n"
+                "    float fuzz=sin(lay+.67f*sin(2.f*a+v*76.f))*fine;\n"
+                "    mark=.22f*fuzz;\n"
+                "    slope=float2(.103f,-.047f)*fuzz;\n"
+                "} else if (kind==6) {\n"
+                "    float2 p=Ribbon-float2(.5f,.54f);\n"
+                "    float2 q=float2(abs(p.x),p.y);\n"
+                "    float2 u=float2(q.x*.766f+q.y*.643f,-q.x*.643f+q.y*.766f)-float2(.14f,.025f);\n"
+                "    float heart=abs(length(p*float2(1.58f,.76f))-.186f);\n"
+                "    float wings=abs(length(u*float2(1.64f,.79f))-.181f);\n"
+                "    float border=min(.44f-abs(p.x),.454f-abs(p.y+.04f));\n"
+                "    float dist=min(min(heart,wings),abs(border));\n"
+                "    float lineWidth=max(d.x,d.y);\n"
+                "    float fine=1.f-smoothstep(.012f,.05f,lineWidth);\n"
+                "    float edge=(1.f-smoothstep(.003f,.009f+.46f*lineWidth,dist))*fine;\n"
+                "    mark=.33f*edge;\n"
+                "    float stain=1.f-smoothstep(.049f,.127f,lineWidth);\n"
+                "    oxide=.16f+.11f*sin(21.f*p.x)*cos(14.f*p.y)*stain-.25f*edge;\n"
+                "    slope=.078f*edge*float2(sign(p.x),-1.f);\n"
+                "} else {\n"
+                "    float face=1.f-smoothstep(.008f,.046f,d.x+2.4f*d.y);\n"
+                "    float polish=1.f-smoothstep(.12f,.43f,421.f*d.y+3.f*d.x);\n"
+                "    float cloud=sin(a*5.f+v*89.f)*cos(a*7.f+v*63.f)+.42f*sin(a*13.f-v*147.f);\n"
+                "    float lathe=sin(pi2*421.f*v+.31f*sin(3.f*a))*polish;\n"
+                "    float pit=smoothstep(.53f,1.34f,cloud)*face;\n"
+                "    oxide=pit*(kind==4 ? .34f : .47f);\n"
+                "    mark=.092f*cloud*face+.06f*lathe;\n"
+                "    slope=float2(.022f*cloud*face,.037f*lathe-.079f*pit);\n"
+                "}\n"
+                "return float4(slope,mark,saturate(oxide));"),-930);
+        Cut->OutputType=CMOT_Float4;
+        auto* Pigment=Custom(TEXT("Turned pigment"),TEXT(
+                "int kind=int(floor(RoadTag.y+.5f));\n"
+                "if (kind==0) return float4(Tint,Metal);\n"
+                "float3 colour=Tint*(1.f+Cut.z);\n"
+                "float wet=saturate(Wetness);\n"
+                "if (kind<4) return float4(saturate(colour*(1.f-.21f*wet)),0.f);\n"
+                "bool iron=kind==4;\n"
+                "float3 oxide=iron ? float3(.103f,.057f,.029f) : float3(.033f,.119f,.089f);\n"
+                "float3 base=colour*(iron ? 1.54f : 1.19f);\n"
+                "float3 coat=lerp(base,oxide,Cut.w)*(1.f-.067f*wet);\n"
+                "return float4(saturate(coat),(iron ? .77f : .73f)*(1.f-.94f*Cut.w));"),-540);
+        Pigment->OutputType=CMOT_Float4;
+        Input(Pigment,TEXT("Cut"),Cut);
+        Input(Pigment,TEXT("Metal"),Metallic);
+        Data->BaseColor.Connect(0,Half(Pigment,false,-420));
+        Data->Metallic.Connect(0,Half(Pigment,true,-300));
+        auto* Polish=Custom(TEXT("Turned finish"),TEXT(
+                "int kind=int(floor(RoadTag.y+.5f));\n"
+                "if (kind==0) return float4(0.f,0.f,1.f,Finish);\n"
+                "float wet=saturate(Wetness);\n"
+                "float rough=kind==3 ? .863f : (kind<4 ? .563f : (kind==4 ? .428f : .348f));\n"
+                "rough+=.26f*Cut.w-.18f*Cut.z;\n"
+                "rough=lerp(rough,max(.224f,rough*.66f),wet);\n"
+                "float3 n=normalize(float3(Cut.xy*(1.f-.41f*wet),1.f));\n"
+                "return float4(n,clamp(rough,.21f,.97f));"),-100);
+        Polish->OutputType=CMOT_Float4;
+        Input(Polish,TEXT("Cut"),Cut);
+        Input(Polish,TEXT("Finish"),Roughness);
+        Data->Normal.Connect(0,Half(Polish,false,0));
+        Data->Roughness.Connect(0,Half(Polish,true,120));
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("yard"))
     {
         // The editor puts object metres in the two unused UV channels.

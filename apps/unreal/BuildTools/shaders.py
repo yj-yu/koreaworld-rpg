@@ -20,10 +20,13 @@ SHARED = {
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
           "Office trace", "Office horizontal", "Office vertical",
+          "Turned grain", "Turned pigment", "Turned finish",
           "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Turned pigment": {"Cut":"float4", "Metal":"float"},
+    "Turned finish": {"Cut":"float4", "Finish":"float"},
     "Paper tangent": {"Sheet":"float4"},
     "Paper pigment": {"Sheet":"float4", "Paint":"float3"},
     "Paper transmission": {"Sheet":"float4", "Light":"float3"},

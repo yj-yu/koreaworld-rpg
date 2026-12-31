@@ -8,6 +8,7 @@
 #include "KoopLanternPlan.h"
 #include "KoopCanopy.h"
 #include "KoopLanternMould.h"
+#include "KoopYardMould.h"
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -237,10 +238,10 @@ bool BakeEaves(const FString& Source,const FKoopGiwa& Clay,const FJsonObject& Va
     return SaveGenerated(Plan);
 }
 
-// The original glow mesh is baked separately. An incomplete paper bake
-// must never cost a visitor the original lanterns, labels or stonework.
-UStaticMesh* BakePaperShape(const FString& Name,UMaterialInterface* Material,const KoopPaper::Pattern& Form,
-                            const KoopPaper::Layout* Wish=nullptr)
+// The original mesh is baked separately. Save the optional variant
+// only once the editor has accepted all three authored sizes.
+template<class BuildSize>
+UStaticMesh* BakeYardShape(const FString& Name,UMaterialInterface* Material,BuildSize AddSize)
 {
     const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
@@ -248,17 +249,73 @@ UStaticMesh* BakePaperShape(const FString& Name,UMaterialInterface* Material,con
     auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public | RF_Standalone);
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
     Mesh->bAutoComputeLODScreenSize=false;
-    constexpr float Sizes[]={1.f,.098f,.022f};
-    for (int32 I=0;I<3;++I)
-    {
-        const auto Level=Wish ? KoopPaper::Wish(*Wish,I) : KoopPaper::Mould(Form,I);
-        if (!AddLevel(Mesh,Level,I,false,true,Sizes[I])) return nullptr;
-    }
+    for (int32 I=0;I<3;++I) if (!AddSize(Mesh,I)) return nullptr;
     TArray<FText> Errors;
     Mesh->Build(true,&Errors);
     FAssetCompilingManager::Get().FinishAllCompilation();
     for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
     return Mesh->GetRenderData() && Mesh->GetNumLODs()>=3 && SaveGenerated(Mesh) ? Mesh : nullptr;
+}
+
+UStaticMesh* BakePaperShape(const FString& Name,UMaterialInterface* Material,const KoopPaper::Pattern& Form,
+                            const KoopPaper::Layout* Wish=nullptr)
+{
+    return BakeYardShape(Name,Material,[&](UStaticMesh* Mesh,int32 I)
+    {
+        constexpr float Sizes[]={1.f,.098f,.022f};
+        const auto Level=Wish ? KoopPaper::Wish(*Wish,I) : KoopPaper::Mould(Form,I);
+        return AddLevel(Mesh,Level,I,false,true,Sizes[I]);
+    });
+}
+
+// Reuse one material for all three moving slots. Only replace the
+// original sheet when its sampled texel still means pure vertex colour.
+bool BakeTurning(const FString& Directory,const TSharedPtr<FJsonObject>& Part,TMap<FString,bool>& Corners)
+{
+    const int32 Kind=KoopSurfaces::TurningKind(*Part);
+    if (!Kind) return true;
+    const FString Original=Part->GetStringField(TEXT("name"));
+    const FString Name=Original+KoopSurfaces::MeshRevision(*Part,FString())+KoopSurfaces::TurningSuffix();
+    if (FPackageName::DoesPackageExist(ContentRoot+Name)) return true;
+    FString Mask;
+    if (!Part->TryGetStringField(TEXT("alpha"),Mask) || Mask!=TEXT("Mask400000") ||
+        !Part->GetBoolField(TEXT("twoSided")) || Part->GetBoolField(TEXT("recalcNormals"))) return false;
+    TArray<uint8> Bytes;
+    KoopGeometry::View Reader;
+    KoopTurning::Plan Fit;
+    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),Original+TEXT(".kwm"))) ||
+        !Reader.Open(Bytes.GetData(),Bytes.Num()) || !Fit.Read(Reader,Kind)) return false;
+    const auto Maps=Part->GetObjectField(TEXT("maps"));
+    if (!Maps.IsValid() || Maps->Values.Num()!=2) return false;
+    for (const auto& Pair:Maps->Values)
+    {
+        const bool bGlow=Pair.Key==TEXT("glow");
+        if (!bGlow && Pair.Key!=TEXT("albedo")) return false;
+        const auto Map=Pair.Value->AsObject();
+        FString Key;
+        if (!Map.IsValid() || Map->GetIntegerField(TEXT("uv"))!=0 ||
+            !Map->TryGetStringField(TEXT("name"),Key) || !Key.StartsWith(TEXT("T_1_")) ||
+            !IsDigest(Key.Mid(4),24)) return false;
+        const FString Cell=Pair.Key+Key;
+        if (!Corners.Contains(Cell))
+        {
+            TArray<uint8> Data;
+            KoopTexture::View Sheet;
+            Corners.Add(Cell,FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
+                        Sheet.Open(Data.GetData(),Data.Num()) && KoopTurning::Neutral(Sheet,bGlow));
+        }
+        if (!Corners.FindChecked(Cell)) return false;
+    }
+    auto Recipe=MakeShared<FJsonObject>();
+    Recipe->SetStringField(TEXT("material"),TEXT("turning"));
+    Recipe->SetBoolField(TEXT("twoSided"),true);
+    auto* Material=BakeMaterial(Directory,Recipe,KoopSurfaces::Suffix());
+    if (!Material) return false;
+    return BakeYardShape(Name,Material,[&](UStaticMesh* Mesh,int32 I)
+    {
+        if (I==2) return AddLevel(Mesh,Reader,I,false,false,.025f);
+        return AddLevel(Mesh,KoopTurning::Mould(Fit,I),I,false,true,I==0 ? 1.f : .135f);
+    })!=nullptr;
 }
 
 bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
@@ -566,6 +623,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         }
     }
     int32 Count = 0;
+    TMap<FString,bool> NeutralCorners;
     for (const auto& Group : World->GetArrayField(TEXT("groups")))
         for (const auto& Variant : Group->AsObject()->GetArrayField(TEXT("variants")))
             for (const auto& Part : Variant->AsObject()->GetArrayField(TEXT("parts")))
@@ -579,6 +637,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakePaper(Source,Part->AsObject()))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the original paper lanterns on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakeTurning(Source,Part->AsObject(),NeutralCorners))
+                    UE_LOG(LogTemp,Warning,TEXT("Keeping the original moving part %s"),*Part->AsObject()->GetStringField(TEXT("name")));
                 ++Count;
             }
     FAssetCompilingManager::Get().FinishAllCompilation();

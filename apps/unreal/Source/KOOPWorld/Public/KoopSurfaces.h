@@ -128,8 +128,25 @@ inline FString PaperSuffix()
     return FString::Printf(TEXT("_P%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
 }
 
-FString PartPackage(const FJsonObject& Part,bool bPaper=false);
+inline int32 TurningKind(const FJsonObject& Part)
+{
+    const int32 Slot=YardSlot(Part);
+    FString Node;
+    if (!Slot || !Part.HasField(TEXT("lampRamp")) || !Part.HasField(TEXT("maps")) ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Node)) return 0;
+    if (Slot==1 && Node==TEXT("yard-bell-log")) return 1;
+    if (Slot==2 && Node==TEXT("yard-bell-ladle")) return 2;
+    return Slot==4 && Node==TEXT("yard-bell-chime") ? 4 : 0;
+}
+
+inline FString TurningSuffix()
+{
+    constexpr uint64 Stamp=KOOP_TURNING_KEY;
+    return FString::Printf(TEXT("_T%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+}
+
+FString PartPackage(const FJsonObject& Part,bool bFitted=false);
 bool AllowYardFinish(bool bCinematic);
-UStaticMesh* LoadPart(const FJsonObject& Part,bool bPaper=false);
+UStaticMesh* LoadPart(const FJsonObject& Part,bool bFitted=false);
 bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

@@ -1,4 +1,5 @@
 #include "../Source/KOOPWorldEditor/KoopLanternMould.h"
+#include "../Source/KOOPWorldEditor/KoopYardMould.h"
 #include "../Source/KOOPWorld/Public/KoopCanopy.h"
 #include <cassert>
 #include <fstream>
@@ -112,8 +113,79 @@ static void Canopy(const Layout& Pattern)
     std::cout<<"Canopy "<<Cells.size()<<" zones, "<<Peak<<" simultaneous, "<<Checks<<" positions\n";
 }
 
+static void Implements()
+{
+    IndexType NearFaces=0,MidFaces=0,FarFaces=0;
+    for (int Slot:{1,2,4})
+    {
+        const auto Bytes=Read(Slot==1 ? "yard-bell-log.kwm" : Slot==2 ? "yard-bell-ladle.kwm" : "yard-bell-chime.kwm");
+        View V;
+        KoopTurning::Plan P;
+        assert(V.Open(Bytes.data(),Bytes.size()));
+        for (int Other:{0,1,2,3,4,5,6}) if (Other!=Slot) assert(!P.Read(V,Other));
+        assert(P.Read(V,Slot) && P.Slot==Slot);
+        const auto Close=KoopTurning::Mould(P,0),Middle=KoopTurning::Mould(P,1);
+        assert(Close.Indices>Middle.Indices && Middle.Indices>V.Indices);
+        NearFaces+=Close.Indices/3;
+        MidFaces+=Middle.Indices/3;
+        FarFaces+=V.Indices/3;
+        // Check the six extremes, in cm, without recentering the asset.
+        // In particular the two anchors and the wind plate must still fit.
+        for (const auto* Size:{&Close,&Middle})
+        {
+            Faces(*Size);
+            int Finishes=0;
+            for (const auto& Pos:Size->Points)
+            {
+                assert(std::isfinite(Pos.UV[0]) && std::isfinite(Pos.UV[1]));
+                assert(Pos.Tags[0]>=0.f && Pos.Tags[0]<.4f && Pos.Tags[1]>=1.f && Pos.Tags[1]<=6.f);
+                Finishes|=1<<int(Pos.Tags[1]);
+                for (float C:Pos.Colour) assert(C>=0.f && C<=1.f);
+            }
+            assert(Finishes==(Slot==1 ? 30 : Slot==2 ? 38 : 112));
+            for (int D=0;D<3;++D) for (float Sign:{-1.f,1.f})
+            {
+                float A=-500.f,B=A;
+                for (IndexType J=0;J<V.Vertices;++J) A=std::max(A,V.At(J).P[D]*Sign);
+                for (const auto& Pos:Size->Points) B=std::max(B,Pos.P[D]*Sign);
+                assert(std::abs(A-B)<.25f);
+            }
+        }
+        // A fresh UV, a shifted rim, a moved cap or a different index
+        // order invalidates just this mould. Keep the original in full.
+        for (auto Index:{6u,14u*8u,14u*(Slot==1 ? 20u : 36u)+2u,14u*V.Vertices})
+        {
+            auto Broken=Bytes;
+            if (Index==14*V.Vertices) Broken[16+Index*4]^=1;
+            else
+            {
+                float X;
+                std::memcpy(&X,&Broken[16+Index*4],4);
+                X+=.75f;
+                std::memcpy(&Broken[16+Index*4],&X,4);
+            }
+            View Bad;
+            assert(Bad.Open(Broken.data(),Broken.size()) && !P.Read(Bad,Slot));
+        }
+    }
+    assert(NearFaces<=40000 && MidFaces<=3200 && FarFaces==198);
+    KoopTexture::View Paint;
+    std::uint8_t Cells[16]={0,1,2,3,4,5,6,7,255,255,255,255,12,13,14,15};
+    Paint.Width=Paint.Height=2;
+    Paint.Pixels=Cells;
+    assert(!KoopTurning::Neutral(Paint,false));
+    Paint.WrapS=Paint.WrapT=1;
+    assert(KoopTurning::Neutral(Paint,false) && !KoopTurning::Neutral(Paint,true));
+    Cells[8]=Cells[9]=Cells[10]=0;
+    assert(!KoopTurning::Neutral(Paint,false) && KoopTurning::Neutral(Paint,true));
+    Cells[11]=0;
+    assert(!KoopTurning::Neutral(Paint,true));
+    std::cout<<"Temple implements "<<NearFaces<<" / "<<MidFaces<<" / "<<FarFaces<<" triangles\n";
+}
+
 int main()
 {
+    Implements();
     View V;
     Layout L;
     const auto Glow=Read("place-bongeunsa-yard-glow.kwm");
