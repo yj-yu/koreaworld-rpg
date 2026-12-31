@@ -189,13 +189,28 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     e.version = m.instanceMatrix.version; e.tint = m.instanceColor?.version; e.count = m.count;
     return !!few;
   }
-  // Upload only the lines of the table that hold these instances, unless that is most of it.
+  // Keep one span per touched row until the GPU consumes it, even if
+  // a shadow pass or another source writes to that row before the draw.
   function send(table, per, from, count) {
     const w = table.image.width, y0 = Math.floor(from * per / w), y1 = Math.ceil((from + count) * per / w);
     if (!count) return;
     table.needsUpdate = true;
     if (table.whole || (y1 - y0) * 3 > table.image.height * 2) { table.whole = true; table.clearUpdateRanges?.(); return; }
-    for (let y = y0; y < y1; y++) table.addUpdateRange(y * w * 4, w * 4);
+    const rows = table.pendingRows ||= [];
+    if (!table.updateRanges.length) rows.length = 0;
+    for (let y = y0; y < y1; y++) {
+      const start = Math.max(from * per, y * w) * 4;
+      const end = Math.min((from + count) * per, (y + 1) * w) * 4;
+      const span = rows[y];
+      if (span) {
+        const stop = Math.max(end, span.start + span.count);
+        span.start = Math.min(start, span.start);
+        span.count = stop - span.start;
+      } else {
+        table.addUpdateRange(start, end - start);
+        rows[y] = table.updateRanges[table.updateRanges.length - 1];
+      }
+    }
   }
   // The box of instance i into askBox. b: middle and half size of the box of its model. Asked a thousand times a frame while walking.
   function boxOf(i, b, M) {

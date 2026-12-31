@@ -172,7 +172,7 @@ assert(east.triangles < 175000);
 // Measure the completed models above their plinths, after all local transforms.
 const vertices = east.root.getObjectByName('museum-halls').geometry.attributes.position;
 for (const [i, show] of east.plan.shows.entries()) {
-  const [x, z, radius, base] = i ? [show.front[0], -84.5, .6, 6.46] : [0, -103, 3, .29];
+  const [x, z, radius, base] = i ? [show.front[0], -38, .6, 6.46] : [0, -103, 3, .29];
   let top = base;
   for (let j = 0; j < vertices.count; j++) {
     if (abs(vertices.getX(j) - x) > radius || abs(vertices.getZ(j) - z) > radius) continue;
@@ -181,6 +181,32 @@ for (const [i, show] of east.plan.shows.entries()) {
   }
   assert(abs((top - base) * 100 - show.q.dims[0][1]) < .1, show.q.ko);
 }
+const { rooms, cases, floors } = east.plan;
+assert.equal(new Set(rooms.map(r => r.code)).size, 34);
+assert.equal(new Set(cases.map(item => item.model)).size, cases.length);
+assert.equal(cases.length, 43);
+for (const [model, side, level] of [['axe', 1, 0], ['crown', 1, 0], ['tile', -1, 0], ['fish', -1, 0], ['royal', -1, 0],
+  ['book', -1, 1], ['helmet', 1, 1], ['moon', -1, 2], ['amphora', 1, 2]]) {
+  const item = cases.find(c => c.model === model);
+  assert.equal(item.side, side, model);
+  assert.equal(item.level, level, model);
+}
+for (const room of rooms) assert(cases.some(item => item.room === room.room));
+for (const [i, f] of floors.entries()) {
+  const floor = { ext: east.plan.ext, solids: f.solids, walls: [...f.walls, ...f.rails] };
+  for (const item of cases.filter(item => item.level === i)) {
+    const { front, x, z, side, ko, y } = item;
+    assert(free(floor, ...front, .34), ko);
+    assert(route(floor, [15 * side, -27], front)?.length, ko);
+    assert(east.plan.examining({ x: front[0], z, y }, -side * PI / 2), ko);
+    assert(!east.plan.visible(x, y + .5, z), ko);
+    east.walker.y = y;
+    east.to(...front);
+    assert(actions().some(o => o.label.includes(ko)), ko);
+  }
+}
+east.walker.y = 0;
+east.to(0, -4);
 function go(x, z, height) {
   g.keys.add('KeyW'); g.keys.add('ShiftLeft');
   for (let j = 0; j < 500; j++) {
@@ -204,13 +230,13 @@ for (let j = 0; j < 60; j++) east.plan.move(c, c.x + .1, c.z);
 assert(c.x < -8, 'upper gallery guard');
 go(-12, -44, 12); go(-12, -63, 12); go(12, -63, 12);
 go(12, -20, 6); go(12, -63, 12); go(-12, -63, 12);
-go(-12, -20, 6); go(-9, -20, 6); go(-9, -85, 6);
-go(-19, -85, 6); go(-19, -77, 6); go(-25.8, -77, 6); go(-25.8, -82.4, 6);
+go(12, -63, 12); go(12, -20, 6);
+go(12, -27, 6); go(19, -27, 6); go(19, -33.5, 6); go(22.8, -33.5, 6); go(22.8, -35.9, 6);
 assert.match(actions()[0].label, /금동반가사유상/);
 assert(east.plan.examining(c, 0));
-go(-22.8, -82.4, 6); assert.match(actions()[0].label, /7세기/);
-go(-22.8, -77, 6); go(-19, -77, 6); go(-19, -85, 6); go(-9, -85, 6);
-go(-9, -20, 6); go(-12, -20, 6); go(-12, -4, 0);
+go(25.8, -35.9, 6); assert.match(actions()[0].label, /7세기/);
+go(25.8, -33.5, 6); go(19, -33.5, 6); go(19, -27, 6); go(12, -27, 6);
+go(12, -20, 6); go(12, -4, 0);
 go(0, -4, 0); go(0, -98.4, 0);
 assert.match(actions()[0].label, /경천사 십층석탑/);
 go(0, -1.5, 0); assert.match(actions()[0].label, /밖으로/);

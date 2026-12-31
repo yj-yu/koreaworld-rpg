@@ -1,32 +1,15 @@
 import { stairs, rise } from './plan.js';
 import { atlas } from '../labels.js';
-import { dice } from '../forms.js';
+import { artworks } from './paintings.js';
 
 const names = ['Path to History', 'Prehistory and Ancient History', 'Medieval and Early Modern History',
   'Calligraphy and Painting', 'Donated Works', 'Room of Quiet Contemplation', 'Sculpture and Crafts', 'World Art'];
 const floor = [1, 1, 1, 2, 2, 2, 3, 3];
 const font = 'Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 
-// Original ink studies for the display of scrolls. Not scans of the collection.
-function landscape(g, seed) {
-  g.fillStyle = '#e4d9b8';
-  g.fillRect(0, 0, 240, 336);
-  for (let row = 0; row < 4; row++) {
-    const y = 145 + row * 42;
-    for (let i = 0; i < 240; i++) {
-      const z = y - 86 * Math.pow((1 + Math.sin(i * .037 + seed + row)) * .5, 2) - 27 * Math.sin(i * .13 + row) - dice(i, row) * 14;
-      g.fillStyle = 'rgba(28,40,39,' + (.12 + row * .07) + ')';
-      g.fillRect(i, z, 1, (y - z + 24) * .91);
-      if (i % 17 === 1) g.fillRect(i, z - 6, 3, 15);
-    }
-  }
-  g.fillStyle = '#a64228';
-  g.fillRect(21, 292, 13, 13);
-}
-
 export function labels(T, m, P) {
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d'), cell = [];
-  const w = canvas.width = 1536, h = canvas.height = 1024;
+  const w = canvas.width = 2048, h = canvas.height = 2048;
   const paint = (x, y, dx, dy, fn) => {
     g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, dx, dy); g.clip();
     g.fillStyle = '#232528'; g.fillRect(0, 0, dx, dy);
@@ -59,7 +42,29 @@ export function labels(T, m, P) {
     }
   });
   const info = paint(768, 384, 512, 128, () => line('안내   Information', 39, 80, 43, cream, 435));
-  const art = [0, 1, 2].map(i => paint(768 + 256 * i, 534, 240, 336, () => landscape(g, i + 1)));
+  // Two crops of each atlas entry: bilingual plinth caption and an
+  // extended reading panel with a short observation on the object.
+  const captions = P.cases.map((c, i) => {
+    const x = i % 9 * 227, y = 1024 + Math.floor(i / 9) * 204;
+    const guide = paint(x, y, 227, 204, () => {
+      line(c.room, 10, 19, 14, brass, 207);
+      line(c.ko, 10, 44, 18, cream, 207, 600);
+      line(c.en, 10, 64, 12, cream, 207);
+      g.fillStyle = '#997b54'; g.fillRect(10, 81, 207, 1);
+      let row = '', top = 108;
+      for (const word of c.note.split(' ')) {
+        if ((row + word).length > 16) {
+          line(row, 10, top, 14, cream, 207);
+          row = ''; top += 20;
+        }
+        row += word + ' ';
+      }
+      line(row, 10, top, 14, cream, 207);
+    });
+    const caption = cell.push([(x+1)/w,1-(y+74)/h,(x+226)/w,1-(y+1)/h])-1;
+    return { caption, guide };
+  });
+  const art = artworks(g, paint);
   const pagoda = paint(0, 896, 512, 128, () => {
     line('경천사 십층석탑', 25, 59, 37, cream, 450);
     line('Gyeongcheonsa Pagoda     1348', 26, 102, 23, brass, 457);
@@ -77,8 +82,18 @@ export function labels(T, m, P) {
     for (const side of [-1, 1]) {
       for (const s of stairs) sign(s.level ? up3 : up, 12 * side, s.level * rise + 3.84, -s.start + .61, 2.6);
     }
-    for (const c of P.cases) if (c.level === 1 && c.side < 0) {
-      for (let i = 0; i < 2; i++) put(art[(c.k + i) % 3], c.x - .33, c.y + .95, c.z + .73 - i * 1.46, .94, 1.316, Math.PI/2, 0, .77);
-    }
+    P.cases.forEach((c, i) => {
+      const { side, x, y, z, d, base, model } = c;
+      const place = (id, u, bottom, v, w, h, brightness = .86) => {
+        put(id, x - side * v, y + bottom, z + side * u, w, h, -side * Math.PI / 2, 0, brightness);
+      };
+      const w = base > .34 ? .98 : .697;
+      place(captions[i].caption, 0, Math.max(.021, base - w / 3 - .062), d / 2 + .006, w, w / 3);
+      const u = Math.min(c.span / 2 - .92, c.w / 2 + 1.21);
+      if (u > c.w / 2 + .71 || Math.abs(x) < 26) {
+        place(captions[i].guide, u, 1.02, Math.abs(x) - 28.626, 1.34, 1.21, .76);
+      }
+      for (const img of art[model] || []) place(...img);
+    });
   });
 }

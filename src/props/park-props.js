@@ -199,7 +199,6 @@ export function createParkProps({ scene, manifest, heightAt, coverAt, streamer, 
     pavilions.count = placed.pavilions.length;
     lamps.count = placed.lamps.length;
     furniture.count = n;
-    typeAttr.needsUpdate = true;
     commit([pavilions, lamps, furniture]);
   }
 

@@ -30499,28 +30499,28 @@
     {
       "path": "models/heroes/gocheok-dome.glb",
       "watermarkId": "models/heroes/gocheok-dome.glb",
-      "sha256": "c42cd025f77e46f927930cfece7db64139ecbf81b30a03698029b72710089918",
-      "bytes": 616536,
+      "sha256": "aba9612cb38bdd3fd8bba4c67a07ec0ebae2678127d950c12b3c3332323dee6a",
+      "bytes": 911552,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 940,
-      "matchedBits": 905,
-      "matchRate": 0.962766,
-      "zScore": 28.3763,
-      "tris": 9934,
+      "geomBits": 1408,
+      "matchedBits": 1363,
+      "matchRate": 0.96804,
+      "zScore": 35.1248,
+      "tris": 14636,
       "quantTransforms": [
         {
           "s": [
-            0.00334853283,
-            0.00334853283,
-            0.00334853283
+            0.00338118616,
+            0.00338118616,
+            0.00338118616
           ],
           "t": [
-            -72.9098663,
+            -73.7744446,
             -9,
-            -109.154434
+            -109.357727
           ]
         }
       ]

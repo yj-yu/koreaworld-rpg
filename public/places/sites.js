@@ -1,6 +1,7 @@
 // Places worth a visit in Hongdae, Yeonnam, Seongsu, Itaewon, Haebangchon and Gangnam, and the station of Yeongju. Each has a module of its own in this folder,
 //   fetched when the player comes within `r` metres and dropped again at r + 80. Positions: OpenStreetMap, WGS84.
 export const SITES = [
+  { id: 'gocheok', lat: 37.498196, lon: 126.867048, r: 165 },
   { id: 'starfield-library', lat: 37.51020, lon: 127.06018, r: 330 },
   { id: 'coex-hall', lat: 37.51140, lon: 127.05965, r: 260 },
   { id: 'coex-plaza', lat: 37.50966, lon: 127.06193, r: 620 },

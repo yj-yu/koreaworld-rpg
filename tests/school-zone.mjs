@@ -5,7 +5,7 @@
 //  3. entries: one inbound point where a street crosses the zone edge, pointing into the zone
 // Run: node tests/school-zone.mjs
 import assert from 'node:assert/strict';
-import { inZone, samples, fenceRuns, entries, ahead, layMark, MARK } from '../public/props-ext/school-zone.js';
+import { inZone, samples, fenceRuns, entries, ahead, layMark, MARK, placeZoneMesh } from '../public/props-ext/school-zone.js';
 
 const Z = [0, 0, 1, 0, 50, 30];
 assert.ok(inZone(Z, 49, 29) && !inZone(Z, 51, 0) && !inZone(Z, 0, 31) && !inZone(Z, 40, 0, 18));
@@ -49,4 +49,21 @@ for (const lv of [0, 1, 2]) {
   for (let i = 0; i < P.count; i++) if (U.getX(i) > -.5) side[Math.sign(N.getZ(i))].push([P.getX(i), U.getX(i), U.getY(i)]);
   for (const s of [1, -1]) { const a = side[s].sort((p, q) => s * (p[0] - q[0])); assert.ok(a.length >= 4 && a[0][1] < a.at(-1)[1], 'reads left to right'); assert.ok(a.every(v => v[1] >= PLATE_UV[0] - 1e-6 && v[1] <= PLATE_UV[2] + 1e-6 && v[2] >= PLATE_UV[1] - 1e-6 && v[2] <= PLATE_UV[3] + 1e-6)); }
 }
+// A full buffer, a smaller replacement before rendering, removal and return.
+const scene = new THREE.Scene();
+const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 60);
+placeZoneMesh(scene, marks, 60);
+assert.deepEqual(marks.instanceMatrix.updateRanges, []);
+placeZoneMesh(scene, marks, 5);
+placeZoneMesh(scene, marks, 2);
+assert.deepEqual(marks.instanceMatrix.updateRanges, [{ start: 0, count: 32 }]);
+const version = marks.instanceMatrix.version;
+placeZoneMesh(scene, marks, 0);
+assert.equal(marks.parent, null);
+assert.equal(marks.instanceMatrix.version, version);
+marks.setMatrixAt(0, new THREE.Matrix4().makeTranslation(120, 0, 0));
+placeZoneMesh(scene, marks, 1);
+assert.equal(marks.parent, scene);
+assert.equal(marks.boundingSphere.center.x, 120);
+assert.deepEqual(marks.instanceMatrix.updateRanges, [{ start: 0, count: 16 }]);
 console.log('PASS school-zone');

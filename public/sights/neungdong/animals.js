@@ -87,7 +87,8 @@ function actor(pen, index, joints) {
   };
 }
 
-export function animals(T, pens, buffer) {
+export function animals(T, pens, buffer, pose = actor) {
+  const indoor = pose !== actor;
   const { data, models } = decode(buffer);
   let n = 0,
     count = 0;
@@ -163,7 +164,7 @@ export function animals(T, pens, buffer) {
           weights[vertex * 4] = 255;
         }
       }
-      herd.push(actor(pen, index, joints));
+      herd.push(pose(pen, index, joints));
     }
   if (nodes.length > 256 || vertex > 65535) throw Error('Zoo buffer overflow');
   const g = new T.BufferGeometry();
@@ -180,7 +181,9 @@ export function animals(T, pens, buffer) {
   mesh.name = 'sight-neungdong-animals';
   mesh.bindMode = 'detached';
   mesh.bind(new T.Skeleton(nodes, inverse), new T.Matrix4());
-  mesh.boundingSphere = g.boundingSphere = new T.Sphere(new T.Vector3(9200, 32, 2020), 165);
+  mesh.boundingSphere = g.boundingSphere = indoor
+    ? new T.Sphere(new T.Vector3(0, 3, -8), 32)
+    : new T.Sphere(new T.Vector3(9200, 32, 2020), 165);
   mesh.receiveShadow = true;
   return {
     mesh,
@@ -188,7 +191,7 @@ export function animals(T, pens, buffer) {
     update(t, hour, temp) {
       mesh.visible = false;
       for (const a of herd) {
-        if (outside(a.pen, hour, temp)) {
+        if (indoor || outside(a.pen, hour, temp)) {
           a.pose(t);
           mesh.visible = true;
         } else a.root.scale.setScalar(0);

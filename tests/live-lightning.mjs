@@ -26,11 +26,17 @@ run(1); assert.equal(run(60).on, 0, 'reduced motion');
 delete globalThis.matchMedia;
 // 4. main.js: 환경이 정한 세기에 곱하고 되돌림
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-assert.match(main, /const f = weather\.flash \|\| 0; if \(hemi\.intensity !== flashI\) flashB = hemi\.intensity; flashI = hemi\.intensity = flashB \* \(1 \+ 3 \* f\);/);
+assert.match(main, /const f = weather\.flash \|\| 0; if \(hemi\.intensity !== flashI\) flashB = hemi\.intensity;/);
+assert.match(main, /const snowBounce = Math\.min\(1,weather\.snowCover \|\| 0\)\*nightUniform\.value;\s*flashI = hemi\.intensity = flashB \* \(1 \+ 3 \* f \+ \.135 \* snowBounce\);/);
 const hemi = { intensity: 1.3 }; let flashB = 0, flashI = -1;
-const step = f => { if (hemi.intensity !== flashI) flashB = hemi.intensity; flashI = hemi.intensity = flashB * (1 + 3 * f); };
+const step = (f, snowBounce = 0) => {
+  if (hemi.intensity !== flashI) flashB = hemi.intensity;
+  flashI = hemi.intensity = flashB * (1 + 3 * f + .135 * snowBounce);
+};
 step(0); step(1); assert.equal(hemi.intensity, 5.2); step(0); assert.equal(hemi.intensity, 1.3);
 step(1); hemi.intensity = .4; step(0); assert.equal(hemi.intensity, .4, 'environment change during a flash wins');
+step(1, .5); step(0, .5);
+assert.equal(hemi.intensity, .4 * (1 + .135 * .5), 'reflected light from snow remains after the flash');
 console.log('live-lightning OK');
 // 5. 평년 날씨(climOn) 여름 큰비(6 mm/h 이상)도 번개, 겨울이나 약한 비는 없음
 { const { climThunder, THUNDER_MM } = await import('../public/app-ext/weather.js'); const jul = Date.UTC(2027, 6, 10, 3), jan = Date.UTC(2027, 0, 10, 3);

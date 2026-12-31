@@ -65,13 +65,27 @@ for (const [side, rows] of line) if (rows.length === 2) {
 assert.ok(shared > 400);
 
 // Loaded tiles: the ground of ours goes down below them, but not at the edge of the loaded area, and comes back.
+const uploaded = pos.slice();
 const T = TERRAIN_TILE_SIZE, load = (tx, tz, on) => {
   const q = Math.floor((tz * T - z0) / Q) * qW + Math.floor((tx * T - x0) / Q);
   on ? horizon.mT.add(tx * 65536 + tz) : horizon.mT.delete(tx * 65536 + tz);
+  const version = a.position.version;
   assert.equal(hills.mask(tx, tz, q), true);
+  const ranges = a.position.updateRanges;
+  assert.equal(a.position.version !== version, ranges.length > 0);
+  for (const { start, count } of ranges) {
+    assert.equal(start % 3, 0);
+    assert.equal(count % 3, 0);
+    uploaded.set(pos.subarray(start, start + count), start);
+  }
+  a.position.clearUpdateRanges();
+  assert.deepEqual(uploaded, pos, 'changed heights reach the GPU');
 };
 const before = pos.slice(), at = (x, z) => { let y = Infinity; for (let m = 0; m < pos.length; m += 3) if (pos[m] === x && pos[m + 2] === z) y = Math.min(y, pos[m + 1]); return y; };
 for (let i = 58; i < 65; i++) for (let j = 258; j < 265; j++) load(i, j, true);
+const coveredVersion = a.position.version;
+load(61, 261, true);
+assert.equal(a.position.version, coveredVersion, 'unchanged coverage needs no upload');
 assert.ok(at(61000, 261000) < -100);
 assert.ok(at(58000, 261000) > 0, 'the edge stays up');
 

@@ -6,6 +6,7 @@
 //   Where: on the streetlight posts the game places (__game.streetlights.lamps), on the shaft of the lamp model (app-ext/road-models.js
 //   lampRadius), and not over its service hatch, which stands out from the shaft on the pavement side. Drawing: one instanced curved strip with a small canvas atlas (+1 draw call within R m).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { lampRadius } from '../app-ext/road-models.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 const R = 160, MAX = 900, CELLS = 8, P_POLE = .45;
@@ -91,7 +92,8 @@ export function createPoleStickers({ THREE }, scene) {
         mesh.setMatrixAt(n, o3.matrix); mesh.setColorAt(n++, col.setRGB(cell / CELLS, 0, 0));
       }
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.count = n;
+    if (n) uploadTransforms(mesh, n);
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     return true;
   }

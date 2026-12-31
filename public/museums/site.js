@@ -50,6 +50,12 @@ export function createSite({ THREE, scene }, museum) {
     const { x, z } = r.walker, P = r.plan, add = (px, pz, far, icon, label, run, slots) => { const d = hypot(px - x, pz - z); if (d < far) out.push({ kind: 'visit', d, r: far, icon, label: K.L(label, slots), run }); };
     if (!r.walker.y) add(0, 0, 2.6, '🚪', '밖으로 나가기', () => r.leave());
     for (const s of P.shows) if (Math.abs((s.y || 0) - (r.walker.y || 0)) < 1) add(...s.front, 1.7, '🔍', '{name} 살펴보기', () => study(s.q), { name: K.L(s.q.ko) });
+    for (const c of P.cases || []) if (c.y === (r.walker.y || 0) && c.front) {
+      add(...c.front, 1.46, '🔍', '{name} 살펴보기', () => read([
+        ['{room} / {name}', { room: K.L(c.room), name: K.L(c.ko) }],
+        [c.note],
+      ]), { name: K.L(c.ko) });
+    }
     P.panels.forEach((p, i) => Math.abs((p.y || 0) - (r.walker.y || 0)) < 1 && add(p.x, p.z, 1.9, '📖', '{name} 안내판 읽기', () => read(hallLines(museum.halls[i])), { name: K.L(museum.halls[i].ko) }));
     if (r.walker.y) return;
     add(P.board.x, P.board.z, 2.4, '🗺️', '전시실 배치도 보기', () => read(deskLines(museum, K.L)));

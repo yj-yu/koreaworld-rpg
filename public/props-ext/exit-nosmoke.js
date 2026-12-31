@@ -6,6 +6,7 @@
 //   Where: in front of the street canopies the subway system draws (its glass mesh: instance matrices, mouth toward model -z), only on
 //   pavement (collider sidewalk). Drawing: one instanced plane with a canvas texture (+1 draw call within R m), slightly worn.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { uploadTransforms } from '../npc/instance-uploads.js';
 const R = 100, MAX = 160, AHEAD = 4.7, SIZE = 1.05, SHARE = .85;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // mark spot in front of a canopy at (x, z) whose model -z (the stair mouth) points along (-sin yaw, -cos yaw): [x, z]
@@ -73,7 +74,9 @@ export function createExitNoSmoke({ THREE }, scene) {
       o3.position.set(x, y + .015, z); o3.rotation.set(0, yaw + Math.PI + (hash(i, 7) - .5) * .12, 0); o3.updateMatrix();
       mesh.setMatrixAt(n++, o3.matrix);
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
+    mesh.count = n;
+    if (n) uploadTransforms(mesh, n);
+    mesh.computeBoundingSphere();
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     return true;
   }

@@ -34,6 +34,7 @@ export async function snowWorker(id, stillNeeded) {
   const grip = { y: 1, z: .4, turn: 0 };
   actor.acts.start('push_snow', { arg: grip });
   actor.obj.name = 'Snow worker';
+  actor.body.handTool = true;
   return {
     obj: actor.obj,
     push(dt, y, z, turn) {

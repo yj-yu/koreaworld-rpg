@@ -153,6 +153,13 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   assert.equal(props.fences.count, pl.fences.length);
   assert.equal(props.fixtures.count, pl.hydrants.length + pl.trees.length);
   assert.ok(props.bollards.count > 0 && props.fences.count > 0 && props.fixtures.count > 0);
+  function checkUploads() {
+    for (const mesh of [props.bollards, props.fences, props.fixtures]) {
+      assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: mesh.count * 16 }]);
+    }
+    assert.deepEqual(props.fixtures.geometry.attributes.aType.updateRanges, [{ start: 0, count: props.fixtures.count }]);
+  }
+  checkUploads();
   const type = props.fixtures.geometry.attributes.aType.array;
   for (let i = 0; i < props.fixtures.count; i++) assert.equal(type[i], i < pl.hydrants.length ? 0 : 1, 'fixture type split');
   // 지하철 출구 캐노피(반경 3.5m) 회피
@@ -168,6 +175,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   lowSpec = true;
   props.update(1, { x: 0, z: 0 }, 'night');
   assert.ok(props.bollards.count > 0);
+  checkUploads(); // The low setting replaces the previous unrendered batch.
   let released = 0;
   const seen = new Set();
   for (const mesh of [props.bollards, props.fences, props.fixtures]) for (const r of [mesh, mesh.geometry, mesh.material]) {

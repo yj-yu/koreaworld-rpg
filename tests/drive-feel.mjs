@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
 import { createDrive, tune, TUNE, DRY } from '../public/app-ext/fleet-drive.js';
-import { createTyreMarks, treadAt } from '../public/app-ext/tyre-marks.js';
+import { CAP, LIFE, createTyreMarks, treadAt } from '../public/app-ext/tyre-marks.js';
 import { createDriveView } from '../public/app-ext/drive-view.js';
 globalThis.document = { getElementById: () => null, createElement: () => ({ getContext: () => new Proxy({}, { get: (o, k) => o[k] || (() => {}) }) }) };
 globalThis.fetch = async url => new Response(fs.readFileSync('public/' + url.replace('fleet-core', 'fleet-pack')));
@@ -118,6 +118,33 @@ for (const [keys, W, some] of [[['KeyA', 'Space'], {}, true], [['KeyW'], {}, fal
   const uv = m.mesh.geometry.attributes.uv.array; let straight = 0, side = 0;
   for (let i = 0; i < m.alive; i++) { uv[i * 8] ? side++ : straight++; assert.ok(Math.abs(uv[i * 8 + 5] - uv[i * 8 + 1] - .25 / 1.6) < 1e-5, 'length of the pattern'); }
   assert.deepEqual([straight, side], [19, 19]); m.dispose(); assert.equal(scene.children.length, 0); }
+
+// A skid crossing the end of the ring stays in one draw. Once the tail
+// fades, the two fresh segments at the beginning are the only ones drawn.
+{
+  const marks = createTyreMarks(T, new T.Scene());
+  const drag = i => marks.drag(0, 0, 0, i * .25, 1);
+  for (let i = 0; i <= CAP - 1; i++) drag(i);
+  const g = marks.mesh.geometry, color = g.attributes.color;
+  assert.deepEqual(g.drawRange, { start: 0, count: (CAP - 1) * 6 });
+  color.clearUpdateRanges();
+  drag(CAP);
+  marks.update(LIFE - 1);
+  drag(CAP + 1); drag(CAP + 2);
+  marks.update(1);
+  assert.deepEqual(g.drawRange, { start: 0, count: CAP * 6 });
+  assert.ok(color.updateRanges.some(r => r.start === 0), 'unrendered new mark survives fading');
+  marks.update(20);
+  assert.deepEqual(g.drawRange, { start: 0, count: 12 });
+  marks.update(LIFE);
+  assert.equal(g.drawRange.count, 0);
+  drag(CAP + 3);
+  assert.deepEqual(g.drawRange, { start: 12, count: 6 });
+  color.clearUpdateRanges();
+  marks.update(LIFE - 1); marks.update(1);
+  assert.deepEqual(color.updateRanges, [{ start: 32, count: 16 }]);
+  marks.dispose();
+}
 
 // 8) 카메라: 밟으면 멀어지고 세우면 다가온다. 세워 두면 떨리지 않는다
 { const V = createDriveView(), S = { r: 0, ax: 0, ay: 0 }, c = { yaw: 0, speed: 10, drift: 0 }, cam = new T.PerspectiveCamera();

@@ -1,5 +1,6 @@
 // 보도,공원 소품 공용 키트, 배제 판정, InstancedMesh 생성/커밋/해제, TOD 글로, 리빌드 주기를 한 곳에 모아
 // 소품 모듈마다 반복되던 배관을 제거한다(지연 traffic 청크 gzip 절감, 동작은 각 모듈 기존 값 그대로).
+import { uploadPrefix } from '../instance-prefix.js';
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -48,7 +49,9 @@ export function typeAttribute(geo, cap) {
 
 export function commit(meshes) {
   for (const m of meshes) {
-    m.instanceMatrix.needsUpdate = true;
+    uploadPrefix(m.instanceMatrix, m.count);
+    const type = m.geometry.attributes.aType;
+    if (type) uploadPrefix(type, m.count);
     m.computeBoundingSphere();
     m.visible = m.count > 0;
   }

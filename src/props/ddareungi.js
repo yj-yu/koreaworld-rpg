@@ -128,7 +128,6 @@ export function createDdareungi({
       matrix.makeRotationY(p.yaw).multiply(tilt.makeRotationZ(p.pitch)).setPosition(p.x, p.y, p.z)));
     racks.count = n;
     bikes.count = placed.bikes.length;
-    typeAttr.needsUpdate = true;
     commit([racks, bikes]);
   }
 

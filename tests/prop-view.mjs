@@ -137,7 +137,7 @@ const view = cam => frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.proj
     look(range(-2, 2), 1.7, range(-60, 60), range(0, 6.283)); m.onBeforeRender(r, scene, camera); assert.equal(m._multiDrawCount, 80); view(camera);
     for (let i = 0; i < 80; i++) {
       total++; if (m._multiDrawCounts[i]) { shown++; assert.equal(m._multiDrawCounts[i], 36); continue; }
-      m4.fromArray(cars.page.data, i * 32);
+      cars.page.meshes[Math.floor(i / 40)].getMatrixAt(i % 40, m4);
       for (let c = 0; c < 8; c++) { v.set(c & 1 ? .9 : -.9, c & 2 ? 1.5 : 0, c & 4 ? 2.2 : -2.2).applyMatrix4(m4); if (!frustum.containsPoint(v)) continue; ray.origin.copy(camera.position); ray.direction.copy(v).sub(camera.position); const d = ray.direction.length(); ray.direction.normalize(); assert.ok(solid.some(h => ray.intersectBox(h, hit) && hit.distanceTo(ray.origin) < d), 'a car that shows is left out'); }
     }
   }

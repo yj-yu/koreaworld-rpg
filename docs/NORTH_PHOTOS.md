@@ -1705,6 +1705,10 @@ The [fishing village](https://www.flickr.com/photos/32681890%40N06/25771594780/)
 
 The [roadside wall and pollarded trees](https://www.flickr.com/photos/zaruka/9150560036/), [pickets and clothesline](https://www.flickr.com/photos/zaruka/9132462862/) and [fish drying beside clothes in the Rason photographs](https://www.qsl.net/ah6hy/rason.html) informed the yards. The walls and gates, tree count, shape and number of fish, bicycles and washing equipment are estimates. The game uses original geometry and procedural textures.
 
+[라선시 근처에서 오징어를 말리는 사진](https://www.rfa.org/korean/in-focus/2026/08/25/north-korea-people-calamari-price-surge/)(AP, 자유아시아방송 게재)에서 기와를 따라 오징어를 펼친 간격과 붉은 덮개를 살폈다. 2026년 보도에는 이런 광경이 드물어졌다고 나온다. 두 지붕에만 과거의 풍경을 담았다. [라진 근처 사진](https://www.flickr.com/photos/32681890%40N06/25771594780/)에서 지붕 위에 노란 줄이 보인다. 작물을 식별할 수 없어 [회령시 근교에서 강냉이를 말리는 2024년 10월 사진](https://www.asiapress.org/korean/2025/04/nk-economys/distribution/)을 참고해 가을 모습을 그렸다. 어느 집에서 무엇을 언제 말리는지는 추정이다.
+
+An [AP photograph near Rason, published by RFA](https://www.rfa.org/korean/in-focus/2026/08/25/north-korea-people-calamari-price-surge/), shows split squid in rows and a red cover. The 2026 report describes a scene that has become rare. The two summer roofs recall this practice. The [village photograph near Rajin](https://www.flickr.com/photos/32681890%40N06/25771594780/) shows yellow rows. The crop is hard to identify. The autumn colours and placement draw on [maize drying near Hoeryong in October 2024](https://www.asiapress.org/korean/2025/04/nk-economys/distribution/). The plots, crops and drying times are estimates. These images served as references only.
+
 해안선과 집들이 모인 구역은 아래 두 장면에서 확인했다. 10 m 해상도에서 개별 지붕이나 창의 모양은 구별할 수 없다.
 
 The two scenes place the cluster of houses relative to the shore. Individual roof shapes and windows are below the resolution of the imagery.

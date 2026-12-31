@@ -161,6 +161,11 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   for (let i = 0; i < 10; i++) stops.update(1, { x: 0, z: 0 }, 'night');
   assert.equal(stops.pools.visible, true);
   assert.ok(stops.glow > 0.99);
+  const shelter = stops.shelters.instanceMatrix, pool = stops.pools.instanceMatrix;
+  assert.deepEqual(shelter.updateRanges, [{ start: 0, count: 16 }]);
+  assert.deepEqual(pool.updateRanges, [{ start: 0, count: 16 }]);
+  const version = pool.version;
+  pool.clearUpdateRanges();
   let labels = 0;
   scene.userData.refreshBusLabels = () => labels++;
   lowSpec = true;
@@ -170,12 +175,16 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   assert.equal(labels, 1, 'low-spec updates labels on placement only');
   assert.equal(stops.shelters.count, 1);
   assert.equal(stops.pools.count, 0);
+  assert.equal(pool.version, version, 'no empty light upload on low');
+  assert.deepEqual(shelter.updateRanges, [{ start: 0, count: 16 }]);
   assert.equal(stops.pools.visible, false);
   const commits = [];
   scene.userData.refreshBusLabels = (x, z) => commits.push([x, z]);
   lowSpec = false;
   stops.update(1, { x: 1, z: 1 }, 'night');
   stops.update(1, { x: 2, z: 2 }, 'night');
+  assert.ok(pool.version > version);
+  assert.deepEqual(pool.updateRanges, [{ start: 0, count: 16 }]);
   assert.deepEqual(commits, [[1, 1]], 'desktop refreshes once per placement, even at rest');
   let released = 0;
   for (const mesh of [stops.shelters, stops.pools]) for (const r of [mesh, mesh.geometry, mesh.material]) r.addEventListener('dispose', () => released++);

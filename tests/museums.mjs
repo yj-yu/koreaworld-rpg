@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { wings } from '../public/museums/seoul/collection.js';
 import { seoul } from '../public/museums/seoul.js';
 import { PLACES } from '../public/museums/places.js';
 import { hoursOn, restsOn, stateOf } from '../public/museums/rules.js';
@@ -80,6 +81,12 @@ for (const m of baked) {
   assert(m.rest.week ? n > 48 && n < 58 : n >= 3 && n <= 5, `${m.id}: ${n} days of rest in a year`);
 }
 L(seoul.welcome);
+assert.equal(seoul.roomCount, 35);
+for (const room of wings.flat(2)) {
+  for (const item of room.pieces) {
+    told(seoul.id, [['{room} / {name}', { room: L(room.room), name: L(item.ko) }], [item.note]]);
+  }
+}
 told(seoul.id, boardLines(seoul, seoul.hours, L));
 told(seoul.id, deskLines(seoul, L));
 for (const h of seoul.halls) told(seoul.id, hallLines(h));

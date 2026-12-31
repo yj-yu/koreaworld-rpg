@@ -9,6 +9,7 @@
 //   Also (2026-12-19) public notice banners tied between two street trees 5 to 16 m apart beside the road, about 2.9 m up, facing traffic:
 //   about 10 % of tree pairs, at least 120 m apart (estimate), notices only (no ads).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { sendInStrips } from '../lib/strip-upload.js';
 import { streetLit } from '../app-ext/prop-wear.js';
@@ -291,7 +292,8 @@ export function createBannerBoards({ THREE }, scene) {
     }
     if (colls.length) ex.push(...colls);
     boxes.set('banner-boards', BM, BC, nb);
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = n;
+    if (n) uploadTransforms(mesh, n);
     if (n && !mesh.parent && sent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     scene.userData.bannerBoards = { boards: placed.length, trees: nt, last: placed.slice(0, 6),
       posts: colls.map(c => ({ x: (c.x0 + c.x1) / 2, z: (c.z0 + c.z1) / 2 })) }; // kerb planters keep clear of them (app-ext/rooftops.js)

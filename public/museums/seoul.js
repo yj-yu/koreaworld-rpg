@@ -1,9 +1,11 @@
 // East wing, facing east from the Open Plaza. In the room, -Z points east.
 // Museum plans: https://www.museum.go.kr/MUSEUM/contents/M0804030000.do
 // Public hours: https://www.museum.go.kr/MUSEUM/contents/M0101000000.do
-// Group adjacent rooms by collection. Cases are illustrative, not an inventory.
+// Group adjacent rooms by collection. Individual rooms are listed in seoul/collection.js.
+import { wings } from './seoul/collection.js';
+
 export const seoul = {
-  id: 'seoul', ko: '국립중앙박물관',
+  id: 'seoul', roomCount: wings.flat(2).length + 1, ko: '국립중앙박물관',
   gate: { x: 174.8, z: 4720.2, yaw: -1.627 },
   hours: [9.5, 17.5], evenings: [3, 6], last: .5,
   rest: { nth: { months: [3, 6, 9, 12], n: 1, week: 1 } },

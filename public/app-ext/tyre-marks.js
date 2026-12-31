@@ -26,6 +26,9 @@ export function createTyreMarks(THREE, scene) {
   const pos = new Float32Array(CAP * 12), col = new Float32Array(CAP * 16), uv = new Float32Array(CAP * 8), born = new Float32Array(CAP), dark = new Float32Array(CAP), ix = new Uint16Array(CAP * 6);
   for (let i = 0; i < CAP; i++) { const v = i * 4; ix.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], i * 6); for (let k = 0; k < 4; k++) col.set([.012, .012, .013, 0], (v + k) * 4); }
   let mesh = null, next = 0, t = 0, fadeT = 0, alive = 0;
+  // Keep the original blending order across the ring seam. Empty slots
+  // between two runs stay transparent until the older run expires.
+  let first = CAP, end = 0;
   const last = [null, null, null, null];
   function make() {
     const g = new THREE.BufferGeometry(), p = new THREE.BufferAttribute(pos, 3), c = new THREE.BufferAttribute(col, 4), w = new THREE.BufferAttribute(uv, 2);
@@ -51,18 +54,28 @@ export function createTyreMarks(THREE, scene) {
       uv.set([side, v, side + .5, v, side, to, side + .5, to], i * 8);
       col[i * 16 + 3] = col[i * 16 + 7] = L.a; col[i * 16 + 11] = col[i * 16 + 15] = a * DARK;
       born[i] = t; dark[i] = 1; alive = Math.min(CAP, alive + 1); mesh.visible = true;
+      first = Math.min(first, i); end = Math.max(end, i + 1);
+      mesh.geometry.setDrawRange(first * 6, (end - first) * 6);
       sent('position', o, 12); sent('color', i * 16, 16); sent('uv', i * 8, 8);
       last[k] = { x, y, z, a: a * DARK, nx, nz, v: to };
     },
     update(dt) {
       t += dt; if (!alive || (fadeT += dt) < .5) return;
-      const f = Math.exp(-fadeT / 5); fadeT = 0; let n = 0, old = false;
-      for (let i = 0; i < CAP; i++) if (dark[i]) {
+      const f = Math.exp(-fadeT / 5); fadeT = 0; let n = 0, from = CAP, to = 0;
+      for (let i = first; i < end; i++) if (dark[i]) {
         if (t - born[i] < LIFE) { n++; continue; }
-        old = true; if ((dark[i] *= f) < .04) dark[i] = 0; else n++;
+        from = Math.min(from, i); to = i + 1;
+        if ((dark[i] *= f) < .04) dark[i] = 0; else n++;
         for (let k = 3; k < 16; k += 4) col[i * 16 + k] = dark[i] ? col[i * 16 + k] * f : 0;
       }
-      if (old) { const a = mesh.geometry.attributes.color; a.clearUpdateRanges(); a.needsUpdate = true; }
+      if (to) {
+        // Include newly cleared slots and keep writes from any skipped draw.
+        sent('color', from * 16, (to - from) * 16);
+        while (first < end && !dark[first]) first++;
+        while (end > first && !dark[end - 1]) end--;
+        mesh.geometry.setDrawRange(first * 6, (end - first) * 6);
+        if (!n) { first = CAP; end = 0; }
+      }
       alive = n; mesh.visible = n > 0;
     },
     dispose() { if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose(); mesh = null; } },

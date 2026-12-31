@@ -176,12 +176,16 @@ export function createFarHills({ THREE, scene, host }) {
       if (k === undefined) continue;
       const x0 = table[k * 8], z0 = table[k * 8 + 1], n = table[k * 8 + 5], from = table[k * 8 + 6], s = Q / n;
       if (tx * 1000 > x0 + Q || tx * 1000 + 1000 < x0 || tz * 1000 > z0 + Q || tz * 1000 + 1000 < z0) continue;
-      let count = 0;
+      let count = 0, first = Infinity, last = -1;
       for (let v = 0; v <= n; v++) for (let u = 0; u <= n; u++) {
         const x = x0 + u * s, z = z0 + v * s, m = from + v * (n + 1) + u;
         const down = loaded(x - 1, z - 1) && loaded(x + 1, z - 1) && loaded(x - 1, z + 1) && loaded(x + 1, z + 1);
         count += down;
-        position.array[m * 3 + 1] = y[m] - (down ? DROP : 0);
+        const slot = m * 3 + 1, next = Math.fround(y[m] - (down ? DROP : 0));
+        if (position.array[slot] === next) continue;
+        position.array[slot] = next;
+        if (last < 0) first = m;
+        last = m;
       }
       table[k * 8 + 7] = +(count === (n + 1) ** 2);
       // Half under loaded tiles, only the other half can bring this square into the picture.
@@ -191,8 +195,11 @@ export function createFarHills({ THREE, scene, host }) {
         if (!loaded(x + 1, z + 1)) part.expandByPoint(low.set(x, table[k * 8 + 2], z)).expandByPoint(low.set(x + 1000, table[k * 8 + 3], z + 1000));
       }
       open.set(k, part);
-      position.addUpdateRange(from * 3, (n + 1) ** 2 * 3);
-      position.needsUpdate = true;
+      // Keep the visibility bounds above even when only the tile coverage changed.
+      if (last >= 0) {
+        position.addUpdateRange(first * 3, (last - first + 1) * 3);
+        position.needsUpdate = true;
+      }
     }
   }
 

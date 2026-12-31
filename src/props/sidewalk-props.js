@@ -210,7 +210,6 @@ export function createSidewalkProps({
     bollards.count = placed.bollards.length;
     fences.count = placed.fences.length;
     fixtures.count = n;
-    typeAttr.needsUpdate = true;
     commit([bollards, fences, fixtures]);
     version++;
   }

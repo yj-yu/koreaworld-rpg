@@ -88,7 +88,8 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   const sent = page._matricesTexture.updateRanges, wide = page._matricesTexture.image.width * 4;
   assert.deepEqual(draw(page), [5, 2, 1, 6, 2]);
   assert.equal(moved[9 * 16 + 12], 1);
-  assert.ok(sent.length && sent.every(r => r.start % wide === 0 && r.count === wide && r.start + r.count > 8 * 16 && r.start < 10 * 16), 'only the lines of the mesh that changed');
+  assert.equal(sent.reduce((n, r) => n + r.count, 0), 2 * 16);
+  assert.ok(sent.every(r => r.start >= 8 * 16 && r.start + r.count <= 10 * 16 && r.start % wide + r.count <= wide));
   B.visible = false; assert.deepEqual(draw(page), [5, 2, 1]); B.visible = true;
   a.dispose(); assert.ok(A.layers.test(camera.layers) && !page.parent);
   assert.deepEqual(draw(b.page.mesh), [6, 2], 'the other one stays');
@@ -164,6 +165,7 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   let was = sent();
   lay(1, 1, -6, .25); page.sync(); draw(page.mesh);
   assert.ok(tables.every((t, i) => t.version > was[i]), 'the same number of others: places and colours are sent');
+  assert.deepEqual(tables.map(t => t.updateRanges), [[{ start: 16, count: 16 }], [{ start: 4, count: 4 }]]);
   assert.deepEqual([tables[0].image.data[16 + 14], tables[1].image.data[4]], [-6, .25]);
   was = sent();
   lay(0, 3, -7, .75); page.sync(); draw(page.mesh);
@@ -181,8 +183,13 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   const mesh = make(), page = createLevelPage({ THREE, scene, material: mesh.material, cap: 16, name: 'touched', sources: [{ mesh }] }); page.sync(); page.show(true); draw(page.mesh);
   const M = page.mesh._matricesTexture.image.data, e = mesh.instanceMatrix.array, z = M[2 * 16 + 14];
   const move = (i, x) => { e[i * 16 + 12] = x; touch(mesh.instanceMatrix, i); };
+  const t = page.mesh._matricesTexture;
+  t.onUpdate(); t.clearUpdateRanges();
   e[2 * 16 + 14] = z - 1; move(1, 3); draw(page.mesh); assert.equal(M[16 + 12], 3); assert.equal(M[2 * 16 + 14], z, 'only the one that moved');
+  assert.deepEqual(t.updateRanges, [{ start: 16, count: 16 }]);
   move(0, 4); move(3, 5); draw(page.mesh); assert.deepEqual([M[12], M[16 + 12], M[3 * 16 + 12]], [4, 3, 5]);
+  assert.deepEqual(t.updateRanges, [{ start: 0, count: 32 }, { start: 48, count: 16 }]);
+  t.clearUpdateRanges(); t.onUpdate();
   move(1, 6); mesh.instanceMatrix.needsUpdate = true; draw(page.mesh); assert.equal(M[2 * 16 + 14], z - 1, 'a change that names nobody is looked at in full');
   for (let k = 0; k < 40; k++) { move(k % 4, k); draw(page.mesh); assert.equal(M[(k % 4) * 16 + 12], k); }
   page.dispose(); scene.remove(mesh);

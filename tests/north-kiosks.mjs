@@ -657,23 +657,83 @@ try{
     }
     const weights=cloth.morphTargetInfluences;
     const watch=(k,ms)=>display.watch(shoreYards,()=>({k}),ms);
-    watch('summer',1200);
-    assert.ok(weights.every(w=>Math.abs(w)>.01&&Math.abs(w)<=1));
-    const summer=wall.attributes.color.array.slice(-3);
-    const a=weights.slice();
-    watch('autumn',2300);
-    assert.notDeepEqual(weights,a);
-    assert.notDeepEqual(wall.attributes.color.array.slice(-3),summer);
-    assert.equal(wall.drawRange.count,wall.index.count);
-    watch('bare',3300);
-    assert.equal(wall.index.count-wall.drawRange.count,3600);
-    display.watch({x:px+500,z:pz},null,100);
-    assert.deepEqual(weights,[0,0]);
-    still.matches=true;
-    watch('summer',1300);
-    assert.deepEqual(weights,[0,0]);
-    assert.equal(wall.drawRange.count,wall.index.count);
-    assert.deepEqual(wall.attributes.color.array.slice(-3),summer);
+    const prior=globalThis.__game,weather={mode:'clear'};
+    let hour=11;
+    try{
+      globalThis.__game={weather,clockH:()=>hour};
+      const count=wall.index.count;
+      watch('spring',1000);
+      const {start,count:green}=wall.drawRange;
+      const end=start+green;
+      assert.equal(start,1746*3);
+      assert.equal(count-end,1366*3);
+      // Fit the dry goods to the ridges emitted by the actual tile.
+      // Allow for the softened eaves and rounding in world coordinates.
+      const four=[1,2,6,7].map(i=>{
+        const [x,z]=houses[i];
+        const hit=rows.find(h=>Math.hypot((h.x0+h.x1)/2-x,(h.z0+h.z1)/2-z)<.14);
+        const [a,b,c,d,rise,run]=hit.ridge;
+        const len=Math.hypot(c-a,d-b);
+        return [(a+c)/2,(b+d)/2,(c-a)/len,(d-b)/len,rise,run,hit.top];
+      });
+      const pos=wall.attributes.position;
+      function slopeCheck(from,to){
+        const seen=new Set();
+        for(let j=from;j<to;j+=3){
+          const n=wall.index.getX(j);
+          const x=pos.getX(n)+shoreYards.x,z=pos.getZ(n)+shoreYards.z;
+          const i=four.findIndex(([u,v])=>Math.hypot(x-u,z-v)<7);
+          assert.ok(i>=0);
+          const [u,v,c,s,rise,run,top]=four[i];
+          const t=((z-v)*c-(x-u)*s)/run;
+          assert.ok(t>.065&&t<1.04);
+          assert.ok(Math.abs(pos.getY(n)-(top-rise*t))<.24);
+          seen.add(i);
+        }
+        return [...seen];
+      }
+      assert.deepEqual(slopeCheck(0,start),[0,3]);
+      assert.deepEqual(slopeCheck(end,count),[0,1,2,3]);
+      const colour=wall.attributes.color.array;
+      const last=wall.index.getX(end)*3;
+      const leaf=()=>colour.slice(last-3,last);
+      const crop=colour.slice(last),catchColour=colour.slice(0,wall.index.getX(start)*3);
+      const range=(a,b)=>assert.deepEqual(wall.drawRange,{start:a,count:b-a});
+      watch('summer',1200);
+      assert.ok(weights.every(w=>Math.abs(w)>.01&&Math.abs(w)<=1));
+      range(0,end);
+      const summer=leaf(),a=weights.slice();
+      watch('autumn',2300);
+      assert.notDeepEqual(weights,a);
+      assert.notDeepEqual(leaf(),summer);
+      range(start,count);
+      watch('bare',3300);
+      range(start,end-3600);
+      display.watch({x:px+500,z:pz},null,100);
+      assert.deepEqual(weights,[0,0]);
+      still.matches=true;
+      watch('summer',1300);
+      assert.deepEqual(weights,[0,0]);
+      range(0,end);
+      assert.deepEqual(leaf(),summer);
+      for(const k of ['summer','autumn']){
+        const season=()=>({k});
+        for(const h of [7.99,8,16.99,17]){
+          hour=h;
+          for(const mode of ['rain','clear','snow','haze']){
+            weather.mode=mode;
+            display.watch(shoreYards,season,2000);
+            const sunny=mode==='clear'&&hour>=8&&hour<17;
+            range(k==='summer'&&sunny?0:start,k==='autumn'&&sunny?count:end);
+          }
+        }
+      }
+      assert.deepEqual(crop,colour.slice(last));
+      assert.deepEqual(catchColour,colour.slice(0,wall.index.getX(start)*3));
+    }finally{
+      if(prior===undefined)delete globalThis.__game;
+      else globalThis.__game=prior;
+    }
     assert.equal(collider.extra.length-base,95);
     for(const [u,v] of [[-49.05,5.189],[-44.2,-5.871],[-45.48,-6.69],[-39.31,-7.633]]){
       const [x,z]=point(u,v);

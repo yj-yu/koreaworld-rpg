@@ -16,6 +16,7 @@
 //   data, so all positions are estimates.
 //   Drawing: fences one instanced mesh, signs one, markings one (+3 draw calls only near a school). Fence panels and sign posts are
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { uploadTransforms } from '../npc/instance-uploads.js';
 import { watchZones, zoneIds } from '../lib/school-zones.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
@@ -150,6 +151,19 @@ function markCanvas() {
   x.fillStyle = '#fff'; x.beginPath(); x.ellipse(128, 862, 88, 133, 0, 0, 7); x.fill();
   x.fillStyle = '#16161a'; fit('30', 862, 122, 150);
   return c;
+}
+
+// A later rebuild can replace a batch that was outside the camera.
+export function placeZoneMesh(scene, mesh, count) {
+  mesh.count = count;
+  if (!count) {
+    if (mesh.parent) mesh.removeFromParent();
+    return;
+  }
+  uploadTransforms(mesh, count);
+  mesh.computeBoundingSphere();
+  mesh.frustumCulled = true;
+  if (!mesh.parent) scene.add(mesh);
 }
 
 export function createSchoolZone({ THREE }, scene) {
@@ -323,12 +337,9 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
       }
     }
     if (colls.length) ex.push(...colls);
-    for (const [m, n] of [[fence, nf], [sign, ns], [mark, nd]]) {
-      m.count = n; m.instanceMatrix.needsUpdate = true;
-      // drawn only when some of it can be in view: the sphere around this rebuild's instances (same pixels, one draw call less when it is all behind the camera)
-      if (n) { m.computeBoundingSphere(); m.frustumCulled = true; }
-      if (n && !m.parent) scene.add(m); else if (!n && m.parent) m.removeFromParent();
-    }
+    placeZoneMesh(scene, fence, nf);
+    placeZoneMesh(scene, sign, ns);
+    placeZoneMesh(scene, mark, nd);
     return !cold;
   }
   const run = () => {

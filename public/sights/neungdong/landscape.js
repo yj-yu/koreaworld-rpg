@@ -1,3 +1,4 @@
+import { doors } from './doors.js';
 // Relief and enrichment behind the outdoor lanes. The striated wall is
 // continuous, with a recessed keeper gate in the middle of the rock face.
 import { hash, tint } from '../../nature/kit.js';
@@ -272,9 +273,7 @@ export function facades(S, paint, signs) {
     for (let j = -15; j <= 15; j += 3) S.box(j, -6.21, k * 18.58, 0.14, 6.33, 0.16, cream);
     for (const h of [-6.2, -3.21, -0.08]) S.box(0, h, 18.61 * k, 31.59, 0.231, 0.264, cream);
   }
-  entrance(9104.99, 29.1, 1996.68, 0.651, 8.4);
-  entrance(9159.66, 29.55, 1910.61, 0.572, 7.46);
-  entrance(9189.54, 32.14, 1897.27, -0.872, 8.78);
+  for (const { x, y, z, yaw, w } of doors) entrance(x, y, z, yaw, w);
   // Fingerboard for visitors leaving the octagonal pavilion.
   S.at(9189.61, 31.41, 1851);
   S.bar([0, -3, 0], [0, 3.15, 0], 0.122, 0.1, 6, iron, 1);

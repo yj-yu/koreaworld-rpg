@@ -4,6 +4,7 @@
 import { createForms } from '../forms.js';
 import { bridges, end, pit, rise, run, stairs, stairY, steps, tower, doors } from './plan.js';
 import { pagoda, pensive } from './treasures.js';
+import { lamp } from './mounts.js';
 import { exhibits } from './cases.js';
 export { plan } from './plan.js';
 export { labels } from './signs.js';
@@ -43,7 +44,7 @@ function ceiling(F) {
     for (let k = 0; k < 16; k++) F.as('plain').box(s * (9.2 + k * .49), 17.69, -62, .09, .19, end, grey);
     for (let d = 2; d < end; d += 4) {
       F.box(s * 13, 17.56, -d, 9.4, .2, .18, steel);
-      for (let i = 0; i < 4; i++) F.as('glow').box(s * (9.7 + i * 2.4), 17.52, -d, .23, .07, .22, glow);
+      for (let i = 0; i < 4; i++) lamp(F, s * (9.7 + i * 2.4), 17.52, -d, .23, .22, glow);
       F.as('plain');
     }
   }
@@ -102,7 +103,7 @@ function levels(F, G, P) {
       if (level < 2) {
         for (let d = 2; d < end; d += 4) for (const x of [9, 16]) {
           F.as('plain').box(s * x, y + 5.44, -d, .29, .09, .29, grey);
-          F.as('glow').box(s * x, y + 5.425, -d, .17, .02, .17, glow);
+          lamp(F, s * x, y + 5.425, -d, .17, .17, glow);
         }
       }
     }
@@ -206,7 +207,7 @@ export function* fit(P, sink) {
     S.in(2);
     const h = s.q.dims[0][1] / 100;
     // Account for the tilted head and the two crown profiles.
-    F.on({ x: s.front[0], y: rise + .46, z: -84.5, s: h / (i ? .9457312 : .9670257) }, () => pensive(F, !i));
+    F.on({ x: s.front[0], y: rise + .46, z: -38, s: h / (i ? .9457312 : .9670257) }, () => pensive(F, !i));
     yield;
   }
   return { solid: yield* S.done([], base), glass: yield* Q.done([], base), triangles: S.triangles + Q.triangles };

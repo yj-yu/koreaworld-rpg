@@ -2,18 +2,19 @@
 // Stadium heroes: one draw, open bowls, and collision that follows the drawn stands.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Group, Matrix4, Mesh, Raycaster, Texture, Vector3 } from 'three';
+import { Group, Matrix4, Mesh, Raycaster, Scene, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { checkGlbStats, inspectGlb } from '../public/contribute/asset-checks.mjs';
 import { decodeChunk, decodeTerrainTile, fineHeight } from '../src/chunk-decode.js';
-import { sampleTri } from '../src/streamer.js';
+import { ChunkCollider, sampleTri } from '../src/streamer.js';
 import { stadiumSeats } from '../src/landmarks/jamsil-seats.js';
 import { runAll } from '../src/frame-work.js';
 import { visitWorldcup } from '../src/landmarks/worldcup.js';
 import layout from '../src/landmarks/worldcup-layout.json' with { type: 'json' };
 
 const read = name => readFileSync(new URL('../public/' + name, import.meta.url));
-const { meta } = JSON.parse(read('data/landmarks-meta.json'));
+const pack = JSON.parse(read('data/landmarks-meta.json'));
+const { meta } = pack;
 const loader = new GLTFLoader().register(() => ({
   name: 'SkipImageDecode', loadTexture: async () => new Texture(),
 }));
@@ -240,7 +241,7 @@ for (const [id, field, width, eave] of [['jamsil-stadium', .36, 240, 36], ['worl
   console.log('[PASS]', id, stats.tris, 'triangles');
 }
 
-for (const [id, top] of [['gocheok-dome', 67.5], ['kspo-dome', 31.8]]) {
+for (const [id, top] of [['gocheok-dome', 67.59], ['kspo-dome', 31.8]]) {
   const row = meta.find(m => m.id === id), bytes = read(row.glb), stats = inspectGlb(bytes);
   assert.deepEqual(checkGlbStats(stats, 'landmark', row.glb).errors, []);
   assert.ok(stats.drawCalls === 1 && stats.tris <= 15000 && row.approxDims);
@@ -288,4 +289,50 @@ for (const [id, top] of [['gocheok-dome', 67.5], ['kspo-dome', 31.8]]) {
   detail.dispose();
   assert.equal(new Set(released).size, 5);
   console.log('[PASS] Jamsil seats', detail.count, 'on stepped terraces');
+}
+
+// At Gocheok the north pavement sits roughly 5.4 m above the stadium datum.
+// A low plinth used to bury the entry, and a full-height wall blocked the stairs.
+await import('../scripts/lib/world-static.mjs');
+const row = meta.find(m => m.id === 'gocheok-dome'), bytes = read(row.glb);
+const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+scene.updateMatrixWorld(true);
+const { fetch, document } = globalThis;
+let lm;
+try {
+  globalThis.fetch = async url => {
+    assert.equal(url, 'data/landmarks-meta.json');
+    return Response.json({ ...pack, meta: [row] });
+  };
+  globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: () => ({
+    getContext: () => ({fillRect(){}, createLinearGradient: () => ({addColorStop(){}})}),
+  }) };
+  const { createLandmarkManager } = await import('../src/landmarks/index.js');
+  const coll = new ChunkCollider();
+  lm = createLandmarkManager({scene:new Scene(), coll, heightAt:() => 12});
+  const [{ x, y, z, plat }] = lm.entries;
+  assert.equal(plat.length, 16);
+  const down = new Vector3(0,-1,0);
+  for (let bay = 0; bay < 6; bay++) {
+    let last = 5.1;
+    for (const step of [...plat].reverse()) {
+      const pts = [bay, bay+1, 12-bay, 13-bay].map(j => step.pts[j]);
+      const [u,v] = [0,1].map(k => pts.reduce((s,p) => s+p[k]/4, 0));
+      const drawn = new Raycaster(new Vector3(u, 9.5, v), down).intersectObject(scene,true)[0]?.point.y;
+      const floor = lm.platformAt(x+u,z+v,y+last,.25)-y;
+      assert.ok(Math.abs(drawn-floor) < .025 && floor >= last-.001, 'every tread matches the walking surface');
+      assert.equal(coll.push({x:x+u,z:z+v},.35,y+floor+.7),null,'clear approach to each door');
+      last = floor;
+    }
+    assert.ok(Math.abs(last-7.7) < .01);
+  }
+  assert.ok(coll.push({x:x+3,z:z-97},.35,y+8),'closed door');
+  assert.ok(coll.push({x,z:z-104},.35,y+6.5),'handrail');
+  assert.ok(coll.push({x:x+3,z:z-104},.35,y+25),'overhanging shell');
+  assert.equal(coll.push({x:x+3,z:z-110},.35,y+6),null,'public pavement');
+  console.log('[PASS] Gocheok north stair, six door approaches, rails and dome');
+} finally {
+  lm?.dispose();
+  globalThis.fetch=fetch;
+  globalThis.document=document;
 }

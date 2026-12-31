@@ -89,7 +89,10 @@ assert.ok(manual.f('stretch') + manual.f('hips') > desk.f('stretch') + desk.f('h
 assert.ok(sad.f('breathe') > happy.f('breathe') + .06 && sad.look < happy.look, 'low mood sighs and looks around less');
 const freezing = cues(z5, { tempC: -8 }), mild = cues(z5, { tempC: 15 });
 { const morn = cues(z5, { hour: 7 }), late = cues(z5, { hour: 23.5 }), mid = cues(z5, { hour: 11 }); assert.ok(morn.f('yawn') > 3 * mid.f('yawn') && late.f('yawn') > 3 * mid.f('yawn') && morn.f('yawn') > .05, 'sleepy hours yawn more ' + [morn.f('yawn'), late.f('yawn'), mid.f('yawn')]); }
-assert.ok(freezing.f('rub') + freezing.f('warm') > .3 && mild.f('rub') + mild.f('warm') === 0, 'cold hands get rubbed and warmed ' + (freezing.f('rub') + freezing.f('warm')));
+const coldCues = ['rub', 'warm', 'cold_step'];
+assert.ok(freezing.f('rub') > 0 && freezing.f('warm') > 0 && freezing.f('cold_step') > 0, 'freezing citizens warm their hands and stamp their feet');
+assert.ok(coldCues.reduce((total, cue) => total + freezing.f(cue), 0) > .3, 'cold weather changes idle behavior');
+assert.ok(coldCues.every(cue => mild.f(cue) === 0), 'mild weather has no cold idle cues');
 // 유모차: 28~42세 낮 산책 인구의 4% 안팎, 출퇴근, 비, 밤, 다른 나이는 0
 {
   let n = 0, k = 0;

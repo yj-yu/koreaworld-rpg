@@ -5,12 +5,15 @@ import { footprint, plotHeight, workshop } from './north-display-kit.js';
 import { rod } from './north-moorings.js';
 import { bicycle } from './north-parked-bike.js';
 
+import { paintCatch } from './north-rajin-catch.js';
+import { summer, harvest } from './north-rajin-drying.js';
+
 const {PI,abs,sin,cos,min,max,hypot,round,floor,ceil}=Math;
 const white=0xffffff,pale=0xf3f0e4,ash=0xcac8b9,stone=0x8a867c;
 const wine=0x672e24,tan=0xb06b47,cedar=0x784838,wood=0x9e7b55,heat=0x5c3626;
 const teal=0x255d53,blue=0x417181,iron=0x46585a,mint=0x4d8982;
 const brick=[5,5,179,54],lime=[5,68,179,54],wave=[195,5,151,18];
-const picket=[195,31,151,57],sprig=[195,97,39,26],bark=[243,97,54,26],reed=[306,97,40,26];
+const picket=[195,31,84,57],sprig=[195,97,39,26],bark=[243,97,54,26],reed=[306,97,40,26];
 const fish=[356,5,47,113],shirt=[413,5,42,61],trousers=[463,5,42,61],floral=[413,75,91,45];
 const sides=[-1,1];
 // Gate centre and foot of each step, left and right setbacks.
@@ -57,7 +60,7 @@ function sheet(T){
     return [48+k*.6,116+k,109+k];
   });
   paint(picket,(u,v,g)=>{
-    const t=u*13,x=seam(t);
+    const t=u*7,x=seam(t);
     if(x>.38||v<x*.176)return;
     const k=g*.76+sin(t*46)*5-v*v*26-(x>.31?33:0);
     return [241+k,232+k,214+k];
@@ -112,6 +115,7 @@ function sheet(T){
     if(x<.048)return [233+g,217+g,186+g];
     return [242+lit,206+lit,169+lit];
   });
+  paintCatch(paint);
   const map=new T.DataTexture(data,512,128);
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;
   map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
@@ -160,7 +164,10 @@ function fences(kit,level,block,plot,index){
       if(!side&&index%3===1&&j!==1){
         const k=sign*.04;
         for(const y of [1.117,1.389])span(y,y+.083,k,k,wood);
-        span(.92,1.582,k-.083*sign,k-.083*sign,white,picket,.773);
+        const d=k-.083*sign;
+        const split=h=>[a+(c-a)*7/13-C*d,L+(R-L)*7/13+h,b+(e-b)*7/13+A*d];
+        kit.face(end(0,.92,d),split(.92),split(1.582),end(0,1.582,d),white,picket,.773);
+        kit.face(split(.92),end(1,.92,d),end(1,1.582,d),split(1.582),white,[195,31,72,57],.773);
       }
     }
     if(side)pillar(X,Z,false);
@@ -331,6 +338,16 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   const tx=floor(x/1000),tz=floor(z/1000),bounds=[];
   const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   let gone=false,solid,lines,job,first,cut,day,season,stage='summer';
+  let catchEnd,leafEnd,cropStart;
+  // The three contiguous ranges share the fence draw. Choosing
+  // start and end leaves the house fronts and trees in place.
+  function dry(g){
+    const game=globalThis.__game,h=game?.clockH?.()??12;
+    const sunny=(game?.weather?.mode??'clear')==='clear'&&h>=8&&h<17;
+    const start=stage==='summer'&&sunny?0:catchEnd;
+    const end=stage==='bare'?cut:stage==='autumn'&&sunny?g.index.count:cropStart;
+    if(g.drawRange.start!==start||g.drawRange.count!==end-start)g.setDrawRange(start,end-start);
+  }
   function watch(pos,read,ms=performance.now()){
     if(!lines)return;
     const now=Date.now(),today=floor((now+32400000)/86400000);
@@ -340,18 +357,18 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
       if(k!==stage){
         const g=solid.geometry;
         stage=k;
-        g.setDrawRange(0,k==='bare'?cut:g.index.count);
         if(k!=='bare'){
           const rgb=new T.Color(greens[k]??greens.summer),attr=g.attributes.color;
-          for(let j=first;j<attr.count;j++){
+          for(let j=first;j<leafEnd;j++){
             const shade=(j-first)%4<2?.611:1;
             attr.setXYZ(j,shade*rgb.r,shade*rgb.g,shade*rgb.b);
           }
-          attr.addUpdateRange(first*3,(attr.count-first)*3);
+          attr.addUpdateRange(first*3,(leafEnd-first)*3);
           attr.needsUpdate=true;
         }
       }
     }
+    dry(solid.geometry);
     const dx=pos.x-x,dz=pos.z-z;
     const close=abs(c*dx+s*dz-37)<122&&abs(c*dz-s*dx)<51;
     const t=ms*.001,moving=close&&!still?.matches;
@@ -361,6 +378,8 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   }
   function* build(tile){
     const kit=workshop(T,128,[407,124,0,0]),wash=workshop(T,128,[407,124,0,0]);
+    yield* summer(kit);
+    const start=kit.count;
     kit.place(0,0,0,angle);wash.place(0,0,0,angle);
     const y=plotHeight(tx,tz,tile),level=(u,v)=>y(x+c*u-s*v,z+s*u+c*v);
     function block(u,v,w,d,h,side){
@@ -391,6 +410,8 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     }
     first=kit.count;
     for(const bough of boughs)clump(kit,bough);
+    leafEnd=kit.count;
+    yield* harvest(kit);
     const laundry=wash.finish();
     laundry.morphTargetsRelative=true;
     laundry.morphAttributes.position=[0,1].map(i=>{
@@ -413,7 +434,9 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     }
     const walls=kit.finish();
     cut=walls.index.array.indexOf(first);
-    walls.setDrawRange(0,walls.index.count);
+    catchEnd=walls.index.array.indexOf(start);
+    cropStart=walls.index.array.indexOf(leafEnd);
+    dry(walls);
     solid=place(walls,'KP Rajin yards');
     lines=place(laundry,'KP Rajin lines');
     collider?.addExtra(bounds);

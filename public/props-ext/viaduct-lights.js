@@ -10,6 +10,7 @@
 //   pools (one instanced quad) are drawn only without the map: on top of the map they added the same light a second time, after
 //   tone mapping and three or four pools deep, and the road under Seongsu station read white at night (2026-12-23 probe: road
 //   244 of 255, Gangnam-daero under its masts 125). Out of the main bundle (public/props-ext, sign-extras.js).
+import { uploadTransforms } from '../npc/instance-uploads.js';
 const R = 260, STEP = 12, MAX = 240, CLEAR = 5, POOL = 9;
 // One lamp under the deck against a street mast lamp (street-glow.js gives a low lamp 1.3 times its dim). Estimate (추정): a
 // 40 to 50 W fitting under a deck against a 150 W mast head, no public inventory of either.
@@ -39,6 +40,7 @@ export function lampSpots(points, px, pz, groundAt, isStreet) {
 
 export function createViaductLights({ THREE }, scene) {
   const G = () => globalThis.__game;
+  let previous = null;
   let heads = null, pools = null, glow = null, key = '', dead = 0, n = 0;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   function make(uGlow, rgb) {
@@ -72,6 +74,13 @@ export function createViaductLights({ THREE }, scene) {
       return col.kindAt(x, z) === 1 || col.sidewalkAt?.(x, z) > -1e8;
     };
     const S = lampSpots(rn.decks(px - R, pz - R, px + R, pz + R), px, pz, (x, z) => g.heightAt(x, z), isStreet);
+    // The light map uses list identity as a placement revision. A new
+    // rail tile can leave every lamp and its ground height unchanged.
+    if (previous && S.length === n && S.every(([x, z, y, gy], i) => {
+      const p = previous[i];
+      return x === p[0] && z === p[1] && y === p[2] && gy === p[3];
+    })) return !cold;
+    previous = S;
     n = S.length;
     S.forEach(([x, z, y, gy], i) => {
       // lamp head under the deck, turned along the viaduct is not known per point: a square-ish head reads the same either way
@@ -79,7 +88,10 @@ export function createViaductLights({ THREE }, scene) {
       pools.setMatrixAt(i, m4.compose(v.set(x, gy + .3, z), q.identity(), s.set(POOL, 1, POOL)));
     });
     heads.count = pools.count = n;
-    heads.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
+    if (n) {
+      uploadTransforms(heads, n);
+      uploadTransforms(pools, n);
+    }
     scene.userData.viaductLights = { lamps: n, low: mapLamps(S) };
     return !cold;
   }

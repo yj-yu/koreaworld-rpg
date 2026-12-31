@@ -303,7 +303,9 @@ for (let i = 0; i < 2; i++) {
 const stops = THINGS.flatMap(([, rows]) => rows).find(([label]) => label === '서울어린이대공원 동물 관찰')[2];
 assert.equal(stops.length, 5);
 const origin = world.manifest.origin;
-for (const [name, lat, lon, id] of stops) {
+const indoor = THINGS.flatMap(([, rows]) => rows).find(([label]) => label === '서울어린이대공원 실내 관람')[2];
+assert.equal(indoor.length, 3);
+for (const [name, lat, lon, id] of [...stops, ...indoor]) {
   await visit((lon - origin.lon) * origin.kx, (origin.lat - lat) * origin.kz);
   arrive(globalThis.__game, id, name, pos);
   const trip = globalThis.__game.st.activityTrip;

@@ -1,6 +1,6 @@
 // Joint-local coordinates keep the pattern on the hide during motion. In the
 // static mesh the same varying carries metres in the park's reference frame.
-const grain = `
+export const grain = `
 varying vec4 vPark;
 float speck(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));

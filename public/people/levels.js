@@ -24,6 +24,9 @@ const SHARP = [280, 105, 21], PATIENCE = 4;
 export const HIDE = 25;
 export const TINY = 14;       // below this (60 m, somebody is under 25 pixels tall) the fifth shape: the points of the fourth with a fifth of the triangles
 // The stores hold everybody `near` allows at once (tests/people-levels.mjs counts it): one that is short keeps people coarse.
+export function needsToolPose(p, available) {
+  return !!(p.handTool && p.seen && p.distance < 38 && available > 0 && p.least < 3);
+}
 export const QUALITY = {
   high: { near: [4, 14, 46], people: 320, flock: 1700, art: { skin: 2048, big: 1024, bigLayers: 28, small: 256, smallLayers: 96 }, stores: { skin: [160e3, 640e3], eyes: [12e3, 44e3], teeth: [18e3, 90e3], lash: [50e3, 160e3], cloth: [250e3, 1200e3], prop: [70e3, 230e3], hair: [520e3, 1300e3], far: [480e3, 2100e3] }, packs: 40e6, upload: 2 },
   phone: { near: [1, 4, 16], people: 160, flock: 540, art: { skin: 1024, big: 512, bigLayers: 18, small: 256, smallLayers: 64 }, stores: { skin: [41e3, 205e3], eyes: [4e3, 15e3], teeth: [6e3, 27e3], lash: [18e3, 53e3], cloth: [80e3, 383e3], prop: [22e3, 66e3], hair: [159e3, 410e3], far: [250e3, 1080e3] }, packs: 12e6, upload: 1 },
@@ -235,6 +238,9 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         const sharp = focal / p.distance;
         let l = p.seen ? 0 : 3;
         while (l < 3 && (sharp * (p.want <= l ? 1.1 : 1) < SHARP[l] || left[l] < 1 || l < p.least)) l++;
+        // The baked walk has no hand targets. Keep the coarsest live
+        // skeleton for shovel operators, within the normal row budget.
+        if (l === 3 && needsToolPose(p, left[2])) l = 2;
         if (p.hold >= 0) l = p.hold;
         if (l < 3) { left[l]--; if (p.row < 0 && p.info) needed++; }
         if (p.want !== l) p.full = -1;

@@ -1345,6 +1345,10 @@ Search **Rajin Fishing Village Lane** to start at the seaward end of the road. L
 
 Follow the scalloped green caps along the brick walls. Flagstones lead through each gate to the front steps. Look for fish and washing hung out to dry, and bicycles with luggage racks. In winter the pollards lose their leaves. The device's reduced motion setting keeps both the fish and clothes still.
 
+맑은 날 오전 8시부터 오후 5시 전까지는 길 위쪽을 올려다보자. 여름이면 두 집의 기와 위에 배를 갈라 편 오징어가 줄지어 놓인다. 한 집은 붉은 덮개를 옆으로 걷어 두었다. 가을에는 네 집이 지붕에 강냉이를 널어 말린다. 시간과 집은 사진을 바탕으로 정했다.
+
+In clear weather from 8 am until 5 pm, look up at the tiled roofs. Two houses have rows of split squid in summer. Look for a folded red cover at one end. In autumn four houses dry maize, with loose ears along the bottom edge. The houses and hours are estimates.
+
 [거리 사진과 위치 자료 / Street photographs and location](NORTH_PHOTOS.md#rajin-shore-homes)
 
 ### 은파군 대청리 살림집 / Taechong-ri Houses, Unpha County

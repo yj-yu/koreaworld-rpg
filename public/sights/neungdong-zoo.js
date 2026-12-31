@@ -1,4 +1,6 @@
 // The zoo is a local sight. No new clock, saved state or global interaction listener.
+import { visitor } from '../lib/visitor.js';
+import { doors } from './neungdong/doors.js';
 import { airNow } from '../gardens/weather.js';
 import { open, outside } from './neungdong/plan.js';
 import { grounds } from './neungdong/grounds.js';
@@ -41,7 +43,34 @@ export async function create(ctx) {
     elapsed = 0,
     temp = airNow(g).celsius,
     dead = false;
-  let watch;
+  let watch, loading, room;
+  async function enter(door) {
+    if (dead || room || loading || !ctx.foot || ctx.st.home) return;
+    const current = visitor(ctx);
+    const here = () => !dead && current() && ctx.foot && !ctx.st.home && Math.hypot(ctx.P.x - door.x, ctx.P.z - door.z) <= 4.5;
+    if (!here()) return;
+    if (door.id !== 'garden' && !open(ctx.hour)) return ctx.say('동물원 관람 시간은 오전 10시부터 오후 5시까지예요.');
+    loading = true;
+    try {
+      const { visit } = await import('./neungdong/visit.js');
+      if (here())
+        room = await visit(
+          ctx,
+          door,
+          () => here() && (door.id === 'garden' || open(ctx.hour)),
+          () => {
+            room = null;
+          },
+        );
+    } catch (e) {
+      if (here()) {
+        console.warn('[neungdong]', e);
+        ctx.say('전시실을 불러오지 못했어요. 다시 시도해 주세요.');
+      }
+    } finally {
+      loading = false;
+    }
+  }
   function stopWatching() {
     if (ctx.st.watchAnimal === watch) delete ctx.st.watchAnimal;
     watch = null;
@@ -123,7 +152,26 @@ export async function create(ctx) {
       group.update(time, ctx.hour, temp);
     },
     near(x, z, out) {
-      if (dead || !ctx.foot || watch) return;
+      if (dead || !ctx.foot || watch || room || loading) return;
+      for (const door of doors) {
+        const d = Math.hypot(x - door.x, z - door.z);
+        if (d <= 4.5)
+          out.push({
+            kind: 'sight',
+            placeId: 'neungdong-zoo',
+            s: door.id,
+            x: door.x,
+            z: door.z,
+            d,
+            r: 4.5,
+            icon: door.id === 'garden' ? '🌿' : '🚪',
+            label:
+              door.id === 'garden'
+                ? ctx.tr('식물원 입장 (공사 전 모습)')
+                : ctx.tr('{name} 입장하기').replace('{name}', ctx.tr(door.name)),
+            run: () => enter(door),
+          });
+      }
       for (const p of park.pens) {
         const [sx, sz] = p.sign,
           d = Math.hypot(x - sx, z - sz);
@@ -152,6 +200,7 @@ export async function create(ctx) {
     dispose() {
       if (dead) return;
       dead = true;
+      room?.leave(true);
       stopWatching();
       coll.removeExtra(walls);
       scene.remove(group.mesh, park.mesh);

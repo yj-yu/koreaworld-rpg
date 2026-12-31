@@ -14,7 +14,9 @@
 import { probe } from './block-watch.js';
 import { sidePlanes } from '../props-ext/view-cull.js';
 const FAR = /^traffic-.+-far$/;
-const SPAN = 8, WIDE = 64; // texels a car (matrix 4, colour and signal, lamp light, street sides, kind), cars in a line
+// Affine transforms end in 1. Store the kind in its place and restore
+// that component before any vertex code uses the matrix.
+const SPAN = 7, WIDE = 64; // matrix and kind, colour and signal, lamp light, street sides
 const INSTANCED = { aSig: ['float', 4, '.w'], aPool: ['vec4', 5, ''], aStreet: ['vec4', 6, ''] };
 // Numbers of a kind: name, type, length of the list, first place in the table.
 const KIND = [['uA', 'float', 5, 0], ['uW', 'vec3', 0, 5], ['uZ', 'float', 0, 8], ['uLens', 'vec4', 2, 12], ['uCab', 'float', 6, 20]];
@@ -90,7 +92,8 @@ mat4 instanceMatrix;
 vec3 instanceColor;
 ${decl}` + start(vt, `instanceMatrix=mat4(${car(0)},${car(1)},${car(2)},${car(3)});
 instanceColor=${car(4)}.rgb;
-vCarKind=${car(7)}.x;
+vCarKind=instanceMatrix[3].w;
+instanceMatrix[3].w=1.;
 ${read}${vk}`);
   sh.fragmentShader = 'uniform highp sampler2D tCarKinds;\nflat varying float vCarKind;\n' + start(ft, fk);
 }
@@ -194,11 +197,11 @@ export function createCarDraw({ THREE, scene, renderer }) {
       const M = m.instanceMatrix.array, C = m.instanceColor?.array, { aSig, aPool, aStreet } = m.geometry.attributes, S = aSig.array, P = aPool?.array, T = aStreet?.array;
       for (let e = 0; e < c; e++, i++) {
         const o = i * SPAN * 4;
-        for (let k = 0; k < 16; k++) data[o + k] = M[e * 16 + k];
+        for (let k = 0; k < 15; k++) data[o + k] = M[e * 16 + k];
+        data[o + 15] = j;
         for (let k = 0; k < 3; k++) data[o + 16 + k] = C ? C[e * 3 + k] : 1;
         data[o + 19] = S[e];
         for (let k = 0; k < 4; k++) { data[o + 20 + k] = P ? P[e * 4 + k] : k === 3 ? 1 : 0; data[o + 24 + k] = T ? T[e * 4 + k] : k === 3 ? 1 : 0; }
-        data[o + 28] = j;
         mesh._multiDrawStarts[i] = pieces[j][0]; mesh._multiDrawCounts[i] = pieces[j][1];
       }
     }
@@ -221,7 +224,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
     if (on) sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, W, P);
     const skyline = on && r?.occluded && camera.userData.main && cull.skyline !== false && W.every((v, k) => v === (k % 5 ? 0 : 1)) && globalThis.__koopHorizon;
     for (let i = 0; i < n; i++) {
-      const o = i * SPAN * 4, piece = pieces[data[o + 28]], b = piece[2];
+      const o = i * SPAN * 4, piece = pieces[data[o + 15]], b = piece[2];
       let show = true;
       if (on) {
         for (let c = 0; c < 3; c++) {
