@@ -31,9 +31,14 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
   const frameRules=sha(readFileSync(new URL('world/landmark-art.mjs',import.meta.url)));
-  const standRules=sha(['world/landmark-stands.mjs','../../src/landmarks/jamsil-seats.js']
+  const stand=(...files)=>sha(['world/landmark-stands.mjs',...files]
     .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join('/'));
-  let reuseFrames=false, reuseStand=false;
+  const standRules={
+    'models/heroes/jamsil-stadium':stand('../../src/landmarks/jamsil-seats.js'),
+    'models/heroes/worldcup':stand('world/landmark-sangam.mjs','../../src/landmarks/worldcup.js',
+      '../../src/landmarks/worldcup-layout.json'),
+  };
+  let reuseFrames=false, priorStands;
   const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;
   if (!force) {
@@ -43,7 +48,7 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       if (bytes && proof.hash===sha(bytes)) {
         const scene=JSON.parse(bytes);
         reuseFrames=proof.frameRules===frameRules;
-        reuseStand=proof.standRules===standRules;
+        priorStands=proof.standRules;
         for (const group of scene.groups)
           for (const v of group.variants)
             if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
@@ -94,7 +99,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     const extra=prior.parts.slice(base.parts.length);
     const seats=extra.at(-1)?.seatPlan;
     if (seats) {
-      if (!reuseStand || extra.length!==2 || !/^[a-f0-9]{64}$/.test(seats)) return;
+      if (!Object.hasOwn(standRules,id) || priorStands?.[id]!==standRules[id] ||
+          extra.length!==2 || !/^[a-f0-9]{64}$/.test(seats)) return;
       const bytes=read(join(folder,'Meshes',seats+'.kst'));
       if (!bytes || sha(bytes)!==seats) return;
     } else if (!reuseFrames || extra.length!==1) return;

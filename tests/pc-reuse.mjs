@@ -171,15 +171,23 @@ try {
   const seatPlan=sha('plan'),chair={name:'SM_chair',hash:sha('shell'),seatPlan};
   const seats=join(out,'Unreal','Meshes',seatPlan+'.kst');
   const stand={...layer,parts:[...parts,cap,chair]};
-  put(world,JSON.stringify({groups:[{id:'stand',category:'prop',variants:[stand]}]}));
+  const bowls=['models/heroes/jamsil-stadium','models/heroes/worldcup'];
+  put(world,JSON.stringify({groups:bowls.map(id=>({id,category:'prop',variants:[stand]}))}));
   put(rail,'frames');
   put(join(out,'Unreal','Meshes','SM_chair.kwm'),'shell');
   meshCache(out).finish();
-  assert.equal(meshCache(out).frames('stand',base),undefined);
+  for (const id of bowls) assert.equal(meshCache(out).frames(id,base),undefined);
   put(seats,'plan');
-  assert.deepEqual(meshCache(out).frames('stand',base),stand);
+  for (const id of bowls) assert.deepEqual(meshCache(out).frames(id,base),stand);
+  const receiptPath=join(out,'..','pc-sync','meshes.json');
+  const proof=JSON.parse(readFileSync(receiptPath));
+  proof.standRules[bowls[1]]=sha('previous layout');
+  put(receiptPath,JSON.stringify(proof));
+  assert.deepEqual(meshCache(out).frames(bowls[0],base),stand);
+  assert.equal(meshCache(out).frames(bowls[1],base),undefined);
+  meshCache(out).finish();
   put(seats,'stale');
-  assert.equal(meshCache(out).frames('stand',base),undefined);
+  for (const id of bowls) assert.equal(meshCache(out).frames(id,base),undefined);
   console.log('[PASS] Regional dependencies, new neighbour, seam, unchanged mesh, texture and override');
   // Unchanged canvas data can reuse its conversion across runs. A
   // changed drawing or torn file always takes the full conversion path.

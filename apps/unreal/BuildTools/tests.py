@@ -518,6 +518,19 @@ class LocalTools(unittest.TestCase):
             prepare.check_seats(self.path, key)
 
         sample(data)
+        def level(indices):
+            mesh = struct.pack("<4sIII", b"KWM1", 4, len(indices), 14)
+            mesh += bytes(56 * 4) + struct.pack("<" + "I"*len(indices), *indices)
+            return struct.pack("<I", len(mesh)) + mesh
+
+        middle, far = level([0, 1, 2, 0, 2, 3]), level([0, 1, 2])
+        plan = struct.pack("<4sIII", b"KST2", 1, 1, 18) + data[16:] + struct.pack("<H", 32768)
+        sample(plan + middle + far)
+        for bad in (plan, plan + middle, plan + far + middle, plan + far * 2, plan + middle + far + b"x",
+                    plan + middle + level([0, 1, 4]), plan[:-2] + bytes(2) + middle + far,
+                    plan + middle + far[:-1], plan + struct.pack("<I", 0xffffffff) + middle[4:] + far):
+            with self.assertRaises(ValueError):
+                sample(bad)
         for at in (0, 4, 8, 12, 16, 22, 38):
             changed = bytearray(data)
             changed[at] ^= 128

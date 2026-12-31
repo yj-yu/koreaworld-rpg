@@ -17,7 +17,7 @@ import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
 import { paneCoordinates } from './world/landmark-panes.mjs';
-import { stadium, stadiumDetail } from './world/landmark-stands.mjs';
+import { stadium, sangam, stadiumDetail } from './world/landmark-stands.mjs';
 export { encodeMesh,toUE };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -163,12 +163,15 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         const at = variants.findIndex(v => v.tier === 'base');
         const overlay=hero && cache.frames(id,variants[at]);
         let detail=overlay, cached=overlay;
-        if (!detail && id===stadium) {
-          const {doc,bytes}=stadiumDetail();
+        if (!detail && (id===stadium || id===sangam)) {
+          const {doc,bytes}=stadiumDetail(id);
           const seatPlan=sha(bytes);
           detail=await parts(id,'detail',{license:'CC-BY-SA-4.0',
             credit:'KO-OP (yj-yu/koreaworld-rpg), original stadium and estimated seating'},'prop',null,doc);
           if (detail.parts.length!==2) throw Error('Expected a terrace and one chair');
+          // The shared mould uses authored screen sizes. Nanite still
+          // applies to the fixed terraces and to the building itself.
+          detail.parts[1].nanite=false;
           detail.sourceHash=sha([assets.base.sha256,seatPlan,...detail.parts.map(p=>p.hash)].join('/'));
           detail.parts[1].seatPlan=seatPlan;
           writeChanged(join(geom,seatPlan+'.kst'),bytes);

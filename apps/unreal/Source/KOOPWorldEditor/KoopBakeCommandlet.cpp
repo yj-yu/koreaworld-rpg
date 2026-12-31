@@ -111,6 +111,73 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
+// All imported sizes use the exact same material slot and vertex basis.
+// Each level is the original model, with no second reduction pass.
+bool AddLevel(UStaticMesh* Mesh,const KoopGeometry::View& Reader,int32 Level,
+              bool bRecompute,bool bTangents,float ScreenSize)
+{
+    FMeshDescription Desc;
+    FStaticMeshAttributes Attr(Desc);
+    Attr.Register();
+    auto Positions = Attr.GetVertexPositions();
+    auto Normals = Attr.GetVertexInstanceNormals();
+    auto Colours = Attr.GetVertexInstanceColors();
+    auto UVs = Attr.GetVertexInstanceUVs();
+    UVs.SetNumChannels(2);
+    Desc.ReserveNewVertices(Reader.Vertices);
+    Desc.ReserveNewVertexInstances(Reader.Indices);
+    Desc.ReserveNewTriangles(Reader.Indices / 3);
+    const FPolygonGroupID Group = Desc.CreatePolygonGroup();
+    Attr.GetPolygonGroupMaterialSlotNames()[Group] = SlotName;
+    TArray<FVertexID> Vertices;
+    Vertices.Reserve(Reader.Vertices);
+    for (uint32 I = 0; I < Reader.Vertices; ++I)
+    {
+        const auto V = Reader.At(I);
+        const auto ID = Desc.CreateVertex();
+        Positions[ID] = FVector3f(V.P[0], V.P[1], V.P[2]);
+        Vertices.Add(ID);
+    }
+
+    for (uint32 T = 0; T < Reader.Indices; T += 3)
+    {
+        FVertexInstanceID Corners[3];
+        if (Reader.Index(T) == Reader.Index(T+1) || Reader.Index(T) == Reader.Index(T+2)
+            || Reader.Index(T+1) == Reader.Index(T+2)) continue;
+        for (uint32 K = 0; K < 3; ++K)
+        {
+            const uint32 I = Reader.Index(T+K);
+            const auto V = Reader.At(I);
+            const auto Corner = Desc.CreateVertexInstance(Vertices[I]);
+            Corners[K] = Corner;
+            Normals[Corner] = FVector3f(V.N[0], V.N[1], V.N[2]);
+            Colours[Corner] = FVector4f(V.Colour[0], V.Colour[1], V.Colour[2], V.Colour[3]);
+            UVs.Set(Corner, 0, FVector2f(V.UV[0], V.UV[1]));
+            UVs.Set(Corner, 1, FVector2f(V.Tags[0], V.Tags[1]));
+        }
+        Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
+    }
+    if (!Desc.Triangles().Num()) return false;
+    auto& Source=Mesh->AddSourceModel();
+    auto& Build=Source.BuildSettings;
+    Build.bRecomputeNormals = bRecompute;
+    Build.bRecomputeTangents = true;
+    Build.bUseMikkTSpace = bTangents;
+    Build.bRemoveDegenerates = true;
+    Build.bGenerateLightmapUVs = false;
+    Build.bUseFullPrecisionUVs = true;
+    if (ScreenSize>0.f)
+    {
+        Source.ScreenSize.Default=ScreenSize;
+        Source.ReductionSettings.BaseLODModel=Level;
+        Source.ReductionSettings.PercentTriangles=1.f;
+        Source.ReductionSettings.PercentVertices=1.f;
+    }
+    Mesh->CreateMeshDescription(Level, MoveTemp(Desc));
+    Mesh->CommitMeshDescription(Level);
+    return true;
+}
+
 bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
 {
     const FString Name = Part->GetStringField(TEXT("name"));
@@ -177,78 +244,34 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         TEXT("_Seat")+KoopSurfaces::Suffix());
     if (!Material) return false;
 
-    FMeshDescription Desc;
-    FStaticMeshAttributes Attr(Desc);
-    Attr.Register();
-    auto Positions = Attr.GetVertexPositions();
-    auto Normals = Attr.GetVertexInstanceNormals();
-    auto Colours = Attr.GetVertexInstanceColors();
-    auto UVs = Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(2);
-    Desc.ReserveNewVertices(Reader.Vertices);
-    Desc.ReserveNewVertexInstances(Reader.Indices);
-    Desc.ReserveNewTriangles(Reader.Indices / 3);
-    const FPolygonGroupID Group = Desc.CreatePolygonGroup();
-    Attr.GetPolygonGroupMaterialSlotNames()[Group] = SlotName;
-    TArray<FVertexID> Vertices;
-    Vertices.Reserve(Reader.Vertices);
-    for (uint32 I = 0; I < Reader.Vertices; ++I)
-    {
-        const auto V = Reader.At(I);
-        const auto ID = Desc.CreateVertex();
-        Positions[ID] = FVector3f(V.P[0], V.P[1], V.P[2]);
-        Vertices.Add(ID);
-    }
-
-    for (uint32 T = 0; T < Reader.Indices; T += 3)
-    {
-        FVertexInstanceID Corners[3];
-        if (Reader.Index(T) == Reader.Index(T+1) || Reader.Index(T) == Reader.Index(T+2)
-            || Reader.Index(T+1) == Reader.Index(T+2)) continue;
-        for (uint32 K = 0; K < 3; ++K)
-        {
-            const uint32 I = Reader.Index(T+K);
-            const auto V = Reader.At(I);
-            const auto Corner = Desc.CreateVertexInstance(Vertices[I]);
-            Corners[K] = Corner;
-            Normals[Corner] = FVector3f(V.N[0], V.N[1], V.N[2]);
-            Colours[Corner] = FVector4f(V.Colour[0], V.Colour[1], V.Colour[2], V.Colour[3]);
-            UVs.Set(Corner, 0, FVector2f(V.UV[0], V.UV[1]));
-            UVs.Set(Corner, 1, FVector2f(V.Tags[0], V.Tags[1]));
-        }
-        Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
-    }
-    if (!Desc.Triangles().Num()) return false;
-
     UPackage* Package = CreatePackage(*Path);
     auto* Mesh = NewObject<UStaticMesh>(Package, *PackageName, RF_Public | RF_Standalone);
+    KoopSeats::Stand Check;
     if (!Seats.IsEmpty())
     {
         auto* Plan=NewObject<UKoopSeatPlan>(Mesh);
         Plan->Digest=Seats;
-        KoopSeats::Stand Check;
         if (!FFileHelper::LoadFileToArray(Plan->Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),Seats+TEXT(".kst"))) ||
             !Check.Open(Plan->Bytes.GetData(),Plan->Bytes.Num())) return false;
         Mesh->AddAssetUserData(Plan);
     }
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
-    auto& Build = Mesh->AddSourceModel().BuildSettings;
-    Build.bRecomputeNormals = Part->GetBoolField(TEXT("recalcNormals"));
-    Build.bRecomputeTangents = true;
-    Build.bUseMikkTSpace = !Suffix.IsEmpty();
-    Build.bRemoveDegenerates = true;
-    Build.bGenerateLightmapUVs = false;
-    Build.bUseFullPrecisionUVs = true;
+    const bool bLods=Check.HasLods();
+    if (bLods) Mesh->bAutoComputeLODScreenSize=false;
+    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f))
+        return false;
+    // A rigid shared mould throughout the stands. Let ISM choose one
+    // authored size per chair by projected diameter, including telephoto views.
+    if (bLods && (!AddLevel(Mesh,Check.Lod(0),1,false,false,.046f) ||
+                  !AddLevel(Mesh,Check.Lod(1),2,false,false,.014f))) return false;
     FMeshNaniteSettings Nanite;
-    Nanite.bEnabled = Part->GetBoolField(TEXT("nanite"));
+    Nanite.bEnabled = !bLods && Part->GetBoolField(TEXT("nanite"));
     Mesh->SetNaniteSettings(Nanite);
-    Mesh->CreateMeshDescription(0, MoveTemp(Desc));
-    Mesh->CommitMeshDescription(0);
     TArray<FText> Errors;
     Mesh->Build(true, &Errors);
     FAssetCompilingManager::Get().FinishAllCompilation();
     for (const FText& Error : Errors) UE_LOG(LogTemp, Warning, TEXT("%s: %s"), *Name, *Error.ToString());
-    if (!Mesh->GetRenderData() || !Mesh->GetNumLODs()) return false;
+    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<(bLods ? 3 : 1)) return false;
     return SaveGenerated(Mesh);
 }
 }

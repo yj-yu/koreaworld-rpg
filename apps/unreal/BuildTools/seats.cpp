@@ -15,8 +15,65 @@ static std::uint64_t Key(Point P)
     return (Axis(P.X)<<42)|(Axis(P.Y)<<21)|Axis(P.Z);
 }
 
+static void Sangam()
+{
+    std::ifstream File("sangam.kst",std::ios::binary);
+    std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
+    Stand View;
+    assert(View.Open(Bytes.data(),Bytes.size()) && View.HasLods());
+    assert(View.Count()==66704u && !View.Visible());
+    assert(View.Lod(0).Indices==66 && View.Lod(1).Indices==12);
+    const auto TableEnd=16u+8u*(U32(Bytes[8])+256u*Bytes[9]);
+    const auto LodAt=TableEnd+18u*View.Count();
+    assert(!View.Open(Bytes.data(),Bytes.size()-1));
+    for (const std::size_t At:{3u,12u,TableEnd+15,TableEnd+17,LodAt+2,LodAt+4,unsigned(Bytes.size()-1)})
+    {
+        Bytes[At]^=128;
+        assert(!View.Open(Bytes.data(),Bytes.size()) && !View.Count());
+        Bytes[At]^=128;
+    }
+    assert(View.Open(Bytes.data(),Bytes.size()));
+    const Point Eye{68.f,0.f,7.f};
+    std::unordered_set<std::uint64_t> Seen;
+    U32 Writes=0, Slices=0;
+    float Narrow=1.f, Wide=1.f;
+    auto Add=[&](U32 I,Seat S)
+    {
+        assert(I==Writes++);
+        assert(Seen.insert(Key(S.Location)).second);
+        if (!I) assert(S.Location.Distance2(Eye)<60.f*60.f);
+        assert(S.Label<64 && S.Red>0.f && S.Green>0.f && S.Blue>0.f);
+        Narrow=std::min(Narrow,S.Width);
+        Wide=std::max(Wide,S.Width);
+    };
+    View.Visit({Enter+1.f,0,0},Add);
+    assert(!Writes);
+    View.Visit(Eye,Add);
+    assert(Writes==Upload);
+    // Departure during upload, then a fresh approach.
+    View.Visit({Leave+1.f,0,0},Add);
+    assert(!View.Visible());
+    Writes=0;
+    Seen.clear();
+    while (View.Visible()<View.Count())
+    {
+        const U32 Last=Writes;
+        View.Visit(Eye,Add);
+        assert(Writes>Last && Writes-Last<=Upload && View.Visible()==Writes);
+        ++Slices;
+    }
+    assert(Narrow<.9f && Wide>1.f && Seen.size()==View.Count());
+    for (int I=0;I<300;++I) View.Visit({float(I),-44.f,15.f},Add);
+    View.Visit({Leave-1.f,0,0},Add);
+    assert(Writes==View.Count() && View.Visible()==Writes);
+    View.Visit({Leave+1.f,0,0},Add);
+    assert(!View.Visible());
+    std::printf("Sangam %u distinct chairs in %u slices, three screen sizes, no repeat uploads\n",Writes,Slices);
+}
+
 int main()
 {
+    Sangam();
     std::ifstream File("seats.kst",std::ios::binary);
     std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
     Stand View;

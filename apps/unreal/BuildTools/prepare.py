@@ -396,25 +396,45 @@ def check_light(record, site=False):
 def check_seats(directory, digest):
     ensure(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid seat plan")
     path = directory / "Meshes" / (digest + ".kst")
-    ensure(path.is_file() and 40 <= path.stat().st_size <= 16 + 8*4096 + 16*131072, "Missing seat plan")
+    ensure(path.is_file() and 40 <= path.stat().st_size <= 16 + 8*4096 + 18*131072 + 2*65540,
+           "Missing seat plan")
     data = path.read_bytes()
     magic, count, blocks, stride = struct.unpack_from("<4sIII", data)
     start = 16 + 8*blocks
-    ensure(hashlib.sha256(data).hexdigest() == digest and magic == b"KST1" and 0 < count <= 131072
-           and 0 < blocks <= 4096 and stride == 16 and len(data) == start + stride*count,
+    end = start + stride*count
+    ensure(hashlib.sha256(data).hexdigest() == digest and (magic, stride) in ((b"KST1", 16), (b"KST2", 18))
+           and 0 < count <= 131072 and 0 < blocks <= 4096 and end <= len(data),
            "Broken seat plan")
     seen = set()
     cursor = start
     for x, y, z, n in struct.iter_unpack("<hhhH", data[16:start]):
         ensure(0 < n <= 4096 and -16 <= min(x, y, z) and max(x, y, z) < 16
-               and cursor + stride*n <= len(data) and (x, y, z) not in seen, "Invalid seating block")
+               and cursor + stride*n <= end and (x, y, z) not in seen, "Invalid seating block")
         seen.add((x, y, z))
         positions = set()
-        for a, b, c, plate in struct.iter_unpack("<HHH8xH", data[cursor:cursor+stride*n]):
+        fmt = "<HHH8xHH" if stride == 18 else "<HHH8xH"
+        for a, b, c, plate, *width in struct.iter_unpack(fmt, data[cursor:cursor+stride*n]):
+            ensure(not width or 16384 <= width[0] <= 49152, "Invalid chair width")
             ensure(plate < 64 and (a, b, c) not in positions, "Invalid or duplicate chair")
             positions.add((a, b, c))
         cursor += stride*n
-    ensure(cursor == len(data), "Incomplete seat plan")
+    ensure(cursor == end, "Incomplete seat plan")
+    if magic == b"KST2":
+        previous = 65536
+        for _ in range(2):
+            ensure(cursor + 20 <= len(data), "Missing chair level")
+            size, tag, nv, ni, fields = struct.unpack_from("<I4sIII", data, cursor)
+            cursor += 4
+            ensure(size <= 65536 and size == 16 + 56*nv + 4*ni and cursor + size <= len(data)
+                   and tag == b"KWM1" and fields == 14 and nv and 0 < ni < previous and ni % 3 == 0,
+                   "Invalid chair level")
+            indices = cursor + 16 + 56*nv
+            ensure(finite_floats(data[cursor+16:indices])
+                   and indices_below(memoryview(data)[indices:cursor+size], nv), "Invalid chair geometry")
+            previous = ni
+            cursor += size
+    ensure(cursor == len(data), "Unexpected seat data")
+    return magic
 
 
 def check_pack(directory):
@@ -473,10 +493,12 @@ def check_pack(directory):
             additions = 2 if seats else 1
             if seats:
                 ensure(len(seats) == 1 and seats[0] is variant["parts"][-1] and "baseHash" in variant
-                       and group["id"] == "models/heroes/jamsil-stadium" and group["category"] == "prop"
+                       and group["category"] == "prop" and not seats[0]["nanite"]
                        and all(p["material"] == "prop" and p["twoSided"] and "maps" not in p
                                and "alpha" not in p for p in variant["parts"][-2:]), "Invalid seating layer")
-                check_seats(directory, seats[0]["seatPlan"])
+                formats = {"models/heroes/jamsil-stadium": b"KST1", "models/heroes/worldcup": b"KST2"}
+                ensure(formats.get(group["id"]) == check_seats(directory, seats[0]["seatPlan"]),
+                       "Seat plan belongs to a different stand")
             if "baseHash" in variant:
                 base = variants[-1]
                 ensure(group["id"].startswith("models/heroes/") and variant["tier"] == "detail" and
