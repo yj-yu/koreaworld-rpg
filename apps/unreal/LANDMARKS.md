@@ -15,6 +15,8 @@
 
 ### 장면별 확인
 
+- **관악 위버폴리스**에서 한 칸부터 세 칸까지 창짝과 가로대가 낮과 밤에 같은 위치인지 봅니다. [금속 창틀](../../tools/pc/world/landmark-art.mjs)은 원본 두 이미지 영역에서 끝까지 이어지는 선에만 맞춥니다. 야간 조명용 두 번째 UV를 유지하고, 환기구와 이미 입체인 난간, 창턱은 그대로 둡니다.
+
 - **봉은사 야간 조명**은 연동 모드에서 시네마틱과 Nanite가 켜졌을 때 확인합니다. 등 아래를 걸으며 `r.KOOP.LanternLights 0`과 `1`을 비교합니다. 등 자체의 발광은 두 경우 모두 원본 시계를 따릅니다. 에디터가 등 위치와 크기, 원본의 발광 이미지에서 구한 빛의 색을 8.4m 구역별로 저장합니다. 가까운 바닥만 비추는 그림자 없는 조명은 최대 9개를 재사용합니다. 실내로 들어가거나 멀어질 때 꺼지는지, 다시 올 때 중복이 없는지 확인합니다.
 
 - **효창공원과 봉은사**에서는 시네마틱 설정과 Nanite를 사용할 수 있을 때만 `hyochang-park`, `bongeunsa-yard`의 기와, 막새와 서까래를 추가합니다. 문고리와 못은 효창공원의 원본 문에 맞춥니다. 봉은사에서는 연등, 꼬리표, 석등 창을 각각 비교합니다. 보조 메시가 없을 때 원본을 유지합니다.
@@ -36,6 +38,8 @@
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
 
 ### Scene checks
+
+- **Gwanak Weverpolis** has one to three lights per opening. Compare the rails against both the day and night drawings. The [metalwork](../../tools/pc/world/landmark-art.mjs) follows continuous strips common to both halves. Retain the second UV set for evening light. Leave louvres, existing balcony rails and sill caps alone.
 
 - **Bongeunsa at night** uses the linked cinematic view on Nanite hardware. Walk under the paper strings and compare `r.KOOP.LanternLights 0` and `1`. The paper follows the shared clock in either case. The editor groups actual positions and sizes into 8.4 m cells and samples the original glow sheet in linear colour. Nearby paving receives light from up to nine reusable spots without shadows. Check departure, interior entry, re-entry and the morning shutdown.
 

@@ -76,10 +76,10 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
 {
   const {default:assert}=await import('node:assert/strict');
   const {readFileSync}=await import('node:fs');
-  const {landmarkDetail}=await import('../tools/pc/world/landmark-art.mjs');
+  const {landmarkDetail,pairedWindows}=await import('../tools/pc/world/landmark-art.mjs');
   const {inspect}=await import('../tools/pc/catalog.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
-  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101']) {
+  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const model=await landmarkDetail(id,raw);
@@ -91,6 +91,24 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     assert.equal(root.listTextures().length,0);
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
+    if (name==='gwanak-weverpolis') {
+      // The louvres share the window sheet and size. Only the 597 lights
+      // with matching day and night rails should get metal returns.
+      const source=(await readModel(raw,id)).getRoot();
+      const node=source.listNodes().find(n=>n.getName()===name+'-windows');
+      const prim=node.getMesh().listPrimitives()[0],lights=pairedWindows(node,prim);
+      assert.deepEqual([2,3,4].map(n=>lights.filter(p=>p.pattern.bars.length===n).length),[112,318,167]);
+      let triangles=0;
+      for (const {start,front,pattern} of lights) {
+        assert.ok(start+6<=node.getExtras().standardCount);
+        const n=prim.getAttribute('NORMAL').getElement(prim.getIndices().getScalar(start),[]);
+        assert.ok(Math.hypot(front.x-n[0],front.y-n[1],front.z-n[2])<.012);
+        triangles+=(2*pattern.bars.length+1)*18;
+      }
+      assert.equal(addition.triangles,triangles);
+      prim.setAttribute('TEXCOORD_1',prim.getAttribute('TEXCOORD_0'));
+      assert.deepEqual(pairedWindows(node,prim),[]);
+    }
   }
   // This close-up is already part of the browser model.
   const detailed='models/heroes/busan-ipark-1';
