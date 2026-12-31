@@ -781,6 +781,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
             if (cd.weekCard) { const v = cd.weekCard(); addCard(v.got, v.title, v.desc, v.btns); }
           }
           if (show('play')) {
+            addCard(false, '버스 출발 실험실', '가상의 버스에서 승객을 기다릴지 출발할지 결정하고 환승과 도착 시각을 비교하세요.', [
+              guide('운행 실험 시작', async () => {
+                const { showBusHold } = await import('../journey/bus-hold/view.js');
+                return () => showBusHold();
+              }, '버스 출발 실험실을 열지 못했습니다.'),
+            ]);
             addCard(false, '되감기 탐정', '동네 사람들의 하루를 되감아 잃어버린 물건의 행방을 추리하세요.', [
               guide('수사 수첩 열기', async () => {
                 const { showNotebook } = await import('../god/rewind/notebook.js');

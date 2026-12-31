@@ -10,7 +10,7 @@ export const views = {
   small: [320, 670, true],
 };
 
-async function fixture(page, url, en) {
+export async function fixture(page, url, en) {
   const address = new URL('/rewind-review', url);
   for (const file of ['three.module.js', 'three.core.js']) {
     const path = new URL('../node_modules/three/build/' + file, import.meta.url).pathname;
