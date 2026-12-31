@@ -346,8 +346,14 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                     Mat->SetScalarParameterValue(TEXT("LensG"), Glow.Y);
                     Mat->SetScalarParameterValue(TEXT("LensB"), Glow.Z);
                 }
-                if (Surface == TEXT("road") && bCinematic)
-                    Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
+                if (Surface == TEXT("road"))
+                {
+                    const auto Meta = Document->GetObjectField(TEXT("metadata"));
+                    const FVector Anchor = VectorField(Meta, TEXT("anchor"));
+                    Mat->SetVectorParameterValue(TEXT("RoadKilometres"),
+                        FLinearColor(float(Anchor.X*.001),float(Anchor.Z*.001),0.f));
+                    if (bCinematic) Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
+                }
                 if (Slot==6) Batch->SetCastShadow(false);
                 if (KoopSurfaces::PaperKind(*Part))
                 {

@@ -918,13 +918,20 @@ struct FKoopLiveView
                 if (Weak.IsValid())
                 {
                     ApplyWeather(Weak.Get());
-                    if (Kind==KoopLive::Surface::Road && bCinematic)
-                        Weak->SetScalarParameterValue(TEXT("RoadDetail"),1.f);
+                    if (Kind==KoopLive::Surface::Road)
+                    {
+                        RoadOrigin(Weak.Get());
+                        if (bCinematic) Weak->SetScalarParameterValue(TEXT("RoadDetail"),1.f);
+                    }
                     if (bFacade) ApplyWindows(Weak.Get());
                 }
             }
         }
         return Weak.Get();
+    }
+    void RoadOrigin(UMaterialInstanceDynamic* Mat) const
+    {
+        if (Mat) Mat->SetVectorParameterValue(TEXT("RoadKilometres"),FLinearColor(float(Centre.X),float(Centre.Y),0.f));
     }
     void ApplyWindows(UMaterialInstanceDynamic* Mat) const
     {
@@ -2152,6 +2159,7 @@ void AKoopController::TickLocalGame()
             if (L.Centre != Centre)
             {
                 L.Centre = Centre;
+                L.RoadOrigin(L.Materials.FindRef(int32(KoopLive::Surface::Road)).Get());
                 L.StreetAt = 0;
                 TArray<FIntPoint> Removed;
                 for (auto It=L.Loaded.CreateIterator(); It; ++It)

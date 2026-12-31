@@ -199,9 +199,19 @@ if (process.argv.includes('--region')) {
       ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
     const tiles=process.argv.includes('--all')?[[-1,-1],[0,-1],[-1,3],[12,7],[183,267],[-2,4],[4,7]]:[[-1,-1]];
-    for(const [x,z] of tiles) {
+    // Same cells as scripts/north/verify.mjs. KWR1 covers four
+    // worker chunks. The third field is the original surface code.
+    if (process.argv.includes('--all')) tiles.push([48,-167,1],[48,-261,2],[-20,-87,3],[-42,-48,1]);
+    for(const [x,z,bed] of tiles) {
       const inspect=process.argv.includes('--visit');
       const packet=await buildRegion(x,z,folder,inspect);
+      if (bed) {
+        if (inspect) for(const path of ['public/north/cart-roads.bin','public/app-ext/north-cart-traces.js',
+          'public/app-ext/north-cart-grids.js','public/app-ext/north-cart-book.js'])
+          assert.ok(packet.inputs.includes(path),path);
+        execFileSync(bin,[join(folder,x+'_'+z+'.kwr'),String(x),String(z),String(bed)],{stdio:'inherit'});
+        continue;
+      }
       if (inspect) for(const path of ['public/traffic-ext/hd-roads.js','public/data/hd/index.json',
         'public/data/hd-guides/index.json','public/data/paint/index.json','tools/pc/world/road-surface.mjs',
         'src/region-roofs.js','src/streamer.js','src/chunk-worker.js'])

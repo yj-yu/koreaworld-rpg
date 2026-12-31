@@ -1266,6 +1266,66 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(Patch,TEXT("GridTex"),Grid);
         Input(Patch,TEXT("Centre"),Origin);
         Input(Patch,TEXT("Enabled"),Param(TEXT("LocalPavement"),0,2800));
+        // One sample of the original cart-road field serves pigment,
+        // compacted tyre grooves, rain and snow. No second road mesh.
+        auto* Kilometres=Node<UMaterialExpressionVectorParameter>(M,-1120,2960);
+        Kilometres->ParameterName=TEXT("RoadKilometres");
+        Kilometres->DefaultValue=FLinearColor::Black;
+        Kilometres->UpdateParameterGuid(true,true);
+        auto* Track=Custom(TEXT("Unsealed ribbon"),TEXT(
+                "// Keep the original lane width and the negative y marker. A regular\n"
+                "// fillet, bridge, crossing or asphalt apron never enters this branch.\n"
+                "float extent=length(fwidth(Pcm.xy))*.01f;\n"
+                "float blur=max(.019f,.61f*fwidth(Ribbon.x*5.f));\n"
+                "float tag=RoadTag.x;\n"
+                "[branch] if(!(tag>.04f && tag<.1f && Ribbon.y< -16.5f && Ribbon.y> -19.5f))\n"
+                "    return float4(0.f,0.f,0.f,-1.f);\n"
+                "float kind=round(-16.f-Ribbon.y);\n"
+                "float soil=1.f-step(1.5f,kind);\n"
+                "// World east and south, in centimetres relative to the live origin.\n"
+                "// Each original frequency has a whole number of cells per kilometre.\n"
+                "// Offset the wrapped integer lattice, not the sub-metre interpolation.\n"
+                "float2 cm=float2(Pcm.y,-Pcm.x);\n"
+                "float2 shift=round(cm*.00001f);\n"
+                "float2 metres=(cm-100000.f*shift)*.01f;\n"
+                "float2 km=round(TileKm.xy)+shift;\n"
+                "float broad=0.f,spread=0.f,scattered=0.f,grit=.5f;\n"
+                "[unroll] for(int i=0;i<6;++i) {\n"
+                "    float density=i==0?140.f:i==1?520.f:i==2?410.f:i==3?2700.f:i==4?3000.f:13500.f;\n"
+                "    float bias=i==1?7.1f:i==2?5.2f:i==3?-1.1f:i==5?3.7f:0.f;\n"
+                "    float2 pos=metres*(density*.001f)+bias;\n"
+                "    float2 base=floor(pos);\n"
+                "    float2 f=pos-base;\n"
+                "    f=f*f*(3.f-2.f*f);\n"
+                "    float2 ij=base+km*density;\n"
+                "    precise float4 c=frac(frac(float4(ij,ij+1.f)/1024.f)*float4(130150.4f,319180.8f,130150.4f,319180.8f));\n"
+                "    precise float4 a=c.xzxz,b=c.yyww;\n"
+                "    precise float4 h=a*(a+34.23f)+b*(b+34.23f);\n"
+                "    float4 v=frac((a+h)*(b+h));\n"
+                "    float2 sides=lerp(v.xz,v.yw,f.x);\n"
+                "    float noise=lerp(sides.x,sides.y,f.y)-.5f;\n"
+                "    if(i<2) broad+=noise*(i==0?.65f:.35f);\n"
+                "    else if(i==2) spread=noise;\n"
+                "    else if(i==3) scattered=noise;\n"
+                "    else if(i==4) grit+=noise*.55f*(1.f-smoothstep(.16f,.5f,extent));\n"
+                "    else grit+=noise*.45f*(1.f-smoothstep(.036f,.12f,extent));\n"
+                "}\n"
+                "float close=1.f-smoothstep(.22f,.54f,extent);\n"
+                "float transverse=abs(Ribbon.x*5.f+.37f*spread+.052f*scattered);\n"
+                "float axle=min(.82f,10.8f*tag)+.15f*broad;\n"
+                "float gap=abs(transverse-axle);\n"
+                "float band=.13f+.118f*broad+.053f*scattered;\n"
+                "float wear=1.f-smoothstep(band-blur,band+blur,gap);\n"
+                "float rim=1.f-smoothstep(band+.04f-blur,band+.126f+blur,gap);\n"
+                "float spine=1.f-smoothstep(.05f+broad*.17f,.39f+broad*.33f+blur,transverse);\n"
+                "float grass=soil*spine*smoothstep(.28f,.71f,.5f+spread+.34f*scattered);\n"
+                "float3 dirt=Tint*.68f*(.8f+.08f*broad)*(.94f+.12f*grit);\n"
+                "dirt*=1.f+.38f*broad+.32f*scattered;\n"
+                "dirt*=1.f+close*((.33f+.15f*soil)*wear-.216f*rim);\n"
+                "float3 weeds=float3(.096f,.106f,.031f)*(.84f+.61f*grit+scattered*.74f);\n"
+                "return float4(lerp(dirt,weeds,grass*.83f*close),wear*close);"),2830);
+        Track->OutputType=CMOT_Float4;
+        Input(Track,TEXT("TileKm"),Kilometres);
         auto* Markings = Custom(TEXT("Lane and crossing paint"), Soil + TEXT(
             "float2 uv=Ribbon; float tag=RoadTag.x; float3 c=Tint*.85;\n"
             "float ax=fwidth(uv.x)*5.,az=fwidth(uv.y)*5.;\n"
@@ -1379,11 +1439,13 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float xroad=uv.x*5.; float lane=floor(xroad/3.2+.5)*3.2;\n"
             "float laneDist=abs(abs(xroad-lane)-.79);\n"
             "float track=(1-smoothstep(.08,.33+fwidth(xroad),laneDist))*step(9.5,tag);\n"
+            "if(Track.w>=0.f){ c=Track.rgb; track=Track.w; }\n"
             "float patch=.93+.3*mottling;\n"
             "float snow=saturate(SnowCover*patch*(.77-.52*track))*LocalSnow.x;\n"
             "c*=lerp(float3(1.f,1.f,1.f),float3(.79f,.845f,.9f),LocalSnow.z);\n"
             "return lerp(c*(1.-.36*max(Wetness,LocalSnow.y)),float3(.76,.81,.86),snow);"), -620);
         Input(Markings,TEXT("LocalSnow"),Patch);
+        Input(Markings,TEXT("Track"),Track);
         Input(Markings,TEXT("Stroke"),Stroke);
         Input(Markings,TEXT("Control"),Control);
         Input(Markings,TEXT("Breaks"),Breaks);
@@ -1398,6 +1460,17 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float pool=smoothstep(.055,.24,mottling);\n"
             "float cover=wet*(.72+.28*pool*(1.-smoothstep(.15,1.4,extent)));\n"
             "float rough=lerp(.84,.12,cover)+.13*pool*length(puddleSlope);\n"
+            "// The negative sentinel leaves existing paved roads untouched.\n"
+            "bool earth=Track.w>=0.f;\n"
+            "float wear=saturate(Track.w);\n"
+            "float3 dx=ddx(Pcm)*.01f,dy=ddy(Pcm)*.01f;\n"
+            "float2 grade=float2(ddx(wear),ddy(wear));\n"
+            "if(earth) {\n"
+            "    snow*=1.f-.63f*wear;\n"
+            "    pool=saturate(pool*.32f+.78f*wear);\n"
+            "    float dry=Ribbon.y< -18.5f?.931f:(Ribbon.y< -17.5f?.843f:.892f);\n"
+            "    rough=lerp(dry-.055f*wear,.545f-.25f*wear,wet);\n"
+            "}\n"
             "float3 n=dot(SurfaceNormal,SurfaceNormal)>.00001?normalize(SurfaceNormal):float3(0.,0.,1.);\n"
             "if(HighDetail>.5 && n.z>.5 && snow<1.){\n"
             "    // Analytic gradient of two smooth fields, 4 cm and 1 cm.\n"
@@ -1425,13 +1498,24 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "    float2 tilt=grit*(1.-.54*wet)*(1.-.96*standing)*(1.-.90*glaze);\n"
             "    tilt+=puddleSlope*wet*(.022+.082*standing)*(1.-glaze);\n"
             "    float3 delta=float3(tilt,0.);\n"
+            "    if(earth) {\n"
+            "        // Derivatives follow the surveyed road across bends and slopes.\n"
+            "        // Cap the normal change on edge pixels and suppress it in standing water.\n"
+            "        float3 alongX=cross(dy,n),alongY=cross(n,dx);\n"
+            "        float area=dot(dx,alongX);\n"
+            "        float3 incline=(alongX*grade.x+alongY*grade.y)*sign(area)/max(1.e-8f,abs(area));\n"
+            "        float relief=.011f*(1.f-smoothstep(.029f,.131f,extent));\n"
+            "        incline*=min(relief,.19f/max(.001f,length(incline)));\n"
+            "        delta+=incline*(1.f-.94f*standing)*(1.f-glaze);\n"
+            "    }\n"
             "    n=normalize(n+(delta-n*dot(n,delta))*(1.-snow));\n"
-            "    rough=lerp(.80+.14*mottling,.32+.12*mottling,wet);\n"
+            "    if(!earth) rough=lerp(.80+.14*mottling,.32+.12*mottling,wet);\n"
             "    rough=lerp(rough,.085+.08*length(puddleSlope),standing);\n"
             "    rough=lerp(rough,.115f+.065f*saturate(mottling+.5f),glaze);\n"
             "}\n"
             "return float4(n,saturate(lerp(rough,.92,snow)));"),180);
         Input(Film,TEXT("LocalSnow"),Patch);
+        Input(Film,TEXT("Track"),Track);
         auto* RoadNormal=Node<UMaterialExpressionVertexInterpolator>(M,-1030,-970);
         RoadNormal->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1380,-970));
         Input(Film,TEXT("RainRate"),Param(TEXT("RainRate"),0,2110));

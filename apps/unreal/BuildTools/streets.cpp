@@ -24,7 +24,9 @@ void RoundTrip(const KoopGeometry::Vertex& V)
 
 int main(int argc,char** argv)
 {
-    assert(argc==4);
+    assert(argc==4 || argc==5);
+    const int Bed=argc==5?std::stoi(argv[4]):0;
+    assert(Bed>=0 && Bed<=3);
     KoopGeometry::Vertex V{};
     V.Tags[0]=724.0625f;
     V.Colour[0]=.153f;
@@ -52,7 +54,7 @@ int main(int argc,char** argv)
     std::vector<unsigned char> Bytes{std::istreambuf_iterator<char>(F),{}};
     KoopLive::Tile Tile;
     assert(Tile.Open(Bytes.data(),Bytes.size(),std::stoi(argv[2]),std::stoi(argv[3])));
-    U Vertices=0,Marked=0,Stripe=0;
+    U Vertices=0,Marked=0,Stripe=0,Ribbons=0;
     Tile.Each([&](KoopLive::Surface Kind,const KoopGeometry::View& Mesh)
     {
         if (Kind!=KoopLive::Surface::Road) return;
@@ -69,6 +71,20 @@ int main(int argc,char** argv)
         for (U I=0;I<Mesh.Indices;I+=3)
         {
             const auto A=Mesh.At(Mesh.Index(I));
+            if (A.Tags[0]>.04f && A.Tags[0]<.1f && A.UV[1]<-16.f)
+            {
+                for (const auto& P:{A,Mesh.At(Mesh.Index(I+1)),Mesh.At(Mesh.Index(I+2))})
+                {
+                    assert(P.UV[1]==A.UV[1] && P.Tags[0]==A.Tags[0]);
+                    assert(P.UV[1]==-17.f || P.UV[1]==-18.f || P.UV[1]==-19.f);
+                    const auto Width=500.f*P.Tags[0];
+                    assert(std::abs(Width-std::round(Width))<.0001f);
+                    assert(P.Colour[3]==1.f && P.Colour[0]>P.Colour[1] && P.Colour[1]>P.Colour[2]);
+                    const KoopRoad::Survey S(P);
+                    assert(!S.LineX && !S.LineY && !S.MarkX && !S.MarkY);
+                }
+                if (A.UV[1]==-16.f-Bed) ++Ribbons;
+            }
             if (A.Tags[0]!=4) continue;
             const auto B=Mesh.At(Mesh.Index(I+1)),C=Mesh.At(Mesh.Index(I+2));
             const float X=(A.UV[0]+B.UV[0]+C.UV[0])/3.f;
@@ -79,6 +95,12 @@ int main(int argc,char** argv)
             ++Stripe;
         }
     });
+    if (Bed)
+    {
+        assert(Ribbons>0);
+        std::cout<<"[PASS] KWR1 unsealed surface "<<Bed<<" on "<<Ribbons<<" triangles"<<std::endl;
+        return 0;
+    }
     assert(Vertices>0 && Marked>0 && Stripe>0);
     std::cout<<"[PASS] KWR1 lanes "<<Vertices<<" marked "<<Marked<<" dashed triangles "<<Stripe<<", all 24-bit patterns"<<std::endl;
 }
