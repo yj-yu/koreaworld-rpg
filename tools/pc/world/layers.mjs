@@ -16,7 +16,7 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
-  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152,hall:4194304});
+  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152,hall:4194304,viewer:8388608});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -205,10 +205,19 @@ export function hallBlock(frame) {
   return bytes;
 }
 
+// Same hidden/seated bits as secondary scenes. Bit 3 leaves the camera
+// switch with the original site and admits KeyC from an opted-in view.
+export function viewerBlock({player,viewerFlags}) {
+  if (player.inside || player.mode!=='walk' || ![4,8,10,12,14].includes(viewerFlags)) return;
+  const bytes=Buffer.alloc(4);
+  bytes.writeUInt32LE(viewerFlags);
+  return bytes;
+}
+
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  if (list.length>11 || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
+  if (list.length>(blocks.VWR1?.length===4?12:11) || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
   head.writeUInt32LE(base.length,4);
@@ -237,7 +246,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0,bank,rigs;
   async function prepare(shared) {
-    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.transport|capabilities.paint|
+    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
       const data=shared??await crowdTables(session,social);
@@ -334,6 +343,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       if (!blocks.HLL1) blocks.SCN1=frame.scene;
     }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
+    if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;

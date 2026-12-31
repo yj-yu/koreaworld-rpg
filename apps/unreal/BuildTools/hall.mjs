@@ -11,7 +11,7 @@ import { plan } from '../../../tools/pc/world/landmark-stands.mjs';
 import { worldFrame } from '../../../tools/pc/world/frame.mjs';
 import { installScenes } from '../../../tools/pc/world/scene-source.mjs';
 import { encodeFrame } from '../../../tools/pc/world/protocol.mjs';
-import { hallBlock,withLayers } from '../../../tools/pc/world/layers.mjs';
+import { hallBlock,viewerBlock,withLayers } from '../../../tools/pc/world/layers.mjs';
 
 export function verifyDome(index) {
   const previous=globalThis.document;
@@ -129,6 +129,34 @@ function checkEntry(hall) {
   }
   st.home.K.site.id='other';
   assert.equal(sample().secondary,undefined);
+  st.home=st.seat=null;
+  const body={visible:true};
+  game.getPerson=()=>body;
+  st.airView={inside:true,next(){body.visible=!body.visible;}};
+  assert.equal(sample().viewerFlags,8);
+  st.seat={doing:{sit:.435}};
+  const deck=sample();
+  assert.equal(deck.viewerFlags,12);
+  assert.match(deck.player.model,/_24$/);
+  assert.equal(deck.secondary,undefined);
+  const chair=viewerBlock(deck);
+  writeFileSync('seated.kwf',withLayers(encodeFrame(deck,126,3),{VWR1:chair}));
+  writeFileSync('conflict.kwf',withLayers(base,{HLL1:payload,VWR1:chair}));
+  st.airView.next();
+  const eye=sample();
+  assert.equal(eye.viewerFlags,14);
+  assert.equal(eye.player.inside,false);
+  writeFileSync('view.kwf',withLayers(encodeFrame(eye,126,4),{VWR1:viewerBlock(eye)}));
+  st.seat=null;
+  assert.equal(sample().viewerFlags,10);
+  st.airView.next();
+  st.airView=null;
+  assert.equal(sample().viewerFlags,undefined);
+  assert.match(sample().player.model,/_16$/);
+  st.seat={doing:{sit:.435}};
+  assert.equal(sample().viewerFlags,4);
+  st.seat.doing.sit=0;
+  assert.equal(sample().viewerFlags,undefined);
   delete globalThis.__koopScenes;
   delete globalThis.__game;
 }

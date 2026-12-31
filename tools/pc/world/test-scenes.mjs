@@ -210,9 +210,10 @@ async function fixture(exe) {
     const writer=frameWriter(root,126,()=>1000);
     const ack=Buffer.alloc(12);
     ack.write('KXA1');ack.writeUInt32LE(126,4);
-    ack.writeUInt32LE(capabilities.scene|capabilities.hall|capabilities.activities|capabilities.transport,8);
+    ack.writeUInt32LE(capabilities.scene|capabilities.hall|capabilities.activities|capabilities.transport|capabilities.viewer,8);
     current.scene=block;
     assert.deepEqual(writer.write(current,1),encodeFrame(current,126,1));
+    assert.deepEqual(writer.write({...current,scene:null,viewerFlags:14},1),encodeFrame(current,126,1));
     await writer.prepare();
     writeFileSync(join(root,'Features.kxl'),ack);
     // A secondary scene owns the frame. Do not append stale outdoor data.
@@ -225,6 +226,15 @@ async function fixture(exe) {
     assert.ok(writer.hall && tour.includes('HLL1') && !tour.includes('SCN1') &&
       !tour.includes('ACT1') && !tour.includes('MOV1'));
     assert.deepEqual(writer.write({...current,hall:{...hall,sky:13}},2),first);
+    assert.deepEqual(writer.write({...current,viewerFlags:12},2),first);
+    assert.deepEqual(writer.write({...current,hall,viewerFlags:14},2),tour);
+    const outside={...current,secondary:null,scene:null};
+    const street=writer.write(outside,2);
+    const seats=writer.write({...outside,viewerFlags:12},2);
+    assert.equal(seats.length,street.length+12);
+    assert.ok(seats.includes('VWR1') && seats.includes('ACT1') && seats.includes('MOV1'));
+    for (const bad of [0,1,2,6,9,15,16,256,12.1,NaN])
+      assert.deepEqual(writer.write({...outside,viewerFlags:bad},2),street);
 
     st.metro.ride={seated:true};st.metro.hideSelf=true;
     const guest={arch:'kr-office-m',phase:.37,gaitMode:1,x:st.pos.x,z:st.pos.z,y:3.7,_gy:8,yaw:.2};

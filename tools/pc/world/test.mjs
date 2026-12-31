@@ -183,6 +183,10 @@ assert.equal(await receive(msg(6,1),700),1);
 assert.equal(await receive(msg(6,1),701,false),0);
 assert.equal(await receive(msg(7,1,100,0),702,false),0);
 assert.equal(await receive(msg(8,0,100,0),703),0);
+assert.equal(await receive(msg(9,1024,100,0),704),1024);
+assert.equal(await receive(msg(10,1024,100,0),705),1024);
+assert.equal(await receive(msg(11,0,100,0),706),0);
+assert.deepEqual(emitted.slice(-2),[['KeyC',true],['KeyC',false]]);
 assert.deepEqual(turns,[[-5,10],[10,10]]);
 
 // A focused UE reader cannot send input after 500 ms without a new serial.

@@ -613,6 +613,7 @@ struct FKoopLiveView
     uint32 LookX = 0, LookY = 0;
     float FractionX = 0, FractionY = 0;
     uint32 Session = 0, Sequence = 0, Last = 0, Mask = 0;
+    bool bCycleCamera = false;
     // Layer views borrow this storage for one tick, including during a
     // session change. Do not release it from Remove() while a frame is open.
     TArray<uint8> PacketBytes;
@@ -793,6 +794,9 @@ struct FKoopLiveView
         uint32 Bits = 0;
         if (!bRelease) for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Keys)); ++I)
             if (Owner->IsInputKeyDown(Keys[I])) Bits |= 1u << I;
+        // Only send the new input bit after a live source has opted in.
+        if (!bRelease && bCycleCamera && Owner->IsInputKeyDown(EKeys::C))
+            Bits |= 1u << UE_ARRAY_COUNT(Keys);
         float X = 0, Y = 0;
         if (!bRelease) Owner->GetInputMouseDelta(X,Y);
         FractionX += X;
@@ -1705,8 +1709,9 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         const int32 Index = Cars.Add(FVehicleLights{Pose,Rig,Output});
         CarSlots.Add(Car ? Car->Id : 0,FVector::DistSquared(Pose.GetLocation(),LightFocus),Index,!bDriver && Output.Headlights());
     };
-    const bool bHidden=(Layers.Secondary.Options&KoopScene::Hidden)!=0;
-    const bool bSeated=(Layers.Secondary.Options&KoopScene::Seated)!=0;
+    const auto PlayerFlags=Layers.Secondary.Options | Layers.Viewer;
+    const bool bHidden=(PlayerFlags&KoopScene::Hidden)!=0;
+    const bool bSeated=(PlayerFlags&KoopScene::Seated)!=0;
     if (bHidden || bSeated) Outfit.Visible(false);
     const bool bFitted=!bHidden && !bSeated && Outfit.Apply(Owner,Folder,F);
     if (F.Mode == 2)
@@ -1977,12 +1982,14 @@ void AKoopController::TickLocalGame()
             L.InviteLayers();
             L.Sequence = L.Last = 0;
             L.LookX = L.LookY = L.Mask = 0;
+            L.bCycleCamera = false;
             L.FractionX = L.FractionY = 0;
         }
         if (F.Serial > L.Last && F.East > -1000 && F.East < 1000 && F.South > -1000 && F.South < 1000)
         {
             L.Seen = Now;
             L.Last = F.Serial;
+            L.bCycleCamera = (Layers.Viewer & KoopLayers::CycleCamera) != 0;
             const FIntPoint Centre(F.East,F.South);
             if (L.Centre != Centre)
             {

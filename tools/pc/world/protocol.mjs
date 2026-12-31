@@ -12,7 +12,7 @@ const vehicle = name => typeof name === 'string' && /^[a-z0-9_-]{1,31}$/i.test(n
 const unit = a => Math.min(1, Math.max(0, a ?? 0));
 const dir = ({ x,y,z }) => [-z,x,y];
 const toDegrees = -180/Math.PI;
-export const keys = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft','KeyF','KeyG','KeyE'];
+export const keys = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft','KeyF','KeyG','KeyE','KeyC'];
 const busy = error => ['EBUSY','EACCES','EPERM'].includes(error.code);
 
 // Sample at most one command per tick. While the editor replaces Keys.kwi

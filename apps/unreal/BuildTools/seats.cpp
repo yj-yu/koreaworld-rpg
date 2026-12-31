@@ -86,10 +86,20 @@ static void Hall()
     const auto Open=[&](const Bytes& B){ return Frame.Open(B.data(),B.size()); };
     const auto Enter=Read("hall.kwf"),Walk=Read("walk.kwf");
     assert(!Open(Read("duplicate.kwf")));
+    const auto Chair=Read("seated.kwf"),Eye=Read("view.kwf");
+    assert(Open(Chair) && Frame.Viewer==(KoopLayers::CycleCamera | KoopScene::Seated));
+    assert(Open(Eye) && (Frame.Viewer&KoopScene::Hidden) && !Frame.Tour.Id && !Frame.Secondary.Items);
+    assert(!Open(Read("conflict.kwf")) && !Frame.Viewer);
+    for (unsigned I=0;I<32;I++)
+    {
+        Bytes Bad=Chair;
+        Bad[Bad.size()-4]=I;
+        assert(Open(Bad)==(I==4 || I==8 || I==10 || I==12 || I==14));
+    }
     assert(Open(Enter) && Frame.Tour.Id==1 && Frame.Tour.Seats==16601 && Frame.Secondary.Options==6);
     assert(Frame.Tour.Origin.X==-100000 && Frame.Tour.Origin.Y==100000 && Frame.Tour.Origin.Z==2000);
     assert(Frame.Secondary.Ambient==2.6f);
-    assert(Open(Walk) && Frame.Tour.Id==1 && !Frame.Secondary.Options);
+    assert(Open(Walk) && Frame.Tour.Id==1 && !Frame.Secondary.Options && !Frame.Viewer);
     assert(Frame.Tour.Origin.X==0 && Frame.Tour.Origin.Y==0 && Frame.Tour.Origin.Z==2000);
     for (unsigned I=0;I<7;I++)
     {

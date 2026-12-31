@@ -149,7 +149,13 @@ export function worldFrame(g = globalThis.__game) {
   const phase = (st.walkPhase || 0) / (2 * Math.PI);
   const moving = st.mode === 'walk' && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
     .some(key => g.keys?.has(key));
-  const row = secondary?.flags&4 ? 24 : moving ? (g.keys.has('ShiftLeft') || g.keys.has('ShiftRight') ? 32 : 0)
+  // An open stand still sees the outdoor city. Only the person under
+  // the camera changes. The original site owns the C toggle and seat.
+  const sit=st.seat?.doing?.sit;
+  const cycle=st.airView?.inside && typeof st.airView.next==='function';
+  const viewerFlags=viewer ? (Number.isFinite(sit) && sit>0 ? 4 : 0) |
+    (cycle && g.getPerson?.()?.visible===false ? 2 : 0) | (cycle ? 8 : 0) : 0;
+  const row = (secondary?.flags ?? viewerFlags)&4 ? 24 : moving ? (g.keys.has('ShiftLeft') || g.keys.has('ShiftRight') ? 32 : 0)
     + Math.floor(16 * (phase - Math.floor(phase))) : 16;
   const flight = st.mode === 'fly' && st.flyVel;
   let arch='kr-youth-m',scale=1;
@@ -210,6 +216,7 @@ export function worldFrame(g = globalThis.__game) {
     ...(motion && {flight:motion}),...(pose && {pose}),
     actors,gait,faces,...(gestures && {gestures}),...(street && {candidates}),...(atmosphere && {atmosphere}),
     ...(secondary && {secondary}),
+    ...(viewerFlags && {viewerFlags}),
     ...(sceneSample?.labels && {boards:sceneSample}),
     ...(!inside && !secondary && globalThis.__koopStreet && {fixtures:globalThis.__koopStreet(ox,oz)}),
     ...(!inside && !secondary && globalThis.__koopActivities && {activity:globalThis.__koopActivities(pos.x,pos.y,pos.z,ox,oz)}),

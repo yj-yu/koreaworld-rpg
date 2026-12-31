@@ -20,10 +20,11 @@ using KoopLive::U32;
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
     FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u,
-    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u,HallData=4194304u };
+    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u,HallData=4194304u,ViewerData=8388608u };
+constexpr U32 CycleCamera=8u;
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false)
 {
-    return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | HallData | StreetData | FlightData | PoseData |
+    return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | HallData | ViewerData | StreetData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) : 0u) : 0u);
@@ -171,6 +172,7 @@ struct Frame
     KoopActivity::Batch Activities;
     KoopScene::Scene Secondary,Labels;
     KoopScene::Hall Tour{};
+    U32 Viewer=0;
     KoopStreet::Batch Fixtures;
     // Default matches the original constant evening estimate on KWF4.
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
@@ -221,9 +223,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>11 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>12 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[11]{};
+        U32 Seen[12]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -295,6 +297,13 @@ struct Frame
             else if (!std::memcmp(Tag,"STR1",4))
             {
                 if (Result.Base.State.Inside || !Result.Fixtures.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"VWR1",4))
+            {
+                if (Result.Base.State.Mode!=1 || Result.Base.State.Inside || Bytes!=sizeof(Result.Viewer)) return false;
+                std::memcpy(&Result.Viewer,Data+Cursor,Bytes);
+                const U32 Allowed=CycleCamera | KoopScene::Hidden | KoopScene::Seated;
+                if ((Result.Viewer&~Allowed) || (!(Result.Viewer&CycleCamera) && Result.Viewer!=KoopScene::Seated)) return false;
             }
             else if (!std::memcmp(Tag,"HLL1",4))
             {
@@ -368,6 +377,7 @@ struct Frame
             Result.Secondary.Ambient=Result.Tour.Ambient;
         }
         const bool InScene=Result.Tour.Id || Result.Secondary.Items;
+        if ((Result.Viewer && InScene) || (N>11 && !Result.Viewer)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
