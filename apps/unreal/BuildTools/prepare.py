@@ -545,6 +545,11 @@ def check_pack(directory):
                 temple = name == "models/procedural/bongeunsa-yard"
                 expected_parts = ["yard-ceramics", "yard-timber"] if temple else [
                     "yard-ceramics", "yard-forged", "yard-timber"]
+                # Old packs and replacement bell geometry have no cast layer.
+                if isinstance(yard, dict) and "bosses" in yard:
+                    ensure(temple and type(yard["bosses"]) is int and yard["bosses"] == 4,
+                           "Incomplete temple casting")
+                    expected_parts.append("yard-bronze")
                 additions = len(expected_parts)
                 extra = variant["parts"][-additions:]
                 ensure(isinstance(yard, dict) and "baseHash" in variant and not seats and not park

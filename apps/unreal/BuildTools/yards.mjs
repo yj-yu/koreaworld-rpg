@@ -81,7 +81,7 @@ for (const id of ['hyochang-park','bongeunsa-yard']) {
   assert.notEqual(recipe.sha256,yardRecipe(id,{...base,sourceHash:'1'.repeat(64)}).sha256);
   assert.deepEqual(detail.parts.slice(0,base.parts.length),base.parts);
   const temple=id==='bongeunsa-yard';
-  assert.deepEqual(extra.map(p=>p.sourceNode),temple ? ['yard-ceramics','yard-timber'] :
+  assert.deepEqual(extra.map(p=>p.sourceNode),temple ? ['yard-ceramics','yard-timber','yard-bronze'] :
     ['yard-ceramics','yard-forged','yard-timber']);
   const count=detail.yardFinish;
   assert.equal(extra.reduce((n,p)=>n+p.indices,0),count.triangles*3);
@@ -90,8 +90,11 @@ for (const id of ['hyochang-park','bongeunsa-yard']) {
   assert.equal(count.hips,4*count.crowns);
   assert.equal(count.rakes,count.hips);
   assert.ok(count.covers>count.crowns*50);
-  if (temple) assert.equal(count.handles+count.studs+count.ends,0);
-  else assert.ok(count.handles>0 && count.handles*28===count.studs && count.ends%14===0);
+  if (temple) {
+    assert.equal(count.handles+count.studs+count.ends,0);
+    assert.equal(count.bosses,4);
+    assert.ok(extra.at(-1).indices<=3*70000);
+  } else assert.ok(count.handles>0 && count.handles*28===count.studs && count.ends%14===0);
   assert.equal(await addYardFinish(id,glb,[base],fail,{get:()=>detail}),detail.parts);
   console.log('[PASS] Original place, overlay, winding and tier precedence',id,count);
 }

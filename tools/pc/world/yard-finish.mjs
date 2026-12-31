@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { Document } from '@gltf-transform/core';
 import { readModel } from '../gltf.mjs';
 import { finish } from './yard-surface.mjs';
+import { casting } from './yard-casting.mjs';
 import { clay } from './yard-clay.mjs';
 import * as hyo from '../../../public/places/hyochang-park-art.js';
 import * as temple from '../../../public/places/bongeunsa-yard-art.js';
@@ -114,6 +115,14 @@ export async function yardFinish(id,bytes) {
   const counts={...clay(tops,carved,beams),...handles(panels(node,painter,'door'),sheet),
     ends:timber(panels(node,painter,'dan'),beams)};
   counts.triangles=carved.emit()+sheet.emit()+beams.emit();
+  if (id==='bongeunsa-yard') {
+    const cast=finish(doc,scene,offset,'yard-bronze',.368,.72);
+    const bosses=casting(node,cast);
+    if (bosses) {
+      counts.bosses=bosses;
+      counts.triangles+=cast.emit();
+    }
+  }
   if (!counts.triangles) throw Error('No near finish for '+id);
   for (const a of doc.getRoot().listAccessors()) a.setBuffer(buffer);
   return {doc,counts};
@@ -125,7 +134,7 @@ export function yardRecipe(id,base) {
   if (!art.has(id)) return;
   const hash=createHash('sha256').update(base.sourceHash);
   for (const file of ['yard-finish.mjs','yard-clay.mjs','yard-ridges.mjs','yard-surface.mjs',
-    '../../../public/places/'+id+'-art.js'])
+    ...(id==='bongeunsa-yard'?['yard-casting.mjs']:[]),'../../../public/places/'+id+'-art.js'])
     hash.update(readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n'));
   return {sha256:hash.digest('hex'),credit:base.credit+', KO-OP tools/pc/world/yard-finish.mjs',license:base.license};
 }

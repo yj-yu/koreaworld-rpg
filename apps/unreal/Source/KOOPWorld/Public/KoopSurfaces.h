@@ -45,6 +45,7 @@ inline int32 YardProfile(const FJsonObject& Part)
         Part.GetStringField(TEXT("material"))!=TEXT("prop")) return 0;
     if (Name==TEXT("yard-ceramics")) return 1;
     if (Name==TEXT("yard-forged")) return 2;
+    if (Name==TEXT("yard-bronze")) return 4;
     return Name==TEXT("yard-timber") ? 3 : 0;
 }
 
