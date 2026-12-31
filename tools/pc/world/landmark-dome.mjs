@@ -236,7 +236,8 @@ export function domeModel(images) {
 export async function domeGroup(parts,cache,writePlan,exterior) {
   if (!canPaint()) return;
   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-  const rules=[...hallInputs,'tools/pc/world/landmark-stands.mjs','tools/pc/world/landmark-dome.mjs'];
+  const rules=[...hallInputs,...['hall-inputs','landmark-stands','landmark-dome','transport-paint']
+    .map(name=>'tools/pc/world/'+name+'.mjs')];
   const entry={
     sha256:sha([exterior,...rules.map(f=>sha(readFileSync(new URL(f,root))))].join('/')),
     license:'CC-BY-SA-4.0',credit:'KO-OP (yj-yu/koreaworld-rpg), Gocheok tour and estimated seating',

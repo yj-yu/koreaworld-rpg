@@ -10,6 +10,8 @@ import { SEOUL_ORIGIN } from '../src/districts.js';
 import { maps } from '../tools/pc/world/region-reach.mjs';
 import { regionCache } from '../tools/pc/world/region-cache.mjs';
 import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
+import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
+import { hallId } from '../tools/pc/world/hall-inputs.mjs';
 import { prepareEditor } from '../tools/pc/develop.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -139,6 +141,23 @@ try {
   };
   assert.equal(checkImage({'../unknown':sha('stone')}),undefined);
   assert.deepEqual(checkImage({[image]:sha('stone')}).parts,parts);
+  // Load independent copies so that Node cannot retain the old registry.
+  // Keep the world, the GLB, the decoder and all referenced bytes fixed.
+  async function revision(label,names,decoder=headerEnd.toString()) {
+    const dir=join(root,label);
+    for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
+      'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json',
+      ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-light','world/landmark-panes',
+        'world/landmark-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
+        .map(name=>'tools/pc/'+name+'.mjs')])
+      put(join(dir,file),readFileSync(new URL('../'+file,import.meta.url)));
+    put(join(dir,'tools/pc/hero-images.mjs'),'export const heroImages='+JSON.stringify(names)+';\nexport '+decoder);
+    const {meshCache}=await import(pathToFileURL(join(dir,'tools/pc/mesh-cache.mjs')));
+    return meshCache(out,{heroes}).get('gate','base',entry);
+  }
+  assert.deepEqual((await revision('added',[...heroImages,'tex/new-roof.jpg'])).parts,parts);
+  assert.equal(await revision('removed',heroImages.filter(id=>id!==image)),undefined);
+  assert.equal(await revision('parser',heroImages,'function headerEnd() { throw Error(); }'),undefined);
   put(join(root,image),'slate');
   assert.equal(meshCache(out,{heroes}).get('gate','base',entry),undefined);
   rmSync(join(root,image));
@@ -172,13 +191,17 @@ try {
   const seats=join(out,'Unreal','Meshes',seatPlan+'.kst');
   const stand={...layer,parts:[...parts,cap,chair]};
   const bowls=['models/heroes/jamsil-stadium','models/heroes/worldcup'];
-  put(world,JSON.stringify({groups:bowls.map(id=>({id,category:'prop',variants:[stand]}))}));
+  const room={...layer,parts:[...parts,chair]};
+  put(world,JSON.stringify({groups:[...bowls,hallId].map(id=>({id,category:'prop',
+    variants:[id===hallId ? room : stand]}))}));
   put(rail,'frames');
   put(join(out,'Unreal','Meshes','SM_chair.kwm'),'shell');
   meshCache(out).finish();
-  for (const id of bowls) assert.equal(meshCache(out).frames(id,base),undefined);
+  for (const id of [...bowls,hallId]) assert.equal(meshCache(out).frames(id,base),undefined);
   put(seats,'plan');
   for (const id of bowls) assert.deepEqual(meshCache(out).frames(id,base),stand);
+  assert.deepEqual(meshCache(out).frames(hallId,base),room);
+  assert.equal(meshCache(out).frames(hallId,{...base,sourceHash:sha('new hall roof')}),undefined);
   const receiptPath=join(out,'..','pc-sync','meshes.json');
   const proof=JSON.parse(readFileSync(receiptPath));
   proof.standRules[bowls[1]]=sha('previous layout');
@@ -187,7 +210,7 @@ try {
   assert.equal(meshCache(out).frames(bowls[1],base),undefined);
   meshCache(out).finish();
   put(seats,'stale');
-  for (const id of bowls) assert.equal(meshCache(out).frames(id,base),undefined);
+  for (const id of [...bowls,hallId]) assert.equal(meshCache(out).frames(id,base),undefined);
   console.log('[PASS] Regional dependencies, new neighbour, seam, unchanged mesh, texture and override');
   // Unchanged canvas data can reuse its conversion across runs. A
   // changed drawing or torn file always takes the full conversion path.

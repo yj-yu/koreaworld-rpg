@@ -4,7 +4,7 @@
 import { readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
-import { heroImages } from './hero-images.mjs';
+import { headerEnd,heroImages } from './hero-images.mjs';
 import { hallId } from './world/hall-inputs.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -26,8 +26,10 @@ const heroFolder=new URL('../../public/models/heroes/',import.meta.url);
 export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   const folder=join(out,'Unreal'),world=join(folder,'World.json');
   const receipt=join(out,'..','pc-sync','meshes.json');
-  const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
-    ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','hero-images.mjs','../../package-lock.json',
+  // The GLB decoder is common. The image registry is checked per reference
+  // in currentImage, so a new atlas need not evict every unrelated mesh.
+  const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,headerEnd.toString(),
+    ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
       'world/landmark-light.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
