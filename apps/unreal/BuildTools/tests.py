@@ -507,6 +507,33 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Texture changed"):
             prepare.check_surface(self.path, part, {})
 
+    def test_pane_surface(self):
+        blob = struct.pack("<4sIIIII4B", b"KWT1", 1, 1, 0, 0, 1, 65, 52, 30, 255)
+        digest = hashlib.sha256(blob).hexdigest()
+        key = hashlib.sha256((digest + "/0|" + digest + "/0|||").encode()).hexdigest()[:24]
+        entry = {"hash": digest, "name": "T_1_" + digest[:24], "uv": 0}
+        folder = self.path / "Textures"
+        folder.mkdir()
+        (folder / (entry["name"] + ".kwt")).write_bytes(blob)
+        part = {"material": "prop", "maps": {"albedo": entry, "glow": entry}, "surfaceKey": key,
+                "normalScale": 1, "occlusion": 1, "paneGrid": [8/512, 12/512, 1/16, 1/24]}
+        self.assertEqual(prepare.check_surface(self.path, part, {}), "_P" + key)
+        for edit in ({"maps": None}, {"alpha": "Blend"}, {"paneGrid": []}, {"paneGrid": [1, 2, 3, 4]},
+                     {"paneGrid": [.2, .1, .2, float("nan")]}, {"maps": {"albedo": entry}},
+                     {"maps": {"albedo": entry, "glow": {**entry, "uv": 1}}}):
+            with self.assertRaisesRegex(ValueError, "pane grid"):
+                prepare.check_surface(self.path, {**part, **edit}, {})
+
+        def triangle(points):
+            tags = b"".join(struct.pack("<32x2f16x", *p) for p in points)
+            prepare.check_pane_tags(bytes(16) + tags + struct.pack("<III", 0, 1, 2), 3)
+        triangle([(2, 2), (2, 5), (4, 5)])
+        for bad in ((0, 0), (0, 2), (1, 1), (800, 1), (float("nan"), 2)):
+            with self.assertRaises(ValueError):
+                triangle([(2, 2), (2, 5), bad])
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            triangle([(0, 0)] * 3)
+
     def test_current(self):
         def mesh(depth, x, z):
             return bytes(16) + struct.pack("<14f", 350, 425, 3000, 0, 0, 1, depth, 1, x, z, 1, 1, 1, 1)

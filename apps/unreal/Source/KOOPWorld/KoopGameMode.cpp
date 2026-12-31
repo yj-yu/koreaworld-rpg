@@ -87,7 +87,18 @@ UStaticMesh* ReadMesh(const FString& Package)
 FString KoopSurfaces::PartPackage(const FJsonObject& Part)
 {
     return AssetRoot + Part.GetStringField(TEXT("name")) +
-        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")));
+        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),Part.HasField(TEXT("paneGrid")));
+}
+
+bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+    if (!Part.TryGetArrayField(TEXT("paneGrid"),Values) || !Values || Values->Num()!=4) return false;
+    double Grid[4];
+    for (int32 I=0;I<4;++I)
+        if (!(*Values)[I]->TryGetNumber(Grid[I]) || !(Grid[I]>0. && Grid[I]<=.5)) return false;
+    Mat->SetVectorParameterValue(TEXT("PaneGrid"),FLinearColor(Grid[0],Grid[1],Grid[2],Grid[3]));
+    return true;
 }
 
 UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
@@ -278,6 +289,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                     {
                         Mat->SetScalarParameterValue(TEXT("NormalScale"), Part->GetNumberField(TEXT("normalScale")));
                         Mat->SetScalarParameterValue(TEXT("Occlusion"), Part->GetNumberField(TEXT("occlusion")));
+                        if (bCinematic && !bBase) KoopSurfaces::BindPanes(Mat,*Part);
                     }
                     const auto Glow = VectorField(Part, TEXT("emission"));
                     Mat->SetScalarParameterValue(TEXT("LensR"), Glow.X);

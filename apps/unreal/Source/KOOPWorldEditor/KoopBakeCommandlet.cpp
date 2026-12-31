@@ -104,7 +104,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
-    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha);
+    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")));
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -142,7 +142,19 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     for (const TCHAR C : Hash) if (!FChar::IsHexDigit(C)) return false;
     for (const TCHAR C : Kind) if (!FChar::IsAlpha(C)) return false;
 
-    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")));
+    const bool bPanes=Part->HasField(TEXT("paneGrid"));
+    if (bPanes)
+    {
+        if (Kind!=TEXT("prop") || Part->HasField(TEXT("alpha")) ||
+            !Part->HasTypedField<EJson::Object>(TEXT("maps")) ||
+            !Part->HasTypedField<EJson::Array>(TEXT("paneGrid"))) return false;
+        const auto Maps=Part->GetObjectField(TEXT("maps"));
+        if (Maps->Values.Num()!=2 || !Maps->HasTypedField<EJson::Object>(TEXT("albedo")) ||
+            !Maps->HasTypedField<EJson::Object>(TEXT("glow"))) return false;
+        for (const auto& Pair:Maps->Values)
+            if (Pair.Value->AsObject()->GetIntegerField(TEXT("uv"))!=0) return false;
+    }
+    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))

@@ -66,5 +66,45 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   assert.equal(await landmarkDetail(detailed,readFileSync(new URL('../public/'+detailed+'.glb',import.meta.url))),undefined);
   console.log('[PASS] Original window grids, one extra mesh and no duplicated texture or placement');
 }
+// The new optical surface must not take over a painted entrance or a
+// beacon using the same material. Compare every other byte of the KWM.
+{
+  const {default:assert}=await import('node:assert/strict');
+  const {readFileSync}=await import('node:fs');
+  const {readModel}=await import('../tools/pc/gltf.mjs');
+  const {encodeMesh}=await import('../tools/pc/ue-mesh.mjs');
+  const {surfaceCoordinates}=await import('../tools/pc/ue-textures.mjs');
+  const {paneCoordinates}=await import('../tools/pc/world/landmark-panes.mjs');
+  for (const name of ['wonju-nhis','cheonan-pentaport-101','songdo-campustown-rise-a','busan-ipark-1','paju-unjeong-rise-a']) {
+    const id='models/heroes/'+name;
+    const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
+    const root=(await readModel(raw,id)).getRoot();
+    let panes=0,plain=0;
+    for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives()??[]) {
+      const original=surfaceCoordinates(prim);
+      const tags=paneCoordinates(id,node,prim,original);
+      if (!tags) continue;
+      assert.equal(prim.getMaterial().getName(),name+'_water');
+      assert.equal(original.channels.length,1);
+      assert.equal(paneCoordinates(id+'-other',node,prim,original),undefined);
+      assert.equal(paneCoordinates(id,node,prim,tags),undefined);
+      const before=encodeMesh(node,prim,true,original),after=encodeMesh(node,prim,true,tags);
+      const count=after.readUInt32LE(4),index=16+56*count;
+      assert.ok(tags.paneGrid.every(n=>n>0 && n<=.5));
+      for (let j=index;j<after.length;j+=12) {
+        const marks=[0,4,8].map(k=>after.readFloatLE(16+56*after.readUInt32LE(j+k)+32)>1);
+        assert.ok(marks.every(v=>v===marks[0]));
+        if (marks[0]) panes++;
+        else plain++;
+      }
+      for (let i=0;i<count;i++) after.fill(0,16+56*i+32,16+56*i+40);
+      assert.deepEqual(after,before);
+      prim.setAttribute('TEXCOORD_1',prim.getAttribute('TEXCOORD_0'));
+      assert.equal(paneCoordinates(id,node,prim,original),undefined);
+    }
+    assert.ok(panes>0 && plain>0,name);
+  }
+  console.log('[PASS] Landmark window islands, shared light maps, plain surfaces and byte-identical source channels');
+}
 // Nothing else ran this one, so it stayed broken after the road input it reads changed.
 await import('../tools/pc/world/test-crossings.mjs');

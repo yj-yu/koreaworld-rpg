@@ -11,13 +11,28 @@ const read=texture=>{
   return (x,y)=>data.readUIntBE(4*(y*width+x),3);
 };
 
-function layout(mat) {
+function layout(mat,leveled) {
   const day=mat.getBaseColorTexture(),night=mat.getEmissiveTexture();
   if (day?.getMimeType()!=='image/png' || night?.getMimeType()!=='image/png') return;
   const [width,height]=day.getSize(),[w,h]=night.getSize();
   if (height!==h || ![128,256,512].includes(height) || ![256,512].includes(width) ||
       ![128,256,512].includes(w)) return;
   const colour=read(day);
+  // scripts/lib/leveled-glass.mjs keeps a lamp palette and foyer in
+  // the top 24 rows. Recover the sill pitch from the painted floors.
+  // A mechanical screen starts one texel off this grid.
+  if (leveled && width===256 && colour(0,0)===0xffffff) {
+    const emission=read(night);
+    if (emission(0,0)!==0xffbc6c || emission(w*3/8,0)!==0xfc2d13 ||
+        emission(w*7/8,0)!==0x74dbb5) return;
+    const samples=[1,17,29,53,77,97];
+    const repeated=y=>samples.every(x=>colour(x,height-1)===colour(x,height-1-y));
+    for (let pitch=4;pitch<=9;pitch++) {
+      if (repeated(pitch) && repeated(2*pitch) && repeated(3*pitch) && !repeated(Math.floor(pitch/2)))
+        return {kind:'leveled',width,height,pitch,stride:4,band:repeated(1)?2:1,rows:Math.floor((height-24)/pitch)};
+    }
+    return;
+  }
   // scripts/lib/civic-glass.mjs also permits custom panels anywhere under
   // the lamp strip. Check each occupied cell again when reading the quad.
   if (width===512 && w===width && height===512 && colour(0,0)===0xd4e4ec &&
@@ -68,9 +83,10 @@ export function windowPanels(node,prim) {
       mat.getAlphaMode()!=='OPAQUE' || mat.getNormalTexture() || mat.getMetallicRoughnessTexture() ||
       mat.getOcclusionTexture() || [mat.getBaseColorTextureInfo(),mat.getEmissiveTextureInfo()]
         .some(t=>!t || t.getTexCoord()!==0 || t.listExtensions().length)) return [];
-  const grid=layout(mat);
+  const grid=layout(mat,node.getExtras().standardCount!==undefined);
   if (!grid) return [];
-  const {kind,width,height,pitch,stride,rows,good}=grid,civic=kind==='civic';
+  const {kind,width,height,pitch,stride,rows,good}=grid;
+  const civic=kind==='civic',leveled=kind==='leveled';
   const transform=new Matrix4().fromArray(node.getWorldMatrix());
   const point=i=>new Vector3().fromArray(pos.getElement(i,[])).applyMatrix4(transform);
   const pixel=i=>{
@@ -86,13 +102,13 @@ export function windowPanels(node,prim) {
     if (hi<=lo || r<=l) continue;
     const [u,v]=pixel(b),[x,y]=pixel(d);
     if (!near(l,u) || !near(hi,v) || !near(r,x) || !near(lo,y)) continue;
-    const first=(l-(civic?.5:0))/stride,end=(r+(civic?.5:0))/stride;
-    const floor=(lo-.5)/pitch,top=(hi+.5)/pitch;
-    if (![first,end,floor,top].every(integer) || l<0 || r>width ||
-        Math.round(floor)<0 || Math.round(top)>rows) continue;
+    const first=(l-(civic ? .5 : 0))/stride,end=(r+(civic ? .5 : 0))/stride;
+    const floor=(lo-(leveled && lo>1 ? 0 : .5))/pitch,top=(hi+(leveled ? 0 : .5))/pitch;
+    if (!integer(floor) || !integer(top) || (!leveled && (!integer(first) || !integer(end))) ||
+        l<0 || r>width || Math.round(floor)<0 || Math.round(top)>rows) continue;
     const left=Math.round(first),low=Math.round(floor);
-    const bays=Math.round(end)-left,levels=Math.round(top)-low;
-    if (bays<1 || levels<1 || (kind==='residential' && levels!==rows)) continue;
+    const bays=leveled ? end-first : Math.round(end)-left,levels=Math.round(top)-low;
+    if (bays<(leveled ? .2 : 1) || levels<1 || (kind==='residential' && levels!==rows)) continue;
     if (civic && !Array.from({length:levels},(_,i)=>good.subarray((low+i)*64+left,
       (low+i)*64+left+bays)).every(row=>row.every(Boolean))) continue;
     const origin=point(a),up=point(b).sub(origin),across=point(d).sub(origin);
@@ -101,8 +117,53 @@ export function windowPanels(node,prim) {
         point(c).distanceTo(origin.clone().add(across).add(up))>.02) continue;
     const front=up.clone().cross(across).normalize();
     if (civic) front.negate();
-    panels.push({grid,indices:[a,b,c,d],origin,across,up,front,bays,levels});
+    panels.push({grid,start:j,indices:[a,b,c,d],origin,across,up,front,bays,levels});
     j+=3;
   }
   return panels;
+}
+
+// Mark only complete, isolated window surfaces. Reject connected islands
+// touching a non-window triangle. Interpolating an active tag towards zero
+// would put a moving stripe through a shared lobby or mechanical screen.
+export function paneCoordinates(id,node,prim,coords) {
+  const mat=prim.getMaterial();
+  if (coords?.channels.length!==1 || !id.startsWith('models/heroes/') ||
+      mat?.getName()!==id.slice(id.lastIndexOf('/')+1)+'_water') return;
+  const panels=windowPanels(node,prim);
+  if (!panels.length) return;
+  const {grid}=panels[0],{width,height,pitch,stride,kind}=grid;
+  const ix=prim.getIndices(),uv=prim.getAttribute('TEXCOORD_0');
+  const parent=Int32Array.from({length:uv.getCount()},(_,i)=>i);
+  const active=new Uint8Array(ix.getCount()/3);
+  const root=i=>{
+    while (i!==parent[i]) {
+      parent[i]=parent[parent[i]];
+      i=parent[i];
+    }
+    return i;
+  };
+  for (const {start,indices} of panels) {
+    active[start/3]=active[start/3+1]=1;
+    const first=root(indices[0]);
+    for (const i of indices) parent[root(i)]=first;
+  }
+  const blocked=new Uint8Array(parent.length);
+  for (let j=0;j<ix.getCount();j++) if (!active[Math.floor(j/3)]) blocked[root(ix.getScalar(j))]=1;
+  const mask=new Uint8Array(parent.length);
+  for (const {indices} of panels) if (!blocked[root(indices[0])]) for (const i of indices) mask[i]=1;
+  if (!mask.includes(1)) return;
+  // Keep UV0 intact. UV1 measures bays and storeys from the centre of
+  // the painted separators. Bias by two so that (0,0) is always unmarked.
+  const band=grid.band??1;
+  const offset=kind==='civic' ? .5 : -band*.5;
+  const tag={getElement(i,out) {
+    if (mask[i]) {
+      uv.getElement(i,out);
+      out[0]=2+(out[0]*width-.5)/stride;
+      out[1]=2+((1-out[1])*height+offset)/pitch;
+    } else out[0]=out[1]=0;
+    return out;
+  }};
+  return {channels:[coords.channels[0],tag],paneGrid:[stride/width,pitch/height,.5/stride,band*.5/pitch]};
 }

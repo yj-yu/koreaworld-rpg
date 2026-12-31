@@ -3,6 +3,7 @@
 #include "KoopFrame.h"
 
 class UStaticMesh;
+class UMaterialInstanceDynamic;
 class FJsonObject;
 
 // The editor and renderer must agree on material names even when an artist
@@ -35,8 +36,9 @@ inline FString Suffix()
 
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
-inline FString MeshRevision(const FString& Kind, bool bBucket)
+inline FString MeshRevision(const FString& Kind, bool bBucket, bool bPanes=false)
 {
+    if (bPanes) return TEXT("_Pane")+Suffix();
     if (bBucket) return Suffix();
     for (const auto* Style : Styles) if (Kind == Style) return Suffix();
     return FString();
@@ -44,4 +46,5 @@ inline FString MeshRevision(const FString& Kind, bool bBucket)
 
 FString PartPackage(const FJsonObject& Part);
 UStaticMesh* LoadPart(const FJsonObject& Part);
+bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

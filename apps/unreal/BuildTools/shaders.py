@@ -18,12 +18,15 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
-PACKED = {"Facade", "Facade normal", "Rain film"}  # float4 outputs of the pixel stage
+PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
+    "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
+    "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
+    "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
     "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
     "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
     "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float"},

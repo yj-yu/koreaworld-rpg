@@ -373,7 +373,16 @@ struct FSiteLight
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
-    bool bVertexLight=false, bNightOnly=false;
+    bool bVertexLight=false, bNightOnly=false, bPanes=false;
+    void GlassWeather(float Wet, float Rate) const
+    {
+        if (!bPanes) return;
+        if (auto* Mat=Material.Get())
+        {
+            Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
+            Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
+        }
+    }
     void Apply(uint32 Phase,float Night) const
     {
         if (auto* Mat=Material.Get())
@@ -855,10 +864,14 @@ struct FKoopLiveView
         if (FMath::IsNearlyEqual(Night,InNight) && FMath::IsNearlyEqual(Wet,InWet) &&
             FMath::IsNearlyEqual(Snow,InSnow) && FMath::IsNearlyEqual(RainRate,InRate)) return;
         const bool bNightChanged = !FMath::IsNearlyEqual(Night,InNight);
+        const bool bGlassChanged = !FMath::IsNearlyEqual(Wet,InWet) || !FMath::IsNearlyEqual(RainRate,InRate);
         Night = InNight;
         Wet = InWet;
         Snow = InSnow;
         RainRate = InRate;
+        if (bGlassChanged && bCinematic && !bBaseOnly)
+            for (const auto& Pair:Loaded)
+                for (const auto& Light:Pair.Value.SiteLights) Light.GlassWeather(Wet,RainRate);
         if (bNightChanged && SitePhase==3u) ApplySiteLights();
         for (auto& Pair : Materials) if (Pair.Value.IsValid()) ApplyWeather(Pair.Value.Get());
         for (int32 I = Lamps.Num()-1; I >= 0; --I)
@@ -1183,7 +1196,11 @@ struct FKoopLiveView
             Staging->SetWorldLocation(Offset);
             Staging->RegisterComponent();
             Staging.Reset();
-            for (const auto& Light : Entry.SiteLights) Light.Apply(SitePhase,Night);
+            for (const auto& Light : Entry.SiteLights)
+            {
+                Light.Apply(SitePhase,Night);
+                Light.GlassWeather(Wet,RainRate);
+            }
             for (auto& Prop : Entry.Props) if (Prop.IsValid()) Prop->SetVisibility(true);
             if (bRemovedEdge || (Entry.Ground.IsValid() && Entry.Ground->Fine)) JoinNeighbours(Key);
             if (bCinematic && Entry.Level==KoopScenery::Streets)
@@ -1293,9 +1310,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 FVector Glow;
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
+                Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
                 if (bEmission && Clock && Clock->Enabled && SiteLights && BindSiteLight(Part,*Clock,Glow,Site.Light))
                 {
                     Site.Material=Mat;
+                    Site.GlassWeather(View.Wet,View.RainRate);
                     FString Mode;
                     if (Part->TryGetStringField(TEXT("vertexLight"),Mode))
                     {

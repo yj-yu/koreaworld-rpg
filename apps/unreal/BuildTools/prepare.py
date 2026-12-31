@@ -239,6 +239,12 @@ def check_districts(directory, paints, textures):
 def check_surface(directory, part, textures):
     slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
+    if "paneGrid" in part:
+        grid = part["paneGrid"]
+        ensure(isinstance(grid, list) and len(grid) == 4 and
+               all(type(v) in (float, int) and 0 < v <= .5 for v in grid) and
+               "alpha" not in part and set(maps or {}) == {"albedo", "glow"} and
+               all(item.get("uv") == 0 for item in maps.values()), "Invalid pane grid")
     if maps is None:
         ensure("surfaceKey" not in part, "Unexpected surface key")
         return ""
@@ -266,6 +272,20 @@ def check_surface(directory, part, textures):
     key = hashlib.sha256("|".join(signature).encode()).hexdigest()[:24]
     ensure(part["surfaceKey"] == key, "Outdated material binding")
     return "_P" + key
+
+
+def check_pane_tags(payload, nv):
+    """UV1 uses positive bay coordinates. Other islands must be exactly zero."""
+    flags = bytearray()
+    view = memoryview(payload)
+    for x, y in struct.iter_unpack("<32x2f16x", view[16:16+56*nv]):
+        ensure((x == 0 and y == 0) or (1 < x <= 131 and 1 < y <= 131), "Invalid pane tag")
+        flags.append(int(x > 0))
+    seen = False
+    for a, b, c in struct.iter_unpack("<III", view[16+56*nv:]):
+        ensure(flags[a] == flags[b] == flags[c], "Mixed pane triangle")
+        seen |= bool(flags[a])
+    ensure(seen, "Missing pane triangles")
 
 
 def check_water(payload, nv, seams):
@@ -468,6 +488,10 @@ def check_pack(directory):
                        0 < ni == part["indices"] and ni % 3 == 0 and len(payload) == 16 + 56*nv + 4*ni,
                        "Invalid geometry layout")
                 ensure(indices_below(memoryview(payload)[16+56*nv:], nv), "Invalid index")
+                if "paneGrid" in part:
+                    ensure(group["id"].startswith("models/heroes/") and group["category"] == "prop",
+                           "Unexpected pane surface")
+                    check_pane_tags(payload, nv)
                 ensure(finite_floats(memoryview(payload)[16:16+56*nv]), "Non-finite geometry")
                 if material == "water":
                     check_water(payload, nv, seams)

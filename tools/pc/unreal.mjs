@@ -16,6 +16,7 @@ import { lightsFor } from './world/landmark-light.mjs';
 import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
+import { paneCoordinates } from './world/landmark-panes.mjs';
 export { encodeMesh,toUE };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -87,7 +88,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           if (!(cutoff >= 0 && cutoff <= 1)) throw Error('Invalid mask cutoff ' + id);
           surface.alpha = 'Mask' + Math.round(cutoff*1000000);
         }
-        const bytes = encodeMesh(node,prim,!!surface.maps,coords,!!surface.alpha);
+        // The unused tag channel can describe a window in the base GLB.
+        // Authored tiers and all texture coordinates stay in the artist's control.
+        const panes = category==='prop' && tier==='base' && surface.maps ?
+          paneCoordinates(id,node,prim,coords) : undefined;
+        if (panes) surface.paneGrid=panes.paneGrid;
+        const bytes = encodeMesh(node,prim,!!surface.maps,panes??coords,!!surface.alpha);
         const material = category === 'map' ? mat?.getName() : 'prop';
         if (!['prop','terrain','road','wall','shop','glass','det','water'].includes(material)) throw Error('unknown surface');
         const ior = mat?.getExtension('KHR_materials_ior')?.getIOR() ?? 1.5;

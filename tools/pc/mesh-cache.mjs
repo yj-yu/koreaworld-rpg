@@ -27,11 +27,10 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   const receipt=join(out,'..','pc-sync','meshes.json');
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
     ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','hero-images.mjs','../../package-lock.json',
-      'world/landmark-light.mjs','../../src/landmarks/glow.js']
+      'world/landmark-light.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
-  const frameRules=sha(['world/landmark-art.mjs','world/landmark-panes.mjs']
-    .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join(''));
+  const frameRules=sha(readFileSync(new URL('world/landmark-art.mjs',import.meta.url)));
   let reuseFrames=false;
   const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;

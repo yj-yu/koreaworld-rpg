@@ -49,7 +49,7 @@ struct FLayer
 };
 
 inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const TMap<FString, FLayer>& Layers,
-    const FString& Alpha)
+    const FString& Alpha, bool bPanes=false)
 {
     M->PreEditChange(nullptr);
     M->SetShadingModel(MSM_DefaultLit);
@@ -1063,6 +1063,147 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Input(Cast,TEXT("Stone"),Metallic);
             Input(Cast,TEXT("Trim"),Param(TEXT("TrimMetal"),.2f,2630));
             Data->Metallic.Connect(0,Cast);
+            M->PostEditChange();
+            return;
+        }
+        if (bPanes)
+        {
+            // Only base landmark GLBs with verified window islands set this
+            // parameter. Black retains the unmodified PBR material on base.
+            auto* Grid=Node<UMaterialExpressionVectorParameter>(M,-850,2040);
+            Grid->ParameterName=TEXT("PaneGrid");
+            Grid->DefaultValue=FLinearColor::Black;
+            Grid->UpdateParameterGuid(true,true);
+            auto* Probe=Custom(TEXT("Pane sampling"),TEXT(
+                "float2 px=fwidth(RoadTag);\n"
+                "float span=max(px.x,px.y);\n"
+                "float focus=1.-smoothstep(.054,.21,span);\n"
+                "[branch] if (Grid.x<=0. || RoadTag.x<1. || focus<=0.) return float4(Ribbon,0.,Metal);\n"
+                "// Narrow the painted bars at close range. All offsets are relative to\n"
+                "// this bay. Far views use the original, mip-filtered window density.\n"
+                "float2 uv=frac(RoadTag);\n"
+                "float2 edge=.5-abs(uv-.5);\n"
+                "float2 seal=float2(Grid.z,Band);\n"
+                "float2 scale=float2(Grid.x,-Grid.y);\n"
+                "float2 full=1.-smoothstep(.025,.14,px);\n"
+                "float2 open=smoothstep(0.,float2(.048,.032)+min(px,.055),edge);\n"
+                "float2 bias=(1.-2.*uv)*min(.30,1.84*seal)*full*open;\n"
+                "float2 border=Grid.xy*seal;\n"
+                "float2 st=clamp(Ribbon+scale*bias,border,1.-border);\n"
+                "float2 aa=clamp(px*.6,.002,.09);\n"
+                "float2 face=smoothstep(float2(.024,.014)-aa,float2(.024,.014)+aa,edge);\n"
+                "return float4(lerp(Ribbon,st,focus),focus,lerp(Metal,.018,focus*face.x*face.y));"),-1250);
+            Probe->OutputType=CMOT_Float4;
+            Input(Probe,TEXT("Grid"),Grid);
+            Input(Probe,TEXT("Band"),Grid,4);
+            Input(Probe,TEXT("Metal"),Metallic);
+            Data->Metallic.Connect(0,Half(Probe,true,700));
+            auto* Pane=Half(Probe,false,-1010);
+            auto* Address=Node<UMaterialExpressionComponentMask>(M,-1550,-1170);
+            Address->Input.Connect(0,Probe);
+            Address->R=Address->G=true;
+            Address->B=Address->A=false;
+            auto* Paint=Sample(Layers.FindChecked(TEXT("albedo")),-940);
+            auto* Lamp=Sample(Layers.FindChecked(TEXT("glow")),410);
+            Paint->Coordinates.Connect(0,Address);
+            Lamp->Coordinates.Connect(0,Address);
+            auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-850,-1030);
+            Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+            auto* Depth=Custom(TEXT("Pane depth"),TEXT(
+                "float3 colour=Tint*Paint;\n"
+                "float2 sx=ddx(RoadTag),sy=ddy(RoadTag);\n"
+                "float3 dx=ddx(Eye)*.01,dy=ddy(Eye)*.01;\n"
+                "float det=sx.x*sy.y-sx.y*sy.x;\n"
+                "[branch] if (Pane.z<=0. || abs(det)<1.e-11) return float4(colour,1.);\n"
+                "// Eye is camera-relative, in cm. Solve for actual metres per bay and\n"
+                "// floor before projecting the recess. No dependence on the tile origin.\n"
+                "float3 u=(dx*sy.y-dy*sx.y)/det;\n"
+                "float3 v=(dy*sx.x-dx*sy.x)/det;\n"
+                "float3 normal=cross(u,v);\n"
+                "float3 look=-Eye*rsqrt(max(1.e-6,dot(Eye,Eye)));\n"
+                "float cosine=abs(dot(normal,look))*rsqrt(max(1.e-9,dot(normal,normal)));\n"
+                "float2 slope=float2(dot(look,u),dot(look,v))/max(float2(dot(u,u),dot(v,v)),.01);\n"
+                "float2 ray=clamp(slope/max(cosine,.16),-2.5,2.5);\n"
+                "float2 px=abs(sx)+abs(sy);\n"
+                "float2 aa=clamp(.68*px,.002,.09);\n"
+                "float2 uv=frac(RoadTag);\n"
+                "float2 edge=.5-abs(uv-.5);\n"
+                "float2 lip=float2(.024,.014);\n"
+                "float2 bead=smoothstep(lip-aa,lip+aa,edge);\n"
+                "float glass=bead.x*bead.y;\n"
+                "float2 inside=.5-abs(uv-.5-.14*ray);\n"
+                "float2 opening=smoothstep(lip-aa,lip+aa+.018,inside);\n"
+                "float reveal=opening.x*opening.y;\n"
+                "float contact=smoothstep(.0,.105,min(inside.x,inside.y));\n"
+                "float2 shade=uv-ray*.32;\n"
+                "// Deterministic blinds modulate the painted light. No new lamps or windows.\n"
+                "float seed=frac(dot(floor(RoadTag),float2(.75487766,.56984029)));\n"
+                "float slat=sin((shade.y*21.+seed)*6.2831853);\n"
+                "float blind=(1.-smoothstep(.012,.025,px.y))*smoothstep(.24,.34,seed);\n"
+                "blind*=smoothstep(.02,.06,shade.x)*(1.-smoothstep(.94,.98,shade.x));\n"
+                "blind*=smoothstep(.16+.68*seed,.21+.68*seed,shade.y);\n"
+                "float scrim=1.-(.18+.14*slat)*blind;\n"
+                "float rim=lerp(.48,.86,smoothstep(.0,.025,min(edge.x,edge.y)));\n"
+                "float gain=lerp(rim,lerp(.51,.93+.07*contact,reveal)*scrim,glass);\n"
+                "float passage=lerp(.12,(.37+.63*reveal)*scrim,glass);\n"
+                "return float4(colour*lerp(1.,gain,Pane.z),lerp(1.,passage,Pane.z));"),-720);
+            Depth->OutputType=CMOT_Float4;
+            Input(Depth,TEXT("Eye"),Eye);
+            Input(Depth,TEXT("Pane"),Pane);
+            Input(Depth,TEXT("Paint"),Paint);
+            Data->BaseColor.Connect(0,Half(Depth,false,-620));
+            auto* Finish=Custom(TEXT("Pane finish"),TEXT(
+                "float2 px=fwidth(RoadTag);\n"
+                "[branch] if (Pane.z<=0.) return float4(0.,0.,1.,Finish);\n"
+                "float2 uv=frac(RoadTag),edge=.5-abs(uv-.5);\n"
+                "float2 aa=clamp(.68*px,.002,.09);\n"
+                "float2 lip=float2(.024,.014);\n"
+                "float2 bead=smoothstep(lip-aa,lip+aa,edge);\n"
+                "float glass=bead.x*bead.y;\n"
+                "float seed=frac(dot(floor(RoadTag),float2(.41421356,.7320508)));\n"
+                "float span=max(px.x,px.y);\n"
+                "float sharp=1.-smoothstep(.012,.069,span);\n"
+                "// Slight pane bow, a rolled seal at the perimeter, and a narrow highlight\n"
+                "// at the contact edge. Tangent V runs downwards on the source texture.\n"
+                "float2 slope=(.5-uv)*(.012+.015*seed);\n"
+                "slope+=.0025*sin(float2(uv.y*17.,uv.x*13.)+seed*6.2831853);\n"
+                "float2 roll=1.-smoothstep(0.,.016,abs(edge-lip));\n"
+                "slope+=sign(.5-uv)*roll*.107*sharp;\n"
+                "float wet=saturate(Wetness*.82+RainRate*.27);\n"
+                "float detail=wet*(1.-smoothstep(.003,.017,span))*glass;\n"
+                "float film=0.;\n"
+                "[branch] if (detail>.001)\n"
+                "{\n"
+                "    // Sparse vertical runs. Reduce the high frequencies to a uniform wet\n"
+                "    // film before they become smaller than a pixel.\n"
+                "    float column=floor(uv.x*13.);\n"
+                "    float phase=frac(column*.61803399+seed);\n"
+                "    float time=frac(SecondsInScene*.125)*floor(2.+phase*4.)*step(.005,RainRate);\n"
+                "    float2 st=float2(frac(uv.x*13.)-.28-.44*phase,frac(uv.y*6.+phase*7.+time)-.19);\n"
+                "    st.x+=.035*sin(st.y*8.+phase*6.);\n"
+                "    float2 beadUV=st*float2(9.,13.);\n"
+                "    float head=1.-smoothstep(.12,1.,dot(beadUV,beadUV));\n"
+                "    float trail=(1.-smoothstep(.016,.048,abs(st.x)))*smoothstep(-.06,.025,st.y)*(1.-smoothstep(.08,.68,st.y));\n"
+                "    film=detail*max(head,trail*.62);\n"
+                "    slope+=detail*(beadUV*head*.20+float2(st.x*trail,0.));\n"
+                "}\n"
+                "float coat=lerp(.168+.049*seed,.113+.032*seed,wet)+.042*(1.-sharp);\n"
+                "float rough=lerp(.39,coat,glass)-.035*film;\n"
+                "float2 n=slope*float2(1.,-1.)*Pane.z;\n"
+                "return float4(normalize(float3(n,1.)),lerp(Finish,max(.095,rough),Pane.z));"),100);
+            Finish->OutputType=CMOT_Float4;
+            Input(Finish,TEXT("Pane"),Pane);
+            Input(Finish,TEXT("Finish"),Roughness);
+            Input(Finish,TEXT("RainRate"),Param(TEXT("RainRate"),0,2200));
+            Data->Roughness.Connect(0,Half(Finish,true,160));
+            Data->Normal.Connect(0,Half(Finish,false,510));
+            auto* Light=Node<UMaterialExpressionMultiply>(M,-400,1340);
+            Light->A.Connect(0,Lamp);
+            Light->B.Connect(0,Glow);
+            auto* Through=Node<UMaterialExpressionMultiply>(M,-120,1340);
+            Through->A.Connect(0,Light);
+            Through->B.Connect(0,Half(Depth,true,1050));
+            Data->EmissiveColor.Connect(0,Through);
             M->PostEditChange();
             return;
         }
