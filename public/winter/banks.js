@@ -25,7 +25,7 @@ export function banks(c){
       let cars=0;
       for(const a of g.traffic?.parked||[]){
         const m=a.motion;
-        if(!m||!(a.wid>1)||Math.hypot(m[4]-c.p.x,m[6]-c.p.z)>13)continue;
+        if(!m||c.sheltered?.(m[4],m[5],m[6])||!(a.wid>1)||Math.hypot(m[4]-c.p.x,m[6]-c.p.z)>13)continue;
         for(const side of [-1,1])for(let i=-2;i<=2;i++){
           const r=side*a.wid*.51,u=i*a.len*.19;
           heap(m[4]+r*Math.cos(m[9])+u*Math.sin(m[9]),m[5],m[6]-r*Math.sin(m[9])+u*Math.cos(m[9]),m[9],.18,.006*c.fall);

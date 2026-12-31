@@ -5,7 +5,7 @@ import './contact-moves.js';
 import { GESTURES, umbrellaGrip } from './gestures.js';
 
 export const DRAWN = { umbrella: 1, stroller: 2, trolley: 4, bag: 8, dog: 16 };          // things we draw ourselves, so npc-places.js leaves them out
-const HANDS = { phone: 2, sleeve: 2, rub: 2, warm: 2, hips: 2, stretch: 2, bounce: 2, shrug: 2, breathe: 0, look: 0 };          // hands a small habit takes, one when not listed
+const HANDS = { cold_step: 2, phone: 2, sleeve: 2, rub: 2, warm: 2, hips: 2, stretch: 2, bounce: 2, shrug: 2, breathe: 0, look: 0 };          // hands a small habit takes, one when not listed
 const STROLLERS = ['#1e3a5f', '#52525b', '#d6c7a1', '#27272a', '#6b7a5a', '#9f1239'], TROLLEYS = ['#1f2a44', '#5b2333', '#2f4f3a', '#4b4b52', '#1c1c1e', '#7a4b6b'], SACKS = ['#2f4f3a', '#8a7b5c', '#1f2a44', '#7a2e2e', '#5b6770'];
 const STRAIGHT = [0, 1, 0];
 const hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0'), clamp = (x, a, b) => Math.min(b, Math.max(a, x));

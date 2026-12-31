@@ -895,6 +895,11 @@ export function rankBoost(x, z, stations, now) {
 export const TAXI_WX = { rain: { d: [0.938, 0.914], s: [0.979, 0.959] }, heat: { d: [1.003, 1.043] } };
 export function taxiWx(wd = weekday(), W = globalThis.__game?.weather, h = 12, mon = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) { // 달은 한국 시각(브라우저 시간대 아님)
   const i = wd === 0 || wd === 6 ? 1 : 0, o = { d: 1, s: 1 }, L = W?.liveData;
+  if (W?.mode === 'snow') {
+    const depth = Math.min(1,Math.max(0,W.snowCover || 0));
+    o.d += .16 + .22 * depth;
+    o.s -= .06 + .16 * depth;
+  }
   if (W?.mode === 'rain') { o.d = TAXI_WX.rain.d[i]; o.s = TAXI_WX.rain.s[i]; }
   if ((W?.liveOn || W?.climOn) && mon >= 6 && mon <= 9 && Number.isFinite(L?.tempC) && L.tempC + 4.2 - 4.2 * Math.cos(((h - 15) / 24) * 2 * Math.PI) >= 33) o.d *= TAXI_WX.heat.d[i];
   return o;

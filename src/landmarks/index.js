@@ -1476,6 +1476,8 @@ export function* landmarkSteps({
   function clearNear(e) {
     if (e.seating) clearSeating(e);
     khs?.clear(e);
+    e.bowl?.dispose();
+    e.bowl = e.visitBowl = null;
     if (e.groves) for (const g of e.groves) g.free();
     e.groves = null;
     if (e.glb) { disposeGlb(e.nearGroup); e.glbMats = null; }
@@ -1564,6 +1566,7 @@ export function* landmarkSteps({
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-') || FIT_TILT.has(e.id) || e.fitProps);
           if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
+          const bowl = e.id === 'worldcup' && await import('./worldcup.js').catch(console.warn);
           const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
           const g = gltf.scene;
           const grass = /^palace-\w+(neung|reung|unmyo)$/.test(e.id) && await turf().catch(console.warn); // 왕릉 봉분과 단의 잔디
@@ -1623,6 +1626,7 @@ export function* landmarkSteps({
             e.viewBox = new THREE.Box3().setFromObject(e.nearGroup).expandByScalar(.25);
           }
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
+          if (bowl) e.visitBowl = bowl.visitWorldcup;
           if (grow) e.groves = grow.plantGroves(e, pbrSource, heightAt);
           return attachNear(e);
         })
@@ -1869,6 +1873,7 @@ export function* landmarkSteps({
         free.group.visible = e.groves.length === 1 ? showNear
           : (px-bs[0])**2+(pz-bs[2])**2 < (nr+bs[3])**2;
       if (e.id === 'jamsil-stadium' && e.nearLoaded) updateSeating(e, camera?.position || pos, shown);
+      if (e.visitBowl) e.visitBowl(e, camera?.position ?? pos, lit(1,.55), showNear && !cutaway);
       if (shown && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
       if (shown && e.jets) e.jets.mesh.visible = Math.hypot(pos.x - e.x - e.jets.x, pos.z - e.z - e.jets.z) < e.jets.reach && (e.jets.open?.() ?? true);
       if (e.farMesh) {

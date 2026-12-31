@@ -73,6 +73,15 @@ const LIST = {
   yawn: [5.0, (o, t) => { const k = hold(t, .9, 3.6, .9), up = hold(t, 0, 4.7, 1.05), z = o.side === 'R' ? 1 : -1, back = hold(t, .3, 2.7, .9), sink = hold(t, 2.5, 4.9, 1.1); o.spine(-.08 * back + .07 * sink, .10 * z * up); o.shoulders(.05 * k); o.head(-.12 * back + .20 * sink, .24 * z * up, .05 * z * k); o.hand(o.side, { at: 'mouth', off: [.004, -.036, .024], palm: [-.15, -.05, -1], fingers: [-.92, .34, -.05], pole: [.75, -1, .2], hand: 'flat', via: 'palm', k: up }); o.mood({ open: .95 * k, blink: .85 * k, brows: .4 * k }); }],
   cough: [2.2, (o, t) => { const c = pulse(t, .45, .22) + pulse(t, .78, .22) + pulse(t, 1.25, .24) * .8; o.spine(.10 + .10 * c); o.shoulders(.05 * c); o.head(.10 + .10 * c); o.hand(o.side, { at: 'mouth', off: [.004, -.005, .035], palm: [-.35, -.25, -1], fingers: [-.85, .35, -.25], pole: [.7, -1, .1], hand: 'fist', via: 'grip' }); o.mood({ open: .45 * c, blink: .5 + .4 * c }); }],
   hips: [4.2, (o, t) => { both(o, s => o.hand(s, { at: 'side', off: [.004, -.02, .015], palm: [-.80, -.45, -.1], fingers: [-.25, -.45, .85], pole: [1, .05, -.45], hand: 'loose', via: 'palm', follow: 1 })); o.spine(-.04, .05 * sin(t * .9)); }],
+  cold_step: [3.6, (o,t) => {
+    o.spine(.08); o.shoulders(.07);
+    both(o,(side,k)=>{
+      const lift = Math.max(0,k*sin(8*t))**2;
+      const foot = o.joint('Foot.'+side);
+      o.foot(side,[foot[0],foot[1]+.05*lift*o.scale,foot[2]],null,o.w,[k*.08,.42,1]);
+      o.hand(side,{at:'pocket',off:[0,-.03,.015],hand:'rest',palm:[-1,0,0],fingers:[0,-1,0],pole:[.8,-.1,-1]});
+    });
+  }],
   bounce: [3.2, (o, t) => { const k = .5 - .5 * cos(t * 11); o.hips(0, -.030 * k * o.scale, 0); o.shoulders(.09); o.spine(.05); both(o, s => o.hand(s, { off: [-.30, -.45, .36], palm: [-1, 0, -.3], fingers: [-.4, .1, .9], pole: [.5, -1, -.3], hand: 'loose', k: .9 })); }],
   shrug: [1.7, (o, t) => { const k = hold(t, .15, 1.35, .3); o.shoulders(.26 * k); o.head(.04, 0, .10); both(o, s => o.hand(s, { off: [.22, -.52, .42], palm: [.15, 1, .1], fingers: [.75, -.05, .75], pole: [.15, -1, -.5], hand: 'palm', k })); o.mood({ brows: .6 * k, sad: .15 * k }); }],
   tie_shoe: [4.6, (o, t) => { crouch(o, .95, 1.0); both(o, (s, k) => o.hand(s, { point: tie(o, k, t), palm: [-.6, -.6, -.3], fingers: [-.4, -.8, .4], pole: [.8, -.3, -.4], hand: 'pinch', via: 'index' })); o.head(.25); }, { ease: .6 }],
@@ -408,7 +417,7 @@ export const gesture = name => GESTURES[name] || null;
 // Which of today's movements became what: clips of motion.bin, or a gesture. tests/people-gestures.mjs keeps this complete.
 export const FROM = {
   clip: { idle: 'stand', walk: 'walkClip()', run: 'jog, run, sprint', interact: 'reach', death: 'knocked_down', punchL: 'punch', punchR: 'punch', hit: 'hit', wave: 'wave', jump: 'jump', fall: 'fall', land: 'land', kick: 'kick', knocked: 'knocked_down', dragged: 'dragged' },
-  idle: { phone: 'phone', shade: 'shade', sleeve: 'sleeve', breathe: 'breathe', watch: 'watch', scratch: 'scratch', stretch: 'stretch', look: 'look', neck: 'neck', rub: 'rub', warm: 'warm', yawn: 'yawn', cough: 'cough', hips: 'hips', bounce: 'bounce', shrug: 'shrug' },
+  idle: { cold_step: 'cold_step', phone: 'phone', shade: 'shade', sleeve: 'sleeve', breathe: 'breathe', watch: 'watch', scratch: 'scratch', stretch: 'stretch', look: 'look', neck: 'neck', rub: 'rub', warm: 'warm', yawn: 'yawn', cough: 'cough', hips: 'hips', bounce: 'bounce', shrug: 'shrug' },
 };
 
 // Keeps the gestures of one person: starts and ends them softly. step() returns what poser.apply() wants.

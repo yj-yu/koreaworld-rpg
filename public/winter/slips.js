@@ -1,3 +1,4 @@
+export const distraction=a=>a.gesture==='phone'||a.wsPh&&a.gaitMode>0?1.43:1;
 export function slips(c){
   const {g}=c, history=new WeakMap();
   let t=0,fall;
@@ -9,7 +10,7 @@ export function slips(c){
     b.vx=u/dt;b.vz=v/dt;
     if(d/dt<.95||d/dt>10||a.next>c.time||!c.at(x,y,z).ice)return;
     const turn=Math.hypot(b.vx-(a.vx??b.vx),b.vz-(a.vz??b.vz));
-    const risk=(d/dt+turn*.65+Math.max(0,(a.y-y)/d)*6)*(/boots/.test(shoe)?.66:/pumps|slides/.test(shoe)?1.35:1);
+    const risk=distraction(id)*(d/dt+turn*.65+Math.max(0,(a.y-y)/d)*6)*(/boots/.test(shoe)?.66:/pumps|slides/.test(shoe)?1.35:1);
     if(risk<4.8)return;
     b.next=c.time+7;
     const down=risk>7.6;
@@ -20,7 +21,7 @@ export function slips(c){
       g.hands?.react?.(down?'tumble':'bumped',{arg:pose,seconds:down?2.2:.8,still:down});
     }else if(!id.shv&&!id.kdT){
       id.shv=pose;
-      if(down)Object.assign(id,{kdT:2.5,kdA:false,kdR:0,kdVx:u/d*.45,kdVz:v/d*.45,wt:0});
+      if(down)Object.assign(id,{iceFall:c.time,kdT:2.5,kdA:false,kdR:0,kdVx:u/d*.45,kdVz:v/d*.45,wt:0});
     }
   }
   return {update(dt){
@@ -33,9 +34,9 @@ export function slips(c){
     if(a.mode==='walk'&&a.onGround&&!a.bike&&!a.seat&&!a.metro&&!g.traffic?.riding&&!g.modalOpen)
       step(a,p.x,p.y,p.z,g.getPerson?.()?.userData?.look?.shoes?.name,t);
     else history.delete(a);
-    g.npc?.nearAv?.walkers?.((n,body)=>{
+    c.walkers?.((n,body)=>{
       if(!n.sit&&!n.ab&&!n.inside&&!n.kdT&&!n.st&&Number.isFinite(n._gy)&&(n.x-p.x)**2+(n.z-p.z)**2<225)
-        step(n,n.x,n._gy,n.z,body.look?.shoes?.name,t);
+        step(n,n.x,n._gy,n.z,body?.look?.shoes?.name,t);
     });
     t=0;
   }};

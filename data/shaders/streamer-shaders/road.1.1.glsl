@@ -323,6 +323,12 @@ if(uWet>.01){
   float gRag=.34*(trN(r03(vR01L.xz,1.1,1024.)+5.3)-.5)+.2*(trN(r03(vR01L.xz,4.7,1024.)+1.9)-.5)+.12*stGrain;
   gRag*=1.-S(.06,.2,rdFw);
   rdGut=(1.-S(.55,1.,gIn/gW+gRag))*S(1.5,5.,jDist)*S(.02,.22,uWet);
+  if(uSnow>.01){
+    float inletDist=length(vec2((gIn-.23)*2.,mod(al+(ac<0.?9.:0.),20.)-10.));
+    float drainBand=1.-S(.22,1.65,inletDist);
+    rdGut=max(rdGut,.75*drainBand*S(.01,.22,uWet))*S(.07,.33,inletDist);
+    col*=1.-.24*(1.-S(.18,.28,inletDist))*(1.-S(.018,.09,rdFw));
+  }
   // Rain by day: water stands in the two wheel ruts of each lane and mirrors the bright overcast sky as two pale bands, while the
   // crown of the lane between them and the lane edges shed their water into the ruts and stay a darker thin film. Rut positions
   // come from the lane frame the lane lines are drawn with (laneU; wheel paths at .23 of the lane width either side of its
@@ -485,7 +491,9 @@ if(uSnow>.001){
   rdSn=max(edge,mix(mix(.82-.16*mid-.3*busy,.26+.2*smear-.08*busy,tyre),laidOver(vR01L.xz),cross))*(1.-.85*S(hw-.4,hw-.2,absA)*(1.-isRbt));
   // Old snow: the carriageway is ploughed and salted. What was pushed aside lies behind the kerb, on the pavement.
   rdSn*=1.-max(uSnowAge,0.);
-  rdGrime=(1.-edge)*mix(clamp(.4+.25*mid+.4*busy+.4*tyre,0.,1.),.7,cross);
+  float dirtyRidge=edge*(1.-max(0.,uSnowAge))*(.63+.37*cross);
+  rdSn=max(rdSn,dirtyRidge*(.8+.2*weave));
+  rdGrime=.74*dirtyRidge+(1.-edge)*mix(clamp(.4+.25*mid+.4*busy+.4*tyre,0.,1.),.7,cross);
   // Match busyRoad in road-snow.js. Regular traffic and treatment keep
   // the carriageway wet even before a nearby service vehicle arrives.
   float signedLanes=floor((rdDet-code)*32.+.5);
@@ -641,6 +649,19 @@ if(uSnowAge<0.){
 // A road dries in patches: wheel tracks first, hollows last. Fully wet and fully dry stay as they are.
 float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.55+3.2*(mac-.5)-.35*rdWt,0.,1.));
 float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(wetHere,rdSl*.5);\
+if(uFrostGrid[0].w>0.){
+  vec3 d=vR01W-uFrostGrid[0].xyz;
+  float weight=1.-smoothstep(3.9,6.2,max(abs(d.x),abs(d.z)));
+  if(weight>0. && abs(d.y)<1.7){
+    vec2 q=d.xz*.5+3.5;
+    ivec2 j=ivec2(floor(q));vec2 t=fract(q);
+    vec3 localSnow=mix(mix(frostCell(j),frostCell(j+ivec2(1,0)),t.x),
+                       mix(frostCell(j+ivec2(0,1)),frostCell(j+ivec2(1)),t.x),t.y);
+    rdSn*=mix(1.,localSnow.x,weight);
+    rdWet=max(rdWet,weight*localSnow.y);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.79,.845,.9),weight*localSnow.z);
+  }
+}
 rdPud=max(S(.50,.70,mac+rdPud)*wetHere,rdSl*.45);
 if(isWalk>.5)rdPud*=.45+.25*walkSeal;
 // The gutter sheet outlasts the lanes as the road dries.
@@ -651,7 +672,7 @@ rdPud=max(rdPud*(1.-.62*rdRun),rdRut*wetHere*(1.-rdSn));
 // the water to air boundary and absorbed (Lekner and Dorf 1988, Why some things are darker when wet, Applied Optics 27(7),
 // https://doi.org/10.1364/AO.27.001278). .64 under a film and .52 under standing water are estimates inside the range that
 // model gives for a dark rough surface; .78 left a rained-on lane looking nearly dry from close by.
-diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.64,.52,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.72,.5,uNight)*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.64,.52,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,mix(vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),vec3(.357,.305,.257)*(1.-.22*uNight),S(.13,.96,uSnowAge)*S(.19,.8,mac)*rdGrime*(1.-isWalk)),mix(.72,.5,uNight)*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
 /* rain film */
 if(uTrace>1.5 && pathEdge<.5 && rdFw<.13){
   float grit=trN(r03(stPos,21.,1024.));

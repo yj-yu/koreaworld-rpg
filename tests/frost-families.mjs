@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {winterField} from '../public/winter/field.js';
+const p=new T.Vector3(),scene=new T.Scene(),st={pos:p,mode:'walk',onGround:true,yaw:0,camYaw:0};
+const g={st,weather:{mode:'snow',liveData:{tempC:-5,windSpeedMs:0}},hour:12,streamer:{collider:{kindAt:()=>1}},surfaceAt:()=>0,heightAt:()=>0};
+const c={g,T,scene,p,time:0,cover:1,fall:1,burial:0,at:()=>({snow:1}),fx:{add(){}}};
+import {families} from '../public/winter/families.js';
+const a={x:0,z:0,_gy:0,npc:{uuid:'p'}},b={x:1,z:0,_gy:0,npc:{age:8,guardianUuid:'p'}};
+c.people=[a,b];g.streamer.collider.kindAt=()=>2;let n=0;c.fx.add=()=>n++;
+const h=families(c);h.update();assert(a.st&&b.st);c.time=7;h.update();assert(n>=5);h.dispose();assert(!b.st);
+console.log('PASS frost-families');

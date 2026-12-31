@@ -90,7 +90,7 @@ export function createSnowTracks(T,scene,game){
     const q=field.at(x,y,z);return q.clean||q.snow<.04;
   }
   function mark(x,y,z,dx,dz,width,len,side,phase){
-    if(clear(x,y,z))return;
+    if(age.z<=0 || clear(x,y,z))return;
     const h=height(x,z,y);
     if(!(abs(h-y)<.36))return;
     const l=len*.5,r=width*.5;
