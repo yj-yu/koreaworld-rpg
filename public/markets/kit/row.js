@@ -65,7 +65,7 @@ function real({ id, line, most, fronts, along, walls, depth, reach, aisle, far }
     return { ...m, i, side, w: b - a, kind, sign, trade, more, wall: D.length ? min(...D) : 0, a, b }; });
   const run = []; for (const s of list) { const p = run.at(-1)?.at(-1); if (p && p.side === s.side && p.kind === s.kind && s.a - p.b < 3) run.at(-1).push(s); else run.push([s]); }
   return run.flatMap(R => { const seen = R.filter(s => s.wall), front = seen.length ? min(most, ...seen.map(s => max(aisle + .25, min(s.wall - .5, max(s.wall - depth - .15, aisle + reach + .3))))) : most - .8;
-    return R.map(s => { const { side, ux, uz } = s, nx = -uz * side, nz = ux * side; return { x: s.x + nx * front, z: s.z + nz * front, ux: -ux * side, uz: -uz * side, fx: -nx, fz: -nz, yaw: atan2(-nx, -nz), w: s.w, front, depth: s.wall ? min(2, max(.4, s.wall - front - .2)) : depth, out: min(reach, front - aisle), at: s.s, side, h: hash(`${id}:${side}:${s.sign.name}${s.i}`), sign: s.sign, kind: s.kind, sells: s.trade, more: s.more }; }); });
+    return R.map(s => { const { side, ux, uz } = s, nx = -uz * side, nz = ux * side; return { x: s.x + nx * front, z: s.z + nz * front, ux: -ux * side, uz: -uz * side, fx: -nx, fz: -nz, yaw: atan2(-nx, -nz), w: s.w, front, depth: s.wall ? min(2, max(.4, s.wall - front - .2)) : depth, out: min(reach, front - aisle), at: s.s, side, h: hash(`${id}:${side}:${s.sign.name}${s.i}`), sign: s.sign, kind: s.kind, sells: s.trade, more: s.more, wall: s.wall }; }); });
 }
 
 export function shopRow(K, spec) {

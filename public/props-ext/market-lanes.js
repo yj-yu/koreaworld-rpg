@@ -5,6 +5,7 @@
 //   Tongin, east part: the middle between the house fronts, where public/visit/seochon.js has its counters (the mapped street touches the southern houses).
 //   w and eave: width of the roof and height of its lower edge over the ground in metres, judged by eye (추정).
 //   was: the line of the map, where the roof does not follow it (scripts/pave-market-lanes.mjs moves the street under the roof). look: a row of LOOKS below.
+//   sky: a market street paved for walkers without a roof (Yongmun).
 //   whole: the floor of the market runs on over the streets that cross it.
 //   skirt: metres of lower awning sheets on both sides, up to the houses. alley: a lane the map does not have, seen on satellite pictures; the script adds its floor.
 //   open: metres along the line where side streets come in. No car parks under these roofs (추정: closed to cars but for deliveries before
@@ -13,6 +14,7 @@
 // How the roofs differ, read by eye from Kakao Map road view inside the markets (Majang 2026-07, Gyeongdong 2025-11, Jungang 2013-03, before its roof is
 //   rebuilt, Tongin 2013-11). Yeongcheon after a photo of the city magazine under its roof (2025-04). arch: a barrel vault instead of a folded one. side, crown and steel: colours, linear. slats: a screen of slats between the posts
 //   over the shop signs, one colour each from the top. The other markets have no road view under their roof and keep the plain milky sheets (추정).
+import { COVERED, OPEN } from '../markets/yongmun-line.js';
 const GREY = [.2, .22, .23], CLEAR = [.74, .78, .8], RAINBOW = [[.62, .4, .02], [.45, .03, .03], [.03, .2, .07], [.02, .08, .38], GREY];
 export const LOOKS = {
   red: { arch: 1, side: [.62, .012, .03], crown: CLEAR, steel: [.02, .075, .17] },
@@ -25,6 +27,7 @@ export const LOOKS = {
   arch: { arch: 1 },
   ribs: { arch: 1, side: [.3, .32, .33], crown: CLEAR, steel: [.2, .21, .22] },
   film: { arch: 1, side: [.74, .75, .73], crown: [.8, .82, .82], steel: [.5, .51, .5] },
+  mint: { arch: 1, side: [.60, .74, .62], crown: [.80, .84, .76], steel: [.10, .42, .27], slats: [GREY, GREY, GREY] },
   amber: { arch: 1, side: [.80, .66, .36], crown: [.86, .40, .07], steel: [.3, .32, .32] },
 };
 export const LANES = [
@@ -57,6 +60,9 @@ export const LANES = [
   { id: 'yeongdeungpo-d', w: 5.6, eave: 5, line: [[-6219.6, 5111.8], [-6208.5, 5161.9]] },
   { id: 'yeongdeungpo-g1', look: 'cream', w: 5, eave: 5, line: [[-6245.5, 5162], [-6256.3, 5199]] },
   { id: 'yeongdeungpo-g2', alley: 1, look: 'cream', w: 5, eave: 5, line: [[-6333, 5143], [-6342.2, 5175]] },
+  { id: 'yongmun', look: 'mint', w: 6, eave: 4.9, open: [18], was: [[-1646.9, 3275.6], [-1638.7, 3285], [-1635.2, 3292.2], [-1629.8, 3297.8], [-1623.4, 3302.5], [-1572.5, 3360.7], [-1561.2, 3366.4]], line: COVERED },
+  { id: 'yongmun-side', look: 'mint', w: 4.4, eave: 4.6, line: [[-1636.6, 3283.6], [-1623.6, 3277.4]] },
+  { id: 'yongmun-open', sky: 1, whole: 1, w: 8.4, eave: 5, line: OPEN },
 ];
 // Raised roofs over the crossings of those streets: [x, z, radius, 1 = blue sheets, top of the dome in metres where it is higher than the shared roof (wires below it are left out, street-poles.js)]. Seen on satellite pictures, heights estimated.
 export const CROSSINGS = [

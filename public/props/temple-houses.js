@@ -46,3 +46,5 @@ export const PLAIN = [
 export const hallCircles = O => TILED.map(([la, lo]) => [(lo - O.lon) * O.kx, (O.lat - la) * O.kz, 2.25]);
 /** Those of them that a 500 m chunk may hold (its houses can reach over the border). */
 export const inTile = (C, { tx, tz }) => C.filter(([x, z]) => Math.abs(x / 500 - tx - .5) < .62 && Math.abs(z / 500 - tz - .5) < .62);
+/** Buildings inside Hyochang Park that the map takes for shops (the park office and a store house with tiled roofs, a hut, the stand of the football ground). [lat, lon, tiled] */
+export const PARK = [[37.544454, 126.962369, 1], [37.544922, 126.962284, 1], [37.545110, 126.962309, 0], [37.544300, 126.960504, 0]];

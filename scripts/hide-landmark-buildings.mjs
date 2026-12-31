@@ -13,8 +13,9 @@ import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const manTxt = fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'), manifest = JSON.parse(manTxt);
 // Leftovers just outside an outline: two annexes of the old market lane, a false box on the car park of the football field,
-//   and the stele house of Tapgol Park, which stood as a brick block (its own model has it).
-const EXTRA = [[-3522.8, 5784.6], [-3516.8, 5778.9], [-3354.5, 5697.2], [937.7, -508.0]]; // centres, x z
+//   and the stele house of Tapgol Park, which stood as a brick block (its own model has it),
+//   the shrine and the main gate of Hyochang Park (public/places/hyochang-park-build.js draws both).
+const EXTRA = [[-3522.8, 5784.6], [-3516.8, 5778.9], [-3354.5, 5697.2], [937.7, -508.0], [-1542.7, 2347.6], [-1403.5, 2454.0]]; // centres, x z
 const chunks = new Map(), targets = [], count = {};
 for (const [ck, meta] of Object.entries(manifest.chunks)) {
   const buf = fs.readFileSync(path.join(DIR, meta.file));

@@ -94,7 +94,7 @@ for (const what of ['집라인', '서핑', '스카이다이빙', '패러글라�
     'market-gyeongdong': 2, 'market-majang': 1, 'market-mangwon': 1,
     'market-jungang': 1, 'market-jungbu': 2, 'market-yeongdeungpo': 1,
     'market-yeongcheon': 1, 'market-garak': 2, 'market-noryangjin': 1,
-    'market-dongdaemun': 2, 'market-dongmyo': 2, 'namdaemun-market': 1, haebangchon: 1,
+    'market-yongmun': 1, 'market-dongdaemun': 2, 'market-dongmyo': 2, 'namdaemun-market': 1, haebangchon: 1,
   };
   for (const [id, count] of Object.entries(counters)) {
     const pins = activities.flatMap(([name, , entries]) =>

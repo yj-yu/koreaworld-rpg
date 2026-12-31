@@ -133,7 +133,7 @@ export function createMarketArcadeLook({ THREE }, scene) {
   function lanes(g) {
     const p = g.st?.pos || g.camera?.position, st = g.streamer;
     if (!p || !st?.isChunkLoaded || !st.collider?.extra || !g.heightAt) return;
-    const near = LANES.filter(l => l.line.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < FAR)
+    const near = LANES.filter(l => !l.sky && l.line.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < FAR)
       && l.line.every(([x, z]) => st.isChunkLoaded(Math.floor(x / 500), Math.floor(z / 500)))), key = near.map(l => l.id).join() + (scene.userData.marketStands ? '+' : '') + (scene.userData.marketRoofTurn || ''); // again once the stands are drawn, for their collision
     if (key === shown) return;
     shown = key;

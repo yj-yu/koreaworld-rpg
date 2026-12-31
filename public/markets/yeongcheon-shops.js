@@ -2,12 +2,12 @@
 // front of it what that shop needs. A butcher has a cold case with pink light, a fishmonger ice in foam boxes, a snack bar a steel counter with trays,
 // a restaurant a glass front with a menu on it. Seen by eye in the pictures named in yeongcheon-signs.js; which goods lie where is an estimate (추정).
 import { fascia, box as litBox, strip, OLD, STAND } from './yeongcheon-signs.js';
-const { min, max, floor, PI } = Math, lin = h => [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+const { min, max, floor, PI } = Math; export const lin = h => [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
 export const SHEETS = ['raw', 'shop', 'backs', 'yeongcheon'];
 export const FACE = { y: 2.56, h: .78, eave: 4.85 };
 const STEEL = lin('#9ea3a5'), POST = lin('#77736c'), DARK = lin('#2b2a2a'), ALU = lin('#8d9294'), CREAM = lin('#e8e2d2'), RED = lin('#c4303a'), WOOD = lin('#8a6238');
 // goods: what lies there, the most common first. front: how the shop meets the lane. who: what the merchant wears and does
-const T = {
+export const T = {
   veg: { front: 'crates', goods: ['cabbage', 'radish', 'scallion', 'lettuce', 'spinach', 'cucumber', 'carrot', 'potato', 'onion', 'greenchilli', 'mushroom', 'garlic'], who: 'greens', back: 'back-produce' },
   fruit: { front: 'crates', goods: ['apple', 'tangerine', 'pear', 'persimmon', 'strawberry', 'tangerine', 'apple'], who: 'fruit', back: 'back-produce' },
   dried: { front: 'crates', goods: ['anchovy', 'pollack', 'anchovy', 'jujube', 'bean', 'pollack'], who: 'dried', back: 'back-produce', flat: 1 },
@@ -50,6 +50,12 @@ export function draw(s, M, { at, box, panel, far }) {
   for (let i = 0; i < (w > 4 ? 2 : 1); i++) { const x = w > 4 ? (i - .5) * w * .5 : 0; box(x, top - .09, -.32, min(1.5, w * .5), .045, .06, pink ? [1, .30, .36] : [1, .98, .93], { lit: 1 }); }
   if (!far) for (let i = 0; i < floor(w / 1.5); i++) { const x = -a + (i + .5) * w / floor(w / 1.5) + (r('l' + i) - .5) * .3, u = top - .5 - r('u' + i) * .12; if (r('lamp' + i) < .4) { flat(x - .11, x + .11, top - .012, -.02, .08, { col: [1, .98, .92], lit: 1 }); continue; } box(x, u + .1, .28, .01, top - u - .1, .01, DARK); box(x, u + .07, .28, .07, .07, .07, DARK); for (let k = 0; k < 4; k++) { const c = k * PI / 2 + PI / 4, e = c + PI / 2, P = (q, R, h) => at(x + Math.cos(q) * R, u + h, .28 + Math.sin(q) * R); M.face(P(e, .15, .02), P(c, .15, .02), P(c, .045, .1), P(e, .045, .1), { col: DARK }); } box(x, u - .02, .28, .09, .07, .09, [1, .88, .62], { lit: 1 }); }
 
+  return stock(s, M, { at, box, panel, far, G, flat }, K, top);
+}
+
+/** What stands in front of a shop and in its door, by K.front: also for the fronts of yongmun-shops.js. top: metres to its ceiling */
+export function stock(s, M, { at, box, panel, far, G, flat }, K, top) {
+  const w = s.w, a = w / 2, D = s.depth, out = s.out, B = -D + .05, { yaw, r } = s;
   const x0 = -a + .22, x1 = a - .08, L = x1 - x0, m = (x0 + x1) / 2, pick = i => K.goods[floor(r('g' + i) * 7919 + i) % K.goods.length], card = (x, u, f, k = 0, big = 1) => { if (!far) M.card('card' + (1 + floor(r('cd' + k + x.toFixed(1)) * 4)), ...at(x, u, f), yaw, { w: .2 * big, h: .14 * big, lean: .03 }); };
   if (K.front === 'case') { // cold case: white body with a red strip, sloping glass edge, meat on black trays in two steps, pink light over it
     const d = .86, f = out - d / 2 - .1; box(m, .0, f, L, .1, d - .1, DARK); box(m, .1, f, L, .72, d, lin('#eceded')); box(m, .74, f + d / 2, L - .02, .03, .014, RED); box(m, .1, f + d / 2, L - .02, .06, .014, lin('#5a5d5f')); box(m, .82, f - d / 2 + .06, L, .5, .1, lin('#dfe2e2')); box(m, 1.3, f - .12, L, .035, d * .62, lin('#cdd6d8')); if (!far) for (let i = 0; i <= 3; i++) box(x0 + .015 + (L - .03) * i / 3, .82, f + .08, .02, .49, .02, ALU);
@@ -61,7 +67,7 @@ export function draw(s, M, { at, box, panel, far }) {
   } else if (K.front === 'crates') {
     const rows = far ? 2 : 3, d = (out + .3) / rows, c = max(2, floor(L / .5)), low = .3 + r('low') * .15; box(m, 0, .3, L, low - .06, out * 1.1, r('skirt') < .5 ? WOOD : lin('#31486a'));
     for (let j = 0; j < rows; j++) for (let i = 0; i < c; i++) { if (far && i % 2) continue; const f = out - .05 - d * (j + .5), u = low + j * (K.flat ? .11 : .15), ww = L / c * (far ? 2 : 1), x = x0 + ww * (far ? i / 2 + .5 : i + .5), g = pick(j * 11 + floor(i / 2)), v = r('t' + j + i), tint = [lin('#2f6fb0'), lin('#c9342a'), lin('#2f8a4a'), lin('#d98a1e'), lin('#d8d6cc')][floor(v * 5)]; if (!far) box(x, u - .11, f, ww - .03, .15, d - .02, tint, { cell: v < .55 ? 'crate' : v < .85 ? 'carton' : 'foam', tint: v < .55 ? tint.map(k => min(1, k * 1.8 + .05)) : [1, 1, 1], open: true }); if (x + ww / 2 <= x1 + .1) G(g, x, u, f, { w: ww - .06, d: d - .06, tilt: .07 }); if (r('p' + j + i) < .4) card(x, u + .14, f - d * .25, i); }
-    if (!far) { for (let i = 0; i < 2; i++) M.card(r('sk' + i) < .5 ? 'sack' : 'netbag', ...at(x1 - .3 - i * .48, 0, out + .1), yaw + (r('sy' + i) - .5) * .5, { w: .42, h: .55 }); let y = 0; for (let i = 0; i < 2 + floor(r('st') * 3); i++) { box(x0 + .28 + (r('j' + i) - .5) * .06, y, out + .18, .42, .22, .32, WOOD, { cell: 'carton', all: true, tint: [1, 1, 1] }); y += .22; } }
+    if (!far) { if (!K.neat) for (let i = 0; i < 2; i++) M.card(r('sk' + i) < .5 ? 'sack' : 'netbag', ...at(x1 - .3 - i * .48, 0, out + .1), yaw + (r('sy' + i) - .5) * .5, { w: .42, h: .55 }); let y = 0; for (let i = 0; i < 2 + floor(r('st') * 3); i++) { box(x0 + .28 + (r('j' + i) - .5) * .06, y, out + .18, .42, .22, .32, WOOD, { cell: 'carton', all: true, tint: [1, 1, 1] }); y += .22; } }
   } else if (K.front === 'counter') { // steel counter with a wooden edge, trays or packs on it, a hood or glass at the back
     const d = .74, f = out - d / 2 - .06, c = max(3, Math.round(L / .52)), u = .86, skin = [STEEL, lin('#b8bcbd'), lin('#a8352c'), lin('#dcd2b4')][floor(r('skin') * 4)]; box(m, .06, f, L, u - .1, d - .06, skin); box(m, u - .04, f, L + .02, .04, d, lin('#c4c8c9')); if (!far) { box(m, .06, f + d / 2 - .03, L, .05, .02, DARK); }
     for (let j = 0; j < (far ? 1 : 2); j++) for (let i = 0; i < c; i++) { const x = x0 + L * (i + .5) / c, ww = L / c - .05, g = pick(j * 5 + i), z = f + .17 - j * .35, y = u + .02 + j * .07; if (!far) box(x, y - .02, z, ww, .05, .33, K.packs ? lin('#e9e7df') : ALU, { open: true }); G(g, x, y, z, { w: ww - .03, d: far ? .6 : .29, tilt: .03, lit: .1 }); if (!far && r('q' + j + i) < .35) card(x, y + .08, z - .12, i); }

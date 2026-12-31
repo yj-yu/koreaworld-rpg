@@ -7,18 +7,18 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { CHUNK_MAGIC, QUANT, chunkOrigin, BK_HEST, BFLAG_ROOF_SHIFT, BFLAG_ROOF_MASK } from '../src/chunk-decode.js';
 import { SEOUL_ORIGIN as O } from '../src/districts.js';
-import { TILED, PLAIN } from '../public/props/temple-houses.js';
+import { TILED, PLAIN, PARK } from '../public/props/temple-houses.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), CHECK = process.argv.includes('--check');
 const DIR = path.join(ROOT, 'public/chunks'), INST = path.join(ROOT, 'public/data/arch-inst'), ARCH = path.join(ROOT, 'public/data/arch-map/index.json');
 const GIWA = 8 << BFLAG_ROOF_SHIFT & BFLAG_ROOF_MASK;
 const byChunk = new Map();
-for (const [list, tiled] of [[TILED, true], [PLAIN, false]]) for (const [la, lo] of list) {
+for (const [list, tiled, any] of [[TILED, true], [PLAIN, false], [PARK, null, true]]) for (const [la, lo, t] of list) {
   const x = (lo - O.lon) * O.kx, z = (O.lat - la) * O.kz;
   // A house near a chunk border may be kept by the neighbouring chunk.
   for (const key of new Set([-1, 1].flatMap(a => [-1, 1].map(b => `${Math.floor((x + a * 60) / 500)}_${Math.floor((z + b * 60) / 500)}`)))) {
     if (!byChunk.has(key)) byChunk.set(key, []);
-    byChunk.get(key).push({ x, z, tiled });
+    byChunk.get(key).push({ x, z, tiled: tiled ?? !!t, any });
   }
 }
 const archTxt = fs.readFileSync(ARCH, 'utf8'), arch = JSON.parse(archTxt), found = new Set();
@@ -34,7 +34,7 @@ for (const [key, rows] of byChunk) {
     let x = ox, z = oz;
     for (let j = 0; j < n; j++) { x += dv.getInt16(q + 6 + j * 4, true) / QUANT / n; z += dv.getInt16(q + 8 + j * 4, true) / QUANT / n; }
     q += 6 + n * 4;
-    const kind = dv.getUint8(rec + 2), est = kind & BK_HEST, k = kind & ~BK_HEST, flags = dv.getUint8(rec + 3), row = (k === 5 || k === 0) && rows.find(r => Math.hypot(r.x - x, r.z - z) < .5);
+    const kind = dv.getUint8(rec + 2), est = kind & BK_HEST, k = kind & ~BK_HEST, flags = dv.getUint8(rec + 3), row = rows.find(r => (k === 5 || k === 0 || r.any) && Math.hypot(r.x - x, r.z - z) < .5);
     if (!row) continue;
     found.add(`${row.x},${row.z}`);
     const next = row.tiled ? flags & ~BFLAG_ROOF_MASK | GIWA : flags;
@@ -51,5 +51,5 @@ for (const [key, rows] of byChunk) {
   if (arch.chunks[name]) arch.chunks[name].chunkSha256 = hash.toString('hex');
 }
 if (files && !CHECK) fs.writeFileSync(ARCH, JSON.stringify(arch, null, archTxt.startsWith('{\n  ') ? 2 : 0) + (archTxt.endsWith('\n') ? '\n' : ''));
-console.log(`[mark-temple-houses] ${found.size} of ${TILED.length + PLAIN.length} houses stand, ${changed} changed in ${files} chunks`);
+console.log(`[mark-temple-houses] ${found.size} of ${TILED.length + PLAIN.length + PARK.length} houses stand, ${changed} changed in ${files} chunks`);
 if (CHECK && changed) { console.error('Run node scripts/mark-temple-houses.mjs'); process.exitCode = 1; }
