@@ -358,6 +358,8 @@ try {
   await small();
   await replacement();
   await shops();
+  const {checkWindbreakArt}=await import('./test-windbreak.mjs');
+  await checkWindbreakArt(process.argv.includes('--art'));
   if (process.argv.includes('--art')) {
     const { checkFixtures }=await import('./check-street.mjs');
     await checkFixtures();

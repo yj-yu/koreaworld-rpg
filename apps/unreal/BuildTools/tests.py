@@ -597,6 +597,24 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_shop({"id": "ordinary", "variants": [base]})
 
+    def test_windbreak(self):
+        name = prepare.WINDBREAK_MODELS[0]
+        part = dict(windbreak=True, material="prop", sourceNode=name.split("/")[1], twoSided=True, nanite=False,
+                    alpha="Mask386000", maps={"albedo": {"uv": 0}})
+        base = dict(tier="base", parts=[part])
+        g = dict(id=name, category="prop", windbreakSlot=0, variants=[base])
+        prepare.check_windbreak(g)
+        for edit in [dict(id="foreign"), dict(windbreakSlot=1), dict(windbreakSlot=False), dict(category="actor"),
+                     dict(variants=[{**base, "parts": []}]), dict(variants=[{**base, "tier": "ultra"}])]:
+            with self.assertRaises(ValueError):
+                prepare.check_windbreak({**g, **edit})
+        for edit in [dict(twoSided=False), dict(nanite=True), dict(alpha="Blend"), dict(windbreak=1),
+                     dict(maps={"albedo": {"uv": 1}}), dict(sourceNode="foreign"), dict(paneGrid=[])]:
+            with self.assertRaises(ValueError):
+                prepare.check_windbreak({**g, "variants": [{**base, "parts": [{**part, **edit}]}]})
+        with self.assertRaises(ValueError):
+            prepare.check_windbreak({"id": "ordinary", "variants": [base]})
+
     def test_office_surface(self):
         blob = struct.pack("<4sIIIII", b"KWT1", 1024, 1024, 0, 1, 1) + bytes(4*1024*1024)
         digest = hashlib.sha256(blob).hexdigest()

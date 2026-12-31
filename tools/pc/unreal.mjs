@@ -331,6 +331,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       const known = new Set(product.groups.map(g => g.id));
       for (const id of Object.keys(art)) if (!known.has(id)) throw Error('Unknown native override '+id);
     }
+    // The private game owns individual trees. Include only the two
+    // source moulds and one shared seasonal sheet in the art pack.
+    const {windbreakGroups}=await import('./world/windbreak-models.mjs');
+    product.groups.push(...await windbreakGroups(parts));
     console.log('World movement models and poses:', characters.length);
   }
   const skips = cookSkips(product.metadata.shore);

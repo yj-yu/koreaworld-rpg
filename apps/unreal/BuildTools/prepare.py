@@ -276,9 +276,9 @@ def check_surface(directory, part, textures):
                    s <= 2 and t <= 2 and len(payload) == 24 + 4*w*h, "Invalid texture data")
             textures[path] = (digest, kind)
         ensure(textures[path] == (digest, mode), "Incorrect colour space or normal convention")
-        if "officeBands" in part and slot == "albedo":
+        if ("officeBands" in part or "windbreak" in part) and slot == "albedo":
             with path.open("rb") as sheet:
-                ensure(sheet.read(12) == struct.pack("<4sII", b"KWT1", 1024, 1024), "Invalid office sheet")
+                ensure(sheet.read(12) == struct.pack("<4sII", b"KWT1", 1024, 1024), "Invalid atlas dimensions")
     key = hashlib.sha256("|".join(signature).encode()).hexdigest()[:24]
     ensure(part["surfaceKey"] == key, "Outdated material binding")
     return "_P" + key
@@ -473,6 +473,32 @@ SHOP_MODELS = tuple("fixtures/shop-" + k for k in (
     "sale-a", "sale-b", "snack", "glass", "salon", "surround"))
 
 
+WINDBREAK_MODELS = ("fixtures/windbreak-road", "fixtures/windbreak-field")
+
+
+def check_windbreak(group):
+    name = group["id"]
+    match = name in WINDBREAK_MODELS
+    if match or "windbreakSlot" in group:
+        slot = group.get("windbreakSlot")
+        ensure(match and group["category"] == "prop" and type(slot) is int
+               and slot == WINDBREAK_MODELS.index(name), "Incorrect windbreak binding")
+    for variant in group["variants"]:
+        parts = variant.get("parts", [])
+        marked = [p for p in parts if "windbreak" in p]
+        if not marked and not (match and variant.get("tier") == "base"):
+            continue
+        ensure(match and variant.get("tier") == "base" and "package" not in variant
+               and len(parts) == len(marked) == 1, "Unexpected windbreak model")
+        p = marked[0]
+        ensure(p["windbreak"] is True and p.get("sourceNode") == name.split("/")[1]
+               and p["material"] == "prop" and p.get("twoSided") is True and p.get("nanite") is False
+               and p.get("alpha") == "Mask386000" and set(p.get("maps", {})) == {"albedo"}
+               and p["maps"]["albedo"].get("uv") == 0
+               and not ({"shopFinish", "paneGrid", "seatPlan", "yardSlot", "lampRamp", "officeBands"} & p.keys()),
+               "Invalid windbreak material")
+
+
 def check_shop(group):
     name = group["id"]
     shop = name in SHOP_MODELS
@@ -534,6 +560,7 @@ def check_pack(directory):
         ids.add(name)
         check_lenses(group)
         check_shop(group)
+        check_windbreak(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")
         ranks = [{"ultra": 0, "detail": 1, "base": 2}.get(v["tier"], -1) for v in variants]
@@ -702,6 +729,8 @@ def check_pack(directory):
                 triangles += ni // 3
     shops = ids.intersection(SHOP_MODELS)
     ensure(not shops or len(shops) == len(SHOP_MODELS), "Incomplete shop kit")
+    windbreaks = ids.intersection(WINDBREAK_MODELS)
+    ensure(not windbreaks or len(windbreaks) == len(WINDBREAK_MODELS), "Incomplete windbreak kit")
     ensure({"centre", "context", data["light"], data["entrance"]}.issubset(ids), "Missing views")
     for site in data.get("landmarks", []):
         ensure(site["asset"] in ids, "Unresolved landmark model")
