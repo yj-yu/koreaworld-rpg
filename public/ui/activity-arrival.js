@@ -46,7 +46,7 @@ export function arrive(g, id, name, at, shop) {
   }
   // Ground can arrive several frames before a regional activity. An
   // early press explains the wait. It is never queued against a ticket.
-  const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham';
+  const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham' || id === 'neungdong-zoo';
   const entrance = !id || id === 'rides';
   let until = !shop && id !== 'swim' && id !== 'naro' ? performance.now() + 15000 : 0;
   // The previous offer disappears as soon as it is accepted. Its action

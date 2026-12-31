@@ -2837,6 +2837,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (s >= 0 && s < 1.8) {
         if (ag.isBus) { ag.doorAt = simTime; ag.servedStop = true; }
         m[2] = RX ? (e.kr && TB && (ag.hw || ag.kind === 'coach' && TB.on() && TB.bays.has(e)) ? TB.dwell(ag, e, simTime, ag.isBus && BS?.at(ag, e)) : RX.busDwell(ag, e)) : 3;
+        m[2] += globalThis.__game?.weather?.winter?.delay(ag,true) || 0;
         m[3] = e.kr ? m[2] + 4 : 28;
         m[1] = sp = 0;
         if (ag === ridingAgent) {
@@ -3052,6 +3053,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (ag.em || ag.home) sp = DP.speed(ag, e, m[0], sp);
     if (e.ly) sp = LY.speed(ag, e, sp);
     if (ag === ridingAgent && busTrip.halt) sp = Mmin(sp, m[1] < 1 ? 0 : m[1] - .5), ag.sig = 3; // somebody has hit the driver (traffic-ext/bus-cabin.js): 6 m/s2, a full brake with people standing (estimate)
+    if (globalThis.__game?.weather?.winter?.stranded(ag)) sp = 0;
     ag.hold = sp < .3 && m[1] < .3;
     sp = aheadLimit(ag, Mmin(sp, ag.ease)); // ease, shy, lamp: courtesy between drivers (traffic-ext/manners.js)
     if (MW && sirs.length && e.el >= 0 && !ag.sr && !ag.pursuit) sp = MW.cross(ag, e, sp, sirs, dt);
@@ -3065,7 +3067,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (jamK>.3 && screened && m[1]<.1 && !ag.rw && !ag.sr && !ag.pursuit &&
         ag._wr?.motion?.[1]>.1 && sp<jamK * RX.JAM_GAP * 1.15 * hdK) sp=0;
     if (m[1] < .3 && sp > (jamK && ag._who === 0 ? .1 : 1) && !ag.sr && !ag.pursuit) {
-      if (!ag.rw) ag.startWait = .5 + ag.slot % 4 * .2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START * (screened ? 1 : .5) : 0)
+      if (!ag.rw) ag.startWait = (globalThis.__game?.weather?.winter?.delay(ag,false)||0) + .5 + ag.slot % 4 * .2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START * (screened ? 1 : .5) : 0)
             + (jamK>.3 && (ag.isBus || ag.kind==='truck') ? .5 : 0);
       if ((ag.rw = (ag.rw || 0) + dt) < ag.startWait) sp = 0;
     } else if (m[1]>=.3 || jamK>.3 && sp<=.1) ag.rw=0;

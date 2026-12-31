@@ -41,6 +41,13 @@ export function wipers(c){
       water.strokeStyle='#000';water.lineWidth=162;water.stroke();
     }
     last=angle;ink.clearRect(0,0,512,256);ink.drawImage(water.canvas,0,0);
+    const frost=c.frost?.()||0;
+    if(frost>0){
+      const veil=ink.createLinearGradient(0,0,0,256);
+      veil.addColorStop(0,'rgba(222,238,250,'+(.82*frost)+')');
+      veil.addColorStop(frost,'rgba(226,239,250,0)');
+      ink.fillStyle=veil;ink.fillRect(0,0,512,256);
+    }
     for(const x of [8,236]){
       ink.beginPath();ink.moveTo(x,252);ink.lineTo(x+211*Math.cos(angle),252-211*Math.sin(angle));
       ink.strokeStyle='#15191c';ink.lineWidth=4;ink.stroke();

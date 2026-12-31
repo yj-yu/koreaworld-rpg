@@ -1940,7 +1940,7 @@ export async function createCityInteract(g) {
       clampCamera() { if (!(st.camDist > 0)) st.camDist = ZOOM; },
       out(walking) {
         company(); mates.dispose(); people?.dispose(); outlook?.toRoom(); if (outlook) st.window = g.scene.userData.outlook = null;
-        if (GR && R0) GR.render = R0; baseMask = baseRender = null; rs.remove(room.group); street.drop(); room.dispose(); cam.layers.mask = mask; closed = true;
+        if (GR && R0) GR.render = R0; baseMask = baseRender = null; globalThis.__game?.weather?.winter?.enter(); rs.remove(room.group); street.drop(); room.dispose(); cam.layers.mask = mask; closed = true;
         if (arrival !== st.tpFrom) { st.camDist = outside.camDist; return; } // already somewhere else
         st.pos.set(ent.x, ent.y, ent.z);
         Object.assign(st, outside, walking ? { yaw: at.heading, camYaw: at.heading + Math.PI } : null); // on foot: facing the street, the camera behind
@@ -1950,6 +1950,7 @@ export async function createCityInteract(g) {
     st.camYaw = 0; st.camPitch = .16; st.yaw = Math.PI; st.camDist = ZOOM;
     st.pos.set(ox + lx, y, oz + lz);
     inside.clampCamera(st.pos.x, st.pos.z);
+    globalThis.__game?.weather?.winter?.enter(rs,mod.LAYER,st.pos);
     st.seat = control; D.body.classList.add('ci-inside');
     D.getElementById('mini')?.setAttribute('aria-label', (globalThis.__i18n?.tr ?? String)('위치와 이동 정보'));
     const buttons = [['x', T.inOut, () => leave()], ['', T.inPhone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]];

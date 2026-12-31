@@ -88,8 +88,22 @@ async function checkBusLine(page, portrait) {
       await page.locator('body.mb-port').waitFor({ timeout: 10000 });
       await checkWalk(page, true);
     }
-    // The game measures the place card again after the screen turned.
-    await page.waitForFunction(() => Math.abs(parseFloat(document.body.style.getPropertyValue('--plan-r')) - document.querySelector('#explore-plan').getBoundingClientRect().right) < 3, null, { timeout: 20000 });
+    // The clearance measurement includes visible content extending past the place card.
+    await page.waitForFunction(() => {
+      let right = 0;
+      for (const el of document.querySelectorAll('#hud, #npc-life-btn')) {
+        if (!el.offsetHeight || !el.checkVisibility({ visibilityProperty: true })) continue;
+        right = Math.max(right, el.getBoundingClientRect().right);
+        if (getComputedStyle(el).overflowY === 'visible') {
+          const content = document.createRange();
+          content.selectNodeContents(el);
+          const bounds = content.getBoundingClientRect();
+          if (bounds.height) right = Math.max(right, bounds.right);
+        }
+      }
+      const measured = parseFloat(document.body.style.getPropertyValue('--plan-r'));
+      return right > 0 && Math.abs(measured - right) < 3;
+    }, null, { timeout: 20000 });
     const hit = await line.evaluate(l => l.check());
     assert.deepEqual(hit, [], 'the bus line lies over ' + hit);
   } finally {

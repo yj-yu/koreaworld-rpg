@@ -953,6 +953,7 @@ export function createTaxiRanks() {
         const a = S.cit;
         if (a && !a.ab && a.st && Mhypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.st = 0; a.wt = 0; stats.boards++; }
         if (a?.ab) {
+          if (globalThis.__game?.weather?.winter?.waitTaxi(H,S)) continue;
           if (ctx.launch(H.x, H.z, H.yaw)) { S.ph = 2; S.t = now; S.cit = null; stats.departs++; if (B > 0) stats.boosted++; dirty = true; }
         } else if (!a || now - S.t > (S.tm || RANK_BOARD_MAX) || !a.st) { if (a && a.st?.tx) { a.st = 0; a.wt = 0; } S.cit = null; S.ph = 0; S.next = now + (B > 0 ? 6 : 30); stats.gaveUp++; }
       } else if (S.ph === 2) {

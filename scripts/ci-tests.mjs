@@ -366,6 +366,19 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^(?:public\/winter\/snow-rescue\.js|public\/winter\/field\.js)$/, ['winter-snow-rescue']],
+  [/^(?:public\/winter\/bus-delays\.js|public\/winter\/field\.js)$/, ['winter-bus-delays']],
+  [/^(?:public\/winter\/snowballs\.js|public\/winter\/field\.js)$/, ['winter-snowballs']],
+  [/^(?:public\/winter\/salt\.js|public\/winter\/field\.js)$/, ['winter-salt']],
+  [/^(?:public\/winter\/brush\.js|public\/winter\/field\.js)$/, ['winter-brush']],
+  [/^(?:public\/winter\/roof-slide\.js|public\/winter\/field\.js)$/, ['winter-roof-slide']],
+  [/^(?:public\/winter\/doorsteps\.js|public\/winter\/field\.js)$/, ['winter-doorsteps']],
+  [/^(?:public\/winter\/icicles\.js|public\/winter\/field\.js)$/, ['winter-icicles']],
+  [/^(?:public\/winter\/branches\.js|public\/winter\/field\.js)$/, ['winter-branches']],
+  [/^(?:public\/winter\/drift\.js|public\/winter\/field\.js)$/, ['winter-drift']],
+  [/^(?:public\/winter\/banks\.js|public\/winter\/field\.js)$/, ['winter-banks']],
+  [/^(?:public\/winter\/slips\.js|public\/winter\/field\.js)$/, ['winter-slips']],
+  [/^(?:public\/winter\/defrost\.js|public\/winter\/field\.js)$/, ['winter-defrost']],
   [/^(?:public\/winter\/wipers\.js|public\/winter\/field\.js)$/, ['winter-wipers']],
   [/^(?:public\/winter\/depth\.js|public\/winter\/field\.js)$/, ['winter-depth']],
   [/^(?:public\/winter\/thaw\.js|public\/winter\/field\.js)$/, ['winter-thaw']],
@@ -945,6 +958,7 @@ const owners = [
   // The PC version takes its trees and the wear of its street furniture from the browser's files.
   [/^(?:tools\/pc\/(?:unreal|ue-textures|world\/(?:tree-art|wear-art))\.mjs|public\/(?:app-ext\/(?:prop-wear|rooftops)\.js|props-ext\/(?:tree-grow|street-trees|street-tree-work)\.js|models\/street-trees\.bin|textures\/(?:street_twigs|prop_wear|bark_\w+)\.webp)|src\/season\.js)$/, ['pc-tree-art']],
   [/^(?:tools\/pc\/world\/(?:facade-finish|tile-geometry|windows)\.mjs|apps\/unreal\/(?:Source\/KOOPWorldEditor\/KoopMaterials\.h|BuildTools\/shaders\.py)|public\/props-ext\/facade-relief\.js|data\/shaders\/streamer-shaders\/wall\.0\.1\.glsl)$/, ['pc-facade']],
+  [/^(?:src\/landmarks\/jamsil-seats\.js|scripts\/(?:blender\/(?:gen_hero_stadiums|jamsil(?:_paint)?)\.py|fit-jamsil-stadium\.mjs)|public\/(?:models\/heroes\/jamsil-stadium\.glb|chunks\/height_8_5\.bin))$/, ['hero-stadiums']],
   [/^tools\/pc\/(?:gltf|hero-images)\.mjs$/, ['pc-source','pc-reuse']],
   [/^public\/models\/heroes\/tex\//, ['pc-source']],
   [/^(?:scripts\/(?:gen-bucheon-richensia|lib\/(?:highrise-atlas|songdo-office|landmark-atlas|residential-shell))\.mjs|tests\/helpers\/regional-highrise\.mjs|public\/models\/heroes\/bucheon-richensia\.glb)$/, ['bucheon-richensia']],

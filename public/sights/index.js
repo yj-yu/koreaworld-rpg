@@ -11,6 +11,8 @@ import { PARKS } from '../lib/park-range.js';
 // id: [lat, lon, R]
 export const SIGHTS = {
   ...PARKS,
+  'neungdong-zoo': [37.548384, 127.082151, 304],
+  'children-fountain': [37.549519, 127.078218, 297],
   seoulham: [37.55317, 126.89743, 900],
   picnic: [37.5300, 126.9900, 180], pedalo: [37.5300, 126.9900, 320], // margins about the parks and jetties below
 };

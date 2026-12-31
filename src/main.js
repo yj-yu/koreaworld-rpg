@@ -891,6 +891,7 @@ function updateCamera(dt) {
   const feel = st.mode === 'fly' && !suitCine.on && flightFx?.feel;
   if (feel) feel.view(camera, tgt, st, dt, coll);
   if (R.hw?.ride?.area) R.hw.ride.view(st,camera,tgt);
+  st.watchAnimal?.(camera, tgt, dt);
   camera.lookAt(tgt);
   if (feel) feel.lean(camera, st, dt);
   if (drv) fleet.view.apply(camera);
