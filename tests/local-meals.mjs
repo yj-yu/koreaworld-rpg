@@ -1,3 +1,4 @@
+import './local-meals-kitchen.mjs';
 import { playThrough } from './local-meals-club.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

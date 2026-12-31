@@ -66,6 +66,19 @@ export function openYard({ place, active, signal, map, release }) {
       reset(counts);
       const practice = element('div',panel,null,'md-actions');
       action(practice,tr('농기계 배정 연습'),assignment);
+      const garden = action(practice,tr('두 이랑 텃밭'),async () => {
+        if (garden.disabled) return;
+        garden.disabled = true;
+        try {
+          const url = new URL('../../uses/allotment/guide.js', import.meta.url);
+          const { openGarden } = await import(url.href);
+          if (live() && panel.contains(garden)) openGarden({ z:place.z, active:live, signal:controller.signal });
+        } catch {
+          if (live() && panel.contains(garden)) status.textContent = tr('텃밭을 열지 못했어요. 다시 시도해 주세요.');
+        } finally {
+          garden.disabled = false;
+        }
+      });
       for (const [i, value] of stock.entries()) {
         const line = element('div', panel, null, 'md-bar');
         action(line, tr(names[i]), () => nearby(i));

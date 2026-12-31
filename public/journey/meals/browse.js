@@ -7,7 +7,8 @@ const perPage = 5;
 export function browse({ dialog, content, status, controls, panel, valid },rows,name) {
   const visible = () => valid() && !controls.hidden;
   const actions = element('div',content,null,'md-actions');
-  const play = button(actions,tr('이 지역 예산 맞추기'),start);
+  const play = button(actions,tr('이 지역 예산 맞추기'),() => start(false));
+  const kitchen = button(actions,tr('한 끼 가게 운영'),() => start(true));
   const form = element('div',content,null,'md-filters');
   const search = element('input',form,null,'md-search');
   search.type = 'search';
@@ -53,31 +54,35 @@ export function browse({ dialog, content, status, controls, panel, valid },rows,
   search.oninput = kind.onchange = max.onchange = refine;
   draw();
 
-  async function start() {
+  async function start(service) {
     if (!visible() || play.disabled) return;
-    play.disabled = true;
+    const trigger = service ? kitchen : play;
+    play.disabled = kitchen.disabled = true;
     const note = status.textContent;
     try {
-      const { renderRound } = await import(new URL('./round.js',import.meta.url).href);
+      const render = service ?
+        (await import(new URL('./kitchen/view.js',import.meta.url).href)).openKitchen :
+        (await import(new URL('./round.js',import.meta.url).href)).renderRound;
       if (!visible()) return;
       const scroll = dialog.scrollTop;
       controls.hidden = true;
-      status.textContent = name+' / '+tr('가격은 2026년 3분기 기록이며 게임 돈은 쓰지 않습니다.');
-      renderRound(panel,rows,valid,() => {
+      status.textContent = name+' / '+(service ? tr('가상 식당입니다. 게임 돈은 쓰지 않습니다.') :
+        tr('가격은 2026년 3분기 기록이며 게임 돈은 쓰지 않습니다.'));
+      render(panel,rows,valid,() => {
         panel.replaceChildren();
         controls.hidden = false;
         status.textContent = note;
         dialog.scrollTop = scroll;
-        play.focus({ preventScroll:true });
+        trigger.focus({ preventScroll:true });
       });
       dialog.scrollTop = 0;
     } catch {
       if (!valid()) return;
       panel.replaceChildren();
       controls.hidden = false;
-      status.textContent = tr('예산 문제를 불러오지 못했습니다.');
+      status.textContent = service ? tr('주방을 불러오지 못했습니다. 다시 시도하세요.') : tr('예산 문제를 불러오지 못했습니다.');
     } finally {
-      play.disabled = false;
+      play.disabled = kitchen.disabled = false;
     }
   }
 }

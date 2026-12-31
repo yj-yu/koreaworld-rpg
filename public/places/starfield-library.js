@@ -8,6 +8,7 @@
 //   The winter tree of books, shops, magazines, the waltz and the texts of the talk are invented.
 import { shapes, sheet } from './shapes.js';
 import { openHall } from './hall.js';
+import { visitor } from '../lib/visitor.js';
 import { BOOKS, FIELDS, paintSpread } from './starfield-library-books.js';
 import { buildHall, LO, TREE, PHOTO, LANES, Z0, Z1 } from './starfield-library-hall.js';
 const { hypot, sin, cos, atan2, min, max, abs, PI, floor, random, tan, atan } = Math;
@@ -106,9 +107,26 @@ async function visit(K) {
   const inHand = new K.THREE.Mesh(new K.THREE.BoxGeometry(.035, .22, .16), new K.THREE.MeshStandardMaterial({ roughness: .75 })); inHand.visible = false;
   let busy = false;
   const flow = fn => async (...a) => { if (busy) return; busy = true; try { await fn(...a); } catch (e) { console.warn('[places] starfield', e); } finally { busy = false; } };
+  let bookmark;
   const take = flow(async p => {
+    const owns = visitor({ G: () => window.__game, signal: K.signal });
+    const current = () => alive() && owns();
     const list = BOOKS.filter(b => b.f === p.f), pose = H.pose(at(p, p.yaw), { doing: 'reach', lock: true }); K.cue('note', .15); await wait(900);
-    const i = await K.ask(K.fill(T('{f} 서가'), { f: T(FIELDS[p.f]) }), '어떤 책을 꺼낼까요?', list.map(b => b.t)); if (!alive()) return; if (H.posed === pose) H.stand(); if (i < 0) return;
+    if (!current()) { if (alive() && H.posed === pose) H.stand(); return; }
+    const titles = list.map(b => b.t);
+    const mystery = p.f === 1 && titles.length < 3 ? titles.push('사건을 푸는 책') - 1 : -1;
+    const i = await K.ask(K.fill(T('{f} 서가'), { f: T(FIELDS[p.f]) }), '어떤 책을 꺼낼까요?', titles);
+    if (!alive()) return;
+    if (H.posed === pose) H.stand();
+    if (i < 0 || !current()) return;
+    if (i === mystery) {
+      const reader = await import('./library-mystery.js').catch(() => null);
+      if (!current()) return;
+      if (!reader) { K.toast('책이 잘 펴지지 않아요. 잠시 후 다시 꺼내 보세요.'); return; }
+      if (!bookmark?.owns()) bookmark = { owns };
+      await reader.readMystery(K, bookmark, current);
+      return;
+    }
     held = list[i]; inHand.material.color.set(held.c); K.say('{t}, {a}. 앉을 자리를 찾아보세요', { t: T(held.t), a: T(held.a) }); K.reward('book', 20, { icon: '📕' });
   });
   // ---- read it ----
