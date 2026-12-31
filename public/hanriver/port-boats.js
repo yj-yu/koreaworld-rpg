@@ -61,6 +61,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   const meshes = [0, 1].map(k => mk(k, 0, NEAR[k])), far = [0, 1].map(k => mk(k, 1, CAP[k])), fine = [0, 1].map(k => mk(k, 2, FINE[k]));
   // 걸어 들어갈 수 있는 한 척: 배와 유리
   const ROOM_R = 45, room = [mats[0], glassMaterial(THREE)].map((mat, k) => { const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), mat, 1); m.name = ['port-boat-open', 'port-boat-glass'][k]; m.count = 0; m.frustumCulled = false; if (!k) m.instanceColor = iba(THREE, new Float32Array(3).fill(1), 3); scene.add(m); return m; });
+  room[1].instanceMatrix = room[0].instanceMatrix;
   let roomD = Infinity;
   // 어선 선체 색 변화(흰색, 옅은 하늘색, 옅은 민트, 옅은 노랑)
   const TINT = [[1, 1, 1], [0.84, 0.92, 1], [0.86, 1, 0.92], [1, 0.97, 0.84]];
@@ -125,6 +126,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
         openMesh.instanceColor = iba(THREE, new Float32Array(3).fill(1), 3);
         glassMat ||= new THREE.MeshBasicMaterial({ color: 0x2b3a42, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
         openGlass = new THREE.InstancedMesh(m.glassGeo(THREE, D.glass), glassMat, 1); openGlass.name = 'port-ferry-glass'; openGlass.renderOrder = 2;
+        openGlass.instanceMatrix = openMesh.instanceMatrix;
         for (const o of [openMesh, openGlass]) { o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); }
         cabin = D.parts;
       }).catch(e => {
@@ -139,14 +141,15 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   let glassMat = null;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), Y = new THREE.Vector3(0, 1, 0), QR = new THREE.Quaternion(), E = new THREE.Euler();
   const sel = [[], []], nNear = [0, 0], nFine = [0, 0];
-  let t0 = 0, lx = NaN, lz = NaN, tSel = 0;
+  let t0 = 0, lx = NaN, lz = NaN, tSel = 0, lastFine = -1;
   // 가까이 그린 배(NEAR)만 부딪히고 올라설 수 있다. 배 번호마다 선체 하나, 멀어지면 뺀다
   const bodies = new Map(), gone = new Set(), steered = new Map(); let harbours = null;
   api.update = (dt, P, tod) => {
     if (disposed || !D || !P) return;
     harbours?.update(dt, P, tod); // moves the ferries in service, and at sea the player with them
     t0 += dt; tSel -= dt;
-    if (tSel <= 0 || hypot(P.x - lx, P.z - lz) > 40) {
+    const select = tSel <= 0 || hypot(P.x - lx, P.z - lz) > 40;
+    if (select) {
       tSel = 0.7; lx = P.x; lz = P.z;
       const cand = [[], []], gx = floor(P.x / 1000), gz = floor(P.z / 1000);
       for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
@@ -164,6 +167,9 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     if (hi && !asked) { asked = true; import('../traffic-ext/boat-details.js').then(m => { details = m; }).catch(e => console.warn('[port-boats]', e)); }
     for (let k = 0; k < 2; k++) {
       const S = sel[k], near = nNear[k], solids = solidsOf(), top = hi && details ? nFine[k] : 0;
+      // Only selection and switching the detailed models can reorder fishing boat colours.
+      const repaint = !k && (select || top !== lastFine);
+      if (!k) lastFine = top;
       const G = !k && roomD < ROOM_R + 20 ? openBoat(THREE, top ? details.fishingBoat : null, true) : null, o = G && roomD < ROOM_R ? 1 : 0; mats[k].userData.lit.value = litAt(tod) * GLOW[k];
       const d0 = k && S.length ? hypot(D.x[S[0]] - P.x, D.z[S[0]] - P.z) : 1e9;
       if (k) { openShip(d0, hi); openI = cabin && d0 < OPEN_R ? S[0] : -1; for (const w of [openMesh, openGlass]) if (w) w.count = openI >= 0 ? 1 : 0; }
@@ -172,22 +178,29 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
         // 잔물결에 살짝 흔들림(어선만 눈에 띄게)
         const ph = t0 * (k ? 0.5 : 1.1) + i * 1.7, roll = sin(ph) * (k ? 0.006 : 0.03), pitch = sin(ph * 0.7 + 1) * (k ? 0.004 : 0.015);
         Q.setFromAxisAngle(Y, D.yaw[i]).multiply(QR.setFromEuler(E.set(pitch, 0, roll)));
-        V.set(D.x[i], sin(ph * 0.8) * (k ? 0.03 : 0.07) - wear().sunk('port-' + i), D.z[i]); M.compose(V, Q, Sc); m.setMatrixAt(q, M); if (j < o) room[1].setMatrixAt(0, M);
-        if (open) { openGlass.setMatrixAt(0, M); openMesh.instanceMatrix.needsUpdate = openGlass.instanceMatrix.needsUpdate = true; (j < top ? fine[1] : meshes[1]).setMatrixAt(j < top ? j : j - top, HIDE); }
+        V.set(D.x[i], sin(ph * 0.8) * (k ? 0.03 : 0.07) - wear().sunk('port-' + i), D.z[i]); M.compose(V, Q, Sc); m.setMatrixAt(q, M);
+        if (open) { openMesh.instanceMatrix.needsUpdate = true; (j < top ? fine[1] : meshes[1]).setMatrixAt(j < top ? j : j - top, HIDE); }
         if (j < near && solids) {
           let b = bodies.get(i); const parts = open ? cabin : SHAPES[k ? 'coastalFerry' : 'fishingBoat'];
           if (b?.parts !== parts) { if (b) solids.remove(b); bodies.set(i, b = solids.add(parts, k ? 'coastalFerry' : 'fishingBoat', 'port-' + i)); }
           solids.move(b, V.x, V.y, V.z, sin(D.yaw[i]), cos(D.yaw[i]), -sin(pitch), sin(roll)); b.seen = t0;
         }
-        if (!k) { const T = TINT[i & 3]; m.instanceColor.setXYZ(q, T[0], T[1], T[2]); }
+        if (repaint) { const T = TINT[i & 3]; m.instanceColor.setXYZ(q, T[0], T[1], T[2]); }
       }
-      if (!k) { room.forEach((m, r) => { m.count = o; if (o) { m.geometry = r ? G.glass : G.boat; m.instanceMatrix.needsUpdate = true; } }); room[0].instanceColor.needsUpdate = true; }
+      if (!k) {
+        room[0].count = room[1].count = o;
+        if (o) {
+          room[0].geometry = G.boat; room[1].geometry = G.glass;
+          room[0].instanceMatrix.needsUpdate = true;
+          if (repaint) room[0].instanceColor.needsUpdate = true;
+        }
+      }
       const a = Math.max(top, o);
       for (const [m, n] of [[fine[k], a - o], [meshes[k], near - a], [far[k], S.length - near]]) {
         if (n) m.userData.build?.();
         m.count = n;
         publish(m.instanceMatrix, n);
-        if (!k) publish(m.instanceColor, n);
+        if (repaint) publish(m.instanceColor, n);
       }
     }
     for (const [i, b] of bodies) if (b.seen !== t0) { solidsOf()?.remove(b); bodies.delete(i); }

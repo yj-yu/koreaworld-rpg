@@ -110,6 +110,12 @@ export function createGround(K, row) {
     const { pos } = G().st;
     entry ||= G().landmarks?.entries?.find(e => e.id === row.id) || null;
     if (!entry || !Number.isFinite(entry.y)) return;
+    // The walkable bowl replaces the survey shell, including its old
+    // field height and seat sample. Wait for the same plan as the mesh.
+    if (!at && entry.park) {
+      if (!entry.parkVisit?.match) return;
+      row = { ...row, ...entry.parkVisit.match };
+    }
     at ||= createPlace(entry, row);
     far = hypot(pos.x - at.x, pos.z - at.z);
     const now = momentOf(K.kst().getTime() - 9 * 36e5, K.hour());

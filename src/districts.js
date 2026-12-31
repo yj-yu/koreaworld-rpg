@@ -69,9 +69,25 @@ export function unpackOutline(s) {
   return out;
 }
 const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, GOCHEOK_DOME_FOOTPRINT };
+// Only the venue profiles ship here. The mesh and seat builder loads on approach.
+// Yard placement starts before landmark meshes exist. Clip estimated parking,
+// lamps and planters at the existing outline without moving neighbouring bays.
+// The production build puts the profiles in the streamer chunk, which
+// imports this module. Read the bindings after both modules initialise.
+export function ballparks() {
+  return import.meta.env
+    ? Object.values(import.meta.glob('./landmarks/parks/*.js', { eager:true, import:'default' }))
+    : [];
+}
+
 export function setSeoulHeroLandmarks(list) {
+  const parkIds = new Set(ballparks().map(site => site.id));
   SEOUL_HERO_LANDMARKS = (Array.isArray(list) ? list : []).map(l => {
     const o = { ...l };
+    if (parkIds.has(l.id) && (l.exclusionPoly || l.exclusionOutline)) {
+      o.excludeYards = true;
+      o.yardFootprints ??= [];
+    }
     for (const k in o) {
       if (typeof o[k] === 'string' && o[k][0] === '@') {
         const ref = HERO_SHAPE_REFS[o[k].slice(1)];

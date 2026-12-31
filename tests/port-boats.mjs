@@ -61,6 +61,15 @@ const [m0, m1, f0, f1] = pb.meshes, open = pb.meshes[6], shown = m0.count + f0.c
 assert.ok(m0.count >= 1 && m0.geometry.index?.count > (f0.geometry.index?.count ?? 0), 'the nearest boats use the full model');
 assert.equal(shown, pb.shown[0], 'every selected boat is drawn once'); assert.ok(open.count === 1 && pb.meshes[7].count === 1, 'the boat beside you has its cabin and door open'); const openTris = open.geometry.index.count; assert.ok(openTris > m0.geometry.index.count);
 assert.ok(shown >= 5, `boats shown near a harbour (${shown})`);
+assert.equal(open.instanceMatrix, pb.meshes[7].instanceMatrix, 'the cabin and glass move together');
+const painted = [open, m0, f0].filter(m => m.count);
+const versions = () => painted.map(m => m.instanceColor.version);
+const initial = versions(), motion = open.instanceMatrix.array.slice();
+pb.update(.05, P, 'noon');
+assert.deepEqual(versions(), initial, 'sway alone does not change hull colours');
+assert.notDeepEqual(open.instanceMatrix.array, motion);
+pb.update(.75, P, 'noon');
+assert.deepEqual(versions(), initial.map(v => v + 1), 'selection refreshes all active colours');
 // The view can change without a simulation tick. Keep every intersecting
 // hull and its colour in source order, then restore the simulation buffers.
 {

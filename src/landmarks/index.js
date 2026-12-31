@@ -1,3 +1,4 @@
+import { withParks, loadPark, clearPark, olympicSeating } from './ballpark-entry.js';
 import { giveUp } from '../spent.js';
 import { runAll, work } from '../frame-work.js';
 import { meshoptModule, modelModule, modelTask } from '../model-module.js';
@@ -9,7 +10,7 @@ import { warmObj, registerCutaway } from '../zero-hitch.js';
 import { approachHeight, usesSourceHeight } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
-import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
+import { ballparks, SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
 const glassPaint = import('./glass-paint.js'); // starts beside the data below
 function readTable(r) {
@@ -1234,10 +1235,10 @@ export function* landmarkSteps({
     },
   };
   let nMade = 0;
-  for (const meta of SEOUL_TOP15_META) {
+  for (const meta of withParks(SEOUL_TOP15_META,ballparks(),heroes,toX,toZ)) {
     if (!(++nMade & 7)) yield;
     const loadRegion = heroRegionFor(meta.id);
-    if (!loadRegion && !meta.glb) continue;
+    if (!loadRegion && !meta.glb && !meta.park) continue;
     const x = toX(meta.lon);
     const z = toZ(meta.lat);
     const demY = LANDMARK_DEM_Y[meta.id] ?? 24;
@@ -1438,42 +1439,9 @@ export function* landmarkSteps({
     e.fails = 0;
     return e;
   }
-  const seatView = new THREE.Vector3();
-  function clearSeating(e) {
-    if (e.seating?.bowl) {
-      e.glbMats.delete(e.seating.bowl.material);
-      e.glbMats.delete(e.seating.seats.material);
-      e.seating.dispose();
-    }
-    e.seating = null;
-  }
-  function updateSeating(e, camera, shown) {
-    const local = seatView.subVectors(camera, e.nearGroup.position);
-    if (local.lengthSq() > 300 ** 2) {
-      if (e.seating) clearSeating(e);
-      return;
-    }
-    if (!shown) return;
-    // The stand is hidden by its own walls from the surrounding streets.
-    const outside = local.y < 13 && (local.x / 122) ** 2 + (local.z / 141) ** 2 > 1;
-    if (e.seating?.bowl) {
-      e.seating.bowl.visible = !outside && local.lengthSq() < 240 ** 2;
-      e.seating.update(local);
-    } else if (!outside && !e.seating && local.lengthSq() < 265 ** 2) {
-      const visit = e.seating = {};
-      const current = () => e.seating === visit;
-      import('./jamsil-seats.js').then(m => current() && work.run(m.stadiumSeats(current))).then(detail => {
-        if (!detail) return;
-        if (!current()) return detail.dispose();
-        e.seating = detail;
-        detail.bowl.visible = false;
-        e.nearGroup.add(detail.bowl, detail.seats);
-        e.glbMats.add(detail.bowl.material).add(detail.seats.material);
-        syncGlb(e);
-      }).catch(console.warn);
-    }
-  }
+  const {clearSeating,updateSeating}=olympicSeating(new THREE.Vector3(),work,e=>syncGlb(e));
   function clearNear(e) {
+    if (e.parkVisit) clearPark(e,coll);
     if (e.seating) clearSeating(e);
     khs?.clear(e);
     e.bowl?.dispose();
@@ -1504,7 +1472,7 @@ export function* landmarkSteps({
       if (disposed) return;
       // Cache the source even if this neighbourhood has been retired.
       // Only a current visit can add walls, start a fit or move the camera.
-      e.coll = c;
+      e.coll = e.keepWall ? c.filter(e.keepWall) : c;
       if (e.collF !== 2) return;
       e.collF = 3;
       const f = e.footprints = buildLandmarkFootprints(e, e.y);
@@ -1544,9 +1512,12 @@ export function* landmarkSteps({
       // A rapid return can start a new load for this same entry. Never install
       // the old model's trees, lighting or fountains on the replacement visit.
       const current = () => !disposed && gen === e.nearGen;
-      e.nearPromise = (e.glb
+      e.nearPromise = (e.park
+        ? loadPark(e,current,work,heightAt,authoredFootprints,coll,attachNear)
+        : e.glb
         ? getGltfLoader().then(l => current() ? l.loadAsync(e.glb) : null).then(async gltf => {
           if (!current()) { if (gltf) disposeGlb(gltf.scene); return e; }
+          e.stripPark?.(gltf.scene);
           gltf.scene.updateMatrixWorld(true);
           gltf.scene.traverse(o => {
             if (!o.isMesh) return;
@@ -1788,7 +1759,7 @@ export function* landmarkSteps({
       // site before deciding whether the player is beneath a roof.
       if (isNear && !e.water && !e.seaLevel && (!e.demSynced || e.kr && !e.fit &&
           ((fitTick + i) % 30 === 0 || arrival && distanceSquared < (e.r + 12) ** 2)) && heightAt) {
-        const liveY = approachHeight(e, heightAt, hasTerrainAt);
+        const liveY = e.parkVisit ? e.parkVisit.elevation(e.x,e.z,heightAt) : approachHeight(e, heightAt, hasTerrainAt);
         if (liveY != null) {
           const deltaY = liveY - e.y;
           if (deltaY) for (const fp of e.footprints) { fp.top += deltaY; if (fp.low != null) fp.low += deltaY; }
@@ -1873,6 +1844,7 @@ export function* landmarkSteps({
         free.group.visible = e.groves.length === 1 ? showNear
           : (px-bs[0])**2+(pz-bs[2])**2 < (nr+bs[3])**2;
       if (e.id === 'jamsil-stadium' && e.nearLoaded) updateSeating(e, camera?.position || pos, shown);
+      if (e.parkVisit) e.parkVisit.update(e.nearGroup,camera?.position ?? pos,lit(1,.55),shown);
       if (e.visitBowl) e.visitBowl(e, camera?.position ?? pos, lit(1,.55), showNear && !cutaway);
       if (shown && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
       if (shown && e.jets) e.jets.mesh.visible = Math.hypot(pos.x - e.x - e.jets.x, pos.z - e.z - e.jets.z) < e.jets.reach && (e.jets.open?.() ?? true);
@@ -1950,6 +1922,11 @@ export function* landmarkSteps({
     for (let index = 0; index < platE.length; index++) {
       const e = platE[index], lx = x - e.x, lz = z - e.z;
       if (lx * lx + lz * lz > e.r * e.r) continue;
+      if (e.parkVisit) {
+        const y=e.y+e.parkVisit.floor(lx,lz);
+        if (y<=curY+step && y>best) best=y;
+        continue;
+      }
       if (e.id === 'daehanmun' && e.khs?.[0]?.obj) continue; // use the streamed gate's paving
       // The streamed Seokjojeon stair starts closer to the facade than the
       // fallback model. Blend its bottom landing into the garden path.

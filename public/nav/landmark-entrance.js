@@ -23,14 +23,15 @@ function entrance(p, landmarks) {
   if (!p.name || !p.route || p.approach || p.live || p.near || p.daily) return;
   const matches = name => name === p.name || globalThis.window?.__i18n?.place?.(name) === p.name;
   const entry = landmarks?.entries?.find(m => {
-    if (!Object.hasOwn(aprons,m.id)) return false;
+    if (!m.parkApron && !Object.hasOwn(aprons,m.id)) return false;
     const d = Math.hypot(m.x - p.x, m.z - p.z);
+    if (m.parkApron) return d < 1 && (matches(m.name) || m.pinName && matches(m.pinName));
     // The city index also has a separate KINTEX pin 9 m from Hall 1.
     return d < 1 && matches(m.name) ||
       m.id === 'goyang-kintex-1' && d < 10 && matches('고양 킨텍스(KINTEX)');
   });
   if (!entry) return;
-  const [u, v, landingV] = aprons[entry.id], c = Math.cos(entry.ry || 0), s = Math.sin(entry.ry || 0);
+  const [u, v, landingV] = entry.parkApron ?? aprons[entry.id], c = Math.cos(entry.ry || 0), s = Math.sin(entry.ry || 0);
   const point = z => ({ x:entry.x + u*c + z*s, z:entry.z + z*c - u*s });
   const door = point(v);
   if (landingV != null) door.landing = point(landingV);

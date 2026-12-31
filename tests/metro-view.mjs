@@ -32,6 +32,10 @@ const before = scene.onBeforeRender = () => calls++, after = scene.onAfterRender
 const metroView = metro.createSubwaySystem({ scene, stationsRaw, origin, mapRoads, mapW, heightAt: () => y, onToast: s => { toast = s; } });
 const { root, stations } = metroView;
 const [canopy, glass, post, badge] = root.children;
+assert.equal(canopy.instanceMatrix, glass.instanceMatrix);
+assert.equal(post.instanceMatrix, badge.instanceMatrix);
+assert.ok(post.instanceColor && post.instanceColor === badge.instanceColor);
+assert.equal(glass.instanceColor, null, 'the glass stays untinted');
 // A fragment interpolator at an atlas row boundary can deliver 7.9999995
 // for slot 8. Guard the actual shader sent to the canopy and totem.
 for (const mesh of [canopy, post]) {

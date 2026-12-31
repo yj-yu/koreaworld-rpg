@@ -1,0 +1,31 @@
+// 2026 regular-season sellout, https://www.fnnews.com/news/202610041602054491
+// Plan and bearing estimated from Esri World Imagery and local map footprints.
+// Stand depths, colours, row allocation, intermediate fence points and heights are estimates.
+export default {
+  id: 'daejeon-d-daejeon-hanwha-life-ballpark',
+  name: '대전 한화생명 볼파크',
+  city: '대전',
+  lat: 36.3161722,
+  lon: 127.4312268,
+  capacity: 17000,
+  fence: [99,115,122,112,95],
+  wall: 2.4,
+  bearing: 116,
+  offset: [9,-6],
+  steps: 84,
+  stop: 16,
+  rows: [17,14,8],
+  trim: 2,
+  bowl: [[24,63],[33,56],[42,47],[51,38],[60,29],[67,16],[71,4]],
+  colors: ['#353948','#323846','#242c39','#e56932','#e97535'],
+  accent: '#da561f',
+  roof: '#d9cdbb',
+  form: 'eagle',
+  cover: 10,
+  screen: 30,
+  hand: -1,
+  facets: [[0,4],[4,6],[6,10],[10,12]],
+  monster: true,
+  terrace: [1,2,3,4,-1,-2,-3,-4],
+  district: 'daejeon-district-seodaejeon',
+};

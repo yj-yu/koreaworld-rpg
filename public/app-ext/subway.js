@@ -247,6 +247,10 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   let farS = false;
   const setFar = (f, pos) => { if (f === farS) return; farS = f; canI.geometry = f ? canFar : canG; totI.visible = bdgI.visible = !f; syncS(pos); };
   const insts = [canI, glI, totI, bdgI]; root.add(...insts);
+  // Each pair keeps the same visible slots and is disposed together. Write and compact once.
+  const owners = [canI, totI];
+  glI.instanceMatrix = canI.instanceMatrix;
+  bdgI.instanceMatrix = totI.instanceMatrix;
 
   let sxV = 1;
   const setEx = (st, bx, bz, by) => { sxV++; const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
@@ -344,7 +348,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     aRoof.array[index]=entrances.roofCode(s,e,profile.type);
     return plan.set(f*profile.width,1,f);
   };
-  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, sizeOf(x.s,x.e,XB+k)); canI.setMatrixAt(XB + k, _m4); glI.setMatrixAt(XB + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(XB + k, _c); aI.array[XB + k] = x.s._c ?? BL; aN.array[XB + k] = noOf(x.e); };
+  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, sizeOf(x.s,x.e,XB+k)); canI.setMatrixAt(XB + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(XB + k, _c); aI.array[XB + k] = x.s._c ?? BL; aN.array[XB + k] = noOf(x.e); };
   const syncX = pos => {
     if (pos) xP = { x: pos.x, z: pos.z }; if (!xP) return false;
     const nn = []; for (const x of XE) if (x.e[4] !== 0 && Ma(x.x - xP.x) < 900 && Mh(x.x - xP.x, x.z - xP.z) < 900) nn.push(x);
@@ -357,11 +361,11 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const upInst = st => {
     const j = st._slot ?? st._i; if (j < 0) return;
     _q.setFromAxisAngle(_yA, st.exitYaw); _m4.compose(_p.set(st.exitX, st.y, st.exitZ), _q, sizeOf(st,st.exits?.[0],j));
-    canI.setMatrixAt(j, _m4); glI.setMatrixAt(j, _m4);
+    canI.setMatrixAt(j, _m4);
     _c.setStyle(st.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(j, _c);
     // Keep the whole width of the walk-in staircase clear.
     _m4.compose(_p.set(st.totemX + Mc(st.exitYaw)*1.92, st.totemY, st.totemZ - Ms(st.exitYaw)*1.92), _q, _s);
-    totI.setMatrixAt(j, _m4); bdgI.setMatrixAt(j, _m4); totI.setColorAt(j, _c); bdgI.setColorAt(j, _c);
+    totI.setMatrixAt(j, _m4); totI.setColorAt(j, _c);
     aI.array[j] = aT.array[j] = st._c ?? BL; aN.array[j] = noOf(st.exits?.[0]);
   };
   // 지상에서는 2 km 안 역의 출입구만 인스턴스 앞 칸에 모아 그린다(전 역 300여 곳 캐노피가 약 40만 삼각형). 하늘(원거리 형상)에서는 전부
@@ -372,7 +376,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     const keep = new Set(R2 === Infinity ? [] : L.slice().sort((a, b) => (a.exitX - pos.x) ** 2 + (a.exitZ - pos.z) ** 2 - (b.exitX - pos.x) ** 2 - (b.exitZ - pos.z) ** 2).slice(0, BL)); for (const s of stations) s._c = keep.has(s) ? cellFor(s, keep) : cell.get(s) ?? BL;
     L.forEach((s, j) => { s._slot = j; upInst(s); });
     totI.count = bdgI.count = XB; xN = []; canI.count = glI.count = XB; syncX(pos);
-    aI.needsUpdate = aT.needsUpdate = aRoof.needsUpdate = aN.needsUpdate = true; for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    aI.needsUpdate = aT.needsUpdate = aRoof.needsUpdate = aN.needsUpdate = true; for (const m of owners) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     return true;
   };
 
@@ -417,7 +421,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if (x.s.id==='konkuk' && x.e[3]==='6') x.yw-=PI;
     }
     xN = []; canI.count = glI.count = XB; syncX();
-    for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of owners) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   const sH = new Float64Array(4);
@@ -439,11 +443,12 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if (rs || Ma(sH[0] - s.y) > .04 || Ma(sH[1] - s.totemY) > .04) { s.y = sH[0]; s.totemY = sH[1]; upInst(s); ch = true; }
     }
     for (const x of xN) { const y = wAt(x.x, x.z, x.y); if (Ma(y - x.y) > .04) { x.y = y; upX(x, x.k); ch = true; } }
-    if (ch) insts.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+    if (ch) owners.forEach(m => { m.instanceMatrix.needsUpdate = true; });
     underground?.refreshExterior(pos,SL,xN);
     return ch;
   }
   projectAll(O);
+  bdgI.instanceColor = totI.instanceColor; // setColorAt allocates this on first use
 
   // 지상 2km 안 출구 중 화면에 닿는 것만 GPU로 넘긴다. 캐노피와 유리, 기둥과
   // 배지는 한 쌍이다. 제자리 회전만 하므로 네 모서리와 부속을 모두 포함한 구로 검사한다.
@@ -452,7 +457,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   let sight = null;
   function groupView(a, b, fields) {
     const slots = new Uint32Array(a.instanceMatrix.count);
-    const attrs = [a.instanceMatrix, b.instanceMatrix, a.instanceColor, b.instanceColor, ...fields].filter(Boolean).map(attr => ({
+    const attrs = [a.instanceMatrix, a.instanceColor, ...fields].filter(Boolean).map(attr => ({
       attr, src: attr.array, dst: new Float32Array(attr.array.length), version: -1,
     }));
     const radius = Mx(...[a.geometry, b.geometry].map(g => g.boundingSphere.radius + g.boundingSphere.center.length())) + .1;
