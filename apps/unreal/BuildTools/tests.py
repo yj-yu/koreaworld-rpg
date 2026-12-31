@@ -303,6 +303,18 @@ class LocalTools(unittest.TestCase):
                      "float2 per=(dx*ddx(q)+dy*ddy(q))/max(dx*dx+dy*dy,.1);", "float3 g=cross(ddx(Eye),ddy(Eye));"):
             self.assertIsNone(shaders.SLOPE_PART.search(code), code)
 
+    def test_dome_signs(self):
+        payload = bytearray(16+4*56)
+        for i, (u, v) in enumerate(((.1, .2), (.3, .2), (.3, .4), (.1, .4))):
+            struct.pack_into("<ff", payload, 40+i*56, u, v)
+        prepare.check_dome_signs(payload, 4)
+        for uv in ((.1, .2), (float("nan"), .2), (0, 1)):
+            struct.pack_into("<ff", payload, 40+56, *uv)
+            with self.assertRaisesRegex(ValueError, "signage"):
+                prepare.check_dome_signs(payload, 4)
+        with self.assertRaisesRegex(ValueError, "signage"):
+            prepare.check_dome_signs(bytes(len(payload)), 4)
+
     def test_landmark_lighting(self):
         prepare.check_light({})
         prepare.check_light({}, site=True)

@@ -31,12 +31,21 @@ async function sheets() {
         if (!t || m.name==='gocheok-seat-numbers') continue;
         if (!t.isCanvasTexture || !t.flipY || t.colorSpace!==T.SRGBColorSpace)
           throw Error('Unexpected dome painting');
-        maps.push([m.name,t.image.toDataURL('image/png').split(',')[1]]);
+        // Some painters choose UV rectangles while drawing (in particular
+        // the two scoreboards and the wayfinding atlas). A canvas-free
+        // mesh alone would sample just the white corner of that picture.
+        const uv=m.geometry.getAttribute('uv'),p=new T.Vector2(),coords=[];
+        t.updateMatrix();
+        for (let i=0;i<uv.count;i++) {
+          p.fromBufferAttribute(uv,i).applyMatrix3(t.matrix);
+          coords.push(p.x,1-p.y);
+        }
+        maps.push([m.name,t.image.toDataURL('image/png').split(',')[1],coords]);
       }
     } finally { room.dispose(); }
     return maps;
   }));
-  return new Map(images.map(([key,png])=>[key,Buffer.from(png,'base64')]));
+  return new Map(images.map(([key,png,coords])=>[key,{bytes:Buffer.from(png,'base64'),coords}]));
 }
 
 // sheet() can make geometry without a canvas backend. This synchronous
@@ -142,10 +151,50 @@ function moulds(shell,frame,far,plate) {
     levels:[make(tagged(middle),'gocheok-middle'),make(tagged(far),'gocheok-far')]};
 }
 
-// The original bank faces point down and into the field. Group adjacent
-// emitters into eight broad beams. Keep every individual visible lamp.
-function banks(group) {
-  const m=group.getObjectByName('gocheok-floodlights');
+// The browser paints the lamps white and lays a large additive halo over
+// each bank. Partition those same quads into two disjoint opaque draws so
+// only the inset lenses light up. Keep their support, bezel and suspension.
+export function roofParts(roof) {
+  const {position:p,color:c}=roof.geometry.attributes,src=roof.geometry.index;
+  if (p.count%4 || src.count!==p.count/4*6 || p.count!==c.count) throw Error('Invalid roof panels');
+  const frames=[],lenses=[];
+  const a=new T.Vector3(),b=new T.Vector3(),d=new T.Vector3(),rim=new T.Color(0xa9c9ec);
+  for (let i=0;i<p.count;i+=4) {
+    const white=c.getX(i)===1 && c.getY(i)===1 && c.getZ(i)===1;
+    const lamp=white && i>=4 && Math.abs(c.getX(i-4)-rim.r)<1e-5 &&
+      Math.abs(c.getY(i-4)-rim.g)<1e-5 && Math.abs(c.getZ(i-4)-rim.b)<1e-5;
+    if (lamp) {
+      a.fromBufferAttribute(p,i);
+      b.fromBufferAttribute(p,i+1).sub(a);
+      d.fromBufferAttribute(p,i+3).sub(a);
+      if (b.cross(d).y>=0) throw Error('Inverted lamp face');
+    }
+    (lamp?lenses:frames).push(i);
+  }
+  if (!lenses.length || !frames.length) throw Error('Incomplete roof');
+  function part(name,rows) {
+    const geometry=new T.BufferGeometry(),indices=new Uint32Array(rows.length*6);
+    for (const [key,attr] of [['position',p],['color',c]]) {
+      const data=new Float32Array(12*rows.length);
+      rows.forEach((i,j)=>data.set(attr.array.subarray(3*i,3*i+12),12*j));
+      geometry.setAttribute(key,new T.BufferAttribute(data,3));
+    }
+    for (const [j,i] of rows.entries()) for (let k=0;k<6;k++) {
+      const corner=src.getX(i/4*6+k)-i;
+      if (corner<0 || corner>3) throw Error('Shared roof topology');
+      indices[6*j+k]=j*4+corner;
+    }
+    geometry.setIndex(new T.BufferAttribute(indices,1));
+    const mesh=new T.Mesh(geometry,roof.material);
+    mesh.applyMatrix4(roof.matrix);
+    mesh.name=name;
+    return mesh;
+  }
+  return [part(roof.name,frames),part('gocheok-lenses',lenses)];
+}
+
+// Group adjacent luminous faces into eight broad beams.
+function banks(m) {
   const p=m.geometry.attributes.position,at=i=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m.matrix);
   if (!p.count || p.count%4) throw Error('Invalid roof light grid');
   const centre=new T.Vector3(),lights=[];
@@ -180,7 +229,7 @@ const finishes=new Map([
   ['gocheok-turf',[.83,0]],['gocheok-mound',[.9,0]],['gocheok-diamond',[.72,0]],
   ['gocheok-fibres',[.76,0]],['gocheok-concrete',[.82,.01]],['gocheok-backstop',[.55,.04]],
   ['gocheok-grandstand',[.57,.14]],['gocheok-boards',[.39,.08]],
-  ['gocheok-vault',[.46,.29]],['gocheok-floodlights',[.23,0]],
+  ['gocheok-vault',[.46,.29]],['gocheok-lenses',[.18,.03]],['gocheok-floodlights',[.23,0]],
 ]);
 
 function fixed(doc,scene,m,images) {
@@ -193,21 +242,23 @@ function fixed(doc,scene,m,images) {
   const node=append(doc,scene,model);
   const prim=node.getMesh().listPrimitives()[0], mat=prim.getMaterial();
   mat.setDoubleSided(source.side===T.DoubleSide);
-  if (source.transparent) mat.setAlphaMode('BLEND').setBaseColorFactor([1,1,1,source.opacity]);
+  if (name==='gocheok-lenses') mat.setEmissiveFactor([5.1,5.6,6]);
+  // Lumen and bloom respond to the actual faces. Leave a faint source
+  // halo for grazing angles without hiding the gaps between the lamps.
+  if (source.transparent) mat.setAlphaMode('BLEND')
+    .setBaseColorFactor([1,1,1,source.opacity*(name==='gocheok-floodlights' ? .085 : 1)]);
   if (source.map) {
     const image=images.get(m.name);
     if (!image) throw Error('Missing original painting '+name);
-    const map=doc.createTexture().setMimeType('image/png').setImage(image);
+    const map=doc.createTexture().setMimeType('image/png').setImage(image.bytes);
     const wrap=t=>t===T.RepeatWrapping?10497:33071;
     const setup=info=>info.setWrapS(wrap(source.map.wrapS)).setWrapT(wrap(source.map.wrapT));
     mat.setBaseColorTexture(map);
     setup(mat.getBaseColorTextureInfo());
-    const uv=prim.getAttribute('TEXCOORD_0'),v=new T.Vector2();
-    source.map.updateMatrix();
-    for (let i=0;i<uv.getCount();i++) {
-      v.fromArray(uv.getElement(i,[])).applyMatrix3(source.map.matrix);
-      uv.setElement(i,[v.x,1-v.y]);
-    }
+    const uv=prim.getAttribute('TEXCOORD_0'),{coords}=image;
+    if (coords.length!==uv.getCount()*2 || !coords.every(Number.isFinite) ||
+        !coords.some((value,i)=>value!==coords[i%2])) throw Error('Invalid painted UVs '+name);
+    uv.setArray(new Float32Array(coords));
     if (name==='gocheok-floodlights' || name==='gocheok-boards') {
       mat.setEmissiveTexture(map).setEmissiveFactor(name==='gocheok-floodlights'?[1,1,1]:[.28,.28,.28]);
       setup(mat.getEmissiveTextureInfo());
@@ -220,14 +271,18 @@ export function domeModel(images) {
   try {
     group.updateMatrixWorld(true);
     const doc=new Document(),scene=doc.createScene();
+    const roof=group.getObjectByName('gocheok-vault'),[vault,lamps]=roofParts(roof);
     for (const mesh of group.children) {
       if (mesh.isInstancedMesh || mesh.name==='gocheok-seat-numbers') continue;
-      fixed(doc,scene,mesh,images);
+      if (mesh===roof) {
+        fixed(doc,scene,vault,images);
+        fixed(doc,scene,lamps,images);
+      } else fixed(doc,scene,mesh,images);
     }
     if (scene.listChildren().length!==finishes.size) throw Error('Incomplete field');
     const detail=domeSeats(room);
     append(doc,scene,detail.seats);
-    return {doc,bytes:plan(detail),floods:banks(group)};
+    return {doc,bytes:plan(detail),floods:banks(lamps)};
   } finally { room.dispose(); }
 }
 

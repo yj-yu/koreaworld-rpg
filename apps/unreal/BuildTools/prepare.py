@@ -437,6 +437,17 @@ def check_seats(directory, digest):
     return magic
 
 
+def check_dome_signs(payload, nv):
+    # In the game, paint callbacks also assign the atlas rectangles.
+    # Missing callbacks leave a valid PNG but every sign samples one pixel.
+    ensure(nv > 0 and nv % 4 == 0, "Missing dome signage")
+    for i in range(0, nv, 4):
+        corners = {struct.unpack_from("<ff", payload, 40 + (i+j)*56) for j in range(4)}
+        ensure(len(corners) == 4 and all(0 < u < 1 and 0 < v < 1 for u, v in corners)
+               and len({u for u, v in corners}) == len({v for u, v in corners}) == 2,
+               "Invalid dome signage atlas")
+
+
 def check_pack(directory):
     data = json.loads((directory / "World.json").read_bytes())
     skips = (directory / "Skips.kws").read_bytes()
@@ -494,6 +505,9 @@ def check_pack(directory):
             additions = 2 if seats and not hall else 1
             if hall:
                 lights = variant.get("floods", [])
+                ensure({"gocheok-boards", "gocheok-vault", "gocheok-lenses", "gocheok-floodlights",
+                        "gocheok-turf"} <= {p.get("sourceNode") for p in variant["parts"]},
+                       "Incomplete dome")
                 ensure(len(lights) == 8 and lights == variants[-1]["floods"] and
                        (variant["tier"] == "base" or seats), "Missing hall or roof lights")
                 for lamp in lights:
@@ -532,15 +546,15 @@ def check_pack(directory):
                 digest = part["hash"]
                 material = part["material"]
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
-                name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
-                name += check_surface(directory, part, textures)
+                mesh_name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
+                mesh_name += check_surface(directory, part, textures)
                 if "alpha" in part:
                     alpha = part["alpha"]
                     ensure(material == "prop" and ((alpha == "Blend" and not part["nanite"]) or
                            (re.fullmatch(r"Mask(0|[1-9][0-9]{0,6})", alpha) and int(alpha[4:]) <= 1000000)),
                            "Invalid opacity binding")
-                    name += "_" + alpha
-                ensure(re.fullmatch(r"[a-f0-9]{64}", digest) and part["name"] == name,
+                    mesh_name += "_" + alpha
+                ensure(re.fullmatch(r"[a-f0-9]{64}", digest) and part["name"] == mesh_name,
                        "Invalid geometry name")
                 path = directory / "Meshes" / (part["name"] + ".kwm")
                 payload = path.read_bytes()
@@ -554,6 +568,9 @@ def check_pack(directory):
                        0 < ni == part["indices"] and ni % 3 == 0 and len(payload) == 16 + 56*nv + 4*ni,
                        "Invalid geometry layout")
                 ensure(indices_below(memoryview(payload)[16+56*nv:], nv), "Invalid index")
+                if hall and part.get("sourceNode") == "gocheok-boards":
+                    ensure(set(part.get("maps", {})) == {"albedo", "glow"}, "Missing dome painting")
+                    check_dome_signs(payload, nv)
                 if "paneGrid" in part:
                     ensure(group["id"].startswith("models/heroes/") and group["category"] == "prop",
                            "Unexpected pane surface")

@@ -6,7 +6,7 @@ import * as T from 'three';
 import { buildDome } from '../../../public/places/gocheok-hall.js';
 import { layout,seat,CAPACITY } from '../../../public/places/gocheok-seats.js';
 import { DECK } from '../../../public/places/gocheok-plan.js';
-import { domeSeats } from '../../../tools/pc/world/landmark-dome.mjs';
+import { domeSeats,roofParts } from '../../../tools/pc/world/landmark-dome.mjs';
 import { plan } from '../../../tools/pc/world/landmark-stands.mjs';
 import { worldFrame } from '../../../tools/pc/world/frame.mjs';
 import { installScenes } from '../../../tools/pc/world/scene-source.mjs';
@@ -23,6 +23,19 @@ export function verifyDome(index) {
     if (previous===undefined) delete globalThis.document;
     else globalThis.document=previous;
   }
+  // Each lamp face leaves the original skin once. Read back every
+  // position in source order, including the bezels just behind the lamps.
+  const roof=hall.group.getObjectByName('gocheok-vault');
+  const [skin,lights]=roofParts(roof);
+  assert.equal(skin.geometry.index.count+lights.geometry.index.count,roof.geometry.index.count);
+  const {position:at,color:tint}=roof.geometry.attributes;
+  const rows=[skin,lights].map(mesh=>mesh.geometry.attributes.position.array),used=[0,0];
+  for (let i=0;i<at.count;i+=4) {
+    const k=+(tint.getX(i)===1 && tint.getY(i)===1 && tint.getZ(i)===1);
+    for (let j=0;j<12;j++) assert.equal(rows[k][used[k]++],at.array[3*i+j]);
+  }
+  assert.deepEqual(used,rows.map(row=>row.length));
+  assert.equal(used[1]/12,1616);
   const detail=domeSeats(hall);
   const bytes=plan(detail);
   const {positions,offset}=index(bytes,18);
