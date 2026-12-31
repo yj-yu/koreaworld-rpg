@@ -91,4 +91,71 @@ try {
   map.phoneGoal = null;
   follow(game);
 }
+
+// Run the actual polling loop on a manual clock. A slow regional download
+// may finish after a new door, a mode switch or a failed worker restart.
+{
+  const original = { setInterval, clearInterval, performance, Worker };
+  let tick, now = 0, changes = 0;
+  const tasks = [];
+  globalThis.performance = { now: () => now };
+  globalThis.setInterval = cb => { tick = cb; return 1; };
+  globalThis.clearInterval = () => { tick = null; };
+  globalThis.Worker = class {
+    constructor() { tasks.push(this); }
+    postMessage(data) { if (!data.base) this.request = data; }
+    terminate() { this.ended = true; }
+    finish() {
+      this.onmessage({ data: { way: { pts: [[0, 0], this.request.to], len: 120, end: 0 } } });
+    }
+  };
+  const goal = { x: 120, z: 0, walkTo: { x: 100, z: 0 } };
+  const network = { sets: [], key: 1 };
+  const map = { phoneGoal: goal, network: () => network, streetChanged: () => ++changes };
+  const st = { pos: { x: 0, z: 0 }, mode: 'walk' };
+  const world = { map, st };
+  function advance(ms) { now += ms; tick(); }
+  try {
+    follow(world);
+    assert.deepEqual(tasks[0].request.to, [100, 0]);
+    goal.walkTo.x = 110;
+    tasks[0].finish();
+    assert.equal(map.street(goal), null);
+    assert.equal(changes, 0);
+    advance(4000);
+    assert.deepEqual(tasks[1].request.to, [110, 0]);
+    st.mode = 'drive';
+    advance(500);
+    assert.ok(tasks[1].ended);
+    advance(3500);
+    assert.deepEqual(tasks[2].request.to, [120, 0]);
+    tasks[1].finish();
+    tasks[1].onerror();
+    assert.ok(!tasks[2].ended);
+    tasks[2].finish();
+    assert.equal(map.street(goal).rev, 1);
+    network.key++;
+    advance(4000);
+    assert.equal(map.street(goal), null);
+    tasks[3].onmessageerror();
+    advance(3500);
+    assert.equal(tasks.length, 4);
+    advance(500);
+    assert.equal(tasks.length, 5);
+    advance(30000);
+    assert.ok(tasks[4].ended);
+    advance(8000);
+    tasks[5].finish();
+    assert.equal(map.street(goal).rev, 2);
+    assert.equal(changes, 3);
+    map.phoneGoal = null;
+    advance(500);
+    assert.equal(tick, null);
+    assert.equal(map.street(goal), null);
+  } finally {
+    map.phoneGoal = null;
+    follow(world);
+    Object.assign(globalThis, original);
+  }
+}
 console.log('street route transfer ok');

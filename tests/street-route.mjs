@@ -235,4 +235,42 @@ for (const [from, to, most] of [['snu', 'gangnam', 1.7], ['snu', 'hongdae', 1.7]
   assert.ok(w.len > straight * .95 && w.len < straight * most, `${from} to ${to} (${mode}): ${Math.round(w.len)} m, straight ${Math.round(straight)} m`);
   assert.ok(w.end < 1500, 'the line ends at the place');
 }
+
+// Compare accelerated progress to an exhaustive projection. Exercise both
+// sides of block boundaries and routes where distant segments overlap.
+{
+  function reference(pts, x, z, from) {
+    let best = Infinity, rest = 0, match;
+    for (let i = pts.length - 1; i > 0; --i) {
+      const [a, b] = pts[i - 1], [c, d] = pts[i];
+      const dx = c - a, dz = d - b, size = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (size || 1)));
+      const off = Math.hypot(a + dx * t - x, b + dz * t - z);
+      const rank = off + (Math.abs(i - from) > 12 ? 15 : 0);
+      if (rank < best) {
+        best = rank;
+        match = { i, off, left: rest + Math.sqrt(size) * (1 - t) };
+      }
+      rest += Math.sqrt(size);
+    }
+    return match;
+  }
+  for (const count of [2, 128, 129, 130, 257, 4098]) {
+    const pts = Array.from({ length: count }, (_, i) =>
+      [192000 + (i % 97) * 5, 160000 + Math.round(85 * Math.sin(i / 13))]);
+    if (count > 32) pts[32] = pts[31];
+    for (let j = 0; j < 96; ++j) {
+      const [a, b] = pts[j * 73 % count];
+      const x = a + j % 9, z = b - j % 5, from = j * 31 % count;
+      const actual = along({ pts }, x, z, from);
+      const expected = reference(pts, x, z, from);
+      assert.equal(actual.i, expected.i);
+      near(actual.off, expected.off, 1e-8);
+      near(actual.left, expected.left, 1e-8);
+    }
+  }
+  const pts = Array.from({ length: 201 }, (_, i) => [10 * i, 0]);
+  assert.deepEqual(along({ pts }, 1555, 24, 1), { i: 156, off: 24, left: 445 });
+  assert.deepEqual(along({ pts: [[0, 0]] }, 3, 4), { i: 0, off: 5, left: 0 });
+}
 console.log('street route ok');

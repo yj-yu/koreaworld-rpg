@@ -394,30 +394,77 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   }
 }
 
+// A route's points stay fixed until the next worker reply. Index just long
+// routes, in consecutive blocks so that each box also has a suffix length.
+// Weak keys release the index along with the route on a change of destination.
+const blocks = new WeakMap(), BLOCK = 32, STRIDE = 5;
+function bounds(P) {
+  const cached = blocks.get(P);
+  if (cached) return cached;
+  const boxes = new Float64Array(STRIDE * Math.ceil((P.length - 1) / BLOCK));
+  let rest = 0;
+  for (let k = boxes.length - STRIDE; k >= 0; k -= STRIDE) {
+    const start = k / STRIDE * BLOCK, end = min(start + BLOCK, P.length - 1);
+    let x0 = P[end][0], x1 = x0, z0 = P[end][1], z1 = z0;
+    boxes[k + 4] = rest;
+    for (let i = end; i > start; --i) {
+      const x = P[i - 1][0], z = P[i - 1][1];
+      x0 = min(x0, x); x1 = max(x1, x);
+      z0 = min(z0, z); z1 = max(z1, z);
+      const dx = P[i][0] - x, dz = P[i][1] - z;
+      rest += sqrt(dx * dx + dz * dz);
+    }
+    boxes[k] = x0; boxes[k + 1] = z0;
+    boxes[k + 2] = x1; boxes[k + 3] = z1;
+  }
+  blocks.set(P, boxes);
+  return boxes;
+}
+
 /** Where on the line the player is: { i: the next point, off: metres beside the line, left: metres still to go }. */
 export function along(way, x, z, from = 0) {
   const P = way.pts;
   if (P.length === 1) return { i: 0, off: hypot(P[0][0] - x, P[0][1] - z), left: 0 };
-  let best = 0, score = Infinity, off = Infinity, left = 0, rest = 0;
-  for (let i = P.length - 1; i > 0; i--) {
-    const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az;
-    const L2 = dx * dx + dz * dz, L = sqrt(L2);
-    const penalty = abs(i - from) > 12 ? 15 : 0;
-    const radius = score - penalty;
-    // Reject distant segments by their bounds before projecting onto them.
-    if (radius > 0 && x >= min(ax, P[i][0]) - radius && x <= max(ax, P[i][0]) + radius &&
-        z >= min(az, P[i][1]) - radius && z <= max(az, P[i][1]) + radius) {
-      const t = L2 ? max(0, min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
-      const u = ax + t * dx - x, v = az + t * dz - z;
-      const d = sqrt(u * u + v * v);
-      if (d + penalty < score) {
-        score = d + penalty;
-        off = d;
-        best = i;
-        left = rest + L * (1 - t);
+  let best = 0, off = Infinity, score = Infinity, left = 0;
+  function scan(start, end, rest) {
+    for (let i = end; i > start; --i) {
+      const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az;
+      const L2 = dx * dx + dz * dz, L = sqrt(L2);
+      const penalty = abs(i - from) > 12 ? 15 : 0;
+      const radius = score - penalty;
+      // Reject distant segments by their bounds before projecting onto them.
+      if (radius >= 0 && x >= min(ax, P[i][0]) - radius && x <= max(ax, P[i][0]) + radius &&
+          z >= min(az, P[i][1]) - radius && z <= max(az, P[i][1]) + radius) {
+        const t = L2 ? max(0, min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+        const u = ax + t * dx - x, v = az + t * dz - z;
+        const d = sqrt(u * u + v * v);
+        if (d + penalty < score || d + penalty === score && i > best) {
+          score = d + penalty;
+          off = d;
+          best = i;
+          left = rest + L * (1 - t);
+        }
       }
+      rest += L;
     }
-    rest += L;
+  }
+  if (P.length <= 4 * BLOCK) scan(0, P.length - 1, 0);
+  else {
+    const boxes = bounds(P);
+    const near = min(boxes.length - STRIDE, max(0, floor((from - 1) / BLOCK) * STRIDE));
+    function visit(k) {
+      const start = k / STRIDE * BLOCK;
+      scan(start, min(start + BLOCK, P.length - 1), boxes[k + 4]);
+    }
+    // Start at the previous match. A teleport can still reach any other
+    // block, including an equally good later segment at a crossing.
+    visit(near);
+    for (let k = boxes.length - STRIDE; k >= 0; k -= STRIDE) {
+      if (k === near) continue;
+      const dx = max(0, boxes[k] - x, x - boxes[k + 2]);
+      const dz = max(0, boxes[k + 1] - z, z - boxes[k + 3]);
+      if (dx * dx + dz * dz <= score * score + 1e-7) visit(k);
+    }
   }
   return { i: best, off, left };
 }
