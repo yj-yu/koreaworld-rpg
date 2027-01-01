@@ -363,7 +363,7 @@ export async function createCityInteract(g) {
       let q; try { q = await g.quests(); } catch {}
       const ledger = await getAirportLedger(q);
       const at = airportMinute(), trips = ledger.state().trips;
-      const transferFrom = Object.entries(trips).reverse().find(([, t]) => t.state === 'alighted' && t.validUntil >= at)?.[0];
+      const transferFrom = Object.entries(trips).reverse().find(([, t]) => t.state === 'alighted' && t.boardedAt <= at && t.validUntil >= at)?.[0];
       const begun = ledger.begin({ id: coach.tripId, route: coach.origin + '>' + coach.destination, fare: coach.n, time: at, transferFrom, from: coach.origin, to: coach.destination });
       if (!begun) return false;
       const result = ledger.board(coach.tripId);

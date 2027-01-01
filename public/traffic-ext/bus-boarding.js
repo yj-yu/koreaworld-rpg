@@ -497,16 +497,21 @@ export function createBusBoarding(c) {
     const ticket = to && service?.wish && chosen(service, to) && bus.edge === placesN &&
       places.find(p => p.across === 0 && p.kind === r?.kind && chosen(service, p) && atCoachPoint(to, p.x, p.z));
     const coach = to ? { ...quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)), airport: r?.kind === 'airport', origin: r?.from || '', destination: to.name, tripId: 'coach:' + (bus.spawnN ?? 'unknown') + ':' + String(r?.id || r?.from || '') + ':' + to.name } : null;
+    const settle = async (...args) => {
+      const ok = await I.busEnter(...args);
+      if (ok && coach?.airport) bus.__kwAirportTrip = coach.tripId;
+      return ok;
+    };
     if (!isCoach(bus) && bus.edge?.kr) {
       const stop = service?.boardingStop?.(bus);
-      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
+      if (stop?.fareArea) return settle(c.no(bus), active, coach, stop);
       const source = c.regionalStop?.(bus.edge);
       if (source) {
         const fareArea = source.fareArea ?? c.fareAreaAt?.(source);
-        if (fareArea) return I.busEnter(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea });
+        if (fareArea) return settle(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea });
       }
     }
-    return I.busEnter(c.no(bus), active, coach);
+    return settle(c.no(bus), active, coach);
   };
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
@@ -521,7 +526,7 @@ export function createBusBoarding(c) {
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
     c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) c.service().wish = '';
-    G()?.interact?.busAlight?.(bus.__kwAirportTrip || globalThis.__kwAirportTrip, { stop: c.service?.()?.wish || '', time: c.service?.()?.minute });
+    G()?.interact?.busAlight?.(bus.__kwAirportTrip, { stop: c.service?.()?.wish || '', time: c.service?.()?.minute });
     return true;
   }
   function ring() {
