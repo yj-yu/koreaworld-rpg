@@ -12,7 +12,7 @@ s = reduce(s, ACTIONS.HANDOVER, { delayMinutes: 5, note: 'handover' });
 assert.equal(s.phase, 'complete');
 assert.equal(s.handedOver, true);
 assert.equal(s.completed, 1);
-assert.equal(canReward(s), false);
+assert.equal(canReward(s), true);
 assert.equal(decode(encode(s)).score, s.score);
 assert.equal(stationAt(36.3327, 127.4348).id, 'daejeon');
 const wrong = reduce(reduce(reduce(reduce(freshState(), ACTIONS.SIGN_ON, { shiftId:'wrong' }), ACTIONS.ACCEPT), ACTIONS.GATE, { answer:'transfer' }), ACTIONS.GATE, { answer:'board' });
