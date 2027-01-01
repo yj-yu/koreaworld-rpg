@@ -11,6 +11,9 @@ const stages=['board-sites','board-plan','board-models','compile-boards','board-
 const required=['tools/pc/world/local-worker.mjs','src/signs.js','src/sign-glyphs.js',
   'public/chunks/manifest.json','public/props-ext/street-areas-list.js',
   'public/props-ext/street-boards.js','public/data/sign-brands.json'];
+// Include the recorded walls in new keys. A pre-survey recipe should
+// miss the cache cleanly, so keep the original minimum input list.
+const recorded=['public/props-ext/street-signs.js','public/props-ext/street-signs-list.js'];
 export const letteringSources=['0','1','2'].map(i=>'data/shaders/streamer-shaders/lettering.'+i+'.glsl');
 const valid=path=>letteringSources.includes(path) || validInput(path);
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -19,7 +22,7 @@ const sourceName='StreetInputs.json';
 export function boardSources(inputs) {
   if (!Array.isArray(inputs) || inputs.length>16000 || !inputs.every(valid) ||
       !required.every(path=>inputs.includes(path))) throw Error('Unrecognised street recipe');
-  return [...new Set([...inputs,...letteringSources,...stages.map(k=>'tools/pc/world/'+k+'.mjs')])].sort();
+  return [...new Set([...inputs,...recorded,...letteringSources,...stages.map(k=>'tools/pc/world/'+k+'.mjs')])].sort();
 }
 
 function bytes(folder,path) {

@@ -101,6 +101,11 @@
 
 직접 보기는 외형과 이동을 살피는 모드입니다. 방문, 시간과 시민 행동은 연동 모드에서 원본 창과 F8로 전환해 확인합니다. 원본만 있는 경우, 선택 부품이 빠진 경우, 혼합 등급, 전체 등급을 같은 시점에서 비교합니다. 재입장, 킬로미터 경계 통과, 먼 거리, 회전 중 그림자와 반짝임도 확인합니다.
 
+### 실측 간판
+
+- 상호, 벽면, 글꼴은 브라우저의 `public/data/street-signs`와 `street-signs-list.js`에서만 편집합니다. 원본과 같은 500 m 셀과 주변 290 m 검색으로 벽면을 찾습니다. 벽이나 공간이 맞지 않으면 원본의 제외 판정을 유지합니다.
+- PC 동기화는 로컬에서 같은 글꼴과 글자 그리기 함수를 사용합니다. 조사 간판은 동서 경계를 원점에, 남북 중앙을 원점에 맞춘 8 km 구역 단위로 모읍니다. 일반 간판과 다른 구역의 글자 위치가 연쇄적으로 바뀌지 않게 합니다. 글꼴이나 조사 자료가 바뀌면 간판 캐시를 갱신합니다. `npm run test:pc-district-paint`로 명동 네 셀과 기존 보문 배치를 함께 확인합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -205,6 +210,11 @@ Edit the matching [timber](Source/KOOPWorldEditor/KoopGateTimber.inl), [tile](So
 - **Venues** use `KST1` and `KST2` for original seating layouts applied to shared chairs. Try all four east gate paths at Jamsil, enter and leave Gocheok Dome, sit down and stand up. C switches cameras when the source session permits it. `HLL1` carries the dome interior state and `VWR1` carries the spectator view. Compare `r.KOOP.PitchLights 0` and `1` from the same baseball seat at night.
 
 Direct mode inspects geometry and movement. Use paired mode and switch with F8 for live visits, time and citizen activity. Compare base only, missing companions, mixed tiers and full detail from the same viewpoint. Return to a site, cross a kilometre boundary and orbit the camera. Check the distance transition, shadows and shimmer.
+
+### Surveyed shop signs
+
+- Edit names, walls and fonts once in the browser sources under `public/data/street-signs` and `street-signs-list.js`. Use the same 500 m cells and 290 m neighbour lookup. Retain the source decisions on unmatched walls and crowded facades.
+- PC sync uses the local font subsets and the original canvas routines. Keep surveyed lettering in 8 km areas with an east boundary and a north midpoint at the origin. This keeps unrelated areas and the ordinary sign sheet stable across local edits. Font and survey changes invalidate the sign cache. Run `npm run test:pc-district-paint` to check four Myeongdong cells alongside the existing Bomun placement.
 
 ### Convention floors
 

@@ -239,7 +239,7 @@ async function boards() {
   const {boardKey,letteringKey}=await import('./board-inputs.mjs');
   const {boardCells}=await import('./board-sites.mjs');
   const all=process.argv.includes('--all');
-  const selection=all ? undefined : new Set(['3_-2']);
+  const selection=all ? undefined : new Set(['3_-2','0_0']);
   const reference=JSON.parse(readFileSync(new URL('../../../public/chunks/manifest.json',import.meta.url)));
   const expected=new Set(boardCells(reference,selection).map(([k])=>k));
   const before=[globalThis.fetch,globalThis.self,globalThis.postMessage];
@@ -251,9 +251,16 @@ async function boards() {
   assert.ok(inputs.includes('public/data/street-boards/bomun.json'));
   assert.ok(inputs.includes('public/data/street-walls/bomun.json'));
   assert.ok(inputs.some(s=>s.endsWith('.woff2')) && inputs.includes('src/signs.js'));
+  assert.ok(inputs.includes('public/data/street-signs/myeongdong-rest.json'));
+  assert.ok(inputs.includes('public/data/street-signs/fonts/roman.woff2'));
+  assert.ok(inputs.some(s=>s.startsWith('public/data/street-signs/fonts/myeongdong-') && s.endsWith('.woff2')));
   assert.ok(books.length);
+  const recorded=new Map();
   let signs=0,painted=0,triangles=0,slots=0,glow=0,ages=0;
   for (const {mask,cells,slots:pages} of books) {
+    assert.ok(cells.every(c=>!!c.recorded===!!cells[0].recorded));
+    if (cells[0].recorded) for (const c of cells)
+      assert.deepEqual([c.tx>>4,(c.tz+8)>>4],[cells[0].tx>>4,(cells[0].tz+8)>>4]);
     slots+=pages.reduce((a,b)=>a+b);
     const {info,data}=await sharp(mask).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
     assert.deepEqual([info.width,info.height,info.channels],[4096,4096*pages.length,4]);
@@ -287,6 +294,10 @@ async function boards() {
       boardSurface(node,part,coords);
       const mesh=encodeMesh(node,part,true,coords,true);
       assert.equal(mesh.readUInt32LE(8),cell.indices.length);
+      if (cell.recorded) {
+        assert.ok(cell.recorded<=cell.signs);
+        recorded.set(key,cell.recorded);
+      }
       signs+=cell.signs;
       painted+=cell.painted;
       triangles+=cell.indices.length/3;
@@ -312,7 +323,11 @@ async function boards() {
   assert.equal(expected.size,0);
   assert.ok(glow && ages);
   assert.ok(signs>0 && painted>0 && painted<signs && slots>0);
-  console.log('[PASS] Original street signs',{inputs:inputs.length,books:books.length,signs,painted,triangles,slots});
+  // Recorded Myeongdong walls on both sides of the 500 m boundaries.
+  // Low roofs and conflicting rows can legitimately remove some signs.
+  const placed=['0,0','0,1','1,0','1,1'].map(k=>recorded.get(k));
+  assert.ok(placed.every(n=>n>0) && placed.reduce((n,s)=>n+s,0)>1500);
+  console.log('[PASS] Original street signs',{inputs:inputs.length,books:books.length,signs,painted,placed,triangles,slots});
 }
 
 async function inspect() {

@@ -3,13 +3,13 @@
 import { manifest,openMap } from './terrain.mjs';
 import { readFileSync } from './build-inputs.mjs';
 import { localWorker } from './local-worker.mjs';
-import { boardCells,boardAreas } from './board-sites.mjs';
+import { boardCells,boardAreas,signedStreets } from './board-sites.mjs';
 import { sampleTerrainTile,decodeSurfaceTile,pointInPoly,initTerrainOverview } from '../../../src/streamer.js';
 import { shopRows } from '../../../src/worker-init-data.js';
-import { add,paintAt } from '../../../public/props-ext/street-boards.js';
+import { add,paintAt,real } from '../../../public/props-ext/street-boards.js';
 import { SEOUL_ORIGIN as O,SEOUL_HERO_LANDMARKS,heroLandmarkExclusion,
   inHeroLandmarkExclusion } from '../../../src/districts.js';
-import { planChunkSigns,setSignBoards,setSignBrands } from '../../../src/signs.js';
+import { planChunkSigns,setSignBoards,setSignBrands,setRealSigns } from '../../../src/signs.js';
 
 const root=new URL('../../../public/',import.meta.url);
 const text=name=>JSON.parse(readFileSync(new URL(name,root)));
@@ -26,6 +26,9 @@ export async function planBoards(tiles) {
     setSignBrands(brands,look);
     for (const area of boardAreas(cells)) add(area,text('data/street-boards/'+area+'.json'));
     setSignBoards(paintAt);
+    for (const area of signedStreets(cells.map(([,c])=>c)))
+      real.add(area,text('data/street-signs/'+area+'.json'));
+    setRealSigns(real);
     const heroes=SEOUL_HERO_LANDMARKS.map(l=>heroLandmarkExclusion(l,
       lon=>(lon-O.lon)*O.kx,lat=>(O.lat-lat)*O.kz));
     const {models}=look,cache=new Map(),rows=[];

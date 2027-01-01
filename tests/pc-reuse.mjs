@@ -314,9 +314,12 @@ try {
   // subprocesses. A successful plan is not evidence of an editor build.
   const steps=[],app=join(root,'apps/unreal'),content=join(app,'Content/KOOP');
   const street=join(out,'Unreal/StreetInputs.json'),shop='public/chunks/s_7_-3.json';
-  const observed=[shop,'tools/pc/world/local-worker.mjs','src/signs.js','src/sign-glyphs.js',
+  const streetInputs=['public/data/street-signs/myeongdong-rest.json',
+    'public/data/street-signs/fonts/roman.woff2','public/data/street-signs/fonts/myeongdong-brush-subset.woff2'];
+  const observed=[shop,...streetInputs,'tools/pc/world/local-worker.mjs','src/signs.js','src/sign-glyphs.js',
     'public/chunks/manifest.json','public/props-ext/street-areas-list.js',
-    'public/props-ext/street-boards.js','public/data/sign-brands.json'];
+    'public/props-ext/street-boards.js','public/data/sign-brands.json',
+    'public/props-ext/street-signs.js','public/props-ext/street-signs-list.js'];
   const cell={tx:7,tz:-3,sha256:sha('seoul')};
   assert.throws(()=>boardKey([...observed,'public/../home'],root),/Unrecognised/);
   assert.throws(()=>boardKey([shop],root),/Unrecognised/);
@@ -350,9 +353,21 @@ try {
   check('models','build','bake');
   assert.ok(boardInputs(root).includes(shop));
   check();
+  const older=JSON.parse(readFileSync(street));
+  older.inputs=older.inputs.filter(p=>!p.includes('/street-signs'));
+  older.record=sha(JSON.stringify([older.scope,older.inputs,older.cells]));
+  put(street,JSON.stringify(older));
+  assert.deepEqual(boardInputs(root),[]);
+  check('models');
+  check();
   put(join(root,shop),'new shop on a surveyed street');
   check('models');
   check();
+  for (const path of streetInputs) {
+    put(join(root,path),'updated signs or letter shapes');
+    check('models');
+    check();
+  }
   put(join(root,'public/chunks/s_73_-3.json'),'outside the street pass');
   check();
   put(join(root,letteringSources[1]),'changed finish in the shared shader');
