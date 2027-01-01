@@ -222,7 +222,6 @@ const CLASS = DRIVE - 1;
 function pieces(segs, links, visit) {
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
-    if (blocked?.({ type: 'segment', segment: s, segmentIndex: i })) return;
     let a = s.a;
     if (s.cut) {
       for (let j = 0; j < s.cut.length; j++) {
@@ -231,7 +230,7 @@ function pieces(segs, links, visit) {
         a = b;
       }
     }
-    if (a !== s.b) visit(a, s.b, s);
+    if (a !== s.b) visit(a, s.b, s, i);
   }
   for (const [a, b, s] of links) if (a !== b) visit(a, b, s, -1);
 }
@@ -296,6 +295,7 @@ function approach(G, g, via, cost, to, B, limit, close, blocked = null) {
   lines.near(x, z, min(350, best), i => {
     if (!(surface[i >> 5] & 1 << i)) return;
     const s = segs[i];
+    if (blocked?.({ type: 'segment', segment: { a: [X[s.a], Z[s.a]], b: [X[s.b], Z[s.b]], source: s }, segmentIndex: i })) return;
     let a = s.a;
     if (s.cut) for (const cut of s.cut) { piece(a, cut[1], cost[s.c]); a = cut[1]; }
     piece(a, s.b, cost[s.c]);
@@ -313,7 +313,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500, b
     let r = min(200, far);
     const consider = i => {
       const s = segs[i];
-      if (blocked?.({ type: 'segment', segment: s, segmentIndex: i })) return;
+      if (blocked?.({ type: 'segment', segment: { a: [X[s.a], Z[s.a]], b: [X[s.b], Z[s.b]], source: s }, segmentIndex: i })) return;
       if (!cost[s.c]) return;
       let [t, u, v] = project(s, x, z);
       // Keep a ramp pin on its measured chord even under a motorway.
@@ -394,7 +394,10 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500, b
     for (let i = out.offsets[n]; i < out.offsets[n + 1]; i++) {
       const flags = out.flags[i], k = cost[flags & CLASS];
       if (!k || !walk && !(flags & DRIVE)) continue;
-      const v = out.targets[i], c = g[n] + out.lengths[i] * k + (walk ? 0 : 1);
+      const v = out.targets[i];
+      const owner = out.owners?.[i] ?? -1, source = owner >= 0 ? segs[owner] : null;
+      if (blocked?.({ type: 'edge', from: n, to: v, segment: source && { a: [X[source.a], Z[source.a]], b: [X[source.b], Z[source.b]], source }, segmentIndex: owner, flags })) continue;
+      const c = g[n] + out.lengths[i] * k + (walk ? 0 : 1);
       if (!via[v] || c < g[v]) { g[v] = c; via[v] = n + 1; push(c + h(v), v); }
     }
   }

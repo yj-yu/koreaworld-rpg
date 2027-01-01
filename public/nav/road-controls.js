@@ -39,6 +39,13 @@ export function controlBlocksSegment(control, segment) {
   if (!Array.isArray(line) || line.length < 4) return false;
   const a = [line[0], line[1]], b = [line.at(-2), line.at(-1)];
   const radius = Number.isFinite(control.radius) ? control.radius : 14;
+  const ux = b[0] - a[0], uz = b[1] - a[1], vx = ab[1][0] - ab[0][0], vz = ab[1][1] - ab[0][1];
+  const parallel = Math.abs(ux * vz - uz * vx) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1) < .28;
+  if (!parallel) return false;
+  const ll = ux * ux + uz * uz || 1;
+  const t0 = ((ab[0][0] - a[0]) * ux + (ab[0][1] - a[1]) * uz) / ll;
+  const t1 = ((ab[1][0] - a[0]) * ux + (ab[1][1] - a[1]) * uz) / ll;
+  if ((Math.min(1, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1))) * Math.sqrt(ll) <= radius) return false;
   return distanceToSegment(ab[0][0], ab[0][1], a, b) <= radius ||
     distanceToSegment(ab[1][0], ab[1][1], a, b) <= radius ||
     distanceToSegment(a[0], a[1], ab[0], ab[1]) <= radius;
