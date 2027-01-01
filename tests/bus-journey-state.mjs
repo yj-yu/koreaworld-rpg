@@ -27,6 +27,10 @@ assert.equal(state.phase(), 'riding');
 assert.equal(state.reserve(tripA, repeatVisit).index, 9, 'wrong stop can reboard and choose the second pass');
 assert.equal(state.current(), null);
 assert.equal(state.arrive(tripA, firstVisit).action, 'ignored', 'arrival is consumed once');
+const alightedSaved = state.snapshot();
+const alightedResume = createBusJourneyState();
+assert.deepEqual(alightedResume.restore(tripA, [firstVisit], alightedSaved), { ok: true, action: 'restore', reserved: false, alighted: true });
+assert.equal(alightedResume.phase(), 'alighted', 'save restore keeps a wrong-stop player off the bus');
 
 assert.deepEqual(state.reboard(tripB), { ok: true, action: 'reboard', count: 2 });
 assert.equal(state.reserve(tripB, market).name, '부전시장');
