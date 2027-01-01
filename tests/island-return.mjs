@@ -87,4 +87,37 @@ const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['mi
 ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
 
-console.log('island-return: 8 scenarios passed');
+
+
+// Cross-midnight ferry arrival keeps the next-day bus on the same calendar day.
+const overnightRoutes = [{ id: 'night-island', from: 'island', to: 'night-port', sailMinutes: 120, boardingMinutes: 10,
+  services: [{ id: 'night', departures: [23 * 60], sailMinutes: 120 }] }];
+const overnightPorts = { 'night-port': { id: 'night-port', busStop: 'night-stop', walkMinutes: 10 } };
+const overnightBuses = { 'night-stop': [{ id: 'first-bus', to: 'home', departures: [2 * 60], rideMinutes: 30 }] };
+const overnight = planReturn({ routes: overnightRoutes, ports: overnightPorts, buses: overnightBuses, routeId: 'night-island', now: 22 * 60, day: 7, finalStop: 'home' });
+assert.equal(overnight.departureDay, 7);
+assert.equal(overnight.arrivalDay, 8);
+assert.equal(overnight.bus.day, 8);
+assert.equal(overnight.reason, 'connected');
+
+const missed = createIslandReturn({ routes: overnightRoutes, ports: overnightPorts,
+  buses: { 'night-stop': [{ id: 'only-bus', to: 'home', departures: [1 * 60], rideMinutes: 30 }] } });
+missed.select({ routeId: 'night-island', now: 22 * 60, day: 7, finalStop: 'home' });
+missed.depart(23 * 60);
+missed.arrive(25 * 60);
+missed.reachStop(25 * 60 + 10);
+assert.equal(missed.snapshot().status, RETURN_STATUS.BUS_WAIT);
+missed.boardBus(25 * 60 + 11);
+assert.equal(missed.snapshot().status, RETURN_STATUS.INTERRUPTED);
+assert.equal(missed.snapshot().reason, 'missed-last-bus');
+
+const paused = createIslandReturn({ routes: overnightRoutes, ports: overnightPorts, buses: overnightBuses });
+paused.select({ routeId: 'night-island', now: 22 * 60, day: 7, finalStop: 'home' });
+paused.interrupt(22 * 60 + 1, 'mobile-background');
+const pausedSaved = paused.save();
+const pausedRestored = createIslandReturn({ routes: overnightRoutes, ports: overnightPorts, buses: overnightBuses });
+pausedRestored.restore(pausedSaved);
+assert.equal(pausedRestored.snapshot().status, RETURN_STATUS.INTERRUPTED);
+assert.equal(pausedRestored.resume().status, RETURN_STATUS.BOARDING);
+
+console.log('island-return: 11 scenarios passed');
