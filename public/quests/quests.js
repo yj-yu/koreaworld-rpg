@@ -58,6 +58,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
   let harvest;
   async function loadHarvest() {
+    await loadWalk();
     return harvest ||= await import('../grounds/orchards/harvest.js');
   }
   const gates = [...(QSTAT.gates || []), ...Dist.TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = Dist.SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
@@ -258,7 +259,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       [QI[15]]: () => fmt(pk ? QH.taxiPickup : QH.taxiDrop, { from: m.fromName, to: m.toName, dir, dist, fare: fa }),
       [QI[14]]: () => fmt(pk ? QH.delPickup : QH.delDrop, { shop: escapeLabel(m.shopName), to: escapeLabel(m.toName), dir, dist, fare: fa }),
       [QI[17]]: () => m.id === harvestId
-        ? (btns += (m.choices || []).map(c => ab('harvest:' + c, ({ careful: '천천히 따기', quick: '빠르게 따기', shelter: '비를 피해 따기', wait: '비가 그칠 때까지 기다리기', steady: '바람을 등지고 따기', secure: '나뭇가지를 고정하기', warm: '서리 난 열매를 덥히기', delay: '서리 뒤로 미루기', premium: '상품 선별', market: '시장 선별', crate: '상자 포장', basket: '바구니 포장' }[c] || c))).join('') + fmt(QH.photo, { t: m.targetName, dir, dist }))
+        ? (btns += m.choices.map(c => ab('harvest:' + c, harvest.choiceText(c, english()))).join(''),
+           fmt(QH.photo, { t: m.targetName, dir, dist }))
         : (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
       [QI[13]]: () => (btns += ab('tm', tmOn ? QB.tmOn : QB.tmOff), fmt(QH.tm, { t: m.targetName, dir, dist })),
     }[m.kind]?.() || '';
@@ -270,7 +272,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
 
   hudEl.onclick = e => {
-    const a = e.target?.dataset?.qact; if (!a) return;
+    const a = e.target?.closest?.('[data-qact]')?.dataset.qact ?? e.target?.dataset?.qact; if (!a) return;
     if (!actM) {
       const k = aft?.kind; aft = null; upHud(true);
       if (a === 'more' && k) void startJob(k);
@@ -288,6 +290,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       if (actM.phase === QI[19]) actM.skipStep = true;
       teleport(actM.x + offset, actM.z + offset); onToast?.(fmt(QT.go, { t: actM.targetName }));
     }
+    else if (actM.id === harvestId && a.startsWith('harvest:')) captureHarvest(a.slice(8));
     else if (a === 'snap') capturePhoto(); else if (a === 'tm') toggleTimeMachineEra();
     else if (a === 'cancel') { actM = null; upMark(); upHud(true); onToast?.(QT.cancel); }
     e.target.blur?.();
@@ -469,11 +472,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const r = harvest.step(state.orchardHarvest, actM, choice, walk?.today?.() ?? 0, english());
     state.orchardHarvest = r.state; save();
     if (r.mission) { aim({ ...r.mission, id: harvestId, title: QTI.photo }, r.message); return true; }
+    if (r.grade && r.xp === 0) { actM = null; upMark(); upHud(true); onToast?.(r.message); return true; }
     if (r.xp) { doneM(r.xp, 0, r.message, 1); return true; }
     onToast?.(r.message); upHud(true); return false;
   }
   function capturePhoto() {
-    if (actM?.kind !== QI[17]) return false;
+    if (actM?.kind !== QI[17] || actM.id === harvestId) return false;
     const shot = actM.id === walkId && walk.shoot(state.orchard, actM, P, walk.today(), english());
     if (shot && !shot.rows) {
       if (shot.resume) aim(shot.resume, shot.message);
@@ -648,11 +652,17 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       const token = ++cityTok;
       const card = (p, g) => {
         const th = thumbs.get(p.id);
-        addCard(g, p.name, p.gu ? `${p.gu}, ${p.tip}` : p.tip, [[QB.go, async () => { const m = startPhoto(p.id); const offset = p.id === walkId ? 0 : 18; await teleport(m.x + offset, m.z + offset); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
+        addCard(g, p.name, p.gu ? `${p.gu}, ${p.tip}` : p.tip, [[QB.go, async () => { const m = await startPhoto(p.id); if (!m || m !== actM) return; const offset = p.id === walkId || p.id === harvestId ? 0 : 18; await teleport(m.x + offset, m.z + offset); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
       };
       for (const p of photos) card(p, !!state.photos[p.id]);
-      const page = harvest?.summary?.(state.orchardHarvest, walk?.today?.() ?? 0, english());
-      if (page) card({ id: harvestId, name: page.title, tip: page.tip + (page.nextSeason ? (english() ? ' Next visit: ' + page.nextSeason + '.' : ' 다음 방문: ' + page.nextSeason + '.') : '') }, page.got);
+      loadHarvest().then(() => {
+        if (token !== cityTok || !open || tab !== QI[21]) return;
+        const page = harvest.summary(state.orchardHarvest, walk.today(), english());
+        card({ id: harvestId, name: page.title, tip: page.tip }, page.got);
+      }, () => {
+        if (token === cityTok && open && tab === QI[21]) onToast?.(english()
+          ? 'Reopen Photos to retry the harvest.' : '사진 미션을 다시 열면 수확을 불러옵니다.');
+      });
       const series = () => {
         if (token !== cityTok || !open || tab !== QI[21]) return;
         const page = walk.summary(state.orchard, walk.today(), english());

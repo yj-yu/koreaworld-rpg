@@ -13,7 +13,7 @@ const label = (s,en) => seasons[Number(en)][s];
 const text = (s,en) => en ? s[1] : s[0];
 const weatherOf = day => ['sunny','rain','wind','frost'][Math.floor(Math.max(0,day) / 80) % 4];
 const choicesFor = weather => weather === 'rain' ? ['shelter','wait'] : weather === 'wind' ? ['steady','secure'] : weather === 'frost' ? ['warm','delay'] : basePick;
-const choiceText = (choice,en) => ({
+export const choiceText = (choice,en) => ({
   careful:['천천히 따기','Careful pick'], quick:['빠르게 따기','Quick pick'],
   shelter:['비를 피해 따기','Pick under shelter'], wait:['비가 그칠 때까지 기다리기','Wait for a break'],
   steady:['바람을 등지고 따기','Pick steady'], secure:['나뭇가지를 고정하기','Secure the branch'],
@@ -50,7 +50,7 @@ export function growth(day,en=false) {
 
 export function begin(raw,day,en=false) {
   const state = clean(raw), season = seasonOf(day), g = growth(day,en);
-  const active = state.active?.season === season ? state.active : { season, phase:'weather', weather: weatherOf(day) };
+  const active = state.active?.season === season && state.active.weather === weatherOf(day) ? state.active : { season, phase:'weather', weather: weatherOf(day) };
   const phaseChoices = active.phase === 'weather' ? choicesFor(active.weather) :
     active.phase === 'pick' ? choicesFor(active.weather) : active.phase === 'sort' ? sort : pack;
   const site = VISIT_SITES[season % VISIT_SITES.length];
