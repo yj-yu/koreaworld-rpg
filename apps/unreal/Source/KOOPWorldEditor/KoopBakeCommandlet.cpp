@@ -51,6 +51,7 @@
 #include "KoopGateTimber.h"
 #include "KoopGateStone.h"
 #include "KoopGateStoneFinish.h"
+#include "KoopGardenFinish.h"
 #include "KoopBakseok.h"
 #include "KoopObservatory.h"
 #include "KoopObservatoryWash.h"
@@ -367,6 +368,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Part->HasField(TEXT("surveyPaint")) && !KoopSurveyFinish::Bind(Material,*Part)) return nullptr;
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
+    if (Finish==KoopSurfaces::EFinish::Garden)
+    {
+        auto* Map=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
+        if (!KoopGardenFinish::Bind(Material,Map)) return nullptr;
+    }
     if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory || bPaving)
     {
         auto* Map=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
@@ -391,7 +397,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
-              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false)
+              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false,bool bGarden=false)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -439,6 +445,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // channel carries centimetres unaffected by a world rebase.
             UVs.Set(Corner,1,bLocalCm ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
+            if (bGarden) UVs.Set(Corner,1,KoopGardenFinish::Chart(V));
             if (bTowerLight)
             {
                 const auto& Beam=Light[I];
@@ -758,6 +765,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bPaving=Finish==KoopSurfaces::EFinish::Bakseok;
     const bool bShrineRoof=Finish==KoopSurfaces::EFinish::JeongjeonRoof;
     const bool bShrineTimber=Finish==KoopSurfaces::EFinish::JeongjeonTimber;
+    const bool bGarden=Finish==KoopSurfaces::EFinish::Garden;
     const bool bStone=Finish==KoopSurfaces::EFinish::GateStone;
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
@@ -790,7 +798,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
-        if (KoopSurfaces::HasRaster(Finish)!=(bCoastal || Raster!=nullptr))
+        if (KoopSurfaces::HasRaster(Finish)!=(bGarden || bCoastal || Raster!=nullptr))
         {
             UE_LOG(LogTemp,Error,TEXT("Conventional detail mismatch for %s"),*Source);
             return false;
@@ -800,7 +808,13 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
             bStone ? .48f : bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
-        if (bCoastal)
+        if (bGarden)
+        {
+            // The shared mesh keeps its original material. Only the
+            // optional high preset needs the physical stone coordinates.
+            if (!AddLevel(Mesh,Panels,0,false,false,0.f,0,false,nullptr,false,false,true)) return false;
+        }
+        else if (bCoastal)
         {
             const auto Plan=KoopCoastal::Levels::Choose(bGallery,Input,Panels.Indices/3);
             if (Plan.Fraction<=0.f) return false;
@@ -835,7 +849,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Mesh->SetMinLOD(First);
         }
         else if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
-        Nanite.bEnabled=true;
+        Nanite.bEnabled=!bGarden || Part->GetBoolField(TEXT("nanite"));
         Nanite.PositionPrecision=4;
         Mesh->SetNaniteSettings(Nanite);
         TArray<FText> Errors;
@@ -862,6 +876,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             bGold ? TEXT("KOOP_YEOUIDO") :
             bShrineTimber ? TEXT("KOOP_JEONGJEON_TIMBER") :
             bShrineRoof ? TEXT("KOOP_JEONGJEON_ROOF") :
+            bGarden ? TEXT("KOOP_GARDEN") :
             bPaving ? TEXT("KOOP_BAKSEOK") :
             bObservatory ? TEXT("KOOP_CHEOMSEONGDAE") :
             bStone ? TEXT("KOOP_GATE_STONE") :
@@ -881,6 +896,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
     constexpr const KoopGate::Surface* NoRaster=nullptr;
+    if (bGarden) return Save(Input,nullptr,NoRaster);
     if (bPaving)
     {
         KoopJeongjeon::Court Full,Street;

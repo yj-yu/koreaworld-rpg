@@ -166,6 +166,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
             coords.channels.push(mask);
           }
         }
+        if (id.startsWith('exhibits/pond-') && node.getName()==='KP palace-pond-stone') {
+          const ranges=prim.getAttribute('TEXCOORD_1');
+          if (panes || coords?.channels.length!==1 || ranges?.getCount()!==prim.getAttribute('POSITION').getCount())
+            throw Error('No spare garden channel');
+          coords.channels.push(ranges);
+        }
         if (lettering) {
           const {boardSurface}=await import('./world/board-models.mjs');
           if (panes || alpha!=='MASK' || !id.startsWith('exhibits/seoul-')) throw Error('Invalid shop lettering');

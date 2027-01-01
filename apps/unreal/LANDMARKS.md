@@ -217,6 +217,8 @@
 
 각 연못은 그 중심을 포함하는 1 km 구역에서 불러오고 내립니다. 연못과 나무 높이는 이미 해발 기준이므로 지면을 한 번 더 더하지 않습니다. 바닥, 수영과 난간 충돌은 웹과 같은 판정을 유지합니다. Chromium 없이 처음 준비하거나 변환이 실패하면 기존 지형과 지도 수면을 그대로 둡니다. 준비 후 `node tests/palace-ponds.mjs`와 `npm run test:unreal`로 돌다리 경사와 수면 선택을 확인합니다. 에디터에서는 세 다리의 난간 틈, 섬의 소나무, 후원과 종묘를 왕복할 때의 수면을 봅니다.
 
+언리얼 시네마틱에서만 석축에 [화강석 결과 물자국](Source/KOOPWorldEditor/KoopGardenFinish.h)을 더합니다. UV0과 원래 색은 그대로 두고, UV1에는 면의 방향에 따라 연못 안의 거리를 cm로 기록합니다. 성문과 같은 광물 지도를 씁니다. 취향교 목재와 섬 흙바닥은 원본 생성기가 알려 준 구간으로 구분해 돌결과 물자국을 입히지 않습니다. 수면보다 10 cm 높은 경계와 그 위 22 cm의 색 변화는 원본 석축을 따릅니다. 물기가 스민 폭과 이끼 무늬는 추정입니다. 수면 높이가 없거나 기본 모드면 이 효과를 끕니다. 다리를 천천히 건너며 난간은 맑은 날에 건조하고 빗속에서는 젖는지, 수면에 닿은 돌의 얼룩은 카메라가 움직여도 제자리에 있는지 확인하세요.
+
 윤곽과 섬, 다리는 Overture Maps와 OpenStreetMap 기여자 자료를 사용합니다. 높이와 석재, 나무 크기는 추정입니다. [자료 이용 조건](../../LICENSE-DATA.md)과 변환 결과에 남긴 출처를 유지합니다.
 
 ### 창덕궁 인정전
@@ -543,6 +545,8 @@ Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru]
 The [pond cook](../../tools/pc/world/palace-ponds.mjs) runs the [shared plan](../../public/palaces/pond-plan.js) and [web builder](../../public/palaces/ponds.js) for selected hosts in an offline paint page. Edit the original walks and railings there. The current ten ponds share one granite map and use 34,248 triangles and 24 pine instances. Gyeonghoeru, Hyangwonjeong and Chundangji keep the map water. The builder supplies seven surfaces for the Secret Garden at Changdeokgung, Deoksugung and Jongmyo.
 
 Load and retire each pond with the 1 km cell containing its centre. Keep the absolute heights of the banks and island pines. Existing walking, swimming and rail collisions remain in the game. A first cook without Chromium or a failed conversion retains the original terrain and map lakes. Run `node tests/palace-ponds.mjs` and `npm run test:unreal` for bridge slopes and water selection. Check the three bridge openings, island pines and water on a return trip from Jongmyo to the Secret Garden in the editor.
+
+Unreal Cinematic adds [stone grain and a tide mark](Source/KOOPWorldEditor/KoopGardenFinish.h) to the granite. Keep the original UV0 and colours. UV1 stores pool-local centimetres projected onto the dominant plane of each face. Reuse the gate mineral map. Skip the stone and waterline effects on Chwihyanggyo timber and island soil using ranges reported by the original builder. The 10 cm lip above the water and the following 22 cm transition come from the shared wall. Capillary spread and moss are estimates. A missing water level or the base preset disables the finish. Cross the bridge slowly. Check that handrails darken in rain, stay dry in clear weather and that stains at the water stay fixed to the blocks through camera motion.
 
 Outlines, islands and bridges use Overture Maps and OpenStreetMap contributors' data. Elevations, masonry and tree sizes are estimates. Preserve the [data terms](../../LICENSE-DATA.md) and the credits in the export.
 

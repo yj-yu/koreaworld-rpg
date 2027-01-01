@@ -1700,6 +1700,16 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     const auto Finish=KoopSurfaces::Relief(*Group,*Variant,*Part);
                     const FString Relief=KoopSurfaces::ReliefSuffix(Finish,*Part);
                     Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
+                    if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Garden)
+                    {
+                        const FJsonLink* Garden=nullptr;
+                        double Level=0;
+                        if (Variant->TryGetObjectField(TEXT("garden"),Garden) && Garden &&
+                            (*Garden)->TryGetNumberField(TEXT("level"),Level) && Level>0 && Level<4000)
+                        {
+                            Mat->SetScalarParameterValue(TEXT("GardenLevelCm"),float(Level*100.));
+                        }
+                    }
                     if (Part->HasField(TEXT("surveyPaint")))
                     {
                         KoopSurfaces::FSurveyPaint Surface;

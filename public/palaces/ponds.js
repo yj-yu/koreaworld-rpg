@@ -74,7 +74,9 @@ export function ears(line){
 }
 
 const turns=l=>l.reduce((t,[x,z],i)=>{const [p,q]=l.at(i-1);return t+p*z-x*q;},0);
-export function createPonds(T,scene,list){
+// Optional half-open vertex ranges in the combined stone mesh. Report
+// sections as we finish them, without splitting draws or changing the seed.
+export function createPonds(T,scene,list,section){
   const P=[],N=[],U=[],C=[],I=[],col=new T.Color();let seed=23;
   const rnd=()=>(seed=seed*16807%2147483647)/2147483647,plain=()=>[.03+rnd()*.02,.03+rnd()*.02];
   // Four corners, seen from the side where they run against the clock. uv in blocks of the picture, without it a spot free of joints
@@ -117,16 +119,19 @@ export function createPonds(T,scene,list){
       const face=(y0,y1,c0,c1)=>quad([[p[0],y0,p[1]],[q[0],y0,q[1]],[q[0],y1,q[1]],[p[0],y1,p[1]]],GRANITE,[[s,v(y0)],[t,v(y0)],[t,v(y1)],[s,v(y1)]],1,[c0,c0,c1,c1]);
       // Dark and green where the water stands
       face(deep,lo,WATERLINE,WATERLINE);face(lo,lo+.22,WATERLINE,GRANITE);face(lo+.22,top-.2,GRANITE,GRANITE);
+      const first=P.length/3;
       const n=Math.max(1,Math.round(l/1.55)),nx=-(b[1]-a[1])/l*(out?-1:1),nz=(b[0]-a[0])/l*(out?-1:1),o=wide/2-.06;
       for(let k=0;k<n;k++){
         const c=mid(a,b,(k+.006)/n),d=mid(a,b,(k+.994)/n);
         block([c[0]-nx*o*-1,c[1]-nz*o*-1],[d[0]-nx*o*-1,d[1]-nz*o*-1],wide,top-.22,top+.04,PALE,shade(),false,false);
       }
+      section?.('coping',first,P.length/3);
       run+=l;
     });
   }
   // A stone rail: posts with a rounded head, a rail of eight sides seen as a slim block, and a small support in the middle of each span
   function rail(a,b,y0,y1,gap=2.5){
+    const first=P.length/3;
     const l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(l/gap)),y=t=>y0+(y1-y0)*t,dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;
     for(let i=0;i<=n;i++){
       const t=i/n,[x,z]=mid(a,b,t),h=y(t),bar=(w,lo,hi,k)=>block([x-dx*w/2,z-dz*w/2],[x+dx*w/2,z+dz*w/2],w,h+lo,h+hi,PALE,k);
@@ -137,6 +142,7 @@ export function createPonds(T,scene,list){
       const e=mid(a,b,t),f=mid(a,b,(i+1)/n);block(e,f,.15,[y(t)+.6,y((i+1)/n)+.6],[y(t)+.75,y((i+1)/n)+.75],PALE,shade(),true,false);
       block(e,f,.2,[h-.02,y((i+1)/n)-.02],[h+.13,y((i+1)/n)+.13],PALE,shade(),false,false);
     }
+    section?.('rail',first,P.length/3);
     shut.push([a,b,.2,Math.max(y0,y1)+1.05]);
   }
   // The level top of an island
@@ -161,7 +167,9 @@ export function createPonds(T,scene,list){
     for(const i of p.islands){
       const line=round(i.line).map(at);
       wall(line,i.top,p.water,true,p.rocks);
+      const first=P.length/3;
       top(line,i.top-.01,i.rail?PALE:i.moss?MOSS:SAND,i.rail&&3.4);
+      if(!i.rail)section?.('soil',first,P.length/3);
       if(i.rail){
         // Open where a bridge comes in
         const [[u0,v0],[u1],,[,v1]]=i.line,e=.3;let v=v0+e;
@@ -177,9 +185,11 @@ export function createPonds(T,scene,list){
     }
     for(const b of p.bridges){
       const A=at(b.a),B=at(b.b),l=Math.hypot(B[0]-A[0],B[1]-A[1]),dx=(B[0]-A[0])/l,dz=(B[1]-A[1])/l,side=(q,k)=>[q[0]-dz*k,q[1]+dx*k];
+      const first=P.length/3;
       if(b.stone){
         const n=6;
         for(let i=0;i<n;i++){const y=[deck(p,b,i/n),deck(p,b,(i+1)/n)];for(const k of [-1,0,1])block(side(mid(A,B,(i+.004)/n),k*b.w/3),side(mid(A,B,(i+.996)/n),k*b.w/3),b.w/3-.02,y.map(v=>v-.34),y,PALE,shade(),true,false);}
+        section?.('deck',first,P.length/3);
         // Two rows of square stone piers under a cross beam
         for(const t of [.31,.69]){const c=mid(A,B,t),y=deck(p,b,t)-.34;block(side(c,-b.w/2+.05),side(c,b.w/2-.05),.5,y-.36,y,GRANITE,.9,true);for(const k of [-.36,0,.36]){const o=side(c,k*b.w);block([o[0]-dx*.2,o[1]-dz*.2],[o[0]+dx*.2,o[1]+dz*.2],.4,p.water-1,y-.36,GRANITE,.86);}}
         for(const k of [-1,1])rail(side(A,k*(b.w/2-.12)),side(B,k*(b.w/2-.12)),deck(p,b,.12),deck(p,b,.88),2.2);
@@ -200,6 +210,7 @@ export function createPonds(T,scene,list){
         if(i%4===2&&i/n<.88)for(const k of [-1,1]){const o=side(a,k*(b.w/2-.08));block([o[0]-dx*.11,o[1]-dz*.11],[o[0]+dx*.11,o[1]+dz*.11],.22,p.water-1,y[0]-.07,WHITE,.92);}
         if(i%4===2&&i/n<.88)block(side(a,-b.w/2-.15),side(a,b.w/2+.15),.2,y[0]-.55,y[0]-.36,WHITE,.92,true);
       }
+      section?.('wood',first,P.length/3);
       for(const k of [-1,1])shut.push([side(A,k*b.w/2),side(B,k*b.w/2),.1,h(.5)+.95]);
     }
     // The strip of earth between the bank and the soil

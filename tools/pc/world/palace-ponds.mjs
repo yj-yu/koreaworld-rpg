@@ -58,7 +58,8 @@ export async function paintGardens(rows) {
         return {};
       }};
       globalThis.__game={streamer};
-      const place=createPonds(T,scene,[p]);
+      const spans=[];
+      const place=createPonds(T,scene,[p],(name,from,to)=>spans.push([name,from,to]));
       place.update(p);
       const meshes=[];
       for (const {name,geometry:g,material} of place.group.children) {
@@ -68,7 +69,7 @@ export async function paintGardens(rows) {
           if (!(a.array instanceof Float32Array) || a.normalized) throw Error('Unexpected garden layout');
           attributes[key]=[a.itemSize,wire(a.array)];
         }
-        meshes.push({name,attributes,indices:wire(Uint32Array.from(g.index.array)),roughness:material.roughness});
+        meshes.push({name,attributes,spans:name==='palace-pond-stone'?spans:null,indices:wire(Uint32Array.from(g.index.array)),roughness:material.roughness});
       }
       result.push({id,trees,meshes});
     }
@@ -104,7 +105,7 @@ export function pondModel(plan,meshes,paint) {
   const expected=['palace-pond-stone','palace-pond-earth',...(plan.own?['water']:[])];
   if (meshes.length!==expected.length || meshes.some((m,i)=>m.name!==expected[i]))
     throw Error('Incomplete garden geometry');
-  for (const {name,attributes,indices,roughness} of meshes) {
+  for (const {name,attributes,spans,indices,roughness} of meshes) {
     const geometry=new T.BufferGeometry();
     geometry.setIndex(new T.BufferAttribute(bytes(indices,Uint32Array),1));
     for (const [key,[size,array]] of Object.entries(attributes))
@@ -127,6 +128,22 @@ export function pondModel(plan,meshes,paint) {
     const prim=append(doc,scene,mesh).getMesh().listPrimitives()[0];
     const mat=prim.getMaterial().setDoubleSided(false).setName(mesh.name);
     if (stone) {
+      // The web has one stone/wood draw. Use the spare pair in the
+      // existing KWM vertex to distinguish the original runs. No new map.
+      const kinds=['stone','rail','coping','deck','wood','soil'];
+      const tags=new Float32Array(p.count*2);
+      let at=0;
+      for (const [kind,from,to] of spans) {
+        const role=kinds.indexOf(kind);
+        if (role<1 || !Number.isInteger(from) || !Number.isInteger(to) || from<at || from>=to || to>p.count)
+          throw Error('Invalid garden range');
+        for (let j=from;j<to;j++) {
+          tags[j*2]=role;
+          tags[j*2+1]=j-from+1;
+        }
+        at=to;
+      }
+      prim.setAttribute('TEXCOORD_1',doc.createAccessor().setType('VEC2').setArray(tags));
       const uv=prim.getAttribute('TEXCOORD_0').getArray();
       for (let i=1;i<uv.length;i+=2) uv[i]=1-uv[i];
       const map=doc.createTexture().setImage(paint).setMimeType('image/png');

@@ -264,6 +264,18 @@ inline bool Windbreak(const FJsonObject& Part)
            Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
 }
 
+inline bool PondStone(const FJsonObject& Part)
+{
+    FString Name,Role;
+    if (!Part.TryGetStringField(TEXT("pond"),Role) || Role!=TEXT("stone") ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Name) || Name!=TEXT("KP palace-pond-stone") ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop") || Part.GetBoolField(TEXT("twoSided")) ||
+        !Part.HasTypedField<EJson::Object>(TEXT("maps")) || Part.HasField(TEXT("alpha"))) return false;
+    const auto& Maps=Part.GetObjectField(TEXT("maps"));
+    return Maps->Values.Num()==1 && Maps->HasTypedField<EJson::Object>(TEXT("albedo")) &&
+        Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
+}
+
 inline bool PondWater(const FJsonObject& Part)
 {
     FString Name,Role;
@@ -527,6 +539,8 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 {
     if (Variant.HasField(TEXT("package"))) return EFinish::Original;
     const FString Id=Group.GetStringField(TEXT("id"));
+    if (Id.StartsWith(TEXT("exhibits/pond-")) && Variant.HasTypedField<EJson::Object>(TEXT("garden")) &&
+        PondStone(Part)) return EFinish::Garden;
     if (Id==TEXT("models/heroes/lotte-tower"))
     {
         FString Node;
@@ -696,6 +710,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
     {
         constexpr uint64 Stamp=KOOP_LETTER_KEY;
         return FString::Printf(TEXT("_Rim%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
+    if (Finish==EFinish::Garden)
+    {
+        constexpr uint64 Stamp=KOOP_GARDEN_KEY;
+        return FString::Printf(TEXT("_Bank%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Finish==EFinish::Bakseok)
     {

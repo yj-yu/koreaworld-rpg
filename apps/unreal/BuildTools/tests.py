@@ -649,7 +649,7 @@ class LocalTools(unittest.TestCase):
         def surface(role, **fields):
             return dict(sourceNode="KP palace-pond-" + role, material="prop", pond=role, twoSided=False, **fields)
 
-        bank = surface("stone", maps={"albedo": {}})
+        bank = surface("stone", maps={"albedo": {"uv": 0}})
         path, water = surface("earth"), surface("water")
         trees = [[-46000, 82500, 4050, 6, -33]]
         garden = dict(owner="palace-sample", level=39.5, own=True, trees=trees)
@@ -659,6 +659,7 @@ class LocalTools(unittest.TestCase):
         prepare.check_garden(pond)
         prepare.check_garden(dict(pond, variants=[dict(base, parts=[bank, path], garden=dict(garden, own=False))]))
         for changes in (dict(garden=None), dict(parts=[path, bank, water]), dict(parts=[bank, path]),
+                        dict(parts=[dict(bank, maps={"albedo": {"uv": 1}}), path, water]),
                         dict(garden=dict(garden, own=False)), dict(garden=dict(garden, trees=[trees[0][:-1]])),
                         dict(garden=dict(garden, trees=[[123, 4, 5, 6, 7]])),
                         dict(garden=dict(garden, level=float("nan"))), dict(parts=[bank, path, dict(water, alpha="Blend")])):

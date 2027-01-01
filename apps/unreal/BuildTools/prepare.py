@@ -798,6 +798,7 @@ def check_garden(group):
         role = part["pond"]
         ensure(part.get("sourceNode") == "KP palace-pond-" + role and part.get("twoSided") is False
                and set(part.get("maps", {})) == ({"albedo"} if role == "stone" else set())
+               and (role != "stone" or part["maps"]["albedo"].get("uv") == 0)
                and not ({"alpha", "lampTint", "vertexLight", "palaceSurface", "surveyPaint"} & part.keys()),
                "Invalid palace pond surface")
 

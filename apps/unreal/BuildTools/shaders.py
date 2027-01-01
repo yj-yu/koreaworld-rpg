@@ -22,7 +22,7 @@ VERTEX_STAGE = VERTEX | {"Star motion", "Skyline motion", "Weather motion", "Win
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
                          "Sports body", "Sports facing"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Garden waterline", "Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -63,6 +63,7 @@ EXTRA = {
     "Injeongjeon tablet": {"LocalCm":"float3", "Carving":"float2", "Paint":"float3", "Glow":"float3", "Lamp":"float3", "Finish":"float", "Metal":"float"},
     "Injeongjeon pigments": {"LocalCm":"float3", "LocalN":"float3", "Kind":"float", "Day":"float3", "Light":"float3"},
     "Observatory wash": {"LocalCm":"float3", "FaceNormal":"float3", "Wear":"float2", "Day":"float3", "Light":"float3"},
+    "Garden waterline": {"StoneCm":"float2", "HeightCm":"float", "PoolCm":"float", "Day":"float3", "Finish":"float"},
     "Gate granite": {"StoneCm":"float2", "FaceNormal":"float3", "Wear":"float2", "Wetness":"float", "SnowCover":"float",
                      "Day":"float3", "Light":"float3", "Finish":"float"},
     "Gate timber": {"Paint":"float3", "Finish":"float", "Lamps":"float3"},
@@ -281,6 +282,7 @@ def expressions(header=HEADER):
     text += header.with_name("KoopHallLight.h").read_text(encoding="utf-8")
     text += header.with_name("KoopObservatoryWash.h").read_text(encoding="utf-8")
     text += header.with_name("KoopGateStoneFinish.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopGardenFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilLenses.h").read_text(encoding="utf-8")
     text += header.with_name("KoopStarMaterial.h").read_text(encoding="utf-8")
@@ -306,7 +308,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Lunar disc", "Rainbow dispersion", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Lunar disc", "Rainbow dispersion", "Garden waterline", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -325,7 +327,7 @@ def expressions(header=HEADER):
             resources = "Texture2D Brush; SamplerState BrushSampler;"
         if name == "Jeongjeon pine":
             resources = "Texture2D Wood; SamplerState WoodSampler;"
-        if name == "Gate granite":
+        if name in ("Gate granite", "Garden waterline"):
             resources = "Texture2D Rock; SamplerState RockSampler;"
         if name in ("Gate tiles", "Jeongjeon giwa"):
             resources = "Texture2D Pressed; SamplerState PressedSampler;"

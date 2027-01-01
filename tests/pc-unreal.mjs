@@ -55,6 +55,18 @@ try {
           for (const p of node.getMesh()?.listPrimitives()??[]) {
             const out=encodeMesh(node,p,true);
             assert.ok(out.readUInt32LE(8)>0);
+            if (node.getName()==='KP palace-pond-stone') {
+              const nv=out.readUInt32LE(4), roles=new Set();
+              for (let i=0;i<nv;i++) {
+                const role=out.readFloatLE(16+56*i+32);
+                const step=out.readFloatLE(16+56*i+36);
+                assert.ok(Number.isInteger(role) && role>=0 && role<=5);
+                assert.ok(role ? step>=1 && step<=nv : step===0);
+                roles.add(role);
+              }
+              if (_id.includes('gyeonghoeru')) assert.deepEqual(roles,new Set([0,1,2,3,5]));
+              if (_id.includes('hyangwonjeong')) assert.deepEqual(roles,new Set([0,2,4,5]));
+            }
             parts.push({name:node.getName()});
           }
         });
