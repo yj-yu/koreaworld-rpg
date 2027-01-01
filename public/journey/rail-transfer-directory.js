@@ -191,7 +191,7 @@ function mount(view,options,rail) {
     },()=>restore());
   }
   function choose(from) {
-    status.textContent = tr('현재 위치에서 가까운 순);
+    status.textContent = tr('현재 위치에서 가까운 순');
     chooseStation(body,picker,from?'출발역':'도착역',station=>{
       if (from) start=station;
       else end=station;
