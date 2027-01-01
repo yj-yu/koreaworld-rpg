@@ -181,6 +181,13 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
     },
   };
 
+  const busRide = record({
+    version: count, status: value(v => v === 'idle' || v === 'active' || v === 'alighted'),
+    routeId: optional(name), direction: optional(value(v => v === 1 || v === -1)),
+    currentVisit: optional(count), reservedVisit: optional(count), alightedAt: optional(count),
+    busKey: optional(name), updatedAt: stamp,
+  }, (a, b) => (b.updatedAt || 0) >= (a.updatedAt || 0) ? b : a);
+
   return {
     movingHomes: {
       read(v, path) {
@@ -206,7 +213,7 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
       },
       merge: combineBooks,
     },
-    passPlan, passTrip, passFavorites: routeIds(100),
+    passPlan, passTrip, busRide: optional(busRide), passFavorites: routeIds(100),
     passStamps: routeIds(500), passOutings: routeIds(500), passMail: routeIds(1200),
     railKm: record({ km: best, n: count }),
     busFare: map(count), hop,

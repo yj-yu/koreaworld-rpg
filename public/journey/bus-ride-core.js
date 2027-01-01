@@ -4,6 +4,7 @@
 // 그래도 없으면 '정류장'(실제 정류장 이름 약 9만 개 가운데 약 35%: 신촌,새터 같은 맨 마을 이름은 두 글자 상호와 가르기 어려워 그대로 둠).
 // 요금은 게임 요금(phone.json fare.bus 와 같은 값), 돈은 빼지 않음(버스 타기는 지금처럼 공짜, 도장만). 노선은 추정 노선(실제 노선 아님)
 import { placeName } from '../traffic-ext/bus-stop-name.js';
+import { createCircularBusTrip } from './circular-bus-trip.js';
 export const NEXT_N = 3, BUS_FARE = 1500, BUS_CITIES = ['부산', '대구', '인천', '광주', '대전', '울산'];
 
 // 지명으로 못 줄이는 이름(아파트, 마트, 회사 이름 등)은 상호를 보이지 않고 그 이름이 가리키는 종류로: '아파트 단지', '쇼핑센터' 같은 일반 말
@@ -163,6 +164,7 @@ export function dropState(stop, r, trip, ahead) {
 export function createBusRide(saved, cityNames = {}) {
   if (!saved.busFare || typeof saved.busFare !== 'object' || Array.isArray(saved.busFare)) saved.busFare = {};
   const S = saved.busFare;
+  const circular = createCircularBusTrip(saved.busRide);
   let ride = null, boardedTrip = null;
   // 돌려줌: { boarded, ride } boarded 는 이번에 새로 탐(도장)
   function step(riding, cityId, now = Date.now(), trip = null) {
@@ -173,6 +175,16 @@ export function createBusRide(saved, cityNames = {}) {
     if (!riding || riding.coach || (!sameTrip && !provincial && !BUS_CITIES.includes(cityId))) {
       ride = boardedTrip = null;
       return { boarded: false, ride: null };
+    }
+    // Keep the direction-specific occurrence and the reservation in the
+    // portable journey record. The traffic snapshot can be rebuilt after a
+    // tile swap or a page restore without falling back to a stop name.
+    if (riding.seq?.length && riding.loop >= 0) {
+      const routeId = riding.routeId || riding.lineId || riding.showNo || riding.lineNo;
+      if (routeId && circular.state.status === 'idle') circular.start([{ id: routeId, stops: riding.seq.map(e => ({ id: e, name: e?.sn || '정류장' })) }], {
+        routeId, direction: riding.direction === -1 ? -1 : 1, startVisit: Math.max(0, riding.i | 0), busKey: riding.bus?.id || null,
+      });
+      saved.busRide = circular.snapshot();
     }
     const no = riding.showNo ?? riding.lineNo ?? '';
     const name = riding.showName ?? riding.lineName ?? '';
@@ -188,7 +200,7 @@ export function createBusRide(saved, cityNames = {}) {
     return { boarded: true, ride };
   }
   const taps = city => (Number.isInteger(S[city]) ? S[city] : 0);
-  return { step, taps, get ride() { return ride; } };
+  return { step, taps, circular, get ride() { return ride; }, snapshot() { saved.busRide = circular.snapshot(); return saved.busRide; } };
 }
 
 // 화면 칸: 제목, 다음 정류장 줄, 교통카드 도장(글은 따로 감싸 영어 화면 문장 번역이 맞게)
