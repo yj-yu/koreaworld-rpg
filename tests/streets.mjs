@@ -1,6 +1,7 @@
 // The shopping streets of data/streets/ (scripts/streets/README.md): boxes of their own, every wall on its own building, files up to date, neighbours together.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
 import { AREAS, BUILT, streetAt } from '../scripts/streets/areas.mjs';
 import { modelsOver, outputs, row, wallsOf } from '../scripts/streets/build.mjs';
@@ -119,4 +120,6 @@ assert.equal(streetWalls().want(1e6, 1e6, 0), undefined);
     position.x = 50000; await step(); assert.equal(scene.children.length, 0); assert.equal(owns(440), false);
   } finally { layer.dispose(); for (const k in two) delete STREETS[k]; [globalThis.fetch, globalThis.__game] = old; }
 }
+// The rows of 4.19-ro stand on the pavement of the map as it is now: the script fails when its file is behind
+execFileSync(process.execPath, ['scripts/streets/sailgu-trees.mjs', '--check']);
 console.log(`streets ok: ${all.length} areas in the table, ${BUILT.length} built`);

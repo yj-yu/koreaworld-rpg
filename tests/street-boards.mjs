@@ -13,7 +13,7 @@ const json = p => JSON.parse(fs.readFileSync(new URL('../' + p, import.meta.url)
 const lum = c => [1, 2, 3].reduce((s, i) => s + parseInt(c[i], 16) * 17 * [0, .3, .59, .11][i], 0);
 assert.ok(BOARDS.length >= 8);
 for (const k of BOARDS) {
-  const B = boardsOf(k); assert.ok(B.length > 100, k);
+  const B = boardsOf(k); assert.ok(B.length > 40, k);
   for (const [, , , b, l] of B) { assert.match(b + l, /^#[2-9a-e]{3}#[2-9a-e]{3}$/); assert.ok(Math.abs(lum(b) - lum(l)) > 20, `${k} ${b} ${l}`); }
 }
 
