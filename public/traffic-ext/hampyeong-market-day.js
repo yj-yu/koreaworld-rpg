@@ -124,6 +124,33 @@ export function createHampyeongMarketDay(options = {}) {
     return { ...stop, selected: true };
   }
 
+  function cancelSelection() {
+    state.selectedReplacement = null;
+    state.connectedToLastBus = false;
+    return snapshot();
+  }
+
+  // The route adapter consumes this single plan instead of guessing from the UI label.
+  // It is intentionally serializable so the game can hand it to navigation and save/load.
+  function routePlan(routeStops = []) {
+    const stops = detourStops(routeStops);
+    const selected = state.selectedReplacement
+      ? replacements().find(stop => stop.id === state.selectedReplacement) || null
+      : null;
+    const transfer = selected ? walkingTransfer(selected.id, layout.routeId) : null;
+    const connection = selected ? lastBusConnection({ from: selected.id }) : null;
+    return {
+      routeId: layout.routeId,
+      phase: state.phase,
+      active: state.phase === 'market-detour',
+      stops,
+      selectedReplacement: selected ? { ...selected } : null,
+      walking: transfer,
+      lastBus: connection,
+      resumesAt: state.phase === 'market-detour' ? layout.closure.end : state.minute
+    };
+  }
+
   function walkingTransfer(from, to) {
     const replacement = replacements().find(s => s.id === to || s.id === from || s.walkFrom.includes(from));
     if (!replacement) return { available: false, distanceM: 0, minutes: 0 };
@@ -170,7 +197,12 @@ export function createHampyeongMarketDay(options = {}) {
   }
 
   function restore(serialized) {
-    const data = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    let data;
+    try {
+      data = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    } catch {
+      return false;
+    }
     if (!data || data.version !== 1 || data.routeId !== layout.routeId) return false;
     state.day = dayNumber(data.day) || state.day;
     state.minute = mod(Number(data.minute) || 0, DAY);
@@ -183,7 +215,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, awardOnce, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
