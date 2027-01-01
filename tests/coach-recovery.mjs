@@ -38,6 +38,7 @@ const picked = restored.rebook([
 ], { stop: '청주공항', clock });
 assert.equal(picked.status, 'rebooked');
 assert.equal(picked.choice.bus, 'CJU-2');
+assert.equal(restored.selection.replacement, 'CJU-2');
 assert.equal(restored.status().state, 'rebooked');
 
 const next = restored.failAndRebook({
@@ -50,12 +51,36 @@ const next = restored.failAndRebook({
 assert.equal(next.choice.bus, 'CJU-3');
 assert.equal(restored.failedCount, 2);
 
-assert.equal(restored.cancel('사용자 취소'), true);
-assert.equal(restored.selection, null);
-assert.equal(restored.failedCount, 0);
+const transfer = restored.beginTransfer({
+  connectionId: 'CJU-XFER-1',
+  fromStop: '청주공항',
+  toStop: '김해공항',
+  departAt: 1100,
+  target: '김해공항',
+});
+assert.equal(transfer.status, 'planned');
+clock = 1101;
+const missed = restored.checkTransfer(clock, [
+  { bus: 'CJU-3', target: '김해공항', min: 1 },
+  { bus: 'CJU-4', target: '김해공항', min: 3 },
+]);
+assert.equal(missed.transfer.status, 'rebooked');
+assert.equal(missed.choice.bus, 'CJU-4');
+assert.equal(restored.status().state, 'rebooked');
+assert.equal(restored.boardTransfer('CJU-4'), true);
+assert.equal(restored.status().transfer.status, 'boarded');
+
+const afterReload = make();
+assert.equal(afterReload.status().transfer.status, 'boarded');
+assert.equal(afterReload.completeTransfer(), true);
+assert.equal(afterReload.status().transfer, null);
+
+assert.equal(afterReload.cancel('사용자 취소'), false);
+assert.equal(afterReload.selection, null);
+assert.equal(afterReload.failedCount, 0);
 clock = 1401;
 const expired = make();
 assert.equal(expired.selection, null);
 assert.equal(expired.failedCount, 0);
 assert.equal(store.has('kw.coach.recovery.v1'), false);
-console.log('coach recovery selection, quarantine, rebooking, cancel and restore ok');
+console.log('coach recovery selection, quarantine, transfer rebooking, cancel and restore ok');

@@ -71,6 +71,10 @@ export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   const storage = globalThis.localStorage;
   const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
+  const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 4)?.map(d => ({
+    bus: d.bus && retryId(d.bus), target: c.service?.()?.wish, min: d.min,
+    available: !!d.bus,
+  })) || [];
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
@@ -489,7 +493,10 @@ export function createBusBoarding(c) {
       else {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-        if (s.paid === 2 && d < .05) { end(); clearPlaces(); c.ride(bus); return true; }
+        if (s.paid === 2 && d < .05) {
+          recovery.boardTransfer(retryId(bus));
+          end(); clearPlaces(); c.ride(bus); return true;
+        }
       }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));
@@ -612,6 +619,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         const s = eta(); head = placed(stop.sn || '');
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
+          recovery.checkTransfer(now(), recoveryDue(stop));
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
@@ -620,6 +628,14 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         }
         act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;
         if (reach().length) { const w = c.service().wish; if (far(w)) { line = tr(T.across).replace('{to}', brief(w)); act = ''; skippable = false; } to = w ? tr(T.toSet).replace('{to}', brief(w)) : tr(T.to); }
+        const rs = recovery.status();
+        if (rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked') {
+          head = tr('환승 복구');
+          line = rs.transfer.status === 'rebooked'
+            ? tr('환승에 실패해 대체편을 선택했어요')
+            : tr('환승에 실패했어요. 대체편을 선택하세요');
+          act = 'wait'; on = false; to = rs.target ? tr(T.toSet).replace('{to}', brief(rs.target)) : to;
+        }
       }
     }
     // 버스 안에서는 실내 막대(bus-cabin.js #bus-walk)에 단추만 보탠다. 막대가 둘이면 겹친다
@@ -635,7 +651,12 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (!bar) build();
     shown = key; bar.hidden = !!host || !act && !line; if (bar.dataset) bar.dataset.fold = act === 'on' || act === 'off2' ? '' : 1; // 문이 열려 있을 때는 접지 않는다(ui/messages.js)
     text.replaceChildren(head); if (line) { const s = document.createElement('small'); s.textContent = line; text.append(s); }
-    dest.hidden = !to; if (to) dest.textContent = to; dest.className = bus ? '' : 'on';
+    dest.hidden = !to; if (to) {
+      const rs = recovery.status();
+      dest.textContent = rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked'
+        ? tr('대체편 선택') : to;
+    }
+    dest.className = bus ? '' : 'on';
     jump.hidden = !skippable; if (skippable) jump.textContent = tr(T.skip);
     btn.hidden = !act; btn.className = on ? 'on' : 'go';
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
@@ -667,6 +688,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
+      if (stop) recovery.checkTransfer(now(), recoveryDue(stop));
       // Touch movement and teleportation have no held movement key. Drop
       // the old wait before scanning so it cannot pin a distant stop.
       if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {
