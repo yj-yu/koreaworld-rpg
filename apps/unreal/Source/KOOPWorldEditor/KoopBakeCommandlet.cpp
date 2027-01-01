@@ -53,6 +53,7 @@
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
 #include "KoopJeongjeonFinish.h"
+#include "KoopJeongjeonGiwa.h"
 #include "KoopPalaceFinish.h"
 #include "KoopPalaceRelief.h"
 #include <type_traits>
@@ -212,6 +213,16 @@ UTexture2D* BakeDetailMap(const TCHAR* Role,uint64 Key,int32 Size,bool bWrap,Pai
     return SaveGenerated(Map) ? Map : nullptr;
 }
 
+UTexture2D* BakeKilnPress()
+{
+    auto* Map=BakeDetailMap(TEXT("Press"),KOOP_TILE_PRESS_KEY,KoopTilePress::Size,false,
+        [](uint8* Pixels,int32 Bytes){return KoopTilePress::Die().Paint(Pixels,Bytes);});
+    if (!Map || Map->SRGB || Map->CompressionSettings!=TC_VectorDisplacementmap ||
+        Map->Source.GetSizeX()!=KoopTilePress::Size || Map->Source.GetSizeY()!=KoopTilePress::Size)
+        return nullptr;
+    return Map;
+}
+
 UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
                         bool bPaper=false,const FLinearColor* Palette=nullptr,
                         KoopSurfaces::EFinish Finish=KoopSurfaces::EFinish::Original)
@@ -256,11 +267,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {
-        auto* Map=BakeDetailMap(TEXT("Press"),KOOP_TILE_PRESS_KEY,KoopTilePress::Size,false,
-            [](uint8* Pixels,int32 Bytes){return KoopTilePress::Die().Paint(Pixels,Bytes);});
-        if (!Map || Map->SRGB || Map->CompressionSettings!=TC_VectorDisplacementmap ||
-            Map->Source.GetSizeX()!=KoopTilePress::Size || Map->Source.GetSizeY()!=KoopTilePress::Size)
-            return nullptr;
+        auto* Map=BakeKilnPress();
+        if (!Map) return nullptr;
         auto* Press=KoopMaterials::Node<UMaterialExpressionTextureObjectParameter>(Material,-1430,-910);
         Press->Texture=Map;
         Press->SamplerType=SAMPLERTYPE_LinearColor;
@@ -319,6 +327,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         auto* Grain=BakeDetailMap(TEXT("Pine"),KOOP_PINE_KEY,KoopPine::Edge,true,KoopPine::Paint);
         if (!KoopJeongjeonFinish::Bind(Material,Grain)) return nullptr;
     }
+    if (Finish==KoopSurfaces::EFinish::JeongjeonRoof && !KoopJeongjeonGiwa::Bind(Material,BakeKilnPress())) return nullptr;
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory)

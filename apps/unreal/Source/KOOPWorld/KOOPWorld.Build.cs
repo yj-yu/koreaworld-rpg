@@ -169,9 +169,11 @@ public class KOOPWorld : ModuleRules
             EditorSource("KoopPalaceRelief.h")) + "ULL");
         string Pine = Granite + EditorSource("KoopPine.h");
         PublicDefinitions.Add("KOOP_PINE_KEY=0x" + SourceKey(Pine) + "ULL");
-        string Shrine = Tablet + EditorSource("KoopShrinePieces.h");
+        string Press = EditorSource("KoopTilePress.h");
+        string Shrine = Tablet + EditorSource("KoopShrinePieces.h") + EditorSource("KoopShrineFinish.h");
         string Lap = EditorSource("KoopTileLap.h");
-        PublicDefinitions.Add("KOOP_SHRINE_ROOF_KEY=0x" + SourceKey(Shrine + Lap +
+        PublicDefinitions.Add("KOOP_SHRINE_ROOF_KEY=0x" + SourceKey(Shrine + Lap + Press +
+            EditorSource("KoopJeongjeonGiwa.h") +
             EditorSource("KoopJeongjeonRoof.h") + EditorSource("KoopJeongjeonEaves.inl")) + "ULL");
         PublicDefinitions.Add("KOOP_JEONGJEON_KEY=0x" + SourceKey(Pine + Shrine + EditorSource("KoopJeongjeon.h") +
             EditorSource("KoopJeongjeonDoors.inl") + EditorSource("KoopJeongjeonBlinds.inl") +
@@ -184,7 +186,6 @@ public class KOOPWorld : ModuleRules
         PublicDefinitions.Add("KOOP_OBSERVATORY_KEY=0x" + SourceKey(Observatory) + "ULL");
         string Stone = Masonry + EditorSource("KoopGateCourses.h") + EditorSource("KoopGateStone.h");
         PublicDefinitions.Add("KOOP_GATE_STONE_KEY=0x" + SourceKey(Stone) + "ULL");
-        string Press = EditorSource("KoopTilePress.h");
         PublicDefinitions.Add("KOOP_TILE_PRESS_KEY=0x" + SourceKey(Press) + "ULL");
         string Tiles = GatePanels + Lap + Press + GatePaint("Tiles") + File.ReadAllText(Roof).Replace("\r\n", "\n");
         string RoofKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tiles)));

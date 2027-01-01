@@ -233,6 +233,8 @@
 
 [처마 맨 앞줄](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl)은 원본 수막새 296개의 중심, 칠, 반지름과 돌출 길이를 읽습니다. 새로 넣은 줄의 끝은 가까운 원본 두 개와 해당 경사면에 맞춥니다. 각 지붕 면에서 수막새 사이에만 암막새를 놓습니다. 여섯 면을 합쳐 수막새 812개, 암막새 806개입니다. 테두리와 턱을 포함한 지붕 전체가 근접 4,223,856개, 거리 168,248개 삼각형입니다. 수량과 단면은 게임 원본을 세분한 추정치입니다.
 
+[서측실 보수 기록](https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=128&menuIdx=597)에는 용문 암막새와 봉황문 수막새가 나옵니다. [정전 기와 재질](Source/KOOPWorldEditor/KoopJeongjeonGiwa.h)은 성문에서 쓰는 [압인 무늬](Source/KOOPWorldEditor/KoopTilePress.h)를 공유합니다. 곡선과 펼친 날개는 기록에 나온 주제를 게임에 맞게 그린 추정 표현이며 다른 경사면에도 같은 무늬를 씁니다. 가까이서 봉황의 방향과 수막새 옆면의 입자를 살펴보세요. 비가 오면 볼록한 부분보다 기왓골이 더 젖습니다. 멀어지면 원래 칠과 밝기로 돌아갑니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -537,6 +539,8 @@ Each [rolled blind](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl) reads the cu
 The [giwa roof](Source/KOOPWorldEditor/KoopJeongjeonRoof.h) reads the two long slopes and four wing slopes from `Roof_Giwa`. Its 296 original crest guides locate 336 runs on each long face and 35 on each wing face. They follow the curved pitch in 33 and 15 courses respectively. The close mesh shares a [lap profile](Source/KOOPWorldEditor/KoopTileLap.h) with the city gates and thickens each collar. Check the meeting points on both sides of the ridge and the closed trim under the eaves. Street geometry drops individual overlaps. The distant roof retains the original 13,952 triangles.
 
 The [eave ends](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl) read the centres, paint, radii and projection of the 296 original sumaksae. Each extra run uses the nearest pair of originals and follows its own slope. Each pair of round ends on the same slope holds one curved ammaksae apron. The six slopes have 812 discs and 806 aprons. The whole roof including rims and lips has 4,223,856 close and 168,248 street triangles. Counts and sections are estimates from the game model.
+
+The [west chamber repair record](https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=128&menuIdx=597) identifies dragon aprons and phoenix end discs. The [giwa finish](Source/KOOPWorldEditor/KoopJeongjeonGiwa.h) shares the [gate impression](Source/KOOPWorldEditor/KoopTilePress.h). The scrolls and spread wings are artistic approximations of these themes, extended to the other slopes. Inspect the orientation of the phoenix and the grain around the cylinder. Rain leaves the pans wetter than the crests. The detail fades back to the original paint and light at a distance.
 
 ### Cheomseongdae in Gyeongju
 

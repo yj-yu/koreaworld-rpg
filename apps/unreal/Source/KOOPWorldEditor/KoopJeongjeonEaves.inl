@@ -89,7 +89,11 @@ void Roundel(const Disc& D,bool Street)
             const Vec Radial={C*Right[0],C*Right[1],S};
             const Vec P=Add(Add(D.Centre,D.Out,D.Radius*Rim.Height),Radial,D.Radius*Rim.R);
             const Vec Nrm=Add(Add({},D.Out,std::cos(Rim.Angle)),Radial,std::sin(Rim.Angle));
-            Kiln(D.Paint,P,Nrm,Rim.R*C,-Rim.R*S,3.f,Batch,Rim.Tint);
+            // Continue the chart outwards past the silhouette. Projecting
+            // the return onto the face would mirror and stretch the grit
+            // along the length of every cylinder.
+            const double Chart=J<8 ? Rim.R : 1.+.86*(-Rim.Height-.076);
+            Kiln(D.Paint,P,Nrm,Chart*C,-Chart*S,3.f,Batch,Rim.Tint);
         }
         for (int I=0;I<N;++I)
         {

@@ -27,7 +27,7 @@ static void Check(const View& Source,bool Street)
         if (V.Tags[0]==3.f)
         {
             if (V.UV[0]==0.f && V.UV[1]==0.f) Discs.push_back(V);
-            assert(std::hypot(V.UV[0],V.UV[1])<1.001f);
+            assert(std::hypot(V.UV[0],V.UV[1])<2.17f);
             continue;
         }
         if (V.Tags[0]==4.f)
@@ -121,6 +121,13 @@ static void Check(const View& Source,bool Street)
         const auto& C=Cut.At(Cut.Index(T+2));
         const auto N=Cross(Delta(Position(C),Position(A)),Delta(Position(B),Position(A)));
         assert(Length(N)>.001);
+        if (A.Tags[0]==3.f)
+        {
+            // Follow the impression over the outer edge. A planar
+            // projection would fold back where the cylinder narrows.
+            const double SignedArea=(B.UV[0]-A.UV[0])*(C.UV[1]-A.UV[1])-(C.UV[0]-A.UV[0])*(B.UV[1]-A.UV[1]);
+            assert(SignedArea<-.001);
+        }
         for (const auto* V:{&A,&B,&C})
             assert(V->Tags[0]==A.Tags[0] && Dot(Unit(N),Normal(*V))>.27);
     }
