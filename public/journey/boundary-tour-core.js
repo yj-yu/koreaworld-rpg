@@ -234,6 +234,18 @@ export function createBoundaryTourCore(routes,saved={}) {
     persist();
     return snapshot();
   }
+  function records() { return catalog.map(r => routeRecord(r.id)); }
+
+  function mergeRecords(recordsToMerge) {
+    if (!Array.isArray(recordsToMerge)) return null;
+    let result = null;
+    for (const record of recordsToMerge) {
+      const merged = mergeRecord(record);
+      if (merged) result = merged;
+    }
+    return result;
+  }
+
   function routeRecord(id=route?.id) {
     const r=byId(id); if (!r) return null;
     const visited=stateOf(S,r).visited;
@@ -241,6 +253,6 @@ export function createBoundaryTourCore(routes,saved={}) {
   }
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(S,combined.boundary); if (route&&progress) { progress=stateOf(S,route); refreshActive(); } return combined; },
-    mergeRecord,
+    mergeRecord, mergeRecords, records,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }

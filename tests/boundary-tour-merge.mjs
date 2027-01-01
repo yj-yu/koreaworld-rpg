@@ -31,3 +31,12 @@ const invalid = target.mergeCheckpoint({ schema: 1, routeId: routes[0].id, visit
 assert.ok(invalid);
 assert.equal(target.routeRecord(routes[0].id).visited.includes('unknown'), false);
 console.log('boundary-tour-merge: checkpoint import, additive dedupe, reverse resume, and invalid-stop filtering passed');
+
+assert.equal(target.records().length, 1);
+assert.equal(target.records()[0].visited.includes('서쪽 거점'), true);
+const second = { ...checkpoint, visited: ['서쪽 거점', '경계 마을'], active: { direction: 1, hub: '경계 마을', detours: [] } };
+assert.ok(target.mergeCheckpoints([second, checkpoint]));
+assert.deepEqual(target.routeRecord(routes[0].id).visited.slice(0, 2), ['서쪽 거점', '경계 마을']);
+assert.ok(target.resumeAt('경계 마을', -1));
+assert.equal(target.snapshot().active.direction, -1);
+console.log('boundary-tour-merge: multi-checkpoint merge and route inventory passed');
