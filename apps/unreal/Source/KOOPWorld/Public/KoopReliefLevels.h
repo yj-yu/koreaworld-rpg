@@ -13,6 +13,6 @@ inline constexpr bool HasRaster(EFinish Finish)
         Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain ||
         Finish==EFinish::JamsilLights || Finish==EFinish::JamsilSteel ||
         Finish==EFinish::Namsan || Finish==EFinish::Yeouido || Finish==EFinish::Plaza ||
-        Finish==EFinish::GateTimber || Finish==EFinish::GateTiles;
+        Finish==EFinish::GateTimber || Finish==EFinish::GateTiles || Finish==EFinish::Tablet;
 }
 }

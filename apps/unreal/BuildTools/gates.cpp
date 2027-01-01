@@ -1,6 +1,6 @@
 // Use the web exports, including the rotated UVs at Sungnyemun.
 #include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
-#include "../Source/KOOPWorldEditor/KoopGateRelief.h"
+#include "../Source/KOOPWorldEditor/KoopTabletLods.h"
 #include "../Source/KOOPWorldEditor/KoopGateTiles.h"
 #include "../Source/KOOPWorldEditor/KoopTilePress.h"
 #include "../Source/KOOPWorldEditor/KoopGateTimber.h"
@@ -17,7 +17,83 @@ static std::vector<std::uint8_t> Read(const std::string& File)
     return {std::istreambuf_iterator<char>(Bytes),{}};
 }
 
-static void TabletTest(const std::string& Site,int Width)
+// Check every source half-texel, including thin painted gold leaves.
+// The comparison works in the shared UV chart even on the rotated gate.
+static void CheckBoard(const KoopGate::Tablet& Full,const KoopGate::StreetTablet& Low,int Width,int Border)
+{
+    using namespace KoopGate;
+    const int Stride=Width*2+1,Last=162*2;
+    auto X=[](const Point& P){return int(P.UV[0]*2048)-6;};
+    auto Y=[](const Point& P){return int(P.UV[1]*2048)-518;};
+    std::vector<Id> Details(Stride*(Last+1),~Id(0));
+    std::vector<int> Covered(Details.size());
+    for (Id K=0;K<Full.Vertices;++K)
+    {
+        const auto& P=Full.At(K);
+        Details[Y(P)*Stride+X(P)]=K;
+    }
+    std::map<std::pair<Id,Id>,int> Edges;
+    double Colour=0,Bevel=0,Worst=0,Stroke=0,Dark=0,NormalError=0;
+    int Seen=0;
+    for (Id I=0;I<Low.Indices;I+=3)
+    {
+        for (Id K=0;K<3;++K)
+        {
+            const Id A=Low.Index(I+K),B=Low.Index(I+(K+1)%3);
+            ++Edges[std::minmax(A,B)];
+        }
+        const auto& P=Low.At(Low.Index(I));
+        const auto& Q=Low.At(Low.Index(I+1));
+        const auto& R=Low.At(Low.Index(I+2));
+        auto Side=[&](const Point& A,const Point& B,int U,int V)
+        {return (Y(B)-Y(A))*(U-X(A))-(X(B)-X(A))*(V-Y(A));};
+        const int Area=Side(P,Q,X(R),Y(R));
+        assert(Area>0);
+        for (int V=std::min({Y(P),Y(Q),Y(R)});V<=std::max({Y(P),Y(Q),Y(R)});++V)
+            for (int U=std::min({X(P),X(Q),X(R)});U<=std::max({X(P),X(Q),X(R)});++U)
+            {
+                const auto K=V*Stride+U;
+                const Id Idx=Details[K];
+                if (Idx==~Id(0) || Covered[K]) continue;
+                const double A=double(Side(Q,R,U,V))/Area,B=double(Side(R,P,U,V))/Area,C=1.-A-B;
+                if (A<0. || B<0. || C<0.) continue;
+                ++Covered[K];
+                const auto& S=Full.At(Idx);
+                auto Interpolate=[&](Vec L,Vec M,Vec N){return Add(Add(Add({},L,A),M,B),N,C);};
+                const Vec Where=Interpolate(Position(P),Position(Q),Position(R));
+                const Vec Facing=Unit(Interpolate(Normal(P),Normal(Q),Normal(R)));
+                const double Gap=Length(Delta(Position(S),Where));
+                const double Ink=A*P.Tags[0]+B*Q.Tags[0]+C*R.Tags[0];
+                const double Diff=std::abs(Ink-S.Tags[0]);
+                Worst=std::max(Worst,Gap);
+                Stroke=std::max(Stroke,Diff);
+                Colour+=Diff;
+                Bevel+=Gap;
+                NormalError+=1.-Dot(Facing,Normal(S));
+                Dark+=int((Ink>.5)!=(S.Tags[0]>.5));
+                ++Seen;
+            }
+    }
+    int Open=0;
+    for (const auto& Edge:Edges)
+    {
+        if (Edge.second==2) continue;
+        const auto& P=Low.At(Edge.first.first);
+        const auto& Q=Low.At(Edge.first.second);
+        assert(Edge.second==1 && ((X(P)==X(Q) && (X(P)==0 || X(P)==Stride-1)) ||
+                                  (Y(P)==Y(Q) && (Y(P)==0 || Y(P)==Last))));
+        ++Open;
+    }
+    assert(Open==Border && Id(Seen)==Full.Vertices);
+    assert(Low.Indices*3<Full.Indices && Low.SourceSize()>.007f && Low.SourceSize()<.024f);
+    assert(Colour/Seen<.004 && Stroke<.052 && Worst<.062 && Bevel/Seen<.0032);
+    assert(Dark/Seen<.003 && NormalError/Seen<.00033);
+    std::cout<<"errors: "<<Width<<" px, ink "<<Colour/Seen<<" max "<<Stroke
+             <<" lift "<<Bevel/Seen*10.<<" mm max "<<Worst*10.<<" matches "<<1.-Dark/Seen
+             <<" normal "<<1.-NormalError/Seen<<"\n";
+}
+
+static void TabletTest(const std::string& Site,int Width,bool Street=false)
 {
     using namespace KoopGate;
     auto Data=Read(Site+".kwm"),Paper=Read(Site+".kwt");
@@ -25,9 +101,13 @@ static void TabletTest(const std::string& Site,int Width)
     KoopTexture::View Atlas;
     assert(Source.Open(Data.data(),Data.size()));
     assert(Atlas.Open(Paper.data(),Paper.size()));
-    Tablet Model;
-    assert(Model.Form(Source,Atlas));
-    assert(Model.Vertices>40000 && Model.Indices%3==0 && Model.Indices<Id(Width*162*24));
+    Tablet High;
+    StreetTablet Low;
+    assert(High.Form(Source,Atlas));
+    assert(!Low.Form({}));
+    if (Street) assert(Low.Form(High));
+    const Surface& Model=Street ? static_cast<const Surface&>(Low) : High;
+    assert(Model.Vertices>7000 && Model.Indices%3==0 && Model.Indices<Id(Width*162*24));
     const Vec A=Position(Source.At(0));
     const Vec E=Delta(Position(Source.At(1)),A);
     const Vec V=Delta(Position(Source.At(3)),A);
@@ -55,7 +135,13 @@ static void TabletTest(const std::string& Site,int Width)
         if (P.Tags[0]>.95 && Lift>1.) ++Ink;
         if (P.Tags[0]<.01 && Lift<.01) ++Flat;
     }
-    assert(Ink>1000 && Flat>1000 && Frame==4*(Width+162));
+    assert(Ink>1000 && Flat>1000);
+    if (Street)
+    {
+        assert(Frame>100 && Frame<=4*(Width+162));
+        CheckBoard(High,Low,Width,Frame);
+    }
+    else assert(Frame==4*(Width+162));
     double Area=0;
     for (Id I=0;I<Model.Indices;I+=3)
     {
@@ -70,14 +156,14 @@ static void TabletTest(const std::string& Site,int Width)
         Area+=D*524288.;
     }
     assert(Area==Width*162);
-    std::cout<<Site<<": "<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "<<Area<<" texels\n";
+    std::cout<<Site<<(Street ? " street tablet " : " tablet ")<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "<<Area<<" texels\n";
     const auto Other=Read((Width==506 ? "sungnyemun" : "gwanghwamun-gate")+std::string(".kwt"));
     KoopTexture::View Wrong;
     assert(Wrong.Open(Other.data(),Other.size()));
-    assert(!Model.Form(Source,Wrong) && !Model.Vertices && !Model.Indices);
+    assert(!High.Form(Source,Wrong) && !High.Vertices && !High.Indices);
     std::fill(Paper.begin()+24,Paper.end(),255);
-    assert(!Model.Form(Source,Atlas));
-    assert(!Model.Form({},Atlas));
+    assert(!High.Form(Source,Atlas));
+    assert(!High.Form({},Atlas));
 }
 
 static void PressTest()
@@ -313,11 +399,14 @@ int main()
 {
     using namespace KoopSurfaces;
     static_assert(HasRaster(EFinish::GateTimber) && HasRaster(EFinish::GateTiles));
-    static_assert(!HasRaster(EFinish::Original) && !HasRaster(EFinish::Tablet));
+    static_assert(!HasRaster(EFinish::Original) && HasRaster(EFinish::Tablet));
     PressTest();
     TabletTest("gwanghwamun-gate",506);
     TabletTest("sungnyemun",328);
     TabletTest("heunginjimun",162);
+    TabletTest("gwanghwamun-gate",506,true);
+    TabletTest("sungnyemun",328,true);
+    TabletTest("heunginjimun",162,true);
     RoofTest("gwanghwamun-gate",520,20);
     RoofTest("sungnyemun",456,14);
     RoofTest("heunginjimun",456,14);

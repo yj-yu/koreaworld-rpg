@@ -151,7 +151,7 @@ public class KOOPWorld : ModuleRules
             ExternalDependencies.Add(FileName);
             return File.ReadAllText(FileName).Replace("\r\n", "\n");
         }
-        string Sign = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tablet + GatePaint("Tablet"))));
+        string Sign = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tablet + GatePaint("Tablet") + EditorSource("KoopTabletLods.h"))));
         PublicDefinitions.Add("KOOP_GATE_KEY=0x" + Sign.Substring(0, 16) + "ULL");
 
         string Roof = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGateTiles.h");

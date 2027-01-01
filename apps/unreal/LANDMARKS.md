@@ -81,7 +81,11 @@
 
 같은 방문에서 시네마틱과 `--base`를 비교합니다. 광화문은 오른쪽부터 읽는 금색 글씨, 숭례문은 위에서 아래로 읽는 밝은 글씨, 흥인지문은 밝은 바탕에 두 열로 쓴 먹색 글씨입니다. 낮에는 비스듬히 지나가며 모서리에 비치는 빛을 봅니다. 밤에는 원래 조명 그림과 글씨가 어긋나지 않는지 확인합니다. 숭례문의 기울기와 그림에 저장된 90도 회전을 그대로 둡니다.
 
-[성문 원본](../../scripts/blender/gen_gwanghwamun_gate.py)과 [한양도성 원본](../../scripts/blender/gen_hanyang_gates.py)의 그림이나 배치가 바뀌면 `node tests/pc-unreal.mjs`로 세 파일을 확인합니다. [언리얼 에디터](Source/KOOPWorldEditor/KoopGateRelief.h)는 현판 네 모서리와 테두리를 확인한 뒤 원래 붓획과 색에서 입체 면을 만듭니다. 획 높이 10.8에서 14.6mm는 표현을 위한 추정입니다. 두 번째 UV에는 획과 테두리 구분을, 꼭짓점에는 안료 색을 담습니다. 추가 그림 파일은 필요 없습니다. 처음 빌드할 때 `KOOP_TABLET`을 찾습니다. 나나이트를 쓸 수 없거나 원본 형식이 바뀌면 기본 모델을 유지합니다. 작가가 만든 교체 모델을 계속 우선합니다.
+[성문 원본](../../scripts/blender/gen_gwanghwamun_gate.py)과 [한양도성 원본](../../scripts/blender/gen_hanyang_gates.py)의 그림이나 배치가 바뀌면 `node tests/pc-unreal.mjs`로 세 파일을 확인합니다. [언리얼 에디터](Source/KOOPWorldEditor/KoopGateRelief.h)는 현판 네 모서리와 테두리를 확인한 뒤 원래 붓획과 색에서 입체 면을 만듭니다. 획 높이 10.8에서 14.6mm는 표현을 위한 추정입니다. 두 번째 UV에는 획과 테두리 구분을, 꼭짓점에는 안료 색을 담습니다. 추가 그림 파일은 필요 없습니다. 처음 빌드할 때 `KOOP_TABLET`을 찾습니다. 원본 형식이 바뀌면 기본 모델을 유지합니다. 작가가 만든 교체 모델을 계속 우선합니다.
+
+나나이트가 꺼져 있으면 [거리용 현판](Source/KOOPWorldEditor/KoopTabletLods.h)으로 시작합니다. 촘촘한 붓획과 금테는 같은 꼭짓점을 유지하고 평평한 곳은 길게 잇습니다. 원본 그림 한 장의 가로세로 방향을 보존합니다. 광화문 122,181면, 숭례문 47,200면, 흥인지문 43,702면으로 세 곳의 정밀판 입력 916,896면을 거리용 213,083면으로 줄였습니다. 현판별 긴 쪽 해상도와 4K 화면에서 그림으로 바뀌는 시점으로 마지막 전환을 정합니다. 멀리서는 원본 두 삼각형과 야간 지도를 씁니다.
+
+검사는 각 현판의 정밀판 꼭짓점마다 거리용 모델에서 같은 그림 좌표를 찾아 붓획, 높이, 법선을 대조합니다. 현재 세 모델에서 평균 높이 차이는 각각 0.03mm 미만이고 가장 큰 차이는 0.59mm 미만입니다. 두 모델의 차이이며 문화재 실측 오차와는 무관합니다. `r.Nanite 0`에서 현판 쪽으로 전진했다가 물러서며 글자가 하얗게 지워지거나 금빛이 깜빡이지 않는지 봅니다.
 
 #### 세 문루의 기와
 
@@ -320,7 +324,11 @@ The windows in Yeosu have two horizontal bars per floor. The [shared reader](../
 
 Compare cinematic and `--base` on the same visit. Read Gwanghwamun in gold from right to left, Sungnyemun in pale paint from top to bottom, and Heunginjimun in two columns of dark ink on a light board. In daylight, pass at an angle and watch the highlights roll over a stroke. At night check registration with the original illumination. Keep both the tilt of the south board and the quarter turn inside its map.
 
-Run `node tests/pc-unreal.mjs` after a change to the [palace](../../scripts/blender/gen_gwanghwamun_gate.py) or [city gate](../../scripts/blender/gen_hanyang_gates.py) sources. The [editor](Source/KOOPWorldEditor/KoopGateRelief.h) registers all four corners and the inner stripe before shaping the original strokes. Stroke heights of 10.8 to 14.6 mm are visual estimates. UV1 carries coverage and trim, vertex colours carry sampled pigments and UV0 keeps the existing maps. Look for `KOOP_TABLET` on first bake. No separate texture or placement. An unsupported device or a layout change keeps the original. Authored replacements keep priority.
+Run `node tests/pc-unreal.mjs` after a change to the [palace](../../scripts/blender/gen_gwanghwamun_gate.py) or [city gate](../../scripts/blender/gen_hanyang_gates.py) sources. The [editor](Source/KOOPWorldEditor/KoopGateRelief.h) registers all four corners and the inner stripe before shaping the original strokes. Stroke heights of 10.8 to 14.6 mm are visual estimates. UV1 carries coverage and trim, vertex colours carry sampled pigments and UV0 keeps the existing maps. Look for `KOOP_TABLET` on first bake. No separate texture or placement. A layout change keeps the original. Authored replacements keep priority.
+
+With Nanite off, [street tablets](Source/KOOPWorldEditor/KoopTabletLods.h) follow the same half-texel pigment grid. Fit long strips in flat paint and retain corners on the tight gold border and brushwork. The 916,896 triangles across three detailed tablets become 213,083 for conventional rendering (122,181 at Gwanghwamun, 47,200 at Sungnyemun and 43,702 at Heunginjimun). The longer side of the painting sets the transition to the two original triangles using the material footprint at 4K. All three levels keep the night map.
+
+For every vertex of each detailed tablet, compare ink coverage, depth and normal at the same UV on the street mesh. The mean change in depth is under 0.03 mm per tablet and the largest is under 0.59 mm across the three current meshes. These differences measure simplification only. With `r.Nanite 0` approach and retreat, checking the gold highlights and watching for a white flash as the original board returns.
 
 #### Tiled roofs of the three gates
 

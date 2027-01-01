@@ -20,7 +20,7 @@
 #include "KwtReader.h"
 #include "KoopLettering.h"
 #include "KoopPlazaFold.h"
-#include "KoopGateRelief.h"
+#include "KoopTabletLods.h"
 #include "KoopChannelLetters.h"
 #include "KoopNamsan.h"
 #include "KoopJamsilCurtain.h"
@@ -671,7 +671,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
-                  const auto* Raster,const KoopGate::Surface* Distant=nullptr)
+                  const auto* Raster,const KoopGate::Surface* Distant=nullptr,float SourceSize=0.f)
     {
         UMaterialInterface* Material=nullptr;
         if (bSteel || bGallery)
@@ -694,7 +694,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             UE_LOG(LogTemp,Error,TEXT("Conventional detail mismatch for %s"),*Source);
             return false;
         }
-        const float SourceScreen=bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
+        const float SourceScreen=SourceSize>0.f ? SourceSize : bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
             Finish==KoopSurfaces::EFinish::GateTiles ? .29f :
             Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
             bGold ? .26f : Distant ? .31f : 0.f;
@@ -868,7 +868,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::Tablet)
     {
         KoopGate::Tablet Sign;
-        return Sign.Form(Input,Paint) && Save(Sign,nullptr,NoRaster);
+        KoopGate::StreetTablet Compact;
+        return Sign.Form(Input,Paint) && Compact.Form(Sign) &&
+            Save(Sign,nullptr,&Compact,nullptr,Compact.SourceSize());
     }
     KoopPlaza::Chart Chart;
     KoopPlaza::Shell Panels,Street;
