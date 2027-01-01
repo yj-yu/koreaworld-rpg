@@ -125,7 +125,7 @@ export function createHampyeongMarketDay(options = {}) {
   }
 
   function walkingTransfer(from, to) {
-    const replacement = replacements().find(s => s.id === to || s.walkFrom.includes(from));
+    const replacement = replacements().find(s => s.id === to || s.id === from || s.walkFrom.includes(from));
     if (!replacement) return { available: false, distanceM: 0, minutes: 0 };
     return {
       available: true,
@@ -142,7 +142,7 @@ export function createHampyeongMarketDay(options = {}) {
     const arrival = Number.isFinite(arrivalMinute) ? arrivalMinute : m;
     const transfer = walkingTransfer(from, layout.routeId);
     const last = from === 'hampyeong-market-east' ? layout.lastBus.market : layout.lastBus.terminal;
-    const leaves = last + (state.day === dayNumber(now) ? 0 : DAY);
+    const leaves = last;
     const slack = leaves - arrival - transfer.minutes;
     const connected = slack >= 0;
     state.connectedToLastBus = connected;
