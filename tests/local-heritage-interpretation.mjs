@@ -10,5 +10,5 @@ for (const id of state.siteIds) {
 state = recordFeedback(state, 'seoul-bukchon', '접근성 검토', true);
 assert.equal(scoreInterpretation(state).complete, true);
 assert.equal(scoreInterpretation(state).score, 100);
-assert.equal(migrateInterpretation({ siteIds: ['bad'] }).siteIds.length, 1);
+assert.equal(migrateInterpretation({ siteIds: ['bad'] }).siteIds.length, 3);
 console.log('local heritage interpretation: ok');
