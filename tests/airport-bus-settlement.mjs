@@ -73,6 +73,20 @@ test('snapshot exposes transfer expiry and immutable fare history for the record
   assert.equal(s.snapshot().transferExpiresAt, null);
 });
 
+test('observing an expired transfer persists its removal before a later reload', () => {
+  const sv = {}, saves = [];
+  let now = 5000000;
+  const s = createAirportBusSettlement(sv, value => saves.push(JSON.parse(JSON.stringify(value))), () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 8000 }, at: now });
+  s.alight({ to: '동대구', at: now });
+  now += (TRANSFER_WINDOW_MIN + 1) * 60000;
+  assert.equal(s.snapshot().transfer, false);
+  assert.equal(sv.airportBusSettlement.transfer, null);
+  assert.ok(saves.length >= 3);
+  const restored = createAirportBusSettlement(sv, null, () => now);
+  assert.equal(restored.snapshot().transfer, false);
+});
+
 test('saved settlement restores active ride, ledger, and balance without a second charge', () => {
   const sv = {}, now = 3000000;
   const first = createAirportBusSettlement(sv, null, () => now);
