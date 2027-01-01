@@ -4,6 +4,7 @@ import { clock, trainStop, types, railDays as days, weekdayLabel } from './rail-
 import { insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
 import { units } from './plan.js';
+import { formatRecoveryClock, missedAlternatives, recoveryKey, makeRecoveryPlan, saveRecoveryPlan, loadRecoveryPlan } from './rail-missed.js';
 
 const hours = [0, 6, 9, 12, 15, 18, 21, 24];
 const back = button('back', '뒤로');
@@ -31,7 +32,7 @@ export async function trainGuide(command, value, state, context) {
   }
 
   const legs = button('train', '다른 구간 선택');
-  let { leg, data, day = 1, results, calls, pair, window = 0, page = 0 } = state;
+  let { leg, data, day = 1, results, calls, pair, window = 0, page = 0, selectedIndex = -1, recovery } = state;
   if (command.startsWith('trainx')) {
     const { segmentGuide } = await import('./train-change.js');
     checkAbort(signal);
@@ -63,6 +64,7 @@ export async function trainGuide(command, value, state, context) {
     return show(html, { leg, data, day, results });
   }
   const list = button('trainlist', '역과 요일 선택');
+  const resume = button('trainresume', '저장한 막차 일정 복원');
   if (command === 'trainpair') {
     pair = results[pick(value, results.length)];
     try {
@@ -77,11 +79,35 @@ export async function trainGuide(command, value, state, context) {
   } else if (command === 'trainadd' && calls?.length) {
     const next = insertRide(stops, leg, stations(pair).map(trainStop));
     return itinerary({ base, stops: next }, context);
-  } else if (command !== 'trainpage') throw Error('Unknown train action');
+  } else if (!['trainpage', 'trainselect', 'trainrecover', 'trainsave', 'trainresume'].includes(command)) throw Error('Unknown train action');
 
   const ordered = arrivals(calls, hours[window]);
+  if (command === 'trainselect') selectedIndex = pick(value, ordered.length);
+  const selected = selectedIndex >= 0 ? ordered[selectedIndex] : null;
+  const recoveryServices = (calls || []).map(([type, number, departure, arrival]) => ({ type, number, departure, arrival, destination: pair && data?.places?.[pair.to]?.[0] }));
+  let storage;
+  try { storage = globalThis.localStorage; } catch { storage = undefined; }
+  const recoveryFingerprint = recoveryServices.map(row => [row.number, row.departure, row.arrival, row.destination || ''].join('|')).join(',');
+  if (command === 'trainsave' && selected) {
+    const picked = { type: selected[0], number: selected[1], departure: selected[2], arrival: selected[3], destination: data.places[pair.to][0] };
+    const saved = makeRecoveryPlan({ station: data.places[pair.from][0], day, legs: [{ from: data.places[pair.from][0], to: data.places[pair.to][0], services: recoveryServices }], selected: picked });
+    if (storage) saveRecoveryPlan(storage, recoveryKey(saved.station, day), saved);
+    recovery = saved;
+  }
+  if (command === 'trainresume' && storage && pair) {
+    recovery = loadRecoveryPlan(storage, recoveryKey(data.places[pair.from][0], day), recoveryFingerprint);
+  }
+  if (command === 'trainrecover') {
+    const now = Number.isInteger(context.nowMinute) ? context.nowMinute : selected ? selected[2] + 1 : 0;
+    recovery = { now, alternatives: missedAlternatives(recoveryServices, now, 10, 4) };
+  }
   if (command === 'trainpage') page = pick(value, Math.ceil(ordered.length / SIZE));
-  let html = list + back + '<b>' + label(pair) + ' (' + weekdayLabel(day) + ')</b>' + warning;
+  let html = list + resume + back + '<b>' + label(pair) + ' (' + weekdayLabel(day) + ')</b>' + warning;
+  if (recovery?.selected) html += '<b role=status>저장됨: ' + recovery.selected.number + ', ' + formatRecoveryClock(recovery.selected.departure) + ' → ' + formatRecoveryClock(recovery.selected.arrival) + '</b>';
+  if (recovery?.alternatives) {
+    html += '<b>놓친 시각 ' + formatRecoveryClock(recovery.now) + ' 이후 대체 일정</b>';
+    html += recovery.alternatives.length ? recovery.alternatives.map(item => '<b>' + item.legs.map(x => x.number).join(' → ') + ', ' + formatRecoveryClock(item.depart) + ' → ' + formatRecoveryClock(item.arrive) + ', 환승 여유 ' + item.wait + '분</b>').join('') : '<b>오늘 남은 연결편이 없습니다.</b>';
+  }
   html += '<b>선택 시각 이후 출발, 도착이 빠른 순서</b>';
   hours.forEach((hour, i) => {
     html += button('trainhour:' + i, (window === i ? '✓ ' : '') + clock(hour * 60), window === i);
@@ -91,9 +117,16 @@ export async function trainGuide(command, value, state, context) {
     html += '<b>출발 → 도착, (+1)은 다음 날</b>';
     if (page) html += button('trainpage:' + (page - 1), '이전');
     if ((page + 1) * SIZE < ordered.length) html += button('trainpage:' + (page + 1), '다음');
-    for (const [type, no, dep, arr] of ordered.slice(page * SIZE, (page + 1) * SIZE)) {
-      html += '<b><span>' + types[type] + '</span> ' + no + ', ' + clock(dep) + ' → ' + clock(arr) +
-        ' (' + (arr - dep) + ' min)</b>';
+    for (let i = page * SIZE; i < Math.min((page + 1) * SIZE, ordered.length); i++) {
+      const [type, no, dep, arr] = ordered[i];
+      const mark = i === selectedIndex ? '✓ ' : '';
+      html += button('trainselect:' + i, mark + '<span>' + types[type] + '</span> ' + no + ', ' + clock(dep) + ' → ' + clock(arr) +
+        ' (' + (arr - dep) + ' min)', i === selectedIndex);
+    }
+    if (selected) {
+      html += button('trainsave', '선택한 막차 일정 저장');
+      html += button('trainrecover', '이 열차를 놓쳤을 때 대체 일정 보기');
+    }
     }
     try {
       const next = insertRide(stops, leg, stations(pair).map(trainStop));
