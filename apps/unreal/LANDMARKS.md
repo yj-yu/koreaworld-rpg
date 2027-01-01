@@ -156,6 +156,12 @@
 - 원본 야간 그림에서 양쪽 유리가 같은 불빛을 내는 창만 안쪽 벽과 천장, 블라인드에 시차를 줍니다. 창별 좌표와 가림 높이를 UV1의 음수 영역에 넣습니다. 기존 빛을 곱하는 방식이므로 꺼진 창은 켜지지 않습니다. 옥상 교차 조명과 모호한 무늬는 건너뜁니다. 창이 작아지거나 시선이 벽과 나란해지면 원본으로 부드럽게 돌아옵니다.
 - `npm run test:unreal`에서 유리창의 넓이, 방향과 1/16 cm 격자의 경계를 확인합니다. 변환 로그의 `KOOP_JAMSIL_CURTAIN`을 확인한 뒤 로비에서 처마를 올려다보고, 석촌호수 쪽에서 해가 질 때 옆면을 확인합니다. 원본의 창 배치나 도면이 달라지면 원래 모델로 돌아갑니다.
 
+### 롯데월드타워 꼭대기 철골
+
+- `Jamsil_Structure`의 지붕 위에서 길게 이어지는 네 면을 따라 부재 370개를 찾습니다. 원래 단면과 접합 위치를 유지하면서 모서리를 둥글게 말고, 굵은 부재 양쪽에는 육각 볼트 2,640개가 들어가는 홈을 냅니다. 모서리 반경과 체결 방식은 추정입니다.
+- 같은 네 꼭짓점을 반대 방향으로 덮은 내부 끝판 68쌍만 걷어냅니다. 단면이 열린 난간과 외부 끝판, 하부 구조물, 원래 칠과 재질은 그대로 둡니다. 원본과 일치하는 전용 출입구 조합에도 적용하며 작가가 교체한 부재가 우선합니다.
+- `npm run test:unreal`로 접합부와 면 방향을 확인합니다. 시네마틱과 나나이트를 켜고 변환 로그에서 `KOOP_JAMSIL_STEEL`을 찾은 뒤 전망대 위와 다리 아래에서 난간 이음매를 살펴봅니다. 나나이트가 꺼지면 원래 철골로 돌아갑니다.
+
 ### 남산타워 대기질 조명
 
 - [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
@@ -336,6 +342,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Select the new wall only for cinematic Nanite views. Recess the glass 5 cm and form 8,800 horizontal blades in the 440 bays with painted intake pairs. Depths and finishes are estimates. Keep the original day, night, normal and coating maps on UV0. Distinguish metal and gaskets on UV1. The original game controls lighting.
 - For windows with the same original light in both lites, give the rear wall, ceiling and blind different apparent depths. Store window-local texels and the blind hem in negative UV1. Multiply existing emission so dark windows stay dark. Skip the crossed lights at the crown and any ambiguous paint. Fade to the original at small screen sizes or grazing angles.
 - Run `npm run test:unreal` for chart coverage, face directions and seams on the 1/16 cm grid. Check `KOOP_JAMSIL_CURTAIN` in the bake log, look up under the entrance canopy, then view the wall at dusk from Seokchon Lake. If the chart or painting no longer matches, the renderer retains the original model.
+
+### Lotte World Tower crown steel
+
+- Follow the four long faces of each of 370 members above the roof in `Jamsil_Structure`. Keep the original end sections and joints. Roll the edges and seat 2,640 hex heads into the collars at both ends of the heavier members. Radii and fasteners are estimates.
+- Discard only the 68 pairs of internal caps with four matching corners and opposite faces. Preserve open rails, exterior caps, lower structures, paint and material. Accept the unchanged part from the entrance kit. Give artist replacements priority.
+- Run `npm run test:unreal` for joints and face directions. With cinematic Nanite active, check `KOOP_JAMSIL_STEEL` in the bake log and inspect the rail joints above the observation floor and below the bridge. Verify the original steel when Nanite is off.
 
 ### N Seoul Tower air quality lights
 

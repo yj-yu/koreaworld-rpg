@@ -24,6 +24,7 @@
 #include "KoopChannelLetters.h"
 #include "KoopNamsan.h"
 #include "KoopJamsilCurtain.h"
+#include "KoopJamsilSteel.h"
 #include "KoopJamsilFinish.h"
 #include "KoopSeasonPaint.h"
 #include "KoopTowerLight.h"
@@ -569,10 +570,20 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
-    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
+    const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
+    const FString Graph=bSteel ? FString() :
+        TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
-        UMaterial* Material=BakeMaterial(Directory,Part,Graph,false,Sheet,Finish);
+        UMaterialInterface* Material=nullptr;
+        if (bSteel)
+        {
+            // Untextured steel shares the existing vertex paint and PBR settings.
+            const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
+            auto* Base=LoadObject<UStaticMesh>(nullptr,*BasePath);
+            if (Base) Material=Base->GetMaterial(0);
+        }
+        else Material=BakeMaterial(Directory,Part,Graph,false,Sheet,Finish);
         if (!Material) return false;
 
         UPackage* Package=CreatePackage(*Path);
@@ -592,6 +603,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
+            bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
             Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
         UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Label,Panels.Vertices,Panels.Indices/3);
@@ -603,6 +615,12 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (!FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
+
+    if (bSteel)
+    {
+        KoopJamsilSteel::Steel Frame;
+        return Frame.Form(Input) && Save(Frame,nullptr);
+    }
 
     const bool bTower=Finish==KoopSurfaces::EFinish::Namsan;
     const bool bCurtain=Finish==KoopSurfaces::EFinish::JamsilCurtain;

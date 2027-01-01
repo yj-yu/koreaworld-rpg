@@ -75,6 +75,9 @@ try {
   const concrete=painted.getMaterial(),axis=concrete.getBaseColorTextureInfo();
   writeFileSync(join(out,'tower.kwt'),await encodeTexture(concrete.getBaseColorTexture().getImage(),0,axis.getWrapS(),axis.getWrapT()));
   const jamsil=await readModel(readFileSync(join(root,'public/models/heroes/lotte-tower.glb')),'models/heroes/lotte-tower');
+  const steel=jamsil.getRoot().listNodes().find(n=>n.getName()==='Jamsil_Structure');
+  const [member]=steel.getMesh().listPrimitives();
+  writeFileSync(join(out,'steel.kwm'),encodeMesh(steel,member,true,surfaceCoordinates(member)));
   const curtain=jamsil.getRoot().listNodes().find(n=>n.getName()==='Jamsil_Curtain');
   const [wall]=curtain.getMesh().listPrimitives();
   writeFileSync(join(out,'curtain.kwm'),encodeMesh(curtain,wall,true,surfaceCoordinates(wall)));
@@ -114,8 +117,8 @@ try {
     }
     assert(roof && sign && roof===sign && wood===sign,id);
   }
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain']) {
-    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
+  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel']) {
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe==='jamsil-steel'?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

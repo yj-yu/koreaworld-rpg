@@ -319,12 +319,9 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel };
 
-// The automatic entrance kit reuses the original wall byte for byte.
-// Never apply a source-specific fold to an artist replacement or a
-// package, even one with a familiar node name.
-inline bool OriginalCurtain(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+inline bool OriginalCurtain(const FJsonObject& Part)
 {
     if (!Lobby(Part) || !Part.GetBoolField(TEXT("nanite")) || !Part.GetBoolField(TEXT("twoSided")) ||
         Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.HasTypedField<EJson::Object>(TEXT("maps")))
@@ -337,6 +334,14 @@ inline bool OriginalCurtain(const FJsonObject& Group,const FJsonObject& Variant,
         if (!Maps->HasTypedField<EJson::Object>(Key) ||
             !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) || Channel!=0.) return false;
     }
+    return true;
+}
+
+// The automatic entrance kit reuses original parts byte for byte.
+// Leave artist replacements and packages alone even if the names match.
+inline bool OriginalJamsilPart(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part,
+                               const FString& Node)
+{
     const FString Tier=Variant.GetStringField(TEXT("tier"));
     if (Tier==TEXT("base")) return true;
     FString Source;
@@ -349,7 +354,9 @@ inline bool OriginalCurtain(const FJsonObject& Group,const FJsonObject& Variant,
         for (const auto& Entry:Base->GetArrayField(TEXT("parts")))
         {
             const auto Skin=Entry->AsObject();
-            if (Lobby(*Skin) && Part.GetStringField(TEXT("hash"))==Skin->GetStringField(TEXT("hash")) &&
+            FString SourceNode;
+            if (Skin->TryGetStringField(TEXT("sourceNode"),SourceNode) && SourceNode==Node &&
+                Part.GetStringField(TEXT("hash"))==Skin->GetStringField(TEXT("hash")) &&
                 Part.GetStringField(TEXT("name"))==Skin->GetStringField(TEXT("name"))) return true;
         }
     }
@@ -363,7 +370,16 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     if (Variant.HasField(TEXT("package"))) return EFinish::Original;
     const FString Id=Group.GetStringField(TEXT("id"));
     if (Id==TEXT("models/heroes/lotte-tower"))
-        return OriginalCurtain(Group,Variant,Part) ? EFinish::JamsilCurtain : EFinish::Original;
+    {
+        FString Node;
+        if (!Part.TryGetStringField(TEXT("sourceNode"),Node)) return EFinish::Original;
+        const bool bSteel=Node==TEXT("Jamsil_Structure") && Part.GetBoolField(TEXT("nanite")) &&
+            Part.GetBoolField(TEXT("twoSided")) && Part.GetStringField(TEXT("material"))==TEXT("prop") &&
+            !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) && !Part.HasField(TEXT("paneGrid"));
+        if ((!bSteel && !OriginalCurtain(Part)) || !OriginalJamsilPart(Group,Variant,Part,Node))
+            return EFinish::Original;
+        return bSteel ? EFinish::JamsilSteel : EFinish::JamsilCurtain;
+    }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
     bool bRaised=false;
     if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
@@ -411,6 +427,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
+    if (Finish==EFinish::JamsilSteel)
+    {
+        constexpr uint64 Stamp=KOOP_JAMSIL_STEEL_KEY;
+        return FString::Printf(TEXT("_Steel%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
     if (Finish==EFinish::JamsilCurtain)
     {
         constexpr uint64 Stamp=KOOP_JAMSIL_CURTAIN_KEY;
