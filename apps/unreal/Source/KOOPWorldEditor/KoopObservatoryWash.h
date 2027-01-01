@@ -9,6 +9,8 @@ inline bool Bind(UMaterial* M)
     auto* Data=M->GetEditorOnlyData();
     if (M->TwoSided || !Data->BaseColor.Expression || !Data->EmissiveColor.Expression) return false;
     M->PreEditChange(nullptr);
+    auto* Age=Node<UMaterialExpressionTextureCoordinate>(M,-990,4480);
+    Age->CoordinateIndex=1;
     auto* Local=Node<UMaterialExpressionVertexInterpolator>(M,-990,4010);
     Local->Input.Connect(0,Node<UMaterialExpressionPreSkinnedPosition>(M,-1460,4010));
     auto* Face=Node<UMaterialExpressionVertexInterpolator>(M,-990,4250);
@@ -35,6 +37,8 @@ inline bool Bind(UMaterial* M)
         "float3 cell=frac(floor(vGranite*79.f)*float3(.1031f,.1030f,.0973f));\n"
         "cell+=dot(cell,cell.yzx+33.33f);\n"
         "float grain=frac((cell.x+cell.y)*cell.z);\n"
+        "// The real stone charts replace the coarse web cells at close range.\n"
+        "grain=lerp(.5f,grain,Wear.x>0.f ? 0.f : outside);\n"
         "float pixel=length(fwidth(vGranite));\n"
         "float diffuse=.915f+.31f*(grain-.5f)*(1.f-smoothstep(.008f,.032f,pixel));\n"
         "// The existing LensTint already includes the vertex colour once.\n"
@@ -42,6 +46,7 @@ inline bool Bind(UMaterial* M)
         "return Day.rgb*diffuse;"),3880);
     Input(Wash,TEXT("LocalCm"),Local);
     Input(Wash,TEXT("FaceNormal"),Face);
+    Input(Wash,TEXT("Wear"),Age);
     Input(Wash,TEXT("Day"),Data->BaseColor.Expression,Data->BaseColor.OutputIndex);
     Input(Wash,TEXT("Light"),Data->EmissiveColor.Expression,Data->EmissiveColor.OutputIndex);
     Output(Wash,TEXT("Amber"),CMOT_Float3);

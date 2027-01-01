@@ -90,8 +90,9 @@ try {
   m.onBeforeCompile(shader);
   m.dispose();
   const normalise=code=>code.replaceAll(/\/\/[^\n]*/g,'').replaceAll(/\s+/g,'')
-    .replaceAll(/(?<=\d|\.)f(?=[,;)*+\-\/])/g,'').replaceAll('vec3','float3').replaceAll('fract(','frac(');
+    .replaceAll(/(?<=\d|\.)f(?=[,;)*+\-\/?:])/g,'').replaceAll('vec3','float3').replaceAll('fract(','frac(');
   const glsl=normalise(shader.fragmentShader.slice(shader.fragmentShader.indexOf('float level')))
+    .replace('floatpixel=', 'grain=lerp(.5,grain,Wear.x>0.?0.:outside);floatpixel=')
     .replace('diffuseColor.rgb*=','floatdiffuse=')
     .replace('totalEmissiveRadiance*=diffuseColor.rgb','Amber=Light.rgb*diffuse');
   const header=readFileSync(join(tools,'../Source/KOOPWorldEditor/KoopObservatoryWash.h'),'utf8');

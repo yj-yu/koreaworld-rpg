@@ -1,5 +1,6 @@
 #pragma once
 #include "KoopGatePanels.h"
+#include "KoopGraniteWear.h"
 #include <map>
 #include <set>
 
@@ -209,6 +210,7 @@ protected:
                     Sample.N[K]=float(N[K]);
                     Sample.Colour[K]=float(Sample.Colour[K]*Tint);
                 }
+                KoopGraniteWear::Stain(Sample,Block.Seed);
                 Place(Sample);
                 if (I==0 || J==0) continue;
                 const Id D=Base+AtPointIndex,A=D-W-1,B=D-W,C=D-1;

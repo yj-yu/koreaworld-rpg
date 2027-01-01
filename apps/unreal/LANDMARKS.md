@@ -207,6 +207,8 @@
 
 [기단과 돌보](Source/KOOPWorldEditor/KoopDressedStone.h)는 꼭짓점 여덟 개와 여섯 면의 연결로 식별합니다. 기단석 20개, 창 양쪽 돌 2개, 몸통의 돌보 8개와 정상부 돌 4개의 가장자리에 38 mm 폭으로 분할을 집중합니다. 돌이 만나는 높이와 창 뒤의 어두운 벽, 안쪽 벽체는 그대로 유지합니다. 모서리의 마모는 사진을 참고해 추정했습니다.
 
+[석재의 얼룩](Source/KOOPWorldEditor/KoopGraniteWear.h)은 건물 좌표에서 계산합니다. 돌마다 마른 자리와 산화색의 양을 달리하고, 낮은 기단과 물이 흘러내리는 방향으로 지의류와 흰 반점을 더합니다. 가까운 두 단계에서 같은 계산을 쓰며 UV1에 두 값을 굽습니다. 비어 있는 UV1이 필요하므로 새 그림을 그린 모델에는 이 처리를 생략합니다. 표면은 성문의 기존 화강암 맵을 두 크기로 읽습니다. 성문에는 얼룩 값을 0으로 넘깁니다. 창 뒤는 투광과 격자 무늬를 끕니다.
+
 `KOOP_CHEOMSEONGDAE`와 바로 앞 `KOOP_LANDMARK_LOD` 로그에서 근접용 1,143,710개, 일반 렌더링용 135,806개, 원경 원본 4,250개의 삼각형 수를 확인합니다. [검사](BuildTools/observatory.cpp)에서는 창 안쪽과 위아래 돌, 19단과 25단 장대석을 웹과 같은 위치에서 봅니다. [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0002925)에서 구조를 확인했고, [Mosbatho의 사진](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg)은 돌의 마감만 참고했습니다. 사진은 게임에 넣지 않습니다.
 
 ### 여의도 63빌딩
@@ -473,6 +475,8 @@ Switch the same visit between noon, sunset and night. The current gains are 0, 0
 The [Unreal pass](Source/KOOPWorldEditor/KoopObservatory.h) matches 362 faces to their four returns across the 27 original courses. Each stone follows its corner radii, with recessed joints, irregular lips and chips. The source sets the colour, bond and openings. Spare UV0 samples the [same granite as the gates](Source/KOOPWorldEditor/KoopGateStoneFinish.h). The [amber wash](Source/KOOPWorldEditor/KoopObservatoryWash.h) accounts for height, orientation and the dark recess. A changed layout keeps the original surface.
 
 [Dressed stonework](Source/KOOPWorldEditor/KoopDressedStone.h) uses the eight corner positions and adjacency of six faces. The outer 38 mm of each edge gets finer cuts on 20 footing stones, two jambs, eight crossbeams and four cap stones. Preserve the bearing levels, dark backing and inner lining. Edge wear is a visual estimate.
+
+[Stone weathering](Source/KOOPWorldEditor/KoopGraniteWear.h) computes two values in model space and bakes them into spare UV1 on both close levels. Each stone varies in oxide tint and film, with streaks, lichen and pale spots concentrated around the footing. A newly occupied UV1 disables this pass. The surface reuses both scales of the existing gate granite map. The gates receive a constant zero for weathering. Keep the backing behind the window free of projected amber and coarse grid noise.
 
 Check `KOOP_CHEOMSEONGDAE` and the preceding LOD log for 1,143,710 close triangles, 135,806 for conventional rendering and 4,250 on the distant original. The [probe](BuildTools/observatory.cpp) checks the window, stonework immediately above and below it and the projecting beams on courses 19 and 25 from the same positions as the web test. We checked the structure against the [Encyclopedia of Korean Culture](https://encykorea.aks.ac.kr/Article/E0002925) and the finish against [Mosbatho's photograph](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg). The photo is for visual reference only.
 

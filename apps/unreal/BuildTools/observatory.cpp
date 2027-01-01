@@ -52,6 +52,33 @@ static void Inspect(const KoopGeometry::View& Source,bool Street)
     assert(Model.Indices==(Street ? 135806u : 1143710u)*3);
     for (Id I=0;I<Model.Indices;++I) assert(Model.Index(I)<Model.Vertices);
     Opening(Model);
+    // Coverage is baked into the existing spare UV pair, including at
+    // the coarser sampling density. No second texture or ambient clock.
+    double Film=0.,Iron=0.,Base=0.,Crown=0.;
+    Id Marked=0,Low=0,High=0,Patches=0,Streaks=0;
+    for (Id I=0;I<Model.Vertices;++I)
+    {
+        const auto& P=Model.At(I);
+        const double A=P.Tags[0],B=P.Tags[1];
+        if (P.UV[0]==0.)
+        {
+            assert(A==0. && B==0.);
+            continue;
+        }
+        assert(A>0. && A<=1. && B>=0. && B<=1.);
+        ++Marked;
+        Film+=A;
+        Iron+=B;
+        if (A>.67) ++Patches;
+        if (B>.71) ++Streaks;
+        if (P.P[2]<22.f) {++Low; Base+=A;}
+        if (P.P[2]>400.f) {++High; Crown+=A;}
+    }
+    assert(Marked==Model.Vertices-444u && Low && High);
+    assert(std::abs(Film/Marked-.505)<.008 && std::abs(Iron/Marked-.5)<.008);
+    assert(Patches>Marked/20 && Patches<Marked/9 && Streaks>Marked/40 && Streaks<Marked/10);
+    assert(Base/Low>Crown/High+.1);
+
 
     // Preserve the order and colour of every untouched triangle.
     Id Original=0;
@@ -93,7 +120,7 @@ static void Inspect(const KoopGeometry::View& Source,bool Street)
         {
             const auto& P=At(J);
             assert(std::abs(Length(Normal(P))-1.)<.001);
-            assert(P.UV[0]>1 && P.UV[1]>1 && P.Tags[0]==0 && P.Tags[1]==0);
+            assert(P.UV[0]>1 && P.UV[1]>1 && P.Tags[0]>0 && P.Tags[0]<=1);
             const Vec Start=Position(P),End=Position(At((J+1)%3));
             if (Dressed)
             {
@@ -146,6 +173,10 @@ int main()
     std::memcpy(Bytes.data()+16,&P,sizeof(P));
     assert(!Model.Form(Source,true) && !Model.Vertices && !Model.Indices);
     P.UV[0]=0;
+    P.Tags[0]=.5f;
+    std::memcpy(Bytes.data()+16,&P,sizeof(P));
+    assert(!Model.Form(Source) && !Model.Indices);
+    P.Tags[0]=0;
     std::memcpy(Bytes.data()+16,&P,sizeof(P));
     Id Changed=0;
     for (Id I=0;I<Source.Vertices;++I)

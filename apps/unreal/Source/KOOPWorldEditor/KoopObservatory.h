@@ -176,6 +176,7 @@ class Observatory : public DressedStone
             Point Sample=AtPoint(Stone.P[0],P,X+U*Stone.Width,Y+V*Stone.Height,0.,0.);
             const double Factor=(.88+.12*Ease(0.,2.,Edge))*(1.+.086*Vein);
             for (int K=0;K<3;++K) Sample.Colour[K]=float(Sample.Colour[K]*Factor);
+            KoopGraniteWear::Stain(Sample,Stone.Seed);
             Points.push_back(Sample);
         }
         // The reader returns source winding. Determine orientation from
@@ -209,6 +210,7 @@ class Observatory : public DressedStone
                 // Soften the meeting of the lit shoulder and the deep joint.
                 for (int L=0;L<3;++L)
                     Sample.Colour[L]=float(Blend(Stone.P[0].Colour[L]*.88,Sample.Colour[L],Ease(0.,.7,T)));
+                KoopGraniteWear::Stain(Sample,Stone.Seed);
                 Points.push_back(Sample);
             }
             if (!Grid(Columns+1,Return+1,Points,Forward(Points,Columns+1,Normal(Stone.Shoulder[K])))) return false;
