@@ -85,6 +85,7 @@ struct View
 {
     Header Info{};
     Supporters Fans;
+    U32 Print=0;
     const Byte* Rows=nullptr;
     Rigid At(U32 I) const
     {
@@ -100,7 +101,12 @@ struct View
         std::memcpy(&Next.Info,Data,sizeof(Header));
         if (!Next.Info.Valid()) return false;
         const auto Tail=sizeof(Header)+sizeof(Rigid)*Next.Info.Joints;
-        if (Bytes!=Tail)
+        if (Next.Info.Kind!=Football && Bytes==Tail+sizeof(U32))
+        {
+            std::memcpy(&Next.Print,Data+Tail,sizeof(U32));
+            if (!KoopScene::Id(Next.Print) || Next.Print==Next.Info.Mesh) return false;
+        }
+        else if (Bytes!=Tail)
         {
             if (Bytes!=Tail+sizeof(Supporters)) return false;
             std::memcpy(&Next.Fans,Data+Tail,sizeof(Supporters));
@@ -113,10 +119,17 @@ struct View
     }
 };
 
+inline bool Printed(const KoopGeometry::Vertex& V)
+{
+    return (V.Tags[0]==-1.f && V.Tags[1]==-1.f) ||
+           (V.Tags[0]>=0.f && V.Tags[0]<=1.f && V.Tags[1]>=0.f && V.Tags[1]<=1.f);
+}
+
 inline bool Vertex(const KoopGeometry::Vertex& V,U32 Joints)
 {
     if (!(V.UV[0]>=0.f && V.UV[0]<Joints && V.UV[0]==std::floor(V.UV[0]) &&
         V.UV[1]>=0.f && V.UV[1]<=1.f)) return false;
+    if (!Printed(V)) return false;
     for (float P:V.P) if (!(std::abs(P)<=40000.f)) return false;
     return true;
 }

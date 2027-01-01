@@ -110,7 +110,7 @@ int main(int Argc,char** Argv)
         const auto Size=sizeof(Header)+sizeof(Rigid)*Match.Info.Joints;
         if (Match.Info.Kind==Football)
         {
-            assert(Match.Fans.Count && Match.Fans.Count<=Groups);
+            assert(Match.Fans.Count && Match.Fans.Count<=Groups && !Match.Print);
             View Stand;
             assert(Stand.Open(Wire.data()+Start,Size+sizeof(Supporters)));
             assert(Stand.Open(Wire.data()+Start,Size) && !Stand.Fans.Count);
@@ -118,7 +118,34 @@ int main(int Argc,char** Argv)
             std::memset(Wrong.data()+Start+Size,0xff,4);
             assert(!Stand.Open(Wrong.data()+Start,Size+sizeof(Supporters)));
         }
-        else assert(!Match.Fans.Count);
+        else
+        {
+            assert(!Match.Fans.Count && Match.Print);
+            const auto Sheet=Read(Dir+"Scene_"+std::to_string(Match.Print)+".ksb");
+            KoopScene::Sign Page;
+            assert(Page.Open(Sheet.data(),Sheet.size()) && Page.Width==256 && Page.Height==192);
+            assert(Page.Pixels[3]==255 && Page.Pixels[7]==0);
+            View Strip;
+            assert(Strip.Open(Wire.data()+Start,Size) && !Strip.Print);
+            for (const U32 Bad:{0u,Match.Info.Mesh,0xffffffffu})
+            {
+                auto Wrong=Wire;
+                std::memcpy(Wrong.data()+Start+Size,&Bad,4);
+                assert(!Strip.Open(Wrong.data()+Start,Size+4));
+            }
+            U32 Ink=0;
+            for (U32 J=0;J<Mesh.Vertices;++J)
+            {
+                const auto V=Mesh.At(J);
+                if (V.Tags[0]>=0.f) ++Ink;
+            }
+            assert(Ink && Ink<Mesh.Vertices);
+            auto UV=Mesh.At(0);
+            UV.Tags[0]=-1;UV.Tags[1]=.2f;
+            assert(!Printed(UV));
+            UV.Tags[0]=1.1f;
+            assert(!Printed(UV));
+        }
         View Truncated;
         assert(!Truncated.Open(Wire.data()+Start,Size-1));
         assert(!Truncated.Open(Wire.data()+Start,Size+1));

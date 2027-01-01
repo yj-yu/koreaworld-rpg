@@ -299,7 +299,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let sports=false,supporters=false,partitions=false,onsong=false;
+  let sports=false,supporters=false,badges=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -378,6 +378,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               const features=extra.readUInt32LE(8);
               sports=!!((advertised&capabilities.scene) && (features&1));
               supporters=sports && !!(features&2);
+              badges=sports && !!(features&32);
               partitions=!!(features&4);
               onsong=!!((advertised&capabilities.street) && (features&8));
             }
@@ -429,7 +430,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (sports && frame.match && (frame.match.kind===3 ? blocks.HLL1 : outside))
-      blocks.MCH1=matchBlock(frame.match,supporters);
+      blocks.MCH1=matchBlock(frame.match,supporters,badges);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
@@ -461,6 +462,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get partitions(){return partitions;},
     get onsong(){return onsong;},
     get match(){return sports;},
+    get badges(){return badges;},
     get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},

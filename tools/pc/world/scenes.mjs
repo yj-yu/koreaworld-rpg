@@ -139,7 +139,10 @@ export function sceneFiles(folder,page) {
     ++generation;
     if ((sample?.pending || match?.pending) && !draining)
       draining=upload().catch(e=>{error=e;}).finally(()=>{draining=null;});
-    if (match) match.resident=data(match.asset,'KWM1')?.id;
+    if (match) {
+      match.resident=data(match.asset,'KWM1')?.id;
+      if (match.print) match.sheet=data(match.print,'KSG1')?.id;
+    }
     if (!sample) {
       if (displays.size) displays.clear();
       if (cache.size && !(generation%30)) retire(false);

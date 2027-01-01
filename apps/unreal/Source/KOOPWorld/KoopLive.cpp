@@ -786,7 +786,11 @@ struct FKoopLiveView
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
         if ((Features&KoopLayers::StreetData) && Onsong.Group) Capability|=8u;
-        if ((Features&KoopLayers::SceneData) && Sports.Material()) Capability|=3u;
+        if ((Features&KoopLayers::SceneData) && Sports.Material())
+        {
+            Capability|=3u;
+            if (Sports.Material(true)) Capability|=32u;
+        }
         TArray<uint8> Offer;
         Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
         Offer.Append(reinterpret_cast<const uint8*>(&Session),4);

@@ -37,6 +37,12 @@ inline FString Suffix()
     return FString::Printf(TEXT("_G%08X%08X"),uint32(Key>>32u),uint32(Key));
 }
 
+inline FString ClubKey()
+{
+    constexpr uint64 Key=KOOP_CLUB_KEY;
+    return FString::Printf(TEXT("_Clubs%08X%08X"),uint32(Key>>32u),uint32(Key))+Suffix();
+}
+
 // Reserved, untextured attachments emitted by yard-finish.mjs. Decide
 // once per part, independently of changes to the artist's PBR values.
 inline int32 YardProfile(const FJsonObject& Part)

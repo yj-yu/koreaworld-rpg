@@ -100,11 +100,12 @@ export function installScenes(dome=false) {
     record.last=serial;
     return record.id;
   }
-  function plate(mesh,map,dist) {
-    // Only detached signs and the two printed sheets from metro-fittings
-    // and metro-exterior. Ignore unrelated canvases before waking a texture.
+  function plate(mesh,map,dist,kit=false) {
+    // The sports sheet can only come from rig(), never a scene scan.
+    // Ignore unrelated canvases before waking a texture.
+    const badge=kit && mesh.name==='kbo-diamond';
     const hall=mesh.name==='metro-hall-prints',fascia=mesh.name==='metro-station-fascia';
-    if (!hall && !fascia && !mesh.name.startsWith('metro-sign-')) return 0;
+    if (!badge && !hall && !fascia && !mesh.name.startsWith('metro-sign-')) return 0;
     if (!map?.isCanvasTexture) return 0;
     const mat=mesh.material;
     if (hall && (!mat.isMeshBasicMaterial || mat.toneMapped)) return 0;
@@ -113,6 +114,7 @@ export function installScenes(dome=false) {
     if (!canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
         !canvas.width || !canvas.height || canvas.width>4096 || canvas.height>2048 ||
         canvas.width*canvas.height>2097152) return 0;
+    if (badge && (canvas.width!==256 || canvas.height!==192)) return 0;
     if (hall && (canvas.width!==1024 || canvas.height!==560)) return 0;
     if (fascia && (canvas.width!==896 || canvas.height!==128)) return 0;
     let data=plates.get(map);
@@ -354,7 +356,11 @@ export function installScenes(dome=false) {
       if (item.joints) {
         v[at++]=item.joints.getX(i);
         v[at++]=Math.max(0,-item.wave.getX(i));
-        at+=2;
+        // UV0 is the joint and stadium light. UV1 is spare. The source
+        // uses negative U for all of the unprinted sports equipment.
+        const x=uv?.getX(i)??-1;
+        v[at++]=x;
+        v[at++]=x<0 ? -1 : item.flip ? 1-uv.getY(i) : uv.getY(i);
       } else if (item.section) {
         // Sweep distance, lateral offset, height and daylight are authored
         // by the track builder, including on curved and elevated sections.
@@ -448,7 +454,7 @@ export function installScenes(dome=false) {
       if (field) queued.delete(field.id);
       field=undefined;
     },
-    rig(mesh) {
+    rig(mesh,badges=false) {
       // Reuse the bounded KWM1 uploader. Each vertex belongs to one
       // source joint. UE handles the reverse faces in the material.
       const raw=shape(mesh,mesh.material);
@@ -459,7 +465,10 @@ export function installScenes(dome=false) {
         field={...raw,id:id(),raw,sent:false,joints,wave,origin:new T.Vector3(),side:T.FrontSide,
           bytes:16+56*raw.position.count+4*raw.count};
       }
-      return {asset:request(field,0),pending:!field.sent};
+      const map=mesh.material.map;
+      const print=badges && map ? plate(mesh,map,0,true) : 0;
+      return {asset:request(field,0),pending:!field.sent || !!print && !plates.get(map).sent,
+        ...(print && {print})};
     },
     sample(ox,oz) {
       try { return sample(ox,oz); }

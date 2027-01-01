@@ -6,12 +6,14 @@
 
 namespace KoopMatch
 {
-// A single rigid mesh is shared by the players, officials and equipment
+// A single rigid mesh is shared by the ball and sporting equipment
 // on the active field. Only joint rows and the root change as play moves.
 struct FView
 {
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
-    TWeakObjectPtr<UMaterialInterface> Base;
+    TWeakObjectPtr<UMaterialInterface> Base,Club;
+    KoopScene::FResource Page;
+    U32 Print=0;
     TWeakObjectPtr<UMaterialInstanceDynamic> Kit;
     TWeakObjectPtr<UTexture2D> Texture;
     TFuture<KoopScene::FReady> Pending;
@@ -20,15 +22,16 @@ struct FView
     bool bStarted=false,bDirty=false,bFresh=false,bSettle=false;
     float Light=-1.f,Rough=-1.f;
 
-    UMaterialInterface* Material()
+    UMaterialInterface* Material(bool bClub=false)
     {
-        if (!Base.IsValid())
+        auto& Graph=bClub ? Club : Base;
+        if (!Graph.IsValid())
         {
-            const FString Name=TEXT("M_V4_match_Both")+KoopSurfaces::Suffix();
+            const FString Name=TEXT("M_V4_match_Both")+(bClub ? KoopSurfaces::ClubKey() : KoopSurfaces::Suffix());
             const FString Path=TEXT("/Game/KOOP/Generated/V4/")+Name+TEXT(".")+Name;
-            Base=LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,LOAD_NoWarn);
+            Graph=LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,LOAD_NoWarn);
         }
-        return Base.Get();
+        return Graph.Get();
     }
 
     void Clear()
@@ -38,6 +41,8 @@ struct FView
         Kit.Reset();
         Texture.Reset();
         Palette.Reset();
+        Page=KoopScene::FResource{};
+        Print=0;
         Pending=TFuture<KoopScene::FReady>();
         Info={};
         bStarted=bDirty=bFresh=bSettle=false;
@@ -56,7 +61,8 @@ struct FView
             if (Info.Mesh) Clear();
             return;
         }
-        if (Info.Mesh!=Frame.Info.Mesh || Info.Kind!=Frame.Info.Kind || Info.Joints!=Frame.Info.Joints)
+        if (Info.Mesh!=Frame.Info.Mesh || Info.Kind!=Frame.Info.Kind || Info.Joints!=Frame.Info.Joints ||
+            Print!=Frame.Print)
         {
             Clear();
             Palette.SetNum(Frame.Info.Joints);
@@ -64,6 +70,7 @@ struct FView
         const FVector Before=Centre();
         const bool bFirst=Info.Mesh==0;
         Info=Frame.Info;
+        Print=Frame.Print;
         const bool bCut=bFirst || FVector::DistSquared(Before,Centre())>2500.*2500.;
         for (U32 I=0; I<Info.Joints; ++I) bDirty|=Palette[I].Advance(Frame.At(I),bCut);
         bFresh=true;
@@ -127,12 +134,22 @@ struct FView
             const uint32 Joints=Info.Joints;
             Pending=Async(EAsyncExecution::ThreadPool,
                 [Path,Fill,Joints]() { return KoopScene::Read(Path,false,Fill,Joints); });
+            if (Print)
+            {
+                const FString Image=FPaths::Combine(Folder,FString::Printf(TEXT("Scene_%u.ksb"),Print));
+                Page.Pending=Async(EAsyncExecution::ThreadPool,[Image]()
+                {
+                    if (IFileManager::Get().FileSize(*Image)!=16+256*192*4) return KoopScene::FReady{};
+                    auto Data=KoopScene::Read(Image,true,nullptr);
+                    return Data && Data->Width==256 && Data->Height==192 ? Data : KoopScene::FReady{};
+                });
+            }
         }
         if (Pending.IsValid() && Pending.IsReady())
         {
             auto Ready=Pending.Get();
             Pending=TFuture<KoopScene::FReady>();
-            auto* Parent=Material();
+            auto* Parent=Material(Print!=0);
             if (!Ready || !Parent) return;
             auto* Map=CreatePalette();
             auto* Paint=UMaterialInstanceDynamic::Create(Parent,Owner);
@@ -156,6 +173,17 @@ struct FView
         auto* Part=Mesh.Get();
         auto* Paint=Kit.Get();
         if (!Part || !Paint) return;
+        if (Page.Pending.IsValid() && Page.Pending.IsReady())
+        {
+            Page.Ready=Page.Pending.Get();
+            Page.Pending=TFuture<KoopScene::FReady>();
+            if (auto* Logo=Page.Texture())
+            {
+                Paint->SetTextureParameterValue(TEXT("ClubMarks"),Logo);
+                Paint->SetScalarParameterValue(TEXT("ClubVisible"),1.f);
+            }
+            Page.Ready.Reset();
+        }
         if (!Part->GetComponentLocation().Equals(Centre(),.001))
             Part->SetWorldLocation(Centre(),false,nullptr,ETeleportType::TeleportPhysics);
         if (Light!=Info.Night)

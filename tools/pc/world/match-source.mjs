@@ -1,15 +1,21 @@
 // Local scene extension for the game's rigid puppets. A single field is
 // active at a time. Never transfer a skeleton hierarchy, a player name,
 // an input, a scoreboard or a second copy of the match simulation.
-export function installMatch(withFans=false) {
+export function installMatch(options=false) {
+  const withFans=options===true || options?.supporters,withBadges=options?.badges;
   const g=globalThis.__game,T=g?.THREE;
   if (!g?.scene?.isScene || !T || !globalThis.__koopScenes) return false;
   const basis=new T.Matrix4(),bone=new T.Matrix4();
   const rigs=new WeakMap();
   function bind(m) {
-    if (!m.isSkinnedMesh || m.material.map || m.bindMode!=='detached' ||
+    if (!m.isSkinnedMesh || m.bindMode!=='detached' ||
         !m.bindMatrix.equals(new T.Matrix4()) || !m.bindMatrixInverse.equals(new T.Matrix4())) return;
-    const {position,skinIndex,skinWeight,aWave}=m.geometry.attributes;
+    const {position,skinIndex,skinWeight,aWave,uv}=m.geometry.attributes;
+    const sheet=m.material.map;
+    if (sheet && (m.name!=='kbo-diamond' || !sheet.isCanvasTexture ||
+        sheet.colorSpace!==T.SRGBColorSpace || !sheet.flipY || m.material.alphaTest!==.33 ||
+        uv?.itemSize!==2 || uv.count!==position?.count)) return;
+    const print=new Set(),plain=new Set();
     const count=m.skeleton.bones.length;
     if (!count || count>256 || !position || !skinIndex || !skinWeight || !aWave ||
         position.count>96000 || [skinIndex,skinWeight,aWave].some(v=>v.count!==position.count)) return;
@@ -17,13 +23,23 @@ export function installMatch(withFans=false) {
       const b=skinIndex.getX(i);
       if (!Number.isInteger(b) || b<0 || b>=count || skinWeight.getX(i)!==1 ||
           skinWeight.getY(i) || skinWeight.getZ(i) || skinWeight.getW(i)) return;
+      if (!sheet) continue;
+      const u=uv.getX(i),v=uv.getY(i);
+      if (u===-1 && v===-1) plain.add(b);
+      else if (u>=0 && u<=1 && v>=0 && v<=1) print.add(b);
+      else return;
+    }
+    // A previous viewer can still draw the mitt, ball, helmets and bat.
+    // Never leave a plain white panel on the chest without its alpha mask.
+    for (const b of print) {
+      if (plain.has(b)) return;
     }
     // Keep the very same uniform object, even when the browser has not
     // compiled a particular team's shirt material yet.
     const program={vertexShader:'',fragmentShader:'',uniforms:{}};
     m.material.onBeforeCompile(program);
     if (!program.uniforms.uNight) return;
-    return {geometry:m.geometry,mat:m.material,count,light:program.uniforms.uNight,
+    return {geometry:m.geometry,mat:m.material,sheet,panels:[...print],count,light:program.uniforms.uNight,
       rows:new Float32Array(12*count)};
   }
   globalThis.__koopMatch=(ox,oz,hall)=>{
@@ -33,7 +49,7 @@ export function installMatch(withFans=false) {
     if (!m?.visible || !m.material?.visible) return;
     for (let p=m.parent;p;p=p.parent) if (!p.visible) return;
     let rig=rigs.get(m);
-    if (!rig || rig.mat!==m.material || rig.geometry!==m.geometry) {
+    if (!rig || rig.mat!==m.material || rig.sheet!==m.material.map || rig.geometry!==m.geometry) {
       rig=bind(m);
       if (!rig) return;
       rigs.set(m,rig);
@@ -53,7 +69,7 @@ export function installMatch(withFans=false) {
       rows[j+4]=-b[8]; rows[j+5]=b[0]; rows[j+6]=b[4];  rows[j+7]=b[12]*100;
       rows[j+8]=-b[9]; rows[j+9]=b[1]; rows[j+10]=b[5]; rows[j+11]=b[13]*100;
     }
-    const shape=globalThis.__koopScenes.rig(m);
+    const shape=globalThis.__koopScenes.rig(m,withBadges && rig.panels.length>0);
     if (!shape) return;
     // Avoid serializing thousands of doubles through page.evaluate().
     // Only the small uniform palette crosses the page on the next pose.
@@ -70,13 +86,13 @@ export function installMatch(withFans=false) {
         supporters=[count,(oz-z)*100,(x-ox)*100,y*100];
       }
     }
-    return {...shape,kind,palette,centre,...(supporters && {supporters}),
+    return {...shape,kind,palette,centre,...(rig.panels.length && {panels:rig.panels}),...(supporters && {supporters}),
       light:rig.light.value,rough:m.material.roughness};
   };
   return true;
 }
 
-export function matchBlock(value,allowFans=false) {
+export function matchBlock(value,allowFans=false,allowBadges=false) {
   if (!value?.resident) return;
   const {resident,kind,light,rough,centre,palette}=value;
   if (!Number.isInteger(resident) || resident<1 || resident>0x7fffffff ||
@@ -89,8 +105,15 @@ export function matchBlock(value,allowFans=false) {
   const fans=allowFans && kind===1 && Array.isArray(s) && s.length===4 &&
     Number.isInteger(s[0]) && s[0]>0 && s[0]<=16384 &&
     centre.every((x,i)=>Number.isFinite(s[i+1]) && Math.abs(x-s[i+1])<=400);
-  const b=Buffer.alloc(tail+(fans?16:0));
+  const {panels,sheet}=value;
+  if (panels && (kind===1 || !Array.isArray(panels) || panels.length>count ||
+      !panels.every(i=>Number.isInteger(i) && i>=0 && i<count))) return;
+  const printed=allowBadges && panels?.length && Number.isInteger(sheet) && sheet>0 &&
+    sheet<=0x7fffffff && sheet!==resident;
+  const b=Buffer.alloc(tail+(fans?16:printed?4:0));
   if (b.write(palette,32,48*count,'base64')!==48*count) return;
+  if (printed) b.writeUInt32LE(sheet,tail);
+  else if (panels) for (const i of panels) b.fill(0,32+48*i,32+48*(i+1));
   if (fans) {
     b.writeUInt32LE(s[0],tail);
     for (let i=1;i<=3;i++) b.writeFloatLE(s[i],tail+4*i);

@@ -2,7 +2,7 @@
 // implementation of the matches. Compare every rest vertex after skinning.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync,writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from '../../../scripts/lib/cxx.mjs';
@@ -73,15 +73,16 @@ export async function checkMatches(root,flags) {
   const beforeImage=Object.getOwnPropertyDescriptor(globalThis,'Image');
   globalThis.Image=class { set src(value){this.url=value;this.onload?.();} removeAttribute(){} };
   try {
-    assert.ok(installScenes(true) && installMatch(true));
+    assert.ok(installScenes(true) && installMatch({supporters:true,badges:true}));
     const old=await negotiate();
     assert.ok(old.scene && !old.match);
     assert.equal((await negotiate('KXB1',210)).match,false);
     assert.equal((await negotiate('KXA1',212)).match,false);
     const actorsOnly=await negotiate('KXB1',213);
-    assert.ok(actorsOnly.match && !actorsOnly.supporters);
-    const writer=await negotiate('KXB1',213,3);
-    assert.ok(writer.match && writer.supporters);
+    assert.ok(actorsOnly.match && !actorsOnly.supporters && !actorsOnly.badges);
+    assert.ok(!(await negotiate('KXB1',213,32)).badges);
+    const writer=await negotiate('KXB1',213,35);
+    assert.ok(writer.match && writer.supporters && writer.badges);
     async function record(name,mesh,first) {
       game.camera.position.copy(st.pos);
       const sample=()=>{
@@ -121,7 +122,26 @@ export async function checkMatches(root,flags) {
         assert.equal(doc.length,actorsOnly.write(value,names.length+1).length+16);
         const missing={...value.match,supporters:[16385,0,0,0]};
         assert.deepEqual(matchBlock(missing,true),matchBlock(value.match,false));
-      } else assert.equal(value.match.supporters,undefined);
+      } else {
+        const {match}=value;
+        assert.equal(match.supporters,undefined);
+        assert.equal(match.panels.length,20);
+        assert.ok(match.sheet && match.sheet!==match.resident);
+        const kept=matchBlock(match,false,true),plain=matchBlock(match);
+        assert.equal(kept.readUInt32LE(kept.length-4),match.sheet);
+        assert.equal(doc.length,actorsOnly.write(value,names.length+1).length+4);
+        assert.deepEqual(matchBlock({...match,sheet:0},false,true),plain);
+        assert.deepEqual(matchBlock({...match,sheet:match.resident},false,true),plain);
+        assert.equal(matchBlock({...match,panels:[-1]},false,true),undefined);
+        for (const i of match.panels) assert.ok(plain.subarray(32+48*i,80+48*i).every(n=>!n));
+        const raw=readFileSync(join(root,'Scene_'+match.resident+'.ksb'));
+        const uv=mesh.geometry.attributes.uv;
+        for (let i=0;i<uv.count;i++) {
+          const offset=16+56*i+32;
+          assert.equal(raw.readFloatLE(offset),uv.getX(i));
+          assert.equal(raw.readFloatLE(offset+4),uv.getX(i)<0 ? -1 : 1-uv.getY(i));
+        }
+      }
       assert.ok(doc.includes('MCH1') && doc.includes('HLL1')===!!value.hall);
       const ox=Math.floor(st.pos.x/1000)*1000,oz=Math.floor(st.pos.z/1000)*1000;
       writeFileSync(join(root,name+'.kwf'),doc);
@@ -238,7 +258,23 @@ export async function checkMatches(root,flags) {
     for (const park of [{...layout,id:site.id,turn,seats},dome.diamond()]) {
       const home=teams.findIndex(t=>t.park===park.id),away=(home+1)%10;
       assert.ok(home>=0);
-      const actors=full(troupe(T,[away,home],park,false));
+      // Run the actual kit painter. A pixel witness stands in for the
+      // platform's font rasterizer in the portable packet test.
+      let actors;
+      const names=[];
+      globalThis.document={createElement:()=>({
+        isConnected:false,tagName:'CANVAS',getContext:()=>({
+          fillText(text){names.push(text);},fillRect(){},
+          getImageData(x,y,w,h){
+            const data=new Uint8ClampedArray(w*h*4);
+            data[3]=255;
+            return {data};
+          }
+        })
+      })};
+      try { actors=full(troupe(T,[away,home],park,false)); }
+      finally { globalThis.document=doc; }
+      assert.deepEqual(names,[teams[away].code,teams[home].code].flatMap(code=>[code,code]));
       const state=new Match(park,0,33);
       assert.ok(state.start(away,home,0));
       if (park.dome) {
@@ -253,6 +289,10 @@ export async function checkMatches(root,flags) {
       for (const [i,role] of [0,11,2,12].entries()) {
         state.choose(role);state.tick(1500+50*i);
         actors.draw(state,picture(state,role),.016,.82);
+        // Visibility and placement still come from the game's skeleton.
+        // Exercise both alpha cutouts with an identity in a chest slot
+        // even when the headless fixture has nobody on the people stage.
+        new T.Matrix4().makeTranslation(1,2,3).toArray(actors.mesh.skeleton.boneMatrices,12*16);
         await record((park.dome?'dome':'diamond')+i,actors.mesh,!i);
       }
       actors.dispose();

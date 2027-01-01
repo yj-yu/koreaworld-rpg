@@ -33,9 +33,11 @@
 
 연결 모드(`--paired`)에서 [잠실 축구](../../public/sites/jamsil-football/pitch.js)나 [야구 경기](../../public/grounds/kbo/scene.js)를 시작합니다. 선수, 심판과 공의 위치는 원본 경기에서 정합니다. 야구는 야외 구장 여덟 곳의 `kbo-diamond`와 고척 실내의 같은 모델을 사용합니다. 점수, 카메라, 입력과 경기 진행은 공용 게임에서 관리합니다.
 
-[연결 코드](../../tools/pc/world/match-source.mjs)는 원본의 정점과 색을 `KWM1`으로 한 번 전달합니다. 이후 `MCH1`에는 경기장 기준점과 조명, 관절별 행렬을 담습니다. 새 필드는 같은 세션의 `KXB1`이 있어야 보냅니다. 언리얼 재질은 현재 자세와 직전 자세를 함께 읽습니다. 화면에서 사라진 몸이 다시 보일 때는 이전 자세를 버려 잔상을 줄입니다. 선수가 보이지 않으면 경기 중인 장면인지, 최초 메시 전송이 끝났는지, 에디터가 새 재질을 구웠는지 순서대로 확인합니다.
+[연결 코드](../../tools/pc/world/match-source.mjs)는 공과 장비의 정점과 색을 `KWM1`으로 한 번 전달합니다. 같은 세션에서 `KXB1`을 확인하면 `MCH1`으로 경기장 기준점과 조명, 관절별 행렬을 보냅니다. 언리얼 재질은 현재 자세와 직전 자세를 함께 읽습니다. 장비가 다시 보일 때는 이전 자세를 버려 잔상을 줄입니다.
 
-잠실에서 관전과 직접 조작을 번갈아 전환하고 고척 실내를 나갔다가 돌아옵니다. 가까운 선수의 머리, 공과 배트가 원본과 같은 때에 나타나는지 살펴봅니다. 아래 `--match` 검사는 실제 경기의 정점을 Three.js와 C++에서 각각 계산합니다.
+야구 유니폼의 가슴 글자는 [구단 장비 원본](../../public/grounds/kbo/equipment.js)의 작은 캔버스를 그대로 씁니다. 두 팀을 합쳐 256 x 192픽셀입니다. 구단 표식을 지원하면 `KSG1`으로 한 번 보내고 이후에는 `MCH1`에 4바이트 번호만 붙입니다. 구형 뷰어나 이미지가 준비되기 전에는 글자 면만 숨깁니다.
+
+잠실에서 관전과 직접 조작을 번갈아 전환하고 고척 실내를 나갔다가 돌아옵니다. 공, 배트, 글러브, 모자와 두 팀의 글자를 확인합니다. 아래 `--match` 검사는 실제 경기 장비의 정점을 Three.js와 C++에서 각각 계산합니다. 선수와 심판의 몸은 공용 시민 모델을 쓰므로 장비 검사와 별도로 확인합니다.
 
 #### 잠실 축구장 관중
 
@@ -173,9 +175,11 @@ Use the Banpo command below to inspect both sides at 21:35 in dry weather. At 21
 
 In paired mode, start [football at Jamsil](../../public/sites/jamsil-football/pitch.js) or [a baseball game](../../public/grounds/kbo/scene.js). All eight open parks and the Gocheok interior use the same `kbo-diamond` code. The shared game owns the match, score, camera and controls. Keep the original uniforms, equipment and officials.
 
-The [adapter](../../tools/pc/world/match-source.mjs) sends rest vertices and colours once via `KWM1`. Only after a matching session advertises `KXB1` does it send the field origin, lighting and joint matrices in `MCH1`. The Unreal material reads both poses and resets motion on reappearance. If players are missing, check the active scene, the first mesh transfer and the generated material in that order.
+The [adapter](../../tools/pc/world/match-source.mjs) sends rest vertices and colours for the ball and equipment once via `KWM1`. After a matching session advertises `KXB1`, `MCH1` carries the field origin, lighting and joint matrices. The Unreal material reads both poses and resets motion on reappearance.
 
-Switch between playing and watching in Jamsil. Leave the Gocheok hall and return. Verify the near player's head, ball and bat against the original view. The optional `--match` check evaluates actual game vertices in Three.js and C++ independently.
+The [original painter](../../public/grounds/kbo/equipment.js) fits both clubs into a single 256 x 192 canvas. When supported, `KSG1` carries the cutout once. Later poses add a four-byte reference to `MCH1`. Hide just the printed panels while the image is missing and on older viewers.
+
+Switch between playing and watching in Jamsil. Leave the Gocheok hall and return. Check the ball, bat, mitts, helmets and both club marks. The `--match` check below compares the original equipment vertices in Three.js and C++. Check the players and officials separately on the shared people stage.
 
 #### Jamsil football stand
 

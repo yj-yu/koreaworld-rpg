@@ -11,6 +11,7 @@
 #include "KoopYardMould.h"
 #include "KoopSeats.h"
 #include "KoopSupportMould.h"
+#include "KoopClubInk.h"
 #include "KoopFieldFinish.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -164,6 +165,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
     const auto Span=KoopSurfaces::Crossing(*Part);
+    const bool bClub=Kind==TEXT("match") && Suffix==KoopSurfaces::ClubKey();
     const FString Style=Span==KoopSurfaces::EHan::Deck ? FString(TEXT("crossing")) :
         Span==KoopSurfaces::EHan::Steel ? FString(TEXT("girder")) :
         Span==KoopSurfaces::EHan::Water ? FString(TEXT("hanWater")) :
@@ -190,6 +192,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+    if (bClub && !KoopClubInk::Bind(Material)) return nullptr;
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -930,7 +933,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         auto Match=MakeShared<FJsonObject>();
         Match->SetStringField(TEXT("material"),TEXT("match"));
         Match->SetBoolField(TEXT("twoSided"),true);
-        if (!BakeMaterial(Source,Match,Revision)) return 2;
+        if (!BakeMaterial(Source,Match,Revision) || !BakeMaterial(Source,Match,KoopSurfaces::ClubKey())) return 2;
         for (const auto* Style:KoopSurfaces::SceneStyles)
         {
             auto Surface=MakeShared<FJsonObject>();
