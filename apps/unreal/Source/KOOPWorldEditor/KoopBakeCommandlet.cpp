@@ -742,7 +742,10 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const FString Name=Original+KoopSurfaces::ReliefSuffix(Finish,*Part);
     const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
-        return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name))!=nullptr;
+    {
+        auto* Cached=LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name));
+        return Cached && Cached->GetMaterial(0);
+    }
 
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
@@ -1371,6 +1374,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         }
     }
     int32 Count = 0;
+    uint32 Requested=0,Originals=0,PaintedEaves=0,Paper=0,Moving=0;
     TMap<FString,bool> NeutralCorners;
     for (const auto& Group : World->GetArrayField(TEXT("groups")))
         for (const auto& Variant : Group->AsObject()->GetArrayField(TEXT("variants")))
@@ -1382,14 +1386,30 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                     return 2;
                 }
                 const auto Finish=KoopSurfaces::Relief(*Group->AsObject(),*Variant->AsObject(),*Part->AsObject());
-                if (Finish!=KoopSurfaces::EFinish::Original && !BakeRelief(Source,Part->AsObject(),Finish,*Group->AsObject()))
-                    UE_LOG(LogTemp,Warning,TEXT("Keeping the original surface on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                if (Finish!=KoopSurfaces::EFinish::Original)
+                {
+                    ++Requested;
+                    if (!BakeRelief(Source,Part->AsObject(),Finish,*Group->AsObject()))
+                    {
+                        ++Originals;
+                        UE_LOG(LogTemp,Warning,TEXT("Keeping the original surface on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                    }
+                }
                 if (!BakeEaves(Source,Giwa,*Variant->AsObject(),*Part->AsObject()))
+                {
+                    ++PaintedEaves;
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                }
                 if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakePaper(Source,Part->AsObject()))
+                {
+                    ++Paper;
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the original paper lanterns on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
+                }
                 if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakeTurning(Source,Part->AsObject(),NeutralCorners))
+                {
+                    ++Moving;
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the original moving part %s"),*Part->AsObject()->GetStringField(TEXT("name")));
+                }
                 ++Count;
                 CheckBakeMemory(Count);
             }
@@ -1406,6 +1426,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
     UE_LOG(LogTemp,Display,TEXT("KOOP_BAKE_MEMORY meshes=%u passes=%u inputMiB=%u targetMiB=%u peakMiB=%u"),
         BakeMemory.Released,BakeMemory.Collections,uint32(BakeMemory.Total/KoopBakeMemory::MiB),
         uint32(BakeMemory.Target/KoopBakeMemory::MiB),uint32(EndMemory.PeakUsedPhysical/KoopBakeMemory::MiB));
+    UE_LOG(LogTemp,Display,TEXT("KOOP_BAKE_DETAIL requested=%u originals=%u eaves=%u paper=%u moving=%u"),
+        Requested,Originals,PaintedEaves,Paper,Moving);
     UE_LOG(LogTemp, Display, TEXT("KOOP_BAKE_OK parts=%d"), Count);
     return 0;
 }

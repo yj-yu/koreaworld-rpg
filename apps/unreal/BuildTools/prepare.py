@@ -1279,6 +1279,58 @@ def check_stats(csv):
     ]}
 
 
+# Keep editor output local. Only these bounded counters can enter a review archive.
+BAKE_FIELDS = {
+    "MEMORY": ("meshes", "passes", "inputMiB", "targetMiB", "peakMiB"),
+    "DETAIL": ("requested", "originals", "eaves", "paper", "moving"),
+    "OK": ("parts",),
+}
+
+
+def bake_values(values):
+    keys = [key for fields in BAKE_FIELDS.values() for key in fields]
+    ensure(isinstance(values, dict) and all(type(values.get(key)) is int and
+           0 <= values[key] <= 0xffffffff for key in keys), "Invalid bake counters")
+    parts = values["parts"]
+    ensure(0 < parts <= 0x7fffffff and values["originals"] <= values["requested"] <= parts and
+           all(values[key] <= parts for key in ("eaves", "paper", "moving", "passes")) and
+           values["targetMiB"] > 0, "Inconsistent bake counters")
+    return {key: values[key] for key in keys}
+
+
+def read_bake(log):
+    if "KOOP_BAKE_DETAIL" not in log:
+        # Older editors report only completion or memory. Their fallback count is unknown.
+        return {}
+    values = {}
+    for marker, fields in BAKE_FIELDS.items():
+        row = "KOOP_BAKE_" + marker + " "
+        pattern = row + " ".join(key + r"=([0-9]{1,10})" for key in fields)
+        hits = list(re.finditer(r"(?<!\w)" + pattern + r"[ \t\r]*$", log, re.M))
+        ensure(len(hits) == 1, "Missing or ambiguous bake report " + marker)
+        values.update(zip(fields, map(int, hits[0].groups())))
+    return bake_values(values)
+
+
+def save_bake(path, values, world):
+    if not values:
+        print("이전 변환 도구입니다. 세부 형상 적용 수를 확인하려면 다시 빌드하세요. / "
+              "Rebuild the editor to report detail coverage.")
+        return {}
+    counts = bake_values(values)
+    parts = sum(len(v["parts"]) for group in json.loads(world)["groups"] for v in group["variants"])
+    ensure(parts == counts["parts"], "Baked part count differs from this scene")
+    path.write_text(json.dumps({"scene": hashlib.sha256(world).hexdigest(), **counts}, indent=2))
+    ready = counts["requested"] - counts["originals"]
+    print(f"세부 표면 준비 / Detail surfaces ready {ready}/{counts['requested']}, "
+          f"최대 메모리 / Peak memory {counts['peakMiB']} MiB")
+    if any(counts[key] for key in ("originals", "eaves", "paper", "moving")):
+        print(f"원본 사용 / Original parts retained   표면 / surfaces {counts['originals']}, "
+              f"처마 / eaves {counts['eaves']}, 등 / lanterns {counts['paper']}, "
+              f"가동부 / moving {counts['moving']}   Saved/Koop-bake.log")
+    return {"bake": counts}
+
+
 def bundle_results(views, report, csv, output):
     """Collect just this run. Never include project files, editor logs or save games."""
     ensure(set(views) == {"ko", "en"}, "Missing language")
@@ -1290,6 +1342,8 @@ def bundle_results(views, report, csv, output):
         # Keep only numeric observations. A log or an arbitrary report key
         # must never become part of the local review archive.
         common["graphics"] = graphics_values(report["graphics"])
+    if "bake" in report:
+        common["bake"] = bake_values(report["bake"])
     series = {}
     for lang, folder in views.items():
         item = json.loads((folder / "Review.json").read_text())
@@ -1420,24 +1474,33 @@ def main():
             text = log.read_text(errors="replace")
             ensure(marker in text and "KOOP_FAILED" not in text, "Missing success marker in " + log.name)
             ensure(not re.search(r"Failed to compile Material.*M_V[0-9]+_", text, re.I), "Material compilation failed")
-            if args.profile == "cinematic" and action != "bake":
+            if action == "bake":
+                return read_bake(text)
+            if args.profile == "cinematic":
                 return {"graphics": read_graphics(text)}
         return {}
     if evaluate or args.action in ("all", "build"):
         run(builder, "KOOPWorldEditor", TARGET, "Development", "-Project=" + str(UPROJECT), "-WaitMutex",
             *(["-MaxParallelActions=2"] if args.profile == "mini" else []))
-    if evaluate or args.action in ("all", "bake"):
-        editor("bake", "-run=KoopBake", "-unattended", "-AllowCommandletRendering")
+    bake = {}
+    baking = evaluate or args.action in ("all", "bake")
+    if baking:
+        receipt = PROJECT / "Saved/KOOP-Bake.json"
+        if receipt.is_file():
+            receipt.replace(receipt.with_suffix(".previous.json"))
+        counts = editor("bake", "-run=KoopBake", "-unattended", "-AllowCommandletRendering")
     if (evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit")) \
             and has_scene_materials(pack):
         check_scene_materials(PROJECT)
-    if evaluate or args.action in ("all", "smoke", "play", "review", "benchmark", "package", "visit"):
+    if evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit"):
         runtime = PROJECT / "Content/KOOP/Runtime/World.json"
         ensure(runtime.is_file() and runtime.read_bytes() == (pack / "World.json").read_bytes(),
                "Run bake first for this revision")
         table = runtime.with_name("Skips.kws")
         ensure(table.is_file() and table.read_bytes() == (pack / table.name).read_bytes(),
                "Run bake to stage the matching stone table")
+    if baking:
+        bake = save_bake(receipt, counts, runtime.read_bytes())
     if evaluate or args.action in ("all", "smoke"):
         editor("smoke", "-game", "-KoopVerify", "-unattended", *preview)
     if args.action == "play":
@@ -1467,7 +1530,7 @@ def main():
         if "-NoVSync" not in preview:
             preview.append("-NoVSync")
         measured = editor("benchmark", "-game", "-KoopBenchmark", "-unattended", *preview)
-        report = {**hardware(), **measured, "unreal": version, "profile": args.profile, "base": args.base,
+        report = {**hardware(), **measured, **bake, "unreal": version, "profile": args.profile, "base": args.base,
                   "scene": hashlib.sha256(runtime.read_bytes()).hexdigest(),
                   "language": "en" if args.english else "ko", **check_stats(csv)}
         (PROJECT / "Saved/KOOP-Benchmark.json").write_text(json.dumps(report, indent=2))

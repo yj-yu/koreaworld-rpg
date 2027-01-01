@@ -555,6 +555,32 @@ class LocalTools(unittest.TestCase):
         self.assertTrue(any(link.endswith("start-unreal.cmd") for link in links))
         self.assertEqual([link for link in sorted(links) if not (prepare.PROJECT / link).is_file()], [])
 
+    def test_bake_report(self):
+        # Synthetic UE output. Include missing optional geometry and a warm cache.
+        log = ("[000]LogTemp: Display: KOOP_BAKE_MEMORY meshes=0 passes=0 inputMiB=0 targetMiB=384 peakMiB=2345\r\n"
+               "LogTemp: Display: KOOP_BAKE_DETAIL requested=2 originals=1 eaves=0 paper=0 moving=1\r\n"
+               "[001]LogTemp: Display: KOOP_BAKE_OK parts=3\r\n")
+        self.assertEqual(prepare.read_bake("KOOP_BAKE_OK parts=3"), {})
+        values = prepare.read_bake(log)
+        self.assertEqual((values["originals"], values["peakMiB"], values["meshes"]), (1, 2345, 0))
+        for bad in (log + log, log.replace("meshes=0", "meshes=-1"), log.replace("parts=3", "parts=1"),
+                    log.replace("originals=1", "originals=3"), log.replace("moving=1", "moving=1 extra"),
+                    log.replace("384", "4294967296"), log.split("KOOP_BAKE_OK")[0]):
+            with self.assertRaises(ValueError):
+                prepare.read_bake(bad)
+        with self.assertRaises(ValueError):
+            prepare.bake_values({**values, "passes": False})
+        path = self.path / "KOOP-Bake.json"
+        world = b'{"groups":[{"variants":[{"parts":[{},{}]},{"parts":[{}]}]}]}'
+        with self.assertRaisesRegex(ValueError, "part count"):
+            prepare.save_bake(path, values, world.replace(b"{},{}", b"{}"))
+        self.assertFalse(path.exists())
+        with patch("builtins.print") as display:
+            report = prepare.save_bake(path, {**values, "local": str(self.path)}, world)
+        self.assertIn("Original parts retained", str(display.call_args))
+        self.assertEqual(report, {"bake": values})
+        self.assertEqual(json.loads(path.read_text()), {"scene": hashlib.sha256(world).hexdigest(), **values})
+
     def test_local_bundle(self):
         # Test with artificial images and timings, never used as engine results.
         csv = self.path / "samples.csv"
@@ -571,12 +597,15 @@ class LocalTools(unittest.TestCase):
             (folder / "editor.log").write_text("excluded")
             meta = {**report, "language": lang, "frames": review.check_capture(folder)}
             (folder / "Review.json").write_text(json.dumps(meta))
+        report["bake"] = {k: 1 for group in prepare.BAKE_FIELDS.values() for k in group}
+        report["bake"]["unknown"] = str(self.path)
         target = self.path / "result.zip"
         prepare.bundle_results(views, report, csv, target)
         with zipfile.ZipFile(target) as result:
             self.assertEqual(len(result.namelist()), 2*len(review.VIEWS) + 3)
             self.assertNotIn("ko/editor.log", result.namelist())
             self.assertNotIn(b"unknown", result.read("Benchmark.json"))
+            self.assertEqual(json.loads(result.read("Benchmark.json"))["bake"]["parts"], 1)
             self.assertNotIn(b"unknown", result.read("Review.json"))
             self.assertEqual(result.read("en/city.png"), image(10))
         with self.assertRaisesRegex(ValueError, "mismatch"):
@@ -1062,6 +1091,8 @@ class LocalTools(unittest.TestCase):
         log = self.path / "Saved/Koop-bake.log"
         log.parent.mkdir()
         log.write_bytes(b"KOOP_BAKE_OK")
+        receipt = log.with_name("KOOP-Bake.json")
+        receipt.write_text("old")
         args = ["prepare.py", "bake", "--scene", str(pack)]
         with patch.object(prepare, "PROJECT", self.path), patch.object(prepare, "find_engine", return_value=self.path), \
                 patch.object(prepare, "engine_version", return_value=[5, 6, 0]), patch.object(prepare, "check_pack"), \
@@ -1070,6 +1101,8 @@ class LocalTools(unittest.TestCase):
                 prepare.main()
             self.assertEqual(launch.call_args.kwargs["env"]["KOOP_SCENE"], str(pack.resolve()))
             self.assertEqual(log.with_suffix(".previous.log").read_bytes(), b"KOOP_BAKE_OK")
+            self.assertFalse(receipt.exists())
+            self.assertEqual(receipt.with_suffix(".previous.json").read_text(), "old")
 
 
 if __name__ == "__main__":
