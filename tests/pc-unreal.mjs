@@ -282,7 +282,7 @@ try {
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
   for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
-    const heavy=['gates','observatory','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
+    const heavy=['gates','observatory','palace','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);

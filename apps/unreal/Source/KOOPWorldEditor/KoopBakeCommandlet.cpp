@@ -51,7 +51,7 @@
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
 #include "KoopPalaceFinish.h"
-#include "KoopPalaceFrame.h"
+#include "KoopPalaceRelief.h"
 #include <type_traits>
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -1079,7 +1079,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     }
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     const bool bLods=Check.HasLods();
-    if (bLods || bFans) Mesh->bAutoComputeLODScreenSize=false;
+    bool bCarved=Part->HasField(TEXT("palaceInk")) && KoopSurfaces::Palace(*Part)==2;
+    if (bLods || bFans || bCarved) Mesh->bAutoComputeLODScreenSize=false;
     if (bFans)
     {
         // Reuse the staged sitting poses. Only build a detailed body
@@ -1103,6 +1104,33 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         if (!AddLevel(Mesh,Reader,2,false,false,.018f)) return false;
         UE_LOG(LogTemp,Display,TEXT("KOOP_SUPPORTERS close=%u far=%u"),Close.Indices/3,Reader.Indices/3);
     }
+    else if (bCarved)
+    {
+        const auto Entry=Part->GetObjectField(TEXT("palaceInk"));
+        const FString Key=Entry->GetStringField(TEXT("name"));
+        const FString HashInk=Entry->GetStringField(TEXT("hash"));
+        TArray<uint8> Bytes;
+        KoopTexture::View Ink;
+        KoopPalace::Relief Front;
+        if (!IsDigest(HashInk,64) || Key!=TEXT("T_1_")+HashInk.Left(24) ||
+            !FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
+            !Ink.Open(Bytes.GetData(),Bytes.Num())) return false;
+        // Keep the whole timber part at distance. Only the face is raised
+        // in close views. Both levels still read the same antialiased ink.
+        bCarved=Front.Form(Reader,Ink);
+        if (bCarved)
+        {
+            if (!AddLevel(Mesh,Front,0,false,false,1.f) ||
+                !AddLevel(Mesh,Reader,1,false,false,.54f)) return false;
+            UE_LOG(LogTemp,Display,TEXT("KOOP_INJEONGJEON wood=%u source=%u"),Front.Indices/3,Reader.Indices/3);
+        }
+        else
+        {
+            // Different font metrics can move a stroke onto the margin.
+            UE_LOG(LogTemp,Warning,TEXT("KOOP_INJEONGJEON keeping flat source ink"));
+            if (!AddLevel(Mesh,Reader,0,false,false,1.f)) return false;
+        }
+    }
     else if (Part->HasField(TEXT("palaceInk")) && KoopSurfaces::Palace(*Part)==4)
     {
         KoopPalace::Frame Frame;
@@ -1117,12 +1145,18 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
                   !AddLevel(Mesh,Check.Lod(1),2,false,false,.014f))) return false;
     FMeshNaniteSettings Nanite;
     Nanite.bEnabled = !bLods && Part->GetBoolField(TEXT("nanite"));
+    if (bCarved)
+    {
+        Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
+        Nanite.FallbackPercentTriangles=1.f;
+        Nanite.FallbackRelativeError=0.f;
+    }
     Mesh->SetNaniteSettings(Nanite);
     TArray<FText> Errors;
     Mesh->Build(true, &Errors);
     FAssetCompilingManager::Get().FinishAllCompilation();
     for (const FText& Error : Errors) UE_LOG(LogTemp, Warning, TEXT("%s: %s"), *Name, *Error.ToString());
-    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<((bLods || bFans) ? 3 : 1)) return false;
+    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<((bLods || bFans) ? 3 : bCarved ? 2 : 1)) return false;
     return SaveGenerated(Mesh);
 }
 }

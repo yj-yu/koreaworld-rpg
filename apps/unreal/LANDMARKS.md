@@ -205,6 +205,8 @@
 
 [현판 변환기](../../tools/pc/world/palace-ink.mjs)는 내보낼 때만 로컬 Chromium에서 웹이 그린 글자를 가로와 세로 네 배로 다시 그립니다. 한자 글꼴을 준비해 두세요. 한 장(1024 x 256, 내보낸 파일 약 1 MiB)의 지문을 목재와 금속이 공유합니다. 두 부재가 확인되고 세 글자가 구별되어야 원본 모형의 임시 글자를 뒤로 옮깁니다. 글꼴이나 Chromium이 없으면 기존 글자를 유지합니다. 글꼴만 설치한 경우 `npm run pc:sync -- --target unreal --force`로 다시 만듭니다. 정면에서 오른쪽부터 仁政殿으로 읽히고 비스듬히 봐도 테두리가 남는지 확인합니다.
 
+[양각 가공](Source/KOOPWorldEditor/KoopPalaceRelief.h)은 기울어진 목재의 앞면 삼각형 두 개만 교체합니다. 네 모서리를 찾고 웹의 글자 농도로 획을 최대 13.6 mm 올립니다. 이 높이와 금박의 결은 근접 표현을 위한 추정치입니다. [성문 현판의 분할 방식](Source/KOOPWorldEditor/KoopTabletLods.h)을 재사용하며, 글꼴이 가장자리까지 닿거나 네 모서리를 확인할 수 없으면 평면 채색을 유지합니다. 일반 렌더링은 화면 크기 0.54에서 원래 목재로 돌아가고 Nanite는 양각에서 필요한 면을 선택합니다. 한 재질과 한 조명 시간표를 공유합니다. `KOOP_INJEONGJEON` 로그를 확인하고 측면에서 획의 그림자와 거리별 글자 방향을 비교합니다.
+
 ### 종묘 정전
 
 [정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델은 건너뜁니다.
@@ -487,6 +489,8 @@ Apply the [web material hook](../../src/surface-highlights.js) to the [original 
 The [Unreal finish](Source/KOOPWorldEditor/KoopPalaceFinish.h) uses decoded positions and face directions in the model frame. Inspect the lights by the stone steps, flowers along both green beams, tile ribs, metal and paper lattice by day and at night. Fine paint fades with pixel width. Rotating the hall should keep the pattern fixed to the building. Authored replacements keep their materials. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
 
 The [tablet converter](../../tools/pc/world/palace-ink.mjs) runs the web lettering in local Chromium during export, at four times the original width and height. Install a font with CJK coverage. Both the timber and metal refer to the same 1024 x 256 sheet (about 1 MiB on disk). Recess the proxy strokes only with both parts and three distinct glyphs. The original lettering remains available without Chromium or CJK fonts. After a font-only change, rerun `npm run pc:sync -- --target unreal --force`. Read 仁政殿 from right to left and check that the gilded frame stays intact at a grazing angle.
+
+The [relief bake](Source/KOOPWorldEditor/KoopPalaceRelief.h) replaces only the two front triangles of the pitched board. Recover its four corners and lift the strokes up to 13.6 mm from web ink coverage. Depth and gold leaf grain are estimates for close views. Reuse the [gate tablet cuts](Source/KOOPWorldEditor/KoopTabletLods.h) and retain the flat paint if a font reaches the margin or the corners move. Conventional rendering returns to the original timber at screen size 0.54. Nanite selects geometry from the carved mesh. Both levels share one material and light schedule. Check `KOOP_INJEONGJEON` in the bake log and compare the shadows at grazing incidence and the direction of the inscription at both distances.
 
 ### Jeongjeon at Jongmyo Shrine
 

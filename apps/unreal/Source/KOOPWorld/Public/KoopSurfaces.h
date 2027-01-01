@@ -322,7 +322,7 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
             for (const TCHAR C:Digest) if (!FChar::IsHexDigit(C)) return FString();
             Brush=TEXT("_Ink")+Digest.Left(24);
         }
-        constexpr uint64 Stamp=KOOP_PALACE_KEY;
+        const uint64 Stamp=KOOP_PALACE_KEY ^ ((Profile==2 && !Brush.IsEmpty()) ? KOOP_PALACE_CARVING_KEY : 0ULL);
         return FString::Printf(TEXT("_Injeong%d_%08X%08X"),
             Profile,uint32(Stamp>>32u),uint32(Stamp))+Brush+Suffix();
     }

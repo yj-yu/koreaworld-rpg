@@ -56,7 +56,7 @@ EXTRA = {
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
     "Gate tiles": {"Paint":"float3", "Finish":"float"},
     "Jeongjeon bounce": {"WorldN":"float3", "Direction":"float3", "Weights":"float2", "Light":"float3"},
-    "Injeongjeon tablet": {"LocalCm":"float3", "Paint":"float3", "Glow":"float3", "Lamp":"float3", "Finish":"float", "Metal":"float"},
+    "Injeongjeon tablet": {"LocalCm":"float3", "Carving":"float2", "Paint":"float3", "Glow":"float3", "Lamp":"float3", "Finish":"float", "Metal":"float"},
     "Injeongjeon pigments": {"LocalCm":"float3", "LocalN":"float3", "Kind":"float", "Day":"float3", "Light":"float3"},
     "Observatory wash": {"LocalCm":"float3", "FaceNormal":"float3", "Wear":"float2", "Day":"float3", "Light":"float3"},
     "Gate granite": {"StoneCm":"float2", "FaceNormal":"float3", "Wear":"float2", "Wetness":"float", "SnowCover":"float",

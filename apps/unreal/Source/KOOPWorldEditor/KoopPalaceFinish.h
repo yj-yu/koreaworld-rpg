@@ -115,14 +115,32 @@ inline bool Bind(UMaterial* M,int32 Profile,UTexture2D* Map)
         "BoardLight=Glow.rgb;\n"
         "BoardRough=Finish;\n"
         "BoardMetal=Metal;\n"
-        "[branch] if (abs(board.z-.055f)>=.004f || any(abs(uv-.5f)>=.5f)) return Paint.rgb;\n"
+        "bool raised=Carving.y>2.5f;\n"
+        "[branch] if ((!raised && abs(board.z-.055f)>=.004f) || any(abs(uv-.5f)>=.5f)) return Paint.rgb;\n"
         "float ink=Brush.SampleGrad(BrushSampler,uv,gu,gv).a;\n"
         "float3 colour=lerp(float3(.009f,.008f,.006f),float3(.92f,.74f,.37f),ink);\n"
         "BoardLight=Lamp.rgb*colour*1.02f;\n"
         "BoardRough=lerp(.59f,.31f,ink);\n"
         "BoardMetal=.92f*ink;\n"
+        "// Fine leaf overlaps and the pull of the lacquer brush change the\n"
+        "// specular lobe alone. Fade both at their own projected width.\n"
+        "float2 mm=board.xy*1000.f;\n"
+        "float footprint=max(length(gu*float2(3640.f,1010.f)),length(gv*float2(3640.f,1010.f)));\n"
+        "float close=1.f-smoothstep(.7f,3.8f,footprint);\n"
+        "[branch] if (close>0.f)\n"
+        "{\n"
+        "    float flow=sin(.058f*mm.x+.19f*mm.y);\n"
+        "    float lineY=mm.y+flow+.63f*sin(.036f*mm.x);\n"
+        "    float brush=sin(lineY*.74f)+.44f*sin(lineY*1.28f+.12f*flow);\n"
+        "    float2 seam=abs(frac((mm+.28f*flow)/82.f+.5f)-.5f)*82.f;\n"
+        "    float leaf=1.f-smoothstep(.38f,1.03f+footprint,min(seam.x,seam.y));\n"
+        "    BoardRough+=close*lerp(.037f*brush,.024f*flow+.081f*leaf,ink);\n"
+        "}\n"
         "return colour;"),4620);
+        auto* Carving=Node<UMaterialExpressionTextureCoordinate>(M,-420,4890);
+        Carving->CoordinateIndex=1;
         Input(Tablet,TEXT("Brush"),Brush);
+        Input(Tablet,TEXT("Carving"),Carving);
         Input(Tablet,TEXT("LocalCm"),Local);
         Input(Tablet,TEXT("Paint"),Palace);
         Input(Tablet,TEXT("Glow"),Palace,1);
