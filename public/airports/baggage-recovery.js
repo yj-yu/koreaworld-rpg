@@ -44,6 +44,7 @@ export function createBaggageRecovery({
   let nextNoticeId = 1;
 
   const at = value => nowOf(value, clock);
+  const touch = record => { record.revision = Number.isInteger(record.revision) ? record.revision + 1 : 1; return record.revision; };
 
   function queue(record, kind, payload = {}) {
     const item = {
@@ -119,6 +120,7 @@ export function createBaggageRecovery({
         ? { slot: flight.slot, number: flight.number, to: flight.dest?.code ?? flight.to, terminal: flight.terminal ?? null }
         : null,
       acceptedAt: acceptedTime,
+      revision: 1,
       checkInClosesAt: closingTime,
       availableAt: availableAt == null
         ? acceptedTime + Math.max(0, delayMs)
@@ -151,6 +153,7 @@ export function createBaggageRecovery({
     const record = records.get(tag);
     if (!record) return null;
     if (record.state === BAGGAGE_STATES.delayed && at(now) >= record.availableAt) {
+      touch(record);
       record.state = BAGGAGE_STATES.accepted;
       record.reason = null;
       record.notice = null;
@@ -171,6 +174,7 @@ export function createBaggageRecovery({
     record.availableAt = Math.max(record.availableAt, at(until));
     if (location) record.location = validLocation(location);
     record.reason = reason;
+    touch(record);
     queue(record, 'delay', {
       reason,
       until: record.availableAt,
@@ -197,6 +201,7 @@ export function createBaggageRecovery({
       record.availableAt = Math.max(record.availableAt, readyAt);
       record.reason = reason;
     }
+    touch(record);
     queue(record, 'location-change', {
       reason,
       until: record.availableAt,
@@ -214,6 +219,7 @@ export function createBaggageRecovery({
     record.state = BAGGAGE_STATES.cancelled;
     record.cancelledAt = at(cancelledAt);
     record.reason = reason;
+    touch(record);
     queue(record, 'cancelled', { reason, at: cancelledAt });
     return copy(record);
   }
@@ -265,6 +271,7 @@ export function createBaggageRecovery({
     record.claimedAt = at(opts.now);
     record.claimedBy = recipient;
     record.notice = null;
+    touch(record);
     const rewardGranted = grantReward(record, recipient);
     return {
       ok: true,
@@ -387,6 +394,7 @@ export function createBaggageRecovery({
       }
       records.set(row.tag, {
         ...row,
+        revision: Number.isInteger(row.revision) ? row.revision : 1,
         location: validLocation(row.location),
         payoutGranted: row.payoutGranted === true,
         notice: row.notice ? { ...row.notice } : null,

@@ -93,12 +93,19 @@ export function createBaggageRecoveryFlow({
       notice: current.notice,
       options: optionsFor(current, context),
       record: current.record,
+      revision: current.record.revision,
     });
   }
 
+  const remember = (tag, screen, now) => sessions.set(tag, {
+    lastStep: screen.step,
+    lastAt: now,
+    revision: screen.record?.revision ?? null,
+  });
+
   function begin({ tag, now = clock(), returning = false, context } = {}) {
     const screen = view(tag, now, returning, context);
-    sessions.set(tag, { lastStep: screen.step, lastAt: now });
+    remember(tag, screen, now);
     return screen;
   }
 
@@ -113,6 +120,16 @@ export function createBaggageRecoveryFlow({
   } = {}) {
     const before = view(tag, now, sessions.has(tag));
     if (!before.record) return before;
+    const session = sessions.get(tag);
+    if (session?.revision != null && before.record.revision !== session.revision) {
+      return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag,
+        reason: 'stale-request',
+        record: before.record,
+        revision: before.record.revision,
+        rewardGranted: false,
+      });
+    }
     if (before.step === BAGGAGE_FLOW_STEPS.complete ||
         before.step === BAGGAGE_FLOW_STEPS.cancelled) {
       return result(before.step, 'no-op', {
@@ -126,7 +143,7 @@ export function createBaggageRecoveryFlow({
 
     if (action === 'wait' || action === 'retry') {
       const after = view(tag, now, true);
-      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      remember(tag, after, now);
       return result(after.step, action, {
         tag,
         reason: after.notice?.reason || before.reason || 'return-later',
@@ -147,7 +164,7 @@ export function createBaggageRecoveryFlow({
         tag, reason: 'delay-not-available', record: before.record,
       });
       const after = view(tag, now, true);
-      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      remember(tag, after, now);
       return result(after.step, action, {
         tag,
         reason: after.notice?.reason || 'player-reported-delay',
@@ -167,7 +184,7 @@ export function createBaggageRecoveryFlow({
         tag, reason: 'move-not-available', record: before.record,
       });
       const after = view(tag, now, true);
-      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      remember(tag, after, now);
       return result(after.step, action, {
         tag,
         location: after.location,
@@ -179,7 +196,7 @@ export function createBaggageRecoveryFlow({
     if (action === 'cancel') {
       const cancelled = recovery.cancel(tag, { reason: reason || 'player-cancelled', at: now });
       const after = view(tag, now, true);
-      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      remember(tag, after, now);
       return result(after.step, action, {
         tag,
         reason: cancelled?.reason || 'cancelled',
@@ -197,7 +214,7 @@ export function createBaggageRecoveryFlow({
       });
       if (!claim.ok) {
         const after = view(tag, now, true);
-        sessions.set(tag, { lastStep: after.step, lastAt: now });
+        remember(tag, after, now);
         return result(BAGGAGE_FLOW_STEPS.blocked, action, {
           tag,
           reason: claim.reason,
