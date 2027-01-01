@@ -30,6 +30,7 @@ static Key Grid(Vec& P)
 static void CheckWall(const Source& Mesh,const Curtain& Wall)
 {
     assert(Wall.Bays==15360 && Wall.Vents==440 && Wall.Blades==8800);
+    assert(Wall.Rooms==3166 && Wall.Shades==972);
     assert(Wall.Unchanged==584 && Wall.Indices/3<1900000 && Wall.Vertices<2900000);
     Id Original=0;
     for (Id J=0;J<Mesh.Indices;++J)
@@ -45,6 +46,7 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
     // Retain edge direction to catch doubled or inside-out seams.
     std::vector<std::pair<Key,Key>> Edges;
     Edges.reserve(Wall.Indices);
+    Id Lit=0,Cloth=0;
     double Coverage=0;
     for (Id J=Original;J<Wall.Indices;J+=3)
     {
@@ -59,7 +61,16 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
             U[K]=A.UV[0]*1024.;V[K]=A.UV[1]*1024.;
             assert(U[K]>=0 && U[K]<=1024 && V[K]>=0 && V[K]<=840.02);
             assert(std::abs(Length(N[K])-1)<.00001);
-            assert((!A.Tags[0] && !A.Tags[1]) || (A.Tags[0]+A.Tags[1]==1.f));
+            if (A.Tags[0]<0.f)
+            {
+                const float Rows=std::floor(-A.Tags[1]/16.f);
+                assert(std::abs(std::fmod(U[K],8.)+A.Tags[0]+1.)<.0001);
+                assert(std::abs(std::fmod(V[K],14.)+A.Tags[1]+16.*Rows)<.0001);
+                assert(Rows==0.f || Rows==2.f || Rows==3.f || Rows==4.f);
+                ++Lit;
+                if (Rows>0.f) ++Cloth;
+            }
+            else assert((!A.Tags[0] && !A.Tags[1]) || (A.Tags[0]+A.Tags[1]==1.f));
         }
         const double Area=(U[2]-U[0])*(V[1]-V[0])-(U[1]-U[0])*(V[2]-V[0]);
         assert(Area>.0001);
@@ -77,6 +88,7 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
             for (const auto& Direction:N) assert(Dot(FaceNormal,Direction)>.7);
         }
     }
+    assert(Lit==Wall.Rooms*12 && Cloth==Wall.Shades*12);
     assert(std::abs(Coverage-2.*1024*840)<20.);
     const auto Ordered=[](const auto& E){return std::minmax(E.first,E.second);};
     std::sort(Edges.begin(),Edges.end(),[&](const auto& A,const auto& B){return Ordered(A)<Ordered(B);});
@@ -100,25 +112,28 @@ int main()
 {
     auto Input=Read("curtain.kwm"),Atlas=Read("curtain.kwt");
     Source Mesh;
-    KoopTexture::View Day;
+    const auto Lights=Read("curtainglow.kwt");
+    KoopTexture::View Day,Night;
+    assert(Night.Open(Lights.data(),Lights.size()));
     assert(Mesh.Open(Input.data(),Input.size()) && Day.Open(Atlas.data(),Atlas.size()));
     Curtain Wall;
-    assert(Wall.Form(Mesh,Day));
+    assert(Wall.Form(Mesh,Day,Night));
     CheckWall(Mesh,Wall);
 
     // Reject a moved UV, duplicate triangle, incompatible map or missing input.
     Curtain Bad;
-    assert(!Bad.Form({},Day) && !Bad.Form(Mesh,{}));
+    assert(!Bad.Form({},Day,Night) && !Bad.Form(Mesh,{},Night));
+    assert(!Bad.Form(Mesh,Day,{}));
     auto Changed=Day;Changed.WrapT=1;
-    assert(!Bad.Form(Mesh,Changed));
+    assert(!Bad.Form(Mesh,Changed,Night));
     const auto At=16+sizeof(Point)*Mesh.Index(0)+offsetof(Point,UV);
     float Offset=.003f;
     const auto Keep=Mesh.At(Mesh.Index(0));
     std::memcpy(Input.data()+At,&Offset,4);
-    assert(!Bad.Form(Mesh,Day));
+    assert(!Bad.Form(Mesh,Day,Night));
     std::memcpy(Input.data()+At,Keep.UV,4);
     const auto Start=16+Mesh.Vertices*sizeof(Point);
     std::memcpy(Input.data()+Start+12,Input.data()+Start,12);
-    assert(!Bad.Form(Mesh,Day));
+    assert(!Bad.Form(Mesh,Day,Night));
     return 0;
 }

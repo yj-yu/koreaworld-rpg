@@ -31,7 +31,8 @@ PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade nor
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
-    "Jamsil coating": {"Trim":"float2", "Day":"float3", "Light":"float3",
+    "Jamsil room": {"Trim":"float2", "Eye":"float3"},
+    "Jamsil coating": {"Trim":"float2", "Gain":"float2", "Day":"float3", "Light":"float3",
                        "Coated":"float", "OriginalRough":"float", "Bump":"float3"},
     "Tower wash": {"Original": "float3", "SpotTint": "float3", "Mount": "float2", "Optics": "float3"},
     "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
@@ -268,7 +269,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Supporter atlas", "Tower wash", "Jamsil coating") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -279,7 +280,7 @@ def expressions(header=HEADER):
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
-        if name == "Windbreak atlas":
+        if name in ("Windbreak atlas", "Jamsil room"):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")

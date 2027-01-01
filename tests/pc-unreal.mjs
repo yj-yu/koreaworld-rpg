@@ -81,6 +81,9 @@ try {
   const day=wall.getMaterial(),glass=day.getBaseColorTextureInfo();
   writeFileSync(join(out,'curtain.kwt'),await encodeTexture(day.getBaseColorTexture().getImage(),0,
     glass.getWrapS(),glass.getWrapT()));
+  const night=day.getEmissiveTextureInfo();
+  writeFileSync(join(out,'curtainglow.kwt'),await encodeTexture(day.getEmissiveTexture().getImage(),0,
+    night.getWrapS(),night.getWrapT()));
   for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
     const id='models/heroes/'+name;
     const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);

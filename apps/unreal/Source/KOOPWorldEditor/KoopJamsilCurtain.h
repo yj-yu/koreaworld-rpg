@@ -179,6 +179,7 @@ class Curtain : public KoopGate::Surface
     using Edge=std::array<Id,4>;
     static Point Finish(Point P,Coat Metal)
     {
+        if (Metal==Coat::Original) return P;
         P.Tags[0]=Metal==Coat::Alloy ? 1.f : 0.f;
         P.Tags[1]=Metal==Coat::Rubber ? 1.f : 0.f;
         return P;
@@ -274,7 +275,33 @@ class Curtain : public KoopGate::Surface
         Cap(Pane[2],Pane[3],L,RimRight);
         Blades+=Slats;
     }
-    void Bay(const Cell& Piece,bool Plant)
+    // A negative result retains the source directly. The crossing light
+    // strips near the crown are not occupied windows. Read roller height
+    // only when both lites show the same horizontal run above the sill.
+    static int Blind(const KoopTexture::View& Night,int I,int J)
+    {
+        const auto Pixel=[&](int X,int Y){return Night.Pixels+4*((14*(59-J)+Y)*1024+8*I+X);};
+        const auto Peak=[&](int X,int Y)
+        {
+            const auto* P=Pixel(X,Y);
+            return int(std::max({P[0],P[1],P[2]}));
+        };
+        const int Middle=Peak(2,6),Mullion=Peak(4,6);
+        if (Middle<=30 || Mullion*5<Middle || Mullion*2>Middle) return -1;
+        for (int Y:{0,1,9,10,11}) for (int X=0;X<8;++X) if (Peak(X,Y)>=30) return -1;
+        for (int Y=2;Y<=8;++Y) for (int X:{1,3,5,6,7})
+            for (int K=0;K<3;++K)
+                if (std::abs(int(Pixel(X,Y)[K])-int(Pixel(2,Y)[K]))>=3) return -1;
+        int Rows=0;
+        for (int Y=2;Y<6;++Y)
+        {
+            if (Peak(2,Y)*100>=83*Middle) continue;
+            if (Y!=Rows+2) return -1;
+            ++Rows;
+        }
+        return Rows==1 ? -1 : Rows;
+    }
+    void Bay(const Cell& Piece,bool Plant,int Rows,int Column,int Storey)
     {
         // The centre bar and transom sit at the centres of painted
         // columns 4 and 9. Keep UV0 continuous through every setback.
@@ -292,16 +319,27 @@ class Curtain : public KoopGate::Surface
             const auto Flange=Piece.Ring(U,R,Rail,1.,2.5,0.);
             const auto Bevel=Piece.Ring(U,R,Rail,1.,3.3,.78);
             const auto Seat=Piece.Ring(U,R,Rail,1.,3.95,4.57);
-            const auto Glass=Piece.Ring(U,R,Rail,1.,5.1,5.);
+            auto Glass=Piece.Ring(U,R,Rail,1.,5.1,5.);
             Trim(Border,Flange,Coat::Alloy);
             Fold(Flange,Bevel,Coat::Alloy);
             Fold(Bevel,Seat,Coat::Alloy);
             Trim(Seat,Glass,Coat::Rubber);
+            // Tag only the glazing. Keep seals, vents, spandrels and
+            // the source lobby separate, even on the same part.
+            if (Rows>=0) for (auto& V:Glass)
+            {
+                // Carry local texels to the pixel shader so derivatives do
+                // not subtract two nearly equal numbers in a 1024 px atlas.
+                V.Tags[0]=-(1.f+(V.UV[0]*1024.f-float(8*Column)));
+                V.Tags[1]=-(float(16*Rows)+(V.UV[1]*1024.f-float(14*(59-Storey))));
+            }
             const auto Pane=Loop(Glass,Coat::Original);
             if (Plant) Vent(Piece,Pane,Side);
             else Fill(Pane);
         }
         ++Bays;
+        if (Rows>=0) ++Rooms;
+        if (Rows>0) ++Shades;
         if (Plant) ++Vents;
     }
 
@@ -330,13 +368,14 @@ class Curtain : public KoopGate::Surface
         return Mounts>7450 && std::count(Air.begin(),Air.end(),true)<=512;
     }
 public:
-    Id Bays=0,Vents=0,Blades=0,Unchanged=0;
-    bool Form(const Source& Mesh,const KoopTexture::View& Day)
+    Id Bays=0,Vents=0,Blades=0,Unchanged=0,Rooms=0,Shades=0;
+    bool Form(const Source& Mesh,const KoopTexture::View& Day,const KoopTexture::View& Night)
     {
         *this=Curtain{};
         Chart Plan;
         std::array<bool,128*60> Air{};
-        if (!ChartPaint(Day,Air) || !Plan.Read(Mesh)) return false;
+        if (!Night.Pixels || Night.Mode || Night.Width!=1024 || Night.Height!=1024 || Night.WrapS || Night.WrapT ||
+            !ChartPaint(Day,Air) || !Plan.Read(Mesh)) return false;
         // Preserve the original lobby, canopy, returns and service joint.
         std::vector<Id> Shared(Mesh.Vertices,Mesh.Vertices);
         for (Id J=0;J<Plan.Kept.size();J+=3)
@@ -354,7 +393,11 @@ public:
         for (const auto& Entry:Plan.Spans)
         {
             const auto& S=Entry.second;
-            for (int J=S.Low;J<S.High;++J) Bay(Cell(Mesh,S,J),Air[128*J+S.Bay]);
+            for (int J=S.Low;J<S.High;++J)
+            {
+                const bool Plant=Air[128*J+S.Bay];
+                Bay(Cell(Mesh,S,J),Plant,Plant ? -1 : Blind(Night,S.Bay,J),S.Bay,J);
+            }
         }
         return Bays==15360 && Vertices<3000000 && Indices<=6000000;
     }

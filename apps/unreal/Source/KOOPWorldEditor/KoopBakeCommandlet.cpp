@@ -608,8 +608,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bCurtain=Finish==KoopSurfaces::EFinish::JamsilCurtain;
     const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
-    TArray<uint8> Day;
-    KoopTexture::View Paint;
+    TArray<uint8> Day,Night;
+    KoopTexture::View Paint,Windows;
     for (const auto& Pair:Maps->Values)
     {
         const auto Map=Pair.Value->AsObject();
@@ -622,18 +622,20 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             (bTower || bCurtain) && Pair.Key==TEXT("orm") ? 1u : 0u;
         TArray<uint8> Other;
         const bool bDay=Pair.Key==TEXT("albedo");
-        TArray<uint8>& Raw=bDay ? Day : Other;
+        const bool bWindows=bCurtain && Pair.Key==TEXT("glow");
+        TArray<uint8>& Raw=bDay ? Day : bWindows ? Night : Other;
         KoopTexture::View Image;
         if (!IsDigest(Hash,64) || Key!=TEXT("T_1_")+Hash.Left(24) ||
             !FFileHelper::LoadFileToArray(Raw,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
+        if (bWindows) Windows=Image;
     }
     if (bCurtain)
     {
         KoopJamsil::Curtain Wall;
-        return Wall.Form(Input,Paint) && Save(Wall,nullptr);
+        return Wall.Form(Input,Paint,Windows) && Save(Wall,nullptr);
     }
     if (bTower)
     {
