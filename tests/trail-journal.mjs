@@ -21,6 +21,6 @@ assert.equal(last.firstEnding, false);
 assert.equal(last.reward.xp, 0);
 assert.equal(Object.keys(saved.trailJournal.endings).length, before);
 assert.deepEqual(journal.progress(route), {segment:0,total:9,notes:[]});
-assert.match(journal.card(route, '강원 현장', () => {}, () => {}).title, /2\\/3/);
+assert.match(journal.card(route, '강원 현장', () => {}, () => {}).title, /2\/3/);
 assert.equal(ENDINGS.people, '사람을 잇는 기록');
 console.log('Trail journal branching, replay, ending collection and reward dedupe passed');
