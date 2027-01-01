@@ -35,8 +35,9 @@ tour.stop();
 // Direction and the missing section survive a save/return cycle.
 const resumed = createTourCore([], saved);
 assert.deepEqual(resumed.progress(route.id), ['출발', '끝']);
+assert.equal(resumed.startIfIdle(route.id, route), route);
 assert.equal(resumed.next().stop.name, '중간');
-assert.equal(resumed.saved.pausedDirection[route.id], -1);
+assert.equal(resumed.active.direction, -1);
 assert.equal(resumed.step(500, 0, 40).done, true);
 assert.equal(saved.tour.done[route.id], 40);
 assert.equal(resumed.step(500, 0, 50), null);
