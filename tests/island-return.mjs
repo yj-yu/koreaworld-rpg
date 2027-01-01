@@ -98,7 +98,7 @@ const buses = {
 
 {
   const snapshot = {
-    status: RETURN_STATUS.COMPLETE, day: 40, now: 1525,
+    status: RETURN_STATUS.COMPLETE, day: 40, now: 24 * 60 + 8 * 60 + 30 + 35,
     plan: {
       from: 'island', to: 'port', departure: 22 * 60, scheduledArrival: 23 * 60,
       arrival: 23 * 60 + 30, delayMinutes: 30, walkMinutes: 10, busStop: 'port-stop',
