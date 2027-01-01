@@ -225,7 +225,8 @@ async function displays() {
 // Keep all input tables and global worker state in a dedicated worker.
 async function boards() {
   const {cookBoards,boardSurface,boardDocument,boardEntry,boardAnchor,boardId}=await import('./board-models.mjs');
-  const {surfaceCoordinates}=await import('../ue-textures.mjs');
+  const {surfaceCoordinates,encodeTexture,encodeStreetMask}=await import('../ue-textures.mjs');
+  const {boardKey,letteringKey}=await import('./board-inputs.mjs');
   const {boardCells}=await import('./board-sites.mjs');
   const all=process.argv.includes('--all');
   const selection=all ? undefined : new Set(['3_-2']);
@@ -233,6 +234,8 @@ async function boards() {
   const expected=new Set(boardCells(reference,selection).map(([k])=>k));
   const before=[globalThis.fetch,globalThis.self,globalThis.postMessage];
   const {inputs,books,empty}=await cookBoards(selection);
+  assert.match(boardKey(inputs),/^[a-f0-9]{64}$/);
+  assert.match(letteringKey(),/^[a-f0-9]{16}$/);
   for (const key of empty) assert.ok(expected.delete(key),key);
   assert.deepEqual([globalThis.fetch,globalThis.self,globalThis.postMessage],before);
   assert.ok(inputs.includes('public/data/street-boards/bomun.json'));
@@ -244,6 +247,13 @@ async function boards() {
     slots+=pages.reduce((a,b)=>a+b);
     const {info,data}=await sharp(mask).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
     assert.deepEqual([info.width,info.height,info.channels],[4096,4096*pages.length,4]);
+    await assert.rejects(encodeTexture(mask,3,33071,33071),/encoding/);
+    const single=await encodeStreetMask(mask,33071,33071);
+    assert.equal(single.length,24+info.width*info.height);
+    assert.deepEqual([4,8,12,16,20].map(i=>single.readUInt32LE(i)),[4096,info.height,3,1,1]);
+    for (let j=24;j<single.length;j++)
+      if (single[j]!==data[(j-24)*4+3]) assert.fail('Coverage mismatch at '+j);
+    await assert.rejects(encodeStreetMask(mask,10497,33071),/Invalid street mask/);
     // White photo mask with the game's solid centre, an open margin
     // and visible ink in the first actual letter.
     const a=(x,y)=>data[(y*4096+x)*4+3];

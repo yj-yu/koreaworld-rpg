@@ -237,7 +237,7 @@ def check_districts(directory, paints, textures):
 
 
 def check_surface(directory, part, textures):
-    slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
+    slots = {"albedo": 3 if "lettering" in part else 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
     if "lobby" in part:
         ensure(part["lobby"] is True and part.get("material") == "prop" and part.get("sourceNode") == "Jamsil_Curtain"
@@ -278,8 +278,10 @@ def check_surface(directory, part, textures):
             payload = path.read_bytes()
             ensure(hashlib.sha256(payload).hexdigest() == digest, "Texture changed " + path.name)
             magic, w, h, kind, s, t = struct.unpack_from("<4sIIIII", payload)
+            if kind == 3:
+                ensure(w == 4096 and h in (4096, 8192) and s == t == 1, "Invalid lettering sheet")
             ensure(magic == b"KWT1" and 0 < w <= 8192 and 0 < h <= 8192 and
-                   s <= 2 and t <= 2 and len(payload) == 24 + 4*w*h, "Invalid texture data")
+                   s <= 2 and t <= 2 and len(payload) == 24 + (1 if kind == 3 else 4)*w*h, "Invalid texture data")
             textures[path] = (digest, kind)
         ensure(textures[path] == (digest, mode), "Incorrect colour space or normal convention")
         if (("officeBands" in part or "windbreak" in part) and slot == "albedo") or (
@@ -483,8 +485,48 @@ SHOP_MODELS = tuple("fixtures/shop-" + k for k in (
 WINDBREAK_MODELS = ("fixtures/windbreak-road", "fixtures/windbreak-field")
 
 
+def lettering_revision():
+    import shaders
+    return hashlib.sha256("\n".join(shaders.lettering_text()).encode()).hexdigest()[:16]
+
+
+def check_lettering(group):
+    match = re.fullmatch(r"exhibits/seoul-([np])([0-9]{1,4})-([np])([0-9]{1,4})/0", group["id"])
+    ensure(match and len(group["variants"]) == 1, "Invalid shop sign location")
+    def coordinate(sign, number):
+        value = int(number)
+        ensure(number == str(value) and (value or sign == "p"), "Invalid sign cell")
+        return value if sign == "p" else -value
+    tx, tz = coordinate(*match.group(1, 2)), coordinate(*match.group(3, 4))
+    ensure(group["display"] == [tx//2, tz//2, -25000-50000*(tz % 2), 25000+50000*(tx % 2), 0],
+           "Incorrect sign origin")
+    base = group["variants"][0]
+    ensure(base.get("tier") == "base" and "package" not in base and len(base.get("parts", [])) == 1,
+           "Invalid shop sign mesh")
+    part = base["parts"][0]
+    maps = part.get("maps", {})
+    ensure(part.get("sourceNode") == "Seoul shop lettering" and part.get("material") == "prop" and
+           part.get("alpha") == "Mask420000" and part.get("twoSided") is False and part.get("nanite") is False and
+           part.get("lettering") == lettering_revision() and isinstance(maps, dict) and set(maps) == {"albedo"}
+           and isinstance(maps["albedo"], dict) and maps["albedo"].get("uv") == 0
+           and not ({"baseHash", "package", "shopFinish", "paneGrid", "seatPlan", "yardSlot", "lampRamp",
+                     "officeBands", "lobby", "windbreak", "vertexLight", "vehicleLamp"} & part.keys()),
+           "Unexpected shop lettering material")
+
+
+def check_letter_vertices(payload, nv):
+    ensure(0 < nv <= 500000 and nv % 4 == 0, "Invalid lettering count")
+    for u, v, lamp, age in struct.iter_unpack("<24x4f16x", memoryview(payload)[16:16+56*nv]):
+        ensure(0 <= u <= 1 and 0 <= v <= 1 and -1 <= lamp <= 4 and 0 <= age <= 1,
+               "Invalid lettering coordinates")
+
+
 def check_display(group):
     name = group["id"]
+    street = name.startswith("exhibits/seoul-")
+    if not street:
+        ensure(not any("lettering" in p for v in group["variants"] for p in v.get("parts", [])),
+               "Unexpected shop sign binding")
     if not name.startswith("exhibits/") and "display" not in group:
         return
     point = group.get("display")
@@ -494,6 +536,8 @@ def check_display(group):
            and all(type(n) in (int, float) and math.isfinite(n) for n in point[2:])
            and -100000 < point[2] <= 0 and 0 <= point[3] < 100000 and abs(point[4]) <= 400000,
            "Incorrect street display anchor")
+    if street:
+        return check_lettering(group)
     for variant in group["variants"]:
         if "baseHash" in variant:
             parts = variant.get("parts", [])
@@ -757,6 +801,8 @@ def check_pack(directory):
                        0 < ni == part["indices"] and ni % 3 == 0 and len(payload) == 16 + 56*nv + 4*ni,
                        "Invalid geometry layout")
                 ensure(indices_below(memoryview(payload)[16+56*nv:], nv), "Invalid index")
+                if "lettering" in part:
+                    check_letter_vertices(payload, nv)
                 if hall and part.get("sourceNode") == "gocheok-boards":
                     ensure(set(part.get("maps", {})) == {"albedo", "glow"}, "Missing dome painting")
                     check_dome_signs(payload, nv)

@@ -597,6 +597,46 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_shop({"id": "ordinary", "variants": [base]})
 
+    def test_seoul_letters(self):
+        pack = self.path
+        (pack / "Textures").mkdir()
+        pixels = bytes(4096*4096)
+        raw = struct.pack("<4sIIIII", b"KWT1", 4096, 4096, 3, 1, 1) + pixels
+        digest = hashlib.sha256(raw).hexdigest()
+        name = "T_1_" + digest[:24]
+        sheet = pack / "Textures" / (name + ".kwt")
+        sheet.write_bytes(raw)
+        page = dict(hash=digest, name=name, uv=0)
+        key = hashlib.sha256((digest + "/0||||").encode()).hexdigest()[:24]
+        part = dict(material="prop", sourceNode="Seoul shop lettering", maps={"albedo": page},
+                    surfaceKey=key, normalScale=1, occlusion=1, twoSided=False, nanite=False,
+                    lettering=prepare.lettering_revision(), alpha="Mask420000")
+        base = dict(tier="base", parts=[part])
+        group = dict(id="exhibits/seoul-p7-n3/0", category="prop", display=[3, -2, -75000, 75000, 0], variants=[base])
+        prepare.check_display(group)
+        prepare.check_display({**group, "id": "exhibits/seoul-n11-n10/0", "display": [-6, -5, -25000, 75000, 0]})
+        textures = {}
+        self.assertEqual(prepare.check_surface(pack, part, textures), "_P" + key)
+        with self.assertRaises(ValueError):
+            prepare.check_surface(pack, {k:v for k,v in part.items() if k != "lettering"}, textures)
+        for patch in (dict(alpha="Blend"), dict(twoSided=True), dict(nanite=True), dict(lettering="0"*16),
+                      dict(officeBands=[]), dict(sourceNode="KP foreign"), dict(maps={}),
+                      dict(maps={"albedo": {**page, "uv": 1}})):
+            with self.assertRaises(ValueError):
+                prepare.check_display({**group, "variants": [{**base, "parts": [{**part, **patch}]}]})
+        for patch in (dict(id="exhibits/seoul-p07-n3/0"), dict(id="exhibits/seoul-n0-n3/0"),
+                      dict(id="exhibits/seoul-p7-n3/1"), dict(id="exhibits/posters/0"),
+                      dict(id="models/sign"), dict(display=[3, -2, -25000, 75000, 0]),
+                      dict(variants=[base, base]), dict(variants=[{**base, "parts": [part, part]}])):
+            with self.assertRaises(ValueError):
+                prepare.check_display({**group, **patch})
+        for at, value in [(24, -1), (28, 1.1), (32, 5), (36, -.2), (36, float("nan"))]:
+            data = bytearray(16+4*56)
+            prepare.check_letter_vertices(data, 4)
+            struct.pack_into("<f", data, 16+at, value)
+            with self.assertRaises(ValueError):
+                prepare.check_letter_vertices(data, 4)
+
     def test_display(self):
         part = dict(material="prop", sourceNode="KP street posters")
         base = dict(tier="base", parts=[part])

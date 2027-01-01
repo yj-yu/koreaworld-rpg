@@ -26,6 +26,7 @@ const tables=new Set([
 ]);
 const valid=file=>typeof file==='string' && !file.split('/').some(x=>!x || x==='.' || x==='..') &&
   (tables.has(file) || /^(?:(?:tools\/pc|src|scripts\/lib|public)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|world\.json)$/.test(file));
+export { valid as validInput };
 const required=['package-lock.json','tools/pc/world/compile-region.mjs','tools/pc/world/region.mjs',
   'tools/pc/world/build-inputs.mjs','tools/pc/world/region-cache.mjs','tools/pc/layout.mjs',
   'tools/pc/tile.mjs','world.json','public/chunks/manifest.json','tools/pc/world/region-reach.mjs',

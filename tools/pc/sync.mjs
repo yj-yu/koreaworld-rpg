@@ -14,6 +14,7 @@ import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
 import { displayInputs } from './world/display-sites.mjs';
+import { boardInputs,boardKey } from './world/board-inputs.mjs';
 import { transportInputs,canPaint } from './world/transport-paint.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -113,7 +114,7 @@ function yardInputs(folder) {
 // Only these assets are baked for the live UE viewport. Other road and
 // terrain data is read from source when the session runs.
 // Explicit release sync still checks every source and archive in full.
-export function liveArt(folder=root) {
+export function liveArt(folder=root,boards=boardInputs(folder)) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
     'public/npc/gait.js',
@@ -130,7 +131,7 @@ export function liveArt(folder=root) {
   // Don't read them again while walking a parent model directory.
   const separate=new Set([...liveTools,...inputs]);
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),packSeason(),
-    record(folder,inputs,new Map(),separate)])).digest('hex');
+    boards.length ? boardKey(boards,folder) : null,record(folder,inputs,new Map(),separate)])).digest('hex');
 }
 function receipt(folder,name) {
   return join(folder,'out','pc-sync',name+'.json');

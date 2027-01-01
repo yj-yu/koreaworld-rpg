@@ -93,7 +93,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     metadata: manifest.metadata, share: manifest.share, tiers: manifest.tiers, light: manifest.light, entrance: manifest.entrance,
     groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)) };
   let triangles = 0, count = 0;
-  async function parts(id, tier, entry, category, input, prepared) {
+  async function parts(id, tier, entry, category, input, prepared, lettering) {
     const images = {};
     const doc = prepared ?? await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
     const source = doc.getRoot();
@@ -112,7 +112,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       for (const prim of node.getMesh()?.listPrimitives() ?? []) {
         const mat = prim.getMaterial();
         const coords = surfaceCoordinates(prim);
-        const surface = await textures(prim,coords);
+        const surface = await textures(prim,coords,!!lettering);
         if (surface.maps && category === 'map') throw Error('map layers have dedicated shaders');
         const alpha = mat?.getAlphaMode() ?? 'OPAQUE';
         if (!['OPAQUE','MASK','BLEND'].includes(alpha) || (category === 'map' && alpha !== 'OPAQUE'))
@@ -146,6 +146,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
             coords.channels.push(mask);
           }
         }
+        if (lettering) {
+          const {boardSurface}=await import('./world/board-models.mjs');
+          if (panes || alpha!=='MASK' || !id.startsWith('exhibits/seoul-')) throw Error('Invalid shop lettering');
+          boardSurface(node,prim,coords);
+          surface.lettering=lettering;
+        }
         const bytes = encodeMesh(node,prim,!!surface.maps,panes??coords,!!surface.alpha);
         const material = category === 'map' ? mat?.getName() : 'prop';
         if (!['prop','terrain','road','wall','shop','glass','det','water'].includes(material)) throw Error('unknown surface');
@@ -160,7 +166,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           indices: indexCount, recalcNormals: !prim.getAttribute('NORMAL'),
           roughness: mat?.getRoughnessFactor() ?? 0.8, metal: mat?.getMetallicFactor() ?? 0,
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
-          nanite: material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
+          nanite: !lettering && material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
         if ((generated.has(id) || entry.parkCook || entry.gateCook) && mat?.getExtras().lampRamp) {
           const {lampRamp,vertexLight}=mat.getExtras();
@@ -278,6 +284,14 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     product.groups.push(group);
   }
   if (national) {
+    const {stageBoards}=await import('./world/board-stage.mjs');
+    const tiles=profile==='atlas' ? undefined : new Set(extraTiles.map(t=>t.join('_')));
+    const cells=await stageBoards(pack,tiles,cache,parts);
+    for (const {reused,...group} of cells) {
+      if (reused) for (const p of group.variants[0].parts) { triangles+=p.indices/3; ++count; }
+      product.groups.push(group);
+    }
+    if (cells.length) console.log('Seoul sign cells',cells.length,'reused',cells.filter(c=>c.reused).length);
     // Keep the tour out of the street catalogue and actor transforms.
     if (manifest.assets[domeSource]) {
       try {

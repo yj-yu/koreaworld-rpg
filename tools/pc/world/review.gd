@@ -83,7 +83,19 @@ func texture(row: Dictionary) -> Texture2D:
 	var width := raw.decode_u32(4)
 	var height := raw.decode_u32(8)
 	var normal := raw.decode_u32(12) == 2
-	assert(raw.slice(0,4).get_string_from_ascii() == "KWT1" and raw.size() == 24+width*height*4)
+	var coverage := raw.decode_u32(12) == 3
+	assert(raw.slice(0,4).get_string_from_ascii() == "KWT1" and raw.size() == 24+width*height*(1 if coverage else 4))
+	if coverage:
+		# White + alpha for a studio view of an individual street mesh.
+		var mask := PackedByteArray()
+		mask.resize(width*height*2)
+		mask.fill(255)
+		for p in range(width*height):
+			mask[2*p+1] = raw[24+p]
+		var ink := Image.create_from_data(width,height,false,Image.FORMAT_LA8,mask)
+		ink.generate_mipmaps()
+		tex[row.name] = ImageTexture.create_from_image(ink)
+		return tex[row.name]
 	var bytes := raw.slice(24)
 	for i in range(0,bytes.size(),4):
 		var r := bytes[i]

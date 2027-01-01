@@ -6,6 +6,7 @@ import { existsSync,readFileSync,readdirSync,lstatSync,mkdirSync } from 'node:fs
 import { join,dirname,resolve,basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { liveArt,synchronize } from './sync.mjs';
+import { boardInputs,letteringSources } from './world/board-inputs.mjs';
 import { writeChanged } from './mesh-cache.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -58,6 +59,7 @@ export function prepareEditor({folder=root,editor,invoke=engine,refresh=synchron
   const generated=()=>fingerprint(join(content,'Generated'),false);
   const binaries=()=>fingerprint(join(app,'Binaries'),false);
   const source=()=>digest(JSON.stringify([digest(install.root),install.version,process.platform,process.arch,
+    ...letteringSources.map(path=>fingerprint(join(folder,path),true)),
     ...['Source','Config','KOOPWorld.uproject'].map(path=>fingerprint(join(app,path),true))]));
   const revision=dir=>{
     const files=['World.json','Skips.kws'].map(name=>fingerprint(join(dir,name),true));
@@ -66,12 +68,17 @@ export function prepareEditor({folder=root,editor,invoke=engine,refresh=synchron
   let old;
   try { old=JSON.parse(readFileSync(receipt)); }
   catch (e) { if (e.code!=='ENOENT' && !(e instanceof SyntaxError)) throw e; }
-  const code=source(),models=art(folder);
+  const code=source(),boards=boardInputs(folder);
+  let models=art(folder,boards);
   let scene=revision(input);
   if (old?.models!==models || !scene || old.scene!==scene) {
     refresh({folder,requested:['unreal']});
     scene=revision(input);
-    if (!scene || models!==art(folder)) throw Error('Model inputs changed. Restart development.');
+    if (!scene || models!==art(folder,boards)) throw Error('Model inputs changed. Restart development.');
+    // A first bake or a newly surveyed street may discover more neighbours.
+    // Compare the pinned set first, then retain the freshly observed inputs.
+    const updated=boardInputs(folder);
+    if (JSON.stringify(boards)!==JSON.stringify(updated)) models=art(folder,updated);
   }
   const binary=binaries();
   const compile=old?.code!==code || !binary || old.binary!==binary;

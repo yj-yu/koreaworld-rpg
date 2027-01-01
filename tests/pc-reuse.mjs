@@ -15,6 +15,7 @@ import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
 import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
 import { hallId } from '../tools/pc/world/hall-inputs.mjs';
 import { prepareEditor } from '../tools/pc/develop.mjs';
+import { boardInputs,boardKey,boardRecord,letteringSources } from '../tools/pc/world/board-inputs.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const root=mkdtempSync(join(tmpdir(),'KO OP edited source '));
@@ -289,6 +290,13 @@ try {
   // Exercise the real development planner with a substitute for engine
   // subprocesses. A successful plan is not evidence of an editor build.
   const steps=[],app=join(root,'apps/unreal'),content=join(app,'Content/KOOP');
+  const street=join(out,'Unreal/StreetInputs.json'),shop='public/chunks/s_7_-3.json';
+  const observed=[shop,'tools/pc/world/local-worker.mjs','src/signs.js','src/sign-glyphs.js',
+    'public/chunks/manifest.json','public/props-ext/street-areas-list.js',
+    'public/props-ext/street-boards.js','public/data/sign-brands.json'];
+  const cell={tx:7,tz:-3,sha256:sha('seoul')};
+  assert.throws(()=>boardKey([...observed,'public/../home'],root),/Unrecognised/);
+  assert.throws(()=>boardKey([shop],root),/Unrecognised/);
   const setup={folder:root,log(){},invoke(action){
     if (action==='editor') return {root,exe:join(root,'Engine/Binaries/Linux/UnrealEditor'),version:[5,6,1]};
     steps.push(action);
@@ -301,6 +309,7 @@ try {
   },refresh({requested}) {
     assert.deepEqual(requested,['unreal']);
     steps.push('models');
+    put(street,JSON.stringify(boardRecord('atlas',observed,[cell],root)));
     put(world,Buffer.concat(['public/models/home.glb','public/landmarks/gate.js','src/landmarks/glass-paint.js']
       .map(path=>readFileSync(join(root,path)))));
     put(join(out,'Unreal/Skips.kws'));
@@ -316,6 +325,22 @@ try {
   put(join(root,'tools/pc/world/region.mjs'),'baked tile');
   put(join(root,'tools/pc/world/wear.mjs'),'base hair');
   check('models','build','bake');
+  assert.ok(boardInputs(root).includes(shop));
+  check();
+  put(join(root,shop),'new shop on a surveyed street');
+  check('models');
+  check();
+  put(join(root,'public/chunks/s_73_-3.json'),'outside the street pass');
+  check();
+  put(join(root,letteringSources[1]),'changed finish in the shared shader');
+  check('models','build','bake');
+  check();
+  const incomplete=JSON.parse(readFileSync(street));
+  incomplete.cells=[];
+  put(street,JSON.stringify(incomplete));
+  assert.deepEqual(boardInputs(root),[]);
+  check('models');
+  check();
   put(join(root,'public/npc/life-pay.js'),'new rate');
   put(join(root,'public/phone/phone.js'),'new phone');
   put(join(root,'public/chunks/height_0_0.bin'),'live tile');
