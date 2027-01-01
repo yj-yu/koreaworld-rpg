@@ -181,6 +181,23 @@ function apiFor(s) {
       };
     },
     listLedger() { return s.ledger.map(pub); },
+    audit() {
+      const issues = [];
+      for (const lot of Object.values(s.lots)) {
+        if (lot.available < 0) issues.push(lot.id + ': negative inventory');
+      }
+      for (const shipment of Object.values(s.shipments)) {
+        if (shipment.remaining < 0 || shipment.delivered < 0 || shipment.paid < 0) issues.push(shipment.id + ': negative quantity');
+        if (shipment.delivered + shipment.remaining > shipment.reserved) issues.push(shipment.id + ': quantity exceeds reservation');
+        if (shipment.status === STATUS.SETTLED && shipment.paid !== cash(shipment.delivered * shipment.unitPrice)) issues.push(shipment.id + ': settlement mismatch');
+        if (shipment.status === STATUS.CANCELLED && shipment.remaining !== 0) issues.push(shipment.id + ': cancelled shipment still has remainder');
+      }
+      const conservation = Object.values(s.lots).map(lot => {
+        const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+        return { id: lot.id, conserved: lot.available + rows.reduce((n, x) => n + x.delivered + x.remaining, 0) };
+      });
+      return { ok: issues.length === 0, issues, conservation, ledgerEvents: s.ledger.length, shipmentCount: Object.keys(s.shipments).length };
+    },
     serialize() { return JSON.stringify(s); },
   };
 }
