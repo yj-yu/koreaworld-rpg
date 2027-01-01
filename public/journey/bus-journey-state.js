@@ -7,7 +7,7 @@ function stopKey(stop) {
     name: String(stop.name || stop.edge?.sn || '다음 정류장'),
     raw: stop.raw ?? stop.edge?.sn ?? null,
     at: Number.isFinite(stop.at) ? stop.at : null,
-    index: Number.isInteger(stop.index) ? stop.index : null,
+    index: Number.isInteger(stop.index) ? stop.index : (Number.isInteger(stop.visit) ? stop.visit : null),
     next: !!stop.next,
   };
 }
