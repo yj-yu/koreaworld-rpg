@@ -714,7 +714,7 @@ export function* planSignsGen(shops, ctx) {
     return 0;
   };
 
-  const placed = walls ? realSigns.place(ctx.tileKey, walls, real, hitB, H) : [], scoredC = new Map(), plq = [];
+  const placed = walls ? yield* realSigns.placeGen(ctx.tileKey, walls, real, hitB, H) : [], scoredC = new Map(), plq = [];
   const most = placed.length; // recorded signs come on top of the budget of the others
   for (const it of placed) if (uv && it[6] === 1 && it[0][12]) it.roomAt = it[1];
   // Reserve photographed signs before the low-spec limit. Both the register

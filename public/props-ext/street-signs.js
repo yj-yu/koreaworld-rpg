@@ -52,10 +52,19 @@ export function onReal(x, z, nx, nz) {
 globalThis.__realWall = onReal;
 /** Signs of the recorded walls of a tile as the items of planSignsGen in src/signs.js. Marks the walls (f.real) and takes the shops that have a sign out of the list.
  *  faces: [ax, az, y0, top of the shop, .., nx, nz, ux, uz, length, building, is a shop wall] as there. */
-export function place(tile, faces, shops, hitB, H) {
-  const out = [];
-  for (const w of tiles.get(tile) || []) {
-    const near = faces.filter(q => q[6] * w.nx + q[7] * w.nz > .97).map(q => [Math.hypot(q[0] + q[8] * q[10] / 2 - w.x, q[1] + q[9] * q[10] / 2 - w.z) - q[12] * .3, q]).filter(q => q[0] < .9).sort((a, b) => a[0] - b[0])[0]?.[1];
+export function* placeGen(tile, faces, shops, hitB, H) {
+  const out = [], walls = tiles.get(tile) || []; if (!walls.length) return out;
+  const G = 8, mids = new Map(), stock = new Map(), gone = new Set(); // faces by their middle, shops by name
+  for (const q of faces) { const k = Math.floor((q[0] + q[8] * q[10] / 2) / G) + ',' + Math.floor((q[1] + q[9] * q[10] / 2) / G); if (mids.has(k)) mids.get(k).push(q); else mids.set(k, [q]); }
+  for (const s of shops) if (stock.has(s[4])) stock.get(s[4]).push(s); else stock.set(s[4], [s]);
+  let n = 0;
+  for (const w of walls) {
+    if (!(++n & 7)) yield;
+    let near, far = .9;
+    for (let i = Math.floor((w.x - 1.2) / G); i <= (w.x + 1.2) / G; i++) for (let j = Math.floor((w.z - 1.2) / G); j <= (w.z + 1.2) / G; j++) for (const q of mids.get(i + ',' + j) || []) {
+      if (q[6] * w.nx + q[7] * w.nz <= .97) continue;
+      const d = Math.hypot(q[0] + q[8] * q[10] / 2 - w.x, q[1] + q[9] * q[10] / 2 - w.z) - q[12] * .3; if (d < far) { far = d; near = q; }
+    }
     let f = near;
     if (w.len) { // a wall the game has no shops on, or a model stands for it: taken just where it is recorded, above the ground in front
       if (near) near.real = w;
@@ -67,16 +76,25 @@ export function place(tile, faces, shops, hitB, H) {
     const L = w.len || f[10], flip = f[8] * w.nz - f[9] * w.nx < 0, named = new Set(); // the wall may be listed from its other end
     // The shop storey of the game is rarely as high as the real one: the signs of a shop wall move up or down together until its name boards lie on the band over the windows
     let at = 0, sum = 0, lift = 0, low = 9;
-    if (f === near && f[12]) for (const [, y, sw, sh, , side, name] of w.signs) if (name && !side && y > 1.9 && y + sh / 2 < 5.6) { at += (y + sh / 2) * sw; sum += sw; low = Math.min(low, y); }
+    if (f === near && f[12]) for (const [, y, sw, sh, , side, name] of w.signs) if (name && !side && y > 1.9 && y + sh / 2 < 5.6) { at += (y + sh / 2) * sw; sum += sw; }
+    for (const [, y, , , , side] of w.signs) if (!side && y >= 1.6) low = Math.min(low, y);
     if (sum) lift = Math.max(-1.3, Math.min(.8, f[4] - .5 - f[2] - at / sum));
     if (lift < 0) lift = Math.min(0, Math.max(lift, 1.6 - low)); // rows of boards keep their distance
     for (const [u, y0, sw, sh, off, side, name, cat, shop, age, floor, parts] of w.signs) {
-      const y = y0 < 1.6 ? y0 : Math.max(1.6, y0 + lift);
-      const mid = (f[10] - L) / 2 + u, t = flip ? f[10] - mid : mid, yB = f[2] + y;
+      const y = y0 < 1.6 ? y0 : Math.max(off >= .4 ? 2.2 : 1.6, y0 + lift); // an awning stays over the heads
+      const mid = (f[10] - L) / 2 + u, t = flip ? f[10] - mid : mid;
+      let yB = f[2] + y;
+      // The house may be lower here than the real one: what would hang in the air comes down to the top of the wall where it is free, adverts go
+      const over = yB + sh - f[5] - (side ? 1.5 : .6);
+      if (over > 0 && f[5] > f[2] + 2) {
+        const low = yB - over, a = u - sw / 2, b = u + sw / 2;
+        if (!name || side || low < f[2] + 2.2 || w.signs.some(q => q[5] === 0 && q[6] && q[0] !== u && q[0] - q[2] / 2 < b && q[0] + q[2] / 2 > a && q[1] + f[2] < low + sh && q[1] + q[3] + f[2] > low)) continue;
+        yB = low;
+      }
       let fl = floor, c = cat, tenant;
       if (shop && !side && !named.has(name)) {
-        let best = 60; for (const s of shops) if (s[4] === shop) { const d = Math.hypot(s[0] - w.x, s[1] - w.z); if (d < best) { best = d; tenant = s; } }
-        if (tenant) { shops.splice(shops.indexOf(tenant), 1); if (cat === 5) c = tenant[3]; }
+        let best = 60; for (const s of stock.get(shop) || []) if (!gone.has(s)) { const d = Math.hypot(s[0] - w.x, s[1] - w.z); if (d < best) { best = d; tenant = s; } }
+        if (tenant) { gone.add(tenant); if (cat === 5) c = tenant[3]; }
       }
       // A shop opens once a wall: its further boards and adverts are boards only
       if (!side && (!name || named.has(name))) fl = 6; else if (!side) named.add(name);
@@ -86,8 +104,11 @@ export function place(tile, faces, shops, hitB, H) {
       it.tenant = tenant; out.push(it);
     }
   }
+  if (gone.size) { let k = 0; for (const s of shops) if (!gone.has(s)) shops[k++] = s; shops.length = k; }
   return out;
 }
+/** The same in one go */
+export function place(...a) { const g = placeGen(...a); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** The shops whose wall is recorded but whose sign was not seen there stay without one */
 export const hidden = (f, t) => f.real && (!f.real.seen || (t = (f[8] * f.real.nz - f[9] * f.real.nx < 0 ? f[10] - t : t), t > f.real.seen[0] && t < f.real.seen[1]));
 const glyphs = s => { const out = []; for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) < 32 ? s[i] + s[++i] : s[i]); return out; };
@@ -112,12 +133,17 @@ export function draw(B, it, atlas, K) {
   const [f, t, , h, yB, yT] = it, { parts, w, side, off } = it.real, { lin } = K, mount = it.trimMount || 0, o = off + mount, ym = (yB + yT) / 2;
   const nx = side ? f[8] : f[6], nz = side ? f[9] : f[7], out = side ? o + w / 2 : o, x = f[0] + f[8] * t + f[6] * out, z = f[1] + f[9] * t + f[7] * out, hw = w / 2;
   const cols = (form, a = hw, lo = yB, hi = yT) => form === 'soft' ? K.rounded(a, lo, hi, Math.min(a, h / 2) * .35) : K.outline({ round: 5, arch: 6, slant: 8, gable: 10 }[form] || 0, a, lo, hi, 0, 12);
+  const slope = !side && off >= .4 && parts[0]?.[0] === 'B' && parts[0][2] <= .03, v0 = B.v; // cloth that far out is an awning: its upper edge lies on the wall
   for (const p of parts) {
     const [kind] = p;
     if (kind === 'B') {
       const [, form, d, bg, edge, lit] = p, col = lin(bg), rim = edge ? lin(edge) : lin(bg, .55), flat = form === 'arch' || form === 'gable';
       if (form) { K.slab(B, x, z, nx, nz, d, side ? d * 2 : d + .01, cols(form), col, rim, lit, flat); if (side) K.slab(B, x, z, -nx, -nz, d, 0, cols(form), col, col, lit); }
       else if (side) { K.box(B, x - nx * (d - .02), z - nz * (d - .02), nx, nz, hw, yB, yT, d * 2 - .02, col, rim, lit); K.quad(B, x, z, -nx, -nz, d, -hw, hw, yB, yT, K.white, col, lit); }
+      else if (d <= .03) { // cloth and sheets are all front
+        K.quad(B, x, z, nx, nz, d, -hw, hw, yB, yT, K.white, col, lit);
+        if (slope) { K.quad(B, x, z, -nx, -nz, 0, -hw, hw, yB, yT, K.white, rim, 0); for (const e of [1, -1]) K.quad(B, x + nz * hw * e - nx * o / 2, z - nx * hw * e - nz * o / 2, nz * e, -nx * e, 0, -o / 2, o / 2, yB, yT, K.white, rim, 0); }
+      }
       else K.box(B, x - nx * mount, z - nz * mount, nx, nz, hw, yB, yT, d + mount, col, rim, lit, lit > .46 && lit < .48); // its sides reach back to the wall
       continue;
     }
@@ -127,8 +153,9 @@ export function draw(B, it, atlas, K) {
       else if (kind === 'D') { const [, u, v, r, d, c, lit] = p, q = lin(c); K.slab(B, x + b * u, z - a * u, a, b, d, 0, K.outline(0, r, ym + v - r, ym + v + r, 0, 10), q, q, lit); }
       else {
         const [, str, u, v, rw, rh, d, ink, lit, gap = 0, raise = 0, rim = 0, way = 0] = p, chars = atlas.run(glyphs(str)), c = lin(ink), y = ym + v;
-        // Raised letters: a face and two darker copies behind it, which read as their sides
+        // Raised letters: a face and two darker copies behind it, which read as their sides. Small ones show less of them
         const layers = raise ? [[d + raise, c, lit], [d + raise * .55, rim ? lin(rim) : lin(ink, .4), 0], [d + raise * .15, rim ? lin(rim, .7) : lin(ink, .28), 0]] : [[d, c, lit]];
+        const tall = way === 1 || way === -1 ? Math.min(rw, rh) : rh; if (tall < .32) layers.splice(tall < .16 ? 1 : 2);
         for (const [q, k, glow] of layers) {
           if (way === 2) { const own = chars.filter(s => s !== ' '), step = Math.min(rh / own.length, rw * 1.1); own.forEach((s, i) => K.line(B, x, z, a, b, q, u, rw, y + (own.length / 2 - i - .5) * step, Math.min(step * .92, rw), [s], atlas, k, glow)); }
           else if (way) turned(K, B, x, z, a, b, q, u, y, rw, rh, chars, atlas, k, glow, gap, way);
@@ -136,6 +163,11 @@ export function draw(B, it, atlas, K) {
         }
       }
     }
+  }
+  if (slope && !B.dry) for (let v = v0, wx = x - nx * o, wz = z - nz * o, q = Math.hypot(o, h); v < B.v; v++) {
+    const p = v * 3, n = v * 4, away = (B.pos[p] - wx) * nx + (B.pos[p + 2] - wz) * nz, back = Math.min(away - .03, o * (B.pos[p + 1] - yB) / h);
+    if (back > 0) { B.pos[p] -= nx * back; B.pos[p + 2] -= nz * back; }
+    if (B.norm[n] * nx + B.norm[n + 2] * nz > 90) { B.norm[n] = nx * 127 * h / q; B.norm[n + 1] = 127 * o / q; B.norm[n + 2] = nz * 127 * h / q; }
   }
   // Two arms and the plates that carry a side sign
   if (side && off > .05) {
