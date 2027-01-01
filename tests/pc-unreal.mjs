@@ -83,6 +83,8 @@ try {
           vertices:prim.getAttribute('POSITION').getCount(),indices:prim.getIndices().getCount()};
         panels.push(p);
         byMaterial.set(prim.getMaterial().getName(),p);
+        if (site==='changdeokgung' && ['Timber_Dancheong','Bronze_Gold'].includes(prim.getMaterial().getName()))
+          writeFileSync(join(out,prim.getMaterial().getName()+'.kwm'),encodeMesh(n,prim));
       }
     });
     const artist={tier:'detail',parts:structuredClone(panels)},unchanged=structuredClone(artist);
@@ -279,7 +281,7 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
     const heavy=['gates','observatory','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});

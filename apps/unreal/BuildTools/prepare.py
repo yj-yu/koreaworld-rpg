@@ -237,6 +237,27 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
+def check_palace_ink(directory, model, variant, textures):
+    marked = [part for part in variant["parts"] if "palaceInk" in part]
+    if not marked:
+        return
+    ensure(len(marked) == 2 and all(part.get("nanite") is True for part in marked)
+           and sorted(str(p.get("palaceSurface")) for p in marked) == ["Bronze_Gold", "Timber_Dancheong"],
+           "Missing palace tablet or frame")
+    for part in marked:
+        check_palace(model, variant["tier"], part)
+    entry = marked[0]["palaceInk"]
+    ensure(isinstance(entry, dict) and set(entry) == {"name", "hash"} and entry == marked[1]["palaceInk"]
+           and isinstance(entry["hash"], str) and re.fullmatch("[a-f0-9]{64}", entry["hash"])
+           and entry["name"] == "T_1_" + entry["hash"][:24], "Invalid palace ink")
+    path = directory / "Textures" / (entry["name"] + ".kwt")
+    header = struct.pack("<4sIIIII", b"KWT1", 1024, 256, 1, 1, 1)
+    ensure(path.stat().st_size == len(header) + 4*1024*256, "Invalid palace tablet dimensions")
+    data = path.read_bytes()
+    ensure(data.startswith(header) and hashlib.sha256(data).hexdigest() == entry["hash"]
+           and textures.setdefault(path, (entry["hash"], 1)) == (entry["hash"], 1), "Invalid palace mask")
+
+
 def check_tower_light(directory, part, textures):
     entry = part["towerLight"]
     maps = part.get("maps", {})
@@ -1011,6 +1032,7 @@ def check_pack(directory):
             ensure(variant["parts"], "Empty variant")
             check_vehicle(group, variant)
             check_flight(group, variant)
+            check_palace_ink(directory, name, variant, textures)
             for part in variant["parts"]:
                 check_light(part, placements=placements.get(name, ()))
                 if "palaceSurface" in part:

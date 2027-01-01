@@ -582,6 +582,30 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Stale"):
             prepare.bundle_results(views, report, csv, self.path / "bad.zip")
 
+    def test_palace_pair(self):
+        model = "models/heroes/changdeokgung"
+        folder = self.path / "Textures"
+        folder.mkdir()
+        payload = struct.pack("<4sIIIII", b"KWT1", 1024, 256, 1, 1, 1) + bytes(4*1024*256)
+        key = hashlib.sha256(payload).hexdigest()
+        entry = {"hash": key, "name": "T_1_" + key[:24]}
+        target = folder / (entry["name"] + ".kwt")
+        target.write_bytes(payload)
+        frame, board = (dict(material="prop", twoSided=True, nanite=True, palaceInk=entry,
+                             palaceSurface=role, lampTint=[.72, .49, .29], lampPower=1)
+                        for role in ("Bronze_Gold", "Timber_Dancheong"))
+        variant = {"tier": "base", "parts": [board, frame]}
+        textures = {}
+        prepare.check_palace_ink(self.path, model, variant, textures)
+        self.assertEqual(textures, {target: (key, 1)})
+        for parts in ([frame], [frame, frame], [board, {**frame, "palaceInk": {}}]):
+            with self.assertRaises(ValueError):
+                prepare.check_palace_ink(self.path, model, {**variant, "parts": parts}, textures)
+        for bad in (payload[:-1], payload[:-1]+b"x"):
+            target.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                prepare.check_palace_ink(self.path, model, variant, textures)
+
     def test_tower_light(self):
         folder = self.path / "Textures"
         folder.mkdir()

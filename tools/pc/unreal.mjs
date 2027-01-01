@@ -302,6 +302,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         sites.some(({row})=>row.asset===id && id==='models/heroes/'+row.id)) {
       const {finishHall}=await import('./world/hall-light.mjs');
       finishHall(id,variants,await readModel(read(assets.base),id));
+      if (id==='models/heroes/changdeokgung') {
+        const {palaceInk}=await import('./world/palace-ink.mjs');
+        await palaceInk(pack,variants);
+      }
     }
     if (id==='models/heroes/namsan-tower') {
       const {towerLight}=await import('./world/tower-wash.mjs');

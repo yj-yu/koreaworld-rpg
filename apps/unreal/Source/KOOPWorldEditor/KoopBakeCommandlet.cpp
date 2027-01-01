@@ -51,6 +51,7 @@
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
 #include "KoopPalaceFinish.h"
+#include "KoopPalaceFrame.h"
 #include <type_traits>
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -299,8 +300,17 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
-    if (Part->HasField(TEXT("palaceSurface")) &&
-        !KoopPalaceFinish::Bind(Material,KoopSurfaces::Palace(*Part))) return nullptr;
+    if (Part->HasField(TEXT("palaceSurface")))
+    {
+        const int32 Profile=KoopSurfaces::Palace(*Part);
+        UTexture2D* Mask=nullptr;
+        if (Profile==2 && Part->HasField(TEXT("palaceInk")))
+        {
+            Mask=BakeTexture(Directory,Part->GetObjectField(TEXT("palaceInk")),1);
+            if (!Mask) return nullptr;
+        }
+        if (!KoopPalaceFinish::Bind(Material,Profile,Mask)) return nullptr;
+    }
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory)
@@ -1028,6 +1038,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
          !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||
          KoopSurfaces::Crossing(*Part)==KoopSurfaces::EHan::None)) return false;
+    if (Part->HasField(TEXT("palaceInk")) && !Part->HasField(TEXT("palaceSurface"))) return false;
     if (Part->HasField(TEXT("palaceSurface")) &&
         (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/changdeokgung") ||
          !KoopSurfaces::Palace(*Part))) return false;
@@ -1091,6 +1102,11 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         Mid.BuildSettings.bGenerateLightmapUVs=false;
         if (!AddLevel(Mesh,Reader,2,false,false,.018f)) return false;
         UE_LOG(LogTemp,Display,TEXT("KOOP_SUPPORTERS close=%u far=%u"),Close.Indices/3,Reader.Indices/3);
+    }
+    else if (Part->HasField(TEXT("palaceInk")) && KoopSurfaces::Palace(*Part)==4)
+    {
+        KoopPalace::Frame Frame;
+        if (!Frame.Read(Reader) || !AddLevel(Mesh,Frame,0,false,false,0.f)) return false;
     }
     else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
                   Shop ? Shop : Yard,bWindbreak || KoopSurfaces::Turf(*Part),bLettering ? &Letters : nullptr))

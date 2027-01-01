@@ -312,9 +312,19 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     {
         const int32 Profile=Palace(Part);
         if (!Profile) return FString();
+        FString Brush;
+        if (Part.HasField(TEXT("palaceInk")))
+        {
+            FString Digest;
+            if ((Profile!=2 && Profile!=4) || !Part.HasTypedField<EJson::Object>(TEXT("palaceInk")) ||
+                !Part.GetObjectField(TEXT("palaceInk"))->TryGetStringField(TEXT("hash"),Digest) ||
+                Digest.Len()!=64) return FString();
+            for (const TCHAR C:Digest) if (!FChar::IsHexDigit(C)) return FString();
+            Brush=TEXT("_Ink")+Digest.Left(24);
+        }
         constexpr uint64 Stamp=KOOP_PALACE_KEY;
         return FString::Printf(TEXT("_Injeong%d_%08X%08X"),
-            Profile,uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+            Profile,uint32(Stamp>>32u),uint32(Stamp))+Brush+Suffix();
     }
     if (Part.HasField(TEXT("shrineBounce")))
     {

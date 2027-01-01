@@ -203,6 +203,8 @@
 
 [인정전 재질](Source/KOOPWorldEditor/KoopPalaceFinish.h)은 복원한 모형 좌표와 면 방향을 씁니다. 월대 양쪽의 등불, 위아래 창방의 꽃무늬, 기와 골, 금속, 창호의 마름모를 낮과 밤에 확인합니다. 화면에서 작아진 무늬는 픽셀 폭에 따라 흐려집니다. 회전 배치해도 무늬가 건물에 붙어 있어야 합니다. 별도로 제작한 교체 모델의 재질은 유지합니다. 원본은 KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0입니다.
 
+[현판 변환기](../../tools/pc/world/palace-ink.mjs)는 내보낼 때만 로컬 Chromium에서 웹이 그린 글자를 가로와 세로 네 배로 다시 그립니다. 한자 글꼴을 준비해 두세요. 한 장(1024 x 256, 내보낸 파일 약 1 MiB)의 지문을 목재와 금속이 공유합니다. 두 부재가 확인되고 세 글자가 구별되어야 원본 모형의 임시 글자를 뒤로 옮깁니다. 글꼴이나 Chromium이 없으면 기존 글자를 유지합니다. 글꼴만 설치한 경우 `npm run pc:sync -- --target unreal --force`로 다시 만듭니다. 정면에서 오른쪽부터 仁政殿으로 읽히고 비스듬히 봐도 테두리가 남는지 확인합니다.
+
 ### 종묘 정전
 
 [정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델은 건너뜁니다.
@@ -483,6 +485,8 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 Apply the [web material hook](../../src/surface-highlights.js) to the [original throne hall](../../contributions/assets/changdeokgung.json). The [converter](../../tools/pc/world/hall-light.mjs) checks the five material names, origin and quantization scale. If a new export moves the model, update `uPalaceFrame` at the source. Only the base model receives `palaceSurface`.
 
 The [Unreal finish](Source/KOOPWorldEditor/KoopPalaceFinish.h) uses decoded positions and face directions in the model frame. Inspect the lights by the stone steps, flowers along both green beams, tile ribs, metal and paper lattice by day and at night. Fine paint fades with pixel width. Rotating the hall should keep the pattern fixed to the building. Authored replacements keep their materials. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
+
+The [tablet converter](../../tools/pc/world/palace-ink.mjs) runs the web lettering in local Chromium during export, at four times the original width and height. Install a font with CJK coverage. Both the timber and metal refer to the same 1024 x 256 sheet (about 1 MiB on disk). Recess the proxy strokes only with both parts and three distinct glyphs. The original lettering remains available without Chromium or CJK fonts. After a font-only change, rerun `npm run pc:sync -- --target unreal --force`. Read 仁政殿 from right to left and check that the gilded frame stays intact at a grazing angle.
 
 ### Jeongjeon at Jongmyo Shrine
 

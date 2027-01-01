@@ -4,12 +4,15 @@
 
 namespace KoopPalaceFinish
 {
-inline bool Bind(UMaterial* M,int32 Profile)
+inline bool Bind(UMaterial* M,int32 Profile,UTexture2D* Map)
 {
     using namespace KoopMaterials;
     auto* Data=M->GetEditorOnlyData();
     if (Profile<1 || Profile>5 || !M->TwoSided || !Data->BaseColor.Expression ||
         !Data->EmissiveColor.Expression) return false;
+    if (Map && (Profile!=2 || !Data->Metallic.Expression || !Data->Roughness.Expression ||
+        Map->Source.GetSizeX()!=1024 || Map->Source.GetSizeY()!=256 || Map->SRGB ||
+        Map->CompressionSettings!=TC_Masks || Map->AddressX!=TA_Clamp || Map->AddressY!=TA_Clamp)) return false;
     M->PreEditChange(nullptr);
     auto* Kind=Node<UMaterialExpressionConstant>(M,-990,4480);
     Kind->R=float(Profile-1);
@@ -96,8 +99,49 @@ inline bool Bind(UMaterial* M,int32 Profile)
     Input(Palace,TEXT("Day"),Data->BaseColor.Expression,Data->BaseColor.OutputIndex);
     Input(Palace,TEXT("Light"),Data->EmissiveColor.Expression,Data->EmissiveColor.OutputIndex);
     Output(Palace,TEXT("PalaceLight"),CMOT_Float3);
-    Data->BaseColor.Connect(0,Palace);
-    Data->EmissiveColor.Connect(1,Palace);
+    if (Map)
+    {
+        auto* Brush=Node<UMaterialExpressionTextureObjectParameter>(M,-420,4720);
+        Brush->Texture=Map;
+        Brush->SamplerType=SAMPLERTYPE_Masks;
+        Brush->ParameterName=TEXT("PalaceInk");
+        Brush->UpdateParameterGuid(true,true);
+        auto* Tablet=Custom(TEXT("Injeongjeon tablet"),TEXT(
+        "// Project the original tilted front. The mask data is already bottom-up.\n"
+        "float3 board=float3(LocalCm.y,LocalCm.z,-LocalCm.x)*.01f-float3(0.f,13.93f,7.25f);\n"
+        "board.yz=float2(.989f*board.y+.148f*board.z,-.148f*board.y+.989f*board.z);\n"
+        "float2 uv=board.xy/float2(3.64f,1.01f)+.5f;\n"
+        "float2 gu=ddx(uv),gv=ddy(uv);\n"
+        "BoardLight=Glow.rgb;\n"
+        "BoardRough=Finish;\n"
+        "BoardMetal=Metal;\n"
+        "[branch] if (abs(board.z-.055f)>=.004f || any(abs(uv-.5f)>=.5f)) return Paint.rgb;\n"
+        "float ink=Brush.SampleGrad(BrushSampler,uv,gu,gv).a;\n"
+        "float3 colour=lerp(float3(.009f,.008f,.006f),float3(.92f,.74f,.37f),ink);\n"
+        "BoardLight=Lamp.rgb*colour*1.02f;\n"
+        "BoardRough=lerp(.59f,.31f,ink);\n"
+        "BoardMetal=.92f*ink;\n"
+        "return colour;"),4620);
+        Input(Tablet,TEXT("Brush"),Brush);
+        Input(Tablet,TEXT("LocalCm"),Local);
+        Input(Tablet,TEXT("Paint"),Palace);
+        Input(Tablet,TEXT("Glow"),Palace,1);
+        Input(Tablet,TEXT("Lamp"),Data->EmissiveColor.Expression,Data->EmissiveColor.OutputIndex);
+        Input(Tablet,TEXT("Finish"),Data->Roughness.Expression,Data->Roughness.OutputIndex);
+        Input(Tablet,TEXT("Metal"),Data->Metallic.Expression,Data->Metallic.OutputIndex);
+        Output(Tablet,TEXT("BoardLight"),CMOT_Float3);
+        Output(Tablet,TEXT("BoardRough"),CMOT_Float1);
+        Output(Tablet,TEXT("BoardMetal"),CMOT_Float1);
+        Data->BaseColor.Connect(0,Tablet);
+        Data->EmissiveColor.Connect(1,Tablet);
+        Data->Roughness.Connect(2,Tablet);
+        Data->Metallic.Connect(3,Tablet);
+    }
+    else
+    {
+        Data->BaseColor.Connect(0,Palace);
+        Data->EmissiveColor.Connect(1,Palace);
+    }
     M->PostEditChange();
     return true;
 }
