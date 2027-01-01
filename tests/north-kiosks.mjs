@@ -110,6 +110,9 @@ import { sasum } from '../public/app-ext/north-world.js';
 import { createScenery as sasumView } from '../public/app-ext/north-sasum-lane.js';
 import { changsonggak } from '../public/app-ext/north-world.js';
 import { createScenery as courtView } from '../public/app-ext/north-changsonggak-lane.js';
+import { kumyaLane } from '../public/app-ext/north-world.js';
+import { createScenery as kumyaCart } from '../public/app-ext/north-kumya-lane.js';
+import { locate as kumyaAt,lap as kumyaLap } from '../public/app-ext/north-kumya-loop.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -163,6 +166,8 @@ import { createScenery as atTanchon } from '../public/app-ext/north-tanchon-plat
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { coachYard } from '../public/app-ext/north-world.js';
 import { createScenery as loadYard } from '../public/app-ext/north-pyongsong-turn.js';
+import { wellCourts } from '../public/app-ext/north-world.js';
+import { createScenery as wellScene } from '../public/app-ext/north-well-courts.js';
 import { taehongdan } from '../public/app-ext/north-world.js';
 import { createScenery as potatoes } from '../public/app-ext/north-taehongdan.js';
 import { createScenery as rimhanCourts } from '../public/app-ext/north-rimhan-courts.js';
@@ -170,6 +175,8 @@ import { createScenery as posang } from '../public/app-ext/north-posang.js';
 import { manpoCargo } from '../public/app-ext/north-world.js';
 import { createScenery as cargoView } from '../public/app-ext/north-manpo-yard.js';
 import { createScenery as manpo } from '../public/app-ext/north-manpo.js';
+import { haeanPlay } from '../public/app-ext/north-world.js';
+import { createScenery as parkScene } from '../public/app-ext/north-haean-play.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { hotelSteps, taebong } from '../public/app-ext/north-world.js';
 import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-square.js';
@@ -272,6 +279,7 @@ try{
   assert.equal(world.north,null);
   await world.enableNorth();
   const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,kosan].map(p=>[p.x,p.z]);
+  points.push([haeanPlay.x,haeanPlay.z]);
   for(const u of [-355,-195,0,197,283]){
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
@@ -317,6 +325,7 @@ try{
   points.push([pegae.x,pegae.z],[pegae.x+62,pegae.z-29],[pegae.x-799,pegae.z-76]);
   points.push([sasum.x,sasum.z],[sasum.x-39,sasum.z-57],[sasum.x+63,sasum.z+59]);
   points.push([changsonggak.x,changsonggak.z],[changsonggak.x-38,changsonggak.z-73],[changsonggak.x+47,changsonggak.z+39]);
+  points.push([kumyaLane.x,kumyaLane.z],[kumyaLane.x-93,kumyaLane.z-73],[kumyaLane.x+47,kumyaLane.z+39]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -336,6 +345,7 @@ try{
   points.push([-69108,-393166],[-69131,-393255]);
   points.push([tanchonStation.x,tanchonStation.z]);
   points.push([294032,-514039],[293998,-514072]);
+  for(const p of wellCourts)points.push([p.x,p.z]);
   points.push([taehongdan.x,taehongdan.z]);
   points.push([majon.x,majon.z]);
   points.push([phungo.x,phungo.z],[phungo.x-153,phungo.z+145]);
@@ -792,6 +802,53 @@ try{
     console.log('[PASS] Rajin yards,',houses.length,'homes,',steps,'steps,',tris,'triangles,',bytes+morphBytes,'bytes');
   }
 
+  for(const site of wellCourts){
+    const {kind,x,y,z,angle}=site;
+    const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    collider.warm(2000,x,z);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const o=wellScene({T,scene,sites:[site],collider});
+    assert.equal(scene.children.length,1);
+    assert.equal(scene.children[0].name,'KP well '+kind);
+    assert.equal(collider.extra.length,base+3);
+    const m=measure(scene);
+    assert.ok(m.tris>2500&&m.tris<7200&&m.bytes<2000000);
+    assert.equal(o.surface.floor(...at(0,3)),undefined);
+    let n=0;
+    for(let i=-20;i<=18;i++)for(let j=-19;j<=25;j++){
+      const p=at(i*.1,j*.1),h=o.surface.floor(...p);
+      if(h==null)continue;
+      n++;
+      const gap=h-surfaceAt(...p);
+      assert.ok(gap>=-.002&&gap<.27);
+      assert.ok(!Number.isFinite(collider.roadAt(...p)));
+    }
+    assert.ok(n>430);
+    if(kind==='path'){
+      let prev;
+      for(let j=-3;j<5;j++){
+        const h=o.surface.floor(...at(.79,j*.3+.15));
+        if(prev)assert.ok(prev-h>.13&&prev-h<.18);
+        prev=h;
+      }
+    }
+    for(const b of collider.extra.slice(base)){
+      const p={x:(b.x0+b.x1)*.5,z:(b.z0+b.z1)*.5};
+      const ground=o.surface.floor(p.x,p.z);
+      assert.ok(Number.isFinite(ground));
+      assert.ok(collider.push(p,.34,ground+.5));
+    }
+    const entry=kind==='lane'?1.13:kind==='path'?1.31:1.35;
+    const [u,v]=at(0,entry);
+    assert.ok(!collider.push({x:u,z:v},.32,o.surface.floor(u,v)+.5));
+    o.dispose();o.dispose();
+    assert.equal(o.surface.floor(x,z),undefined);
+    assert.equal(m.getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.ok(!collider.push({x,z},.34,y+.5));
+    console.log('[PASS] Well',kind,m.tris,m.bytes,n);
+  }
   // Taehongdan. Keep the cart lane open through a change of season.
   {
     const n=world.north,pin=n.places.find(p=>p.name==='대홍단 감자밭');
@@ -1310,6 +1367,40 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Manpo, hillside stairs and eight gates',tris,'triangles',bytes,'bytes');
+  }
+  // Keep the east and west clearings off both paths and the crossing.
+  {
+    const {x,z,angle}=haeanPlay,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const at=(a,b)=>[x+c*a-s*b,z+s*a+c*b];
+    collider.warm(1700,x,z);
+    const view=parkScene({T,scene,collider,sites:[haeanPlay]});
+    assert.equal(scene.children.length,1);
+    const m=measure(scene);
+    assert.ok(m.tris>15000&&m.tris<20000&&m.bytes<1920000);
+    assert.equal(collider.extra.length,base+16);
+    const pushes=(u,v)=>{
+      const [a,b]=at(u,v),h=view.surface.floor(a,b)??surfaceAt(a,b);
+      return !!collider.push({x:a,z:b},.29,h+.5);
+    };
+    for(const [u,v] of [[-21.18,-1.76],[-21.105,-.925],[-21.18,-3.43],[-22.56,2.32],
+      [-21.39,-6.545],[17.21,2.46],[23.75,2.42],[11.988,2.14]]){
+      assert.ok(pushes(u,v),'missing contact at '+[u,v]);
+    }
+    for(const [u,v] of [[0,0],[-5.63,0],[5.63,0],[0,1.41],[0,-1.41]]){
+      const [a,b]=at(19.35+u,2.5+v);
+      const rise=view.surface.floor(a,b)-surfaceAt(a,b);
+      assert.ok(rise>0&&rise<.16);
+    }
+    assert.equal(view.surface.floor(...at(19.35,4.1)),undefined);
+    for(let i=-17;i<=17;i++){
+      for(const [u,v] of [[-14.4,i],[1.94,i],[i+19,-2.27]])assert.ok(!pushes(u,v));
+    }
+    view.dispose();view.dispose();
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.equal(m.getReleased(),3);
+    assert.equal(view.surface.floor(...at(19.35,2.5)),undefined);
+    console.log('[PASS] Haean Park swings, sculpture and three paths',m.tris,m.bytes);
   }
   // The old packed footprint crossed the whole of the covered footway.
   // Test a line through each bay and a crossing between the two rows.
@@ -7709,6 +7800,85 @@ try{
     assert.equal(still.getReleased(),3);assert.equal(moving.getReleased(),2);
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Changsonggak stairs, service and release',tris,'triangles',bytes,'bytes',count,'steps');
+  }
+  // The west row stands above the lane. Cross each open gate,
+  // then check the cart on the asphalt and on the return path.
+  {
+    const n=world.north,place=n.places.find(p=>p.name==='금야읍 강냉이밭길 (위치 추정)');
+    assert.equal(place?.en,'Maize lane in Kumya (approximate location)');
+    const [X,Z,yaw]=n.view(place.name,place.x,place.z);
+    assert.ok(Math.hypot(X-21126.94338,Z+219858.59001)<.066);
+    assert.ok(Math.cos(yaw+65.65864*Math.PI/180)>.999);
+    const {x,z,angle}=kumyaLane,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const view=kumyaCart({T,scene,collider,sites:[kumyaLane],terrain:n.terrain});
+    await view.ready;
+    const mesh=scene.getObjectByName('KP Kumya maize lane');
+    const crew=scene.getObjectByName('KP Kumya oxcart');
+    const g=mesh.geometry,h=g.attributes.color,still=measure(mesh,true,false,true);
+    const moving=measure(crew,false,false,true);
+    const tris=still.tris+moving.tris,bytes=still.bytes+moving.bytes;
+    assert.ok(tris<36400&&bytes<1558000);
+    assert.ok(g.index.array instanceof Uint16Array&&g.attributes.position.count<65535);
+    const pos={x:X,z:Z};
+    const visit=(k,t=0,p=pos)=>{view.watch(()=>({k}),12);view.frame(t,p);};
+    visit('summer');
+    assert.equal(g.drawRange.count,g.index.count);
+    assert.ok(crew.visible&&crew.material.opacity>.95);
+    const green=h.array.slice(),full=g.attributes.position.array.slice();
+    visit('bare');
+    assert.ok(!crew.visible&&g.drawRange.count>0&&g.drawRange.count<g.index.count);
+    // The hut and its four feet stay in the winter batch. There
+    // must be headroom along the path between the maize strips.
+    const xyz=g.attributes.position,posts=new Set();
+    let high=-Infinity;
+    for(let j=0;j<g.drawRange.count;j++){
+      const i=g.index.getX(j),u=xyz.getX(i)*mesh.scale.x;
+      const v=xyz.getZ(i)*mesh.scale.z,y=xyz.getY(i)*mesh.scale.y;
+      if(u<5.7||u>9.6||v< -3.6||v>3.3)continue;
+      if(v>1.26)assert.ok(y<.96);
+      high=Math.max(high,y);
+      const a=u-7.525,b=v+.769;
+      if(Math.abs(Math.abs(a)-.806)<.084&&Math.abs(Math.abs(b)-.926)<.084&&y<.148){
+        posts.add((a>0?2:0)+(b>0?1:0));
+      }
+    }
+    assert.ok(high>5.12&&high<5.65);
+    assert.equal(posts.size,4);
+    visit('spring');assert.notDeepEqual(full,g.attributes.position.array);
+    visit('autumn');assert.deepEqual(full,g.attributes.position.array);
+    assert.notDeepEqual(green,h.array);
+    visit('summer');assert.deepEqual(green,h.array);
+    let count=0;
+    function clear(x,z){
+      const y=Math.max(surfaceAt(x,z),view.surface.floor(x,z)??-Infinity);
+      assert.ok(Number.isFinite(y)&&!collider.push({x,z},.4,y+.47));
+      count++;
+    }
+    for(const [x,z] of [[21126.94338,-219858.59001],[21133.298,-219861.465]])clear(x,z);
+    for(let j=0;j<=84;j++)for(const v of [1.819,2.327,2.884])clear(...at(5.21+j*.173,v));
+    const a=.738*Math.PI/180;
+    for(let i=-2;i<=2;i++)for(let j=0;j<=100;j++){
+      for(const side of [-.453,0,.453]){
+        const u=i*77.606/5+side,v=6.665+.118*j;
+        clear(21082.25+u*Math.cos(a)-v*Math.sin(a),-219924.102+u*Math.sin(a)+v*Math.cos(a));
+      }
+    }
+    const path={};
+    for(let j=0;j<=640;j++){
+      const d=kumyaLap*j/640;
+      kumyaAt(path,d);
+      const [x,z]=at(path.x,path.z);
+      clear(x,z);
+      visit('summer',(d+kumyaLap-20.537)*1000/.852,{x,z});
+      assert.ok(crew.visible&&crew.material.opacity<.001);
+      assert.ok(crew.skeleton.bones.every(b=>b.matrixWorld.elements.every(Number.isFinite)));
+    }
+    visit('summer',320000,{x:x+103,z});assert.ok(!crew.visible);
+    view.dispose();view.dispose();
+    assert.equal(still.getReleased(),3);assert.equal(moving.getReleased(),2);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Kumya gates, seasons and cart',tris,'triangles',bytes,'bytes',count,'steps');
   }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.

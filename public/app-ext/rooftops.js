@@ -733,7 +733,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const boxes = meta.obstacles[i];
     if (!boxes) return;
     const e = m4.elements;
-    for (const [cx, cz, hx, hz, h] of boxes) {
+    for (const bounds of boxes) {
+      const [cx, cz, hx, hz, h] = bounds;
       // the box is kept as an obstacle: an array of exactly 8 doubles (push grew it to 17 slots); .5 makes the literal a double array
       const pts = [.5, .5, .5, .5, .5, .5, .5, .5];
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -744,7 +745,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         x0 = Mmin(x0, wx); x1 = Mmax(x1, wx);
         z0 = Mmin(z0, wz); z1 = Mmax(z1, wz);
       }
-      const box = { pts, x0, x1, z0, z1, top: y + h * sy, base: y, kind: boxes[0][0] === cx && boxes[0][1] === cz ? meta.files[i] : '' }; // base, kind: carjack/street-tops.js (kind on the first box only)
+      const box = { pts, x0, x1, z0, z1, top: y + h * sy, base: y, kind: bounds === boxes[0] ? meta.files[i] : '' };
+      // The mechanical room belongs to its roof, a stepping stone to its
+      // stream bed. Neither is a wall through the storeys below it.
+      if (i === 1 || i === 38) box.low = y - 1.7;
       if (i === 11) box.hydrant = Math.round(x*4) + ',' + Math.round(z*4);
       // A fence stops people and cars (push) but not the arm of a street lamp above it (hits, which knows no height): as a rail, with bx and rt.
       if (i === 10) { box.bx = 0; box.rt = y - 1; }
@@ -1209,6 +1213,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       if (ready) runFountains(p, !lite);
       detail?.show(!lite);
       streets?.show(!lite);
+      coll.streetTops = __lib.streetTops;
       coll.propObstacles = lite && !obstacles.length ? null : obstacles;
     },
     dispose() {

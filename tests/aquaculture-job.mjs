@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { create } from '../public/jobs/aquaculture.js';
+import { recordBatch } from '../public/jobs/fishery.js';
+import { RULE, resolveSites, startShift, advanceShift, deliverShift, recordShift, restoreShift } from '../public/jobs/aquaculture.js';
+
+let nearestCalls = 0;
+const game = {
+  portBoats: { nearest: () => { nearestCalls++; return [{ i: 4, x: 12, z: -7 }]; } },
+  streamer: { korea: { toXZ: (lat, lon) => [lat * 100, lon * 10] } },
+};
+const origin = { lat: 35, lon: 127, kx: 91000, kz: 111000 };
+const live = { manifest: { origin }, portBoats: game.portBoats };
+const fromOrigin = resolveSites(live, { x: 12, z: -7 });
+assert.equal(fromOrigin.market.id, 'market:mokpo-seafood');
+assert.equal(fromOrigin.market.x, (126.389837 - origin.lon) * origin.kx);
+assert.equal(fromOrigin.market.z, (origin.lat - 34.787816) * origin.kz);
+assert.equal(resolveSites(live, { x: NaN, z: -7 }), null);
+const selected = resolveSites(game, { x: 12, z: -7 });
+assert.equal(selected.farm.id, 'port:4');
+assert.equal(selected.market.source, 'daily-markets:jn');
+const s = startShift({ id: 'aquaculture:test', farm: selected.farm, market: selected.market, day: 4 });
+advanceShift(s, RULE.seconds[0] + RULE.seconds[1] + RULE.seconds[2]);
+assert.equal(s.stage, 3);
+assert.ok(s.totalKg >= RULE.harvestKg[0] && s.totalKg <= RULE.harvestKg[1]);
+assert.equal(s.batch.source, 'aquaculture');
+const state = {};
+assert.equal(recordBatch(state, s.batch), s.batch);
+assert.equal(recordBatch(state, { ...s.batch }), s.batch);
+assert.throws(() => recordBatch(state, { ...s.batch, totalKg: s.totalKg + 1 }));
+assert.equal(deliverShift(s, { x: s.market.x - 100, z: s.market.z }), null);
+const restored = restoreShift(recordShift(s));
+assert.equal(restored.farm.id, selected.farm.id);
+const sale = deliverShift(restored, restored.market, 100);
+assert.equal(sale.batch.status, 'delivered');
+assert.equal(restored.finished, true);
+assert.equal(restored.stage, 4);
+assert.equal(deliverShift(restored, restored.market, 101), null);
+assert.equal(resolveSites({ portBoats: { nearest: () => [] } }, { x: 0, z: 0 }), null);
+
+let pos = { x: 12, z: -7 }, panel = null, paid = 0;
+globalThis.__game = game;
+const job = create({}, { me: () => pos, count: 0, here() {}, show: value => { panel = value; }, say() {}, done() { paid++; } });
+assert.equal(panel, null);
+assert.equal(job.start, undefined);
+const idle = job.rest();
+assert.equal(idle.acts.length, 1);
+idle.acts[0][2]();
+assert.equal(job.shift.stage, 0);
+nearestCalls = 0;
+for (let i = 0; i < 600; i++) job.step(1 / 60);
+assert.ok(nearestCalls <= 1);
+job.step(RULE.seconds.reduce((a, b) => a + b, 0));
+assert.equal(job.shift.stage, 3);
+assert.equal(nearestCalls, 0);
+assert.equal(paid, 0);
+pos = { x: job.shift.market.x, z: job.shift.market.z };
+const delivery = job.rest();
+delivery.acts[0][2]();
+assert.equal(paid, 1);
+// A pending action must recheck the berth if the player moved.
+globalThis.__game = live;
+pos = { x: 12, z: -7 };
+const stale = job.rest().acts[0][2];
+pos.x = 73;
+stale();
+assert.equal(job.shift, null);
+pos.x = 12;
+job.rest().acts[0][2]();
+pos.x = NaN;
+job.step(60);
+assert.equal(job.shift.elapsed, 0);
+pos.x = 12;
+job.step(60);
+assert.equal(job.shift.market.id, fromOrigin.market.id);
+assert.equal(paid, 1);
+job.stop();
+console.log('aquaculture job and duty integration tests passed');

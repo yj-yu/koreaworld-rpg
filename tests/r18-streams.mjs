@@ -254,6 +254,12 @@ try {
   assert.ok(stoneMesh.count > 0 && stoneMesh.visible, 'stepping stones visible near Cheonggyecheon');
   assert.ok(lampMesh.count > 0 && lampMesh.visible, 'promenade lamps visible near Cheonggyecheon');
   assert.equal(coll.push({ x: px, z: pz }, 0.3, 0.5), null, 'stepping stones remain walkable');
+  const m = new THREE.Matrix4();
+  stoneMesh.getMatrixAt(0, m);
+  const foot = new THREE.Vector3(-.47, .30, -.05).applyMatrix4(m);
+  const stoneY = coll.footingAt(foot, foot.y - .3, foot.y + .01);
+  assert.ok(Math.abs(stoneY - foot.y) < .001, 'stand on the actual placed stone');
+  assert.equal(coll.push(foot, .3, foot.y + .5), null, 'clear the sides while on top');
   assert.ok(coll.push({ x: toX(cgLamp[1]), z: toZ(cgLamp[0]) }, 0.3, 0.5), 'promenade lamp handrail blocks movement');
 
   // Low-spec mode must hide both meshes (0 DC) and clear obstacles
@@ -262,6 +268,7 @@ try {
   assert.equal(stoneMesh.visible, false, 'lowspec hides stepping stones (0 DC)');
   assert.equal(lampMesh.visible, false, 'lowspec hides promenade lamps (0 DC)');
   assert.equal(coll.propObstacles, null, 'lowspec clears obstacles');
+  assert.equal(coll.footingAt(foot, foot.y - .3, foot.y + .01), -Infinity, 'no invisible stepping stone');
 
   // Dispose must release every geometry, InstancedMesh, and material exactly once (0 GPU leaks)
   const disposed = new Map();

@@ -1,0 +1,126 @@
+.md-market {
+  --mk-line: #405569;
+  --mk-faint: #b6c6d8;
+  --mk-gold: #ffda88;
+  --mk-mint: #80e3c5;
+  color: #f3f7fb;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.md-market * { box-sizing: border-box; min-width: 0; }
+.md-market p, .md-market h3, .md-market h4 { margin: 0; }
+.md-market button, .md-market summary {
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--mk-line);
+  border-radius: 9px;
+  background: #25364a;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+  touch-action: manipulation;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.md-market button:disabled { opacity: .5; cursor: default; }
+.md-market button:focus-visible, .md-market summary:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.md-market button:hover { border-color: white; }
+.md-market .mk-primary, .md-market .mk-tags .mk-met { background: var(--mk-mint); color: #102a27; }
+.md-market .mk-dim, .md-market .mk-blocked { color: var(--mk-faint); }
+.md-market .mk-advised { outline: 2px solid var(--mk-gold); outline-offset: 2px; }
+.md-market .mk-bake { --tone: #ffca82; }
+.md-market .mk-photo { --tone: #acccff; }
+.md-market .mk-garden { --tone: #a2e58d; }
+.md-market .mk-clay { --tone: #ffa68b; }
+.md-market .mk-play { --tone: #ffda88; }
+.md-market .mk-sew { --tone: #ffb5d1; }
+.md-market .mk-book { --tone: #ceb6ff; }
+.md-market .mk-hall { --tone: #80e3c5; }
+.md-market .mk-head, .md-market .mk-tools, .md-market .mk-row, .md-market .mk-tags,
+.md-market .mk-dates, .md-market .mk-options, .md-market .mk-lot, .md-market .mk-entry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.md-market .mk-head, .md-market .mk-lot, .md-market .mk-entry {
+  justify-content: space-between;
+  margin-block: 6px;
+}
+.md-market .mk-row { flex-wrap: nowrap; }
+.md-market .mk-tools { justify-content: flex-end; }
+.md-market .mk-tools > :first-child { margin-right: auto; }
+.md-market .mk-tools button { padding-inline: 8px; }
+.md-market .mk-live { min-height: 32px; padding-block: 6px; color: var(--mk-gold); }
+.md-market .mk-warn { color: #ffb3a9; }
+.md-market .mk-passport {
+  display: grid;
+  gap: 8px;
+  padding: 11px;
+  margin-block: 10px;
+  border: 1px dashed #62798c;
+  border-radius: 10px;
+  background: #172635;
+}
+.md-market .mk-tags strong { min-width: 74px; font-size: 13px; }
+.md-market .mk-tags span { font-size: 13px; background: #2c4157; padding: 4px 7px; border-radius: 6px; }
+.md-market .mk-tags .mk-stamp {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  color: var(--tone);
+  border: 2px solid;
+  line-height: 1;
+  font-size: 17px;
+}
+.md-market .mk-tags .mk-blank { border: 1px dashed #7091a9; }
+.md-market .mk-dates button { flex: 1; padding-inline: 3px; }
+.md-market .mk-dates button[aria-pressed=true] { color: #3b290b; background: var(--mk-gold); }
+.md-market .mk-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(242px, 100%), 1fr)); }
+.md-market .mk-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mk-line);
+  border-radius: 10px;
+  background: #1a2a3b;
+  padding: 0 12px 12px;
+}
+.md-market .mk-card::before {
+  content: '';
+  height: 8px;
+  background: repeating-linear-gradient(90deg, var(--tone) 0 16px, #35465d 16px 32px);
+  margin: 0 -12px 12px;
+  border-radius: 10px 10px 0 0;
+}
+.md-market .mk-seal {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--tone);
+  color: #142233;
+  font-size: 20px;
+}
+.md-market .mk-flag { color: var(--tone); margin-left: auto; text-align: right; }
+.md-market .mk-quote { margin-block: 10px auto; padding-bottom: 10px; font-size: 13px; color: var(--mk-faint); }
+.md-market .mk-lot { padding-top: 6px; margin-bottom: 0; border-top: 1px solid var(--mk-line); }
+.md-market .mk-lot strong { text-align: right; }
+.md-market .mk-options { margin-top: 12px; }
+.md-market .mk-options button { flex: 1; }
+.md-market .mk-info { margin-top: 10px; }
+.md-market .mk-info summary { padding: 10px; }
+.md-market .mk-info p { margin-top: 8px; }
+.md-market .mk-end { display: grid; gap: 10px; text-align: center; }
+.md-market .mk-total { color: var(--mk-gold); font-size: 26px; }
+.md-market .mk-ledger { list-style: none; text-align: left; padding: 0; margin: 0; }
+.md-market .mk-entry { border-left: 4px solid var(--tone); background: #1a2a3b; padding: 8px; }
+.md-market .mk-entry > strong { color: var(--tone); }

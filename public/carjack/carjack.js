@@ -5,6 +5,7 @@
 // 이 게임의 교통 인스턴스 차량(src/traffic agents)과 플레이어 차(src/fleet)에 맞게 다시 썼습니다.
 import { createStanding, ledge, local as localOn, spot as spotOn, topOf } from './car-climb.js';
 import { createStreetTops } from './street-tops.js';
+import { createStreetDecks, streetCovers } from './street-decks.js';
 import { TOP, BOLLARD, CANOPY, DOCKS, DOCK_TOP, meetPosts } from './street-posts.js';
 import { sayAt, aboard } from '../npc/speech-bubble.js';
 import { createStreetBikes, lightBox } from './street-bikes.js';
@@ -333,9 +334,16 @@ export function createCarjack(g) {
     let best = null, B = null; const at = { x: P.x, y: foot, z: P.z };
     for (let i = 0; i < nearN; i++) { const c = near8[i]; if (hypot(c.vx, c.vz) > .6 || abs(c.y - P.y) > 1.2) continue; const l = ledge(c, P, dx, dz, reach); if (l && !(best?.edge <= l.edge)) { best = l; B = { ...c }; } }
     // 등받이 뒤에서는 못 올라가고, 누가 앉아 있거나 서 있는 자리도 비켜 둔다
-    for (const c of things.look()) {
-      if (abs(c.y - P.y) > 1.2 || c.back && localOn(c, P.x, P.z).s < -c.hw) continue; const l = ledge(c, at, dx, dz, reach); if (!l || best?.edge <= l.edge) continue;
-      const q = spotOn(c, l.a, l.s); if (!(G().npc?.active || []).some(p => hypot(p.x - q.x, p.z - q.z) < .5)) { best = l; B = c; }
+    for (const c of things.look(foot).concat(decks.grips(P))) {
+      if (!c.solid && abs(c.y - P.y) > 1.2 || c.back && localOn(c, P.x, P.z).s < -c.hw) continue; const l = ledge(c, at, dx, dz, reach); if (!l || best?.edge <= l.edge) continue;
+      const q = spotOn(c, l.a, l.s), y = foot + l.rise;
+      if (decks.ceil(q.x, q.z, y, y + 1.7) < Infinity) continue;
+      if (!(G().npc?.active || []).some(p => hypot(p.x - q.x, p.z - q.z) < .5)) { best = l; B = c; }
+    }
+    const lip = decks.lip(at, dx, dz, reach, best?.edge);
+    if (lip) {
+      const q = lip.now();
+      if (!(G().npc?.active || []).some(p => hypot(p.x - q.x, p.z - q.z) < .5)) return lip;
     }
     if (!best) return null; const who = B.who, m = typeof who === 'object' ? who.motion : null;
     return { ...best, now(o = {}) { if (m) { B.x = m[4]; B.y = m[5]; B.z = m[6]; B.yaw = m[9]; m[2] = who.maxSpeed ? max(m[2], .3) : m[2]; } spotOn(B, best.a, best.s, o); o.y = topOf(B, best.a, best.s); return o; }, stand() { tops.put(B, best.a, best.s); tread(who, 2); } };
@@ -348,6 +356,7 @@ export function createCarjack(g) {
     const n = o.name, pn = o.parent?.name || '';
     if (n === 'streetlights' || n === 'streetlights-tee' || n === 'traffic-light-poles') return 1;
     if (n === 'bus-stops') return 2;
+    if (n === 'regional-metro-entrances') return 4;
     if (n === 'crossing-bollards') return 6;
     if (n === 'ddareungi-station') return 7;
     // A trunk pool is told by its slot (src/streamer.js treeSlot, as traffic-ext/road-impacts.js tells it). Its shape no longer says
@@ -386,14 +395,16 @@ export function createCarjack(g) {
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = (x + 4096) * 8192 + z + 4096; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); }
   }
   function rebuildObs() {
-    grid.clear(); obs.length = 0; obsX = P.x; obsZ = P.z;
+    grid.clear(); decks.clear(); obs.length = 0; obsX = P.x; obsZ = P.z;
     const R = 55, sc = G().scene; if (!sc) return;
     // Utility poles are told by the layer they belong to. Their shape no longer says it: the box of the model now takes in the
     // unfolded transformer and line fittings (morph targets), so classify() let every pole through and people walked through them.
     const poles = G().streetPoles?.mesh;
     sc.traverse(o => {
-      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops' && o.name !== 'traffic-light-poles' && o.name !== 'crossing-bollards' && o.name !== 'ddareungi-station') return;
-      const k = o === poles ? 1 : kindOf(o); if (!k) return;
+      if (!o.isInstancedMesh || !o.count) return;
+      const sheet = (o.visible || o.streetBatch?.visible) && streetCovers.get(o.name);
+      if (!sheet && !o.visible && o.name !== 'bus-stops' && o.name !== 'traffic-light-poles' && o.name !== 'crossing-bollards' && o.name !== 'ddareungi-station') return;
+      const k = sheet ? 8 : o === poles ? 1 : kindOf(o); if (!k) return;
       // how high the post stands for whoever flies (street-posts.js). A trunk: its model, as tall as the tree was drawn
       const up = o === poles ? TOP.pole : k === 1 ? TOP[o.name] : k === 5 ? TOP.sign : k === 3 ? o.geometry.boundingBox?.max.y || .9 : 0;
       const a = o.instanceMatrix.array, segs = k === 2 ? SHELTER : k === 4 ? CANOPY : k === 7 ? DOCKS : null, high = k === 7 ? DOCK_TOP : 2.6;
@@ -402,12 +413,34 @@ export function createCarjack(g) {
         if (abs(x - P.x) > R || abs(z - P.z) > R || !(a[j] || a[j + 2])) continue;
         if ((k === 1 || k === 3 || k === 6) && a[j + 5] < .3) continue;
         // A bollard at a crossing and the bicycles in a bike station were air: people, the player and the sky suit went through them.
-        if (k === 6) { addOb({ ax: x, az: z, bx: x, bz: z, r: BOLLARD.r, y0: y - 0.5, y1: y + BOLLARD.top, t: y + BOLLARD.top }); continue; }
+        if (k === 6) { addOb({ ax: x, az: z, bx: x, bz: z, r: BOLLARD.r, cap: true, y0: y - 0.5, y1: y + BOLLARD.top, t: y + BOLLARD.top }); continue; }
+        if (sheet) {
+          decks.cover(a, j, false, null, sheet);
+          // The two steel columns support the glass away from the shop wall.
+          if (o.name === 'building-glass-canopy') for (const u of [-2.86, 2.86]) {
+            const ax = x + a[j] * u + a[j+8] * 2.3, az = z + a[j+2] * u + a[j+10] * 2.3, top = y + a[j+5] * 3.62;
+            addOb({ ax, az, bx:ax, bz:az, r:.085, y0:y-.25, y1:top, t:top });
+          }
+          if (o.name === 'apt-gate') for (const u of [-2.7, 2.7]) {
+            const ax = x + a[j] * u, az = z + a[j+2] * u, top = y + a[j+5] * 3.5;
+            addOb({ ax, az, bx:ax, bz:az, r:.61 * hypot(a[j], a[j+2]), y0:y-.55, y1:top, t:top });
+          }
+          continue;
+        }
         if (!segs) { addOb({ ax: x, az: z, bx: x, bz: z, r: k === 3 ? 0.32 : k === 5 ? 0.3 : 0.2, y0: y - 0.5, y1: y + (k === 3 ? 3.2 : 4), t: up ? y + (k === 3 ? up * hypot(a[j + 4], a[j + 5], a[j + 6]) : up) : undefined }); continue; }
         // 인스턴스 회전(크기 제거)으로 지역 좌표 벽을 월드로
         const sx = hypot(a[j], a[j + 2]) || 1, c0 = a[j] / sx, s0 = a[j + 2] / sx, sz = hypot(a[j + 8], a[j + 10]) || 1, c2 = a[j + 8] / sz, s2 = a[j + 10] / sz;
         const W = (u, v) => [x + c0 * u * sx + c2 * v * sz, z + s0 * u * sx + s2 * v * sz];
-        for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, y0: y - 0.5, y1: y + high, t: y + high }); }
+        if (k === 2 || k === 4) {
+          decks.cover(a, j, k === 2, o.geometry.attributes?.aRoof?.array[i]);
+          if (k === 2) {
+            // The seat in traffic-meta.shelterSpecs is 3.4 m wide. Round
+            // the ends like the other fixtures without closing the aisle.
+            const [ax, az] = W(-1.21, .37), [bx, bz] = W(1.81, .37);
+            addOb({ ax, az, bx, bz, r: .19, cap: true, y0: y - .5, y1: y + .493, t: y + .493 });
+          }
+        }
+        for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, cap: k === 7, y0: y - 0.5, y1: y + high, t: y + high }); }
       }
     });
     // 주차된 차: 행인(근거리 시민, 플레이어 45 m 안 원경 군중)이 차 몸을 뚫고 걷지 않고 돌아간다. 차 길이 방향 선분 + 반 폭 (캡슐, 단순화).
@@ -424,6 +457,8 @@ export function createCarjack(g) {
   // wall does there (autofly.js strike: thrown back, grip lost, turned along). The list is made anew every 0.4 s for 55 m round the
   // flyer, so up to about 135 m/s; above that a post can be missed.
   const slide0 = g.coll?.slideFlight, cellAt = (x, z) => grid.get(cellK(x, z));
+  const decks = createStreetDecks(cellAt, obs);
+  if (g.coll) g.coll.streetDecks = decks;
   if (slide0) g.coll.slideFlight = function (q, target, v, dt) {
     const x0 = q.x, z0 = q.z, wall = slide0.call(this, q, target, v, dt);
     return meetPosts(cellAt, x0, z0, target, v) || wall;
@@ -434,7 +469,7 @@ export function createCarjack(g) {
     const list = grid.get(cellK(p.x, p.z)); if (!list) return null;
     let hit = null;
     for (const o of list) {
-      if (y < o.y0 - 1.6 || y > o.y1 || o.pk && !cars) continue;
+      if (y < o.y0 - 1.6 || y > o.y1 || o.cap && y >= o.y1 - 1e-6 || o.pk && !cars) continue;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? clamp(((p.x - o.ax) * ex + (p.z - o.az) * ez) / L2, 0, 1) : 0;
       const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const need = o.r + rr, d2 = dx * dx + dz * dz;
       if (d2 >= need * need) continue;

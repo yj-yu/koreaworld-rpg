@@ -174,5 +174,11 @@ export function matchLayout(site,plan) {
     const [a,b]=axes.map(...mix(r.l,r.r,.5));
     seats.push(Math.round(a*10),Math.round(r.h*10),Math.round(b*10));
   }
-  return {at:[x,0,z],dir:site.bearing-90,seats};
+  // The game uses the same wall segments and heights as the mesh. The
+  // spectator sits in an actual lower-bowl row beside the home tunnel.
+  const diamond=([u,v])=>[home-v,u];
+  const walls=plan.sections.filter(s=>s.out).map(s=>[diamond(s.field),diamond(s.end),s.railHeight]);
+  const row=rows.find(r=>r.side===1&&r.i===2&&!r.level&&r.row===15) || rows[0];
+  const eye=mix(row.l,row.r,(Math.floor(row.count/2)+.5)/row.count);
+  return {at:[x,0,z],dir:site.bearing-90,seats,walls,seat:[...diamond(eye),row.h+1.22]};
 }

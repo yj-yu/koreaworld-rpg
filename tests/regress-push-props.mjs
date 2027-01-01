@@ -60,6 +60,7 @@ const streetRows = [[7, 0, 0, 0, 1.57, 0.97], [8, 72.6, 0, -9.7, -1.98], [9, 109
 // A parcel locker and a post box stand where rooftops.js keeps one (it draws the share of them that Seoul really has).
 const bakeRows = [[23, 90.5, 0.5, 24.7, 2.62], [27, 50, 0.5, 10.3, 3.14], [15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0], ...streetRows], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 for (const [i,slot] of [15,69,148,148,148,148].entries()) bakeRows.push([slot,121+i*3,0,60,0]);
+bakeRows.push([names.indexOf('roof-hvac-tower'), 100, 20, 96, .37]);
 const warnings = [];
 let props, pending;
 try {
@@ -97,11 +98,20 @@ try {
   assert.equal(coll.push({ x: 0, z: 0 }, .3, .5), null, 'gantry lane must stay open');
   assert.ok(coll.push({ x: .1, z: 10.2 }, .3, .5), 'gantry leg blocks movement');
   const origin = new THREE.Vector3(), matrix = new THREE.Matrix4();
+  const plant = scene.getObjectByName('roof-hvac-tower');
+  assert.ok(plant.count > 0 && plant.visible);
+  plant.getMatrixAt(0, matrix);
+  origin.set(-.825, 0, 0).applyMatrix4(matrix);
+  assert.equal(coll.push(origin, .35, .5), null, 'no machinery wall on a lower floor');
+  assert.equal(coll.hits(origin, .35), false, 'no street footprint for rooftop machinery');
+  assert.equal(coll.footingAt(origin, 20, 25), 23.6, 'mechanical room roof');
+  assert.ok(coll.push(origin, .35, 20.5), 'the room stops someone on the roof');
   guardrail.getMatrixAt(0, matrix);
   origin.set(.1, 0, 0).applyMatrix4(matrix);
   assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), 'guardrail blocks movement');
   assert.ok(scene.getObjectByName('park-bench-lamp').visible);
   assert.ok(coll.push({ x: -.28, z: 59.9 }, .3, .5), 'park bench blocks movement');
+  assert.equal(coll.footingAt({ x: -.28, z: 60 }, 0, 2), .47, 'feet on the seat below the backrest');
   for (const name of ['parcel-locker', 'seoul-postbox']) assert.equal(scene.getObjectByName(name).count, 1, `${name}: only the drawn share stands`);
   { const m = scene.getObjectByName('seoul-hydrant'), at = Array.from({ length: m.count }, (_, i) => (m.getMatrixAt(i, matrix), Math.hypot(matrix.elements[12] - 36, matrix.elements[14] + 10.1))).filter(d => d < 4);
     assert.ok(at.length === 1 && at[0] >= 1.2 && at[0] < 2.5, 'a hydrant baked on the asphalt moves to the paving beside it'); }
@@ -111,6 +121,9 @@ try {
     m.getMatrixAt(0, matrix);
     origin.set(0, 0, 0).applyMatrix4(matrix);
     assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), `${name} blocks movement`);
+    const b = coll.propObstacles.find(b => b.kind === name);
+    const top = name === 'sedge-planter' ? b.base + (b.top - b.base) * .36 / .78 : b.top;
+    assert.ok(Math.abs(coll.footingAt(origin, 0, Infinity) - top) < .001, `${name} carries the player`);
   }
   for (let i = 0; i < 4; i++) props.update(1, { x: 170 * (i % 2), z: 0 }, 'night');
   assert.equal(scene.children.length, names.length + 2, 'rebuild reuses instance batches');

@@ -10,7 +10,7 @@ import { createStroke, STROKE, HOME, carryGoods } from './player-moves.js';
 import './contact-moves.js';
 import { pickCitizenArchetype } from '../npc/core.js';
 import { createWeight } from './feet.js';
-import { treadAt, loadStairs } from './treads.js';
+import { treadAt, propTreadAt, loadStairs } from './treads.js';
 import { current } from '../god/body.js';
 import { settle, worn as rented, under, outfitOf } from '../visit/hanbok-core.js';
 
@@ -25,6 +25,7 @@ export async function createPlayer(host, localSkin) {
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
   if (globalThis.__koopLib?.assetUrl) void loadStairs(globalThis.__koopLib.assetUrl('data/road-structures.bin'));
   const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2) - (game().st?.mud || 0); }; // mud: how deep the feet are in it (nature/flat-walk.js)
+  const propHeights = (x, z) => propTreadAt(game()?.streamer?.collider?.streetDecks, x, z, tall);
   const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
 
   // Living as a citizen: the same face and the same clothes as the person who was seen in the street (street.js), until the
@@ -109,7 +110,11 @@ export async function createPlayer(host, localSkin) {
       if (!afoot) weight.set(at.x, at.z, yaw); else weight.step(dt, at.x, at.z, yaw);
       const dx = weight.x - at.x, dz = weight.z - at.z, s = Math.sin(yaw), k0 = Math.cos(yaw); body.obj.position.x = dx * k0 - dz * s; body.obj.position.z = dx * s + dz * k0;
       // Up and down a step the position jumps; the body takes a moment for it, and stands as low as its lower foot needs.
-      const jump = at.y - tall; tall = at.y; if (!afoot || !state.onGround) rise = 0; else { if (Math.abs(jump) > .03 && Math.abs(jump) < .45) rise = Math.max(-.4, Math.min(.4, rise - jump)); rise *= Math.exp(-11 * dt); } body.obj.position.y = rise + body.down; const floor = afoot && state.onGround ? game()?.surfaceAt?.(at.x, at.z, at.y, 1.2) : NaN; body.ground = Math.abs(floor - at.y) < .3 ? heights : null; body.afoot = afoot && !!state.onGround && !falling;
+      const jump = at.y - tall; tall = at.y; if (!afoot || !state.onGround) rise = 0; else { if (Math.abs(jump) > .03 && Math.abs(jump) < .45) rise = Math.max(-.4, Math.min(.4, rise - jump)); rise *= Math.exp(-11 * dt); } body.obj.position.y = rise + body.down;
+      const floor = afoot && state.onGround ? game()?.surfaceAt?.(at.x, at.z, at.y, 1.2) : NaN;
+      const onProp = floor < tall - .001 && game()?.streamer?.collider?.footingAt?.(at, floor, tall + .001) >= tall - .001;
+      body.ground = onProp ? propHeights : Math.abs(floor - tall) < .3 ? heights : null;
+      body.afoot = afoot && !!state.onGround && !falling;
       const pace = still || sitting ? 0 : !afoot ? speed : gait > 0 || weight.speed > .3 ? Math.max(.05, weight.speed) : 0;
       c.pace = speed; body.step(dt, pace, wave ? 'wave' : undefined, c, chat?.line || '');
       // The gesture has solved the hand in body coordinates. The host owns

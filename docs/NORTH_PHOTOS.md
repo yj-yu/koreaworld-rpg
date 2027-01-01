@@ -659,6 +659,14 @@ The two Hamhung views show both tall compact crowns and a lower, uneven line bey
 
 Of 194 source ways in the final set, four specify deciduous foliage, three specify broad leaves and the rest have neither tag. The mix of shapes, branch heights, seasons and roadside treatment is an interpretation. A mapped line records neither individual trees nor their present condition. See the [source and licence notes](NORTH.md).
 
+<a id="street-walls"></a>
+
+### 기와 담과 낮은 울타리 / Tiled walls and open railings
+
+[개성의 골목](https://www.flickr.com/photos/mytripsmypics/3561532257)과 [담이 꺾이는 자리](https://www.flickr.com/photos/mytripsmypics/25017789727/)에서 보이는 세로 벽돌과 붉은 가로 줄, [자전거 뒤편](https://www.flickr.com/photos/32681890%40N06/23259766334/)의 회색 벽돌을 참고했다. [아이들이 걷는 길](https://www.flickr.com/photos/32681890%40N06/23938671732/)에서는 모서리를 깎은 흰 면의 비례와 기와 색을 봤다. [물가 마을](https://kp.china-embassy.gov.cn/zxxx/202510/t20251031_11744935.htm)에서는 낮은 황토색 기단 위로 흰 울타리가 이어진다. 벽돌 줄눈과 빗물 자국은 게임에서 그린다. 각 길의 실제 벽돌 크기나 울타리 구멍 모양은 추정이다.
+
+The lane and courtyard corner in Kaesong show upright bricks below a red horizontal band. The cycling scene shows a grey variant. The children walking past a white wall give a sense of scale for the clipped corners and the green coping. A village photograph by the water shows white railings above an ochre base. The game draws its own mortar and rain marks. Brick dimensions and the shape of the openings at each site are estimates.
+
 <a id="farm-homes"></a>
 ### 청산리 살림집 / Chongsan-ri Farm Homes
 
@@ -1095,6 +1103,16 @@ Compare the [square and bank entrance](https://www.38north.org/2014/12/rfrank121
 2026년 9월 12일 [Copernicus Sentinel-2 L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A)의 10m 자연색 영상은 큰 지붕과 광장의 상대 위치를 확인하는 데만 썼다. 사진이나 위성 영상은 게임에 넣지 않았다.
 
 The 10 m true-colour image from [Copernicus Sentinel-2 L2A, 12 September 2026](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A) supports only the broad positions of the square and large roofs. No photos or satellite pixels ship with these models.
+
+<a id="well-courts"></a>
+
+### 마을 우물 / Wells and water containers
+
+[남포 일대 들판 사진](https://www.flickr.com/photos/mytripsmypics/39183219114/)의 둥근 바닥, 낮은 물턱과 배수 홈, 비스듬한 판자, 주황색 물통 둘을 봤다. [만경대의 돌우물](https://www.flickr.com/photos/iancowe/55092623133/)에서는 어긋난 석재 이음매, 테두리와 밧줄을, [평안북도에서 물을 받는 모습](https://www.dailynk.com/20240828-1/)에서는 색이 다른 플라스틱 통을 참고했다. [펌프 수도에 관한 취재](https://www.rfa.org/korean/listen/north-korea-black-market/2025/04/18/north-korea-drought-pump-water/)를 읽고 골목에는 작은 손펌프를 그렸다.
+
+[토성리 부근](https://www.openstreetmap.org/node/6470202899)은 펌프가 없다고 표시돼 있다. [온대진리 쪽](https://www.openstreetmap.org/node/3939238796)의 돌계단은 게임의 비탈에 맞췄다. [청성로동자구](https://www.openstreetmap.org/way/724165764)는 지도에 그려진 둥근 우물의 중심을 썼다. 세 장소의 우물 위치만 지도에서 확인했다. 재료, 덮개, 펌프와 물통은 다른 지역의 자료로 재구성했다.
+
+The two mapped points and the centre of the circular outline locate the wells. The field site has no pump on the map. Photographs of other places inform the concrete apron, wet spillway, stone joints, rope and pails. The stepped path fits the local relief. The hand pump and all fittings are illustrative. No photographs or water quality data are bundled.
 
 <a id="jangchon-yards"></a>
 
@@ -1832,6 +1850,21 @@ The front view shows a recessed entrance, blue-green tiles, pale columns and rai
 
 An overhead view published in 2013 and two 10 m Sentinel-2 scenes from May and August 2026 helped orient the settlement along the river. The three footprints have no recorded use. Their functions, heights, floral reliefs, paving, planting and laundry are estimates. Indoor displays inspired the outdoor counter. The vendor, stall location and opening hours are fictional.
 
+<a id="kumya-maize"></a>
+### 금야읍 강냉이밭길 / Maize lane in Kumya
+
+[Ray Cunningham의 금야 소달구지 사진](https://www.flickr.com/photos/zaruka/4963614693/)에서 짙은 반소매 차림의 사람, 갈색 소, 두 바퀴 달린 빈 수레와 뒤쪽 강냉이를 참고했다. [2024년 금야읍농장 사진](https://regimewatch.com/nk/article/agricultural-workers-in-kumya-county-of-dprk-move-into-new-houses-b901cbdb)에서 낮은 살림집의 황토색 외벽, 현관 위로 교차하는 지붕, 구멍담과 흰 기둥, 뒤쪽 공동주택의 붉은 난간을 골랐다. 두 사진의 촬영 지점이 같다고 보지는 않았다.
+
+[농로 옆 언덕 사진](https://www.flickr.com/photos/zaruka/4949219028)에서 나무 기둥에 올린 원두막과 사다리를, [수확철 밭 사진](https://www.asiapress.org/rimjin-gang/2023/10/photo/poor-harvest3/)에서 짚을 엮은 처마와 옆벽을 살폈다. 서로 다른 곳의 모습이다. 금야읍에서 원두막의 위치는 확인하지 못했다. 게임에서는 강냉이밭 여섯 이랑을 짧게 끝내고 그 자리에 원두막을 놓았다. 버팀목과 짚을 동여맨 띠, 안쪽의 나무의자와 돗자리는 추정이다. 사다리는 올라갈 수 없다.
+
+[읍 서쪽 도로](https://www.openstreetmap.org/way/731248939)와 주변 건물 윤곽은 OpenStreetMap 기여자 자료다. 2025년 6월 22일과 2026년 5월 1일의 Copernicus Sentinel-2 L2A 영상(52SCJ, 10m)은 논밭과 강의 방향을 보는 데 썼다. 사진 속 집의 주소, 작물의 종류와 실제 운행 경로를 위성에서 확인할 수 없어서 게임에서는 추정한 배치와 동선을 쓴다.
+
+[Ray Cunningham's Kumya photograph](https://www.flickr.com/photos/zaruka/4963614693/) shows a driver in dark short sleeves, a brown ox and an empty two-wheeled cart with maize beyond. [Photos of Kumya Township Farm in 2024](https://regimewatch.com/nk/article/agricultural-workers-in-kumya-county-of-dprk-move-into-new-houses-b901cbdb) informed the ochre walls, short roofs crossing the main ridges, white piers, pierced brick panels and red balcony rails. The pictures may show different parts of town.
+
+The raised platform and ladder come from the farm road photograph. The woven side panels and overhanging straw draw on a separate harvest photograph. The game places the shelter at the ends of six shortened ridges. Its location, braces, lashings, bench and mat are estimates. The ladder is decorative.
+
+[The road west of town](https://www.openstreetmap.org/way/731248939) and building outlines come from OpenStreetMap contributors. Copernicus Sentinel-2 L2A scenes for 22 June 2025 and 1 May 2026 (52SCJ, 10 m) give the general orientation of fields and river. The addresses, crops on these plots and cart route are estimates. The game includes original geometry and procedural textures.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane
@@ -1929,6 +1962,19 @@ The model follows the [building outlines south of the Tumen](https://www.openstr
 The square has [a steel sign rack](https://www.flickr.com/photos/kernbeisser/3356186902/) and [a handcart](https://commons.wikimedia.org/wiki/File:Train_station_of_Sinanju.jpg). The [platform view](https://commons.wikimedia.org/wiki/File:Sinanju_Chongnyon_Station.jpg) shows the short name, paired arches, loudspeakers and white planters. A [satchel and a parcel](https://commons.wikimedia.org/wiki/File:Sinanju_Station_01.JPG) inspired the anonymous passenger. The panel above the doors is an anonymous sketch. The long inscription was shortened to omit names.
 
 The station, square and canopy follow the OpenStreetMap ways linked above. Copernicus Sentinel-2 L2A scenes of 21 and 26 September 2025 and 14 May 2026 (tile 51SYD) helped check the colour and direction of the long roof. The photographs predate the satellite views. The connection between the old footbridge and the current canopy is unclear, so the bridge is omitted. Heights, platform edges, roof pitch, steel frames, the walk through the building, ticket windows, lighting and luggage positions are estimates.
+
+<a id="haean-play"></a>
+
+### 라진 해안공원의 두 빈터 / Two clearings in Haean Park, Rajin
+
+- [공원 사진](https://koryogroup.com/travel-guide/hae-an-park-rason-north-korea-travel-guide)에서 둥근 콘크리트 몸체 네 개와 두 개, 높은 이음부와 낮은 흰 턱을 보았다. [2013년 그네 사진](https://josephferrispics.wordpress.com/2013/10/27/where-in-the-world/)에는 녹색 쇠기둥과 구부러진 좌판, 고정쇠, 노란 바퀴가 보인다. 나무 의자는 [라진의 롤러스케이트 사진](https://www.flickr.com/photos/zaruka/9245564327/)을 참고했다.
+- [동쪽](https://www.openstreetmap.org/node/4924848879)과 [서쪽](https://www.openstreetmap.org/node/4924848956) 두 지점에는 시설 이름이 없다. [가로로 난 산책로](https://www.openstreetmap.org/way/1147635449)와 [두 갈래 길](https://www.openstreetmap.org/way/1159666878)은 비워 두었다. 동쪽 시설은 지도 지점에서 약 1 m 옮겼다. 영상으로는 작은 시설을 식별할 수 없다. 어느 쪽에 무엇이 있었는지, 치수와 뒷면, 벤치 자리는 추정했다.
+
+The Koryo Group photographs show a set of four and a pair of concrete forms, a tall arch and a low kerb. Joseph A. Ferris III photographed the green frame, flexible seats, fasteners and yellow wheels in 2013. A photograph of a skater in Rajin informed the slatted bench.
+
+Neither mapped attraction has a name. Both arms of the walk and the connecting path stay open. The east plot is about one metre from its map point. Sentinel imagery shows the wider setting but cannot resolve these objects. Assignment to each clearing, dimensions, hidden surfaces and bench positions are estimates.
+
+Copernicus Sentinel-2 L2A, 10 m, `S2B_52TFM_20261008_0_L2A`, `S2B_52TFM_20261028_0_L2A`.
 
 <a id="haean-gate"></a>
 

@@ -2,6 +2,7 @@
 //   추정 (estimates): the size of the room (a part of the real halls), the plan of the stands and the hours. The fair and its makers are invented.
 //   Kept light: one sheet of 1024 by 512 and two meshes for all that stands still. hall.js frees everything when one leaves.
 // Room metres: one comes in at z 0 and looks toward +z.
+import { pressPrompt } from './fair-press.js';
 import { openHall } from './hall.js';
 import { shapes } from './shapes.js';
 import { acts, visitors, smooth } from './seongsu-popups-hall.js';
@@ -108,6 +109,7 @@ export function plan(THREE, K, A, { low, hour }) {
       A.hall.move(0, wz - 1, .12, 0); A.doing('high_hand'); K.cue('switch', .4); const from = wheel.rotation.z, by = 14 + random() * 9; await A.run(5, k => { wheel.rotation.z = from + by * (1 - (1 - k) ** 3); }); if (A.closed) return; A.doing(null); const i = under(wheel.rotation.z);
       if (i === 7) { say('draw', '한 번 더! 다시 돌리세요'); return; } st.spun = 1; if (i === 4) { say('draw', '꽝이네요. 대신 귤 하나 드릴게요'); await K.reward('wheel', 30, { fx: 'eat', icon: '🍊' }); return; }
       A.doing('cheer'); K.cue('race_fanfare', .45); say('draw', '축하해요!'); await K.reward('wheel', 60, { fx: 'boost', icon: '🎁' }); if (!A.closed) K.say('추첨 선물: {p}', { p: K.tr(PRIZE[i]) }); }) },
+    { ...pressPrompt(K, A, run => act(null, 0, 0, run), st.got), ok: () => st.has },
   ];
   const pos = a => .5 - .47 * cos(a * PI * 2);
   const api = { group, start: { x: 0, z: 1.8, yaw: 0 }, exits: [{ x: 0, z: 1.1, r: 1.5 }], hit, block, floor: (x, z) => abs(x) < 3.5 && z > wz - 1.1 ? .12 : 0, people: [...Object.values(staff), ...V.list], sky: ['#fff4e4', '#a9a49b', 3.1], back: '#2b3036', exposure: .78, camMax: 4,

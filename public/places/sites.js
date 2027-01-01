@@ -7,6 +7,8 @@ export const SITES = [
   { id: 'coex-plaza', lat: 37.50966, lon: 127.06193, r: 620 },
   { id: 'bongeunsa-yard', lat: 37.51505, lon: 127.05745, r: 330 },
   { id: 'garosu-gil', lat: 37.52090, lon: 127.02290, r: 480 },
+  { id: 'dcc', lat: 36.375104, lon: 127.39187, r: 305 },
+  { id: 'dcc-2', lat: 36.375329, lon: 127.389482, r: 305 },
   { id: 'forest-park', lat: 37.56278, lon: 126.92193, r: 700 },
   { id: 'hongdae-play', lat: 37.55400, lon: 126.92280, r: 380 },
   { id: 'seongsu-popups', lat: 37.54240, lon: 127.05640, r: 480 },

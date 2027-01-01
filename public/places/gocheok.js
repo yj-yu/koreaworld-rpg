@@ -27,7 +27,9 @@ export function create(K) {
     ready = false;
     const from = g.st.tpFrom;
     try {
-      const [{ openHall }, { buildDome }] = await Promise.all([import('./hall.js'), import('./gocheok-hall.js')]);
+      const [{ openHall }, { buildDome }, { inside }] = await Promise.all([
+        import('./hall.js'), import('./gocheok-hall.js'), import('../grounds/kbo/visit.js'),
+      ]);
       if (!gate() || from !== g.st.tpFrom) return;
       g.hands?.react?.('open_door', { seconds: 0.8 });
       await openHall(K, {
@@ -35,6 +37,7 @@ export function create(K) {
         build: (T, opts) => buildDome(T, opts, () => hall, g.st),
         onEnter(h) {
           hall = h;
+          inside(K, h);
           K.toast('중앙 계단을 내려가면 홈플레이트예요. 좌우 통로에서 관중석을 둘러보세요.');
         },
         onExit() {

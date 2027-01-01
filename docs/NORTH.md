@@ -557,6 +557,27 @@ Find **Jangchon Health Complex**. Each roundel on the south face holds one sylla
 
 Look for white posts with a black stripe where the road passes a field north of Hamhung or outside Hoeryong. In summer and autumn, pink, crimson and white cosmos grow in uneven groups among foxtails. Short dry grass remains around the posts during snow and outside the flowering season. The markers and flowers are estimates based on rural roads outside Pyongyang.
 
+### 지방 도시와 농촌의 길가 담 / Roadside walls in towns and villages
+
+[함흥 평수동 부근](https://www.openstreetmap.org/way/524909912)에서는 기와를 얹은 담의 흰 면이 짙은 테두리 안으로 들어간다. [남포](https://www.openstreetmap.org/way/1044329883)와 [명천 고참리 부근](https://www.openstreetmap.org/way/538759514)의 담은 벽돌을 세로로 세우고 그 위에 붉은 벽돌 세 줄을 눕혀 쌓았다. [황해도 도남리 부근](https://www.openstreetmap.org/way/1275269764)에서는 낮은 담 위에 마름모꼴로 뚫린 울타리 너머가 보인다.
+
+지도에 그려진 담과 울타리 143개에서 주택가 길과 맞닿는 부분을 골랐다. 대문과 샛길 앞을 비우고, 긴 담에도 통로를 두어 게임 안에 331개 구간이 남는다. 위치와 방향은 OpenStreetMap, 높이와 재료, 색은 [거리 사진](NORTH_PHOTOS.md#street-walls)을 바탕으로 한 추정이다. 사진 속 담이 이 구간에 있었다고 확인한 것은 아니다. 줄지어 선 기둥은 수직을 유지하고 기단과 지붕은 땅의 경사를 따른다.
+
+Near Pyongsu in Hamhung, white panels sit inside dark frames below a row of tiles. Around Nampho and Kocham in Myongchon, three horizontal courses of red brick top upright bricks. The open diamonds in the railing near Tonam in Hwanghae leave a view into the fields.
+
+The game uses 331 sections of 143 mapped barriers along residential roads. It leaves gaps at mapped gates and paths and adds passages along long runs. OpenStreetMap gives the lines and barrier classes. The dimensions and finishes are estimates drawn from [street photographs](NORTH_PHOTOS.md#street-walls). The photographed finishes have not been verified at the individual sites. The footings and caps follow the ground while the posts stay upright.
+
+#### 자료에서 다시 만들기 / Rebuild from source
+
+원본 자료가 있는 폴더에서 아래 두 명령을 실행한다. 첫 단계에서 `wall-frontages.json`을 쓴다. 둘째 단계는 게임 지형에서 도로, 나무와 집까지의 여유를 확인한다. `street-walls.bin`을 `public/north/`에 옮기고 `street-wall-cells.txt`의 목록을 `public/app-ext/north-world.js`에 반영한다. 둘째 명령에 `--check`를 붙이면 게임 파일과 대조한다.
+
+From the northern source cache, run the two commands below. The first writes `wall-frontages.json`. The second checks terrain and clearance from roads, trees and houses. Put `street-walls.bin` in `public/north/` and the list in `street-wall-cells.txt` in `public/app-ext/north-world.js`. To compare with the current game files, add `--check` to the second command.
+
+```sh
+python "$tools/street-walls.py"
+node "$tools/street-walls.mjs"
+```
+
 ### 장천리 농장마을 / Jangchon-ri Farm Village
 
 지도에서 **장천리 농장마을**을 고르면 평양 사동구역의 주택가에 도착한다. 길 서쪽으로 푸른 기와를 얹은 단층집이 세 줄로 서 있다. 낮은 옆문과 기둥 두 개가 받치는 현관, 줄눈을 낸 벽과 나무 창틀, 지붕 위의 흰 물통과 비스듬한 집열관이 보인다. 마을 양쪽과 남쪽 길 건너에는 주황색 지붕과 삼각 박공을 얹은 발코니가 있다.
@@ -1050,6 +1071,12 @@ The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors
 
 Search for **Potato Fields, Taehongdan** and follow the tyre marks downhill. White flowers fill the rows beside a blue tractor in summer. In autumn, walk under the red elevator between the digger and the lorry. Come close in dry weather from 7 am until 6 pm to see the slats carry potatoes over the top roller. Watch them bounce on the load. Reduced motion keeps the belt still. On dry days a worker in a straw hat holds a sack open and picks up potatoes. The machinery and sacks stay after dusk. In spring and after the autumn harvest, only the ridges and tracks remain. [Field photographs and placement](NORTH_PHOTOS.md#taehongdan)
 
+### 밭길과 골목의 우물 / Wells along the path
+
+[토성리 부근 밭길](https://www.openstreetmap.org/node/6470202899)에서는 주황색 물통 두 개 앞에 서서 둥근 턱이 끊긴 곳을 보면 물길이 있다. [온대진리 쪽 오솔길](https://www.openstreetmap.org/node/3939238796)에서 올라가는 여덟 단은 양쪽 양동이가 놓인 높이가 다르다. [청성로동자구 골목](https://www.openstreetmap.org/way/724165764)에는 푸른 손펌프가 있다. [위치와 참고 사진](NORTH_PHOTOS.md#well-courts)
+
+Walk around the orange pails to the open drain on the field path near Tosong. Take the steps above the path near Ondaejin or look for the blue pump in the yard in Chongsong. The wells are scenery. The game makes no claims about drinking water.
+
 ### 신도군 비단섬 갈대밭 / Pidan Island reed beds in Sindo County
 
 **신도군 비단섬 갈대밭 (위치 추정)**에서 물길을 따라가면 이중 수문과 작은 콘크리트 다리가 보인다. 다리 건너편 양수장에는 갈대로 엮은 울타리와 손수레가 있다. 녹색 트랙터 옆을 돌아 마당으로 들어가거나, 흙길의 바퀴 자국을 따라가 보자. 베었던 자리에는 봄에 새순이 돋고 가을에는 이삭이 핀다. 늦가을부터 겨울에는 길 옆에 갈단을 묶어 세워 둔다.
@@ -1444,6 +1471,16 @@ Search for **Changsonggak restaurant lane (approximate location)**. Pass the bic
 
 From spring through autumn a vendor presents a tray of bread under a striped awning between 8 am and 5 pm in game time. The shutters close in snow or storms. Reduced motion holds the tray still. [Sources and estimates](NORTH_PHOTOS.md#changsonggak)
 
+### 금야읍 강냉이밭길 (위치 추정) / Maize lane in Kumya (approximate location)
+
+**금야읍 강냉이밭길 (위치 추정)**을 검색하면 읍 서쪽 농로에 선다. 길을 따라 북쪽으로 걸으면 붉은 기와를 얹은 집들이 언덕에 줄지어 있다. 낮은 구멍담 사이로 난 문에서 흙길을 따라가면 집마다 높이가 다른 돌계단이 나온다.
+
+봄부터 가을까지 비나 눈이 오지 않는 날에는 게임 시각 오전 6시 30분부터 오후 6시 전까지 소달구지가 밭을 돈다. 길에서 방향을 틀어 둑을 넘은 뒤 강냉이밭 사이로 되돌아온다. 동쪽 밭 입구에 사다리를 기댄 원두막이 있다. 겨울에는 원두막 너머로 빈 이랑과 수레바퀴 자국이 보인다. 밭과 집의 위치는 [금야 사진과 지형을 참고해 추정했다](NORTH_PHOTOS.md#kumya-maize).
+
+Search for **Maize lane in Kumya (approximate location)** to arrive on a farm road west of town. Walk north to a row of red roofs on the slope. Five paths lead through openings in a low brick screen to the front steps.
+
+From spring through autumn on dry days an oxcart makes the rounds between 06:30 and 18:00 game time. It leaves the road, climbs a bank and returns between the maize plots. Look east across the path for a ladder resting against a thatched shelter. Winter exposes the furrows and wheel marks. The layout is an estimate based on [photographs and relief around Kumya](NORTH_PHOTOS.md#kumya-maize).
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.
@@ -1511,6 +1548,14 @@ Search for **Namyang Farm, Onsong**. On dry days, geese peck at grain beside a t
 Search for **Sinanju Chongnyon Station**. Look for the six red letters across the square. On a dry day, a passenger with a paper parcel waits beside the cart to the left of the steps. Climb six steps and walk between the ticket windows onto the platform. Turn by the white planters to read the shorter name on the wall facing the tracks. Lamps above the passage and beside the doors come on in the evening.
 
 [역의 앞뒤 사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sinanju-station)
+
+### 라진 해안공원 안쪽 산책로 / The inner paths of Haean Park
+
+**라진 해안공원** 북문에서 바다 쪽으로 약 310 m 내려가면 횡단 산책로를 만난다. 동쪽에는 속이 뚫린 음표 여섯 개와 낮은 돌의자가 있다. 서쪽 두 그네 옆에는 노란 손잡이가 달린 운동기구와 나무 벤치가 있다. 사진에 나온 시설을 어느 쪽에 둘지는 추정했다.
+
+Walk about 310 m towards the sea from the north gate of **Haean Park, Rajin**. At the crossing, look east through the openings in six concrete notes. The two swings, yellow exercise wheels and slatted bench are on the west side. The photographs establish the shapes. Their placement on either side of the walk is an estimate.
+
+[공원 사진과 두 지점 / Park photographs and the two sites](NORTH_PHOTOS.md#haean-play)
 
 ### 라진 해안공원 북문 / North entrance to Haean Park in Rajin
 

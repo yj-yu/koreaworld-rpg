@@ -14,6 +14,9 @@ const r2 = v => +v.toFixed(3);
 // Floors people can stand on (meta.plat): local outlines at a height, or a slope [y at x0 z0, x0, z0, dy/dx, dy/dz] in the local frame.
 function walkable(id, ry, list) {
   const file = path.resolve(import.meta.dirname, '../bespoke', id + '.json'), e = JSON.parse(fs.readFileSync(file, 'utf8'));
+  // A solid raised forecourt has no lower path. Match the 2 m mesh offset
+  // on both the deck and the stair bank, including arrivals from above.
+  if (id === 'civic-daejeon-convention') e.meta.groundFill = true;
   e.meta.plat = list.map(({ pts, h, slope }) => {
     const P = pts.map(([x, z]) => toWorld(x, z, ry).map(r2)); if (!slope) return { pts: P, h };
     const [y, x0, z0, sx, sz] = slope, [X, Z] = toWorld(x0, z0, ry), [a, c] = toWorld(sx, sz, ry); return { pts: P, slope: [r2(y), +c.toFixed(5), r2(-Z), +a.toFixed(5), r2(-X)] };
@@ -402,7 +405,7 @@ sites['civic-daejeon-convention'] = async () => {
   await finishSite(b, { id: 'civic-daejeon-convention', name: '대전컨벤션센터', en: 'Daejeon Convention Center', gu, enGu, lat: 36.375104, lon: 127.39187, ry: 0, yOff: 2, night: 1.2,
     footprint: [[-90, -44], [-44, -44], [-42, -32.4], [34, -24.5], [42, -41], [63, -41], [64, 46], [30, 64], [-80, 63]], coll: [{ pts: low.flat(), h: 12.4 }, { pts: west.flat(), h: 17 }, { pts: east.flat(), h: 21 }, { pts: oval(0, 12).flat(), h: 20 }],
     notes: 'Two wings, rear strip and lobby gap follow the mapped outline (9,336 m2) at the published position. Documented: designed by Tomoon, exhibition halls on the first floor, two ballrooms on the second, first hall about 2,500 m2 (https://en.wikipedia.org/wiki/Daejeon_Convention_Center, https://kpinews.kr/newsView/179548367153235&dt=m). Flat white roofs with raised ribs, the step along the courtyard, the brown deck, the sloping glass edge and the oval drum were compared with satellite imagery. The north front was compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=db695d77-df11-44ce-9a26-1bdfef674ec5): grey panel wall with tall slots over a set back glass floor on round columns, thin flat roof with a dark underside, ring sculpture and rows of flags. The other sides are not photographed there. Estimated because no measured drawing was found: height, floor heights, facade division, canopy, columns, colours, sign and night lighting. No imagery or logos.' });
-  walkable('civic-daejeon-convention', 0, [{ pts: [[-90, -34], [34, -24.5], [42, -41], [63, -41], [64, 58], [-80, 62]], h: .1 }, { pts: rect(-14, 26, 59, 65), slope: [.1, 0, 59, 0, -.5] }]);
+  walkable('civic-daejeon-convention', 0, [{ pts: [[-90, -34], [34, -24.5], [42, -41], [63, -41], [64, 58], [-80, 62]], h: 2.1 }, { pts: rect(-14, 26, 59, 65), slope: [2.1, 0, 59, 0, -.5] }]);
 };
 
 // Convention centre, second hall: one large clear span box with solar panels on the north half of its roof, a sunken plant court in

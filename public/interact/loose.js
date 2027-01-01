@@ -131,9 +131,23 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   // ---- boxes that stand on the ground: they stop a body, and give way a little when somebody walks on against them
   let lie = [];
   function solid(m, z) { if (!z.bag && !lie.some(b => b.mesh === m)) lie.push({ mesh: m, size: z, vx: 0, vz: 0, turn: 0, quiet: 0 }); }
+  // A parcel can slide, turn or be picked up between two steps. Read the
+  // same live transform as block(), never a box cached at the drop point.
+  if (coll) coll.parcelTop = (x, z, limit) => {
+    let top = -Infinity;
+    for (const {mesh, size} of lie) {
+      if (!mesh.parent || mesh.visible === false) continue;
+      const m = mesh.position, y = m.y + size.h / 2;
+      if (y > limit || y <= top) continue;
+      const dx = x - m.x, dz = z - m.z, c = cos(mesh.rotation.y), s = sin(mesh.rotation.y);
+      if (abs(dx * c - dz * s) <= size.w / 2 && abs(dx * s + dz * c) <= size.d / 2) top = y;
+    }
+    return top;
+  };
   // Keeps a body of radius r out of them. p: { x, y, z }. The player (v: velocity) also pushes.
   function block(p, r = .26, v = null) {
     for (const b of lie) {
+      if (!b.mesh.parent || b.mesh.visible === false) continue;
       const m = b.mesh.position, dx = p.x - m.x, dz = p.z - m.z, hw = b.size.w / 2, hd = b.size.d / 2; if (abs(dx) > hw + hd + r || abs(dz) > hw + hd + r || p.y > m.y + b.size.h / 2 - .06 || p.y < m.y - 1.5) continue;
       const c = cos(b.mesh.rotation.y), s = sin(b.mesh.rotation.y), x = dx * c - dz * s, z = dx * s + dz * c, qx = clamp(x, -hw, hw), qz = clamp(z, -hd, hd); let nx = x - qx, nz = z - qz, d = hypot(nx, nz), out = r - d; if (out <= 0) continue;
       if (d > 1e-4) { nx /= d; nz /= d; } else if (hw - abs(x) < hd - abs(z)) { nx = x < 0 ? -1 : 1; nz = 0; out = r + hw - abs(x); } else { nx = 0; nz = z < 0 ? -1 : 1; out = r + hd - abs(z); }

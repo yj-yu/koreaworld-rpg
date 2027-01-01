@@ -787,6 +787,26 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
                 return () => showNotebook(window.__game);
               }, '사건 수첩을 불러오지 못했습니다. 다시 시도해 주세요.'),
             ]);
+            const en = english();
+            addCard(false, en ? 'Until the first train' : '첫차까지',
+              en ? 'Get home from Hongdae with 20,000 won in a story wallet.' : '홍대에서 이야기 속 2만 원으로 집에 돌아가세요.',
+              [guide(en ? 'Choose a night' : '오늘 밤을 고르세요', async () => {
+                const {openNight} = await import('../journey/first-train/index.js');
+                return () => {
+                  let storage;
+                  try { storage = window.localStorage; } catch {}
+                  const owner = selection;
+                  openNight({
+                    active: () => owner === selection && open && tok === cityTok && tab === CTAB,
+                    addCard, storage, english: english(), back: () => picker.onchange(),
+                    reset() {
+                      while (picker.nextSibling) picker.nextSibling.remove();
+                      bodyEl.scrollTop = 0;
+                      window.__i18n?.releaseDetached?.();
+                    }
+                  });
+                };
+              }, en ? 'Reopen the story to retry.' : '이야기를 다시 열어 주세요.')]);
             // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
             // 야시장 밤참 길: 주말 밤 노점 4곳
             // 날씨 도장: 광역시에서 눈,비 속을 1분
@@ -847,6 +867,15 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
             for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);
           }
           if (show('travel')) {
+            addCard(false, english() ? 'Seoul neighbourhood co-op' : '서울 이웃 협동조합',
+              english() ? 'Try seven local jobs and carry parcels across eight districts.' : '일감 일곱 가지를 골라 서울 여덟 구에 꾸러미를 전하세요.',
+              [guide(english() ? 'Open co-op journal' : '조합 수첩 열기', async () => {
+                const { openMoving } = await import(new URL('../journey/moving-day/index.js', import.meta.url).href);
+                return options => openMoving({
+                  ...options, english: english(), districts: dists,
+                  current: () => Dist.detectSeoulDistrictStrict(O.lat - P.z / O.kz, O.lon + P.x / O.kx)?.code
+                });
+              }, '조합 수첩을 다시 열어 주세요.')]);
             // 엽서 앨범: 지방 사진 명소 구도와 저장한 엽서
             if (cd.albumCard) {
               const v = cd.albumCard(P.x, P.z);
