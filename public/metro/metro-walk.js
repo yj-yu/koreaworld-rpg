@@ -1721,6 +1721,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   }
   return { approach,cancel,departures,refreshExterior,
     journeyPlan:(from,to,options)=>transferPlanner.plan(from,to,options),
+    journeyStatus:(journey,now)=>transferPlanner.journeyStatus(journey,now),
+    formatJourney:(journey,locale)=>transferPlanner.formatJourney(journey,locale),
     recoverJourney:(journey,now,options)=>transferPlanner.recover(journey,now,options),
     saveJourney:state=>transferPlanner.saveJourney(state),
     restoreJourney:serialized=>transferPlanner.restoreJourney(serialized),

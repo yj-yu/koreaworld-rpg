@@ -202,6 +202,29 @@ export function createRegionalTransferPlanner({ services = [], stations = [], tr
     }).filter(Boolean)).filter(Boolean)).flat();
   }
 
+  function journeyStatus(result, now) {
+    if (!result?.legs?.length) return result?.status === 'already-there' ? 'arrived' : result?.status || 'invalid';
+    const at = absoluteMinute(now, result.departAt);
+    if (at >= result.arrival) return 'arrived';
+    const missed = result.legs.find(leg => at > leg.departure && at < leg.arrival);
+    if (missed) return 'on-board';
+    const next = result.legs.find(leg => leg.departure >= at);
+    return next ? (next.departure - at < (next.transferMin || transferMin) ? 'tight' : 'waiting') : 'missed';
+  }
+
+  function formatJourney(result, locale = 'ko') {
+    if (!result?.legs?.length) return locale === 'en' ? 'No transfer required.' : '환승이 필요하지 않습니다.';
+    const labels = result.legs.map((leg, i) => {
+      const minute = ((leg.departure % DAY) + DAY) % DAY;
+      const hh = String(Math.floor(minute / 60)).padStart(2, '0');
+      const mm = String(Math.floor(minute % 60)).padStart(2, '0');
+      const day = leg.dayOffset ? (locale === 'en' ? ' next day' : ' 익일') : '';
+      return (i ? '→ ' : '') + leg.from + ' ' + hh + ':' + mm + day + ' ' + leg.line + '→' + leg.to;
+    }).join(locale === 'en' ? ' | ' : ' · ');
+    return locale === 'en' ? labels + ' (' + result.transfers + ' transfer' + (result.transfers === 1 ? '' : 's') + ')' :
+      labels + ' (' + result.transfers + '회 환승)';
+  }
+
   return {
     plan, recover, saveJourney, restoreJourney, connections,
     station: id => stationMap.get(asId(id)),
