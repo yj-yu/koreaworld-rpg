@@ -156,6 +156,7 @@
 - `models/heroes/lotte-tower`의 `Jamsil_Curtain`을 사용합니다. [원본 제작기](../../scripts/blender/station_jamsil.py)의 두 날개와 60층에서 접은 그림을 따라 120층 15,360칸을 찾습니다. 로비, 차양과 서비스 구간은 그대로 둡니다. 자동 생성한 PC 출입구 부품과 함께 쓸 때 원본 벽의 해시와 패키지 이름이 같아야 합니다. 별도 패키지와 교체한 벽은 그대로 사용합니다.
 - 시네마틱에서 나나이트를 사용할 때만 전용 외벽을 선택합니다. 유리는 테두리에서 5 cm 들어가며 환기구 두 개가 그려진 440칸에는 가로 날개 8,800개를 만듭니다. 깊이와 재질은 추정값입니다. UV0의 낮, 밤, 법선과 표면 지도를 보존하고 UV1로 금속과 패킹을 구분합니다. 층별 점등은 기존 게임에서 관리합니다.
 - 원본 야간 그림에서 양쪽 유리가 같은 불빛을 내는 창만 안쪽 벽과 천장, 블라인드에 시차를 줍니다. 창별 좌표와 가림 높이를 UV1의 음수 영역에 넣습니다. 기존 빛을 곱하는 방식이므로 꺼진 창은 켜지지 않습니다. 옥상 교차 조명과 모호한 무늬는 건너뜁니다. 창이 작아지거나 시선이 벽과 나란해지면 원본으로 부드럽게 돌아옵니다.
+- 실사 외벽은 원본의 젖은 정도, 강수량과 적설량을 따릅니다. 유리에 맺힌 물방울과 비가 올 때 흐르는 자국을 따로 그리며 멀리서는 젖은 표면만 남깁니다. 눈은 위를 향한 턱에만 쌓입니다. 처마 아래 출입구와 로비, 창 안의 불빛은 유지합니다. 비가 그치거나 멀리서 볼 때 물자국이 계속 움직이지 않는지 확인합니다.
 - `npm run test:unreal`에서 유리창의 넓이, 방향과 1/16 cm 격자의 경계를 확인합니다. 변환 로그의 `KOOP_JAMSIL_CURTAIN`을 확인한 뒤 로비에서 처마를 올려다보고, 석촌호수 쪽에서 해가 질 때 옆면을 확인합니다. 원본의 창 배치나 도면이 달라지면 원래 모델로 돌아갑니다.
 
 ### 롯데월드타워 꼭대기 철골
@@ -355,6 +356,7 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Use `Jamsil_Curtain` in `models/heroes/lotte-tower`. Recover the two wings, 120 storeys and 15,360 bays from the [source builder](../../scripts/blender/station_jamsil.py) and its floor 60 atlas fold. Preserve the lobby, canopy and service joint. The automatic PC entrance kit retains the wall only with a matching original digest and mesh name. Leave dedicated packages and replacement walls intact.
 - Select the new wall only for cinematic Nanite views. Recess the glass 5 cm and form 8,800 horizontal blades in the 440 bays with painted intake pairs. Depths and finishes are estimates. Keep the original day, night, normal and coating maps on UV0. Distinguish metal and gaskets on UV1. The original game controls lighting.
 - For windows with the same original light in both lites, give the rear wall, ceiling and blind different apparent depths. Store window-local texels and the blind hem in negative UV1. Multiply existing emission so dark windows stay dark. Skip the crossed lights at the crown and any ambiguous paint. Fade to the original at small screen sizes or grazing angles.
+- Use the live wetness, rainfall and snow cover. Separate retained beads from descending rivulets and fade both to a wet film at distance. Only upward-facing ledges collect snow. Preserve the original sheltered entrance, lobby and window emission. Check for stationary droplets after the rain stops and a stable finish at long range.
 - Run `npm run test:unreal` for chart coverage, face directions and seams on the 1/16 cm grid. Check `KOOP_JAMSIL_CURTAIN` in the bake log, look up under the entrance canopy, then view the wall at dusk from Seokchon Lake. If the chart or painting no longer matches, the renderer retains the original model.
 
 ### Lotte World Tower crown steel

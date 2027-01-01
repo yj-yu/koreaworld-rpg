@@ -399,13 +399,14 @@ struct FSiteLight
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
     bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false, bOutdoorFinish=false;
+    bool bRunoff=false;
     void SurfaceWeather(float Wet, float Rate, float Snow) const
     {
         if (!bPanes && !bWeatherOnly && !bOutdoorFinish) return;
         if (auto* Mat=Material.Get())
         {
             Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
-            if (bPanes) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
+            if (bPanes || bRunoff) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
             if (bWeatherOnly || bOutdoorFinish) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
         }
     }
@@ -1630,6 +1631,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     const auto Finish=KoopSurfaces::Relief(*Group,*Variant,*Part);
                     const FString Relief=KoopSurfaces::ReliefSuffix(Finish,*Part);
                     Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
+                    Site.bRunoff=Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::JamsilCurtain;
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))
                         View.Tower.Bind(Mat);
                 }

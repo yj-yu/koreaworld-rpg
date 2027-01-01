@@ -11,7 +11,25 @@ inline bool Bind(UMaterial* M)
     auto* Data=M->GetEditorOnlyData();
     if (!M->TwoSided || !Data->BaseColor.Expression || !Data->EmissiveColor.Expression ||
         !Data->Roughness.Expression || !Data->Metallic.Expression || !Data->Normal.Expression) return false;
+    // Extend only the curtain graph. Reuse the site uniforms created for
+    // the original material without changing the city-wide surface key.
+    UMaterialExpressionScalarParameter *Wet=nullptr,*Snow=nullptr;
+    UMaterialExpressionTime* Clock=nullptr;
+    for (const auto& Item:M->GetExpressionCollection().Expressions)
+    {
+        if (auto* Scalar=Cast<UMaterialExpressionScalarParameter>(Item.Get()))
+        {
+            if (Scalar->ParameterName==TEXT("Wetness")) Wet=Scalar;
+            if (Scalar->ParameterName==TEXT("SnowCover")) Snow=Scalar;
+        }
+        else if (auto* Time=Cast<UMaterialExpressionTime>(Item.Get())) Clock=Time;
+    }
+    if (!Wet || !Snow || !Clock) return false;
     M->PreEditChange(nullptr);
+    auto* Rate=Node<UMaterialExpressionScalarParameter>(M,-840,3300);
+    Rate->ParameterName=TEXT("RainRate");
+    Rate->DefaultValue=0;
+    Rate->UpdateParameterGuid(true,true);
     auto* Profile=Node<UMaterialExpressionTextureCoordinate>(M,-420,2820);
     Profile->CoordinateIndex=1;
     auto Custom=[&](const TCHAR* Title,const TCHAR* Code,int32 Y)
@@ -98,7 +116,63 @@ inline bool Bind(UMaterial* M)
         "SheetRough=saturate(OriginalRough*pane+dot(w,float2(.29,.62)));\n"
         "SheetNormal=lerp(float3(0,0,1),Bump.xyz,pane);\n"
         "SheetLight=Light.rgb*(pane*Gain.y);\n"
-        "return Day.rgb*(pane*Gain.x)+metalTint*w.x+rubber*w.y;"),2540);
+        "float3 body=Day.rgb*(pane*Gain.x)+metalTint*w.x+rubber*w.y;\n"
+        "// Reuse the original 8 x 14 chart. Atlas rows after 840 contain\n"
+        "// the lobby, canopy and doors, all sheltered by separate geometry.\n"
+        "float2 texel=Chart*1024.f;\n"
+        "float2 pixel=fwidth(texel);\n"
+        "float wet=saturate(Wetness+.18f*RainRate);\n"
+        "float snow=saturate(SnowCover)*smoothstep(.42f,.88f,Upward);\n"
+        "[branch] if (texel.y>840.5f || max(wet,snow)<=.0001f) return body;\n"
+        "// Film darkens rubber more than the glass. At distance the whole\n"
+        "// pane converges to a damp finish without any moving highlights.\n"
+        "float coat=dot(float3(pane,w),float3(.72f,.85f,.48f))*wet;\n"
+        "body*=1.f-coat*dot(float3(pane,w),float3(.031f,.096f,.37f));\n"
+        "SheetRough=lerp(SheetRough,min(SheetRough,max(.093f,SheetRough*.56f)),coat);\n"
+        "float span=max(pixel.x,pixel.y);\n"
+        "float detail=pane*(1.f-smoothstep(.008f,.065f,span));\n"
+        "float band=frac(texel.y/14.f)*14.f;\n"
+        "float glass=detail*smoothstep(.04f,.53f,min(band,9.5f-band));\n"
+        "[branch] if (glass*wet>.001f)\n"
+        "{\n"
+        "    // A stationary layer remains after rainfall. Cull the tiny\n"
+        "    // beads first. Keep the longer runs until they are subpixel.\n"
+        "    float2 slope=0.f;\n"
+        "    float film=0.f;\n"
+        "    float sharp=1.f-smoothstep(.002f,.016f,span);\n"
+        "    [branch] if (sharp>.001f) {\n"
+        "        float2 grain=texel*float2(21.f,28.f);\n"
+        "        float3 h=frac(floor(grain).xyx*float3(.1031f,.103f,.0973f));\n"
+        "        h+=dot(h,h.yzx+33.33f);\n"
+        "        float3 s=frac((h.xxy+h.yzz)*h.zyx);\n"
+        "        float2 bead=(frac(grain)-.24f-.52f*s.xy)*lerp(9.f,4.4f,s.z);\n"
+        "        float cap=(1.f-smoothstep(.07f,1.f,dot(bead,bead)))*sharp;\n"
+        "        slope+=bead*cap*.47f;\n"
+        "        film+=cap;\n"
+        "    }\n"
+        "    [branch] if (RainRate>.001f) {\n"
+        "        float2 lanes=texel*float2(2.3f,.47f);\n"
+        "        float column=floor(lanes.x);\n"
+        "        float phase=frac(column*.618034f);\n"
+        "        // An integer count per loop keeps the head continuous at wrap.\n"
+        "        float clock=frac(SecondsInScene*.0625f)*floor(4.f+phase*8.f);\n"
+        "        float2 r=frac(lanes+float2(0.f,phase*61.f-clock))-float2(.3f+.4f*phase,.72f);\n"
+        "        r.x+=.054f*sin(5.8f*r.y+phase*27.f);\n"
+        "        float2 head=r*float2(14.f,48.f);\n"
+        "        float drop=1.f-smoothstep(.12f,1.f,dot(head,head));\n"
+        "        float tail=(1.f-smoothstep(.009f,.037f,abs(r.x)))*smoothstep(-.65f,-.18f,r.y)*(1.f-smoothstep(-.04f,0.f,r.y));\n"
+        "        float flow=saturate(RainRate)*(1.f-smoothstep(.005f,.044f,span));\n"
+        "        slope+=flow*(.55f*head*drop+float2(4.f*r.x*tail,0.f));\n"
+        "        film+=flow*max(drop,.58f*tail);\n"
+        "    }\n"
+        "    SheetNormal=normalize(float3(SheetNormal.xy+glass*wet*slope*float2(1.f,-1.f),max(.01f,SheetNormal.z)));\n"
+        "    SheetRough=max(min(.087f,SheetRough),SheetRough-.021f*saturate(film)*wet*glass);\n"
+        "}\n"
+        "// Only exposed, upward-facing ledges retain snow. The light in the\n"
+        "// rooms behind the glass is independent of both rain and snow.\n"
+        "SheetRough=lerp(SheetRough,.91f,snow);\n"
+        "SheetMetal*=1.f-snow;\n"
+        "return lerp(body,float3(.76f,.82f,.89f),snow);"),2540);
     Input(Glazing,TEXT("Trim"),Profile);
     Input(Glazing,TEXT("Gain"),Room);
     Input(Glazing,TEXT("Day"),Data->BaseColor.Expression,Data->BaseColor.OutputIndex);
@@ -106,6 +180,18 @@ inline bool Bind(UMaterial* M)
     Input(Glazing,TEXT("Coated"),Data->Metallic.Expression,Data->Metallic.OutputIndex);
     Input(Glazing,TEXT("OriginalRough"),Data->Roughness.Expression,Data->Roughness.OutputIndex);
     Input(Glazing,TEXT("Bump"),Data->Normal.Expression,Data->Normal.OutputIndex);
+    auto* Vertical=Node<UMaterialExpressionComponentMask>(M,-470,3540);
+    Vertical->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-815,3540));
+    Vertical->R=Vertical->G=Vertical->A=false;
+    Vertical->B=true;
+    auto* Upward=Node<UMaterialExpressionVertexInterpolator>(M,-150,3540);
+    Upward->Input.Connect(0,Vertical);
+    Input(Glazing,TEXT("Chart"),Node<UMaterialExpressionTextureCoordinate>(M,-470,3290));
+    Input(Glazing,TEXT("Upward"),Upward);
+    Input(Glazing,TEXT("Wetness"),Wet);
+    Input(Glazing,TEXT("SnowCover"),Snow);
+    Input(Glazing,TEXT("RainRate"),Rate);
+    Input(Glazing,TEXT("SecondsInScene"),Clock);
     Output(Glazing,TEXT("SheetMetal"),CMOT_Float1);
     Output(Glazing,TEXT("SheetRough"),CMOT_Float1);
     Output(Glazing,TEXT("SheetNormal"),CMOT_Float3);
