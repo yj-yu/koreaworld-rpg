@@ -2,6 +2,7 @@ import { checkAbort } from '../abort.js';
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
+import { isBongyang } from './bongyang-guide.js';
 
 const SIZE = 8;
 const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -36,7 +37,11 @@ export async function railGuide(command, value, state, context) {
       return { head, rows: [], access: { base, stops } };
     }
   } else if (!rail) throw Error('No station timetable');
-  else if (command.startsWith('railx') && to === undefined) {
+  else if (command.startsWith('bongyang')) {
+    const { bongyangNightGuide } = await import('./bongyang-night.js');
+    checkAbort(context.signal);
+    return bongyangNightGuide(command, value, state, context);
+  } else if (command.startsWith('railx') && to === undefined) {
     const { changeGuide } = await import('./rail-transfer.js');
     checkAbort(context.signal);
     return changeGuide(command, value, state, context);
@@ -67,6 +72,7 @@ export async function railGuide(command, value, state, context) {
   html += days.map((d, i) => button('railday:' + i, i === day ? '✓ ' + d : d, i === day)).join('');
   if (!options.length) html += '<b>해당 요일에 환승 없이 가는 열차가 없습니다.</b>';
   if (list) {
+    if (isBongyang(anchor)) html += button('bongyangnight', '봉양 막차·놓친 열차 대안');
     if (options.length) html += button('railx', '한 번 갈아타기');
     html += '<b>환승 없이 가는 역과 열차 편수</b>';
   } else if (options.length) {
