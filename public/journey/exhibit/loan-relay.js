@@ -1,4 +1,4 @@
-import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary} from './loan-relay-core.js';
+import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, resumeLoanId} from './loan-relay-core.js';
 
 const DAY = 86400000;
 const number = value => Number.isFinite(Number(value)) ? Number(value) : null;
@@ -15,7 +15,7 @@ export function mount(ui) {
   };
   let state = load();
   let now = Date.now();
-  let activeId = null;
+  let activeId = resumeLoanId(state);
   let message = '';
   const save = () => { try { storage?.setItem(key, JSON.stringify(state)); } catch {} };
   const text = (ko, english) => en ? english : ko;

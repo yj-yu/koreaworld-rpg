@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary,
+  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary, resumeLoanId,
 } from './loan-relay-core.js';
 
 const day = 86400000;
@@ -49,6 +49,7 @@ assert.deepEqual(restored, state, 'save/restore must preserve the completed rela
 assert.equal(restore(encoded, 'gyeongnam'), null, 'a region cannot restore another region');
 assert.equal(restore('{bad', 'jeonnam'), null);
 assert.equal(summary(state).counts.returned, 1);
+assert.equal(resumeLoanId(state), input.id, 're-entry resumes the latest saved loan');
 
 // Two same-route requests can share one schedule, but different destinations cannot.
 let batchState = empty('gyeongnam');
@@ -75,5 +76,6 @@ batchState = returnLoan(batchState, 'batch-b', at(4), 'intact');
 assert.equal(bundleSummary(batchState, batchState.bundles[0].id).complete, true, 'bundle closes only after every item is returned');
 assert.equal(batchState.released.at(-1).partial, false);
 assert.deepEqual(restore(JSON.stringify(batchState), 'gyeongnam').bundles, batchState.bundles);
+assert.equal(resumeLoanId(batchState), 'batch-b', 're-entry selects the remaining active bundle item');
 
 console.log('museum loan relay: 30 assertions passed');

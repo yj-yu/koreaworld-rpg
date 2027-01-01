@@ -210,4 +210,12 @@ export function bundleSummary(state, bundleId) {
   return {...bundle, states: rows.map(row => row.state), complete: rows.every(row => row.state === 'returned')};
 }
 
+// Re-entering the museum desk should reopen the most relevant saved loan,
+// rather than silently presenting a fresh request form over existing work.
+export function resumeLoanId(state) {
+  if (!state?.loans?.length) return null;
+  const open = [...state.loans].reverse().find(loan => !['returned', 'cancelled'].includes(loan.state));
+  return (open || state.loans.at(-1)).id;
+}
+
 export const states = STATES;
