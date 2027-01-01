@@ -1252,6 +1252,7 @@ const owners = [
   [/^scripts\/journey\/(?:program-(?:pages|rides)|connection-matches|rural-links)\.mjs$/, ['program-rides']],
   [/^scripts\/regional-services\/(?:village-pages\.mjs|areas\.mjs|(?:village-programs|import-portal|portal_source)\.py)$/, ['village-programs', 'village-guide']],
   [/^(?:public|scripts)\/journey\/culture-spaces\//, ['culture-spaces']],
+  [/^public\/journey\/(?:troupe\/|culture-calendar\.js$)|^design-principle\/shadow-troupe\.mjs$/, ['troupe-rig','troupe-season','troupe-circuit','troupe-director','troupe-commissions','troupe-lighting','troupe-gala','troupe-balance','troupe-letters','troupe-beads','troupe-paper','troupe-exhibition','troupe-ensemble','troupe-baton','troupe-residency','troupe-floors','troupe-cloth','troupe-loom','troupe-parade','troupe-film','troupe-preservation','troupe-screenings','troupe-ui']],
   [/^public\/journey\/culture-(?:calendar(?:-core)?\.js|months\.json)$/, ['culture-spaces']],
   [/^public\/journey\/(?:culture-calendar(?:-core)?\.js|culture-calendar\.css|culture-months\.json|city-data\.js)$/, ['culture-calendar']],
   [/^data\/places\/(?:culture-dates\.json|regional-areas\.json\.gz)$/, ['culture-calendar']],

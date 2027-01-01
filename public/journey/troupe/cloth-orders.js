@@ -1,0 +1,87 @@
+import { cutCloth, makePattern, templateSolution } from './patchwork.js';
+
+// A dot in the design sheet is an unmarked square. The cutting sheet
+// supplies a witness for every commission but never constrains a player
+// to that particular placement.
+function order(town, name, brief, ending, cut, dyes, marks, seams = [], joins = [], fixed = '') {
+  const cloth = cutCloth(cut, dyes, fixed);
+  const pattern = makePattern(cloth, marks, seams, joins);
+  if (!pattern || !templateSolution(pattern)) throw Error('Invalid cloth order ' + town);
+  return { town, name, brief, ending, pattern };
+}
+
+export const clothOrders = [
+  order('bridge', ['첫 나룻배의 돛', 'Sail for the first ferry'],
+    ['붉은 조각의 첫 칸을 왼쪽 위에 맞추세요. 나머지는 아래에서 받쳐 줍니다.',
+      'Set the first red square in the top left. The second piece supports it from below.'],
+    ['접은 돛을 열자 객석에서 강바람이 불었습니다.', 'The folded sail opened to a river breeze.'],
+    ['aab', 'abb'], 'rb', ['r..', '..b']),
+  order('pine', ['솔방울 주머니', 'Pine cone pouch'],
+    ['세로로 긴 조각을 돌려 솔방울을 감싸 주세요.', 'Turn the long strip to wrap the pine cones.'],
+    ['나무꾼은 주머니에 올해 첫 솔방울을 넣었습니다.', 'The woodcutter pocketed the first cone of the year.'],
+    ['aab', 'acb', 'ccb'], 'gyw', ['g..', '..y', 'w..']),
+  order('ridge', ['엇갈린 산길', 'Crossing the ridge'],
+    ['짧은 금색 빗금은 솔기입니다. 한 조각으로 덮을 수 없어요.', 'A gold dashed seam separates two pieces.'],
+    ['산등성이를 따라 가는 등불이 이어집니다.', 'A chain of lanterns climbs the pass.'],
+    ['aabb', 'acdb', 'ccdd'], 'rbyg', ['r..b', '....', '.y..'], [[5,6],[2,6]]),
+  order('island', ['돌담 사이의 창', 'Window in a stone wall'],
+    ['빈 가운데 칸을 남겨 둡니다. 하얀 실은 한 조각 안에서 이어야 합니다.',
+      'Leave the centre open. Each white thread stays inside one patch.'],
+    ['동그란 해가 작은 창을 지나갔습니다.', 'The round sun passed through the little window.'],
+    ['aabb','a##b','c##d','ccdd'], 'wgby', ['w...', '.##.', '.##.', '...y'], [], [[0,4],[11,15]]),
+  order('arch', ['수문장의 어깨띠', 'Gate guard sash'],
+    ['안감이 있는 홍색 천은 뒤집을 수 없습니다.', 'The crimson cloth is lined and cannot be flipped.'],
+    ['어깨띠 위로 새벽 교대의 빛이 번졌습니다.', 'Dawn lit the sash at the changing of the guard.'],
+    ['aaab', 'accb', 'ddcb', 'deee'], 'rbywg', ['r..b','....','..y.','w...'], [[4,5]], [], 'a'),
+  order('pier', ['기중기의 그물', 'Crane net'],
+    ['부두의 상자 네 개가 흔들리지 않게 긴 조각을 걸어 주세요.', 'Secure four crates with the long sling.'],
+    ['하역을 마친 인부가 그물을 접어 의자로 씁니다.', 'A dock worker folds the net into a seat.'],
+    ['aabbc','aabcc','ddeec','ddeee'], 'rygbw', ['.r...','..y..','b...g','.....'], [[5,10],[6,11]], [[12,13]]),
+  order('willow', ['물가의 띠', 'Bands on the water'],
+    ['서로 다른 두 물결을 잇고 물가에 잎사귀를 놓습니다.', 'Match two ripples and set the leaves ashore.'],
+    ['바람이 잦아들자 한 줄기 버들이 물에 잠겼습니다.', 'One willow branch dipped as the wind fell.'],
+    ['aaabb','accbd','eecdd','efffd'], 'bgwygr', ['b...g','..w..','....y','.r...'], [[7,8]], [[8,3],[16,17]]),
+  order('paper', ['책등을 따라', 'Along the binding'],
+    ['왼쪽 가장자리를 묶되 한지 위의 붉은 점을 가리지 마세요.', 'Bind the left edge and keep the red seal visible.'],
+    ['책을 펼치자 접힌 골목이 무대가 됩니다.', 'A folded alley becomes a stage as the book opens.'],
+    ['aabbc','adbbc','addcc','eefff','eeggg'], 'wgybrby', ['.w...','..g..','....y','r....','...y.'], [[11,16],[17,22]], [[0,5],[5,10]], 'df'),
+  order('reed', ['철새의 날개', 'Wings in the reeds'],
+    ['날개 끝의 빈칸 네 곳을 따라 천을 돌리세요.', 'Turn the cloth around all four clipped corners.'],
+    ['갈대 사이에서 어린 새 한 마리가 날아올랐습니다.', 'A young bird took off between the reeds.'],
+    ['#aaa#','bbacd','ebccd','effdd','#fff#'], 'ygbrwg', ['#.y.#','....r','w....','.....','#.g.#'], [[11,12],[17,18]], [[6,11]]),
+  order('cliff', ['수평선 아래', 'Below the horizon'],
+    ['두 줄의 솔기가 포구의 낮과 밤을 가릅니다.', 'Two seams separate day and night at the harbour.'],
+    ['밤배가 푸른 천을 지나 첫 정거장에 닿습니다.', 'A night boat crosses indigo water to its first stop.'],
+    ['aabbbc','aadbcc','edddfc','eeefff'], 'rygwbg', ['.r.y..','.....g','b.....','....g.'], [[6,12],[7,13],[14,20]], [[16,22]], 'b'),
+  order('bay', ['다리 아래 불꽃', 'Sparks under the bridge'],
+    ['가운데 붉은 천을 기준으로 다리 양 끝을 당겨 주세요.', 'Stretch the ends of the bridge around the red centre.'],
+    ['마지막 불꽃 아래 두 인형의 손이 닿습니다.', 'Under the last spark two puppets touch hands.'],
+    ['aaabbc','addbbc','eddfcc','eeffgg','hhhhgg'], 'bygrrwyb',
+    ['b...y.','.....g','r.....','...w..','.....y'], [[2,8],[18,24]], [[4,10],[26,27]]),
+  order('tiles', ['비를 받는 처마', 'Eaves in the rain'],
+    ['처마 아래 세 군데 빗물이 떨어질 자리를 비워 둡니다.', 'Leave three openings for the rain.'],
+    ['물방울 셋이 떨어질 때마다 지붕이 고개를 끄덕입니다.', 'The roof nods at every third drop.'],
+    ['aaabbb','accbbd','eeccdd','effggd','#f#g#d'], 'bgrwybg', ['..b.g.','......','.y....','....g.','#b#.#w'], [[7,13],[16,22]], [[17,23],[23,29]], 'c'),
+  order('loom', ['남은 실 한 타래', 'The last skein'],
+    ['두 베틀 사이로 서로 다른 천이 맞물립니다.', 'Interlock the cloth from two looms.'],
+    ['한 타래로 두 작업장의 장막을 이었습니다.', 'One skein joined both workshops’ curtains.'],
+    ['aaabcc','addbbc','eedfcc','egffhh','eggiih','gggijj'], 'rybgwygrbw',
+    ['r.....','...y..','w.....','..y...','....b.','.....w'], [[1,7],[13,19]], [[1,2]]),
+  order('pass', ['달을 품은 산', 'Moon over the pass'],
+    ['달빛 두 줄을 남기고 고개를 잇습니다.', 'Link the ridges around two slits of moonlight.'],
+    ['고개에 걸린 달이 객석을 천천히 건넙니다.', 'The moon crosses the audience slowly.'],
+    ['aaabbc','ad#bbc','dd#ecc','ffgeeh','ifg#hh','iig#hh'], 'yrbwgbrgy',
+    ['..y...','..#.r.','..#...','...g..','...#..','y..#..'], [[1,7],[12,18]], [[26,32],[5,11]]),
+  order('mill', ['수차가 돈 자리', 'Wheel tracks'],
+    ['수차 축을 비워 두고 긴 물길을 연결하세요.', 'Leave the axle free and join the millstream.'],
+    ['물이 빠진 뒤에도 은빛 물살이 남았습니다.', 'Silver currents stayed behind when the mill drained.'],
+    ['aaabbb','acddeb','ac##ee','fc##eg','fccggg','ffhhhh'], 'bgwrygyb',
+    ['.b....','..r...','..##..','..##..','.....y','..b...'], [[7,8],[12,18]], [[3,4],[24,30]]),
+  order('sun', ['열두 폭의 아침', 'Morning in twelve panels'],
+    ['열두 조각으로 순회 공연의 마지막 아침을 완성하세요.', 'Make the last sunrise of the tour from twelve scraps.'],
+    ['배우들이 각자 한 폭씩 들고 객석으로 내려왔습니다.', 'Each actor carries one panel down into the crowd.'],
+    ['aaabccc','addbbec','fddgbee','ffggghe','ifjjhhh','iikjjll','ikkklll'], 'ybrwgrbygwry',
+    ['..yb...','......r','.w...g.','r..b...','......y','g......','..r...y'], [[2,3],[18,25],[28,29]], [[0,1],[23,24],[45,44]], 'bgj'),
+];
+
+export const clothByTown = new Map(clothOrders.map(item => [item.town, item]));
