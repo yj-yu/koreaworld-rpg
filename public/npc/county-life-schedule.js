@@ -52,7 +52,7 @@ export function createCountyLifeSchedule({
     return name ? { name } : null;
   };
   const rewardOnce = () => {
-    const key = state.day + ':' + state.county + ':' + state.outcome;
+    const key = state.day + ':' + state.county;
     if (state.rewarded.includes(key)) return;
     state.rewarded.push(key);
     g?.reward?.({ type: 'county-life-schedule', points: 30, county: state.county, outcome: state.outcome });
