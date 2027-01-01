@@ -83,7 +83,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       '<div class="card"><strong>완료·정산 기록</strong>' + (shipments.filter(x => x.status === STATUS.SETTLED || x.status === STATUS.CANCELLED).slice(-5).reverse().map(x => '<br><span class="muted">' + esc(x.cropName) + ' · ' + esc(x.status) + ' · ' + (x.paid ? won(x.paid) : '재고 반환') + '</span>').join('') || '<br><span class="muted">아직 기록이 없습니다.</span>') + '</div>';
   }
   function open() { ensure(); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') selectedMarket = e.target.value; }); } panel.hidden = false; render(); return api; }
-  function onClick(event) {
+  async function onClick(event) {
     const button = event.target.closest('button[data-action]'); if (!button) return;
     const action = button.dataset.action;
     if (action === 'close') { panel.hidden = true; return; }
