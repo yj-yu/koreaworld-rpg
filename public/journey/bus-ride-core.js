@@ -158,7 +158,12 @@ export function dropState(stop, r, trip, ahead) {
   if (!bus?.active || bus.spawnN !== trip.spawn || bus.off || bus.respawn ||
       !r?.seq || r.e?.dead || stop.edge.stopS !== stop.at || stop.edge.sn !== stop.raw ||
       bus.edge !== r.e) return 'lost';
-  if (Number.isInteger(stop.index) && r.i !== stop.index) return 'waiting';
+  if (Number.isInteger(stop.index) && Number.isInteger(r.i) && r.i !== stop.index && !stop.edge.dead) {
+    const expected = r.seq[stop.index];
+    if (!sameKerb(stop, expected) || !serves(r.calls, expected, stop.index)) return 'lost';
+    const visit = ahead.find(s => s.index === stop.index && sameKerb(stop, s.edge));
+    return visit?.d <= 60 ? 'near' : 'waiting';
+  }
   if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || serves(r.calls, r.e, r.i))) {
     if (r.s > stop.at + 2) return 'lost';
     if (Math.abs(stop.at - r.s) <= 2) {

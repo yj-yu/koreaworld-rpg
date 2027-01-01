@@ -32,3 +32,9 @@ assert.equal(api.consume(nextTrip, second).next, true, 'next-stop reservation co
 const missing = {};
 assert.equal(api.restore(missing, stops, { name: '환승센터', raw: '환승센터', at: 999 }), null);
 console.log('bus alight reservation ok');
+assert.equal(api.restore({}, stops, { name: first.name, raw: first.raw, at: first.at }), null);
+api.reserve(trip, second);
+const resumed = {};
+assert.equal(api.restore(resumed, stops, api.snapshot(trip)).index, 8);
+assert.equal(api.consume(resumed, first), null);
+assert.equal(api.consume(resumed, second).index, 8);

@@ -3,6 +3,7 @@
 // edge 객체 자체는 저장하지 않고 raw/at/name으로만 복원해 stale stop을 선택하지 않는다.
 function sameStop(a, b) {
   if (!a || !b) return false;
+  if (Number.isInteger(a.index) && a.index !== b.index) return false;
   if (a.edge && b.edge && a.edge === b.edge) return true;
   return a.at === b.at && a.raw === b.raw && a.name === b.name &&
     (!Number.isInteger(a.index) || !Number.isInteger(b.index) || a.index === b.index);
@@ -76,9 +77,9 @@ export function createBusAlightReservation() {
     const t = tripOf(trip);
     if (!t || !saved || !Array.isArray(stops)) return null;
     if (saved.next) return reserveNext(t);
-    const match = stops.find(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name &&
+    const matches = stops.filter(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name &&
       (!Number.isInteger(saved.index) || s.index === saved.index));
-    return match ? reserve(t, match) : null;
+    return matches.length === 1 ? reserve(t, matches[0]) : null;
   }
 
   function clear() {
