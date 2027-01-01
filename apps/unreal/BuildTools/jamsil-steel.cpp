@@ -33,7 +33,7 @@ static void CheckSteel(const Source& Mesh,const Steel& Frame)
     assert(PlanView.Find(Mesh));
     assert(Frame.Capped==220 && Frame.Channels==150 && Frame.Rails==40);
     assert(Frame.Splices==68 && Frame.Sockets==2640);
-    assert(Frame.Unchanged==23944 && Frame.Vertices<500000 && Frame.Indices/3<600000);
+    assert(Frame.Unchanged==23924 && Frame.Vertices<680000 && Frame.Indices/3<650000);
     Id Original=0;
     for (Id J=0;J<Mesh.Indices;++J)
     {
@@ -55,6 +55,9 @@ static void CheckSteel(const Source& Mesh,const Steel& Frame)
             Edges.emplace_back(Grid(Beam.NearEnd[J]),Grid(Beam.NearEnd[K]));
             Edges.emplace_back(Grid(Beam.FarEnd[K]),Grid(Beam.FarEnd[J]));
         }
+    assert(Frame.Slots==3520 && Frame.WalkStart<Frame.Indices);
+    double Volume=0.;
+    std::vector<Key> Walk;
     for (Id J=Original;J<Frame.Indices;J+=3)
     {
         Vec P[3],N[3];
@@ -72,6 +75,12 @@ static void CheckSteel(const Source& Mesh,const Steel& Frame)
             if (Pass)
             {
                 const Key A=Grid(P[0]),B=Grid(P[1]),C=Grid(P[2]);
+                if (J>=Frame.WalkStart)
+                {
+                    Walk.push_back(A);Walk.push_back(B);Walk.push_back(C);
+                    const auto Crossed=Cross(Delta(P[2],P[0]),Delta(P[1],P[0]));
+                    Volume+=Dot(Delta(P[0],PlanView.Walk.front().P[0]),Crossed)/6.;
+                }
                 Edges.emplace_back(A,B);Edges.emplace_back(B,C);Edges.emplace_back(C,A);
             }
             const auto Crossed=Cross(Delta(P[2],P[0]),Delta(P[1],P[0]));
@@ -80,6 +89,12 @@ static void CheckSteel(const Source& Mesh,const Steel& Frame)
             for (const auto& Direction:N) assert(Dot(FaceNormal,Direction)>.68);
         }
     }
+    // After position welding this is one closed deck with one tunnel
+    // per aperture. Check Euler characteristic and outward winding.
+    std::sort(Walk.begin(),Walk.end());
+    const auto Corners=std::unique(Walk.begin(),Walk.end())-Walk.begin();
+    assert(Corners-std::int64_t(Walk.size()/6)==2-2*std::int64_t(Frame.Slots));
+    assert(Volume>330000. && Volume<375000.);
     const auto Ordered=[](const auto& E){return std::minmax(E.first,E.second);};
     std::sort(Edges.begin(),Edges.end(),[&](const auto& A,const auto& B){return Ordered(A)<Ordered(B);});
     for (std::size_t I=0;I<Edges.size();)
@@ -95,7 +110,7 @@ static void CheckSteel(const Source& Mesh,const Steel& Frame)
         assert(Balance==0);
     }
     std::cout<<"[PASS] Jamsil steel "<<PlanView.Beams.size()<<" members, "<<Frame.Sockets
-             <<" bolts, "<<Frame.Splices<<" splices, "<<Frame.Indices/3<<" triangles"<<std::endl;
+             <<" bolts, "<<Frame.Slots<<" grate openings, "<<Frame.Splices<<" splices, "<<Frame.Indices/3<<" triangles"<<std::endl;
 }
 
 int main()

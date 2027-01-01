@@ -95,8 +95,16 @@ struct Member
     }
 };
 
+struct Tread
+{
+    Point Paint{};
+    Section P{};
+    bool Cap[2]{};
+};
+
 struct Plan
 {
+    std::vector<Tread> Walk;
     std::vector<Panel> Panels;
     std::vector<Member> Beams;
     std::vector<bool> Changed;
@@ -143,6 +151,48 @@ struct Plan
             Panels.push_back(F);
         }
         return !Panels.empty();
+    }
+    // Match the original shallow catenary by its adjoining transverse
+    // edges. No assumptions about vertex order or the compass bearing.
+    bool Catwalk(const Source& Input)
+    {
+        using Rim=std::pair<Id,int>;
+        std::map<Edge,std::vector<Rim>> Seams;
+        for (const auto& Face:Panels)
+        {
+            if (Changed[Face.First/3]) continue;
+            Tread T;
+            for (int J=0;J<4;++J) T.P[J]=At(Input,Face.Corner[J]);
+            const auto Side=[&](int I){return Gap(T.P[I],T.P[(I+1)%4]);};
+            if (std::abs(Side(0)-158.)>2. || std::abs(Side(2)-158.)>2. ||
+                std::abs(Side(1)-84.)>2. || std::abs(Side(3)-84.)>2.) continue;
+            T.Paint=Input.At(Face.Corner[0]);
+            for (int J=0;J<4;++J)
+            {
+                const auto V=Input.At(Face.Corner[J]);
+                const Vec U=Unit(Delta(T.P[(J+1)%4],T.P[J])),W=Unit(Delta(T.P[(J+3)%4],T.P[J]));
+                if (Normal(V)[2]>-.95 || Cross(U,W)[2]<.95 || std::abs(Dot(U,W))>.025 ||
+                    std::memcmp(V.Colour,T.Paint.Colour,sizeof(V.Colour))) return false;
+            }
+            for (int J=0;J<2;++J)
+                Seams[std::minmax(T.P[2*J],T.P[2*J+1])].emplace_back(Id(Walk.size()),J);
+            Walk.push_back(T);
+            Changed[Face.First/3]=Changed[Face.Second/3]=true;
+        }
+        if (Walk.size()!=10 || Seams.size()!=11) return false;
+        Id Terminals=0;
+        for (const auto& Pair:Seams)
+        {
+            const auto& Rims=Pair.second;
+            if (Rims.size()==1)
+            {
+                Walk[Rims[0].first].Cap[Rims[0].second]=true;
+                ++Terminals;
+            }
+            else if (Rims.size()!=2 || Walk[Rims[0].first].P[2*Rims[0].second]!=
+                     Walk[Rims[1].first].P[2*Rims[1].second+1]) return false;
+        }
+        return Terminals==2;
     }
     bool Find(const Source& Input)
     {
@@ -214,7 +264,7 @@ struct Plan
             for (const auto* Cap:{&A,&B}) Changed[Cap->First/3]=Changed[Cap->Second/3]=true;
             ++Splices;
         }
-        return Beams.size()==370;
+        return Beams.size()==370 && Catwalk(Input);
     }
 };
 
@@ -225,9 +275,8 @@ class Steel : public KoopGate::Surface
     using Ring=std::array<Id,Count>;
     struct Step { double Along,Inset,Radius,Tone,Tilt; };
 
-    Id Vertex(const Member& Beam,Vec P,Vec N,double Tone)
+    Id Vertex(Point V,Vec P,Vec N,double Tone)
     {
-        Point V=Beam.Paint;
         for (int K=0;K<3;++K)
         {
             V.P[K]=float(P[K]);
@@ -255,7 +304,7 @@ class Steel : public KoopGate::Surface
                 const double Angle=.5*Pi*J/(Turn-1),C=std::cos(Angle),H=std::sin(Angle);
                 const auto Q=Add(Add(P,Left,S.Inset+S.Radius*(1.-H)),Right,S.Inset+S.Radius*(1.-C));
                 const auto N=Unit(Add(Unit(Add(Add({},A,C),B,H)),Axis,S.Tilt));
-                PointsAt[K*Turn+J]=Vertex(Beam,Q,N,S.Tone);
+                PointsAt[K*Turn+J]=Vertex(Beam.Paint,Q,N,S.Tone);
             }
         }
         return PointsAt;
@@ -269,9 +318,9 @@ class Steel : public KoopGate::Surface
         {
             if (Last) std::swap(B,C);
             const auto N=Unit(Cross(Delta(C,A),Delta(B,A)));
-            const auto I=Vertex(Beam,A,N,.89);
-            const auto J=Vertex(Beam,B,N,.89);
-            const auto K=Vertex(Beam,C,N,.89);
+            const auto I=Vertex(Beam.Paint,A,N,.89);
+            const auto J=Vertex(Beam.Paint,B,N,.89);
+            const auto K=Vertex(Beam.Paint,C,N,.89);
             Face(I,J,K);
         };
         for (int K=0;K<4;++K)
@@ -308,7 +357,7 @@ class Steel : public KoopGate::Surface
                 const auto Radial=Add(Add({},U,std::cos(Theta)),V,std::sin(Theta));
                 const double Size=Radius*Scale*(Hex && (J&1) ? .866025403784 : 1.);
                 const auto P=Add(Add(Origin,Radial,Size),N,-Depth);
-                R[J]=Vertex(Beam,P,Unit(Add(N,Radial,Slope)),Tone);
+                R[J]=Vertex(Beam.Paint,P,Unit(Add(N,Radial,Slope)),Tone);
             }
             return R;
         };
@@ -337,7 +386,7 @@ class Steel : public KoopGate::Surface
         StepIn(Rim(.57,.12,1.09,3.,true));
         Prior=Rim(.57,.12,1.09,.54,true);
         StepIn(Rim(.46,.02,1.12,0.,true));
-        const Id Centre=Vertex(Beam,Add(Origin,N,-.02),N,1.12);
+        const Id Centre=Vertex(Beam.Paint,Add(Origin,N,-.02),N,1.12);
         for (int J=0;J<12;++J) Face(Prior[J],Prior[(J+1)%12],Centre);
         ++Sockets;
     }
@@ -380,8 +429,104 @@ class Steel : public KoopGate::Surface
         else ++Channels;
         if (Thin) ++Rails;
     }
+    void Grate(const Tread& T)
+    {
+        // Cover the source ribbon with two runs of open bar grating.
+        // The guide stays continuous and only the two outer ends close.
+        constexpr int Bars=22,Rows=8,Width=2*Bars+7;
+        constexpr double Depth=4.8;
+        const auto X=[](int I)
+        {
+            const int K=std::min(I,Width-I);
+            const double A=K==0 ? 0. : K<=Bars+1 ? 10.+64.*(K-1)/Bars :
+                           K==Bars+2 ? 74.48 : 75.54;
+            return (K==I ? A : 158.-A)/158.;
+        };
+        const auto Rise=[](int I)
+        {
+            const int K=std::min(I,Width-I);
+            return K<=Bars+1 ? 0. : K==Bars+2 ? .48 : .86;
+        };
+        const auto Y=[](int J)
+        {
+            return J==0 ? 0. : J==Rows+2 ? 1. : .032+.936*(J-1)/Rows;
+        };
+        const auto AtDeck=[&](double U,double V,double Height)
+        {
+            Vec P=Mix(Mix(T.P[0],T.P[1],U),Mix(T.P[3],T.P[2],U),V);
+            P[2]+=Height;
+            return P;
+        };
+        const auto Sheet=[&](Vec A,Vec B,Vec C,Vec D,double Tone)
+        {
+            const Vec N=Unit(Cross(Delta(C,A),Delta(D,B)));
+            const auto PlaceAt=[&](Vec V){return Vertex(T.Paint,V,N,Tone);};
+            const Id I=PlaceAt(A),J=PlaceAt(B),K=PlaceAt(C),L=PlaceAt(D);
+            Plate(L,K,J,I);
+        };
+        // Split the bevel and the slot wall at the two sharp edges.
+        // Share the four flat vertices around each corner of the rim.
+        const auto Band=[&](const Section& Outer,const Section& Inner,double Tone)
+        {
+            const Vec Direction=Unit(Cross(Delta(Outer[1],Outer[0]),Delta(Inner[0],Outer[0])));
+            Id A[4],B[4];
+            for (int K=0;K<4;++K)
+            {
+                A[K]=Vertex(T.Paint,Outer[K],Direction,Tone);
+                B[K]=Vertex(T.Paint,Inner[K],Direction,Tone);
+            }
+            for (int K=0;K<4;++K)
+            {
+                const int L=(K+1)%4;
+                Plate(B[K],B[L],A[L],A[K]);
+            }
+        };
+        for (int J=0;J<Rows+2;++J)
+            for (int I=0;I<Width;++I)
+            {
+                const int Far=std::min(I,Width-1-I);
+                const bool Open=Far>0 && Far<=Bars && J>0 && J<=Rows;
+                Section Top{},Bottom{},Lip{},Bore{},Back{};
+                for (int K=0;K<4;++K)
+                {
+                    const bool Right=K==1 || K==2,Last=K>1;
+                    const int S=I+int(Right);
+                    const double U=X(S),V=Y(J+int(Last));
+                    Top[K]=AtDeck(U,V,Rise(S));
+                    Bottom[K]=AtDeck(U,V,-Depth);
+                    if (!Open) continue;
+                    const double DU=(Right ? -1. : 1.)/158.,DV=(Last ? -1. : 1.)/84.;
+                    Lip[K]=AtDeck(U+.27*DU,V+.4*DV,0.);
+                    Bore[K]=AtDeck(U+.46*DU,V+.59*DV,-.19);
+                    Back[K]=AtDeck(U+.46*DU,V+.59*DV,-Depth);
+                }
+                if (!Open)
+                {
+                    Sheet(Top[0],Top[1],Top[2],Top[3],Far>Bars ? 1.72 : .95);
+                    Sheet(Bottom[3],Bottom[2],Bottom[1],Bottom[0],.68);
+                }
+                else
+                {
+                    Band(Top,Lip,1.46);
+                    Band(Back,Bottom,.83);
+                    ++Slots;
+                }
+                for (int K=0;K<4;++K)
+                {
+                    const int L=(K+1)%4;
+                    if (Open)
+                    {
+                        Sheet(Lip[K],Lip[L],Bore[L],Bore[K],1.61);
+                        Sheet(Bore[K],Bore[L],Back[L],Back[K],.61);
+                    }
+                    else if ((K==0 && J==0 && T.Cap[0]) || (K==2 && J==Rows+1 && T.Cap[1]) ||
+                             (K==3 && I==0) || (K==1 && I+1==Width))
+                        Sheet(Top[L],Top[K],Bottom[K],Bottom[L],.88);
+                }
+            }
+    }
 public:
-    Id Capped=0,Channels=0,Rails=0,Sockets=0,Splices=0,Unchanged=0;
+    Id WalkStart=0,Slots=0,Capped=0,Channels=0,Rails=0,Sockets=0,Splices=0,Unchanged=0;
     bool Form(const Source& Input)
     {
         *this=Steel{};
@@ -402,8 +547,10 @@ public:
             ++Unchanged;
         }
         for (const auto& Beam:Work.Beams) Dress(Beam);
-        return Capped==220 && Channels==150 && Rails==40 && Sockets==2640 &&
-               Vertices<500000 && Indices<1800000;
+        WalkStart=Indices;
+        for (const auto& Walk:Work.Walk) Grate(Walk);
+        return Slots==3520 && Capped==220 && Channels==150 && Rails==40 && Sockets==2640 &&
+               Vertices<680000 && Indices<1950000;
     }
 };
 }

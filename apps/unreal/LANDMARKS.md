@@ -162,6 +162,10 @@
 - 같은 네 꼭짓점을 반대 방향으로 덮은 내부 끝판 68쌍만 걷어냅니다. 단면이 열린 난간과 외부 끝판, 하부 구조물, 원래 칠과 재질은 그대로 둡니다. 원본과 일치하는 전용 출입구 조합에도 적용하며 작가가 교체한 부재가 우선합니다.
 - `npm run test:unreal`로 접합부와 면 방향을 확인합니다. 시네마틱과 나나이트를 켜고 변환 로그에서 `KOOP_JAMSIL_STEEL`을 찾은 뒤 전망대 위와 다리 아래에서 난간 이음매를 살펴봅니다. 나나이트가 꺼지면 원래 철골로 돌아갑니다.
 
+#### 스카이브릿지 발판
+
+위의 철골과 같은 메시와 재질을 씁니다. 원본 발판 10장의 가로 이음매를 따라 처진 모양을 유지하고, 두 줄의 쇠격자와 가운데 가이드를 만듭니다. [현장 사진](https://v.daum.net/v/20260406093653891)을 참고한 형태이며 구멍의 간격과 깊이 4.8 cm는 추정입니다. `npm run test:unreal`에서 1/16 cm 압축 뒤에도 구멍 3,520개가 모두 열리는지, 양 끝 외에 내부에 막힌 판이 없는지 확인합니다. 다리 위와 아래에서 난간과 원본 조명의 위치를 맞춰 봅니다.
+
 ### 남산타워 대기질 조명
 
 - [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
@@ -348,6 +352,10 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Follow the four long faces of each of 370 members above the roof in `Jamsil_Structure`. Keep the original end sections and joints. Roll the edges and seat 2,640 hex heads into the collars at both ends of the heavier members. Radii and fasteners are estimates.
 - Discard only the 68 pairs of internal caps with four matching corners and opposite faces. Preserve open rails, exterior caps, lower structures, paint and material. Accept the unchanged part from the entrance kit. Give artist replacements priority.
 - Run `npm run test:unreal` for joints and face directions. With cinematic Nanite active, check `KOOP_JAMSIL_STEEL` in the bake log and inspect the rail joints above the observation floor and below the bridge. Verify the original steel when Nanite is off.
+
+#### Sky Bridge grating
+
+Use the same mesh and material as the steel. Follow the transverse joints of the ten original panels to keep the sag, with two runs of open grating and a central guide. The [tour photograph](https://v.daum.net/v/20260406093653891) informs the appearance. Spacing and the 4.8 cm depth are estimates. Run `npm run test:unreal` to check for 3,520 openings and a continuous shell with only two end caps after snapping to 1/16 cm. Inspect the rails and original edge lights from above and below.
 
 ### N Seoul Tower air quality lights
 
