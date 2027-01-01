@@ -238,7 +238,7 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,seoul,connection,overpa
       for(const key of ['la','ra','ll','rl'])person.userData[key]=new Group();
       const st={pos,vy:0,yaw:0,camYaw:0,walkPhase:0,onGround:true,mode:'walk'};
       const ground=()=>e.y-20,noop=()=>{};
-      const surface=(x,z,cur,step)=>Math.max(ground(),manager.platformAt(x,z,cur,step));
+      const surface=(x,z,cur,step,footing)=>Math.max(ground(),manager.platformAt(x,z,cur,step,false,footing));
       const {updateWalk}=createWalking([coll,st,{},{},new Set(),new Vector3()],
         [ground,surface,noop,()=>person,noop,noop,noop],{t:[],lsK:[]});
       for(const [u,v] of line.slice(1)){

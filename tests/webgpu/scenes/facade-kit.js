@@ -52,6 +52,9 @@ export async function streetMaterials(T) {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
       s.vertexShader = vp === 'r01v' ? pFrag(s.vertexShader, r01v) : pFrag(s.vertexShader, [['common', `varying vec3 v${vp}W,v${vp}N,v${vp}L;${r03u}`], [vh || gl[6], `v${vp}W=(modelMatrix*vec4(transformed,1.)).xyz;v${vp}N=normalize(mat3(modelMatrix)*objectNormal);v${vp}L=mat3(modelMatrix)*transformed+(modelMatrix[3].xyz-uR01O);`]]);
+      // The state of ten shop bays travels as bits, as in src/streamer.js.
+      if (key === 'shop') s.vertexShader = pFrag(s.vertexShader, [['common', 'flat varying highp int vShopState;'],
+        ['color_vertex', '#ifdef USE_COLOR\nvShopState = color.r >= 2. ? floatBitsToInt(color.r) : 0;\n#else\nvShopState = 0;\n#endif']]);
       if (key === 'wall') s.vertexShader = pFrag(s.vertexShader, [['common', '#ifndef USE_BATCHING_COLOR\n#undef USE_BATCHING\n#endif']]);
       s.fragmentShader = pFrag(s.fragmentShader, SH[fk]);
       s.vertexShader = pFrag(s.vertexShader, t45v);

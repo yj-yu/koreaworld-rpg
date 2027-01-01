@@ -1931,7 +1931,7 @@ function finishGeo(B, sphere) {
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
   let items = null, gen = null, tally = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
-  const atlas = getSignAtlas();
+  const atlas = getSignAtlas().lease(); // its letters are free again when the mesh is gone
   const signNames = [], signInfo = [], rects = [], spots = [], blades = [], runs = [];
   const bounds = new THREE.Box3(), sphere = new THREE.Sphere();
   let scanned = 0, radius2 = 0;
@@ -2006,8 +2006,9 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
           B.pos = at; sphere.center.x -= ox; sphere.center.z -= oz;
         }
         mesh = new THREE.Mesh(finishGeo(B, sphere), mat);
+        mesh.geometry.addEventListener('dispose', () => atlas.release());
         mesh.position.set(ox, 0, oz);
-        Object.assign(mesh.userData, { isSign: true, wide: ctx.wide, signCount: n, signNames, runs: pack(runs), signInfo, rects, spots, blades });
+        Object.assign(mesh.userData, { isSign: true, wide: ctx.wide, signCount: n, lacks: atlas.lacks, signNames, runs: pack(runs), signInfo, rects, spots, blades });
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;
@@ -2017,6 +2018,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (!mesh) atlas.release();
       B = items = gen = null;
     },
   };

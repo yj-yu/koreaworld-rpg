@@ -9,6 +9,7 @@ import { THINGS, topsOf, boxTop, createStreetTops, footing } from '../public/car
 import { createStanding, ledge, spot } from '../public/carjack/car-climb.js';
 import { createStreetDecks, streetCovers } from '../public/carjack/street-decks.js';
 import { createVault } from '../public/interact/vault.js';
+import { ChunkCollider } from '../src/streamer.js';
 
 const near = (a, b, e, why) => assert.ok(Math.abs(a - b) < e, `${why}: ${a} instead of ${b}`);
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; }, copy(o) { this.set(o.x, o.y, o.z); } });
@@ -50,6 +51,15 @@ function box(kind, x = 0, y = 0, z = 0, yaw = 0, sx = 1, sy = 1, sz = 1) {
   }
   for (const [kind, t] of Object.entries(THINGS)) {
     const i = meta.files.indexOf(kind); assert.ok(i >= 0, `${kind} is still placed`); assert.deepEqual(meta.obstacles[i][0], t.box, kind);
+    // Keep the broad rejection in footing() conservative for every new profile.
+    const [cx, cz, hx, hz] = t.box;
+    for (const [x, z, hl, hw] of t.tops)
+      assert.ok(Math.abs(x - cx) + hl <= 2 * hx && Math.abs(z - cz) + hw <= 2 * hz, kind + ' exceeds the search span');
+    const placed = box(kind, 42, 3, -36, .47, 1.7, .8, .56);
+    for (const f of topsOf(placed)) {
+      const q = spot(f, f.hl * .9, -f.hw * .9);
+      near(footing(placed, q.x, q.z, f.y + f.h), f.y + f.h, 1e-6, kind + ' rotated and scaled');
+    }
     const high = await modelTop(kind);
     for (const f of topsOf(box(kind))) {
       const seen = []; for (const a of [-.8, -.45, -.1, .1, .45, .8]) for (const s of [-.6, -.2, .2, .6]) { const q = spot(f, a * f.hl, s * f.hw); seen.push(high(q.x, q.z)); } seen.sort((a, b) => a - b);
@@ -151,6 +161,37 @@ const wall = (x = 0, z = 0, more = {}) => ({ pts: [x - 1.5, z - .15, x + 1.5, z 
   assert.equal(boxTop(wall(0, 0, { wall: 0 }), () => 0), null, 'any other box'); const deck = { wall: 0, walkableRoof: true, top: .5 };
   near(boxTop(wall(0, 0, deck), () => 0).h, .5, 1e-6, 'a low deck'); assert.equal(boxTop(wall(0, 0, { ...deck, top: 3 }), () => 0), null, 'a roof'); assert.equal(boxTop(wall(0, 0, { ...deck, low: 1 }), () => .1 - .6), null, 'a deck in the air');
   assert.ok(ledge(f, { x: 0, y: 0, z: .8 }, 0, -1, 1.2), 'within reach from the ground'); assert.equal(ledge({ ...f, h: 2.1 }, { x: 0, y: 0, z: .8 }, 0, -1, 1.2), null, 'too high');
+}
+{ // Tile owners may change without the walker moving. The collider reuses its outer array.
+  const C = new ChunkCollider(), P = V(3, 0, 3.8), st = { pos: P, onGround: true };
+  const things = createStreetTops({ P, st, coll: () => C });
+  const grip = () => things.look(0).find(c => ledge(c, P, 0, -1, 1.2));
+  assert.ok(!grip());
+  C.setChunk('0,0', [wall(3, 3)]);
+  assert.equal(grip()?.z, 3, 'wall streamed in under the same prompt');
+  const cached = things.look(0);
+  C.setChunk('3,0', [wall(1600, 3)]);
+  assert.equal(things.look(0), cached, 'keep local candidates when a distant tile changes');
+  C.setChunk('0,0', [wall(3, 3.2)]);
+  near(grip()?.z, 3.2, 1e-6, 'wall replaced with the same list length');
+  const taken = globalThis.__koopWallsTaken;
+  try {
+    globalThis.__koopWallsTaken = [[[3, 0, 3.2, 0, 3]], []];
+    assert.ok(!grip(), 'a newly fitted fence blocks a saved handhold');
+  } finally {
+    if (taken === undefined) delete globalThis.__koopWallsTaken;
+    else globalThis.__koopWallsTaken = taken;
+  }
+  assert.ok(grip(), 'the handhold returns when the fence leaves');
+  C.setChunk('0,0', null);
+  assert.ok(!grip(), 'no grip on an unloaded wall');
+
+  // At 48 boxes the tile bounds are tested before its 32 m grid.
+  C.setChunk('0,0', [wall(3, 3), ...Array.from({ length: 47 }, (_, i) => wall(20 + 3*i, 3))]);
+  P.z = 6.1;
+  assert.ok(!grip(), 'out of reach at first');
+  P.z = 3.8;
+  assert.ok(grip(), 'reachable within the same 3 m cache window');
 }
 { // along two pieces of wall, not quite straight: kept on top; straight across: down
   const st = { mode: 'walk', pos: V(0, 1.6, 0), vy: 0, onGround: true, yaw: 0, camYaw: 0 }, P = st.pos, tops = createStanding({ P, st }), moving = { x: 0, z: 0 }, list = [wall(), wall(3)];

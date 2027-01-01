@@ -57,6 +57,7 @@ function builtin(name, a) {
   name = RENAME[name] || name;
   if (TEXTURE.has(name)) return sample(name, a);
   if (name === 'inverseSqrt') return { t: a[0].t, n: TSL.inverseSqrt(N(a[0])) };
+  if (name === 'floatBitsToInt') return { t: 'int', n: TSL.floatBitsToInt(N(a[0])) };
   if (LIKE_FIRST.has(name)) {
     const t = a.reduce((t, v) => SIZE[v.t] > SIZE[t] ? v.t : t, a[0].t);
     // WGSL rejects a constant range that runs backwards. GLSL drivers simply compute it.
@@ -224,7 +225,7 @@ export class Program {
     let v = g?.kind === 'global' ? null : this.names(n, g);
     if (!v && g) {
       if (g.kind === 'varying' && g.array) v = this.varyings(g);
-      else if (g.kind === 'varying') v = { t: g.t, n: varyingProperty(g.t === 'int' ? 'float' : g.t, 'kg_' + n), set: true };
+      else if (g.kind === 'varying') v = { t: g.t, n: varyingProperty(g.t, 'kg_' + n), set: true };
       else if (g.kind === 'attribute') v = { t: g.t, n: attribute(g.n, g.t) };
       else if (g.kind === 'global') v = { t: g.t, n: property(g.t, 'kgv_' + n), plain: true };
       else if (g.kind === 'const') v = g.array ? this.list(g) : as(this.value(g.init, this.root), g.t);

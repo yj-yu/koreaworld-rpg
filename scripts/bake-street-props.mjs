@@ -51,6 +51,8 @@ if (isMainThread) {
     // 나눠 쓰는 슬롯은 이름표(part)로 제 행만 바꿈: 소화전 11 = 골목(bake-alley-hydrants) + 큰길 'road', 거치대 22 = 단지(bake-apt-yards B97) + 역,보도 'street'
     bakeSlot(FILES[s], mine, s == 11 ? { part: 'road' } : s == 22 ? { part: 'street' } : {});
   }
+  // 벽에 덧붙어 보이는 입면 소품은 뺌 (문 없는 캐노피, 가게와 창을 가로지르는 편의점과 어닝, 벽돌집의 한옥 대문): lib/front-fit.mjs
+  if (!argv.includes('--check')) (await import('node:child_process')).execFileSync(process.execPath, [path.join(ROOT, 'scripts/trim-glued-fronts.mjs')], { stdio: 'inherit' });
 } else {
   const { tz0, tz1 } = workerData;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));

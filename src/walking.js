@@ -110,7 +110,10 @@ export function createWalking(
     if (floor != null) P.y = floor;
     else pushWalker(coll, st, oldX, oldZ, travel);
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);
-    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2, footing)), roof = P.y > terrain + .5 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
+    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2, footing));
+    let roof = P.y > terrain + .5 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
+    // Feet follow the paving, not the block that carries it (at most one riser higher).
+    if (roof < deck + .2 && coll.lastRoof?.underDeck) roof = -Infinity;
     const rawG = floor ?? walkSupport(coll, st, oldX, oldZ, travel, deck, roof);
     const g = Number.isFinite(rawG) ? rawG : P.y, wasAir = !st.onGround;
     coyoteT = st.onGround ? .12 : Mx(0, coyoteT - dt);

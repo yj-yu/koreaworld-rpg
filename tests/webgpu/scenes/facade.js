@@ -6,8 +6,10 @@ const PLAIN = [[.62, .55, .42], [.5, .52, .55], [.45, .3, .22], [.7, .7, .68], [
 const row = (c, i) => ({ x: i * 16 - 32, z: -14, w: 12, d: 9, h: 20 + i * 7, c, tag: i % 2 });
 
 const street = kind => async T => {
+  // A shop row with known opening hours: bays closed, open and unknown in turn, packed as in the chunk worker.
+  const known = new Float32Array(new Int32Array([1 << 30 | 0b01100100100100100110]).buffer)[0];
   const { u, make } = await streetMaterials(T), scene = new T.Scene();
-  const list = PLAIN.map(row), wild = PLAIN.map((c, i) => ({ ...row(c, i), z: -60, detail: i === 0 ? -6000 : i === 1 ? .5 : 6000 + i % 3 * 1000 + (i - 1) % 9 * 10 }));
+  const list = PLAIN.map(row).map((r, i) => kind === 'shop' && i === 2 ? { ...r, c: [known, r.c[1], r.c[2]] } : r), wild = PLAIN.map((c, i) => ({ ...row(c, i), z: -60, detail: i === 0 ? -6000 : i === 1 ? .5 : 6000 + i % 3 * 1000 + (i - 1) % 9 * 10 }));
   scene.add(new T.Mesh(blocks(T, [...list, ...wild]), converted(T, make(kind))));
   daylight(T, scene);
   const near = camera(T, [4, 2, 1], [0, 5, -14], 65), mid = camera(T, [-10, 22, 40], [4, 12, -20]), far = camera(T, [40, 60, 260], [0, 10, -20], 35);

@@ -4,7 +4,7 @@ import { restCanvas } from '../public/lib/canvas-rest.js';
 import { tileFiles, retrySources, waitForMap, trimLandHints } from './tile-files.js';
 import { steadyBuffer } from './steady-fetch.js';
 import { decodeSeoulCrossings } from './crossing-data.js';
-import { setSignFinish, loadSignFaces, setSignGlow } from './sign-glyphs.js';
+import { setSignFinish, loadSignFaces, setSignGlow, getSignAtlas } from './sign-glyphs.js';
 import { installPbrTextures, startScans } from './pbr-textures.js';
 import { WINDOW_LIGHT_RATES, restRates, windowRatesForHour, occK } from './night-windows.js';
 import { createShopSpill, SHOP_EDGES } from './shop-spill.js';
@@ -1869,7 +1869,7 @@ export class ChunkCollider {
           continue;
         }
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.top > limit || b.walkableRoof === false || b.ridge || b.in || b.ledge) continue;
-        if (!i && !this.standable(b, ground)) continue;
+        if (!i && (b.underDeck && b.top < ground + .2 || !this.standable(b, ground))) continue;
         if (pointInPoly(x, z, b.pts)) best = b.top;
       }
     }
@@ -3476,6 +3476,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast(), lPX, lPZ); }
     if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
       if (e.waitSources && now >= e.waitSources.next && !inFl.has(e.key)) void retrySources(e, loaded, now);
+      // Signs made while the letters of the street before still filled the sheet
+      if (e.lod === 'near' && e.signMesh?.userData.lacks && !e.redo && getSignAtlas().room >= Mn(e.signMesh.userData.lacks, 200)) { e.signMesh.userData.lacks = 0; e.redo = 1; e.ps = undefined; }
       if (e.lod !== 'near' || e.signMesh && !e.redo || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
       e.ps ? enqSign(e.key, e.tx, e.tz, e.ps) : (e.m?.sFile || commSignsMap.has(e.key)) && !e.sf && reqDefSigns(e.key, e);
     }

@@ -48,6 +48,16 @@ for (const g of GEAR.slice(1)) {
   const bones = e.gear.R.mesh.skeleton.boneMatrices;
   assert.ok(bones.every(Number.isFinite) && bones.some(Boolean), g.is);
   if (g.is === 'moonboat') assert.ok(Math.abs(Math.hypot(bones[12], bones[14]) - .25) < 1e-5 && Math.abs(bones[13] + .12) < 1e-5, 'the floor is at the feet of the passenger');
+  if (g.is === 'angler') {
+    assert.equal(typeof e.gearArg.poseRide, 'function');
+    for (const lean of [-.21, 0, .17]) {
+      e.gearArg.lean = lean; gear.step(e, .05, false); gear.draw(e);
+      const line = new THREE.Matrix4().fromArray(bones, 32), ring = new THREE.Vector3(0, .34, .5).applyMatrix4(new THREE.Matrix4().fromArray(bones, 16));
+      assert.ok(new THREE.Vector3().applyMatrix4(line).distanceTo(ring) < 1e-5, 'the line starts at the last ring of the rod');
+      const end = new THREE.Vector3(0, -1, 0).applyMatrix4(line);
+      assert.ok(Math.hypot(end.x - .9 * Math.sin(.4), end.y, end.z - .9 * Math.cos(.4)) < 1e-5, 'the line ends in the hole');
+    }
+  }
   if (['ski', 'snowboard', 'surfboard', 'fall', 'moonboat'].includes(g.is)) assert.equal(typeof e.gearArg.poseRide, 'function', g.is);
   if (g.is === 'surfboard') for (const [move] of g.poses) {
     e.act.do = move; e.gearArg = { lean: 0 }; gear.step(e, .05, false); gear.draw(e);

@@ -19,7 +19,7 @@ function client(t) {
     addWon: n => { charges.push([id, n]); return true; },
   };
   const game = globalThis.__game = {
-    st: { pos, mode: 'walk', yaw: 0, camYaw: 0 }, hour: 12,
+    st: { pos, mode: 'walk', yaw: 0, camYaw: 0 }, hour: 12, weekday: 3, // no weekend or holiday surcharge, whatever day the test runs
     cruise: { pose() {}, hide() {} },
     streamer: { hasTerrainAt: () => true },
     npc: { advClock: minutes => advances.push(minutes) },

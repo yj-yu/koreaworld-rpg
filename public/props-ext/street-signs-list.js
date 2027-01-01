@@ -4,7 +4,10 @@ export const SIGNED = {
   'apgujeong-rodeo': [5186,5568,4211,4598],
   'apgujeong-station': [4288,4842,4183,4559],
   //
-  // euljiro
+  'euljiro-east': [1502,1900,-273,347],
+  'euljiro-gwanghui': [1901,2069,-308,349],
+  'euljiro-middle': [1201,1499,-177,346],
+  'euljiro-west': [724,1198,-172,344],
   //
   'gangnam-seocho-1': [4061,4210,6989,7290],
   'gangnam-seocho-2': [4063,4323,7259,7670],

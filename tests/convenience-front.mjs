@@ -23,7 +23,7 @@ const slot = catalog.files.indexOf(name);
     assert.throws(() => keepTileRows(source, bad, blocked, '3_-3'), /Outdated/);
 }
 assert.equal(slot, JSON.parse(read('chunks/bake-meta.json')).names.indexOf(name));
-assert.ok(JSON.parse(read('chunks/bake_4_7.json')).some(row => row[0] === slot), 'Gangnam storefront placement');
+// Seoul's stores stand in the drawn shop fronts under their own names, never as a model across them (tests/glued-fronts.mjs).
 assert.ok(JSON.parse(read('data/city-interact.json')).slots.some(([key, action]) => key === name && action === 'conv'));
 
 // Across the zero line a board on the same wall still covers this

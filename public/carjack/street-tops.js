@@ -23,8 +23,9 @@ export const flatTop = (x, y, z, yaw, hl, hw, h, more) => { const f = { x, y, z,
 export function topsOf(b) {
   const t = THINGS[b.kind]; if (!t) return [];
   const p = b.pts, [cx, cz, hx, hz, h] = t.box, ux = (p[2] - p[0]) / (2 * hx), uz = (p[3] - p[1]) / (2 * hx), vx = (p[4] - p[2]) / (2 * hz), vz = (p[5] - p[3]) / (2 * hz), k = hypot(ux, uz), w = hypot(vx, vz), up = (b.top - b.base) / h;   // a fountain is made wider without growing taller
+  const yaw = atan2(ux, uz);
   return t.tops.map(([x, z, hl, hw, y, turn = 0]) => {
-    const u = x - cx + hx, v = z - cz + hz; return flatTop(p[0] + ux * u + vx * v, b.base, p[1] + uz * u + vz * v, atan2(ux, uz) + turn, hl * k, hw * w, y * up, { back: !!t.back });
+    const u = x - cx + hx, v = z - cz + hz; return flatTop(p[0] + ux * u + vx * v, b.base, p[1] + uz * u + vz * v, yaw + turn, hl * k, hw * w, y * up, { back: !!t.back });
   });
 }
 
@@ -33,14 +34,24 @@ export function topsOf(b) {
 const profiles = new WeakMap();
 function parts(b) {
   let tops = profiles.get(b);
-  if (!tops) profiles.set(b, tops = topsOf(b));
+  if (!tops) {
+    // A placed prop keeps its axes until its box is replaced.
+    tops = topsOf(b);
+    for (const c of tops) { c.fx = sin(c.yaw); c.fz = cos(c.yaw); }
+    profiles.set(b, tops);
+  }
   return tops;
 }
 export function footing(b, x, z, limit) {
+  // A rim can extend beyond its box. Each profile stays within one full
+  // local width plus one depth of the centre, even with independent scales.
+  // The sum of the world spans bounds those lengths for a rotated box.
+  const span = (b.x1 - b.x0) + (b.z1 - b.z0);
+  if (abs(x - (b.x0 + b.x1) / 2) > span || abs(z - (b.z0 + b.z1) / 2) > span) return -Infinity;
   let best = -Infinity;
   for (const c of parts(b)) {
     const y = c.y + c.h; if (y > limit || y <= best) continue;
-    const dx = x - c.x, dz = z - c.z, u = sin(c.yaw), v = cos(c.yaw);
+    const dx = x - c.x, dz = z - c.z, u = c.fx, v = c.fz;
     if (abs(dx * u + dz * v) <= c.hl && abs(dz * u - dx * v) <= c.hw) best = y;
   }
   return best;
@@ -61,24 +72,40 @@ export function boxTop(b, ground, taken = null, solid = false, foot) {
 // Those around the player, looked up again after a few steps or when the street has been laid out anew.
 export function createStreetTops({ P, st, coll, tops, dt, ground = () => 0, moving = null }) {
   let near = [], at = { x: NaN, z: 0 }, laid = null, version = -1, extra, count, down; const R = .3;
+  // The collider reuses one array for successive queries. Compare its owners,
+  // not the array itself. A tile can load, be replaced or leave between jumps.
+  const owners = [];
+  let blocked;
+  function sameOwners(lists) {
+    if (owners.length !== lists.length) return false;
+    for (let i = 0; i < lists.length; i++) if (lists[i] !== owners[i]) return false;
+    return true;
+  }
   function look(foot) {
     const C = coll(), all = C?.propObstacles || null, v = all?._v ?? all?.length ?? 0;
     // Recheck the exact takeoff height when reaching from a nearby prop.
     // While walking, keep the cache through small steps and gentle slopes.
-    const y = foot ?? P.y;
+    const y = foot ?? P.y, taken = globalThis.__koopWallsTaken;
+    const lists = C?._bc ? C._buildingLists(floor(P.x / 500), floor(P.z / 500)) : null;
     if (all === laid && v === version && extra === C?.extra && count === extra?.length && down === C?.hydrantsDown?.size
-        && (foot == null && !st.onGround || abs(y - at.y) <= (foot == null ? .5 : 1e-6)) && hypot(P.x - at.x, P.z - at.z) < 3) return near;
+        && (foot == null && !st.onGround || abs(y - at.y) <= (foot == null ? .5 : 1e-6)) && (P.x - at.x) ** 2 + (P.z - at.z) ** 2 < 9
+        && blocked === taken && (lists ? sameOwners(lists) : !owners.length)) return near;
+    blocked = taken;
+    owners.length = 0;
+    if (lists) for (const list of lists) owners.push(list);
     extra = C?.extra; count = extra?.length; down = C?.hydrantsDown?.size;
     laid = all; version = v; at = { x: P.x, y, z: P.z }; near = [];
     const by = (b, r) => P.x > b.x0 - r && P.x < b.x1 + r && P.z > b.z0 - r && P.z < b.z1 + r;
-    const add = (b, solid) => { const f = boxTop(b, ground, globalThis.__koopWallsTaken, solid, y); if (f) near.push(f); };
+    const add = (b, solid) => { const f = boxTop(b, ground, taken, solid, y); if (f) near.push(f); };
     for (const b of C?.nearbyProps?.(P) || []) {
       if (!by(b, 8) || b.hydrant && C.hydrantsDown?.has(b.hydrant)) continue;
       if (THINGS[b.kind]) near.push(...parts(b)); else add(b, true);
     }
     if (C?._bc) {
-      for (const b of C._bc(extra, P, 1)) if (by(b, 5) && (b.walkableRoof || C.standable?.(b, P.y))) add(b, true);
-      for (const l of C._buildingLists(floor(P.x / 500), floor(P.z / 500))) for (const b of C._bc(l, P, 1)) if (b.wall && by(b, 5)) add(b, false);
+      // The 5 m search includes the 3 m reuse distance. Query the same pad
+      // at the tile boundary. The collision grid already extends boxes by 8 m.
+      for (const b of C._bc(extra, P, 5, 8)) if (by(b, 5) && (b.walkableRoof || C.standable?.(b, P.y))) add(b, true);
+      for (const l of owners) for (const b of C._bc(l, P, 5, 8)) if (b.wall && by(b, 5)) add(b, false);
     }
     return near;
   }
@@ -90,7 +117,7 @@ export function createStreetTops({ P, st, coll, tops, dt, ground = () => 0, movi
         // The walking collider has already resolved these sides and picked
         // the highest supporting face. Only add balance on that face.
         if (c.solid && (!st.onGround || abs(P.y - c.y - c.h) > .001)) continue;
-        const fx = sin(c.yaw), fz = cos(c.yaw), dx = P.x - c.x, dz = P.z - c.z, a = dx * fx + dz * fz, s = dz * fx - dx * fz, pa = c.hl + R - abs(a), ps = c.hw + R - abs(s), touch = pa > 0 && ps > 0;
+        const fx = c.fx ?? sin(c.yaw), fz = c.fz ?? cos(c.yaw), dx = P.x - c.x, dz = P.z - c.z, a = dx * fx + dz * fz, s = dz * fx - dx * fz, pa = c.hl + R - abs(a), ps = c.hw + R - abs(s), touch = pa > 0 && ps > 0;
         if (!touch && tops.was !== c || abs(P.y - c.y) > 4) continue; if (tops.on) continue;
         const how = tops.step(c, dt());
         if (how === 'on' && c.back) { const m = .1 - c.hw - ((P.z - c.z) * fx - (P.x - c.x) * fz); if (m > 0) { P.x -= fz * m; P.z += fx * m; } continue; }     // the back rest: only a jump goes over it

@@ -10,8 +10,8 @@ const rows = JSON.parse(fs.readFileSync(new URL('../public/chunks/bake.json', im
 const FIX = 'Run node scripts/resnap-baked-ground.mjs and commit public/chunks/bake*.json and public/props/seoul-churches.js';
 const say = ({ row, y }) => `${FILES[row[0]]} at ${row[1]},${row[3]}: ${row[2]} m, belongs at ${y} m`;
 
-// A gate, an awning and a hydrant lifted or sunk by hand are found and sent back to where they were.
-const probe = ['hanok-gate', 'commercial-awning', 'villa-stair-entry', 'seoul-hydrant', 'church-cross'].map(n => rows.find(r => r[0] === FILES.indexOf(n)));
+// A canopy, an entrance and a hydrant lifted or sunk by hand are found and sent back to where they were.
+const probe = ['building-glass-canopy', 'villa-stair-entry', 'seoul-hydrant', 'church-cross'].map(n => rows.find(r => r[0] === FILES.indexOf(n)));
 const wrong = probe.map((r, i) => [r[0], r[1], r[2] + (i % 2 ? -3 : 3), ...r.slice(3)]);
 const off = await offGround([...rows, ...wrong]);
 const caught = new Map(off.filter(o => wrong.includes(o.row)).map(o => [o.row, o.y]));

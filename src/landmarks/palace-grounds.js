@@ -38,7 +38,9 @@ export function authoredFootprints(lm, gy) {
     // An overpass or its canopy must not call a lift from the street.
     // Cave models author individual landings, treads and outcrops.
     // Raised deck fixtures have an explicit underside above the street.
-    if (lm.walkableRoof || cave || lm.plat && low != null && top > fp.low && top - fp.low <= 1.5) fp.walkableRoof = true;
+    if (lm.walkableRoof || cave) fp.walkableRoof = true;
+    // The blocks under a stair or ramp rise a little past its slope.
+    else if (lm.plat && low != null && top > fp.low && top - fp.low <= 1.5) fp.walkableRoof = fp.underDeck = true;
     if (lifts) {
       const lift = c.lift !== false && (Array.isArray(lifts) ? lifts[c.lift ?? 0] : lifts);
       fp.roofLift = lift;

@@ -39,11 +39,16 @@ For a timeout in `scripts/boot-smoke.mjs` identify the stage that stopped progre
 | Walking contact cost / 보행 충돌 비용 | `node scripts/bench-street-decks.mjs` |
 | Render budgets / 렌더링 예산 | `npm run perf -- --render-only` |
 | Flight and uploads / 비행과 업로드 | `npm run perf -- --flight-only` |
+| Prop contact cost / 소품 발판 비용 | `node scripts/bench-street-tops.mjs` |
 | Repeated travel / 반복 이동 | `node tests/memory-growth.mjs` |
 
 보행 측정 명령 끝에 비교할 로컬 작업 폴더를 붙이면 양쪽에서 같은 경로를 걷는다. 신뢰하는 코드만 사용한다. 발, 머리, 손잡이 결과를 대조한 뒤 지붕 수별로 중앙값을 본다. 소품이 드문 곳과 잦은 재배치도 확인한다.
 
 Append a trusted local checkout path to the walking benchmark to replay the same path on both versions. Compare foot, head and grip results before reading median times by roof count. Include sparse scenes and frequent rebuilds.
+
+발판 측정은 같은 충돌 코드에 두 버전의 소품 모듈을 넣고 2,304개 지점에서 높이를 대조한다. `replace`는 32번마다 소품을 다시 배치한다. 고정된 물체에서 빨라져도 재배치가 느려지지 않았는지 따로 확인한다.
+
+The prop benchmark uses one collider implementation for both versions of the prop module. It compares support heights at 2,304 points. Check the `replace` row separately. It changes prop identities every 32 queries to expose the cost of rebuilding cached data.
 
 Read [local lifetimes / 지역별 로드와 해제](../../../docs/LOCAL-FEATURES.md) before adding an update loop. Run timing-sensitive browser checks one at a time. 새 갱신 루프를 넣기 전에 지역별 로드와 해제 규칙을 읽고, 시간에 민감한 브라우저 검사는 하나씩 실행한다.
 
