@@ -104,6 +104,11 @@ export function createBaggageRecovery({
     }
 
     const old = records.get(tag);
+    // A repeated intake tap must be idempotent. Never reset an active record,
+    // its delay notice, handoff location, or one-time reward state.
+    if (old && (old.state === BAGGAGE_STATES.accepted || old.state === BAGGAGE_STATES.delayed)) {
+      return copy(old);
+    }
     if (old?.state === BAGGAGE_STATES.claimed || old?.state === BAGGAGE_STATES.cancelled) {
       return copy(old);
     }
@@ -111,7 +116,7 @@ export function createBaggageRecovery({
     const record = {
       tag,
       flight: flight
-        ? { slot: flight.slot, number: flight.number, to: flight.dest?.code ?? flight.to }
+        ? { slot: flight.slot, number: flight.number, to: flight.dest?.code ?? flight.to, terminal: flight.terminal ?? null }
         : null,
       acceptedAt: acceptedTime,
       checkInClosesAt: closingTime,
@@ -337,6 +342,17 @@ export function createBaggageRecovery({
     return false;
   }
 
+  // Used when a player leaves the terminal and later re-enters. Only active
+  // records for this owner and terminal can resurrect the physical baggage loop.
+  function activeFor(ownerId, terminal = null) {
+    const rows = [...records.values()].filter(record =>
+      record.ownerId === ownerId &&
+      (record.state === BAGGAGE_STATES.accepted || record.state === BAGGAGE_STATES.delayed) &&
+      (!terminal || record.flight?.terminal === terminal));
+    rows.sort((a, z) => z.acceptedAt - a.acceptedAt);
+    return rows[0] ? copy(rows[0]) : null;
+  }
+
   function rewardStatus(tag) {
     const record = records.get(tag);
     if (!record) return { found: false, granted: false, amount: 0, id: null };
@@ -395,6 +411,7 @@ export function createBaggageRecovery({
     pollNotices,
     acknowledgeNotice,
     rewardStatus,
+    activeFor,
     exportState,
     restoreState,
     size: () => records.size,

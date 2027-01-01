@@ -88,3 +88,26 @@ assert.equal(canClaimAtScene({
   action: 'move', bag: null, sceneBag: null, x: NaN, z: NaN,
 }), true);
 console.log('[PASS] physical scene identity and proximity gate');
+
+
+const duplicate = createBaggageRecovery({ clock: () => now, defaultReward: 30 });
+const first = duplicate.accepted({
+  tag: 'KW12-DUP',
+  ownerId: 'player',
+  flight: { terminal: 'GMPINTL', slot: 3, number: 'KW003', dest: { code: 'CJU' } },
+  acceptedAt: now,
+  location: 'arrival-belt',
+});
+now += 100;
+const repeated = duplicate.accepted({
+  tag: 'KW12-DUP',
+  ownerId: 'player',
+  flight: { terminal: 'GMPINTL', slot: 3, number: 'KW003', dest: { code: 'CJU' } },
+  acceptedAt: now,
+  location: 'baggage-desk',
+});
+assert.equal(repeated.acceptedAt, first.acceptedAt);
+assert.equal(repeated.location, 'arrival-belt');
+assert.equal(duplicate.activeFor('player', 'GMPINTL').tag, 'KW12-DUP');
+assert.equal(duplicate.activeFor('player', 'ICN-T1'), null);
+console.log('[PASS] duplicate intake is idempotent and saved baggage is terminal-scoped');

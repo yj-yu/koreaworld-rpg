@@ -136,7 +136,27 @@ export function hubs(field, api) {
   const playerId = () => api.playerId?.() || 'player';
   const delegateFor = tag => `DELEGATE-${String(tag).slice(-4)}`;
 
-  const now = () => api.time.now() / 1000, trip = () => arrivalOnly || (st.airTrip ||= newTrip()), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
+  const now = () => api.time.now() / 1000;
+  const trip = () => {
+    if (arrivalOnly) return arrivalOnly;
+    const fresh = !st.airTrip;
+    const J = st.airTrip ||= newTrip();
+    if (fresh) {
+      const saved = baggage.activeFor(playerId(), on?.key);
+      if (saved) {
+        J.flight = null;
+        J.bag = 'sent';
+        J.tag = saved.tag;
+        J.ownerId = saved.ownerId;
+        J.delegateCode = saved.delegateCode;
+        J.arrived = true;
+        J.stage = 3;
+        J._restoredBaggage = true;
+      }
+    }
+    return J;
+  };
+  const crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
   const say = (toast, text, kind) => { const t = performance.now(); if (text === told && t - toldT < 6000) return; told = text; toldT = t; toast?.(tr(text), kind); };
   function enter(h, who, at) {
     on = h; st = who; ticket = who.tpFrom; [d, k, y] = at; aimKey = ''; near = null; hold = 0; walkers = null; who.hallEye = true; who.vy = 0; api.show(h, true);
@@ -151,7 +171,13 @@ export function hubs(field, api) {
       const current = flightOf(h, issued.slot, now(), api.real());
       if (current.number !== issued.number || current.dest.code !== issued.code) who.airTrip = null;
     }
-    const J = trip(); if (at[2] < 1) { J.stage = 0; if (J.arrived || J.leaving) J.bag = ''; J.arrived = J.leaving = false; }
+    const J = trip();
+    if (J._restoredBaggage && !api.view(on).S.bag) {
+      const loops = api.view(on).loops;
+      if (loops.length) api.view(on).S.bag = { on: 'loop', f: loops[0], t: 0 };
+      delete J._restoredBaggage;
+    }
+    if (at[2] < 1) { J.stage = 0; if (J.arrived || J.leaving) J.bag = ''; J.arrived = J.leaving = false; }
     if (J.flight && J.flight.at <= now() + 5 && !J.arrived) who.airTrip = newTrip();
   }
   function closeHall() {
@@ -232,7 +258,7 @@ export function hubs(field, api) {
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
     const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
     J.delegateCode = delegateFor(J.tag);
-    baggage.accepted({ tag: J.tag, flight: { slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } }, ownerId: J.ownerId || playerId(), delegateCode: J.delegateCode, acceptedAt: api.time.now(), location: 'arrival-belt', rewardAmount: 30 });
+    baggage.accepted({ tag: J.tag, flight: { terminal: on.key, slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } }, ownerId: J.ownerId || playerId(), delegateCode: J.delegateCode, acceptedAt: api.time.now(), checkInClosesAt: (J.flight.at - SHUT) * 1000, delegateExpiresAt: (J.flight.at + 3600) * 1000, location: 'arrival-belt', rewardAmount: 30 });
     persistBaggage(); aimKey = '';
     const near = api.view(on).scales.filter(q => q.letter === spot.letter && abs(q.y - y) < 1).reduce((a, q) => !a || hypot(q.from[0] - d, q.from[1] - k) < hypot(a.from[0] - d, a.from[1] - k) ? q : a, null), [a, b] = [near.from, near.to], yaw = atan2(b[0] - a[0], b[1] - a[1]);
     { const [x, z] = on.world(d, k), [u, v] = on.world(...a); st.camYaw = atan2(x - u, z - v); st.camPitch = .16; }
@@ -276,6 +302,13 @@ export function hubs(field, api) {
       const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
       persistBaggage();
       if (result.action === 'move' && result.location && result.step !== 'blocked') {
+        // Moving the handoff is a real transfer: place the same object at the
+        // desk so the next claim still requires physical proximity and identity.
+        if (bag && S.bag === bag && result.location !== 'arrival-belt') {
+          bag.at = [d, k];
+          bag.near = true;
+          bag.t = 28;
+        }
         say(toast, '수하물 인수 장소를 변경했습니다.', 'must');
       } else if (result.action === 'wait' && result.step === 'waiting') {
         say(toast, '수하물이 도착하면 인수 데스크를 다시 방문하세요.', 'must');
