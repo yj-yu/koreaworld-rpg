@@ -4,7 +4,7 @@
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
 import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
 import { createBaggageRecovery } from './baggage-recovery.js';
-import { createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
+import { canClaimAtScene, createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
@@ -263,8 +263,13 @@ export function hubs(field, api) {
       // A changed handoff location is still a physical pickup: never let a
       // stale dialog award the bag when the scene object was removed or the
       // traveller has walked away from the belt.
-      if (claimAction && (!bag || S.bag !== bag || !bag.at ||
-          hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2)) {
+      if (claimAction && !canClaimAtScene({
+        action: choice.action,
+        bag,
+        sceneBag: S.bag,
+        x: d,
+        z: k,
+      })) {
         say(toast, '수하물 실물이 있는 인수 지점에서 다시 확인하세요.', 'must');
         return;
       }

@@ -28,6 +28,28 @@ const result = (step, action, data = {}) => ({
 
 const currentRecord = (recovery, tag, now) => recovery.revisit(tag, { now });
 
+/**
+ * A recovery record can only finish from the same physical handoff object.
+ * The browser UI can outlive a scene reload, so this check deliberately
+ * compares object identity as well as position before the reward path runs.
+ */
+export function canClaimAtScene({
+  action,
+  bag,
+  sceneBag,
+  x,
+  z,
+  radius = 3.2,
+} = {}) {
+  if (action !== 'owner' && action !== 'delegate') return true;
+  if (!bag || sceneBag !== bag || !Array.isArray(bag.at) || bag.at.length < 2) return false;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const dx = bag.at[0] - x;
+  const dz = bag.at[1] - z;
+  const limit = Number.isFinite(radius) && radius > 0 ? radius : 3.2;
+  return Math.hypot(dx, dz) < limit;
+}
+
 export function createBaggageRecoveryFlow({
   recovery = createBaggageRecovery(),
   clock = () => Date.now(),

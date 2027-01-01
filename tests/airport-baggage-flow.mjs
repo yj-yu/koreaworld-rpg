@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { BAGGAGE_LOCATIONS, BAGGAGE_STATES, createBaggageRecovery } from '../public/airports/baggage-recovery.js';
-import { BAGGAGE_FLOW_STEPS, createBaggageRecoveryFlow } from '../public/airports/baggage-recovery-flow.js';
+import { BAGGAGE_FLOW_STEPS, canClaimAtScene, createBaggageRecoveryFlow } from '../public/airports/baggage-recovery-flow.js';
 
 let now = 1000;
 const recovery = createBaggageRecovery({ clock: () => now, defaultReward: 30 });
@@ -69,3 +69,22 @@ assert.equal(restored.revisit('KW12-FLOW').cancelled, true);
 now = 9000;
 assert.equal(restored.claim('KW12-FLOW', { ownerId: 'player' }).reason, 'cancelled');
 console.log('[PASS] flow choices, delayed cancellation, moved handoff, restore and one-time reward');
+
+
+const sceneBag = { at: [10, 20] };
+assert.equal(canClaimAtScene({
+  action: 'owner', bag: sceneBag, sceneBag, x: 10, z: 20,
+}), true);
+assert.equal(canClaimAtScene({
+  action: 'delegate', bag: sceneBag, sceneBag, x: 13.19, z: 20,
+}), true);
+assert.equal(canClaimAtScene({
+  action: 'owner', bag: sceneBag, sceneBag, x: 13.2, z: 20,
+}), false);
+assert.equal(canClaimAtScene({
+  action: 'owner', bag: sceneBag, sceneBag: { at: [10, 20] }, x: 10, z: 20,
+}), false);
+assert.equal(canClaimAtScene({
+  action: 'move', bag: null, sceneBag: null, x: NaN, z: NaN,
+}), true);
+console.log('[PASS] physical scene identity and proximity gate');
