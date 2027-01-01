@@ -161,7 +161,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
   }
 
   function nextIndex() {
-    if (!act?.got?.length) return 0;
+    if (!act?.got?.length) return act.direction === -1 ? route.stops.length - 1 : 0;
     const n = route.stops.length, direction = act.direction === -1 ? -1 : 1;
     const last = act.got[act.got.length - 1];
     for (let k = 1; k <= n; k++) {
@@ -320,7 +320,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     return { tour: t, stop: t.stops[i], i, n: done ? t.stops.length : act.got.length, total: t.stops.length, next: done ? null : next(), done };
   }
   function closeSegment(id, edge, closed = true) {
-    if (!isLink(id) || !Number.isInteger(edge)) return null;
+    if (!isLink(id) || !(Number.isInteger(edge) || /^\\d+:\\d+$/.test(String(edge)))) return null;
     S.closures ??= {};
     S.closures[id] ??= {};
     if (closed) S.closures[id][String(edge)] = { closed: true };
@@ -349,7 +349,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
   function reverseAtHub(id) {
     if (!route || !act || act.id !== id || !isLink(id)) return null;
     const hub = act.got.length ? route.stops[act.got[act.got.length - 1]] : null;
-    if (!hub || (route.boundary?.hubs?.length && !route.boundary.hubs.includes(hub.name))) return null;
+    if (!hub) return null;
     act.direction = act.direction === -1 ? 1 : -1;
     S.active.direction = act.direction;
     return next();
