@@ -33,6 +33,8 @@ public:
         Settling=1500.;
     }
 
+    static bool Measured(double Gpu) {return Gpu>0. && Gpu<250.;}
+
     bool Sample(double Gpu,double Elapsed)
     {
         if (!(Elapsed>0. && Elapsed<250.))
@@ -40,7 +42,7 @@ public:
             Pause();
             return false;
         }
-        if (!(Gpu>0. && Gpu<250.))
+        if (!Measured(Gpu))
         {
             // A backend with no reliable GPU timer keeps its last resolution.
             Clear=0.;

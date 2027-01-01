@@ -19,6 +19,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/DefaultPawn.h"
@@ -70,8 +71,10 @@ struct FKoopRealtimeView
         UE_LOG(LogTemp,Display,TEXT("KOOP_REALTIME primary=%.0f gpu_ms=%.2f"),Last,GPU);
     }
 
-    void Tick()
+    void Tick(bool bFresh,int32& Primary,float& GpuMs)
     {
+        Primary=0;
+        GpuMs=0.f;
         if (!Started)
         {
             Started=true;
@@ -87,7 +90,6 @@ struct FKoopRealtimeView
             }
             Source=Priority();
             Original=Size->GetFloat();
-            Previous=FPlatformTime::Seconds();
             Apply(0.);
             return;
         }
@@ -99,9 +101,22 @@ struct FKoopRealtimeView
             Size=nullptr;
             return;
         }
+        if (!bFresh)
+        {
+            Scale.Pause();
+            Previous=0.;
+            return;
+        }
         const double Now=FPlatformTime::Seconds();
         const double GPU=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-        if (Scale.Sample(GPU,(Now-Previous)*1000.)) Apply(GPU);
+        // The GPU query is from an earlier frame. Report the requested
+        // ratio before any change, with zero for a missing timer.
+        if (Previous>0.)
+        {
+            Primary=Scale.Percent();
+            if (KoopRealtime::Scale::Measured(GPU)) GpuMs=float(GPU);
+            if (Scale.Sample(GPU,(Now-Previous)*1000.)) Apply(GPU);
+        }
         Previous=Now;
     }
 };
@@ -828,10 +843,22 @@ void AKoopController::RunChecks()
     FPlatformMisc::RequestExitWithStatus(false, 0);
 }
 
+bool AKoopController::TickRealtime(bool bFresh,int32& Primary,float& GpuMs)
+{
+    Realtime->Tick(bFresh,Primary,GpuMs);
+    return Primary>0;
+}
+
 void AKoopController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
-    if (Realtime && PresentationFrames>=11) Realtime->Tick();
+    if (Realtime && (PresentationFrames==11 || (PresentationFrames>=12 && !Live.IsValid())))
+    {
+        int32 Percent;
+        float GPU;
+        const auto* Client=GetWorld()->GetGameViewport();
+        TickRealtime(Client && Client->Viewport && Client->Viewport->HasFocus(),Percent,GPU);
+    }
     // ExecCmds and device profiles can override one another during startup.
     // Report the viewport and applied values once, after the first frames.
     if (bCinematic && PresentationFrames < 12 && ++PresentationFrames == 12)

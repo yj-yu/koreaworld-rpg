@@ -213,6 +213,29 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 live_stats.summarize(capture)
 
+    def test_realtime_capture(self):
+        capture = self.path / "realtime.csv"
+        header = "Events,KOOP/PlayIntervalMs,KOOP/SourceAgeMs"
+        complete = header + ",KOOP/PrimaryPercent,KOOP/RenderGpuMs"
+        # The added columns start mid-session. A focus gap, a stale packet
+        # and a manual override each interrupt the transition counter.
+        data = (header + "\n,16,8\n,15,8,83,11\n,19,8,83,18\n,20,8,77,19\n,0,0,67,123\n"
+                ",16,4,72,0\n,28,501,67,99\n,16,500,88,15\n,12,5,0,0\n,13,0,100,12\n" + complete + "\n")
+        capture.write_text(data, encoding="utf-8")
+        stats = live_stats.summarize(capture)
+        self.assertEqual(stats["foreground"]["frames"], 9)
+        self.assertEqual(stats["sourceOlderThan500ms"], 1)
+        self.assertEqual(stats["realtime"], {"framesByPrimaryPercent": {"83": 2, "77": 1, "72": 1, "88": 1, "100": 1},
+                                            "changes": 1, "gpuSamples": 5, "gpuP50ms": 15.,
+                                            "gpuP95ms": 19., "gpuOverBudget": 2})
+        capture.write_text(complete + "\n,16,3,83,0\n", encoding="utf-8")
+        self.assertEqual(live_stats.summarize(capture)["realtime"],
+                         {"framesByPrimaryPercent": {"83": 1}, "changes": 0, "gpuSamples": 0})
+        for row in (",16,0,101,10", ",16,0,67.25,9", ",16,0,88,nan", ",16,0,72,250"):
+            capture.write_text(complete + "\n" + row, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                live_stats.summarize(capture)
+
     def test_presentation(self):
         mini, full, movie = map(prepare.presentation, ("mini", "full", "cinematic"))
         self.assertIn("-KoopCentre", mini)

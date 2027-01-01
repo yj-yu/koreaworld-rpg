@@ -2538,6 +2538,17 @@ void AKoopController::TickLocalGame()
     CSV_CUSTOM_STAT(KOOP, PlayIntervalMs,
         float(bFocused && L.FocusedAt>0 ? (Now-L.FocusedAt)*1000. : 0.), ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(KOOP, SourceAgeMs, float((Now-L.Seen)*1000.), ECsvCustomStatOp::Set);
+    if (Realtime && PresentationFrames>=12)
+    {
+        int32 Percent;
+        float GPU;
+        const bool bFresh=bFocused && L.FocusedAt>0 && Now-L.Seen<=.5;
+        if (TickRealtime(bFresh,Percent,GPU))
+        {
+            CSV_CUSTOM_STAT(KOOP, PrimaryPercent, Percent, ECsvCustomStatOp::Set);
+            CSV_CUSTOM_STAT(KOOP, RenderGpuMs, GPU, ECsvCustomStatOp::Set);
+        }
+    }
     L.FocusedAt=bFocused ? Now : 0.;
     const bool bChanged=L.SwitchView(this,Client,bFocused,Now);
     L.Controls(this,Now,bChanged || (L.bInside && !L.Room.IsValid()) || !bFocused || Now-L.Seen > .5);

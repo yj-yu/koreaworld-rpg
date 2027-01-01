@@ -28,6 +28,7 @@ def summarize(path: Path):
         ensure(INTERVAL in columns, "No live KO-OP play intervals in this capture")
         stream.seek(0)
         times, stale = [], 0
+        scales, gpu, changes, previous = {}, [], 0, 0
         totals = {key: 0 for key in TOTALS if "KOOP/" + key in columns}
         peaks = {key: 0 for key in PEAKS if "KOOP/" + key in columns}
         for row in csv.reader(stream):
@@ -44,10 +45,25 @@ def summarize(path: Path):
 
             interval = value(INTERVAL)
             if not interval:  # Missing initial column or a foreground transition
+                previous = 0
                 continue
             times.append(interval)
-            if "KOOP/SourceAgeMs" in columns and value("KOOP/SourceAgeMs") > 500:
+            late = "KOOP/SourceAgeMs" in columns and value("KOOP/SourceAgeMs") > 500
+            if late:
                 stale += 1
+            if "KOOP/PrimaryPercent" in columns:
+                percent = 0. if late else value("KOOP/PrimaryPercent")
+                ensure(percent.is_integer() and percent <= 100, "Invalid primary resolution percentage")
+                if percent:
+                    key = str(int(percent))
+                    scales[key] = scales.get(key, 0) + 1
+                    changes += int(previous > 0 and previous != percent)
+                    if "KOOP/RenderGpuMs" in columns:
+                        sample = value("KOOP/RenderGpuMs")
+                        ensure(sample < 250., "Invalid GPU timer")
+                        if sample:
+                            gpu.append(sample)
+                previous = percent
             for name in peaks:
                 peaks[name] = max(peaks[name], int(value("KOOP/" + name)))
             for name in totals:
@@ -57,6 +73,14 @@ def summarize(path: Path):
     result = {"foreground": metrics(times), "totals": totals, "peaks": peaks}
     if "KOOP/SourceAgeMs" in columns:
         result["sourceOlderThan500ms"] = stale
+    if scales:
+        play = {"framesByPrimaryPercent": scales, "changes": changes, "gpuSamples": len(gpu)}
+        if gpu:
+            # GPU work can overlap CPU work. Never present 1000 / GPU ms as delivered fps.
+            stats = metrics(gpu)
+            play.update(gpuP50ms=stats["p50ms"], gpuP95ms=stats["p95ms"],
+                        gpuOverBudget=sum(t > 1000/60 for t in gpu))
+        result["realtime"] = play
     return result
 
 

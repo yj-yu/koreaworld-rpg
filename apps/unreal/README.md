@@ -128,7 +128,9 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 1. 위 부산 야간 예시를 실행하고 지형이 들어오면 언리얼 콘솔에서 `csvprofile frames=600`을 실행한다. 콘솔을 닫고 주행한다. GPU 시간도 필요하면 지원하는 기기에서 측정 전에 `r.GPUCsvStatsEnabled 1`을 입력하고 측정 후 0으로 돌린다.
 2. 저장소 루트에서 `python3 apps/unreal/BuildTools/live_stats.py`를 실행한다. 프로젝트의 `Saved/Profiling/CSV`에서 최근 파일을 읽는다. 다른 파일은 마지막 인자로 경로를 준다. 윈도우에서는 `py -3`도 쓸 수 있다.
-3. 같은 경로에서 설정을 하나씩 바꾸고 `foreground.p95ms`, `p99ms`와 `slowest1PercentFPS`를 비교한다. 연속으로 포커스가 있던 게임 틱만 집계한다. GPU 시간은 원본 CSV에서 따로 확인한다.
+3. 같은 경로에서 설정을 하나씩 바꾸고 `foreground.p95ms`, `p99ms`와 `slowest1PercentFPS`를 비교한다. 연속으로 포커스가 있던 게임 틱만 집계한다. 일반 모드의 GPU 시간은 원본 CSV에서 확인한다.
+
+`--graphics realtime`을 사용하면 `realtime.framesByPrimaryPercent`에서 내부 해상도 요청 비율별 프레임 수를 본다. `changes`는 같은 구간 안에서 비율을 바꾼 횟수다. 창 전환, 수동 설정과 전송 지연 구간은 제외한다. `gpuSamples`가 있으면 `gpuP50ms`, `gpuP95ms`, `gpuOverBudget`으로 GPU 사용 시간과 60 Hz 예산을 넘긴 표본 수를 확인한다. GPU 측정은 몇 프레임 늦을 수 있다. 실제 플레이 속도는 `foreground`에서 확인한다.
 
 `sourceOlderThan500ms`는 공용 게임의 새 프레임을 0.5초 넘게 받지 못한 틱 수다. `SkippedFrames`는 이미 처리한 순번을 만난 횟수다. `FrameBytesRead`는 판독기가 받은 바이트 합계다. `ReadAhead`는 다음 묶음 요청 수다. `StreetShadows`는 등 개수, `TrafficShadows`는 운전자를 제외한 차량 대수의 최댓값이다. CPU 구간은 CSV의 `KOOP` 항목에서 본다. `LiveTick`에 하위 작업이 포함되므로 시간을 더하지 않는다. 원본에는 기기 정보가 담길 수 있어 요약 수치만 공유한다.
 
@@ -261,7 +263,9 @@ For an unchanged frame UE requests a 28-byte prefix. On a new session or sequenc
 
 1. Start the rainy Busan example. Once the surroundings appear, run `csvprofile frames=600` in the Unreal console, close the console and drive. To include GPU timings on supported devices, set `r.GPUCsvStatsEnabled 1` before capture and reset it to 0 afterwards.
 2. From the repository root run `python3 apps/unreal/BuildTools/live_stats.py` to read the latest file in the project's `Saved/Profiling/CSV`. Optionally pass a specific CSV path. Windows also supports `py -3`.
-3. Repeat the route changing one setting at a time. Compare `foreground.p95ms`, `p99ms` and `slowest1PercentFPS`. These cover consecutive focused play ticks. Inspect the original CSV separately for GPU time.
+3. Repeat the route changing one setting at a time. Compare `foreground.p95ms`, `p99ms` and `slowest1PercentFPS`. These cover consecutive focused play ticks. For normal modes inspect the original CSV separately for GPU time.
+
+With `--graphics realtime`, `realtime.framesByPrimaryPercent` counts frames at each requested internal percentage. `changes` counts adjustments within continuous active intervals. Focus gaps, manual overrides and stale feeds split intervals. When `gpuSamples` is positive, `gpuP50ms`, `gpuP95ms` and `gpuOverBudget` report GPU work and samples over the 60 Hz budget. Queries can lag by several frames. Use `foreground` for delivered frame pacing.
 
 `sourceOlderThan500ms` counts ticks with no fresh game packet for over half a second. `SkippedFrames` counts previously processed sequences. `FrameBytesRead` totals bytes delivered to the reader and `ReadAhead` counts lookahead requests. Peak `StreetShadows` counts fixtures and `TrafficShadows` counts vehicles excluding the driver. Inspect CPU scopes under `KOOP`. The `LiveTick` time already includes nested scopes. Share only the numeric summary since the raw CSV can include machine metadata.
 

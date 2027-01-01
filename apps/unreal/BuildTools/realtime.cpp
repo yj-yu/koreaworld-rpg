@@ -25,6 +25,8 @@ int main()
     constexpr double Frame=1000./60.;
     Scale View;
     assert(View.Percent()==83);
+    assert(!Scale::Measured(0.) && !Scale::Measured(250.) && !Scale::Measured(-3.));
+    assert(!Scale::Measured(std::numeric_limits<double>::infinity()) && Scale::Measured(19.));
     assert(!Run(View,200,0.,Frame));
     assert(!Run(View,500,11.,38.)); // CPU wait
     assert(!Run(View,500,23.,47.));
@@ -45,6 +47,12 @@ int main()
     assert(!Run(View,50,15.,Frame));
     assert(!Run(View,155,7.,Frame));
     assert(Run(View,1600,8.,Frame)==6 && View.Percent()==100);
+
+    // Do not combine two partial slow windows on opposite sides of F8.
+    assert(!Run(View,20,22.,22.));
+    View.Pause();
+    assert(!Run(View,80,22.,22.) && View.Percent()==100);
+    assert(Run(View,16,22.,22.)==1 && View.Percent()==94);
 
     // Feed a synthetic pixel-bound workload back through its own output.
     // Once settled, adjacent steps must not hunt around the frame cap.

@@ -70,6 +70,7 @@ private:
     uint8 PresentationFrames = 0;
     bool LinkLocalGame();
     void TickLocalGame();
+    bool TickRealtime(bool bFresh,int32& Primary,float& GpuMs);
     void DisconnectLocalGame();
     TSharedPtr<FJsonObject> CustomDay;
     friend class SKoopPanel;
