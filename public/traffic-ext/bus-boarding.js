@@ -579,6 +579,67 @@ export function createBusBoarding(c) {
 
   // ---- 안내 막대 ----
   let bar, style, text, row, btn, jump, dest, shown = '';
+  let rebookBox = null, rebookOff = null;
+  function closeRebook() {
+    rebookOff?.();
+    rebookOff = null;
+    rebookBox?.remove();
+    rebookBox = null;
+  }
+  function openRebook() {
+    const S = c.service?.(), rs = recovery.status();
+    const options = recovery.transferOptions(recoveryDue(stop), {
+      stop: stop?.sn || stop?.id || '',
+      target: rs.target || S?.wish || '',
+      clock: now(),
+    });
+    if (!options.length) {
+      c.toast?.(tr('지금 선택할 수 있는 대체편이 없어요'));
+      return false;
+    }
+    closeRebook();
+    const D = document, make = (tag, value) => {
+      const e = D.createElement(tag);
+      if (value != null) e.textContent = value;
+      return e;
+    };
+    const box = rebookBox = make('div');
+    box.id = 'coach-recovery';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', tr('환승 대체편 선택'));
+    const css = make('style', '/* coach-recovery modal */#coach-recovery{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:48;display:grid;gap:8px;width:min(390px,calc(100vw - 24px));max-height:min(500px,calc(100dvh - 48px));overflow:auto;padding:12px;border:1px solid #b2def64d;border-radius:14px;color:#f5fbff;background:#0b1d30f5;box-shadow:0 8px 28px #0007;font:600 14px/1.35 system-ui,sans-serif}#coach-recovery header{display:flex;gap:8px;align-items:center}#coach-recovery header b{flex:1}#coach-recovery button{min-height:42px;padding:6px 10px;border:0;border-radius:9px;color:#fff;background:#1b715d;font:inherit;text-align:left}#coach-recovery button:active{filter:brightness(1.2)}#coach-recovery small{display:block;font-weight:500;opacity:.8}');
+    D.head.append(css);
+    const head = make('header'), title = make('b', tr('환승 대체편 선택'));
+    const close = make('button', '✕');
+    close.type = 'button'; close.setAttribute('aria-label', tr('닫기')); close.onclick = closeRebook;
+    head.append(title, close); box.append(head);
+    const note = make('small', tr('결행한 편은 제외하고 현재 정류장의 다음 후보만 표시합니다'));
+    box.append(note);
+    for (const option of options.slice(0, 4)) {
+      const button = make('button');
+      button.type = 'button';
+      const minutes = option.wait == null ? '' : ' · ' + Math.max(1, Math.ceil(option.wait)) + '분';
+      button.textContent = label('', option.bus) + minutes;
+      button.onclick = () => {
+        const result = recovery.rebook([option], {
+          stop: stop?.sn || stop?.id || '',
+          target: rs.target || S?.wish || '',
+          clock: now(),
+        });
+        if (result.choice) {
+          closeRebook();
+          c.toast?.(tr('대체편을 선택했어요'));
+          view();
+        }
+      };
+      box.append(button);
+    }
+    D.body.append(box);
+    const out = e => { if (!box.contains(e.target)) closeRebook(); };
+    addEventListener('pointerdown', out, true);
+    rebookOff = () => removeEventListener('pointerdown', out, true);
+    return true;
+  };
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -601,6 +662,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       if (!picker.open) {
         if (CR) CR.sweep();
         else if (places.length) timetable.request();
+      }
+      const recoveryState = recovery.status();
+      if (recoveryState.transfer?.status === 'missed' || recoveryState.transfer?.status === 'rebooked') {
+        return openRebook();
       }
       const list = priced(), S = c.service?.();
       picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
@@ -771,6 +836,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       bar?.remove();
       style?.remove?.();
       picker.close();
+      closeRebook();
     },
   };
 }

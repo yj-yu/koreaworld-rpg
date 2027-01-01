@@ -38,6 +38,11 @@ const failed = recovery.checkTransfer(clock, [
 assert.equal(failed.transfer.status, 'rebooked');
 assert.equal(failed.choice.bus, 'CJJ-NEXT');
 assert.equal(recovery.blocked('CJJ-MISSED', '청주공항'), true);
+assert.deepEqual(recovery.transferOptions([
+  { bus: 'CJJ-MISSED', target: '김해공항', min: 0 },
+  { bus: 'CJJ-NEXT', target: '김해공항', min: 4 },
+  { bus: 'CJJ-WRONG', target: '대전', min: 0 },
+], { stop: '청주공항', target: '김해공항', clock }).map(x => [x.key, x.wait]), [['CJJ-NEXT', 4]]);
 assert.deepEqual(recovery.alternatives([
   { bus: 'CJJ-MISSED', target: '김해공항', min: 0 },
   { bus: 'CJJ-NEXT', target: '김해공항', min: 4 },

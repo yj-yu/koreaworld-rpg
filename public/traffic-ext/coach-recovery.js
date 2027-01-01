@@ -188,6 +188,16 @@ export function createCoachRecovery({
         || (a.distance ?? 0) - (b.distance ?? 0));
   }
 
+  function transferOptions(list = [], context = {}) {
+    return alternatives(list, context)
+      .filter(candidate => candidate?.bus ?? candidate?.id ?? candidate?.key)
+      .map(candidate => ({
+        ...candidate,
+        key: String(candidate.bus ?? candidate.id ?? candidate.key),
+        wait: Number.isFinite(candidate.min) ? Math.max(0, candidate.min) : null,
+      }));
+  }
+
   function rebook(list, context = {}) {
     const choice = alternatives(list, context)[0] || null;
     if (choice) {
@@ -365,6 +375,7 @@ export function createCoachRecovery({
     quarantine,
     blocked,
     alternatives,
+    transferOptions,
     rebook,
     failAndRebook,
     beginTransfer,
