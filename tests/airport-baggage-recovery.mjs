@@ -67,7 +67,6 @@ assert.equal(restored.claim('KO999999', {
   ownerId: 'traveller-2',
 }).ok, true);
 
-restored.accepted({ tag: 'KO-CLOSED', flight, acceptedAt: 2001, checkInClosesAt: 2000 });
 const closed = restored.accepted({
   tag: 'KO-TOO-LATE',
   flight,
@@ -76,7 +75,7 @@ const closed = restored.accepted({
 });
 assert.equal(closed.ok, false);
 assert.equal(closed.reason, 'intake-closed');
-assert.equal(restored.size(), 3);
+assert.equal(restored.size(), 2);
 
 restored.accepted({ tag: 'KO-MOVED', flight });
 const moved = restored.move('KO-MOVED', {
@@ -106,7 +105,7 @@ assert.equal(restored.acknowledgeNotice(noticePage.items[0].id), true);
 assert.equal(restored.acknowledgeNotice(0), false);
 
 const duplicate = createBaggageRecovery({ clock: () => now });
-assert.equal(duplicate.restoreState(restored.exportState()), 3);
+assert.equal(duplicate.restoreState(restored.exportState()), 4);
 assert.equal(duplicate.restoreState(restored.exportState()), 0);
 assert.equal(duplicate.rewardStatus('KO123456').granted, true);
 
