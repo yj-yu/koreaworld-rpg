@@ -221,6 +221,13 @@ export function openExpedition(ui, storage = deviceStorage()) {
     function threePath(resume) {
       const siteKeys = [...index.values()].flat().map(place => place.key).filter(Boolean);
       const savedPath = pathLog.active;
+      if (savedPath && savedPath.en !== en) {
+        const {act} = screen(t('언어를 바꾸면 이어할 수 있어요', 'Switch language to resume'));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(t('시작할 때 사용한 언어로 바꾸면 진행 중인 9구간을 이어할 수 있어요.',
+          'Switch to the language used at start to resume the nine-section fieldwork.'));
+        return;
+      }
       if (savedPath && savedPath.region !== region) {
         const other = provinces.find(p => p.id === savedPath.region);
         note(t('다른 권역에서 진행 중인 세 길 답사기가 있어요: ' + (other?.ko ?? savedPath.region),
