@@ -65,6 +65,19 @@ export function openRailObservation(options = {}, cd = {}) {
     element('b', choices, tr('다음 목적지 선택'));
     const choiceGrid = element('div', choices, null, 'ro-grid');
     for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { obs.chooseDestination(selected, option.id); save(); render(option.station); });
+    const catalogue = element('section', root);
+    element('b', catalogue, tr('9개 철도 코스 도감'));
+    for (const route of obs.catalogue()) {
+      const row = element('div', catalogue, null, 'ro-choice');
+      element('div', row, route.name + ' · ' + route.visited + '/' + route.stops + '역 · ' + route.clues + '/' + route.totalClues + '단서');
+      const live = obs.routes.find(item => item.id === route.id);
+      const target = live?.stops.find(station => {
+        const report = obs.stationReport(station.name);
+        return !report.visited || report.clues.some(clue => !clue.collected);
+      });
+      if (target) button(row, tr('이 코스의 다음 관찰역') + ' · ' + target.name, () => render(target.name));
+      else element('small', row, tr('코스와 도감을 완성했습니다.'));
+    }
     const badges = element('section', root);
     element('b', badges, tr('철도 여행 배지와 도감'));
     const badgeGrid = element('div', badges, null, 'ro-badges');
