@@ -22,7 +22,7 @@ test('환승 여유시간을 보장하고 놓친 열차의 대체 시간을 복�
 });
 test('실패한 연결도 저장해 재진입 시 대안을 보존한다',()=>{
   const m=new Map(), s={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
-  const failed=planTimedConnections({legs:[leg('봉양','제천',18*60),leg('제천','영월',38*60)]},{now:'23:45',day:DAY.SUNDAY});
+  const failed=planTimedConnections({legs:[leg('봉양','제천',18*60),leg('제천','영월',38*60)]},{now:'23:45',day:DAY.SUNDAY,departureOverrides:{1:999999}});
   assert.equal(failed.ok,false); assert.equal(failed.failedAt,1);
   assert.equal(saveTimedPlan(failed,s),true); assert.deepEqual(readTimedPlan(s),failed);
   m.set('koop:rail-timed-plan:1','{}'); assert.equal(readTimedPlan(s),null);
