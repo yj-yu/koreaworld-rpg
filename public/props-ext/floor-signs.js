@@ -486,6 +486,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (tower && words.length) clinics.length = 0;
       for (const s of words) {
         const x = wall.ax + wall.rx * s.t, z = wall.az + wall.rz * s.t;
+        if (globalThis.__realWall?.(x, z, wall.nx, wall.nz)) continue;
         years = tower ? 0 : 10 + (hash(s.text || words[0].text || '') % 107 / 107) ** 2 * 110; // film in the sun: a band and its word fade together
         if (s.band) quad(B, x, z, wall.nx, wall.nz, .012, -s.w / 2, s.w / 2, s.y - s.h / 2, s.y + s.h / 2, white, rgb(s.band), .04);
         else { text(B, x, z, wall.nx, wall.nz, .022, s.text, s.w, s.y, s.h, rgb(s.ink), null, tower ? .3 : .04); count++; }
@@ -523,7 +524,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
     }, porches, data.wide || [], wallAt);
-    for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => inMarket(x, z, y - h) || text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open, wallAt });
+    for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => inMarket(x, z, y - h) || globalThis.__realWall?.(x, z, nx, nz) || text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open, wallAt });
     const named = new Set(tiles.flatMap(t => (t.data.signInfo || []).map(s => s[3])));
     // Guessed shop fronts outside Seoul
     const town = globalThis.__signBake ? places.near(px, pz) : [];
@@ -531,7 +532,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const close = tiles.flatMap(t => t.shops).filter(s => Math.hypot(s[0] - px, s[1] - pz) < RANGE);
       yield;
       for (const q of nameBoards(town, [...tiles.flatMap(t => t.data.rects || []), ...globalThis.__motels?.rects || []], close, named)) {
-        if (inMarket(q.x, q.z, q.y - q.h / 2)) continue;
+        if (inMarket(q.x, q.z, q.y - q.h / 2) || globalThis.__realWall?.(q.x, q.z, q.nx, q.nz)) continue;
         if (q.letters) text(street, q.x, q.z, q.nx, q.nz, q.d, q.name, q.w * .8, q.y, q.letters, LIGHT);
         else tradeBoard(street, q.x, q.z, q.nx, q.nz, q.d, q.name, q.w, q.y);
         street.rects.push(q.x, q.z, q.y - q.h / 2, q.y + q.h / 2, q.w / 2, q.nx, q.nz);

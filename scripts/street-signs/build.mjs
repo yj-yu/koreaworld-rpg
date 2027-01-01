@@ -74,14 +74,22 @@ export function sign(s, letters) {
   return [r3(u), r3(y), r3(w), r3(h), r3((s.o || 0) + (side ? gap : 0)), side ? 1 : 0, name, s.c ?? 5, s.shop || 0, (s.age ?? 0) < .15 ? 0 : Math.round(num(s.age, 0, 1, 'age') * 127), floor, parts];
 }
 const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
-/** The 500 m tile whose building stands behind a wall */
+/** The 500 m tile whose building stands behind a wall, and how long the wall is on the map (0 when `at` is not the middle of one) */
 function tileOf([x, z], face, len) {
   const a = face * Math.PI / 180, nx = Math.sin(a), nz = -Math.cos(a), fl = v => Math.floor(v / 500);
-  for (const back of [.4, .14, 1]) { const px = x - nx * back, pz = z - nz * back; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const t = [fl(px) + i, fl(pz) + j].join('_'); if (text(`public/chunks/s_${t}.json`) && buildingsOf(t).some(b => inside(px, pz, b.pts))) return t.replace('_', ','); } }
-  if (len) return fl(x) + ',' + fl(z); // a model stands there instead of a building of the map
+  for (const back of [.4, .14, 1]) {
+    const px = x - nx * back, pz = z - nz * back;
+    for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const t = [fl(px) + i, fl(pz) + j].join('_'), p = text(`public/chunks/s_${t}.json`) && buildingsOf(t).find(b => inside(px, pz, b.pts))?.pts; if (!p) continue;
+      let long = 0;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], L = Math.hypot(dx, dz); if (Math.hypot((p[i] + p[j]) / 2 - x, (p[i + 1] + p[j + 1]) / 2 - z) < .6 && Math.abs(dx * nx + dz * nz) < L * .1) long = Math.max(long, r3(L)); }
+      return [t.replace('_', ','), long];
+    }
+  }
+  return [len && fl(x) + ',' + fl(z), 0]; // a model stands there instead of a building of the map
 }
 export const wallsOf = key => { const d = at(`data/street-signs/${key}/`); return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.json')).sort().flatMap(f => JSON.parse(fs.readFileSync(new URL(f, d), 'utf8')).walls.map(w => ({ ...w, file: f }))) : []; };
-/** { box, fonts, tiles: { "0,0": [[x, z, face, length or 0, seen or 0, signs]] } }, and the letters to bring along */
+/** { box, fonts, tiles: { "0,0": [[x, z, face, own length or minus the length on the map, seen or 0, signs]] } }, and the letters to bring along */
 export function street(key) {
   const letters = new Map(), tiles = {}, seen = new Map(), box = [1e9, -1e9, 1e9, -1e9], bad = [];
   let count = 0;
@@ -90,9 +98,9 @@ export function street(key) {
     try {
       num(w.at[0], -5e5, 5e5, 'x'); num(w.at[1], -5e5, 5e5, 'z'); num(w.face, 0, 360, 'face'); if (w.seen) num(w.seen[1] - w.seen[0], .5, 400, 'seen'); if (w.len) num(w.len, .5, 400, 'len');
       const id = w.at.map(v => Math.round(v)).join() + '|' + Math.round(w.face / 10); if (seen.has(id)) throw new Error(`listed twice, also in ${seen.get(id)}`); seen.set(id, w.file);
-      const t = tileOf(w.at, w.face, w.len); if (!t) throw new Error('no building behind this wall');
+      const [t, long] = tileOf(w.at, w.face, w.len); if (!t) throw new Error('no building behind this wall');
       const rows = w.signs.map((s, i) => { try { return sign(s, letters); } catch (e) { throw new Error(`sign ${i + 1}: ${e.message}`); } });
-      (tiles[t] ||= []).push([w.at[0], w.at[1], w.face, w.len || 0, w.seen || 0, rows]); count += rows.length;
+      (tiles[t] ||= []).push([w.at[0], w.at[1], w.face, w.len || -long, w.seen || 0, rows]); count += rows.length;
       box[0] = Math.min(box[0], w.at[0]); box[1] = Math.max(box[1], w.at[0]); box[2] = Math.min(box[2], w.at[1]); box[3] = Math.max(box[3], w.at[1]);
     } catch (e) { bad.push(`${who}: ${e.message}`); }
   }

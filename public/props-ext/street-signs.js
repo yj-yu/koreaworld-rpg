@@ -11,7 +11,7 @@ let latin;
 /** Walls of a street file, by tile and by place. A wall: { x, z, nx, nz, len, seen, signs } */
 export function add(key, { tiles: T }) {
   for (const [t, rows] of Object.entries(T)) {
-    const list = rows.map(([x, z, face, len, seen, signs]) => { const a = face * Math.PI / 180; return { x, z, nx: Math.sin(a), nz: -Math.cos(a), len, seen, signs }; });
+    const list = rows.map(([x, z, face, len, seen, signs]) => { const a = face * Math.PI / 180; return { x, z, nx: Math.sin(a), nz: -Math.cos(a), len: Math.max(0, len), found: Math.max(0, -len), seen, signs }; });
     tiles.set(t, [...tiles.get(t) || [], ...list]);
     for (const w of list) { const r = (w.len || 60) / 2 + 2; for (let i = Math.floor((w.x - r) / CELL); i <= (w.x + r) / CELL; i++) for (let j = Math.floor((w.z - r) / CELL); j <= (w.z + r) / CELL; j++) { const k = i + ',' + j; if (cells.has(k)) cells.get(k).push(w); else cells.set(k, [w]); } }
   }
@@ -79,7 +79,7 @@ export function place(tile, faces, shops, hitB, H) {
       // A shop opens once a wall: its further boards and adverts are boards only
       if (!side && (!name || named.has(name))) fl = 6; else if (!side) named.add(name);
       const it = [f, t, side ? .15 : sw / 2, sh, yB, yB + sh, fl, c, name || '', 1, null, [t, sw / 2, sw / 2], 0, 0];
-      it.real = { parts, w: sw, off, side, age, glyphs: parts.flatMap(p => p[0] === 'T' ? glyphs(p[1]) : []) };
+      it.real = { parts, w: sw, off, side, age, runs: parts.filter(p => p[0] === 'T').map(p => glyphs(p[1])) };
       if (f === near && f[12]) it.trimMount = .24; // the cladding over the shop windows and its ledge stand that far off the wall
       it.tenant = tenant; out.push(it);
     }
@@ -124,7 +124,7 @@ export function draw(B, it, atlas, K) {
       if (kind === 'R') { const [, u, v, rw, rh, d, c, lit] = p; K.quad(B, x, z, a, b, d, u - rw / 2, u + rw / 2, ym + v - rh / 2, ym + v + rh / 2, K.white, lin(c), lit); }
       else if (kind === 'D') { const [, u, v, r, d, c, lit] = p, q = lin(c); K.slab(B, x + b * u, z - a * u, a, b, d, 0, K.outline(0, r, ym + v - r, ym + v + r, 0, 10), q, q, lit); }
       else {
-        const [, str, u, v, rw, rh, d, ink, lit, gap = 0, raise = 0, rim = 0, way = 0] = p, chars = glyphs(str), c = lin(ink), y = ym + v;
+        const [, str, u, v, rw, rh, d, ink, lit, gap = 0, raise = 0, rim = 0, way = 0] = p, chars = atlas.run(glyphs(str)), c = lin(ink), y = ym + v;
         // Raised letters: a face and two darker copies behind it, which read as their sides
         const layers = raise ? [[d + raise, c, lit], [d + raise * .55, rim ? lin(rim) : lin(ink, .4), 0], [d + raise * .15, rim ? lin(rim, .7) : lin(ink, .28), 0]] : [[d, c, lit]];
         for (const [q, k, glow] of layers) {

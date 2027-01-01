@@ -5,6 +5,7 @@ import { SIGNED } from '../public/props-ext/street-signs-list.js';
 import * as real from '../public/props-ext/street-signs.js';
 import { faceOf, outputs, sign, SIGNED as KEYS, wallsOf } from '../scripts/street-signs/build.mjs';
 import { bakeGlyphSign, planChunkSigns, countSignVerts, buildSignChunkMesh, setRealSigns } from '../src/signs.js';
+import { getSignAtlas } from '../src/sign-glyphs.js';
 const at = p => new URL('../' + p, import.meta.url), json = p => JSON.parse(fs.readFileSync(at(p), 'utf8'));
 
 // What the game reads is what was recorded
@@ -50,11 +51,20 @@ assert.equal(first[7], 2); assert.equal(first.tenant[4], '바른약국'); assert
 assert.deepEqual(mine.map(i => i[6]), [1, 1, 6, 5, 5]);
 assert.ok(real.onReal(127, 200, 0, -1)); assert.ok(!real.onReal(103, 200, 0, -1)); assert.ok(!real.onReal(127, 212, 0, 1)); assert.ok(real.onReal(140, 250, 1, 0));
 const hanok = mine.at(-1); assert.ok(Math.abs(hanok[0][0] + hanok[0][8] * 3 - 140) < .01 && hanok[4] === 2.1, 'a wall with a length stays where it was written');
-const ATLAS = { glyph: () => 1, adv: () => .9, uv(s, o) { o.fill(.5); }, solidUv(o) { o.fill(.5); }, word: () => [1, 60, 40], wordUv(e, o) { o.fill(.5); } };
+const ATLAS = { glyph: () => 1, adv: () => .9, uv(s, o) { o.fill(.5); }, solidUv(o) { o.fill(.5); }, word: () => [1, 60, 40], wordUv(e, o) { o.fill(.5); }, run: c => c };
 const makeCount = () => Object.assign(Object.fromEntries(['pos', 'norm', 'uv', 'col', 'em', 'idx'].map(k => [k, new Float32Array(1e5)])), { v: 0, i: 0 });
 // The count of corners is exact, the numbers are sound, everything lies before the wall
 for (const it of mine) { const B = makeCount(); bakeGlyphSign(B, it, ATLAS); assert.ok(B.v > 0); assert.deepEqual(countSignVerts([it]), [B.v, B.i], it[8]); }
 const g = buildSignChunkMesh(shops(), () => 0, .08, ctx).geometry, P = g.attributes.position.array;
 assert.ok(P.length > 300 && P.every(Number.isFinite));
+// A full letter sheet: a whole line changes its face, never one letter of it
+{
+  const A = getSignAtlas(), key = (f, t) => [...t].map(c => c === ' ' ? c : String.fromCharCode(f) + c);
+  A.run(key(1, '가방')).forEach(c => A.glyph(c));
+  for (let i = 0; A.count < 3935; i++) A.glyph('\x05' + String.fromCharCode(0x4e00 + i));
+  assert.deepEqual(A.run(key(1, '가방')), key(1, '가방'), 'letters that are there stay');
+  assert.deepEqual(A.run(key(1, '가방 나라')), key(9, '가방 나라'));
+  assert.deepEqual(A.run(key(28, '免税')), key(28, '免税'));
+}
 setRealSigns(null);
 console.log(`street signs: ${KEYS.map(k => `${k} ${wallsOf(k).length} walls, ${wallsOf(k).reduce((s, w) => s + w.signs.length, 0)} signs`).join('; ')}`);

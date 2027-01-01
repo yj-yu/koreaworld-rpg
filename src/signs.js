@@ -1295,7 +1295,7 @@ function onBand(it) {
 
 const lampCount = hw => hw > 1.3 ? 3 : hw > .9 ? 2 : 0;
 // Shapes count their own faces: a run without a buffer and without letters.
-const DRY = { dry: 1, v: 0, i: 0 }, BLANK = { glyph: () => 1, adv: () => .9, uv() {}, solidUv() {}, word: () => [1, 60, 40], wordUv() {} };
+const DRY = { dry: 1, v: 0, i: 0 }, BLANK = { glyph: () => 1, adv: () => .9, uv() {}, solidUv() {}, word: () => [1, 60, 40], wordUv() {}, run: c => c };
 
 // tally and until: count for a while, answer null and go on from there at the next call.
 export function countSignVerts(items, tally = { at: 0, quads: 0 }, until = Infinity) {
@@ -1617,7 +1617,7 @@ function letters(it) {
 
 // The atlas entries bakeGlyphSign asks for, in the same order.
 function signLetters(it) {
-  if (it.real) return it.real.glyphs;
+  if (it.real) return it.real.runs.flatMap(r => getSignAtlas().run(r));
   if (it[12] || it[13] > 3) return [...tradeOf(it[8]) ? ['\x07' + tradeOf(it[8])[1]] : [], ...letters(it)];
   const more = it[6] === 1 && layoutOf(it);
   if (more?.icon) return [...letters(it), more.icon];
