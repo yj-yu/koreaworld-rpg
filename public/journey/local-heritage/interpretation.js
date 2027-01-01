@@ -6,7 +6,7 @@ export function openInterpretation(province = '') {
   const view = openDirectory('local-heritage-interpretation', '향토유산 해설 기록관', '해설 준비 중');
   if (!view) return;
   const { dialog } = view;
-  element('small', dialog, tr('등록 자료를 바탕으로 한 가상 시민기록 시뮬레이션입니다.'));
+  element('small', dialog, '등록 자료를 바탕으로 한 가상 시민기록 시뮬레이션입니다.');
   const available = sites.filter(item => !province || item.district.startsWith(province)).slice(0, 5);
   const siteSelect = select(dialog, available.map(item => [item.id, item.name]));
   siteSelect.multiple = true; siteSelect.size = 3;
