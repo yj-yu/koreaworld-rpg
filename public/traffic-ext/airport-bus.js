@@ -26,17 +26,25 @@ function routeCodes(rows) {
 }
 
 /** service(): 지금의 버스 운행(아직 없으면 null), get(파일 이름, 취소 신호) → Promise(JSON 또는 null). 시험에서는 파일을 읽는 함수를 넣는다 */
-export function createAirportBus(service, get = read) {
+export function createAirportBus(service, get = read, settlement = null) {
   let index = null, code = '', set = null, stop = null, on = null, timer;
   const api = {
     amend: (r, speed) => !!set && amend(set, r, speed),
     fare: (from, to) => (set ? fareTo(set, from, to) : 0),
     /** 시험과 콘솔에서 보는 값: 공항이 기점인 노선의 다음 버스까지 남은 분(공사가 실은 하루, 없으면 null) */
     next(from, to, minute) { const e = set?.coach.get(from + '>' + to); return e?.wd && e.anchor === e.from ? minutesToNext(e.wd, minute) : null; },
+    // Optional wallet-independent settlement hook. The boarding adapter can
+    // use the same handle for this airport visit without making the loader
+    // retain route data after departure.
+    settlement,
     get code() { return set ? code : ''; },
   };
   const detach = () => { if (on?.air === api) on.air = null; on = null; };
   return {
+    // The settlement object is caller-owned, so leaving an airport never
+    // destroys saved wallet state. It is also exposed for phone/terminal UI
+    // to show the same refund and transfer history as the boarding reader.
+    settlement,
     /** 공항 code에 들어섰다(떠났으면 ''). 앞 공항의 자료와 받던 요청은 놓는다 */
     follow(next = '') {
       if (next === code) return;
