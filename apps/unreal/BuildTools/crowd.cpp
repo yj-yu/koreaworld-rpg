@@ -70,6 +70,28 @@ int main(int Argc,char** Argv)
     assert(!F.Open(Bad.data(),Bad.size()));
     const auto Plain=Read(Path+"/Plain.kwf");
     assert(F.Open(Plain.data(),Plain.size()) && !F.Count && F.Base.State.Serial==7);
+    assert(F.Interior.Count==1 && F.Interior.Shows(0) && !F.Interior.Shows(1));
+    {
+        const auto Room=Read(Path+"/Foyer.kxl"),Outside=Read(Path+"/Outdoors.kxl");
+        const auto Largest=Read(Path+"/LastHall.kxl");
+        assert(F.Open(Room.data(),Room.size()) && F.Base.Room.Serial==8);
+        assert(F.Interior.Count==6 && F.Interior.Shows(0) && !F.Interior.Shows(1) && F.Interior.Shows(5));
+        assert(F.Open(Largest.data(),Largest.size()) && F.Interior.Shows(31) && !F.Interior.Shows(32));
+        for (const auto Value:{0u,1u,33u,0xffffffffu})
+        {
+            auto Invalid=Room;
+            std::memcpy(Invalid.data()+Invalid.size()-8,&Value,4);
+            assert(!F.Open(Invalid.data(),Invalid.size()));
+        }
+        for (const auto Bits:{0u,2u,65u,0xffffffffu})
+        {
+            auto Invalid=Room;
+            std::memcpy(Invalid.data()+Invalid.size()-4,&Bits,4);
+            assert(!F.Open(Invalid.data(),Invalid.size()));
+        }
+        assert(!F.Open(Outside.data(),Outside.size()));
+        assert(F.Open(Plain.data(),Plain.size()) && F.Interior.Visible==1);
+    }
     assert(F.Open(Envelope.data(),Envelope.size()));
     for (const int Mask : {2,3})
     {

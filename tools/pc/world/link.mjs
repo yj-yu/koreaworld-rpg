@@ -20,7 +20,7 @@ import { launchLocal } from './checkpoint.mjs';
 import { openPlaySlot } from './exchange.mjs';
 import { worldFrame } from './frame.mjs';
 import { liveRegions, bundle } from './region.mjs';
-import { installRooms, readRoom, roomMesh } from './rooms.mjs';
+import { installRooms, readRoom, roomParts } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
 import { installShops,shopBudget } from './shop-layout.mjs';
@@ -339,10 +339,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     const newSample = force || frame && (changed || finished || nearby || frame.frame !== past || entering !== !!indoor);
     let ready = !!frame;
     if (newSample && entering) {
-      const data = await page.evaluate(readRoom,[...frame.tile,indoor]);
+      const data = await page.evaluate(readRoom,[...frame.tile,indoor,layers.partitions]);
       if (data) {
         if (data.mesh) {
-          const bytes = bundle(...frame.tile,[{ kind:'prop', bytes:await roomMesh(data) }]);
+          const bytes = bundle(...frame.tile,await roomParts(data));
           publish(join(folder,'Room_'+data.room.serial+'.kwr'),bytes);
           // Keep one prior generation for a slower reader. The session
           // directory is private and is discarded at disconnect.

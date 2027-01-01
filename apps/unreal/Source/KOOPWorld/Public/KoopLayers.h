@@ -187,9 +187,23 @@ struct River
 };
 static_assert(sizeof(River)==20);
 
+// Index zero is the foyer. The remaining sections are the sibling halls
+// as ordered by the browser. Only a new floor or tile needs another KWR1.
+struct RoomSections
+{
+    U32 Count=1, Visible=1;
+    bool Valid() const
+    {
+        return Count>=2 && Count<=32 && (Visible&1u) && (Count==32 || !(Visible>>Count));
+    }
+    bool Shows(U32 I) const { return I<Count && I<32 && (Visible&(1u<<I)); }
+};
+static_assert(sizeof(RoomSections)==8);
+
 struct Frame
 {
     KoopLive::Packet Base;
+    RoomSections Interior;
     KoopTransport::Batch Transport;
     KoopActivity::Batch Activities;
     KoopScene::Scene Secondary,Labels;
@@ -340,6 +354,12 @@ struct Frame
             else if (!std::memcmp(Tag,"WBR1",4))
             {
                 if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Windbreaks.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"RMS1",4))
+            {
+                if (!Result.Base.State.Inside || Bytes!=sizeof(Result.Interior)) return false;
+                std::memcpy(&Result.Interior,Data+Cursor,Bytes);
+                if (!Result.Interior.Valid()) return false;
             }
             else if (!std::memcmp(Tag,"MCH1",4))
             {

@@ -683,6 +683,7 @@ struct FKoopLiveView
     KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
     uint32 RoomSerial = 0;
+    KoopLayers::RoomSections RoomLayout;
     float Night = 0, Wet = 0, Snow = 0, RainRate = 0;
     float WindowRates[4]={.36f,0.f,.36f,.36f};
     FLinearColor RecessSun = FLinearColor::Black;
@@ -777,6 +778,22 @@ struct FKoopLiveView
         return true;
     }
 
+    void OfferExtensions(uint32 Features)
+    {
+        // Floor sections have no art dependency. Sports additionally
+        // require the secondary scene and a working pose material.
+        uint32 Capability=4u;
+        if ((Features&KoopLayers::SceneData) && Sports.Material()) Capability|=3u;
+        TArray<uint8> Offer;
+        Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
+        Offer.Append(reinterpret_cast<const uint8*>(&Session),4);
+        Offer.Append(reinterpret_cast<const uint8*>(&Capability),4);
+        const FString Path=FPaths::Combine(Folder,TEXT("Features2.kxl"));
+        const FString Temp=Path+TEXT(".partial");
+        if (!FFileHelper::SaveArrayToFile(Offer,*Temp) || !IFileManager::Get().Move(*Path,*Temp,true))
+            UE_LOG(LogTemp,Warning,TEXT("KOOP_LINK no optional layer acknowledgement"));
+    }
+
     void InviteLayers()
     {
         if (bBaseOnly) return;
@@ -794,7 +811,7 @@ struct FKoopLiveView
             Features&=~uint32(KoopLayers::HallData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);
-        if (Features&KoopLayers::SceneData) Sports.Invite(Folder,Session);
+        OfferExtensions(Features);
         TArray<uint8> Ack;
         Ack.Append(reinterpret_cast<const uint8*>("KXA1"),4);
         Ack.Append(reinterpret_cast<const uint8*>(&Session),4);
@@ -825,6 +842,7 @@ struct FKoopLiveView
         Bulbs.Empty();
         Furniture = TFuture<FIncoming>();
         RoomSerial = 0;
+        RoomLayout = {};
     }
     void Remove()
     {
@@ -1062,7 +1080,8 @@ struct FKoopLiveView
     void StageGroup(AKoopController* Owner,const FSiteInstances& Set,FVector Offset);
     bool Tour(AKoopController* Owner,const KoopScene::Hall& Request,const FVector& Eye);
     void Animate(AKoopController* Owner, const KoopLayers::Frame& Layers);
-    void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,bool Isolated)
+    void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,
+        const KoopLayers::RoomSections& Sections,bool Isolated)
     {
         const auto& State = Packet.Room;
         if (State.Serial != RoomSerial || bCutaway!=Isolated)
@@ -1080,9 +1099,17 @@ struct FKoopLiveView
             }
             if (!bInside) return;
             RoomSerial = State.Serial;
+            RoomLayout = Sections;
             const FString Path = FPaths::Combine(Folder,FString::Printf(TEXT("Room_%u"),RoomSerial));
             const auto Tile = Centre;
             Furniture = Async(EAsyncExecution::ThreadPool,[Path,Tile]() { return ReadRegion(Path,Tile); });
+        }
+        // Keep the latest mask even when the floor is still loading.
+        if (Sections.Count==RoomLayout.Count && Sections.Visible!=RoomLayout.Visible)
+        {
+            if (Room.IsValid()) for (uint32 I=0; I<Sections.Count; ++I)
+                if (Sections.Shows(I)!=RoomLayout.Shows(I)) Room->SetMeshSectionVisible(int32(I),Sections.Shows(I));
+            RoomLayout=Sections;
         }
         while (uint32(Bulbs.Num()) > State.Count)
         {
@@ -1249,8 +1276,8 @@ struct FKoopLiveView
             if (!Furniture.IsValid() || !Furniture.IsReady()) return;
             const auto Data = Furniture.Get();
             Furniture = TFuture<FIncoming>();
-            if (!Data || Data->Key != Centre || Data->Data.Num() != 1 ||
-                Data->Data[0].Key != KoopLive::Surface::Model)
+            if (!Data || Data->Key != Centre || uint32(Data->Data.Num())!=RoomLayout.Count ||
+                Data->Data.ContainsByPredicate([](const auto& Part){ return Part.Key!=KoopLive::Surface::Model; }))
             {
                 UE_LOG(LogTemp,Warning,TEXT("KOOP_LINK discarded invalid room"));
                 return;
@@ -1260,8 +1287,14 @@ struct FKoopLiveView
             Mesh->SetMobility(EComponentMobility::Movable);
             Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Mesh->SetCanEverAffectNavigation(false);
-            Mesh->SetMaterial(0,Surface(Owner,KoopLive::Surface::Model));
-            Mesh->SetProcMeshSection(0,Data->Data[0].Value);
+            auto* Finish=Surface(Owner,KoopLive::Surface::Model);
+            for (int32 I=0; I<Data->Data.Num(); ++I)
+            {
+                auto& Part=Data->Data[I].Value;
+                Part.bSectionVisible=RoomLayout.Shows(uint32(I));
+                Mesh->SetMaterial(I,Finish);
+                Mesh->SetProcMeshSection(I,Part);
+            }
             Mesh->RegisterComponent();
             Room = Mesh;
             return;
@@ -2360,7 +2393,7 @@ void AKoopController::TickLocalGame()
             const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
             if (Layers.Match.Info.Kind==KoopMatch::Dome && !bTour) L.Sports.Clear();
             else L.Sports.Submit(Layers.Match);
-            L.Interior(this,Packet,bTour || Layers.Secondary.Enclosed(
+            L.Interior(this,Packet,Layers.Interior,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;
             const bool bLightPaper=!L.bBaseOnly && LanternLights.GetValueOnGameThread()!=0;

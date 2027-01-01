@@ -101,6 +101,12 @@
 
 직접 보기는 외형과 이동을 살피는 모드입니다. 방문, 시간과 시민 행동은 연동 모드에서 원본 창과 F8로 전환해 확인합니다. 원본만 있는 경우, 선택 부품이 빠진 경우, 혼합 등급, 전체 등급을 같은 시점에서 비교합니다. 재입장, 킬로미터 경계 통과, 먼 거리, 회전 중 그림자와 반짝임도 확인합니다.
 
+### 전시장 층 전환
+
+- 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
+- 같은 세션에서 `KXB1`의 값 4를 지원하면 한 층을 `KWR1` 하나로 읽는다. 로비가 첫 섹션이고 뒤에 전시실이 온다. 같은 층의 문턱에서는 `RMS1`의 8바이트에 섹션 수와 표시 비트를 실어 보낸다. 그동안 다른 방으로 들어가면 가장 최근 상태를 적용한다. 구버전과 기본 모드, 방 구성이 다른 실내에서는 보이는 부분만 한 섹션으로 묶는다.
+- 엘리베이터 왕복, 각 전시실 출입, 야간 조명, 퇴장과 재입장을 확인한다. 현재 실내 가구는 정적인 정점과 색으로 보낸다. 움직이는 전시품, 문구와 유리의 외관은 별도로 확인해야 한다.
+
 ## English
 
 **One ID per existing site.** The Bongeunsa courtyard is a separate original place beside two buildings. Keep the existing positions of `bongeunsa-yard`, `bongeunsa` and `palace-bongeunsa`. Use the original place catalogue for anchors and visit radii. Sample terrain and nearby collision footprints from that scene. Courtyard vertices already include their ground elevation.
@@ -199,6 +205,12 @@ Edit the matching [timber](Source/KOOPWorldEditor/KoopGateTimber.inl), [tile](So
 - **Venues** use `KST1` and `KST2` for original seating layouts applied to shared chairs. Try all four east gate paths at Jamsil, enter and leave Gocheok Dome, sit down and stand up. C switches cameras when the source session permits it. `HLL1` carries the dome interior state and `VWR1` carries the spectator view. Compare `r.KOOP.PitchLights 0` and `1` from the same baseball seat at night.
 
 Direct mode inspects geometry and movement. Use paired mode and switch with F8 for live visits, time and citizen activity. Compare base only, missing companions, mixed tiers and full detail from the same viewpoint. Return to a site, cross a kilometre boundary and orbit the camera. Check the distance transition, shadows and shimmer.
+
+### Convention floors
+
+- [Shared convention code](../../public/places/forum-space.js) selects each foyer and hall at both BEXCO centres. The local PC link follows the group order and visibility. Doorways, lifts, routing and collisions stay in the simulation. The mesh channel excludes text, screen contents, names and save data.
+- With value 4 in the same session's `KXB1` word, a single `KWR1` holds the foyer followed by the halls on one floor. The eight-byte `RMS1` payload carries the section count and a visibility mask. Crossing a threshold on this floor only updates visibility. The most recent mask applies even while loading. Legacy viewers, base mode and other layouts use one visible-only section.
+- Check lift round trips, each entrance, night lighting, departure and re-entry. The room transfer samples static vertices and colours. Moving exhibits, lettering and glazed finishes still need separate review.
 
 ## Commands
 

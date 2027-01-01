@@ -299,7 +299,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let sports=false,supporters=false;
+  let sports=false,supporters=false,partitions=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -372,11 +372,14 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
           const ack=readFileSync(ready);
           if (ack.length===12 && ack.toString('latin1',0,4)==='KXA1' && ack.readUInt32LE(4)===session)
             advertised=(sessionFeatures(ack.readUInt32LE(8))&enabled)>>>0;
-          if ((advertised&capabilities.scene) && statSync(extension,{throwIfNoEntry:false})?.size===12) {
+          if (advertised && statSync(extension,{throwIfNoEntry:false})?.size===12) {
             const extra=readFileSync(extension);
-            sports=extra.length===12 && extra.toString('latin1',0,4)==='KXB1' &&
-              extra.readUInt32LE(4)===session && !!(extra.readUInt32LE(8)&1);
-            supporters=sports && !!(extra.readUInt32LE(8)&2);
+            if (extra.length===12 && extra.toString('latin1',0,4)==='KXB1' && extra.readUInt32LE(4)===session) {
+              const features=extra.readUInt32LE(8);
+              sports=!!((advertised&capabilities.scene) && (features&1));
+              supporters=sports && !!(features&2);
+              partitions=!!(features&4);
+            }
           }
         }
       } catch (e) {if (!['ENOENT','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;}
@@ -414,6 +417,15 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       if (advertised&capabilities.hall) blocks.HLL1=hallBlock(frame);
       if (!blocks.HLL1) blocks.SCN1=frame.scene;
     }
+    if (frame.room?.sections) {
+      const {count,visible}=frame.room.sections;
+      if (!partitions || !Number.isInteger(count) || count<2 || count>32 ||
+          !Number.isInteger(visible) || visible<1 || !(visible&1) || visible>=2**count)
+        throw Error('Invalid room sections');
+      const section=blocks.RMS1=Buffer.alloc(8);
+      section.writeUInt32LE(count);
+      section.writeUInt32LE(visible,4);
+    }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (sports && frame.match && (frame.match.kind===3 ? blocks.HLL1 : outside))
       blocks.MCH1=matchBlock(frame.match,supporters);
@@ -444,6 +456,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       return (advertised&all)===all;
     },
     get scene(){return !!(advertised&capabilities.scene);},
+    get partitions(){return partitions;},
     get match(){return sports;},
     get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},

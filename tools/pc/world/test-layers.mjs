@@ -182,6 +182,31 @@ try {
     const room={...night,player:{...night.player,inside:true},room:{serial:4,lights:[],ambient:.4}};
     assert.deepEqual(src.write(room,7),withLayers(encodeFrame(room,95,7),{GAI1:mask===3?gait:null}));
   }
+  // The second word is session-bound and independent of sports art.
+  for (const session of [94,95]) {
+    const src=frameWriter(dir,95);
+    await src.prepare();
+    ack.writeUInt32LE(2,8);
+    save('Features.kxl',ack.subarray(0,12));
+    const extra=Buffer.from('KXB1........');
+    extra.writeUInt32LE(session,4);
+    extra.writeUInt32LE(4,8);
+    save('Features2.kxl',extra);
+    const indoors={...frame,player:{...frame.player,inside:true},actors:[],room:{serial:8,lights:[],ambient:.5}};
+    assert.deepEqual(src.write(indoors,7),encodeFrame(indoors,95,7));
+    assert.equal(src.partitions,session===95);
+    assert.equal(src.match,false);
+    const mask=(count,visible)=>src.write({...indoors,room:{...indoors.room,sections:{count,visible}}},7);
+    if (session!==95) assert.throws(()=>mask(6,33));
+    else {
+      for (const args of [[1,1],[33,1],[6,0],[6,2],[6,65],[6,3.5]]) assert.throws(()=>mask(...args));
+      const current=mask(6,33);
+      assert.equal(current.toString('latin1',-16+current.length,current.length-12),'RMS1');
+      save('Foyer.kxl',current);
+      save('LastHall.kxl',mask(32,0x80000001));
+      save('Outdoors.kxl',withLayers(base,{RMS1:current.subarray(-8)}));
+    }
+  }
   // Independent double precision sampler, using the same outgoing seated
   // rows 26 and 27, walking rows 3 and 4, shoulder and wrist coefficients.
   for await (const {body,bones,index,poses,prim} of citizenRigs()) {

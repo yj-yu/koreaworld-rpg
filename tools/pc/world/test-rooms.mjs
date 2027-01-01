@@ -2,8 +2,9 @@
 // does. A small set of section groups keeps the unit test off the asset pack.
 import assert from 'node:assert/strict';
 import * as THREE from '../../../src/three-ns.js';
-import { installRooms, readRoom, roomMesh } from './rooms.mjs';
+import { installRooms, readRoom, roomParts } from './rooms.mjs';
 
+const roomMesh = async data => (await roomParts(data))[0].bytes;
 const browser = {};
 const local = fn => Function('window','return ('+fn.toString()+')')(browser);
 const game = browser.__game = { THREE, renderer:{render(){}}, camera:{}, scene:new THREE.Scene(),
@@ -84,4 +85,37 @@ assert.equal(index[24],8);
 assert.equal((await sample(full.room.serial)).mesh,undefined);
 await assert.rejects(roomMesh({mesh:full.mesh.slice(0,-12),compressed:true}));
 await assert.rejects(roomMesh({mesh:foyer.mesh.slice(4)}));
-console.log('[PASS] Visible foyer, hall, lift, lights, tile, exit and compressed shop instances');
+// New viewers keep the whole floor resident. Enter a hall while the
+// previous upload is in flight, then switch the mask without a second mesh.
+game.interact.inside=false;
+game.home.active=true;
+const step=serial=>read([2,-4,serial,true]);
+const deck=await step(0);
+assert.deepEqual(deck.room.sections,{count:3,visible:7});
+const parts=await roomParts(deck);
+assert.deepEqual(parts.map(p=>p.bytes.readUInt32LE(4)),[24,24,24]);
+const serial=deck.room.serial;
+floors[1].rooms[0].group.visible=false;
+const through=await step(serial);
+assert.equal(through.mesh,undefined);
+assert.equal(through.room.serial,serial);
+assert.deepEqual(through.room.sections,{count:3,visible:5});
+floors[1].rooms[0].group.visible=true;
+const back=await step(serial);
+assert.equal(back.room.sections.visible,7);
+assert.equal(back.mesh,undefined);
+for (const f of floors) for (const z of [f,...f.rooms]) z.group.visible=f===floors[0];
+floors[0].rooms[1].group.visible=false;
+const downstairs=await step(serial);
+assert.equal(downstairs.room.serial,serial+1);
+assert.equal(downstairs.room.sections.visible,3);
+assert.equal((await roomParts(downstairs)).length,3);
+assert.deepEqual((await roomParts(downstairs))[2].bytes,(await roomParts(downstairs))[1].bytes);
+await assert.rejects(roomParts({...downstairs,room:{sections:{count:2}}}));
+await assert.rejects(roomParts({...downstairs,room:{sections:{count:4}}}));
+const plain=await sample(serial+1);
+assert.equal(plain.room.sections,undefined);
+assert.deepEqual(await roomMesh(plain),await roomMesh(hall));
+group.add(new THREE.Group());
+assert.equal((await step(0)).room.sections,undefined);
+console.log('[PASS] Visible foyer, hall, lift, floor masks, lights, tile, exit and compressed shop instances');

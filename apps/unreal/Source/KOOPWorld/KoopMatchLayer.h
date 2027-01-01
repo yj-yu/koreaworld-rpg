@@ -31,20 +31,6 @@ struct FView
         return Base.Get();
     }
 
-    void Invite(const FString& Folder,uint32 Session)
-    {
-        if (!Material()) return;
-        const uint32 Capability=3; // sports and the optional stand pose
-        TArray<uint8> Offer;
-        Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
-        Offer.Append(reinterpret_cast<const uint8*>(&Session),4);
-        Offer.Append(reinterpret_cast<const uint8*>(&Capability),4);
-        const FString Path=FPaths::Combine(Folder,TEXT("Features2.kxl"));
-        const FString Temp=Path+TEXT(".partial");
-        if (!FFileHelper::SaveArrayToFile(Offer,*Temp) || !IFileManager::Get().Move(*Path,*Temp,true))
-            UE_LOG(LogTemp,Warning,TEXT("KO-OP: Could not invite live sports"));
-    }
-
     void Clear()
     {
         if (auto* Part=Mesh.Get()) Part->DestroyComponent();
