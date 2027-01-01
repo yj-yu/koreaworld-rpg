@@ -36,6 +36,9 @@ A shop of the game's list that is not seen on a recorded wall has no sign there.
   A stack is several of them with the same u.
 - `k`: `panel` (default, printed, unlit), `lit` (light box), `letters` (single letters on the wall, no board), `film` (letters on glass),
   `cloth` (banner), `wood` (planks), `sheet` (ribbed steel).
+- A `cloth` with `o` of .4 or more is an awning: its upper edge lies on the wall, the lower one at `o`, and its letters lie on the slope. It stays 2.2 m over the ground.
+- Where the house of the game is lower than the real one, a sign that would hang in the air comes down to the top of the wall if that place is free. Adverts (`ad`) there are left out.
+- Do not draw photos and mascots out of discs, and leave emblems of brands out. A board that is only a picture is not recorded.
 - `bg` board colour, `edge` colour of its sides, `d` thickness, `o` distance from the wall (an awning edge: 0.9), `f` shape: `soft` (round corners), `round` (round ends),
   `disc`, `oval`, `arch`, `gable`, `slant`. Colours: 3 or 6 digits, no `#`.
 - `t`: the lettering, as it is written there. A string (then `ink` and `face` beside it), or a list of runs
