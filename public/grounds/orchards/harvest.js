@@ -52,7 +52,7 @@ export function step(raw,mission,choice,day,en=false) {
   }
   const allowed = mission.phase === 'pick' ? pick : mission.phase === 'sort' ? sort : pack;
   if (!allowed.includes(choice)) return { state, message: en ? 'Choose one of the displayed harvest actions.' : '표시된 수확 행동 중 하나를 선택하세요.' };
-  const active = { ...(state.active?.season === season ? state.active : { season }), season, [mission.phase]: choice };
+  const active = { ...(state.active || { season }), season, [mission.phase]: choice };
   if (mission.phase === 'pick') {
     active.phase = 'sort';
     state.active = active;

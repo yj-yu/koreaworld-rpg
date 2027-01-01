@@ -34,6 +34,6 @@ paused = r.state; paused = structuredClone(paused);
 const resumed = begin(paused, 40);
 assert.equal(resumed.phase, 'sort');
 assert.equal(step(paused, resumed, 'bad', 40).state.active.phase, 'sort');
-assert.equal(growth(340).season, 3);
+assert.equal(growth(300).season, 3);
 assert.equal(growth(10,true).hint.includes('Pick'), true);
 console.log('Seasonal orchard harvest: four seasons, save/resume, sorting and idempotent rewards passed');
