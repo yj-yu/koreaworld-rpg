@@ -16,7 +16,7 @@ test('routePlan exposes the selected walk, closed platforms and last-bus decisio
   assert.equal(plan.active, true);
   assert.equal(plan.selectedReplacement.id, 'hampyeong-market-east');
   assert.equal(plan.walking.minutes, 3);
-  assert.equal(plan.lastBus.connected, false);
+  assert.equal(plan.lastBus.connected, true);
   assert.deepEqual(plan.stops.map(stop => stop.service), ['temporary', 'temporary', 'normal']);
 });
 
