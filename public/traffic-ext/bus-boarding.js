@@ -233,7 +233,12 @@ export function createBusBoarding(c) {
     const d = left(bus, tree, e);
     if (Number.isNaN(d)) return;
     call.d = d;
-    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus, key = e.sn || e.id; recovery.quarantine({ bus: retryId(bad), stop: key, until: now() + 90, reason: '결행' }); release(); call = null; gap = 1; bad.way = null; }
+    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus, key = e.sn || e.id, until = now() + 90;
+        const alternatives = c.service?.()?.coach && c.service?.()?.wish
+          ? c.service().due?.(e, fleet(), 4).map(d => ({ bus: d.bus && retryId(d.bus), target: c.service().wish, min: d.min, available: !!d.bus })) || []
+          : [];
+        const plan = recovery.failAndRebook({ bus: retryId(bad), stop: key, until, reason: '결행', alternatives });
+        release(); call = null; gap = plan.status === 'rebooked' ? 0 : 1; bad.way = null; }
   }
   /** 시간표로 이 정류장에 올 다음 버스들 */
   let soon = [];
