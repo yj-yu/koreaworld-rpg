@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
-import { createRailObservations } from '../public/journey/rail-observation-core.js';
+import { createRailObservations, seedRailVisits } from '../public/journey/rail-observation-core.js';
 
 const data = {
   stations: ['서울', '대전', '동대구', '부산', '강릉'].map((name, i) => ({ name, lat: 37 + i / 10, lon: 127 + i / 10 })),
@@ -70,6 +70,16 @@ test('실제 9코스 철도 자료와 51개 이상 역을 관찰 자료로 연�
   const restored = createRailObservations(RAIL_DATA, o.saved);
   assert.equal(restored.progress().stations, 1);
   assert.equal(restored.progress().clues, 1);
+});
+
+test('실제 역 도장 저장을 관찰 재진입 상태로 가져온다', () => {
+  const seeded = seedRailVisits({}, { 서울: 77, 대전: 88 });
+  const o = createRailObservations(data, seeded);
+  assert.equal(o.progress().stations, 2);
+  assert.equal(o.visit('서울').first, false);
+  assert.equal(o.visit('대전').first, false);
+  assert.equal(o.progress().revisits, 2);
+  assert.deepEqual(seedRailVisits(seeded, { 서울: 99 }).visits, { 서울: 77, 대전: 88 });
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
