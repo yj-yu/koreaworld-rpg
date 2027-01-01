@@ -58,3 +58,32 @@ test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+
+
+test('재탐색 진행과 선택 목적지는 저장 후 복원되고 중복 보상은 늘지 않는다', () => {
+  const o = createRailObservations(data);
+  const first = o.visit('서울', 10);
+  const choice = first.destinations[0];
+  o.chooseDestination('서울', choice.id);
+  o.observe(first.pending[0].id, 11);
+  o.visit(choice.station, 12);
+  o.visit('서울', 13);
+  o.visit('서울', 14);
+  o.visit('서울', 15);
+  assert.equal(o.progress().revisits, 3);
+  assert.ok(o.saved.badges.revisit);
+  const restored = createRailObservations(data, o.saved);
+  assert.equal(restored.nextDestination('서울').station, choice.station);
+  assert.equal(restored.missed('서울').clues.length, 5);
+  assert.equal(restored.progress().badges, o.progress().badges);
+});
+
+test('관찰 유형 도감은 세 역을 관찰해야 열리고 재방문과 독립적으로 유지된다', () => {
+  const o = createRailObservations(data);
+  for (const name of ['서울', '대전', '동대구']) {
+    const visit = o.visit(name);
+    o.observe(visit.pending.find(clue => clue.kind === 'platform').id);
+  }
+  assert.ok(o.saved.badges['kind-platform']);
+  assert.equal(o.progress().clues, 3);
+});
