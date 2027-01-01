@@ -89,7 +89,7 @@ export async function bongyangNightGuide(command, value, state, context) {
     if (!canAppend(stops, place)) throw Error('이미 일정에 있는 역입니다');
     return itinerary({ base, stops: appendStop(stops, trainStop(place)) }, context);
   } else if (command === 'bongyangvia') {
-    const row = rows[pick(value, rows.length, '열차')];
+    const row = selected;
     const via = transferRows(row);
     const stop = via[pick(value, via.length, '경유지')];
     const place = [stop.name, '기차역', 'p', stop.x, stop.z];
@@ -100,7 +100,7 @@ export async function bongyangNightGuide(command, value, state, context) {
   const title = '<b>봉양 막차·환승 도우미</b><b>' + boardDay(day, minutes).label +
     ' 기준 · (+1)은 다음 날 도착/출발</b>';
   const dayButtons = DAYS.map((name, i) => button('bongyangday:' + i, i === day ? '✓ ' + name : name, i === day)).join('');
-  const clockButtons = CLOCKS.map((m, i) => button('bongyangclock:' + i, i === CLOCKS.indexOf(minutes) ? '✓ ' + clock(m) : clock(m), i === CLOCKS.indexOf(minutes)).join('');
+  const clockButtons = CLOCKS.map((m, i) => button('bongyangclock:' + i, i === CLOCKS.indexOf(minutes) ? '✓ ' + clock(m) : clock(m), i === CLOCKS.indexOf(minutes))).join('');
   let html = back + title + '<b>현재 시각을 고르면 오늘 막차와 다음 날 첫 연결을 함께 계산합니다.</b>' +
     dayButtons + clockButtons;
   if (mode === 'missed') {
