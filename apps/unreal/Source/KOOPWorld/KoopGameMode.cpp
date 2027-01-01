@@ -89,7 +89,7 @@ UStaticMesh* ReadMesh(const FString& Package)
 }
 }
 
-bool KoopSurfaces::AllowYardFinish(bool bCinematic)
+bool KoopSurfaces::AllowNaniteDetail(bool bCinematic)
 {
     // Millions of small exposed faces depend on Nanite's cluster culling.
     // On an unsupported RHI avoid even queuing their fallback meshes.
@@ -105,6 +105,11 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bFitted)
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
     const FString Original=AssetRoot+Part.GetStringField(TEXT("name"))+MeshRevision(Part,Seats);
+    if (bFitted && PlazaSkin(Part))
+    {
+        const FString Folded=Original+PlazaSuffix();
+        if (FPackageName::DoesPackageExist(Folded)) return Folded;
+    }
     if (bFitted && (TurningKind(Part) || PaperKind(Part)))
     {
         const FString Fitted=Original+(TurningKind(Part) ? TurningSuffix() : PaperSuffix());
@@ -140,6 +145,8 @@ UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part,bool bFitted)
     const FString Package = PartPackage(Part,bFitted);
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
+    if (bFitted && PlazaSkin(Part) && Package.EndsWith(PlazaSuffix()) &&
+        (!Mesh || !Mesh->GetMaterial(0))) return LoadPart(Part,false);
     if (bFitted && TurningKind(Part) && !Mesh && Package.EndsWith(TurningSuffix())) return LoadPart(Part,false);
     if (bFitted && PaperKind(Part) && Package.EndsWith(PaperSuffix()) &&
         (!Mesh || (PaperKind(Part)==1 && !KoopLanterns::Ready(Mesh)))) return LoadPart(Part,false);
@@ -298,7 +305,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
             for (const auto& Part : Parts)
             {
                 UStaticMesh* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
-                    Poses->Num()==1 && Variant->HasField(TEXT("yardFinish")));
+                    (Poses->Num()==1 && Variant->HasField(TEXT("yardFinish"))) ||
+                    KoopSurfaces::FitPlaza(bCinematic && !bBase,*Group,*Variant,*Part->AsObject()));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }

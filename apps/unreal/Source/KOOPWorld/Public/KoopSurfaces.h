@@ -203,8 +203,46 @@ inline FString TurningSuffix()
     return FString::Printf(TEXT("_T%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
 }
 
+// Only the web skin has the registered panel chart. An artist's replacement
+// owns its surfaces and UVs, even if the artist reuses the original names.
+inline bool PlazaSkin(const FJsonObject& Part)
+{
+    FString Node;
+    if (!Part.TryGetStringField(TEXT("sourceNode"),Node) || Node!=TEXT("DDP_Skin") ||
+        Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid")) ||
+        !Part.HasTypedField<EJson::Object>(TEXT("maps"))) return false;
+    const auto Maps=Part.GetObjectField(TEXT("maps"));
+    if (Maps->Values.Num()!=3) return false;
+    for (const TCHAR* Name:{TEXT("albedo"),TEXT("normal"),TEXT("glow")})
+    {
+        if (!Maps->HasTypedField<EJson::Object>(Name)) return false;
+        double Channel;
+        if (!Maps->GetObjectField(Name)->TryGetNumberField(TEXT("uv"),Channel) ||
+            Channel!=(FCString::Strcmp(Name,TEXT("glow"))==0 ? 1. : 0.)) return false;
+    }
+    return true;
+}
+
+inline bool Plaza(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+{
+    return Group.GetStringField(TEXT("id"))==TEXT("models/heroes/ddp") &&
+        Variant.GetStringField(TEXT("tier"))==TEXT("base") && !Variant.HasField(TEXT("package")) &&
+        PlazaSkin(Part);
+}
+
+inline FString PlazaSuffix()
+{
+    constexpr uint64 Stamp=KOOP_PLAZA_KEY;
+    return FString::Printf(TEXT("_DDP%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+}
+
 FString PartPackage(const FJsonObject& Part,bool bFitted=false);
-bool AllowYardFinish(bool bCinematic);
+bool AllowNaniteDetail(bool bCinematic);
+inline bool AllowYardFinish(bool bCinematic) {return AllowNaniteDetail(bCinematic);}
+inline bool FitPlaza(bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+{
+    return bDetail && Plaza(Group,Variant,Part) && AllowNaniteDetail(bDetail);
+}
 UStaticMesh* LoadPart(const FJsonObject& Part,bool bFitted=false);
 bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

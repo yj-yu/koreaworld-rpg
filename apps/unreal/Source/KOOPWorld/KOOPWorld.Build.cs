@@ -43,6 +43,12 @@ public class KOOPWorld : ModuleRules
         string Shapes = Convert.ToHexString(SHA256.HashData(Profiles));
         PublicDefinitions.Add("KOOP_TURNING_KEY=0x" + Shapes.Substring(0, 16) + "ULL");
 
+        string Fold = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopPlazaFold.h");
+        ExternalDependencies.Add(Fold);
+        byte[] Skin = Encoding.UTF8.GetBytes(File.ReadAllText(Fold).Replace("\r\n", "\n"));
+        string Panel = Convert.ToHexString(SHA256.HashData(Skin));
+        PublicDefinitions.Add("KOOP_PLAZA_KEY=0x" + Panel.Substring(0, 16) + "ULL");
+
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json" });
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "ProceduralMeshComponent", "RHI", "RenderCore" });

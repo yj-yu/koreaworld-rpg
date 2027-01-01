@@ -3,12 +3,14 @@
 // Never load or execute a sidecar found next to a user-supplied scene.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { encodeMesh } from '../tools/pc/unreal.mjs';
+import { readModel } from '../tools/pc/gltf.mjs';
+import { surfaceCoordinates,encodeTexture } from '../tools/pc/ue-textures.mjs';
 import { cookSkips } from '../tools/pc/skip-table.mjs';
 import { stageRules } from '../tools/pc/runtime.mjs';
 import { compile, toMsvc } from '../scripts/lib/cxx.mjs';
@@ -58,7 +60,14 @@ try {
   const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
   run(process.execPath, [join(tools, 'seats.mjs')], out);
   run(process.execPath, [join(tools, 'lanterns.mjs')], out);
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns']) {
+  const plaza=await readModel(readFileSync(join(root,'public/models/heroes/ddp.glb')),'models/heroes/ddp');
+  const shell=plaza.getRoot().listNodes().find(n=>n.getName()==='DDP_Skin');
+  const [skin]=shell.getMesh().listPrimitives();
+  const paint=skin.getMaterial(),wrap=paint.getBaseColorTextureInfo();
+  writeFileSync(join(out,'plaza.kwm'),encodeMesh(shell,skin,true,surfaceCoordinates(skin)));
+  writeFileSync(join(out,'plaza.kwt'),await encodeTexture(paint.getBaseColorTexture().getImage(),0,
+    wrap.getWrapS(),wrap.getWrapT()));
+  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }

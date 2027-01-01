@@ -1392,7 +1392,9 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         {
             for (const auto& Part : Parts)
             {
-                auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),Outdoor && Variant->HasField(TEXT("yardFinish")));
+                auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
+                    (Outdoor && Variant->HasField(TEXT("yardFinish"))) ||
+                    KoopSurfaces::FitPlaza(View.bCinematic && !View.bBaseOnly,*Group,*Variant,*Part->AsObject()));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -1709,7 +1711,8 @@ void FKoopLiveView::PrefetchProps()
             else for (const auto& Part : Parts)
             {
                 Include(KoopSurfaces::PartPackage(*Part->AsObject(),
-                    Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish"))));
+                    (Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish"))) ||
+                    KoopSurfaces::FitPlaza(bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject())));
                 if (Roofs)
                 {
                     Include(Roofs->Package(*Variant,*Part->AsObject()));
