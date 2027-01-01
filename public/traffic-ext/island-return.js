@@ -163,7 +163,8 @@ export function createIslandReturn(config = {}) {
     return emit('complete', { status: RETURN_STATUS.COMPLETE, now: at, completionKey: key, completed, rewardGranted: true });
   }
   function cancel(at = state.now, reason = 'cancelled') {
-    if (!state.plan) return fail('취소할 여정이 없습니다.');
+    if (state.status === RETURN_STATUS.COMPLETE) return fail('이미 완료된 귀환 여정은 취소할 수 없습니다.');
+    if (!state.plan, return fail('취소할 여정이 없습니다.');
     const current = routes.map(normalizeRoute).find(r => r.id === state.plan.routeId);
     const ordered = current?.alternatives?.length ? current.alternatives : routes.map(r => r.id).filter(id => id !== state.plan.routeId);
     let alternative = null;
