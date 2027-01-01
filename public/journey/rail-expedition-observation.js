@@ -2,7 +2,7 @@
 // It is deliberately storage-only: the 3D scene can call it without owning UI state.
 const PREFIX='kw.railExpedition.observe.v1.';
 const key=route=>PREFIX+route.id;
-const safeRead=(storage,route)=>{try{const raw=storage.getItem(key(route));const value=raw&&JSON.parse(raw);if(value?.version===1&&value.route===route.id&&value.found&&value.choices){value.misses ||= {}; value.visits ||= {}; value.attempts ||= {}; return value;}catch{}return{version:1,route:route.id,found:{},choices:{},misses:{},visits:{},attempts:{}};};
+const safeRead=(storage,route)=>{try{const raw=storage.getItem(key(route));const value=raw&&JSON.parse(raw);if(value?.version===1&&value.route===route.id&&value.found&&value.choices){value.misses ||= {}; value.visits ||= {}; value.attempts ||= {}; return value;}}catch{}return{version:1,route:route.id,found:{},choices:{},misses:{},visits:{},attempts:{}};};
 const save=(storage,route,value)=>storage.setItem(key(route),JSON.stringify(value));
 const stationName=s=>s?.name||'';
 const templates=[
