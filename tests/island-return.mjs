@@ -85,7 +85,7 @@ const buses = {
 }
 {
   const controller = createIslandReturn({ routes, ports, buses });
-  let s = controller.select({ routeId: 'island-main', now: 20 * 60, day: 40, finalStop: 'home' });
+  let s = controller.select({ routeId: 'island-alt', now: 20 * 60, day: 40, finalStop: 'home' });
   s = controller.depart(s.plan.departure);
   s = controller.arrive(s.plan.arrival);
   s = controller.reachStop(s.plan.arrival + s.plan.walkMinutes);
