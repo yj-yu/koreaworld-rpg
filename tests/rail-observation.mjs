@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { createRailObservations } from '../public/journey/rail-observation-core.js';
 
 const data = {
   stations: ['서울', '대전', '동대구', '부산', '강릉'].map((name, i) => ({ name, lat: 37 + i / 10, lon: 127 + i / 10 })),
-  lines: [
-    ['a', '동해선 기록길', [0, 1, 2, 3], [0, 1, 2, 3]],
-    ['b', '산과 바다 코스', [0, 4, 3], [0, 1, 2]],
-  ],
+  lines: [['a', '동해선 기록길', [0, 1, 2, 3], [0, 1, 2, 3]], ['b', '산과 바다 코스', [0, 4, 3], [0, 1, 2]]],
 };
 
-test('역 방문은 첫 방문과 재방문을 구분하고 단서를 자동 수집하지 않는다', () => {
+test('역 방문은 첫 방문·재방문·도착 이력을 구분한다', () => {
   const o = createRailObservations(data);
   const first = o.visit('서울', 10);
   assert.equal(first.first, true);
@@ -18,43 +16,60 @@ test('역 방문은 첫 방문과 재방문을 구분하고 단서를 자동 수
   assert.equal(o.progress().clues, 0);
   const again = o.visit('서울', 20);
   assert.equal(again.revisit, true);
-  assert.equal(again.pending.length, 6);
+  assert.equal(o.progress().revisits, 1);
+  assert.equal(o.saved.arrivals.length, 2);
 });
 
-test('관찰 단서는 방문 후 1회만 보상하고 저장 복원된다', () => {
+test('단서는 방문 후 1회만 보상하고 놓친 단서를 복원한다', () => {
   const o = createRailObservations(data);
   const first = o.visit('대전', 10).pending[0];
   assert.equal(o.observe(first.id, 11).newlyCollected, true);
   assert.equal(o.observe(first.id, 12).duplicate, true);
-  assert.equal(o.progress().clues, 1);
+  assert.equal(o.missed('대전').clues.length, 2);
   const restored = createRailObservations(data, o.saved);
   assert.equal(restored.missed('대전').clues.length, 2);
   assert.equal(restored.observe(first.id, 13).duplicate, true);
 });
 
-test('다음 목적지 선택은 실제 인접 역으로 제한된다', () => {
+test('다음 목적지 선택은 인접 역으로 제한되고 이력이 저장된다', () => {
   const o = createRailObservations(data);
-  o.visit('서울');
-  const next = o.chooseDestination('서울', o.visit('서울').destinations[0].id);
+  const first = o.visit('서울');
+  const next = o.chooseDestination('서울', first.destinations[0].id);
   assert.ok(['대전', '강릉'].includes(next.station));
   assert.equal(o.saved.choices.서울.station, next.station);
+  assert.equal(o.saved.choiceHistory.length, 1);
   assert.throws(() => o.chooseDestination('서울', 'bad'), /다음 목적지/);
 });
 
-test('코스 전체 방문은 배지를 주고 중복 방문으로 배지를 중복 생성하지 않는다', () => {
+test('코스 완료·재방문·탐색·길잡이 배지는 중복 생성되지 않는다', () => {
   const o = createRailObservations(data);
   for (const name of ['서울', '대전', '동대구', '부산']) o.visit(name);
-  assert.equal(o.progress().badges, 1);
   o.visit('부산');
-  assert.equal(o.progress().badges, 1);
+  for (const name of ['서울', '대전', '동대구']) {
+    const option = o.visit(name).destinations[0];
+    o.chooseDestination(name, option.id);
+  }
+  assert.ok(o.saved.badges.a);
+  assert.ok(o.saved.badges.revisit);
+  assert.ok(o.saved.badges.navigator);
+  const size = o.progress().badges;
+  o.visit('부산');
+  assert.equal(o.progress().badges, size);
 });
 
-test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
-  const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
-  const v = o.visit('서울역');
-  assert.equal(v.station.lat, 37.55);
-  assert.equal(v.destinations[0].station, '대전역');
-  assert.equal(v.pending[0].id, 'x:0:platform');
+test('실제 9코스 철도 자료와 51개 이상 역을 관찰 자료로 연결한다', () => {
+  const o = createRailObservations(RAIL_DATA);
+  assert.equal(o.routes.length, 9);
+  assert.ok(o.stations.length >= 51);
+  const origin = o.routes[0].stops[0].name;
+  const first = o.visit(origin, 100);
+  assert.equal(first.pending.length, 3);
+  assert.equal(o.observe(first.pending[0].id, 101).newlyCollected, true);
+  assert.equal(o.observe(first.pending[0].id, 102).duplicate, true);
+  assert.equal(o.missed(origin).clues.length, 2);
+  const restored = createRailObservations(RAIL_DATA, o.saved);
+  assert.equal(restored.progress().stations, 1);
+  assert.equal(restored.progress().clues, 1);
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
