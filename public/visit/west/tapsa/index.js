@@ -20,7 +20,13 @@ export function create(K) {
     const q = bowls.own, frozen = own.state === 'ice' || own.state === 'spike'; c.stage.put(frozen ? 'ownIce' : 'ownWater', q.x, q.y, q.z); if (own.state === 'spike' && own.size * stay > .01) c.stage.put('ownSpike', q.x, q.y + .07, q.z, 0, 0, 0, [.6 + own.size, own.size * stay, .6 + own.size]);
   }
   const pour = c => c.acts.only(async () => {
-    const q = bowls.own; if (!await c.acts.touch({ ...q, y: q.y + .1 })) return; K.kept.bowl = { day: day() }; K.save(); c.sounds.fizz(q.x, q.z, .9, .12); look(c);
+    const q = bowls.own;
+    if (K.kept.bowl || !await c.acts.touch({ ...q, y: q.y + .1 }) || K.kept.bowl) return;
+    K.kept.bowl = { day: day() };
+    K.save();
+    K.fun?.();
+    c.sounds.fizz(q.x, q.z, .9, .12);
+    look(c);
     K.say(low() < -4.5 ? '맑은 물을 떠 놓았어요. 오늘 밤은 추우니 내일 와 보세요' : '맑은 물을 떠 놓았어요. 영하 7도쯤 되는 밤이면 얼음이 솟을지도 몰라요');
   });
   const check = c => c.acts.only(async () => {

@@ -80,18 +80,7 @@ export function createSite(K, site) {
       slot?.actor?.leave();
     },
     /** something that takes a while and that only one can do at a time */
-    async act(run, stay) {
-      if (dead || S.busy || !S.on) return;
-      // A wallet can already own F before the first calendar tick.
-      if (stay && !S.day) return;
-      const current = visitor(K), day = S.day?.n;
-      const valid = () => current() && (!stay || (K.onFoot() && S.day?.n === day && stay()));
-      if (!valid()) return;
-      const me = S.busy = { stay: stay && valid };
-      try { await run(() => !dead && S.on && S.busy === me && valid()); }
-      catch (e) { console.warn('[visit]', K.place.id, e); }
-      finally { if (S.busy === me) S.busy = null; }
-    },
+    async act(run) { if (S.busy || !S.on) return; const me = S.busy = {}; try { await run(() => !dead && S.on && S.busy === me); } catch (e) { console.warn('[visit]', K.place.id, e); } finally { if (S.busy === me) S.busy = null; } },
     // Lock the whole counter (including alternative prices) until the
     // ticket is issued or the ride starts. K.pay rechecks before debit.
     buy(counter, radius, won, available, issue) {
@@ -218,9 +207,6 @@ export function createSite(K, site) {
       if (S.ride && !S.ride.seated) S.ride.stop();
       S.slow = (tick -= dt) <= 0; if (S.slow) { tick = .5; slow(); }
       if (job) { const end = performance.now() + 2; let r; try { do r = job.next(); while (!r.done && performance.now() < end); } catch (e) { faulty = true; takeDown(); throw e; } if (r.done) { job = T = null; S.on = true; } }
-      // Leaving a timed activity cancels it even if the walker comes back
-      // before its timer fires. An earlier timer cannot release a new action.
-      if (S.busy?.stay && !S.busy.stay()) S.busy = null;
       if (S.on) { site.step(S, dt); for (const slot of people.values()) slot.actor?.step(dt); S.R.flush(); }
     },
     dispose() { takeDown(); dead = true; K.clear(); },

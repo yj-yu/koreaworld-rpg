@@ -19,9 +19,17 @@ description: Measure and reduce KO-OP WebGL frame cost, streaming stalls, upload
 4. 같은 조건에서 다시 측정한다. 반복 횟수, 중앙값, 긴 프레임, 그리기 횟수, 삼각형 수 중 관련 지표와 단위를 적는다. 거리와 대상을 유지한 채 비교한다. CPU만 잰 결과를 GPU나 전체 게임의 개선율로 쓰지 않는다.
 5. 회귀가 생기면 변경을 줄이거나 되돌린다. 표본 부족, 시간 초과, 생략, 테스트 실패를 구별한다. 느린 소프트웨어 렌더러와 실제 기기는 별도로 기록한다.
 
+시민 모델에 가까이 갈 때 끊기면 `public/app-ext/north-tiers.js`의 첫 생성과 재사용을 구분한다. `node tests/north-tiers.mjs`로 옷 색 변경, 자세와 해제를 확인한다. 메모리가 계속 남으면 색을 갱신하는 함수가 생성에만 쓴 면과 좌표를 붙잡는지 살핀다.
+
+같은 Node 버전과 같은 측정 파일로 두 리비전에서 `node --expose-gc scripts/north/profile-tiers.mjs`를 실행한다. 변경 전 파일이 없으면 측정 파일만 같은 경로에 복사한다. 3m에서 인덱스, 속성, 자세 배열의 해시를 먼저 비교한다. 한 번 예열 후 새 모델 묶음 7개의 생성 시간과 가비지 수집 후 메모리 증가량(힙과 배열 버퍼)을 본다. 이 수치로 기기의 FPS나 GPU 메모리를 추정하지 않는다.
+
 시민 파일을 다시 받았는데 플레이어만 사라지면 `public/avatar/avatar.js`에서 복구 대기 중 외모를 바꿔 본다. `node tests/avatar-recovery.mjs`로 이전 요청이 새 모델을 지우지 않는지, 복구할 때 최신 외모를 한 번만 입히는지 확인한다. 모델 파일이 든 빌드에서는 `node scripts/people-check.mjs missing`으로 실제 복구도 본다.
 
+첫 실행을 줄일 때는 변경 전후 같은 Node 버전으로 `npm run perf:quick`을 실행한다. `tests/perf-budget.mjs`의 Entry + modulepreload에서 HTML이 요청하는 JS 개수와 압축 바이트를 읽는다. 시작 파일이 작아져도 공통 파일이 커질 수 있다. 워커를 포함하는 부팅 예산과 전체 JS도 대조하고 `npm run smoke`로 첫 이동을 확인한다. 파일 개수만으로 로딩 시간이 줄었다고 판단하지 않는다.
+
 `scripts/boot-smoke.mjs`에서 제한 시간을 넘기면 게임 시작, W키 누르기, 키 떼기, 휴대폰 저장 위치 복귀 중 어디서 멈췄는지 기록한다. 로딩 비율과 `__game.worldFrames`가 함께 움직이는지 본다. 진단 중 나중에 성공했어도 원래 시간 초과를 기록하고, 같은 커밋의 원격 검사와 구분한다.
+
+평양 모바일 로딩 85%에서 멈추거나 W 키를 떼도 진행이 없으면 같은 빌드에서 `BOOT_TRACE=1 npm run smoke`를 실행한다. `phone`과 `desktop`을 나눠 마지막 두 `[load]` 줄을 비교한다. `world`가 늘고 `draw`가 그대로라면 로딩 화면 뒤에서 그림을 건너뛸 수 있다. `inFlight`와 `queued`가 0이어도 `work`가 남거나 `cars`, `npc`가 아직 준비되지 않을 수 있다. `public/ui/arrive.js`의 종료 조건을 확인한다. `[walk]`는 W 키 상태를 다음 월드 프레임에서 확인했을 때 찍힌다.
 
 ## English
 
@@ -35,9 +43,17 @@ For mobile memory issues, run `node tests/phone-memory.mjs` to check buffer size
 4. Repeat under the same conditions. Record sample count, median, slow frames, calls or triangles with units as appropriate. Preserve the view and workload. A CPU microbenchmark supports a claim about that operation only.
 5. Narrow or revert regressions. Separate insufficient samples, timeout, skipped checks and failures. Report software rendering and device results separately.
 
+For stutter when approaching a citizen model, separate the first build in `public/app-ext/north-tiers.js` from reuse. Check seasonal colour, poses and disposal with `node tests/north-tiers.mjs`. If memory stays high, check whether the repaint callback retains temporary faces and coordinates.
+
+Run `node --expose-gc scripts/north/profile-tiers.mjs` on both revisions with the same Node version and script. Copy just the probe to the same path if the old revision lacks it. Compare the digest of indices, attributes and pose buffers at 3 m first. One warm-up precedes seven fresh batches. Read build time and retained heap plus array buffer growth per batch after garbage collection. These CPU measurements cannot predict device FPS or GPU memory.
+
 If the crowd returns but the player is missing, change the profile in `public/avatar/avatar.js` during the retry delay. Run `node tests/avatar-recovery.mjs` to check that a late result cannot remove a replacement and only the latest profile is worn on recovery. With a build containing the model packs, run `node scripts/people-check.mjs missing` to check real recovery too.
 
+For startup changes run `npm run perf:quick` on both revisions with the same Node version. In `tests/perf-budget.mjs`, Entry + modulepreload reports JS files requested by the HTML and their gzip bytes. A smaller entry can hide a larger shared chunk. Compare the boot budget including workers and total JS too. Check first movement with `npm run smoke`. A count of requests cannot establish elapsed load time.
+
 For a timeout in `scripts/boot-smoke.mjs` identify the stage that stopped progressing. Check startup, W press, W release and mobile location recovery separately. Compare the loading percentage with `__game.worldFrames`. Keep the original timeout in the report even if a diagnostic run eventually finishes. Give the remote result for the same commit separately.
+
+If Pyongyang mobile loading stalls at 85% or walking stalls on W release, run `BOOT_TRACE=1 npm run smoke` on the same build. Compare the last two `[load]` lines for `phone` and `desktop` separately. When `world` advances without `draw`, the cover can be skipping pictures. Even with `inFlight` and `queued` at zero, `work` can remain and `cars` or `npc` may still be loading. Check the exit conditions in `public/ui/arrive.js`. A `[walk]` line confirms the W key state in a later world frame.
 
 ## 검사 선택 / Choose checks
 

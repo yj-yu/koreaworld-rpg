@@ -17,9 +17,8 @@ try {
   globalThis.document = {head:{appendChild(){},append(){}},body:{append(){},classList:{contains:()=>false,remove(){}}},
     createElement:el,getElementById:()=>null};
   globalThis.addEventListener = globalThis.dispatchEvent = () => {};
-  let blocked = false;
   globalThis.__koopLib = {THREE, mkEl:el, mergeGeometries:()=>new THREE.BufferGeometry(),colGeo:g=>g,
-    getSh:()=>({ui:{q:[]}}), ldJ:()=>({won:20000}), svJ:()=>!blocked,
+    getSh:()=>({ui:{q:[]}}), ldJ:()=>({won:20000}), svJ(){},
     Dist:{detectSeoulDistrictStrict:()=>null,SEOUL_DISTRICTS:[],SEOUL_HERO_LANDMARKS:[],TIME_MACHINE_RECONSTRUCTIONS:[]}};
   globalThis.fetch = async path => {
     assert.equal(path,'data/quests-catalog.json');
@@ -28,11 +27,6 @@ try {
   const { createQuestManager,loadQuestMeta } = await import('../public/quests/quests.js');
   await loadQuestMeta();
   const wallet = createQuestManager({scene,st,manifest:{origin:{},grid:{},chunks:{}},heightAt:()=>0});
-  // A receipt that depends on a durable debit can be retried on full storage.
-  blocked = true;
-  assert.equal(wallet.addWon(-5000,{requireSave:true}),false);
-  assert.equal(wallet.stats().won,20000);
-  blocked = false;
   const g = globalThis.__game = { scene,st,camera:new THREE.PerspectiveCamera(),clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
   const acts = [];
   g.life = { act:k => acts.push(k) };

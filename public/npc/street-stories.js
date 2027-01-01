@@ -34,7 +34,7 @@ export function streetStories(o,population,dongOf) {
       dirty = false;
     } catch { /* keep the session in memory */ }
   }
-  function prepare(a,b,day,k,canEat=true) {
+  function observe(a,b,day) {
     const p = o.cam?.position;
     if (!p || !o.toLL || (p.x-a.x)**2 + (p.z-a.z)**2 > 576 ||
       (p.x-b.x)**2 + (p.z-b.z)**2 > 576) return;
@@ -42,6 +42,27 @@ export function streetStories(o,population,dongOf) {
     const region = districtStory(population?.(),a.x,a.z,day,a.hs0 ^ b.hs0,regionFor(...ll),dongOf,ll);
     if (!region) return;
     if (!loaded) restore();
+    const left = a.npc, right = b.npc;
+    const source = left.uuid, other = right.uuid;
+    const present = () => a.npc === left && b.npc === right && left.uuid === source && right.uuid === other;
+    function witness(event) {
+      const eye = o.cam?.position;
+      if (eye && (eye.x-a.x)**2 + (eye.z-a.z)**2 <= 144 && (eye.x-b.x)**2 + (eye.z-b.z)**2 <= 144 &&
+        quests.advance(region,day,source,other,event)) dirty = true;
+    }
+    return {region,present,witness};
+  }
+  // An activity reply or a quiet reunion can lead to the same verified
+  // walk. Observe it without inventing a conversation or changing affinity.
+  function watchWalk(a,b,day) {
+    const scene = observe(a,b,day);
+    if (scene && quests.stage(scene.region.id) === 3)
+      return () => { if (scene.present()) scene.witness('walk'); };
+  }
+  function prepare(a,b,day,k,canEat=true) {
+    const scene = observe(a,b,day);
+    if (!scene) return;
+    const {region,present,witness} = scene;
     const left = a.npc, right = b.npc;
     const source = left.uuid, other = right.uuid;
     const topic = Math.abs(a.hs0 ^ b.hs0 ^ day) % 4;
@@ -69,11 +90,6 @@ export function streetStories(o,population,dongOf) {
       else story.action = null;
     }
     let completed = false, served = false;
-    const present = () => a.npc === left && b.npc === right && left.uuid === source && right.uuid === other;
-    function witness(event) {
-      if ((p.x-a.x)**2 + (p.z-a.z)**2 <= 144 && (p.x-b.x)**2 + (p.z-b.z)**2 <= 144 &&
-        quests.advance(region,day,source,other,event)) dirty = true;
-    }
     function complete() {
       if (completed || !present() || !memory.meet(source,other,day,region,signal)) return;
       completed = dirty = true;
@@ -95,5 +111,5 @@ export function streetStories(o,population,dongOf) {
     if (!loaded) restore();
     return memory.friendship(a,b,day);
   }
-  return {prepare,flush,reset:flush,friendship};
+  return {prepare,watchWalk,flush,reset:flush,friendship};
 }

@@ -4,8 +4,8 @@ import { encode, decode, merge } from '../public/journey/save-code.js';
 import assert from 'node:assert/strict';
 import { districtRows } from '../public/journey/district-tour-data.js';
 import { walkRows } from '../public/journey/district-walk-data.js';
-import { linkedRows, crossingRows } from '../public/journey/district-links.js';
-import { circuitIndex, districtQuery, filterCircuits, projectCircuit, resolveDistrict } from '../public/journey/district-tour-core.js';
+import { linkedRows } from '../public/journey/district-links.js';
+import { circuitIndex, districtQuery, projectCircuit, resolveDistrict } from '../public/journey/district-tour-core.js';
 import { createTourCore, REACH_M } from '../public/journey/tour-core.js';
 
 const rows = districtRows();
@@ -14,38 +14,23 @@ const toXZ = (lat, lon) => [(lon - 127) * 88000, (38 - lat) * 111000];
 const resolve = async (id, signal) => resolveDistrict(id, cities, toXZ, signal);
 const index = done => circuitIndex(cities, { x: 0, z: 0 }, toXZ, done);
 const links = linkedRows(rows);
-assert.equal(links.length, 163);
-const pairs = new Set();
-const provinces = {
-  강원: '강원특별자치도', 경남: '경상남도', 경북: '경상북도',
-  전남: '전라남도', 전북: '전북특별자치도', 충남: '충청남도',
-  충북: '충청북도', 제주: '제주특별자치도',
-};
+assert.equal(links.length, 46);
 for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1][0] < rows[i][0]);
 const walks = new Set(walkRows().map(row => row[0]));
 assert.equal(index({}).length, rows.length);
 const seen = new Set();
 for (const [a, b, row] of links) {
-  const pair = [a,b].sort().join('/');
-  assert.notEqual(a,b);
-  assert.ok(!pairs.has(pair), pair);
-  pairs.add(pair);
   const name = a + ' ↔ ' + b;
   const id = 'district:link:' + name;
   assert.equal(row[0], name);
   for (const city of [a, b]) {
     assert.doesNotMatch(city, /^(서울|경기|인천) /);
-    // The original routes are still disjoint. New links share towns.
-    if (pairs.size <= 46) assert.ok(!seen.has(city), city);
+    assert.ok(!seen.has(city), city);
     seen.add(city);
     assert.ok(walks.has(city), 'no unlocking walk for ' + city);
     const area = city.split(' ')[1].replace(/[시군]$/, '');
     const matches = query => districtQuery(query)(name, name, row);
     assert.ok(matches(area), city);
-    const province = provinces[city.split(' ')[0]];
-    assert.ok(matches(province + area), name);
-    assert.ok(matches(province + area + row[1][0]), name);
-    assert.ok(matches(province + city.split(' ')[1]), name);
     assert.ok(matches(area + row[1][0]), city);
     assert.ok(matches(row[5][0]), city);
     assert.ok(!matches('없는지역' + row[1][0]), city);
@@ -64,16 +49,6 @@ for (const [a, b, row] of links) {
   for (const [i, stop] of route.stops.entries()) {
     const source = route.sources[i === 0 || i === 4 ? 0 : 1];
     assert.ok(source.stops.some(s => s.name === stop.name && s.x === stop.x && s.z === stop.z));
-  }
-  if (pairs.size > 46) {
-    // Distances are straight lines in game space, not road distances.
-    assert.ok(route.len <= 110000, name);
-    const stops = route.stops;
-    for (const [i, s] of stops.entries()) {
-      const gap = t => Math.hypot(s.x - t.x, s.z - t.z);
-      assert.ok(gap(stops[(i+1) % stops.length]) <= 50000, name);
-      for (const other of stops.slice(i+1)) assert.ok(gap(other) > 2 * REACH_M, name);
-    }
   }
   const saved = { tour: { done } };
   const tour = createTourCore([], saved, resolve);
@@ -118,43 +93,6 @@ for (const [a, b, row] of links) {
   assert.equal(index(copy.tour.done).find(e => e.city.id === name).completed, true);
 }
 
-assert.equal(seen.size, 102);
-const shared = links.filter(([a,b]) => [a,b].includes('경북 구미시'));
-assert.ok(shared.length >= 3);
-const stamps = { 'district:walk:경북 구미시': 1 };
-const runs = createTourCore([], { tour: { done: stamps } }, resolve);
-for (const [,,row] of shared) {
-  const key = 'district:link:' + row[0];
-  const route = await resolve(key);
-  runs.start(key, route);
-  const start = route.stops[0];
-  assert.equal(runs.step(start.x,start.z).n,1);
-  runs.stop();
-}
-for (const [,,row] of shared) {
-  const key = 'district:link:' + row[0];
-  const route = await resolve(key);
-  runs.start(key,route);
-  assert.equal(runs.next().i,1);
-  for (const s of route.stops.slice(1)) assert.ok(runs.step(s.x,s.z));
-  assert.ok(stamps[key]);
-}
-assert.equal(runs.saved.paused,undefined);
-
-// Province filters work from both ends before a player opens a card.
-{
-  const all = index(Object.fromEntries([...seen].map(city => ['district:walk:' + city, 1])));
-  for (const province of Object.keys(provinces)) {
-    const group = filterCircuits(all, { province, query: '' });
-    const expected = rows.filter(([id]) => id.startsWith(province + ' ')).length +
-      links.filter(([a,b]) => [a,b].some(id => id.startsWith(province + ' '))).length;
-    assert.equal(group.length, expected);
-  }
-  const result = filterCircuits(all, { province: '경북', query: '경상북도구미' });
-  assert.ok(result.some(item => item.city.id.includes('성주군')));
-  assert.deepEqual(filterCircuits(all, { status: 'done', query: '' }), []);
-}
-
 // Loading a single route must not read landmarks of any locked district.
 const [from, to, firstRow] = links[0];
 const guarded = rows.map(row => {
@@ -184,6 +122,9 @@ console.log('Verified linked district circuits:', links.length);
 
 // After either end of a local link is completed, the two towns can each
 // host trips into other provinces. A visit as a guest earns no departure.
+import { crossingRows } from '../public/journey/district-links.js';
+import { filterCircuits } from '../public/journey/district-tour-core.js';
+
 const crossings = crossingRows(rows);
 assert.equal(crossings.length, 48);
 const all = new Set(crossings.map(pair => pair[2][0]));

@@ -19,19 +19,6 @@ export function result(state) {
   return 'corrections';
 }
 
-export function broadcastSummary(state) {
-  const stories = Object.values(state?.stories || {});
-  const show = state?.show || { round: 0, retries: 0 };
-  return {
-    published: stories.filter(row => row?.date != null).length,
-    corrections: stories.filter(row => row?.mistakes > 0).length,
-    editions: state?.editions?.length || 0,
-    calls: show.round,
-    retries: show.retries,
-    ending: result(state),
-  };
-}
-
 export function validShow(show, count) {
   if (show === undefined) return true;
   return count === 4 && show !== null && typeof show === 'object' && !Array.isArray(show) &&

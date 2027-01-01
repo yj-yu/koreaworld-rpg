@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 // shipped index separately from --fresh, so adding a new place stays cheap.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { inflateRawSync } from 'node:zlib';
 import * as T from 'three';
 import { groupOf } from '../scripts/lib/json-merge.mjs';
@@ -117,6 +118,61 @@ for (const [pack,sites] of districts) {
   }
 }
 const view=read('project/model-view.js').toString();
+// Exercise the real sheet handlers, then bubble the same event to the studio.
+// A blank cell hides the mark but leaves the slider's last numeric value intact.
+for (const lang of ['ko','en']) {
+  const script=read('project/atlas.js').toString(), cols=Number(script.match(/const cols = (\d+);/)[1]);
+  const listeners={}, inputs=[], tile={style:{}};
+  const field={value:'', dispatchEvent(e){assert.equal(e.type,'input'); inputs.push(this.value);}};
+  const sheet={
+    clientWidth:cols*6, 'aria-valuenow':'1', setPointerCapture(){},
+    setAttribute(k,v){this[k]=String(v);}, getAttribute(k){return this[k];},
+    getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight};},
+  };
+  const parts={'#sheet':sheet,'#mark':{style:{}},'#sample':{style:{}},'#lens':{style:{},offsetWidth:120,offsetHeight:160},strong:{}};
+  class HTMLElement {
+    attachShadow(){return this.shadowRoot={querySelector:s=>parts[s]};}
+    addEventListener(type,fn){listeners[type]=fn;}
+  }
+  let atlas;
+  const customElements={define(tag,C){atlas=new C(); atlas.connectedCallback();}};
+  const stub=()=>({childNodes:[],append(){},setAttribute(){},addEventListener(){},querySelector:()=>({})});
+  const document={
+    documentElement:{lang,clientWidth:390,clientHeight:700}, currentScript:{src:'atlas.js'},
+    createElement:stub,body:stub(),querySelectorAll:()=>[],
+    querySelector:s=>({'landmark-atlas':atlas,'#find':field,'#tile':tile,'#kr-go':null,'#north-hit:not([hidden])':null,
+      '#north-hit':null,'.atlas .figure-credit':stub(),'#site-title':{},'#model-finder':stub(),'#model-search':{}})[s],
+  };
+  runInNewContext(script,{document,HTMLElement,customElements,setTimeout(){},clearTimeout(){}});
+  runInNewContext(view,{document,Event,URLSearchParams,location:{search:''},MutationObserver:class {observe(){}}});
+  sheet.clientHeight=Math.ceil(atlas.sites.length/cols)*6;
+  if (atlas.sites.length%cols===0) atlas.sites.pop(); // keep a blank even on a full edition
+  const last=atlas.sites.length-1, blank=last+1;
+  function point(type,i,pointerType='touch') {
+    const e={pointerType,isPrimary:true,pointerId:1,button:0,composedPath:()=>[sheet],
+      clientX:i%cols*6+3,clientY:Math.floor(i/cols)*6+3};
+    sheet['on'+type](e);
+    listeners[type](e);
+  }
+  const tap=(i,type)=>{point('pointerdown',i,type); point('pointerup',i,type);};
+  tap(blank);
+  assert.deepEqual(inputs,[],'The empty corner must not select the first site');
+  field.value='search in progress';
+  atlas.selectSite(1,tile);
+  tap(blank,'mouse');
+  // A short swipe can lift between samples, with no final pointermove.
+  point('pointerdown',last); point('pointerup',blank);
+  point('pointerdown',0); point('pointerup',last);
+  point('pointerdown',last); point('pointermove',blank); point('pointerup',blank);
+  point('pointerdown',blank); point('pointermove',last); point('pointerup',last);
+  assert.equal(field.value,'search in progress');
+  assert.deepEqual(inputs,[],'A short drag across the last cell must not replace a search');
+  tap(last);
+  tap(1,'mouse');
+  sheet.onkeydown({key:'End',preventDefault(){},stopPropagation(){}});
+  listeners.keydown({key:'Enter',composedPath:()=>[sheet],preventDefault(){}});
+  assert.deepEqual(inputs,[atlas.sites[last],atlas.sites[1],atlas.sites[last]]);
+}
 const page=read('project/index.html').toString();
 assert(page.includes('model-view.js') && page.includes('model-view.css'));
 assert(!page.includes('three-tools') && !page.includes('model-stage.js'));

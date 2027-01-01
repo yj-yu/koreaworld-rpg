@@ -38,7 +38,6 @@ export function createPhoto(kit, site, ll) {
           kit.cue('shutter', .7); print(run);
         }
       } else if (run.phase === 'shot' && run.t > 1.6) {
-        kit.fun();
         const first = kit.done('photo:' + site.id, 25, 500), key = 'photo-hanbok:' + site.id;
         // The first hanbok photo can be on a later trip. Only the ordinary photo earns repeat XP.
         const firstHanbok = run.hanbok && !kit.has(key) && kit.done(key, 20, 0);

@@ -543,7 +543,8 @@ export const isSharedList = file => LISTS.includes(file) || file === TABLE || fi
 const COUNT = /(?<= data-atlas-count>)\d+/g, STAMP = /atlas\.js\?v=[a-f0-9]+/g;
 export const GENERATED = [
   { name: 'the landmark sheet of the project page', run: [['python3', 'scripts/project-atlas/render.py']],
-    whole: ['public/project/img/landmarks.webp', 'public/project/img/landmarks-full.webp'],
+    whole: ['public/project/img/landmarks.webp', 'public/project/img/landmarks-full.webp',
+      ...Array.from({ length: 25 }, (_, i) => 'public/project/img/landmarks-' + i + '.webp')],
     parts: { 'public/project/atlas.js': [/const names = .*?;\n/g, /const cols = \d+;/g], 'public/project/index.html': [COUNT, STAMP], 'public/project/tour.html': [COUNT, STAMP] },
     // What the pictures are drawn from: scripts/generated-files.mjs draws them again when one of these changed
     // since the last sheet, or when `check` fails (labels, counts). Without `from` the group is cheap and always made.

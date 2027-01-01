@@ -1,99 +1,10 @@
-import { BufferAttribute, CanvasTexture, BufferGeometry, Color, Vector2, Mesh, MeshStandardMaterial, ShaderMaterial, DoubleSide, AdditiveBlending } from './three-ns.js';
+import { BufferAttribute, CanvasTexture } from './three-ns.js';
 import { officeBox, officeInterior, useRooms } from './window-interior.js';
 import { seoulHour } from './session-time.js';
 
 // Keep the same uniform objects when the landmark materials arrive.
 import { STRIPS, softenHighlights, facade, officeNight, roadDepth, wetFrontage, streetLight, streetIrradiance, tracePass, windowRates, eveningFill } from './street-surfaces.js';
 export { STRIPS, softenHighlights, facade, officeNight, roadDepth, wetFrontage, streetLight, streetIrradiance, tracePass, windowRates, eveningFill };
-
-// World-space Korean granite ashlar masonry (장대석/화강석) + mortar normal/roughness relief + base weathering AO (0 extra textures, 0 extra DC)
-function installLandmarkStoneAshlar(mat, S) {
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', S.vCommon)
-      .replace('#include <project_vertex>', S.vProj);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', S.fCommon)
-      .replace('#include <color_fragment>', S.fColor)
-      .replace('#include <roughnessmap_fragment>', S.fRough)
-      .replace('#include <normal_fragment_maps>', S.fNorm);
-  };
-  mat.customProgramCacheKey = () => 'seoul-landmark-granite-ashlar-v1';
-  mat.clone = function () {
-    const c = Object.getPrototypeOf(this).clone.call(this);
-    c.onBeforeCompile = this.onBeforeCompile;
-    c.customProgramCacheKey = this.customProgramCacheKey;
-    return c;
-  };
-}
-
-export function landmarkMaterials(buckets, { matCfg, ashlar }, glassTex) {
-  const out = {};
-  for (const k of buckets) {
-    const [em, ei, roughness, metalness, ns, env] = matCfg[k];
-    const o = { vertexColors: true, roughness, metalness };
-    if (em != null) { o.emissive = new Color(em); o.emissiveIntensity = ei; }
-    if (ns != null) o.normalScale = new Vector2(ns, ns);
-    if (env != null) o.envMapIntensity = env;
-    if (k === 'glass') [o.map, o.emissiveMap] = glassTex;
-    if (k === 'metal') o.roughness = Math.max(.42, roughness);
-    out[k] = new MeshStandardMaterial(o);
-    if (k === 'glass' || k === 'metal') prepareLandmarkMaterial(out[k], k === 'glass');
-  }
-  out.glass.onBeforeCompile = officeGlazing;
-  installLandmarkStoneAshlar(out.stone, ashlar);
-  return out;
-}
-
-// Keep the district lighting and haze on the same material as vertex colors.
-export function skylineMaterial(skyline) {
-  const farMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
-  prepareLandmarkMaterial(farMat);
-  if (skyline) {
-    const shade = farMat.onBeforeCompile;
-    farMat.defines.USE_UV = '';
-    farMat.onBeforeCompile = shader => {
-      shade(shader);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', skyline.lights);
-      if (skyline.haze) shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', skyline.haze);
-    };
-  }
-  return farMat;
-}
-
-// These lamps and facade ribs follow the same live elevations at both
-// detail levels. Store the permanent anchor index, never a local draw slot.
-export function roofLights(trim, fars, sources, anchors, gain) {
-  const pos = [], axis = [], uv = [], rgb = [], ix = [];
-  for (const [i, e] of fars.entries()) {
-    const lines = trim.lines[e.id];
-    if (!lines) continue;
-    sources.push(e);
-    for (const [x, y, z, X, Y, Z, c, r] of lines) {
-      const k = pos.length / 3;
-      ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
-      for (let j = 0; j < 4; j++) {
-        const end = j === 1 || j === 2;
-        pos.push(end ? X : x, end ? Y : y, end ? Z : z);
-        axis.push(X - x, Y - y, Z - z);
-        uv.push(j < 2 ? -r : r, i * 2 + Number(end));
-        rgb.push(c >> 16, c >> 8 & 255, c & 255);
-      }
-    }
-  }
-  const g = new BufferGeometry();
-  for (const [key, a] of Object.entries({ position: pos, normal: axis, uv, color: rgb }))
-    g.setAttribute(key, new BufferAttribute(new Float32Array(a), key === 'uv' ? 2 : 3));
-  g.setIndex(ix);
-  const mat = new ShaderMaterial({
-    vertexShader: trim.v, fragmentShader: trim.f, vertexColors: true,
-    uniforms: { anchors: { value: anchors }, gain: { value: gain } },
-    side: DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, blending: AdditiveBlending,
-  });
-  return Object.assign(new Mesh(g, mat), {
-    name: 'lm-roof-lights', visible: false, frustumCulled: false, renderOrder: 2, raycast() {},
-  });
-}
 
 // The modelled Gangnam blocks take the same evening light as the generated walls next to them (eveningBounce in wall.5.1.glsl):
 // cool sky glow all the way up, warm lamp light near the pavement. Lit rooms and signs are brighter and stay as they are.

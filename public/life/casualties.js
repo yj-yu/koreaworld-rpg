@@ -65,15 +65,6 @@ export function createCasualties() {
   // ---- 쓰러진 사람 ----
   // why: 'ill' 저절로 쓰러졌다, 'blow' 시민에게 맞았다, 비우면 그 밖(대개 차에 치였다)
   // pos: { x, y, z, yaw }를 돌려주는 함수나 그런 객체. feet: 그 자리가 허리가 아니라 발이다(통째로 눕힌 몸). onUp(entry): 일어날 때, onAway(entry): 실려 갈 때
-  // Boarding removes the entry before hospital travel finishes. Invalidate
-  // the old trip only on a committed body switch or a new collapse.
-  let patient;
-  function changedBody() {
-    const e = list.find(q => q.rescue === patient.signal);
-    patient.abort();
-    if (e) end(e, 'gone', 100); // also release the old knock-down seat
-    else setHp('player', 100); // Boarding already removed the patient from the list.
-  }
   function collapse({ who, key, name = '', why = '', pos, feet = false, onUp, onAway }) {
     const old = list.find(e => e.key === key); if (old) return old;
     const own = typeof pos === 'function' ? pos : () => pos, onFeet = typeof feet === 'function' ? feet : () => feet;
@@ -82,12 +73,6 @@ export function createCasualties() {
       id: 'c' + next++, who, key, name, why, state: 'down', by: null, t: now, at: now, bed: null, felled: last.get(key) || '', onUp, onAway, kdT: 1 /* 교통 차에게는 넘어진 사람 */,
       get x() { return (e.bed || at()).x; }, get y() { return (e.bed || at()).y; }, get z() { return (e.bed || at()).z; }, get yaw() { return (e.bed || at()).yaw || 0; },
     };
-    if (who === 'player') {
-      patient?.abort();
-      patient = new AbortController();
-      e.rescue = patient.signal;
-      globalThis.addEventListener?.('koop:body', changedBody, { once: true, signal: e.rescue });
-    }
     last.delete(key); setHp(key, 0); list.push(e); tell('down', e);
     return e;
   }

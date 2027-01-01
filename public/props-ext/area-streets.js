@@ -1,6 +1,5 @@
 // Street details that belong to one well-known area, loaded by wall-parts.js. Each one sleeps until the
 //   player is near.
-import { createRaceways } from '../raceways/list.js';
 import { createRedRoad } from './red-road.js';
 import { createSharosu } from './sharosu-gil.js';
 import { createJeonju } from './jeonju-streets.js';
@@ -40,6 +39,6 @@ function cnu(scene) {
 }
 
 export function createAreaStreets(deps, scene) {
-  const parts = [createRaceways(deps, scene), cnu(scene), createRedRoad(deps, scene), createSharosu(deps, scene), createJeonju(deps, scene), createSnuNorth(deps, scene), createJongnoStreet(deps, scene), createJongnoSites(deps, scene), createVisit(deps, scene), createCoast(deps, scene), createSkywalks(deps, scene), createMuseums(deps, scene), createCaves(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
+  const parts = [cnu(scene), createRedRoad(deps, scene), createSharosu(deps, scene), createJeonju(deps, scene), createSnuNorth(deps, scene), createJongnoStreet(deps, scene), createJongnoSites(deps, scene), createVisit(deps, scene), createCoast(deps, scene), createSkywalks(deps, scene), createMuseums(deps, scene), createCaves(deps, scene), ...AREAS.map(area => createSignStreet(deps, scene, area))];
   return { dispose() { for (const p of parts) p.dispose(); } };
 }

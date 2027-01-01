@@ -7,8 +7,9 @@ import { FLOOR } from './mesh.js';
 const { abs, max, min, round } = Math;
 export const TINT = { steel: [.62, .65, .67], blue: [.17, .39, .68], yellow: [.87, .68, .16], red: [.66, .17, .13] };
 const PLANK = [.46, .31, .2], GRATE = [.5, .52, .53], GLASS = [.6, .77, .8], WIRE = [.78, .8, .8], DARK = [.24, .25, .26];
-const RAIL = 1.2;  // height of the hand rail, metres
+export const RAIL = 1.2, EDGE = .07; // height and width of the flat handrail in metres
 const bay = len => max(2.5, len / 200); // metres between two posts
+export const deckBays = len => round(len / bay(len));
 
 /** What the floor is made of at t. Glass is a stretch in the middle, as long as the sources that name one show: a tenth of the bridge (estimate) */
 export function floorAt(b, t) {
@@ -20,7 +21,7 @@ const FLOORS = { grating: GRATE, glass: GLASS, wood: PLANK };
 
 export function* buildDeck(S, plan) {
   const { b, deck, half, swing } = plan, hw = b.w / 2, steel = TINT[b.tint] || TINT.steel, low = tint(steel, .72);
-  const n = round(b.len / bay(b.len)), move = p => swing(p[2]), T = i => -half + b.len * i / n;
+  const n = deckBays(b.len), move = p => swing(p[2]), T = i => -half + b.len * i / n;
   // lamps under the hand rail burn where the sources tell of lights
   const lamp = b.night ? .9 : 0;
   for (let i = 0; i < n; i++) {
@@ -28,12 +29,12 @@ export function* buildDeck(S, plan) {
     S.mark(FLOOR[kind], 0, move).quad([-hw, ya, c < a ? c : a], [-hw, yc, c], [hw, yc, c], [hw, ya, a], FLOORS[kind]);
     S.mark(0, 0, move);
     for (const s of [-1, 1]) {
-      const x = s * hw, X = s * (hw + .07);
+      const x = s * hw, X = s * (hw + EDGE);
       S.quad([X, ya - .3, a], [X, yc - .3, c], [X, yc + .06, c], [X, ya + .06, a], steel);
       S.quad([x, ya - .3, a], [x, yc - .3, c], [X, yc - .3, c], [X, ya - .3, a], low);
       // hand rail: a flat bar, seen from the side and from above
       S.quad([X, ya + RAIL - .07, a], [X, yc + RAIL - .07, c], [X, yc + RAIL, c], [X, ya + RAIL, a], steel);
-      S.quad([X - s * .07, ya + RAIL, a], [X - s * .07, yc + RAIL, c], [X, yc + RAIL, c], [X, ya + RAIL, a], steel);
+      S.quad([x, ya + RAIL, a], [x, yc + RAIL, c], [X, yc + RAIL, c], [X, ya + RAIL, a], steel);
       for (const h of [.35, .7]) S.quad([X, ya + h - .012, a], [X, yc + h - .012, c], [X, yc + h + .012, c], [X, ya + h + .012, a], WIRE);
       if (lamp) S.mark(0, lamp, move).quad([X - s * .02, ya + RAIL - .1, a], [X - s * .02, yc + RAIL - .1, c], [X - s * .02, yc + RAIL - .07, c], [X - s * .02, ya + RAIL - .07, a], [.95, .95, .9]).mark(0, 0, move);
       S.quad([X, ya - .3, a - .035], [X, ya - .3, a + .035], [X, ya + RAIL, a + .035], [X, ya + RAIL, a - .035], steel);

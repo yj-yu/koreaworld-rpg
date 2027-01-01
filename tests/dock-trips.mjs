@@ -6,7 +6,7 @@ import { closest, decode, distance } from '../public/phone/dock-trip-core.js';
 import { pages, width } from '../public/phone/dock-pages.js';
 import { dockDirectory, readPage } from '../public/phone/regional-docks.js';
 import { dockLinks } from '../scripts/journey/dock-links.mjs';
-import { connectOutings } from '../scripts/journey/dock-outings.mjs';
+import { acrossWater, connectOutings } from '../scripts/journey/dock-outings.mjs';
 import { encode } from '../scripts/journey/dock-bake.mjs';
 import { loadAreas } from '../scripts/regional-services/areas.mjs';
 import { EST } from '../public/traffic-ext/bus-net.js';
@@ -29,11 +29,22 @@ test('Trip suggestions never expand the rental radius', () => {
   assert.deepEqual(closest(points, {}), []);
 });
 
+test('The land-cover screen counts consecutive samples, not total wet cells', () => {
+  const start = { x: 0, z: 0 };
+  const run = codes => acrossWater(start, { x: 40 * (codes.length + 1), z: 0 },
+    x => codes[x / 40 - 1]);
+  assert.equal(run([13,13,13,13,13]), false);
+  assert.equal(run([13,13,13,0,13,13,13]), false);
+  assert.equal(run([13,13,255,255,13,13]), true);
+  assert.equal(run([255,255,255,255,255,255]), true);
+});
+
 test('Replay every rental, outing, return and onward boarding against published game data', () => {
   const geo = loadAreas();
   const docks = dockLinks();
   connectOutings(docks);
-  const districts = new Set();
+  const districts = new Set(), destinations = new Set();
+  let longReturns = 0, wet = 0;
   let n = 0, visits = 0, stops = 0, boardings = 0, county = 0;
   for (const url of pages) {
     const bytes = readFileSync(url);
@@ -46,8 +57,15 @@ test('Replay every rental, outing, return and onward boarding against published 
       districts.add(area);
       if (area.endsWith('군')) county++;
       assert.equal(lookup(dock)[0][0], 0);
+      assert.equal(outings.length, 2, dock.name);
+      const [first, second] = outings.map(o => o.place);
+      assert.notEqual(first.name, second.name);
+      assert.ok(distance(first, second) >= 200);
       visits += outings.length;
       for (const { place, end, back } of outings) {
+        destinations.add(JSON.stringify([place.name, place.x, place.z]));
+        if (back > 1000) longReturns++;
+        if (acrossWater(dock, place) || acrossWater(place, end)) wet++;
         assert.equal(geo.names[geo.at(place.x, place.z)], area);
         assert.equal(geo.names[geo.at(end.x, end.z)], area);
         assert.equal(lookup(end)[0][0], 0);
@@ -66,7 +84,10 @@ test('Replay every rental, outing, return and onward boarding against published 
       }
     }
   }
-  assert.deepEqual([n, districts.size, county, visits, stops, boardings], [913, 64, 46, 1825, 557, 2129]);
+  assert.deepEqual([n, districts.size, county, visits, stops, boardings], [913, 64, 46, 1826, 557, 2129]);
+  assert.ok(destinations.size >= 1145, 'neighbouring docks should offer distinct visits');
+  assert.ok(longReturns <= 50, 'avoid unnecessary long returns');
+  assert.ok(wet <= 6, 'avoid long water crossings where alternatives exist');
 });
 
 test('Reject stale coordinates, unknown returns, malformed schedules and oversized decoded data', async () => {

@@ -1,3 +1,4 @@
+import { course } from './skip-course.js';
 // Local, optional presentation. The second press has already scored the throw. Only the
 // real player's pose can release it, so slow frames never fire from a guessed hand position.
 import { power, WIND_MAX_S } from './skip-core.js';
@@ -28,19 +29,15 @@ function sidearm(o, charge, t) {
 // skips. Stop drawing at the far bank. Share one instanced mesh across all impacts.
 function flight(G, a) {
   const T = G.THREE, { stone, ray, x, z, result } = a;
-  const d = Math.hypot(ray.dx, ray.dz), speed = 10 + 7 * result.pw;
-  // The local water query can raycast lake meshes. Use one surface for this short run.
-  const wx = x + ray.dx, wz = z + ray.dz;
+  const contacts = result.contacts ?? course(x, z, ray, result.pw, result.n,
+    (u, v) => G.coverAt(u, v) === 3);
+  const { x: wx, z: wz } = contacts[0];
   const y = G.swim?.waterAt?.(wx, wz)?.S ?? G.heightAt?.(wx, wz) ?? G.st.pos.y;
   if (!Number.isFinite(y)) return null;
   const p = [stone.position.clone()], times = [0];
-  let r = d, dt = Math.max(.22, d / speed);
-  for (let i = 0; i <= result.n; i++) {
-    const u = x + ray.dx * (r / d), v = z + ray.dz * (r / d);
-    if (i && G.coverAt(u, v) !== 3) break;
-    p.push(new T.Vector3(u, y + .035, v)); times.push(times[i] + dt);
-    dt = (.25 + .08 * result.pw) * .9 ** i;
-    r += speed * .85 ** (i + 1) * dt;
+  for (const hit of contacts) {
+    p.push(new T.Vector3(hit.x, y + .035, hit.z));
+    times.push(hit.time);
   }
   // The game already ships open cylinders. A 2 mm lip tapering inward
   // at the top gives an upward-facing ring, with no caps or extra draw.

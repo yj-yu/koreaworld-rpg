@@ -46,9 +46,40 @@ export function createClaw(K, { band, m, geometry, onWin }) {
     S.press = press; S.free = grabKeys(press); S.ui = panel(K.tr('집게를 인형 바로 위로 옮기고 내려요'), [[['◀', 'ArrowLeft'], ['▲', 'ArrowUp'], ['▼', 'ArrowDown'], ['▶', 'ArrowRight'], [K.tr('집게 내리기'), 'Space', 'on'], ['✕', () => S?.hold.stop()]]], press); claw.visible = true;
   }
   function end() { const s = S; if (!s) return; if (s.got) s.got.held = 0; s.free?.(); s.ui?.close(); s.back?.(); S = null; claw.visible = false; }
+  function current(s) {
+    if (S !== s) return false;
+    if (!K.closed && s.hold.on) return true;
+    s.hold.stop();
+    return false;
+  }
   async function result(s) {
-    const won = s.won; s.ph = 'done'; if (won) { band.ding(1); s.ui.text(K.tr('뽑았다! 밑에서 꺼내요')); B.splice(B.indexOf(won), 1); dress(); await new Promise(r => setTimeout(r, 900)); s.hold.stop(); onWin(won.c); K.reward('claw', 40, { fx: 'boost', icon: '🧸' }); fillBox(); dress(); return; }
-    band.ding(0); s.ui.text(K.tr(s.near ? '아, 거의 됐는데!' : '빈손이네요')); await new Promise(r => setTimeout(r, 900)); if (S !== s) return; const i = await K.ask('행운 인형뽑기', s.near ? '집게 힘이 풀렸어요. 한 번 더 할까요?' : '인형 머리 바로 위에서 내려야 잡혀요.', ['한 번 더 (1,000원)'], '그만하기'); if (S !== s) return; s.hold.stop(); if (i === 0 && !K.closed) play();
+    if (!current(s)) return;
+    const won = s.won;
+    s.ph = 'done';
+    if (won) {
+      band.ding(1);
+      s.ui.text(K.tr('뽑았다! 밑에서 꺼내요'));
+      B.splice(B.indexOf(won), 1);
+      dress();
+      // The win belongs to the player at the chute. A later visit owns its own hands.
+      K.reward('claw', 40, { fx: 'fun', icon: '🧸' });
+    } else {
+      band.ding(0);
+      s.ui.text(K.tr(s.near ? '아, 거의 됐는데!' : '빈손이네요'));
+    }
+    await new Promise(r => setTimeout(r, 900));
+    if (!current(s)) return;
+    if (won) {
+      s.hold.stop();
+      onWin(won.c);
+      fillBox();
+      dress();
+      return;
+    }
+    const i = await K.ask('행운 인형뽑기', s.near ? '집게 힘이 풀렸어요. 한 번 더 할까요?' : '인형 머리 바로 위에서 내려야 잡혀요.', ['한 번 더 (1,000원)'], '그만하기');
+    if (!current(s)) return;
+    s.hold.stop();
+    if (i === 0 && !K.closed) play();
   }
   return {
     get playing() { return !!S; }, get state() { return S; }, B, play, get dolls() { return dolls; }, get tries() { return tries; },
@@ -132,7 +163,7 @@ export function createSpray(K, { band, wall, bake }) {
     const pick = (i, b) => { s.col = PAINT[i]; b.parentNode.querySelectorAll('.on').forEach(q => q.classList.remove('on')); b.classList.add('on'); band.rattle(); };
     s.ui = panel(K.tr('벽을 누른 채 움직여 그려요'), [PAINT.map((p, i) => ['', b => pick(i, b), 'hp-c' + (i === 2 ? ' on' : ''), p]), [[K.tr('굵게'), b => { s.fat = !s.fat; b.classList.toggle('on', s.fat); }], [K.tr('지우기'), () => { c.putImageData(s.old, 0, 0); s.dabs = 0; s.wet = {}; s.drip = []; tex.needsUpdate = true; }], [K.tr('완성'), () => s.hold.stop()]]], () => {}); s.free = grabKeys((k, d) => { if (k === 'Escape' || k === 'Enter') { if (d) s.hold.stop(); return true; } return false; });
   }
-  function end() { const s = S; if (!s) return; S = null; s.hiss(null); s.free(); s.ui.close(); s.lay.remove(); s.eyes(); for (const d of s.drip) run(d, 9); bake(); K.drop(s.m); K.drop(s.can); if (s.dabs > 60) { K.reward('tag', 40, { fx: 'boost', icon: '🎨' }); K.toast('벽에 내 그림이 남았어요 🎨'); } }
+  function end() { const s = S; if (!s) return; S = null; s.hiss(null); s.free(); s.ui.close(); s.lay.remove(); s.eyes(); for (const d of s.drip) run(d, 9); bake(); K.drop(s.m); K.drop(s.can); if (s.dabs > 60) { K.reward('tag', 40, { fx: 'fun', icon: '🎨' }); K.toast('벽에 내 그림이 남았어요 🎨'); } }
   const run = (d, dt) => { const n = min(d.l, d.v * dt); c.fillStyle = d.c; c.globalAlpha = .85; c.fillRect(d.x, d.y, d.w, n + 1); c.globalAlpha = 1; d.y += n; d.l -= n; };
   return { get playing() { return !!S; }, get state() { return S; }, dab, start, prompt: { x: wall.x + sn * 1.6, z: wall.z + cs * 1.6, r: 1.9, icon: '🎨', label: '벽에 스프레이로 그리기', ok: () => !S && K.onFoot(), run: start },
     tick(dt) {
@@ -158,7 +189,7 @@ export function createDance(K, { band, crowd, ring, rival, say }) {
   const hype = a => { const l = crowd.list.filter(q => q.dance && q.mode === 'stand'); for (let i = 0; i < 3 && l.length; i++) crowd.act(l[random() * l.length | 0], a); };
   function finish(quit) {
     const s = S; if (!s) return; S = null; s.free(); s.ui.close(); s.hold.stop(); holdMusic(false); [st.camDist, st.camPitch] = s.cam; const p = s.ok / s.all; if (quit) return; const A = rival(); band.applause(.5 + p * .5, 2.6); for (const q of crowd.list) if (q.dance) crowd.act(q, random() < .5 ? 'cheer' : 'clap');
-    if (p >= .6) { if (A) { A.d?.acts?.start('bow', { side: 'R' }); say(A, '졌다! 너 뭐야, 진짜 잘 춘다.', 5); } K.reward('dance', 50, { fx: 'boost', icon: '🕺' }); K.say('배틀 승리! {p}% 맞췄어요 🕺', { p: Math.round(p * 100) }); } else { if (A) { A.d?.acts?.start('thumb_up', { side: 'R' }); say(A, '좋은데? 한 번 더 붙자!', 5); } K.reward('dance-try', 20); K.say('아쉽게 졌어요. {p}% 맞췄어요', { p: Math.round(p * 100) }); } last = p;
+    if (p >= .6) { if (A) { A.d?.acts?.start('bow', { side: 'R' }); say(A, '졌다! 너 뭐야, 진짜 잘 춘다.', 5); } K.reward('dance', 50, { fx: 'fun', icon: '🕺' }); K.say('배틀 승리! {p}% 맞췄어요 🕺', { p: Math.round(p * 100) }); } else { if (A) { A.d?.acts?.start('thumb_up', { side: 'R' }); say(A, '좋은데? 한 번 더 붙자!', 5); } K.reward('dance-try', 20, { fx: 'fun', icon: '🕺' }); K.say('아쉽게 졌어요. {p}% 맞췄어요', { p: Math.round(p * 100) }); } last = p;
   }
   let last = null;
   return { get playing() { return !!S; }, get state() { return S; }, get last() { return last; }, start, strike, prompt: { x: ring.x, z: ring.z, r: 3.2, icon: '🕺', label: '댄스 배틀 붙기', ok: () => !S && !busy && !!rival() && K.onFoot(), run: start },

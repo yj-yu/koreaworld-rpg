@@ -3,7 +3,7 @@ import '../scripts/patches/screen-light.mjs';
 import './skyline-light.mjs';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
-import { createStreetAO, directDepthAxis } from '../public/app-ext/street-ao.js';
+import { createStreetAO, crispFor, directDepthAxis } from '../public/app-ext/street-ao.js';
 
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 let bound = null, complete = true, checks = 0;
@@ -419,13 +419,16 @@ console.log('[PASS] Temporal reprojection, history rejection, draw recovery and 
   let asked = 0;
   const status = gl.checkFramebufferStatus;
   gl.checkFramebufferStatus = () => { asked++; return 1; };
-  for (const [k, w, h] of [[.88, 1126, 633], [.7744, 991, 557], [1, 1280, 720]]) {
+  for (const [k, w, h] of [[.88, 1126, 633], [.7744, 991, 557], [.6, 768, 432], [1, 1280, 720]]) {
     renderer.viewScale = k;
     assert.equal(effect.render(see), true);
     assert.deepEqual(size, [w, h]);
     assert.deepEqual([renderer.domElement.width, renderer.domElement.height], [1280, 720]);
     assert.equal(frames.at(-1)[0], null, 'the last pass fills the canvas');
+    // The enlarging pass gives the lost contrast back, by the size the world was drawn at in this very frame.
+    assert.equal(frames.at(-1)[1].uniforms.crisp.value, crispFor(k), 'contrast for a world at ' + k);
   }
+  assert.equal(frames.at(-1)[1].uniforms.crisp.value, 0, 'none at full size: the picture is what it always was');
   assert.equal(asked, 0, 'a size inside an accepted one is not asked again');
   renderer.domElement.width = 1400;
   assert.equal(effect.render(see), true);
@@ -433,6 +436,27 @@ console.log('[PASS] Temporal reprojection, history rejection, draw recovery and 
   gl.checkFramebufferStatus = status;
   effect.dispose();
   assert.equal(renderer.worldPass, false);
+}
+// How much: nothing at full size, rising as the world shrinks, and no more than the whole difference to the neighbours.
+{
+  assert.equal(crispFor(1), 0); assert.equal(crispFor(1.2), 0);
+  assert.ok(crispFor(.88) > .2 && crispFor(.88) < crispFor(.77) && crispFor(.77) < crispFor(.68));
+  assert.equal(crispFor(.6), 1); assert.equal(crispFor(.4), 1);
+  globalThis.__koopCrisp = 0; assert.equal(crispFor(.7), 0, 'a comparison can switch it off'); assert.equal(crispFor(1), 0);
+  delete globalThis.__koopCrisp;
+  // The pass itself: the four neighbours of the world picture, the step added, and the result held within what they show.
+  const file = (await import('node:fs')).readFileSync(new URL('../public/app-ext/street-ao.js', import.meta.url), 'utf8');
+  const block = file.slice(file.indexOf('  if(crisp>0.){'), file.indexOf('vec3 sourceLight=sceneLight(color.rgb);'));
+  assert.match(block, /vec2 px=1\.\/vec2\(textureSize\(image,0\)\);/, 'one texel of the world picture, not of the canvas');
+  assert.equal(block.split('textureLod(image,').length, 5, 'four more looks, only while the world is smaller');
+  assert.match(block, /color\.rgb=clamp\(color\.rgb\+\(color\.rgb-\(n\+s\+e\+w\)\*\.25\)\*crisp,lo,hi\);/);
+  assert.match(block, /vec3 lo=min\(color\.rgb,min\(min\(n,s\),min\(e,w\)\)\), hi=max\(color\.rgb,max\(max\(n,s\),max\(e,w\)\)\);/, 'no halo: never beyond the neighbours');
+  // The same arithmetic on numbers: a soft edge gets steeper, a flat field and a single bright dot stay as they are.
+  const sharpen = (c, n, s, e, w, k) => Math.min(Math.max(c, n, s, e, w), Math.max(Math.min(c, n, s, e, w), c + (c - (n + s + e + w) / 4) * k));
+  assert.equal(sharpen(.5, .5, .5, .5, .5, 1), .5);
+  assert.ok(sharpen(.6, .6, .6, .8, .4, 1) === .6 && sharpen(.7, .7, .7, .8, .4, 1) > .7 && sharpen(.5, .5, .5, .8, .4, 1) < .5, 'the two sides of an edge move apart');
+  assert.equal(sharpen(1, .2, .2, .2, .2, 1), 1, 'already the brightest of the five');
+  assert.ok(sharpen(.7, .7, .7, .8, .4, 1) <= .8 && sharpen(.45, .5, .5, .8, .4, 1) >= .4);
 }
 console.log('[PASS] A smaller world picture keeps the canvas');
 

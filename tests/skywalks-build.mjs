@@ -3,8 +3,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import { ChunkCollider } from '../src/streamer.js';
+import { createWalking } from '../src/walking.js';
 import { sculpt } from '../public/nature/kit.js';
 import { catenary } from '../public/skywalks/cable.js';
+import { buildDeck, deckBays } from '../public/skywalks/deck.js';
 import { onLine } from '../public/skywalks/fit.js';
 import { TIMES, jetHeight, throwOf } from '../public/skywalks/fountain.js';
 import { FLOORS, floorStrips } from '../public/skywalks/known.js';
@@ -68,13 +71,17 @@ for (const id of ['mir309', 'yeoju', 'daedun', 'mangho']) {
     const [x, z] = onLine(line, t), y = deck(max(-half, min(half, t))), top = reg.top(x, z, y + .5);
     assert(abs(top - y) < .12, `${id}: a hole at ${t.toFixed(1)} m (${top} for ${y})`);
   }
+  for (const { land: [a, c], y } of plan.stairs) for (const sign of [-1, 1]) {
+    const [x, z] = onLine(line, (a + c) / 2, sign * (max(.9, b.w / 2 + .15) + .25));
+    assert(abs(reg.top(x, z, y + 1.2) - y - 1.07) < .001, id + ' landing rail');
+  }
   // over the rail there is nothing to stand on, and the rail holds a walker
   const [x, z] = onLine(line, 0, b.w / 2 + .5);
   assert(reg.top(x, z, deck(0) + .5) === -Infinity);
   const p = { x: onLine(line, 0, b.w / 2 - .05)[0], z: onLine(line, 0, b.w / 2 - .05)[1] }, before = p.x;
   assert(reg.push(p, .3, deck(0), deck(0), {}) && p.x !== before, `${id}: the rail lets people through`);
   const [rx, rz] = onLine(line, 0, b.w / 2), cap = reg.top(rx, rz, deck(0) + 1.5);
-  assert(abs(cap - deck(0) - 1.15) < .12);
+  assert(abs(cap - deck(0) - 1.2) < .02);
   assert.equal(reg.push({ x: rx, z: rz }, .35, cap + .5, cap + .5, {}), null, id + ': the rail must support a landing');
   // the barrier: shut for whoever comes, open for whoever is still on the bridge
   const gate = () => reg.push(Object.assign({}, { x: onLine(line, half + .5)[0], z: onLine(line, half + .5)[1] }), .3, deck(half) + .02, deck(half) + .02, {});
@@ -82,6 +89,98 @@ for (const id of ['mir309', 'yeoju', 'daedun', 'mangho']) {
   solids.bar(true, true); assert(!gate(), `${id}: locked in`);
   solids.bar(false, false); assert(!gate());
   solids.dispose(); assert.equal(reg.list.length, 0, 'nothing is left behind');
+}
+
+// Cast down onto the actual handrail, including the outer edge of its flat bar.
+// The shader displaces the vertices before the triangles are interpolated.
+for (const id of ['yeoju', 'daedun']) {
+  const plan = planned.get(id), { b, line, deck } = plan;
+  const reg = registry(), solids = createSolids(reg, plan), sway = createSway(plan.main), S = sculpt();
+  for (const _ of buildDeck(S, plan));
+  const made = bridgeMesh(THREE, S.done(), [0, 1], false), geo = made.mesh.geometry;
+  const { position, aNat } = geo.attributes;
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, .5);
+  for (const moving of [false, true]) {
+    if (moving) {
+      for (let i = 0; i < 265; i++) sway.step(1 / 60, 5, 17);
+      for (let i = 0; i < position.count; i++) {
+        const k = aNat.getW(i);
+        position.setX(i, position.getX(i) + sway.drift(k));
+        position.setY(i, position.getY(i) + sway.lift(position.getZ(i), k));
+      }
+      geo.computeBoundingSphere();
+    }
+    for (const t of [0, b.len * .207]) {
+      solids.sway(t, sway);
+      for (const sign of [-1, 1]) for (const offset of [.007, .063]) {
+        const side = sign * (b.w / 2 + offset) + sway.drift(plan.swing(t));
+        ray.ray.origin.set(side, deck(t) + 1.4, t);
+        const y = ray.intersectObject(made.mesh)[0]?.point.y, [x, z] = onLine(line, t, side);
+        const foot = reg.top(x, z, deck(t) + 1.4);
+        assert(abs(foot - y) < .002, id + ' rail at ' + [t, side] + ': feet ' + foot + ', mesh ' + y);
+        assert.equal(reg.push({ x, z }, .35, foot + .5, foot + .5, {}), null);
+      }
+    }
+  }
+  made.dispose(); solids.dispose();
+}
+
+// Adjacent pieces overlap at the centre of Yeoju. A person there moves just once.
+{
+  const plan = planned.get('yeoju'), reg = registry(), solids = createSolids(reg, plan);
+  const sway = createSway(plan.main), [x, z] = onLine(plan.line, 0), y = plan.deck(0);
+  const pos = { x, y, z };
+  globalThis.__game.st = { mode: 'walk', yaw: 0, camYaw: 0, pos };
+  for (let i = 0; i < 90; i++) {
+    sway.step(1 / 30, 5, 17);
+    solids.sway(0, sway);
+    const [u, v] = onLine(plan.line, 0, sway.drift(plan.swing(0)));
+    assert(hypot(pos.x - u, pos.z - v, pos.y - y - sway.lift(0, plan.swing(0))) < .001, 'double motion at a joint');
+  }
+  solids.dispose();
+  const resting = { ...pos };
+  solids.sway(0, sway);
+  assert.deepEqual(pos, resting);
+  assert.equal(reg.top(pos.x, pos.z, Infinity), -Infinity);
+  delete globalThis.__game.st;
+}
+
+// Walk across the moving joints at 20 fps. Use --rails for both directions
+// on every constructed bridge. On PRs keep the short, steep example.
+{
+  const full = process.argv.includes('--rails'), sample = full ? bridges : [byId('gunji')];
+  let frames = 0, drift = 0, height = 0;
+  for (const b of sample) for (const sign of [-1, 1]) {
+    const plan = planned.get(b.id), { deck, half, line, swing } = plan;
+    const reg = registry(), solids = createSolids(reg, plan), sway = createSway(plan.main);
+    const n = deckBays(b.len), t0 = -sign * b.len * .39, side = sign * (b.w / 2 + .035);
+    const [x, z] = onLine(line, t0, side), pos = new THREE.Vector3(x, reg.top(x, z, deck(t0) + 1.4), z);
+    const st = globalThis.__game.st = { pos, mode: 'walk', onGround: true, vy: 0, walkPhase: 0,
+      yaw: line.yaw, camYaw: line.yaw - (sign > 0 ? Math.PI : 0) };
+    const person = new THREE.Group(), coll = new ChunkCollider(), ground = () => -10;
+    for (const part of ['la', 'ra', 'll', 'rl']) person.userData[part] = new THREE.Group();
+    coll.solids = reg; coll._terrainAt = ground;
+    const { updateWalk } = createWalking([coll, st, {}, {}, new Set(['KeyW']), new THREE.Vector3()],
+      [ground, coll.surfaceAt.bind(coll), () => {}, () => person], { t: [], lsK: [] });
+    const fx = sin(line.yaw), fz = Math.cos(line.yaw), along = () => (pos.x - line.x) * fx + (pos.z - line.z) * fz;
+    const h = t => deck(t) + sway.lift(t, swing(t));
+    const steps = Math.ceil(2 * abs(t0) / (.05 * 1.4));
+    for (let step = 0; step < steps; step++) {
+      sway.step(.05, 4, 17);
+      solids.sway(along(), sway);
+      updateWalk(.05); frames++;
+      const t = along(), u = (t + half) * n / b.len, i = Math.floor(u), f = u - i;
+      const a = -half + b.len * i / n, c = -half + b.len * (i + 1) / n;
+      const dx = (pos.x - line.x) * fz - (pos.z - line.z) * fx - side;
+      drift = max(drift, abs(dx - sway.drift(swing(a) * (1 - f) + swing(c) * f)));
+      height = max(height, abs(pos.y - 1.2 - (h(a) * (1 - f) + h(c) * f)));
+      assert(st.onGround && drift < .005 && height < .01, b.id + ' lost rail at ' + t);
+    }
+    assert(abs(along() + t0) < .071, b.id + ' stopped before the last joint');
+    delete globalThis.__game.st;
+    solids.dispose();
+  }
+  if (full) console.log('Rail walks', sample.length * 2, 'frames', frames, 'peak error in metres', { drift, height });
 }
 
 // ---- the deck carries the player by the formula of the shader ----

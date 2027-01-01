@@ -134,13 +134,19 @@ export function createTill(io) {
   async function card(r, sum, confirm, give) {
     clerk({ task: 'till' }); say(tr(T.cardIn), 1.8); show(sum); let now = false; ask('💳', fmt(T.payNow, { n: sum.toLocaleString() }), () => { now = true; }); hold([F.screen[0], F.screen[1]], { key: 'card', side: 'R', need: 'card', how: 'card', up: F.screenY - F.y - .03, lean: .06 });
     await wait(.55 * quick()); if (!now) await wait(.8 * quick()); if (r.off) throw OFF;
-    r.paid = true; ask(); let ok = false; try { ok = await confirm(); } catch (e) { r.paid = false; throw e; } if (!ok) { r.paid = false; return false; }
-    r.give = give;
+    // The wallet may still be loading. Until it accepts, walking away
+    // cancels the sale. Arm the handoff in the same turn as the debit
+    // so leaving before the confirmation promise resumes is safe.
+    ask();
+    const current = () => run === r && !r.off;
+    const approved = () => { r.paid = true; r.give = give; };
+    if (!await confirm(current, approved)) return false;
+    if (!r.paid) approved(); // Settling an existing tab has no new receipt.
     await wait(.35 * quick()); extra = null; dirty = true; return true;
   }
   function hold(p, o) { extra = { key: o.key + o.side, do: 'hold_at', side: o.side, need: o.need, at: at(p, o.up ?? .10), how: o.how || 'reach', lean: o.lean ?? .08 }; dirty = true; }
 
-  // The things in the basket, or asked for at the counter (fetch), pass over it. confirm(bag): takes the money, true when paid
+  // The things in the basket, or asked for at the counter (fetch), pass over it. confirm(bag, current, approved) checks the visit and reports payment
   const sale = ({ items, sum, fetch, confirm, bagless }) => errand(async r => {
     const goods = items.map(([name, price]) => ({ ...goodOf(name), name, price })), n = goods.length, list = []; let bag = false, left = sum ?? goods.reduce((a, g) => a + g.price, 0);
     r.fetch = fetch; await toTill(r);
@@ -159,7 +165,7 @@ export function createTill(io) {
       if (!r.fast) { say(tr(T.bagAsk), 1.8); clerk({}); ask('🛍️', fmt(T.bagYes, { n: BAG }), () => { bag = true; }); await wait(1.3); if (bag) { left += BAG; show(left); } }
     } else bag = n > 1 && !bagless;
     const give = n ? () => accept(goods, bag || n > 2) : null;
-    if (!await card(r, left, () => confirm(bag && kind === 'conv' ? BAG : 0), give)) return false;
+    if (!await card(r, left, (current, approved) => confirm(bag && kind === 'conv' ? BAG : 0, current, approved), give)) return false;
     if (n) {
       clerk({ task: 'hand', handAt: at(F.give, .14) }); say(tr(T.thanks), 1.8); hold(F.give, { key: 'take', side: 'R', up: .14 }); await wait(.55 * quick());
       handoff(r); for (const m of list) clear(m); extra = null; dirty = true; outT = 0; clerk({}); await wait(.35 * quick());

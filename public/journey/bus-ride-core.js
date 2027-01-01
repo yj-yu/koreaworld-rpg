@@ -28,7 +28,7 @@ export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.tes
 // Older ride snapshots only carry a set of stopping edges.
 function callsHere(calls, edge, index) {
   if (!calls) return true;
-  if (!calls || !calls.get) return calls.has(edge);
+  if (!calls.get) return calls.has(edge);
   let call = calls.get(edge);
   if (!Number.isInteger(call?.k)) return calls.has(edge);
   while (call && call.k < index) call = call.nextVisit;
@@ -50,17 +50,6 @@ function announcedRepeat(r, out, edge, index, distance) {
     distance = stop.d;
   }
   return false;
-}
-
-// A loop can cross a platform road before serving it. Follow the same
-// linked visits as bus-service, without building a second stop index.
-function serves(calls, edge, index) {
-  if (!calls) return true;
-  if (!calls.get) return calls.has(edge);
-  let call = calls.get(edge);
-  if (!call || call.k == null) return !!call;
-  while (call.k < index && call.nextVisit) call = call.nextVisit;
-  return call.k === index;
 }
 
 // r: traffic.riding 의 { seq, calls, i, e, s, loop }: 노선 가장자리 차례, 지금 가장자리의 차례 번호, 지금 가장자리, 가장자리 위 거리(m), 끝 다음 이어질 차례(-1: 끝이 종점).
@@ -85,7 +74,7 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
     const e = S[i];
     // 지금 가장자리의 정류장은 아직 앞에 있을 때만(2 m 넘게 남음)
     if (e && e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2) &&
-        !seen?.has(e) && serves(r.calls, e, i)) {
+        !seen?.has(e) && callsHere(r.calls, e, i)) {
       const name = r.calls ? e.sn : stopName(e.sn);
       let repeated = names?.has(name), visited = false;
       if (compact) {
@@ -158,7 +147,7 @@ export function dropState(stop, r, trip, ahead) {
   if (!bus?.active || bus.spawnN !== trip.spawn || bus.off || bus.respawn ||
       !r?.seq || r.e?.dead || stop.edge.stopS !== stop.at || stop.edge.sn !== stop.raw ||
       bus.edge !== r.e) return 'lost';
-  if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || serves(r.calls, r.e, r.i))) {
+  if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || callsHere(r.calls, r.e, r.i))) {
     if (r.s > stop.at + 2) return 'lost';
     if (Math.abs(stop.at - r.s) <= 2) {
       if (bus.doorAt != null && bus.motion[2] > 0 && Math.abs(bus.motion[1]) < .3) return 'open';

@@ -1,5 +1,6 @@
 // Gwanghalluwon: hours and fees by the date, and a swing that only good timing carries up to the bell.
 import assert from 'node:assert/strict';
+import { ChunkCollider, pushWalker, walkSupport } from '../src/streamer.js';
 import { game, mapped, open, sound } from './visit-west-kit.mjs';
 import * as R from '../public/visit/west/gwanghallu/rules.js';
 import { BOARD_AT, SWING } from '../public/visit/west/gwanghallu/build.js';
@@ -13,7 +14,24 @@ assert.ok(ride(() => false).best < .2, 'without a push it stays low'); assert.eq
 { const w = R.createSwing(); w.angle = 1; let n = 0, t = 0; for (; n < 2; t += .005) if (w.step(.005) === 'turn') n++; assert.ok(t > R.period && t < R.period * 1.15, 'a wide swing takes a little longer than a small one'); }
 
 for (const [x, z] of [SWING, [SWING[0], SWING[1] + 5], [SWING[0], SWING[1] - 5], BOARD_AT]) assert.ok((await mapped(x, z)).clear > 1.8, `free ground at ${x}, ${z}`);
-const g = game({ x: SWING[0], z: SWING[1] - 1, hour: 14 }), v = await open('gwanghallu', create); await v.press('그네 타기'); assert.ok(g.st.seat);
+const [x, z] = SWING;
+const g = game({ x, z: z - 1, hour: 14 });
+const coll = g.streamer.collider = new ChunkCollider(() => 0);
+const v = await open('gwanghallu', create);
+const feet = { x, y: 0, z: z + .8 };
+pushWalker(coll, { pos: feet, onGround: true }, x, z - .8, 1.6);
+assert.ok(Math.abs(feet.z - z - .8) < .001, 'walk under the crossbar');
+function floorAt(x, z, y) {
+  return walkSupport(coll, { pos: { x, z, y }, onGround: false }, x, z, 0, 0, -Infinity);
+}
+const beam = R.BOARD + R.ROPE + .16;
+assert.equal(floorAt(x, z, 1.5), 0, 'no floor suspended below the beam');
+assert.ok(Math.abs(floorAt(x, z, 7) - beam) < .001, 'crossbar catches a landing');
+assert.equal(floorAt(x, z + .25, 7), 0, 'no invisible roof over the swing');
+assert.equal(floorAt(x - 1.75, z, 7), R.POSTS, 'land on the post');
+assert.ok(Math.abs(floorAt(x + 1.48, z, .25) - .14) < .001, 'stone base');
+await v.press('그네 타기');
+assert.ok(g.st.seat);
 assert.equal(v.it.destination(), null, 'already riding');
 const s = v.it.c, turn = dt => { g.st.seat?.(dt); v.run(dt, dt); }; let top = 0; for (let t = 0; t < 45 && g.st.seat; t += 1 / 30) { turn(1 / 30); top = Math.max(top, g.st.pos.y); if (Math.abs(g.st.pos.z - s.spot.z) < .35) await v.press('구르기'); }
 assert.ok(top > 2.2, `${top.toFixed(2)} m up`); assert.ok(globalThis.__god.s.visit.gwanghallu.bells, 'the bell rang'); g.keys.add('KeyW'); for (let t = 0; t < 40 && g.st.seat; t += 1 / 30) turn(1 / 30); assert.equal(g.st.seat, null, 'back on the ground'); assert.ok(g.st.pos.y < .1 && globalThis.__god.s.visit.gwanghallu.best > 200); g.keys.clear();

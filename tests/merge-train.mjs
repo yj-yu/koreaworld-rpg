@@ -357,6 +357,7 @@ try {
   const page = (count, stamp, hand = '') => `<h1>${hand}</h1>\n<p>one\n<p>two\n<span data-atlas-count>${count}</span>\n<script src="atlas.js?v=${stamp}"></script>\n`;
   const sheet = (names, cols, hand = 'old') => `// ${hand}\nconst names = ${JSON.stringify(names)};\nconst cols = ${cols};\nconst rows = 1;\n`;
   const made = (names, cols, stamp, hand) => ({ 'public/project/img/landmarks.webp': 'small' + stamp, 'public/project/img/landmarks-full.webp': 'full' + stamp,
+    ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => ['public/project/img/landmarks-' + i + '.webp', 'crop' + i + stamp])),
     'public/project/atlas.js': sheet(names, cols), 'public/project/index.html': page(names.length, stamp, hand), 'public/project/tour.html': page(names.length, stamp),
     'public/data/repo-context.json': '{"n":' + names.length + '}' });
   for (const folder of ['public/data', 'public/project/img']) mkdirSync(folder, { recursive: true });

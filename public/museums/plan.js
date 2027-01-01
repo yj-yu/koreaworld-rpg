@@ -20,7 +20,7 @@ export function standOf({ k, size: q }) {
 export function planMuseum(m) {
   const n = m.halls.length, left = Math.ceil(n / 2), need = h => max(8.5, 4.6 + h.show.reduce((a, s) => a + max(2.7, standOf(s).d + 2.2), 0));
   const columns = [m.halls.slice(0, left), m.halls.slice(left)], deep = max(...columns.map(c => c.reduce((a, h) => a + need(h), 0)));
-  const P = { halls: [{ i: 0, lobby: true, x0: -W + T, x1: W - T, z0: -LOBBY + T, z1: -T, openings: [] }], walls: [], solids: [], shows: [], islands: [], cases: [], panels: [], benches: [], posts: [], views: [], ext: [-W - T, W + T, -LOBBY - deep - T, T], deep: LOBBY + deep };
+  const P = { halls: [{ i: 0, lobby: true, x0: -W + T, x1: W - T, z0: -LOBBY + T, z1: -T, openings: [] }], walls: [], solids: [], shows: [], islands: [], cases: [], panels: [], benches: [], posts: [], views: [], ext: [-W - T, W + T, -LOBBY - deep - T, T], deep: LOBBY + deep, high: HIGH, guests: [4, 9] };
   const [lobby] = P.halls, link = (side, hall, at) => hall.openings.push([side, at]);
   // halls: up the left column, down the right one
   columns.forEach((c, right) => {

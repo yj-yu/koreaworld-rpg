@@ -226,6 +226,10 @@ export function insertTransfer(stops, leg, pins) {
 // Select the shortest sequence of calls for each destination and type.
 // Keep the actual service so the rider can inspect intermediate stops.
 export function choices(data, rows, lastKerb, destination, a, b) {
+  return boardChoices(data, rows, lastKerb, undefined, destination, a, b);
+}
+
+export function boardChoices(data, rows, lastKerb, fits, destination, a, b) {
   const byDestination = new Map();
   for (const row of rows) for (let at = 0; at < row[4].length; at++) {
     const call = row[4][at], id = call[0];
@@ -247,6 +251,13 @@ export function choices(data, rows, lastKerb, destination, a, b) {
       // pinned at both ends, with no extra itinerary slot required.
       better = row[2] === a[3] && row[3] === a[4] && call[1] === b[3] && call[2] === b[4] &&
         (old.row[2] !== a[3] || old.row[3] !== a[4] || old.row[4][at][1] !== b[3] || old.row[4][at][2] !== b[4]);
+    }
+    if (fits) {
+      const prior = old.row[4][old.at];
+      if (row[2] !== old.row[2] || row[3] !== old.row[3] || call[1] !== prior[1] || call[2] !== prior[2]) {
+        const usable = fits(row, at);
+        if (usable !== fits(old.row, old.at)) better = usable;
+      }
     }
     if (better) { old.row = row; old.at = at; }
   }

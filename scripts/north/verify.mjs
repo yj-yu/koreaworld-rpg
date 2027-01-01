@@ -28,6 +28,7 @@ import { pukan } from '../../public/app-ext/north-world.js';
 import { ragwon } from '../../public/app-ext/north-world.js';
 import { pujon } from '../../public/app-ext/north-world.js';
 import { hyoksin } from '../../public/app-ext/north-world.js';
+import { sokhyon } from '../../public/app-ext/north-world.js';
 import { jangja } from '../../public/app-ext/north-world.js';
 import { onjong } from '../../public/app-ext/north-world.js';
 import { tungam } from '../../public/app-ext/north-world.js';
@@ -40,8 +41,10 @@ import { myongsasimni } from '../../public/app-ext/north-world.js';
 import { songgok } from '../../public/app-ext/north-world.js';
 import { sabong } from '../../public/app-ext/north-world.js';
 import { munak } from '../../public/app-ext/north-world.js';
+import { hwangju } from '../../public/app-ext/north-world.js';
 import { tongchon } from '../../public/app-ext/north-world.js';
 import { raksan } from '../../public/app-ext/north-world.js';
+import { pochon } from '../../public/app-ext/north-world.js';
 import { songo } from '../../public/app-ext/north-world.js';
 import { jongju } from '../../public/app-ext/north-world.js';
 import { restaurantRow } from '../../public/app-ext/north-world.js';
@@ -52,6 +55,10 @@ import { sasum } from '../../public/app-ext/north-world.js';
 import { changsonggak } from '../../public/app-ext/north-world.js';
 import { kumyaLane } from '../../public/app-ext/north-world.js';
 import { harvestYard } from '../../public/app-ext/north-world.js';
+import { sunchonLane } from '../../public/app-ext/north-world.js';
+import { rajinHall } from '../../public/app-ext/north-world.js';
+import { countrySchool } from '../../public/app-ext/north-world.js';
+import { chonsamLane } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { kioskSites, taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
@@ -1662,6 +1669,9 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...sasum,key:'sasum'},
   {...changsonggak,key:'changsonggak'},
   {...kumyaLane,key:'kumyaLane'},
+  {...sunchonLane,key:'sunchonLane'},
+  {...rajinHall,key:'rajinHall'},
+  {...chonsamLane,key:'chonsamLane'},
   {...sinhung,key:'sinhung'},
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
@@ -5034,6 +5044,27 @@ for(const p of heritage) {
   displayHour=saved;
 }
 
+// An approach from the bridge, a departure during terrain load
+// and two visits without residual wire poles or tinted glazing.
+{
+  const px=sokhyon.x+14.464,pz=sokhyon.z+5.603;
+  const car=()=>scene.getObjectByName('KP Sokhyon layover');
+  const glass=()=>scene.getObjectByName('KP Sokhyon glass');
+  const pending=local.prime(px,pz,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!car()&&!glass());
+  const count=boxes.length;
+  for(let i=0;i<2;i++){
+    await local.prime(px,pz,collider);
+    assert.ok(car()?.isMesh&&glass()?.material.transparent);
+    assert.equal(car().material.transparent,false);
+    assert.equal(!!glass().material.forceSinglePass,true);
+    await local.prime(0,0,collider);
+    assert.ok(!car()&&!glass());
+    assert.equal(boxes.length,count);
+  }
+}
 // Loading the quay alone never creates ice. A cold day adds a floor
 // under the skaters. Thawing and evicting the tile both remove it.
 {
@@ -5534,6 +5565,25 @@ for(const p of heritage) {
     displayHour=saved;
   }
 }
+// A short visit and two returns to the Hwangju hives.
+{
+  const {x,z}=hwangju,name='KP Hwangju apiary';
+  const start=boxes.length;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.equal(scene.getObjectByName(name),undefined);
+  for(let i=0;i<2;i++){
+    await local.prime(x,z,collider);
+    const row=scene.getObjectByName(name);
+    assert.ok(row?.isSkinnedMesh&&row.geometry.index.count>30000);
+    assert.ok(boxes.length>=start+35);
+    await local.prime(0,0,collider);
+    assert.equal(row.parent,null);
+    assert.equal(boxes.length,start);
+  }
+}
+
 // Cancellation, separation of weather and season, two visits.
 {
   const {x,z}=tongchon,pos={x:80552.41371,z:-153949.08438};
@@ -5624,6 +5674,25 @@ for(const p of heritage) {
     if(weather===undefined)delete game.weather;else game.weather=weather;
   }
 }
+// A short visit and two returns to the Pochon street.
+{
+  const {x,z}=pochon,name='KP Pochon courtyard';
+  const start=boxes.length;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.equal(scene.getObjectByName(name),undefined);
+  for(let i=0;i<2;i++){
+    await local.prime(x,z,collider);
+    const gate=scene.getObjectByName(name);
+    assert.ok(gate?.isMesh&&gate.geometry.index.count>34000);
+    assert.ok(boxes.length>=start+26);
+    await local.prime(0,0,collider);
+    assert.equal(gate.parent,null);
+    assert.equal(boxes.length,start);
+  }
+}
+
 // Songo-ri. Clear the mats in rain and remove all workers at night.
 {
   const {x,z}=songo,pos={x:-128061.33604,z:-87973.812};
@@ -6110,6 +6179,128 @@ for(const p of heritage) {
       await local.prime(0,0,collider);
       assert.equal(floor(-20.899,0),undefined);
       assert.ok(!row.parent&&!cart.parent&&!scene.getObjectByName(name));
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+// Cancellation, separation of weather and season, two visits.
+{
+  const {x,z}=sunchonLane,pos={x:-89552.593166,z:-207940.13805};
+  const name='KP Ryonpho roofs',game=globalThis.__game;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const start of [9,15]){
+      displayHour=start;
+      game.env=undefined;game.weather={mode:'clear'};
+      await local.prime(x,z,collider);
+      function update(k){
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(280,pos);
+      }
+      update('summer');
+      const row=scene.getObjectByName(name),court=scene.getObjectByName('KP Ryonpho courtyards');
+      assert.ok(row&&court&&row.material===court.material);
+      const g=court.geometry,total=g.index.count;
+      assert.equal(g.drawRange.count,total);
+      game.weather.mode='rain';update('summer');const bareLine=g.drawRange.count;
+      assert.ok(bareLine>0&&bareLine<total);
+      game.weather.mode='clear';update('bare');
+      assert.ok(g.drawRange.count>0&&g.drawRange.count<bareLine);
+      for(const h of [7.99,8,17.49,17.5]){
+        displayHour=h;update('autumn');
+        assert.equal(g.drawRange.count,h>=8&&h<17.5?total:bareLine);
+      }
+      await local.prime(0,0,collider);
+      assert.ok(!row.parent&&!court.parent&&!scene.getObjectByName(name));
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+// Check both visits and the change from winter to summer inside the hall.
+{
+  const {x,z}=rajinHall,pos={x:294404.11769,z:-519821.72786};
+  const name='KP Rajin Market',game=globalThis.__game;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const start of [9,15]){
+      displayHour=start;
+      game.env=undefined;game.weather={mode:'clear'};
+      await local.prime(x,z,collider);
+      function update(k){
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(280,pos);
+      }
+      update('bare');
+      const row=scene.getObjectByName(name);
+      assert.ok(row);
+      const g=row.geometry,total=g.index.count;
+      assert.equal(g.drawRange.count,total);
+      game.weather.mode='rain';update('summer');
+      const staffed=g.drawRange.count;
+      assert.ok(staffed>0&&staffed<total);
+      for(const h of [7.99,8,17.99,18]){
+        displayHour=h;update('summer');
+        if(h>=8&&h<18)assert.equal(g.drawRange.count,staffed);
+        else assert.ok(g.drawRange.count>0&&g.drawRange.count<staffed);
+      }
+      await local.prime(0,0,collider);
+      assert.ok(!row.parent&&!scene.getObjectByName(name));
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+// Cancellation, separation of weather and season, two visits.
+{
+  const {x,z}=chonsamLane,pos={x:44992.744217,z:-166539.898067};
+  const name='KP Chonsam lane',game=globalThis.__game;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    for(const start of [9,15]){
+      displayHour=start;
+      game.env=undefined;game.weather={mode:'clear'};
+      await local.prime(x,z,collider);
+      function update(k){
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(280,pos);
+      }
+      update('autumn');
+      const row=scene.getObjectByName(name);
+      assert.ok(row);
+      const g=row.geometry,total=g.index.count;
+      assert.equal(g.drawRange.count,total);
+      game.weather.mode='rain';update('autumn');const bareLine=g.drawRange.count;
+      assert.ok(bareLine>0&&bareLine<total);
+      game.weather.mode='snow';update('autumn');
+      assert.equal(g.drawRange.count,bareLine);
+      game.weather.mode='clear';update('bare');
+      assert.ok(g.drawRange.count>0&&g.drawRange.count<bareLine);
+      for(const h of [7.99,8,16.99,17]){
+        displayHour=h;update('autumn');
+        assert.equal(g.drawRange.count,h>=8&&h<17?total:bareLine);
+      }
+      await local.prime(0,0,collider);
+      assert.ok(!row.parent&&!scene.getObjectByName(name));
     }
   }finally{
     if(env===undefined)delete game.env;else game.env=env;
@@ -7371,6 +7562,26 @@ assert.ok(!fleet.children.some(m=>m.visible));
     assert.ok(ears?.isInstancedMesh&&ears.count===1066);
     await local.prime(0,0,collider);
     assert.equal(ears.parent,null);
+    assert.equal(mesh.parent,null);
+    assert.equal(boxes.length,before);
+  }
+}
+// A cancelled visit leaves the yard free of stale gates. Check two
+// loads, with the camera at the south entrance rather than the facade.
+{
+  const {x,z}=countrySchool,name='KP country school';
+  const [px,pz]=[x-29.575,z+79.033];
+  assert.ok(!scene.getObjectByName(name));
+  const early=local.prime(px,pz,collider);
+  await local.prime(0,0,collider);
+  await early;
+  assert.ok(!scene.getObjectByName(name));
+  for(let i=0;i<2;i++){
+    const before=boxes.length;
+    await local.prime(px,pz,collider);
+    const mesh=scene.getObjectByName(name);
+    assert.ok(mesh?.isMesh&&mesh.geometry.index.count>40000);
+    await local.prime(0,0,collider);
     assert.equal(mesh.parent,null);
     assert.equal(boxes.length,before);
   }

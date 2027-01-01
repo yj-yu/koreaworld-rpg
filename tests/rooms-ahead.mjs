@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildInterior } from '../public/interact/interiors.js';
-import { advance } from '../public/interact/room-kit.js';
+import { advance, createKit, SURF } from '../public/interact/room-kit.js';
 import { orderShaders, roomStage, shadersReady } from '../public/interact/doorway.js';
 import { createRoomsAhead, FORGET, HURRY, LINGER, SLICE, SPOT } from '../public/interact/rooms-ahead.js';
 
@@ -30,6 +30,53 @@ function alike(a, b, at) {
   });
   assert.deepEqual(b.solid, a.solid, at + ' what stands on the floor and how high'); assert.deepEqual(b.seats, a.seats); assert.deepEqual(b.spots, a.spots); assert.deepEqual(b.counter, a.counter); assert.deepEqual(b.shelves, a.shelves);
   assert.equal(!!b.openFront, !!a.openFront, at); assert.equal(b.light, a.light, at); assert.equal(b.group.getObjectByName('room-matte').parent.userData.triangles, a.group.getObjectByName('room-matte').parent.userData.triangles, at);
+}
+
+// Grain mirrored twice meets itself at both ends of a long shelf.
+{
+  const wall = ['paint', '#fbfbfb'];
+  const kit = createKit(THREE, { W: 6, D: 8, H: 3, wall, floor: wall, ceil: wall });
+  kit.box(0, .92, 0, 1.82, .05, .52, '#876654', 'wood');
+  const room = kit.finish(1);
+  const { index, attributes: { uv } } = room.group.getObjectByName('room-matte').geometry;
+  assert.ok(index.count > 0);
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+    assert.ok(uv.getX(a) !== uv.getX(b) || uv.getX(a) !== uv.getX(c) ||
+      uv.getY(a) !== uv.getY(b) || uv.getY(a) !== uv.getY(c), 'wood bevel at ' + i);
+  }
+  room.release();
+}
+
+// A whole face sampling one texel flashed black stripes under anisotropic
+// filtering. Keep a small footprint in the centre of the intended cell.
+{
+  const wall = ['paint', '#fbfbfb'];
+  const kit = createKit(THREE, { W: 6, D: 8, H: 3, wall, floor: wall, ceil: wall });
+  kit.box(2, 1, 0, .86, 1.92, .44, '#eeeeee', 'gloss', { ry: -Math.PI / 2 });
+  kit.tube([[1.5, .8, 0], [1.48, .8, 0], [1.48, 1, 0]], .01, '#aaaaaa', 'metal');
+  // The open vessel ends just above its base. The lip must neither
+  // sample the next picture nor stretch a single row over the wall.
+  kit.lathe(-1, 0, 0, [[.11, 0], [.12, .48], [.115, .48], [.105, .03]], '#876654', 'wood', { cap: false });
+  const room = kit.finish(1);
+  const wood = room.group.getObjectByName('room-matte').geometry.attributes.uv;
+  const vs = Array.from({ length: wood.count }, (_, i) => wood.getY(i));
+  assert.ok(vs.every(y => y > .875 && y < 1) && Math.max(...vs) - Math.min(...vs) > .1);
+  for (const [name, cell] of [['gloss', SURF.plain], ['metal', SURF.metal]]) {
+    const mesh = room.group.getObjectByName('room-' + name);
+    assert.ok(mesh.material.map.anisotropy > 1);
+    const { index, attributes: { uv } } = mesh.geometry;
+    assert.ok(index.count > 0);
+    const x = (cell[0] + .5) / 8, y = 1 - (cell[1] + .5) / 8;
+    for (let i = 0; i < uv.count; i++)
+      assert.ok(Math.abs(uv.getX(i) - x) < .003 && Math.abs(uv.getY(i) - y) < .003);
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+      assert.ok(uv.getX(a) !== uv.getX(b) || uv.getX(a) !== uv.getX(c) ||
+        uv.getY(a) !== uv.getY(b) || uv.getY(a) !== uv.getY(c), name + ' at ' + i);
+    }
+  }
+  room.release();
 }
 
 let rooms = 0, most = 0;
@@ -90,7 +137,7 @@ for (let t = 0; t < 3; t += .1) { pos.x += .3; R.step(.1, { ...A }, pos, wish); 
 stand(2, A); assert.equal(made.length, 3); { const room = await R.take(wish(B)); assert.equal(room, made[3]); assert.equal(made[2].gone, 1); }
 stand(2, A); hour.h = 12.2; assert.equal(await R.take(wish(A)), made[4], 'a few game minutes later the light is the same');
 stand(2, A); hour.h = 18; assert.equal(await R.take(wish(A)), made[6]); assert.equal(made[5].gone, 1);
-for (const more of [{ real: false }, { low: true }, { board: [['국밥', 9000]] }, { menu: [] }]) { stand(2, A); const n = made.length; assert.equal(await R.take(wish(A, more)), made[n]); assert.equal(made[n - 1].gone, 1, JSON.stringify(more)); }
+for (const more of [{ real: false }, { low: true }, { board: [['국밥', 9000]] }, { menu: [] }, { pick: 0 }]) { stand(2, A); const n = made.length; assert.equal(await R.take(wish(A, more)), made[n]); assert.equal(made[n - 1].gone, 1, JSON.stringify(more)); }
 
 // Off again: kept for a moment, then given back; a new shop to stand at takes its place at once
 stand(2, A); let last = made.at(-1); stand(FORGET - 1, null); assert.equal(last.gone, 0); stand(.3, A); assert.equal(made.at(-1), last, 'back at the door it is still there'); stand(FORGET + 1, null); assert.equal(last.gone, 1); assert.equal(R.held, null);

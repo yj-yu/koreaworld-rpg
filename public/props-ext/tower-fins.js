@@ -60,7 +60,7 @@ function onWall(sign, x, z, nx, nz) {
 }
 
 // Boxes of one wall within range of the camera. o = offset of the face in F (see wallFaces).
-// signs: boards near the camera as [x, z, y0, y1, half width, nx, nz]. An upright stops at a board instead of cutting through its name.
+// signs: boards near the camera as [x, z, y0, y1, half width, nx, nz, shop door?]. An upright stops at a board instead of cutting through its name.
 export function faceFins(F, o, px, pz, range, add, signs = []) {
   const x0 = F[o], z0 = F[o + 1], dx = F[o + 2] - x0, dz = F[o + 3] - z0, L = Math.hypot(dx, dz), rx = dx / L, rz = dz / L;
   const nx = F[o + 12], nz = F[o + 13], y0 = F[o + 4], y1 = F[o + 5], u0 = F[o + 6], du = F[o + 7] - u0, v0 = F[o + 8], v1 = F[o + 9];
@@ -71,20 +71,27 @@ export function faceFins(F, o, px, pz, range, add, signs = []) {
   const a = Math.max(0, at - half), b = Math.min(L, at + half);
   if (b - a < .3) return;
   const { up, across, tint: [r, g, c] } = STYLES[towerStyle(F[o + 17], F[o + 18], F[o + 19])];
+  const boards = [];
+  let openings;
+  for (const sign of signs) {
+    if ((!up && !sign[7]) || !onWall(sign, x0, z0, nx, nz)) continue;
+    const [x, z, low, high, hw] = sign;
+    if (!(hw > .3 && low < y1 && high > y0)) continue;
+    const s = (x - x0) * rx + (z - z0) * rz;
+    if (up) boards.push([s, hw, low - .03, high + .03]);
+    if (sign[7]) (openings ||= []).push([s - hw, s + hw, low, high]);
+  }
   if (up) {
-    const boards = [];
-    for (const sign of signs) {
-      if (!onWall(sign, x0, z0, nx, nz)) continue;
-      const [x, z, low, high, hw] = sign;
-      if (hw > .3 && low < y1 && high > y0) boards.push([(x - x0) * rx + (z - z0) * rz, hw, low - .03, high + .03]);
-    }
     const [every, w, d] = up, ua = u0 + du * a / L, ub = u0 + du * b / L;
     for (let u = Math.ceil(Math.min(ua, ub) / every) * every; u <= Math.max(ua, ub); u += every) {
       const s = (u - u0) / du * L;
       // the corner itself gets a bar no wider than the wall
       if (s < w / 2 - .001 || s > L - w / 2 + .001) continue;
-      const cut = boards.filter(([t, hw]) => Math.abs(t - s) < hw + w / 2);
-      for (const [p, q] of cut.length ? between(y0, y1, cut.map(b => b.slice(2))) : [[y0, y1]])
+      let cut;
+      for (const board of boards) if (Math.abs(board[0] - s) < board[1] + w / 2)
+        (cut ||= []).push([board[2], board[3]]);
+      if (!cut) add(x0 + rx * s, (y0 + y1) / 2, z0 + rz * s, rx, rz, nx, nz, w, y1 - y0, d, r, g, c);
+      else for (const [p, q] of between(y0, y1, cut))
         add(x0 + rx * s, (p + q) / 2, z0 + rz * s, rx, rz, nx, nz, w, q - p, d, r, g, c);
     }
   }
@@ -92,7 +99,13 @@ export function faceFins(F, o, px, pz, range, add, signs = []) {
   for (let row = Math.max(0, Math.floor(v0 - vb)); vb + row + place < v1; row++) {
     if (row % every || !row) continue;
     const y = y0 + (vb + row + place - v0) * H;
-    if (y - h / 2 > y0 && y + h / 2 < y1) add(x0 + rx * (a + b) / 2, y, z0 + rz * (a + b) / 2, rx, rz, nx, nz, b - a, h, d, r, g, c);
+    if (y - h / 2 <= y0 || y + h / 2 >= y1) continue;
+    // On a steep street a shop sill can stand well above the foot of the wall.
+    let cut;
+    if (openings) for (const f of openings) if (f[2] < y + h / 2 && f[3] > y - h / 2) (cut ||= []).push(f);
+    if (!cut) add(x0 + rx * (a + b) / 2, y, z0 + rz * (a + b) / 2, rx, rz, nx, nz, b - a, h, d, r, g, c);
+    else for (const [p, q] of between(a, b, cut))
+      add(x0 + rx * (p + q) / 2, y, z0 + rz * (p + q) / 2, rx, rz, nx, nz, q - p, h, d, r, g, c);
   }
 }
 
@@ -199,11 +212,18 @@ export function doorPlace(w, grand, clear = () => true, mid = w.L / 2) {
 }
 // The entrance on a wall where rooftops.js may already have put things. fronts: [x, z, true for a glass canopy, false for a shop awning].
 //   A canopy marks the door: it goes under it and brings no canopy of its own (third value). Doors keep clear of an awning.
-export function doorAmong(w, grand, fronts, clear) {
+export function doorAmong(w, grand, fronts, clear, frames) {
   const on = [];
   for (const [x, z, canopy] of fronts) {
     const s = (x - w.x0) * w.rx + (z - w.z0) * w.rz;
     if (Math.abs((x - w.x0) * w.nx + (z - w.z0) * w.nz) < 2.5 && s > 0 && s < w.L) on.push([s, canopy]);
+  }
+  // A glass shop front can stream in after the canopy. Keep the new
+  // lobby and its landing away from this tenant just as from an awning.
+  if (frames) for (const f of frames) {
+    if (!onWall(f, w.x0, w.z0, w.nx, w.nz)) continue;
+    const s = (f[0] - w.x0) * w.rx + (f[1] - w.z0) * w.rz;
+    if (s > 0 && s < w.L) on.push([s, false]);
   }
   const roof = on.find(f => f[1]);
   if (roof) {
@@ -214,7 +234,7 @@ export function doorAmong(w, grand, fronts, clear) {
 }
 const FRONTS = [['building-glass-canopy', true], ['commercial-awning', false], ['seoul-convenience-front', false]];
 const STONES = [[.50, .485, .45], [.36, .36, .355], [.42, .37, .31], [.12, .122, .128]];
-// Boxes of the ground storey. door: from doorPlace. boards: [s, half width, low, high] on this wall. detail: also the small parts.
+// Boxes of the ground storey. door: from doorPlace. boards: [s, half width, low, high, shop door?] on this wall. detail: also the small parts.
 export function lobbyParts(w, door, boards, detail, add) {
   const { x0, z0, rx, rz, nx, nz, L, top } = w, stone = STONES[w.block * 7 % 4], metal = w.block % 3 ? [.42, .43, .44] : [.13, .13, .135], dark = [.05, .052, .056], steel = [.72, .73, .74];
   // [from, to] along the wall, [bottom, top], start and depth outward
@@ -222,7 +242,7 @@ export function lobbyParts(w, door, boards, detail, add) {
   const half = door ? door[1] * w.bay / 2 : 0, low = top - .22, high = top + .4;
   // Where the ground lies high the doors are taller than the lobby storey. Their frame then interrupts the band.
   const sill = door && Math.max(...doorGround(w, door)), tall = door && top - sill < 2.7;
-  const over = boards.filter(b => b[2] < high && b[3] > low).map(b => [b[0] - b[1], b[0] + b[1]]);
+  const over = boards.filter(b => b[2] < high && b[3] > low - .07).map(b => [b[0] - b[1], b[0] + b[1]]);
   if (tall) over.push([door[0] - half - .6, door[0] + half + .6]);
   for (const [a, b] of between(0, L, over)) { put(a, b, low, high, 0, .23, stone); put(a, b, low - .07, low, 0, .1, dark); }
   const pier = (s, width, depth, up = low) => {
@@ -232,8 +252,12 @@ export function lobbyParts(w, door, boards, detail, add) {
   const span = 5 * w.bay, from = door ? door[0] : w.first + Math.round((L / 2 - w.first) / w.bay) * w.bay, piers = [];
   for (const e of [-1, 1]) for (let s = door ? half + (door[1] === 4 ? 3 : 4) * w.bay : e < 0 ? 0 : span; s < L; s += span) if (from + e * s > .5 && from + e * s < L - .5) piers.push(from + e * s);
   for (const s of piers) pier(s, .66, .27);
+  // The foot runs up to the jambs of shops too. An ordinary sign higher
+  // on the same wall does not make a hole in the stone at street level.
+  const gaps = door ? [[door[0] - half, door[0] + half]] : [];
+  for (const b of boards) if (b[4]) gaps.push([b[0] - b[1], b[0] + b[1]]);
   // the foot has one level top from pier to pier, on a steep street from bay to bay
-  for (const [a, b] of between(0, L, door ? [[door[0] - half, door[0] + half]] : [])) {
+  for (const [a, b] of between(0, L, gaps)) {
     const cuts = [a, ...piers.filter(s => s > a && s < b).sort((p, q) => p - q), b];
     for (let i = 1; i < cuts.length; i++) {
       const p = cuts[i - 1], q = cuts[i], rise = Math.abs(w.ground(p) - w.ground(q)), n = Math.min(Math.ceil(rise / .8), Math.ceil((q - p) / w.bay)) || 1;
@@ -398,7 +422,7 @@ export function createTowerFins({ THREE }, scene) {
   const read = new Map(); // tile entry -> faces of its glass walls
   const edges = new Map(); // faces of a tile -> outline of its walls
   const lobbies = new Map(); // faces of a tile -> Map(offset -> [street side of the wall, entrance])
-  let job = null, key = '', raf = 0, dead = false, wait = 0, props = 0;
+  let job = null, key = '', raf = 0, dead = false, wait = 0, props = 0, frames;
   // Finished with a tile's glass: the city empties it once the graphics card has it too (src/spent.js).
   const drain = e => { game()?.streamer?.relief?.wasRead?.(e.towers); e.towers = null; };
 
@@ -409,12 +433,20 @@ export function createTowerFins({ THREE }, scene) {
     drain(e);
     read.set(e, F);
   }
+  // Keep the original list so the collider can reuse its 32 m cells for
+  // both sides of each roof and the space in front of a lobby.
+  function buildings(e) {
+    const c = game().streamer.collider, all = c?.byChunk?.get(e.tx + ',' + e.tz) || [];
+    return { all, near: (x, z) => c?._bc?.(all, { x, z }, 0) || all };
+  }
+  const inside = (b, x, z) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && isBldg(b) && pip(x, z, b.pts);
+
   // Street sides of one building, given by its block number, with the entrance on the best wall.
   function* lobby(e, F, block, shops) {
     const g = game(), st = g.streamer, H = g.heightAt, out = lobbies.get(F) || new Map(), walls = [];
     lobbies.set(F, out);
-    const blds = (st.collider?.byChunk?.get(e.tx + ',' + e.tz) || []).filter(isBldg);
-    const at = (x, z) => blds.find(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
+    const { near } = buildings(e);
+    const at = (x, z) => near(x, z).find(b => inside(b, x, z));
     for (let o = 0; o < F.length; o += FACE) {
       if (Math.floor(F[o + 9] / 512) !== block) continue;
       out.set(o, null);
@@ -453,7 +485,7 @@ export function createTowerFins({ THREE }, scene) {
             Math.abs(cx * w.nx + cz * w.nz - 1) < 1.2 + ex * Math.abs(w.nx) + ez * Math.abs(w.nz)) return false;
         }
         return true;
-      });
+      }, frames);
       if (!door) continue;
       if (open) more.push([v, o, w, door]);
       if (v > score) { score = v; best = [o, w, door]; }
@@ -469,15 +501,22 @@ export function createTowerFins({ THREE }, scene) {
     if (best) out.set(best[0], [best[1], best[2]]);
   }
   function* outline(e, F) {
-    const blds = (game().streamer.collider?.byChunk?.get(e.tx + ',' + e.tz) || []).filter(isBldg);
-    const list = yield* towerEdges(F, (x, z) => { let top = -Infinity; for (const b of blds) if (b.top > top && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts)) top = b.top; return top; });
-    if (blds.length) edges.set(F, list);
+    const { all, near } = buildings(e);
+    const list = yield* towerEdges(F, (x, z) => {
+      let top = -Infinity;
+      for (const b of near(x, z)) if (b.top > top && inside(b, x, z)) top = b.top;
+      return top;
+    });
+    if (all.some(isBldg)) edges.set(F, list);
     return list;
   }
-  function* build(px, pz, range, live) {
+  function* build(px, pz, range, live, first = !stats.boxes) {
     const near = [], signs = [], shopsOf = new Map();
     for (const r of [...live.map(e => e.signMesh?.userData.rects), globalThis.__floorSigns?.rects])
-      for (let i = 0; i < (r?.length || 0); i += 7) if (Math.hypot(r[i] - px, r[i + 1] - pz) < range + 12) signs.push(r.slice(i, i + 7));
+      for (let i = 0; i < (r?.length || 0); i += 7) {
+        const x = r[i] - px, z = r[i + 1] - pz;
+        if (x * x + z * z < (range + 12) ** 2) signs.push(r.slice(i, i + 7));
+      }
     yield;
     for (const e of live) {
       const F = read.get(e);
@@ -490,8 +529,12 @@ export function createTowerFins({ THREE }, scene) {
       yield;
     }
     near.sort((a, b) => a[0] - b[0]);
+    // On arrival, show the nearest shop wall first. Keep it in the same
+    // mesh when the rest of the street and the distant roofs are ready.
+    const close = first && near[0]?.[0] < STEP && near.at(-1)[0] > STEP &&
+      scene.userData?.shopFrames?.some(f => Math.hypot(f[0] - px, f[1] - pz) <= STEP);
     const list = boxList(), rim = [];
-    for (const e of live) {
+    if (!close) for (const e of live) {
       const F = read.get(e);
       if (!F) continue;
       for (const w of edges.get(F) || (yield* outline(e, F))) {
@@ -503,6 +546,12 @@ export function createTowerFins({ THREE }, scene) {
       }
       yield;
     }
+    // Reading the tile and finding roof edges is independent of the shops.
+    // Take the latest door positions just before cutting the first post.
+    const next = scene.userData?.shopFrames;
+    if (frames !== next) { frames = next; lobbies.clear(); }
+    job.cutting = true;
+    for (const row of frames || []) if (Math.hypot(row[0] - px, row[1] - pz) < range + 12) signs.push([row[0], row[1], row[2], row[3], row[4], row[5], row[6], 1]);
     rim.sort((a, b) => a[0] - b[0]);
     for (const [d, F, w] of rim) { edgeParts(F, d < range * 1.8 ? w : [...w.slice(0, 4), []], list.add, d < range ? signs : [], Math.min(1, (range * FAR - d) / (range * .7))); if (list.count >= MAX_EDGE) break; }
     stats.edges = list.count;
@@ -510,6 +559,7 @@ export function createTowerFins({ THREE }, scene) {
     let n = 0;
     stats.doors = [];
     for (const [d, F, o, e] of near) {
+      if (close && d > STEP) break;
       const out = (px - F[o]) * F[o + 12] + (pz - F[o + 1]) * F[o + 13];
       if (out > -STEP && !lobbies.get(F)?.has(o)) {
         if (!shopsOf.has(e)) {
@@ -522,19 +572,30 @@ export function createTowerFins({ THREE }, scene) {
       const [w, door] = out > -STEP && lobbies.get(F)?.get(o) || [];
       let own = signs;
       if (w) {
+        // A long street can have many shops on the same plane. Keep
+        // only this wall's spans for the stone and reuse them for the bars.
         const boards = [];
+        own = [];
         for (const sign of signs) {
           if (!onWall(sign, w.x0, w.z0, w.nx, w.nz)) continue;
-          const [x, z, low, high, hw] = sign;
-          boards.push([(x - w.x0) * w.rx + (z - w.z0) * w.rz, hw + .05, low, high]);
+          const s = (sign[0] - w.x0) * w.rx + (sign[1] - w.z0) * w.rz, hw = sign[4] + .05;
+          if (s + hw < 0 || s - hw > w.L) continue;
+          boards.push([s, hw, sign[2], sign[3], sign[7] || 0]);
+          own.push(sign);
         }
         lobbyParts(w, door, boards, d < 48, list.add);
         // the mullions stop above the entrance
-        if (door) { const s = door[0], g = Math.max(...doorGround(w, door)); own = [...signs, [w.x0 + w.rx * s, w.z0 + w.rz * s, F[o + 4] - 1, g + (w.top - g < 2.7 ? 2.88 : Math.min(2.83, w.top - g - .2)), door[1] * w.bay / 2 - .02, w.nx, w.nz]]; if (d < 48) stats.doors.push([w.x0 + w.rx * s, g, w.z0 + w.rz * s, w.nx, w.nz, door[1]]); }
+        if (door) { const s = door[0], g = Math.max(...doorGround(w, door)); own.push([w.x0 + w.rx * s, w.z0 + w.rz * s, F[o + 4] - 1, g + (w.top - g < 2.7 ? 2.88 : Math.min(2.83, w.top - g - .2)), door[1] * w.bay / 2 - .02, w.nx, w.nz]); if (d < 48) stats.doors.push([w.x0 + w.rx * s, g, w.z0 + w.rz * s, w.nx, w.nz, door[1]]); }
       }
       faceFins(F, o, px, pz, range, list.add, own);
       if (list.count >= MAX) break;
       if (!(++n & 7)) yield;
+    }
+    if (close) {
+      if (list.count) { set.show(list); stats.boxes = list.count; }
+      job.cutting = false;
+      yield;
+      return yield* build(px, pz, range, live, false);
     }
     return { list, faces: near.length };
   }
@@ -552,7 +613,11 @@ export function createTowerFins({ THREE }, scene) {
     }
     if (globalThis.__koopRush) return;
     const { x, z } = g.camera.position, range = reach(g.env?.quality, asked);
-    if (!job && ++wait >= 10) {
+    // A new door takes effect on the next turn. Finish reading tiles
+    // and roof edges, but discard any cuts based on the old doors.
+    const next = scene.userData?.shopFrames;
+    if (frames !== next && job?.cutting) job = null;
+    if (!job && (frames !== next || ++wait >= 10)) {
       wait = 0;
       const live = [], all = new Set();
       let todo = null;
@@ -568,7 +633,10 @@ export function createTowerFins({ THREE }, scene) {
       else {
         const v = st.collider?.propObstacles?._v || 0;
         const k = [Math.round(x / STEP), Math.round(z / STEP), range, v, globalThis.__floorSigns?.rev, ...live.map(e => e.key + (read.get(e)?.length || 0) + ':' + (e.signMesh?.id || 0))].join();
-        if (k !== key) { if (v !== props) { props = v; lobbies.clear(); } key = k; stats.longest = 0; job = { it: build(x, z, range, live), draw: true }; }
+        if (k !== key || frames !== next) {
+          if (v !== props) { props = v; lobbies.clear(); }
+          key = k; stats.longest = 0; job = { it: build(x, z, range, live), draw: true };
+        }
       }
     }
     stats.busy = !!job;

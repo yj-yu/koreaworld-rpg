@@ -2,6 +2,7 @@
 // fold back beside each other like the steel stairs that such bridges have. Strips [t, height] in the frame of the bridge, all of them walked on.
 const { abs, ceil, max, min } = Math;
 const LAND = 3.2;   // metres of landing behind the end of the deck
+export const STAIR_RAIL = 1.07; // height above a flight or landing
 const SLOPE = .58;  // 30 degrees
 const RUN = 6.2;    // metres of one folded flight
 const TURN = 1.4;   // and of the platform where they turn

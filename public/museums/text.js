@@ -1,7 +1,7 @@
 // What a museum says: the board at the door, the boards of the halls, the desk and the pieces. Every text is a key of public/i18n/en.json.
+import { DOW, clock } from '../walkin/hours.js';
+export { clock }; // Also used by the travelling exhibits.
 export const PI2 = Math.PI * 2;
-const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-export const clock = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
 /** Published sizes in one line. L translates a single word */
 export const sizes = (q, L) => q.dims.map(([word, n]) => `${L(word)} ${n >= 100 ? +(n / 100).toFixed(2) + 'm' : n + 'cm'}`).join(', ');
 

@@ -11,9 +11,7 @@
 //     site    { x, z } of the building on the map, the same for everybody: friends in the same building meet (default: at)
 //     lights  [{ x, y, z, color, power, reach }] a few point lights. hemi, sun: strength of the light from above
 //     ready(S)   async, before the loading screen fades: add people and set S.pose here
-//     signal    cancels the visit while entering or staying
-//     room      openStay takes ownership, even on refusal or cancellation
-//   S.onClose() release local resources on any exit, including S.close()
+//     signal    cancels entry while the street is covered, before the room takes over
 //     covered()  the loading screen hides the street: let go of whatever still held the player outside
 //     onGone(why)   the room is over without S.close(): 'left' (the player flew off, teleported or drove)
 //   S.crew.add({ id, dress, x, z, yaw })   people of the room, as in traffic-ext/emergency-crew.js, but every x, z is world:
@@ -52,9 +50,9 @@ export const staying = () => open;
 
 export async function openStay(o) {
   const g = G(), st = g?.st;
+  if (!st || st.mode !== 'walk' || open || st.metro || o.signal?.aborted) return null;
   let S = null;
   try {
-    if (!st || st.mode !== 'walk' || open || st.metro || o.signal?.aborted) return null;
     await loadRoom(o.kind || 'custody', o.name, async (live = () => true) => {
       o.covered?.();
       const { seat, stay, tpFrom } = st;
@@ -69,15 +67,11 @@ export async function openStay(o) {
   } catch (e) {
     if (S && !S.over) S.close();
     throw e;
-  } finally {
-    // A refused visit never transferred ownership to an active stay.
-    // Once admitted, leave() is the only owner, including a late cancel.
-    if (!S) { o.room.group.removeFromParent(); o.room.dispose?.(); }
   }
 }
 
 export const stayId = (kind, name, site) => roomId(kind, name, site.x, site.z);
-async function enter(g, st, { kind = 'custody', signal, room, start, lights = [], at = null, site = at, hemi = 2.6, sun = .9, onGone, name = '' }, quit) {
+async function enter(g, st, { kind = 'custody', room, start, lights = [], at = null, site = at, hemi = 2.6, sun = .9, onGone, name = '' }, quit) {
   const { THREE, camera, renderer: R } = g, P = st.pos, from = { x: P.x, y: P.y, z: P.z }, D = globalThis.document, person = () => g.getPerson();
   const center = at || from;
   // 방은 지금 선 자리에 놓는다. 바닥은 그 둘레의 가장 높은 땅
@@ -92,7 +86,7 @@ async function enter(g, st, { kind = 'custody', signal, room, start, lights = []
     : null;
   // The street is still drawn behind the loading screen. The room takes over once its shaders are built
   if (!quit()) await roomShaders(R, scene, camera, { guests: [person()], quit }).catch(e => console.warn('[stay] shaders', e));
-  if (quit()) return null;
+  if (quit()) { room.group.removeFromParent(); return null; } // caller owns the room until entry
 
   let lx = start.x, lz = start.z, over = false, company = null, lead = null, led = false, asks = false, last = null, doing = null;
   const probe = { x: 0, z: 0 };
@@ -101,7 +95,7 @@ async function enter(g, st, { kind = 'custody', signal, room, start, lights = []
   const crew = createCrew({ THREE, scene, coll, surf: () => y, agents: [] });
   const old = { render: R.render, dist: st.camDist, yaw: st.camYaw, pitch: st.camPitch };
   const trip = st.tpFrom;
-  const owns = () => !signal?.aborted && g.st === st && st.mode === 'walk' && st.stay === S && st.seat === seat && st.tpFrom === trip;
+  const owns = () => g.st === st && st.mode === 'walk' && st.stay === S && st.seat === seat && st.tpFrom === trip;
   const render = R.render = function (sc, cam) {
     if (over || sc !== g.scene) return old.render.call(R, sc, cam);
     const p = person(), par = p?.parent; if (p) scene.add(p);
@@ -147,7 +141,7 @@ async function enter(g, st, { kind = 'custody', signal, room, start, lights = []
     st.camDist = max(.6, m);
   }
   function leave(out) {
-    if (over) return; over = true; open = null; S.onClose?.(); company?.(); card.hide(); lock('stay', false); crew.dispose();
+    if (over) return; over = true; open = null; company?.(); card.hide(); lock('stay', false); crew.dispose();
     if (R.render === render) R.render = old.render;
     if (stage?.guest === scene) { stage.guest = null; stage.room(g.scene); }
     const restore = owns();
@@ -159,8 +153,6 @@ async function enter(g, st, { kind = 'custody', signal, room, start, lights = []
   }
   const gone = why => { if (!over) { leave(); onGone?.(why); } };
   let shown = '';
-  // Either button may be pressed after the stay ended but before the next frame.
-  const guard = run => run && (() => { if (S.check()) return run(); });
   const S = {
     y, room, scene, crew, name, from, tick: null, pose: null, dist: 3.2, get over() { return over; }, get lx() { return lx; }, get lz() { return lz; }, seat,
     group: { position: { x: ox, y, z: oz } }, W: room.W, D: room.D, solid: room.solid, door: room.door, counter: room.counter,   // 미니맵(ui/indoor-map.js)이 읽는다
@@ -170,20 +162,13 @@ async function enter(g, st, { kind = 'custody', signal, room, start, lights = []
     /** 두 사람 사이에 창살이 있나: room.bars() 상자들 */
     barred(a, b) { const L = room.bars?.(); if (L) for (let k = 0; k <= 1; k += .04) if (inside(L, a.x + (b.x - a.x) * k - ox, a.z + (b.z - a.z) * k - oz, .02)) return true; return false; },
     walk(x, z, { speed = 1.3, yaw = null } = {}) { lead = { x, z, speed, yaw }; return hypot(lx - x, lz - z) < .1 && (yaw == null || abs(wrap(yaw - st.yaw)) < .15); },
-    offer(q) {
-      asks = !!q?.alt;
-      const k = q ? q.title + '|' + (q.button || '') : '';
-      if (q && k === shown) return card.text(q.title, q.line || '');
-      shown = k;
-      if (!q) return card.hide();
-      card.show({ title: q.title, line: q.line, button: q.button, onPress: guard(q.run),
-        alt: q.alt && { ...q.alt, run: guard(q.alt.run) } });
-    },
+    offer(q) { asks = !!q?.alt; const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null, alt: q.alt || null }) : card.hide(); },
     focus(h) { seat.focusY = h; },
     /** 매 프레임: 다른 것이 몸을 가져갔으면(비행, 순간이동, 차) 방을 닫는다 */
     check() { if (!over && !owns()) gone('left'); return !over; },
     close: out => leave(out || from),
   };
+  if (st.mode !== 'walk') { leave(); return null; }
   P.set(ox + lx, y, oz + lz); last = null; st.seat = seat; st.stay = S; st.yaw = start.yaw ?? PI; st.camYaw = st.yaw + PI; st.camPitch = .22; open = S;
   if (site) company = openPlace({ id: stayId(kind, name, site), scene, o: { x: ox, y, z: oz }, at: { x: site.x, z: site.z } });
   D?.getElementById('mini')?.setAttribute('aria-label', globalThis.__i18n?.tr?.('위치와 이동 정보') ?? '위치와 이동 정보');

@@ -48,7 +48,7 @@ export function route(P, from, to) {
   return out;
 }
 
-const seen = (P, x, y, z) => P.visible ? P.visible(x, y, z) : y > .15 && y < 4.2 && z < -.3 && !P.walls.some(b => hits(b, x, z, .12)) && !P.solids.some(b => b[4] > y && hits(b, x, z, .1));
+const seen = (P, x, y, z) => P.visible ? P.visible(x, y, z) : y > .15 && y < P.high - .2 && z < -.3 && !P.walls.some(b => hits(b, x, z, .12)) && !P.solids.some(b => b[4] > y && hits(b, x, z, .1));
 /** look: { yaw, pitch, dist, own }. Writes eye and target -> whether the walker is seen */
 export function placeEye(P, c, look, eye, target) {
   const cp = cos(look.pitch), dx = sin(look.yaw) * cp, dy = sin(look.pitch), dz = cos(look.yaw) * cp, y = (c.y || 0) + (look.own ? 1.6 : 1.5);

@@ -560,6 +560,17 @@ if (process.argv.includes('--play')) {
       });
       assert.match(reaction[0],/맛있어요|얼굴도 보고|밥 한 그릇/);
       assert.equal(reaction[1],1);
+    } else {
+      await p.evaluate(() => window.__game.life.close());
+      await tap('#hm-ui button[data-u="0"]');
+      await p.waitForFunction(() => !window.__game.home.active);
+      assert(await p.evaluate(() => window.__game.enterHome()));
+      assert(await p.evaluate(() => {
+        const c = window.__game.home.room;
+        return c.meal && c.scene.getObjectByName('home-meal')?.isInstancedMesh && !c.steam.at;
+      }), 'the paid meal is waiting on the table after re-entry');
+      assert.equal(before - await wallet(),cookCost);
+      assert.equal(dishes,1);
     }
     assert.deepEqual(errors,[]);
     console.log('[PASS] Touch controls, cancellation, diary, one payment, meal and memory',family ? 'with a returning relative' : '');

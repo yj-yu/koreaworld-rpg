@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { SCOPE, STORE, ER_DEBT, swap, seedOf, cur, KEEP } from '../public/god/body.js';
+import { SCOPE, STORE, swap, seedOf, cur } from '../public/god/body.js';
 import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
 import { noteAdvance, paidIv } from '../public/npc/life-pay.js';
 import { kpassAdd, kpassRefund } from '../public/lib/kpass.js';
@@ -58,57 +58,6 @@ const v4 = await captureLife({ ...source, [OWN]:household });
 assert.equal(v4.version,4);
 assert.equal(v4.rows[OWN],household);
 assert.deepEqual(await validateLife(v4),v4);
-// Minimal pre-billing saves from the unmodified web contract. Old
-// revisions cover the scope order, even for fields that are missing.
-for (const [version, rows, revision] of [
-  [1,{ [QUEST]:'{"won":11}' },'b63cd6d8f7a758e6a5985ac73321a700c43bec632322271a3da270ce481cf952'],
-  [3,{ [TICKETS]:'[]' },'89968db86667410ea2081776d07c2c82c14302faad74b4b2548060df6bfcaafa'],
-  [4,{ [OWN]:'{"v":1,"day":0,"s":0,"due":0,"step":0,"cur":"scooter_125","cars":[{"id":"scooter_125","age":7,"at":0}],"home":{"type":"studio","dep":10000000,"rent":640000,"loan":0,"free":30},"set":0,"n":{"job":0,"help":0,"race":0,"km":0,"in":0,"gu":[]}}' },'5d38130cd16a0d4e5389268ad0301b0ef857b4c1572b6b736a663dd199677fe0']
-]) {
-  const legacy = { format:'koop-life', world:world.id, version, rows, revision };
-  assert.deepEqual(await validateLife(legacy),legacy);
-}
-{
-  const owed = await captureLife({ ...v4.rows, [ER_DEBT]:'100000' });
-  assert.equal(owed.version,5);
-  const hospital = memory(await stageLife(owed,v4.rows,v4.revision));
-  swap(hospital, 'me', null, now + 1);
-  hospital.removeItem(ACTIVE);
-  hospital.removeItem(RESUME);
-  assert.equal(hospital.getItem(ER_DEBT),'0');
-  const away = await captureLife(sampleStorage(hospital));
-  assert.equal(away.version,5);
-  const atHome = memory(await stageLife(away,owed.rows,owed.revision));
-  swap(atHome,person.uuid,null,now + 2);
-  atHome.setItem(ACTIVE,person.uuid);
-  assert.equal(atHome.getItem(ER_DEBT),'100000');
-  atHome.setItem(ER_DEBT,'0');
-  const paid = await captureLife(sampleStorage(atHome));
-  assert.equal((await stageLife(paid,away.rows,away.revision))[ER_DEBT],'0');
-  await assert.rejects(stageLife(v4,paid.rows,paid.revision),/scope conflict/);
-  const inactive = { ...away.rows };
-  delete inactive[ER_DEBT];
-  const dormant = await captureLife(inactive);
-  assert.equal(dormant.version,5);
-  // This copy has the sole billing key in a parked body. The next player
-  // should owe nothing, even after that slot falls out of the bounded list.
-  const moved = memory(await stageLife(dormant));
-  for (let i=0;i<KEEP+2;i++) {
-    const id = 'guest' + i;
-    swap(moved,id,null,now + 3 + i);
-    moved.setItem(ACTIVE,id);
-  }
-  assert.ok(!JSON.parse(moved.getItem(STORE)).by[person.uuid]);
-  const back = await captureLife(sampleStorage(moved));
-  assert.equal(back.version,5);
-  assert.equal((await stageLife(back,inactive,dormant.revision))[ER_DEBT],'0');
-  for (const invalid of ['-1', '0.25', 'null', '"100"', '{}', '9007199254740992']) {
-    await assert.rejects(captureLife({ ...v4.rows, [ER_DEBT]: invalid }));
-    const slots = JSON.parse(inactive[STORE]);
-    slots.by[person.uuid].d[ER_DEBT] = JSON.parse(invalid);
-    await assert.rejects(captureLife({ ...inactive, [STORE]: JSON.stringify(slots) }));
-  }
-}
 await assert.rejects(captureLife({ [OWN]:'{"v":1,"cars":[{"id":"ambulance"}]}' }),/cars or home/);
 // This fixture was packed before monthly spending followed the actor.
 // Its revision must stay usable when upgrading an existing local copy.

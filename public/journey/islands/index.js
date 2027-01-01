@@ -1,5 +1,5 @@
 import { piers } from './piers.js';
-import { hold, itineraries, leg, minute, nearest } from './network.js';
+import { connected, destinationBoard, hold, leg, minute, nearest } from './network.js';
 import { islandAtlas } from './atlas.js';
 import { activity, cargo, completed, openBook, rescue, rescueFrom } from './log.js';
 import { controls, liveBoard } from './view.js';
@@ -33,12 +33,6 @@ const vessel = {
   mixed: '차량선과 여객 전용선 혼재', unknown: '차량 선적 미확인',
   restricted: '차량 반입 제한',
 };
-
-// Opening a direct connection only needs a link check. Leave route building
-// to the planner, which uses the traveller's actual departure time.
-function connected(from, to) {
-  return to && (leg(from, to) || itineraries(from, 0, { target: to }).length);
-}
 
 export function mount(root, ctx) {
   const { t } = ctx;
@@ -274,13 +268,14 @@ export function mount(root, ctx) {
     if (!Number.isFinite(time)) return note(t(errors.clock));
     // A queued mainland shortcut must not follow a selection into an island.
     const from = origin;
-    const list = itineraries(origin, time);
     const saved = remaining(s.plan, time);
     const picked = direct && remaining({ stops: [origin, dest], index: 0 }, time);
     // The board may reselect the final leg, or skip an island with a direct sailing.
     const continuing = saved && origin === saved.from && dest === saved.to &&
       (!picked || saved.legs.length === 1);
-    const trip = picked || (continuing ? saved : list.find(q => q.to === dest) || list[0]);
+    const fixed = picked || (continuing && saved);
+    const board = destinationBoard(origin, time, dest, !!fixed);
+    const trip = fixed || board.trip;
     dest = trip.to;
     itinerary = continuing ? s.plan : prepare(trip);
     if (freight || (continuing && s.plan.freight)) itinerary.freight = true;
@@ -339,9 +334,9 @@ export function mount(root, ctx) {
       });
     }
     title(t('목적지와 환승'));
-    select(list.map(q => {
-      const shown = q.to === trip.to ? trip : q;
-      return [q.to, name(q.to) + (shown.legs.length > 1 ? ' / ' + t('환승') : '')];
+    select(board.options.map(q => {
+      const count = q.to === trip.to ? trip.legs.length : q.legs;
+      return [q.to, name(q.to) + (count > 1 ? ' / ' + t('환승') : '')];
     }),
       dest, t('목적지와 환승'), id => {
         if (!current()) return;

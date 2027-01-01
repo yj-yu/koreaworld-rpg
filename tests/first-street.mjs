@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { firstPlaces, firstStreet } from '../src/startup.js';
+import { firstStreet } from '../src/startup.js';
 import { chunkCoords, chunkKey } from '../src/chunk-format.js';
 
 const data = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
@@ -69,23 +69,6 @@ const selected = {u: 'test'};
 const keep = [['travel',north.lat,north.lon,true]], resume = [['citizen',selected.u]];
 const restored = [['load',-2212,9504],['restore',-2212,9504,true,true]];
 const localStart = firstStreet(origin, factory, false, local);
-// Before a crossing resolves only the catalog is safe. The two place
-// managers use whatever position the crossing or its fallback committed.
-for (const [pin, street] of [[localStart, 'local'], [remote, 'north'], [remote, 'fallback']]) {
-  let at = 'local';
-  const events = [], queue = [];
-  const ready = firstPlaces(pin, () => events.push('zone ' + at), () => events.push('models ' + at),
-    () => events.push('catalog'), (start, ms) => queue.push({ start, ms }));
-  if (pin.defer) {
-    assert.deepEqual(events, ['catalog']);
-    assert.equal(queue.length, 0);
-    at = street;
-    ready();
-  } else assert.equal(ready, undefined);
-  assert.deepEqual(queue.map(f => f.ms), [0, 180]);
-  for (const f of queue) f.start();
-  assert.deepEqual(events.slice(-2), ['zone ' + street, 'models ' + street]);
-}
 assert.deepEqual(await start(remote, north, selected), keep);
 assert.deepEqual(await start(remote, north, selected, false), [...keep, restored[0]]);
 assert.deepEqual(await start(remote, factory, selected), [['travel',factory.lat,factory.lon,true]]);

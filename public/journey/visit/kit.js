@@ -2,7 +2,6 @@
 import { loadPerson, releaseCitizen } from '../../npc/citizen-double.js';
 import { pickCitizenArchetype } from '../../npc/core.js';
 import { speak, bubble } from '../../street/encounters.js';
-import { visitor } from '../../lib/visitor.js';
 import { createProps } from './props.js';
 
 const { sin, cos, atan2, hypot, min, max, PI, abs, random } = Math;
@@ -12,11 +11,8 @@ export const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createKit({ G, toast, toXZ, reward, saved, save }) {
-  const st = G.st, P = st.pos, loops = new Set(), people = new Set(); let raf = 0, tf = 0;
-  let closed = false, paying = null;
-  const coll = () => G.streamer?.collider;
-  const props = createProps(G.THREE, G.scene, (x, z) => G.surfaceAt(x, z, G.heightAt(x, z) + 2, 2.8), coll);
-  const kit = {
+  const st = G.st, P = st.pos, loops = new Set(), props = createProps(G.THREE, G.scene, (x, z) => G.surfaceAt(x, z, G.heightAt(x, z) + 2, 2.8), (x, z) => !!coll()?.hits?.({ x, z }, .12)), people = new Set(); let raf = 0, tf = 0;
+  const coll = () => G.streamer?.collider, kit = {
     G, st, P, toXZ, props, people, saved, say: s => toast?.(s), cue: (n, g = .4, x, z, o) => globalThis.__koopSfx?.cue?.(n, g, x, z, o),
     ground: (x, z, y = P.y) => G.surfaceAt(x, z, y + 1, 2), water: (x, z) => G.coverAt?.(x, z) === 3 && !(G.surfaceAt(x, z, P.y + 2, 2.8) > G.heightAt(x, z) + .3),
     moving: () => MOVE.some(k => G.keys.has(k)), afoot: () => st.mode === 'walk' && !st.bike && !st.home?.active && !G.traffic?.riding && !G.interact?.inside && !st.metro,
@@ -44,29 +40,12 @@ export function createKit({ G, toast, toXZ, reward, saved, save }) {
     },
     loop(f) { loops.add(f); if (!raf) { tf = 0; raf = requestAnimationFrame(frame); } return () => loops.delete(f); },
     async pay(price, valid, receive) {
-      if (closed || !Number.isSafeInteger(price) || price <= 0 || paying?.()) return false;
-      const here = kit.here(), current = () => here() && (!valid || valid());
-      if (!current()) return false;
-      paying = current;
-      try {
-        let q;
-        try { q = await G.ensureQuests?.(); } catch { return false; }
-        if (paying !== current || !current()) return false;
-        const balance = q?.stats?.()?.won;
-        if (!Number.isFinite(balance) || !q.addWon) return false;
-        if (balance < price || q.addWon(-price) === false) { kit.say('돈이 모자라요'); return false; }
-        kit.cue('card_pay', .4); receive?.(); return true;
-      } finally {
-        if (paying === current) paying = null;
-      }
+      const q = await G.ensureQuests();
+      // A different citizen or uniform can take over while the wallet opens.
+      if (valid && !valid()) return;
+      if (q.stats().won < price || q.addWon(-price) === false) { kit.say('돈이 모자라요'); return false; }
+      kit.cue('card_pay', .4); receive?.(); return true;
     },
-    here() {
-      const same = visitor({ G: () => G });
-      return () => !closed && same();
-    },
-    // One play can earn several entries (an outfit bonus or the last stamp).
-    // Apply fun at the action itself, once per play even on a repeat.
-    fun() { if (!closed) G.life?.act?.('fun'); },
     /** Notes something done. First time: the full reward; again: a small one */
     done(key, xp, won) { const S = book(), first = !S.done[key]; if (first) { S.done[key] = Date.now(); save?.(); } if (xp || won) reward?.(first ? xp : Math.ceil(xp / 5), first ? won : 0); return first; },
     has: key => !!book().done[key], best(key, v) { const S = book(); if (!(v > (S.best[key] || 0))) return false; S.best[key] = v; save?.(); return true; }, bestOf: key => book().best[key] || 0, give: (xp, won) => reward?.(xp, won),
@@ -88,7 +67,7 @@ export function createKit({ G, toast, toXZ, reward, saved, save }) {
     act: (A, name, o) => A.d?.acts?.start(name, { side: 'R', ...o }), stopAct: (A, name) => A.d?.acts?.stop(name), bubble, speak: (A, s, t = 3.5) => speak(A, L(s), t),
     /** Sends somebody off; they are gone once out of sight or far enough */
     send(A) { const a = random() * 6.28; A.face = null; A.bye = 1; A.to = { x: A.x + sin(a) * 60, z: A.z + cos(a) * 60, v: 1.35 }; }, leave(A) { people.delete(A); A.el?.remove(); A.el = null; releaseCitizen(A); },
-    dispose() { closed = true; cancelAnimationFrame(raf); raf = 0; loops.clear(); for (const A of [...people]) kit.leave(A); props.dispose(); },
+    dispose() { cancelAnimationFrame(raf); raf = 0; loops.clear(); for (const A of [...people]) kit.leave(A); props.dispose(); },
   };
   function book() { const S = saved.visit; if (!S || typeof S !== 'object' || Array.isArray(S)) return saved.visit = { done: {}, best: {} }; S.done ||= {}; S.best ||= {}; return S; }
   function frame(t) { raf = loops.size ? requestAnimationFrame(frame) : 0; const dt = tf ? min(.1, max(0, (t - tf) / 1000)) : .016; tf = t; for (const f of [...loops]) { try { if (f(dt) === false) loops.delete(f); } catch (e) { loops.delete(f); console.warn('[visit]', e); } } }

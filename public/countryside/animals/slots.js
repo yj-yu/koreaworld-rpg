@@ -3,7 +3,6 @@ import { FAR, shapes } from './shapes.js';
 import { ZOO_REACH } from '../../gardens/zoo/breeds.js';
 import { SAFARI_REACH } from './safari/places.js';
 import { isThing } from './species.js';
-import { ZOO_REACH as PEN_REACH } from './zoo/species.js';
 
 const { ceil, hypot, max, min } = Math;
 export const MOST = 62; // instances: 8,928 triangles
@@ -16,7 +15,7 @@ export const REACH = {
   pipes: [0, 190], boards: [0, 220], feed: [0, 110], coop: [35, 120],
   runner: [32, 130],
   ...SAFARI_REACH,
-  ...PEN_REACH, ...ZOO_REACH,
+  ...ZOO_REACH,
 };
 
 /**

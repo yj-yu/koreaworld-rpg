@@ -48,13 +48,9 @@ export function create(K) {
   }
   const G = K.G;
   function wish() {
-    const here = () => newYear(S.day) && treeAt && Math.hypot(S.P.x - treeAt[0], S.P.z - treeAt[1]) < 2.6;
-    if (!here()) return;
-    return S.act(async live => {
-      const ok = await G().hands.do('use_at', { x: treeAt[0], y: S.P.y + 1.55, z: treeAt[1] }, { away: 1.25, reach: .5, hold: .9 }).catch(() => false);
-      if (!ok || !live() || !K.onFoot() || !here()) return;
-      const text = R.WISHES[tied++ % R.WISHES.length], first = S.once('wish', 20);
-      K.say('🎀 "{w}" 소원을 매달았습니다', { w: K.L(text) }); if (first) sound('chae', .2);
+    S.act(async () => {
+      const text = R.WISHES[tied++ % R.WISHES.length], ok = await G().hands.do('use_at', { x: treeAt[0], y: S.P.y + 1.55, z: treeAt[1] }, { away: 1.25, reach: .5, hold: .9 }).catch(() => false); if (!ok) return;
+      const first = S.once('wish', 20); K.say('🎀 "{w}" 소원을 매달았습니다', { w: K.L(text) }); if (first) sound('chae', .2);
     });
   }
   return S.expose({ programme: show, clock, sun: () => sun });

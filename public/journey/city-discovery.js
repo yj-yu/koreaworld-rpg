@@ -47,7 +47,8 @@ import { plainView } from '../lib/plain-view.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { placeCat, placeFlock } from './street-animals.js';
 import { createCats, COATS as CAT_COATS, CAT_REWARD } from './cat-core.js';
-import { createSkips, waterRay, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
+import { aim as skipAim, course as skipCourse } from './skip-course.js';
+import { createSkips, MAX_SKIPS, waterRay, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
 import { createSkipThrow } from './skip-throw.js';
 import { kstNow as nmKst } from './night-market.js';
 import { QUIZ_DATA } from './quiz-data.js';
@@ -245,7 +246,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   let cardT = 0, seenTp = null;
   function railCard(t, ev) {
     // 이름,시간은 따로 감싸 영어 화면 번역이 조각마다 맞게
-    card.innerHTML = `<b>🚄 <span>${t.line}</span>${t.via ? ' → <span>' + t.nextLine + '</span>' : ''}</b><br><span>${t.from}</span> → ${t.via ? '<span>' + t.via + '</span> → ' : ''}<span>${t.to}</span><br><span>${t.min ? `약 ${fmtMin(t.min)}` : '시간 정보 없음'}</span> <span class="rc-est">(추정, 기다림 포함)</span>`
+    const path = names => names.filter(Boolean).map(name => `<span>${name}</span>`).join(' → ');
+    const services = path([t.line, t.nextLine, t.lastLine]);
+    const stops = path([t.from, t.via, t.onward, t.to]);
+    card.innerHTML = `<b>🚄 ${services}</b><br>${stops}<br><span>${t.min ? `약 ${fmtMin(t.min)}` : '시간 정보 없음'}</span> <span class="rc-est">(추정, 기다림 포함)</span>`
       + (ev.stamped.length ? `<br>🎫 철도 여행자 도장 ${rail.progress().got}/${rail.progress().n}` : '');
     lineIcons(card); card.classList.add('on'); clearTimeout(cardT); cardT = setTimeout(() => card.classList.remove('on'), 6500);
   }
@@ -262,7 +266,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const tp = G?.st?.tpFrom, R = REWARD, held = jumpHeld(x, z);
     let t = null;
     // 검색 순간이동은 기차 여행이 아님: 철도 카드, 광역시 순례, 기차 거리에 넣지 않는다
-    if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3) && jumpAt?.tp !== tp && !relocation(tp)) t = rail.trip(tp[0], tp[1], x, z); }
+    if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3) && jumpAt?.tp !== tp && !relocation(tp)) t = rail.travel(tp, x, z); }
     const ev = rail.stamp(x, z);
     if (t) {
       railCard(t, ev); hopTrip(t, tp);
@@ -270,7 +274,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (a && b) {
         const via = t.via && rail.stations.find(s => s.name === t.via);
         const km = (u, v) => Math.hypot(u.x - v.x, u.z - v.z) / 1e3;
-        recordRailRide(via ? km(a, via) + km(via, b) : km(a, b));
+        const onward = t.onward && rail.stations.find(s => s.name === t.onward);
+        const tail = onward ? km(via, onward) + km(onward, b) : via && km(via, b);
+        recordRailRide(via ? km(a, via) + tail : km(a, b));
       }
     }
     const pay = (xp, won, msg) => { if (held) holdPay({ xp, won, msg }); else { if (msg) toast?.(msg); try { reward?.(xp, won); } catch {} } };
@@ -426,7 +432,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const skcss = D.createElement('style');
   skcss.textContent = `#journey-skip{position:fixed;right:16px;bottom:220px;z-index:39;max-width:min(240px,70vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-skip.on{opacity:1;transform:none;pointer-events:auto}#journey-skip button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}#journey-skip .bar{height:8px;margin-top:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#journey-skip .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7dd3fc,#facc15);animation:jsk ${SKIP_PERIOD}s linear infinite}@keyframes jsk{0%{width:0}50%{width:100%}100%{width:0}}`;
   D.head?.appendChild?.(skcss); D.body?.appendChild?.(skBox);
-  let skOn = false, skSig = '', skMsg = null, skMsgT = 0;
+  let skLane = null, skOn = false, skSig = '', skMsg = null, skMsgT = 0;
   const skPlace = (x, z) => core.cityAt(x, z)?.id || (Math.hypot(x, z) < SEOUL_R ? 'seoul' : 'elsewhere');
   const skName = id => (id === 'seoul' ? '서울' : id === 'elsewhere' ? '그 밖의 물가' : CITY_NAME[id] || id);
   const skRay = (x, z) => {
@@ -476,7 +482,29 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const ray = Number.isFinite(x) && skRay(x, z);
     if (interruptedThrow() || !ray || !thrower.ready()) { showSkip(false, !!ray, now); return null; }
     let wx = null; try { wx = G?.weather?.mode ?? null; } catch {}
-    const place = skPlace(x, z), ev = skip.press(place, now, wx === 'rain' || wx === 'snow' ? 1 : 0);
+    const place = skPlace(x, z);
+    // A charged throw belongs to its original bank even without a 3D actor.
+    if (skip.winding(now) == null) {
+      try { skLane = { x, z, place, ray: skipAim(x, z, ray, fsWater, MAX_SKIPS) }; }
+      catch { skLane = { x, z, place, ray }; }
+    }
+    const lane = skLane;
+    if (!lane || lane.place !== place || Math.hypot(x - lane.x, z - lane.z) >= .4) {
+      skip.cancel(); thrower.cancel(); skLane = null;
+      return null;
+    }
+    let ev;
+    try {
+      if (!fsWater(lane.x + lane.ray.dx, lane.z + lane.ray.dz)) {
+        skip.cancel(); thrower.cancel(); skLane = null;
+        return null;
+      }
+      ev = skip.press(place, now, wx === 'rain' || wx === 'snow' ? 1 : 0,
+        (pw, n) => skipCourse(lane.x, lane.z, lane.ray, pw, n, fsWater));
+    } catch {
+      skip.cancel(); thrower.cancel(); skLane = null;
+      return null;
+    }
     if (!ev.wind) {
       if (ev.n) enjoy();
       skMsg = ev.n ? `<span>🪨 ${ev.n}번 튀었어요!</span>` + (ev.rec && ev.prev ? ' <small>(새 기록)</small>' : '') : '💦 퐁당! <small>막대가 꼭대기일 때 놓아 보세요</small>';
@@ -485,7 +513,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       save();
     } else { skipping = playerHere(); skMsg = null; }
     showSkip(true, true, now);
-    thrower.press(ray, ev, now);
+    thrower.press(lane.ray, ev, now);
     return ev;
   }
   function skipCard() {
@@ -807,6 +835,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     }
     ytLog.push(`🔵 어르신: ${parts.join(', ')}`);
     if (g.winner >= 0) { ytEnd(); save(); }
+    // A long chain of extra throws can exhaust the per-callback
+    // allowance. Yield to the browser without abandoning the turn.
+    else if (g.turn === 1) ytAiLater();
     ytBoxDraw();
   }
   const ytAiLater = () => { if (!ytTimer && ytGame?.turn === 1 && ytGame.winner < 0) ytTimer = setTimeout(ytAi, 900); };
@@ -942,7 +973,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (!kite.kite) return;
       const now = Date.now();
       if (!flyingKite?.()) { kiteLand('', now); return; }
-      ktEvent(kite.step(now), now);
+      kite.advance(now, ktEvent);
       if (kite.kite) { ktDraw(now); ktRaf = ktRafF(loop); }
     };
     ktRaf = ktRafF(loop);
@@ -992,7 +1023,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (!flyingKite?.() || !onFoot || (ktSite && ktSite.city !== kite.kite.city)) kiteLand('', now);
       else if (ktWet()) kiteLand('<b>🌧️ 비가 와서 연을 내렸어요</b>', now);
       else if (!ktSite) kiteLand('<b>🪁 연을 감아 내렸어요</b><div><small>연날리기 하는 곳을 벗어났어요</small></div>', now);
-      else { ktEvent(kite.step(now), now); if (kite.kite) { ktDraw(now); ktLoop(); } }
+      else { kite.advance(now, ktEvent); if (kite.kite) { ktDraw(now); ktLoop(); } }
     }
     ktBoxDraw(now);
     return ktSite;
@@ -1000,7 +1031,13 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // 띄우거나 줄 당기기
   function kiteNow(now = Date.now()) {
     if (kite.kite && !flyingKite?.()) { kiteLand('', now); return null; }
-    if (kite.kite) { const r = kite.pull(now); ktBoxDraw(now); return r; }
+    if (kite.kite) {
+      kite.advance(now, ktEvent);
+      if (!kite.kite) return null;
+      const r = kite.pull(now);
+      ktBoxDraw(now);
+      return r;
+    }
     if (!ktSite) return null;
     ktMsg = null;
     flyingKite = playerHere();
@@ -1162,10 +1199,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const L = fishing.saved.log, sea = fishing.caught('sea'), fresh = fishing.caught('fresh'), all = sea.length + fresh.length;
     const row = (kind, got) => `${kind === 'sea' ? '🌊' : '🏞️'} <span>${WATER_NAME[kind]}</span> ${got.length}/${FISH.filter(f => f[1] === kind).length}`
       + (got.length ? ': ' + got.map(n => `<span>${n}</span> <small>${L[n].best}cm</small>`).join(SEP) : '');
-    // The regional species extend the collection without taking back an earned trophy.
-    const complete = FISH.every(([name,,,,,area]) => area || L[name]);
     return {
-      got: complete, title: `${complete ? '🏆' : '🎣'} 물고기 도감 (${all}/${FISH.length})`,
+      got: all >= FISH.length, title: `${all >= FISH.length ? '🏆' : '🎣'} 물고기 도감 (${all}/${FISH.length})`,
       desc: row('sea', sea) + '<br>' + row('fresh', fresh) + '<br>'
         + `<small><span>지방 도시 물가에서 ${FISH_KEY.label} 로 찌를 던지고 찌가 움직이면 챔질</span> <span>(철마다 잡히는 고기가 달라요)</span></small>`,
     };

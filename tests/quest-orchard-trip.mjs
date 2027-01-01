@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { switchTo, swap } from '../public/god/body.js';
 import { gameDay, setGameDay } from '../public/lib/game-day.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/data/quests-catalog.json', import.meta.url)));
@@ -28,7 +27,6 @@ function element() {
 const events = new EventTarget();
 globalThis.addEventListener = events.addEventListener.bind(events);
 globalThis.dispatchEvent = events.dispatchEvent.bind(events);
-globalThis.removeEventListener = events.removeEventListener.bind(events);
 globalThis.window = globalThis;
 globalThis.document = {
   body: element(), head: { appendChild() {} }, documentElement: { lang: 'ko' },
@@ -131,56 +129,5 @@ assert.equal(manager.capturePhoto(), true);
 assert.equal(manager.state.xp, 750);
 assert.equal(manager.state.won, 2000);
 assert.equal(manager.state.photos.normal.name, 'Lighthouse');
-
-// Keep this trip while joining a citizen selected in a second tab. The
-// original manager and its HUD still hold a reference to the same object.
-const ls = globalThis.localStorage = {
-  getItem: k => saves.get(k) ?? null,
-  setItem: (k, v) => saves.set(k, String(v)),
-  removeItem: k => saves.delete(k),
-};
-const key = catalog.keys[0], state = manager.state;
-switchTo('me');
-state.lastMeal = 'old';
-const trip = { shop: 'food', file: 'meal', x: 1, z: 2, atX: 4, atZ: 9 };
-swap(ls, 'b', () => ({ [key]: { won: 700000 } }));
-const latest = { ...JSON.parse(ls.getItem(key)), xp: 890, visited: { town: 1 }, returnTrip: trip };
-delete latest.lastMeal;
-ls.setItem(key, JSON.stringify(latest));
-switchTo('b');
-assert.deepEqual(JSON.parse(ls.getItem(key)), latest, 'a stale tab must not overwrite the new trip');
-assert.equal(manager.state, state);
-assert.equal(state.lastMeal, undefined);
-assert.equal(state.xp, 890);
-assert.deepEqual(state.returnTrip, trip);
-assert.equal(manager.addWon(-50000, { requireSave: true }), true);
-const paid = JSON.parse(ls.getItem(key));
-assert.equal(paid.won, 650000);
-assert.deepEqual(paid.orchard, latest.orchard);
-assert.deepEqual(paid.photos, latest.photos);
-assert.deepEqual(paid.returnTrip, trip);
-assert.deepEqual(paid.visited, { town: 1 });
-assert.equal(paid.xp, 890);
-swap(ls, 'me');
-swap(ls, 'b');
-ls.setItem(key, JSON.stringify({ ...paid, won: 750000, xp: 910 }));
-switchTo('b');
-assert.equal(manager.addWon(-50000), true);
-assert.equal(state.won, 700000, 're-read a wallet from an intervening round trip to another citizen');
-assert.equal(state.xp, 910);
-
-// The other tab can select a different person with exactly this balance.
-// Neither normal charges nor a saved receipt belong to that wallet.
-swap(ls, 'c', () => ({ [key]: { won: 700000 } }));
-const other = ls.getItem(key);
-assert.equal(JSON.parse(other).won, state.won);
-for (const options of [undefined, { requireSave: true }]) {
-  assert.equal(manager.addWon(-30000, options), false, 'matching balances do not prove ownership');
-  assert.equal(ls.getItem(key), other);
-  assert.equal(state.won, 700000);
-}
-switchTo('c');
-assert.equal(manager.addWon(-30000, { requireSave: true }), true);
-assert.equal(JSON.parse(ls.getItem(key)).won, 670000, 'rejoin before paying');
 manager.dispose();
 console.log('Orchard photo trip: range, teleport, beacon, reload, replay and seasonal XP passed');

@@ -128,7 +128,7 @@ export async function editBulletin(K, local, current, stamps) {
     if (event === 'browse') local.state = null;
     if (event === 'publish') {
       // K.reward applies the usual repeat cooldown. No money or free stamps.
-      await K.reward(editionKey(state.story), 35, { icon: '📰' });
+      await K.reward(editionKey(state.story), 35, { fx: 'fun', icon: '📰' });
     }
   }
 }

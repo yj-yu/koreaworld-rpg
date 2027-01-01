@@ -69,21 +69,6 @@ assert.equal(reads, 2, 'completed responses must not keep a discarded catalogue 
   }
 }
 
-// A client can receive an old catalogue after picking up a new parcel.
-// The old routes still resolve, but an unknown new stop must stay retryable.
-{
-  const old = { ...fixture, routes: fixture.routes.slice(0, 127) };
-  const read = createMarketLoader(async () => old);
-  for (const signal of [undefined, new AbortController().signal]) {
-    const [route] = await read('delivery', { id: 'cargo-extra-majeon', signal });
-    assert.equal(route.stops[1][0], '연무안심시장');
-    for (const [slug] of fixture.routes.slice(127, 133)) {
-      const id = 'cargo-extra-' + slug;
-      await assert.rejects(read('delivery', { signal, id }), /Incomplete market catalogue/);
-    }
-  }
-}
-
 // Exercise the browser reader through boot restoration. Losing the second
 // stop would discard a parcel the player has already picked up.
 {

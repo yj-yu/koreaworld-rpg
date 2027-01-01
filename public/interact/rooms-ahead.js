@@ -18,7 +18,7 @@ const nextFrame = () => new Promise(done => {
 // The street finds the shop in front of the player anew several times a second, so its place and name tell it.
 const door = (a, b) => a === b || !!a && !!b && a.sk === b.sk && a.name === b.name && a.x === b.x && a.z === b.z;
 // What one room is made from. Anything else in the wish means another room.
-const same = (a, b) => door(a.shop, b.shop) && a.kind === b.kind && a.low === b.low && a.real === b.real && a.menu === b.menu &&
+const same = (a, b) => door(a.shop, b.shop) && a.kind === b.kind && a.low === b.low && a.real === b.real && a.pick === b.pick && a.menu === b.menu &&
   JSON.stringify(a.board) === JSON.stringify(b.board) && Math.abs(a.hour - b.hour) <= HOURS;
 
 // make(wish): the room, its slow part left to room.steps. order(room): steps that order its shaders, once it is made.

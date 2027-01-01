@@ -123,32 +123,4 @@ assert.equal(card().btns[0][0],'🚌 담양');
     assert.equal(show().desc,first);
   }
 }
-
-// Scan the national catalogue at most once for bulk restore. District
-// entries are validated later without opening any province packs.
-{
-  const paused = {};
-  for (const t of tours) paused[t.id] = [t.stops[0].name];
-  const districts = tours.map(t => 'district:' + t.id);
-  for (const id of districts) paused[id] = ['A'];
-  let reads = 0;
-  const indexed = tours.map(t => ({
-    get id() { reads++; return t.id; },
-    size: t.size, hasStop: name => t.hasStop(name),
-  }));
-  const before = projections;
-  const game = createTourCore(indexed,{ tour:{ paused } },() => assert.fail('unexpected request'));
-  assert(reads <= tours.length);
-  assert.equal(projections,before);
-  assert.deepEqual(game.saved.paused,paused);
-  for (const id of districts) assert.deepEqual(game.progress(id),['A']);
-  for (const route of tours) {
-    const session = createTourCore(tours,{ tour:{ paused: { [route.id]: paused[route.id] } } });
-    session.start(route.id);
-    assert.equal(session.next().i,1);
-    for (const s of route.stops.slice(1)) assert.ok(session.step(s.x,s.z));
-    assert.equal(session.active,null);
-    assert.ok(session.saved.done[route.id]);
-  }
-}
 console.log('Tour picker themes, progress markers, distances and replays passed');

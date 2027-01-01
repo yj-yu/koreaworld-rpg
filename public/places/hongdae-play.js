@@ -28,6 +28,40 @@ const MURALS = [[-4742.5, 1661.5, -4742, 1673.8], [-4740.9, 1681.6, -4740.7, 168
 const PARK = [[-4863, 1574], [-4863, 1589], [-4842, 1598], [-4830, 1603], [-4819, 1604], [-4807, 1585], [-4785, 1553], [-4811, 1556]];
 const inPark = (x, z) => { let c = false; for (let i = 0, j = PARK.length - 1; i < PARK.length; j = i++) { const [a, b] = PARK[i], [d, e] = PARK[j]; if (b > z !== e > z && x < (d - a) * (z - b) / (e - b) + a) c = !c; } return c; };
 
+export function playgroundSlide(K, ty, busy) {
+  let slide = null;
+  const prompt = {
+    x: TOWER.x - .75, z: TOWER.z - 2.1, r: 1.5, icon: '🛝', label: '미끄럼틀 타기',
+    ok: () => !busy() && K.onFoot(),
+    run() {
+      const at = { x: TOWER.x - .9, y: ty + 1.25, z: TOWER.z, yaw: -W2 };
+      const hold = K.hold(at, { seat: .16, onStop: () => { slide = null; } });
+      if (!hold.on) return;
+      slide = { t: -.9, at, hold };
+      K.cue('note', .2);
+    },
+  };
+  return {
+    prompt, get playing() { return !!slide; },
+    stop() { slide?.hold.stop(); },
+    tick(dt) {
+      const s = slide;
+      if (!s) return;
+      if (!s.hold.on) { s.hold.stop(); return; }
+      s.t += dt;
+      const u = max(0, min(1, s.t / 1.15)), e = u * u * .75 + u * .25;
+      s.at.x = TOWER.x - 1.3 - e * 2.15;
+      s.at.y = ty + 1.25 - 1.12 * min(1, e / .82) + .06 * sin(e * PI) - .02;
+      if (s.t > 0 && !s.y) { s.y = 1; K.cue('descend', .12); }
+      if (s.t <= 1.5) return;
+      s.hold.stop();
+      const x = TOWER.x - 3.95;
+      K.g.st.pos.set(x, K.ground(x, TOWER.z), TOWER.z);
+      K.reward('slide', 20, { fx: 'fun' });
+    },
+  };
+}
+
 export async function create(K0) {
   // night as the lamps of the city see it: the chosen sky or the late hours of the clock
   const K = Object.create(K0, { dark: { value: () => max({ night: 1, sunset: .45 }[K0.g.env?.tod] || 0, K0.dark()) } });
@@ -133,7 +167,7 @@ export async function create(K0) {
   const band = createBand(), crowd = createCrowd(K), talk = []; const say = (q, t, s = 4) => { if (!q) return; q.height ||= 1.68; speak(q, K.tr(t), s); if (!talk.includes(q)) talk.push(q); };
   const busk = createBusk(K, { band, crowd, spot: { ...SPOT, y: spotY }, caseAt, from: [[-4860.5, 1574], [-4860.5, 1583], [-4826, 1562.5], [-4846, 1566.5 + 5], [-4847, 1583]], say });
   const doll = createDoll(K, bear), claw = createClaw(K, { band, m: MACHINES[1], geometry: bear, onWin: c => { doll.take(c); K.toast('인형을 뽑았어요! 🧸'); } }), booth = createBooth(K, { band, at: { x: BOOTH.x, y: by + .015, z: BOOTH.z - .1, yaw: 0 } }), spray = createSpray(K, { band, wall: TAG, bake });
-  let rival = null, dark = -1, slow = 0, bass = 0, queueN = -1, open = '', slide = null, sitting = null; const dance = createDance(K, { band, crowd, ring: RING, rival: () => rival?.d ? rival : null, say }), busy = () => busk.playing || claw.playing || booth.playing || spray.playing || dance.playing || slide || sitting;
+  let rival = null, dark = -1, slow = 0, bass = 0, queueN = -1, open = '', sitting = null; const dance = createDance(K, { band, crowd, ring: RING, rival: () => rival?.d ? rival : null, say }), busy = () => busk.playing || claw.playing || booth.playing || spray.playing || dance.playing || slide.playing || sitting;
   const callRival = async () => { const y = gy(RING.x, RING.z), A = rival = { o: new THREE.Group(), pose: { gesture: 'none', yaw: 0 }, x: RING.x + sin(RING.yaw) * 1.05, z: RING.z + cos(RING.yaw) * 1.05, y, yaw: RING.yaw + PI, base: RING.yaw + PI, npc: { uuid: 'hongdae-dancer-3', age: 24 }, t: 0 }; A.o.name = 'hongdae-play-dancer'; await loadPerson(A, look => ({ profile: look.archAvatar(A.npc, 'kr-youth-f', {}), opts: { id: A.npc.uuid, age: 24, job: 'youth' } }), g); if (!A.d || rival !== A || K.closed) { releaseCitizen(A); if (rival === A) rival = null; return; } A.o.position.set(A.x, A.y, A.z); K.scene.add(A.o); };
   const letGo = () => { const A = rival; rival = null; if (A) { A.el?.remove(); releaseCitizen(A); } };
   function stepRival(dt) { const A = rival; if (!A?.d) return; A.t -= dt; const d = A.do; let y = 0, w = 0; if (d) { d.t += dt / .46; const u = min(1, d.t); y = d.d === 2 ? sin(u * PI) * .42 : 0; w = d.d === 1 ? u * u * (3 - 2 * u) * 2 * PI : d.d === 0 ? sin(u * PI) * -.5 : 0; if (u === 1) A.do = null; } else if (A.t < 0) { A.t = 4.6; A.d.acts?.start('dance', { side: 'R' }); } A.o.position.y = A.y + y; A.o.rotation.y = A.base + w; A.d.step(dt, 0, undefined, A.pose); }
@@ -152,14 +186,14 @@ export async function create(K0) {
     m.visible = true; m.material.opacity += (v - m.material.opacity) * .06; };
   // ---- small prompts
   const GOODS = [['실로 엮은 팔찌 (5,000원)', 5000], ['손그림 엽서 (2,000원)', 2000], ['은실 반지 (15,000원)', 15000]], shop = { x: 0, z: 0, r: 1.5, icon: '🧶', label: '손으로 만든 것 구경하기', async run() { const q = shop.q, i = await K.ask('손으로 만든 것들', '하나씩 다 달라요. 마음에 드는 거 있어요?', GOODS.map(q => q[0]), '구경만 할게요'); if (i < 0 || K.closed) return; if (!await K.pay(GOODS[i][1])) return; if (q?.man) { crowd.act(q.man, 'give'); say(q.man, '고마워요. 오래 써 주세요!', 4); } g.hands?.react?.('take', { seconds: 1 }); K.reward('market', 20, { fx: 'flash', icon: '🧶' }); } };
-  const ride = { x: TOWER.x - .75, z: TOWER.z - 2.1, r: 1.5, icon: '🛝', label: '미끄럼틀 타기', ok: () => !busy() && K.onFoot(), run() { const at = { x: TOWER.x - .9, y: ty + 1.25, z: TOWER.z, yaw: -W2 }; slide = { t: -.9, at, hold: K.hold(at, { seat: .16, onStop: () => { slide = null; } }) }; K.cue('note', .2); } };
+  const slide = playgroundSlide(K, ty, busy);
   const sit = { x: 0, z: 0, r: 1.25, icon: '🪑', label: '앉아서 듣기', ok: () => !busy() && K.onFoot(), run() { const s = sit.s, h = K.hold({ x: s.x, y: s.y, z: s.z, yaw: s.yaw }, { seat: .46, focusY: 1.15, onStop: () => { sitting = null; } }); sitting = h; } };
   const nearest = (l, f = q => q) => { let b = null, d = 1e9; for (const q of l) { const e = K.away(f(q)); if (e < d) { d = e; b = q; } } return b; };
   return {
-    ring: RING, busk, claw, booth, spray, dance, doll, crowd, stalls, mesh, light, hourly, ride, shop, sit, get rival() { return rival; }, // for tests
+    ring: RING, busk, claw, booth, spray, dance, doll, crowd, stalls, mesh, light, hourly, ride: slide.prompt, shop, sit, get rival() { return rival; }, // for tests
     near(x, z, out) {
       if (sitting) { out.push({ kind: 'place', d: 0, r: 1, icon: '⏹️', label: K.tr('일어나기'), run: () => sitting?.stop() }); return; } if (busy()) return;
-      for (const q of [busk.prompt, claw.prompt, booth.prompt, spray.prompt, dance.prompt, ride]) K.prompt(out, q);
+      for (const q of [busk.prompt, claw.prompt, booth.prompt, spray.prompt, dance.prompt, slide.prompt]) K.prompt(out, q);
       const s = nearest(stalls.filter(q => q.open), q => q.front); if (s) { shop.x = s.front.x; shop.z = s.front.z; shop.q = s; K.prompt(out, shop); } const c = nearest(SEATS); if (c) { sit.x = c.x; sit.z = c.z; sit.s = c; K.prompt(out, sit); }
       if (doll.on) { doll.prompt.x = x; doll.prompt.z = z; doll.prompt.low = -3; const n = out.length; K.prompt(out, doll.prompt); if (out.length > n) out.at(-1).d = 3; }
     },
@@ -167,9 +201,9 @@ export async function create(K0) {
       const far = K.away(K.site) > 420; mesh.visible = light.visible = !far; const d = K.dark(); if (abs(d - dark) > .01) { dark = d; glow.emissiveIntensity = .06 + d * 1.5; mat.emissiveIntensity = d * .34; if (claw.dolls) { claw.dolls.material.emissive.set('#6b5a52'); claw.dolls.material.emissiveIntensity = d * .5; } }
       if ((slow -= dt) < 0) { slow = 1; hourly(); } crowd.tick(dt); busk.tick(dt); claw.tick(dt); booth.tick(dt); spray.tick(dt); dance.tick(dt); doll.tick(); stepRival(dt); pool('busk', SPOT.x, SPOT.z, 6.6, busk.playing ? d * (.45 + .5 * (busk.state?.heat || 0)) : 0); pool('dance', RING.x, RING.z, 5, dance.playing ? d * .75 : 0);
       for (let i = talk.length; i--;) { const q = talk[i]; if (q.dead || !q.el) { q.el?.remove(); q.el = null; talk.splice(i, 1); } else bubble(q, dt); }
-      if (slide) { const s = slide; s.t += dt; const u = max(0, min(1, s.t / 1.15)), e = u * u * .75 + u * .25; s.at.x = TOWER.x - 1.3 - e * 2.15; s.at.y = ty + 1.25 - 1.12 * min(1, e / .82) + .06 * sin(e * PI) - .02; if (s.t > 0 && !s.y) { s.y = 1; K.cue('descend', .12); } if (s.t > 1.5) { s.hold.stop(); st.pos.set(TOWER.x - 3.95, gy(TOWER.x - 3.95, TOWER.z), TOWER.z); K.reward('slide', 20); } }
+      slide.tick(dt);
       if (dark > .5 && queueN === 1 && !busk.playing && !dance.playing && window.__koopSfx?.on && globalThis.__koopAC?.state === 'running') { const c = K.away(CLUB); if (c < 34 && (bass -= dt) < 0) { bass = .484; band.door(globalThis.__koopAC.currentTime + .02, .22 * (1 - c / 34) ** 1.6); } }
     },
-    dispose() { busk.dispose(); claw.dispose(); booth.dispose(); spray.dispose(); dance.dispose(); doll.drop(); slide?.hold.stop(); sitting?.stop(); for (const q of talk) q.el?.remove(); letGo(); crowd.dispose(); bear.dispose(); map.dispose(); litMap.dispose(); },
+    dispose() { busk.dispose(); claw.dispose(); booth.dispose(); spray.dispose(); dance.dispose(); doll.drop(); slide.stop(); sitting?.stop(); for (const q of talk) q.el?.remove(); letGo(); crowd.dispose(); bear.dispose(); map.dispose(); litMap.dispose(); },
   };
 }

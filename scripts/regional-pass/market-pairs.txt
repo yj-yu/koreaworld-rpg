@@ -215,17 +215,3 @@ pyeongtaek|통복시장|Tongbok|안중시장|Anjung
 hoein|회인재래시장|Hoein|청주시/오창전통시장|Ochang
 @chungnam|금산군|Geumsan
 majeon|마전시장|Majeon|논산시/연무안심시장|Yeonmu Ansim
-
-# Directory pairs use a named merchandise category and full district keys.
-@gangwon|철원군|Cheorwon
-wasu|강원 철원군/와수시장|Wasu|경기 포천시/운천전통시장|Uncheon|농산물
-@gyeongnam|남해군|Namhae
-nammyeon|경남 남해군/남면공설시장|Nam-myeon|경남 하동군/계천공설시장|Gyecheon|수산물
-@gyeongnam|산청군|Sancheong
-dangye|경남 산청군/단계시장|Dangye|경남 합천군/삼가시장|Samga|농산물
-@gyeongnam|창원시|Changwon
-jindong|경남 창원시/진동전통시장|Jindong|경남 고성군/영오시장|Yeongo|수산물
-@gyeongbuk|포항시|Pohang
-yeonil|경북 포항시/연일전통시장|Yeonil|경북 경주시/서면시장|Seomyeon|수산물
-@jeonnam|나주시|Naju
-nampyeong|전남 나주시/남평5일시장|Nampyeong|전남 화순군/이양전통시장|Iyang|농산물

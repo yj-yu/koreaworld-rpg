@@ -24,7 +24,6 @@ import { createDowned } from './custody-ambulance.js';
 import { wayIn } from './drive-in.js';
 import { sayAt } from '../npc/speech-bubble.js';
 import { RIGHTS, spoken } from '../life/rights.js';
-import { walletHolder } from '../god/body-selection.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, ceil, PI } = Math;
 const ease = k => k * k * (3 - 2 * k);
@@ -320,18 +319,22 @@ export function createService(c) {
       if (g()?.st !== st || st.seat !== seat || st.mode !== 'walk' || st.metro) return;
       j.front = outside(base);
       const room = R.custodyRoom(THREE), [x0, z, yaw] = R.SPOT.cell, mates = friends({ id: stayId('custody', base.name, base), at: base }), x = [x0, x0 + .8, x0 - .8].find(a => !mates.some(f => hypot(f.x - a, f.z - z) < .6)) ?? x0; // 먼저 온 친구 옆에 선다
-      S = await openStay({
-        kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, signal,
-        covered() { free0(); clear(j); }, onGone: () => over(j, 'lost'),
-        async ready(s) {
-          if (j.end) { s.close(); return; }
-          j.S = s; // The service can end before the next frame, even while uniforms are loading.
-          const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
-          j.desk = at('officer', 'police-desk-'); j.guard = at('escort', 'police-cell-');
-          for (let t = 0; t < 60 && !j.end && !s.over && !(j.desk.ready && j.guard.ready); t++) await new Promise(r => setTimeout(r, 50));
-        },
-      });
-      j.SPOT = R.SPOT;
+      try {
+        S = await openStay({
+          kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, signal,
+          covered() { free0(); clear(j); }, onGone: () => over(j, 'lost'),
+          async ready(s) {
+            if (j.end) { s.close(); return; }
+            j.S = s; // The service can end before the next frame, even while uniforms are loading.
+            const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
+            j.desk = at('officer', 'police-desk-'); j.guard = at('escort', 'police-cell-');
+            for (let t = 0; t < 60 && !j.end && !s.over && !(j.desk.ready && j.guard.ready); t++) await new Promise(r => setTimeout(r, 50));
+          },
+        });
+        j.SPOT = R.SPOT;
+      } finally {
+        if (!S) room.dispose();
+      }
     })().catch(e => { if (!j.end && e?.message !== 'called off') console.warn('[custody]', e); }).finally(() => { done = true; });
     while (!done) yield;
     if (j.held) { j.held = false; if (!S) free0(); }
@@ -353,12 +356,7 @@ export function createService(c) {
     }
   }
   /** 벌금은 어떤 끝이든 한 번만 */
-  function pay(j) {
-    if (j.paid) return;
-    j.paid = true;
-    if (!j.holder || j.holder !== walletHolder()) return;
-    try { j.o.settle?.(); } catch (e) { console.warn('[custody]', e); }
-  }
+  function pay(j) { if (j.paid) return; j.paid = true; try { j.o.settle?.(); } catch (e) { console.warn('[custody]', e); } }
   async function leave(j) {
     const { S } = j;
     const active = () => !j.end && S?.check();
@@ -382,18 +380,6 @@ export function createService(c) {
     if (active()) { S.close(j.front); over(j, 'done'); }
   }
 
-  // Settle while the old wallet is live. An aborted switch leaves the
-  // arrest in place, with that payment already recorded.
-  function beforeChange(event) {
-    if (job && !event.defaultPrevented) pay(job);
-  }
-  function changed() {
-    if (!job) return;
-    // Even a forced change without body-save cannot bill the new citizen.
-    job.paid = true;
-    over(job, 'changed');
-  }
-
   // ---- 끝 ----
   function clear(j) {
     j.run?.release?.({ siren: false }); j.run = null; if (j.van?.state !== 'end') j.van?.release({ siren: false }); j.van = null; j.call?.cancel(); j.call = null;
@@ -403,12 +389,8 @@ export function createService(c) {
   }
   function over(j, why) {
     if (j.end) return; j.end = why; if (job === j) job = null; if (j.amb) { j.amb.held = null; j.amb = null; }
-    globalThis.removeEventListener?.('koop:body-save', beforeChange);
-    globalThis.removeEventListener?.('koop:body', changed);
-    // Invalidate the seat before closing, so the new body keeps its position.
-    if (why === 'changed') j.entry?.abort();
-    if (j.S?.check()) j.S.close(j.front);
     j.entry?.abort();
+    if (j.S?.check()) j.S.close(j.front);
     if (j.ride && !j.ride.over) j.ride.end('lost');
     j.S = j.desk = j.guard = j.ride = j.tale = null;
     if (j.seat) card.hide(); letGo(j); lock('custody', false); clear(j);
@@ -430,9 +412,6 @@ export function createService(c) {
       if (job || st.metro || !['walk', 'drive'].includes(st.mode)) return false;
       const base = dispatch.nearest?.('police', st.pos.x, st.pos.z, FAR); if (!base) return false;
       job = { id: 'custody' + ++serial, lv, o: { ready: () => st.mode === 'walk', fine: 0, ...o }, base, title: `${base.name}로 이동 중`, crew: [], inside: [], also: [], dt: 0, end: null, car: null, skip: false, cuffs: 'cuffed', lie: 0 };
-      job.holder = walletHolder();
-      globalThis.addEventListener?.('koop:body-save', beforeChange);
-      globalThis.addEventListener?.('koop:body', changed);
       job.why = g()?.traffic?.wanted?.reason || ''; { const e = D.lying(); job.beaten = !!e && e.felled === 'police' && e.by == null; job.down = !!e && !job.beaten; } job.tale = job.down ? fallen(job) : story(job); return true;
     },
     frame(dt, now, addOb) {

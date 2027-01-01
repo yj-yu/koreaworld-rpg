@@ -1,0 +1,1689 @@
+{
+ "sources": {
+  "kt-chuncheon": "https://www.ktriptips.com/kor/tourspot/127933",
+  "ency-dongbaek": "https://encykorea.aks.ac.kr/Article/E0016499",
+  "kyobo-kimyujeong": "https://ebook-product.kyobobook.co.kr/dig/epd/sam/E000002970135",
+  "etoday-kimyujeong": "https://bravo.etoday.co.kr/view/atc_view/7281",
+  "kt-hyoseok": "https://www.ktriptips.com/kor/tourspot/2605275",
+  "etoday-hyoseok": "https://bravo.etoday.co.kr/view/atc_view/7682",
+  "dh-hyoseok": "https://dh.aks.ac.kr/Edu/wiki/index.php/평창_이효석문학관",
+  "kyobo-hyoseok": "https://ebook-product.kyobobook.co.kr/dig/epd/ebook/E000011326647",
+  "kyobo-haebaragi": "https://ebook-product.kyobobook.co.kr/dig/epd/ebook/E000005830742",
+  "nate-hyoseok": "https://view.nate.com/travel/view/69440/",
+  "kt-wonju": "https://www.ktriptips.com/kor/tourspot/128230",
+  "sidae-pkr": "https://www.sidae.com/article/2017021516408097863",
+  "ridi-writers": "https://ridibooks.com/author/1569",
+  "imaeil-tongyeong": "https://www.imaeil.com/page/view/2026040814031916362",
+  "kt-nanseolheon": "https://www.ktriptips.com/kor/tourspot/2773086",
+  "kt-nanseolheon2": "https://www.ktriptips.com/kor/tourspot/2605196",
+  "lti-nanseolheon": "https://library.ltikorea.or.kr/node/43129",
+  "ency-yuseonsa": "https://encykorea.aks.ac.kr/Article/E0041536",
+  "kb-heogyun": "https://kbmaeil.com/article/201504300129049",
+  "dh-heo": "https://dh.aks.ac.kr/Edu/wiki/index.php/강릉_허균%C2%B7허난설헌_생가",
+  "kt-inhwan": "https://www.ktriptips.com/kor/culture/1932440",
+  "ency-inhwan": "https://encykorea.aks.ac.kr/Article/E0021081",
+  "seoul-inhwan": "https://m.seoul.co.kr/news/2004/12/16/20041216067001",
+  "ohmy-inhwan": "https://www.ohmynews.com/NWS_Web/Mobile/at_pg.aspx?CNTN_CD=A0003263786",
+  "kc-sonagi": "https://info.koreacharts.com/tour/753619/contents.html",
+  "mom-sonagi": "https://mom-mom.net/travel/places/64d2f0b4d6eb41bb4f202245",
+  "ency-hwang": "https://encykorea.aks.ac.kr/Article/E0071297",
+  "ency-sonagi": "https://encykorea.aks.ac.kr/Article/E0029955",
+  "khan-hwang": "https://www.khan.co.kr/article/201203092021065/amp",
+  "etoday-hwang": "https://bravo.etoday.co.kr/view/atc_view/6499",
+  "imaeil-hwang": "https://www.imaeil.com/page/view/2000091500003511426",
+  "kt-jiyong": "https://www.ktriptips.com/kor/tourspot/127281",
+  "ok-jiyong": "https://xn--ok0b236bp0a.com/place/11505",
+  "ency-jiyong": "https://encykorea.aks.ac.kr/Article/E0050955",
+  "comm-jiyong": "https://commbooks.com/도서/정지용-시선-초판본",
+  "brunch-jiyong": "https://brunch.co.kr/@hitchwill/10584",
+  "imaeil-jiyong": "https://www.imaeil.com/page/view/2026102614014904030",
+  "ok-manhae": "https://xn--ok0b236bp0a.com/place/13983",
+  "kt-manhae": "https://www.ktriptips.com/kor/tourspot/125931",
+  "hub-manhae": "https://mediahub.seoul.go.kr/archives/2007152",
+  "aju-manhae": "https://www.ajunews.com/view/20230710145307753",
+  "seoul-manhae": "https://m.seoul.co.kr/news/2021/07/05/20210705022002",
+  "kt-yuksa": "https://www.ktriptips.com/kor/culture/2721929",
+  "ency-yuksa": "https://encykorea.aks.ac.kr/Article/E0070550",
+  "kyobo-yuksa": "https://ebook-product.kyobobook.co.kr/dig/epd/sam/E000002932163",
+  "kb-yuksa": "https://kbmaeil.com/article/202002030270308",
+  "imaeil-yuksa": "https://www.imaeil.com/page/view/2014020711033577572",
+  "vk-pkr": "https://english.visitkorea.or.kr/enu/ATR/SI_EN_3_1_1_1.jsp?cid=3097953",
+  "seoul-pkr": "https://www.seoul.co.kr/news/2008/05/22/20080522019003",
+  "kt-chunsu": "https://www.ktriptips.com/kor/culture/1000981",
+  "seoul-chunsu": "https://m.seoul.co.kr/news/2022/01/03/20220103024002",
+  "ency-chunsu": "https://encykorea.aks.ac.kr/Article/E0011266",
+  "kt-cheongma": "https://www.ktriptips.com/kor/culture/2755674",
+  "ency-sicho": "https://encykorea.aks.ac.kr/Article/E0056435",
+  "ency-saengmyeong": "https://encykorea.aks.ac.kr/Article/E0027509",
+  "seoul-cheongma": "https://m.seoul.co.kr/news/2022/04/04/20220404024003",
+  "kn-cheongma": "https://knnews.co.kr/news/articleView.php?idxno=383894",
+  "kn-cheongma2": "https://knnews.co.kr/news/articleView.php?idxno=510092",
+  "kt-taebaek": "https://www.ktriptips.com/kor/culture/654770",
+  "ency-taebaek": "https://encykorea.aks.ac.kr/Article/E0058924",
+  "khan-taebaek": "https://weekly.khan.co.kr/article/19442",
+  "brunch-taebaek": "https://brunch.co.kr/@njs/351",
+  "kt-honbul": "https://www.ktriptips.com/kor/tourspot/128126",
+  "ency-honbul": "https://encykorea.aks.ac.kr/Article/E0063898",
+  "ency-honbulhouse": "https://encykorea.aks.ac.kr/Article/E0069515",
+  "seoul-honbul": "https://m.seoul.co.kr/news/2005/01/06/20050106065001",
+  "kt-gosan": "https://www.ktriptips.com/kor/culture/2612901",
+  "kt-nogudang": "https://www.ktriptips.com/kor/tourspot/126417",
+  "kt-bogil": "https://www.ktriptips.com/kor/tourspot/1704536",
+  "khan-gosan": "https://www.khan.co.kr/article/200412231616081/amp"
+ },
+ "houses": [
+  {
+   "id": "chuncheon",
+   "ko": "김유정문학촌",
+   "writer": {
+    "ko": "김유정",
+    "from": 1908,
+    "to": 1937
+   },
+   "gate": {
+    "hero": "lit-chuncheon-kimyoujeong",
+    "local": [
+     22.7,
+     12.4
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9.5,
+     17.5
+    ],
+    [
+     "1101",
+     "0229",
+     9.5,
+     17
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 2000,
+   "life": [
+    [
+     1908,
+     "춘천 실레마을에서 태어남"
+    ],
+    [
+     1931,
+     "고향에 야학을 열고, 이듬해 금병의숙으로 넓힘"
+    ],
+    [
+     1937,
+     "세상을 떠남"
+    ],
+    [
+     1938,
+     "소설 21편을 모은 유고집이 나옴"
+    ],
+    [
+     2002,
+     "생가를 되살리고 문학촌을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "동백꽃",
+     "y": 1938,
+     "n": "세상을 떠난 다음 해 12월에 나온 단편집. 소설 21편, 410쪽",
+     "bind": "cloth"
+    }
+   ],
+   "scene": {
+    "k": "pestle",
+    "ko": "디딜방아와 장독대",
+    "text": "실레마을 농가의 마당. 발로 밟아 곡식을 찧던 디딜방아와 장독이 이웃들의 이야기가 오가던 자리였습니다"
+   },
+   "room": {
+    "k": "ondol",
+    "ko": "1930년대 글방",
+    "text": "온돌방에 앉은뱅이책상과 남포등을 둔 1930년대 농촌의 글방입니다",
+    "things": [
+     "brazier",
+     "papers"
+    ]
+   },
+   "garden": [
+    {
+     "k": "jars",
+     "ko": "장독대",
+     "text": "장과 김치를 담아 두던 옹기들입니다. 생가 옆에도 소설의 한 장면을 꾸민 장독대가 있습니다"
+    }
+   ],
+   "at": [
+    "kt-chuncheon",
+    "ency-dongbaek",
+    "kyobo-kimyujeong",
+    "etoday-kimyujeong"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "장독대가 놓인 자리"
+   ]
+  },
+  {
+   "id": "pyeongchang",
+   "ko": "이효석문학관",
+   "writer": {
+    "ko": "이효석",
+    "from": 1907,
+    "to": 1942
+   },
+   "gate": {
+    "hero": "lit-pyeongchang-leehyoseok",
+    "local": [
+     -3.7,
+     -8.6
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0501",
+     "0930",
+     9,
+     18.5
+    ],
+    [
+     "1001",
+     "0430",
+     9,
+     17.5
+    ]
+   ],
+   "last": 0.5,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ],
+    "moves": true
+   },
+   "fee": 2000,
+   "life": [
+    [
+     1907,
+     "평창에서 태어남"
+    ],
+    [
+     1928,
+     "잡지 조선지광에 첫 소설을 실음"
+    ],
+    [
+     1936,
+     "잡지 조광 10월호에 「메밀꽃 필 무렵」을 실음"
+    ],
+    [
+     1942,
+     "서른여섯에 세상을 떠남"
+    ],
+    [
+     2002,
+     "봉평 언덕에 문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "해바라기",
+     "y": 1939,
+     "n": "「삽화」 등이 실린 단편집",
+     "bind": "cloth"
+    },
+    {
+     "ko": "화분",
+     "y": 1939,
+     "n": "1939년에 쓴 장편 소설",
+     "bind": "cloth"
+    },
+    {
+     "ko": "벽공무한",
+     "y": 1941,
+     "n": "1941년에 나온 장편 소설",
+     "bind": "cloth"
+    }
+   ],
+   "scene": {
+    "k": "mill",
+    "ko": "봉평의 물레방아",
+    "text": "장돌뱅이들이 봉평장과 대화장 사이 밤길을 걷던 때의 물레방아입니다. 냇물이 바퀴를 돌리고, 바퀴가 방아를 듭니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "창작실",
+    "text": "영문학을 공부하고 학교에서 가르친 작가의 1930년대 양식 서재입니다",
+    "things": [
+     "clock",
+     "flowers"
+    ]
+   },
+   "garden": [
+    {
+     "k": "buckwheat",
+     "ko": "메밀밭",
+     "text": "7월 초에 심어 8월 하순부터 9월 중순까지 흰 꽃이 핍니다"
+    }
+   ],
+   "at": [
+    "kt-hyoseok",
+    "etoday-hyoseok",
+    "dh-hyoseok",
+    "kyobo-hyoseok",
+    "kyobo-haebaragi",
+    "nate-hyoseok"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "메밀밭의 자리와 크기: 봉평의 넓은 메밀밭을 줄인 본보기 밭"
+   ]
+  },
+  {
+   "id": "wonju",
+   "ko": "박경리문학공원",
+   "writer": {
+    "ko": "박경리",
+    "from": 1926,
+    "to": 2008
+   },
+   "gate": {
+    "hero": "lit-wonju-parkkyongni",
+    "local": [
+     17,
+     -37
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     10,
+     17
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feasts"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1926,
+     "통영에서 태어남"
+    ],
+    [
+     1955,
+     "단편 「계산」으로 문단에 나옴"
+    ],
+    [
+     1969,
+     "대하소설 『토지』를 쓰기 시작함"
+    ],
+    [
+     1980,
+     "원주 단구동 집으로 옮겨 옴"
+    ],
+    [
+     1994,
+     "8월 15일 새벽 『토지』를 마침"
+    ],
+    [
+     1999,
+     "옛집을 지킨 공원을 엶"
+    ],
+    [
+     2008,
+     "세상을 떠나 통영에 묻힘"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "불신시대",
+     "y": 1957,
+     "n": "1957년에 발표한 소설",
+     "bind": "paper"
+    },
+    {
+     "ko": "김약국의 딸들",
+     "y": 1962,
+     "n": "고향 통영을 무대로 한 장편 소설",
+     "bind": "cloth"
+    },
+    {
+     "ko": "토지",
+     "n": "1969년부터 1994년까지 쓴 소설. 4부와 5부를 이 집에서 썼습니다",
+     "bind": "set"
+    }
+   ],
+   "scene": {
+    "k": "plot",
+    "ko": "손수 가꾼 텃밭",
+    "text": "작가는 글을 쓰는 틈틈이 뜰의 텃밭을 손수 가꾸었습니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "『토지』를 마친 방",
+    "text": "원고지와 안경, 사전을 둔 1980년대 살림집의 책상입니다",
+    "things": [
+     "papers",
+     "spectacles",
+     "jar"
+    ]
+   },
+   "garden": [
+    {
+     "k": "plot",
+     "ko": "텃밭",
+     "text": "봄부터 가을까지 상추와 고추가, 가을에는 배추가 자랍니다"
+    }
+   ],
+   "at": [
+    "kt-wonju",
+    "sidae-pkr",
+    "ridi-writers",
+    "imaeil-tongyeong",
+    "seoul-pkr"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "텃밭의 자리와 작물",
+    "열두 시부터 한 시까지의 쉬는 시간은 넣지 않음"
+   ]
+  },
+  {
+   "id": "gangneung",
+   "ko": "허균허난설헌기념관",
+   "writer": {
+    "ko": "허난설헌",
+    "from": 1563,
+    "to": 1589
+   },
+   "gate": {
+    "building": [
+     170427,
+     -24900
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1563,
+     "강릉에서 태어남. 아우 허균과 함께 시를 배움"
+    ],
+    [
+     1570,
+     "여덟 살에 「광한전백옥루상량문」을 지었다고 전함"
+    ],
+    [
+     1589,
+     "스물일곱에 세상을 떠남"
+    ],
+    [
+     1608,
+     "허균이 남은 시를 모아 『난설헌집』을 목판으로 펴냄"
+    ],
+    [
+     2007,
+     "기념관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "난설헌집",
+     "y": 1608,
+     "n": "시 210수가 실린 목판본. 시인의 뜻에 따라 많은 원고가 불에 탔습니다",
+     "bind": "thread"
+    },
+    {
+     "ko": "홍길동전",
+     "n": "아우 허균이 지었다고 전하는 한글 소설",
+     "bind": "thread"
+    }
+   ],
+   "scene": {
+    "k": "hanok",
+    "ko": "초당동의 집",
+    "text": "솔숲 안 생가터의 기와집입니다. 안채와 사랑채가 담으로 나뉘고 드나드는 문도 달랐습니다"
+   },
+   "room": {
+    "k": "sarang",
+    "ko": "시를 짓던 방",
+    "text": "벼루와 붓, 종이와 먹을 둔 조선 시대 규방의 책상입니다",
+    "things": [
+     "screen",
+     "chest"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-nanseolheon",
+    "kt-nanseolheon2",
+    "lti-nanseolheon",
+    "ency-yuseonsa",
+    "kb-heogyun",
+    "dh-heo"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽",
+    "『난설헌집』의 해: 백과사전의 다른 항목은 중국에서 먼저 나온 해와 1692년 판을 적음"
+   ]
+  },
+  {
+   "id": "inje",
+   "ko": "박인환문학관",
+   "writer": {
+    "ko": "박인환",
+    "from": 1926,
+    "to": 1956
+   },
+   "gate": {
+    "building": [
+     105331,
+     -55062
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9.5,
+     18
+    ]
+   ],
+   "last": 0.5,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1926,
+     "8월 15일 인제에서 태어남"
+    ],
+    [
+     1945,
+     "서울에 책방 마리서사를 엶"
+    ],
+    [
+     1946,
+     "시 「거리」로 문단에 나옴"
+    ],
+    [
+     1951,
+     "부산에서 동인 후반기를 만듦"
+    ],
+    [
+     1955,
+     "『박인환 선시집』을 펴냄"
+    ],
+    [
+     1956,
+     "서른 해를 못 채우고 세상을 떠남"
+    ],
+    [
+     2009,
+     "고향에 문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "박인환 선시집",
+     "y": 1955,
+     "n": "살아서 낸 단 한 권의 시집. 시 56편, 240쪽",
+     "bind": "cloth"
+    }
+   ],
+   "scene": {
+    "k": "horse",
+    "ko": "책 읽는 목마",
+    "text": "「목마와 숙녀」를 떠올리게 하는 나무 말입니다. 문학관 뜰에도 목마 조형물이 있습니다"
+   },
+   "room": {
+    "k": "shop",
+    "ko": "책방 마리서사",
+    "text": "1945년부터 1948년까지 시인들이 모이던 서울의 책방을 되살린 방입니다",
+    "things": [
+     "stool"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-inhwan",
+    "ency-inhwan",
+    "seoul-inhwan",
+    "ohmy-inhwan"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽"
+   ]
+  },
+  {
+   "id": "yangpyeong",
+   "ko": "황순원문학촌 소나기마을",
+   "writer": {
+    "ko": "황순원",
+    "from": 1915,
+    "to": 2000
+   },
+   "gate": {
+    "building": [
+     35285,
+     -3153
+    ]
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9.5,
+     18
+    ],
+    [
+     "1101",
+     "0229",
+     9.5,
+     17
+    ]
+   ],
+   "last": 0.5,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ],
+    "moves": true
+   },
+   "fee": 2000,
+   "life": [
+    [
+     1915,
+     "평안남도 대동군에서 태어남"
+    ],
+    [
+     1931,
+     "시 「나의 꿈」을 발표함"
+    ],
+    [
+     1934,
+     "첫 시집 『방가』를 펴냄"
+    ],
+    [
+     1940,
+     "첫 단편집을 내고 소설에 힘을 쏟음"
+    ],
+    [
+     1953,
+     "「소나기」를 발표함"
+    ],
+    [
+     2000,
+     "세상을 떠남"
+    ],
+    [
+     2009,
+     "양평에 문학촌을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "방가",
+     "y": 1934,
+     "n": "일본 유학 시절에 낸 첫 시집. 시 27편",
+     "bind": "paper"
+    },
+    {
+     "ko": "늪",
+     "y": 1940,
+     "n": "처음에는 『황순원 단편집』이라는 이름으로 나왔습니다",
+     "bind": "cloth"
+    },
+    {
+     "ko": "목넘이마을의 개",
+     "y": 1948,
+     "n": "해방 뒤에 쓴 단편 일곱 편",
+     "bind": "paper"
+    },
+    {
+     "ko": "학",
+     "y": 1956,
+     "n": "「소나기」가 실린 단편집",
+     "bind": "cloth"
+    }
+   ],
+   "scene": {
+    "k": "sheaf",
+    "ko": "수숫단 움막",
+    "text": "베어 낸 수숫단을 세워 비를 긋던 자리입니다. 마을 뜰에 수숫단 오솔길이 있습니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "마지막 서재",
+    "text": "마지막까지 일하던 서재를 옮겨 온 방입니다. 왼쪽에는 늘 입던 트렌치코트와 베레모가 걸려 있습니다",
+    "things": [
+     "screen",
+     "coat",
+     "clock"
+    ]
+   },
+   "garden": [
+    {
+     "k": "sheaf",
+     "ko": "수숫단",
+     "text": "수숫대를 묶어 세워 말리는 단입니다. 속이 비어 아이 둘쯤은 비를 피할 수 있습니다"
+    },
+    {
+     "k": "stones",
+     "ko": "징검다리",
+     "text": "개울을 건너던 돌다리를 본뜬 돌들입니다"
+    }
+   ],
+   "at": [
+    "kc-sonagi",
+    "mom-sonagi",
+    "ency-hwang",
+    "ency-sonagi",
+    "khan-hwang",
+    "etoday-hwang",
+    "imaeil-hwang"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽",
+    "수숫단과 징검돌이 놓인 자리"
+   ]
+  },
+  {
+   "id": "okcheon",
+   "ko": "정지용문학관",
+   "writer": {
+    "ko": "정지용",
+    "from": 1902,
+    "to": 1950
+   },
+   "gate": {
+    "building": [
+     53288,
+     138859
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1902,
+     "옥천에서 태어남"
+    ],
+    [
+     1923,
+     "교토 도시샤대학 영문과에 들어감"
+    ],
+    [
+     1926,
+     "「카페 프란스」 등을 발표함"
+    ],
+    [
+     1935,
+     "『정지용 시집』을 펴냄"
+    ],
+    [
+     1941,
+     "『백록담』을 펴냄"
+    ],
+    [
+     1950,
+     "전쟁 중에 소식이 끊김"
+    ],
+    [
+     1988,
+     "금지되었던 작품이 풀림"
+    ],
+    [
+     1996,
+     "헐렸던 생가를 되살림"
+    ],
+    [
+     2005,
+     "문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "정지용 시집",
+     "y": 1935,
+     "n": "시문학사에서 낸 첫 시집. 시 87편과 산문 2편",
+     "bind": "cloth"
+    },
+    {
+     "ko": "백록담",
+     "y": 1941,
+     "n": "문장사에서 낸 두 번째 시집",
+     "bind": "cloth"
+    },
+    {
+     "ko": "지용시선",
+     "y": 1946,
+     "n": "두 시집에서 시인이 스스로 25편을 골랐습니다",
+     "bind": "paper"
+    }
+   ],
+   "scene": {
+    "k": "huts",
+    "ko": "실개천 옆 초가",
+    "text": "되살린 생가의 초가 두 채입니다. 앞으로 실개천이 흐르고 옆에 물레방아가 있습니다"
+   },
+   "room": {
+    "k": "ondol",
+    "ko": "질화로가 있는 방",
+    "text": "약재를 다루던 집이라 약장이 있습니다. 질화로와 등잔은 시 「향수」의 살림살이입니다",
+    "things": [
+     "brazier",
+     "medicine",
+     "papers"
+    ]
+   },
+   "garden": [
+    {
+     "k": "mill",
+     "ko": "물레방아",
+     "text": "생가 옆 물레방아입니다. 물이 어는 한겨울에는 바퀴가 멈춥니다"
+    }
+   ],
+   "at": [
+    "kt-jiyong",
+    "ok-jiyong",
+    "ency-jiyong",
+    "comm-jiyong",
+    "brunch-jiyong",
+    "imaeil-jiyong"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "지도 건물 가운데 어느 채가 문학관인지와 문이 난 쪽",
+    "물레방아의 자리와 크기"
+   ],
+   "line": {
+    "ko": "넓은 벌 동쪽 끝으로",
+    "of": "향수"
+   }
+  },
+  {
+   "id": "hongseong",
+   "ko": "만해문학체험관",
+   "writer": {
+    "ko": "한용운",
+    "from": 1879,
+    "to": 1944
+   },
+   "gate": {
+    "building": [
+     -37505,
+     111434
+    ]
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9,
+     18
+    ],
+    [
+     "1101",
+     "0229",
+     9,
+     17
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ],
+    "moves": true
+   },
+   "fee": 0,
+   "life": [
+    [
+     1879,
+     "홍성 결성에서 태어남"
+    ],
+    [
+     1910,
+     "『조선불교유신론』을 씀"
+    ],
+    [
+     1919,
+     "삼일 운동 때 민족 대표 33인으로 서명함"
+    ],
+    [
+     1926,
+     "시집 『님의 침묵』을 펴냄"
+    ],
+    [
+     1933,
+     "서울 성북동에 심우장을 지음"
+    ],
+    [
+     1944,
+     "심우장에서 세상을 떠남"
+    ],
+    [
+     1992,
+     "생가를 되살림"
+    ],
+    [
+     2007,
+     "체험관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "님의 침묵",
+     "y": 1926,
+     "n": "근대 시의 큰 봉우리로 꼽히는 시집",
+     "bind": "paper"
+    }
+   ],
+   "scene": {
+    "k": "hut",
+    "ko": "결성의 초가",
+    "text": "방 두 칸에 부엌 한 칸, 싸리 울타리를 두른 일자 초가입니다"
+   },
+   "room": {
+    "k": "ondol",
+    "ko": "앉은뱅이책상이 있는 방",
+    "text": "생가의 방처럼 앉은뱅이책상 하나만 둔 방입니다",
+    "things": [
+     "papers"
+    ]
+   },
+   "garden": [
+    {
+     "k": "jars",
+     "ko": "장독대",
+     "text": "생가 뒤꼍의 우물과 장독대를 본뜬 옹기들입니다"
+    }
+   ],
+   "at": [
+    "ok-manhae",
+    "kt-manhae",
+    "hub-manhae",
+    "aju-manhae",
+    "seoul-manhae"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽",
+    "장독대가 놓인 자리"
+   ],
+   "line": {
+    "ko": "님은 갔습니다",
+    "of": "님의 침묵"
+   }
+  },
+  {
+   "id": "andong",
+   "ko": "이육사문학관",
+   "writer": {
+    "ko": "이육사",
+    "from": 1904,
+    "to": 1944
+   },
+   "gate": {
+    "hero": "lit-andong-yiyuksa",
+    "local": [
+     0,
+     8
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9,
+     18
+    ],
+    [
+     "1101",
+     "0229",
+     9,
+     17
+    ]
+   ],
+   "last": 0.5,
+   "rest": {
+    "off": [
+     "newyear",
+     "feasts"
+    ],
+    "moves": true
+   },
+   "fee": 2000,
+   "life": [
+    [
+     1904,
+     "안동 도산 원촌에서 태어남"
+    ],
+    [
+     1925,
+     "의열단에 들어가 독립운동을 함"
+    ],
+    [
+     1927,
+     "대구에서 옥에 갇힘. 평생 열일곱 번 옥고를 치름"
+    ],
+    [
+     1933,
+     "이 무렵부터 육사라는 이름으로 시를 발표함"
+    ],
+    [
+     1944,
+     "1월 16일 베이징 감옥에서 순국함"
+    ],
+    [
+     1946,
+     "『육사 시집』이 나옴"
+    ],
+    [
+     2004,
+     "태어난 마을에 문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "육사 시집",
+     "y": 1946,
+     "n": "10월 20일에 나온 유고 시집. 70쪽 남짓한 얇은 책",
+     "bind": "paper"
+    }
+   ],
+   "scene": {
+    "k": "arbour",
+    "ko": "청포도 시렁",
+    "text": "시 「청포도」를 기려 문학관 뜰에 청포도 밭을 가꿉니다"
+   },
+   "room": {
+    "k": "ondol",
+    "ko": "원촌의 방",
+    "text": "육필 원고와 안경을 둔 1930년대 방입니다",
+    "things": [
+     "spectacles",
+     "papers",
+     "chest"
+    ]
+   },
+   "garden": [
+    {
+     "k": "arbour",
+     "ko": "청포도 시렁",
+     "text": "4월에 잎이 나고 한여름에 푸른 송이가 달립니다. 겨울에는 마른 덩굴만 남습니다"
+    }
+   ],
+   "at": [
+    "kt-yuksa",
+    "ency-yuksa",
+    "kyobo-yuksa",
+    "kb-yuksa",
+    "imaeil-yuksa"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "포도 시렁의 자리와 크기"
+   ]
+  },
+  {
+   "id": "tongyeong",
+   "ko": "박경리기념관",
+   "writer": {
+    "ko": "박경리",
+    "from": 1926,
+    "to": 2008
+   },
+   "gate": {
+    "hero": "lit-tongyeong-parkkyongni",
+    "local": [
+     2,
+     15
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [],
+    "after": true
+   },
+   "fee": 0,
+   "life": [
+    [
+     1926,
+     "통영에서 태어남"
+    ],
+    [
+     1955,
+     "단편 「계산」으로 문단에 나옴"
+    ],
+    [
+     1962,
+     "통영을 무대로 한 『김약국의 딸들』을 펴냄"
+    ],
+    [
+     1994,
+     "『토지』 5부 16권을 마침"
+    ],
+    [
+     2008,
+     "세상을 떠나 이 언덕 위에 묻힘"
+    ],
+    [
+     2010,
+     "기념관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "김약국의 딸들",
+     "y": 1962,
+     "n": "고향 통영을 무대로 한 장편 소설",
+     "bind": "cloth"
+    },
+    {
+     "ko": "토지",
+     "n": "25년에 걸쳐 쓴 다섯 부의 소설",
+     "bind": "set"
+    }
+   ],
+   "scene": {
+    "k": "boat",
+    "ko": "통영 앞바다의 돛배",
+    "text": "소설 속 통영은 부산과 여수를 오가는 뱃길 가운데의 항구입니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "집필실",
+    "text": "글을 쓰던 방을 되살렸습니다. 원고지와 편지가 놓여 있습니다",
+    "things": [
+     "papers",
+     "spectacles",
+     "chest"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "vk-pkr",
+    "imaeil-tongyeong",
+    "ridi-writers",
+    "seoul-pkr"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책"
+   ]
+  },
+  {
+   "id": "chunsu",
+   "ko": "김춘수 유품전시관",
+   "writer": {
+    "ko": "김춘수",
+    "from": 1922,
+    "to": 2004
+   },
+   "gate": {
+    "building": [
+     126899,
+     303241
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feasts"
+    ],
+    "after": true
+   },
+   "fee": 0,
+   "life": [
+    [
+     1922,
+     "통영에서 태어남"
+    ],
+    [
+     1946,
+     "통영중학교에서 가르치기 시작함"
+    ],
+    [
+     1959,
+     "『꽃의 소묘』와 『부다페스트에서의 소녀의 죽음』을 펴냄"
+    ],
+    [
+     2004,
+     "세상을 떠남"
+    ],
+    [
+     2008,
+     "항구가 보이는 옛 공원 사무소에 전시관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "구름과 장미",
+     "n": "통영에서 가르치던 때에 낸 첫 시집",
+     "bind": "paper"
+    },
+    {
+     "ko": "꽃의 소묘",
+     "y": 1959,
+     "n": "「꽃」이 실린 시집. 시 23편, 92쪽",
+     "bind": "cloth"
+    }
+   ],
+   "scene": {
+    "k": "flower",
+    "ko": "꽃 한 송이",
+    "text": "이름을 불러 주자 꽃이 되었다는 시로 널리 알려져 꽃의 시인이라 불립니다"
+   },
+   "room": {
+    "k": "bedroom",
+    "ko": "시인의 방",
+    "text": "생전에 쓰던 침대와 산수화 열 폭 병풍을 놓은 방입니다",
+    "things": [
+     "screen",
+     "flowers"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-chunsu",
+    "seoul-chunsu",
+    "ency-chunsu"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽",
+    "첫 시집의 해는 자료마다 달라 적지 않음"
+   ]
+  },
+  {
+   "id": "geoje",
+   "ko": "청마기념관",
+   "writer": {
+    "ko": "유치환",
+    "from": 1908,
+    "to": 1967
+   },
+   "gate": {
+    "building": [
+     135811,
+     300852
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1908,
+     "태어남. 거제와 통영이 저마다 고향으로 기림"
+    ],
+    [
+     1931,
+     "시 「정적」으로 문단에 나옴"
+    ],
+    [
+     1939,
+     "첫 시집 『청마시초』를 펴냄"
+    ],
+    [
+     1947,
+     "『생명의 서』를 펴냄"
+    ],
+    [
+     1967,
+     "부산에서 교통사고로 세상을 떠남"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "청마시초",
+     "y": 1939,
+     "n": "청색지사에서 낸 첫 시집. 126쪽",
+     "bind": "cloth"
+    },
+    {
+     "ko": "생명의 서",
+     "y": 1947,
+     "n": "행문사에서 낸 두 번째 시집",
+     "bind": "paper"
+    },
+    {
+     "ko": "사랑했으므로 행복하였네라",
+     "y": 1967,
+     "n": "시인이 부친 편지를 모아 받은 이가 펴낸 책",
+     "bind": "paper"
+    }
+   ],
+   "scene": {
+    "k": "flag",
+    "ko": "언덕 위의 깃발",
+    "text": "바닷바람에 나부끼는 깃발입니다. 시인은 깃발에서 먼 곳을 그리는 마음을 보았습니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "교장 선생님의 책상",
+    "text": "평생 학교에서 가르친 시인의 책상입니다. 편지지와 봉투가 쌓여 있습니다",
+    "things": [
+     "papers",
+     "clock"
+    ]
+   },
+   "garden": [
+    {
+     "k": "flag",
+     "ko": "깃발",
+     "text": "바람이 세면 더 크게 나부낍니다"
+    }
+   ],
+   "at": [
+    "kt-cheongma",
+    "ency-sicho",
+    "ency-saengmyeong",
+    "seoul-cheongma",
+    "kn-cheongma",
+    "kn-cheongma2"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "문이 난 쪽",
+    "깃대의 자리와 높이"
+   ]
+  },
+  {
+   "id": "boseong",
+   "ko": "태백산맥문학관",
+   "writer": {
+    "ko": "조정래"
+   },
+   "gate": {
+    "hero": "lit-boseong-taebaeksanmaek",
+    "local": [
+     15.5,
+     9.6
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9,
+     18
+    ],
+    [
+     "1101",
+     "0229",
+     9,
+     17
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear",
+     "feast"
+    ]
+   },
+   "fee": 2000,
+   "life": [
+    [
+     1948,
+     "소설이 시작되는 해. 여수와 순천의 사건 뒤 벌교 이야기"
+    ],
+    [
+     1983,
+     "9월부터 잡지에 이어 싣기 시작함"
+    ],
+    [
+     1986,
+     "첫 권이 책으로 나옴"
+    ],
+    [
+     1989,
+     "열 권으로 끝맺음"
+    ],
+    [
+     2008,
+     "소설의 첫 장면 옆에 문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "유형의 땅",
+     "y": 1982,
+     "n": "분단을 다룬 작품집",
+     "bind": "paper"
+    },
+    {
+     "ko": "불놀이",
+     "y": 1983,
+     "n": "『태백산맥』에 앞서 나온 장편 소설",
+     "bind": "paper"
+    },
+    {
+     "ko": "태백산맥",
+     "y": 1989,
+     "n": "1986년부터 나와 1989년에 끝맺은 열 권",
+     "bind": "set"
+    }
+   ],
+   "scene": {
+    "k": "bridge",
+    "ko": "벌교 홍교",
+    "text": "소설의 무대 벌교에 있는 무지개 모양 돌다리입니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "원고지의 탑",
+    "text": "육필 원고 16,500장을 쌓으면 사람 키를 넘습니다. 취재 수첩에는 직접 그린 그림도 있습니다",
+    "things": [
+     "tower",
+     "notebooks"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-taebaek",
+    "ency-taebaek",
+    "khan-taebaek",
+    "brunch-taebaek"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책"
+   ]
+  },
+  {
+   "id": "namwon",
+   "ko": "혼불문학관",
+   "writer": {
+    "ko": "최명희",
+    "from": 1947,
+    "to": 1998
+   },
+   "gate": {
+    "hero": "lit-namwon-honbul",
+    "local": [
+     -3.7,
+     -12.4
+    ],
+    "turn": 0
+   },
+   "hours": [
+    [
+     "0301",
+     "1031",
+     9,
+     18
+    ],
+    [
+     "1101",
+     "0229",
+     9,
+     17
+    ]
+   ],
+   "last": 0,
+   "rest": {
+    "off": [
+     "newyear"
+    ]
+   },
+   "fee": 0,
+   "life": [
+    [
+     1947,
+     "전주에서 태어남"
+    ],
+    [
+     1980,
+     "소설 『혼불』을 쓰기 시작함"
+    ],
+    [
+     1988,
+     "9월부터 잡지에 7년 2개월 동안 이어 실음"
+    ],
+    [
+     1990,
+     "1부와 2부가 네 권으로 나옴"
+    ],
+    [
+     1996,
+     "다섯 부 열 권을 펴냄"
+    ],
+    [
+     1998,
+     "쉰하나에 세상을 떠남"
+    ],
+    [
+     2004,
+     "소설의 무대 노봉마을에 문학관을 엶"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "혼불",
+     "y": 1996,
+     "n": "열일곱 해에 걸쳐 쓴 다섯 부 열 권",
+     "bind": "set"
+    }
+   ],
+   "scene": {
+    "k": "loom",
+    "ko": "베틀",
+    "text": "소설 속 인월댁이 밤마다 앉던 베틀입니다. 문학관에도 베 짜는 자리가 있습니다"
+   },
+   "room": {
+    "k": "study",
+    "ko": "작가의 방",
+    "text": "만년필과 잉크병, 꼼꼼히 적은 취재 수첩과 자료집이 있던 집필실입니다",
+    "things": [
+     "notebooks",
+     "papers",
+     "chest"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-honbul",
+    "ency-honbul",
+    "ency-honbulhouse",
+    "seoul-honbul"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책"
+   ]
+  },
+  {
+   "id": "haenam",
+   "ko": "고산윤선도박물관",
+   "writer": {
+    "ko": "윤선도",
+    "from": 1587,
+    "to": 1671
+   },
+   "gate": {
+    "building": [
+     -31508,
+     334691
+    ]
+   },
+   "hours": [
+    [
+     "0101",
+     "1231",
+     9,
+     18
+    ]
+   ],
+   "last": 1,
+   "rest": {
+    "off": []
+   },
+   "fee": 0,
+   "life": [
+    [
+     1587,
+     "한양에서 태어남"
+    ],
+    [
+     1616,
+     "서른에 상소를 올리고 귀양을 감"
+    ],
+    [
+     1628,
+     "두 왕자의 스승이 됨"
+    ],
+    [
+     1637,
+     "제주로 가던 길에 보길도에 자리를 잡음"
+    ],
+    [
+     1668,
+     "임금이 내린 집을 해남으로 옮겨 사랑채로 삼음"
+    ],
+    [
+     1671,
+     "보길도 부용동에서 세상을 떠남"
+    ]
+   ],
+   "books": [
+    {
+     "ko": "어부사시사",
+     "n": "보길도의 네 철을 노래한 시조. 책으로 묶은 필사본이 보물입니다",
+     "bind": "thread"
+    },
+    {
+     "ko": "산중신곡",
+     "n": "산속에 살며 지은 노래. 필사본이 보물입니다",
+     "bind": "thread"
+    }
+   ],
+   "scene": {
+    "k": "boat",
+    "ko": "보길도 고깃배",
+    "text": "봄부터 겨울까지 배를 띄우고 돛을 달고 닻을 내리는 하루가 노래의 차례가 되었습니다"
+   },
+   "room": {
+    "k": "sarang",
+    "ko": "녹우당 사랑방",
+    "text": "서안과 벼루, 문갑과 사방탁자를 둔 조선 시대 선비의 방입니다",
+    "things": [
+     "screen",
+     "chest",
+     "papers"
+    ]
+   },
+   "garden": [],
+   "at": [
+    "kt-gosan",
+    "kt-nogudang",
+    "kt-bogil",
+    "khan-gosan"
+   ],
+   "est": [
+    "방의 크기와 차례, 가구의 모양과 자리, 색과 조명",
+    "책의 겉모습은 제목과 해만 맞춘 민무늬 책",
+    "지도 건물 가운데 어느 채가 박물관인지와 문이 난 쪽"
+   ]
+  }
+ ]
+}

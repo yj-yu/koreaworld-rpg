@@ -1,0 +1,30 @@
+#district-fair .ry {color:#f7ecd8;container-type:inline-size}
+#district-fair .ry .ry-sheet {
+ background:#faedcc;color:#253832;padding:16px;border-radius:16px;
+ border-top:6px solid #e98e55;margin-top:10px
+}
+#district-fair .ry .ry-sheet h2 {font-size:1.32rem;margin:4px 0}
+#district-fair .ry .ry-sheet p {margin:6px 0}
+#district-fair .ry .ry-sheet svg {display:block;width:100%;max-height:280px;margin:12px auto}
+#district-fair .ry button {
+ border-radius:10px;border:1px solid #58777a;background:#213e49;color:#fff5d8;
+ text-align:left;padding:10px 12px;font:inherit;line-height:1.35
+}
+#district-fair .ry button:disabled {opacity:.6}
+#district-fair .ry button:focus-visible {outline:3px solid #ecaa5c;outline-offset:2px}
+#district-fair .ry button.ry-primary {background:#ffcd79;color:#182b35;font-weight:700;width:100%;text-align:center;margin:10px 0}
+#district-fair .ry .ry-trades {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+#district-fair .ry .ry-trades button {background:#243c45;border-top:5px solid #f88059;white-space:pre-line}
+#district-fair .ry .ry-trades button:nth-child(2) {border-top-color:#efb44b}
+#district-fair .ry .ry-trades button:nth-child(3) {border-top-color:#53bea8}
+#district-fair .ry .ry-trades strong {display:block;color:#ffdb8b;font-size:1.1rem;margin:4px 0}
+#district-fair .ry .ry-orders {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+#district-fair .ry .ry-orders button {white-space:pre-line}
+#district-fair .ry .ry-orders button[aria-pressed=true] {background:#cff5dc;color:#183229}
+#district-fair .ry .ry-tools {display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#district-fair .ry .ry-tools button {flex:1 1 auto;text-align:center}
+#district-fair .ry .ry-note {font-size:.92em;color:#c3d7df}
+@container (max-width:480px) {
+ #district-fair .ry .ry-trades,#district-fair .ry .ry-orders {grid-template-columns:minmax(0,1fr)}
+ #district-fair .ry .ry-sheet {padding:11px}
+}

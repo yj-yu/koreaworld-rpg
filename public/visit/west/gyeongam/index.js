@@ -44,8 +44,28 @@ export function create(K) {
     c.people.walk(q, way, () => { q.wait = 2 + abs(q.x * 7 % 5); c.people.act(q, ['photo', 'look', 'laugh', 'v_sign'][Math.floor(abs(q.x)) % 4], 2.2); });
   }
   function balance(dt) {
-    if (!K.onFoot()) return; const p = G().st.pos, f = R.find(p.x, p.z), got = rail.step(dt, f); if (got === 'on') { if (mark < R.MARKS.length && rail.metres >= R.MARKS[mark]) { K.say('레일 위로 {n} m째 걷고 있어요', { n: R.MARKS[mark] }); mark++; } return rail.metres; }
-    if (got === 'off') { const k = K.kept, m = Math.round(best); if (m >= 10) { K.fun?.(); const record = m > (k.rail || 0); if (record) { k.rail = m; K.save(); K.reward(10 + min(60, m)); } K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m }); } mark = 0; } return 0;
+    if (!K.onFoot()) return;
+    const p = G().st.pos, got = rail.step(dt, R.find(p.x, p.z));
+    if (got === 'on') {
+      if (mark < R.MARKS.length && rail.metres >= R.MARKS[mark]) {
+        // Give fun while balancing. The final distance is known only after stepping off.
+        if (mark === 0) K.fun?.();
+        K.say('레일 위로 {n} m째 걷고 있어요', { n: R.MARKS[mark] });
+        mark++;
+      }
+      return rail.metres;
+    }
+    if (got === 'off' && mark) {
+      const k = K.kept, m = Math.round(best), record = m > (k.rail || 0);
+      mark = 0;
+      if (record) {
+        k.rail = m;
+        K.save();
+        K.reward(10 + min(60, m));
+      }
+      K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m });
+    }
+    return 0;
   }
   let best = 0;
   return createPlace(K, 'gyeongam', {

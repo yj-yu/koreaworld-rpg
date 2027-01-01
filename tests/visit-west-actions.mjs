@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { solids } from '../public/visit/market-table.js';
+import { ChunkCollider } from '../src/streamer.js';
 import { createActs } from '../public/visit/west/kit/act.js';
 import { createPlace } from '../public/visit/west/kit/place.js';
 import { interruptVisitors } from '../public/lib/visitor.js';
@@ -81,4 +83,22 @@ for (const away of [false, true]) {
   it.dispose();
 }
 assert.equal(clears, 2);
+
+// A visit can be torn down after the next game is installed.
+for (const owner of [new ChunkCollider(), { extra: [] }]) {
+  const keep = {}, prop = {}, other = { extra: [prop] };
+  owner.extra.push(keep);
+  globalThis.__game = { streamer: { collider: owner } };
+  const release = solids([prop]);
+  assert.deepEqual(owner.extra, [keep, prop]);
+  globalThis.__game.streamer.collider = other;
+  release();
+  assert.deepEqual(owner.extra, [keep], 'remove from the game that added the props');
+  assert.equal(owner.extra[0], keep);
+  assert.deepEqual(other.extra, [prop], 'leave the next game alone');
+  owner.extra.push(prop);
+  release();
+  assert.equal(owner.extra[1], prop, 'repeat disposal leaves a later registration in place');
+}
+delete globalThis.__game;
 console.log('West visits release failed stages and ignore stale gestures and payments');

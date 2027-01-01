@@ -1,16 +1,8 @@
 // When a cave is open: hours by season, days of rest and what moves them (holidays, market days), heavy rain. Pure rules on the row of a cave.
-import { yearHolidays } from '../lib/kr-holidays.js';
+import { feast, holiday, red, seasonHours } from '../walkin/hours.js';
 import { dateOf } from '../visit/east/when.js';
 
-/** The row of hours of a day: [first MMDD, last MMDD, opens, closes]; a winter row runs over the end of the year */
-export function hoursOn(cave, { md }) {
-  const n = +md;
-  return cave.hours.find(([from, to]) => (from <= to ? n >= from && n <= to : n >= from || n <= to)) || null;
-}
-
-const holiday = day => yearHolidays(day.y).get(`${day.y}-${day.md.slice(0, 2)}-${day.md.slice(2)}`) || null;
-const red = day => day.dow === 0 || day.dow === 6 || !!holiday(day);
-const feast = day => { const h = holiday(day); return !!h && /설날|추석/.test(h.name) && !/연휴|대체/.test(h.name); };
+export const hoursOn = (cave, day) => seasonHours(cave.hours, day);
 
 /** A day on which the rule alone would close the cave, before anything moves it */
 function ruled({ week, nth, date }, day) {

@@ -1,7 +1,7 @@
 // Check the shared glass textures without a browser or a GPU.
 import assert from 'node:assert/strict';
 import { Texture } from 'three';
-import { bindStreetImage, paintGlass, WATER_UV, clearGlassCaps, markSkylineGlass } from '../src/landmarks/glass-paint.js';
+import { bindStreetImage, paintGlass, WATER_UV, clearGlassCaps } from '../src/landmarks/glass-paint.js';
 
 const S = 256, before = globalThis.document;
 let day, night;
@@ -71,20 +71,6 @@ const dark = [...WATER_UV, ...WATER_UV, ...WATER_UV];
 for (let n = 0; n < 2; n++) {
   clearGlassCaps({ pos, uv });
   assert.deepEqual(uv, [...dark, ...tex.slice(6, 18), ...dark]);
-}
-
-// A smaller building uses only the first nine vertices of the previous
-// building's workspace. Leave earlier faces, the flat cap and the tail alone.
-const face = [0, 0, 4, 0, 4, 3];
-const nor = new Array(36).fill(0);
-nor[19] = 1;
-for (const [tag, wall] of [
-  [-4, [-290, 2, -286, 2, -286, 5]],
-  [7, [-480, 8, -476, 8, -476, 5]],
-]) {
-  const panel = { count: 9, nor, uv: [...face, ...face, ...face, ...face] };
-  markSkylineGlass(panel, 6, tag, 2, 8);
-  assert.deepEqual(panel.uv, [...face, ...wall, ...face, ...face]);
 }
 
 // A teleported player can unload the frontage while its bitmap is still

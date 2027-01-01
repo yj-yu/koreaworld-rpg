@@ -4,15 +4,8 @@
 const edge = [246,234,206,58,39,12,12,12,18,21,22,19,30,21,23,47,70,82,81,82,81,82,82,94,281,289,308,320,332,351,353,362,472,496,508,517,521];
 export const possible = (x,z) => z < -11000 && -z >= edge[Math.floor((x+256000)/16000)]*1000;
 
-const crossingModule = () => import(/* @vite-ignore */ new URL('app-ext/crossing.js', document.baseURI).href);
-
-// A saved position may need the exact frontier before the start screen opens.
-// Fetch the boundary only. Travel still owns admission and all terrain.
-export function firstBoundary(x, z, load = crossingModule) {
-  if (possible(x, z)) return load().then(m => m.warmBoundary()).catch(() => {});
-}
-
-export function regionTravel(streamer, pause, toast, load = crossingModule, wait=15000) {
+export function regionTravel(streamer, pause, toast, load = () =>
+  import(/* @vite-ignore */ new URL('app-ext/crossing.js', document.baseURI).href), wait=15000) {
   let gate, busy=false;
   function needed(x,z,moving) {
     return busy || (gate ? gate.needed(x,z,moving) : possible(x,z));

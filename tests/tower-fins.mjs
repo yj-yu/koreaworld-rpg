@@ -166,4 +166,128 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   assert.deepEqual(boxes(short, []), [], 'skip short uncut posts too');
   STYLES.forEach(s => assert.ok([s.up?.[2], s.across[3]].every(d => !d || Math.abs(d - CAP) > .002 && Math.abs(d - POST) > .002), 'no bar is taken for a cap'));
 }
+// At the high end of a slope the first floor bar can pass through the
+// shop door, including on green glass which has no vertical mullions.
+for (const style of [0, 1]) {
+  const F = wall(TINT[style]), rows = [];
+  const y = 50 + 3.8 * (1 + STYLES[style].across[1]);
+  const door = [8, 7, 52.5, 55.1, .66, 0, 1, true];
+  faceFins(F, 0, 8, 11, 30, (...b) => rows.push(b), [door]);
+  const on = x => rows.some(b => Math.abs(y - b[1]) < .01 && Math.abs(x - b[0]) < b[7] / 2);
+  assert.ok(!on(8) && on(6) && on(10), 'the floor bar must break at the door');
+  assert.ok(rows.some(b => b[1] > 56 && b[7] > 15.99), 'keep the rail on the floor above');
+}
+
+// A glazed wall can get a ground-floor tenant after the stone and the
+// vertical bars. Standing still must be enough to see the entrance clear.
+{
+  const THREE = await import('three');
+  const { createTowerFins } = await import('../public/props-ext/tower-fins.js');
+  const scene = new THREE.Scene(), tile = { tx: 0, tz: 0, key: '0,0' };
+  const relief = { tiles: new Map([['0,0', tile]]) };
+  const old = globalThis.__game, before = globalThis.__towerFins;
+  globalThis.__game = { camera: { position: { x: 8, z: 11 } }, streamer: { relief }, heightAt: () => 50.1 };
+  const fins = createTowerFins({ THREE }, scene);
+  try {
+    const F = wall(TINT[0]);
+    fins.faces.set(tile, F);
+    const coveredBy = m => {
+      const a = m.instanceMatrix.array;
+      const rows = [];
+      for (let j = 0; j < m.count * 16; j += 16) {
+        const x = a[j + 12], y = a[j + 13], w = Math.abs(a[j]), h = a[j + 5];
+        if (y + h / 2 > 50.14 && y - h / 2 < 52.4) rows.push([x, w]);
+      }
+      return x => rows.some(([c, w]) => Math.abs(c - x) < w / 2 + .49);
+    };
+    const cuts = (ticks = 1) => {
+      for (let i = 0; i < ticks; i++) fins.tick(100);
+      return coveredBy(scene.getObjectByName('tower-fins'));
+    };
+    assert.ok(cuts(12)(3.2));
+    scene.userData.shopFrames = [[3.2, 7, 49.84, 52.41, .66, 0, 1], [8, 7, 49.84, 52.41, .66, 0, 1]];
+    const covered = cuts();
+    assert.ok(!covered(3.2) && !covered(8), 'no masonry, posts or second doors in either opening');
+    assert.ok(covered(1.5) && covered(14.5), 'keep the rest of the wall');
+    scene.userData.shopFrames = [];
+    fins.tick(0); // A sliced job to close the opening is in progress.
+    scene.userData.shopFrames = [[3.2, 7, 49.84, 52.41, .66, 0, 1]];
+    const replaced = cuts();
+    assert.ok(!replaced(3.2) && replaced(8), 'the stale pass cannot close a new tenant in');
+    scene.userData.shopFrames = [];
+    assert.ok(cuts()(3.2), 'when the tenant leaves, restore the wall');
+    // Three batches of shop glass come in while the wall list is still being read.
+    // That list depends only on the buildings. It must get its turns too.
+    const pass = changes => {
+      scene.userData.shopFrames = [[3.2, 7, 49.84, 52.41, .66, 0, 1]];
+      const before = scene.getObjectByName('tower-fins').instanceMatrix.version;
+      for (let i = 1; i <= 40; i++) {
+        if (i <= changes) scene.userData.shopFrames = [[i === changes ? 3.2 : 7 + i, 7, 49.84, 52.41, .66, 0, 1]];
+        fins.tick(0); // one generator step
+        if (scene.getObjectByName('tower-fins').instanceMatrix.version !== before) return i;
+      }
+      assert.fail('no progress building the wall');
+    };
+    const one = pass(0);
+    const streamed = pass(3);
+    assert.equal(streamed, one, 'keep the same wall work while the shops arrive');
+    assert.ok(!cuts(0)(3.2) && cuts(0)(8), 'cut only the new door');
+    scene.userData.shopFrames = [];
+    for (let i = 1; i < one; i++) fins.tick(0);
+    scene.userData.shopFrames = [[8, 7, 49.84, 52.41, .66, 0, 1]];
+    assert.ok(!cuts()(8), 'discard a pass that already cut the old doors');
+
+    // The room behind this wall has an ordinary roof and a taller tank.
+    // Both have bounds. Only the roof counts as another building.
+    const block = { x0: 0, x1: 16, z0: 0, z1: 7, pts: [0, 0, 16, 0, 16, 7, 0, 7], top: 80.4 };
+    const here = [{ ...block, tank: true, top: 99 }, block];
+    const all = [...here, { ...block, x0: 150, x1: 166 }];
+    const collider = globalThis.__game.streamer.collider = { byChunk: new Map([['0,0', all]]) };
+    const geometry = () => {
+      fins.faces.set(tile, F.slice());
+      scene.userData.shopFrames = [];
+      cuts();
+      const mesh = scene.getObjectByName('tower-fins');
+      return mesh.instanceMatrix.array.slice(0, mesh.count * 16);
+    };
+    const full = geometry();
+    let looked = 0;
+    collider._bc = (list, p, radius) => {
+      assert.equal(list, all);
+      assert.equal(radius, 0);
+      looked++;
+      return here;
+    };
+    assert.deepEqual(geometry(), full, 'keep the same roof and stone with the collision cells');
+    assert.ok(looked > 0, 'use the existing building index');
+
+    // A new view next to a shop. The roof and the next wall should
+    // arrive in the same mesh, without delaying the first clear doorway.
+    const street = new THREE.Scene(), fresh = createTowerFins({ THREE }, street);
+    try {
+      const both = new Float32Array(FACE * 2);
+      both.set(F); both.set(F, FACE);
+      both[FACE] += 24; both[FACE + 2] += 24; both[FACE + 9] += 512;
+      fresh.faces.set(tile, both);
+      street.userData.shopFrames = [[3.2, 7, 49.84, 52.41, .66, 0, 1]];
+      const mesh = () => street.getObjectByName('tower-fins');
+      for (let i = 0; i < 40 && !mesh()?.count; i++) fresh.tick(0);
+      const first = mesh();
+      assert.ok(first?.count, 'show the nearby entrance');
+      const n = first.count;
+      assert.ok(!coveredBy(first)(3.2) && coveredBy(first)(8));
+      assert.ok(globalThis.__towerFins.busy, 'show the near wall before the rest');
+      fresh.tick(100);
+      assert.equal(mesh(), first);
+      assert.ok(!coveredBy(first)(3.2) && coveredBy(first)(32));
+      assert.ok(mesh().count > n && !globalThis.__towerFins.busy, 'finish both walls');
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    fins.dispose();
+    globalThis.__game = old;
+    globalThis.__towerFins = before;
+  }
+}
 console.log('tower fins: five styles follow the painted grid, caps and corner covers meet');

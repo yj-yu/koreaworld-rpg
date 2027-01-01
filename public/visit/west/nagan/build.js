@@ -29,5 +29,9 @@ export function build({ K, stage }, r, side, top) {
   const weave = S => { for (let i = 0; i < 9; i++) S.add(new S.Rod(.03, .045, .62, 5), FRESH[i % 3], (i + .5) / 9, .04, .1, { rx: PI / 2 }); S.add(new S.Rod(.016, .016, 1, 4), ROPE, .5, .08, -.12, { rz: PI / 2 }); };
   stage.piece('mat', weave).piece('mat2', weave); const roll = S => { S.add(new S.Rod(.23, .23, .72, 10), FRESH[1], 0, 0, 0, { rz: PI / 2 }); for (const s of [-1, 1]) S.add(new S.Rod(.236, .236, .04, 10, 1, true), ROPE, s * .2, 0, 0, { rz: PI / 2 }).add(new S.Disc(.23, 10), FRESH[0], s * .361, 0, 0, { ry: s * PI / 2 }); };
   stage.piece('roll', roll).piece('lift', roll);
-  const y = K.ground(...spots.mat); stage.wall(...spots.heap, 1.2, 2.4, K.ground(...spots.heap) + .8, r.yaw).wall(...spots.board, 1.5, .2, K.ground(...spots.board) + 1.6, r.yaw); return { ...spots, y };
+  const y = K.ground(...spots.mat);
+  stage.wall(...spots.mat, 3.2, 1.9, y + .055, r.yaw);
+  stage.wall(...spots.heap, 1.2, 2.4, K.ground(...spots.heap) + .8, r.yaw);
+  stage.wall(...spots.board, 1.48, .08, K.ground(...spots.board) + 1.7, r.yaw + turn);
+  return { ...spots, y };
 }

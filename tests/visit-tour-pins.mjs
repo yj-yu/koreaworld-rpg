@@ -1,9 +1,6 @@
 // Exercise the stamp prompt and the player's hand, including a return after leaving the site.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as THREE from 'three';
-import { ChunkCollider } from '../src/streamer.js';
-import { createProps } from '../public/journey/visit/props.js';
 import { interruptVisitors } from '../public/lib/visitor.js';
 import { createHands } from '../public/interact/hands.js';
 import { createMessages } from '../public/ui/messages.js';
@@ -28,7 +25,7 @@ function visit(id) {
     toXZ: (a,b) => [(b - 126.978) * 88237.38, (37.5665 - a) * 110950],
     has: key => stamps.has(key), done(key) { const first = !stamps.has(key); stamps.add(key); return first; },
     away: p => Math.hypot(P.x - p.x, P.z - p.z), place: (x,z) => ({ x, y: 0, z }),
-    props: { add() {} }, say(s) { messages.push(s); }, cue() {}, fun() {},
+    props: { add() {} }, say(s) { messages.push(s); }, cue() {},
   };
   const enter = () => createTour(kit, SITES.find(s => s.do.tour === id), id);
   async function press(tour, stop, during, distance = .62) {
@@ -124,7 +121,6 @@ test('cancelling before contact or leaving the district cannot stamp or give a r
   cardStub(t);
   const { enter, press, map, hands, kit } = visit('gamcheon');
   const tour = enter(), spot = tour.stops[0];
-  const fun = t.mock.method(kit, 'fun');
   const done = t.mock.method(kit, 'done'), cue = t.mock.method(kit, 'cue');
   await press(tour, spot, () => hands.stop());
   assert.equal(tour.info().n, 0);
@@ -135,12 +131,9 @@ test('cancelling before contact or leaving the district cannot stamp or give a r
   assert.equal(done.mock.callCount(), 0);
   assert.equal(cue.mock.callCount(), 0);
 
-  assert.equal(fun.mock.callCount(), 0);
   const fresh = enter(), first = fresh.stops[0];
   await press(fresh, first);
   assert.equal(fresh.info().n, 1);
-  await press(fresh, first);
-  assert.equal(fun.mock.callCount(), 1, 'asking again for directions is not a new stamp');
   assert.equal(done.mock.callCount(), 1);
   fresh.dispose();
 });
@@ -150,7 +143,6 @@ test('a client without hands can still finish, and the last stop releases its pi
   const { enter, map, kit, P } = visit('hwaseong');
   const phone = map.dest = map.phoneGoal = { x: 3, z: 4 };
   delete kit.G.hands;
-  const fun = t.mock.method(kit, 'fun');
   const tour = enter();
   for (const stop of tour.stops) {
     Object.assign(P, { x: stop.x, z: stop.z + .62 });
@@ -162,7 +154,6 @@ test('a client without hands can still finish, and the last stop releases its pi
     await Promise.resolve();
   }
   assert.ok(tour.info().done);
-  assert.equal(fun.mock.callCount(), tour.stops.length, 'the final stamp and the route bonus are one action');
   assert.equal(map.dest, phone);
   tour.dispose();
 });
@@ -415,66 +406,4 @@ test('automatic play and stale stamp actions do not force a reply', async t => {
   tour.step();
   assert.equal(kit.G.toast.mock.callCount(), 0);
   tour.dispose();
-});
-
-test('a solid desk lets hands stamp and pins arrive, but still respects other obstacles', async t => {
-  cardStub(t);
-  const ui = document.createElement;
-  document.createElement = tag => tag === 'canvas' ? { getContext: () => ({
-    fillRect() {}, strokeRect() {}, fillText() {}, measureText: () => ({ width: 1 }),
-  }) } : ui(tag);
-  const { enter, press, kit, P, map } = visit('hwaseong');
-  const collider = kit.G.streamer.collider = new ChunkCollider();
-  const props = kit.props = createProps(THREE, new THREE.Scene(), () => 0, () => collider);
-  const tour = enter(), [desk] = tour.stops, fun = t.mock.method(kit, 'fun');
-  t.after(() => { tour.dispose(); props.dispose(); });
-  const approach = s => {
-    Object.assign(P, { x: s.x, z: s.z + .62 });
-    tour.step();
-    props.step(P.x, P.z);
-    assert.ok(collider.hits(s, .12));
-  };
-  approach(desk);
-  const first = [];
-  tour.near(first);
-  assert.equal(first[0].label, '도장 찍기');
-  const wall = collider.extra.filter(b => b.x0 <= desk.x && b.x1 >= desk.x).map(b => ({ ...b }));
-  await press(tour, desk, () => collider.addExtra(wall));
-  assert.equal(fun.mock.callCount(), 0);
-  collider.removeExtra(wall);
-  await press(tour, desk);
-  assert.equal(fun.mock.callCount(), 1);
-  assert.equal(map.dest.label, '화성행궁');
-  // At Paldalmun a passing cleaner used to hide return directions even
-  // with a hand on the desk. A carried item or an ongoing action still wins.
-  const priority = () => {
-    const out = [];
-    tour.near(out);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].label, '도장 수첩 보기');
-    return out[0].low;
-  };
-  const { st } = kit.G;
-  assert.ok(priority() < 0 && priority() > -1);
-  st.yaw = 0;
-  assert.equal(priority(), 1.2, 'turn away to talk to the passer-by');
-  st.yaw = Math.PI;
-  P.z = desk.z + 1.5;
-  assert.equal(priority(), 1.2, 'outside hand reach');
-  P.z = desk.z - .7;
-  st.yaw = 0;
-  assert.equal(priority(), 1.2, 'behind the desk');
-  st.yaw = Math.PI;
-  await press(tour, desk);
-  assert.equal(fun.mock.callCount(), 1);
-  const next = tour.stops.find(s => s.name === map.dest.label);
-  Object.assign(P, { x: next.x, z: next.z + 25 });
-  tour.step();
-  props.step(P.x, P.z);
-  assert.ok(collider.hits(next, .12));
-  assert.ok(map.dest);
-  approach(next);
-  assert.equal(map.dest, null);
-  await press(tour, next);
-  assert.equal(fun.mock.callCount(), 2);
 });

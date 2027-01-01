@@ -10,6 +10,24 @@ const el = () => ({ getContext: () => ctx, style: {}, remove() {}, width: 0, hei
 globalThis.document = { createElement: el, body: { appendChild() {} }, baseURI: 'http://localhost/' };
 globalThis.innerWidth = 960; globalThis.innerHeight = 600;
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
+const { marketShelves, regularAt } = await import('../public/interact/market-stock.js');
+marketShelves(J);
+// A shop selling appliances or stationery can also end in 'mart'.
+// The goods on the street and the trade inside must agree.
+{
+  const { shopTrades } = await import('../public/interact/city-interact.js');
+  const { tradeOf: display } = await import('../public/props/shop-fronts.js');
+  const { tradeOf } = shopTrades(J);
+  for (const [name, kind, goods] of [
+    ['우리마트', 'mart', 0], ['문구마트', 'stat', 3], ['전자마트', 'elec', -1],
+    ['하이마트', 'elec', -1], ['종합가구마트', 'furn', -1], ['생활가전마트', 'elec', -1],
+    ['공구마트', 'hard', -1], ['역앞복권마트', 'lotto', -1], ['구름펫마트', 'pet', -1]
+  ]) {
+    assert.equal(tradeOf([0, 0, 0, name, 1]).k, kind, name);
+    assert.equal(display(name, 1), goods, name);
+  }
+}
+
 const { buildInterior } = await import('../public/interact/interiors.js');
 const { shopPeople } = await import('../public/interact/shop-people.js');
 const { createCrew } = await import('../public/interact/shop-crew.js');
@@ -40,8 +58,80 @@ for (const low of [true, false]) {
   room.dispose();
 }
 
+for (const [sk, looks] of [
+  ['stat', ['pen-pack', 'book-shut', 'storage-box']],
+  ['mart', ['noodle-bag', 'carton', 'lunchbox', 'apple-bag', 'rice-sack', 'egg-tray']]
+]) assert.deepEqual(J.display[sk].map(n => goodOf(n).id), looks);
+
+// The small stand is restocked only after payment. Remember one product, not
+// a price or a basket, for each of a few recently visited branches.
+for (const kind of ['mart','stat']) for (const [name] of J.menu[kind]) assert.ok(HELD[goodOf(name).id], name);
+assert.equal(goodOf('우유 1L').use, null, 'carry a sealed carton home');
+assert.equal(goodOf('바나나 우유').use, 'sip');
+for (const sk of ['stat', 'mart']) {
+  const shop = { sk, name: '골목 가게', x: 50, z: -12 };
+  assert.equal(J.rooms[sk], sk);
+  let writes = 0;
+  const G = { manifest: { worldId: '서울' }, life: { state: {}, save() { writes++; } } };
+  const actor = { n: { uuid: 'a' } }, other = { n: { uuid: 'b' } };
+  const visit = (at = shop, who = actor) => regularAt(G, who, at, J);
+  const spawn = low => buildInterior(THREE, sk, shop.name, J.menu[sk], sk, { shop, real: true, low, pick: visit().pick });
+  const room = spawn(false);
+  assert.equal(typeof room.openFront, 'function', 'street window and door by the counter');
+  const shelves = J.shelf[sk];
+  assert.equal(visit().pick, -1);
+  assert.equal(writes, 0);
+  assert.deepEqual([...new Set(room.spots.map(s => s[4]))].sort(), shelves.map((_, i) => i));
+  assert.ok(room.spots.every(s => s[1] < 1 && !blocked(room, s[0], s[1], .27)));
+  assert.equal(room.spots.length, standsOf(room).length);
+  for (const [item, [row]] of shelves) {
+    assert.ok(row && row[1] > 0);
+    assert.equal(row, J.menu[sk].find(([v]) => v === item));
+  }
+  visit().paid(['없는 물건']);
+  assert.equal(writes, 0);
+  for (const [i, [name]] of shelves.entries()) {
+    visit().paid([name, shelves[0][0]]);
+    visit().paid([name]);
+    assert.equal(writes, i + 1);
+    const stored = JSON.parse(JSON.stringify(G.life.state));
+    assert.equal(stored.shopPicks.length, 1);
+    assert.equal(stored.shopPicks[0][1], name);
+    G.life.state = stored;
+    assert.equal(visit().pick, i);
+    const next = spawn(true);
+    // The stock can change its height. The walkable floor stays put.
+    const footprint = r => r.solid.map(box => box.slice(0, 4));
+    assert.deepEqual(footprint(next), footprint(room));
+    assert.deepEqual(next.counter, room.counter);
+    assert.deepEqual(next.door, room.door);
+    assert.deepEqual(next.spots.slice(0, -1), room.spots);
+    const [x, z, kind, , pick] = next.spots.at(-1);
+    assert.equal(pick, i);
+    assert.equal(kind, 'shelf');
+    assert.ok(z > 1 && !blocked(next, x, z, .27));
+    assert.equal(next.spots.length, standsOf(next).length);
+    assert.equal(visit({ ...shop, x: 51 }).pick, -1);
+    assert.equal(visit(shop, other).pick, -1);
+    assert.equal(visit(shop, null).pick, -1);
+    next.dispose();
+  }
+  room.dispose();
+  const stale = visit();
+  G.manifest.worldId = '제주';
+  assert.equal(visit().pick, -1);
+  stale.paid([shelves[0][0]]);
+  assert.equal(writes, shelves.length);
+  G.life.state.shopPicks = [1, null, {}, ['a'], ['a', 1]];
+  assert.equal(visit().pick, -1);
+  for (let x = 0; x < 10; x++) visit({ ...shop, x }).paid([shelves[0][0]]);
+  assert.equal(G.life.state.shopPicks.length, 8);
+  assert.equal(visit({ ...shop, x: 1 }).pick, -1);
+  assert.equal(visit({ ...shop, x: 2 }).pick, 0);
+}
+
 // 1. Every shelf shop: somewhere to pay, to browse and to queue, all of it on free floor
-for (const kind of ['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe']) {
+for (const kind of ['stat', 'mart', 'conv', 'pharm', 'bakery', 'book', 'flower', 'cafe']) {
   const room = roomOf(kind), F = tillOf(room), Q = queueOf(room), S = standsOf(room);
   assert.ok(F.post && F.clerk, kind + ' has somebody at the till'); assert.ok((F.post[0] - F.x) * F.n[0] + (F.post[1] - F.z) * F.n[1] > .7, kind + ': the clerk stands across the counter');
   assert.ok(Q.length >= 3, `${kind} has a line (${Q.length})`); for (const [i, a] of Q.entries()) for (const b of Q.slice(i + 1)) assert.ok(hypot(a.x - b.x, a.z - b.z) > .6, kind + ': nobody queues inside somebody');

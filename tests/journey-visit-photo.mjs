@@ -19,10 +19,10 @@ const toXZ = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950
 const trip = () => ({ json: '{}', won: 30000 });
 
 async function visit(book, site, { rent, outfit, pose, shot, cancel, onPhase, hz = 30 } = {}) {
-  const saved = JSON.parse(book.json), rewards = [], fun = [], said = [], messages = [];
+  const saved = JSON.parse(book.json), rewards = [], said = [], messages = [];
   const st = { mode: 'walk', yaw: 0, pos: { y: 0 }, costume: outfit };
   let loop, rows, lastPhase;
-  const G = { st, THREE, life: { act: key => fun.push(key) }, npc: { life: { n: { uuid: 'a' } } }, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0, streamer: { collider: {} },
+  const G = { st, THREE, npc: { life: { n: { uuid: 'a' } } }, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0, streamer: { collider: {} },
     interact: { show: (_title, _desc, options) => { rows = options; } },
     ensureQuests: async () => ({ stats: () => ({ won: book.won }), addWon: n => { book.won += n; } }) };
   const kit = createKit({ G, saved, toXZ, toast: t => messages.push(t), save: () => { book.json = JSON.stringify(saved); },
@@ -38,8 +38,7 @@ async function visit(book, site, { rent, outfit, pose, shot, cancel, onPhase, hz
     rack.start();
     await rows[SETS.indexOf(rent)][2]();
     assert.equal(st.costume.id, 'hanbok-' + rent.id);
-    assert.deepEqual(fun, ['fun'], 'only the completed costume change counts');
-    fun.length = rewards.length = 0;
+    rewards.length = 0;
   }
   move(site.do.photo);
   const camera = createPhoto(kit, site, site.do.photo), prompts = [];
@@ -60,7 +59,6 @@ async function visit(book, site, { rent, outfit, pose, shot, cancel, onPhase, hz
   }
   assert.equal(camera.info(), null);
   assert.ok(!st.seat && !st.airView);
-  assert.deepEqual(fun, rewards.length ? ['fun'] : [], 'one boost per finished photo, including replays and hanbok bonuses');
   kit.dispose();
   return { rewards, greeted: !!said[0]?.includes('한복'), bonus: messages.some(t => t.includes('한복 입고 찍은 첫 사진')) };
 }

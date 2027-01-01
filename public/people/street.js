@@ -77,6 +77,22 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   let riders = null; // on the scooters of the traffic
   const ready = getStage().then(s => { stage = s; levels = s.levels; if (!off) s.makeRoom = makeRoom; import('../traffic-ext/scooter-people.js').then(m => { if (!off) riders = m.createScooterPeople({ THREE: s.THREE, scene }); }); }).catch(e => console.warn('[people]', e));
 
+  // stepGuest can change an outfit or replace a street body. Wait for
+  // step to list the actual diners before fitting anybody at the door.
+  let fitting;
+  function arriving(guests, live) {
+    if (off) return;
+    fitting = () => {
+      let i = 0;
+      levels.arriving(() => {
+        if (off || stage.guest || globalThis.document?.hidden || !live()) return;
+        while (i < guests.length) {
+          const q = guests[i++], e = cast.get(q.npc?.uuid);
+          if (e?.listed && e.body.visible && e.a.guestScene === q.guestScene) return e.body;
+        }
+      });
+    };
+  }
   function enter(id, a) {
     if (!levels.seats.length && !forget()) return null; // full: nothing to work out
     const raw = a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM), age = +a.npc.age || undefined, hanbok = !a.duty && !a.inside && passer(id, raw.body, age ?? 30, a.x, a.z, globalThis.__game?.clockH?.()); // visitors round the palaces in rented hanbok
@@ -169,7 +185,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       if (e && (e.duty !== a.duty || e.inside !== (a.inside || false))) { same = e.body.visible; leave(id, e); e = null; }          // changed clothes: work, indoors
       e ||= enter(id, a); if (!e) { a._av = 0; a._held = NOBODY; continue; }
       if (e.a !== a) { gone(e); e.a = a; } e.listed = true; e.at = clock; e.dt = Math.min(.25, e.dt + dt);
-      const { body, driver } = e; if (!body.visible) e.k = same ? 1 : 0; else if (e.k < 1 && body.ready) e.k = body.seen && body.distance > NEAR ? Math.min(1, e.k + dt / IN) : 1;
+      const { body, driver } = e; if (!body.visible) e.k = same || body.roomGuest ? 1 : 0; else if (e.k < 1 && body.ready) e.k = body.seen && body.distance > NEAR ? Math.min(1, e.k + dt / IN) : 1;
       body.visible = soft > .02; fade(e);
       body.tip = a.tip || null; // a seat of a ride carries them along
       if (a._av && aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; continue; }
@@ -195,12 +211,13 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground); a._held = (mine ? e.habits.drawn : 0) | (dog ? DRAWN.dog : 0); e.posed = false; shown++;
     }
     stage.dogs.end();
+    if (fitting) { const start = fitting; fitting = null; start(); }
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
-  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || lobby || scene, inn?.layer); }
-  function dispose() { off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
+  function hideAll() { fitting = null; for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || lobby || scene, inn?.layer); }
+  function dispose() { fitting = null; off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
   function walkers(visit) {
     for(const e of cast.values())if(e.listed && e.body.visible && e.body.ready && e.body.grounded)visit(e.a,e.body,levels.group.position);
   }
-  return { step, walkers, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
+  return { step, walkers, arriving, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }

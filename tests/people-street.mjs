@@ -538,6 +538,54 @@ for (const bag of [0, 1]) {
   for (let i = 0; i < 20; i++) frame();
   assert.ok(!active.some(a => a.name === 'talk_hand'), 'a stale bubble is silent');
   street.dispose();
+
+  // Fit only the people in this shop during the walk to the door.
+  // No second cast, no eviction. Use the bodies from the actual frame.
+  const guests = new Map(), seats = [0, 1];
+  let take, opacity, live = true;
+  (await import(stageURL)).set({
+    THREE, bank, far,
+    levels: {
+      seats, people: guests,
+      arriving(next) { take = next; },
+      add(look, id) {
+        assert.ok(seats.length && !guests.has(id));
+        const guest = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 4, seen: true, seat: seats.pop() };
+        guests.set(id, guest);
+        return guest;
+      },
+      fade(p, k) { if (p.roomGuest) opacity = k; },
+      remove(id) { seats.push(guests.get(id).seat); guests.delete(id); },
+    },
+    room() {}, dogs: { begin() {}, end() {} },
+  });
+  const door = createNearAvatars({ THREE, scene: new THREE.Scene() });
+  await door.ready;
+  const guestScene = new THREE.Scene();
+  const diner = uuid => ({ ...c, npc: { uuid, age: 32 }, inside: true, guestScene });
+  const first = diner('one'), second = diner('two');
+  door.step(.05, [c]);
+  const outside = guests.get('speaker');
+  door.arriving([first, second], () => live);
+  assert.equal(take, undefined);
+  assert.equal(seats.length, 1);
+  door.step(.05, [first, first]);
+  const fitted = take();
+  assert.ok(fitted.roomGuest && fitted.visible);
+  assert.equal(take(), undefined, 'never evict a returning walker to fit an unlisted guest');
+  assert.equal(guests.get('speaker'), outside);
+  assert.equal(guests.get('one'), fitted);
+  assert.equal(opacity, 1, 'show a ready diner on the very first room frame');
+  assert.equal(door.count, 1);
+  door.hideAll();
+  assert.ok(!fitted.visible);
+  door.arriving([first], () => live);
+  door.step(.05, [first]);
+  live = false;
+  assert.equal(take(), undefined);
+  door.dispose();
+  assert.equal(guests.size, 0);
+  assert.equal(seats.length, 2);
 }
 
 console.log(`people street ok: ${names2.length} things, one draw for all of them`);

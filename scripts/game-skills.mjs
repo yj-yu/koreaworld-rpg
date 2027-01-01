@@ -10,7 +10,7 @@ const read = file => readFileSync(root + file, 'utf8').replaceAll('\r\n', '\n');
 const index = 'docs/GAME-SKILLS.md';
 const catalog = '.agents/skills/koop';
 const skills = [
-  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|journey\/visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
+  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
   ['koop-visit-state', /^public\/lib\/visitor\.js$/],
   ['koop-collision', /^(?:src\/(?:walking|streamer|props\/)|public\/(?:carjack\/|app-ext\/rooftops|data\/rooftop-props|interact\/(?:loose|vault)|people\/treads|props-ext\/)|scripts\/lib\/(?:park-props|roof-props|facility-props|prop-kit)\/|tests\/(?:street-tops|walking|landmark-slopes|bollards|regress-push|loose-things|promote-local-assets|shade-trees))/],
   ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/(?:vite|bench-stream-commits|render-benchmark|mobile-benchmark|perf-ab|perf-duel)|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
@@ -27,7 +27,9 @@ const commands = body => Array.from(body.matchAll(/`([^`\n]+)`/g), m => m[1]);
 // These are literal file names. Never expand a glob or run a Markdown snippet.
 export function exampleFiles(command) {
   if (/^(?:src|public|scripts|tests)\/[\w./-]+\.[\w-]+$/.test(command) && !command.includes('..')) return [command];
-  const [tool, path, mode, ...args] = command.trim().split(/\s+/);
+  const words = command.trim().split(/\s+/);
+  if (words[0] === 'node' && words[1] === '--expose-gc') words.splice(1, 1);
+  const [tool, path, mode, ...args] = words;
   if (!path || path.includes('..')) return [];
   if (tool === 'python3') return /^(?:scripts|\.claude\/skills\/koop-[\w-]+\/scripts)\/[\w./-]+\.py$/.test(path) ? [path] : [];
   if (tool !== 'node') return [];
@@ -36,19 +38,35 @@ export function exampleFiles(command) {
   return /^(?:tests|scripts)\/[\w./-]+\.[cm]?js$/.test(path) ? [path] : [];
 }
 
+function localSource(file) {
+  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return '';
+  const local = realpathSync(file);
+  if (!local.startsWith(root)) return '';
+  return readFileSync(local, 'utf8');
+}
+const usesVisitor = source => /\b(?:from\s*|import\s*\(\s*)['"](?:(?:\.\.\/)+(?:public\/)?|\/)lib\/visitor\.js['"]/.test(source);
+
 // Check the supplied sources only. Never load modules or follow a link outside the checkout.
 // Places often reach the same visitor and collision helpers through the place kit (K).
-function sourceHints(path, hints) {
+function sourceHints(path, hints, helpers) {
   if (!/^(?:public\/.+\.js|tests\/.+\.mjs)$/.test(path)) return;
+  // A shared test procedure can cover many places. Match its name in the guide
+  // without opening the helper, following its imports or running any of it.
+  if (/^tests\/[\w.-]+\.mjs$/.test(path)) {
+    const source = localSource(root + path);
+    if (usesVisitor(source)) hints.add('koop-visit-state');
+    for (const [, file] of source.matchAll(/^[ \t]*import\b[^;'"]*\bfrom\s*['"]\.\/(helpers\/[\w-]+\.mjs)['"]/gm))
+      helpers.add('tests/' + file);
+    return;
+  }
   const place = path.startsWith('public/places/');
-  if (!place && hints.has('koop-visit-state')) return;
+  const visit = path.startsWith('public/visit/');
+  if (!place && hints.has('koop-visit-state') && (!visit || hints.has('koop-collision'))) return;
   const file = root + path;
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return;
-  const local = realpathSync(file);
-  if (!local.startsWith(root)) return;
-  const source = readFileSync(local, 'utf8');
-  if (/\b(?:from\s*|import\s*\(\s*)['"](?:(?:\.\.\/)+(?:public\/)?|\/)lib\/visitor\.js['"]/.test(source))
+  const source = localSource(file);
+  if (usesVisitor(source))
     hints.add('koop-visit-state');
+  if (visit && /\b(?:stage\.wall|solids|addExtra|removeExtra)\s*\(/.test(source)) hints.add('koop-collision');
   if (!place) return;
   if (/\bK\.(?:ask|pay|reward|hold)\s*\(/.test(source)) {
     hints.add('koop-playtest');
@@ -86,7 +104,9 @@ export function pathExamples(files) {
 export function suggest(files) {
   const paths = projectPaths(files);
   const hints = new Set();
-  for (const path of paths) sourceHints(path, hints);
+  const helpers = new Set();
+  for (const path of paths) sourceHints(path, hints, helpers);
+  for (const helper of helpers) paths.add(helper);
   return skills.filter(([name, pattern]) => {
     if (hints.has(name)) return true;
     const file = fileOf(name);
@@ -105,6 +125,12 @@ export function findExamples(query) {
   const cache = new Map();
   // A report typed on a phone can omit spaces. Keep exact hits ahead of this fallback.
   const hits = literalExamples(query, cache, 3);
+  // A walking assertion ends with the local coordinates of the segment.
+  if (!hits.length) {
+    const message = query.trim().replace(/^AssertionError \[ERR_ASSERTION\]:\s*/, '');
+    const label = message.replace(/\s+-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/, '');
+    if (label !== query.trim()) hits.push(...literalExamples(label, cache, 3));
+  }
   const joined = query.normalize().replace(/\s/g, '');
   if (!hits.length && /^[가-힣]{4,}$/.test(joined)) {
     hits.push(...literalExamples(joined, cache, 3, true));

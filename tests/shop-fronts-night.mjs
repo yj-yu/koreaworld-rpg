@@ -86,6 +86,11 @@ console.log(`[PASS] shop-fronts night spill: emissive ${SF.SPILL.join('/')} x wa
     fronts.update(.1, { x: 3, z: 1 });
     assert.ok(at(), 'an entering player needs a real handle below the sign');
     assert.equal(scene.userData.shopLandings.length, 1);
+    const frames = scene.userData.shopFrames;
+    assert.equal(frames.length, 1);
+    const [x, z, low, high, half, nx, nz] = frames[0];
+    assert.deepEqual([x, z, nx, nz], [shop[0], shop[1], shop[5], shop[6]]);
+    assert.ok(low < at().y && high >= at().y + 2.31 && half >= .66);
     assert.ok(!scene.userData.shopEntrances.has(neighbour));
     assert.ok(Math.abs(at().y - .475 * slope) < 1e-6);
     assert.ok(at().z > .08 && at().z < .15 && at().x === shop[0]);
@@ -106,6 +111,7 @@ console.log(`[PASS] shop-fronts night spill: emissive ${SF.SPILL.join('/')} x wa
     assert.ok(!at() && !door.find(3, 0, 0, 1));
     assert.equal(fronts.meshes[1].count, 1, 'only the closed shop has a shutter');
     assert.equal(fronts.meshes[1].instanceMatrix.array[14], backing);
+    assert.equal(scene.userData.shopFrames, frames, 'the shutter needs the same opening');
     hour = 15;
     for (const conditions of [[.2, false, false], [0, true, false], [0, false, true]]) {
       [slope, wall, lane] = conditions;
@@ -124,6 +130,7 @@ console.log(`[PASS] shop-fronts night spill: emissive ${SF.SPILL.join('/')} x wa
     userData.signInfo = [neighbour];
     fronts.update(2.1, { x: 3, z: 1 });
     assert.ok(!at() && !door.find(3, 0, 0, 1), 'leaving the tile clears the handle');
+    assert.equal(scene.userData.shopFrames.length, 0);
   } finally {
     globalThis.__game = original;
     fronts.dispose();

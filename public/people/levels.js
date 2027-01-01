@@ -116,6 +116,28 @@ export function createGuestQueue(canStart, fetch) {
   return { begin, add(p) { waiting.push(p); }, start };
 }
 
+// While a shop door is opening, use one free worker for the first shape
+// of an actual guest. Never wait at the door for this work. During play
+// the usual visible-people queue takes over, with its own frame budget.
+export function createDoorQueue(spare, fetch) {
+  let take = null, working = false;
+  function resume() {
+    if (!take || working || !spare()) return;
+    for (;;) {
+      const p = take();
+      if (!p) { take = null; return; }
+      const s = p.shape;
+      if (p.dead || !p.roomGuest || s.dead || s.mesh || s.asking >= 0 || s.failed) continue;
+      working = true;
+      // fetchShape records any failure. A new visit can replace this one
+      // before the answer comes back, even if it is to the same address.
+      void fetch(s, 3).then(() => { working = false; resume(); });
+      return;
+    }
+  }
+  return { resume, open(next) { take = next; resume(); } };
+}
+
 export async function createLevels({ THREE, renderer, camera, base, motion, bank, quality = 'high', people, pictures, deadline, worker = () => new Worker(new URL('./parts-worker.js', import.meta.url), { type: 'module' }), shadowRange = 110, far = 420 }) {
   const Q = typeof quality === 'string' ? QUALITY[quality] : quality, live = Q.near[0] + Q.near[1] + Q.near[2], art = createArt({ THREE, renderer, base, sizes: Q.art, pictures });
   // The face packs and pictures need no rig. Start them alongside the
@@ -141,6 +163,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.25), order = [], origin = group.position, count = { live: 0, far: 0, shown: [0, 0, 0, 0], triangles: 0 }; let frame = 0;
   let busy = 0, clock = 0, street = null; const shapes = new Set(), cast = createCastQueue(), flocks = new Set();
   const guests = createGuestQueue(() => busy < 2 && !globalThis.document?.hidden, fetchShape);
+  const door = createDoorQueue(() => busy < 2, fetchShape);
 
   // What is drawn of a person: up to five shapes. Usually one person's own; a member of the cast lends theirs to many.
   class Shape {
@@ -208,7 +231,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     try {
       const o = await helper.ask({ look: s.look, level: l, pose }); if (s.dead) return;
       if (l === 3 && s.mesh) { s.unfold(); if ((s.folded = keepFar(o.mesh))) s.foldedFor = pose; else s.failed = clock + 10; } else if (l === 3) { const { mesh, ...info } = o, r = keepFar(mesh); if (!r) throw new Error('people: the far store is full'); s.info ||= info; s.mesh = r; } else if (!keep(s, l, o.kinds, pose)) { s.failed = clock + 2; s.full = B.room(); }
-    } catch (e) { s.failed = clock + 5 * 2 ** Math.min(6, s.tries = (s.tries || 0) + 1); if (/store is full/.test(e.message)) console.warn('people', e); else trouble(s.look.id || 'shape', e); } finally { busy--; s.asking = -1; }
+    } catch (e) { s.failed = clock + 5 * 2 ** Math.min(6, s.tries = (s.tries || 0) + 1); if (/store is full/.test(e.message)) console.warn('people', e); else trouble(s.look.id || 'shape', e); } finally { busy--; s.asking = -1; door.resume(); }
   }
 
   // hair swings where it can be seen; further away it settles
@@ -246,6 +269,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     // k below 1: somebody seen from high above thins out. The closer shapes cannot do that, so it is always the far one.
     fade(p, k) { place[p.seat * 16 + 15] = k; p.hold = k < 1 ? 3 : -1; },
     // builds the shape of somebody before they are seen
+    arriving: door.open,
     prepare: p => (p.mesh || p.shape.asking >= 0 ? null : fetchShape(p.shape, 3)),
     get pending() { let n = busy + art.waiting; for (const p of all.values()) n += p.visible && p.seen && (!p.ready || p.level !== p.want || (p.want < 3 ? p.lacks(p.want) : p.unfolded)) ? 1 : 0; return n; },
     // Call once a frame, before drawing. height: of the picture in real pixels.
@@ -332,7 +356,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
       B.stores.ground.show(under, undefined, underMany); B.lists.far = farList; B.lists.shadow = shadow; B.lists.farMany = farMany; B.lists.shadowMany = shadowMany; B.place.needsUpdate = true;
       if (!B.poses) B.joints.needsUpdate = true;
     },
-    dispose() { guests.begin(clock); helper.dispose(); art.dispose(); walks.texture.dispose(); B.dispose(); all.clear(); },
+    dispose() { door.open(null); guests.begin(clock); helper.dispose(); art.dispose(); walks.texture.dispose(); B.dispose(); all.clear(); },
   };
   return levels;
 }

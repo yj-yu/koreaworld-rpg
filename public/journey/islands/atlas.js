@@ -1,7 +1,7 @@
 import { piers } from './piers.js';
-import { edges, leg, minute, arrivalSummaries } from './network.js';
+import { edges, journalDepartures, leg, minute, arrivalSummaries } from './network.js';
 import { activity, completed } from './log.js';
-import { nearby, displayTime } from './connections.js';
+import { displayTime } from './connections.js';
 
 const islands = Object.keys(piers).filter(id => piers[id].island);
 const fold = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -10,24 +10,13 @@ const fold = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 // disconnected groups, suggest the closest reachable road departure. The
 // distance to a road departure is not part of the estimated sailing time.
 export function optionsFor(pos, time, state) {
-  // nearby uses the same meeting distance as boarding, including the
-  // separate Seongsan waiting hall. The first match is already the nearest.
-  const departures = nearby(pos);
-  const here = departures[0]?.metres <= 180 ? departures[0].id : undefined;
+  const { local: here, departures } = journalDepartures(pos);
   const choices = new Map();
-  // Every leg is reversible and runs again tomorrow. Once a search
-  // reaches a port, departing there cannot reveal any other islands.
-  // Keep the first (local or closest) departure for each connected group.
-  for (const { id, metres } of departures) {
-    if ((id !== here && piers[id].island) || choices.has(id)) continue;
+  for (const { id, metres, local } of departures) {
     for (const trip of arrivalSummaries(id, time)) {
-      // Mark other mainland departures in this group as covered.
-      if (!piers[trip.to].island) {
-        choices.set(trip.to, null);
-        continue;
-      }
+      if (!piers[trip.to].island) continue;
       choices.set(trip.to, {
-        origin: id, metres: id === here ? 0 : metres, local: id === here, end: trip.end, legs: trip.legs,
+        origin: id, metres, local, end: trip.end, legs: trip.legs,
       });
     }
   }

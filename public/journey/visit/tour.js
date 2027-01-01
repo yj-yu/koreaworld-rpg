@@ -9,7 +9,7 @@ export function createTour(kit, site, id) {
   let pin = null, target = null, busy = false, closed = false;
   function clear() { releasePin(pin); pin = target = null; }
   function step() {
-    for (const s of stops) if (s.y == null && kit.away(s) < 170) { const q = kit.place(s.x, s.z, .6); if (q) { Object.assign(s, q); let yaw = 0, best = -1; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; let r = 1; while (r < 8 && !G.streamer.collider.hits?.({ x: q.x + Math.sin(a) * r, z: q.z + Math.cos(a) * r }, .3)) r++; if (r > best) { best = r; yaw = a; } } s.yaw = yaw; s.prop = kit.props.add({ id: `stamp-${id}-${s.id}`, kind: 'stamp', redo() { if (busy) return false; kit.props.remove(this); s.y = null; }, x: q.x, y: q.y, z: q.z, yaw, text: [s.name, T.name] }); } }
+    for (const s of stops) if (s.y == null && kit.away(s) < 170) { const q = kit.place(s.x, s.z, .6); if (q) { Object.assign(s, q); let yaw = 0, best = -1; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; let r = 1; while (r < 8 && !G.streamer.collider.hits?.({ x: q.x + Math.sin(a) * r, z: q.z + Math.cos(a) * r }, .3)) r++; if (r > best) { best = r; yaw = a; } } s.yaw = yaw; kit.props.add({ id: `stamp-${id}-${s.id}`, kind: 'stamp', redo() { if (busy) return false; kit.props.remove(this); s.y = null; }, x: q.x, y: q.y, z: q.z, yaw, text: [s.name, T.name] }); } }
     if (!pin) return;
     // A distant post is placed on free ground only when its street loads.
     pin.marker.x = target.x;
@@ -17,7 +17,7 @@ export function createTour(kit, site, id) {
     // The district's prop pass can still move the post when this tile
     // finishes loading. Wait until its own floor is reachable.
     if (target.y != null && kit.away(target) < 12 && Math.abs(P.y - target.y) <= 1.2 &&
-        !G.streamer.collider.hits?.(target, .12, undefined, target.prop?.solids)) clear();
+        !G.streamer.collider.hits?.(target, .12)) clear();
   }
   function guide() {
     const n = nextStop(stops, got(), P.x, P.z), m = G.map;
@@ -47,7 +47,7 @@ export function createTour(kit, site, id) {
       // it until this action ends, so recheck the same footprint at touch.
       if (hit || closed || !current() || !kit.afoot() || kit.away(s) > TOUR.r ||
           s.y == null || Math.abs(P.y - s.y) > 1.2 ||
-          (byHand && kit.away(s) > 1.27) || G.streamer.collider.hits?.(s, .12, undefined, s.prop?.solids)) return;
+          (byHand && kit.away(s) > 1.27) || G.streamer.collider.hits?.(s, .12)) return;
       hit = true;
       const say = answer && !following() ? msg => G.toast(msg, true) : kit.say;
       kit.cue('switch', .5);
@@ -64,7 +64,6 @@ export function createTour(kit, site, id) {
         else say(`🔖 ${s.name} 도장은 이미 찍었어요 (${st.n}/${st.of})`);
         return;
       }
-      kit.fun();
       if (st.done) clear();
       if (st.done && kit.done(id + ':all', ...TOUR.all)) {
         kit.cue('race_fanfare', .4);
@@ -104,15 +103,8 @@ export function createTour(kit, site, id) {
         if (!(d < 3)) continue;
         // The last displayed prompt can outlive a character or a trip.
         const current = visitor({ G: () => G });
-        // Facing the pad within reach beats nearby conversation, including
-        // when asking for directions again. Held items keep their priority.
-        const x = P.x - s.x, z = P.z - s.z, yaw = G.st.yaw;
-        const atPad = d <= 1.27 && x * Math.sin(s.yaw) + z * Math.cos(s.yaw) > .5 * d &&
-          x * Math.sin(yaw) + z * Math.cos(yaw) < -.65 * d;
-        const stamped = kit.has(`${id}:${s.id}`);
-        const low = atPad ? -.5 : stamped ? 1.2 : 0;
-        out.push({ kind: 'visit', x: s.x, z: s.z, d, r: 3, low,
-          icon: '🔖', label: stamped ? '도장 수첩 보기' : '도장 찍기', run: () => current() && press(s, true) });
+        out.push({ kind: 'visit', x: s.x, z: s.z, d, r: 3, low: kit.has(`${id}:${s.id}`) ? 1.2 : 0,
+          icon: '🔖', label: '도장 찍기', run: () => current() && press(s, true) });
       }
     },
     info: () => ({ ...tourState(stops, got()), placed: stops.filter(s => s.y != null).map(s => s.id) }), dispose() { closed = true; clear(); },

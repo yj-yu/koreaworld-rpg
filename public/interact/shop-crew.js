@@ -6,8 +6,8 @@ import { goodOf, wearable } from '../people/goods.js';
 import { standsOf, queueOf, tillOf, blocked } from './shop-floor.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, floor, random, PI } = Math, ang = a => atan2(sin(a), cos(a)), rnd = (a, b) => a + random() * (b - a);
-export const CREW = new Set(['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe', 'ski']); // rooms whose customers come to the counter on their own feet
-const CHORES = { conv: ['shelve', 'text', 'wipe', 'till', ''], cafe: ['brew', 'wipe', 'brew', 'till', ''], ski: ['wipe', 'till', 'brew', ''], bakery: ['shelve', 'wipe', 'till', ''], pharm: ['shelve', 'till', 'text', ''], book: ['shelve', 'till', 'text', ''], flower: ['shelve', 'wipe', ''], rest: ['till', 'wipe', 'text', ''] };
+export const CREW = new Set(['stat', 'mart', 'conv', 'pharm', 'bakery', 'book', 'flower', 'cafe', 'ski']); // rooms whose customers come to the counter on their own feet
+const CHORES = { stat: ['shelve', 'wipe', 'till', ''], mart: ['shelve', 'till', 'wipe', ''], conv: ['shelve', 'text', 'wipe', 'till', ''], cafe: ['brew', 'wipe', 'brew', 'till', ''], ski: ['wipe', 'till', 'brew', ''], bakery: ['shelve', 'wipe', 'till', ''], pharm: ['shelve', 'till', 'text', ''], book: ['shelve', 'till', 'text', ''], flower: ['shelve', 'wipe', ''], rest: ['till', 'wipe', 'text', ''] };
 const NOD = 1.1, ROUND = [0, .9, -.9, 1.6, -1.6];
 
 // What a guest of a ski house does, one desk after the other, and how many of ten do it (estimates): a lift pass and gear, the gear back,
@@ -23,6 +23,11 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
   const F = tillOf(room), shops = CREW.has(kind), stands = shops && kind !== 'cafe' ? standsOf(room) : [], line = shops ? queueOf(room, 5) : [], Q = [], cap = kind === 'ski' ? (low ? 4 : 9) : kind === 'cafe' ? (low ? 2 : 3) : low ? 4 : 7;
   const keeper = F?.clerk && P.filter(p => p.role === 'staff').sort((a, b) => hypot(a.x - F.clerk.x, a.z - F.clerk.z) - hypot(b.x - F.clerk.x, b.z - F.clerk.z))[0] || null;
   const world = (x, y, z) => ({ x: O.x + x, y: O.y + y, z: O.z + z }), wares = (J.shelf?.[kind] || []).flatMap(s => s[1].map(r => r[0]));
+  // At a labelled bay the customer's hand must come back with something sold there.
+  if (J.display?.[kind]) for (const s of stands) {
+    const bay = room.spots.find(([x, z, k]) => k === 'shelf' && x === s.x && z === s.z);
+    if (bay) s.wares = J.shelf[kind][bay[4]][1].map(([item]) => item);
+  }
   const machine = room.machine || (kind === 'cafe' && F ? { x: F.post[0] - F.r[0] * 1.9, z: F.post[1] - F.r[1] * 1.9, yaw: F.yaw + PI, y: 1.12 } : null);
   let clock = 0, serving = null, chore = { k: '', t: 2, side: 0 }, arrive = rnd(3, 8), helping = null, aim = 0, aimT = 0, met = false, hello = -99, brewing = 0, player = { x: 0, z: 0, till: false }, shown = null;
   const crew = {
@@ -127,7 +132,7 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     const take = () => {
       p.task = 'hand'; p.handAt = world(...s.at); p.wait = .75;
       p.after = () => {
-        const w = wares[floor(random() * wares.length)];
+        const products = s.wares || wares, w = products[floor(random() * products.length)];
         if (w) {
           const g = goodOf(w);
           p.goods = { id: g.id, colour: g.colour, grip: wearable(g.id), sip: g.use === 'sip' };

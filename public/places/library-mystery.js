@@ -130,7 +130,7 @@ export async function readMystery(K, bookmark, current) {
     if (result === 'solved') {
       // Only one reward path per chapter, including all alternative endings.
       // K.reward owns the repeat cooldown and the persistent completion count.
-      await K.reward(rewardKey(state.chapter), 35, { icon: '📖' });
+      await K.reward(rewardKey(state.chapter), 35, { fx: 'fun', icon: '📖' });
     }
   }
 }

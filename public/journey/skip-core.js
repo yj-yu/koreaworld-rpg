@@ -42,13 +42,18 @@ export function createSkips(saved, rnd = () => Math.random()) {
   let wind = null;
   const best = place => (Number.isInteger(S.best[place]) ? S.best[place] : 0);
   // 한 번 누름: 감기 시작 (이미 감고 있으면 놓기). 돌려줌: { wind: true } 또는 throw 결과
-  function press(place, now, rough = 0) {
+  function press(place, now, rough = 0, trace = null) {
     if (wind == null || now - wind > WIND_MAX_S * 1000) { wind = now; return { wind: true }; }
     const t = (now - wind) / 1000; wind = null;
-    const pw = power(t), n = skipsFor(pw, rnd, rough), prev = best(place), rec = n > prev;
+    const pw = power(t), possible = skipsFor(pw, rnd, rough);
+    const contacts = trace?.(pw, possible);
+    const n = contacts ? contacts.length - 1 : possible;
+    const prev = best(place), rec = n > prev;
     S.throws++;
     if (rec) S.best[place] = n;
-    return { n, pw, prev, rec, best: Math.max(n, prev), place };
+    const result = { n, pw, prev, rec, best: Math.max(n, prev), place };
+    if (contacts) result.contacts = contacts;
+    return result;
   }
   const cancel = () => { wind = null; };
   // 지금 감는 중이면 막대 높이(0~1), 아니면 null

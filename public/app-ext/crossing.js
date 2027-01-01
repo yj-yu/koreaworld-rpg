@@ -31,21 +31,6 @@ export async function locate() {
   return boundary(await new Response(body).arrayBuffer());
 }
 
-// Only the first crossing can take a prefetched lookup. Never keep a failed
-// or hung request for a retry after travel gives control back to the player.
-let early;
-export function warmBoundary() {
-  if (!early) {
-    const p = early = locate();
-    p.catch(() => { if (early === p) early = null; });
-  }
-}
-function firstLookup() {
-  const saved = early;
-  early = null;
-  return saved || locate();
-}
-
 const style=`
 #crossing{box-sizing:border-box;max-width:min(374px,calc(100vw - 32px));width:100%;max-height:calc(100dvh - 28px);position:fixed;margin:auto;padding:24px 22px 20px;overflow:auto;background:#14232e;color:#f9fbfd;border:1px solid #50616d;border-radius:19px;box-shadow:0 16px 70px #0009;font:500 15px/1.56 system-ui,sans-serif;word-break:keep-all}
 #crossing::backdrop{background:#061018a6}
@@ -117,7 +102,7 @@ export function confirmCrossing(load) {
 // Resolve the exact frontier once, only after the player reaches its
 // coarse envelope. A declined crossing leaves both the world and its
 // provider untouched. Warm-up failures must release a partial world.
-export async function crossing(streamer, pause, possible, prompt=confirmCrossing, lookup=firstLookup) {
+export async function crossing(streamer, pause, possible, prompt=confirmCrossing, lookup=locate) {
   const inside = await lookup();
   let turn=0;
   function needed(x,z,moving) {

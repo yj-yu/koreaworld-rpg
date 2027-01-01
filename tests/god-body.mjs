@@ -1,7 +1,7 @@
 // 신과 몸 분리 (public/god/body.js): 깃들기와 돌아오기에서 몸 상태와 신 상태가 섞이지 않는지 본다.
 import assert from 'node:assert/strict';
 import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
-import { swap, switchTo, seedOf, walletOf, skillsOf, SCOPE, ER_DEBT, STORE, load, KEEP } from '../public/god/body.js';
+import { swap, switchTo, seedOf, walletOf, skillsOf, SCOPE, STORE, load, KEEP } from '../public/god/body.js';
 
 class Mem { constructor() { this.m = new Map(); } getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } }
 const J = (ls, k) => JSON.parse(ls.getItem(k));
@@ -59,35 +59,7 @@ assert.ok(s.by.me, 'me 는 지우지 않는다'); assert.ok(Object.keys(s.by).le
 assert.equal(s.cur, 'u' + (KEEP + 4));
 // 한 몸의 값은 한 곳에만: 지금 몸 칸은 비워 두고 저장 키에 둔다
 assert.equal(s.by[s.cur].d, null);
-assert.ok(STORE && Object.keys(SCOPE).length === 16);
-assert.equal(SCOPE[ER_DEBT], '*');
-{
-  const clinic = new Mem();
-  // The old shared balance has no patient ID. Claim it once for the
-  // current actor, then two different balances must survive a round trip.
-  swap(clinic, A.uuid, null, 1);
-  assert.equal(clinic.getItem(ER_DEBT), null);
-  clinic.setItem('seoulworld-rpg.er-debt.v1', '100000');
-  swap(clinic, 'bbbb', null, 2);
-  assert.equal(J(clinic, ER_DEBT), 0);
-  clinic.setItem(ER_DEBT, '20000');
-  swap(clinic, A.uuid, null, 3);
-  assert.equal(J(clinic, ER_DEBT), 100000);
-  clinic.setItem(ER_DEBT, '0');
-  swap(clinic, 'bbbb', null, 4);
-  assert.equal(J(clinic, ER_DEBT), 20000);
-  swap(clinic, A.uuid, null, 5);
-  assert.equal(J(clinic, ER_DEBT), 0);
-  for (let i = 0; i < KEEP + 5; i++) swap(clinic, 'other' + i, null, 6 + i);
-  assert.ok(!load(clinic).by.bbbb);
-  assert.equal(J(clinic, ER_DEBT), 0);
-  for (const raw of ['-10', '1.5', 'null', '"20"', 'bad', '9007199254740992']) {
-    clinic.setItem(ER_DEBT, raw);
-    const before = new Map(clinic.m);
-    assert.throws(() => swap(clinic, 'me'), /balance/);
-    assert.deepEqual(clinic.m, before);
-  }
-}
+assert.ok(STORE && Object.keys(SCOPE).length === 15);
 assert.equal(SCOPE[SPEND.monthKey], '*');
 assert.equal(SCOPE[SPEND.key], '*');
 assert.equal(SCOPE[SPEND.monthKey], '*');
@@ -433,22 +405,6 @@ console.log('god-body family and wallet: ok');
     assert.equal(db.getItem(ctx.lifeKey), null);
     assert.equal(db.getItem(ctx.contKey), null);
     assert.equal(load(db).cur, 'me');
-
-    // A second tab activated A while this tab still held the player's
-    // wallet. Never dispatch a checkpoint against that other wallet.
-    swap(db, A.uuid);
-    const otherTab = new Map(db.m), n = checkpoints.length;
-    assert.throws(() => switchTo('third'), /another tab/);
-    assert.deepEqual(db.m, otherTab);
-    assert.equal(checkpoints.length, n);
-    const joined = switchTo(A.uuid, A, ctx);
-    assert.equal(joined.prev, 'me');
-    assert.equal(!!joined.same, false);
-    assert.deepEqual(switches, [A.uuid, 'me', A.uuid]);
-    assert.equal(switchTo(A.uuid, A, ctx).same, true);
-    assert.equal(switches.length, 3);
-    assert.equal(checkpoints.length, n);
-    switchTo('me', null, ctx);
 
     const realNow = Date.now;
     const wage = 'seoulworld-rpg.wage.v1', midnight = Date.UTC(2026, 10, 25, -9);

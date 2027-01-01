@@ -17,9 +17,7 @@ const live = globalThis.__koopViewCull ||= { enabled: true, more: true, packs: 0
 // and a cell is as large as its parts, so long ones that reach into the next cell are never lost.
 //   of: the cell of each part, mid: middle and half size of each cell, size: parts in each cell
 export function toCells(n, boxOf, cell = CELL) {
-  // A cell can hold every part. Keep full precision for the bounds.
-  const Index = n <= 65535 ? Uint16Array : Uint32Array;
-  const of = new Index(n), at = new Map(), box = [], size = [], b = [0, 0, 0, 0, 0, 0];
+  const of = new Uint32Array(n), at = new Map(), box = [], size = [], b = [0, 0, 0, 0, 0, 0];
   let key = NaN, c = 0;
   for (let i = 0; i < n; i++) {
     boxOf(i, b);
@@ -34,7 +32,7 @@ export function toCells(n, boxOf, cell = CELL) {
   }
   const mid = new Float64Array(box.length); // middle and half size, which the test of every frame reads
   for (let o = 0; o < box.length; o += 6) for (let q = o; q < o + 3; q++) { mid[q] = (box[q] + box[q + 3]) / 2; mid[q + 3] = (box[q + 3] - box[q]) / 2; }
-  return { n, of, mid, size: new Index(size) };
+  return { n, of, mid, size: new Uint32Array(size) };
 }
 
 // The four side planes of a view in the mesh's own space, as normal and distance, 16 numbers. They meet in the eye, so what lies
@@ -285,21 +283,7 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, few = 
     onAfterRender.apply(this, a);
   };
   const leave = join(scene, look);
-  // A street can be repacked at every tile edge. None of these CPU tables
-  // are mesh attributes. Keep a table intact if a caller holds a snapshot.
-  let shared = false;
-  function changed() {
-    if (cells && !shared) {
-      cells.of.buffer.transfer?.(0);
-      cells.mid?.buffer.transfer?.(0);
-      cells.size?.buffer.transfer?.(0);
-    }
-    on?.buffer.transfer?.(0);
-    had?.buffer.transfer?.(0);
-    cells = on = had = null;
-    shared = ready = false;
-  }
-  return { changed, dispose() { leave(); changed(); }, get cells() { shared = !!cells; return cells; }, get packed() { return ready ? packed : 0; } };
+  return { changed() { cells = null; ready = false; }, dispose: leave, get cells() { return cells; }, get packed() { return ready ? packed : 0; } };
 }
 
 // Unit boxes with a separate instance colour and any rotation or scale.

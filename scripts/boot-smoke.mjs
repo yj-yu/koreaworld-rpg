@@ -51,6 +51,28 @@ def listen(page, name):
         else: errors.append(name + ": " + m.text)
     page.on("console", said)
     page.on("response", lambda a: missing.pop(path(a.url), None) if a.status < 400 else None)
+# Trace from the page, not a second Playwright polling loop. A blocked page may
+# never answer an evaluate() after timeout. Keep the last samples on stderr.
+def trace(page, name, start):
+    if not os.environ.get("BOOT_TRACE"): return
+    def log(message):
+        if message.text.startswith(("[boot]", "[load]", "[walk]")):
+            print(name, round(time.time() - start, 2), message.text, file=sys.stderr, flush=True)
+    page.on("console", log)
+    page.add_init_script("""if (window === top) addEventListener('DOMContentLoaded', () => {
+      const byId = id => document.getElementById(id), label = byId('lmsg');
+      if (label) new MutationObserver(() => console.log('[boot]', label.textContent)).observe(label, {childList:true, subtree:true});
+      setInterval(() => {
+        const g = window.__game, q = g?.streamer?.stats?.();
+        console.debug('[load]', JSON.stringify({
+          pct: byId('ld-pct')?.textContent, open: byId('loading')?.style.display === 'none',
+          world: g?.worldFrames, draw: g?.renderer?.info?.render?.frame, w: g?.keys?.has?.('KeyW'),
+          inFlight: q?.inFlight, queued: q?.queued, commit: q?.commitQueueLen, upload: g?.streamer?.pendingUploads,
+          work: window.__koopWork?.pending, shaders: g?.renderer?.unfinished,
+          cars: g?.made?.('traffic'), npc: g?.made?.('npc')
+        }));
+      }, 4000);
+    })""")
 def settle(page):
     end = time.time() + 5
     while missing and time.time() < end: page.wait_for_timeout(250)
@@ -67,12 +89,7 @@ with sync_playwright() as p:
           if req.url.startswith(base) and req.url.endswith(".js") and "/assets/" not in req.url else None)
     listen(pg, "console.error")
     t0 = time.time()
-    if os.environ.get("BOOT_TRACE"):
-        pg.on("console", lambda m: print(round(time.time() - t0, 2), m.text, file=sys.stderr, flush=True) if m.text.startswith("[boot]") else None)
-        pg.add_init_script("""addEventListener('DOMContentLoaded', () => {
-          const label = document.getElementById('lmsg');
-          new MutationObserver(() => console.log('[boot]', label.textContent)).observe(label, {childList:true, subtree:true});
-        })""")
+    trace(pg, "desktop", t0)
     hosted = os.environ.get("GITHUB_ACTIONS") == "true"
     if hosted:
         url += ("&" if "?" in url else "?") + "touch=0&lowspec=1"
@@ -143,6 +160,7 @@ with sync_playwright() as p:
     m.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
     m.on("pageerror", lambda e: errors.append("Pyongyang on a phone: " + str(e)))
     listen(m, "Pyongyang on a phone")
+    trace(m, "phone", t1)
     # What a page leaves behind when the browser closes it without a word.
     m.add_init_script("""if (!sessionStorage.getItem('koop.run')) { const t = Date.now() - 5000;
       sessionStorage.setItem('koop.run', JSON.stringify({ t0: t - 60000, t, play: true, lat: %s, lon: %s })); }""" % (lat, lon))

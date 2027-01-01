@@ -1,6 +1,4 @@
 import {scanSeconds} from './checkpoint.js';
-import {seatByLabel} from './seat-allocation.js';
-import {seatLocation,drawTicketRow} from './seat-guidance.js';
 import {monitors,cabinLength} from './cabin.js';
 import {sill,jetX,elbow} from './boarding.js';
 import {closes,period,schedule,boardRow,timetableVersion} from './service.js';
@@ -99,10 +97,7 @@ export function gateDisplays(T,root,stand,pt,field) {
       run.left=current.left+period;
     }
     const valid=pass && pass.slot===run.slot && pass.number===run.number && pass.to===run.dest.code;
-    // A clock correction can reopen an earlier flight. Only the scanner
-    // shows the later ticket. The gate still describes the aircraft here.
-    const waiting=pass && pass.slot>run.slot;
-    const seat=valid?tr('탑승권 좌석')+'  '+pass.label:waiting?tr('탑승 준비 중'):pass?tr('수속 만료'):'';
+    const seat=valid?tr('탑승권 좌석')+'  '+pass.label:pass?tr('수속 만료'):'';
     // A ticking clock changes only the gate and cabin bands. The scanner
     // above them keeps the exact same pass, bag and progress pixels.
     const top=!hub&&steady?192:0;
@@ -118,15 +113,9 @@ export function gateDisplays(T,root,stand,pt,field) {
     }
     if(pass&&!steady){
       ctx.fillStyle='#19354c';ctx.fillRect(410,16,338,143);
-      const held=valid||waiting;
-      const place=held&&seatByLabel(pass.label);
-      label(held?pass.number+'  '+pass.to:seat,426,place?39:53,37,held?'white':amber,304);
-      label(held?pass.label+(checked?'   ✓ '+tr('수하물 접수'):''):run.number+'  '+run.dest.code,
-        426,place?78:122,36,held?green:'white',304);
-      if(place){
-        label(seatLocation(place,tr),426,114,29,'white',304);
-        drawTicketRow(ctx,place,582,135);
-      }
+      label(valid?run.number+'  '+run.dest.code:seat,426,53,37,valid?'white':amber,304);
+      label(valid?pass.label+(checked?'   ✓ '+tr('수하물 접수'):''):run.number+'  '+run.dest.code,
+        426,122,36,valid?green:'white',304);
     }
     if(!hub&&!steady){ctx.fillStyle=green;ctx.fillRect(16,174,749*(screened?1:step/10),10);}
     const no=String(run.gate||1).padStart(2,'0'), name=a=>english?a.en:a.name.replace('국제','').replace('공항','');

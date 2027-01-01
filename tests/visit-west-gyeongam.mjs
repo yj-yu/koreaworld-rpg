@@ -1,5 +1,6 @@
 // Gyeongam-dong: the track keeps clear of every wall of the map, a walk on the rail is measured, a dalgona wants the right moment three times.
 import assert from 'node:assert/strict';
+import { ChunkCollider, pushWalker, walkSupport } from '../src/streamer.js';
 import { game, mapped, open, sound } from './visit-west-kit.mjs';
 import * as R from '../public/visit/west/gyeongam/rules.js';
 import { STAND, STORY } from '../public/visit/west/gyeongam/build.js';
@@ -15,7 +16,64 @@ const clear = (R.MELT - 60) / 16; assert.equal(make(clear + .3, 2, 1).stars, 3);
 let time = 0; for (let t = 0; t < 14; t += .02) if (make(t, 2, 1).stars === 3) time += .02; assert.ok(time > .8 && time < 2.5, `${time.toFixed(2)} s for the soda`);
 
 const map = (await mapped(-21470, 175874, 140)).buildings.map(b => { const P = b.pts, X = P.filter((_, i) => !(i & 1)), Z = P.filter((_, i) => i & 1); return { pts: P, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: b.h }; }), spot = R.at(100);
-const g = game({ x: spot.x, z: spot.z, hour: 14 }); g.streamer.collider.byChunk = new Map([['-44,351', map], ['-43,351', map]]); const v = await open('gyeongam', create), S = v.it.c.spots; assert.equal(v.it.people.list.length, 8); v.run(20); for (const q of v.it.people.list) assert.ok(Math.abs(R.find(q.x, q.z).off) < 2.3, 'people stay in the lane');
+const g = game({ x: spot.x, z: spot.z, hour: 14 }); const coll = g.streamer.collider = new ChunkCollider(() => 0);
+coll.byChunk = new Map([['-44,351', map], ['-43,351', map]]); const v = await open('gyeongam', create), S = v.it.c.spots; assert.equal(v.it.people.list.length, 8); v.run(20); for (const q of v.it.people.list) assert.ok(Math.abs(R.find(q.x, q.z).off) < 2.3, 'people stay in the lane');
 assert.match(v.destination().label, /달고나 만들기/);
-v.go(S.guest.x, S.guest.z); await v.press('달고나 만들기'); assert.match(v.destination().label, /소다/); v.run(clear + .3); await v.press('소다'); v.run(1.8); v.run(2.2); await v.press('누르기'); v.run(.8); await v.press('별'); assert.ok(g.said.at(-1).includes('대장'), g.said.at(-1)); v.run(6);
-for (let s = 60; s < 95; s += .25) { const p = R.at(s, .72); g.st.pos.set(p.x, 0, p.z); v.run(.1); } const q = R.at(95, 0); g.st.pos.set(q.x, 0, q.z); v.run(1); assert.ok(globalThis.__god.s.visit.gyeongam.rail >= 30, 'the rail walk is kept'); sound(v, 'gyeongam'); console.log(`visit-west-gyeongam ok: ${R.LENGTH.toFixed(0)} m, walls from ${narrow.toFixed(2)} m, ${v.triangles} triangles`);
+// Contact uses the real streamed walls and the visit's rotated footprints.
+function top({ x, z }, expected, name) {
+  const st = { pos: { x, y: expected + .05, z }, onGround: false };
+  const y = walkSupport(coll, st, x, z, 0, 0, -Infinity);
+  assert.ok(Math.abs(y - expected) < .001, name + ' rests at ' + y);
+}
+for (const s of [2.5, 32.5, 92.5, 182.5, 237.5]) {
+  top(R.at(s), 0, 'between the two rails');
+  for (const side of [-1, 1]) {
+    const p = R.at(s, side * R.GAUGE / 2);
+    top(p, .148, 'rail ' + side + ' at ' + s);
+    top(R.at(s, side * (R.GAUGE / 2 - .09)), 0, 'beside a rail');
+    // The nearest bench leaves .89 m to its contact point. Cross the
+    // .718 m rail without asking the walker to pass through that bench.
+    const from = R.at(s, side * .2), to = R.at(s, side * .84);
+    const pos = { x: to.x, z: to.z, y: 0 };
+    pushWalker(coll, { pos, onGround: true }, from.x, from.z, .64);
+    assert.ok(Math.hypot(pos.x - to.x, pos.z - to.z) < .001, 'a normal step crosses a rail');
+  }
+}
+top(R.at(6, 2.11), .45, 'bench');
+top(R.at(6, -1.85), .76, 'shop table');
+top(R.at(9.22, -1.95), .24, 'plant tub');
+const start = R.at(237.2, -.5), end = R.at(237.2, -1.41);
+for (const y of [0, .52]) {
+  const pos = { x: end.x, z: end.z, y };
+  pushWalker(coll, { pos, onGround: y === 0 }, start.x, start.z, .91);
+  const off = Math.abs(R.find(pos.x, pos.z).off);
+  if (y === 0) assert.ok(off > .8 && off < .94, 'walk over the rail, stop at the bench');
+  else assert.ok(Math.abs(off - 1.41) < .01, 'clear the seat while jumping');
+}
+top(S.stand, .54, 'dalgona counter');
+top(R.at(STAND.s - .55, STAND.off), .745, 'briquette stove');
+top(R.at(STAND.s + .1, STAND.off + .62), .28, 'stool');
+const guest = { ...S.guest, y: 0 };
+pushWalker(coll, { pos: guest, onGround: true }, guest.x, guest.z, 0);
+assert.ok(Math.hypot(guest.x - S.guest.x, guest.z - S.guest.z) < .001, 'clear place for the hands to stand');
+const events = [];
+g.life = { act: kind => events.push(kind) };
+v.go(S.guest.x, S.guest.z);
+await v.press('달고나 만들기');
+assert.deepEqual(events, [], 'starting a sweet gives no fun yet');
+assert.match(v.destination().label, /소다/); v.run(clear + .3); await v.press('소다'); v.run(1.8); v.run(2.2); await v.press('누르기'); v.run(.8); await v.press('별'); assert.ok(g.said.at(-1).includes('대장'), g.said.at(-1)); v.run(6);
+assert.deepEqual(events, ['fun'], 'the stamped sweet is complete');
+for (let s = 60; s < 95; s += .25) {
+  const p = R.at(s, .72);
+  g.st.pos.set(p.x, Math.max(0, coll.footingAt(p, 0, .2)), p.z);
+  v.run(.1);
+  if (s === 69) assert.equal(events.length, 1, 'under ten metres');
+  if (s === 71) assert.deepEqual(events, ['fun', 'fun'], 'fun at the first rail milestone, while still balancing');
+}
+const q = R.at(95, 0);
+g.st.pos.set(q.x, 0, q.z);
+v.run(1);
+assert.ok(globalThis.__god.s.visit.gyeongam.rail >= 30, 'the rail walk is kept');
+assert.deepEqual(events, ['fun', 'fun'], 'no second payout for 30 metres or stepping off');
+sound(v, 'gyeongam');
+console.log(`visit-west-gyeongam ok: ${R.LENGTH.toFixed(0)} m, walls from ${narrow.toFixed(2)} m, ${v.triangles} triangles`);

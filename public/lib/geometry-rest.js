@@ -231,9 +231,8 @@ function load(a) {
 function remove(a, buffer) {
   const r = a._r;
   if (!r || r.buffer !== buffer) return false;
-  // A discarded shape is gone. An evicted model can stay on disk for
-  // late readers. Neither needs a copy just to delete the GPU buffer.
-  if (r.dead || r.laid || !r.asleep) { r.buffer = null; return false; }
+  if (r.dead) { r.buffer = null; return false; } // thrown away for good (discard): nothing to bring back, three deletes the buffer now
+  if (!r.asleep) { r.buffer = null; return false; }
   const { gl, ref } = r;
   later(async () => {
     const live = ref.deref();
@@ -291,35 +290,13 @@ function whole(g, pending) {
 // Parts that another module draws from a copy of its own (app-ext/block-draw.js) sit on a layer three does not draw.
 const drawn = o => (o.layers.mask & 1) !== 0;
 
-// A visit is over, but another builder may still be copying the model.
-// Leave the disk reader and all borrowed arrays intact. Only the private
-// copy restored from the same file can be emptied immediately.
-function putBack(a) {
-  if (a?.isInterleavedBufferAttribute) a = a.data;
-  const r = a?._r;
-  if (!r?.ref || !r.read || r.dead || r.hole || r.version !== a.version) return;
-  if (wide(r.mine) && !r.loading && !r.writing) sleep(a);
-  if (r.asleep) r.laid = true;
-}
-
 // For a model that is loaded ahead or stands out of view. Returns a check to call on every frame that is about to show it: true once
 // it can be drawn, else its numbers are on their way. When nobody has asked for a while, what the card does not hold goes to disk.
 function lay(group) {
   const entry = { asked: performance.now() }, ask = o => { if (o.geometry && drawn(o) && !whole(o.geometry)) entry.all = false; };
   groups.set(group, entry);
   tidy ||= later(layDown, HOLD);
-  const ready = () => { entry.asked = performance.now(); entry.all = true; group.traverse(ask); return entry.all; };
-  ready.release = () => {
-    if (groups.get(group) !== entry) return;
-    groups.delete(group);
-    group.traverse(o => {
-      const g = o.geometry;
-      if (!g || o.userData?.sharedGeo) return;
-      for (const k in g.attributes) putBack(g.attributes[k]);
-      putBack(g.index);
-    });
-  };
-  return ready;
+  return () => { entry.asked = performance.now(); entry.all = true; group.traverse(ask); return entry.all; };
 }
 
 let tidy = 0;

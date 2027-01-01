@@ -624,6 +624,23 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   delete G.nationsim;
   delete G.life;
   assert.deepEqual(view(), before, 'exit restores the street camera, heading and coordinates');
+  // Use the same canvas and doorway as a real visit. A small mart opens its aisles on a supermarket closing day.
+  {
+    const realNow = Date.now, text = () => all('ci-sub').map(e => e.textContent).join(' | ');
+    delete globalThis.__game.weekday;
+    const at = async (t, c) => { Date.now = () => t; await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, cat: 1, icon: '🛒', ...c }); return text(); };
+    const sun = Date.UTC(2026, 11, 13, 5), mon = Date.UTC(2026, 11, 14, 5);
+    assert.match(await at(sun, { sk: 'mart', name: '이마트 신촌점' }), /의무휴업/);
+    assert.ok(!ci.inside);
+    ci.close();
+    assert.doesNotMatch(await at(sun, { sk: 'mart', name: '행복마트' }), /의무휴업|휴무/);
+    assert.equal(ci.room()?.name, '행복마트');
+    assert.equal(ci.floor?.kind, 'mart');
+    ci.exitRoom();
+    assert.match(await at(mon, { sk: 'lib', name: '마포구립도서관' }), /정기 휴무/);
+    ci.close();
+    Date.now = realNow; globalThis.__game.weekday = 3;
+  }
   Date.now = saved.now; globalThis.setTimeout = saved.timer; D.createElement = saved.create;
   delete globalThis.ResizeObserver; delete globalThis.getComputedStyle; delete globalThis.localStorage;
   wallet.addWon = prior; worker = null;
@@ -660,17 +677,6 @@ assert.equal(await press({ sk: 'gallery', name: '갤러리나우', cat: 1, icon:
 assert.equal(await press({ sk: 'pro', name: 'OO노무법인', cat: 5, icon: '💼' }), J.t.proLabor);
 assert.equal(await press({ sk: 'worship', name: 'OO동성당', cat: 6, icon: '🛐' }), J.t.worCath);
 await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성스튜디오', cat: 4, icon: '📸', inRoom: true }); assert.match(all('ci-row').map(r => r.children.map(c => c.textContent).join(' ')).join(' | '), /증명사진/);
-// 문 닫은 날 안내: 대형마트 둘째 일요일(2026-12-13), 도서관 월요일(12-14), 동네 마트는 엶
-{
-  const realNow = Date.now, text = () => all('ci-sub').map(e => e.textContent).join(' | ');
-  delete globalThis.__game.weekday;
-  const at = async (t, c) => { Date.now = () => t; await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, cat: 1, icon: '🛒', ...c }); return text(); };
-  const sun = Date.UTC(2026, 11, 13, 5), mon = Date.UTC(2026, 11, 14, 5);
-  assert.match(await at(sun, { sk: 'mart', name: '이마트 신촌점' }), /의무휴업/);
-  assert.doesNotMatch(await at(sun, { sk: 'mart', name: '행복마트' }), /의무휴업|휴무/);
-  assert.match(await at(mon, { sk: 'lib', name: '마포구립도서관' }), /정기 휴무/);
-  Date.now = realNow; globalThis.__game.weekday = 3;
-}
 // 로또: 수요일에 1게임 사면 저장되고, 토요일 20:35 추첨 뒤 다시 오면 당첨 확인 (꽝이면 꽝 안내, 아니면 세후 금액)
 {
   const realNow = Date.now, mem = {}; globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } };

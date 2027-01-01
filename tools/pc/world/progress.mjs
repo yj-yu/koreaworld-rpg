@@ -1,7 +1,6 @@
 // Keep the player's discoveries separate from the active citizen. New
 // browser origins must remember that the first visit already paid out.
 import { isDeepStrictEqual } from 'node:util';
-import { album as orchardAlbum } from '../../../public/grounds/orchards/visit.js';
 import { MAX_JSON,validate } from '../../../public/journey/save-code.js';
 import { SHELF } from '../../../public/journey/shelf-core.js';
 import { captureLife,lifeKeys,parseGameRecord,QUEST,RESUME,ACTIVE } from '../life-state.mjs';
@@ -27,9 +26,6 @@ function validQuest(k,value) {
   if (['visited','jobsDone','jumps','gates','career'].includes(k)) return records(value,count);
   if (k==='shift') return fields(value,['n','at']) && count(value.n) && value.n>0 && count(value.at);
   if (k==='photos') return records(value,x=>fields(x,['name','takenAt'])&&text(x.name)&&count(x.takenAt));
-  // The walk writes one ordered prefix per season. Reject any row the
-  // game's reader would discard or reorder instead of changing a save.
-  if (k==='orchard') return Array.isArray(value) && isDeepStrictEqual(value,orchardAlbum(value).flat());
   if (k==='lastMeal') return text(value);
   if (k==='returnTrip') return fields(value,['shop','file','x','z','atX','atZ']) &&
     text(value.shop)&&text(value.file)&&/^[a-zA-Z0-9_.-]+$/.test(value.file)&&!value.file.includes('..')&&

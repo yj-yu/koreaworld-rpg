@@ -59,7 +59,7 @@ export function create(K) {
       const draft = card(), posting = draft && !arrived();
       if (!draft) offer(desk.x, desk.z, desk.r, '✍️', pen, write);
       offer(box.x, box.z, box.r, '📮', posting ? drop : view, posting ? post : look);
-      if (serving()) offer(X(R.DESK.x), Z(R.DESK.z + 3), 1.6, '🥣', '새해 떡국 받기 (무료)', soup);
+      if (ny === 'day' && S.day.h >= 7) offer(X(R.DESK.x), Z(R.DESK.z + 3), 1.6, '🥣', '새해 떡국 받기 (무료)', () => S.act(async () => { if (!G().hands?.react?.('spoon', { seconds: 5 })) return; await S.wait(4.8); S.once('soup', 30); K.say('🥣 바닷바람 속에서 먹는 떡국이라 더 뜨끈합니다'); }));
     },
     leave() { flight = fire = null; list = null; },
   });
@@ -76,15 +76,6 @@ export function create(K) {
     for (let i = 0; i < 9; i++) { const a = (i + .5) / 9 * Math.PI; T.box(BOX, RED, 0, 4.24 + Math.sin(a) * .66, -Math.cos(a) * w, d * 2, .1, w * Math.PI / 9 + .1, { rx: -Math.atan2(.66 * Math.cos(a), w * Math.sin(a)) }); } T.box(BOX, RED, 0, 4.4, 0, d * 2 - .02, .5, R.BOX.wide * .93).box(BOX, DARK, 0, 4.16, 0, d * 2 + .1, .12, R.BOX.wide + .1);
     for (const s of [-1, 1]) { T.box(BOX, CREAM, s * (d + .005), 3.1, 0, .02, .74, 1.1).box(BOX, RED, s * (d + .012), 3.22, .26, .02, .05, .66, { rx: s * -.5 }).box(BOX, RED, s * (d + .012), 3.22, -.26, .02, .05, .66, { rx: s * .5 }); T.box(BOX, 0x1b0d0e, s * (d + .004), 1.42, 0, .02, .16, .9); }
     T.box(FLAP, CREAM, -.02, -.1, 0, .03, .22, 1.0);
-  }
-  const serving = () => ny === 'day' && S.day.h >= 7;
-  function soup() {
-    return S.act(async live => {
-      if (!G().hands?.react?.('spoon', { seconds: 5 })) return;
-      await S.wait(4.8);
-      if (!live()) return;
-      S.once('soup', 30); K.say('🥣 바닷바람 속에서 먹는 떡국이라 더 뜨끈합니다');
-    }, () => serving() && Math.hypot(S.P.x - X(R.DESK.x), S.P.z - Z(R.DESK.z + 3)) < 1.6);
   }
   function write() {
     if (card() || !near(desk)) return;

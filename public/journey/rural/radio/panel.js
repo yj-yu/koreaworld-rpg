@@ -1,4 +1,4 @@
-import { broadcastSummary, calls } from './network.js';
+import { calls, result } from './network.js';
 import { desks, progress, initial, points, pairOf } from './desk.js';
 import { sample, spot, leads, radius } from './field.js';
 import { read, send, prefix } from './archive.js';
@@ -156,9 +156,7 @@ export function mount(root, ui, ctx, back) {
 
   function live(state, submit) {
     const pane = box(root, t('전국 공개방송'));
-    const recap = broadcastSummary(state);
-    line(pane, t('방송 다시 보기') + ' / ' + recap.calls + '/4 / ' + t('권역 특집') + ' ' + recap.editions + '/4', true);
-    const ending = recap.ending;
+    const ending = result(state);
     if (ending) {
       const closing = {
         scoop: '첫 방송부터 마지막 전화까지 정정이 없었습니다. 네 방송반이 당신에게 다음 계절의 첫 소식을 맡깁니다.',

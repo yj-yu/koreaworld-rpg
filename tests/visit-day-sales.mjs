@@ -143,6 +143,56 @@ try {
     site.dispose();
     globalThis.__game = game;
   }
+  // A walk belongs to the same player at both ends. Staying on the deck
+  // still opens the way out when the weather changes or a ticket expires.
+  {
+    const person = { uuid: 'a' }, p = { x: 0, y: 0, z: 0 }, st = { mode: 'walk', pos: p };
+    const world = globalThis.__game = { ...game, st, npc: { life: { n: person } }, weather: {} };
+    let saves = 0, fun = 0, xp = 0, lines = 0;
+    globalThis.__god = { s: {}, sv() { saves++; } };
+    world.life = { act(action) { assert.equal(action, 'fun'); fun++; } };
+    world.toast = () => lines++;
+    const K = makeKit({ place: { id: 'walk' } });
+    K.reward = n => { xp += n; };
+    const b = { ko: '다리', len: 100, form: true, fee: 0 };
+    const guide = createGuide(K, b, { x: 0, z: 0, yaw: 0 }, [[0, 0, 3]]);
+    const step = z => { p.z = z; assert.ok(guide.step(1, () => 0)); };
+    const board = () => { const out = []; guide.offers(0, 0, out); return out.at(-1).run; };
+    const old = board();
+    person.uuid = 'b';
+    await old();
+    assert.equal(lines, 0, 'a board offer cannot follow a new visitor');
+    const reading = board()();
+    assert.equal(lines, 1);
+    person.uuid = 'c';
+    const again = board()();
+    assert.equal(lines, 2, 'the new reader does not have to wait');
+
+    step(-49);
+    const interrupted = change => {
+      step(0); change(); step(49);
+      assert.deepEqual([fun, xp, saves], [0, 0, 0]);
+      p.z = 52; guide.step(1);
+      st.mode = 'walk'; world.weather = {}; b.fee = 0;
+      step(-49);
+    };
+    interrupted(() => { person.uuid = 'd'; });
+    interrupted(() => { st.tpFrom = [0, 0]; });
+    interrupted(() => interruptVisitors(st));
+    interrupted(() => { globalThis.__god.s = {}; });
+    interrupted(() => { st.mode = 'fly'; });
+    interrupted(() => { world.weather.mode = 'storm'; });
+    interrupted(() => { b.fee = 2000; });
+    step(0); step(49); step(49);
+    assert.deepEqual([fun, xp, saves], [1, 20, 1]);
+    step(0); step(-49);
+    assert.deepEqual([fun, xp, saves], [2, 20, 1], 'fun on return, one daily entry');
+    K.clear();
+    await Promise.all([reading, again]);
+    assert.equal(lines, 3, 'two first lines and one crossing notice');
+    globalThis.__game = game;
+  }
+
   // A free clock can already be on tomorrow while the real Korean date
   // stays put. Noon returns to the real date. Each day has its own pass.
   {

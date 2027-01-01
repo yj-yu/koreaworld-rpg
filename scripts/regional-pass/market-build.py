@@ -153,26 +153,10 @@ def metres(a, b):
     return 111195 * math.hypot(a.lat - b.lat, (a.lon - b.lon) * math.cos(lat))
 
 
-def directory_site(directory, selector, english, cargo=None):
-    area, name = selector.split("/", 1)
-    matches = [r for r in directory["rows"] if r[:2] == [name, area]]
-    if len(matches) != 1 or name in RESERVED:
-        raise ValueError(f"Need a unique, unused market: {selector}")
-    _, _, _, lat, lon, first, flags = matches[0]
-    # Only these two merchandise categories are recorded in the directory.
-    goods = () if cargo is None else (GOODS.index(cargo),)
-    if goods and (goods[0] > 1 or not flags & (4 << goods[0])):
-        raise ValueError(f"Unverified {cargo} at {selector}")
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 '-]*", english):
-        raise ValueError(f"Check the English label for {selector}")
-    return Site(name, english, area, lat, lon, first, goods)
-
-
 def routes(index, text):
     region = district = area = None
     seen = set()
     sites = []
-    directory = None
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
@@ -181,23 +165,12 @@ def routes(index, text):
             if region not in PROVINCES.values() or not re.fullmatch(r"[A-Za-z ]+", area):
                 raise ValueError(f"Check the area at line {number}")
             continue
-        slug, start, start_en, end, end_en, *cargo = line.split("|")
+        slug, start, start_en, end, end_en = line.split("|")
         if not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", slug) or slug in seen:
             raise ValueError(f"Duplicate or invalid route identifier: {slug}")
         seen.add(slug)
-        if cargo:
-            if directory is None:
-                path = OUTPUT.parents[1] / "market-directory.json"
-                directory = json.loads(path.read_text(encoding="utf8"))
-                if directory["provider"] != "SEMAS" or directory["date"] != REFERENCE:
-                    raise ValueError("Check the directory source and date")
-            if len(cargo) != 1 or start.split("/", 1)[0].split()[-1] != district:
-                raise ValueError(f"Check the pickup district and goods at line {number}")
-            pickup = directory_site(directory, start, start_en, cargo[0])
-            delivery = directory_site(directory, end, end_en)
-        else:
-            pickup = resolve(index, region, district, start, start_en)
-            delivery = resolve(index, region, district, end, end_en)
+        pickup = resolve(index, region, district, start, start_en)
+        delivery = resolve(index, region, district, end, end_en)
         if not 1200 <= metres(pickup, delivery) <= 35000:
             raise ValueError(f"Check the length of {slug}")
         for s in (pickup, delivery):

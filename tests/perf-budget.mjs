@@ -219,6 +219,10 @@ const workerGzip = gzipMap[workerJs] + workerSharedGzip;
 // Count Vite's static dependencies even when chunk names or grouping change.
 const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const preloaded = new Set(Array.from(html.matchAll(/<link [^>]*rel="modulepreload"[^>]*href="[^"]*\/assets\/([^"]+\.js)"/g), m => m[1]));
+// Count each JS file the HTML requests once. The boot budget below also covers the worker.
+const initialFiles = jsFiles.filter(f => f === entryJs || preloaded.has(f));
+const initialGzip = initialFiles.reduce((s, f) => s + gzipMap[f], 0);
+console.log(`[INFO] Entry + modulepreload: ${initialFiles.length} JS files, ${initialGzip} B gzip (entry ${entryGzip} B)`);
 const bootCoreGzip = jsFiles
   .filter(f => preloaded.has(f) || /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker|chunk-shared)-/.test(f))
   .reduce((s, f) => s + gzipMap[f], 0);

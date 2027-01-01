@@ -10,7 +10,7 @@ const chip = ui => ui.dialog.locator('[aria-pressed]');
 async function expand(ui) {
   await ui.load.tap();
   await ui.load.waitFor({state:'detached'});
-  await ui.dialog.getByRole('status').filter({hasText:await ui.deliveryCount()}).waitFor();
+  await ui.dialog.getByRole('status').filter({hasText:/\b134$/}).waitFor();
 }
 
 async function verifyPaging(ui) {
@@ -65,7 +65,7 @@ async function testBookmarks(ui) {
   await search.fill(query);
   assert.deepEqual(await ids(), [id]);
   await byId(ui,id).tap();
-  assert.deepEqual(await dialog.locator('time').allTextContents(), ['2027-02-04', '2027-02-08']);
+  assert.deepEqual(await dialog.locator('time').allTextContents(), ['2027-02-04', '2027-02-03']);
   assert.equal(await chip(ui).getAttribute('aria-pressed'), 'false');
   await chip(ui).tap();
   assert.equal(await chip(ui).getAttribute('aria-pressed'), 'true');
@@ -105,7 +105,7 @@ export async function browseAndStart(ui, measure) {
   await byId(ui,id).waitFor();
   assert.equal(await search.inputValue(),'okgwa');
   await search.fill('');
-  await ui.dialog.getByRole('status').filter({hasText:await ui.deliveryCount()}).waitFor();
+  await ui.dialog.getByRole('status').filter({hasText:/\b134$/}).waitFor();
   assert.equal(net.count(market), 2);
   assert.equal(net.count(browse),1);
   await verifyPaging(ui);
@@ -168,6 +168,6 @@ export async function restoreAndFinish(ui) {
   assert.deepEqual((await saved()).passFavorites,[]);
   await btn(tr('검색 조건 초기화','Clear filters')).tap();
   await filter.selectOption('todo');
-  assert.match(await ui.dialog.getByRole('status').innerText(), await ui.deliveryCount(1));
+  assert.match(await ui.dialog.getByRole('status').innerText(), /\b133$/);
   await close();
 }

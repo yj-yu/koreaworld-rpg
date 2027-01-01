@@ -163,6 +163,33 @@ for (const left of [true, false]) {
   }
 }
 assert.equal(all.length, 1);
+// The callback limit yields to the browser. It does not give the
+// human a turn or leave the board waiting forever. The continuation
+// still belongs to this visit and must be cancelled on departure.
+click(panel, 'close');
+for (const leave of [true, false]) {
+  at(); click(box, 'start');
+  const match = cd.yutGame;
+  match.pieces[1][0].pos = 'OUT';
+  match.pieces[1][1].pos = 'O18';
+  const before = cd.yut.saved.cities[site.city].p;
+  rq.push(...T.back);
+  click(panel, 'throw');
+  const first = timers.at(-1);
+  for (let roll = 0; roll < 60; roll++) rq.push(...T.yut);
+  first.f();
+  assert.equal(match.queue.length, 60);
+  assert.equal(match.turn, 1);
+  const resume = timers.at(-1);
+  assert.notEqual(resume, first);
+  if (leave) at(YUT_R + 40, 0);
+  else rq.push(...T.gae);
+  resume.f();
+  assert.equal(match.winner, leave ? -1 : 1);
+  assert.equal(cd.yut.saved.cities[site.city].p, before + Number(!leave));
+  assert.equal(all.length, 1);
+}
+assert.equal(fun.length, 4);
 // 3. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');
 assert.ok(/const iv = setInterval\(\(\) => \{[^\n]*safe\.checkYut\(G\.st\.pos\.x, G\.st\.pos\.z\);/.test(cdSrc), 'yut polled every 500 ms');

@@ -43,6 +43,11 @@ const columns = Number(script.match(/const cols = (\d+);/)[1]);
 const fresh = process.argv.includes('--fresh');
 const tiles = JSON.parse(ko).length, rows = Math.ceil(tiles / columns);
 if (fresh) assert.equal(tiles, models.length, 'Publish one tile for each placed model');
+const blocks = Array.from({ length: 25 }, (_, id) => {
+  const col = id % 5, row = Math.floor(id / 5);
+  const x = Math.ceil(col * columns / 5), y = Math.ceil(row * rows / 5);
+  return { file: 'landmarks-' + id, x, y, w: Math.ceil((col+1)*columns/5)-x, h: Math.ceil((row+1)*rows/5)-y };
+});
 for (const [english, labels] of [[true, JSON.parse(en)], [false, JSON.parse(ko)]]) {
   const translate = text => english ? translations[text] : text;
   const wanted = models.map(({ name, gu, id }) => {
@@ -69,7 +74,14 @@ for (const [english, labels] of [[true, JSON.parse(en)], [false, JSON.parse(ko)]
   }
   let atlas;
   const customElements = { define(tag, Component) { atlas = new Component(); atlas.connectedCallback(); } };
-  runInNewContext(script, { document, HTMLElement, customElements });
+  const timers = new Set();
+  const settle = () => {
+    assert.equal(timers.size, 1, 'Refine just the last selection');
+    for (const tick of timers) tick();
+    timers.clear();
+  };
+  runInNewContext(script, { document, HTMLElement, customElements,
+    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); } });
   assert.equal(sheet['aria-valuetext'], labels[0]);
   const other = atlas.alternateSites();
   assert.deepEqual(Array.from(other), JSON.parse(english ? ko : en), 'Both languages must index the same tiles');
@@ -78,18 +90,49 @@ for (const [english, labels] of [[true, JSON.parse(en)], [false, JSON.parse(ko)]
   atlas.selectSite(result, preview);
   assert.equal(sheet['aria-valuetext'], labels.at(-1));
   assert.equal(parts['#lens'].hidden, true, 'Search should not cover the input');
-  assert.match(preview.style.backgroundImage, /landmarks-full/);
+  assert.equal(preview.style.backgroundImage, 'url(img/landmarks.webp)');
   assert.equal(preview.style.backgroundPosition, (result % columns) * 100 / (columns - 1) + '% 100%');
+  // Scrubbing shows the overview immediately and cancels work on leave.
+  atlas.selectSite(0, preview);
   atlas.selectSite(null);
+  assert.equal(timers.size, 0);
   assert.equal(parts['#mark'].hidden, true);
+  // Moving away from a selection must dismiss the floating lens only.
+  // It must not leave the pinned search result permanently blurry.
+  atlas.selectSite(result, preview);
+  sheet.onpointermove({ pointerType: 'mouse', clientX: .5, clientY: .5 });
+  sheet.onpointerleave({ pointerType: 'mouse' });
+  assert.ok(parts['#lens'].hidden);
+  assert.equal(timers.size, 1, 'Finish refining the pinned site after leaving the sheet');
+  settle();
+  assert.match(preview.style.backgroundImage, /landmarks-\d+\.webp/);
+  atlas.selectSite(null);
+  // Each loaded crop and its lower-resolution fallback must identify
+  // the same model, including cells on either side of every boundary.
+  for (let i = 0; i < tiles; i++) {
+    const x = i % columns, y = Math.floor(i / columns);
+    const b = blocks.find(a => x >= a.x && y >= a.y && x < a.x+a.w && y < a.y+a.h);
+    atlas.selectSite(i, preview);
+    settle();
+    assert.equal(preview.style.backgroundImage, 'url(img/' + b.file + '.webp),url(img/landmarks.webp)');
+    assert.equal(preview.style.backgroundSize, b.w*100+'% '+b.h*100+'%,'+columns*100+'% '+rows*100+'%');
+    const [sharp, coarse] = preview.style.backgroundPosition.split(',');
+    assert.equal(sharp, (x-b.x)*100/(b.w-1)+'% '+(y-b.y)*100/(b.h-1)+'%');
+    assert.equal(coarse, x*100/(columns-1)+'% '+y*100/(rows-1)+'%');
+  }
+  atlas.selectSite(null);
   const key = key => sheet.onkeydown({ key, preventDefault() {}, stopPropagation() {} });
   key('End');
   assert.equal(sheet['aria-valuetext'], labels.at(-1));
   key('ArrowUp');
   assert.equal(sheet['aria-valuetext'], labels.at(-1 - columns));
   const hover = i => sheet.onpointermove({ pointerType: 'mouse', clientX: i % columns + .5, clientY: Math.floor(i / columns) + .5 });
+  hover(0);
   hover(labels.length - 1);
   assert.equal(parts.strong.textContent, labels.at(-1));
+  settle();
+  assert.equal(parts['#sample'].style.backgroundImage, preview.style.backgroundImage);
+  assert.equal(parts['#sample'].style.backgroundPosition, preview.style.backgroundPosition);
   hover(labels.length);
   assert.ok(parts['#lens'].hidden, 'End of grid must not show an unrelated model');
 
@@ -117,14 +160,16 @@ for (const [english, labels] of [[true, JSON.parse(en)], [false, JSON.parse(ko)]
 }
 
 const version = createHash('sha256').update(script);
-for (const [file, size] of [['landmarks-full', 160], ['landmarks', 60]]) {
+for (const { file, w, h, size = 160 } of [
+  { file:'landmarks-full', w:columns, h:rows }, { file:'landmarks', w:columns, h:rows, size:60 }, ...blocks
+]) {
   const image = read('public/project/img/' + file + '.webp');
   version.update(image);
   // Canvas WebP uses VP8X with a color profile or a plain VP8 frame.
   const extended = image.toString('ascii', 12, 16) === 'VP8X';
   const width = extended ? image.readUIntLE(24, 3) + 1 : image.readUInt16LE(26) & 0x3fff;
   const height = extended ? image.readUIntLE(27, 3) + 1 : image.readUInt16LE(28) & 0x3fff;
-  assert.deepEqual([width, height], [columns * size, rows * size], file);
+  assert.deepEqual([width, height], [w * size, h * size], file);
 }
 const stamp = version.digest('hex').slice(0, 12);
 for (const file of ['index.html', 'tour.html']) {

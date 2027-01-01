@@ -274,7 +274,7 @@ try {
       'seoulworld-rpg.kiln.v1.practice.','seoulworld-rpg.kiln.v1.prints.','seoulworld-rpg.kiln.v1.survey.',
       'seoulworld-rpg.district-fair.v1','koop.thirty-seconds.v1','kw.railExpedition.v1.current',
       'seoulworld-rpg.rural-tickets.v1',
-      'koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl',
+      'koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
       'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.',
       'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1',
@@ -285,9 +285,8 @@ try {
   };
   write('data/streamer-shaders.json',{ui:{npc:{id:['npc']}}});
   for (const name of ['avatar-meta','quests-catalog','npc/templates']) write('data/'+name+'.json',{});
-  const hospital='seoulworld-rpg.er-debt.v1',pass='seoulworld-rpg:neungdong-rides-pass';
-  const unreviewed='seoulworld-rpg.journey.plan.v2.', newRail='kw.railExpedition.v1.unreviewed';
-  writeFileSync(fixture('src/main.js'),[...Object.values(stays).flat(),hospital,pass,unreviewed,newRail]
+  const unreviewed='seoulworld-rpg.journey.plan.v2.';
+  writeFileSync(fixture('src/main.js'),[...Object.values(stays).flat(),unreviewed]
     .map(key=>'store.getItem('+JSON.stringify(key)+');').join('\n'));
   const audit=storageIndex(testFolder,['src/main.js']);
   const byKey=new Map(audit.rows.map(r=>[r.key,r.owner]));
@@ -295,14 +294,12 @@ try {
     assert.equal(byKey.get(key),owner,key);
     assert.ok(reviewed.includes(key) && !slotKeys.includes(key),key);
   }
-  assert.equal(byKey.get(hospital),'citizen');
-  assert.ok(slotKeys.includes(hospital));
   // The park pass now follows the player across devices.
+  const pass='seoulworld-rpg:neungdong-rides-pass';
   assert.equal(byKey.get(pass),'player');
   assert.ok(slotKeys.includes(pass));
   assert.equal(byKey.get(unreviewed),'review');
-  assert.equal(byKey.get(newRail),'review','only the reviewed rail selector is named');
-  assert.equal(audit.total.review,2);
+  assert.equal(audit.total.review,1);
   assert.equal(audit.total.device,8);
   for (const group of ['localplay','localactor','session']) assert.equal(audit.total[group],stays[group].length);
   // A region suffix selects a museum, never a player slot. Exercise the

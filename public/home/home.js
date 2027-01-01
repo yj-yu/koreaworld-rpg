@@ -1,5 +1,7 @@
 import { loadRoom } from '../ui/room-transition.js';
 import { roomShaders } from '../lib/room-shaders.js';
+import { gameDay } from '../lib/game-day.js';
+import { visitor } from '../lib/visitor.js';
 import { logSpend } from '../lib/spend-log.js';
 import { friends, homeId, homeOf, homeSpot, open as openPlace } from '../online/place.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
@@ -955,6 +957,87 @@ export function homeControls(G, current) {
   };
 }
 
+// In a furnished room the player can cook and walk away. Keep the
+// cooking skill at the stove and serve the food at the table. Leave
+// the one-step action in the phone's floor plan untouched.
+export function homeEffects(catalog) {
+  const uses = { ...catalog.uses, ...catalog.home.uses };
+  const { cook, eat } = uses;
+  const { hun, ...rest } = cook[1];
+  uses.cook = [cook[0], rest, '', ...cook.slice(3)];
+  uses.eat = [eat[0], { ...eat[1], hun: eat[1].hun + hun }, ...eat.slice(2)];
+  return uses;
+}
+
+// One plate of food stays in this body's life save until supper or the
+// next game date. Use the contracted home, not the roof found on this visit.
+// A friend's kitchen has no claim on the table at home.
+export function homeKitchen(G, home) {
+  const life = G.life?.state, world = G.manifest?.worldId;
+  const person = () => (typeof G.npc === 'function' ? G.npc() : G.npc)?.life;
+  const owner = () => { const current = person(); return current ? current.n?.uuid : 'me'; };
+  const actor = owner();
+  const id = life && world && actor && Number.isFinite(home?.x) && Number.isFinite(home.z)
+    ? JSON.stringify([world, actor, home.x, home.z, home.type || '']) : null;
+  const same = () => G.life?.state === life && G.manifest?.worldId === world && owner() === actor;
+  const here = () => !!id && same();
+  const ready = () => here() && life.homeMeal?.id === id && life.homeMeal.day === gameDay();
+  // The street roster may reconstruct a family member. Keep their last
+  // shared mealtime by citizen ID for this home and game date only.
+  const table = () => here() && life.homeTable?.id === id && life.homeTable.day === gameDay()
+    && Array.isArray(life.homeTable.people) ? life.homeTable.people : [];
+  const kin = n => n?.uuid && n.fam?.of === actor;
+  const last = n => kin(n) ? table().find(r => r?.uuid === n.uuid && Number.isFinite(r.h)) : undefined;
+  let order;
+  return {
+    ready,
+    stale: () => id ? !ready() : !same(),
+    // Life.apply saves the meal and the activity in the same write.
+    eat(guests = [], h) {
+      if (!ready()) return;
+      delete life.homeMeal;
+      if (!Number.isFinite(h)) return;
+      // Time skips consult the current citizen's last meal. Preparing
+      // the dishes alone must not clear a missed meal or feed them.
+      const diner = person();
+      if (diner) { diner.ate = h; diner.mealDue = 0; }
+      if (!guests.length) return;
+      const people = new Map(table().map(r => [r?.uuid, r]));
+      for (const n of guests) if (kin(n)) {
+        people.delete(n.uuid);
+        people.set(n.uuid, { uuid: n.uuid, h });
+      }
+      // famCitizens creates at most three relatives per household.
+      life.homeTable = { id, day: gameDay(), people: [...people.values()].slice(-3) };
+    },
+    ateAt: n => last(n)?.h,
+    thank(n, h) {
+      const row = last(n);
+      if (!row || row.said || !(h >= row.h && h < row.h + .75)) return false;
+      row.said = true;
+      G.life.save?.();
+      return true;
+    },
+    get waiting() { return !!order; },
+    cancel() { order = null; },
+    async cook(live, plates, cost, receipt) {
+      if (order || !live() || !same()) return;
+      const ticket = order = {};
+      const [q, dishes] = await Promise.all([G.ensureQuests?.().catch(() => null), plates]);
+      if (order !== ticket) return;
+      order = null;
+      if (!live() || !same()) return;
+      if (!dishes) return 'plates';
+      if (ready()) return { dishes, paid: false };
+      if (!q?.addWon) return 'wallet';
+      if (q.addWon(-cost) === false) return 'funds';
+      if (here()) life.homeMeal = { id, day: gameDay() };
+      receipt();
+      return { dishes, paid: true };
+    }
+  };
+}
+
 export async function createHome(G) {
   if (G.home) return G.home;
   const THREE = G.THREE, st = G.st;
@@ -971,7 +1054,7 @@ export async function createHome(G) {
     }, 2500);
   };
   const LU = await fetch(U('data/life-ui.json')).then(r => r.json());
-  const T = LU.home.t, USES = { ...LU.uses, ...LU.home.uses }, ITEMS = Object.fromEntries(LU.items.map(a => [a[0], a]));
+  const T = LU.home.t, USES = homeEffects(LU), ITEMS = Object.fromEntries(LU.items.map(a => [a[0], a]));
   let cur = null; // 지금 들어와 있는 집
 
   // ---------- 텍스처 (캔버스로 그림, 파일 0) ----------
@@ -1268,6 +1351,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     else curb.personal.takeOut(() => exit());
   }
   function openMenu(sp) {
+    if (sp.acts.includes('cook')) sp = { ...sp, current: visitor({ G: () => G }) };
     stopAuto();
     menuActs = sp.acts.map(k => [k, sp]);
     menu.innerHTML = menuActs.map(([k], i) => { const a = T.acts[k]; return `<button data-i=${i}><span>${a[0]}</span>${a[1]}<small>${i + 1}</small></button>`; }).join('');
@@ -1318,6 +1402,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (room === cur && owner === G.npc?.life) G.life?.apply?.(u, label, room?.visit ? null : k);
   }
 
+  const loadDishes = () => import(U('home/meal.js')).catch(() => null);
   let entering = null; // 들어가는 중 한 번 더 부르면 같은 약속을 돌려준다(집이 두 번 만들어져 그리기가 꼬이지 않게)
   function enter(opts = {}) {
     if (cur) return Promise.resolve(true);
@@ -1338,7 +1423,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const look = V || { items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 };
     const dress = fabrics(pl.type);
     // The family is welcome but not needed. The last wait is for the shaders below: after it the room is either open or not there.
-    await Promise.all([new Promise(r => setTimeout(r, 480)), Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
+    const kitchen = homeKitchen(G, visit ? null : h);
+    const [dishes] = await Promise.all([kitchen.ready() && loadDishes(), new Promise(r => setTimeout(r, 480)),
+      Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
     if (opts.live && !opts.live()) return false;
     const built = build({ type: pl.type, items: look.items, wall: LU.walls[look.wall] ? look.wall : 0, floor: LU.floors[look.floor] ? look.floor : 0 });
     const scene = new THREE.Scene(), O = new THREE.Vector3(pl.cx, pl.fy, pl.cz);
@@ -1362,12 +1449,13 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const tvS = screenTex('tv'), pcS = screenTex('pc'); scr.tv = tvS; scr.pc = pcS;
     const scrM = built.group.getObjectByName('home-screen'), monM = built.group.getObjectByName('home-monitor');
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
-    cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
+    cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, kitchen, meal: !!dishes && kitchen.ready(), t: 0 };
     const layout = built.cloth;
     dress?.(() => cur?.built.cloth === layout && cur.built);
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
     makeSteam(); makeCritters(); makeFamily(visit ? null : ph.fam);
     setLights(null); envMap();
+    if (cur.meal) serveMeal(dishes, false);
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
     const at = visit ? spot : homeSpot(O.x, O.z);
@@ -1447,13 +1535,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   // 함께 사는 가족 (public/god/family.js 가족 시민, 가구 유형에서 추정): 그 사람의 일과(거리 시민과 같은 일과)에서 지금 집에 있을 사람만 나온다.
   //   소파, 식탁 의자에 앉아 쉬다가 가끔 부엌(냉장고, 싱크대, 가스레인지)에 다녀온다. 밥을 차리면 식탁으로 모이고, 같이 먹으면 친구 욕구가 더 찬다.
   //   E로 말을 걸면 그 시각다운 한마디와 함께 친구 욕구가 찬다. 가족이 앉은 자리에는 앉을 수 없다.
-  // A meal belongs to this person and day. Never retain a departed household.
-  const ATE = new WeakMap();
-  function ateAt(f) {
-    const row = ATE.get(f.c);
-    if (row && row.day === FAM.dayKey()) return row.h;
-  }
-  const needOf = f => FAM && f.c ? FAM.famNeeds(f.c, famH(), ateAt(f)) : { ene: 70, hun: 70 };
+  const needOf = f => FAM && f.c ? FAM.famNeeds(f.c, famH(), cur.kitchen.ateAt(f.c)) : { ene: 70, hun: 70 };
   let FAM = null; const BODYP = import(U('god/family.js')).then(m => { FAM = m; }, () => {});
   const famH = () => { const n = typeof G.npc === 'function' ? G.npc() : G.npc; return n?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24); };
   const street = () => typeof G.npc === 'function' ? G.npc() : G.npc;
@@ -1589,15 +1671,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   // 같이 밥 먹기: 내가 식탁에서 밥을 다 먹었을 때 식탁 의자에 앉은 가족 수만큼
   const atTable = f => f.mode === 'sit' && f.seat?.id.startsWith('chair');
-  function familyMeal() {
-    const seated = cur.fam.filter(atTable);
+  function familyMeal(c, seated) {
     if (!seated.length) return;
     const before = G.life?.state?.afterWish;
     G.life?.apply?.([T.famMeal, { soc: 12 * seated.length }, 'family', null, 0], T.famMeal, 'family');
     doneToast(tr(T.famMealT), before);
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', icon: '👪' } }));
-    const h = famH(), day = FAM.dayKey();
-    for (const f of seated) ATE.set(f.c, { day, h });
     for (const f of c.fam) f.wait = 3 + random() * 6; // 다 먹고 나면 흩어진다
   }
   function talkFamily(f) {
@@ -1605,11 +1684,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const L = (LU.home.fam?.[f.m.k === 'ch' && f.c.age < 7 ? 'chS' : f.m.k] || []).filter(([a, b, t]) => h >= a && h < b && (f.m.k !== 'ch' || f.c.age < 20 || !/숙제/.test(t))), fem = /여/.test(me?.sex || ''), old = +me?.age >= 60;
     const call = tr(f.m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠'));
     const nd = needOf(f), NL = nd.hun < 35 ? LU.home.famNeed?.hungry : nd.ene < 30 ? LU.home.famNeed?.tired : null; /* 배고프거나 지쳤으면 그 말부터 */
-    const since = h - ateAt(f);
     let line;
     if (f.leaving) line = tr(LU.home.famOut[/^(ch|gc|sb)$/.test(f.m.k) ? 'goY' : 'go']);
-    else if (since >= 0 && since < .75 && !ATE.get(f.c).said) {
-      ATE.get(f.c).said = true;
+    else if (c.kitchen.thank(f.c, h)) {
       line = tr(/^(ch|gc)$/.test(f.m.k) ? '같이 먹으니까 더 맛있어요. 잘 먹었습니다!' :
         f.m.k === 'sp' ? '오늘은 밥 먹으면서 얼굴도 보고, 좋았어.' : '같이 먹으니까 밥 한 그릇이 금방이네.');
     } else line = NL && random() < 0.7 ? tr(NL[floor(random() * NL.length)]) : L.length ? fill(tr(L[floor(random() * L.length)][2]), { me: call }) : tr('응?');
@@ -1651,6 +1728,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   const stopLabel = label => tr(fill(T.stop, { a: label }));
   function doAct(k, sp, quiet) {
     const c = cur, a = T.acts[k]; if (!c) return;
+    if (k !== 'cook') c.kitchen.cancel();
     if (c.act?.book) endAct(false);
     const seat = sp.seat, lie = sp.lie, stand = sp.stand;
     const startPose = (pose, at, dur, opt2 = {}) => {
@@ -1703,18 +1781,23 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });
         return;
       case 'cook': {
-        const cost = LU.cookCost, owner = G.npc?.life;
-        const plates = !quiet && import(U('home/meal.js')).catch(() => null);
+        const cost = LU.cookCost, current = sp.current || visitor({ G: () => G });
+        if (!current() || c.kitchen.waiting) return;
+        if (c.meal && !quiet) return settle('eatHome', sp.live || (() => cur === c && current()), sp.together);
+        const plates = !quiet && loadDishes();
         startPose('stand', sp.at, 6, { lock: 1, fx: 'cook', steam: sp.steam, done: async () => {
-          const [q, dishes] = await Promise.all([G.ensureQuests?.().catch(() => null), plates]);
-          if (cur !== c || G.npc?.life !== owner) return;
-          if (!dishes) return G.toast?.(tr('상차림을 준비하지 못했어요. 다시 시도해 주세요.'));
-          if (!q?.addWon) return G.toast?.(tr('지갑을 열지 못했어요. 다시 시도해 주세요.'));
-          if (q.addWon(-cost) === false) return G.toast?.(LU.t.noMoney);
-          apply('cook', a[0] + ' ' + a[1]);
+          const live = () => input.valid(c) && !c.auto && !c.meal && st.seat === control && current();
+          const order = await c.kitchen.cook(live, plates, cost, () => {
+            logSpend(a[0], a[1], cost);
+            apply('cook', a[0] + ' ' + a[1]);
+          });
+          if (!order || cur !== c) return;
+          if (order === 'plates') return G.toast?.(tr('상차림을 준비하지 못했어요. 다시 시도해 주세요.'));
+          if (order === 'wallet') return G.toast?.(tr('지갑을 열지 못했어요. 다시 시도해 주세요.'));
+          if (order === 'funds') return G.toast?.(LU.t.noMoney);
           c.meal = true;
-          serveMeal(dishes);
-          finish(fill(tr(T.done.cook), { p: cost.toLocaleString() }));
+          serveMeal(order.dishes, order.paid);
+          if (order.paid) finish(fill(tr(T.done.cook), { p: cost.toLocaleString() }));
           // Only the joint invitation continues to the dining table. Eating is a separate choice.
           if (sp.together && sp.live()) await settle('eatHome', sp.live, true);
         } });
@@ -1724,10 +1807,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         if (!c.meal) { G.toast?.(T.noMeal); return startPose('sit', seat, 0); }
         startPose('sit', seat, 5, { fx: 'eat', done: () => {
           c.meal = false;
+          const seated = c.fam.filter(f => !f.leaving && atTable(f));
+          c.kitchen.eat(seated.map(f => f.c), famH());
           clearMeal();
           apply('eat', a[0] + ' ' + a[1]);
           finish(T.done.eatHome);
-          familyMeal();
+          familyMeal(c, seated);
         } });
         if (!quiet && c.act?.fx === 'eat') mealMesh?.arrange(sp);
         return;
@@ -1749,6 +1834,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   async function settle(k, ask, together) {
     const c = cur; if (!c || menuActs) return false;
     if (ask && (c.visit || c.auto || c.act)) return false;
+    if (ask && k === 'cook' && c.meal) k = 'eatHome';
     stopAuto();
     const spots = k === 'pet' ? c.cat ? [{ id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8 }] : [] : c.built.spots.filter(sp => sp.acts.includes(k) && !(c.fam || []).some(f => f.seat === sp || f.goal?.sp === sp));
     const sp = spots.find(q => q.id === (k === 'eatHome' ? 'chair0' : 'bed')) || spots[floor(random() * spots.length)]; if (!sp) return false;
@@ -1803,11 +1889,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     st.camYaw += turn(st.camYaw, c.yaw + PI) * min(1, dt * 1.6);
   }
   let mealMesh = null;
-  function serveMeal(dishes) {
+  function serveMeal(dishes, hot) {
     clearMeal();
     const c = cur;
     for (const f of c.fam) toTable(f);
     mealMesh = dishes.setTable(THREE, c);
+    if (!hot) return;
     c.steam.at = mealMesh.steam;
     c.steam.until = c.t + 9;
   }
@@ -1823,11 +1910,18 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const c = cur; if (!c) { st.seat = null; return false; }
     if (st.mode !== 'walk') { exit(true); return false; }
     if (c.px != null && hypot(st.pos.x - c.px, st.pos.z - c.pz) > 12) { exit(true, true); return false; } // 폰 순간이동, 택시 등으로 집 밖에 옮겨졌다
+    // Sleeping through midnight or changing bodies in the room must leave
+    // the same table as walking out and back in.
+    if (c.meal && c.kitchen.stale()) {
+      if (c.act?.fx === 'eat') endAct(false);
+      c.meal = false;
+      clearMeal();
+    }
     // A held stick or key must not walk us away from the chosen furniture.
     if (menuActs) { G.velVec?.set(0, 0, 0); return true; }
     dt = min(dt || 1 / 60, 0.25); c.t += dt;
     const k = G.keys, mv = G.mobile?.axes?.(), moving = input.moving(mv);
-    if (moving) stopAuto();
+    if (moving) { c.kitchen.cancel(); stopAuto(); }
     if (c.act) {
       const a = c.act;
       if (input.interrupts(a, moving)) { endAct(false); }
@@ -1958,7 +2052,8 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (best?.fam) { const f = best.fam; out.push({ kind: 'home', d: bd, r: 0.95, icon: '👪', label: fill(tr(T.famTalk), { l: `${tr(f.m.l)} ${tr(f.m.name || '')}`.trim() }), run: () => input.valid(c) && talkFamily(f) }); return; }
     if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
     if (!best) return;
-    const sp = best, acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
+    const sp = best.id === 'stove' ? { ...best, current: visitor({ G: () => G }) } : best;
+    const acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
     if (sp.id === 'door' && !c.visit && !G.scene.userData.curbBags?.personal?.waiting) {
       T.acts.trash = ['🗑️', tr(G.scene.userData.curbBags?.personal?.carrying ? '쓰레기봉투 집에 두기' : '쓰레기봉투 들고 나가기')];
       acts.push('trash');

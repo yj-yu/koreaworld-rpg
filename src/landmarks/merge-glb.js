@@ -1,5 +1,5 @@
 import * as THREE from '../three-ns.js';
-import { giveUp, spent } from '../spent.js';
+import { giveUp } from '../spent.js';
 import { softenHighlights, facade } from '../street-surfaces.js';
 import { runAll, work } from '../frame-work.js';
 import { boundsOf, copyRow, orderOf, rowOf } from '../../public/lib/corner-rows.js';
@@ -165,8 +165,6 @@ function* build(parts) {
     const S = new Int16Array(nv * 4), [mx, my, mz] = b.center;
     yield;
     for (let i = 0; i < nv; i++) { S[i * 4] = Math.round((P[i * 3] - mx) / grid); S[i * 4 + 1] = Math.round((P[i * 3 + 1] - my) / grid); S[i * 4 + 2] = Math.round((P[i * 3 + 2] - mz) / grid); if ((i & PART) === PART) yield; }
-    // The short grid owns the positions now. Release the private float copy before joining the other attributes.
-    spent(P);
     g.setAttribute('position', new THREE.BufferAttribute(S, 4));
   } else g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   // A part that is only moved or scaled evenly keeps the normals of its file.

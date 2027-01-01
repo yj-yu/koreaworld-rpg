@@ -1,4 +1,6 @@
 import { open as openPlace, roomId, friends, seatedAt } from '../online/place.js';
+import { visitor } from '../lib/visitor.js';
+import { marketShelves, regularAt } from './market-stock.js';
 import { createFriendsTable } from './friends-table.js';
 import { loadRoom } from '../ui/room-transition.js';
 import { hypot } from '../lib/hyp.js';
@@ -181,6 +183,7 @@ export function shopTrades(J, rules = () => J) {
 
 export async function createCityInteract(g) {
   const D = document, J = await fetch(new URL('data/city-interact.json', D.baseURI)).then(r => r.json()), T = J.t;
+  marketShelves(J);
   const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? ''), won = n => n.toLocaleString() + '원';
   const el = (tag, cls, txt, par) => { const e = D.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par?.appendChild(e); return e; };
   D.head.appendChild(Object.assign(D.createElement('link'), { rel: 'stylesheet', href: new URL('interact/city-interact.css', D.baseURI).href }));
@@ -387,6 +390,8 @@ export async function createCityInteract(g) {
     if (okMsg) g.toast(okMsg, tell); // tell: 큰돈이라 메시지를 줄여도 보인다 (ui/messages.js)
     if (q.addWon && n > 0 && receipt) {
       if (receipt[0] === 'conv' && receipt[1].includes(umbrellaItem)) umbrella.paid();
+      if (receipt[0] === inside?.c.sk && inside.c.name === shopName)
+        regularAt(globalThis.__game, owner, inside.c, J)?.paid(receipt[1]);
       paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n);
       const feed = globalThis.__game?.nationsim;
       if (feed && receipt[1].some(name => isMeal(receipt[0],name))) feed.observe?.('meal');
@@ -895,9 +900,10 @@ export async function createCityInteract(g) {
   // Check after waiting for the wallet, before taking any money. Already served
   // meals use settle(), including at closing time.
   function shopOffer(c) {
+    const present = visitor({ st, G: () => g });
     const buyer = currentBuyer(), who = g.npc?.()?.life, body = who?.n?.uuid, room = inside, seat = seatAt, mode = st.mode;
     return { shop: true, check: () =>
-      buyer() && who === g.npc?.()?.life && body === who?.n?.uuid && inside === room && seatAt === seat && st.mode === mode &&
+      present() && buyer() && who === g.npc?.()?.life && body === who?.n?.uuid && inside === room && seatAt === seat && st.mode === mode &&
       (room ? room.arrival === st.tpFrom : c.r == null || hypot(st.pos.x - c.x, st.pos.z - c.z) <= c.r &&
         (c.signY == null || Math.abs(c.signY - st.pos.y) <= 7) && !g.traffic?.()?.riding) &&
       !shopLimit(c.sk) && isOpen(c.sk, c) };
@@ -913,7 +919,10 @@ export async function createCityInteract(g) {
   }
   const buy = (k, icon, id = '', kind = k, shopName, active) => (k === 'conv' && globalThis.__game?.weather?.winter
     ? [...(J.menu[k] || []), ...globalThis.__game.weather.winter.goods().filter(([n]) => !J.menu[k]?.some(([existing]) => existing === n))]
-    : J.menu[k] || []).filter(([name]) => inSeason(name) && wxOk(name) && noDrink(name) && checkOk(name) && otcOk(name, id)).filter(([name]) => k !== 'dent' || dentalShown(name, rxId(), +g.npc?.()?.life?.n?.age)).filter(([name]) => k !== 'kmed' || chunaShown(name, rxId())).filter(([name]) => vaccineShown(name, patient())).filter(([name]) => k !== 'er' || !J.erInfo.day.includes(name) || outpatientOpen(hourNow(), dayType())).map(([name, n0, fx]) => [name, svcWon(k, agePrice(name, bagWon(name, n0), id), name), fx]).map(([name, n, fx]) => [name, n, async () => {
+    : J.menu[k] || []).filter(([name]) => inSeason(name) && wxOk(name) && noDrink(name) && checkOk(name) && otcOk(name, id)).filter(([name]) => k !== 'dent' || dentalShown(name, rxId(), +g.npc?.()?.life?.n?.age)).filter(([name]) => k !== 'kmed' || chunaShown(name, rxId())).filter(([name]) => vaccineShown(name, patient())).filter(([name]) => k !== 'er' || !J.erInfo.day.includes(name) || outpatientOpen(hourNow(), dayType())).map(([name, n0, fx]) => [name, svcWon(k, agePrice(name, bagWon(name, n0), id), name), fx]).map(([name, n, use]) => [name, n, async () => {
+    // An errand buys a packet to take home. Even a carton ordered
+    // directly at the till is still sealed when it changes hands.
+    const fx = kind === 'mart' && use === 'eat' ? null : use;
     const at = kind === 'cafe' ? seatAt : undefined, ticket = at ? inside?.people?.ticket?.(name) : active?.ticket?.(name);
     const label = kind === 'street' && shopName ? fmt(shopName, {s:name}) : shopName;
     if (fx === 'bowl') return bowlGame(n, icon, name, kind, label);
@@ -927,7 +936,7 @@ export async function createCityInteract(g) {
         const same = () => owner === g.npc?.()?.life && id === owner?.n?.uuid && world === window.__game?.manifest?.worldId;
         let charged = false;
         t.cafe({ name, price: n, dessert: /케이크|빙수/.test(name), good: r.room.kind === 'ski' && !/핫초코|커피/.test(name) ? { id: 'meal-tray', colour: null } : null,
-          confirm: () => paid(0, () => inside === r && same(), () => { charged = true; }),
+          confirm: (current, approved) => paid(0, () => current() && inside === r && same(), () => { approved(); charged = true; }),
           taken() { if (!same()) { charged = false; return; } drank(name); effect(fx || 'eat', icon, name); },
           seated() {
             if (!charged) return;
@@ -937,7 +946,9 @@ export async function createCityInteract(g) {
             stamp?.('paid'); stamp?.('served');
           }
         });
-      } else t.sale({ items: goods ? [[name, n]] : [], sum: n, fetch: true, bagless: true, confirm: paid }).then(ok => { if (ok) { checkDone(name); drank(name); if (fx) later(fx, icon, undefined, at, ticket); } });
+      } else t.sale({ items: goods ? [[name, n]] : [], sum: n, fetch: true, bagless: true,
+        confirm: (extra, current, approved) => paid(extra, current, status => { approved(); ticket?.(status); })
+      }).then(ok => { if (ok) { checkDone(name); drank(name); if (fx) later(fx, icon, undefined, at, ticket); } });
       return true;
     }
     const ok = await pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() }), active && cardCheck(active), [kind, [name], label], ticket, active?.short);
@@ -1399,7 +1410,7 @@ export async function createCityInteract(g) {
       if (k === 'car') rows.push([T.carAsk, null, () => { g.toast(T.carTip); return true; }]); // 자동차관리법 정기검사(비사업용 승용 4년 뒤 2년마다, 지연 과태료 4만 원부터)
       if (k === 'cycle') rows.push([T.cycleAsk, null, () => { g.toast(T.cycleTip); return true; }]); // 도로교통법: 자전거 안전모(2018, 벌칙 없음), 개인형 이동장치 면허와 안전모(2021-05)
       if (k === 'mobile') rows.push([T.mobileAsk, null, () => { g.toast(T.mobileTip); return true; }]); // 단말기유통법 폐지(2025-07-22) 뒤 지원금과 선택약정 25 %
-      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name]).then(ok => { if (ok) { basket = []; setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
+      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name]).then(ok => { if (ok) { basket = []; if (k !== 'stat' && k !== 'mart') setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
       // Offer last time's drink only if it is still on today's menu.
       const drink = k === 'cafe' && c.inRoom && seatAt && inside?.people?.usual?.();
@@ -1681,10 +1692,16 @@ export async function createCityInteract(g) {
   function payBasket() {
     const t = live(), r = inside, w = basketSum(), n = basket.length, names = basket.map(b => b[0]); if (!t || !n) return;
     const offer = shopOffer(r.c);
-    t.sale({ items: basket.slice(), confirm: bag => pay(w + bag, fmt(T.basketPaid, { n, w: (w + bag).toLocaleString() }), offer.check, [r.c.sk, names, r.c.name]).then(ok => { if (ok) basket = []; return ok; }) }).then(ok => { if (ok) goodsFx(names, r); });
+    const cart = basket, same = currentBuyer();
+    const empty = () => { if (basket === cart) basket = []; };
+    t.sale({
+      items: cart.slice(),
+      confirm: (bag, current, approved) => pay(w + bag, fmt(T.basketPaid, { n, w: (w + bag).toLocaleString() }),
+        () => current() && offer.check(), [r.c.sk, names, r.c.name], () => { approved(); empty(); })
+    }).then(ok => { if (ok && same()) { empty(); goodsFx(names, r); } });
   }
   // What a purchase does for the one who made it, once, by what it is
-  function goodsFx(names, r) { for (const n of names) drank(n); const fx = r.room.kind === 'pharm' ? 'heal' : r.room.kind === 'flower' ? 'gift' : r.room.kind === 'book' ? 'read' : 'eat'; later(fx, r.c.icon); }
+  function goodsFx(names, r) { if (r.room.kind === 'stat' || r.room.kind === 'mart') return; for (const n of names) drank(n); const fx = r.room.kind === 'pharm' ? 'heal' : r.room.kind === 'flower' ? 'gift' : r.room.kind === 'book' ? 'read' : 'eat'; later(fx, r.c.icon); }
   // 자리 앞까지 걸어가 돌아서고 엉덩이를 내린다. 일어설 때는 거꾸로. t: 앉은 정도 0..1, 앞뒤 0.34 m (추정)
   const SIT = .62, RISE = .48, FRONT = .34;
   function lower(dt) {
@@ -1772,7 +1789,7 @@ export async function createCityInteract(g) {
   // The people drawn in the street now, who come along into the room (people/stage.js)
   let stageNow = null; const crowd = () => g.avatar?.()?.realistic && stageNow?.() || null;
   const lowRooms = () => /[?&]lowspec=1/.test(location.search) || !!globalThis.matchMedia?.('(pointer: coarse)').matches;
-  const roomWish = (c, real) => { const kind = J.rooms[c.sk]; return { shop: c, kind, menu: J.menu[kind] || J.menu[c.sk], hour: hourNow(), low: lowRooms(), real, board: kind === 'rest' ? menuAt(c).items : undefined }; };
+  const roomWish = (c, real) => { const kind = J.rooms[c.sk]; return { shop: c, kind, stock: J.shelf[kind], pick: regularAt(globalThis.__game, g.npc?.()?.life, c, J)?.pick, menu: J.menu[kind] || J.menu[c.sk], hour: hourNow(), low: lowRooms(), real, board: kind === 'rest' ? menuAt(c).items : undefined }; };
   const roomsOf = mod => rooms?.mod === mod ? rooms : (g.avatar?.()?.realistic && import('../people/stage.js').then(m => { stageNow = m.stageNow; }, () => {}), rooms = Object.assign(mod.createRoomsAhead({
     make: w => mod.buildInterior(g.THREE, w.kind, w.shop.name, w.menu, w.shop.sk, { ...w, weather: shopWeather(g), later: true }),
     order: room => orderShaders(window.__game?.renderer, room.stage = roomStage(g.THREE, room, mod.LAYER), g.camera, mod.LAYER, [g.getPerson()], crowd()),
@@ -1874,6 +1891,8 @@ export async function createCityInteract(g) {
     function attachPeople(N) {
       if (!spm || !N?.ready || !N.pool || people) return;
       people = spm.shopPeople({ occupied: seatAt, diners, arrivalTime, G: window.__game || g, N, room, O: room.group.position, shop: c, admission, name: c.name, kind, sk: c.sk, J, hourNow, T, fmt, THREE, LAYER: mod.LAYER, low: lowDev, dayMul: crowdDayMul(J.crowd?.[c.sk] ? c.sk : kind, J.crowd) * eventMul(J.crowd?.event?.[c.sk] ? c.sk : kind, J.crowd, (window.__game || g).news?.crowd?.(at.x, at.z, 1)) });
+      const guests = N.guests;
+      if (people && guests?.length && !inside) N.nearAv?.arriving?.(guests, () => !closed && !inside && N.guests === guests && !gone());
     }
     room.assist = (x, z) => inside?.people?.crew?.assist(x, z);
     attachPeople(g.npc?.());
@@ -1938,7 +1957,7 @@ export async function createCityInteract(g) {
     const staffSide = (x, z) => tillFor?.room === room && !!till?.behind(x, z) && !till.behind(lx, lz) && (till.told(), true);
     const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3) || staffSide(x, z);
     // Arrive in the doorway and walk on to the clear spot. Any movement key takes over at once.
-    let goal = shopEntry(room, people), [lx, lz] = room.door;
+    let goal = shopEntry(room, people), heldIn = false, [lx, lz] = room.door;
     if (hit(lx, lz) || !globalThis.requestAnimationFrame) { [lx, lz] = goal; goal = null; } else lz = Math.max(goal[1], lz - .35);
     const chairs = kind === 'rest' || kind === 'cafe' ? room.seats : null;
     function stride(vx, vz, dt) {
@@ -1986,7 +2005,12 @@ export async function createCityInteract(g) {
         const sp = k.has('ShiftLeft') ? 3.6 : 2.2;
         g.velVec.set(0, 0, 0);
         const out = this.out2;
-        if (sd || f < 0) goal = null; // forward keys hurry along the same way in
+        // Holding forward follows the aisle. Releasing it stops the
+        // approach, and holding it past the last step keeps a full stride.
+        if (goal) {
+          if (sd || f < 0 || (heldIn && !f) || (f && hypot(goal[0] - lx, goal[1] - lz) <= sp * dt)) goal = null;
+          else if (f) heldIn = true;
+        }
         const to = out || goal;
         if (to) {
           const dx = to[0] - lx, dz = to[1] - lz, d = hypot(dx, dz), v = Math.min(out ? 2.4 : f ? sp : 1.5, d / dt), vx = d ? dx / d * v : 0, vz = d ? dz / d * v : 0;

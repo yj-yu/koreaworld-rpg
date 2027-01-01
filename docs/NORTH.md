@@ -1173,6 +1173,20 @@ Walk down past the mint roofs in **Manpo Riverside Village**. Across the road on
 
 [목탄차의 사진과 추정한 부분 / Photographs and reconstruction](NORTH_PHOTOS.md#manpo-lorry)
 
+### 룡림읍 장자강 살림집 / River flats in Ryongrim
+
+지도에서 **룡림읍 장자강 살림집 (위치 추정)**을 찾는다. 룡림교에서 물길을 따라 남서쪽으로 내려온 곳이다. 강을 등지고 걸으면 붉은 지붕과 푸른 지붕 아래로 오목한 베란다가 보인다. 가운데 두 동 사이로 오르면 지대가 높아져 강 쪽에서 두 번째로 보이던 층에 출입문이 나온다.
+
+Search for **Jangja River flats in Ryongrim (estimated location)**. The path runs along the south bank, southwest of the bridge. Look for recessed balconies under the red and blue gables. Walk uphill between the two red roofs to reach the doors one level above the river side.
+
+[사진과 지도 / Photographs and map](NORTH_PHOTOS.md#ryongrim-bank)
+
+### 금천군 강북리 붉은지붕길 / Red roofs in Kangbuk-ri
+
+**금천군 강북리 붉은지붕길 (위치 추정)**에서 담장 끝을 돌아 마당으로 들어간다. 맞배지붕이 두 번 앞으로 나오는 집 양옆에 현관이 있다. 겹지붕 아래로 이어지는 통로를 따라가면 뒤채와 다음 줄 살림집 사이가 보인다.
+
+Search for **Red roofs in Kangbuk-ri, Kumchon (estimated location)**. Walk around the end of the perforated wall and up to one of the two porches. The path beside the gables leads to the narrow space between the rear stores and the next row of houses.
+
 ### 해주 리발점 골목 / The barber's row in Haeju
 
 **해주려관**에서 북쪽으로 약 390m, 조금 서쪽에 있는 길(38.04487, 125.70671)을 찾는다. 창문 위로 황갈색과 미색 타일이 이어진다. 세로 간판의 글자는 길 양쪽에서 읽힌다. 가게 유리문 옆에는 짐받이가 달린 자전거 한 대가 서 있다. 점포의 위치는 추정이다.
@@ -1282,6 +1296,14 @@ On dry mornings outside winter, twelve people wave small red flags from 06:45 to
 **강계 장자강 선착장 (위치 추정)**에서 인풍원을 등지고 식당 배 옆으로 난 넓은 계단을 내려간다. 나무에 잎이 없고 강 표면에 얼음이 가득 찬 날만 코스가 열린다. 비가 오면 치운다. 게임 시각 오전 9시부터 오후 4시 30분 전까지 난간에 서서 안쪽과 바깥쪽 선수의 보폭과 기울기를 비교할 수 있다. 기기에서 동작 줄이기를 켜면 자세가 멈춘다. [위치와 계절의 근거](NORTH_PHOTOS.md#jangja-skating)
 
 At **Jangja River Landing, Kanggye (approximate location)**, take the steps down beside the restaurant boat. When the trees are bare and the river surface is covered in ice, look for two small pennants. Rain clears the course. From 09:00 until 16:30 game time, watch the six skaters from the rail. Compare their stride and lean on the inner and outer curves. Reduced motion holds the poses still. [Evidence for the season and location](NORTH_PHOTOS.md#jangja-skating)
+
+### 강계 석현 무궤도전차 종점 / Sokhyon trolleybus terminus, Kanggye
+
+**강계 석현 무궤도전차 종점**을 검색하면 다리 쪽에서 전차 앞모습을 볼 수 있다. 세 출입문을 따라 걸어가며 차창 안의 붉은 의자와 노란 손잡이를 찾아보자. 차 뒤로 돌아가서 위를 보면 양쪽 집전봉이 서로 다른 전선에 닿는다. 파란 지붕 아래 긴 의자와 유리 바람막이가 있고 옆 화단에는 붉은 꽃을 그렸다. 정차한 차를 밖에서 둘러보는 곳이다.
+
+Search for **Sokhyon trolleybus terminus, Kanggye**. Walk along the three doors and look through the windows for the red seats and yellow grips. At the back, follow the two poles up to their separate wires. A blue canopy shades a bench with a glass windbreak. Look for red flowers painted on the planter. The parked trolleybus is an exterior display.
+
+[회차로와 차량 참고 자료 / Loop, vehicle and source notes](NORTH_PHOTOS.md#sokhyon-terminus)
 
 ### 강계 장자강 선착장 (위치 추정) / Jangja River Landing, Kanggye (approximate location)
 
@@ -1441,6 +1463,16 @@ Search for **Munak Farm Lane, Manpo**. Walk with the peppers on your left to a g
 
 The rows change from seedlings to tall maize, dry stalks and bare ridges. Outside winter, two cattle graze from 6.30 am to 6.30 pm. In autumn a worker carries bundles between two stands and the roofs hold mats of drying maize. Rain, snow and storms clear the pasture and roof mats. Reduced motion holds the cattle and worker still. [Location and photographs](NORTH_PHOTOS.md#munak)
 
+### 황주 양봉장 / Hwangju apiary
+
+**황주 양봉장 (위치 추정)**을 찾으면 황주읍 동북쪽 농로에 닿는다. 흰 번호를 칠한 푸른 벌통 서른 개 사이로 걸어 보자. 벌이 흰 발판에서 떠올랐다가 같은 벌통으로 돌아온다. 밀짚모자를 쓴 일꾼은 두 손으로 벌집 틀을 들고 기울인다. 옆 벌통 위에는 풀무가 달린 훈연기를 놓았다.
+
+From **Hwangju apiary (estimated location)**, walk between two rows of blue hives northeast of town. Bees trace short loops back to their own landing boards. Watch the keeper turn a frame towards the light. Pale wax caps cover some of the cells. A hand smoker rests on the next lid.
+
+봄부터 가을까지 오전 8시 반부터 오후 5시 전, 체감온도 13도 이상일 때 가까이 가면 작업을 볼 수 있다. 눈비가 오거나 폭풍이 불면 뚜껑을 닫는다. 작업 자리에 먼저 서 있으면 옆으로 비켜야 일꾼이 온다. 겨울에는 나뭇가지와 짚 덮개가 남는다.
+
+Visit between 8.30 am and 5 pm from spring through autumn in dry weather with a feels-like temperature of at least 13 degrees Celsius. If you arrive in the working bay, step aside to let the keeper in. In winter, the lids stay closed under bare branches.
+
 ### 통천 종합상점 / Tongchon Department Store
 
 **통천 종합상점**을 검색하면 다리를 건넌 쪽의 회전교차로에 도착한다. 타원형 장식 양쪽의 화단 사이로 들어가면 상점 계단이 있다. 짧은 쪽 건물 모서리를 돌아 보도를 따라가면 다음 건물의 발코니 열두 곳에 꽃무늬가 보인다.
@@ -1472,6 +1504,12 @@ Search for **Riverside fairground, Sinuiju**. The observation wheel rises behind
 [남포 쪽 농장](https://www.openstreetmap.org/way/1085154277)에서는 자전거 뒤 짐받이에 포대를 줄로 묶어 놓았다. [해주 쪽](https://www.openstreetmap.org/way/1368176315)에는 나무 받침 위에 포대가 두 층으로 쌓여 있다. [원산 쪽](https://www.openstreetmap.org/way/514396499)에서는 봄에 모판을 놓고 가을에 이삭을 말린다. 바닥에 편 천은 밟고 지나갈 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#grain-yards)
 
 Look for the sack tied to a bicycle rack near Nampho and the two layers of sacks on a wooden platform towards Haeju. Near Wonsan the cloth holds seedling trays in spring and rows of maize in autumn. Walk over the cloth or around the bundles. [Photos and placement](NORTH_PHOTOS.md#grain-yards)
+
+### 보천보 옛거리 / Old street in Pochonbo
+
+**보천보 옛거리 (위치 추정)**으로 이동하면 짙은 나무 미닫이문, 낮은 기단의 비석과 붉은 덮개를 얹은 흰 담이 차례로 보인다. 담이 끊기는 곳으로 들어가면 두 번째 집 앞 돌계단에 닿는다. 건물 바깥쪽으로 돌아가면 언덕 쪽으로 열린 안마당이 있다. 두 집은 외관만 구현했다.
+
+At **Old street in Pochonbo (estimated location)**, follow the dark wooden doors past the stone marker to a break in the white wall. Steps lead up to the second doorway. Walk around the end of the row to see the tree in the back court. The houses are exteriors.
 
 ### 신천군 송오리 탈곡마당 / Songo-ri threshing yard, Sinchon
 
@@ -1565,6 +1603,36 @@ Search for **Maize lane in Kumya (approximate location)** to arrive on a farm ro
 
 From spring through autumn on dry days an oxcart makes the rounds between 06:30 and 18:00 game time. It leaves the road, climbs a bank and returns between the maize plots. Look east across the path for a ladder resting against a thatched shelter. Winter exposes the furrows and wheel marks. The layout is an estimate based on [photographs and relief around Kumya](NORTH_PHOTOS.md#kumya-maize).
 
+### 순천 련포동 기와골목 (위치 추정) / Tiled lane in Ryonpho-dong, Sunchon (approximate location)
+
+**순천 련포동 기와골목 (위치 추정)**에서 민트색 집 쪽으로 걸으면 쇠창살 아래 긴 창턱과 처마 밑의 작은 문이 보인다. 담 사이를 지나면 세 개씩 모아 놓은 장독과 앞바구니 달린 자전거가 있다. 길 건너편에는 나무 전봇대 네 개 사이로 전선이 늘어진다.
+
+비나 눈이 오지 않는 봄부터 가을까지 게임 시각 오전 8시에서 오후 5시 30분 사이에 마당에 빨래를 넌다. 기기의 동작 줄이기가 켜져 있으면 천은 움직이지 않는다. 겨울에는 담을 덮던 덩굴이 사라진다. [사진과 지도에서 확인한 범위](NORTH_PHOTOS.md#sunchon-ryonpho)
+
+Search for **Tiled lane in Ryonpho-dong, Sunchon (approximate location)** and walk towards the mint house. Look for window grilles, low door awnings, groups of earthenware jars and bicycles with front baskets. On the other side of the road, wires sag between four timber poles.
+
+On dry days from spring through autumn, look for washing in the yards between 08:00 and 17:30 game time. The cloth hangs still with reduced motion enabled. The vines along the walls die back in winter. [Photographs, maps and estimates](NORTH_PHOTOS.md#sunchon-ryonpho)
+
+### 라선시 라진시장 / Rajin Market, Rason
+
+**라선시 라진시장**을 검색한다. 붉은 벽에 흰 글자가 붙은 건물이다. 푸른 손수레를 지나 계단을 오른다. 가운데 양문으로 들어가 일용품 표지를 따라가면 파란 매대 양옆에서 두 사람이 병을 주고받는다. 매대 사이로 돌아 오른쪽 끝 옷걸이까지 걸을 수 있다.
+
+게임 시각 8시부터 18시 전까지 상인과 손님이 보인다. 동작 줄이기를 켜면 두 사람이 병을 함께 잡은 모습으로 멈춘다. 문은 밤에도 열려 있다. 거래는 거리 풍경으로만 보이며 플레이어의 가방이나 돈은 바뀌지 않는다. [시장을 찾은 방법과 추정한 부분](NORTH_PHOTOS.md#rajin-market)
+
+Search for **Rajin Market, Rason**. Look for white letters on a red wall. Walk past the green cart, up the steps and through the double doors. Two people pass a bottle across a blue counter near the household goods sign. Follow the cross aisle to the clothes rails on the right.
+
+The cart, shoppers and sellers appear from 08:00 to just before 18:00 in game time. Reduced motion holds the exchange with both hands on the bottle. The doorway stays open at night. Watching the trade leaves the player's inventory and money unchanged. [How we identified the hall and what we estimated](NORTH_PHOTOS.md#rajin-market)
+
+### 안변군 천삼리 감나무길 (위치 추정) / Persimmon lane in Chonsam-ri, Anbyon (approximate location)
+
+**안변군 천삼리 감나무길 (위치 추정)**에서 파란 집의 흰 담을 따라가면 쇠바구니가 달린 자전거가 있다. 열린 대문을 지나면 처마 아래 여닫이문에 달린 손잡이 한 쌍과 격자창이 보인다. 길이 굽는 곳에는 밑동에 흰 칠을 한 나무가 서 있다.
+
+봄에는 잎이 나고 여름에 달린 풋감은 가을에 주황빛으로 익는다. 가을에 비나 눈이 오지 않는 날 게임 시각 8시부터 17시 전까지 감나무에 다가가면 두 사람이 감을 하나씩 따서 바구니에 담는다. 동작 줄이기를 켜면 가지에 손을 뻗은 자세로 멈춘다. [사진과 지도, 추정한 부분](NORTH_PHOTOS.md#chonsam-lane)
+
+Search for **Persimmon lane in Chonsam-ri, Anbyon (approximate location)**. A bicycle with a wire basket leans against the pierced white wall outside the blue house. Walk through the open gate for a closer look at the fanlights and door handles. The larger trees at the bends have whitewashed trunks.
+
+Leaves appear in spring. Green persimmons turn orange in autumn. Approach the tree on a dry autumn day from 08:00 until 17:00 game time to see two people pick one fruit each. With reduced motion enabled they hold a reaching pose. [Photos, maps and estimates](NORTH_PHOTOS.md#chonsam-lane)
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.
@@ -1616,6 +1684,14 @@ The [front photograph](NORTH_PHOTOS.md#huichon) and building outline guide the e
 Search the northern map for **Maize drying yard west of Kaesong (approximate location)**. A tractor and trailer stand beside a canvas shelter all year. Walk between the sacks and the parked tractor. On dry autumn days, look past the cosmos flowers for yellow ears of maize. A seated worker turns one in the light. The foot surface follows the drying bed. The exact farm in the photograph remains unknown.
 
 [사진과 위치 근거 / Photographs and placement](NORTH_PHOTOS.md#kaesong-harvest)
+
+### 청산리 남서쪽 학교 / School southwest of Chongsan-ri
+
+북한 지도에서 **청산리 남서쪽 학교**를 찾으면 정문 앞 흙길에 선다. 양쪽 돌기둥 사이로 들어가면 오른편에 나선형 미끄럼틀이 보인다. 쇠기둥 옆을 한 바퀴 돌면 마지막에 폭이 넓어지는 미끄럼판과 계단이 따로 보인다. 운동장을 가로질러 교사 앞 돌계단을 올라가 보자. 교실 창 네 짝마다 커튼과 열린 창이 조금씩 다르다. 왼쪽 벤치 옆에는 자전거가 한 대 서 있다. 철봉을 지나 서문을 나서면 다시 마을 길로 이어진다.
+
+Search the northern map for **School southwest of Chongsan-ri**. Follow the narrow dirt track through the stone gateposts. On the right, walk around the spiral slide to see the flared end and the steps up to the platform. Across the yard, five stone treads rise to a covered porch. Look for curtains at the classroom windows and a bicycle by the left bench. Walk past the bars and leave through the side gate for the village lane.
+
+[학교 부지와 사진을 참고한 범위 / Site and visual sources](NORTH_PHOTOS.md#chongsan-schoolyard)
 
 ### 청산리 청산상점 / Chongsan Store, Chongsan-ri
 

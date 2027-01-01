@@ -2,7 +2,7 @@
 // barrier that closes the way. S: sculpt() in the frame of the bridge.
 import { GATE } from './mesh.js';
 import { TINT, rope } from './deck.js';
-import { treads } from './stairs.js';
+import { STAIR_RAIL, treads } from './stairs.js';
 
 const { abs, max, min, sign } = Math;
 const CONCRETE = [.64, .63, .6], EDGE = [.53, .52, .5], TREAD = [.42, .43, .44], BOARD = [.2, .34, .29], PAPER = [.9, .89, .84], WOOD = [.42, .29, .19], RED = [.75, .14, .1];
@@ -10,7 +10,7 @@ export const BOARD_AT = 1.5; // metres behind the end of the deck
 
 function railing(S, x, p, col) {
   const [[t0, y0], [t1, y1]] = p, n = max(1, Math.round(abs(t1 - t0) / 1.6));
-  S.quad([x, y0 + 1, t0], [x, y1 + 1, t1], [x, y1 + 1.07, t1], [x, y0 + 1.07, t0], col);
+  S.quad([x, y0 + 1, t0], [x, y1 + 1, t1], [x, y1 + STAIR_RAIL, t1], [x, y0 + STAIR_RAIL, t0], col);
   S.quad([x, y0 + .5, t0], [x, y1 + .5, t1], [x, y1 + .53, t1], [x, y0 + .53, t0], col);
   for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, y = y0 + (y1 - y0) * i / n; S.quad([x, y, t - .025], [x, y, t + .025], [x, y + 1.05, t + .025], [x, y + 1.05, t - .025], col); }
 }

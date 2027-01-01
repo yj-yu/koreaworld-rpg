@@ -347,16 +347,20 @@ function pin() {
 }
 // The host also sees events from the full image link beside the sheet.
 const fromSheet = e => e.composedPath().includes(atlas.shadowRoot?.querySelector('#sheet'));
+// Over a spare cell the slider retains its last value for keyboard navigation.
+// The sheet updates the mark before its pointer events reach this listener.
+const onTile = e => fromSheet(e) && atlas.shadowRoot.querySelector('#mark')?.hidden === false;
 let down;
 atlas.addEventListener('pointerdown', e => {
-  if (e.isPrimary && e.button === 0 && fromSheet(e)) down = [e.clientX,e.clientY];
+  if (e.isPrimary && e.button === 0) down = onTile(e) ? [e.clientX,e.clientY] : null;
 });
+const moved = e => Math.hypot(e.clientX-down[0],e.clientY-down[1])>7;
 atlas.addEventListener('pointermove', e => {
-  if (down && Math.hypot(e.clientX-down[0],e.clientY-down[1])>7) down = null;
+  if (down && moved(e)) down = null;
 });
 atlas.addEventListener('pointercancel', () => down = null);
 atlas.addEventListener('pointerup', e => {
-  if (down && e.isPrimary && e.button === 0) pin();
+  if (down && e.isPrimary && e.button === 0 && !moved(e) && onTile(e)) pin();
   down = null;
 });
 atlas.addEventListener('keydown', e => {

@@ -92,7 +92,7 @@ export function createArchery(kit, site, ll) {
   function land(r) {
     // One paid round can have ten arrows. The first landing completes a shot,
     // even if the arrow falls short. Drawing or leaving in flight earns nothing.
-    if (!r.last) kit.fun();
+    if (!r.last) G.life?.act?.('fun');
     const f = r.fly, d = new THREE.Vector3(), tip = new THREE.Vector3(), a = new THREE.Vector3(); r.fly = null; const e = f.path.at(-1), b = f.path[max(0, f.path.length - 6)]; world(e, tip); world(b, a); d.subVectors(tip, a).normalize(); if (f.pts) tip.addScaledVector(d, .10); else if (!f.hit.short) { tip.addScaledVector(d, 1.5); tip.y = at.board.y + .12; } r.stuck.push([tip, d]); r.total += f.pts; r.last = f;
     const pan = [at.board.x, at.board.z]; if (f.pts) { r.hits++; kit.cue('step_land', .5, ...pan, { rate: 1.3 }); kit.say(f.pts === 5 ? '🎯 관중! 한가운데예요 +5점' : f.pts === 3 ? '🎯 관중! 붉은 원에 맞았어요 +3점' : `🎯 과녁에 맞았어요 +1점. ${WORD[why(f.hit, f.u, f.v)]}`); if (f.pts >= 3) kit.cue('ripple_chime', .35); } else kit.say(`💨 빗나갔어요. ${WORD[why(f.hit, f.u, f.v)] || ''}`); wind(); if (!r.left) r.wait = 2.4;
   }

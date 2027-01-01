@@ -86,6 +86,27 @@ cd.checkSkip(px, pz);
 G.weather.mode = 'rain'; T += 5000; key(); T += 600; key(); assert.ok(box.innerHTML.includes('🪨 9번 튀었어요!'), box.innerHTML); G.weather.mode = 'clear';
 assert.deepEqual(fun, ['fun', 'fun'], 'a shorter throw still skipped');
 assert.equal(paid.length, 1);
+// A one-metre strip of water admits the initial landing but cannot
+// support a full hop. It must not award a record or entertainment.
+const wide = G.coverAt;
+G.coverAt = (x, z) => z > pz + 5 && z < pz + 6.5 ? 3 : 1;
+T += 5000;
+assert.ok(cd.skipNow(px, pz, T).wind);
+T += 600;
+const shallow = cd.skipNow(px, pz, T);
+assert.equal(shallow.contacts.length, 1);
+assert.equal(shallow.n, 0);
+assert.equal(shallow.best, 10);
+assert.equal(fun.length, 2);
+assert.equal(paid.length, 1);
+G.coverAt = wide;
+T += 5000;
+assert.ok(cd.skipNow(px, pz, T).wind);
+const pendingCount = cd.skip.throws;
+T += 600;
+assert.equal(cd.skipNow(px + 12, pz, T), null);
+assert.equal(cd.skip.throws, pendingCount);
+assert.equal(cd.skip.windStart, null);
 Math.random = R0;
 // 운전 중, 물 위, 먼 곳: 칸 없음, 키 놓음
 G.st.mode = 'drive'; assert.equal(cd.checkSkip(px, pz), false); assert.equal(keyL.size, before); assert.ok(!box.classList.contains('on'));

@@ -2,7 +2,7 @@
 // data: rail-data.js 의 RAIL_DATA(역, 노선, 초 단위 누적 추정 시간), toXZ(lat, lon) → [x, z], saved: 도장 저장 객체(.rail 을 씀)
 // trip: 직행 또는 환승 한 번. 역 밖에서는 40 km 안의 직행 출발역을 우선한다.
 // stamp(x, z): 역 250 m 안에 처음 오면 그 역 도장, 노선 완성, 전체 완성
-import { planRailTrip } from './rail-route.js';
+import { planRailTrip, twoChanges } from './rail-route.js';
 import { eachRailPoint } from './rail-points.js';
 export const ARRIVE_R = 800, STAMP_R = 250, JUMP_M = 15e3, FROM_MAX = 40e3;
 
@@ -101,13 +101,20 @@ export function createRailCore(data, toXZ, saved) {
     }
     return found;
   }
-  function trip(fx, fz, tx, tz) {
+  function trip(fx, fz, tx, tz, target) {
     if ((tx - fx) ** 2 + (tz - fz) ** 2 < JUMP_M ** 2) return null;
     const b = arrival(tx, tz);
     if (!b) return null;
     if (!indexed) indexLines();
     const origin = arrival(fx, fz);
-    if (origin) return planRailTrip(origin, b, data);
+    if (origin) {
+      const simple = planRailTrip(origin, b, data);
+      if (simple || !target || origin === b) return simple;
+      // Only a verified station-to-station move can use two changes.
+      // Never infer a third train for a 40 km feeder or a nearby map pin.
+      if (arrival(target[4], target[5]) !== b) return null;
+      return twoChanges(origin, b, data);
+    }
     let best = null, bd = Infinity;
     for (const l of b.lines) for (const a of l.st) if (a !== b) { const d = d2(a, fx, fz); if (d < bd) { bd = d; best = a; } }
     if (best && bd <= FROM_MAX ** 2) return planRailTrip(best, b, data);
@@ -126,6 +133,15 @@ export function createRailCore(data, toXZ, saved) {
       distance = d;
     }
     return boarding && planRailTrip(boarding, b, data);
+  }
+
+  // Older teleports have no requested destination. Preserve their original
+  // one-change limit. A longer trip needs a matching target and landing,
+  // and must start at a station, never the 40 km feeder search radius.
+  function travel(tp, x, z) {
+    const [fx, fz, , kind, tx, tz] = tp;
+    const confirmed = kind === 'travel' && Number.isFinite(tx) && Number.isFinite(tz);
+    return trip(fx, fz, x, z, confirmed ? tp : null);
   }
 
   // Check reachability without building cards or a persistent reverse index.
@@ -172,5 +188,5 @@ export function createRailCore(data, toXZ, saved) {
     return best;
   }
 
-  return { stations, lines, trip, stamp, progress, lineProgress, nextOnLine, get saved() { return S; } };
+  return { stations, lines, trip, travel, stamp, progress, lineProgress, nextOnLine, get saved() { return S; } };
 }

@@ -577,6 +577,17 @@ for (const c of builtChunks) {
   assert.equal(glass.length, 6, 'every tenant keeps a name to walk up to');
   assert.ok(new Set(glass.map(s => s[3])).size > 1, 'names on the glass differ in size');
   for (const it of glass) assert.equal(countSignVerts([it])[0], [...it[8]].filter(c => c !== ' ').length * 4, 'letters stuck on the pane, without a board');
+  // On dark curtain glass the little vinyl names have no signboard.
+  // Check the ink that actually reached the mesh, in linear RGB.
+  const finishes = new Set();
+  for (const it of glass) {
+    const b = { v: 0, i: 0, pos: [], norm: [], uv: [], em: [], col: [], idx: [] };
+    bakeGlyphSign(b, it, { solidUv() {}, glyph() { return {}; }, uv() {}, adv() { return 1; } });
+    const [r, g, blue] = b.col;
+    assert.ok(.2126 * r + .7152 * g + .0722 * blue > .35, 'pale vinyl on tinted glass: ' + it[8]);
+    finishes.add(b.col.slice(0, 3).join());
+  }
+  assert.ok(finishes.size >= 3, 'different shops still choose different films');
   for (const [f, t, hw, h, yB, , fl] of glass) {
     assert.ok(fl === 1 && h < .5 && hw <= 1.3, 'small and on the ground floor');
     for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3.4, 'above heads, on the pane over the door bar ' + over); }

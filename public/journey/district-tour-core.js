@@ -1,6 +1,6 @@
 import { localDepartures, loopLen, MIN_STOPS, MAX_STOPS } from './tour-core.js';
 import { districtRows } from './district-tour-data.js';
-import { crossingRows, linkedRows, visitLinks, checkedStart, itinerary } from './district-links.js';
+import { crossingRows, linkedRows } from './district-links.js';
 
 const icons = { p: '📸', f: '🍲', l: '📍', tree: '🌳', h: '🏛️' };
 
@@ -24,8 +24,9 @@ export function projectCircuit(row, city, toXZ) {
   return { id: 'district:' + city.id, city: city.name, stops, len: loopLen(stops) };
 }
 
-function linkCity(row, home, away, first, last) {
+function linkCity(pair, first, last) {
   if (!first || !last) return null;
+  const [, , row, home, away] = pair;
   return { id: row[0], name: first.name + ' ↔ ' + last.name, ends: [[home, first], [away, last]] };
 }
 
@@ -43,33 +44,13 @@ export function resolveDistrict(id, cities, toXZ, signal) {
     const [pair] = read(districtRows(), (from, to) => from === a && to === b);
     if (!pair) return null;
     const row = pair[2];
-    const city = linkCity(row, pair[3], pair[4], cities.find(c => c.id === a), cities.find(c => c.id === b));
+    const city = linkCity(pair, cities.find(c => c.id === a), cities.find(c => c.id === b));
     return city ? projectCircuit(row, city, toXZ) : null;
   }
   const city = cities.find(c => 'district:' + c.id === id);
   if (!city) return null;
   const row = districtRows().find(r => r[0] === city.id);
   return row ? projectCircuit(row, city, toXZ) : null;
-}
-
-// Sorting and filtering by region require no joined stop arrays. Keep
-// only the sources for an unopened link, then reuse its search key.
-class LinkedCard {
-  constructor(link, home, away, distance, done) {
-    this.link = link;
-    this.home = home;
-    this.away = away;
-    this.distance = distance;
-    this.completed = !!done['district:link:' + link[0] + ' ↔ ' + link[1]];
-  }
-  get province() { return this.home.province; }
-  get row() {
-    return this.stops ??= itinerary(this.link, this.home.row, this.away.row);
-  }
-  get city() {
-    return this.place ??= linkCity(this.row, this.home.row, this.away.row,
-      this.home.city, this.away.city);
-  }
 }
 
 export function circuitIndex(cities, position, toXZ, done) {
@@ -85,17 +66,18 @@ export function circuitIndex(cities, position, toXZ, done) {
     };
   }
   const cards = rows.map(row => card(row, byId.get(row[0]), 'district:' + row[0]));
+  function append(pairs) {
+    for (const pair of pairs) {
+      const [a, b, row] = pair;
+      const city = linkCity(pair, byId.get(a), byId.get(b));
+      if (city) cards.push(card(row, city, 'district:link:' + city.id));
+    }
+  }
   const departures = localDepartures(done);
-  if (departures.size || Object.keys(done).some(id => id.startsWith('district:walk:'))) {
-    for (const item of cards) byId.set(item.city.id, item);
-    visitLinks(done, departures, link => {
-      const home = byId.get(link[0]), away = byId.get(link[1]);
-      if (!home?.row || !away?.row) return;
-      const start = checkedStart(home.row, away.row, link);
-      if (!start) return;
-      const [x, z] = toXZ(start[2], start[3]);
-      cards.push(new LinkedCard(link, home, away, Math.hypot(x - position.x, z - position.z), done));
-    });
+  if (departures.size) append(crossingRows(rows, a => departures.has(a)));
+  if (Object.keys(done).some(id => id.startsWith('district:walk:'))) {
+    const unlocked = (a, b) => Object.hasOwn(done, 'district:walk:' + a) || Object.hasOwn(done, 'district:walk:' + b);
+    append(linkedRows(rows, unlocked));
   }
   return cards.sort((a, b) => a.distance - b.distance);
 }
@@ -115,8 +97,7 @@ function routeNames(stops, district, city, en) {
     if (district.includes(' ↔ ')) {
       const [first, last] = district.split(' ↔ ');
       const [area, name] = last.split(' ');
-      const other = name.replace(/[시군]$/, '');
-      places.push(first, last, area, name, other, area + other);
+      places.push(first, last, area, name, name.replace(/[시군]$/, ''));
     }
     const names = stops[0] === district ? stops.slice(1).map(stop => stop[0]) : stops.map(stop => stop.name);
     saved = { places, names, local: { areas: places.map(fold), sites: names.map(fold) } };
@@ -163,8 +144,7 @@ export function districtQuery(query, en) {
     const province = provinces[prefix];
     const regional = matchTerm(province + term.slice(prefix.length), en);
     return (district, city, stops) => literal(district, city, stops) ||
-      ((district.startsWith(province + ' ') || district.includes(' ↔ ' + province + ' ')) &&
-        regional(district, city, stops));
+      ((district.startsWith(province + ' ') || district.includes(' ↔ ' + province + ' ')) && regional(district, city, stops));
   }
   return literal;
 }
@@ -241,9 +221,9 @@ function matchTerm(term, en) {
 export function filterCircuits(index, { province, status, query }, en) {
   const matches = districtQuery(query, en);
   return index.filter(entry => {
-    if (province && entry.province !== province && entry.away?.province !== province) return false;
+    if (province && entry.province !== province && !entry.city.ends?.some(([, town]) => town.id.startsWith(province + ' '))) return false;
     if (status && (status === 'done') !== entry.completed) return false;
-    return !query || matches(entry.city.id, entry.city.name, entry.row);
+    return matches(entry.city.id, entry.city.name, entry.row);
   });
 }
 

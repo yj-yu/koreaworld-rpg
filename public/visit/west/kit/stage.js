@@ -25,10 +25,10 @@ export function createStage(K, name, sheet = null) {
     piece(key, build) { const from = S.triangles * 3; S.at(stage.x, stage.y, stage.z); build(S); pieces.set(key, { bone: pieces.size + 1, from, to: S.triangles * 3 }); return stage; },
     /** where the place is: pieces are drawn here before they are moved, so that big map coordinates do not make them tremble */
     centre(x, y, z) { Object.assign(stage, { x, y, z }); return stage; },
-    /** an obstacle: a box w wide and d deep round x, z, turned by yaw, up to top */
-    wall(x, z, w, d, top, yaw = 0) {
+    /** an obstacle: a box w wide and d deep round x, z, turned by yaw, up to top. Set low for open space below a beam */
+    wall(x, z, w, d, top, yaw = 0, { low, walkableRoof } = {}) {
       const c = Math.cos(yaw), s = Math.sin(yaw), P = [[-w, -d], [w, -d], [w, d], [-w, d]].flatMap(([a, b]) => [x + (c * a + s * b) / 2, z + (c * b - s * a) / 2]), X = P.filter((_, i) => !(i & 1)), Z = P.filter((_, i) => i & 1);
-      walls.push({ pts: new Float32Array(P), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top }); return stage;
+      walls.push({ pts: new Float32Array(P), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top, low, walkableRoof }); return stage;
     },
     finish({ shadow = true } = {}) {
       stage.count = S.triangles; const plain = S.mesh('visit-' + name, { map: sheet?.map || null }), geo = plain.geometry, at = geo.attributes.position, n = at.count, o = plain.position;

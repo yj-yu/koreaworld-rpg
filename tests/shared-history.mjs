@@ -153,6 +153,69 @@ assert.deepEqual(sharedHistory(ends,start+132).save(start+132),ends);
   assert.ok(!loaded.recognize(a,b,start+11*D,office));
 }
 
+// A short exchange en route must not take the day's only chance to
+// become friends. Keep the walk between the two talks when reordering.
+{
+  let h = sharedHistory();
+  for (let d = 0; d < 2; d++) {
+    const t = start+d*D, rest = t+H/4;
+    assert.equal(h.record(a,b,t,office,'talk',0), true);
+    assert.equal(h.hasFriend(a,t), false, 'commuting cannot deepen a bond');
+    assert.ok(h.record(a,b,t+H/8,office,'walk'));
+    assert.equal(h.record(b,a,rest,park,'talk',1,true), 'replaced');
+    assert.equal(h.record(a,b,rest+H,office,'talk',2,true), false);
+    const data = h.save(rest+H);
+    h = sharedHistory(data,rest+H);
+    assert.deepEqual(h.save(rest+H), data);
+    assert.equal(h.recognize(b,a,rest+H,park), d ? 'friend' : 'regular');
+    assert.deepEqual(h.recall(a,b,rest+H,park),
+      {talks:d+1,walks:d+1,familiar:true,ageMs:H,topic:2});
+    assert.equal(h.hasFriend(a,rest+H), !!d);
+  }
+}
+{
+  const h = sharedHistory();
+  assert.ok(h.record(a,b,late,office,'talk',0));
+  assert.equal(h.record(b,a,late+1001,park,'talk',1,true),false);
+  assert.equal(h.recognize(a,b,late+1001,park),undefined);
+  assert.ok(h.record(b,a,late+6*H,park,'talk',2,true));
+  assert.equal(h.recognize(a,b,late+6*H,park),'regular');
+}
+
+// Their last personal meeting was at the park. The commute to another
+// place today is not an outing or a reason to repeat the greeting there.
+{
+  const h = sharedHistory(), t = start + D;
+  h.record(a,b,start,park,'talk',1,true);
+  h.record(a,b,t,office,'talk',0);
+  const next = sharedHistory(h.save(t),t);
+  const before = next.save(t);
+  assert.equal(next.recall(b,a,t+2*H,park,true).lastHere,'talk');
+  assert.equal(next.recall(a,b,t+2*H,office,true).lastHere,undefined);
+  assert.equal(next.recall(a,b,t+2*H,17,true).lastHere,undefined);
+  assert.equal(next.recall(a,b,t+2*H,park).lastHere,undefined);
+  assert.equal(next.recall(a,b,t+D,park,true).lastHere,undefined);
+  assert.deepEqual(next.save(t), before, 'thinking about the park is not an extra meeting');
+  next.record(b,a,t+2*H,park,'talk',1,true);
+  assert.equal(next.recall(a,b,t+3*H,park,true).lastHere,undefined);
+}
+
+// A walk earlier in the day can refresh an existing friendship, but
+// that refresh is not evidence of a personal talk at the park.
+{
+  const h = sharedHistory();
+  const t = start+2*D;
+  h.record(a,b,start,park,'talk',1,true);
+  h.record(a,b,start+D,park,'talk',1,true);
+  h.record(a,b,t,office,'talk',1);
+  h.record(a,b,t+H/8,office,'walk');
+  h.record(a,b,t+H/4,park,'talk',2,true);
+  const next = sharedHistory(h.save(t+H/4),t+D);
+  assert.equal(next.recall(b,a,t+D,park,true).lastHere,'talk');
+  assert.equal(next.recall(a,b,t+D,office,true).lastHere,undefined);
+  assert.equal(next.record(b,a,t+D,office,'talk',1,true),true);
+}
+
 // Three later conversations on the way to work can fill the weekly
 // history. They do not replace the last time both had a break together.
 for (const close of [false,true]) {

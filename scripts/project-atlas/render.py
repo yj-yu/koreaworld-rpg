@@ -1,7 +1,7 @@
 """Run with python3 scripts/project-atlas/render.py after npm ci and Playwright Chromium setup.
 CHROMIUM_PATH chooses another browser.
 
-Render all placed landmark models north to south. The two WebPs, labels and
+Render all placed landmark models north to south. The WebP images, labels and
 publication counts are regenerated together. No game server is needed.
 """
 import base64
@@ -34,7 +34,9 @@ def local_file(route):
     elif path.startswith('src/'):
         base = ROOT
     else:
+        # Source imports can be relative to src/ rather than the published site.
         base = ROOT / 'public'
+        path = path.removeprefix('public/')
     target = (base / path).resolve()
     if not target.is_relative_to(base) or not target.is_file():
         return route.abort()
@@ -83,7 +85,12 @@ for key, name in [('atlas', 'landmarks-full'), ('thumb', 'landmarks')]:
     assert data[key].startswith('data:image/webp;base64,')
     outputs[PROJECT / 'img' / (name + '.webp')] = base64.b64decode(data[key].split(',')[1])
 
-# Version the script and both WebPs together. A single insertion shifts later tiles.
+assert len(data['blocks']) == 25
+for i, image in enumerate(data['blocks']):
+    assert image.startswith('data:image/webp;base64,')
+    outputs[PROJECT / 'img' / f'landmarks-{i}.webp'] = base64.b64decode(image.split(',')[1])
+
+# Version every image with the script. A single insertion shifts later tiles.
 version = sha256(b''.join(outputs.values())).hexdigest()[:12]
 for page in [PROJECT / 'index.html', PROJECT / 'tour.html']:
     html, count = re.subn(r'(?<= data-atlas-count>)\d+', str(len(models)), page.read_text())

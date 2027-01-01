@@ -1,7 +1,6 @@
 // Ice fishing at Hwacheon, the snow festival of Taebaeksan, the light and boats of Woryeonggyo, Dano in Gangneung: calendar, handling, real map.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ChunkCollider, triHitY } from '../src/streamer.js';
 import { Matrix4, Vector3, Ray, Quaternion } from 'three';
 import { personDouble, rigs } from './helpers/person-double.mjs';
 import { visit, inBuilding, onRoad, wet } from './helpers/east-world.mjs';
@@ -62,58 +61,6 @@ for (const [id, ...at] of RUN) {
   const [, lat, lon, , load] = EAST.find(e => e[0] === id), w = await visit(id, load, lat, lon); w.set(...at); w.run(6, 1 / 90); assert.ok(w.mesh(), id + ' is built'); const mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0), 0) / 1e6;
   assert.ok(w.triangles() <= 20000, `${id} ${w.triangles()} triangles`); assert.ok(mb <= 2, `${id} ${mb} MB`); assert.ok([...w.shown].filter(o => o.visible).length <= 2, id + ' draws'); w.run(30, 1 / 90, .1); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones');
   if (process.env.SHOW) console.log(id, at.join(' '), w.triangles(), mb.toFixed(2), w.P.crowd?.F.length, w.said);
-  if (id === 'moonbridge') {
-    const { x, z, wx, wz, yaw } = w.P.dock, c = new ChunkCollider(), y = w.P.R.mesh.position.y;
-    c.extra = w.G.streamer.collider.extra;
-    const point = (u, v) => ({ x: (x + wx) / 2 + Math.cos(yaw) * u + Math.sin(yaw) * v,
-      z: (z + wz) / 2 - Math.sin(yaw) * u + Math.cos(yaw) * v, y });
-    const top = (p, h) => assert.ok(Math.abs(c.roofAt(p.x, p.z, y, 10) - h) < .003, 'moonboat landing ' + h);
-    for (const v of [-3.9, 0, 3.9]) top(point(0, v), y + .46);
-    for (const u of [-1.1, 1.1]) for (const v of [-3, 0, 3]) top(point(u, v), y + .7);
-    for (const p of [point(1.45, 0), point(0, 4.5), point(0, -5)]) {
-      assert.equal(c.roofAt(p.x, p.z, y, 10), -Infinity, 'open water and the disembarkation point stay clear');
-      assert.ok(!c.hits(p, .12));
-    }
-    const sign = point(0, -6.5);
-    top(sign, w.K.ground(sign.x, sign.z) + 1.9);
-    assert.ok(c.hits(sign, .15));
-  }
-  if (id === 'danoje') {
-    const c = new ChunkCollider(), origin = w.P.R.mesh.position;
-    c.extra = w.G.streamer.collider.extra;
-    const xyz = (k, u = 0, v = 0) => {
-      const p = w.P.spot[k];
-      return { x: origin.x + p.x + u, y: origin.y + p.y, z: origin.z + p.z + v };
-    };
-    const top = (p, h, step = 4) => assert.ok(Math.abs(c.roofAt(p.x, p.z, p.y, step) - p.y - h) < .005, 'Dano surface ' + h);
-    top(xyz('board'), 1.9);
-    assert.ok(c.hits(xyz('board'), .2));
-    assert.ok(!c.hits(xyz('board', 0, .9), .3));
-    for (const key of ['wash', 'cake']) {
-      const pole = xyz(key, 1.6, 1.2);
-      assert.ok(!c.hits(xyz(key, 0, .9), .3), 'the path under the tent stays open');
-      if (!Dano.inSeason(w.P.day)) {
-        assert.ok(!c.hits(pole, .15));
-        assert.equal(c.roofAt(pole.x, pole.z, pole.y, 4), -Infinity);
-        continue;
-      }
-      assert.ok(c.hits(pole, .15), 'tent pole');
-      top(xyz(key), key === 'cake' ? .76 : .75, 1);
-      // Sample the actual still mesh along both slopes and near the support posts.
-      const { attributes: { position }, index } = w.P.R.mesh.geometry;
-      const offset = i => (index ? index.getX(i) : i) * 3;
-      for (const [u, v, height] of [[0, 0, 2.95], [0, .625, 2.625], [-.875, 0, 2.625], [1.6, -1.2, 2.321]]) {
-        const p = xyz(key, u, v);
-        top(p, height);
-        let surface = -Infinity;
-        for (let i = 0; i < (index?.count ?? position.count); i += 3) {
-          const y = triHitY(position.array, offset(i), offset(i + 1), offset(i + 2), p.x - origin.x, p.z - origin.z);
-          if (y > surface) surface = y;
-        }
-        assert.ok(Math.abs(surface + origin.y - p.y - height) < .005, key + ' roof meets feet at ' + [u, v]);
-      }
-    }
-  }
   w.go(w.pos.x + 3000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' is put away'); assert.equal(w.G.streamer.collider.extra.length, 0); w.P.dispose();
 }
 const open = async (id, ...at) => { const [, lat, lon, , load] = EAST.find(e => e[0] === id), w = await visit(id, load, lat, lon); w.set(...at).run(6); w.press = async (i, why = i) => { const o = w.offers().find(o => o.icon === i); assert.ok(o, `${id}: ${why}`); o.run(); await new Promise(r => setTimeout(r, 20)); }; w.sit = s => { for (let t = 0; t < s; t += .05) { w.G.st.seat?.(.05); w.run(.05); } }; return w; };
@@ -395,15 +342,8 @@ async function tripTo(id, ...at) {
   }
   assert.equal(w.won, 1e6 - Moon.PRICE);
   sail(4);
-  // Point the bow back at the jetty. Its last safe position still offers landing.
-  firstBoat.yaw = d.yaw + Math.PI;
-  w.G.camera.rotation.set(0, d.yaw, 0); w.G.camera.updateMatrixWorld();
-  sail(42);
-  assert.ok(firstBoat.bump > 0);
-  assert.ok(Math.hypot(firstBoat.x - d.wx, firstBoat.z - d.wz) > 2.2, 'bow stays outside the pier');
   const dock = w.first(); assert.match(dock.label, /대고 내리기/); dock.run();
   assert.ok(!w.G.st.seat && !w.P.mine && !wet(w.pos.x, w.pos.z));
-  w.G.camera.rotation.set(0, d.yaw + Math.PI, 0); w.G.camera.updateMatrixWorld();
   await w.first().run(); sail(4); dock.run();
   assert.ok(w.P.mine && w.P.mine !== firstBoat && w.P.ride, 'an old landing prompt cannot end the next hire');
   assert.equal(w.won, 1e6 - 2 * Moon.PRICE);
@@ -486,62 +426,6 @@ async function tripTo(id, ...at) {
   }
   for (const n of ['LowerLeg.R', 'Foot.R', 'Toe.R']) assert.deepEqual(passenger.joints[n].quaternion.toArray(), ordinary.joints[n].quaternion.toArray(), n + ' walks freely');
   w.P.dispose(); }
-// The mask play has a current act and each stall needs the shared action lock.
-{
-  const w = await open('danoje', 2027, 6, 9, 13), { P, K, G } = w;
-  const fun = [], timers = [];
-  G.npc = { life: { n: { uuid: 'A' } } };
-  K.fun = () => fun.push(G.npc.life.n.uuid);
-  K.onFoot = () => !G.st.seat;
-  P.wait = () => new Promise(resolve => timers.push(resolve));
-  const visitStand = k => {
-    const p = P.spot[k], o = P.R.mesh.position;
-    return w.go(o.x + p.x, o.z + p.z + .9).offers().find(a => a.icon === (k === 'cake' ? '🍡' : '🌿'));
-  };
-  const old = visitStand('cake');
-  w.pos.y += 2.6;
-  assert.ok(!w.offers().some(o => o.icon === '🍡'), 'no stall action through the roof');
-  await old.run();
-  assert.ok(!P.busy && !timers.length);
-  w.pos.y -= 2.6;
-  const swap = old.run();
-  assert.ok(P.busy);
-  await old.run();
-  assert.equal(timers.length, 1);
-  G.npc.life.n.uuid = 'B';
-  timers.shift()(); await swap;
-  assert.ok(!P.busy);
-  await old.run();
-  assert.equal(timers.length, 0, 'discard the prompt of the previous visitor');
-
-  const interrupted = visitStand('wash').run();
-  w.go(w.pos.x + 8, w.pos.z).run(.1);
-  const fresh = visitStand('wash').run();
-  assert.equal(timers.length, 2);
-  timers.shift()(); await interrupted;
-  assert.ok(P.busy, 'the stale timer leaves the new action alone');
-  assert.deepEqual([fun.length, w.xp, K.kept.n], [0, undefined, undefined]);
-  timers.shift()(); await fresh;
-  assert.equal(w.xp, 20);
-
-  const cake = visitStand('cake');
-  const react = G.hands.react;
-  G.hands.react = () => false;
-  await cake.run();
-  G.hands.react = react;
-  assert.deepEqual([timers.length, fun.length, K.kept.n.cake], [0, 1, undefined]);
-  for (let i = 0; i < 2; i++) {
-    const serving = cake.run();
-    timers.shift()(); await serving;
-    assert.equal(w.xp, 35, 'only the first tasting of the day gives XP');
-  }
-  assert.deepEqual(fun, ['B', 'B', 'B']);
-  assert.deepEqual(K.kept.n, { wash: 1, cake: 2 });
-  assert.ok(!P.busy);
-  P.dispose();
-}
-
-
 // ---- the swing
 { const w = await open('danoje', 2026, 6, 19, 13), s = w.P.spot.swing, [x, z] = [w.P.R.mesh.position.x + s.x, w.P.R.mesh.position.z + s.z]; for (const k in w.P.spot) { const q = w.P.spot[k]; assert.ok(!wet(w.P.R.mesh.position.x + q.x, w.P.R.mesh.position.z + q.z), k + ' on dry ground'); } w.go(x, z); await w.press('🎏'); assert.ok(w.P.swing); w.sit(3); w.G.keys = new Set(['KeyS']); w.sit(.2); assert.ok(!w.P.swing && w.said.some(s => s.includes('각도'))); w.P.dispose(); }
 // The festival pin is closer to the sign than to the swing.

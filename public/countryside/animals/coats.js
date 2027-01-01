@@ -3,7 +3,6 @@
 // ESTIMATED: the colour values.
 import { ZOO_CHOICE, zooCoats } from '../../gardens/zoo/breeds.js';
 import { SAFARI_CHOICE, SPOTS, safariCoats } from './safari/coats.js';
-import { ZOO_CHOICE as PEN_CHOICE, zooCoats as penCoats } from './zoo/coats.js';
 
 export const PLAIN = 0;
 export const PATCHES = 1; // black on white, no two alike
@@ -39,7 +38,6 @@ export const COATS = {
   feed: coat([.6, .54, .33], [.5, .46, .28], [.4, .36, .22], [.5, .46, .28]),
   coop: coat([.52, .4, .28], [.4, .31, .22], [.1, .09, .08], [.24, .4, .56]),
   ...safariCoats(coat),
-  ...penCoats(coat),
   ...zooCoats(coat, SPOTS),
 };
 export const COAT_NAMES = Object.keys(COATS);
@@ -63,7 +61,7 @@ const CHOICE = {
   parkDog: [[0, 'fawnDog'], [.4, 'tanDog'], [.7, 'whiteDog']],
   lapDog: [[0, 'whiteDog'], [.55, 'fawnDog'], [.8, 'tanDog']],
   ...SAFARI_CHOICE,
-  ...PEN_CHOICE, ...ZOO_CHOICE,
+  ...ZOO_CHOICE,
 };
 export const coatOf = (breed, draw) => CHOICE[breed].filter(([from]) => draw >= from).at(-1)[1];
 

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
 import { tableCompanion } from '../public/npc/bond-greeting.js';
 
+import { interruptVisitors } from '../public/lib/visitor.js';
 import { setGameDay } from '../public/lib/game-day.js';
 import '../public/interact/till.js';
 
@@ -48,10 +49,12 @@ Object.assign(globalThis, {
 Date.now = () => Date.UTC(2026,11,16,5);
 const st = {mode:'walk', pos:new THREE.Vector3(), camYaw:0, camPitch:0, camDist:4, yaw:0, onGround:true, vy:0};
 const person = new THREE.Group(), messages = [];
+const keys = new Set();
+let wallet = async()=>q;
 const city = await createCityInteract({
-  THREE, st, keys:new Set(), velVec:new THREE.Vector3(), scene:new THREE.Scene(),
+  THREE, st, keys, velVec:new THREE.Vector3(), scene:new THREE.Scene(),
   camera:new THREE.PerspectiveCamera(), getPerson:()=>person, heightAt:()=>0, npc:()=>N, traffic:()=>null,
-  toXZ:()=>[1e5,1e5], toLL:()=>[37.5,127], avatar:()=>null, toast:m=>messages.push(m), quests:async()=>q,
+  toXZ:()=>[1e5,1e5], toLL:()=>[37.5,127], avatar:()=>null, toast:m=>messages.push(m), quests:()=>wallet(),
 });
 const shop = {kind:'shop', sk:'cafe', name:'카페', cat:1, x:0, z:0, icon:'☕', word:true};
 const find = cls => nodes.findLast(n => n.className===cls);
@@ -329,6 +332,116 @@ assert.equal(st.hands,null,'looking around did not restart the outdoor timer');
   assert.deepEqual(st.hands.map(h=>h.need),[cup]);
   street(75);
   assert.equal(st.hands,null);
+}
+
+// A round trip can restore the same body, shop and position while the
+// wallet is opening. A fresh till action can still buy that notebook.
+{
+  const store = {...shop,sk:'stat',name:'모퉁이문구',icon:'✏️'};
+  const si = J.display.stat.indexOf('공책'), [item,price] = J.shelf.stat[si][1][0];
+  const balance = won, featured = () => city.floor.spots.filter(s => s[1] > 1).map(s => s[4]);
+  await enter(store);
+  assert.deepEqual(featured(),[]);
+  city.run({kind:'spot',sk:'shelf',si});
+  await find('ci-list').children[0].onclick();
+  city.close();
+  await advance(4);
+  assert.equal(city.current?.icon,'🧾');
+  for (const action of ['ride','walk']) {
+    let resume;
+    wallet = () => new Promise(resolve => { resume = () => resolve(q); });
+    city.run(city.current);
+    await advance(240,()=>resume);
+    assert.equal(typeof resume,'function');
+    if (action==='ride') interruptVisitors(st);
+    else {
+      keys.add('KeyS');
+      await advance(1);
+      keys.clear();
+    }
+    resume();
+    wallet = async()=>q;
+    await advance(16);
+    assert.equal(won,balance,action+' while the wallet loads');
+    assert.equal(G.life.state.shopPicks,undefined);
+    assert.equal(city.current?.icon,'🧾');
+  }
+  const bill = city.current;
+  city.run(bill);
+  city.run(bill);
+  await advance(240,()=>won!==balance);
+  assert.equal(won,balance-price);
+  assert.equal(G.life.state.shopPicks.length,1);
+  assert.equal(G.life.state.shopPicks[0][1],item);
+  leave();
+  assert.equal(st.hands.length,1);
+  street(121);
+  await enter(store);
+  assert.deepEqual(featured(),[si]);
+  assert.equal(won,balance-price,'returning is free');
+  leave();
+  await enter({...store,x:3});
+  assert.deepEqual(featured(),[]);
+  leave();
+}
+
+{
+  // Stop at the first display on release, or keep walking without
+  // losing the last part of a stride at the end of the entry path.
+  globalThis.requestAnimationFrame = cb => setImmediate(cb);
+  globalThis.cancelAnimationFrame = id => clearImmediate(id);
+  document.hidden = true;
+  try {
+    for (const steps of [4, 30]) {
+      await city.run({...shop,sk:'stat',name:'모퉁이문구',icon:'✏️'});
+      assert.ok(city.inside);
+      const { group, door } = city.floor, start = group.position.z;
+      for (let i=0;i<4;i++) st.seat(.05);
+      const z = st.pos.z;
+      assert.ok(Math.abs(z-start-door[1]+.65)<1e-5);
+      keys.add('KeyW');
+      for (let i=0;i<steps;i++) st.seat(.05);
+      assert.ok(Math.abs(z-st.pos.z-steps*.11)<1e-5,'uninterrupted walk in');
+      keys.clear();
+      for (let i=0;i<3;i++) st.seat(.05);
+      assert.ok(Math.abs(z-st.pos.z-steps*.11)<1e-5,'stop at the display on release');
+      leave();
+    }
+  } finally {
+    keys.clear();
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+    delete document.hidden;
+  }
+}
+
+// Packaged food remains in the buyer's hands. It has not been eaten,
+// even if the label describes something normally served over a counter.
+{
+  const store = {...shop,sk:'mart',name:'동네마트',icon:'🛒'};
+  const si = J.display.mart.indexOf('우유 1L'), [item,price] = J.shelf.mart[si][1][0];
+  const balance = won, start = messages.length, later = [], timeout = globalThis.setTimeout;
+  await enter(store);
+  try {
+    globalThis.setTimeout = (fn,ms,...args) => ms === 1500 ? later.push(() => fn(...args)) : timeout(fn,ms,...args);
+    city.run({kind:'spot',sk:'shelf',si});
+    await find('ci-list').children[0].onclick();
+    city.close();
+    keys.add(city.floor.counter[0] < 0 ? 'KeyA' : 'KeyD');
+    await advance(6);
+    keys.clear();
+    await advance(4);
+    assert.equal(city.current?.icon,'🧾');
+    city.run(city.current);
+    await advance(220);
+    assert.equal(won,balance-price);
+    assert.equal(G.life.state.shopPicks[0][1],item);
+    leave();
+    assert.equal(st.hands.length,1);
+    for (const callback of later) callback();
+    assert.ok(!messages.slice(start).includes(J.t.eat), 'the carton is still sealed');
+    street(121);
+  } finally { keys.clear(); globalThis.setTimeout = timeout; }
 }
 
 // Only the walk to this door may keep the invitation alive during loading.

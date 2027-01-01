@@ -2,7 +2,7 @@
 // fast travel clock and the physical harbour ships are independent.
 import { piers } from './piers.js';
 import { onShore } from './southern-shores.js';
-import { meetingDistance, edges, itineraries, leg, nearest, lastDeparture } from './network.js';
+import { meetingDistance, edges, itineraries, mainlandTrips, leg, nearest, lastDeparture } from './network.js';
 import { prepare, remaining } from './connections.js';
 
 const DAY = 1440;
@@ -134,8 +134,7 @@ export function mainlandOptions(origin, time, home) {
   if (!piers[origin]?.island || !validMinute(time)) return [];
   // Do not send a stranded traveller back out to sea after reaching the
   // first road-connected port. These are exits, not island-hopping trips.
-  return itineraries(origin, time, { exitOnly: true })
-    .filter(q => !piers[q.to].island)
+  return mainlandTrips(origin, time)
     .map(q => {
       // A journey that already misses midnight cannot have a later
       // same-day connection, since service is FIFO.

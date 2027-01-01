@@ -144,7 +144,7 @@ async function linked(ui) {
   await ui.open();
   await ui.section('delivery');
   await ui.load.tap();
-  await dialog.getByRole('status').filter({hasText:await ui.deliveryCount()}).waitFor();
+  await dialog.getByRole('status').filter({hasText:/136/}).waitFor();
   await ui.search.fill('전남');
   await ui.cards.first().tap();
   await btn(tr('연결 코스 추천','Plan onward')).tap();

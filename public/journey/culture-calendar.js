@@ -53,6 +53,22 @@ function showCalendar({ dialog, controller }, root, { districts, nearest }, opti
   });
   fair.id = 'open-district-fair';
   fair.style.cssText = 'width:100%;min-height:44px;background:#ffda87;color:#182331;font-weight:bold;margin:8px 0';
+  const theatre = button(root, tr('순회 그림자극단'), async () => {
+    if (!dialog.open || theatre.disabled) return;
+    theatre.disabled = true;
+    try {
+      const { openTroupe } = await import('./troupe/index.js');
+      if (dialog.open && district.value) {
+        openTroupe({ parent: dialog, district: district.value, month, place, en });
+      }
+    } catch {
+      theatre.textContent = tr('순회 그림자극단') + ' / ' + tr('다시 시도');
+    } finally {
+      theatre.disabled = false;
+    }
+  });
+  theatre.id = 'open-shadow-troupe';
+  theatre.style.cssText = 'width:100%;min-height:44px;margin-bottom:8px';
   const location = element('div', root);
   const toggle = button(root, tr('문화공간 기록'), toggleSpaces);
   const spaces = element('div', root);
