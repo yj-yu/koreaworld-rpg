@@ -113,7 +113,7 @@ export function regionalCheckIn(time) {
       }
       pass.tag=claimTag(flight,traveller);
       const acceptedAt=time?.now?.() ?? 0;
-      bags.accepted({tag:pass.tag,flight,acceptedAt});
+      bags.accepted({tag:pass.tag,flight,acceptedAt,ownerId:traveller,location:'arrival-belt'});
       toast(tr('수하물표 {0} / 도착 후 가방을 찾으세요.').replace('{0}',pass.tag));
       return;
     }
@@ -161,8 +161,10 @@ export function regionalCheckIn(time) {
   return {scan,validate,reset,missed,
     bagStatus:(tag,now)=>bags.status(tag,now),
     delayBag:(tag,options)=>bags.delay(tag,options),
+    moveBag:(tag,options)=>bags.move(tag,options),
+    bagNotice:(tag,now)=>bags.notice(tag,now),
     cancelBag:(tag,options)=>bags.cancel(tag,options),
-    claimBag:(tag,now)=>bags.claim(tag,now),
+    claimBag:(tag,options)=>bags.claim(tag,options),
     revisitBag:(tag,now)=>bags.revisit(tag,now),
     saveBaggage:()=>bags.exportState(),
     restoreBaggage:saved=>bags.restoreState(saved),
