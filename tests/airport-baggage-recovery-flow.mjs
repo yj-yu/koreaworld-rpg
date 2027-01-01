@@ -85,6 +85,10 @@ const delayed = flow.choose('FLOW-5', 'delay', {
 });
 assert.equal(delayed.step, BAGGAGE_FLOW_STEPS.waiting);
 assert.equal(delayed.location, BAGGAGE_LOCATIONS.recoveryDesk);
+const flow5Notice = recovery.pollNotices().items.find(item => item.tag === 'FLOW-5');
+assert.equal(flow5Notice?.reason, 'belt-delay');
+assert.equal(recovery.acknowledgeNotice(flow5Notice?.id), true);
+assert.equal(recovery.pollNotices().items.some(item => item.tag === 'FLOW-5'), false);
 assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.waiting);
 now += 45;
 assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.choice);

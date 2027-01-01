@@ -179,7 +179,9 @@ export function createBaggageRecovery({
     const record = records.get(tag);
     if (!record || record.state === BAGGAGE_STATES.claimed ||
         record.state === BAGGAGE_STATES.cancelled || !location) return null;
-    record.location = validLocation(location);
+    const nextLocation = validLocation(location);
+    if (record.location === nextLocation && until == null) return copy(record);
+    record.location = nextLocation;
     const readyAt = until == null ? null : at(until);
     if (readyAt != null && readyAt > at()) {
       record.state = BAGGAGE_STATES.delayed;

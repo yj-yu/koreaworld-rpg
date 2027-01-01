@@ -118,6 +118,13 @@ export function hubUi() {
     )));
     const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${record.location}`);
     body.append(meta);
+    if (screen.notice?.reason) {
+      const reason = screen.notice.reason;
+      const noticeText = en()
+        ? `Notice: ${reason}${screen.notice.until != null ? ` · available after ${screen.notice.until}` : ''}`
+        : `지연 사유: ${reason}${screen.notice.until != null ? ` · ${screen.notice.until} 이후 인수 가능` : ''}`;
+      body.append(make('p', '', noticeText));
+    }
     const owner = make('input'); owner.type = 'text'; owner.placeholder = tr('소유자 ID'); owner.autocomplete = 'off'; owner.value = 'player'; owner.setAttribute('aria-label', tr('소유자 ID'));
     const delegate = make('input'); delegate.type = 'text'; delegate.placeholder = tr('대리 수령 코드'); delegate.autocomplete = 'one-time-code'; delegate.setAttribute('aria-label', tr('대리 수령 코드'));
     const location = make('select'); location.setAttribute('aria-label', tr('인수 장소'));

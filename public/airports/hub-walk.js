@@ -253,6 +253,10 @@ export function hubs(field, api) {
     const screen = baggageFlow.revisit(originalTag, api.time.now(), {
       allowDelay: !!bag && bag.near && (bag.t || 0) < 10,
     });
+    if (screen.notice?.id) {
+      baggage.acknowledgeNotice(screen.notice.id);
+      persistBaggage();
+    }
     api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
       if (!on || !st || st.airTrip !== J || J.tag !== originalTag) return;
       const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
