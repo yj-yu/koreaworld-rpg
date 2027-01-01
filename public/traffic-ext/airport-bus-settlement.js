@@ -29,7 +29,9 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   publish(sv, state);
   const snapshot = () => {
     const at = now();
+    const expired = !!state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000;
     clearExpired(at);
+    if (expired) publish(sv, state, save);
     const transferValid = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
     return {
       balance: state.balance,
