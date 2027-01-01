@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 
 int main()
 {
@@ -12,12 +13,20 @@ int main()
     std::vector<std::uint8_t> Raw((std::istreambuf_iterator<char>(File)),{});
     Source Input;
     assert(Input.Open(Raw.data(),Raw.size()));
+    std::ifstream Skin("tower.kwt",std::ios::binary);
+    assert(Skin);
+    std::vector<std::uint8_t> Ink((std::istreambuf_iterator<char>(Skin)),{});
+    KoopTexture::View Paint;
+    assert(Paint.Open(Ink.data(),Ink.size()));
+    Concrete Chart;
+    assert(!Chart.Read({}) && Chart.Read(Paint) && Chart.Windows.size()==4);
     Tower Model;
-    assert(Model.Form(Input));
-    assert(Model.Beams==910 && Model.Bays==288 && Model.Indices>3000000 && Model.Indices<4500000);
+    assert(!Model.Form(Input,{}));
+    assert(Model.Form(Input,Paint));
+    assert(Model.Beams==910 && Model.Bays==288 && Model.Walls==96 && Model.Indices>4000000 && Model.Indices<4500000);
     Beam BeamTest;
     assert(!BeamTest.Read(Input,Input.Indices-21));
-    assert(!Model.Form(Input));
+    assert(!Model.Form(Input,Paint));
     Vec Low=Position(Input.At(0)),High=Low;
     for (Id I=1;I<Input.Vertices;++I)
     {
@@ -28,10 +37,14 @@ int main()
             High[K]=std::max(High[K],double(V.P[K]));
         }
     }
+    // The three courses share every point of their two seams.
+    std::map<Vec,unsigned> Seams;
     unsigned Extremes=0;
     for (Id I=0;I<Model.Vertices;++I)
     {
         const auto& V=Model.At(I);
+        if (V.UV[0]*1024<229 && (std::abs(V.P[2]-4000)<.5 || std::abs(V.P[2]-7200)<.5))
+            ++Seams[Position(V)];
         for (int K=0;K<3;++K)
         {
             assert(V.P[K]>=Low[K]-.5 && V.P[K]<=High[K]+.5);
@@ -42,6 +55,8 @@ int main()
         assert(std::abs(Length(Normal(V))-1.)<.02);
     }
     assert(Extremes==63);
+    assert(Seams.size()>800);
+    for (const auto& Pair:Seams) assert(Pair.second==2 || Pair.second==4);
     // Exercise this cook's local 1/16 cm position grid at the sharp
     // corners where a window gasket runs into a crossbar.
     auto Grid=[](const Point& V)
@@ -64,6 +79,6 @@ int main()
     }
     for (Id I=0;I<Input.Vertices;++I) std::memset(Raw.data()+16+I*sizeof(Point)+6*sizeof(float),0,2*sizeof(float));
     Tower Fallback;
-    assert(!Fallback.Form(Input));
-    std::cout<<"[PASS] Namsan steel "<<Model.Beams<<" members, "<<Model.Bays<<" window bays, "<<Model.Indices/3<<" triangles and original bounds\n";
+    assert(!Fallback.Form(Input,Paint));
+    std::cout<<"[PASS] Namsan steel "<<Model.Beams<<" members, "<<Model.Bays<<" window bays, "<<Model.Walls<<" lifts, "<<Model.Indices/3<<" triangles and original bounds\n";
 }

@@ -598,7 +598,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (bTower)
     {
         KoopNamsan::Tower Tower;
-        return Tower.Form(Input) && Save(Tower,nullptr);
+        return Tower.Form(Input,Paint) && Save(Tower,nullptr);
     }
     if (Finish==KoopSurfaces::EFinish::GateTimber)
     {

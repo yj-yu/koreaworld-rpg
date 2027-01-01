@@ -36,6 +36,27 @@ struct Quad
         D=Input.At(Input.Index(I+5));
         return true;
     }
+
+    bool Rectangle(const Source& Input,Id I,double X,double Y,double U,double T)
+    {
+        unsigned Covered[2]{};
+        Id Seen[4]{};
+        Point* P[4]={&A,&B,&C,&D};
+        for (Id K=0;K<6;++K)
+        {
+            const auto V=Input.At(Input.Index(I+K));
+            const bool Right=V.UV[0]*1024.>(X+U)*.5,Top=V.UV[1]*1024.<(Y+T)*.5;
+            const Id Slot=Top ? (Right ? 2 : 3) : (Right ? 1 : 0);
+            const unsigned Bit=1u<<Slot;
+            const Id Index=Input.Index(I+K);
+            if ((Covered[K/3]&Bit) || ((Covered[0]&Bit) && Index!=Seen[Slot])) return false;
+            Seen[Slot]=Index;
+            *P[Slot]=V;
+            Covered[K/3]|=Bit;
+        }
+        const auto Diagonal=Covered[0]&Covered[1];
+        return (Diagonal==5 || Diagonal==10) && Region(X,Y,U,T);
+    }
     Point Paint(double U,double V) const
     {
         const auto Value=[&](double L,double R,double T,double W)
@@ -109,39 +130,17 @@ struct Bay : Quad
         const Point First=Input.At(Input.Index(I));
         if (First.P[2]<10900 || First.P[2]>13400 || First.UV[0]*1024.<491.9 ||
             (!Close(1024.*First.UV[1],96) && !Close(1024.*First.UV[1],4))) return false;
-        Point Corners[6];
         double X=1024;
-        for (Id K=0;K<6;++K)
-        {
-            Corners[K]=Input.At(Input.Index(I+K));
-            X=std::min(X,1024.*Corners[K].UV[0]);
-        }
+        for (Id K=0;K<3;++K) X=std::min(X,1024.*Input.At(Input.Index(I+K)).UV[0]);
         const double Column=std::round((X-492.)/33.);
-        if (Column<0 || Column>=16 || !Close(X,492.+33.*Column)) return false;
-        unsigned Covered[2]{};
-        Id Seen[4]{};
-        Point* P[4]={&A,&B,&C,&D};
-        for (Id K=0;K<6;++K)
-        {
-            const auto& V=Corners[K];
-            const bool Right=V.UV[0]*1024.>X+16.,Top=V.UV[1]*1024.<50.;
-            const Id Slot=Top ? (Right ? 2 : 3) : (Right ? 1 : 0);
-            const unsigned Bit=1u<<Slot;
-            const Id Index=Input.Index(I+K);
-            if ((Covered[K/3]&Bit) || ((Covered[0]&Bit) && Index!=Seen[Slot])) return false;
-            Seen[Slot]=Index;
-            *P[Slot]=V;
-            Covered[K/3]|=Bit;
-        }
-        const auto Diagonal=Covered[0]&Covered[1];
-        if ((Diagonal!=5 && Diagonal!=10) || !Region(492.+33.*Column,96,525.+33.*Column,4)) return false;
+        if (Column<0 || Column>=16 || !Rectangle(Input,I,492.+33.*Column,96,525.+33.*Column,4)) return false;
         if (!Close(A.P[2],B.P[2]) || !Close(C.P[2],D.P[2]) || A.P[2]<10900 || D.P[2]>13400 ||
             D.P[2]-A.P[2]<285 || D.P[2]-A.P[2]>350) return false;
         const Vec Across=Delta(Position(B),Position(A)),Up=Delta(Position(D),Position(A));
         if (Length(Across)<115 || Length(Across)>136 ||
             Length(Delta(Across,Delta(Position(C),Position(D))))>7. || Length(Up)>360) return false;
         const Vec Face=Unit(Cross(Up,Across));
-        for (const auto* V:P) if (Dot(Normal(*V),Face)<.98 || Normal(*V)[2]>=0.) return false;
+        for (const Point* V:{&A,&B,&C,&D}) if (Dot(Normal(*V),Face)<.98 || Normal(*V)[2]>=0.) return false;
         return true;
     }
 
@@ -164,6 +163,124 @@ struct Bay : Quad
             -.60*KoopGate::Ease(.010,.019,Gap);
         const double Flush=KoopGate::Ease(0.,.016,std::min(Y,3.5-Y));
         return Add(Along(L,R,V),Unit(Along(Start,End,V)),Lip*Flush);
+    }
+};
+
+
+// The concrete strip runs twice around the shaft. Locate each service
+// window in the original albedo so mirrors and UV repeats stay aligned.
+struct Concrete
+{
+    static constexpr double Width=1540.,Height=8600.;
+    struct Opening {double Left,Right,Bottom,Top;};
+    std::vector<Opening> Windows;
+    bool Read(const KoopTexture::View& Paint)
+    {
+        if (!Paint.Pixels || Paint.Mode || Paint.Width!=1024 || Paint.Height!=1024 ||
+            Paint.WrapS || Paint.WrapT || !Windows.empty()) return false;
+        auto Dark=[&](int X,int Y)
+        {
+            if (X<4 || X>=228 || Y<4 || Y>=1020) return false;
+            const auto* B=Paint.Pixels+4*(Y*1024+X);
+            return std::max({B[0],B[1],B[2]})<90;
+        };
+        for (int Y=4;Y<1020;++Y)
+        for (int X=4;X<228;++X)
+        {
+            if (!Dark(X,Y) || Dark(X-1,Y) || Dark(X,Y-1)) continue;
+            int U=X+1,T=Y+1;
+            while (Dark(U,Y)) ++U;
+            while (Dark(X,T)) ++T;
+            if (U-X<6 || U-X>10 || T-Y<13 || T-Y>18) continue;
+            if (Windows.size()>=8) return false;
+            for (int Row=Y;Row<T;++Row) for (int K=X;K<U;++K)
+                if (!Dark(K,Row)) return false;
+            Windows.push_back({(X-4)*Width/224.,(U-4)*Width/224.,
+                               (1020-T)*Height/1016.,(1020-Y)*Height/1016.});
+        }
+        return !Windows.empty();
+    }
+    double Reveal(double X,double Y) const
+    {
+        double Inside=-Height;
+        for (const auto& O:Windows)
+            Inside=std::max(Inside,std::min({X-O.Left,O.Right-X,Y-O.Bottom,O.Top-Y}));
+        return Inside;
+    }
+    double Depth(double X,double Y) const
+    {
+        const double Vertical=std::abs(std::remainder(X,Width/8.));
+        const double Horizontal=std::abs(std::remainder(Y,300.));
+        const double Joint=std::max(2.*(1.-KoopGate::Ease(.8,4.,Vertical)),
+                                    1.2*(1.-KoopGate::Ease(1.2,4.3,Horizontal)));
+        // The height map specifies a six centimetre recess. Ease a
+        // lip up to the glass again just inside the painted opening.
+        const double Gap=Reveal(X,Y);
+        const double Sink=6.8*KoopGate::Ease(-.6,1.4,Gap)-.8*KoopGate::Ease(3.,5.,Gap);
+        return -Mix(Joint,Sink,KoopGate::Ease(-2.,1.,Gap));
+    }
+};
+
+struct Lift : Quad
+{
+    double X0=0,X1=0,Y0=0,Y1=0,Curve=0;
+    Vec Start{},End{};
+    bool Read(const Source& Input,Id I)
+    {
+        if (I>Input.Indices || Input.Indices-I<6) return false;
+        const auto First=Input.At(Input.Index(I));
+        if (First.UV[0]*1024.>228.1 || First.P[2]<1499 || First.P[2]>10101) return false;
+        double Min=1024.,Max=0.,Left=1024.;
+        for (Id J=0;J<3;++J)
+        {
+            const auto V=Input.At(Input.Index(I+J));
+            Left=std::min(Left,V.UV[0]*1024.);
+            Min=std::min(Min,V.UV[1]*1024.);
+            Max=std::max(Max,V.UV[1]*1024.);
+        }
+        const double Column=std::round((Left-4.)/14.);
+        if (Column<0 || Column>=16) return false;
+        X0=Column*Concrete::Width/16.;
+        X1=(Column+1.)*Concrete::Width/16.;
+        Y0=std::round((1020.-Max)*86./1016.)*100.;
+        Y1=std::round((1020.-Min)*86./1016.)*100.;
+        if (Y0<0. || Y1>Concrete::Height || Y1-Y0<2000. || Y1-Y0>3600. ||
+            !Rectangle(Input,I,4.+Column*14.,1020.-1016.*Y0/Concrete::Height,
+                       18.+Column*14.,1020.-1016.*Y1/Concrete::Height)) return false;
+        const auto Valid=[](const Point& P,const Point& Q,double Y)
+        {
+            const Vec Span=Delta(Position(Q),Position(P));
+            const double Turn=Dot(Normal(P),Normal(Q));
+            return std::abs(P.P[2]-1500.-Y)<.5 && P.P[2]==Q.P[2] &&
+                   Length(Span)>90 && Length(Span)<115 && Turn>.97 && Turn<.99 &&
+                   Dot(Cross(Normal(P),Normal(Q)),Vec{0.,0.,1.})<0.;
+        };
+        // Adjacent tapered rings have different slopes. Recover their
+        // shared azimuth on the original 32-sided lathe so the two
+        // boundary rows agree down to the last bit.
+        auto Flat=[](Vec N)
+        {
+            constexpr double Pitch=6.28318530717958647693/32.;
+            const double Angle=Pitch*std::fmod(32.+std::round(std::atan2(N[1],N[0])/Pitch),32.);
+            return Vec{std::cos(Angle),std::sin(Angle),0.};
+        };
+        Start=Flat(Normal(A));
+        End=Flat(Normal(B));
+        const double Cosine=Dot(Start,End);
+        if (!(Cosine>.97 && Cosine<.99) || Flat(Normal(D))!=Start || Flat(Normal(C))!=End) return false;
+        Curve=.5*std::tan(.25*std::acos(Cosine));
+        return Valid(A,B,Y0) && Valid(D,C,Y1) && Dot(Normal(A),Normal(D))>.99 && Dot(Normal(B),Normal(C))>.99;
+    }
+    // Interpolate the endpoints of the actual tapered body. Fit an
+    // arc between neighbouring radial normals without moving either edge.
+    Vec Spot(double X,double Y,const Concrete& Chart) const
+    {
+        const double U=(X-X0)/(X1-X0),V=(Y-Y0)/(Y1-Y0);
+        const Vec L=Along(Position(A),Position(D),V),R=Along(Position(B),Position(C),V);
+        const Vec Out=Unit(Along(Start,End,U));
+        const double Bend=Length(Delta(R,L))*Curve;
+        const double Edge=KoopGate::Ease(0.,40.,std::min(Y,Concrete::Height-Y));
+        return Add(Along(L,R,U),Out,Edge*(4.*U*(1.-U)*Bend+Chart.Depth(X,Y)));
     }
 };
 
@@ -266,10 +383,16 @@ class Tower : public KoopGate::Surface
             const double Seal=KoopGate::Ease(-.001,.004,Gap)*(1.-KoopGate::Ease(.012,.019,Gap));
             Vertex(Tile.Paint(X/1.30,Y/3.5),Tile.Sample(X,Y),Unit(Cross(DY,DX)),1.-.73*Seal);
         }
+        Grid(First,Width,Height);
+        ++Bays;
+    }
+
+    void Grid(Id First,Id Width,Id Height)
+    {
         for (Id Row=0;Row+1<Height;++Row) for (Id Col=0;Col+1<Width;++Col)
         {
             const Id A=First+Row*Width+Col;
-            // At a gasket corner the two bevels meet at a right angle.
+            // At a bevel corner the two bevels meet at a right angle.
             // Keep the diagonal whose worse facet best follows the normals.
             const Id B=A+1,C=A+Width+1,D=A+Width;
             auto Fit=[&](Id I,Id J,Id K)
@@ -283,14 +406,63 @@ class Tower : public KoopGate::Surface
             if (std::min(Fit(B,C,D),Fit(B,D,A))>std::min(Fit(A,B,C),Fit(A,C,D))) Panel(B,C,D,A);
             else Panel(A,B,C,D);
         }
-        ++Bays;
+    }
+
+
+    void Body(const Lift& Wall,const Concrete& Chart)
+    {
+        // Keep grid edges aligned across windows that span a UV cut.
+        // Merge coordinates closer than a quarter of a centimetre.
+        auto Merge=[](std::vector<double>& Values,double Start,double End)
+        {
+            std::sort(Values.begin(),Values.end());
+            std::size_t Last=0;
+            for (double V:Values)
+                if (V>Start+.25 && V<End-.25 && (!Last || V-Values[Last-1]>.25)) Values[Last++]=V;
+            Values.resize(Last);
+            Values.insert(Values.begin(),Start);
+            Values.push_back(End);
+        };
+        std::vector<double> Xs,Ys;
+        for (int K=1;K<8;++K) Xs.push_back(Mix(Wall.X0,Wall.X1,K*.125));
+        for (int K=0;K<=8;++K)
+        for (double D:{-4.,-3.,-1.8,-.8,0.,.8,1.8,3.,4.}) Xs.push_back(K*Concrete::Width/8.+D);
+        for (int K=0;K<=28;++K)
+        for (double D:{-4.3,-3.1,-2.,-1.2,0.,1.2,2.,3.1,4.3}) Ys.push_back(300.*K+D);
+        for (double Y:{12.,26.,40.,Concrete::Height-40.,Concrete::Height-26.,Concrete::Height-12.}) Ys.push_back(Y);
+        for (const auto& Window:Chart.Windows)
+        for (double D:{-2.,-.6,0.,.8,1.4,3.,4.,5.})
+        {
+            Xs.push_back(Window.Left+D);
+            Xs.push_back(Window.Right-D);
+            Ys.push_back(Window.Bottom+D);
+            Ys.push_back(Window.Top-D);
+        }
+        Merge(Xs,Wall.X0,Wall.X1);
+        Merge(Ys,Wall.Y0,Wall.Y1);
+        const Id First=Vertices,Width=Id(Xs.size()),Height=Id(Ys.size());
+        for (double Y:Ys)
+        for (double X:Xs)
+        {
+            constexpr double E=.24;
+            const Vec DX=Delta(Wall.Spot(X+E,Y,Chart),Wall.Spot(X-E,Y,Chart));
+            const Vec DY=Delta(Wall.Spot(X,Y+E,Chart),Wall.Spot(X,Y-E,Chart));
+            const double Gap=Chart.Reveal(X,Y);
+            const double Rim=KoopGate::Ease(-1.,.7,Gap)*(1.-KoopGate::Ease(2.2,4.,Gap));
+            Vertex(Wall.Paint((X-Wall.X0)/(Wall.X1-Wall.X0),(Y-Wall.Y0)/(Wall.Y1-Wall.Y0)),
+                   Wall.Spot(X,Y,Chart),Unit(Cross(DY,DX)),1.-.53*Rim);
+        }
+        Grid(First,Width,Height);
+        ++Walls;
     }
 
 public:
-    Id Beams=0,Bays=0;
-    bool Form(const Source& Input)
+    Id Beams=0,Bays=0,Walls=0;
+    bool Form(const Source& Input,const KoopTexture::View& Paint)
     {
         if (Vertices || !Input.Vertices || Input.Vertices>120000 || Input.Indices>300000) return false;
+        Concrete Chart;
+        if (!Chart.Read(Paint)) return false;
         std::vector<Id> Copy(Input.Vertices,~Id(0));
         auto Original=[&](Id I)
         {
@@ -301,6 +473,14 @@ public:
         };
         for (Id I=0;I<Input.Indices;)
         {
+            Lift Wall;
+            if (Wall.Read(Input,I))
+            {
+                if (Walls>=96 || Vertices>1400000) return false;
+                Body(Wall,Chart);
+                I+=6;
+                continue;
+            }
             Bay Tile;
             if (Tile.Read(Input,I))
             {
@@ -330,7 +510,7 @@ public:
             I+=3;
         }
         // If the original modelling recipe changes, load the unmodified part.
-        return Beams>=300 && Bays>=180;
+        return Beams>=300 && Bays>=180 && Walls==96;
     }
 };
 }

@@ -131,6 +131,11 @@
 - 전망대의 다섯 층은 원본 유리 띠에서 창을 두 삼각형씩 읽습니다. 긴 창을 기울인 각도와 창살 간격, 중간 가로대 높이는 원본에서 가져옵니다. 양쪽 대각선과 UV 경계를 모두 검사합니다. 창틀 두께, 모서리 곡률과 고무 틈새는 추정입니다.
 - `--graphics cinematic`에서 전망대 바깥쪽을 비스듬히 보고 `--base`와 비교합니다. 고무 틈새가 모서리에서 끊기지 않고 가로대가 같은 높이로 이어지는지 확인합니다. 좌표를 1/16 cm로 반올림하는 검사는 엔진에서 실제 압축한 결과와 별도로 진행합니다.
 
+### 남산타워 콘크리트 기둥
+
+- 원본 외벽 96면에서 위아래 폭과 방향을 읽고, 경계에서 만나는 점을 유지하면서 곡면을 만듭니다. 같은 색 지도에 그려진 작은 창의 위치를 읽어 안으로 파고 창 주변에 턱을 만듭니다. 3m 간격 줄눈과 폭, 깊이는 연출을 위한 추정입니다.
+- 지면에서 위를 볼 때 수평 줄눈이 휘거나 세로 이음새에서 하늘이 비치지 않는지 확인합니다. [검사](BuildTools/tower.cpp)는 1/16cm 반올림 전후에 면 방향을 비교하고 외벽의 두 연결선이 일치하는지 확인합니다. 원본 지도나 형식이 다르면 보강을 건너뜁니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -265,6 +270,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Read paired triangles across five rows of leaning panes in the original glass strip. Respect its tilt, mullion spacing, crossbar height and both source diagonals across UV seams. Frame projection, rolled edges and the rubber gasket are estimates.
 - Compare `--graphics cinematic` and `--base` at a grazing angle outside the observation deck. The seal should meet at corners and the crossbar should stay level. The 1/16 cm local rounding test is independent of the actual engine compression check.
+
+### Concrete shaft on Namsan
+
+- Fit a curve between the edges of each of the 96 original panels. Read openings from the same base colour map and recess the glass behind a small lip. The three metre joint spacing, widths and depths are estimates.
+- Look up from ground level. Check the course lines and watch for gaps at the vertical joints. The [probe](BuildTools/tower.cpp) pairs vertices along both horizontal seams and checks winding before and after rounding to 1/16 cm. Unsupported maps or layouts keep the original tower.
 
 ### Convention floors
 

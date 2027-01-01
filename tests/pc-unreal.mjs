@@ -71,6 +71,8 @@ try {
   const [mast]=tower.getRoot().listNodes().filter(n=>n.getMesh());
   const [painted]=mast.getMesh().listPrimitives();
   writeFileSync(join(out,'tower.kwm'),encodeMesh(mast,painted,true,surfaceCoordinates(painted)));
+  const concrete=painted.getMaterial(),axis=concrete.getBaseColorTextureInfo();
+  writeFileSync(join(out,'tower.kwt'),await encodeTexture(concrete.getBaseColorTexture().getImage(),0,axis.getWrapS(),axis.getWrapT()));
   for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
     const id='models/heroes/'+name;
     const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
