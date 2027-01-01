@@ -34,6 +34,25 @@ export function plantsOf(doc) {
 const sum = (map, key, v) => { map[key] = (map[key] || 0) + v; };
 const round1 = v => Math.round(v * 10) / 10;
 
+// Dispatch runs once per simulated minute while a player revisits a station. Cache only
+// immutable row lookups; availability and the output maps remain per call.
+const dispatchMeta = new WeakMap();
+function metaFor(doc) {
+  let meta = dispatchMeta.get(doc);
+  if (meta) return meta;
+  const at = Object.fromEntries(doc.cols.map((c, i) => [c, i]));
+  const fuel = new Array(doc.plants.length), mw = new Array(doc.plants.length), sido = new Array(doc.plants.length);
+  for (let i = 0; i < doc.plants.length; i++) {
+    const row = doc.plants[i];
+    fuel[i] = doc.fuels[row[at.fuel]];
+    mw[i] = row[at.mw];
+    sido[i] = row[at.sido];
+  }
+  meta = { fuel, mw, sido };
+  dispatchMeta.set(doc, meta);
+  return meta;
+}
+
 // Share of each fuel in a { fuel: MW } table, in percent with one decimal, largest first. Empty table gives [].
 export function mixOf(byFuel) {
   const total = Object.values(byFuel).reduce((a, b) => a + b, 0);
@@ -63,13 +82,10 @@ export function dispatch(doc, loadMw, { order = MERIT_ORDER, availability = {} }
   // Dispatch needs only three columns. Keep the input order for the regional
   // sums without allocating a full set of plant descriptions for every hour.
   if (!doc || doc.schema !== SCHEMA || !Array.isArray(doc.plants)) throw new Error('not a ' + SCHEMA + ' file');
-  const F = doc.cols.indexOf('fuel'), W = doc.cols.indexOf('mw'), S = doc.cols.indexOf('sido');
+  const { fuel, mw: size, sido } = metaFor(doc);
   const cap = {}, load = Number.isFinite(loadMw) && loadMw > 0 ? loadMw : 0;
   const avail = fuel => { const a = availability[fuel]; return Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1; };
-  for (const p of doc.plants) {
-    const fuel = doc.fuels[p[F]];
-    sum(cap, fuel, p[W] * avail(fuel));
-  }
+  for (let i = 0; i < fuel.length; i++) sum(cap, fuel[i], size[i] * avail(fuel[i]));
   const ranked = [...order.filter(f => cap[f] > 0), ...Object.keys(cap).filter(f => !order.includes(f) && cap[f] > 0).sort()];
   const run = {}, byFuel = {}; let left = load, marginal = null;
   for (const fuel of ranked) {
@@ -78,9 +94,9 @@ export function dispatch(doc, loadMw, { order = MERIT_ORDER, availability = {} }
     run[fuel] = mw / cap[fuel]; byFuel[fuel] = round1(mw); left -= mw; marginal = fuel;
   }
   const bySido = doc.sido.map(() => 0);
-  for (const p of doc.plants) {
-    const fuel = doc.fuels[p[F]];
-    if (run[fuel]) bySido[p[S]] += p[W] * avail(fuel) * run[fuel];
+  for (let i = 0; i < fuel.length; i++) {
+    const f = fuel[i];
+    if (run[f]) bySido[sido[i]] += size[i] * avail(f) * run[f];
   }
   return { loadMw: round1(load), servedMw: round1(load - left), unservedMw: round1(left), marginal, byFuel, bySido: bySido.map(round1), estimated: true };
 }
