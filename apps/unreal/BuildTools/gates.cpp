@@ -440,6 +440,103 @@ static void TestGranite()
     std::cout<<"Granite "<<Edge<<"px, neutral wrapped normals, "<<Tile.size()<<" bytes\n";
 }
 
+static void CheckCourses(const KoopGeometry::View& Source,const KoopTexture::View& Atlas,
+                         const KoopGate::Arch& Model,const std::string& Site,bool Street)
+{
+    using namespace KoopGate;
+    const bool Palace=Site=="gwanghwamun-gate";
+    Bond Pattern;
+    assert(Pattern.Read(Atlas,Palace) && Pattern.Rows.size()==(Palace ? 15 : 8));
+    int Joints=0;
+    for (const auto& Row:Pattern.Rows)
+    {
+        Joints+=int(Row.Ends.size());
+        const double Y=.5*(Row.Top+Row.Bottom);
+        for (double X:Row.Ends)
+        {
+            assert(Pattern.Lift(X,Y)<.001 && Pattern.Lift(X+3.,Y)>.45);
+            assert(Pattern.Lift(X-3.,Row.Top)<.001);
+        }
+    }
+    assert(Joints==(Palace ? 119 : Site=="sungnyemun" ? 47 : 48));
+    struct Outline
+    {
+        std::map<std::pair<Vec,Vec>,bool> Edges;
+        double Day=0.,Light=0.;
+        Id Triangles=0;
+        void Take(const Point& A,const Point& B,const Point& C)
+        {
+            auto Area=[](const float* P,const float* Q,const float* R)
+            {
+                return std::abs((double(Q[0])-P[0])*(double(R[1])-P[1])-
+                    (double(Q[1])-P[1])*(double(R[0])-P[0]));
+            };
+            Day+=Area(A.UV,B.UV,C.UV);
+            Light+=Area(A.Tags,B.Tags,C.Tags);
+            const Vec Loop[]={Position(A),Position(B),Position(C),Position(A)};
+            for (int I=0;I<3;++I)
+            {
+                const bool Forward=Loop[I]<Loop[I+1];
+                const auto Item=Edges.emplace(std::minmax(Loop[I],Loop[I+1]),Forward);
+                if (!Item.second)
+                {
+                    assert(Item.first->second!=Forward);
+                    Edges.erase(Item.first);
+                }
+            }
+            ++Triangles;
+        }
+        double Perimeter() const
+        {
+            double Total=0.;
+            for (const auto& Edge:Edges) Total+=Length(Delta(Edge.first.first,Edge.first.second));
+            return Total;
+        }
+    };
+    Outline Before,After;
+    for (Id I=0;I<Source.Indices;I+=3)
+    {
+        auto A=Source.At(Source.Index(I));
+        if (A.UV[0]>.5f || A.UV[1]>.25f || A.Tags[1]<.75f) continue;
+        Before.Take(A,Source.At(Source.Index(I+1)),Source.At(Source.Index(I+2)));
+    }
+    assert(Before.Triangles==(Palace ? 288u : 124u));
+    for (Id I=Model.Retained;I<Model.ArchStart;I+=3)
+    {
+        const auto& A=Model.At(Model.Index(I));
+        const auto& B=Model.At(Model.Index(I+1));
+        const auto& C=Model.At(Model.Index(I+2));
+        After.Take(A,B,C);
+        const Vec N=Cross(Delta(Position(C),Position(A)),Delta(Position(B),Position(A)));
+        assert(Length(N)>.05 && Dot(Unit(N),Unit(Add(Add(Normal(A),Normal(B)),Normal(C))))>.89);
+        for (Id J=0;J<3;++J)
+        {
+            const auto K=Model.Index(I+J),L=Model.Index(I+(J+1)%3);
+            const auto& P=Model.Grain[K];
+            const auto& Q=Model.Grain[L];
+            const double Size=Length(Delta(Position(Model.At(K)),Position(Model.At(L))));
+            const double Ratio=std::hypot(P[0]-Q[0],P[1]-Q[1])/Size;
+            assert(Ratio>.72 && Ratio<1.02 && P[0]>1.f && std::abs(Length(Normal(Model.At(K)))-1.)<.001);
+        }
+    }
+    assert(After.Triangles>10000 && After.Triangles<(Street ? 42000u : 460000u));
+    assert(std::abs(After.Day/Before.Day-1.)<.000001 && std::abs(After.Light/Before.Light-1.)<.000001);
+    assert(std::abs(After.Perimeter()-Before.Perimeter())<.04);
+    for (const auto& Edge:After.Edges)
+    {
+        const auto Mid=Add({},Add(Edge.first.first,Edge.first.second),.5);
+        bool Found=false;
+        for (const auto& Original:Before.Edges)
+        {
+            const auto D=Delta(Original.first.second,Original.first.first);
+            const auto R=Delta(Mid,Original.first.first);
+            const auto Error=Add(R,D,-std::clamp(Dot(D,R)/Dot(D,D),0.,1.));
+            if (Dot(Error,Error)<.000001) {Found=true;break;}
+        }
+        assert(Found);
+    }
+}
+
 static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Crowns,bool Street)
 {
     using namespace KoopGate;
@@ -449,9 +546,9 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
     assert(Source.Open(Data.data(),Data.size()) && Atlas.Open(Paper.data(),Paper.size()));
     Arch Model;
     assert(Model.Form(Source,Atlas,Street));
-    assert(Model.Retained==Source.Indices-18*Count);
+    assert(Model.Retained==Source.Indices-18*Count-(Site=="gwanghwamun-gate" ? 864 : 372));
     assert(Model.Grain.size()==Model.Vertices);
-    assert(Model.Indices==Model.Retained+3*Count*(Street ? 358 : 3392));
+    assert(Model.Indices==Model.ArchStart+3*Count*(Street ? 358 : 3392));
     for (Id I=0;I<Model.Indices;++I) assert(Model.Index(I)<Model.Vertices);
 
     // Preserve the order and both paint charts of every untouched triangle.
@@ -477,10 +574,11 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
         }
     }
 
+    CheckCourses(Source,Atlas,Model,Site,Street);
     // Every front seam closes in reverse order. Only the inner and
     // outer rear arcs and the two spring lines meet the existing wall.
     std::map<std::pair<Vec,Vec>,bool> Borders;
-    for (Id I=Model.Retained;I<Model.Indices;I+=3)
+    for (Id I=Model.ArchStart;I<Model.Indices;I+=3)
     {
         auto At=[&](Id J)->const Point& {return Model.At(Model.Index(I+J));};
         const Vec A=Position(At(0)),B=Position(At(1)),C=Position(At(2));
@@ -517,6 +615,10 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
     Pixel^=1;
     assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
     Pixel^=1;
+    auto Damaged=Paper;
+    for (int Y=10;Y<240;++Y)
+        std::memset(Damaged.data()+24+4*(Y*1024+4),143,4*504);
+    assert(Wrong.Open(Damaged.data(),Damaged.size()) && !Model.Form(Source,Wrong,Street));
     // A changed return is no longer safe to replace.
     for (Id I=0;I<Source.Vertices;++I)
     {

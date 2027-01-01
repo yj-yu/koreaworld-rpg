@@ -1,15 +1,15 @@
 #pragma once
-#include "KoopGatePanels.h"
+#include "KoopGateCourses.h"
 #include <cstring>
 #include <map>
 #include <utility>
 
 // gen_gwanghwamun_gate.portal has a raised face, a soffit return and
 // an outer return for each arch stone. Match them by the shared edges.
-// The brick red doors, masonry and painted ceilings remain independent.
+// Recover coursed masonry separately. Preserve doors and painted ceilings.
 namespace KoopGate
 {
-class Arch : public Panels
+class Arch : public Courses
 {
     enum class Patch { None, Palace, Light, Dark, Return };
     static Patch Kind(const Point& P)
@@ -258,8 +258,7 @@ class Arch : public Panels
     }
 
 public:
-    std::vector<std::array<float,2>> Grain;
-    Id Retained=0;
+    Id Retained=0,ArchStart=0;
     bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day,bool Compact=false)
     {
         *this=Arch{};
@@ -269,9 +268,17 @@ public:
         // Only the palace uses the light stone painting in the top row.
         const int Centre=Day.Pixels[4*(14*1024+780)+1],Rim=Day.Pixels[4*(3*1024+780)+1];
         if (Blocks[0].Palace!=(Centre>=210 && Centre>Rim+40)) return false;
+        Layout Wall;
+        if (!Survey(Source,Day,Blocks[0].Palace,Taken,Wall)) return false;
         Retain(Source,Taken);
         Retained=Indices;
         Grain.resize(Vertices);
+        if (!DressWall(Wall,Compact))
+        {
+            *this=Arch{};
+            return false;
+        }
+        ArchStart=Indices;
         for (const auto& Block:Blocks)
         {
             if (Carve(Block,Compact) && Grain.size()==Vertices) continue;

@@ -91,7 +91,9 @@
 
 [홍예 가공](Source/KOOPWorldEditor/KoopGateStone.h)은 두 원본이 공유하는 `portal`에서 앞면과 안팎으로 꺾이는 두 면의 변을 맞춥니다. 광화문은 세 통로 앞뒤에 110개, 숭례문과 흥인지문은 각각 42개입니다. 돌의 폭 차이로 곡률을 추정하고 모서리와 이음매를 둥글게 다듬습니다. 중앙부를 약 8.6mm 돋운 값은 시각적 추정입니다. 종석의 돌출과 통로 폭은 원본을 따릅니다. 새 충돌체는 없습니다.
 
-세 모델을 합쳐 정밀판 입력 663,354면, 거리용 74,758면, 원본 6,470면입니다. 각 단계에 문짝, 채색 천장 등 같은 5,306면이 들어갑니다. 원본 그림과 조명의 UV를 유지하고 단색부에서만 두 좌표를 같은 색 안에서 펼칩니다. 처음 빌드할 때 `KOOP_GATE_STONE`을 찾습니다. 도면이나 색칸을 확인할 수 없으면 원본을 씁니다. 정면과 반대편에서 낮은 각도로 통로를 드나들고 밤에 아치 안쪽을 봅니다. `r.Nanite 0`에서도 돌 사이에 하늘이 비치거나 불빛이 움직이지 않아야 합니다.
+[석축](Source/KOOPWorldEditor/KoopGateCourses.h)은 원본 낮 그림에서 줄눈을 찾습니다. 광화문은 15단에 세로 줄눈 119개, 숭례문과 흥인지문은 각각 8단에 47개와 48개입니다. 그림 한 장에서 읽은 수입니다. 실제 배치에서는 삼각형의 공유 대각선으로 268개 면을 복원하고 돌마다 모서리를 둥글게 다듬습니다. 돌 표면의 높이 차이는 약 5에서 12mm로 추정해 표현합니다. 아치와 맞닿는 지점은 원래 높이를 유지합니다.
+
+홍예와 석축을 포함한 세 모델은 정밀판 입력 1,686,670면, 거리용 138,810면, 원본 6,470면입니다. 각 단계에 문짝, 채색 천장 등 같은 4,770면이 들어갑니다. 원본 그림과 조명의 UV를 유지하고 단색부에서만 두 좌표를 같은 색 안에서 펼칩니다. 처음 빌드할 때 `KOOP_GATE_STONE`을 찾습니다. 도면이나 색칸을 확인할 수 없으면 원본을 씁니다. 정면과 반대편에서 낮은 각도로 통로를 드나들고 밤에 아치 안쪽을 봅니다. `r.Nanite 0`에서도 돌 사이에 하늘이 비치거나 불빛이 움직이지 않아야 합니다.
 
 [화강암 입자](Source/KOOPWorldEditor/KoopGranite.h)는 세 곳이 공유하는 선형 지도 한 장입니다. 크기는 512 x 512이고 축소본까지 압축 전 약 1.33 MiB입니다. 석영과 운모, 작은 홈의 분포와 한 칸의 폭 0.8mm는 표현을 위한 추정입니다. 원본의 두 그림을 유지하고 세 번째 UV에 돌마다 다른 시작점과 센티미터 좌표를 넣습니다. 빌드에서 `T_V4_Granite`가 하나만 생겼는지 봅니다.
 
@@ -344,7 +346,9 @@ For every vertex of each detailed tablet, compare ink coverage, depth and normal
 
 [Arch carving](Source/KOOPWorldEditor/KoopGateStone.h) matches each raised face to its inner and outer returns by the edges in the shared `portal` source. Both sides of the three passages at Gwanghwamun use 110 stones in total. Sungnyemun and Heunginjimun use 42 each. The two chord lengths give the curvature. The rounded shoulders and roughly 8.6 mm rise are visual estimates. The keystone projection and passage width follow the originals. Collision stays unchanged.
 
-Together the three bases have 663,354 input triangles for Nanite, 74,758 at street level and 6,470 in the originals. All three levels include the same 5,306 untouched triangles for doors, painted ceilings and other parts. Keep both the colour and lighting charts, spreading constant samples only within verified flat swatches. Look for `KOOP_GATE_STONE` on first bake. If the layout or palette fails validation, keep the original. Cross from both sides at a grazing angle, then inspect the soffit at night. Check for daylight in the seams or sliding lights with `r.Nanite 0` too.
+[Coursed masonry](Source/KOOPWorldEditor/KoopGateCourses.h) reads the joints from the daytime painting. Gwanghwamun uses 15 courses with 119 end joints in its chart. Sungnyemun and Heunginjimun each use eight courses with 47 and 48 end joints respectively. Across the three meshes, recover 268 panels by matching shared diagonals and ease the stone shoulders. The estimated relief is about 5 to 12 mm. Keep the original perimeter against the arches.
+
+Including the arches and coursed masonry, the three bases have 1,686,670 input triangles for Nanite, 138,810 at street level and 6,470 in the originals. All three levels include the same 4,770 untouched triangles for doors, painted ceilings and other parts. Keep both the colour and lighting charts, spreading constant samples only within verified flat swatches. Look for `KOOP_GATE_STONE` on first bake. If the layout or palette fails validation, keep the original. Cross from both sides at a grazing angle, then inspect the soffit at night. Check for daylight in the seams or sliding lights with `r.Nanite 0` too.
 
 [Granite](Source/KOOPWorldEditor/KoopGranite.h) uses a single 512 x 512 linear tile for all three sites, about 1.33 MiB including uncompressed mips. The distribution of quartz, mica and pits and the 0.8 mm texel pitch are visual estimates. Both original paint channels remain intact. UV2 carries centimetres with a stable offset per stone. Look for one `T_V4_Granite` texture after baking.
 
