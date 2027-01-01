@@ -8,6 +8,7 @@ import { COACH, coachImport, createBusTiles, dayOf, countOf, minuteAt, joinCoach
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
 import { atCoachPoint, coachCallScale, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
+import { createHampyeongMarketDay } from './hampyeong-market-day.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -167,6 +168,8 @@ export function arcAt(p, d) {
 
 export function createBusService({ origin, get, loadTimetable = () => import('./coach-real.js') }) {
   const runs = new WeakMap(), done = new Map();
+  // Calendar-aware service continuity for Hampyeong's five-day market.
+  const marketDay = createHampyeongMarketDay();
   let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, days = [0, 1, 2], ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
 
   // ---- 자료 ----
@@ -577,6 +580,7 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   /** 0.5초마다: 버스 시계, 노선 밖으로 나간 버스 거두기, 정류장에서 기다리는 사람 앞으로 올 버스의 자리 비우기 */
   function tick(o) {
     const { hour, dt, fleet, rider, want, spare } = o;
+    if (o.calendarDate || o.date) marketDay.setDate(o.calendarDate ?? o.date);
     px = o.x; pz = o.z;
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
@@ -838,7 +842,7 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
     of(a) { const q = runs.get(a); return q && a.spawnN === q.n ? q.r : null; },
     /** 이 둘레에 고속버스 노선이 놓였나 */
     get coach() { return passes.some(p => p.coach) || ride?.kind === 'coach'; },
-    get on() { return passes.length > 0 || !!ride; }, get ver() { return version(); }, get passes() { return passes; }, get minute() { return now(); }, get waiting() { return cand; },
+    get on() { return passes.length > 0 || !!ride; }, get ver() { return version(); }, get passes() { return passes; }, get minute() { return now(); }, get marketDay() { return marketDay; }, get waiting() { return cand; },
     run: a => { const q = runs.get(a); return q && a.active && a.spawnN === q.n ? q : null; },
   };
 }
