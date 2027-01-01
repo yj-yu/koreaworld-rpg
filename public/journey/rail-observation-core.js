@@ -47,6 +47,15 @@ function copySaved(input) {
   };
 }
 
+export function seedRailVisits(saved = {}, stamps = {}) {
+  const next = copySaved(saved);
+  if (!stamps || typeof stamps !== 'object' || Array.isArray(stamps)) return next;
+  for (const [name, at] of Object.entries(stamps)) {
+    if (name && at && !next.visits[name]) next.visits[name] = at;
+  }
+  return next;
+}
+
 export function createRailObservations(data, saved = {}) {
   if (!data || !Array.isArray(data.stations) || !Array.isArray(data.lines)) throw Error('철도 관찰 자료가 없습니다');
   const stations = data.stations.map((s, i) => Array.isArray(s)
