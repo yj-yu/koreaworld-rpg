@@ -717,6 +717,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     frame, open, leave, press, wait, ring, board, skip, fly, get places() { return priced(); },
     recovery,
     get recoveryState() { return recovery.snapshot(); },
+    get recoveryStatus() { return recovery.status(); },
     fareAreaAt: c.fareAreaAt ?? (stop => c.service?.()?.fareAreaAt?.(stop)),
     /** 같은 채널의 다른 플레이어와 같은 버스를 본다. kit: ./shared-bus.js (online/univ-online.js가 함께하기를 켰을 때만 받는다) */
     share: kit => SB ||= kit.createSharedBus(c), shared: ag => SB?.begin(ag) || null,
