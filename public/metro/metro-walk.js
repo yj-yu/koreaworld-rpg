@@ -18,6 +18,7 @@ import { serviceClock } from './metro-clock.js';
 import { doorCenter as door, platformStep, regionalStations, regionalDoors, regionalStreetDoor, firstExitNumber, roomFor, entrancePoint, fareBarrier, stationPath, AISLE, WALK } from './metro-path.js';
 import { DECK, connectStairs, rideAt, trainRoom, shift, DWELL } from './metro-rail.js';
 import { createTimetable, trainAtPlatform, regionalServices, otherFace, passingTrain } from './metro-service.js';
+import { createRegionalTransferPlanner } from './regional-transfer-planner.js';
 import { WALL, stationDoors, nearestPortal, mouth, otherDoor, transferPath, betweenDecks, paidBranches } from './metro-transfer.js';
 import { doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { createFinishes } from './metro-finish.js';
@@ -58,6 +59,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   const clock=serviceClock();
   const rail=railNetwork(origin);
   const intercity=createTimetable(rail.stations,rail.services,intercityGround(ground),(a,b,line)=>railAlignment(a,b,line,corridors));
+  // Keep connection timing separate from renderer state so a missed train can
+  // be replanned after midnight and restored without rebuilding the station.
+  const transferPlanner=createRegionalTransferPlanner({stations:rail.stations,services:rail.services});
   connectHubs(rail.stations,stations);
   const portals=railEntrances(T,scene,boxes,rail.stations,streamer,surfaceAt,stations);
   const lineInfo=id=>railLines[id] || metroLine(id);
@@ -1715,6 +1719,12 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     return rows;
   }
-  return { approach,cancel,departures,refreshExterior,rail,get railEntrance(){return trip?null:portals.active;},get active(){return trip;},get catalog(){return trip?.station.intercity ? rail.stations : trip?.station.regional ? regional.filter(s=>s.city===trip.station.city) : stations;},
+  return { approach,cancel,departures,refreshExterior,
+    journeyPlan:(from,to,options)=>transferPlanner.plan(from,to,options),
+    recoverJourney:(journey,now,options)=>transferPlanner.recover(journey,now,options),
+    saveJourney:state=>transferPlanner.saveJourney(state),
+    restoreJourney:serialized=>transferPlanner.restoreJourney(serialized),
+    connections:(from,options)=>transferPlanner.connections(from,options),
+    rail,get railEntrance(){return trip?null:portals.active;},get active(){return trip;},get catalog(){return trip?.station.intercity ? rail.stations : trip?.station.regional ? regional.filter(s=>s.city===trip.station.city) : stations;},
     dispose(){exterior?.dispose();portals.dispose();street?.dispose();cancel();opening?.dispose();finishes?.dispose();seatPad?.dispose();panel?.remove();} };
 }
