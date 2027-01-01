@@ -96,6 +96,13 @@ export function createCoachRecovery({
       at: now(),
       status: 'selected',
     };
+    // A passenger can reopen the destination picker after a missed connection.
+    // The replacement is then chosen by the next live board, so do not keep
+    // rejecting that bus because it belonged to the stale transfer result.
+    if (transfer && (transfer.status === 'missed' || transfer.status === 'rebooked')) {
+      transfer.status = 'rebooked';
+      transfer.rebookedAs = '';
+    }
     revision++;
     persist();
     return true;
@@ -246,6 +253,14 @@ export function createCoachRecovery({
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
     // Do not offer the departure we just missed again from a stale arrival board.
     const missedBus = transfer.rebookedAs || selection?.replacement;
+    // Quarantine the missed departure as part of the event itself. This keeps
+    // it out of a later board after reload, not only out of this one result.
+    if (missedBus && transfer.toStop) quarantine({
+      bus: missedBus,
+      stop: transfer.toStop,
+      until: clock + 90,
+      reason: '환승 결행',
+    });
     const onward = missedBus ? list.filter(row =>
       String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
@@ -256,6 +271,15 @@ export function createCoachRecovery({
   function checkTransfer(clock = now(), list = []) {
     if (!transfer || transfer.status !== 'planned' || !finite(transfer.departAt) || clock <= transfer.departAt) return null;
     return markTransferFailed({ clock, alternatives: list });
+  }
+
+  function cancelTransfer(reason = 'cancelled') {
+    if (!transfer) return false;
+    transfer = null;
+    if (selection) selection.status = 'selected';
+    revision++;
+    persist();
+    return reason !== 'completed';
   }
 
   function completeTransfer() {
@@ -348,6 +372,7 @@ export function createCoachRecovery({
     markTransferFailed,
     checkTransfer,
     completeTransfer,
+    cancelTransfer,
     snapshot,
     restore,
     status,
