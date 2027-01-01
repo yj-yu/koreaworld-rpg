@@ -88,8 +88,9 @@ async function open(station) {
   }
   if (action === 'handover') state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
   if (action === 'finish') {
+    const rewardEligible = canReward(state, state.shiftId);
     state = reduce(state, ACTIONS.FINISH);
-    if (canReward(state, state.shiftId)) {
+    if (rewardEligible) {
       const quests = await G()?.ensureQuests?.().catch(() => null);
       quests?.addXp?.(evaluation(state).grade === '우수' ? 30 : 15);
       state.rewardedShifts = [...new Set([...state.rewardedShifts, state.shiftId])];

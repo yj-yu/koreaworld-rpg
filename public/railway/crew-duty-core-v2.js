@@ -51,7 +51,7 @@ const note = (state, message, event = {}) => ({
   ...state, lastResult: message,
   log: [...state.log, { at: Date.now(), message, ...event }].slice(-12)
 });
-const currentPassenger = state => passengerFor(state.segmentIndex, state.passengerIndex);
+const currentPassenger = state => passengerFor(Math.min(2, state.segmentIndex), state.passengerIndex);
 const segmentDone = state => state.passengerIndex >= 3;
 const allSegmentsDone = state => state.segmentIndex >= 3;
 const resetRun = (state, phase = 'off-duty') => ({
