@@ -103,7 +103,9 @@
 
 ### 장면별 확인
 
-- **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
+- **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
+
+  시네마틱과 실시간 1080p에서 나나이트를 쓸 수 없으면 [같은 판재 가공기](Source/KOOPWorldEditor/KoopPlazaFold.h)가 준비한 거리용 메시를 씁니다. 현재 고정밀 입력은 삼각형 945,004개, 거리용은 165,259개입니다. 모델 기준 높이 5 m까지 같은 깊이로 접고 7 m까지 접힘을 줄입니다. 위쪽 판은 옆판이 잘린 경계만 이어 줍니다. 멀리서는 원본 29,976개로 돌아갑니다. 높이와 전환 거리는 성능을 고려한 추정입니다. 세 단계 모두 같은 타공 도안과 야간 조명을 씁니다. 첫 변환 때 `KOOP_LANDMARK_LOD`를 확인하고, 입구에서 지붕을 향해 이동하며 틈이나 조명 변화가 있는지 살펴봅니다.
 
 - **한강 야경**은 시네마틱 연결에서 남산타워, 롯데월드타워와 여의도 쪽을 비교합니다. 대낮, 해질녘과 밤에 `r.KOOP.Skyline 0`과 `1`을 번갈아 확인합니다. 기존 창문과 조명은 남고 추가 조명 띠만 사라져야 합니다. LG트윈타워의 방향과 지면 높이 보정, 롯데월드타워 꼭대기의 열린 틈, 가까운 건물 뒤로 가려지는 조명을 확인합니다. 색과 폭은 [공용 야경 자료](../../scripts/patches/han-towers.mjs)의 추정치입니다.
 
@@ -330,7 +332,9 @@ Edit the matching [timber](Source/KOOPWorldEditor/KoopGateTimber.inl), [tile](So
 
 ### Scene checks
 
-- **Dongdaemun Design Plaza.** Compare the same visit with and without `--base`. With cinematic graphics and Nanite, the edges of `DDP_Skin` fold inward along the joints in the [web source](../../scripts/blender/gen_ddp.py). Check which panels have holes in daylight, how wet metal reflects the street and how the light shifts inside a hole when you pass at an angle at night. The 16.5 mm fold, 4 mm bore wall and 28 mm diffuser setback are visual estimates. The second UV set still controls the lights and keeps the roof dark. Look for `KOOP_DDP` in the bake log. Unsupported devices, incompatible panel maps and authored replacements skip this treatment.
+- **Dongdaemun Design Plaza.** Compare the same visit with and without `--base`. With cinematic graphics and Nanite, the edges of `DDP_Skin` fold inward along the joints in the [web source](../../scripts/blender/gen_ddp.py). Check which panels have holes in daylight, how wet metal reflects the street and how the light shifts inside a hole when you pass at an angle at night. The 16.5 mm fold, 4 mm bore wall and 28 mm diffuser setback are visual estimates. The second UV set still controls the lights and keeps the roof dark. Look for `KOOP_DDP` in the bake log. Incompatible panel maps and authored replacements skip this treatment.
+
+  Without Nanite, cinematic and realtime 1080p select a street level built by the [same sheet cutter](Source/KOOPWorldEditor/KoopPlazaFold.h). The current model has 945,004 triangles before Nanite and 165,259 at street level. Full depth is retained through 5 m in model space and fades to zero at 7 m. Higher panels reuse only the edge cuts from adjacent folded sheets. At distance, the original 29,976 triangles take over. Heights and transition distances are estimates for performance. All levels share the punch pattern and light chart. Check `KOOP_LANDMARK_LOD` on first bake. Fly from the entrance to the roof and check seams and lighting through the transition.
 
 - **Han River skyline.** Use a linked cinematic view of N Seoul Tower, Lotte World Tower and Yeouido. Compare `r.KOOP.Skyline 0` and `1` at noon, sunset and night. The switch should hide only the extra light strips. Check that the LG Twin Towers keep their bearing and adjusted ground height, the gap in the Lotte crown stays open and nearby walls occlude the lights. Colours and widths are estimates from the [shared skyline artwork](../../scripts/patches/han-towers.mjs).
 

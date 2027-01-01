@@ -183,7 +183,27 @@ class Shell
         return std::clamp(2.*std::min(R,2.-R),0.,1.);
     }
 
-    bool Build(const KoopGeometry::View& Source)
+    // Bisect only the edges cut by a folded neighbour. Reuse those exact
+    // points, including cuts on shorter edges, so the change in density never
+    // leaves a T junction. Three edges, two axes, three pitches, four cuts.
+    bool Stitch(Id A,Id B,Id C,int Budget=72)
+    {
+        for (int I=0;I<3;++I)
+        {
+            if (const auto It=Shared.find(Edge(A,B)); It!=Shared.end())
+            {
+                const Id Cut=It->second;
+                return Budget>0 && Stitch(A,Cut,C,Budget-1) && Stitch(Cut,B,C,Budget-1);
+            }
+            const Id Next=A;
+            A=B; B=C; C=Next;
+        }
+        if (Corners.size()+3>MaxIndices) return false;
+        Corners.insert(Corners.end(),{A,B,C});
+        return true;
+    }
+
+    bool Build(const KoopGeometry::View& Source,bool Compact)
     {
         if (Source.Vertices<3 || Source.Vertices>42000 || Source.Indices>220000 || Source.Indices<3)
             return false;
@@ -215,17 +235,27 @@ class Shell
             Freedom[Id(E.first)]=0.f;
         }
         Shared.clear();
+        std::vector<Id> Flat;
         for (Id T=0;T<Source.Indices;T+=3)
         {
             const Id I=Source.Index(T),J=Source.Index(T+1),K=Source.Index(T+2);
-            if (!Stripe({{I,J,K},3},Cap(Points[I]) ? 2 : 0)) return false;
+            // Entirely above the entrance, keep shading both charts
+            // on the original panel without manufacturing extra joints.
+            if (Compact && (Cap(Points[I]) ||
+                std::min({Points[I].P[2],Points[J].P[2],Points[K].P[2]})>=700.f)) Flat.push_back(T);
+            else if (!Stripe({{I,J,K},3},Cap(Points[I]) ? 2 : 0)) return false;
         }
+        for (Id T:Flat)
+            if (!Stitch(Source.Index(T),Source.Index(T+1),Source.Index(T+2))) return false;
         std::unordered_map<std::uint64_t,Id>().swap(Shared);
         bool Moved=false;
         for (Id I=0;I<Points.size();++I)
         {
             auto& V=Points[I];
-            const double D=Depth*Freedom[I]*std::max(Inset(V.UV[0]),Inset(V.UV[1]));
+            // Apply the fade at the final cut, not at the endpoints of a
+            // long source triangle. Up to 5 m the depth is identical.
+            const double Scale=Compact ? std::clamp((700.-V.P[2])/200.,0.,1.) : 1.;
+            const double D=Depth*Scale*Freedom[I]*std::max(Inset(V.UV[0]),Inset(V.UV[1]));
             const double L=std::sqrt(double(V.N[0])*V.N[0]+double(V.N[1])*V.N[1]+double(V.N[2])*V.N[2]);
             if (!(L>.25)) return false;
             if (D>.25) Moved=true;
@@ -244,10 +274,10 @@ class Shell
 
 public:
     Id Vertices=0,Indices=0;
-    bool Form(const KoopGeometry::View& Source)
+    bool Form(const KoopGeometry::View& Source,bool Compact=false)
     {
         *this=Shell{};
-        if (Build(Source)) return true;
+        if (Build(Source,Compact)) return true;
         *this=Shell{};
         return false;
     }

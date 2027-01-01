@@ -612,6 +612,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
     const bool bGold=Finish==KoopSurfaces::EFinish::Yeouido;
+    const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
@@ -619,7 +620,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
-                  const KoopGate::Surface* Raster=nullptr,const KoopGate::Surface* Distant=nullptr)
+                  const auto* Raster,const KoopGate::Surface* Distant=nullptr)
     {
         UMaterialInterface* Material=nullptr;
         if (bSteel || bGallery)
@@ -637,7 +638,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
-        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : bGold ? .26f : Distant ? .31f : 0.f;
+        const float SourceScreen=bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
+            bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
         {
@@ -662,6 +664,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             {
                 if (!AddLevel(Mesh,*Distant,2,false,false,SourceScreen,0,false,nullptr,bLit)) return false;
             }
+            // At a distance keep the exact source and its two UV channels.
             // Grating bars disappear sooner than the light strips.
             // Both Jamsil originals include the podium in their bounds.
             else if (SourceScreen>0.f && !AddLevel(Mesh,Input,2,false,false,SourceScreen)) return false;
@@ -712,17 +715,18 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
+    constexpr const KoopGate::Surface* NoRaster=nullptr;
     if (bGallery)
     {
         const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));
         KoopGallery::Gallery Rails;
-        return Site && Rails.Form(Input,*Site) && Save(Rails,nullptr);
+        return Site && Rails.Form(Input,*Site) && Save(Rails,nullptr,NoRaster);
     }
     if (bBeacon)
     {
         const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));
         KoopBeacon::Lantern Drum;
-        return Site && Drum.Form(Input,*Site) && Save(Drum,nullptr);
+        return Site && Drum.Form(Input,*Site) && Save(Drum,nullptr,NoRaster);
     }
     if (bSteel)
     {
@@ -733,7 +737,6 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 
     const bool bTower=Finish==KoopSurfaces::EFinish::Namsan;
     const bool bCurtain=Finish==KoopSurfaces::EFinish::JamsilCurtain;
-    const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
     TArray<uint8> Day,Night;
     KoopTexture::View Paint,Windows;
@@ -797,28 +800,28 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             const auto* Pixel=Paint.Pixels+4*(Dye.Y*1024+Dye.X);
             Dyes[I]=FLinearColor::FromSRGBColor(FColor(Pixel[2],Pixel[1],Pixel[0],255));
         }
-        return Save(Wood,Dyes);
+        return Save(Wood,Dyes,NoRaster);
     }
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {
         KoopGate::Roof Tiles;
-        return Tiles.Form(Input,Paint) && Save(Tiles,nullptr);
+        return Tiles.Form(Input,Paint) && Save(Tiles,nullptr,NoRaster);
     }
     if (Finish==KoopSurfaces::EFinish::Tablet)
     {
         KoopGate::Tablet Sign;
-        return Sign.Form(Input,Paint) && Save(Sign,nullptr);
+        return Sign.Form(Input,Paint) && Save(Sign,nullptr,NoRaster);
     }
     KoopPlaza::Chart Chart;
-    KoopPlaza::Shell Panels;
-    if (!bPlaza || !Chart.Read(Paint) || !Panels.Form(Input)) return false;
+    KoopPlaza::Shell Panels,Street;
+    if (!bPlaza || !Chart.Read(Paint) || !Panels.Form(Input) || !Street.Form(Input,true)) return false;
     FLinearColor Sheet[4];
     for (int32 I=0;I<4;++I)
     {
         const auto* Row=Chart.Rows+4*I;
         Sheet[I]=FLinearColor(float(Row[0]),float(Row[1]),float(Row[2]),float(Row[3]));
     }
-    return Save(Panels,Sheet);
+    return Save(Panels,Sheet,&Street);
 }
 
 bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,const FJsonObject& Group)
