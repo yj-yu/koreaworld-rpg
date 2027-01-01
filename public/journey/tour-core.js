@@ -77,7 +77,7 @@ function resume(t, active, saved) {
     if (matches(old) > matches(order)) previous = old;
   }
   const got = [...new Set(indices.map(i => order.indexOf(previous[i])).filter(i => i >= 0))];
-  return got.length === order.length ? null : { id: t.id, order, got: arrivalOrder(t.id, got) };
+  return got.length === order.length ? null : { id: t.id, order, got: arrivalOrder(t.id, got), direction: active.direction === -1 ? -1 : 1 };
 }
 
 const isLink = id => typeof id === 'string' && id.startsWith('district:link:');
@@ -104,6 +104,10 @@ function arrivalOrder(id, got) {
 }
 
 const isDistrict = id => typeof id === 'string' && id.startsWith('district:');
+const segmentKey = (from, to, size) => {
+  if (from < 0 || to < 0 || from >= size || to >= size) return null;
+  return from < to ? from + ':' + to : to + ':' + from;
+};
 
 export function createTourCore(tours, saved, resolveDistrict) {
   if (!saved.tour || typeof saved.tour !== 'object' || Array.isArray(saved.tour)) saved.tour = {};
@@ -140,8 +144,48 @@ export function createTourCore(tours, saved, resolveDistrict) {
 
   function syncPaused() {
     if (Object.keys(paused).length) S.paused = paused;
-    else delete S.paused;
+    else {
+      delete S.paused;
+      delete S.pausedDirection;
+    }
     savedPaused = S.paused ?? null;
+  }
+
+  function boundaryEdge(from, to, size) {
+    return segmentKey(from, to, size);
+  }
+
+  function closure(id, edge) {
+    const value = S.closures?.[id]?.[String(edge)];
+    return value === true || value?.closed === true ? value : null;
+  }
+
+  function nextIndex() {
+    if (!act?.got?.length) return 0;
+    const n = route.stops.length, direction = act.direction === -1 ? -1 : 1;
+    const last = act.got[act.got.length - 1];
+    for (let k = 1; k <= n; k++) {
+      const i = (last + direction * k + n * 2) % n;
+      if (!act.got.includes(i)) return i;
+    }
+    return null;
+  }
+
+  function detourState() {
+    if (!route || !act || !isLink(act.id)) return null;
+    const to = nextIndex();
+    if (to == null) return null;
+    const from = act.got.length ? act.got[act.got.length - 1] : route.stops.length - 1;
+    const edge = boundaryEdge(from, to, route.stops.length);
+    const blocked = closure(act.id, edge);
+    if (!blocked) return null;
+    return {
+      blocked: true, edge,
+      from: route.stops[from]?.name, to: route.stops[to]?.name,
+      choices: ['continue', 'reverse'],
+      message: '구간이 폐쇄되어 우회 경로를 선택하세요.',
+      messageEn: 'This segment is closed. Choose a detour.',
+    };
   }
 
   // District routes are loaded only on selection or active restore. Keep
@@ -176,6 +220,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     function assign(found) {
       if (token !== revision || entry !== S.active) return;
       act = S.active = resume(found, entry, saved);
+      if (act && S.pausedDirection?.[act.id] === -1) act.direction = -1;
       route = act ? found : null;
     }
     if (!permitted(entry?.id)) return assign(null);
@@ -210,6 +255,8 @@ export function createTourCore(tours, saved, resolveDistrict) {
     const t = active();
     if (act) {
       keep(act.id, progress(act.id), t);
+      S.pausedDirection ??= {};
+      S.pausedDirection[act.id] = act.direction === -1 ? -1 : 1;
       syncPaused();
     }
     ++revision;
@@ -231,22 +278,32 @@ export function createTourCore(tours, saved, resolveDistrict) {
     delete paused[id];
     syncPaused();
     // A shortened route must not pay completion credit on load.
-    act = S.active = { id, order, got: got.length === order.length ? [] : arrivalOrder(id, got) };
+    act = S.active = {
+      id, order, got: got.length === order.length ? [] : arrivalOrder(id, got),
+      direction: S.pausedDirection?.[id] === -1 ? -1 : 1,
+    };
+    if (S.pausedDirection) {
+      delete S.pausedDirection[id];
+      if (!Object.keys(S.pausedDirection).length) delete S.pausedDirection;
+    }
     route = t;
     return t;
   }
   // 다음 정류장: 마지막으로 닿은 곳 다음부터 고리 순서대로 첫 미도착(아직 없으면 출발점)
   function next() {
     const t = active(); if (!t) return null;
-    const n = t.stops.length, last = act.got.length ? act.got[act.got.length - 1] : -1;
-    for (let k = 1; k <= n; k++) { const i = (last + k + n) % n; if (!act.got.includes(i)) return { stop: t.stops[i], i }; }
+    const i = nextIndex();
+    if (i != null) return { stop: t.stops[i], i, direction: act.direction === -1 ? -1 : 1 };
     return null;
   }
   // 돌려줌: null 또는 { tour, stop, i, n: 닿은 수, total, next(다음 정류장 또는 null), done(완주) }
   function step(x, z, now = Date.now()) {
     const t = active(); if (!t) return null;
     if (!permitted(t.id)) { stop(); return null; }
-    // Most polls are between stops. Skip the circular test outside
+    const detour = detourState();
+    if (detour) return { tour: t, ...detour };
+    const expected = nextIndex();
+    // Most polls/ are between stops. Skip the circular test outside
     // its bounding square, retaining exact edge and stop-order semantics.
     let i = 0;
     for (; i < t.stops.length; i++) {
@@ -256,13 +313,49 @@ export function createTourCore(tours, saved, resolveDistrict) {
       const dz = s.z - z;
       if (Math.abs(dz) < REACH_M && !act.got.includes(i) && Math.hypot(dx, dz) < REACH_M) break;
     }
-    if (i === t.stops.length || (isLink(t.id) && i !== act.got.length)) return null;
+    if (i === t.stops.length || (isLink(t.id) && i !== expected)) return null;
     act.got.push(i);
     const done = act.got.length === t.stops.length;
     if (done) { S.done[t.id] = now; act = S.active = route = null; }
     return { tour: t, stop: t.stops[i], i, n: done ? t.stops.length : act.got.length, total: t.stops.length, next: done ? null : next(), done };
   }
+  function closeSegment(id, edge, closed = true) {
+    if (!isLink(id) || !Number.isInteger(edge)) return null;
+    S.closures ??= {};
+    S.closures[id] ??= {};
+    if (closed) S.closures[id][String(edge)] = { closed: true };
+    else delete S.closures[id][String(edge)];
+    if (!Object.keys(S.closures[id]).length) delete S.closures[id];
+    if (!Object.keys(S.closures).length) delete S.closures;
+    return detourState();
+  }
+
+  function chooseDetour(id, edge, choice) {
+    const state = detourState();
+    if (!route || !act || act.id !== id || !state || String(edge) !== state.edge) return null;
+    if (choice === 'continue') {
+      closeSegment(id, edge, false);
+      return next();
+    }
+    if (choice === 'reverse') {
+      closeSegment(id, edge, false);
+      act.direction = act.direction === -1 ? 1 : -1;
+      S.active.direction = act.direction;
+      return next();
+    }
+    return null;
+  }
+
+  function reverseAtHub(id) {
+    if (!route || !act || act.id !== id || !isLink(id)) return null;
+    const hub = act.got.length ? route.stops[act.got[act.got.length - 1]] : null;
+    if (!hub || (route.boundary?.hubs?.length && !route.boundary.hubs.includes(hub.name))) return null;
+    act.direction = act.direction === -1 ? 1 : -1;
+    S.active.direction = act.direction;
+    return next();
+  }
+
   return { tours, byId, start, startIfIdle, stop, step, next, progress, restore,
-    get pending() { return !active() && S.active || null; },
+    closeSegment, chooseDetour, reverseAtHub,    get pending() { return !active() && S.active || null; },
     get active() { return active(); }, get got() { return active() ? act.got.slice() : []; }, get saved() { active(); return S; } };
 }
