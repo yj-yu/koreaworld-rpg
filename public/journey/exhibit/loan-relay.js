@@ -77,6 +77,15 @@ export function mount(ui) {
       el('strong', heading, title);
       el('span', heading, `${loan.origin} → ${loan.destination} / ${loan.state}`);
       const controls = el('div', root, '', 'ex-stack');
+      if (!['returned', 'cancelled'].includes(loan.state)) {
+        action(controls, text('시간 하루 진행', 'Advance one day'), () => {
+          now += DAY;
+          message = text('게임 시간을 하루 진행했어요.', 'Advanced the game clock by one day.');
+          render();
+        });
+        write(controls, text(`현재 게임 시각 ${new Date(now).toLocaleDateString('ko-KR')}`,
+          `Game date ${new Date(now).toLocaleDateString('en-US')}`));
+      }
       if (loan.state === 'requested') {
         const departure = field(controls, text('출발까지 기다릴 일수', 'Days until departure'), '1', 'number');
         const arrival = field(controls, text('운송 소요일', 'Transit days'), '1', 'number');
