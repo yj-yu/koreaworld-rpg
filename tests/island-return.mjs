@@ -73,7 +73,7 @@ refreshRun.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home
 refreshRun.depart(8 * 60);
 refreshRun.arrive(8 * 60 + 90 + 180, 180);
 assert.equal(refreshRun.snapshot().plan.bus.busId, 'delay-shuttle');
-assert.equal(refreshRun.refreshConnection(14 * 60).plan.bus.busId, 'delay-shuttle');
+assert.equal(refreshRun.refreshConnection(12 * 60 + 1).plan.bus.busId, 'delay-shuttle');
 assert.equal(refreshRun.snapshot().status, RETURN_STATUS.PORT_WALK);
 
 // Cancelling a selected sailing keeps the alternative route and resets the
