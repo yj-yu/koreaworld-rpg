@@ -23,8 +23,14 @@ assert.equal(state.handedOver, true);
 state = reduce(state, ACTIONS.FINISH);
 assert.equal(state.phase, 'off-duty');
 assert.equal(state.completed, 1);
+assert.equal(state.history.length, 1);
+assert.equal(state.history[0].grade, '우수');
+assert.equal(state.lastShiftSummary.score, state.score);
 assert.equal(canReward(state), false);
-assert.equal(decode(encode(state)).completed, 1);
+const journalRestore = decode(encode(state));
+assert.equal(journalRestore.completed, 1);
+assert.equal(journalRestore.history.length, 1);
+assert.equal(journalRestore.lastShiftSummary.shiftId, state.shiftId);
 
 let wrong = run('busan');
 wrong = reduce(wrong, ACTIONS.CHECK_TICKET, { ticket: 'transfer' });

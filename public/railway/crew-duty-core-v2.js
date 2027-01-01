@@ -36,7 +36,7 @@ export const shiftFor = (station, shiftId) =>
 export const freshState = (stationId = STATIONS[0].id) => ({
   v: VERSION, stationId, shiftId: null, phase: 'off-duty', segmentIndex: 0, passengerIndex: 0,
   checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, delayMinutes: 0,
-  delayReported: false, handedOver: false, score: 0, completed: 0, rewardedShifts: [],
+  delayReported: false, handedOver: false, score: 0, completed: 0, rewardedShifts: [], history: [], lastShiftSummary: null,
   lastResult: null, log: []
 });
 export const encode = state => JSON.stringify({ ...freshState(state.stationId), ...state, v: VERSION });
@@ -44,7 +44,9 @@ export const decode = raw => {
   try {
     const value = JSON.parse(raw);
     if (!value || value.v !== VERSION || typeof value.stationId !== 'string') return null;
-    return { ...freshState(value.stationId), ...value, rewardedShifts: Array.isArray(value.rewardedShifts) ? value.rewardedShifts : [] };
+    return { ...freshState(value.stationId), ...value,
+      rewardedShifts: Array.isArray(value.rewardedShifts) ? value.rewardedShifts : [],
+      history: Array.isArray(value.history) ? value.history.slice(-8) : [] };
   } catch { return null; }
 };
 const note = (state, message, event = {}) => ({
@@ -55,7 +57,8 @@ const currentPassenger = state => passengerFor(Math.min(2, state.segmentIndex), 
 const segmentDone = state => state.passengerIndex >= 3;
 const allSegmentsDone = state => state.segmentIndex >= 3;
 const resetRun = (state, phase = 'off-duty') => ({
-  ...freshState(state.stationId), phase, completed: state.completed, rewardedShifts: [...state.rewardedShifts]
+  ...freshState(state.stationId), phase, completed: state.completed, rewardedShifts: [...state.rewardedShifts],
+  history: [...(state.history || [])], lastShiftSummary: state.lastShiftSummary || null
 });
 export function reduce(state, action, payload = {}) {
   const s = { ...state };
@@ -120,8 +123,12 @@ export function reduce(state, action, payload = {}) {
     const finalScore = s.score + s.correctChecks * 4 + s.correctGuidance * 3 - (s.checked - s.correctChecks) * 2;
     const grade = finalScore >= 70 ? '우수' : finalScore >= 42 ? '통과' : '재교육';
     const rewardedShifts = s.rewardedShifts.includes(s.shiftId) ? s.rewardedShifts : [...s.rewardedShifts, s.shiftId];
+    const summary = { id: `${s.shiftId}-${Date.now()}`, stationId: s.stationId, shiftId: s.shiftId,
+      score: finalScore, grade, checked: s.checked, correctChecks: s.correctChecks, guided: s.guided,
+      correctGuidance: s.correctGuidance, delayMinutes: s.delayMinutes, handedOver: s.handedOver };
     return note({ ...s, phase: 'off-duty', score: finalScore, completed: s.completed + 1,
-      rewardedShifts, lastResult: `근무 평가: ${grade} (${finalScore}점)` }, `근무 평가: ${grade} (${finalScore}점)`, { type: 'finish', grade, finalScore });
+      rewardedShifts, lastShiftSummary: summary, history: [...(s.history || []), summary].slice(-8),
+      lastResult: `근무 평가: ${grade} (${finalScore}점)` }, `근무 평가: ${grade} (${finalScore}점)`, { type: 'finish', grade, finalScore });
   }
   return note(s, '알 수 없는 근무 동작입니다.');
 }

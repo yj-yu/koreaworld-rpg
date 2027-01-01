@@ -28,7 +28,11 @@ const resultLine = () => {
     `Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
 };
 const choicesFor = () => {
-  if (state.phase === 'off-duty') return [{ label: text('근무표에 서명', 'Sign the roster'), action: 'sign' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
+  if (state.phase === 'off-duty') return [
+    { label: text('근무표에 서명', 'Sign the roster'), action: 'sign' },
+    { label: text('운행일지 열기', 'Open duty journal'), action: 'journal' },
+    { label: text('취소', 'Cancel'), action: 'cancel' }
+  ];
   if (state.phase === 'signed-on') return [{ label: text('열차 인수', 'Accept the train'), action: 'accept' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
   if (state.phase === 'on-board') return [
     { label: text('승차권 개찰', 'Check ticket'), action: 'check' },
@@ -66,6 +70,14 @@ async function open(station) {
   );
   if (selected < 0 || !menu[selected]) return;
   const action = menu[selected].action;
+  if (action === 'journal') {
+    const history = (state.history || []).slice().reverse();
+    const body = history.length
+      ? history.map((item, index) => `${index + 1}. ${item.shiftId} · ${item.grade} · ${item.score}점 · 개찰 ${item.correctChecks}/${item.checked} · 안내 ${item.correctGuidance}/${item.guided} · 인계 ${item.handedOver ? '완료' : '미완료'}`).join('\\n')
+      : text('아직 종료한 근무가 없습니다.', 'No completed duties yet.');
+    await card(text('승무 운행일지', 'Crew duty journal'), body, [{ label: text('닫기', 'Close') }]);
+    return;
+  }
   if (action === 'cancel') state = reduce(state, ACTIONS.CANCEL);
   if (action === 'sign') {
     const chosen = station.shifts[0];
