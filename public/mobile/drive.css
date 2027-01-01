@@ -21,7 +21,7 @@ body.ui-modal :is(#mb-wheel, #mb-drive-mode) { visibility: hidden; }
 #mb-wheel b:first-child { transform: rotate(84deg); }
 #mb-wheel b:last-child { transform: rotate(-84deg); }
 #mb-drive-mode, .mb-pedal {
-  background: #101b2de0; color: white; border: 1px solid #ffffff70; font: 700 11px system-ui;
+  background: #101b2de0; color: white; border: 1px solid #ffffff70; font: 700 14px/1.16 system-ui;
   padding: 0 2px; box-shadow: 0 4px 10px #0004;
 }
 #mb-drive-mode {
@@ -39,19 +39,22 @@ body.ui-modal :is(#mb-wheel, #mb-drive-mode) { visibility: hidden; }
 #mb-root.mb-wheel-mode #mb-btn-jump small { font-size: 8px; }
 .mb-pedal {
   width: 100%; height: 100%; border-radius: 14px; border: 2px solid var(--pedal);
-  background: linear-gradient(180deg,#16283bde,#0c1625ed); overflow-wrap: anywhere;
+  background: linear-gradient(180deg,#16283bde,#0c1625ed);
+  padding-inline: 0; white-space: normal; word-break: keep-all;
 }
-.mb-pedal::before { content: ''; display: block; margin: 0 auto 5px; width: 62%; height: 21px; background: repeating-linear-gradient(#d1dded8c 0 2px, transparent 2px 6px); }
-#mb-brake { --pedal: #ff9685; }
-#mb-gas { --pedal: #60efcf; }
+.mb-pedal::before { content: ''; display: block; margin: 0 auto 4px; width: 62%; height: 17px; background: repeating-linear-gradient(var(--groove, 180deg), #d1ddedc4 0 2px, transparent 2px 7px); }
+#mb-brake { --pedal: #ff9685; padding-inline: 3px; overflow-wrap: anywhere; }
+#mb-gas { --pedal: #60efcf; --groove: 90deg; }
 .mb-pedal.held {
-  background: linear-gradient(to top, var(--pedal) var(--power), #101b2d var(--power));
+  /* Leave the pressure edge bright and keep the label readable even at full power. */
+  background: linear-gradient(90deg, transparent, #101b2da8 10% 90%, transparent),
+    linear-gradient(to top, var(--pedal) var(--power), #101b2d var(--power));
   color: white; text-shadow: 0 1px 3px black, 0 0 4px #000b;
   transform: scale(.96);
 }
 .mb-pedal.held::before { filter: drop-shadow(0 1px 2px #000c); }
 #mb-brake.reverse { --pedal: #f6b44b; }
-#mb-brake.reverse::before { content: 'R'; background: none; font: 800 17px/21px system-ui; }
+#mb-brake.reverse::before { content: 'R'; background: none; font: 800 17px/17px system-ui; }
 @media (max-height: 345px) {
   body.mb-land #mb-root.mb-driving #mb-ctx { display: grid; grid-template-columns: repeat(2,46px); right: calc(198px + var(--mb-r)); }
 }

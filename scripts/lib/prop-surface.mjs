@@ -75,24 +75,28 @@ export function roadSurface(anchors, reach) {
     }
   }
 
-  function at(x, z) {
-    const faces = columns.get(cell(x))?.get(cell(z));
-    if (anchors && faces === undefined) throw RangeError('Foot outside reserved road surface');
-    if (!faces) return null;
-    let y = null;
+  function* under(faces, x, z) {
     for (const t of faces) {
       const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
       if (!d) continue;
       const l1 = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d;
       const l2 = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, l3 = 1 - l1 - l2;
       if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-      const v = l1 * t[1] + l2 * t[4] + l3 * t[7];
-      if (y == null || v > y) y = v;
+      yield l1 * t[1] + l2 * t[4] + l3 * t[7];
     }
+  }
+  function at(x, z) {
+    const faces = columns.get(cell(x))?.get(cell(z));
+    if (anchors && faces === undefined) throw RangeError('Foot outside reserved road surface');
+    if (!faces) return null;
+    let y = null;
+    for (const v of under(faces, x, z)) if (y == null || v > y) y = v;
     return y;
   }
+  // every face over or under the point, a bridge and the street below it alike
+  const all = (x, z) => [...under(columns.get(cell(x))?.get(cell(z)) || [], x, z)];
 
-  return { add, at };
+  return { add, at, faces: all };
 }
 
 // Insert once per overlapping cell, in original order. This is a broad

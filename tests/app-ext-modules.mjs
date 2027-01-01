@@ -1407,6 +1407,14 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-kowon-leaves.js', './north-kimchaek-kit.js', './north-kowon-boards.js']);
   } else if (f === 'public/app-ext/north-kowon-walk.js') {
     assert.deepEqual(imps, ['./north-kowon-paint.js']);
+  } else if (f === 'public/app-ext/north-jogang-flats.js') {
+    assert.deepEqual(imps, ['./north-homes.js', './north-rajin-masonry.js', './north-jogang-roof.js', './north-jogang-lime.js', './north-jogang-bays.js']);
+  } else if (f === 'public/app-ext/north-jogang-bays.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-jogang-roof.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-jogang-lime.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-kowon-block.js') {
     assert.deepEqual(imps, ['./north-homes.js', './north-rajin-masonry.js', './north-kowon-row.js', './north-kowon-flats.js']);
   } else if (f === 'public/app-ext/north-kowon-sashes.js') {

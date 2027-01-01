@@ -2196,6 +2196,15 @@ The [rows of cut rice](https://www.flickr.com/photos/zaruka/15285375286) and [wo
 
 Copernicus Sentinel-2 L2A, tile `52SBG`, 10 m. 2019-05-03, 2019-05-23, 2020-09-04, 2020-09-19, 2021-05-02, 2021-05-22, 2022-05-02, 2022-05-27, 2022-09-19, 2022-09-24, 2025-09-10, 2026-05-01 and 2026-06-15. The field boundaries and the contrast between wet plots and standing crops are visible on clear dates. Several views have partial cloud. The satellite images do not resolve the cart or individual sheaves.
 
+<a id="jogang-row"></a>
+
+### 개성 판문구역 조강리 살림집 / Jogang-ri flats, Kaesong
+
+- OpenStreetMap 기여자가 그린 [서쪽 집](https://www.openstreetmap.org/way/442862815), [가운데 집](https://www.openstreetmap.org/way/503420818), [동쪽 집](https://www.openstreetmap.org/way/503420819)의 윤곽을 썼다. 2025년 5월 29일과 2026년 10월 1일의 Copernicus Sentinel-2 영상(S2B_52SBG_20250529_0_L2A, S2B_52SBG_20261001_0_L2A)에서는 논과 마을의 경계만 확인했다.
+- [38 North의 2026년 9월 18일 조강리 사진](https://www.38north.org/2026/10/across-the-border-an-area-awaiting-rural-development/)에서 세 동의 배열, 3층 창, 아래층 창살, 발코니 태양전지판, 박공과 지붕의 말리는 강냉이를 참고했다. 사진 속 집과 각 윤곽의 대응, 층고, 뒷면 창과 문, 빨래, 풀과 빗물 자국은 추정이다. [가정용 태양광 자료](https://www.38north.org/2023/05/north-koreas-energy-sector-civilian-solar-power/)도 참고했다. 사진은 게임에 넣지 않았다.
+
+The linked OpenStreetMap outlines set the dimensions and orientation. The two Copernicus Sentinel-2 views establish the field edge. The September 18 photographs in 38 North show a row of three, the storeys, window grilles, recessed balconies, solar panels, gables and maize on a roof. Matching this row to the three mapped outlines is an interpretation. The heights, rear walls and entrances, laundry, plants and weathering are estimates. The models contain no photograph pixels.
+
 <a id="rimhan-ri"></a>
 ### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
 

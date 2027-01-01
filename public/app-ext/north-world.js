@@ -190,6 +190,7 @@ const jangjaBoat=new URL('./north-jangja-mooring.js',import.meta.url).href;
 const onjongHomes=new URL('./north-onjong-gables.js',import.meta.url).href;
 const insamHall=new URL('./north-insam-hall.js',import.meta.url).href;
 const chilboHall=new URL('./north-chilbo-hall.js',import.meta.url).href;
+const jogangBlock=new URL('./north-jogang-flats.js',import.meta.url).href;
 const kowonBlock=new URL('./north-kowon-block.js',import.meta.url).href;
 const fuelOffice=new URL('./north-fuel-block.js',import.meta.url).href;
 const unhungRoof=new URL('./north-unhung-block.js',import.meta.url).href;
@@ -3220,6 +3221,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if(tx===-28&&tz===-364)return onjongHomes;
       if(tx===-72&&tz===-95)return insamHall;
       if(tx===483&&(tz===-770||tz===-769))return chilboHall;
+      if((tx===-69||tx===-68)&&tz===-49)return jogangBlock;
       if(tx===47&&tz===-416)return kowonBlock;
       if((tx===-219&&tz===-215)||(tx===71&&tz===-350))return fuelOffice;
       if((tx===-200||tx===-199)&&tz===-398)return unhungRoof;

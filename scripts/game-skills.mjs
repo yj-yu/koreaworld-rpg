@@ -6,21 +6,43 @@ import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const read = file => readFileSync(root + file, 'utf8');
+const read = file => readFileSync(root + file, 'utf8').replaceAll('\r\n', '\n');
 const index = 'docs/GAME-SKILLS.md';
 const skills = [
   ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
   ['koop-collision', /^(?:src\/(?:walking|streamer|props\/)|public\/(?:carjack\/|app-ext\/rooftops|data\/rooftop-props|interact\/(?:loose|vault)|people\/treads|props-ext\/)|scripts\/lib\/(?:park-props|roof-props|facility-props|prop-kit)\/|tests\/(?:street-tops|walking|landmark-slopes|bollards|regress-push|loose-things|promote-local-assets|shade-trees))/],
-  ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/vite|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
+  ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/(?:vite|bench-stream-commits|render-benchmark|mobile-benchmark|perf-ab|perf-duel)|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
   ['real-world-reconstruction', /^(?:src\/landmarks\/|data\/ngii\/|public\/landmarks\/)/],
   ['add-city-rpg', /^(?:public\/data\/.*directory\.json$|src\/districts\.js$|data\/cities\/)/],
   ['korea-game-media', /\.(?:glb|gltf|webp|png|wav|ogg|mp4|webm)$/i],
 ];
 const fileOf = name => '.claude/skills/' + name + '/SKILL.md';
+const commands = body => Array.from(body.matchAll(/`([^`\n]+)`/g), m => m[1]);
+
+// Learn exact paths from the examples alongside the broader source patterns.
+// These are literal file names. Never expand a glob or run a Markdown snippet.
+export function exampleFiles(command) {
+  if (/^(?:src|public|scripts|tests)\/[\w./-]+\.[\w-]+$/.test(command) && !command.includes('..')) return [command];
+  const [tool, path, mode, ...args] = command.trim().split(/\s+/);
+  if (tool !== 'node' || !path) return [];
+  if (path === 'scripts/ci-tests.mjs' && mode === 'only')
+    return args.every(t => /^[\w.-]+\.mjs$/.test(t)) ? args.map(t => 'tests/' + t) : [];
+  return /^(?:tests|scripts)\/[\w./-]+\.[cm]?js$/.test(path) && !path.includes('..') ? [path] : [];
+}
 
 export function suggest(files) {
-  const paths = files.map(f => f.replaceAll('\\', '/').replace(/^\.\//, ''));
-  return skills.filter(([name, pattern]) => paths.some(f => pattern.test(f) || f === fileOf(name))).map(([name]) => name);
+  const home = root.replaceAll('\\', '/');
+  const paths = new Set(files.map(f => {
+    const path = posix.normalize(f.replaceAll('\\', '/'));
+    return path.startsWith(home) ? path.slice(home.length) : path;
+  }));
+  return skills.filter(([name, pattern]) => {
+    const file = fileOf(name);
+    if (paths.has(file)) return true;
+    for (const path of paths) if (pattern.test(path)) return true;
+    return name.startsWith('koop-') && existsSync(root + file)
+      && commands(read(file)).some(cmd => exampleFiles(cmd).some(path => paths.has(path)));
+  }).map(([name]) => name);
 }
 
 function git(...args) {
@@ -56,6 +78,12 @@ export function check() {
     }
   }
   links(index, guide);
+  for (const [file, text] of [['AGENTS.md', agents], ['CLAUDE.md', read('CLAUDE.md')]]) {
+    for (const lang of ['한국어', 'English']) {
+      const target = index + '#' + lang.toLowerCase();
+      if (!text.includes('(' + target + ')') || !guide.includes('\n## ' + lang + '\n')) errors.push(file + ' -> ' + target);
+    }
+  }
   for (const dir of readdirSync(root + '.claude/skills')) {
     if (dir.startsWith('koop-') && !skills.some(([name]) => name === dir)) errors.push('Missing route for ' + dir);
   }
@@ -68,12 +96,15 @@ export function check() {
     const body = read(file);
     if (!body.startsWith('---\nname: ' + name + '\ndescription: ') || !body.includes('\n---\n')) errors.push('Metadata in ' + file);
     links(file, body);
-    for (const [, command] of body.matchAll(/`([^`\n]+)`/g)) {
+    for (const command of commands(body)) {
       if (command.startsWith('npm run ') && !Object.hasOwn(scripts, command.split(' ')[2])) errors.push(file + ' -> ' + command);
-      const path = command.replace(/^node /, '').split(' ')[0];
+      const path = command.split(' ')[0];
       if (/^(?:tests|scripts|public|src)\//.test(path)) verifyPath(file, path);
-      if (command.startsWith('node scripts/ci-tests.mjs only ')) {
-        for (const test of command.split(' ').slice(3)) verifyPath(file, 'tests/' + test);
+      if (command.startsWith('node ')) {
+        const files = exampleFiles(command);
+        if (!files.length) errors.push(file + ' -> ' + command);
+        for (const target of files) verifyPath(file, target);
+        if (command.startsWith('node scripts/ci-tests.mjs only ')) verifyPath(file, 'scripts/ci-tests.mjs');
       }
     }
   }
@@ -82,7 +113,12 @@ export function check() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.length === 1 && args[0] === '--check') {
+  if (args.length === 1 && args[0] === '--help') {
+    console.log('node scripts/game-skills.mjs [--changed | --check | path ...]');
+    console.log('Find skills by changed files, validate the guide, or pass paths.');
+    console.log('변경 파일로 스킬을 찾거나 안내를 점검합니다. 파일 경로도 직접 지정할 수 있습니다.');
+    console.log(index);
+  } else if (args.length === 1 && args[0] === '--check') {
     const errors = check();
     if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
     else console.log('Game skill links and command paths OK / 게임 스킬 연결과 명령 경로 확인 완료');

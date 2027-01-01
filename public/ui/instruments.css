@@ -108,8 +108,7 @@ html body.explore.road-drive.mb-land:has(#wanted:not([hidden])) #god-vg.folded {
   .explore.mb-land.road-drive #mb-root #mb-ctx { left: calc(var(--mb-l) + 160px); gap: 3px; }
 }
 
-/* Allow room for translated pedal labels and tutorial alerts. */
-html:lang(en) .road-drive #mb-root .mb-pedal { font-size: 10px; padding-inline: 0; }
+/* Keep the tutorial clear of the alert. */
 html body.explore.road-drive.mb-land:has(#ui-coach.open) #toast {
   top: calc(var(--mb-t) + 140px) !important;
 }
