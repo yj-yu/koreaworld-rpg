@@ -3,22 +3,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SIGNED } from '../public/props-ext/street-signs-list.js';
 import * as real from '../public/props-ext/street-signs.js';
-import { faceOf, outputs, sign, SIGNED as KEYS, wallsOf } from '../scripts/street-signs/build.mjs';
+import { faceOf, outputs, partsOf, LIMIT, sign, SIGNED as KEYS, wallsOf } from '../scripts/street-signs/build.mjs';
 import { bakeGlyphSign, planChunkSigns, countSignVerts, buildSignChunkMesh, setRealSigns } from '../src/signs.js';
 import { getSignAtlas } from '../src/sign-glyphs.js';
 const at = p => new URL('../' + p, import.meta.url), json = p => JSON.parse(fs.readFileSync(at(p), 'utf8'));
 
 // What the game reads is what was recorded
 for (const [p, body] of outputs()) assert.equal(fs.readFileSync(at(p), 'utf8'), body, `${p}: run node scripts/street-signs/build.mjs`);
-assert.deepEqual(Object.keys(SIGNED), KEYS); assert.ok(KEYS.includes('myeongdong'));
-const files = new Set(fs.readdirSync(at('public/data/street-signs/fonts/')).filter(f => f.endsWith('.woff2')));
+assert.ok(KEYS.includes('myeongdong')); assert.deepEqual(fs.readdirSync(at('public/data/street-signs/')).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort(), Object.keys(SIGNED).sort());
+const files = new Set(fs.readdirSync(at('public/data/street-signs/fonts/')).filter(f => f.endsWith('.woff2'))), used = new Set();
 for (const k of KEYS) {
-  const { fonts, tiles } = json(`public/data/street-signs/${k}.json`), signs = Object.values(tiles).flat().flatMap(w => w[5]);
-  for (const [, f] of fonts) assert.ok(files.delete(f), `${k} ${f}`);
+  const parts = partsOf(k).map(([name, box]) => { assert.deepEqual(SIGNED[name], box); return name; }), signs = [];
+  for (const name of parts) {
+    const { fonts, tiles } = json(`public/data/street-signs/${name}.json`); signs.push(...Object.values(tiles).flat().flatMap(w => w[5]));
+    for (const [, f] of fonts) { assert.ok(files.has(f), `${k} ${f}`); used.add(f); }
+    const size = fs.statSync(at(`public/data/street-signs/${name}.json`)).size; assert.ok(size <= LIMIT, `${name} ${size}`);
+  }
   assert.equal(signs.length, wallsOf(k).reduce((s, w) => s + w.signs.length, 0)); assert.ok(signs.length > 40, k);
   for (const s of signs) for (const p of s[11]) if (p[0] === 'T') assert.ok(!/0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}/.test(p[1].replace(/[\x00-\x1f]/g, '')), 'no telephone number');
-  const size = fs.statSync(at(`public/data/street-signs/${k}.json`)).size; assert.ok(size < 420e3, `${k} ${size}`);
 }
+for (const f of used) files.delete(f);
 assert.deepEqual([...files].filter(f => f.includes('-')), [], 'no letters of an older record left');
 
 // Writing it down: shares become metres, letters go to the face that has them, mistakes are named

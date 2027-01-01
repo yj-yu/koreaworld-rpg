@@ -6,7 +6,8 @@ import { streetsNear } from './street-areas.js';
 const LATIN = ['sans', 'sansblack', 'thin', 'grotesk', 'cond', 'wide', 'didone', 'roman', 'slab', 'script', 'softsans', 'speed']; // faces 16 to 27, as FACES in build.mjs
 const tiles = new Map(), have = new Set(), coming = new Map(), cells = new Map(), CELL = 32;
 const url = p => new URL('../data/street-signs/' + p, import.meta.url), soon = ms => AbortSignal.timeout(ms);
-const font = (n, file, range) => new FontFace('sg' + n, `url(${url('fonts/' + file)})`, { weight: '700', ...(range ? { unicodeRange: range } : {}) }).load().then(f => document.fonts.add(f));
+const loaded = new Map(); // the parts of a large street share their letters
+const font = (n, file, range) => loaded.get(file) || loaded.set(file, new FontFace('sg' + n, `url(${url('fonts/' + file)})`, { weight: '700', ...(range ? { unicodeRange: range } : {}) }).load().then(f => document.fonts.add(f))).get(file);
 let latin;
 /** Walls of a street file, by tile and by place. A wall: { x, z, nx, nz, len, seen, signs } */
 export function add(key, { tiles: T }) {

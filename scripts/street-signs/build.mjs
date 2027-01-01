@@ -1,4 +1,4 @@
-// Signs as they hang in the real street: data/street-signs/<key>/*.json -> public/data/street-signs/<key>.json. How to write one: README.md
+// Signs as they hang in the real street: data/street-signs/<key>/*.json -> public/data/street-signs/<key>.json (or <key>-<source file>.json). How to write one: README.md
 //   node scripts/street-signs/build.mjs            writes what the game reads
 //   node scripts/street-signs/build.mjs --check    fails when a file is behind
 //   node scripts/street-signs/build.mjs --letters KEY   letters no shared face holds, for fonts.py
@@ -89,10 +89,9 @@ function tileOf([x, z], face, len) {
   return [len && fl(x) + ',' + fl(z), 0]; // a model stands there instead of a building of the map
 }
 export const wallsOf = key => { const d = at(`data/street-signs/${key}/`); return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.json')).sort().flatMap(f => JSON.parse(fs.readFileSync(new URL(f, d), 'utf8')).walls.map(w => ({ ...w, file: f }))) : []; };
-/** { box, fonts, tiles: { "0,0": [[x, z, face, own length or minus the length on the map, seen or 0, signs]] } }, and the letters to bring along */
+/** { fonts, rows: [[source file, tile, [x, z, face, own length or minus the length on the map, seen or 0, signs]]] } */
 export function street(key) {
-  const letters = new Map(), tiles = {}, seen = new Map(), box = [1e9, -1e9, 1e9, -1e9], bad = [];
-  let count = 0;
+  const letters = new Map(), all = [], seen = new Map(), bad = [];
   for (const w of wallsOf(key)) {
     const who = `${key}/${w.file} ${w.at} ${w.face}`;
     try {
@@ -100,8 +99,7 @@ export function street(key) {
       const id = w.at.map(v => Math.round(v)).join() + '|' + Math.round(w.face / 10); if (seen.has(id)) throw new Error(`listed twice, also in ${seen.get(id)}`); seen.set(id, w.file);
       const [t, long] = tileOf(w.at, w.face, w.len); if (!t) throw new Error('no building behind this wall');
       const rows = w.signs.map((s, i) => { try { return sign(s, letters); } catch (e) { throw new Error(`sign ${i + 1}: ${e.message}`); } });
-      (tiles[t] ||= []).push([w.at[0], w.at[1], w.face, w.len || -long, w.seen || 0, rows]); count += rows.length;
-      box[0] = Math.min(box[0], w.at[0]); box[1] = Math.max(box[1], w.at[0]); box[2] = Math.min(box[2], w.at[1]); box[3] = Math.max(box[3], w.at[1]);
+      all.push([w.file, t, [w.at[0], w.at[1], w.face, w.len || -long, w.seen || 0, rows]]);
     } catch (e) { bad.push(`${who}: ${e.message}`); }
   }
   if (bad.length) throw new Error(bad.join('\n'));
@@ -110,25 +108,39 @@ export function street(key) {
     const sorts = [[], []]; for (const c of [...set].sort()) sorts[(face === 'han' || face === 'ming') && !inJis(c) ? 1 : 0].push(c);
     sorts.forEach((l, part) => { if (!l.length) return; const chars = l.join(''); fonts.push({ face, part, chars, file: `${key}-${face}${part || ''}-${createHash('sha256').update(chars).digest('hex').slice(0, 8)}.woff2` }); });
   }
-  return { box: box.map(Math.round), fonts, tiles, count };
+  return { fonts, rows: all };
+}
+export const LIMIT = 400e3;
+/** What the game loads of a street: one file, or one for each source file when it would be larger than LIMIT bytes. [name, box, body] each */
+export function partsOf(key) {
+  const { fonts, rows } = street(key), stem = f => key + '-' + f.replace(/\.json$/, '');
+  const pack = (name, rows) => {
+    const tiles = {}, X = rows.map(r => r[2][0]), Z = rows.map(r => r[2][1]); for (const [, t, w] of rows) (tiles[t] ||= []).push(w);
+    return [name, [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)].map(Math.round), `{"fonts":${JSON.stringify(fonts.map(f => [FACES[f.face], f.file, f.chars]))},"tiles":{\n` + Object.entries(tiles).sort().map(([t, W]) => `"${t}":[\n${W.map(w => JSON.stringify(w)).join(',\n')}\n]`).join(',\n') + '\n}}\n'];
+  };
+  for (const f of fonts) if (!fs.existsSync(at(FONTS + f.file))) throw new Error(`${key}: run python3 scripts/street-signs/fonts.py FONT_DIR ${key} (letters ${f.chars} of ${f.face})`);
+  const whole = pack(key, rows); if (Buffer.byteLength(whole[2]) <= LIMIT) return [whole];
+  const parts = [...new Set(rows.map(r => r[0]))].map(f => pack(stem(f), rows.filter(r => r[0] === f)));
+  for (const [name, , body] of parts) if (Buffer.byteLength(body) > LIMIT) throw new Error(`${name}: ${Buffer.byteLength(body)} bytes, over ${LIMIT}. Cut data/street-signs/${key}/ into more files, by place`);
+  return parts;
 }
 export const SIGNED = STREETS.filter(k => wallsOf(k).length);
 export function outputs() {
   const out = new Map(), boxes = {};
-  for (const k of SIGNED) {
-    const { box, fonts, tiles } = street(k); boxes[k] = box;
-    for (const f of fonts) if (!fs.existsSync(at(FONTS + f.file))) throw new Error(`${k}: run python3 scripts/street-signs/fonts.py FONT_DIR ${k} (letters ${f.chars} of ${f.face})`);
-    out.set(`public/data/street-signs/${k}.json`, `{"fonts":${JSON.stringify(fonts.map(f => [FACES[f.face], f.file, f.chars]))},"tiles":{\n` + Object.entries(tiles).sort().map(([t, W]) => `"${t}":[\n${W.map(w => JSON.stringify(w)).join(',\n')}\n]`).join(',\n') + '\n}}\n');
-  }
-  out.set(LIST, '// Written by scripts/street-signs/build.mjs: streets with their real signs and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const SIGNED = {\n' + STREETS.map(k => boxes[k] ? `  ${k}: ${JSON.stringify(boxes[k])},\n` : `  // ${k}\n`).join('  //\n') + `};\n`);
+  for (const k of SIGNED) for (const [name, box, body] of partsOf(k)) { (boxes[k] ||= []).push([name, box]); out.set(`public/data/street-signs/${name}.json`, body); }
+  out.set(LIST, '// Written by scripts/street-signs/build.mjs: streets with their real signs and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const SIGNED = {\n' + STREETS.map(k => boxes[k] ? boxes[k].map(([name, b]) => `  ${/\W/.test(name) ? `'${name}'` : name}: ${JSON.stringify(b)},\n`).join('') : `  // ${k}\n`).join('  //\n') + `};\n`);
   return out;
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [mode, key] = process.argv.slice(2), check = mode === '--check';
   if (mode === '--letters') console.log(JSON.stringify(street(key).fonts));
   else if (mode === '--list') for (const w of wallsOf(key)) for (const s of w.signs) console.log(w.at.join(), w.face, JSON.stringify(s.b || s.s), s.k || 'panel', typeof s.t === 'string' ? s.t : (s.t || []).map(t => t[0]).join(' / '));
-  else for (const [p, body] of outputs()) {
-    if (text(p) === body) continue;
-    if (check) { console.error(`${p} is behind data/street-signs: run node scripts/street-signs/build.mjs`); process.exitCode = 1; } else { fs.writeFileSync(at(p), body); console.log('wrote', p); }
+  else {
+    const made = outputs(), dir = 'public/data/street-signs/', old = fs.readdirSync(at(dir)).filter(f => f.endsWith('.json') && !made.has(dir + f));
+    for (const f of old) if (check) { console.error(`${dir + f} belongs to no street any more`); process.exitCode = 1; } else { fs.unlinkSync(at(dir + f)); console.log('removed', dir + f); }
+    for (const [p, body] of made) {
+      if (text(p) === body) continue;
+      if (check) { console.error(`${p} is behind data/street-signs: run node scripts/street-signs/build.mjs`); process.exitCode = 1; } else { fs.writeFileSync(at(p), body); console.log('wrote', p); }
+    }
   }
 }

@@ -10,6 +10,7 @@ node tests/street-signs.mjs
 ```
 
 A new street: its key in `streets.mjs`, its folder in `data/street-signs/`. Public files are written, never edited.
+A street that would make a file over 400 KB gets one file for each source file (`<key>-<source file>.json`, letters shared). So cut the source of a large street by place, not by kind, into files of up to about 500 walls.
 `public/props-ext/street-signs.js` hangs the signs: src/signs.js puts them into the sign mesh of the tile, so they cost no draw of their own.
 A shop of the game's list that is not seen on a recorded wall has no sign there. Shops change often: correct one line and build again.
 
