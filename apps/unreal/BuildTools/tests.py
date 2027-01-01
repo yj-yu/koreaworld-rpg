@@ -645,6 +645,33 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_palace_ink(self.path, model, variant, textures)
 
+    def test_gyeonghoeru(self):
+        base = dict(tier="base", sourceHash="c"*64, parts=[dict(indices=30)])
+        cut = dict(indices=18)
+        survey = dict(name="gyeonghoeru", base=base["sourceHash"], model="f"*64, removed=4, count=2)
+        paint = dict(name="MI_KHL_Giwa01A", tint=[.84, 1, 1.7])
+        roof = dict(hash="a"*64, material="prop", twoSided=True, surveyPaint=paint, maps={"albedo": {}}, indices=6)
+        paper = dict(roof, hash="b"*64, alpha="Blend", surveyPaint=dict(paint, name="MI_KHL_Doorpaper01A"))
+        detail = dict(tier="detail", license="KOGL Type 1", credit="Korea Heritage Service",
+                      palaceSurvey=survey, parts=[cut, roof, paper])
+        group = dict(id="models/heroes/palace-gyeongbokgung", category="prop", variants=[detail, base])
+        prepare.check_palace_survey(group, base)
+        prepare.check_palace_survey(group, detail)
+        for changes in (dict(package="/Game/KOOP/Art/Other"), dict(tier="base"), dict(license=""),
+                        dict(palaceSurvey=None), dict(palaceSurvey=dict(survey, base="0"*64)),
+                        dict(palaceSurvey=dict(survey, count=True)), dict(palaceSurvey=dict(survey, removed=5)),
+                        dict(parts=[roof, cut, paper]), dict(parts=[cut, roof]), dict(parts=[cut, roof, roof]),
+                        dict(parts=[cut, roof, dict(paper, alpha=None)])):
+            with self.assertRaises(ValueError):
+                prepare.check_palace_survey(group, {**detail, **changes})
+        for bad in (dict(surveyPaint=None), dict(surveyPaint=dict(paint, name="../x")),
+                    dict(surveyPaint=dict(paint, tint=[1, float("nan"), 0])), dict(twoSided=False),
+                    dict(paneGrid=[]), dict(maps={"normal": {}})):
+            with self.assertRaises(ValueError):
+                prepare.check_palace_survey(group, dict(detail, parts=[cut, dict(roof, **bad), paper]))
+        with self.assertRaises(ValueError):
+            prepare.check_palace_survey(group, {k: v for k, v in detail.items() if k != "palaceSurvey"})
+
     def test_tower_light(self):
         folder = self.path / "Textures"
         folder.mkdir()

@@ -237,6 +237,41 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
+def check_palace_survey(group, variant):
+    parts = variant["parts"]
+    marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
+    if not marked and "palaceSurvey" not in variant:
+        return
+    survey = variant.get("palaceSurvey")
+    base = group["variants"][-1]
+    ensure(group.get("id") == "models/heroes/palace-gyeongbokgung" and group.get("category") == "prop"
+           and variant["tier"] == "detail" and not ({"package", "baseHash"} & variant.keys())
+           and base["tier"] == "base" and isinstance(survey, dict) and survey.get("name") == "gyeonghoeru"
+           and isinstance(survey.get("model"), str) and re.fullmatch("[a-f0-9]{64}", survey["model"])
+           and survey.get("base") == base["sourceHash"] and "KOGL Type 1" in variant.get("license", "")
+           and "Korea Heritage Service" in variant.get("credit", ""), "Invalid palace survey")
+    count, removed = survey.get("count"), survey.get("removed")
+    ensure(type(count) is int and 0 < count < len(parts) and marked == list(range(len(parts)-count, len(parts)))
+           and type(removed) is int and removed > 0
+           and sum(p["indices"] for p in parts[:-count]) + 3*removed == sum(p["indices"] for p in base["parts"]),
+           "Incomplete Gyeonghoeru replacement")
+    hall = parts[-count:]
+    ensure(len({p["hash"] for p in hall}) == count, "Duplicated survey geometry")
+    for part in hall:
+        paint, maps = part["surveyPaint"], part.get("maps")
+        ensure(isinstance(paint, dict) and isinstance(paint.get("name"), str)
+               and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
+               and isinstance(paint.get("tint"), list) and len(paint["tint"]) == 3
+               and all(type(v) in (float, int) and 0 <= v <= 4 for v in paint["tint"])
+               and part.get("material") == "prop" and part.get("twoSided") is True
+               and isinstance(maps, dict) and "albedo" in maps and set(maps) <= {"albedo", "normal", "glow"}
+               and maps.get("glow", maps["albedo"]) == maps["albedo"]
+               and part.get("alpha") == ("Blend" if "Doorpaper" in paint["name"] else None)
+               and not ({"palaceSurface", "shrineBounce", "lampRamp", "vertexLight", "seatPlan",
+                         "paneGrid", "yardSlot", "officeBands", "lobby", "lettering"} & part.keys()),
+               "Invalid Gyeonghoeru surface")
+
+
 def check_palace_ink(directory, model, variant, textures):
     marked = [part for part in variant["parts"] if "palaceInk" in part]
     if not marked:
@@ -1028,6 +1063,7 @@ def check_pack(directory):
                        variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
                        all(part not in base["parts"] for part in variant["parts"][-additions:]),
                        "Stale or duplicated landmark detail")
+            check_palace_survey(group, variant)
             if "package" in variant:
                 ensure(variant["tier"] != "base" and re.fullmatch(r"/Game/KOOP/Art/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+", variant["package"])
                        and variant["sourceHash"] == variants[-1]["sourceHash"] and variant["credit"] and variant["license"],

@@ -1507,7 +1507,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
     {
         const auto Variant = Value->AsObject();
         if (View.bBaseOnly && Variant->GetStringField(TEXT("tier")) != TEXT("base")) continue;
-        if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(View.bCinematic)) continue;
+        if (!KoopSurfaces::AllowVariant(*Variant,View.bCinematic)) continue;
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
         const auto& Parts=Variant->GetArrayField(TEXT("parts"));
         const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
@@ -1665,6 +1665,13 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     const auto Finish=KoopSurfaces::Relief(*Group,*Variant,*Part);
                     const FString Relief=KoopSurfaces::ReliefSuffix(Finish,*Part);
                     Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
+                    if (Part->HasField(TEXT("surveyPaint")))
+                    {
+                        KoopSurfaces::FSurveyPaint Surface;
+                        Site.bOutdoorFinish=Surface.Read(*Part) &&
+                            Surface.Kind!=KoopSurfaces::FSurveyPaint::EKind::Covered;
+                        if (Part->HasField(TEXT("alpha"))) Batch->SetCastShadow(false);
+                    }
                     Site.bRunoff=Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::JamsilCurtain;
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))
                         View.Tower.Bind(Mat);
@@ -1877,7 +1884,7 @@ void FKoopLiveView::PrefetchProps()
         {
             const auto Variant=Value->AsObject();
             if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
-            if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(bCinematic)) continue;
+            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic)) continue;
             const auto& Parts=Variant->GetArrayField(TEXT("parts"));
             if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
                 (!bCinematic || Set.Transforms.Num()!=1)) continue;

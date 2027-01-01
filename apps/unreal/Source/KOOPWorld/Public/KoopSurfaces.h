@@ -122,6 +122,45 @@ inline int32 Palace(const FJsonObject& Part)
     return 0;
 }
 
+// Keep the survey's linear-light correction separate from 8-bit contact
+// shading. Only the registered hall materials may receive the coating.
+struct FSurveyPaint
+{
+    float Gains[3]{};
+    uint32 Revision=0;
+    enum class EKind : uint8 { Covered,Stone,Giwa,Timber };
+    EKind Kind=EKind::Covered;
+
+    bool Read(const FJsonObject& Part)
+    {
+        if (!Part.HasTypedField<EJson::Object>(TEXT("surveyPaint")) ||
+            Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
+            !Part.GetBoolField(TEXT("twoSided")) || !Part.HasTypedField<EJson::Object>(TEXT("maps")) ||
+            !Part.GetObjectField(TEXT("maps"))->HasTypedField<EJson::Object>(TEXT("albedo"))) return false;
+        const auto& Paint=Part.GetObjectField(TEXT("surveyPaint"));
+        FString Name;
+        const TArray<TSharedPtr<FJsonValue>>* List=nullptr;
+        if (!Paint->TryGetStringField(TEXT("name"),Name) || !Name.StartsWith(TEXT("MI_KHL_")) ||
+            Name.Len()<=7 || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
+            !List || List->Num()!=3) return false;
+        for (int32 I=0;I<3;++I)
+        {
+            double X=0;
+            const auto& Value=(*List)[I];
+            if (!Value.IsValid() || Value->Type!=EJson::Number || !Value->TryGetNumber(X) ||
+                !FMath::IsFinite(X) || X<0. || X>4.) return false;
+            Gains[I]=float(X);
+        }
+        if (Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Roof0"))) Kind=EKind::Giwa;
+        else if (Name.Contains(TEXT("Stone")) || Name.Contains(TEXT("KHL_Pillar")) ||
+                 Name.Contains(TEXT("KHL_Stair")) || Name.Contains(TEXT("KHL_Land"))) Kind=EKind::Stone;
+        else if (Name.Contains(TEXT("Redpillar")) || Name.Contains(TEXT("Rafter")) ||
+                 Name.Contains(TEXT("Changbang")) || Name.Contains(TEXT("KHL_Window"))) Kind=EKind::Timber;
+        Revision=FCrc::MemCrc32(Gains,sizeof(Gains),uint32(Kind));
+        return true;
+    }
+};
+
 // The two Jeongjeon finishes share a directional response. Per-part
 // colours and the placement's own sunset schedule stay on the instance.
 struct FShrineLight
@@ -307,6 +346,13 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (Part.HasField(TEXT("surveyPaint")))
+    {
+        FSurveyPaint Finish;
+        if (!Finish.Read(Part)) return FString();
+        constexpr uint64 Stamp=KOOP_SURVEY_KEY;
+        return FString::Printf(TEXT("_KHS%08X%08X_%08X"),uint32(Stamp>>32u),uint32(Stamp),Finish.Revision)+Suffix();
     }
     if (Part.HasField(TEXT("palaceSurface")))
     {
@@ -691,7 +737,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 
 FString PartPackage(const FJsonObject& Part,EFinish Finish=EFinish::Original);
 bool AllowNaniteDetail(bool bCinematic);
-inline bool AllowYardFinish(bool bCinematic) {return AllowNaniteDetail(bCinematic);}
+inline bool AllowVariant(const FJsonObject& Variant,bool bCinematic)
+{
+    return (!Variant.HasField(TEXT("yardFinish")) && !Variant.HasField(TEXT("palaceSurvey"))) ||
+        AllowNaniteDetail(bCinematic);
+}
 inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
 {
     if (bYard) return EFinish::Yard;

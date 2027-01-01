@@ -203,6 +203,14 @@
 - 근거리 대체 메시의 목표 상한은 등실 3만 면, 난간이 있는 건물 11만 면입니다. 두 등대를 한 모델로 묶는 장소가 있으므로 원본의 크기와 화면 점유율에 따라 전환합니다. 이 설정은 대형 건물에 적용하지 않습니다.
 - 변환 로그의 `KOOP_COASTAL_LOD`에서 두 단계의 면 수를 확인합니다. 스태틱 메시 편집기에서 `Ctrl+N`으로 나나이트와 대체 메시를 번갈아 보고, LOD1에서 원본 창과 난간이 남아 있는지 확인합니다. 실제 기기에서는 멀어졌다가 다시 접근하며 전환 시점, 그림자와 GPU 시간을 확인합니다.
 
+### 경복궁 경회루
+
+[경회루 변환기](../../tools/pc/world/palace-survey.mjs)는 브라우저에서 접근할 때 쓰는 [배치표와 재질](../../src/landmarks/palace-detail.js), [중복 면 제거](../../public/palaces/delivery.js), [창호와 조명](../../public/palaces/hall.js)을 함께 읽습니다. 경복궁의 원점과 방향은 그대로 두고 경회루 자리만 바꿉니다. 현재 원본 99,318개 삼각형에서 4,800개를 덜고 실측 자료 651,064개를 넣어 745,582개가 됩니다. 별도 배치나 충돌체를 추가하지 않습니다. 경복궁의 나머지 전각은 기존 모델을 씁니다.
+
+`detail`에 직접 제작한 모델이 있으면 그 자리는 비워 둡니다. 별도 `ultra`는 계속 먼저 읽습니다. 생성한 경회루는 시네마틱에서 Nanite를 쓸 때 선택합니다. 원본 전용 실행과 변환 실패 시에는 경회루가 포함된 경복궁 원본 전체를 유지합니다. [표면 처리](Source/KOOPWorldEditor/KoopSurveyFinish.h)는 원본의 정점 음영과 선형 색 보정을 분리해 단청이 하얗게 잘리는 것을 줄입니다. 북쪽 지붕과 남쪽 현판을 번갈아 보며 젖은 기와, 눈이 쌓인 석재와 그늘진 공포를 비교합니다. 창호지 너머의 불빛, 일몰과 재진입도 확인합니다.
+
+[국가유산청 디지털 국가유산 경복궁 경회루](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) 자료를 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. 배치와 날씨에 따른 표면 변화는 추정입니다. [출처 목록](../../docs/SEOUL-PALACE-WALKS.md)과 내보낸 모델의 `credit`, `license`를 함께 유지합니다.
+
 ### 창덕궁 인정전
 
 [인정전 원본](../../contributions/assets/changdeokgung.json)에 [웹의 재질 설정](../../src/surface-highlights.js)을 적용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 다섯 재질 이름과 압축 좌표의 원점, 축척을 확인합니다. 웹에서 모델을 다시 내보내 좌표가 달라지면 먼저 `uPalaceFrame`을 맞춥니다. 언리얼 기본 모델에만 `palaceSurface`를 기록합니다.
@@ -513,6 +521,14 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Cinematic and 1080p modes include [Nanite fallback meshes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6) for the lanterns and gallery rails. Supported devices use Nanite. Others draw LOD0 up close, then the original LOD1 in the same package as the object gets smaller on screen. The base view and dedicated PC replacements keep their normal selection.
 - Target up to 30,000 triangles per lantern mesh and 110,000 for a gallery building in the close fallback. Some sites combine two towers. Derive the switch from the original bounds and projected size. Large city buildings remain on their existing path.
 - Check the two counts in `KOOP_COASTAL_LOD` during the bake. Use `Ctrl+N` in the Static Mesh Editor to compare Nanite with the fallback and inspect the original windows and rails at LOD1. Approach and retreat on device to check the transition, shadows and GPU time.
+
+### Gyeonghoeru at Gyeongbokgung Palace
+
+The [survey converter](../../tools/pc/world/palace-survey.mjs) uses the browser's [placement and colours](../../src/landmarks/palace-detail.js), [footprint cut](../../public/palaces/delivery.js) and [door paper and lamps](../../public/palaces/hall.js) from the approach sequence. Keep the palace pivot and replace only the pavilion. The current 99,318 triangles lose 4,800 and gain 651,064 for a total of 745,582. The rest of the palace, the placement and collision stay intact.
+
+An authored `detail` occupies the slot, and an authored `ultra` still comes first. The generated pavilion requires Cinematic with Nanite. Base-only runs and failed conversions retain the whole original palace. The [finish](Source/KOOPWorldEditor/KoopSurveyFinish.h) keeps linear colour gains separate from vertex shading so bright paint survives quantization. Compare the wet roof, snow on stone and shaded brackets from the north and from the tablet to the south. Check light through the door paper at dusk and after returning.
+
+Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Placement and weathering are estimates. Retain the [source list](../../docs/SEOUL-PALACE-WALKS.md) and the exported `credit` and `license`.
 
 ### Injeongjeon at Changdeokgung Palace
 

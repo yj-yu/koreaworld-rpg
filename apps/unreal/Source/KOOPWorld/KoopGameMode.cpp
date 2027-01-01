@@ -376,7 +376,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         const auto Variant = Value->AsObject();
         const FString Tier = Variant->GetStringField(TEXT("tier"));
         if (bBase && Tier != TEXT("base")) continue;
-        if (Variant->HasField(TEXT("yardFinish")) && !KoopSurfaces::AllowYardFinish(bCinematic)) continue;
+        if (!KoopSurfaces::AllowVariant(*Variant,bCinematic)) continue;
         const int32 Level = Tier == TEXT("ultra") ? 2 : Tier == TEXT("detail") ? 1 : 0;
         if (Model && !Model->Batches[Level].IsEmpty()) continue;
         const auto& Parts = Variant->GetArrayField(TEXT("parts"));
@@ -462,7 +462,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                         FLinearColor(float(Anchor.X*.001),float(Anchor.Z*.001),0.f));
                     if (bCinematic) Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
                 }
-                if (Slot==6) Batch->SetCastShadow(false);
+                if (Slot==6 || (Part->HasField(TEXT("surveyPaint")) && Part->HasField(TEXT("alpha"))))
+                    Batch->SetCastShadow(false);
                 if (KoopSurfaces::PaperKind(*Part))
                 {
                     Batch->SetCastShadow(false);

@@ -122,7 +122,7 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
   const optics=lamps.every(k=>existsSync(join(dir,k))) ? paintModules(dir,lamps,'street lamp') : lamps;
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',
+    'public/npc/gait.js','public/palaces/delivery.js','public/palaces/hall.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
     // the trees are grown from the browser's (world/tree-art.mjs)

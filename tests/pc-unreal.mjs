@@ -2,6 +2,9 @@
 // The fixture comes from the checked-in web model, in a fresh directory.
 // Never load or execute a sidecar found next to a user-supplied scene.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { addSurvey } from '../tools/pc/world/palace-survey.mjs';
+import { heritageSites } from '../src/landmarks/palace-detail.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +35,61 @@ const dir = mkdtempSync(join(tmpdir(), 'KO-OP build '));
 try {
   const out = join(dir, 'Unreal');
   mkdirSync(out);
+  // Exercise the actual on-approach survey, without writing another
+  // national pack or expanding its 60 embedded textures on every check.
+  {
+    const id='models/heroes/palace-gyeongbokgung';
+    const raw=readFileSync(join(root,'public',id+'.glb'));
+    const base={tier:'base',sourceHash:createHash('sha256').update(raw).digest('hex'),
+      credit:'KO-OP',license:'Review LICENSE-DATA.md'};
+    const ultra={tier:'ultra',package:'/Game/KOOP/Art/Host'};
+    const spec=heritageSites['palace-gyeongbokgung'].find(([key])=>key==='gyeonghoeru');
+    const variants=[ultra,base];
+    const unexpected=()=>{throw Error('Unexpected survey conversion');};
+    const cold={get:()=>undefined};
+    const pack=(name,tier,entry,category,unused,model)=>{
+      assert.deepEqual([name,tier,category],[id,'detail','prop']);
+      const scene=model.getRoot().listScenes()[0],parts=[];
+      scene.traverse(n=>{
+        for (const p of n.getMesh()?.listPrimitives()??[]) {
+          const mat=p.getMaterial();
+          parts.push({indices:p.getIndices().getCount(),mat:mat.getName()});
+          if (mat.getName().includes('Doorpaper')) {
+            assert.equal(mat.getAlphaMode(),'BLEND');
+            assert.equal(mat.getBaseColorFactor()[3],.76);
+            assert.deepEqual(mat.getEmissiveFactor(),[.17,.17,.17]);
+            assert.equal(mat.getEmissiveTexture(),mat.getBaseColorTexture());
+          }
+        }
+      });
+      if (parts[0].mat.startsWith('MI_KHL_')) {
+        const frame=scene.listChildren()[0].getWorldMatrix();
+        assert.deepEqual(frame.slice(12,15),[spec[1],spec[3],spec[2]]);
+        assert.ok(Math.abs(frame[8]-Math.sin(spec[4]))<1e-8);
+      }
+      return {tier,parts,sourceHash:entry.sha256};
+    };
+    const detail=await addSurvey(variants,()=>raw,pack,cold);
+    const hall=detail.parts.filter(p=>p.surveyPaint);
+    const triangles=ps=>ps.reduce((n,p)=>n+p.indices,0)/3;
+    assert.deepEqual(variants,[ultra,detail,base]);
+    assert.equal(triangles(hall),651064);
+    assert.equal(detail.palaceSurvey.removed,4800);
+    assert.equal(triangles(detail.parts)-triangles(hall),99318-detail.palaceSurvey.removed);
+    assert.equal(hall.length,33);
+    assert.ok(hall.every(p=>p.surveyPaint.name===p.mat));
+    assert.ok(hall.some(p=>p.surveyPaint.tint[0]>1.5));
+    assert.equal(hall.filter(p=>p.mat.includes('Doorpaper')).length,1);
+    const warm={get:(key,tier,entry)=>entry.sha256===detail.sourceHash?detail:undefined};
+    assert.equal(await addSurvey([base],unexpected,unexpected,warm),detail);
+    const explicit={tier:'detail',package:'/Game/KOOP/Art/Palace'};
+    const authored=[ultra,explicit,base];
+    await addSurvey(authored,unexpected,unexpected,cold,unexpected);
+    assert.deepEqual(authored,[ultra,explicit,base]);
+    const original=[base];
+    await assert.rejects(addSurvey(original,unexpected,unexpected,warm,()=>Buffer.alloc(24)));
+    assert.deepEqual(original,[base]);
+  }
   const shore = { place:'seoul', origin:[318,30,410], direction:[0,0,-1],
     spacing:.25, surface:Array(209).fill(30), period:1.2, limit:6, maximum:12 };
   stageRules(dir, {shore});
