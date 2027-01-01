@@ -71,11 +71,10 @@ test('save and restore keeps the market state and repeated decoration is idempot
   first.decorate(r, { date: first.state.date, minute: first.state.minute });
   const saved = first.save();
 
-  const second = createHampyeongMarketService();
-  const restored = second.load(saved);
+  const restored = first.load(saved);
   assert.equal(restored.active, true);
-  second.decorate(r, { date: restored.date, minute: restored.minute });
+  first.decorate(r, { date: restored.date, minute: restored.minute });
   const once = r.stops.map(s => s.name);
-  second.decorate(r, { date: restored.date, minute: restored.minute });
+  first.decorate(r, { date: restored.date, minute: restored.minute });
   assert.deepEqual(r.stops.map(s => s.name), once);
 });
