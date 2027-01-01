@@ -244,7 +244,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
       if (scenes && layers.match) {
         const found=await page.evaluate(installMatch,{supporters:layers.supporters,badges:layers.badges}).catch(()=>false);
-        if (found && layers.roster && await page.evaluate(installRoster,false).catch(()=>false))
+        if (found && layers.roster && await page.evaluate(installRoster,layers.fineRoster).catch(()=>false))
           roster=rosterFiles(folder);
       }
     }
@@ -283,7 +283,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       delete frame.boards;
     }
     if (roster && frame) {
-      try { frame.roster=roster.sample(frame.match); }
+      try {
+        frame.roster=roster.sample(frame.match);
+        frame.fineRoster=roster.precision;
+      }
       catch (error) {
         console.warn('선수 연결 중지 / Roster disabled',error.message);
         await roster.close().catch(()=>{});

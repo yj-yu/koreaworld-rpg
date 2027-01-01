@@ -72,20 +72,24 @@ async function prepare() {
 
 // Evaluate skin matrices in east, up, south in metres, independently of
 // the native axis conversion, bone table addressing and material packing.
-function reference(folder,cast) {
+function reference(folder,cast,fine=false) {
   const samples=[];
-  for (const {id,pose} of cast) {
-    const kit=readFileSync(join(folder,'Roster_'+id+'.kam'));
-    const values=Buffer.from(pose,'base64');
-    const joints=Array.from({length:27},(_,j)=>{
+  for (const {id,pose,close} of cast) {
+    if (fine && !close) continue;
+    const kit=readFileSync(join(folder,'Roster_'+id+(fine?'.kfa':'.kam'))).subarray(fine?8:0);
+    const values=Buffer.from(fine?close:pose,'base64');
+    const joints=Array.from({length:fine?66:27},(_,j)=>{
       const row=Array.from({length:12},(_,c)=>values.readFloatLE(j*48+c*4));
       return new T.Matrix4().set(...row,0,0,0,1);
     });
     for (let i=0;i<kit.readUInt32LE(4);i++) {
       const k=32+i*56;
       const p=new T.Vector3(kit.readFloatLE(k),kit.readFloatLE(k+4),kit.readFloatLE(k+8));
-      const a=p.clone().applyMatrix4(joints[kit[k+36]]),b=p.applyMatrix4(joints[kit[k+37]]);
-      a.lerp(b,kit.readFloatLE(k+44));
+      const a=new T.Vector3();
+      for (let j=0;j<4;j++) {
+        const w=kit.readFloatLE(k+40+4*j);
+        if (w) a.addScaledVector(p.clone().applyMatrix4(joints[kit[k+36+j]]),w);
+      }
       samples.push(-100*a.z,100*a.x,100*a.y);
     }
   }
@@ -108,7 +112,7 @@ export async function checkRoster(root,flags) {
     await page.evaluate(prepare);
     assert.ok(await page.evaluate(installScenes,true));
     assert.ok(await page.evaluate(installMatch,{badges:true}));
-    assert.ok(await page.evaluate(installRoster,false));
+    assert.ok(await page.evaluate(installRoster,true));
     scenes=sceneFiles(root,page);
     const st={mode:'walk',pos:new T.Vector3(1353.2,28.9,-1394),yaw:0};
     globalThis.__game={THREE:T,st,worldFrames:1,camera:new T.PerspectiveCamera(),scene:new T.Scene(),keys:new Set(),
@@ -125,7 +129,8 @@ export async function checkRoster(root,flags) {
       w.write(worldFrame(),1);
       return w;
     }
-    const modern=await writer(97),legacy=await writer(33);
+    const fine=await writer(225),modern=await writer(97),legacy=await writer(33);
+    assert.ok(fine.fineRoster && !modern.fineRoster && !(await writer(129)).fineRoster);
     assert.ok(modern.roster && !legacy.roster && !(await writer(64)).roster);
     const play=async step=>page.evaluate(step=>globalThis.playField(step),step);
     for (const [i,n] of [3,1,2,3].entries()) {
@@ -140,16 +145,33 @@ export async function checkRoster(root,flags) {
       const rows=roster.sample(match);
       assert.equal(rows?.length,4+n*1300);
       assert.equal(rows.readUInt32LE(0),match.resident);
-      const frame={...worldFrame(),match,roster:rows};
-      const wire=modern.write(frame,1);
+      const frame={...worldFrame(),match,roster:rows,fineRoster:roster.precision};
+      const wire=fine.write(frame,1);
+      const near=match.cast.filter(p=>p.close).length;
+      assert.equal(near,[2,1,1,0][i]);
+      assert.equal(roster.precision?.length,near ? 4+near*3172 : undefined);
+      assert.equal(wire.includes('HRO1'),near>0);
+      assert.ok(!modern.write(frame,1).includes('HRO1'));
+      assert.ok(!fine.write({...frame,roster:null},1).includes('HRO1'));
       assert.ok(wire.includes('JNT1') && wire.includes('MCH1'));
       assert.ok(!legacy.write(frame,1).includes('JNT1'));
       assert.ok(!modern.write({...frame,match:null},1).includes('JNT1'));
       const name='team'+i;
       writeFileSync(join(root,name),wire);
       writeFileSync(join(root,name+'.ref'),reference(root,match.cast));
+      writeFileSync(join(root,name+'.fine'),reference(root,match.cast,true));
       names.push(name);
       const row=match.cast[0];
+      if (row.close) {
+        const damaged=Buffer.from(row.close,'base64');
+        damaged.writeFloatLE(Infinity,4);
+        assert.equal(roster.sample({...match,cast:[{...row,close:damaged.toString('base64')}]}).length,1304);
+        assert.equal(roster.precision,undefined);
+        const shifted=Buffer.from(row.close,'base64');
+        for (let j=0;j<66;j++) shifted.writeFloatLE(shifted.readFloatLE(48*j+12)+9,48*j+12);
+        assert.equal(roster.sample({...match,cast:[{...row,close:shifted.toString('base64')}]}).length,1304);
+        assert.equal(roster.precision,undefined);
+      }
       const faulty=pose=>roster.sample({...match,cast:[{...row,pose}]});
       assert.equal(faulty('broken'),undefined);
       const skew=Buffer.from(row.pose,'base64');

@@ -814,7 +814,11 @@ struct FKoopLiveView
         {
             Capability|=3u;
             if (Sports.Material(true)) Capability|=32u;
-            if (Roster.Material()) Capability|=64u;
+            if (Roster.Material())
+            {
+                Capability|=64u;
+                if (bCinematic) Capability|=128u;
+            }
         }
         TArray<uint8> Offer;
         Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
@@ -2445,7 +2449,7 @@ void AKoopController::TickLocalGame()
             else
             {
                 L.Sports.Submit(Layers.Match);
-                L.Roster.Submit(Layers.Match,Layers.Roster);
+                L.Roster.Submit(Layers.Match,Layers.Roster,L.bCinematic ? Layers.FineRoster : KoopRoster::CloseView{});
             }
             L.Interior(this,Packet,Layers.Interior,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));

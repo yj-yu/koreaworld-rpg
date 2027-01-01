@@ -47,6 +47,14 @@
 
 `npm run test:pc-scenes -- --roster --match --sanitize`로 Chromium과 C++에서 실제 옷과 장비를 확인합니다. 편집기에서는 다시 구운 뒤 두 유니폼, 공, 모자와 심판의 방향을 확인합니다. 구형 뷰어에서도 원본 창으로 모든 조작을 계속할 수 있습니다.
 
+#### 경기장 근접 촬영
+
+시네마틱 연결은 `KXB1`의 값 128도 요청합니다. 원본이 66개 관절을 실제로 움직이는 사람 중 18m 안의 최대 네 명을 고릅니다. 경계에서 선수끼리 계속 교대하지 않게 기존 선수에 2m 여유를 둡니다. 녹화된 걷기와 먼 선수는 일반 모델을 유지합니다.
+
+[근접 복장](../../tools/pc/world/roster-fine.mjs)은 시민의 기존 얼굴, 머리카락과 옷을 입히고 스케이트 선수의 중복 정점 정리를 재사용합니다. `KFA1`에는 기존 `KAM1` 메시와 표면 거칠기가 들어갑니다. 얼굴 표정은 옷을 입힐 때의 상태로 고정됩니다. 로컬 작업자는 한 번에 한 명을 처리하며 정밀 복장 여덟 벌을 최근 사용 순으로 보관합니다.
+
+`HRO1`은 한 명당 3,172바이트를 보냅니다. 한 표에서 위치와 법선에 최대 네 관절을 반영합니다. 경기와 선수 번호가 일치해야 하며 일반 모델은 정밀 복장을 적용한 프레임에만 숨깁니다. 경기장 진출입, 1인칭 조작, 카메라 회전, 18m 전후 이동에서 중복, 빈자리, 잔상이 없는지 확인합니다.
+
 #### 잠실 축구장 관중
 
 시네마틱으로 연결해 동쪽에서 맞은편을 봅니다. [원본 관중석](../../public/sites/jamsil-football/stands.js)에서 응원을 시작했을 때만 관중이 나타납니다. 입장 인원, 유니폼 색, 표시와 퇴장 시점은 원본을 따릅니다. 골을 넣어도 원본에 없는 들썩임을 더하지 않습니다. 관중은 연출용이며 경기 결과와 통행에 관여하지 않습니다.
@@ -202,6 +210,14 @@ The [adapter](../../tools/pc/world/roster-source.mjs) selects the visible player
 A viewer must advertise both matches and athletes in `KXB1`. A local worker dresses each person from the existing packs and publishes a `KAM1` once. Later `JNT1` blocks carry a field reference and 1,300 bytes per person. Both live and recorded poses feed the same GPU table of 27 joints per body, up to 48 people. Check for old motion when looking away and returning.
 
 Run `npm run test:pc-scenes -- --roster --match --sanitize` with Chromium and a C++ compiler. After an editor bake check both shirts, the ball, caps and officials facing the play. The original window keeps all controls available with an older viewer.
+
+#### Close shots at a match
+
+A cinematic link additionally advertises `KXB1` value 128. Select up to four people within 18 m when the source actually drives their full 66 joint pose. Give the current choices 2 m of priority to reduce churn. Recorded walks and distant bodies keep the ordinary mesh.
+
+The [close fitting](../../tools/pc/world/roster-fine.mjs) reuses citizen faces, hair and clothes and the index welding from skating. `KFA1` carries a `KAM1` mesh and the original surface roughness. The expression holds its initial pose. A single local worker dresses one person at a time and retains eight recent close fittings.
+
+`HRO1` adds 3,172 bytes per actor. Positions and normals use up to four joint weights in the shared table. Match the field and the player ID. Hide the ordinary silhouette only on frames where the close version takes its place. Check entry, exit, first person controls, turning and crossing 18 m for doubles, gaps and motion trails.
 
 #### Jamsil football stand
 

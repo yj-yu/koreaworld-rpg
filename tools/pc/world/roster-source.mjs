@@ -6,7 +6,7 @@ export function installRoster(detail=false) {
   if (!T?.DataUtils) return false;
   const slots=new WeakMap(),near=new Float32Array(66*12),far=new Float32Array(27*12);
   const fromHalf=T.DataUtils.fromHalfFloat,turn=new T.Matrix4(),spin=new T.Quaternion();
-  let stage,requested=false,last=0;
+  let stage,requested=false,last=0,selected=new WeakSet();
   const encode=a=>{
     const b=new Uint8Array(a.buffer);
     return b.toBase64?.()??btoa(String.fromCharCode(...b));
@@ -82,9 +82,16 @@ export function installRoster(detail=false) {
         p.level>=0 && !p.outside && !p.lent && !p.dye && p.info?.bones?.length===66) visible.push(p);
     if (!visible.length || visible.length>48) return;
     visible.sort((p,q)=>p.distance-q.distance);
+    // Only live rows contain the full palette. A recorded walk has
+    // 27 joints. Keep a two metre margin when two players trade places.
+    if (detail) {
+      const rank=p=>p.distance-(selected.has(p)?2:0);
+      const preferred=visible.filter(p=>p.own && p.row>=0 && levels.place[p.seat*16+3] && rank(p)<18);
+      selected=new WeakSet(preferred.sort((a,b)=>rank(a)-rank(b)).slice(0,4));
+    }
     const cast=[];
     for (const p of visible) {
-      const close=detail && cast.length<4 && p.distance<18 && p.own && p.row>=0;
+      const close=detail && selected.has(p);
       if (!palette(p,levels,delta,close)) continue;
       let item=slots.get(p);
       // Re-announce an older wardrobe before the private receiver can

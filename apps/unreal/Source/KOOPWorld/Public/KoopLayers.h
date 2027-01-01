@@ -212,6 +212,7 @@ struct Frame
     KoopScene::Scene Secondary,Labels;
     KoopMatch::View Match;
     KoopRoster::View Roster;
+    KoopRoster::CloseView FineRoster;
     KoopScene::Hall Tour{};
     U32 Viewer=0;
     KoopYard::Sample Yard;
@@ -273,9 +274,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>20 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>21 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[20]{};
+        U32 Seen[21]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -380,6 +381,10 @@ struct Frame
                 std::memcpy(&Result.Interior,Data+Cursor,Bytes);
                 if (!Result.Interior.Valid()) return false;
             }
+            else if (!std::memcmp(Tag,"HRO1",4))
+            {
+                if (Result.Base.State.Inside || !Result.FineRoster.Open(Data+Cursor,Bytes)) return false;
+            }
             else if (!std::memcmp(Tag,"JNT1",4))
             {
                 if (Result.Base.State.Inside || !Result.Roster.Open(Data+Cursor,Bytes)) return false;
@@ -478,13 +483,14 @@ struct Frame
             Result.Secondary.Ambient=Result.Tour.Ambient;
         }
         const bool InScene=Result.Tour.Id || Result.Secondary.Items;
+        if (!KoopRoster::Matches(Result.Roster,Result.FineRoster)) return false;
         if (Result.Roster.Rows && (!Result.Match.Rows || Result.Match.Info.Mesh!=Result.Roster.Field)) return false;
         if (Result.Match.Rows && (Result.Secondary.Items ||
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
-              U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
+              U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
                         Result.Shops.Count || Result.Windbreaks.Count || Result.Onsong.Rows)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;

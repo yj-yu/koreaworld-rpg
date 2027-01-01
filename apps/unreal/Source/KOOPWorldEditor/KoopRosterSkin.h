@@ -2,7 +2,7 @@
 
 #include "KoopMaterials.h"
 
-// A body has two skin influences even at distance. Read the same joint
+// Two skin influences at distance, up to four in close shots. Read one joint
 // texture layout as the equipment, before rasterising. The normal follows
 // the pose as well, including on a turn away from the stadium lights.
 namespace KoopRosterSkin
@@ -26,6 +26,10 @@ inline bool Paint(UMaterial* M)
     auto* A=Node<UMaterialExpressionTextureCoordinate>(M,-1320,-700);
     auto* B=Node<UMaterialExpressionTextureCoordinate>(M,-1320,-560);
     B->CoordinateIndex=1;
+    auto* C=Node<UMaterialExpressionTextureCoordinate>(M,-1320,-420);
+    auto* D=Node<UMaterialExpressionTextureCoordinate>(M,-1320,-280);
+    C->CoordinateIndex=2;
+    D->CoordinateIndex=3;
     auto* Which=Node<UMaterialExpressionPreviousFrameSwitch>(M,-1070,-1170);
     auto* Now=Node<UMaterialExpressionConstant>(M,-1320,-1310);
     auto* Earlier=Node<UMaterialExpressionConstant>(M,-1320,-1170);
@@ -42,6 +46,8 @@ inline bool Paint(UMaterial* M)
         Input(E,TEXT("BoneMap"),Poses);
         Input(E,TEXT("Joint"),A);
         Input(E,TEXT("Other"),B);
+        Input(E,TEXT("Third"),C);
+        Input(E,TEXT("Fourth"),D);
         return E;
     };
     const FString PlayerRows = TEXT(
@@ -50,7 +56,14 @@ inline bool Paint(UMaterial* M)
         "float4 b=BoneMap.Load(int3(r+1,j,0));\n"
         "float4 c=BoneMap.Load(int3(r+2,j,0));\n"
         "float w=saturate(Other.y);\n"
-        "[branch] if(w>0.f){\n"
+        "[branch] if(Third.y+Fourth.y>0.f){\n"
+        " int l=int(Third.x+.5f),m=int(Fourth.x+.5f);\n"
+        " float4 t=float4(Joint.y,w,Third.y,Fourth.y);\n"
+        " t/=max(1.e-6f,dot(t,float4(1,1,1,1)));\n"
+        " a=a*t.x+BoneMap.Load(int3(r,k,0))*t.y+BoneMap.Load(int3(r,l,0))*t.z+BoneMap.Load(int3(r,m,0))*t.w;\n"
+        " b=b*t.x+BoneMap.Load(int3(r+1,k,0))*t.y+BoneMap.Load(int3(r+1,l,0))*t.z+BoneMap.Load(int3(r+1,m,0))*t.w;\n"
+        " c=c*t.x+BoneMap.Load(int3(r+2,k,0))*t.y+BoneMap.Load(int3(r+2,l,0))*t.z+BoneMap.Load(int3(r+2,m,0))*t.w;\n"
+        "}else if(w>0.f){\n"
         " a=lerp(a,BoneMap.Load(int3(r,k,0)),w);\n"
         " b=lerp(b,BoneMap.Load(int3(r+1,k,0)),w);\n"
         " c=lerp(c,BoneMap.Load(int3(r+2,k,0)),w);\n"
@@ -70,10 +83,9 @@ inline bool Paint(UMaterial* M)
     auto* Normal=Node<UMaterialExpressionVertexInterpolator>(M,-350,-500);
     Normal->Input.Connect(0,Light);
     Data->Normal.Connect(0,Normal);
-    Data->BaseColor.Connect(0,Node<UMaterialExpressionVertexColor>(M,-330,-200));
-    auto* Rough=Node<UMaterialExpressionConstant>(M,-330,100);
-    Rough->R=.85f;
-    Data->Roughness.Connect(0,Rough);
+    auto* Swatch=Node<UMaterialExpressionVertexColor>(M,-330,-200);
+    Data->BaseColor.Connect(0,Swatch);
+    Data->Roughness.Connect(4,Swatch);
     M->PostEditChange();
     return true;
 }
