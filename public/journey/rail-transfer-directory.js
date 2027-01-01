@@ -3,8 +3,8 @@ import { element,button,select,tr,openDirectory,navigation } from './directory-c
 import { planTransfer,duration } from './rail-transfer-core.js';
 import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
-import {planTimedConnections,clock,DAY} from './rail-connection-core.js';
-import {saveTimedPlan,readTimedPlan} from './rail-connection-state.js';
+import {planTimedConnections,recoverTimedConnections,clock,DAY} from './rail-connection-core.js';
+import {saveTimedPlan,readTimedPlan,clearTimedPlan} from './rail-connection-state.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
 function segment(root,leg,index,total,target) {
@@ -97,25 +97,57 @@ function mount(view,options,rail) {
     const option=element('option',margin); option.value=value; option.textContent=tr(label);
   }
   margin.value='8'; margin.setAttribute('aria-label',tr('환승 여유시간'));
-  const timedButton = button(timed,tr('막차 대안 계산'),()=>{
-    if (!active) { timedStatus.textContent=tr('먼저 출발역과 도착역을 선택하세요.'); return; }
-    const result=planTimedConnections(active,{now:at.value,day:day.value,transferMinutes:Number(margin.value)});
-    if (result?.ok) {
+  const timedStatus=element('output',timed);
+  timedStatus.setAttribute('aria-live','polite');
+  const timedChoices=element('div',timed);
+  timedChoices.className='rail-timed-choices';
+  let timedResult=null;
+  function renderTimed(result) {
+    timedResult=result;
+    timedChoices.replaceChildren();
+    if (!result) {
+      timedStatus.textContent='';
+      return;
+    }
+    if (result.ok) {
       saveTimedPlan(result);
       timedStatus.textContent=result.legs.map((x,i)=>(i+1)+'. '+x.from+' '+clock(x.depart)+' → '+x.to+' '+clock(x.arrive)).join(' / ')
         +' · '+tr('저장됨');
-    } else {
-      saveTimedPlan(null);
-      const alternatives=result?.alternatives||[];
-      timedStatus.textContent=tr('이 시간에는 연결되지 않습니다.')+' '+(alternatives.length
-        ? tr('다음 대안')+' '+alternatives.map(x=>clock(x.at)).join(', ')
-        : tr('다음 운행이 없습니다.'));
+      return;
     }
+    saveTimedPlan(result);
+    timedStatus.textContent=tr('이 시간에는 연결되지 않습니다.')+' '+(result.alternatives?.length
+      ? tr('아래 대체 열차를 선택하세요.')
+      : tr('다음 운행이 없습니다.'));
+    (result.alternatives||[]).forEach((alternative,index)=>{
+      const choice=button(timedChoices,tr('대체 출발')+' '+clock(alternative.at),()=>{
+        choice.disabled=true;
+        const recovered=recoverTimedConnections(active,result.failedAt,timedResult,alternative,{
+          day:day.value,transferMinutes:Number(margin.value)
+        });
+        if (recovered?.ok) renderTimed(recovered);
+        else {
+          choice.disabled=false;
+          timedStatus.textContent=tr('선택한 열차로 연결하지 못했습니다.')+' '+tr('다른 대안을 선택하세요.');
+        }
+      });
+      choice.className='rail-timed-choice';
+      choice.setAttribute('aria-label',tr('대체 출발')+' '+clock(alternative.at));
+      if (index===0) choice.focus?.();
+    });
+  }
+  const timedButton = button(timed,tr('막차 대안 계산'),()=>{
+    if (!active) { timedStatus.textContent=tr('먼저 출발역과 도착역을 선택하세요.'); return; }
+    renderTimed(planTimedConnections(active,{now:at.value,day:day.value,transferMinutes:Number(margin.value)}));
   });
-  const timedStatus=element('output',timed);
-  timedStatus.setAttribute('aria-live','polite');
+  const clearTimed=button(timed,tr('막차 계획 지우기'),()=>{
+    clearTimedPlan();
+    timedResult=null;
+    timedChoices.replaceChildren();
+    timedStatus.textContent=tr('막차 계획을 지웠습니다.');
+  });
   const savedTimed=readTimedPlan();
-  if (savedTimed?.legs?.length) timedStatus.textContent=savedTimed.legs.map((x,i)=>(i+1)+'. '+x.from+' '+clock(x.depart)+' → '+x.to+' '+clock(x.arrive)).join(' / ')+' · '+tr('저장된 연결');
+  if (savedTimed) renderTimed(savedTimed);
   const swap = button(controls,tr('출발역과 도착역 바꾸기'),()=>{
     [start,end] = [end,start];
     plan();
