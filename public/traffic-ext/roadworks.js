@@ -212,6 +212,7 @@ totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.r
   };
   mat.customProgramCacheKey = () => 'roadworks-glow';
   const zAt = (z, S, off, ctx) => { const [e, s] = chainLoc(z.ch, S); return ctx.at(e, s, off(e, s)); };
+  const controlFor = (z, ctx) => { const a = zAt(z, z.s0, () => 0, ctx), b = zAt(z, z.s3, () => 0, ctx); return { id: 'roadwork:' + z.k, kind: 'construction', segment: [a[0], a[1], b[0], b[1]], radius: 8, active: true, label: '공사 구간' }; };
   // the people and the patrol car of the closures (road-crew.js), brought in with the first one. Without the dispatch module (tests without
   // a screen) nobody stands there, and a checkpoint still stops the cars
   let RC = null, rcP = null, off = null, gone = false;
@@ -317,6 +318,7 @@ totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.r
   const drop = (k, zn) => { RC?.drop(zn); for (const { e } of zn.ch) e.rw = null; zones.delete(k); dirty = true; };
   return {
     stats, zones,
+    roadControls() { return [...zones.values()].map(z => z.control).filter(Boolean); },
     get mesh() { return mesh; },
     // sites: [[x, z], ...] (freight.js); h: in-game hour
     update(dt, x, z, h, sites, ctx) {
@@ -354,7 +356,7 @@ totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.r
           const [cx, cz] = zAt(zn, (sp[0] + sp[3]) / 2, () => 0, ctx), n = ctx.laneCount(e), [kx, kz] = ctx.at(e, e.L / 2, ctx.laneOff(e, n - 1, e.L / 2) + 3);
           if (!ctx.unseen(cx, cz)) continue;
           const [ox, oz] = zAt(zn, sp[1] + CHK_AT, (q, s) => ctx.laneOff(q, zn.lane - 1, s), ctx);
-          Object.assign(zn, { cx, cz, sx: kx, sz: kz, ox, oz, pT: 0, told: 0 });
+          Object.assign(zn, { cx, cz, sx: kx, sz: kz, ox, oz, pT: 0, told: 0, control: controlFor(zn, ctx) });
           for (const c of C.ch) c.e.rw = { z: zn, o: c.o };
           zones.set(zn.k, zn); dirty = true; stats.checkpoints = (stats.checkpoints || 0) + 1;
           for (const c of C.ch) for (const a of ctx.agentsOn(c.e)) { const S = c.o + a.motion[0]; if (a.lane === zn.lane && S > zn.s0 - 20 && S < zn.s3) a.respawn = 1; }
@@ -374,7 +376,7 @@ totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.r
           if (!sp) { stats.noRoom++; continue; }
           const zn = { k, sx, sz, ch: C.ch, L: C.L, lane: ctx.laneCount(be[0]) - 1, s0: sp[0], s1: sp[1], s2: sp[2], s3: sp[3], wait: null, yld: null, yd: 0 };
           const [cx, cz] = zAt(zn, (sp[0] + sp[3]) / 2, () => 0, ctx);
-          zn.cx = cx; zn.cz = cz;
+          zn.cx = cx; zn.cz = cz; zn.control = controlFor(zn, ctx);
           // works appear out of sight only
           if (!ctx.unseen(cx, cz)) { retry = 2; continue; }
           for (const c of C.ch) c.e.rw = { z: zn, o: c.o };

@@ -2,6 +2,7 @@
 import { streetGraph, findWay } from './street-graph.js';
 import { decodeRounds } from '../structs/roundabouts/codec.js';
 import { routeRounds } from './street-roundabouts.js';
+import { filterFromSnapshot } from './road-controls.js';
 
 const TILE = 16000;
 let base = [];
@@ -96,7 +97,7 @@ function sorae(roads) {
 
 self.onmessage = async ({ data }) => {
   if (data.base) { base = data.base.map(s => ({ ...s, roads: unpack(s) })); return; }
-  const { id, from, to, options, local, tiles } = data;
+  const { id, from, to, options, local, tiles, controls } = data;
   let way = null;
   try {
     const [packs, list] = await Promise.all([Promise.all(tiles.map(pack)), circles(data.rounds)]);
@@ -104,7 +105,8 @@ self.onmessage = async ({ data }) => {
     if (options?.mode === 'walk' && [from,to].some(([x,z]) => Math.hypot(x+21088,z-18867) < 700)) sorae(roads);
     const sets = [...base, { roads: [].concat(...packs), reach: 25, regional: true },
       { roads, regional: true }];
-    way = findWay(streetGraph(routeRounds(sets, list)), from, to, options);
+    const controlFilter = filterFromSnapshot(controls, Date.now());
+    way = findWay(streetGraph(routeRounds(sets, list)), from, to, { ...options, blocked: controlFilter.blocked });
   } catch (e) { console.warn('[route]', e.message); }
   self.postMessage({ id, way });
 };

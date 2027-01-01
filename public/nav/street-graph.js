@@ -222,17 +222,18 @@ const CLASS = DRIVE - 1;
 function pieces(segs, links, visit) {
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
+    if (blocked?.({ type: 'segment', segment: s, segmentIndex: i })) return;
     let a = s.a;
     if (s.cut) {
       for (let j = 0; j < s.cut.length; j++) {
         const b = s.cut[j][1];
-        if (a !== b) visit(a, b, s);
+        if (a !== b) visit(a, b, s, i);
         a = b;
       }
     }
     if (a !== s.b) visit(a, s.b, s);
   }
-  for (const [a, b, s] of links) if (a !== b) visit(a, b, s);
+  for (const [a, b, s] of links) if (a !== b) visit(a, b, s, -1);
 }
 
 function streetEdges(X, Z, segs, links) {
@@ -252,7 +253,11 @@ function streetEdges(X, Z, segs, links) {
   const targets = new Uint32Array(size);
   const lengths = new Float64Array(size);
   const flags = new Uint8Array(size);
-  pieces(segs, links, (a, b, s) => {
+  // Segment owners let live regional controls close only the affected street
+  // without rebuilding the streamed graph.
+  const owners = new Int32Array(size);
+  owners.fill(-1);
+  pieces(segs, links, (a, b, s, owner) => {
     const i = offsets[a + 1]++, j = offsets[b + 1]++;
     targets[i] = b;
     targets[j] = a;
@@ -262,15 +267,16 @@ function streetEdges(X, Z, segs, links) {
     const c = Number.isInteger(s.c) && s.c >= 0 && s.c < CLASS ? s.c : CLASS;
     flags[i] = c | (s.way >= 0 ? DRIVE : 0);
     flags[j] = c | (s.way <= 0 ? DRIVE : 0);
+    owners[i] = owners[j] = owner;
   });
-  return { offsets, targets, lengths, flags };
+  return { offsets, targets, lengths, flags, owners };
 }
 
 // Metres count for less on a large road in a car. On foot a motorway is closed.
 const COST = { drive: [.75, .75, .88, 1, 1.25, 1.4], walk: [0, 1, 1, 1, 1, 1, .95, .95] };
 
 // After exhausting the graph, stop on a reachable surface segment. Never draw the gap to the pin.
-function approach(G, g, via, cost, to, B, limit, close) {
+function approach(G, g, via, cost, to, B, limit, close, blocked = null) {
   const { X, Z, lines, segs, surface } = G, [x, z] = to;
   let best = hypot(X[close] - x, Z[close] - z), result = null;
   if (!surface || best < 5) return null;
@@ -298,7 +304,7 @@ function approach(G, g, via, cost, to, B, limit, close) {
 }
 
 /** The way as { pts: [[x, z], ...], len, end } or null. `end` is how far the last street stays from the place. */
-export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } = {}) {
+export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500, blocked = null } = {}) {
   const { X, Z, out, segs, lines, project } = G, cost = COST[mode] || COST.drive;
   const nearest = ([x, z], heading) => {
     let best = null, bd = Infinity;
@@ -307,6 +313,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     let r = min(200, far);
     const consider = i => {
       const s = segs[i];
+      if (blocked?.({ type: 'segment', segment: s, segmentIndex: i })) return;
       if (!cost[s.c]) return;
       let [t, u, v] = project(s, x, z);
       // Keep a ramp pin on its measured chord even under a motorway.
@@ -396,7 +403,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
   if (!whole) {
     if (close < 0) return null;
     const limit = .4 * hypot(A.x - B.x, A.z - B.z);
-    const end = approach(G, g, via, cost, to, B, limit, close);
+    const end = approach(G, g, via, cost, to, B, limit, close, blocked);
     if (end) { close = end.node; pts.push(end.point); }
     else if (cd > limit) return null;
   }

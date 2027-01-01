@@ -1,6 +1,7 @@
 // The way along the streets to the place set on the map (phone.setNav): drawn on the small map (src/map.js) and the large one
 // (app-ext/large-map.js). It is found again when the player leaves it, and forgotten with the place.
 import { along } from './street-graph.js';
+import { createRegionalRoadControls } from './road-controls.js';
 
 const TILE = 16000, ON_FOOT = 3000; // farther than this the line shows the way of a car, for the taxi
 const { hypot, floor, min, max } = Math;
@@ -26,12 +27,23 @@ export function follow(G) {
   if (active?.goal === goal && active.map === map) return;
   stop();
   let worker, roads, sent = -Infinity, busy = false, last = null, timer = 0, off = 0, lost = false;
+  const inherited = G.routeControls || G.traffic?.regionalControls || G.traffic?.roadControls || map.routeControls;
+  const controls = inherited?.snapshot && inherited?.blocked ? inherited :
+    createRegionalRoadControls({ storage: typeof localStorage === 'undefined' ? null : localStorage });
+  if (!map.routeControls) map.routeControls = controls;
+  const controlSnapshot = () => {
+    const external = G.traffic?.regionalControls || G.traffic?.roadControls;
+    if (external?.snapshot && external !== controls) return external.snapshot();
+    const incoming = Array.isArray(map.roadControls) ? map.roadControls : Array.isArray(external?.roadControls) ? external.roadControls : null;
+    if (incoming) controls.replace(incoming);
+    return controls.snapshot();
+  };
   function release() {
     worker?.terminate();
     worker = roads = null;
     busy = false;
   }
-  const api = active = { goal, map, way: null, stop() {
+  const api = active = { goal, map, way: null, status: { phase: 'idle', revision: 0, controls: [], rerouted: false }, controls, stop() {
     clearInterval(timer);
     release();
     api.way = null;
@@ -67,13 +79,14 @@ export function follow(G) {
   function changed(drive) {
     const target = !drive && goal.walkTo || goal;
     return last.drive !== drive || last.gx !== goal.x || last.gz !== goal.z ||
-      last.tx !== target.x || last.tz !== target.z;
+      last.tx !== target.x || last.tz !== target.z || last.controlRevision !== controlSnapshot().revision;
   }
   function discard() {
     release();
     last = null;
     off = 0;
     lost = false;
+    api.status = { phase: 'idle', revision: controlSnapshot().revision, controls: [], rerouted: false };
     if (api.way) {
       api.way = null;
       map.streetChanged?.();
@@ -96,8 +109,19 @@ export function follow(G) {
         // The network takes about 57 MB: let it go until the next time a way is needed.
         release();
         off = 0; lost = !data.way;
-        if (data.way) { api.way = { ...data.way, i: 1, left: data.way.len, rev: ++rev }; step(true); }
-        else api.way = null;
+        const snapshot = controlSnapshot();
+        const wasRevision = last?.controlRevision ?? snapshot.revision;
+        const rerouted = wasRevision !== snapshot.revision;
+        api.status = { phase: data.way ? rerouted ? 'rerouted' : 'ready' : 'closed',
+          revision: snapshot.revision, controls: snapshot.controls.filter(c => c.kind === 'turn'), rerouted };
+        if (data.way) {
+          api.way = { ...data.way, i: 1, left: data.way.len, rev: ++rev };
+          if (rerouted) G.toast?.('통제 구간을 피해 합법적인 우회 경로를 안내합니다.', 'tip');
+          step(true);
+        } else {
+          api.way = null;
+          G.toast?.('현재 통제로 목적지까지의 차량 경로를 찾지 못했습니다.', true);
+        }
         map.streetChanged?.();
       };
       worker.onerror = () => { if (active === api && worker === request) stop(); };
@@ -115,12 +139,13 @@ export function follow(G) {
     const local = ways(p.x, p.z, 700).concat(near ? [] : ways(target.x, target.z, 500));
     const packs = tiles(p, target);
     busy = true; sent = now;
-    last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, tx: target.x, tz: target.z, drive, near, key: roads };
+    last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, tx: target.x, tz: target.z, drive, near, key: roads, controlRevision: controlSnapshot().revision };
     const packed = { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) };
     worker.postMessage({ id: rev, from: [p.x, p.z], to: [target.x, target.z],
       local: packed, tiles: packs,
       rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
-      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car?.yaw ?? st.yaw) : null } },
+      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car?.yaw ?? st.yaw) : null },
+      controls: controlSnapshot() },
       [packed.flat.buffer, packed.ends.buffer, packed.flags.buffer]);
   }
   function step(quiet) {
@@ -137,7 +162,7 @@ export function follow(G) {
     }
     if (quiet) return;
     // On an island without a road the line stays away until the player has moved on.
-    if (!last || last.key !== map.network().key ||
+    if (!last || last.key !== map.network().key || last.controlRevision !== controlSnapshot().revision ||
       off > 3 && hypot(p.x - last.x, p.z - last.z) > 30 || lost && hypot(p.x - last.x, p.z - last.z) > 300 ||
       !last.near && hypot(goal.x - p.x, goal.z - p.z) < 700) plan();
   }
