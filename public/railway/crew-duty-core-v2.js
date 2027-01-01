@@ -1,6 +1,6 @@
 // KW24 regional railway crew-duty v2: deterministic playable state machine.
 // The game shell owns proximity and presentation; this module owns the full duty loop.
-export const VERSION = 2;
+export const VERSION = 3;
 export const ACTIONS = Object.freeze({
   SIGN_ON: 'sign-on', ACCEPT: 'accept-train', CHECK_TICKET: 'check-ticket',
   GUIDE: 'guide-passenger', REPORT_DELAY: 'report-delay', HANDOVER: 'handover',
@@ -36,6 +36,8 @@ export const shiftFor = (station, shiftId) =>
 export const freshState = (stationId = STATIONS[0].id) => ({
   v: VERSION, stationId, shiftId: null, phase: 'off-duty', segmentIndex: 0, passengerIndex: 0,
   checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, delayMinutes: 0,
+  guideIndex: 0, guidedPassengerIds: [], checkHistory: [], checkpoints: [],
+  dutyStartedAt: null, cancelled: 0,
   delayReported: false, handedOver: false, score: 0, completed: 0, rewardedShifts: [],
   lastResult: null, log: []
 });
@@ -43,8 +45,14 @@ export const encode = state => JSON.stringify({ ...freshState(state.stationId), 
 export const decode = raw => {
   try {
     const value = JSON.parse(raw);
-    if (!value || value.v !== VERSION || typeof value.stationId !== 'string') return null;
-    return { ...freshState(value.stationId), ...value, rewardedShifts: Array.isArray(value.rewardedShifts) ? value.rewardedShifts : [] };
+    if (!value || ![2, VERSION].includes(value.v) || typeof value.stationId !== 'string') return null;
+    return {
+      ...freshState(value.stationId), ...value, v: VERSION,
+      guidedPassengerIds: Array.isArray(value.guidedPassengerIds) ? value.guidedPassengerIds : [],
+      checkHistory: Array.isArray(value.checkHistory) ? value.checkHistory : [],
+      checkpoints: Array.isArray(value.checkpoints) ? value.checkpoints : [],
+      rewardedShifts: Array.isArray(value.rewardedShifts) ? value.rewardedShifts : []
+    };
   } catch { return null; }
 };
 const note = (state, message, event = {}) => ({
@@ -61,14 +69,16 @@ export function reduce(state, action, payload = {}) {
   const s = { ...state };
   if (action === ACTIONS.CANCEL) {
     if (s.phase === 'off-duty') return note(s, '이미 교대실에 있습니다.');
-    return note(resetRun(s), '근무를 취소하고 교대실로 돌아왔습니다.', { type: 'cancel' });
+    return note({ ...resetRun(s), cancelled: (s.cancelled || 0) + 1 }, '근무를 취소하고 교대실로 돌아왔습니다.', { type: 'cancel' });
   }
   if (action === ACTIONS.SIGN_ON) {
     if (s.phase !== 'off-duty') return note(s, '이미 진행 중인 근무가 있습니다.');
     const shift = shiftFor(STATIONS.find(x => x.id === s.stationId), payload.shiftId);
     if (!shift) return note(s, '선택한 근무표를 찾지 못했습니다.');
     return note({ ...s, shiftId: shift.id, phase: 'signed-on', segmentIndex: 0, passengerIndex: 0, score: 0,
-      checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, delayMinutes: 0, delayReported: false, handedOver: false
+      checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, guideIndex: 0,
+      guidedPassengerIds: [], checkHistory: [], checkpoints: [], dutyStartedAt: Date.now(),
+      delayMinutes: 0, delayReported: false, handedOver: false, cancelled: 0
     }, `근무표 확인: ${shift.label}. 열차를 인수하세요.`, { type: 'sign-on', shiftId: shift.id });
   }
   if (action === ACTIONS.ACCEPT) {
@@ -86,6 +96,8 @@ export function reduce(state, action, payload = {}) {
     const nextSegment = completedSegment ? s.segmentIndex + 1 : s.segmentIndex;
     const next = { ...s, passengerIndex: completedSegment ? 0 : nextPassenger, segmentIndex: nextSegment,
       checked: s.checked + 1, correctChecks: s.correctChecks + (correct ? 1 : 0),
+      checkHistory: [...s.checkHistory, { segment: s.segmentIndex, passenger: passenger.id, ticket: answer, correct }],
+      checkpoints: completedSegment ? [...s.checkpoints, { segment: s.segmentIndex, checked: s.checked + 1, correct }] : s.checkpoints,
       score: s.score + (correct ? 10 : -5) };
     if (nextSegment >= 3) next.phase = 'service-check';
     return note(next, correct ? '승차권과 승객 정보를 정확히 확인했습니다.' : '승차권 유형이 맞지 않습니다. 기록에 오판이 남았습니다.',
@@ -93,15 +105,21 @@ export function reduce(state, action, payload = {}) {
   }
   if (action === ACTIONS.GUIDE) {
     if (!['on-board', 'service-check'].includes(s.phase)) return note(s, '승객 안내는 열차 안에서만 할 수 있습니다.');
-    const passenger = currentPassenger(s);
+    const guideSegment = Math.min(2, Math.floor(s.guideIndex / 3));
+    const guidePassenger = s.guideIndex % 3;
+    const passenger = passengerFor(guideSegment, guidePassenger);
+    if (s.guidedPassengerIds.includes(passenger.id)) return note(s, '이미 안내한 승객입니다. 다음 승객을 확인하세요.', { type: 'guide-duplicate', passenger: passenger.id });
     const answer = payload.destination === 'transfer' ? 'transfer' : 'board';
     const correct = answer === passenger.action;
-    return note({ ...s, guided: s.guided + 1, correctGuidance: s.correctGuidance + (correct ? 1 : 0),
+    return note({ ...s, guided: s.guided + 1, guideIndex: s.guideIndex + 1,
+      guidedPassengerIds: [...s.guidedPassengerIds, passenger.id],
+      correctGuidance: s.correctGuidance + (correct ? 1 : 0),
       score: s.score + (correct ? 8 : -6) }, correct ? '오승객을 맞는 승강장으로 안내했습니다.' : '안내가 어긋나 승객이 다시 물었습니다.',
-      { type: 'guide', passenger: passenger.id, correct });
+      { type: 'guide', segment: guideSegment, passenger: passenger.id, correct });
   }
   if (action === ACTIONS.REPORT_DELAY) {
     if (!['service-check', 'delay-report'].includes(s.phase)) return note(s, '세 구간 개찰을 마친 뒤 지연을 보고할 수 있습니다.');
+    if (s.guided < 3) return note(s, '각 구간의 승객 안내를 3건 완료한 뒤 지연을 보고하세요.');
     const minutes = clamp(Number(payload.minutes) || 0, 0, 120);
     return note({ ...s, phase: 'delay-report', delayMinutes: minutes, delayReported: true,
       score: s.score + (minutes > 0 ? 2 : -4) }, minutes > 0 ? `${minutes}분 지연을 운행일지에 기록했습니다.` : '지연 없음으로 기록했습니다.',
