@@ -8,6 +8,7 @@ import { COACH, coachImport, createBusTiles, dayOf, countOf, minuteAt, joinCoach
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
 import { atCoachPoint, coachCallScale, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
+import { createHampyeongMarketDay } from './hampyeong-market-day.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -167,6 +168,7 @@ export function arcAt(p, d) {
 
 export function createBusService({ origin, get, loadTimetable = () => import('./coach-real.js') }) {
   const runs = new WeakMap(), done = new Map();
+  const marketDay = createHampyeongMarketDay();
   let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, days = [0, 1, 2], ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
 
   // ---- 자료 ----
@@ -578,7 +580,9 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   function tick(o) {
     const { hour, dt, fleet, rider, want, spare } = o;
     px = o.x; pz = o.z;
-    const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
+    const h = hour * 60;
+    marketDay.tick({ minute: h });
+    const jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
     hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
     if (real !== !!o.real) {
@@ -655,7 +659,7 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   return {
     /** 공항 버스 덧자료 { amend(노선, 표정 속도), fare(기점, 행선지) } (airport-bus.js가 공항에 있는 동안 붙였다 뗀다). 바뀌면 노선을 다시 놓는다 */
     get air() { return air; }, set air(v) { if (air !== v) { air = v; cityReset(); ver++; } },
-    tick, plan, planSteps, due, start, headway,
+    tick, plan, planSteps, due, start, headway, marketDay,
     clear() { cityReset(); clear(); },
     dispose() { disposeTiles(); timetable.clear(); CR?.release(); cityReset(); clear(); },
     load(x, z) { cityReset(); load(x, z); },
