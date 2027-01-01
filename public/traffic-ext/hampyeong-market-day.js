@@ -168,6 +168,7 @@ export function createHampyeongMarketService(options = {}) {
         applied.delete(route);
         state.generation++;
       }
+      delete route.marketDay;
       return route;
     }
     const next = original.map(cloneStop);
@@ -221,8 +222,22 @@ export function createHampyeongMarketService(options = {}) {
     if (route?.id && originals.has(route)) {
       route.stops = originals.get(route).map(cloneStop);
       applied.delete(route);
+    } else if (Array.isArray(route?.stops)) {
+      route.stops = route.stops.map(stop => {
+        if (!stop?.marketTemporary) return stop;
+        const restored = { ...stop };
+        if (restored.marketOriginalName !== undefined) {
+          restored.name = restored.marketOriginalName;
+          restored.sn = restored.marketOriginalName;
+        }
+        delete restored.marketTemporary;
+        delete restored.marketOriginalName;
+        delete restored.marketOriginalIndex;
+        return restored;
+      });
     }
-    return decorate(route, { ...input, active: false });
+    delete route?.marketDay;
+    return route;
   }
 
   return {
