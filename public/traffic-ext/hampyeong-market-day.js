@@ -85,6 +85,8 @@ export function createHampyeongMarketDay(options = {}) {
     return active(day, minute) ? 'market-detour' : 'normal';
   }
 
+  state.phase = phase();
+
   function tick({ day = state.day, minute = state.minute } = {}) {
     const nextDay = dayNumber(day);
     state.day = nextDay || state.day;
