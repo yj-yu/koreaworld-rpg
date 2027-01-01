@@ -319,15 +319,52 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain };
+
+// The automatic entrance kit reuses the original wall byte for byte.
+// Never apply a source-specific fold to an artist replacement or a
+// package, even one with a familiar node name.
+inline bool OriginalCurtain(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+{
+    if (!Lobby(Part) || !Part.GetBoolField(TEXT("nanite")) || !Part.GetBoolField(TEXT("twoSided")) ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.HasTypedField<EJson::Object>(TEXT("maps")))
+        return false;
+    const auto Maps=Part.GetObjectField(TEXT("maps"));
+    if (Maps->Values.Num()!=4) return false;
+    for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow"),TEXT("normal"),TEXT("orm")})
+    {
+        double Channel;
+        if (!Maps->HasTypedField<EJson::Object>(Key) ||
+            !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) || Channel!=0.) return false;
+    }
+    const FString Tier=Variant.GetStringField(TEXT("tier"));
+    if (Tier==TEXT("base")) return true;
+    FString Source;
+    if (Tier!=TEXT("detail") || !Variant.TryGetStringField(TEXT("baseHash"),Source)) return false;
+    for (const auto& Item:Group.GetArrayField(TEXT("variants")))
+    {
+        const auto Base=Item->AsObject();
+        if (Base->GetStringField(TEXT("tier"))!=TEXT("base") || Base->HasField(TEXT("package")) ||
+            Source!=Base->GetStringField(TEXT("sourceHash"))) continue;
+        for (const auto& Entry:Base->GetArrayField(TEXT("parts")))
+        {
+            const auto Skin=Entry->AsObject();
+            if (Lobby(*Skin) && Part.GetStringField(TEXT("hash"))==Skin->GetStringField(TEXT("hash")) &&
+                Part.GetStringField(TEXT("name"))==Skin->GetStringField(TEXT("name"))) return true;
+        }
+    }
+    return false;
+}
 
 // Do not match on a material name alone. Only an original base part
 // with the registered texture layout can acquire a relief.
 inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
 {
-    if (Variant.HasField(TEXT("package")) || Variant.GetStringField(TEXT("tier"))!=TEXT("base"))
-        return EFinish::Original;
+    if (Variant.HasField(TEXT("package"))) return EFinish::Original;
     const FString Id=Group.GetStringField(TEXT("id"));
+    if (Id==TEXT("models/heroes/lotte-tower"))
+        return OriginalCurtain(Group,Variant,Part) ? EFinish::JamsilCurtain : EFinish::Original;
+    if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
     bool bRaised=false;
     if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
         bRaised && Lettering(Part)) return EFinish::ChannelLetters;
@@ -374,6 +411,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
+    if (Finish==EFinish::JamsilCurtain)
+    {
+        constexpr uint64 Stamp=KOOP_JAMSIL_CURTAIN_KEY;
+        return FString::Printf(TEXT("_Jamsil%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::Namsan)
     {
         constexpr uint64 Stamp=KOOP_NAMSAN_KEY;

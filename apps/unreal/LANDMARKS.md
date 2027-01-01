@@ -149,6 +149,12 @@
 - `north-onsong.js`가 만든 전구와 전선 행렬을 원본 장면에서 읽습니다. 경사지의 전선은 두 끝의 높이를 따르고 중력 방향으로 처집니다. 원본이 행렬을 바꾸거나 기준 타일이 바뀔 때만 위치를 갱신합니다.
 - `KXB1`의 비트 값 8과 가로 시설물 전송이 모두 켜지고 모델이 있을 때만 `ONS1`을 보냅니다. 전구는 원본의 발광 세기를 따릅니다. 노면은 원본 조명표의 세기를 사용하며 기존 가로등과 조명 수 한도를 공유합니다. 실내, 단면 보기, `--base`에서는 끕니다. `node tools/pc/world/test-stops.mjs --sanitize`로 밝기와 경사, 장면 해제, 손상된 데이터를 점검합니다.
 
+### 롯데월드타워 외벽
+
+- `models/heroes/lotte-tower`의 `Jamsil_Curtain`을 사용합니다. [원본 제작기](../../scripts/blender/station_jamsil.py)의 두 날개와 60층에서 접은 그림을 따라 120층 15,360칸을 찾습니다. 로비, 차양과 서비스 구간은 그대로 둡니다. 자동 생성한 PC 출입구 부품과 함께 쓸 때 원본 벽의 해시와 패키지 이름이 같아야 합니다. 별도 패키지와 교체한 벽은 그대로 사용합니다.
+- 시네마틱에서 나나이트를 사용할 때만 전용 외벽을 선택합니다. 유리는 테두리에서 5 cm 들어가며 환기구 두 개가 그려진 440칸에는 가로 날개 8,800개를 만듭니다. 깊이와 재질은 추정값입니다. UV0의 낮, 밤, 법선과 표면 지도를 보존하고 UV1로 금속과 패킹을 구분합니다. 층별 점등은 기존 게임에서 관리합니다.
+- `npm run test:unreal`에서 유리창의 넓이, 방향과 1/16 cm 격자의 경계를 확인합니다. 변환 로그의 `KOOP_JAMSIL_CURTAIN`을 확인한 뒤 로비에서 처마를 올려다보고, 석촌호수 쪽에서 해가 질 때 옆면을 확인합니다. 원본의 창 배치나 도면이 달라지면 원래 모델로 돌아갑니다.
+
 ### 남산타워 대기질 조명
 
 - [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
@@ -322,6 +328,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Read bulb and cable transforms from the scene created by `north-onsong.js`. A wire on a hill follows both attachment heights and sags vertically. Refresh geometry only on a layout change or a tile rebase.
 - Send `ONS1` only when the model, street fixtures and bit value 8 of `KXB1` are available. Lenses take the original emission. Street illumination uses the source gain and shares the street light budget. Hide it indoors, in cutaways and with `--base`. Run `node tools/pc/world/test-stops.mjs --sanitize` to check intensity, shear, removal and malformed rows.
+
+### Lotte World Tower curtain wall
+
+- Use `Jamsil_Curtain` in `models/heroes/lotte-tower`. Recover the two wings, 120 storeys and 15,360 bays from the [source builder](../../scripts/blender/station_jamsil.py) and its floor 60 atlas fold. Preserve the lobby, canopy and service joint. The automatic PC entrance kit retains the wall only with a matching original digest and mesh name. Leave dedicated packages and replacement walls intact.
+- Select the new wall only for cinematic Nanite views. Recess the glass 5 cm and form 8,800 horizontal blades in the 440 bays with painted intake pairs. Depths and finishes are estimates. Keep the original day, night, normal and coating maps on UV0. Distinguish metal and gaskets on UV1. The original game controls lighting.
+- Run `npm run test:unreal` for chart coverage, face directions and seams on the 1/16 cm grid. Check `KOOP_JAMSIL_CURTAIN` in the bake log, look up under the entrance canopy, then view the wall at dusk from Seokchon Lake. If the chart or painting no longer matches, the renderer retains the original model.
 
 ### N Seoul Tower air quality lights
 

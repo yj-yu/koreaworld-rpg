@@ -31,6 +31,8 @@ PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade nor
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Jamsil coating": {"Trim":"float2", "Day":"float3", "Light":"float3",
+                       "Coated":"float", "OriginalRough":"float", "Bump":"float3"},
     "Tower wash": {"Original": "float3", "SpotTint": "float3", "Mount": "float2", "Optics": "float3"},
     "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
     "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},
@@ -247,6 +249,7 @@ def expressions(header=HEADER):
         if text.count(directive) != 1:
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
+    text += header.with_name("KoopJamsilFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopTowerLightMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRosterSkin.h").read_text(encoding="utf-8")
     text += header.with_name("KoopSupportMould.h").read_text(encoding="utf-8")
@@ -265,7 +268,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Supporter atlas", "Tower wash") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Supporter atlas", "Tower wash", "Jamsil coating") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -306,12 +309,12 @@ def expressions(header=HEADER):
             resources = ("Texture2D Pile; SamplerState PileSampler;\n"
                          "Texture2D Earth; SamplerState EarthSampler;")
         if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
-                    "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber"):
+                    "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber", "Jamsil coating"):
             code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
                     "Ballpark turf":"Infield", "Gate lettering":"Leaf",
-                    "Gate tiles":"Clay", "Gate timber":"Lacquer"}.get(name, "Crossing")
+                    "Gate tiles":"Clay", "Gate timber":"Lacquer", "Jamsil coating":"Glazing"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
-            if len(pins) != {"Clay":3, "Lacquer":4, "Leaf":4}.get(code, 5):
+            if len(pins) != {"Clay":3, "Lacquer":4, "Leaf":4, "Glazing":4}.get(code, 5):
                 raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
@@ -322,6 +325,7 @@ def expressions(header=HEADER):
                      "float4(result + LeafNormal, LeafRough + LeafAO + LeafMetal)" if code == "Leaf" else
                      "float4(result + ClayNormal, ClayRough + ClayAO)" if code == "Clay" else
                      "float4(result + LacquerNormal + LacquerGlow, LacquerRough + LacquerAO)" if code == "Lacquer" else
+                     "float4(result + SheetNormal + SheetLight, SheetRough + SheetMetal)" if code == "Glazing" else
                      "float4(result + GroundNormal + GroundGlow, GroundRough + GroundAO + GroundSpec)" if code == "Infield" else
                      "float4(result + WaveNormal + WaveScatter + WaveLoss, WaveRough + WaveOpacity)" if code == "Tide" else
                      "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else

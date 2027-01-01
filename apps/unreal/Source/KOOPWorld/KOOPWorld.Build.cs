@@ -83,6 +83,15 @@ public class KOOPWorld : ModuleRules
         string Season = File.ReadAllText(Foliage).Replace("\r\n", "\n");
         string SeasonKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Season)));
         PublicDefinitions.Add("KOOP_SEASON_KEY=0x" + SeasonKey.Substring(0, 16) + "ULL");
+        string Curtain = Tablet;
+        foreach (string Name in new[] {"KoopJamsilCurtain.h", "KoopJamsilFinish.h"})
+        {
+            string Source = Path.Combine(Path.GetDirectoryName(Graph)!, Name);
+            ExternalDependencies.Add(Source);
+            Curtain += File.ReadAllText(Source).Replace("\r\n", "\n");
+        }
+        string CurtainKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Curtain)));
+        PublicDefinitions.Add("KOOP_JAMSIL_CURTAIN_KEY=0x" + CurtainKey.Substring(0, 16) + "ULL");
         string Tower = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopNamsan.h");
         ExternalDependencies.Add(Tower);
         string Lattice = Tablet + File.ReadAllText(Tower).Replace("\r\n", "\n");
