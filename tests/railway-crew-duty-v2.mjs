@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ACTIONS, STATIONS, VERSION, freshState, encode, decode, reduce, canReward, evaluation, stationAt, shiftFor } from '../public/railway/crew-duty-core-v2.js';
+import { ACTIONS, STATIONS, VERSION, freshState, encode, decode, reduce, canReward, evaluation, dutyProgress, stationAt, shiftFor } from '../public/railway/crew-duty-core-v2.js';
 
 const run = (stationId = 'daejeon') => {
   let state = freshState(stationId);
@@ -9,6 +9,8 @@ const run = (stationId = 'daejeon') => {
 };
 let state = run();
 assert.equal(VERSION, 3);
+assert.equal(STATIONS.every(s => s.shifts.length === 2), true);
+assert.equal(shiftFor(STATIONS[0], 'daejeon-late').route[2], '익산→전주');
 assert.equal(state.phase, 'on-board');
 const expected = ['general', 'transfer', 'child', 'transfer', 'general', 'child', 'child', 'general', 'transfer'];
 for (const ticket of expected) state = reduce(state, ACTIONS.CHECK_TICKET, { ticket });
@@ -16,6 +18,7 @@ assert.equal(state.phase, 'service-check');
 assert.equal(state.checked, 9);
 assert.equal(state.correctChecks, 9);
 assert.equal(state.checkpoints.length, 3);
+assert.deepEqual(dutyProgress(state), { section: 3, sections: 3, checked: 9, checkTarget: 9, guided: 0, guideTarget: 3, complete: false, resumable: true });
 assert.deepEqual(state.checkpoints.map(x => x.segment), [0, 1, 2]);
 for (const destination of ['transfer', 'board', 'board']) state = reduce(state, ACTIONS.GUIDE, { destination });
 assert.equal(state.correctGuidance, 3);
@@ -63,5 +66,6 @@ assert.equal(stationAt(36.3327, 127.4348).id, 'daejeon');
 assert.equal(stationAt(0, 0), null);
 assert.equal(evaluation(state).checks, '9/9');
 assert.equal(evaluation(state).guidance, '3/3');
+assert.equal(evaluation(state).sections, '3/3');
 assert.equal(decode('{bad-json'), null);
 console.log('railway crew duty v3: playable roster, boarding, section checkpoints, guidance guard, delay handover, cancel, restore and reward guards OK');

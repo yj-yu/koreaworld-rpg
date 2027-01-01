@@ -1,5 +1,5 @@
 // KW24 regional railway crew-duty v2. Lazy, mobile-safe in-game activity.
-import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core-v2.js';
+import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, dutyProgress, shiftFor } from './crew-duty-core-v2.js';
 const KEY = 'koreaworld.railway-crew-duty.v2';
 const G = () => window.__game;
 const english = () => document.documentElement.lang === 'en';
@@ -24,8 +24,8 @@ const card = async (title, body, choices) => {
 };
 const resultLine = () => {
   const e = evaluation(state);
-  return text(`구간 ${Math.min(state.segmentIndex + 1, 3)}/3 · 개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
-    `Section ${Math.min(state.segmentIndex + 1, 3)}/3 · Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
+  return text(`구간 ${Math.min(state.segmentIndex + 1, 3)}/3 · 개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover} · 완료 ${state.completed}회`,
+    `Section ${Math.min(state.segmentIndex + 1, 3)}/3 · Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover} · Finished ${state.completed}`);
 };
 const choicesFor = () => {
   if (state.phase === 'off-duty') return [{ label: text('근무표에 서명', 'Sign the roster'), action: 'sign' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
@@ -68,8 +68,11 @@ async function open(station) {
   const action = menu[selected].action;
   if (action === 'cancel') state = reduce(state, ACTIONS.CANCEL);
   if (action === 'sign') {
-    const chosen = station.shifts[0];
-    state = reduce(state, ACTIONS.SIGN_ON, { shiftId: chosen.id });
+    const roster = await card(text('근무표 선택', 'Choose a roster'), text('오늘 승무할 열차와 출발 시각을 고르세요.', 'Choose the train and departure time for today.'), [
+      ...station.shifts.map(shift => ({ label: text(`${shift.label} · ${shift.departure}`, `${shift.en} · ${shift.departure}`) })),
+      { label: text('취소', 'Cancel') }
+    ]);
+    if (roster >= 0 && roster < station.shifts.length) state = reduce(state, ACTIONS.SIGN_ON, { shiftId: station.shifts[roster].id });
   }
   if (action === 'accept') state = reduce(state, ACTIONS.ACCEPT);
   if (action === 'check') {
@@ -134,6 +137,6 @@ export function start() {
         d: distance, icon: '🚆', label: text('승무 교대실', 'Crew change room'), run: () => open(station) });
     }
   }});
-  game.railwayCrewDutyV2 = { get state() { return state; }, stationAt, evaluation, reset() { state = freshState(); save(); } };
+  game.railwayCrewDutyV2 = { get state() { return state; }, stationAt, evaluation, dutyProgress, roster(stationId = state.stationId) { return shiftFor(STATIONS.find(s => s.id === stationId)); }, reset() { state = freshState(); save(); } };
   return true;
 }
