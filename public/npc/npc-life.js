@@ -330,6 +330,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   const countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: text => { countyBtn.textContent = text; } });
   county.restore();
   countySchedule.restore();
+  countyRole.value = countySchedule.current().window?.role || countyRole.value;
   countyBtn.onclick = () => countySchedule.start({ role: countyRole.value });
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
