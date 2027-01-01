@@ -570,7 +570,15 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     jump = D.createElement('button'); jump.type = 'button'; jump.className = 'on'; jump.hidden = true;
     jump.addEventListener('click', e => { e.stopPropagation(); jump.blur(); skip(); });
     dest = D.createElement('button'); dest.type = 'button'; dest.className = 'on'; dest.hidden = true;
-    market = D.createElement('button'); market.type = 'button'; market.className = 'on'; market.hidden = true;\n    market.addEventListener('click', e => {\n      e.stopPropagation(); market.blur();\n      const S = c.service?.(), M = S?.marketDay; if (!M) return;\n      const state = M.toggle();\n      c.toast?.(tr(state.alternate ? T.marketPicked : T.marketRestore));\n      view();\n    });\n    dest.addEventListener('click', e => {
+    market = D.createElement('button'); market.type = 'button'; market.className = 'on'; market.hidden = true;
+    market.addEventListener('click', e => {
+      e.stopPropagation(); market.blur();
+      const S = c.service?.(), M = S?.marketDay; if (!M) return;
+      const state = M.toggle();
+      c.toast?.(tr(state.alternate ? T.marketPicked : T.marketRestore));
+      view();
+    });
+    dest.addEventListener('click', e => {
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
@@ -587,7 +595,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
   const placed = s => s ? place(s) : tr(T.stop);
   function view() {
     const bus = c.rider();
-    let head = '', line = '', act = '', on = false, skippable = false, to = '';\n    const marketState = !bus && stop ? c.service?.()?.marketDay?.notice(stop.sn || '') : null;
+    let head = '', line = '', act = '', on = false, skippable = false, to = '';
+    const marketState = !bus && stop ? c.service?.()?.marketDay?.notice(stop.sn || '') : null;
     if (bus) {
       const o = open(bus) >= .5;
       act = o ? 'off2' : c.trip()?.bell ? 'rung' : 'bell'; on = act === 'rung'; head = say('bus', bus);
@@ -606,7 +615,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
           skippable = canSkip(soon[0]); none = !soon.length && !call;
           line = [call && !call.came ? line : '', ...later.map(coming)].filter(Boolean).join(', ') || tr(T[none ? 'off' : 'look']);
         }
-        act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;\n        if (marketState) {\n          const label = tr(T.marketDate).replace('{date}', marketState.label).replace('{m}', marketState.walkMeters);\n          line = label + (marketState.alternate ? ' · ' + tr(T.marketPicked) : '');\n        }
+        act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;
+        if (marketState) {
+          const label = tr(T.marketDate).replace('{date}', marketState.label).replace('{m}', marketState.walkMeters);
+          line = label + (marketState.alternate ? ' · ' + tr(T.marketPicked) : '');
+        }
         if (reach().length) { const w = c.service().wish; if (far(w)) { line = tr(T.across).replace('{to}', brief(w)); act = ''; skippable = false; } to = w ? tr(T.toSet).replace('{to}', brief(w)) : tr(T.to); }
       }
     }
@@ -623,7 +636,9 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (!bar) build();
     shown = key; bar.hidden = !!host || !act && !line; if (bar.dataset) bar.dataset.fold = act === 'on' || act === 'off2' ? '' : 1; // 문이 열려 있을 때는 접지 않는다(ui/messages.js)
     text.replaceChildren(head); if (line) { const s = document.createElement('small'); s.textContent = line; text.append(s); }
-    dest.hidden = !to; if (to) dest.textContent = to; dest.className = bus ? '' : 'on';\n    market.hidden = !marketState;\n    if (marketState) { market.textContent = tr(marketState.alternate ? T.marketRestore : T.marketPick); market.className = marketState.alternate ? 'go' : 'on'; }
+    dest.hidden = !to; if (to) dest.textContent = to; dest.className = bus ? '' : 'on';
+    market.hidden = !marketState;
+    if (marketState) { market.textContent = tr(marketState.alternate ? T.marketRestore : T.marketPick); market.className = marketState.alternate ? 'go' : 'on'; }
     jump.hidden = !skippable; if (skippable) jump.textContent = tr(T.skip);
     btn.hidden = !act; btn.className = on ? 'on' : 'go';
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
@@ -722,7 +737,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       clearPlaces();
       btn?.remove?.();
       dest?.remove?.();
-      bar?.remove();\n      market?.remove();
+      bar?.remove();
+      market?.remove();
       style?.remove?.();
       picker.close();
     },
