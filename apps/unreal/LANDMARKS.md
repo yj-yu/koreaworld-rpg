@@ -126,6 +126,11 @@
 - [원본 생성기](../../scripts/blender/gen_hero_namsan_tower.py)가 만드는 빨간색과 흰색 철탑 부재, 난간과 지지대의 네 면으로 축과 반지름을 찾습니다. 같은 축에 구부린 강관 끝과 이음쇠를 추가합니다. 이음쇠 모양과 표면 굴곡은 근접 관찰을 위한 추정입니다. 탑 높이, 안테나 위치, 전경과 충돌은 원본을 유지합니다.
 - 시네마틱에서 Nanite가 가능하고 해당 등급에 PC 전용 모델이 없을 때만 보강한 기본 모델을 사용합니다. 공용 모델의 네 재질 지도와 하나의 재질 슬롯을 유지합니다. `tests/pc-unreal.mjs`에서 원본 GLB로 외곽, 면 방향과 입력이 바뀌었을 때의 복귀를 확인합니다.
 
+### 남산 전망대 창틀
+
+- 전망대의 다섯 층은 원본 유리 띠에서 창을 두 삼각형씩 읽습니다. 긴 창을 기울인 각도와 창살 간격, 중간 가로대 높이는 원본에서 가져옵니다. 양쪽 대각선과 UV 경계를 모두 검사합니다. 창틀 두께, 모서리 곡률과 고무 틈새는 추정입니다.
+- `--graphics cinematic`에서 전망대 바깥쪽을 비스듬히 보고 `--base`와 비교합니다. 고무 틈새가 모서리에서 끊기지 않고 가로대가 같은 높이로 이어지는지 확인합니다. 좌표를 1/16 cm로 반올림하는 검사는 엔진에서 실제 압축한 결과와 별도로 진행합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -255,6 +260,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Recover the axis and radius from the four sides of each mast member, railing or strut in the [source model](../../scripts/blender/gen_hero_namsan_tower.py). Form rolled tube ends and joint sleeves along these axes. The joint profiles and curvature are estimates for close views. Keep tower height, antenna locations, silhouette and collision aligned with the source.
 - Use this enhancement of the base in cinematic mode with Nanite. Dedicated PC tiers take precedence. Reuse all four original texture maps and one material slot. `tests/pc-unreal.mjs` exercises the bounds and face orientation against the original GLB and checks fallback on a changed paint layout.
+
+### Observation drum glazing
+
+- Read paired triangles across five rows of leaning panes in the original glass strip. Respect its tilt, mullion spacing, crossbar height and both source diagonals across UV seams. Frame projection, rolled edges and the rubber gasket are estimates.
+- Compare `--graphics cinematic` and `--base` at a grazing angle outside the observation deck. The seal should meet at corners and the crossbar should stay level. The 1/16 cm local rounding test is independent of the actual engine compression check.
 
 ### Convention floors
 

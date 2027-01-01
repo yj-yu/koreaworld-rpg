@@ -98,6 +98,75 @@ struct Beam
     }
 };
 
+
+// On the glass strip sixteen leaning panes span the width of the chart.
+// The shared lathing may pick either diagonal, including on a UV seam.
+struct Bay : Quad
+{
+    bool Read(const Source& Input,Id I)
+    {
+        if (I>Input.Indices || Input.Indices-I<6) return false;
+        const Point First=Input.At(Input.Index(I));
+        if (First.P[2]<10900 || First.P[2]>13400 || First.UV[0]*1024.<491.9 ||
+            (!Close(1024.*First.UV[1],96) && !Close(1024.*First.UV[1],4))) return false;
+        Point Corners[6];
+        double X=1024;
+        for (Id K=0;K<6;++K)
+        {
+            Corners[K]=Input.At(Input.Index(I+K));
+            X=std::min(X,1024.*Corners[K].UV[0]);
+        }
+        const double Column=std::round((X-492.)/33.);
+        if (Column<0 || Column>=16 || !Close(X,492.+33.*Column)) return false;
+        unsigned Covered[2]{};
+        Id Seen[4]{};
+        Point* P[4]={&A,&B,&C,&D};
+        for (Id K=0;K<6;++K)
+        {
+            const auto& V=Corners[K];
+            const bool Right=V.UV[0]*1024.>X+16.,Top=V.UV[1]*1024.<50.;
+            const Id Slot=Top ? (Right ? 2 : 3) : (Right ? 1 : 0);
+            const unsigned Bit=1u<<Slot;
+            const Id Index=Input.Index(I+K);
+            if ((Covered[K/3]&Bit) || ((Covered[0]&Bit) && Index!=Seen[Slot])) return false;
+            Seen[Slot]=Index;
+            *P[Slot]=V;
+            Covered[K/3]|=Bit;
+        }
+        const auto Diagonal=Covered[0]&Covered[1];
+        if ((Diagonal!=5 && Diagonal!=10) || !Region(492.+33.*Column,96,525.+33.*Column,4)) return false;
+        if (!Close(A.P[2],B.P[2]) || !Close(C.P[2],D.P[2]) || A.P[2]<10900 || D.P[2]>13400 ||
+            D.P[2]-A.P[2]<285 || D.P[2]-A.P[2]>350) return false;
+        const Vec Across=Delta(Position(B),Position(A)),Up=Delta(Position(D),Position(A));
+        if (Length(Across)<115 || Length(Across)>136 ||
+            Length(Delta(Across,Delta(Position(C),Position(D))))>7. || Length(Up)>360) return false;
+        const Vec Face=Unit(Cross(Up,Across));
+        for (const auto* V:P) if (Dot(Normal(*V),Face)<.98 || Normal(*V)[2]>=0.) return false;
+        return true;
+    }
+
+    // The author painted vertical rails every 1.3 m, sill and head
+    // 10 cm deep, and an 8 cm bar with its centre at 1.02 m.
+    static double Edge(double X,double Y)
+    {
+        return std::min({X-.05,1.25-X,Y-.1,3.4-Y,std::abs(Y-1.02)-.04});
+    }
+    Vec Sample(double X,double Y) const
+    {
+        const double U=X/1.30,V=Y/3.50;
+        const Vec L=Along(Position(A),Position(B),U),R=Along(Position(D),Position(C),U);
+        const Vec Start=Along(Normal(A),Normal(B),U),End=Along(Normal(D),Normal(C),U);
+        const double Gap=Edge(X,Y);
+        // Soft bevel, dark seal, then the glass behind the seal. Bring the
+        // ends back to the painted drum so the slab sees no open rim.
+        const double Lip=2.16-.15*KoopGate::Ease(-.020,-.012,Gap)
+            -2.38*KoopGate::Ease(-.012,.002,Gap)+.45*KoopGate::Ease(.002,.008,Gap)
+            -.60*KoopGate::Ease(.010,.019,Gap);
+        const double Flush=KoopGate::Ease(0.,.016,std::min(Y,3.5-Y));
+        return Add(Along(L,R,V),Unit(Along(Start,End,V)),Lip*Flush);
+    }
+};
+
 class Tower : public KoopGate::Surface
 {
     Id Vertex(Point P,Vec Location,Vec Direction,double Tone=1.)
@@ -173,8 +242,52 @@ class Tower : public KoopGate::Surface
         ++Beams;
     }
 
+
+    void Rails(const Bay& Tile)
+    {
+        constexpr double Xs[]={0,.030,.038,.041,.045,.049,.052,.058,.060,.064,.069,
+                               1.231,1.236,1.240,1.242,1.248,1.251,1.255,1.259,1.262,1.270,1.3};
+        constexpr double Ys[]={0,.004,.012,.016,
+            .080,.088,.091,.095,.099,.102,.108,.110,.114,.119,
+            .961,.966,.970,.972,.978,.981,.985,.989,.992,1.000,
+            1.040,1.048,1.051,1.055,1.059,1.062,1.068,1.070,1.074,1.079,
+            3.381,3.386,3.390,3.392,3.398,3.401,3.405,3.409,3.412,3.420,
+            3.484,3.488,3.496,3.5};
+        constexpr Id Width=sizeof(Xs)/sizeof(*Xs),Height=sizeof(Ys)/sizeof(*Ys);
+        const Id First=Vertices;
+        for (double Y:Ys)
+        for (double X:Xs)
+        {
+            // Derivatives in the source bay, before position rounding.
+            constexpr double E=.002;
+            const Vec DX=Delta(Tile.Sample(X+E,Y),Tile.Sample(X-E,Y));
+            const Vec DY=Delta(Tile.Sample(X,Y+E),Tile.Sample(X,Y-E));
+            const double Gap=Bay::Edge(X,Y);
+            const double Seal=KoopGate::Ease(-.001,.004,Gap)*(1.-KoopGate::Ease(.012,.019,Gap));
+            Vertex(Tile.Paint(X/1.30,Y/3.5),Tile.Sample(X,Y),Unit(Cross(DY,DX)),1.-.73*Seal);
+        }
+        for (Id Row=0;Row+1<Height;++Row) for (Id Col=0;Col+1<Width;++Col)
+        {
+            const Id A=First+Row*Width+Col;
+            // At a gasket corner the two bevels meet at a right angle.
+            // Keep the diagonal whose worse facet best follows the normals.
+            const Id B=A+1,C=A+Width+1,D=A+Width;
+            auto Fit=[&](Id I,Id J,Id K)
+            {
+                const Point& L=At(I);
+                const Point& M=At(J);
+                const Point& R=At(K);
+                const Vec Face=Cross(Delta(Position(R),Position(L)),Delta(Position(M),Position(L)));
+                return Dot(Unit(Face),Unit(Add(Add(Normal(L),Normal(M)),Normal(R))));
+            };
+            if (std::min(Fit(B,C,D),Fit(B,D,A))>std::min(Fit(A,B,C),Fit(A,C,D))) Panel(B,C,D,A);
+            else Panel(A,B,C,D);
+        }
+        ++Bays;
+    }
+
 public:
-    Id Beams=0;
+    Id Beams=0,Bays=0;
     bool Form(const Source& Input)
     {
         if (Vertices || !Input.Vertices || Input.Vertices>120000 || Input.Indices>300000) return false;
@@ -188,6 +301,14 @@ public:
         };
         for (Id I=0;I<Input.Indices;)
         {
+            Bay Tile;
+            if (Tile.Read(Input,I))
+            {
+                if (Bays>=400) return false;
+                Rails(Tile);
+                I+=6;
+                continue;
+            }
             Beam B;
             if (B.Read(Input,I))
             {
@@ -209,7 +330,7 @@ public:
             I+=3;
         }
         // If the original modelling recipe changes, load the unmodified part.
-        return Beams>=300;
+        return Beams>=300 && Bays>=180;
     }
 };
 }
