@@ -28,6 +28,8 @@ import { installWindbreaks,seasons } from './windbreak-source.mjs';
 import { installSkyline } from './windows.mjs';
 import { installScenes } from './scene-source.mjs';
 import { installMatch } from './match-source.mjs';
+import { installRoster } from './roster-source.mjs';
+import { rosterFiles } from './match-roster.mjs';
 import { installYards } from './yard-live.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
@@ -173,7 +175,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   const changeView=paired && companion(page,folder,session);
   const layers=frameWriter(folder,session,undefined,['full','ultra'].includes(art?.name));
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
-  let scenes,requestedScenes=false,requestedStreet=false,requestedYards=false,requestedShops=false,encodeStreet,encodeRow;
+  let scenes,roster,requestedScenes=false,requestedStreet=false,requestedYards=false,requestedShops=false,encodeStreet,encodeRow;
   let requestedWindbreaks=false;
   const minds=mindChannel(budget,page,model);
   const outfits=art && dresser(folder,session,art.name);
@@ -240,7 +242,11 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (installed && layers.scene && !requestedScenes) {
       requestedScenes=true;
       if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
-      if (scenes && layers.match) await page.evaluate(installMatch,{supporters:layers.supporters,badges:layers.badges}).catch(()=>false);
+      if (scenes && layers.match) {
+        const found=await page.evaluate(installMatch,{supporters:layers.supporters,badges:layers.badges}).catch(()=>false);
+        if (found && layers.roster && await page.evaluate(installRoster,false).catch(()=>false))
+          roster=rosterFiles(folder);
+      }
     }
     if (installed && layers.yards && !requestedYards) {
       requestedYards=true;
@@ -275,6 +281,16 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       }
       delete frame.secondary;
       delete frame.boards;
+    }
+    if (roster && frame) {
+      try { frame.roster=roster.sample(frame.match); }
+      catch (error) {
+        console.warn('선수 연결 중지 / Roster disabled',error.message);
+        await roster.close().catch(()=>{});
+        roster=null;
+        await page.evaluate(()=>{delete globalThis.__koopRoster;}).catch(()=>{});
+      }
+      if (frame.match) delete frame.match.cast;
     }
     if (activity && frame) {
       try {
@@ -385,7 +401,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   }
   return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
     try { await receive(null,Infinity); }
-    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),riders?.close(),scenes?.close()]); }
+    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),riders?.close(),scenes?.close(),roster?.close()]); }
   }};
 }
 

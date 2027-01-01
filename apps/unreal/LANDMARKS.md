@@ -39,6 +39,14 @@
 
 잠실에서 관전과 직접 조작을 번갈아 전환하고 고척 실내를 나갔다가 돌아옵니다. 공, 배트, 글러브, 모자와 두 팀의 글자를 확인합니다. 아래 `--match` 검사는 실제 경기 장비의 정점을 Three.js와 C++에서 각각 계산합니다. 선수와 심판의 몸은 공용 시민 모델을 쓰므로 장비 검사와 별도로 확인합니다.
 
+#### 경기장의 공용 시민 모델
+
+[관절 연결](../../tools/pc/world/roster-source.mjs)은 [원본 시민 시스템](../../public/people/stage.js)이 그리는 선수, 심판, 야구장의 개별 관중만 고릅니다. 같은 옷을 입어도 몸체마다 다른 번호를 씁니다. 카메라로 조작하는 선수나 화면 밖의 사람은 원본이 숨기는 순간 함께 숨깁니다. 관중석 배경 무리는 이 연결의 대상에서 빠집니다.
+
+`KXB1`에서 경기와 선수 표시를 모두 지원하면 로컬 작업자가 기존 시민 팩에서 옷을 입히고 `KAM1`으로 보관합니다. 이후 `JNT1`에는 경기장 번호와 한 명당 1,300바이트를 보냅니다. 원본의 실시간 관절과 녹화된 동작을 모두 읽습니다. 언리얼은 최대 48명의 관절 27개씩을 한 표에 모아 현재 자세와 직전 자세를 GPU에 올립니다. 카메라가 돌아왔을 때 직전 위치로 끌려가지 않는지 확인합니다.
+
+`npm run test:pc-scenes -- --roster --match --sanitize`로 Chromium과 C++에서 실제 옷과 장비를 확인합니다. 편집기에서는 다시 구운 뒤 두 유니폼, 공, 모자와 심판의 방향을 확인합니다. 구형 뷰어에서도 원본 창으로 모든 조작을 계속할 수 있습니다.
+
 #### 잠실 축구장 관중
 
 시네마틱으로 연결해 동쪽에서 맞은편을 봅니다. [원본 관중석](../../public/sites/jamsil-football/stands.js)에서 응원을 시작했을 때만 관중이 나타납니다. 입장 인원, 유니폼 색, 표시와 퇴장 시점은 원본을 따릅니다. 골을 넣어도 원본에 없는 들썩임을 더하지 않습니다. 관중은 연출용이며 경기 결과와 통행에 관여하지 않습니다.
@@ -180,6 +188,14 @@ The [adapter](../../tools/pc/world/match-source.mjs) sends rest vertices and col
 The [original painter](../../public/grounds/kbo/equipment.js) fits both clubs into a single 256 x 192 canvas. When supported, `KSG1` carries the cutout once. Later poses add a four-byte reference to `MCH1`. Hide just the printed panels while the image is missing and on older viewers.
 
 Switch between playing and watching in Jamsil. Leave the Gocheok hall and return. Check the ball, bat, mitts, helmets and both club marks. The `--match` check below compares the original equipment vertices in Three.js and C++. Check the players and officials separately on the shared people stage.
+
+#### People on the field
+
+The [adapter](../../tools/pc/world/roster-source.mjs) selects the visible players, officials and individual ballpark spectators from the [game's people stage](../../public/people/stage.js). It follows body identity, even when uniforms match. A hidden first-person player or someone outside the view disappears with the source. The distant stand crowd uses its own path.
+
+A viewer must advertise both matches and athletes in `KXB1`. A local worker dresses each person from the existing packs and publishes a `KAM1` once. Later `JNT1` blocks carry a field reference and 1,300 bytes per person. Both live and recorded poses feed the same GPU table of 27 joints per body, up to 48 people. Check for old motion when looking away and returning.
+
+Run `npm run test:pc-scenes -- --roster --match --sanitize` with Chromium and a C++ compiler. After an editor bake check both shirts, the ball, caps and officials facing the play. The original window keeps all controls available with an older viewer.
 
 #### Jamsil football stand
 

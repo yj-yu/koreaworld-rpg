@@ -86,7 +86,12 @@ export function installMatch(options=false) {
         supporters=[count,(oz-z)*100,(x-ox)*100,y*100];
       }
     }
-    return {...shape,kind,palette,centre,...(rig.panels.length && {panels:rig.panels}),...(supporters && {supporters}),
+    let cast;
+    if (globalThis.__koopRoster) {
+      try { cast=globalThis.__koopRoster(scene,m); }
+      catch { delete globalThis.__koopRoster; console.warn('선수 동작 생략 / Skipping roster poses'); }
+    }
+    return {...shape,kind,palette,centre,...(cast && {cast}),...(rig.panels.length && {panels:rig.panels}),...(supporters && {supporters}),
       light:rig.light.value,rough:m.material.roughness};
   };
   return true;

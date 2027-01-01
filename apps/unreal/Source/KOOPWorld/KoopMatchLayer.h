@@ -6,20 +6,68 @@
 
 namespace KoopMatch
 {
+// The equipment and the athletes both retain two poses. Upload each
+// collection in one contiguous transfer, independent of the number of
+// components that sample it.
+struct FPalette
+{
+    TWeakObjectPtr<UTexture2D> Texture;
+    TArray<History> Palette;
+    bool bDirty=false;
+    UTexture2D* CreatePalette()
+    {
+        auto* Data=UTexture2D::CreateTransient(6,Palette.Num(),PF_A32B32G32R32F);
+        if (!Data || !Data->GetPlatformData() || Data->GetPlatformData()->Mips.Num()!=1) return nullptr;
+        auto& Bulk=Data->GetPlatformData()->Mips[0].BulkData;
+        if (Bulk.GetBulkDataSize()!=int64(Palette.Num()*sizeof(History))) return nullptr;
+        void* Dest=Bulk.Lock(LOCK_READ_WRITE);
+        if (Dest) FMemory::Memcpy(Dest,Palette.GetData(),Palette.Num()*sizeof(History));
+        Bulk.Unlock();
+        if (!Dest) return nullptr;
+        Data->SRGB=false;
+        Data->NeverStream=true;
+        Data->AddressX=TA_Clamp;
+        Data->AddressY=TA_Clamp;
+        Data->Filter=TF_Nearest;
+        Data->UpdateResource();
+        Texture=Data;
+        bDirty=false;
+        return Data;
+    }
+
+    void Upload()
+    {
+        auto* Target=Texture.Get();
+        if (!Target || !Target->GetResource()) return;
+        // The render thread owns this snapshot until it has consumed
+        // both the update region and the pixels, even after leaving a park.
+        struct FTransfer
+        {
+            TArray<History> Rows;
+            FUpdateTextureRegion2D Region;
+            explicit FTransfer(const TArray<History>& Source)
+                : Rows(Source),Region(0,0,0,0,6,Source.Num()) {}
+        };
+        auto Copy=MakeShared<FTransfer,ESPMode::ThreadSafe>(Palette);
+        Target->UpdateTextureRegions(0,1,&Copy->Region,sizeof(History),16,
+            reinterpret_cast<uint8*>(Copy->Rows.GetData()),
+            [Copy](uint8*,const FUpdateTextureRegion2D*) { (void)Copy; });
+        bDirty=false;
+    }
+};
+
 // A single rigid mesh is shared by the ball and sporting equipment
 // on the active field. Only joint rows and the root change as play moves.
-struct FView
+struct FView : FPalette
 {
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
     TWeakObjectPtr<UMaterialInterface> Base,Club;
     KoopScene::FResource Page;
     U32 Print=0;
     TWeakObjectPtr<UMaterialInstanceDynamic> Kit;
-    TWeakObjectPtr<UTexture2D> Texture;
     TFuture<KoopScene::FReady> Pending;
     Header Info{};
-    TArray<History> Palette;
-    bool bStarted=false,bDirty=false,bFresh=false,bSettle=false;
+    bool bStarted=false,bFresh=false,bSettle=false;
     float Light=-1.f,Rough=-1.f;
 
     UMaterialInterface* Material(bool bClub=false)
@@ -75,47 +123,6 @@ struct FView
         for (U32 I=0; I<Info.Joints; ++I) bDirty|=Palette[I].Advance(Frame.At(I),bCut);
         bFresh=true;
         bSettle=bDirty;
-    }
-
-    UTexture2D* CreatePalette()
-    {
-        auto* Data=UTexture2D::CreateTransient(6,Palette.Num(),PF_A32B32G32R32F);
-        if (!Data || !Data->GetPlatformData() || Data->GetPlatformData()->Mips.Num()!=1) return nullptr;
-        auto& Bulk=Data->GetPlatformData()->Mips[0].BulkData;
-        if (Bulk.GetBulkDataSize()!=int64(Palette.Num()*sizeof(History))) return nullptr;
-        void* Dest=Bulk.Lock(LOCK_READ_WRITE);
-        if (Dest) FMemory::Memcpy(Dest,Palette.GetData(),Palette.Num()*sizeof(History));
-        Bulk.Unlock();
-        if (!Dest) return nullptr;
-        Data->SRGB=false;
-        Data->NeverStream=true;
-        Data->AddressX=TA_Clamp;
-        Data->AddressY=TA_Clamp;
-        Data->Filter=TF_Nearest;
-        Data->UpdateResource();
-        Texture=Data;
-        bDirty=false;
-        return Data;
-    }
-
-    void Upload()
-    {
-        auto* Target=Texture.Get();
-        if (!Target || !Target->GetResource()) return;
-        // The render thread owns this snapshot until it has consumed
-        // both the update region and the pixels, even after leaving a park.
-        struct FTransfer
-        {
-            TArray<History> Rows;
-            FUpdateTextureRegion2D Region;
-            explicit FTransfer(const TArray<History>& Source)
-                : Rows(Source),Region(0,0,0,0,6,Source.Num()) {}
-        };
-        auto Copy=MakeShared<FTransfer,ESPMode::ThreadSafe>(Palette);
-        Target->UpdateTextureRegions(0,1,&Copy->Region,sizeof(History),16,
-            reinterpret_cast<uint8*>(Copy->Rows.GetData()),
-            [Copy](uint8*,const FUpdateTextureRegion2D*) { (void)Copy; });
-        bDirty=false;
     }
 
     void Pump(AActor* Owner,const FString& Folder,KoopScene::FFill Fill)

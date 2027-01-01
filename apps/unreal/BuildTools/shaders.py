@@ -19,7 +19,8 @@ SHARED = {
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
 VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
-                         "Bridge spread", "Banpo launch", "Sports motion", "Sports normals"}
+                         "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
+                         "Sports body", "Sports facing"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
 PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
@@ -32,6 +33,8 @@ FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
     "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},
+    "Sports body": {"Joint":"float2", "Other":"float2", "RowStart":"float", "RestPosition":"float3"},
+    "Sports facing": {"Joint":"float2", "Other":"float2", "RowStart":"float", "Facing":"float3"},
     "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
     "Gate tiles": {"Paint":"float3", "Finish":"float"},
@@ -243,6 +246,7 @@ def expressions(header=HEADER):
         if text.count(directive) != 1:
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
+    text += header.with_name("KoopRosterSkin.h").read_text(encoding="utf-8")
     text += header.with_name("KoopSupportMould.h").read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
     def decode(literal):
@@ -276,7 +280,7 @@ def expressions(header=HEADER):
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
         if name == "Supporter atlas":
             resources = "Texture2D Sheet; SamplerState SheetSampler;"
-        if name in ("Sports motion", "Sports normals"):
+        if name in ("Sports motion", "Sports normals", "Sports body", "Sports facing"):
             resources = "Texture2D<float4> BoneMap;"
         arguments = ", ".join(args)
         declarations = ""

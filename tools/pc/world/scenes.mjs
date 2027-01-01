@@ -185,6 +185,7 @@ export function sceneFiles(folder,page) {
         globalThis.__koopScenes?.clear();
         delete globalThis.__koopScenes;
         delete globalThis.__koopMatch;
+        delete globalThis.__koopRoster;
         delete globalThis.__koopStopLetters;
       }).catch(()=>{});
     }};

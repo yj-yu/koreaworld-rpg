@@ -268,7 +268,7 @@ export function withLayers(base,blocks) {
   if (!list.length) return base;
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
-    Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length);
+    Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -299,7 +299,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let sports=false,supporters=false,badges=false,partitions=false,onsong=false;
+  let sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -379,6 +379,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               sports=!!((advertised&capabilities.scene) && (features&1));
               supporters=sports && !!(features&2);
               badges=sports && !!(features&32);
+              roster=sports && !!(features&64);
               partitions=!!(features&4);
               onsong=!!((advertised&capabilities.street) && (features&8));
             }
@@ -431,6 +432,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (sports && frame.match && (frame.match.kind===3 ? blocks.HLL1 : outside))
       blocks.MCH1=matchBlock(frame.match,supporters,badges);
+    if (roster && blocks.MCH1) blocks.JNT1=frame.roster;
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
@@ -463,6 +465,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get onsong(){return onsong;},
     get match(){return sports;},
     get badges(){return badges;},
+    get roster(){return roster;},
     get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},

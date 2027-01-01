@@ -36,6 +36,11 @@ public class KOOPWorld : ModuleRules
         byte[] Ink = Encoding.UTF8.GetBytes(File.ReadAllText(Badge).Replace("\r\n", "\n"));
         PublicDefinitions.Add("KOOP_CLUB_KEY=0x" + Convert.ToHexString(SHA256.HashData(Ink)).Substring(0, 16) + "ULL");
 
+        string Roster = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopRosterSkin.h");
+        ExternalDependencies.Add(Roster);
+        byte[] Jerseys = Encoding.UTF8.GetBytes(File.ReadAllText(Roster).Replace("\r\n", "\n"));
+        PublicDefinitions.Add("KOOP_ROSTER_KEY=0x" + Convert.ToHexString(SHA256.HashData(Jerseys)).Substring(0, 16) + "ULL");
+
         string Tailor = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopSupportMould.h");
         ExternalDependencies.Add(Tailor);
         byte[] Coat = Encoding.UTF8.GetBytes(File.ReadAllText(Tailor).Replace("\r\n", "\n"));

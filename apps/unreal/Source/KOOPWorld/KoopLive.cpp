@@ -14,6 +14,7 @@
 #include "KoopHanLayer.h"
 #include "KoopSceneLayer.h"
 #include "KoopMatchLayer.h"
+#include "KoopRosterLayer.h"
 #include "KoopShopLayer.h"
 #include "KoopOnsongLayer.h"
 #include "KoopDistrictView.h"
@@ -679,6 +680,7 @@ struct FKoopLiveView
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
     KoopMatch::FView Sports;
+    KoopRoster::FView Roster;
     FKoopHallLayer Hall;
     FYardView Yards;
     TSharedPtr<FKoopGiwa> Roofs;
@@ -790,6 +792,7 @@ struct FKoopLiveView
         {
             Capability|=3u;
             if (Sports.Material(true)) Capability|=32u;
+            if (Roster.Material()) Capability|=64u;
         }
         TArray<uint8> Offer;
         Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
@@ -839,6 +842,7 @@ struct FKoopLiveView
         Districts.Pump(Owner,Wet);
         Secondary.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
         Sports.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
+        Roster.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
     }
 
     void ClearRoom()
@@ -859,6 +863,7 @@ struct FKoopLiveView
         Activities.Clear();
         Secondary.Clear();
         Sports.Clear();
+        Roster.Clear();
         Hall.Release();
         Hall.Exterior.Reset();
         // ReadPaint and Districts.Read run once per pack, before the
@@ -2406,8 +2411,16 @@ void AKoopController::TickLocalGame()
             Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
             const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
-            if (Layers.Match.Info.Kind==KoopMatch::Dome && !bTour) L.Sports.Clear();
-            else L.Sports.Submit(Layers.Match);
+            if (Layers.Match.Info.Kind==KoopMatch::Dome && !bTour)
+            {
+                L.Sports.Clear();
+                L.Roster.Clear();
+            }
+            else
+            {
+                L.Sports.Submit(Layers.Match);
+                L.Roster.Submit(Layers.Match,Layers.Roster);
+            }
             L.Interior(this,Packet,Layers.Interior,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;

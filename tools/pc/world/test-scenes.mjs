@@ -394,6 +394,10 @@ try {
   identity.writeFloatLE(.2,4);
   assert.equal(matchBlock({...pose,palette:identity.toString('base64')}),undefined);
   assert.equal(matchBlock({...pose,resident:0}),undefined);
+  if (process.argv.includes('--roster')) {
+    const { checkRoster }=await import('./test-roster.mjs');
+    await checkRoster(root,flags);
+  }
   if (process.argv.includes('--match')) {
     const { checkMatches }=await import('./test-match.mjs');
     await checkMatches(root,flags);

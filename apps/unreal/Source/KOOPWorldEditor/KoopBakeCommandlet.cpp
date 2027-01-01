@@ -12,6 +12,7 @@
 #include "KoopSeats.h"
 #include "KoopSupportMould.h"
 #include "KoopClubInk.h"
+#include "KoopRosterSkin.h"
 #include "KoopFieldFinish.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
@@ -182,7 +183,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     KoopSurfaces::FOfficeSheet Sheet;
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
-    if (KoopSurfaces::Fans(*Part))
+    if (Kind==TEXT("match") && Suffix==KoopSurfaces::RosterKey())
+    {
+        if (!KoopRosterSkin::Paint(Material)) return nullptr;
+    }
+    else if (KoopSurfaces::Fans(*Part))
     {
         const auto* Sheet=Layers.Find(TEXT("albedo"));
         if (!Sheet || Layers.Num()!=1 || Sheet->UV || Alpha!=TEXT("Mask360000")) return nullptr;
@@ -933,7 +938,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         auto Match=MakeShared<FJsonObject>();
         Match->SetStringField(TEXT("material"),TEXT("match"));
         Match->SetBoolField(TEXT("twoSided"),true);
-        if (!BakeMaterial(Source,Match,Revision) || !BakeMaterial(Source,Match,KoopSurfaces::ClubKey())) return 2;
+        if (!BakeMaterial(Source,Match,Revision) || !BakeMaterial(Source,Match,KoopSurfaces::ClubKey()) ||
+            !BakeMaterial(Source,Match,KoopSurfaces::RosterKey())) return 2;
         for (const auto* Style:KoopSurfaces::SceneStyles)
         {
             auto Surface=MakeShared<FJsonObject>();
