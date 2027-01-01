@@ -275,12 +275,13 @@ export function createTourCore(tours, saved, resolveDistrict) {
     stop();
     const order = t.stops.map(s => s.name);
     const got = progress(id).map(name => order.indexOf(name)).filter(i => i >= 0);
+    const savedDirection = S.pausedDirection?.[id] === -1 ? -1 : 1;
     delete paused[id];
     syncPaused();
     // A shortened route must not pay completion credit on load.
     act = S.active = {
       id, order, got: got.length === order.length ? [] : arrivalOrder(id, got),
-      direction: S.pausedDirection?.[id] === -1 ? -1 : 1,
+      direction: savedDirection,
     };
     if (S.pausedDirection) {
       delete S.pausedDirection[id];
