@@ -37,7 +37,7 @@ test('no legal turn asks the route planner for one legal detour', async () => {
     reroute: async ctx => { calls.push(ctx); return { routeId: 'detour-7', legs: [4, 5] }; },
   });
   const result = await g.chooseRoute({ routeId: 'route-1', arriving: incoming }, [straight, right, left]);
-  assert.equal(result.status, 'closed');
+  assert.equal(result.status, 'rerouted');
   assert.equal(result.rerouted, true);
   assert.equal(result.route.routeId, 'detour-7');
   assert.equal(calls[0].reason, 'temporary-control');
