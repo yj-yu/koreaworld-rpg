@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "cheongyang-janggoksa-upper-daeungjeon",
+  "name": "청양 장곡사 상 대웅전",
+  "gu": "충남 청양군",
+  "lat": 36.417621,
+  "lon": 126.860266,
+  "h": 10.35,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -8.04,
+    -4.71
+   ],
+   [
+    7.54,
+    -5.48
+   ],
+   [
+    8.27,
+    9.41
+   ],
+   [
+    -7.31,
+    10.17
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 177.07,
+ "meta": {
+  "id": "cheongyang-janggoksa-upper-daeungjeon",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/cheongyang-janggoksa-upper-daeungjeon.glb",
+  "ry": 0.0491,
+  "coll": [
+   [
+    -6.35,
+    6.35,
+    -4.2,
+    4.35,
+    2.55
+   ],
+   [
+    -5.5,
+    5.5,
+    -3.05,
+    3.05,
+    8.55
+   ],
+   [
+    -7.7,
+    6.9,
+    -4.9,
+    9.6,
+    1.75
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.417621,
+  126.860266,
+  16,
+  "실제 건물 청양 장곡사 상 대웅전"
+ ],
+ "i18n": {
+  "청양 장곡사 상 대웅전": "Upper Daeungjeon Hall of Janggoksa Temple, Cheongyang",
+  "충남 청양군": "Cheongyang, Chungnam"
+ }
+}

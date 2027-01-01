@@ -1,0 +1,19 @@
+{
+  "id": "yesan-daeheung-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall and Gate of Daeheung, Yesan (예산대흥동헌및아문)",
+  "files": [
+    "models/heroes/yesan-daeheung-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.788549,
+    36.606395
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001740000000-34. Documented there and shown: two buildings, the hall founded in 1407 and used as township office from 1914, taken apart and restored in 1979, and its gate. The size of the hall, 6 bays (14.4 m) by 2 bays (4.8 m) with eaves at 3.3 m and a single row of rafters: tourist information of the site, https://www.ktriptips.com/kor/tourspot/1166019 . Read by eye from the official photographs: dark red timber, ochre plaster, dark lattice doors behind a porch floor, the open floor with a railing at the right end, broad steps left of the middle, shrubs; the gate with a raised middle bay, two white bays with a grey blue foot on each side, the board in four characters, walls of field stones with tiled caps. Estimated: place and heading of both buildings and the distance between them (no outline is mapped), the rooms, the rear, all sizes of the gate, the course of the yard wall, which stays open behind. Left out: the memorial stones and other monuments near the gate."
+}

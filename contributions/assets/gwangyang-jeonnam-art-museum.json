@@ -1,0 +1,19 @@
+{
+  "id": "gwangyang-jeonnam-art-museum",
+  "kind": "landmark",
+  "name": "Jeonnam Museum of Art (전남도립미술관)",
+  "files": [
+    "models/heroes/gwangyang-jeonnam-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5889349,
+    34.9677288
+  ],
+  "notes": "Original KO-OP model of the Jeonnam Museum of Art in Gwangyang (2021), retaining the game tile outline, lean, bearing, entrance, two names and forecourt. The tourism photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=523e4ac3-cb69-4f2d-baad-d221b7ac2d02 shows the gridded blue glazing, projecting white boxes, entrance frame, lawn, trees, wall and chairs. Museum photographs in https://www.kyeongin.com/article/1758575 show the second recess also seen in the earlier construction aerial, crossing walks, timber treads, railings, white bands and deep ceramic shields inside the angled glazing. Original modelling from visual comparison only. Heights, slot depths, rear and end elevations, path lengths, detailed door widths, interior arrangement, vents and lighting are estimates. The short walk above the lobby adapts the pictured stair detail to the game terrain. Underground exhibition spaces, sculptures, branding and photographs are not included."
+}

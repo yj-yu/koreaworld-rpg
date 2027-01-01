@@ -1,0 +1,19 @@
+{
+  "id": "jeju-stone-park",
+  "kind": "landmark",
+  "name": "Jeju Stone Park (제주돌문화공원)",
+  "files": [
+    "models/heroes/jeju-stone-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.658255,
+    33.450112
+  ],
+  "notes": "Procedural model of the Jeju Stone Museum in Jeju Stone Park, Gyorae-ri. https://thetravelnews.co.kr/2026/08/jeju-stone-park-48-dolhareubang-sky-pond/ gives the Sky Pond on the museum roof as 40 m across and 125 m round, and describes a building set low into the terrain and an outdoor show of 48 dolhareubang. The plan (lawn roof, pond, entrance pavilion with courts, clay-red terrace behind a curved double wall, long ramps, fan of stepped pools) and the surface colours were modelled by eye against an aerial view; no picture is copied. Surfaces are laid just above the game's terrain, which is coarser than the real site, so all levels and wall heights are estimates. Stone coursing, window bands, the sign wall and the six traditional stone figures at the entrance are estimated too."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "daegu-seomun-market",
+  "kind": "landmark",
+  "name": "Daegu Seomun Market (대구 서문시장)",
+  "files": [
+    "models/heroes/daegu-seomun-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.580741,
+    35.869095
+  ],
+  "notes": "Moved 4 m south so the arcade stands in the middle of the market street between the two blocks, read from an aerial view (Esri World Imagery, looked at only)."
+}

@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { visit, wet } from './helpers/east-world.mjs';
+import { xz } from '../public/visit/kit.js';
+import { BRIDGE, LAT, LON, PRICE, river } from '../public/visit/east/jinju/plan.js';
+import { banks, shore } from '../public/visit/east/jinju/crossing.js';
+
+assert.equal(shore(() => true, 0, 1), null);
+assert.equal(shore(() => false, 0, -1), null);
+const strip = (_, q) => Math.abs(q) < 50 && q !== 24;
+assert.equal(shore(strip, 0, 1), 50);
+assert.equal(banks(strip, () => false, BRIDGE), null);
+assert.deepEqual(banks(strip, (_, q) => Math.abs(q) > 53, BRIDGE), { n: -51, s: 51 });
+
+const w = await visit('jinju', () => import('../public/visit/east/jinju/index.js'), LAT, LON);
+const [ox, oz] = xz(LAT, LON);
+function at(s, q) {
+  const [x, z] = river(s, q);
+  return [x + ox, z + oz];
+}
+const walk = q => w.go(...at(BRIDGE.s, q)).run(.1);
+const buy = () => w.offers().find(o => o.icon === '🎫');
+const count = () => w.G.streamer.collider.solids.list.length;
+w.set(2026, 10, 9, 19).run(3);
+const { n, s } = w.P.bank;
+assert.ok(!wet(...at(BRIDGE.s, n - 4)) && !wet(...at(BRIDGE.s, s + 4)));
+assert.ok(w.triangles() <= 20000);
+assert.equal(count(), 2);
+walk(n - 4);
+const purse = w.won;
+const stale = buy();
+await Promise.all([stale.run(), stale.run()]);
+assert.equal(w.won, purse - PRICE.bridge);
+assert.equal(count(), 1);
+walk(0);
+w.set(2026, 10, 9, 23.1).run(.1);
+assert.equal(count(), 1);
+walk(s + 4);
+assert.equal(count(), 2);
+assert.equal(buy(), undefined);
+w.set(2026, 10, 10, 19).run(1);
+await buy().run();
+assert.equal(count(), 1);
+walk(0);
+walk(n - 4);
+assert.equal(count(), 2);
+await stale.run();
+assert.equal(w.won, purse - 2 * PRICE.bridge);
+
+// A pending debit must recheck the same visitor and gate after a reload.
+const wait = Promise.withResolvers();
+w.K.pay = async (won, valid) => {
+  await wait.promise;
+  if (!valid()) return false;
+  w.won -= won;
+  return true;
+};
+const pending = buy().run();
+w.go(ox + 3000, oz).run(1);
+assert.equal(count(), 0);
+walk(n - 4).run(3);
+wait.resolve();
+await pending;
+assert.equal(w.won, purse - 2 * PRICE.bridge);
+assert.equal(count(), 2);
+const edge = shore((a, b) => wet(...at(a, b)), 30, 1);
+w.go(...at(30, edge + 1.6)).run(.1);
+const launch = w.offers().find(o => o.label.includes('띄우기'));
+w.P.wait = async () => {};
+await launch.run();
+assert.equal(w.P.own.length, 1);
+assert.equal(w.won, purse - 2 * PRICE.bridge - PRICE.float);
+w.run(130, 0, .25);
+assert.ok(w.P.own[0], 'a wish stays on the water past the bend');
+const interrupted = launch.run();
+w.P.dispose();
+await interrupted;
+assert.equal(count(), 0);
+assert.equal(w.P.own.length, 0);
+assert.equal(w.won, purse - 2 * PRICE.bridge - PRICE.float);
+console.log('Jinju pontoon, one-way fares, closing, departure and return ok');

@@ -1,0 +1,19 @@
+{
+  "id": "taebaek-registry-office",
+  "kind": "landmark",
+  "name": "Former Taebaek Registry Office (구 태백등기소)",
+  "files": [
+    "models/heroes/taebaek-registry-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.02109,
+    37.102469
+  ],
+  "notes": "Oldest public office left in Taebaek, 1956: two storeys, 168.48 m2 on the ground and 335.28 m2 in all, symmetrical about a stair hall in the middle, cantilevered roofs over the entrance and over the roof house, repeated upright louvres and no ornament. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001660000000-51; official photographs were compared by eye only. Estimated: the map has no outline of it: length 25.2 m and depth 6.7 m were chosen to give the documented area with the nineteen bays counted on the photographs; place and heading (front to the east) come from the official point, the roads and the neighbouring buildings seen in the photographs. Heights, the back, the annex and the forecourt are estimated too."
+}

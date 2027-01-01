@@ -1,0 +1,19 @@
+{
+  "id": "pohang-bogyeongsa",
+  "kind": "landmark",
+  "name": "Bogyeongsa Temple, Pohang (포항 보경사)",
+  "files": [
+    "models/heroes/pohang-bogyeongsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.317842,
+    36.252228
+  ],
+  "notes": "Plan, places and angles from OpenStreetMap (ODbL): three eave outlines in one line, taken from size and order to be the gate of the Four Kings, Jeokgwangjeon and Daeungjeon. Forms from recalled facts; reference page not opened: https://encykorea.aks.ac.kr/Article/E0023210. Estimated: that reading, bay widths, heights, terraces, stairs and paint colours."
+}

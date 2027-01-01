@@ -1,0 +1,19 @@
+{
+  "id": "ruin-taean-dongmunri-buddha",
+  "kind": "landmark",
+  "name": "Rock-carved Buddha Triad in Dongmun-ri, Taean (태안 동문리 마애삼존불)",
+  "files": [
+    "models/heroes/ruin-taean-dongmunri-buddha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.298957,
+    36.767021
+  ],
+  "notes": "A 1.3 m bodhisattva between Buddhas of 2.07 m and 2.09 m, in a square niche cut into the east face of the rock (https://encykorea.aks.ac.kr/Article/E0058971). Place, heading and roof size of the hall compared with satellite imagery. Its columns and roof form, the rock around the niche and the terrace are estimates."
+}

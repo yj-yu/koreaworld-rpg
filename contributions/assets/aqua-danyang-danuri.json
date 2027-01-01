@@ -1,0 +1,19 @@
+{
+  "id": "aqua-danyang-danuri",
+  "kind": "landmark",
+  "name": "Danyang Danuri Center (단양 다누리센터)",
+  "files": [
+    "models/heroes/aqua-danyang-danuri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.370751882825,
+    36.9854106363708
+  ],
+  "notes": "Danyang County publishes the address and point at https://www.danyang.go.kr/aquarium/1109, the centre and library at https://www.danyang.go.kr/danuri/1129, and visitor maps at https://www.danyang.go.kr/aquarium/1108 and https://www.danyang.go.kr/aquarium/2193. The road direction and building site were checked against the game's regional layer, © OpenStreetMap contributors and Overture Maps Foundation (ODbL-1.0), including East Asia building footprints by Shi et al. (CC BY 4.0, doi:10.5281/zenodo.8174931). Esri World Imagery and the county exterior photographs were used for visual comparison only. Original Blender geometry, lighting and generic river fish with a teal dorsal fan. The forecourt location follows the photographs. No image pixels, lettering or copied sculpture. Dimensions, glazing, roofs, rear wings, stair count, doors, light, foliage clearance and grading are estimates. The existing bus stops and routes remain in place.\n\n단양군 안내의 수변로 111 좌표, 수족관과 도서관, 관람 동선을 참고했습니다. 부지와 도로 방향은 게임의 OpenStreetMap, Overture 지도(ODbL 1.0)와 Shi 외 동아시아 건물 외곽 자료(CC BY 4.0)를 대조했습니다. 군청 사진과 Esri 항공 영상은 눈으로만 참고했습니다. 광장에는 사진에서 본 위치에 청록색 등지느러미를 가진 민물고기를 새로 디자인했습니다. 형태와 무늬는 게임용 창작이며 사진, 문자, 조형물 원본은 포함하지 않습니다. 높이와 폭, 유리, 처마, 뒤쪽 별동, 계단 수와 문 위치, 조명, 수목 범위 및 광장 경사는 추정입니다. 기존 버스 정류장과 운행 경로는 유지합니다."
+}

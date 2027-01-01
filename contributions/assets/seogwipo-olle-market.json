@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-olle-market",
+  "kind": "landmark",
+  "name": "Seogwipo Maeil Olle Market (서귀포 매일올레시장)",
+  "files": [
+    "models/heroes/seogwipo-olle-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.56402,
+    33.248842
+  ],
+  "notes": "Rebuilt. The old model was one 26 m piece of arcade; from the air the market is a long cross of silver barrel vaults, about 720 m in all: one lane north to south and three lanes across, green flat roofs beside the main vault, a dome on a green octagon at the upper crossing and a silver dome at the lower one. The model draws these on the mapped lanes, north up, and drops no mapped building. Looked at for comparison only: the aerial view through the kit helper and the photo on https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=16a9b68f-b9a8-46aa-8969-42ae74112aba (seen from the upper crossing). The photo confirmed the round glazed crossing on white ribs, the vault, square cream posts, boxed cream eaves, boards hung across the lane and shops with stalls along both sides. Estimated: all heights (eaves 5.1 m, vault about 8.8 m above the lane), roof steps, stall positions, trade words, and the five gates with the public market name, for which no photo was found. The water channel with benches of the old model was left out because its place on this plan could not be confirmed."
+}

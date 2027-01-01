@@ -1,0 +1,19 @@
+{
+ "id": "gwangju-gg-city-hall",
+ "kind": "landmark",
+ "name": "Gwangju City Hall, Gyeonggi (경기도 광주시청)",
+ "files": [
+  "models/heroes/gwangju-gg-city-hall.glb"
+ ],
+ "license": "CC-BY-SA-4.0",
+ "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+ "author": "yj-yu",
+ "ownWork": true,
+ "noBrands": true,
+ "aiAssisted": true,
+ "origin": [
+  127.2551,
+  37.4294
+ ],
+ "notes": "Original Blender model of the city hall. Position and outline from public maps (OpenStreetMap and Overture Maps, ODbL). The teal curtain wall with its curved lower edge, the dark glazed field, the open deck on columns, the stone podium with amber blinds, entrance hall, broad stair and glazed council wing follow Commons photographs, viewed only: https://commons.wikimedia.org/wiki/File:Gyeonggi_Gwangju_City_Hall.JPG and https://commons.wikimedia.org/wiki/File:Gwangju_city_hall_-_panoramio.jpg. The solar field, plant rooms, roof garden and the round assembly hall follow Esri World Imagery, viewed only. Ten storeys, the pilotis and the jar shaped assembly hall from https://junglim.com/gwangju-city-hall/. Estimated: storey height and overall height, the rear and east sides, the interior of the deck, small fittings and lighting. Signs and flags are left out. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_gwangju_gg_city_hall.py."
+}

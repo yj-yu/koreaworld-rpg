@@ -1,0 +1,19 @@
+{
+  "id": "jeju-nexon-museum",
+  "kind": "landmark",
+  "name": "Nexon Museum, Jeju (넥슨뮤지엄)",
+  "files": [
+    "models/heroes/jeju-nexon-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4850117,
+    33.4718177
+  ],
+  "notes": "Original architecture and glazing by scripts/gen-jeju-nexon-museum.mjs. Geometry estimated using OpenStreetMap contributors (ODbL), way 375341085 and parts 714784742, 714784743 and 714784744. Heights and exterior details estimated. See audit/regional-landmarks/jeju-nexon-museum.md."
+}

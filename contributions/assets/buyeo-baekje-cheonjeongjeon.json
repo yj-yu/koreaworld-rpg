@@ -1,0 +1,19 @@
+{
+  "id": "buyeo-baekje-cheonjeongjeon",
+  "kind": "landmark",
+  "name": "Baekje Cultural Land, Cheonjeongjeon Throne Hall (백제문화단지 천정전)",
+  "files": [
+    "models/heroes/buyeo-baekje-cheonjeongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.906608,
+    36.307406
+  ],
+  "notes": "Main hall of the rebuilt Sabi palace with its inner gate, closed corridors and the east and west side courts with two halls each. Places and plan sizes follow the mapped outlines (main hall roof 31 x 20 m), position and roof plan compared with satellite imagery. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d99b97eb-60e3-4341-9160-3d50a868a2f9): the inner gate with its two dark tiled tiers, low upper storey behind a red rail with pale lattice, five bays with pink plastered ends, high pale base with a wide flight of steps, and the corridors with pink panels under pale barred windows. The main hall (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=3b180fba-8a23-455c-8a0b-647cedddb328): two tiers with a red rail between them, seven bays, three door bays in the middle, pink ends with high green barred windows, one wide flight of steps and a red rail on the pale base. Bay counts of the side halls, heights, terraces and brackets are estimates, the real board is lettered in Chinese characters. The corridors step down with the slope of the elevation data. Sources: https://www.wikitree.co.kr/articles/1126487 (five storeys, 38 m, first rebuilt Baekje wooden pagoda, painted timber and tiled roofs) and https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500248 (parts of the complex)."
+}

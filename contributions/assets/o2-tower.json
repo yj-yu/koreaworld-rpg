@@ -1,0 +1,19 @@
+{
+  "id": "o2-tower",
+  "kind": "landmark",
+  "name": "O2 Tower at 83 Uisadang-daero (의사당대로 83 오투타워)",
+  "files": [
+    "models/heroes/o2-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92345395653,
+    37.52336345201
+  ],
+  "notes": "Original procedural model for parcel -10_9 #17. Kept the game footprint and 134.5 m height. The curved plan, 23 occupied floors, silver bands, blue glass and darker podium were checked against https://www.officefind.co.kr/여의도동23-6오투타워구-hp빌딩. Compared OpenStreetMap contributors' ways https://www.openstreetmap.org/way/681806718 and https://www.openstreetmap.org/way/681806726 for the smaller oval above the main roof. Esri World Imagery Wayback 13851, 12718 and 51127 show the deck and service bays. Checked the station approach against NGII HD Map A223BG017088 and B223BG018892 via V-World. The rounded entrance hood continues the banded facade. The station view guided the strong horizontal ribbons, dark reflected strips at the curved ends and open frame at the roof. Panel counts and metal profiles are estimates. The door covers follow the measured ground slope in the game. Its dimensions, door layout, signs, interior lights, roof equipment and detailing are estimates. The lift serves gameplay. No photos, map pixels or logos are embedded. Rebuild with scripts/gen-yeouido-station-offices.mjs."
+}

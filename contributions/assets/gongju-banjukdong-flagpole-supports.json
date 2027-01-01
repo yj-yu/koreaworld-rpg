@@ -1,0 +1,14 @@
+{
+  "id": "gongju-banjukdong-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports in Banjuk-dong, Gongju (공주 반죽동 당간지주)",
+  "files": ["models/heroes/gongju-banjukdong-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "aiAssisted": true,
+  "noBrands": true,
+  "origin": [127.122432, 36.451689],
+  "notes": "Original procedural Blender geometry and vertex colors. Unplaced. Provisional WGS84 point 127.122432 E, 36.451689 N from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123401500000&pageNo=1_1_1_1. The Korea Heritage Service lists granodiorite and height 3290 mm (https://digital.khs.go.kr/heri/heriDetail.do?ctptUid=13898859668009200194). The Academy of Korean Studies reports 3.29 m, roughly 1 m of crown curvature and a lower socket about 0.50 m above the foot (https://encykorea.aks.ac.kr/Article/E0004469). Applying 3.29 m to each exposed shaft above an estimated 0.33 m base is an interpretation. The 2017 survey gallery (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748266326900424&ctptNo=1123401500000&ctptUid=13898859668009200194) supports the curved outer shoulders, three raised bands, inner top slots and lower east face loss. Estimated sections 0.49 x 0.56 m, clear gap 0.49 m. Socket depths, damage, base seams, shallow relief and color are approximate. Reimported GLB measures 2.32 x 3.62 x 1.59 m XYZ, Y up, origin at base center, nominal south toward +Z. South and high oblique renders and paired profile, band and pin seat ray checks passed. Confirm height datum, center, grade and bearing before placement. See audit/regional-landmarks/gongju-banjukdong-flagpole-supports.md."
+}

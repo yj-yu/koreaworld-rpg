@@ -1,0 +1,19 @@
+{
+  "id": "civic-changwon-city-hall",
+  "kind": "landmark",
+  "name": "Changwon Special City Hall (창원특례시청)",
+  "files": [
+    "models/heroes/civic-changwon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.681837,
+    35.22791
+  ],
+  "notes": "Four storey cream panelled front with punched windows, boxed portico with the name, round stair towers, link bands and roof screen follow the photo \"Changwon City Hall\" on Wikimedia Commons (https://commons.wikimedia.org/w/index.php?search=Changwon+City+Hall , taken in 2016, viewed only); the screen is left blank. Plan and turn from the map footprint (ODbL), wing tips and portico after public aerial imagery (viewed only). Heights from storey counts, the rear, wing ends and roof rooms are estimated."
+}

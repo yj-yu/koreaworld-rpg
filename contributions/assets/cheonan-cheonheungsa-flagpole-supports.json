@@ -1,0 +1,14 @@
+{
+  "id": "cheonan-cheonheungsa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Cheonheungsa Temple Site, Cheonan (천안 천흥사지 당간지주)",
+  "files": ["models/heroes/cheonan-cheonheungsa-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "aiAssisted": true,
+  "noBrands": true,
+  "origin": [127.213630, 36.872205],
+  "notes": "Original procedural Blender stonework, unplaced. Provisional WGS84 127.213630 E, 36.872205 N from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123400990000&pageNo=1_1_1_1. September 2017 KHS survey sheets 005, 007 to 010 at https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748266533900443&ctptNo=1123400990000&ctptUid=13898859667619200161 give crown datum +4.754 m and clear gaps 0.706, 0.710 and 0.695 m. These dimensioned sections take precedence over the 3 m height and 0.60 m spacing in https://encykorea.aks.ac.kr/Article/E0056102. Modeled grade 0.33 m below datum, left crown loss, joint widths, relief depths, slots and weathering are estimates. Base center at Y=0, front +Z, exported XYZ 3.65 x 5.08 x 2.81 m. Reimported shaft, slot, panel and socket probes passed. Confirm center, grade, crown condition and bearing before placement. See audit/regional-landmarks/cheonan-cheonheungsa-flagpole-supports.md."
+}

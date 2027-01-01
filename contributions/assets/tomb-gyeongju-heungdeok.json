@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-heungdeok",
+  "kind": "landmark",
+  "name": "Gyeongju Tomb of King Heungdeok (경주 흥덕왕릉)",
+  "files": [
+    "models/heroes/tomb-gyeongju-heungdeok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.207954,
+    36.019322
+  ],
+  "notes": "Mound, posts and the line of the approach set to an aerial view (Esri World Imagery, viewed only)."
+}

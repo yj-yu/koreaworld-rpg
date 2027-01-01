@@ -1,0 +1,19 @@
+{
+  "id": "hapcheon-bluehouse-set",
+  "kind": "landmark",
+  "name": "Hapcheon Blue House Film Set (합천 청와대 세트장)",
+  "files": [
+    "models/heroes/hapcheon-bluehouse-set.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0739577,
+    35.554728
+  ],
+  "notes": "Roof plans, terrace, porch and place from an Esri World Imagery aerial view (looked at only). Nine upper bays, white ridges, wings with the gable end to the front, balustrade and porch after the photo on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=355e8dbe-28e1-4eca-9189-fecea7464be7 (looked at only). Heights, the rear, wall details behind the pines and the forecourt wall are estimated."
+}

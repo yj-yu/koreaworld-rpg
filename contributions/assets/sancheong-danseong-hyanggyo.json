@@ -1,0 +1,19 @@
+{
+  "id": "sancheong-danseong-hyanggyo",
+  "kind": "landmark",
+  "name": "Myeongnyundang, Danseong County School, Sancheong (산청 단성향교 명륜당)",
+  "files": [
+    "models/heroes/sancheong-danseong-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.955135,
+    35.30898
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0020930000000-38. Documented there and shown: the lecture hall of 1725 in the manner of a raised pavilion, with a roof in the shape of the letter 工. Read by eye from the official photographs: three middle bays with board windows over an open passage, rooms at both ends under roofs that run across with grey boarded gables to the outside and to the yard, clay walls, two blocks of rubble with steps between them, the floor nearly level with the yard behind, open porches on the yard side of the rooms, bent beams and plaster between the rafters, the name board. Estimated: bay widths and depth (fitted to the mapped outline of 15 by 8.5 m of the eaves), all heights, how the two roofs meet, the step of the passage, windows in the side walls, the strokes on the board. Left out: the shrine, study halls and outer range of the school, which are mapped round it."
+}

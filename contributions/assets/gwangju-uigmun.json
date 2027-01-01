@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-uigmun",
+  "kind": "landmark",
+  "name": "Uigmun West Gate, Namhansanseong (남한산성 서문 우익문)",
+  "files": [
+    "models/heroes/gwangju-uigmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1760397,
+    37.4846478
+  ],
+  "notes": "Original mesh from scripts/gen-jihwamun.mjs. OSM contributors (ODbL), https://ko.wikipedia.org/wiki/남한산성 and Commons 남한산성_서문_(2).jpg. Estimated wall, gatehouse, approach stairs, lighting and passage length."
+}

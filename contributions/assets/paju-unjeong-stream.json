@@ -1,0 +1,19 @@
+{
+  "id": "paju-unjeong-stream",
+  "kind": "landmark",
+  "name": "Unjeong residential block 109-111, Paju",
+  "files": [
+    "models/heroes/paju-unjeong-stream.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7639297,
+    37.7250038
+  ],
+  "notes": "Original geometry and lighting by scripts/gen-regional-highrises.mjs. Tile plans from OpenStreetMap contributors (ODbL). Entrances, facades, lighting and shop boundaries estimated. Survey and heights in audit/regional-landmarks/unjeong.md."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-shinheung-auditorium",
+  "kind": "landmark",
+  "name": "Shinheung High School Auditorium, Jeonju (전주 신흥고등학교 강당과 본관 포치)",
+  "files": [
+    "models/heroes/jeonju-shinheung-auditorium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.136291,
+    35.815421
+  ],
+  "notes": "Auditorium and gymnasium given by Mrs Richardson and finished in 1936, oblong brick building with a gabled roof, basement and upper floors, 1,043 m2 built over, 2,448 m2 in all, projecting entrance with three round arches. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001720000000-35; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the west gable as the front, the side and rear walls, the roof covering, the inscription (only hinted at). The porch that remains of the main building of 1928 is not modelled: none of the photographs seen shows it."
+}

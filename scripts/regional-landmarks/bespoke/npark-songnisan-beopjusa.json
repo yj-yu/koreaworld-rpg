@@ -1,0 +1,71 @@
+{
+ "hero": {
+  "id": "npark-songnisan-beopjusa",
+  "name": "속리산 법주사 일주문",
+  "gu": "충북 보은군",
+  "lat": 36.538994,
+  "lon": 127.830459,
+  "h": 8.3,
+  "exclusionRadius": 6,
+  "exclusionOutline": [
+   [
+    -1.79,
+    -5.08
+   ],
+   [
+    5.33,
+    0.74
+   ],
+   [
+    1.79,
+    5.08
+   ],
+   [
+    -5.33,
+    -0.74
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 361.23,
+ "meta": {
+  "id": "npark-songnisan-beopjusa",
+  "r": 6,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/npark-songnisan-beopjusa.glb",
+  "ry": -0.685,
+  "coll": [
+   [
+    -3.45,
+    -2.05,
+    -1.75,
+    1.75,
+    8.1
+   ],
+   [
+    2.05,
+    3.45,
+    -1.75,
+    1.75,
+    8.1
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.538994,
+  127.830459,
+  9,
+  "실제 건물 속리산 법주사 일주문"
+ ],
+ "i18n": {
+  "속리산 법주사 일주문": "One-pillar Gate of Beopjusa, Songnisan",
+  "충북 보은군": "Boeun, Chungbuk"
+ }
+}

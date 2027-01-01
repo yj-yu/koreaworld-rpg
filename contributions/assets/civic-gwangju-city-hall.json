@@ -1,0 +1,19 @@
+{
+  "id": "civic-gwangju-city-hall",
+  "kind": "landmark",
+  "name": "Gwangju Metropolitan City Hall (광주광역시청)",
+  "files": [
+    "models/heroes/civic-gwangju-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8515,
+    35.1601
+  ],
+  "notes": "Gwangju Metropolitan City Hall, original model at real scale. The published 2004 record of the architects gives 18 storeys over two basements, a footprint of 13,177 square metres and walls of granite, low-reflection glass, aluminium and corrugated sheet. The plan follows the mapped outline (OpenStreetMap / Overture, ODbL) and was compared by eye with public aerial imagery (nothing copied): the tower with helipad at the east end, the white elliptical drum on the podium, the long south bar with its roof garden, the slab turned by nine degrees, the west block round an open steel-framed court, the canopy and the white arch of the forecourt. The memorial sculpture in the park is left out. Storey heights, the 43 m top of the drum, the 12 m arch, facade bays, doors and night lighting are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "busan-mobilization-museum",
+  "kind": "landmark",
+  "name": "National Memorial Museum of Forced Mobilization under Japanese Occupation (국립일제강제동원역사관)",
+  "files": [
+    "models/heroes/busan-mobilization-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0920927,
+    35.1245622
+  ],
+  "notes": "Original suspended gallery, stone outer skin, stairs and remembrance garden built by scripts/gen-busan-mobilization-museum.mjs. OpenStreetMap contributors, ODbL, way 468920841. Approximate facade, heights and outdoor paths. See audit/regional-landmarks/busan-mobilization-museum.md."
+}

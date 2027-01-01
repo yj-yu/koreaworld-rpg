@@ -1,0 +1,19 @@
+{
+  "id": "rural-gokseong-train-village",
+  "kind": "landmark",
+  "name": "Gokseong Seomjingang Train Village Plaza (곡성 섬진강 기차마을 광장)",
+  "files": [
+    "models/heroes/rural-gokseong-train-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.308518,
+    35.277637
+  ],
+  "notes": "Tracks, platform and square of the Seomjin River Train Village, Gokseong, behind the former Jeolla Line station of 1933, which is a registered heritage building (https://ko.wikipedia.org/wiki/%EA%B3%A1%EC%84%B1%EC%97%AD_(%EC%84%AC%EC%A7%84%EA%B0%95_%EA%B8%B0%EC%B0%A8%EB%A7%88%EC%9D%84)) and has its own model. A satellite picture gives the layout at real scale: the island platform with three dark shelters of about 14 by 8 m, the yellow safety lines, the tracks on both sides, the paved square with old sidings running into it, and the square lawn court on the garden side. A visitkorea photo (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=2182a7d4-8965-44ce-bcf4-a0e196804f9a, looked at for comparison only) confirms a black steam engine with dark, cream-banded coaches beside a gravel track; the shapes here are generic, not measured, and no train stood at the platform in the picture. Shelter posts, all heights, the signs, lamps, planting and the stone on the lawn are estimated."
+}

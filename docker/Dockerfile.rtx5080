@@ -1,0 +1,117 @@
+# RTX 5080 (Blackwell sm_120, CUDA 12.8) NationSim + Mind Service workstation image
+FROM nvidia/cuda:12.8.0-runtime-ubuntu24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    NSIM_PROFILE=rtx5080-balanced \
+    NSIM_HOST=0.0.0.0 \
+    NSIM_PORT=8765 \
+    MINDS_PORT=8787 \
+    MACRO_PORT=8788 \
+    NSIM_STATE_DIR=/app/.cache/nationsim-state
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bash \
+      ca-certificates \
+      curl \
+      gnupg \
+      python3.12 \
+      python3-pip \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
+       > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# PyTorch 2.7+ with CUDA 12.8 wheels for Blackwell sm_120 (RTX 5080)
+RUN python3 -m pip install --break-system-packages \
+      --index-url https://download.pytorch.org/whl/cu128 \
+      torch \
+    && python3 -m pip install --break-system-packages numpy websockets
+
+WORKDIR /app
+
+# Copy only runtime files required by backbone.py, macro-service.mjs, and mind-service.mjs
+COPY research/nationsim/ research/nationsim/
+COPY research/seoulsim/macro-service.mjs research/seoulsim/macro-service.mjs
+COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
+COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
+COPY research/seoulsim/epidemiology-live.mjs research/seoulsim/epidemiology-live.mjs
+COPY research/seoulsim/climate-energy-live.mjs research/seoulsim/climate-energy-live.mjs
+COPY research/seoulsim/plant-fleet.mjs research/seoulsim/plant-fleet.mjs
+COPY public/energy/plants-core.js public/energy/plants-core.js
+COPY public/data/energy/power-plants.json public/data/energy/power-plants.json
+COPY research/seoulsim/housing-credit-live.mjs research/seoulsim/housing-credit-live.mjs
+COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logistics-live.mjs
+COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
+COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
+COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
+COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
+COPY research/seoulsim/society/ research/seoulsim/society/
+COPY research/seoulsim/society/persona-modules/ research/seoulsim/society/persona-modules/
+COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
+COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
+COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json
+COPY research/seoulsim/data/korea-targets.json research/seoulsim/data/korea-targets.json
+COPY research/seoulsim/data/kr-calibration-anchors.json research/seoulsim/data/kr-calibration-anchors.json
+COPY research/seoulsim/data/kr-deep-personas.json research/seoulsim/data/kr-deep-personas.json
+COPY research/seoulsim/data/kr-panel-benchmark-cells.json research/seoulsim/data/kr-panel-benchmark-cells.json
+COPY public/data/world-static.json public/data/world-static.json
+COPY public/data/korea-atlas.json public/data/korea-atlas.json
+COPY public/data/seoul-dongs.json public/data/seoul-dongs.json
+COPY public/data/subway-stations.json public/data/subway-stations.json
+COPY public/data/seoul-metro-hours.json public/data/seoul-metro-hours.json
+COPY public/data/port-freight.json public/data/port-freight.json
+COPY public/data/tunnel-roads.json public/data/tunnel-roads.json
+COPY public/data/repo-context.json public/data/repo-context.json
+COPY public/data/social/korea-social.json public/data/social/korea-social.json
+COPY public/data/social/seoul-social.json public/data/social/seoul-social.json
+COPY public/data/gov/ public/data/gov/
+COPY public/data/economy/ public/data/economy/
+COPY public/data/npc/psyche.json public/data/npc/psyche.json
+COPY public/data/npc/ko-personas-tables.json public/data/npc/ko-personas-tables.json
+COPY public/economy/econ-core.js public/economy/econ-core.js
+COPY public/gov/gov-model.js public/gov/gov-model.js
+COPY public/gov/gov-nation.js public/gov/gov-nation.js
+COPY public/social/social-model.js public/social/social-model.js
+COPY public/npc/npc-sim.js public/npc/npc-sim.js
+COPY public/npc/ko-personas.js public/npc/ko-personas.js
+COPY public/npc/neighbor-voice.js public/npc/neighbor-voice.js
+COPY public/npc/kid-names.js public/npc/kid-names.js
+COPY public/npc/psyche.js public/npc/psyche.js
+COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
+COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
+COPY public/lib/game-day.js public/lib/game-day.js
+COPY public/lib/sun-times.js public/lib/sun-times.js
+COPY public/god/body.js public/god/body.js
+COPY public/lib/kr-wage.js public/lib/kr-wage.js
+COPY public/lib/kr-life-economy.js public/lib/kr-life-economy.js
+COPY public/lib/tenure.js public/lib/tenure.js
+COPY public/lib/car-tax.js public/lib/car-tax.js
+COPY public/lib/holding-tax.js public/lib/holding-tax.js
+COPY public/lib/household-debt.js public/lib/household-debt.js
+COPY public/lib/credit-paydays.js public/lib/credit-paydays.js
+COPY public/lib/savings-interest.js public/lib/savings-interest.js
+COPY public/lib/tutoring.js public/lib/tutoring.js
+COPY public/lib/college-fee.js public/lib/college-fee.js
+COPY public/lib/car-insurance.js public/lib/car-insurance.js
+COPY public/lib/self-tax.js public/lib/self-tax.js
+COPY public/lib/kr-paycheck.js public/lib/kr-paycheck.js
+COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
+COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs
+COPY scripts/import-kr-personas.mjs scripts/import-kr-personas.mjs
+COPY scripts/bench-ablation-ease.mjs scripts/bench-ablation-ease.mjs
+COPY scripts/bench-social-world-model.mjs scripts/bench-social-world-model.mjs
+COPY scripts/export-paper-artifacts.mjs scripts/export-paper-artifacts.mjs
+
+RUN chmod +x scripts/run-rtx5080-server.sh && mkdir -p /app/.cache/nationsim-state
+
+EXPOSE 8765
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=45s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8765/healthz || exit 1
+
+ENTRYPOINT ["bash", "scripts/run-rtx5080-server.sh"]

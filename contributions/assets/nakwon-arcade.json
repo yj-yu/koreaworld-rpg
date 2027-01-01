@@ -1,0 +1,19 @@
+{
+  "id": "nakwon-arcade",
+  "kind": "landmark",
+  "name": "Nakwon Arcade (낙원악기상가)",
+  "files": [
+    "models/heroes/nakwon-arcade.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9878144,
+    37.572719
+  ],
+  "notes": "Original procedural model by scripts/gen-nakwon-arcade.mjs on parcel 1_-2 #603, Samil-daero 428, Jongno-gu, Seoul. Outlines of the shops and of the flats follow Overture Maps 2026-11-18.0 (OpenStreetMap contributors, ODbL). Storeys and uses are published (Korean Wikipedia, Seoul Mediahub). Photographs on Seoul Mediahub (2020, 2026), Kyunghyang Shinmun and Seoul Shinmun were looked at for the fronts, the piers and mesh ceiling over the road, the outside stairs, the garden court and the colours after the 2025 repainting. Storey heights, places of piers, street-level rooms, the east and north walls, roof plant and lights are estimates. Posters, the hanging and shop windows are own drawings. Names are place identifiers in neutral strokes. No imagery, emblem or third-party geometry embedded."
+}

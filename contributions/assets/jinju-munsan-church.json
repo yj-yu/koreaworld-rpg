@@ -1,0 +1,19 @@
+{
+  "id": "jinju-munsan-church",
+  "kind": "landmark",
+  "name": "Munsan Catholic Church, Jinju (진주 문산성당)",
+  "files": [
+    "models/heroes/jinju-munsan-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.168831,
+    35.1724
+  ],
+  "notes": "Front 10.2 m, length 37.8 m and height 23.4 m from https://encykorea.aks.ac.kr/Article/E0069926; place and roof outlines from an aerial view; form compared with public tourism photographs. Estimated: storey heights, window sizes, the flared stair and the bays of the older hanok church."
+}

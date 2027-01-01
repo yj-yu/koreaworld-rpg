@@ -1,0 +1,19 @@
+{
+  "id": "gwangyang-county-office",
+  "kind": "landmark",
+  "name": "Former Gwangyang County Office (구 광양군청)",
+  "files": [
+    "models/heroes/gwangyang-county-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.586124,
+    34.975757
+  ],
+  "notes": "County office with a simple plan and a porch standing out from the middle of the front; one storey is registered, the storey over the left wing is a later addition. Porch, rounded rooms beside it, dark red foot, tall windows and roofs follow the photographs in the present white and red paint. Outline and heading from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0004440000000-36; official photographs were compared by eye only. Estimated: heights, the rear and the ends, the marks on the wooden board. The banner over the porch and the car park are left out."
+}

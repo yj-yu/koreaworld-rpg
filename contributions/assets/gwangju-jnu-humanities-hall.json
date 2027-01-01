@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-jnu-humanities-hall",
+  "kind": "landmark",
+  "name": "Chonnam National University Humanities Building 1 (광주 전남대학교 인문대학 1호관)",
+  "files": [
+    "models/heroes/gwangju-jnu-humanities-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.904639,
+    35.17739
+  ],
+  "notes": "First building of the university, 1955, designed by a Gwangju architect and built with bricks from a kiln set up for it: three storeys in the middle, single storey lecture halls at both ends, 4,342.9 m2, pointed arch at the entrance, rectangular, round and arched windows. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000960000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of window bays, the south-east side as the front, the drawing of the central gable (small in the photographs), the rear stair block, planting."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "haman-museum",
+  "kind": "landmark",
+  "name": "Haman Museum (함안박물관)",
+  "files": [
+    "models/heroes/haman-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.403417,
+    35.268895
+  ],
+  "notes": "Plan from an aerial view and OpenStreetMap (ODbL), front from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ebfd4f74-7701-4de9-b88f-ecf5576a21c7, for reference only and not stored. Stone clad wing over the forecourt, board marked concrete wing on posts with a louvred gallery, glazed footbridge, 20 m tower in the form of a fired clay jar stand with a flame shaped cut. Estimated: all heights (scaled from the photo), rear and side walls, colours."
+}

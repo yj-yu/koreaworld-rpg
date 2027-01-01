@@ -1,0 +1,14 @@
+{
+  "id": "sancheong-dansoksa-east-pagoda",
+  "kind": "landmark",
+  "name": "East Three-story Stone Pagoda at Dansoksa Temple Site, Sancheong (산청 단속사지 동 삼층석탑)",
+  "files": ["models/heroes/sancheong-dansoksa-east-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.899849916022, 35.321230299946],
+  "notes": "Original procedural Blender geometry and vertex colors. East tower only. Provisional WGS84 locator [127.899849916022, 35.321230299946] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123800720000 (2016 south view). Keep unplaced until the east base center, grade and bearing are confirmed. Base centered at Y=0, +Z review front. https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123800720000&ctptUid=13898859667418200144 lists height 5320 and depth 2920, interpreted as 5.32 and 2.92 m. Equal width, heights of individual courses, eave widths 1.74/1.49/1.24 m, corner lifts, seams, worn lotus and tones are estimates. https://encykorea.aks.ac.kr/Article/E0013605 describes five underside steps and one upper seat per roof. Compared the double base, taper and surviving finial with the 2017 oblique and roof photographs. Blender reimport checked centered bounds and ray profiles at all three roofs. See audit/regional-landmarks/sancheong-dansoksa-east-pagoda.md."
+}

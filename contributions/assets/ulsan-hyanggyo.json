@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-hyanggyo",
+  "kind": "landmark",
+  "name": "Ulsan Hyanggyo Confucian School (울산향교)",
+  "files": [
+    "models/heroes/ulsan-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.315826,
+    35.560571
+  ],
+  "notes": "Bay counts, roof types and the study court in front of the shrine court: https://encykorea.aks.ac.kr/Article/E0040488 . Position: https://www.ktriptips.com/kor/tourspot/128188 ; main hall places, sizes and angle: OpenStreetMap contributors (ODbL). Places of the side halls, inner gate and walls, heights and colours are estimated."
+}

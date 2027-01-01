@@ -1,0 +1,19 @@
+{
+  "id": "goheung-sorokdo-lighthouse",
+  "kind": "landmark",
+  "name": "Goheung Sorokdo Lighthouse (고흥 소록도 등대)",
+  "files": [
+    "models/heroes/goheung-sorokdo-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.11363,
+    34.50328
+  ],
+  "notes": "The old Sorokdo light in Goheung, a 7.5 m round tower of white painted brick on the southern tip of the island, built in 1937 by leprosy patients under forced labour and out of use since 2011. Source: https://ibiblio.org/lighthouse/krgohe.htm . Taper, brick pattern and wear, door, windows, gallery, lantern, court wall and path are estimates, and the lamp room is left dark because the light is no longer in service. The exact spot on the headland is not confirmed."
+}

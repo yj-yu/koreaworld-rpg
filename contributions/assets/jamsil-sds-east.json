@@ -1,0 +1,19 @@
+{
+  "id": "jamsil-sds-east",
+  "kind": "landmark",
+  "name": "Hyanggun Tower A at 123 Olympic-ro 35-gil (향군타워 A동 동관)",
+  "files": [
+    "models/heroes/jamsil-sds-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.10138308233,
+    37.51649549347
+  ],
+  "notes": "Original model of the east office on parcel 21_11 #29. The west wing on #6 is a separate building. The campus directory at https://www.samsungsds.com/kr/company/global_offices/about_global_offices.html lists the east and west addresses as 123 and 125. The building register reproduced at https://xn--hq1bk10a0wb12g.kr/kiosk-facility/kiosk-1p3io2n/ gives 30 floors above ground and a height of 129.8 m. The source tile retains its 105 m record. The model uses the terrain and all 20 survey corners. The vertical stone weave, glazed bays, four-storey sky garden and public walk with water and decking follow the architect's description at https://www.haeahn.com/ko/project/detail.do?prjctSeq=637. Floor areas at https://heyzip.kr/building/1171010200100070029 guide the setbacks above floor 26. The garden orientation, entrances, panel layout, lighting, planting and rooftop equipment are estimates. The lift and stairs are designed for gameplay. No photographs, logo artwork or map imagery are embedded. Rebuild with scripts/gen-jamsil-sds-east.mjs."
+}

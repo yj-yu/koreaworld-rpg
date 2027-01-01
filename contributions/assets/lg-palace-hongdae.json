@@ -1,0 +1,19 @@
+{
+  "id": "lg-palace-hongdae",
+  "kind": "landmark",
+  "name": "LG Palace Hongdae (LG 팰리스)",
+  "files": [
+    "models/heroes/lg-palace-hongdae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.923425,
+    37.556071
+  ],
+  "notes": "Stone piers and horizontal window bands. Original Blender exterior on the existing 71.9 m game block. Ground-floor shops and roof come from the map. Elevation details, depth and night lighting are estimates. Sources and reconstruction limits in the West Seoul section of docs/ASSETS.md."
+}

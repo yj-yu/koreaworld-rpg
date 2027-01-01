@@ -1,0 +1,719 @@
+{
+  "catalog": "reusable-kr-county-halls-5day-markets",
+  "batch": "reusable-kr-county-halls-5day-markets",
+  "testFile": "tests/reusable-kr-county-halls-5day-markets.mjs",
+  "archetypes": [
+    {
+      "variant": "hall",
+      "id": "shared-kr-county-hall",
+      "glb": "models/heroes/shared-kr-county-hall.glb",
+      "manifest": "contributions/assets/shared-kr-county-hall.json",
+      "triangles": 2012,
+      "bytes": 86728,
+      "drawCalls": 2,
+      "baseHeight": 16.8,
+      "minY": -6,
+      "footprint": [
+        44,
+        30
+      ]
+    },
+    {
+      "variant": "market5",
+      "id": "shared-kr-5day-market",
+      "glb": "models/heroes/shared-kr-5day-market.glb",
+      "manifest": "contributions/assets/shared-kr-5day-market.json",
+      "triangles": 2082,
+      "bytes": 94292,
+      "drawCalls": 2,
+      "baseHeight": 9.4,
+      "minY": -6,
+      "footprint": [
+        40,
+        28
+      ]
+    },
+    {
+      "variant": "farm",
+      "id": "shared-kr-farm-direct-market",
+      "glb": "models/heroes/shared-kr-farm-direct-market.glb",
+      "manifest": "contributions/assets/shared-kr-farm-direct-market.json",
+      "triangles": 2192,
+      "bytes": 95848,
+      "drawCalls": 2,
+      "baseHeight": 10.2,
+      "minY": -6,
+      "footprint": [
+        38,
+        26
+      ]
+    }
+  ],
+  "standalone": {
+    "county-boseong-5day-market": "market5",
+    "county-damyang-5day-market": "market5",
+    "county-wando-farm-market": "farm"
+  },
+  "landmarks": [
+    {
+      "category": "county-hall-5day-market",
+      "variant": "hall",
+      "hero": {
+        "id": "county-ganghwa-hall",
+        "name": "강화군청",
+        "gu": "인천 강화군",
+        "lat": 37.7465,
+        "lon": 126.4881,
+        "h": 17.14,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 16,
+      "meta": {
+        "id": "county-ganghwa-hall",
+        "r": 29,
+        "far": false,
+        "near": 1550,
+        "pre": 310,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-county-hall.glb",
+        "ry": 0.1,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.85,
+            17.85,
+            -12.75,
+            -0.51,
+            17.14
+          ],
+          [
+            -19.89,
+            -12.75,
+            -0.51,
+            5.61,
+            8.98
+          ],
+          [
+            12.75,
+            19.89,
+            -0.51,
+            5.61,
+            8.98
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7465,
+        126.4881,
+        26,
+        "군청사 강화군청"
+      ],
+      "i18n": {
+        "강화군청": "Ganghwa County Office",
+        "인천 강화군": "Ganghwa, Incheon"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "hall",
+      "hero": {
+        "id": "county-gapyeong-hall",
+        "name": "가평군청",
+        "gu": "경기 가평군",
+        "lat": 37.8315,
+        "lon": 127.5095,
+        "h": 17.14,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 74,
+      "meta": {
+        "id": "county-gapyeong-hall",
+        "r": 29,
+        "far": false,
+        "near": 1550,
+        "pre": 310,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-county-hall.glb",
+        "ry": 0.2,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.85,
+            17.85,
+            -12.75,
+            -0.51,
+            17.14
+          ],
+          [
+            -19.89,
+            -12.75,
+            -0.51,
+            5.61,
+            8.98
+          ],
+          [
+            12.75,
+            19.89,
+            -0.51,
+            5.61,
+            8.98
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8315,
+        127.5095,
+        26,
+        "군청사 가평군청"
+      ],
+      "i18n": {
+        "가평군청": "Gapyeong County Office",
+        "경기 가평군": "Gapyeong, Gyeonggi"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "hall",
+      "hero": {
+        "id": "county-inje-hall",
+        "name": "인제군청",
+        "gu": "강원 인제군",
+        "lat": 38.0697,
+        "lon": 128.1703,
+        "h": 16.8,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 237.44,
+      "meta": {
+        "id": "county-inje-hall",
+        "r": 28,
+        "far": false,
+        "near": 1550,
+        "pre": 310,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-county-hall.glb",
+        "ry": 0.3,
+        "scale": 1,
+        "coll": [
+          [
+            -17.5,
+            17.5,
+            -12.5,
+            -0.5,
+            16.8
+          ],
+          [
+            -19.5,
+            -12.5,
+            -0.5,
+            5.5,
+            8.8
+          ],
+          [
+            12.5,
+            19.5,
+            -0.5,
+            5.5,
+            8.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.0697,
+        128.1703,
+        26,
+        "군청사 인제군청"
+      ],
+      "i18n": {
+        "인제군청": "Inje County Office",
+        "강원 인제군": "Inje, Gangwon"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "hall",
+      "hero": {
+        "id": "county-buyeo-hall",
+        "name": "부여군청",
+        "gu": "충남 부여군",
+        "lat": 36.2756,
+        "lon": 126.9098,
+        "h": 17.3,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 23.97,
+      "meta": {
+        "id": "county-buyeo-hall",
+        "r": 29,
+        "far": false,
+        "near": 1550,
+        "pre": 310,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-county-hall.glb",
+        "ry": 0.05,
+        "scale": 1.03,
+        "coll": [
+          [
+            -18.03,
+            18.03,
+            -12.88,
+            -0.52,
+            17.3
+          ],
+          [
+            -20.09,
+            -12.88,
+            -0.52,
+            5.67,
+            9.06
+          ],
+          [
+            12.88,
+            20.09,
+            -0.52,
+            5.67,
+            9.06
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.2756,
+        126.9098,
+        26,
+        "군청사 부여군청"
+      ],
+      "i18n": {
+        "부여군청": "Buyeo County Office",
+        "충남 부여군": "Buyeo, Chungnam"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "hall",
+      "hero": {
+        "id": "county-taean-hall",
+        "name": "태안군청",
+        "gu": "충남 태안군",
+        "lat": 36.7456,
+        "lon": 126.2981,
+        "h": 17.14,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 46.16,
+      "meta": {
+        "id": "county-taean-hall",
+        "r": 29,
+        "far": false,
+        "near": 1550,
+        "pre": 310,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-county-hall.glb",
+        "ry": 0.15,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.85,
+            17.85,
+            -12.75,
+            -0.51,
+            17.14
+          ],
+          [
+            -19.89,
+            -12.75,
+            -0.51,
+            5.61,
+            8.98
+          ],
+          [
+            12.75,
+            19.89,
+            -0.51,
+            5.61,
+            8.98
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7456,
+        126.2981,
+        26,
+        "군청사 태안군청"
+      ],
+      "i18n": {
+        "태안군청": "Taean County Office",
+        "충남 태안군": "Taean, Chungnam"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "market5",
+      "hero": {
+        "id": "county-jeongseon-5day-market",
+        "name": "정선 5일장",
+        "gu": "강원 정선군",
+        "lat": 37.3812,
+        "lon": 128.6626,
+        "h": 9.87,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 312.14,
+      "meta": {
+        "id": "county-jeongseon-5day-market",
+        "r": 27,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-5day-market.glb",
+        "ry": 0.22,
+        "scale": 1.05,
+        "coll": [
+          [
+            -17.85,
+            -3.68,
+            -11.03,
+            -1.58,
+            9.87
+          ],
+          [
+            3.68,
+            17.85,
+            -11.03,
+            -1.58,
+            9.87
+          ],
+          [
+            -17.32,
+            -7.88,
+            4.73,
+            11.03,
+            5.46
+          ],
+          [
+            7.88,
+            17.32,
+            4.73,
+            11.03,
+            5.46
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3812,
+        128.6626,
+        24,
+        "전통5일장 정선 5일장"
+      ],
+      "i18n": {
+        "정선 5일장": "Jeongseon 5-Day Traditional Market",
+        "강원 정선군": "Jeongseon, Gangwon"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "market5",
+      "hero": {
+        "id": "county-yangpyeong-5day-market",
+        "name": "양평 물맑은 5일장",
+        "gu": "경기 양평군",
+        "lat": 37.49152,
+        "lon": 127.4952,
+        "h": 9.78,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 40.59,
+      "meta": {
+        "id": "county-yangpyeong-5day-market",
+        "r": 27,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-5day-market.glb",
+        "ry": 0.28,
+        "scale": 1.04,
+        "coll": [
+          [
+            -17.68,
+            -3.64,
+            -10.92,
+            -1.56,
+            9.78
+          ],
+          [
+            3.64,
+            17.68,
+            -10.92,
+            -1.56,
+            9.78
+          ],
+          [
+            -17.16,
+            -7.8,
+            4.68,
+            10.92,
+            5.41
+          ],
+          [
+            7.8,
+            17.16,
+            4.68,
+            10.92,
+            5.41
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.49152,
+        127.4952,
+        24,
+        "전통5일장 양평 물맑은 5일장"
+      ],
+      "i18n": {
+        "양평 물맑은 5일장": "Yangpyeong Mulmalgeun 5-Day Market",
+        "경기 양평군": "Yangpyeong, Gyeonggi"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "farm",
+      "hero": {
+        "id": "county-pyeongchang-farm-market",
+        "name": "평창 고랭지 농산물 직거래장터",
+        "gu": "강원 평창군",
+        "lat": 37.3705,
+        "lon": 128.39,
+        "h": 10.4,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 303.55,
+      "meta": {
+        "id": "county-pyeongchang-farm-market",
+        "r": 25,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-farm-direct-market.glb",
+        "ry": 0.14,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.81,
+            15.81,
+            -10.2,
+            -1.02,
+            10.4
+          ],
+          [
+            -16.32,
+            -9.69,
+            3.57,
+            9.69,
+            5.1
+          ],
+          [
+            9.69,
+            16.32,
+            3.57,
+            9.69,
+            5.1
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3705,
+        128.39,
+        23,
+        "농산물직거래장터 평창 고랭지 농산물 직거래장터"
+      ],
+      "i18n": {
+        "평창 고랭지 농산물 직거래장터": "Pyeongchang Highland Farm Direct Market",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "farm",
+      "hero": {
+        "id": "county-yeongwol-farm-market",
+        "name": "영월 농산물 직거래장터",
+        "gu": "강원 영월군",
+        "lat": 37.1865,
+        "lon": 128.4695,
+        "h": 10.2,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 204.99,
+      "meta": {
+        "id": "county-yeongwol-farm-market",
+        "r": 25,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-farm-direct-market.glb",
+        "ry": 0.35,
+        "scale": 1,
+        "coll": [
+          [
+            -15.5,
+            15.5,
+            -10,
+            -1,
+            10.2
+          ],
+          [
+            -16,
+            -9.5,
+            3.5,
+            9.5,
+            5
+          ],
+          [
+            9.5,
+            16,
+            3.5,
+            9.5,
+            5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.1865,
+        128.4695,
+        23,
+        "농산물직거래장터 영월 농산물 직거래장터"
+      ],
+      "i18n": {
+        "영월 농산물 직거래장터": "Yeongwol Farm Direct Market",
+        "강원 영월군": "Yeongwol, Gangwon"
+      }
+    },
+    {
+      "category": "county-hall-5day-market",
+      "variant": "farm",
+      "hero": {
+        "id": "county-danyang-farm-market",
+        "name": "단양 구경 농산물 직거래장터",
+        "gu": "충북 단양군",
+        "lat": 36.981,
+        "lon": 128.3685,
+        "h": 10.4,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 161.17,
+      "meta": {
+        "id": "county-danyang-farm-market",
+        "r": 25,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-farm-direct-market.glb",
+        "ry": 0.2,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.81,
+            15.81,
+            -10.2,
+            -1.02,
+            10.4
+          ],
+          [
+            -16.32,
+            -9.69,
+            3.57,
+            9.69,
+            5.1
+          ],
+          [
+            9.69,
+            16.32,
+            3.57,
+            9.69,
+            5.1
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.981,
+        128.3685,
+        23,
+        "농산물직거래장터 단양 구경 농산물 직거래장터"
+      ],
+      "i18n": {
+        "단양 구경 농산물 직거래장터": "Danyang Gugyeong Farm Direct Market",
+        "충북 단양군": "Danyang, Chungbuk"
+      }
+    }
+  ],
+  "own": {
+    "county-hadong-hwagae-market": "market5",
+    "county-cheongsong-farm-market": "farm",
+    "county-yeongdeok-hall": "hall",
+    "county-namhae-hall": "hall"
+  }
+}

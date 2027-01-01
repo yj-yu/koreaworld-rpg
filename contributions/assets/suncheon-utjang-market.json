@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-utjang-market",
+  "kind": "landmark",
+  "name": "Suncheon Utjang Traditional Market (순천 웃장 전통시장)",
+  "files": [
+    "models/heroes/suncheon-utjang-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.48502,
+    34.958682
+  ],
+  "notes": "Rebuilt. From the air the market is three halls side by side under dark green ribbed roofs, with a blue arcade roof and a darker covered lane between and beside them. The model now has these halls, the lanes and the name portals, set over the mapped footprint (the overlay fits within about 2 m). One mapped building is dropped because the north-west hall stands on its plot; the other mapped shops stay. Sources: the aerial view through the kit helper, and the text of https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=f26fd9ab-ae44-4fd9-9ef2-ade488fba9da, which confirmed a permanent market with a fair on days ending in 5 and 10, a street of gukbap (rice soup) shops, and produce and seafood stalls. A second page showed a photo of another place, so it was not used. No photo of the building itself was seen. Estimated: all heights, the wall fronts, the portals and their wording, the shop fronts and the goods."
+}

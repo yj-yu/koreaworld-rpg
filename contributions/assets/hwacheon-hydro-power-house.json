@@ -1,0 +1,19 @@
+{
+  "id": "hwacheon-hydro-power-house",
+  "kind": "landmark",
+  "name": "Hwacheon Hydroelectric Power House (화천 수력발전소)",
+  "files": [
+    "models/heroes/hwacheon-hydro-power-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.762158,
+    38.099277
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0001090000000|32): completed in 1944, power house with a floor area of 3,553.16 m2, noted for joining function and design. No outline in the map: 72 x 19 m is an estimate that fits this floor area over two and a half storeys, set on the official point parallel to the river. Estimated from the two official photographs: paired windows in deep blue frames, blue fascia, louvred end bay, shutter in the end wall, fenced switchyard with lattice masts and transformers. The operator sign is left out (plain disc). North end, river side base and roof lantern are not pictured and assumed."
+}

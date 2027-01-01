@@ -1,0 +1,19 @@
+{
+  "id": "namwon-mongsimjae-house",
+  "kind": "landmark",
+  "name": "Mongsimjae House, Namwon (남원 몽심재 고택)",
+  "files": [
+    "models/heroes/namwon-mongsimjae-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.37465,
+    35.337981
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001490000000-35. Documented there and shown: raised gate with a floored bay on its west side and three bays on its east side, pond and range of four bays east of the yard, guest quarters of five bays on a high terrace with eight sided posts, board with the name in the third bay, outer floor that reaches past the posts, middle gate range of three bays with steps, women's quarters behind them on a U plan, hearth below and loft above at the end of the east wing. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0012050) adds the depth of the guest quarters, the raised railed floor of the west bay, six bays for the women's quarters and the gable of the west wing. Read by eye from the official photographs: terrace of large flat stones with a stair cut into it, lattice doors, pale ochre and white plaster, the stone terrace in the court with a flat stone on it. Estimated: heights of all terraces, bays in metres, place of gate, pond, side range, side building and walls. The mapped outlines give place and size of both main houses only. The strokes on the board only suggest writing. Left out: smaller sheds along the west wall."
+}

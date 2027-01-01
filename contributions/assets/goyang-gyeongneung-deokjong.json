@@ -1,0 +1,19 @@
+{
+  "id": "goyang-gyeongneung-deokjong",
+  "kind": "landmark",
+  "name": "Gyeongneung Burial Mound of King Deokjong, Seooreung, Goyang (고양 서오릉 경릉 덕종 능침)",
+  "files": [
+    "models/heroes/goyang-gyeongneung-deokjong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8948561,
+    37.6297695
+  ],
+  "notes": "Original geometry by scripts/gen-gyeongneung-grounds.mjs. OpenStreetMap contributors (ODbL) way 461481319. Wikimedia Commons Gyeongneung photographs as reference. Estimated mound position, measurements, sculpture and night lighting."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "spa-uljin-deokgu",
+  "kind": "landmark",
+  "name": "Uljin Deokgu Hot Spring Footbath Garden (울진 덕구온천 족욕원)",
+  "files": [
+    "models/heroes/spa-uljin-deokgu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.280579,
+    37.078673
+  ],
+  "notes": "Published: spring water of about 43 C wells up in the valley and an open air foot bath stands beside the source (https://news-wa.com/article/travel/tour-korea/2026/12/02/20261202500007). The real source is about 4 km up a path that the map lacks, so its fountain and bath stand on open ground west of the resort building, where the walk begins, about 270 m east of the old point. Plan, sizes, stone fountain, shelter, walls and colours are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-pungpaejigwan",
+  "kind": "landmark",
+  "name": "Pungpaejigwan Guest House, Jeonju (전주 풍패지관)",
+  "files": [
+    "models/heroes/jeonju-pungpaejigwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.145324,
+    35.818459
+  ],
+  "notes": "Pungpaejigwan, the state guest house of Jeonju (Treasure 583). The front was compared by eye with the visitor photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=f83226fb-6040-4e62-95db-dbe8473ea668 (looked at for comparison only, nothing copied or traced). It confirmed three bays under a plain gabled roof, free red columns along an open porch, green four-leaf lattice doors set back between yellow panels, painted green beams with large brackets and carved spacers, the black name board with cream Chinese letters inside the middle bay, a long low stone platform and the same open porch on both wings with white walls behind it. The row fills its mapped outline of 56.6 by 18.5 m. Porch depth, floor levels (they follow our terrain), the back, the keeper's house and all heights are estimates; the letters are simplified pixels, not the brush hand of the board."
+}

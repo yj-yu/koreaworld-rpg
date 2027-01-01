@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-gyeongju",
+  "kind": "landmark",
+  "name": "Gyeongju Hyanggyo Confucian School (경주향교)",
+  "files": [
+    "models/heroes/hyanggyo-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.216917,
+    35.831332
+  ],
+  "notes": "Front shrine court, rear lecture court and the three by three bay gable-roofed shrine hall: https://encykorea.aks.ac.kr/Article/E0002934 and the AKS heritage wiki page on Gyeongju Hyanggyo. Sizes, angle and position of all nine buildings from OpenStreetMap (ODbL). Heights, other bay counts, doors, walls and paving are estimated."
+}

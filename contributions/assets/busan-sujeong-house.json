@@ -1,0 +1,19 @@
+{
+  "id": "busan-sujeong-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Sujeong-dong, Busan (부산 수정동 일본식 가옥)",
+  "files": [
+    "models/heroes/busan-sujeong-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.04266,
+    35.125631
+  ],
+  "notes": "Japanese style house of 1943 with a gate of three bays under a gabled roof and a main building that faces south, two storeys, 204.79 m2 on the ground and 332.76 m2 in all, and a store of 12.4 m2. Masonry on the right of the entrance, timber for the rest, galleries with sliding glass upstairs. The porch with its boarded gable and white panels, the clipped garden with boulders, the wall over its retaining wall, the side steps with their railing, the brick bed, the white balustrade of the roof terrace and the brick stack follow the photographs of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003300000000-21; official photographs were compared by eye only. Estimated: the heading and the line of the front come from the mapped outline (426 m2, more than the house, so later parts are included), the plan inside it from the recorded areas. Heights, the back, the left wing, the place of the store, the exact place of gate and steps and the planting are assumptions. The rooms with their tatami and alcoves are not modelled."
+}

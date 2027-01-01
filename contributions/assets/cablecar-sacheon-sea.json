@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-sacheon-sea",
+  "kind": "landmark",
+  "name": "Sacheon Sea Cablecar (사천 바다케이블카)",
+  "files": [
+    "models/heroes/cablecar-sacheon-sea.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0532,
+    34.93385
+  ],
+  "notes": "Daebang station of the Sacheon sea cable car on its OpenStreetMap outline (ODbL), roof lines and grey roof after an aerial view (viewed only). The town side front follows a public tourism photograph listed at https://info.koreacharts.com/tour/2606216/contents.html (viewed only): cream block with a white name pier and slot windows, open mouth with red wheel frames under a flat roof, glass banded left wing and ribbed grey right block. Line facts: https://knnews.co.kr/news/articleView.php?idxno=1231715 . Storey heights, the wall picture, rear and north sides, machinery and cabin places are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "suwon-agriculture",
+  "kind": "landmark",
+  "name": "National Agricultural Museum of Korea (국립농업박물관)",
+  "files": [
+    "models/heroes/suwon-agriculture.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9821026,
+    37.2758466
+  ],
+  "notes": "Original exhibition galleries, sloped roofs, hall and conservatory by scripts/gen-suwon-agriculture.mjs. Plan from OpenStreetMap contributors (ODbL), way 1148389683. Estimated facade and routes. See audit/regional-landmarks/suwon-agriculture.md."
+}

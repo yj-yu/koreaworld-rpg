@@ -1,0 +1,19 @@
+{
+  "id": "tomb-ganghwa-hongneung",
+  "kind": "landmark",
+  "name": "Ganghwa Goryeo Hongneung Royal Tomb (강화 고려 홍릉)",
+  "files": [
+    "models/heroes/tomb-ganghwa-hongneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4420358,
+    37.7420502
+  ],
+  "notes": "Original Blender model. Model of three stone faced terraces with a small kerbed mound, offering table, old stele, four stone guards and four loose railing posts. No map outline exists. The spot, the turn and the terrace edges were read off Esri World Imagery, viewed only, from a small terraced clearing at the end of the path high above the campground; that this clearing is the tomb is inferred from its three edges, its size and the path, not from a label. The article gives three terraces, a mound about 4 m across, two pairs of stone guards, a stele of 1867 and a new table, with a hall site on the lowest terrace; the loose posts are described at https://www.kyeongin.com/article/1757997. Kerb, steps, tilt of the turf and visitor notice are estimates. Read: https://encykorea.aks.ac.kr/Article/E0077613. Ground heights along the site come from the elevation tiles of the game. Heights, timber sizes, mound sizes, distances and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces, not copies. Generated via scripts/blender/gen_hero_tomb_ganghwa_hongneung.py with scripts/blender/joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

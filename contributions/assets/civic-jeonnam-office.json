@@ -1,0 +1,19 @@
+{
+  "id": "civic-jeonnam-office",
+  "kind": "landmark",
+  "name": "Jeonnam Provincial Government Namak (전라남도청 남악청사)",
+  "files": [
+    "models/heroes/civic-jeonnam-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4629,
+    34.8161
+  ],
+  "notes": "전라남도청 남악청사. 2005년 개청한 23층 본관과 낮은 업무동, 의회동을 한 부지에 유지했습니다. 2017년 남서쪽 사진에서 확인한 탑 상부의 열린 지붕과 한글 현판, 유리띠, 타원창과 연두색 원통, 현관 기둥을 살렸습니다. 유리문은 닫힌 외관이며 계단 단수와 조명은 추정입니다. 사진이나 원본 지도 자료는 포함하지 않습니다. Jeollanam-do Provincial Office, Namak (2005). Keep the original 170 m low wing, mapped 105 m tower on its north-west corner, hall block, west wing and council. The horizontal glass, open crown, rooftop name, oval window, green drum and pale entrance piers follow the May 2017 south-west view by Hyolee2, https://commons.wikimedia.org/wiki/File:Jeollanam-do_office.JPG . Roof openings, the landing square, solar tables and forecourt axis were checked against Esri World Imagery near 34.8161 N, 126.4629 E. The 3D entrance recesses, step dimensions, column spacing and tilt, night lighting and surfaces are estimates. The forecourt rests on local game ground and the doors are exterior only. Original geometry and procedural finishes. No imagery, logos or source data included. Rebuild with node scripts/gen-civic-jeonnam-office.mjs and Blender 4.3.2."
+}

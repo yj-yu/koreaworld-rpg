@@ -1,0 +1,19 @@
+{
+  "id": "ruin-seosan-yonghyeonri-buddha",
+  "kind": "landmark",
+  "name": "Rock-carved Buddha Triad in Yonghyeon-ri, Seosan (서산 용현리 마애여래삼존상)",
+  "files": [
+    "models/heroes/ruin-seosan-yonghyeonri-buddha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.605144,
+    36.773951
+  ],
+  "notes": "Standing Buddha 2.8 m high between a standing bodhisattva holding a jewel and a seated bodhisattva in thought, jewel shaped halos, lotus bases (https://encykorea.aks.ac.kr/Article/E0027818). Moved 18 m north-west onto the only open pale rock and terrace that satellite imagery shows among the trees, which is probably the site; low cloud covers part of it. The heights of the two attendants, the lean of the rock, the terrace and the heading are estimates. The face is turned south of the real direction because the terrain data rises to the east."
+}

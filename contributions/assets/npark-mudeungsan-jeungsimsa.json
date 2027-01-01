@@ -1,0 +1,19 @@
+{
+  "id": "npark-mudeungsan-jeungsimsa",
+  "kind": "landmark",
+  "name": "Mudeungsan National Park Jeungsimsa Visitor Center (무등산 국립공원 증심사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-mudeungsan-jeungsimsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.956517,
+    35.134055
+  ],
+  "notes": "An estimated visitor center for the Jeungsimsa entrance of Mudeungsan National Park, 26 by 13 m and one storey. No published address, coordinate, size, outline or description of such a building was found, so the position beside the temple road, the plan and every form are estimates. A larger park visitor center was still being discussed at a public hearing (https://jeungsimsa.org/, hearing page), so a new building may differ. The six-sided stone shafts at the porch and beside the name wall refer to the columnar joints of Seoseokdae and Ipseokdae on this mountain; they are a design idea of this model, not a record of the real building. Mapped roads and buildings come from OpenStreetMap and ground levels from public elevation tiles."
+}

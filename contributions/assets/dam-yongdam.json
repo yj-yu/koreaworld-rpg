@@ -1,0 +1,19 @@
+{
+  "id": "dam-yongdam",
+  "kind": "landmark",
+  "name": "Yongdam Dam Water Culture Hall (용담댐 물문화관)",
+  "files": [
+    "models/heroes/dam-yongdam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.528233,
+    35.945126
+  ],
+  "notes": "Yongdam Dam Water Culture Centre in Jinan. A press report gives two floors, gardens, atelier and film room below, book cafe, observation deck and lounge above (https://www.jjan.kr/article/20170321606731); the listing at 747 Anyong-ro gives the position (https://xn--ok0b236bp0a.com/place/14542). The plan follows the mapped 626 m2 building. A satellite picture was looked at for comparison only; it confirms the cream flat roof, the dark green sunken area on the lake side, the round outside stair, a white and a dark brown roof light, the green glass strip on the road side, the grey lobby roof with pale ramps and the black covered walk to the neighbouring house. That the sunken area is the observation deck is our reading. The visitkorea page for the lake (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=fb0ed61b-5ddc-4383-be93-ee1dbbad917f) was opened, but its photograph shows only the water. Storey heights, stone, window pattern, stair details, planting and lettering are estimates."
+}

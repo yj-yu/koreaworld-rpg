@@ -1,0 +1,14 @@
+{
+  "id": "incheon-g-tower",
+  "kind": "landmark",
+  "name": "G-Tower, Songdo (인천 송도 G타워)",
+  "files": ["models/heroes/incheon-g-tower.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.634281728, 37.396089004],
+  "notes": "Original Blender model of the main tower only. Incheon Tourism reports 145.8 m and 33 storeys (https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=APD23072110005548244). Haeahn Architecture describes the four atria of up to six storeys and the sky garden under sloping glass (https://www.haeahn.com/ko/project/detail.do?prjctSeq=738). Visual checks against photographs by Young Chae Park and architectural plans published by ArchDaily (https://www.archdaily.com/559321/g-tower-haeahn-architecture-designcamp-moonpark-dmp-gyung-sung-architects-tcmc-architects-and-engineers). Centre, footprint and rotation estimated from OpenStreetMap way 314752454 (OpenStreetMap contributors, ODbL). Local +Z faces south-southeast. Floor datums, bays, core, pier depths, portico clearances, rooftop and night lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_g_tower.py with four vertex-coloured finishes, no copied imagery or logos."
+}

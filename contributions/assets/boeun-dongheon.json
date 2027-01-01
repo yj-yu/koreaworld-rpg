@@ -1,0 +1,19 @@
+{
+  "id": "boeun-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Boeun (보은동헌)",
+  "files": [
+    "models/heroes/boeun-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.715426,
+    36.484526
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001150000000-33. Documented there and shown: a hall of 7 by 3 bays on one floor under a hip and gable roof: the front strip all boarded floor, four bays of open hall on the right, three heated rooms on the left, the east bay of the hall and its rear strip raised. Read by eye from the official photographs: red brown timber on square stones that are taller under the open hall, two rows of rafters, cream coloured boards with a dark disc between the column heads, cobbles in pale mortar with round fire holes under the rooms, panelled bands, leaves with a flower pattern towards the hall, boarded right end, long stones to step up from, a low granite edge, a brown lattice fence and a single gate with a tiled roof at the left. Estimated: the bay widths fitted to the mapped outline read as the eaves, heights, how deep each strip is, the rear, how much higher the raised floors lie, the place of the gate and the fence. Left out: the buildings round the lawn."
+}

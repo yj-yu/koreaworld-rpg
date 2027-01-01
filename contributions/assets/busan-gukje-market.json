@@ -1,0 +1,19 @@
+{
+  "id": "busan-gukje-market",
+  "kind": "landmark",
+  "name": "Busan Gukje Market (부산 국제시장)",
+  "files": [
+    "models/heroes/busan-gukje-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.028166,
+    35.10112
+  ],
+  "notes": "Two market blocks and the 6 m lane between them follow OpenStreetMap footprints and heights (ODbL). The arcade vault, gate frame, shop fronts, signs, goods and colours are estimated from general knowledge of the market; no measured drawings were used."
+}

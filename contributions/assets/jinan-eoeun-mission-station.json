@@ -1,0 +1,19 @@
+{
+  "id": "jinan-eoeun-mission-station",
+  "kind": "landmark",
+  "name": "Eoeun Mission Station, Jinan Catholic Church (진안성당 어은공소)",
+  "files": [
+    "models/heroes/jinan-eoeun-mission-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.483368,
+    35.747133
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000280000000: timber church of 1910 on a plan like the character for \"sub\" with cut-in corners, six bays wide and two deep, nave and aisles, 132.77 m2. Place and heading from the mapped outline of 18 x 11.5 m, taken as the eaves. Slate roof, openings, colours, boulder wall and statue after the official photographs. Estimated: heights, the back, the height of the terrace on ground that rises 4 m across the site."
+}

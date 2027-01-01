@@ -1,0 +1,19 @@
+{
+  "id": "astro-muju-bandibyeol",
+  "kind": "landmark",
+  "name": "Muju Bandibyeol Observatory (무주 반디별천문과학관)",
+  "files": [
+    "models/heroes/astro-muju-bandibyeol.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.758858,
+    36.012034
+  ],
+  "notes": "Bandibyeol Astronomy Science Museum in Bandi Land, 1324 Museol-ro, Muju. A press report of the opening gives three storeys, 752.47 square metres and a 13 m dome observing room with an 800 mm telescope (https://www.jjan.kr/article/20090304301929). The park lists the insect museum, with its dome theatre and glass greenhouse, as a separate building (https://tour.muju.go.kr/bandiland/contents.do?key=394). Both stand in this model. Compared by eye with a satellite view: the round tower with a silver slit dome, the curved grey-roofed wing and the green-roofed hall on the slope are taken for the observatory because dome and floor size match, and the round hall, glass link and 30 m glass dome down the hill for the insect museum. The arc-shaped entrance building beside the round hall stays as mapped. Heights are estimated from shadows. Walls, windows, doors, court, steps and signs are estimated."
+}

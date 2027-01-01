@@ -1,0 +1,19 @@
+{
+  "id": "yongho-w",
+  "kind": "landmark",
+  "name": "Yongho The W and W Square (용호동 W와 W스퀘어)",
+  "files": [
+    "models/heroes/yongho-w.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1125829,
+    35.1336203
+  ],
+  "notes": "Original geometry by scripts/gen-yongho-w.mjs. Footprints from OpenStreetMap contributors (ODbL). Exterior and lighting estimated. See audit/regional-landmarks/yongho-w.md."
+}

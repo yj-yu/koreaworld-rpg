@@ -1,0 +1,19 @@
+{
+  "id": "icheon-sugwang-ri-kiln",
+  "kind": "landmark",
+  "name": "Sugwang-ri Climbing Kiln, Icheon (이천 수광리 오름가마)",
+  "files": [
+    "models/heroes/icheon-sugwang-ri-kiln.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.398472,
+    37.314287
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0006570000000|31): stepped chamber kiln of 12 chambers, first built in 1949 and rebuilt in 1962, 27 m long, inner width 1.65 m in the first chamber and 3 m in the twelfth, brick walls and vaults covered with clay, one door and one peephole to each chamber on the right as seen from the firebox. The documented gradient of 22 to 25 degrees is drawn as 15 degrees on a bank of earth, because the elevation data rises by 3 m only along the kiln. No mapped outline: placed uphill from the official point. Estimated from the official photographs: chamber heights, terraces of cobbles, firewood, steel shed. The chimney wall is assumed."
+}

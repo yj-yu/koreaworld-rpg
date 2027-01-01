@@ -1,0 +1,19 @@
+{
+  "id": "wanju-samnye-grain-stores",
+  "kind": "landmark",
+  "name": "Former Samnye Grain Stores, Wanju (완주 구 삼례 양곡창고)",
+  "files": [
+    "models/heroes/wanju-samnye-grain-stores.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.066153,
+    35.906039
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-580, Wanju, and its photographs, used for comparison only): group of rice stores built in the 1920s near Samnye station, listed as four timber and two masonry stores with high openings in the side walls and ventilators on the ridges, now an arts village. The clay gable with its boarded aisle, the dark store with the long canopy, the low store beside it and the timber stage follow the photographs. Estimated: four stores stand on mapped outlines (392, 384, 345 and 105 m2). Two larger stores of the listing are missing on the map and are not modelled. Which photograph belongs to which outline, the look of the masonry store, all heights and the place of the stage are estimates."
+}

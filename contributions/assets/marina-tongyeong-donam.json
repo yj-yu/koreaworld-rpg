@@ -1,0 +1,19 @@
+{
+  "id": "marina-tongyeong-donam",
+  "kind": "landmark",
+  "name": "Tongyeong Donam Yacht Marina (통영 도남 요트마리나)",
+  "files": [
+    "models/heroes/marina-tongyeong-donam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.434918,
+    34.828216
+  ],
+  "notes": "Yacht marina opened in 1995 (https://www.seoul.co.kr/news/1995/04/27/19950427014001). Quay line, round red roofed club house, landing stage, jetties and berths follow public aerial imagery (viewed only). Height 11 m from OpenStreetMap (ODbL). Facade, storeys, boat types and colours are estimated."
+}

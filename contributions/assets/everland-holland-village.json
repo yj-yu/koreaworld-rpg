@@ -1,0 +1,19 @@
+{
+  "id": "everland-holland-village",
+  "kind": "landmark",
+  "name": "Everland Holland Village (에버랜드 홀랜드 빌리지)",
+  "files": [
+    "models/heroes/everland-holland-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.200217,
+    37.291504
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/park-buildings.mjs. Footprints and names: OpenStreetMap (ODbL), ways 614628722. It takes the place of the ordinary buildings that the city generator would put here. Estimates: heights, walls, shop fronts, awnings, colours and roofs; what the satellite picture shows between the trees (Esri World Imagery, viewed only) is white flat roofs with domes at Global Fair. No signs or brands."
+}

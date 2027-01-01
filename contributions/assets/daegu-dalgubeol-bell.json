@@ -1,0 +1,19 @@
+{
+  "id": "daegu-dalgubeol-bell",
+  "kind": "landmark",
+  "name": "Dalgubeol Bell Pavilion, National Debt Redemption Movement Park (국채보상운동기념공원 달구벌대종)",
+  "files": [
+    "models/heroes/daegu-dalgubeol-bell.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.60344,
+    35.868872
+  ],
+  "notes": "Front from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=edea978b-1d79-41b8-b403-49158cf196eb, place and direction from an aerial view and OpenStreetMap (ODbL); for reference only and not stored. Estimated: sizes (scaled from the photo and the footprint), the back and the sides, bracket sets simplified."
+}

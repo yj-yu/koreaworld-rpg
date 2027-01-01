@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-hamyang-geoyeonjeong",
+  "kind": "landmark",
+  "name": "Hamyang Geoyeonjeong Pavilion (함양 거연정)",
+  "files": [
+    "models/heroes/pavilion-hamyang-geoyeonjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7376241,
+    35.6265274
+  ],
+  "notes": "Three by two bays, plank room, double eaves, hip and gable roof, corner props, on bedrock in the stream: https://encykorea.aks.ac.kr/Article/E0067536 . Dark red posts and rails, weathered grey brown tiles, stone footed props and the brown timber rail of the footbridge follow a photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7eb4a939-9745-4d3c-a742-8ba9c6e1fe6a (viewed only). Place on the rock island follows aerial views, viewed only. Bay sizes, heights, rock shapes and the bridge arch are estimated."
+}

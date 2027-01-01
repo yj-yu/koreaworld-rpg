@@ -1,0 +1,20 @@
+The MP3 files directly in this folder (not own/, recorded/,
+engines/, street/ or reacts/) were generated with ElevenLabs sound effects
+(eleven_text_to_sound_v2, paid plan) for KO-OP (yj-yu/koreaworld-rpg).
+
+They are NOT licensed under CC-BY-SA-4.0, AGPL-3.0-or-later or any other
+license of this repository. Under the ElevenLabs terms they may be used only
+as part of a combined work, here the KO-OP game. Do not extract, redistribute,
+sell or relicense them as standalone audio files, samples or a sound library.
+
+The code in this folder (sfx.js, sfx-core.js) is AGPL-3.0-or-later. When a
+sound listed in manifest.json is missing, sfx.js synthesizes it in the
+browser, so forks can remove these MP3 files and keep working sound effects.
+
+Details and generation prompts: docs/ASSETS.md, "Sound effects".
+
+The MP3 files in own/ are KO-OP's own work, computed by scripts/sfx-synth.mjs
+without recordings or outside samples. They are CC-BY-SA-4.0.
+
+The files in recorded/, engines/, street/ and reacts/ are cut from CC0 and CC BY 3.0
+recordings, see the LICENSE.txt in each of these folders.

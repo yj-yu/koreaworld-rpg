@@ -1,0 +1,19 @@
+{
+  "id": "sky-busan-songdo-yonggung",
+  "kind": "landmark",
+  "name": "Busan Songdo Yonggung Cloud Bridge (부산 송도 용궁구름다리)",
+  "files": [
+    "models/heroes/sky-busan-songdo-yonggung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.022241,
+    35.061998
+  ],
+  "notes": "Original geometry by scripts/gen-nampo-details.mjs. 127.1 m long, 2 m wide, opened June 2020, from newsis NISX20200531_0001042640; about 25 m above the sea from https://www.wikitree.co.kr/articles/1137051. Course, red stepped approach, leaning V pylon, round deck and islet loop read by eye from an aerial view and the photo at https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=34429 (reference only). Estimated: section sizes, pylon height, cable sag, rock surface."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-education-museum",
+  "kind": "landmark",
+  "name": "Museum of Education, Gwangju National University of Education (광주교육대학교 교육박물관)",
+  "files": [
+    "models/heroes/gwangju-education-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.928909,
+    35.165886
+  ],
+  "notes": "Built as the main hall of the Gwangju teachers' college to a design by Kim Han-seop; windows and brick alternate in the module of the classrooms, brick walls and a timber roof frame, stiffened against sideways forces by concrete columns cast in a formwork of brick; 695 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006440000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of bays (ten on either side of the entrance), the entrance in the exact middle, the rear side and both ends, gabled roof, planting."
+}

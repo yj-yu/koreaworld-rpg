@@ -1,0 +1,19 @@
+{
+  "id": "seocheon-janghang-rice-store",
+  "kind": "landmark",
+  "name": "Former Janghang Rice Store, Seocheon (서천 구 장항미곡창고)",
+  "files": [
+    "models/heroes/seocheon-janghang-rice-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.695759,
+    36.008174
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-591, Seocheon, and its photographs, used for comparison only): store for the rice shipped from Janghang harbour, 1,010 m2, unusual reinforced concrete posts that carry timber trusses joined along the hall. Three gables to the road, posts with spreading heads between corrugated sheets, black band, boxed porches and downpipes follow the photographs of the repaired building. Estimated: plan from the mapped outline (972 m2, 36 x 27 m). Eaves, ridge height, the spacing of the posts and the openings of the rear and west walls are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "pohang-postech-plaza",
+  "kind": "landmark",
+  "name": "POSTECH Cheongam Plaza, Pohang (포항공과대학교 청암 광장)",
+  "files": [
+    "models/heroes/pohang-postech-plaza.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.321505,
+    36.013067
+  ],
+  "notes": "A founder statue in coat and fedora on an inscribed pedestal since December 2011, from https://www.kbmaeil.com/238045. Neighbouring buildings and their angle from OpenStreetMap (ODbL). The exact spot, plaza size, statue height, wall, paving, benches and lamps are estimated."
+}

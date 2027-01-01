@@ -1,0 +1,13 @@
+{
+  "id": "art-plinth-round",
+  "kind": "prop",
+  "name": "Outdoor stone sculpture base (round)",
+  "files": ["models/art-plinth-round.glb"],
+  "license": "CC-BY-SA-4.0",
+  "author": "YeonwooSung",
+  "attribution": "YeonwooSung, KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Illustrative dimensions. Blank plaque faces +Z. Generated with scripts/gen-art-plinths.mjs using the KO-OP facility kit. No site assignment."
+}

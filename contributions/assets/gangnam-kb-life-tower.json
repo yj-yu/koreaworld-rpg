@@ -1,0 +1,19 @@
+{
+  "id": "gangnam-kb-life-tower",
+  "kind": "landmark",
+  "name": "KB Life Tower at 298 Gangnam-daero (역삼동 KB라이프타워)",
+  "files": [
+    "models/heroes/gangnam-kb-life-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.03207005472,
+    37.49000608382
+  ],
+  "notes": "Original model of Yeoksam-dong 838 at Bangbang junction. The address follows https://www.kblife.co.kr/mobile-view/guideToLocation.do. The architect's description of Prudential Tower in Korea Institute of Architects project 12598 informed the cylinder, curved wings, white fins, green glass, canopy and northern core. The 22 storeys and stepped floor areas follow the register at https://heyzip.kr/building/1168010100108380000. Preserved the 99.4 m height, 45 corners and businesses of parcel 9_16 #236. Checked street clearance against NGII HD Map A2 and A4 via V-World, KOGL Type 1, survey tile 1_2. Estimated setbacks, fin pitch, entrance details, room lights and crown. The roof stair, lift and seating serve gameplay. Original address numerals and procedural glazing. No photos or logos. Rebuild with scripts/gen-gangnam-kb-life-tower.mjs."
+}

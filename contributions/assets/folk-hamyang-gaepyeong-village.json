@@ -1,0 +1,19 @@
+{
+  "id": "folk-hamyang-gaepyeong-village",
+  "kind": "landmark",
+  "name": "Hamyang Gaepyeong Hanok Village (함양 개평한옥마을)",
+  "files": [
+    "models/heroes/folk-hamyang-gaepyeong-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.768314,
+    35.566302
+  ],
+  "notes": "Women's house, men's hall, inner men's house, storehouse and shrine on their OpenStreetMap outlines (ODbL); layout and parts from https://encykorea.aks.ac.kr/Article/E0062205 and http://www.dapsa.kr/blog/?p=23095. Heights, the hall's facing side, and the unmapped gate, middle gate range, lower house and walls are estimated. House positions, gate range and walls corrected with aerial views (viewed only)."
+}

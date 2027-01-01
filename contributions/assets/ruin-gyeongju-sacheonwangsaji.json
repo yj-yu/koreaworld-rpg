@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-sacheonwangsaji",
+  "kind": "landmark",
+  "name": "Gyeongju Sacheonwangsa Temple Site (경주 사천왕사지 유적)",
+  "files": [
+    "models/heroes/ruin-gyeongju-sacheonwangsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2425566,
+    35.8195308
+  ],
+  "notes": "Layout, bay counts, stairs, headless turtles and flagpole stones from https://encykorea.aks.ac.kr/Article/E0026028; stone and brick pagoda base with posts every 0.7 m and a 1.1 m walkway from https://koreascience.or.kr/article/JAKO201527359533233.pdf. The west pagoda sits on the 18 m square roof mapped there in OpenStreetMap (ODbL), read as its excavation cover. Estimated: side lengths, spacing, platform heights shown, surviving base stones, sizes of turtles and flagpole stones. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

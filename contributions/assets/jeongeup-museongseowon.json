@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-museongseowon",
+  "kind": "landmark",
+  "name": "Museongseowon Confucian Academy, Jeongeup (정읍 무성서원)",
+  "files": [
+    "models/heroes/jeongeup-museongseowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9837513,
+    35.6018432
+  ],
+  "notes": "Museongseowon Confucian Academy, Musong-ri, Chilbo-myeon, Jeongeup. Plan rebuilt from aerial photographs looked at by eye: the gate pavilion Hyeongaru in the front wall, a long yard, the lecture hall with its open middle bays, the inner gate and shrine Taesansa in their own court, two roofed steles in a walled strip to the west, Gangsujae and a small store to the east. Bays and roof kinds follow the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr). The lecture hall sits on the mapped building outline. Bases and walls step with the game terrain. Heights, joinery, colours, the red-arrow gate position, the small open steles and the line of the east wall are estimated. No picture was traced or copied."
+}

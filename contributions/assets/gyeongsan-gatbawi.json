@@ -1,0 +1,19 @@
+{
+  "id": "gyeongsan-gatbawi",
+  "kind": "landmark",
+  "name": "Gatbawi Stone Buddha of Palgongsan (팔공산 갓바위)",
+  "files": [
+    "models/heroes/gyeongsan-gatbawi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.736611,
+    35.98164
+  ],
+  "notes": "Seated stone Buddha on the summit of Gwanbong, given as 5.48 m high, with a flat natural rock on its head that is broken at the edge, a robe over both shoulders and the right hand pointing down: https://encykorea.aks.ac.kr/Article/E0004853. Place of the figure, boulders and prayer yard follow an aerial view; the slab behind it, lamp cases and altar follow the photo shown at https://www.ktriptips.com/kor/tourspot/126019 in an earlier round. Thickness and outline of the head rock, weathering, floor levels, rock heights, back sides and rail are estimated."
+}

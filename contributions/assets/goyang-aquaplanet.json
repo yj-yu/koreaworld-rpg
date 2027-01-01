@@ -1,0 +1,19 @@
+{
+  "id": "goyang-aquaplanet",
+  "kind": "landmark",
+  "name": "Aqua Planet Ilsan (아쿠아플라넷 일산)",
+  "files": [
+    "models/heroes/goyang-aquaplanet.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.755721,
+    37.663914
+  ],
+  "notes": "Original Blender model. Outline from the Overture Maps building named 아쿠아플라넷 일산 (OpenStreetMap contributors, ODbL). A 2014 report at https://www.twig24.com/news/travel-news/2014/04/10/20140410018003 describes a cruise ship design: a streamlined hull, a curtain wall like rolling waves and a second floor outdoor space like a ship deck, about 14,000 square metres of floor. The open leaf shaped roof frame with its six openings, the sandy yard, glazed roofs, curved wall and ramp below it follow the satellite picture (Esri World Imagery, viewed only); the picture shows the roof about 11 m southeast of the map outline, which was kept as the ground position. The storey heights, number and course of the white belts, deck width, columns, street door, terrace depth, colours and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_goyang_aquaplanet.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

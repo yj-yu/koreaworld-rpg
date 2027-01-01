@@ -1,0 +1,19 @@
+{
+  "id": "tech-jeju-science-park",
+  "kind": "landmark",
+  "name": "Jeju Science Park (제주 첨단과학기술단지)",
+  "files": [
+    "models/heroes/tech-jeju-science-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.572609,
+    33.450056
+  ],
+  "notes": "Office building in the middle block of Jeju Science Park, Ara-dong, Jeju City, a park of about 1.1 million m2 (https://ko.wikipedia.org/wiki/제주첨단과학기술단지). Page titles of the operator's site list rental floors from a basement to a fourth floor in its Elite Building (https://www.jeju-sp.com/moveinguide/status/elite/4f.htm); that the mapped building is that one is not confirmed. A satellite picture was looked at for comparison only; it gives the parts: a stepped main block with a mottled pale, planted looking roof on its west third and dark flat roofs on the rest, two white framed stairheads, an oval roof light, a low white roofed hall on the west and a narrow link. Positions follow the mapped 2,175 m2 outline. No photograph of the elevations was available: facades, storey heights, lobby in the link, canopy, name stone, solar panels, plant and planting are estimates."
+}

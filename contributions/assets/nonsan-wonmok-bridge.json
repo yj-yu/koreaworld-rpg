@@ -1,0 +1,19 @@
+{
+  "id": "nonsan-wonmok-bridge",
+  "kind": "landmark",
+  "name": "Wonmok Bridge, Nonsan (논산원목다리)",
+  "files": [
+    "models/heroes/nonsan-wonmok-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.057496,
+    36.164886
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 21|0000100000000|34): three arches of granite, 16 m long, 2.4 m wide, 2.8 m high, the middle arch the highest, dragon heads on both ends of its keystone, dressed and rough stones packed between the arches, most kerb stones renewed; rebuilt in 1900 after a flood, no longer in use. Estimated from the one official photograph: spans of 3.5 and 3 m, stone layout, spacing of the beam ends, reeds, carving. The map has no outline and no stream here: the heading is taken from the railway that runs 40 m beside it, and the shallow dry bed is assumed. The inscribed stele in front of the bridge is left out, for no photograph shows it."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ferry-gangneung-port",
+  "kind": "landmark",
+  "name": "Gangneung port passenger terminal (강릉항 여객선 유람선선착장)",
+  "files": [
+    "models/heroes/ferry-gangneung-port.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.952855,
+    37.772841
+  ],
+  "notes": "Original Blender model by scripts/blender/gen_hero_ferry_gangneung_port.py with offline lighting by scripts/regional-landmarks/gangwon/quay-light.mjs. Preserves the earlier game's 50.6 m quay and 22.2 m hall. Pale roof, round shelters and green utility building visually checked against Esri World Imagery https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101326/224972 (visual comparison only). View from the breakwater by 최광모, 2015, https://commons.wikimedia.org/wiki/File:20151003최광모RX10DSC03062.JPG shows dark red cladding, two small end windows, a light upper section, projecting white canopy and black fenders. The photograph is historical. No image data included. Land entrance, inherited terminal lettering, counters, glazing, heights, seats, quay fittings, lighting and ramp are estimates. Existing 24.2 m south offset keeps the platform at the game's shoreline. No vessel or sailing schedule is implied."
+}

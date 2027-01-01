@@ -1,0 +1,131 @@
+/* Vehicle A. The same speed node is used for flight, so scope to the road. */
+.instruments { display: none; }
+body.explore.road-drive {
+  --dash-right: var(--end-x);
+  --dash-bottom: calc(24px + env(safe-area-inset-bottom));
+  --meter-width: 212px;
+}
+html body.explore.road-drive #speed[style*="block"] {
+  display: flex !important; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; left: auto; top: auto; bottom: var(--dash-bottom); right: var(--dash-right);
+  width: var(--meter-width); height: auto; padding: 0; background: none; line-height: 1; letter-spacing: normal;
+  color: white; text-shadow: var(--hud-edge); filter: drop-shadow(0 2px 3px #03101bba); pointer-events: none;
+}
+.road-drive #speed::before {
+  content: ''; position: absolute; inset: -20%; z-index: -1;
+  background: radial-gradient(ellipse closest-side,#061322b0,#07132166 65%,transparent);
+}
+.road-drive #speed .instruments { display: block; width: 100%; }
+.road-drive #speed #spd { font: 900 72px/.95 system-ui; transform: skew(-9deg); letter-spacing: -.065em; }
+body.road-drive #speed > small:first-of-type {
+  font: 800 15px/1 system-ui; margin: 0 0 0 12px !important; letter-spacing: .02em; color: #deedff; text-transform: none;
+}
+.road-drive #spd-fuel { display: none; }
+.instruments .steps { display: flex; gap: 3px; transform: skew(-17deg); height: 8px; margin: 9px 1px 13px; }
+.instruments .steps i { flex: 1; border-radius: 1px; background: #dae6f454; }
+.instruments .steps i.hit { background: #a9dfff; }
+.instruments .steps i.hit:nth-child(n+24) { background: #ffdb7d; }
+.instruments .steps i.hit:has(+i:not(.hit)) { background: white; }
+.instruments .meter:not([hidden]) {
+  margin: 6px 0 0; display: flex; gap: 8px; align-items: center; color: #edf5ff; font-size: 13px; font-weight: 680;
+}
+.instruments .meter:nth-child(2) { color: #bee5ff; }
+.instruments .meter.low:not([hidden]) { color: #ff8075; }
+.meter > span { min-width: 36px; }
+.meter > i { flex: 1; height: 5px; border-radius: 4px; background: linear-gradient(90deg,currentColor var(--amount),#d5e5fb44 var(--amount)); }
+.meter > strong { min-width: 37px; text-align: right; font-size: 14px; }
+/* Aircraft: fuel and condition above the compact speed number, beside it on touch screens where that number sits at the top. */
+/* 운전 중 할 일 단추(급유 등)가 속도와 연료 칸을 가리지 않게 위로 올린다 */
+body.explore.mb-port.road-drive .ci-prompt { bottom: calc(286px + var(--mb-b)); white-space: nowrap; width: max-content; max-width: calc(100vw - 28px); box-sizing: border-box; }
+body.explore.mb-land.road-drive .ci-prompt { bottom: calc(136px + var(--mb-b)); }
+.air-drive #speed .instruments { display: block; position: absolute; right: 0; bottom: calc(100% + 4px); width: 176px; letter-spacing: normal; line-height: 1; }
+.air-drive #speed .instruments .steps, .air-drive #spd-fuel { display: none; }
+.mb-touch.air-drive #speed .instruments { right: auto; left: calc(100% + 8px); bottom: auto; top: -3px; width: 112px; }
+html body.explore.road-drive #speed-limit {
+  top: auto !important; left: auto !important; right: calc(var(--dash-right) + var(--meter-width) + 6px) !important;
+  bottom: calc(var(--dash-bottom) + 70px) !important;
+}
+html body.explore #wanted:not([hidden]) {
+  --star: 23px; top: calc(var(--profile-top) + 68px); left: auto; right: var(--end-x);
+  transform: none; background: none; border: 0; padding: 0; box-shadow: none; backdrop-filter: none;
+  font-size: 0; letter-spacing: 0; gap: 0; display: flex; justify-content: flex-end; flex-wrap: wrap;
+  width: calc(var(--star)*6 + 7px); filter: drop-shadow(0 1px 2px #041228) drop-shadow(0 1px 4px #0c1927c7);
+}
+.explore #wanted::before, .explore #wanted::after { content: ''; width: var(--star); height: var(--star); }
+.explore #wanted::before { background: #ff796d; mask: var(--icon-siren) center/90% no-repeat; margin-right: 7px; }
+.explore #wanted::after {
+  order: 1; width: calc(var(--star)*5); mask: var(--icon-star) left center/20% 100% repeat-x;
+  background: linear-gradient(90deg,white calc(var(--heat)*20%),#c7daff66 0);
+}
+.explore #wanted :is(span,b) { order: 2; margin: 5px 0 0 5px; }
+.explore #wanted b { color: #ffdb7d; }
+html body.explore.mb-touch #wanted:not([hidden]) { --star: 18px; top: calc(var(--profile-top) + 51px) !important; }
+body.explore.mb-touch.road-drive { --meter-width: 161px; --dash-bottom: calc(172px + var(--mb-b)); }
+body.explore.mb-land.road-drive { --dash-bottom: calc(16px + var(--mb-b)); --dash-right: calc(224px + var(--mb-r)); }
+.mb-touch .instruments .meter:not([hidden]) { gap: 6px; margin: 4px 2px 0; }
+.mb-touch .instruments .meter > span { display: none; }
+.mb-touch .instruments .meter > strong { min-width: 32px; font-size: 12px; }
+.mb-touch .instruments .meter > svg { width: 14px; height: 14px; }
+body.mb-touch.road-drive #speed > small:first-of-type { font-size: 12px; }
+body.mb-touch.road-drive #speed #spd { font-size: 45px; }
+.mb-touch .instruments .steps { gap: 2px; height: 5px; margin: 6px 1px 9px; }
+body.explore.road-drive.mb-touch #mb-root #mb-gas:not(.held) { border-color: #a6dfff; background: #235074b3; }
+html body.explore.road-drive.mb-touch #spd-w { top: var(--hud-top) !important; left: var(--edge-x); }
+.explore.road-drive #mb-root #mb-ctx { right: auto; left: var(--edge-x); bottom: calc(180px + var(--mb-b)); }
+/* 33차: 세로 폰 운전 중 왼쪽으로 온 단추 칸이 위로 자라 'Nearby activities'(왼쪽 44%)에 가렸다. 그 알약을 단추 칸 오른쪽으로 */
+.explore.mb-port.road-drive #ui-nearby:not([open]) { left: calc(var(--edge-x) + 58px); }
+.explore.mb-land.road-drive #mb-root #mb-ctx { flex-direction: row-reverse; bottom: var(--dash-bottom); left: calc(174px + var(--mb-l)); }
+.road-drive #mb-btn-car { --symbol: var(--icon-out); }
+.road-drive #mb-btn-power { --symbol: var(--icon-spark); }
+.road-drive #mb-btn-jump { --symbol: var(--icon-brake); }
+.road-drive #mb-btn-boost { --symbol: var(--icon-bolt); }
+.road-drive #mb-btn-auto { --symbol: var(--icon-auto); }
+.road-drive #mb-btn-veh-cycle { --symbol: var(--icon-car); }
+.road-drive #mb-btn-view { --symbol: var(--icon-camera); }
+.road-drive #mb-ctx .mb-cap:not(#mb-btn-view) { --symbol: var(--icon-radio); }
+.road-drive #mb-root :is(.mb-act-btn,.mb-cap):not(:active,.held,[aria-pressed=true]) {
+  background: #0b1727a6 !important; border: 1px solid #d1e6ff55 !important; color: white;
+}
+.road-drive #mb-root :is(#mb-btn-car,#mb-btn-jump,#mb-btn-boost,#mb-btn-power,#mb-btn-auto,#mb-btn-veh-cycle,.mb-cap) b {
+  mask: var(--symbol) center/contain no-repeat; background: currentColor; width: 21px; height: 21px; font-size: 0;
+}
+.road-drive #mb-btn-boost b { color: #ffdb7d; }
+
+html body.explore.mb-touch.road-drive #speed-limit {
+  bottom: calc(var(--dash-bottom) + 50px) !important;
+  right: calc(var(--dash-right) + var(--meter-width) - 25px) !important;
+  transform: scale(.77); transform-origin: center right;
+}
+html body.explore.mb-land.road-drive #ui-coach.open {
+  top: calc(var(--mb-t) + 60px) !important; bottom: auto !important;
+}
+html body.explore.road-drive.mb-land:has(#wanted:not([hidden])) #god-vg.folded {
+  top: calc(var(--profile-top) + 91px);
+}
+@media(max-width:760px) and (orientation:landscape) {
+  body.explore.mb-land.road-drive { --dash-bottom: calc(157px + var(--mb-b)); --dash-right: var(--end-x); }
+  html body.explore.mb-land.road-drive #speed[style*="block"] { font-size: 24px; }
+  body.explore.mb-land.road-drive #speed #spd { font-size: 33px; }
+  .explore.mb-land.road-drive #mb-root #mb-ctx { left: calc(var(--mb-l) + 160px); gap: 3px; }
+}
+
+/* Keep the tutorial clear of the alert. */
+html body.explore.road-drive.mb-land:has(#ui-coach.open) #toast {
+  top: calc(var(--mb-t) + 140px) !important;
+}
+
+/* The race gear shares the road gauge, including its safe-area offsets. */
+#speed .drive-gear:not([hidden]) {
+  align-self:center; margin-right:10px; border:1px solid #ffffff60; border-radius:7px;
+  background:#07121d88; padding:4px 6px; font:750 14px/1 var(--task-font); color:var(--task-accent);
+}
+.instruments .meter.nitro { color:#9be2ff; }
+.instruments .meter.nitro.boosting { color:var(--task-accent); }
+.mb-touch .instruments .meter.nitro > span { display:inline; font-size:var(--detail-type); min-width:0; }
+body.explore.mb-touch #speed .drive-gear { margin-right:6px; padding:3px; font-size:12px; }
+body.explore:has(#rc-hud[style*="block"]) :is(#quest-hud,#city-quiz,#god-q,#god-me-peek,#ui-nearby,#god-vg,#gov-chip,#spd-w,.nw-here,#ui-coach) { visibility:hidden!important; }
+body.explore:has(#rc-fin[style*="flex"]) :is(#speed,#mb-root,#mb-top,#speed-limit,#mini,#life-pill,#wanted,#gov-chip,#spd-w,.nw-here) { visibility:hidden!important; }
+
+@media (max-height:620px) and (orientation:portrait) {
+  .explore.mb-port.road-drive #mb-root #mb-ctx {bottom:calc(154px + var(--mb-b));gap:5px}
+  body.explore.mb-port.road-drive:has(#rc-hud[style*="block"]) { --dash-bottom:calc(189px + var(--mb-b)); }
+}

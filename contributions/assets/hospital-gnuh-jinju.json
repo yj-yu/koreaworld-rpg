@@ -1,0 +1,19 @@
+{
+  "id": "hospital-gnuh-jinju",
+  "kind": "landmark",
+  "name": "Gyeongsang National University Hospital (경상국립대학교병원)",
+  "files": [
+    "models/heroes/hospital-gnuh-jinju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.095759,
+    35.17648
+  ],
+  "notes": "Rebuilt on the plan seen in an aerial view (viewed only, nothing stored): a bent ward tower open to the south, a low front hall in the bend, a lattice canopy and older blocks behind. Tower height about 40 m from OpenStreetMap (ODbL). Storeys, facade rhythm, colours and entrances are estimated."
+}

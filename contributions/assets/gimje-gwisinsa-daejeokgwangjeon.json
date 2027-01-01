@@ -1,0 +1,19 @@
+{
+  "id": "gimje-gwisinsa-daejeokgwangjeon",
+  "kind": "landmark",
+  "name": "Daejeokgwangjeon Hall of Gwisinsa Temple, Gimje (김제 귀신사 대적광전)",
+  "files": [
+    "models/heroes/gimje-gwisinsa-daejeokgwangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.046956,
+    35.745317
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0008260000000|35, compared by eye with its official photographs. Documented: about 17th century, five bays by three, gable roof, bracket sets on and between the columns, diagonal lattice doors. Also documented (https://encykorea.aks.ac.kr/Article/E0007208): bays that shrink by about a foot from the middle outwards and hold just two leaves each, a tall outline, wind boards close to the side walls, natural base stones, an old terrace of face slabs under capstones. The record calls the outer bays walls, the photographs show lattice in them, which is followed here. The map has no outline of the hall: the official point is taken as its centre and the front is turned down the slope to the south, both estimated. From the photographs by eye: dark bare timber, white plaster between the sets and on the sides, vents in the white plinth, a small board with two columns of letters, a ladder on the side wall, planting and a pink flowering tree. Estimated: bay widths, heights, bracket carving, rear wall."
+}

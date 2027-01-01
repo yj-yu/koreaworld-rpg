@@ -1,0 +1,19 @@
+{
+  "id": "gongju-gyeryongsan-jungakdan",
+  "kind": "landmark",
+  "name": "Jungakdan Shrine in Gyeryongsan Mountain, Gongju (공주 계룡산 중악단)",
+  "files": [
+    "models/heroes/gongju-gyeryongsan-jungakdan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.184918,
+    36.335451
+  ],
+  "notes": "Documented: state altar to the mountain god, rebuilt in 1879; front gatehouse, middle gatehouse and shrine symmetrical on one axis from north-east to south-west with a wall round them; stone base of 1.5 m, three bays by three, hip and gable roof, bracket sets on and between the columns, seven clay figures on every roof ridge as on palaces (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0012930000000|34); a spirit way of stone and brick (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B3%B5%EC%A3%BC_%EA%B3%84%EB%A3%A1%EC%82%B0_%EC%A4%91%EC%95%85%EB%8B%A8). Places, heading and sizes of the shrine, the middle gatehouse (12 x 4.5 m) and the two halves of the front gatehouse follow the mapped outlines. From the official photographs by eye: front gate with a raised middle roof, masonry of field stone below and brick above, barred windows. Estimated: bays, heights, rooms at the back, the lower terrace that takes up the slope, course and height of the walls. The tile motifs of the flower walls are free examples of the kind, not copies. The strokes on the board are not the real letters."
+}

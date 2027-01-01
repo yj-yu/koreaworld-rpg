@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"25_17/174","n":"동남로2길 석재 건물","was":6.8,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"25_17/204","n":"송파대로22길 밝은 석재 건물","was":7.6,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_17/157","n":"동남로8길 석재 건물","was":7,"to":13.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_17/230","n":"동남로6길 석재 건물","was":9.4,"to":15,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_18/20","n":"송파대로18길 석재 건물","was":6.8,"to":14.5,"est":1,"source":"road view of Kakao Map, April 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_18/200","n":"새말로8길 어두운 벽돌 건물","was":7.6,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_18/218","n":"송이로36길 석재 건물","was":3.7,"to":14.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"26_18/253","n":"송이로36길 석재 건물","was":6.8,"to":14.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

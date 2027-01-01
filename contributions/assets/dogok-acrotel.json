@@ -1,0 +1,19 @@
+{
+  "id": "dogok-acrotel",
+  "kind": "landmark",
+  "name": "Acrotel (아크로텔)",
+  "files": [
+    "models/heroes/dogok-acrotel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.05141559726,
+    37.48848287517
+  ],
+  "notes": "Original procedural model of the existing parcel 12_17 #61, Dogok-dong, Seoul. The office block has a regular stone grid and two green roof levels. Used the existing 132.2 m height, close to the 132 m and 32 floors on the map. The 137 m roof at https://www.skyscrapercenter.com/building/daelim-acrotel/13186 is marked as estimated in the directory. Compared the footprint and orientation with https://www.openstreetmap.org/way/888051961 (OpenStreetMap contributors), Esri World Imagery Wayback and the oblique photograph at https://commons.wikimedia.org/wiki/File:Seoul_Aerial_Shot_10.jpg. Door layout, facade spacing, setbacks, terrace elevations and mechanical details are approximate. Lifts to the roof are for gameplay. Generated with scripts/gen-dogok-west.mjs. No third-party geometry, images or logo art embedded."
+}

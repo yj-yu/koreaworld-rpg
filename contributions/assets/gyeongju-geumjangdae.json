@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-geumjangdae",
+  "kind": "landmark",
+  "name": "Geumjangdae Pavilion, Gyeongju (경주 금장대)",
+  "files": [
+    "models/heroes/gyeongju-geumjangdae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.200989,
+    35.860755
+  ],
+  "notes": "Hanok pavilion with painted timber, 154 square metres, finished in 2012, from https://kbmaeil.com/article/201211200051351. Place on the river cliff, bearing, near square roof outline and ridge direction follow an aerial view. Bays, heights, raised floor, stairs and colours are estimated."
+}

@@ -1,0 +1,90 @@
+// Compare a real evening walk with the same resident's shopping decision.
+// Only time is controlled. Menu, opening, the walking clock and orders run.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setGameDay } from '../public/lib/game-day.js';
+import { lifeHour, lifeTravel, SECONDS_PER_HOUR, walkHours } from '../public/npc/daily-life.js';
+import { createWill } from '../public/npc/will.js';
+import { beginOrder } from '../public/npc/npc-life.js';
+import { recordOrder, resumeOrders } from '../public/npc/npc-ui.js';
+
+const source = p => readFileSync(new URL('../public/'+p,import.meta.url),'utf8');
+const ci = JSON.parse(source('data/city-interact.json'));
+ci.re = ci.shop.map(([k,r,icon])=>[k,r && new RegExp(r,'i'),icon]);
+const signs = [[244,0,3,'모퉁이카페',0,-1,0,1]];
+const g = { st:{mode:'walk',pos:{x:0,z:0,y:0}}, life:{state:{n:{}}}, heightAt:()=>0, online:{} };
+let reads = 0;
+g.streamer = { root:{children:[{children:[{userData:{signInfo:signs}}]}]},shopsAt:()=>{reads++;return [];} };
+const n = {uuid:'shop-clock',age:31,plan:[[20,21,'cafe_break'],[21,23,'work_focus']]};
+const wallet = {state:{won:70000},count:0,addWon(d){this.count++;this.state.won+=d;return true;}};
+const prev = globalThis.__game,now = Date.now;
+try {
+  Date.now = ()=>Date.parse('2026-06-12T20:00:00+09:00');
+  globalThis.__game = g;
+  setGameDay('2026-06-13',true);
+  const p = g.st.pos;
+  const will = await createWill({n,g,ci,secondsPerHour:SECONDS_PER_HOUR});
+  const c = {n,b:n.plan[0],h:20,travel:lifeTravel(g.st),
+    tx:242.5,tz:0,an:{label:signs[0][3],shop:'cafe',sx:244,sz:0,front:{x:-1,z:0,y:3}}};
+  const pick = (override={},won=wallet.state.won)=>will.choose({...c,...override},{p,won,need:{}})?.do.shop;
+  const coffee = pick();
+  assert.equal(coffee?.name,signs[0][3],'walking 244 m leaves time for coffee and the return');
+  assert.equal(reads,0,'an accepted sign does not load an entire search radius');
+  assert.equal(pick({rain:true})?.name,coffee.name);
+  assert.equal(pick({an:{}})?.name,coffee.name,'nearby search uses the same walking clock');
+  assert.ok(reads>0);
+  assert.equal(pick({},0),undefined);
+  assert.equal(pick({travel:lifeTravel(g.st,true)}),undefined,'a bus ride is not a walking interval');
+  assert.equal(pick({travel:lifeTravel({...g.st,seat:true})}),undefined,'stationary time is accelerated');
+  assert.equal(pick({travel:undefined}),undefined,'no travel context follows the supplied elapsed time');
+  assert.equal(pick({h:20.43}),undefined,'leave enough time to return to work');
+  assert.equal(pick({h:21.48,b:[21.48,23,'cafe_break']}),undefined,'closes during the visit');
+  assert.equal(pick({h:22,b:[22,23,'cafe_break']}),undefined,'already closed');
+  assert.equal(will.visitSeconds('cafe'),SECONDS_PER_HOUR/2);
+  g.online.hour=0;
+  assert.equal(will.visitSeconds('cafe'),1800);
+  g.st.walkMul=.2;
+  assert.equal(pick({h:20.1}),undefined,'online walking uses real speed, including walkMul');
+  g.st.walkMul=1;
+  assert.equal(pick()?.name,coffee.name);
+  delete g.online.hour;
+  assert.equal(will.visitSeconds('cafe'),SECONDS_PER_HOUR/2);
+  setGameDay('2026-06-14',true);
+  assert.equal(will.open(coffee,c.h),false,'Sunday closure uses the game date and the signed shop key');
+  assert.equal(pick(),undefined);
+  setGameDay('2026-06-13',true);
+  const clock={simClockH:c.h,lifeP:[0,0]};
+  const move = x => {
+    const d=Math.abs(x-p.x);
+    p.x=x;
+    return lifeHour(clock,d/1.4,()=>0,p.x,p.z,lifeTravel(g.st));
+  };
+  for(let x=10;x<=240;x+=10) move(x);
+  const arrival=move(c.tx);
+  assert.ok(Math.abs(arrival-c.h-walkHours(c.tx))<1e-8);
+  const body = {n,done:new Set()};
+  const order=beginOrder(g,wallet,will,coffee,{...c,h:arrival},true,()=>{});
+  assert.ok(order && !wallet.count);
+  const h=lifeHour(clock,23,()=>0,p.x,p.z,lifeTravel(g.st));
+  assert.ok(Math.abs(h-arrival-23/SECONDS_PER_HOUR)<1e-8);
+  const finish={...c,h,paid:(s,planned)=>recordOrder(body,g,c.b,h,s,planned)};
+  assert.ok(order.finish(finish) && !order.finish(finish));
+  assert.equal(wallet.count,1);
+  assert.equal(wallet.state.won,70000-coffee.item[1]);
+  assert.equal(pick({h}),undefined,'no immediate repeat visit');
+  g.life.state=JSON.parse(JSON.stringify(g.life.state));
+  const restored={n,done:new Set()};
+  resumeOrders(restored,g,h);
+  assert.ok(restored.done.has(c.b[0]+c.b[2]));
+  for(let x=240;x>=0;x-=10) move(x);
+  assert.ok(clock.simClockH<c.b[1] && p.x===0);
+  assert.equal(wallet.count,1);
+  const ui=source('npc/npc-ui.js');
+  assert.match(ui,/how = lifeTravel\(st,/);
+  assert.match(ui,/lifeHour\(S, dt, effH, px, pz, how\)/);
+  assert.match(ui,/lx\?\.step\(dt, \{ travel: how,/);
+  assert.ok(/life\.goal\s*=\s*\{[^\n]*clockId:\s*an\.clockId/.test(ui), "Keep the tenant clock on the remembered E target");
+  console.log('[PASS] Timed cafe walk, closing, weather, online speed, receipt and return.');
+} finally {
+  setGameDay(null,true);Date.now=now;globalThis.__game=prev;
+}

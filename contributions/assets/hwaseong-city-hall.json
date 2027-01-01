@@ -1,0 +1,19 @@
+{
+  "id": "hwaseong-city-hall",
+  "kind": "landmark",
+  "name": "Hwaseong City Hall (화성시청)",
+  "files": [
+    "models/heroes/hwaseong-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8313,
+    37.1997
+  ],
+  "notes": "Original Blender model of the office bar, the auditorium and the council building. The bar follows public map outlines (OpenStreetMap and Overture Maps, ODbL). Its oblique ends, the round penthouse with an oculus, roof wells, curved lobby, open entrance canopy, the oval drum, the raked green glass, small windows, the round chamber roof and the banded arc of the council follow Esri World Imagery, viewed only. Local press states that the building dates from 2000 (https://www.kgnews.co.kr/mobile/article.html?no=914249). Estimated: all heights and storeys, window rhythm of the long fronts, cladding, doors and lighting. The annex to the east is not part of the model. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_hwaseong_city_hall.py."
+}

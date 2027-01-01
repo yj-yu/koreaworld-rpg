@@ -1,0 +1,16 @@
+{
+  "id": "street-surfaces-freegameui",
+  "kind": "texture",
+  "name": "Street surfaces, asphalt relief and wear masks",
+  "files": [
+    "textures/street_grain.webp",
+    "textures/street_pbr.webp",
+    "textures/street_wear.webp"
+  ],
+  "license": "CC0-1.0",
+  "author": "Free Game 3D Assets",
+  "sourceUrl": "https://3d.freegameui.net/materials/asphalt-weathered-neutral",
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Illustrative finishes. Base color, normal, roughness and transparent masks repacked from six sources. See docs/ASSETS.md for all links, scripts/textures/build-street-surfaces.mjs for SHA-256 and encoding, https://3d.freegameui.net/license for license."
+}

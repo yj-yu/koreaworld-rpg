@@ -1,0 +1,14 @@
+{
+  "id": "exterior-finishes-freegameui",
+  "kind": "texture",
+  "name": "Exterior masonry, cladding, roughness and weathering atlas",
+  "files": [
+    "textures/exterior_finishes.webp"
+  ],
+  "license": "CC0-1.0",
+  "author": "Free Game 3D Assets",
+  "sourceUrl": "https://3d.freegameui.net/materials/building-brick-red",
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Ten wall finishes and six decals. See docs/ASSETS.md for all CC0 sources and scripts/textures/build-exterior-finishes.mjs for SHA-256 digests. Material assignment and wear are illustrative."
+}

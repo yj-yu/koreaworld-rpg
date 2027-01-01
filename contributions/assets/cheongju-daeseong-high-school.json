@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-daeseong-high-school",
+  "kind": "landmark",
+  "name": "Main Building of Daeseong High School, Cheongju (청주 대성고등학교 본관)",
+  "files": [
+    "models/heroes/cheongju-daeseong-high-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.49074,
+    36.653471
+  ],
+  "notes": "Two storey school of red brick built in 1936; the middle with the main entrance stands forward a little, belts run along both storeys and tall windows repeat between them; floor area 1,566.3 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000060000000-33; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the entrance doors behind the stand, the rear windows on the left half, the distance of the stand from the building, and the plants. The two later annexes behind the building, the covered walk and the lettering of the boulder are left out."
+}

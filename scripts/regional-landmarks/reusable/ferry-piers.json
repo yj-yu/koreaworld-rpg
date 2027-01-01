@@ -1,0 +1,408 @@
+{
+  "catalog": "reusable-kr-ferry-piers",
+  "batch": "reusable-kr-ferry-piers",
+  "testFile": "tests/reusable-kr-ferry-piers.mjs",
+  "archetypes": [
+    {
+      "variant": "terminal",
+      "id": "shared-kr-ferry-terminal",
+      "glb": "models/heroes/shared-kr-ferry-terminal.glb",
+      "manifest": "contributions/assets/shared-kr-ferry-terminal.json",
+      "triangles": 2080,
+      "bytes": 92596,
+      "drawCalls": 2,
+      "baseHeight": 15,
+      "minY": -6,
+      "footprint": [
+        48,
+        30
+      ]
+    },
+    {
+      "variant": "island",
+      "id": "shared-kr-ferry-island-pier",
+      "glb": "models/heroes/shared-kr-ferry-island-pier.glb",
+      "manifest": "contributions/assets/shared-kr-ferry-island-pier.json",
+      "triangles": 1616,
+      "bytes": 75116,
+      "drawCalls": 2,
+      "baseHeight": 10.5,
+      "minY": -6,
+      "footprint": [
+        36,
+        28
+      ]
+    },
+    {
+      "variant": "excursion",
+      "id": "shared-kr-ferry-excursion",
+      "glb": "models/heroes/shared-kr-ferry-excursion.glb",
+      "manifest": "contributions/assets/shared-kr-ferry-excursion.json",
+      "triangles": 2080,
+      "bytes": 92624,
+      "drawCalls": 2,
+      "baseHeight": 9.5,
+      "minY": -6,
+      "footprint": [
+        34,
+        24
+      ]
+    }
+  ],
+  "own": {
+    "ferry-busan-intl": "terminal",
+    "ferry-tongyeong-coastal": "excursion",
+    "ferry-pohang-coastal": "terminal",
+    "ferry-ulleung-dodong": "island",
+    "ferry-geoje-jangseungpo": "excursion",
+    "ferry-ulleung-jeodong": "island"
+  },
+  "standalone": {
+    "ferry-jeju-coastal": "terminal",
+    "ferry-seongsanpo": "island",
+    "ferry-goheung-nokdong": "island"
+  },
+  "landmarks": [
+    {
+      "category": "ferry-pier",
+      "variant": "terminal",
+      "hero": {
+        "id": "ferry-incheon-coastal",
+        "name": "인천항 연안여객터미널",
+        "gu": "인천 중구",
+        "lat": 37.4543,
+        "lon": 126.602,
+        "h": 15.75,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 9,
+      "meta": {
+        "id": "ferry-incheon-coastal",
+        "r": 31,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-ferry-terminal.glb",
+        "ry": 2.35,
+        "scale": 1.05,
+        "coll": [
+          [
+            -17.43,
+            13.23,
+            -7.25,
+            5.99,
+            13.02
+          ],
+          [
+            -6.51,
+            -1.68,
+            -14.49,
+            -7.25,
+            8.87
+          ],
+          [
+            -5.88,
+            3.78,
+            5.99,
+            7.25,
+            4.78
+          ],
+          [
+            16.17,
+            20.58,
+            -4.2,
+            0.21,
+            15.75
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4543,
+        126.602,
+        26,
+        "연안여객 선착장 인천항 연안여객터미널"
+      ],
+      "i18n": {
+        "인천항 연안여객터미널": "Incheon Coastal Passenger Terminal",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    },
+    {
+      "category": "ferry-pier",
+      "variant": "island",
+      "hero": {
+        "id": "ferry-baengnyeong-yonggipo",
+        "name": "백령도 용기포항 여객선선착장",
+        "gu": "인천 옹진군",
+        "lat": 37.9628,
+        "lon": 124.7145,
+        "h": 10.5,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 35.29,
+      "meta": {
+        "id": "ferry-baengnyeong-yonggipo",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-ferry-island-pier.glb",
+        "ry": 2.45,
+        "scale": 1,
+        "coll": [
+          [
+            -13.6,
+            2.6,
+            1.7,
+            10.3,
+            8.45
+          ],
+          [
+            2.6,
+            8.4,
+            3.6,
+            9.6,
+            4.65
+          ],
+          [
+            11.6,
+            15,
+            1.6,
+            5,
+            10.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.9628,
+        124.7145,
+        22,
+        "연안여객 선착장 백령도 용기포항 여객선선착장"
+      ],
+      "i18n": {
+        "백령도 용기포항 여객선선착장": "Baengnyeongdo Yonggipo Ferry Pier",
+        "인천 옹진군": "Ongjin, Incheon"
+      }
+    },
+    {
+      "category": "ferry-pier",
+      "variant": "island",
+      "hero": {
+        "id": "ferry-boryeong-daecheon",
+        "name": "보령 대천항 연안여객선터미널",
+        "gu": "충남 보령시",
+        "lat": 36.327,
+        "lon": 126.5125,
+        "h": 10.29,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": -2.69,
+      "meta": {
+        "id": "ferry-boryeong-daecheon",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-ferry-island-pier.glb",
+        "ry": -1.4,
+        "scale": 0.98,
+        "coll": [
+          [
+            -13.33,
+            2.55,
+            1.67,
+            10.09,
+            8.28
+          ],
+          [
+            2.55,
+            8.23,
+            3.53,
+            9.41,
+            4.56
+          ],
+          [
+            11.37,
+            14.7,
+            1.57,
+            4.9,
+            10.29
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.327,
+        126.5125,
+        22,
+        "연안여객 선착장 보령 대천항 연안여객선터미널"
+      ],
+      "i18n": {
+        "보령 대천항 연안여객선터미널": "Boryeong Daecheon Port Ferry Pier",
+        "충남 보령시": "Boryeong, Chungnam"
+      }
+    },
+    {
+      "category": "ferry-pier",
+      "variant": "excursion",
+      "hero": {
+        "id": "ferry-donghae-mukho",
+        "name": "동해 묵호항 여객선선착장",
+        "gu": "강원 동해시",
+        "lat": 37.5515,
+        "lon": 129.1156,
+        "h": 9.5,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 4,
+      "meta": {
+        "id": "ferry-donghae-mukho",
+        "r": 22,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-ferry-excursion.glb",
+        "ry": 1.6,
+        "scale": 1,
+        "coll": [
+          [
+            -12.8,
+            2,
+            1.5,
+            8.8,
+            7.6
+          ],
+          [
+            -5.6,
+            -3.6,
+            -4.5,
+            -2.5,
+            9.5
+          ],
+          [
+            3.6,
+            5.6,
+            -4.5,
+            -2.5,
+            9.5
+          ],
+          [
+            7.2,
+            14,
+            2,
+            7.8,
+            4.2
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.5515,
+        129.1156,
+        22,
+        "연안여객 선착장 동해 묵호항 여객선선착장"
+      ],
+      "i18n": {
+        "동해 묵호항 여객선선착장": "Donghae Mukho Port Excursion Pier",
+        "강원 동해시": "Donghae, Gangwon"
+      }
+    },
+    {
+      "category": "ferry-pier",
+      "variant": "excursion",
+      "hero": {
+        "id": "ferry-gangneung-port",
+        "name": "강릉항 여객선 유람선선착장",
+        "gu": "강원 강릉시",
+        "lat": 37.7728,
+        "lon": 128.9529,
+        "h": 9.5,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 3.49,
+      "meta": {
+        "id": "ferry-gangneung-port",
+        "r": 22,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-ferry-excursion.glb",
+        "ry": 1.75,
+        "scale": 1,
+        "coll": [
+          [
+            -12.8,
+            2,
+            1.5,
+            8.8,
+            7.6
+          ],
+          [
+            -5.6,
+            -3.6,
+            -4.5,
+            -2.5,
+            9.5
+          ],
+          [
+            3.6,
+            5.6,
+            -4.5,
+            -2.5,
+            9.5
+          ],
+          [
+            7.2,
+            14,
+            2,
+            7.8,
+            4.2
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7728,
+        128.9529,
+        22,
+        "연안여객 선착장 강릉항 여객선 유람선선착장"
+      ],
+      "i18n": {
+        "강릉항 여객선 유람선선착장": "Gangneung Port Ferry and Excursion Pier",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+/.idea/
+/Content/KOOP/Generated/
+/Content/KOOP/Runtime/
+/Content/KOOP/Materials/Generated/
+*.sln
+*.xcworkspace
+*.xcodeproj
+/Inputs/
+__pycache__/

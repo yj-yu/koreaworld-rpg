@@ -1,0 +1,30 @@
+# Five-story Stone Pagoda in Gagok-ri, Gokseong
+
+Both tier-two pavilions already have committed GLBs and manifests. The previously queued Sangnim-ri revision was set aside because the existing Goheung GLB is linked to provisional runtime placement. Gokseong has other hero contributions, and Gagok-ri is a separate site. No Gagok-ri model, manifest, generator, placement or assignment surfaced in the local inventory, art branch checks, wishlist or open regional PRs. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions / 위치와 치수
+
+The pagoda stands on the north slope of Maebong at 2 Gagok-ri, Osan-myeon. The KHS locator gives WGS84 [127.143477878077, 35.249260774484] in longitude, latitude order. The county locator gives [127.1433989481588, 35.24932917665105], about 10 m northwest. The asset uses the KHS pin provisionally. Local +Z faces the recess-bearing south elevation described by the Academy. Site center, grade and exact true bearing remain unverified. The model is unplaced, in meters with +Y up and Y=0 at the footing center. [KHS locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123613220000) [County site and photographs](https://www.gokseong.go.kr/tour/tourist/region?idx=48&mode=view) [Academy description](https://encykorea.aks.ac.kr/Article/E0004115)
+
+| Published evidence | Model treatment |
+| --- | --- |
+| KHS gives 6.20 m for the granite pagoda. The Academy lists approximately 6.50 m and describes a repaired lower pedestal. | The model uses 6.20 m. The height difference and the datums used by the records need checking against the measured survey. The 3.35 m square footing and all individual course sizes are visual estimates. |
+| The KHS overview and the county oblique show a broad double pedestal, a tall first body, four much shorter bodies and five progressively narrower roofs. The small square cap and two rounded summit stones are visible. The Academy records the loss of the original finial. | The five estimated eave spans are 1.84, 1.59, 1.37, 1.17 and 0.99 m. The summit models the visible assembly. Its age and the visibility of the recorded socket underneath have not been established. |
+| The Academy describes south-facing rectangular recesses on stories two through five. KHS and the county close-ups show separate projecting bearing stones, thick lifted roof corners and a reduction from three soffit courses to two on the fifth roof. | The recess depth estimate is 65 mm. Eave rises of 65 to 93 mm, bearing profiles and roof hips are regularized estimates. Bell holes, random chips, repaired stone joints and the surrounding fence, wall and slope are omitted. |
+
+[KHS construction record](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123613220000&ctptUid=13898859672187200540) [KHS full approach](https://www.heritage.go.kr/unisearch/images/treasure/1619721.jpg) [Academy construction description](https://encykorea.aks.ac.kr/Article/E0004115) [County roof and bearing close-up](https://www.gokseong.go.kr/tour/build/images/1550/15500397/1550039742.jpg/1x640x85/1x640_1550039742.jpg)
+
+## Blender verification / 블렌더 검증
+
+- The [approach render](gokseong-gagokri-pagoda-approach.jpg) was compared with the register front and county oblique. The projecting two-tier base, tall first body and diminishing stack are visible in both. The model presents more regular edges and cleaner joints than the photographs. Camera poses are approximate. The published photographs have no capture dates in the gallery. [KHS approach](https://www.heritage.go.kr/unisearch/images/treasure/1619721.jpg) [County oblique](https://www.gokseong.go.kr/tour/build/images/1550/15500397/1550039723.jpg/1x640x85/1x640_1550039723.jpg)
+- The [upper bearing render](gokseong-gagokri-pagoda-upper-bearings.jpg) shows the slender separate bearing stones above the roof slopes, lifted corners and recessed south faces. Rays against the reimported GLB checked the five bearing widths, the four recessed fields and the three/three/three/three/two soffit course counts. Vertex checks measured the five rim rises and the overall ground plane and bounds. [County upper roof detail](https://www.gokseong.go.kr/tour/build/images/1550/15500397/1550039731.jpg/1x640x85/1x640_1550039731.jpg) [Academy description](https://encykorea.aks.ac.kr/Article/E0004115)
+
+Focused manifest and GLB validation passed at 317,816 bytes, 5,324 triangles, one draw call, zero textures and zero warnings. Rebuild with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_gokseong_gagokri_pagoda.py -- --review`.
+
+## Next regional revision / 다음 지역 수정
+
+Queue the western Mireuksa flagpole supports in Iksan for the carved edge bands on the uprights. The Academy distinguishes paired edge bands on the front and back from a perimeter and center line on the outside faces. The KHS front photo shows the bands following the curved crowns, and the baseline generator has plain faces. Compare the western pair's front and outer elevations from the 2018 measured survey before choosing the band section and extent. Verify the full paired silhouette and one carved face in the revised GLB. Preserve the 0.50 m gap, unplaced status and envelope of 211,192 bytes, 2,520 triangles, one draw call and zero textures. [Iksan baseline](iksan-mireuksa-west-flagpole-supports.md) [Academy description](https://encykorea.aks.ac.kr/Article/E0019919) [KHS front photo](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13898243929342393601&type=T) [2018 survey archive](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748267639900543&ctptNo=1123502360000&ctptUid=13898859668699200252)
+
+## 한국어 요약
+
+곡성 오산면 가곡리 매봉 북쪽 비탈에 서 있는 오층석탑을 블렌더에서 제작했다. 국가유산청의 높이 6.20 m를 적용했다. 한국민족문화대백과사전의 약 6.50 m와 차이가 나며 측정 기준은 확인이 필요하다. 기단 폭 3.35 m와 부재 치수는 사진을 바탕으로 추정했다. 국가유산청과 곡성군 사진으로 이중 기단과 오층 윤곽을 대조했다. 다시 불러온 GLB에서 지붕 위 별도 몸돌 받침 다섯 개, 들린 처마 모서리, 받침 단수와 남면의 홈 네 곳을 확인했다. 풍경 구멍과 마모는 생략했다. 두 기관의 위치 표시가 약 10 m 차이 나므로 기단 중심, 지면과 실제 방위를 확인할 때까지 배치를 보류한다. 다음에는 익산 미륵사지 서쪽 당간지주의 선대 장식을 사진과 실측 도면으로 대조한다.

@@ -1,0 +1,19 @@
+{
+  "id": "eco-changnyeong-upo",
+  "kind": "landmark",
+  "name": "Upo Wetland Ecological Center, Changnyeong (창녕 우포늪생태관)",
+  "files": [
+    "models/heroes/eco-changnyeong-upo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.419,
+    35.5446
+  ],
+  "notes": "Exhibition hall of about 3,303 m2 in the plan: https://knnews.co.kr/news/articleView.php?idxno=536061. Place: https://www.ktriptips.com/kor/culture/661980; L shaped plan and 13 m height from OpenStreetMap (ODbL). No description of the outside could be read: storeys, curved roofs, timber louvres, stone foot, glass lobby, deck and colours are estimated. Roofs corrected with aerial views (viewed only): dark hall roof, green flat deck with solar rows on the west wing and north strip."
+}

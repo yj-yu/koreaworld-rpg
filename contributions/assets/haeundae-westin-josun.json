@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-westin-josun",
+  "kind": "landmark",
+  "name": "The Westin Josun Busan (웨스틴 조선 부산)",
+  "files": [
+    "models/heroes/haeundae-westin-josun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.153915,
+    35.155991
+  ],
+  "notes": "Dongbaekseom hotel at real map scale. Low waterside dining terraces, paired bays, red hipped visor and stepped roof plant. Outline from the local KR map (OpenStreetMap contributors, ODbL). Heights, rear elevation and lighting estimated from public photographs. No lettering or image assets."
+}

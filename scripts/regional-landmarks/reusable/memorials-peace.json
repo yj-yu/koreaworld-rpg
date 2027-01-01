@@ -1,0 +1,656 @@
+{
+  "catalog": "reusable-kr-memorials-peace",
+  "batch": "reusable-kr-memorials-peace",
+  "testFile": "tests/reusable-kr-memorials-peace.mjs",
+  "archetypes": [
+    {
+      "variant": "national-cemetery-gate",
+      "id": "shared-kr-national-cemetery-gate",
+      "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
+      "manifest": "contributions/assets/shared-kr-national-cemetery-gate.json",
+      "triangles": 2272,
+      "bytes": 99076,
+      "drawCalls": 2,
+      "baseHeight": 16,
+      "minY": -6,
+      "footprint": [
+        44,
+        32
+      ]
+    },
+    {
+      "variant": "peace-observatory",
+      "id": "shared-kr-peace-observatory",
+      "glb": "models/heroes/shared-kr-peace-observatory.glb",
+      "manifest": "contributions/assets/shared-kr-peace-observatory.json",
+      "triangles": 1832,
+      "bytes": 81012,
+      "drawCalls": 2,
+      "baseHeight": 18.5,
+      "minY": -6.5,
+      "footprint": [
+        38,
+        28
+      ]
+    },
+    {
+      "variant": "history-memorial-hall",
+      "id": "shared-kr-history-memorial-hall",
+      "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
+      "manifest": "contributions/assets/shared-kr-history-memorial-hall.json",
+      "triangles": 1792,
+      "bytes": 76224,
+      "drawCalls": 2,
+      "baseHeight": 17.5,
+      "minY": -6,
+      "footprint": [
+        44,
+        30
+      ]
+    }
+  ],
+  "own": {
+    "memorial-busan-un-cemetery": "national-cemetery-gate",
+    "memorial-chilgok-dabudong": "history-memorial-hall",
+    "memorial-geoje-pow-park": "history-memorial-hall",
+    "memorial-yeongcheon-hogukwon": "national-cemetery-gate",
+    "memorial-tongyeong-hansan": "history-memorial-hall",
+    "memorial-sancheong-hogukwon": "national-cemetery-gate"
+  },
+  "standalone": {
+    "memorial-imsil-hogukwon": "national-cemetery-gate"
+  },
+  "landmarks": [
+    {
+      "category": "memorials-peace",
+      "variant": "national-cemetery-gate",
+      "hero": {
+        "id": "memorial-daejeon-national-cemetery",
+        "name": "국립대전현충원",
+        "gu": "대전 유성구",
+        "lat": 36.3694,
+        "lon": 127.2995,
+        "h": 17.28,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 98.59,
+      "meta": {
+        "id": "memorial-daejeon-national-cemetery",
+        "r": 31,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
+        "ry": 0,
+        "scale": 1.08,
+        "coll": [
+          [
+            -20.52,
+            -4.86,
+            -8.1,
+            2.7,
+            17.28
+          ],
+          [
+            4.86,
+            20.52,
+            -8.1,
+            2.7,
+            17.28
+          ],
+          [
+            -2.38,
+            2.38,
+            7.02,
+            10.26,
+            2.59
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3694,
+        127.2995,
+        28,
+        "기념공원 평화전망대 국립대전현충원"
+      ],
+      "i18n": {
+        "국립대전현충원": "Daejeon National Cemetery",
+        "대전 유성구": "Yuseong-gu, Daejeon"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "national-cemetery-gate",
+      "hero": {
+        "id": "memorial-icheon-hogukwon",
+        "name": "국립이천호국원",
+        "gu": "경기 이천시",
+        "lat": 37.14046,
+        "lon": 127.55639,
+        "h": 16,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 226.86,
+      "meta": {
+        "id": "memorial-icheon-hogukwon",
+        "r": 29,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
+        "ry": 0.15,
+        "scale": 1,
+        "coll": [
+          [
+            -19,
+            -4.5,
+            -7.5,
+            2.5,
+            16
+          ],
+          [
+            4.5,
+            19,
+            -7.5,
+            2.5,
+            16
+          ],
+          [
+            -2.2,
+            2.2,
+            6.5,
+            9.5,
+            2.4
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.14046,
+        127.55639,
+        28,
+        "기념공원 평화전망대 국립이천호국원"
+      ],
+      "i18n": {
+        "국립이천호국원": "Icheon National Cemetery",
+        "경기 이천시": "Icheon, Gyeonggi"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "national-cemetery-gate",
+      "hero": {
+        "id": "memorial-goesan-hogukwon",
+        "name": "국립괴산호국원",
+        "gu": "충북 괴산군",
+        "lat": 36.7876,
+        "lon": 127.7689,
+        "h": 15.68,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 127.44,
+      "meta": {
+        "id": "memorial-goesan-hogukwon",
+        "r": 28,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
+        "ry": 0.25,
+        "scale": 0.98,
+        "coll": [
+          [
+            -18.62,
+            -4.41,
+            -7.35,
+            2.45,
+            15.68
+          ],
+          [
+            4.41,
+            18.62,
+            -7.35,
+            2.45,
+            15.68
+          ],
+          [
+            -2.16,
+            2.16,
+            6.37,
+            9.31,
+            2.35
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7876,
+        127.7689,
+        28,
+        "기념공원 평화전망대 국립괴산호국원"
+      ],
+      "i18n": {
+        "국립괴산호국원": "Goesan National Cemetery",
+        "충북 괴산군": "Goesan, Chungbuk"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "peace-observatory",
+      "hero": {
+        "id": "peace-cheorwon-observatory",
+        "name": "철원 평화전망대",
+        "gu": "강원 철원군",
+        "lat": 38.2856,
+        "lon": 127.2468,
+        "h": 18.87,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 236.98,
+      "meta": {
+        "id": "peace-cheorwon-observatory",
+        "r": 26,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-peace-observatory.glb",
+        "ry": 0,
+        "scale": 1.02,
+        "coll": [
+          [
+            -14.79,
+            6.63,
+            -8.67,
+            4.59,
+            18.87
+          ],
+          [
+            9.69,
+            16.83,
+            -4.59,
+            2.55,
+            9.69
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.2856,
+        127.2468,
+        26,
+        "기념공원 평화전망대 철원 평화전망대"
+      ],
+      "i18n": {
+        "철원 평화전망대": "Cheorwon Peace Observatory",
+        "강원 철원군": "Cheorwon, Gangwon"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "peace-observatory",
+      "hero": {
+        "id": "peace-ganghwa-observatory",
+        "name": "강화 평화전망대",
+        "gu": "인천 강화군",
+        "lat": 37.82588,
+        "lon": 126.43325,
+        "h": 18.5,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 81.39,
+      "meta": {
+        "id": "peace-ganghwa-observatory",
+        "r": 25,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-peace-observatory.glb",
+        "ry": 0.1,
+        "scale": 1,
+        "coll": [
+          [
+            -14.5,
+            6.5,
+            -8.5,
+            4.5,
+            18.5
+          ],
+          [
+            9.5,
+            16.5,
+            -4.5,
+            2.5,
+            9.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.82588,
+        126.43325,
+        26,
+        "기념공원 평화전망대 강화 평화전망대"
+      ],
+      "i18n": {
+        "강화 평화전망대": "Ganghwa Peace Observatory",
+        "인천 강화군": "Ganghwa, Incheon"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "peace-observatory",
+      "hero": {
+        "id": "peace-paju-imjingak",
+        "name": "파주 임진각 평화누리",
+        "gu": "경기 파주시",
+        "lat": 37.8895,
+        "lon": 126.7405,
+        "h": 19.61,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 18.52,
+      "meta": {
+        "id": "peace-paju-imjingak",
+        "r": 27,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-peace-observatory.glb",
+        "ry": -0.15,
+        "scale": 1.06,
+        "coll": [
+          [
+            -15.37,
+            6.89,
+            -9.01,
+            4.77,
+            19.61
+          ],
+          [
+            10.07,
+            17.49,
+            -4.77,
+            2.65,
+            10.07
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8895,
+        126.7405,
+        26,
+        "기념공원 평화전망대 파주 임진각 평화누리"
+      ],
+      "i18n": {
+        "파주 임진각 평화누리": "Paju Imjingak Pyeonghwa-Nuri Park",
+        "경기 파주시": "Paju, Gyeonggi"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "peace-observatory",
+      "hero": {
+        "id": "peace-paju-odusan",
+        "name": "파주 오두산 통일전망대",
+        "gu": "경기 파주시",
+        "lat": 37.7751,
+        "lon": 126.6808,
+        "h": 18.87,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 19.04,
+      "meta": {
+        "id": "peace-paju-odusan",
+        "r": 26,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-peace-observatory.glb",
+        "ry": -0.4,
+        "scale": 1.02,
+        "coll": [
+          [
+            -14.79,
+            6.63,
+            -8.67,
+            4.59,
+            18.87
+          ],
+          [
+            9.69,
+            16.83,
+            -4.59,
+            2.55,
+            9.69
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7751,
+        126.6808,
+        26,
+        "기념공원 평화전망대 파주 오두산 통일전망대"
+      ],
+      "i18n": {
+        "파주 오두산 통일전망대": "Paju Odusan Unification Observatory",
+        "경기 파주시": "Paju, Gyeonggi"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "peace-observatory",
+      "hero": {
+        "id": "peace-goseong-unification",
+        "name": "고성 통일전망대",
+        "gu": "강원 고성군",
+        "lat": 38.58472,
+        "lon": 128.36828,
+        "h": 19.24,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 16,
+      "meta": {
+        "id": "peace-goseong-unification",
+        "r": 26,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-peace-observatory.glb",
+        "ry": 0.2,
+        "scale": 1.04,
+        "coll": [
+          [
+            -15.08,
+            6.76,
+            -8.84,
+            4.68,
+            19.24
+          ],
+          [
+            9.88,
+            17.16,
+            -4.68,
+            2.6,
+            9.88
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.58472,
+        128.36828,
+        26,
+        "기념공원 평화전망대 고성 통일전망대"
+      ],
+      "i18n": {
+        "고성 통일전망대": "Goseong Unification Observatory",
+        "강원 고성군": "Goseong, Gangwon"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "history-memorial-hall",
+      "hero": {
+        "id": "memorial-cheonan-yugwansun",
+        "name": "천안 유관순열사기념관",
+        "gu": "충남 천안시",
+        "lat": 36.7597,
+        "lon": 127.3081,
+        "h": 17.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 74.99,
+      "meta": {
+        "id": "memorial-cheonan-yugwansun",
+        "r": 28,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
+        "ry": -0.1,
+        "scale": 1,
+        "coll": [
+          [
+            -18,
+            18,
+            -11,
+            2.5,
+            15.5
+          ],
+          [
+            -2.8,
+            2.8,
+            8,
+            12.5,
+            17.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7597,
+        127.3081,
+        28,
+        "기념공원 평화전망대 천안 유관순열사기념관"
+      ],
+      "i18n": {
+        "천안 유관순열사기념관": "Cheonan Yu Gwan-sun Memorial Hall",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    },
+    {
+      "category": "memorials-peace",
+      "variant": "history-memorial-hall",
+      "hero": {
+        "id": "memorial-yesan-yunbonggil",
+        "name": "예산 윤봉길의사기념관",
+        "gu": "충남 예산군",
+        "lat": 36.68262,
+        "lon": 126.65912,
+        "h": 17.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 53.4,
+      "meta": {
+        "id": "memorial-yesan-yunbonggil",
+        "r": 28,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-history-memorial-hall.glb",
+        "ry": 0.25,
+        "scale": 1,
+        "coll": [
+          [
+            -18,
+            18,
+            -11,
+            2.5,
+            15.5
+          ],
+          [
+            -2.8,
+            2.8,
+            8,
+            12.5,
+            17.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.68262,
+        126.65912,
+        28,
+        "기념공원 평화전망대 예산 윤봉길의사기념관"
+      ],
+      "i18n": {
+        "예산 윤봉길의사기념관": "Yesan Yun Bong-gil Memorial Hall",
+        "충남 예산군": "Yesan, Chungnam"
+      }
+    }
+  ]
+}

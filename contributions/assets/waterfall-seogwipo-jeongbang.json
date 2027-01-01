@@ -1,0 +1,19 @@
+{
+  "id": "waterfall-seogwipo-jeongbang",
+  "kind": "landmark",
+  "name": "Seogwipo Jeongbang Waterfall Observatory (서귀포 정방폭포 전망대)",
+  "files": [
+    "models/heroes/waterfall-seogwipo-jeongbang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5715169,
+    33.244815
+  ],
+  "notes": "Jeongbang Falls drops beside the sea at Seogwipo. https://en.wikipedia.org/wiki/Jeongbang_Waterfall gives a height of 23 m and a width of up to 8 m. The cliff line follows the OpenStreetMap coast (ODbL, read through Overture Maps) and the fall stands about 12 m in front of the mapped foot, clear of the stream the game draws on the plateau. scripts/bake-river-ground.py cuts the smoothed slope of the elevation grid back behind the face, so the pool and the boulders lie at the water. The rock face, the stair, the lookout, the boulders and the planting are estimates."
+}

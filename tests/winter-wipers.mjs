@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {wipers} from '../public/winter/wipers.js';
+const p=new T.Vector3(), scene=new T.Scene(), st={pos:p,mode:'walk',onGround:true}, g={st,weather:{liveData:{tempC:-4}},streamer:{collider:{kindAt:()=>1}},surfaceAt:()=>0};
+const ctx={p,scene,T,g,time:0,cover:1,burial:0,fall:1,at:()=>({snow:1,ice:true})};
+const brush=new Proxy({canvas:{}},{get:(t,k)=>t[k]??(()=>{})});
+globalThis.document={createElement:()=>({getContext:()=>brush})};
+const a=wipers(ctx);ctx.glass(scene,{glass:[.2,1.3,.8,.9],eye:1,ex:-.3,back:.1},{width:1.8},.02,20);
+assert.equal(scene.children.length,1);ctx.time=1;a.update();assert.equal(scene.children.length,0);
+console.log('PASS winter-wipers');

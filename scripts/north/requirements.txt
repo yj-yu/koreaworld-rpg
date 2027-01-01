@@ -1,0 +1,10 @@
+numpy==2.3.5
+scipy==1.18.1
+shapely==2.2.0
+rasterio==1.5.2
+affine==3.0.1
+osmium==4.4.0
+pyarrow==26.0.1
+libarchive-c==5.3
+pyshp==3.2.0
+scikit-learn==1.10.0

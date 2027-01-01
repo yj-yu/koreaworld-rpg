@@ -1,0 +1,19 @@
+{
+  "id": "gangjin-yeongnang-house",
+  "kind": "landmark",
+  "name": "Yeongrang's Birthplace, Gangjin (강진 영랑생가)",
+  "files": [
+    "models/heroes/gangjin-yeongnang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.76529,
+    34.6420638
+  ],
+  "notes": "Birthplace of the poet Kim Yeong-rang in Gangjin. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0001422) gives a thatched main house of five bays by one with thick square posts, roof beam dated 1906, a men's quarters of three bays by two from the 1930s with a floor round the front and both ends, a low railing at the right bay and double windows, and a gatehouse. A teachers' newspaper article (https://hangyo.com/mobile/article.html?no=59252) describes thatch on both houses, the well, the jar stand on the diagonal with a persimmon tree, the stone wall, the poem stone and the peonies. The three plans and their bearings follow the mapped outlines; the gatehouse stands 3 m inside its outline to keep the lane clear. Heights, roof curve, joinery, the course of the wall, the sites of well, jars, beds and poem stone, and the terrace heights are estimates. The yard is shown in winter with cut peony stems."
+}

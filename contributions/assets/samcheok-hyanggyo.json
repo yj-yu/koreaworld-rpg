@@ -1,0 +1,19 @@
+{
+  "id": "samcheok-hyanggyo",
+  "kind": "landmark",
+  "name": "Samcheok County School (Samcheokhyanggyo) (삼척향교)",
+  "files": [
+    "models/heroes/samcheok-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.167552,
+    37.450021
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001020000000-32. Documented there and shown: lecture hall and dormitories in front, shrine hall and two side shrines behind, on this hillside since 1468. Five bays by two with a gabled roof for the shrine hall and seven bays by one for the lecture hall come from the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0026869). Read by eye from the official photographs: dark red columns, salmon walls and grey green lattice doors in the three middle bays, small windows in the outer ones, the white lettered name board, two retaining walls of large squared blocks with a flight at either end, side shrines in the same colours, green bracket heads, the long tiled ranges below the wood. Estimated: every single place: the map (OpenStreetMap, Overture Maps) holds only one outline round the whole school. Its western edge gives the heading and its rear strip, 25 m wide, the axis; the buildings stand on it at round distances in the usual order of a county school. The front looks south, where the ground falls. Levels of the courts, depth and openings of the lecture hall, the inner gate, dormitories, all heights and the strokes on the board are estimates too. Left out: whatever stands in the eastern part of the mapped outline, the store and library, the red arrow gate and the stone monuments that the encyclopedia names."
+}

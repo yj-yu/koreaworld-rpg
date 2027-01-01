@@ -1,0 +1,19 @@
+{
+  "id": "gongju-gongsanseong-geumseoru",
+  "kind": "landmark",
+  "name": "Gongju Gongsanseong Fortress Geumseoru Gate (공주 공산성 금서루)",
+  "files": [
+    "models/heroes/gongju-gongsanseong-geumseoru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.124168,
+    36.46446
+  ],
+  "notes": "Original procedural geometry in scripts/gen-baekje-heritage-landmarks.mjs. Placed on the mapped outline of the gate pavilion and the mapped path (OpenStreetMap contributors), about 230 m north-west of the first pin; position, heading and roof size compared with satellite imagery. The front was compared with a public photograph on korean.visitkorea.or.kr, which confirms the warm rubble wall climbing to the right, the small timber door under the three-bay pavilion, the path opening with a long pale lintel to its left, the grass bank and the row of upright banners. Heights, stone sizes, wall thickness, the length shown (44 m of the wall), slope and lighting are estimated. No photo pixels used."
+}

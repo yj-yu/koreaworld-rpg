@@ -1,0 +1,19 @@
+{
+  "id": "busan-gyeongnam-round-hall",
+  "kind": "landmark",
+  "name": "Deokhyeonggwan, Gyeongnam High School, Busan (부산 경남고등학교 덕형관)",
+  "files": [
+    "models/heroes/busan-gyeongnam-round-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.019792,
+    35.120742
+  ],
+  "notes": "School building of 1956 designed by Lee Cheon-seung and Lee Yeong-rae, a cylinder with balconies all round; six equal sectors round a central spiral stair (five classrooms, one for toilets and the stair hall), paid for mostly by the parents of the pupils; 582 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005680000000-21; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the number of windows per sector, the level apron with its flight of steps on ground that falls about 7 m from east to west, the door facing south. Left out: the spiral stair inside, the bridge from the third floor gallery to the neighbouring block, and the air conditioners."
+}

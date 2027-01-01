@@ -1,0 +1,19 @@
+{
+  "id": "gunwi-old-holiness-church",
+  "kind": "landmark",
+  "name": "Old Gunwi Holiness Church (구 군위성결교회)",
+  "files": [
+    "models/heroes/gunwi-old-holiness-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.568241,
+    36.234726
+  ],
+  "notes": "Registered heritage no. 291 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0002910000000/22): church of 1937, one storey, 109.56 m2, an early sound example of a rural Protestant church. The ochre front with the tall pointed window, two gabled porches, narrow corner windows, six diamonds and twin louvres, the peach side with five windows and a rear door, the green sheet roof and the yard follow the official photographs. Estimated: body of 7.8 x 14 m from the registered area, set on the mapped outline (10.6 x 17.5 m, drawn too large) next to the official point; the front faces the lane in the south-west, which the photographs suggest but do not prove. The left and rear walls, heights and the trees are read by eye or assumed."
+}

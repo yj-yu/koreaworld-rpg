@@ -1,0 +1,19 @@
+{
+  "id": "iksan-mireuksa-pagoda",
+  "kind": "landmark",
+  "name": "Iksan Mireuksa Temple Site Stone Pagoda (익산 미륵사지 석탑)",
+  "files": [
+    "models/heroes/iksan-mireuksa-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.030571011,
+    36.01240192
+  ],
+  "notes": "Original procedural geometry in scripts/gen-baekje-heritage-landmarks.mjs. Two complete lower roofs and fragmentary upper four levels. Commons references: Mireuksaji_Stone_Pagoda_20190506002.jpg and 익산_미륵사지_석탑(2019년)_야경.jpg. Position and rotation based on building outlines by OpenStreetMap contributors. Dimensions, masonry, terrain, passage widths and illumination estimated. No photo pixels used."
+}

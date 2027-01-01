@@ -1,0 +1,353 @@
+<script type=importmap>{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type=module>
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {make,meta} from '/procedural.mjs'
+import {completeBuilding} from '/project/model-parts.js'
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
+r.setSize(240,240)
+const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.01,10000)
+const sun=new T.DirectionalLight(0xffeee1,2.4)
+sun.position.set(-4,7,4)
+scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
+const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
+// Look towards the detailed facades of the original models.
+const views={
+ 'lescape-hotel':[-1,0.43,0.72],
+ 'jamsil-sofitel':[-0.72,0.35,1],
+ 'kt-songpa-tower':[0.77,0.41,1],
+ 'state-tower-namsan':[0.62,0.37,-1],
+ 'hana-securities-yeouido':[1,0.43,-0.61],
+ 'four-seasons-seoul':[-0.71,0.62,1],
+ 'gangnam-landmark-tower':[-1,0.42,0.62],
+ 'gangnam-kb-life-tower':[-1,0.42,0.62],
+ 'jonggak-sc-bank':[0.62,0.4,1],
+ 'seosomun-ena-center':[-0.62,0.4,-1],
+ 'lina-tower':[0.7,0.4,1],
+ 'taepyeongno-building':[1,0.4,-0.62],
+ 'samil-building':[0.54,0.36,1],
+ 'jamsil-sds-west':[-0.86,0.42,-1],
+ 'jamsil-sds-east':[-1,0.44,0.46],
+ 'jamsil-tower-730':[-1,0.47,0.69],
+ 'o2-tower':[0.54,0.62,0.98],
+ 'one-centinel':[-0.72,0.59,1],
+ // The lettering on the sand faces inland.
+ 'beach-busan-gwangalli':[-.45,.35,-1],
+ 'posco-tower-yeoksam':[-0.82,0.51,-1.03],
+ 'arc-place':[0.69,0.59,-1.27],
+ 'pohang-homigot-hands':[-1,.23,.36],
+ 'ulsan-daewangam-bridge':[-.718,.059,.698],
+ 'beach-busan-dadaepo':[.8,.47,-1],
+ 'beach-busan-haeundae':[-.243,.52,-.97],
+ 'jincheon-nongdari':[-1,.19,.23],
+ 'beach-busan-gwangalli':[-.55,.24,-.835],
+ 'mokdong-hyperion-ii-west':[1.55,0.81,0.55],
+ 'mokdong-hyperion-ii-east':[-1.52,0.89,0.62],
+ 'yeouido-richensia':[-0.39,0.51,1.04],
+ 'yeouido-river-tower':[-0.62,0.59,1.02],
+ 'yeouido-combi':[0.56,0.57,1],
+ 'shilla-seoul':[0.95,0.42,-0.95],
+ 'grand-hyatt-seoul':[-0.45,0.36,-1],
+ 'd-tower-gwanghwamun':[-0.8,0.35,1],
+ 'kt-gwanghwamun-east':[-0.8,0.35,1],
+ 'korea-exchange':[-1,0.35,-0.3],'ewha-mokdong-hospital':[1,0.3,0.5],'gwanak-gu-office':[1,0.25,-0.45],'yongsan-gu-office':[-1,0.3,-0.55],'geumcheon-gu-office':[-0.35,0.3,1],'dongjak-gu-office':[-1,0.2,-0.3],'jamsil-sigma-tower':[-1,0.35,0.5],'lotte-castle-gold':[-0.4,0.35,1],'guro-gu-office':[0.9,0.35,0.6],'tp-tower':[0.3,0.25,-1],'centerfield':[0.7,0.3,1],'lotte-adventure':[0.35,0.45,1],'seoul-eastern-court':[-0.3,0.4,-1],'seoul-eastern-prosecution':[0.7,0.35,1],'mapo-gu-office':[0.1,0.35,1],'dobong-gu-office':[-1,0.35,0.5],'seongbuk-gu-office':[-1,0.3,0.55],'seongdong-gu-office':[-1,0.35,-0.45],'prosecution-main-office':[0.6,0.3,1],'seoul-central-prosecution':[-1,0.35,0.8],'woori-bank-head-office':[-0.3,0.35,1],'seoul-st-marys-hospital':[-0.35,0.3,-1],'snuh-main-building':[-0.2,0.35,1],
+ 'council-hall':[0.9,0.35,0.7],'cheondogyo-temple':[0.3,0.3,1],'jangchung-arena':[0.3,0.35,-1],'yoido-gospel-church':[-1,0.4,-0.2],'jeoldusan':[0.9,0.35,0.6],'photography-museum':[0.8,0.35,0.9],'robot-museum':[-0.3,0.35,1],
+ 'kukkiwon':[0.3,0.4,1],'oil-tank-park':[-0.2,0.6,1],'ahn-memorial':[0.4,0.4,-1],'palgakdang':[0.3,0.3,1],'kkummaru':[-0.6,0.35,1],'hangeul-museum':[-0.8,0.4,-1],'arko-art-center':[-1,0.4,0.5],'arko-theater':[-0.6,0.4,1],'national-library':[1,0.4,0.2],'aviation-museum':[0.3,0.35,-1],'salvation-army-hall':[0.2,0.3,1],'kimkoo-museum':[0.9,0.35,0.6],
+ 'baekje-museum':[-0.7,0.35,-0.7],'soma-museum':[0.8,0.4,-0.5],'blue-square':[-0.9,0.4,0.4],'assembly-library':[0.7,0.4,0.7],'gyeonggyojang':[0.2,0.3,1],'baejae-hall':[-1,0.3,0.3],'buk-seoul-museum':[-0.1,0.45,1],'sewoon-plaza':[-0.5,0.4,1],'nam-seoul-museum':[0.3,0.3,-1],
+ 'constitutional-court':[1,0.35,-0.5],'gugak-center':[1,0.35,0.3],'dilkusha':[0.4,0.35,1],'jungmyeongjeon':[0.3,0.35,1],'daehan-hospital':[0.3,0.35,1],
+ 'seoul-science-center':[-0.6,0.4,0.8],'heojun-museum':[-0.4,0.35,1],'beonsachang':[-1,0.4,0.3],'yundongju-hall':[0.7,0.4,0.6],'craft-museum':[0.3,0.5,1],
+ 'eunpyeong-hanok-museum':[1,0.4,-0.5],'jeongdok-library':[0.2,0.4,1],'folk-flea-market':[0.6,0.5,1],
+ 'sohn-memorial':[1,0.4,1],'kyungdong-church':[-1,0.4,0.8],'youngnak-church':[1,0.35,-0.4],
+ 'severance-hospital':[-0.2,0.3,1],
+ 'yonsei-cancer-center':[0.2,0.3,1],
+ 'seoul-forest-sharp-101':[0.63,0.62,-1.1],
+ 'seoul-forest-sharp-102':[0.92,0.41,0.78],
+ 'seoul-forest-sharp-103':[-0.67,0.58,1.11],
+ 'seocho-kukje-electronics':[0.73,0.46,-0.97],
+ 'seocho-univill':[0.82,0.53,0.81],
+ 'seocho-platinum':[0.64,0.52,1.07],
+ 'seocho-the-sharp-west':[-0.8,0.66,0.85],
+ 'seocho-the-sharp-north':[0.72,0.57,1.01],
+ 'seocho-the-sharp-east':[-0.77,0.52,1.14],
+ 'seocho-superville-a':[0.64,0.55,1.02],
+ 'seocho-superville-b':[-0.69,0.55,0.98],
+ 'seocho-superville-c':[0.84,0.49,1.07],
+ 'seocho-superville-d':[-0.91,0.56,0.63],
+ 'seocho-superville-shops':[0.91,0.67,1.17],
+ 'mullae-leaders-view':[0.57,0.53,0.98],
+ 'mullae-central-prugio':[0.68,0.45,0.79],
+ 'gongdeok-president-101':[0.42,0.44,0.96],
+ 'gongdeok-president-102':[-0.7,0.44,-0.91],
+ 'raemian-yongsan-a':[0.67,0.48,1.09],
+ 'raemian-yongsan-b':[-0.64,0.49,-1.08],
+ 'yongsan-central-101':[0.56,0.47,0.98],
+ 'yongsan-central-102':[-0.54,0.47,-0.99],
+ 'yongsan-central-103':[0.59,0.47,0.96],
+ 'yongsan-central-104':[0.59,0.47,0.96],
+ 'yongsan-central-105':[0.56,0.47,0.98],
+ 'sunhwa-aia':[-0.96,0.46,-0.6],
+ 'sunhwa-pacific':[-0.63,0.46,0.94],
+ 'sunhwa-office':[0.55,0.46,-0.99],
+ 'sunhwa-orange':[0.55,0.46,-0.99],
+ 'sunhwa-fn':[0.52,0.46,-1],
+ 'sunhwa-bank':[0.34,0.46,-1.09],
+ 'jungnim-brownstone':[1,.38,.25],
+ 'sowol-gateway':[-0.64,0.53,-1],
+ 'sowol-station':[-0.47,0.52,1],
+ 'sowol-west':[-0.67,0.53,-1],
+ 'sowol-east':[0.68,0.56,1],
+ 'sowol-centre':[1,0.52,0.43],
+ 'dongja-life':[-1,0.42,-0.54],
+ 'dongja-asterium-a':[-0.49,0.57,1],
+ 'dongja-asterium-b':[-0.68,0.51,-1],
+ 'dongja-asterium-c':[0.61,0.57,1],
+ 'dongja-twins':[-1,0.56,0.51],
+ 'sangbong-amco-a':[0.86,0.51,1],
+ 'sangbong-amco-b':[0.72,0.62,1],
+ 'sangbong-amco-c':[-0.53,0.53,1],
+ 'sangbong-duotris':[0.42,0.42,1],
+ 'boramae-academy':[0.53,0.53,1],
+ 'boramae-oval':[-0.49,0.71,1],
+ 'boramae-terrace':[0.54,0.54,1],
+ 'boramae-twin-wings':[0.48,0.45,1],
+ 'boramae-arch':[-0.41,0.46,1],
+ 'boramae-omni':[-0.69,0.51,1],
+ 'boramae-park-square':[0.56,0.39,1],
+ 'boramae-construction-hall':[0.58,0.44,1],
+ 'saemunan-heungkuk':[0.41,0.39,-1],
+ 'saemunan-concordian':[0.62,0.47,-1],
+ 'saemunan-s-tower':[0.61,0.46,-1],
+ 'saemunan-officia':[-0.72,0.56,-1],
+ 'jamsil-galleria-a':[0.42,0.45,1],
+ 'jamsil-galleria-b':[0.92,0.43,0.61],
+ 'jamsil-galleria-c':[0.63,0.48,1],
+ 'dogok-academy-suite':[0.82,0.39,1],
+ 'dogok-acrovill-a':[-0.6,0.37,1],
+ 'dogok-acrovill-b':[0.86,0.46,0.78],
+ 'dogok-acrotel':[1,0.42,-0.59],
+ 'euljiro-t-tower':[.61,.43,.89],
+ 'mokdong-broadcast-center':[.48,.47,.82],
+ 'mokdong-41-tower':[.75,.42,.54],
+ 'mokdong-trapalace-a':[.38,.45,.86],
+ 'mokdong-trapalace-b':[.51,.44,.82],
+ 'mokdong-trapalace-c':[.38,.45,.86],
+ 'mokdong-trapalace-d':[.51,.44,.82],
+ 'dcube-residences':[-.815,.4,.54],
+ 'raemian-caelitus-101':[.59,.21,1],
+ 'raemian-caelitus-102':[1,.33,.73],
+ 'raemian-caelitus-103':[.67,.56,1],
+ 'tower-palace-a':[.64,.27,1],
+ 'tower-palace-b':[1,.36,.75],
+ 'tower-palace-c':[-.72,.31,1],
+ 'tower-palace-d':[-.74,.44,1],
+ 'tower-palace-e':[.82,.37,-1],
+ 'tower-palace-f':[1,.28,-.82],
+ 'jayang-star-a':[-.67,.34,-1],
+ 'jayang-star-b':[.69,.4,-1],
+ 'jayang-star-c':[-.85,.34,1],
+ 'jayang-star-d':[1,.38,.83],
+ 'brighten-103':[-1,.25,-.59],
+ 'brighten-101':[.75,.3,1],
+ 'brighten-102':[-.8,.27,1],
+ 'yeouido-post-tower':[.62,.23,-1],
+ 'anchor-one':[-1,.32,-.68],
+ 'lotte-star-city':[-1,.49,-.82],
+ 'the-classic-500':[-1,.22,-.24],
+ 'gs-tower':[-.63,.29,-1],
+ 'db-financial-center':[1,.22,-.58],
+ 'seoul-international-tower':[.72,.21,1],
+ 'aju-building':[-.76,.24,1],
+ 'korean-history-museum':[-1,.26,-.5],
+ 'sk-seorin':[.65,.5,-1],
+ 'mojeongyo':[-1,.13,-.38],
+ 'cheonggye-plaza':[1,.76,.35],
+ 'grand-central':[-1,.34,.47],
+ 'yonsei-severance':[-1,.22,.23],
+ 'seoullo-7017':[-1,.85,.61],
+ 'seoul-station-street':[.63,1.08,-1],
+ 'mallidong-plaza':[.35,1.43,1],
+ 'yunseul-manridong':[.48,1.34,.97],
+ 'seoul-square':[-1,.21,.35],
+ 'seoul-city-tower':[-.58,.28,1],
+ 'yonsei-underwood':[.37,.53,1],
+ 'uni-yonsei-gate':[.36,.32,1],
+ 'sinchon-street':[-1,.34,-.48],
+ 'express-bus-terminal':[1,.46,-.44],
+ 'centerpoint-myeongdong':[-1,.25,.26],
+ 'avenuel-main':[1,.24,.88],
+ 'ibis-myeongdong':[-1,.32,.95],
+ 'namdaemun-skybridge':[.5,.3,1],
+ 'lotte-young-plaza':[1,.27,-.6],
+ 'hanjin-main':[.16,.21,1],
+ 'gwanak-weverpolis':[-.25,.3,1],
+ 'seoul-plaza-east':[-1,.3,-.5],
+ 'seoul-plaza-north':[.6,.25,1],
+ 'cheonggye-south':[.35,.3,-1],
+ 'cheonggye-north':[.45,.25,1],
+ 'hoehyeon-towers':[.25,.3,-1],
+ 'dohwa-towers':[1,.35,-.6], 'gongdeok-towers':[-.7,.35,1],
+ 'sungnyemun-towers':[.5,.2,1],
+ 'sungnyemun-walls':[-1,.6,1],
+ 'heunginjimun-walls':[1,.7,.4],
+ 'at-center':[-.8,.35,-.75],
+ 'kyunghee-hospital':[1,.3,.1],
+ 'hana-bank-hq':[.41,.32,1],
+ 'myeongdong-noon-square':[-1,.38,-.48],
+ 'myeongdong-screen':[-.66,.48,-1],
+ 'bok-head-office':[1,.34,.655],
+ 'aloft-myeongdong':[-1,.36,.35],
+ 'seoul-post-tower':[.22,.245,1],
+ 'hoehyeon-entrances':[-.53,.2,-1],
+ 'bank-of-korea':[.38,.27,1],
+ 'myeongdong-theater':[.56,.41,1],
+ 'myeongdong-street':[-1,.35,.51],
+ 'myeongdong-arcades':[.35,.22,1],
+ 'myeongdong-station-cinema':[-1,.28,.98],
+ 'migliore-myeongdong':[.78,.28,1],
+ 'samseong-artium':[.45,.25,1],
+ 'samseong-plaza':[1,1.4,1],
+ 'samseong-parnas':[1,.31,.95],
+ 'samseong-superior':[.75,.27,-1],
+ 'glass-tower':[.56,.33,-1],
+ 'kt-gwanghwamun-west':[-1,.41,.44],
+ 'cheongnyangni-station':[-1,.45,-.28], 'yeongdeungpo-station':[-.2,.36,-1],
+ 'lg-palace-hongdae':[-1,.46,-.48],
+ 'the-plaza-seoul':[.38,.57,-1], 'donga-media-center':[-.52,.57,.85], 'youngpoong-jonggak':[-.68,.35,1],
+ 'gangbyeon-techno-mart':[-.85,.42,.56], 'asem-tower':[.72,.31,-1], 'jeongdong-legation-tower':[.53,.30,1],
+ 'sindorim-techno-mart':[1,.55,-.56], 'dcube-city':[1,.29,.65], 'sogong-lotte':[.76,.40,-1],
+ 'ferrum-tower':[-1.25,.5,1], 'center-one':[.42,.28,-1], 'hanwha-hq':[.66,.16,-1],
+ 'gyeongju-tower':[.09,.14,1], 'gangneung-ktx-station':[.25,.26,1],
+ 'everland':[.45,.4,-1], 'gyeongju-world':[.2,.62,-1], 'magic-island':[.42,.7,-1]
+}
+// Local centers and half-widths of the open cart and the two-story corner
+// windows on 8-gil. The densest part of the mesh is a planted wall.
+const closeups={
+ 'pohang-homigot-hands':[119.1,-1.8,2.2,5.1,6],
+ 'beach-busan-dadaepo':[0,1.3,0,10.6,21],
+ 'beach-busan-haeundae':[23.8,.2,-3.9,16.3,17],
+ // The beach sign faces the road. Framing the parasols 90 m away as well
+ // reduces the strokes to a few pixels at the size of the gallery.
+ 'beach-busan-gwangalli':[0,1.05,0,7.6,3],
+ 'mojeongyo':[-14,-1.53,11.32,12.7,9],
+ 'cheonggye-plaza':[47,-0.85,2,14.3,16],
+ // Show a section of the walk at planting scale. The last value is the near-side depth.
+ 'seoullo-7017':[-32,9,-4,13,19],
+ 'seoul-station-street':[-80,-5.5,151,10,17],
+ 'mallidong-plaza':[6,5,-1,25,38],
+ 'myeongdong-street':[-2.14,1.7,-44.35,1.85],
+ 'myeongdong-arcades':[-10.95,4,-13.8,5.68]
+}
+// Aisles with continuous roofs and paved plazas already have a clear silhouette.
+const wholeStreets=new Set(['gwangjang-street','mangwon-street','ddp-street','seoul-station-street','lotte-mall-street','coex-street'])
+// Roadside fittings can span over a kilometre. Frame a real cluster of stalls,
+// lamps or signs instead of shrinking every post to a fraction of one pixel.
+function streetDetail(bounds,pts) {
+ const bins=new Map()
+ for(let i=0;i<pts.length;i+=2){
+   const x=pts[i],y=pts[i+1]
+   const key=Math.floor((x-bounds.min.x)/4)+','+Math.floor((y-bounds.min.y)/4)
+   if(!bins.has(key))bins.set(key,{x:0,y:0,n:0})
+   const bin=bins.get(key)
+   bin.x+=x;bin.y+=y;bin.n++
+ }
+ const focus=Array.from(bins.values()).reduce((a,b)=>a.n>b.n?a:b)
+ const x=focus.x/focus.n,y=focus.y/focus.n
+ const detail=new T.Box2(),p=new T.Vector2()
+ for(let i=0;i<pts.length;i+=2){
+   if(Math.abs(x-pts[i])<=5 && Math.abs(y-pts[i+1])<=5)
+     detail.expandByPoint(p.set(pts[i],pts[i+1]))
+ }
+ return detail
+}
+// Trim an almost empty last row if one column fewer still leaves
+// two cells for the KO-OP mark at the same sheet height.
+function atlasColumns(count) {
+ const width=Math.round(Math.sqrt(count*4/3))
+ return (width-1)*Math.ceil(count/width)>=count+2?width-1:width
+}
+const cols=atlasColumns(ordered.length),rows=Math.ceil(ordered.length/cols)
+const out=document.createElement('canvas'),u=160
+out.width=cols*u;out.height=rows*u
+const ctx=out.getContext('2d')
+ctx.fillStyle='#f6f4ee';ctx.fillRect(0,0,out.width,out.height)
+ctx.imageSmoothingQuality='high'
+window.run=async plans=>{
+if(!ordered.length || ordered.some(m=>!m.name || !Number.isFinite(m.lat) || !Number.isFinite(m.lon)))
+ throw Error('Every atlas model needs a name and a placement')
+for(const [idx,m] of ordered.entries()){
+ try{
+ const plan=plans[m.id]
+ const source=plan?.file?'models/heroes/'+plan.file+'.glb':m.glb
+ const obj=source?(await loader.loadAsync('/'+source)).scene:await make(m.id)
+ if(plan)completeBuilding(T,obj,plan)
+ // Keep the single-sided glass clear over the skybridge and the sunken artwork.
+ const singleGlass=m.id==='namdaemun-skybridge'||m.id==='yunseul-manridong'
+ obj.traverse(a=>{if(a.isMesh)for(const mat of [a.material].flat()){mat.metalness=.08;mat.roughness=.85;if(!singleGlass||!mat.transparent)mat.side=T.DoubleSide}})
+ scene.add(obj)
+ const box=new T.Box3().setFromObject(obj,true),c=box.getCenter(new T.Vector3())
+ const view=views[m.id]||[.65,.57,1]
+ sun.position.set(-4,7,4*Math.sign(view[2]))
+ cam.position.copy(c).add(new T.Vector3(...view).normalize().multiplyScalar(2200))
+ cam.lookAt(c);cam.updateMatrixWorld()
+ let b=new T.Box2(),v=new T.Vector3()
+ const detail=closeups[m.id]
+ const street=!detail&&m.id.endsWith('-street')&&!wholeStreets.has(m.id)?[]:null
+ obj.traverse(a=>{if(!a.isMesh)return
+ const pos=a.geometry.attributes.position,M=new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse,a.matrixWorld)
+ for(let k=0;k<pos.count;k++){
+   v.fromBufferAttribute(pos,k).applyMatrix4(M)
+   b.expandByPoint(v)
+   street?.push(v.x,v.y)
+ }
+ })
+ if(street)b=streetDetail(b,street)
+ let h=Math.max(b.max.x-b.min.x,b.max.y-b.min.y)*.57
+ if(!(h>0))throw Error('bad bbox')
+ let q=b.getCenter(new T.Vector2())
+ cam.near=.01
+ if(detail){
+   const [x,y,z,half,depth=7]=detail,p=new T.Vector3(x,y,z).applyMatrix4(cam.matrixWorldInverse)
+   q.set(p.x,p.y);h=half
+   cam.near=-p.z-depth // Omit the opposite side of the street.
+ }
+ cam.left=q.x-h;cam.right=q.x+h;cam.top=q.y+h;cam.bottom=q.y-h
+ cam.updateProjectionMatrix()
+ // Hide foundations below the walking grade.
+ r.clippingPlanes=m.id==='myeongdong-theater'||m.id==='seoul-post-tower'?[new T.Plane(new T.Vector3(0,1,0),.2)]:[]
+ r.render(scene,cam)
+ const x=idx%cols*u,y=Math.floor(idx/cols)*u
+ ctx.save()
+ ctx.shadowColor='#15233636';ctx.shadowBlur=5;ctx.shadowOffsetY=4
+ const inset=street||detail?10:0
+ ctx.drawImage(r.domElement,x+inset,y+inset,u-2*inset,u-2*inset)
+ ctx.restore()
+ scene.remove(obj)
+ obj.traverse(a=>{if(a.isMesh){a.geometry.dispose();for(const mat of [a.material].flat()){mat.map?.dispose();mat.dispose()}}})
+ if(idx%50===0)console.log(idx,m.id)
+ }catch(e){throw Error(m.id+" "+e.message)}
+}
+const spare=cols*rows-ordered.length
+if(spare>=2){
+ ctx.fillStyle='#142537';ctx.font='bold 66px Arial';ctx.textAlign='right'
+ const label=spare>=8?`KO-OP    /    KOREA     +     ${ordered.length} SITES`
+   :spare>=6?`KO-OP  /  KOREA  +  ${ordered.length} SITES`:'KO-OP'
+ ctx.fillText(label,out.width-38,out.height-54,(spare-.5)*u)
+}
+const tmp=document.createElement('canvas');tmp.width=cols*60;tmp.height=rows*60
+let t=tmp.getContext('2d');t.imageSmoothingQuality='high';t.drawImage(out,0,0,tmp.width,tmp.height)
+// Guard against a valid mesh becoming effectively invisible at publication size.
+const pixels=t.getImageData(0,0,tmp.width,tmp.height).data
+for(const [i,m] of ordered.entries()){
+ const left=i%cols*60,top=Math.floor(i/cols)*60
+ let visible=0
+ for(let y=top;y<top+60;y++)for(let x=left;x<left+60;x++){
+   const p=4*(y*tmp.width+x)
+   if(Math.min(pixels[p],pixels[p+1],pixels[p+2])<210)visible++
+ }
+ if(visible<20)throw Error('Indistinct atlas tile: '+m.id)
+}
+return {cols,models:ordered.map(({name,gu})=>({name,gu})),atlas:out.toDataURL('image/webp',.9),thumb:tmp.toDataURL('image/webp',.88)}
+}
+</script>

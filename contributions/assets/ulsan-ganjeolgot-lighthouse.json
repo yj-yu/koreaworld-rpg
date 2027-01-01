@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-ganjeolgot-lighthouse",
+  "kind": "landmark",
+  "name": "Ulsan Ganjeolgot Lighthouse (울산 간절곶 등대)",
+  "files": [
+    "models/heroes/ulsan-ganjeolgot-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.360391,
+    35.359037
+  ],
+  "notes": "Original geometry by scripts/gen-ulsan-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Tower, old lantern of 1920 and wish postbox spots follow the aerial view; hall outline from OpenStreetMap contributors (ODbL). Wish postbox (green body, red barrel top, red letter recess, white lettering; postal emblem left out) compared by eye with a visitor photo (Korea Tourism Organization, no image stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7f26ffeb-6f49-449f-b4ad-18fee17be1eb . Facts: 17 m tower, 5 m postbox. Estimated: windows, roof garden, rails, old lantern base, the way the postbox faces."
+}

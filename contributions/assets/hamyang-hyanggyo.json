@@ -1,0 +1,19 @@
+{
+  "id": "hamyang-hyanggyo",
+  "kind": "landmark",
+  "name": "Hamyang County School (Hamyanghyanggyo) (함양향교)",
+  "files": [
+    "models/heroes/hamyang-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.726807,
+    35.529877
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0002250000000-38. Documented there and shown: the gate pavilion Taegeungnu, the lecture hall with the two dormitories before it, the shrine hall with its side shrines behind. That the lecture hall lies lower in front, the shrine higher behind and that pavilion, study court and shrine court miss one common axis comes from the Cultural Heritage Wiki of the Academy of Korean Studies (https://dh.aks.ac.kr/~heritage/wiki/index.php/함양향교). Read by eye from the official photographs: red board doors with three discs across the ground floor of the pavilion, green painted beams, the red railing, three small flights and a lower one between two stone posts, the lecture hall of five bays high on three walls of stone with shrubs on the ledges, the triple flight between white strings, flagstones in the court, lattice doors in the three middle bays, white end bays with a window, the name board. Estimated: what each of the mapped outlines of OpenStreetMap and Overture Maps stands for: 9.5 by 9 m the pavilion, 7 by 3 and 7.5 by 4 m the dormitories, 16.6 by 9 m the lecture hall, 8.5 by 5 and 8.5 by 4 m the side shrines, 10 by 8.5 m the shrine. Their places are kept, the headings, which differ by a few degrees, are evened out. The inner gate fills the gap between two small outlines that a wall replaces. Levels, heights, depth and number of bays (the pavilion is drawn with three by two, the dormitories with three), fronts of shrine, side shrines and dormitories, the strokes on the board; the letters cut into the stone posts are not drawn. Left out: the red arrow gate on the road, the store, the ritual house and the caretaker house."
+}

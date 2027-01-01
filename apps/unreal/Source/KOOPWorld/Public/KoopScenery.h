@@ -1,0 +1,41 @@
+#pragma once
+// Engine-independent selection for each square kilometre. Higher levels
+// replace lower ones. Moving the origin must invalidate stale I/O as well
+// as resident meshes, even when a player crosses the country in one tick.
+#include <cstdint>
+
+namespace KoopScenery
+{
+enum : int { Empty=0, Vista=1, District=2, Streets=3 };
+
+struct Range
+{
+    int Radius=1, Detail=0, Horizon=0;
+
+    static constexpr std::int64_t Distance(int A,int B)
+    {
+        return A>=B ? std::int64_t(A)-B : std::int64_t(B)-A;
+    }
+    constexpr int Limit(int Level) const
+    {
+        return Level==Streets ? Radius : Level==District ? Detail : Level==Vista ? Horizon : -1;
+    }
+    constexpr bool Wants(int East,int South,int X,int Y,int Level,int Margin=0) const
+    {
+        const int L=Limit(Level);
+        if (L<0 || (Level!=Streets && L==0)) return false;
+        return Distance(X,East)<=L+Margin && Distance(Y,South)<=L+Margin;
+    }
+    constexpr bool Offer(int East,int South,int X,int Y,int Level,int Resident) const
+    {
+        return Wants(East,South,X,Y,Level) && (Level>Resident || !Wants(East,South,X,Y,Resident));
+    }
+    // Only rank cells inside the validated radius. Prioritise a complete
+    // area near the eyes over a farther, partially decoded replacement.
+    static constexpr std::int64_t Rank(int East,int South,int X,int Y,int Level)
+    {
+        const std::int64_t Dx=Distance(X,East), Dy=Distance(Y,South);
+        return 4*(Dx*Dx+Dy*Dy)+Streets-Level;
+    }
+};
+}

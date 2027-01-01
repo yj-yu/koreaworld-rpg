@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-hamyang-nongwoljeong",
+  "kind": "landmark",
+  "name": "Hamyang Nongwoljeong Pavilion (함양 농월정)",
+  "files": [
+    "models/heroes/pavilion-hamyang-nongwoljeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7792315,
+    35.6236058
+  ],
+  "notes": "Form from a survey paper (https://koreascience.or.kr/article/JAKO202210242827028.pdf): three by two bays, room at the rear centre, rebuilt in 2015. Red posts, blue pierced balustrade with a green handrail, painted green eaves, dark column plaques and corner props on stepped stone follow photographs at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9580c009-0253-4d82-b35a-503cb61a39ff and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=c196901b-198f-4e15-9535-502808071adf (viewed only). Exact spot, bay sizes, heights, the rear side and rock shapes are estimated."
+}

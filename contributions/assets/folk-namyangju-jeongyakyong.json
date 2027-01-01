@@ -1,0 +1,19 @@
+{
+  "id": "folk-namyangju-jeongyakyong",
+  "kind": "landmark",
+  "name": "Namyangju Jeong Yak-yong Historic Site (Yeoyudang) (남양주 정약용 유적지 여유당)",
+  "files": [
+    "models/heroes/folk-namyangju-jeongyakyong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.30005,
+    37.516786
+  ],
+  "notes": "Original Blender model of the rebuilt house: two L-shaped tiled ranges around one yard, plus yard walls and chimneys. Position and both roof outlines from map data (OpenStreetMap and Overture Maps, ODbL); the place of the men's quarters and the east yard wall follow a satellite picture (Esri World Imagery, viewed only). Gyeonggi Province describes separate inner and men's quarters with a wide inner yard, rebuilt in 1986 after the 1925 flood (https://www.gg.go.kr/myggd/vol163/sub3_7.html). Heights, roof form, bay division, doors, walls and chimneys are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_folk_namyangju_jeongyakyong.py with vertex colours only, no copied imagery, lettering or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "incheon-airport-tower",
+  "kind": "landmark",
+  "name": "Control tower of Incheon International Airport (인천국제공항 관제탑)",
+  "files": [
+    "models/heroes/incheon-airport-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.440532,
+    37.460913
+  ],
+  "notes": "Original Blender model. A report in Seoul Shinmun of 17 June 2009 (https://m.seoul.co.kr/news/plan/2009/06/17/20090617011005) gives 100.4 m, 22 floors, a concrete structure, a long octagonal head in deep blue glass and the turning radar on top. Position, turn, the width of the shaft and head at each height, the square roof with its round deck and white radar cover, and the plan of the low buildings are measured from Esri World Imagery (viewed only, no pixels copied): the lean of the tower and its shadow, about 179 m long, were compared with the projected outline of the model. No photograph from the ground was available, so storey heights, glazing bars, joints, slots, gallery, aerials, facades of the low buildings, colours of the shaft and lighting are estimates. No name, logo or operator mark."
+}

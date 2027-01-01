@@ -1,0 +1,19 @@
+{
+  "id": "npark-gyeryongsan-donghaksa",
+  "kind": "landmark",
+  "name": "Gyeryongsan National Park Donghaksa Entrance (계룡산 국립공원 동학사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-gyeryongsan-donghaksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.232486,
+    36.356803
+  ],
+  "notes": "Moved about 600 m up the valley from a car park, where a stock temple gate stood, to the building named Gyeryongsan visitor centre in OpenStreetMap (ODbL). The two wings follow the mapped outlines; the roofs, the timber deck and the yard to the north were compared with satellite imagery, which is partly hidden by trees. Estimated: heights, gable roofs, walls, windows, porch and sign, no photo was found."
+}

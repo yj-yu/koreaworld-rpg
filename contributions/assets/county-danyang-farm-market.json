@@ -1,0 +1,19 @@
+{
+  "id": "county-danyang-farm-market",
+  "kind": "landmark",
+  "name": "Danyang Gugyeong Market (단양 구경 농산물 직거래장터)",
+  "files": [
+    "models/heroes/county-danyang-farm-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.36983,
+    36.9825
+  ],
+  "notes": "Danyang Gugyeong Market, moved about 200 m to the real site (coordinates as listed at https://info.koreacharts.com/tour/en/3416323/contents.html). Position and outline of the four shop blocks from mapped outlines; the course of the covered lanes, the square lantern, the two octagonal lanterns and the green flat roofs compared with satellite imagery. The west gate (timber board with a rising green edge, yellow half disc with a steel hoop, dark screen, orange name pillars) and the blue steel arches were modelled after looking at photographs. All heights, bay widths, shop signs and stalls are estimates. The mascot on the gate is left out. No imagery or logos."
+}

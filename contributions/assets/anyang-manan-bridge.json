@@ -1,0 +1,19 @@
+{
+  "id": "anyang-manan-bridge",
+  "kind": "landmark",
+  "name": "Manan Bridge, Anyang (만안교)",
+  "files": [
+    "models/heroes/anyang-manan-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.912029,
+    37.41445
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 21|0000380000000|31; encyclopedia of the Academy of Korean Studies): built 1795, seven round arches of finely dressed long stones, 31.2 m long and 8 m wide, a road surface of long slabs, moved here in 1980 from a place 200 m to the south, the old stele beside its south end. Estimated from the two official photographs: spans, stone layout, the turtle, the roof stone and the lattice of the stele; its three characters are only hinted at with red strokes. The map shows no outline and no stream: the bridge is set parallel to the main road, 16 m from the official point where the strip between road and footpath leaves room, over an assumed hollow with still water. Its feet stand in sand in reality too, so the full height is not known."
+}

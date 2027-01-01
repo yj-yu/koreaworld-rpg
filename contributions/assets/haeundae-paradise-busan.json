@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-paradise-busan",
+  "kind": "landmark",
+  "name": "Paradise Hotel Busan (파라다이스 호텔 부산)",
+  "files": [
+    "models/heroes/haeundae-paradise-busan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.164681,
+    35.160047
+  ],
+  "notes": "Two guest room blocks above distinct lower terraces, chamfered and straight balcony stacks, roof screens and open air bathing. Four local KR records (OpenStreetMap contributors, ODbL). Heights, terrace layout, rear facade and night occupancy estimated from beach photographs. No lettering or photo textures."
+}

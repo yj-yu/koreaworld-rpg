@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-jinju",
+  "kind": "landmark",
+  "name": "Jinju Hyanggyo Confucian School (진주향교)",
+  "files": [
+    "models/heroes/hyanggyo-jinju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0925473,
+    35.1976403
+  ],
+  "notes": "Original geometry by scripts/gen-r4-southeast-details.mjs. Moved about 380 m north-east to the school itself (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%A7%84%EC%A3%BC%ED%96%A5%EA%B5%90 , which also gives the order of the buildings); shrine hall, lecture hall and front gate placed on mapped roofs (OpenStreetMap, ODbL); bays from https://encykorea.aks.ac.kr/Article/E0054928. Estimated: places of the dormitories, side shrines, inner gate and walls, that the shrine hall is three by two bays, roof kinds, heights, colours, stairs. Layout corrected from an aerial view (viewed only, nothing stored): lecture hall moved about 12 m, side shrines moved apart, gate pavilion, dormitories and a third lower house set on the seen roofs, and the long straight stair up to the inner gate added."
+}

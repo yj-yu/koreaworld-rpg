@@ -1,0 +1,19 @@
+{
+  "id": "goyang-gyeongneung",
+  "kind": "landmark",
+  "name": "Gyeongneung T-shaped Shrine, Seooreung, Goyang (고양 서오릉 경릉 정자각)",
+  "files": [
+    "models/heroes/goyang-gyeongneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8936729,
+    37.6293621
+  ],
+  "notes": "Original geometry by scripts/gen-gyeongneung.mjs. OpenStreetMap contributors (ODbL) way 480318768 and the approach boundary 480317956. Wikimedia Commons Gyeongneung aerial and shrine photographs as references. Estimated gate position, dimensions, steps, ornament and night lighting."
+}

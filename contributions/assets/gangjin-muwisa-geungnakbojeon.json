@@ -1,0 +1,19 @@
+{
+  "id": "gangjin-muwisa-geungnakbojeon",
+  "kind": "landmark",
+  "name": "Geungnakbojeon Hall of Muwisa Temple, Gangjin (강진 무위사 극락보전)",
+  "files": [
+    "models/heroes/gangjin-muwisa-geungnakbojeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6867412,
+    34.7388073
+  ],
+  "notes": "Original timber geometry by scripts/gen-gable-treasures.mjs. References from Wikimedia Commons, no embedded photos. Footprint from OpenStreetMap contributors (ODbL). Dimensions, facade, lighting and position estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "busan-bifc",
+  "kind": "landmark",
+  "name": "Busan International Finance Center (부산국제금융센터)",
+  "files": [
+    "models/heroes/busan-bifc.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0656083,
+    35.1471899
+  ],
+  "notes": "Height 289 m, 63 floors and architect HAUD from https://en.wikipedia.org/wiki/Busan_International_Finance_Center ; tower and podium outline from OpenStreetMap (ODbL). Taper, sloped glass crown, fins, belt floors, podium heights and lit windows are estimated."
+}

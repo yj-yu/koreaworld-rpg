@@ -1,0 +1,19 @@
+{
+  "id": "dongja-asterium-a",
+  "kind": "landmark",
+  "name": "North terrace residence (동자동 북쪽 주거동)",
+  "files": [
+    "models/heroes/dongja-asterium-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97360277065,
+    37.55161942316
+  ],
+  "notes": "Original procedural model on existing parcel -1_3 #867, Dongja-dong, Yongsan-gu, Seoul. A 27-storey residential wing around an elliptical service crown. Use the map count of 27 floors. The Korean article lists 25 floors at https://ko.wikipedia.org/wiki/센트레빌_아스테리움_서울. Height 109.04 m from the existing parcel and https://www.openstreetmap.org/way/328442811 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718 with the ground view at https://commons.wikimedia.org/wiki/File:Seoul_Station_and_Hangang-daero.jpg. Dimensions, glazing, signs, rooftop equipment and entrances are approximate. The lifts and walking surfaces are for gameplay. Generated with scripts/gen-dongja.mjs. No external imagery, logos or geometry embedded."
+}

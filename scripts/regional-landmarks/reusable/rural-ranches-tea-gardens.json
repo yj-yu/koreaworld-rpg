@@ -1,0 +1,352 @@
+{
+  "catalog": "reusable-kr-rural-ranches-tea-gardens",
+  "batch": "reusable-kr-rural-ranches-tea-gardens",
+  "testFile": "tests/reusable-kr-rural-ranches-tea-gardens.mjs",
+  "archetypes": [
+    {
+      "variant": "highland-ranch",
+      "id": "shared-kr-highland-ranch",
+      "glb": "models/heroes/shared-kr-highland-ranch.glb",
+      "manifest": "contributions/assets/shared-kr-highland-ranch.json",
+      "triangles": 2068,
+      "bytes": 94704,
+      "drawCalls": 2,
+      "baseHeight": 15.5,
+      "minY": -6.5,
+      "footprint": [
+        38,
+        28
+      ]
+    },
+    {
+      "variant": "tea-terrace",
+      "id": "shared-kr-tea-terrace-pavilion",
+      "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
+      "manifest": "contributions/assets/shared-kr-tea-terrace-pavilion.json",
+      "triangles": 2128,
+      "bytes": 93344,
+      "drawCalls": 2,
+      "baseHeight": 11,
+      "minY": -6.5,
+      "footprint": [
+        36,
+        26
+      ]
+    },
+    {
+      "variant": "rural-eco-park",
+      "id": "shared-kr-rural-eco-park",
+      "glb": "models/heroes/shared-kr-rural-eco-park.glb",
+      "manifest": "contributions/assets/shared-kr-rural-eco-park.json",
+      "triangles": 2136,
+      "bytes": 96276,
+      "drawCalls": 2,
+      "baseHeight": 13.5,
+      "minY": -6,
+      "footprint": [
+        40,
+        28
+      ]
+    }
+  ],
+  "standalone": {
+    "ranch-gochang-farm": "highland-ranch",
+    "tea-jeju-seogwang": "tea-terrace",
+    "rural-suncheon-garden-east": "rural-eco-park",
+    "rural-hampyeong-eco-park": "rural-eco-park",
+    "ranch-jeju-songdang": "highland-ranch",
+    "rural-damyang-metasequoia": "rural-eco-park"
+  },
+  "landmarks": [
+    {
+      "category": "rural-ranch-tea-garden",
+      "variant": "highland-ranch",
+      "hero": {
+        "id": "ranch-pyeongchang-daegwallyeong",
+        "name": "평창 대관령 양떼목장",
+        "gu": "강원 평창군",
+        "lat": 37.6885,
+        "lon": 128.7525,
+        "h": 16.12,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 857.97,
+      "meta": {
+        "id": "ranch-pyeongchang-daegwallyeong",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.18,
+        "glb": "models/heroes/shared-kr-highland-ranch.glb",
+        "ry": 0.25,
+        "scale": 1.04,
+        "coll": [
+          [
+            -15.6,
+            -4.16,
+            -8.84,
+            2.6,
+            11.44
+          ],
+          [
+            7.8,
+            15.08,
+            -8.84,
+            -1.56,
+            16.12
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.6885,
+        128.7525,
+        26,
+        "고원목장 평창 대관령 양떼목장"
+      ],
+      "i18n": {
+        "평창 대관령 양떼목장": "Daegwallyeong Sheep Farm, Pyeongchang",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "category": "rural-ranch-tea-garden",
+      "variant": "highland-ranch",
+      "hero": {
+        "id": "ranch-pyeongchang-sky",
+        "name": "평창 하늘목장",
+        "gu": "강원 평창군",
+        "lat": 37.70576,
+        "lon": 128.72083,
+        "h": 15.81,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 809.49,
+      "meta": {
+        "id": "ranch-pyeongchang-sky",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.18,
+        "glb": "models/heroes/shared-kr-highland-ranch.glb",
+        "ry": -0.4,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.3,
+            -4.08,
+            -8.67,
+            2.55,
+            11.22
+          ],
+          [
+            7.65,
+            14.79,
+            -8.67,
+            -1.53,
+            15.81
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.70576,
+        128.72083,
+        26,
+        "고원목장 평창 하늘목장"
+      ],
+      "i18n": {
+        "평창 하늘목장": "Pyeongchang Sky Ranch",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "category": "rural-ranch-tea-garden",
+      "variant": "highland-ranch",
+      "hero": {
+        "id": "ranch-seosan-hanwoo",
+        "name": "서산 한우목장 전망대",
+        "gu": "충남 서산시",
+        "lat": 36.792,
+        "lon": 126.582,
+        "h": 15.5,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 61.87,
+      "meta": {
+        "id": "ranch-seosan-hanwoo",
+        "r": 25,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.18,
+        "glb": "models/heroes/shared-kr-highland-ranch.glb",
+        "ry": 0.5,
+        "scale": 1,
+        "coll": [
+          [
+            -15,
+            -4,
+            -8.5,
+            2.5,
+            11
+          ],
+          [
+            7.5,
+            14.5,
+            -8.5,
+            -1.5,
+            15.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.792,
+        126.582,
+        26,
+        "고원목장 서산 한우목장 전망대"
+      ],
+      "i18n": {
+        "서산 한우목장 전망대": "Seosan Korean Cattle Ranch Observatory",
+        "충남 서산시": "Seosan, Chungnam"
+      }
+    },
+    {
+      "category": "rural-ranch-tea-garden",
+      "variant": "rural-eco-park",
+      "hero": {
+        "id": "rural-yeongdong-wine",
+        "name": "영동 와인터널 광장",
+        "gu": "충북 영동군",
+        "lat": 36.178,
+        "lon": 127.7782,
+        "h": 13.5,
+        "exclusionRadius": 23,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 129.05,
+      "meta": {
+        "id": "rural-yeongdong-wine",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
+        "ry": 0.6,
+        "scale": 1,
+        "coll": [
+          [
+            -16.5,
+            5.5,
+            -9.5,
+            2.5,
+            13.5
+          ],
+          [
+            8.5,
+            16.5,
+            -8.5,
+            3,
+            9
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.178,
+        127.7782,
+        26,
+        "농촌공원 영동 와인터널 광장"
+      ],
+      "i18n": {
+        "영동 와인터널 광장": "Yeongdong Wine Tunnel Plaza",
+        "충북 영동군": "Yeongdong, Chungbuk"
+      }
+    },
+    {
+      "category": "rural-ranch-tea-garden",
+      "variant": "tea-terrace",
+      "hero": {
+        "id": "rural-taean-herb",
+        "name": "태안 허브농원",
+        "gu": "충남 태안군",
+        "lat": 36.6822,
+        "lon": 126.316,
+        "h": 10.78,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 5,
+      "meta": {
+        "id": "rural-taean-herb",
+        "r": 23,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.18,
+        "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
+        "ry": 0.1,
+        "scale": 0.98,
+        "coll": [
+          [
+            -14.21,
+            -4.41,
+            -8.33,
+            1.47,
+            8.33
+          ],
+          [
+            6.37,
+            13.72,
+            -7.35,
+            0.49,
+            10.78
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.6822,
+        126.316,
+        25,
+        "녹차다원 태안 허브농원"
+      ],
+      "i18n": {
+        "태안 허브농원": "Taean Herb Garden",
+        "충남 태안군": "Taean, Chungnam"
+      }
+    }
+  ],
+  "own": {
+    "rural-ulleung-nari": "tea-terrace",
+    "tea-hadong-wild-tea": "tea-terrace",
+    "rural-sangju-gyeongcheonseom": "rural-eco-park"
+  }
+}

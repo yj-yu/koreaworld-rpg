@@ -1,0 +1,14 @@
+{
+  "id": "yeosu-sky-tower",
+  "kind": "landmark",
+  "name": "Yeosu Expo Sky Tower (여수엑스포 스카이타워)",
+  "files": ["models/heroes/yeosu-sky-tower.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.750066, 34.752722],
+  "notes": "Original exterior generated with scripts/blender/gen_hero_yeosu_sky_tower.py. The Yeosu Gwangyang Port Authority lists 67 m and an 80-note outdoor organ (https://www.ygpa.or.kr/hmpg/ygpa/port/expo/exde/contPageDetail.do?conts_no=7BFF5600438C474BA400D9B410155AF6). Yeosu City describes the camellia-red refurbishment (https://www.yeosu.go.kr/tour/travel/info_each_area?idx=851&mode=view). The harp faces local +Z. The two-lobed outline in public/korea/m_4_19.bin provides an estimated center and bearing. The public ground plane is Y=0 with a 2.5 m buried skirt for terrain variation. Silo spacing, organ curvature, entrance, lift, rear stair flights and night lighting are visual estimates (est=1, approxDims, approxFacade). No source imagery or logos embedded."
+}

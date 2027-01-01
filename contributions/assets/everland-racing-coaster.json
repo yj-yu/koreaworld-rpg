@@ -1,0 +1,19 @@
+{
+  "id": "everland-racing-coaster",
+  "kind": "landmark",
+  "name": "Everland Racing Coaster (에버랜드 레이싱 코스터)",
+  "files": [
+    "models/heroes/everland-racing-coaster.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.200783,
+    37.293856
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/racing-coaster.mjs, train by movers.mjs in the same folder. Outline and station: OpenStreetMap (ODbL) ways 614535279 and 614535280. Steel junior coaster of 2005, the first in the country to run backwards, 1030 ft for a whole ride: https://en.wikipedia.org/wiki/Herky_and_Timmy%27s_Racing_Coaster. Trees hide most of the track in the satellite picture (Esri World Imagery, viewed only), so the layout inside the outline, all heights, colours and planting are estimates; one circuit is half of the published length. No characters, logos or lettering."
+}

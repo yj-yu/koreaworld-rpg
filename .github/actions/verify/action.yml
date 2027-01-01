@@ -1,0 +1,122 @@
+name: Check and build the game
+description: The checks shared by PRs, the full suite and Pages.
+inputs:
+  mode:
+    description: pr, full or pages
+    required: true
+  job:
+    description: One PR job (build, render, flight, ui or tests-N)
+    default: ''
+  areas:
+    description: Selected UI journeys
+    default: ''
+  docs:
+    description: true when a PR changes documentation only
+    default: ''
+  geometry:
+    description: true when a PR can move buildings or roads
+    default: ''
+  testsOnly:
+    description: true when a PR changes tests only
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .node-version
+        cache: npm
+    - name: Check punctuation in changed text before installing dependencies
+      if: inputs.mode == 'pr' && inputs.job == 'build'
+      shell: bash
+      run: node scripts/strip-middle-dot.mjs --check-changed
+    # The three installs do not depend on each other.
+    - name: Install dependencies, Playwright and fonts
+      shell: bash
+      env:
+        PLAYWRIGHT: ${{ inputs.job != 'ui' && inputs.docs != 'true' }}
+        FONTS: ${{ inputs.mode == 'full' || inputs.job == 'ui' }}
+      run: |
+        # A download that hangs is stopped and tried once more. Each takes seconds when all is well.
+        try() { timeout -k 5 120 "$@" || timeout -k 5 240 "$@"; }
+        try npm ci --no-audit --no-fund & npm=$!
+        if [[ "$PLAYWRIGHT" == true ]]; then
+          (
+            set -e
+            python3 -m venv "$RUNNER_TEMP/pw-venv"
+            source "$RUNNER_TEMP/pw-venv/bin/activate"
+            try pip install --quiet --disable-pip-version-check playwright numpy==2.3.5
+            if [ ! -x /usr/bin/google-chrome ]; then try playwright install chromium; fi
+            echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          ) & playwright=$!
+        fi
+        if [[ "$FONTS" == true && -z "$(fc-list :lang=ko)" ]]; then
+          bash "$GITHUB_ACTION_PATH/fonts.sh" & fonts=$!
+        fi
+        wait "$npm"
+        if [[ -n "${playwright:-}" ]]; then wait "$playwright"; fi
+        if [[ -n "${fonts:-}" ]]; then wait "$fonts"; fi
+    - name: Check conflict markers, contributions and append-only ledger
+      if: inputs.mode != 'pr' || inputs.job == 'build'
+      shell: bash
+      run: |
+        node scripts/check-conflict-markers.mjs
+        node scripts/contrib.mjs check --sync
+        node scripts/credits.mjs check
+    - name: Validate assets and translations
+      if: (inputs.mode != 'pr' || inputs.job == 'build') && inputs.docs != 'true'
+      shell: bash
+      run: |
+        node tests/validate-assets.mjs
+        node scripts/validate-assets.mjs --changed HEAD^1
+        node tests/i18n-coverage.mjs
+    - name: Check build, size and boot
+      if: (inputs.mode != 'pr' || inputs.job == 'build') && inputs.docs != 'true'
+      shell: bash
+      env:
+        CHECK_MODE: ${{ inputs.mode }}
+        TESTS_ONLY: ${{ inputs.testsOnly }}
+        GEOMETRY: ${{ inputs.geometry }}
+        RIDES: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full check') }}
+      run: |
+        if [[ "$CHECK_MODE" != pr || "$GEOMETRY" == true ]]; then
+          # The audit reads the source map and writes only audit/conflicts.json.
+          node scripts/audit-conflicts.mjs &
+          audit_pid=$!
+        fi
+        npm run perf:quick
+        if [[ -n "${audit_pid:-}" ]]; then wait "$audit_pid"; fi
+        if [[ "$TESTS_ONLY" != true ]]; then npm run smoke; fi
+        if [[ "$CHECK_MODE" == pr ]]; then node scripts/ci-tests.mjs related HEAD^1 build; fi
+    - name: Check selected regressions
+      if: startsWith(inputs.job, 'tests-')
+      shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+        RIDES: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full check') }}
+      run: node scripts/ci-tests.mjs related HEAD^1 "$JOB"
+    - name: Build for the browser check
+      if: contains(fromJSON('["render","flight","ui"]'), inputs.job)
+      shell: bash
+      run: npm run build
+    - name: Check affected rendering, GPU memory and mobile budgets
+      if: inputs.job == 'render'
+      shell: bash
+      run: npm run perf -- --render-only
+    - name: Check affected flight streaming and GPU uploads
+      if: inputs.job == 'flight'
+      shell: bash
+      run: npm run perf -- --flight-only
+    - name: Verify HUD layout, design and interaction (ko, en)
+      if: inputs.mode == 'full' || inputs.job == 'ui'
+      shell: bash
+      env:
+        SWIFTSHADER_WEBGL_ONLY: '1'
+        UI_AREAS: ${{ inputs.areas }}
+      run: |
+        if [[ -x /usr/bin/google-chrome ]]; then
+          export CHROMIUM_PATH=/usr/bin/google-chrome
+        else
+          timeout -k 5 240 npx playwright install chromium --only-shell
+        fi
+        npm run ui:verify

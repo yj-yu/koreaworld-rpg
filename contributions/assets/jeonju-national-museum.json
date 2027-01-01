@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-national-museum",
+  "kind": "landmark",
+  "name": "Jeonju National Museum (국립전주박물관)",
+  "files": [
+    "models/heroes/jeonju-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0897,
+    35.8012
+  ],
+  "notes": "Procedural model of the main building of the Jeonju National Museum (opened 1990; published: two storeys over one basement, 8,030 square metres, in the manner of a Joseon government office). The plan, position and bearing follow the mapped building outline. An aerial picture and the photographs on https://ko.wikipedia.org/wiki/국립전주박물관 and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c8f4652a-bba8-423e-885d-ae8cc704b588 were looked at for comparison only. They confirmed the tall gabled middle roof in dark blue-grey tile with thick white verges and turned-up ridge ends, the four round granite columns with cross-shaped heads, the granite block wall with a band of dark windows, the glazed entrance and small lattice windows, the dark name board in the middle bay under a deep pale eave, the two lower tiled wings with green flat strips between their slopes, the flat blocks beside the forecourt and the broad steps in two flights between granite planters with a row of clipped shrubs. Heights were judged from the photographs and are estimates (ridge about 17 m, wing ridges about 13 m above the floor). The windows of the flat blocks and of the rear, the gable walls, the planted banks and the lamps are estimated; the gate pillars by the road are not part of this model."
+}

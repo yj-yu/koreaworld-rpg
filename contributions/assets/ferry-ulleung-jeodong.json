@@ -1,0 +1,19 @@
+{
+  "id": "ferry-ulleung-jeodong",
+  "kind": "landmark",
+  "name": "Ulleungdo Jeodong Port Ferry Pier (울릉도 저동항 여객선선착장)",
+  "files": [
+    "models/heroes/ferry-ulleung-jeodong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.911818,
+    37.491271
+  ],
+  "notes": "Moved about 220 m to the terminal footprint on the wharf south of Jeodong harbour in OpenStreetMap (ODbL), which gives the 39.5 x 26 m plan, bearing and 9.5 m height; that this footprint is the passenger terminal is inferred from its size and place. Storeys, fronts, canopy, curved roof, terrace, stair, colours and lettering are estimated.  The flat pale roof over the whole plan and its slatted light well follow aerial imagery (viewed only)."
+}

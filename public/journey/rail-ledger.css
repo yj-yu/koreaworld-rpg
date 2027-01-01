@@ -1,0 +1,55 @@
+#rail-ledger .ledger-ticket {
+  padding: 10px 14px 13px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: #102a33;
+  background: #f7f1dd;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#rail-ledger .ledger-ticket .md-bar { margin: 0 0 5px; font-size: 20px; }
+#rail-ledger .ledger-ticket small { display: block; color: #36545d; }
+#rail-ledger .ledger-stamp {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 7px;
+  color: #993411;
+  border: 2px solid;
+  border-radius: 7px;
+}
+#rail-ledger .ledger-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 18px;
+}
+#rail-ledger .ledger-counts div { border-left: 3px solid #237d77; padding-left: 8px; }
+#rail-ledger .ledger-dates {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 2px dashed #999986;
+}
+#rail-ledger .ledger-dates div { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
+#rail-ledger time { flex: none; color: #235951; }
+#rail-ledger article button { width: 100%; margin-top: 4px; overflow-wrap: anywhere; }
+
+#rail-ledger .expedition-header strong { min-width: 0; overflow-wrap: anywhere; }
+#rail-ledger .expedition-header button { flex: none; min-width: 44px; }
+#rail-ledger .expedition-open { width: 100%; margin-top: 10px; border-color: #63dacf; }
+#rail-ledger .expedition-badge {
+  display: block;
+  margin: 10px auto;
+  padding: 12px;
+  text-align: center;
+  color: #7f3313;
+  border: 4px double currentColor;
+  border-radius: 24px;
+}
+#rail-ledger .expedition-log { padding-left: 24px; }
+#rail-ledger .expedition-log li { line-height: 2; padding-left: 4px; }
+#rail-ledger .expedition-log summary { cursor: pointer; padding: 7px 0; }
+#rail-ledger .expedition-log [aria-current] { color: #8ef2db; font-weight: 700; }
+
+#rail-ledger article { word-break: keep-all; }

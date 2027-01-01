@@ -1,0 +1,26 @@
+# Three-story Stone Pagoda of Samhwasa Temple, Donghae
+
+The worktree was clean at `1ba258f1` after Hadong. In tier-two order, Jecheon Hanbyeongnu and Namwon Gwanghallu both already had committed GLBs and manifests. Donghae had no match in the hero inventory or manifests. The current tree, live main and regional branch tips, and regional batch tree showed no Samhwasa asset. Wishlist #63 had no assignment or comments, the Samhwasa issue search found no match, and regional PR #73 concerns Beomeosa in Busan. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The Academy records the temple relocation to the Dutasan foothills in 1977 and the pagoda's subsequent resiting in 1997. The KHS locator is WGS84 `[129.014503508023, 37.4635746334269]`, longitude first. The Korea Tourism Organization identifies the pagoda in front of Jeokgwangjeon, consistent with the temple context in the Academy and KHS photographs. The export origin is the footing center at Y=0, with meters, +Y up and a local +Z approach face. The locator is provisional. The model remains unplaced pending confirmation of the surveyed footing center, grade and face azimuth. Scope covers the pagoda and footing. [KHS designation and map](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123212770000) [Academy site history](https://encykorea.aks.ac.kr/Article/E0016878) [KTO courtyard account](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=d87a25cc-fe05-4baf-8b4b-ef27f114d4f6)
+
+| Published or observed evidence | Implementation and estimates |
+| --- | --- |
+| KHS and the Academy's pagoda entry give 4.80 m to the spire tip. The Academy gives 3.60 m to the bowl finial. The separate Academy temple entry gives 4.95 m without specifying endpoints. | The export uses the monument-specific 4.80 m and 3.60 m heights from the footing underside. The 1.98 m square base, 1.36, 1.16 and 0.96 m eave spans and intermediate heights are visual estimates. |
+| The two pedestal stages show center and corner pilasters. The Academy records a separate reverse-profile seat between the upper cap and first story, with two steps at the top of the seat. | Relief and seat are modeled in geometry. Projections, block joints, edge chips, surface patina and the metal ornament profile are approximate or simplified. |
+| The Academy describes four underside courses per roof, two top seating steps and turned-up corners. Both official obliques show the first body taller than the next two and a thin exposed spire with an ornament near the tip. | Each roof has four ledges and a lifted rim. The square tiers narrow toward the top. The model includes the bowl, shaft and small iron finial. |
+
+[KHS digital record](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123212770000&ctptUid=13898859672010200525) [Academy pagoda entry](https://encykorea.aks.ac.kr/Article/E0016878) [Academy temple entry](https://encykorea.aks.ac.kr/Article/E0026955)
+
+## Blender verification
+
+- Compared the [approach render](donghae-samhwasa-pagoda-approach.jpg) with the KHS and Academy obliques. The broad double pedestal, taller first story, three diminishing eaves and long needle-like finial read in sequence. Reference capture dates and compass bearings are unspecified. The render camera is an approximate courtyard approach. [KHS oblique](https://www.heritage.go.kr/unisearch/images/treasure/thumb/1616836.jpg) [Academy oblique](https://devin.aks.ac.kr/image/4c63ad37-7f7a-4259-9ba2-293fd9f872bb?preset=orig)
+- The [low oblique render](donghae-samhwasa-pagoda-seat-and-eaves.jpg) shows the projecting first-story seat, stacked soffits and lifted eave corners. The reimported GLB passed bounds checks, 48 soffit ray samples, 24 center and corner eave samples, and checks of the pedestal relief and separate seat on all four faces. The photos were consulted as visual references. The exported mesh uses original geometry and vertex colors. [Academy construction description](https://encykorea.aks.ac.kr/Article/E0016878)
+
+The focused asset and manifest checks passed at 494,828 bytes, 6,816 triangles, one draw call and zero textures. Bounds are 1.98 x 4.80 x 1.98 m in X/Y/Z order, with base Y=0. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_donghae_samhwasa_pagoda.py -- --review`.
+
+## Next regional revision
+
+Queue the Damyang Gaeseonsa Temple Site Stone Lantern for the next revision round. The NRICH epigraphy record identifies the western chamber pier as the start of the inscription, and the current GLB represents plain piers. Locate the visible inscription bands against the conservation photographs before changing the mesh. If the strokes and positions are established, compare the revised pier from the chamber oblique and recheck the full silhouette and all eight apertures. Preserve the 3.50 m height and existing ceiling of 458,736 bytes, 6,324 triangles, one draw call and zero textures. [Damyang baseline](damyang-gaeseonsa-lantern.md) [NRICH epigraphy](https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=2869&menuIdx=584) [NRICH conservation survey](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=173)

@@ -1,0 +1,14 @@
+{
+  "id": "jeju-chagwido-lighthouse",
+  "kind": "landmark",
+  "name": "Jukdo Lighthouse on Chagwido, Jeju (제주 차귀도 죽도등대)",
+  "files": ["models/heroes/jeju-chagwido-lighthouse.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.146028, 33.311722],
+  "notes": "Unplaced original Blender exterior. The Ministry of Oceans and Fisheries identifies the island light and its 2015 renovation (https://www.mof.go.kr/doc/ko/selectDoc.do?bbsSeq=10&docSeq=68455&menuSeq=971). Provisional WGS84 [126.146028, 33.311722] from https://librewiki.net/wiki/차귀도등대 requires independent confirmation of the base center, grade and door bearing. Meters, Y up, ground center at zero, door facing local +Z. The Lighthouse Directory lists 5 m for the white round tower KR-2666, M4255 (https://www.ibiblio.org/lighthouse/krjeju.htm). Taking that height to the parapet is an estimate. Estimated foot diameter 2.58 m, arch clear span 1.10 m and overall model bounds 3.05 x 7.30 x 3.05 m including fittings. Compared the taper, paired moldings, open crown and offset optic with the July 2020 oblique (https://v.daum.net/v/20200711080126356), July 2024 front (https://v.daum.net/v/8bplQDsd4F) and September 2026 ministry poster. Blender reimport renders and rays checked the silhouette, recessed arch and staggered through openings. The July 2024 front shows a light louvered vent and a round fitting to its upper left. The 0.31 x 0.22 m recess, five blades and 0.122 m plate diameter are visual estimates. Matched close renders and 23 depth checks verified the revised door. The export uses 478600 bytes, 10990 triangles, three draws and no images. Rear wall, ten repeating sectors, rooftop layout and finishes are approximate. No deck or light behavior. See audit/regional-landmarks/jeju-chagwido-lighthouse.md."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "yangpyeong-yongmunsa",
+  "kind": "landmark",
+  "name": "Yongmunsa Temple, Yangpyeong (양평 용문사)",
+  "files": [
+    "models/heroes/yangpyeong-yongmunsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.57125,
+    37.5503
+  ],
+  "notes": "Original Blender model of Yongmunsa under Yongmunsan: main hall and yard, the green roofed Jijangjeon, four quarters and the six sided pavilion. The mapped outline with this temple's name is the hermitage about 280 m to the east, so the place follows Esri World Imagery (viewed only), as do hall positions, turns, roof forms and roof sizes. Jijangjeon with its rubble bank, lanterns, open white doors and green tiles follows a Korea Tourism Organization photograph shown at https://www.ktriptips.com/kor/tourspot/125537 (viewed only). The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0039477) lists the halls and the bell pavilion. The faces of the main hall, the quarters and the pavilion, the bell in it, all heights, ground levels and night lamps are estimates (est 1, approxDims, approxFacade). The old ginkgo below the temple is not part of the model. No lettering or logos. Generated via scripts/blender/gen_hero_yangpyeong_yongmunsa.py."
+}

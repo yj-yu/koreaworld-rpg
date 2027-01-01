@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "busan-unsusa-daeungjeon",
+  "name": "부산 운수사 대웅전",
+  "gu": "부산 사상구",
+  "lat": 35.183582,
+  "lon": 129.012698,
+  "h": 9.49,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    7.83,
+    -6.89
+   ],
+   [
+    2.93,
+    10.01
+   ],
+   [
+    -13.4,
+    5.28
+   ],
+   [
+    -8.5,
+    -11.63
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 265.47,
+ "meta": {
+  "id": "busan-unsusa-daeungjeon",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/busan-unsusa-daeungjeon.glb",
+  "ry": -1.8531,
+  "coll": [
+   [
+    -8.6,
+    8.6,
+    -5.2,
+    7.2,
+    1.58
+   ],
+   [
+    -3.65,
+    3.65,
+    -3.32,
+    3.33,
+    8
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.183582,
+  129.012698,
+  18,
+  "실제 건물 부산 운수사 대웅전"
+ ],
+ "i18n": {
+  "부산 운수사 대웅전": "Daeungjeon Hall of Unsusa Temple, Busan",
+  "부산 사상구": "Sasang-gu, Busan"
+ }
+}

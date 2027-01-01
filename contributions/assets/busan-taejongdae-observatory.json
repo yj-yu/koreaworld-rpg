@@ -1,0 +1,19 @@
+{
+  "id": "busan-taejongdae-observatory",
+  "kind": "landmark",
+  "name": "Taejongdae Observatory, Busan (부산 태종대 전망대)",
+  "files": [
+    "models/heroes/busan-taejongdae-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0883347,
+    35.0504094
+  ],
+  "notes": "Plan from the OpenStreetMap footprint (ODbL), slope from the terrain model. Three floors and 1,736 square metres of floor from http://www.travelnbike.com/news/articleView.html?idxno=21703. Floor heights, glazing, decks, roof and colours are estimated."
+}

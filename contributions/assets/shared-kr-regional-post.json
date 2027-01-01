@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-regional-post",
+  "kind": "landmark",
+  "name": "Korean Regional Central Post Office and Urban Forecourt Archetype (한국 지방 중앙우체국과 도심 광장 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-regional-post.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6317,
+    37.4754
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional central post offices with urban granite forecourt and deep retaining skirt, warm limestone main building with terracotta-crimson architectural sunshade fins and cornice motif without commercial logos, sheltered entry portico with warm soffit lighting, citizen parcel wing, open public postbox pavilion with twin crimson postboxes, illuminated clock pylon, civic benches, bollards, and grounded street zelkova planters (est, approxFacade, approxDims)."
+}

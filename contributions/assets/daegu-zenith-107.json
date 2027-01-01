@@ -1,0 +1,19 @@
+{
+  "id": "daegu-zenith-107",
+  "kind": "landmark",
+  "name": "Suseong Doosan We've the Zenith 107 (수성 두산위브더제니스 107동)",
+  "files": [
+    "models/heroes/daegu-zenith-107.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.628219,
+    35.8603982
+  ],
+  "notes": "Original geometry by scripts/gen-daegu-zenith.mjs. Plans and levels from OpenStreetMap contributors (ODbL). Heights, facade details and lights estimated. See audit/regional-landmarks/daegu-zenith.md."
+}

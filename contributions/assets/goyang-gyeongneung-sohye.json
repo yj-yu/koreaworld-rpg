@@ -1,0 +1,19 @@
+{
+  "id": "goyang-gyeongneung-sohye",
+  "kind": "landmark",
+  "name": "Gyeongneung Burial Mound of Queen Sohye, Seooreung, Goyang (고양 서오릉 경릉 소혜왕후 능침)",
+  "files": [
+    "models/heroes/goyang-gyeongneung-sohye.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8931107,
+    37.6300902
+  ],
+  "notes": "Original geometry by scripts/gen-gyeongneung-grounds.mjs. OpenStreetMap contributors (ODbL) way 461481321. Wikimedia Commons Gyeongneung photographs as reference. Estimated mound position, measurements, sculpture and night lighting."
+}

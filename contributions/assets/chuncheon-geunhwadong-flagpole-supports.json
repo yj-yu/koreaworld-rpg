@@ -1,0 +1,14 @@
+{
+  "id": "chuncheon-geunhwadong-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole supports in Geunhwa-dong, Chuncheon (춘천 근화동 당간지주)",
+  "files": ["models/heroes/chuncheon-geunhwadong-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.721659, 37.892072],
+  "notes": "Original procedural Blender model, meters, Y up. Local +Z is the review front. Ground origin midway between posts at paving level. Unplaced. WGS84 [127.721659, 37.892072] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200760000 is provisional pending midpoint, grade and bearing checks. https://encykorea.aks.ac.kr/Article/E0058004 reports 3.52 m height, east-west pairing, rounded outer crowns, rectangular pin seats and 16 petals on the octagonal socket stone. Views dated 2023-10-11 at https://sm-sunny.tistory.com/entry/춘천근화동-당간지주 inform the taper and worn two-tier base. Export 1.81 x 3.52 x 0.78 m XYZ. All dimensions except height are estimates, including 0.74 m gap and 0.228 m bore diameter. Color, relief and wear estimated. Surrounding platform and fence excluded. Blender reimport probes checked both profiles, seats, ground, gap, bore, petals and paired recessed panels. See audit/regional-landmarks/chuncheon-geunhwadong-flagpole-supports.md for three renders and limits."
+}

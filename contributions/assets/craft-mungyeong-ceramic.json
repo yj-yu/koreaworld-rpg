@@ -1,0 +1,19 @@
+{
+  "id": "craft-mungyeong-ceramic",
+  "kind": "landmark",
+  "name": "Mungyeong Ceramic Museum (문경 도자기박물관)",
+  "files": [
+    "models/heroes/craft-mungyeong-ceramic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.08386,
+    36.7413797
+  ],
+  "notes": "Two floors and the Mungyeong clay lump kiln behind the building from https://www.ktriptips.com/kor/culture/2609839 . Grey granite hall with rough bands, ochre tiled entrance with a crackle picture and an arch, bowed white upper floor over a green mural, brick drum behind a curved granite wall and the glass canopy after the photos on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=5f3b0c98-2230-42b8-b96d-1bc39a89a915 (looked at only) and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=92f21e32-ae43-43d4-90e3-3c6aa972babd (looked at only). Drum, ring, link, hall and places were read from an Esri World Imagery aerial view (looked at only). Heights, the back sides, the mural pattern, and the size and place of the kiln are estimated."
+}

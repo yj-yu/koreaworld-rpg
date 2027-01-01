@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-gyeongju",
+  "kind": "landmark",
+  "name": "Gyeongju KTX Station (경주역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1390091,
+    35.7982585
+  ],
+  "notes": "Hall roof outline, wave count, platform roofs and their places read from aerial views (Esri World Imagery, viewed only). Heights, facade and door canopies are estimated."
+}

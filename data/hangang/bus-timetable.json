@@ -1,0 +1,111 @@
+{
+ "source": "Winter timetable of the Hangang Bus, 1 December 2026 to 28 February 2027, as published by the operator (https://www.hgbus.co.kr/)",
+ "valid": [
+  "2026-12-01",
+  "2027-02-28"
+ ],
+ "note": "First run of each direction: [pier, departure], the last stop with its arrival. Every run follows `every` minutes later, `runs` times. minutes = sailing time to the next stop; the rest until the departure there is time alongside. Between the lines passengers change at Yeouido.",
+ "lines": [
+  {
+   "name": "서부선",
+   "runs": 8,
+   "every": 60,
+   "minutes": [
+    19,
+    18
+   ],
+   "in": [
+    [
+     "마곡",
+     "11:22"
+    ],
+    [
+     "망원",
+     "11:46"
+    ],
+    [
+     "여의도",
+     "12:04"
+    ]
+   ],
+   "out": [
+    [
+     "여의도",
+     "13:00"
+    ],
+    [
+     "망원",
+     "13:23"
+    ],
+    [
+     "마곡",
+     "13:42"
+    ]
+   ]
+  },
+  {
+   "name": "동부선",
+   "runs": 8,
+   "every": 60,
+   "minutes": [
+    14,
+    15,
+    14,
+    10,
+    29
+   ],
+   "in": [
+    [
+     "잠실",
+     "11:00"
+    ],
+    [
+     "뚝섬",
+     "11:19"
+    ],
+    [
+     "서울숲",
+     "11:39"
+    ],
+    [
+     "옥수",
+     "11:58"
+    ],
+    [
+     "압구정",
+     "12:13"
+    ],
+    [
+     "여의도",
+     "12:42"
+    ]
+   ],
+   "out": [
+    [
+     "여의도",
+     "12:22"
+    ],
+    [
+     "압구정",
+     "12:56"
+    ],
+    [
+     "옥수",
+     "13:11"
+    ],
+    [
+     "서울숲",
+     "13:30"
+    ],
+    [
+     "뚝섬",
+     "13:50"
+    ],
+    [
+     "잠실",
+     "14:04"
+    ]
+   ]
+  }
+ ]
+}

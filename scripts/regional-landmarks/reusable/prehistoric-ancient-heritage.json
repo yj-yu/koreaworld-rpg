@@ -1,0 +1,428 @@
+{
+  "catalog": "reusable-kr-prehistoric-ancient-heritage",
+  "batch": "reusable-kr-prehistoric-ancient-heritage",
+  "testFile": "tests/reusable-kr-prehistoric-ancient-heritage.mjs",
+  "archetypes": [
+    {
+      "variant": "ancient-reservoir-dyke",
+      "id": "shared-kr-ancient-reservoir-dyke",
+      "glb": "models/heroes/shared-kr-ancient-reservoir-dyke.glb",
+      "manifest": "contributions/assets/shared-kr-ancient-reservoir-dyke.json",
+      "triangles": 2034,
+      "bytes": 87688,
+      "drawCalls": 2,
+      "baseHeight": 8.28,
+      "minY": -7,
+      "footprint": [
+        44,
+        34
+      ]
+    },
+    {
+      "variant": "prehistoric-hut-site",
+      "id": "shared-kr-prehistoric-hut-site",
+      "glb": "models/heroes/shared-kr-prehistoric-hut-site.glb",
+      "manifest": "contributions/assets/shared-kr-prehistoric-hut-site.json",
+      "triangles": 2169,
+      "bytes": 94884,
+      "drawCalls": 2,
+      "baseHeight": 7.75,
+      "minY": -7,
+      "footprint": [
+        40,
+        34
+      ]
+    },
+    {
+      "variant": "stone-icehouse-monument",
+      "id": "shared-kr-stone-icehouse-monument",
+      "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
+      "manifest": "contributions/assets/shared-kr-stone-icehouse-monument.json",
+      "triangles": 2082,
+      "bytes": 91592,
+      "drawCalls": 2,
+      "baseHeight": 9.6,
+      "minY": -8.6,
+      "footprint": [
+        38,
+        32
+      ]
+    }
+  ],
+  "own": {
+    "ancient-andong-seokbinggo": "stone-icehouse-monument",
+    "ancient-gyeongju-seokbinggo": "stone-icehouse-monument",
+    "ancient-changnyeong-seokbinggo": "stone-icehouse-monument",
+    "ancient-geoje-okpo-victory": "stone-icehouse-monument",
+    "ancient-miryang-pyochungbi": "stone-icehouse-monument"
+  },
+  "standalone": {
+    "ancient-jeju-gosanri-neolithic": "prehistoric-hut-site",
+    "ancient-yeongam-sijong-tumuli": "ancient-reservoir-dyke",
+    "ancient-gwangju-sinchangdong": "ancient-reservoir-dyke"
+  },
+  "landmarks": [
+    {
+      "category": "prehistoric-ancient-heritage",
+      "variant": "prehistoric-hut-site",
+      "hero": {
+        "id": "ancient-yeoncheon-jeongokri",
+        "name": "연천 전곡리 구석기 유적",
+        "gu": "경기 연천군",
+        "lat": 38.015179,
+        "lon": 127.060509,
+        "h": 8.06,
+        "exclusionRadius": 25,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 52.85,
+      "meta": {
+        "id": "ancient-yeoncheon-jeongokri",
+        "r": 29,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.22,
+        "glb": "models/heroes/shared-kr-prehistoric-hut-site.glb",
+        "ry": -0.2,
+        "scale": 1.04,
+        "coll": [
+          [
+            -15.08,
+            -5.72,
+            -10.92,
+            -1.56,
+            5.62
+          ],
+          [
+            -14.04,
+            -6.76,
+            3.12,
+            10.4,
+            4.78
+          ],
+          [
+            -3.74,
+            2.08,
+            -14.56,
+            -8.74,
+            3.95
+          ],
+          [
+            4.68,
+            17.16,
+            -9.88,
+            1.56,
+            6.03
+          ],
+          [
+            9.15,
+            12.06,
+            6.03,
+            8.94,
+            4.16
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.015179,
+        127.060509,
+        27,
+        "선사유적 연천 전곡리 구석기 유적"
+      ],
+      "i18n": {
+        "연천 전곡리 구석기 유적": "Yeoncheon Jeongokri Paleolithic Site",
+        "경기 연천군": "Yeoncheon, Gyeonggi"
+      }
+    },
+    {
+      "category": "prehistoric-ancient-heritage",
+      "variant": "prehistoric-hut-site",
+      "hero": {
+        "id": "ancient-gongju-seokjangri",
+        "name": "공주 석장리 구석기 유적",
+        "gu": "충남 공주시",
+        "lat": 36.446623,
+        "lon": 127.190014,
+        "h": 7.91,
+        "exclusionRadius": 25,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 18.69,
+      "meta": {
+        "id": "ancient-gongju-seokjangri",
+        "r": 28,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.22,
+        "glb": "models/heroes/shared-kr-prehistoric-hut-site.glb",
+        "ry": 0.3,
+        "scale": 1.02,
+        "coll": [
+          [
+            -14.79,
+            -5.61,
+            -10.71,
+            -1.53,
+            5.51
+          ],
+          [
+            -13.77,
+            -6.63,
+            3.06,
+            10.2,
+            4.69
+          ],
+          [
+            -3.67,
+            2.04,
+            -14.28,
+            -8.57,
+            3.88
+          ],
+          [
+            4.59,
+            16.83,
+            -9.69,
+            1.53,
+            5.92
+          ],
+          [
+            8.98,
+            11.83,
+            5.92,
+            8.77,
+            4.08
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.446623,
+        127.190014,
+        27,
+        "선사유적 공주 석장리 구석기 유적"
+      ],
+      "i18n": {
+        "공주 석장리 구석기 유적": "Gongju Seokjangri Paleolithic Site",
+        "충남 공주시": "Gongju, Chungnam"
+      }
+    },
+    {
+      "category": "prehistoric-ancient-heritage",
+      "variant": "prehistoric-hut-site",
+      "hero": {
+        "id": "ancient-buyeo-songgukri",
+        "name": "부여 송국리 청동기 유적",
+        "gu": "충남 부여군",
+        "lat": 36.260745,
+        "lon": 127.031357,
+        "h": 7.75,
+        "exclusionRadius": 25,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 23.11,
+      "meta": {
+        "id": "ancient-buyeo-songgukri",
+        "r": 28,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.22,
+        "glb": "models/heroes/shared-kr-prehistoric-hut-site.glb",
+        "ry": -0.35,
+        "scale": 1,
+        "coll": [
+          [
+            -14.5,
+            -5.5,
+            -10.5,
+            -1.5,
+            5.4
+          ],
+          [
+            -13.5,
+            -6.5,
+            3,
+            10,
+            4.6
+          ],
+          [
+            -3.6,
+            2,
+            -14,
+            -8.4,
+            3.8
+          ],
+          [
+            4.5,
+            16.5,
+            -9.5,
+            1.5,
+            5.8
+          ],
+          [
+            8.8,
+            11.6,
+            5.8,
+            8.6,
+            4
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.260745,
+        127.031357,
+        27,
+        "선사유적 부여 송국리 청동기 유적"
+      ],
+      "i18n": {
+        "부여 송국리 청동기 유적": "Buyeo Songgukri Bronze Age Site",
+        "충남 부여군": "Buyeo, Chungnam"
+      }
+    },
+    {
+      "category": "prehistoric-ancient-heritage",
+      "variant": "stone-icehouse-monument",
+      "hero": {
+        "id": "ancient-cheonan-yugwansun-birthplace",
+        "name": "천안 아우내 유관순 열사 생가 유적",
+        "gu": "충남 천안시",
+        "lat": 36.757226,
+        "lon": 127.316794,
+        "h": 9.6,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 65.87,
+      "meta": {
+        "id": "ancient-cheonan-yugwansun-birthplace",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
+        "ry": -0.25,
+        "scale": 1,
+        "coll": [
+          [
+            -14.5,
+            1.5,
+            -11.5,
+            2.5,
+            6.4
+          ],
+          [
+            5.5,
+            14.5,
+            -9.5,
+            -0.5,
+            9.6
+          ],
+          [
+            -16.8,
+            16.8,
+            -14.1,
+            -13,
+            1.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.757226,
+        127.316794,
+        26,
+        "석빙고유적 천안 아우내 유관순 열사 생가 유적"
+      ],
+      "i18n": {
+        "천안 아우내 유관순 열사 생가 유적": "Cheonan Aunae Yu Gwan-sun Birthplace Historic Site",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    },
+    {
+      "category": "prehistoric-ancient-heritage",
+      "variant": "stone-icehouse-monument",
+      "hero": {
+        "id": "ancient-gongju-ugeumchi",
+        "name": "공주 우금치 전적지",
+        "gu": "충남 공주시",
+        "lat": 36.433211,
+        "lon": 127.112287,
+        "h": 9.6,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 100.84,
+      "meta": {
+        "id": "ancient-gongju-ugeumchi",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
+        "ry": -0.45,
+        "scale": 1,
+        "coll": [
+          [
+            -14.5,
+            1.5,
+            -11.5,
+            2.5,
+            6.4
+          ],
+          [
+            5.5,
+            14.5,
+            -9.5,
+            -0.5,
+            9.6
+          ],
+          [
+            -16.8,
+            16.8,
+            -14.1,
+            -13,
+            1.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.433211,
+        127.112287,
+        26,
+        "석빙고유적 공주 우금치 전적지"
+      ],
+      "i18n": {
+        "공주 우금치 전적지": "Gongju Ugeumchi Battlefield",
+        "충남 공주시": "Gongju, Chungnam"
+      }
+    }
+  ]
+}

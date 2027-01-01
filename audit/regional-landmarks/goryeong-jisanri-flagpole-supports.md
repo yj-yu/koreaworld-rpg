@@ -1,0 +1,28 @@
+# Flagpole Supports in Jisan-ri, Goryeong
+
+The round opened on a clean worktree after Yeoncheon Sintan-ri Station. Both tier-two entries, Jecheon Hanbyeongnu and Namwon Gwanghallu, already had committed GLBs, generators and manifests. The hero GLB inventory, manifests and runtime landmark metadata showed no Goryeong asset. The wishlist had no claimant comments, and the open art PR concerned Busan Beomeosa. [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Active art PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The KHS designation gives the current Jisan-ri roadside site in Daegaya-eup and the provisional map locator **[128.265527219705, 35.7272090389053]** in WGS84 longitude, latitude order. The A-02 site plan and 2015 photograph show the stones on a grass island at the road junction. KHS describes the supports as facing each other east to west. Local X runs across the pair in drawing order, local +Z faces the A-04 approach, and +Y is up. The GLB origin sits between the stones at ground level. Leave the asset unplaced until the exact stone midpoint, grade and true-north bearing are checked. The asset covers the two exposed stones. [Designation, map and 2015 photograph](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123700540000) [A-02 site plan](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000767734808383&type=T) [KHS construction record](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123700540000&ctptUid=13898859667274200132)
+
+| Feature | Source evidence | Model interpretation |
+| --- | --- | --- |
+| Exposed envelope | A-04 marks 3.220 and 3.190 m crown elevations above its ground line, 0.490 and 0.510 m base widths and 1.590 m overall span. A-06 marks 0.680 m depth at the ground and 0.550 m at the crown. | Uses the A-04 elevations and widths with a representative A-06 depth for both stones. The ground gap is 0.590 m by subtraction and is modeled constant. A-03 shows 0.600 m in plan, while the Academy description gives about 0.700 m. |
+| Published height uncertainty | KHS and the Academy list 3.14 m. NRICH lists 3.84 m. A shared height datum is unconfirmed and the buried extent is unresolved. | The model follows the A-04 ground-line dimensions for the visible pair. |
+| Crown and dressed stone | A-04 and the 2015 photograph show almost parallel shafts and rounded crowns falling away from the inner edges. KHS describes three crown curves, raised vertical bands on the outer faces, and recessed decoration near the top of the broad faces. | The generator uses original cross sections, chamfers, shallow cusped panels and raised bands. Curve spacing, panel profiles, surface wear and stone color are approximations. |
+| Pole fastening | The Academy describes an upper rectangular socket of 0.17 by 0.08 m with 0.08 m depth, and a lower socket of 0.08 by 0.06 m with 0.11 m depth about 0.55 m above grade. | Both levels are cut into the inward face of each stone. The lower socket center is modeled at 0.55 m, and the upper notch opens at the crown as shown in A-03. Edge damage and tool marks are omitted. |
+
+[A-03 plan](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000767758808385&type=T) [A-04 front elevation](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000767818808390&type=T) [A-06 side elevation](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000767842808392&type=T) [Academy description and oblique photos](https://encykorea.aks.ac.kr/Article/E0003522) [NRICH conservation record](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=62)
+
+## Blender verification
+
+- [Approach render](goryeong-jisanri-flagpole-supports-approach.jpg) compared with A-04 and the 2015 KHS photo. The two slender shafts, clear central gap and outward-sloping crowns read from the approach. The original stones show more irregular edges and mottling.
+- [Crown detail](goryeong-jisanri-flagpole-supports-crown-detail.jpg) compared with A-03 and the Academy construction description. The upper notches open inward and through the crowns. The exterior ribs and shallow face panels are visible in the oblique view.
+- Blender reimported the GLB and checked base contact, pair span, independent crown heights, clear gap, outward crown drop, socket depths and jambs at both levels, and the face recesses. The focused asset validator measured **86,136 bytes, 1,116 triangles, one draw call and zero embedded images**, with no warnings. All geometry and vertex colors are original. Public photographs and drawings served as references.
+
+Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_goryeong_jisanri_flagpole_supports.py -- --review`.
+
+## Next regional revision
+
+Queue **Buan Naesosa Three-story Stone Pagoda** for the next regional revision, carrying forward the Yeoncheon handoff. Compare the existing continuous 12 mm drip groove with the NRICH underside sections and 2024 site photographs. Establish whether the groove continues around the corners before editing and use matched courtyard and low oblique renders to check any correction. Preserve the 3.46 m height and 1.43 m lower-pedestal span, the existing 442,820-byte and 8,588-triangle ceilings, one draw call, zero textures and unplaced status. [Yeoncheon handoff](yeoncheon-sintanri-station.md#next-regional-revision) [Buan baseline](buan-naesosa-pagoda.md) [NRICH survey](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=241&menuIdx=1046) [2024 site photographs](https://dapsa.kr/blog/?p=127000)

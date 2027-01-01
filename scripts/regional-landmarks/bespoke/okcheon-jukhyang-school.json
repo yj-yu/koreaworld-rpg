@@ -1,0 +1,97 @@
+{
+ "hero": {
+  "id": "okcheon-jukhyang-school",
+  "name": "옥천 죽향초등학교 구 교사",
+  "gu": "옥천",
+  "lat": 36.313128,
+  "lon": 127.578077,
+  "h": 6.07,
+  "exclusionRadius": 19,
+  "exclusionOutline": [
+   [
+    9.86,
+    -12.96
+   ],
+   [
+    -0.52,
+    18.47
+   ],
+   [
+    -10.68,
+    15.11
+   ],
+   [
+    -13.31,
+    11.61
+   ],
+   [
+    -3.78,
+    -17.26
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 103.12,
+ "meta": {
+  "id": "okcheon-jukhyang-school",
+  "r": 19,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/okcheon-jukhyang-school.glb",
+  "ry": -1.8899,
+  "coll": [
+   [
+    -14.7,
+    14.7,
+    -4.45,
+    4.45,
+    5.95
+   ],
+   [
+    14.7,
+    17.1,
+    -3.3,
+    3.7,
+    0.2
+   ],
+   [
+    -14.6,
+    0.5,
+    5.35,
+    7.45,
+    0.45
+   ],
+   [
+    2.8,
+    8.8,
+    5.35,
+    7.45,
+    0.45
+   ],
+   [
+    11.6,
+    14.6,
+    5.35,
+    7.45,
+    0.45
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.313128,
+  127.578077,
+  22,
+  "실제 건물 옥천 죽향초등학교 구 교사"
+ ],
+ "i18n": {
+  "옥천 죽향초등학교 구 교사": "Old School Building of Jukhyang Elementary School, Okcheon",
+  "옥천": "Okcheon"
+ }
+}

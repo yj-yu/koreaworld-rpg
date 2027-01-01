@@ -1,0 +1,19 @@
+{
+  "id": "samil-building",
+  "kind": "landmark",
+  "name": "Samil Building at 85 Cheonggyecheon-ro (삼일빌딩)",
+  "files": [
+    "models/heroes/samil-building.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.98713445066,
+    37.56869918882
+  ],
+  "notes": "Original model of the 31-storey Samil Building in Jongno after its 2020 renovation. The site and 110.8 m height follow the game's eight-corner survey parcel in 1_-1. The separate north core, dark mullions and lobby reference the renovation project at https://junglim.com/31-bldg-renovation/ and https://www.vmspace.com/project/project_view.html?base_seq=MzgzMQ%3D%3D. The architect's interview at https://economychosun.com/site/data/html_dir/2021/06/14/2021061400018.html describes the 900 mm I-section spacing, 3.3 m floor pitch and two cornerstones. The restored bronze glass follows the supplier's account at https://jasanglass.com/story/view/42. Openings, signs, colours, internal stair relief, lighting, roof profiles and equipment are visual estimates. The lift and roof access stairs serve gameplay. No reference images, logos or advertising artwork are included. Regenerate with scripts/gen-samil-building.mjs."
+}

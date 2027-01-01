@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-cablecar-north",
+  "kind": "landmark",
+  "name": "Mokpo Marine Cable Car North Station (목포해상케이블카 북항승강장)",
+  "files": [
+    "models/heroes/mokpo-cablecar-north.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.370053,
+    34.799416
+  ],
+  "notes": "North (Bukhang) station of the Mokpo Marine Cable Car. The outline and the 14.5 m height are the building record in the regional map tiles of the game at 34.79942 N, 126.37005 E, which also carries two shops named for this branch. POMA lists a 10-seat gondola. The long white slab roof over the hall, the green parking decks with cars on both sides, the dark roof of the south west wing, the stair house and the terraces were compared by eye with a satellite picture. Storey heights, facade, openings, the hall interior, the first support tower with its spot and the colours of the walls are estimates."
+}

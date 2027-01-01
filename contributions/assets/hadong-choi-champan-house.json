@@ -1,0 +1,19 @@
+{
+  "id": "hadong-choi-champan-house",
+  "kind": "landmark",
+  "name": "Choi Champan House, Hadong (하동 최참판댁)",
+  "files": [
+    "models/heroes/hadong-choi-champan-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6881,
+    35.1557
+  ],
+  "notes": "Plan, turn and size of the tiled buildings, the pond and the courts from an Esri World Imagery aerial view (looked at only). Raised corner floor by the pond, railing, stone and clay lower walls, plaster panels and dark timber after photos on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ae28c3e3-2121-4366-a271-8cb81be19792 and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=ea89f5ee-b6d5-4e0b-bb7d-652e70920dce (looked at only). Floor levels follow the terrain model. Bays, doors, heights, garden walls and the use of each hall are estimated."
+}

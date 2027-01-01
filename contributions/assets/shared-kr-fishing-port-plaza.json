@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-fishing-port-plaza",
+  "kind": "landmark",
+  "name": "Korean Specialty Seafood Port Plaza and Tank Canopy Archetype (한국 수산특화 어항 광장과 수조 캐노피 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-fishing-port-plaza.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6095,
+    38.1743
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean specialty seafood fishing ports with granite waterfront plaza and deep seawall skirt, twin wave-arched steel-and-membrane seafood market canopies over terraced blue-teal live-fish display tanks and warm linear stall lights, central compass paving medallion, waterfront timber boardwalk promenade, harbor light poles, grounded coastal pine planters, and sculptural sea-wave entry arch (est, approxFacade, approxDims)."
+}

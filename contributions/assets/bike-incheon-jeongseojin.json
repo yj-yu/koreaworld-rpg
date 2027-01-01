@@ -1,0 +1,19 @@
+{
+  "id": "bike-incheon-jeongseojin",
+  "kind": "landmark",
+  "name": "Incheon Jeongseojin Bike Certification Center (인천 정서진 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-incheon-jeongseojin.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.604587,
+    37.55689
+  ],
+  "notes": "Original Blender model of the round Jeongseojin sunset plaza at the west end of the Ara Waterway. The round pebble-like stone with an opening that holds the setting sun is described in https://supple.kr/news/cmxwgl6mbvdc2sz9upotkhup8. Position, the ringed terrace of about 51 m, the four curved planters and the footprint of the white bell stone follow a satellite picture (Esri World Imagery, viewed only) and OpenStreetMap roads (ODbL). The earlier version stood on the tidal flat about 100 m west. The stone is a plain abstract mass, not a copy of the sculpture. Its height, the bell shaped opening, stamp booth, cycle stands, name stone, seats and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_bike_incheon_jeongseojin.py with vertex colours, no copied imagery or logos."
+}

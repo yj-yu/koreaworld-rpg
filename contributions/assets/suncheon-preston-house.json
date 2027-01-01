@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-preston-house",
+  "kind": "landmark",
+  "name": "Former House of the Missionary Preston, Suncheon (순천 구 선교사 프레스턴 가옥)",
+  "files": [
+    "models/heroes/suncheon-preston-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.480873,
+    34.959341
+  ],
+  "notes": "House of a missionary of the Southern Presbyterian Church, about 1913, basement and two storeys, 368.33 m2, granite walls under Korean roof tiles, about as wide as it is high. The porch with its tiled gable, the long steps, the window in three lights, the belt course, the green tiles, brick chimneys and the side door under a thin canopy follow the photographs of the record. Place, heading and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001260000000-36; official photographs were compared by eye only. Estimated: floor heights, the back, the window grid of the sides, the course pattern of the stones, planting."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-gatbawi",
+  "kind": "landmark",
+  "name": "Gatbawi Rocks, Mokpo (목포 갓바위)",
+  "files": [
+    "models/heroes/mokpo-gatbawi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.425738,
+    34.791942
+  ],
+  "notes": "Two weathered tuff rocks about 8 m and 6 m high that look like a father and son under bamboo hats, a national natural monument, on the shore below a wooded headland, with a walkway on the water in front of them. Sources: https://encykorea.aks.ac.kr/Article/E0074982 (heights, tuff, tafoni, names), https://en.wikipedia.org/wiki/Gatbawi_(Mokpo) (position, walkway of 2008), https://www.reportera.co.kr/travel/gatbawi-sea-walkway-travel-guide/ (walkway of 298 m). The spot and bearing of the pair, the shore slabs, the corners and width of the walkway, the wide viewing deck and the two gangways were compared by eye with a satellite picture. The form of the hats, hollows and pits, the colours, which rock stands on which side, deck levels, piles and rails are estimates, not a scan. The walkway is 223 m long here: the last stretch along the east shore is left out because the game terrain is higher there."
+}

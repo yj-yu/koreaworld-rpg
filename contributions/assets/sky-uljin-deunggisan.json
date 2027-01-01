@@ -1,0 +1,19 @@
+{
+  "id": "sky-uljin-deunggisan",
+  "kind": "landmark",
+  "name": "Uljin Deunggisan Skywalk (울진 등기산스카이워크)",
+  "files": [
+    "models/heroes/sky-uljin-deunggisan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.465836,
+    36.680088
+  ],
+  "notes": "Deunggisan skywalk in Hupo: published 135 m long, 20 m high, 57 m of glass floor. Place, straight line and the two round lookouts follow aerial imagery (viewed only). Piers, girder, land end and the outline of the Seonmyo and dragon figure are estimated."
+}

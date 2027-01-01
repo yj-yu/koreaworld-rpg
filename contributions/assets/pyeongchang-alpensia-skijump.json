@@ -1,0 +1,19 @@
+{
+  "id": "pyeongchang-alpensia-skijump",
+  "kind": "landmark",
+  "name": "Alpensia Ski Jumping Centre, Pyeongchang (평창 알펜시아 스키점프센터)",
+  "files": [
+    "models/heroes/pyeongchang-alpensia-skijump.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6787,
+    37.661029
+  ],
+  "notes": "Original geometry from scripts/gen-pyeongchang-alpensia-skijump.mjs. Position, axis, the outline of the disc lounge, the two inrun strips, the landing slopes and the stand layout follow the public building footprints and satellite pictures; the tower top leans about 45 m in the picture, so its foot is taken from the footprint. Hill data from https://skisprungschanzen.com/EN/Ski+Jumps/KOR-South+Korea/PyeongChang/0391 : inrun lengths 98 m and 89.5 m, take-off tables 6.8 m and 6.4 m at 11 degrees, take-off heights 3.1 m and 2.45 m, K points at 125 m and 98 m. The look was compared with photographs on https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=0202462b-85d4-41b7-8578-10167fe319cc : tapered pale concrete shaft with a notched head, flat disc lounge below it, blue start houses, white inruns on steel lattice, teal landing mats, football pitch with three straight stands, blue shingled main building under a leaf shaped roof. The heights of shaft, disc and roof, the girders, judges towers, seating, masts and exact colours are estimates (est, approxFacade, approxDims). The landing slope is flatter than the real 34 degrees because the public elevation data (Terrarium z14) under it is older than the hill. No lettering, event emblem or sponsor mark is shown. No image, logo, texture or external model is embedded."
+}

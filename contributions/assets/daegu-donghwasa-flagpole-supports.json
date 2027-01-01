@@ -1,0 +1,14 @@
+{
+  "id": "daegu-donghwasa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole supports at Donghwasa Temple, Daegu (대구 동화사 당간지주)",
+  "files": ["models/heroes/daegu-donghwasa-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.704436, 35.992099],
+  "notes": "Original procedural Blender geometry, meters, +Y up. Ground origin midway between the shafts, local +Z toward the approach. Unplaced. The KHS map pin [128.704436, 35.992099] is provisional (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122202540000). Check the midpoint, grade and true bearing on site. AKS reports 3.10 m height, 0.76 by 0.34 m section and 0.66 m clear gap (https://encykorea.aks.ac.kr/Article/E0016911). KHS identifies square upper and round lower openings (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1122202540000&ctptUid=13898859668808200261). KHS photograph 1615167 and 2009 views (https://pjb1223.tistory.com/13347923) guide the estimated taper, rounded crests, 12 mm waist relief, 170 mm open slots and 172 mm bores. Socket depths, weathering and reverse details remain uncertain. Blender reimport probes and three renders verify the 1.34 x 3.10 x 0.76 m X/Y/Z silhouette, gap, shoulders and pin openings. See audit/regional-landmarks/daegu-donghwasa-flagpole-supports.md."
+}

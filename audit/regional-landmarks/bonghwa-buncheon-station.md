@@ -1,0 +1,24 @@
+# Buncheon Station, Bonghwa
+
+The clean worktree at `c415d5cf` contained the latest Anseong asset and committed models and manifests for both tier-two candidates, Jecheon Hanbyeongnu and Namwon Gwanghallu. The GLB, manifest, generator and runtime placement inventories had no Buncheon Station model, and the batch branch had no Buncheon asset. Wishlist #63 lists small rural station buildings and had no claims in its comments. The open regional asset PR covers Busan Beomeosa, and Gyeongju Cheomseongdae has its own branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional asset PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and reference observations
+
+- Korea Policy Briefing identifies the operating station at 49 Buncheon-gil, Socheon-myeon, Bonghwa and shows the red roofs from the public forecourt in its December 2024 feature. Wikimedia Commons lists the station at 36°55′57.72″N, 129°03′28.8″E, equivalent to the provisional WGS84 locator `[129.058, 36.9327]` in longitude and latitude order. The public county tourism listing describes the wider Santa Village complex. The station point is used as a reference locator while the footprint center, local ground grade and true forecourt azimuth await georeferenced verification. [Policy briefing](https://www.korea.kr/news/policyNewsView.do?newsId=148937514) [Station coordinates](https://commons.wikimedia.org/wiki/Category:Buncheon_Station) [Bonghwa County tourism](https://www.bonghwa.go.kr/tour/contents.do?mid=0103020100)
+- The June 2018 forecourt photo shows the offset entrance gable, projecting flat door hood, two narrow recessed sidelights, and the ramp rising from the left. Farther left, a small high window precedes two tall windows. VisitKorea's December 2025 feature shows the red main roof and entrance roof from an oblique forecourt angle. The feature's publication date does not establish the photo's capture date. Photographs were consulted visually. [June 2018 forecourt photo](https://commons.wikimedia.org/wiki/File:Buncheonst.jpg) [VisitKorea forecourt oblique](https://big5chinese.visitkorea.or.kr/svc/sp/HallyuNew/contentsView.do?vcontsId=251782)
+
+## Dimensions and scope
+
+No publicly documented survey dimensions were established for this building. The **17.20 m width, 5.55 m overall height and 10.10 m depth** are model estimates from forecourt proportions, using the entrance as a rough scale cue. The 3.36 m eave and 1.00 m forecourt projection are also estimates. The location of the roof-valley junction, depth, rear and return elevations, frame sizes, and ramp grade are approximated. The model covers the station house and entry ramp. The neighboring brick annex, far-left brick stack, signage and holiday displays are outside this pass. The export uses procedural vertex colors and original geometry. It contains no reference imagery.
+
+## Blender verification
+
+- The [forecourt render](bonghwa-buncheon-station-forecourt.jpg) checks the long low station body, uninterrupted main ridge and right-offset entrance gable. It preserves the left-to-right small-window, tall-window, tall-window sequence and shows the ramp at the left of the entrance. The model camera approximates the forecourt photos in local coordinates.
+- The [entrance oblique](bonghwa-buncheon-station-entrance.jpg) checks the roof valleys, offset wall return, shallow door hood, and recessed sidelights on both sides of the central doorway. The real door and glazing subdivisions differ in detail. The rear wall and roof depth still require a clear platform-side reference or plan.
+- Blender 5.3 exported and reimported the GLB for both renders. The focused landmark check passed with **64,456 bytes, 814 triangles, one draw call, zero textures and zero warnings**. The ground sits at local Y=0, +Y is up, and +Z faces the forecourt. Placement awaits footing center, grade and bearing validation.
+
+Reproduce the export and both renders with `blender -b --python-exit-code 1 --python scripts/blender/gen_hero_bonghwa_buncheon_station.py -- --review`.
+
+## Next regional revision
+
+Queue the Bocheonsa Three-story Stone Pagoda in Uiryeong for the next revision round, carrying forward the Anseong handoff. The Academy describes the right-angled corner-stone shoulders that fit between adjoining footing slabs. Compare the current rectangular blocks against the Academy side view and KHS oblique, and revise the visible joints where the references support their profile. Check the full silhouette and both adjoining faces in Blender. Keep the existing 4.34 m modeled height, 482,008-byte and 9,480-triangle ceilings, one draw call, zero textures and unplaced status. [Anseong handoff](anseong-bongeopsa-pagoda.md#next-regional-revision) [Uiryeong baseline](uiryeong-bocheonsa-pagoda.md) [Academy construction account](https://encykorea.aks.ac.kr/Article/E0023558) [KHS oblique](https://www.heritage.go.kr/unisearch/images/treasure/1622535.jpg)

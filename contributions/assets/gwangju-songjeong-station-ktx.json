@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-songjeong-station-ktx",
+  "kind": "landmark",
+  "name": "Gwangju Songjeong Station KTX (광주송정역 KTX 역사)",
+  "files": [
+    "models/heroes/gwangju-songjeong-station-ktx.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.79068,
+    35.13768
+  ],
+  "notes": "Gwangju Songjeong station (KTX and SRT), original model at real scale. Plan, bearing and position follow the mapped outline (OpenStreetMap / Overture, ODbL) and were compared by eye with public aerial imagery (nothing copied): the white roof with its double-curved edge towards the square, the sunken plant court, the dark dome and slot in the roof, two closed footbridges over the tracks, the covered stair hall, the pointed entrance canopy and the long blue platform roofs. Background: https://en.wikipedia.org/wiki/GwangjuSongjeong_station. The eave height of about 14 m, glass bays, columns, doors, platform levels, sign and night lighting are estimates. The station is due to be enlarged; the model shows the state in the aerial view."
+}

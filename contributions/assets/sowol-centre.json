@@ -1,0 +1,19 @@
+{
+  "id": "sowol-centre",
+  "kind": "landmark",
+  "name": "Arched office by the plaza (광장 앞 아치형 업무동)",
+  "files": [
+    "models/heroes/sowol-centre.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9760053805,
+    37.55461176205
+  ],
+  "notes": "Original procedural model on existing parcel -1_2 #88, Namdaemun-ro 5-ga, Jung-gu, Seoul. A new colonnade facing east to the plaza, two small arches and a deeper middle arch. Use the post-renovation 19 floors and photos in https://cjnews.cj.net/cj-18일-남산-cj-더-센터에서-새-출발/ in place of 16 in the map. Height 83 m from https://www.openstreetmap.org/way/328442734 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Dimensions, colours, signs, equipment and doors are approximate. Walking surfaces and lift stops are for gameplay. Generated with scripts/gen-sowol.mjs. No external imagery, logos or geometry embedded."
+}

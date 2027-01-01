@@ -1,0 +1,19 @@
+{
+  "id": "fport-jeju-moseulpo",
+  "kind": "landmark",
+  "name": "Jeju Moseulpo Port (제주 모슬포항)",
+  "files": [
+    "models/heroes/fport-jeju-moseulpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.250659,
+    33.217133
+  ],
+  "notes": "Moseulpo Port in Hamo-ri, a national fishing port known for winter yellowtail (https://en.wikipedia.org/wiki/Moseulpo_Port). The model is the largest mapped building of the port, 73 by 36 m, behind the inner harbour. An aerial picture was looked at for comparison only: it confirms one broad low roof of blue ribbed sheets over the whole stepped outline, the ridge running east and west with faded lanes, trees along the north and east, and the working corner on the lane to the south-west, which the model now faces. No photograph of the building was found. Estimated: that it is a fishery shed, eaves of 6 to 8 m, sheet walls on a block plinth, doors, windows, the name board, fish boxes, sea water tub, nets and forklift. The earlier vaults, ice tower and fish figure were not in the picture and are gone."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-aerospace-museum",
+  "kind": "landmark",
+  "name": "Jeju Aerospace Museum (제주항공우주박물관)",
+  "files": [
+    "models/heroes/seogwipo-aerospace-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.29956,
+    33.304266
+  ],
+  "notes": "Jeju Aerospace Museum in Seogwang-ri, Seogwipo. The triangular plan, the three pale roof shells, the steel trusses in the valleys, the six-sided canopy and the places of six aircraft were modelled by eye against an aerial view. The plaza front was compared with the visitor photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=cd2529f3-ceda-4121-a8db-9596f04877b6 (looked at for comparison only, nothing copied or traced). It confirmed the ribbed silver skin with rounded corners and top edge, its lower edge sweeping up over a tall teal glass wall at the north-east corner, the glass band under it, the slanted dark entrance frame, the blue name, the vents and a green picture board (left plain here). The height of about 16 m above the plaza is scaled by eye from that view. https://en.wikipedia.org/wiki/Jeju_Aerospace_Museum gives the position, http://m.haeahn.com/en/project/detail.do?prjctSeq=765 one basement and three storeys. The south and west sides, the sweep on the north side and the roof curve are estimates. The small seaplane on the roundabout is left out."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fort-busan-dongnae-eupseong",
+  "kind": "landmark",
+  "name": "Busan Dongnae Eupseong Fortress Bukjangdae (부산 동래읍성 북장대)",
+  "files": [
+    "models/heroes/fort-busan-dongnae-eupseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.09243,
+    35.20992
+  ],
+  "notes": "Moved about 265 m to the mapped 11.5 by 9.5 m pavilion on the hilltop (OpenStreetMap, ODbL). Restored north command post, wall and parapet, stone wall 1.5 to 3 m high and about 2.4 m wide at the top: https://encykorea.aks.ac.kr/Article/E0016385. Bays, heights, colours and the exact line of the wall beside it are estimated."
+}

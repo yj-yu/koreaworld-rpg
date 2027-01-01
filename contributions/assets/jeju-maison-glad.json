@@ -1,0 +1,19 @@
+{
+  "id": "jeju-maison-glad",
+  "kind": "landmark",
+  "name": "Maison Glad Jeju (메종 글래드 제주)",
+  "files": [
+    "models/heroes/jeju-maison-glad.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.488434,
+    33.484914
+  ],
+  "notes": "Original geometry and glass by scripts/gen-jeju-city-hotels.mjs. Plans adapted from KR and OpenStreetMap contributors (ODbL). 47 m reference from KR. Stone hotel and short west wing. Number of rows, entrance, canopy, pool, helipad and garden terrace estimated from exterior views. Sources in audit/regional-landmarks/jeju-city.md."
+}

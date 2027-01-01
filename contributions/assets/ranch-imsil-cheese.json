@@ -1,0 +1,19 @@
+{
+  "id": "ranch-imsil-cheese",
+  "kind": "landmark",
+  "name": "Imsil Cheese Theme Park (임실 치즈테마파크)",
+  "files": [
+    "models/heroes/ranch-imsil-cheese.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3014,
+    35.63317
+  ],
+  "notes": "The Cheese Castle of Imsil Cheese Theme Park on its mapped place. An aerial view used for looking only gives the form: a long pale building with flat roofs, two square front towers with blue-grey domes, a glazed roof over the entrance hall, a deeper east block with white roof sheets, a lower west wing with a dark roof, two small red-roofed annexes behind, and a paved terrace with a half-round stair. Published facts are a castle in a European style with a cheese restaurant and a museum of Imsil cheese (https://wikiwand.com/en/Imsil_Cheese_Theme_Park). Storeys, heights, stone, windows, colours of the walls, the clock and the terrace furniture are estimated. That the round roofs are domes is a reading of the view from above."
+}

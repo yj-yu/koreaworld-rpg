@@ -1,0 +1,19 @@
+{
+  "id": "suwon-banghwasuryujeong",
+  "kind": "landmark",
+  "name": "Banghwasuryujeong Pavilion, Suwon Hwaseong (수원 화성 방화수류정)",
+  "files": [
+    "models/heroes/suwon-banghwasuryujeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0181531,
+    37.2875816
+  ],
+  "notes": "Original model by scripts/gen-banghwasuryujeong.mjs. OSM contributors (ODbL), KR building tile 7,61. Reference https://ko.wikipedia.org/wiki/수원_방화수류정 and Commons photos named in generator. Approximate platform and roof geometry, rebuilt lettering and lighting. No photo pixels."
+}

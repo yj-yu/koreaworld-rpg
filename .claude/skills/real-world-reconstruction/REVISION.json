@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "version": "2.1.0",
+  "upstream": "lastdefiance20/real-world-reconstruction-skill@e782bbaae7a3a150d1b90a7c80039496e406e843",
+  "extensions": [
+    "urban-commerce",
+    "urban-roads",
+    "shared road and city gate"
+  ]
+}

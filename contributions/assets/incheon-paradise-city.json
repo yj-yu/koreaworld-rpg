@@ -1,0 +1,19 @@
+{
+  "id": "incheon-paradise-city",
+  "kind": "landmark",
+  "name": "Paradise City, Incheon (인천 파라다이스시티)",
+  "files": [
+    "models/heroes/incheon-paradise-city.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4573333,
+    37.4364221
+  ],
+  "notes": "Original Blender model of The Imprint at Paradise City: the Chroma nightclub and the Wonderbox indoor park by MVRDV and GANSAM (2018). Checked against Esri World Imagery (viewed only) and a Korea Tourism Organization photo of the court (https://tong.visitkorea.or.kr/cms/resource/04/3422904_image2_1.png, viewed only). From the pictures: the round gold spot over the middle of the east side of the club, its roof and the ground, the dark sunken roof yards, smooth panelled walls toward the court, the small lifted hem in the club's court wall, the large lifted corner of the Wonderbox, two box windows and square paving. Blank relief copies of neighbouring facades in white painted panels and facades lifted like curtains: https://www.metalocus.es/en/news/mvrdv-completes-imprint-paradise-city-a-white-and-gold-art-entertainment-complex-incheon , https://www.keim.com/references/the-imprint/ , https://archello.com/project/the-imprint-at-paradise-city . Club outline from the Overture building of that name (4 floors); the curved outline of the Wonderbox from OpenStreetMap. The satellite picture sits about 5 m east of the map outline, the map is kept. Heights (about 20 and 18 m) are scaled from the photo. The relief modules, the shape of the gold entrance, rear walls and porch linings are estimates (est 1, approxDims, approxFacade). The plaza is a level deck with a deep base because the elevation data still shows the construction pit. Generated via scripts/blender/gen_hero_incheon_paradise_city.py. No logos or signs."
+}

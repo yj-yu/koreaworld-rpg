@@ -1,0 +1,19 @@
+{
+  "id": "beach-busan-haeundae",
+  "kind": "landmark",
+  "name": "Busan Haeundae Beach Plaza (부산 해운대 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-busan-haeundae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1604,
+    35.15895
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Building outline and height from OpenStreetMap contributors (ODbL). Estimated: everything above the outlines, the round square, name sculpture, watch towers and lamps. They stand for the beach front and are not surveyed."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fort-ulsan-eonyang-eupseong",
+  "kind": "landmark",
+  "name": "Ulsan Eonyang Eupseong Fortress (울산 언양읍성)",
+  "files": [
+    "models/heroes/fort-ulsan-eonyang-eupseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.122597,
+    35.566342
+  ],
+  "notes": "Moved about 44 m to the gate and half-round outer wall seen in aerial views (Esri World Imagery, viewed only); low turfed walls, road gap and outer wall redrawn from that outline, heights estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-hannamru",
+  "kind": "landmark",
+  "name": "Hannamru Gate, Namhansanseong Temporary Palace (남한산성 행궁 한남루)",
+  "files": [
+    "models/heroes/gwangju-hannamru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1823123,
+    37.4785481
+  ],
+  "notes": "Original geometry and painting by scripts/gen-jihwamun.mjs and scripts/lib/hannamru.mjs. OSM contributors (ODbL) way 872196108. Commons 한남루_(2).jpg and 남한산성행궁.jpg. Height, proportions, illumination and approach steps estimated."
+}

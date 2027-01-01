@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-lct",
+  "kind": "landmark",
+  "name": "Haeundae LCT Landmark Tower (해운대 엘시티 랜드마크타워)",
+  "files": [
+    "models/heroes/haeundae-lct.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1697015,
+    35.1599114
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Tower outline from OpenStreetMap contributors (ODbL). Height 411.6 m and 101 floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. The curved glazing, north setback, balcony depth, roof plant, doors and lights are estimates. Street reference at https://www.skyscrapercenter.com/building/lct-the-sharp-landmark-tower/108."
+}

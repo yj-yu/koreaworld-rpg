@@ -1,0 +1,19 @@
+{
+  "id": "songdo-world-writing-museum",
+  "kind": "landmark",
+  "name": "National Museum of World Writing Systems (국립세계문자박물관)",
+  "files": [
+    "models/heroes/songdo-world-writing-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.638,
+    37.3945
+  ],
+  "notes": "Original Blender model: white walls that curl like sheets of paper round a building covered with lawn. Position and the plan of every outer wall, both curls and the southern wedge follow the named outline in Overture Maps (OpenStreetMap contributors, ODbL). The architects explain that they covered the building with grass so that people walk on from the park, that curved walls overlap like paper and stay visible where the hill rises, that the northeast street side has the first floor entrance and the park path to the south leads to the second floor entrance, with outdoor displays along a walk (https://heypop.kr/cabinet/65407). It looks like bent white paper and has three floors from basement 1 to floor 2 (https://heypop.kr/cabinet/65405). The ribbons on the roof with their courts, the lawn that runs through, the glazed oval in the east and the small ovals at the foot follow the satellite picture (Esri World Imagery, viewed only). Smooth white walls and the door in a dark slatted wall follow a tourism photo (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=996fefef-5c6c-4a11-8385-e29f471f7f98, viewed only). Wall heights (judged from shadow lengths), glazed openings, the glass drum in the largest loop, garden paths, hedges, lighting and the ground level of 4 m are estimates (est 1, approxDims, approxFacade). Ground level is taken from neighbouring sites since no elevation tile was at hand. Generated via scripts/blender/gen_hero_songdo_world_writing_museum.py with vertex colours only, no copied artworks, imagery or logos."
+}

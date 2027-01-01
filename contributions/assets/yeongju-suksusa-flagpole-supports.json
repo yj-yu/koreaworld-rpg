@@ -1,0 +1,14 @@
+{
+  "id": "yeongju-suksusa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Suksusa Temple Site, Yeongju (영주 숙수사지 당간지주)",
+  "files": ["models/heroes/yeongju-suksusa-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.57960095, 36.92422259],
+  "notes": "Unplaced original Blender pair at the Sosuseowon entrance. Provisional WGS84 [128.57960095, 36.92422259] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123700590000. Meters, +Y up, origin midway between feet at Y=0. https://encykorea.aks.ac.kr/Article/E0031812 reports height 3.65 m, shaft section 0.53 by 0.36 m, gap 0.59 m and borders 0.07 m. https://www.yeongju.go.kr/open_content/tour/page.do?cmd=2&code_uid=283&con_uid=654&mnu_uid=11840 describes widening by about 0.03 m and outer recesses 1.17 to 2.34 m below the top. Blender reimport checked silhouette, ribs, recesses and dissimilar sockets against https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502706136531004&ctptNo=1123700590000&ctptUid=13898859667310200135. Estimated envelope 1.45 by 3.65 by 0.63 m. Foot flare, wear, taper, socket and relief depths estimated. Confirm midpoint, grade, socket orientation and bearing before placement. See audit/regional-landmarks/yeongju-suksusa-flagpole-supports.md."
+}

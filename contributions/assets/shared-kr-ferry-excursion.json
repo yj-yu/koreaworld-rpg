@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ferry-excursion",
+  "kind": "landmark",
+  "name": "Korean Coastal Excursion Ferry Pier Archetype (한국 해안 유람선선착장 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-ferry-excursion.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4201,
+    34.8396
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean coastal excursion ferry piers with curved timber-and-steel wave canopy ticket pavilion, wide waterfront timber observation deck, illuminated coastal boarding arch gate, shade pergola, life-ring rescue posts, and warm promenade bollards (est, approxFacade, approxDims)."
+}

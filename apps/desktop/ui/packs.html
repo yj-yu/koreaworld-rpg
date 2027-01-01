@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>KO-OP</title>
+<!-- The files screen of both apps: apps/desktop (preload.js) and apps/android (MainActivity.java) answer koopFiles.call(). -->
+<style>
+  * { box-sizing: border-box; word-break: keep-all; }
+  html, body { margin: 0; height: 100%; background: #080b10; color: #e5e9f0; font: 15px/1.5 system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none; }
+  main { height: 100%; max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1.25fr; gap: 28px;
+    padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+  section { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.3; }
+  p { margin: 0; color: #a8b3c7; }
+  #list { overflow: auto; margin: 0; padding: 0; list-style: none; border-radius: 14px; background: #111722; }
+  li { border-top: 1px solid #1e2735; } li:first-child { border-top: 0; }
+  label { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; min-height: 48px; padding: 6px 14px; cursor: pointer; }
+  label:hover { background: #172032; }
+  input { width: 20px; height: 20px; margin: 0; accent-color: #2b6cdf; }
+  small { color: #a8b3c7; font-variant-numeric: tabular-nums; } small.done { color: #6fd3a0; }
+  #bar { height: 8px; margin: 18px 0 8px; border-radius: 4px; background: #1e2735; overflow: hidden; } #bar i { display: block; height: 100%; width: 0; background: #2b6cdf; }
+  #line { min-height: 46px; font-variant-numeric: tabular-nums; } #line.bad { color: #ffb4a8; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  button { font: inherit; font-weight: 600; min-height: 46px; padding: 0 22px; border: 0; border-radius: 12px; background: #1e2735; color: #e5e9f0; cursor: pointer; }
+  button:hover { filter: brightness(1.15); } button:active { transform: translateY(1px); } button.main { background: #2b6cdf; color: #fff; } button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid #8fb6ff; outline-offset: 2px; }
+  @media (orientation: portrait) { main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } section { justify-content: flex-start; } }
+  @media (max-height: 420px) { h1 { font-size: 20px; } main { gap: 18px; padding-top: 10px; padding-bottom: 10px; } #bar { margin-top: 10px; } label { min-height: 44px; padding: 2px 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1 id="title"></h1>
+    <p id="about"></p>
+    <div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <p id="line" aria-live="polite"></p>
+    <nav><button id="get" class="main"></button><button id="play"></button></nav>
+  </section>
+  <section><ul id="list"></ul></section>
+</main>
+<script>
+  const ko = (navigator.language || '').startsWith('ko'), t = (a, b) => ko ? a : b, $ = id => document.getElementById(id);
+  document.documentElement.lang = ko ? 'ko' : 'en';
+  const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.ceil(n / 1e6) + ' MB';
+  const call = async (what, arg) => JSON.parse(await koopFiles.call(what, arg));
+  $('title').textContent = t('게임 파일 받기', 'Download the game files');
+  $('about').textContent = t('받아 둔 파일은 다시 받지 않습니다. 새 버전이 나오면 바뀐 파일만 받고, 고르지 않은 지역도 가면 그때 받아서 놀 수 있습니다.',
+    'Files stay on this device. A new version brings only what changed, and places you leave out load when you go there.');
+  $('play').textContent = t('바로 시작', 'Play now');
+  let ticks = null, s = null, speed = 0, before = null, asked = false;
+
+  function draw() {
+    if (!ticks && s.ready) {
+      ticks = new Set(s.packs.filter(p => p.want).map(p => p.id));
+      $('list').replaceChildren(...s.packs.map(p => {
+        const li = document.createElement('li'), l = document.createElement('label'), i = document.createElement('input'), n = document.createElement('span'), m = document.createElement('small');
+        i.type = 'checkbox'; i.checked = ticks.has(p.id); i.disabled = p.id === 'base'; n.textContent = t(p.ko, p.en); m.id = 'p-' + p.id;
+        i.onchange = async () => {
+          if (i.checked) ticks.add(p.id); else ticks.delete(p.id);
+          // Unticking a pack that is here gives its space back, after a question.
+          const now = s.packs.find(q => q.id === p.id);
+          if (!i.checked && now.want && now.haveBytes && s.chosen) {
+            if (confirm(t(`${p.ko} 파일 ${size(now.haveBytes)}를 지울까요?`, `Delete ${size(now.haveBytes)} of ${p.en}?`))) s = await call('remove', p.id);
+            else { i.checked = true; ticks.add(p.id); }
+          }
+          draw();
+        };
+        l.append(i, n, m); li.append(l); return li;
+      }));
+    }
+    let all = 0, have = 0;
+    for (const p of s.packs) {
+      const m = $('p-' + p.id), full = p.haveFiles === p.files; if (!m) continue;
+      if (ticks.has(p.id)) { all += p.bytes; have += p.haveBytes; }
+      m.className = full ? 'done' : ''; m.textContent = full ? size(p.bytes) + t(' 받음', ' ready') : (p.haveBytes > 1e6 ? size(p.haveBytes) + ' / ' : '') + size(p.bytes);
+    }
+    const left = all - have, done = s.ready && !left, part = all ? Math.min(have / all * 100, done ? 100 : 99) : 0, short = s.free && left > s.free;
+    $('bar').firstElementChild.style.width = part + '%'; $('bar').setAttribute('aria-valuenow', Math.round(part));
+    $('line').className = s.error || short || !s.ready ? 'bad' : '';
+    $('line').textContent = !s.ready ? (asked ? t('파일 목록을 받지 못했습니다. 인터넷 연결을 확인해 주세요. 바로 시작하면 웹처럼 받으면서 놉니다.', 'Could not get the list of files. Check your connection. "Play now" loads the game as on the web.') : t('파일 목록을 확인하고 있습니다', 'Checking the list of files'))
+      : short ? t(`저장 공간이 ${size(left - s.free)} 모자랍니다`, `${size(left - s.free)} more free space is needed`)
+      : s.error === 'space' ? t('저장 공간이 가득 찼습니다', 'The disk is full')
+      : s.error === 'disk' ? t('파일을 저장하지 못했습니다', 'The files could not be saved')
+      : s.error === 'changed' ? t('새 버전이 나왔습니다. 이어받기를 눌러 주세요', 'A new version is out. Press Continue')
+      : s.error ? t('연결이 끊겼습니다. 받은 곳부터 이어받을 수 있습니다', 'The connection was lost. You can continue where it stopped')
+      : done ? t('모두 받았습니다. 인터넷이 없어도 열립니다', 'Everything is here. The game also opens offline')
+      : s.running ? `${size(have)} / ${size(all)}` + (speed > 1e5 ? t(`, 약 ${Math.max(1, Math.ceil(left / speed / 60))}분 남음`, `, about ${Math.max(1, Math.ceil(left / speed / 60))} min left`) : '')
+      : t(`${size(left)}를 차지합니다. 실제로 받는 양은 압축되어 더 적습니다`, `Takes ${size(left)} on this device. The download is smaller because it is compressed`) + (s.metered ? t('. 지금은 모바일 데이터입니다', '. You are on mobile data') : '');
+    $('get').textContent = done ? t('시작', 'Play') : s.running ? t('멈춤', 'Pause') : s.error || have > 1e6 ? t('이어받기', 'Continue') : t('받기', 'Download');
+    $('get').disabled = !s.ready && asked === false || short; $('get').hidden = false;
+    if (!s.ready) $('get').textContent = t('다시 확인', 'Check again');
+    $('play').hidden = done; $('play').style.display = done ? 'none' : '';
+  }
+  async function look() {
+    try {
+      s = await call('state'); asked = true;
+      const now = performance.now(), have = s.packs.reduce((n, p) => n + p.haveBytes, 0);
+      if (s.running) { if (before) { const v = (have - before[1]) / (now - before[0]) * 1000; speed = speed ? speed * 0.8 + v * 0.2 : v; } before = [now, have]; } else before = null, speed = 0;
+      draw();
+    } catch {}
+  }
+  $('get').onclick = async () => {
+    if (!s?.ready) return look();
+    if ($('play').hidden) return call('play');
+    s = s.running ? await call('pause') : await call('get', [...ticks].join()); draw();
+  };
+  $('play').onclick = async () => { $('play').disabled = true; if (s?.ready && !s.chosen) await call('choose', [...ticks].join()); call('play'); };
+  s = { ready: false, packs: [] }; draw(); look(); setInterval(look, 700);
+</script>
+</body>
+</html>

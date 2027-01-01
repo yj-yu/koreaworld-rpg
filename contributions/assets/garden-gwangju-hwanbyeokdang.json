@@ -1,0 +1,19 @@
+{
+  "id": "garden-gwangju-hwanbyeokdang",
+  "kind": "landmark",
+  "name": "Gwangju Hwanbyeokdang Garden Pavilion (광주 환벽당 원림)",
+  "files": [
+    "models/heroes/garden-gwangju-hwanbyeokdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.003204,
+    35.185797
+  ],
+  "notes": "Hwanbyeokdang, the hillside pavilion of Kim Yun-je (1501 to 1572) above the Changgye stream, Scenic Site No. 107. It has 3 by 2 bays and a hipped-gable roof, with two heated-room bays and timber floors at the front and on the right (https://dh.aks.ac.kr/~gwangju/wiki/index.php/광주_환벽당_일원 and https://www.ktriptips.com/kor/tourspot/127322). Place and bearing follow an 8.5 by 5.5 m OpenStreetMap outline next to the listed point, and the ground follows public elevation tiles; that this outline is the pavilion is inferred. The eaves are modelled at 9.6 by 6.9 m, slightly larger than the outline. No source read describes the grounds, so the field-stone terraces, steps, square pond, rear wall, camellias, bare crape myrtles, pines and name stone are estimates, as are heights, joinery and colours."
+}

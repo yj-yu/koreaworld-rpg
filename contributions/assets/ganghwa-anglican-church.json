@@ -1,0 +1,19 @@
+{
+  "id": "ganghwa-anglican-church",
+  "kind": "landmark",
+  "name": "Ganghwa Anglican Church (대한성공회 강화성당)",
+  "files": [
+    "models/heroes/ganghwa-anglican-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.486273,
+    37.7485
+  ],
+  "notes": "Original Blender model of the 1900 church with its two gates. The Korea Heritage Service magazine describes the southwest facing axis, the raised outer gate, the flat inner gate whose west bay is the bell pavilion, hip and gable roofs, four by ten bays, a nave twice as wide as an aisle, red brick between the posts, high windows on every side, casements, arched side doors at the fifth bay, a name board under the gable and a copper covered cross on the ridge (https://www.khs.go.kr/cop/bbs/selectBoardArticle.do?nttId=31442&bbsId=BBSMSTR_1008&mn=NS_01_09_01). The Encyclopedia of Korean Culture confirms the bays, the gates and the levelled slope (https://encykorea.aks.ac.kr/Article/E0029187). Position, turn and the 12 by 26.5 m lower eaves were read from the satellite picture (Esri World Imagery, viewed only); the map outline lies about 15 m south of the real roof. The inner gate stands about 21 m and the outer gate about 26 m in front of the centre, as in that picture. The bay width of 2.4 m, heights, courtyard, stairs, joinery, colours and night lighting are estimates (est 1, approxDims, approxFacade). Boards carry no lettering. Generated via scripts/blender/gen_hero_ganghwa_anglican_church.py with vertex-coloured finishes, no copied imagery or logos."
+}

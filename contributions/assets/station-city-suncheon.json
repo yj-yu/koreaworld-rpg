@@ -1,0 +1,19 @@
+{
+  "id": "station-city-suncheon",
+  "kind": "landmark",
+  "name": "Suncheon Train Station (순천역 역사)",
+  "files": [
+    "models/heroes/station-city-suncheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.503243,
+    34.945773
+  ],
+  "notes": "Suncheon Station. The plan is the mapped building record (public/korea) and the roofs follow an aerial picture (Esri World Imagery), looked at for comparison only: one silver roof that falls from a crest and flattens towards the front over the 37 m hall, flat white roofs on the left, flat grey roofs with parapets on the right, a low wing with a white rim, and a flat passage over the lines with three covered stairs. OhmyNews (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001212465) reports one basement and four upper floors, an exterior shaped after the wall of Naganeupseong and a tiled roof, and eaves drawn from the curve of traditional eaves. No front photograph could be opened (https://ko.wikipedia.org/wiki/%EC%88%9C%EC%B2%9C%EC%97%AD asked for a pause), so storey heights, the stone and glass pattern, the columns, the roof section, the doors and the place and colour of the name signs are estimated."
+}

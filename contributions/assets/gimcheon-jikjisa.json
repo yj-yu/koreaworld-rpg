@@ -1,0 +1,19 @@
+{
+  "id": "gimcheon-jikjisa",
+  "kind": "landmark",
+  "name": "Jikjisa Temple, Gimcheon (김천 직지사)",
+  "files": [
+    "models/heroes/gimcheon-jikjisa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.004472,
+    36.117025
+  ],
+  "notes": "Plan, places and angles from OpenStreetMap (ODbL): the main hall, its court and the Manseru pavilion. Hall of 1735 with five by three bays and a hip and gable roof, twin three storey pagodas about 9 m high in front (recalled facts; reference page not opened: https://encykorea.aks.ac.kr/Article/E0054540). Estimated: bay widths, heights, terraces, stairs, pavilion bays and paint colours."
+}

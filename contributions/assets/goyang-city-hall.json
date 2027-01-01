@@ -1,0 +1,19 @@
+{
+  "id": "goyang-city-hall",
+  "kind": "landmark",
+  "name": "Goyang City Hall (고양시청)",
+  "files": [
+    "models/heroes/goyang-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8317,
+    37.6584
+  ],
+  "notes": "Original Blender model of the old office bar of the city hall in Jugyo-dong and the council building joined to it. Plan and position follow public map outlines (OpenStreetMap and Overture Maps, ODbL). The front of the bar follows a photograph on Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Goyang_City_Hall.JPG), viewed only: grey piers, twelve bays, ribbed spandrels in muted colours, timber band and pylons, three storeys in the east and four in the west, the raked perforated screen, porch and masts. Banners, flags and the city emblem are left out. Roof plant, the banded council, its round end with a green roof, the link and the small block in the court follow Esri World Imagery, viewed only. Estimated: all heights and base levels, storeys of the council, rear and side walls, order of the spandrel colours, doors and lighting. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_goyang_city_hall.py."
+}

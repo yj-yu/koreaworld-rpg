@@ -1,0 +1,19 @@
+{
+  "id": "npark-hallyeohaesang-mireuksan",
+  "kind": "landmark",
+  "name": "Hallyeohaesang National Park Mireuksan Trailhead (한려해상 국립공원 미륵산 탐방입구)",
+  "files": [
+    "models/heroes/npark-hallyeohaesang-mireuksan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4146567,
+    34.8214493
+  ],
+  "notes": "Moved about 0.9 km south to the end of the Yonghwasa road, a named start of the Mireuksan trail (https://xn--ok0b236bp0a.com/place/12636); roads, footprints and angles from OpenStreetMap (ODbL). Estimated: stone terrace, guide hut, gate, boards and all sizes."
+}

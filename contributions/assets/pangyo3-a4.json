@@ -1,0 +1,19 @@
+{
+  "id": "pangyo3-a4",
+  "kind": "landmark",
+  "name": "Pangyo 3rd Techno Valley, Geumto block A-4 (제3판교 성남금토 A-4블록)",
+  "files": [
+    "models/heroes/pangyo3-a4.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0844741,
+    37.4069687
+  ],
+  "notes": "Public homes under construction in 2026, homes ready in November 2027, shown as finished. Eleven towers of 9 to 20 storeys and 1,150 homes are published. Positions and outlines were read from Sentinel-2 images of 2026 (Copernicus, 10 m pixels) inside the site mapped by OpenStreetMap contributors (ODbL). Estimated: storeys of each tower (from shadows), wall design and colours, entrances, gardens, community building, ground levels and lights. No brand names."
+}

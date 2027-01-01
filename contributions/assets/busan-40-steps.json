@@ -1,0 +1,19 @@
+{
+  "id": "busan-40-steps",
+  "kind": "landmark",
+  "name": "40-Step Stairs, Busan (부산 40계단)",
+  "files": [
+    "models/heroes/busan-40-steps.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0345945,
+    35.1039198
+  ],
+  "notes": "Place: the gap between house outlines in OpenStreetMap (ODbL) where the stair shows in the aerial view. Forty steps and the monument stone of 1993: https://en.wikipedia.org/wiki/40-step_stairway . Look compared by eye with visitor photos (Korea Tourism Organization, https://info.koreacharts.com/tour/en/1000428/contents.html). Width, tread and riser are estimated; the rise follows the terrain model and is gentler than the real stair."
+}

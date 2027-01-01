@@ -1,0 +1,19 @@
+{
+  "id": "ruin-yeoju-godalsaji",
+  "kind": "landmark",
+  "name": "Stupa of the Godalsa temple site, Yeoju (여주 고달사지 승탑)",
+  "files": [
+    "models/heroes/ruin-yeoju-godalsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.652161,
+    37.393907
+  ],
+  "notes": "Original Blender model of the octagonal stone stupa. Height of 3.4 m, the turtle with four dragons and clouds, lotus tiers, door, lattice and guardian panels, corner flowers and the surviving canopy stone after the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0003375) and Gyeonggi Province (https://english.gg.go.kr/?p=6847). Carvings are simplified relief masses. The split of the tiers, widths, the side that faces the steps, terrace, fence, board and ground lights are estimates (est 1, approxDims, approxFacade). Position kept from the earlier entry, not surveyed. Generated via scripts/blender/gen_hero_ruin_yeoju_godalsaji.py with three vertex-coloured finishes, no copied imagery or logos."
+}

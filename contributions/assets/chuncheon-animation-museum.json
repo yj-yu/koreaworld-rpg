@@ -1,0 +1,19 @@
+{
+  "id": "chuncheon-animation-museum",
+  "kind": "landmark",
+  "name": "Chuncheon Animation Museum (애니메이션박물관)",
+  "files": [
+    "models/heroes/chuncheon-animation-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6919378,
+    37.8930886
+  ],
+  "notes": "Original museum, paving and light maps by scripts/gen-chuncheon-animation-museum.mjs. OpenStreetMap contributors (ODbL), way 470513823. Estimated scale, cladding, ornament and grades. See audit/regional-landmarks/chuncheon-animation-museum.md."
+}

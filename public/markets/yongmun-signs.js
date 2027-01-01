@@ -1,0 +1,85 @@
+// The shops of Yongmun Market with the signs they have today, north to south. s: metres along its two streets (yongmun-line.js).
+//   OPEN: read board by board off Kakao road view of 24 and 28 July 2026, by eye, no picture is kept. Colours, letters and small print follow the boards; the places are good to about a metre (추정).
+//   A politician's name on one board and the names of two chains are left out. Telephone numbers are not copied.
+//   ROOFED: no road view under the roof. The look follows both mouths and a picture of the city magazine (mediahub.seoul.go.kr/archives/2010333, February 2024): there 용문화원, 장수흑염소건강원,
+//   마루연, 라인미용실, 성심세탁, 용문닭집 and 리빙아울렛 DC마트 can be read. The other names are those of the game's shop data at the same place, their boards are estimates (추정). Doors without a name are shut.
+// [side: -1 east, 1 west, from, to, what it sells, board: { name, bg, ink, ... }, more]
+//   board: top = colour of its upper edge, crest = the edge rises to a small gable with a house on it, as the renewed boards of the market have, sub = small print, foot = strip below, face = typeface, h = height of the letters (share), awn = awning, val = its lower edge, deep = how far it reaches
+//   flat: a shop front without awning, board over the door | upper: [words, background, ink] on the floor above | blade: [words, background, ink] on an arm
+const TEAL = '#6aa79a', GREEN = '#6f9f8c', RED = '#c25c62', BLUE = '#4c93c8', E = -1, W = 1, w = '#f2f1ea', NAVY = '#223a78', INK = '#24262b';
+export const OPEN_SHOPS = [
+  [E, 4.2, 10.8, 'fish', { name: '바다한스푼 수산마켓', bg: '#d9588f', ink: w, face: 8, sub: '활어 선어 조개', awn: BLUE, val: '#1a6cae', deep: 1.9 }, { blade: ['수산마켓', '#d9588f', w] }],
+  [E, 11.4, 15.4, 'veg', { name: '우리농산물', bg: w, ink: NAVY, top: '#3a8b4a', crest: '#3a8b4a', face: 8, awn: TEAL }],
+  [E, 15.6, 18.8, 'meat', { name: '소고기전문점', bg: '#1f4a34', ink: w, face: 1, plate: ['소,돼지', '#b3312b'], sub: '도소매 센터', awn: TEAL }],
+  [E, 19.4, 23, 'fish', { name: '충무수산', bg: w, ink: NAVY, top: BLUE, crest: BLUE, face: 8, awn: TEAL }],
+  [E, 23.2, 26.6, 'shut', { name: '', bg: '#3b3d40' }],
+  [E, 26.8, 30.2, 'window', { name: '이송임 헤어모드', bg: '#e9c437', ink: '#3a2420', top: RED, crest: RED, face: 5, flat: 1 }],
+  [E, 30.4, 33.3, 'banchan', { name: '반찬', bg: '#efe6cc', ink: RED, top: '#d9a52e', face: 12, over: '어머니의 손맛으로 만든', dish: 'kimchi', awn: '#b8862e' }],
+  [E, 41.2, 45.6, 'health', { name: '효창경희한의원', bg: '#8a5c86', ink: w, face: 11, sub: '침 뜸 보약', subInk: '#e8c66a', awn: '#c9889a', upper: ['효창경희한의원', '#8a5c86', w] }],
+  [E, 45.8, 49, 'grain', { name: '미래상회', bg: '#20503a', ink: w, face: 9, sub: '잡곡 도|소매', awn: TEAL }],
+  [E, 49.2, 52, 'window', { name: '은혜 미용타운', bg: '#b32e78', ink: w, face: 2, flat: 1 }],
+  [E, 52.4, 56.4, 'food', { name: '국내산 한우곱창', bg: w, ink: '#1f6b3a', top: RED, face: 8, sub: '용문한우곱창', subInk: RED, awn: BLUE }],
+  [E, 56.6, 61, 'chicken', { name: '가온식품', bg: '#1f2220', ink: w, top: '#2f8a4a', foot: '#2f8a4a', sub: '생닭 오리 도매', subInk: '#e8c437', face: 1, awn: TEAL }],
+  [E, 61.2, 65.3, 'shut', { name: '', bg: '#6b6f70' }, { stall: 'veg' }],
+  [E, 73.8, 77.6, 'shoes', { name: '신세계 신발', bg: '#23356f', ink: w, top: BLUE, crest: BLUE, face: 8, awn: TEAL }],
+  [E, 77.8, 81.4, 'snack', { name: '만나분식', bg: w, ink: BLUE, top: NAVY, crest: NAVY, face: 2, sub: '떡볶이 순대 튀김', awn: RED, val: '#a8323c' }],
+  [E, 81.6, 86.8, 'clothes', { name: '쌍방울상회', bg: w, ink: INK, top: RED, crest: RED, face: 8, sub: '티셔츠|바지|잠바 양말|모자|장갑', awn: GREEN }],
+  [E, 87.6, 96.2, 'health', { name: '삼익당한의원', bg: w, ink: '#7a3524', face: 3, h: .74, wood: 1, flat: 1 }, { blade: ['한의원', '#7a3524', w] }],
+  [E, 102.4, 106.6, 'veg', { name: '', bg: '#cdbf9f', awn: '#cdbf9f', val: '#b9a77f', scallop: 1 }],
+  [E, 108.6, 111.8, 'kimchi', { name: '가가호호김치', bg: '#dccba6', ink: '#5a3520', sub: '김치|젓갈', face: 11, awn: '#8a5a34' }],
+  [E, 112, 114.8, 'veg', { name: '한진농산', bg: '#e8c12e', ink: NAVY, top: NAVY, crest: NAVY, face: 8, sub: '건고추 고춧가루', dish: 'redchilli', awn: TEAL }],
+  [E, 115, 118.4, 'food', { name: '소중분식', bg: w, ink: RED, face: 1, awn: TEAL }],
+  [E, 118.6, 127.4, 'clothes', { name: '', bg: '#3f6f63', awn: TEAL, twice: 1 }],
+  [E, 134.6, 141, 'food', { name: '', bg: '#5a3a28', wood: 1, flat: 1, low: 1 }],
+  [E, 141.4, 147.4, 'food', { name: '삼다리 순대국', bg: '#e6bd2c', ink: NAVY, seal: '본점', face: 1, awn: GREEN }, { blade: ['순대국', '#e6bd2c', '#23356f'] }],
+  [E, 147.8, 153.6, 'veg', { name: '우리농산', bg: '#d8d9d2', ink: '#1f6b3a', face: 9, awn: GREEN, print: '우리농산' }],
+  [E, 153.8, 156.2, 'window', { name: '사계절 옷수선', bg: '#b3312b', ink: '#f0cf3a', face: 2, flat: 1 }],
+  [E, 156.6, 160.4, 'food', { name: '용문동 팥칼국수', bg: w, ink: '#5a2f22', face: 11, awn: RED }],
+  [E, 165.6, 172.4, 'kitchen', { name: '원효 종합 주방 그릇 총판', bg: '#dd7a2c', ink: w, face: 8, sub: '호텔|병원|학교|각종요식업체 기물 수입품 주방일체 설비', awn: '#d9a52e' }],
+  [E, 172.6, 178.6, 'kitchen', { name: '원효종합주방', bg: '#dd7a2c', ink: w, face: 8, awn: '#d9a52e' }],
+
+  [W, 5.2, 14.6, 'meat', { name: '축산사랑', bg: '#b3306e', ink: w, face: 2, sub: '한우 한돈 정육 도|소매', awn: RED, val: '#a8323c', print: '축산사랑' }, { blade: ['정육', '#b3306e', w] }],
+  [W, 14.8, 18.6, 'tofu', { name: '맛집두부', bg: '#1f7f86', ink: w, face: 2, sub: '국산콩 손두부', awn: GREEN, val: w, print: '맛집두부' }],
+  [W, 18.8, 22.6, 'chicken', { name: '용문통닭', bg: '#c4302b', ink: '#f2d43c', face: 12, sub: '닭강정', subInk: w, awn: RED }],
+  [W, 22.9, 30, 'snack', { name: '부산어묵', bg: '#1f5fb0', ink: w, face: 8, h: .74, sub: '떡볶이|순대|만두', awn: '#1f8fd8', val: '#1a78c0', print: '부산어묵' }, { queue: 1, blade: ['부산어묵', '#1f5fb0', w] }],
+  [W, 30.4, 33.2, 'window', { name: '이천유리', bg: w, ink: BLUE, face: 9, sub: '유리 거울 샷시', flat: 1 }],
+  [W, 34.6, 40.4, 'window', { name: '부성사', bg: '#1f2f63', ink: '#f0d24a', face: 11, sub: '귀금속 금|은|보석|시계', subInk: w, flat: 1 }, { blade: ['금은보석 시계', '#1f3f8a', w, 2.6] }],
+  [W, 40.8, 44.8, 'food', { name: '부대찌개', bg: '#1d1c1c', ink: w, face: 1, plate: ['TAKE OUT', '#c4302b'], flat: 1 }],
+  [W, 45, 48.8, 'bread', { name: '빵이가득한집', bg: '#e0d2b2', ink: '#5a3a24', face: 2, awn: '#7a5236' }],
+  [W, 49, 52, 'tteok', { name: '두레떡집', bg: w, ink: '#6a2a24', top: '#d9a52e', crest: '#d9a52e', face: 9, awn: TEAL }],
+  [W, 52.4, 57.2, 'fruit', { name: '서울청과', bg: w, ink: '#1f6b3a', top: '#b32e78', crest: '#b32e78', face: 8, dish: 'apple', awn: TEAL }],
+  [W, 57.4, 61.6, 'veg', { name: '', bg: '#b0302e', awn: TEAL, twice: 1 }],
+  [W, 62, 69, 'window', { name: 'COFFEE', bg: '#1f3a78', ink: w, face: 5, flat: 1, upper: ['노래연습장', '#d8542a', '#f7e08a'] }, { blade: ['노래 연습장', '#c4302b', '#f7e08a', 3] }],
+  [W, 69.4, 73, 'jokbal', { name: '만원족발', bg: '#1d4a36', ink: '#f0a23a', face: 1, sub: '족발 보쌈 포장', awn: TEAL }],
+  [W, 73.2, 77, 'clothes', { name: '마리앤느', bg: '#1d1c1e', ink: w, face: 11, awn: RED, upper: ['원진커피숍', '#4a3527', '#efe2c0'] }],
+  [W, 77.4, 82, 'clothes', { name: '포니', bg: '#e6e3da', ink: NAVY, face: 8, awn: TEAL }],
+  [W, 82.2, 88, 'dried', { name: '자연안에', bg: '#e9e5d4', ink: '#2f6b3a', face: 2, sub: '견과 건어물 잡곡', awn: TEAL, print: '용산용문시장' }],
+  [W, 88.4, 97.2, 'jokbal', { name: '장충동 한방족발', bg: '#eadfc2', ink: NAVY, top: RED, crest: RED, face: 1, sub: '한방족발 냉채족발 보쌈', subInk: RED, awn: RED }],
+  [W, 97.4, 100.6, 'shut', { name: '배추언니', bg: '#cfe6d9', ink: '#2f6b4a', top: '#e9ede6', crest: '#3fa07a', face: 2, awn: GREEN }, { stall: 'veg' }],
+  [W, 101, 106.4, 'fruit', { name: '부경농산', bg: w, ink: '#1f7a3f', face: 8, sub: '과일 채소 도|소매', awn: TEAL, twice: 1 }, { parasol: 1, kind: 'c' }],
+  [W, 117.4, 122.6, 'fish', { name: '금자네 회 수산', bg: '#1f4f9e', ink: w, face: 8, sub: '활어', subInk: '#f0d24a', awn: BLUE }, { kind: 'd1', tank: 1 }],
+  [W, 122.8, 126.2, 'food', { name: '소머리국밥', bg: '#efe6cc', ink: RED, face: 3, over: '엄마의 손맛!', awn: '#8c2622', val: '#a8323c', print: '엄마의 손맛! 소머리국밥' }, { kind: 'd1' }],
+  [W, 126.4, 131.4, 'veg', { name: '', bg: '#59605c', awn: TEAL, twice: 1 }, { kind: 'd2', parasol: 1 }],
+  [W, 131.6, 136.6, 'veg', { name: '', bg: '#59605c', awn: BLUE, twice: 1 }, { kind: 'd2', blade: ['소머리국밥', w, RED] }],
+  [W, 136.8, 141.4, 'dumpling', { name: '비전만두', bg: '#b3312b', ink: w, face: 12, sub: '왕만두 찐빵', awn: RED, print: '비전만두', upper: ['태권도', '#59605c', '#ee8a2c'] }, { kind: 'd3' }],
+  [W, 141.6, 146.2, 'fruit', { name: '', bg: '#59605c', awn: TEAL, twice: 1 }, { kind: 'd3', parasol: 1 }],
+  [W, 146.4, 151.4, 'kimchi', { name: '삼오상회', bg: w, ink: BLUE, top: NAVY, crest: NAVY, face: 8, sub: '마늘|생강|새우젓|소금', awn: TEAL }, { kind: 'd4' }],
+  [W, 151.6, 155.2, 'veg', { name: '용문상회', bg: w, ink: INK, top: '#3a8b4a', crest: '#3a8b4a', face: 8, awn: TEAL }, { kind: 'd4' }],
+  [W, 155.4, 160.4, 'dried', { name: '강릉건어물', bg: '#1f5fa8', ink: w, face: 8, h: .7, sub: '멸치 김 오징어 황태', awn: TEAL }, { kind: 'd4', high: 1 }],
+  [W, 164.6, 169.6, 'chicken', { name: '진도포차', bg: w, ink: '#a8243a', face: 3, h: .74, sub: '닭꼬치전문', awn: RED }, { kind: 'e' }],
+  [W, 169.8, 172, 'keys', { name: '열쇠', bg: '#e8c12e', ink: RED, face: 1, sub: '도장', flat: 1 }, { kind: 'e' }],
+  [W, 172.2, 176, 'window', { name: '뷰티하우스', bg: w, ink: '#c4303a', top: '#d9588f', face: 2, flat: 1 }, { kind: 'e', straw: 1 }],
+];
+const no = (side, a, b) => [side, a, b, 'shut', { name: '' }];
+export const ROOFED_SHOPS = [
+  [E, 21.8, 26.4, 'kimbap', { name: '공꼬마김밥', ink: '#d9542a' }], [E, 26.6, 30.6, 'window', { name: '미희헤어샵', ink: '#b32e78' }], [E, 30.8, 35, 'mart', { name: '삼일상회', ink: NAVY }], [E, 35.2, 39, 'clothes', { name: '삐리네', ink: '#b32e78' }], no(E, 39.2, 42.8),
+  [E, 43, 47.2, 'food', { name: '이모네빈대떡', eat: 'jeon', ink: RED }], [E, 47.4, 51.2, 'dried', { name: '훈비네김', ink: '#1f6b3a' }], [E, 51.4, 55.4, 'plants', { name: '방림화원', ink: '#1f7a3f' }], [E, 55.6, 59.2, 'window', { name: '네일뮤지엄', ink: '#8a5c86' }], no(E, 59.4, 62.6),
+  [E, 62.8, 66.8, 'mart', { name: '명신상회', ink: NAVY }], [E, 67, 71.2, 'food', { name: '마루연', ink: '#5a3a24' }], no(E, 71.4, 75), [E, 75.2, 79.4, 'window', { name: '성심세탁', ink: BLUE, sub: '모피|가죽 고급세탁' }], [E, 79.6, 83.6, 'banchan', { name: '지현식품', ink: '#1f6b3a' }], no(E, 83.8, 87.8),
+  [E, 88, 92, 'food', { name: '연진', ink: RED }], no(E, 92.2, 95.8), [E, 96, 100, 'fish', { name: '동양해물', ink: BLUE }], no(E, 100.2, 103.8), [E, 104, 108.4, 'jokbal', { name: '용문동 매운족발', ink: RED }], [E, 108.6, 113, 'chicken', { name: '용문닭집', ink: '#c4302b', sub: '생닭 닭강정' }],
+  [W, 2.4, 6.6, 'plants', { name: '용문화원', gate: 1, ink: '#1f7a3f', sub: '꽃' }], [W, 6.8, 11.4, 'health', { name: '장수흑염소건강원', ink: '#7a3524' }], [W, 11.6, 16, 'veg', { name: '건강야채', ink: '#1f7a3f' }], no(W, 16.2, 19.8), [W, 20, 23.8, 'snack', { name: '점순이호떡', ink: '#d9542a' }], [W, 24, 28.2, 'fish', { name: '용문수산', ink: BLUE }],
+  [W, 28.4, 32.4, 'window', { name: '라인미용실', ink: '#b32e78' }], no(W, 32.6, 36.6), [W, 36.8, 41, 'health', { name: '태양샘웰빙센터', ink: '#7a3524' }], no(W, 41.2, 45), no(W, 45.2, 49), [W, 49.2, 53.4, 'dried', { name: '용문건어물', ink: NAVY }], no(W, 53.6, 57.4),
+  [W, 57.6, 61.8, 'kitchen', { name: '영신그릇', ink: BLUE }], [W, 62, 66.2, 'banchan', { name: '은미네반찬', ink: '#d9542a' }], no(W, 66.4, 70), [W, 70.2, 74.4, 'snack', { name: '미미떡볶이', ink: RED }], [W, 74.6, 78.8, 'banchan', { name: '엄마손반찬', ink: '#1f6b3a' }], no(W, 79, 82.6),
+  [W, 82.8, 87, 'tteok', { name: '풍년떡집', ink: '#6a2a24' }], [W, 87.2, 91.4, 'veg', { name: '경북상회', ink: '#1f6b3a' }], no(W, 91.6, 95.2), [W, 95.4, 99.8, 'chicken', { name: '서울닭유통', ink: '#c4302b' }], no(W, 100, 103.6), [W, 103.8, 113.4, 'mart', { name: '리빙아울렛 DC마트', ink: RED, sub: '생활용품 할인점' }],
+];
+/** Papers with a few dishes or goods on the glass */
+export const PAPERS = { food: ['순대국', '칼국수', '냉면'], snack: ['떡볶이', '순대', '어묵'], veg: ['배추', '무', '대파'], fruit: ['사과', '귤', '배'], fish: ['고등어', '오징어'], jokbal: ['족발', '보쌈'], meat: ['삼겹살', '국거리'], kimchi: ['배추김치', '젓갈'] };

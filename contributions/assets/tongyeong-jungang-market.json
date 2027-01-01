@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-jungang-market",
+  "kind": "landmark",
+  "name": "Tongyeong Jungang Market (통영 중앙전통시장)",
+  "files": [
+    "models/heroes/tongyeong-jungang-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.424607,
+    34.845241
+  ],
+  "notes": "Tongyeong Jungang Market on two real parallel shop rows and the lane between them (OpenStreetMap outlines, ODbL), with live fish stalls as described at https://www.ktriptips.com/kor/shopping/584712 . The choice of lane, arcade roof, entrance gates, fronts and stalls are estimated."
+}

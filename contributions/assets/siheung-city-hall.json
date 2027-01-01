@@ -1,0 +1,19 @@
+{
+  "id": "siheung-city-hall",
+  "kind": "landmark",
+  "name": "Siheung City Hall (시흥시청)",
+  "files": [
+    "models/heroes/siheung-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.803032,
+    37.380124
+  ],
+  "notes": "Original Blender model of the main building and the two square annexes joined to its west end. Site and plan follow OpenStreetMap and Overture Maps outlines (ODbL). The storey count, beige stone grid, windows in three parts between glass strips, slots in the parapet, raised solar roof, round shafts, mast, bowed glass bay, porch and council porch follow Wikimedia Commons photos of the city hall gate and the city council building (commons.wikimedia.org), viewed only. The sunk roof strip, large glazed drum, hollow stair drums, white plant room, wavy porch roof, rings of the council annex and roof of the north annex follow Esri World Imagery, viewed only. The game map gives 26 to 33 m, but the photos show four storeys, so heights are counted from storeys at 4.2 m and stay estimates. North and east walls, storeys of the north annex, basement walls on the slope, doors and lighting are estimates. Generated via scripts/blender/gen_hero_siheung_city_hall.py with vertex colours only, without emblem or lettering."
+}

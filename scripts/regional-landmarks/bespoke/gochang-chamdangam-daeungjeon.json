@@ -1,0 +1,107 @@
+{
+ "hero": {
+  "id": "gochang-chamdangam-daeungjeon",
+  "name": "고창 선운사 참당암 대웅전",
+  "gu": "고창",
+  "lat": 35.493051,
+  "lon": 126.563787,
+  "h": 10.91,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    -1.39,
+    -12.51
+   ],
+   [
+    12.12,
+    -1.7
+   ],
+   [
+    -2.06,
+    16.02
+   ],
+   [
+    -15.57,
+    5.21
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 139.27,
+ "meta": {
+  "id": "gochang-chamdangam-daeungjeon",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/gochang-chamdangam-daeungjeon.glb",
+  "ry": -0.6749,
+  "coll": [
+   [
+    -8.2,
+    7.8,
+    -5.8,
+    7.2,
+    0.57
+   ],
+   [
+    -7.2,
+    7.2,
+    -5.5,
+    5.5,
+    1.02
+   ],
+   [
+    -5.8,
+    5.8,
+    -4,
+    4,
+    5.82
+   ],
+   [
+    -1.1,
+    1.1,
+    5.5,
+    6.18,
+    1.01
+   ],
+   [
+    -1.1,
+    1.1,
+    5.5,
+    6.86,
+    0.62
+   ],
+   [
+    -1.3,
+    1.3,
+    7.2,
+    7.88,
+    0.56
+   ],
+   [
+    -4.4,
+    -2,
+    11.5,
+    13.9,
+    0.93
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.493051,
+  126.563787,
+  20,
+  "실제 건물 고창 선운사 참당암 대웅전"
+ ],
+ "i18n": {
+  "고창 선운사 참당암 대웅전": "Daeungjeon Hall of Chamdangam Hermitage, Seonunsa Temple, Gochang",
+  "고창": "Gochang"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-yulchon-station",
+  "kind": "landmark",
+  "name": "Old Yulchon Station (여수 구 율촌역)",
+  "files": [
+    "models/heroes/yeosu-yulchon-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5799,
+    34.883383
+  ],
+  "notes": "Registered heritage no. 301 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0003010000000/36): station of the Jeolla line opened on 25 December 1930, one storey, 93.1 m2, hipped roofs with a high waiting hall and lower office rooms, closed in 2010 when the line was moved; the track and platform are registered with it, 150 m to each side. Colours, doors, the platform roof on posts, the name boards and the round evergreens follow the official photographs. Estimated: plan and heading are fitted to the mapped outline of the L shaped group, the platform side is taken from the photographs, which show the tall hall on the right hand; heights and window spacing are read by eye. Only 28 m of two tracks are built. The small toilet house of the square is not part of the registration."
+}

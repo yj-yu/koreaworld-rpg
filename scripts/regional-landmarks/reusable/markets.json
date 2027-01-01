@@ -1,0 +1,556 @@
+{
+  "catalog": "reusable-kr-markets",
+  "batch": "reusable-kr-markets",
+  "testFile": "tests/reusable-kr-markets.mjs",
+  "archetypes": {
+    "hanok-gate": {
+      "id": "shared-kr-market-hanok-gate",
+      "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
+      "manifest": "contributions/assets/shared-kr-market-hanok-gate.json",
+      "bytes": 76736,
+      "triangles": 952,
+      "drawCalls": 2,
+      "baseHeight": 9.5,
+      "minY": -3.5,
+      "footprint": [
+        18,
+        14
+      ]
+    },
+    "arcade": {
+      "id": "shared-kr-market-arcade",
+      "glb": "models/heroes/shared-kr-market-arcade.glb",
+      "manifest": "contributions/assets/shared-kr-market-arcade.json",
+      "bytes": 65480,
+      "triangles": 832,
+      "drawCalls": 2,
+      "baseHeight": 10.2,
+      "minY": -3.5,
+      "footprint": [
+        18,
+        16
+      ]
+    },
+    "seafood": {
+      "id": "shared-kr-market-seafood",
+      "glb": "models/heroes/shared-kr-market-seafood.glb",
+      "manifest": "contributions/assets/shared-kr-market-seafood.json",
+      "bytes": 64908,
+      "triangles": 786,
+      "drawCalls": 2,
+      "baseHeight": 9,
+      "minY": -3.5,
+      "footprint": [
+        18,
+        15
+      ]
+    }
+  },
+  "i18n": {
+    "부산 자갈치시장": "Busan Jagalchi Seafood Market",
+    "부산 중구": "Jung-gu, Busan",
+    "부산 국제시장": "Busan Gukje Market",
+    "부산 부전마켓타운": "Busan Bujeon Market",
+    "부산 부산진구": "Busanjin-gu, Busan",
+    "대구 서문시장": "Daegu Seomun Market",
+    "대구 중구": "Jung-gu, Daegu",
+    "대구 칠성종합시장": "Daegu Chilseong Market",
+    "대구 북구": "Buk-gu, Daegu",
+    "인천 신포국제시장": "Incheon Sinpo International Market",
+    "인천 중구": "Jung-gu, Incheon",
+    "인천 소래포구 종합어시장": "Incheon Soraepogu Fish Market",
+    "인천 남동구": "Namdong-gu, Incheon",
+    "광주 양동전통시장": "Gwangju Yangdong Market",
+    "광주 서구": "Seo-gu, Gwangju",
+    "광주 1913송정역시장": "Gwangju 1913 Songjeong Station Market",
+    "광주 광산구": "Gwangsan-gu, Gwangju",
+    "대전 중앙시장": "Daejeon Jungang Market",
+    "대전 동구": "Dong-gu, Daejeon",
+    "울산 신정시장": "Ulsan Sinjeong Market",
+    "울산 남구": "Nam-gu, Ulsan",
+    "수원 못골종합시장": "Suwon Motgol Market",
+    "경기 수원시": "Suwon, Gyeonggi",
+    "춘천 낭만시장": "Chuncheon Jungang Romantic Market",
+    "강원 춘천시": "Chuncheon, Gangwon",
+    "강릉 중앙시장": "Gangneung Jungang Market",
+    "강원 강릉시": "Gangneung, Gangwon",
+    "속초 관광수산시장": "Sokcho Tourist & Fishery Market",
+    "강원 속초시": "Sokcho, Gangwon",
+    "청주 육거리종합시장": "Cheongju Yukgeori Traditional Market",
+    "충북 청주시": "Cheongju, Chungbuk",
+    "전북 전주시": "Jeonju, Jeonbuk",
+    "순천 웃장 전통시장": "Suncheon Utjang Traditional Market",
+    "전남 순천시": "Suncheon, Jeonnam",
+    "여수 교동시장": "Yeosu Gyodong Seafood Market",
+    "전남 여수시": "Yeosu, Jeonnam",
+    "안동 구시장": "Andong Gu Traditional Market",
+    "경북 안동시": "Andong, Gyeongbuk",
+    "포항 죽도시장": "Pohang Jukdo Market",
+    "경북 포항시": "Pohang, Gyeongbuk",
+    "통영 중앙전통시장": "Tongyeong Jungang Market",
+    "경남 통영시": "Tongyeong, Gyeongnam",
+    "서귀포 매일올레시장": "Seogwipo Maeil Olle Market",
+    "제주 서귀포시": "Seogwipo, Jeju"
+  },
+  "landmarks": [
+    {
+      "variant": "arcade",
+      "hero": {
+        "id": "incheon-sinpo-market",
+        "name": "인천 신포국제시장",
+        "gu": "인천 중구",
+        "lat": 37.47145,
+        "lon": 126.62695,
+        "h": 10,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 16.29,
+      "meta": {
+        "id": "incheon-sinpo-market",
+        "r": 13,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-arcade.glb",
+        "ry": 0.42,
+        "scale": 0.98,
+        "coll": [
+          [
+            -8.53,
+            -3.67,
+            -7.15,
+            5,
+            9.02
+          ],
+          [
+            3.67,
+            8.53,
+            -7.15,
+            5,
+            9.02
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.47145,
+        126.62695,
+        13,
+        "전통시장 인천 신포국제시장"
+      ],
+      "i18n": {
+        "인천 신포국제시장": "Incheon Sinpo International Market",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    },
+    {
+      "variant": "seafood",
+      "hero": {
+        "id": "incheon-soraepogu-market",
+        "name": "인천 소래포구 종합어시장",
+        "gu": "인천 남동구",
+        "lat": 37.39875,
+        "lon": 126.73665,
+        "h": 9.72,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 8.89,
+      "meta": {
+        "id": "incheon-soraepogu-market",
+        "r": 14,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-market-seafood.glb",
+        "ry": -0.65,
+        "scale": 1.08,
+        "coll": [
+          [
+            -9.4,
+            -3.94,
+            -7.24,
+            4.86,
+            8.86
+          ],
+          [
+            3.94,
+            9.4,
+            -7.24,
+            4.86,
+            8.86
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.39875,
+        126.73665,
+        14,
+        "전통시장 인천 소래포구 종합어시장"
+      ],
+      "i18n": {
+        "인천 소래포구 종합어시장": "Incheon Soraepogu Fish Market",
+        "인천 남동구": "Namdong-gu, Incheon"
+      }
+    },
+    {
+      "variant": "arcade",
+      "hero": {
+        "id": "daejeon-jungang-market",
+        "name": "대전 중앙시장",
+        "gu": "대전 동구",
+        "lat": 36.3292,
+        "lon": 127.4326,
+        "h": 11.02,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 56.23,
+      "meta": {
+        "id": "daejeon-jungang-market",
+        "r": 15,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-arcade.glb",
+        "ry": 0.32,
+        "scale": 1.08,
+        "coll": [
+          [
+            -9.4,
+            -4.05,
+            -7.88,
+            5.51,
+            9.94
+          ],
+          [
+            4.05,
+            9.4,
+            -7.88,
+            5.51,
+            9.94
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        36.3292,
+        127.4326,
+        15,
+        "전통시장 대전 중앙시장"
+      ],
+      "i18n": {
+        "대전 중앙시장": "Daejeon Jungang Market",
+        "대전 동구": "Dong-gu, Daejeon"
+      }
+    },
+    {
+      "variant": "hanok-gate",
+      "hero": {
+        "id": "suwon-motgol-market",
+        "name": "수원 못골종합시장",
+        "gu": "경기 수원시",
+        "lat": 37.2758,
+        "lon": 127.0205,
+        "h": 9.03,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 47,
+      "meta": {
+        "id": "suwon-motgol-market",
+        "r": 12,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
+        "ry": 0.85,
+        "scale": 0.95,
+        "coll": [
+          [
+            -8.17,
+            -3.37,
+            -5.89,
+            3.89,
+            8.07
+          ],
+          [
+            3.37,
+            8.17,
+            -5.89,
+            3.89,
+            8.07
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.2758,
+        127.0205,
+        13,
+        "전통시장 수원 못골종합시장"
+      ],
+      "i18n": {
+        "수원 못골종합시장": "Suwon Motgol Market",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "variant": "arcade",
+      "hero": {
+        "id": "chuncheon-jungang-market",
+        "name": "춘천 낭만시장",
+        "gu": "강원 춘천시",
+        "lat": 37.8781,
+        "lon": 127.7279,
+        "h": 9.59,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 104.04,
+      "meta": {
+        "id": "chuncheon-jungang-market",
+        "r": 13,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-arcade.glb",
+        "ry": 2.35,
+        "scale": 0.94,
+        "coll": [
+          [
+            -8.18,
+            -3.52,
+            -6.86,
+            4.79,
+            8.65
+          ],
+          [
+            3.52,
+            8.18,
+            -6.86,
+            4.79,
+            8.65
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.8781,
+        127.7279,
+        13,
+        "전통시장 춘천 낭만시장"
+      ],
+      "i18n": {
+        "춘천 낭만시장": "Chuncheon Jungang Romantic Market",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "variant": "arcade",
+      "hero": {
+        "id": "gangneung-jungang-market",
+        "name": "강릉 중앙시장",
+        "gu": "강원 강릉시",
+        "lat": 37.75405,
+        "lon": 128.89895,
+        "h": 10.2,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 17.25,
+      "meta": {
+        "id": "gangneung-jungang-market",
+        "r": 14,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-arcade.glb",
+        "ry": -0.45,
+        "scale": 1,
+        "coll": [
+          [
+            -8.7,
+            -3.75,
+            -7.3,
+            5.1,
+            9.2
+          ],
+          [
+            3.75,
+            8.7,
+            -7.3,
+            5.1,
+            9.2
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.75405,
+        128.89895,
+        14,
+        "전통시장 강릉 중앙시장"
+      ],
+      "i18n": {
+        "강릉 중앙시장": "Gangneung Jungang Market",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "variant": "seafood",
+      "hero": {
+        "id": "sokcho-jungang-market",
+        "name": "속초 관광수산시장",
+        "gu": "강원 속초시",
+        "lat": 38.20445,
+        "lon": 128.5902,
+        "h": 9.27,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 11,
+      "meta": {
+        "id": "sokcho-jungang-market",
+        "r": 14,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-market-seafood.glb",
+        "ry": 1.68,
+        "scale": 1.03,
+        "coll": [
+          [
+            -8.96,
+            -3.76,
+            -6.9,
+            4.63,
+            8.45
+          ],
+          [
+            3.76,
+            8.96,
+            -6.9,
+            4.63,
+            8.45
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        38.20445,
+        128.5902,
+        14,
+        "전통시장 속초 관광수산시장"
+      ],
+      "i18n": {
+        "속초 관광수산시장": "Sokcho Tourist & Fishery Market",
+        "강원 속초시": "Sokcho, Gangwon"
+      }
+    },
+    {
+      "variant": "hanok-gate",
+      "hero": {
+        "id": "cheongju-yukgeori-market",
+        "name": "청주 육거리종합시장",
+        "gu": "충북 청주시",
+        "lat": 36.63075,
+        "lon": 127.48835,
+        "h": 9.88,
+        "exclusionRadius": 13,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 52.02,
+      "meta": {
+        "id": "cheongju-yukgeori-market",
+        "r": 13,
+        "far": false,
+        "near": 1100,
+        "pre": 260,
+        "ev": 520,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.35,
+        "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
+        "ry": -2.1,
+        "scale": 1.04,
+        "coll": [
+          [
+            -8.94,
+            -3.69,
+            -6.45,
+            4.26,
+            8.84
+          ],
+          [
+            3.69,
+            8.94,
+            -6.45,
+            4.26,
+            8.84
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        36.63075,
+        127.48835,
+        13,
+        "전통시장 청주 육거리종합시장"
+      ],
+      "i18n": {
+        "청주 육거리종합시장": "Cheongju Yukgeori Traditional Market",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    }
+  ],
+  "own": {
+    "busan-gukje-market": "arcade",
+    "busan-jagalchi-market": "seafood",
+    "daegu-seomun-market": "arcade",
+    "pohang-jukdo-market": "seafood",
+    "tongyeong-jungang-market": "seafood",
+    "busan-bujeon-market": "arcade",
+    "daegu-chilseong-market": "hanok-gate",
+    "ulsan-sinjeong-market": "arcade",
+    "andong-gu-market": "hanok-gate"
+  }
+}

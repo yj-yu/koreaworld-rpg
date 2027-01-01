@@ -1,0 +1,19 @@
+{
+  "id": "suwon-digital-city-r5",
+  "kind": "landmark",
+  "name": "Research towers in Maetan-dong, Suwon (수원 매탄동 연구동)",
+  "files": [
+    "models/heroes/suwon-digital-city-r5.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0558249,
+    37.2583923
+  ],
+  "notes": "Original Blender model of two research towers, the low spine that joins them and the glass cube at its south end. Plans, direction, 27 storeys and 135 m follow the building and building part outlines of Overture Maps and OpenStreetMap (ODbL). The roofs (sunken plant wells with a pale core and landing circle, coolers, white fins that split the end walls, steel frames and timber deck on the spine, terrace and glass strips on the cube, low glass roofs by the road) follow Esri World Imagery, viewed only, corrected for the lean of tall roofs. The pale glass skin with brown louvre bands above the sixth storey and at the top, the clear green glass on the court side and the cube with its set back ground floor follow photographs of the Korea Tourism Organization at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=0b8649f9-ffb0-4c40-a979-fbfd37568f6a and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=49df0309-734c-4125-98a8-e3242cfcb1c3, viewed only. Heights of the spine and the cube, storey levels, the road side wall of the spine, the hall in the court, the north and east walls, entrances and lit rooms are estimates (est 1, approxDims, approxFacade). The footbridge over the campus road is not included. Generated via scripts/blender/gen_hero_suwon_digital_city_r5.py with vertex colours only, without names, logos or lettering."
+}

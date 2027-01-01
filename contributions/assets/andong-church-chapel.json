@@ -1,0 +1,19 @@
+{
+  "id": "andong-church-chapel",
+  "kind": "landmark",
+  "name": "Andong Church Chapel (안동교회 예배당)",
+  "files": [
+    "models/heroes/andong-church-chapel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.725745,
+    36.567407
+  ],
+  "notes": "Chapel modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006540000000-37: stone walls, two floors, 679.2 square metres (its timber floor and roof trusses are inside and not modelled). Two storeys of granite finished in 1937, the low gable with a small stone cross and the absence of a bell tower follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0076601). The porch of three arches, balcony, stairs, hooded doors, windows, corner piers and ivy are read from the official photographs. The map has no outline here: the model stands on the official point between the two mapped neighbours and takes their heading. Estimated: plan of 15.8 by 21.5 m (chosen to fit the area), heights, number of side windows, rear wall, roof colour and planting."
+}

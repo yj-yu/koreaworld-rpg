@@ -1,0 +1,19 @@
+{
+  "id": "gurye-eup-office",
+  "kind": "landmark",
+  "name": "Gurye Town Office (구례읍사무소)",
+  "files": [
+    "models/heroes/gurye-eup-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.463075,
+    35.208773
+  ],
+  "notes": "Brick office of 1936, one storey, 284.3 m2, hipped roof with a pedimented gable in the middle, symmetrical, a porch that makes a T with the hall, star-shaped windows beside the entrance and a slatted light under the pediment (heritage wiki of the Academy of Korean Studies, https://dh.aks.ac.kr). Place and heading from the regional map (hall 29 x 8.5 m). Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001200000000-36; official photographs were compared by eye only. Estimated: the front to the south-south-east (the open yard and the access road), heights, the depth of the porch and of the rear block, which make up the documented area, the exact place of the star windows, planting. The slogan banner of 2004 is left out."
+}

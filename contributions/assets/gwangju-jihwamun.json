@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-jihwamun",
+  "kind": "landmark",
+  "name": "Jihwamun South Gate, Namhansanseong (남한산성 남문 지화문)",
+  "files": [
+    "models/heroes/gwangju-jihwamun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1817458,
+    37.4731291
+  ],
+  "notes": "Original geometry and textures by scripts/gen-jihwamun.mjs. OSM contributors (ODbL) footprint, https://ko.wikipedia.org/wiki/남한산성 and Commons Namhansanseong_South.jpg for proportions. Arch 3.35 by 4.75 by 8.6 m. Estimated wall, roof, lights and DEM access steps."
+}

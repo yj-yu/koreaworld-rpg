@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "jinju-baeyeong-school-main-hall",
+  "name": "진주 배영초등학교 구 본관",
+  "gu": "진주",
+  "lat": 35.193154,
+  "lon": 128.07963,
+  "h": 11.6,
+  "exclusionRadius": 50,
+  "exclusionOutline": [
+   [
+    -47.97,
+    3.97
+   ],
+   [
+    44.18,
+    -19.1
+   ],
+   [
+    49.38,
+    1.66
+   ],
+   [
+    -42.78,
+    24.73
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 31.1,
+ "meta": {
+  "id": "jinju-baeyeong-school-main-hall",
+  "r": 50,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jinju-baeyeong-school-main-hall.glb",
+  "ry": 0.2453,
+  "coll": [
+   [
+    -46.7,
+    46.7,
+    -7,
+    7,
+    8.1
+   ],
+   [
+    -3.1,
+    3.1,
+    7,
+    9.9,
+    3.8
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.193154,
+  128.07963,
+  53,
+  "실제 건물 진주 배영초등학교 구 본관"
+ ],
+ "i18n": {
+  "진주 배영초등학교 구 본관": "Old Main Hall of Baeyeong Elementary School, Jinju",
+  "진주": "Jinju"
+ }
+}

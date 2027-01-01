@@ -1,0 +1,19 @@
+{
+  "id": "gumi-geumo-seowon",
+  "kind": "landmark",
+  "name": "Jeonghakdang Hall, Geumoseowon Confucian Academy, Gumi (구미 금오서원 정학당)",
+  "files": [
+    "models/heroes/gumi-geumo-seowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.338656,
+    36.227651
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0021020000000-37. Documented there and shown: round columns also at the heated rooms, stout timbers and heads without rich carving. The hall in the middle between two heated rooms, windows with a post between the leaves and end bays about a foot wider than the middle ones are described on the Korean heritage wiki of the Academy of Korean Studies (https://dh.aks.ac.kr/~heritage). Read by eye from the official photographs: red brown timber and white walls, five bays with an open aisle in front, a hip and gable roof with deep eaves, the floor above tall column stones, board windows behind, bare rafters over two heavy beams, the high terrace of boulders with a steep flight in the middle and another at its right end, an ochre wall with tiles on the bank behind, side buildings in the yard. Estimated: bay widths and depth (the mapped outline of 15.9 by 7.5 m gives the width and the heading), all heights, side doors, the look of the two study halls (they stand on two mapped outlines), the strokes on the boards. Left out: the front pavilion, the inner gate and the shrine."
+}

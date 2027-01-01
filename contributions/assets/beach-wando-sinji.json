@@ -1,0 +1,19 @@
+{
+  "id": "beach-wando-sinji",
+  "kind": "landmark",
+  "name": "Wando Sinji Myeongsasimni Beach Plaza (완도 신지 명사십리 해수욕장)",
+  "files": [
+    "models/heroes/beach-wando-sinji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8141,
+    34.327051
+  ],
+  "notes": "Sinji Myeongsasimni beach, Sinji-do, Wando: a low beach house under one wave roof with showers, a situation room and toilets, a paved court, a boardwalk, the four letters of the name, reed parasols and a lifeguard hut, closed for winter. The headline of https://www.telltrip.com/domestic-travel/wando-sinji-myeongsasimni-beach-blue-flag/ gives the 3.8 km of pale sand; the article itself could not be opened. The site is the head of the sand just south of the mapped shore road (OpenStreetMap via Overture Maps), with heights from the elevation model. No plan or photograph of the real beach buildings was found, so the building, its roof, the letter blocks, parasols, pines, colours and all dimensions are estimated. The separate marine healing centre is not modelled."
+}

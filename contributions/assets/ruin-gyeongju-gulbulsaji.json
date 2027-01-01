@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-gulbulsaji",
+  "kind": "landmark",
+  "name": "Gyeongju Gulbulsa Site Four-Sided Stone Buddha (경주 굴불사지 석조사면불상)",
+  "files": [
+    "models/heroes/ruin-gyeongju-gulbulsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.230058,
+    35.857755
+  ],
+  "notes": "Moved about 3 m. Position read from an aerial view (Esri World Imagery, viewed only)."
+}

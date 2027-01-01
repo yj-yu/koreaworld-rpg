@@ -1,0 +1,19 @@
+{
+  "id": "fort-tongyeong-jeseungdang",
+  "kind": "landmark",
+  "name": "Tongyeong Hansando Jeseungdang Shrine (통영 한산도 제승당)",
+  "files": [
+    "models/heroes/fort-tongyeong-jeseungdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.471829,
+    34.794363
+  ],
+  "notes": "Jeseungdang (5 by 3 bays, rebuilt in the 1930s: https://encykorea.aks.ac.kr/Article/E0051314 ) and the Suru pavilion on their OpenStreetMap outlines (ODbL). Heights, painted timber, which outline is the Suru and the facing direction are estimated. Places and turns of the hall and the pavilion follow public aerial imagery (viewed only)."
+}

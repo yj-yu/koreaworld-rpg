@@ -1,0 +1,19 @@
+{
+  "id": "rest-gunsan",
+  "kind": "landmark",
+  "name": "Gunsan Service Area (군산휴게소)",
+  "files": [
+    "models/heroes/rest-gunsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.797696,
+    36.018886
+  ],
+  "notes": "Gunsan service area, Seoul bound side of the Seohaean Expressway, on the mapped building at 36.01889 N, 126.79770 E beside the map point of its pharmacy. An aerial picture (Esri World Imagery), looked at for comparison only, gave the long white flat roof, the square court with a round green roof and white rim near the left end, the green roofed plant house behind it, the small cooling plant and the dark slots at the right end. No front photograph of the building could be opened, so the storey height, the white panel front, glazing, canopy, shop order, trade signs and the place of the name are estimated; that the round green roof stands over the main entrance is inferred from its place at the front edge."
+}

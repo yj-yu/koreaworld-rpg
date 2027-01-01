@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-jungang-market",
+  "kind": "landmark",
+  "name": "Daejeon Jungang Market (대전 중앙시장)",
+  "files": [
+    "models/heroes/daejeon-jungang-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.432749,
+    36.329332
+  ],
+  "notes": "Central market of Daejeon, covered shopping lanes between the stream and Daejeon-ro. Lanes and heading from the map. Position and outline compared with satellite imagery: barrel vaults over the main lane and the cross lanes, an eight sided roof on each of two crossings, the open end on Daejeon-ro. The covered lanes go on beyond this part and are not built. Heights, frames, glazing, the entrance board and its lettering and the blank shop boards are estimates. Outlines from OpenStreetMap contributors (ODbL)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "yongin-simgok-seowon",
+  "kind": "landmark",
+  "name": "Simgokseowon Confucian Academy, Yongin (용인 심곡서원)",
+  "files": [
+    "models/heroes/yongin-simgok-seowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.076621,
+    37.305773
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 13-0005300000000-31. Documented there and shown: the lecture hall in front and the shrine behind it, and an old zelkova of about 500 years in the grounds. Read by eye from the official photographs: red timber with green panels, board doors in all bays of the hall, its hip and gable roof with a white plastered ridge and white tile ends, the rubble base, the gabled shrine with green doors behind an open aisle, fire walls on its sides, inner and outer gate with a raised middle roof, the broad flight before the inner gate, a side building at either side of the lawn, tiled walls. Estimated: bay widths (fitted to the mapped outlines of hall and shrine), all heights, the level of the shrine court, place and size of gates and walls, the look of the side buildings (their places are mapped), rear sides, the place of the zelkova. Left out: name boards, whose characters the pictures do not show, the keeper house north of the hall, the arrow gate and the other trees."
+}

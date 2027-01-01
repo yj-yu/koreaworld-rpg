@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-eco-dome",
+  "kind": "landmark",
+  "name": "Korean Curved Glass Biodome and Ecological Center Archetype (한국 대형 곡면 유리 생태관 에코리움 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-eco-dome.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.71815,
+    36.02886
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean ecological centers, ecoriums, and natural history museums with three stepped faceted elliptical steel-and-glass biodome vaults, cantilevered granite entrance canopy with soffit lighting, unoccluded recessed wetland reflecting pools with reeds and granite curbs, fossil and botanical courtyard plinths, grounded pine planters, benches, and warm pathway bollards (est, approxFacade, approxDims)."
+}

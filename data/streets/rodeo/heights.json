@@ -1,0 +1,13 @@
+{ "rows": [
+  {"id":"10_9/88","n":"도산대로49길 벽돌 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/167","n":"선릉로148길 어두운 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/86","n":"선릉로148길 어두운 벽돌 건물","was":10.2,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/85","n":"선릉로148길 밝은 외벽 건물","was":6.9,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/82","n":"선릉로148길 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/102","n":"선릉로148길 밝은 외벽 건물","was":3.5,"to":8,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"11_9/115","n":"선릉로148길 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"10_9/390","n":"선릉로155길 석재 건물","was":9.5,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"10_9/234","n":"도산대로53길 유리 건물","was":7.8,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"10_8/228","n":"압구정로54길 밝은 외벽 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"10_8/19","n":"압구정로 어두운 벽돌 건물","was":10.5,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"}
+] }

@@ -1,0 +1,19 @@
+{
+  "id": "sky-yesan-yedang-bridge",
+  "kind": "landmark",
+  "name": "Yesan Yedang Lake Suspension Bridge (예산 예당호 출렁다리)",
+  "files": [
+    "models/heroes/sky-yesan-yedang-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.80201,
+    36.63883
+  ],
+  "notes": "Line across the lake from the mapped footway 36.63704,126.80107 to 36.64062,126.80295; its middle lies within 10 m of the published position 36.638858,126.802082 with two suspended spans (https://www.bridgemeister.com/bridge.php?bid=5335). Documented: 402 m long, tower 64 m, 384 hangers, white, timber deck with a steel grating down the middle, tower as the body and head of a stork and cables as its wings, coloured lights along the deck after dark (https://m.seoul.co.kr/news/2019/05/31/20190531033001). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ae0ab957-abb8-4ea6-a777-ec2d9e782d2e), which confirm two white blades close together with pointed tips and four cross bars, arches at the foot, a ring gallery a quarter of the way up, cables that meet the tower well below its tips and slanted white brackets under the deck. Deck height above the water, exact tower outline, gallery size, bracket spacing, deck width, railings and end portals are estimates. Line of the deck, the tower in the middle with its two slender blades and the two round decks at its foot were compared with satellite imagery."
+}

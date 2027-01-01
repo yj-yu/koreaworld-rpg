@@ -1,0 +1,19 @@
+{
+  "id": "tomb-namyangju-hwigyeongwon",
+  "kind": "landmark",
+  "name": "Namyangju Hwigyeongwon Royal Tomb (남양주 휘경원)",
+  "files": [
+    "models/heroes/tomb-namyangju-hwigyeongwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1890991,
+    37.752953
+  ],
+  "notes": "Original Blender model of the precinct: hall with rough paving on both sides, stele house, bent path, red gate and the walled court with cut back corners, left of the hall axis. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. Table, lantern, one pair each of pillars, civil guards and sheep follow https://encykorea.aks.ac.kr/Article/E0065827, whose photo captions also name a stone horse; a pair is assumed. A tall shadow in the picture was read as the red gate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_namyangju_hwigyeongwon.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

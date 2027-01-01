@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Cheongdo (청도동헌)",
+  "files": [
+    "models/heroes/cheongdo-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.70735,
+    35.64732
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0004030000000-37. Documented there and shown: a hall of 7 by 3 bays, built about 1737 for the magistrate, moved about 1956 and turned from east to west, later a school. Read by eye from the official photographs: red brick between dark posts, one barred window in every bay, the green double door in the middle bay with one leaf open, a small tiled porch on two posts and concrete blocks, a low base of slanting field stones under a kerb, weathered tiles, an autumn yard. Estimated: place within the school yard and the exact heading (no outline is mapped), bay widths, heights, depth, the hip and gable ends, the brick and the windows of the sides and the rear, the tree. Left out: the dry grass growing on the roof, the plastic sheets of a repair, the interior."
+}

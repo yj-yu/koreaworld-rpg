@@ -1,0 +1,27 @@
+# Three-story Stone Pagoda at Beopsusa Temple Site, Seongju
+
+## Selection and site
+
+The worktree was clean at `5fb95f1d`, the Cheorwon Dopiansa revision. Both tier-two candidates, Jecheon Hanbyeongnu and Namwon Gwanghallu, already have committed GLBs, manifests and generators. The hero, manifest, generator and placement inventories showed no Seongju Beopsusa asset. Local and tracked branch history and a GitHub issue search showed no work for it. Wishlist #63 had no assignee or comments. Open art PR #73 covers Busan Beomeosa, and Gyeongju Cheomseongdae has a dedicated branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open art PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+KHS identifies the standing pagoda at Baegun-ri 1215-1, Suryun-myeon, Seongju County, with WGS84 locator `[128.146679188225, 35.803289159357]` in longitude-latitude order. The 2026 site report shows the monument in a fenced plot at the excavated temple site. The reported capture date is unlisted. The archive labels the approach used for the silhouette comparison as south. Model +Z represents that face and the base is centered at Y=0. The asset stays unplaced until the footing center, local grade and true face azimuth can be checked against an oriented site plan or aerial control points. The fence, adjacent lotus base and excavated building platforms are outside the model. [KHS designation and map](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123716560000) [2026 site report](https://www.yeongnam.com/web/view.php?key=20260130026063646)
+
+## Dimensions and construction
+
+| Published evidence | Model estimates |
+| --- | --- |
+| KHS and the Academy both give a standing height of 5.80 m, two square pedestal tiers and three stories. KHS records five stepped soffit courses on the roofs. | The lower cap spans 3.87 m. Eaves span 2.17, 1.83 and 1.46 m. Course elevations, taper, span and corner curvature were proportioned visually from the south and southeast images. |
+| The Academy describes three recessed ansang motifs on each lower pedestal face, a three-step seat above, and one central and two corner pilasters on each upper face. A published study documents the lower-tier placement and count. | Twelve shallow pockets use a regularized pointed contour with estimated 0.019 m depth. The relief, seats and stone profiles are simplified. Individual carving wear and masonry joints remain unresolved. |
+| The upper finial is incomplete. Accounts differ in naming the surviving top piece, while the archive and recent photo show a low rounded shape above a short seat. | The rounded fragment and square seat are stylized from visible form. Their exact section and the fragment's identification remain uncertain. |
+
+[KHS construction record](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123716560000&ctptUid=13898859672601200575) [Academy dimensions and masonry](https://encykorea.aks.ac.kr/Article/E0022682) [Ansang study, figure 5 and table 1](https://journal.kci.go.kr/munmul/archive/articlePdf?artiId=ART001982071#page=6)
+
+## Verification
+
+- The [south render](seongju-beopsusa-pagoda-south.jpg) shows the broad projecting base, tall first body, three diminishing upturned eaves and low crown. These features were compared with the archive south and southeast views and the photo published in 2026. Camera poses are approximate and modeled profiles are more regular than the weathered stone. [Archive south](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984799047237991534&type=T) [Archive southeast](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984799049796992402&type=T)
+- The [southeast base render](seongju-beopsusa-pagoda-southeast-base.jpg) shows the lower cap overhang, shallow ansang recesses and the upper pedestal pilasters. The archive detail shows the cap and pilasters, while the Academy text and study establish the panel count. The archive lists no individual capture dates. [Archive pedestal detail](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984799050652992731&type=T)
+- Blender 5.3 checked the bounds of the reimported GLB and cast 24 rays across the twelve recesses and adjacent stone, 60 through roof soffit courses and 24 through the mid-face and lifted corner zones. The focused validator passed with 540,476 bytes, 8,780 triangles, one draw call, zero textures and zero warnings. Exported bounds are 3.87 x 5.80 x 3.87 m. Only original geometry, vertex colors and Blender renders are included.
+
+## Next regional revision
+
+Carry forward Sokcho's Hyangseongsa Site Three-story Stone Pagoda. The Academy records small bell-hanging holes on both sides of the eave corners and the baseline omits them. Use the 2018 survey and public underside views to establish the supported locations and bore directions before editing. Check the openings in a low oblique and retain the three-roof silhouette and five soffit steps per tier. Preserve the baseline ceilings of 709,180 bytes and 15,468 triangles, one draw call, zero textures, the 4.33 m height and unplaced status. [Sokcho baseline](sokcho-hyangseongsa-pagoda.md) [Academy construction account](https://encykorea.aks.ac.kr/Article/E0062934) [KHS survey archive](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748267362900518&ctptNo=1123204430000&ctptUid=13898859669935200355)

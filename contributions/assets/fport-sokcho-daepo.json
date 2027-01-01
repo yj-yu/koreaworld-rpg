@@ -1,0 +1,19 @@
+{
+  "id": "fport-sokcho-daepo",
+  "kind": "landmark",
+  "name": "Daepo harbour seafood market, Sokcho (속초 대포항)",
+  "files": [
+    "models/heroes/fport-sokcho-daepo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.60705,
+    38.173731
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_fport_sokcho_daepo.py. The ring of curved market blocks round the inner basin, the tent links and the harbour footbridge with its raking mast were compared with https://tong.visitkorea.or.kr/cms/resource/56/4066656_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the pivot is the middle of the basin. Stall fronts, hall heights and boats are estimated. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+}

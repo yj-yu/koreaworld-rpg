@@ -1,0 +1,19 @@
+{
+  "id": "jamsil-sofitel",
+  "kind": "landmark",
+  "name": "Sofitel Ambassador Seoul at 209 Jamsil-ro (소피텔 앰배서더 서울)",
+  "files": [
+    "models/heroes/jamsil-sofitel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.10622230123,
+    37.51388170347
+  ],
+  "notes": "Original model of the 32-storey hotel on parcel 22_11 #86. The architect describes dark grey cladding, a lake-facing south curtain wall, an angled west face and a skylight over the sky lounge at https://www.haeahn.com/ko/project/detail.do?prjctSeq=2763. The pool on floor 16 and roof bar on floor 32 follow https://www.sofitel-seoul.com/wellness/pool-2026/ and https://www.sofitel-seoul.com/dining/latitude32/. KT Estate describes the shared retail levels and second-floor link at https://www.ktestate.com/pr/newsView.asp?hSEQ=1256. This asset includes the link to the KT office on parcel #88. Its position and span, window angles, entrances, room curtains, lamps, pool lighting and roof layout are estimates. The lift and stairs serve gameplay. Kept the original street outline, terrain, shops and 130 m map height. Original lettering identifies the place. No photos, logos or map imagery are embedded. Rebuild both towers with scripts/gen-songpa-lakefront.mjs."
+}

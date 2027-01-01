@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-naganeupseong-gate",
+  "kind": "landmark",
+  "name": "Suncheon Naganeupseong South Gate (Ssangcheongnu) (순천 낙안읍성 남문 쌍청루)",
+  "files": [
+    "models/heroes/suncheon-naganeupseong-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3390814,
+    34.9057222
+  ],
+  "notes": "Procedural model of Ssangcheongnu, the south gate of Naganeupseong in Suncheon (Historic Site), with its square barbican and a short piece of the wall on both sides. The Academy of Korean Studies records walls 3 to 5 m high and a two-storey gate tower with a hipped-gable roof behind a square barbican of large stones (https://encykorea.aks.ac.kr/Article/E0011626). Position, bearing, roof size and the barbican plan, set to the left of the passage and open to the right, were compared by eye with satellite imagery; no imagery is stored. Bay widths, heights, stairs, parapets and colours are estimates. The rest of the fortress wall is not modelled."
+}

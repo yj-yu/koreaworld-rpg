@@ -1,0 +1,44 @@
+# Five-story Stone Pagoda of Geumsansa Temple, Gimje
+
+The worktree was clean at `1b223893` after Buyeo Jeongnimsa. Jecheon Hanbyeongnu and Namwon Gwanghallu both have committed GLBs and manifests, so neither tier-two candidate was eligible for a new asset. The local GLBs, manifests, generators and placement metadata and the live main, local-assets and regional art trees showed no Geumsansa or Gimje match. The asset wishlist had no assignees or comments. Searches for Geumsansa and 금산사 found no open issue, and the open art pull request covered Beomeosa. Cheomseongdae has a separate branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional work](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The pagoda stands on the Songdae terrace just south of the ordination platform, above the temple courtyard near Mireukjeon. The scope covers the pagoda and its stone footing. The Korea Heritage Service map control gives WGS84 longitude 127.053868473384 and latitude 35.7234370479718. The Academy of Korean Studies description and the 2007 oblique photograph establish its position beside the ordination platform. The locator supplies the provisional manifest origin. The west approach is identified in the KHS photograph caption. The asset uses local +Z as the west reference-facing side, with the exact bearing, base center and terrace elevation pending a georeferenced survey or orthophoto. The GLB remains unplaced. [Heritage designation and locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123500250000) [Academy of Korean Studies](https://encykorea.aks.ac.kr/Article/E0007810) [2007 oblique photograph](https://commons.wikimedia.org/wiki/File:Korea-Gimje-Geumsansa_Ocheung_Seoktap_4154-07.JPG)
+
+| Feature | Published evidence | Model |
+| --- | --- | --- |
+| Overall height | Academy of Korean Studies gives 7.2 m. The University of Ulsan field guide gives 7.62 m, with no common survey datum established from the two accounts. | 7.20 m from the modeled footing to the finial tip, following AKS. |
+| Base | AKS describes a narrower lower tier, assembled cap slabs and separate inserted bearing stones. | 3.55 m square overall. Dimensions and joint spacing are visual estimates. |
+| Roof and tower body | Five roof stones with shallow three-step corbels, wide corner pilasters and gradual taper. The first roof consists of two pieces. | Roof spans taper from 2.89 m to 1.74 m. Course heights, lift and projections are visual estimates. The first roof is simplified as one modeled stone. |
+| Crown | The oversized square finial block can read as an extra story. A fluted finial and bead terminate the stack in the photographs. | Crown starts at about 5.67 m. The profile and stylized fluting are visual estimates. |
+
+[Academy of Korean Studies construction description](https://encykorea.aks.ac.kr/Article/E0007810) [University of Ulsan field guide](https://history.ulsan.ac.kr/history/1613?action=view&no=119646) [2015 KHS west photograph](https://www.heritage.go.kr/unisearch/images/treasure/thumb/2021051108493202.jpg)
+
+## Blender verification
+
+- [West silhouette](gimje-geumsansa-pagoda-west.jpg) uses an approximate west-oblique view of the reimported GLB. Compare the tall first body, five progressively smaller roof stones and the oversized sixth-looking crown support with the 2015 KHS image. The first pass exaggerated lift at the eave corners. The final profile lowers the corners while keeping their continuous rise.
+- [Low oblique masonry view](gimje-geumsansa-pagoda-corbels.jpg) checks the three shallow underside courses below the broader flare, the wide pilasters and the separate bearing course over the stylobate cover. Compare with the 2007 oblique view and the AKS description. Exact block joints, the first roof split, carved ornament and weathering remain simplified. The photographs served as visual references for original Blender geometry, with no photo textures.
+
+The focused GLB check and all 13 manifest checks passed with zero warnings. The export is 1,226,900 bytes with 18,620 triangles, one draw call and zero textures. The bounds are 3.55 x 7.20 x 3.55 m in Y-up coordinates, with the base at Y=0. All 13 validator self-tests passed.
+
+## Next revision round
+
+Carry forward Namwon Gwanghallu for a main-ridge revision. Match the pond-side camera and ridge endpoints to the 2015 KHS photograph, compare the existing quartic lift with the broader shallow sag shown there and in survey sheet A-06, and revise only where they agree. Recheck the complete pavilion silhouette and the attached east-wing junction from the south and southwest. Keep the existing envelope of 1,540,380 bytes, 37,301 triangles and one draw call. [Namwon baseline](namwon-gwanghallu.md) [2015 pond-side photograph](https://www.heritage.go.kr/unisearch/images/treasure/thumb/2021051117363802.jpg) [KHS survey archive](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748262101900042&ctptNo=1123502810000&ctptUid=13898859668960200274)
+
+## First roof joint revision
+
+The clean worktree at `022519e3` followed the Gunwi Jibosa round, which queued this revision. Both tier-two entries already had committed GLBs and manifests. Wishlist #63 had no assignees or comments, no open Gimje assignment surfaced, and the active regional PR covered Busan Beomeosa. The hero inventory and placement metadata show a single unplaced Gimje asset. [Gunwi handoff](gunwi-jibosa-pagoda.md) [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+The Academy describes two stones in the first roof and single stones in the higher roofs. The full-resolution 2015 KHS west photo shows the first-roof joint exiting left of center on the west eave and continuing across the soffit. The 2007 low oblique shows a joint line across the first-roof underside. The views establish the visible joint, while the opposite exit and through-stone path remain inferred. The linked journal figure was unavailable from its host during this pass. [Academy construction entry](https://encykorea.aks.ac.kr/Article/E0007810) [2015 KHS west reference](https://www.heritage.go.kr/unisearch/images/treasure/2021051108493202.jpg) [2007 oblique reference](https://commons.wikimedia.org/wiki/File:Korea-Gimje-Geumsansa_Ocheung_Seoktap_4154-07.JPG)
+
+The first roof now consists of two pieces of original Blender geometry. An approximately 12 mm joint at local X=-0.40 m runs across the upper roof, eave edge and three corbel courses. The straight cut, width and rear exit are visual estimates. The roof keeps its 2.89 m estimated span and original corner heights. Fewer samples between corners on the first roof keep the export within its prior budget. The other roofs are generated as before. The 7.20 m overall height follows the Academy. The 3.55 m square footing remains a model estimate. The provisional KHS origin remains [127.053868, 35.723437]. Confirm the footing center, terrace grade and true bearing before placement.
+
+- The [baseline detail](gimje-geumsansa-pagoda-baseline-roof-joint.jpg) and [revised detail](gimje-geumsansa-pagoda-revision-roof-joint.jpg) use the same low west-oblique camera on reimported GLBs. The revised seam crosses the eave and continues up the three soffit treads, as in the west reference. Six downward rays at the two opposite overhangs hit stone at all three sampled X positions on the baseline. On the revision they pass through at X=-0.40 m and hit stone on either side at X=-0.43 and -0.37 m.
+- The [revised west approach](gimje-geumsansa-pagoda-revision-west.jpg) retains the broad base, tall first story, five receding roofs and enlarged crown seat seen in the 2015 photo. The camera approximates the approach. The modeled crown and masonry edges remain simplified.
+
+The focused asset check passed with zero warnings at 1,209,452 bytes, 18,352 triangles, one draw call and zero textures. The Y-up bounds remain 3.55 x 7.20 x 3.55 m with the base at Y=0.
+
+## Next regional revision
+
+Queue the Jukjang-ri Five-story Stone Pagoda in Gumi for a south niche review. The 2015 courtyard photo and the Academy archival view both show projecting jambs and a raised sill around the opening. Compare those features against the current rectangular recess from a matched south oblique. Use the photographs to resolve the shape and placement before estimating the projection. Verify the niche and five-roof silhouette within the existing 104,720-byte, 1,660-triangle, one-draw-call envelope. Keep the asset unplaced. [Gumi audit](gumi-jukjangri-pagoda.md) [2015 KHS courtyard view](https://www.heritage.go.kr/unisearch/images/national_treasure/2021070710384302.JPG) [Academy archival view](https://devin.aks.ac.kr/image/473afa3f-1a90-4fa7-9e01-92b79c3ef632?preset=orig)

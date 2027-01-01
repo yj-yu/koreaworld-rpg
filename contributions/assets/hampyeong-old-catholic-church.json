@@ -1,0 +1,19 @@
+{
+  "id": "hampyeong-old-catholic-church",
+  "kind": "landmark",
+  "name": "Former Hampyeong Catholic Church (구 함평성당)",
+  "files": [
+    "models/heroes/hampyeong-old-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.516478,
+    35.062292
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001170000000: begun in 1949, destroyed in the war, finished in 1952. Parish rooms on the ground floor, church on the upper floor, octagonal bell tower in the middle of the front, 581.8 m2 on two floors. Plan and heading from the mapped outline. Front, gallery and stair after the official photograph. Estimated: heights, the lower windows, the right flank and the back. The hanging sign is left blank."
+}

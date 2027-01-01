@@ -1,0 +1,19 @@
+{
+  "id": "busan-old-dongnae-station",
+  "kind": "landmark",
+  "name": "Old Dongnae Station (부산 구 동래역사)",
+  "files": [
+    "models/heroes/busan-old-dongnae-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.090035,
+    35.197803
+  ],
+  "notes": "Registered heritage no. 753 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0007530000000/21): station of 1934, the first one finished on the Donghae Nambu line, 269 m2. The long gabled roof with a steep gable on each long side, the platform roof on posts with struts, the projecting office bay, the cream walls over a band with dark boulders and the green doors follow the official photographs. Estimated: plan of 25 x 11 m and heading come from the mapped outline, the side of the platform from the railway viaduct behind it; heights, roof pitch, the windows of the town side and of the far end, which the photographs show only from above or not at all, are read by eye. The badge on the gable is a plain plate."
+}

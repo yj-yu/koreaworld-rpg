@@ -1,0 +1,96 @@
+{
+ "hero": {
+  "id": "county-buyeo-hall",
+  "name": "부여군청",
+  "gu": "충남 부여군",
+  "lat": 36.2757,
+  "lon": 126.909899,
+  "h": 19,
+  "exclusionRadius": 37,
+  "exclusionOutline": [
+   [
+    -17.8,
+    30
+   ],
+   [
+    -17.8,
+    -32.4
+   ],
+   [
+    2.5,
+    -32.4
+   ],
+   [
+    2.5,
+    -14
+   ],
+   [
+    11.6,
+    -14
+   ],
+   [
+    11.6,
+    8
+   ],
+   [
+    8.8,
+    8
+   ],
+   [
+    8.8,
+    20
+   ],
+   [
+    2.5,
+    20
+   ],
+   [
+    2.5,
+    30
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 19.93,
+ "meta": {
+  "id": "county-buyeo-hall",
+  "r": 37,
+  "far": false,
+  "near": 1100,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/county-buyeo-hall.glb",
+  "ry": 1.5708,
+  "coll": [
+   [
+    -29,
+    28.6,
+    -16.8,
+    1.2,
+    17
+   ],
+   [
+    -19.4,
+    -9.4,
+    6.6,
+    8.2,
+    0.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.2757,
+  126.909899,
+  40,
+  "실제 건물 부여군청"
+ ],
+ "i18n": {
+  "부여군청": "Buyeo County Office",
+  "충남 부여군": "Buyeo, Chungnam"
+ }
+}

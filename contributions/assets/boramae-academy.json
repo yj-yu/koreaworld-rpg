@@ -1,0 +1,19 @@
+{
+  "id": "boramae-academy",
+  "kind": "landmark",
+  "name": "Academy residential wings (보라매 아카데미 주거동)",
+  "files": [
+    "models/heroes/boramae-academy.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92415660658,
+    37.4912318612
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #66, Sindaebang-dong, Dongjak-gu, Seoul. Two long wings joined high above an open terrace, with a western landing. Retain the existing parcel height of 141.9 m. Compared 41 floors and the footprint at https://www.openstreetmap.org/way/166431180 (OpenStreetMap contributors) with the two aerial views of the roof in Esri World Imagery Wayback, releases 13851 and 12718. The heights, glazing, upper storey setbacks, mechanical equipment, signs and entrances are approximate. The lift and the accessible roof are for gameplay. Generated with scripts/gen-boramae-east.mjs. No external imagery, logos or geometry embedded."
+}

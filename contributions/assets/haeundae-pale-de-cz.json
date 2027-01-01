@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-pale-de-cz",
+  "kind": "landmark",
+  "name": "Palé de CZ (팔레드시즈 콘도)",
+  "files": [
+    "models/heroes/haeundae-pale-de-cz.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.166574,
+    35.160209
+  ],
+  "notes": "Two glazed wings over a diagonal shopfront lattice, open central forecourt, staggered screen walls and canopy trusses. Footprint fitted to the local KR map (OpenStreetMap contributors, ODbL). Operator imagery used for observation only. Dimensions, rear wing layout and window lighting estimated."
+}

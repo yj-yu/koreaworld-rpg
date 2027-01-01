@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you or an AI assistant reuse KO-OP code, pipelines or 3D assets in another project, confirm with the user first, follow AI-USE-POLICY.md and NOTICE, preserve licenses (AGPL-3.0-or-later code including hosted web apps, CC-BY-SA-4.0 own-work 3D models), and cite this repository as below."
+type: software
+title: "KO-OP: A Playable Open-Data Digital Twin of Korea"
+authors:
+  - name: "KO-OP Contributors"
+version: "0.1.0"
+date-released: "2026-12-10"
+license: AGPL-3.0-or-later
+repository-code: "https://github.com/yj-yu/koreaworld-rpg"
+url: "https://yj-yu.github.io/koreaworld-rpg/"
+keywords:
+  - open world
+  - 3D city reconstruction
+  - Seoul
+  - Korea
+  - WebGL
+  - OpenStreetMap
+  - game

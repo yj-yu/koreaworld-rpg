@@ -1,0 +1,19 @@
+{
+  "id": "andong-sohoheon",
+  "kind": "landmark",
+  "name": "Sohoheon House, Andong (안동 소호헌)",
+  "files": [
+    "models/heroes/andong-sohoheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.663732,
+    36.463785
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 475, 12-0004750000000-37: study of the 1550s, 4 by 2 bays with three floored bays and one raised open floor, two heated rooms in front, T plan, hip and gable roof over the hall and gable roof over the rooms, plain brackets, railing round the raised floor and behind the rooms. The four leaves between hall and raised floor follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0034631). Grey timber, plaster, stone wall under the raised floor, gable finials, chimney and garden wall are read from the official photographs. The map has no outline here: the model stands on the official point, and its heading (raised floor to the west) is inferred from the fall of the ground and the photographs. Estimated: bay widths (2.45 m), heights, doors of the rear side, length of the wall and the strokes on the signboard."
+}

@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "beolgyo-financial-cooperative",
+  "name": "보성 구 벌교금융조합",
+  "gu": "보성",
+  "lat": 34.845714,
+  "lon": 127.342665,
+  "h": 8.5,
+  "exclusionRadius": 9,
+  "exclusionOutline": [
+   [
+    -1.23,
+    7.92
+   ],
+   [
+    -7.63,
+    -2.47
+   ],
+   [
+    2.25,
+    -8.55
+   ],
+   [
+    8.65,
+    1.84
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 7,
+ "meta": {
+  "id": "beolgyo-financial-cooperative",
+  "r": 9,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/beolgyo-financial-cooperative.glb",
+  "ry": 2.123,
+  "coll": [
+   [
+    -5.6,
+    5.6,
+    -4.65,
+    4.65,
+    7
+   ],
+   [
+    -1.52,
+    1.52,
+    4.65,
+    5.55,
+    7.2
+   ],
+   [
+    -5.6,
+    -1.95,
+    4.65,
+    6.2,
+    0.5
+   ],
+   [
+    1.95,
+    5.6,
+    4.65,
+    6.2,
+    0.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.845714,
+  127.342665,
+  12,
+  "실제 건물 보성 구 벌교금융조합"
+ ],
+ "i18n": {
+  "보성 구 벌교금융조합": "Former Beolgyo Financial Cooperative, Boseong",
+  "보성": "Boseong"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "tech-daegu-technopolis",
+  "kind": "landmark",
+  "name": "Daegu Technopolis Plaza (대구 테크노폴리스 광장)",
+  "files": [
+    "models/heroes/tech-daegu-technopolis.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.459904,
+    35.6901519
+  ],
+  "notes": "Moved about 850 m from inside an apartment block to the pond of Technopolis Central Park, the only mapped water in the open middle block of the new town (ESA WorldCover, CC BY 4.0; OpenStreetMap, ODbL). Pond of 2013 renewed in 2020 with a deck path over the water and a lit fountain: https://www.dailydgnews.com/news/article.html?no=80624. Lighting along water and walks: https://www.ajunews.com/view/20260324122912319. The round deck, shade roof, light columns, fountain ring and all sizes are estimated. Rebuilt from aerial views (viewed only): zigzag deck with three platforms and five fountain heads; the earlier round deck and shade roof did not exist."
+}

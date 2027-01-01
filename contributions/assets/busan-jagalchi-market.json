@@ -1,0 +1,19 @@
+{
+  "id": "busan-jagalchi-market",
+  "kind": "landmark",
+  "name": "Busan Jagalchi Seafood Market (부산 자갈치시장)",
+  "files": [
+    "models/heroes/busan-jagalchi-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.03055,
+    35.09675
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL). Folded sail roof read from an aerial view, stone walls with ribbed bands, louvres, teal glass corners, blue bands and the roof lattice from a photo at https://english.visitkorea.or.kr, both for reference only. Estimated: roof heights, the quay side facade, window layout and struts. No lettering."
+}

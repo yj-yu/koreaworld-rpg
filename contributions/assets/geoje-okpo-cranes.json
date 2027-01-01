@@ -1,0 +1,19 @@
+{
+  "id": "geoje-okpo-cranes",
+  "kind": "landmark",
+  "name": "Okpo Shipyard Goliath Cranes, Geoje (거제 옥포 조선소 골리앗 크레인)",
+  "files": [
+    "models/heroes/geoje-okpo-cranes.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.700232,
+    34.874326
+  ],
+  "notes": "Rail lines, spans, girder ends, trolley places and colours were read from an aerial view with the lean of the tops taken out (reference only, not stored). Two orange cranes with twin girders, one plate leg on a long sill and one slender A-frame leg. The height ratio follows the shadow lengths. Estimated: heights, girder depth, leg sections, trolleys, hook blocks, cab, stair shaft and bogies. No lettering."
+}

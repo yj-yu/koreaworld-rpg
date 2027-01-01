@@ -1,0 +1,19 @@
+{
+  "id": "goheung-sorokdo-directors-residence",
+  "kind": "landmark",
+  "name": "Former Director's Residence, Sorokdo, Goheung (고흥 구 소록도갱생원 원장 관사)",
+  "files": [
+    "models/heroes/goheung-sorokdo-directors-residence.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.13239,
+    34.514936
+  ],
+  "notes": "Registered heritage no. 75 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000750000000/36): residence of 1934 of the director who commanded the hospital, on a rise with a view of the sea: a house of one storey and a guest house of two storeys joined by a passage; 388.3 m2 with its annexes. Its comfort stood in sharp contrast to the hardship of the patients. Red brick, white hoods and gable boards, the white porch, dark framed windows, the many sided bay with its white band, low tiled roofs and the clipped garden by the gravel drive follow the official photographs. Estimated: the mapped outline of 219 m2 gives position, heading and size, and is read as house and guest house; the separate annexes are not mapped and left out. Where the bay sits on the side of the sea, the heights, the rear and the guest house are read from two photographs or assumed. The fireplace and the interior are not shown."
+}

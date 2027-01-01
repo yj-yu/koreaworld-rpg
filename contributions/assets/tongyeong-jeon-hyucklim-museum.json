@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-jeon-hyucklim-museum",
+  "kind": "landmark",
+  "name": "Jeon Hyuck Lim Art Museum, Tongyeong (통영 전혁림미술관)",
+  "files": [
+    "models/heroes/tongyeong-jeon-hyucklim-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.415128,
+    34.826514
+  ],
+  "notes": "Art museum of 2003 on the site of the painter's house, walls covered with some 7,500 painted tiles (https://www.news-wa.com/amp/travel/tour-korea/2026/08/22/20260822500061). Narrow gabled porch, stair in two flights, printed tile fields, red and purple tile columns, the mural over the whole third floor front, corner block and banner follow the visitor photo on https://www.ktriptips.com/kor/culture/130692 in simplified form (viewed only); plan from OpenStreetMap (ODbL) and the aerial view. Heights, the corner block's size, sides and back are estimated."
+}

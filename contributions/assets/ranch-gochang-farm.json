@@ -1,0 +1,19 @@
+{
+  "id": "ranch-gochang-farm",
+  "kind": "landmark",
+  "name": "Sangha Farm, Gochang (고창 상하농원)",
+  "files": [
+    "models/heroes/ranch-gochang-farm.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.45351,
+    35.44741
+  ],
+  "notes": "Livestock barns of Sangha Farm, Jaryong-ri, Sangha-myeon, Gochang. Two mapped outlines (OpenStreetMap / Overture) and public satellite imagery, looked at for comparison only, give the plan: a 45 m barn with a raised ridge vent and a west cross wing, a shorter barn of the same section across a red paved passage, an east barn with a lean-to and three round white ridge vents, light grey metal roofs whose south hipped ends look white, sand paddocks, a small dark shelter to the north and a stack of turquoise wrapped bales. Photograph looked at for comparison only: https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=1ab4a3d8-3f8d-408c-96dc-1dc4daf49c57 shows a small timber shed elsewhere in the park with brown vertical boards, brown rail fences and black and white cows; the boards, fences and cows follow it. Two more pages (cotid 5947a47d-e906-4283-8a4c-da5bec32abd1 and 87c982f3-2454-4919-8d13-b86c6b1b2b73) show the sheep pasture and a brick gabled hall whose identity is not certain; nothing was taken from them. No photograph of these barns at eye level was found: eave and ridge heights, wall boards, open sides, doors, windows, the sign and the interior are estimates."
+}

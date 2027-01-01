@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ferry-island-pier",
+  "kind": "landmark",
+  "name": "Korean Island Ferry Pier and Floating Pontoon Archetype (한국 섬 여객선선착장 부잔교 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-ferry-island-pier.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.9082,
+    37.4827
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean island ferry piers with pitched-roof waiting hall on a basalt and granite seawall plinth, wind-shelter canopy, sloped steel-truss gangway ramp descending to a floating pontoon dock with mooring bollards and fenders, and harbor entry beacon tower (est, approxFacade, approxDims)."
+}

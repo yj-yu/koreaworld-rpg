@@ -1,0 +1,19 @@
+{
+  "id": "tea-hadong-wild-tea",
+  "kind": "landmark",
+  "name": "Hadong Wild Tea Field Garden (하동 야생차밭 다원)",
+  "files": [
+    "models/heroes/tea-hadong-wild-tea.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.64298,
+    35.21303
+  ],
+  "notes": "Moved about 380 m from the river bank to the spur above Jeonggeum village; village point, terraced tea and the pavilion on top from https://info.koreacharts.com/tour/2786985/contents.html, rows along the lie of the land and rocks from https://www.telltrip.com/domestic-travel/hadong-wild-tea-fields-fao-heritage/. The exact spur, the eight-sided pavilion, the path and the rows, which follow the contours of the terrain model, are estimated."
+}

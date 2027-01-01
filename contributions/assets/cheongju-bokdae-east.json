@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-bokdae-east",
+  "kind": "landmark",
+  "name": "East apartment towers in Bokdae-dong, Cheongju (청주 복대동 동쪽 주거동)",
+  "files": [
+    "models/heroes/cheongju-bokdae-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4286933,
+    36.643751
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-bokdae-east.mjs. Footprints by OpenStreetMap contributors (ODbL). Distribution of storeys, dimensions, facade and lighting estimated. See audit/regional-landmarks/cheongju-bokdae-east.md."
+}

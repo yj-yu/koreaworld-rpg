@@ -1,0 +1,19 @@
+{
+  "id": "lescape-hotel",
+  "kind": "landmark",
+  "name": "L'Escape Hotel at 67 Toegye-ro (레스케이프 호텔)",
+  "files": [
+    "models/heroes/lescape-hotel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97947329849,
+    37.55971315908
+  ],
+  "notes": "Original model of AK Tower B on game parcel 0_1 #366. The hotel locates the entrance in a lane at https://www.josunhotel.com/hotel/lescape.do. The separate office wing and 25-storey hotel follow https://dealsite.co.kr/articles/79357. The building skips number 13 and the hotel occupies levels 6 to 26 according to https://www.newsis.com/view/NISX20180717_0000366544. The two entrance types follow https://www.laughtraveleat.com/lescape-hotel-review-seoul-south-korea/. The black and gold grille, canopy lights and lanterns draw on the caption for https://cache.marriott.com/content/dam/marriott-digital/lc/apec/hws/s/sellm/en_us/photo/unlimited/assets/lc-sellm-exterior-39425.jpg. The window grid and roof name draw on the caption for https://dynamic-media-cdn.tripadvisor.com/media/photo-o/31/f1/b5/9b/caption.jpg. The street bay and stone plinth draw on the image descriptions at https://ameblo.jp/seoulfun-chika/entry-12755930348.html. Modelled from the map survey, terrain, written references and captions. The choice of west lane, floor spacing, entrance details, lights and roof equipment are estimates. The lift and stairs serve the game. All surfaces and lettering were drawn procedurally. No source images, logos or third-party art are embedded. Rebuild with scripts/gen-lescape-hotel.mjs."
+}

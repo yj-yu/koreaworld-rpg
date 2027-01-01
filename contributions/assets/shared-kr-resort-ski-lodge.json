@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-resort-ski-lodge",
+  "kind": "landmark",
+  "name": "Korean Ski Resort Base Lodge and Chairlift Station Archetype (한국 스키장 베이스로지 리프트 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-resort-ski-lodge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6805,
+    37.6442
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean mountain ski resort base lodges with asymmetrical pitched dark-zinc alpine roof, warm cedar eaves, double-height slope-facing glazed curtain wall, elevated snow terrace deck with ski racks, lower chairlift steel gantry with exposed bullwheel, lift tower with cables and night-skiing floodlights, and alpine conifers (est, approxFacade, approxDims)."
+}

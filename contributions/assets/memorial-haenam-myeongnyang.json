@@ -1,0 +1,19 @@
+{
+  "id": "memorial-haenam-myeongnyang",
+  "kind": "landmark",
+  "name": "Haenam Usuyeong Myeongnyang Victory Memorial Park (해남 우수영 명량대첩기념공원)",
+  "files": [
+    "models/heroes/memorial-haenam-myeongnyang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.309945,
+    34.572273
+  ],
+  "notes": "Myeongnyang victory memorial park at Usuyeong, laid out from an aerial picture (viewed only): the exhibition hall of the battle opened in 2017, the victory tower on its round court, the older hall with a brown two-tier hipped roof and a purple-blue pyramid skylight with a shed annex behind, the militia figures and the stones. The visitor guide https://www.ktriptips.com/kor/culture/2708333 says the 2017 hall is modelled on a panokseon warship and has one basement and three storeys; https://www.ktriptips.com/kor/tourspot/126313 lists the tower, the relics hall, the Usuyeong exhibition hall, the figures and the stele. Plans, roof forms and roof colours follow the picture. Heights (hall 13 to 17 m, tower about 14 m) are estimated from shadow lengths. Facade materials, windows, tower form, figures, stones and the sign on the older hall are estimated."
+}

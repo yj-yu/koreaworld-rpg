@@ -1,0 +1,21 @@
+{
+ "source": "OpenStreetMap contributors, ways with highway and maxspeed, through the Overpass API",
+ "license": "ODbL-1.0",
+ "osmBase": "2026-12-20T22:30:17Z",
+ "boxes": 24,
+ "waysRead": 70399,
+ "waysWithLimit": 67667,
+ "waysKept": 64463,
+ "waysByLimit": {
+  "20": 1859,
+  "30": 4801,
+  "40": 3399,
+  "50": 6574,
+  "60": 9536,
+  "70": 5978,
+  "80": 11610,
+  "90": 2019,
+  "100": 14668,
+  "110": 4019
+ }
+}

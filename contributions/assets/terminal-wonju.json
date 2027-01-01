@@ -1,0 +1,19 @@
+{
+  "id": "terminal-wonju",
+  "kind": "landmark",
+  "name": "Wonju bus terminal, Dangye-dong (원주종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-wonju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.930932,
+    37.344752
+  ],
+  "notes": "Original exterior and painted light maps generated with scripts/blender/gen_hero_terminal_wonju.py and scripts/gen-terminal-wonju.mjs. The regional footprint kr:168,49 building 24 supplies the plan and the south block height of 56 m (OpenStreetMap contributors, ODbL). Esri World Imagery tiles https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101719/224228 and 101718/224228 show the two roof levels, rooftop equipment, planted corner, separate ramp and apron. The front and oblique photographs titled 원주시외버스터미널 정면 and 원주시외버스터미널 전경, and the parking photo 원주시외터미널2 at https://namu.wiki/w/원주종합버스터미널 show the dark recessed portal, two round brown piers, long glass bands, a taller glazed corner and the open parking decks. These are historical views. The retained public name reflects the 2022 consolidation. The height of the north block, exact panel and door positions, ramps, stairs, platform geometry, 18 bay positions, unbranded coaches and lighting are approximations. No photo, logo, outside mesh or imagery is included. 원주 단계동의 기존 본관 외곽과 높이를 유지했습니다. 옛 사진을 참고해 안쪽으로 들어간 정문, 둥근 기둥 한 쌍, 동쪽 모서리 유리창과 북쪽 주차장을 표현했습니다. 승차홈 위치, 출입구 세부 치수, 계단과 경사, 야간 조명은 게임용 추정입니다."
+}

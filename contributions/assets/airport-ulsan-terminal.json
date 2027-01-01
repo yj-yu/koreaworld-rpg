@@ -1,0 +1,19 @@
+{
+  "id": "airport-ulsan-terminal",
+  "kind": "landmark",
+  "name": "Ulsan Airport Terminal (울산공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-ulsan-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.35578,
+    35.59288
+  ],
+  "notes": "Own model of the Ulsan Airport terminal, 8,886 m2, December 1997 (https://encykorea.aks.ac.kr/Article/E0068324): stepped green flat roofs, eight sided tower, kerb canopy with two porches, boarding bridges. Outline from OpenStreetMap (ODbL). The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Heights, glazing, wall panels and bridge lengths are estimated."
+}

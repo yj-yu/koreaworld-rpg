@@ -1,0 +1,19 @@
+{
+  "id": "obs-pyeongchang-balwangsan",
+  "kind": "landmark",
+  "name": "Balwangsan Summit Skywalk, Pyeongchang (평창 발왕산 기스카이워크 전망대)",
+  "files": [
+    "models/heroes/obs-pyeongchang-balwangsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.671965,
+    37.611836
+  ],
+  "notes": "Original geometry from scripts/gen-obs-pyeongchang-balwangsan.mjs. Plan, bearing and the line of the skywalk follow the public building footprint and satellite pictures. The look was compared with photographs on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=3a5c1b8e-8758-405f-8561-79d828bf4515 : tapered white tower on rubble stone with a tall timber window and green louvres, belvedere under a dark red hip roof, glass lift on its right, long hall with a red metal roof, stone piers and balconies, skywalk on two columns with curved arms, round deck with a white mast and stays, arched tunnel at the tower, glazed cantilever, and the barrel roofed chair lift station. The deck stands 64 m long as the resort states. Heights, bays, column sizes, colours and the position of the small station are estimates (est, approxFacade, approxDims). No resort name or emblem is shown. No image, logo, texture or external model is embedded."
+}

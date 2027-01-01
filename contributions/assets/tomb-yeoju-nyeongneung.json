@@ -1,0 +1,19 @@
+{
+  "id": "tomb-yeoju-nyeongneung",
+  "kind": "landmark",
+  "name": "Yeoju Nyeongneung Royal Tomb of King Hyojong (여주 효종 영릉)",
+  "files": [
+    "models/heroes/tomb-yeoju-nyeongneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6087453,
+    37.3128659
+  ],
+  "notes": "Original Blender model of the whole precinct: red gate, path with a small stone bridge, T-shaped hall, stele house, the small house west of the path and the two railed mounds, the queen below and the king above. Hall and stele house stand on outlines of the map data (OpenStreetMap, ODbL). The places and sizes of both mounds, the wall with its many sided back round the upper one, the ring of animal stones, the rows of guards, tables and lanterns, the bridge, the west house and the longer front wing of the hall follow Esri World Imagery, viewed only. The article gives both mounds a railing and full sets of stones, only the upper one a wall, and neither screen slabs (https://encykorea.aks.ac.kr/Article/E0037363). Ground heights along the site come from the elevation tiles of the game. The place of the red gate, heights, timber sizes and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces, not copies. Vertex colours only, no copied imagery, lettering or logos."
+}

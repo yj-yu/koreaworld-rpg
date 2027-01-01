@@ -1,0 +1,557 @@
+{
+  "catalog": "reusable-kr-terminals",
+  "batch": "reusable-kr-terminals",
+  "testFile": "tests/reusable-kr-terminals.mjs",
+  "archetypes": [
+    {
+      "variant": "hub",
+      "id": "shared-kr-terminal-hub",
+      "glb": "models/heroes/shared-kr-terminal-hub.glb",
+      "manifest": "contributions/assets/shared-kr-terminal-hub.json",
+      "triangles": 1886,
+      "bytes": 81468,
+      "drawCalls": 2,
+      "baseHeight": 15.5,
+      "minY": -6,
+      "footprint": [
+        52.4,
+        32.4
+      ]
+    },
+    {
+      "variant": "city",
+      "id": "shared-kr-terminal-city",
+      "glb": "models/heroes/shared-kr-terminal-city.glb",
+      "manifest": "contributions/assets/shared-kr-terminal-city.json",
+      "triangles": 1690,
+      "bytes": 71960,
+      "drawCalls": 2,
+      "baseHeight": 11.5,
+      "minY": -6,
+      "footprint": [
+        42.4,
+        26.4
+      ]
+    },
+    {
+      "variant": "town",
+      "id": "shared-kr-terminal-town",
+      "glb": "models/heroes/shared-kr-terminal-town.glb",
+      "manifest": "contributions/assets/shared-kr-terminal-town.json",
+      "triangles": 1420,
+      "bytes": 59496,
+      "drawCalls": 2,
+      "baseHeight": 8.5,
+      "minY": -6,
+      "footprint": [
+        32.4,
+        22.4
+      ]
+    }
+  ],
+  "standalone": {
+    "terminal-suncheon": "town",
+    "terminal-yeosu": "town"
+  },
+  "landmarks": [
+    {
+      "category": "terminal",
+      "variant": "hub",
+      "hero": {
+        "id": "terminal-incheon",
+        "name": "인천 종합버스터미널",
+        "gu": "인천 미추홀구",
+        "lat": 37.4422,
+        "lon": 126.7016,
+        "h": 16.12,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 18.24,
+      "meta": {
+        "id": "terminal-incheon",
+        "r": 34,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-hub.glb",
+        "ry": 0.08,
+        "scale": 1.04,
+        "coll": [
+          [
+            -22.1,
+            22.1,
+            -2.29,
+            9.1,
+            16.12
+          ],
+          [
+            -8.01,
+            8.01,
+            9.1,
+            11.23,
+            13.54
+          ],
+          [
+            -19.24,
+            -10.3,
+            12.58,
+            13.1,
+            3.33
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4422,
+        126.7016,
+        25,
+        "버스터미널 인천 종합버스터미널"
+      ],
+      "i18n": {
+        "인천 종합버스터미널": "Incheon Bus Terminal",
+        "인천 미추홀구": "Michuhol-gu, Incheon"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "hub",
+      "hero": {
+        "id": "terminal-daejeon",
+        "name": "대전 복합터미널",
+        "gu": "대전 동구",
+        "lat": 36.3511,
+        "lon": 127.4375,
+        "h": 16.28,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 71.82,
+      "meta": {
+        "id": "terminal-daejeon",
+        "r": 34,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-hub.glb",
+        "ry": -1.32,
+        "scale": 1.05,
+        "coll": [
+          [
+            -22.31,
+            22.31,
+            -2.31,
+            9.19,
+            16.28
+          ],
+          [
+            -8.09,
+            8.09,
+            9.19,
+            11.34,
+            13.67
+          ],
+          [
+            -19.43,
+            -10.4,
+            12.71,
+            13.23,
+            3.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3511,
+        127.4375,
+        25,
+        "버스터미널 대전 복합터미널"
+      ],
+      "i18n": {
+        "대전 복합터미널": "Daejeon Complex Bus Terminal",
+        "대전 동구": "Dong-gu, Daejeon"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "hub",
+      "hero": {
+        "id": "terminal-suwon",
+        "name": "수원 종합버스터미널",
+        "gu": "경기 수원시",
+        "lat": 37.2506,
+        "lon": 127.0195,
+        "h": 15.81,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 34.55,
+      "meta": {
+        "id": "terminal-suwon",
+        "r": 33,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-hub.glb",
+        "ry": 2.15,
+        "scale": 1.02,
+        "coll": [
+          [
+            -21.68,
+            21.68,
+            -2.24,
+            8.93,
+            15.81
+          ],
+          [
+            -7.85,
+            7.85,
+            8.93,
+            11.02,
+            13.28
+          ],
+          [
+            -18.87,
+            -10.1,
+            12.34,
+            12.85,
+            3.26
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2506,
+        127.0195,
+        25,
+        "버스터미널 수원 종합버스터미널"
+      ],
+      "i18n": {
+        "수원 종합버스터미널": "Suwon Bus Terminal",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "city",
+      "hero": {
+        "id": "terminal-chuncheon",
+        "name": "춘천 시외버스터미널",
+        "gu": "강원 춘천시",
+        "lat": 37.8639,
+        "lon": 127.7176,
+        "h": 11.27,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 90.94,
+      "meta": {
+        "id": "terminal-chuncheon",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-city.glb",
+        "ry": -0.76,
+        "scale": 0.98,
+        "coll": [
+          [
+            -16.41,
+            16.41,
+            -2.16,
+            6.55,
+            11.27
+          ],
+          [
+            8.04,
+            15.09,
+            9.21,
+            9.7,
+            3.14
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8639,
+        127.7176,
+        25,
+        "버스터미널 춘천 시외버스터미널"
+      ],
+      "i18n": {
+        "춘천 시외버스터미널": "Chuncheon Intercity Bus Terminal",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "city",
+      "hero": {
+        "id": "terminal-gangneung",
+        "name": "강릉 고속버스터미널",
+        "gu": "강원 강릉시",
+        "lat": 37.7544,
+        "lon": 128.8794,
+        "h": 11.27,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 35.29,
+      "meta": {
+        "id": "terminal-gangneung",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-city.glb",
+        "ry": 0.94,
+        "scale": 0.98,
+        "coll": [
+          [
+            -16.41,
+            16.41,
+            -2.16,
+            6.55,
+            11.27
+          ],
+          [
+            8.04,
+            15.09,
+            9.21,
+            9.7,
+            3.14
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7544,
+        128.8794,
+        25,
+        "버스터미널 강릉 고속버스터미널"
+      ],
+      "i18n": {
+        "강릉 고속버스터미널": "Gangneung Express Bus Terminal",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "city",
+      "hero": {
+        "id": "terminal-wonju",
+        "name": "원주 고속버스터미널",
+        "gu": "강원 원주시",
+        "lat": 37.3455,
+        "lon": 127.9301,
+        "h": 11.04,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 141.9,
+      "meta": {
+        "id": "terminal-wonju",
+        "r": 25,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-city.glb",
+        "ry": -2.05,
+        "scale": 0.96,
+        "coll": [
+          [
+            -16.08,
+            16.08,
+            -2.11,
+            6.41,
+            11.04
+          ],
+          [
+            7.87,
+            14.78,
+            9.02,
+            9.5,
+            3.07
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3455,
+        127.9301,
+        25,
+        "버스터미널 원주 고속버스터미널"
+      ],
+      "i18n": {
+        "원주 고속버스터미널": "Wonju Express Bus Terminal",
+        "강원 원주시": "Wonju, Gangwon"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "hub",
+      "hero": {
+        "id": "terminal-cheongju",
+        "name": "청주 고속버스터미널",
+        "gu": "충북 청주시",
+        "lat": 36.6258,
+        "lon": 127.4326,
+        "h": 15.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 59.02,
+      "meta": {
+        "id": "terminal-cheongju",
+        "r": 32,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-hub.glb",
+        "ry": 0.42,
+        "scale": 1,
+        "coll": [
+          [
+            -21.25,
+            21.25,
+            -2.2,
+            8.75,
+            15.5
+          ],
+          [
+            -7.7,
+            7.7,
+            8.75,
+            10.8,
+            13.02
+          ],
+          [
+            -18.5,
+            -9.9,
+            12.1,
+            12.6,
+            3.2
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.6258,
+        127.4326,
+        25,
+        "버스터미널 청주 고속버스터미널"
+      ],
+      "i18n": {
+        "청주 고속버스터미널": "Cheongju Express Bus Terminal",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "category": "terminal",
+      "variant": "hub",
+      "hero": {
+        "id": "terminal-cheonan",
+        "name": "천안 종합버스터미널",
+        "gu": "충남 천안시",
+        "lat": 36.8195,
+        "lon": 127.1563,
+        "h": 15.81,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 50.47,
+      "meta": {
+        "id": "terminal-cheonan",
+        "r": 33,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-terminal-hub.glb",
+        "ry": 2.68,
+        "scale": 1.02,
+        "coll": [
+          [
+            -21.68,
+            21.68,
+            -2.24,
+            8.93,
+            15.81
+          ],
+          [
+            -7.85,
+            7.85,
+            8.93,
+            11.02,
+            13.28
+          ],
+          [
+            -18.87,
+            -10.1,
+            12.34,
+            12.85,
+            3.26
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.8195,
+        127.1563,
+        25,
+        "버스터미널 천안 종합버스터미널"
+      ],
+      "i18n": {
+        "천안 종합버스터미널": "Cheonan Bus Terminal",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    }
+  ],
+  "own": {
+    "terminal-busan-nopo": "hub",
+    "terminal-busan-sasang": "hub",
+    "terminal-changwon": "city",
+    "terminal-daegu-seobu": "city",
+    "terminal-pohang": "city",
+    "terminal-ulsan": "city"
+  }
+}

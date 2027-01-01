@@ -1,0 +1,11 @@
+{"note":"Runs of the lines in hwaseong-wall.json for scripts/gen-hwaseong-walls.mjs. span, skip, at: metres along the line. from, to, skipJoin, via: the gate or tower met there. at: [section, first metre]. bare: no earth bank (half moon court).",
+"runs":[
+{"line":0,"span":[4.4,1981.2],"from":"hwaseomun","at":[[3,4.4],[4,371.2],[5,737.8],[10,1171.6],[9,1798]]},
+{"line":1,"span":[0,639.2],"from":"janganmun","to":"hwaseomun","skip":[597.2,627.1],"skipJoin":["seobukE","seobukW"],"at":[[1,0]]},
+{"line":1,"span":[639.4,672.6],"from":"hwaseomun","at":[[2,639.4]],"bare":1},
+{"line":2,"span":[8,455.9],"from":"hwahong","to":"janganmun","at":[[13,8],[12,57.4],[11,84.5],[8,156.6],[7,179.5],[6,329.6]]},
+{"line":3,"span":[0,25.5],"at":[[22,0]]},
+{"line":3,"span":[60.5,1416],"to":"changnyongmun","skip":[519.5,549.3],"skipJoin":"bongdon","at":[[21,60.5],[20,89],[19,154.4],[18,226.3],[29,369.5],[28,1065.4],[27,1115.2]]},
+{"line":4,"span":[5.4,116.9],"from":"changnyongmun","to":"nodae","at":[[26,5.4],[24,28.4]]},
+{"line":4,"span":[174.8,979],"to":"hwahong","via":[[933.2,"banghwa"],[939,"banghwa"]],"at":[[23,174.8],[25,197.7],[15,593.9],[16,681.3],[17,775.2],[14,873.4]]}
+]}

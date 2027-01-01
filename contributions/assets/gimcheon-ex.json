@@ -1,0 +1,19 @@
+{
+  "id": "gimcheon-ex",
+  "kind": "landmark",
+  "name": "Korea Expressway Corporation Headquarters, Gimcheon (한국도로공사 본사)",
+  "files": [
+    "models/heroes/gimcheon-ex.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.1887227,
+    36.1289245
+  ],
+  "notes": "Original model and window maps by scripts/gen-gimcheon-ex.mjs. Site context from OpenStreetMap contributors (ODbL), way 547562088. Building footprint, heights, rear, material finishes and grading estimated. See audit/regional-landmarks/gimcheon-ex.md."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "airport-yeosu-terminal",
+  "kind": "landmark",
+  "name": "Yeosu Airport Terminal (여수공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-yeosu-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.61399,
+    34.84026
+  ],
+  "notes": "Dedicated model of the Yeosu Airport passenger terminal on its mapped outline, a 113 x 24 m apron strip with a 90 x 35 m landside hall. A satellite view (Esri World Imagery, looked at for comparison only) gave the ten white barrel vaults, the green flat strip, the eleven white masts with booms over the grey roof, the lower blocks at both ends, the two boarding bridges, and the two solid and three glazed kerb canopies. No photograph of the front could be opened, so the glass front between white fins, the place of the 여수공항 sign, the doors, the apron wall and the slope direction of the grey roof are estimated. All heights are estimates judged from shadows and roof displacement in the satellite view."
+}

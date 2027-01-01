@@ -1,0 +1,33 @@
+# Ritual House at Geonwolleung Royal Tomb, Guri
+
+## Inventory and scope
+
+The worktree was clean at `12e6ebcf` after the committed Paju Hwaseokjeong round. In queue order, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu already had committed hero GLBs, manifests and generators. The local and active art inventories, live regional branch tree and placement data showed no Geonwolleung ritual house or Guri hero. Wishlist #63 had zero assignees and comments. Searches for 건원릉 and Geonwolleung returned no open issue, and regional PR #73 covers Busan Beomeosa. The model covers the shrine and its terrace at Donggureung. The tomb mound, stele shelter, gate, paths and surrounding grade are outside its footprint. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and bearing
+
+The Korea Heritage Service (KHS) designation map gives **[127.131092945385, 37.6242532510724]** in WGS84 for Treasure 1741. The Gyeonggi Cultural Foundation places the building between the red gate and the mound, below and south of the mound. The published site diagram supports that arrangement. Model +Z faces the entrance porch and approaching path. The origin is at the terrace center on the nominal ground plane and the model is in meters with +Y up. The KHS marker is provisional for the modeled origin. A georeferenced footprint or site survey is needed for the terrace center, grade and true approach azimuth before placement. [KHS designation map](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123117410000) [Foundation site account](https://gjicp.ggcf.kr/mediaObjects/146) [Site diagram](https://memory.library.kr/files/original/bc061b6db6c564900f8ca2cd9830386b.pdf#page=5)
+
+## Published construction and modeled dimensions
+
+| Feature | Published evidence | Model dimensions and interpretation |
+| --- | --- | --- |
+| Main hall and porch | The Foundation records a three-by-two-bay main hall and one-by-two-bay porch forming a T. The published inspection drawing shows four free-standing porch posts and the two-bay hall ends. | The modeled main post grid is 11.10 x 6.22 m and the porch is 4.36 m between post axes. These are approximate readings of the reproduction's proportions and scale bar. The original dimension strings were too soft to transcribe reliably. |
+| Gabled roofs | Guri describes double eaves and gabled roofs. KHS photos cataloged under the 2019 survey project show the lower porch ridge joining the main roof at right angles. The front and side gables have hanging vertical boards with a curved lower edge. The comparative study identifies the fan-shaped gable infill. | The main eave span is estimated at 13.44 m, the porch gable at 6.90 m and the overall height at 7.73 m. Eave curves and screen profiles were estimated from the photographs. The small roof figures and double-eave framing are simplified. |
+| Terrace and stairs | The Foundation describes four or more courses of long dressed stones and a worn cheek stone on the east ceremonial flight. The inspection plan and opposite-side photographs show two east flights, one west flight and an open approach to the porch across the paving. | The terrace is estimated at 13.2 x 18.4 m with 1.12 m of nominal rise. The two east stair widths are modeled at 1.64 m and 1.08 m. Five equal rises, the cheek profile, masonry joints and paving are simplified. |
+
+[KHS survey catalog](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502655327504523&ctptNo=1123117410000&ctptUid=13898859672694200583) [Published inspection plan, slide 29](https://www.kaah.or.kr/download/mailing/kaah_seminar_presentation2.pdf#page=29) [Guri construction record](https://guri.go.kr/culture/selectTourCntntsWebView.do?ctgry=2&key=1190&pageIndex=1&pageUnit=1000&searchCnd=ALL&tourNo=281) [Comparative study, slide 20](https://contents2.kocw.or.kr/KOCW/document/2017/hanseo/jangkyunghee261/4.pdf#page=20)
+
+The survey project dates to 2019. The catalog views used here have no individually confirmed capture dates. Geometry and vertex colors are original. References were used for visual inspection. Fine bracket carving, paint patterns and the exact stair-cheek carving remain unresolved.
+
+## Blender verification
+
+- The [approach render](guri-geonwolleung-jeongjagak-approach.jpg) was compared with the KHS oblique for the taller main ridge, lower perpendicular porch ridge, two visible curved gable screens and raised rectangular terrace. The asset uses a level base and simplified roof ornaments. [KHS oblique](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984452435603007505&type=T)
+- The [east detail render](guri-geonwolleung-jeongjagak-east-stairs-and-gable.jpg) was compared with the KHS east and front views for the two separated flights, the cheeks on the wider flight, and the open space below the curved porch screen. Blender ray checks on the reimported GLB verified the screen center and outer clearance, sightline through the porch, first and last treads on all three flights, the gap between the east flights, the relative ridge heights, open corner of the T-shaped roof and ground contact. [KHS east view](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984452436465007813&type=T) [KHS front view](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984452434773007245&type=T)
+- The focused GLB and single-manifest checks passed with zero warnings and errors. The GLB is 1,164,360 bytes with 33,032 triangles, one draw call and zero textures. It remains unplaced.
+
+Reproduce with `PYTHONDONTWRITEBYTECODE=1 blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_guri_geonwolleung_jeongjagak.py -- --review`.
+
+## Next regional revision
+
+Carry forward the **Gyeseong-ri stone lantern in Hwacheon** from the Paju handoff. The Academy of Korean Studies describes floral carving on the three rounded shaft collars and supplies a shaft close-up. Compare the collar close-up and KHS side views to the existing plain collar profiles before editing. Use only visible relief placement and depth, then check a close oblique and the full six-sided silhouette from the fenced approach. Preserve the existing ceilings of 254,592 bytes and 6,808 triangles, one draw call, zero textures and unplaced status. [Hwacheon baseline](hwacheon-gyeseongri-lantern.md) [Academy account and shaft photo](https://encykorea.aks.ac.kr/Article/E0064890) [KHS gallery](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123204960000&ctptUid=13898859670270200381)

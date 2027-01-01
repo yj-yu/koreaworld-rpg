@@ -1,0 +1,19 @@
+{
+  "id": "county-buyeo-hall",
+  "kind": "landmark",
+  "name": "Buyeo County Office (부여군청)",
+  "files": [
+    "models/heroes/county-buyeo-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.909899,
+    36.2757
+  ],
+  "notes": "Outline and heading from the mapped building, position, green roof deck, dark raised panels on the roof, stair head and the green canopy over the entrance compared with satellite imagery. No published description was found: the four floors, height, stone, windows, sign and small roof plant are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gimpo-aegibong-peace-park",
+  "kind": "landmark",
+  "name": "Aegibong Peace and Ecology Exhibition Hall (애기봉 평화생태전시관)",
+  "files": [
+    "models/heroes/gimpo-aegibong-peace-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.59414,
+    37.7531
+  ],
+  "notes": "Original Blender model of the exhibition hall. Outline and position from the Overture Maps building 애기봉 평화생태전시관 (OpenStreetMap contributors, ODbL). IROJE describes the competition scheme (https://iroje.com/?p=2654): exhibition rooms, a video room and a restaurant opening towards the views near the entrance, and a summit building of an entrance level, a basement and an upper level whose roof deck is reached by gentle outside steps from the southeast hill. A visitor report calls the exhibition hall a low building of board-marked concrete set into the slope and describes floor-to-ceiling windows with an open-air deck above in the observatory (https://www.thediscoveriesof.com/aegibong-peace-ecopark/). The Korea Tourism Organization page names a wall of floor-to-ceiling glass towards the Jogang estuary (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=8373b1b3-3c0c-46e4-98f5-f253adf93b19). Division into volumes, heights, windows, entrance court, roofs, lanterns and lighting are estimates. The four pale finger roofs with a broad band, the low dark roof between them with its curved southern edge, two pale bridges, the planted court and the paired garden walls follow the satellite picture (Esri World Imagery, viewed only); the door below the wider bridge is a guess (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gimpo_aegibong_peace_park.py with three vertex-coloured finishes, no copied imagery or lettering."
+}

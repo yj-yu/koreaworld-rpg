@@ -1,0 +1,96 @@
+{
+ "hero": {
+  "id": "yecheon-chogan-byeoldang",
+  "name": "예천권씨 초간종택 별당",
+  "gu": "예천",
+  "lat": 36.692322,
+  "lon": 128.397628,
+  "h": 7.87,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -11.65,
+    5.79
+   ],
+   [
+    -11.34,
+    0.35
+   ],
+   [
+    -4.55,
+    0.74
+   ],
+   [
+    -4.08,
+    -7.45
+   ],
+   [
+    5.01,
+    -6.92
+   ],
+   [
+    8.08,
+    -4.54
+   ],
+   [
+    7.44,
+    6.44
+   ],
+   [
+    4.18,
+    7.35
+   ],
+   [
+    -5,
+    6.82
+   ],
+   [
+    -5.76,
+    6.13
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 161.49,
+ "meta": {
+  "id": "yecheon-chogan-byeoldang",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/yecheon-chogan-byeoldang.glb",
+  "ry": 1.513,
+  "coll": [
+   [
+    -6.94,
+    6.94,
+    -4.22,
+    4.37,
+    3.94
+   ],
+   [
+    -5.7,
+    -1.3,
+    -11.02,
+    -4.22,
+    4.45
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.692322,
+  128.397628,
+  17,
+  "실제 건물 예천권씨 초간종택 별당"
+ ],
+ "i18n": {
+  "예천권씨 초간종택 별당": "Guest Hall of the Chogan Head House, Yecheon",
+  "예천": "Yecheon"
+ }
+}

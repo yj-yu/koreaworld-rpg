@@ -1,0 +1,107 @@
+{
+ "hero": {
+  "id": "wanju-hwaamsa-geungnakjeon",
+  "name": "완주 화암사 극락전",
+  "gu": "완주",
+  "lat": 36.06642,
+  "lon": 127.28716,
+  "h": 10.36,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -5.71,
+    -7.63
+   ],
+   [
+    9.08,
+    -2.89
+   ],
+   [
+    3.88,
+    13.34
+   ],
+   [
+    -10.91,
+    8.6
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 270.3,
+ "meta": {
+  "id": "wanju-hwaamsa-geungnakjeon",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/wanju-hwaamsa-geungnakjeon.glb",
+  "ry": -0.31,
+  "coll": [
+   [
+    -7.56,
+    7.57,
+    -5.12,
+    9.32,
+    0.86
+   ],
+   [
+    -6.46,
+    6.47,
+    -4.62,
+    4.87,
+    1.61
+   ],
+   [
+    -4.96,
+    4.97,
+    -3.12,
+    3.12,
+    6.21
+   ],
+   [
+    -1.05,
+    1.05,
+    4.87,
+    5.55,
+    1.6
+   ],
+   [
+    -1.05,
+    1.05,
+    4.87,
+    6.23,
+    1.23
+   ],
+   [
+    -6.41,
+    -4.71,
+    9.32,
+    10,
+    0.85
+   ],
+   [
+    -6.41,
+    -4.71,
+    9.32,
+    10.68,
+    0.46
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.06642,
+  127.28716,
+  17,
+  "실제 건물 완주 화암사 극락전"
+ ],
+ "i18n": {
+  "완주 화암사 극락전": "Geungnakjeon Hall of Hwaamsa Temple, Wanju",
+  "완주": "Wanju"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "craft-yeongam-pottery",
+  "kind": "landmark",
+  "name": "Yeongam Pottery Museum (영암 도기박물관)",
+  "files": [
+    "models/heroes/craft-yeongam-pottery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.62036,
+    34.760586
+  ],
+  "notes": "Yeongam Pottery Museum, 5 Seohojeong-gil, Gurim, adapted from the former Gurim Middle School (https://bizhankook.com/articles/24770.html). Plan and bearing are the mapped outline (OpenStreetMap); the roofs follow an aerial picture (Esri World Imagery) looked at for comparison only: a large hipped-gable tile roof over the rear hall and two flat-roofed halls in front with five-sided tile skirts and white hip caps. A photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=e5d76d04-6d62-4eef-8098-d39d705afa4a was looked at for comparison only. It confirms the two storeys, pale stone cladding, green-tinted ribbon windows over low vents, the dark canopy band with the name, the wide row of glass doors, three broad steps and the raised granite beds with russet hedges and pines. Estimated: all heights, the sides and back, window counts away from the entrance, and the jars."
+}

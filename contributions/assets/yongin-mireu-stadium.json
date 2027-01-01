@@ -1,0 +1,19 @@
+{
+ "id": "yongin-mireu-stadium",
+ "kind": "landmark",
+ "name": "Yongin Mireu Stadium (용인미르스타디움)",
+ "files": [
+  "models/heroes/yongin-mireu-stadium.glb"
+ ],
+ "license": "CC-BY-SA-4.0",
+ "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+ "author": "yj-yu",
+ "ownWork": true,
+ "noBrands": true,
+ "aiAssisted": true,
+ "origin": [
+  127.16516,
+  37.2497
+ ],
+ "notes": "Original Blender model of the main stadium. The site agrees between the stadium footprint in the public map data of the game and the aerial view. The spiral outline of the roof, its overlapping bands, the cut end in the southeast, the tail over the south stand, the open corner with plaza and stair, the blue track, the pitch and the grey seat blocks follow Esri World Imagery, viewed only. 37,155 seats, 105 by 68 m pitch and 400 m track with eight lanes from https://namu.wiki/w/용인미르스타디움. No street level picture was available. Estimated: roof heights (from shadow lengths), depth and rake of the stands, facade, struts, podium windows, lamps and lighting. The terrain data still has the hill that was cut away here, so the pitch is set 16.8 m above the terrain at the centre and the podium is higher than the real one on the south and east sides. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_yongin_mireu_stadium.py."
+}

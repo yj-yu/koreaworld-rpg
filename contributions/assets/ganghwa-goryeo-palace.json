@@ -1,0 +1,19 @@
+{
+  "id": "ganghwa-goryeo-palace",
+  "kind": "landmark",
+  "name": "Goryeo Palace Site, Ganghwa (강화 고려궁지)",
+  "files": [
+    "models/heroes/ganghwa-goryeo-palace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4853,
+    37.751485
+  ],
+  "notes": "Original Blender model of the walled site: Seungpyeongmun gate, the U shaped clerks office, the bell pavilion, the rebuilt Oegyujanggak archive and Myeongwiheon hall. Position checked against the Academy of Korean Studies record (37.751994, 126.485334, https://dh.aks.ac.kr/Edu/wiki/index.php/강화고려궁지). Myeongwiheon has eight by three bays, square posts, a hip and gable roof, a two course stone base and lattice doors along the whole front, with the palace terraces to its left and the office lower down (https://encykorea.aks.ac.kr/Article/E0001527). The office is U shaped, hip and gable roofed, about 220 square metres with 8 heated, 12 open floor and 1 kitchen bays (https://encykorea.aks.ac.kr/Article/E0001528). The bell stands below the archive beside the wall and the office below the bell (https://www.incheon.go.kr/goodmorning/GOOD010301/view?nttNo=1849339). The office follows its map outline. Places, turns and roof sizes of all five buildings, the yard wall of the office, the outer walls and two terrace edges were read from the satellite picture (Esri World Imagery, viewed only). The archive form, gate form, metre sizes, heights, walls, stairs, colours and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_ganghwa_goryeo_palace.py with vertex-coloured finishes, no copied imagery or logos."
+}

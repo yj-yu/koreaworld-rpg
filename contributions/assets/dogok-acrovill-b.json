@@ -1,0 +1,19 @@
+{
+  "id": "dogok-acrovill-b",
+  "kind": "landmark",
+  "name": "Acrovill B (아크로빌 B동)",
+  "files": [
+    "models/heroes/dogok-acrovill-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.05127960047,
+    37.48810432627
+  ],
+  "notes": "Original procedural model of the existing parcel 12_17 #60, Dogok-dong, Seoul. The lower wing with its planted terraces faces south and the rooftop H runs across the block. Height 163.07 m and 46 floors from https://www.skyscrapercenter.com/building/daelim-acrovill-two/3147. Compared the footprint and orientation with https://www.openstreetmap.org/way/888051964 (OpenStreetMap contributors), Esri World Imagery Wayback and the oblique photograph at https://commons.wikimedia.org/wiki/File:Seoul_Aerial_Shot_10.jpg. Door layout, facade spacing, setbacks, terrace elevations and mechanical details are approximate. Lifts to the roof are for gameplay. Generated with scripts/gen-dogok-west.mjs. No third-party geometry, images or logo art embedded."
+}

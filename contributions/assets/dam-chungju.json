@@ -1,0 +1,19 @@
+{
+  "id": "dam-chungju",
+  "kind": "landmark",
+  "name": "Chungju Dam Water Culture Hall (충주댐 물문화관)",
+  "files": [
+    "models/heroes/dam-chungju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.997273,
+    37.004452
+  ],
+  "notes": "Documented: water culture hall of Chungju dam at 745 Jideung-ro, two storeys above ground with exhibitions and a second floor gallery, https://www.ktriptips.com/kor/tourspot/2465869 . Position and heading from the mapped outline at the published address; the plan with its wings and notches, the pale flat roofs, the rows of solar panels and the roof plant compared with satellite imagery. Heights, facade bays, colours of the walls, entrance, steps and lettering are estimates. No operator logo. Modelled by hand, no imagery used in the model."
+}

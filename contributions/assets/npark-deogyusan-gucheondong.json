@@ -1,0 +1,19 @@
+{
+  "id": "npark-deogyusan-gucheondong",
+  "kind": "landmark",
+  "name": "Deogyusan National Park Gucheondong Visitor Center (덕유산 국립공원 구천동 탐방안내소)",
+  "files": [
+    "models/heroes/npark-deogyusan-gucheondong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.775191,
+    35.900758
+  ],
+  "notes": "Gucheondong visitor center of Deogyusan National Park, modelled at real size for this project. The tourism register places the park address, 159 Gucheondong 1-ro in Muju, at 35.9007, 127.7751 and lists a visitor information center among the park facilities (https://info.koreacharts.com/tour/en/264292/contents.html). Aerial views, compared by eye, show one long gabled house of about 31 by 13 m there, with a dark grey-green roof and a gabled entrance on the car park side; no picture was copied into the model. Its northern end is partly hidden by a tree, so the length is approximate. That this house is the visitor center, and not only the park office, is inferred. Ground levels come from public elevation tiles, which leave a lower storey open at the north end. Heights, stream-boulder walls, windows, porch details, the valley map and the finger post are estimates."
+}

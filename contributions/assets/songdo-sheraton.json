@@ -1,0 +1,19 @@
+{
+  "id": "songdo-sheraton",
+  "kind": "landmark",
+  "name": "Sheraton Grand Incheon Hotel (쉐라톤 그랜드 인천 호텔)",
+  "files": [
+    "models/heroes/songdo-sheraton.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.64542,
+    37.390141
+  ],
+  "notes": "Original model and generated glass by scripts/gen-songdo-hotels.mjs. KR outlines from OpenStreetMap contributors (ODbL). Facades and lighting estimated. 22 floors. Hotel grid and side glazing interpreted from Marriott exterior photos."
+}

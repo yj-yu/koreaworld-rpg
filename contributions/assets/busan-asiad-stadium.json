@@ -1,0 +1,19 @@
+{
+  "id": "busan-asiad-stadium",
+  "kind": "landmark",
+  "name": "Busan Asiad Main Stadium (부산 아시아드주경기장)",
+  "files": [
+    "models/heroes/busan-asiad-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0583408,
+    35.1901018
+  ],
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). 48 columns, 53,000+ seats, ring deck: https://busan.go.kr/stadium_eng/sports0102; membrane roof: https://architen.com/projects/pusan-stadium-south-korea. Field axis from OpenStreetMap contributors (ODbL). Estimated: heights, seat colours, stairs."
+}

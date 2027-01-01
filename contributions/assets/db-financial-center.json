@@ -1,0 +1,19 @@
+{
+  "id": "db-financial-center",
+  "kind": "landmark",
+  "name": "DB Financial Center (DB금융센터)",
+  "files": [
+    "models/heroes/db-financial-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.05474071863,
+    37.50583032898
+  ],
+  "notes": "Original procedural exterior by scripts/gen-teheran-towers.mjs for Seoul parcel 13_13 #244. The public CTBUH entry https://www.skyscrapercenter.com/building/dongbu-finance-building/3945 records 35 floors, 144.2 m to the highest occupied floor and 158.3 m to the helipad. The folded east end and street frontage were checked against the building photographs there and https://www.officefind.co.kr/대치동891-10동부금융센터. Location checked against https://www.openstreetmap.org/way/1078788202 (OpenStreetMap contributors). The fold angles, shading fins, plant, rear wall, entrance and interior lighting are estimates. Only original geometry, lettering and generated pixels are embedded."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-janghangri-saji",
+  "kind": "landmark",
+  "name": "Gyeongju Janghangri Temple Site West Five-Story Pagoda (경주 장항리 사지 서 오층석탑)",
+  "files": [
+    "models/heroes/ruin-gyeongju-janghangri-saji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3729988,
+    35.7749172
+  ],
+  "notes": "West pagoda about 10 m high, hall foundation 15.8 by 12.7 m with three bays each way 15 m from it, Buddha pedestal sizes, guardians beside the doors from https://encykorea.aks.ac.kr/Article/E0002917, https://encykorea.aks.ac.kr/Article/E0041017 and https://kbmaeil.com/article/200908211303136. Estimated: storey heights and widths, how the east pagoda stones are stacked and where, terrace wall, stairs. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

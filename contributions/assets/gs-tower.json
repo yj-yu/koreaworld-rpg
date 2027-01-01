@@ -1,0 +1,19 @@
+{
+  "id": "gs-tower",
+  "kind": "landmark",
+  "name": "GS Tower (GS타워)",
+  "files": [
+    "models/heroes/gs-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.03762212343,
+    37.50214127986
+  ],
+  "notes": "Original procedural exterior by scripts/gen-teheran-towers.mjs for Seoul parcels 10_14 #166 and #167. The public CTBUH entry https://www.skyscrapercenter.com/building/gs-tower/2604 records 38 floors, 152.8 m to the highest occupied floor and 177.1 m to the helipad. Cross-checks include the west foyer at https://www.officefind.co.kr/역삼동679-1gs강남타워 and the L-shaped complex at https://www.openstreetmap.org/way/562011101 (OpenStreetMap contributors). The raked roof, six white piers and slotted cornice are interpreted from public exterior views. Their dimensions, drum, annex massing, doors, lights and interpolated ground beneath the lot are estimates. Only original geometry, lettering and generated pixels are embedded."
+}

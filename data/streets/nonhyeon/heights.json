@@ -1,0 +1,19 @@
+{ "rows": [
+  {"id":"7_12/136","n":"주흥15길 외벽 건물","was":10.1,"to":15.5,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_12/495","n":"학동로2길 어두운 외벽 건물","was":4.3,"to":15,"est":true,"source":"road view of Kakao Map, taken June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/250","n":"주흥5길 어두운 벽돌 건물","was":7,"to":13,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/267","n":"주흥길 외벽 건물","was":6.8,"to":11,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/309","n":"주흥길 외벽 건물","was":11.3,"to":15,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/32","n":"주흥11길 외벽 건물","was":3.8,"to":14.5,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/353","n":"강남대로83길 외벽 건물","was":10.7,"to":19,"est":true,"source":"road view of Kakao Map, taken June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/355","n":"강남대로83길 벽돌 건물","was":6.8,"to":15,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/366","n":"사평대로55길 외벽 건물","was":3.8,"to":14,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"7_13/510","n":"사평대로53길 밝은 외벽 건물","was":3.8,"to":15,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/167","n":"강남대로120길 밝은 외벽 건물","was":3.8,"to":20,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/309","n":"강남대로116길 어두운 외벽 건물","was":3.8,"to":10,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/383","n":"봉은사로5길 외벽 건물","was":7,"to":12.5,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/430","n":"봉은사로16길 유리 건물","was":7,"to":14,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/67","n":"논현로105길 어두운 외벽 건물","was":7,"to":11,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/70","n":"봉은사로16길 석재 건물","was":8,"to":11.5,"est":true,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-30, top measured in the picture within about 1 m"},
+  {"id":"8_13/71","n":"봉은사로16길 석재 건물","was":7.8,"to":12,"est":true,"source":"road view of Kakao Map, taken June 2026, looked at 2026-12-30, top measured in the picture within about 1 m"}
+] }

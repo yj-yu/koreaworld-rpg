@@ -1,0 +1,19 @@
+{
+  "id": "daegu-old-jeil-church",
+  "kind": "landmark",
+  "name": "Old First Presbyterian Church of Daegu (대구제일교회 옛 예배당)",
+  "files": [
+    "models/heroes/daegu-old-jeil-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.589514,
+    35.868385
+  ],
+  "notes": "Brick Gothic hall of 1933 on two floors facing south, buttressed sides with round arches below and pointed ones above, a large pointed window between two pairs on the front, and the five storey tower of 1937 on the right with an octagonal spire, 33 m high: https://www.yeongnam.com/web/view.php?key=20151010.010040745350001, https://encykorea.aks.ac.kr/Article/E0014133. Plan and bearing from the map (OpenStreetMap, ODbL). Wall and ridge heights, number of bays, tower windows, battlement, porch and roof colour are estimated."
+}

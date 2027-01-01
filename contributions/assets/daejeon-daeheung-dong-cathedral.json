@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-daeheung-dong-cathedral",
+  "kind": "landmark",
+  "name": "Daeheung-dong Cathedral (대전 대흥동성당)",
+  "files": [
+    "models/heroes/daejeon-daeheung-dong-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.426489,
+    36.326583
+  ],
+  "notes": "Registered heritage no. 643 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0006430000000/25): cathedral of the 1960s, 1,165.9 m2, an example of Korean modernist church building: a bell tower that restates the Gothic in modern form, a hall of reinforced concrete frames without columns, a folded plate canopy cantilevered over the main entrance. The stepped slabs with their slots, the pierced lantern, the cross with arms to all four sides, the canopy and the window groups of the front follow the official photographs. Estimated: length, width and heading come from the mapped outline of 52 x 27.5 m. Heights (tower 36 m, top of the cross 40 m), the long sides, the rear and the colours of the glass are read by eye or assumed; the paintings and reliefs inside are not modelled."
+}

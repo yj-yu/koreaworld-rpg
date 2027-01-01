@@ -1,0 +1,19 @@
+{
+  "id": "gurye-hwaeomsa-gakhwangjeon",
+  "kind": "landmark",
+  "name": "Gurye Hwaeomsa Gakhwangjeon Hall (구례 화엄사 각황전)",
+  "files": [
+    "models/heroes/gurye-hwaeomsa-gakhwangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.49722,
+    35.25724
+  ],
+  "notes": "Gakhwangjeon hall of Hwaeomsa: two storeys, seven bays by five, bare timber, on a high stone base. The front was compared by eye with the visitor photograph on https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=f058fdfa-92d7-4312-91e9-520b5314b903 (looked at for comparison only, nothing copied or traced). It confirmed the two storeys, seven bays, honey brown timber, grey-brown lattice, low window strips right above the lower roof with boards over them, boards instead of a lattice over the ground floor doors, a tall steep upper roof in weathered grey over a darker lower roof, a brown name board with pale letters in the middle under the upper eave and dark verse boards on the front columns. Estimates: the ridge height, scaled by eye from the photograph; the strokes of the name board (覺皇殿, simplified); the verse boards, left blank because the real verses in Chinese characters could not be read; the sides and the back. Tile rolls and brackets are fewer than on the real hall to stay within the triangle budget."
+}

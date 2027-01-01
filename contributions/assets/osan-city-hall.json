@@ -1,0 +1,19 @@
+{
+  "id": "osan-city-hall",
+  "kind": "landmark",
+  "name": "Osan City Hall (오산시청)",
+  "files": [
+    "models/heroes/osan-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.077569,
+    37.149855
+  ],
+  "notes": "Original Blender model. Plan, turn and roof follow Esri World Imagery (viewed only) corrected for the lean of its roofs, checked against the map outline of the building (OpenStreetMap contributors and Overture Maps, ODbL): long office slab, glass vault with white ribs round its west end, roof crown with light court, lattice, ring and row of beams, east wing with fins and its low annex. The glass hall is the four storey nature hall added to the city hall in 2020 (https://m.go.seoul.co.kr/news/2020/10/07/20201007015001 , 3,972 square metres). Height of the slab from its shadow with an assumed sun angle. No photograph could be opened: storeys, heights, window pattern, curtain wall of the front, wall colour, canopy, doors and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_osan_city_hall.py with vertex colours only, no copied imagery or logos."
+}

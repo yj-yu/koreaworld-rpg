@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gyesan-cathedral",
+  "kind": "landmark",
+  "name": "Daegu Gyesan Cathedral (대구 계산성당)",
+  "files": [
+    "models/heroes/daegu-gyesan-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.58776,
+    35.867925
+  ],
+  "notes": "Moved about 100 m onto the real church and lengthened from 35 m to 59 m. Plan of nave, transept and apse from the mapped outline (OpenStreetMap, ODbL); single green copper roof and its colour read from an aerial view (Esri World Imagery, looked at only). Wall and tower heights, windows and brickwork are estimated."
+}

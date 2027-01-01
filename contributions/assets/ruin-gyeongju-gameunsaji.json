@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-gameunsaji",
+  "kind": "landmark",
+  "name": "Gyeongju Gameunsa Site Twin Three-Story Pagodas (경주 감은사지 동서 삼층석탑)",
+  "files": [
+    "models/heroes/ruin-gyeongju-gameunsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.477024,
+    35.748117
+  ],
+  "notes": "Gameunsa temple site: two three-storey granite pagodas, 13.4 m with the iron rod. Spacing, the turned temple axis and the main hall foundation follow aerial imagery (viewed only). Floor stones and small widths are estimated. https://encykorea.aks.ac.kr/"
+}

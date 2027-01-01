@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-coastal-skywalk",
+  "kind": "landmark",
+  "name": "Korean Coastal Cliff Glass Skywalk Observatory Archetype (한국 해안 절벽 유리 스카이워크 전망대 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-coastal-skywalk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.12395,
+    35.10176
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean coastal cliff glass skywalks with granite-and-basalt retaining bastion and deep coastal skirt (-6.5 m), unoccluded turquoise surf cove and sea stacks, cantilevered horseshoe pale-cyan glass skywalk loop supported by sweeping white steel trusses with warm railing beacon strips, coastal visitor and shoe-cover kiosk crowned by an 11.2 m wind-sail canopy and mast, rear cliff anchor portal, east coastal stone shelter, viewing binoculars, interpretive board, benches, and wind-sculpted coastal black pines (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "aqua-yeosu-expo",
+  "kind": "landmark",
+  "name": "Yeosu Expo Marine Aquarium (여수 엑스포 해양아쿠아리움)",
+  "files": [
+    "models/heroes/aqua-yeosu-expo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.748559,
+    34.746294
+  ],
+  "notes": "The existing three folded volumes, roof rows, plant well, white dome and terrace retain the earlier comparison with aerial imagery and OpenStreetMap (https://www.openstreetmap.org). Korea Tourism Organization photos 4100847, 4100860 and 4100861 show the orange portal, stone bands, planted walk and branching solar canopies. The site guide and approach map confirm the setting. Two exterior glass screens end the walk. The door bays, exact folds, seating, grades, panel count and light levels are estimates. No photos, maps, names or logos are used as textures. For links and reproduction see audit/regional-landmarks/aqua-yeosu-expo.md."
+}

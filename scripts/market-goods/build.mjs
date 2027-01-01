@@ -1,0 +1,20 @@
+// Photographs the 3D goods of models.js into the sheets dry, dry2 and dry3 that all markets share: public/markets/sheets/NAME.webp and NAME.js.
+//   node scripts/market-goods/build.mjs [name ...] [--try DIR]   with names or --try only single pictures go to DIR
+// Needs Playwright's Chromium and sharp. Everything is our own geometry (CC BY-SA 4.0); no photo, brand or logo is used. Goods and prices are made up.
+import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), need = createRequire(path.join(root, 'package.json')), { chromium } = need('playwright'), sharp = need('sharp');
+const args = process.argv.slice(2), t = args.indexOf('--try'), dir = t >= 0 ? args.splice(t, 2)[1] : null;
+const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s); }).listen(0);
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] }), p = await b.newPage(); p.on('pageerror', e => console.error(e.message)); p.on('console', m => m.type() === 'error' && console.error(m.text()));
+await p.goto(`http://127.0.0.1:${srv.address().port}/scripts/market-goods/page.html`); await p.waitForFunction('window.ready');
+const sheets = await p.evaluate('sheets'), all = Object.values(sheets).flat(), names = args.length ? args : all, N = process.env.LIGHTS || 40, tmp = dir || path.join(process.env.TMPDIR || '/tmp', 'market-goods'); fs.mkdirSync(tmp, { recursive: true });
+for (const n of names) { const t0 = Date.now(), r = await p.evaluate(`shoot('${n}', 3, ${N})`); fs.writeFileSync(`${tmp}/${n}.png`, Buffer.from(r.png.split(',')[1], 'base64')); delete r.png; fs.writeFileSync(`${tmp}/${n}.json`, JSON.stringify(r)); console.log(n, Date.now() - t0 + ' ms'); }
+await b.close(); srv.close(); if (dir || !all.every(n => fs.existsSync(`${tmp}/${n}.png`))) process.exit();
+const to = path.join(root, 'public/markets/sheets'); fs.mkdirSync(to, { recursive: true });
+for (const [sheet, list] of Object.entries(sheets)) {
+  const parts = [], rows = []; for (const [i, n] of list.entries()) { parts.push({ input: `${tmp}/${n}.png`, left: i % 4 * 256, top: (i >> 2) * 192 }); const r = JSON.parse(fs.readFileSync(`${tmp}/${n}.json`)), up = Math.max(.01, ...r.deep); rows.push(`  ${n}: { at: ${i}, w: ${r.wide}, d: ${r.high}, up: ${up.toFixed(3)}, view: '${r.view}', h: '${Buffer.from(r.deep.map(v => Math.round(v / up * 255))).toString('base64')}' },`); }
+  // the strip below: plain cloth, wood, white steel, cardboard (64 px squares)
+  const plain = ['#d9d4c8', '#a8845a', '#e9eae8', '#b99263'], strip = await sharp({ create: { width: 1024, height: 64, channels: 4, background: '#d9d4c8' } }).composite(plain.map((c, i) => ({ input: { create: { width: 256, height: 64, channels: 4, background: c } }, left: i * 256, top: 0 }))).png().toBuffer(); parts.push({ input: strip, left: 0, top: 960 });
+  await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 128, g: 124, b: 118, alpha: 0 } } }).composite(parts).webp({ quality: 84, alphaQuality: 90, effort: 6 }).toFile(`${to}/${sheet}.webp`);
+  fs.writeFileSync(`${to}/${sheet}.js`, `// Written by scripts/market-goods/build.mjs. Goods made of our own 3D models (CC BY-SA 4.0). at: cell of 256 x 192 px, w, d: metres, up: height of the relief, h: 17 x 13 heights.\nexport default {\n${rows.join('\n')}\n};\n`); console.log(sheet, fs.statSync(`${to}/${sheet}.webp`).size, 'bytes');
+}

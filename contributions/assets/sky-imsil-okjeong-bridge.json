@@ -1,0 +1,19 @@
+{
+  "id": "sky-imsil-okjeong-bridge",
+  "kind": "landmark",
+  "name": "Imsil Okjeong Lake Suspension Bridge (임실 옥정호 출렁다리)",
+  "files": [
+    "models/heroes/sky-imsil-okjeong-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.144239,
+    35.629941
+  ],
+  "notes": "Okjeongho suspension bridge between Yosan Park and Bungeoseom island, modelled at real length on the lake crossing mapped in OpenStreetMap. Published figures used: 420 m long, 1.5 m wide, one 83.5 m tower shaped like a crucian carp, asymmetric spans, transparent steel grating deck, stainless mesh railing and a viewing platform (https://www.telltrip.com/domestic-travel/okjeongho-swinging-bridge/, https://j.breaknews.com/22854, https://www.reportera.co.kr/travel/okjeongho-suspension-bridge/). Island position: https://info.koreacharts.com/tour/2996058/contents.html. No drawing or licensed photograph was available: the outline of the carp tower, its place 140 m from the Yosan Park end, its pale colour, the cable sags and hangers, the storm cables, the deck level and the entrance frames are estimates. The sign reads the public name of the bridge."
+}

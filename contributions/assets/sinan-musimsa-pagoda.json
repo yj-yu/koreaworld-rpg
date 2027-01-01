@@ -1,0 +1,14 @@
+{
+  "id": "sinan-musimsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Musimsa Temple Site, Heuksando (신안 흑산 진리 무심사지 삼층석탑)",
+  "files": ["models/heroes/sinan-musimsa-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [125.425890832286, 34.6949292241066],
+  "notes": "Unplaced original Blender pagoda in meters, Y up, base centered at grade, local +Z toward the approach. KHS gives the joint pagoda and lantern locator [125.425890832286, 34.6949292241066], buried foundation, carved corner posts, three steps per roof underside and slight eave lift (https://www.khs.go.kr/cha/SearchKindOpenapiDt.do?ccbaKdcd=31&ccbaAsno=0001930000000&ccbaCtcd=36). The reported 1.90 m pagoda height (https://www.gjcatholic.or.kr/nota/church/3226?page=29) is applied from grade to the blunt top. KHS photo https://www.heritage.go.kr/unisearch/images/cultural_material/1662215.jpg and the approaches published February 2014 at https://dbsqkqh.tistory.com/4538 inform estimated roof widths 0.84, 0.635 and 0.465 m. Body offsets, exposure, upper fragment, surface grain and edge wear are estimates. Reimport verified height and 48 ray hits across 12 roof faces including all three underside courses. See audit/regional-landmarks/sinan-musimsa-pagoda.md for approach and detail renders. Confirm current footing center, grade, lean and bearing independently of the adjacent lantern before placement."
+}

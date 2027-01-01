@@ -1,0 +1,19 @@
+{
+  "id": "paju-city-hall",
+  "kind": "landmark",
+  "name": "Paju City Hall (파주시청)",
+  "files": [
+    "models/heroes/paju-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.77986,
+    37.76
+  ],
+  "notes": "Original Blender model of the main building and the new building. Plan and position follow public map outlines (OpenStreetMap and Overture Maps, ODbL). Storeys, three for the main and five for the new building, follow the city's building guide (https://www.paju.go.kr/www/intropaju/intro_cityhall/intro_cityhall_02.jsp). The solar arrays, green roofs, lime green strip on the north bar, stair head, flat porch in the garden court, brown roof and pale window wall of the new building, lift tower, low green roofed wing and south terrace follow Esri World Imagery, viewed only. No photograph of the building was seen. Estimated: all heights, wall materials and tones, window patterns, doors, porch posts and lighting. The union office, civil service hall, garage and council nearby are not part of the model. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_paju_city_hall.py."
+}

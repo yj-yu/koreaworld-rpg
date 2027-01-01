@@ -1,0 +1,19 @@
+{
+  "id": "busan-jukseong-church",
+  "kind": "landmark",
+  "name": "Jukseong Dream Church Set (기장 죽성드림세트장)",
+  "files": [
+    "models/heroes/busan-jukseong-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2485425,
+    35.2410338
+  ],
+  "notes": "Place, size and angle: aerial view beside the OpenStreetMap footprint (ODbL). Elevations compared by eye with visitor photos (Korea Tourism Organization, https://info.koreacharts.com/tour/2663155/contents.html). Heights are scaled from the photos; the north and east sides are estimated."
+}

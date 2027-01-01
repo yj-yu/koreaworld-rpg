@@ -1,0 +1,19 @@
+{
+  "id": "hwacheon-kkeomeok-bridge",
+  "kind": "landmark",
+  "name": "Kkeomeok Bridge, Hwacheon (화천 꺼먹다리)",
+  "files": [
+    "models/heroes/hwacheon-kkeomeok-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.76354,
+    38.10667
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0001100000000|32; site panel text of the Academy of Korean Studies heritage wiki): built 1945, 204.84 m long and 4.5 m wide, reinforced concrete piers, steel frame above them, squared deck timbers laid diagonally and tarred. Estimated from the official photographs: 14 spans, rounded tapering piers, height of the piers and trestles, loose track boards, kerb logs. The map has no outline: the bridge runs straight across the river from the west bank road through the official point, on the raw ground, and the deck climbs 1.2 m to clear the east bank."
+}

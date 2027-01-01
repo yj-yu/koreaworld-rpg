@@ -1,0 +1,19 @@
+{
+  "id": "cheongnamdae",
+  "kind": "landmark",
+  "name": "Cheongnamdae Main Building (청남대 본관)",
+  "files": [
+    "models/heroes/cheongnamdae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4884883,
+    36.4599097
+  ],
+  "notes": "Main building of Cheongnamdae, a lakeside villa of 1983. Plan from OpenStreetMap way 968080608, the lawn front measured by eye on three open photographs to about 0.3 m, heights to about 5 %. The east end, the rear upper walls, the windows of the west and north sides and the lit rooms are estimates. The site is levelled as the photographs show it. All textures are drawn in code."
+}

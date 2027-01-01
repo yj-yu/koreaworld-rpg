@@ -1,0 +1,16 @@
+/* 함께하는 레이스의 초대와 모으기 카드. 다른 탈것 카드(life/carried.js)와 같은 자리, 같은 모양 */
+#race-meet { position:fixed; z-index:44; left:50%; bottom:calc(64px + var(--mb-b,0px)); transform:translateX(-50%); display:flex; align-items:center; gap:16px; width:max-content; max-width:calc(100vw - 32px); box-sizing:border-box; padding:10px 10px 10px 16px; border-radius:14px; background:var(--task-bg,#101d30eb); color:var(--task-text,#f4f8ff); box-shadow:var(--task-shadow,0 8px 28px #0007); font:500 14px/1.4 var(--task-font,system-ui,sans-serif); word-break:keep-all; }
+#race-meet[hidden], body:has(#rc-modal[style*="flex"]) #race-meet { display:none; }   /* 고르는 화면에는 같은 초대가 목록 위에 있다 */
+#race-meet strong { display:block; font-size:15px; font-weight:700; }
+#race-meet p { margin:2px 0 0; font-variant-numeric:tabular-nums; }
+#race-meet small { display:block; font-size:12.5px; color:var(--task-soft,#bfcee1); }
+#race-meet span { display:flex; gap:8px; flex:none; }
+#race-meet button { min-height:44px; padding:0 14px; border:0; border-radius:10px; background:var(--task-text,#f4f8ff); color:#101d30; font:700 14px/1 var(--task-font,system-ui,sans-serif); cursor:pointer; white-space:nowrap; }
+#race-meet button:hover { background:#fff; }
+#race-meet button.alt { background:none; color:inherit; box-shadow:inset 0 0 0 1px #ffffff40; }
+#race-meet button.alt:hover { background:#ffffff1f; }
+body.mb-touch #race-meet { bottom:calc(22vh + var(--mb-b,0px)); }
+body.mb-touch:not(.mb-land) #race-meet { left:16px; right:76px; width:auto; max-width:none; transform:none; display:block; }
+body.mb-touch:not(.mb-land) #race-meet span { margin-top:10px; }
+body.mb-touch:not(.mb-land) #race-meet button { flex:1; }
+body.mb-land #race-meet { bottom:calc(20px + var(--mb-b,0px)); }

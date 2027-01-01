@@ -1,0 +1,19 @@
+{
+  "id": "sokcho-yeonggeumjeong",
+  "kind": "landmark",
+  "name": "Yeonggeumjeong pavilions, Sokcho (속초 영금정)",
+  "files": [
+    "models/heroes/sokcho-yeonggeumjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6018129,
+    38.2119439
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_sokcho_yeonggeumjeong.py. Two eight-sided pavilions, the footbridge with its round bay and the granite reef were compared with https://tong.visitkorea.or.kr/cms/resource/01/3576201_image2_1.jpg and https://tong.visitkorea.or.kr/cms/resource/39/2596339_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the footbridge leaves the shore at the breakwater and runs from west to east to the sea pavilion, and does not start at the hill pavilion. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+}

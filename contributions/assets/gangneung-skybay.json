@@ -1,0 +1,14 @@
+{
+  "id": "gangneung-skybay",
+  "kind": "landmark",
+  "name": "Skybay Hotel Gyeongpo, Gangneung (강릉 스카이베이호텔 경포)",
+  "files": ["models/heroes/gangneung-skybay.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.9077377, 37.804282785],
+  "notes": "Original Blender exterior at 476 Haean-ro. Site and orientation estimated from OpenStreetMap way 669271012 (OpenStreetMap contributors, ODbL). The contractor lists 20 upper storeys (https://www.secc.co.kr/ko/business/portfolio/building/270). The hotel floor guide shows the connected low floors, the wind opening between the towers and a pool and lounges at level 20 (https://edutab.cafe24.com/___HOTEL___/Download_file/Skybay/Skybay_Hotel_Gyeongpo_Sales_Brochure.pdf). A public building register summary for 258-4 Gangmun-dong reports a height of 91.64 m (https://zippoom.com/부동산/강원특별자치도-강릉시-강문동-스카이베이경포호텔/kzo9zz). Grade alignment, floor heights, compass bearing, balcony pattern, roof plant, entry canopies and night lights are estimates (est 1, approxDims, approxFacade). Local +Z faces the lake, -Z the sea, with a 1.3 m skirt below ground. Generated via scripts/blender/gen_hero_gangneung_skybay.py. Four vertex-colour finishes, no image textures or logos."
+}

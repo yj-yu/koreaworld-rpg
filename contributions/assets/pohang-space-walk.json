@@ -1,0 +1,19 @@
+{
+  "id": "pohang-space-walk",
+  "kind": "landmark",
+  "name": "Pohang Space Walk (포항 스페이스 워크)",
+  "files": [
+    "models/heroes/pohang-space-walk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.390449,
+    36.06506
+  ],
+  "notes": "Pohang Space Walk in Hwanho Park. Published: 333 m closed track, 60 m by 57 m, 25 m high, 717 steps, a loop in the middle that walkers cannot pass (https://en.wikipedia.org/wiki/Pohang_Space_Walk). Place, loop direction and lobes of the track follow aerial imagery (viewed only). Round blue grey columns and the upright railing bars after a visitor photo, https://tong.visitkorea.or.kr/cms/resource/63/4078963_image2_1.jpg (viewed only). Estimated: heights along the path, tube sizes, column places."
+}

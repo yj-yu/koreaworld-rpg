@@ -1,0 +1,19 @@
+{
+  "id": "beach-buan-byeonsan",
+  "kind": "landmark",
+  "name": "Buan Byeonsan Beach Boardwalk (부안 변산 해수욕장 데크)",
+  "files": [
+    "models/heroes/beach-buan-byeonsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.53035,
+    35.67866
+  ],
+  "notes": "The pin stood on the beach walk; the real building is a white viewing deck 23 m to the south-east, so the model was rebuilt there. Satellite imagery (looked at for comparison only) shows a flat pale deck about 13 m wide with a rounded west end toward the sand, a square white tower on its north edge, a round object near the west end, and broad tan steps running down to the car park in the east between two white walls that sink to the ground. Written source: https://www.ktriptips.com/kor/tourspot/126287 lists an observation deck and a sunset story centre among the facilities of the beach; https://m.go.seoul.co.kr/news/2024/07/23/20240723026003 names the straw shades on the sand. Confirmed: position, plan, steps, tower and colour. Estimated: the deck at 3.9 m and the tower at 8 m (from shadow lengths), the glass and posts under the deck, the tower openings, the ring sculpture, the lamps and where the shades stand. A mapped 39 by 17 m block covers the steps and the car park where the picture shows no building, so it is cut out. A page of official photos (korean.visitkorea.or.kr) showed only the tidal flat, not this building."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gimcheon-bangchojeong",
+  "kind": "landmark",
+  "name": "Bangchojeong Pavilion, Gimcheon (김천 방초정)",
+  "files": [
+    "models/heroes/gimcheon-bangchojeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.040019,
+    36.029634
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2047, 12-0020470000000-37: rebuilt in 1788, two tiered wing brackets on the columns, beams that run in from the side columns. Three by two bays on two storeys, the heated room in the middle with a floor on four sides, the firebox below it and the stairs at the left follow the heritage wiki of the Academy of Korean Studies (dh.aks.ac.kr). Grey timber, thick lower posts on natural stones, fieldstone chamber, railing with its ochre edge beam, papered grid doors, name board, props and base are read from the one official photograph. Centre (moved 0.5 m away from the road), heading and the 13 by 10.5 m of the eaves follow the mapped outline. Estimated: which long side is the front (the side of the road and the pond), bay widths, floor height of 1.95 m, side and rear views, bracket details, and the strokes on the board. The pond in front of the pavilion and the verse boards inside are left out."
+}

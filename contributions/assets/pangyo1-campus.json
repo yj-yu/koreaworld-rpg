@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-campus",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley Research Campus (판교테크노밸리 연구단지)",
+  "files": [
+    "models/heroes/pangyo1-campus.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1043637,
+    37.4052562
+  ],
+  "notes": "Research institutes of the first Pangyo Techno Valley on mapped outlines, heights and storeys (OpenStreetMap, ODbL). Institut Pasteur Korea, Atec, the Startup Campus and Bio Park C follow photographs, the roofs follow aerial photographs. All were looked at, not copied. The walls of the Global R&D Center and NHN Play Hub, the storeys of the Play Hub, the letters of Bio Park A and C, storey heights, levels and lights are estimates. No logos or tenant signs."
+}

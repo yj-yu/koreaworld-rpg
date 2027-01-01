@@ -1,0 +1,57 @@
+/* KO-OP 0.3, reference aliases for public/ui/controls.css and screens.css.
+   공통 스타일 변수 참고용. 게임의 진입점에서 불러오지 않는다.
+   Use the shared styles in game. No game entry point imports this file. */
+[data-koop-ui] {
+  --koop-text: var(--task-text, #f6f9fd);
+  --koop-body: var(--task-soft, #bfcee1);
+  --koop-muted: var(--ink-3, #8a99ad);
+  --koop-line: var(--line, rgb(255 255 255 / 11%));
+  --koop-line-strong: var(--line-hi, rgb(255 255 255 / 22%));
+  --koop-dialog: var(--task-bg, rgb(10 17 28 / 94%));
+  --koop-group: #ffffff05;
+  --koop-primary: var(--koop-text);
+  --koop-on-primary: #090d14;
+  --koop-secondary: rgb(255 255 255 / 8%);
+  --koop-secondary-hover: rgb(255 255 255 / 16%);
+  --koop-category: #a8deff;
+  --koop-focus: var(--task-sky, #a8deff);
+  --koop-active-tab: var(--gold, #ffdb7d);
+  --koop-goal: var(--task-accent, #ffdc8e);
+  --koop-on-goal: #241700;
+  --koop-level: #ffda90;
+
+  --koop-font: var(--task-font, "Pretendard Variable", system-ui, -apple-system, sans-serif);
+  --koop-title-size: var(--panel-title, 20px);
+  --koop-group-size: var(--task-title, 16px);
+  --koop-body-size: var(--body-type, 14px);
+  --koop-control-size: var(--control-type, 14px);
+  --koop-caption-size: var(--detail-type, 12px);
+  --koop-hit-size: var(--control-size, 36px);
+  --koop-primary-height: var(--primary-size, 40px);
+  --koop-key-size: 10.5px;
+  --koop-gap-icon: 6px;
+  --koop-gap-item: 8px;
+  --koop-gap-section: 12px;
+  --koop-inset: 14px;
+  --koop-radius-tab: 8px;
+  --koop-radius-button: 9px;
+  --koop-radius-tile: 10px;
+  --koop-radius-group: 12px;
+  --koop-radius-dialog: 14px;
+  --koop-control-duration: 140ms;
+  --koop-dialog-duration: 160ms;
+}
+@media (pointer: coarse) {
+  [data-koop-ui] {
+    --koop-title-size: var(--panel-title, 18px);
+    --koop-group-size: var(--task-title, 15px);
+    --koop-hit-size: var(--control-size, 44px);
+    --koop-primary-height: var(--primary-size, 44px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-koop-ui] {
+    --koop-control-duration: 0ms;
+    --koop-dialog-duration: 0ms;
+  }
+}

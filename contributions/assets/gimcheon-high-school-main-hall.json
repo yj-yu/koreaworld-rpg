@@ -1,0 +1,19 @@
+{
+  "id": "gimcheon-high-school-main-hall",
+  "kind": "landmark",
+  "name": "Gimcheon High School Main Hall (김천고등학교 본관)",
+  "files": [
+    "models/heroes/gimcheon-high-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.092713,
+    36.122432
+  ],
+  "notes": "Main hall built when the school opened in 1931, founded by the educator Choe Songseoldang; a work of the architect Park Gil-ryong (1898 to 1943) and the emblem of the school; surveyed area 699 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007780000000-37; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of windows, the rear and the ends (not photographed), the front facing north to the playing field where the ground is lower, layout of the stand, and the lettering of the board, which is not legible in the photographs."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-jwaseungdang",
+  "kind": "landmark",
+  "name": "Jwaseungdang, Namhansanseong (남한산성 행궁 좌승당)",
+  "files": [
+    "models/heroes/gwangju-jwaseungdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1812988,
+    37.4792444
+  ],
+  "notes": "Original geometry and textures by scripts/gen-side-halls.mjs. OpenStreetMap contributors (ODbL) way 873374983. Architectural reference, Commons Korea_Namhansanseong_Fortress_20_(14143512334).jpg. Estimated dimensions, DEM approach, finishes and lighting."
+}

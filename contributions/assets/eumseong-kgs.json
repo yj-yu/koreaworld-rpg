@@ -1,0 +1,19 @@
+{
+  "id": "eumseong-kgs",
+  "kind": "landmark",
+  "name": "Korea Gas Safety Corporation Headquarters, Eumseong (한국가스안전공사 본사)",
+  "files": [
+    "models/heroes/eumseong-kgs.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5459339,
+    36.9078069
+  ],
+  "notes": "Original model and glass maps by scripts/gen-eumseong-kgs.mjs. OpenStreetMap contributors (ODbL), ways 680263895 and 680263271. Storey spacing, enclosure, rear, equipment and grounds estimated. See audit/regional-landmarks/eumseong-kgs.md."
+}

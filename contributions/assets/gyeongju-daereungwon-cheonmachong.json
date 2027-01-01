@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-daereungwon-cheonmachong",
+  "kind": "landmark",
+  "name": "Gyeongju Daereungwon Cheonmachong & Hwangnamdaechong Park (경주 대릉원 천마총과 황남대총 공원)",
+  "files": [
+    "models/heroes/gyeongju-daereungwon-cheonmachong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.210467,
+    35.838337
+  ],
+  "notes": "Original procedural entrance of Cheonmachong at the south foot of its mound, from scripts/gen-r6-gyeongju-details.mjs: portal, flank walls, paving, rail and board. Placed on the mapped tomb passage (OpenStreetMap). The mound itself is drawn by public/props/heritage-sites.js. Dimensions, facade and orientation are estimated (est, approxFacade, approxDims)."
+}

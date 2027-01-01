@@ -1,0 +1,19 @@
+{
+  "id": "jinhae-solar-tower",
+  "kind": "landmark",
+  "name": "Changwon Solar Tower (창원 솔라타워)",
+  "files": [
+    "models/heroes/jinhae-solar-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.719506,
+    35.090455
+  ],
+  "notes": "Height 136 m, 28 floors, lookout on floors 27 and 28, solar modules on the south wall, sail and hull form: https://m.go.seoul.co.kr/news/2013/11/11/20131111011003 . Outline, bands, red lookout drum and steel point after photos on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=5a575c3e-3fd1-4d6b-928c-8260a317667a and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=798991e0-4e6e-4ffc-b7ee-e3b1363a5bf8 (looked at only). Depth, hall plan and green roof with solar rows from an Esri World Imagery aerial view (looked at only) and the map footprint. The floor is raised 4 m to meet the road behind on sloping ground. Heights in between, the south wall layout, hall fronts and night lines are estimated."
+}

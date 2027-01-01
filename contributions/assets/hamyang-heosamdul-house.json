@@ -1,0 +1,19 @@
+{
+  "id": "hamyang-heosamdul-house",
+  "kind": "landmark",
+  "name": "Heo Sam-dul House, Hamyang (함양 허삼둘 고택)",
+  "files": [
+    "models/heroes/hamyang-heosamdul-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.810782,
+    35.630346
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002070000000-38. Documented there and shown: north facing gate, guest quarters on a T plan with railed raised floors, outer range on their right, inner range, store and women's quarters round a court, the L plan with its corner folded once, equal wings, the kitchen in the fold with its door drawn forward. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0062211) adds the bays (7 for the guest quarters, 4 by 2 for the outer range, 6 for the inner range, 2 for the store, 4 and 3 for the wings), the kitchen of about 4.8 m square, the steps between the raised floors and the sides on which the ranges lie. Read by eye from the official photographs: raised gate with barred windows beside it and garden walls that lead to it, gable over the raised corner room, pink and ochre plaster, outer floor on short posts, mortar at the eave tiles. Estimated: the outer range is set on a mapped building of its size next to the official point, all other houses are placed from the text; bay widths, heights, distances, place of the gate and walls. Left out: the back rooms of the guest quarters that make the stem of the T longer to the rear."
+}

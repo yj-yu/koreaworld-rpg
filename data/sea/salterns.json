@@ -1,0 +1,23 @@
+{
+ "note": "Hectares of salt pans. shinan: Shinan County, salt pans by township, 2025 (www.shinan.go.kr, 읍면별 염전 현황). jeonnam: South Jeolla Province, pans in use (solarsalt.jeonnam.go.kr). gomso: National Museum of Korean Contemporary History, archive. share: the 350 ha that Shinan counts beyond the townships read, split like its earlier table. guess: no figure found. Middle and radius of every place are read off public maps.",
+ "places": [
+  {"name": "지도", "lat": 35.06, "lon": 126.21, "km": 6, "ha": 158, "source": "shinan"},
+  {"name": "증도", "lat": 34.985, "lon": 126.155, "km": 4.5, "ha": 273, "source": "shinan"},
+  {"name": "임자", "lat": 35.09, "lon": 126.10, "km": 5, "ha": 92, "source": "shinan"},
+  {"name": "비금", "lat": 34.755, "lon": 125.945, "km": 5.5, "ha": 203, "source": "shinan"},
+  {"name": "도초", "lat": 34.695, "lon": 125.955, "km": 5.5, "ha": 279, "source": "shinan"},
+  {"name": "신의", "lat": 34.56, "lon": 126.07, "km": 6, "ha": 431, "source": "shinan"},
+  {"name": "장산", "lat": 34.63, "lon": 126.16, "km": 4, "ha": 38, "source": "shinan"},
+  {"name": "팔금", "lat": 34.79, "lon": 126.14, "km": 3, "ha": 45, "source": "shinan"},
+  {"name": "압해", "lat": 34.87, "lon": 126.31, "km": 6, "ha": 134, "source": "share"},
+  {"name": "하의", "lat": 34.61, "lon": 126.03, "km": 4, "ha": 140, "source": "share"},
+  {"name": "안좌", "lat": 34.74, "lon": 126.13, "km": 4.5, "ha": 55, "source": "share"},
+  {"name": "자은", "lat": 34.90, "lon": 126.05, "km": 4.5, "ha": 21, "source": "share"},
+  {"name": "영광 염산, 백수", "lat": 35.22, "lon": 126.37, "km": 7, "ha": 277, "source": "jeonnam"},
+  {"name": "무안 해제", "lat": 35.11, "lon": 126.30, "km": 5, "ha": 56, "source": "jeonnam"},
+  {"name": "해남 문내, 황산", "lat": 34.60, "lon": 126.37, "km": 6, "ha": 34, "source": "jeonnam"},
+  {"name": "부안 곰소", "lat": 35.585, "lon": 126.615, "km": 2.5, "ha": 45, "source": "gomso"},
+  {"name": "안산 대부도", "lat": 37.245, "lon": 126.575, "km": 3, "ha": 20, "source": "guess"},
+  {"name": "태안 근흥, 이원", "lat": 36.79, "lon": 126.24, "km": 8, "ha": 120, "source": "guess"}
+ ]
+}

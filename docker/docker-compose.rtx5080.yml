@@ -1,0 +1,76 @@
+services:
+  nationsim:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.rtx5080
+    image: koop-nationsim-rtx5080:latest
+    restart: unless-stopped
+    ports:
+      - "${NSIM_PORT:-8765}:8765"
+    environment:
+      NSIM_PROFILE: "${NSIM_PROFILE:-rtx5080-balanced}"
+      NSIM_HOST: "0.0.0.0"
+      NSIM_PORT: "8765"
+      MINDS_PORT: "8787"
+      MACRO_PORT: "8788"
+      ENABLE_MACRO: "${ENABLE_MACRO:-1}"
+      ENABLE_MINDS: "${ENABLE_MINDS:-1}"
+      NSIM_STATE_DIR: "/app/.cache/nationsim-state"
+      NSIM_TOKEN: "${NSIM_TOKEN:-}"
+      LLM_ENDPOINT: "${LLM_ENDPOINT:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+    volumes:
+      - nationsim-state:/app/.cache/nationsim-state
+      # Optional read-only mounts for fine street-level road routing (paths=True) inside Docker:
+      # - ../public/chunks:/app/public/chunks:ro
+      # - ../public/korea:/app/public/korea:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8765/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+  # Optional co-resident local LLM for citizen thoughts and dialogue on a 16 GB RTX 5080.
+  # Enable with: docker compose -f docker/docker-compose.rtx5080.yml --profile llm up -d
+  # Then set LLM_ENDPOINT=http://vllm:8000/v1 (leaves ~5 GB headroom for rtx5080-balanced).
+  vllm:
+    image: vllm/vllm-openai:latest
+    profiles: ["llm"]
+    restart: unless-stopped
+    ipc: host
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      HUGGING_FACE_HUB_TOKEN: "${HF_TOKEN:-}"
+    command:
+      - "--model"
+      - "${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}"
+      - "--served-model-name"
+      - "${LLM_MODEL:-local-model}"
+      - "--gpu-memory-utilization"
+      - "0.55"
+      - "--max-model-len"
+      - "4096"
+      - "--port"
+      - "8000"
+    volumes:
+      - vllm-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  nationsim-state:
+  vllm-cache:

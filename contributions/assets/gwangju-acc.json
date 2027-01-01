@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-acc",
+  "kind": "landmark",
+  "name": "Asia Culture Center (ACC) (국립아시아문화전당)",
+  "files": [
+    "models/heroes/gwangju-acc.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9207,
+    35.146649
+  ],
+  "notes": "Asia Culture Center, Gwangju, original model at real scale, laid out from the mapped building outlines (OpenStreetMap / Overture, ODbL) and compared by eye with public aerial imagery (nothing copied). It shows the L-shaped halls under the public roof park with white roof lights, the long glass roofs along both streets, the round well, the theatre block, the children's garden, the bamboo roof of the library, the concourse roof and the ringed paving of the plaza. The complex is described as largely underground with a roof park and skylights that glow at night: https://en.wikipedia.org/wiki/Asia_Culture_Center. The real plaza is sunk below the street; the game terrain cannot be cut open, so the plaza stays at street level and the roof park is raised 6 m, a stated simplification. Heights, facade divisions, planting beds and interior detail are estimates."
+}

@@ -1,0 +1,71 @@
+{
+ "hero": {
+  "id": "boryeong-suyeongseong-west-gate",
+  "name": "보령 충청수영성 서문",
+  "gu": "충남 보령시",
+  "lat": 36.439138,
+  "lon": 126.522358,
+  "h": 5.06,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -1.64,
+    -13.1
+   ],
+   [
+    6.04,
+    11.74
+   ],
+   [
+    0.02,
+    13.6
+   ],
+   [
+    -7.66,
+    -11.24
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 14.75,
+ "meta": {
+  "id": "boryeong-suyeongseong-west-gate",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/boryeong-suyeongseong-west-gate.glb",
+  "ry": -1.2708,
+  "coll": [
+   [
+    -13,
+    -1.5,
+    -2.1,
+    2.1,
+    4.8
+   ],
+   [
+    1.5,
+    13,
+    -2.1,
+    2.1,
+    4.8
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.439138,
+  126.522358,
+  17,
+  "실제 건물 보령 충청수영성 서문"
+ ],
+ "i18n": {
+  "보령 충청수영성 서문": "West Gate of Chungcheong Naval Fortress, Boryeong",
+  "충남 보령시": "Boryeong, Chungnam"
+ }
+}

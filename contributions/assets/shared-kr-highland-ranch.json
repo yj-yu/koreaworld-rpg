@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-highland-ranch",
+  "kind": "landmark",
+  "name": "Korean Highland Ranch Observatory Lodge and Windmill Archetype (한국 고원 목장 목조 전망대와 풍차 언덕 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-highland-ranch.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7525,
+    37.6885
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean highland ranch observatories with meadow plinth and deep -6.5 m fieldstone retaining skirt, steep-gabled cedar and fieldstone observatory lodge with cantilevered viewing balcony, tapered timber and stone ranch windmill tower with four angled wooden sail blades, white split-rail pasture fences, elevated timber overlook platform, trail signboard, anchored alpine conifers, benches, and warm path lanterns without commercial brands (est, approxFacade, approxDims)."
+}

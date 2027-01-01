@@ -1,0 +1,19 @@
+{
+  "id": "four-seasons-seoul",
+  "kind": "landmark",
+  "name": "Four Seasons Hotel Seoul at 97 Saemunan-ro (포시즌스 호텔 서울)",
+  "files": [
+    "models/heroes/four-seasons-seoul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97538206191,
+    37.57066403785
+  ],
+  "notes": "Original model for Seoul parcel -1_-1 #176. See https://ctcore.co.kr/project/project.php?idx=9 for size and floor count, https://press.fourseasons.com/seoul/hotel-facts/ for site details, and https://www.youtube.com/watch?v=f7EvErH_qVk for the separation of public and guest floors. The 15th-floor garden uses the 465 square metre area from https://www.fourseasons.com/seoul/meetings-and-events/function-rooms/fifteenth-floor/garden_terrace/ and is inspired by the planting and outdoor seating described at https://press.fourseasons.com/seoul/hotel-news/2026/urban-picnic2/. Published descriptions and photo captions informed the irregular crown, glazed corners, entrance doors and vertical framing. The direction of the terrace, exact setbacks, number of revolving doors, panels, lighting, furniture and equipment are estimates. The service lane follows the game road edges. The lift and stairs are designed for gameplay. No photographs, map imagery, advertisements or logo artwork are included. Rebuild with scripts/gen-gwanghwamun-four-seasons.mjs."
+}

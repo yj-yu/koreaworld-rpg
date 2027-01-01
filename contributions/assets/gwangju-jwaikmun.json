@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-jwaikmun",
+  "kind": "landmark",
+  "name": "Jwaikmun East Gate, Namhansanseong (남한산성 동문 좌익문)",
+  "files": [
+    "models/heroes/gwangju-jwaikmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.194103,
+    37.4742678
+  ],
+  "notes": "Original mesh by scripts/gen-jihwamun.mjs. OSM contributors (ODbL) way 872191484. https://ko.wikipedia.org/wiki/남한산성 and Commons Namhansanseong_east.jpg and Namhansanseong_eastgate.jpg. Opening 3.1 by 4 m. Estimated gatehouse, wall, steps and lighting."
+}

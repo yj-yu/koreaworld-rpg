@@ -1,0 +1,93 @@
+{
+ "hero": {
+  "id": "iksan-chunpo-farm-house",
+  "name": "익산 춘포리 구 일본인 농장 가옥",
+  "gu": "익산",
+  "lat": 35.898839,
+  "lon": 127.00598,
+  "h": 8.09,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -8.55,
+    -2.71
+   ],
+   [
+    4.52,
+    -7.74
+   ],
+   [
+    10.35,
+    7.37
+   ],
+   [
+    -2.72,
+    12.41
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 8.51,
+ "meta": {
+  "id": "iksan-chunpo-farm-house",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/iksan-chunpo-farm-house.glb",
+  "ry": 0.3682,
+  "coll": [
+   [
+    -6,
+    6,
+    -4.45,
+    4.45,
+    4.6
+   ],
+   [
+    -3.1,
+    1.3,
+    -3.95,
+    4.5,
+    7.6
+   ],
+   [
+    -5.25,
+    -4.25,
+    5.6,
+    6.6,
+    4.3
+   ],
+   [
+    1.3,
+    6.2,
+    4.45,
+    5.95,
+    0.18
+   ],
+   [
+    -3.1,
+    -0.1,
+    4.5,
+    5.1,
+    0.22
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.898839,
+  127.00598,
+  16,
+  "실제 건물 익산 춘포리 구 일본인 농장 가옥"
+ ],
+ "i18n": {
+  "익산 춘포리 구 일본인 농장 가옥": "Former Japanese Farm House, Chunpo-ri, Iksan",
+  "익산": "Iksan"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-art-village-gallery",
+  "kind": "landmark",
+  "name": "Korean Contemporary Art Village Gallery Pavilion and Sculpture Courtyard Archetype (한국 현대 예술촌 갤러리 파빌리온과 조각마당 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-art-village-gallery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.69916,
+    37.78877
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional art village galleries and modern literature museums with exposed architectural concrete and warm cedar-slat cantilevered exhibition box, closed three-bay sawtooth north-light skylight roof monitors, flanking brick artist-studio annex separated by an open sculpture walkway, abstract corten-bronze and granite courtyard sculpture on stepped plinth, anchored birch and zelkova planters, benches, bollards, and deep retaining skirt (est, approxFacade, approxDims)."
+}

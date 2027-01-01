@@ -1,0 +1,14 @@
+{
+  "id": "ulsan-taehwasa-stupa",
+  "kind": "landmark",
+  "name": "Stupa with Twelve Zodiac Figures from Taehwasa Temple Site, Ulsan (울산 태화사지 십이지상 사리탑)",
+  "files": ["models/heroes/ulsan-taehwasa-stupa.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.308661, 35.527223],
+  "notes": "Original unplaced Blender geometry in meters, Y up, slab base center at zero, niche facing +Z. Provisional Ulsan Museum locator [129.308661, 35.527223] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122604410000. Verify gallery position, floor level and bearing before placement. KHS https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1122604410000&ctptUid=13898859669910200353 lists height 1070, interpreted as 1.07 m for the granite body. AKS https://encykorea.aks.ac.kr/Article/E0059114 gives a 1.79 m intact edge, broken depths 0.97 to 1.25 m, niche 0.27 m wide, 0.30 m high, 0.29 m deep and twelve reliefs. The 0.25 m slab thickness, 1.32 m overall height, radial profile, break line, channel, poses and colors are estimates. KHS front 2306135 (2012) and rear 2306130 (2015) inform the pointed bell and broken rear edge. Blender reimport verified bounds, eight profile samples, twelve relief locations, opening edges and 0.289 m sill depth. See audit/regional-landmarks/ulsan-taehwasa-stupa.md."
+}

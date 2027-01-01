@@ -1,0 +1,30 @@
+{
+ "name": "부암동 한옥",
+ "center": [37.5942603,126.964287],
+ "note": "Roofs and courts read from aerial pictures, walls and gates from the road view of Kakao Map (June and July 2026), looked at 2026-12-31. Heights, floors, wings and inner sides are estimates. The halls of Mugyewon are missing in the map and are drawn as parts of the pavilion beside them.",
+ "picture": "buam-atlas",
+ "all": {"pent":true},
+ "openBack": 6,
+ "reach": 22,
+ "unseen": {"under":6,"fine":9},
+ "walls": [{"line":[[37.5936248,126.9604337],[37.5936338,126.9605584]],"h":3,"base":"sago","top":"brick"},{"line":[[37.5915563,126.9632749],[37.5917005,126.9632851]],"h":2.2,"base":"brick","top":"brick"}],
+ "houses": {
+  "-3,-7/122": {"court":false,"gate":false,"base":"sago","front":"south"},
+  "-3,-7/123": {"court":false,"gate":false,"base":"sago","front":"south"},
+  "-3,-7/124": {"court":false,"gate":false,"base":"sago"},
+  "-3,-7/125": {"court":false,"gate":false,"form":"block","base":"sago","front":"south","outline":[[37.595155,126.9625684],[37.5951501,126.962744],[37.595096,126.9627416],[37.5951009,126.9625661]]},
+  "-3,-7/67": {"court":false,"gate":false,"form":"block"},
+  "-4,-7/11": {"court":false,"gate":false,"base":"plain","front":"south","floor":0.6},
+  "-4,-7/10": {"court":false,"gate":false,"form":"block","base":"plain","floor":1.6,"ends":[["hip","hip"]],"hw":2.9,"eave":0.5},
+  "-4,-7/9": {"court":false,"gate":false},
+  "-4,-7/12": {"hide":true},
+  "-4,-7/13": {"hide":true},
+  "-3,-6/309": {"parts":[{"court":false,"gate":false,"storeys":2,"base":"brick"},{"court":false,"gate":false,"form":"block","base":"sago","angle":22,"outline":[[37.5920637,126.9634097],[37.591988,126.9636451],[37.5919178,126.9636094],[37.5919935,126.963374]],"front":"south","floor":0.6},{"court":false,"gate":false,"form":"block","base":"sago","angle":112,"outline":[[37.5919249,126.9633973],[37.5918162,126.9633421],[37.5918385,126.9632727],[37.5919472,126.9633279]]},{"court":false,"gate":false,"form":"block","base":"sago","angle":22,"outline":[[37.5918659,126.9633871],[37.5918139,126.9635489],[37.5917587,126.9635209],[37.5918107,126.9633591]]},{"court":false,"gate":false,"form":"block","base":"sago","angle":112,"outline":[[37.5919239,126.963653],[37.5918445,126.9636127],[37.5918648,126.9635497],[37.5919441,126.96359]]}]},
+  "-3,-6/170": {"court":false,"gate":false,"form":"block","base":"brick","hw":3.2},
+  "-3,-6/31": {"court":false,"gate":false,"floor":0.8},
+  "-2,-7/75": {"front":"south"},
+  "-2,-7/70": {"court":false,"gate":false},
+  "-2,-7/21": {"court":false,"gate":false,"base":"sago","floor":0.8},
+  "-4,-6/34": {"court":false,"gate":false,"storeys":2,"base":"brick","form":"block"}
+ }
+}

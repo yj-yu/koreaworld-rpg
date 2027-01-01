@@ -1,0 +1,46 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/three/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<script type=module>
+import '/src/webgpu/draw-lists.js';
+import { installVaryings } from '/src/webgpu/varyings.js';
+import { leanShaders } from '/src/webgpu/lean-wgsl.js';
+  import { snugInstances, forgetBuilders } from '/src/webgpu/memory.js';
+  import { SCENES, W, H } from './scenes.js';
+// ?mode=glsl | webgpu | webgl2 (Three's fallback backend). Draws into a target and returns its pixels.
+window.draw = async (mode, name) => {
+  const gl = mode === 'glsl', T = await import(gl ? 'three' : 'three/webgpu');
+  const canvas = new OffscreenCanvas(W, H), errors = [];
+  let r;
+  if (gl) r = new T.WebGLRenderer({ canvas });
+  else {
+    r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
+    await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); if (r.backend.isWebGPUBackend) { snugInstances(r); leanShaders(r.backend); }
+    if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
+  }
+  const old = console.error; console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+  const rt = new T[gl ? 'WebGLRenderTarget' : 'RenderTarget'](W, H), shots = {};
+  try {
+    // The game makes this lamp before every other light. It is part of each material and black outdoors (src/hall.js).
+    const hall = new T.PointLight(0xffebca, 0, 19, 2);
+    if (!gl) (await import('/src/webgpu/light/city-lights.js')).useCityLights();
+    const { scene, views } = await SCENES[name](T, gl, r); scene.add(hall);
+    for (const [key, camera, set] of views) {
+      set?.();
+      // As in src/webgpu/pipeline.js, two shots can share a browser frame.
+      // Refresh lights that Three updates only once per node frame.
+      if (!gl) r._nodes.nodeFrame.update();
+      r.setRenderTarget(rt); r.render(scene, camera);
+      const px = gl ? new Uint8Array(W * H * 4) : await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+      if (gl) r.readRenderTargetPixels(rt, 0, 0, W, H, px);
+      // WebGPU rows start at the top.
+      const rows = [];
+      for (let y = 0; y < H; y++) rows.push(px.slice((mode === 'webgpu' ? H - 1 - y : y) * W * 4, ((mode === 'webgpu' ? H - 1 - y : y) + 1) * W * 4));
+      let s = ''; for (const row of rows) for (const v of row) s += String.fromCharCode(v);
+      shots[key] = btoa(s);
+    }
+  } catch (e) { errors.push(String(e.stack || e)); }
+  console.error = old;
+  return { shots, errors, room: globalThis.__koopRoom };
+};
+window.names = Object.keys(SCENES); window.ready = true;
+</script>

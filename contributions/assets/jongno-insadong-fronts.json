@@ -1,0 +1,19 @@
+{
+  "id": "jongno-insadong-fronts",
+  "kind": "landmark",
+  "name": "Insadong-gil building fronts (인사동길 건물 정면)",
+  "files": [
+    "models/heroes/jongno-insadong-fronts.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9847998,
+    37.5740259
+  ],
+  "notes": "Original procedural model by scripts/jongno/gen-insadong.mjs. Fronts of twelve buildings on Insadong-gil, Jongno-gu, Seoul, set on the outlines and heights of the game map. Materials, patterns, colours and storeys follow photographs on Wikimedia Commons (March 2025, October 2020) and Seoul Mediahub, looked at and not copied. Sizes of members, exact window places, the place and height of the hotel tower and everything not visible in them are estimates. Pictures and hangings are own drawings. No names, logos or tenant signs."
+}

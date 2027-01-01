@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-carousel",
+  "kind": "landmark",
+  "name": "Gyeongju World Peggy’s Carousel (경주월드 페기의 캐로셀)",
+  "files": [
+    "models/heroes/gyeongju-carousel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.28158,
+    35.836149
+  ],
+  "notes": "Merry-go-round on the existing map position. All sizes, the horse count, pattern and colours are estimated, and no ride name or emblem is shown. The turning part is animated by the game. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

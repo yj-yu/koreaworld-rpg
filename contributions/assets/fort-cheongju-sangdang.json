@@ -1,0 +1,19 @@
+{
+  "id": "fort-cheongju-sangdang",
+  "kind": "landmark",
+  "name": "Cheongju Sangdangsanseong Mountain Fortress (청주 상당산성)",
+  "files": [
+    "models/heroes/fort-cheongju-sangdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.540321,
+    36.661505
+  ],
+  "notes": "Gongnammun, the south and main gate of the fortress: a round arch, unlike the square east and west gates, with a gate pavilion; walls 3 to 4 m high on a circuit of about 4.2 km (https://historylibrary.net/entry/Gongnammun-the-South-Gate-to-Sangdansanseong-Fortress-Cheongju). The map has no outline of the gate. Position, heading to the south, size of the hipped and gabled roof and the course of the walls beside it compared with satellite imagery, where the gate stands at the top of the large lawn. No public photograph of this gate was found; the other gate of the fortress in public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=967820c7-0969-41c4-b1ae-0d515f054458) gave the warm squared stone, the dark brick parapet with pale joints and the plastered ridges, taken over here as an assumption. Heights of base and arch, the three by two bay pavilion, its paintwork and the length of wall shown are estimates. No imagery."
+}

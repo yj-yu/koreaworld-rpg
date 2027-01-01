@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-old-customs-house",
+  "kind": "landmark",
+  "name": "Former Gunsan Customs House (구 군산세관 본관)",
+  "files": [
+    "models/heroes/gunsan-old-customs-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.71122,
+    35.991075
+  ],
+  "notes": "Former Gunsan Customs House main building (1908), now a customs museum. The middle of the front was compared by eye with the visitor photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=889bf791-e16d-4f61-b1c1-6ec4da061aee (looked at for comparison only, nothing copied or traced). It confirmed one storey of red brick, two blue sash windows on each side of a granite porch with rough corner stones, a low arch and a blue double door, orange name boards, a white moulding under a granite parapet, a blue clerestory between brick cheeks with granite ball finials, a small granite gable and a steep slate roof with brown hips. https://encykorea.aks.ac.kr/Article/E0005663 gives the mix of hipped roof and gables, slate and copper, the low gables at both ends of the back, the chimney hearth and the rear porch. Plan from the mapped outline of 19.2 by 13.4 m. The gabled end pavilions follow a coping seen at the edge of the photograph; their windows, the three small turrets, the sides, the back and all heights are estimates. The left board carries Chinese letters in reality and Korean letters here."
+}

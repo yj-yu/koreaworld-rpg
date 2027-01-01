@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-chollipo",
+  "kind": "landmark",
+  "name": "Chollipo Arboretum, Taean (태안 천리포수목원)",
+  "files": [
+    "models/heroes/arboretum-chollipo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.1499,
+    36.79845
+  ],
+  "notes": "The memorial hall of the founder, the landmark of the arboretum. Documented: shaped like a thatched house, gallery on the first floor and memorial rooms on the second, https://www.imaeil.com/page/view/2019012217273207536 ; built in 1994 after the form of the Korean thatched roof, with an east and a west wing, https://xn--989a00af8jnslv3dba.com/wiki/%EC%B2%9C%EB%A6%AC%ED%8F%AC%EC%88%98%EB%AA%A9%EC%9B%90 . The map has one building in the garden made of two wings with a narrow link; that it is this hall is a reading of those two texts, not a labelled fact. Position, heading, size of the two roofs, their straight ridges and tan colour compared with satellite imagery, 70 m west-south-west of the point used at first, which lay on the road. Side of the front, heights, windows, gallery, timber, ropes on the roof, link, lettering, plants and stones are estimates. Modelled by hand."
+}

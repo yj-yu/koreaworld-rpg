@@ -1,0 +1,19 @@
+{
+  "id": "ganggyeong-yeonsudang",
+  "kind": "landmark",
+  "name": "Former Yeonsudang Herbal Pharmacy, Ganggyeong (강경 구 연수당 건재 약방)",
+  "files": [
+    "models/heroes/ganggyeong-yeonsudang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.01835,
+    36.162017
+  ],
+  "notes": "Two-storey timber pharmacy of 1923 with 91 m2, the only building left from the photographs of the Ganggyeong market of the 1920s. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000100000000-34; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, bay widths from the mapped front of 11 m, everything behind the shop (only the L-shaped outline is known), the one-storey neighbour after one photograph."
+}

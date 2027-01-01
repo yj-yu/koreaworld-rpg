@@ -1,0 +1,19 @@
+{
+  "id": "art-paju-heyri",
+  "kind": "landmark",
+  "name": "Art Center White Block, Heyri Art Valley (파주 헤이리 화이트블럭)",
+  "files": [
+    "models/heroes/art-paju-heyri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6994048,
+    37.7888903
+  ],
+  "notes": "Original Blender model of the art center beside the reed plaza of Heyri. Position and address from https://www.ktriptips.com/kor/culture/2709707 matched to the game map outline of 28.5 by 24.6 m, which also gives the size and rotation. Three storeys, white aluminium honeycomb panels on part of the walls and curtain wall on the rest from https://bravo.etoday.co.kr/view/atc_view/13560. Three solid gallery boxes joined by transparent spaces, fritted glass, the corner fire stair, the single concave glazed entrance wall and the large window toward the pond from https://www.dezeen.com/?p=737337 and https://www.sgh.com/project/white-block-gallery/. The roof plan follows Esri World Imagery (viewed only, corrected for its lean): one level green roof with a white parapet, a sunk roof terrace with a wooden deck in the southwest, two white boxes on the south side with the hanging one in the southeast above slim posts, and the hollow glass wall set between them. No drawing with dimensions and no photograph could be read: storey heights, bays, the northwest box, doors, terrace furniture, roof plant and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_art_paju_heyri.py with vertex colours only, no copied imagery or logos."
+}

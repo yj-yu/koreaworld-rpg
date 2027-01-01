@@ -1,0 +1,19 @@
+{
+  "id": "beach-sokcho",
+  "kind": "landmark",
+  "name": "Sokcho Beach Plaza (속초 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-sokcho.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.60307,
+    38.190488
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_beach_sokcho.py. The paved round plaza, compass disc, tent shades, masts, guard tower and picture frame were compared with https://tong.visitkorea.or.kr/cms/resource/06/4095606_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the plaza lies behind the sand south of the wheel. The dolphin sculpture is left out. Sizes and colours of the furniture are estimated. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+}

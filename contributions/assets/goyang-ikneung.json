@@ -1,0 +1,19 @@
+{
+  "id": "goyang-ikneung",
+  "kind": "landmark",
+  "name": "Ikneung T-shaped Shrine, Seooreung, Goyang (고양 서오릉 익릉 정자각)",
+  "files": [
+    "models/heroes/goyang-ikneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9001135,
+    37.6293463
+  ],
+  "notes": "Original model by scripts/gen-ikneung.mjs. OSM contributors (ODbL) way 480318770. Commons 고양 서오릉 익릉 정자각 and side view as references. Estimated height, steps, finish and lighting."
+}

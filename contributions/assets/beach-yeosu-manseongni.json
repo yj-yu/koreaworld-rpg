@@ -1,0 +1,19 @@
+{
+  "id": "beach-yeosu-manseongni",
+  "kind": "landmark",
+  "name": "Yeosu Manseongni Black Sand Beach Boardwalk (여수 만성리 검은모래해변 데크)",
+  "files": [
+    "models/heroes/beach-yeosu-manseongni.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.744913,
+    34.776364
+  ],
+  "notes": "Manseongni black sand beach, Manheung-dong, Yeosu: a sea wall with a timber deck, seat steps, name sign, sun shade, shower hut and lifeguard chair between the coast road and a patch of dark sand, all closed for winter. The position comes from the mapped road and houses (OpenStreetMap via Overture Maps) and from the elevation model, whose 2 to 3 m drop beside the road is where the wall stands; the sand follows that model. The dark sand is what the beach is named for. No description or photograph of the sea front could be opened for this model, so the deck, hut, signs, shade, colours and every dimension are estimated and are not a record of the real furniture. The coverage found by search was listing pages only, for example https://www.koreatriptips.com/tourist-attractions/127547.html, and its text was not read."
+}

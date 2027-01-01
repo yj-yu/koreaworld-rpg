@@ -1,0 +1,19 @@
+{
+  "id": "jangheung-jeongnamjin-observatory",
+  "kind": "landmark",
+  "name": "Jeongnamjin Observatory, Jangheung (장흥 정남진전망대)",
+  "files": [
+    "models/heroes/jangheung-jeongnamjin-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9746983,
+    34.5118187
+  ],
+  "notes": "Jeongnamjin Observatory, now also called Jangheung 126 Tower, 45.9 m high with ten storeys above ground. The published idea of the outside is the sun, the ochre sail of an old trading boat and waves (https://www.ktriptips.com/kor/tourspot/2514004, https://www.telltrip.com/domestic-travel/jangheung-126-tower-jeongnamjin-observatory/). An aerial picture (viewed only) shows a golden ball about 13 m wide on a dark round tower, a curved yellow wall with a white back and dark louvres, a round paved terrace 45 m wide, a red ramp to the west and a straight deck to the south with a small boat on it. The foot of the tower follows the mapped outline, since tall parts lean in the picture. The way the yellow sail climbs from the ground to the ball is read from that lean and is an estimate, as are glazing, storey bands, entrance, boat details and the twelve plain hour stones."
+}

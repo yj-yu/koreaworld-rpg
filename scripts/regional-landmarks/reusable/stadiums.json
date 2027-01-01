@@ -1,0 +1,436 @@
+{
+  "catalog": "reusable-kr-stadiums",
+  "batch": "reusable-kr-stadiums",
+  "testFile": "tests/reusable-kr-stadiums.mjs",
+  "archetypes": {
+    "baseball": {
+      "id": "shared-kr-stadium-baseball",
+      "glb": "models/heroes/shared-kr-stadium-baseball.glb",
+      "manifest": "contributions/assets/shared-kr-stadium-baseball.json",
+      "bytes": 82032,
+      "triangles": 1558,
+      "drawCalls": 2,
+      "baseHeight": 38,
+      "minY": -4.5,
+      "footprint": [
+        109.9,
+        109.9
+      ]
+    },
+    "worldcup": {
+      "id": "shared-kr-stadium-worldcup",
+      "glb": "models/heroes/shared-kr-stadium-worldcup.glb",
+      "manifest": "contributions/assets/shared-kr-stadium-worldcup.json",
+      "bytes": 80248,
+      "triangles": 1796,
+      "drawCalls": 2,
+      "baseHeight": 42.01,
+      "minY": -4.5,
+      "footprint": [
+        124.9,
+        104.9
+      ]
+    },
+    "athletic": {
+      "id": "shared-kr-stadium-athletic",
+      "glb": "models/heroes/shared-kr-stadium-athletic.glb",
+      "manifest": "contributions/assets/shared-kr-stadium-athletic.json",
+      "bytes": 75668,
+      "triangles": 1522,
+      "drawCalls": 2,
+      "baseHeight": 28,
+      "minY": -4.5,
+      "footprint": [
+        114.9,
+        89.9
+      ]
+    }
+  },
+  "i18n": {
+    "부산 사직야구장": "Busan Sajik Baseball Stadium",
+    "부산 동래구": "Dongnae-gu, Busan",
+    "부산 아시아드주경기장": "Busan Asiad Main Stadium",
+    "부산 연제구": "Yeonje-gu, Busan",
+    "대구 야구장": "Daegu Baseball Stadium",
+    "대구 수성구": "Suseong-gu, Daegu",
+    "대구 스타디움": "Daegu Stadium",
+    "광주 야구장": "Gwangju Baseball Stadium",
+    "광주 북구": "Buk-gu, Gwangju",
+    "대전 월드컵경기장": "Daejeon World Cup Stadium",
+    "대전 유성구": "Yuseong-gu, Daejeon",
+    "인천 문학경기장": "Incheon Munhak Stadium",
+    "인천 미추홀구": "Michuhol-gu, Incheon",
+    "수원 야구장": "Suwon Baseball Stadium",
+    "경기 수원시": "Suwon, Gyeonggi",
+    "창원 마산야구장": "Changwon Masan Baseball Stadium",
+    "경남 창원시": "Changwon, Gyeongnam",
+    "울산 문수축구경기장": "Ulsan Munsu Football Stadium",
+    "울산 남구": "Nam-gu, Ulsan",
+    "전주 월드컵경기장": "Jeonju World Cup Stadium",
+    "전북 전주시": "Jeonju, Jeonbuk",
+    "청주 종합운동장": "Cheongju Sports Complex Stadium",
+    "충북 청주시": "Cheongju, Chungbuk",
+    "강릉 종합운동장": "Gangneung Sports Complex Stadium",
+    "강원 강릉시": "Gangneung, Gangwon"
+  },
+  "own": {
+    "busan-asiad-stadium": "worldcup",
+    "busan-sajik-baseball": "baseball",
+    "changwon-masan-baseball": "baseball",
+    "daegu-stadium": "worldcup",
+    "ulsan-munsu-stadium": "worldcup",
+    "daegu-suseong-baseball": "baseball"
+  },
+  "landmarks": [
+    {
+      "variant": "worldcup",
+      "hero": {
+        "id": "daejeon-worldcup-stadium",
+        "name": "대전 월드컵경기장",
+        "gu": "대전 유성구",
+        "lat": 36.3653,
+        "lon": 127.3248,
+        "h": 43.27,
+        "exclusionRadius": 48,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 62.48,
+      "meta": {
+        "id": "daejeon-worldcup-stadium",
+        "r": 87,
+        "far": false,
+        "near": 1600,
+        "pre": 420,
+        "ev": 900,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-stadium-worldcup.glb",
+        "ry": 1.52,
+        "scale": 1.03,
+        "coll": [
+          [
+            -47.38,
+            47.38,
+            27.81,
+            46.35,
+            33.99
+          ],
+          [
+            -47.38,
+            47.38,
+            -46.35,
+            -27.81,
+            33.99
+          ],
+          [
+            -57.68,
+            -38.11,
+            -28.84,
+            28.84,
+            25.75
+          ],
+          [
+            38.11,
+            57.68,
+            -28.84,
+            28.84,
+            25.75
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        36.3653,
+        127.3248,
+        87,
+        "경기장 대전 월드컵경기장"
+      ],
+      "i18n": {
+        "대전 월드컵경기장": "Daejeon World Cup Stadium",
+        "대전 유성구": "Yuseong-gu, Daejeon"
+      }
+    },
+    {
+      "variant": "worldcup",
+      "hero": {
+        "id": "incheon-munhak-stadium",
+        "name": "인천 문학경기장",
+        "gu": "인천 미추홀구",
+        "lat": 37.4351,
+        "lon": 126.6907,
+        "h": 44.53,
+        "exclusionRadius": 48,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 37.71,
+      "meta": {
+        "id": "incheon-munhak-stadium",
+        "r": 89,
+        "far": false,
+        "near": 1600,
+        "pre": 420,
+        "ev": 900,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-stadium-worldcup.glb",
+        "ry": 0.08,
+        "scale": 1.06,
+        "coll": [
+          [
+            -48.76,
+            48.76,
+            28.62,
+            47.7,
+            34.98
+          ],
+          [
+            -48.76,
+            48.76,
+            -47.7,
+            -28.62,
+            34.98
+          ],
+          [
+            -59.36,
+            -39.22,
+            -29.68,
+            29.68,
+            26.5
+          ],
+          [
+            39.22,
+            59.36,
+            -29.68,
+            29.68,
+            26.5
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.4351,
+        126.6907,
+        89,
+        "경기장 인천 문학경기장"
+      ],
+      "i18n": {
+        "인천 문학경기장": "Incheon Munhak Stadium",
+        "인천 미추홀구": "Michuhol-gu, Incheon"
+      }
+    },
+    {
+      "variant": "baseball",
+      "hero": {
+        "id": "suwon-baseball-stadium",
+        "name": "수원 야구장",
+        "gu": "경기 수원시",
+        "lat": 37.2997,
+        "lon": 127.0097,
+        "h": 36.48,
+        "exclusionRadius": 48,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 66.34,
+      "meta": {
+        "id": "suwon-baseball-stadium",
+        "r": 77,
+        "far": false,
+        "near": 1600,
+        "pre": 420,
+        "ev": 900,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.55,
+        "glb": "models/heroes/shared-kr-stadium-baseball.glb",
+        "ry": -0.78,
+        "scale": 0.96,
+        "coll": [
+          [
+            -45.12,
+            -26.88,
+            -3.84,
+            32.64,
+            23.04
+          ],
+          [
+            26.88,
+            45.12,
+            -3.84,
+            32.64,
+            23.04
+          ],
+          [
+            -32.64,
+            32.64,
+            30.72,
+            48,
+            24
+          ],
+          [
+            -15.36,
+            15.36,
+            -44.16,
+            -38.4,
+            24.96
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.2997,
+        127.0097,
+        77,
+        "경기장 수원 야구장"
+      ],
+      "i18n": {
+        "수원 야구장": "Suwon Baseball Stadium",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "variant": "athletic",
+      "hero": {
+        "id": "cheongju-athletic-stadium",
+        "name": "청주 종합운동장",
+        "gu": "충북 청주시",
+        "lat": 36.6395,
+        "lon": 127.4727,
+        "h": 26.88,
+        "exclusionRadius": 48,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 65.92,
+      "meta": {
+        "id": "cheongju-athletic-stadium",
+        "r": 73,
+        "far": false,
+        "near": 1600,
+        "pre": 420,
+        "ev": 900,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.45,
+        "glb": "models/heroes/shared-kr-stadium-athletic.glb",
+        "ry": -0.35,
+        "scale": 0.96,
+        "coll": [
+          [
+            -24.96,
+            24.96,
+            23.04,
+            36.48,
+            19.2
+          ],
+          [
+            -23.04,
+            23.04,
+            -34.56,
+            -23.04,
+            17.28
+          ],
+          [
+            -49.92,
+            -37.44,
+            -21.12,
+            21.12,
+            10.56
+          ],
+          [
+            37.44,
+            49.92,
+            -21.12,
+            21.12,
+            10.56
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        36.6395,
+        127.4727,
+        73,
+        "경기장 청주 종합운동장"
+      ],
+      "i18n": {
+        "청주 종합운동장": "Cheongju Sports Complex Stadium",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "variant": "athletic",
+      "hero": {
+        "id": "gangneung-athletic-stadium",
+        "name": "강릉 종합운동장",
+        "gu": "강원 강릉시",
+        "lat": 37.7736,
+        "lon": 128.8975,
+        "h": 25.2,
+        "exclusionRadius": 48,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 37.04,
+      "meta": {
+        "id": "gangneung-athletic-stadium",
+        "r": 68,
+        "far": false,
+        "near": 1600,
+        "pre": 420,
+        "ev": 900,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.45,
+        "glb": "models/heroes/shared-kr-stadium-athletic.glb",
+        "ry": 1.12,
+        "scale": 0.9,
+        "coll": [
+          [
+            -23.4,
+            23.4,
+            21.6,
+            34.2,
+            18
+          ],
+          [
+            -21.6,
+            21.6,
+            -32.4,
+            -21.6,
+            16.2
+          ],
+          [
+            -46.8,
+            -35.1,
+            -19.8,
+            19.8,
+            9.9
+          ],
+          [
+            35.1,
+            46.8,
+            -19.8,
+            19.8,
+            9.9
+          ]
+        ],
+        "yOff": -1
+      },
+      "treeClear": [
+        37.7736,
+        128.8975,
+        68,
+        "경기장 강릉 종합운동장"
+      ],
+      "i18n": {
+        "강릉 종합운동장": "Gangneung Sports Complex Stadium",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    }
+  ]
+}

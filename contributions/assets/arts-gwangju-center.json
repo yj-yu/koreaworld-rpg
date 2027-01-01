@@ -1,0 +1,19 @@
+{
+  "id": "arts-gwangju-center",
+  "kind": "landmark",
+  "name": "Gwangju Arts Center (광주예술의전당)",
+  "files": [
+    "models/heroes/arts-gwangju-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8814262,
+    35.1778996
+  ],
+  "notes": "The model covers the whole hilltop complex of the Gwangju Arts Center (1991, Gwangju Culture and Arts Center until 2023): stage tower, hall and white-roofed lobby in one row, west wing round a small court, studio block with the green roof, small theatre with a curved skylight and glass drum, south block, paved court with the sand floor, south canopy, stairs, bridge and round forecourt. The plan follows five building records in our own map (tile kr:-17,529) and a satellite picture; the canopy with its orange lip and orange column caps, the stairs, the planted terraces, the white stone band and the round columns of the lobby follow one photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=11f36c8c-a716-4a7c-8d66-69fb5a364c1c . Both pictures were looked at for comparison only. The 28 m of the stage tower is the mapped height of the main record; all other heights are estimates, and several are set lower than the 17 m mapped for the neighbouring records to fit the roof steps seen from above. The window grid, back and side walls, wall names, door positions, stone colour away from the front, court levels and night lights are estimates. The sculpture is a plain shape of our own, not a copy. The sunken round garden is shown at court level with a raised rim because our terrain cannot be cut there, and the round forecourt is smaller than the real one to stay on our terrain."
+}

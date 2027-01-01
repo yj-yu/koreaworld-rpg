@@ -1,0 +1,19 @@
+{
+  "id": "jinju-lh",
+  "kind": "landmark",
+  "name": "Korea Land and Housing Corporation Headquarters, Jinju (한국토지주택공사 본관)",
+  "files": [
+    "models/heroes/jinju-lh.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.1462577,
+    35.1781359
+  ],
+  "notes": "Original geometry and lighting by scripts/gen-jinju-lh.mjs. Plan informed by OpenStreetMap contributors (ODbL), ways 890736013, 1112618186 and 1112618187. Dimensions, facade and planting estimated. See audit/regional-landmarks/jinju-lh.md."
+}

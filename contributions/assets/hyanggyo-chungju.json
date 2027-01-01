@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-chungju",
+  "kind": "landmark",
+  "name": "Chungju Hyanggyo Confucian School (충주향교)",
+  "files": [
+    "models/heroes/hyanggyo-chungju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.938898,
+    36.974434
+  ],
+  "notes": "Moved about 800 m to the published address (Gyodong 8-gil 3, coordinates in https://www.ktriptips.com/kor/tourspot/1627220), where two mapped halls stand behind each other on one axis. Position, heading, the roofs of the shrine hall, of the two long side shrines, of the inner gate and of the lecture hall, and the path to the south compared with satellite imagery. Documented: faces south on two levels, twelve stone steps between them; below the outer gate with a raised middle roof and the lecture hall, five by three bays, hip and gable roof; above the inner gate, the shrine hall, five by two bays, gable roof, and two gabled side shrines; round columns throughout (https://hangyo.com/mobile/article.html?no=64167). East and west dormitories are listed in the first source, but the imagery shows trees and no roofs beside the path, so none are modelled. Outer gate compared with a public photograph (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=a49c1036-a25b-4f02-a49b-6008c6beb164): raised middle roof, three red door bays with red and blue taegeuk, blue green frieze, walls of round field stones under tiles, two dark notice slabs and old stones beside the gate; the middle door stands open here. Estimates: heights, colours, door patterns, bays of the side shrines, inner gate, other walls and trees."
+}

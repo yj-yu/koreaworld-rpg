@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-sintaein-mill-store",
+  "kind": "landmark",
+  "name": "Former Rice Mill Store at Sintaein, Jeongeup (정읍 신태인 구 도정공장 창고)",
+  "files": [
+    "models/heroes/jeongeup-sintaein-mill-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.886319,
+    35.688757
+  ],
+  "notes": "Red brick rice store of 1924 with 625 m2, today a community culture centre. The 67.6 m of the mapped outline by 9.25 m give the official area for the high shed, the lean-to is extra. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001750000000-35; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, bay count, which bays have doors, the south wall, the lean-to on the north side towards the yard."
+}

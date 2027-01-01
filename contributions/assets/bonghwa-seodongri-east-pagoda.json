@@ -1,0 +1,14 @@
+{
+  "id": "bonghwa-seodongri-east-pagoda",
+  "kind": "landmark",
+  "name": "East Three-story Stone Pagoda in Seodong-ri, Bonghwa (봉화 서동리 삼층석탑 중 동탑)",
+  "files": ["models/heroes/bonghwa-seodongri-east-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.914910450716, 36.9472905202655],
+  "notes": "Original Blender model, meters, +Y up, centered at base Y=0. +Z faces the chipped cap with the loss toward +X. Unplaced. The WGS84 origin is the pair's locator from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123700520000. Verify east footing center, grade and bearing separately. https://encykorea.aks.ac.kr/Article/E0024054 gives the east height of 3.85 m. The pair record https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123700520000&ctptUid=13898859667251200130 lists width 2820 and height 3850. Applying 2.82 m to the outer square paving is estimated. The 2.41 m step, 1.24/1.06/0.88 m roof spans, stone cuts, relief and tones are estimates. Reimported GLB views and ray tests verify the taper, four courses under each roof, two paneled pedestal tiers and broken cap corner. AKS east photo d04c4f13 shows a low top block despite the text reporting no surviving east finial. Its age and current condition are unresolved. See audit/regional-landmarks/bonghwa-seodongri-east-pagoda.md."
+}

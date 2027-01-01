@@ -1,0 +1,19 @@
+{
+  "id": "lake-suseong-daegu",
+  "kind": "landmark",
+  "name": "Daegu Suseongmot Lake Plaza (대구 수성못 호반광장)",
+  "files": [
+    "models/heroes/lake-suseong-daegu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6179266,
+    35.8283815
+  ],
+  "notes": "Music fountain of 90 x 12 m: https://www.telltrip.com/domestic-travel/daegu-suseongmot-lake-park-night-fountain-show/ . Shore line read from ESA WorldCover 2021 (CC BY 4.0, 40 m cells). The deck, stage, boat pier, boats, islet, water level and all positions in the lake are estimated. Rebuilt from aerial views (viewed only): terraced north shore deck with a 25 by 16 m jetty and the bent float line of the music fountain; the earlier round stage, tensile roof, L pier and small islet were not there. The real wooded islet lies about 300 m east south east and is not modelled."
+}

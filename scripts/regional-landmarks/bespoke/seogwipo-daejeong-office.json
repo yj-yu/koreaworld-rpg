@@ -1,0 +1,100 @@
+{
+ "hero": {
+  "id": "seogwipo-daejeong-office",
+  "name": "남제주 구 대정면사무소",
+  "gu": "서귀포",
+  "lat": 33.225134,
+  "lon": 126.256272,
+  "h": 8.8,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -8.47,
+    -9.79
+   ],
+   [
+    7.72,
+    -10.39
+   ],
+   [
+    8.37,
+    7.2
+   ],
+   [
+    -7.82,
+    7.79
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 12.43,
+ "meta": {
+  "id": "seogwipo-daejeong-office",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/seogwipo-daejeong-office.glb",
+  "ry": 0.037,
+  "coll": [
+   [
+    -7.75,
+    7.75,
+    -4.58,
+    4.58,
+    7.3
+   ],
+   [
+    -2.85,
+    -1.5,
+    4.58,
+    7.18,
+    4
+   ],
+   [
+    1.5,
+    2.85,
+    4.58,
+    7.18,
+    4
+   ],
+   [
+    -1.5,
+    1.5,
+    4.58,
+    7.18,
+    0.45
+   ],
+   [
+    -6.7,
+    -2.9,
+    5.63,
+    6.33,
+    0.22
+   ],
+   [
+    5.4,
+    7.8,
+    8.2,
+    10.6,
+    0.28
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  33.225134,
+  126.256272,
+  16,
+  "실제 건물 남제주 구 대정면사무소"
+ ],
+ "i18n": {
+  "남제주 구 대정면사무소": "Former Daejeong Township Office, Jeju",
+  "서귀포": "Seogwipo"
+ }
+}

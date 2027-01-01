@@ -1,0 +1,19 @@
+{
+  "id": "goyang-onemount",
+  "kind": "landmark",
+  "name": "Onemount (원마운트)",
+  "files": [
+    "models/heroes/goyang-onemount.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7545,
+    37.6646
+  ],
+  "notes": "Original Blender model of the whole complex: the faceted hall, the disc, the malls on both sides of the lane and the water park on the roof. Position checked with the coordinates and address given with public tourism data (https://info.koreacharts.com/tour/1845517/contents.html) and with the map outline of the same block. The plan, the folded hall roof with its ribbed glass slope and dark roof lights, the white disc with a leaf shaped roof light, brown and clay tile roofs, roof gardens, the pale vault, the metal slope and the roof courts follow Esri World Imagery, viewed only. The red paving, pools, rocks, timber bridge, red and yellow spiral tower, timber platform and blue and yellow tube follow Korea Tourism Organization photographs taken on the deck, viewed only. No photograph of the street fronts was seen: walls, shop windows, the glazed drum under the disc, all heights and storeys, base levels and lighting are estimates. Signs, characters and wall paintings are left out. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_goyang_onemount.py."
+}

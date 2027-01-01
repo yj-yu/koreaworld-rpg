@@ -1,0 +1,192 @@
+{
+ "source": "OpenStreetMap contributors, ways with highway and maxspeed, through the Overpass API",
+ "license": "ODbL-1.0",
+ "osmBase": "2026-12-20T22:30:17Z",
+ "osmWays": 64463,
+ "samples": 502170,
+ "tiles": 412,
+ "bytes": 1660243,
+ "largest": 30006,
+ "provinces": {
+  "서울": {
+   "mainKm": 0,
+   "mainPostedKm": 0,
+   "mainShare": 0,
+   "backKm": 0,
+   "backPostedKm": 0,
+   "osmKm": 0,
+   "osmUsedKm": 0,
+   "matchRate": 0
+  },
+  "부산": {
+   "mainKm": 1183.3,
+   "mainPostedKm": 259.1,
+   "mainShare": 0.219,
+   "backKm": 4293.5,
+   "backPostedKm": 39.9,
+   "osmKm": 402.9,
+   "osmUsedKm": 350.9,
+   "matchRate": 0.871
+  },
+  "대구": {
+   "mainKm": 1419.4,
+   "mainPostedKm": 497.9,
+   "mainShare": 0.351,
+   "backKm": 4762.7,
+   "backPostedKm": 122.2,
+   "osmKm": 702.4,
+   "osmUsedKm": 659.5,
+   "matchRate": 0.939
+  },
+  "인천": {
+   "mainKm": 1510.7,
+   "mainPostedKm": 391.1,
+   "mainShare": 0.259,
+   "backKm": 4393.5,
+   "backPostedKm": 63.4,
+   "osmKm": 520.3,
+   "osmUsedKm": 488.6,
+   "matchRate": 0.939
+  },
+  "광주": {
+   "mainKm": 728.7,
+   "mainPostedKm": 256.1,
+   "mainShare": 0.351,
+   "backKm": 2395.2,
+   "backPostedKm": 25.7,
+   "osmKm": 458.2,
+   "osmUsedKm": 415,
+   "matchRate": 0.906
+  },
+  "대전": {
+   "mainKm": 892.2,
+   "mainPostedKm": 329.5,
+   "mainShare": 0.369,
+   "backKm": 2237.6,
+   "backPostedKm": 28.6,
+   "osmKm": 462.1,
+   "osmUsedKm": 430.6,
+   "matchRate": 0.932
+  },
+  "울산": {
+   "mainKm": 827.9,
+   "mainPostedKm": 394,
+   "mainShare": 0.476,
+   "backKm": 3275.1,
+   "backPostedKm": 20.5,
+   "osmKm": 545.2,
+   "osmUsedKm": 523.7,
+   "matchRate": 0.961
+  },
+  "세종": {
+   "mainKm": 313.8,
+   "mainPostedKm": 81.9,
+   "mainShare": 0.261,
+   "backKm": 1681.7,
+   "backPostedKm": 27.5,
+   "osmKm": 182.6,
+   "osmUsedKm": 156.1,
+   "matchRate": 0.855
+  },
+  "경기": {
+   "mainKm": 8576.2,
+   "mainPostedKm": 3791.9,
+   "mainShare": 0.442,
+   "backKm": 35428.6,
+   "backPostedKm": 720.1,
+   "osmKm": 5813.8,
+   "osmUsedKm": 5284.8,
+   "matchRate": 0.909
+  },
+  "강원": {
+   "mainKm": 2745.4,
+   "mainPostedKm": 1550.6,
+   "mainShare": 0.565,
+   "backKm": 22105.3,
+   "backPostedKm": 881.3,
+   "osmKm": 2957.6,
+   "osmUsedKm": 2691,
+   "matchRate": 0.91
+  },
+  "충북": {
+   "mainKm": 2503.4,
+   "mainPostedKm": 1305,
+   "mainShare": 0.521,
+   "backKm": 16914.6,
+   "backPostedKm": 382.6,
+   "osmKm": 2171.5,
+   "osmUsedKm": 1963.8,
+   "matchRate": 0.904
+  },
+  "충남": {
+   "mainKm": 3071.2,
+   "mainPostedKm": 2004.3,
+   "mainShare": 0.653,
+   "backKm": 30052.4,
+   "backPostedKm": 1311.2,
+   "osmKm": 4545.5,
+   "osmUsedKm": 3977.1,
+   "matchRate": 0.875
+  },
+  "전북": {
+   "mainKm": 2849.1,
+   "mainPostedKm": 1299.4,
+   "mainShare": 0.456,
+   "backKm": 22812.4,
+   "backPostedKm": 195.4,
+   "osmKm": 1910.9,
+   "osmUsedKm": 1787.4,
+   "matchRate": 0.935
+  },
+  "전남": {
+   "mainKm": 3196.8,
+   "mainPostedKm": 1179.3,
+   "mainShare": 0.369,
+   "backKm": 30041.8,
+   "backPostedKm": 268.1,
+   "osmKm": 1899.8,
+   "osmUsedKm": 1710.4,
+   "matchRate": 0.9
+  },
+  "경북": {
+   "mainKm": 4673.4,
+   "mainPostedKm": 2458,
+   "mainShare": 0.526,
+   "backKm": 38248.9,
+   "backPostedKm": 684.1,
+   "osmKm": 4019.5,
+   "osmUsedKm": 3641,
+   "matchRate": 0.906
+  },
+  "경남": {
+   "mainKm": 4022.7,
+   "mainPostedKm": 1414.8,
+   "mainShare": 0.352,
+   "backKm": 26713,
+   "backPostedKm": 136.4,
+   "osmKm": 1825.1,
+   "osmUsedKm": 1681.2,
+   "matchRate": 0.921
+  },
+  "제주": {
+   "mainKm": 527.4,
+   "mainPostedKm": 74,
+   "mainShare": 0.14,
+   "backKm": 6515,
+   "backPostedKm": 76.3,
+   "osmKm": 177.4,
+   "osmUsedKm": 168.5,
+   "matchRate": 0.95
+  }
+ },
+ "total": {
+  "mainKm": 39041.5,
+  "mainPostedKm": 17286.9,
+  "mainShare": 0.443,
+  "backKm": 251871.2,
+  "backPostedKm": 4983.3,
+  "osmKm": 28594.7,
+  "osmUsedKm": 25929.6,
+  "matchRate": 0.907
+ }
+}

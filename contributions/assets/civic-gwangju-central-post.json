@@ -1,0 +1,19 @@
+{
+  "id": "civic-gwangju-central-post",
+  "kind": "landmark",
+  "name": "Gwangju Chungjang-ro Post Office (광주충장로우체국)",
+  "files": [
+    "models/heroes/civic-gwangju-central-post.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.917079,
+    35.147573
+  ],
+  "notes": "Gwangju Chungjang-ro post office, the crossroads building known as \"Udabang\", modelled at real scale. A magazine report (https://weekly.khan.co.kr/article/201312101457151) gives the site at the Chungjang-ro crossroads, a new building on the same spot in 1963, the move of the main office to Daein-dong in 2011 and the \"Udabang\" marker stone in front. The Gwangju story wiki (https://dh.aks.ac.kr/~gwangju/wiki/index.php/%EA%B4%91%EC%A3%BC%EC%B6%A9%EC%9E%A5%EB%A1%9C%EC%9A%B0%EC%B2%B4%EA%B5%AD) gives the coordinate, 94 Chungjang-ro, and the present name, used since 2014. The outline with its rounded corner and the 17 m height follow the mapped building record in the project tiles. The four-storey division, stone tile walls, window layout, glazed corner, recessed steps, sign bands, lobby and the size of the marker stone are estimated, and no postal emblem is shown."
+}

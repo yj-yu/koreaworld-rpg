@@ -1,0 +1,19 @@
+{
+  "id": "incheon-sinpo-market",
+  "kind": "landmark",
+  "name": "Incheon Sinpo International Market (인천 신포국제시장)",
+  "files": [
+    "models/heroes/incheon-sinpo-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.62714,
+    37.471427
+  ],
+  "notes": "Original Blender model of the two roofed lanes of the market and the covered way between them. Street lines from Overture Maps (OpenStreetMap contributors, ODbL). How far the roofs run, their width, the white sheets, the older blue grey stretch with white boxes on the north lane and the link follow Esri World Imagery, viewed only. The round glazed vault with flat eaves, white arches, pink and green posts, the ribbed brown board and the white slatted board with the public name, sign boards, awnings and stalls follow public photos (https://tong.visitkorea.or.kr/cms/resource/04/4064804_image2_1.jpg and /02/3517702, /03/3517703, viewed only). Which board and post colour belongs to which lane, the east ends, heights, stall order, colours and lights are estimates (est 1, approxDims, approxFacade). Shop names and slogans are left out. Generated via scripts/blender/gen_hero_incheon_sinpo_market.py, no copied imagery or logos."
+}

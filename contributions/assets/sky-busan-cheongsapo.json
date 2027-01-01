@@ -1,0 +1,19 @@
+{
+  "id": "sky-busan-cheongsapo",
+  "kind": "landmark",
+  "name": "Busan Cheongsapo Daritdol Observatory (부산 청사포 다릿돌전망대)",
+  "files": [
+    "models/heroes/sky-busan-cheongsapo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.196147,
+    35.164123
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Position and the drop shaped loop read by eye from an aerial view taken after the 2024 extension (reference only, nothing stored); it moved about 115 m north east. Length about 191 m, 20 m above the sea, 3 to 11 m wide, glass and grating floor from https://www.telltrip.com/domestic-travel/cheongsapo-daritdol-skywalk-u-shape-expansion/. Estimated: piers, girder section, colours, gates, reef shapes."
+}

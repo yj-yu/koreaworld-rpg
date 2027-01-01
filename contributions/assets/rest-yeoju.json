@@ -1,0 +1,19 @@
+{
+  "id": "rest-yeoju",
+  "kind": "landmark",
+  "name": "Yeoju Service Area (여주휴게소)",
+  "files": [
+    "models/heroes/rest-yeoju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.569958,
+    37.23982
+  ],
+  "notes": "Original Blender model. Position from the mapped building (OpenStreetMap contributors, ODbL), which covers only the west half. Plan and roofs follow the satellite picture (Esri World Imagery, viewed only, about half a metre per pixel): round west end under a dark roof, white sail-shaped roof piece, flat grey hall, white cross wall, green east roof and a pale canopy along the front that bends round the end. The side of the shops, storey rhythm, cladding, doors, blank sign panels, furniture and all heights are estimates. Generated via scripts/blender/gen_hero_rest_yeoju.py and rest_area_kit.py with vertex-coloured finishes, no copied imagery, logos or shop brands."
+}

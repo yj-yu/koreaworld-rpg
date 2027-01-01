@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-yangdong-market",
+  "kind": "landmark",
+  "name": "Gwangju Yangdong Market (광주 양동전통시장)",
+  "files": [
+    "models/heroes/gwangju-yangdong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.90225,
+    35.154
+  ],
+  "notes": "Rebuilt. The old model was an 18 m stretch of generic alley at a lane mouth; the aerial view shows the real market as a large hall with a green waterproofed roof garden, three halls with blue metal roofs and many white roof lights, long white arcade roofs over the lanes round them, and a pink canopy along the neighbouring block to the north-east. The new model draws exactly these, north up (ry 0), on the mapped hall outlines and lanes; the overlay with the aerial view matches within about 2 m. The arcades are open below on posts, the ground follows the DEM, and only halls and gate piers collide. Sources (looked at only): aerial view through the kit helper, OpenStreetMap / Overture outlines and lanes in our own chunks, https://www.openstreetmap.org/node/355173770 (seen as a search result only). No facade photo was available. Estimated: all heights (main hall 12.4 m, blue halls 7 to 9.4 m, arcades 7.4 to 9.4 m), facades, window rhythm, shop fronts, trade words on signs, and the two gates with the public name (kept from the old model; their exact form and place are not confirmed). The market continues north-east and south-east of this model; those blocks stay with the map."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "terminal-pohang",
+  "kind": "landmark",
+  "name": "Pohang Intercity Bus Terminal (포항 시외버스터미널)",
+  "files": [
+    "models/heroes/terminal-pohang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.349306,
+    36.013376
+  ],
+  "notes": "Finished in 1985, timber boards over the boarding area: https://kbmaeil.com/article/201706230195593. L-shaped plan, angle, position and 7.5 m height from OpenStreetMap (ODbL), matched to the terminal by site and size. Storeys, fronts, canopies, platforms, colours and the blank roof panel are estimated."
+}

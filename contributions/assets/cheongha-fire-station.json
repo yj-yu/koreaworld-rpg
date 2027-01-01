@@ -1,0 +1,19 @@
+{
+  "id": "cheongha-fire-station",
+  "kind": "landmark",
+  "name": "Cheongha 119 Safety Center (청하119안전센터)",
+  "files": [
+    "models/heroes/cheongha-fire-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.34252735,
+    36.20277219
+  ],
+  "notes": "Plan, angle, place and about 10 m of height from OpenStreetMap and open building data (ODbL). Four engine bays, offices, training tower, red and pale walls and lettering are estimated."
+}

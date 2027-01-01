@@ -1,0 +1,19 @@
+{
+  "id": "changnyeong-mannyeongyo",
+  "kind": "landmark",
+  "name": "Mannyeongyo Bridge, Changnyeong (창녕 영산 만년교)",
+  "files": [
+    "models/heroes/changnyeong-mannyeongyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.529822,
+    35.453665
+  ],
+  "notes": "Length 13.5 m, width 3 m, arch span 11 m and height 5 m as given for Treasure 564 (recalled heritage figures); place and angle from an aerial view, look compared with public tourism photographs. Estimated: stone sizes. The arch is set 2.2 m into the ground with added earth ramps because the game terrain has no stream bed here."
+}

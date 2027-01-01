@@ -1,0 +1,449 @@
+{
+  "catalog": "reusable-kr-regional-stations",
+  "batch": "reusable-kr-regional-stations",
+  "testFile": "tests/reusable-kr-regional-stations.mjs",
+  "archetypes": [
+    {
+      "variant": "ktx",
+      "id": "shared-kr-station-ktx",
+      "glb": "models/heroes/shared-kr-station-ktx.glb",
+      "manifest": "contributions/assets/shared-kr-station-ktx.json",
+      "triangles": 1284,
+      "bytes": 56272,
+      "drawCalls": 2,
+      "baseHeight": 18,
+      "minY": -6,
+      "footprint": [
+        56.2,
+        34.2
+      ]
+    },
+    {
+      "variant": "city",
+      "id": "shared-kr-station-city",
+      "glb": "models/heroes/shared-kr-station-city.glb",
+      "manifest": "contributions/assets/shared-kr-station-city.json",
+      "triangles": 1212,
+      "bytes": 53064,
+      "drawCalls": 2,
+      "baseHeight": 13.5,
+      "minY": -6,
+      "footprint": [
+        44.2,
+        28.2
+      ]
+    },
+    {
+      "variant": "branch",
+      "id": "shared-kr-station-branch",
+      "glb": "models/heroes/shared-kr-station-branch.glb",
+      "manifest": "contributions/assets/shared-kr-station-branch.json",
+      "triangles": 1251,
+      "bytes": 55812,
+      "drawCalls": 2,
+      "baseHeight": 9.5,
+      "minY": -6,
+      "footprint": [
+        32.2,
+        20.2
+      ]
+    }
+  ],
+  "landmarks": [
+    {
+      "category": "regional-stations",
+      "variant": "ktx",
+      "hero": {
+        "id": "station-ktx-cheonan-asan",
+        "name": "천안아산역 KTX 역사",
+        "gu": "충남 아산시",
+        "lat": 36.7937,
+        "lon": 127.1046,
+        "h": 18.72,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 44.39,
+      "meta": {
+        "id": "station-ktx-cheonan-asan",
+        "r": 36,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-ktx.glb",
+        "ry": 0.05,
+        "scale": 1.04,
+        "coll": [
+          [
+            -17.68,
+            17.68,
+            -15.39,
+            2.7,
+            18.72
+          ],
+          [
+            -25.17,
+            -17.68,
+            -10.4,
+            1.46,
+            11.23
+          ],
+          [
+            17.68,
+            25.17,
+            -10.4,
+            1.46,
+            11.23
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7937,
+        127.1046,
+        28,
+        "기차역 천안아산역 KTX 역사"
+      ],
+      "i18n": {
+        "천안아산역 KTX 역사": "Cheonan-Asan KTX Station",
+        "충남 아산시": "Asan, Chungnam"
+      }
+    },
+    {
+      "category": "regional-stations",
+      "variant": "ktx",
+      "hero": {
+        "id": "station-ktx-osong",
+        "name": "오송역 KTX 역사",
+        "gu": "충북 청주시",
+        "lat": 36.6199,
+        "lon": 127.3278,
+        "h": 19.08,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 38,
+      "meta": {
+        "id": "station-ktx-osong",
+        "r": 36,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-ktx.glb",
+        "ry": 0.4,
+        "scale": 1.06,
+        "coll": [
+          [
+            -18.02,
+            18.02,
+            -15.69,
+            2.76,
+            19.08
+          ],
+          [
+            -25.65,
+            -18.02,
+            -10.6,
+            1.48,
+            11.45
+          ],
+          [
+            18.02,
+            25.65,
+            -10.6,
+            1.48,
+            11.45
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.6199,
+        127.3278,
+        28,
+        "기차역 오송역 KTX 역사"
+      ],
+      "i18n": {
+        "오송역 KTX 역사": "Osong KTX Station",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "category": "regional-stations",
+      "variant": "city",
+      "hero": {
+        "id": "station-city-wonju",
+        "name": "원주역 역사",
+        "gu": "강원 원주시",
+        "lat": 37.3161,
+        "lon": 127.9217,
+        "h": 13.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 133.35,
+      "meta": {
+        "id": "station-city-wonju",
+        "r": 28,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-city.glb",
+        "ry": 0.25,
+        "scale": 1,
+        "coll": [
+          [
+            -11.4,
+            11.4,
+            -9.8,
+            2.4,
+            13.5
+          ],
+          [
+            -19.2,
+            -11.4,
+            -9.2,
+            1.6,
+            8.4
+          ],
+          [
+            11.4,
+            19.2,
+            -9.2,
+            1.6,
+            8.4
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3161,
+        127.9217,
+        26,
+        "기차역 원주역 역사"
+      ],
+      "i18n": {
+        "원주역 역사": "Wonju Train Station",
+        "강원 원주시": "Wonju, Gangwon"
+      }
+    },
+    {
+      "category": "regional-stations",
+      "variant": "city",
+      "hero": {
+        "id": "station-city-jecheon",
+        "name": "제천역 역사",
+        "gu": "충북 제천시",
+        "lat": 37.1279,
+        "lon": 128.2055,
+        "h": 13.23,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 244.31,
+      "meta": {
+        "id": "station-city-jecheon",
+        "r": 27,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-city.glb",
+        "ry": 0.45,
+        "scale": 0.98,
+        "coll": [
+          [
+            -11.17,
+            11.17,
+            -9.6,
+            2.35,
+            13.23
+          ],
+          [
+            -18.82,
+            -11.17,
+            -9.02,
+            1.57,
+            8.23
+          ],
+          [
+            11.17,
+            18.82,
+            -9.02,
+            1.57,
+            8.23
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.1279,
+        128.2055,
+        26,
+        "기차역 제천역 역사"
+      ],
+      "i18n": {
+        "제천역 역사": "Jecheon Train Station",
+        "충북 제천시": "Jecheon, Chungbuk"
+      }
+    },
+    {
+      "category": "regional-stations",
+      "variant": "branch",
+      "hero": {
+        "id": "station-branch-pyeongchang",
+        "name": "평창역 관광역사",
+        "gu": "강원 평창군",
+        "lat": 37.5622,
+        "lon": 128.43,
+        "h": 9.69,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 559.41,
+      "meta": {
+        "id": "station-branch-pyeongchang",
+        "r": 21,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-branch.glb",
+        "ry": -0.4,
+        "scale": 1.02,
+        "coll": [
+          [
+            -9.79,
+            9.79,
+            -4.69,
+            1.63,
+            9.69
+          ],
+          [
+            -13.06,
+            -10.61,
+            -7.96,
+            -5.92,
+            4.49
+          ],
+          [
+            9.79,
+            13.26,
+            -4.49,
+            0.82,
+            4.9
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.5622,
+        128.43,
+        20,
+        "기차역 평창역 관광역사"
+      ],
+      "i18n": {
+        "평창역 관광역사": "Pyeongchang Station",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "category": "regional-stations",
+      "variant": "branch",
+      "hero": {
+        "id": "station-branch-taebaek",
+        "name": "태백역 간이역사",
+        "gu": "강원 태백시",
+        "lat": 37.176,
+        "lon": 128.9839,
+        "h": 9.31,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 710.91,
+      "meta": {
+        "id": "station-branch-taebaek",
+        "r": 20,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-station-branch.glb",
+        "ry": 0.35,
+        "scale": 0.98,
+        "coll": [
+          [
+            -9.41,
+            9.41,
+            -4.51,
+            1.57,
+            9.31
+          ],
+          [
+            -12.54,
+            -10.19,
+            -7.64,
+            -5.68,
+            4.31
+          ],
+          [
+            9.41,
+            12.74,
+            -4.31,
+            0.78,
+            4.7
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.176,
+        128.9839,
+        20,
+        "기차역 태백역 간이역사"
+      ],
+      "i18n": {
+        "태백역 간이역사": "Taebaek Mountain Station",
+        "강원 태백시": "Taebaek, Gangwon"
+      }
+    }
+  ],
+  "own": {
+    "station-city-andong": "city",
+    "station-city-jinju": "city",
+    "station-ktx-changwon-jungang": "ktx",
+    "station-ktx-gyeongju": "ktx",
+    "station-ktx-pohang": "ktx",
+    "station-ktx-ulsan": "ktx",
+    "station-city-masan": "city",
+    "station-ktx-gimcheon-gumi": "ktx",
+    "station-branch-yeongju": "branch"
+  }
+}

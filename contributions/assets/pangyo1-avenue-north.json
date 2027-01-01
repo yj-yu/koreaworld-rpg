@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-avenue-north",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, North Side of Pangyo-ro (판교테크노밸리 판교로 북쪽)",
+  "files": [
+    "models/heroes/pangyo1-avenue-north.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1094636,
+    37.4039944
+  ],
+  "notes": "Offices on mapped outlines (OpenStreetMap, ODbL). Storey counts are published or mapped. Samyang Discovery Center and the west side of the Hanwha Future Technology Institute follow published photographs, looked at but not copied; Venture Forum only its colours and the Happy House its wall pattern. The Happy House stands where an aerial picture shows it, by eye. The other walls, storey heights, ground levels, roof machines and lights are estimated. No logos or tenant signs."
+}

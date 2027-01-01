@@ -1,0 +1,19 @@
+{
+  "id": "naju-magistrate-residence",
+  "kind": "landmark",
+  "name": "Magistrate Residence of Naju (나주목사내아)",
+  "files": [
+    "models/heroes/naju-magistrate-residence.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.71531,
+    35.03211
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0001320000000-36. Documented there and shown: a U shaped house with a front of 3 bays and a front aisle, hip and gable roofs, and the gate range beside the gate, built in 1892; both survive. Read by eye from the official photographs: the wings with white feet and dark boarded shutters under hipped gables, the open floor between them with rear windows, the porch floor, the gate range of 5 bays with barred windows and white plaster, walls of field stones with tiled caps. Estimated: the east wing as a mirror of the mapped west wing, bay widths, heights, partitions, rear side, the course of the walls, trees and paving. Left out: interior rooms and the changes made while it was the house of the county head."
+}

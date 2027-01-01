@@ -1,0 +1,19 @@
+{
+  "id": "euljiro-t-tower",
+  "kind": "landmark",
+  "name": "Eulji-ro T Tower (을지로 T타워)",
+  "files": [
+    "models/heroes/euljiro-t-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.98507183277,
+    37.56647296079
+  ],
+  "notes": "Original procedural model in Jung-gu, Seoul. Retains parcel 1_0 #354 and its off-centre name pin. Junglim's project description and completion photographs at https://junglim.com/skt-tower/ show 33 floors, pairs of end cores, a bowed glazed elevation and the lower ribbon. Consulted the public views at https://www.skyscrapercenter.com/building/sk-telecom-headquarters/4125 and inspected the eastern pad and the central cooling units in Esri World Imagery Wayback. The existing 148.7 m tower label agrees to within a metre with the 148 m directory height and the rounded 149 m at https://www.openstreetmap.org/way/358295175 (OpenStreetMap contributors). Floor spacing, the curve, glass angles, door, roof hardware, display colours and lights are approximations. The lift is for gameplay and does not indicate actual public access. Generated with scripts/gen-euljiro-t-tower.mjs. No third-party geometry, photographs or logo art embedded."
+}

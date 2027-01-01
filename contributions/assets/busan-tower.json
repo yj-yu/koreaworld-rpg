@@ -1,0 +1,19 @@
+{
+  "id": "busan-tower",
+  "kind": "landmark",
+  "name": "Busan Tower (부산타워)",
+  "files": [
+    "models/heroes/busan-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0322959,
+    35.1011458
+  ],
+  "notes": "Height 120 m from https://www.busan.go.kr/eng/park09. Octagonal head, red band and section radii follow the photo study in audit/regional-landmarks/busan-tower.md; the terrace hall uses the OpenStreetMap plan (ODbL, way 480601129). Place of the shaft, base house, pavilion and timber canopy from an aerial view. The beige base house with its flared white deck, the plain white shaft, the pavilion on open posts with two red galleries and a deep green roof, and the beige hall front with a dark panel wall follow the photo at https://tong.visitkorea.or.kr/cms/resource/29/3456129_image2_1.jpg (both reference only). Estimated: heights of these parts scaled from the photo, the north, east and west sides, small windows and rails."
+}

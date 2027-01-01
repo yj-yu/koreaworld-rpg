@@ -1,0 +1,19 @@
+{
+  "id": "yongin-nam-june-paik-art-center",
+  "kind": "landmark",
+  "name": "Nam June Paik Art Center, Yongin (백남준아트센터)",
+  "files": [
+    "models/heroes/yongin-nam-june-paik-art-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.11038,
+    37.26915
+  ],
+  "notes": "Original Blender model. Position from the open building outline (Overture Maps and OpenStreetMap contributors, ODbL). The piano-shaped plan with its waved north side, the white roof, its dark edge and the plant at the west end follow Esri World Imagery, viewed only; there the bar stands about 6 m south of the mapped outline. The museum describes a screen facade of several layers of reflective and partly printed glass, three storeys above and two below ground (https://njpart.ggcf.kr/pages/architecture). Its engineers describe a dark envelope of reflective and printed panes set into the parkland (https://www.sbp.de/en/project/nam-june-paik-art-center/). No facade photograph could be viewed, so height, storey levels, pane module and depth, print pattern, position of the entrance, canopy and lights are estimates (est 1, approxDims, approxFacade). Artworks are left out. Three vertex-coloured finishes, no copied imagery or logos."
+}

@@ -1,0 +1,209 @@
+// Timber hall, tiled roof and stone helpers for the outer Daegu, Ulju and Dongnae set (from the Andong set).
+// Local frames: x along the front, z toward the front (south), y up.
+import { addBox, addStrut, addPolyFrustum, mulberry32, surface, edge, GLOW } from '../leveled-kit.mjs';
+
+export const C = {
+  tile: 0x484c51, tileDark: 0x373b40, rib: 0x5b6066, lime: 0xcfcac0,
+  wood: 0x80684f, woodDark: 0x5f4b39, woodLight: 0x9a8162, plaster: 0xd3cbb9, paper: 0xd9cfb6,
+  granite: 0xaaa499, graniteDark: 0x7f7a71, red: 0x7c3a2c, green: 0x4c6f5f, joint: 0x5f5b54,
+};
+
+/** Run fn, then turn and move everything it added. */
+export function place(L, { x = 0, y = 0, z = 0, ry = 0 }, fn) {
+  const all = [...L.b.buckets, ...L.d.buckets], from = all.map(k => k.pos.length), c = Math.cos(ry), s = Math.sin(ry);
+  fn(L);
+  all.forEach((k, n) => {
+    for (let i = from[n]; i < k.pos.length; i += 3) {
+      const [a, , b] = [k.pos[i], 0, k.pos[i + 2]], [p, , q] = [k.norm[i], 0, k.norm[i + 2]];
+      k.pos[i] = x + a * c + b * s; k.pos[i + 1] += y; k.pos[i + 2] = z - a * s + b * c;
+      k.norm[i] = p * c + q * s; k.norm[i + 2] = -p * s + q * c;
+    }
+  });
+}
+/** Point of a placed frame, for collision outlines. */
+export const at = ({ x = 0, z = 0, ry = 0 }, [a, b]) => [x + a * Math.cos(ry) + b * Math.sin(ry), z - a * Math.sin(ry) + b * Math.cos(ry)].map(v => +v.toFixed(2));
+export const boxPts = (f, x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => at(f, p));
+
+/** Square capped bar along points; h upward, w across. */
+export function strip(b, pts, w, h, hex, side = null) {
+  const n = pts.length, ring = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(n - 1, i + 1)];
+    let [sx, sz] = side ?? [-(c[2] - a[2]), c[0] - a[0]];
+    const l = Math.hypot(sx, sz) || 1; sx *= w / 2 / l; sz *= w / 2 / l;
+    return [[p[0] + sx, p[1], p[2] + sz], [p[0] + sx, p[1] + h, p[2] + sz], [p[0] - sx, p[1] + h, p[2] - sz], [p[0] - sx, p[1], p[2] - sz]];
+  });
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < 3; k++) b.pushQuad(0, ring[i][k], ring[i + 1][k], ring[i + 1][k + 1], ring[i][k + 1], hex);
+  for (const r of [ring[0], ring[n - 1]]) b.pushQuad(0, ...r, hex);
+}
+
+/**
+ * Curved tile roof. X, Z are half eave sizes, y the eave height, h the rise.
+ * kind: paljak (hip and gable), matbae (gable), hip. wx, wz: wall line below.
+ */
+export function giwaRoof(L, { X, Z, y, h, g = .5, kind = 'paljak', lift = .45, ridgeLift = .22, wx, wz, nu = 8, gap = .5, vo = .4,
+  tile = C.tile, rib = C.rib, ridge = C.tileDark, lime = false, soffit = C.wood, rafter = C.woodDark, rafters = .6, gable = C.plaster, ridgeH = .42, ridgeW = .34, ornament = .5, ribs = true, ribW = .09, rafterR = .075, flat = false }) {
+  const { b, d } = L, pal = kind === 'paljak', mat = kind === 'matbae';
+  if (mat) g = 0; if (kind === 'hip') g = 1;
+  const f = t => .6 * t + .4 * t * t, Lg = X - g * Z, half = t => mat ? X : t <= g ? X - t * Z : Lg + vo;
+  const Y = (u, t) => y + h * f(t) + lift * Math.abs(u) ** 3 * (1 - t) ** 1.4 + ridgeLift * u * u * t;
+  const turn = (p, k) => k === 0 ? p : k === 2 ? [-p[0], p[1], -p[2]] : k === 1 ? [p[2], p[1], -p[0]] : [-p[2], p[1], p[0]];
+  const nt = g ? Math.max(1, Math.round(4 * g)) : 0;
+  for (const k of [0, 2]) {
+    if (g) surface(b, (u, v) => { const t = v * g, U = u * 2 - 1; return turn([U * (X - t * Z), Y(U, t), Z * (1 - t)], k); }, nu, nt, tile);
+    if (g < 1) surface(b, (u, v) => { const t = g + v * (1 - g), U = u * 2 - 1; return turn([U * (mat ? X : Lg + vo), Y(U, t), Z * (1 - t)], k); }, nu, Math.max(2, 4 - nt), tile);
+  }
+  if (g) for (const k of [1, 3]) surface(b, (u, v) => { const t = v * g, U = u * 2 - 1; return turn([U * Z * (1 - t), Y(U, t), X - t * Z], k); }, Math.max(4, nu >> 1), nt, tile);
+  // Eave edge: tile ends over a timber batten, then the soffit up to the wall.
+  const ys = y + h * f(Math.min(Z - wz, mat ? Z : X - wx) / Z) - .34;
+  const edgeRun = (hx, hz, k, inX, inZ, open) => {
+    const m = k % 2 ? Math.max(4, nu >> 1) : nu;
+    for (let i = 0; i < m; i++) {
+      const p = [i, i + 1].map(j => { const U = j / m * 2 - 1, e = Y(U, 0); return { a: turn([U * hx, e + .03, hz], k), b: turn([U * hx, e - .12, hz], k), c: turn([U * hx, e - .12, hz - .06], k), d: turn([U * hx, e - .3, hz - .06], k), i: turn([U * inX, ys, inZ], k) }; });
+      b.pushQuad(0, p[0].b, p[1].b, p[1].a, p[0].a, rib); b.pushQuad(0, p[0].d, p[1].d, p[1].c, p[0].c, rafter);
+      b.pushQuad(0, p[0].i, p[1].i, p[1].d, p[0].d, soffit);
+    }
+    if (!rafters) return;
+    const n = Math.round(2 * hx / rafters);
+    for (let i = 0; i <= n; i++) { const x = (i / n * 2 - 1) * (hx - .12), U = x / hx, q = open ? x : Math.max(-inX, Math.min(inX, x));
+      if (flat) { const c = turn([1, 0, 0], k), a = turn([x, Y(U, 0) - .4, hz - .12], k), e = turn([q, ys - .1, inZ], k), v = (p, o, u) => [p[0] + c[0] * o * rafterR, p[1] + u, p[2] + c[2] * o * rafterR]; d.pushQuad(0, v(a, -1, 0), v(a, 1, 0), v(e, 1, 0), v(e, -1, 0), rafter); }
+      else addStrut(d, turn([x, Y(U, 0) - .36, hz - .12], k), turn([q, ys - .06, inZ], k), rafterR, rafter); }
+  };
+  for (const k of [0, 2]) edgeRun(X, Z, k, mat ? X : wx, wz, mat);
+  if (g) for (const k of [1, 3]) edgeRun(Z, X, k, wz, wx, false);
+  // Tile ribs, close range only.
+  if (ribs) {
+    const rail = (pts, k) => { for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], w = ribW;
+      const s = (v, o, u) => turn([v[0] + o, v[1] + u, v[2]], k);
+      if (flat) { d.pushQuad(0, s(p, -w, .13), s(q, -w, .13), s(q, w, .13), s(p, w, .13), rib); continue; }
+      d.pushQuad(0, s(p, -w, .01), s(q, -w, .01), s(q, 0, ribW * 1.1), s(p, 0, ribW * 1.1), rib); d.pushQuad(0, s(p, 0, ribW * 1.1), s(q, 0, ribW * 1.1), s(q, w, .01), s(p, w, .01), rib); } };
+    const run = (hx, k, dep, upper) => {
+      const n = Math.round(2 * hx / gap);
+      for (let i = 0; i < n; i++) {
+        const x = -hx + (i + .5) * 2 * hx / n, pts = [], end = upper && Math.abs(x) <= (mat ? X : Lg + vo) - .2 ? 1 : g ? Math.min(g, (hx - Math.abs(x)) / Z) : 0;
+        if (end < .06) continue;
+        const m = end > .6 ? (flat ? 3 : 4) : end > .3 ? 2 : 1;
+        for (let j = 0; j <= m; j++) { const t = end * j / m, H = k % 2 ? Z * (1 - t) : half(t); pts.push([x, Y(Math.max(-1, Math.min(1, x / H)), t), dep - t * Z]); }
+        rail(pts, k);
+      }
+    };
+    run(X, 0, Z, true); run(X, 2, Z, true); if (g) { run(Z, 1, X, false); run(Z, 3, X, false); }
+  }
+  // Gable walls and bargeboards.
+  if (g < 1) for (const s of [-1, 1]) {
+    const xe = mat ? s * wx : s * (Lg - .02), xb = mat ? s * X : s * (Lg + vo), N = 4, line = [];
+    const g0 = mat ? (Z - wz) / Z : g;
+    for (let j = 0; j <= N; j++) { const t = g0 + (1 - g0) * j / N; line.push([Y(mat ? wx / X : 1, t) - .14, Z * (1 - t)]); }
+    for (let j = 0; j < N; j++) b.pushQuad(0, [xe, line[j][0], line[j][1]], [xe, line[j + 1][0], line[j + 1][1]], [xe, line[j + 1][0], -line[j + 1][1]], [xe, line[j][0], -line[j][1]], gable);
+    for (const q of [-1, 1]) for (let j = 0; j < 3; j++) { const [t0, t1] = [j, j + 1].map(v => (mat ? .02 : g) + (1 - (mat ? .02 : g)) * v / 3), P = (t, o) => [xb, Y(1, t) - o, q * Z * (1 - t)];
+      b.pushQuad(0, P(t0, .02), P(t1, .02), P(t1, .46), P(t0, .46), rafter);
+      if (mat) b.pushQuad(0, P(t0, .3), P(t1, .3), [s * wx, ...P(t1, .3).slice(1)], [s * wx, ...P(t0, .3).slice(1)], soffit); }
+  }
+  // Ridges.
+  const top = kind === 'hip' ? X - Z : half(1), hexR = lime ? C.lime : ridge, m = flat ? 4 : 6;
+  strip(b, Array.from({ length: m + 1 }, (_, i) => { const U = i / m * 2 - 1; return [U * (top - .02), Y(U, 1) - .1, 0]; }), ridgeW, ridgeH + .1, hexR);
+  if (lime) strip(b, Array.from({ length: m + 1 }, (_, i) => { const U = i / m * 2 - 1; return [U * top, Y(U, 1) + ridgeH, 0]; }), ridgeW + .1, .1, ridge);
+  for (const s of [-1, 1]) {
+    if (ornament) { const x = s * (top - .16), e = Y(1, 1) + ridgeH; b.pushQuad(0, [x - s * .5, e - .02, 0], [x + s * .1, e - .02, 0], [x + s * .18, e + ornament, 0], [x - s * .1, e + ornament * .7, 0], ridge); addBox(b, x - .2, x + .2, e - ridgeH, e + ornament * .5, -ridgeW * .62, ridgeW * .62, ridge); }
+    for (const q of [-1, 1]) {
+      if (g < 1) { const xs = s * ((mat ? X : Lg + vo) - .16), t0 = mat ? .1 : g - .04;
+        strip(b, [0, 1, 2, 3].map(j => { const t = 1 - (1 - t0) * j / 3; return [xs, Y(xs / half(t), t) - .05, q * Z * (1 - t)]; }), .26, .34, hexR); }
+      if (g) strip(b, [0, 1, 2].map(j => { const t = g * (1 - j / 2.08); return [s * (X - t * Z), Y(1, t) - .05, q * Z * (1 - t)]; }), .26, .32, hexR);
+    }
+  }
+  return { ys, top: Y(1, 1) + ridgeH + (ornament || 0) };
+}
+
+/** Coursed stone face on an edge. Dark joint sheet with toned blocks on it. */
+export function masonry(b, e, { s0 = 0, s1 = e.len, y0, y1, course = .4, len = .8, o = 0, hex = 0xa8a297, vary = .13, gap = .025, seed = 3, joint = C.joint }) {
+  const rng = mulberry32(seed), rows = Math.max(1, Math.round((y1 - y0) / course)), h = (y1 - y0) / rows;
+  e.quad(b, s0, s1, y0, y1, o, joint);
+  for (let r = 0; r < rows; r++) for (let s = s0; s < s1 - .02;) {
+    let n = Math.min(s1, s + len * (.65 + rng() * .8)); if (s1 - n < len * .35) n = s1;
+    e.quad(b, s + gap, n - gap, y0 + r * h + gap, y0 + (r + 1) * h - gap, o + .015 + rng() * .02, tone(hex, 1 + (rng() - .5) * 2 * vary)); s = n;
+  }
+}
+export const tone = (hex, k) => [16, 8, 0].reduce((v, s) => v | Math.max(0, Math.min(255, Math.round((hex >> s & 255) * k))) << s, 0);
+
+/** Stone terrace: masonry on four sides, capstones and floor. */
+export function terrace(b, x0, x1, z0, z1, y0, y1, opt = {}) {
+  const r = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
+  r.forEach((p, i) => { const e = edge(p, r[(i + 1) % 4], 1), q = sideOut(e, x0, x1, z0, z1); masonry(b, q, { y0, y1: y1 - .16, seed: 5 + i, ...opt }); q.bar(b, -.06, q.len + .06, y1 - .16, y1, -.4, .06, opt.cap ?? 0xb3ada2); });
+  b.pushQuad(0, [x0 + .3, y1 - .005, z0 + .3], [x0 + .3, y1 - .005, z1 - .3], [x1 - .3, y1 - .005, z1 - .3], [x1 - .3, y1 - .005, z0 + .3], opt.floor ?? 0xb0a894);
+}
+/** Edge of a rectangle that faces away from its middle. */
+function sideOut(e, x0, x1, z0, z1) {
+  const m = e.p(e.len / 2, 0, .1), c = [(x0 + x1) / 2, (z0 + z1) / 2], n = e.p(e.len / 2, 0, 0);
+  if ((m[0] - n[0]) * (n[0] - c[0]) + (m[2] - n[2]) * (n[2] - c[1]) > 0) return e;
+  const a = e.p(0, 0), q = e.p(e.len, 0); return edge([a[0], a[2]], [q[0], q[2]], -1);
+}
+export const outEdges = (x0, x1, z0, z1) => { const r = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]; return r.map((p, i) => sideOut(edge(p, r[(i + 1) % 4], 1), x0, x1, z0, z1)); };
+
+/** Stairs rising toward -z, from y0 at z1 to y1 at z0. */
+export function steps(b, x0, x1, z0, z1, y0, y1, n, hex = 0xa8a297) {
+  for (let i = 0; i < n; i++) addBox(b, x0, x1, y0 - (i ? 0 : .5), y0 + (y1 - y0) * (i + 1) / n, z0, z1 - (z1 - z0) * i / n, i % 2 ? hex : tone(hex, .94));
+}
+
+/** One wall bay: paper doors, plaster, planks or open. */
+export function bay(L, e, s0, s1, y0, y1, type, { wood = C.wood, plaster = C.plaster, paper = C.paper, lit = false, leaves = 2, bars = 7, lite = false } = {}) {
+  const { b, d } = L; if (type === 'open') return;
+  // Distant or numerous bays: frames as flat faces instead of boxes.
+  if (lite) { const f = e; e = { ...f, bar: (k, a, c, u, v, o0, o1, hex, q) => f.quad(k, a, c, u, v, o1, hex, q) }; }
+  const o = -.05;
+  if (type === 'plaster' || type === 'window') {
+    e.quad(b, s0, s1, y0, y1, o, plaster);
+    e.bar(b, s0, s1, y0, y0 + .2, o, .05, wood); e.bar(b, s0, s1, y0 + (y1 - y0) * .42, y0 + (y1 - y0) * .42 + .14, o, .04, wood);
+    if (type === 'window') { const m = (s0 + s1) / 2, w = Math.min(.62, (s1 - s0) * .3), a = y0 + (y1 - y0) * .42 + .14, t = Math.min(y1 - .1, a + 1.1); panel(L, e, m - w, m + w, a, t, { wood, paper, lit, leaves: 2, bars: 5, o }); }
+    else e.bar(b, (s0 + s1) / 2 - .07, (s0 + s1) / 2 + .07, y0 + .2, y1, o, .035, wood);
+    return;
+  }
+  if (type === 'plank') {
+    e.quad(b, s0, s1, y0, y1, o, wood); e.bar(b, s0, s1, y0, y0 + .18, o, .05, tone(wood, .8)); e.bar(b, s0, s1, y1 - .18, y1, o, .05, tone(wood, .8));
+    const n = Math.max(2, Math.round((s1 - s0) / .4)); for (let i = 1; i < n; i++) { const s = s0 + (s1 - s0) * i / n; e.quad(d, s - .02, s + .02, y0 + .18, y1 - .18, o + .012, tone(wood, .6)); }
+    e.bar(b, (s0 + s1) / 2 - .06, (s0 + s1) / 2 + .06, y0 + .18, y1 - .18, o, .02, tone(wood, .85)); return;
+  }
+  e.bar(b, s0, s1, y0, y0 + .22, o, .06, wood); panel(L, e, s0, s1, y0 + .22, y1 - .1, { wood, paper, lit, leaves, bars, o }); e.bar(b, s0, s1, y1 - .1, y1, o, .05, wood);
+}
+function panel({ b, d }, e, s0, s1, y0, y1, { wood, paper, lit, leaves, bars, o }) {
+  e.quad(b, s0, s1, y0, y1, o, paper, lit ? GLOW : 0);
+  for (let i = 0; i <= leaves; i++) { const s = s0 + (s1 - s0) * i / leaves; e.bar(b, Math.max(s0, s - .06), Math.min(s1, s + .06), y0, y1, o, o + .05, tone(wood, .85)); }
+  const hip = y0 + (y1 - y0) * .2; if (y1 - y0 > 1.5) e.quad(b, s0, s1, y0, hip, o + .02, tone(wood, .92));
+  const base = y1 - y0 > 1.5 ? hip : y0;
+  for (let i = 0; i < leaves; i++) { const a = s0 + (s1 - s0) * i / leaves + .06, w = (s1 - s0) / leaves - .12;
+    for (let k = 1; k < bars; k++) e.quad(d, a + w * k / bars - .013, a + w * k / bars + .013, base, y1, o + .015, tone(wood, .75)); }
+  for (const k of [.12, .16, .48, .52, .84, .88]) { const v = base + (y1 - base) * k; e.quad(d, s0, s1, v - .013, v + .013, o + .018, tone(wood, .75)); }
+}
+
+/** Post and beam body. xs, zs are column lines; types per bay for each side. */
+export function body(L, { xs, zs, y0, y1, r = .17, wood = C.wood, sides = {}, opt = {}, round = 8, inner = false, base = .22, head = .3, footing = C.granite, lite = false }) {
+  const { b } = L, x0 = xs[0], x1 = xs.at(-1), z0 = zs[0], z1 = zs.at(-1);
+  for (const x of xs) for (const z of zs) {
+    if (!inner && x > x0 && x < x1 && z > z0 && z < z1) continue;
+    addPolyFrustum(lite ? L.d : b, { cx: x, cz: z, y0: y0 - .05, y1: y0 + base, r0: r * 1.75, r1: r * 1.45, sides: 6, hex: footing });
+    addPolyFrustum(b, { cx: x, cz: z, y0: lite ? y0 : y0 + base, y1, r0: r, r1: r * .9, sides: round, hex: wood, capTop: false });
+  }
+  for (const [e, k, cut] of outEdges(x0, x1, z0, z1).map((e, i) => [e, ['front', 'right', 'back', 'left'][i], i % 2 ? zs.slice().reverse() : i ? xs.slice().reverse() : xs])) {
+    e.bar(b, -.1, e.len + .1, y1 - head, y1, -.1, .1, wood);
+    const t = sides[k] ?? 'open';
+    for (let i = 0; i + 1 < cut.length; i++) bay(L, e, Math.abs(cut[i] - cut[0]) + r * .8, Math.abs(cut[i + 1] - cut[0]) - r * .8, y0 + .1, y1 - head, Array.isArray(t) ? t[i] : t, { wood, lite, ...opt });
+  }
+}
+
+/** Low timber balustrade with sill panels along points at one height. */
+export function balustrade({ b, d }, pts, { h = .62, gap = 1.4, wood = C.wood, post = .05, solid = true } = {}) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [p, q] = [pts[i], pts[i + 1]], e = edge([p[0], p[2]], [q[0], q[2]]), n = Math.max(1, Math.round(e.len / gap)), y = p[1];
+    e.bar(b, 0, e.len, y + h - .08, y + h, -.05, .05, wood); e.quad(b, 0, e.len, y + h - .08, y + h, -.05, wood);
+    if (solid) { e.quad(b, 0, e.len, y, y + h * .45, 0, tone(wood, .9)); e.bar(d, 0, e.len, y + h * .45, y + h * .55, -.04, .04, wood); }
+    for (let k = 0; k <= n; k++) e.bar(k % 2 ? d : b, e.len * k / n - post, e.len * k / n + post, y, y + h - .08, -.05, .05, wood);
+  }
+}
+
+/** Make every triangle wind the way its normals point, so both sides shade right. */
+export function rewind(L) {
+  for (const { pos, norm, idx } of [...L.b.buckets, ...L.d.buckets]) for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], u = [0, 1, 2].map(k => pos[b + k] - pos[a + k]), v = [0, 1, 2].map(k => pos[c + k] - pos[a + k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (n[0] * (norm[a] + norm[b] + norm[c]) + n[1] * (norm[a + 1] + norm[b + 1] + norm[c + 1]) + n[2] * (norm[a + 2] + norm[b + 2] + norm[c + 2]) < 0) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+  }
+  return L;
+}

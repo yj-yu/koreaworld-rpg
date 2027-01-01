@@ -1,0 +1,19 @@
+{
+  "id": "hospital-jeju-univ",
+  "kind": "landmark",
+  "name": "Jeju National University Hospital (제주대학교병원)",
+  "files": [
+    "models/heroes/hospital-jeju-univ.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5453,
+    33.4671
+  ],
+  "notes": "Jeju National University Hospital, Ara-dong (2009), rebuilt as the rows of parallel blocks seen in public aerial imagery (looked at for comparison only): the white lobby and clinic range at the north with a glass atrium behind it, a block with the blue helipad deck, two ward rows with garden courts between, a roof with solar tables, and the low court building at the south end. Bearing, block sizes and roof colours were read by eye from that imagery. The designer's page (https://www.samoo.com/kr/project/9) gives five storeys over three basements and a main entrance on the first basement level because of the slope. Block heights, cladding, window rhythm, entrance canopy, sign position and court levels are estimated; no front photograph could be opened."
+}

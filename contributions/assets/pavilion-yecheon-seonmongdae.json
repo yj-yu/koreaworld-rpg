@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-yecheon-seonmongdae",
+  "kind": "landmark",
+  "name": "Yecheon Seonmongdae Pavilion (예천 선몽대)",
+  "files": [
+    "models/heroes/pavilion-yecheon-seonmongdae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4608524,
+    36.5979151
+  ],
+  "notes": "Pavilion on its OpenStreetMap outline (ODbL) on the river bank: four front bays, stone base on bedrock, railed half-bay veranda and six-bay gate building with an upper room from https://dapsa.kr/blog/?p=64499. The place, length and turn of the gate building were read from an Esri World Imagery aerial view (looked at only). Heights, rocks and steps are estimated."
+}

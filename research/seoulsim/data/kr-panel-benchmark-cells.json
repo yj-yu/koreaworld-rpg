@@ -1,0 +1,299 @@
+{
+  "schema": "koop-kr-panel-benchmark-cells/1",
+  "version": 1,
+  "measured": true,
+  "updatedAt": "2026-12-25",
+  "note": "Verified measured Korean public survey benchmark cells and cross-wave panel shifts for PPI++ statistical calibration and temporal drift auditing. Measured official statistics live under cells (measured: true); derived model tolerances live separately under evaluationThresholds (measured: false).",
+  "cells": {
+    "kostat_2024_life_satisfaction": {
+      "id": "kostat_2024_life_satisfaction",
+      "aliases": ["kosis_life_satisfaction", "life_satisfaction"],
+      "labelKo": "한국 성인 삶의 만족도 평균 (0~10점)",
+      "labelEn": "Korean adult mean life satisfaction (0 to 10 scale)",
+      "domain": "wellbeing",
+      "value": 6.4,
+      "scaleType": "likert10",
+      "unit": "score_0_10",
+      "scale": [0, 10],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2024",
+      "reference": "Quality of Life in Korea 2024 Report (published 2025-02), public/data/npc/psyche.json ref.ls and validation.heldOut",
+      "subgroups": {
+        "income_under_100man": {
+          "labelKo": "월소득 100만원 미만",
+          "labelEn": "Monthly household income under 1M KRW",
+          "value": 5.7,
+          "measured": true
+        },
+        "income_100_200man": {
+          "labelKo": "월소득 100~200만원",
+          "labelEn": "Monthly household income 1M to 2M KRW",
+          "value": 6.1,
+          "measured": true
+        },
+        "income_500man_plus": {
+          "labelKo": "월소득 500만원 이상",
+          "labelEn": "Monthly household income 5M KRW or above",
+          "value": 6.6,
+          "measured": true
+        }
+      }
+    },
+    "kostat_2024_loneliness_rate": {
+      "id": "kostat_2024_loneliness_rate",
+      "aliases": ["kosis_loneliness_rate", "loneliness_rate"],
+      "labelKo": "외로움 경험률",
+      "labelEn": "Loneliness prevalence rate",
+      "domain": "social",
+      "value": 0.211,
+      "pct": 21.1,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2024",
+      "reference": "2024 Korean Social Indicators (published 2025-03) and Quality of Life in Korea 2024, public/data/npc/psyche.json ref.lonely"
+    },
+    "kdca_2024_stress_perception_rate": {
+      "id": "kdca_2024_stress_perception_rate",
+      "aliases": ["kdca_stress_perception", "stress_perception_rate"],
+      "labelKo": "일상 스트레스 인지율",
+      "labelEn": "Daily stress perception rate",
+      "domain": "health",
+      "value": 0.259,
+      "pct": 25.9,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Korea Disease Control and Prevention Agency (KDCA)",
+      "period": "2024",
+      "reference": "2024 Korea National Health Statistics, public/data/npc/psyche.json ref.stress"
+    },
+    "son2025_daily_contacts_mean": {
+      "id": "son2025_daily_contacts_mean",
+      "aliases": ["son2025_daily_contacts", "daily_contacts_mean"],
+      "labelKo": "일평균 대면 접촉 수",
+      "labelEn": "Mean daily interpersonal contacts",
+      "domain": "contacts",
+      "value": 4.81,
+      "scaleType": "continuous",
+      "unit": "contacts_per_day",
+      "sampleSize": 1987,
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Son et al. (2025) Korean Contact Survey",
+      "period": "2023-12 to 2024-02",
+      "reference": "Son et al. (2025) BMC Infectious Diseases 25, doi:10.1186/s12879-025-10706-y (1,987 participants, 133,776 contacts)"
+    },
+    "kmp_2024_2025_generative_ai_use": {
+      "id": "kmp_2024_2025_generative_ai_use",
+      "aliases": ["kmp_generative_ai_use", "generative_ai_use"],
+      "labelKo": "한국미디어패널 생성형 AI 이용률 (2024 대비 2025)",
+      "labelEn": "Korea Media Panel generative AI adoption rate (2024 vs 2025)",
+      "domain": "media",
+      "value": 0.316,
+      "pct": 31.6,
+      "wave2024": 0.137,
+      "wave2025": 0.316,
+      "priorWaveValue": 0.137,
+      "currentWaveValue": 0.316,
+      "deltaPp": 17.9,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": true,
+      "agency": "KISDI Korea Media Panel Survey (via Kim and Cho 2026)",
+      "period": "2024 vs 2025",
+      "reference": "Korea Media Panel Survey 2024 to 2025 headline generative AI adoption rate reported in Kim and Cho (2026, arXiv:2608.28615)"
+    },
+    "kmp_2024_2025_short_form_video_use": {
+      "id": "kmp_2024_2025_short_form_video_use",
+      "aliases": ["kmp_short_form_video_use", "short_form_video_use"],
+      "labelKo": "한국미디어패널 숏폼 동영상 이용률 (2024 대비 2025)",
+      "labelEn": "Korea Media Panel short-form video adoption rate (2024 vs 2025)",
+      "domain": "media",
+      "value": 0.865,
+      "pct": 86.5,
+      "wave2024": 0.696,
+      "wave2025": 0.865,
+      "priorWaveValue": 0.696,
+      "currentWaveValue": 0.865,
+      "deltaPp": 16.9,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": true,
+      "agency": "KISDI Korea Media Panel Survey (via Kim and Cho 2026)",
+      "period": "2024 vs 2025",
+      "reference": "Korea Media Panel Survey 2024 to 2025 headline short-form video adoption rate reported in Kim and Cho (2026, arXiv:2608.28615)"
+    },
+    "mois_2024_adult_age_band_shares": {
+      "id": "mois_2024_adult_age_band_shares",
+      "aliases": ["kosis_adult_age_band_shares"],
+      "labelKo": "전국 18세 이상 성인 6개 연령대 인구 비중 (2024년 12월)",
+      "labelEn": "Korea 18+ adult population shares across 6 age bands (Dec 2024)",
+      "domain": "demography",
+      "value": {
+        "18-29": 0.1549,
+        "30-39": 0.1493,
+        "40-49": 0.174,
+        "50-59": 0.1962,
+        "60-69": 0.1762,
+        "70+": 0.1494
+      },
+      "adultTotal": 44375823,
+      "totalPopulation": 51217221,
+      "scaleType": "distribution",
+      "unit": "proportion_vector",
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Ministry of the Interior and Safety (MOIS) and Statistics Korea (KOSIS)",
+      "period": "2024-12",
+      "reference": "KOSIS DT_1B04005N Resident Registration Population by 5-year age December 2024 (18-19 apportioned as 2/5 of 15-19), research/seoulsim/data/korea-targets.json"
+    },
+    "kostat_2024_one_person_household_share": {
+      "id": "kostat_2024_one_person_household_share",
+      "aliases": ["one_person_household_share"],
+      "labelKo": "전국 1인가구 비율 (2024)",
+      "labelEn": "National one-person household share (2024)",
+      "domain": "demography",
+      "value": 0.361,
+      "pct": 36.1,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2024",
+      "reference": "2024 Population and Housing Census, research/seoulsim/data/korea-targets.json households.onePersonShare2024"
+    },
+    "kostat_2025_housing_tenure_shares": {
+      "id": "kostat_2025_housing_tenure_shares",
+      "aliases": ["housing_tenure_shares"],
+      "labelKo": "전국 및 서울 주택 점유형태 구성비 (2025)",
+      "labelEn": "National and Seoul housing tenure shares (2025)",
+      "domain": "housing",
+      "value": {
+        "national": {
+          "owner": 0.57,
+          "jeonse": 0.133,
+          "wolse": 0.26,
+          "free": 0.037
+        },
+        "seoul": {
+          "owner": 0.42,
+          "jeonse": 0.217,
+          "wolse": 0.337,
+          "free": 0.025
+        }
+      },
+      "scaleType": "distribution",
+      "unit": "proportion_vector",
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2025",
+      "reference": "2025 Population and Housing Census Sample Survey Table 44, public/lib/tenure.js TENURE_NAT and TENURE_SIDO.seoul"
+    },
+    "kostat_2024_fertility_tfr": {
+      "id": "kostat_2024_fertility_tfr",
+      "aliases": ["fertility_tfr"],
+      "labelKo": "전국 및 서울 합계출산율 (2024 확정)",
+      "labelEn": "National and Seoul total fertility rate (2024 final)",
+      "domain": "demography",
+      "value": 0.75,
+      "national": 0.75,
+      "seoul": 0.58,
+      "scaleType": "continuous",
+      "unit": "births_per_woman",
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2024-final",
+      "reference": "2024 Birth Statistics final (published 2025-08-27), research/seoulsim/data/korea-targets.json births2024"
+    },
+    "kostat_2025_seoul_employment_rate": {
+      "id": "kostat_2025_seoul_employment_rate",
+      "aliases": ["seoul_employment_rate"],
+      "labelKo": "서울 고용률 (15~64세 및 15세 이상, 2025년 10월)",
+      "labelEn": "Seoul employment rate (ages 15 to 64 and 15+, Oct 2025)",
+      "domain": "labor",
+      "value": 0.701,
+      "rate15to64": 0.701,
+      "rate15plus": 0.619,
+      "scaleType": "proportion",
+      "unit": "proportion",
+      "scale": [0, 1],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2025-10",
+      "reference": "KOSIS DT_1DA7004S Economically Active Population Survey October 2025, research/seoulsim/data/targets.json employment"
+    },
+    "kostat_2024_affect_by_income": {
+      "id": "kostat_2024_affect_by_income",
+      "aliases": ["affect_by_income"],
+      "labelKo": "소득구간별 긍정 정서 및 부정 정서 (0~10점, 2024)",
+      "labelEn": "Positive and negative affect by monthly income tier (0 to 10, 2024)",
+      "domain": "wellbeing",
+      "value": {
+        "positiveAffect": {
+          "income_under_100man": 6.1,
+          "income_100_200man": 6.3,
+          "income_500man_plus": 6.85
+        },
+        "negativeAffect": {
+          "income_under_100man": 3.5,
+          "income_100_200man": 3.4,
+          "income_500man_plus": 2.95
+        }
+      },
+      "scaleType": "likert10",
+      "unit": "score_0_10",
+      "scale": [0, 10],
+      "measured": true,
+      "temporalDriftTest": false,
+      "agency": "Statistics Korea (KOSTAT)",
+      "period": "2024",
+      "reference": "Quality of Life in Korea 2024 held-out income subgroup validation table (S1), public/data/npc/psyche.json validation.heldOut"
+    }
+  },
+  "temporalDriftPairs": [
+    {
+      "cellId": "kmp_2024_2025_generative_ai_use",
+      "alias": "kmp_generative_ai_use",
+      "wave2024": 0.137,
+      "wave2025": 0.316,
+      "deltaPp": 17.9,
+      "measured": true
+    },
+    {
+      "cellId": "kmp_2024_2025_short_form_video_use",
+      "alias": "kmp_short_form_video_use",
+      "wave2024": 0.696,
+      "wave2025": 0.865,
+      "deltaPp": 16.9,
+      "measured": true
+    }
+  ],
+  "evaluationThresholds": {
+    "measured": false,
+    "note": "Model evaluation and drift-warning thresholds (not official published statistics).",
+    "proportionDriftModeratePp": 5.0,
+    "proportionDriftHighPp": 10.0,
+    "continuousDriftModerateSd": 0.25,
+    "continuousDriftHighSd": 0.5,
+    "minPairedCorrelationForSkill": 0.1,
+    "minVarianceReductionPctForSkill": 1.0,
+    "maxKosisStratificationTvd": 0.03
+  }
+}

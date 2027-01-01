@@ -1,0 +1,622 @@
+{
+  "catalog": "reusable-kr-technoparks-rd",
+  "batch": "reusable-kr-technoparks-rd",
+  "testFile": "tests/reusable-kr-technoparks-rd.mjs",
+  "archetypes": [
+    {
+      "variant": "glass-rd",
+      "id": "shared-kr-technopark-glass-rd",
+      "glb": "models/heroes/shared-kr-technopark-glass-rd.glb",
+      "manifest": "contributions/assets/shared-kr-technopark-glass-rd.json",
+      "triangles": 2034,
+      "bytes": 87236,
+      "drawCalls": 2,
+      "baseHeight": 18,
+      "minY": -6,
+      "footprint": [
+        44,
+        30
+      ]
+    },
+    {
+      "variant": "bio-hq",
+      "id": "shared-kr-biomed-research-hq",
+      "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+      "manifest": "contributions/assets/shared-kr-biomed-research-hq.json",
+      "triangles": 2108,
+      "bytes": 90228,
+      "drawCalls": 2,
+      "baseHeight": 16.5,
+      "minY": -6,
+      "footprint": [
+        42,
+        28
+      ]
+    },
+    {
+      "variant": "ind-biz",
+      "id": "shared-kr-industrial-biz-plaza",
+      "glb": "models/heroes/shared-kr-industrial-biz-plaza.glb",
+      "manifest": "contributions/assets/shared-kr-industrial-biz-plaza.json",
+      "triangles": 2118,
+      "bytes": 91296,
+      "drawCalls": 2,
+      "baseHeight": 17,
+      "minY": -6,
+      "footprint": [
+        44,
+        30
+      ]
+    }
+  ],
+  "own": {
+    "tech-busan-centum": "glass-rd",
+    "tech-daegu-technopolis": "ind-biz",
+    "tech-ulsan-techno": "ind-biz",
+    "tech-pohang-technopark": "bio-hq",
+    "tech-changwon-industrial": "ind-biz",
+    "tech-gumi-industrial": "ind-biz"
+  },
+  "standalone": {
+    "tech-gwangju-hightech": "glass-rd",
+    "tech-jeju-science-park": "glass-rd",
+    "tech-naju-bitgaram": "ind-biz"
+  },
+  "landmarks": [
+    {
+      "category": "technopark-rd",
+      "variant": "glass-rd",
+      "hero": {
+        "id": "tech-seongnam-pangyo",
+        "name": "성남 판교테크노밸리 광장",
+        "gu": "경기 성남시",
+        "lat": 37.40293,
+        "lon": 127.10558,
+        "h": 18.9,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 45.72,
+      "meta": {
+        "id": "tech-seongnam-pangyo",
+        "r": 29,
+        "far": false,
+        "near": 1700,
+        "pre": 340,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-technopark-glass-rd.glb",
+        "ry": 0.15,
+        "scale": 1.05,
+        "coll": [
+          [
+            -17.85,
+            17.85,
+            -11.03,
+            4.73,
+            18.9
+          ],
+          [
+            -21,
+            -16.28,
+            5.78,
+            11.03,
+            6.83
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.40293,
+        127.10558,
+        28,
+        "테크노파크 성남 판교테크노밸리 광장"
+      ],
+      "i18n": {
+        "성남 판교테크노밸리 광장": "Seongnam Pangyo Techno Valley Plaza",
+        "경기 성남시": "Seongnam, Gyeonggi"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "bio-hq",
+      "hero": {
+        "id": "tech-suwon-gwanggyo",
+        "name": "수원 광교테크노밸리",
+        "gu": "경기 수원시",
+        "lat": 37.29313,
+        "lon": 127.04307,
+        "h": 16.83,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 80.62,
+      "meta": {
+        "id": "tech-suwon-gwanggyo",
+        "r": 27,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+        "ry": 0.45,
+        "scale": 1.02,
+        "coll": [
+          [
+            -16.83,
+            16.83,
+            -9.69,
+            4.59,
+            16.83
+          ],
+          [
+            -19.89,
+            -13.26,
+            -6.63,
+            2.55,
+            11.73
+          ],
+          [
+            13.26,
+            19.89,
+            -6.63,
+            2.55,
+            11.73
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.29313,
+        127.04307,
+        26,
+        "바이오연구 수원 광교테크노밸리"
+      ],
+      "i18n": {
+        "수원 광교테크노밸리": "Suwon Gwanggyo Techno Valley",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "bio-hq",
+      "hero": {
+        "id": "tech-incheon-songdo-bio",
+        "name": "인천 송도 바이오단지 광장",
+        "gu": "인천 연수구",
+        "lat": 37.3865,
+        "lon": 126.66,
+        "h": 17.49,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 3.55,
+      "meta": {
+        "id": "tech-incheon-songdo-bio",
+        "r": 28,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+        "ry": -0.35,
+        "scale": 1.06,
+        "coll": [
+          [
+            -17.49,
+            17.49,
+            -10.07,
+            4.77,
+            17.49
+          ],
+          [
+            -20.67,
+            -13.78,
+            -6.89,
+            2.65,
+            12.19
+          ],
+          [
+            13.78,
+            20.67,
+            -6.89,
+            2.65,
+            12.19
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3865,
+        126.66,
+        26,
+        "바이오연구 인천 송도 바이오단지 광장"
+      ],
+      "i18n": {
+        "인천 송도 바이오단지 광장": "Incheon Songdo Bio Cluster Plaza",
+        "인천 연수구": "Yeonsu-gu, Incheon"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "glass-rd",
+      "hero": {
+        "id": "tech-daejeon-daedeok",
+        "name": "대전 대덕연구개발특구 광장",
+        "gu": "대전 유성구",
+        "lat": 36.3822,
+        "lon": 127.3658,
+        "h": 19.08,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 64.39,
+      "meta": {
+        "id": "tech-daejeon-daedeok",
+        "r": 30,
+        "far": false,
+        "near": 1700,
+        "pre": 340,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-technopark-glass-rd.glb",
+        "ry": 0.25,
+        "scale": 1.06,
+        "coll": [
+          [
+            -18.02,
+            18.02,
+            -11.13,
+            4.77,
+            19.08
+          ],
+          [
+            -21.2,
+            -16.43,
+            5.83,
+            11.13,
+            6.89
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3822,
+        127.3658,
+        28,
+        "테크노파크 대전 대덕연구개발특구 광장"
+      ],
+      "i18n": {
+        "대전 대덕연구개발특구 광장": "Daejeon Daedeok Innopolis Plaza",
+        "대전 유성구": "Yuseong-gu, Daejeon"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "bio-hq",
+      "hero": {
+        "id": "tech-cheongju-osong-bio",
+        "name": "청주 오송첨단의료복합단지",
+        "gu": "충북 청주시",
+        "lat": 36.63176,
+        "lon": 127.32661,
+        "h": 17.16,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 44.3,
+      "meta": {
+        "id": "tech-cheongju-osong-bio",
+        "r": 28,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+        "ry": 0.6,
+        "scale": 1.04,
+        "coll": [
+          [
+            -17.16,
+            17.16,
+            -9.88,
+            4.68,
+            17.16
+          ],
+          [
+            -20.28,
+            -13.52,
+            -6.76,
+            2.6,
+            11.96
+          ],
+          [
+            13.52,
+            20.28,
+            -6.76,
+            2.6,
+            11.96
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.63176,
+        127.32661,
+        26,
+        "바이오연구 청주 오송첨단의료복합단지"
+      ],
+      "i18n": {
+        "청주 오송첨단의료복합단지": "Cheongju Osong Medical Innovation Complex",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "glass-rd",
+      "hero": {
+        "id": "tech-cheongju-ochang",
+        "name": "청주 오창과학산업단지",
+        "gu": "충북 청주시",
+        "lat": 36.7165,
+        "lon": 127.4315,
+        "h": 18,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 53,
+      "meta": {
+        "id": "tech-cheongju-ochang",
+        "r": 28,
+        "far": false,
+        "near": 1700,
+        "pre": 340,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-technopark-glass-rd.glb",
+        "ry": -0.2,
+        "scale": 1,
+        "coll": [
+          [
+            -17,
+            17,
+            -10.5,
+            4.5,
+            18
+          ],
+          [
+            -20,
+            -15.5,
+            5.5,
+            10.5,
+            6.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7165,
+        127.4315,
+        28,
+        "테크노파크 청주 오창과학산업단지"
+      ],
+      "i18n": {
+        "청주 오창과학산업단지": "Cheongju Ochang Science Industrial Complex",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "ind-biz",
+      "hero": {
+        "id": "tech-jeonju-carbon",
+        "name": "전주 탄소소재산단",
+        "gu": "전북 전주시",
+        "lat": 35.8565,
+        "lon": 127.0762,
+        "h": 16.66,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 24.57,
+      "meta": {
+        "id": "tech-jeonju-carbon",
+        "r": 28,
+        "far": false,
+        "near": 1650,
+        "pre": 330,
+        "ev": 630,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-industrial-biz-plaza.glb",
+        "ry": 0.85,
+        "scale": 0.98,
+        "coll": [
+          [
+            -17.64,
+            11.76,
+            -10.29,
+            3.92,
+            16.66
+          ],
+          [
+            11.76,
+            19.11,
+            -9.31,
+            2.94,
+            11.76
+          ],
+          [
+            -13.72,
+            -9.31,
+            7.35,
+            11.27,
+            5.39
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        35.8565,
+        127.0762,
+        28,
+        "국가산단 전주 탄소소재산단"
+      ],
+      "i18n": {
+        "전주 탄소소재산단": "Jeonju Carbon Materials Industrial Complex",
+        "전북 전주시": "Jeonju, Jeonbuk"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "bio-hq",
+      "hero": {
+        "id": "tech-chuncheon-bio",
+        "name": "춘천 바이오산업진흥원",
+        "gu": "강원 춘천시",
+        "lat": 37.8925,
+        "lon": 127.7525,
+        "h": 15.84,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 80.2,
+      "meta": {
+        "id": "tech-chuncheon-bio",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+        "ry": -0.6,
+        "scale": 0.96,
+        "coll": [
+          [
+            -15.84,
+            15.84,
+            -9.12,
+            4.32,
+            15.84
+          ],
+          [
+            -18.72,
+            -12.48,
+            -6.24,
+            2.4,
+            11.04
+          ],
+          [
+            12.48,
+            18.72,
+            -6.24,
+            2.4,
+            11.04
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8925,
+        127.7525,
+        26,
+        "바이오연구 춘천 바이오산업진흥원"
+      ],
+      "i18n": {
+        "춘천 바이오산업진흥원": "Chuncheon Bioindustry Foundation",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "category": "technopark-rd",
+      "variant": "bio-hq",
+      "hero": {
+        "id": "tech-wonju-medtech",
+        "name": "원주 의료기기테크노밸리",
+        "gu": "강원 원주시",
+        "lat": 37.37155,
+        "lon": 127.87362,
+        "h": 16.17,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 118,
+      "meta": {
+        "id": "tech-wonju-medtech",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.28,
+        "glb": "models/heroes/shared-kr-biomed-research-hq.glb",
+        "ry": 0.35,
+        "scale": 0.98,
+        "coll": [
+          [
+            -16.17,
+            16.17,
+            -9.31,
+            4.41,
+            16.17
+          ],
+          [
+            -19.11,
+            -12.74,
+            -6.37,
+            2.45,
+            11.27
+          ],
+          [
+            12.74,
+            19.11,
+            -6.37,
+            2.45,
+            11.27
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.37155,
+        127.87362,
+        26,
+        "바이오연구 원주 의료기기테크노밸리"
+      ],
+      "i18n": {
+        "원주 의료기기테크노밸리": "Wonju Medical Industry Technovalley",
+        "강원 원주시": "Wonju, Gangwon"
+      }
+    }
+  ]
+}

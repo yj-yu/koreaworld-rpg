@@ -1,0 +1,19 @@
+{
+  "id": "county-haenam-hall",
+  "kind": "landmark",
+  "name": "Haenam County Office (해남군청)",
+  "files": [
+    "models/heroes/county-haenam-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.599546,
+    34.573893
+  ],
+  "notes": "Haenam County Hall: one basement and seven storeys, 18,597 sq m, designed by Haema Architects, built June 2019 to September 2021, with stairs that lead straight from the new citizens' plaza to the building (https://www.wikitree.co.kr/articles/1010598); https://www.wikitree.co.kr/articles/670864 gives a five-storey council building. Plan and bearing follow the mapped OpenStreetMap / Overture outline. Public satellite imagery was looked at for comparison only: a white front of seven bays, solar panels on the roof, two rear towers, a lower east wing with small staggered windows and a roof garden, a low west wing with a lawn and pale terrace on its roof, and a broad white stair up to a terrace. The old pine in the yard (Suseongsong, about 17 m tall, https://ko.wikipedia.org/wiki/%ED%95%B4%EB%82%A8_%EC%84%B1%EB%82%B4%EB%A6%AC_%EC%88%98%EC%84%B1%EC%86%A1) is a game tree placed by eye. Estimated: storey heights, window detail, which wing is the council, the glass front of the west wing, the back walls, lamps, flag poles and all signs. No photograph of the front was found. The articles also name Haenamnu, a gate pavilion at the entrance; it cannot be seen in the imagery used, so it is left out instead of guessed."
+}

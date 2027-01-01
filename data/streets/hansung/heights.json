@@ -1,0 +1,9 @@
+{ "rows": [
+  {"id":"5_-5/100","n":"동소문로6길 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"5_-5/634","n":"동소문로8길 어두운 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"5_-5/640","n":"삼선교로 외벽 건물","was":3.5,"to":7.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"5_-5/713","n":"삼선교로16길 외벽 건물","was":3.5,"to":6,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"5_-6/333","n":"동소문로 밝은 외벽 건물","was":3.5,"to":7.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"5_-6/36","n":"성북로4길 어두운 벽돌 건물","was":3.5,"to":7.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"6_-6/34","n":"동소문로 어두운 외벽 건물","was":4,"to":6.3,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"}
+] }

@@ -1,0 +1,530 @@
+{
+  "catalog": "reusable-kr-fishing-ports",
+  "batch": "reusable-kr-fishing-ports",
+  "testFile": "tests/reusable-kr-fishing-ports.mjs",
+  "archetypes": [
+    {
+      "variant": "auction",
+      "id": "shared-kr-fishing-port-auction",
+      "glb": "models/heroes/shared-kr-fishing-port-auction.glb",
+      "manifest": "contributions/assets/shared-kr-fishing-port-auction.json",
+      "triangles": 1839,
+      "bytes": 82816,
+      "drawCalls": 2,
+      "baseHeight": 11.5,
+      "minY": -6,
+      "footprint": [
+        46,
+        28
+      ]
+    },
+    {
+      "variant": "pier",
+      "id": "shared-kr-fishing-port-pier",
+      "glb": "models/heroes/shared-kr-fishing-port-pier.glb",
+      "manifest": "contributions/assets/shared-kr-fishing-port-pier.json",
+      "triangles": 1954,
+      "bytes": 87952,
+      "drawCalls": 2,
+      "baseHeight": 8.8,
+      "minY": -6,
+      "footprint": [
+        36,
+        26
+      ]
+    },
+    {
+      "variant": "plaza",
+      "id": "shared-kr-fishing-port-plaza",
+      "glb": "models/heroes/shared-kr-fishing-port-plaza.glb",
+      "manifest": "contributions/assets/shared-kr-fishing-port-plaza.json",
+      "triangles": 1850,
+      "bytes": 81948,
+      "drawCalls": 2,
+      "baseHeight": 9.6,
+      "minY": -6,
+      "footprint": [
+        42,
+        28
+      ]
+    }
+  ],
+  "own": {
+    "fport-busan-daebyeon": "plaza",
+    "fport-namhae-mijo": "pier",
+    "fport-pohang-guryongpo": "auction",
+    "fport-uljin-jukbyeon": "auction",
+    "fport-yeongdeok-ganggu": "plaza",
+    "fport-geoje-jisepo": "pier"
+  },
+  "standalone": {
+    "fport-yeosu-gukdong": "auction",
+    "fport-mokpo-bukhang": "plaza",
+    "fport-jeju-moseulpo": "auction",
+    "fport-seogwipo-wimi": "pier"
+  },
+  "landmarks": [
+    {
+      "category": "fishing-port",
+      "variant": "plaza",
+      "hero": {
+        "id": "fport-sokcho-daepo",
+        "name": "속초 대포항",
+        "gu": "강원 속초시",
+        "lat": 38.1743,
+        "lon": 128.6095,
+        "h": 9.79,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 1.33,
+      "meta": {
+        "id": "fport-sokcho-daepo",
+        "r": 27,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-fishing-port-plaza.glb",
+        "ry": 0.4,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.34,
+            -1.53,
+            -10.2,
+            2.04,
+            9.79
+          ],
+          [
+            2.55,
+            17.34,
+            -10.2,
+            1.02,
+            9.38
+          ],
+          [
+            -5.1,
+            -2.55,
+            6.12,
+            9.69,
+            7.96
+          ],
+          [
+            2.55,
+            5.1,
+            6.12,
+            9.69,
+            7.96
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.1743,
+        128.6095,
+        24,
+        "수산어항 속초 대포항"
+      ],
+      "i18n": {
+        "속초 대포항": "Sokcho Daepo Port",
+        "강원 속초시": "Sokcho, Gangwon"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "auction",
+      "hero": {
+        "id": "fport-gangneung-jumunjin",
+        "name": "강릉 주문진항",
+        "gu": "강원 강릉시",
+        "lat": 37.8924,
+        "lon": 128.83257,
+        "h": 11.96,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 0.88,
+      "meta": {
+        "id": "fport-gangneung-jumunjin",
+        "r": 30,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-fishing-port-auction.glb",
+        "ry": 0.25,
+        "scale": 1.04,
+        "coll": [
+          [
+            -16.64,
+            6.24,
+            -11.44,
+            3.12,
+            9.57
+          ],
+          [
+            7.28,
+            17.68,
+            -10.4,
+            2.08,
+            11.96
+          ],
+          [
+            16.64,
+            22.88,
+            6.24,
+            13.52,
+            10.61
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8924,
+        128.83257,
+        26,
+        "국가어항 강릉 주문진항"
+      ],
+      "i18n": {
+        "강릉 주문진항": "Gangneung Jumunjin Port",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "pier",
+      "hero": {
+        "id": "fport-seocheon-hongwon",
+        "name": "서천 홍원항",
+        "gu": "충남 서천군",
+        "lat": 36.1566,
+        "lon": 126.5015,
+        "h": 8.8,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 0.64,
+      "meta": {
+        "id": "fport-seocheon-hongwon",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-fishing-port-pier.glb",
+        "ry": 3.1,
+        "scale": 1,
+        "coll": [
+          [
+            -12.5,
+            -3.5,
+            -7.5,
+            1.5,
+            8.8
+          ],
+          [
+            6,
+            14,
+            -10.5,
+            -5.5,
+            4.4
+          ],
+          [
+            9.5,
+            15.5,
+            2,
+            11,
+            3.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.1566,
+        126.5015,
+        22,
+        "어촌포구 서천 홍원항"
+      ],
+      "i18n": {
+        "서천 홍원항": "Seocheon Hongwon Port",
+        "충남 서천군": "Seocheon, Chungnam"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "pier",
+      "hero": {
+        "id": "fport-boryeong-ocheon",
+        "name": "보령 오천항",
+        "gu": "충남 보령시",
+        "lat": 36.43971,
+        "lon": 126.519,
+        "h": 8.8,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 0.9,
+      "meta": {
+        "id": "fport-boryeong-ocheon",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-fishing-port-pier.glb",
+        "ry": 2.7,
+        "scale": 1,
+        "coll": [
+          [
+            -12.5,
+            -3.5,
+            -7.5,
+            1.5,
+            8.8
+          ],
+          [
+            6,
+            14,
+            -10.5,
+            -5.5,
+            4.4
+          ],
+          [
+            9.5,
+            15.5,
+            2,
+            11,
+            3.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.43971,
+        126.519,
+        22,
+        "어촌포구 보령 오천항"
+      ],
+      "i18n": {
+        "보령 오천항": "Boryeong Ocheon Port",
+        "충남 보령시": "Boryeong, Chungnam"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "auction",
+      "hero": {
+        "id": "fport-taean-anheung",
+        "name": "태안 안흥항",
+        "gu": "충남 태안군",
+        "lat": 36.6808,
+        "lon": 126.1355,
+        "h": 11.73,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 1.22,
+      "meta": {
+        "id": "fport-taean-anheung",
+        "r": 29,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-fishing-port-auction.glb",
+        "ry": 3.5,
+        "scale": 1.02,
+        "coll": [
+          [
+            -16.32,
+            6.12,
+            -11.22,
+            3.06,
+            9.38
+          ],
+          [
+            7.14,
+            17.34,
+            -10.2,
+            2.04,
+            11.73
+          ],
+          [
+            16.32,
+            22.44,
+            6.12,
+            13.26,
+            10.4
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.6808,
+        126.1355,
+        26,
+        "국가어항 태안 안흥항"
+      ],
+      "i18n": {
+        "태안 안흥항": "Taean Anheung Port",
+        "충남 태안군": "Taean, Chungnam"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "plaza",
+      "hero": {
+        "id": "fport-hwaseong-gungpyeong",
+        "name": "화성 궁평항",
+        "gu": "경기 화성시",
+        "lat": 37.11614,
+        "lon": 126.67969,
+        "h": 9.79,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 0.9,
+      "meta": {
+        "id": "fport-hwaseong-gungpyeong",
+        "r": 27,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-fishing-port-plaza.glb",
+        "ry": 3.2,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.34,
+            -1.53,
+            -10.2,
+            2.04,
+            9.79
+          ],
+          [
+            2.55,
+            17.34,
+            -10.2,
+            1.02,
+            9.38
+          ],
+          [
+            -5.1,
+            -2.55,
+            6.12,
+            9.69,
+            7.96
+          ],
+          [
+            2.55,
+            5.1,
+            6.12,
+            9.69,
+            7.96
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.11614,
+        126.67969,
+        24,
+        "수산어항 화성 궁평항"
+      ],
+      "i18n": {
+        "화성 궁평항": "Hwaseong Gungpyeong Port",
+        "경기 화성시": "Hwaseong, Gyeonggi"
+      }
+    },
+    {
+      "category": "fishing-port",
+      "variant": "pier",
+      "hero": {
+        "id": "fport-incheon-jindu",
+        "name": "인천 영흥 진두항",
+        "gu": "인천 옹진군",
+        "lat": 37.25586,
+        "lon": 126.49337,
+        "h": 8.8,
+        "exclusionRadius": 20,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 0.69,
+      "meta": {
+        "id": "fport-incheon-jindu",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-fishing-port-pier.glb",
+        "ry": 2.1,
+        "scale": 1,
+        "coll": [
+          [
+            -12.5,
+            -3.5,
+            -7.5,
+            1.5,
+            8.8
+          ],
+          [
+            6,
+            14,
+            -10.5,
+            -5.5,
+            4.4
+          ],
+          [
+            9.5,
+            15.5,
+            2,
+            11,
+            3.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.25586,
+        126.49337,
+        22,
+        "어촌포구 인천 영흥 진두항"
+      ],
+      "i18n": {
+        "인천 영흥 진두항": "Incheon Yeongheung Jindu Port",
+        "인천 옹진군": "Ongjin, Incheon"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gangnam-landmark-tower",
+  "kind": "landmark",
+  "name": "Landmark Tower at 308 Gangnam-daero (역삼동 랜드마크타워)",
+  "files": [
+    "models/heroes/gangnam-landmark-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.03174139583,
+    37.49063699865
+  ],
+  "notes": "Original model of parcel 9_16 #235 at Yeoksam-dong 837-36. Kept the surveyed footprint, 112.1 m game height, terrain and businesses. https://www.innocean.com/ww-en/contact confirms the address. The 23 floors, floor areas and floor 8 fire services room follow the register reproduced at https://heyzip.kr/building/1168010100108370036. The ground-floor bank is listed at https://store114.net/app/bank/detail.asp?seq=CgEvBgArBfdN. Published exterior descriptions for https://drawingoffice.co.kr/office/94 and https://m.skyedaily.com/news_view.html?ID=41772 informed the reflective glazing and street columns. The curve, setback directions, door, canopy, individual bays, lighting and rooftop details are estimates. The stairs and lift are for gameplay. Original lettering identifies the address and tower. No photographs, logos or map imagery are embedded. Rebuild with scripts/gen-gangnam-landmark-tower.mjs."
+}

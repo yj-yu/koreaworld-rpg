@@ -1,0 +1,19 @@
+{
+  "id": "obs-namhae-seolli-skywalk",
+  "kind": "landmark",
+  "name": "Namhae Seolli Skywalk Observatory (남해 설리 스카이워크 전망대)",
+  "files": [
+    "models/heroes/obs-namhae-seolli-skywalk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.022782,
+    34.708329
+  ],
+  "notes": "79.4 m long and 4.5 m wide with 43 m standing free about 36 m over the slope: https://weekly.khan.co.kr/article/202304071145001 . The round hilltop court with its crescent house, the direction of the deck and the pylon place were read from an aerial view (viewed only, nothing stored). The white drum, the four bowed red and white ribs, delta shaped glass platform, swing portal, green lift tower and wall colours follow the public tourism photographs listed at https://info.koreacharts.com/tour/2708852/contents.html (viewed only). Sizes of those parts, stays and heights are estimated."
+}

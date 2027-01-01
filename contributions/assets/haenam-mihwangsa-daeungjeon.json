@@ -1,0 +1,19 @@
+{
+  "id": "haenam-mihwangsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Mihwangsa Temple, Haenam (해남 미황사 대웅전)",
+  "files": [
+    "models/heroes/haenam-mihwangsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.577865,
+    34.382956
+  ],
+  "notes": "Hall modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 947, 1123609470000: 3 by 3 bays, hip and gable roof, dapo brackets, lotus column bases carved with turtle and crab (4 in front, 2 at the sides), hall of 1598 repaired in 1754. Bare weathered timber, dragon heads, double rafters and lattice doors are read from the official photographs. Position, heading and eave size follow the mapped outline (16.5 by 12.5 m). Estimated: bay widths, heights, bracket tiers, which base carries which animal, side and back walls, the two terrace tiers and the strokes on the signboard."
+}

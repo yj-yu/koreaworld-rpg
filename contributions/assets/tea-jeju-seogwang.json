@@ -1,0 +1,19 @@
+{
+  "id": "tea-jeju-seogwang",
+  "kind": "landmark",
+  "name": "Seogwang Tea Field Tea Museum, Jeju (제주 서광차밭 티뮤지엄)",
+  "files": [
+    "models/heroes/tea-jeju-seogwang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.289353,
+    33.305953
+  ],
+  "notes": "Tea museum beside the Seogwang tea field, Andeok-myeon, Seogwipo. The ring plan of about 46 m with a court cut into it follows the mapped outline. The owner's architecture page describes low, simply formed buildings of differing materials that rest lightly on the ground (https://www.apgroup.com/int/ko/our-culture/amorepacific-architecture/jeju-osulloc/jeju-osulloc.html); the address is given at https://design.co.kr/article/127152/. The dark stone facing, windows, canopy, lookout drum on the roof, terrace, storey heights and the clipped tea rows beside the building are estimated. The company name and logo are left out; the sign reads Seogwang tea field."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "suwon-old-city-hall",
+  "kind": "landmark",
+  "name": "Former Suwon City Hall (구 수원시청사)",
+  "files": [
+    "models/heroes/suwon-old-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.013522,
+    37.27179
+  ],
+  "notes": "Government building from the beginning of Korean modernism after the war, functionalist in character; registered area 662 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005980000000-31; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the number of window fields, the left end, most of the rear, the place of the fins on the right end, and the lawn side. The slogan board on the canopy, the banners, the street wall and the gate posts are left out. The exact year is not in the record."
+}

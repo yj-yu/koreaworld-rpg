@@ -1,0 +1,19 @@
+{
+  "id": "juklim-cathedral",
+  "kind": "landmark",
+  "name": "Jukrim-dong Cathedral (죽림동 주교좌성당)",
+  "files": [
+    "models/heroes/juklim-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.727053,
+    37.876488
+  ],
+  "notes": "Granite cathedral of 1956 with a square front tower. Plan from the regional map, heights and openings measured on open photographs of 2020, all textures drawn in code. The level ground is an estimate from the photographs."
+}

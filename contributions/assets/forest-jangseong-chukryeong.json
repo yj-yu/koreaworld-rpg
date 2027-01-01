@@ -1,0 +1,19 @@
+{
+  "id": "forest-jangseong-chukryeong",
+  "kind": "landmark",
+  "name": "Jangseong Chukryeongsan Cypress Recreation Forest (장성 축령산 편백자연휴양림)",
+  "files": [
+    "models/heroes/forest-jangseong-chukryeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.73143,
+    35.368796
+  ],
+  "notes": "Guide centre of the Jangseong Healing Forest on Chukryeongsan, at the published address Chuam-ro 716. The plan was read by eye from an aerial view: a low house about 24 by 15 m with a flat pale roof, a slightly higher flat block with a bright south face over the entrance, a dark porch roof in front of it and a narrow way down to the yard, shrubs on the east side. The terrace and the start of the raised forest walk that an earlier version showed are not in that view and were left out. No photograph of the walls was found. Heights, floor level, cypress boarding, windows, porch posts, steps, name band and trail board are estimated. A photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=01d6f30d-bc64-465d-832f-e23cf6df3f63 (looked at for comparison only) shows a brown name board on the forest path, not the building."
+}

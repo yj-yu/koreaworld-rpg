@@ -1,0 +1,19 @@
+{
+  "id": "hospital-cbnuh-cheongju",
+  "kind": "landmark",
+  "name": "Chungbuk National University Hospital (충북대학교병원)",
+  "files": [
+    "models/heroes/hospital-cbnuh-cheongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.461447,
+    36.623894
+  ],
+  "notes": "Opened in 1991, about 800 beds (https://www.medieus.com/sub_detail/hospital_detail.asp?hos_num=36). Position, heading, plan, roof forms and the brown, grey and glass wall colours were read from satellite imagery, with the lean of the tall blocks taken out; the mapped outline is one simplified hull and the southern blocks are not mapped yet. The relative heights of the blocks follow from that lean; storeys (7 to 12), absolute heights, window rhythm, entrance canopy, sign and everything at street level are estimates. The old blocks were compared with an older public photograph, https://commons.wikimedia.org/wiki/File:Chungbuk_National_University_Hospital.JPG : pale beige grey walls, grey window bands with white framed windows, blue name under the roof edge and a beam frame round a roof garden; which old block carries the name and the frame is an estimate. The building pit east of the corridor is left empty. No imagery or logos."
+}

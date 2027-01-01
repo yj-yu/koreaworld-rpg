@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-loop",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, Changeop-ro 40beon-gil (제2판교 창업로40번길)",
+  "files": [
+    "models/heroes/pangyo2-loop.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0946172,
+    37.4118357
+  ],
+  "notes": "Public buildings of the Pangyo 2nd Techno Valley on mapped outlines (OpenStreetMap, ODbL). Facades follow published photographs and renderings, looked at but not copied. Storey heights, ground levels and lights are estimated. No logos or tenant signs."
+}

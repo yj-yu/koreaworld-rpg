@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-khnp",
+  "kind": "landmark",
+  "name": "Korea Hydro and Nuclear Power Headquarters, Gyeongju (한국수력원자력 본사)",
+  "files": [
+    "models/heroes/gyeongju-khnp.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3913649,
+    35.7939899
+  ],
+  "notes": "Original model and window maps by scripts/gen-gyeongju-khnp.mjs. Footprint informed by OpenStreetMap contributors (ODbL), way 889568763. Heights, exterior details and landscape estimated. See audit/regional-landmarks/gyeongju-khnp.md."
+}

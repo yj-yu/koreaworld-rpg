@@ -1,0 +1,19 @@
+{
+  "id": "npark-dadohaehaesang-wando",
+  "kind": "landmark",
+  "name": "Dadohaehaesang National Park Wando Trailhead (다도해해상 국립공원 완도 탐방안내소)",
+  "files": [
+    "models/heroes/npark-dadohaehaesang-wando.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.710219,
+    34.298462
+  ],
+  "notes": "Visitor centre of Dadohaehaesang National Park at the Jeongdo-ri Gugyedeung pebble beach, Wando, Gugyedeung-gil 48 (https://www.ktriptips.com/kor/tourspot/126242); a visitor page mentions the car park in front of the centre (https://mom-mom.net/travel/places/68ad94e05417fdde48e50427). An aerial picture (viewed only) shows a newer building than the two outlines in the map tile: a white bar about 31 m long, L-shaped with its lower strip, solar panels and a plant room on a dark green roof, an outside stair at the east end, and a fan-shaped deck with a curved white wall on the sea side. The plan, roof and deck follow that picture. The height of three storeys is estimated from the shadow; windows, timber fins, pebble-faced panels, doors, signs and the trail board are estimated."
+}

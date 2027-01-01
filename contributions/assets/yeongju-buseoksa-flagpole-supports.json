@@ -1,0 +1,14 @@
+{
+  "id": "yeongju-buseoksa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole supports at Buseoksa, Yeongju (영주 부석사 당간지주)",
+  "files": ["models/heroes/yeongju-buseoksa-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.685641, 36.997383],
+  "notes": "Original procedural Blender geometry in meters, +Y up, +Z review front, ground origin midway between posts. Unplaced. Provisional WGS84 [128.685641, 36.997383] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123702550000. Verify midpoint, grade and precise bearing separately. https://encykorea.aks.ac.kr/Article/E0024298 reports east-west alignment, 4.28 m height, 1 m gap, 0.054 m edge bands, 0.051 m center band and 0.30 m pole hole. Dated views at https://dapsa.kr/blog/?p=46052 guide estimated taper, rough feet and inclined socket block. Overall modeled 2.38 x 4.28 x 0.95 m. Crown radii, relief depth, slot dimensions, lotus lobes, hidden surfaces and color estimated. Reimport rays checked gap, both crown profiles, bands on four faces, rectangular seats, circular bore and ground contact. Four renders and reference notes in audit/regional-landmarks/yeongju-buseoksa-flagpole-supports.md."
+}

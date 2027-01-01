@@ -1,0 +1,19 @@
+{
+  "id": "songdo-twin-towers",
+  "kind": "landmark",
+  "name": "Songdo POSCO E&C Tower (송도 포스코 E&C 타워)",
+  "files": [
+    "models/heroes/songdo-twin-towers.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6342455,
+    37.3924396
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-twin-towers.mjs. Outline from KR map tiles (V-World and Overture Maps, including OpenStreetMap contributors, ODbL). Height and floor count from https://ko.wikipedia.org/wiki/포스코E%26C타워. Tower spacing, elevations and lighting estimated."
+}

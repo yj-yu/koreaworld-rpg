@@ -1,0 +1,19 @@
+{
+  "id": "jeju-worldcup-stadium",
+  "kind": "landmark",
+  "name": "Jeju World Cup Stadium (제주 월드컵경기장)",
+  "files": [
+    "models/heroes/jeju-worldcup-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5094,
+    33.2462
+  ],
+  "notes": "Jeju World Cup Stadium, Seogwipo. Looked at for comparison only: the photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=7e88e2e8-0da2-4815-b131-7e60365d978d and a satellite picture. The photograph confirms the louvred back of the west stand leaning out between raking frames, the thick curved rim with an open tube truss, solid white masts, the glass stair tower, the raised concrete walk and the gold name over the gate. The satellite picture gives the round outline, the pitch a little west of the centre, the white roof as a crescent, dark slate seats, the pale terrace on the east and the orange gates. Heights of the masts, rim and walk, the second glass tower, the truss spacing and the cable layout are estimates. The lettering on the seats is left out."
+}

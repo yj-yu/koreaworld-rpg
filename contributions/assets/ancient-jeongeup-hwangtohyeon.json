@@ -1,0 +1,19 @@
+{
+  "id": "ancient-jeongeup-hwangtohyeon",
+  "kind": "landmark",
+  "name": "Jeongeup Hwangtohyeon Donghak Battlefield (정읍 황토현 동학 전적지)",
+  "files": [
+    "models/heroes/ancient-jeongeup-hwangtohyeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.827601,
+    35.633567
+  ],
+  "notes": "Hwangtohyeon battlefield memorial, Hahak-ri, Deokcheon-myeon, Jeongeup. The walled memorial ground is laid out from aerial photographs looked at by eye: three-door gate, axis path, a hipped-gable hall and a long gabled hall, a granite terrace with two relief walls, and the shrine Guminsa with its own gate and court. The 1963 tower stands apart on the hill 158 m to the west-north-west, as in the photographs; its published size (7.5 m in all, base 1.2 m high, shaft 6.3 m), words, stele and relief are from https://1894.or.kr (site 336). The shrine name is from https://digital.khs.go.kr ; which of the two halls carries the name Jemindang, bay counts, heights and colours are estimated. The figures on the terrace and reliefs are simple original shapes and do not copy the sculpture there. The facing of the tower (north-east) follows the line of its two stones."
+}

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "example-entrance-road",
+    "mode": "walking",
+    "reference": {
+      "xz_m": [4, 8], "eye_above_surface_m": 2,
+      "heading_deg": 0, "pitch_deg": 5.71059, "horizontal_fov_deg": 79.58232,
+      "viewport_px": [640, 400]
+    },
+    "before": {
+      "eye_m": [4, 12, 8], "look_at_m": [4, 13, -2],
+      "surface_y_m": 10, "vertical_fov_deg": 55, "viewport_px": [1280, 800]
+    },
+    "after": {
+      "eye_m": [4, 15, 8], "look_at_m": [4, 16, -2],
+      "surface_y_m": 13, "vertical_fov_deg": 55, "viewport_px": [1280, 800]
+    }
+  }
+]

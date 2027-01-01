@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"12_5/420","n":"뚝섬로 외벽 건물","was":4.3,"to":8.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"12_6/103","n":"성덕정1길 어두운 벽돌 건물","was":3.5,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"12_6/40","n":"성덕정길 외벽 건물","was":7,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

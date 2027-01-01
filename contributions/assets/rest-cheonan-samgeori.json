@@ -1,0 +1,19 @@
+{
+  "id": "rest-cheonan-samgeori",
+  "kind": "landmark",
+  "name": "Cheonan Samgeori Rest Area (천안삼거리휴게소)",
+  "files": [
+    "models/heroes/rest-cheonan-samgeori.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.173701,
+    36.787508
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. Seoul-bound rest area on the Gyeongbu Expressway, on the mapped buildings (1,911, 348 and 254 m2). The red main roof with an oval roof light, the long darker red front roof with its pale edge, the white framed north wing with green glazing, the blue and grey sheds and the solar rack follow the imagery. Heights, walls, windows, shop fronts, the sign and its place are estimates. No brands or logos."
+}

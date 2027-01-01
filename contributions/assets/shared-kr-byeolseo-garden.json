@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-byeolseo-garden",
+  "kind": "landmark",
+  "name": "Korean Joseon Byeolseo Scholar Garden and Lotus Pond Pavilion Archetype (한국 조선 별서 원림 정자 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-byeolseo-garden.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.996428,
+    35.219304
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean Joseon byeolseo scholar retreat gardens with a square stone-rimmed lotus pond (bangji) and round central pine island (wondo) crossed by a granite slab bridge, elevated timber study pavilion (jeongja) with glowing hanji-lattice doors and closed dark giwa paljak roof, tiled mud-and-stone garden wall (damjang) with closed coping soffits, pink crape-myrtle blossom trees, dense bamboo groves, stone lanterns, benches, and deep garden retaining skirt (est, approxFacade, approxDims)."
+}

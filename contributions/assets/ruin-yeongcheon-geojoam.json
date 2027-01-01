@@ -1,0 +1,19 @@
+{
+  "id": "ruin-yeongcheon-geojoam",
+  "kind": "landmark",
+  "name": "Yeongcheon Geojoam Yeongsanjeon Hall (영천 거조암 영산전)",
+  "files": [
+    "models/heroes/ruin-yeongcheon-geojoam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.764615,
+    36.020132
+  ],
+  "notes": "Place, bearing and roof sizes of the four halls round the court read from an aerial view (Esri World Imagery, looked at only). Bays, roof form, brackets, bowed columns, rough stone base and the plain stair from https://encykorea.aks.ac.kr/Article/E0042916, pagoda form and 3.15 m height from https://dh.aks.ac.kr/~heritage/wiki. The gable ends of the two side halls are now closed with plaster and timber. Bay widths, heights, windows, side halls, walls and entrance pavilion are estimated."
+}

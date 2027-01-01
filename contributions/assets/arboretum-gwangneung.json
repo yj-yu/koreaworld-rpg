@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-gwangneung",
+  "kind": "landmark",
+  "name": "National Forest Museum, Korea National Arboretum (국립수목원 산림박물관)",
+  "files": [
+    "models/heroes/arboretum-gwangneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.16472,
+    37.75558
+  ],
+  "notes": "Original Blender model of the National Forest Museum, the main building of the Korea National Arboretum in the Gwangneung forest. Opened 5 April 1987, two storeys, 4,268 m2, granite facing and a carved mountain and water relief on the front wall after the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0005102). Reinforced concrete with one basement level after the AKS digital humanities wiki (https://dh.aks.ac.kr/Edu/wiki/index.php/산림청국립수목원_산림박물관). Position, court and outline from Overture Maps (ODbL). The connected hipped roofs, their ridges, hips and grey green colour, the white flat roofed link and plant deck, vent turrets, side store and the paved front stair follow Esri World Imagery (viewed only). The relief is a plain abstract pattern, not a copy. No photograph could be read: storey heights, bays, the glazed hall and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arboretum_gwangneung.py with vertex colours, no copied imagery or logos."
+}

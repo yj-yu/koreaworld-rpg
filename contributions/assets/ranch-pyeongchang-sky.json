@@ -1,0 +1,19 @@
+{
+  "id": "ranch-pyeongchang-sky",
+  "kind": "landmark",
+  "name": "Daegwallyeong Sky Ranch, Pyeongchang (평창 하늘목장)",
+  "files": [
+    "models/heroes/ranch-pyeongchang-sky.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.721116,
+    37.706221
+  ],
+  "notes": "Three halls, the feed tower on the slope and the wagon stand placed from the satellite picture (World Imagery, server.arcgisonline.com; the lean of the tower was taken into account) and compared with the pictures on korean.visitkorea.or.kr. The dark cafe, the pale store and rest hall, the orange domes, the painted log and the covered tractor wagon follow those pictures. Estimated: all heights (the tower is about 27 m from its lean and shadow), its colour, the number of domes. Signs carry generic words."
+}

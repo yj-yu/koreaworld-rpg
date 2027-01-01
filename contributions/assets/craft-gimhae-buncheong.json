@@ -1,0 +1,19 @@
+{
+  "id": "craft-gimhae-buncheong",
+  "kind": "landmark",
+  "name": "Gimhae Buncheong Ceramics Museum (김해 분청도자박물관)",
+  "files": [
+    "models/heroes/craft-gimhae-buncheong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.745809,
+    35.25147
+  ],
+  "notes": "Exhibition rooms on two floors and a separate kiln annex (idomin.com 948949), opened in 2009 (city page). Height 11 m from OpenStreetMap (ODbL). Plan, green roof edge, sunk roof field, low east wing and place follow public aerial imagery (viewed only). Front side, facade, wall colours and yard are estimated and follow buncheong ware."
+}

@@ -1,0 +1,48 @@
+#county-meals { overflow-wrap: anywhere; }
+#county-meals :is(.md-filters, details) { margin-top: 10px; }
+#county-meals details { padding-block: 8px; }
+#county-meals summary { cursor: pointer; line-height: 44px; }
+#county-meals a { color: #a0dcff; }
+#county-meals .meal-results article {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 3px 10px;
+  margin-top: 6px;
+  padding: 7px 0;
+  align-items: baseline;
+}
+#county-meals .meal-results small { text-align: right; }
+#county-meals .meal-total {
+  display: block;
+  color: #8ef2db;
+  font-size: 18px;
+  margin-block: 8px;
+}
+#county-meals .meal-pairs {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 7px;
+  margin-top: 10px;
+}
+#county-meals .meal-pairs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+#county-meals .meal-pairs small { margin: 0; }
+#county-meals .meal-pairs button[aria-pressed=true] {
+  background: #115653;
+  border-color: #8ef2db;
+  box-shadow: inset 0 0 0 1px #8ef2db;
+  opacity: 1;
+}
+#county-meals .meal-pairs button[aria-pressed=true] b::before { content: "✓ "; }
+#county-meals .meal-pairs button b { color: #bffbee; margin-top: auto; }
+@media (max-width: 540px) {
+  #county-meals > section > .md-filters { grid-template-columns: minmax(0, 1fr); }
+}

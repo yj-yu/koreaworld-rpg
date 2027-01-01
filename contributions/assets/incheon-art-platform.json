@@ -1,0 +1,19 @@
+{
+  "id": "incheon-art-platform",
+  "kind": "landmark",
+  "name": "Incheon Art Platform (인천아트플랫폼)",
+  "files": [
+    "models/heroes/incheon-art-platform.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6200002,
+    37.4729216
+  ],
+  "notes": "Twelve buildings, footbridge and yard walkway on OpenStreetMap and Overture outlines. Heights and openings measured by eye from five photographs of 2019. Backs, side walls in the gaps and the fronts to the main road are estimates."
+}

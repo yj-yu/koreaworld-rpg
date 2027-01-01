@@ -1,0 +1,19 @@
+{
+  "id": "incheon-inspire-arena",
+  "kind": "landmark",
+  "name": "Inspire Arena (인스파이어 아레나)",
+  "files": [
+    "models/heroes/incheon-inspire-arena.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.3909132,
+    37.4667974
+  ],
+  "notes": "Original procedural model by scripts/gen-inspire-arena.mjs. Plans from OpenStreetMap contributors (ODbL). Exterior references on Wikimedia Commons, Inspire_Arena.jpg and Inspire_Entertainment_Resort_Exterior.jpg. Estimated heights, finishes and lighting. No logos or photo pixels."
+}

@@ -1,0 +1,14 @@
+{
+  "id": "seosan-bowonsa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Bowonsa Temple Site, Seosan (서산 보원사지 당간지주)",
+  "files": ["models/heroes/seosan-bowonsa-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.602499416169, 36.7616684572193],
+  "notes": "Original procedural Blender geometry. Unplaced. Provisional KHS WGS84 locator [126.602499416169, 36.7616684572193] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123401030000&pageNo=1_1_1_1. Meters, +Y up, origin at foundation center Y=0, +Z faces the approach. Verify center, grade and true bearing before placement. The Academy (https://encykorea.aks.ac.kr/Article/E0023482) reports 4.2 m height, modeled above the plinth, and describes the rounded shoulders, bands, upper slots, lower holes and two circular steps. KHS (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123401030000&ctptUid=13898859667654200164) gives about 0.70 m spacing. Seosan reports 0.92 m and a width of 0.37 m (https://www.seosan.go.kr/emd/selectBbsNttList.do?bbsNo=239&integrDeptCode=&key=1919&pageIndex=2&pageUnit=10&searchCnd=all&searchKrwd=). Estimated gap 0.82 m from the frontal proportions (https://www.heritage.go.kr/unisearch/images/treasure/2021052108273802.jpg). Estimated plinth height 0.68 m, nominal shaft widths 0.475 to 0.37 m, 0.29 m seat bore and overall X/Y/Z 3.12 x 4.88 x 2.48 m. Compared the reimported silhouette, outer rib, stepped socket and square fastenings with 6 May 2019 views (https://hh2953.tistory.com/5298). Blender rays checked taper, crown roll, relief, recesses, gap and ground. Hole depths, panel motifs, weathering, measurement datums and concealed joints remain uncertain. See audit/regional-landmarks/seosan-bowonsa-flagpole-supports.md."
+}

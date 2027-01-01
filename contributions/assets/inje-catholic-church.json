@@ -1,0 +1,19 @@
+{
+  "id": "inje-catholic-church",
+  "kind": "landmark",
+  "name": "Inje Catholic Church (인제성당)",
+  "files": [
+    "models/heroes/inje-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.174072,
+    38.071803
+  ],
+  "notes": "Registered heritage no. 742 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0007420000000/32): church and priests' house built as one body on the concrete footings left by the war, registered area 525 m2. Plan 21 x 26.5 m from the regional map. The stepped front, spires, seven bays, side porch, long roof plane and steps follow the official photographs. Heights are read off those photographs with the doors as scale, the rear, the windows of the low side and the 2 m bank under the church are estimated (the elevation data shows no step where the photographs show fifteen stairs)."
+}

@@ -1,0 +1,11 @@
+{
+  "type": "place",
+  "id": "jeju-bijarim-forest",
+  "name": "비자림",
+  "region": "제주 제주시 구좌읍",
+  "category": "park",
+  "lat": 33.491318,
+  "lon": 126.811386,
+  "contributor": "YeonwooSung",
+  "license": "CC0-1.0"
+}

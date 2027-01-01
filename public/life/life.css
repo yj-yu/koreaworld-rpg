@@ -1,0 +1,118 @@
+/* The common sheet and tab styles live in src/ui/panels.css. */
+#life-win {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 60;
+  display: flex; flex-direction: column; width: min(660px,calc((100vw - 24px) / var(--uiz,1)));
+  max-height: min(720px,calc((100dvh - 32px) / var(--uiz,1))); zoom: var(--uiz,1);
+  visibility: hidden; opacity: 0; transition: opacity .16s;
+}
+#life-win.on { visibility: visible; opacity: 1; }
+body:has(#life-win.on)::after { content: ''; position: fixed; inset: 0; background: #060910b8; z-index: 59; backdrop-filter: blur(8px); }
+#life-win .lf-hd { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#lf-title { font-size: 16px; font-weight: 900; }
+#life-win nav { flex: 1; overflow-x: auto; }
+#life-win nav button { flex: none; }
+#life-win .lf-bd { padding: 14px 16px 18px; overflow: auto; overscroll-behavior: contain; }
+#life-win h4 { margin: 16px 0 6px; font-size: 13px; color: var(--hint); display: flex; align-items: center; gap: 8px; }
+#life-win .lf-note { margin: 6px 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
+#life-win .lf-finance { margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+#life-win summary { font-weight: 650; display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+#life-win summary::after { content: ''; width: 7px; height: 7px; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-right: 6px; }
+#life-win details[open] summary::after { transform: rotate(225deg); }
+#life-win .lf-bar { flex: 1; height: 6px; border-radius: 9px; background: #ffffff15; overflow: hidden; display: block; }
+#life-win .lf-bar i { display: block; height: 100%; border-radius: 9px; }
+#life-win .lf-mood { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 12px; background: linear-gradient(110deg,#173447,#18212e); }
+#life-win .lf-mood > span { font-size: 32px; }
+#life-win .lf-mood > div { flex: 1; display: grid; gap: 3px; }
+#life-win .lf-mood small { font-size: 12px; color: var(--ink-2); }
+#life-win .lf-mood b { font-size: 16px; }
+#life-win .lf-mood b span { font-weight: 550; margin-right: 4px; font-size: 13px; }
+#life-win .lf-mood strong { font-size: 20px; color: var(--hint); }
+#life-win .lf-need { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+#life-win .lf-need > span:first-child { width: 86px; font-weight: 650; }
+#life-win .lf-need em { width: 42px; text-align: right; font-style: normal; font-weight: 700; }
+#life-win .lf-mls { display: flex; flex-wrap: wrap; gap: 6px; }
+#life-win .lf-mls span { display: inline-flex; gap: 5px; align-items: center; padding: 4px 9px; border-radius: 9px; background: #81dfb618; }
+#life-win .lf-mls span.neg { background: #ff808024; }
+#life-win .lf-mls small { color: var(--muted); }
+#life-win .lf-hp { color: #ffdc8e; }
+#life-win .lf-perks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#life-win .lf-perk { display: flex; gap: 8px; align-items: center; padding: 7px 9px; border-radius: 12px; background: var(--subtle); }
+#life-win .lf-perk.own { background: #ffdc8e12; }
+#life-win .lf-perk > span { font-size: 20px; }
+#life-win .lf-perk > div { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+#life-win .lf-perk small { color: var(--muted); font-size: 12px; }
+#life-win .lf-perk em { font-style: normal; color: #ffdc8e; font-weight: 800; font-size: 12px; }
+html body #life-win .lf-perk button[disabled] { background: #ffffff0d; color: var(--muted); cursor: default; }
+#life-win .lf-perk button, #life-win .lf-mini { border: 0; border-radius: 9px; padding: 5px 10px; background: #ffdc8e; color: #090d14; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#life-win .lf-mini { color: white; background: #374151; font-size: 12px; }
+#life-win .lf-mini.warn { background: #ffca87; }
+#life-win .lf-btn { border: 0; border-radius: 12px; padding: 9px 14px; background: #ffdc8e; color: #090d14; font: inherit; font-weight: 800; cursor: pointer; }
+#life-win .lf-btn.party { background: #f8fafc; }
+#life-win .lf-row { display: flex; gap: 8px; margin-top: 8px; }
+#life-win .lf-asps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#life-win .lf-asp, #life-win .lf-shop button { color: var(--ink); }
+#life-win .lf-asp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 2px solid transparent; border-radius: 14px; background: var(--subtle); font: inherit; text-align: left; cursor: pointer; }
+#life-win .lf-asp span { font-size: 24px; }
+#life-win .lf-asp small { color: var(--muted); font-size: 12px; }
+#life-win .lf-asp.on { border-color: #ffdc8e; background: #ffdc8e12; }
+#life-win .lf-asps.sm .lf-asp { flex-direction: row; align-items: center; padding: 6px 9px; gap: 6px; }
+#life-win .lf-asps.sm .lf-asp span { font-size: 18px; }
+#life-win .lf-asps.sm .lf-asp small { display: none; }
+#life-win .lf-goal { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: #ffdc8e18; margin-bottom: 8px; }
+#life-win .lf-goal > span { font-size: 40px; }
+#life-win .lf-goal > div { display: flex; flex-direction: column; }
+#life-win .lf-goal b { font-size: 17px; }
+#life-win .lf-stage { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin: 5px 0; border-radius: 12px; background: var(--subtle); color: var(--muted); }
+#life-win .lf-stage.cur { background: #ffdc8e18; color: var(--ink); }
+#life-win .lf-stage.done { background: #81dfb618; color: #81dfb6; }
+#life-win .lf-stage small { font-size: 12px; }
+#life-win .lf-log { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+#life-win .lf-log small { color: var(--muted); width: 38px; flex: none; }
+#life-win .lf-wish { line-height:1.6; overflow-wrap:anywhere; word-break:keep-all }
+#life-win .lf-keepsake { background:linear-gradient(110deg,#14243d,#343953); color:#fbfcff; border-radius:14px; padding:14px 16px; border:1px solid #c4d6ff3d; margin:0 0 12px }
+#life-win .lf-keepsake.day { background:linear-gradient(110deg,#103e51,#28575a) }
+#life-win .lf-keepsake svg { float:right; width:min(30%,108px); border-radius:9px; margin:0 0 8px 12px }
+#life-win .lf-keepsake strong { display:block; color:#ffdc8e; margin-bottom:3px }
+#life-win .lf-keepsake small { font-size:var(--detail-type,12px); color:#d1e6fb; font-variant-numeric:tabular-nums; white-space:pre-wrap }
+#life-win .lf-wish p { margin:6px 0 }
+#life-win .lf-next { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:0 0 12px; margin-bottom:12px; border-bottom:1px solid var(--line) }
+#life-win .lf-next p { flex:1 1 200px }
+@media (max-height:320px) {
+  #life-win .lf-wish { line-height:1.38 }
+  #life-win .lf-wish p { margin:3px 0 }
+  #life-win .lf-keepsake { padding:6px 12px }
+  #life-win .lf-keepsake svg { width:min(24%,84px) }
+}
+#life-win .lf-next button { min-height:44px; padding:9px 14px; font:inherit; font-weight:700; color:#0c1c32; background:#ffdc8e; border:0; border-radius:10px; cursor:pointer }
+#life-win .lf-home-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#life-win .lf-home-hd b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#life-win .lf-decor { flex: none; padding: 3px 9px; border-radius: 9px; background: #ffdc8e18; font-weight: 800; color: #ffca87; }
+#life-win .lf-room { margin: 6px 0; border-radius: 16px; background: radial-gradient(circle at 50% 40%, #fff, #f3ead9); overflow: hidden; }
+#life-win canvas { display: block; width: 100%; height: auto; cursor: pointer; touch-action: manipulation; }
+#life-win .lf-sel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 12px; background: #ffdc8e18; }
+#life-win .lf-sel b { margin-right: auto; }
+#life-win .lf-shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+#life-win .lf-shop button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border: 2px solid transparent; border-radius: 12px; background: var(--subtle); font: inherit; cursor: pointer; }
+#life-win .lf-shop button span { font-size: 24px; }
+#life-win .lf-shop button b { font-size: 12px; text-align: center; line-height: 1.2; }
+#life-win .lf-shop button small { font-size: 10.5px; color: var(--muted); }
+#life-win .lf-shop button.on { border-color: #22c55e; background: #81dfb618; }
+#life-win .lf-sw { display: flex; flex-wrap: wrap; gap: 6px; }
+#life-win .lf-sw button { width: 74px; height: 46px; border: 2px solid #0001; border-radius: 10px; cursor: pointer; font: inherit; display: flex; align-items: flex-end; justify-content: center; padding: 2px; }
+#life-win .lf-sw button small { font-size: 10px; line-height: 1.15; padding: 1px 4px; border-radius: 6px; background: #fffc; color: #374151; }
+#life-win .lf-sw button.on { border-color: #ffdc8e; box-shadow: 0 0 0 2px #ffdc8e44; }
+
+
+#life-win button { min-height: var(--tap); }
+#life-win button:not(:disabled):hover { filter: brightness(1.15); }
+#life-win .lf-perk { padding: 10px; }
+#life-win .lf-perks, #life-win .lf-asps { grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); }
+@media (max-width: 640px) and (min-height: 481px) {
+  #life-win .lf-hd { flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+  #lf-title { flex: 1; }
+  #life-win nav { flex-basis: 100%; order: 1; }
+  html body #life-win nav button { flex: 1 0 auto; padding-inline: 5px; }
+  #life-win .lf-bd { padding: 12px; }
+  #life-win .lf-mood { padding: 10px; gap: 8px; }
+  #life-win .lf-mood strong small { display: none; }
+}

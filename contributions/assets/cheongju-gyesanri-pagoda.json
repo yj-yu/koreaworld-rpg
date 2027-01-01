@@ -1,0 +1,14 @@
+{
+  "id": "cheongju-gyesanri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Gyesan-ri, Cheongju (청주 계산리 오층석탑)",
+  "files": ["models/heroes/cheongju-gyesanri-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.562436, 36.550505],
+  "notes": "Original procedural Blender model. Provisional WGS84 locator [127.562436, 36.550505] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123305110000. Unplaced pending base center, grade and bearing validation. Meters, +Y up, origin at paving center Y=0, damaged second roof toward local +Z. KHS https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123305110000&ctptUid=13898859670414200393 records granite, 5.90 m height, a 2.12 m depth without a named course and 5/5/4/4/3 roof supports. AKS https://encykorea.aks.ac.kr/Article/E0056572 gives the alternating slab assembly, missing finial and approximately 0.12 m socket diameter. The KHS oblique https://www.heritage.go.kr/unisearch/images/treasure/1617046.jpg guides the profile and loss near the second roof joint. Estimated 2.45 m square paving, eave widths 2.12, 1.85, 1.58, 1.26 and 1.04 m, socket depth 0.09 m, course heights, damage, joints and color. Blender reimport verified overall height, five decreasing eaves, 21 support levels, broken edge and socket with rays and two rendered views. See audit/regional-landmarks/cheongju-gyesanri-pagoda.md."
+}

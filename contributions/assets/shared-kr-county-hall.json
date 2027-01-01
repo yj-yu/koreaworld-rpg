@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-county-hall",
+  "kind": "landmark",
+  "name": "Korean Regional County Office and Civic Forecourt Archetype (한국 군청사 본관과 군민광장 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-county-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4881,
+    37.7465
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional county halls with deep granite retaining skirt, warm beige granite four-story main civic building, cantilevered entrance canopy with grounded portico piers and downward soffit glow, rooftop clock pavilion and flag mast, symmetric civil-service and council side wings, ceremonial granite steps, civic plaza medallion, flagpoles, benches, notice board, and grounded zelkova and pine trees (est, approxFacade, approxDims)."
+}

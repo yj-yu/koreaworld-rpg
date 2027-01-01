@@ -1,0 +1,19 @@
+{
+  "id": "pavilion-namhae-gwaneumpo",
+  "kind": "landmark",
+  "name": "Namhae Gwaneumpo Admiral Yi Historic Pavilion (남해 관음포 이충무공 유적 정자)",
+  "files": [
+    "models/heroes/pavilion-namhae-gwaneumpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8525311,
+    34.9104606
+  ],
+  "notes": "Cheommangdae, two-storey pavilion at the end of the hill behind the Irak shrine, looking over the sea of Gwaneumpo: https://knnews.co.kr/news/articleView.php?idxno=1457896 and https://encykorea.aks.ac.kr/Article/E0004987 . The 3 x 2 bays, sizes, stair, roof form and colours are estimated. Placed on the seaward end of the ridge read from the terrain data, 260 m from the old point; the exact spot is estimated. Moved about 18 m onto the roof seen in an aerial view and turned so that its long side runs north to south. Position and outline checked against an aerial view (2026-12, viewed only, nothing stored)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "rest-giheung",
+  "kind": "landmark",
+  "name": "Giheung Service Area (기흥휴게소)",
+  "files": [
+    "models/heroes/rest-giheung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.104603,
+    37.235254
+  ],
+  "notes": "Original Blender model. Position from the mapped building 기흥휴게소 (Overture Maps, OpenStreetMap contributors, ODbL). Plan and roofs follow the satellite picture (Esri World Imagery, viewed only): blue metal roof over the long hall, beige flat-roofed block behind, glass atrium with louvres, pale wing with roof wells and a slanting glass front, ochre walk. The side of the shops, storey rhythm, cladding, doors, blank sign panels, furniture and all heights (judged from shadow lengths) are estimates. Generated via scripts/blender/gen_hero_rest_giheung.py and rest_area_kit.py with vertex-coloured finishes, no copied imagery, logos or shop brands."
+}

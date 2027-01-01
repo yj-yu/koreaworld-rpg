@@ -1,0 +1,19 @@
+{
+  "id": "gwacheon-government-complex",
+  "kind": "landmark",
+  "name": "Government Complex Gwacheon, blocks 1 to 5 (정부과천청사)",
+  "files": [
+    "models/heroes/gwacheon-government-complex.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9845,
+    37.42655
+  ],
+  "notes": "Original Blender model of the five office blocks. Ground plans and directions are the open building outlines (Overture Maps and OpenStreetMap contributors, ODbL). The Government Buildings Management Office gives five blocks of one basement and eight storeys above ground in reinforced concrete, built in three phases from 1979 to 1993 (https://gbmo.go.kr/chungsa/cm/cntnts/cntntsView.do?mi=1148&cntntsId=1035). Namuwiki describes five blocks of the same look by architect Lee Hee-tae and a ground floor of up to 7 m (https://namu.wiki/w/%EC%A0%95%EB%B6%80%EA%B3%BC%EC%B2%9C%EC%B2%AD%EC%82%AC). Roof gardens with round beds and the long green plant floors follow satellite pictures (Esri World Imagery, viewed only); the solar panels lie on other buildings of the site, which stay as map buildings. No photograph was available: the facade of full-height piers and window bands, bay spacing, storey heights, total height, cornice, colour, porches, floor levels on the slope and plant floor height are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gwacheon_government_complex.py, no copied imagery, seals or logos."
+}

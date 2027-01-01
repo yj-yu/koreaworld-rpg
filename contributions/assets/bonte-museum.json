@@ -1,0 +1,19 @@
+{
+  "id": "bonte-museum",
+  "kind": "landmark",
+  "name": "Bonte Museum (본태박물관)",
+  "files": [
+    "models/heroes/bonte-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.3925927,
+    33.3039187
+  ],
+  "notes": "Two galleries of exposed concrete beside a long water court, 2012. Plans from OpenStreetMap ways 645842838, 645842840 and 645842843. The open frame, eave, columns, tiled wall, walkway and water were measured from three open photographs of the water court to about 10 percent. All other fronts, the wedge building behind, the garden wall, the roofs and the lit rooms are estimates. All textures are drawn in code."
+}

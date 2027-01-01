@@ -1,0 +1,19 @@
+{
+  "id": "jamsil-sds-west",
+  "kind": "landmark",
+  "name": "Hyanggun Tower B at 125 Olympic-ro 35-gil (향군타워 B동 서관)",
+  "files": [
+    "models/heroes/jamsil-sds-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1004764371,
+    37.51627016674
+  ],
+  "notes": "Original model of the western Hyanggun office block, parcel 21_11 #6. The east wing occupies its own parcel at #29. Kept the 129.7 m map height. The west address comes from https://www.samsungsds.com/kr/event/brityautomation-april.html. The architect's project notes at https://www.haeahn.com/ko/project/detail.do?prjctSeq=641 and https://www.haeahn.com/upload/prompte/20150210173310565192.pdf#page=4 inform the alternating stone courses, glazing and opening at the roof garden. Floor areas on https://heyzip.kr/building/1171010200100070013 guide the change in mass above floor 26. https://www.fnnews.com/news/202306281446287984 reports 30 floors and 129.65 m. Built from the game footprint, local terrain and published descriptions. The panel pattern, door positions, entrance details, lighting, planting and equipment are estimates. The lift and stairs are designed for gameplay. No photographs, logo artwork or map imagery are embedded. Rebuild with scripts/gen-jamsil-offices.mjs."
+}

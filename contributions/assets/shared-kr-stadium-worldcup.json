@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-stadium-worldcup",
+  "kind": "landmark",
+  "name": "Korean World Cup Stadium & Sports Plaza (한국 월드컵경기장 및 체육광장)",
+  "files": [
+    "models/heroes/shared-kr-stadium-worldcup.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3248,
+    36.3653
+  ],
+  "notes": "Reusable procedural Korean World Cup football stadium and plaza archetype (CC-BY-SA-4.0, own work, no brands). Monumental oval 2-tier bowl, curving white tensile membrane canopy wings with 4 inclined cable-stayed steel masts, regulation turf pitch, illuminated concourse ring, and deep concrete slope skirt."
+}

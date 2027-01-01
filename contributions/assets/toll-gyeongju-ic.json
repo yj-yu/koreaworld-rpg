@@ -1,0 +1,19 @@
+{
+  "id": "toll-gyeongju-ic",
+  "kind": "landmark",
+  "name": "Gyeongju Tollgate (경주영업소)",
+  "files": [
+    "models/heroes/toll-gyeongju-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.190443,
+    35.810115
+  ],
+  "notes": "Canopy plan and place from OpenStreetMap (ODbL, https://www.openstreetmap.org/copyright); hanok style, move around 2017 and 2025 repaint from https://namu.moe/w/%EA%B2%BD%EC%A3%BCIC and https://www.segye.com/newsView/20250930519274. Roof heights, the three-part split, paint and island places are estimated."
+}

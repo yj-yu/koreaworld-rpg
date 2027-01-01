@@ -1,0 +1,87 @@
+{
+ "hero": {
+  "id": "gochang-joyang-inn",
+  "name": "고창 조양식당",
+  "gu": "고창",
+  "lat": 35.433756,
+  "lon": 126.701394,
+  "h": 9.23,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    7.96,
+    4.29
+   ],
+   [
+    -0.11,
+    2.83
+   ],
+   [
+    -1.58,
+    10.89
+   ],
+   [
+    -10.53,
+    9.26
+   ],
+   [
+    -7.27,
+    -8.64
+   ],
+   [
+    9.75,
+    -5.54
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 45.88,
+ "meta": {
+  "id": "gochang-joyang-inn",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gochang-joyang-inn.glb",
+  "ry": 2.9616,
+  "coll": [
+   [
+    -7.9,
+    0.9,
+    -2,
+    5.9,
+    8.4
+   ],
+   [
+    0.9,
+    8,
+    -2,
+    5.9,
+    5
+   ],
+   [
+    0.9,
+    8,
+    -10.3,
+    -2,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.433756,
+  126.701394,
+  18,
+  "실제 건물 고창 조양식당"
+ ],
+ "i18n": {
+  "고창 조양식당": "Joyang Restaurant, Gochang",
+  "고창": "Gochang"
+ }
+}

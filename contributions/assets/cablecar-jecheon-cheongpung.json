@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-jecheon-cheongpung",
+  "kind": "landmark",
+  "name": "Jecheon Cheongpung Lake Cablecar (제천 청풍호반 케이블카)",
+  "files": [
+    "models/heroes/cablecar-jecheon-cheongpung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.166634,
+    37.001336
+  ],
+  "notes": "Documented: lower station Multae-ri at 166 Munhwajae-gil, open since 29 March 2019, 2.3 km line to the top of Bibongsan, cafe in the station, https://www.ktriptips.com/kor/tourspot/2606296 . The cabins were compared with public photographs ( https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=4472cfa8-4d96-448f-acf6-05ef0147b8f6 ), which confirm dark rounded glass in red and yellow frames on bent hangers; no photograph of the station front was found. Position, heading, plan, the flat brown roof terrace with pale edges, the link to the road in the east, the bright sloping glass canopies in the south-west with the gap for the cabins, the white plant rooms and the pergola compared with satellite imagery; the mapped outline is turned by about 20 degrees against the real building. The direction of the ropes follows the band seen on the ground. Heights, window bands, colours of the walls, bull wheel, cabins, terrace furniture and lettering are estimates; only short stubs of the ropes are shown. Modelled by hand, no imagery used in the model."
+}

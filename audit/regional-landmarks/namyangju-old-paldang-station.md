@@ -1,0 +1,29 @@
+# Former Paldang Station, Namyangju
+
+The worktree was clean at `6faf6f86` after Pocheon Geumsujeong. Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu were checked in tier-two order. Each already had a committed GLB, manifest, generator and audit. The local asset and placement inventories, live main and regional branch trees, and open issues yielded no Paldang asset or assignment. The wishlist listed small rural station buildings and had no comments or assignees. Open PR #73 covers Busan Beomeosa. Cheomseongdae has a separate worktree. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and bearing
+
+The Korea Heritage Service (KHS) identifies the preserved 1939 station building as the old Jungang Line station in Paldang-ri. The gallery aerial and the 2011 floor-plan preview show the building on a narrow island between tracks. Namyangju's visitor listing gives a museum contact address, so use the mapped historic building and station node as the locus. OpenStreetMap way 403212852 gives a provisional center of **[127.2508887, 37.5434784]** in WGS84 longitude and latitude order. The long edges indicate about **123/303 degrees true**, with perpendicular normals around 33/213 degrees. The mapped polygon is roughly 23.5 x 5.4 m and its area exceeds the registry building area, so it informs orientation and locator only. The model's local +Z faces the long platform elevation in KHS gallery image 4. The asset stays unplaced until an independently georeferenced view or survey resolves which normal corresponds to that elevation and confirms the wall center and grade. Scope is the station exterior and thresholds. [KHS record and gallery](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413102950000&ctptUid=13898859682298301413) [Namyangju listing](https://www.nyj.go.kr/culture/viewTnResrceU.do?key=4506&resrceNo=475) [OSM historic building](https://www.openstreetmap.org/way/403212852) [OSM historic station node](https://www.openstreetmap.org/node/5842009774)
+
+## Published dimensions and model estimates
+
+| Feature | Source evidence | Modeled interpretation |
+| --- | --- | --- |
+| Plan and scale | KHS reports one single-story timber building with a building area of 56.99 m². Its 2011 A-PD-01 thumbnail shows a long rectangular main wall plan. | The estimated 19.20 x 2.97 m wall plan gives 57.02 m². The thumbnail provides proportions. Individual wall dimensions remain estimates. |
+| Silhouette | Gallery image 2 shows a continuous gable roof over the long narrow building. Images 1, 3 and 4 expose deep eaves, timber supports and the ridge and wall proportions. | The estimated envelope is 19.96 x 3.96 x 4.50 m in X, Y, Z order, with ground at Y=0. Eave projection, roof pitch, tile courses and downpipes are simplified. |
+| Doors and openings | Images 1 and 3 distinguish the waiting-room gable with a narrow door and hood from the blank opposite gable. Images 4 and 5, and the A-PD-01 plan preview, show an office entrance on both platform faces. | The waiting-room door is recessed below a projecting corrugated hood. The office doors and window groups follow their photographed positions with estimated widths, glazing and trim. Gable panels are blank. Weathering, platform fixtures and tracks are omitted. |
+
+The heritage portal labels a front image as 2015. Capture dates for the numbered digital gallery views are unconfirmed. The 2011 survey previews and public photos were used for visual comparison. The exported mesh and its vertex colors are original Blender geometry. [2011 KHS survey drawings](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748264141900228&ctptNo=4413102950000&ctptUid=13898859682298301413) [Heritage portal photo record](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413102950000&pageNo=1_1_1_1)
+
+## Blender verification
+
+The [platform oblique](namyangju-old-paldang-station-platform-oblique.jpg) shows the uninterrupted roof span, deep eave and central side entry across the long wall. The [waiting-room gable](namyangju-old-paldang-station-waiting-room-gable.jpg) shows the recessed end door, independent hood and blank sign panel in the arrangement seen in KHS gallery image 1. Camera poses are approximate. The photographed plaster has considerably more wear.
+
+Ray casts on the reimported GLB verified ridge and eave heights at three points along the building, the waiting-room door setback relative to its jamb, the hood projection, the blank rear gable and recessed office doors on both platform sides. Reimport and the focused validator confirmed the centered, grounded base and Y-up export. Validation passed at **1,360,440 bytes, 18,340 triangles, one draw call and zero textures**, with zero warnings.
+
+Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_namyangju_old_paldang_station.py -- --review`.
+
+## Next regional revision
+
+Queue **Yangju Hoeamsa Temple Site Sarira Pagoda** for the next revision round. The Culture Portal records guardian figures on the upper pedestal and dragons and winged horses on the lower one. The baseline omits figurative relief. Use the portal detail and KHS low oblique to establish visible guardian faces, depth and silhouettes before adding geometry. Check any supported change in a low pedestal oblique and a full approach that includes the globe, roof hips and finial. Preserve the 6.00 m modeled height, 430,648-byte and 10,188-triangle ceilings, one draw call, zero textures and unplaced status. [Yangju baseline](yangju-hoeamsa-sarira-pagoda.md) [Culture Portal pedestal description and relief detail](https://culture.go.kr/portal/cltKnw/trdPttSpc/userView.do?did=102278&menuNo=200061&reffer=shape) [KHS low oblique](https://www.heritage.go.kr/unisearch/images/treasure/2021062409430400.jpg)

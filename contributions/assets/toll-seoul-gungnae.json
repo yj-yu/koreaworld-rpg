@@ -1,0 +1,19 @@
+{
+  "id": "toll-seoul-gungnae",
+  "kind": "landmark",
+  "name": "Seoul toll plaza, Gyeongbu Expressway (경부고속도로 서울요금소)",
+  "files": [
+    "models/heroes/toll-seoul-gungnae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.103482,
+    37.365256
+  ],
+  "notes": "Original Blender model. Centre and the 169 m by 18.5 m canopy plan from the map building outline over the expressway (OpenStreetMap contributors, ODbL). The flat roof with its white rim, brown edge strips and pipe frames, the 61 m sign wall on its middle, the long booth islands and the frames over the fast lanes follow Esri World Imagery, viewed only; that picture lies about 5 m south of the map outline. Booth islands stand only between the mapped roadways, so their number and spacing differ a little from the picture. The wall height is estimated from its shadow. Clearance, columns, booths, signs, the plain place name and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_toll_seoul_gungnae.py, vertex colours only, no copied imagery or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ancient-royal-tomb",
+  "kind": "landmark",
+  "name": "Three Kingdoms and Goryeo Monumental Royal Tumulus Park Archetype (삼국 및 고려 시대 왕릉 호석 고분과 비석 공원 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-ancient-royal-tomb.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.191472,
+    35.845141
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Silla, Gaya, and Goryeo royal tumulus parks with commanding grass burial mound anchored by a 16-sided dressed granite hoyeokseok retaining ring with carved pilasters, southern memorial altar with paired tortoise-pedestal steles and spirit table, circumferential flagstone viewing promenade, low weathered granite perimeter walls with open entry, glowing stone lanterns, granite benches, specimen Korean red pines and zelkova trees, and deep -7.5 m hillside skirt (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-industrial-biz-plaza",
+  "kind": "landmark",
+  "name": "Korean National Industrial Complex Business Center and Civic Plaza Archetype (한국 국가산업단지 비즈니스센터와 광장 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-industrial-biz-plaza.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.66105,
+    35.20681
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean national industrial complex business centers with stepped granite plaza and deep retaining skirt, granite-and-glass main building with horizontal bronze and slate fins, stepped conference-hall wing, ceremonial three-flagpole plinth, geometric industrial-gear obelisk monument on west plinth, shaded timber-and-steel pergola seating, warm lobby curtainwall glow, benches, bollards, and grounded red pines and zelkovas (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hwaseong-stadium",
+  "kind": "landmark",
+  "name": "Hwaseong Stadium (화성종합경기타운 주경기장)",
+  "files": [
+    "models/heroes/hwaseong-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.924,
+    37.1375
+  ],
+  "notes": "Original Blender model. Plan from Esri World Imagery (viewed only): one free form metal roof over the stadium and the indoor arena, the court cut into it, seam lines, pale inner strip, the two tips, the open south stand, pitch, track and the rounded screen, whose shape follows its shadow. The place agrees with the coordinates in the encyclopedia article (https://wikiwand.com/en/articles/Hwaseong_Stadium, 35,265 seats, 105 by 68 m pitch, opened 2011). The irregular roof that links stadium and gymnasium after https://junglim.com/en/hwaseong-sports-complex/ ; curved metal cladding on roof and side walls with many small openings, a covered plaza between the halls and reduced end seating after https://www.arch2o.com/?p=11371 . No photograph of the outside could be opened. All heights, the section of the roof, tiers, size and place of the openings, the ground floor glass, the street side of the south stand, the north way in, seat colours below the roof and lighting are estimates (est 1, approxDims, approxFacade). The pitch lies higher than in reality because the ground of the game is not dug out. Generated via scripts/blender/gen_hero_hwaseong_stadium.py with vertex colours only, no copied imagery or logos."
+}

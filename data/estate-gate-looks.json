@@ -1,0 +1,10 @@
+{
+  "source": "Herald Business, 25 August 2021, report on apartment gates (biz.heraldcorp.com, 20210825001103): about 70 m for Raemian Leaders One, about 100 m for Le El Sinbanpo Central (Banpo Le El), a free row of columns about 10 m tall at Seocho Grand Xi. Only the numbers are used, no picture.",
+  "note": "Add a row when the size of a gate is published. The key is the name of the estate without a trailing 아파트.",
+  "gates": {
+    "래미안리더스원": { "length": 70, "look": "roof" },
+    "반포르엘": { "length": 100, "look": "roof" },
+    "서초그랑자이": { "length": 30, "look": "columns" },
+    "휘경자이디센시아": { "ground": true }
+  }
+}

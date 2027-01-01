@@ -1,0 +1,19 @@
+{
+  "id": "toll-gongju-ic",
+  "kind": "landmark",
+  "name": "Gongju Toll Gate (공주영업소)",
+  "files": [
+    "models/heroes/toll-gongju-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.128478,
+    36.48554
+  ],
+  "notes": "Toll gate of the Gongju interchange of the Dangjin-Yeongdeok (Seosan-Yeongdeok) Expressway in Wolmi-dong, open since about 2008 (traffic table in https://ko.wikipedia.org/wiki/%EA%B3%B5%EC%A3%BC_%EB%82%98%EB%93%A4%EB%AA%A9). Position and outline compared with satellite imagery: moved about 2.5 km from a housing area onto the mapped 64 x 18.5 m canopy across the toll lanes. Heading, size, the white vaulted roof between two white edge beams and the two dark gaps near the middle follow the imagery. Islands are moved up to 4 m where the mapped carriageways of the game pass. Heights, the rise of the vault, columns, lettering, booths, barriers and signals are estimates. No photo was found. No logos."
+}

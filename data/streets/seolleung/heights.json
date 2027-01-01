@@ -1,0 +1,20 @@
+{ "rows": [
+  {"id":"11_12/123","n":"언주로106길 석재 건물","was":7,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"11_13/141","n":"봉은사로48길 석재 건물","was":7,"to":15,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"11_13/206","n":"선릉로103길 석재 건물","was":9.9,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"11_13/227","n":"테헤란로53길 밝은 석재 건물","was":10.2,"to":15,"est":1,"source":"road view of Kakao Map, July 2025, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"11_13/277","n":"테헤란로53길 석재 건물","was":7.8,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"11_13/295","n":"선릉로103길 석재 건물","was":7,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_13/10","n":"선릉로103길 석재 건물","was":3.5,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_13/135","n":"선릉로100길 밝은 석재 건물","was":3.5,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_13/149","n":"선릉로100길 외벽 건물","was":7,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_13/195","n":"선릉로90길 석재 건물","was":3.5,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_13/23","n":"테헤란로55길 석재 건물","was":3.8,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_14/127","n":"선릉로76길 석재 건물","was":4.3,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"12_14/132","n":"선릉로76길 벽돌 건물","was":6.5,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_13/214","n":"역삼로73길 어두운 벽돌 건물","was":9.1,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_14/111","n":"삼성로75길 어두운 벽돌 건물","was":9.1,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_14/115","n":"삼성로75길 밝은 석재 건물","was":3.8,"to":9,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_14/119","n":"역삼로73길 벽돌 건물","was":10.2,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_14/20","n":"선릉 벽돌 건물","was":9.1,"to":12,"est":1,"source":"road view of Kakao Map, July 2025, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

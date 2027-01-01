@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"13_14/337","n":"삼성로69길 벽돌 건물","was":3.7,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_15/147","n":"선릉로64길 어두운 유리 건물","was":4.3,"to":21,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"13_15/152","n":"선릉로62길 밝은 외벽 건물","was":4.3,"to":17.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

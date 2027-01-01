@@ -1,0 +1,502 @@
+{
+  "schema": "koop.repo-context.v1",
+  "generatedBy": "scripts/build-repo-context.mjs",
+  "repo": {
+    "name": "koreaworld-rpg",
+    "repository": "https://github.com/yj-yu/koreaworld-rpg",
+    "licenseCode": "AGPL-3.0-or-later",
+    "licenseOwn3dAssets": "CC-BY-SA-4.0",
+    "missionKo": "공공데이터로 다시 지은 실제 한국 시뮬레이터에서 나를 이해하고 세상을 이해한다. 실제와 다르면 사람과 AI가 함께 찾아 고친다.",
+    "missionEn": "A realistic simulator of South Korea built from public data to help players understand themselves and the world. When the game differs from reality, people and AI fix it together.",
+    "godLensKo": "플레이어는 시뮬레이션 속 한국에 깃든 신의 시선으로 시민의 삶을 체험하고, 도시와 국가의 구조적 문제를 살펴보고, 정책과 시설의 변화를 시험한다.",
+    "inGameLabs": [
+      {
+        "id": "whatif",
+        "name": "만약에 타임머신",
+        "shortcut": "Shift+Y",
+        "role": "동네에 시설을 더했을 때 몇 년 뒤 변화를 모형 추정으로 비교"
+      },
+      {
+        "id": "gov",
+        "name": "시정 국정",
+        "shortcut": "Shift+I",
+        "role": "서울 25개구와 전국 228개 시군구 공공서비스 만족도와 예산 배분 실험"
+      },
+      {
+        "id": "social",
+        "name": "사회문제 실험실",
+        "shortcut": "Shift+U",
+        "role": "응급, 폭염, 고립, 돌봄, 통근, 침수, 지역소멸 등 취약지 분석"
+      },
+      {
+        "id": "twin",
+        "name": "디지털 트윈",
+        "shortcut": "Shift+T",
+        "role": "실제 날씨, 대기질, 데이터 출처 18종과 공식 통계 검증 결과 확인"
+      },
+      {
+        "id": "fix",
+        "name": "세상 고치기",
+        "shortcut": "O",
+        "role": "건물, 간판, 도로 등 실제와 다른 점을 오픈소스 저장소에 제보"
+      }
+    ],
+    "architecture": {
+      "clientBundle": "src/ (Vite bundle, strict bootJS < 400 KB, totalJS < 600 KB)",
+      "lazyModules": "public/ (phone, gov, economy, population, social, whatif, twin, god, npc, traffic-ext, nationsim)",
+      "gpuServerBackbone": "research/nationsim/backbone.py (single RTX 5080 16 GB VRAM, HTTP+WS /healthz, /api/stats, /api/world, /api/chat, /api/context, /api/oracle)",
+      "aiConnector": "public/phone/ai.js + window.__koopAgent (Claude, GPT, Gemini, OpenAI-compatible, RTX 5080 backbone, offline fallback)"
+    }
+  },
+  "digitalTwin": {
+    "measured": {
+      "buildings": 662961,
+      "roads": 213639,
+      "heightSurveyedSharePct": 85.77,
+      "heightEstimatedCount": 94321,
+      "landmarksRegistered": 2466,
+      "publicDataSourcesCount": 24,
+      "validationGroups": [
+        "생활인구: 시민 시뮬레이션 vs 서울 생활인구",
+        "가구원수 분포: 합성 인구 vs 2025 인구총조사",
+        "인구 동태: 모형 vs 공식 통계, 장래추계",
+        "가계 경제: 모형 vs 가계동향조사",
+        "하루 생활: 시민 일과 vs 생활시간조사"
+      ]
+    },
+    "knownLimits": [
+      {
+        "ko": "건물 하나하나의 원천 ID는 청크에 없습니다. 바닥 모양은 V-World 또는 Overture 둘 중 하나라는 것까지만 압니다.",
+        "en": "Chunks keep no per building source id; a footprint is known to be V-World or Overture gap fill, not which."
+      },
+      {
+        "ko": "도로 폭은 도로 등급별 기본값이며 실측 차로 수가 아닙니다.",
+        "en": "Road widths are class defaults, not surveyed lane counts."
+      },
+      {
+        "ko": "실시간 교통, 지하철 도착 정보는 인증키가 필요한 API라 아직 연결하지 않았습니다.",
+        "en": "Live traffic and subway arrivals need keyed APIs and are not connected yet."
+      },
+      {
+        "ko": "날씨와 대기질은 Open-Meteo 모형값이며 기상청, 에어코리아 측정소 값이 아닙니다.",
+        "en": "Weather and air quality are Open-Meteo model values, not KMA or AirKorea station readings."
+      },
+      {
+        "ko": "경제, 시정, 사회문제 실험실의 정책 결과는 비교용 모형 추정치이며 검증된 예측이 아닙니다.",
+        "en": "Policy outcomes in the economy, governance and social labs are model estimates for comparison, not validated forecasts."
+      }
+    ]
+  },
+  "koreaIssues": {
+    "honestyNotice": "인구, 시설 위치, 재정 기준 등은 공개 통계 실측치이며, 2045~2052년 인구 전망, 서비스 만족도, 정책 효과는 KO-OP 시뮬레이션 모형 추정치입니다.",
+    "extinctionAndAging": {
+      "measured": {
+        "sigunguCount": 228,
+        "totalPop": 50642137,
+        "age65Plus": 11328957,
+        "age65SharePct": 22.37,
+        "age0to4": 1257640,
+        "age0to4SharePct": 2.48,
+        "extinctionRiskUnits": 152,
+        "highRiskUnits": 70,
+        "zeroOvertureHospitalUnits": 24,
+        "meanHospitalMin65Plus": 8,
+        "islandUnits": [
+          "울릉군",
+          "옹진군"
+        ],
+        "highestRiskSamples": [
+          {
+            "name": "대구 군위군",
+            "pop": 22345,
+            "share65Pct": 50.8,
+            "riskIndex": 0.07,
+            "hospitals": 2,
+            "hospitalMin": 11.3
+          },
+          {
+            "name": "경북 봉화군",
+            "pop": 27986,
+            "share65Pct": 47.1,
+            "riskIndex": 0.08,
+            "hospitals": 1,
+            "hospitalMin": 15.8
+          },
+          {
+            "name": "경북 의성군",
+            "pop": 47663,
+            "share65Pct": 50.6,
+            "riskIndex": 0.08,
+            "hospitals": 0,
+            "hospitalMin": 41.9
+          },
+          {
+            "name": "경남 합천군",
+            "pop": 38549,
+            "share65Pct": 49.5,
+            "riskIndex": 0.08,
+            "hospitals": 1,
+            "hospitalMin": 14.3
+          },
+          {
+            "name": "전남광주 고흥군",
+            "pop": 59009,
+            "share65Pct": 48.5,
+            "riskIndex": 0.09,
+            "hospitals": 2,
+            "hospitalMin": 13
+          },
+          {
+            "name": "경남 산청군",
+            "pop": 32978,
+            "share65Pct": 46.5,
+            "riskIndex": 0.09,
+            "hospitals": 1,
+            "hospitalMin": 12.9
+          },
+          {
+            "name": "경북 청도군",
+            "pop": 39905,
+            "share65Pct": 48,
+            "riskIndex": 0.09,
+            "hospitals": 0,
+            "hospitalMin": 39.1
+          },
+          {
+            "name": "경남 하동군",
+            "pop": 39470,
+            "share65Pct": 45.5,
+            "riskIndex": 0.09,
+            "hospitals": 1,
+            "hospitalMin": 11.9
+          }
+        ],
+        "longestHospitalAccessSamples": [
+          {
+            "name": "전남광주 진도군",
+            "pop": 27727,
+            "hospitals": 0,
+            "hospitalMin": 62.1
+          },
+          {
+            "name": "강원 화천군",
+            "pop": 23176,
+            "hospitals": 0,
+            "hospitalMin": 52.8
+          },
+          {
+            "name": "강원 평창군",
+            "pop": 39766,
+            "hospitals": 0,
+            "hospitalMin": 52.2
+          },
+          {
+            "name": "충북 단양군",
+            "pop": 26439,
+            "hospitals": 0,
+            "hospitalMin": 47.6
+          },
+          {
+            "name": "전남광주 구례군",
+            "pop": 24705,
+            "hospitals": 0,
+            "hospitalMin": 47.5
+          },
+          {
+            "name": "강원 고성군",
+            "pop": 27270,
+            "hospitals": 0,
+            "hospitalMin": 47.2
+          }
+        ]
+      },
+      "estimatedModel": {
+        "note": "2024년 통계에 맞춘 에이전트 기반 모형 추정이며 공식 인구추계가 아닙니다.",
+        "scenarios": {
+          "baseline": {
+            "label": "기준: 2024년 비율 유지, 국제 이동 없음",
+            "yearStart": 2025,
+            "yearEnd": 2052,
+            "popStart": 51100446,
+            "pop2045": 44124660,
+            "popEnd": 39697188,
+            "tfrStart": 0.7401,
+            "share65StartPct": 21.1,
+            "share65EndPct": 42.3,
+            "medianAgeEnd": 60
+          },
+          "official": {
+            "label": "공식 가정: 출산율 2052 추계값으로, 사망률 해마다 1% 개선, 외국인 순유입 연 9.6만",
+            "yearStart": 2025,
+            "yearEnd": 2052,
+            "popStart": 51104223,
+            "pop2045": 47526060,
+            "popEnd": 44685809,
+            "tfrStart": 0.7401,
+            "share65StartPct": 21.1,
+            "share65EndPct": 40.9,
+            "medianAgeEnd": 59
+          },
+          "officialNoImm": {
+            "label": "공식 가정, 국제 이동 없음",
+            "yearStart": 2025,
+            "yearEnd": 2052,
+            "popStart": 51104223,
+            "pop2045": 45497026,
+            "popEnd": 41905418,
+            "tfrStart": 0.7401,
+            "share65StartPct": 21.1,
+            "share65EndPct": 43.2,
+            "medianAgeEnd": 60
+          },
+          "closed": {
+            "label": "시도간 이동 없음 (공식 가정)",
+            "yearStart": 2025,
+            "yearEnd": 2052,
+            "popStart": 51104223,
+            "pop2045": 47532398,
+            "popEnd": 44704759,
+            "tfrStart": 0.7401,
+            "share65StartPct": 21.1,
+            "share65EndPct": 40.9,
+            "medianAgeEnd": 59
+          }
+        }
+      }
+    },
+    "regionalEconomyAndCommute": {
+      "measuredAndModeled": {
+        "provincesCount": 17,
+        "cpiYoYBasePct": 2.7,
+        "oneRoomBaseWon": 640000,
+        "shopRentBaseWon": 1580000,
+        "seoulSummary": {
+          "sido": "서울",
+          "residents": 9267084,
+          "jobs": 5800617,
+          "meanWageMonth": 4659217,
+          "pcGrdp": 51612000,
+          "rentRatio": 1,
+          "commuteIn": 1322327,
+          "commuteOut": 557685,
+          "netCommute": 764642
+        },
+        "topWageProvinces": [
+          {
+            "sido": "서울",
+            "meanWageMonth": 4659217,
+            "rentRatio": 1,
+            "netCommute": 764642
+          },
+          {
+            "sido": "울산",
+            "meanWageMonth": 4435845,
+            "rentRatio": 0.995,
+            "netCommute": 579
+          },
+          {
+            "sido": "대전",
+            "meanWageMonth": 4110599,
+            "rentRatio": 0.798,
+            "netCommute": 238
+          },
+          {
+            "sido": "광주",
+            "meanWageMonth": 3981198,
+            "rentRatio": 0.745,
+            "netCommute": -44
+          },
+          {
+            "sido": "경기",
+            "meanWageMonth": 3965712,
+            "rentRatio": 0.696,
+            "netCommute": -617486
+          }
+        ],
+        "lowWageProvinces": [
+          {
+            "sido": "제주",
+            "meanWageMonth": 3425699,
+            "rentRatio": 0.559,
+            "netCommute": 6
+          },
+          {
+            "sido": "강원",
+            "meanWageMonth": 3695239,
+            "rentRatio": 0.631,
+            "netCommute": -333
+          },
+          {
+            "sido": "경남",
+            "meanWageMonth": 3710930,
+            "rentRatio": 0.589,
+            "netCommute": 137
+          },
+          {
+            "sido": "인천",
+            "meanWageMonth": 3738710,
+            "rentRatio": 0.632,
+            "netCommute": -146367
+          },
+          {
+            "sido": "경북",
+            "meanWageMonth": 3750609,
+            "rentRatio": 0.597,
+            "netCommute": 529
+          }
+        ]
+      }
+    },
+    "nationalGovernance": {
+      "measuredAndModeled": {
+        "budgetBase": 727900000000000,
+        "budgetSource": "2026년 정부 예산 727.9조원 (국회 통과, 2025-12-02 보도)",
+        "localShareBase": 0.36,
+        "services": [
+          "치안",
+          "소방 구급",
+          "의료",
+          "학교",
+          "주민 행정",
+          "도서관"
+        ],
+        "sectors": [
+          "보건 복지 고용",
+          "의료 인프라",
+          "교육",
+          "공공질서 안전",
+          "교통 SOC",
+          "일반 지방행정",
+          "국방 외교",
+          "산업 R&D"
+        ]
+      }
+    },
+    "seoulCityStructure": {
+      "measured": {
+        "districtsCount": 25,
+        "topDaytimeInflowGus": [
+          {
+            "name": "중구",
+            "nightPop": 158992,
+            "dayPop": 437600,
+            "dayNightRatio": 2.75,
+            "hospitals": 7,
+            "schools": 27,
+            "stations": 14,
+            "libraries": 11
+          },
+          {
+            "name": "종로구",
+            "nightPop": 194365,
+            "dayPop": 401474,
+            "dayNightRatio": 2.07,
+            "hospitals": 8,
+            "schools": 27,
+            "stations": 10,
+            "libraries": 15
+          },
+          {
+            "name": "강남구",
+            "nightPop": 677096,
+            "dayPop": 1104004,
+            "dayNightRatio": 1.63,
+            "hospitals": 32,
+            "schools": 66,
+            "stations": 24,
+            "libraries": 21
+          },
+          {
+            "name": "서초구",
+            "nightPop": 472823,
+            "dayPop": 728284,
+            "dayNightRatio": 1.54,
+            "hospitals": 14,
+            "schools": 41,
+            "stations": 20,
+            "libraries": 15
+          },
+          {
+            "name": "영등포구",
+            "nightPop": 412866,
+            "dayPop": 565072,
+            "dayNightRatio": 1.37,
+            "hospitals": 12,
+            "schools": 43,
+            "stations": 16,
+            "libraries": 6
+          }
+        ],
+        "bedroomGus": [
+          {
+            "name": "은평구",
+            "nightPop": 460790,
+            "dayPop": 348564,
+            "dayNightRatio": 0.76,
+            "hospitals": 12,
+            "schools": 56,
+            "stations": 11,
+            "libraries": 9
+          },
+          {
+            "name": "관악구",
+            "nightPop": 498445,
+            "dayPop": 385478,
+            "dayNightRatio": 0.77,
+            "hospitals": 7,
+            "schools": 45,
+            "stations": 8,
+            "libraries": 9
+          },
+          {
+            "name": "중랑구",
+            "nightPop": 359211,
+            "dayPop": 281899,
+            "dayNightRatio": 0.78,
+            "hospitals": 12,
+            "schools": 40,
+            "stations": 11,
+            "libraries": 7
+          },
+          {
+            "name": "도봉구",
+            "nightPop": 275152,
+            "dayPop": 222554,
+            "dayNightRatio": 0.81,
+            "hospitals": 5,
+            "schools": 38,
+            "stations": 5,
+            "libraries": 6
+          },
+          {
+            "name": "강북구",
+            "nightPop": 280069,
+            "dayPop": 228797,
+            "dayNightRatio": 0.82,
+            "hospitals": 8,
+            "schools": 21,
+            "stations": 11,
+            "libraries": 6
+          }
+        ],
+        "publicSafetyAndCareFacts": {
+          "cardiacArrestTransported2022": 4174,
+          "cardiacArrestHomeSharePct": 62.9,
+          "cardiacSurvivalKorea2025Pct": 9.5,
+          "bystanderCprKorea2025Pct": 33.8,
+          "coolingSheltersSeoul2025": 3770,
+          "smartCheckInHouseholdsSeoul": 45000,
+          "semiBasementHouseholdsSeoul": 202741,
+          "semiBasementFlood100mm": 15102,
+          "semiBasementRepeatTopGus": [
+            "동작구",
+            "양천구",
+            "관악구",
+            "강서구",
+            "서초구"
+          ]
+        }
+      }
+    }
+  }
+}

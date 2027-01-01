@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-seokguram",
+  "kind": "landmark",
+  "name": "Gyeongju Seokguram Grotto Sanctuary Pavilion (경주 석굴암 석굴 전실)",
+  "files": [
+    "models/heroes/gyeongju-seokguram.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.34925,
+    35.79497
+  ],
+  "notes": "Original procedural exterior, scripts/gen-sosuseowon-seokguram-landmarks.mjs. Three bays, gable roof, open doors with a simplified view into the sanctuary, stepped approach adapted to the game slope and earthen mound. Reference views Seokguram_sukwangjeon.jpg and 정면에서 바라본 경주 석굴암 석굴.jpg. Wikimedia Commons photographs used for visual reference only. Dimensions, orientation, ornament and lighting estimated. Lotus pedestal, halo and seated figure interpreted from https://seokguram.org/bbs/content.php?co_id=div and https://encykorea.aks.ac.kr/Article/E0028362. Petals and lattice estimated, chamber compressed. No survey mesh included."
+}

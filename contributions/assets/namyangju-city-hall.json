@@ -1,0 +1,19 @@
+{
+  "id": "namyangju-city-hall",
+  "kind": "landmark",
+  "name": "Namyangju City Hall, first office (남양주시청)",
+  "files": [
+    "models/heroes/namyangju-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2164,
+    37.6359
+  ],
+  "notes": "Original Blender model of the first office in Geumgok-dong: main building, council building, turned hall in the west and the covered bridge to the annex. Site and plans from public map outlines (OpenStreetMap and Overture Maps, ODbL) and Esri World Imagery, viewed only: long slab with a round bay behind, second slab in front, eight round stair towers, curved porch screen, drum, green roofs, tan and red roof blocks, solar field, turned squares with many sided roof storeys and the slanted end wall follow that view. Heights are judged from shadows there. No photo from the ground could be viewed: number of storeys, wall colour and material, windows, columns, doors, plinth and lighting are plain estimates (est 1, approxDims, approxFacade). Each building has its own floor level because the terrain falls to the southwest. No copied imagery, textures, lettering or logos. Generated via scripts/blender/gen_hero_namyangju_city_hall.py."
+}

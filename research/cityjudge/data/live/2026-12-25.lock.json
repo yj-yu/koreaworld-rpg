@@ -1,0 +1,517 @@
+{
+ "body": {
+  "written": "2026-12-25",
+  "words_by": "Claude Opus 5.6, one pass, from the public plans and the past values printed by live.py; no report on how the crowds turned out was read",
+  "note": "24 December had already happened when this was written, but its headcounts are published only on 28 December.",
+  "targets": [
+   {
+    "id": "eve-myeongdong",
+    "name": {
+     "ko": "성탄 전야 명동",
+     "en": "Christmas Eve, Myeongdong"
+    },
+    "day": "20261224",
+    "at": [
+     37.5636,
+     126.985
+    ],
+    "core": 600,
+    "span": [
+     10,
+     17
+    ],
+    "past": [
+     "20231224",
+     "20251224"
+    ],
+    "words": {
+     "size": 31000,
+     "hour": 20,
+     "low": 22000,
+     "high": 45000
+    },
+    "past_measured": {
+     "20231224": [
+      55635,
+      19
+     ],
+     "20251224": [
+      29329,
+      20
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 29329,
+      "hour": 20
+     },
+     "average of past events": {
+      "size": 42482,
+      "hour": 20
+     },
+     "words": {
+      "size": 31000,
+      "hour": 20,
+      "low": 22000,
+      "high": 45000
+     }
+    }
+   },
+   {
+    "id": "eve-hongdae",
+    "name": {
+     "ko": "성탄 전야 홍대",
+     "en": "Christmas Eve, Hongdae"
+    },
+    "day": "20261224",
+    "at": [
+     37.5563,
+     126.9236
+    ],
+    "core": 900,
+    "span": [
+     10,
+     17
+    ],
+    "past": [
+     "20231224",
+     "20251224"
+    ],
+    "words": {
+     "size": 22000,
+     "hour": 22,
+     "low": 15000,
+     "high": 30000
+    },
+    "past_measured": {
+     "20231224": [
+      26264,
+      22
+     ],
+     "20251224": [
+      20952,
+      23
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 20952,
+      "hour": 23
+     },
+     "average of past events": {
+      "size": 23608,
+      "hour": 23
+     },
+     "words": {
+      "size": 22000,
+      "hour": 22,
+      "low": 15000,
+      "high": 30000
+     }
+    }
+   },
+   {
+    "id": "eve-itaewon",
+    "name": {
+     "ko": "성탄 전야 이태원",
+     "en": "Christmas Eve, Itaewon"
+    },
+    "day": "20261224",
+    "at": [
+     37.5345,
+     126.994
+    ],
+    "core": 700,
+    "span": [
+     10,
+     17
+    ],
+    "past": [
+     "20231224",
+     "20251224"
+    ],
+    "words": {
+     "size": 16000,
+     "hour": 23,
+     "low": 11000,
+     "high": 21000
+    },
+    "past_measured": {
+     "20231224": [
+      12425,
+      23
+     ],
+     "20251224": [
+      16436,
+      23
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 16436,
+      "hour": 23
+     },
+     "average of past events": {
+      "size": 14431,
+      "hour": 23
+     },
+     "words": {
+      "size": 16000,
+      "hour": 23,
+      "low": 11000,
+      "high": 21000
+     }
+    }
+   },
+   {
+    "id": "eve-jamsil",
+    "name": {
+     "ko": "성탄 전야 잠실",
+     "en": "Christmas Eve, Jamsil"
+    },
+    "day": "20261224",
+    "at": [
+     37.5118,
+     127.1022
+    ],
+    "core": 700,
+    "span": [
+     10,
+     17
+    ],
+    "past": [
+     "20231224",
+     "20251224"
+    ],
+    "words": {
+     "size": 28000,
+     "hour": 19,
+     "low": 20000,
+     "high": 40000
+    },
+    "past_measured": {
+     "20231224": [
+      40743,
+      18
+     ],
+     "20251224": [
+      26316,
+      19
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 26316,
+      "hour": 19
+     },
+     "average of past events": {
+      "size": 33529,
+      "hour": 19
+     },
+     "words": {
+      "size": 28000,
+      "hour": 19,
+      "low": 20000,
+      "high": 40000
+     }
+    }
+   },
+   {
+    "id": "nye-bosingak",
+    "name": {
+     "ko": "보신각 제야의 종",
+     "en": "New Year bell, Bosingak"
+    },
+    "day": "20261231",
+    "at": [
+     37.5697,
+     126.9838
+    ],
+    "core": 1000,
+    "span": [
+     16,
+     18
+    ],
+    "past": [
+     "20231231",
+     "20251231"
+    ],
+    "words": {
+     "size": 34000,
+     "hour": 23,
+     "low": 24000,
+     "high": 50000
+    },
+    "past_measured": {
+     "20231231": [
+      56056,
+      23
+     ],
+     "20251231": [
+      35806,
+      23
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 35806,
+      "hour": 23
+     },
+     "average of past events": {
+      "size": 45931,
+      "hour": 23
+     },
+     "words": {
+      "size": 34000,
+      "hour": 23,
+      "low": 24000,
+      "high": 50000
+     }
+    }
+   },
+   {
+    "id": "nye-lotte-tower",
+    "name": {
+     "ko": "롯데월드타워 새해맞이",
+     "en": "Countdown, Lotte World Tower"
+    },
+    "day": "20261231",
+    "at": [
+     37.5118,
+     127.1022
+    ],
+    "core": 700,
+    "span": [
+     16,
+     18
+    ],
+    "past": [
+     "20231231",
+     "20251231"
+    ],
+    "words": {
+     "size": 50000,
+     "hour": 23,
+     "low": 35000,
+     "high": 70000
+    },
+    "past_measured": {
+     "20231231": [
+      29296,
+      23
+     ],
+     "20251231": [
+      48775,
+      23
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 48775,
+      "hour": 23
+     },
+     "average of past events": {
+      "size": 39036,
+      "hour": 23
+     },
+     "words": {
+      "size": 50000,
+      "hour": 23,
+      "low": 35000,
+      "high": 70000
+     }
+    }
+   },
+   {
+    "id": "sunrise-namsan",
+    "name": {
+     "ko": "새해 해돋이 남산",
+     "en": "New Year sunrise, Namsan"
+    },
+    "day": "20270101",
+    "at": [
+     37.5512,
+     126.9882
+    ],
+    "core": 500,
+    "span": [
+     0,
+     3
+    ],
+    "reference": "sundays",
+    "past": [
+     "20240101",
+     "20260101"
+    ],
+    "words": {
+     "size": 5800,
+     "hour": 7,
+     "low": 4000,
+     "high": 8000
+    },
+    "past_measured": {
+     "20240101": [
+      6799,
+      8
+     ],
+     "20260101": [
+      6220,
+      7
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 6220,
+      "hour": 7
+     },
+     "average of past events": {
+      "size": 6509,
+      "hour": 7
+     },
+     "words": {
+      "size": 5800,
+      "hour": 7,
+      "low": 4000,
+      "high": 8000
+     }
+    }
+   },
+   {
+    "id": "sunrise-achasan",
+    "name": {
+     "ko": "새해 해돋이 아차산",
+     "en": "New Year sunrise, Achasan"
+    },
+    "day": "20270101",
+    "at": [
+     37.5716,
+     127.1037
+    ],
+    "core": 700,
+    "span": [
+     0,
+     3
+    ],
+    "reference": "sundays",
+    "past": [
+     "20240101",
+     "20260101"
+    ],
+    "words": {
+     "size": 1900,
+     "hour": 7,
+     "low": 1000,
+     "high": 3000
+    },
+    "past_measured": {
+     "20240101": [
+      1197,
+      7
+     ],
+     "20260101": [
+      2232,
+      7
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 2232,
+      "hour": 7
+     },
+     "average of past events": {
+      "size": 1715,
+      "hour": 7
+     },
+     "words": {
+      "size": 1900,
+      "hour": 7,
+      "low": 1000,
+      "high": 3000
+     }
+    }
+   },
+   {
+    "id": "sunrise-haneul",
+    "name": {
+     "ko": "새해 해돋이 하늘공원",
+     "en": "New Year sunrise, Haneul Park"
+    },
+    "day": "20270101",
+    "at": [
+     37.5681,
+     126.8853
+    ],
+    "core": 700,
+    "span": [
+     0,
+     3
+    ],
+    "reference": "sundays",
+    "past": [
+     "20240101",
+     "20260101"
+    ],
+    "words": {
+     "size": 8000,
+     "hour": 7,
+     "low": 5500,
+     "high": 11500
+    },
+    "past_measured": {
+     "20240101": [
+      10545,
+      7
+     ],
+     "20260101": [
+      8119,
+      7
+     ]
+    },
+    "forecasts": {
+     "no change": {
+      "size": 0
+     },
+     "nearest past event": {
+      "size": 8119,
+      "hour": 7
+     },
+     "average of past events": {
+      "size": 9332,
+      "hour": 7
+     },
+     "words": {
+      "size": 8000,
+      "hour": 7,
+      "low": 5500,
+      "high": 11500
+     }
+    }
+   }
+  ]
+ },
+ "sha256": "53d048c2fef9edd69ef47b5ba1c150e7ef0d25c8a5fdb09cc718d43cb0ae49fd"
+}

@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "zones": [
+    {
+      "id": "snu",
+      "gu": "gwanak",
+      "name": "서울대학교 관악캠퍼스",
+      "en": "Seoul National University (Gwanak)",
+      "origin": [
+        126.951,
+        37.462
+      ],
+      "dataFile": "zones/snu.json",
+      "loadRadius": 3500,
+      "unloadRadius": 4500,
+      "repo": "yj-yu/gwanak-rpg",
+      "sha": "f1ef1c1279b69762f1bd2ad1b1f91867cdb7c111",
+      "buildingCount": 218
+    },
+    {
+      "id": "seoultech",
+      "gu": "nowon",
+      "name": "서울과학기술대학교",
+      "en": "Seoul National University of Science and Technology",
+      "origin": [
+        127.0792,
+        37.6324
+      ],
+      "dataFile": "zones/seoultech.json",
+      "loadRadius": 2500,
+      "unloadRadius": 3300,
+      "repo": "yj-yu/seoultech-rpg",
+      "sha": "2d2e1b970c2b5d02135f1426d2a4921a21785e22",
+      "buildingCount": 38
+    },
+    {
+      "id": "uos",
+      "gu": "dongdaemun",
+      "name": "서울시립대학교",
+      "en": "University of Seoul",
+      "origin": [
+        127.0588,
+        37.5838
+      ],
+      "dataFile": "zones/uos.json",
+      "loadRadius": 2400,
+      "unloadRadius": 3200,
+      "repo": "yj-yu/UOS-rpg",
+      "sha": "4a6c65810a4b76482dbb87fbe3fa577ade8e6980",
+      "buildingCount": 50
+    },
+    {
+      "id": "knsu",
+      "gu": "songpa",
+      "name": "한국체육대학교",
+      "en": "Korea National Sport University",
+      "origin": [
+        127.1311,
+        37.5195
+      ],
+      "dataFile": "zones/knsu.json",
+      "loadRadius": 2400,
+      "unloadRadius": 3200,
+      "repo": "yj-yu/knsu-rpg",
+      "sha": "a32bc4c130dc11205b310b8296a88046cb3f5e7a",
+      "buildingCount": 10
+    }
+  ]
+}

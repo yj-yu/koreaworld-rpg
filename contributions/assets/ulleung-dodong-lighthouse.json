@@ -1,0 +1,19 @@
+{
+  "id": "ulleung-dodong-lighthouse",
+  "kind": "landmark",
+  "name": "Ulleung Dodong Haengnam Lighthouse (울릉 도동 행남등대)",
+  "files": [
+    "models/heroes/ulleung-dodong-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.91936,
+    37.48695
+  ],
+  "notes": "Published figures (round white concrete tower about 15 m, 2006, light 108 m above the sea, attached to a modern station, https://ibiblio.org/lighthouse/krulle.htm). Moved about 220 m to the station footprint on the ridge in OpenStreetMap (ODbL), which gives plan and bearing. Storeys, windows, colours, roof deck and yard are estimated."
+}

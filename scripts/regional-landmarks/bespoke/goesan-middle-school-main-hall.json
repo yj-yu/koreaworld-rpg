@@ -1,0 +1,65 @@
+{
+ "hero": {
+  "id": "goesan-middle-school-main-hall",
+  "name": "괴산중학교 구 본관",
+  "gu": "괴산",
+  "lat": 36.797271,
+  "lon": 127.783651,
+  "h": 7.4,
+  "exclusionRadius": 40,
+  "exclusionOutline": [
+   [
+    -38.19,
+    10.09
+   ],
+   [
+    33.12,
+    -21.52
+   ],
+   [
+    38.43,
+    -9.54
+   ],
+   [
+    -32.88,
+    22.07
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 120.91,
+ "meta": {
+  "id": "goesan-middle-school-main-hall",
+  "r": 45,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/goesan-middle-school-main-hall.glb",
+  "ry": 0.4173,
+  "coll": [
+   [
+    -38,
+    38,
+    -5.25,
+    5.25,
+    6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.797271,
+  127.783651,
+  43,
+  "실제 건물 괴산중학교 구 본관"
+ ],
+ "i18n": {
+  "괴산중학교 구 본관": "Old Main Hall of Goesan Middle School",
+  "괴산": "Goesan"
+ }
+}

@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "cheongdo-punggak-office",
+  "name": "청도 구 풍각면사무소",
+  "gu": "청도",
+  "lat": 35.642145,
+  "lon": 128.6178,
+  "h": 8,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    -11.82,
+    -5.02
+   ],
+   [
+    9.22,
+    -8.94
+   ],
+   [
+    12.28,
+    7.48
+   ],
+   [
+    -8.76,
+    11.4
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 99.85,
+ "meta": {
+  "id": "cheongdo-punggak-office",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/cheongdo-punggak-office.glb",
+  "ry": 0.1841,
+  "coll": [
+   [
+    -9.7,
+    9.7,
+    -5.7,
+    5.7,
+    6.3
+   ],
+   [
+    -2,
+    -1.5,
+    7,
+    7.45,
+    4
+   ],
+   [
+    1.5,
+    2,
+    7,
+    7.45,
+    4
+   ],
+   [
+    -8.2,
+    -5,
+    8.5,
+    9.3,
+    0.3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.642145,
+  128.6178,
+  18,
+  "실제 건물 청도 구 풍각면사무소"
+ ],
+ "i18n": {
+  "청도 구 풍각면사무소": "Former Punggak Township Office",
+  "청도": "Cheongdo"
+ }
+}

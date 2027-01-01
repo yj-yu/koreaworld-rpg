@@ -1,0 +1,19 @@
+{
+  "id": "iksan-nabawi-cathedral",
+  "kind": "landmark",
+  "name": "Iksan Nabawi Cathedral (익산 나바위성당)",
+  "files": [
+    "models/heroes/iksan-nabawi-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.999408,
+    36.138258
+  ],
+  "notes": "Nabawi Church (1906 to 1907, brick work 1916 to 1917): hanok nave of thirteen bays with side galleries and octagonal lights under the upper eaves, brick bell tower on the front, from https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%9D%B5%EC%82%B0_%EB%82%98%EB%B0%94%EC%9C%84%EC%84%B1%EB%8B%B9. The front was compared by eye with the visitor photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=495e52a1-17a8-4ffa-a4cd-723b381a57e6 (looked at for comparison only, nothing copied or traced). It confirmed the slim tower with grey brick corner piers in three stages, red brick between, a round arched portal, a round window, two louvred belfry slits, a flared eave and a bronze brown spire with an iron cross, the low arcade with small crosses on its posts, the brick gable of the nave behind it and the wide stone stairs with steel rails. Position from https://gcatholic.org/churches/asia-east/150327 and the mapped outline. Heights are scaled by eye from the photograph and the mapped width; the tower's sides, the depth of the arcade and the terrace are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gwanggyo-department-store",
+  "kind": "landmark",
+  "name": "Department store with a glass passage, Gwanggyo, Suwon (수원 광교)",
+  "files": [
+    "models/heroes/gwanggyo-department-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.05745,
+    37.28529
+  ],
+  "notes": "Original Blender model of the department store designed by OMA. Dezeen describes ten storeys, tessellated stone triangles in beige and brown and a multifaceted glass passage that starts at the street, passes twice round the building and ends on the roof terrace, 540 m long (https://www.dezeen.com/2020/03/25/oma-gwanggyo-galleria-department-store-in-gwanggyo/). Outline, 75 m height and position from the Overture Maps building of the department store (ODbL). The roof park with its lawns, round planting beds, path, plant yards, louvres, folded glass hall and sunken east court follows a satellite picture (Esri World Imagery, viewed only). Triangle size, the exact course and swelling of the passage, entrances, facade colours and night lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gwanggyo_department_store.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

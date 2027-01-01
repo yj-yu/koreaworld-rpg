@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "yeongdeok-songcheon-chapel",
+  "name": "영덕 송천예배당",
+  "gu": "영덕",
+  "lat": 36.556436,
+  "lon": 129.405197,
+  "h": 6.22,
+  "exclusionRadius": 9,
+  "exclusionOutline": [
+   [
+    -7,
+    4.8
+   ],
+   [
+    -7,
+    -4.8
+   ],
+   [
+    5.3,
+    -4.8
+   ],
+   [
+    7.6,
+    -3.1
+   ],
+   [
+    7.6,
+    3.1
+   ],
+   [
+    5.3,
+    4.8
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 6.6,
+ "meta": {
+  "id": "yeongdeok-songcheon-chapel",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/yeongdeok-songcheon-chapel.glb",
+  "ry": 1.5708,
+  "coll": [
+   [
+    -4.2,
+    4.2,
+    -6.4,
+    4.7,
+    4.5
+   ],
+   [
+    -2.1,
+    2.1,
+    4.7,
+    6.35,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.556436,
+  129.405197,
+  12,
+  "실제 건물 영덕 송천예배당"
+ ],
+ "i18n": {
+  "영덕 송천예배당": "Songcheon Chapel, Yeongdeok",
+  "영덕": "Yeongdeok"
+ }
+}

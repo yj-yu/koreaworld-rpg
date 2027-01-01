@@ -1,0 +1,19 @@
+{
+  "id": "rural-suncheon-garden-east",
+  "kind": "landmark",
+  "name": "Suncheonman National Garden East Gate Plaza (순천만 국가정원 동문광장)",
+  "files": [
+    "models/heroes/rural-suncheon-garden-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5096,
+    34.92981
+  ],
+  "notes": "The satellite picture (looked at for comparison only) shows that the East Gate is not one swept roof. It is a fan of low flat-roofed houses round a paved square, with two pale folded gate houses either side of the lane, darker roofs beside them, a service house at each edge of the square, white star tents, a long barrel canopy and a planted island. The model follows that arrangement and the building outlines mapped in OpenStreetMap (https://www.openstreetmap.org), which sit about 5 m north of the picture. The planted island was moved a few metres so that the mapped road through the gate stays open. No photo of the gate itself could be opened: the visitkorea page https://korean.visitkorea.or.kr showed only flower beds. Heights, the fin walls, wall materials and the lettering position are therefore estimates."
+}

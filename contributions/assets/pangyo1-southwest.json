@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-southwest",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, North of Daewangpangyo-ro 645beon-gil (제1판교 대왕판교로645번길 북쪽)",
+  "files": [
+    "models/heroes/pangyo1-southwest.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.103117,
+    37.4005694
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines (OpenStreetMap, ODbL). Walls of Innowireless, GB1 Tower, Neowiz Pangyo Tower and the creative economy center follow colour notes made from photographs, looked at but not copied. Roofs, the car deck of the NS annex and the lower ends of lot 631 follow an aerial picture. The walls of Midas IT, Elentec, the NS annex and lot 631, the height of the south block of the annex, storey heights, ground levels, stairs and lights are estimated. No logos or tenant signs."
+}

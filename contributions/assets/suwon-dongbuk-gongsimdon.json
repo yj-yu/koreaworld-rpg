@@ -1,0 +1,19 @@
+{
+  "id": "suwon-dongbuk-gongsimdon",
+  "kind": "landmark",
+  "name": "Dongbuk Gongsimdon Watchtower, Suwon Hwaseong (수원 화성 동북공심돈)",
+  "files": [
+    "models/heroes/suwon-dongbuk-gongsimdon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0243976,
+    37.289276
+  ],
+  "notes": "Original geometry and textures by scripts/gen-dongbuk-gongsimdon.mjs. KR tile 8,61 (OSM contributors, ODbL). References https://en.wikipedia.org/wiki/Hwaseong_Fortress and Commons photos and Uigwe named in generator. Estimated footprint, roof, lights and spiral stairs. Exterior collision only."
+}

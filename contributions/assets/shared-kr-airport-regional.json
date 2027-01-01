@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-airport-regional",
+  "kind": "landmark",
+  "name": "Korean Regional Airport Terminal and ATC Tower Archetype (한국 지방공항 여객터미널 관제탑 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-airport-regional.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.9465,
+    35.1731
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional airports combining a curved-roof double-height glazed passenger terminal hall, cantilevered departure drop-off canopy, airside rotunda and telescopic jet-bridge stub, and adjacent tapered octagonal ATC control tower with canted cab glazing, geodesic radar dome, and glowing aviation beacon (est, approxFacade, approxDims)."
+}

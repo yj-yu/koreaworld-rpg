@@ -1,0 +1,19 @@
+{
+  "id": "goyang-y-city-103",
+  "kind": "landmark",
+  "name": "Residential tower 103 in Baekseok, Goyang",
+  "files": [
+    "models/heroes/goyang-y-city-103.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.793713,
+    37.6425793
+  ],
+  "notes": "Original model and night lighting from scripts/gen-regional-highrises.mjs. Plan based on OpenStreetMap contributors (ODbL). Estimated entrance, facade, roof details and lights. Survey and height sources in audit/regional-landmarks/ilsan-ochang.md."
+}

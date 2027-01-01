@@ -1,0 +1,19 @@
+{
+  "id": "sokcho-mountain-museum",
+  "kind": "landmark",
+  "name": "National Mountain Museum, Sokcho (국립산악박물관)",
+  "files": [
+    "models/heroes/sokcho-mountain-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5405124,
+    38.2027596
+  ],
+  "notes": "Original metal cladding, gold wing, galleries, overlook and approach built by scripts/gen-sokcho-mountain-museum.mjs. OpenStreetMap contributors, ODbL, way 923680035. Heights, facade and exterior circulation estimated. See audit/regional-landmarks/sokcho-mountain-museum.md."
+}

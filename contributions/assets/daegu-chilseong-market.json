@@ -1,0 +1,19 @@
+{
+  "id": "daegu-chilseong-market",
+  "kind": "landmark",
+  "name": "Daegu Chilseong Market (대구 칠성종합시장)",
+  "files": [
+    "models/heroes/daegu-chilseong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.601631,
+    35.877319
+  ],
+  "notes": "Hall roof colour changed to blue metal after an aerial view (Esri World Imagery, looked at only)."
+}

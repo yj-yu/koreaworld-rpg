@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-seven",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, North of Pangyo-ro 228beon-gil (제1판교 판교로228번길 북쪽)",
+  "files": [
+    "models/heroes/pangyo1-seven.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1018704,
+    37.4020115
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines (OpenStreetMap, ODbL). Storeys, floor areas, the split of the digital center into three towers, the garden deck and the names of the Seven Venture Valley blocks follow the building register and its site plans. Walls of the digital center towards Pangyo-ro follow published photographs, those of SK Planet, NS Home Shopping and the CS block colour notes made from photographs, looked at but not copied. Roofs follow an aerial picture. Blocks 2 and 3, storey heights, ground levels, stairs, trees and lights are estimated. No logos or tenant signs."
+}

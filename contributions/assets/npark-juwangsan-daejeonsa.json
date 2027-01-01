@@ -1,0 +1,19 @@
+{
+  "id": "npark-juwangsan-daejeonsa",
+  "kind": "landmark",
+  "name": "Juwangsan National Park Daejeonsa Entrance (주왕산 국립공원 대전사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-juwangsan-daejeonsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.145967,
+    36.396789
+  ],
+  "notes": "Moved about 8 m to the hall roof seen in aerial views (Esri World Imagery, viewed only)."
+}

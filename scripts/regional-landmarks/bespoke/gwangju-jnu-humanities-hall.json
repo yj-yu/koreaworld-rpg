@@ -1,0 +1,102 @@
+{
+ "hero": {
+  "id": "gwangju-jnu-humanities-hall",
+  "name": "광주 전남대학교 인문대학 1호관",
+  "gu": "광주 북구",
+  "lat": 35.17739,
+  "lon": 126.904639,
+  "h": 17.9,
+  "exclusionRadius": 44,
+  "exclusionOutline": [
+   [
+    -41.58,
+    13.01
+   ],
+   [
+    -30.7,
+    2.98
+   ],
+   [
+    -34.9,
+    -1.58
+   ],
+   [
+    -26.07,
+    -9.71
+   ],
+   [
+    -21.87,
+    -5.15
+   ],
+   [
+    16.53,
+    -40.51
+   ],
+   [
+    40.65,
+    -14.32
+   ],
+   [
+    -17.46,
+    39.2
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 53.98,
+ "meta": {
+  "id": "gwangju-jnu-humanities-hall",
+  "r": 45,
+  "far": false,
+  "near": 1100,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gwangju-jnu-humanities-hall.glb",
+  "ry": 0.7443,
+  "coll": [
+   [
+    -25.2,
+    25.2,
+    -11.3,
+    12.1,
+    12.2
+   ],
+   [
+    25.2,
+    38.2,
+    -17.2,
+    15.7,
+    6.5
+   ],
+   [
+    -38.2,
+    -25.2,
+    -17.2,
+    15.7,
+    6.5
+   ],
+   [
+    -23,
+    -13.4,
+    -24.4,
+    -11.3,
+    11.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.17739,
+  126.904639,
+  47,
+  "실제 건물 광주 전남대학교 인문대학 1호관"
+ ],
+ "i18n": {
+  "광주 전남대학교 인문대학 1호관": "Chonnam National University Humanities Building 1",
+  "광주 북구": "Buk-gu, Gwangju"
+ }
+}

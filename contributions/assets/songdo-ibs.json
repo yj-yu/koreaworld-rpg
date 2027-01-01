@@ -1,0 +1,19 @@
+{
+  "id": "songdo-ibs",
+  "kind": "landmark",
+  "name": "Songdo IBS Tower (송도 IBS타워)",
+  "files": [
+    "models/heroes/songdo-ibs.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6339735,
+    37.3979286
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-ibs.mjs. Outline from OpenStreetMap contributors (ODbL). Height and floors from https://ko.wikipedia.org/wiki/송도_IBS타워. Facade, roof garden and lights estimated."
+}

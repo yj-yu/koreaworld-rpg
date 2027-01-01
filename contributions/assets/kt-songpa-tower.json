@@ -1,0 +1,19 @@
+{
+  "id": "kt-songpa-tower",
+  "kind": "landmark",
+  "name": "KT Songpa Tower at 209 Jamsil-ro (KT송파빌딩 업무동)",
+  "files": [
+    "models/heroes/kt-songpa-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.10667562384,
+    37.51406196485
+  ],
+  "notes": "Original model of the 28-storey office tower on parcel 22_11 #88. The architect describes a wave pattern facing the city and a glazed lake elevation at https://www.haeahn.com/ko/project/detail.do?prjctSeq=3117. The completion notes at https://www.haeahn.com/upload/prompte/20211224135007672280.pdf#page=5 describe rising terraces, open boxes and the shared retail levels. KT Estate describes the second-floor link at https://www.ktestate.com/pr/newsView.asp?hSEQ=1256. The adjoining hotel on parcel #86 carries this link. The wave spacing, number and location of terraces, entrance, lighting and roof layout are estimates. The lift and stairs serve gameplay. Kept the original street outline, terrain, shops and 130 m map height. Original lettering identifies the place. No photos, logos or map imagery are embedded. Rebuild both towers with scripts/gen-songpa-lakefront.mjs."
+}

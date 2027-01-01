@@ -1,0 +1,19 @@
+{
+  "id": "ulju-sangbuk-office",
+  "kind": "landmark",
+  "name": "Former Sangbuk Township Office (울산 구 상북면사무소)",
+  "files": [
+    "models/heroes/ulju-sangbuk-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.089319,
+    35.59138
+  ],
+  "notes": "Township office of 1932, one storey: a Korean tiled house combined with Japanese timber construction, the last of several of its kind in Ulsan. The windows were replaced by aluminium ones, six posts were renewed between 1990 and 2000, and since 2003 it has been a community centre. Outline and heading from the regional map (14 x 7 m between the outer posts). Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001020000000-26; official photographs were compared by eye only. Estimated: the front to the south-west (the car park towards the road), heights, bay widths, the bays without windows, objects in the yard. The record gives 173.4 m2, more than the mapped outline; the model keeps the outline, which agrees with the six bays by four of the photographs."
+}

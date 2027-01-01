@@ -1,0 +1,19 @@
+{
+  "id": "paju-folk-archive",
+  "kind": "landmark",
+  "name": "National Folk Museum of Korea, Paju (국립민속박물관 파주)",
+  "files": [
+    "models/heroes/paju-folk-archive.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6938687,
+    37.7867524
+  ],
+  "notes": "Original model, screens and painted display cabinets by scripts/gen-paju-folk-archive.mjs. OpenStreetMap contributors (ODbL), way 1034082931. Exterior, roof, shelving, finishes and site levels estimated. See audit/regional-landmarks/paju-folk-archive.md."
+}

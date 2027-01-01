@@ -1,0 +1,19 @@
+{
+  "id": "state-tower-namsan",
+  "kind": "landmark",
+  "name": "State Tower Namsan at 100 Toegye-ro (스테이트타워남산)",
+  "files": [
+    "models/heroes/state-tower-namsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9828732181,
+    37.56019085174
+  ],
+  "notes": "Original model for parcel 0_1 #325. Jung-gu gives 24 storeys, 107 m, a planted forecourt and an LED art wall at https://www.junggu.seoul.kr/news/content.do?cid=8553&cmsid=16207&mode=view. The projecting stone over curtain glass and paired revolving and swing doors follow https://www.mk.co.kr/news/realestate/5045255. The angled screen is informed by https://seoulpi.io/article/29053 and the lettering on stone by https://www.aandd.co.kr/state-tower-namsan. The traditional window motif and floors 5~10 media zone follow https://rnc.samsungcnt.com/construction/pdf/Brochure_KR.pdf#page=68. Modelled from the game survey, terrain, published descriptions and image captions. Pane spacing, stone depths, entrance position, planting and rooftop equipment are estimates. The lit mountain silhouette is an original static design. The lift and roof stairs serve the game. No photographs, logos or third-party display artwork are embedded. Rebuild with scripts/gen-state-tower-namsan.mjs."
+}

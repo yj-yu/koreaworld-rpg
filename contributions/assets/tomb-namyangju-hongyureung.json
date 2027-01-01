@@ -1,0 +1,19 @@
+{
+  "id": "tomb-namyangju-hongyureung",
+  "kind": "landmark",
+  "name": "Namyangju Hongneung and Yureung Royal Tombs (남양주 홍유릉)",
+  "files": [
+    "models/heroes/tomb-namyangju-hongyureung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2116668,
+    37.631213
+  ],
+  "notes": "Original Blender model of Hongneung, the larger of the two imperial tombs: rectangular hall, terrace, stele pavilion, stone path, paired stone figures, red gate and the walled court with its mound. Yureung, about 280 m west, is not modelled. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. The hall of five by four bays, the order qilin, elephant, lion, haetae, camel, two horses, the twelve screen slabs and the railing follow https://encykorea.aks.ac.kr/Article/E0064313. Trees shade most of the court in the picture, so the mound size and the stones there are estimates, as is the red gate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_namyangju_hongyureung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

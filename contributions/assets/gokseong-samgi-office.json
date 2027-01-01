@@ -1,0 +1,19 @@
+{
+  "id": "gokseong-samgi-office",
+  "kind": "landmark",
+  "name": "Former Samgi Township Office, Gokseong (곡성 구 삼기면사무소)",
+  "files": [
+    "models/heroes/gokseong-samgi-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.210554,
+    35.234431
+  ],
+  "notes": "Built about 1948, one storey of 137.82 m2, simple plan, gable over the entrance in the middle of the front, now a post office. Colours, windows, tiles with pale ridge ends, fascia, flag base and beds follow the photographs of 2005. Place and heading from the regional map; the open yard of the photographs lies on the south-east side, away from the neighbours. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002220000000-36; official photographs were compared by eye only. Estimated: heights, depth of the entrance bay, the rear and the ends. The post office emblem is left out."
+}

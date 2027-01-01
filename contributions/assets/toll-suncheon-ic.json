@@ -1,0 +1,19 @@
+{
+  "id": "toll-suncheon-ic",
+  "kind": "landmark",
+  "name": "Suncheon Tollgate (순천영업소)",
+  "files": [
+    "models/heroes/toll-suncheon-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.517995,
+    34.984143
+  ],
+  "notes": "Suncheon toll gate at the Honam Expressway interchange in Seo-myeon, Suncheon. Position, bearing, the 74.5 by 18.5 m canopy and the two ramp lanes come from OpenStreetMap via Overture Maps (https://www.openstreetmap.org/). No photograph or drawing could be opened, so the five shallow vaults, the green edge, forked columns, seven booth islands between the ramps, lane signs, name board and all heights are estimates of a plausible Korean toll gate of this size. The columns and islands stand only between the mapped lanes."
+}

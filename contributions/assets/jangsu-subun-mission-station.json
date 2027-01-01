@@ -1,0 +1,19 @@
+{
+  "id": "jangsu-subun-mission-station",
+  "kind": "landmark",
+  "name": "Subun Mission Station, Jangsu Catholic Church (장수성당 수분공소)",
+  "files": [
+    "models/heroes/jangsu-subun-mission-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.49974,
+    35.59058
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001890000000: hanok church of the 1920s in a village of Catholic refugees, three bays wide and six bays long, nave and aisles divided by two rows of posts, 137 m2. The map has no outline here: the plan of 9.3 x 14.8 m follows from bays and area. Heading estimated from the contour of the slope and the two official photographs, which also give colours, openings and roof. Heights are estimates."
+}

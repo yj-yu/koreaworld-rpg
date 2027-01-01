@@ -1,0 +1,19 @@
+{
+  "id": "waterfall-seogwipo-cheonjeyeon",
+  "kind": "landmark",
+  "name": "Seogwipo Cheonjeyeon Second Waterfall (서귀포 천제연 제2폭포)",
+  "files": [
+    "models/heroes/waterfall-seogwipo-cheonjeyeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.41618,
+    33.250251
+  ],
+  "notes": "The second fall of Cheonjeyeon: a narrow stepped cascade over a mossy basalt wall into a round pool with a gravel bar. Its place on the Jungmun stream, the pool and the bar were compared by eye with an aerial picture; no image was copied. The published height is about 30 m, the game leaves 18 m between the two waters. Cliff joints, planting and the timber lookout are estimates."
+}

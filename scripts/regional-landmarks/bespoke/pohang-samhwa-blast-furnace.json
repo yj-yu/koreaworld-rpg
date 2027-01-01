@@ -1,0 +1,109 @@
+{
+ "hero": {
+  "id": "pohang-samhwa-blast-furnace",
+  "name": "포항 구 삼화제철소 고로",
+  "gu": "포항",
+  "lat": 35.996665,
+  "lon": 129.388844,
+  "h": 25,
+  "exclusionRadius": 25,
+  "exclusionOutline": [
+   [
+    6.2,
+    -23
+   ],
+   [
+    6.2,
+    7
+   ],
+   [
+    -7.6,
+    7
+   ],
+   [
+    -7.6,
+    -23
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 4.81,
+ "meta": {
+  "id": "pohang-samhwa-blast-furnace",
+  "r": 25,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/pohang-samhwa-blast-furnace.glb",
+  "ry": -1.5708,
+  "coll": [
+   {
+    "pts": [
+     [
+      2.9,
+      0
+     ],
+     [
+      2.05,
+      2.05
+     ],
+     [
+      0,
+      2.9
+     ],
+     [
+      -2.05,
+      2.05
+     ],
+     [
+      -2.9,
+      0
+     ],
+     [
+      -2.05,
+      -2.05
+     ],
+     [
+      0,
+      -2.9
+     ],
+     [
+      2.05,
+      -2.05
+     ]
+    ],
+    "h": 18
+   },
+   [
+    -17.7,
+    -14.3,
+    -1.5,
+    1.5,
+    6
+   ],
+   [
+    -17.3,
+    -14.5,
+    2.55,
+    4.45,
+    1.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.996665,
+  129.388844,
+  28,
+  "실제 건물 포항 구 삼화제철소 고로"
+ ],
+ "i18n": {
+  "포항 구 삼화제철소 고로": "Former Samhwa Ironworks Blast Furnace, Pohang",
+  "포항": "Pohang"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-ganjeolgot-postbox",
+  "kind": "landmark",
+  "name": "Ganjeolgot Wish Postbox, Ulsan (울산 간절곶 소망우체통)",
+  "files": [
+    "models/heroes/ulsan-ganjeolgot-postbox.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.361371,
+    35.359477
+  ],
+  "notes": "Position and front from an aerial view, form and colours from a photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=004bab13-57ff-4f7f-816a-dc88cf3770f9, for reference only and not stored. That page and https://encykorea.aks.ac.kr/Article/E0074993 give 5 m high and 2.4 m wide. Estimated: depth, hood, edge strips, back door, paving. No lettering."
+}

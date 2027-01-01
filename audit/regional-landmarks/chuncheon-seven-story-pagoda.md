@@ -1,0 +1,29 @@
+# Seven-story Stone Pagoda, Chuncheon
+
+## Selection and scope
+
+The round started on a clean worktree after Tongyeong Sebyeonggwan (`0b4e2f6e`). In tier-two order, Jecheon Hanbyeongnu and Namwon Gwanghallu each already had a committed GLB, manifest, generator and audit. The wishlist has no Chuncheon assignment, the open regional PR concerns Busan Beomeosa, and the local inventories and regional branch listings showed no existing Chuncheon pagoda model or placement. This contribution covers the stone monument in Soyang-ro Historic Park. The enclosure, paving and archaeological remains are outside the model. [Asset wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and scale
+
+The heritage interpretation records a December 2018 relocation about 30 m northwest of the earlier position. The 2022 survey's southern aerial situates the monument in the paved park. The KHS locator gives provisional WGS84 `[127.724237, 37.885560]` in longitude/latitude order. Local +Z represents the south review face. The 2023 Wikimedia position describes the photographer. Confirm the actual base center, face azimuth and grade before placement. [Post-relocation interpretation](https://dh.aks.ac.kr/~heritage/wiki/index.php/춘천_칠층석탑) [KHS locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200770000) [2022 survey aerial](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984461357281624772&type=T) [2023 photograph and camera metadata](https://commons.wikimedia.org/wiki/File:Seven-story_Stone_Pagoda,_Chuncheon.jpg)
+
+| Feature | Public reference | Model interpretation |
+| --- | --- | --- |
+| Overall height | The post-relocation interpretation gives 6.223 m total. The Academy's older account gives 5.5 m and describes a partly buried base. KTO's audio guide gives 6.3 m. | Uses 6.223 m above local ground. The grade datum and reason for the difference with the rounded audio-guide figure are unresolved. |
+| Overall silhouette | The survey south view shows a wide, two-tier pedestal, a tall first body, six much shorter upper bodies and seven progressively narrower roofs. The finial is absent. | Estimated 4.05 m square ground sill, approximately 1.83 m first eave and 1.02 m top eave, with a separate rounded bearing stone. Individual spans, heights and lift are proportional estimates. |
+| Roof and body construction | The survey underside photographs and Academy account support six bearing courses on roofs 1 to 3 and five on roofs 4 to 7. The post-relocation interpretation describes lower roof and upper body combinations carved from one stone. | Stepped courses are actual geometry. Roofs 1 to 3 continue into the body above. Soffit widths, depth and individual chips are estimated. |
+| Bearing stone and crown | The designation describes a separate lotus-carved bearing stone under the first body. The survey southeast overhead shows an opening in the top roof. | The bearing stone is present in profile with the fine lotus carving omitted. An estimated 0.135 m wide recessed socket represents the crown opening; its depth and internal section are unverified. |
+
+[Designation and construction description](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123200770000&ctptUid=13898859667468200148) [Academy construction record](https://encykorea.aks.ac.kr/Article/E0058028) [KTO audio guide](https://www.odii.kr/smarttour_web/story/detail?from=iframe&sid=3548&slid=8610&tid=2809&tlid=3818) [2022 survey inventory](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502703723529857&ctptNo=1123200770000&ctptUid=13898859667468200148&nation=&stakeholdersSes=) [Survey southeast overhead](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984461364383627145&type=T)
+
+## Blender verification
+
+- The [south elevation render](chuncheon-seven-story-pagoda-south.jpg) matches the broad two-tier footprint, taller first body, tapering seven-roof stack and finial-free top visible in the survey south view. Stone joints and localized damage are simplified. [Survey south elevation photograph](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984461360716625984&type=T)
+- The [low oblique render](chuncheon-seven-story-pagoda-soffits.jpg) exposes the roof supports. The reimported GLB passed 152 ray samples across the four faces of all 38 courses, plus seven mid-face eave checks and two crown samples that distinguish the socket floor from the surrounding surface. [Survey roofs 1 to 3](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984461369525628945&type=T) [Survey roofs 4 to 7](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984461368642628631&type=T)
+
+The GLB uses meters, +Y up and a centered base at Y=0. The focused asset check passed with 738,656 bytes, 13,952 triangles, one draw call and zero textures. Only original geometry and Blender renders are included. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_chuncheon_seven_story_pagoda.py -- --review`.
+
+## Next regional revision
+
+Carry forward the former Gokseong Station building for the next revision round. Its baseline audit flags simplified main-eave brackets. Use the dated street view and the county's opposite approach to identify the bracket profile and bays where supports are visible. Compare the long roof and offset entry gable from street level and review any supported bracket changes from below. Keep the station unplaced and within 633,108 bytes, 8,098 triangles, one draw call and zero textures. [Gokseong baseline](gokseong-old-station.md) [April 2017 street oblique](https://commons.wikimedia.org/wiki/File:Oldgokseongst.jpg) [Gokseong County approach](https://www.gokseong.go.kr/tour/experience/village?idx=9&mode=view)

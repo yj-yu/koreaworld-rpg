@@ -1,0 +1,19 @@
+{
+  "id": "sinan-jeungdo-salt-store",
+  "kind": "landmark",
+  "name": "Stone Salt Store of Jeungdo, Sinan (신안 증도 석조소금창고)",
+  "files": [
+    "models/heroes/sinan-jeungdo-salt-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.175498,
+    34.996314
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0003610000000|36): built in 1953 for the salt works with stone blasted in a local quarry, one storey, 991.74 m2, later a store for materials, opened as the Salt Museum in July 2007 with its walls kept. Plan and heading follow the mapped outline of 54 x 20 m; which gable is the front was read from the road beside it in the official photographs. Estimated from them: heights, roof pitch, porch, white wall with a simplified mammoth, crystal columns, stone yard, red back door, floor level on the sloping ground. Windows on the yard side are an assumption, that side is not pictured."
+}

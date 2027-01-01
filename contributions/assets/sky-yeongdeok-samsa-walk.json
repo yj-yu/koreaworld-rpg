@@ -1,0 +1,19 @@
+{
+  "id": "sky-yeongdeok-samsa-walk",
+  "kind": "landmark",
+  "name": "Yeongdeok Samsa Marine Walk (영덕 삼사해상산책로)",
+  "files": [
+    "models/heroes/sky-yeongdeok-samsa-walk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.383,
+    36.338645
+  ],
+  "notes": "Samsa sea walk in Yeongdeok: 233 m is the usual published length. Place and fan-shaped plan follow aerial imagery (viewed only). Deck height, piles, railing and the four six-sided floor frames are estimated."
+}

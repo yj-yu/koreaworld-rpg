@@ -1,0 +1,19 @@
+{
+  "id": "lake-gwanggyo-suwon",
+  "kind": "landmark",
+  "name": "Observatory in Gwanggyo Lake Park (광교호수공원 전망대)",
+  "files": [
+    "models/heroes/lake-gwanggyo-suwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.065983,
+    37.280675
+  ],
+  "notes": "Original Blender model of the timber observatory in Gwanggyo Lake Park. The city gives 33 m, 345 square metres, a cafe, an exhibition floor, a rest terrace and a lookout with a lift (https://www.suwon.go.kr/sw-www/sw-suwonpark/sw-suwonpark-04/sw-suwonpark-04-03.jsp). Faceted base with a boarded band round it, slatted upper storey with small windows, terrace, eight square columns, boarded winding stair, flared lookout and thick round roof follow a public photo of the north-west side (https://tong.visitkorea.or.kr/cms/resource/11/3467411_image2_1.JPG, viewed only). Roof width, the pale metal cone and the place of the base are from Esri World Imagery, viewed only. Diameters and levels scaled from the photo, the south and east sides, where the ramp ends, glass, colours and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_lake_gwanggyo_suwon.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "naju-noan-catholic-church",
+  "kind": "landmark",
+  "name": "Noan Catholic Church, Naju (나주 노안성당)",
+  "files": [
+    "models/heroes/naju-noan-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.67511,
+    35.103981
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000440000000: 1927, first church of the Naju area, transept added in 1957, ground floor of the tower in rough-faced granite, arches of several kinds, 310.45 m2. Plan and heading from the mapped outline, the porch stands before it. Tower, porch and roofs after the official photographs. Estimated: all heights, the flanks, the ends of the transept and the back."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-jangcheon-church",
+  "kind": "landmark",
+  "name": "Yeosu Jangcheon Church (여수 장천교회)",
+  "files": [
+    "models/heroes/yeosu-jangcheon-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.575588,
+    34.880142
+  ],
+  "notes": "Registered heritage no. 115 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001150000000/36): church of 1924, two storeys, 223.3 m2, the first stone building of Yulchon-myeon that still stands, in one row with the churches of 1973 and 2003 on the same ground (those two are not modelled). Rubble walls, the tower with its pointed window and round opening, the two flights of steps with coloured handrails, green hoods and the boulder wall follow the official photographs. Estimated: body of 8.8 x 11.6 m from the registered area on the mapped outline of 10 x 13.5 m; storey heights, the rear and left walls and the number of windows are read by eye. The yard stands .4 m over the ground of the game, lower than in reality."
+}

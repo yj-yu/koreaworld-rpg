@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-old-bulguksa-station",
+  "kind": "landmark",
+  "name": "Former Bulguksa Station House, Gyeongju (경주 구 불국사역사)",
+  "files": [
+    "models/heroes/gyeongju-old-bulguksa-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2968141,
+    35.7764387
+  ],
+  "notes": "Original Blender model of the 1936 railway station house. Gyeongju Sinmun documents the wood siding, add-on roof and gently tapered columns on round stone footings and provides forecourt and platform views (https://www.gjnews.com/news/view.php?idx=26155). The July 2025 forecourt photograph confirms the roof and entrance arrangement after closure (https://kbmaeil.com/article/20250729500062). OpenStreetMap way 535912216 gives a provisional WGS84 center and a mapped envelope of about 25.1 x 14.4 m (https://www.openstreetmap.org/way/535912216). The model spans 25.51 x 14.14 m with a 6.94 m crest above its datum and 0.68 m buried footings. Height, eave sections and joinery are visual estimates. Blender renders were compared with the dated views for the broad hipped roof, offset entry canopy and platform canopy. Reimport verified bounds, tapered forecourt posts and clearance between them. The Y-up model uses meters. Local +Z faces the forecourt. The historic shell matches tile 409,397 in the game. Bearing and height remain estimates. The platform landing sits 0.22 m below the center datum to follow the sampled terrain. See audit/regional-landmarks/gyeongju-old-bulguksa-station.md."
+}

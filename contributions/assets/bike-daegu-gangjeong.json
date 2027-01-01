@@ -1,0 +1,19 @@
+{
+  "id": "bike-daegu-gangjeong",
+  "kind": "landmark",
+  "name": "Daegu Gangjeong-Goryeongbo Bike Certification Center (대구 강정고령보 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-daegu-gangjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.462635,
+    35.841991
+  ],
+  "notes": "Moved 21 m from the bank onto the edge of the embankment road and cut down to what stands there in an aerial view (Esri World Imagery, looked at only): one red stamp booth and one small white kiosk. The guide house, shade roof and large paved pad were removed. Map board, pump and rack are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "busan-pnu-main-gate",
+  "kind": "landmark",
+  "name": "Pusan National University Main Gate Plaza (부산대학교 정문 광장)",
+  "files": [
+    "models/heroes/busan-pnu-main-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0839547,
+    35.2315803
+  ],
+  "notes": "Open plaza gate with round island, guide room and gate posts from https://dhnews.co.kr/news/view/179512898833129; cross plan and 12.4 m of the 1977 clock tower from https://dhnews.co.kr/news/view/1065584209920589, rebuilt at about 13 m in November 2026 per https://m.joongdo.co.kr/view.php?key=20261113010004734. Guide room outline from OpenStreetMap (ODbL). Estimated: island place, tower width and clock head, posts, lamps, seats, paving, colours."
+}

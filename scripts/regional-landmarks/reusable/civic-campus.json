@@ -1,0 +1,622 @@
+{
+  "catalog": "reusable-kr-civic-campus",
+  "batch": "reusable-kr-civic-campus",
+  "testFile": "tests/reusable-kr-civic-campus.mjs",
+  "archetypes": [
+    {
+      "variant": "cathedral",
+      "id": "shared-kr-historic-cathedral",
+      "glb": "models/heroes/shared-kr-historic-cathedral.glb",
+      "manifest": "contributions/assets/shared-kr-historic-cathedral.json",
+      "triangles": 1775,
+      "bytes": 73976,
+      "drawCalls": 2,
+      "baseHeight": 28.5,
+      "minY": -6,
+      "footprint": [
+        22.46,
+        34.46
+      ]
+    },
+    {
+      "variant": "brick_hall",
+      "id": "shared-kr-modern-brick-hall",
+      "glb": "models/heroes/shared-kr-modern-brick-hall.glb",
+      "manifest": "contributions/assets/shared-kr-modern-brick-hall.json",
+      "triangles": 1810,
+      "bytes": 76540,
+      "drawCalls": 2,
+      "baseHeight": 14,
+      "minY": -6,
+      "footprint": [
+        26.46,
+        18.46
+      ]
+    },
+    {
+      "variant": "univ_gate",
+      "id": "shared-kr-univ-gate-plaza",
+      "glb": "models/heroes/shared-kr-univ-gate-plaza.glb",
+      "manifest": "contributions/assets/shared-kr-univ-gate-plaza.json",
+      "triangles": 1928,
+      "bytes": 67724,
+      "drawCalls": 2,
+      "baseHeight": 13.5,
+      "minY": -6,
+      "footprint": [
+        34.46,
+        22.46
+      ]
+    }
+  ],
+  "landmarks": [
+    {
+      "category": "cathedral",
+      "variant": "cathedral",
+      "hero": {
+        "id": "incheon-dapdong-cathedral",
+        "name": "인천 답동성당",
+        "gu": "인천 중구",
+        "lat": 37.4729,
+        "lon": 126.6292,
+        "h": 28.5,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 22.3,
+      "meta": {
+        "id": "incheon-dapdong-cathedral",
+        "r": 22,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-historic-cathedral.glb",
+        "ry": -0.78,
+        "scale": 1,
+        "coll": [
+          [
+            -5.95,
+            5.95,
+            -14.9,
+            7.5,
+            15.96
+          ],
+          [
+            -8.2,
+            8.2,
+            -6.3,
+            -1.1,
+            14.25
+          ],
+          [
+            -2.6,
+            2.6,
+            3.1,
+            8.25,
+            28.5
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4729,
+        126.6292,
+        25,
+        "인천 답동성당"
+      ],
+      "i18n": {
+        "인천 답동성당": "Incheon Dapdong Cathedral",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    },
+    {
+      "category": "cathedral",
+      "variant": "cathedral",
+      "hero": {
+        "id": "gongju-jungdong-cathedral",
+        "name": "공주 중동성당",
+        "gu": "충남 공주시",
+        "lat": 36.4533,
+        "lon": 127.1257,
+        "h": 27.36,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 36.31,
+      "meta": {
+        "id": "gongju-jungdong-cathedral",
+        "r": 21,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-historic-cathedral.glb",
+        "ry": 2.18,
+        "scale": 0.96,
+        "coll": [
+          [
+            -5.71,
+            5.71,
+            -14.3,
+            7.2,
+            15.32
+          ],
+          [
+            -7.87,
+            7.87,
+            -6.05,
+            -1.06,
+            13.68
+          ],
+          [
+            -2.5,
+            2.5,
+            2.98,
+            7.92,
+            27.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.4533,
+        127.1257,
+        24,
+        "공주 중동성당"
+      ],
+      "i18n": {
+        "공주 중동성당": "Gongju Jungdong Cathedral",
+        "충남 공주시": "Gongju, Chungnam"
+      }
+    },
+    {
+      "category": "cathedral",
+      "variant": "cathedral",
+      "hero": {
+        "id": "asan-gongseri-cathedral",
+        "name": "아산 공세리성당",
+        "gu": "충남 아산시",
+        "lat": 36.8834,
+        "lon": 126.912,
+        "h": 27.93,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 8.19,
+      "meta": {
+        "id": "asan-gongseri-cathedral",
+        "r": 22,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-historic-cathedral.glb",
+        "ry": 0.52,
+        "scale": 0.98,
+        "coll": [
+          [
+            -5.83,
+            5.83,
+            -14.6,
+            7.35,
+            15.64
+          ],
+          [
+            -8.04,
+            8.04,
+            -6.17,
+            -1.08,
+            13.96
+          ],
+          [
+            -2.55,
+            2.55,
+            3.04,
+            8.08,
+            27.93
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.8834,
+        126.912,
+        25,
+        "아산 공세리성당"
+      ],
+      "i18n": {
+        "아산 공세리성당": "Asan Gongseri Cathedral",
+        "충남 아산시": "Asan, Chungnam"
+      }
+    },
+    {
+      "category": "brick_hall",
+      "variant": "brick_hall",
+      "hero": {
+        "id": "incheon-open-port-hall",
+        "name": "인천 개항박물관",
+        "gu": "인천 중구",
+        "lat": 37.4733,
+        "lon": 126.6213,
+        "h": 13.72,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 22.74,
+      "meta": {
+        "id": "incheon-open-port-hall",
+        "r": 17,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-modern-brick-hall.glb",
+        "ry": -2.35,
+        "scale": 0.98,
+        "coll": [
+          [
+            -9.36,
+            9.36,
+            -5.83,
+            3.28,
+            13.72
+          ],
+          [
+            -3.48,
+            -1.32,
+            3.28,
+            5.24,
+            9.88
+          ],
+          [
+            1.32,
+            3.48,
+            3.28,
+            5.24,
+            9.88
+          ],
+          [
+            -12.35,
+            -3.63,
+            7.89,
+            8.57,
+            2.06
+          ],
+          [
+            3.63,
+            12.35,
+            7.89,
+            8.57,
+            2.06
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4733,
+        126.6213,
+        20,
+        "인천 개항박물관"
+      ],
+      "i18n": {
+        "인천 개항박물관": "Incheon Open Port Museum",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    },
+    {
+      "category": "brick_hall",
+      "variant": "brick_hall",
+      "hero": {
+        "id": "daejeon-old-chungnam-office",
+        "name": "대전 근현대사전시관 구 충남도청",
+        "gu": "대전 중구",
+        "lat": 36.3263,
+        "lon": 127.4201,
+        "h": 15.12,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 62,
+      "meta": {
+        "id": "daejeon-old-chungnam-office",
+        "r": 19,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-modern-brick-hall.glb",
+        "ry": 1.42,
+        "scale": 1.08,
+        "coll": [
+          [
+            -10.31,
+            10.31,
+            -6.43,
+            3.62,
+            15.12
+          ],
+          [
+            -3.83,
+            -1.46,
+            3.62,
+            5.78,
+            10.89
+          ],
+          [
+            1.46,
+            3.83,
+            3.62,
+            5.78,
+            10.89
+          ],
+          [
+            -13.61,
+            -4,
+            8.69,
+            9.45,
+            2.27
+          ],
+          [
+            4,
+            13.61,
+            8.69,
+            9.45,
+            2.27
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3263,
+        127.4201,
+        22,
+        "대전 근현대사전시관 구 충남도청"
+      ],
+      "i18n": {
+        "대전 근현대사전시관 구 충남도청": "Daejeon Modern History Exhibition Hall (Former Chungnam Provincial Office)",
+        "대전 중구": "Jung-gu, Daejeon"
+      }
+    },
+    {
+      "category": "univ_gate",
+      "variant": "univ_gate",
+      "hero": {
+        "id": "daejeon-cnu-main-gate",
+        "name": "충남대학교 정문 광장",
+        "gu": "대전 유성구",
+        "lat": 36.3624,
+        "lon": 127.3449,
+        "h": 14.04,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 48.33,
+      "meta": {
+        "id": "daejeon-cnu-main-gate",
+        "r": 23,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-univ-gate-plaza.glb",
+        "ry": -0.45,
+        "scale": 1.04,
+        "coll": [
+          [
+            -14.25,
+            -5.98,
+            -2.03,
+            2.03,
+            14.04
+          ],
+          [
+            5.98,
+            14.25,
+            -3.69,
+            2.03,
+            14.04
+          ],
+          [
+            -4.52,
+            4.52,
+            -8.79,
+            -4.73,
+            3.02
+          ],
+          [
+            -14.25,
+            -9.46,
+            4.84,
+            7.23,
+            3.12
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3624,
+        127.3449,
+        26,
+        "충남대학교 정문 광장"
+      ],
+      "i18n": {
+        "충남대학교 정문 광장": "Chungnam National University Main Gate Plaza",
+        "대전 유성구": "Yuseong-gu, Daejeon"
+      }
+    },
+    {
+      "category": "univ_gate",
+      "variant": "univ_gate",
+      "hero": {
+        "id": "jeonju-jbnu-main-gate",
+        "name": "전북대학교 구정문 광장",
+        "gu": "전북 전주시",
+        "lat": 35.8439,
+        "lon": 127.1292,
+        "h": 13.5,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 38.83,
+      "meta": {
+        "id": "jeonju-jbnu-main-gate",
+        "r": 22,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-univ-gate-plaza.glb",
+        "ry": 0.92,
+        "scale": 1,
+        "coll": [
+          [
+            -13.7,
+            -5.75,
+            -1.95,
+            1.95,
+            13.5
+          ],
+          [
+            5.75,
+            13.7,
+            -3.55,
+            1.95,
+            13.5
+          ],
+          [
+            -4.35,
+            4.35,
+            -8.45,
+            -4.55,
+            2.9
+          ],
+          [
+            -13.7,
+            -9.1,
+            4.65,
+            6.95,
+            3
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        35.8439,
+        127.1292,
+        25,
+        "전북대학교 구정문 광장"
+      ],
+      "i18n": {
+        "전북대학교 구정문 광장": "Jeonbuk National University Old Main Gate Plaza",
+        "전북 전주시": "Jeonju, Jeonbuk"
+      }
+    },
+    {
+      "category": "univ_gate",
+      "variant": "univ_gate",
+      "hero": {
+        "id": "jeju-jnu-main-gate",
+        "name": "제주대학교 아라캠퍼스 정문 광장",
+        "gu": "제주 제주시",
+        "lat": 33.459,
+        "lon": 126.5612,
+        "h": 13.23,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 279.35,
+      "meta": {
+        "id": "jeju-jnu-main-gate",
+        "r": 22,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-univ-gate-plaza.glb",
+        "ry": 2.88,
+        "scale": 0.98,
+        "coll": [
+          [
+            -13.43,
+            -5.63,
+            -1.91,
+            1.91,
+            13.23
+          ],
+          [
+            5.63,
+            13.43,
+            -3.48,
+            1.91,
+            13.23
+          ],
+          [
+            -4.26,
+            4.26,
+            -8.28,
+            -4.46,
+            2.84
+          ],
+          [
+            -13.43,
+            -8.92,
+            4.56,
+            6.81,
+            2.94
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        33.459,
+        126.5612,
+        25,
+        "제주대학교 아라캠퍼스 정문 광장"
+      ],
+      "i18n": {
+        "제주대학교 아라캠퍼스 정문 광장": "Jeju National University Ara Campus Main Gate Plaza",
+        "제주 제주시": "Jeju City, Jeju"
+      }
+    }
+  ],
+  "own": {
+    "daegu-gyesan-cathedral": "cathedral",
+    "busan-pnu-main-gate": "univ_gate",
+    "busan-provisional-capital-hall": "brick_hall",
+    "daegu-knu-main-gate": "univ_gate",
+    "pohang-postech-plaza": "univ_gate"
+  }
+}

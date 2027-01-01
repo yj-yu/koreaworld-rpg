@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"-3_8/149","n":"한강대로21가길 벽돌 건물","was":3.8,"to":11,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-3_8/59","n":"한강대로 밝은 외벽 건물","was":5.4,"to":11,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-3_8/61","n":"한강대로15길 유리 건물","was":14.6,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-3_9/156","n":"한강대로7길 석재 건물","was":17.9,"to":22,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-3_9/33","n":"한강대로15길 밝은 외벽 건물","was":4.3,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-3_9/468","n":"서빙고로 어두운 벽돌 건물","was":32.3,"to":11,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-4_8/8","n":"이촌로 외벽 건물","was":12.6,"to":4,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-4_8/9","n":"이촌로22길 어두운 외벽 건물","was":10.5,"to":4,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

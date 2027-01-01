@@ -1,0 +1,27 @@
+Sounds of the rides on Magic Island, KO-OP (yj-yu/koreaworld-rpg)
+
+These files are cut from recordings that their authors published on Freesound
+and that the FSD50K dataset (https://zenodo.org/records/4060432) redistributes.
+Each file keeps the licence of its sources:
+  CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+None of them was recorded at Lotte World.
+
+File                  Source on Freesound (freesound.org/s/ID)                Author                Licence
+park                  320469  Amusement Park "Prater" in Vienna, Austria (1)  Alcappuccino          CC0
+motor                 136628  SF cablecar cable                               mgalloway             CC BY 3.0
+fall, shriek          219661  girls screaming                                 saraonsins            CC0
+fall, shriek          220814  woman scream                                    EricSueiro            CC0
+fall, shriek          220815  kid screaming                                   EricSueiro            CC0
+fall                  350605  Accepted to College                             kerauch               CC0
+fall, shriek          315833  shriek 8                                        benjaminharveydesign  CC0
+shriek, laugh         315828  shriek 3 and laugh                              benjaminharveydesign  CC0
+fall, shriek, laugh   220295  screaming_woman_joyIII                          GabrielaUPF           CC BY 3.0
+air                   87316  Bus Step Lowering FS                            Sailor55              CC BY 3.0
+hiss                  388568  Train Air Brake 01                              totalcult             CC0
+lock                  339369  big-gate-close                                  newagesoup            CC BY 3.0
+
+Changes: mixed to mono, cut, high and low passed, levelled, faded or crossfaded
+into loops and encoded as MP3. "fall", "shriek" and "laugh" lay several voices
+over each other, some raised or lowered in pitch, with a short echo added.
+Script: scripts/sfx/build_ride_sounds.py

@@ -1,0 +1,19 @@
+{
+  "id": "uijeongbu-station",
+  "kind": "landmark",
+  "name": "Uijeongbu Station (의정부역)",
+  "files": [
+    "models/heroes/uijeongbu-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0459,
+    37.73875
+  ],
+  "notes": "Original Blender model of the station hall above the tracks and the department store block south of it. Plan outlines and main heights (69 m store, 76 m plant houses, 22 m hall, 28 m end wings, oval drum and ring roof, 10 m undercroft, 40 m car park) follow the building parts of Overture Maps and OpenStreetMap (ODbL). The sunken hall roof between two pointed prows, the ribbed half round metal roof, the plant on the store roof, the roof garden, the roof parking with its covered ramp and the green glass link to the square follow Esri World Imagery, viewed only. No facade photograph could be viewed, so facade panels, window bays, louvred bands on the south blocks, doors, columns, stairs and lighting are estimates, and so are the sizes of plant and trees. No shop name, logo or sign is included."
+}

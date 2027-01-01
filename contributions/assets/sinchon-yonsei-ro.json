@@ -1,0 +1,19 @@
+{
+  "id": "sinchon-yonsei-ro",
+  "kind": "landmark",
+  "name": "Buildings on Yonsei-ro, Sinchon (신촌 연세로 건물)",
+  "files": [
+    "models/heroes/sinchon-yonsei-ro.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.936521,
+    37.5580277
+  ],
+  "notes": "Original procedural model by scripts/sinchon/gen-yonsei-ro.mjs. Changcheon Church, the culture centre in Changcheon park, the corner building across from the church, the ring on the glass cylinder at Sinchon rotary and the red periscope, Seodaemun-gu, Seoul, on the outlines of the game map. Shapes, materials and colours follow photographs and a road view of June 2026, looked at and not copied. Heights of the towers and spires, depths, sizes of members, the backs and the place of the fence and the periscope are estimates. No names, logos or tenant signs."
+}

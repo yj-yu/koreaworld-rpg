@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-miryang-eoreumgol",
+  "kind": "landmark",
+  "name": "Miryang Eoreumgol Cablecar (밀양 얼음골 케이블카)",
+  "files": [
+    "models/heroes/cablecar-miryang-eoreumgol.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.992285,
+    35.568659
+  ],
+  "notes": "Station rebuilt from the plan seen in aerial views (Esri World Imagery, viewed only): flat roofed hall, open dock with cross beam, annex and angled view deck. Heights, cladding and the first support are estimated."
+}

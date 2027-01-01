@@ -1,0 +1,19 @@
+{
+  "id": "county-namhae-hall",
+  "kind": "landmark",
+  "name": "Namhae County Office (남해군청)",
+  "files": [
+    "models/heroes/county-namhae-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8924,
+    34.8377
+  ],
+  "notes": "The old county hall still in use: a two storey building of 1959, later enlarged (https://www.kpinews.kr/newsView/179548220617516), to stand until a new hall on the same grounds is finished (https://view.asiae.co.kr/en/article/2026040610493785913). Plan from OpenStreetMap (ODbL); heights, windows, porch, colours and lettering are estimated and the unfinished new hall is not shown. Front hall corrected from an aerial view (viewed only, nothing stored): moved about 4 m south, brown and orange gable roofs, a separate pale east block, low rear rooms and the entrance at the head of the paved walk."
+}

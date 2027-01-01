@@ -1,0 +1,19 @@
+{
+  "id": "daegu-switzer-house",
+  "kind": "landmark",
+  "name": "Switzer Missionary House, Cheongna Hill (대구 청라언덕 스윗즈 주택)",
+  "files": [
+    "models/heroes/daegu-switzer-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.584972,
+    35.86758
+  ],
+  "notes": "Two storey brick house of about 1906 to 1910 in American bond on andesite from the old town wall, gable roof with shed dormers on both slopes, sash windows, raised porch on the right of the south front: https://encykorea.aks.ac.kr/Article/E0028623, https://www.ktriptips.com/kor/tourspot/1613870. Place, plan and bearing from the map (OpenStreetMap, ODbL). Heights, window places, chimneys and colours are estimated."
+}

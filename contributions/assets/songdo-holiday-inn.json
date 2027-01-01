@@ -1,0 +1,19 @@
+{
+  "id": "songdo-holiday-inn",
+  "kind": "landmark",
+  "name": "Holiday Inn Incheon Songdo (홀리데이 인 인천 송도)",
+  "files": [
+    "models/heroes/songdo-holiday-inn.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.632817,
+    37.393197
+  ],
+  "notes": "Original model and generated glass by scripts/gen-songdo-hotels.mjs. KR outlines from OpenStreetMap contributors (ODbL). Facades and lighting estimated. Hotel floors 12 to 20. Height estimated from KR. Two groups of windows, ice-blue glass and a green roof strip."
+}

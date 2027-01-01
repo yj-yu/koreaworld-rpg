@@ -1,0 +1,19 @@
+{
+  "id": "busan-ipark-2",
+  "kind": "landmark",
+  "name": "Haeundae I Park Tower 2 (해운대 아이파크 2동)",
+  "files": [
+    "models/heroes/busan-ipark-2.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1420602,
+    35.1560448
+  ],
+  "notes": "Original geometry and generated lighting by scripts/gen-marine-city.mjs. Plans derived from OpenStreetMap contributors (ODbL). Materials, crown details and occupancy are estimates. See https://ko.wikipedia.org/wiki/해운대_아이파크 and the linked building survey."
+}

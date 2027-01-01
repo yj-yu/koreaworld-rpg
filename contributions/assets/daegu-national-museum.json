@@ -1,0 +1,19 @@
+{
+  "id": "daegu-national-museum",
+  "kind": "landmark",
+  "name": "Daegu National Museum (국립대구박물관)",
+  "files": [
+    "models/heroes/daegu-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.637928,
+    35.8458
+  ],
+  "notes": "Plan, copper gables, barrel vault, flat roofs and roof colours read from an aerial view (Esri World Imagery, looked at only). One basement and two upper floors, red-brown brick walls and the five storey pagoda from the Jeongdosa temple site outdoors: https://encykorea.aks.ac.kr/Article/E0006213 . Heights, windows, the entrance and the size of the pagoda are estimated."
+}

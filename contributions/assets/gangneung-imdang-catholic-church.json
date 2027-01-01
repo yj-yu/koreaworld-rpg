@@ -1,0 +1,19 @@
+{
+  "id": "gangneung-imdang-catholic-church",
+  "kind": "landmark",
+  "name": "Imdang-dong Catholic Church, Gangneung (강릉 임당동성당)",
+  "files": [
+    "models/heroes/gangneung-imdang-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.892257,
+    37.754508
+  ],
+  "notes": "Registered heritage no. 457 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0004570000000/32): church of 1955, named by the record as typical of the Catholic churches of Gangwon in the 1950s for its pointed belfry, roof ornaments, pointed windows and buttresses. Plan 28.5 x 8.5 m from the regional map. Tower stages, corner points, gabled spire, twin lights, buttresses, yellow door and the pines in front follow the official photographs. Heights are read off the photographs. Number of bays, the rear, the order of the coloured panes and the small mouldings are estimated."
+}

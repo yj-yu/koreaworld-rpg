@@ -1,0 +1,19 @@
+{
+  "id": "ancient-andong-seokbinggo",
+  "kind": "landmark",
+  "name": "Andong Stone Icehouse (안동 석빙고)",
+  "files": [
+    "models/heroes/ancient-andong-seokbinggo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7627427,
+    36.5750716
+  ],
+  "notes": "Grassed ice house with a stone door at the north end turned to the side and vents along the crest, after https://encykorea.aks.ac.kr/Article/E0034626 (chamber 12.5 by 6.1 m, 5.4 m high, long axis north to south). Boulder walls of the passage, the one huge lintel stone, plank door with bars, earth path and turf banks follow the photo on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=2ec78db4-cace-49e9-b07a-99aa22b0ead2 (looked at only). Mound size and height, wall lengths, vent sizes and kerb are estimated. Place and turn read from an Esri World Imagery aerial view (looked at only)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-arts-center",
+  "kind": "landmark",
+  "name": "Korean Metropolitan Arts Center Archetype (광역 문화예술회관 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0938,
+    35.1282
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing a monumental Korean metropolitan arts center with tall fly-tower stagehouse, sweeping cantilevered portico, colonnaded double-height glazed foyer, acoustic stone side wings, granite approach plaza, and deep terrain skirt (est, approxFacade, approxDims)."
+}

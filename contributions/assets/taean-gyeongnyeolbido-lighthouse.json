@@ -1,0 +1,14 @@
+{
+  "id": "taean-gyeongnyeolbido-lighthouse",
+  "kind": "landmark",
+  "name": "Gyeongnyeolbido Lighthouse, Taean (태안 격렬비열도등대)",
+  "files": ["models/heroes/taean-gyeongnyeolbido-lighthouse.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [125.559222, 36.625806],
+  "notes": "Unplaced original Blender exterior in meters, Y up, plinth center at zero, local +Z toward steps. Provisional WGS84 [125.559222, 36.625806] from the printed coordinates at https://librewiki.net/wiki/격렬비열도등대. Verify center, grade and bearing before placement. Daesan identifies Bukgyeongnyeolbido (https://daesan.mof.go.kr/ko/page.do?menuIdx=3157) and reports a round 17.2 m tower (https://daesan.mof.go.kr/ko/page.do?menuIdx=3158). The Lighthouse Directory lists 14 m for KR-3288 (https://www.ibiblio.org/lighthouse/krtaea.htm). Height endpoints unresolved. Estimated bounds 5.80 x 17.20 x 6.43 m to rod tip, gallery diameter 5.70 m and arch span 1.12 m. Reimport renders and rays checked the taper, two recessed windows, arched door surround and ladder against the April 2011 Directory photo and May 2018 summit view https://www.korea.kr/news/policyNewsView.do?newsId=148850784. Rear openings unknown, rail counts, lens, fittings and finishes approximate. Tower only, no light behavior. See audit/regional-landmarks/taean-gyeongnyeolbido-lighthouse.md."
+}

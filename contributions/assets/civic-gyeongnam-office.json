@@ -1,0 +1,19 @@
+{
+  "id": "civic-gyeongnam-office",
+  "kind": "landmark",
+  "name": "Gyeongnam Provincial Government (경상남도청)",
+  "files": [
+    "models/heroes/civic-gyeongnam-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.691947,
+    35.237939
+  ],
+  "notes": "Plan, orientation and position from the map footprints (ODbL): a 168 m slab with three forecourts and rear offices behind it. Storeys, heights, front, porch, colours and lights are estimated."
+}

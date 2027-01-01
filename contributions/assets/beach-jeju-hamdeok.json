@@ -1,0 +1,19 @@
+{
+  "id": "beach-jeju-hamdeok",
+  "kind": "landmark",
+  "name": "Jeju Hamdeok Beach Boardwalk (제주 함덕 해수욕장 데크)",
+  "files": [
+    "models/heroes/beach-jeju-hamdeok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.668171,
+    33.5454265
+  ],
+  "notes": "Hamdeok beach has a footbridge that carries a path from the lava outcrop in the middle of the bay to a small islet. Written sources: https://thesoulofseoul.net/hamdeok-beach-jeju/ (an arched bridge, a proper walkway from a natural jetty out to the small islands) and https://www.ktriptips.com/kor/tourspot/126451 (a footbridge that feels like walking on the sea). Satellite imagery (looked at for comparison only) shows a crisp straight strip about 25 m long and 3 m wide lying 9.5 degrees west of north, with a wider paved path south of it, a dark deck of about 5 by 12 m beside that path and a bent path on the islet; the old model stood 10 m to the west and pointed due north, so the pivot moved to the middle of the strip and the whole model was laid along it. The photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=53eddfdf-086c-410e-893c-20258343ac79, looked at for comparison only, shows a low timber deck with two pale wooden chairs, basalt boulders behind and Seoubong to the east. Confirmed: bearing, length and course of path and bridge, the outline of the lava, the deck. Estimated: the arch rise, the railings, lamps, name stone and stone work, all heights, and that the two chairs stand on this deck."
+}

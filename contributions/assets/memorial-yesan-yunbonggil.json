@@ -1,0 +1,19 @@
+{
+  "id": "memorial-yesan-yunbonggil",
+  "kind": "landmark",
+  "name": "Yesan Yun Bong-gil Memorial Hall (예산 윤봉길의사기념관)",
+  "files": [
+    "models/heroes/memorial-yesan-yunbonggil.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.651326,
+    36.686455
+  ],
+  "notes": "Position, heading and roofs compared with satellite imagery: a gable roof of dark tiles about 46 x 17.5 m with its ridge nearly north to south, a flat bright green roof along its east side and a lower dark roof in front of that; the mapped 54 x 31 m outline ends at the front eave. The paved approach comes from the east, so the entrance faces east (an earlier version had it west). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ed8252f6-cd32-4c85-91ee-99be18a5fd2f), which confirm the two tiled roofs one behind the other with pale mortar ridges, cream plaster above red brick, the glazed entrance between pilasters with low lattice guards and the name board above, wooden lattice windows, a brick chimney and the approach with flags and planted bowls. Documented: opened 2001 inside the historic site beside the shrine Chunguisa of 1968 (https://encykorea.aks.ac.kr/Article/E0018016). Heights, back and side walls, the number of windows behind the planting and the length of the approach are estimates; flags are plain. The shrine, birthplace houses and gates are not modelled."
+}

@@ -1,0 +1,704 @@
+{
+  "catalog": "reusable-kr-observatories-astronomy",
+  "batch": "reusable-kr-observatories-astronomy",
+  "testFile": "tests/reusable-kr-observatories-astronomy.mjs",
+  "archetypes": [
+    {
+      "variant": "summit",
+      "id": "shared-kr-astro-summit-dome",
+      "glb": "models/heroes/shared-kr-astro-summit-dome.glb",
+      "manifest": "contributions/assets/shared-kr-astro-summit-dome.json",
+      "triangles": 1774,
+      "bytes": 78168,
+      "drawCalls": 2,
+      "baseHeight": 14.55,
+      "minY": -7,
+      "footprint": [
+        36,
+        26
+      ]
+    },
+    {
+      "variant": "planetarium",
+      "id": "shared-kr-astro-planetarium",
+      "glb": "models/heroes/shared-kr-astro-planetarium.glb",
+      "manifest": "contributions/assets/shared-kr-astro-planetarium.json",
+      "triangles": 2104,
+      "bytes": 92036,
+      "drawCalls": 2,
+      "baseHeight": 12.23,
+      "minY": -6.5,
+      "footprint": [
+        40,
+        28
+      ]
+    },
+    {
+      "variant": "starlight",
+      "id": "shared-kr-astro-starlight-park",
+      "glb": "models/heroes/shared-kr-astro-starlight-park.glb",
+      "manifest": "contributions/assets/shared-kr-astro-starlight-park.json",
+      "triangles": 1866,
+      "bytes": 74532,
+      "drawCalls": 2,
+      "baseHeight": 9.8,
+      "minY": -6.5,
+      "footprint": [
+        34,
+        26
+      ]
+    }
+  ],
+  "standalone": {
+    "astro-muju-bandibyeol": "planetarium"
+  },
+  "landmarks": [
+    {
+      "category": "observatory-astronomy",
+      "variant": "summit",
+      "hero": {
+        "id": "astro-danyang-sobaeksan",
+        "name": "단양 소백산천문대",
+        "gu": "충북 단양군",
+        "lat": 36.9344,
+        "lon": 128.46043,
+        "h": 15.28,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 1366.02,
+      "meta": {
+        "id": "astro-danyang-sobaeksan",
+        "r": 25,
+        "far": false,
+        "near": 1800,
+        "pre": 360,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-summit-dome.glb",
+        "ry": 0.5,
+        "scale": 1.05,
+        "coll": [
+          [
+            -12.08,
+            1.58,
+            -8.93,
+            4.73,
+            15.28
+          ],
+          [
+            1.58,
+            15.23,
+            -6.83,
+            4.73,
+            8.61
+          ],
+          [
+            -15.23,
+            -12.08,
+            -4.2,
+            2.1,
+            4.73
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.9344,
+        128.46043,
+        23,
+        "산정천문대 단양 소백산천문대"
+      ],
+      "i18n": {
+        "단양 소백산천문대": "Danyang Sobaeksan Observatory",
+        "충북 단양군": "Danyang, Chungbuk"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "summit",
+      "hero": {
+        "id": "astro-yeongwol-byeolmaro",
+        "name": "영월 별마로천문대",
+        "gu": "강원 영월군",
+        "lat": 37.20035,
+        "lon": 128.49067,
+        "h": 15.13,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 705.85,
+      "meta": {
+        "id": "astro-yeongwol-byeolmaro",
+        "r": 25,
+        "far": false,
+        "near": 1800,
+        "pre": 360,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-summit-dome.glb",
+        "ry": 0.8,
+        "scale": 1.04,
+        "coll": [
+          [
+            -11.96,
+            1.56,
+            -8.84,
+            4.68,
+            15.13
+          ],
+          [
+            1.56,
+            15.08,
+            -6.76,
+            4.68,
+            8.53
+          ],
+          [
+            -15.08,
+            -11.96,
+            -4.16,
+            2.08,
+            4.68
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.20035,
+        128.49067,
+        23,
+        "산정천문대 영월 별마로천문대"
+      ],
+      "i18n": {
+        "영월 별마로천문대": "Yeongwol Byeolmaro Observatory",
+        "강원 영월군": "Yeongwol, Gangwon"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "planetarium",
+      "hero": {
+        "id": "astro-daejeon-citizen",
+        "name": "대전시민천문대",
+        "gu": "대전 유성구",
+        "lat": 36.38157,
+        "lon": 127.35589,
+        "h": 12.72,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 50.04,
+      "meta": {
+        "id": "astro-daejeon-citizen",
+        "r": 27,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-planetarium.glb",
+        "ry": 0.4,
+        "scale": 1.04,
+        "coll": [
+          [
+            -16.12,
+            -0.52,
+            -10.92,
+            4.68,
+            11.23
+          ],
+          [
+            -0.52,
+            16.12,
+            -8.84,
+            4.68,
+            12.72
+          ],
+          [
+            -14.35,
+            -10.61,
+            6.45,
+            10.19,
+            4.37
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.38157,
+        127.35589,
+        24,
+        "시민천문대 대전시민천문대"
+      ],
+      "i18n": {
+        "대전시민천문대": "Daejeon Citizen Observatory",
+        "대전 유성구": "Yuseong-gu, Daejeon"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "starlight",
+      "hero": {
+        "id": "astro-yanggu-center",
+        "name": "양구 국토정중앙천문대",
+        "gu": "강원 양구군",
+        "lat": 38.05127,
+        "lon": 128.02781,
+        "h": 10,
+        "exclusionRadius": 19,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 591.17,
+      "meta": {
+        "id": "astro-yanggu-center",
+        "r": 23,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-astro-starlight-park.glb",
+        "ry": 0.2,
+        "scale": 1.02,
+        "coll": [
+          [
+            -10.71,
+            6.63,
+            -9.69,
+            0.51,
+            10
+          ],
+          [
+            7.14,
+            14.28,
+            -6.63,
+            1.53,
+            3.67
+          ],
+          [
+            -14.79,
+            -10.71,
+            4.59,
+            8.67,
+            3.47
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.05127,
+        128.02781,
+        21,
+        "별빛공원 양구 국토정중앙천문대"
+      ],
+      "i18n": {
+        "양구 국토정중앙천문대": "Yanggu Center of Korea Observatory",
+        "강원 양구군": "Yanggu, Gangwon"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "starlight",
+      "hero": {
+        "id": "astro-jeungpyeong-jwagusan",
+        "name": "증평 좌구산천문대",
+        "gu": "충북 증평군",
+        "lat": 36.70617,
+        "lon": 127.66335,
+        "h": 10,
+        "exclusionRadius": 19,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 483.26,
+      "meta": {
+        "id": "astro-jeungpyeong-jwagusan",
+        "r": 23,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-astro-starlight-park.glb",
+        "ry": 0.9,
+        "scale": 1.02,
+        "coll": [
+          [
+            -10.71,
+            6.63,
+            -9.69,
+            0.51,
+            10
+          ],
+          [
+            7.14,
+            14.28,
+            -6.63,
+            1.53,
+            3.67
+          ],
+          [
+            -14.79,
+            -10.71,
+            4.59,
+            8.67,
+            3.47
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.70617,
+        127.66335,
+        21,
+        "별빛공원 증평 좌구산천문대"
+      ],
+      "i18n": {
+        "증평 좌구산천문대": "Jeungpyeong Jwagusan Observatory",
+        "충북 증평군": "Jeungpyeong, Chungbuk"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "summit",
+      "hero": {
+        "id": "astro-yangju-songam",
+        "name": "양주 송암천문대",
+        "gu": "경기 양주시",
+        "lat": 37.73527,
+        "lon": 126.95432,
+        "h": 14.84,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 161.17,
+      "meta": {
+        "id": "astro-yangju-songam",
+        "r": 24,
+        "far": false,
+        "near": 1800,
+        "pre": 360,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-summit-dome.glb",
+        "ry": 1.05,
+        "scale": 1.02,
+        "coll": [
+          [
+            -11.73,
+            1.53,
+            -8.67,
+            4.59,
+            14.84
+          ],
+          [
+            1.53,
+            14.79,
+            -6.63,
+            4.59,
+            8.36
+          ],
+          [
+            -14.79,
+            -11.73,
+            -4.08,
+            2.04,
+            4.59
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.73527,
+        126.95432,
+        23,
+        "산정천문대 양주 송암천문대"
+      ],
+      "i18n": {
+        "양주 송암천문대": "Yangju Songam Observatory",
+        "경기 양주시": "Yangju, Gyeonggi"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "starlight",
+      "hero": {
+        "id": "astro-yangpyeong-jungmisan",
+        "name": "양평 중미산천문대",
+        "gu": "경기 양평군",
+        "lat": 37.58249,
+        "lon": 127.45839,
+        "h": 9.8,
+        "exclusionRadius": 19,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 387.47,
+      "meta": {
+        "id": "astro-yangpyeong-jungmisan",
+        "r": 23,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-astro-starlight-park.glb",
+        "ry": 0.75,
+        "scale": 1,
+        "coll": [
+          [
+            -10.5,
+            6.5,
+            -9.5,
+            0.5,
+            9.8
+          ],
+          [
+            7,
+            14,
+            -6.5,
+            1.5,
+            3.6
+          ],
+          [
+            -14.5,
+            -10.5,
+            4.5,
+            8.5,
+            3.4
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.58249,
+        127.45839,
+        21,
+        "별빛공원 양평 중미산천문대"
+      ],
+      "i18n": {
+        "양평 중미산천문대": "Yangpyeong Jungmisan Observatory",
+        "경기 양평군": "Yangpyeong, Gyeonggi"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "summit",
+      "hero": {
+        "id": "astro-hwacheon-chokyungchul",
+        "name": "화천 조경철천문대",
+        "gu": "강원 화천군",
+        "lat": 38.1173,
+        "lon": 127.43369,
+        "h": 15.28,
+        "exclusionRadius": 21,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 1040.6,
+      "meta": {
+        "id": "astro-hwacheon-chokyungchul",
+        "r": 25,
+        "far": false,
+        "near": 1800,
+        "pre": 360,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-summit-dome.glb",
+        "ry": 0.45,
+        "scale": 1.05,
+        "coll": [
+          [
+            -12.08,
+            1.58,
+            -8.93,
+            4.73,
+            15.28
+          ],
+          [
+            1.58,
+            15.23,
+            -6.83,
+            4.73,
+            8.61
+          ],
+          [
+            -15.23,
+            -12.08,
+            -4.2,
+            2.1,
+            4.73
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.1173,
+        127.43369,
+        23,
+        "산정천문대 화천 조경철천문대"
+      ],
+      "i18n": {
+        "화천 조경철천문대": "Hwacheon Cho Kyung-chul Observatory",
+        "강원 화천군": "Hwacheon, Gangwon"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "planetarium",
+      "hero": {
+        "id": "astro-chungju-goguryeo",
+        "name": "충주 고구려천문과학관",
+        "gu": "충북 충주시",
+        "lat": 37.04557,
+        "lon": 127.8555,
+        "h": 12.47,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 260,
+      "meta": {
+        "id": "astro-chungju-goguryeo",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-planetarium.glb",
+        "ry": 0.85,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.81,
+            -0.51,
+            -10.71,
+            4.59,
+            11.02
+          ],
+          [
+            -0.51,
+            15.81,
+            -8.67,
+            4.59,
+            12.47
+          ],
+          [
+            -14.08,
+            -10.4,
+            6.32,
+            10,
+            4.28
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.04557,
+        127.8555,
+        24,
+        "시민천문대 충주 고구려천문과학관"
+      ],
+      "i18n": {
+        "충주 고구려천문과학관": "Chungju Goguryeo Astronomical Science Museum",
+        "충북 충주시": "Chungju, Chungbuk"
+      }
+    },
+    {
+      "category": "observatory-astronomy",
+      "variant": "planetarium",
+      "hero": {
+        "id": "astro-cheongyang-chilgapsan",
+        "name": "청양 칠갑산천문대",
+        "gu": "충남 청양군",
+        "lat": 36.41723,
+        "lon": 126.86531,
+        "h": 12.47,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 291.98,
+      "meta": {
+        "id": "astro-cheongyang-chilgapsan",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 320,
+        "ev": 640,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.3,
+        "glb": "models/heroes/shared-kr-astro-planetarium.glb",
+        "ry": 1,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.81,
+            -0.51,
+            -10.71,
+            4.59,
+            11.02
+          ],
+          [
+            -0.51,
+            15.81,
+            -8.67,
+            4.59,
+            12.47
+          ],
+          [
+            -14.08,
+            -10.4,
+            6.32,
+            10,
+            4.28
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.41723,
+        126.86531,
+        24,
+        "시민천문대 청양 칠갑산천문대"
+      ],
+      "i18n": {
+        "청양 칠갑산천문대": "Cheongyang Chilgapsan Observatory",
+        "충남 청양군": "Cheongyang, Chungnam"
+      }
+    }
+  ],
+  "own": {
+    "astro-gimhae": "planetarium",
+    "astro-miryang-arirang": "planetarium",
+    "astro-yeongcheon-bohyunsan": "summit",
+    "astro-uiryeong-hanusan": "summit",
+    "astro-yeongyang-firefly": "starlight"
+  }
+}

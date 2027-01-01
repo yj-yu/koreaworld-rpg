@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-grand-josun",
+  "kind": "landmark",
+  "name": "Grand Josun Busan (그랜드 조선 부산)",
+  "files": [
+    "models/heroes/haeundae-grand-josun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.16306,
+    35.160155
+  ],
+  "notes": "Haeundae beachfront hotel with a folded street elevation, two-storey stone grid, louvred roof and 17.5 m outdoor swimming pool on floor six (hotel facilities guide). Public photos and KR outline (OpenStreetMap contributors, ODbL). Heights, pool setback and rear details estimated. No branding or photographs in the GLB."
+}

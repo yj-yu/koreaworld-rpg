@@ -1,0 +1,19 @@
+{
+  "id": "uiseong-manchwidang",
+  "kind": "landmark",
+  "name": "Manchwidang House, Uiseong (의성 만취당)",
+  "files": [
+    "models/heroes/uiseong-manchwidang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.762101,
+    36.424225
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0018250000000-37. Documented there and shown: hall of 1582 to 1584 on round posts below and above the floor, two bays of rooms added to the east in 1727 and one to the west in 1764, which made the plan a T, short strong brackets on the columns, double eaves, 93 square metres. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0043273) adds hip and gable roof over the hall and gable roofs over the rooms, open east side, board doors to the west, four lattice leaves to the south, no doors to the north, narrow porch and fire holes on the south side of the rooms, props under the corners, mortar at the eave tiles, walled yard, name board on the beam. Read by eye from the official photographs: north side with the wide gable over a floor of two open bays, warm plaster between brown posts, rows of tiles set in the gable, new pale rafters, row of field stones along the yard, earth wall with a stone foot, pine. Estimated: widths of single bays, heights, windows of the rooms, chimney. Place, heading and the T of 13.8 by 14.8 m follow the mapped outline. The ground is levelled: the fall towards the south is drawn as a low edge on the north side. Left out: the verse boards inside, the wall and side gate to the west (a mapped lane touches the eaves there), the main house to the east."
+}

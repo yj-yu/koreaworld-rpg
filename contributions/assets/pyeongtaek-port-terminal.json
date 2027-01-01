@@ -1,0 +1,19 @@
+{
+  "id": "pyeongtaek-port-terminal",
+  "kind": "landmark",
+  "name": "Pyeongtaek Port International Passenger Terminal (평택항 국제여객터미널)",
+  "files": [
+    "models/heroes/pyeongtaek-port-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.855247,
+    36.945673
+  ],
+  "notes": "Original Blender model of the terminal in Poseung-eup that opened in December 2024 and handles the passengers now, although ferries still used another berth with a shuttle bus in 2026 (https://www.kyeongin.com/article/1758665). Site and outline from Overture Maps and OpenStreetMap contributors (ODbL), which agree with Esri World Imagery (viewed only). The picture gives the waist, the roof that dips there and rises to the south hall, the sunken pale roof with plant, solar fields, white rolled roof ends, the quay side terrace and the covered walks. Three storeys and the pipes 24 to 26 m up in the central hall after https://viva100.com/article/20260619500013 . Height of the northern part from its shadow. No photograph could be opened: facades, floor heights, doors, height of terrace and walks, colours of walls and lamps are estimates (est 1, approxDims, approxFacade). The two arched ship bridges on the quay are not part of the model. Generated via scripts/blender/gen_hero_pyeongtaek_port_terminal.py with vertex colours only, no copied imagery or logos."
+}

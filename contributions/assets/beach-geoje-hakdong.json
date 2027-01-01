@@ -1,0 +1,19 @@
+{
+  "id": "beach-geoje-hakdong",
+  "kind": "landmark",
+  "name": "Geoje Hakdong Black Pebble Beach Boardwalk (거제 학동 흑진주 몽돌해변 데크)",
+  "files": [
+    "models/heroes/beach-geoje-hakdong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.640685,
+    34.773645
+  ],
+  "notes": "Hakdong black pebble beach, 1.2 km long and 50 m wide: https://www.telltrip.com/domestic-travel/geoje-hakdong-mongdol-beach/ . The deck stands beside the shore lane mapped in OpenStreetMap (ODbL). Its size and place, the stacked pebble sculpture, pergola, shower hut and watch stand are estimated. Place checked against public aerial imagery (viewed only)."
+}

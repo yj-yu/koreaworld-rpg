@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-gwell-cinema",
+  "kind": "landmark",
+  "name": "Gwell City Mall II, Cheongju (청주 지웰시티몰 2관)",
+  "files": [
+    "models/heroes/cheongju-gwell-cinema.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4278774,
+    36.6433184
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-gwell.mjs. OpenStreetMap contributors (ODbL), ways 892375858 and 892375859. Heights, lights and details estimated from map heights and the Daenong project photographs. Original screen graphics. See audit/regional-landmarks/cheongju-gwell.md."
+}

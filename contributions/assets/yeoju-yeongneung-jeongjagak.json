@@ -1,0 +1,19 @@
+{
+  "id": "yeoju-yeongneung-jeongjagak",
+  "kind": "landmark",
+  "name": "Jeongjagak of King Sejong's tomb, Yeoju (여주 세종대왕릉 정자각)",
+  "files": [
+    "models/heroes/yeoju-yeongneung-jeongjagak.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6028539,
+    37.3073296
+  ],
+  "notes": "Original Blender model of the tomb precinct of King Sejong and Queen Soheon: T-shaped shrine, one wide mound with railing in a walled court with two offering tables and rows of stones, a side house on each side, stele house, broad slanting stone path, paved square and red gate. The T plan follows the map outline (OpenStreetMap and Overture Maps, ODbL). In Esri World Imagery, viewed only, all parts stand about 9 m north east of the mapped outlines, so the group was moved there; the mound, the many sided wall, the stones, side houses, stele house, path direction and square follow the same picture. Ground heights come from the elevation tiles of the game. Heights, bays, door lattice, the gate, path levels, ground lights and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces, not copies. Vertex colours only, no copied imagery, lettering or logos."
+}

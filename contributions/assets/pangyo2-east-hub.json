@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-east-hub",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, Business Support Hub (제2판교 기업지원허브)",
+  "files": [
+    "models/heroes/pangyo2-east-hub.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0993771,
+    37.4135482
+  ],
+  "notes": "Mapped outline (OpenStreetMap, ODbL). Facades follow published photographs and renderings, looked at but not copied. The rear fronts, storey heights, levels, colours and lights are estimated. No logos or tenant signs."
+}

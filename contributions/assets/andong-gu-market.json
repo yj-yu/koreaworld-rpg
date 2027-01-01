@@ -1,0 +1,19 @@
+{
+  "id": "andong-gu-market",
+  "kind": "landmark",
+  "name": "Andong Gu Traditional Market (안동 구시장)",
+  "files": [
+    "models/heroes/andong-gu-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.727084,
+    36.5645418
+  ],
+  "notes": "Roofed market lanes with a gate on each side from https://www.kyongbuk.co.kr/news/articleView.html?idxno=2003588; chicken alley at Seobu-dong 185 from https://www.trvlogue.com/ko/andong-jjimdak-alley. Both gates with the curved dark metal roof, white letters, pink faceted rooster head, orange plates, screen, picture boards and corner shops follow the photos on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=95f2811b-7ad2-42b4-8bd2-b167decdd466 (looked at only) and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c6c265ba-7d0b-4989-ba77-5dfe0d7bac24 (looked at only). Lane line, width and side lanes from OpenStreetMap (ODbL). Estimated: gate sizes, that the second gate looks like the photographed one, roof height, shop rows and blank signs, which replace five generic houses along the lane; pictures and screen show plain colours only."
+}

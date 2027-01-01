@@ -1,0 +1,19 @@
+{
+  "id": "jecheon-hyanggyo",
+  "kind": "landmark",
+  "name": "Jecheon County School (Jecheonhyanggyo) (제천향교)",
+  "files": [
+    "models/heroes/jecheon-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.218039,
+    37.14165
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001050000000-33. Documented there and shown: shrine hall, lecture hall with the two dormitories before it. Three bays by two with a gabled roof for the shrine hall, three bays by two with a hip and gable roof for the lecture hall and four bays by one for the dormitories come from the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0051503). It gives the dormitories gabled roofs; the official drone photograph shows small lower slopes under their gables, which are modelled. Read by eye from the official photographs: in the official drone photograph the axis of gate pavilion, study court with a dormitory on either side, lecture hall, small gate and shrine, the broad flight, the pavilion on tall red posts with a pale railing under a hipped roof, blue green doors of the lecture hall and the shrine, ochre walls, the lawn, the wall round the shrine court. Estimated: every single place: the map (OpenStreetMap, Overture Maps) holds one outline of 56 by 30 m round the school, which gives the heading and the axis. The buildings stand on it in the order of the drone photograph at round distances. The front looks to the road, where the ground falls. Bay widths, levels and heights, the ground floor doors of the pavilion, the emblem on the inner gate (taken from the older street gate of the first photograph) and the strokes on the board are estimates too. Left out: the small house beside the shrine court."
+}

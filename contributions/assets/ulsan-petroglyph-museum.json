@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-petroglyph-museum",
+  "kind": "landmark",
+  "name": "Ulsan Petroglyph Museum (울산암각화박물관)",
+  "files": [
+    "models/heroes/ulsan-petroglyph-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.170574,
+    35.608126
+  ],
+  "notes": "Position, building area and outdoor reproductions: https://www.ktriptips.com/eng/culture/1957136 . Plan and 11 m height: OpenStreetMap contributors (ODbL). Whale-like building: https://www.famtimes.co.kr/news/articleView.html?idxno=706559 . Roof curve, timber ribs, openings, colours and the rocks are estimated."
+}

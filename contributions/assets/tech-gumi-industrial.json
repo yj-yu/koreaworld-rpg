@@ -1,0 +1,19 @@
+{
+  "id": "tech-gumi-industrial",
+  "kind": "landmark",
+  "name": "Gumi National Industrial Complex Plaza (구미 국가산단 광장)",
+  "files": [
+    "models/heroes/tech-gumi-industrial.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.364604,
+    36.111158
+  ],
+  "notes": "Export Industry Tower at the Gwangpyeong rotary, the entrance of the Gumi national industrial complex: 40 m tall, 18 m across, 1976, a spire over a hexagonal turtle shaped base of red brick with a shaft in three parts (https://www.imaeil.com/page/view/2026052111325455122). Six white curved ribs and their bearing, the brick faces behind a white rim, the stout lower shaft with a shoulder near 10 m, the slim spire, the round court and three curved walls follow an aerial view and the shadow it shows (Esri World Imagery, looked at only). It stands about 23 m east of the real point (36.11114, 128.364343), because the road data (OpenStreetMap, ODbL) draws the two carriageways as one road through the rotary. Rib curve, joints, wall height and lamps are estimated."
+}

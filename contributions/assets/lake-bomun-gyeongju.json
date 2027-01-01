@@ -1,0 +1,19 @@
+{
+  "id": "lake-bomun-gyeongju",
+  "kind": "landmark",
+  "name": "Gyeongju Bomun Lake Lakeside Plaza (경주 보문호 호반광장)",
+  "files": [
+    "models/heroes/lake-bomun-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2842692,
+    35.8427875
+  ],
+  "notes": "The 15 m egg sculpture after the story of King Hyeokgeose in the central lakeside square from https://www.koreatimes.co.kr/lifestyle/travel-food/20251029/ancient-silla-capital-illuminated-for-apec and https://kbmaeil.com/article/20251016500229; 21 light posts from https://www.heraldk.com/article/2025101903563628510. Estimated: exact spot on the east shore, 10 m width, rib pattern, paving, steps, benches. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

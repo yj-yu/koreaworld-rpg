@@ -1,0 +1,64 @@
+// The four atlas rows run from the roof down. CanvasTexture flips Y, so
+// a one-storey wall at V = 0..0.25 samples the last row. Keep five lights.
+const lights = ['...W', 'C...', '..WW', '.W..'];
+// Pools and guards use this unlit point. The conservatory samples a wider
+// area around it, so leave both neighbouring panes and the one below dark.
+export const WATER_UV = [96 / 256, 1 - 39 / 256];
+
+// Near glass is a non-indexed list of triangles. Pin the flat tops and
+// undersides to one unlit texel. Leave pitched panes and walls alone.
+export function clearGlassCaps({ pos, uv }) {
+  for (let i = 1, j = 0; i < pos.length; i += 9, j += 6) {
+    if (pos[i] === pos[i + 3] && pos[i] === pos[i + 6]) {
+      for (let n = 0; n < 6; n++) uv[j + n] = WATER_UV[n % 2];
+    }
+  }
+}
+
+export function paintGlass() {
+  const S = 256, B = 64;
+  const canvas = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    return c;
+  };
+  const dc = canvas(), ec = canvas();
+  const dg = dc.getContext('2d', { alpha: false }), eg = ec.getContext('2d', { alpha: false });
+  dg.fillStyle = '#a2b2c0';
+  dg.fillRect(0, 0, S, S);
+  eg.fillStyle = '#000000';
+  eg.fillRect(0, 0, S, S);
+
+  const tones = [['#b2cce0', '#84a4bf'], ['#c2d8ea', '#94b2cc'], ['#a8c0d6', '#7b98b2']];
+  const tint = ['1010', '2121', '0212', '1020'];
+  for (let r = 0; r < 4; r++) {
+    const y = r * B;
+    dg.fillStyle = '#6c7c8c';
+    dg.fillRect(0, y, S, 13);
+    dg.fillStyle = '#d4dde6';
+    dg.fillRect(0, y + 13, S, 2);
+    for (let c = 0; c < 4; c++) {
+      const x = c * B, light = lights[r][c];
+      const tone = tones[tint[r][c]], grd = dg.createLinearGradient(0, y + 16, 0, y + B - 2);
+      grd.addColorStop(0, tone[0]);
+      grd.addColorStop(1, tone[1]);
+      dg.fillStyle = grd;
+      dg.fillRect(x + 3, y + 16, B - 6, B - 18);
+      dg.fillStyle = 'rgba(255,255,255,0.22)';
+      dg.fillRect(x + 3, y + 16, B - 6, 7);
+      if (light !== '.') {
+        eg.fillStyle = light === 'C' ? '#bfe2ff' : '#ffd28a';
+        eg.fillRect(x + 5, y + 18, B - 10, B - 22);
+      }
+    }
+  }
+
+  // Each mullion straddles the repeat boundary, with a light and a shaded edge.
+  for (let x = 0; x < S; x += B) {
+    dg.fillStyle = '#dbe4ec';
+    dg.fillRect(x, 0, 3, S);
+    dg.fillStyle = '#6c7c8c';
+    dg.fillRect(x + B - 2, 0, 2, S);
+  }
+  return [dc, ec];
+}

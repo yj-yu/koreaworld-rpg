@@ -1,0 +1,19 @@
+{
+  "id": "changwon-bonglimsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda from Bonglimsa Temple Site, Changwon (창원 봉림사지 삼층석탑)",
+  "files": [
+    "models/heroes/changwon-bonglimsa-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.65266473461,
+    35.2459410051332
+  ],
+  "notes": "Keep unplaced. Sangbuk Elementary School, Changwon (https://encykorea.aks.ac.kr/Article/E0023853). The provisional KHS origin [128.65266473461, 35.2459410051332] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800260000) and local record [128.653281, 35.246904] (https://kor.clubrichtour.co.kr/bbs/board.php?bo_table=public_nvpc_cltur&wr_id=896) differ by about 121 m. Verify footing center, grade and carved-face bearing.\n\nReported dimensions and construction. The Academy of Korean Studies gives a total height of 2.70 m, relocation in 1960, two steps cut into one capstone, a repaired first story and a door carved on the second story (https://encykorea.aks.ac.kr/Article/E0054097). The granite assembly excludes fragments at the former temple site (https://www.nrich.go.kr/gaya/page.do?menuIdx=746).\n\nRoof supports. KHS describes four ledges per roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113800260000&ctptUid=13898859694471402453), the Academy three. The model follows KHS. Four are visible under the middle roof in the 2017 oblique (https://devin.aks.ac.kr/image/00238f1b-2d88-45c9-8fac-ef86146bc569?preset=orig). The upper roof has additional photographic support (https://12977705.tistory.com/8728075?category=524494). The lowest count remains an inference.\n\nModel estimates in meters. Ground contact is 1.42 m square, maximum base width 1.48 m and roof spans 1.08, 0.98 and 0.785 m from bottom to top. The repair line, 1 to 4 mm incisions, colors, joints and crown profile are estimated. The rear faces and upper drip groove remain unresolved.\n\nSilhouette. At equal lowest-rim-to-tip height the middle and upper rims appear 13.3% and 19.2% wider than in the school photograph (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/1641380.jpg). The frontal photograph (https://devin.aks.ac.kr/image/566818b0-6fab-4346-8ac4-1a69c3442d78?preset=orig) does not support uniform narrowing. A measured elevation is needed.\n\nOriginal Blender geometry in meters, +Y up, base centered at Y=0. Blender reimport passed 15,152 ray probes. Three roofs narrow toward a rounded crown. The second-story door has a sill on local +Z. The adjoining +X outline has an estimated open bottom. Lintel centers recede 4 and 3 mm respectively. Neither face has a verified compass bearing.\n\nValidated at 535,524 bytes, 10,038 triangles, one draw call and no textures. See audit/regional-landmarks/changwon-bonglimsa-pagoda.md for the comparison views, detailed measurements and checks."
+}

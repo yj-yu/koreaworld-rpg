@@ -1,0 +1,19 @@
+{
+  "id": "andong-imcheonggak",
+  "kind": "landmark",
+  "name": "Imcheonggak House (안동 임청각)",
+  "files": [
+    "models/heroes/andong-imcheonggak.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.74472,
+    36.56513
+  ],
+  "notes": "Imcheonggak: main house on stepped terraces with a plan like the character for use, servants wing along the front, T-plan pavilion Gunjajeong with a gable roof over the rooms and a hip and gable roof over the hall, and a pond (https://encykorea.aks.ac.kr/Article/E0034661); outline and direction from OpenStreetMap (ODbL). The pavilion with its plastered room block stepping forward under the gable, lattice door, plank window, railed veranda on posts, stone stair and white tile ends follows the photo on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9920c7fa-f596-46de-9ae5-cf378762f752 (looked at only); its size and place follow an Esri World Imagery aerial view (looked at only). How rows and yards of the main house divide, bay counts, heights, the back of the pavilion, pond size and garden walls are estimated."
+}

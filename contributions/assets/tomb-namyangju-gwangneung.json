@@ -1,0 +1,19 @@
+{
+  "id": "tomb-namyangju-gwangneung",
+  "kind": "landmark",
+  "name": "Namyangju Gwangneung Royal Tomb (남양주 광릉)",
+  "files": [
+    "models/heroes/tomb-namyangju-gwangneung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1772087,
+    37.7522814
+  ],
+  "notes": "Original Blender model of the precinct: ritual hall, a small house, the red gate and both walled courts, the king's on the west ridge and the queen's on the east ridge. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. Mounds with a railing and no screen slabs, the V shaped layout and the three bay hall with a two bay porch follow https://encykorea.aks.ac.kr/Article/E0005099. Trees hide the stele house in the picture, so it is left out. The distance of the red gate is an estimate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_namyangju_gwangneung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

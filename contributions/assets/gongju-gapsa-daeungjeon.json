@@ -1,0 +1,19 @@
+{
+  "id": "gongju-gapsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Gapsa Temple, Gongju (공주 갑사 대웅전)",
+  "files": [
+    "models/heroes/gongju-gapsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.187666,
+    36.365357
+  ],
+  "notes": "Documented: early 17th century, five bays by three laid out in simple lengths of 8 and 12 feet, gable roof, bracket sets of one form at even distances on front and rear (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0021200000000|34). Place, heading and the 16 x 9.5 m size follow the mapped outline; end bays of 8 and middle bays of 12 feet (2.45 and 3.67 m) add up to its length. The ground falls to the west, which is the front. From the official photographs by eye: green lattice doors, gilt letters on a black board, dark pillar boards, red plank gables, terrace of squared stones with flights at both ends, two pairs of banner stones. Estimated: heights, carving, side walls, terrace depth; the rear has one set less a bay than the front to save geometry. The strokes on the board are not the real letters."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "songdo-tri-bowl",
+  "kind": "landmark",
+  "name": "Tri-Bowl, Songdo (인천 송도 트라이볼)",
+  "files": [
+    "models/heroes/songdo-tri-bowl.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.63484,
+    37.39429
+  ],
+  "notes": "Original Blender model. Incheon city describes a flat ceiling over a free-form curved floor, floating above a square water feature and reached by a long bridge underneath (https://www.incheon.go.kr/culture/CU020901/view?fcltySn=34). The architects' text on gooood lists exposed concrete on the lower shell, aluminium panels on the upper shell and a rectangular pond (https://www.gooood.cn/en/incheon-tri-bowl-by-iarc-architects.htm). Roof outline and position from Overture Maps and OpenStreetMap (ODbL). Pool edge, bridge line from the south promenade, pale roof with its kerb, joints and 13 prism skylights follow satellite pictures (Esri World Imagery, viewed only). That picture lies about 18 m east and 11 m south of the mapped outline, so the pool and bridge were moved back with it. Grey panels above cast concrete, concrete saddles, low walk and promenade rail follow a photo on korean.visitkorea.or.kr (viewed only). Height (18 m, the map says 20 m), bowl section, feet, the last leg of the walk, porch, panel size, skylight height and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_songdo_tri_bowl.py, no copied imagery or logos."
+}

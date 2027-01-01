@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-yeosu-expo",
+  "kind": "landmark",
+  "name": "Yeosu Expo KTX Station (여수엑스포역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-yeosu-expo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7488,
+    34.753
+  ],
+  "notes": "Yeosu Expo Station (KTX terminus of the Jeolla line), rebuilt at full size on its mapped footprint (OpenStreetMap / regional building tiles, ODbL). Aerial views, used for comparison only, give the plan and the roofs: a fan-shaped western hall in three grey sections, a round drum with a blue-grey roof over the entrance, and an eastern bar with a light well behind a curved white roof and salmon end walls. General facts: https://en.wikipedia.org/wiki/Yeosu_Expo_station. Heights are estimated from shadow lengths beside the Expo sky tower. Facades, window grid, columns, porch, sign position, paving pattern and roof plant are estimated."
+}

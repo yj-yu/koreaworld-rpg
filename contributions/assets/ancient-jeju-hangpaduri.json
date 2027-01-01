@@ -1,0 +1,19 @@
+{
+  "id": "ancient-jeju-hangpaduri",
+  "kind": "landmark",
+  "name": "Jeju Hangpaduri Anti-Mongol Fortress Site (제주 항파두리 항몽유적지)",
+  "files": [
+    "models/heroes/ancient-jeju-hangpaduri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.407751,
+    33.452729
+  ],
+  "notes": "Memorial court of the Hangpaduri anti-Mongol site, moved from the car park to its real place and rebuilt. The plan (gate in the south wall, straight stone path, pale two-level terrace with ramp, side path to the hall and its flat-roofed annex, basalt walls, excavated building site) was read by eye from an aerial picture; the hall stands on its OpenStreetMap / Overture outline and the ground follows the elevation tiles. No image was copied. That the 1977 to 1978 works added the Sunuimun gate, the memorial stele and the hall is from the earlier research, see https://encykorea.aks.ac.kr/Article/E0051473 for the site. All heights, the tiled roofs, joinery, the broad form of the stele, the booth, the name stone and the arc of old gate pivot stones are estimated. The restored earthen fortress wall outside the court is not modelled."
+}

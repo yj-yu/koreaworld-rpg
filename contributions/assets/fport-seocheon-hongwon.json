@@ -1,0 +1,19 @@
+{
+  "id": "fport-seocheon-hongwon",
+  "kind": "landmark",
+  "name": "Hongwon Port, Seocheon (서천 홍원항)",
+  "files": [
+    "models/heroes/fport-seocheon-hongwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.50346,
+    36.161448
+  ],
+  "notes": "Documented: West Breakwater Light of Hongwon port, a round concrete tower 11 m high painted red at the end of the west (main) breakwater, focal plane 18 m, two red flashes every 6 s, https://ibiblio.org/lighthouse/krguns.htm . Position of the light, course and width of the breakwater, the mound of blocks round its end and the winding fishing pier with two footbridges on the sea side compared with satellite imagery. Tower profile, gallery, lantern, door, heights of walkway and pier above the sea (chosen so that the light comes to 18 m), wave wall, blocks, piles, railings, shelters and fittings are estimates. The white east light, the marina and the boats are not modelled."
+}

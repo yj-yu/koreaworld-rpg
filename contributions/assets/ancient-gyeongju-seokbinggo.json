@@ -1,0 +1,19 @@
+{
+  "id": "ancient-gyeongju-seokbinggo",
+  "kind": "landmark",
+  "name": "Gyeongju Wolseong Stone Icehouse (경주 월성 석빙고)",
+  "files": [
+    "models/heroes/ancient-gyeongju-seokbinggo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.223945,
+    35.833143
+  ],
+  "notes": "South door 2.01 m wide and 1.78 m high, vault direction, three vents under reused pagoda roof stones: https://encykorea.aks.ac.kr/Article/E0002894. Mound size, retaining walls, stele and board are estimated."
+}

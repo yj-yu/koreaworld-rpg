@@ -1,0 +1,19 @@
+{
+  "id": "daegu-old-normal-school",
+  "kind": "landmark",
+  "name": "Former Daegu Normal School Main Building and Auditorium (구 대구사범학교 본관과 강당)",
+  "files": [
+    "models/heroes/daegu-old-normal-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.601674,
+    35.862998
+  ],
+  "notes": "Teacher training school of the colonial period. Main building 1923 (1,293.9 m2) with a projecting flat roofed entrance on four square pillars in the middle of the front and two large ball shaped stones before them; auditorium 1925 (404.6 m2) with six half round dormers on the two slopes and buttresses at the corners. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000050000000-22; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, numbers of windows, the front facing the avenue to the north, creeper and trees. The record calls the roof of the auditorium hipped, the photographs show gables with a white coping, which is what the model has."
+}

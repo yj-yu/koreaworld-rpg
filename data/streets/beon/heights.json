@@ -1,0 +1,16 @@
+{ "rows": [
+  {"id":"10_-16/0","n":"한천로 석재 건물","was":7.8,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"10_-17/287","n":"덕릉로59바길 어두운 석재 건물","was":7,"to":18,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"10_-17/293","n":"덕릉로59자길 벽돌 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"10_-17/456","n":"덕릉로63가길 석재 건물","was":6.6,"to":11.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-15/64","n":"덕릉로42길 벽돌 건물","was":6.9,"to":11,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-16/27","n":"덕릉로41길 벽돌 건물","was":7.4,"to":10,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-16/351","n":"덕릉로42길 벽돌 건물","was":8.1,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-16/489","n":"덕릉로 어두운 벽돌 건물","was":5.2,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-16/543","n":"덕릉로51길 벽돌 건물","was":7.6,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-16/577","n":"도봉로96길 어두운 벽돌 건물","was":7.8,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-17/470","n":"한천로130가길 석재 건물","was":7.3,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-17/5","n":"도봉로96나길 어두운 벽돌 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, July 2024, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-17/579","n":"도봉로96다길 벽돌 건물","was":8,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"9_-17/706","n":"한천로130길 석재 건물","was":7.4,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

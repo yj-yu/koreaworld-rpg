@@ -1,0 +1,19 @@
+{
+  "id": "pohang-canal-hall",
+  "kind": "landmark",
+  "name": "Pohang Canal Hall (포항운하관)",
+  "files": [
+    "models/heroes/pohang-canal-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.377626,
+    36.02375
+  ],
+  "notes": "Front, glass bands, screen, fins, stairs and parasols from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=4c3384aa-2008-466c-bc7d-0b4d451c50ee; plan circles, the line of the foot bridge and the canopies from an aerial view; for reference only and not stored. Estimated: heights (from the photo with the plan circle), the side away from the camera, bridge piers and gradient. The screen is left blank."
+}

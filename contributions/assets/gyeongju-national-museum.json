@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-national-museum",
+  "kind": "landmark",
+  "name": "Gyeongju National Museum (국립경주박물관)",
+  "files": [
+    "models/heroes/gyeongju-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2278938,
+    35.8294126
+  ],
+  "notes": "Roof outline, bell pavilion place and size read from aerial views (Esri World Imagery, viewed only). Roof rise and pavilion height are estimated."
+}

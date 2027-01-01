@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ceramic-craft-hall",
+  "kind": "landmark",
+  "name": "Korean Traditional Ceramic Craft Museum and Climbing Kiln Garden Archetype (한국 전통 도자기 공예관과 가마 정원 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-ceramic-craft-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4192,
+    37.3088
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional ceramic craft halls and pottery museums with warm granite and kiln-brick exhibition hall, rhythmic cedar louver facade, curved celadon-glazed roof ridge and closed timber soffit, traditional stepped clay climbing kiln (deungyo) with glowing hearth ports and brick chimney under an open timber shelter, monumental faceted celadon maebyeong vase sculpture on octagonal granite plinth, anchored Korean red pines, bamboo planter, benches, bollards, and deep retaining skirt (est, approxFacade, approxDims)."
+}

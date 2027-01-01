@@ -1,0 +1,19 @@
+{
+  "id": "boeun-udang-house",
+  "kind": "landmark",
+  "name": "Udang House, Boeun (보은 우당고택)",
+  "files": [
+    "models/heroes/boeun-udang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.790091,
+    36.468514
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001340000000-33. Documented there and shown: built from 1919 to 1921; guest quarters facing south and women's quarters on their left, both on an H plan with the hall in the middle and outer floors in front and behind, servants' range on a U plan round the women's quarters with gate, rooms and stores, shrine to the north beside a house for the rites with a covered way between them, inner wall. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0023502) adds 8 by 6 bays for both houses, bases of three and two courses, a hall of four bays, the women's quarters facing west, hip and gable roofs, a shrine of 3 by 2 bays. Read by eye from the official photographs: brick with pale joints under the floors, fret railings and white fret doors of the guest quarters, kitchen boards with barred slits and small fret windows above, lawn with a stone edge and clipped trees, a small tiled gate in the wall. Estimated: the map has no outline: position round the official point, distances, bays in metres and heights. The servants' range has 17 bays in front and 9 on each side here (18, 11 and 10 are given), the raised gate stands in its middle, all posts of the open floors are round. Left out: the wide outer wall that fell in the flood of 1980, the bends at the end of the servants' range, the pine wood."
+}

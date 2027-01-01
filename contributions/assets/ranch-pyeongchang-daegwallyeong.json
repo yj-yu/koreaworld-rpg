@@ -1,0 +1,19 @@
+{
+  "id": "ranch-pyeongchang-daegwallyeong",
+  "kind": "landmark",
+  "name": "Daegwallyeong Sheep Ranch, Pyeongchang (평창 대관령 양떼목장)",
+  "files": [
+    "models/heroes/ranch-pyeongchang-daegwallyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7525,
+    37.6885
+  ],
+  "notes": "Walk, farm lanes, meadow outline and all eight buildings traced from the satellite picture (World Imagery, server.arcgisonline.com) and compared with the pictures on korean.visitkorea.or.kr (ms_detail cotid 3cc094b0-7a97-46cd-8649-87378cb24484). The concrete loop, the brick red barns with purple grey metal roofs and the wooden hut follow those pictures. Estimated: building heights, windows, the exact spot of the hut beside the lane junction, number of trees and sheep. The ground follows the public elevation tiles."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-park-carousel",
+  "kind": "landmark",
+  "name": "Park Carousel (회전목마)",
+  "files": [
+    "models/heroes/shared-kr-park-carousel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.28159019,
+    35.83617241
+  ],
+  "notes": "Original model by scripts/gen-park-rides.mjs. Separate frame, moving Ride assembly and night lights. Two rings of sculpted horses. Shared illustrative style, not a seat survey. References for the profile and paint: https://www.gjw.co.kr/Contents/contents.php?cmsNo=DB0200/view/6 and https://commons.wikimedia.org/wiki/File:회전목마_에버랜드_2025.jpg"
+}

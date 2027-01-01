@@ -1,0 +1,19 @@
+{
+  "id": "cheonan-pentaport-103",
+  "kind": "landmark",
+  "name": "Cheonan Pentaport 103 and Pentaport Mall (천안 펜타포트 103동과 펜타포트몰)",
+  "files": [
+    "models/heroes/cheonan-pentaport-103.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1014851,
+    36.7984513
+  ],
+  "notes": "Original geometry by scripts/gen-cheonan-pentaport.mjs. Footprints from OpenStreetMap contributors (ODbL). Estimated exterior and lighting. See audit/regional-landmarks/cheonan-pentaport.md."
+}

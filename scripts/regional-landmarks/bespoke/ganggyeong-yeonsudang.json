@@ -1,0 +1,101 @@
+{
+ "hero": {
+  "id": "ganggyeong-yeonsudang",
+  "name": "강경 구 연수당 건재 약방",
+  "gu": "논산",
+  "lat": 36.162017,
+  "lon": 127.01835,
+  "h": 8.12,
+  "exclusionRadius": 18,
+  "exclusionOutline": [
+   [
+    4.47,
+    -9.39
+   ],
+   [
+    6.09,
+    0.99
+   ],
+   [
+    15.55,
+    5.95
+   ],
+   [
+    12.08,
+    13.09
+   ],
+   [
+    -2.02,
+    5.93
+   ],
+   [
+    -3.95,
+    -8.24
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 6.18,
+ "meta": {
+  "id": "ganggyeong-yeonsudang",
+  "r": 18,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/ganggyeong-yeonsudang.glb",
+  "ry": -1.4353,
+  "coll": [
+   [
+    -8.6,
+    5.2,
+    -2.3,
+    2.3,
+    6
+   ],
+   [
+    -5.2,
+    1.4,
+    -5.5,
+    -2.3,
+    2.6
+   ],
+   {
+    "pts": [
+     [
+      7.8,
+      -12.7
+     ],
+     [
+      12.6,
+      -9.8
+     ],
+     [
+      7.2,
+      -4.7
+     ],
+     [
+      2.4,
+      -7.6
+     ]
+    ],
+    "h": 3
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.162017,
+  127.01835,
+  21,
+  "실제 건물 강경 구 연수당 건재 약방"
+ ],
+ "i18n": {
+  "강경 구 연수당 건재 약방": "Former Yeonsudang Herbal Pharmacy, Ganggyeong",
+  "논산": "Nonsan"
+ }
+}

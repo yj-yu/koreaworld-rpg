@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-tea-terrace-pavilion",
+  "kind": "landmark",
+  "name": "Korean Terraced Green Tea Field Pavilion and Rest Shelter Archetype (한국 계단식 녹차밭 전망정자와 다원 쉼터 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-tea-terrace-pavilion.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.07796,
+    34.71585
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean terraced green tea and herb gardens with contour-stepped earth terraces and deep -6.5 m stone skirt, sculpted evergreen tea hedge rows, ascending central granite and timber garden stairway, elevated octagonal Korean timber viewing pavilion with thick closed-soffit curved giwa roof and warm under-eave lantern lighting, west cedar tea-house rest shelter with pitched giwa roof, anchored camellia and pine trees, benches, and stone step-guide lanterns without commercial brands (est, approxFacade, approxDims)."
+}

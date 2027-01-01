@@ -1,0 +1,19 @@
+{
+  "id": "lit-pyeongchang-leehyoseok",
+  "kind": "landmark",
+  "name": "Lee Hyo-seok Literature Hall, Pyeongchang (평창 이효석문학관)",
+  "files": [
+    "models/heroes/lit-pyeongchang-leehyoseok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.370154,
+    37.613323
+  ],
+  "notes": "Original geometry from scripts/gen-lit-pyeongchang-leehyoseok.mjs. The plan of the hall, the curved wing, the round lawn, the timber deck, the gate on the drive and the open air theatre follow the public building footprints and satellite pictures. The look was compared with photographs on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=b77be41d-c1d8-4b06-a0da-2e5abdb9c425 : one storey brick piers between dark framed glazing, boarded gables, shingle roofs with deep eaves, brick paving, bowl planters, white glazed link, pale gate pylons with a flat canopy. The seated statue on the deck is left out; only the plain desk is shown. Heights, bay count, the levelled hilltop with its grass banks and all colours are estimates (est, approxFacade, approxDims). The thatched birthplace, mill and buckwheat field of the earlier model stand elsewhere in the village and were removed. The gate and boards carry no lettering. No image, logo, texture or external model is embedded."
+}

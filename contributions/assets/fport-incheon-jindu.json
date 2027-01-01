@@ -1,0 +1,19 @@
+{
+  "id": "fport-incheon-jindu",
+  "kind": "landmark",
+  "name": "Jindu harbour fish market, Yeongheungdo (인천 영흥 진두항 수산물직판장)",
+  "files": [
+    "models/heroes/fport-incheon-jindu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4968858,
+    37.2542835
+  ],
+  "notes": "Original Blender model of the Yeongheung fisheries co-op direct sales market on the Jindu quay. Its address Yeongheung-ro 109-12, the point and an interior with stalls on both sides of a seated aisle come from https://www.ktriptips.com/kor/shopping/2782203. Incheon City writes that after fires in 2021 and 2022 the traders used temporary space while a new building neared completion (https://www.incheon.go.kr/goodmorning/GOOD010501/view?nttNo=2041816). The 31.6 by 88.4 m outline is the map outline at that point (OpenStreetMap contributors and others via Overture Maps, ODbL) and may still show the hall before the rebuilding. The blue gabled sheet roof with six small vents on the ridge follows the satellite picture (Esri World Imagery, viewed only, possibly from before the fires); its white roof lettering and emblem are left out. No photograph of the new hall was found: height, wall colours, doors, canopies, steps and quay equipment are estimates (est 1, approxDims, approxFacade). Doors step with the ground model, which slopes more than the real quay. Lettering only says fish market. Generated via scripts/blender/gen_hero_fport_incheon_jindu.py."
+}

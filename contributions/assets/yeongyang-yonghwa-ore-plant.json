@@ -1,0 +1,19 @@
+{
+  "id": "yeongyang-yonghwa-ore-plant",
+  "kind": "landmark",
+  "name": "Former Yonghwa Mine Ore Dressing Plant, Yeongyang (영양 구 용화광산 선광장)",
+  "files": [
+    "models/heroes/yeongyang-yonghwa-ore-plant.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.13514,
+    36.81105
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0002550000000|37): built by a Japanese mining company in 1939 to dress gold, silver, copper and zinc ore of Mt. Irwol, concrete structures in terraces along the slope, site of 3,971 m2. A deterioration survey of 2012 (Journal of Conservation Science 28-3) counts 13 layers, which the model keeps. No outline in the map. The terraces follow the raw elevation data along its fall line. Estimated from the official photographs: widths, tunnels, three round tanks, rows of footings, ports, stains, side stairs and rubble wall. Words on the notice board are the name of the place, its look is assumed."
+}

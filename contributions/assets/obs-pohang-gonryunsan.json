@@ -1,0 +1,19 @@
+{
+  "id": "obs-pohang-gonryunsan",
+  "kind": "landmark",
+  "name": "Pohang Gonryunsan Observatory (포항 곤륜산 전망대)",
+  "files": [
+    "models/heroes/obs-pohang-gonryunsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.39175,
+    36.13491
+  ],
+  "notes": "The old position was in the village below; the site is the 176 m summit behind Chilpo beach, placed on the peak of the terrain model. Artificial turf launch ground on a site of about 3,000 square metres with a small safety control room: https://news.tf.co.kr/read/ogmeta/2374849.htm . Turf outline, fence, windsocks, hut, sign, stone and the two laid out wings are estimated."
+}

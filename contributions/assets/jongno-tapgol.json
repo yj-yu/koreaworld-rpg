@@ -1,0 +1,19 @@
+{
+  "id": "jongno-tapgol",
+  "kind": "landmark",
+  "name": "Tapgol Park Declaration Monuments (탑골공원 독립선언 기념물)",
+  "files": [
+    "models/heroes/jongno-tapgol.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "lastdefiance20",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9886644,
+    37.5708443
+  ],
+  "notes": "Original procedural model by scripts/jongno/gen-nakwon.mjs. Photographs of the park on Seoul Mediahub (2023) were looked at for the curved granite wall with three dark plates, the statue on its pedestal and the row of bronze reliefs. Estimated: sizes, exact places, number of reliefs. The figures are invented and the plates carry no readable text."
+}

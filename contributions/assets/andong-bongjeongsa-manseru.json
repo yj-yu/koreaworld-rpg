@@ -1,0 +1,19 @@
+{
+  "id": "andong-bongjeongsa-manseru",
+  "kind": "landmark",
+  "name": "Bongjeongsa Manseru Pavilion (안동 봉정사 만세루)",
+  "files": [
+    "models/heroes/andong-bongjeongsa-manseru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6626754,
+    36.6531928
+  ],
+  "notes": "Bongjeongsa Manseru: gate pavilion of 5 by 3 bays under a gable roof, two storeys from outside and one from the yard (https://encykorea.aks.ac.kr/Article/E0067173); roof outline of 15 by 8.5 m, place and direction from OpenStreetMap (ODbL). Bay widths, heights, stairs, end walls, drum, fish, wind boards and colours are estimated."
+}

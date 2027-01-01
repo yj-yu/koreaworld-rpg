@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-eastrow",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, East Towers (판교테크노밸리 동쪽 타워)",
+  "files": [
+    "models/heroes/pangyo1-eastrow.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1120702,
+    37.4010201
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines, heights and storeys (OpenStreetMap, ODbL). The south and west sides of W Square with the filling station, of Hancom Tower and of DTC Tower follow a photograph on Wikimedia Commons that was looked at only. Dasan and Wemade repeat the walls of Hancom, whose west fronts line up with theirs in the same photograph; their other walls, IDIS Tower, north and east walls, storey heights, ground levels, roof plant and lights are estimates. No logos or tenant signs."
+}

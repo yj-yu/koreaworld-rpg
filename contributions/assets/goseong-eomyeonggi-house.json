@@ -1,0 +1,19 @@
+{
+  "id": "goseong-eomyeonggi-house",
+  "kind": "landmark",
+  "name": "Eo Myeonggi House, Goseong (고성 어명기 고택)",
+  "files": [
+    "models/heroes/goseong-eomyeonggi-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.517864,
+    38.314794
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001310000000-32. Documented there and shown: L plan of 4 by 3 bays in three rows under one roof, kitchen on the left with the cow shed pushed out before it, a roofed gap between them, guest rooms down the right side, mill on the left, servants' range on the right, shed behind. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0003727) adds the loft over the cow shed, single eaves of tile over both and the store of three bays behind, facing east. Read by eye from the official photographs: weathered boards, ochre plaster, white leaves folded back beside dark openings, base of squared stones in two steps, open corner on the right, white mortar at the tile ends. Estimated: one mapped outline gives place, heading and size of the house. Mill, servants' range and store stand on the sides the record names, their bays (except the store), distances and gabled roofs are a guess, as are heights, the wall and the trees. Left out: the rooms, the rice chest and the storage under the roof cannot be seen from outside."
+}

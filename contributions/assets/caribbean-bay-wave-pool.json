@@ -1,0 +1,19 @@
+{
+  "id": "caribbean-bay-wave-pool",
+  "kind": "landmark",
+  "name": "Caribbean Bay Outdoor Wave Pool (캐리비안 베이 실외 파도풀)",
+  "files": [
+    "models/heroes/caribbean-bay-wave-pool.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2015,
+    37.2963
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/wave-pool.mjs. Shore line: OpenStreetMap contributors (ODbL), way 842283065. The pale shelf, the green sill, the deep channel, two rock islands, the masts at the west shore, the solar panels on the wave house and the red tiled cabins follow the satellite picture (Esri World Imagery, viewed only). The ground under the pool and its beach is levelled, since the national terrain is too coarse for it. Estimates: water level, heights, the hull of the wreck, wave outlets, cabins, palms, parasols and lights. No logos or lettering."
+}

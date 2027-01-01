@@ -1,0 +1,25 @@
+# Taeha Lighthouse, Ulleungdo
+
+The regional worktree was clean at `3664564e` after Cheongsong Daejeonsa. Both tier-two candidates already had committed GLBs, manifests and generators. The hero files, manifests, placement metadata, regional branches and worktrees showed no Taeha asset. The Ulleung and Taeha issue search found no assignment. Wishlist #63 had no assignees or comments, and open regional PR #73 covers Busan Beomeosa. This model covers the present lighthouse tower on Daepunggam in Ulleung County. [Wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Present site and dimensions
+
+The Korea Tourism Organization identifies the station at 188 Taehadeungdae-gil in Seo-myeon and describes the approach via the Hyangmok monorail and coastal trail. The December 2019 article records a 2011 renovation and shows the round white tower attached to the station complex. The June 2023 close approach shows the same cylindrical shaft, flared gallery and domed lantern. The station's wings, rails at grade and antenna equipment are outside the asset scope. [Tourism Organization site](https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=80966) [Trail approach](https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=194329) [December 2019 publication](https://www.sumtoday.co.kr/article/view/isl201912240002) [June 2023 close approach](https://www.ibiblio.org/lighthouse/krulle.htm)
+
+- **Published dimensions.** The Lighthouse Directory identifies the 2011 tower and reports a 20 m tower height. The Korean Institute of Aids to Navigation gives 7.6 m and illustrates a different tower with an external box-like entry and a shallow single gallery rim. The 2019 article and tourism listing also give 7.6 m. The model uses the Directory's figure because its entry explicitly identifies and illustrates the current tower. A measured section would resolve the height discrepancy and establish the base datum. [Lighthouse Directory](https://www.ibiblio.org/lighthouse/krulle.htm) [Institute listing and older photograph](https://www.katon.or.kr/page/37)
+- **Modeling estimates.** The export is 7.10 x 20.00 x 7.10 m in glTF X, Y, Z. The shaft is 4.24 m across. The five annular courses expand to a 7.10 m gallery slab, and the round window reveals are 0.58 m across. Course count is a reading of the visible bands in the June 2023 photograph. Dimensions, rear continuity, mullion spacing and railing spacing are estimates. Geometry and plain materials were authored in Blender, using photographs for comparison.
+
+The provisional locator is WGS84 **[130.7971594, 37.5186080]** in longitude, latitude, from the named OpenStreetMap lighthouse node near the observatory. The model origin is the shaft center at Y=0, in meters with +Y up. Model +Z faces the photographed portholes. A registered footprint or georeferenced approach is needed for the exact center, grade and true bearing before placement. [OpenStreetMap lighthouse node](https://www.openstreetmap.org/node/444671223) [Map data attribution](https://www.openstreetmap.org/copyright)
+
+## Blender verification
+
+- The [trail approach render](ulleung-taeha-lighthouse-approach.jpg) was compared with the December 2019 approach for the straight cylindrical shaft, broad overhanging gallery, narrow lantern drum and low dome.
+- The [gallery soffit render](ulleung-taeha-lighthouse-gallery-soffit.jpg) was compared with the June 2023 close approach for the successive concentric projections and open railing above the slab. Reimported GLB checks measured the five corbel reaches from eight directions, the shaft and slab radii, height, centered base and all three recessed portholes. Viewpoints approximate the reference directions.
+
+Rebuild and verify with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_ulleung_taeha_lighthouse.py -- --review`.
+
+The focused landmark validator passed with **404,072 bytes, 7,128 triangles, three draw calls, zero embedded images and zero warnings**.
+
+## Next regional revision
+
+Queue the Buan Naesosa pagoda for the next revision round. The Academy records a drip groove, and the current model uses a continuous estimated 12 mm recess. Find a site-specific underside drawing or a clear corner close-up and use the January 2024 low and reverse views to identify the corresponding faces. Revise the groove if the reference establishes how it meets the corners, then repeat the low-oblique detail and courtyard silhouette checks. Keep the asset unplaced with its 3.46 m height, 1.43 m footing span, 442,820-byte and 8,588-triangle ceilings, one draw call and zero textures. [Cheongsong handoff](cheongsong-daejeonsa-pagoda.md#next-regional-revision) [Buan baseline](buan-naesosa-pagoda.md#upper-roof-rim-revision) [Academy description](https://encykorea.aks.ac.kr/Article/E0012490) [January 2024 approach photographs](https://dapsa.kr/blog/?p=127000) [NRICH survey catalogue](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=241&menuIdx=1046)

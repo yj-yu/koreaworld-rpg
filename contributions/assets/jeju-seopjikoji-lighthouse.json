@@ -1,0 +1,19 @@
+{
+  "id": "jeju-seopjikoji-lighthouse",
+  "kind": "landmark",
+  "name": "Jeju Seopjikoji Bangdupo Lighthouse (제주 섭지코지 방두포등대)",
+  "files": [
+    "models/heroes/jeju-seopjikoji-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.93377,
+    33.427479
+  ],
+  "notes": "Bangdupo Lighthouse on Bulgeun Oreum, the red scoria hill at the end of the Seopjikoji cape, Seogwipo. The list of lights at https://ibiblio.org/lighthouse/krseog.htm gives an active white octagonal concrete tower of 12 m with a gallery and a focal plane of 40 m; it gives no date. The position, the direction, the railed court of about 10 by 6.5 m, the brick terrace on its landward side and the path from the north were read by eye from satellite imagery, which was used for comparison only. The summit is built 4.3 m above the coarse game terrain, which still leaves the light lower than published. The taper, windows, lantern, railings, steps, court level, furniture and planting are estimated."
+}

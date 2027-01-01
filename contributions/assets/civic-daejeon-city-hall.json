@@ -1,0 +1,19 @@
+{
+  "id": "civic-daejeon-city-hall",
+  "kind": "landmark",
+  "name": "Daejeon Metropolitan City Hall (대전광역시청)",
+  "files": [
+    "models/heroes/civic-daejeon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.385031,
+    36.350415
+  ],
+  "notes": "The podium and red forecourt follow the mapped building and Esri World Imagery at 36.350415, 127.385031. The twin towers, six pairs of windows per side, central link and rows of columns follow Daejeon City's 2017 view at https://commons.wikimedia.org/wiki/File:Daejeon_City_Government_Hall_(17052901).jpg. The city lists 21 floors at https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=1848. Tower offsets corrected for apparent roof lean are approximate within a few metres. Heights, side walls, details, illumination and the game terrain fit are estimates."
+}

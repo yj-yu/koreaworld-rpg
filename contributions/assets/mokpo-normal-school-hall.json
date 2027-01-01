@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-normal-school-hall",
+  "kind": "landmark",
+  "name": "Main Hall of the Former Mokpo Normal School (구 목포사범학교 본관)",
+  "files": [
+    "models/heroes/mokpo-normal-school-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.403957,
+    34.808985
+  ],
+  "notes": "Built in 1954 as the main hall of the normal school with granite quarried around Mokpo, two storeys, 955 m2 built over, 2,042 m2 in all, gable and heavy canopy at the front entrance, rear canopy on posts that are larger at the foot than at the head. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002390000000-36; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of windows, the middle of the entrance front (seen only from the side), the rear wall, where the rear entrance stands, the autumn colour of the creeper as in the photographs."
+}

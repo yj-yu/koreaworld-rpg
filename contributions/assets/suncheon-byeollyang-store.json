@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-byeollyang-store",
+  "kind": "landmark",
+  "name": "Byeollyang Farm Cooperative Store, Suncheon (순천 별량농협 창고)",
+  "files": [
+    "models/heroes/suncheon-byeollyang-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.452553,
+    34.872888
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-224, Suncheon, and its photographs, used for comparison only): store of about 1933 built when a financial cooperative opened here, one storey of 330.58 m2, timber trusses without inner columns, boarded walls covered with corrugated sheets, and dormers for light and air. Red sheets in tiers on a concrete base, white leaves under a canopy in the gable, small vents in a row under the eaves and the side door follow the two photographs. Estimated: plan from the mapped outline (349 m2 with eaves). Which gable faces west, heights, the number of dormers and vents, the closed east gable and the north side are estimates. The timber structure inside is not modelled."
+}

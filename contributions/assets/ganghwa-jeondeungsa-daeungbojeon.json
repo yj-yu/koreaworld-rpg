@@ -1,0 +1,19 @@
+{
+  "id": "ganghwa-jeondeungsa-daeungbojeon",
+  "kind": "landmark",
+  "name": "Ganghwa Jeondeungsa Daeungbojeon Hall (강화 전등사 대웅보전)",
+  "files": [
+    "models/heroes/ganghwa-jeondeungsa-daeungbojeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4848,
+    37.632134
+  ],
+  "notes": "Original Blender model of the main hall of Jeondeungsa. Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0049357) describes three by three bays with a depth of 0.9 of the front, a hip and gable roof with double eaves, two outer bracket steps, bulging columns, a rubble terrace and figures under the corners. Those figures are plain abstract masses here. Metre sizes, doors, stairs and colours are estimates. The position is estimated from Overture place points and one mapped temple building, no outline of the hall is mapped. Colours, stone sizes and night lamps are estimates (est 1, approxDims, approxFacade). No lettering. Generated via scripts/blender/gen_hero_ganghwa_jeondeungsa_daeungbojeon.py."
+}

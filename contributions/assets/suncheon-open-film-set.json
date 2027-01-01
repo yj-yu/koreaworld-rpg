@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-open-film-set",
+  "kind": "landmark",
+  "name": "Suncheon Open Film Set (순천드라마촬영장)",
+  "files": [
+    "models/heroes/suncheon-open-film-set.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.537999,
+    34.957094
+  ],
+  "notes": "Procedural model of the whole Suncheon Open Film Set in Jorye-dong. The site is described as three quarters, a 1960s Suncheon town street, a 1970s Seoul hillside quarter and a 1980s Seoul outskirts street (https://info.koreacharts.com/tour/2469439/contents.html). About 80 town buildings and 50 hillside huts stand at the places, sizes, bearings and roof tones read by eye from satellite imagery; no imagery is stored. Position was adjusted to the few set buildings in the repository's own map tiles. Storeys, wall colours, shop fronts, shop order, the entrance arch, poles and all heights are estimates, and signs carry plain trade words and the public name of the place."
+}

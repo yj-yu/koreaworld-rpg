@@ -1,0 +1,19 @@
+{
+  "id": "taepyeongno-building",
+  "kind": "landmark",
+  "name": "Taepyeongno Building at 73 Sejong-daero (태평로빌딩)",
+  "files": [
+    "models/heroes/taepyeongno-building.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97596004824,
+    37.56289477242
+  ],
+  "notes": "Original model of the 1997 tower on parcel -1_0 #173 before the facade changes proposed in 2026. The city records 26 above-ground floors at https://www.seoul.go.kr/news/news_report.do?nttNo=457101. The leasing count of 27 includes equipment according to https://www.bluepinrealty.co.kr/blog/taepyeongno-building-office-lease-guide. The curved blue glass, grey stone grid and rounded metal crown follow the photograph description on page 6 of the IGIS Value Plus REIT presentation for K-REITs Corporate Day in May 2021. The Savills leasing portfolio identifies 73 Sejong-daero and shows the colonnade at https://www.savills.co.kr/website-resource/201910-savills-korea-lease-portfolio.pdf#page=61. Modelled from the game survey, terrain, written references and image descriptions. The bay dimensions, door and canopy positions, night lighting and roof equipment are estimates. The lift and rooftop stairs serve the game. Recessing the northwest corner by 30 cm preserves the full width of path 78. All glazing, surface patterns and door numerals were drawn procedurally. No images, logos or third-party art are embedded. Rebuild with scripts/gen-taepyeongno-building.mjs."
+}

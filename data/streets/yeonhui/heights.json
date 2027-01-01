@@ -1,0 +1,14 @@
+{ "rows": [
+  {"id":"-8_-1/5","n":"연희동 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-8_-2/211","n":"연희로25길 외벽 건물","was":7,"to":9,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-8_-2/221","n":"연희로25길 벽돌 건물","was":4.3,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-8_0/16","n":"연희동 외벽 건물","was":3.8,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-8_0/27","n":"연희동 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-8_0/5","n":"연희동 외벽 건물","was":7,"to":11,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_-1/257","n":"증가로 어두운 유리 건물","was":7.6,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_-1/381","n":"연희로11나길 어두운 벽돌 건물","was":3.5,"to":6,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_-1/40","n":"연희로25길 어두운 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_-1/417","n":"연희로15길 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_-1/430","n":"연희맛로 밝은 외벽 건물","was":6,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-9_0/248","n":"연희동 외벽 건물","was":3.5,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

@@ -1,0 +1,19 @@
+{
+  "id": "boseong-honggyo-bridge",
+  "kind": "landmark",
+  "name": "Honggyo Arched Bridge in Beolgyo, Boseong (보성 벌교 홍교)",
+  "files": [
+    "models/heroes/boseong-honggyo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.338423,
+    34.850087
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 12|0003040000000|36; encyclopedia of the Academy of Korean Studies): built 1729, rebuilt with three arches in 1737, repaired 1981 to 1984, 27.6 m long and 4.5 m wide, a carved dragon head pointing down from the crown of every arch, tidal water under it. The spans of 6.2, 7.26 and 7.1 m are the photo estimates recorded with the unplaced asset boseong-beolgyo-honggyo in this repository. Estimated from the official photographs: stone layout, kerbs, beam ends, carving. The old bridge was up to 80 m long; the plain deck on piers that leads to the south-west bank stands for the later link and its form is a guess. The map has no outline: the heading is square to the river, and the arches are put against the north-east bank because the ground is lowest on the other side. The game cuts the river itself."
+}

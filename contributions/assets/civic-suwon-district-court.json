@@ -1,0 +1,19 @@
+{
+  "id": "civic-suwon-district-court",
+  "kind": "landmark",
+  "name": "Suwon Court Complex (수원지방법원)",
+  "files": [
+    "models/heroes/civic-suwon-district-court.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0692603,
+    37.2905497
+  ],
+  "notes": "Original Blender model of the court complex in Ha-dong, Gwanggyo, shared by the Suwon High Court and the Suwon District Court. The court magazine gives three basement and 19 upper floors (https://www.scourt.go.kr/portal/gongbo/PeoplePopupView.work?gubun=31&seqNum=2410). Position from Overture Maps and OpenStreetMap (ODbL). The long tower behind the front, the two low wings around an open yard, roof gardens, helipad, coolers, machine house and the two glass lids on the forecourt follow Esri World Imagery, viewed only; the west wing reaches about 7 m further west than the mapped outline. The Joongboo Ilbo describes a tall blue-green glass front toward the lake park (http://www.joongboo.com/news/articleView.html?idxno=1374662). Six storeys for the wings, the 76 m height, fins, stone colours, porch and details are estimates, no photograph was found (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_suwon_district_court.py with vertex colours only, no copied imagery, lettering or logos."
+}

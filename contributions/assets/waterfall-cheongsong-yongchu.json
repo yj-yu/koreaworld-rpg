@@ -1,0 +1,19 @@
+{
+  "id": "waterfall-cheongsong-yongchu",
+  "kind": "landmark",
+  "name": "Cheongsong Juwangsan Yongchu Waterfall Entrance (청송 주왕산 용추폭포 입구)",
+  "files": [
+    "models/heroes/waterfall-cheongsong-yongchu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.164412,
+    36.399724
+  ],
+  "notes": "Falls in a notch between a rock dome and a tall cliff, green pool, gravel beach and rubble gully follow the visitor photo shown at https://www.ktriptips.com/kor/tourspot/2932014; beach, pool and trail were matched to an aerial view (Esri World Imagery, viewed only). It stands about 25 m south-west of the real pool, where the coarse terrain data has its hollow. Heights, rock relief, gully and planting are estimated."
+}

@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "iksan-irrigation-cooperative",
+  "name": "익산 구 익옥수리조합 사무소와 창고",
+  "gu": "익산",
+  "lat": 35.935127,
+  "lon": 126.946675,
+  "h": 9.5,
+  "exclusionRadius": 20,
+  "exclusionOutline": [
+   [
+    15.06,
+    -12.32
+   ],
+   [
+    3.88,
+    11.15
+   ],
+   [
+    -8.76,
+    5.13
+   ],
+   [
+    2.43,
+    -18.34
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 10.17,
+ "meta": {
+  "id": "iksan-irrigation-cooperative",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/iksan-irrigation-cooperative.glb",
+  "ry": -2.0155,
+  "coll": [
+   [
+    -7.55,
+    7.55,
+    -5,
+    2.2,
+    9
+   ],
+   [
+    -7.55,
+    4.35,
+    2.2,
+    4.6,
+    3.8
+   ],
+   [
+    -7.55,
+    -4.5,
+    4.6,
+    5.3,
+    3.8
+   ],
+   [
+    -17.3,
+    -11.9,
+    -8,
+    3,
+    3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.935127,
+  126.946675,
+  23,
+  "실제 건물 익산 구 익옥수리조합 사무소와 창고"
+ ],
+ "i18n": {
+  "익산 구 익옥수리조합 사무소와 창고": "Former Ikok Irrigation Cooperative Office and Store, Iksan",
+  "익산": "Iksan"
+ }
+}

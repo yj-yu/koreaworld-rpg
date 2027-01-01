@@ -1,0 +1,19 @@
+{
+  "id": "mokdong-trapalace-b",
+  "kind": "landmark",
+  "name": "Mokdong Trapalace Western Avenue (42 floors) (목동트라팰리스 웨스턴에비뉴 (42층))",
+  "files": [
+    "models/heroes/mokdong-trapalace-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.87030086012,
+    37.52594055881
+  ],
+  "notes": "Original procedural model of Mokdong Trapalace in Yangcheon-gu, Seoul, on retained parcel -20_9 #109. Architectural height 162.76 m, roof 147.47 m and 42 above-ground floors from the Seoul height directory and https://www.skyscrapercenter.com/building/mokdong-trapalace-tower-b/2205 . Checked siting and floor counts against https://www.openstreetmap.org/way/255625109 (OpenStreetMap contributors). Compared the roof plan with Esri World Imagery Wayback at zoom 19 and the parking facades, paired glazed links and rooftop rings against SIAPLAN's four published photographs on the project profile. The model ids follow the height directory. Public labels use floor counts because sources disagree on the eastern tower letters. The two links are visible in the photos. Their placement at floor 34 is inferred from the openings and the break in the floor schedules at https://ko.wikipedia.org/wiki/목동_트라팰리스 . The 116.48 m deck height above the northern entrance of each pair, interior, terrace, equipment, door locations, finishes and lighting are estimates. Game lift access does not imply public access. Geometry and materials generated with scripts/gen-mokdong-trapalace.mjs. No reference photograph or logo is embedded."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-yangdong-church",
+  "kind": "landmark",
+  "name": "Yangdong Church, Mokpo (목포 양동교회)",
+  "files": [
+    "models/heroes/mokpo-yangdong-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.380451,
+    34.795693
+  ],
+  "notes": "Stone church of 1911 built by its congregation with stone carried from Yudalsan, one storey with a tower of four floors, 448 m2, a taegeuk above the left door. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001140000000-36; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the front to the south, on which part of the left side the taegeuk door stands, the size of the hall inside the wider mapped outline."
+}

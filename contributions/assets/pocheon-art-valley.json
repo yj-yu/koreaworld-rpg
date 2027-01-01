@@ -1,0 +1,19 @@
+{
+  "id": "pocheon-art-valley",
+  "kind": "landmark",
+  "name": "Pocheon Art Valley Astronomy Museum (포천아트밸리 천문과학관)",
+  "files": [
+    "models/heroes/pocheon-art-valley.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2434,
+    37.9248
+  ],
+  "notes": "Original Blender model. Screen wall with its long opening, planet discs, blue portals, steps, ramp and pale geodesic dome follow a photo of the Korea Tourism Organization (https://tong.visitkorea.or.kr/cms/resource/49/3502149_image2_1.jpg), viewed only. Plan, dome position and the two rear wings follow Esri World Imagery, viewed only, and the outline of Overture Maps (ODbL). Estimated: all heights (scaled from the doors in the photo), rear walls, roof pitch and glazing of the wings, window lighting. The floor is set at the level of the entrance forecourt, so the rear stands in the slope. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_pocheon_art_valley.py."
+}

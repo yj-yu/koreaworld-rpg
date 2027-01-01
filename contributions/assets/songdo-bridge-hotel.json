@@ -1,0 +1,19 @@
+{
+  "id": "songdo-bridge-hotel",
+  "kind": "landmark",
+  "name": "Bridge Hotel Incheon Songdo (브릿지호텔 인천 송도)",
+  "files": [
+    "models/heroes/songdo-bridge-hotel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.638779,
+    37.384535
+  ],
+  "notes": "Original model and generated glass by scripts/gen-songdo-hotels.mjs. KR outlines from OpenStreetMap contributors (ODbL). Facades and lighting estimated. 18 floors. Height estimated from KR. Recess and trusses beside the glazed tower interpreted from photos."
+}

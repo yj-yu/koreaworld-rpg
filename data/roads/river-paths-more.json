@@ -1,0 +1,5 @@
+{"source":"Overture Maps Foundation transportation/segment release 2026-12-16.0, OpenStreetMap contributors (ODbL). Paths of the Hangang parks more than 80 m from the water, which fetch-river-paths.mjs leaves out: 한강남자전거길 and the walk beside it at Yeouido, 37.5228, 126.9387. Where the map runs them under a park road (37.5207, 126.941) the game has the road on the ground, so they meet it there. And the cycle path from the Jamwon passage under the south end of Hannam bridge, 37.5215, 127.0127 to 37.5263, 127.0185.","ways":[
+[1,-34738,48356,156,226,104,128,115,144,1159,1187,94,87,73,85,81,98,119,155,144,210,187,272,71,162,34,86,24,107,14,76,9,85,5,210,5,143,4,186],
+[0,-32439,50986,-41,-85,-173,-250,-97,-157,-105,-175,-79,-115,-103,-122,-119,-103,-283,-292,-961,-973,-72,-95,-49,-87,-135,-224,-82,48],
+[1,30636,49894,224,-242,126,-128,106,-121,86,-120,72,-97,235,-338,653,-977,380,-582,170,-264,66,-93,74,-85,242,-236,201,-159,460,-321,502,-377,1009,-742,57,-42,420,-326]
+]}

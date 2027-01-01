@@ -1,0 +1,19 @@
+{
+  "id": "county-hadong-hwagae-market",
+  "kind": "landmark",
+  "name": "Hadong Hwagae Traditional Market (하동 화개장터)",
+  "files": [
+    "models/heroes/county-hadong-hwagae-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.624159,
+    35.188266
+  ],
+  "notes": "Rebuilt after the November 2014 fire with tile roofed timber halls, thatched stall rows, a smithy and a lookout on 8,226 square metres: https://www.khan.co.kr/article/201603310912001 , https://m.go.seoul.co.kr/news/2016/03/14/20160314500200 . Plots and sizes from OpenStreetMap footprints (ODbL). Which plot has which roof, heights, stall layout, pavilion and marker stone are estimated."
+}

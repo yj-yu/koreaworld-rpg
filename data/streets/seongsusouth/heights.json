@@ -1,0 +1,12 @@
+{ "rows": [
+  {"id":"13_6/234","n":"성수이로 석재 건물","was":5,"to":13.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"13_6/340","n":"둘레11길 밝은 외벽 건물","was":3.5,"to":8,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"13_6/725","n":"둘레17길 어두운 벽돌 건물","was":3.5,"to":10.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"13_6/841","n":"둘레13길 밝은 외벽 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/171","n":"성덕정길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/471","n":"동일로4길 밝은 외벽 건물","was":3.8,"to":12.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/494","n":"뚝섬로22길 벽돌 건물","was":3.8,"to":14.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/502","n":"동일로 석재 건물","was":4.3,"to":11,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/503","n":"동일로 벽돌 건물","was":4.3,"to":13.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"14_6/504","n":"동일로 어두운 벽돌 건물","was":3.8,"to":16,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"}
+] }

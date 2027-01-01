@@ -1,0 +1,99 @@
+{
+ "hero": {
+  "id": "cheongyang-police-station",
+  "name": "청양경찰서",
+  "gu": "충남 청양군",
+  "lat": 36.463986,
+  "lon": 126.79461,
+  "h": 22,
+  "exclusionRadius": 52,
+  "exclusionOutline": [
+   [
+    -37.84,
+    27.31
+   ],
+   [
+    -26.83,
+    7.93
+   ],
+   [
+    -15.1,
+    -11.41
+   ],
+   [
+    -7.53,
+    -17.93
+   ],
+   [
+    10.3,
+    -24.05
+   ],
+   [
+    28.9,
+    -2.45
+   ],
+   [
+    -6.76,
+    28.92
+   ],
+   [
+    -4.69,
+    34.39
+   ],
+   [
+    -20.22,
+    47.77
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 133.96,
+ "meta": {
+  "id": "cheongyang-police-station",
+  "r": 52,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/cheongyang-police-station.glb",
+  "ry": 0.711,
+  "coll": [
+   [
+    -24.5,
+    22,
+    -10.5,
+    4.3,
+    14
+   ],
+   [
+    -3,
+    4.5,
+    -17.5,
+    -10.5,
+    18
+   ],
+   [
+    -45,
+    -26.5,
+    -2,
+    21.6,
+    7.8
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.463986,
+  126.79461,
+  55,
+  "실제 건물 청양경찰서"
+ ],
+ "i18n": {
+  "청양경찰서": "Cheongyang Police Station",
+  "충남 청양군": "Cheongyang, Chungnam"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-g-stadium",
+  "kind": "landmark",
+  "name": "G Stadium, Gwangju (광주 G스타디움)",
+  "files": [
+    "models/heroes/gwangju-g-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.259905,
+    37.398559
+  ],
+  "notes": "Original Blender model. Finished in March 2026 (https://www.heraldk.com/article/2026032300050137436). Outer rings, pitch and turn, roof edges and seat colours follow the satellite picture (Esri World Imagery, viewed only) and the mapped outline. Not compared with ground photographs. Heights, facade, roof structure, flood lights and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gwangju_g_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

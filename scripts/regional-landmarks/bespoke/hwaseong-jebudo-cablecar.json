@@ -1,0 +1,44 @@
+{
+  "hero": {
+    "id": "hwaseong-jebudo-cablecar",
+    "name": "서해랑 제부도 해상케이블카 제부 정류장",
+    "gu": "경기 화성시",
+    "lat": 37.1742,
+    "lon": 126.6295,
+    "h": 18.05,
+    "exclusionRadius": 38.6,
+    "exclusionOutline": [[-19.6, 33.2], [-20.0, -9.7], [16.8, -31.3], [26.3, -21.1], [27.0, -20.1], [29.5, -10.9], [2.4, 34.4]],
+    "kr": 1,
+    "est": 1
+  },
+  "demY": 7.22,
+  "meta": {
+    "id": "hwaseong-jebudo-cablecar",
+    "r": 39,
+    "far": false,
+    "near": 1800,
+    "pre": 300,
+    "ev": 600,
+    "approxFacade": true,
+    "approxDims": true,
+    "emissiveNight": 1.2,
+    "glb": "models/heroes/hwaseong-jebudo-cablecar.glb",
+    "ry": 0,
+    "coll": [
+      { "pts": [[-16.9, -7.9], [-18.1, 31.2], [2.8, 31.9], [3.9, 2.9], [7.6, 1.6], [9.0, -0.7]], "h": 14.0 },
+      { "pts": [[27.2, -10.01], [16.12, -28.9], [-17.6, -9.11], [-6.52, 9.78]], "h": 18.0 },
+      { "pts": [[25.12, -18.41], [24.56, -19.36], [23.61, -18.8], [24.17, -17.85]], "h": 13.0 }
+    ],
+    "yOff": 0
+  },
+  "treeClear": [
+    37.1742,
+    126.6295,
+    40,
+    "서해랑 제부도 해상케이블카 제부 정류장"
+  ],
+  "i18n": {
+    "서해랑 제부도 해상케이블카 제부 정류장": "Seohaerang Cable Car, Jebu Station",
+    "경기 화성시": "Hwaseong, Gyeonggi"
+  }
+}

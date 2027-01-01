@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-hantaek",
+  "kind": "landmark",
+  "name": "Hexagonal glasshouses, Hantaek Botanical Garden (용인 한택식물원 온실)",
+  "files": [
+    "models/heroes/arboretum-hantaek.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.40968,
+    37.09406
+  ],
+  "notes": "Original Blender model of the chain of four hexagonal glass pyramids and the ribbed rectangular glasshouse on the east side of Hantaek Botanical Garden, Hantaek-ro 2, Baegam-myeon. Position, plans, lean-to, wedge and low walled bed follow a look at a satellite picture, nothing was copied from it, the open map has no outline here. The garden names an Australian house with baobab trees and a South African house as its main indoor displays (https://xn--ok0b236bp0a.com/place/12675), which glasshouse holds which collection is not known. No photograph was reachable, so eave and ridge heights, glazing bars, plinths, door, steps and colours are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arboretum_hantaek.py with vertex colours, no copied imagery or logos."
+}

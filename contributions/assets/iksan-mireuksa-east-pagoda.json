@@ -1,0 +1,19 @@
+{
+  "id": "iksan-mireuksa-east-pagoda",
+  "kind": "landmark",
+  "name": "Nine-story East Pagoda at Mireuksa Temple Site, Iksan (익산 미륵사지 동원 구층석탑)",
+  "files": [
+    "models/heroes/iksan-mireuksa-east-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.031789315,
+    36.012084209
+  ],
+  "notes": "Original procedural geometry in scripts/gen-baekje-heritage-landmarks.mjs. Nine reconstructed storeys of the east pagoda with metal finial. Estimated 27.8 m including the finial. Commons reference: Temple_Miruksa.jpg. Position and rotation based on building outlines by OpenStreetMap contributors. Dimensions, masonry, terrain, passage widths and illumination estimated. No photo pixels used."
+}

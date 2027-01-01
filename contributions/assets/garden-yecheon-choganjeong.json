@@ -1,0 +1,19 @@
+{
+  "id": "garden-yecheon-choganjeong",
+  "kind": "landmark",
+  "name": "Yecheon Choganjeong Garden Pavilion (예천 초간정 원림)",
+  "files": [
+    "models/heroes/garden-yecheon-choganjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.3818127,
+    36.7013588
+  ],
+  "notes": "Pavilion and the two houses on their OpenStreetMap outlines (ODbL); three by two bays, two heated rooms, open floor, rails on all sides, double-eaved roof and stacked stone base on bedrock from the Academy of Korean Studies heritage wiki (https://dh.aks.ac.kr/~heritage/wiki/index.php/예천_초간정). Heights, facing, rock shapes, gate, walls and pines are estimated. The place of the pavilion and the L of two houses were read from an Esri World Imagery aerial view (looked at only)."
+}

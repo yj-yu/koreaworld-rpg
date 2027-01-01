@@ -1,0 +1,19 @@
+{
+  "id": "airport-sacheon-terminal",
+  "kind": "landmark",
+  "name": "Sacheon Airport Terminal (사천공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-sacheon-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0865,
+    35.09219
+  ],
+  "notes": "Site: https://en.wikipedia.org/wiki/Sacheon_Airport . Plan of the hall (46 x 59 m), annex and link from the OpenStreetMap footprint (ODbL). Heights, arched roof, facades, canopy, gate doors and signs are estimated; boarding bridges are not in the map and not shown. Roof colours after an aerial view (viewed only, nothing stored): green main roof with white ribs, red annex roof. Outline was already right."
+}

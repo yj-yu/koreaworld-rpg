@@ -1,0 +1,19 @@
+{
+  "id": "jangsu-hyanggyo-daeseongjeon",
+  "kind": "landmark",
+  "name": "Daeseongjeon Hall of Jangsuhyanggyo Confucian School (장수향교 대성전)",
+  "files": [
+    "models/heroes/jangsu-hyanggyo-daeseongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.523265,
+    35.648481
+  ],
+  "notes": "Hall modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 272, 1123502720000: 3 by 3 bays, gable roof, two leaved door in the middle, one leaf and a lattice window in each side bay. The open front aisle, the bracket sets of two steps and three wings on the front columns only, and the bent struts at the corner columns follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0048611) and press descriptions. Colours, round door emblems, paved strips and the tiled wall are read from the official photographs. Position, heading and eave size follow the mapped outline (15 by 12.5 m). Estimated: bay widths, heights, side and back walls, course of the yard wall, strokes on the signboard."
+}

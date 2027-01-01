@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-avenue-south",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, South Side of Pangyo-ro (판교테크노밸리 판교로 남쪽)",
+  "files": [
+    "models/heroes/pangyo1-avenue-south.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1091236,
+    37.4026424
+  ],
+  "notes": "Offices on mapped outlines (OpenStreetMap, ODbL). Storey counts are mapped or published. Hankook Technoplex, Mirae Asset Venture Tower and the street side of the SK Chemicals laboratory follow published photographs, looked at but not copied; Yura only its colours and bands. The other walls, storey heights, ground levels, roof machines and lights are estimated. No logos or tenant signs."
+}

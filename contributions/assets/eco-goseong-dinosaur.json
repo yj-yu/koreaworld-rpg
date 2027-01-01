@@ -1,0 +1,19 @@
+{
+  "id": "eco-goseong-dinosaur",
+  "kind": "landmark",
+  "name": "Goseong Dinosaur Museum (고성 공룡박물관)",
+  "files": [
+    "models/heroes/eco-goseong-dinosaur.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.148681,
+    34.90813
+  ],
+  "notes": "Vault, ribs, prow, court, red pergola and tower bed from an aerial view (viewed only). The garden front (tall pointed glass arch under stepped metal hoods, white dinosaur figures, canopy, steel poles) and the long necked tower (pale tiled S shaped neck, blue mosaic body and feet) follow public tourism photographs listed at https://info.koreacharts.com/tour/130540/contents.html (viewed only). Three storeys and the 24 m tower of steel truss and mosaic tile: https://encykorea.aks.ac.kr/Article/E0069246 . Vault heights, depth of the hoods, tile pattern, doors and prow glazing are estimated."
+}

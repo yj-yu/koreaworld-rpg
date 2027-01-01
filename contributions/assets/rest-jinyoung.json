@@ -1,0 +1,19 @@
+{
+  "id": "rest-jinyoung",
+  "kind": "landmark",
+  "name": "Jinyoung Service Area (진영휴게소)",
+  "files": [
+    "models/heroes/rest-jinyoung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7172,
+    35.2775
+  ],
+  "notes": "Busan-bound side of the Namhae Expressway, moved about 3.3 km to the building mapped in OpenStreetMap (ODbL): round hall, round house and the wing between them. Rebuilt in 2021 as a round building shaped after the six golden eggs of King Suro: https://www.busan.com/view/busan/view.php?code=2021042214311932331 . Heights, the golden shells on the roofs, facades and colours are estimated."
+}

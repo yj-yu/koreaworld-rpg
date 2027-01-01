@@ -1,0 +1,19 @@
+{
+ "id": "icheon-city-hall",
+ "kind": "landmark",
+ "name": "Icheon City Hall (이천시청)",
+ "files": [
+  "models/heroes/icheon-city-hall.glb"
+ ],
+ "license": "CC-BY-SA-4.0",
+ "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+ "author": "yj-yu",
+ "ownWork": true,
+ "noBrands": true,
+ "aiAssisted": true,
+ "origin": [
+  127.435111,
+  37.272218
+ ],
+ "notes": "Original Blender model of the city hall and council wing. Position and outline from public maps (OpenStreetMap and Overture Maps, ODbL). The green roofs, white frame lines, plant yard, slanted south end of the glass front, oval drum with its dark roof crescent, porch, council wing and planted terrace follow Esri World Imagery, viewed only. Nine storeys, three for the council, and a building wrapped in glass from https://www.dailian.co.kr/news/view/100994. No street level picture was available. Estimated: storey height, height of the low wings and of the drum from the lean of the walls in the picture, how far the south end leans out, window pattern, west side, colours of the walls, doors and lighting. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_icheon_city_hall.py."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "seongnam-city-hall",
+  "kind": "landmark",
+  "name": "Seongnam City Hall (성남시청)",
+  "files": [
+    "models/heroes/seongnam-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.126519,
+    37.42
+  ],
+  "notes": "Original Blender model. Position and plan from the open building outlines (Overture Maps and OpenStreetMap contributors, ODbL). Architectural Record describes a faceted, gem-like body about 130 feet high with nine storeys, lofted on piers over a glazed ground floor, glazed north and south sides, garden atria, and two triangular sunscreens with photovoltaic panels along the south front that recall spread wings (https://www.architecturalrecord.com/articles/3470-seongnam-city-hall). The architects describe council chambers cantilevered above an open ground plane (https://www.kmdarchitects.com/seongnam-city-hall). Seoul Shinmun mentions a steel bar about nine storeys high between the council building and the main building (https://go.seoul.co.kr/news/newsView.php?id=20100130015012). The skewed glass atrium roof, plant wells, rooflights, louvred wings with a solid band, the council roof court, its blue glass slope and the chamfered north hall follow a satellite picture (Esri World Imagery, viewed only, corrected for its lean). The steel bar is shown as two posts under the outer edge of the wings, an estimate, because the picture shows no free-standing frame. Fold lines, wing height, piers, bays, council height, bridges, entrance strip, north hall height and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_seongnam_city_hall.py with three vertex-coloured finishes, no copied imagery or logos."
+}

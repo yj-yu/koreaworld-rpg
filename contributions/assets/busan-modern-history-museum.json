@@ -1,0 +1,19 @@
+{
+  "id": "busan-modern-history-museum",
+  "kind": "landmark",
+  "name": "Busan Modern and Contemporary History Museum (부산근현대역사관)",
+  "files": [
+    "models/heroes/busan-modern-history-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.032108,
+    35.1026104
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL) corrected by an aerial view; front, sides and entrance from photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=f427b973-ba4e-4dd8-bb6d-047e2c4c9be7, for reference only and not stored. Former central bank branch of 1963 with twelve bays, now the main hall of the museum. Estimated: heights (storey 3.7 m, scaled from a photo), east wing height, back wall, rear block, roof plant and window sizes of the west wing. No lettering."
+}

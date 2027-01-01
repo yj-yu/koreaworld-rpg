@@ -1,0 +1,19 @@
+{
+  "id": "changwon-kim-jongyeong-house",
+  "kind": "landmark",
+  "name": "Birthplace of Kim Jong-yeong, Sodap-dong (창원 소답동 김종영 생가)",
+  "files": [
+    "models/heroes/changwon-kim-jongyeong-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.627787,
+    35.265659
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002000000000-38: early 1940s, three buildings of one storey (main house, guest house, gate range), 208.03 square metres, sliding glazed doors, vent windows over the entrances. The high attic of the record shows here only as small windows under the eaves. Gate, wall of brown field stones, zelkova, stone post, memorial slab, dark posts with white panels and the shrubs are read from the official photographs. Heading and front line follow the mapped block of 18.5 by 11 m next to the official point, which is taken to be part of this property. Estimated: where the three buildings stand in the yard and how they are divided into bays, heights, all sides that the photographs do not show and the walls to the side."
+}

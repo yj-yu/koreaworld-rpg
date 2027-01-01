@@ -1,0 +1,1117 @@
+{
+  "batch": "reusable-kr-rest-areas",
+  "reusable": true,
+  "testFile": "tests/reusable-kr-rest-areas.mjs",
+  "archetypes": [
+    {
+      "variant": "modern",
+      "id": "shared-kr-rest-modern",
+      "glb": "models/heroes/shared-kr-rest-modern.glb",
+      "manifest": "contributions/assets/shared-kr-rest-modern.json",
+      "height": 11.5,
+      "minY": -5,
+      "spanX": 52,
+      "spanZ": 28,
+      "bytes": 86124,
+      "triangles": 1320,
+      "drawCalls": 2
+    },
+    {
+      "variant": "scenic",
+      "id": "shared-kr-rest-scenic",
+      "glb": "models/heroes/shared-kr-rest-scenic.glb",
+      "manifest": "contributions/assets/shared-kr-rest-scenic.json",
+      "height": 11,
+      "minY": -5,
+      "spanX": 50,
+      "spanZ": 30,
+      "bytes": 78716,
+      "triangles": 1238,
+      "drawCalls": 2
+    },
+    {
+      "variant": "hanok",
+      "id": "shared-kr-rest-hanok",
+      "glb": "models/heroes/shared-kr-rest-hanok.glb",
+      "manifest": "contributions/assets/shared-kr-rest-hanok.json",
+      "height": 12,
+      "minY": -5,
+      "spanX": 48,
+      "spanZ": 28,
+      "bytes": 85204,
+      "triangles": 1378,
+      "drawCalls": 2
+    }
+  ],
+  "i18n": {
+    "기흥휴게소": "Giheung Service Area",
+    "경기 용인시": "Yongin, Gyeonggi",
+    "안성휴게소": "Anseong Service Area",
+    "경기 안성시": "Anseong, Gyeonggi",
+    "망향휴게소": "Manghyang Service Area",
+    "충남 천안시": "Cheonan, Chungnam",
+    "천안삼거리휴게소": "Cheonan Samgeori Service Area",
+    "죽암휴게소": "Jukam Service Area",
+    "대전 대덕구": "Daedeok-gu, Daejeon",
+    "금강휴게소": "Geumgang Service Area",
+    "충북 옥천군": "Okcheon, Chungbuk",
+    "추풍령휴게소": "Chupungnyeong Service Area",
+    "경북 김천시": "Gimcheon, Gyeongbuk",
+    "칠곡휴게소": "Chilgok Service Area",
+    "경북 칠곡군": "Chilgok, Gyeongbuk",
+    "경주휴게소": "Gyeongju Service Area",
+    "경북 경주시": "Gyeongju, Gyeongbuk",
+    "언양휴게소": "Eonyang Service Area",
+    "울산 울주군": "Ulju, Ulsan",
+    "덕평자연휴게소": "Deokpyeong Eco-Service Area",
+    "경기 이천시": "Icheon, Gyeonggi",
+    "여주휴게소": "Yeoju Service Area",
+    "경기 여주시": "Yeoju, Gyeonggi",
+    "횡성휴게소": "Hoengseong Service Area",
+    "강원 횡성군": "Hoengseong, Gangwon",
+    "평창휴게소": "Pyeongchang Service Area",
+    "강원 평창군": "Pyeongchang, Gangwon",
+    "강릉대관령휴게소": "Gangneung Daegwallyeong Service Area",
+    "강원 강릉시": "Gangneung, Gangwon",
+    "행담도휴게소": "Haengdamdo Service Area",
+    "충남 당진시": "Dangjin, Chungnam",
+    "서산휴게소": "Seosan Service Area",
+    "충남 서산시": "Seosan, Chungnam",
+    "대천휴게소": "Daecheon Service Area",
+    "충남 보령시": "Boryeong, Chungnam",
+    "군산휴게소": "Gunsan Service Area",
+    "전북 군산시": "Gunsan, Jeonbuk",
+    "정읍녹두장군휴게소": "Jeongeup Nokdujanggun Service Area",
+    "전북 정읍시": "Jeongeup, Jeonbuk",
+    "섬진강휴게소": "Seomjingang Service Area",
+    "전남 광양시": "Gwangyang, Jeonnam",
+    "진영휴게소": "Jinyoung Service Area",
+    "경남 김해시": "Gimhae, Gyeongnam",
+    "안동휴게소": "Andong Service Area",
+    "경북 안동시": "Andong, Gyeongbuk",
+    "가평휴게소": "Gapyeong Service Area",
+    "경기 가평군": "Gapyeong, Gyeonggi"
+  },
+  "own": {
+    "rest-andong": "hanok",
+    "rest-jinyoung": "modern",
+    "rest-eonyang": "modern",
+    "rest-gyeongju": "hanok",
+    "rest-chilgok": "modern"
+  },
+  "standalone": {
+    "rest-gunsan": "modern",
+    "rest-jeongeup": "hanok",
+    "rest-seomjingang": "scenic"
+  },
+  "landmarks": [
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-giheung",
+        "name": "기흥휴게소",
+        "gu": "경기 용인시",
+        "lat": 37.2323,
+        "lon": 127.1046,
+        "h": 11.96,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 47.54,
+      "meta": {
+        "id": "rest-giheung",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": 0.14,
+        "scale": 1.04,
+        "coll": [
+          [
+            -24.54,
+            10.4,
+            -12.69,
+            2.5,
+            11.96
+          ],
+          [
+            12.69,
+            25.38,
+            -10.92,
+            3.74,
+            7.9
+          ],
+          [
+            -25.58,
+            -20.8,
+            5.41,
+            12.69,
+            6.03
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2323,
+        127.1046,
+        26,
+        "고속도로 휴게소 기흥휴게소"
+      ],
+      "i18n": {
+        "기흥휴게소": "Giheung Service Area",
+        "경기 용인시": "Yongin, Gyeonggi"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-anseong",
+        "name": "안성휴게소",
+        "gu": "경기 안성시",
+        "lat": 37.0758,
+        "lon": 127.1319,
+        "h": 12.08,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 48.5,
+      "meta": {
+        "id": "rest-anseong",
+        "r": 34,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": 0.1,
+        "scale": 1.05,
+        "coll": [
+          [
+            -24.78,
+            10.5,
+            -12.81,
+            2.52,
+            12.08
+          ],
+          [
+            12.81,
+            25.62,
+            -11.02,
+            3.78,
+            7.98
+          ],
+          [
+            -25.83,
+            -21,
+            5.46,
+            12.81,
+            6.09
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.0758,
+        127.1319,
+        26,
+        "고속도로 휴게소 안성휴게소"
+      ],
+      "i18n": {
+        "안성휴게소": "Anseong Service Area",
+        "경기 안성시": "Anseong, Gyeonggi"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-manghyang",
+        "name": "망향휴게소",
+        "gu": "충남 천안시",
+        "lat": 36.8548,
+        "lon": 127.1818,
+        "h": 11.73,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 56.46,
+      "meta": {
+        "id": "rest-manghyang",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": -0.18,
+        "scale": 1.02,
+        "coll": [
+          [
+            -24.07,
+            10.2,
+            -12.44,
+            2.45,
+            11.73
+          ],
+          [
+            12.44,
+            24.89,
+            -10.71,
+            3.67,
+            7.75
+          ],
+          [
+            -25.09,
+            -20.4,
+            5.3,
+            12.44,
+            5.92
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.8548,
+        127.1818,
+        26,
+        "고속도로 휴게소 망향휴게소"
+      ],
+      "i18n": {
+        "망향휴게소": "Manghyang Service Area",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    },
+    {
+      "variant": "hanok",
+      "hero": {
+        "id": "rest-cheonan-samgeori",
+        "name": "천안삼거리휴게소",
+        "gu": "충남 천안시",
+        "lat": 36.7876,
+        "lon": 127.1731,
+        "h": 12.24,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 53.31,
+      "meta": {
+        "id": "rest-cheonan-samgeori",
+        "r": 31,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-hanok.glb",
+        "ry": 0.28,
+        "scale": 1.02,
+        "coll": [
+          [
+            -21.01,
+            21.01,
+            -12.44,
+            0.82,
+            12.24
+          ],
+          [
+            -21.22,
+            -9.59,
+            1.53,
+            5.3,
+            5.51
+          ],
+          [
+            12.44,
+            19.38,
+            4.08,
+            11.02,
+            6.73
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7876,
+        127.1731,
+        26,
+        "고속도로 휴게소 천안삼거리휴게소"
+      ],
+      "i18n": {
+        "천안삼거리휴게소": "Cheonan Samgeori Service Area",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-jukam",
+        "name": "죽암휴게소",
+        "gu": "대전 대덕구",
+        "lat": 36.4472,
+        "lon": 127.4342,
+        "h": 11.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 62.1,
+      "meta": {
+        "id": "rest-jukam",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": -0.35,
+        "scale": 1,
+        "coll": [
+          [
+            -23.6,
+            10,
+            -12.2,
+            2.4,
+            11.5
+          ],
+          [
+            12.2,
+            24.4,
+            -10.5,
+            3.6,
+            7.6
+          ],
+          [
+            -24.6,
+            -20,
+            5.2,
+            12.2,
+            5.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.4472,
+        127.4342,
+        26,
+        "고속도로 휴게소 죽암휴게소"
+      ],
+      "i18n": {
+        "죽암휴게소": "Jukam Service Area",
+        "대전 대덕구": "Daedeok-gu, Daejeon"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-geumgang",
+        "name": "금강휴게소",
+        "gu": "충북 옥천군",
+        "lat": 36.2789,
+        "lon": 127.6746,
+        "h": 11.66,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 91.91,
+      "meta": {
+        "id": "rest-geumgang",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": -0.68,
+        "scale": 1.06,
+        "coll": [
+          [
+            -23.11,
+            11.87,
+            -13.78,
+            1.27,
+            11.66
+          ],
+          [
+            12.08,
+            25.65,
+            -11.45,
+            5.94,
+            5.94
+          ],
+          [
+            16.11,
+            22.47,
+            7.84,
+            13.78,
+            6.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.2789,
+        127.6746,
+        26,
+        "고속도로 휴게소 금강휴게소"
+      ],
+      "i18n": {
+        "금강휴게소": "Geumgang Service Area",
+        "충북 옥천군": "Okcheon, Chungbuk"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-chupungnyeong",
+        "name": "추풍령휴게소",
+        "gu": "경북 김천시",
+        "lat": 36.2121,
+        "lon": 127.997,
+        "h": 11,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 216.15,
+      "meta": {
+        "id": "rest-chupungnyeong",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": -0.45,
+        "scale": 1,
+        "coll": [
+          [
+            -21.8,
+            11.2,
+            -13,
+            1.2,
+            11
+          ],
+          [
+            11.4,
+            24.2,
+            -10.8,
+            5.6,
+            5.6
+          ],
+          [
+            15.2,
+            21.2,
+            7.4,
+            13,
+            6
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.2121,
+        127.997,
+        26,
+        "고속도로 휴게소 추풍령휴게소"
+      ],
+      "i18n": {
+        "추풍령휴게소": "Chupungnyeong Service Area",
+        "경북 김천시": "Gimcheon, Gyeongbuk"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-deokpyeong",
+        "name": "덕평자연휴게소",
+        "gu": "경기 이천시",
+        "lat": 37.2439,
+        "lon": 127.3897,
+        "h": 11.88,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 128.51,
+      "meta": {
+        "id": "rest-deokpyeong",
+        "r": 34,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": 1.52,
+        "scale": 1.08,
+        "coll": [
+          [
+            -23.54,
+            12.1,
+            -14.04,
+            1.3,
+            11.88
+          ],
+          [
+            12.31,
+            26.14,
+            -11.66,
+            6.05,
+            6.05
+          ],
+          [
+            16.42,
+            22.9,
+            7.99,
+            14.04,
+            6.48
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2439,
+        127.3897,
+        26,
+        "고속도로 휴게소 덕평자연휴게소"
+      ],
+      "i18n": {
+        "덕평자연휴게소": "Deokpyeong Eco-Service Area",
+        "경기 이천시": "Icheon, Gyeonggi"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-yeoju",
+        "name": "여주휴게소",
+        "gu": "경기 여주시",
+        "lat": 37.2432,
+        "lon": 127.5653,
+        "h": 11.73,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 60.19,
+      "meta": {
+        "id": "rest-yeoju",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": 1.48,
+        "scale": 1.02,
+        "coll": [
+          [
+            -24.07,
+            10.2,
+            -12.44,
+            2.45,
+            11.73
+          ],
+          [
+            12.44,
+            24.89,
+            -10.71,
+            3.67,
+            7.75
+          ],
+          [
+            -25.09,
+            -20.4,
+            5.3,
+            12.44,
+            5.92
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2432,
+        127.5653,
+        26,
+        "고속도로 휴게소 여주휴게소"
+      ],
+      "i18n": {
+        "여주휴게소": "Yeoju Service Area",
+        "경기 여주시": "Yeoju, Gyeonggi"
+      }
+    },
+    {
+      "variant": "hanok",
+      "hero": {
+        "id": "rest-hoengseong",
+        "name": "횡성휴게소",
+        "gu": "강원 횡성군",
+        "lat": 37.4565,
+        "lon": 128.1112,
+        "h": 12,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 550.42,
+      "meta": {
+        "id": "rest-hoengseong",
+        "r": 30,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-hanok.glb",
+        "ry": 1.24,
+        "scale": 1,
+        "coll": [
+          [
+            -20.6,
+            20.6,
+            -12.2,
+            0.8,
+            12
+          ],
+          [
+            -20.8,
+            -9.4,
+            1.5,
+            5.2,
+            5.4
+          ],
+          [
+            12.2,
+            19,
+            4,
+            10.8,
+            6.6
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4565,
+        128.1112,
+        26,
+        "고속도로 휴게소 횡성휴게소"
+      ],
+      "i18n": {
+        "횡성휴게소": "Hoengseong Service Area",
+        "강원 횡성군": "Hoengseong, Gangwon"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-pyeongchang",
+        "name": "평창휴게소",
+        "gu": "강원 평창군",
+        "lat": 37.5892,
+        "lon": 128.4239,
+        "h": 11.22,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 685.13,
+      "meta": {
+        "id": "rest-pyeongchang",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": 1.32,
+        "scale": 1.02,
+        "coll": [
+          [
+            -22.24,
+            11.42,
+            -13.26,
+            1.22,
+            11.22
+          ],
+          [
+            11.63,
+            24.68,
+            -11.02,
+            5.71,
+            5.71
+          ],
+          [
+            15.5,
+            21.62,
+            7.55,
+            13.26,
+            6.12
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.5892,
+        128.4239,
+        26,
+        "고속도로 휴게소 평창휴게소"
+      ],
+      "i18n": {
+        "평창휴게소": "Pyeongchang Service Area",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-daegwallyeong",
+        "name": "강릉대관령휴게소",
+        "gu": "강원 강릉시",
+        "lat": 37.7351,
+        "lon": 128.8172,
+        "h": 11.44,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 225.58,
+      "meta": {
+        "id": "rest-daegwallyeong",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": 1.68,
+        "scale": 1.04,
+        "coll": [
+          [
+            -22.67,
+            11.65,
+            -13.52,
+            1.25,
+            11.44
+          ],
+          [
+            11.86,
+            25.17,
+            -11.23,
+            5.82,
+            5.82
+          ],
+          [
+            15.81,
+            22.05,
+            7.7,
+            13.52,
+            6.24
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7351,
+        128.8172,
+        26,
+        "고속도로 휴게소 강릉대관령휴게소"
+      ],
+      "i18n": {
+        "강릉대관령휴게소": "Gangneung Daegwallyeong Service Area",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-haengdamdo",
+        "name": "행담도휴게소",
+        "gu": "충남 당진시",
+        "lat": 36.9447,
+        "lon": 126.8072,
+        "h": 11.88,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 10.95,
+      "meta": {
+        "id": "rest-haengdamdo",
+        "r": 34,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": -0.26,
+        "scale": 1.08,
+        "coll": [
+          [
+            -23.54,
+            12.1,
+            -14.04,
+            1.3,
+            11.88
+          ],
+          [
+            12.31,
+            26.14,
+            -11.66,
+            6.05,
+            6.05
+          ],
+          [
+            16.42,
+            22.9,
+            7.99,
+            14.04,
+            6.48
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.9447,
+        126.8072,
+        26,
+        "고속도로 휴게소 행담도휴게소"
+      ],
+      "i18n": {
+        "행담도휴게소": "Haengdamdo Service Area",
+        "충남 당진시": "Dangjin, Chungnam"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-seosan",
+        "name": "서산휴게소",
+        "gu": "충남 서산시",
+        "lat": 36.7376,
+        "lon": 126.588,
+        "h": 11.27,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 253.29,
+      "meta": {
+        "id": "rest-seosan",
+        "r": 31,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": 0.42,
+        "scale": 0.98,
+        "coll": [
+          [
+            -23.13,
+            9.8,
+            -11.96,
+            2.35,
+            11.27
+          ],
+          [
+            11.96,
+            23.91,
+            -10.29,
+            3.53,
+            7.45
+          ],
+          [
+            -24.11,
+            -19.6,
+            5.1,
+            11.96,
+            5.68
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7376,
+        126.588,
+        26,
+        "고속도로 휴게소 서산휴게소"
+      ],
+      "i18n": {
+        "서산휴게소": "Seosan Service Area",
+        "충남 서산시": "Seosan, Chungnam"
+      }
+    },
+    {
+      "variant": "modern",
+      "hero": {
+        "id": "rest-daecheon",
+        "name": "대천휴게소",
+        "gu": "충남 보령시",
+        "lat": 36.405,
+        "lon": 126.5559,
+        "h": 11.5,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 57.76,
+      "meta": {
+        "id": "rest-daecheon",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-modern.glb",
+        "ry": 0.08,
+        "scale": 1,
+        "coll": [
+          [
+            -23.6,
+            10,
+            -12.2,
+            2.4,
+            11.5
+          ],
+          [
+            12.2,
+            24.4,
+            -10.5,
+            3.6,
+            7.6
+          ],
+          [
+            -24.6,
+            -20,
+            5.2,
+            12.2,
+            5.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.405,
+        126.5559,
+        26,
+        "고속도로 휴게소 대천휴게소"
+      ],
+      "i18n": {
+        "대천휴게소": "Daecheon Service Area",
+        "충남 보령시": "Boryeong, Chungnam"
+      }
+    },
+    {
+      "variant": "scenic",
+      "hero": {
+        "id": "rest-gapyeong",
+        "name": "가평휴게소",
+        "gu": "경기 가평군",
+        "lat": 37.7099,
+        "lon": 127.4981,
+        "h": 11.66,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 107.39,
+      "meta": {
+        "id": "rest-gapyeong",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 700,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.4,
+        "glb": "models/heroes/shared-kr-rest-scenic.glb",
+        "ry": 1.38,
+        "scale": 1.06,
+        "coll": [
+          [
+            -23.11,
+            11.87,
+            -13.78,
+            1.27,
+            11.66
+          ],
+          [
+            12.08,
+            25.65,
+            -11.45,
+            5.94,
+            5.94
+          ],
+          [
+            16.11,
+            22.47,
+            7.84,
+            13.78,
+            6.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7099,
+        127.4981,
+        26,
+        "고속도로 휴게소 가평휴게소"
+      ],
+      "i18n": {
+        "가평휴게소": "Gapyeong Service Area",
+        "경기 가평군": "Gapyeong, Gyeonggi"
+      }
+    }
+  ]
+}

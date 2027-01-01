@@ -1,0 +1,19 @@
+{
+  "id": "uljin-bulyeongsa",
+  "kind": "landmark",
+  "name": "Bulyeongsa Temple, Uljin (울진 불영사)",
+  "files": [
+    "models/heroes/uljin-bulyeongsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.273887,
+    36.941023
+  ],
+  "notes": "Main hall front, pagoda and side halls from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c34fa92b-4e3e-4323-b264-694591d2898b; place, plan and roof outlines of 14 halls from an aerial view; for reference only and not stored. Estimated: heights (scaled from the photo), floor levels (public elevation data), backs, and the fronts of the halls the photo does not show. The characters on boards and pillars, the pond (the ground of the map slopes there) and the houses in the south and east are left out."
+}

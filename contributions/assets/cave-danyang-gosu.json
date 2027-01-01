@@ -1,0 +1,19 @@
+{
+  "id": "cave-danyang-gosu",
+  "kind": "landmark",
+  "name": "Gosu Cave, Danyang (단양 고수동굴)",
+  "files": [
+    "models/heroes/cave-danyang-gosu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.381726,
+    36.98846
+  ],
+  "notes": "Visitor building below the cave. A visitor account describes a large brown building at the head of a lane of shops, a ticket office with glass doors beside it, a digital museum on two floors, and stone stairs to the cave at its far right that museum visitors join half way up (https://www.jeffersodyssey.com/danyang-south-korea-gosu-cave-the-underground-palace/). Position, heading, the long green flat roof of 35 m, the narrow green roofed wing up the slope and the wide pale stairs on its east side compared with satellite imagery; the mapped outline of 673 m2 has the same shape but lies about 8 m further west. The square with the visitors is on the east side, so the front faces it. Estimates: storey heights, windows, canopy, shade of brown, lettering, number of flights, the pale pieces on the roof, which are only visible from above."
+}

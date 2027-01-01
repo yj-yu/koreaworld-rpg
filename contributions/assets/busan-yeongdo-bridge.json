@@ -1,0 +1,19 @@
+{
+  "id": "busan-yeongdo-bridge",
+  "kind": "landmark",
+  "name": "Yeongdo Bridge (영도대교)",
+  "files": [
+    "models/heroes/busan-yeongdo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0364885,
+    35.0954659
+  ],
+  "notes": "Road line from OpenStreetMap (ODbL); layout of the lifting leaf, gantries and control house from an aerial view; form and colours from photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=f6de0286-dde4-472c-b497-8117460f71be, for reference only and not stored. Length 214.7 m, width 25.3 m and six lanes from https://encykorea.aks.ac.kr/Article/E0037298. The model follows the road deck of the game, which starts and ends lower than the real bridge. Estimated: girder depth, pier size and spacing, gantry and lamp heights, railing pattern. The leaf is shown closed. No lettering."
+}

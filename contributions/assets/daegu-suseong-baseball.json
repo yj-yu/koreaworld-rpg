@@ -1,0 +1,19 @@
+{
+  "id": "daegu-suseong-baseball",
+  "kind": "landmark",
+  "name": "Daegu Baseball Stadium (대구 야구장)",
+  "files": [
+    "models/heroes/daegu-suseong-baseball.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.681307,
+    35.841001
+  ],
+  "notes": "Outline, field direction, stands, roof depth, scoreboards and light towers refitted to an aerial view (Esri World Imagery, looked at only): octagon about 10 % smaller, home plate in the southwest, open bank on the southeast. Heights and facade are estimated."
+}

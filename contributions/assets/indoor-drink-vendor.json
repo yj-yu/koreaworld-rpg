@@ -1,0 +1,15 @@
+{
+  "id": "indoor-drink-vendor",
+  "kind": "prop",
+  "name": "Cold drinks cabinet",
+  "files": [
+    "models/indoor-drink-vendor.glb"
+  ],
+  "license": "CC-BY-4.0",
+  "author": "eetaekim",
+  "attribution": "eetaekim, Cold drinks cabinet, CC BY 4.0",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Original procedural indoor prop. Dimensions estimated, front faces +Z, no external textures."
+}

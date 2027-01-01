@@ -1,0 +1,19 @@
+{
+  "id": "guri-tower",
+  "kind": "landmark",
+  "name": "Guri Tower (구리타워)",
+  "files": [
+    "models/heroes/guri-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1602921,
+    37.5888636
+  ],
+  "notes": "Original Blender model of the observation tower on the chimney of the Guri resource recovery facility and the building at its foot. The deck and gallery 80 m above the ground on the chimney and the revolving restaurant are from a newspaper article (https://m.go.seoul.co.kr/news/2019/09/18/20190918014018), which gives 105 m for the restaurant level; the total height here, 100 m, is an estimate. The round outline of 22 m and its position are from Overture Maps and OpenStreetMap contributors (ODbL), the place of the foot building from the building outlines of the game map. Its size and single storey, the shaft with cut corners, the ribbed round roof and the weathered square flue head were checked against satellite pictures (Esri World Imagery, viewed only). The tower was not compared with photographs. Shaft width, foot height, pod section, window bays, roof, chimney tips, entrance side, colours and night lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_guri_tower.py with vertex-coloured finishes, no copied imagery or logos."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "lake-uiam-chuncheon",
+  "kind": "landmark",
+  "name": "Chuncheon Uiam Lake Gongjicheon Park (춘천 의암호 공지천 호수공원)",
+  "files": [
+    "models/heroes/lake-uiam-chuncheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.711811,
+    37.873798
+  ],
+  "notes": "Memorial hall for the Ethiopian veterans in Gongjicheon park, rebuilt with three ribbed metal domes on a stone base, coiled finials, a clerestory band and a curved entrance canopy. Plan compared with satellite imagery, front compared with public tourism photographs. Heights are estimates and the pennants are plain colours."
+}

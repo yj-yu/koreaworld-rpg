@@ -1,0 +1,19 @@
+{
+  "id": "rest-pyeongchang",
+  "kind": "landmark",
+  "name": "Pyeongchang Service Area, Gangneung bound (평창휴게소)",
+  "files": [
+    "models/heroes/rest-pyeongchang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.452862,
+    37.605454
+  ],
+  "notes": "Plan and roof traced from the satellite picture (World Imagery, server.arcgisonline.com): hall about 64 x 19 m with 5 m eaves, green roof deck, pale clerestory and roof huts, the blue canopy over the service yard and the white folded canopy with its link. The address, the renewal of this side and the reopening of 21 July 2016 with a HAPPY700 photo spot come from the texts quoted by namu.wiki and kwnews.co.kr. No photograph of the front could be opened, so the facade, terrace, colours of the walls and all heights are estimates. No logo or brand is used. Car parks and solar roofs are left to the game."
+}

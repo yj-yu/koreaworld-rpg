@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-songjeong-market",
+  "kind": "landmark",
+  "name": "Gwangju 1913 Songjeong Station Market (광주 1913송정역시장)",
+  "files": [
+    "models/heroes/gwangju-songjeong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.791491,
+    35.135824
+  ],
+  "notes": "Rebuilt. The market is an open lane, not an arcade: about 170 m of old one and two storey shops. The model draws 78 m of it, with 18 shops on the mapped plots, and the pivot moved about 57 m north and 21 m west onto the real lane. The 14 mapped boxes on those plots are dropped, the rest of the lane stays as mapped. Looked at for comparison only: the aerial view through the kit helper and the night photo on https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=4b0f3078-a41d-4575-bbc4-398099a7822f. The photo confirmed open yellow letters (1913 above the market name) on thin rails between poles, many bulb strings across the lane, roller shutters with colour stripes, awnings, a projecting sign and lit plaques in the paving. Text sources: https://www.ktriptips.com/eng/shopping/2494513 (address and position), https://www.koreatimes.co.kr/amp/lifestyle/travel-food/20160526/103-year-old-market-gets-rejuvenated and https://gwangjunewsgic.com/travel/lost-in-gwangju/songjeong-market/ (lane length, year plaques, clock). Estimated: heights, which shop stands where, trades, years, colours, the place of the clock, and a name frame at both mouths (the photo shows one). The plaques stand slightly proud of the ground so they can be read."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mungyeong-bongamsa-geungnakjeon",
+  "kind": "landmark",
+  "name": "Geungnakjeon Hall of Bongamsa Temple, Mungyeong (문경 봉암사 극락전)",
+  "files": [
+    "models/heroes/mungyeong-bongamsa-geungnakjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.006467,
+    36.700224
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0015740000000-37. Documented there and shown: a tall single storey room ringed by a lower aisle, so that it looks like two storeys, column lines of the room and of the aisle that do not meet, an old base. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0023953) adds one bay by one, twelve outer and four inner columns, base of framed slabs, bracket sets of two steps with two more sets on each side, single eaves with square rafters below (drawn as plain rafters), double eaves above, square pointed roofs, finial. Read by eye from the official photographs: lotus carved round the column heads, painted tie beams, thin props under the upper corners, white papered leaves folded open, board under the upper eaves, pale finial of several rings, long flight through two planted banks. Estimated: all heights, bay widths, doors at the ends, closed rear, height of the banks. Place and heading follow the mapped outline of 8.9 by 8.5 m, the lower eaves are drawn 9.1 m wide. The ground round the banks is levelled to the foot of the flight. Left out: the inner plaque, the altar and the ceiling."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "sejong-sanil-silk-mill",
+  "kind": "landmark",
+  "name": "Former Sanil Silk Mill, Sejong (세종 구 산일제사 공장)",
+  "files": [
+    "models/heroes/sejong-sanil-silk-mill.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.299524,
+    36.597862
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-754, Sejong, and its photographs, used for comparison only): silk reeling hall of about 1927, 220 m2, saw tooth roof with high windows on the north, school of the Jochiwon girls during the war. Clay plaster with thin posts, two gables of unequal slope, tiled lean-to with two sliding windows and the damaged annexe follow the photograph taken before the repair. Estimated: the mapped outline (40 x 12.5 m) is longer than the listed hall, which is taken as its western 17.6 m. The rest is drawn as a plain hall of the present art centre. That the photographed gables face west, the heights and the size of the high windows are estimates."
+}

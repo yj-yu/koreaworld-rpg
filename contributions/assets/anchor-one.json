@@ -1,0 +1,19 @@
+{
+  "id": "anchor-one",
+  "kind": "landmark",
+  "name": "Anchor One (앵커원)",
+  "files": [
+    "models/heroes/anchor-one.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92926781905,
+    37.52421068049
+  ],
+  "notes": "Original procedural model of the 32-storey office tower at Brighten Yeouido, Seoul. The 168 m height and offset footprint follow the existing city lot -9_9 #48, checked against https://www.openstreetmap.org/way/1267509202 (OpenStreetMap contributors) and https://ko.wikipedia.org/wiki/앵커원 . The staggered roofs and planted setback were checked against the site overview at https://yyd.brighten-life.co.kr/busi/cont01.asp and Esri World Imagery Wayback releases 64001 and 12718 at zoom 19. The office plate and the steel portal follow the floor plan and street photographs at https://www.officefind.co.kr/여의도동31앵커원anchor1 . The lower terrace elevation, window bays, signage, canopy dimensions, roof planting, service core and illumination are estimates. The lift to the upper deck is for gameplay. The forecourt uses local interpolation between nearby dry ground samples. Original geometry, lettering and textures from scripts/gen-yeouido-towers.mjs. No photographs or logo files embedded."
+}

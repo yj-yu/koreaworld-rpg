@@ -1,0 +1,19 @@
+{
+  "id": "miryang-aircraft-shelter",
+  "kind": "landmark",
+  "name": "Former Aircraft Hangar, Miryang (밀양 구 비행기 격납고)",
+  "files": [
+    "models/heroes/miryang-aircraft-shelter.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.747927,
+    35.452411
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-206, Miryang, and its photographs, used for comparison only): reinforced concrete vault of about 1940, one of two that remain, 176.8 m2 each. The Korean heritage wiki of the Academy of Korean Studies (https://dh.aks.ac.kr/~heritage/wiki ) gives an arch of 13.6 m, a length of 13 m, a height of 3 to 3.1 m, a slab of 25 cm and prints of straw sacks inside. The walled mouth, lip and overgrown top follow the photographs. Estimated: the position. The official point (35.44295, 128.75057) lies on a wooded hillside at 100 m, while the photographs show fields, so the model stands on the mapped outline of 15 x 13 m next to the point of the wiki (35.45274, 128.74801). That the outline is the shelter follows from its size only. The front is taken to look downhill to the plain; the lower tail and the later walls are read from photographs of both shelters. The second one, about a village away, is not modelled."
+}

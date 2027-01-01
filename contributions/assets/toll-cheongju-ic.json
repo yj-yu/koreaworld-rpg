@@ -1,0 +1,19 @@
+{
+  "id": "toll-cheongju-ic",
+  "kind": "landmark",
+  "name": "Cheongju Toll Gate (청주영업소)",
+  "files": [
+    "models/heroes/toll-cheongju-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.379974,
+    36.624823
+  ],
+  "notes": "Toll gate of the Cheongju interchange of the Gyeongbu Expressway. Position and outline compared with satellite imagery: moved about 2.5 km south onto the mapped canopy across the toll lanes, then 5 m along it so that the roof meets both road edges as in the imagery. Heading, the 31 x 13 m pale flat roof with a plant row, the dark ribbed lower roofs on the north side and over the closed middle lanes follow the imagery. Islands are moved up to 4 m where the mapped carriageways of the game pass. Heights, fascia, columns, lettering, booths, barriers and signals are estimates. No photo was found. No logos."
+}

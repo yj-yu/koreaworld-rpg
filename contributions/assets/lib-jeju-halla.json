@@ -1,0 +1,19 @@
+{
+  "id": "lib-jeju-halla",
+  "kind": "landmark",
+  "name": "Jeju Halla Library (제주 한라도서관)",
+  "files": [
+    "models/heroes/lib-jeju-halla.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.516246,
+    33.476261
+  ],
+  "notes": "Halla Library, Onam-ro 221, Jeju, opened 13 November 2008, with one basement and three floors above ground (https://ko.wikipedia.org/wiki/제주특별자치도한라도서관, https://www.trazy.com/ko/spot/2186/halla-library-한라도서관). A satellite picture was looked at for comparison only; it agrees with the mapped outline and gives the parts: a white metal roof over a long bar and a north arm, a lower block with a green roof and pale parapet, a small green terrace with a white stairhead, a dark paved court with a pale border, the pale path from the street, a teal roof on the garden side and a low white annex. No photograph of the building could be opened. Storey heights, the two and three storey split, basalt ground floor, pale panels, timber fins, windows, the glazed conservatory under the teal roof, both entrances and the lettering are estimates."
+}

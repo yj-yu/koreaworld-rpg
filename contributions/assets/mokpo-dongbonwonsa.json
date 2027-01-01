@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-dongbonwonsa",
+  "kind": "landmark",
+  "name": "Former Higashi Honganji Mokpo Branch Temple (구 동본원사 목포별원)",
+  "files": [
+    "models/heroes/mokpo-dongbonwonsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.38421,
+    34.789694
+  ],
+  "notes": "One-storey Buddhist hall of the early 1930s in stone imitating timber parts, 281 m2, a porch before the hall under a curved Japanese gable, used as a church from 1957. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003400000000-36; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the front to the east (the open yard and the hills on the photographs), the right and rear walls, trees."
+}

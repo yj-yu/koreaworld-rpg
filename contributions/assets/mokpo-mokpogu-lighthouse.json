@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-mokpogu-lighthouse",
+  "kind": "landmark",
+  "name": "Haenam Mokpogu Lighthouse (해남 목포구등대)",
+  "files": [
+    "models/heroes/mokpo-mokpogu-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.29737,
+    34.76222
+  ],
+  "notes": "The Mokpogu lighthouse in Haenam: a 36 m round white concrete tower of 2003 with a red lantern roof on a two-storey office, designed as a sailing ship, and the round light of 1908 with an arched porch, a dome and a weather vane. These facts come from https://ibiblio.org/lighthouse/krmokp.htm and https://www.ktriptips.com/kor/tourspot/129136 . Position and plan were compared by eye with a satellite picture: two white fins sweeping from the tower to the road round a green court, and a hall with a curved sea front, a brown roof deck and a pointed bow to the east. The height profile of the fins, storey heights, openings, lettering and furniture are estimates. The small light of 1908 stands where a white building shows on the old station terrace about 95 m east south east; that identification and its terrace wall are estimates."
+}

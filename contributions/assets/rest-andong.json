@@ -1,0 +1,19 @@
+{
+  "id": "rest-andong",
+  "kind": "landmark",
+  "name": "Andong Service Area (안동휴게소)",
+  "files": [
+    "models/heroes/rest-andong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.64197,
+    36.55324
+  ],
+  "notes": "Busan-bound side of the Jungang Expressway, on the hall mapped in OpenStreetMap (ODbL). The parts, their flat, ribbed and bowed roofs and roof colours were read from an Esri World Imagery aerial view (looked at only). Heights, facades, fittings and the front deck details are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-west",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, West Pangyo-ro 255beon-gil (제1판교 판교로255번길 서쪽)",
+  "files": [
+    "models/heroes/pangyo1-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0985838,
+    37.4041746
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines (OpenStreetMap, ODbL), simplified. Storey counts of PharmaResearch, the shipbuilder's R&D center and Silicon Park are published, the others as mapped. Ubiquoss follows photographs from the architect, whose pictures also show the expressway side of PharmaResearch, Iconix and Top Engineering. The street corner of PharmaResearch, two sides of the shipbuilder's R&D center and one corner of Silicon Park follow press photographs, Bridge Tower a drawing from its sale, so it may have been built differently (all looked at, not copied). The other sides are estimates, as are all storey heights, ground levels and lights. No logos or tenant signs."
+}

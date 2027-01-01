@@ -1,0 +1,19 @@
+{
+  "id": "fort-wanju-wibong",
+  "kind": "landmark",
+  "name": "Wanju Wibongsanseong Mountain Fortress (완주 위봉산성)",
+  "files": [
+    "models/heroes/fort-wanju-wibong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.252455,
+    35.905081
+  ],
+  "notes": "The west gate of Wibongsanseong with its outwork. The plan follows an aerial view used for looking only: the main wall bends down the ridge towards the road, a broad curving outer wall closes the round court on the south, a lower wall bounds it on the north, and the court opens to the path in the north-west with one pine in it. The encyclopedia (https://encykorea.aks.ac.kr/Article/E0041152) and the heritage wiki (https://dh.aks.ac.kr/~heritage/wiki/index.php/완주_위봉산성) give the west gate, the half-round outwork and the low flat-stone parapet. The arch is about 3 m high and wide. The fallen gate tower is left out. Wall heights at each point, stone sizes, the name board and the exact place of the arch in the east side of the court are estimated."
+}

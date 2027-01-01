@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-yeomiji",
+  "kind": "landmark",
+  "name": "Yeomiji Botanical Garden Conservatory (제주 여미지식물원 온실)",
+  "files": [
+    "models/heroes/arboretum-yeomiji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.414253,
+    33.252581
+  ],
+  "notes": "Greenhouse of Yeomiji Botanical Garden (1989) rebuilt as a round tent of 36 folded glass bays with a white lookout tower, four window bands, a glass dome and a mast. The number of folds, their axis, the 66 m tip radius, the straight south-east entrance front and the round fountain court were read by eye from public aerial imagery. The visitor photo on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8af99362-9c0b-4da2-8e60-81a1b0a003df was looked at for comparison only: it confirms the tower rings, the dome, the hipped glass ends over the doors, the dark portals, the long pipe frame, the shallow steps, lava rocks and fountain. The 38 m tower height and the floor area are published figures. Ridge and valley heights, glazing divisions, the size of the forecourt and its level above the terrain model, and the planting are estimated."
+}

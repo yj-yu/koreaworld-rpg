@@ -1,0 +1,19 @@
+{
+  "id": "namhae-yi-sunsin-film-museum",
+  "kind": "landmark",
+  "name": "Yi Sun-sin Film Museum, Namhae (남해 이순신영상관)",
+  "files": [
+    "models/heroes/namhae-yi-sunsin-film-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8570961,
+    34.9134591
+  ],
+  "notes": "Dome theatre museum at Gwaneumpo (https://info.koreacharts.com/tour/2606761/contents.html). Ship shaped plan from OpenStreetMap (ODbL) set right after the aerial view; masts, cables, metal roof, glass walls and entrance frame follow that view and the visitor photo listed on the page (viewed only). Heights, bays, cable ends and the back side are estimated."
+}

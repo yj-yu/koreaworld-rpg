@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-sinheungdong-house",
+  "kind": "landmark",
+  "name": "Sinheung-dong Japanese-style House, Gunsan (군산 신흥동 일본식 가옥)",
+  "files": [
+    "models/heroes/gunsan-sinheungdong-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.706046,
+    35.986164
+  ],
+  "notes": "Japanese style house of 1925 in Sinheung-dong, Gunsan (Registered Heritage 183), a two-storey timber house of 381.66 square metres: L-shaped wings joined by a vault block, with a garden that has a pond, a stone pagoda and a stone lantern. Sources: https://www.heritage.go.kr/heri/cul/culSelectDetail.do?pageNo=1_1_1_1&ccbaCpno=4413501830000 and https://ko.wikipedia.org/wiki/%EA%B5%B0%EC%82%B0_%EC%8B%A0%ED%9D%A5%EB%8F%99_%EC%9D%BC%EB%B3%B8%EC%8B%9D_%EA%B0%80%EC%98%A5; position from https://www.ktriptips.com/eng/tourspot/1972028. The aerial picture (Esri World Imagery), looked at for comparison only, shows one long gable roof with its ridge from front to back, a turned low wing behind it and pale plot walls; of two duplicate mapped outlines the model now uses the one that fits it. One photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c48b9d5-6685-47a3-b54f-7780e1b51313 was looked at for comparison only; it confirms the ochre gable in a dark timber frame, the red walls on a granite foot with tile copings, the timber gate over steps, the recessed forecourt and the blue double door. The street walls stand clear of the mapped lane. Estimated: storey heights, windows, weatherboards, the wing behind, the right wing's single storey, the vault's paler roof, the place of the forecourt along the lane and the garden plan."
+}

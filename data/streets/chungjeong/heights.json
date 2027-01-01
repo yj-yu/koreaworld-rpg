@@ -1,0 +1,15 @@
+{ "rows": [
+  {"id":"-2_-1/150","n":"새문안로 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-2_0/150","n":"통일로 어두운 외벽 건물","was":3.2,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-2_1/221","n":"청파로 밝은 외벽 건물","was":3.5,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_0/164","n":"충정로 어두운 벽돌 건물","was":3.5,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_0/193","n":"충정로 외벽 건물","was":3.5,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_0/194","n":"충정로 석재 건물","was":3.5,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_0/296","n":"충정로5길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_0/344","n":"충정로5길 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-3_1/375","n":"충정로 외벽 건물","was":3.7,"to":15.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-4_0/79","n":"경기대로5길 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-4_1/57","n":"북아현로4차길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-4_1/6","n":"경기대로1안길 어두운 벽돌 건물","was":3.7,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-4_1/81","n":"경기대로1안길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

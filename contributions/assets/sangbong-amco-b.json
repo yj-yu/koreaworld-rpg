@@ -1,0 +1,19 @@
+{
+  "id": "sangbong-amco-b",
+  "kind": "landmark",
+  "name": "Raised shopping gallery and garden tower (망우역 앞 옥상정원과 주거동)",
+  "files": [
+    "models/heroes/sangbong-amco-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.09093399609,
+    37.59828909419
+  ],
+  "notes": "Original procedural model on existing parcel 19_-8 #668, Sangbong-dong, Jungnang-gu, Seoul. A 43-storey curved tower with its own roof and a second lift to the garden on the connecting shops. Keep the 159 m height. The two arcades meet the adjacent lots at one elevation. Compared the building outlines at https://www.openstreetmap.org/way/1024679466 and https://www.openstreetmap.org/way/1024679465 (OpenStreetMap contributors) with Esri World Imagery Wayback releases 13851 and 12718. Height and floor references at https://www.skyscrapercenter.com/building/sangbong-premiers-amco-tower-2/12406 and https://www.skyscrapercenter.com/building/sangbong-premiers-amco-tower-3/12407. Entrances, glazing, roof details, signs and storey spacing are approximate. Lifts and walkable roofs are for gameplay. Generated with scripts/gen-mangu-road.mjs. No external imagery, logos or geometry embedded."
+}

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 864 144" width="864" height="144">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#58a7cc"/><stop offset=".7" stop-color="#f9f3c3"/></linearGradient>
+    <linearGradient id="river" x2=".2" y2=".92"><stop stop-color="#1959a4"/><stop offset=".62" stop-color="#8bd5de"/><stop offset="1" stop-color="#eab080"/></linearGradient>
+    <linearGradient id="tea" x2="1" y2=".32"><stop stop-color="#60332f"/><stop offset="1" stop-color="#eb9c62"/></linearGradient>
+    <linearGradient id="tide" x2="0" y2="1"><stop stop-color="#794278"/><stop offset=".4" stop-color="#ff8e76"/><stop offset=".78" stop-color="#ffc17c"/><stop offset="1" stop-color="#ad4560"/></linearGradient>
+    <linearGradient id="twilight" x2="0" y2="1"><stop stop-color="#12112c"/><stop offset=".55" stop-color="#7259a2"/><stop offset=".84" stop-color="#ef86ac"/><stop offset="1" stop-color="#613a63"/></linearGradient>
+    <linearGradient id="rain" x2="0" y2="1"><stop stop-color="#253952"/><stop offset=".82" stop-color="#b9ced4"/><stop offset="1" stop-color="#758898"/></linearGradient>
+    <pattern id="lit" width="10" height="15" patternUnits="userSpaceOnUse"><path d="M1 2h4v2H1zm3 8h5v2H4z" fill="#f3cd93"/></pattern>
+    <pattern id="drops" width="19" height="27" patternUnits="userSpaceOnUse"><path d="m12 0-4 12m10-4-3 9M5 19l-2 6" stroke="#cee6ef" opacity=".47"/></pattern>
+    <g id="swallow" fill="none" stroke="#182e3c" stroke-width="1.8" stroke-linecap="round"><path d="M0 0q5 0 7 4 2-6 7-7"/></g>
+    <g id="pine"><path fill="#235754" d="m-13 0 9-13h-5l5-10h-3l7-17 8 17H5l5 10H5l8 13Z"/><path stroke="#1b3740" stroke-width="2" d="M0-14V4"/></g>
+    <g id="lamp"><path stroke="#16182e" stroke-width="2" d="M0 0v-45l10-7"/><path stroke="#ffdc9a" stroke-width="3" stroke-linecap="round" d="M10-52h6"/><circle cx="13" cy="-51" r="8" fill="#f5a478" opacity=".2"/></g>
+    <g id="drop"><ellipse cy=".65" rx="2.5" ry="4" fill="#28455c" opacity=".65"/><ellipse rx="2.3" ry="3.4" fill="#b7d8e4" opacity=".75"/><circle cx="-.5" cy="1.4" r=".9" fill="#fff"/></g>
+  </defs>
+  <svg width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#sky)"/>
+    <circle cx="94" cy="44" r="25" fill="#fff5ce"/>
+    <path d="M0 93 26 57l22 19L79 48l27 25 26-17 19 24v66H0z" fill="#76a88a"/>
+    <path d="M0 72Q20 54 52 85T144 71v73H0z" fill="#418574"/>
+    <path d="M0 102Q24 99 50 95t92 17l4 36H0z" fill="#b3cd76"/>
+    <path d="M88 94Q50 96 72 106t-45 40h57q36-24 3-36T88 94" fill="#fbeab9"/>
+    <use xlink:href="#pine" transform="translate(14 106) scale(1.9)"/><use xlink:href="#pine" transform="translate(33 97) scale(.95)"/><use xlink:href="#pine" transform="translate(137 115) scale(1.75)"/><use xlink:href="#pine" transform="translate(112 100) scale(.83)"/>
+    <path d="M0 114q26-3 55 14L0 154zm147-2-43 30 42 9Z" fill="#306b50"/>
+    <g fill="#ffe29b"><circle cx="18" cy="126" r="2"/><circle cx="27" cy="122" r="2.5"/><circle cx="35" cy="130" r="1.5"/><circle cx="122" cy="132" r="2.4"/></g>
+    <use xlink:href="#swallow" x="37" y="33"/><use xlink:href="#swallow" transform="translate(58 25) scale(.7)"/>
+  </svg>
+  <svg x="144" width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#river)"/>
+    <path d="M-10 24h43l20 4-48 2zm55 13 113-4-8 5-33 3z" fill="#faedf0" opacity=".57"/>
+    <path d="M0 83 42 57l25 7 18-6 40 13 19 12v31H0z" fill="#4779a2"/>
+    <path d="M0 87V67l13-7v17h8v-6h7v13h12V66h9v14h8V65h13v18h5V56h10v24h6V68h14v17h17V53h8v26h8V58h6v40H0z" fill="#284c72"/>
+    <path d="M36 63h4l-1-17h3v-6h-3V25h-1v15h-4v6h3Z" fill="#173951"/>
+    <path d="M0 92h144v52H0z" fill="#347dae"/>
+    <path stroke="#7fcdd6" stroke-width="1.8" d="M0 104h36m13 4H12m133-8H82m-5 17H46m61 0h32M25 128h89m24 9H71M0 116h33"/>
+    <g fill="none" stroke="#ffd095" stroke-width="3.1"><path d="M0 87h144M0 86q35-44 71 0 37-44 73 0"/><path stroke-width="1" d="M12 74v12m12-18v18m12-21v21m12-18v18m12-12v12m24-12v12m12-18v18m12-21v21m12-18v18m12-12v12"/></g>
+    <path fill="#182f48" d="M0 88h144v5H79l-5 6v12h-6V99l-5-6H0z"/>
+    <path d="m-11 117 171 21v8L-8 125Z" fill="#0f3348"/>
+  </svg>
+  <svg x="288" width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#tea)"/>
+    <path d="M6 5h132v72H6z" fill="#ffcf8a"/>
+    <path d="M6 57q12-39 30-13 16-30 39-2 22-30 32-11 22-24 33-18v67H6z" fill="#c77849"/>
+    <path d="M28 4h5v74h-5zm61 0h5v77h-5zM0 76h144v6H0z" fill="#502935"/>
+    <path d="M0 104 144 69v78H0z" fill="#985442"/>
+    <ellipse cx="62" cy="116" rx="52" ry="11" fill="#482835"/>
+    <ellipse cx="75" cy="110" rx="44" ry="11" fill="#f4ba81"/>
+    <path d="M95 81c37-11 24 25-4 20" fill="none" stroke="#fce0b1" stroke-width="7"/>
+    <path d="M45 77q5 41 28 37 25 0 28-37z" fill="#fae7c0"/>
+    <ellipse cx="73" cy="77" rx="28" ry="9" fill="#fff1c7"/><ellipse cx="73" cy="78" rx="24" ry="7" fill="#542e31"/>
+    <path d="M73 83q-22-12 0-6 18-5 0 6" fill="#efc18d"/>
+    <path d="M62 63Q50 52 64 43T63 24m14 38q-5-6 4-14T79 31" stroke="#fff1ce" stroke-width="2.5" fill="none" opacity=".85"/>
+    <path d="M0 105q24-36 57-2l-5 6-18 7-14-9-20 16Z" fill="#d48942"/>
+    <path d="m11 99 10 5m2-13 7 13m6-12 1 12m11-7-4 10" stroke="#ffcb76" stroke-width="3"/>
+  </svg>
+  <svg x="432" width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#tide)"/>
+    <circle cx="72" cy="65" r="30" fill="#fff2b0"/>
+    <path d="M0 67h33l22 3 80-9 16 8v30H0z" fill="#cf646d" opacity=".42"/>
+    <path d="M0 78h144v66H0z" fill="#594c75"/>
+    <path d="M0 84h144m-30 6h30M0 96h49m9 11h50m6 6h32M14 116h32m24 16h70" stroke="#af7692" stroke-width="2"/>
+    <path d="M43 81h63M58 85h27M47 89h47M64 94h20M53 98h52m-52 12h43m-22-6h22M39 120h33m5 9h16" stroke-width="2.4" stroke="#ffd092"/>
+    <path d="M0 67 18 71l23 6-2 6-43 7zm145-25-19 17-15 16-15 5 15 5 36 4zM0 123l21-8 41 12 28 13 50-15 8 24H-2z" fill="#342e54"/>
+    <use xlink:href="#swallow" x="24" y="36"/><use xlink:href="#swallow" x="42" y="24"/>
+  </svg>
+  <svg x="576" width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#twilight)"/>
+    <circle fill="#f7c7c0" cx="89" cy="32" r="13"/>
+    <path id="city" d="M0 39h26v24h5V30h9v40h10V58h8v22h8V65h6v17h12V52h8v26h6V38h12v30h5V20h18v41h11v41H0Z" fill="#282346"/>
+    <use xlink:href="#city" fill="url(#lit)"/>
+    <path d="M3 47h17v30H3zm29-13h7v29h-7zm70 9h6v18h-6zm15-19h13v44h-13z" fill="url(#lit)" opacity=".72"/>
+    <path d="M0 98 74 84l70 13v52H0z" fill="#141831"/>
+    <path d="m-2 135 72-49-28 13-44 17zm147-7L81 86l49 40 15 18Z" fill="#6b5387"/>
+    <path d="m7 145 64-57m72 57L79 88" stroke="#eb6d86" stroke-width="2"/>
+    <path d="M74 96v-5m1 23v-11m2 45-2-24" stroke="#fef3e1" stroke-width="3.6"/>
+    <use xlink:href="#lamp" transform="translate(17 99)"/><use xlink:href="#lamp" transform="translate(114 96) scale(-.72 .72)"/>
+    <path d="m92 97 5-9h17l8 10v13H92z" fill="#392c53"/><path stroke="#ff656e" stroke-width="4" d="M94 101h7m11 0h8"/>
+  </svg>
+  <svg x="720" width="144" height="144" overflow="hidden">
+    <path d="M0 0h144v144H0z" fill="url(#rain)"/>
+    <path d="M0 76 27 53l33 10 13-7 70 21v67H0z" fill="#618793"/>
+    <path d="M0 82h24V64h15v39h9V77h24v29h20V67h14V41h27v60h11v49H0z" fill="#36566b"/>
+    <path d="M52 81h16v39H52zm59-36h17v59h-17z" fill="url(#lit)"/>
+    <path d="M0 0h144v144H0z" fill="url(#drops)"/>
+    <use xlink:href="#drop" x="97" y="21"/><use xlink:href="#drop" x="108" y="46"/><use xlink:href="#drop" x="51" y="45"/><use xlink:href="#drop" x="88" y="82"/><use xlink:href="#drop" x="18" y="75"/>
+    <path fill="#1d293e" d="M30 0h9v144h-9zm0 116h124v11H0V0h7v121zm94-117h11v154h-11Z"/>
+    <path d="m-4 94 150 27v30H-4Z" fill="#132439"/>
+    <path d="m10 101 112 22 5 18L6 118Z" fill="#e3dfd4"/>
+    <path d="m21 103-1 18m14-16-1 18m15-15-1 17m15-15-1 19m14-16v17m14-14v18m14-15v17m13-15v18" stroke="#14253b" stroke-width="2"/>
+    <path d="m21 101-1 13m14-11-1 13m29-7-1 13m14-10v12m14-9v11m27-6v12" stroke="#14253b" stroke-width="7"/>
+  </svg>
+</svg>

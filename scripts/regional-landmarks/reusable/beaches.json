@@ -1,0 +1,679 @@
+{
+  "batch": "reusable-kr-beaches",
+  "reusable": true,
+  "testFile": "tests/reusable-kr-beaches.mjs",
+  "archetypes": [
+    {
+      "variant": "pavilion",
+      "id": "shared-kr-beach-pavilion",
+      "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+      "manifest": "contributions/assets/shared-kr-beach-pavilion.json",
+      "height": 10.5,
+      "minY": -5.5,
+      "spanX": 33.9,
+      "spanZ": 21.9,
+      "bytes": 77084,
+      "triangles": 1474,
+      "drawCalls": 2
+    },
+    {
+      "variant": "boardwalk",
+      "id": "shared-kr-beach-boardwalk",
+      "glb": "models/heroes/shared-kr-beach-boardwalk.glb",
+      "manifest": "contributions/assets/shared-kr-beach-boardwalk.json",
+      "height": 7.5,
+      "minY": -5.5,
+      "spanX": 31.9,
+      "spanZ": 19.9,
+      "bytes": 68036,
+      "triangles": 1396,
+      "drawCalls": 2
+    },
+    {
+      "variant": "surf",
+      "id": "shared-kr-beach-surf",
+      "glb": "models/heroes/shared-kr-beach-surf.glb",
+      "manifest": "contributions/assets/shared-kr-beach-surf.json",
+      "height": 7.8,
+      "minY": -5.5,
+      "spanX": 29.9,
+      "spanZ": 19.9,
+      "bytes": 71080,
+      "triangles": 1302,
+      "drawCalls": 2
+    }
+  ],
+  "i18n": {
+    "부산 해운대 해수욕장 광장": "Busan Haeundae Beach Plaza",
+    "부산 해운대구": "Haeundae-gu, Busan",
+    "부산 광안리 해수욕장 광장": "Busan Gwangalli Beach Plaza",
+    "부산 수영구": "Suyeong-gu, Busan",
+    "부산 다대포 해수욕장 데크": "Busan Dadaepo Beach Boardwalk",
+    "부산 사하구": "Saha-gu, Busan",
+    "부산 송정 해수욕장 서핑광장": "Busan Songjeong Surf Beach Plaza",
+    "강릉 경포 해수욕장 광장": "Gangneung Gyeongpo Beach Plaza",
+    "강원 강릉시": "Gangneung, Gangwon",
+    "강릉 안목 해변 데크": "Gangneung Anmok Beach Boardwalk",
+    "속초 해수욕장 광장": "Sokcho Beach Plaza",
+    "강원 속초시": "Sokcho, Gangwon",
+    "양양 낙산 해수욕장 광장": "Yangyang Naksan Beach Plaza",
+    "강원 양양군": "Yangyang, Gangwon",
+    "양양 죽도 서핑 해변": "Yangyang Jukdo Surf Beach",
+    "삼척 맹방 해수욕장 데크": "Samcheok Maengbang Beach Boardwalk",
+    "강원 삼척시": "Samcheok, Gangwon",
+    "포항 영일대 해수욕장 광장": "Pohang Yeongildae Beach Plaza",
+    "경북 포항시": "Pohang, Gyeongbuk",
+    "울산 진하 해수욕장 서핑광장": "Ulsan Jinha Surf Beach Plaza",
+    "울산 울주군": "Ulju, Ulsan",
+    "거제 학동 흑진주 몽돌해변 데크": "Geoje Hakdong Black Pebble Beach Boardwalk",
+    "경남 거제시": "Geoje, Gyeongnam",
+    "남해 상주 은모래비치 광장": "Namhae Sangju Silver Sand Beach Plaza",
+    "경남 남해군": "Namhae, Gyeongnam",
+    "여수 만성리 검은모래해변 데크": "Yeosu Manseongni Black Sand Beach Boardwalk",
+    "전남 여수시": "Yeosu, Jeonnam",
+    "완도 신지 명사십리 해수욕장": "Wando Sinji Myeongsasimni Beach Plaza",
+    "전남 완도군": "Wando, Jeonnam",
+    "보령 대천 해수욕장 광장": "Boryeong Daecheon Beach Plaza",
+    "충남 보령시": "Boryeong, Chungnam",
+    "태안 만리포 해수욕장 서핑광장": "Taean Mallipo Surf Beach Plaza",
+    "충남 태안군": "Taean, Chungnam",
+    "인천 을왕리 해수욕장 광장": "Incheon Eurwangni Beach Plaza",
+    "인천 중구": "Jung-gu, Incheon",
+    "제주 협재 해수욕장 광장": "Jeju Hyeopjae Beach Plaza",
+    "제주 제주시": "Jeju City, Jeju",
+    "제주 함덕 해수욕장 데크": "Jeju Hamdeok Beach Boardwalk",
+    "제주 월정리 서핑 해변": "Jeju Woljeongni Surf Beach",
+    "서귀포 중문 색달 해수욕장 서핑광장": "Seogwipo Jungmun Saekdal Surf Beach Plaza",
+    "제주 서귀포시": "Seogwipo, Jeju",
+    "부안 변산 해수욕장 데크": "Buan Byeonsan Beach Boardwalk",
+    "전북 부안군": "Buan, Jeonbuk"
+  },
+  "own": {
+    "beach-busan-haeundae": "pavilion",
+    "beach-busan-dadaepo": "boardwalk",
+    "beach-busan-gwangalli": "boardwalk",
+    "beach-busan-songjeong": "surf",
+    "beach-pohang-yeongildae": "pavilion",
+    "beach-ulsan-jinha": "surf",
+    "beach-geoje-hakdong": "boardwalk",
+    "beach-namhae-sangju": "pavilion"
+  },
+  "standalone": {
+    "beach-yeosu-manseongni": "boardwalk",
+    "beach-wando-sinji": "pavilion",
+    "beach-jeju-hyeopjae": "pavilion",
+    "beach-jeju-hamdeok": "boardwalk",
+    "beach-jeju-woljeong": "surf",
+    "beach-jeju-jungmun": "surf",
+    "beach-buan-byeonsan": "boardwalk"
+  },
+  "landmarks": [
+    {
+      "variant": "pavilion",
+      "hero": {
+        "id": "beach-gangneung-gyeongpo",
+        "name": "강릉 경포 해수욕장 광장",
+        "gu": "강원 강릉시",
+        "lat": 37.8057,
+        "lon": 128.9078,
+        "h": 10.92,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 4.97,
+      "meta": {
+        "id": "beach-gangneung-gyeongpo",
+        "r": 23,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+        "ry": 2.15,
+        "scale": 1.04,
+        "coll": [
+          [
+            -9.57,
+            -3.74,
+            -5.62,
+            -0.42,
+            10.92
+          ],
+          [
+            -0.42,
+            12.48,
+            -6.76,
+            -0.42,
+            6.66
+          ],
+          [
+            -15.7,
+            15.7,
+            -9.26,
+            2.29,
+            2.18
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8057,
+        128.9078,
+        20,
+        "해수욕장 강릉 경포 해수욕장 광장"
+      ],
+      "i18n": {
+        "강릉 경포 해수욕장 광장": "Gangneung Gyeongpo Beach Plaza",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "variant": "boardwalk",
+      "hero": {
+        "id": "beach-gangneung-anmok",
+        "name": "강릉 안목 해변 데크",
+        "gu": "강원 강릉시",
+        "lat": 37.7726,
+        "lon": 128.9473,
+        "h": 7.35,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 5.07,
+      "meta": {
+        "id": "beach-gangneung-anmok",
+        "r": 21,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-boardwalk.glb",
+        "ry": 2.2,
+        "scale": 0.98,
+        "coll": [
+          [
+            -8.53,
+            8.53,
+            0.1,
+            8.13,
+            2.55
+          ],
+          [
+            -14.21,
+            14.21,
+            -4.51,
+            4.41,
+            2.06
+          ],
+          [
+            -4.51,
+            4.51,
+            2.25,
+            3.82,
+            7.35
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7726,
+        128.9473,
+        20,
+        "해수욕장 강릉 안목 해변 데크"
+      ],
+      "i18n": {
+        "강릉 안목 해변 데크": "Gangneung Anmok Beach Boardwalk",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    },
+    {
+      "variant": "pavilion",
+      "hero": {
+        "id": "beach-sokcho",
+        "name": "속초 해수욕장 광장",
+        "gu": "강원 속초시",
+        "lat": 38.1933,
+        "lon": 128.6025,
+        "h": 10.71,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 2.26,
+      "meta": {
+        "id": "beach-sokcho",
+        "r": 23,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+        "ry": 1.8,
+        "scale": 1.02,
+        "coll": [
+          [
+            -9.38,
+            -3.67,
+            -5.51,
+            -0.41,
+            10.71
+          ],
+          [
+            -0.41,
+            12.24,
+            -6.63,
+            -0.41,
+            6.53
+          ],
+          [
+            -15.4,
+            15.4,
+            -9.08,
+            2.24,
+            2.14
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.1933,
+        128.6025,
+        20,
+        "해수욕장 속초 해수욕장 광장"
+      ],
+      "i18n": {
+        "속초 해수욕장 광장": "Sokcho Beach Plaza",
+        "강원 속초시": "Sokcho, Gangwon"
+      }
+    },
+    {
+      "variant": "pavilion",
+      "hero": {
+        "id": "beach-yangyang-naksan",
+        "name": "양양 낙산 해수욕장 광장",
+        "gu": "강원 양양군",
+        "lat": 38.1153,
+        "lon": 128.6352,
+        "h": 10.5,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 6.51,
+      "meta": {
+        "id": "beach-yangyang-naksan",
+        "r": 23,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+        "ry": 1.75,
+        "scale": 1,
+        "coll": [
+          [
+            -9.2,
+            -3.6,
+            -5.4,
+            -0.4,
+            10.5
+          ],
+          [
+            -0.4,
+            12,
+            -6.5,
+            -0.4,
+            6.4
+          ],
+          [
+            -15.1,
+            15.1,
+            -8.9,
+            2.2,
+            2.1
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.1153,
+        128.6352,
+        20,
+        "해수욕장 양양 낙산 해수욕장 광장"
+      ],
+      "i18n": {
+        "양양 낙산 해수욕장 광장": "Yangyang Naksan Beach Plaza",
+        "강원 양양군": "Yangyang, Gangwon"
+      }
+    },
+    {
+      "variant": "surf",
+      "hero": {
+        "id": "beach-yangyang-jukdo",
+        "name": "양양 죽도 서핑 해변",
+        "gu": "강원 양양군",
+        "lat": 37.9718,
+        "lon": 128.7586,
+        "h": 8.11,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 14.93,
+      "meta": {
+        "id": "beach-yangyang-jukdo",
+        "r": 21,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-surf.glb",
+        "ry": 1.9,
+        "scale": 1.04,
+        "coll": [
+          [
+            -6.76,
+            6.97,
+            -6.97,
+            -0.31,
+            8.11
+          ],
+          [
+            -12.06,
+            -9.15,
+            -4.68,
+            -1.98,
+            4.37
+          ],
+          [
+            -13.21,
+            13.21,
+            -8.22,
+            5.51,
+            2.08
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.9718,
+        128.7586,
+        20,
+        "해수욕장 양양 죽도 서핑 해변"
+      ],
+      "i18n": {
+        "양양 죽도 서핑 해변": "Yangyang Jukdo Surf Beach",
+        "강원 양양군": "Yangyang, Gangwon"
+      }
+    },
+    {
+      "variant": "boardwalk",
+      "hero": {
+        "id": "beach-samcheok-maengbang",
+        "name": "삼척 맹방 해수욕장 데크",
+        "gu": "강원 삼척시",
+        "lat": 37.3941,
+        "lon": 129.2225,
+        "h": 7.35,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 12.79,
+      "meta": {
+        "id": "beach-samcheok-maengbang",
+        "r": 21,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-boardwalk.glb",
+        "ry": 2.1,
+        "scale": 0.98,
+        "coll": [
+          [
+            -8.53,
+            8.53,
+            0.1,
+            8.13,
+            2.55
+          ],
+          [
+            -14.21,
+            14.21,
+            -4.51,
+            4.41,
+            2.06
+          ],
+          [
+            -4.51,
+            4.51,
+            2.25,
+            3.82,
+            7.35
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3941,
+        129.2225,
+        20,
+        "해수욕장 삼척 맹방 해수욕장 데크"
+      ],
+      "i18n": {
+        "삼척 맹방 해수욕장 데크": "Samcheok Maengbang Beach Boardwalk",
+        "강원 삼척시": "Samcheok, Gangwon"
+      }
+    },
+    {
+      "variant": "pavilion",
+      "hero": {
+        "id": "beach-boryeong-daecheon",
+        "name": "보령 대천 해수욕장 광장",
+        "gu": "충남 보령시",
+        "lat": 36.3065,
+        "lon": 126.5159,
+        "h": 11.03,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 10.14,
+      "meta": {
+        "id": "beach-boryeong-daecheon",
+        "r": 24,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+        "ry": -1.35,
+        "scale": 1.05,
+        "coll": [
+          [
+            -9.66,
+            -3.78,
+            -5.67,
+            -0.42,
+            11.03
+          ],
+          [
+            -0.42,
+            12.6,
+            -6.82,
+            -0.42,
+            6.72
+          ],
+          [
+            -15.85,
+            15.86,
+            -9.35,
+            2.31,
+            2.21
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3065,
+        126.5159,
+        20,
+        "해수욕장 보령 대천 해수욕장 광장"
+      ],
+      "i18n": {
+        "보령 대천 해수욕장 광장": "Boryeong Daecheon Beach Plaza",
+        "충남 보령시": "Boryeong, Chungnam"
+      }
+    },
+    {
+      "variant": "surf",
+      "hero": {
+        "id": "beach-taean-mallipo",
+        "name": "태안 만리포 해수욕장 서핑광장",
+        "gu": "충남 태안군",
+        "lat": 36.7903,
+        "lon": 126.145,
+        "h": 7.8,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 2.15,
+      "meta": {
+        "id": "beach-taean-mallipo",
+        "r": 20,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-surf.glb",
+        "ry": -1.85,
+        "scale": 1,
+        "coll": [
+          [
+            -6.5,
+            6.7,
+            -6.7,
+            -0.3,
+            7.8
+          ],
+          [
+            -11.6,
+            -8.8,
+            -4.5,
+            -1.9,
+            4.2
+          ],
+          [
+            -12.7,
+            12.7,
+            -7.9,
+            5.3,
+            2
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.7903,
+        126.145,
+        20,
+        "해수욕장 태안 만리포 해수욕장 서핑광장"
+      ],
+      "i18n": {
+        "태안 만리포 해수욕장 서핑광장": "Taean Mallipo Surf Beach Plaza",
+        "충남 태안군": "Taean, Chungnam"
+      }
+    },
+    {
+      "variant": "pavilion",
+      "hero": {
+        "id": "beach-incheon-eurwangni",
+        "name": "인천 을왕리 해수욕장 광장",
+        "gu": "인천 중구",
+        "lat": 37.4472,
+        "lon": 126.3728,
+        "h": 10.5,
+        "exclusionRadius": 18,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 12.27,
+      "meta": {
+        "id": "beach-incheon-eurwangni",
+        "r": 23,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
+        "ry": -1.2,
+        "scale": 1,
+        "coll": [
+          [
+            -9.2,
+            -3.6,
+            -5.4,
+            -0.4,
+            10.5
+          ],
+          [
+            -0.4,
+            12,
+            -6.5,
+            -0.4,
+            6.4
+          ],
+          [
+            -15.1,
+            15.1,
+            -8.9,
+            2.2,
+            2.1
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4472,
+        126.3728,
+        20,
+        "해수욕장 인천 을왕리 해수욕장 광장"
+      ],
+      "i18n": {
+        "인천 을왕리 해수욕장 광장": "Incheon Eurwangni Beach Plaza",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-hyanggyo-grand",
+  "kind": "landmark",
+  "name": "Korean Regional Grand Hyanggyo Confucian School Archetype (한국 대형 지방 향교 대성전 외삼문 홍살문 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-hyanggyo-grand.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1607,
+    35.8108
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing grand Korean regional hyanggyo Confucian school compounds featuring a stepped granite retaining plinth, crimson Hongsalmun spirit gate, raised 3-bay Oesammun outer gate with open central passage, flanking Dongjae and Seojae dormitories, twin golden autumn ginkgo trees, elevated 5-bay Daeseongjeon shrine with paljak giwa roof and warm hanji windows, and tiled perimeter damjang walls (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "rest-gyeongju",
+  "kind": "landmark",
+  "name": "Gyeongju Service Area (경주휴게소)",
+  "files": [
+    "models/heroes/rest-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.192328,
+    35.723752
+  ],
+  "notes": "Moved about 28 m and rebuilt from the outline in aerial views (Esri World Imagery, viewed only): long tiled hall, 92 m gallery with raised middle, square pavilion at 45 degrees, annex and kiosks. Heights, walls and terrace levels are estimated."
+}

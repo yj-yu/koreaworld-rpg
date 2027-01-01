@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-ochang-rise-e",
+  "kind": "landmark",
+  "name": "Residential tower 102 near Ochang Lake Park, Cheongju",
+  "files": [
+    "models/heroes/cheongju-ochang-rise-e.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4229475,
+    36.7130705
+  ],
+  "notes": "Original model and night lighting from scripts/gen-regional-highrises.mjs. Plan based on OpenStreetMap contributors (ODbL). Estimated entrance, facade, roof details and lights. Survey and height sources in audit/regional-landmarks/ilsan-ochang.md."
+}

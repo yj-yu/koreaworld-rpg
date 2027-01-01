@@ -1,0 +1,608 @@
+{
+  "catalog": "reusable-kr-hospitals",
+  "batch": "reusable-kr-hospitals",
+  "reusable": true,
+  "testFile": "tests/reusable-kr-hospitals.mjs",
+  "archetypes": [
+    {
+      "variant": "univ",
+      "id": "shared-kr-hospital-univ",
+      "glb": "models/heroes/shared-kr-hospital-univ.glb",
+      "manifest": "contributions/assets/shared-kr-hospital-univ.json",
+      "height": 36,
+      "minY": -5.5,
+      "spanX": 54,
+      "spanZ": 34,
+      "bytes": 82456,
+      "triangles": 2067,
+      "drawCalls": 2
+    },
+    {
+      "variant": "regional",
+      "id": "shared-kr-hospital-regional",
+      "glb": "models/heroes/shared-kr-hospital-regional.glb",
+      "manifest": "contributions/assets/shared-kr-hospital-regional.json",
+      "height": 24,
+      "minY": -5.5,
+      "spanX": 46,
+      "spanZ": 30,
+      "bytes": 72776,
+      "triangles": 2005,
+      "drawCalls": 2
+    },
+    {
+      "variant": "medical",
+      "id": "shared-kr-hospital-medical",
+      "glb": "models/heroes/shared-kr-hospital-medical.glb",
+      "manifest": "contributions/assets/shared-kr-hospital-medical.json",
+      "height": 16.5,
+      "minY": -5.5,
+      "spanX": 38,
+      "spanZ": 26,
+      "bytes": 57408,
+      "triangles": 1568,
+      "drawCalls": 2
+    }
+  ],
+  "i18n": {
+    "부산대학교병원": "Pusan National University Hospital",
+    "부산 서구": "Seo-gu, Busan",
+    "양산부산대학교병원": "Pusan National University Yangsan Hospital",
+    "경남 양산시": "Yangsan, Gyeongnam",
+    "경북대학교병원": "Kyungpook National University Hospital, Daegu",
+    "대구 중구": "Jung-gu, Daegu",
+    "인하대병원": "Inha University Hospital",
+    "인천 중구": "Jung-gu, Incheon",
+    "가천대 길병원": "Gachon University Gil Medical Center",
+    "인천 남동구": "Namdong-gu, Incheon",
+    "전남대학교병원": "Chonnam National University Hospital",
+    "광주 동구": "Dong-gu, Gwangju",
+    "충남대학교병원": "Chungnam National University Hospital",
+    "대전 중구": "Jung-gu, Daejeon",
+    "울산대학교병원": "Ulsan University Hospital",
+    "울산 동구": "Dong-gu, Ulsan",
+    "아주대학교병원": "Ajou University Hospital",
+    "경기 수원시": "Suwon, Gyeonggi",
+    "분당서울대학교병원": "Seoul National University Bundang Hospital",
+    "경기 성남시": "Seongnam, Gyeonggi",
+    "강원대학교병원": "Kangwon National University Hospital",
+    "강원 춘천시": "Chuncheon, Gangwon",
+    "원주세브란스기독병원": "Wonju Severance Christian Hospital",
+    "강원 원주시": "Wonju, Gangwon",
+    "충북대학교병원": "Chungbuk National University Hospital",
+    "충북 청주시": "Cheongju, Chungbuk",
+    "단국대학교병원": "Dankook University Hospital",
+    "충남 천안시": "Cheonan, Chungnam",
+    "전북대학교병원": "Jeonbuk National University Hospital",
+    "전북 전주시": "Jeonju, Jeonbuk",
+    "경상국립대학교병원": "Gyeongsang National University Hospital",
+    "경남 진주시": "Jinju, Gyeongnam",
+    "제주대학교병원": "Jeju National University Hospital",
+    "제주 제주시": "Jeju City, Jeju",
+    "안동권역응급의료센터": "Andong Regional Emergency Medical Center",
+    "경북 안동시": "Andong, Gyeongbuk"
+  },
+  "landmarks": [
+    {
+      "category": "hospital",
+      "variant": "univ",
+      "hero": {
+        "id": "hospital-inha-incheon",
+        "name": "인하대병원",
+        "gu": "인천 중구",
+        "lat": 37.4586,
+        "lon": 126.6319,
+        "h": 36.72,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 15.19,
+      "meta": {
+        "id": "hospital-inha-incheon",
+        "r": 35,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-univ.glb",
+        "ry": -0.65,
+        "scale": 1.02,
+        "coll": [
+          [
+            -23.66,
+            24.28,
+            -13.06,
+            5.71,
+            36.72
+          ],
+          [
+            -12.85,
+            -1.43,
+            5.51,
+            7.75,
+            12.85
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4586,
+        126.6319,
+        28,
+        "병원 인하대병원"
+      ],
+      "i18n": {
+        "인하대병원": "Inha University Hospital",
+        "인천 중구": "Jung-gu, Incheon"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "univ",
+      "hero": {
+        "id": "hospital-gil-incheon",
+        "name": "가천대 길병원",
+        "gu": "인천 남동구",
+        "lat": 37.4521,
+        "lon": 126.7093,
+        "h": 37.8,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 40.7,
+      "meta": {
+        "id": "hospital-gil-incheon",
+        "r": 36,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-univ.glb",
+        "ry": 0.12,
+        "scale": 1.05,
+        "coll": [
+          [
+            -24.36,
+            24.99,
+            -13.44,
+            5.88,
+            37.8
+          ],
+          [
+            -13.23,
+            -1.47,
+            5.67,
+            7.98,
+            13.23
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4521,
+        126.7093,
+        28,
+        "병원 가천대 길병원"
+      ],
+      "i18n": {
+        "가천대 길병원": "Gachon University Gil Medical Center",
+        "인천 남동구": "Namdong-gu, Incheon"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "univ",
+      "hero": {
+        "id": "hospital-cnuh-daejeon",
+        "name": "충남대학교병원",
+        "gu": "대전 중구",
+        "lat": 36.3169,
+        "lon": 127.4152,
+        "h": 37.44,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 84.34,
+      "meta": {
+        "id": "hospital-cnuh-daejeon",
+        "r": 36,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-univ.glb",
+        "ry": -1.15,
+        "scale": 1.04,
+        "coll": [
+          [
+            -24.13,
+            24.75,
+            -13.31,
+            5.82,
+            37.44
+          ],
+          [
+            -13.1,
+            -1.46,
+            5.62,
+            7.9,
+            13.1
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3169,
+        127.4152,
+        28,
+        "병원 충남대학교병원"
+      ],
+      "i18n": {
+        "충남대학교병원": "Chungnam National University Hospital",
+        "대전 중구": "Jung-gu, Daejeon"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "univ",
+      "hero": {
+        "id": "hospital-ajou-suwon",
+        "name": "아주대학교병원",
+        "gu": "경기 수원시",
+        "lat": 37.2793,
+        "lon": 127.0475,
+        "h": 38.16,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 76.18,
+      "meta": {
+        "id": "hospital-ajou-suwon",
+        "r": 36,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-univ.glb",
+        "ry": -0.28,
+        "scale": 1.06,
+        "coll": [
+          [
+            -24.59,
+            25.23,
+            -13.57,
+            5.94,
+            38.16
+          ],
+          [
+            -13.36,
+            -1.48,
+            5.72,
+            8.06,
+            13.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2793,
+        127.0475,
+        28,
+        "병원 아주대학교병원"
+      ],
+      "i18n": {
+        "아주대학교병원": "Ajou University Hospital",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "univ",
+      "hero": {
+        "id": "hospital-snubh-bundang",
+        "name": "분당서울대학교병원",
+        "gu": "경기 성남시",
+        "lat": 37.3519,
+        "lon": 127.1232,
+        "h": 38.16,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 84.14,
+      "meta": {
+        "id": "hospital-snubh-bundang",
+        "r": 36,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-univ.glb",
+        "ry": 1.1,
+        "scale": 1.06,
+        "coll": [
+          [
+            -24.59,
+            25.23,
+            -13.57,
+            5.94,
+            38.16
+          ],
+          [
+            -13.36,
+            -1.48,
+            5.72,
+            8.06,
+            13.36
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3519,
+        127.1232,
+        28,
+        "병원 분당서울대학교병원"
+      ],
+      "i18n": {
+        "분당서울대학교병원": "Seoul National University Bundang Hospital",
+        "경기 성남시": "Seongnam, Gyeonggi"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "regional",
+      "hero": {
+        "id": "hospital-kangwon-univ",
+        "name": "강원대학교병원",
+        "gu": "강원 춘천시",
+        "lat": 37.8752,
+        "lon": 127.7448,
+        "h": 24,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 118.97,
+      "meta": {
+        "id": "hospital-kangwon-univ",
+        "r": 30,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-regional.glb",
+        "ry": -0.88,
+        "scale": 1,
+        "coll": [
+          [
+            -19.4,
+            19.8,
+            -11.6,
+            3.8,
+            24
+          ],
+          [
+            -9.4,
+            5.4,
+            2,
+            7.4,
+            11.8
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8752,
+        127.7448,
+        28,
+        "병원 강원대학교병원"
+      ],
+      "i18n": {
+        "강원대학교병원": "Kangwon National University Hospital",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "regional",
+      "hero": {
+        "id": "hospital-wonju-severance",
+        "name": "원주세브란스기독병원",
+        "gu": "강원 원주시",
+        "lat": 37.3489,
+        "lon": 127.9457,
+        "h": 24.48,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 142.58,
+      "meta": {
+        "id": "hospital-wonju-severance",
+        "r": 31,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-regional.glb",
+        "ry": 0.45,
+        "scale": 1.02,
+        "coll": [
+          [
+            -19.79,
+            20.2,
+            -11.83,
+            3.88,
+            24.48
+          ],
+          [
+            -9.59,
+            5.51,
+            2.04,
+            7.55,
+            12.04
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.3489,
+        127.9457,
+        28,
+        "병원 원주세브란스기독병원"
+      ],
+      "i18n": {
+        "원주세브란스기독병원": "Wonju Severance Christian Hospital",
+        "강원 원주시": "Wonju, Gangwon"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "regional",
+      "hero": {
+        "id": "hospital-cbnuh-cheongju",
+        "name": "충북대학교병원",
+        "gu": "충북 청주시",
+        "lat": 36.6242,
+        "lon": 127.4614,
+        "h": 24.48,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 76.18,
+      "meta": {
+        "id": "hospital-cbnuh-cheongju",
+        "r": 31,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-regional.glb",
+        "ry": 1.65,
+        "scale": 1.02,
+        "coll": [
+          [
+            -19.79,
+            20.2,
+            -11.83,
+            3.88,
+            24.48
+          ],
+          [
+            -9.59,
+            5.51,
+            2.04,
+            7.55,
+            12.04
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.6242,
+        127.4614,
+        28,
+        "병원 충북대학교병원"
+      ],
+      "i18n": {
+        "충북대학교병원": "Chungbuk National University Hospital",
+        "충북 청주시": "Cheongju, Chungbuk"
+      }
+    },
+    {
+      "category": "hospital",
+      "variant": "regional",
+      "hero": {
+        "id": "hospital-dankook-cheonan",
+        "name": "단국대학교병원",
+        "gu": "충남 천안시",
+        "lat": 36.8414,
+        "lon": 127.1725,
+        "h": 24.96,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 83.84,
+      "meta": {
+        "id": "hospital-dankook-cheonan",
+        "r": 31,
+        "far": false,
+        "near": 1800,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.5,
+        "glb": "models/heroes/shared-kr-hospital-regional.glb",
+        "ry": -1.4,
+        "scale": 1.04,
+        "coll": [
+          [
+            -20.18,
+            20.59,
+            -12.06,
+            3.95,
+            24.96
+          ],
+          [
+            -9.78,
+            5.62,
+            2.08,
+            7.7,
+            12.27
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.8414,
+        127.1725,
+        28,
+        "병원 단국대학교병원"
+      ],
+      "i18n": {
+        "단국대학교병원": "Dankook University Hospital",
+        "충남 천안시": "Cheonan, Chungnam"
+      }
+    }
+  ],
+  "own": {
+    "hospital-knu-daegu": "univ",
+    "hospital-pusan-univ": "univ",
+    "hospital-ulsan-univ": "univ",
+    "hospital-yangsan-pnu": "univ",
+    "hospital-gnuh-jinju": "regional",
+    "hospital-andong-trauma": "medical"
+  }
+}

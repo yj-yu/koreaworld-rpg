@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-national-science-museum",
+  "kind": "landmark",
+  "name": "National Science Museum, Daejeon (국립중앙과학관)",
+  "files": [
+    "models/heroes/daejeon-national-science-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.375281,
+    36.376271
+  ],
+  "notes": "Hall (73 x 67 m), narrow link wing and round planetarium stand on three mapped outlines of the campus. Documented: moved here in 1990, permanent exhibition of 8,550 m2, planetarium with a 23 m dome (https://encykorea.aks.ac.kr/Article/E0006246). The garden roof with its round turrets, the white skylight vault, the outer width of the white dome (about 30 m), the barrel vaulted halls north and south and the pavilion were compared with satellite imagery. Estimated because no facade description was found: heights, two storey division, stone cladding, windows, portal, links, colours, signs and night lighting. The other campus buildings stay as mapped. No imagery or logos."
+}

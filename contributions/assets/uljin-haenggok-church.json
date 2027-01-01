@@ -1,0 +1,19 @@
+{
+  "id": "uljin-haenggok-church",
+  "kind": "landmark",
+  "name": "Haenggok Church, Uljin (울진 행곡교회)",
+  "files": [
+    "models/heroes/uljin-haenggok-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.377608,
+    36.97059
+  ],
+  "notes": "First church of the Uljin area, about 1934, one storey of 63.7 m2, built from the timbers of a soldiers' lodging of the old town fortress. The plan is long from east to west, the main door is in the south side with windows left and right of it, and the pulpit stands to the right inside (the inside is not modelled). Four bays of unequal width, the high rail, the vent, the lattice door at the right end, the name on the middle post, the blue tiles and the tree in its round bed follow the photographs of the record. Place, heading and eaves from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002860000000-37; official photographs were compared by eye only. Estimated: the back and the ends, heights, rafters, the size of the concrete yard, the flower pots. The low white lean-to on the left and the newer brick church beside it are not part of the model."
+}

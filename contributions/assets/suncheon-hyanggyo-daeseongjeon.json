@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-hyanggyo-daeseongjeon",
+  "kind": "landmark",
+  "name": "Daeseongjeon Shrine of Suncheon Hyanggyo (순천향교 대성전)",
+  "files": [
+    "models/heroes/suncheon-hyanggyo-daeseongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.479097,
+    34.954354
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0021010000000|36, compared by eye with its official photographs. Documented: building of 1649, moved with its members in 1780 and 1801, five bays by three with an open porch in front, bracket sets on the columns only, two steps outwards with three tongues and cut arms, alike on front and rear. Place, heading and the 18 by 14 m of the roof follow the mapped outline; the ground falls to the east, which is the front, towards the lecture hall. From the photographs by eye: gable roof with red slatted wind boards, thick red columns, pale green beams with ochre patterns, green doors with lattice in the upper part, the right hand bay open, a grey board with white letters, two low stone tiers. Estimated: bay widths, heights, the struts between the columns, the flights at the sides, the rear wall."
+}

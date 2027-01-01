@@ -1,0 +1,23 @@
+{ "rows": [
+  {"id":"-10_14/466","n":"상도로 석재 건물","was":7,"to":24,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_14/573","n":"여의대방로24다길 어두운 외벽 건물","was":3.8,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_14/574","n":"여의대방로24다길 어두운 석재 건물","was":3.8,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_14/584","n":"여의대방로24라길 어두운 석재 건물","was":3.5,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_15/28","n":"여의대방로24길 밝은 벽돌 건물","was":7,"to":15,"est":1,"source":"road view of Kakao Map, September 2023, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_15/33","n":"여의대방로24나길 석재 건물","was":7,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_15/418","n":"여의대방로24길 벽돌 건물","was":7,"to":17,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-10_15/438","n":"여의대방로22길 어두운 벽돌 건물","was":7.7,"to":12,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/112","n":"보라매역 어두운 벽돌 건물","was":7,"to":11,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/146","n":"신풍로25길 벽돌 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/240","n":"신풍로25가길 벽돌 건물","was":7.6,"to":12,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/249","n":"신풍로25가길 벽돌 건물","was":6.4,"to":10,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/304","n":"신풍로19길 어두운 벽돌 건물","was":8.2,"to":11,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/306","n":"여의대방로35길 어두운 석재 건물","was":7,"to":14,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/319","n":"신풍로19가길 어두운 벽돌 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/343","n":"신풍로17길 벽돌 건물","was":3.5,"to":10,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/351","n":"신풍로 어두운 벽돌 건물","was":6.5,"to":9.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_14/377","n":"신풍로20길 밝은 외벽 건물","was":3.5,"to":9.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_15/297","n":"여의대방로22나길 석재 건물","was":6.8,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_15/304","n":"여의대방로 유리 건물","was":3.7,"to":22,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_14/282","n":"신풍로12나길 어두운 벽돌 건물","was":7.9,"to":10.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

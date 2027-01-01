@@ -1,0 +1,19 @@
+{
+  "id": "incheon-childrens-science",
+  "kind": "landmark",
+  "name": "Incheon Children's Science Museum (인천어린이과학관)",
+  "files": [
+    "models/heroes/incheon-childrens-science.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7400056,
+    37.5515653
+  ],
+  "notes": "Original architecture, perforation patterns and illumination by scripts/gen-incheon-childrens-science.mjs. Plan estimated using OpenStreetMap contributors (ODbL), ways 224903243 and 224903246. Details and dimensions estimated. See audit/regional-landmarks/incheon-childrens-science.md."
+}

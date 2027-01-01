@@ -1,0 +1,19 @@
+{
+  "id": "jinju-baeyeong-school-main-hall",
+  "kind": "landmark",
+  "name": "Old Main Hall of Baeyeong Elementary School, Jinju (진주 배영초등학교 구 본관)",
+  "files": [
+    "models/heroes/jinju-baeyeong-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.07963,
+    35.193154
+  ],
+  "notes": "School house of the former Jinju public primary school (Simsang school), the oldest surviving elementary school building of the city, 990 m2. Symmetrical about the entrance in the middle, with a string course below the eaves as the level line and tall windows and chimneys as the upright ones. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005820000000-38; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of windows and chimneys, the hipped ends of the roof, the rear, and the front facing the yard to the south. The creeper that covered the middle in one of the photographs is left out to show the relief."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "goyang-hongneung-neungchim",
+  "kind": "landmark",
+  "name": "Hongneung Burial Mound of Queen Jeongseong, Seooreung, Goyang (고양 서오릉 홍릉 정성왕후 능침)",
+  "files": [
+    "models/heroes/goyang-hongneung-neungchim.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8937976,
+    37.6327334
+  ],
+  "notes": "Original geometry by scripts/gen-hongneung-grounds.mjs. OpenStreetMap contributors (ODbL) way 461481327. Wikimedia Commons photographs of Seooreung Hongneung as reference. Dimensions, orientation, stonework and night appearance estimated."
+}

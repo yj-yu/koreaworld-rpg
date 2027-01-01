@@ -1,0 +1,19 @@
+{
+  "id": "jeju-sarabong-lighthouse",
+  "kind": "landmark",
+  "name": "Jeju Sarabong Sanji Lighthouse (제주 사라봉 산지등대)",
+  "files": [
+    "models/heroes/jeju-sarabong-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5458,
+    33.52132
+  ],
+  "notes": "Procedural model of the Sanji light station on the bluff of Sarabong, Jeju: the 18 m round white tower of 1999 rising from its one-storey office and the 9 m tower of 1916 beside it. Source for the two towers, their heights, form and history, and for the later use of the other buildings as a cafe and exhibition space: https://www.ibiblio.org/lighthouse/krjeju.htm . Position, plan, roof forms and roof colours (green flat roofs, a red skirt roof, a dark low hall, the long white fence, the lane from the south) were modelled by eye against an aerial view and follow the mapped building outlines; no picture is copied. Floor levels follow the terrain model. Wall heights, windows, doors, galleries, the retaining walls and the use of the grey store and the dark hall are estimates. A small service yard on the seaward side is left out."
+}

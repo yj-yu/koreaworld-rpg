@@ -1,0 +1,19 @@
+{
+  "id": "suwon-dongbuk-nodae",
+  "kind": "landmark",
+  "name": "Dongbuk Nodae Northeast Crossbow Platform, Suwon Hwaseong (수원 화성 동북노대)",
+  "files": [
+    "models/heroes/suwon-dongbuk-nodae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0251354,
+    37.2889407
+  ],
+  "notes": "Original geometry and textures by scripts/gen-dongbuk-nodae.mjs. Plan based on OSM contributors (ODbL) and Hwaseong Seongyeok Uigwe. References https://en.wikipedia.org/wiki/Hwaseong_Fortress and Commons Uigwe-dongbuk-nodae.jpg. Estimated heights, arch, firing ports and lighting. Exterior collision only."
+}

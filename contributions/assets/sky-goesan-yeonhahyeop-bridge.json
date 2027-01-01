@@ -1,0 +1,19 @@
+{
+  "id": "sky-goesan-yeonhahyeop-bridge",
+  "kind": "landmark",
+  "name": "Yeonhahyeop Suspension Footbridge, Goesan Lake (괴산 산막이 연하협구름다리)",
+  "files": [
+    "models/heroes/sky-goesan-yeonhahyeop-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.837076,
+    36.739639
+  ],
+  "notes": "Documented: suspension footbridge between the Sanmagi trail and Chungcheongdo Yangban-gil, 167 m long, 134 m span, 2.1 m wide, opened in 2016 (https://www.telltrip.com/domestic-travel/goesan-yeonhahyup-suspension-bridge-lake-walk/), steel grating in part of the floor (https://www.telltrip.com/domestic-travel/goesan-yeonhyeop-gureumdari-bridge-sanmagi-yetgil/). Position, heading, distance between the two pylons (about 130 m), their form, the brown walkway, the round platforms at both ends and the small roof beside the road compared with satellite imagery. The first source speaks of one upright and one arched pylon; the imagery shows a white arch with a pointed crown on both shores, which the model follows. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=e233babe-993c-4db3-be4d-7d8bfd65ca4c): legs of pale grey plates that meet in a point with a small pointed brace inside, dark cables that run to the crown, red brown planks, dark brown railings, name in white letters on the fence and a green board beside the way in. Estimates: heights and thickness of the pylons, upward bow of the walkway (about 4.6 m, read from its curve in the imagery), level of the two ends, which follow the coarse ground data, cables, railings, steps, benches and lettering."
+}

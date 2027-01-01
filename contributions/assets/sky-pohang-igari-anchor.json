@@ -1,0 +1,19 @@
+{
+  "id": "sky-pohang-igari-anchor",
+  "kind": "landmark",
+  "name": "Pohang Igari Anchor Observatory (포항 이가리닻전망대)",
+  "files": [
+    "models/heroes/sky-pohang-igari-anchor.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.379854,
+    36.188124
+  ],
+  "notes": "Igari Anchor lookout: published 102 m long and 10 m high, anchor plan toward Dokdo. The bent walk, round deck, stock and arms follow aerial imagery (viewed only). Dark deck boards, pale round piles stained at the waterline and the small white tower with a pointed red roof after a visitor photo, https://tong.visitkorea.or.kr/cms/resource/78/3337478_image2_1.jpg (viewed only). Estimated: number of piles, railing detail, stair, tower size, ship wheel."
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "seoulworld-rpg",
+  "type": "city",
+  "basis": "real-place",
+  "title": {
+    "ko": "서울 오픈월드 RPG",
+    "en": "Seoul World RPG"
+  },
+  "short": {
+    "ko": "서울",
+    "en": "Seoul"
+  },
+  "geography": {
+    "placeName": {
+      "ko": "대한민국 서울특별시",
+      "en": "Seoul, South Korea"
+    },
+    "origin": { "lat": 37.5665, "lon": 126.9780 },
+    "bbox": [37.425, 126.765, 37.700, 127.185]
+  },
+  "entry": {
+    "url": "https://yj-yu.github.io/koreaworld-rpg/"
+  },
+  "capabilities": {
+    "multiplayer": true,
+    "passport": true,
+    "streamingChunks": true,
+    "realStorefrontSigns": true
+  },
+  "save": {
+    "namespace": "seoulworld-rpg",
+    "passportKey": "univ.passport.v1"
+  },
+  "server": {
+    "defaultEndpoint": "wss://univ-world.youngjae4yu.workers.dev/ws",
+    "roomPrefix": "seoulworld-rpg-"
+  }
+}

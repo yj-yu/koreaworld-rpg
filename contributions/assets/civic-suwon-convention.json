@@ -1,0 +1,19 @@
+{
+  "id": "civic-suwon-convention",
+  "kind": "landmark",
+  "name": "Suwon Convention Center (수원컨벤션센터)",
+  "files": [
+    "models/heroes/civic-suwon-convention.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.059377,
+    37.285826
+  ],
+  "notes": "Original Blender model of the convention hall by the lake. The city reported 5 storeys above ground, 2 below and 95,460 square metres of floor (https://www.ajunews.com/view/20160317095350209), which https://namsunlee.com/suwon-convention-center-1 confirms. Outline, position and direction from OpenStreetMap contributors (ODbL). The flat roof park with lawn, walk and shrub beds, the raised white hall roof in five bays with translucent strips and panels, light wells, glass house, white northwest roof, the low swept roof with two grass ramps, the east timber terrace and the pale lake steps follow Esri World Imagery, viewed only. No photograph of the walls was found: heights, facades, doors, roof edge details, colours of the walls and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_suwon_convention.py with vertex colours only, no copied imagery, lettering or logos."
+}

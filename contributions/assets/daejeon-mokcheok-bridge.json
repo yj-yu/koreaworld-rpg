@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-mokcheok-bridge",
+  "kind": "landmark",
+  "name": "Mokcheokgyo Bridge, Daejeon (대전 목척교)",
+  "files": [
+    "models/heroes/daejeon-mokcheok-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.429204,
+    36.329932
+  ],
+  "notes": "Bridge of 73 m over Daejeoncheon, rebuilt with a sculpture in the 2010 stream restoration (https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=2236). Six lanes, form taken from the cells of a tree trunk (https://www.seoul.co.kr/news/2010/05/03/20100503026003). Position and outline compared with satellite imagery: one white pierced shell from the four corners over all lanes, two oval openings along the road, three large openings at the waist, a belvedere on the south side. Side view compared with one public night photograph (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=d4c76f18-707f-4846-95bc-f24c09fc3235): it confirms the broad low shell, the flat top, the arch opening over the stream and the rows of holes. That the north half mirrors the south half, the height of 12.6 m, the curve, the number of holes, railings, piers and night lighting are estimates. The game road runs under the shell and is not changed. Streets from OpenStreetMap contributors (ODbL)."
+}

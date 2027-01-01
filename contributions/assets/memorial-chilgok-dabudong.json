@@ -1,0 +1,19 @@
+{
+  "id": "memorial-chilgok-dabudong",
+  "kind": "landmark",
+  "name": "Chilgok Dabudong War Memorial Museum (칠곡 다부동 전적기념관)",
+  "files": [
+    "models/heroes/memorial-chilgok-dabudong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5176,
+    36.046647
+  ],
+  "notes": "Moved about 450 m from a farm building onto the real memorial ground and turned to its front plaza. Direction, body size and the places of the jet and tanks read from an aerial view (Esri World Imagery, looked at only); turret, gun, openings, stele and colours stay estimated."
+}

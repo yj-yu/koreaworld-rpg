@@ -1,0 +1,19 @@
+{
+  "id": "songdo-central-park-hotel",
+  "kind": "landmark",
+  "name": "Songdo Central Park Hotel (송도 센트럴파크 호텔)",
+  "files": [
+    "models/heroes/songdo-central-park-hotel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.637351,
+    37.390637
+  ],
+  "notes": "Original model and generated glass by scripts/gen-songdo-hotels.mjs. KR outlines from OpenStreetMap contributors (ODbL). Facades and lighting estimated. 16-storey hotel and 22-storey residences joined by an event hall. West roof and hall heights estimated from photos."
+}

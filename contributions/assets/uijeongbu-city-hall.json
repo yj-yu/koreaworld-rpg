@@ -1,0 +1,19 @@
+{
+  "id": "uijeongbu-city-hall",
+  "kind": "landmark",
+  "name": "Uijeongbu City Hall (의정부시청)",
+  "files": [
+    "models/heroes/uijeongbu-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0338,
+    37.7381
+  ],
+  "notes": "Original Blender model of the main building. Plan from public map outlines (OpenStreetMap and Overture Maps, ODbL). The east front (three storeys, recessed bronze glass behind square columns, finned top row, slit windows, green roof edges, set back top storey, blank display board, cooling towers) follows a street photo on Wikimedia Commons (File:Uijeongbu City Hall.JPG, 2014), viewed only, with heights scaled from the plan length. The glass roofed court, the roof garden with a pavilion on the north wing, the solar roof of the south wing, the framed skylight, cooling towers, the green porch roof and the covered bridge to the annex follow Esri World Imagery, viewed only. No photo of the other sides could be viewed: their windows, the height of the west slab and the lighting are estimates. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_uijeongbu_city_hall.py."
+}

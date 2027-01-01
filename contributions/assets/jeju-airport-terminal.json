@@ -1,0 +1,19 @@
+{
+  "id": "jeju-airport-terminal",
+  "kind": "landmark",
+  "name": "Jeju International Airport Terminal (제주국제공항 여객터미널)",
+  "files": [
+    "models/heroes/jeju-airport-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.492902,
+    33.50698
+  ],
+  "notes": "jeju-airport-terminal (Jeju International Airport passenger terminal) Position and plan: by eye against the aerial view used by /tmp/kit/sat.py (looking only, nothing copied). Pivot is the bend of the terminal, 33.50698, 126.492902. Modelled: bent block with green roofs, curved metal eave and long glass front, south-west hall with grey and blue vaults, east vaulted extension, raised kerb road with ramps, white footbridge with a ring at its south end, jet bridges, free-standing control tower. Estimates: every height (tower 42 m, roofs), facades, lettering, canopy, jet bridge count, trees. The east extension was under construction in the aerial view; its finished form is assumed. The west concourse, boarding hall, gates and aircraft come from public/airports, not from this GLB. Ship only with /tmp/kit/w8/patch/jeju-airport.patch. No ground photographs were available (Commons helper answered \"paused\"). Runtime sources: public/airports/{layout,render,sites}.js. Cost: 9,531 triangles, 7,126 far, 2 draws, 331 KB."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-shipyard-cranes",
+  "kind": "landmark",
+  "name": "Ulsan Shipyard Goliath Cranes (울산 동구 조선소 골리앗 크레인)",
+  "files": [
+    "models/heroes/ulsan-shipyard-cranes.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.43991,
+    35.516472
+  ],
+  "notes": "Rail lines, spans, girder ends, trolley places and colours were read from an aerial view with the lean of the tops taken out (reference only, not stored). Four red gantry cranes over two neighbouring docks, 136 to 140 m between the rails.. Estimated: heights, girder depth, leg sections, trolleys, hook blocks, cab, stair shaft and bogies. No lettering."
+}

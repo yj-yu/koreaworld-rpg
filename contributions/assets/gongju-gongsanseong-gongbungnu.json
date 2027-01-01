@@ -1,0 +1,19 @@
+{
+  "id": "gongju-gongsanseong-gongbungnu",
+  "kind": "landmark",
+  "name": "Gongju Gongsanseong Fortress, Gongbungnu North Gate (공주 공산성 공북루)",
+  "files": [
+    "models/heroes/gongju-gongsanseong-gongbungnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.12667,
+    36.464661
+  ],
+  "notes": "North gate of the fortress towards the Geum river. Documented (https://dh.aks.ac.kr/Edu/wiki/index.php/%EA%B3%B5%EC%A3%BC_%EA%B3%B5%EC%82%B0%EC%84%B1): two storey pavilion, five by two bays, hip and gable roof, passage through the middle bay, repaired in 1964. The name board hangs under the eaves on the inner side and the upper floor is open on all four sides (https://ko.wikipedia.org/wiki/%EA%B3%B5%EC%A3%BC_%EA%B3%B5%EB%B6%81%EB%A3%A8). Place, heading and roof size follow the mapped outline (17.5 x 9 m); the roof, its pale ridges and the line of the fortress wall on both sides were compared with satellite imagery. Heights, stonework, the height of the wall, stair, colours and board are estimates, the real board is lettered in Chinese characters."
+}

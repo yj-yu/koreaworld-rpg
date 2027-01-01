@@ -1,0 +1,19 @@
+{
+  "id": "daegu-transfer-store",
+  "kind": "landmark",
+  "name": "Shinsegae Daegu (대구신세계)",
+  "files": [
+    "models/heroes/daegu-transfer-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6289443,
+    35.8779286
+  ],
+  "notes": "Original exterior from scripts/gen-daegu-transfer.mjs. OpenStreetMap contributors (ODbL). Estimated heights and lighting. See audit/regional-landmarks/daegu-transfer.md."
+}

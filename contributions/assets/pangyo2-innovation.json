@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-innovation",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, Innovation Lab (제2판교 이노베이션랩)",
+  "files": [
+    "models/heroes/pangyo2-innovation.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0853808,
+    37.405815
+  ],
+  "notes": "Office tower and public housing on mapped outlines (OpenStreetMap contributors, Overture Maps, ODbL). Facades follow published renderings, looked at but not copied: the finished building may differ. Storeys of the tower are published, those of the housing block are counted on the renderings. Storey heights, ground levels, rear walls and lights are estimated. No logos or tenant signs."
+}

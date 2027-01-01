@@ -1,0 +1,19 @@
+{
+  "id": "gochang-chamdangam-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Chamdangam Hermitage, Seonunsa Temple, Gochang (고창 선운사 참당암 대웅전)",
+  "files": [
+    "models/heroes/gochang-chamdangam-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.563787,
+    35.493051
+  ],
+  "notes": "Documented: three by three bays, gable roof, sets on and between the posts at the front in 18th century style, at the back brackets on the posts only, thought to be reused Goryeo timbers. Place and heading follow the mapped outline, which is 17 x 18 m and wider than the hall, probably with its yard walls; the front faces the yard and the falling ground to the south-west. From the photographs: worn red posts, bare brackets, ochre plaster, boarded gables, white verse boards, low field stone terrace, a small stone pagoda and a round shrub in the yard. Estimated: bay widths, heights, number of sets between posts, door lattice, place of the pagoda, strokes of the letters. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0008030000000|35, compared by eye with its photographs."
+}

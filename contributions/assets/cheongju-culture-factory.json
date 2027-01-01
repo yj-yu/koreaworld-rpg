@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-culture-factory",
+  "kind": "landmark",
+  "name": "Cheongju Culture Factory Main Hall (청주 문화제조창 본관)",
+  "files": [
+    "models/heroes/cheongju-culture-factory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.490764,
+    36.65627
+  ],
+  "notes": "Existing hall refined in scripts/blender/gen_hero_cheongju_culture_factory.py. Outline from OpenStreetMap contributors (ODbL). SPACE Group documents the 2019 conversion with five floors above ground, ribbon windows, perforated brick and a central atrium (https://www.spacea.com/renew/works_detail.html?idx=884&p_gbn=prize). Roof sheds, roof garden, atrium roof and glass shaft compared with satellite imagery. The avenue side and the south end (white bays with small windows, metal screens, long ledge, dark sign box, brick core with a dark recess, green glass wall) compared with a public photograph at korean.visitkorea.or.kr (Culture Factory page). The architect's plaza and atrium photos guide the inset galleries, balcony rails, brick openings and glazed roof. Dimensions, exact bay counts, steps, roof plant, the north elevation and night lighting are estimates. The ring ramp at the south end and the striped chimney of the neighbouring museum are not part of this model."
+}

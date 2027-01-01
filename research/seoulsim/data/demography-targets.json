@@ -1,0 +1,290 @@
+{
+  "schema": "seoulsim.demography-targets.v1",
+  "note": "Inputs of the population dynamics model (research/seoulsim/demography.mjs). measured: true means a published statistic with its source; measured: false means a modelling assumption that sensitivity runs can vary. Numbers read 2026-12-11.",
+  "base": {
+    "year": 2025,
+    "residents": 8822298,
+    "measured": true,
+    "source": "Statistics Korea, 2025 Population and Housing Census, register based, members of general households in Seoul (KOSIS DT_1JC1501), the same population the household size targets describe. Used only to convert agents to persons; the age, sex and district mix comes from the living population at 03:00 (living-pop-gu-2025.json)."
+  },
+  "mortality": {
+    "measured": true,
+    "source": "Statistics Korea, 2024 Life Tables (press release 2025-12-03): life expectancy at birth 80.8 (male) and 86.6 (female), remaining life expectancy at 60 of 23.7 and 28.4, survival to 80 of 64.4% and 82.2%.",
+    "e0": {
+      "male": 80.8,
+      "female": 86.6
+    },
+    "e60": {
+      "male": 23.7,
+      "female": 28.4
+    },
+    "s80": {
+      "male": 0.644,
+      "female": 0.822
+    },
+    "infantQ0": 0.0025,
+    "infantNote": "measured: false. Infant death probability, an assumption close to recent Korean infant mortality.",
+    "seoulCdr": 5.7,
+    "seoulCdrSource": "Statistics Korea, 2024 Birth and Death Statistics (provisional, 2025-02-26): Seoul crude death rate 5.7 per 1,000. Used to fit the age spread inside the 70+ band of the living population.",
+    "seoulMultiplier": 0.9,
+    "seoulMultiplierNote": "measured: false. Seoul has the lowest age standardized death rate of all provinces (2.5 per 1,000 in 2024, Statistics Korea 2024 birth and death statistics); the 0.9 hazard multiplier on the national table is an assumption."
+  },
+  "fertility": {
+    "measured": true,
+    "source": "Statistics Korea, 2024 Birth Statistics (provisional 2025-02-26, final 2025-08-27): national TFR 0.75, Seoul TFR 0.58, age specific rates per 1,000 women 25 to 29: 20.7, 30 to 34: 70.4, 35 to 39: 46.0; births outside marriage 5.8%.",
+    "bands": [
+      "15-19",
+      "20-24",
+      "25-29",
+      "30-34",
+      "35-39",
+      "40-44",
+      "45-49"
+    ],
+    "nationalAsfr": [
+      0.3,
+      3.4,
+      20.7,
+      70.4,
+      46.0,
+      9.4,
+      0.3
+    ],
+    "nationalAsfrNote": "25-29, 30-34, 35-39 measured. 15-19, 20-24, 40-44, 45-49 are assumptions chosen so that the sum gives the measured national TFR 0.75.",
+    "seoulTfr": 0.58,
+    "nonMaritalShare": 0.058,
+    "parityWeights": [
+      1.0,
+      0.8,
+      0.22,
+      0.08
+    ],
+    "parityNote": "measured: false. Relative birth hazard of married women by number of children already born (0, 1, 2, 3+).",
+    "sexRatioAtBirth": 105.1,
+    "sexRatioNote": "measured: false (close to recent Korean values)."
+  },
+  "marriage": {
+    "measured": true,
+    "source": "Statistics Korea, 2024 Marriage and Divorce Statistics (2025-03-20): 222 thousand marriages, crude rate 4.4, Seoul 19.1% of marriages, Seoul mean age at first marriage 34.3 (men) and 32.4 (women); brides by age 25 to 29: 28.9%, 30 to 34: 37.9%, 35 to 39: 13.2%; grooms 25 to 29: 17.9%, 30 to 34: 39.1%, 35 to 39: 19.4%. 91 thousand divorces.",
+    "seoulMarriages": 42400,
+    "seoulMarriagesNote": "Derived: 19.1% of 222 thousand.",
+    "brideBands": [
+      [
+        0,
+        24
+      ],
+      [
+        25,
+        29
+      ],
+      [
+        30,
+        34
+      ],
+      [
+        35,
+        39
+      ],
+      [
+        40,
+        44
+      ],
+      [
+        45,
+        59
+      ]
+    ],
+    "brideShare": [
+      0.065,
+      0.289,
+      0.379,
+      0.132,
+      0.055,
+      0.08
+    ],
+    "brideShareNote": "25-29, 30-34, 35-39 measured; the three other bands are assumptions that make the shares sum to 1.",
+    "groomShareMeasured": {
+      "25-29": 0.179,
+      "30-34": 0.391,
+      "35-39": 0.194
+    },
+    "meanFirstMarriageAge": {
+      "male": 34.3,
+      "female": 32.4
+    },
+    "ageGapMean": 2.0,
+    "ageGapSd": 3.0,
+    "ageGapNote": "measured: false. Groom minus bride age; the mean is close to the measured gap in mean first marriage age (1.9 years).",
+    "crossGuShare": 0.35,
+    "crossGuNote": "measured: false. Share of matches where the partner lives in another district.",
+    "crudeDivorce": 1.78,
+    "crudeDivorceNote": "National 91 thousand per 51.2 million; used for Seoul (assumption that Seoul is close to the national rate).",
+    "divorceByDuration": [
+      [
+        0,
+        4,
+        1.5
+      ],
+      [
+        5,
+        19,
+        1.0
+      ],
+      [
+        20,
+        99,
+        0.85
+      ]
+    ],
+    "divorceByDurationNote": "measured: false. Relative divorce hazard by years married."
+  },
+  "leavingHome": {
+    "measured": false,
+    "note": "Annual probability that a never married adult living with a parent forms a one person household. Assumption; validated indirectly by the one person household share (census 2025: 40.5%).",
+    "ages": [
+      [
+        19,
+        24,
+        0.045
+      ],
+      [
+        25,
+        29,
+        0.085
+      ],
+      [
+        30,
+        34,
+        0.075
+      ],
+      [
+        35,
+        44,
+        0.045
+      ],
+      [
+        45,
+        99,
+        0.02
+      ]
+    ]
+  },
+  "migration": {
+    "measured": true,
+    "source": "Statistics Korea, 2024 Domestic Migration Statistics (2025-01-24): 6.283 million movers, mobility rate 12.3%, 65.4% within the same province, rate 23.9% for ages 20 to 29 and 21.0% for 30 to 39, 5 to 7% for 60 and over; Seoul net migration -45 thousand, 61.3% of Seoul out movers went to Gyeonggi. Reasons: housing 34.5%, family 24.7%, job 21.7%.",
+    "mobility": 0.123,
+    "headRate": [
+      [
+        0,
+        19,
+        0.15
+      ],
+      [
+        20,
+        29,
+        0.239
+      ],
+      [
+        30,
+        39,
+        0.21
+      ],
+      [
+        40,
+        49,
+        0.13
+      ],
+      [
+        50,
+        59,
+        0.09
+      ],
+      [
+        60,
+        99,
+        0.06
+      ]
+    ],
+    "headRateNote": "20-29, 30-39, 60+ measured (person rates used as head rates); 0-19, 40-49, 50-59 are assumptions. All are rescaled so that the person level rate equals mobility.",
+    "seoulNet": -45000,
+    "outOfSeoulShare": 0.3,
+    "outOfSeoulShareNote": "measured: false. Share of Seoul resident moves that leave Seoul (national between province share is 34.6%).",
+    "outShareByHeadAge": [
+      [
+        0,
+        29,
+        0.7
+      ],
+      [
+        30,
+        49,
+        1.25
+      ],
+      [
+        50,
+        99,
+        1.0
+      ]
+    ],
+    "outShareByHeadAgeNote": "measured: false. Relative chance that a move leaves Seoul: young adults move in, families with children move out (pattern reported for Seoul in 2025 migration statistics).",
+    "withinGuShare": 0.45,
+    "withinGuNote": "measured: false. Share of moves inside Seoul that stay in the same district.",
+    "distanceDecayKm": 8,
+    "inMigrantHeadAge": [
+      [
+        20,
+        29,
+        0.55
+      ],
+      [
+        30,
+        39,
+        0.25
+      ],
+      [
+        40,
+        59,
+        0.12
+      ],
+      [
+        60,
+        79,
+        0.08
+      ]
+    ],
+    "inMigrantNote": "measured: false. Age of the head of households moving into Seoul. Heads under 30 come alone with probability 0.85.",
+    "sourcePoolTrend": -0.0037,
+    "sourcePoolNote": "measured: false. Yearly change of the number of in migrants, following the national population decline in the 2022 based projection (51.7 million in 2022 to 46.2 million in 2052)."
+  },
+  "schoolWork": {
+    "measured": false,
+    "universityEntry": 0.56,
+    "universityYears": 4,
+    "jobSeparation": 0.04,
+    "jobChange": 0.09,
+    "note": "University entry at 20 for 56% of a cohort for four years gives the engine's 45% student share at 20 to 24. Employment follows targets.json employmentShape (scaled to the measured 70.1% rate) through entry and exit flows."
+  },
+  "validation": {
+    "officialProjection": {
+      "measured": true,
+      "source": "Statistics Korea, 2022 based Provincial Population Projections (2024-05-28): Seoul 9.42 million (2022) to 7.93 million (2052), -15.8%.",
+      "pop2022": 9420000,
+      "pop2052": 7930000
+    },
+    "householdPeak": {
+      "measured": true,
+      "source": "Statistics Korea, 2022 based Household Projections by province (2024-12-12): number of Seoul households peaks in 2038.",
+      "seoulPeakYear": 2038
+    },
+    "onePersonShare2052": {
+      "measured": true,
+      "source": "Statistics Korea, 2022 based Household Projections (2024-12-12): one person households 41.3% nationwide in 2052 (Seoul over 40%).",
+      "national": 0.413
+    },
+    "tfr2025": {
+      "measured": true,
+      "source": "Statistics Korea, 2025 provisional births (2026-02-25): national TFR about 0.80, second rise in a row; Seoul births rose 9% in 2025 by resident registration.",
+      "national": 0.8
+    }
+  }
+}

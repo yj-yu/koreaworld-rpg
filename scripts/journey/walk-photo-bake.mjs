@@ -1,0 +1,114 @@
+// node scripts/journey/walk-photo-bake.mjs [--check]
+// OSM viewpoints (ODbL, docs/trails.md), KHS monuments and KFS trees
+// from the existing walk packs. District assignment uses SGIS polygons
+// (docs/REGIONAL-AREAS.md). No trail pages or polygons load in the client.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { loadAreas } from '../regional-services/areas.mjs';
+import { pointGrid, toWorld } from '../heritage-kr/ground.mjs';
+import { landSampler } from './tree-register.mjs';
+import { CITY_DATA } from '../../public/journey/city-data.js';
+import { PHOTO_DATA } from '../../public/journey/photo-data.js';
+import { createPhotoCore } from '../../public/journey/photo-core.js';
+import { VIEW_DATA } from '../../public/journey/view-data.js';
+import { VIEW_TOP } from '../../public/journey/view-top.js';
+import { createViewCore } from '../../public/journey/view-core.js';
+import { scenicSpots, SCENE_R, SKIP } from '../../public/journey/scenic-core.js';
+
+const root = new URL('../../public/', import.meta.url);
+const read = path => JSON.parse(readFileSync(new URL('data/' + path + '.json', root)));
+const packs = ['gw', 'gb', 'gn', 'jb', 'jn', 'cb', 'cn', 'jeju'];
+const views = /전망대$|조망점$|폭포$|스카이워크$|해맞이터$|^(서우봉|이견대|연하선경|구암정|한벽당|구룡소|신선대|금계마을|입석대|쇠소깍|장수천|산지천|청하다리|상주보|낙단보|창녕함안보)$/;
+
+// Two KHS coordinates are dry in the raw 40 m raster but water in
+// the rendered terrain. Use the first dry shooting position toward the
+// closest at-grade road, keeping the original monument and album ID.
+// The access test checks all four terrain vertices and the road gap.
+const coastalShots = new Map([
+  ['1363603390000', [34.144689, 126.669548]], // Mira-ri, Wando, 18 m inland
+  ['2333900490100', [33.524942, 126.560272]], // Goneul-dong, Jeju, 12 m inland
+]);
+
+function* candidates() {
+  // A lookout can appear on both sides of a page boundary or on several
+  // different routes. Keep a single reward keyed by OSM type and ID.
+  const seen = new Set();
+  for (const route of read('trails/index').routes) {
+    for (const page of route.pages) {
+      for (const { pins } of Object.values(read('trails/' + page))) {
+        for (const [type, name, , lon, lat, , distance, id] of pins) {
+          if (type !== 'viewpoint' || distance > 35 || !views.test(name) ||
+              /^(데크)?전망대$/.test(name) || !/^[nw]\d+$/.test(id) || seen.has(id)) continue;
+          seen.add(id);
+          yield ['v' + id, name, 'p', lat / 1e5, lon / 1e5];
+        }
+      }
+    }
+  }
+  for (const key of packs) {
+    const { province, rows } = read('walk-local/' + key);
+    for (const [ref, row] of rows) {
+      // Every third entry already belongs to the album.
+      if (ref % 3 === 2) continue;
+      if (ref % 3 === 1) {
+        const [code, county, name, kind, lat, lon] = row;
+        if (!/^\d+$/.test(code) || kind === 'tomb' || /고분|지석묘|묘역|무덤|마애여래/.test(name)) continue;
+        const [a, b] = coastalShots.get(code) ?? [lat, lon];
+        yield ['h' + code, name, kind === 'landscape' ? 'p' : 'l', a, b, province + ' ' + county];
+      } else {
+        const [county, village, species, , , , , lat, lon] = row;
+        // Walk packs have no persistent tree number. Use the surveyed
+        // position, never a pack offset, translated label or tree age.
+        const key = [lat, lon].map(n => Math.round(n * 1e6).toString(36)).join('-');
+        yield ['w' + key, village + ' ' + species, 'p', lat, lon, province + ' ' + county];
+      }
+    }
+  }
+}
+
+export function walkPhotoBake() {
+  const { cities } = CITY_DATA;
+  const skipCities = PHOTO_DATA.cities.map(c => c.id);
+  const { spots } = createPhotoCore(PHOTO_DATA, toWorld, {});
+  const { views } = createViewCore(VIEW_DATA, toWorld, {}, VIEW_TOP);
+  const avoid = [...spots, ...views];
+  const existing = scenicSpots(cities, toWorld, { skipCities, avoid, includeWalks: false });
+  const grid = pointGrid(2 * SCENE_R);
+  for (const p of [...existing, ...avoid]) grid.add(p.x, p.z, true);
+  for (const p of views) grid.add(p.tx, p.tz, true);
+  const ids = new Set(existing.map(s => s.id));
+  const titles = new Set(existing.map(s => s.name));
+  const districts = new Set(cities.map(c => c.id));
+  const land = landSampler(), areas = loadAreas(), out = [];
+  for (const [id, name, kind, lat, lon, expected] of candidates()) {
+    const [x, z] = toWorld(lat, lon);
+    const city = areas.names[areas.at(x, z)].replace(/^전남광주 /, '전남 ').split(' ').slice(0, 2).join(' ');
+    if (!districts.has(city) || !/^(강원|경북|경남|전북|전남|충북|충남|제주) /.test(city)) continue;
+    if (expected && expected !== city) continue;
+    if (ids.has(id) || titles.has(name) || SKIP.test(name) || grid.near(x, z, 2 * SCENE_R).length || !land(x, z)) continue;
+    grid.add(x, z, true);
+    titles.add(name);
+    ids.add(id);
+    out.push([city, id, name, kind, lat, lon]);
+  }
+  return out;
+}
+
+export function renderWalkPhotos(rows) {
+  return [
+    '// Generated by scripts/journey/walk-photo-bake.mjs. OSM (ODbL), KHS, KFS, SGIS.',
+    '// City, persistent album key, subject, kind, latitude, longitude.',
+    'export function walkPhotoRows() {', '  return [',
+    ...rows.map(row => '    ' + JSON.stringify(row) + ','),
+    '  ];', '}', '',
+  ].join('\n');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const file = new URL('journey/walk-photo-data.js', root);
+  const rows = walkPhotoBake(), source = renderWalkPhotos(rows);
+  if (process.argv.includes('--check')) {
+    if (readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== source) throw Error('Rebuild walk photo data');
+  } else writeFileSync(file, source);
+  console.log(rows.length, 'photo sites in', new Set(rows.map(r => r[0])).size, 'municipalities');
+}

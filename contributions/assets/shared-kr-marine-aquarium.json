@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-marine-aquarium",
+  "kind": "landmark",
+  "name": "Korean Coastal Marine Aquarium and Ocean Science Pavilion Archetype (한국 해안 아쿠아리움 해양과학관 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-marine-aquarium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.40937,
+    37.0706
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean coastal marine aquariums and ocean science pavilions with white aluminum-panel wave-curved upper gallery, deep-sea cobalt glass curtain wall with glowing cyan aquarium window bands, twin sculptural curved wave roof fins, octagonal ocean observatory wing, seaward timber boardwalk promenade with nautical balustrade, plaza wave sculpture, grounded coastal pines, and nautical bollards (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "sunhwa-aia",
+  "kind": "landmark",
+  "name": "Braced glass office (가새가 있는 유리 업무동)",
+  "files": [
+    "models/heroes/sunhwa-aia.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97155148582,
+    37.56079472735
+  ],
+  "notes": "Original procedural model on existing parcel -2_1 #43, Seoul. Pale mullions, X braces and long horizontal sunshades compared against https://commons.wikimedia.org/wiki/File:서소문성지에서_바라본_AIA건물_2025.jpg. Existing 129.9 m height and approximate floor spacing compared with https://www.openstreetmap.org/way/843570526 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Facades, colours, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-sunhwa.mjs. No external imagery, logos or geometry embedded."
+}

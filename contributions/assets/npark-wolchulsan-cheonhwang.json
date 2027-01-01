@@ -1,0 +1,19 @@
+{
+  "id": "npark-wolchulsan-cheonhwang",
+  "kind": "landmark",
+  "name": "Wolchulsan National Park Cheonhwang Trailhead (월출산 국립공원 천황 탐방안내소)",
+  "files": [
+    "models/heroes/npark-wolchulsan-cheonhwang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.721731,
+    34.775103
+  ],
+  "notes": "The park office and visitor center at the Cheonhwang entrance of Wolchulsan National Park. The layout follows an aerial view used for looking only: two long houses with brown metal roofs at a right angle round a pale yard with parking, a green roof at the end of the north house, a white car shelter and a narrow store with an orange roof. The tourism register gives the park address 280-43 Cheonhwangsa-ro at this point (https://info.koreacharts.com/tour/en/264286/contents.html). Which house is open to visitors, the storeys, walls, doors, windows and signs are estimated. The mapped outline here is coarse and does not match the houses. The yard follows the slope of the terrain model."
+}

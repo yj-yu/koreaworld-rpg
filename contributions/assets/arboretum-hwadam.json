@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-hwadam",
+  "kind": "landmark",
+  "name": "Pond and hanok group, Hwadam Botanic Garden (광주 화담숲 수목원)",
+  "files": [
+    "models/heroes/arboretum-hwadam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.289665,
+    37.33996
+  ],
+  "notes": "Original Blender model of the pond with a round fountain and the hanok group at the foot of Hwadam Botanic Garden, Docheogwit-ro 278-1. Position, pond outline, dam walk, the wings around a court and the long dark roofed building with three white roof lights follow a look at a satellite picture, nothing was copied from it, the open map has no outline here. The earlier model of the gallery house Hwadamchae was dropped because no such building shows at its place in the picture. No photograph was reachable, so levels, storeys, walls, openings, rails, stairs, rocks, planting and colours are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_arboretum_hwadam.py with vertex colours, no copied imagery or logos."
+}

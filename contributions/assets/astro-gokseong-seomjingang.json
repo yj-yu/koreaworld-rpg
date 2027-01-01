@@ -1,0 +1,19 @@
+{
+  "id": "astro-gokseong-seomjingang",
+  "kind": "landmark",
+  "name": "Gurye Seomjingang Observatory (구례 섬진강천문대)",
+  "files": [
+    "models/heroes/astro-gokseong-seomjingang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.36915,
+    35.2266
+  ],
+  "notes": "The observatory as one compound: a tall white wing with a rail grid and a pale deck on its roof, low parts with green painted roofs, a telescope dome at the south-west corner, the large planetarium dome beside the wing, a separate hall with a white metal roof and a small dome by the road. The main building keeps its mapped 242 m2 outline; the hall, the domes and the roof colours follow an aerial view used for looking only. Published facts are the 600 mm main telescope, medium telescopes, a planetarium with an 8 m screen and an exhibition hall (https://www.ktriptips.com/kor/tourspot/250345, https://astro.kasi.re.kr/learning/pageView/6110). Which dome serves which use, all heights, cladding, doors and windows are estimated, the heights partly from shadows."
+}

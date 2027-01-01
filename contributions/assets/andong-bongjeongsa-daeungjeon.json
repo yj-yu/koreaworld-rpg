@@ -1,0 +1,19 @@
+{
+  "id": "andong-bongjeongsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Bongjeongsa Daeungjeon Hall (안동 봉정사 대웅전)",
+  "files": [
+    "models/heroes/andong-bongjeongsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6627004,
+    36.6534641
+  ],
+  "notes": "Bongjeongsa Daeungjeon: 3 by 3 bays, multi-arm brackets, hip and gable roof with double eaves, railed front veranda and fieldstone base from the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0024005); roof outline and place from OpenStreetMap (ODbL). Column spacing, heights, bracket count, stairs and colours are estimated."
+}

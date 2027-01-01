@@ -1,0 +1,19 @@
+{
+  "id": "boryeong-gwanamun",
+  "kind": "landmark",
+  "name": "Boryeong Government Office Gate (Haesallu) (보령관아문)",
+  "files": [
+    "models/heroes/boryeong-gwanamun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.58986,
+    36.415872
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000400000000-34. Documented there and shown: the south gate of the walled town: a hall of 3 by 2 bays on two floors whose posts stand on long stones, the board Haesallu on the front, the town wall finished in 1430. Read by eye from the official photographs: a wide middle bay over the passage and narrow outer bays whose posts rise from the stumps of the wall, red posts, low red railings with long slots between the posts, green and red painted lintels, pale worn tiles, eaves that sweep up strongly, walls of large field stones, small marker stones and a notice before them, evergreen trees behind. Estimated: the heading (turned to the road junction in the south-west), the bay widths from the proportions in the photographs and the area in the record, all heights, the length and height of the wall stumps, the rear, the level ground round it, the painted bands. Left out: the way up to the floor, which no photograph shows, the movable barrier and the school behind."
+}

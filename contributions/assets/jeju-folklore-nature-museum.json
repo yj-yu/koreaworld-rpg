@@ -1,0 +1,19 @@
+{
+  "id": "jeju-folklore-nature-museum",
+  "kind": "landmark",
+  "name": "Jeju Folklore and Natural History Museum (제주민속자연사박물관)",
+  "files": [
+    "models/heroes/jeju-folklore-nature-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.531573,
+    33.506534
+  ],
+  "notes": "Procedural model of the Jeju Folklore and Natural History Museum, Sinsan Park, Jeju City. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0051433) describes a closed square plan and walls of porous basalt. An aerial picture and the front photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=45a40672-62b9-4839-a75c-dd4ef5e3ec9b were looked at for comparison only. They confirmed the long halls round a court, low dark roofs with a pale rim and rows of roof domes, grey basalt walls between slim white posts, the glass lift tower, the double flight of basalt steps between planted basalt blocks, the white porch with a blue banner, the stone grandfathers on the plaza and the separate hall with a green roof. The place on the map follows the regional building outline. Floor and roof heights, wall bays, windows, the back and side walls, the glass house and the pavilion in the court are estimated."
+}

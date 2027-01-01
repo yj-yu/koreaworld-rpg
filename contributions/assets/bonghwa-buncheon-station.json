@@ -1,0 +1,19 @@
+{
+  "id": "bonghwa-buncheon-station",
+  "kind": "landmark",
+  "name": "Buncheon Station, Bonghwa (봉화 분천역)",
+  "files": [
+    "models/heroes/bonghwa-buncheon-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0586381,
+    36.9326094
+  ],
+  "notes": "Buncheon Station: white house with a red gable roof, entrance cross gable, hood, sidelights and ramp after the public forecourt photographs studied before (https://commons.wikimedia.org/wiki/File:Buncheonst.jpg); plan of 21 by 9.5 m, place and direction from the OpenStreetMap footprint beside the tracks (ODbL), 57 m from the old point. Heights, platform side and the plain Christmas display in front are estimated."
+}

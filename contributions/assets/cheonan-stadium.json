@@ -1,0 +1,19 @@
+{
+  "id": "cheonan-stadium",
+  "kind": "landmark",
+  "name": "Cheonan Stadium (천안종합운동장)",
+  "files": [
+    "models/heroes/cheonan-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1151,
+    36.81873
+  ],
+  "notes": "Original Blender model. The CHEONAN CITY FC lettering is part of the real seats. Outer rings, pitch and turn, roof edges and seat colours follow the satellite picture (Esri World Imagery, viewed only) and the mapped outline. Not compared with ground photographs. Heights, facade, roof structure, flood lights and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_cheonan_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

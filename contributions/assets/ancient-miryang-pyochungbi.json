@@ -1,0 +1,19 @@
+{
+  "id": "ancient-miryang-pyochungbi",
+  "kind": "landmark",
+  "name": "Miryang Pyochungbi Monument Pavilion (밀양 표충비각)",
+  "files": [
+    "models/heroes/ancient-miryang-pyochungbi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.65126,
+    35.4716818
+  ],
+  "notes": "Position from https://www.ktriptips.com/kor/tourspot/126598; stele and shelter roof from https://encykorea.aks.ac.kr/Article/E0060274, the flat old juniper from https://encykorea.aks.ac.kr/Article/E0020406. Shelter plan and heights, crown width, the three-door gate and the walls are estimated. Site moved and the court turned about 73 degrees with aerial views (viewed only): shelter in the west, gate in the east."
+}

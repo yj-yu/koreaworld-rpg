@@ -1,0 +1,19 @@
+{
+  "id": "hapjeong-delight-tower",
+  "kind": "landmark",
+  "name": "Hapjeong Delight Square (합정 딜라이트스퀘어)",
+  "files": [
+    "models/heroes/hapjeong-delight-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.912261,
+    37.550019
+  ],
+  "notes": "Retail windows and entrances on a 14.2 m base. Original Blender exterior on the existing 14.2 m game block. Ground-floor shops and roof come from the map. Elevation details, depth and night lighting are estimates. Sources and reconstruction limits in the West Seoul section of docs/ASSETS.md."
+}

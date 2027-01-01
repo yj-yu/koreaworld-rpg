@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-andong",
+  "kind": "landmark",
+  "name": "Andong Hyanggyo Confucian School (안동향교)",
+  "files": [
+    "models/heroes/hyanggyo-andong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7868621,
+    36.5510782
+  ],
+  "notes": "Walled group in Songcheon-dong with shrine hall, lecture hall, two dormitories, the Cheongaru pavilion and a kitchen house, rebuilt in 1986: https://encykorea.aks.ac.kr/Article/E0034690. Place, turn and length of every roof were read from an Esri World Imagery aerial view (looked at only). Heights, bays, terrace levels, walls and colours are estimated."
+}

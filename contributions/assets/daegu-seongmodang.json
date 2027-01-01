@@ -1,0 +1,19 @@
+{
+  "id": "daegu-seongmodang",
+  "kind": "landmark",
+  "name": "Seongmodang Grotto, Daegu (대구 성모당)",
+  "files": [
+    "models/heroes/daegu-seongmodang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.586272,
+    35.86095
+  ],
+  "notes": "Place, angle and roof from an aerial view; the front was compared with public tourism photographs. Size of the front (about 14.8 x 11 m) is estimated from people in the pictures; the depth of the cave, sides and back are estimated."
+}

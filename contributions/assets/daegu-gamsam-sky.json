@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gamsam-sky",
+  "kind": "landmark",
+  "name": "VILLIV Sky (빌리브 스카이)",
+  "files": [
+    "models/heroes/daegu-gamsam-sky.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5379171,
+    35.8494383
+  ],
+  "notes": "Original exterior by scripts/gen-daegu-gamsam-sky.mjs. Site boundary from OpenStreetMap contributors (ODbL). Details and night lighting estimated. See audit/regional-landmarks/daegu-gamsam-sky.md."
+}

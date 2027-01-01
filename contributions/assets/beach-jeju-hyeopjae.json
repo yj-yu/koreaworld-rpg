@@ -1,0 +1,19 @@
+{
+  "id": "beach-jeju-hyeopjae",
+  "kind": "landmark",
+  "name": "Jeju Hyeopjae Beach Plaza (제주 협재 해수욕장 광장)",
+  "files": [
+    "models/heroes/beach-jeju-hyeopjae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.239896,
+    33.393976
+  ],
+  "notes": "Hyeopjae beach, Hallim-eup, Jeju: the single-storey beach building behind the dune, rebuilt on its mapped outline of 43.5 by 23 m (OpenStreetMap via Overture Maps), with a colonnade, a basalt terrace, steps down to the sand and a round lookout, closed for winter. The outline, its bearing and the position are mapped; the 3 m fall in front comes from the elevation model. What the mapped building is used for was not confirmed: the beach office, showers, toilets and hire shops behind the shutters are an assumption from its place on the beach. Heights, cladding, openings, roof plant, terrace, steps, lookout and signs are estimated. Listing pages were found, for example https://www.koreatriptips.com/tourist-attractions/127490.html, but their text could not be opened."
+}

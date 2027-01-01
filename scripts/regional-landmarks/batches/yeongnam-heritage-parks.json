@@ -1,0 +1,362 @@
+{
+  "batch": "yeongnam-heritage-parks",
+  "testFile": "tests/yeongnam-heritage-parks.mjs",
+  "landmarks": [
+    {
+      "hero": {
+        "id": "gyeongju-yangdong-village",
+        "name": "경주 양동마을 관가정과 정원",
+        "gu": "경북 경주시",
+        "lat": 36.00111,
+        "lon": 129.25333,
+        "h": 7.67,
+        "exclusionRadius": 28,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 27.12,
+      "meta": {
+        "id": "gyeongju-yangdong-village",
+        "r": 27,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/gyeongju-yangdong-village.glb",
+        "ry": 0,
+        "coll": [
+          [
+            -12,
+            4.4,
+            -10.2,
+            1,
+            7.67
+          ],
+          [
+            8.2,
+            14.6,
+            -9.8,
+            -5,
+            4.2
+          ],
+          [
+            9,
+            15,
+            3.2,
+            7.6,
+            4.1
+          ],
+          [
+            -14.6,
+            -4.2,
+            4.2,
+            11.4,
+            1.2
+          ],
+          [
+            -17.7,
+            17.7,
+            -14.6,
+            -13.8,
+            2
+          ],
+          [
+            -17.7,
+            -17.1,
+            -14.2,
+            3.3,
+            1.9
+          ],
+          [
+            -17.7,
+            -4.1,
+            13.8,
+            14.6,
+            1.8
+          ],
+          [
+            4.1,
+            17.7,
+            13.8,
+            14.6,
+            1.8
+          ]
+        ],
+        "yOff": -0.2
+      },
+      "treeClear": [
+        36.00111,
+        129.25333,
+        28,
+        "지방 랜드마크 경주 양동마을 관가정과 정원"
+      ],
+      "i18n": {
+        "경주 양동마을 관가정과 정원": "Yangdong Historic Village Gwangajeong & Garden",
+        "경북 경주시": "Gyeongju, Gyeongbuk"
+      }
+    },
+    {
+      "hero": {
+        "id": "goryeong-jisan-tumuli",
+        "name": "고령 지산동 고분군 공원",
+        "gu": "경북 고령군",
+        "lat": 35.7275,
+        "lon": 128.25194,
+        "h": 8.38,
+        "exclusionRadius": 28,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 135.98,
+      "meta": {
+        "id": "goryeong-jisan-tumuli",
+        "r": 27,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/goryeong-jisan-tumuli.glb",
+        "ry": 0,
+        "coll": [
+          [
+            -8.2,
+            3.8,
+            -9.8,
+            1.4,
+            5.9
+          ],
+          [
+            -16.6,
+            -8.6,
+            -9.9,
+            -2.5,
+            3.87
+          ],
+          [
+            5.2,
+            14.4,
+            -10,
+            -1.6,
+            4.23
+          ],
+          [
+            -16,
+            -8.8,
+            3,
+            9.8,
+            2.86
+          ],
+          [
+            9.7,
+            16.3,
+            1.9,
+            8.1,
+            2.53
+          ],
+          [
+            0.4,
+            7.8,
+            5.8,
+            12.2,
+            8.38
+          ]
+        ],
+        "yOff": 0.025
+      },
+      "treeClear": [
+        35.7275,
+        128.25194,
+        28,
+        "지방 랜드마크 고령 지산동 고분군 공원"
+      ],
+      "i18n": {
+        "고령 지산동 고분군 공원": "Goryeong Jisan-dong Gaya Tumuli Park",
+        "경북 고령군": "Goryeong, Gyeongbuk"
+      }
+    },
+    {
+      "hero": {
+        "id": "haman-marisan-tumuli",
+        "name": "함안 말이산 고분군 공원",
+        "gu": "경남 함안군",
+        "lat": 35.2679,
+        "lon": 128.40812,
+        "h": 8.48,
+        "exclusionRadius": 28,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 50.58,
+      "meta": {
+        "id": "haman-marisan-tumuli",
+        "r": 27,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/haman-marisan-tumuli.glb",
+        "ry": 0,
+        "coll": [
+          [
+            -15.6,
+            -5.6,
+            -8.2,
+            1,
+            4.02
+          ],
+          [
+            -6.3,
+            5.1,
+            -9.2,
+            1.2,
+            5.15
+          ],
+          [
+            4.8,
+            14,
+            -7.8,
+            1,
+            3.78
+          ],
+          [
+            10,
+            16.8,
+            2.4,
+            8.8,
+            2.49
+          ],
+          [
+            -14.4,
+            -6,
+            4.4,
+            12,
+            8.48
+          ],
+          [
+            -18.6,
+            -4.7,
+            11.9,
+            12.5,
+            1.3
+          ],
+          [
+            3.5,
+            14.3,
+            11.9,
+            12.5,
+            1.3
+          ]
+        ],
+        "yOff": 0.025
+      },
+      "treeClear": [
+        35.2679,
+        128.40812,
+        28,
+        "지방 랜드마크 함안 말이산 고분군 공원"
+      ],
+      "i18n": {
+        "함안 말이산 고분군 공원": "Haman Marisan Gaya Tumuli Park",
+        "경남 함안군": "Haman, Gyeongnam"
+      }
+    },
+    {
+      "hero": {
+        "id": "jinju-jinjuseong-chokseoknu",
+        "name": "진주 진주성 촉석루와 남강공원",
+        "gu": "경남 진주시",
+        "lat": 35.18944,
+        "lon": 128.08181,
+        "h": 12.41,
+        "exclusionRadius": 28,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 32.75,
+      "meta": {
+        "id": "jinju-jinjuseong-chokseoknu",
+        "r": 26,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/jinju-jinjuseong-chokseoknu.glb",
+        "ry": 0,
+        "coll": [
+          [
+            -7.8,
+            7.8,
+            -7.2,
+            4,
+            12.41
+          ],
+          [
+            -17.8,
+            -7.6,
+            3.6,
+            4.8,
+            2.6
+          ],
+          [
+            7.6,
+            17.8,
+            3.6,
+            4.8,
+            2.6
+          ],
+          [
+            -18,
+            -17,
+            -14.2,
+            4.4,
+            2.4
+          ],
+          [
+            17,
+            18,
+            -14.2,
+            4.4,
+            2.4
+          ],
+          [
+            -14.5,
+            -10.7,
+            -9.7,
+            -5.9,
+            4.4
+          ],
+          [
+            -1,
+            5.4,
+            9,
+            14,
+            1.5
+          ]
+        ],
+        "yOff": -0.25
+      },
+      "treeClear": [
+        35.18944,
+        128.08181,
+        27,
+        "지방 랜드마크 진주 진주성 촉석루와 남강공원"
+      ],
+      "i18n": {
+        "진주 진주성 촉석루와 남강공원": "Jinju Jinjuseong Chokseoknu & Namgang Park",
+        "경남 진주시": "Jinju, Gyeongnam"
+      }
+    }
+  ]
+}

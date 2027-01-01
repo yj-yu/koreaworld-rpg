@@ -1,0 +1,19 @@
+{
+  "id": "chilgok-waegwan-catholic-church",
+  "kind": "landmark",
+  "name": "Waegwan Catholic Church, Chilgok (칠곡 왜관성당)",
+  "files": [
+    "models/heroes/chilgok-waegwan-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.397502,
+    35.988098
+  ],
+  "notes": "Registered heritage no. 727 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0007270000000/37): church of the 1960s by the German priest Alwin Schmid, whose own drawings survive, two storeys, 731 m2 on the ground. Plan from the regional map (793 m2). Curved wall, sharp corner with the tall slit, wall of staggered slits, slab tower, open stair, red fan roof and the wing follow the official photographs, one of them from the air. Heights are read off the photographs. The back, the windows of the wing and the exact curve of the stair are estimated."
+}

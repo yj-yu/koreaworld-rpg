@@ -1,0 +1,74 @@
+// Jeon Hyuck-lim Art Museum, 10 Bongsu 1-gil, Tongyeong, on the site of the painter's house.
+// Facts: opened 2003, outside walls covered with some 7,500 painted tiles by the painter and his son, three floors
+//   (https://www.news-wa.com/amp/travel/tour-korea/2026/08/22/20260822500061 and the older pages of the city).
+// Form of the front (narrow gabled porch, stair in two flights, windows, tile fields, mural over the whole third floor front, corner block with a tall banner) after the visitor photo
+//   on https://www.ktriptips.com/kor/culture/130692 (looked at only); the tile pictures are simplified, the portrait left out.
+// Plan: OpenStreetMap footprint of the main block (ODbL), corner block set after the aerial view; ground from the terrain model.
+// Estimated: heights, sizes of the corner block, sides and back.
+// Local frame: +x to the yard (east), +z south.
+import { createLeveled, addBox, ribbon, mulberry32, GLASS, GLOW } from '../leveled-kit.mjs';
+import { place, faces, tone, rail } from './parts.mjs';
+import { write } from '../r8-coast/letters.mjs';
+
+const W = 0xd6d6d2, J = 0xb9bab6, RIM = 0x4a4c4c, BLUE = 0x2f7fae, NAVY = 0x33477f, PLUM = 0x83506f, BRICK = 0x9a4f45, G = -1.25;
+
+export function tileMuseum() {
+  const L = createLeveled({ flat: true, matte: { rough: .5, metal: 0 }, emissive: [1, .86, .6], seed: 7500 }), { b, d } = L, rng = mulberry32(12);
+  const poly = (k, e, pts, o, hex) => { for (let i = 1; i + 1 < pts.length; i++) k.pushTri(0, e.p(...pts[0], o), e.p(...pts[i], o), e.p(...pts[i + 1], o), hex, [e.dz, 0, -e.dx].map((v, m) => e.p(0, 0, 1)[m] - e.p(0, 0, 0)[m])); };
+  const disc = (k, e, s, y, r, o, hex, n = 12, a0 = 0, a1 = 6.2832) => poly(k, e, [[s, y], ...Array.from({ length: n + 1 }, (_, i) => [s + Math.cos(a0 + (a1 - a0) * i / n) * r, y + Math.sin(a0 + (a1 - a0) * i / n) * r])], o, hex);
+  // White tiles with fine joints up close.
+  const skin = (e, s0, s1, y0, y1, o = .012, g = .5) => { for (let y = y0 + g; y < y1 - .05; y += g) e.quad(d, s0, s1, y - .008, y + .008, o, J); for (let s = s0 + g; s < s1 - .05; s += g) e.quad(d, s - .008, s + .008, y0, y1, o, J); };
+  // Rows of round flower tiles: a pale field from afar, single tiles up close.
+  const dots = (e, s0, s1, y0, y1, hex, g = .3, field = .55, o = .014) => { const mix = (a, c, t) => [16, 8, 0].reduce((v, n) => v | Math.round((a >> n & 255) * (1 - t) + (c >> n & 255) * t) << n, 0); e.quad(b, s0, s1, y0, y1, o, mix(W, hex, field)); for (let y = y0 + g / 2; y < y1; y += g) for (let s = s0 + g / 2; s < s1; s += g) { const r = g * .4; poly(d, e, [[s - r, y], [s, y - r], [s + r, y], [s, y + r]], o + .01, tone(hex, .85 + rng() * .3)); } };
+  const win = (e, s, y, w, h, { on = false, green = false, bars = 1 } = {}) => { e.bar(b, s - w / 2 - .08, s + w / 2 + .08, y - .08, y + h + .08, 0, .07, green ? 0x9fb7ad : 0xe0e0dc); e.quad(b, s - w / 2, s + w / 2, y, y + h, .075, on ? 0x77796c : green ? 0x4c7a72 : 0x5b7772, on ? GLOW : GLASS); for (let i = 1; i <= bars; i++) e.quad(d, s - w / 2 + w * i / (bars + 1) - .03, s - w / 2 + w * i / (bars + 1) + .03, y, y + h, .09, 0xe0e0dc); e.bar(b, s - w / 2 - .12, s + w / 2 + .12, y - .14, y - .08, 0, .14, W); };
+  const cap = (x0, x1, z0, z1, y, hex = 0x8f928d) => { addBox(b, x0 - .18, x1 + .18, y - .3, y, z0 - .18, z1 + .18, 0xc6c7c2, 0, { bottom: true }); addBox(b, x0 - .26, x1 + .26, y, y + .12, z0 - .26, z1 + .26, RIM, 0, { bottom: true }); addBox(b, x0 - .1, x1 + .1, y + .12, y + .14, z0 - .1, z1 + .1, hex); };
+  place(L, { y: G, ry: -.154 }, () => {
+    const X = 6.5, Z = 6, H = 6.4, f = faces(-X, X, -Z, Z);
+    f.forEach((e, k) => { e.quad(b, 0, e.len, -3.5, .35, .02, 0x8b8a85); e.quad(b, 0, e.len, .35, H, 0, W); skin(e, 0, e.len, .35, H - .3); });
+    cap(-X, X, -Z, Z, H);
+    // East front: s runs from the south end to the north end.
+    // Pale printed tiles everywhere but a plain strip in the middle, colour patches, then five pairs of red and purple columns.
+    const e = f[1], PALE = 0xb9bac6; for (const [s0, s1, y0, y1] of [[.1, 4.3, 1.0, 5.95], [6.0, 7.15, 3.95, 5.4], [4.3, 8.4, .95, 3.95]]) dots(e, s0, s1, y0, y1, PALE, .36, .5);
+    dots(e, .15, 1.2, 4.75, 5.95, PLUM, .3, .6, .03); dots(e, 1.2, 2.9, 5.4, 5.95, PLUM, .3, .6, .03); dots(e, 3.0, 4.75, 3.05, 3.95, BRICK, .3, .6, .03); dots(e, 7.0, 7.75, 3.15, 4.2, PLUM, .3, .6, .03); dots(e, .15, 4.2, .4, .98, BRICK, .28, .6, .03); dots(e, 4.25, 4.7, .4, 2.2, NAVY, .24, .6, .03); dots(e, 8.7, 11.85, .5, 1.1, NAVY, .28, .6, .03);
+    for (let i = 0; i < 9; i++) dots(e, 8.55 + i * .37, 8.8 + i * .37, 1.15, 5.95, i % 2 ? 0x9a4a50 : 0x6f4a80, .25, .55, .03);
+    win(e, 2.75, 4.1, 1.3, 1.15); win(e, 6.35, 4.0, 1.25, 1.1, { on: true }); win(e, 10.1, 4.0, 1.1, 1.05); win(e, 3.0, 1.45, .9, 1.1, { on: true });
+    // Porch with a low gable on two posts, blue doors and dark steps.
+    const m = 6.5, PW = 1.25, EW = 1.8, P = 1.75; e.bar(b, m - 1.05, m + .8, .1, 2.5, 0, .05, BLUE); e.quad(b, m - .5, m - .42, .12, 2.48, .06, 0x1f5a80); e.quad(b, m + .16, m + .22, .12, 2.48, .06, 0x1f5a80);
+    for (const [u, y] of [[-.08, 1.98], [-.24, 1.55], [.02, 1.2], [.42, 1.98], [.58, 1.55], [.36, 1.2], [.52, .8]]) e.quad(b, m + u - .09, m + u + .09, y, y + .19, .065, 0x16323f, GLASS); e.quad(d, m + .08, m + .12, 1.0, 1.5, .09, 0xb9b7ad);
+    for (const s of [-1, 1]) { const q = e.p(m + s * PW, 0, P - .2), t = (y, o) => [e.p(m + s * EW, y, o), e.p(m, y + .5, o)]; addBox(b, q[0] - .13, q[0] + .13, -.4, 2.6, q[2] - .13, q[2] + .13, 0xdad7cc);
+      const [a0, a1] = t(2.86, 0), [c0, c1] = t(2.86, P + .2), [g0, g1] = t(2.98, P + .24), [k0, k1] = t(2.98, 0), [h0, h1] = t(3.05, P + .27), [j0, j1] = t(3.05, 0); b.pushQuad(0, a0, c0, c1, a1, 0xb9b6ab, [0, -1, 0]); b.pushQuad(0, c0, g0, g1, c1, 0xdedbd0, [1, 0, 0]); b.pushQuad(0, g0, h0, h1, g1, 0x54443c, [1, 0, 0]); b.pushQuad(0, h0, h1, j1, j0, 0x6d5a50, [0, 1, 0]); b.pushQuad(0, a0, c0, h0, j0, 0xcfccc1, [0, 0, -s]); }
+    e.bar(b, m - 1.62, m + 1.62, 2.6, 2.86, 0, P + .08, 0xd8d5ca); poly(b, e, [[m - 1.62, 2.86], [m + 1.62, 2.86], [m, 3.3]], P + .1, 0xd6d5cd); disc(b, e, m - .5, 2.98, .1, P + .115, 0x3b6fa0, 8); disc(d, e, m - .5, 2.98, .05, P + .12, 0xd6d5cd, 6); poly(b, e, [[m - .12, 2.88], [m + .2, 2.88], [m + .04, 3.16]], P + .115, 0xc0544a); disc(b, e, m + .5, 2.98, .09, P + .115, 0xd0a03c, 8); { const q = e.p(m, 2.5, 1); addBox(b, q[0] - .1, q[0] + .1, 2.46, 2.6, q[2] - .1, q[2] + .1, 0xe5d6ae, GLOW, { bottom: true }); }
+    for (let i = 0; i < 3; i++) e.bar(b, m - 1.65 + i * .1, m + 1.65 - i * .1, -.6, .12 - i * .15, i ? 1.5 + i * .33 : 0, 1.83 + i * .33, i % 2 ? 0x57585a : 0x66676a);
+    // Third floor set back, with the long tile picture toward the yard.
+    const x1 = 5.1, z0 = -5.2, z1 = 4.6, T = 9.7, u = faces(-X + .6, x1, z0, z1); u.forEach((q, k) => { q.quad(b, 0, q.len, H, T, 0, W); skin(q, 0, q.len, H, T - .3); }); cap(-X + .6, x1, z0, z1, T, 0x6a8272);
+    { const q = u[1], y = H + .2, l = q.len, Q = (a, c, y0, y1, h, o = .014) => q.quad(b, a * l, c * l, y + y0, y + y1, o, h);
+      const YEL = 0xcfb930, GRN = 0x4f8b46, RED = 0xb5493c, PUR = 0x63407c, TEAL = 0x87bccb, BLU = 0x3f5f9c, OCH = 0xc99a34;
+      Q(.01, .99, 0, 2.75, 0xc6c7cc);
+      for (const [a, c, y0, y1, h] of [[.02, .26, .75, 2.75, YEL], [.02, .22, .2, .75, 0x6d9a5a], [.13, .24, 0, .55, RED], [.36, .4, .55, 2.0, GRN], [.355, .395, 0, 1.0, YEL], [.4, .5, 1.95, 2.75, PUR], [.41, .52, .25, 1.35, RED], [.5, .665, 1.0, 2.6, 0xc8a83a], [.5, .6, 1.0, 2.35, 0xdbdad4], [.66, .73, .9, 2.7, TEAL], [.665, .73, 0, .45, BLU], [.73, .86, .95, 2.65, RED], [.73, .885, 0, 1.0, OCH], [.86, .885, .9, 2.0, BLU], [.955, .985, .9, 1.6, RED], [.52, .66, .85, 1.0, GRN], [.24, .36, .55, .8, GRN]]) Q(a, c, y0, y1, h, .02);
+      const D = (t, v, r, h, o = .032, n = 14, a0 = 0, a1 = 6.2832) => disc(b, q, t * l, y + v, r, o, h, n, a0, a1);
+      D(.125, 1.75, .47, GRN); D(.145, 2.42, .2, RED); D(.3, 2.1, .33, PUR); D(.575, 1.72, .27, RED); D(.572, 1.1, .2, RED); D(.79, 1.75, .56, GRN); D(.79, 1.75, .3, 0xb5493c, .038); D(.795, .55, .42, PUR, .036); D(.585, .02, .8, TEAL, .034, 12, 0, Math.PI); D(.93, .05, .5, 0xd9d8d2, .03, 10, 0, Math.PI);
+      // Checks and rings that show from near.
+      for (const [t, v, r, h] of [[.3, 2.1, .33, 0xb59ac4], [.575, 1.72, .27, 0xd9a59c], [.795, .55, .42, 0xc9a0ae]]) for (let i = 0; i < 12; i++) { const a = i * 2.4, k = r * .82 * Math.sqrt((i + .5) / 12), x = t * l + Math.cos(a) * k, w = y + v + Math.sin(a) * k; q.quad(d, x - .035, x + .035, w - .035, w + .035, .046, h); }
+      for (const [a, c, y0, y1, h] of [[.41, .52, .25, 1.35, 0xd9b9a4], [.4, .5, 1.95, 2.75, 0x9a82ad]]) for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) q.quad(d, l * (a + (c - a) * i / 7), l * (a + (c - a) * (i + .8) / 7), y + y0 + (y1 - y0) * j / 5, y + y0 + (y1 - y0) * (j + .8) / 5, .028, h);
+      for (const p of [[[.02, .45], [.12, .95], [.24, .7], [.35, 1.05]], [[.41, 1.5], [.5, 1.65]], [[.6, 1.0], [.66, 1.6]]]) ribbon(b, p.map(v => q.p(v[0] * l, y + v[1], .04)), .1, 0x46644a, { across: [0, 1, 0] }); }
+    // South, west and north sides: plain tiles and a few windows.
+    for (const [k, ss] of [[0, [3, 8]], [3, [3, 9.5]], [2, [4, 9]]]) for (const s of ss) { win(f[k], s, 4.05, 1.1, 1.1, { on: s === 8 }); if (k === 0) win(f[k], s, 1.4, 1.1, 1.1); } win(u[0], 6, 7.4, 1.6, 1, { bars: 2 });
+    // Outside stair up between the two blocks, white treads and blue rails.
+    { const run = .28, r = 3.35 / 19, z0 = -3.3, z1 = -2.05, xa = 9.95, x0 = 7.45; for (let i = 0; i < 9; i++) { const y = r * (i + 1), x = xa - i * run; addBox(b, x - run - .03, x, y - .07, y, z0, z1, 0xdad8cf, 0, { bottom: true }); b.pushQuad(0, [x - .02, y - r, z0 + .05], [x - .02, y - r, z1 - .05], [x - .02, y - .07, z1 - .05], [x - .02, y - .07, z0 + .05], 0x8d8b84, [1, 0, 0]); }
+      const yl = r * 9; addBox(b, X, x0, yl - .16, yl, z0, z1, 0xcfcdc4, 0, { bottom: true }); for (let i = 0; i < 9; i++) { const y = yl + r * (i + 1), z = z0 - i * run; addBox(b, X + .05, x0 + .2, y - .07, y, z - run - .03, z, 0xdad8cf, 0, { bottom: true }); b.pushQuad(0, [X + .1, y - r, z - .02], [x0 + .15, y - r, z - .02], [x0 + .15, y - .07, z - .02], [X + .1, y - .07, z - .02], 0x8d8b84, [0, 0, 1]); }
+      const ze = z0 - 9 * run; for (const z of [z0 + .04, z1 - .04]) b.pushQuad(0, [xa, -.2, z], [xa, .1, z], [x0, yl - .04, z], [x0, yl - .4, z], 0xbdbbb2, [0, 0, z > -2.5 ? 1 : -1]); b.pushQuad(0, [x0 + .16, yl - .4, z0], [x0 + .16, yl, z0], [x0 + .16, 3.3, ze], [x0 + .16, 2.9, ze], 0xbdbbb2, [1, 0, 0]);
+      for (const z of [z0, z1]) rail(b, [[xa, r, z], [x0, yl + r, z]], { h: .9, gap: .55, hex: 0x3f8fae, bars: [.35, .68, 1], r: .018 }); rail(b, [[x0 + .2, yl + r, z0], [x0 + .2, 3.35, ze]], { h: .9, gap: .55, hex: 0x3f8fae, bars: [.35, .68, 1], r: .018 }); rail(b, [[X + .1, yl, z1], [x0, yl, z1]], { h: .9, gap: .6, hex: 0x3f8fae, bars: [.5, 1], r: .018 });
+      addBox(b, X, 8.2, 3.15, 3.35, -8.6, ze + .02, 0xc3c1b8, 0, { bottom: true }); }
+    // Corner block: tall slab with the banner toward the yard, a lower range behind it.
+    const c0 = 8.2, c1 = 12.1, k0 = -6.6, k1 = -3.4, TH = 7.5, B = faces(c0, c1, k0, k1); B.forEach((q, k) => { q.quad(b, 0, q.len, -3, 2.95, k === 0 ? -.55 : 0, k === 0 ? 0xb9b8b0 : W); q.quad(b, 0, q.len, 2.95, TH, 0, W); if (k < 2) skin(q, 0, q.len, 2.95, TH, .012, .45); }); addBox(b, c0 - .06, c1 + .06, TH, TH + .1, k0 - .06, k1 + .06, 0x9a9c99);
+    { const q = B[0]; b.pushQuad(0, q.p(0, 2.95, 0), q.p(q.len, 2.95, 0), q.p(q.len, 2.95, -.55), q.p(0, 2.95, -.55), 0xbdbbb2, [0, -1, 0]); q.bar(b, -.05, q.len + .05, 2.85, 3.05, -.5, .25, 0xcac8bf); q.quad(b, .2, 1.75, .1, 2.5, -.53, 0x2f8a78); q.quad(b, 1.85, 2.75, .1, 2.6, -.53, 0xc9c3c6); q.bar(b, 2.85, q.len, 0, 2.85, -.55, 0, 0x26364a); for (let i = 0; i < 4; i++) for (let j = 0; j < 9; j++) q.quad(d, 2.88 + i * .25, 3.08 + i * .25, .1 + j * .3, .34 + j * .3, .015, tone(0x4f6f92, .75 + rng() * .5), GLASS);
+      win(q, .95, 4.2, 1.05, 2.5, { green: true, bars: 1 }); for (const y of [4.95, 5.8]) q.bar(b, .4, 1.5, y, y + .09, .07, .1, 0x9fb7ad); q.quad(b, 1.85, 3.7, 3.2, 5.0, .014, 0x9b998f); poly(b, q, [[2.2, 3.2], [3.7, 3.2], [3.7, 3.45], [3.3, 3.75], [2.75, 3.75], [2.35, 3.5]], .022, 0x6b6a5c); poly(b, q, [[2.72, 3.7], [3.12, 3.7], [3.25, 4.05], [3.27, 4.4], [3.1, 4.72], [2.85, 4.78], [2.6, 4.66], [2.52, 4.35], [2.56, 4.0]], .024, 0x77765f);
+      for (let i = 0; i < 60; i++) { const s = 1.8 + rng() * 2, y = 5.2 + rng() * 2.1, a = rng() * 3, dx = Math.cos(a) * .13, dy = Math.sin(a) * .13; poly(i % 3 ? d : b, q, [[s - dx, y - dy], [s + dy * .25, y - dx * .25], [s + dx, y + dy]], .02, [0x4a7fa8, 0xb8544a, 0x6a9a5c, 0xc9a23c][i % 4]); } }
+    { const q = B[1]; dots(q, 0, q.len, .05, .75, NAVY); q.quad(b, .15, 2.6, 3.7, TH - .15, .016, NAVY); q.quad(b, .8, 1.95, 4.4, 6.75, .024, 0xd5d6d8); for (let i = 0; i < 26; i++) { const side = i % 2, s = side ? 2.05 + rng() * .45 : .22 + rng() * .45, y = 3.85 + rng() * 3.4, r = .1 + rng() * .12; (i % 3 === 2 ? poly(b, q, [[s - r, y - r * .6], [s + r, y - r], [s, y + r]], .026, [0xc9a23c, 0xb8544a, 0x6fa3b8][i % 7 % 3]) : disc(b, q, s, y, r, .026, [0xb8544a, 0xc9a23c, 0x5f9a8a, 0x8fb4c9][i % 4], 7)); }
+      write(d, (x, v) => q.p(x, v, .032), [['전', .98, 5.72, .44], ['혁', .98, 5.24, .44], ['림', .98, 4.76, .44], ['미', 1.46, 5.36, .42], ['술', 1.46, 4.9, .42], ['관', 1.46, 4.44, .42]], 0x2f4a86, q.p(0, 0, 1).map((v, k) => v - q.p(0, 0, 0)[k]), .11); disc(b, q, 1.12, 6.45, .13, .03, 0x3f8f6a, 8); poly(b, q, [[1.3, 6.32], [1.56, 6.32], [1.43, 6.6]], .03, 0xc0544a); disc(b, q, 1.7, 6.45, .11, .03, 0xd0a03c, 8);
+      q.bar(b, .45, 2.4, .95, 3.5, 0, .06, 0x5e6d74); q.quad(b, .55, 2.3, 1.05, 3.4, .065, 0x8fb0b8); for (const [a, c, y0, y1, h] of [[.55, 1.1, 2.3, 3.4, 0x34599a], [1.7, 2.3, 1.05, 2.0, 0xc79a3e], [.55, 1.2, 1.05, 1.6, 0xa9483f], [1.8, 2.3, 2.7, 3.4, 0x3f6f58]]) q.quad(b, a, c, y0, y1, .072, h); disc(b, q, 1.4, 1.75, .42, .08, 0x9a5a34, 12); disc(b, q, 1.45, 2.4, .32, .08, 0xb97a3f, 10); ribbon(b, [q.p(1.4, 1.7, .09), q.p(1.75, 3.3, .09)], .12, 0x2d2a2a, { across: [0, 0, 1] }); disc(b, q, 1.42, 1.95, .13, .088, 0x2a2626, 8); }
+    const R = faces(c0, c1 - .5, -11.6, k0); R.forEach((q, k) => { if (k === 0) return; q.quad(b, 0, q.len, -3, 6, 0, W); if (k === 1) { skin(q, 0, q.len, .8, 5.7, .012, .5); dots(q, 0, q.len, .05, .75, NAVY); for (let i = 0; i < 70; i++) { const s = .1 + rng() * 4.8, y = .9 + rng() * 4.7; poly(d, q, [[s - .07, y], [s, y - .05], [s + .07, y], [s, y + .05]], .02, 0x9aa7bb); } } }); cap(c0, c1 - .5, -11.6, k0, 6);
+    { const q = R[1]; win(q, 1.1, 4.2, .75, .9); win(q, 3.4, 4.2, .9, .9, { on: true }); win(q, 1.1, 1.9, .7, .8); q.quad(b, 2.6, 3.7, .05, 2.3, .03, BLUE); q.bar(b, 2.3, 4, 2.55, 2.67, 0, .9, 0x3f7296); q.quad(d, 3.5, 3.55, 1, 1.4, .05, 0xc9c9c2); }
+  });
+  return L;
+}

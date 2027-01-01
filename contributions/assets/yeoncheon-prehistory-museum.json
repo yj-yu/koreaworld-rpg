@@ -1,0 +1,19 @@
+{
+  "id": "yeoncheon-prehistory-museum",
+  "kind": "landmark",
+  "name": "Jeongok Prehistory Museum, Yeoncheon (연천 전곡선사박물관)",
+  "files": [
+    "models/heroes/yeoncheon-prehistory-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0637,
+    38.0115944
+  ],
+  "notes": "Original Blender model of the museum shell. Plan and position from Overture Maps (ODbL). The dark tiled look of the top, the curved path with its stair hatch in the roof, the cut end in the east, the flat terrace block in the west, the boardwalk from the north and the paved square follow Esri World Imagery, viewed only. The steel federation describes the mirror finished stainless double skin with varied perforation, the look of a bridge between two cliffs and the panoramic windows (https://extranet.worldstainless.org/Files/issf/non-image-files/PDF/Built_to_Last/English/Jeongok_Prehistory_Museum.pdf); e-architect describes the belly reflecting the chasm, the port-holes and the single entrance (https://www.e-architect.com/korea/jeongok-prehistory-museum). No facade photograph could be viewed, so height, section, base walls, window extents, vestibule and lights are estimates (est 1, approxDims, approxFacade). Vertex colours only, no copied imagery, lettering or logos."
+}

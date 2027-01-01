@@ -1,0 +1,19 @@
+{
+  "id": "fport-yeongdeok-ganggu",
+  "kind": "landmark",
+  "name": "Yeongdeok Ganggu Port (영덕 강구항)",
+  "files": [
+    "models/heroes/fport-yeongdeok-ganggu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.393629,
+    36.360372
+  ],
+  "notes": "Site, round blue base, pale walk and red raised bed at Haeparang Park follow aerial imagery (viewed only). The crab sculpture, its pose and height are estimated."
+}

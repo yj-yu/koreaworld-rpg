@@ -1,0 +1,87 @@
+{
+ "hero": {
+  "id": "mokpo-honam-bank",
+  "name": "구 호남은행 목포지점",
+  "gu": "목포",
+  "lat": 34.788774,
+  "lon": 126.386133,
+  "h": 11.77,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    0.54,
+    -14.09
+   ],
+   [
+    8.24,
+    -6.8
+   ],
+   [
+    5.69,
+    -4.11
+   ],
+   [
+    11.5,
+    1.39
+   ],
+   [
+    1.73,
+    11.7
+   ],
+   [
+    -11.99,
+    -1.31
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 10.59,
+ "meta": {
+  "id": "mokpo-honam-bank",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/mokpo-honam-bank.glb",
+  "ry": -0.7586,
+  "coll": [
+   [
+    -9.2,
+    9.2,
+    -7.05,
+    7.05,
+    10.5
+   ],
+   [
+    -9.2,
+    1.5,
+    -11,
+    -7.05,
+    8.3
+   ],
+   [
+    -2.3,
+    2.3,
+    7.05,
+    8.15,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.788774,
+  126.386133,
+  18,
+  "실제 건물 구 호남은행 목포지점"
+ ],
+ "i18n": {
+  "구 호남은행 목포지점": "Former Honam Bank Mokpo Branch",
+  "목포": "Mokpo"
+ }
+}

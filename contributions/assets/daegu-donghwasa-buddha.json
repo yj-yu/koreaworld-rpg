@@ -1,0 +1,19 @@
+{
+  "id": "daegu-donghwasa-buddha",
+  "kind": "landmark",
+  "name": "Donghwasa Unification Medicine Buddha (동화사 통일약사여래대불)",
+  "files": [
+    "models/heroes/daegu-donghwasa-buddha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.704122,
+    35.991417
+  ],
+  "notes": "Granite medicine Buddha completed in 1992, figure 17 m on a base of 13 m, two pagodas of 17 m and two lanterns of 7.6 m: https://www.telltrip.com/domestic-travel/daegu-palgongsan-donghwasa-temple-buddha/. Place, bearing, court, wall, pagodas and hall outline follow an aerial view; the form follows the photo shown at https://www.ktriptips.com/eng/tourspot/264345. Carving, back side, pagoda parts, hall heights and floor levels are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-culture-hall",
+  "kind": "landmark",
+  "name": "Korean Regional Culture Hall Archetype (지역 문화원 아트홀 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-culture-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0363,
+    37.2636
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing a regional Korean culture hall with terracotta brick and limestone facade, subtle curved modern-hanok entry eaves canopy, stepped gallery drum atrium, illuminated facade louvers, outdoor sculpture plinth, and deep terrain skirt (est, approxFacade, approxDims)."
+}

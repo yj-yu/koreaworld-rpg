@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gimhae-suro-queen",
+  "kind": "landmark",
+  "name": "Gimhae Tomb of Queen Heo Hwang-ok (김해 수로왕비릉)",
+  "files": [
+    "models/heroes/tomb-gimhae-suro-queen.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.877714,
+    35.243949
+  ],
+  "notes": "Mound about 16 m across and 5 m high without foot stones, low square wall, front terrace of long stones, spirit table, 1647 stele, hall, spike gate: https://encykorea.aks.ac.kr/Article/E0031327; pagoda pavilion beside the hall and south gate: https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B9%80%ED%95%B4_%EC%88%98%EB%A1%9C%EC%99%95%EB%B9%84%EB%A6%89. Plans and positions of mound, pavilion, hall and gate from OpenStreetMap (ODbL). Wall size, stairs, path, which small building is the gate, heights and joinery are estimated. The mound, the long tapering wall round it, the stair and the straight walk now follow public aerial imagery (viewed only)."
+}

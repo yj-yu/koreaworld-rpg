@@ -1,0 +1,19 @@
+{
+  "id": "busan-knn",
+  "kind": "landmark",
+  "name": "Busan KNN Tower (부산 KNN타워)",
+  "files": [
+    "models/heroes/busan-knn.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1283585,
+    35.1720791
+  ],
+  "notes": "Original procedural geometry by scripts/gen-busan-knn.mjs. Outline and roof from OpenStreetMap contributors (ODbL), way 421026817. Overall height from https://ko.wikipedia.org/wiki/KNN타워. Upper plan, entrance, equipment and night lighting estimated."
+}

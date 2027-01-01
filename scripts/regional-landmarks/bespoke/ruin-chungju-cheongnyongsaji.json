@@ -1,0 +1,85 @@
+{
+ "hero": {
+  "id": "ruin-chungju-cheongnyongsaji",
+  "name": "충주 청룡사지 보각국사탑",
+  "gu": "충북 충주시",
+  "lat": 37.130876,
+  "lon": 127.838212,
+  "h": 9.66,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    -5,
+    -7.4
+   ],
+   [
+    5,
+    -7.4
+   ],
+   [
+    5,
+    9
+   ],
+   [
+    -5,
+    9
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 192.07,
+ "meta": {
+  "id": "ruin-chungju-cheongnyongsaji",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/ruin-chungju-cheongnyongsaji.glb",
+  "ry": 0,
+  "coll": [
+   [
+    -4.6,
+    4.6,
+    -7,
+    6.6,
+    1.1
+   ],
+   [
+    -0.85,
+    0.85,
+    -0.85,
+    0.85,
+    3.7
+   ],
+   [
+    -0.62,
+    0.62,
+    2.9,
+    4.4,
+    3.1
+   ],
+   [
+    -0.98,
+    0.98,
+    -4.95,
+    -3.85,
+    4.7
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.130876,
+  127.838212,
+  13,
+  "실제 건물 충주 청룡사지 보각국사탑"
+ ],
+ "i18n": {
+  "충주 청룡사지 보각국사탑": "Stupa of State Preceptor Bogak, Cheongnyongsa Temple Site, Chungju",
+  "충북 충주시": "Chungju, Chungbuk"
+ }
+}

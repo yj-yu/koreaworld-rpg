@@ -1,0 +1,14 @@
+{
+  "id": "gunsan-maldo-lighthouse",
+  "kind": "landmark",
+  "name": "Maldo Lighthouse, Gunsan (군산 말도등대)",
+  "files": ["models/heroes/gunsan-maldo-lighthouse.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.315167, 35.858222],
+  "notes": "Unplaced original Blender exterior in meters, +Y up, Y=0 at footing center, +Z toward the lawn. Provisional WGS84 [126.315167, 35.858222] and white octagonal concrete tower, 25 m, from https://gunsan.mof.go.kr/ko/page.do?menuIdx=1070. Gunsan reports 26 m for the 2007 replacement at https://arts.gunsan.go.kr/_cms/board/eFileDownload/359/9828376/53405f12907822a0bc496f1be7cd293f#page=62. Height endpoints unknown. Estimated 25 m vent and 26 m spindle, X/Y/Z 13.69 x 26 x 13.69 m. Lawn and upward views dated 2026-05-10 at https://ckkimkk.tistory.com/447968 support the taper, three stacked ports and scalloped parapets. Blender reimport checked 48 profile points, six recesses and 76 pierced bays. Rear openings, bay counts, entry, finishes and widths estimated. Verify datum, foundation center, grade and bearing before placement. See audit/regional-landmarks/gunsan-maldo-lighthouse.md."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-yeosu-marine",
+  "kind": "landmark",
+  "name": "Yeosu Marine Cablecar Dolsan Station (여수 해상케이블카 돌산탑승장)",
+  "files": [
+    "models/heroes/cablecar-yeosu-marine.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7415,
+    34.7306
+  ],
+  "notes": "Dolsan station of the Yeosu Maritime Cable Car (여수해상케이블카 돌산탑승장), rebuilt and moved 580 m west to the building on Dolsan Park hill. The place was identified in aerial views by the line from the cable car's harbour pylon and agrees with the mapped footprint of 2,038 m2 (regional building tiles, ODbL); aerial views were used for comparison only. They give the plan of three staggered halls, the curved blue-grey roofs, the small court and the brown terrace. Visitor information on the station: https://triple.guide/attractions/cc0407b4-622c-4756-a09c-82a88ed6b3ec. Heights are estimated from shadow lengths. Facades, window grid, roof profile, terminal machinery, cabins, stair and furniture are estimated, and the ropes end shortly after they leave the hall because the pylons are not modelled."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-buseoksa-beomjonggak",
+  "kind": "landmark",
+  "name": "Buseoksa Bell Pavilion (영주 부석사 범종각)",
+  "files": [
+    "models/heroes/yeongju-buseoksa-beomjonggak.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6870667,
+    36.9984593
+  ],
+  "notes": "Buseoksa bell pavilion: 3 bays wide, 4 deep, two storeys, hip and gable roof over the entrance and a plain gable at the back (https://encykorea.aks.ac.kr/Article/E0024295); axis turn of 28 degrees and the 2.0 m step behind it from https://koreascience.kr/article/JAKO201020733088056.pdf; plan and direction from the OpenStreetMap footprint (ODbL) that matches them. Storey heights, overhang, drum, fish and colours are estimated."
+}

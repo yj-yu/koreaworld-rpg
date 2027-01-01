@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-eocheongdo-light-station",
+  "kind": "landmark",
+  "name": "Eocheongdo Lighthouse, Gunsan (군산 어청도 등대)",
+  "files": [
+    "models/heroes/gunsan-eocheongdo-light-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    125.968177,
+    36.125208
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-378, Gunsan, and its photographs, used for comparison only): lit in the early twentieth century (record: 1908) on the route to China, white concrete tower 14.7 m high, porch with a triangular gable and a flower bud, approach and base together 211.2 m2. Gallery with brackets, red lantern and dome, stair cheeks, round walled terrace and walled path follow the photographs, one of which looks west into the sunset past the tower. Estimated: the place comes from a round mapped outline (228 m2) 31 m north-east of the official point, whose size and shape fit the listed terrace. The radii of the tower and levels of the galleries are measured from the photographs against the height. The length of the path and the ground, taken from 30 m elevation data, are approximate."
+}

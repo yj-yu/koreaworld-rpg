@@ -1,0 +1,19 @@
+{
+  "id": "ganghwa-bomunsa",
+  "kind": "landmark",
+  "name": "Bomunsa Temple, Ganghwa (강화 보문사)",
+  "files": [
+    "models/heroes/ganghwa-bomunsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.32145,
+    37.68855
+  ],
+  "notes": "Original Blender model of the courtyard of Bomunsa on Seongmodo: main hall on its granite terrace with three flights of steps, boulder with the three arched cave shrine, deck hall over red galleries and a yellow ground floor, two side halls, office wings, open pavilion, five storey pagoda and stone lanterns. Hall positions, turns and roof sizes follow Esri World Imagery (viewed only). Bays, flower doors, roof forms and colours follow Korea Tourism Organization photographs listed at https://www.koreatriptips.com/tourist-attractions/125533.html (viewed only). The cave shrine is described there too. The cliff relief above the temple is not part of the model. Carved panels are plain slabs. All heights, terrace levels, bay widths of the small halls, the rear sides and night lamps are estimates (est 1, approxDims, approxFacade). The yard is held at one level while the terrain data slopes. No lettering or logos. Generated via scripts/blender/gen_hero_ganghwa_bomunsa.py."
+}

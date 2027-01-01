@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-chosun-university-hall",
+  "kind": "landmark",
+  "name": "Chosun University Main Hall (광주 조선대학교 본관)",
+  "files": [
+    "models/heroes/gwangju-chosun-university-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.934694,
+    35.142736
+  ],
+  "notes": "Korea Heritage Service, record 79-0000940000000-24 (https://www.khs.go.kr/cha/SearchKindOpenapiDt.do?ccbaKdcd=79&ccbaAsno=0000940000000&ccbaCtcd=24). Completed in 1954, then extended to about 370 m and 19 gables. KHS west obliques https://www.khs.go.kr/unisearch/images/register/1667863.jpg and https://www.khs.go.kr/unisearch/images/register/1667864.jpg show the outer gables and round portico. Central 12-window rows, pointed openings and the projecting porch follow https://commons.wikimedia.org/wiki/File:Chosun_University_Main_Building_(center).jpg (university press office, 2009) and https://commons.wikimedia.org/wiki/File:Chosun_University_Main_Building_2.jpg (Pioneerhj, 2012). The west silhouette and lighting follow https://ko.wikipedia.org/wiki/File:Chosun-University-Main-Buil.jpg (university press office, 2011). University campus plan https://www3.chosun.ac.kr/campusMap/chosun/view2.do identifies the main block and the round faculty building separately. Visual references only. Original procedural finishes. Existing regional map and terrain placement. The widths, roof pitches, exact window and door positions, colours, lighting, service plant, rear, tower spacing and slope fit are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ancient-reservoir-dyke",
+  "kind": "landmark",
+  "name": "Korean Ancient Reservoir Dyke and Earthen Engineering Archetype (한국 고대 저수지 제방 수거 유적 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-ancient-reservoir-dyke.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.853382,
+    35.754488
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean ancient earthen reservoir dykes and monumental tumulus embankments (modeled on Gimje Byeokgolje and Jeju Hangpaduri) with sweeping battered grassy embankments, twin vertical dressed-granite sluice monoliths (sugeo) and stepped wing-walls flanking a walkable sluice channel, single flush coplanar matte reed-water reservoir basin (0 stacked water layers, 2 draw calls), grounded cedar viewing boardwalk with warm heritage bollards, historic granite record stele, weeping willows, and deep retaining skirt (est, approxFacade, approxDims)."
+}

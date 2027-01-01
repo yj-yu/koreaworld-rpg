@@ -1,0 +1,19 @@
+{
+  "id": "gimje-sinpung-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Sinpung-dong, Gimje (김제 신풍동 일본식 가옥)",
+  "files": [
+    "models/heroes/gimje-sinpung-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.900993,
+    35.792213
+  ],
+  "notes": "House of the manager of a Japanese farm, 1928, two storeys, 99.1 m2, rooms along a middle passage, triple window leaves and boxes outside the wall that take the shutters (three of which are modelled). The gabled wing, the hipped middle part, the small upper storey across the end, the blue verges, gutters and hoods, the brown boards and the block wall with its corner follow the photographs of the record. Place and heading from the regional map, whose outline includes the eaves. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001870000000-35; official photographs were compared by eye only. Estimated: which side each photograph shows, wall positions inside the outline, heights, window sizes, the gate leaf and the planting. The passage and the locks of the shutters are inside details that are left out."
+}

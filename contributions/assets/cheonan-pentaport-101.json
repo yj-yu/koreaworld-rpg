@@ -1,0 +1,19 @@
+{
+  "id": "cheonan-pentaport-101",
+  "kind": "landmark",
+  "name": "Cheonan Pentaport 101 and 102 (천안 펜타포트 101동과 102동)",
+  "files": [
+    "models/heroes/cheonan-pentaport-101.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1010771,
+    36.7998574
+  ],
+  "notes": "Original geometry by scripts/gen-cheonan-pentaport.mjs. Footprints from OpenStreetMap contributors (ODbL). Estimated exterior and lighting. See audit/regional-landmarks/cheonan-pentaport.md."
+}

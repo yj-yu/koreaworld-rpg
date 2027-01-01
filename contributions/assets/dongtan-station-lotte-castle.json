@@ -1,0 +1,19 @@
+{
+  "id": "dongtan-station-lotte-castle",
+  "kind": "landmark",
+  "name": "Four residential towers and shopping arcade at Dongtan Station",
+  "files": [
+    "models/heroes/dongtan-station-lotte-castle.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0974505,
+    37.1992174
+  ],
+  "notes": "Original model and lighting by scripts/gen-dongtan-station.mjs. Footprints from OpenStreetMap contributors (ODbL), see scripts/lib/dongtan/station-plans.mjs. Roof heights from https://ko.wikipedia.org/wiki/동탄역_롯데캐슬 differ from mapped heights. Estimated podium, facades and lighting. No advertising or signage."
+}

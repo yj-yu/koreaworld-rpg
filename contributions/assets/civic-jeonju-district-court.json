@@ -1,0 +1,19 @@
+{
+  "id": "civic-jeonju-district-court",
+  "kind": "landmark",
+  "name": "Jeonju District Court (전주지방법원)",
+  "files": [
+    "models/heroes/civic-jeonju-district-court.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.072773,
+    35.843445
+  ],
+  "notes": "Jeonju District Court in Manseong-dong, opened in December 2019. Press reports give one basement and eleven floors, 38,934 m2, courtrooms on floors two to five and offices on six to eleven, left-right symmetry, a curved roof with traditional eaves and upright windows after bamboo (https://www.jjan.kr/articleAmp/20191113696575, https://www.jjan.kr/articleAmp/20190319667773). A satellite picture taken during building work was looked at for comparison only: it shows the tall bar running the full 103 m, two lower wings behind it and two shallow lower wings in front, all with flat roofs. The plan follows the mapped 108 by 69 m outline, made symmetric. The wing height (four floors) is judged from how far the wings lean in the picture. No photograph of the finished front was available, so the height of 47 m to the roof line, roof curve, stone and glass colours, bay widths, glazed hall, canopy, terrace and lettering are estimates. No court emblem is shown."
+}

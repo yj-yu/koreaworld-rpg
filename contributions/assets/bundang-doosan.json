@@ -1,0 +1,19 @@
+{
+  "id": "bundang-doosan",
+  "kind": "landmark",
+  "name": "Bundang Doosan Tower (분당두산타워)",
+  "files": [
+    "models/heroes/bundang-doosan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1054743,
+    37.3641836
+  ],
+  "notes": "Original procedural exterior by scripts/gen-bundang-doosan.mjs. Outline and height from OpenStreetMap contributors (ODbL), way 985748308. Facade reference Bundang_Doosan_Tower.jpg on Wikimedia Commons. Bridge clearance, equipment, entrances and lights estimated."
+}

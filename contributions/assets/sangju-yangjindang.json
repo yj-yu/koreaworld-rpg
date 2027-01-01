@@ -1,0 +1,19 @@
+{
+  "id": "sangju-yangjindang",
+  "kind": "landmark",
+  "name": "Yangjindang House, Sangju (상주 양진당)",
+  "files": [
+    "models/heroes/sangju-yangjindang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.229059,
+    36.364112
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 1568, 1123715680000: 1626, repaired in 1807, 9 by 7 bays round a court, raised floors, rooms two deep, six veranda columns square below and round above, double eaves over the veranda only, paired windows with a middle post. The front range is a reconstruction made after excavations of 2004 and 2010 (heritage wiki, dh.aks.ac.kr). Gable ends, plaster, windows, floored recess, ditch and wall are read from the official photographs. Position, heading and size follow the mapped outline (28.5 by 21.5 m). Estimated: bay widths, heights, order of the doors and windows, the court side and the west side."
+}

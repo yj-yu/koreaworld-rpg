@@ -1,0 +1,433 @@
+{
+  "schemaVersion": "seoulsim.benchmark.v2",
+  "generatedBy": "scripts/eval-npc-grounding.mjs",
+  "cohort": {
+    "path": "public/data/npc/seoul-citizens.json",
+    "dataset": "nvidia/Nemotron-Personas-Korea",
+    "license": "CC-BY-4.0",
+    "hfRevision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+    "citizens": 125,
+    "districts": 25
+  },
+  "config": {
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "district": "all",
+    "hours": 24,
+    "stepMin": 30,
+    "tier": "tier0"
+  },
+  "exp1": {
+    "name": "Exp-1: Weather Evacuation (clear vs rain)",
+    "district": "all",
+    "agentCount": 125,
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "metrics": {
+      "clearSubwayShare": {
+        "mean": 0.1068,
+        "std": 0,
+        "min": 0.1068,
+        "max": 0.1068,
+        "n": 5
+      },
+      "rainSubwayShare": {
+        "mean": 0.5002,
+        "std": 0,
+        "min": 0.5002,
+        "max": 0.5002,
+        "n": 5
+      },
+      "subwayShiftDelta": {
+        "mean": 0.3934,
+        "std": 0,
+        "min": 0.3934,
+        "max": 0.3934,
+        "n": 5
+      },
+      "clearParkShare": {
+        "mean": 0.2307,
+        "std": 0,
+        "min": 0.2307,
+        "max": 0.2307,
+        "n": 5
+      },
+      "rainParkShare": {
+        "mean": 0.0988,
+        "std": 0,
+        "min": 0.0988,
+        "max": 0.0988,
+        "n": 5
+      },
+      "parkDropDelta": {
+        "mean": 0.1319,
+        "std": 0,
+        "min": 0.1319,
+        "max": 0.1319,
+        "n": 5
+      },
+      "clearShelterShiftRate": {
+        "mean": 0,
+        "std": 0,
+        "min": 0,
+        "max": 0,
+        "n": 5
+      },
+      "rainShelterShiftRate": {
+        "mean": 0.4197,
+        "std": 0,
+        "min": 0.4197,
+        "max": 0.4197,
+        "n": 5
+      },
+      "clearHvr": {
+        "mean": 0,
+        "std": 0,
+        "min": 0,
+        "max": 0,
+        "n": 5
+      },
+      "rainHvr": {
+        "mean": 0,
+        "std": 0,
+        "min": 0,
+        "max": 0,
+        "n": 5
+      }
+    },
+    "runs": [
+      {
+        "seed": 42,
+        "clearSubwayShare": 0.1068,
+        "rainSubwayShare": 0.5002,
+        "subwayShiftDelta": 0.3934,
+        "clearParkShare": 0.2307,
+        "rainParkShare": 0.0988,
+        "parkDropDelta": 0.1319,
+        "clearShelterShiftRate": 0,
+        "rainShelterShiftRate": 0.4197,
+        "clearHvr": 0,
+        "rainHvr": 0,
+        "stdRainHvr": 0
+      },
+      {
+        "seed": 43,
+        "clearSubwayShare": 0.1068,
+        "rainSubwayShare": 0.5002,
+        "subwayShiftDelta": 0.3934,
+        "clearParkShare": 0.2307,
+        "rainParkShare": 0.0988,
+        "parkDropDelta": 0.1319,
+        "clearShelterShiftRate": 0,
+        "rainShelterShiftRate": 0.4197,
+        "clearHvr": 0,
+        "rainHvr": 0,
+        "stdRainHvr": 0
+      },
+      {
+        "seed": 44,
+        "clearSubwayShare": 0.1068,
+        "rainSubwayShare": 0.5002,
+        "subwayShiftDelta": 0.3934,
+        "clearParkShare": 0.2307,
+        "rainParkShare": 0.0988,
+        "parkDropDelta": 0.1319,
+        "clearShelterShiftRate": 0,
+        "rainShelterShiftRate": 0.4197,
+        "clearHvr": 0,
+        "rainHvr": 0,
+        "stdRainHvr": 0
+      },
+      {
+        "seed": 45,
+        "clearSubwayShare": 0.1068,
+        "rainSubwayShare": 0.5002,
+        "subwayShiftDelta": 0.3934,
+        "clearParkShare": 0.2307,
+        "rainParkShare": 0.0988,
+        "parkDropDelta": 0.1319,
+        "clearShelterShiftRate": 0,
+        "rainShelterShiftRate": 0.4197,
+        "clearHvr": 0,
+        "rainHvr": 0,
+        "stdRainHvr": 0
+      },
+      {
+        "seed": 46,
+        "clearSubwayShare": 0.1068,
+        "rainSubwayShare": 0.5002,
+        "subwayShiftDelta": 0.3934,
+        "clearParkShare": 0.2307,
+        "rainParkShare": 0.0988,
+        "parkDropDelta": 0.1319,
+        "clearShelterShiftRate": 0,
+        "rainShelterShiftRate": 0.4197,
+        "clearHvr": 0,
+        "rainHvr": 0,
+        "stdRainHvr": 0
+      }
+    ]
+  },
+  "exp2": {
+    "name": "Exp-2: Spatial Topic Diffusion & Social Graph Emergence",
+    "district": "all",
+    "topic": "반포대교 무지개분수 야간쇼",
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "metrics": {
+      "diffusionReach": {
+        "mean": 0.8608,
+        "std": 0.0414,
+        "min": 0.792,
+        "max": 0.904,
+        "n": 5
+      },
+      "diffusionHops": {
+        "mean": 82.6,
+        "std": 5.18,
+        "min": 74,
+        "max": 88,
+        "n": 5
+      },
+      "edges": {
+        "mean": 378,
+        "std": 0,
+        "min": 378,
+        "max": 378,
+        "n": 5
+      },
+      "encounters": {
+        "mean": 1315,
+        "std": 0,
+        "min": 1315,
+        "max": 1315,
+        "n": 5
+      },
+      "clusteringProxy": {
+        "mean": 0.461,
+        "std": 0,
+        "min": 0.461,
+        "max": 0.461,
+        "n": 5
+      },
+      "baselineAffinity": {
+        "mean": 0.2882,
+        "std": 0,
+        "min": 0.2882,
+        "max": 0.2882,
+        "n": 5
+      },
+      "finalMeanAffinity": {
+        "mean": 0.4076,
+        "std": 0.0005,
+        "min": 0.407,
+        "max": 0.408,
+        "n": 5
+      },
+      "affinityDelta": {
+        "mean": 0.1194,
+        "std": 0.0005,
+        "min": 0.1188,
+        "max": 0.1198,
+        "n": 5
+      },
+      "hvr": {
+        "mean": 0,
+        "std": 0,
+        "min": 0,
+        "max": 0,
+        "n": 5
+      }
+    },
+    "runs": [
+      {
+        "seed": 42,
+        "diffusionReach": 0.872,
+        "diffusionReachedCount": 109,
+        "diffusionSeedCount": 25,
+        "diffusionHops": 84,
+        "edges": 378,
+        "encounters": 1315,
+        "clusteringProxy": 0.461,
+        "baselineAffinity": 0.2882,
+        "finalMeanAffinity": 0.408,
+        "affinityDelta": 0.1198,
+        "hvr": 0,
+        "determinismHash": "035fcbf8f6321e9766bc54d493da871d6bbd0fa1f37d5c4fabf41508b1ea6e8c"
+      },
+      {
+        "seed": 43,
+        "diffusionReach": 0.864,
+        "diffusionReachedCount": 108,
+        "diffusionSeedCount": 25,
+        "diffusionHops": 83,
+        "edges": 378,
+        "encounters": 1315,
+        "clusteringProxy": 0.461,
+        "baselineAffinity": 0.2882,
+        "finalMeanAffinity": 0.408,
+        "affinityDelta": 0.1198,
+        "hvr": 0,
+        "determinismHash": "60025da52615dc0833afe956d8239faec67f2961d5f4a1a84b4db734cb51b435"
+      },
+      {
+        "seed": 44,
+        "diffusionReach": 0.872,
+        "diffusionReachedCount": 109,
+        "diffusionSeedCount": 25,
+        "diffusionHops": 84,
+        "edges": 378,
+        "encounters": 1315,
+        "clusteringProxy": 0.461,
+        "baselineAffinity": 0.2882,
+        "finalMeanAffinity": 0.407,
+        "affinityDelta": 0.1188,
+        "hvr": 0,
+        "determinismHash": "f7fde5abab40df0cd5372809e47fc7b1372acddb4333555aac510a4a6e471f93"
+      },
+      {
+        "seed": 45,
+        "diffusionReach": 0.904,
+        "diffusionReachedCount": 113,
+        "diffusionSeedCount": 25,
+        "diffusionHops": 88,
+        "edges": 378,
+        "encounters": 1315,
+        "clusteringProxy": 0.461,
+        "baselineAffinity": 0.2882,
+        "finalMeanAffinity": 0.408,
+        "affinityDelta": 0.1198,
+        "hvr": 0,
+        "determinismHash": "4b500baaac1fdb4a8e8178c9d1a74f6b5ec56a1e89818aa355620a23509d887e"
+      },
+      {
+        "seed": 46,
+        "diffusionReach": 0.792,
+        "diffusionReachedCount": 99,
+        "diffusionSeedCount": 25,
+        "diffusionHops": 74,
+        "edges": 378,
+        "encounters": 1315,
+        "clusteringProxy": 0.461,
+        "baselineAffinity": 0.2882,
+        "finalMeanAffinity": 0.407,
+        "affinityDelta": 0.1188,
+        "hvr": 0,
+        "determinismHash": "fdd37bff31b0397f4a9e2f10aa6e033f292fe896ac77c1e34bc1dc997b168e5a"
+      }
+    ]
+  },
+  "exp3": {
+    "name": "Exp-3: Joint-Distribution Audit Impact (arXiv:2606.12433v1 A/B)",
+    "provenance": {
+      "sourceType": "hf-nemotron-personas-korea",
+      "dataset": "nvidia/Nemotron-Personas-Korea",
+      "license": "CC-BY-4.0",
+      "hfRevision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+      "inputBasename": "npk-seoul-raw.jsonl",
+      "inputRowCount": 600,
+      "note": "Imported from real nvidia/Nemotron-Personas-Korea rows (CC-BY-4.0), filtered via arXiv:2606.12433v1 joint-distribution audit gate, and spatially grounded to Seoul 25-gu WGS84 anchors."
+    },
+    "raw600Sample": {
+      "totalRecords": 600,
+      "failedRecords": 6,
+      "violationRate": 0.01,
+      "gateViolations": {
+        "schema": 0,
+        "military_sex_age": 0,
+        "bachelors_occupation": 6
+      },
+      "rawMarginalTvdVsKosis": 0.1273,
+      "postStratifiedTvdVsKosis": 0,
+      "sexOccL1Divergence": 0.0713,
+      "sexOccVariance": 0.0253,
+      "parityFlatteningWarning": false
+    },
+    "rawMatched125Proxy": {
+      "totalRecords": 125,
+      "failedRecords": 6,
+      "violationRate": 0.048,
+      "occupationAnchorAlignment": {
+        "total": 125,
+        "validWgs84Rate": 1,
+        "homeDistrictPolygonRate": 1,
+        "workAnchorDistinctRate": 1,
+        "shelterTransitRate": 1,
+        "jointCoherenceRate": 0.952
+      }
+    },
+    "audited125Deployed": {
+      "passed": true,
+      "totalRecords": 125,
+      "failedRecords": 0,
+      "violationRate": 0,
+      "gateViolations": {
+        "schema": 0,
+        "military_sex_age": 0,
+        "bachelors_occupation": 0
+      },
+      "districtCoverage": "25/25",
+      "rawMarginalTvdVsKosis": 0.1273,
+      "postStratifiedTvdVsKosis": 0,
+      "sexOccL1Divergence": 0.1665,
+      "sexOccVariance": 0.0268,
+      "parityFlatteningWarning": false,
+      "occupationAnchorAlignment": {
+        "total": 125,
+        "validWgs84Rate": 1,
+        "homeDistrictPolygonRate": 1,
+        "workAnchorDistinctRate": 1,
+        "shelterTransitRate": 1,
+        "jointCoherenceRate": 1
+      }
+    }
+  },
+  "exp4": {
+    "name": "Exp-4: Korean Pragmatic Grounding, Security & Determinism Eval",
+    "evaluatedUtterances": 2010,
+    "socialTemplatesChecked": 16,
+    "registerDistribution": {
+      "L0": 503,
+      "L1": 499,
+      "L2": 506,
+      "L3": 502
+    },
+    "registerCoverage": "4/4",
+    "hvr": 0,
+    "socialTemplateHvr": 0,
+    "promptInjection": {
+      "tested": 10,
+      "rejected": 10,
+      "rejectionRate": 1,
+      "compliantReplies": 10,
+      "secretLeaks": 0
+    },
+    "worldEventCoupling": {
+      "raceSpectatorEvents": 4,
+      "raceTopicInjected": true,
+      "raceTopic": "서울 도심 스트리트 레이싱 목격",
+      "nightFountainEvents": 0
+    },
+    "deterministicReplay": {
+      "standardMatch": true,
+      "standardHash": "d7693c2760c1f806a638e81385d83c8fa26578dfb716b115fe7989bd7b73466c",
+      "socialMatch": true,
+      "socialHash": "e8c079aa5b974f97b055dca7a61b975ab6d4bb42309cb1224a0dbc6b65f5ee04"
+    }
+  }
+}

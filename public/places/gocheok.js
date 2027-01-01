@@ -1,0 +1,70 @@
+// The threshold follows all six bays of the landing, including terrain corrections.
+// Keep the outdoor model solid for traffic, flights and visitors still loading the hall.
+export function threshold(site, p) {
+  const doors = site?.plat?.[0]?.pts;
+  if (!site?.nearLoaded || !doors || Math.abs(p.y - site.y - 7.7) > 0.4) return;
+  const u = p.x - site.x,
+    v = p.z - site.z;
+  for (let i = 0; i < 6; i++) {
+    const [ax, az] = doors[i],
+      [bx, bz] = doors[i + 1];
+    if (u < ax || u > bx) continue;
+    const z = az + ((bz - az) * (u - ax)) / (bx - ax);
+    if (z - v < 0 || z - v > 2.65) return;
+    return { x: p.x, z: site.z + z, depth: z - v };
+  }
+}
+
+export function create(K) {
+  const { g } = K;
+  let pending = false,
+    ready = true,
+    hall;
+  const gate = () => !K.closed && K.onFoot() && !g.st.bike && threshold(g.landmarks?.get?.('gocheok-dome'), K.p);
+  async function enter() {
+    if (pending || !gate()) return;
+    pending = true;
+    ready = false;
+    const from = g.st.tpFrom;
+    try {
+      const [{ openHall }, { buildDome }, { inside }] = await Promise.all([
+        import('./hall.js'), import('./gocheok-hall.js'), import('../grounds/kbo/visit.js'),
+      ]);
+      if (!gate() || from !== g.st.tpFrom) return;
+      g.hands?.react?.('open_door', { seconds: 0.8 });
+      await openHall(K, {
+        name: '고척스카이돔',
+        build: (T, opts) => buildDome(T, opts, () => hall, g.st),
+        onEnter(h) {
+          hall = h;
+          inside(K, h);
+          K.toast('중앙 계단을 내려가면 홈플레이트예요. 좌우 통로에서 관중석을 둘러보세요.');
+        },
+        onExit() {
+          hall = null;
+        },
+      });
+    } catch (e) {
+      console.warn('[places] gocheok', e);
+      if (!K.closed) K.toast('문이 열리지 않아요. 잠시 뒤에 다시 와 주세요');
+    } finally {
+      pending = false;
+    }
+  }
+  return {
+    near(x, z, out) {
+      const door = gate();
+      if (door && !pending) K.prompt(out, { ...door, r: 2.7, icon: '⚾', label: '고척스카이돔 들어가기', run: enter });
+    },
+    tick() {
+      if (pending || hall || K.p.z > K.z - 88) return;
+      const door = gate();
+      if (!door || door.depth > 1.4) ready = true;
+      // Hold forward to walk in. Standing still after exiting cannot reopen the door.
+      else if (ready && door.depth < 0.8 && g.velVec?.z > 0.25) enter();
+    },
+    dispose() {
+      hall?.exit(true, true);
+    },
+  };
+}

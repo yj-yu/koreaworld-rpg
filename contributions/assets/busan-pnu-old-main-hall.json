@@ -1,0 +1,19 @@
+{
+  "id": "busan-pnu-old-main-hall",
+  "kind": "landmark",
+  "name": "Old Main Hall of Pusan National University (부산대학교 구 본관)",
+  "files": [
+    "models/heroes/busan-pnu-old-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.081235,
+    35.232295
+  ],
+  "notes": "Early work of the architect Kim Jung-up (Kim Chung-up), 2,631 m2. Pilotis on the steep site let people pass to the other buildings; plan on a regular module with high storeys, a panoramic staircase front of wide glass and mosaic-like windows at the rear. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006410000000-21; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: that the whole mapped bar and arm belong to the registered building (the outline holds more floor than the recorded area), heights, number of bays and storeys, where the passage lies, the place and length of the canopy, the rear apart from the mosaic wall, and the ground floor. A later annex at the north end that the map draws into the same outline is left out."
+}

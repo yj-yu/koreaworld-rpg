@@ -1,0 +1,12 @@
+{
+  "id": "wall-ac-unit-polyhaven",
+  "kind": "prop",
+  "name": "Wall mounted air conditioner outdoor unit",
+  "files": ["models/wall-ac-unit-polyhaven.glb"],
+  "license": "CC0-1.0",
+  "author": "Monsta3D via Poly Haven",
+  "sourceUrl": "https://polyhaven.com/a/exterior_aircon_unit",
+  "noBrands": true,
+  "aiAssisted": false,
+  "notes": "Derived from the Poly Haven model exterior_aircon_unit (clean variant only, CC0-1.0, https://polyhaven.com/license: 'Our assets are all licensed as CC0'). Downloaded through the public Poly Haven API (1k glTF). Converted in Blender (scripts/blender/convert_polyhaven_ac_unit.py): alpha blended wire grille removed, decimated from 18,986 to 299 triangles, the 1k albedo texture sampled into flat per-face vertex colours (sRGB to linear, lifted x1.8 toward the off-white enamel of Korean units, large outer casing faces that sampled the dark inner shell set to off-white). No texture, no text or labels survive. Local frame matches the wall-unit instancer in src/wall-units.js: wall at z = 0, +Z outward, y = 0 at the body bottom, brackets below. Placement is the existing procedural wall-unit rule (estimated, not measured), so it appears wherever villa facades get outdoor units in Seoul and regional chunks."
+}

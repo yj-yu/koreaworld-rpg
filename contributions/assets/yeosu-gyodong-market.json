@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-gyodong-market",
+  "kind": "landmark",
+  "name": "Yeosu Gyodong Seafood Market (여수 교동시장)",
+  "files": [
+    "models/heroes/yeosu-gyodong-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.729899,
+    34.739094
+  ],
+  "notes": "Gyodong Market, Yeosu: the white membrane arcade of about 300 m along the Yeondeung stream, with two round domes, the lower strip over the open pitches and the lane kept free. Line, width, bays, domes and colour follow aerial views, used for comparison only, fitted to the mapped lane (OpenStreetMap contributors, ODbL). Published: about 3,800 m2 of shops with an arcade, raw and dried fish, vegetables, fruit and herbs by day and cart bars in the evening (https://www.yeosu.go.kr/yseng/local/market), more open pitches than shops (https://www.ktriptips.com/kor/shopping/2612849). Heights, posts, membrane curvature, number and kind of stalls, gates and sign boards are estimated. A branch arcade to the east at the north end is not modelled."
+}

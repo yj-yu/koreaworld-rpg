@@ -1,0 +1,19 @@
+{
+  "id": "busan-centum-east",
+  "kind": "landmark",
+  "name": "Lotte Department Store Centum City building (롯데백화점 센텀시티점 건물)",
+  "files": [
+    "models/heroes/busan-centum-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1310218,
+    35.1696906
+  ],
+  "notes": "Original geometry from scripts/gen-busan-centum-east.mjs. OpenStreetMap contributors (ODbL). Fitted curtain wall, estimated rear, mechanical equipment and lights. See audit/regional-landmarks/busan-centum-east.md."
+}

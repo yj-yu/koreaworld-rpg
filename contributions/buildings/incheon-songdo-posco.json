@@ -1,0 +1,16 @@
+{
+  "type": "building",
+  "id": "incheon-songdo-posco",
+  "name": "포스코타워-송도",
+  "region": "인천 연수구 송도동",
+  "lat": 37.38922,
+  "lon": 126.64385,
+  "r": 32,
+  "wall": "#7aa2c4",
+  "roof": "#60788f",
+  "accent": "#264059",
+  "style": "glass",
+  "detail": ["crown", "fins"],
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

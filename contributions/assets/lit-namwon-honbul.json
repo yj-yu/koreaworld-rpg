@@ -1,0 +1,19 @@
+{
+  "id": "lit-namwon-honbul",
+  "kind": "landmark",
+  "name": "Namwon Honbul Literature Hall (남원 혼불문학관)",
+  "files": [
+    "models/heroes/lit-namwon-honbul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.32003,
+    35.48093
+  ],
+  "notes": "Honbul Literary Museum in Nobong village, Namwon, modelled at real scale on two mapped L-shaped buildings (OpenStreetMap and Overture outlines in the project tiles). A listing gives the address, 52 Nobongan-gil, the position and that the museum is a hanok (https://www.ktriptips.com/kor/tourspot/128126). The Encyclopedia of Korean Culture describes two hanok, the exhibition hall and Kkotsimgwan with a raised pavilion floor called Sosalsosal (https://encykorea.aks.ac.kr/Article/E0069515). A register extract gives one storey, 482 m2 in all with parts of 321.84 and 160.47 m2, and approval in December 2004 (https://safehomes.kr/risk-map/전북특별자치도/남원시/사매면/기타/building/혼불문확관/1192178). No photograph could be opened: which outline is which hall, the bays, joinery, heights, name boards, name stone, two court levels, stone terrace, beds and stairs are estimated, and the terraces follow the public elevation data. The name boards are plain lettering, not copies of the real calligraphy."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-innovalley",
+  "kind": "landmark",
+  "name": "Pangyo Inno Valley (판교이노밸리)",
+  "files": [
+    "models/heroes/pangyo1-innovalley.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1013038,
+    37.4039944
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines (OpenStreetMap, ODbL). Inno Valley A to C and the Mando Global R&D Center follow the architect's photographs, the POSCO DX office and Inno Valley E and F repeat the pattern of A to C. Woorim W-City follows the architect's renderings, not a photograph of the finished building. Storey heights, small openings, the bridge between E and F, levels and lights are estimated. No logos or tenant signs."
+}

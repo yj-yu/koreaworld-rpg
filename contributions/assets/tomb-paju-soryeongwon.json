@@ -1,0 +1,19 @@
+{
+  "id": "tomb-paju-soryeongwon",
+  "kind": "landmark",
+  "name": "Paju Soryeongwon Royal Tomb (파주 소령원)",
+  "files": [
+    "models/heroes/tomb-paju-soryeongwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9015963,
+    37.7780719
+  ],
+  "notes": "Original Blender model of the precinct: hall, guard's room, lower stele house, the stele house halfway up the spur and the walled court about 155 m behind the hall. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. Trees hide the mound, its stones and the red gate in the picture: their places are estimates, the set of stones follows the usual set of a won and https://encykorea.aks.ac.kr/Article/E0069545 (table, lantern, pillars, civil guards). Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_paju_soryeongwon.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

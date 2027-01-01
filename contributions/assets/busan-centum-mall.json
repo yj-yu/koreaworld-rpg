@@ -1,0 +1,19 @@
+{
+  "id": "busan-centum-mall",
+  "kind": "landmark",
+  "name": "Shinsegae Centum City Mall (신세계 센텀시티몰)",
+  "files": [
+    "models/heroes/busan-centum-mall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1283472,
+    35.1698979
+  ],
+  "notes": "Original geometry from scripts/gen-busan-centum.mjs. OpenStreetMap contributors (ODbL). Fitted facade and garden, estimated lighting. See audit/regional-landmarks/busan-centum.md."
+}

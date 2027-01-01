@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-sejong",
+  "kind": "landmark",
+  "name": "Sejong National Arboretum Four Seasons Conservatory (국립세종수목원 사계절온실)",
+  "files": [
+    "models/heroes/arboretum-sejong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.287951,
+    36.49754
+  ],
+  "notes": "Position and the three petals from the mapped outline; their outline, the square roof grid, the round court with its open ring, the glazed strips beside it and the wing with a white roof were compared with satellite imagery. Documented: shaped like an iris with Mediterranean, tropical and special exhibition greenhouses, about 9,815 m2, up to 32 m high with a 32 m observation deck (https://www.telltrip.com/domestic-travel/national-sejong-arboretum-winter-greenhouse-garden/). Heights and slope of each roof, wall pattern, the court roof level, the entrance and its side, and all colours are estimates; the observation deck inside is not modelled. Hand-drawn lettering, no imagery or logos."
+}

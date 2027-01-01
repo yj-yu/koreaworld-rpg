@@ -1,0 +1,14 @@
+{
+  "id": "sky-paju-majang-bridge",
+  "kind": "landmark",
+  "name": "Majang Lake suspension footbridge, Paju (파주 마장호수 출렁다리)",
+  "files": ["models/heroes/sky-paju-majang-bridge.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.928097, 37.775913],
+  "notes": "Original Blender model. Length 220 m, width 1.5 m and the 18 m glass floor in the middle between timber deck and mesh from a travel article (https://www.telltrip.com/domestic-travel/majang-lake-suspension-bridge-winter-scenery/). The mapped span of 210 m, its ends and the simple suspension type are from OpenStreetMap contributors via Overture Maps (ODbL), the landings make up the rest. The bridge was not compared with photographs. Sag, bank levels, portals, rails, colours and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_sky_paju_majang_bridge.py with vertex-coloured finishes, no copied imagery or logos."
+}

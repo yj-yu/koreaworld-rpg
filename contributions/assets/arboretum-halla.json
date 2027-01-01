@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-halla",
+  "kind": "landmark",
+  "name": "Halla Arboretum (제주 한라수목원)",
+  "files": [
+    "models/heroes/arboretum-halla.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.490707,
+    33.468791
+  ],
+  "notes": "Nature learning centre and greenhouse of Halla Arboretum, Yeon-dong, Jeju City (arboretum opened 1993, centre 2005), on the two mapped outlines. The plan was read by eye from an aerial view: a white lens shaped house with a broad pale roof edge, low links with open wells, a flat roofed wing with a green coated lane end and a round cornered block, and a glass house of ten cross ridges, about 64 by 14.5 m. The photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=420e414f-81e6-49cd-b48d-718afa6652c1 (looked at for comparison only) shows the dark name board with white letters and the log rail; the board's place here is assumed. It does not show the buildings. Heights, storeys, windows, entrance side, glazing bars and the use of each house are estimated."
+}

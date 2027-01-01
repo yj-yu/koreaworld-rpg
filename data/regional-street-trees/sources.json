@@ -1,0 +1,22 @@
+[
+ {
+  "id": "forest",
+  "name": "산림청_도시숲가로수관리 가로수 현황",
+  "page": "https://www.data.go.kr/data/15120900/fileData.do",
+  "license": "이용허락범위 제한 없음",
+  "release": "2025-08-26",
+  "rows": 1051259,
+  "trees": 737434,
+  "squares": 572722
+ },
+ {
+  "id": "daegu",
+  "name": "대구광역시_가로수정보",
+  "page": "https://www.data.go.kr/data/15109655/fileData.do",
+  "license": "이용허락범위 제한 없음",
+  "release": "2022-12-09",
+  "rows": 116670,
+  "trees": 97557,
+  "squares": 75597
+ }
+]

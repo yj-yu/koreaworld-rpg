@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-dream-bridge",
+  "kind": "landmark",
+  "name": "Suncheon Bay National Garden Bridge of Dreams (순천만국가정원 꿈의다리)",
+  "files": [
+    "models/heroes/suncheon-dream-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4998,
+    34.9286
+  ],
+  "notes": "Original procedural model of the container bridge over Dongcheon in Suncheon Bay National Garden, by scripts/gen-suncheon-dream-bridge.mjs. From https://gmssweb.pages.dev/work/spacebridge : 175 m long and 7.29 m wide. From https://travel-stained.com/?p=151479 : 30 reused containers and a mosaic exterior. From https://londonkoreanlinks.net/2013/09/10/mmlg17-suncheon-garden-expo-the-bridge-of-dreams/ : two rows with a walkway between. The bridge was refitted as Space Bridge by 2024; this shows the earlier container look. The tile pattern is original and neutral; the real artwork and its lettering are not copied. Estimated: deck height, piers, girders, windows, glazed middle roof, ramps, colours and lighting."
+}

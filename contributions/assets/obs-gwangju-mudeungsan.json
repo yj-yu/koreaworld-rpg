@@ -1,0 +1,19 @@
+{
+  "id": "obs-gwangju-mudeungsan",
+  "kind": "landmark",
+  "name": "Jangbuljae Pass, Mudeungsan (광주 무등산 장불재)",
+  "files": [
+    "models/heroes/obs-gwangju-mudeungsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.998659,
+    35.115886
+  ],
+  "notes": "Jangbuljae, the saddle at about 900 m below Ipseokdae and Seoseokdae on Mudeungsan, Gwangju, modelled at real size for this project. The angled hikers' shelter and the three smaller huts follow the mapped building outlines at 35.1159 N, 126.9987 E; aerial views were compared by eye for their low grey-green roofs and the paler roof of the northern hut. No picture was copied into the model. The geopark listing gives the place at 35.116125, 126.998659. No source shows an observation tower here. Stone walls, timber, doors, windows, heights, the name stone, boards, signposts, benches and rope fence are estimates, as is the use of each hut."
+}

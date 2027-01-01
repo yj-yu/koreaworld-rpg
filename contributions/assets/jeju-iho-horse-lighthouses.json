@@ -1,0 +1,19 @@
+{
+  "id": "jeju-iho-horse-lighthouses",
+  "kind": "landmark",
+  "name": "Iho Tewoo Horse Lighthouses, Jeju (제주 이호테우 말등대)",
+  "files": [
+    "models/heroes/jeju-iho-horse-lighthouses.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.452098,
+    33.50224
+  ],
+  "notes": "The two horse shaped lights of Iho harbour, Jeju: a white horse at the free end of the long north breakwater and a red one at the end of the short south mole, each 12 m high with the lantern on its head, completed in February 2009 and inspired by the native Jeju horse. Sources: https://www.ibiblio.org/lighthouse/krjeju.htm and https://www.guinnessworldrecords.com/world-records/717857-largest-animal-shaped-lighthouses . The places of both horses, their bearing along the moles, the lines and widths of both breakwaters and the armour mounds were read by eye from satellite imagery, used for comparison only. The modelling of the horses, ladder, door, bollards and name board and all heights of the breakwaters are estimates; only the upper leg of each armour unit is drawn. The decks are kept about 2 m above the game's sea level, while the published focal planes of 19 and 20 m suggest a higher real deck or datum."
+}

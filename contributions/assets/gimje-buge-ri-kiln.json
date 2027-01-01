@@ -1,0 +1,19 @@
+{
+  "id": "gimje-buge-ri-kiln",
+  "kind": "landmark",
+  "name": "Buge-ri Onggi Kiln, Gimje (김제 부거리 옹기가마)",
+  "files": [
+    "models/heroes/gimje-buge-ri-kiln.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.860989,
+    35.84028
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0004030000000|35): built at the end of the Joseon period in a village of Catholic potters, hand made clay bricks on a natural slope, one long chamber 22.5 m long, 1.0 m wide and 1.6 m high inside, stoked through holes in the sides, with a workshop of 124 m2. The kiln roof follows the 26 x 8 m outline of the map. Estimated from the official photographs: earth flanks, brick front, small second kiln, stepped slate roof on log posts. The workshop has no photograph: it stands on a second mapped outline with a plain mud wall and slate roof. Number of stoking holes, flues, jars and wood are assumed."
+}

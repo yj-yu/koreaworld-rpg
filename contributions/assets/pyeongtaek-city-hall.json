@@ -1,0 +1,19 @@
+{
+  "id": "pyeongtaek-city-hall",
+  "kind": "landmark",
+  "name": "Pyeongtaek City Hall (평택시청)",
+  "files": [
+    "models/heroes/pyeongtaek-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1128,
+    36.99245
+  ],
+  "notes": "Original Blender model of the present city hall in Bijeon-dong. Plan, turn, roof steps and roof colours, the slatted frame over the front terrace, porch with roof lights, blue lift head, round stair head, auditorium with its red flat roof, rounded west end, council wing and the block along the main road follow Esri World Imagery (viewed only). The site agrees with the map outline of the building and with the named city hall nursery and annex beside it (Overture Maps, OpenStreetMap contributors, ODbL). No photograph could be opened: storeys, heights, window bands, wall colour, doors, small porches on the east side and lamps are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_pyeongtaek_city_hall.py with vertex colours only, no copied imagery or logos."
+}

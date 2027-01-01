@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-cheomdan-108",
+  "kind": "landmark",
+  "name": "Gwangju residential tower 108",
+  "files": [
+    "models/heroes/gwangju-cheomdan-108.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8534043,
+    35.2159727
+  ],
+  "notes": "Original meshes and lighting from scripts/gen-regional-highrises.mjs. Plans from KR tiles and OpenStreetMap contributors (ODbL). Doors, facade details, roof fittings and lighting estimated. See audit/regional-landmarks/regional-apartments.md for height records and estimates."
+}

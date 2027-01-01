@@ -1,0 +1,19 @@
+{
+  "id": "yeonggwang-beopseongpo-lighthouse",
+  "kind": "landmark",
+  "name": "Beopseongpo Lighthouse, Yeonggwang (영광 법성포등대)",
+  "files": [
+    "models/heroes/yeonggwang-beopseongpo-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.417535,
+    35.36968
+  ],
+  "notes": "The Beopseongpo light in Yeonggwang, an octagonal green concrete tower with a gallery, 14 m high, on a small concrete pier just offshore on the north side of the entrance to Beopseong harbour. Source: https://ibiblio.org/lighthouse/krmokp.htm (Yeonggwang section). The position was found by eye on a satellite picture: a green round structure under 5 m wide with its shadow, 20 m off the rocky point north of the channel. The size of the pier follows that view. The height split between pier and tower, tide marks, ladder, rail, door, windows, lantern, solar panel, lettering and rocks are estimates."
+}

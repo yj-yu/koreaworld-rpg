@@ -1,0 +1,19 @@
+{
+  "id": "busan-un-peace",
+  "kind": "landmark",
+  "name": "United Nations Peace Memorial Hall (유엔평화기념관)",
+  "files": [
+    "models/heroes/busan-un-peace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.093294,
+    35.1246343
+  ],
+  "notes": "Original folded glazing, exhibition wings, observation tower and plaza built by scripts/gen-busan-un-peace.mjs. OpenStreetMap contributors, ODbL, way 1052169463. Estimated height, grade, circulation and facade. See audit/regional-landmarks/busan-un-peace.md."
+}

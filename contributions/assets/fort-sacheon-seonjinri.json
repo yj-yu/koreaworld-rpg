@@ -1,0 +1,19 @@
+{
+  "id": "fort-sacheon-seonjinri",
+  "kind": "landmark",
+  "name": "Sacheon Seonjinri Fortress (사천 선진리성)",
+  "files": [
+    "models/heroes/fort-sacheon-seonjinri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.04163,
+    35.0442352
+  ],
+  "notes": "Original geometry by scripts/gen-r4-southeast-details.mjs. Moved about 640 m to the fort hill itself (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%82%AC%EC%B2%9C_%EC%84%A0%EC%A7%84%EB%A6%AC%EC%84%B1); tower base of 4 m, enclosures of 18 by 20 and 18 by 40 m, stone sizes and memorials from https://encykorea.aks.ac.kr/Article/E0026014 , gate rebuilt after a castle gate from https://knnews.co.kr/news/articleView.php?idxno=1067407 . Estimated: course of the wall and place of the gate, gate size and joinery, shape and places of the two memorials. Tower base moved about 29 m and the gate and wall lines about 40 m to the lines seen in an aerial view (viewed only, nothing stored). Trees hide part of the wall, so its ends stay estimated."
+}

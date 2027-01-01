@@ -1,0 +1,19 @@
+{
+  "id": "incheon-chinatown-gate",
+  "kind": "landmark",
+  "name": "Incheon Chinatown First Gate (인천 차이나타운 제1패루)",
+  "files": [
+    "models/heroes/incheon-chinatown-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6175484,
+    37.4756099
+  ],
+  "notes": "Original Blender model. The first paeru, Junghwaga, across from Incheon Station, a gift of Weihai City (https://www.icjg.go.kr/eng/cttu0102a01). Incheon Newspaper reported 11 m high and 17.3 m wide for the gate of 2000 and its replacement in stone after 2008 (https://www.incheonnewspaper.com/news/articleView.html?idxno=30044). Red columns under ornate roofs are described at https://brunch.co.kr/@4memory/412 and a gold dragon pattern on the Jung-gu page. Position is estimated from the street and building gap in OpenStreetMap (ODbL). Column spacing, passage heights, tile colour, painted bands, brackets, lettering strokes and lanterns are estimates; dragons are reduced to plain gold spirals (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_chinatown_gate.py with three vertex-coloured finishes, no copied imagery or logos."
+}

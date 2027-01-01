@@ -1,0 +1,12 @@
+{
+  "id": "facade-villa-brick-polyhaven",
+  "kind": "texture",
+  "name": "Red brick villa wall albedo (shared wall material)",
+  "files": ["textures/villa_brick_albedo.webp"],
+  "license": "CC0-1.0",
+  "author": "Rob Tuytel via Poly Haven",
+  "sourceUrl": "https://polyhaven.com/a/red_brick_03",
+  "noBrands": true,
+  "aiAssisted": false,
+  "notes": "Derived from the Poly Haven texture red_brick_03 (CC0-1.0, https://polyhaven.com/license: 'Our assets are all licensed as CC0'), 2k PNG maps from the public Poly Haven API. scripts/textures/build-facade-pbr.py area-resizes the albedo to 512 px, divides out the baked large scale light gradient (wrap-around blur, so it still tiles) and makes the mortar joints neutral grey using the displacement map. The wall shader (scripts/patches/facade-pbr.mjs) keeps the building palette colour and takes per-brick variation and joints from the photo, at 0.941 m per tile (14 courses of 67 mm, the Korean standard brick). Which buildings are brick is the existing procedural colour rule (estimated). No text or marks."
+}

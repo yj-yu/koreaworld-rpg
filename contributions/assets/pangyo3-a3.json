@@ -1,0 +1,19 @@
+{
+  "id": "pangyo3-a3",
+  "kind": "landmark",
+  "name": "Pangyo 3rd Techno Valley, Block A-3 (제3판교 A-3블록)",
+  "files": [
+    "models/heroes/pangyo3-a3.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0872507,
+    37.4075996
+  ],
+  "notes": "Under construction until early 2027, shown as finished. Site outline mapped (OpenStreetMap, ODbL). Storeys, homes, levels and shared rooms follow the public notice of June 2024. Places and plans of the towers were read from roofs and shadows in Copernicus Sentinel-2 images of autumn 2026, about 5 m. Fronts, colours, heights, ground levels, garden and lights are estimated. No brand names."
+}

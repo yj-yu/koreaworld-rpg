@@ -1,0 +1,85 @@
+{
+ "hero": {
+  "id": "jangsu-hyanggyo-daeseongjeon",
+  "name": "장수향교 대성전",
+  "gu": "장수",
+  "lat": 35.648481,
+  "lon": 127.523265,
+  "h": 8.88,
+  "exclusionRadius": 21,
+  "exclusionOutline": [
+   [
+    -6.82,
+    -12.02
+   ],
+   [
+    13.32,
+    -3.68
+   ],
+   [
+    3.56,
+    19.88
+   ],
+   [
+    -16.58,
+    11.53
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 430.83,
+ "meta": {
+  "id": "jangsu-hyanggyo-daeseongjeon",
+  "r": 21,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/jangsu-hyanggyo-daeseongjeon.glb",
+  "ry": -0.3927,
+  "coll": [
+   [
+    -5.95,
+    5.95,
+    -4.45,
+    4.85,
+    3.95
+   ],
+   [
+    -10.7,
+    -10.1,
+    -8.3,
+    13,
+    2
+   ],
+   [
+    10.1,
+    10.7,
+    -8.3,
+    13,
+    2
+   ],
+   [
+    -10.7,
+    10.7,
+    -8.3,
+    -7.7,
+    2.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.648481,
+  127.523265,
+  24,
+  "실제 건물 장수향교 대성전"
+ ],
+ "i18n": {
+  "장수향교 대성전": "Daeseongjeon Hall of Jangsuhyanggyo Confucian School",
+  "장수": "Jangsu"
+ }
+}

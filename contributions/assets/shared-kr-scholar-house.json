@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-scholar-house",
+  "kind": "landmark",
+  "name": "Korean Joseon Scholar Residence and Exile House Archetype (한국 조선 선비 고택 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-scholar-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.131102,
+    36.282076
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing austere Korean Joseon Silhak and Neo-Confucian scholar residences and exile houses with an unpainted timber main study hall featuring an open central daecheong floor and flanking ondol rooms with glowing hanji-lattice doors under a closed dark giwa paljak roof, east ancestral study wing (seojae), neat tiled courtyard walls (damjang) and open timber entrance gate (pyeongdaemun), carved stone lotus water basin (seokjo), scholar memorial stele, bamboo, ginkgo, and plum groves, stone lanterns, bench, and deep stone retaining skirt (est, approxFacade, approxDims)."
+}

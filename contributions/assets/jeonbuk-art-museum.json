@@ -1,0 +1,19 @@
+{
+  "id": "jeonbuk-art-museum",
+  "kind": "landmark",
+  "name": "Jeonbuk Museum of Art (전북도립미술관)",
+  "files": [
+    "models/heroes/jeonbuk-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.106891,
+    35.7277889
+  ],
+  "notes": "Original model, abstract panels and glass by scripts/gen-jeonbuk-art-museum.mjs. OpenStreetMap contributors (ODbL), way 108175508. Estimated heights, openings, roof details and landscaping. See audit/regional-landmarks/jeonbuk-art-museum.md."
+}

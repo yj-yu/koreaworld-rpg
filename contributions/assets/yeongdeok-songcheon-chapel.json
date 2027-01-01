@@ -1,0 +1,19 @@
+{
+  "id": "yeongdeok-songcheon-chapel",
+  "kind": "landmark",
+  "name": "Songcheon Chapel, Yeongdeok (영덕 송천예배당)",
+  "files": [
+    "models/heroes/yeongdeok-songcheon-chapel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.405197,
+    36.556436
+  ],
+  "notes": "Registered heritage no. 288 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0002880000000/37): hall of a village church built in the early 1950s with American mission money, long from east to west, 99 m2, with a gabled porch whose timber frame shows a cross. Position and size from the regional map (9 x 11.5 m) and the documented area. Porch, blue metal roof, white boards, three side windows and the side door follow the official photographs. The front is taken to face east from the light in them. The right side, the back and the board texts are estimated."
+}

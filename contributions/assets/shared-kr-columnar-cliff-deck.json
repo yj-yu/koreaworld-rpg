@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-columnar-cliff-deck",
+  "kind": "landmark",
+  "name": "Korean Columnar Basalt Cliff Coastal Promenade Observatory Archetype (한국 주상절리 기암 해안 산책 전망대 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-columnar-cliff-deck.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.42565,
+    33.23842
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean columnar basalt cliff observatories with deep volcanic skirt, clustered hexagonal basalt organ-pipe cliff columns rising from an unoccluded coastal/canyon pool, sweeping curved timber boardwalk with cantilevered overlook prow and twin viewing binoculars, modern stone-and-glass monopitch geopark shelter, grounded coastal black pines in basalt planters, and mounted low-glare deck strip lights (est, approxFacade, approxDims)."
+}

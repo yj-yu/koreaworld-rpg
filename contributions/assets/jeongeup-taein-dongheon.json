@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-taein-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Taein, Jeongeup (태인동헌)",
+  "files": [
+    "models/heroes/jeongeup-taein-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.946097,
+    35.65376
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000750000000-35. Documented there and shown: a hall of 6 by 4 bays with a hip and gable roof, repaired in 1816: open floor on the right, heated rooms on the left, aisles in front and behind, a raised floor in the two right bays of the rear aisle and earth in the others. Read by eye from the official photographs: bare orange timber with remains of pale green on the lintels, carved double tongues with buds, rounded corner columns, the plum coloured floor over a stone apron with air holes, lattice doors, a tilted pale signboard, a picket fence. Estimated: place and heading (no outline is mapped, the heading follows the buildings round the point), bay widths, heights, how the 6 bays divide between hall and rooms (3 and 3), rear doors, roof frame, yard wall and the strokes on the signboard."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "incheon-football-stadium",
+  "kind": "landmark",
+  "name": "Incheon Football Stadium (인천축구전용경기장)",
+  "files": [
+    "models/heroes/incheon-football-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.643102,
+    37.466081
+  ],
+  "notes": "Original Blender model. The outer roof edge, centre and 14 degree lean fit the roof part mapped in Overture Maps (OpenStreetMap contributors, ODbL). The wide white shell, the inner grey translucent band with its square north ends, the inner roof edge, the red strip round the pitch, the seat stand behind the north goal, the small turf court, planting beds and score board corner follow Esri World Imagery, viewed only. The architects describe a canopy opaque outside and translucent inside on an outer compression ring, a porous base with restaurants and retail and a north end left open to the plaza (https://www10.aeccafe.com/blogs/arch-showcase/2013/05/29/sungui-arena-park-soccer-stadium-in-incheon-south-korea-by-rossetti-architects). StadiumDB describes restaurant terraces in the corners and skyboxes (https://stadiumdb.com/stadiums/kor/incheon_football_stadium). No readable ground photo was found: roof height, rows, facade, columns, seat pattern and lighting are estimates (est 1, approxDims, approxFacade). The seat lettering is left out. Generated via scripts/blender/gen_hero_incheon_football_stadium.py with vertex colours only, no copied imagery or logos."
+}

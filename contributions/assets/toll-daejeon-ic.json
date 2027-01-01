@@ -1,0 +1,19 @@
+{
+  "id": "toll-daejeon-ic",
+  "kind": "landmark",
+  "name": "Daejeon Toll Gate (대전영업소)",
+  "files": [
+    "models/heroes/toll-daejeon-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.448868,
+    36.361081
+  ],
+  "notes": "Main toll gate of the Daejeon interchange of the Gyeongbu Expressway. Position and outline compared with satellite imagery: moved about 465 m onto the mapped 76 x 11.5 m canopy that spans the toll lanes; heading, roof size, the grey flat roof with long gutters, a dark plant strip and one white tank, and the spacing of most islands follow the imagery. In 2021 the city planned a new canopy with mountain silhouettes (https://www.newspim.com/news/view/20210820000129); in August 2026 the gate was still described as a plain traffic facility (https://www.newsfreezone.co.kr/news/articleView.html?idxno=705096), so the plain canopy is modelled. Three islands are left out or moved where the mapped carriageways of the game pass. Heights, fascia and column design, colours below the roof, lettering, booths, barriers and signals are estimates. No photo was found. No logos."
+}

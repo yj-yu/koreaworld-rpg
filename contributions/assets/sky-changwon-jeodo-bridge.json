@@ -1,0 +1,19 @@
+{
+  "id": "sky-changwon-jeodo-bridge",
+  "kind": "landmark",
+  "name": "Changwon Jeodo Yeonnyukgyo Skywalk (창원 저도 연륙교 전망대)",
+  "files": [
+    "models/heroes/sky-changwon-jeodo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.562821,
+    35.067436
+  ],
+  "notes": "3 m wide, 13.5 m over the sea, 1980s, 170 m with its approaches: https://sports.khan.co.kr/article/200610252200183. 80 m glass floor with lights, no steel overhead in the middle: https://knnews.co.kr/news/articleView.php?idxno=1210062. Line, span between the banks and the split into two trusses with an open middle follow public aerial imagery (viewed only). Truss panels, piers and stair are estimated."
+}

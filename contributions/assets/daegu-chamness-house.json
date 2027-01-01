@@ -1,0 +1,19 @@
+{
+  "id": "daegu-chamness-house",
+  "kind": "landmark",
+  "name": "Chamness Missionary House, Cheongna Hill (대구 청라언덕 챔니스 주택)",
+  "files": [
+    "models/heroes/daegu-chamness-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.58559,
+    35.86728
+  ],
+  "notes": "Two storey brick house of about 1910, long from north to south, slate gable roof with shed dormers east and west, porch on the west side, deck to the south east: https://encykorea.aks.ac.kr/Article/E0028624. The north gable (door, arched window, chimney, dark edge) follows the photo shown at https://www.ktriptips.com/eng/tourspot/2418692; plan, chimneys, dormer and deck follow an aerial view, where only this house fits the description. East and south windows, porch details and heights are estimated."
+}

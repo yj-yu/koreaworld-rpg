@@ -1,0 +1,174 @@
+.md-stamps {
+  container: stamps / inline-size;
+  color: #f3f7fb;
+  background: #101923;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.md-stamps * { min-width: 0; box-sizing: border-box; }
+.md-stamps h3, .md-stamps p { margin: 0; }
+.md-stamps h3 { color: #ffda88; font-size: 18px; }
+.md-stamps .st-body, .md-stamps .st-layout, .md-stamps .st-review, .md-stamps .st-rules,
+.md-stamps .st-success, .md-stamps .st-message, .md-stamps .st-playing, .md-stamps .st-controls,
+.md-stamps .st-driver, .md-stamps .st-status {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.md-stamps .st-line, .md-stamps .st-row, .md-stamps .st-tabs, .md-stamps .st-faces,
+.md-stamps .st-face, .md-stamps .st-list, .md-stamps .st-seal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.md-stamps .st-row > *, .md-stamps .st-tabs > * { flex: 1; }
+.md-stamps .st-copy, .md-stamps .st-face span { color: #b6c6d8; }
+.md-stamps .st-alert { color: #ffbca8; }
+.md-stamps .st-btn {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  background: #23364a;
+  color: #f3f7fb;
+  border: 1px solid #526d85;
+  padding: 8px;
+  border-radius: 9px;
+  min-height: 42px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.md-stamps .st-btn:disabled { cursor: default; opacity: .5; }
+.md-stamps .st-btn:enabled:hover { border-color: #80e3c5; }
+.md-stamps .st-btn[aria-pressed=true] { border-color: #80e3c5; color: #aafbe4; background: #1a4647; }
+.md-stamps .st-primary { background: #80e3c5; color: #102433; border-color: transparent; }
+.md-stamps .st-btn:focus-visible { outline: 3px solid white; outline-offset: 2px; z-index: 1; }
+.md-stamps .st-border {
+  background: repeating-linear-gradient(130deg, #376087 0 12px, #fcf0db 12px 24px, #ad5249 24px 36px, #fcf0db 36px 48px);
+  padding: 6px;
+  border-radius: 11px;
+}
+.md-stamps .st-paper {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  background: #c3b8a8;
+  padding: 3px;
+  border-radius: 6px;
+}
+.md-stamps .st-tile {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  background: #f2e8d6;
+  color: #1e3546;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 3px;
+}
+.md-stamps button.st-tile { background: #fff8e8; box-shadow: inset 0 0 0 2px #60a995; }
+.md-stamps button.st-tile:hover { background: #c4f4e3; }
+.md-stamps button.st-tile:focus-visible { outline-color: #142439; outline-offset: -4px; }
+.md-stamps .st-tear { background: repeating-linear-gradient(135deg, #465a70 0 5px, #23374f 5px 10px); }
+.md-stamps .st-tile .st-mark, .md-stamps .st-mail { position: absolute; width: 70%; height: 70%; }
+.md-stamps .st-tile.st-current { border: 2px dashed #c55241; }
+.md-stamps .st-here { background: #ffda88; }
+.md-stamps .st-here .st-mark, .md-stamps .st-here .st-mail { opacity: .25; }
+.md-stamps .st-die { width: 88%; height: 88%; display: block; position: absolute; }
+.md-stamps .st-check, .md-stamps .st-order, .md-stamps .st-arrow {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 1px;
+  font-weight: 900;
+  font-size: 12px;
+  line-height: 1;
+  border-radius: 4px;
+  color: #fff;
+  background: #1a4e47;
+}
+.md-stamps .st-check { right: 1px; top: 1px; background: #146044; z-index: 1; }
+.md-stamps .st-order { left: 1px; top: 1px; background: #24374a; z-index: 1; }
+.md-stamps .st-arrow { left: 1px; bottom: 1px; }
+.md-stamps .st-next { box-shadow: inset 0 0 0 3px #ffda88; }
+.md-stamps button.st-tile.st-next { background: #ffda88; box-shadow: inset 0 0 0 3px #d66c3c; }
+.md-stamps .st-next .st-arrow { background: #8d391e; }
+.md-stamps .st-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 60px);
+  grid-template-areas: ". N ." "W die E" ". S .";
+  align-items: stretch;
+  gap: 5px;
+}
+.md-stamps .st-N { grid-area: N; }
+.md-stamps .st-E { grid-area: E; }
+.md-stamps .st-S { grid-area: S; }
+.md-stamps .st-W { grid-area: W; }
+.md-stamps .st-center { grid-area: die; display: grid; place-items: center; position: relative; }
+.md-stamps .st-center .st-die { height: 106%; }
+.md-stamps .st-dir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: center;
+  padding: 4px;
+}
+.md-stamps .st-dir > span { flex-basis: 100%; font-size: 12px; }
+.md-stamps .st-dir > b { font-size: 19px; }
+.md-stamps .st-dir .st-mark { width: 25px; height: 25px; }
+.md-stamps .st-faces { justify-content: space-around; }
+.md-stamps .st-face, .md-stamps .st-seal { font-size: 13px; gap: 3px; }
+.md-stamps .st-list { gap: 4px; }
+.md-stamps .st-face .st-mark, .md-stamps .st-seal .st-mark { width: 23px; height: 23px; }
+.md-stamps .st-ok, .md-stamps .st-status strong { color: #80e3c5; }
+.md-stamps .st-status, .md-stamps .st-rules, .md-stamps .st-message {
+  background: #182637;
+  padding: 10px;
+  border-radius: 10px;
+}
+.md-stamps .st-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.md-stamps .st-card {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding-block: 8px;
+  text-align: center;
+}
+.md-stamps .st-keepsake { width: min(100%, 210px); height: auto; }
+.md-stamps .st-locked { border: 1px dashed #536a83; color: #b6c6d8; }
+.md-stamps .st-live { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+@container stamps (min-width: 620px) {
+  .md-stamps .st-layout { grid-template-columns: 1.1fr 1fr; align-items: center; gap: 22px; }
+  .md-stamps .st-success { grid-template-columns: 1fr 1.6fr; align-items: center; }
+  .md-stamps .st-pad { grid-template-rows: repeat(3, 72px); }
+  .md-stamps .st-controls { gap: 16px; }
+  .md-stamps .st-status { min-height: 88px; align-content: center; }
+}
+@container stamps (max-width: 619px) {
+  .md-stamps .st-playing { width: min(100%, 345px); margin-inline: auto; }
+  .md-stamps .st-driver { grid-template-columns: 2.5fr 1fr; align-items: center; }
+  .md-stamps .st-faces { display: grid; }
+  .md-stamps .st-face { justify-content: center; }
+  .md-stamps .st-face span { width: 100%; text-align: center; }
+  .md-stamps .st-pad { gap: 3px; grid-template-rows: repeat(3, 53px); }
+  .md-stamps .st-dir { gap: 1px; }
+  .md-stamps .st-btn { font-size: 13px; padding-inline: 4px; }
+  .md-stamps .st-tile { padding: 0; }
+  .md-stamps .st-body, .md-stamps .st-layout, .md-stamps .st-playing { gap: 7px; }
+  .md-stamps .st-card { font-size: 12px; }
+}

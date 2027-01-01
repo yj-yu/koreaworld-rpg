@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-sosu-museum",
+  "kind": "landmark",
+  "name": "Sosu Museum and youth centre, Yeongju (영주 소수박물관과 청소년수련원)",
+  "files": [
+    "models/heroes/yeongju-sosu-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5824646,
+    36.9256423
+  ],
+  "notes": "Looks from the court view on the museum page (www.yeongju.go.kr/open_content/sosuseowon/page.do?mnu_uid=3336, KOGL type 1, Yeongju City) and a photograph of the youth centre (www.yeongju.go.kr/open_content/tour/page.do?mnu_uid=11830, con_uid 720), for reference only and not stored. Published: two buildings of 4,358.75 m2 with two storeys, pavilion of 109.35 m2. Estimated: heights, windows, paving, backs, the east wing and the north link."
+}

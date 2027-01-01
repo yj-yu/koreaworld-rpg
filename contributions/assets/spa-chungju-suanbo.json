@@ -1,0 +1,19 @@
+{
+  "id": "spa-chungju-suanbo",
+  "kind": "landmark",
+  "name": "Suanbo Hot Spring Foot Bath Path, Chungju (충주 수안보온천 족욕공원)",
+  "files": [
+    "models/heroes/spa-chungju-suanbo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.989033,
+    36.845341
+  ],
+  "notes": "Moved about 160 m to the foot bath path on the east bank of the Seokmun stream, Jujeongsan-ro 35 (coordinates of the path as listed at https://www.ktriptips.com/kor/tourspot/3343355). The hall stands on the brown roof seen among the trees in satellite imagery; that this roof is the photographed hall is an inference. The hall is set about 2 m toward the stream so that it does not stand on the mapped footpath. Hall compared with a public photograph at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=0c72f93a-1774-4c81-929b-a11bd03f3589: long basin with slate floor and boulders, brown timber seats, pale green steel frame, slatted timber roof and walls, louvre screens, round timber hut and stone paving behind. Cherry trees and stepped stone bank compared with https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=dcb65382-b4e2-448e-bb76-e43fdc57a32a. The real path is about 360 m long, only 40 m of it is modelled. Estimates: all dimensions, roof covering, number of posts and boards, the name board and its wording, place of the round hut, trees and stones."
+}

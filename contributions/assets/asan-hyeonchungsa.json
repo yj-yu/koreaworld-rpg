@@ -1,0 +1,19 @@
+{
+  "id": "asan-hyeonchungsa",
+  "kind": "landmark",
+  "name": "Hyeonchungsa Shrine Main Hall, Asan (아산 현충사 본전)",
+  "files": [
+    "models/heroes/asan-hyeonchungsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.032289,
+    36.811343
+  ],
+  "notes": "Shrine to Admiral Yi Sun-sin, main hall of the site enlarged in the 1960s, a concrete hall in timber forms. Position and heading from the mapped outline of 25.5 x 22.5 m on the wooded slope at the head of the precinct (OpenStreetMap via Overture, ODbL). The map gives no name: the outline was chosen because it is the only large building at the top of the axis. Estimated: five by three bays, heights, terrace, stairs, colours and brackets. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=31e27fa4-ea9e-4630-9d08-a9342b8ff73e): blue glazed tiles, green lattice doors between dark red columns with painted heads, rows of green brackets, black plaque with the name in white Hangul under the brackets. The gate Chunguimun about 80 m down the axis is not part of the model. Position, heading and roof outline compared with satellite imagery: they agree within about a metre."
+}

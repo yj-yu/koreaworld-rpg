@@ -1,0 +1,19 @@
+{
+  "id": "goyang-haengju-catholic-church",
+  "kind": "landmark",
+  "name": "Haengju Catholic Church, Goyang (고양 행주성당)",
+  "files": [
+    "models/heroes/goyang-haengju-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.816867,
+    37.602186
+  ],
+  "notes": "Registered heritage no. 455 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0004550000000/31): Korean style timber church of 1910, moved here in 1928, lengthened in 1949, surveyed area 173 m2. Seven bays (five of 1910 and two of 1949, press report of the Kyeongin Ilbo) by three fit the mapped outline of 9 x 32 m with its porch. Restored state after the official photographs: hip and gable roof with the gable to the front, stone and brick below white plaster, tiled porch, stone edged beds beside the lane. Bay widths, window pattern, the cross on the ridge, the back and the level of the yard are estimated."
+}

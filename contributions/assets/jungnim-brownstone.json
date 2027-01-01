@@ -1,0 +1,19 @@
+{
+  "id": "jungnim-brownstone",
+  "kind": "landmark",
+  "name": "Two towers and a glass arcade in Jungnim (중림동 유리 아케이드와 두 고층동)",
+  "files": [
+    "models/heroes/jungnim-brownstone.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.96826489688,
+    37.56074966201
+  ],
+  "notes": "Original procedural model. Retain the game parcel -2_1 #255 in Jungnim-dong, Jung-gu, Seoul. Use two original map positions with distinct doors. The buildings at https://www.openstreetmap.org/way/840905001 and https://www.openstreetmap.org/way/840905002 have similar records (OpenStreetMap contributors). Adopt different heights and floor counts from https://www.skyscrapercenter.com/building/brownstone-seoul-101/1955 and https://www.skyscrapercenter.com/building/brownstone-seoul-102/21128. Compared the builder photo at https://const.isu.co.kr/kor/distribution/distribution02_02.jsp and Esri World Imagery Wayback 13851. Arcade, crown, colours, entrances, roof equipment and elevations are approximate. Roof access for gameplay. Generated with scripts/gen-brownstone.mjs. No external geometry, images or logos embedded."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "terminal-jeonju",
+  "kind": "landmark",
+  "name": "Jeonju Express Bus Terminal (전주 고속버스터미널)",
+  "files": [
+    "models/heroes/terminal-jeonju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.129266,
+    35.834538
+  ],
+  "notes": "Jeonju Express Bus Terminal at 70 Garinae-ro, modelled at real scale on the mapped 77 by 27 m building (OpenStreetMap and Overture outline in the project tiles). The 2016 opening report (https://www.gukjenews.com/news/articleView.html?idxno=513053) gives one basement and three floors, a 3,617 m2 footprint, 7,233 m2 of floor space, parking for 47 cars with the waiting hall, ticket office and restaurants on the first floor, a culture hall and shops on the second and a 1,210 m2 bookshop on the third. The mapped outline (2,079 m2) is smaller than the reported footprint and its 7.5 m height record looks older than the rebuilding, so the true plan may be deeper. No photograph could be opened: the 14 m height, white, grey and clay facade, entrance portal, canopy, basement ramp and the 12 stands are estimated. Shop trades and stand destinations are illustrative and no tenant is named."
+}

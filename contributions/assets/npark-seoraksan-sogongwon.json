@@ -1,0 +1,19 @@
+{
+  "id": "npark-seoraksan-sogongwon",
+  "kind": "landmark",
+  "name": "Sogongwon One-Pillar Gate, Seoraksan (설악산 국립공원 소공원 입구)",
+  "files": [
+    "models/heroes/npark-seoraksan-sogongwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.487045,
+    38.173942
+  ],
+  "notes": "Original model by scripts/gen-npark-seoraksan-sogongwon.mjs: the single-bay gate of Sinheungsa on the Sogongwon path. Two red posts with short stay posts, the bracketed gable roof, the hanging wind boards at both ends and the long black name board were compared with https://tong.visitkorea.or.kr/cms/resource/84/3565984_image2_1.jpg . Its place is a building outline in Overture Maps release 2026-12-16 (OpenStreetMap contributors, ODbL), and the roof outline agrees with Esri World Imagery. The seated bronze figure nearby is not modelled. Heights, post sizes and bracket tiers are estimates (est, approxFacade, approxDims). The board carries invented strokes, not the real calligraphy."
+}

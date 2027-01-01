@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-lct-mall",
+  "kind": "landmark",
+  "name": "Haeundae LCT Mall and Roof Terrace (해운대 엘시티 상가와 옥상 테라스)",
+  "files": [
+    "models/heroes/haeundae-lct-mall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1689309,
+    35.1605424
+  ],
+  "notes": "Original geometry by scripts/gen-lct.mjs. Placement from OpenStreetMap contributors (ODbL). Pool dimensions from https://www.clubdoasis.com/enjoy/oasis, layout from https://www.clubdoasis.com/guide/floor. Estimated terrace, river and slide routes, facades and lighting."
+}

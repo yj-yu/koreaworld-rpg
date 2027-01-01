@@ -1,0 +1,19 @@
+{
+  "id": "seosomun-ena-center",
+  "kind": "landmark",
+  "name": "ENA Center at 120 Seosomun-ro (이엔에이센터빌딩)",
+  "files": [
+    "models/heroes/seosomun-ena-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97473607718,
+    37.56292181163
+  ],
+  "notes": "Original procedural reconstruction. The map supplies the 18 corners, terrain, search pin and 95.1 m top of -1_0 #187. Architect Hanlim https://www.hanlimgroup.com/architectural-design/?mod=document&uid=79 and the project review https://www.hanlimgroup.com/news/?mod=document&uid=422 describe 20 occupied floors above ground and 88.65 m. The model uses this for the main roof, treating the difference to the surveyed top as an estimated service penthouse. The north-facing entrance on Seosomun-ro follows https://drawingcorp.co.kr/building/338. The light base and blue horizontal glazing are based on the ENA Center photograph description in REI Korea OffiScope 2014 Q3, page 18, https://rei-korea.com/files/board/30_%EB%B6%84%EA%B8%B0%EB%B3%B4%EA%B3%A0%EC%84%9C/2014_3Q_OffiScope.pdf#page=18. The light grey exterior, darker side volume and second-floor retail follow the published image description and schedule in Kyobo Realco Leasing Flyer October 2023, page 37, https://storage.googleapis.com/ch-aide-public/slack/%28Kyoborealco%29%20Leasing%20Flyer_2023.10_%EC%99%B8%EC%A3%BC_AIDE231107.pdf#page=37. Bay counts, overhangs, material hues, entrance position along the north wall, door hardware, lighting and roof details are inferred. Retail signs and the address use the game register. The lift uses the published number of floors. Its landing and the stairs are for play. Textures, lettering and all geometry are original. No photograph or logo artwork is included. Rebuild with scripts/gen-seosomun-ena-center.mjs."
+}

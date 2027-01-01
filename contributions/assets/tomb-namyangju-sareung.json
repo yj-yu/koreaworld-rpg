@@ -1,0 +1,19 @@
+{
+  "id": "tomb-namyangju-sareung",
+  "kind": "landmark",
+  "name": "Namyangju Sareung Royal Tomb (남양주 사릉)",
+  "files": [
+    "models/heroes/tomb-namyangju-sareung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1970542,
+    37.6464588
+  ],
+  "notes": "Original Blender model of the precinct: red gate, path, small hall, stele house, two small houses and the walled court about 90 m up the clearing. Plan positions, turn and plan sizes were read off Esri World Imagery, viewed only; that picture and the map outlines differ by up to about 5 m. A single mound without screen slabs or railing, one pair each of sheep, tigers, pillars, civil guards and horses, no armed guards follow https://encykorea.aks.ac.kr/Article/E0025544. The use of the two small houses is assumed, the red gate is an estimate. Heights, timber sizes, bay widths, mound height and the plain stone masses are estimates (est 1, approxDims, approxFacade). Stone figures are simple own shapes without faces. Ground heights come from the elevation tiles of the game. Generated via scripts/blender/gen_hero_tomb_namyangju_sareung.py with scripts/blender/joseon_precinct_kit.py and joseon_tomb_kit.py, vertex colours only, no copied imagery, lettering or logos."
+}

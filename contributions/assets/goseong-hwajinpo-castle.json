@@ -1,0 +1,19 @@
+{
+  "id": "goseong-hwajinpo-castle",
+  "kind": "landmark",
+  "name": "Castle at Hwajinpo, Goseong (고성 화진포의 성)",
+  "files": [
+    "models/heroes/goseong-hwajinpo-castle.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.443594,
+    38.474094
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_goseong_hwajinpo_castle.py. A stone Western-style villa of 1938, damaged in the war and rebuilt: https://xn--ok0b236bp0a.com/place/13433 and https://www.sidae.com/article/2013041814408054831 . The round crenellated front, long narrow block, pale roof deck with a white rear room, west balcony, brick terrace and stair were compared with the aerial photograph https://tong.visitkorea.or.kr/cms/resource_photo/76/3590076_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the stair is drawn straight although the real one winds. Terrain heights are Terrarium z14 samples. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+}

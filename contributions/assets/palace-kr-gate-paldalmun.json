@@ -1,0 +1,19 @@
+{
+  "id": "palace-kr-gate-paldalmun",
+  "kind": "landmark",
+  "name": "Suwon Hwaseong Paldalmun Gate (수원 화성 팔달문 전각)",
+  "files": [
+    "models/heroes/palace-kr-gate-paldalmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.016761,
+    37.2776
+  ],
+  "notes": "Original procedural reconstruction in scripts/gen-hwaseong-gates.mjs. Existing world placement and gate axis retained. Visual reference on Wikimedia Commons, Paldalmun_20240929_001.jpg. Dimensions, terrain fit, ornament and night lighting estimated. No photo pixels used."
+}

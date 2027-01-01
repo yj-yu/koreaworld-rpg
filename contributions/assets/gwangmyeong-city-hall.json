@@ -1,0 +1,19 @@
+{
+  "id": "gwangmyeong-city-hall",
+  "kind": "landmark",
+  "name": "Gwangmyeong City Hall (광명시청)",
+  "files": [
+    "models/heroes/gwangmyeong-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.864642,
+    37.478556
+  ],
+  "notes": "Original Blender model of the main building and the council block north of it. Site and plan follow OpenStreetMap and Overture Maps outlines (ODbL). The sunk roof yard with round corners, green glass roof, two oval shafts, solar decks, pale roof pads, front porch and the brown deck and plant strip of the council roof follow Esri World Imagery, viewed only. The height of the main building starts from the game map (13.5 m) and agrees with the lean of the walls in the picture; the council is lowered from 29.5 m to four storeys for the same reason. No street photo was reachable, so wall colours, storeys, window bays, entrance, doors and lighting are plain estimates. Generated via scripts/blender/gen_hero_gwangmyeong_city_hall.py with vertex colours only, without emblem or lettering."
+}

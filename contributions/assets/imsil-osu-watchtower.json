@@ -1,0 +1,19 @@
+{
+  "id": "imsil-osu-watchtower",
+  "kind": "landmark",
+  "name": "Osu Fire Watchtower, Imsil (임실 오수망루)",
+  "files": [
+    "models/heroes/imsil-osu-watchtower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.328738,
+    35.537915
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0001880000000|35): about 1940, brick laid in a cylinder with a hexagonal lookout on top and an opening in each of its six faces, 12 m high, 2.4 m across at the foot. Estimated from the official photographs: taper, courses, places of the small shaft openings, corbel, siren and mast. The door on the back is an assumption. Moved 0.5 m from the official point, away from the road in the map."
+}

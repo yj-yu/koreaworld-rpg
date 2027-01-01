@@ -1,0 +1,19 @@
+{
+  "id": "tech-seongnam-pangyo",
+  "kind": "landmark",
+  "name": "Uspace 2 and its plaza, Pangyo Techno Valley (판교 유스페이스 2 광장)",
+  "files": [
+    "models/heroes/tech-seongnam-pangyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.106636,
+    37.402091
+  ],
+  "notes": "Original Blender model of the two office blocks of Uspace 2 and the passage between them. Outlines, height of 45 m and ten floors per block from Overture Maps Foundation buildings (OpenStreetMap contributors, ODbL), checked against the game map outlines. The white folded bands that run round and across both roofs, the glazed roof box, fan units, long pale plant box, decks, lawn and roof trees follow Esri World Imagery, viewed only. The low wing that joins the blocks is seen there too, its height and the open passage below it are estimates. No ground photograph could be opened: facade bays and colours, the shop arcade on two floors, storey heights, band height, the stage, trees, canopies and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_tech_seongnam_pangyo.py with vertex colours only, no copied imagery or logos."
+}

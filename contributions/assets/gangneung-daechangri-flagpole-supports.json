@@ -1,0 +1,14 @@
+{
+  "id": "gangneung-daechangri-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole supports in Daechang-ri, Gangneung (강릉 대창리 당간지주)",
+  "files": ["models/heroes/gangneung-daechangri-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.901237, 37.760907],
+  "notes": "Original procedural Blender pair in meters, +Y up, origin at ground midway between posts, front +Z. Unplaced. Provisional KHS pin [128.901237, 37.760907] in Okcheon-dong (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200820000). Verify center, grade and exact bearing separately. AKS reports 5.10 m height, 1 m separation and a north-south pair with chamfered outer edges, rounded crowns and one rectangular inner seat per post (https://encykorea.aks.ac.kr/Article/E0001084). AKS front and oblique views and https://www.heritage.go.kr/unisearch/images/treasure/1616285.jpg guide estimated 0.78 x 1.06 m base sections, taper, unequal shoulder curves and 0.24 m wide, 0.24 m deep, 0.28 m high slots. Surface variation and hidden faces approximate. No buried base reconstructed. Blender reimport rays verified gap, both crown profiles and slot floors, backs and cheeks. Three renders in audit/regional-landmarks/gangneung-daechangri-flagpole-supports.md. Export extent 2.57 x 5.11 x 1.07 m including surface relief."
+}

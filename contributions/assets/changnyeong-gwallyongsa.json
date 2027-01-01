@@ -1,0 +1,19 @@
+{
+  "id": "changnyeong-gwallyongsa",
+  "kind": "landmark",
+  "name": "Gwallyongsa Temple, Changnyeong (창녕 관룡사)",
+  "files": [
+    "models/heroes/changnyeong-gwallyongsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.553455,
+    35.531946
+  ],
+  "notes": "Places and roof outlines follow an aerial view; forms and colours were compared with public tourism photographs. Main hall of three by three bays with a hip and gable roof. Bay widths, heights, terraces and retaining walls are estimated."
+}

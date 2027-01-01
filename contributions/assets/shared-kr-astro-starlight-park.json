@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-astro-starlight-park",
+  "kind": "landmark",
+  "name": "Korean Dark-Sky Starlight Eco-Park Observatory Archetype (한국 별빛 생태공원 소형 관측돔 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-astro-starlight-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.549,
+    33.4418
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean dark-sky starlight parks and eco-observatories combining a stone-faced slope terrace skirt, cedar-and-stone eco-observatory pavilion crowned by a compact white hemispherical telescope dome, adjacent open-air circular telescope deck with low parapet, star-map engraved granite courtyard with curved wooden stargazing loungers, dark-sky amber path bollards, and grounded red pines and birches (est, approxFacade, approxDims)."
+}

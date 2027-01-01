@@ -1,0 +1,19 @@
+{
+  "id": "station-branch-jeongeup",
+  "kind": "landmark",
+  "name": "Jeongeup Train Station (정읍역 역사)",
+  "files": [
+    "models/heroes/station-branch-jeongeup.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.842212,
+    35.575613
+  ],
+  "notes": "2015년 정읍역 선상 맞이방과 동쪽 광장. 지붕과 선로 위 통로, 서쪽 철도 사무동은 기존 작도를 유지했다. 공개 사진의 왼쪽 계단, 오른쪽 에스컬레이터 두 줄, 유리 천창과 기둥, 역명, 유도블록, 낮은 화분을 참고했다. 단 수, 난간과 광장 높이, 서쪽 출입구와 야간 조명은 추정이며 에스컬레이터는 정지한 디딤판이다. Jeongeup Station opened its present building in 2015. The original aerial study from Esri World Imagery and the mapped tracks in public/korea/rw_-1_13.json informed the four sloping roof faces, platform passage, covered stairs and office. The published floor area is 5,358 square metres on two levels. The plaza entrance, twin escalators, roof letters, glazing and tactile strip were modelled using https://commons.wikimedia.org/wiki/File:정읍역_전경.jpg and https://commons.wikimedia.org/wiki/File:정읍역_일대_전경.jpg for comparison only. Rises, stair count, the west entrance and night lighting are estimates. The roller steps are static."
+}

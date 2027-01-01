@@ -1,0 +1,19 @@
+{
+  "id": "ranch-jeju-songdang",
+  "kind": "landmark",
+  "name": "Songdang Ranch State Guest House, Jeju (제주 송당목장 귀빈사)",
+  "files": [
+    "models/heroes/ranch-jeju-songdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.75479,
+    33.45007
+  ],
+  "notes": "State guest house (Gwibinsa) of the former national ranch in Songdang-ri, Gujwa-eup, Jeju City, National Registered Cultural Heritage No. 113. Published facts: built in 1957 to 1958, one storey, 234 m2 on a 660 m2 site, modelled on an American country house, with bedroom, reception room, fireplace and bathroom (https://m.go.seoul.co.kr/news/2011/03/03/20110303013001, https://ko.wikipedia.org/wiki/%EC%A0%9C%EC%A3%BC_%EC%9D%B4%EC%8A%B9%EB%A7%8C%EB%B3%84%EC%9E%A5). A local report describes walls faced with stone from the mainland, a joy character on the front wall, a pebble pattern at the steps and the site on the west foot of Min Oreum, 800 m on foot from the ranch fence (https://www.mediajeju.com/news/articleView.html?idxno=367433). The building was found by eye on satellite imagery, used for comparison only: the one house at that spot, a long block with a flat grey roof in a salmon frame. That it is the guest house is inferred from the place, and what is visible is smaller than the published area. The lower brown roof round the raised middle is one reading of a darker ring in the picture. Floor plan, openings, clerestory, chimneys, heights, steps, ranch gate and fence are estimated."
+}

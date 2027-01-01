@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "namhae-yongmunsa-daeungjeon",
+  "name": "남해 용문사 대웅전",
+  "gu": "남해",
+  "lat": 34.788134,
+  "lon": 127.923165,
+  "h": 10.12,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -6.21,
+    -7.19
+   ],
+   [
+    8.03,
+    -5.08
+   ],
+   [
+    5.86,
+    9.56
+   ],
+   [
+    -8.38,
+    7.45
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 217.03,
+ "meta": {
+  "id": "namhae-yongmunsa-daeungjeon",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/namhae-yongmunsa-daeungjeon.glb",
+  "ry": -0.1473,
+  "coll": [
+   [
+    -6.7,
+    6.7,
+    -5.7,
+    5.95,
+    1.15
+   ],
+   [
+    -4.2,
+    4.2,
+    -3.5,
+    3.5,
+    7.15
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.788134,
+  127.923165,
+  15,
+  "실제 건물 남해 용문사 대웅전"
+ ],
+ "i18n": {
+  "남해 용문사 대웅전": "Daeungjeon Hall of Yongmunsa Temple, Namhae",
+  "남해": "Namhae"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "andong-bonghwangsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Bonghwangsa Temple, Andong (안동 봉황사 대웅전)",
+  "files": [
+    "models/heroes/andong-bonghwangsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.93268,
+    36.546651
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0020680000000-37. Documented there and shown: front of five bays, bracket sets that differ between the front, the ends and the rear, hall of the late seventeenth century repaired in the nineteenth. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0024071) adds three bays in depth, hip and gable roof with flying rafters, front columns with a strong swelling, a high base of field stone, white porcelain knobs on the eave tiles (drawn as pale round tile ends) and the front to the north. That the rear is left without paint is told in the Heritage Wiki of the Academy of Korean Studies. Read by eye from the official photographs: pale lattice doors with some leaves standing open, ochre plaster in red timbers at the ends and the rear, props under the corners, board in white letters, two banks with the flight in the middle, slabs of the path in pairs, incense shelter, small stone figure. Estimated: bay widths and heights, the exact form of each bracket row, number of sets between the columns, strokes on the verse boards. Place, heading and the 20.5 by 14 m of the eaves follow the mapped outline. The yard is levelled. Left out: painted beams on the rear should be bare too, only its brackets are; the painted coffers and phoenixes of the ceiling, the shrine to the right."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "station-city-iksan",
+  "kind": "landmark",
+  "name": "Iksan Train Station (익산역 역사)",
+  "files": [
+    "models/heroes/station-city-iksan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.946379,
+    35.940169
+  ],
+  "notes": "Iksan Station from the east plaza. Outline of 115 m from the building record in public/korea, dates 2013 to 2015 from Korean Wikipedia as before. The roof plan (white hall block with a square light well, two lower white bays, beige flat roofs, dark pitched strips along the tracks) was read by eye from an aerial view. Roof heights, facade materials, storey heights, bow depth and bay widths are estimates; the concourse over the tracks is not part of this model."
+}

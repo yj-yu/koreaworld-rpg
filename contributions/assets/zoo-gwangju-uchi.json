@@ -1,0 +1,19 @@
+{
+  "id": "zoo-gwangju-uchi",
+  "kind": "landmark",
+  "name": "Gwangju Uchi Park Zoo (광주 우치공원 동물원)",
+  "files": [
+    "models/heroes/zoo-gwangju-uchi.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.88972,
+    35.22308
+  ],
+  "notes": "Uchi Park zoo, 677 Uchi-ro, Buk-gu, Gwangju, original model of its central group of round animal houses at real scale. Positions and plans follow the mapped outlines (OpenStreetMap / Overture, ODbL) and were compared by eye with public aerial imagery (nothing copied): the pool enclosure with a rock island, ring walk and crescent house, the drum-shaped glasshouse with its round yard, the hexagonal house, the round arena with a wedge of seats and the green-roofed hall on the road. The Gwangju story wiki (https://dh.aks.ac.kr/~gwangju/wiki/index.php/%EC%9A%B0%EC%B9%98%EA%B3%B5%EC%9B%90) confirms the address and the move here in 1992. Which animals live in which house is not known, so none are shown. Heights, facades, rocks, fences, benches, lamps and the name board are estimates."
+}

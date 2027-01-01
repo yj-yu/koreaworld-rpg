@@ -1,0 +1,19 @@
+{
+  "id": "suwon-motgol-market",
+  "kind": "landmark",
+  "name": "Motgol Market arcade, Suwon (수원 못골종합시장)",
+  "files": [
+    "models/heroes/suwon-motgol-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0207,
+    37.276
+  ],
+  "notes": "Original Blender model of the covered food lane, not of the shops, which stay as map buildings. The centre line is the footway of the map data (OpenStreetMap contributors via Overture Maps, ODbL) between the car park tower and Paldalmun-ro, 137 m, beside the address Suwoncheon-ro 258beon-gil 10-12. Suwon City lists 88 shops (https://www.suwon.go.kr/sw-www/deptHome/dep_eco/eco02/eco02_01/eco02-01_08.jsp). Address point from https://www.ktriptips.com/kor/shopping/1177952. Esri World Imagery, viewed only, gives the closed barrel roof of dark ribbed steel, its width of about 5 m, its bends and the last 6 m to the street. The roof goes on to the west past the car park there, that branch is not built. No ground photograph could be checked: roof height, bay length, both gates with their pond disc, lamps, awnings, blank signs and stalls are estimates (est 1, approxDims, approxFacade). The floor follows the ground model, which drops about 3 m. Lettering is drawn from plain strokes and names the market only. Generated via scripts/blender/gen_hero_suwon_motgol_market.py."
+}

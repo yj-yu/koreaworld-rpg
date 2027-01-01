@@ -1,0 +1,19 @@
+{
+  "id": "astro-cheongyang-chilgapsan",
+  "kind": "landmark",
+  "name": "Chilgapsan Observatory, Cheongyang (청양 칠갑산천문대)",
+  "files": [
+    "models/heroes/astro-cheongyang-chilgapsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.889907,
+    36.433747
+  ],
+  "notes": "Three floors with 1,006 m2 on a 1,990 m2 plot: planetarium, audiovisual room and exhibition hall on the first floor, open-air observing deck on the second, main and auxiliary observing rooms and another deck on the third (https://ontrip.kr/en/travel-guides/details/1766781). Planetarium screen 10 m across, 304 mm refractor in the main room, hemispherical sliding dome over the auxiliary room (https://www.ktriptips.com/kor/tourspot/778975). Position, the round plan of 20 m, the deck with its white rim (green in the imagery, dark grey in a later public photograph, which the model follows together with the beige panel drum below the dome, the timber cap of the rim and the white telescope piers, https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=240fb858-bd36-4f34-b42b-2df798ff7caf), the white crescent roof on the south side, the silver dome in the middle and the separate ball of 11.5 m in the south-east compared with satellite imagery; reading the ball as the planetarium follows from the screen size. Estimates: storey heights, wall colours, windows, the way the crescent rises, entrance side, passage to the ball and lettering."
+}

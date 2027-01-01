@@ -1,0 +1,19 @@
+{
+  "id": "suwon-seobuk-gongsimdon",
+  "kind": "landmark",
+  "name": "Seobuk Gongsimdon Watchtower, Suwon Hwaseong (수원 화성 서북공심돈)",
+  "files": [
+    "models/heroes/suwon-seobuk-gongsimdon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0095479,
+    37.2858258
+  ],
+  "notes": "Original geometry and textures by scripts/gen-seobuk-gongsimdon.mjs. KR tile 5,62 (OSM contributors, ODbL). References https://ko.wikipedia.org/wiki/수원_서북공심돈 and Commons Seobugongsimdon.jpg. Estimated roof slopes, landing, foundations and lighting. Exterior collision only."
+}

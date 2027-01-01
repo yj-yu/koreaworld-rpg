@@ -1,0 +1,19 @@
+{
+  "id": "incheon-inspire-resort",
+  "kind": "landmark",
+  "name": "Inspire Resort (인스파이어 리조트)",
+  "files": [
+    "models/heroes/incheon-inspire-resort.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.3890319,
+    37.4656618
+  ],
+  "notes": "Original procedural model by scripts/gen-inspire-arena.mjs. Plans from OpenStreetMap contributors (ODbL). Exterior references on Wikimedia Commons, Inspire_Arena.jpg and Inspire_Entertainment_Resort_Exterior.jpg. Estimated heights, finishes and lighting. No logos or photo pixels."
+}

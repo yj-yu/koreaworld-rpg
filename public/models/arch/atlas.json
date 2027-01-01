@@ -1,0 +1,360 @@
+{
+ "image": "atlas.png",
+ "size": 1024,
+ "grid": 4,
+ "cellPx": 256,
+ "padPx": 8,
+ "uvOrigin": "top-left (glTF)",
+ "channels": {
+  "rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색,인스턴스 팔레트 곱",
+  "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"
+ },
+ "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2,padPx; atlasUV = ((cx,cellPx + padPx + s,inner) / size, (cy,cellPx + padPx + (1 − t),inner) / size), glTF 위→아래 v",
+ "tiles": [
+  {
+   "name": "res-a",
+   "cell": [
+    0,
+    0
+   ],
+   "inner": [
+    0.007812,
+    0.007812,
+    0.242188,
+    0.242188
+   ],
+   "meters": [
+    3.0,
+    2.8
+   ],
+   "night": true
+  },
+  {
+   "name": "res-b",
+   "cell": [
+    1,
+    0
+   ],
+   "inner": [
+    0.257812,
+    0.007812,
+    0.492188,
+    0.242188
+   ],
+   "meters": [
+    3.4,
+    2.8
+   ],
+   "night": true
+  },
+  {
+   "name": "apt",
+   "cell": [
+    2,
+    0
+   ],
+   "inner": [
+    0.507812,
+    0.007812,
+    0.742188,
+    0.242188
+   ],
+   "meters": [
+    3.0,
+    2.8
+   ],
+   "night": true
+  },
+  {
+   "name": "res-side",
+   "cell": [
+    3,
+    0
+   ],
+   "inner": [
+    0.757812,
+    0.007812,
+    0.992188,
+    0.242188
+   ],
+   "meters": [
+    3.0,
+    2.8
+   ],
+   "night": true
+  },
+  {
+   "name": "office-ribbon",
+   "cell": [
+    0,
+    1
+   ],
+   "inner": [
+    0.007812,
+    0.257812,
+    0.242188,
+    0.492188
+   ],
+   "meters": [
+    3.6,
+    3.6
+   ],
+   "night": true
+  },
+  {
+   "name": "office-grid",
+   "cell": [
+    1,
+    1
+   ],
+   "inner": [
+    0.257812,
+    0.257812,
+    0.492188,
+    0.492188
+   ],
+   "meters": [
+    3.0,
+    3.6
+   ],
+   "night": true
+  },
+  {
+   "name": "school",
+   "cell": [
+    2,
+    1
+   ],
+   "inner": [
+    0.507812,
+    0.257812,
+    0.742188,
+    0.492188
+   ],
+   "meters": [
+    3.6,
+    3.6
+   ],
+   "night": true
+  },
+  {
+   "name": "industrial",
+   "cell": [
+    3,
+    1
+   ],
+   "inner": [
+    0.757812,
+    0.257812,
+    0.992188,
+    0.492188
+   ],
+   "meters": [
+    4.0,
+    3.5
+   ],
+   "night": true
+  },
+  {
+   "name": "shop",
+   "cell": [
+    0,
+    2
+   ],
+   "inner": [
+    0.007812,
+    0.507812,
+    0.242188,
+    0.742188
+   ],
+   "meters": [
+    4.0,
+    4.0
+   ],
+   "night": true
+  },
+  {
+   "name": "door",
+   "cell": [
+    1,
+    2
+   ],
+   "inner": [
+    0.257812,
+    0.507812,
+    0.492188,
+    0.742188
+   ],
+   "meters": [
+    2.4,
+    2.6
+   ],
+   "night": true
+  },
+  {
+   "name": "shutter",
+   "cell": [
+    2,
+    2
+   ],
+   "inner": [
+    0.507812,
+    0.507812,
+    0.742188,
+    0.742188
+   ],
+   "meters": [
+    3.0,
+    3.0
+   ],
+   "night": false
+  },
+  {
+   "name": "church",
+   "cell": [
+    3,
+    2
+   ],
+   "inner": [
+    0.757812,
+    0.507812,
+    0.992188,
+    0.742188
+   ],
+   "meters": [
+    3.0,
+    4.5
+   ],
+   "night": true
+  },
+  {
+   "name": "solid",
+   "cell": [
+    0,
+    3
+   ],
+   "inner": [
+    0.007812,
+    0.757812,
+    0.242188,
+    0.992188
+   ],
+   "meters": [
+    1.0,
+    1.0
+   ],
+   "night": false
+  },
+  {
+   "name": "reserved-13",
+   "cell": [
+    1,
+    3
+   ],
+   "inner": [
+    0.257812,
+    0.757812,
+    0.492188,
+    0.992188
+   ],
+   "meters": [
+    1.0,
+    1.0
+   ],
+   "night": false
+  },
+  {
+   "name": "reserved-14",
+   "cell": [
+    2,
+    3
+   ],
+   "inner": [
+    0.507812,
+    0.757812,
+    0.742188,
+    0.992188
+   ],
+   "meters": [
+    1.0,
+    1.0
+   ],
+   "night": false
+  },
+  {
+   "name": "reserved-15",
+   "cell": [
+    3,
+    3
+   ],
+   "inner": [
+    0.757812,
+    0.757812,
+    0.992188,
+    0.992188
+   ],
+   "meters": [
+    1.0,
+    1.0
+   ],
+   "night": false
+  }
+ ],
+ "archWall": {
+  "1": "res-a",
+  "2": "res-b",
+  "3": "office-ribbon",
+  "4": "res-a",
+  "5": "res-b",
+  "6": "res-a",
+  "7": "res-b",
+  "8": "res-b",
+  "9": "res-a",
+  "10": "office-ribbon",
+  "11": "office-ribbon",
+  "12": "office-grid",
+  "13": "office-ribbon",
+  "14": "apt",
+  "15": "apt",
+  "16": "apt",
+  "17": "school",
+  "18": "office-grid",
+  "19": "industrial",
+  "20": "church",
+  "21": "res-a",
+  "22": "res-b",
+  "23": "office-grid",
+  "24": "res-b",
+  "25": "office-grid",
+  "26": "apt",
+  "27": "school",
+  "28": "office-ribbon",
+  "29": "industrial",
+  "30": "church",
+  "31": "apt",
+  "32": "apt",
+  "33": "apt",
+  "34": "apt",
+  "35": "apt",
+  "36": "apt",
+  "37": "office-grid",
+  "38": "office-grid",
+  "39": "res-b",
+  "40": "res-b",
+  "41": "res-b",
+  "42": "res-b",
+  "43": "res-b",
+  "44": "res-b",
+  "45": "res-b",
+  "46": "res-b",
+  "47": "res-b",
+  "48": "res-b",
+  "49": "res-b",
+  "50": "res-b",
+  "51": "res-b",
+  "52": "res-b",
+  "53": "res-b",
+  "54": "res-b",
+  "55": "res-b"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-daejeoksa-geungnakjeon",
+  "kind": "landmark",
+  "name": "Geungnakjeon Hall of Daejeoksa Temple, Cheongdo (청도 대적사 극락전)",
+  "files": [
+    "models/heroes/cheongdo-daejeoksa-geungnakjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.71973,
+    35.715987
+  ],
+  "notes": "Geungnakjeon of Daejeoksa in Cheongdo. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123708360000): 3 by 2 bays, gable roof, multi-cluster brackets, lotus and turtle reliefs and H shaped raised lines on the front of the platform and dragons on the sides of the steps. The official photographs show blue lattice doors, dark red columns with verse boards, ochre side walls, dark red gable boards and the planted strip in front. Place and heading follow the mapped outline (13.5 by 9 m, eaves). Estimated: bay widths and heights, the number of sets between the columns, which slab carries which relief, the rear wall and the simplified strokes of the name board."
+}

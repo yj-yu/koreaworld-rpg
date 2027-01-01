@@ -1,0 +1,19 @@
+{
+  "id": "memorial-sancheong-hogukwon",
+  "kind": "landmark",
+  "name": "Sancheong National Cemetery (국립산청호국원)",
+  "files": [
+    "models/heroes/memorial-sancheong-hogukwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.941602,
+    35.287642
+  ],
+  "notes": "Tower height of 22 m, its two pillars and star idea, and the bracketed tiled gate from https://www.mpva.go.kr/scnc/contents.do?key=761. Moved about 850 m from the motorway side to the only large cleared grass bowl on Mokhwa-ro near the published address (ESA WorldCover, CC BY 4.0; OpenStreetMap, ODbL). That reading, the tower's outline, relief walls, gate size, terraces and niche walls are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gyeongsang-gamyeong",
+  "kind": "landmark",
+  "name": "Gyeongsang Provincial Office, Seonhwadang (경상감영 선화당과 징청각)",
+  "files": [
+    "models/heroes/daegu-gyeongsang-gamyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.592272,
+    35.872067
+  ],
+  "notes": "Seonhwadang of 1807, six by four bays with double eaves, hip and gable roof and brackets between the two usual kinds: https://encykorea.aks.ac.kr/Article/E0028982. Both roofs stand on the map footprints (OpenStreetMap, ODbL); the longer one is taken as Jingcheonggak of eight by four bays. Heights, doors, painting, platforms and lamps are estimated."
+}

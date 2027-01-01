@@ -1,0 +1,19 @@
+{
+  "id": "garden-damyang-sigyeongjeong",
+  "kind": "landmark",
+  "name": "Damyang Sigyeongjeong Garden Pavilion (담양 식영정 원림)",
+  "files": [
+    "models/heroes/garden-damyang-sigyeongjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0022,
+    35.1886
+  ],
+  "notes": "Sigyeongjeong is a pavilion of 1560 on a pine-covered spur above the stream at Jigok-ri, Damyang, with Seohadang, Buyongdang and a square pond at its foot. The pin was right: the listing https://www.ktriptips.com/kor/tourspot/128978 gives 35.188589, 127.002359, beside ours, so it was kept and the model was rearranged round it. Satellite imagery (looked at for comparison only) shows a dark roof at the head of a square pond, a second house to the east, two plain tiled houses behind a wall, and a sandy clearing on the spur about 35 m west where the pavilion stands. Written sources: https://encykorea.aks.ac.kr/Article/E0032572 (2 by 2 bays, hipped-gable roof, one room in the north-west corner, board floors in front and at the side) and https://koreascience.kr/article/JAKO201035356347529.page (pavilion on a cliff edge above the stream among old pines). Confirmed: the pin, the places and roof lengths of four houses, the pond, the walls and the clearing. Estimated: the exact spot of the pavilion under the pines, Buyongdang about 2 m nearer the pond than its roof appears, the raised pond wall that our sloping terrain needs, joinery, the poem stone and all heights. A photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=43b9175e-1c7b-4459-8b9b-4f7e33cb4325, looked at for comparison only, confirms the pavilion's plaster room and open floor, grey-green tiles, low plinth of natural stones and bare earth yard among pines; the tall terrace under it is ours, needed on our sloping terrain."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ruin-uiseong-bingsansaji",
+  "kind": "landmark",
+  "name": "Uiseong Bingsansa Site Five-Story Stone Pagoda (의성 빙산사지 오층석탑)",
+  "files": [
+    "models/heroes/ruin-uiseong-bingsansaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7556595,
+    36.230829
+  ],
+  "notes": "Height 8.15 m, single base with middle pillars, niche of 1.53 by 1.16 by 0.56 m, four steps below and five above each roof, and the surviving finial base from https://encykorea.aks.ac.kr/Article/E0043277; Storey widths and heights, niche facing, plot, rail and board are estimated. Place read from an Esri World Imagery aerial view (looked at only)."
+}

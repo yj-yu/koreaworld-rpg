@@ -1,0 +1,14 @@
+{
+  "id": "ulsan-ulgi-old-lighthouse",
+  "kind": "landmark",
+  "name": "Old Ulgi Lighthouse, Ulsan (울산 울기등대 구 등탑)",
+  "files": ["models/heroes/ulsan-ulgi-old-lighthouse.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.442431, 35.492791],
+  "notes": "Unplaced original Blender exterior. Provisional KHS WGS84 locator [129.442431, 35.492791] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4412601060000. Verify old tower center, grade, entrance bearing and separation from the shared Ulgi marker before placement. Meters, +Y up, Y=0 at shaft base center, entrance toward +Z. KHS records 22.4 square meters gross floor area, three stages, octagonal plan and projecting vault (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412601060000&ctptUid=13898859729379705404). Ulsan maritime office lists 6 m for the old tower (https://ulsan.mof.go.kr/ko/page.do?menuIdx=840). Regional history reports about 9 m after a 3 m extension (https://ncms.nculture.org/legacy/story/7740). Estimated 9 m to dome shoulder and 10.04 m including vane. Estimated XYZ bounds 3.92 x 10.04 x 5.58 m, gallery levels 4.37 and 6.89 m, vault clear radius 0.655 m. Height datum, wall taper, ironwork, colors and window depths remain provisional. Three Blender reimport renders compared with KHS views from 2018-10-08 and 2022-02-15. All 42 profile, portal, sash and height rays passed. See audit/regional-landmarks/ulsan-ulgi-old-lighthouse.md."
+}

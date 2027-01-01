@@ -1,0 +1,73 @@
+#touring-exhibit {
+  width: min(38rem, 96vw);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  padding: 0 clamp(10px, 3vw, 20px) 18px;
+  background: #11242c;
+  scroll-padding-top: 76px;
+}
+#touring-exhibit .md-header {
+  background: #11242c;
+  border-bottom: 1px solid #45616b;
+  color: #9fe6cc;
+}
+#touring-exhibit :is(button, select) {
+  font-size: inherit;
+  line-height: 1.4;
+  background: #203e4a;
+  border-color: #547682;
+  padding: 9px 12px;
+  min-height: 44px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#touring-exhibit button:hover:not(:disabled) { border-color: #ade2d1; }
+#touring-exhibit button:focus-visible { outline: 3px solid #ffce80; }
+#touring-exhibit :is(.ex-primary, button[aria-pressed=true]) {
+  background: #a3ebcc;
+  border-color: #a3ebcc;
+  color: #102e2b;
+  font-weight: 650;
+}
+#touring-exhibit h2 { font-size: 21px; line-height: 1.35; margin: 16px 0 10px; }
+#touring-exhibit h3 { font-size: 18px; margin: 14px 0 6px; }
+#touring-exhibit p { margin: 8px 0; }
+#touring-exhibit .ex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#touring-exhibit .ex-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+#touring-exhibit .ex-note { color: #bfd3dc; font-size: 15px; }
+#touring-exhibit .ex-strip {
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 6px;
+  font-size: 14px;
+  text-align:center;
+}
+#touring-exhibit .ex-strip span { border-top: 4px solid #45616b; padding-top: 5px; }
+#touring-exhibit .ex-strip .finished { border-color: #94e3bc; color: #94e3bc; }
+#touring-exhibit .ex-strip [aria-current] { border-color: #ffc47a; color: #ffcf8c; }
+#touring-exhibit .ex-cover {
+  background: #f3dfbd;
+  color: #25323b;
+  border-radius: 3px 12px 12px 3px;
+  border-left: 9px solid #e7895b;
+  margin: 12px 0 16px;
+  padding: 12px 18px;
+}
+#touring-exhibit .ex-cover h2 { margin-top: 4px; font-size: 23px; }
+#touring-exhibit .ex-cover ol { padding-left: 24px; margin-bottom: 4px; }
+#touring-exhibit .ex-alert { color: #ffe2a0; }
+#touring-exhibit .ex-index button { text-align:left; }
+#touring-exhibit .ex-index input {
+  color: #142431;
+  background: #f2faf8;
+  min-height: 44px;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  box-sizing: border-box;
+  width: 100%;
+  user-select: text;
+}

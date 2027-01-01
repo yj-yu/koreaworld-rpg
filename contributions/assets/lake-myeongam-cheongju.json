@@ -1,0 +1,19 @@
+{
+  "id": "lake-myeongam-cheongju",
+  "kind": "landmark",
+  "name": "Cheongju Myeongam Lake Park (청주 명암유원지 호수공원)",
+  "files": [
+    "models/heroes/lake-myeongam-cheongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.51188,
+    36.64228
+  ],
+  "notes": "The earlier pin stood about 1.1 km north east in the hills. Myeongam reservoir (OpenStreetMap, ODbL): boat landing, foot bridge, rows of pedal boats, lakeside deck and the hall with a blue green roof follow satellite imagery. Estimated: heights, walls, windows, the shape of the boats. The observation tower at the south east shore (62.1 m, 13 floors, 2003) is not modelled, because no usable picture of its form was found."
+}

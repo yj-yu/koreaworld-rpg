@@ -1,0 +1,88 @@
+// The same terrain and chunk worker as the offline GLB path. Do expensive
+// geometry work off the game and frame delivery threads.
+import { NodeIO } from '@gltf-transform/core';
+import { Worker } from 'node:worker_threads';
+import * as modules from 'node:module';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { locate, validTile } from './terrain.mjs';
+import { encodeMesh } from '../unreal.mjs';
+import { writeCurrents } from '../current.mjs';
+import { publish } from './protocol.mjs';
+import { toEditor } from '../layout.mjs';
+
+export const surfaces = ['terrain','water','road','wall','glass','shop','det','prop'];
+export const directory = fileURLToPath(new URL('../../../out/pc-world/Regions/', import.meta.url));
+
+export function bundle(x,z,parts) {
+  if (!validTile(x,z) || !parts.length) throw Error('Invalid tile');
+  const head = Buffer.alloc(16);
+  head.write('KWR1');
+  head.writeInt32LE(x,4);
+  head.writeInt32LE(z,8);
+  head.writeUInt32LE(parts.length,12);
+  const all = [head];
+  for (const { kind, bytes } of parts) {
+    const header = Buffer.alloc(8);
+    header.writeUInt32LE(surfaces.indexOf(kind));
+    header.writeUInt32LE(bytes.length,4);
+    all.push(header, bytes);
+  }
+  return Buffer.concat(all);
+}
+
+export async function packageRegion(glb, meta) {
+  const [x,z] = meta.tile;
+  const doc = await new NodeIO().readBinary(glb);
+  const scene = doc.getRoot().getDefaultScene(), source = scene?.getExtras();
+  if (source?.world !== 'seoulworld-rpg' || source.schema !== 1 || source.units !== 'm' ||
+      String(source.tile) !== String(meta.tile) || String(source.axes) !== 'east,up,south' ||
+      String(source.anchor) !== String([x*1000,0,z*1000])) throw Error('Mismatched reference tile');
+  const parts = [];
+  scene.traverse(node => {
+    for (const prim of node.getMesh()?.listPrimitives() ?? [])
+      parts.push({ kind: prim.getMaterial()?.getName(), bytes: encodeMesh(node,prim) });
+  });
+  if (parts.filter(p => p.kind === 'terrain').length !== (meta.neighbours ? 9 : 1)) throw Error('Missing terrain');
+  const water = parts.filter(p => p.kind === 'water');
+  if (water.length) writeCurrents(water.map(p => p.bytes));
+  return bundle(x,z,parts);
+}
+
+export function buildRegion(x,z,folder = directory,inspection = false) {
+  if (!validTile(x,z)) throw Error('Outside the Korea atlas');
+  const capture=inspection && typeof modules.registerHooks==='function';
+  const source = new URL(capture?'./compile-region.mjs':'../tile.mjs', import.meta.url);
+  const worker = new Worker(source, { argv: [String(x), String(z), inspection ? '--visit' : '--korea'],
+    workerData:{capture},execArgv: [] });
+  return new Promise((ok, fail) => {
+    let result;
+    worker.once('message', packet => { result = packet; });
+    worker.once('error', fail);
+    worker.once('exit', code => {
+      if (code || !result) return fail(Error('No geometry for tile ' + x + ',' + z));
+      try {
+        const { packed, meta, trees, landmarks, lighting } = result;
+        if (String(meta.tile) !== String([x,z])) throw Error('Wrong tile in worker response');
+        const name = join(folder, x + '_' + z);
+        const rows = new URL('../../../public/chunks/bake_' + x + '_' + z + '.json', import.meta.url);
+        const props = toEditor(existsSync(rows) ? JSON.parse(readFileSync(rows)) : [],x,z).instances;
+        mkdirSync(folder, { recursive: true });
+        publish(name + '.json', JSON.stringify({ ...meta,
+          layout: { axes: ['north','east','up'], units: 'cm', lights:lighting.lights,
+            instances: [...props,...trees,...landmarks,...lighting.instances] } }) + '\n');
+        publish(name + '.kwr', packed);
+        const inputs=result.inputs?.concat('public/chunks/bake_'+x+'_'+z+'.json');
+        ok({ tile: [x,z], props: props.length, trees: trees.length, landmarks: landmarks.length,
+          lights:lighting.lights.length,districts:meta.districts?.length??0,bytes: packed.length,inputs });
+      } catch (e) { fail(e); }
+    });
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [lat,lon] = process.argv.slice(2).map(Number);
+  const { tile } = locate(lat,lon);
+  console.log(await buildRegion(...tile));
+}

@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-city-hall",
+  "kind": "landmark",
+  "name": "Bucheon City Hall (부천시청)",
+  "files": [
+    "models/heroes/bucheon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.76605,
+    37.50355
+  ],
+  "notes": "Original Blender model of the office slab, the council house to the west and the public wing to the east. Position, turn and plans from map outlines (Overture Maps, OpenStreetMap contributors, ODbL). The free standing slab without a podium, grey end walls with eight small square windows per storey, the white finned south front, the open roof frame with four fan coolers and a garden, the eight sided pyramid, the rear roof and white frames of the council house, the green hipped roof of the east wing and the white pergola along the square follow a satellite picture (Esri World Imagery, viewed only). The slab stands about 8 m east of its mapped outline, as the picture shows. No facade photograph could be opened. Storey heights, glazing, doors, porches, ground levels and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_bucheon_city_hall.py with vertex colours, no copied imagery or logos."
+}

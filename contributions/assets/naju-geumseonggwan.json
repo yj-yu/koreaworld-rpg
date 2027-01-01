@@ -1,0 +1,19 @@
+{
+  "id": "naju-geumseonggwan",
+  "kind": "landmark",
+  "name": "Geumseonggwan Hall, Naju (나주 금성관)",
+  "files": [
+    "models/heroes/naju-geumseonggwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.716452,
+    35.033365
+  ],
+  "notes": "Geumseonggwan, the main hall of the guest house of Naju. Published facts: 5 by 4 bays, hipped-gable roof, one-step brackets on the columns, four-leaf lattice doors in the three middle bays, two-leaf doors in the end bays, lattice windows at the sides (https://encykorea.aks.ac.kr/Article/E0011462); hall of 603.19 square metres, wide stone terrace, east wing Byeogoheon, west wing and the outer gate pavilion Manghwaru, rebuilt about 2003 to 2005 (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EB%82%98%EC%A3%BC_%EA%B8%88%EC%84%B1%EA%B4%80). The aerial picture (Esri World Imagery), looked at for comparison only, shows the east wing about 28.6 by 19.5 m at the eaves and the west wing about 15 by 14 m; both are unmapped and were measured by eye. The middle gate and Manghwaru stand on their mapped outlines. The one photograph on https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b1de1f80-ad5d-4e3d-9175-e11148fbed04 shows only a door and does not prove the place, so it was not used. Estimated: all heights, the bays, doors and open floors of the wings, the middle gate's form, the landing and the paved way. The boards are written in Hangul; the real ones use Chinese characters."
+}

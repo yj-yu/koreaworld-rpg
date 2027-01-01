@@ -1,0 +1,19 @@
+{
+  "id": "npark-sobaeksan-huibang",
+  "kind": "landmark",
+  "name": "Sobaeksan National Park Huibang Visitor Center (소백산 국립공원 희방 탐방지원센터)",
+  "files": [
+    "models/heroes/npark-sobaeksan-huibang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4562306,
+    36.916173
+  ],
+  "notes": "Moved about 280 m north to a small mapped building on the Huibangsa road, taken to be the visitor post; roads, footprints and angles from OpenStreetMap (ODbL). Estimated: that identification, elevations, roof, porch, trail stairs and heights."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "everland-amazon-express",
+  "kind": "landmark",
+  "name": "Everland Amazon Express (에버랜드 아마존 익스프레스)",
+  "files": [
+    "models/heroes/everland-amazon-express.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.206337,
+    37.291332
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/river-rapids.mjs, rafts by movers.mjs in the same folder. Course of the river: OpenStreetMap (ODbL) way 614628769. River rapids of 1994: https://coasterpedia.net/wiki/Everland. Trees hide the river in the satellite picture (Esri World Imagery, viewed only). Estimates: width, where the landing and the belt are (at the highest ground), fall of the water, banks, hut and lights. No logos or lettering."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "airport-gwangju-terminal",
+  "kind": "landmark",
+  "name": "Gwangju Airport Terminal (광주공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-gwangju-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.81076,
+    35.13994
+  ],
+  "notes": "Dedicated model of the Gwangju Airport passenger terminal on its mapped 90.6 x 55.4 m outline. A satellite view (Esri World Imagery, looked at for comparison only) gave the green coated roof with its pale parapet, the two raised roof frames with their side stubs, the long skylight, the curved bays, the two large kerb canopies, the folded walkway roof and the two boarding bridges. The front photograph on https://ko.wikipedia.org/wiki/광주공항 (looked at for comparison only) confirmed the cream panels, the blue glass band that is one row shorter at both ends, the curved glazed bay, the lattice canopies and the blue roof letters 광주 and GWANGJU. Heights are read off that photograph by proportion, so they are estimates. The side and rear walls, the doors, the 광주공항 plate on the middle canopy and the street furniture are estimated; the north canopy ends about 2 m short of the real one."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hospital-inha-incheon",
+  "kind": "landmark",
+  "name": "Inha University Hospital (인하대병원)",
+  "files": [
+    "models/heroes/hospital-inha-incheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6341853,
+    37.4588649
+  ],
+  "notes": "Original Blender model of the main building at Inhang-ro 27. Position, the T-shaped tower, 73 m and 16 storeys come from Overture Maps and OpenStreetMap (ODbL), the square podium of about 81 m and the porch in front of it from the game's open building outlines. The earlier shared model stood about 205 m to the west. The hospital opened in 1996 (https://www.whatmytrip.com/en/travel/3364863). The width of the tower, its green helicopter deck, the bowed front wings, the blue glass vault and the roof garden follow satellite pictures (Esri World Imagery, viewed only), where the tower is slimmer than the mapped outline. No photograph or drawing was available for measurement: cladding, window bays, storey heights, podium height, wing height, service storeys on the falling ground and roof plant are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_hospital_inha_incheon.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

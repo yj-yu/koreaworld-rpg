@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-heungguksa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Heungguksa Temple, Yeosu (여수 흥국사 대웅전)",
+  "files": [
+    "models/heroes/yeosu-heungguksa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.700473,
+    34.821161
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0003960000000|36, compared by eye with its official photographs. Documented: rebuilt in 1624, three bays by three, hip and gable roof, three bracket sets in every front bay, front bays of equal width with tall diagonal lattice doors. Also documented (https://encykorea.aks.ac.kr/Article/E0065963): three steps of brackets with three tongues turned up and one down, four leaves a bay with small lattice windows above, a terrace with capstones; turtles and crabs cut into the terrace and dragons on the cheeks of the stairs (https://dh.aks.ac.kr/~heritage/wiki); a lantern on a turtle with four figures round its fire box (https://encykorea.aks.ac.kr/Article/E0065965). Place, heading and the 22 by 19 m of terrace and eaves follow the mapped outline. From the photographs by eye: worn paint, dragons on the middle columns, a large leaning board, banner stones. Estimated: bay widths, heights, the exact places of the carvings and of the lantern, side and rear walls, fewer sets on the sides and the rear than in front."
+}

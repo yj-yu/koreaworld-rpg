@@ -1,0 +1,100 @@
+{
+ "hero": {
+  "id": "mungyeong-cooperative-house",
+  "name": "구 문경금융조합 사택",
+  "gu": "문경",
+  "lat": 36.611998,
+  "lon": 128.258588,
+  "h": 5.61,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -7.94,
+    -3.42
+   ],
+   [
+    6.97,
+    -5.12
+   ],
+   [
+    8.85,
+    8.76
+   ],
+   [
+    -6.35,
+    10.49
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 74.71,
+ "meta": {
+  "id": "mungyeong-cooperative-house",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/mungyeong-cooperative-house.glb",
+  "ry": 0.1134,
+  "coll": [
+   [
+    -4.7,
+    1.4,
+    1.1,
+    3.9,
+    3.4
+   ],
+   [
+    -3.8,
+    0.5,
+    -2.6,
+    1.1,
+    3.4
+   ],
+   [
+    0.5,
+    6.7,
+    -3.5,
+    1.1,
+    3.4
+   ],
+   [
+    2.4,
+    6.55,
+    1.1,
+    4.6,
+    2.2
+   ],
+   [
+    -7.3,
+    7.6,
+    9.36,
+    9.54,
+    1.4
+   ],
+   [
+    -7.4,
+    -7.2,
+    -4,
+    9.4,
+    1.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.611998,
+  128.258588,
+  16,
+  "실제 건물 구 문경금융조합 사택"
+ ],
+ "i18n": {
+  "구 문경금융조합 사택": "Former Mungyeong Financial Cooperative Staff House",
+  "문경": "Mungyeong"
+ }
+}

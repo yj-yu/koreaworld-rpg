@@ -1,0 +1,14 @@
+{
+  "id": "yeongam-wolchulsan-yongamsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Yongamsa Temple Site on Wolchulsan, Yeongam (영암 월출산 용암사지 삼층석탑)",
+  "files": ["models/heroes/yeongam-wolchulsan-yongamsa-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.690391494513, 34.7628124868517],
+  "notes": "Original Blender geometry in meters. Provisional WGS84 locator from the Korea Heritage Service map at https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123612830000. The Academy of Korean Studies reports 4.7 m height (https://encykorea.aks.ac.kr/Article/E0041089). The 2.48 m square base, 2.08/1.79/1.51 m roof spans, course heights, corner profiles and joint widths are estimates. Reimported GLB views and ray checks confirm three narrowing roofs, five/four/three stepped supports, a two-stone first body and a clipped two-step seat against https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123612830000&ctptUid=13898859672021200526 and https://www.heritage.go.kr/unisearch/images/treasure/1619591.jpg. Stone splits and wear are simplified. Base centered at Y=0, +Y up, +Z toward the modeled split in the seat. Unplaced pending verification of the footing center, rock level and bearing. See audit/regional-landmarks/yeongam-wolchulsan-yongamsa-pagoda.md."
+}

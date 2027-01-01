@@ -1,0 +1,19 @@
+{
+  "id": "fort-ganghwa-gwangseongbo",
+  "kind": "landmark",
+  "name": "Ganghwa Gwangseongbo, Anhaeru gate and dondae (강화 광성보)",
+  "files": [
+    "models/heroes/fort-ganghwa-gwangseongbo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.529776,
+    37.665038
+  ],
+  "notes": "Original Blender model of the Anhaeru gate and the walled Gwangseong dondae beside it. Wall outline from OpenStreetMap (OpenStreetMap contributors, ODbL) as published by Overture Maps 2026-12-16. The broad grass rampart, the pale wall head round a sunk pointed court, the paths and the plinth in its middle follow a satellite picture (Esri World Imagery, viewed only). The large pale blocks, arch, tiled brick parapet, closed red pavilion, side stair and small red gate at its head follow a tourism photo (https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=84079, viewed only). Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0005160) records Anhaeru as a gate tower of the outer fortress and the dondae of 1679. Wall height, gate side of the dondae, gun chambers, the three guns, exact sizes and night lamps are estimates (est 1, approxDims, approxFacade). No lettering. Generated via scripts/blender/gen_hero_fort_ganghwa_gwangseongbo.py."
+}

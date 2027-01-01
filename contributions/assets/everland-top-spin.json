@@ -1,0 +1,19 @@
+{
+  "id": "everland-top-spin",
+  "kind": "landmark",
+  "name": "Everland Double Rock Spin (에버랜드 더블 락스핀)",
+  "files": [
+    "models/heroes/everland-top-spin.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.20197,
+    37.29295
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/top-spin.mjs, arms and gondola by movers.mjs in the same folder. The basin follows OpenStreetMap (ODbL) way 614535261 and the satellite picture (Esri World Imagery, viewed only), which shows a pale blue basin with rocks and one long purple red gondola at its east side. That this ride is the Double Rock Spin is an inference from that shape, because the map gives no name. Suspended top spin of December 2003 for 38 riders, as listed at https://coasterpedia.net/wiki/Double_Rock_Spin. Estimates: tower height, colours of the towers, rocks, jets, hut and lights. No logos or lettering."
+}

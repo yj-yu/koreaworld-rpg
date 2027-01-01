@@ -1,0 +1,19 @@
+{
+  "id": "pangyo2-south",
+  "kind": "landmark",
+  "name": "Pangyo 2nd Techno Valley, Changeop-ro 57beon-gil (제2판교 창업로57번길)",
+  "files": [
+    "models/heroes/pangyo2-south.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0955239,
+    37.4098529
+  ],
+  "notes": "The Global Biz Center stands on an outline read by eye from the official layout map (3 to 10 m off), the other named buildings on mapped outlines (OpenStreetMap, ODbL). The Global Biz Center and the Seongnam Global Convergence Center follow published photographs of the finished buildings, looked at but not copied. No photograph of the small R&D buildings was found: their facades are estimated, and so are their storeys except those of the Daehan New Pharm centre (published). Storey heights, ground levels and lights are estimated. No logos or tenant signs."
+}

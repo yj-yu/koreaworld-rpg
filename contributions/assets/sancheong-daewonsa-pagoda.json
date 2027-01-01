@@ -1,0 +1,19 @@
+{
+  "id": "sancheong-daewonsa-pagoda",
+  "kind": "landmark",
+  "name": "Daewonsa Multi-Storey Stone Pagoda (산청 대원사 다층석탑)",
+  "files": [
+    "models/heroes/sancheong-daewonsa-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8068396,
+    35.356076
+  ],
+  "notes": "Two step base with human figures at the corners and guardian kings on the faces, eight storeys, 5.5 m high, bells on the top roof stone, position: https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%82%B0%EC%B2%AD_%EB%8C%80%EC%9B%90%EC%82%AC_%EB%8B%A4%EC%B8%B5%EC%84%9D%ED%83%91 . The stone tone, step sizes, carving shapes, angle and the kerb are estimated."
+}

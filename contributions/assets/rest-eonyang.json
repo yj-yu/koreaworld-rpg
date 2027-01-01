@@ -1,0 +1,19 @@
+{
+  "id": "rest-eonyang",
+  "kind": "landmark",
+  "name": "Eonyang Service Area (언양휴게소)",
+  "files": [
+    "models/heroes/rest-eonyang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.14217,
+    35.59786
+  ],
+  "notes": "Seoul-bound side of the Gyeongbu Expressway, moved about 1.6 km to the building mapped in OpenStreetMap (ODbL), whose forked and bent outline is used as it is. The height guessed in the map was dropped. Roof curve, two storeys, facades, colours and fittings are estimated."
+}

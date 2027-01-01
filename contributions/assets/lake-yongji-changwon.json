@@ -1,0 +1,19 @@
+{
+  "id": "lake-yongji-changwon",
+  "kind": "landmark",
+  "name": "Changwon Yongji Lake Park Viewing Deck (창원 용지호수공원 전망데크)",
+  "files": [
+    "models/heroes/lake-yongji-changwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.681,
+    35.2322
+  ],
+  "notes": "1 km waterside path round the lake: https://www.ktriptips.com/kor/tourspot/2656383. The eight sided pavilion, its footbridge and the planted rafts stand where public aerial imagery (viewed only) shows them. Heights, columns, railings and roof tiers are estimated."
+}

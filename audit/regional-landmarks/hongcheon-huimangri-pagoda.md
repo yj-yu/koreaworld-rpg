@@ -1,0 +1,29 @@
+# Three-story Stone Pagoda in Huimang-ri, Hongcheon
+
+## Selection and site
+
+The worktree was clean at `53567c6d` after the Naju round. Both tier-two entries, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu, already had committed models and manifests. Hongcheon had no matching hero, contribution manifest, Blender generator or runtime landmark entry. The remote main and regional production trees had no Hongcheon or Huimang match. Wishlist #63 had no claim for this site and the sole open PR was the Busan Beomeosa revision. Gyeongju Cheomseongdae has a dedicated branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Active Busan PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+The pagoda stands at the Hongcheon Art Museum, the former town office site at 51 Huimang-ro. The KHS designation map supplies provisional WGS84 `[127.8888473, 37.6942717]` in longitude-latitude order. The Academy photographs and 2017 survey depict the relocated pagoda. The model covers the standing stonework including the exposed base. Confirm the footing center, approach grade and true bearing against the survey site plan and georeferenced evidence before placement. Local +Z is the review face, approximately matching the surveyed south elevation in shape. [Hongcheon county site record](https://www.hongcheon.go.kr/tour/selectTourCntntsWebView.do?key=1865&tourNo=2139) [KHS locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200790000) [2017 survey index](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748266370900428&ctptNo=1123200790000&ctptUid=13898859667492200150)
+
+## Evidence and estimates
+
+| Evidence | Blender interpretation |
+| --- | --- |
+| The 2017 west-east section marks the top at 2.581 m above west grade and 2.525 m above east grade. The model uses the west-side datum. Other listings give 2.45 m (Academy) and 3,000 mm (KHS catalog) with unspecified reference levels. | The base is level at Y=0 and the top is Y=2.581 m. The export regularizes the foundation to about 1.75 m square, estimated from the south elevation. The plan's 1.531 m slab dimension informs the next slab, modeled at 1.53 by 1.52 m. |
+| The 2017 section places the principal interfaces at +0.272, +0.465, +1.101, +1.344, +1.749, +2.114 and +2.349 m relative to west-side grade. | The model uses those interface heights. Horizontal roof spans of 0.82, 0.68 and 0.64 m and the small corner lifts are estimates informed by the elevations and oblique photo. |
+| The Academy's detailed construction description gives soffit counts of four, three and three, while the KHS summary gives four courses for every roof. The Academy detail and section show the two upper roofs seated directly together. | Used the Academy's tier-specific count and omitted the lost third-story body and finial. Joined the pedestal cap and first body in one continuous mesh section and repeated that treatment for the first roof and second body. |
+| The Academy describes a filled square mast socket at the crown. The plan preview shows a round mark and the photograph shows a dark patch on the top surface. | Represented the fill as a small near-flush mark using the Academy's square description. Exact fill dimensions, edge loss, repair seams and face-by-face tooling remain uncertain. |
+
+[2017 survey section](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000770961808635) [2017 south elevation](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000770932808633) [2017 plan](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000770892808630) [KHS catalog](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123200790000&ctptUid=13898859667492200150) [Academy construction record](https://encykorea.aks.ac.kr/Article/E0064482)
+
+## Blender verification
+
+- The [approach render](hongcheon-huimangri-pagoda-approach.jpg) shows the broad single pedestal, its corner and center pilaster relief, the narrower body and the three diminishing eaves. Checked against the 2017 south elevation and the Academy overview. The camera is approximate and the modeled edges are straighter than the photographed granite. The Academy does not date these photos in their captions. [Academy overview](https://devin.aks.ac.kr/image/2c3dcd99-ed97-450c-9658-c561e6ac9ff3?preset=orig)
+- The [upper-stone render](hongcheon-huimangri-pagoda-upper-stones.jpg) shows the short tapered second body, the stacked upper roofs and the shallow corner lift. Blender ray casts on the reimported GLB checked all 40 soffit samples across four faces and a separate sample through the narrow upper-roof seat. [Academy southeast detail](https://devin.aks.ac.kr/image/7d6b1622-a479-4425-b082-de88e02e630e?preset=orig) [Academy crown detail](https://devin.aks.ac.kr/image/f5d2505a-c30b-442a-8d94-fbad9a287f2c?preset=orig)
+
+The renders use the exported GLB. Reference photos and drawings were consulted as evidence. Meshes and vertex colors were authored in Blender. The focused asset check passed at 615,952 bytes, 11,872 triangles, one draw call, zero textures and zero warnings.
+
+## Next regional revision
+
+Chungju's Tappyeong-ri Seven-story Stone Pagoda is next in the revision queue. The Academy identifies surviving bell-hanging holes at eave corners, which the baseline omits. Use the underside material linked in the Naju audit and KHS survey to identify the affected tiers, corners and bore directions before editing. Verify supported holes from below and compare the full seven-roof silhouette from the mound approach. Preserve the existing 14.50 m height and the current ceiling of 575,572 bytes, 11,312 triangles, one draw call and zero textures. [Chungju baseline](chungju-tappyeongri-pagoda.md) [Chungju Academy construction account](https://encykorea.aks.ac.kr/Article/E0053906) [Naju revision handoff](naju-dongjeom-flagpole.md)

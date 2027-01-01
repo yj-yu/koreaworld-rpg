@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {brush} from '../public/winter/brush.js';
+const p=new T.Vector3(), scene=new T.Scene(), st={pos:p,mode:'walk',onGround:true}, g={st,weather:{liveData:{tempC:-4}},streamer:{collider:{kindAt:()=>1}},surfaceAt:()=>0};
+const ctx={p,scene,T,g,time:0,cover:1,burial:0,fall:1,at:()=>({snow:1,ice:true})};
+let disposed=false;
+const a=brush(ctx,async()=>({obj:new T.Group(),step(){},dispose(){disposed=true;}}));
+const s={t:1,ph:1};assert.ok(ctx.waitTaxi({x:0,z:1,yaw:0},s));await Promise.resolve();
+ctx.time=5;a.update(.1);assert.equal(s.brushed,1);assert.ok(disposed);
+console.log('PASS winter-brush');

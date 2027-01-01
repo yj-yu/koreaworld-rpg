@@ -1,0 +1,19 @@
+{
+  "id": "gimhae-gaya-palace",
+  "kind": "landmark",
+  "name": "Gimhae Gaya Theme Park Palace (김해가야테마파크 가야왕궁)",
+  "files": [
+    "models/heroes/gimhae-gaya-palace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.8924,
+    35.24935
+  ],
+  "notes": "Plan and roof outlines from an aerial view, gate pavilion from the photo at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b76fe769-c980-49d7-aa8f-e3af8929a065, for reference only and not stored. Modern set built for a costume drama and now part of the public theme park. Two storey red timber gates, main hall on a stone terrace, tiled court walls. Estimated: fronts of the main and rear halls (no photo found), all heights, bay counts beyond the gate, colours of the rear halls."
+}

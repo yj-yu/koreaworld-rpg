@@ -1,0 +1,19 @@
+{
+  "id": "rural-yeongdong-wine",
+  "kind": "landmark",
+  "name": "Yeongdong Wine Tunnel (영동 와인터널 광장)",
+  "files": [
+    "models/heroes/rural-yeongdong-wine.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7852,
+    36.161858
+  ],
+  "notes": "Moved about 1.9 km to the real site at Yeongdong Healing-ro 30 (coordinates listed at https://xn--ok0b236bp0a.com/place/26816). Position, heading and outline of the white-roofed ticket hall with its scalloped front and of the plank wall compared with satellite imagery. Front compared with a public photograph at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b04448f8-1f5e-4869-8187-9fb5687f1685: steel bottle with red letters over the door, maroon sign board, curved maroon and gold fascia with ticket windows, slatted left bay, wall of barrel planks over ivy with barrel boards, red walk. Estimates: all heights (bottle 16 m scaled from the door), depth of the portal, number of planks and boards, rear walls, trees and forecourt edges. The 420 m tunnel behind the door is not modelled."
+}

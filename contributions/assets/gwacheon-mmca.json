@@ -1,0 +1,19 @@
+{
+  "id": "gwacheon-mmca",
+  "kind": "landmark",
+  "name": "National Museum of Modern and Contemporary Art, Gwacheon (국립현대미술관 과천)",
+  "files": [
+    "models/heroes/gwacheon-mmca.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.01985,
+    37.4311
+  ],
+  "notes": "Original Blender model. Ground plan and storey blocks follow the open building outline and its parts (Overture Maps and OpenStreetMap contributors, ODbL). The architects describe small structures on raised podiums, pink granite walls, roof levels with skylights and a central ramped tower that carries the main circulation (https://tskp.com/work/project_page/national_museum_of_contemporary_art_korea). Newsis reports a building clad entirely in dry-laid granite that recalls a castle on a ridge, opened in 1986 to a design by Kim Tai Soo (https://www.newsis.com/view/NISX20160218_0013905150). White roofs, ridge lights, the ring roof with its round garden and the planted and paved courts follow satellite pictures (Esri World Imagery, viewed only). Storey heights, total height, stone joints, windows, tower cone, position and form of the entrance, planting and lights are estimates (est 1, approxDims, approxFacade). Artworks are left out. Generated via scripts/blender/gen_hero_gwacheon_mmca.py with three vertex-coloured finishes, no copied imagery or logos."
+}

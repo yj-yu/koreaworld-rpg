@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {winterField} from '../public/winter/field.js';
+const p=new T.Vector3(),scene=new T.Scene(),st={pos:p,mode:'walk',onGround:true,yaw:0,camYaw:0};
+const g={st,weather:{mode:'snow',liveData:{tempC:-5,windSpeedMs:0}},hour:12,streamer:{collider:{kindAt:()=>1}},surfaceAt:()=>0,heightAt:()=>0};
+const c={g,T,scene,p,time:0,cover:1,fall:1,burial:0,at:()=>({snow:1}),fx:{add(){}}};
+import {heated} from '../public/winter/heated.js';
+g.streamer.collider.extra=[{agrit:true,x0:0,z0:0,x1:0,z1:0,top:.8}];
+g.heightAt=x=>.09*x;const a=heated(c);a.update();let s={snow:1,ice:true};a.sample(s,4,.36,0);assert(!s.ice);a.sample(s,4,6,0);assert.equal(s.snow,0);
+console.log('PASS frost-heated');

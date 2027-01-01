@@ -1,0 +1,559 @@
+{
+  "catalog": "reusable-kr-arts-libraries",
+  "batch": "reusable-kr-arts-libraries",
+  "testFile": "tests/reusable-kr-arts-libraries.mjs",
+  "archetypes": [
+    {
+      "variant": "arts-center",
+      "id": "shared-kr-arts-center",
+      "glb": "models/heroes/shared-kr-arts-center.glb",
+      "manifest": "contributions/assets/shared-kr-arts-center.json",
+      "triangles": 1264,
+      "bytes": 55808,
+      "drawCalls": 2,
+      "baseHeight": 18.5,
+      "minY": -6,
+      "footprint": [
+        50.2,
+        34.2
+      ]
+    },
+    {
+      "variant": "library",
+      "id": "shared-kr-public-library",
+      "glb": "models/heroes/shared-kr-public-library.glb",
+      "manifest": "contributions/assets/shared-kr-public-library.json",
+      "triangles": 1317,
+      "bytes": 57064,
+      "drawCalls": 2,
+      "baseHeight": 14,
+      "minY": -6,
+      "footprint": [
+        42.2,
+        28.2
+      ]
+    },
+    {
+      "variant": "culture-hall",
+      "id": "shared-kr-culture-hall",
+      "glb": "models/heroes/shared-kr-culture-hall.glb",
+      "manifest": "contributions/assets/shared-kr-culture-hall.json",
+      "triangles": 1181,
+      "bytes": 51884,
+      "drawCalls": 2,
+      "baseHeight": 12,
+      "minY": -6,
+      "footprint": [
+        36.2,
+        26.2
+      ]
+    }
+  ],
+  "own": {
+    "arts-busan-cultural": "arts-center",
+    "arts-daegu-culture": "arts-center",
+    "arts-ulsan-culture": "arts-center",
+    "culture-changwon-seongsan": "culture-hall",
+    "culture-gyeongju-arts": "culture-hall",
+    "lib-busan-library": "library",
+    "culture-pohang-hall": "culture-hall",
+    "lib-cheongju-municipal": "library"
+  },
+  "standalone": {
+    "culture-yeosu-jinnam": "culture-hall",
+    "arts-gwangju-center": "arts-center"
+  },
+  "landmarks": [
+    {
+      "category": "arts-libraries",
+      "variant": "arts-center",
+      "hero": {
+        "id": "arts-incheon-culture",
+        "name": "인천문화예술회관",
+        "gu": "인천 남동구",
+        "lat": 37.4487,
+        "lon": 126.7042,
+        "h": 18.87,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 23.98,
+      "meta": {
+        "id": "arts-incheon-culture",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-arts-center.glb",
+        "ry": 0,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.54,
+            17.54,
+            -15.1,
+            2.86,
+            18.87
+          ],
+          [
+            -23.05,
+            -17.54,
+            -10.71,
+            1.53,
+            10
+          ],
+          [
+            17.54,
+            23.05,
+            -10.71,
+            1.53,
+            10
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.4487,
+        126.7042,
+        28,
+        "문예 인천문화예술회관"
+      ],
+      "i18n": {
+        "인천문화예술회관": "Incheon Culture and Arts Center",
+        "인천 남동구": "Namdong-gu, Incheon"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "arts-center",
+      "hero": {
+        "id": "arts-daejeon-center",
+        "name": "대전예술의전당",
+        "gu": "대전 서구",
+        "lat": 36.3666,
+        "lon": 127.3845,
+        "h": 19.24,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 55.24,
+      "meta": {
+        "id": "arts-daejeon-center",
+        "r": 33,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-arts-center.glb",
+        "ry": 0,
+        "scale": 1.04,
+        "coll": [
+          [
+            -17.89,
+            17.89,
+            -15.39,
+            2.91,
+            19.24
+          ],
+          [
+            -23.5,
+            -17.89,
+            -10.92,
+            1.56,
+            10.19
+          ],
+          [
+            17.89,
+            23.5,
+            -10.92,
+            1.56,
+            10.19
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.3666,
+        127.3845,
+        28,
+        "문예 대전예술의전당"
+      ],
+      "i18n": {
+        "대전예술의전당": "Daejeon Arts Center",
+        "대전 서구": "Seo-gu, Daejeon"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "arts-center",
+      "hero": {
+        "id": "arts-sejong-center",
+        "name": "세종예술의전당",
+        "gu": "세종특별자치시",
+        "lat": 36.484,
+        "lon": 127.2602,
+        "h": 18.87,
+        "exclusionRadius": 26,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 19.02,
+      "meta": {
+        "id": "arts-sejong-center",
+        "r": 32,
+        "far": false,
+        "near": 1800,
+        "pre": 350,
+        "ev": 650,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-arts-center.glb",
+        "ry": 0.55,
+        "scale": 1.02,
+        "coll": [
+          [
+            -17.54,
+            17.54,
+            -15.1,
+            2.86,
+            18.87
+          ],
+          [
+            -23.05,
+            -17.54,
+            -10.71,
+            1.53,
+            10
+          ],
+          [
+            17.54,
+            23.05,
+            -10.71,
+            1.53,
+            10
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.484,
+        127.2602,
+        28,
+        "문예 세종예술의전당"
+      ],
+      "i18n": {
+        "세종예술의전당": "Sejong Arts Center",
+        "세종특별자치시": "Sejong Special Self-Governing City"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "library",
+      "hero": {
+        "id": "lib-national-sejong",
+        "name": "국립세종도서관",
+        "gu": "세종특별자치시",
+        "lat": 36.4986,
+        "lon": 127.2682,
+        "h": 14.84,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 32.49,
+      "meta": {
+        "id": "lib-national-sejong",
+        "r": 28,
+        "far": false,
+        "near": 1700,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-public-library.glb",
+        "ry": 0.2,
+        "scale": 1.06,
+        "coll": [
+          [
+            -16.54,
+            16.54,
+            -12.3,
+            2.54,
+            14.84
+          ],
+          [
+            16.54,
+            19.08,
+            -10.39,
+            1.27,
+            7.21
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        36.4986,
+        127.2682,
+        26,
+        "도서관 국립세종도서관"
+      ],
+      "i18n": {
+        "국립세종도서관": "National Library of Korea, Sejong",
+        "세종특별자치시": "Sejong Special Self-Governing City"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "library",
+      "hero": {
+        "id": "lib-suwon-gwanggyo-hongjae",
+        "name": "수원 광교홍재도서관",
+        "gu": "경기 수원시",
+        "lat": 37.2928,
+        "lon": 127.0502,
+        "h": 14.28,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 61,
+      "meta": {
+        "id": "lib-suwon-gwanggyo-hongjae",
+        "r": 27,
+        "far": false,
+        "near": 1700,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-public-library.glb",
+        "ry": 0.45,
+        "scale": 1.02,
+        "coll": [
+          [
+            -15.91,
+            15.91,
+            -11.83,
+            2.45,
+            14.28
+          ],
+          [
+            15.91,
+            18.36,
+            -10,
+            1.22,
+            6.94
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2928,
+        127.0502,
+        26,
+        "도서관 수원 광교홍재도서관"
+      ],
+      "i18n": {
+        "수원 광교홍재도서관": "Suwon Gwanggyo Hongjae Library",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "library",
+      "hero": {
+        "id": "lib-chuncheon-municipal",
+        "name": "춘천시립도서관",
+        "gu": "강원 춘천시",
+        "lat": 37.8555,
+        "lon": 127.7458,
+        "h": 13.72,
+        "exclusionRadius": 24,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 92.64,
+      "meta": {
+        "id": "lib-chuncheon-municipal",
+        "r": 26,
+        "far": false,
+        "near": 1700,
+        "pre": 320,
+        "ev": 620,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-public-library.glb",
+        "ry": 0.15,
+        "scale": 0.98,
+        "coll": [
+          [
+            -15.29,
+            15.29,
+            -11.37,
+            2.35,
+            13.72
+          ],
+          [
+            15.29,
+            17.64,
+            -9.6,
+            1.18,
+            6.66
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.8555,
+        127.7458,
+        26,
+        "도서관 춘천시립도서관"
+      ],
+      "i18n": {
+        "춘천시립도서관": "Chuncheon Municipal Library",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "culture-hall",
+      "hero": {
+        "id": "culture-gyeonggi-arts",
+        "name": "수원 경기아트센터",
+        "gu": "경기 수원시",
+        "lat": 37.2636,
+        "lon": 127.0363,
+        "h": 12.72,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 47.84,
+      "meta": {
+        "id": "culture-gyeonggi-arts",
+        "r": 25,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-culture-hall.glb",
+        "ry": 0.05,
+        "scale": 1.06,
+        "coll": [
+          [
+            -14.42,
+            8.69,
+            -11.87,
+            2.33,
+            12.72
+          ],
+          [
+            8.69,
+            16.11,
+            -10.39,
+            1.91,
+            7.53
+          ],
+          [
+            9.96,
+            13.78,
+            7.42,
+            11.24,
+            4.45
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.2636,
+        127.0363,
+        24,
+        "문화관 수원 경기아트센터"
+      ],
+      "i18n": {
+        "수원 경기아트센터": "Suwon Gyeonggi Arts Center",
+        "경기 수원시": "Suwon, Gyeonggi"
+      }
+    },
+    {
+      "category": "arts-libraries",
+      "variant": "culture-hall",
+      "hero": {
+        "id": "culture-gangneung-arts",
+        "name": "강릉아트센터",
+        "gu": "강원 강릉시",
+        "lat": 37.7689,
+        "lon": 128.8842,
+        "h": 12.24,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 27.59,
+      "meta": {
+        "id": "culture-gangneung-arts",
+        "r": 24,
+        "far": false,
+        "near": 1600,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-culture-hall.glb",
+        "ry": 0.5,
+        "scale": 1.02,
+        "coll": [
+          [
+            -13.87,
+            8.36,
+            -11.42,
+            2.24,
+            12.24
+          ],
+          [
+            8.36,
+            15.5,
+            -10,
+            1.84,
+            7.24
+          ],
+          [
+            9.59,
+            13.26,
+            7.14,
+            10.81,
+            4.28
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.7689,
+        128.8842,
+        24,
+        "문화관 강릉아트센터"
+      ],
+      "i18n": {
+        "강릉아트센터": "Gangneung Arts Center",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    }
+  ]
+}

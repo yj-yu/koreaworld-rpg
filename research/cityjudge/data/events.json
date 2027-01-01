@@ -1,0 +1,1421 @@
+{
+ "venues": {
+  "worldcup-stadium": {
+   "name": {
+    "ko": "서울월드컵경기장",
+    "en": "Seoul World Cup Stadium"
+   },
+   "at": [
+    37.56826,
+    126.89724
+   ],
+   "core": 700,
+   "capacity": 66704,
+   "open": [
+    [
+     [
+      37.56826,
+      126.89724
+     ],
+     [
+      37.56826,
+      126.89724
+     ]
+    ]
+   ],
+   "width": 400
+  },
+  "bosingak": {
+   "name": {
+    "ko": "보신각",
+    "en": "Bosingak"
+   },
+   "at": [
+    37.5697,
+    126.9838
+   ],
+   "core": 1000,
+   "open": [
+    [
+     [
+      37.5701,
+      126.977
+     ],
+     [
+      37.5703,
+      126.9876
+     ]
+    ],
+    [
+     [
+      37.5722,
+      126.983
+     ],
+     [
+      37.5687,
+      126.9833
+     ]
+    ]
+   ],
+   "width": 150
+  },
+  "lotte-tower": {
+   "name": {
+    "ko": "롯데월드타워와 석촌호수",
+    "en": "Lotte World Tower and Seokchon Lake"
+   },
+   "at": [
+    37.5118,
+    127.1022
+   ],
+   "core": 700,
+   "open": [
+    [
+     [
+      37.5113,
+      127.0985
+     ],
+     [
+      37.5098,
+      127.106
+     ]
+    ],
+    [
+     [
+      37.5135,
+      127.101
+     ],
+     [
+      37.5135,
+      127.104
+     ]
+    ]
+   ],
+   "width": 300
+  },
+  "gwanghwamun": {
+   "name": {
+    "ko": "광화문 광장과 세종대로",
+    "en": "Gwanghwamun Square and Sejong-daero"
+   },
+   "at": [
+    37.57,
+    126.9769
+   ],
+   "core": 700,
+   "open": [
+    [
+     [
+      37.5759,
+      126.9769
+     ],
+     [
+      37.5657,
+      126.977
+     ]
+    ]
+   ],
+   "width": 200
+  },
+  "yeouido-river": {
+   "name": {
+    "ko": "여의도 한강공원과 강 건너편",
+    "en": "Yeouido river park and the far bank"
+   },
+   "at": [
+    37.5284,
+    126.9335
+   ],
+   "core": 2500,
+   "open": [
+    [
+     [
+      37.5335,
+      126.928
+     ],
+     [
+      37.5195,
+      126.942
+     ]
+    ],
+    [
+     [
+      37.5385,
+      126.944
+     ],
+     [
+      37.518,
+      126.966
+     ]
+    ]
+   ],
+   "width": 400
+  },
+  "myeongdong": {
+   "name": {
+    "ko": "명동",
+    "en": "Myeongdong"
+   },
+   "at": [
+    37.5636,
+    126.985
+   ],
+   "core": 600,
+   "open": [
+    [
+     [
+      37.5636,
+      126.985
+     ],
+     [
+      37.5636,
+      126.985
+     ]
+    ]
+   ],
+   "width": 700
+  },
+  "itaewon": {
+   "name": {
+    "ko": "이태원",
+    "en": "Itaewon"
+   },
+   "at": [
+    37.5345,
+    126.994
+   ],
+   "core": 700,
+   "open": [
+    [
+     [
+      37.5345,
+      126.99
+     ],
+     [
+      37.5345,
+      126.998
+     ]
+    ]
+   ],
+   "width": 400
+  },
+  "hongdae": {
+   "name": {
+    "ko": "홍대입구",
+    "en": "Hongdae"
+   },
+   "at": [
+    37.5563,
+    126.9236
+   ],
+   "core": 900,
+   "open": [
+    [
+     [
+      37.5563,
+      126.9236
+     ],
+     [
+      37.55,
+      126.9215
+     ]
+    ]
+   ],
+   "width": 600
+  }
+ },
+ "events": [
+  {
+   "id": "20230611-league-pohang",
+   "kind": "league match",
+   "day": "20230611",
+   "start": "18:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 18108,
+    "source": "https://ko.wikipedia.org/wiki/2023%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20231007-fireworks-yeouido-river",
+   "kind": "fireworks",
+   "day": "20231007",
+   "start": "19:20",
+   "venue": "yeouido-river",
+   "name": {
+    "ko": "서울세계불꽃축제 2023",
+    "en": "Seoul fireworks festival 2023"
+   },
+   "announced": {
+    "count": 1000000,
+    "by": "city of Seoul",
+    "source": "https://mobile.newsis.com/view/NISX20231005_0002471872"
+   },
+   "hours": 1.5
+  },
+  {
+   "id": "20231116-national-singapore",
+   "kind": "national match",
+   "day": "20231116",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 싱가포르",
+    "en": "Korea v Singapore"
+   },
+   "official": {
+    "count": 64381,
+    "source": "https://football.fandom.com/wiki/2026_FIFA_World_Cup_qualification_%E2%80%93_AFC_second_round"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20231125-league-suwon",
+   "kind": "league match",
+   "day": "20231125",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 수원 삼성 블루윙즈",
+    "en": "FC Seoul v Suwon Samsung Bluewings"
+   },
+   "official": {
+    "count": 36007,
+    "source": "https://ko.wikipedia.org/wiki/2023%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20231224-christmas-myeongdong",
+   "kind": "christmas",
+   "day": "20231224",
+   "start": "18:00",
+   "venue": "myeongdong",
+   "name": {
+    "ko": "2023년 성탄 전야 명동",
+    "en": "Christmas Eve in Myeongdong, 2023"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20231231-countdown-bosingak",
+   "kind": "countdown",
+   "day": "20231231",
+   "start": "23:00",
+   "venue": "bosingak",
+   "name": {
+    "ko": "2023년 보신각 제야의 종",
+    "en": "New Year bell at Bosingak, 2023"
+   },
+   "announced": {
+    "count": 100000,
+    "by": "city of Seoul, for the city centre",
+    "source": "https://biz.sbs.co.kr/amp/article/20000150863"
+   },
+   "hours": 1.4
+  },
+  {
+   "id": "20231231-countdown-lotte-tower",
+   "kind": "countdown",
+   "day": "20231231",
+   "start": "23:30",
+   "venue": "lotte-tower",
+   "name": {
+    "ko": "2023년 롯데월드타워 새해맞이",
+    "en": "Countdown at Lotte World Tower, 2023"
+   },
+   "hours": 1.4
+  },
+  {
+   "id": "20240310-league-incheon",
+   "kind": "league match",
+   "day": "20240310",
+   "start": "16:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 인천 유나이티드",
+    "en": "FC Seoul v Incheon United"
+   },
+   "official": {
+    "count": 51670,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240316-league-jeju",
+   "kind": "league match",
+   "day": "20240316",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 제주 유나이티드",
+    "en": "FC Seoul v Jeju United"
+   },
+   "official": {
+    "count": 29536,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240321-national-thailand",
+   "kind": "national match",
+   "day": "20240321",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 태국",
+    "en": "Korea v Thailand"
+   },
+   "official": {
+    "count": 64912,
+    "source": "https://football.fandom.com/wiki/2026_FIFA_World_Cup_qualification_%E2%80%93_AFC_second_round"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240403-league-gimcheon",
+   "kind": "league match",
+   "day": "20240403",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 13040,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240413-league-pohang",
+   "kind": "league match",
+   "day": "20240413",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 29051,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240420-league-jeonbuk",
+   "kind": "league match",
+   "day": "20240420",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 전북 현대 모터스",
+    "en": "FC Seoul v Jeonbuk"
+   },
+   "official": {
+    "count": 28048,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240504-league-ulsan",
+   "kind": "league match",
+   "day": "20240504",
+   "start": "14:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 울산 HD FC",
+    "en": "FC Seoul v Ulsan"
+   },
+   "official": {
+    "count": 52600,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240519-league-daegu",
+   "kind": "league match",
+   "day": "20240519",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대구 FC",
+    "en": "FC Seoul v Daegu FC"
+   },
+   "official": {
+    "count": 27365,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240602-league-gwangju",
+   "kind": "league match",
+   "day": "20240602",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 광주 FC",
+    "en": "FC Seoul v Gwangju FC"
+   },
+   "official": {
+    "count": 21100,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240611-national-china",
+   "kind": "national match",
+   "day": "20240611",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 중국",
+    "en": "Korea v China"
+   },
+   "official": {
+    "count": 64935,
+    "source": "https://football.fandom.com/wiki/2026_FIFA_World_Cup_qualification_%E2%80%93_AFC_second_round"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240622-league-suwon",
+   "kind": "league match",
+   "day": "20240622",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 수원 FC",
+    "en": "FC Seoul v Suwon FC"
+   },
+   "official": {
+    "count": 25157,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240626-league-gangwon",
+   "kind": "league match",
+   "day": "20240626",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 13303,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240710-league-daejeon",
+   "kind": "league match",
+   "day": "20240710",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 15037,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240721-league-gimcheon",
+   "kind": "league match",
+   "day": "20240721",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 18577,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240731-friendly-tottenham",
+   "kind": "friendly match",
+   "day": "20240731",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "팀 K리그 대 토트넘",
+    "en": "Team K League v Tottenham"
+   },
+   "official": {
+    "count": 63395,
+    "source": "https://v.daum.net/v/20240731221855799"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240816-league-jeju",
+   "kind": "league match",
+   "day": "20240816",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 제주 유나이티드",
+    "en": "FC Seoul v Jeju United"
+   },
+   "official": {
+    "count": 18029,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240824-league-gangwon",
+   "kind": "league match",
+   "day": "20240824",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 34086,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240905-national-palestine",
+   "kind": "national match",
+   "day": "20240905",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 팔레스타인",
+    "en": "Korea v Palestine"
+   },
+   "official": {
+    "count": 59579,
+    "source": "https://www.mt.co.kr/sports/2025/10/15/2025101510272438858"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240914-league-daejeon",
+   "kind": "league match",
+   "day": "20240914",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 26790,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20240929-league-suwon",
+   "kind": "league match",
+   "day": "20240929",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 수원 FC",
+    "en": "FC Seoul v Suwon FC"
+   },
+   "official": {
+    "count": 31037,
+    "source": "https://namu.wiki (FC Seoul, 2024 season)"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20241005-fireworks-yeouido-river",
+   "kind": "fireworks",
+   "day": "20241005",
+   "start": "19:20",
+   "venue": "yeouido-river",
+   "name": {
+    "ko": "서울세계불꽃축제 2024",
+    "en": "Seoul fireworks festival 2024"
+   },
+   "announced": {
+    "count": 1000000,
+    "by": "city of Seoul",
+    "source": "https://news.tf.co.kr/read/life/2138874.htm"
+   },
+   "hours": 1.5
+  },
+  {
+   "id": "20241102-league-pohang",
+   "kind": "league match",
+   "day": "20241102",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 29377,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20241110-league-ulsan",
+   "kind": "league match",
+   "day": "20241110",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 울산 HD FC",
+    "en": "FC Seoul v Ulsan"
+   },
+   "official": {
+    "count": 37288,
+    "source": "https://ko.wikipedia.org/wiki/2024%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20241130-cup-ulsan",
+   "kind": "cup final",
+   "day": "20241130",
+   "start": "15:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "코리아컵 결승 포항 대 울산",
+    "en": "Korea Cup final, Pohang v Ulsan"
+   },
+   "official": {
+    "count": 27184,
+    "source": "https://www.newsis.com/view/NISX20241130_0002978885"
+   },
+   "hours": 2.5
+  },
+  {
+   "id": "20250222-league-fc",
+   "kind": "league match",
+   "day": "20250222",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 FC 안양",
+    "en": "FC Seoul v FC Anyang"
+   },
+   "official": {
+    "count": 41415,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250303-league-gimcheon",
+   "kind": "league match",
+   "day": "20250303",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 24889,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250329-league-daegu",
+   "kind": "league match",
+   "day": "20250329",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대구 FC",
+    "en": "FC Seoul v Daegu FC"
+   },
+   "official": {
+    "count": 25258,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250412-league-daejeon",
+   "kind": "league match",
+   "day": "20250412",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 20284,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250419-league-gwangju",
+   "kind": "league match",
+   "day": "20250419",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 광주 FC",
+    "en": "FC Seoul v Gwangju FC"
+   },
+   "official": {
+    "count": 19234,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250503-league-jeonbuk",
+   "kind": "league match",
+   "day": "20250503",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 전북 현대 모터스",
+    "en": "FC Seoul v Jeonbuk"
+   },
+   "official": {
+    "count": 48008,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250524-league-suwon",
+   "kind": "league match",
+   "day": "20250524",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 수원 FC",
+    "en": "FC Seoul v Suwon FC"
+   },
+   "official": {
+    "count": 25578,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250531-league-jeju",
+   "kind": "league match",
+   "day": "20250531",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 제주 SK FC",
+    "en": "FC Seoul v Jeju SK"
+   },
+   "official": {
+    "count": 24270,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250617-league-gangwon",
+   "kind": "league match",
+   "day": "20250617",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 15290,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250629-league-pohang",
+   "kind": "league match",
+   "day": "20250629",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 20036,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250808-league-daegu",
+   "kind": "league match",
+   "day": "20250808",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대구 FC",
+    "en": "FC Seoul v Daegu FC"
+   },
+   "official": {
+    "count": 15778,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250824-league-ulsan",
+   "kind": "league match",
+   "day": "20250824",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 울산 HD FC",
+    "en": "FC Seoul v Ulsan"
+   },
+   "official": {
+    "count": 20737,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250831-league-fc",
+   "kind": "league match",
+   "day": "20250831",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 FC 안양",
+    "en": "FC Seoul v FC Anyang"
+   },
+   "official": {
+    "count": 20027,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250913-friendly-worldcup-stadium",
+   "kind": "friendly match",
+   "day": "20250913",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "2025 아이콘매치 이벤트 매치",
+    "en": "Icons Match, first day"
+   },
+   "official": {
+    "count": 38426,
+    "source": "https://view.asiae.co.kr/en/article/2025091609244242797"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250914-friendly-worldcup-stadium",
+   "kind": "friendly match",
+   "day": "20250914",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "2025 아이콘매치 본경기",
+    "en": "Icons Match, main match"
+   },
+   "official": {
+    "count": 64855,
+    "source": "https://view.asiae.co.kr/en/article/2025091609244242797"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20250927-league-jeonbuk",
+   "kind": "league match",
+   "day": "20250927",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 전북 현대 모터스",
+    "en": "FC Seoul v Jeonbuk"
+   },
+   "official": {
+    "count": 31348,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "note": "The page gives 27 May 2025 (a Tuesday) but calls it a Saturday and lists it among the matches of 27 September 2025; the headcounts show the crowd on 27 September.",
+   "hours": 2
+  },
+  {
+   "id": "20250927-fireworks-yeouido-river",
+   "kind": "fireworks",
+   "day": "20250927",
+   "start": "19:20",
+   "venue": "yeouido-river",
+   "name": {
+    "ko": "서울세계불꽃축제 2025",
+    "en": "Seoul fireworks festival 2025"
+   },
+   "announced": {
+    "count": 1000000,
+    "by": "organiser",
+    "source": "https://biz.sbs.co.kr/amp/article/20000262073"
+   },
+   "hours": 1.5
+  },
+  {
+   "id": "20251010-national-brazil",
+   "kind": "national match",
+   "day": "20251010",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 브라질",
+    "en": "Korea v Brazil"
+   },
+   "official": {
+    "count": 63237,
+    "source": "https://www.mt.co.kr/sports/2025/10/15/2025101510272438858"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251014-national-paraguay",
+   "kind": "national match",
+   "day": "20251014",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 파라과이",
+    "en": "Korea v Paraguay"
+   },
+   "official": {
+    "count": 22206,
+    "source": "https://www.mt.co.kr/sports/2025/10/15/2025101510272438858"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251018-league-pohang",
+   "kind": "league match",
+   "day": "20251018",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 23672,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251026-league-gangwon",
+   "kind": "league match",
+   "day": "20251026",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 12177,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251031-halloween-hongdae",
+   "kind": "halloween",
+   "day": "20251031",
+   "start": "21:00",
+   "venue": "hongdae",
+   "name": {
+    "ko": "2025년 핼러윈 홍대",
+    "en": "Halloween in Hongdae, 2025"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20251031-halloween-itaewon",
+   "kind": "halloween",
+   "day": "20251031",
+   "start": "21:00",
+   "venue": "itaewon",
+   "name": {
+    "ko": "2025년 핼러윈 이태원",
+    "en": "Halloween in Itaewon, 2025"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20251118-national-ghana",
+   "kind": "national match",
+   "day": "20251118",
+   "start": "20:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "대한민국 대 가나",
+    "en": "Korea v Ghana"
+   },
+   "official": {
+    "count": 33256,
+    "source": "https://www.dailian.co.kr"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251122-league-gimcheon",
+   "kind": "league match",
+   "day": "20251122",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 13247,
+    "source": "https://ko.wikipedia.org/wiki/2025%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20251224-christmas-myeongdong",
+   "kind": "christmas",
+   "day": "20251224",
+   "start": "18:00",
+   "venue": "myeongdong",
+   "name": {
+    "ko": "2025년 성탄 전야 명동",
+    "en": "Christmas Eve in Myeongdong, 2025"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20251231-countdown-bosingak",
+   "kind": "countdown",
+   "day": "20251231",
+   "start": "23:00",
+   "venue": "bosingak",
+   "name": {
+    "ko": "2025년 보신각 제야의 종",
+    "en": "New Year bell at Bosingak, 2025"
+   },
+   "announced": {
+    "count": 100000,
+    "by": "city of Seoul",
+    "source": "https://www.etoday.co.kr/news/view/2539603"
+   },
+   "hours": 1.4
+  },
+  {
+   "id": "20251231-countdown-lotte-tower",
+   "kind": "countdown",
+   "day": "20251231",
+   "start": "23:30",
+   "venue": "lotte-tower",
+   "name": {
+    "ko": "2025년 롯데월드타워 새해맞이",
+    "en": "Countdown at Lotte World Tower, 2025"
+   },
+   "hours": 1.4
+  },
+  {
+   "id": "20260321-street-gwanghwamun",
+   "kind": "street concert",
+   "day": "20260321",
+   "start": "20:00",
+   "venue": "gwanghwamun",
+   "name": {
+    "ko": "광화문 BTS 공연",
+    "en": "BTS concert at Gwanghwamun"
+   },
+   "announced": {
+    "count": 260000,
+    "by": "police",
+    "source": "https://biz.heraldcorp.com/article/10700152"
+   },
+   "hours": 1.2
+  },
+  {
+   "id": "20260418-league-daejeon",
+   "kind": "league match",
+   "day": "20260418",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 22503,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260502-league-gimcheon",
+   "kind": "league match",
+   "day": "20260502",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 22337,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260505-league-fc",
+   "kind": "league match",
+   "day": "20260505",
+   "start": "19:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 FC 안양",
+    "en": "FC Seoul v FC Anyang"
+   },
+   "official": {
+    "count": 35729,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260712-league-gangwon",
+   "kind": "league match",
+   "day": "20260712",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 17872,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260722-league-pohang",
+   "kind": "league match",
+   "day": "20260722",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 포항 스틸러스",
+    "en": "FC Seoul v Pohang Steelers"
+   },
+   "official": {
+    "count": 11139,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260726-league-ulsan",
+   "kind": "league match",
+   "day": "20260726",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 울산 HD",
+    "en": "FC Seoul v Ulsan"
+   },
+   "official": {
+    "count": 24343,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260815-league-daejeon",
+   "kind": "league match",
+   "day": "20260815",
+   "start": "19:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 21311,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20260905-fireworks-yeouido-river",
+   "kind": "fireworks",
+   "day": "20260905",
+   "start": "20:00",
+   "venue": "yeouido-river",
+   "name": {
+    "ko": "서울세계불꽃축제 2026",
+    "en": "Seoul fireworks festival 2026"
+   },
+   "announced": {
+    "count": 1000000,
+    "by": "newspaper, usual turnout",
+    "source": "https://www.segye.com/newsView/20260904506458"
+   },
+   "hours": 1.5
+  },
+  {
+   "id": "20261010-league-jeju",
+   "kind": "league match",
+   "day": "20261010",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 제주 SK",
+    "en": "FC Seoul v Jeju SK"
+   },
+   "official": {
+    "count": 23403,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20261018-league-gimcheon",
+   "kind": "league match",
+   "day": "20261018",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 김천 상무",
+    "en": "FC Seoul v Gimcheon Sangmu"
+   },
+   "official": {
+    "count": 13788,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20261024-league-gangwon",
+   "kind": "league match",
+   "day": "20261024",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 강원 FC",
+    "en": "FC Seoul v Gangwon FC"
+   },
+   "official": {
+    "count": 30022,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20261031-halloween-hongdae",
+   "kind": "halloween",
+   "day": "20261031",
+   "start": "21:00",
+   "venue": "hongdae",
+   "name": {
+    "ko": "2026년 핼러윈 홍대",
+    "en": "Halloween in Hongdae, 2026"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20261031-halloween-itaewon",
+   "kind": "halloween",
+   "day": "20261031",
+   "start": "21:00",
+   "venue": "itaewon",
+   "name": {
+    "ko": "2026년 핼러윈 이태원",
+    "en": "Halloween in Itaewon, 2026"
+   },
+   "hours": 4
+  },
+  {
+   "id": "20261101-league-incheon",
+   "kind": "league match",
+   "day": "20261101",
+   "start": "16:30",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 인천 유나이티드",
+    "en": "FC Seoul v Incheon United"
+   },
+   "official": {
+    "count": 12050,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20261108-league-ulsan",
+   "kind": "league match",
+   "day": "20261108",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 울산 HD",
+    "en": "FC Seoul v Ulsan"
+   },
+   "official": {
+    "count": 13037,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  },
+  {
+   "id": "20261128-league-daejeon",
+   "kind": "league match",
+   "day": "20261128",
+   "start": "14:00",
+   "venue": "worldcup-stadium",
+   "name": {
+    "ko": "FC서울 대 대전 하나 시티즌",
+    "en": "FC Seoul v Daejeon Hana Citizen"
+   },
+   "official": {
+    "count": 27477,
+    "source": "https://ko.wikipedia.org/wiki/2026%EB%85%84_K%EB%A6%AC%EA%B7%B81"
+   },
+   "hours": 2
+  }
+ ]
+}

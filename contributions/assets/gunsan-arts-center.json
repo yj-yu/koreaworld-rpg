@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-arts-center",
+  "kind": "landmark",
+  "name": "Gunsan Arts Center (군산예술의전당)",
+  "files": [
+    "models/heroes/gunsan-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7068224,
+    35.9612183
+  ],
+  "notes": "Original geometry and glazing in scripts/gen-gunsan-arts-center.mjs. OpenStreetMap contributors (ODbL), ways 859738298 and 884653975. Heights, sloping frames, bridge and roof equipment estimated. See audit/regional-landmarks/gunsan-arts-center.md."
+}

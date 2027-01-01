@@ -1,0 +1,19 @@
+{
+  "id": "rest-jeongeup",
+  "kind": "landmark",
+  "name": "Jeongeup Nokdujanggun Service Area (정읍녹두장군휴게소)",
+  "files": [
+    "models/heroes/rest-jeongeup.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.86203,
+    35.601493
+  ],
+  "notes": "Jeongeup Nokdu Janggun service area, Suncheon bound side of the Honam Expressway, on the mapped building at 35.60149 N, 126.86203 E. An aerial picture (Esri World Imagery), looked at for comparison only, gave the square layout: two flat roofed halls in stepped gravel strips, the glazed white frame colonnade along the front, the grid of open white frames at the left end, the two long green glass canopies towards the crossing, the teal awning, the blue lean-to and the paved terrace. A local newspaper headline reports a Jeongeup tourism exhibition hall inside this southbound service area (https://www.newsro.kr/%ED%98%B8%EB%82%A8%EA%B3%A0%EC%86%8D%EB%8F%84%EB%A1%9C-%ED%95%98%ED%96%89%EC%84%A0-%EC%A0%95%EC%9D%8D%EB%85%B9%EB%91%90%EC%9E%A5%EA%B5%B0%ED%9C%B4%EA%B2%8C%EC%86%8C-%EB%82%B4-%EC%A0%95%EC%9D%8D/); its place in the building is assumed. No front photograph could be opened, so storey heights, facades, shop order, signs and the use of the two frame courts as toilets are estimated."
+}

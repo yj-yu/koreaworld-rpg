@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-haenam-duryunsan",
+  "kind": "landmark",
+  "name": "Haenam Duryunsan Cablecar (해남 두륜산 케이블카)",
+  "files": [
+    "models/heroes/cablecar-haenam-duryunsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.625336,
+    34.496735
+  ],
+  "notes": "The lower station of the Duryunsan cable car with the plan of its mapped 662 m2 outline, moved 7 m to where an aerial view shows it. That view, used for looking only, also gives the form: three volumes of about one height with flat white roofs, a brown framed deck and a plant room on the hall, green glazed walls and a glazed prow whose corner points up the line. Published facts are the 1.6 km reversible line, the 50-person cabins and the address 88-45 Daeheungsa-gil, Haenam. The height of about 12 m is read from the slant of the view and the shadow. Storeys, stone on the west block, windows, the openings of the boarding bay, berths, ropes and the cabin are estimated."
+}

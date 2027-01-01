@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-daegu",
+  "kind": "landmark",
+  "name": "Daegu Arboretum (대구수목원)",
+  "files": [
+    "models/heroes/arboretum-daegu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5207894,
+    35.799874
+  ],
+  "notes": "Moved about 200 m to a mapped outline 23 m square and 13 m high (OpenStreetMap, ODbL), read as the octagonal glass greenhouse for cacti and succulents listed at https://www.daegu.go.kr/cts/index.do?menu_id=00000952. That reading, the wall and roof heights, lantern, glazing bars, porch and planting are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-ruin-twin-pagoda",
+  "kind": "landmark",
+  "name": "Reusable Korean Temple-Site Twin Stone Pagodas Archetype",
+  "files": [
+    "models/heroes/shared-kr-ruin-twin-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.477007,
+    35.74814
+  ],
+  "notes": "Procedural CC-BY-SA-4.0 reusable Silla/Goryeo temple-site archaeological park with excavated hall podium, exposed foundation stones, twin three-story granite pagodas with bronze finials, stone lantern, flagpole supports, and deep 8.8 m skirt. Strictly 2 draw calls (panel + glow), 0 textures."
+}

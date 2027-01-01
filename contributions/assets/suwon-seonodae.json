@@ -1,0 +1,19 @@
+{
+  "id": "suwon-seonodae",
+  "kind": "landmark",
+  "name": "Seonodae West Crossbow Platform, Suwon Hwaseong (수원 화성 서노대)",
+  "files": [
+    "models/heroes/suwon-seonodae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.01,
+    37.2807758
+  ],
+  "notes": "Original geometry and textures by scripts/gen-seonodae.mjs. Tile 5,63 #58 (OSM contributors, ODbL). References https://en.wikipedia.org/wiki/Hwaseong_Fortress and Commons Seonodae_20081002.JPG. Estimated heights, steps, parapet and lighting. Exterior collision only."
+}

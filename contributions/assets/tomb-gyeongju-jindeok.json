@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-jindeok",
+  "kind": "landmark",
+  "name": "Gyeongju Tomb of Queen Jindeok (경주 진덕여왕릉)",
+  "files": [
+    "models/heroes/tomb-gyeongju-jindeok.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.201768,
+    35.88701
+  ],
+  "notes": "Moved about 20 m. Position read from an aerial view (Esri World Imagery, viewed only)."
+}

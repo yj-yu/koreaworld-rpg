@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "sky-cheongyang-cheonjang-bridge",
+  "name": "청양 천장호 출렁다리",
+  "gu": "충남 청양군",
+  "lat": 36.414885,
+  "lon": 126.915692,
+  "h": 20.68,
+  "exclusionRadius": 100,
+  "exclusionOutline": [
+   [
+    -75.82,
+    -63.98
+   ],
+   [
+    83.42,
+    53.69
+   ],
+   [
+    75.82,
+    63.98
+   ],
+   [
+    -83.42,
+    -53.69
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 113.27,
+ "meta": {
+  "id": "sky-cheongyang-cheonjang-bridge",
+  "r": 100,
+  "far": false,
+  "near": 1500,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/sky-cheongyang-cheonjang-bridge.glb","groundOffset":[-72.11,18.32,6.03],
+  "ry": -0.6364,
+  "coll": [
+   [
+    78.4,
+    81.6,
+    2.4,
+    3.3,
+    10.8
+   ],
+   [
+    78.4,
+    81.6,
+    -3.3,
+    -2.4,
+    10.8
+   ],
+   [
+    -80.7,
+    -78.3,
+    1,
+    2.8,
+    20.5
+   ],
+   [
+    -80.7,
+    -78.3,
+    -2.8,
+    -1,
+    20.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.414885,
+  126.915692,
+  103,
+  "실제 건물 청양 천장호 출렁다리"
+ ],
+ "i18n": {
+  "청양 천장호 출렁다리": "Cheongyang Cheonjang Lake Suspension Bridge",
+  "충남 청양군": "Cheongyang, Chungnam"
+ }
+}

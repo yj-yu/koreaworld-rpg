@@ -1,0 +1,19 @@
+{
+  "id": "sky-busan-oryukdo",
+  "kind": "landmark",
+  "name": "Busan Oryukdo Skywalk (부산 오륙도 스카이워크)",
+  "files": [
+    "models/heroes/sky-busan-oryukdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.12441,
+    35.100593
+  ],
+  "notes": "Original geometry by scripts/gen-seomyeon-details.mjs. U shaped glass floor over the cliff, opened October 2013, from https://www.busan.go.kr/eng/bsnews01/798767. Place (moved about 50 m), plaza and direction read by eye from an aerial view; blue girders, rails, kiosk and benches from the photo at https://english.visitkorea.or.kr/svc/whereToGo/locIntrdn/rgnContentsView.do?vcontsId=220533 (reference only). Estimated: heights, sections, rock surface."
+}

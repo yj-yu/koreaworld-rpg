@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-baekdudaegan",
+  "kind": "landmark",
+  "name": "Baekdudaegan National Arboretum (국립백두대간수목원)",
+  "files": [
+    "models/heroes/arboretum-baekdudaegan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.80549,
+    37.0023918
+  ],
+  "notes": "Plan, angle, position and the 11 m height from OpenStreetMap (ODbL). That this largest building at the arboretum is the visitor centre is inferred. Folded roofs, storeys, stone and timber cladding, openings and entrance are estimated; the marker moved about 1.7 km from an empty hillside to the building."
+}

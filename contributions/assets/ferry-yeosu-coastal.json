@@ -1,0 +1,19 @@
+{
+  "id": "ferry-yeosu-coastal",
+  "kind": "landmark",
+  "name": "Yeosu Coastal Ferry Terminal (여수항 연안여객선터미널)",
+  "files": [
+    "models/heroes/ferry-yeosu-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.732586,
+    34.738487
+  ],
+  "notes": "Yeosu coastal passenger terminal, 17 Yeogaekseonteomineol-gil. Original Blender exterior built on the existing 51 by 27 m plan. The Korea Tourism Organization photo https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8b6080ea-0ecc-4da8-8adf-2c4460cd28a5 shows the five-bay glass wall, tilted windows, ribbed bilingual name board, grey facing, folded blue awning on tapered white piers, projecting dark frame and white roof edge. Esri World Imagery shows a green roof deck, four blue vaults and two covered links to the quay. These sources are visual references only. Dimensions other than the mapped plan, street grade and steps, exact door positions, ends, harbour elevation, roof equipment and lighting are estimates for the game. No source imagery is embedded."
+}

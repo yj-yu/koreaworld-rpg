@@ -1,0 +1,19 @@
+{
+  "id": "station-city-mokpo",
+  "kind": "landmark",
+  "name": "Mokpo Train Station (목포역 역사)",
+  "files": [
+    "models/heroes/station-city-mokpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.3868,
+    34.7911
+  ],
+  "notes": "Mokpo Station, the southern end of the Honam Line. The outline and the 45 m front to the plaza are the building record in the regional map tiles of the game at 34.7911 N, 126.3868 E. The Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr) gives two storeys, finished in 1979 and extended in 2004. The flat green roofs with the two lower wings, the roof sign, the pale blue passage hall, the white L-shaped concourse over the tracks, the covered stairs and the blue canopies were compared by eye with a satellite picture; the platforms follow the OpenStreetMap platform outlines in the railway tiles. Facade materials, storey and bridge heights, bay widths, the clock, lift towers and lettering are estimates. The canopies are cut at 129 m north of the station; the real ones run further."
+}

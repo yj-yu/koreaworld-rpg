@@ -1,0 +1,19 @@
+{
+  "id": "ancient-gwangju-sinchangdong",
+  "kind": "landmark",
+  "name": "Sinchang-dong Site and Mahan Experience Center (광주 신창동 유적 마한유적체험관)",
+  "files": [
+    "models/heroes/ancient-gwangju-sinchangdong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.851361,
+    35.193168
+  ],
+  "notes": "Mahan experience centre at the Sinchang-dong site, Gwangju (Historic Site 375); address and coordinate from https://info.koreacharts.com/tour/3060959/contents.html. The plan is the two joined building outlines mapped at that coordinate. An aerial picture (Esri World Imagery) was looked at for comparison only and gives the roofs: standing-seam gables on the turned wing, the south bar and part of the long hall, solar panels on the neck and pale flat roofs between. One photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c3c2ada4-4ac5-4390-9d45-b8da54b3842d was looked at for comparison only; it confirms walls of thin charcoal brick, the dark coping with a steel rail, brown downpipes, the open corner porch with a glass lobby, the white name letters above it, the steps with a handrail and the shrubs under the wall. Estimated: all heights, the windows, the other fronts, the exact place of the porch in the long front, and the programme panel, whose text is reduced to colours."
+}

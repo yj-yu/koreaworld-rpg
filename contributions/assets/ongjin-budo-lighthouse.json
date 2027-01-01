@@ -1,0 +1,14 @@
+{
+  "id": "ongjin-budo-lighthouse",
+  "kind": "landmark",
+  "name": "Budo Lighthouse, Ongjin (옹진 부도등대)",
+  "files": ["models/heroes/ongjin-budo-lighthouse.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.347528, 37.149889],
+  "notes": "Unplaced original Blender tower exterior. Provisional WGS84 [126.347528, 37.149889] from the Budo AIS row at https://incheon.mof.go.kr/ko/page.do?menuIdx=4241. Base center Y=0, +Y up, +Z toward the door. Verify tower center, grade, entrance bearing and adjoining building interface before placement. The Incheon maritime office structure table at https://incheon.mof.go.kr/ko/page.do?menuIdx=1756 and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=595f8b4e-18a1-4cde-b796-a6b5b3573f7e give 15.2 m. The office prose gives 16 m. Both sources report 3 m diameter without a section datum. Using 15.2 m to the finial and 3 m near the gallery neck is an interpretation. Estimated XYZ bounds 4.68 x 15.20 x 4.68 m. The October 2010 courtyard view at https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001465497 and 12 October 2026 inspection at https://incheon.mof.go.kr/ko/board.do?bbsIdx=134662&menuIdx=1692 support the tapered shaft, projecting gallery, domed lantern, staggered stonework and keyed entrance hood. Two Blender reimport renders and ray checks verified the silhouette, paired window, relief and recessed doors. Course pitch 0.23 m, jamb projection beyond glazing 0.15 m, crest shape, paint, glazing and rail divisions are estimates. Rear openings and internal construction are unknown. See audit/regional-landmarks/ongjin-budo-lighthouse.md."
+}

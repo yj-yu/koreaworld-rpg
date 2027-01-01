@@ -1,0 +1,19 @@
+{
+  "id": "muju-taekwondowon",
+  "kind": "landmark",
+  "name": "T1 Arena, Taekwondowon, Muju (무주 태권도원 T1경기장)",
+  "files": [
+    "models/heroes/muju-taekwondowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.776515,
+    36.00962
+  ],
+  "notes": "The three-lobed pinwheel roof, solar panels, planted parking terrace and neighbouring white service block retain the original satellite-based plan. T1 Arena seats 4,571 and has 18,107 square metres of floor area. The Taekwondo Promotion Foundation's dusk view (https://www.tpf.or.kr/t1/contents/tkdfacility1_1.do) and its virtual tour (https://www.tpf.or.kr/tkdwon_vr/index.html, scenes 01, 01_1, 69 and 70) show the inclined glass, metal envelope, sloping entrance posts, plaza paving, lower canopy and railing. Earlier references include https://en.wikipedia.org/wiki/Taekwondowon and https://www.hankookilbo.com/news/article/201705180983265313. Height, openings, step and deck levels, lighting and use of the service block are estimates. The exterior extends to the closed doors. All new geometry and procedural textures are original. No photos, signs or logos are embedded."
+}

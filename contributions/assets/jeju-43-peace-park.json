@@ -1,0 +1,19 @@
+{
+  "id": "jeju-43-peace-park",
+  "kind": "landmark",
+  "name": "Jeju 4.3 Peace Park (제주 4.3 평화공원)",
+  "files": [
+    "models/heroes/jeju-43-peace-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.620675,
+    33.450882
+  ],
+  "notes": "Memorial hall of the Jeju 4.3 Peace Park. The official site and the Encyclopedia of Korean Culture (sources of the first version) describe four storeys over one basement and a form taken from a vessel. Position, the 76 x 56 m ellipse, the green glass rim, tan roof deck, oval glass dome with white ribs, arc of roof lights, louvred rows, roof plant, porch, canopies and garden walls were compared by eye with an aerial picture; no image was copied. The mapped footprint is 73 by 50 m. The height, the cladding below the rim, the number of openings, the glazed cut over the entrance, the lettering, the use of the south porch as main entrance and the heights of the garden pieces are estimates. Sculptures and name stones of the memorial are not reproduced."
+}

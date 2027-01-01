@@ -1,0 +1,159 @@
+.atlas .figure-credit:has(.model-launch){display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;column-gap:8px;row-gap:4px}
+.model-launch{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 13px;border:1px solid #c0d0ee;border-radius:99px;color:var(--blue);background:#fff;font-size:14px;font-weight:650;line-height:1.2;white-space:nowrap}
+.kr-pick:has(#kr-thumb):has(.model-actions){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+.kr-pick:has(.model-actions) #kr-thumb{width:clamp(60px,16vw,72px)}
+.kr-pick:has(.model-actions) #kr-thumb[width="240"]{width:clamp(84px,27vw,132px)}
+.kr-pick .model-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.model-actions:has(#kr-go[hidden]){display:none}
+.kr-pick .model-actions #kr-go{min-height:44px;margin:0}
+#kr-view-model{padding:5px 10px;gap:5px}
+#kr-view-model span{color:inherit}
+@media(max-width:360px){
+  #kr-view-model span{font-size:0}
+  #kr-view-model span::after{content:'3D';font-size:14px}
+}
+/* Leave the city pin and its action in view after a model visit. */
+@media(max-width:680px) and (max-height:760px) {
+  .from-model #kr-canvas{max-height:max(218px,100dvh - 350px)}
+  .from-model .kr-side{margin-top:8px}
+  .from-model .kr-query{margin:5px 0 3px}
+  .from-model .kr-pick{padding-top:8px}
+}
+@media(min-width:540px) and (max-width:680px) and (max-height:440px) {
+  .kr-map.from-model{display:grid;align-items:start;grid-template-columns:1fr 1fr;gap:0 3%}
+  .from-model #kr-canvas{max-height:100dvh}
+  .from-model .kr-side{margin-top:0;min-width:0}
+  .from-model #kr-view-model span{font-size:0}
+  .from-model #kr-view-model span::after{content:'3D';font-size:14px}
+}
+.north figcaption .model-launch{display:flex;margin-top:8px}
+.model-launch .ic,.north figcaption .model-launch .ic{font-size:16px;color:inherit}
+.model-launch:is(:hover,:focus-visible){background:var(--blue);border-color:var(--blue);color:#fff}
+.model-launch:active{transform:translateY(1px)}
+#model-room{
+  --glass:#ffffffed;--hair:#223d661f;--quiet:#48617f;--active:#1c4cb5;--hover:#d9e6fa;
+  --pad:clamp(16px,2.8vw,36px);
+  color:var(--ink);width:min(1360px,96vw);max-width:none;height:min(1024px,94dvh);max-height:none;
+  background:radial-gradient(ellipse at 50% 35%,#fff8ed 0%,#f1f3f6 46%,#d9e3ef 100%);
+  border-radius:18px;overflow:hidden;overscroll-behavior:contain;
+}
+#model-room[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#model-room.night{
+  --glass:#18263bee;--hair:#d8e7ff30;--quiet:#b4c6e1;--active:#315db9;--hover:#294268;
+  color:#f3f6ff;background:radial-gradient(ellipse at 50% 54%,#28415a,#112034 61%,#090f1a);
+}
+.model-head,.model-controls,.model-light,.model-head small,#model-room button,.model-foot{display:flex;align-items:center}
+.model-head{gap:16px;justify-content:space-between;padding:calc(var(--pad) * .76) var(--pad) 0;line-height:1.1}
+.model-head>div:first-child{flex:1;min-width:0}
+.model-head small{white-space:nowrap;word-spacing:.19em;gap:8px;letter-spacing:.09em;font:600 12px/1.3 var(--mono);color:var(--quiet)}
+.model-head small .ic{font-size:14px}
+.model-head h3{font-family:inherit;font-size:clamp(20px,2.15vw,34px);font-weight:650;line-height:1.28;letter-spacing:-.035em;margin:7px 0 0;overflow-wrap:anywhere}
+:root[lang=en] .model-head h3{font-family:var(--serif);font-weight:500}
+.model-light,.model-controls,#model-room [data-model-action=close],#model-room [data-model-action=retry]{
+  background:var(--glass);border-radius:99px;box-shadow:0 1px 3px #07152e0d,inset 0 0 0 1px var(--hair)
+}
+.model-light,.model-controls{padding:4px;gap:2px}
+#model-room button{justify-content:center;gap:6px;min-width:44px;height:44px;border-radius:99px;font:inherit;font-size:15px;font-weight:600;line-height:1}
+#model-room button:is(:hover,:focus-visible):enabled{background-color:var(--hover)}
+#model-room button:active:enabled{transform:scale(.95)}
+#model-room button:disabled{cursor:default;opacity:.45}
+#model-room .model-light button{padding:0 16px}
+#model-room .model-light button[aria-pressed=true]{color:white;background:var(--active)}
+.model-light .ic{width:18px;height:18px}
+#model-room .model-controls button{font-size:17px}
+#model-room .model-controls :is([data-model-action=in],[data-model-action=out]){font-size:24px;font-weight:400}
+#model-room .model-controls button:nth-child(2n+3){position:relative;margin-left:12px}
+.model-controls button:nth-child(2n+3)::before{content:"";position:absolute;left:-8px;width:1px;height:19px;background:var(--hair)}
+.model-stage{position:relative;isolation:isolate;min-height:0;min-width:0}
+.model-stage canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.model-stage canvas:active{cursor:grabbing}
+.model-status{position:absolute;inset:0;display:grid;place-items:center;align-content:center;padding:10px var(--pad);gap:12px;text-align:center;color:var(--quiet);font-size:15px}
+#model-room [data-model-action=retry]{padding:0 18px}
+#model-room[aria-busy=true] .model-status::before{content:"";width:22px;height:22px;border-radius:50%;border:3px solid var(--hair);border-top-color:var(--active);animation:model-spin .9s linear infinite}
+@keyframes model-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#model-room[aria-busy=true] .model-status::before{animation:none}}
+.model-foot{justify-content:center;flex-direction:column;padding:0 var(--pad) calc(var(--pad) * .68);gap:4px;text-align:center;color:var(--quiet)}
+.model-status p,.model-foot p{color:inherit}
+.model-foot p{margin:0;font-size:13px;line-height:1.35}
+.model-foot .model-controls{margin-bottom:10px;color:var(--ink)}
+.night .model-controls{color:#f1f7ff}
+.model-foot .model-source{font-size:12px}
+@media(max-width:700px),(max-height:520px){
+  #model-room{width:100vw;height:100dvh;border-radius:0;--pad:14px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .model-head{gap:8px}
+  .model-head small{font-size:10px}
+  .model-head h3{font-size:19px;margin-top:4px}
+  #model-room .model-light button{padding:0 11px;font-size:14px}
+  .model-foot .model-controls{margin-bottom:7px}
+}
+@media(max-width:510px){
+  #model-room .model-light button{font-size:0;gap:0;padding:0}
+  .model-light .ic{width:20px;height:20px}
+}
+@media(max-width:360px){
+  .model-foot{padding-inline:8px}
+  .model-head{padding-inline:10px}
+  .model-head h3{font-size:17px}
+  .model-foot .model-controls{gap:0}
+}
+@media(max-height:520px){
+  .model-head{padding-top:6px}
+  .model-head h3{font-size:18px}
+  .model-head small{display:none}
+  .model-foot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:10px;padding:0 12px 7px}
+  .model-foot .model-help{grid-column:1;grid-row:1;text-align:left}
+  .model-foot .model-controls{grid-column:2;grid-row:1;margin:0}
+  .model-foot .model-source{grid-column:3;text-align:right}
+  .model-foot p{font-size:11px;line-height:1.24}
+}
+@media(max-height:520px) and (max-width:560px){
+  .model-foot{display:flex;gap:5px}
+  .model-foot .model-help{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-width:319px){
+  #model-room{grid-template-columns:minmax(0,1fr)}
+  .model-foot{padding-inline:0}
+  .model-foot .model-controls{padding:3px}
+  #model-room .model-controls button:nth-child(2n+3){margin-left:0}
+  .model-controls button:nth-child(2n+3)::before{display:none}
+  .model-head{padding-inline:6px;gap:5px}
+}
+
+#model-room .model-head [data-model-action=choose]{display:inline-flex;min-width:0;max-width:100%;height:auto;min-height:44px;line-height:inherit;font:inherit;text-align:left;letter-spacing:inherit;gap:9px;border-radius:5px;vertical-align:top}
+#model-room .model-head [data-model-action=choose]:is(:hover,:focus-visible){background:none;color:var(--blue)}
+#model-room.night .model-head [data-model-action=choose]:is(:hover,:focus-visible){color:#abc9ff}
+#model-room .model-head h3{margin:0}
+.model-head [data-model-action=choose] .ic{height:23px;width:23px;padding:4px;background:var(--glass);color:var(--quiet);border-radius:50%;box-shadow:0 0 0 1px var(--hair);transform:rotate(90deg)}
+.model-head [aria-expanded=true] .ic{transform:rotate(-90deg)}
+#model-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* Keep the results above the actual control row, including wrapped captions. */
+#model-finder:not([hidden]){display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+#model-finder{--offset:calc(var(--pad) * .76 + 66px);position:absolute;grid-row:1/3;top:var(--offset);max-height:calc(100% - var(--offset) - 8px);left:var(--pad);z-index:2;width:min(410px,100% - 2 * var(--pad));background:var(--glass);border-radius:14px;padding:12px;box-shadow:0 16px 50px #0c1c4040,0 0 0 1px var(--hair);backdrop-filter:blur(15px)}
+#model-finder label{display:flex;align-items:center;gap:10px;border:1px solid var(--hair);border-radius:8px;padding:0 11px}
+#model-finder label:focus-within{outline:2px solid #6388dd}
+#model-search{min-width:0;width:100%;height:44px;border:none;outline:0;font:inherit;font-size:16px;color:inherit;background:none}
+#model-search::placeholder{color:var(--quiet)}
+#model-count{display:block;color:var(--quiet);font-size:13px;font-weight:600;padding:10px 8px 4px}
+#model-choices{overflow:auto;overscroll-behavior:contain;max-height:min(42dvh,350px);display:grid;gap:2px}
+#model-room #model-choices button{height:auto;min-height:44px;line-height:1.35;padding:8px 10px;text-align:left;justify-content:flex-start;border-radius:6px;overflow-wrap:anywhere}
+#model-room #model-choices button:focus-visible{outline-offset:-3px}
+#model-room #model-choices button[aria-current]{color:#fff;background:var(--active)}
+@media(max-height:520px){
+  #model-room #model-finder{--offset:8px;width:min(410px,100% - 2 * var(--pad) - 54px)}
+  #model-choices{max-height:350px}
+}
+
+@media(max-width:510px) and (min-height:521px){
+  .model-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:0}
+  .model-head>div:first-child{display:contents}
+  .model-head small{grid-row:1;grid-column:1}
+  .model-head h3{grid-column:1/-1;grid-row:2}
+  #model-room .model-head [data-model-action=choose]{min-height:44px}
+  #model-finder{--offset:68px}
+}
+@media(max-width:330px){
+  .model-head small .ic{display:none}
+  .model-head small{letter-spacing:0;word-spacing:normal}
+  .model-head{column-gap:4px}
+}
+@media print{.model-launch{display:none!important}}

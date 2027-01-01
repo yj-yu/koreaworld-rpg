@@ -1,0 +1,19 @@
+{
+  "id": "dam-imha",
+  "kind": "landmark",
+  "name": "Imha Dam Water Culture Hall (임하댐 물문화관)",
+  "files": [
+    "models/heroes/dam-imha.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.8836308,
+    36.540159
+  ],
+  "notes": "Dam figures (73 m high, 515 m long) from https://www.ktriptips.com/kor/tourspot/129025 . The tiled hall on its platform, the paved yard, the open pavilion and the round deck stand where an Esri World Imagery aerial view shows them (looked at only). That the tiled hall is the water culture hall is not confirmed. Heights, bays, posts, rails and colours are estimated."
+}

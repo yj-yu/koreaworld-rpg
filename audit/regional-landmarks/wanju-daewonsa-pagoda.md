@@ -1,0 +1,28 @@
+# Five-story Stone Pagoda of Daewonsa Temple, Wanju
+
+## Selection and site
+
+The worktree was clean at `38ae3f6c` after the Hampyeong round. Both tier-two entries, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu, already had committed hero GLBs and manifests. The local GLB, manifest, generator and placement inventories and available main and regional art trees had no matching Daewonsa hero. Wishlist #63 had no assignees or comments, and PR #73 concerned Busan Beomeosa. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+The provincial gazette documents the 2007 reconstruction and move of about 7 m to the raised terrace behind Daeungjeon. Its aerial locator and the later field oblique show the upper terrace looking down over temple roofs. The base of the model is the main pagoda slab above the loose terrace masonry. The manifest uses **[127.095813, 35.7325631]** in WGS84 lon/lat as a provisional temple locator. The OSM node represents Daewonsa as a whole. Local +Z faces the side used for the terrace review camera. The asset stays unplaced pending a stone-base centroid, true face bearing and ground contact at the terrace. The gazette gives 243 Moaksan-gil and the heritage interpretation gives 246. Both identify the pagoda behind the same hall. [Provincial gazette, printed pp. 65 and 68-69](https://www.jeonbuk.go.kr/upload_data/board_data/BBS_0000017/167291160135421.pdf#page=67) [Heritage interpretation](https://dh.aks.ac.kr/~heritage/wiki/index.php/완주_대원사_오층석탑) [OSM temple marker, contributors and ODbL](https://www.openstreetmap.org/node/4984948324)
+
+## Dimensions and construction
+
+| Feature | Published dimensions or observed construction | Model estimates |
+| --- | --- | --- |
+| Height and silhouette | The designation reports **2.62 m** and five roof stones. The KHS overview and the field views show a tall first body, close-set upper tiers, a pronounced contraction above the third roof and a low crown fragment. | About 1.45 m across the base. Nominal eave spans of 1.00, 0.86, 0.77, 0.64 and 0.63 m. Individual heights, radii and the crown profile are approximate. |
+| Pedestal | The gazette records two pedestal levels with partial losses, sloped caps and no underside molding on the upper cap. Its close-ups and the April field view show open joints beside the corner stones. | The exposed lower slab and upper pedestal are modeled with a sloping cap, separate corner and infill stones, and recessed vertical joints. The joint widths, hidden core and missing-stone contours are approximate. |
+| Upper stones | The gazette describes three low underside corbel steps and separate bodies on stories one and two. The field underside views show the bodies from story three rising out of the roof stone directly below. | The upper bodies continue as geometry within the stone below. The 13 mm corbel rise, roof corner lift and uneven erosion are visual estimates. Small surface markings and mortar repairs are omitted. |
+
+[KHS designation and representative oblique](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113503050000) [Gazette construction description](https://www.jeonbuk.go.kr/upload_data/board_data/BBS_0000017/167291160135421.pdf#page=67) [Gazette base and site photographs](https://www.jeonbuk.go.kr/upload_data/board_data/BBS_0000017/167291160135421.pdf#page=71) [Field photographs published 25 April 2024](https://12977705.tistory.com/8728411)
+
+## Blender verification
+
+- The [terrace render](wanju-daewonsa-pagoda-terrace.jpg) approximates the KHS overview and shows the tall first body, grouped upper roofs, narrowed top and short crown remnant. The major edge profiles match in order and relative taper. Surface wear and the pedestal damage are simplified.
+- The [low oblique render](wanju-daewonsa-pagoda-upper-stones.jpg) follows the field underside view. It exposes the three low steps beneath each roof and the continuous transition from the second through fourth roofs into the stone bodies just above. On reimport, 15 horizontal rays recovered the three step widths on each roof, and four probes distinguished the recessed pedestal joints from their projecting corner stones.
+
+The focused check passed at **583,016 bytes, 9,176 triangles, one draw call and zero textures** with zero warnings. The original geometry uses vertex colors. Reference photographs were viewed for comparison. The GLB uses meters, +Y up and a centered Y=0 base. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_wanju_daewonsa_pagoda.py -- --review`.
+
+## Next regional revision
+
+Queue Buan's Naesosa Three-story Stone Pagoda for an **outer eave wear** pass. The 31 January 2024 low view and reverse obliques show uneven losses on individual roof rims, while the existing mesh uses small generalized insets. Match the same corners across the dated views before changing the outer profiles. Check the full courtyard silhouette and the changed corners from below. The 2004 NRICH volume cited in the earlier handoff excludes Naesosa, and the dated photographs leave the 12 mm modeled groove's continuity and section unresolved. Carry those questions forward until a Naesosa-specific underside plan or close corner sequence is available. Keep the asset unplaced and preserve 3.46 m height, 1.43 m lower-pedestal span, 442,820 bytes, 8,588 triangles, one draw call and zero textures as its existing limits. [Buan baseline](buan-naesosa-pagoda.md) [Academy condition account](https://encykorea.aks.ac.kr/Article/E0012490) [2024 front, low and reverse views](https://dapsa.kr/blog/?p=127000) [NRICH volume](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=241&menuIdx=1046)

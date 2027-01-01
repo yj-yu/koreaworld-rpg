@@ -1,0 +1,19 @@
+{
+  "id": "songdo-centroad-middle",
+  "kind": "landmark",
+  "name": "Songdo Centroad Middle Tower (송도 센트로드 중앙 타워)",
+  "files": [
+    "models/heroes/songdo-centroad-middle.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6301996,
+    37.3990462
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-centroad.mjs. OpenStreetMap contributors (ODbL) outlines. Heights and floors from https://ko.wikipedia.org/wiki/송도_센트로드. Tower assignment, facade, roof, lighting and retail wing estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "astro-yeongcheon-bohyunsan",
+  "kind": "landmark",
+  "name": "Yeongcheon Bohyunsan Observatory (영천 보현산천문대)",
+  "files": [
+    "models/heroes/astro-yeongcheon-bohyunsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.977031,
+    36.164358
+  ],
+  "notes": "Box shaped rotating dome, L shaped slit, rear window and four floors from https://www.kasi.re.kr/boao/pageView/183. The plan of the telescope pad, research block, annexes and the two-dome building follows aerial views (Esri World Imagery, viewed only). Heights, windows, colours and terrace walls are estimated. The slit is modelled open."
+}

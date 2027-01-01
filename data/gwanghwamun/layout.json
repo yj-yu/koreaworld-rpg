@@ -1,0 +1,17 @@
+{
+  "note": "광화문광장 배치 보조 자료. holes, beds 이외 위치는 OSM에 없는 요소라 서울시 미디어허브 설명(mediahub.seoul.go.kr/archives/2005304, 2009341)과 거리뷰 눈 대조로 잡은 추정치(estimated)다. 이미지나 타일은 저장하지 않았다.",
+  "anchor": {"x": -110, "z": -740},
+  "holes": {
+    "h_south": [-96, -443], "bed_a": [-117, -483], "yi": [-92.5, -493], "haechi": [-97, -570],
+    "bed_b": [-132, -490], "bed_c": [-128, -571], "bed_d": [-128, -650], "bed_e": [-128, -703],
+    "sajeong": [-129, -765], "bed_f": [-130, -840], "sejong": [-96, -708], "lawn": [-111, -891]
+  },
+  "beds": {"h_south": "tree", "bed_a": "tree", "bed_b": "tree", "bed_c": "tree", "bed_d": "tree", "bed_e": "tree", "bed_f": "pine"},
+  "estimated": ["haechi", "tunnel", "waterway", "benches", "water_tables", "lights"],
+  "haechi": [[-117.9, -988.0], [-91.9, -988.0]],
+  "tunnel": {"x": [-121.5, -134.5], "z": [-540, -518]},
+  "waterway": {"x": -117.6, "z": [-863, -520]},
+  "benches": [[-126, -606], [-126, -630], [-128, -672], [-128, -684]],
+  "water_tables": [[-131, -618]],
+  "lights": [[-90.5, [-930, -440]], [-114.6, [-940, -440]]]
+}

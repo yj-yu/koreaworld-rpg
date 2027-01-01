@@ -1,0 +1,19 @@
+{
+  "id": "hamyang-sangnim-hamhwaru",
+  "kind": "landmark",
+  "name": "Hamhwaru Pavilion, Sangnim Forest (함양 상림 함화루)",
+  "files": [
+    "models/heroes/hamyang-sangnim-hamhwaru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7187978,
+    35.5245888
+  ],
+  "notes": "Three by two bays, two storeys, hip and gable roof, naturally bent lower posts, railing on four sides, moved from the south gate of the town wall in 1932: https://encykorea.aks.ac.kr/Article/E0062282 . Outline, height and angle from OpenStreetMap (ODbL), taken as the only building of that size in the forest. Front side, bay widths and stair are estimated."
+}

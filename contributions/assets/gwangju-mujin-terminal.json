@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-mujin-terminal",
+  "kind": "landmark",
+  "name": "Gwangju Bus Terminal, U-Square (광주종합버스터미널 유스퀘어)",
+  "files": [
+    "models/heroes/gwangju-mujin-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8793343,
+    35.1605874
+  ],
+  "notes": "Original exterior from scripts/gen-gwangju-mujin-terminal.mjs. OpenStreetMap contributors (ODbL). Height, circulation and lights estimated. See audit/regional-landmarks/gwangju-mujin-terminal.md."
+}

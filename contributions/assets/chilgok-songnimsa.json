@@ -1,0 +1,19 @@
+{
+  "id": "chilgok-songnimsa",
+  "kind": "landmark",
+  "name": "Songnimsa Temple, Chilgok (칠곡 송림사)",
+  "files": [
+    "models/heroes/chilgok-songnimsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.577652,
+    35.982172
+  ],
+  "notes": "Places and outlines from OpenStreetMap (ODbL) and an aerial view. Main hall front (five bays with narrow end bays, four, three and one leaves with flower, square and diagonal lattices, brackets between the posts except in the end bays and none on the gable sides) from the description at https://encykorea.aks.ac.kr/Article/E0073302; general form compared with public tourism photographs in an earlier round. Estimated: storey heights of the pagoda within its 16 m, bay widths and heights of the halls, colours, balustrade and terraces."
+}

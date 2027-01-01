@@ -1,0 +1,19 @@
+{
+  "id": "memorial-imsil-hogukwon",
+  "kind": "landmark",
+  "name": "Imsil National Cemetery (국립임실호국원)",
+  "files": [
+    "models/heroes/memorial-imsil-hogukwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.190646,
+    35.552252
+  ],
+  "notes": "The Memorial Gate and the Memorial Tower of the Imsil national cemetery on their real site. The position, the gate's footprint of 27 x 10.5 m with a lower wing at each end, the paved axis, the fan-shaped court with hedges and the places of the tower and relief walls follow the mapped outline and an aerial view used for looking only. The 26 m shaft, the flying figures and the group reliefs come from the published description of the grounds (https://www.ktriptips.com/kor/tourspot/1586632 gives the address). Shaft section, gate bays, brackets, colours and heights other than the shaft are estimated. The reliefs are plain stand-ins and copy no real carving. The court rises with the terrain model, so its steps may differ from the real ones."
+}

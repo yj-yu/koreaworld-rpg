@@ -1,0 +1,14 @@
+{
+  "id": "gongju-gapsa-flagpole",
+  "kind": "landmark",
+  "name": "Iron Flagpole at Gapsa Temple, Gongju (공주 갑사 철당간)",
+  "files": ["models/heroes/gongju-gapsa-flagpole.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "aiAssisted": true,
+  "noBrands": true,
+  "origin": [127.185395, 36.364761],
+  "notes": "Original procedural Blender model, unplaced. Provisional WGS84 127.185395 E, 36.364761 N from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123402560000&pageNo=1_1_1_1. https://encykorea.aks.ac.kr/Article/E0000909 reports a 15 m pole, 24 tubes of diameter 0.50 m and 3 m supports. Front and inner shoulder views from 2003 at https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=300. Estimated pedestal, seat, equal tube lengths, post profiles, relief, binding dimensions and finish. Export XYZ 2.78 x 15.53 x 1.64 m, ground center Y=0, front +Z. Blender reimport verified silhouette heights, outer shoulders, all tube lips, fifth-section triple binding and ten recesses. Confirm center, height datums, grade and bearing before placement. See audit/regional-landmarks/gongju-gapsa-flagpole.md."
+}

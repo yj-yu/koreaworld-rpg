@@ -1,0 +1,19 @@
+{
+  "id": "dam-paldang",
+  "kind": "landmark",
+  "name": "Paldang Dam on the Han river (팔당댐)",
+  "files": [
+    "models/heroes/dam-paldang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.279318,
+    37.526676
+  ],
+  "notes": "Original Blender model of the whole dam with its road. Name, dam outline, road line and the two houses on the plant deck are from OpenStreetMap contributors via Overture Maps (ODbL). Height 29 m, crest length 575 m and construction from 1966 to 1973 from the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0059712). The model covers the mapped 503 m of road and short banks. Fifteen gates are from a news report (https://www.ytn.co.kr/_ln/0103_202008042146099767). The long piers, the gate line with its walkway on the lake side, the teal hoist houses, the grating strip beside the road, the landings between the piers and the roofs, transformer row, hatches and portal house of the plant follow Esri World Imagery, viewed only. The road keeps the mapped line of the game, which runs up to 8 m beside the road in that picture near the plant. The lake level, 20 m of visible depth, gate and hoist shapes, all heights, lamps and wall details are estimates, and the last 35 m of road rise to the terrain of the game (est 1, approxDims, approxFacade). No photograph was found. Generated via scripts/blender/gen_hero_dam_paldang.py with vertex-coloured finishes, no copied imagery or logos."
+}

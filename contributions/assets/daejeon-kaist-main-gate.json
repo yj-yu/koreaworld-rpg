@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-kaist-main-gate",
+  "kind": "landmark",
+  "name": "KAIST Main Gate (대전 카이스트 정문 광장)",
+  "files": [
+    "models/heroes/daejeon-kaist-main-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.363777,
+    36.365802
+  ],
+  "notes": "Main gate of the Korea Advanced Institute of Science and Technology. Moved about 500 m south from the middle of the campus to the gate. Position, heading, the 21.6 m between the two pylons and the gatehouse roof compared with satellite imagery; the gatehouse stands on its mapped outline of 81 m2. Front compared with a public photograph (https://commons.wikimedia.org/wiki/File:KAIST_entrance_October,_2019_01.jpg): two tall granite pylons, each of a front and a rear pier with a notch near the top, a dark coping and a rough base, a low reddish granite name wall with a clipped hedge, a flat roofed gatehouse behind on the right. In reality the name wall and hedge stand on the island between the two lanes; the game draws one undivided road there, so they stand beside the right pylon, where the real gate has another low wall. The pylon height of about 11 m is estimated from the photograph by the distance between the pylons; pier sizes, joints, gatehouse walls, lamps and trees are estimates. Plain lettering, no emblem."
+}

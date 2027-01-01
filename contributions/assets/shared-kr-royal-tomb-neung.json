@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-royal-tomb-neung",
+  "kind": "landmark",
+  "name": "Joseon Royal Tomb Sacred Axis and Jeongjagak Ritual Hall Archetype (조선 왕릉 홍살문 참도 정자각과 능침 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-royal-tomb-neung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.17581,
+    37.748303
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing UNESCO Joseon royal tombs with crimson spiked hongsalmun gate, dual-level chamdo spirit road, T-shaped jeongjagak ritual hall with closed matbae giwa roofs and glowing hanji lattice doors, flanking square bigak stele pavilion with tortoise-pedestal stele, stepped earthen terraces, 3-sided gokjang wall, hemispherical grass tumulus with granite retaining curb, sangseok spirit table, glowing jangmyeongdeung tomb lantern, mangjuseok pillars, muninseok statues, stone guardian animals, Korean red pines, and deep -7.5 m hillside skirt (est, approxFacade, approxDims)."
+}

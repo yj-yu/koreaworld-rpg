@@ -1,0 +1,19 @@
+{
+  "id": "gumi-chaemijeong",
+  "kind": "landmark",
+  "name": "Chaemijeong Pavilion, Gumi (구미 채미정)",
+  "files": [
+    "models/heroes/gumi-chaemijeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.313167,
+    36.112457
+  ],
+  "notes": "Gate, bridge, walls and colours from the photo at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=5f353568-da7c-49b0-ab6e-5c0ab4b90c8b; bays and plan of the pavilion and of Guinjae from https://encykorea.aks.ac.kr/Article/E0055595; place, roof outlines and walls from an aerial view; for reference only and not stored. Estimated: heights, the shrine yard behind, the hall in the east, backs. The old characters on boards are left out. The bridge lies on the level because the map has no stream there."
+}

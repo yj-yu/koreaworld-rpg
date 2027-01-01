@@ -1,0 +1,19 @@
+{
+  "id": "yecheon-chogan-byeoldang",
+  "kind": "landmark",
+  "name": "Guest Hall of the Chogan Head House, Yecheon (예천권씨 초간종택 별당)",
+  "files": [
+    "models/heroes/yecheon-chogan-byeoldang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.397628,
+    36.692322
+  ],
+  "notes": "Hall modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 457, 12-0004570000000-37: 4 by 2 bays, three floored bays open to the front, one bay of heated rooms on the left divided in two, two leaves of boards at the side and back, railing all round, finely worked timbers inside. The narrow outer floor on four sides follows the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0038035), the square posts with plain bearing blocks the heritage wiki of the Academy of Korean Studies (dh.aks.ac.kr). Ochre plaster, papered doors, corner props, terrace, stelae and flower bed are read from the official photographs. Position, heading and size follow the mapped L shaped outline. Estimated: bay widths, heights, the rear wall, the range towards the main house beyond its outline, the carving of the inner frames and the strokes on the signboard."
+}

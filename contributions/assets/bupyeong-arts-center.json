@@ -1,0 +1,19 @@
+{
+  "id": "bupyeong-arts-center",
+  "kind": "landmark",
+  "name": "Bupyeong Arts Center (부평아트센터)",
+  "files": [
+    "models/heroes/bupyeong-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7049638,
+    37.4822909
+  ],
+  "notes": "Original model, curtain art and lighting in scripts/gen-bupyeong-arts-center.mjs. OpenStreetMap contributors (ODbL), way 665767084. Heights, stage rake and cladding estimated. See audit/regional-landmarks/bupyeong-arts-center.md."
+}

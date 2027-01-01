@@ -1,0 +1,19 @@
+{
+  "id": "samcheok-seongnaedong-catholic-church",
+  "kind": "landmark",
+  "name": "Seongnae-dong Catholic Church, Samcheok (삼척 성내동성당)",
+  "files": [
+    "models/heroes/samcheok-seongnaedong-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.161763,
+    37.443932
+  ],
+  "notes": "Registered heritage no. 141 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001410000000/32): built in 1957, one storey, 404 m2. Position, length and the projecting rooms come from the regional map, whose outline is coarse. Tower, pierced parapet, piers, windows, pediments and colours follow the official photographs, which show the front and the left side. Heights are read off them with the door as scale. The right side, the back and the planting are estimated."
+}

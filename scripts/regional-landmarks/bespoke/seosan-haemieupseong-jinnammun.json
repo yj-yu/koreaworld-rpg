@@ -1,0 +1,100 @@
+{
+ "hero": {
+  "id": "seosan-haemieupseong-jinnammun",
+  "name": "서산 해미읍성 진남문",
+  "gu": "충남 서산시",
+  "lat": 36.711495,
+  "lon": 126.547414,
+  "h": 13.17,
+  "exclusionRadius": 33,
+  "exclusionOutline": [
+   [
+    -15.5,
+    -28.86
+   ],
+   [
+    26.13,
+    19.75
+   ],
+   [
+    16.26,
+    28.21
+   ],
+   [
+    -25.37,
+    -20.4
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 36.71,
+ "meta": {
+  "id": "seosan-haemieupseong-jinnammun",
+  "r": 33,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/seosan-haemieupseong-jinnammun.glb",
+  "ry": -0.8625,
+  "coll": [
+   [
+    -6.6,
+    -1.75,
+    -4.4,
+    3.9,
+    4.7
+   ],
+   [
+    -14,
+    -6.6,
+    -0.6,
+    3.9,
+    4.7
+   ],
+   [
+    -31,
+    -14,
+    -4.2,
+    3.9,
+    4.7
+   ],
+   [
+    1.75,
+    6.6,
+    -4.4,
+    3.9,
+    4.7
+   ],
+   [
+    6.6,
+    14,
+    -0.6,
+    3.9,
+    4.7
+   ],
+   [
+    14,
+    31,
+    -4.2,
+    3.9,
+    4.7
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.711495,
+  126.547414,
+  36,
+  "실제 건물 서산 해미읍성 진남문"
+ ],
+ "i18n": {
+  "서산 해미읍성 진남문": "Seosan Haemieupseong Jinnammun Gate",
+  "충남 서산시": "Seosan, Chungnam"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "civic-daejeon-central-post",
+  "kind": "landmark",
+  "name": "Daejeon Post Office (대전우체국)",
+  "files": [
+    "models/heroes/civic-daejeon-central-post.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.433786,
+    36.328489
+  ],
+  "notes": "Daejeon Post Office, Daejeon-ro 757 in Won-dong, Dong-gu, about 400 m from exit 1 of Daejeon station (https://www.koreapost.go.kr/300/subIndex/2276.do); building of 2005 with seven storeys, two basements and 13,942 m2 on the site used since 1922 (https://www.koreapost.go.kr/300/subIndex/4682.do). The place formerly stood on an estimated point in Jung-gu 0.8 km away. The building is identified by road, distance from the station, storeys and floor area against the mapped outline, not by a labelled map. Position, outline, rounded corner, pale roof frame that runs on past the north west corner, roof garden, dark glass on the street side, seven bands of windows on the south end and the red strip at street level compared with satellite imagery. No ground photograph was available: heights, window divisions, entrance, back, wall colours and the place of the lettering are estimates. No imagery, emblem or logos."
+}

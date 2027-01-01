@@ -1,0 +1,19 @@
+{
+  "id": "waterfall-seogwipo-cheonjiyeon",
+  "kind": "landmark",
+  "name": "Seogwipo Cheonjiyeon Waterfall Entrance (서귀포 천지연폭포 입구)",
+  "files": [
+    "models/heroes/waterfall-seogwipo-cheonjiyeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.554621,
+    33.246772
+  ],
+  "notes": "Cheonjiyeon Waterfall with its horseshoe of basalt cliff, dark plunge pool, boulder bank and stream. The published size (about 22 m high, 12 m wide) is kept from the earlier model's sources. Place, bearing, the foot of the fall, the dark pool and the wooded rim were compared by eye with an aerial picture; no image was copied. The real pool is roughly 35 by 45 m and lies about 20 m below the stream; our coarse terrain does not have that gorge, so the cliff stands on the slope, the pool is about 22 m wide and spills over boulders to the lower ground. Cliff joints, planting, boulders and the viewing terrace (in reality further downstream) are estimates."
+}

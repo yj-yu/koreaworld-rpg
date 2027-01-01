@@ -1,0 +1,19 @@
+{
+  "id": "county-ganghwa-hall",
+  "kind": "landmark",
+  "name": "Ganghwa County Office, main building (강화군청)",
+  "files": [
+    "models/heroes/county-ganghwa-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4879706,
+    37.7465626
+  ],
+  "notes": "Original Blender model of the main building in Ganghwa-eup. Position and direction from Overture Maps and OpenStreetMap (ODbL). The roof layout, a green flat block and a small blue roof in the northwest, a long blue metal roof, the grey southeast end, the white front parapet and the full length of 76 m follow Esri World Imagery, viewed only; the picture leans, so parts can be 2 to 3 m off. The county web page lists rooms on five floors with an open roof on the fifth (https://www.ganghwa.go.kr/open_content/main/ganghwa/office/office.jsp), so four full storeys and a set back fifth are used in place of the 36.5 m of the map data. Storey height, the colour and window bands of the front, which the picture does not show, the glazed hall, porch, planters and the front side are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_county_ganghwa_hall.py with vertex colours only, no copied imagery, lettering or logos."
+}

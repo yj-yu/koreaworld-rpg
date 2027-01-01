@@ -1,0 +1,11 @@
+{
+  "source": "Which parks, price of the pedal boat (25,000 won, 30 minutes): Seoul city magazine 서울사랑 (opengov.seoul.go.kr/seoullove/33835069). Hours of Ttukseom, November to February included: mom-mom.net listing of the operator there. Hours of Yeouido: trazy.com listing (undated). Kayak and paddle board at Ttukseom, June to August, 10,000 won: mediahub.seoul.go.kr/archives/2015391.",
+  "estimates": "Spot of every jetty (between the floating buildings of river-floats.json; at Ttukseom and Jamsil next to piers mapped in OpenStreetMap, ways 877827714 and 839214550), its size, number of boats, the marked area, the hours of Mangwon and Jamsil, and the winter rest of Yeouido, Mangwon and Jamsil. flow: half the river speed of public/swim/swim.js, since the water near the bank is slower.",
+  "fields": "root: where the gangway meets the bank [x, z]. to: direction over the water. len: gangway to the pontoon. area: [side from, side to, ahead from, ahead to] in metres of the jetty's own frame. course: the three buoys [side, ahead]. hours: [from, to] by season; rest: closed months",
+  "places": [
+    { "id": "ttukseom", "name": "뚝섬한강공원", "root": [7920.7, 4190.0], "to": [-0.333, 0.943], "len": 18, "flow": [-0.14, -0.05], "area": [-46, 46, 5, 78], "course": [[10, 26], [27, 54], [-20, 44]], "summer": [10, 24], "winter": [11, 21], "rest": [], "kayak": { "months": [6, 7, 8], "hours": [10, 18] } },
+    { "id": "yeouido", "name": "여의도한강공원", "root": [-3513.0, 4578.0], "to": [0.737, -0.676], "len": 18, "flow": [-0.09, -0.12], "area": [-38, 11, 5, 84], "course": [[2, 28], [-8, 62], [-29, 42]], "summer": [9, 20], "winter": [11, 18], "rest": [12, 1, 2] },
+    { "id": "mangwon", "name": "망원한강공원", "root": [-7198.0, 1412.5], "to": [-0.588, 0.809], "len": 18, "flow": [-0.11, -0.1], "area": [-46, 46, 5, 78], "course": [[10, 26], [27, 54], [-20, 44]], "summer": [10, 20], "winter": [11, 18], "rest": [12, 1, 2] },
+    { "id": "jamsil", "name": "잠실한강공원", "root": [8617.0, 5258.0], "to": [0, -1], "len": 18, "flow": [-0.15, 0.01], "area": [-16, 72, 5, 74], "course": [[12, 26], [46, 50], [4, 56]], "summer": [10, 20], "winter": [11, 18], "rest": [12, 1, 2] }
+  ]
+}

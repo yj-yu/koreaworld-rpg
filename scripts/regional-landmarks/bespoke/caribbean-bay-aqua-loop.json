@@ -1,0 +1,111 @@
+{
+ "hero": {
+  "id": "caribbean-bay-aqua-loop",
+  "name": "캐리비안 베이 아쿠아루프",
+  "gu": "경기 용인시",
+  "lat": 37.29737,
+  "lon": 127.1995,
+  "h": 25.64,
+  "exclusionRadius": 57,
+  "exclusionOutline": [
+   [
+    -37,
+    0
+   ],
+   [
+    -28,
+    -5
+   ],
+   [
+    2,
+    -9
+   ],
+   [
+    20,
+    -9
+   ],
+   [
+    34,
+    -14
+   ],
+   [
+    55,
+    -14
+   ],
+   [
+    55,
+    -2
+   ],
+   [
+    40,
+    1
+   ],
+   [
+    20,
+    8
+   ],
+   [
+    -14,
+    8.5
+   ],
+   [
+    -26,
+    11.8
+   ],
+   [
+    -37,
+    12
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 173.06,
+ "meta": {
+  "id": "caribbean-bay-aqua-loop",
+  "r": 57,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/caribbean-bay-aqua-loop.glb",
+  "ry": 0,
+  "coll": [
+   {
+    "pts": [
+     [
+      -35.5,
+      2.5
+     ],
+     [
+      -27.5,
+      2.5
+     ],
+     [
+      -27.5,
+      11.5
+     ],
+     [
+      -35.5,
+      11.5
+     ]
+    ],
+    "h": 22.84
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.29737,
+  127.1995,
+  58,
+  "실제 건물 캐리비안 베이 아쿠아루프"
+ ],
+ "i18n": {
+  "캐리비안 베이 아쿠아루프": "Caribbean Bay Aqua Loop",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

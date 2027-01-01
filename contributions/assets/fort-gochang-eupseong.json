@@ -1,0 +1,19 @@
+{
+  "id": "fort-gochang-eupseong",
+  "kind": "landmark",
+  "name": "Gochang Eupseong Fortress (Moyangseong) (고창읍성 모양성)",
+  "files": [
+    "models/heroes/fort-gochang-eupseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7039785,
+    35.4316276
+  ],
+  "notes": "Gochang Eupseong (Moyangseong Fortress), Gochang. The north gate Gongbungnu keeps its former design (walls 4 to 6 m of random rubble, pavilion on base stones, outer wall and battlements after the Encyclopedia of Korean Culture, https://encykorea.aks.ac.kr, and Korean Wikipedia) and now stands on the mapped gate building. The whole ring of wall is new: its line, the half-round outer walls of the north, east and west gates with the side each opens to, and three square bastions follow aerial photographs looked at by eye, and its height follows the game terrain. Outside the north gate the wall face is drawn in large plain blocks. Wall thickness, the build and colours of the east and west gate pavilions, and all bay sizes are estimated. The water gates and the halls inside the fortress are not modelled."
+}

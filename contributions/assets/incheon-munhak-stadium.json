@@ -1,0 +1,19 @@
+{
+  "id": "incheon-munhak-stadium",
+  "kind": "landmark",
+  "name": "Incheon Munhak Stadium (인천 문학경기장)",
+  "files": [
+    "models/heroes/incheon-munhak-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6907521,
+    37.4350639
+  ],
+  "notes": "Original Blender model of the main stadium. The twenty-four tents, their scalloped outer edge, points near the rim, inner opening of 145 by 176 m, blue track, green pitch and the four stairs on the north side are placed after Esri World Imagery, viewed only. Slim white columns, spikes, steel ring, dark inner lattice ring, hanging screen and the open lower storey follow a public photo of the north side (https://tong.visitkorea.or.kr/cms/resource/60/1869660_image2_1.jpg, viewed only), the blue seats follow another from the same source. The roof engineers describe a membrane roof of 32,500 m2 over a main stand and a low curved stand (https://www.sbp.de/en/project/incheon-munhak-stadium/), PTFE coated glass fibre (https://www.birdair.com/birdair-portfolio/incheon-munhak-stadium/). Centre and plan size follow the open map outline (OpenStreetMap contributors, ODbL). Heights, tiers, column spacing, the south and east sides, seat pattern, track layout and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_munhak_stadium.py with three vertex-coloured finishes and no copied imagery, lettering or logos."
+}

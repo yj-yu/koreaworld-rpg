@@ -1,0 +1,19 @@
+{
+  "id": "everland-family-rides",
+  "kind": "landmark",
+  "name": "Everland Magic Land Family Rides (에버랜드 매직랜드 가족 놀이기구)",
+  "files": [
+    "models/heroes/everland-family-rides.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1992,
+    37.2927
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/family-tents.mjs. Places, radii and roof outlines: OpenStreetMap contributors (ODbL), ways 614535265 to 614535267, 614543452 to 614543456 and 474531843, set on the satellite picture (Esri World Imagery, viewed only), which also gives the canopy colours, the raised lantern of the bumper car hall, the ribbed arcade roof and the chequered roof. Estimates: all heights, posts, scallops, the vehicles under each canopy (no photograph was matched to a canopy), the fountain and the lights. No characters, logos or lettering."
+}

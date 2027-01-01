@@ -1,0 +1,19 @@
+{
+  "id": "busan-modern-history-annex",
+  "kind": "landmark",
+  "name": "Busan Modern and Contemporary History Museum Annex (부산근현대역사관 별관)",
+  "files": [
+    "models/heroes/busan-modern-history-annex.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.03117,
+    35.1026639
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL) and an aerial view; bays from the scale model on show inside and the corner from photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=1d2ceb99-df33-47ea-80c5-86865718fd8d, for reference only and not stored. Built in 1929 as a colonial land office, later an American cultural centre, now the annex of the museum. Estimated: heights (scaled from a photo), west, east and back walls, porch depth, roof plant."
+}

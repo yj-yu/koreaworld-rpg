@@ -1,0 +1,19 @@
+{
+  "id": "everland-lets-twist",
+  "kind": "landmark",
+  "name": "Everland Let's Twist (에버랜드 렛츠 트위스트)",
+  "files": [
+    "models/heroes/everland-lets-twist.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.200999,
+    37.292689
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/flat-rides.mjs, moving parts by movers.mjs in the same folder. Top Scan for 30 riders, open since 2008, as listed at https://coasterpedia.net/wiki/Let's_Twist. Place and outline: OpenStreetMap (ODbL) way 614535260; the satellite picture (Esri World Imagery, viewed only) shows a star of seat arms on a sand coloured deck beside a pale blue wall there. The map gives no name. Estimates: height of the hub, tilt and length of the boom, seats, colours and lights. No logos or lettering."
+}

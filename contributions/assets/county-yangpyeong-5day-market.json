@@ -1,0 +1,19 @@
+{
+  "id": "county-yangpyeong-5day-market",
+  "kind": "landmark",
+  "name": "Mulmalgeun rest square, Yangpyeong market (양평 물맑은시장)",
+  "files": [
+    "models/heroes/county-yangpyeong-5day-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4918057,
+    37.4900375
+  ],
+  "notes": "Original Blender model of the roofed rest square in the middle of Yangpyeong Mulmalgeun market with the stalls of a market day. Wikitree reports 1,048 square metres, a highest point of 15.9 m, a curved steel frame and clear ETFE membrane (https://www.wikitree.co.kr/articles/1179018). Gyeonggi Province describes about 400 shops and more than 200 street stalls on market days, days ending in 3 and 8, beside a stream (https://www.gg.go.kr/myggd/vol177/sub3_2.html). News reports say the roof renewed an old rest area in the middle of the market (https://www.kukinews.com/article/view/kuk202611300136, https://m.inews24.com/v/2032017). It stands on the round plaza that Esri World Imagery, viewed only, shows there; that picture is older than the roof, so the exact lot and turn stay an estimate. Division into three shells, 37 by 26 m plan, columns, stage, benches, name pylon and stalls are estimates (est 1, approxDims, approxFacade). The clear foil is shown as an opaque pale surface. Generated via scripts/blender/gen_hero_county_yangpyeong_5day_market.py."
+}

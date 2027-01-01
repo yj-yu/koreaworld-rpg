@@ -1,0 +1,19 @@
+{
+  "id": "yongin-gochogol-chapel",
+  "kind": "landmark",
+  "name": "Gochogol Catholic Chapel Station, Yongin (용인 고초골 공소)",
+  "files": [
+    "models/heroes/yongin-gochogol-chapel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.281194,
+    37.154355
+  ],
+  "notes": "Chapel station of the Catholic diocese of Suwon in the form of a Korean house, one storey, 124 m2, a type that changed step by step to serve worship. Five bays by three, white plaster between dark bent timbers, the lattice windows, the row of rafter ends under a white soffit, the deck of boards with its lower roof at the entrance end, the boarded gable and the dry stone walls follow the photographs of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007080000000-31; official photographs were compared by eye only. Estimated: the place: the official point lies on open ground, and the model takes the mapped outline of 119 m2 about 43 m north of it, the only one near that has the size and shape of the building. Which side faces the yard is read from the house in the background of the photographs. Heights, the rear side, the length of the walls and the trees are assumptions."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "tech-pohang-technopark",
+  "kind": "landmark",
+  "name": "Pohang Technopark (포항 테크노파크)",
+  "files": [
+    "models/heroes/tech-pohang-technopark.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.314007,
+    36.03627
+  ],
+  "notes": "Pohang Technopark main building and the venture building beside it, on their plans and heights in OpenStreetMap (ODbL). Floor count, facades, glass stair front, entrances and colours are estimated."
+}

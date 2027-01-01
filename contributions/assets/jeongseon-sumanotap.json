@@ -1,0 +1,19 @@
+{
+  "id": "jeongseon-sumanotap",
+  "kind": "landmark",
+  "name": "Sumanotap Pagoda at Jeongamsa Temple (정선 정암사 수마노탑)",
+  "files": [
+    "models/heroes/jeongseon-sumanotap.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.90228,
+    37.15722
+  ],
+  "notes": "Original procedural national treasure from scripts/gen-national-pagodas.mjs. See source for photo references. Approximate site, relief, dimensions and low night wash. No embedded reference image."
+}

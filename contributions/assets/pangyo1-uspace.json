@@ -1,0 +1,19 @@
+{
+  "id": "pangyo1-uspace",
+  "kind": "landmark",
+  "name": "Pangyo Techno Valley, Uspace 1 (판교테크노밸리 유스페이스1)",
+  "files": [
+    "models/heroes/pangyo1-uspace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1077636,
+    37.4005694
+  ],
+  "notes": "Offices of the first Pangyo Techno Valley on mapped outlines, heights and storeys (OpenStreetMap, ODbL). The south and east walls of Medipost and Twosun World follow a photograph on Wikimedia Commons that was looked at only. Uspace 1 follows an earlier wall note (silver frames, grey blue glass); the rhythm of its frames is an estimate. The walls of the five smaller offices, all storey heights, ground levels, rear walls, roof plant and lights are estimates. No logos or tenant signs."
+}

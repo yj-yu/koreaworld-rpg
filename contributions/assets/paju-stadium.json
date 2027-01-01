@@ -1,0 +1,19 @@
+{
+  "id": "paju-stadium",
+  "kind": "landmark",
+  "name": "Paju Stadium (파주스타디움)",
+  "files": [
+    "models/heroes/paju-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.78669,
+    37.756104
+  ],
+  "notes": "Original Blender model. The PAJU CITY lettering is part of the real seats. Outer rings, pitch and turn, roof edges and seat colours follow the satellite picture (Esri World Imagery, viewed only) and the mapped outline. Not compared with ground photographs. Heights, facade, roof structure, flood lights and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_paju_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

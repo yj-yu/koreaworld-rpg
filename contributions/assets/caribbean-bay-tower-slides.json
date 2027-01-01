@@ -1,0 +1,19 @@
+{
+  "id": "caribbean-bay-tower-slides",
+  "kind": "landmark",
+  "name": "Caribbean Bay Tower Raft and Tower Boomerang-go (캐리비안 베이 타워 래프트와 타워 부메랑고)",
+  "files": [
+    "models/heroes/caribbean-bay-tower-slides.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.19925,
+    37.29845
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/tower-slides.mjs. The pale tower, the orange channel to the north, the yellow channels to the east and west, the pink roofed hall and the shops follow the satellite picture (Esri World Imagery, viewed only). The names are matched from the shared tower, whose height of five floors and sharp bends are described at https://www.insight.co.kr/news/157388; the map gives no name. Estimates: all heights, which yellow channel continues where they cross, supports, raft lift, pools and lights. No logos or lettering."
+}

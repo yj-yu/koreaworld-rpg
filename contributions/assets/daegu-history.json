@@ -1,0 +1,19 @@
+{
+  "id": "daegu-history",
+  "kind": "landmark",
+  "name": "Daegu Modern History Museum (대구근대역사관)",
+  "files": [
+    "models/heroes/daegu-history.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5911255,
+    35.8717634
+  ],
+  "notes": "Former Daegu branch of the Industrial Bank of 1932. Plan from OpenStreetMap way 417152502, heights and openings by eye from one photograph of the two street fronts. The east and north walls, the relief patterns, the light well and the lit rooms are estimates. All textures are drawn in code."
+}

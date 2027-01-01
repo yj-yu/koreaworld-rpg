@@ -1,0 +1,14 @@
+# KO-OP (yj-yu/koreaworld-rpg) ai.txt
+# Policy: https://github.com/yj-yu/koreaworld-rpg/blob/main/AI-USE-POLICY.md
+# Attribution: https://github.com/yj-yu/koreaworld-rpg/blob/main/NOTICE
+
+User-Agent: *
+Disallow: *.glb
+Disallow: *.fmb
+Disallow: *.bin
+Disallow: *.webp
+Disallow: *.png
+Disallow: *.js
+Disallow: *.mjs
+Disallow: *.json
+Disallow: *.py

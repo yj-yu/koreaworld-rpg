@@ -1,0 +1,19 @@
+{
+  "id": "civic-gyeongbuk-office",
+  "kind": "landmark",
+  "name": "Gyeongbuk Provincial Government Andong (경상북도청 안동청사)",
+  "files": [
+    "models/heroes/civic-gyeongbuk-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.505536,
+    36.575941
+  ],
+  "notes": "Provincial office of 2016. The plan, with one great tiled roof, a flat roofed block around a court, two tiled forward wings and the cloister gate, was read from an Esri World Imagery aerial view (looked at only). Heights, facade grid and entrance columns are estimated."
+}

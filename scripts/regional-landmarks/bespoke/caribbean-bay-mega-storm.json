@@ -1,0 +1,123 @@
+{
+ "hero": {
+  "id": "caribbean-bay-mega-storm",
+  "name": "캐리비안 베이 메가스톰",
+  "gu": "경기 용인시",
+  "lat": 37.29685,
+  "lon": 127.1994,
+  "h": 28.46,
+  "exclusionRadius": 74,
+  "exclusionOutline": [
+   [
+    -34,
+    -34
+   ],
+   [
+    -30,
+    -41
+   ],
+   [
+    -22,
+    -43.5
+   ],
+   [
+    -14,
+    -45
+   ],
+   [
+    12,
+    -45
+   ],
+   [
+    40,
+    -30
+   ],
+   [
+    46,
+    -4
+   ],
+   [
+    34,
+    12
+   ],
+   [
+    48,
+    40
+   ],
+   [
+    48,
+    56
+   ],
+   [
+    36,
+    64
+   ],
+   [
+    18,
+    60
+   ],
+   [
+    4,
+    34
+   ],
+   [
+    -18,
+    18
+   ],
+   [
+    -28,
+    -8
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 180.79,
+ "meta": {
+  "id": "caribbean-bay-mega-storm",
+  "r": 74,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/caribbean-bay-mega-storm.glb",
+  "ry": 0,
+  "coll": [
+   {
+    "pts": [
+     [
+      18.5,
+      40.5
+     ],
+     [
+      31.5,
+      40.5
+     ],
+     [
+      31.5,
+      51.5
+     ],
+     [
+      18.5,
+      51.5
+     ]
+    ],
+    "h": 26.26
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.29685,
+  127.1994,
+  75,
+  "실제 건물 캐리비안 베이 메가스톰"
+ ],
+ "i18n": {
+  "캐리비안 베이 메가스톰": "Caribbean Bay Mega Storm",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "seosan-gaesimsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Gaesimsa Temple, Seosan (서산 개심사 대웅전)",
+  "files": [
+    "models/heroes/seosan-gaesimsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.590419,
+    36.747053
+  ],
+  "notes": "Documented: rebuilt in 1484, three bays by three, gable roof, bracket sets on and between the columns (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0001430000000|34); two steps of brackets outside, two stiff drooping tongues under a cut beam end, base of dressed ground stones, broad slabs and coping (https://encykorea.aks.ac.kr/Article/E0001680). Place and the 14 x 14 m roof follow the mapped outline. That outline is square, so the front is inferred: the L shaped residence stands front left of the hall in the photographs and in the outlines, which makes the hall face south by south-west. From the official photographs by eye: blue door frames, green lattice, dark pillar boards, four character board, five storey pagoda in the axis. Estimated: bay widths, heights, pagoda sizes, flower bed. The strokes on the boards are not the real letters."
+}

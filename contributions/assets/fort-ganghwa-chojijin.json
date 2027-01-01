@@ -1,0 +1,19 @@
+{
+  "id": "fort-ganghwa-chojijin",
+  "kind": "landmark",
+  "name": "Ganghwa Chojijin battery (강화 초지진)",
+  "files": [
+    "models/heroes/fort-ganghwa-chojijin.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.532196,
+    37.632634
+  ],
+  "notes": "Original Blender model of the restored oval battery Chojijin. Wall outline from OpenStreetMap (OpenStreetMap contributors, ODbL) as published by Overture Maps 2026-12-16. Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0057067) gives a wall about 4 m high, three gun places and over 100 musket places. The gate side and the gun house in the middle follow a satellite picture (Esri World Imagery, viewed only). The grass mound, the broad steps with a rope fence, the tan stone, the dark parapet and the two propped pines follow a tourism photo (https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=84087, viewed only). Mound height, stairs inside, gun house details, colours, stone sizes and night lamps are estimates (est 1, approxDims, approxFacade). No lettering. Generated via scripts/blender/gen_hero_fort_ganghwa_chojijin.py."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "opera-w-105",
+  "kind": "landmark",
+  "name": "Daegu Station Opera W 105 (대구역 오페라W 105동)",
+  "files": [
+    "models/heroes/opera-w-105.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5856067,
+    35.8791183
+  ],
+  "notes": "Original geometry by scripts/gen-opera-w.mjs. Footprints from OpenStreetMap contributors (ODbL). Facade, crown and night lighting estimated. See audit/regional-landmarks/opera-w.md."
+}

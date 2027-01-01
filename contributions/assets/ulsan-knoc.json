@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-knoc",
+  "kind": "landmark",
+  "name": "Korea National Oil Corporation Headquarters, Ulsan (한국석유공사 본사)",
+  "files": [
+    "models/heroes/ulsan-knoc.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3089849,
+    35.5650038
+  ],
+  "notes": "Original geometry and textures by scripts/gen-ulsan-knoc.mjs. Footprint from OpenStreetMap contributors (ODbL), way 886670381. Dimensions, exterior and lighting estimated. See audit/regional-landmarks/ulsan-knoc.md."
+}

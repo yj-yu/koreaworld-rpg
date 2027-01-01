@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-hyanggyo-lecture",
+  "kind": "landmark",
+  "name": "Korean Regional Hyanggyo Myeongnyundang Lecture Hall Archetype (한국 중형 향교 명륜당 은행나무 마당 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-hyanggyo-lecture.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5944,
+    35.8622
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing mid-size Korean regional hyanggyo compounds centered on a raised Myeongnyundang Confucian lecture hall with open wooden daecheongmaru colonnade, sweeping paljak giwa roof, warm hanji windows, 3-bay two-level Punghwaru entrance pavilion gate with open center bay, mature golden autumn ginkgo trees, granite bigak stele pavilion, courtyard lanterns, and low tiled perimeter damjang walls (est, approxFacade, approxDims)."
+}

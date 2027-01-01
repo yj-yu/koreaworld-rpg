@@ -1,0 +1,19 @@
+{
+  "id": "boseong-yeogwan",
+  "kind": "landmark",
+  "name": "Former Boseong Inn, Beolgyo (구 보성여관)",
+  "files": [
+    "models/heroes/boseong-yeogwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.343369,
+    34.843961
+  ],
+  "notes": "Inn in the Japanese house manner on two floors with 368.26 m2, known from a novel as Namdo Inn. Shop doors, pent roof, boarded upper storey, brick side wall, gate and hedge follow the photographs. The map has the block at right angles to the street and the rear wings; the one-storey front beside it is missing there and was added on the empty plot to the south, as the photographs show. The areas add up to the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001320000000-36; official photographs were compared by eye only. Estimated: heights, length of the street front (16 m), the court side, the pattern of papered panes."
+}

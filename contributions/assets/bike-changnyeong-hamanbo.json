@@ -1,0 +1,19 @@
+{
+  "id": "bike-changnyeong-hamanbo",
+  "kind": "landmark",
+  "name": "Changnyeong Hamanbo Bike Certification Center (창녕 함안보 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-changnyeong-hamanbo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5513567,
+    35.377306
+  ],
+  "notes": "Moved about 12 km east to the south end of the real weir; roads, footprints and angles from OpenStreetMap (ODbL). Estimated: which end the booth stands at, the lookout terrace, canopy, stone and all sizes. Moved about 33 m to the open green beside the weir road, off the road and the gap where it stood across them (aerial views, viewed only)."
+}

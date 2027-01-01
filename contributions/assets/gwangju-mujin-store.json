@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-mujin-store",
+  "kind": "landmark",
+  "name": "Gwangju Shinsegae (광주신세계)",
+  "files": [
+    "models/heroes/gwangju-mujin-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8826096,
+    35.1604973
+  ],
+  "notes": "Original exterior from scripts/gen-gwangju-mujin-store.mjs. OpenStreetMap contributors (ODbL). Estimated height and bay dimensions. Original art in the poster frames. See audit/regional-landmarks/gwangju-mujin-store.md."
+}

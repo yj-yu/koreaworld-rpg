@@ -1,0 +1,19 @@
+{
+  "id": "jonggak-sc-bank",
+  "kind": "landmark",
+  "name": "Standard Chartered Bank Korea headquarters at 47 Jong-ro (한국스탠다드차타드은행 빌딩)",
+  "files": [
+    "models/heroes/jonggak-sc-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.98240856242,
+    37.57106061289
+  ],
+  "notes": "Original procedural exterior. The bank locator https://www.standardchartered.co.kr/np/emap/index.jsp?ptfrm=HIN.KOR.INTRO.mega.korPerG1_6 identifies 47 Jong-ro, Gongpyeong-dong 100. The Korea Institute of Architects project record number 14007 describes the 22-storey headquarters, vertical stone ribs, low wing and three-storey diagonal entrance atrium facing the intersection. We infer that map lots 0_-2 #388 and 0_-1 #95 describe this one building. They share a 54.9 m wall, have one address pin, and total 3736.71 square metres against 3734.987 in https://www.aurum.re.kr/Bits/BuildingDoc.aspx?mm=4&num=1042&ss=1. The source heights 98.7 m and 77.8 m stay in the map. Only the streamed worker copies are shortened. The J-LIVE display on the fifth-floor roof is 43.9 by 10.9 m per https://cdn.cgv.co.kr/cgvpomscontent/BHP/omsResource/file/pdf/CGV_mediakit_2026.pdf#page=13. The change from a single screen to a folded three-sided screen is described at https://webzine.prosports.or.kr/page/vol12/view?idx=186. A central 17 m panel, equal 13.45 m returns and a 42 degree fold approximate the layout described at https://adtype.work/jonggak-j-live-billboard-ad. Public photo descriptions at https://www.newspim.com/news/view/20260629001054 and https://www.mt.co.kr/finance/2025/06/25/2025062516260766686 informed the pale stone, tinted glass, crown lettering and night lighting. The wing height, bays, door arrangement, canopy, service pavers, drains, equipment, colours and lighting are estimates. Underground areas are omitted. The lift and roof stairs serve gameplay. Lettering identifies the place. Display artwork and textures are original. No photograph, corporate logo artwork, advertisement or map imagery is included. Rebuild with scripts/gen-jonggak-sc-bank.mjs."
+}

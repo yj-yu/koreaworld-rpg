@@ -1,0 +1,19 @@
+{
+  "id": "jangheung-hyanggyo",
+  "kind": "landmark",
+  "name": "Jangheung County School (Jangheunghyanggyo) (장흥향교)",
+  "files": [
+    "models/heroes/jangheung-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.893398,
+    34.67448
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001070000000-36. Documented there and shown: the slope with outer gate, lecture hall and two dormitories in front and the shrine hall behind the inner gate, which parts the two courts. The side shrines were taken down in 1970 and are not shown. Read by eye from the official photographs: the outer gate with a raised middle roof, green painted timbers, red board leaves with discs in yellow and blue, a broad flight of steps between walls of stone, the lecture hall with dark posts, four leaves of light lattice in each middle bay, white panels, its name board, a rubble base and red gable boards, the dormitory of three wide bays with a gallery and a hipped roof, the lawn with its path of slabs. Estimated: every single place: the map has no outline of these halls. The court lies on the official point, the heading is that of the one mapped outline beside it (OpenStreetMap, Overture Maps, an angled house 23 m to the south, which stays as it is), and the front looks east south east, where the ground falls. The buildings follow the order of the record at round distances. All levels and heights on the smooth game ground, which falls more steeply than the photographs suggest, sizes and bays of the halls, the shrine hall, the inner gate, the second dormitory, the backs of all halls and the strokes on the board are estimates too. Left out: the upright board on the gate post, the ritual house of 1981 and the store."
+}

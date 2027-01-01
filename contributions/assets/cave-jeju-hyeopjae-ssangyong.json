@@ -1,0 +1,19 @@
+{
+  "id": "cave-jeju-hyeopjae-ssangyong",
+  "kind": "landmark",
+  "name": "Jeju Hyeopjae and Ssangyong Caves (제주 협재쌍용굴)",
+  "files": [
+    "models/heroes/cave-jeju-hyeopjae-ssangyong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.238201,
+    33.390126
+  ],
+  "notes": "Hyeopjaegul (about 100 m long, 10 m wide and 5 m high, https://www.visitjeju.net) and Ssangyonggul (393 m, https://encykorea.aks.ac.kr/Article/E0034116) lie under the woods, and the satellite picture (looked at for comparison only) shows no rock mound at the old pin. A visitkorea photo (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c89a48d4-d7be-4719-b364-d61a5af78ec0, looked at for comparison only) shows the entrance hall of the garden that holds the caves: orange tiles, white frame, dark stone wall, broad stone stair with a timber ramp and grey block paving. The satellite picture shows an orange roof with five skylights 145 m north-west of the old pin, on a mapped OpenStreetMap outline of 397 m2 (https://www.openstreetmap.org); taking it as the hall in the photo is our reading. The model was rebuilt there and the pin moved with it. The cave mouths themselves appear in no photo we could open, so none is modelled. The sides, rear windows, exact heights, name stone and basalt kerbs are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-honam-bank",
+  "kind": "landmark",
+  "name": "Former Honam Bank Mokpo Branch (구 호남은행 목포지점)",
+  "files": [
+    "models/heroes/mokpo-honam-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.386133,
+    34.788774
+  ],
+  "notes": "Brick bank of 1929 on two floors with 516 m2, five giant bays to the front and three to the side street, raised panels, granite caps, corner site. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000290000000-36; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: all heights, the lower rear wing, planting. Company signs on the photographs are left out."
+}

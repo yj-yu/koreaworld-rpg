@@ -1,0 +1,19 @@
+{
+  "id": "hwasun-unjusa-wabul",
+  "kind": "landmark",
+  "name": "Reclining Buddhas of Unjusa, Hwasun (화순 운주사 와불)",
+  "files": [
+    "models/heroes/hwasun-unjusa-wabul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8783317,
+    34.9246723
+  ],
+  "notes": "Procedural model of the two reclining stone Buddhas of Unjusa. A survey paper (https://www.accesson.kr/ksq/assets/pdf/40919/journal-37-2-182.pdf) gives the seated Buddha as 12.73 m long with a head of 4.0 by 2.67 m, shoulders 3.4 m, knees 6.23 m and relief 0.8 m, the standing one as about 10.3 m, a separate guardian of 4.41 m, heads to the south on the lower side, and the place as the bare rock on the summit of the ridge above the Chilseong stones; the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0075284) gives 12.7 and 10.26 m, evenly spaced robe folds, crossed legs on one and no legs on the other. Moved 18 m east onto the only patch of bare rock, about 13 by 15 m, that satellite imagery (looked at for comparison only) shows on that ridge, with the path from the valley and a timber deck on its east side. The faces, folds, hands, rock outline, joints, quarry marks, rope posts and all deck details are drawn by eye and are not a scan, and the distance to the guardian is shortened."
+}

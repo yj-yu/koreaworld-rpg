@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-station-link",
+  "kind": "landmark",
+  "name": "Yeongju Station footbridge, platform roofs and square (영주역 안전연결통로)",
+  "files": [
+    "models/heroes/yeongju-station-link.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6256747,
+    36.8109211
+  ],
+  "notes": "Covered way of 190 by 3 m opened in March 2026, the transfer bridge it continues, four platform roofs and the paved station square. Looks from press photographs of the city and the railway authority (www.imaeil.com/page/view/2026030309502721766, www.kyongbuk.co.kr idxno 4065725, www.newscj.com idxno 3380615), for reference only and not stored. Platforms and tracks from OpenStreetMap (ODbL). Estimated: exact line, all heights, pier places, bay lengths, colours, taxi shelter, benches and bollards. The lift does not move."
+}

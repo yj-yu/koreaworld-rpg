@@ -1,0 +1,19 @@
+{
+  "id": "peace-paju-odusan",
+  "kind": "landmark",
+  "name": "Odusan Unification Observatory, Paju (오두산 통일전망대)",
+  "files": [
+    "models/heroes/peace-paju-odusan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.677041,
+    37.773093
+  ],
+  "notes": "Original Blender model. Plan from the mapped outline (OpenStreetMap contributors via Overture Maps, ODbL) and the satellite picture (Esri World Imagery, viewed only), which agree on one long axis: stone wings, theatre block with a green roof, split lift tower, round observatory, lookout terrace and the walk along the east side. The entrance front with the stepped bronze coloured canopy, battered rough stone, slit windows and granite columns, the two tall glass storeys of the round hall, the set back crown and the split tower follow two Korea Tourism Organization photos (tong.visitkorea.or.kr 3512013 and 3512014, viewed only). The Encyclopedia of Korean Culture gives one basement and five storeys, opened in 1992, with fully glazed observation rooms (https://encykorea.aks.ac.kr/Article/E0038180). Heights are read from the photos; river side, plant, seating and lamps are estimates (est 1, approxDims, approxFacade). The terrain data is coarse on this summit, so the front steps run further down than in reality. The tower lettering and the ministry emblem are left out. Generated via scripts/blender/gen_hero_peace_paju_odusan.py with vertex-coloured finishes, no copied imagery or logos."
+}

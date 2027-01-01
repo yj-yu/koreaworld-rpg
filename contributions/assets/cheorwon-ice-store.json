@@ -1,0 +1,19 @@
+{
+  "id": "cheorwon-ice-store",
+  "kind": "landmark",
+  "name": "Cheorwon Ice Store (철원 얼음창고)",
+  "files": [
+    "models/heroes/cheorwon-ice-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.198232,
+    38.269363
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-24, Cheorwon, and its photographs, used for comparison only): concrete box of 12 by 10 m with walls 15 cm thick, built by a restaurant owner in the 1930s for ice from Sanmyeongho lake, roof lost in the Korean War. Stains, ribs inside, door slot, round shell holes, the wide hole at the foot, red traces of writing, gravel floor and spear railings follow the photographs. Estimated: there is no mapped outline. The shell stands 5.4 m east of the official point so that it clears the road on the map. Its height of 4 m, which wall carries which hole, and the red strokes, which cannot be read, are estimates."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "pohang-jukdo-market",
+  "kind": "landmark",
+  "name": "Pohang Jukdo Market (포항 죽도시장)",
+  "files": [
+    "models/heroes/pohang-jukdo-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.369175,
+    36.036241
+  ],
+  "notes": "Street line and neighbouring plots from OpenStreetMap; arcades cover nearly the whole market (https://kbmaeil.com/article/202011090291990). The gate, the 40 m of vaulted roof, stalls and all sizes are estimated."
+}

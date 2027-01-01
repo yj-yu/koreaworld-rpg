@@ -1,0 +1,19 @@
+{
+  "id": "gongju-magoksa-yeongsanjeon",
+  "kind": "landmark",
+  "name": "Yeongsanjeon Hall of Magoksa Temple, Gongju (공주 마곡사 영산전)",
+  "files": [
+    "models/heroes/gongju-magoksa-yeongsanjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.011693,
+    36.557776
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0008000000000|34, compared by eye with its official photographs. Documented: repaired in 1651 and the oldest building of the temple, five bays by three, gable roof, brackets on the columns only. Also documented (https://encykorea.aks.ac.kr/Article/E0017289): base of field stones, two bracket steps outside, one strut in every bay, a trapezoid carved as a lotus in front and plain behind, front tongues curled up or down and cut arms behind, posts and beams of naturally bent timber. Place and heading follow the mapped outline of 19 by 13.5 m, which is a little deeper than the eaves drawn here and seems to take in part of the bank. From the photographs by eye: turquoise lattice doors, the middle bay open, ochre gables without wind boards, red barge boards, a side door by the front corner, dark verse boards, two planted banks with rough stairs, name stones. The strokes on the name board are simplified. Estimated: bay widths, heights, rear wall, the second gable, how each timber bends, the height of the banks."
+}

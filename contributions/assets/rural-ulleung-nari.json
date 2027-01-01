@@ -1,0 +1,19 @@
+{
+  "id": "rural-ulleung-nari",
+  "kind": "landmark",
+  "name": "Ulleung Nari Basin Rest Pavilion (울릉 나리분지 쉼터)",
+  "files": [
+    "models/heroes/rural-ulleung-nari.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.87177,
+    37.52044
+  ],
+  "notes": "Forms follow the published description of the Nari log frame houses (one row of rooms, kitchen gap, udegi screen, maple shingle and silver grass roofs, separate privy, https://encykorea.aks.ac.kr/Article/E0040439). Placed about 45 m east on the nearest flat open field; it is a representative group, not the surveyed heritage plots. All sizes, yard, shelter and sign are estimated."
+}

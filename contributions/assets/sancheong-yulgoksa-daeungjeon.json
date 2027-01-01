@@ -1,0 +1,19 @@
+{
+  "id": "sancheong-yulgoksa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Yulgoksa Temple, Sancheong (산청 율곡사 대웅전)",
+  "files": [
+    "models/heroes/sancheong-yulgoksa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.966614,
+    35.416412
+  ],
+  "notes": "Main hall of Yulgoksa in Sancheong. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123803740000): 3 by 3 bays, hip and gable roof, multi-cluster brackets, patterned front lattices, rebuilt in 1679. The Encyclopedia of Korean Culture (E0042733) describes brackets with three steps on all four sides whose arms are cut round without tongues. The official photographs show turquoise doors in red frames, ochre side walls, the platform of squared stones with a flight of steps and a small stone pagoda. Place and heading follow the mapped outline (16.5 by 12.5 m, eaves). Estimated: bay widths, heights, the sets between the columns of the sides, the rear wall, the yard level, which follows the elevation data, and the simplified strokes of the name board."
+}

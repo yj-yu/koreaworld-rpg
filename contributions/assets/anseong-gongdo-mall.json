@@ -1,0 +1,19 @@
+{
+  "id": "anseong-gongdo-mall",
+  "kind": "landmark",
+  "name": "Starfield Anseong (스타필드 안성)",
+  "files": [
+    "models/heroes/anseong-gongdo-mall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1470667,
+    36.9945577
+  ],
+  "notes": "Original geometry from scripts/gen-anseong-gongdo-mall.mjs. OpenStreetMap contributors (ODbL). Estimated gallery roof, fins and lights. See audit/regional-landmarks/anseong-gongdo-mall.md."
+}

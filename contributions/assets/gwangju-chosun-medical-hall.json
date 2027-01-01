@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-chosun-medical-hall",
+  "kind": "landmark",
+  "name": "Chosun University College of Medicine Main Hall, Gwangju (광주 조선대학교 의학대학 본관)",
+  "files": [
+    "models/heroes/gwangju-chosun-medical-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.929549,
+    35.140473
+  ],
+  "notes": "Built in 1957 for the college of pharmacy, main hall of the college of medicine since about 1962; symmetrical about the middle entrance, rooms along a corridor on one side, high storeys with tall upright windows; 1,614 m2, which is the area on the ground. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005900000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of bays, the whole rear side, extent of the creeper, trees; the gilt name on the porch is only suggested. The garden steps down to the road and the arches of the rose garden are left out."
+}

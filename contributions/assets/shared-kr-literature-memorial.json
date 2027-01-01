@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-literature-memorial",
+  "kind": "landmark",
+  "name": "Korean Regional Hanok Literature Memorial Hall and Poetry Stele Garden Archetype (한국 지방 문학관 한옥 목조 기념관과 시비 정원 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-literature-memorial.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.71677,
+    37.81936
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional Hanok and timber literature memorial halls on granite stylobate with closed dark giwa paljak hip-and-gable roof, warm pine maru veranda, glowing hanji-lattice window doors and hanging porch lanterns, adjacent reading pavilion annex, natural-granite poetry stele (sibi) with recessed dark basalt tablet, low tile-capped stone courtyard wall with wide open entry, Korean red pines, sculpted stone garden lanterns, benches, and deep retaining skirt (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fport-hwaseong-gungpyeong",
+  "kind": "landmark",
+  "name": "Gungpyeong harbour, Hwaseong (화성 궁평항)",
+  "files": [
+    "models/heroes/fport-hwaseong-gungpyeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.68119,
+    37.1154953
+  ],
+  "notes": "Original Blender model of the harbour front. Hall positions follow the map data (OpenStreetMap contributors and others via Overture Maps, ODbL). The market with four vaulted metal roofs, two green decked middle blocks, violet cross lane and white barrel canopies, the violet L shaped roof of the west hall, the south mole and the fishing pier with a straight stem and a bow with two round ends follow a satellite picture (Esri World Imagery, viewed only). Telltrip reports a 193 m free fishing pier and two sales buildings (https://www.telltrip.com/domestic-travel/hwaseong-gungpyeong-port-sunset-fishing-pier/). Left out: the west landing, the north breakwater and the pavilion that stands on it, 430 m away. Heights, fronts, stalls, mole level, deck level, pile spacing, rails, lamps and colours of the walls are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_fport_hwaseong_gungpyeong.py, no copied imagery or logos."
+}

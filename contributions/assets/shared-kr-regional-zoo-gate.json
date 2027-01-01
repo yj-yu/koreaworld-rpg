@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-regional-zoo-gate",
+  "kind": "landmark",
+  "name": "Korean Regional Park Zoo Entrance Plaza and Shelter Archetype (한국 지방 공원형 동물원 정문 광장과 쉼터 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-regional-zoo-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1436,
+    35.8548
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean regional park zoos with twin curved glulam timber-and-stone entrance arches spanning a wide open walk-through central axis, symmetric ticket booths and visitor info kiosks with glowing fascia and warm suspended arch lanterns, rear shaded cedar pergola rest shelters with benches, grounded zelkova and pine park planters, unbranded trail-map signage totems, and warm bollards (est, approxFacade, approxDims)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "sinan-purple-bridge",
+  "kind": "landmark",
+  "name": "Purple Bridge, Sinan (신안 퍼플교)",
+  "files": [
+    "models/heroes/sinan-purple-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.119443,
+    34.713042
+  ],
+  "notes": "The purple footbridge between Duri village on Anjwado and Bakji islet, one of the bridges of Purple Island. Published length: 547 m for this part (https://xn--989a00af8jnslv3dba.com/wiki/퍼플섬, which also names the purple rails and floor). The model is 495 m long plus ramps, between two mapped shore roads, because our coast differs a little. Deck width 2.7 m, pile spacing, the raised middle for boats, rest decks with benches and shade frames, and the gates with the name 퍼플교 are estimated. The bridges to Banwol islet are not drawn."
+}

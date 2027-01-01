@@ -1,0 +1,19 @@
+{
+  "id": "goyang-aramnuri",
+  "kind": "landmark",
+  "name": "Goyang Aram Nuri Arts Center (고양아람누리)",
+  "files": [
+    "models/heroes/goyang-aramnuri.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.773977,
+    37.66113
+  ],
+  "notes": "Original Blender model of the five buildings around the central plaza. Outlines and names from Overture Maps (아람극장, 아람음악당, 아람미술관, 새라새극장, 아람누리도서관; OpenStreetMap contributors, ODbL). The Gyeonggi architecture map (https://ggarchimap.gg.go.kr/archives/gg_building-presentday/07/57/2577/) gives four storeys above ground, 36.5 m, perforated aluminium panels, clear double glazing and wood interiors. The concept architect describes a transparent glass screen wall behind the central plaza and a different palette for each street (https://www.kpf.com/project/ilsan-cultural-center). Heights of the lower buildings follow the map. Plan sizes and roofs (slatted canopies, finned skylights, side pergolas, white stage tower with a sloping west face, shed roofs, terraces, glazed plaza entrance and folded roof) follow the satellite picture (Esri World Imagery, viewed only); the library and gallery stand 8 to 14 m east of their map outlines there. The sunken lawn court is left out because the game ground cannot be cut. Which colour belongs to which building, stage tower plan, foyer depth, roof plates, columns, panel sizes, doors, plant and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_goyang_aramnuri.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

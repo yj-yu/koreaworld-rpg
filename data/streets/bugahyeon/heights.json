@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"-4_1/1233","n":"손기정로1길 어두운 외벽 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-4_1/556","n":"북아현로4나길 어두운 벽돌 건물","was":3.8,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-4_2/134","n":"굴레방로 밝은 석재 건물","was":4.3,"to":27,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-4_2/294","n":"손기정로 어두운 벽돌 건물","was":4.3,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-5_2/115","n":"굴레방로9길 외벽 건물","was":4.3,"to":11,"est":1,"source":"road view of Kakao Map, August 2024, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-5_2/249","n":"신촌로 어두운 외벽 건물","was":4.3,"to":18,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-5_2/387","n":"신촌로 어두운 유리 건물","was":3.5,"to":42,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-5_2/77","n":"신촌로34길 석재 건물","was":4,"to":11,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

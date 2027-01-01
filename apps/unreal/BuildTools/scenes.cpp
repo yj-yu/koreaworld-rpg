@@ -1,0 +1,114 @@
+// Portable test of the negotiated native scene reader, including unaligned
+// scene data, invalid dimensions, invalid transforms, and asset truncation.
+#include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+using namespace KoopScene;
+using Bytes=std::vector<Byte>;
+static Bytes File(const std::string& Path)
+{
+    std::ifstream In(Path,std::ios::binary);
+    assert(In);
+    return Bytes(std::istreambuf_iterator<char>(In),{});
+}
+static Bytes Corrupt(const Bytes& In,std::size_t Start)
+{
+    Bytes Copy=In;
+    for (unsigned K=0;K<4;++K) Copy.at(Start+K)=255;
+    return Copy;
+}
+int main(int Argc,char** Argv)
+{
+    assert(Argc>=3 && (KoopLayers::Supported(false)&KoopLayers::SceneData));
+    {
+        Pose Poses[2]{};
+        Poses[0].Style=Plate;
+        Poses[1].Style=Contact;
+        Poses[1].Mesh=7;
+        Scene Test;
+        Test.Items=reinterpret_cast<const Byte*>(Poses);
+        auto Loaded=[](const Pose&){return true;};
+        assert(!Test.Enclosed(Loaded));
+        Test.Count=2;
+        assert(!Test.Enclosed(Loaded));
+        for (const auto Style : {Solid,Tunnel})
+        {
+            Poses[1].Style=Style;
+            assert(!Test.Enclosed([](const Pose& Posed){return Posed.Mesh==8;}));
+            assert(Test.Enclosed([](const Pose& Posed){return Posed.Mesh==7;}));
+            Test.Options=Exterior;
+            assert(!Test.Enclosed(Loaded));
+            Test.Options=0;
+        }
+    }
+    const std::string Dir=std::string(Argv[1])+"/";
+    std::size_t N=0,M=0,Invalid=0,Draws=0,Signs=0;
+    std::unordered_set<U32> Seen,Panels;
+    const auto Asset=[&](U32 Id){return File(Dir+"Scene_"+std::to_string(Id)+".ksb");};
+    for (int J=2;J<Argc;++J)
+    {
+        const auto Raw=File(Dir+Argv[J]+".kwf");
+        const auto Size=Raw.size();
+        KoopLayers::Frame Frame;
+        assert(Frame.Open(Raw.data(),Size));
+        const auto& S=Frame.Secondary;
+        assert(S.Items && S.Count>1 && !S.At(S.Count).Slot);
+        const std::size_t At=S.Items-Raw.data();
+        KoopLayers::Frame Broken;
+        assert(!Broken.Open(nullptr,Size) && !Broken.Secondary.Count);
+        assert(!Broken.Open(Raw.data(),Size-1) && !Broken.Secondary.Items);
+        for (int Offset : {-16,-12,-8,-4,0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60})
+        {
+            auto Damaged=Corrupt(Raw,At+Offset);
+            assert(!Broken.Open(Damaged.data(),Size) && !Broken.Secondary.Items);
+            ++Invalid;
+        }
+        auto Duplicate=Raw;
+        std::memcpy(Duplicate.data()+At+64,Raw.data()+At,4);
+        assert(!Broken.Open(Duplicate.data(),Size));
+        for (U32 I=0;I<S.Count;++I)
+        {
+            const auto Posed=S.At(I);
+            assert(Posed.Valid());
+            ++Draws;
+            if (Posed.Image && Panels.insert(Posed.Image).second)
+            {
+                const auto Data=Asset(Posed.Image);
+                Sign Image;
+                assert(Image.Open(Data.data(),Data.size()));
+                ++Signs;
+                assert(!Image.Open(Data.data(),Data.size()-1) && !Image.Pixels);
+                assert(!Image.Open(nullptr,Data.size()) && !Image.Width);
+                for (const U32 Offset : {0,4,8,12})
+                {
+                    auto Wrong=Corrupt(Data,Offset);
+                    assert(!Image.Open(Wrong.data(),Wrong.size()));
+                    ++Invalid;
+                }
+            }
+            if (!Seen.insert(Posed.Mesh).second) continue;
+            const auto Data=Asset(Posed.Mesh);
+            KoopGeometry::View View;
+            assert(Shape(View,Data.data(),Data.size()));
+            N+=View.Vertices;
+            M+=View.Indices;
+            assert(!Shape(View,Data.data(),Data.size()-1) && !View.Vertices);
+            if (Seen.size()>7) continue;
+            for (const std::size_t Offset:std::vector<std::size_t>{0,4,8,12,16,28,40,48,56,Data.size()-4})
+            {
+                auto Wrong=Corrupt(Data,Offset);
+                assert(!Shape(View,Wrong.data(),Wrong.size()));
+                ++Invalid;
+            }
+        }
+    }
+    assert(N && M && Signs);
+    std::cout<<"SCN1: "<<Draws<<" draw records, "<<Seen.size()<<" meshes, "<<Signs
+        <<" signs, "<<N<<" vertices, "<<M/3<<" triangles, "<<Invalid<<" damaged inputs rejected.\n";
+}

@@ -1,0 +1,19 @@
+{
+  "id": "changwon-house",
+  "kind": "landmark",
+  "name": "Changwon House (창원의 집)",
+  "files": [
+    "models/heroes/changwon-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.681486,
+    35.2444139
+  ],
+  "notes": "Old house of the Sunheung An family, restored 1984 to 1986 (https://m.go.seoul.co.kr/news/2016/02/22/20160222012001). Places, turns and lengths of the halls follow the aerial view. The front gate with its name board, white panels and rod screen, the seven bay long hall with lattice windows over brick, the red pavilion and the octagonal pavilion follow the visitor photos listed at https://info.koreacharts.com/tour/130318/contents.html (viewed only). Heights, which range is the long hall of the photo, the wall line and the spot of the octagonal pavilion are estimated."
+}

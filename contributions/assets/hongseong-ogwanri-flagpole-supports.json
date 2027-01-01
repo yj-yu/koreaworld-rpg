@@ -1,0 +1,14 @@
+{
+  "id": "hongseong-ogwanri-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports in Ogwan-ri, Hongseong (홍성 오관리 당간지주)",
+  "files": ["models/heroes/hongseong-ogwanri-flagpole-supports.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.668059929059, 36.6036916608023],
+  "notes": "Original procedural Blender geometry. Unplaced. Provisional WGS84 [126.668059929059, 36.6036916608023] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123405380000&pageNo=1_1_1_0 . Origin at grade below the socket center, Y up, local +Z toward the longer projecting end. Confirm center, ground exposure and bearing before placement. KHS gives a 0.78 m gap and 4.8 m height (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123405380000&ctptUid=13898859670592200407). AKS gives 4.7 m and describes paired outer ribs and inner pin seats (https://encykorea.aks.ac.kr/Article/E0064170). Used approximate exposed profiles from 2017 survey sheets 04 to 06 and 09 (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748266347900426&ctptNo=1123405380000&ctptUid=13898859670592200407). Model bounds 2.62 x 4.66 x 2.40 m. Estimated post sections, 0.31 m socket diameter, groove depths, erosion and colors. Blender reimport rays and three renders verified taper, unequal feet, twin ridges, recessed pin seats and circular socket. See audit/regional-landmarks/hongseong-ogwanri-flagpole-supports.md."
+}

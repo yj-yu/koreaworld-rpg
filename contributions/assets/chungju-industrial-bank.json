@@ -1,0 +1,19 @@
+{
+  "id": "chungju-industrial-bank",
+  "kind": "landmark",
+  "name": "Former Joseon Siksan Bank, Chungju Branch (구 조선식산은행 충주지점)",
+  "files": [
+    "models/heroes/chungju-industrial-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.934846,
+    36.970526
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-683, Chungju, and its photographs, used for comparison only): branch finished in December 1933, timber frame with rendered walls, mansard roof, tall windows and restrained art deco ornament. Portal, paired windows, scalloped band, cornice and dormers follow the old photograph in the record and the ones of 2017. Estimated: the front faces the street in the west, read from the aerial photograph; heights from proportions, the rear and the north side. The house behind the bank, part of the listed 375 m2, has no mapped outline and is not modelled."
+}

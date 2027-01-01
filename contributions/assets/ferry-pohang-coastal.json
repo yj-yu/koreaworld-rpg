@@ -1,0 +1,19 @@
+{
+  "id": "ferry-pohang-coastal",
+  "kind": "landmark",
+  "name": "Pohang Coastal Ferry Terminal (포항항 여객선터미널)",
+  "files": [
+    "models/heroes/ferry-pohang-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.378819,
+    36.051531
+  ],
+  "notes": "Own model of the Pohang ferry terminal: two white flat-roofed blocks with a metal barrel vault between them, blue glass wedge and quay canopies. 2,916 m2, two floors (https://pohang.mof.go.kr/ko/page.do?menuIdx=2743). The outline and roof parts were read off an aerial view, which was only looked at and is not stored. Heights, openings, stone joints and colours are estimated."
+}

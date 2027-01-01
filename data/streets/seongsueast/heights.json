@@ -1,0 +1,12 @@
+{ "rows": [
+  {"id":"14_5/166","n":"연무장17길 밝은 외벽 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"14_5/390","n":"연무장길 어두운 석재 건물","was":7,"to":18,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"14_5/407","n":"연무장19길 밝은 외벽 건물","was":4,"to":7.2,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_4/29","n":"아차산로11가길 석재 건물","was":4,"to":18,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/314","n":"동일로 어두운 벽돌 건물","was":4.3,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/317","n":"동일로20길 밝은 외벽 건물","was":7,"to":27,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/326","n":"동일로 유리 건물","was":10.5,"to":27,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/328","n":"아차산로22길 밝은 외벽 건물","was":7,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/448","n":"아차산로21길 어두운 벽돌 건물","was":3.8,"to":12.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"15_5/450","n":"아차산로21길 벽돌 건물","was":3.8,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

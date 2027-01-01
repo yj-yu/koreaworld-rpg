@@ -1,0 +1,19 @@
+{
+  "id": "incheon-dapdong-cathedral",
+  "kind": "landmark",
+  "name": "Incheon Dapdong Cathedral (인천 답동성당)",
+  "files": [
+    "models/heroes/incheon-dapdong-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6299437,
+    37.4710891
+  ],
+  "notes": "Original Blender model. Position and ground plan follow the building outline in Overture Maps and OpenStreetMap (ODbL). Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0047072): Latin cross plan with three aisles, Romanesque, red brick with granite dressings, round arched doors at the centre and both sides with arched windows above, octagonal tops on the central belfry and the two side turrets. Rebuilt in 1937 with brick walls around the older church (https://www.incheon.go.kr/goodmorning/GOOD010301/view?nttNo=1849973). Roof after satellite pictures: one unbroken gable that runs to the end of the apse, with two rows of small vents. Heights, bay count, low side arms, buttresses, copper colour, side porch and annex elevations, window colours and night lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_dapdong_cathedral.py with three vertex-coloured finishes, no copied imagery or logos."
+}

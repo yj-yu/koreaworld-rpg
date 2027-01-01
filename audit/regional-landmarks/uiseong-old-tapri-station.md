@@ -1,0 +1,31 @@
+# Former Tap-ri Station, Uiseong / 의성 구 탑리역
+
+## Scope and sources / 범위와 출처
+
+Both tier-two entries, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu, already have committed GLBs, manifests and generators. The preceding round revised the Mireuksa supports in Iksan. Uiseong already has stone heritage assets, including the nearby Tamni Pagoda. The station house adds a rural railway building from the wishlist. The hero, manifest, generator, audit, placement and checked art branch inventories showed no matching station house. Wishlist #63 had no assignees or comments, the open regional PR #73 covers Busan Beomeosa, and Cheomseongdae has a dedicated branch. [Wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Regional PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+Korail describes the fortress-inspired 1997 structure. The February 2025 Uiseong County forecourt photograph establishes the building at Tapri 5-gil 31 after train service ended on 20 December 2024. It shows the entrance and both arched tower windows covered with ribbed metal. The February 2023 straight view establishes the front merlon spacing and gives a clearer view up to the twin crowns. The September 2023 county oblique shows the set-back doors below the voussoirs and the returns on the towers. The June 2007 track-side view shows the paired crowns around a second arch, with lower bands over the adjoining wing doors. The track side is modeled from that older view, with its post-closure state unresolved. The geometry and color are original. Public photographs were consulted visually. [Korail, November and December 2024](https://www.korailstory.com/page/vol05/08.html) [County post-closure report, February 2025](https://blog.naver.com/uiseong-good/223764504843) [County entrance photograph](https://cdn.welfarehello.com/naver-blog/production/uiseong-good/2025-02/223764504843/uiseong-good_223764504843_12.jpg) [Commons forecourt, 13 February 2023](https://commons.wikimedia.org/wiki/File:탑리역_역사_광장측.png) [County oblique, September 2023](https://www.welfarehello.com/community/hometownNews/43a2fe24-7366-4eb5-b42c-e0b564b79237) [Commons track side, 24 June 2007](https://commons.wikimedia.org/wiki/File:Korail_Jungang_Line_Tap-ri_Station.jpg)
+
+## Plan and scale / 평면과 치수
+
+The address-matched rectangle in OpenStreetMap is approximately 33.12 by 11.95 m, derived from the four corner coordinates of way 498006405 using local east and north distances. Its centroid is [128.682765, 36.259769] in WGS84 longitude and latitude. The forecourt access is on the west-southwest side, opposite the track corridor. The mapped long edge runs about 337 degrees true in the northward direction, giving an outward forecourt normal of about 247 degrees true. The independently published railway directory locator, [128.68286, 36.25966], falls near the south end. Older community pins disagree with the addressed footprint. The estimate uses the mapped footprint center and remains provisional until the threshold grade, exact alignment and present exterior are independently checked. [OSM station footprint](https://www.openstreetmap.org/way/498006405) [OSM forecourt access](https://www.openstreetmap.org/way/839991943) [Railway directory and address](https://k-raildex.com/stations/stn-tap-ri/)
+
+The export uses meters and Y-up. The base is centered at Y=0 and the forecourt faces local +Z. X and Z bounds follow the mapped envelope. No surveyed elevation was found. The 6.48 m overall height, 6.37 m tower crowns, 3.90 m wing roof edges, 4.32 m clear arch span and 1.14 m arch rise are photographic model estimates. The massing, brackets of the sign, window spacing away from the central entrance, roof behind the parapets, stone finish and rib profile are simplified. The original Hangul sign shows the station name in plain lettering. The model excludes the tracks, planting, furnishings and interior.
+
+## Blender verification / 블렌더 검증
+
+Run `blender -b --python-exit-code 1 --python scripts/blender/gen_hero_uiseong_old_tapri_station.py -- --review` to rebuild, reimport and check the GLB.
+
+- The [forecourt render](uiseong-old-tapri-station-forecourt.jpg) shows the low wings, two higher crenellated towers and the lower parapet between them. Vertical rays on the reimported mesh verified all three heights. Horizontal rays verified open gaps between the tower merlons.
+- The [entrance oblique](uiseong-old-tapri-station-entrance-oblique.jpg) shows the wedge-shaped arch stones, taller keystone and recessed corrugated closure visible in the county photograph. Rays checked the keystone and a flank of the arch, the recess behind the arch crown and the depth change across adjacent shutter ribs.
+- The [track-side render](uiseong-old-tapri-station-track-side.jpg) checks the corresponding arch and lower wing bands against the 2007 photograph. Rays confirmed the separate track-side keystone and reveal. The current rear enclosure and door arrangement still need a dated view.
+
+The focused GLB and manifest checks passed at 1,459,708 bytes, 18,732 triangles, one draw call, zero textures and zero warnings. The asset remains unplaced.
+
+## Next regional revision / 다음 지역 수정
+
+Carry forward the Gurye Hwaeomsa Gakhwangjeon stone lantern north plinth corner. The 2013 measured survey, printed pp. 182-183, identifies an uncarved block near the north corner. The current GLB repeats paired recesses on all eight faces. Obtain a compass-keyed elevation or a close north-corner view of the restored masonry before changing the recess pattern. Check the courtyard silhouette and a low plinth detail. Preserve the existing unplaced status, bounds, ceiling of 224,108 bytes and 8,932 triangles, one draw call and zero textures. [Gurye measured survey and model audit](gurye-hwaeomsa-gakhwangjeon-lantern.md#roof-underside-courses)
+
+## 한국어 요약
+
+의성군 금성면 탑리5길 31에 남은 구 탑리역 외관을 블렌더에서 만들었다. 2023년 정면과 사선 사진, 2025년 2월 폐역 후 사진, 2007년 선로 쪽 사진을 대조했다. 정면에는 두 탑의 성가퀴, 쐐기돌이 있는 아치와 안쪽으로 들어간 물결판을 구현했다. 선로 쪽 폐역 후 상태는 확인이 필요하다. OpenStreetMap 건물 외곽에서 가로 33.12 m와 깊이 11.95 m를 구했다. 높이 6.48 m와 개별 부재 치수는 사진에 근거한 추정이다. 내보낸 GLB를 다시 불러와 전체 윤곽, 성가퀴의 틈, 양쪽 아치와 정면 물결판 깊이를 확인했다. 출입구 지면 높이와 실제 방위를 독립적으로 확인할 때까지 배치를 보류한다. 다음 수정은 구례 화엄사 각황전 앞 석등 하대석 북쪽 모서리의 무문석 범위를 확인하는 작업이다.

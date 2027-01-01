@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-industrial-bank",
+  "kind": "landmark",
+  "name": "Former Korea Development Bank, Daejeon Branch (구 산업은행 대전지점)",
+  "files": [
+    "models/heroes/daejeon-industrial-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.431118,
+    36.330385
+  ],
+  "notes": "Built in 1937 as the Daejeon branch of the Joseon Siksan Bank, a bank until 1997, 1,291.76 m2. Granite base, terracotta bands at the head of the upper storey and the octagonal columns below them are named in the record; window bays, grilles, dark portal, rear wing with its void and roof houses follow the photographs. Outline and heading from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000190000000-25; official photographs were compared by eye only. Estimated: heights from the proportions of the photographs, the rear wall, the pattern of the grilles, the marks on the tablet. Bus shelter, street stalls and advertising are left out."
+}

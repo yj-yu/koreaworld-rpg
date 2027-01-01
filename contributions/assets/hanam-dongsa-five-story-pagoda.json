@@ -1,0 +1,14 @@
+{
+  "id": "hanam-dongsa-five-story-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Dongsa Temple Site, Hanam (하남 동사지 오층석탑)",
+  "files": ["models/heroes/hanam-dongsa-five-story-pagoda.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.18586354, 37.51685963],
+  "notes": "Unplaced original Blender model of the western pagoda. Provisional WGS84 [127.18586354, 37.51685963] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123100120000. Meters, +Y up, footing center at Y=0. Published nominal height 7.50 m and 5/4/4/4/3 soffit courses from https://encykorea.aks.ac.kr/Article/E0005295. Four lower blocks under a single first-story slab and surviving finial base follow https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123100120000&ctptUid=13898859666849200097. Estimated square span 4.02 m and roof widths 2.54/2.22/1.87/1.57/1.27 m. Blender approach and low oblique checked against https://gjicp.ggcf.kr/mediaObjects/632. Reimport verified 20 eave spans and corner lifts, 80 course depths and the first-story joint transition. Joint locations, weathering and relief simplified. On local +Z, the December 2017 Hanam survey A-102 (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000755684707442&type=T) and Gyeonggi archive front and oblique views show three unequal upper pedestal faces. Estimated joint offsets from center are -0.936 and +0.317 m. Blender checked both recesses at three heights and the full silhouette. The Academy reports a 1.10 m high, 0.93 m wide core. Its current exposure on the south is unresolved, so the opening and core remain omitted. Confirm center, grade and bearing before placement. See audit/regional-landmarks/hanam-dongsa-five-story-pagoda.md."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "seoul-international-tower",
+  "kind": "landmark",
+  "name": "Seoul International Tower (서울 인터내셔널 타워)",
+  "files": [
+    "models/heroes/seoul-international-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.03773545409,
+    37.50157075259
+  ],
+  "notes": "Original procedural exterior by scripts/gen-teheran-towers.mjs for Seoul parcel 10_14 #168. Officefind https://www.officefind.co.kr/역삼동679-4서울인터내셔널타워si타워 lists 25 floors at 203 Teheran-ro. The exterior views show pale deep window returns, a screened crown and a projecting glazed entrance. The long rooftop deck and plant rows were checked against Esri World Imagery and the site against https://www.openstreetmap.org/way/562011093 (OpenStreetMap contributors). The 108.5 m game height is retained from the city model. The recesses, glass, plant dimensions, doors and lighting are estimates. Only original geometry, lettering and generated pixels are embedded."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-park-shot-drop",
+  "kind": "landmark",
+  "name": "Park Shot Drop (샷드롭)",
+  "files": [
+    "models/heroes/shared-kr-park-shot-drop.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0205754,
+    37.43583938
+  ],
+  "notes": "Original model by scripts/gen-park-rides.mjs. Separate frame, moving Ride assembly and night lights. Open truss and four banks of six seats. Height and capacity from https://seoulland.co.kr/?p=42&idx=30 . Frame proportions and timing are estimates."
+}

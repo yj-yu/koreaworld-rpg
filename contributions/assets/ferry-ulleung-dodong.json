@@ -1,0 +1,19 @@
+{
+  "id": "ferry-ulleung-dodong",
+  "kind": "landmark",
+  "name": "Ulleungdo Dodong Port Ferry Pier (울릉도 도동항 여객선선착장)",
+  "files": [
+    "models/heroes/ferry-ulleung-dodong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.909821,
+    37.481546
+  ],
+  "notes": "Three storeys and 1,496 m2 of floor: published by the regional maritime office. Outline, planted roof, roof ramp to the town, stair well, round seat and east stair follow aerial imagery (viewed only). Storey heights, fronts, timber fins, colours and lettering are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hapcheon-haeinsa-daejeokgwangjeon",
+  "kind": "landmark",
+  "name": "Haeinsa Daejeokgwangjeon Hall (합천 해인사 대적광전)",
+  "files": [
+    "models/heroes/hapcheon-haeinsa-daejeokgwangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0983083,
+    35.8013766
+  ],
+  "notes": "Position and form (five by four bays, hip and gable roof, clustered brackets, 1818) from https://dh.aks.ac.kr/~heritage/wiki/index.php/%ED%95%A9%EC%B2%9C_%ED%95%B4%EC%9D%B8%EC%82%AC_%EB%8C%80%EC%A0%81%EA%B4%91%EC%A0%84 ; outline and angle from OpenStreetMap (ODbL). Bay widths, heights, terrace, stairs and the places of the courtyard pagoda and lantern are estimated."
+}

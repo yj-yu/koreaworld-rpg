@@ -1,0 +1,19 @@
+{
+  "id": "aqua-jeju-seongsan",
+  "kind": "landmark",
+  "name": "Jeju Seongsan Marine Aquarium (제주 성산 해양아쿠아리움)",
+  "files": [
+    "models/heroes/aqua-jeju-seongsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.927745,
+    33.433141
+  ],
+  "notes": "Aquarium on the Seopjikoji shore in Seongsan, Jeju, modelled at real scale. Plan, roof folds, skylights, the diagonal entrance wing, the stepped forecourt to the south-west and the clay-coloured terraces towards the sea were read from satellite pictures and fitted to the building outline in the regional tiles. The photograph on https://ko.wikipedia.org/wiki/%EC%95%84%EC%BF%A0%EC%95%84%ED%94%8C%EB%9D%BC%EB%84%B7 was looked at for comparison only: it confirms the tapering green-clad mouth with a recessed glass front, the dark basalt walls with staggered ledges beside it, the shallow treads of the forecourt and the palms. https://en.wikipedia.org/wiki/Aqua_Planet_Jeju gives 25,600 square metres of floor. All heights (12.6 m for the entrance, 8 to 13 m for the blocks), the service side, the glass facing the sea and the levels of the terraces are estimated. The sign carries the game's public name for the place, not the operator's brand."
+}

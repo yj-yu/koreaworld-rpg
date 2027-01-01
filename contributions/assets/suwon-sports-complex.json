@@ -1,0 +1,19 @@
+{
+  "id": "suwon-sports-complex",
+  "kind": "landmark",
+  "name": "Suwon Sports Complex main stadium (수원종합운동장 주경기장)",
+  "files": [
+    "models/heroes/suwon-sports-complex.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.011378,
+    37.297798
+  ],
+  "notes": "Original Blender model of the main stadium only, at the mapped place (Overture Maps and OpenStreetMap, ODbL). Read off Esri World Imagery, viewed only: rim and front row of the bowl, seat rows, aisles and openings, blue track, long jump pits, boards and shelters, white portable stand behind the west goal, green folded roof and white block over the south stand, the white deck and red-brown stairs of the house behind it, the board in the east and the place and slab shape of the four light towers (their height from the length of the shadows). Wikipedia gives 11,808 seats, opening in October 1971 and later renovations (https://en.wikipedia.org/wiki/Suwon_Stadium). No ground photograph was found, so tier heights, facade frame, house front, tower heads and lighting are estimates (est 1, approxDims, approxFacade). The field is set level about 8 m above the south entrance because the surveyed ground is uneven. Generated via scripts/blender/gen_hero_suwon_sports_complex.py with three vertex-coloured finishes, without team names or logos."
+}

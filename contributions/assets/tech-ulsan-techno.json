@@ -1,0 +1,19 @@
+{
+  "id": "tech-ulsan-techno",
+  "kind": "landmark",
+  "name": "Ulsan Techno Industrial Complex (울산 테크노산업단지)",
+  "files": [
+    "models/heroes/tech-ulsan-techno.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.29694,
+    35.512606
+  ],
+  "notes": "Original geometry by scripts/gen-r5-industry-details.mjs. Outline and roof form compared by eye with public aerial imagery (no image stored). Place from OpenStreetMap contributors (ODbL); the map outline is skewed, so the blocks follow the aerial view. Estimated: floor counts, heights, facades, entrance, colours."
+}

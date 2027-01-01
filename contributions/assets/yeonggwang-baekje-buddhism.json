@@ -1,0 +1,19 @@
+{
+  "id": "yeonggwang-baekje-buddhism",
+  "kind": "landmark",
+  "name": "Birthplace of Baekje Buddhism, Yeonggwang (영광 백제불교최초도래지)",
+  "files": [
+    "models/heroes/yeonggwang-baekje-buddhism.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.431108,
+    35.361939
+  ],
+  "notes": "The memorial site at Beopseongpo for the arrival of the monk Marananta in 384, opened in 2006. Built here are the stair of 108 steps with the footprint stone, the stone pavilion Buyongnu with 23 relief panels half way up, the four-faced Buddha of 23.7 m on its terrace, and one stone hall in Gandharan style. Sources: https://www.seoul.co.kr/news/plan/architecture-story/2024/08/23/20240823020002 (order on the slope, 108 steps, 23 panels, height, brick arches), https://www.reportera.co.kr/travel/yeonggwang-beopseongpo-travel/ (stone walls, pavilion and Gandharan style), https://brunch.co.kr/@romain2/231 (tower with curved roofs round a slender standing figure), https://ktriptips.com/eng/tourspot/815631 (address, position). Plans of the pavilion and hall follow mapped outlines. The figures, niches, dome, roof forms, reliefs, colours and which building the western outline is are estimated; the reliefs are plain shapes, not copies. The stupa court, the brick gate, the boat-shaped deck and the lift are not modelled."
+}

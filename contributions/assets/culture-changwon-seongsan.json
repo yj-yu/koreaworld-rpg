@@ -1,0 +1,19 @@
+{
+  "id": "culture-changwon-seongsan",
+  "kind": "landmark",
+  "name": "Changwon Seongsan Art Hall (창원 성산아트홀)",
+  "files": [
+    "models/heroes/culture-changwon-seongsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.68362,
+    35.23005
+  ],
+  "notes": "Existing position from https://info.koreacharts.com/tour/130244/contents.html. The main theatre follows the mapped footprint (ODbL). Entrance and terrace photographs by Korea Tourism Organization (3584506 and 3584503) and Changwon Cultural Foundation informed the original Blender model. See scripts/blender/seongsan_arthall.py for links. Ground offsets, risers, canopy framing, roof details, materials and night light are estimates. The column sculpture is an original interpretation. No images or event signs are embedded."
+}

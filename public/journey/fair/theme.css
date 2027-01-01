@@ -1,0 +1,56 @@
+#district-fair {
+  width: min(732px,96vw);
+  background: #101e2a;
+  color: #f2f8fc;
+  border: 1px solid #547284;
+  font: 16px/1.5 system-ui,sans-serif;
+  overflow-wrap: anywhere;
+}
+#district-fair .md-header { background:#101e2a; border-bottom:1px solid #35505f }
+#district-fair :is(h2,h3,h4,p) { margin:12px 0 }
+#district-fair :is(button,select) {
+  min-height:44px; font-size:16px; line-height:1.4; white-space:pre-line;
+  overflow-wrap:anywhere; max-width:100%;
+}
+#district-fair :is(.df-grid,.df-row,.df-list)>button,
+#district-fair .df-main {
+  border:1px solid #486377;
+  border-radius:12px;
+  background:#213b4b;
+  color:#eef7ff;
+  text-align:left;
+  padding:10px;
+}
+#district-fair :is(.df-grid,.df-row,.df-list)>button[aria-pressed=true],
+#district-fair .df-main {
+  background:#ffda87; color:#182331; font-weight:700;
+}
+#district-fair .df-main {width:100%; margin-top:12px; text-align:center}
+#district-fair button:not(:disabled):hover {border-color:#ffd57a;filter:brightness(1.1)}
+#district-fair .df-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#district-fair .df-list {display:grid; gap:10px; margin-top:12px}
+#district-fair .df-row {display:flex; gap:8px; flex-wrap:wrap; margin:12px 0}
+#district-fair .df-row>* {flex:1 1 auto}
+#district-fair .df-banner {
+  background:linear-gradient(125deg,#254561,#185251);
+  border-radius:14px;
+  padding:18px;
+  margin:12px 0;
+  color:#fff;
+  border:1px solid #509386;
+}
+#district-fair .df-banner h2 {font-size:clamp(21px,4vw,31px); line-height:1.25}
+#district-fair .df-banner strong {color:#ffda87}
+#district-fair .df-note {font-size:15px; color:#c3e2f0; padding:8px 0}
+#district-fair .df-poster {
+  background:#ffe5ac; color:#352b26; padding:18px; border-radius:14px;
+  border-bottom:5px solid #e5935e;
+}
+#district-fair .df-poster p {border-top:1px dashed #93683e; padding-top:8px}
+#district-fair .df-stars {display:flex;align-items:center;gap:12px}
+#district-fair .df-stars progress {width:60%;accent-color:#ffda87}
+#district-fair .df-game {min-width:0}
+@media(max-width:440px){
+  #district-fair {padding:0 10px 12px}
+  #district-fair .df-banner {padding:12px}
+}

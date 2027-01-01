@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><style>@font-face{font-family:Pen;src:url(/public/data/sign-fonts/pen.woff2)}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/examples/jsm/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import { THREE, setSeed } from './models.js'; import { SHEETS } from './scenes.js';
+await document.fonts.load('700 40px Pen', '균일가특세일신상국산0,'); const r = new THREE.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.BasicShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+const SCENES = Object.assign({}, ...Object.values(SHEETS)); window.sheets = Object.fromEntries(Object.entries(SHEETS).map(([k, v]) => [k, Object.keys(v)]));
+// Light of many lamps from above and in front, added up, so that things that stand close shade each other. SS: dots per dot of the sheet.
+window.shoot = async (name, SS = 3, N = 40) => {
+  const S = SCENES[name], W = 256 * SS, H = 192 * SS, sc = new THREE.Scene(), g = new THREE.Group(); setSeed([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7) >>> 8 || 3); S.make(g, S.w, S.h); sc.add(g);
+  const cam = new THREE.OrthographicCamera(-S.w / 2, S.w / 2, S.h / 2, -S.h / 2, .1, 12), top = S.view === 'top';
+  if (top) { cam.position.set(0, 5, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); } else { cam.position.set(0, S.h / 2, 5); cam.lookAt(0, S.h / 2, 0); } cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  if (S.back) { const b = new THREE.Mesh(new THREE.PlaneGeometry(S.w + 1.2, S.h + 1.2), new THREE.MeshStandardMaterial({ color: S.back, roughness: .9 })); b.receiveShadow = true; if (top) b.rotation.x = -Math.PI / 2; else b.position.y = S.h / 2; sc.add(b); }
+  const L = new THREE.DirectionalLight(0xffffff, 1); L.castShadow = true; L.shadow.mapSize.set(2048, 2048); const c = L.shadow.camera; c.left = -S.w * .75; c.right = S.w * .75; c.top = S.h * .9 + .2; c.bottom = -S.h * .9 - .2; c.near = .5; c.far = 9; L.shadow.bias = -.0025; L.shadow.normalBias = .012; sc.add(L, L.target); const cy = top ? .05 : S.h / 2; L.target.position.set(0, cy, .1);
+  r.setSize(W, H, false); r.setClearColor(0, 0); const T = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }), acc = new Float32Array(W * H * 4), buf = new Uint16Array(W * H * 4), F = THREE.DataUtils.fromHalfFloat;
+  let sum = 0; for (let i = 0; i < N; i++) { const a = i * 2.39996, z = 1 - (i + .5) / N, q = Math.sqrt(1 - z * z); let d = new THREE.Vector3(q * Math.cos(a), q * Math.sin(a), z); if (top) d = new THREE.Vector3(d.x, d.z, d.y); const lift = top ? 0 : .55; d.y += lift; d.normalize(); const w = .35 + .65 * Math.max(0, d.y) + (i < 3 ? 1.6 : 0); sum += w; L.intensity = w; L.position.copy(L.target.position).addScaledVector(d, 4.5); r.setRenderTarget(T); r.render(sc, cam); r.readRenderTargetPixels(T, 0, 0, W, H, buf); for (let k = 0; k < acc.length; k++) acc[k] += F(buf[k]); }
+  // relief: metres towards the eye at 17 x 13 points, the far edge or the top first
+  const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: THREE.DoubleSide }); sc.overrideMaterial = dm; cam.near = 4.4; cam.far = 5.2; cam.updateProjectionMatrix(); r.setRenderTarget(T); r.render(sc, cam); r.readRenderTargetPixels(T, 0, 0, W, H, buf); const deep = [];
+  for (let j = 0; j < 13; j++) for (let i = 0; i < 17; i++) { let s = 0, n = 0; const x0 = i / 16 * W, y0 = (1 - j / 12) * H, q = 7 * SS; for (let y = Math.max(0, y0 - q | 0); y < Math.min(H, y0 + q); y += 2) for (let x = Math.max(0, x0 - q | 0); x < Math.min(W, x0 + q); x += 2) { const o = (y * W + x) * 4; if (acc[o + 3] > N * .5) { s += F(buf[o]) * .8 - .2; n++; } } deep.push(n ? Math.max(0, s / n) : 0); }
+  sc.overrideMaterial = null; r.setRenderTarget(null); T.dispose(); const w = W / SS, h = H / SS, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d'), im = x.createImageData(w, h), gain = 4.3 / sum, tone = v => { v *= gain; v = v * (1 + v * .12) / (1 + v * .34); return 255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055); };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = 0; const s = [0, 0, 0]; for (let q = 0; q < SS; q++) for (let p = 0; p < SS; p++) { const o = ((H - 1 - (j * SS + q)) * W + i * SS + p) * 4; const al = acc[o + 3] / N; a += al; for (let k = 0; k < 3; k++) s[k] += acc[o + k]; } const o = (j * w + i) * 4; for (let k = 0; k < 3; k++) im.data[o + k] = tone(s[k] / Math.max(.001, a)); im.data[o + 3] = 255 * a / SS / SS; }
+  x.putImageData(im, 0, 0); return { png: cv.toDataURL('image/png'), deep, wide: S.w, high: S.h, view: S.view };
+};
+window.ready = true;
+</script>

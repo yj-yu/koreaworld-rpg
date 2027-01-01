@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"22_11/84","n":"오금로 밝은 외벽 건물","was":4.3,"to":12,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"},
+  {"id":"23_12/379","n":"오금로 어두운 벽돌 건물","was":30,"to":9,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"},
+  {"id":"23_12/251","n":"오금로16길 벽돌 건물","was":3.8,"to":13,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"}
+] }

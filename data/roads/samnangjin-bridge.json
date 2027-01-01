@@ -1,0 +1,36 @@
+{
+  "attribution": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+  "license": "Open Database License (ODbL) 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "https://api.openstreetmap.org/api/0.6/map.json?bbox=128.81467,35.37610,128.82867,35.38810",
+  "selection": "Road bridge decks only. Nodes are [OSM id, longitude, latitude].",
+  "ways": [
+    {
+      "id": 416532097,
+      "version": 7,
+      "nodes": [
+        4172795260,
+        436707401
+      ],
+      "tags": {
+        "bridge": "yes",
+        "bridge:name": "삼랑진교",
+        "bridge:name:ko": "삼랑진교",
+        "cycleway": "shared_lane",
+        "highway": "tertiary",
+        "layer": "1"
+      }
+    }
+  ],
+  "nodes": [
+    [
+      436707401,
+      128.8217234,
+      35.3830446
+    ],
+    [
+      4172795260,
+      128.8214792,
+      35.3782846
+    ]
+  ]
+}

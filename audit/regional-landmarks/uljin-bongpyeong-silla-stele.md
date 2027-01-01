@@ -1,0 +1,27 @@
+# Bongpyeong-ri Silla Stele, Uljin
+
+The clean regional branch at `50bac461` already had both tier-two pavilions as committed GLBs and manifests. The most recent asset was the Chujado Lighthouse in Jeju. The hero inventory and active regional branches contained no matching Bongpyeong stele. Uljin already has a Jukbyeon Lighthouse asset. This model covers the original stele at a separate exhibition site in Bongpyeong-ri. The wishlist had no assignment for it, and the open art PR covered Beomeosa in Busan. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open art PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and coordinates
+
+The Korea Heritage Service and the National Gyeongju Museum locate the original indoors at 15 Bonghwa-gil, Jukbyeon-myeon, Uljin. The 2010 indoor overview shows the stele upright on its display mount. The 2001 outdoor conservation views record an earlier display. Section 32 of the public survey listing gives [129.409344, 37.043701] in longitude, latitude order for the current hall. Its road address agrees with the designation, while the parenthetical parcel text conflicts with it. Use the coordinate as a hall-level locator. The asset remains unplaced pending an interior plan or site survey that establishes the display center, floor and mount elevation, and the inscribed face's true bearing. The model is in meters with +Y up, Y=0 at the stone's base and local +Z facing the inscription. [Korea Heritage Service designation](https://heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113702420000) [Museum listing](https://gyeongju.museum.go.kr/site/kor/html/sub11/1101.html?mng_no=31&mode=V&site_dvs_cd=kor) [Survey listing, section 32](https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=R26BK01764194&bidPbancOrd=000&fileSeq=3&fileType=&prcmBsneSeCd=03#page=12)
+
+## Published measurements and modeled estimates
+
+- NRICH's inscription record gives 2.04 m for the stone height and 0.32, 0.36 and 0.545 m for the upper, middle and lower widths of the inscribed face. The Academy independently reports the same values. The conservation gallery's 4.26 m entry appears with the earlier site record and has an unclear measurement datum. The model uses the stone-specific measurements. [NRICH inscription record](https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=2755&menuIdx=584) [Academy of Korean Studies](https://encykorea.aks.ac.kr/Article/E0040509)
+- The overall 0.68 m width and 0.81 m depth include the irregular edges and are visual estimates. Section elevations, edge roll, base profile, crown slope and bevels, and the depth of the lower fracture are approximate. The original mesh omits the inscribed text, fine fractures and granular wear, and the museum mount. Photos served as visual references. No source photos, scans or meshes are bundled. [NRICH conservation gallery](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=57)
+
+## Blender verification
+
+- The [front oblique](uljin-bongpyeong-silla-stele-front-oblique.jpg) shows the narrow upper face, wider foot and rounded transition into the broad right side. Compare the 2001 front and right-side conservation views and the 2010 indoor overview for the taper and crown. The crown and fracture bevels are simplified. [NRICH conservation gallery](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=57)
+- The [right-side detail](uljin-bongpyeong-silla-stele-right-notch.jpg) shows the bite out of the rear edge immediately above the bulbous foot, as seen in NRICH's November 25, 2001 lower-right damage photo and the 2010 display overview. Rays through the reimported mesh at 0.29, 0.52 and 0.75 m verify that the middle section is inset by over 0.18 m relative to both adjoining sections. That threshold checks the estimated geometry. [NRICH conservation gallery](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=57)
+
+The GLB reimport measured 2.04 m high with its base at Y=0. Both images are Blender CPU Cycles renders of the export. The focused asset check passed with 15,664 bytes, 284 triangles, one draw call, and zero textures or warnings. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_uljin_bongpyeong_silla_stele.py -- --review`.
+
+## Next regional revision
+
+Keep the Gakhwangjeon stone lantern in Gurye queued for the next revision round. Its lower octagonal stone omits the paired recesses described by the Academy. Compare the dated October 2016 courtyard view with the November 2025 conservation-return photos, then check the recess outline and full silhouette in Blender. Preserve the published 6.36 m height, unplaced status and existing ceiling of 233,972 bytes, 9,376 triangles, one draw call and zero textures. [Baseline audit](gurye-hwaeomsa-gakhwangjeon-lantern.md) [Academy description](https://encykorea.aks.ac.kr/Article/E0064787) [October 2016 courtyard photograph](https://commons.wikimedia.org/wiki/File:Hwaeomsa_IMG_20161001_114845.jpg) [November 2025 return](https://www.yna.co.kr/view/AKR20251105136200005)
+
+## 한국어 요약
+
+울진 봉평리 신라비 전시관에 있는 비석을 블렌더에서 제작했다. 국립문화유산연구원이 기록한 높이 2.04 m와 비문이 있는 면의 상부, 중간, 하부 너비를 적용했다. 전체 너비와 두께, 윗면 경사, 파손부 깊이는 사진을 바탕으로 추정했다. 2001년 보존 사진과 2010년 전시 사진을 대조해 비석의 전체 윤곽과 오른쪽에서 보이는 하부 파손부를 확인했다. 비문과 전시 받침은 생략했다. 블렌더에서 GLB를 다시 불러와 높이와 파손부를 검사했다. 전시관 좌표는 임시 위치이며 전시 위치, 높이, 실제 방위를 확인할 때까지 배치를 보류한다. 다음 수정 검토 대상은 구례 화엄사 각황전 앞 석등의 하단석 안상이다.

@@ -1,0 +1,21 @@
+{
+  "_note": "at: middle of the crest [lat, lon], to: compass heading of the crest with the water flowing to the right, both ESTIMATED: read off the water, roads and buildings of the game map (OpenStreetMap and Overture, ODbL; WorldCover). len, high: metres. crest, flood, full, limit, low: elevation in metres (limit: highest level allowed in the flood season). vol: million m3. mw, kw: hydro. q: spillway m3/s. gates: n of w by h metres; a missing w or h was not found. len: the stretch with the gates. total: whole dike in metres.",
+  "sources": {
+    "encykorea": "Encyclopedia of Korean Culture, article of the dam (encykorea.aks.ac.kr)",
+    "grandculture": "Digital Local Culture Encyclopedia (grandculture.net)",
+    "jnilbo": "jnilbo.com 90000083321 (20 gates on the Gunsan side)",
+    "kncold": "Korean National Committee on Large Dams, dam information (kncold.or.kr, dam_of_kor_01 to 74)",
+    "mokpo": "Mokpo tourism 7482: 480 m of gates",
+    "namu": "gate count and length also in Namuwiki",
+    "saemangeum": "Saemangeum, me.go.kr/smg menu 804"
+  },
+  "works": [
+    {"id": "nakdong", "name": "낙동강 하굿둑", "river": "낙동강", "type": "barrage", "at": [35.106995, 128.952938], "to": 99.6, "len": 510, "crest": 9.15, "flood": 3.7, "year": 1990, "q": 18300, "total": 2400, "gates": [{"n": 4, "w": 47.5, "h": 8.3, "kind": "lift"}, {"n": 6, "w": 47.5, "h": 9.2, "kind": "lift"}], "src": ["kncold"]},
+    {"id": "geum", "name": "금강 하굿둑", "river": "금강", "type": "barrage", "at": [36.014407, 126.753552], "to": 115.9, "len": 714, "year": 1990, "total": 1841, "gates": [{"n": 20, "w": 30, "kind": "lift"}], "src": ["encykorea", "jnilbo", "namu"]},
+    {"id": "yeongsan", "name": "영산강 하굿둑", "river": "영산강", "type": "barrage", "at": [34.784327, 126.450013], "to": 155.3, "len": 520, "year": 1981, "total": 4351, "gates": [{"n": 8, "w": 30, "h": 13.6, "kind": "lift"}, {"n": 5, "w": 48, "h": 13.6, "kind": "lift"}], "src": ["encykorea", "mokpo", "grandculture"]},
+    {"id": "asan", "name": "아산만방조제", "river": "안성천", "type": "barrage", "at": [36.910649, 126.908069], "to": 170, "len": 150, "year": 1973, "total": 2564, "gates": [{"n": 12, "kind": "lift"}], "src": ["encykorea"]},
+    {"id": "sapgyo", "name": "삽교천방조제", "river": "삽교천", "type": "barrage", "at": [36.887734, 126.829756], "to": 290.6, "len": 150, "year": 1979, "total": 3360, "q": 5300, "gates": [{"n": 6, "w": 20, "h": 6, "kind": "lift"}], "src": ["encykorea", "grandculture"]},
+    {"id": "sinsi", "name": "새만금 신시배수갑문", "river": "만경강", "type": "barrage", "at": [35.815224, 126.479944], "to": 140, "len": 366, "year": 2010, "total": 33900, "gates": [{"n": 10, "w": 30, "h": 15, "kind": "radial"}], "src": ["saemangeum"]},
+    {"id": "garyeok", "name": "새만금 가력배수갑문", "river": "동진강", "type": "barrage", "at": [35.731384, 126.5253], "to": 127.4, "len": 284, "year": 2010, "total": 33900, "gates": [{"n": 8, "w": 30, "h": 15, "kind": "radial"}], "src": ["saemangeum"]}
+  ]
+}

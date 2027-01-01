@@ -1,0 +1,19 @@
+{
+  "id": "beolgyo-financial-cooperative",
+  "kind": "landmark",
+  "name": "Former Beolgyo Financial Cooperative, Boseong (보성 구 벌교금융조합)",
+  "files": [
+    "models/heroes/beolgyo-financial-cooperative.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.342665,
+    34.845714
+  ],
+  "notes": "Built in 1919 in an eclectic manner on Renaissance lines, one storey, 104.13 m2, brick. Curved white gable, scalloped window heads, frieze, red roof and green gutters follow the photographs. Only a small outline is mapped at the official point; the documented area and the proportions of the photograph give 11.2 x 9.3 m there, facing the street. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002260000000-36; official photographs were compared by eye only. Estimated: heights, exact position within the plot, number of windows on the sides and the rear, the iron-doored vault inside is not modelled."
+}

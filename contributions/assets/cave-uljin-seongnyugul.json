@@ -1,0 +1,19 @@
+{
+  "id": "cave-uljin-seongnyugul",
+  "kind": "landmark",
+  "name": "Uljin Seongnyugul Cave (울진 성류굴)",
+  "files": [
+    "models/heroes/cave-uljin-seongnyugul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3788707,
+    36.956697
+  ],
+  "notes": "Published: the mouth is a small gap between big rocks under a cliff, reached from the car park by a path along the Wangpicheon (https://www.sidae.com/article/2019082716588075193). Moved about 90 m to the foot of the hill at the end of the mapped road (OpenStreetMap, ODbL). Exact spot, cliff shape, mouth size, rockfall gallery, terrace, helmet booth and name stone are estimated. Round 7: Position read off an aerial view, which was only looked at and is not stored."
+}

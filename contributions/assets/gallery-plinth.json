@@ -1,0 +1,15 @@
+{
+  "id": "gallery-plinth",
+  "kind": "prop",
+  "name": "Fluted gallery pedestal",
+  "files": [
+    "models/gallery-plinth.glb"
+  ],
+  "license": "CC-BY-4.0",
+  "author": "eetaekim",
+  "attribution": "eetaekim, Fluted gallery pedestal, CC BY 4.0",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Original procedural indoor prop. Dimensions estimated, front faces +Z, no external textures."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fort-ganghwa-chamseongdan",
+  "kind": "landmark",
+  "name": "Ganghwa Manisan Chamseongdan altar (강화 참성단)",
+  "files": [
+    "models/heroes/fort-ganghwa-chamseongdan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.429796,
+    37.615539
+  ],
+  "notes": "Original Blender model of the round enclosure and the square altar on Manisan. Wall outline from OpenStreetMap (OpenStreetMap contributors, ODbL) as published by Overture Maps 2026-12-16. Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0055281) quotes a square top over a round base and stairs on the east side. The brown thin coursed stone, bedrock beside the steps, marker stone and the bronze burner on its granite block follow a tourism photo (https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=110741, viewed only). A coarse satellite picture (Esri World Imagery, viewed only) shows the walls about 8 m further south-southwest; the mapped place is kept. Level differences, the 21 steps, wall tops and the position of the hornbeam are estimates. Colours, stone sizes and night lamps are estimates (est 1, approxDims, approxFacade). No lettering. Generated via scripts/blender/gen_hero_fort_ganghwa_chamseongdan.py."
+}

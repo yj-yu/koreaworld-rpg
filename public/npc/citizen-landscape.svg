@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 378" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="paper" x2=".9" y2="1">
+      <stop stop-color="#ecf8fc"/><stop offset=".42" stop-color="#fffaf0"/><stop offset=".76" stop-color="#edf6ef"/><stop offset="1" stop-color="#b2d8df"/>
+    </linearGradient>
+    <linearGradient id="foil" x1="0" y1="1" x2="1" y2=".4">
+      <stop stop-color="#b2d3df"/><stop offset=".31" stop-color="#8babbc"/><stop offset=".6" stop-color="#e2bd80"/><stop offset="1" stop-color="#bcd7c4"/>
+    </linearGradient>
+    <linearGradient id="water" x2=".85" y2=".5">
+      <stop stop-color="#89b9cb"/><stop offset=".6" stop-color="#d2e4e1"/><stop offset="1" stop-color="#a2cdd4"/>
+    </linearGradient>
+    <pattern id="silk" width="108" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-31)">
+      <path d="M0 2Q27 -6 54 2T108 2" fill="none" stroke="#467791" stroke-width=".65"/>
+    </pattern>
+    <g id="petal" stroke="url(#foil)" stroke-width=".9" fill="none">
+      <ellipse rx="32" ry="78"/><ellipse rx="27" ry="78"/><ellipse rx="22" ry="78"/>
+    </g>
+    <g id="arch" fill="none" stroke="#528da3">
+      <path d="M0 0Q21 -21 42 0M0 0V10" stroke-width="2.5"/><path d="M7 0V-6M14 0V-9M21 0V-10M28 0V-9M35 0V-6"/>
+    </g>
+    <path id="pine" d="M0 0v-8h-9l6-9h-4l5-8h-3l5-14 5 14H2l5 8H3l6 9H1v8Z"/>
+    <g id="ridge"><use href="#pine"/><use href="#pine" transform="translate(8) scale(.7)"/><use href="#pine" transform="translate(15) scale(.5)"/></g>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h600v378H0z"/>
+  <path fill="url(#silk)" opacity=".11" d="M0 0h600v378H0z"/>
+  <g transform="translate(562 103) scale(1.45)" opacity=".43">
+    <use href="#petal"/><use href="#petal" transform="rotate(18)"/><use href="#petal" transform="rotate(36)"/>
+    <use href="#petal" transform="rotate(54)"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(90)"/>
+    <use href="#petal" transform="rotate(108)"/><use href="#petal" transform="rotate(126)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(162)"/>
+  </g>
+  <circle cx="87" cy="322" r="36" fill="#f2c79b"/>
+  <path fill="#c0d8d9" d="M0 252l33 27 19 5 50 31 24 -6 27 13 32 -8 31 13 38 -7 28 8 22 -3 23 7 27 -9 30 3 44 -18 18 4 37 -14 24 4 38 -25 8 3 47 -34v132H0Z"/>
+  <path fill="#92bcca" d="M0 275q25 8 42 26l18 4 30 21 19 -2 26 10 70 -9 23 9 45 -9 47 12 87 -9 30 -8 31 5 20 -13 19 2 18 -13 27 -3 48 -27v107H0Z"/>
+  <path fill="url(#water)" d="M0 339h600v39H0z"/>
+  <path d="M167 342h271m-246 5h58m24 1h119m-261 5h203m54 2h128m-194 6h88m-237 6h151m31 3h180" opacity=".65" stroke="#fbffef" stroke-width="2"/>
+  <g transform="translate(159 336)">
+    <use href="#arch"/><use href="#arch" x="42"/><use href="#arch" x="84"/><use href="#arch" x="126"/><use href="#arch" x="168"/><use href="#arch" x="210"/><use href="#arch" x="252"/>
+    <path d="M-6 0H306" stroke="#528da3" stroke-width="4"/>
+  </g>
+  <g fill="#6499aa">
+    <path d="M0 288l18 11 21 4 72 26 31 -4 61 18 72 10H0Zm600 4 -34 22 -51 1 -29 12 -75 11 -54 8h243Z"/>
+    <use href="#ridge" transform="translate(576 311)"/><use href="#ridge" transform="translate(539 318) scale(.55)"/>
+  </g>
+  <g fill="#336c84">
+    <use href="#ridge" transform="translate(30 337) scale(1.5)"/><use href="#ridge" transform="translate(62 345) scale(.85)"/>
+    <use href="#ridge" transform="translate(103 358) scale(.64)"/><use href="#ridge" transform="translate(567 356) scale(.85)"/>
+    <path d="M0 304q53 40 107 46l43 9 82 19H0Zm600 20 -36 21 -38 7 -38 13 -84 13h196Z"/>
+  </g>
+  <path fill="#21536c" d="M0 337l49 17 34 5 33 12 46 7H0Zm600 13 -77 20 -51 8h128Z"/>
+</svg>

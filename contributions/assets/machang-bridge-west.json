@@ -1,0 +1,19 @@
+{
+  "id": "machang-bridge-west",
+  "kind": "landmark",
+  "name": "Machang Bridge, west pylon (마창대교 서쪽 주탑)",
+  "files": [
+    "models/heroes/machang-bridge-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5924994,
+    35.1621012
+  ],
+  "notes": "Spans of 170 + 400 + 170 m, pylons of 164 m, cross beams, struts, 120 stays and girders: https://www.afgc.asso.fr/app/uploads/2009/12/22-Pont-de-Masan.pdf. Form and colour from photographs of the Korea Tourism Organization (looked at only), position from an aerial view. Estimated: leg widths, pile cap, stay heights on the pylon. The pylon is 5 m wider than the real one to clear the lanes of the map."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "county-yeongdeok-hall",
+  "kind": "landmark",
+  "name": "Yeongdeok County Office (영덕군청)",
+  "files": [
+    "models/heroes/county-yeongdeok-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3660979,
+    36.4150567
+  ],
+  "notes": "Main building placed on its own outline (50 by 20.7 m with a centre projection) and about 26 m high, from OpenStreetMap and open building data (ODbL). Six storeys, stone, windows, glass centre, canopy, roof and lettering are estimated."
+}

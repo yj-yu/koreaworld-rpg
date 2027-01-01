@@ -1,0 +1,19 @@
+{
+  "id": "cheongsong-changyeongnu",
+  "kind": "landmark",
+  "name": "Changyeongnu Pavilion, Cheongsong (청송 찬경루)",
+  "files": [
+    "models/heroes/cheongsong-changyeongnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.055526,
+    36.433145
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2049, 12-0020490000000-37: government pavilion on uncut bedrock with a heated room, inner columns, late Joseon frame. Four by four bays, hip and gable roof, room of two bays in the middle of the north side with a floor in front of it that lies 7 cm higher, projecting floor with railing on three sides, board doors and steps at both ends of the north side, two tiered brackets and no columns on the middle line follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0055212). The gable above the side with the name board, red posts, apron and green eaves, rocks, stone wall and hedges are read from the one official photograph. Centre, heading and the 14.5 by 17.5 m of the eaves follow the mapped outline. Estimated: that the board side faces the river to the south west, bay widths, floor height, single rocks, doors of the room, painted patterns (plain colours only) and the strokes on the board. The enclosing walls and the gate are left out."
+}

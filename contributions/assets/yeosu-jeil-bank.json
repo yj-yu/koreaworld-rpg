@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-jeil-bank",
+  "kind": "landmark",
+  "name": "Former Jeil Bank, Yeosu Branch (구 제일은행 여수지점)",
+  "files": [
+    "models/heroes/yeosu-jeil-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.73552,
+    34.740845
+  ],
+  "notes": "Bank of the Japanese colonial period, built before 1942, one storey with a mezzanine, 410.57 m2; the engraved name of the Joseon Siksan Bank above the entrance is named in the record and shown as unreadable marks. Loggia, slits, cornice, chimney and entrance side follow the photographs, the outline follows the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001700000000-36; official photographs were compared by eye only. Estimated: that the long front faces the street in the south and the entrance the one in the east (read from the photographs, the slope and the streets), heights, the wall behind the piers, the two sides without a photograph. All company signs are left out."
+}

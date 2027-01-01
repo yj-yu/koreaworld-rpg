@@ -1,0 +1,19 @@
+{
+  "id": "andong-hahoe-mask-museum",
+  "kind": "landmark",
+  "name": "Hahoe World Mask Museum, Andong (안동 하회세계탈박물관)",
+  "files": [
+    "models/heroes/andong-hahoe-mask-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.52762,
+    36.54887
+  ],
+  "notes": "Plan from an aerial view and OpenStreetMap (ODbL), front from a photograph on https://korean.visitkorea.or.kr/. Heights, the back and the side wings are estimated."
+}

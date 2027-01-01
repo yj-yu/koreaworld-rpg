@@ -1,0 +1,19 @@
+{
+  "id": "suwon-bongdon",
+  "kind": "landmark",
+  "name": "Bongdon Beacon Tower, Suwon Hwaseong (수원 화성 봉돈)",
+  "files": [
+    "models/heroes/suwon-bongdon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0211529,
+    37.2814076
+  ],
+  "notes": "Original geometry and textures by scripts/gen-bongdon.mjs. Plan based on OSM contributors (ODbL) and Hwaseong Seongyeok Uigwe. References https://en.wikipedia.org/wiki/Hwaseong_Fortress and Commons Suwon4.jpg. Estimated heights, arch, firing ports and lighting. Exterior collision only."
+}

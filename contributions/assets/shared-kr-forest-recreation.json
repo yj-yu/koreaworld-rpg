@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-forest-recreation",
+  "kind": "landmark",
+  "name": "Korean Natural Recreation Forest Cabin and Shelter Archetype (한국 자연휴양림 숲속의집 쉼터 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-forest-recreation.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7429,
+    35.3775
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean natural recreation forests with two pitched-roof timber log cabins on raised stone foundations with verandas, central hexagonal pine-beam forest shelter pavilion, raised cedar boardwalk paths, wooden trailhead arch gate, granite benches, sculpted cypress and red pine trees, and warm evening cabin illumination (est, approxFacade, approxDims)."
+}

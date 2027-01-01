@@ -1,0 +1,19 @@
+{
+  "id": "seoul-dragon-city",
+  "kind": "landmark",
+  "name": "Seoul Dragon City (서울드래곤시티)",
+  "files": [
+    "models/heroes/seoul-dragon-city.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.962126909,
+    37.5319529067
+  ],
+  "notes": "An original Blender exterior with a high-level connection and three towers. Floor groups follow the published guide. Height, room lights, materials and service roofs are estimates. Map footprints from OpenStreetMap contributors. See docs/ASSETS.md for sources and limits."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "incheon-jemulpo-club",
+  "kind": "landmark",
+  "name": "Jemulpo Club, Incheon (인천 제물포구락부)",
+  "files": [
+    "models/heroes/incheon-jemulpo-club.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6225294,
+    37.4746443
+  ],
+  "notes": "Original Blender model of the club house of 1901, designed by A. I. Seredin-Sabatin (https://www.incheon.go.kr/goodmorning/GOOD010101/view?nttNo=2040989), one basement and one ground floor, 586.6 m2 (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EA%B5%AC)%EC%A0%9C%EB%AC%BC%ED%8F%AC%EA%B5%AC%EB%9D%BD%EB%B6%80). Position and size from the building outline in Overture Maps and OpenStreetMap (ODbL) and the roof in Esri World Imagery, viewed only, which also gives the green metal roof, its short hips and the front and rear gable. White render, the porch with its panelled doors, brown lattice windows, gable hoods, sill course and stepped timber eaves follow public photos (https://tong.visitkorea.or.kr/cms/resource/37/3529337_image2_1.jpg and /36/3529336, viewed only). The other sides, window count, storey heights, plinth, steps and gable windows are estimates (est 1, approxDims, approxFacade). The name board and the oval above the door are left blank. Generated via scripts/blender/gen_hero_incheon_jemulpo_club.py with three vertex-coloured finishes, no copied imagery or logos."
+}

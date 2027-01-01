@@ -1,0 +1,19 @@
+{
+  "id": "uijeongbu-art-library",
+  "kind": "landmark",
+  "name": "Uijeongbu Art Library (의정부미술도서관)",
+  "files": [
+    "models/heroes/uijeongbu-art-library.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1062,
+    37.74515
+  ],
+  "notes": "Original Blender model. Position from Overture Maps (ODbL). The five corners, the straight sides, the tiled wall that folds into the roof on the road side, the raised curved ribbon, the solar field, the horseshoe terrace and its round skylight follow Esri World Imagery, viewed only. A Hankyung article (https://www.hankyung.com/realestate/article/2022051215591) describes a grey exterior without windows like a castle wall toward Minrak-ro, full glass toward the park on the other side, and three open storeys joined by a round central stair. A Seoul Shinmun article (https://m.seoul.co.kr/news/2024/12/20/20241220018001) confirms the three storey window opposite the entrance. No street photo was found that could be viewed, so height, storey heights, the entrance opening, the windows of the north east side, glass divisions and lighting are estimates. No sign or artwork is included."
+}

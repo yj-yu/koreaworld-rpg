@@ -1,0 +1,22 @@
+{
+  "source": "Shops: hanriver-ramen-kiosk rows of public/chunks/bake.json (real store positions where Overture has them, else estimates) and OpenStreetMap convenience stores (Mangwon, Nanji, Jamsil), ODbL. Delivery zones: list of the city's Hangang office, 17 places in 11 parks since September 2026 (hangang.seoul.go.kr, notice 665, read 2026-12-20); est 1: only the name of the place is given there, the point is an estimate; board 1: the board of public/nature/han-park.js stands there. Tent rule: notice 632. Rents, deposit, food prices: estimates near the prices visitors report.",
+  "shops": [
+    {"p": "여의도", "x": -4058.9, "z": 4040.8, "yaw": 2.24}, {"p": "여의도", "x": -3937.2, "z": 4147.3, "yaw": 2.36},
+    {"p": "양화", "x": -6493.5, "z": 3161.2, "yaw": 2.46}, {"p": "이촌", "x": 329.6, "z": 5688.1, "yaw": 0.02},
+    {"p": "반포", "x": 1853, "z": 5961.3, "yaw": -2.81}, {"p": "반포", "x": 1560.9, "z": 6174.4, "yaw": -2.39},
+    {"p": "잠원", "x": 2442.4, "z": 5454.3, "yaw": -2.4}, {"p": "잠원", "x": 2591.5, "z": 5374.4, "yaw": -2.4},
+    {"p": "뚝섬", "x": 7956.4, "z": 4201.7, "yaw": -0.29}, {"p": "뚝섬", "x": 8109.9, "z": 4249.4, "yaw": -0.29},
+    {"p": "광나루", "x": 12121.2, "z": 2778.1, "yaw": 1.14},
+    {"p": "망원", "lat": 37.55579, "lon": 126.89395, "yaw": 2.4, "osm": 1}, {"p": "난지", "lat": 37.56483, "lon": 126.87902, "yaw": 2.6, "osm": 1},
+    {"p": "잠실", "lat": 37.51811, "lon": 127.08221, "yaw": 0, "osm": 1}, {"p": "잠실", "lat": 37.51834, "lon": 127.07872, "yaw": 0, "osm": 1}
+  ],
+  "zones": [
+    {"n": "여의도 배달존 1", "x": -3977.7, "z": 4122.7, "board": 1}, {"n": "여의도 배달존 2", "x": -4577.6, "z": 3761.8, "board": 1},
+    {"n": "반포 배달존 1", "x": 1715.7, "z": 6034.5, "board": 1}, {"n": "반포 배달존 2", "x": 2334.1, "z": 5698, "board": 1},
+    {"n": "뚝섬 배달존 1", "x": 8015.6, "z": 4204, "board": 1}, {"n": "뚝섬 배달존 2", "x": 8698.7, "z": 4360.4, "board": 1},
+    {"n": "망원 배달존", "lat": 37.55558, "lon": 126.89560, "est": 1}, {"n": "난지 배달존", "lat": 37.56440, "lon": 126.88020, "est": 1},
+    {"n": "양화 배달존", "lat": 37.53770, "lon": 126.90560, "est": 1}, {"n": "이촌 배달존", "lat": 37.51560, "lon": 126.98030, "est": 1},
+    {"n": "잠원 배달존", "lat": 37.52213, "lon": 127.01189, "est": 1}, {"n": "잠실 배달존", "lat": 37.51760, "lon": 127.09040, "est": 1},
+    {"n": "광나루 배달존", "lat": 37.54200, "lon": 127.11580, "est": 1}
+  ]
+}

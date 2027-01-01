@@ -1,0 +1,19 @@
+{
+  "id": "ferry-busan-intl",
+  "kind": "landmark",
+  "name": "Busan Port International Passenger Terminal (부산항 국제여객터미널)",
+  "files": [
+    "models/heroes/ferry-busan-intl.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.049025,
+    35.117506
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL). Roof plan read from an aerial view (reference only): long white roof cut square at the south-west, eye shaped curl, drainage joints, solar field and the round cornered frame over the roof garden at the north end. Five floors and 26 m from public descriptions. Estimated: roof swells, garden level, all facade divisions, canopies and the bridge to the quay walkway."
+}

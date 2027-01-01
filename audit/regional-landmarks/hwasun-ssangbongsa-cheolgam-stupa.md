@@ -1,0 +1,22 @@
+# Stupa of Master Cheolgam at Ssangbongsa Temple, Hwasun
+
+The round began on clean head `cd64f500` after Sangju Cheongni Station. Both tier-two candidates already had committed GLBs and manifests. The asset wishlist had no assignees or comments. The open regional PR and its local worktree cover Busan Beomeosa, and Gyeongju Cheomseongdae has a separate worktree. Hwasun has existing assets at other sites. Searches for Ssangbongsa and Cheolgam found no existing GLB, manifest, generator, runtime placement or open assignment for this stupa. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and scale
+
+Korea Heritage Service lists National Treasure 57 at 459 Ssangsanui-ro, Iyang-myeon, and provides the WGS84 locator [127.059222230132, 34.8882936734083]. The Academy identifies the neighboring stele on the same site. The model covers the stupa alone. The asset remains unplaced until the exact footing center, ground contact elevation and azimuth of the door face are independently established. Local +Z points toward one of the two modeled false doors. [KHS locator and record](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113600570000) [Academy record](https://encykorea.aks.ac.kr/Article/E0034132)
+
+The Academy reports a height of 2.30 m. Horizontal dimensions and intermediate heights are visual estimates, including the 1.61 m overall width, 1.48 m roof width, and 0.122 m nominal socket diameter. The 0.06 m socket depth and rafter sizes and spacing are estimates. The mesh uses one vertex-colored granite material. The panel frames and lotus forms are schematic. The lion, cloud and guardian reliefs, small carved ornaments and irregular losses remain unresolved in the model.
+
+## Blender comparison
+
+| View | Evidence and verification |
+| --- | --- |
+| [Oblique approach](hwasun-ssangbongsa-cheolgam-stupa-approach.jpg) | The full Korea Copyright Commission photograph shows a broad layered octagonal base tapering into a waist, a straight-sided drum, and one broad roof curving toward a flat crown. The archived image was digitized in 2009 and its capture date is unknown. The render uses an estimated oblique camera. After GLB reimport, Blender verified a grounded 2.30 m height, roof hits at all eight eaves, a 2.24 m socket floor and intact crown hits around the hole. [Full photograph](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EB%B4%89%EC%82%AC_%EC%B2%A0%EA%B0%90%EC%84%A0%EC%82%AC%ED%83%91.jpg) [Academy form and socket description](https://encykorea.aks.ac.kr/Article/E0034132) |
+| [Low roof and soffit](hwasun-ssangbongsa-cheolgam-stupa-soffit.jpg) | The Academy's detail image shows projecting rounded rafter forms with alternating shadow gaps. The National Archives identifies the carved rafters and tile channels as imitations of timber roof construction. The render shows the modeled ribs beneath the fluted roof, and paired Blender rays after GLB reimport confirmed the underside height difference between rib and gap on all eight faces. Exact count and section remain estimates. [Academy soffit photograph](https://devin.aks.ac.kr/image/9537f50d-8d14-4bb5-82b2-e9073748fcd4?preset=orig) [National Archives construction description](https://www.ehistory.go.kr/view/photo?mediaid=19284&mediasrcgbn=PT) |
+
+Focused validation passed with 1,159,332 bytes, 21,420 triangles, one draw call, zero textures and zero warnings. The GLB is in meters, Y-up, with bounds 1.61 x 2.30 x 1.61 m and a centered base at Y=0. Reproduce the export and checks with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_hwasun_ssangbongsa_cheolgam_stupa.py -- --review`.
+
+## Next regional revision
+
+Queue Taebaek's Bonjeoksa Site Three-story Stone Pagoda for the first-roof drip groove. The May 21, 2017 field record confirms the groove on the original first roof stone. The measured survey catalogue locates comparison figure 2-37 on p. 85, the first-roof underside plan on p. 121 and its section on p. 123. Obtain the sheets or a clear low photograph that resolves the groove path, section and corner returns before cutting. Repeat the hill-backed silhouette and low soffit check, and preserve the 2.97 m height, finial socket, unplaced status and existing ceilings of 341,164 bytes, 6,332 triangles, one draw call and zero textures. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [2017 field record](https://12977705.tistory.com/8725416) [2023 measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)

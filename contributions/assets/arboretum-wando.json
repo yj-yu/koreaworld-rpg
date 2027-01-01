@@ -1,0 +1,19 @@
+{
+  "id": "arboretum-wando",
+  "kind": "landmark",
+  "name": "Wando Arboretum Subtropical Conservatory (완도수목원 아열대온실)",
+  "files": [
+    "models/heroes/arboretum-wando.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.669903,
+    34.358612
+  ],
+  "notes": "Subtropical greenhouse of Wando Arboretum. Published texts give a greenhouse with two display rooms and some 500 kinds of plants (https://www.hangyo.com/mobile/article.html?no=62868, https://encykorea.aks.ac.kr/Article/E0075256); Wikipedia lists 3,196 m2 (https://en.wikipedia.org/wiki/Wando_Arboretum). The plan is a mapped group (OpenStreetMap) in the arboretum valley, a front range with two houses side by side behind it, which matches the two rooms; the map does not label it, so the identification is an inference. The arched steel frames, glazing, heights, stone service block, porch, planting and signs are estimates; the greens in the panes and the flat palms stand in for the plants inside."
+}

@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"12_5/229","n":"성덕정9가길 어두운 외벽 건물","was":3.5,"to":7.2,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"12_6/398","n":"둘레9길 밝은 벽돌 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"12_6/438","n":"둘레9가길 어두운 벽돌 건물","was":7.6,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

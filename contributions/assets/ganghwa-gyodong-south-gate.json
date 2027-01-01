@@ -1,0 +1,14 @@
+{
+  "id": "ganghwa-gyodong-south-gate",
+  "kind": "landmark",
+  "name": "South Gate of Gyodong Eupseong, Ganghwa (강화 교동읍성 남문 유량루)",
+  "files": ["models/heroes/ganghwa-gyodong-south-gate.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.295374, 37.769524],
+  "notes": "Unplaced original Blender exterior. Provisional WGS84 [126.295374, 37.769524] from https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD22012111135584797 is a site pin. Verify passage midpoint, grade, bank joins and bearing before placement. Metres, +Y up, origin on the passage centerline at grade halfway through the vault, +Z toward the plaque. https://encykorea.aks.ac.kr/Article/E0005460 reports a 3.44 m wide, 3.85 m high, 3.14 m long opening, ten dressed stones and a three by two bay pavilion restored in 2018. Incheon Tourism photos and https://www.seoul.co.kr/news/2026/05/21/20260521025001 show the lifted hip-and-gable roof, open posts and flanking stairs. Estimated XYZ envelope 15.92 x 9.26 x 5.69 m. Deck height 4.78 m, arch curvature, paired drain profiles, masonry, stair runs, roof proportions, lettering and paint are estimates. Wall returns stop at the bank. Blender reimport renders and rays verified lifted ridge, open bays, passage dimensions, ten blocks per face and recessed drain channels. See audit/regional-landmarks/ganghwa-gyodong-south-gate.md."
+}

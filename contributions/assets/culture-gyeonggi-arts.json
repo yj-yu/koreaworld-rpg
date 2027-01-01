@@ -1,0 +1,19 @@
+{
+  "id": "culture-gyeonggi-arts",
+  "kind": "landmark",
+  "name": "Gyeonggi Arts Center, Suwon (수원 경기아트센터)",
+  "files": [
+    "models/heroes/culture-gyeonggi-arts.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.03696,
+    37.2616
+  ],
+  "notes": "Original Blender model of the arts center with the grand theatre and fly tower, small theatre, convention hall, gallery, an open stair court and the glass pyramid on the plaza. Position, plan and direction of each part follow the named building outlines of OpenStreetMap and Overture Maps (ODbL). The green coated flat roofs, dark ribbed roofs over both halls and the convention room, stair heads, panel rows, stair court and the glass pyramid follow Esri World Imagery, viewed only. The wide inward leaning stone eaves, the two projecting window bands, corner slots and ground floor doors of the grand theatre follow the photograph https://commons.wikimedia.org/wiki/File:Gyeonggi_Arts_Center.jpg, viewed only. The small theatre front repeats that design as an estimate. The 1991 opening and the coordinates were checked at https://itwiki.kr/w/%EA%B2%BD%EA%B8%B0%EC%95%84%ED%8A%B8%EC%84%BC%ED%84%B0. No drawing or measured height was found, so heights, floor levels, the other walls and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_culture_gyeonggi_arts.py with vertex colours only, without emblem or lettering."
+}

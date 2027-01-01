@@ -1,0 +1,394 @@
+{
+  "Copernicus_DSM_COG_10_N37_00_E124_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E124_00_DEM/Copernicus_DSM_COG_10_N37_00_E124_00_DEM.tif",
+    "a6aecca0f6333383516fdb5819504f0446d0d413afeec9f9eeca4e247852f58d"
+  ],
+  "Copernicus_DSM_COG_10_N37_00_E125_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E125_00_DEM/Copernicus_DSM_COG_10_N37_00_E125_00_DEM.tif",
+    "a983c349e5ef34fa3516929b26d0d25b1dd2c857a946c739d7c05561746cd378"
+  ],
+  "Copernicus_DSM_COG_10_N37_00_E126_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E126_00_DEM/Copernicus_DSM_COG_10_N37_00_E126_00_DEM.tif",
+    "f530dd28308ecd6c5ceb0405dc1ffb7113bcafdec30d023de50f16dc433a274f"
+  ],
+  "Copernicus_DSM_COG_10_N38_00_E124_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_E124_00_DEM/Copernicus_DSM_COG_10_N38_00_E124_00_DEM.tif",
+    "c7c725610e1dd2095d388305123f2370782213a981fed43c0fd5124ec44607f7"
+  ],
+  "Copernicus_DSM_COG_10_N38_00_E125_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_E125_00_DEM/Copernicus_DSM_COG_10_N38_00_E125_00_DEM.tif",
+    "afd55fc111533635163a9d2ba9adfc411015e9303fd8337d4478d1ee1c03a164"
+  ],
+  "Copernicus_DSM_COG_10_N38_00_E126_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_E126_00_DEM/Copernicus_DSM_COG_10_N38_00_E126_00_DEM.tif",
+    "b871d71df0f4fd8f63e9696bd49e15cf753a4e8a040f3f35d7b0fef2b3e061a9"
+  ],
+  "Copernicus_DSM_COG_10_N38_00_E127_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_E127_00_DEM/Copernicus_DSM_COG_10_N38_00_E127_00_DEM.tif",
+    "295f132528e85087584a65e104d5c97afae29c9001b338822ce5e12521a94a06"
+  ],
+  "Copernicus_DSM_COG_10_N38_00_E128_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_E128_00_DEM/Copernicus_DSM_COG_10_N38_00_E128_00_DEM.tif",
+    "ef70790d1e4c889f6a0965b7f39fb8627e5682ddad7cc893cf61084af8c7c012"
+  ],
+  "Copernicus_DSM_COG_10_N39_00_E124_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_E124_00_DEM/Copernicus_DSM_COG_10_N39_00_E124_00_DEM.tif",
+    "0064a96acda06e3e11c1dc600b9386cc1e3c4a4b0216f2d96e9e789b46fbbfd9"
+  ],
+  "Copernicus_DSM_COG_10_N39_00_E125_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_E125_00_DEM/Copernicus_DSM_COG_10_N39_00_E125_00_DEM.tif",
+    "5855d3ef72252f6a3b8db372993c8501521b35f9a28b76fcb43de1922554061c"
+  ],
+  "Copernicus_DSM_COG_10_N39_00_E126_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_E126_00_DEM/Copernicus_DSM_COG_10_N39_00_E126_00_DEM.tif",
+    "bb8a55ac3f5ae2ab60c30bf9c3fc56fa5a9ec705d775a68511c2e8b6f7574e8e"
+  ],
+  "Copernicus_DSM_COG_10_N39_00_E127_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_E127_00_DEM/Copernicus_DSM_COG_10_N39_00_E127_00_DEM.tif",
+    "f4e3aaddb861813244cbc9886323931a210c4e36085f9b4b0f72cc120e5c82c0"
+  ],
+  "Copernicus_DSM_COG_10_N39_00_E128_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_E128_00_DEM/Copernicus_DSM_COG_10_N39_00_E128_00_DEM.tif",
+    "71ea74134e51170639184c79554bda9e706f0ec41b2f5d943166b29fe87ddf30"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E124_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E124_00_DEM/Copernicus_DSM_COG_10_N40_00_E124_00_DEM.tif",
+    "08aca334c2d50742d42516a46be79d670d5e7d4f0f3795df0b46faed176c8a2d"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E125_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E125_00_DEM/Copernicus_DSM_COG_10_N40_00_E125_00_DEM.tif",
+    "9ecefbd3a4eb1787162557b171287ae235b33f1a9f4a02d5f907959647e2a968"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E126_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E126_00_DEM/Copernicus_DSM_COG_10_N40_00_E126_00_DEM.tif",
+    "57cbc10038e42fcc9e2691350cd3a1fc7cab10a1b52d07b3e5f646981e84bad2"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E127_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E127_00_DEM/Copernicus_DSM_COG_10_N40_00_E127_00_DEM.tif",
+    "dd0db61a19cc2466779e19678381e173fb3a007c80d43f9c4b4b827b43d230e8"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E128_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E128_00_DEM/Copernicus_DSM_COG_10_N40_00_E128_00_DEM.tif",
+    "dd0397b3ae76ee16d3aaa96ade4270b887e4092744197678373b8f9e75bc2654"
+  ],
+  "Copernicus_DSM_COG_10_N40_00_E129_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N40_00_E129_00_DEM/Copernicus_DSM_COG_10_N40_00_E129_00_DEM.tif",
+    "1f81b31000b7ceac683ffb2857b77bd636d51b607d4424b638886b3d30f5f3be"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E125_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E125_00_DEM/Copernicus_DSM_COG_10_N41_00_E125_00_DEM.tif",
+    "31cfd6215732d0831dabd98bbb97e8d382e94ce93ba3f9ce494f683e81db7e7b"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E126_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E126_00_DEM/Copernicus_DSM_COG_10_N41_00_E126_00_DEM.tif",
+    "a22df7e58c25f3c1986e286c3e6a21c25b1222bbad3537fedb8776dcd94b05b0"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E127_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E127_00_DEM/Copernicus_DSM_COG_10_N41_00_E127_00_DEM.tif",
+    "5e18cd8e42cd2556cc8bd585b285a8a28f003886a8b57305e7a27aa7c7dcd8b8"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E128_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E128_00_DEM/Copernicus_DSM_COG_10_N41_00_E128_00_DEM.tif",
+    "ab5cc06f90f23e8d5de51c52e70775fbdb2a5fd2ba3fc721ba5078239b8f1bba"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E129_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E129_00_DEM/Copernicus_DSM_COG_10_N41_00_E129_00_DEM.tif",
+    "cf7e14af648c1c0ca9bf19d37f17cbe467aee4412539dac9471a4f3e165a7e79"
+  ],
+  "Copernicus_DSM_COG_10_N41_00_E130_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N41_00_E130_00_DEM/Copernicus_DSM_COG_10_N41_00_E130_00_DEM.tif",
+    "354985d104ba877c1a1a0a7a0bae6593660cb159a68171db79a039abe8239a03"
+  ],
+  "Copernicus_DSM_COG_10_N42_00_E127_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E127_00_DEM/Copernicus_DSM_COG_10_N42_00_E127_00_DEM.tif",
+    "7c306aa37161dc918cea957b1f783bfb0e995d6fda3d64781e08b64303c41503"
+  ],
+  "Copernicus_DSM_COG_10_N42_00_E128_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E128_00_DEM/Copernicus_DSM_COG_10_N42_00_E128_00_DEM.tif",
+    "8ad5c10f2d11cc24a843c5d4512d19e0bd87922b94eeb3955117aadb8a3d25c7"
+  ],
+  "Copernicus_DSM_COG_10_N42_00_E129_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E129_00_DEM/Copernicus_DSM_COG_10_N42_00_E129_00_DEM.tif",
+    "0cf955cb9f8a59a478807c6cbe8bf04af6e049202bcd18ece1f94460ae016fc2"
+  ],
+  "Copernicus_DSM_COG_10_N42_00_E130_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E130_00_DEM/Copernicus_DSM_COG_10_N42_00_E130_00_DEM.tif",
+    "824751c4ff95928bec8bcd19680b6d7de1c2be8dba127439a4f8c5340a0cf82a"
+  ],
+  "Copernicus_DSM_COG_10_N43_00_E129_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_E129_00_DEM/Copernicus_DSM_COG_10_N43_00_E129_00_DEM.tif",
+    "ec3dd3401b8cc0a654aacd93918985e3938cd1ea76b47680981bffb9ab306526"
+  ],
+  "Copernicus_DSM_COG_10_N43_00_E130_00_DEM.tif": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_E130_00_DEM/Copernicus_DSM_COG_10_N43_00_E130_00_DEM.tif",
+    "77963c95418a8371f174e5903308e0a359f59a015e64c0d5961e8a93a2fa5f26"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N36E123_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E123_Map.tif",
+    "a48a02d3637dd65edaf3ccab963c69bd48d22c79da335be5152280b54c36dad2"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N36E126_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif",
+    "85e6cfa1b0b0eb845ff6319c35b0c05ceef0c52e935d6be650543c75dfb85f06"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N39E123_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E123_Map.tif",
+    "0081ecd72788ecb10f92aa9e775a6de1eb08265ff5dae2186b905876c3d88298"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N39E126_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E126_Map.tif",
+    "26ae31111e35ef64d915bd3ef0d0c50df80285e471a58308b1b0d80310b83209"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N39E129_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E129_Map.tif",
+    "7c2f64dbcca92d045db5b256a29ce9c26f16b5be384ac86e6cad6a94e9d40cdc"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N42E126_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E126_Map.tif",
+    "9dbe221f71d93325cfb346bb7051a3e2a8f799e4e9987637c9b6364542135e37"
+  ],
+  "ESA_WorldCover_10m_2021_v200_N42E129_Map.tif": [
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E129_Map.tif",
+    "8872ca16ce391116c622c40122710dac699b810979af6361ed5ef7fd0de7b04a"
+  ],
+  "North_Korea.rar": [
+    "https://zenodo.org/records/12674244/files/North_Korea.rar?download=1",
+    "80d8f7d95ae1a6fb32caab09d62b4c16c78601838f5ecaab6380f7eb89be06fa"
+  ],
+  "div-part-00007-4f67e541-a75d-5b97-b7e5-c2070c902944-c000.zstd.parquet": [
+    "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=divisions/type=division_area/part-00007-4f67e541-a75d-5b97-b7e5-c2070c902944-c000.zstd.parquet",
+    "d10e77c9dd026a0e315e47149b3c6b1725d50623be5e464728b5772ee207e094"
+  ],
+  "north-korea.osm.pbf": [
+    "https://download.geofabrik.de/asia/north-korea/north-korea-261217.osm.pbf",
+    "4a1dc98b0264e39776edc78ed74456155d186d9479addcff9a1cfd7d4a5165db"
+  ],
+  "part-00504-5d721276-08c3-564b-ab5e-39bd019fc428-c000.zstd.parquet": [
+    "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=buildings/type=building/part-00504-5d721276-08c3-564b-ab5e-39bd019fc428-c000.zstd.parquet",
+    "cdf0cf02998f9d56ed64c43d70ddbc6a6df732465f36eb9793d71995515618e8"
+  ],
+  "part-00505-5dfb47c2-6e9d-52b5-86d8-b2e804088fce-c000.zstd.parquet": [
+    "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=buildings/type=building/part-00505-5dfb47c2-6e9d-52b5-86d8-b2e804088fce-c000.zstd.parquet",
+    "8a773bc3bbfcd3ef32bb1f7f5dd8bb2fcd9a10b8cef12072f1ccc70f4d4b5d84"
+  ],
+  "part-00509-94dfa5a3-130e-5f96-ad10-882dcbb91f3b-c000.zstd.parquet": [
+    "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=buildings/type=building/part-00509-94dfa5a3-130e-5f96-ad10-882dcbb91f3b-c000.zstd.parquet",
+    "a1d7f2cf7f1b92b0632ffc27c298db86d494612b0f88359bdf991ae8b8ba3628"
+  ],
+  "s2/S2A_52SCH_20250910_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CH/2025/9/S2A_52SCH_20250910_0_L2A/SCL.tif",
+    "b20b04d96ff1db553d506246a3d47841b1a6061df5e347541c7fe45321b88b04"
+  ],
+  "s2/S2A_52SCH_20250910_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CH/2025/9/S2A_52SCH_20250910_0_L2A/TCI.tif",
+    "cb5a42936a8bba5ba9acbf213acc41289ea7e77b3b22e769094a221204851453"
+  ],
+  "s2/S2A_52TFM_20260912_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/FM/2026/9/S2A_52TFM_20260912_0_L2A/SCL.tif",
+    "79426a46e2f5ae559e9bef7f49945aa95b731d5c7afd732558b94f215c1adcf1"
+  ],
+  "s2/S2A_52TFM_20260912_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/FM/2026/9/S2A_52TFM_20260912_0_L2A/TCI.tif",
+    "8012bb85a453fbd3c809a535bf60466684ffb2cfb7d2e620c066692093e1142b"
+  ],
+  "s2/S2B_51SXD_20260504_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/XD/2026/5/S2B_51SXD_20260504_0_L2A/SCL.tif",
+    "aab1c97e1463d8f904978e7196955288e1fa000ed77e8e8dad7764884565738d"
+  ],
+  "s2/S2B_51SXD_20260504_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/XD/2026/5/S2B_51SXD_20260504_0_L2A/TCI.tif",
+    "28a2f452be2d869d622f5248cc6fb9b45ffa1140b525b42ae531a4ba2a8fa3cc"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-B02.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/B02.tif",
+    "0865e06909a085ccb5266f753dd74cbf93f5474579b9ce9147b6460c478b279b"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-B03.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/B03.tif",
+    "3587cbe9ed378080cfe1128561fc6ca0e6e6dac90a605bddd3cac49a29a55fea"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-B04.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/B04.tif",
+    "3a024058e8347c3b038b199c7bb9485d866c1a595478908b9dc18e90d0cc0da9"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-B08.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/B08.tif",
+    "152f3bc6f7244b586caf92cce8cbdf043e5bbb4a0dc2342ef83d8e51f4c6c381"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/SCL.tif",
+    "d25beb38f3e9d6a79cb1fde9ef10536631c4d6a1fe6ea5af19b3396bcbcf8e02"
+  ],
+  "s2/S2B_51SYD_20260514_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2026/5/S2B_51SYD_20260514_0_L2A/TCI.tif",
+    "325be8aedfe34c1fb257ceee5f38c25fdc65dff4f0b07a2fbf91f7d93bcc5792"
+  ],
+  "s2/S2B_51TXE_20260904_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/XE/2026/9/S2B_51TXE_20260904_0_L2A/SCL.tif",
+    "664cb0bed6ec9c6917c51d88326618f84651a24eab4df5a05d7c9854ec6e70b7"
+  ],
+  "s2/S2B_51TXE_20260904_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/XE/2026/9/S2B_51TXE_20260904_0_L2A/TCI.tif",
+    "01126fb1c68f6f0bf06b38de4cd555dac3c1a2a59712454e3374b468e89c1de3"
+  ],
+  "s2/S2B_51TYE_20260911_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/YE/2026/9/S2B_51TYE_20260911_0_L2A/SCL.tif",
+    "1ce03f99f14b8ea950ff4da168c2a3cb2e7d8d7e32dfcaf6e67502a2b7209cde"
+  ],
+  "s2/S2B_51TYE_20260911_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/YE/2026/9/S2B_51TYE_20260911_0_L2A/TCI.tif",
+    "71dcdc3436d85239278912597fd9a1be0175cbaf43eae1280bceda69d4694736"
+  ],
+  "s2/S2B_52SCJ_20260501_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CJ/2026/5/S2B_52SCJ_20260501_0_L2A/SCL.tif",
+    "b2ca32875103175306fb9f3706f829aedec7fc5e69a65c8e6df9dbc0ff4257c8"
+  ],
+  "s2/S2B_52SCJ_20260501_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CJ/2026/5/S2B_52SCJ_20260501_0_L2A/TCI.tif",
+    "d629edaac02f2c5de8766dd44d75aa0bc0bbc6a062936c8651f03cac8bbc6a08"
+  ],
+  "s2/S2B_52TCK_20250814_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/CK/2025/8/S2B_52TCK_20250814_0_L2A/SCL.tif",
+    "768145e817faa888ef2e4572636175b48f436916b273c4c121777267cc06d398"
+  ],
+  "s2/S2B_52TCK_20250814_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/CK/2025/8/S2B_52TCK_20250814_0_L2A/TCI.tif",
+    "521e0d5540c550939b1b717078ab244c47166153022a3f547c450d163f84e470"
+  ],
+  "s2/S2B_52TCL_20260918_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/CL/2026/9/S2B_52TCL_20260918_0_L2A/SCL.tif",
+    "4e3dcd2e0255a07b585b80f6e5170431989a23caec9c669f1e503612c6690dd8"
+  ],
+  "s2/S2B_52TCL_20260918_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/CL/2026/9/S2B_52TCL_20260918_0_L2A/TCI.tif",
+    "645e0b1fb4ca630f18c92dc4890c5df224709e0ee0aa9d0e7e956a5f40cdd3de"
+  ],
+  "s2/S2B_52TDK_20250824_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DK/2025/8/S2B_52TDK_20250824_0_L2A/SCL.tif",
+    "1c18c42febd01d3942135de7a94279aeb5f687af03e3a161e0242037db4f669a"
+  ],
+  "s2/S2B_52TDK_20250824_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DK/2025/8/S2B_52TDK_20250824_0_L2A/TCI.tif",
+    "2b7b7b6d505eaa465ebe514f729bae02b8033cc5e809394b5d3e4e05ab5be4b7"
+  ],
+  "s2/S2C_51SXC_20250921_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/XC/2025/9/S2C_51SXC_20250921_0_L2A/SCL.tif",
+    "cab7aeb3a5c8b07c44f0a306a84e328acc59428cf6f22a954a25c304733ec96c"
+  ],
+  "s2/S2C_51SXC_20250921_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/XC/2025/9/S2C_51SXC_20250921_0_L2A/TCI.tif",
+    "8cc16797d87a8f26f6887e681fb512434e914f68c3da38db6300f32de08c8444"
+  ],
+  "s2/S2C_51SYB_20260916_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YB/2026/9/S2C_51SYB_20260916_0_L2A/SCL.tif",
+    "5603ee1d26d402fb0432e3a23b46261dcdd33c9bccb92719ede685c190d0fea9"
+  ],
+  "s2/S2C_51SYB_20260916_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YB/2026/9/S2C_51SYB_20260916_0_L2A/TCI.tif",
+    "cca7b71570eb184a048393b03d920f835198739ba8dbad62cbcf97a9d89e9429"
+  ],
+  "s2/S2C_51SYC_20260916_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YC/2026/9/S2C_51SYC_20260916_0_L2A/SCL.tif",
+    "267d340eb4863de5c957e57e4e031de4501e4fbc237b5ba1d05cb4b63ada40c8"
+  ],
+  "s2/S2C_51SYC_20260916_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YC/2026/9/S2C_51SYC_20260916_0_L2A/TCI.tif",
+    "61fb6095e0685365c4c6b2e9b77f1ddf56ea5108a54d3d19a2a425b1154ca4c6"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-B02.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/B02.tif",
+    "457f797be208c6cd3beb1d4b4984ba5d84054bee939b9e5a5db00effc7fbecfa"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-B03.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/B03.tif",
+    "8d7f578562b74e4b04d969e30e88eb725ed4e1a5e8a735fd86625c064bdd0748"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-B04.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/B04.tif",
+    "b892c79a68134e03e07f6c1ccab2a760f40a3becb07612be9938b262c6f9fdb1"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-B08.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/B08.tif",
+    "b0af7e0622c793b19051d3a6cb1bcfb8c9e1a5a737db710562e77bab79697186"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/SCL.tif",
+    "700ee9b150e449a03ed9ea28086c32f5266279b97ee03655cea4e2f925f1bf5a"
+  ],
+  "s2/S2C_51SYD_20250921_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/S/YD/2025/9/S2C_51SYD_20250921_0_L2A/TCI.tif",
+    "75592534803b0be1154e961456c435fc06706194423fb862c78f0538137684ce"
+  ],
+  "s2/S2C_51TXE_20250921_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/XE/2025/9/S2C_51TXE_20250921_0_L2A/SCL.tif",
+    "9b4f05ed7ec29f268ded89a2d8bcd0e9350eee4fdb6d927984f345a1b3f5176e"
+  ],
+  "s2/S2C_51TXE_20250921_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/51/T/XE/2025/9/S2C_51TXE_20250921_0_L2A/TCI.tif",
+    "4d89dae33ddbb77b465f9052341f6941fe150d25ddfd54dd139a1a05a56531ac"
+  ],
+  "s2/S2C_52SBH_20260916_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/BH/2026/9/S2C_52SBH_20260916_0_L2A/SCL.tif",
+    "0ba3a2ab37810c6bf50788d68bed98740ed8379b9db061e6e50d72acdfd6cd1d"
+  ],
+  "s2/S2C_52SBH_20260916_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/BH/2026/9/S2C_52SBH_20260916_0_L2A/TCI.tif",
+    "a6d97ff9d33c440c52fa12f8194a79b7f5e06e9963f99ce30d9d58e69c41f0bd"
+  ],
+  "s2/S2C_52SBJ_20250921_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/BJ/2025/9/S2C_52SBJ_20250921_0_L2A/SCL.tif",
+    "5f1d7bd82591024615f82f36ad18eced5d069d93c549beee485dff48e7bd6054"
+  ],
+  "s2/S2C_52SBJ_20250921_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/BJ/2025/9/S2C_52SBJ_20250921_0_L2A/TCI.tif",
+    "ecc293a98915845cccca08e519c16da20792250d1f4c9bb5d91e4ab7da5df650"
+  ],
+  "s2/S2C_52TBL_20260916_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2026/9/S2C_52TBL_20260916_0_L2A/SCL.tif",
+    "659de1fe7ada1e6a499a00328aa3ea182c0947282e7868fdcd22bbde6f154258"
+  ],
+  "s2/S2C_52TBL_20260916_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2026/9/S2C_52TBL_20260916_0_L2A/TCI.tif",
+    "aa198d4b8c76c301c4c5232562129f55f3b59aa0fbeaee90f7dbdd217b5fbc34"
+  ],
+  "s2/S2C_52TDL_20250918_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DL/2025/9/S2C_52TDL_20250918_0_L2A/SCL.tif",
+    "dce2f37c1684dfa71d1d28cae86e1c6cfaf59f6a5bbd28fdcc447b5025b758db"
+  ],
+  "s2/S2C_52TDL_20250918_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DL/2025/9/S2C_52TDL_20250918_0_L2A/TCI.tif",
+    "7d192ba03ab9f717066d5151d6b8a679c00da0794ba540ee0f3acff34febdd30"
+  ],
+  "s2/S2C_52TDM_20250918_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DM/2025/9/S2C_52TDM_20250918_0_L2A/SCL.tif",
+    "333cf8fcb5166ad2af9bb1199575f5bc7c5146e6f4cbfb28a0582000dba5449c"
+  ],
+  "s2/S2C_52TDM_20250918_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/DM/2025/9/S2C_52TDM_20250918_0_L2A/TCI.tif",
+    "3b192bd21a6eaf23dd457f63c844107a1e4c123a88274edb750ffa412b31449f"
+  ],
+  "s2/S2C_52TEL_20250918_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EL/2025/9/S2C_52TEL_20250918_0_L2A/SCL.tif",
+    "52be25d57112bf083d26a6698b1a9c2bc6ad0ec23273bd43a810ff90125644fc"
+  ],
+  "s2/S2C_52TEL_20250918_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EL/2025/9/S2C_52TEL_20250918_0_L2A/TCI.tif",
+    "4403d5769f316291880f5575e2aff92d845ad67bd8cb894362a64df6cfab5215"
+  ],
+  "s2/S2C_52TEM_20260602_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EM/2026/6/S2C_52TEM_20260602_0_L2A/SCL.tif",
+    "b91b2effe268cce68adc6c8b6e3e6ca6834ee38ac253ee71ffd0855df73ff868"
+  ],
+  "s2/S2C_52TEM_20260602_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EM/2026/6/S2C_52TEM_20260602_0_L2A/TCI.tif",
+    "36fc966ec51b5ba0c421feacb70d3e5d4aa30e68031327987806f342d2989be2"
+  ],
+  "s2/S2C_52TEN_20250918_0_L2A-SCL.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EN/2025/9/S2C_52TEN_20250918_0_L2A/SCL.tif",
+    "6518e5efd4da1bc0c2df6becc7e860a9da3d9d3b27ae95e77412ca32de8652a6"
+  ],
+  "s2/S2C_52TEN_20250918_0_L2A-TCI.tif": [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/EN/2025/9/S2C_52TEN_20250918_0_L2A/TCI.tif",
+    "68e3ea88b8075aa94e623905cce1489c42a54bc9436e9890c251cefcd12f2d9a"
+  ]
+}

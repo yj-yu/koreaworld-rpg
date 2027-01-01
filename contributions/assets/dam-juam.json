@@ -1,0 +1,19 @@
+{
+  "id": "dam-juam",
+  "kind": "landmark",
+  "name": "Juam Dam Water Culture Hall (주암댐 물문화관)",
+  "files": [
+    "models/heroes/dam-juam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.41473,
+    34.94942
+  ],
+  "notes": "Juam Dam Water Culture Centre, 555 Sangsaho-gil, Suncheon, on the mapped 821 m2 building above Lake Sangsa. The operator's page lists two floors: exhibition hall and auditorium below, exhibition halls and an outdoor lookout deck above (https://www.kwater.or.kr/cust/sub02/sub02/sub04/promotion11Page.do?s_mid=1064). A satellite picture was looked at for comparison only; it confirms the plan, the green flat roofs in steps behind white parapets, the round tower at the north corner, the brown deck to its east and the red court with pale rings. The visitkorea page for Lake Sangsa was also opened (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9939109d-267f-4465-88b3-11495553e8be), but its photograph shows only the lake. No photograph of the front was available, so wall panels, windows, the glass corner, the entrance and canopy, the lettering and storey heights (11 m from the court to the tower top, after the map record) are estimates."
+}

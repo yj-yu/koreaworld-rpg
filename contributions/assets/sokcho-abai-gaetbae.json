@@ -1,0 +1,19 @@
+{
+  "id": "sokcho-abai-gaetbae",
+  "kind": "landmark",
+  "name": "Abai village gaetbae ferry, Sokcho (속초 아바이마을 갯배)",
+  "files": [
+    "models/heroes/sokcho-abai-gaetbae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.592581,
+    38.202971
+  ],
+  "notes": "Original model by scripts/blender/gen_hero_sokcho_abai_gaetbae.py. An unpowered raft pulled with hooks along an iron cable: https://bravo.etoday.co.kr/view/atc_view/9436 . The raft, landings and the blue basket-handle arch were compared with https://tong.visitkorea.or.kr/cms/resource/35/4068735_image2_1.jpg . Plan, position and bearing were laid over Esri World Imagery and adjusted by eye (leaning of tall parts allowed for); the arch stands in its true place about 215 m north of the raft. The raft crosses at its true place on the channel that the game map draws; scripts/bake-river-ground.py lowers both banks to quay height. Heights, small parts and hidden sides are estimates (est, approxFacade, approxDims). The photographs and satellite pictures were only looked at; no photograph, texture, logo or typeface is embedded."
+}

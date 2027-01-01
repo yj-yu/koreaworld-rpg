@@ -1,0 +1,19 @@
+{
+  "id": "folk-seongju-hangae-village",
+  "kind": "landmark",
+  "name": "Seongju Hangae Traditional Village (성주 한개마을)",
+  "files": [
+    "models/heroes/folk-seongju-hangae-village.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.3275,
+    35.929767
+  ],
+  "notes": "House outlines, angles and the lane from OpenStreetMap (ODbL); order of lane, side path, men's and women's quarters and the U-shaped plan from https://encykorea.aks.ac.kr/Article/E0069058. Heights, wall lines, gates and the men's quarters with a raised floor are estimated, and the houses are not named because the map gives no names."
+}

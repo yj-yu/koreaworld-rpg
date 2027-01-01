@@ -1,0 +1,19 @@
+{
+  "id": "chilgok-gasil-church",
+  "kind": "landmark",
+  "name": "Gasil Catholic Church, Chilgok (칠곡 가실성당)",
+  "files": [
+    "models/heroes/chilgok-gasil-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.404666,
+    35.936975
+  ],
+  "notes": "Plan, places and angles from OpenStreetMap (ODbL): a 24.5 by 10.5 m outline above Gasil village, taken to be the church from its size, height and place. Red brick church of 1923 with a central bell tower (recalled facts; reference page not opened: https://encykorea.aks.ac.kr/Article/E0067399). Estimated: that identification, which end is the front, heights, spire, windows, chancel, steps and colours."
+}

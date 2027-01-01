@@ -1,0 +1,19 @@
+{
+  "id": "cheongyang-janggoksa-lower-daeungjeon",
+  "kind": "landmark",
+  "name": "Lower Daeungjeon Hall of Janggoksa Temple, Cheongyang (청양 장곡사 하 대웅전)",
+  "files": [
+    "models/heroes/cheongyang-janggoksa-lower-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.859706,
+    36.417411
+  ],
+  "notes": "Documented: three bays by two, gable roof with bracket sets on and between the columns, much lower on the slope than the upper hall (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0001810000000|34); two sets in the wide middle bay, columns that taper, several terraces under a low base, facing south-west (https://encykorea.aks.ac.kr/Article/E0048289; the record of the Heritage Service says south-east). Place, heading and the 8.5 x 5.5 m body follow the mapped outline at the official point, whose long side faces south-west. From the official photographs by eye: two field stone walls with a flight in the axis, stairs on the left, diagonal lattice doors. Estimated: bay widths, heights, carving, depth of the ledge, stones and plants. The strokes on the board are not the real letters."
+}

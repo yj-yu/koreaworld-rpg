@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-ulsan",
+  "kind": "landmark",
+  "name": "Ulsan KTX Station (울산역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-ulsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1384,
+    35.5515
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). The hall depicts a crane, with two side platforms: https://encykorea.aks.ac.kr/Article/E0081099 . Roof bays, dark wedges, glazed eave, middle gore, walkways, bus shelters and both 10 m bay platform roofs with their cross frames follow aerial views (Esri World Imagery, viewed only). Heights, the raised gore over the doors, walls and facade are estimated; the platform roofs stand lower than the real ones because the game keeps the tracks near the ground."
+}

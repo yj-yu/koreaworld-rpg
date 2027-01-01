@@ -1,0 +1,19 @@
+{
+  "id": "rest-seosan",
+  "kind": "landmark",
+  "name": "Seosan Rest Area (서산휴게소)",
+  "files": [
+    "models/heroes/rest-seosan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.564968,
+    36.742715
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. Rest area on the west side of the Seohaean Expressway (traffic towards Mokpo), on the mapped buildings of 1,482 and 656 m2. Moved about 2.1 km west to it, the old point had no service area. The round lantern over the blue square hall, the long flat ranges with a ribbed strip between them, the green canopies and the toilet building with framed green roofs follow the imagery. Heights, walls, windows, shop fronts and lettering are estimates. No brands or logos."
+}

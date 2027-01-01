@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-namwon",
+  "kind": "landmark",
+  "name": "Namwon Hyanggyo Confucian School (남원향교)",
+  "files": [
+    "models/heroes/hyanggyo-namwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.382934,
+    35.421943
+  ],
+  "notes": "Namwon Hyanggyo, burnt in 1597, with its shrine rebuilt in 1599 and its lecture hall in 1609. All buildings stand on OpenStreetMap outlines and the ground follows public elevation tiles. Daeseongjeon has 3 by 2 bays, round columns, a gabled roof and a four-course granite base with steps at the centre and both sides (https://encykorea.aks.ac.kr/Article/E0012077); an older article on the whole school calls the roof hipped-gable but its picture caption says gabled. Bay counts of the lecture hall (5), dormitories (east 5, west 3), side shrines (3 each), gates (3) and Jingangnu (6 kan) come from https://encykorea.aks.ac.kr/Article/E0012076, and the shrine-behind-school layout also from https://www.ktriptips.com/kor/tourspot/126410. That the 14 by 11 m outline beside the outer gate is Jingangnu is inferred from its size and place, and that listing describes the pavilion as joined to the lecture hall and used as the main entrance, which is not modelled. Heights, joinery, colours, walls, name boards (Hangul here), name stone and trees are estimates."
+}

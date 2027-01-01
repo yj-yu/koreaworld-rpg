@@ -1,0 +1,103 @@
+"""Tongin Market, shop by shop: which trade stands where, and which ways lead out.
+
+Order and trades follow the road view inside the market (Kakao Map, 5 and 6 November 2013, looked at by eye, nothing stored) and
+newer photographs (Seoul's city magazine 2020 to 2025). x0 and x1 are metres of the game, east to west. The boards are the real
+ones of 2013 (signs.py). That today's trades stand in the same places as in 2013 is an estimate.
+"""
+# the middle of the street, metres of the game. Same line as the row `tongin` of public/props-ext/market-lanes.js
+LINE = [(-630, -1588.28), (-651.4, -1584.6), (-668.4, -1581.3), (-690.75, -1578.1), (-715, -1575.25), (-734.75, -1572.9), (-750.4, -1570.25),
+        (-756.5, -1570.6), (-763, -1573.9), (-772.5, -1579.4), (-779, -1580.7), (-800, -1581.3), (-821, -1581.7)]
+
+
+# side (N, S), x0, x1, trade. What the boards say: signs.py
+SHOPS = [
+    ('N', -631, -636.2, 'fish'),
+    ('N', -636.2, -641.2, 'grill'),
+    ('N', -641.2, -645.2, 'soup'),
+    ('N', -645.2, -647.8, 'fish'),
+    ('N', -647.8, -652, 'pots'),
+    ('N', -652, -656.9, 'eggs'),
+    ('N', -656.9, -662, 'banchan'),
+    ('N', -662, -667.6, 'shoes'),
+    ('N', -667.6, -672.4, 'diner'),
+    ('N', -672.4, -676.4, 'gimbap'),
+    ('N', -676.4, -680.4, 'gim'),
+    ('N', -680.4, -683.2, 'grain'),
+    ('N', -683.2, -686.2, 'herb'),
+    ('N', -686.2, -690, 'tailor'),
+    ('N', -690, -694, 'greens'),
+    ('N', -694, -698.4, 'shoes'),
+    ('N', -698.4, -713.2, 'center'),
+    ('N', -713.2, -717, 'tailor'),
+    ('N', -717, -719.4, 'salon'),
+    ('N', -719.4, -723.6, 'gimbap'),
+    ('N', -723.6, -729.2, 'cloth'),
+    ('N', -729.2, -734.6, 'diner'),
+    ('N', -734.6, -738, 'fish'),
+    ('N', -738, -740.8, 'fish'),
+    ('N', -740.8, -745.6, 'diner'),
+    ('N', -745.6, -752.2, 'clothes'),
+    ('N', -758, -762.4, 'boxes'),
+    ('N', -762.4, -767.4, 'diner'),
+    ('N', -767.4, -770.6, 'fish'),
+    ('N', -770.6, -775, 'greens'),
+    ('N', -775, -778, 'greens'),
+    ('N', -778, -783.4, 'craft'),
+    ('N', -783.4, -789, 'chicken'),
+    ('N', -789, -793.8, 'gimbap'),
+    ('N', -797.4, -801.4, 'banchan'),
+    ('N', -801.4, -804.9, 'greens'),
+    ('N', -804.9, -808.2, 'tailor'),
+    ('N', -808.2, -812, 'salon'),
+    ('N', -812, -816.2, 'greens'),
+    ('N', -816.2, -820.6, 'butcher'),
+    ('S', -626.4, -631.4, 'dried'),
+    ('S', -631.4, -634.2, 'eggs'),
+    ('S', -634.2, -637.5, 'greens'),
+    ('S', -637.5, -640.8, 'greens'),
+    ('S', -640.8, -645.8, 'butcher'),
+    ('S', -645.8, -650.8, 'bags'),
+    ('S', -650.8, -655.4, 'clothes'),
+    ('S', -655.4, -661, 'tteok'),
+    ('S', -661, -665.2, 'gimbap'),
+    ('S', -665.2, -674.4, 'herb'),
+    ('S', -674.4, -680.2, 'tteokbokki'),
+    ('S', -680.2, -684.6, 'jeon'),
+    ('S', -684.6, -688.8, 'case'),
+    ('S', -688.8, -696, 'mill'),
+    ('S', -696, -702.4, 'tteokbokki'),
+    ('S', -705.4, -713, 'case'),
+    ('S', -713, -718, 'herb'),
+    ('S', -718, -721.8, 'dumpling'),
+    ('S', -721.8, -724.6, 'grain'),
+    ('S', -724.6, -731, 'case'),
+    ('S', -731, -735.2, 'bedding'),
+    ('S', -735.2, -739.4, 'salt'),
+    ('S', -739.4, -746.2, 'kimchi'),
+    ('S', -746.2, -750.6, 'fruit'),
+    ('S', -757.6, -760.4, 'plastics'),
+    ('S', -760.4, -765, 'herb'),
+    ('S', -765, -771.4, 'mill'),
+    ('S', -771.4, -775.4, 'jeon'),
+    ('S', -775.4, -783.4, 'temple'),
+    ('S', -783.4, -789, 'temple'),
+    ('S', -791, -796.2, 'greens'),
+    ('S', -796.2, -802.4, 'wood'),
+    ('S', -802.4, -806, 'diner'),
+    ('S', -806, -809.4, 'greens'),
+    ('S', -809.4, -813, 'fruit'),
+    ('S', -813, -816.6, 'butcher'),
+    ('S', -816.6, -819.6, 'tteokbokki'),
+]
+# Side alleys that stay open: side, x0, x1, words over the way out
+ALLEYS = [('S', -702.4, -705.4, '통인시장 남2문'), ('S', -750.6, -757.6, '통인시장 남3문'), ('N', -752.2, -758, '통인시장 북1문'), ('S', -789, -791, ''), ('N', -793.8, -797.4, '통인시장 북2문')]
+# upright lit boxes in the street: side, x, words, ground, ink (they stand out from the post, read from both ways)
+UPRIGHTS = [('N', -676.2, '효자김밥', '#e8641c', '#fff6dc', 'boxes'), ('N', -668.0, '이조식당', '#c8241c', '#fff6ea', 'panel'), ('S', -702.2, '기름떡볶이', '#e2371c', '#fff6e0', 'front'), ('S', -674.7, '할머니떡볶이', '#e2371c', '#fff6e0', 'front'), ('S', -645.6, '우산가방', '#f2b81c', '#c4281c', 'boxes'), ('S', -705.2, '반찬나라', '#b81c1e', '#fff6e6', 'panel'), ('N', -636.4, '순두부', '#f4f0e4', '#33302c', 'boxes'), ('S', -665.4, '명품관', '#e9eae6', '#1f5a3c', 'boxes'),
+            ('N', -698.2, '구두수선', '#efece2', '#a8241c', 'panel'), ('S', -741.6, '콩국식혜', '#f0c62e', '#b3262b', 'panel'), ('N', -783.6, '아름드리', '#efece4', '#2f6b5c', 'panel'), ('N', -808.0, '옷수선', '#efece2', '#c0281c', 'panel'), ('S', -771.6, '방앗간', '#f0eeea', '#8a1f24', 'panel')]
+# menus as they hang below the boards, by trade: words, ground, ink, lettering, heading (words, ground, ink)
+MENUS = {'diner': [('김치찌개 된장찌개 순두부 제육볶음', '#f4f0e2', '#2a2a2e', 'plain', ('차림표', '#a3201c', '#ffffff')), ('잔치국수 칼국수 수제비 콩국수', '#f3cf3a', '#a3201c', 'black', None), ('순대국 동태찌개 갈치조림', '#f7f4ea', '#1f3f86', 'gothic', None)],
+         'tteokbokki': [('기름떡볶이 간장떡볶이 3,000원', '#f1c722', '#b3201c', 'black', None), ('빈대떡 모듬전 순대 돼지머리', '#f6f2e4', '#22262c', 'pen', None), ('포장 됩니다', '#d9441f', '#fff6de', 'square', None)],
+         'gimbap': [('야채김밥 참치김밥 치즈김밥 유부초밥', '#f6f2e4', '#2f6b33', 'round', ('김밥', '#d9641f', '#ffffff')), ('단체주문 환영', '#f1c722', '#22262c', 'black', None)],
+         'banchan': [('콩국 식혜 배추김치 도토리묵', '#f0c61e', '#b3262b', 'black', None), ('젓갈 장아찌 나물 조림', '#f7f4ea', '#22262c', 'pen', None), ('반찬 세 팩 만원', '#c8281e', '#fff6de', 'square', None)],
+         'butcher': [('한우 국거리 불고기 사태', '#f7f4ea', '#b3201c', 'black', ('한우', '#8a1a1c', '#ffffff')), ('삼겹살 목살 앞다리', '#f1c722', '#b3201c', 'square', None)],
+         'tteok': [('가래떡 절편 인절미 시루떡', '#f7f4ea', '#22262c', 'myeongjo', ('떡', '#5a2a1c', '#f3e2b8')), ('이바지떡 돌떡 맞춤', '#eaa02c', '#7a1c14', 'brush', None)]}

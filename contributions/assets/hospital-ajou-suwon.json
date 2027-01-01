@@ -1,0 +1,19 @@
+{
+  "id": "hospital-ajou-suwon",
+  "kind": "landmark",
+  "name": "Ajou University Hospital, main building (아주대학교병원)",
+  "files": [
+    "models/heroes/hospital-ajou-suwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0475227,
+    37.2794262
+  ],
+  "notes": "Original Blender model of the main hospital building on the campus hill, completed in 1994 (https://www.dailymedi.com/news/news_view.php?wr_id=895805). Position and podium plan from Overture Maps and OpenStreetMap (ODbL) and the game's open building outlines. The lower northeast wing is mapped as the clinical trial centre. The game's height model rises under the building, so the floor is set 6.9 m below its centre to meet the ground at the south front. The wellbeing centre, trauma centre and other buildings stay as map buildings. The place and straight plan of the ward slab, the blue helicopter deck, green plant roofs, podium roof, the single storey front hall and the ribbed walk follow satellite pictures (Esri World Imagery, viewed only). No photograph was available: storeys, about 60 m to the roof, cladding colours, podium height and roof plant are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_hospital_ajou_suwon.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

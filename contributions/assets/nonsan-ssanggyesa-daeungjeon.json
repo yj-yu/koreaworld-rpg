@@ -1,0 +1,19 @@
+{
+  "id": "nonsan-ssanggyesa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Ssanggyesa Temple, Nonsan (논산 쌍계사 대웅전)",
+  "files": [
+    "models/heroes/nonsan-ssanggyesa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.20585,
+    36.105507
+  ],
+  "notes": "Documented: five by three bays, hip and gable roof, bracket sets on and between the posts, five equal front bays of two leaves each with carved and painted flowers in six patterns (lotus, peony and others), rebuilt about 1739. Base of field stones, double eaves, four outer bracket steps (https://encykorea.aks.ac.kr/Article/E0034081). Place, heading and the 25 x 14.5 m roof follow the mapped outline; the front faces north, towards the pavilion on the same axis and the falling ground. From the photographs: orange tongues on the brackets, red plank doors in the end walls, red boarded gable, steps in the field stone base. Estimated: heights, bay depths, number of steps and their places, simplified flowers, the lower wall that carries the strip of yard, name board and its strokes. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0004080000000|34, compared by eye with its photographs."
+}

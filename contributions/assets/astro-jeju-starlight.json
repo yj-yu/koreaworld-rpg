@@ -1,0 +1,19 @@
+{
+  "id": "astro-jeju-starlight",
+  "kind": "landmark",
+  "name": "Jeju Starlight World Park (제주 별빛누리공원)",
+  "files": [
+    "models/heroes/astro-jeju-starlight.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.549179,
+    33.444553
+  ],
+  "notes": "Jeju Starlight World Park, Seondolmokdong-gil 60, Jeju. The aerial view (checked by eye) is oblique: it shows the south walls, and every roof lies about 7 m north of the mapped outline, so roofs were set back by their height onto that footprint. It gives the green roofed west block with a silver dome in a ring, the link with a round bay behind it, the long green roofed main block, the tilted lattice roofed box, the large white dome at the east end and two globes on the plaza ring. The entrance front (basalt and glass strips, deep dark canopy, coloured letters and stars, louvred boxes, steps and ramp) follows the photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=6be6dfa5-fab3-4153-a63f-9461faecd8a1 (looked at for comparison only). Its place in the link beside the west block is inferred from the paths and the stepped roof boxes. Heights, storeys, side and south windows, and the drum under the large dome are estimated; the rest of the plaza is not modelled."
+}

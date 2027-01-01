@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-bike-cert-center",
+  "kind": "landmark",
+  "name": "Korean Cross-Country Bike Certification Center Archetype (한국 국토종주 자전거길 인증센터 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-bike-cert-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6003,
+    37.5582
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean cross-country cycling trail certification centers featuring the iconic bright-red classic telephone-booth stamp kiosk, curved timber-and-steel cyclist rest shelter, red-and-blue bike lane with painted directional chevrons, landmark trail totem pylon, air-pump pillar, and U-shaped bike racks with parked road bikes (est, approxFacade, approxDims)."
+}

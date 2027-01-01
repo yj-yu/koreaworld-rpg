@@ -1,0 +1,19 @@
+{
+  "id": "gyeongbuk-library",
+  "kind": "landmark",
+  "name": "Gyeongbuk Library (경북도서관)",
+  "files": [
+    "models/heroes/gyeongbuk-library.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4879836,
+    36.5744225
+  ],
+  "notes": "Original model and glazing by scripts/gen-gyeongbuk-library.mjs. OpenStreetMap contributors (ODbL), way 1480566655. Dimensions, colours, stairs and planting estimated. See audit/regional-landmarks/gyeongbuk-library.md."
+}

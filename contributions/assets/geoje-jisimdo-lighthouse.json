@@ -1,0 +1,19 @@
+{
+  "id": "geoje-jisimdo-lighthouse",
+  "kind": "landmark",
+  "name": "Geoje Jisimdo Lighthouse (거제 지심도 등대)",
+  "files": [
+    "models/heroes/geoje-jisimdo-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.74802,
+    34.817625
+  ],
+  "notes": "Round building about 12 m across from OpenStreetMap (ODbL). Its red cone roof, the gabled shelter, their places and the pier yard follow public aerial imagery (viewed only). No light tower stands here in that imagery. Heights, facade, wall colours and fittings are estimated."
+}

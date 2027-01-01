@@ -1,0 +1,19 @@
+{
+  "id": "astro-danyang-sobaeksan",
+  "kind": "landmark",
+  "name": "Danyang Sobaeksan Observatory (단양 소백산천문대)",
+  "files": [
+    "models/heroes/astro-danyang-sobaeksan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.457385,
+    36.934485
+  ],
+  "notes": "Documented: first optical observatory in Korea, a 61 cm telescope since 1978, on the ridge beside Yeonhwabong, https://koreascience.kr/article/JAKO200456605514408.pdf and https://astro.kasi.re.kr/kor/pageView/6467 . Position, heading and plan come from the mapped round outline (radius 4.7 m) and the 396 m2 house beside it, about 270 m west of the point used before. The map also draws the whole compound as one 4,743 m2 building, which the outline hides. The red roofed house with its cross wing, the second dome tower at its west end, the yards and the hut with a third dome on the western knoll were placed and shaped by comparison with satellite imagery. Fronts compared with a public photograph ( https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=dd4e6649-ef27-4db4-9b17-a2faf2773bc6 ), which confirms the west dome tower as a slender round drum of pale stone panels with dark bands and a projecting balcony under the silver dome, and the red roofed house with stone panel walls, dark bands, small windows and a tall green stair window; its heights are estimated from that photograph. The likeness of the tower to Cheomseongdae is generally known; its height, courses, window, collar and dome size, the storeys, wall colours, roof plant, sign and retaining wall are estimates. Modelled by hand, no imagery used in the model."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hanwha-hq",
+  "kind": "landmark",
+  "name": "Hanwha Headquarters (한화빌딩)",
+  "files": [
+    "models/heroes/hanwha-hq.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9865338,
+    37.5675365
+  ],
+  "notes": "Original procedural exterior from scripts/gen-hanwha-hq.mjs. The Cheonggyecheon lot, 12 plan vertices, two recessed ends and 118.4 m height follow building 332 of the existing Seoul chunk c_1_-1.bin. The architect's account of the 2019 retrofit and the exterior views at https://www.unstudio.com/projects/hanwha-headquarters-remodelling/ informed the irregular aluminium transoms, glazed lobby, open north face and angled photovoltaic shading to the south. Dimensions, window layout, roof panels, colours and night occupancy are estimates. The original street frontage stays visible below 4.8 m. No photo textures, corporate marks or interiors."
+}

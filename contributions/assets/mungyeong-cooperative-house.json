@@ -1,0 +1,19 @@
+{
+  "id": "mungyeong-cooperative-house",
+  "kind": "landmark",
+  "name": "Former Mungyeong Financial Cooperative Staff House (구 문경금융조합 사택)",
+  "files": [
+    "models/heroes/mungyeong-cooperative-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.258588,
+    36.611998
+  ],
+  "notes": "Japanese style house for the staff of the financial cooperative, 1945, one storey, 62.8 m2, hipped roof, the entrance at the back, an alcove (tokonoma) in the main room, which the model does not show. Outline and heading from the regional map, whose area is that of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002890000000-37; official photographs were compared by eye only. Estimated: heights, openings, the whole back with the entrance, garden and walls. Tiles, mortar ridges, the green pent roof and the glasshouse follow the photograph of the record, which shows the garden side only."
+}

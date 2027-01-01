@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-oksanseowon",
+  "kind": "landmark",
+  "name": "Gyeongju Oksan Seowon Guindang & Jagyecheon Park (경주 옥산서원 구인당과 자계천 공원)",
+  "files": [
+    "models/heroes/gyeongju-oksanseowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.163287,
+    36.0118898
+  ],
+  "notes": "Paint of the main court follows visitor photos (viewed only): dark red posts, yellow panels, green doors, eaves and rafters, rose walls under the pavilion, and a bare timber gate with a raised middle roof: https://info.koreacharts.com/tour/en/1666575/contents.html. Footprints: OpenStreetMap (ODbL) and aerial view, viewed only. Heights, bay details, name boards (blank) and the keepers' houses are estimated."
+}

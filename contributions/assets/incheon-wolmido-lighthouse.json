@@ -1,0 +1,19 @@
+{
+  "id": "incheon-wolmido-lighthouse",
+  "kind": "landmark",
+  "name": "Incheon Wolmido Breakwater Lighthouse (인천 월미도 방파제등대)",
+  "files": [
+    "models/heroes/incheon-wolmido-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.594899,
+    37.46886
+  ],
+  "notes": "Original Blender model. This is the Incheon lock gate north breakwater lighthouse beside the national maritime museum, first lit in November 1977 and rebuilt by May 2026 in the shape of a sailing boat under the name Wolmi Light, with a media facade (https://www.kyeonggi.com/article/20260702580425, https://www.incheonin.com/news/articleView.html?idxno=117482). Place, the line and length of the breakwater, its head with armour stone and the slim white hull of about 15 m across the end follow Esri World Imagery (viewed only). The stone wall, timber walk, white rails with glazed panels, shore ramp, timber steps and blue arch follow Korea Tourism Organization photos (https://tong.visitkorea.or.kr/cms/resource/43/3381743_image2_1.jpg and 3381744 to 3381747, viewed only), taken before the rebuilding. The satellite shadow suggests a light about as tall as the pier. No clear photo of the rebuilt light could be opened: sails, tower, lantern, colours, deck height above the sea and lighting are an original estimate of the documented theme (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_wolmido_lighthouse.py, no copied imagery or logos."
+}

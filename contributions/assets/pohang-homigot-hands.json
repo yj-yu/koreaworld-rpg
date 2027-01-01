@@ -1,0 +1,19 @@
+{
+  "id": "pohang-homigot-hands",
+  "kind": "landmark",
+  "name": "Hand of Harmony, Homigot (포항 호미곶 상생의 손)",
+  "files": [
+    "models/heroes/pohang-homigot-hands.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.5687314,
+    36.0767812
+  ],
+  "notes": "Bronze hands of 1999, 8.5 m in the sea (right hand) and 5.5 m on the square (left hand), palms facing each other (https://www.famtimes.co.kr/news/articleView.html?idxno=706313). Form and green patina after the visitor photo on https://www.ktriptips.com/kor/tourspot/127131, both spots and the grey pad after the aerial view (viewed only). Estimated: sizes across, plinth, fire bowls and the shade of the land hand."
+}

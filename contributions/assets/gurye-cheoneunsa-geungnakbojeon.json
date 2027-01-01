@@ -1,0 +1,19 @@
+{
+  "id": "gurye-cheoneunsa-geungnakbojeon",
+  "kind": "landmark",
+  "name": "Geungnakbojeon Hall of Cheoneunsa Temple, Gurye (구례 천은사 극락보전)",
+  "files": [
+    "models/heroes/gurye-cheoneunsa-geungnakbojeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.476326,
+    35.273908
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0020240000000|36, compared by eye with its official photographs. Documented: built in 1774, three bays by three, hip and gable roof, multi bracket sets with floral tongues, dragons carved on the members over the columns, 86 m2. Place, heading and the 16 by 13.5 m eaves follow the mapped outline. From the photographs by eye: green lattice doors, the middle leaves standing open, painted panels over ochre fields on the side walls, a three comma emblem on a red gable, thin red props under the hips, dark verse boards, grey ashlar terrace, banner stones and a stone path. Left out: the phoenix heads on the brackets. Estimated: bay widths, heights, carving, the subjects of the paintings, the rear wall, the height of the terrace."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "hana-securities-yeouido",
+  "kind": "landmark",
+  "name": "Hana Securities Building at 82 Uisadang-daero (하나증권빌딩)",
+  "files": [
+    "models/heroes/hana-securities-yeouido.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92184466125,
+    37.52267845877
+  ],
+  "notes": "Original procedural exterior. The map provides the 14 corners, 110.6 m height and terrain on parcel -10_9 #39. The KRX filing at https://kind.krx.co.kr/external/2026/02/13/000689/20260213001804/11011.htm confirms the address and 23 floors above ground. Public image descriptions from https://koramcothe1.com/koramco/asset_managementPage.do and the KAREIT cover https://kareit.or.kr/uploaded/board/quarterstat/c02e037718c2ab75ea78442496474be00.pdf#page=1 informed the alternating blue glass and pale bands, two round surrounds and vertical name. The frontage description at https://realmir.co.kr/item/view/61464 informed the light stone, glazing and canopy. Bronze uprights interpret the lobby details in the 2023 Koramco company profile, page 37. The street orientation, bay counts, door positions, colours, lighting, roof equipment and dimensions within the footprint are estimates. The lift and stairs serve gameplay. Original lettering identifies the place. No photo, logo artwork or map imagery is included. Rebuild with scripts/gen-hana-securities.mjs."
+}

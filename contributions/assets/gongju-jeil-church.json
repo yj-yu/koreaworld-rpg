@@ -1,0 +1,19 @@
+{
+  "id": "gongju-jeil-church",
+  "kind": "landmark",
+  "name": "Gongju Jeil Church (공주 제일교회)",
+  "files": [
+    "models/heroes/gongju-jeil-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.122509,
+    36.450974
+  ],
+  "notes": "Registered heritage no. 472 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0004720000000/34): Methodist church of 1931, badly damaged in the war and repaired with its walls and chimneys kept. The Heritage Wiki of the Academy of Korean Studies (https://dh.aks.ac.kr/~heritage/wiki) adds that the tower moved to the middle of the front in 1956 and that the porch and its stained glass date from 1979. Plan 25.5 x 12.5 m from the regional map. Battlements, arch, tiled tower corners, green spire, swept rear gable, rubble half basement and steps follow the official photographs. Heights are read off the photographs. That the front looks north is inferred from the neighbours in the photographs. Bays along the sides, chimney places, the steps at the back door, the roof and the pattern of the coloured glass are estimated, the name board has no real letters."
+}

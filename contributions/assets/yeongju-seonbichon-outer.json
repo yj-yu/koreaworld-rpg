@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-seonbichon-outer",
+  "kind": "landmark",
+  "name": "Seonbichon Village houses and market street, Yeongju (영주 선비촌 고택과 저잣거리)",
+  "files": [
+    "models/heroes/yeongju-seonbichon-outer.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5822567,
+    36.9275
+  ],
+  "notes": "Thirty houses round yeongju-seonbichon and the market street by the car park. Which plot is tiled or thatched, and its name, from the guide map and house pages of the city (www.yeongju.go.kr/sunbichon/page.do?mnu_code=sc0304, sc0301, sc0302) and its barrier-free leaflet (www.yeongju.go.kr/open_content/tour/page.do?mnu_uid=11915), for reference only and not stored. Plans of the village houses from the map outlines of the game. Estimated: heights, bays, courts, walls, and the places of the market houses, read off the leaflet map to 2 to 5 m."
+}

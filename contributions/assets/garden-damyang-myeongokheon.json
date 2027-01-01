@@ -1,0 +1,19 @@
+{
+  "id": "garden-damyang-myeongokheon",
+  "kind": "landmark",
+  "name": "Damyang Myeongokheon Garden (담양 명옥헌 원림)",
+  "files": [
+    "models/heroes/garden-damyang-myeongokheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.996428,
+    35.219304
+  ],
+  "notes": "Myeongokheon garden in Damyang: a hall of three by two bays with one papered room inside an open wooden floor, on stone terraces above a long square-cornered pond with a round island, ringed by crape myrtles that are bare in December (https://encykorea.aks.ac.kr/Article/E0013823). The hall keeps the mapped outline of its eaves, 10.0 by 7.6 m; tree crowns hide it in aerial pictures. The pond's place, outline (about 18 by 34 m) and island were matched by eye to aerial views, which show it 52 m north-west of the hall beside the lane; the encyclopedia gives 20 by 40 m. No picture was copied into the model. Heights, joinery, wall courses, water level and the places of single trees are estimates."
+}

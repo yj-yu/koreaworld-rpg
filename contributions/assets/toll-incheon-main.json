@@ -1,0 +1,19 @@
+{
+  "id": "toll-incheon-main",
+  "kind": "landmark",
+  "name": "Incheon Toll Plaza, Gyeongin Expressway (인천영업소)",
+  "files": [
+    "models/heroes/toll-incheon-main.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.748382,
+    37.524028
+  ],
+  "notes": "Original Blender model of the toll plaza at its mapped place. Position and orientation come from Overture Maps / OpenStreetMap (ODbL). The flat pale roof of 118 by 12.6 m with one joint down the middle, the 25 m name board over the median and the two 20 m boards on the sides of arriving traffic were read off Esri World Imagery, viewed only. Eleven lanes each way, in use here since 1991 (read at https://namu.moe/w/%EC%9D%B8%EC%B2%9CTG). No ground photograph was found, so raking columns, edge colours, heights, lettering, booths and lane signs are estimates (est 1, approxDims, approxFacade). The two middle roadways overlap in the game map, so no median island and no camera frames stand there. Generated via scripts/blender/gen_hero_toll_incheon_main.py, vertex colours only, no copied imagery or logos."
+}

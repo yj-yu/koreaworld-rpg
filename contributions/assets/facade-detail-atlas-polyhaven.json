@@ -1,0 +1,12 @@
+{
+  "id": "facade-detail-atlas-polyhaven",
+  "kind": "texture",
+  "name": "Roof coating, plaster, wall tile and brick height detail atlas (shared wall material)",
+  "files": ["textures/facade_detail_atlas.webp"],
+  "license": "CC0-1.0",
+  "author": "Dimitrios Savva, Dario Barresi, Amal Kumar, Sergej Majboroda, Jenelle van Heerden, Rob Tuytel via Poly Haven",
+  "sourceUrl": "https://polyhaven.com/a/painted_concrete",
+  "noBrands": true,
+  "aiAssisted": false,
+  "notes": "Grey 1024 px atlas of four 512 px tileable maps, all from Poly Haven textures (CC0-1.0, https://polyhaven.com/license), 2k PNG maps from the public Poly Haven API, built by scripts/textures/build-facade-pbr.py. Top left: luminance of painted_concrete (https://polyhaven.com/a/painted_concrete, green painted concrete, stand-in for the green urethane waterproofing on Korean flat roofs). Top right: luminance ratio of painted_plaster_wall (https://polyhaven.com/a/painted_plaster_wall). Bottom left: luminance ratio of long_white_tiles rotated 90 degrees (https://polyhaven.com/a/long_white_tiles), small horizontal wall tiles on beige villas. Bottom right: displacement of red_brick_03 (https://polyhaven.com/a/red_brick_03) for the brick bump. Baked low frequency lighting divided out. Colours come from the existing building and roof palettes; which buildings get tiles or a coating look is a procedural rule (estimated). No text or marks."
+}

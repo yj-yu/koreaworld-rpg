@@ -1,0 +1,19 @@
+{
+  "id": "lit-tongyeong-parkkyongni",
+  "kind": "landmark",
+  "name": "Tongyeong Park Kyong-ni Memorial Hall (통영 박경리기념관)",
+  "files": [
+    "models/heroes/lit-tongyeong-parkkyongni.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.403816,
+    34.802363
+  ],
+  "notes": "Memorial hall of the novelist Park Kyongni, opened in 2010 (https://m.knnews.co.kr/mView.php?idxno=895976), on its 35 x 20 m OpenStreetMap footprint (ODbL). The split into two gabled wings, heights, windows, brick and roof colours and the garden pieces are estimated. Rebuilt from an aerial view (viewed only, nothing stored): four flat roofed bars round an open planted court, a glazed east wing and a pale walk along the south. Storey height, windows, brick and garden pieces are estimated."
+}

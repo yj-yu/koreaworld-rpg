@@ -1,0 +1,19 @@
+{
+  "id": "boryeong-suyeongseong-west-gate",
+  "kind": "landmark",
+  "name": "West Gate of Chungcheong Naval Fortress, Boryeong (보령 충청수영성 서문)",
+  "files": [
+    "models/heroes/boryeong-suyeongseong-west-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.522358,
+    36.439138
+  ],
+  "notes": "Own hand-made model. Documented: only the stonework of the west gate stands, no gatehouse (https://m.seoul.co.kr/news/2026/02/26/20260226025001). Front compared with a public photograph, which confirms the arch of brownish dressed stone, a block of pale coursed granite beside it that stands a little higher than the wall, dark flat rubble in the rest of the wall and stone steps up the grass slope. Position and heading compared with satellite imagery: the break in the restored wall above the parking lot, where the curved ramp arrives. Estimated: that this break is the gate, wall height and length, arch 3 m wide and 3.25 m high, length of the dressed block, stone pattern. The slope, its lower retaining wall and the rope fence are not part of the model."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "jongno-yanggwan",
+  "kind": "landmark",
+  "name": "Unhyeongung Western House and Flower Wall (운현궁 양관과 꽃담)",
+  "files": [
+    "models/heroes/jongno-yanggwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "lastdefiance20",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9876331,
+    37.576162
+  ],
+  "notes": "Original procedural model by scripts/jongno/gen-nakwon.mjs. Outline from OpenStreetMap contributors (ODbL). Photographs of Unhyeongung on Seoul Mediahub (2021, 2025) were looked at for the cream walls, the green mansard roofs with iron railings, the rounded gables, and the orange patterned wall with its tiled cap. Estimated: all heights, the north and east side, the porch, the length of the wall."
+}

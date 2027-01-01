@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-dongnakdang",
+  "kind": "landmark",
+  "name": "Dongnakdang House, Gyeongju (경주 독락당)",
+  "files": [
+    "models/heroes/gyeongju-dongnakdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.160156,
+    36.01665
+  ],
+  "notes": "Hall modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 413, 12-0004130000000-37: 1516, low base, 4 by 2 bays with three open floored bays and one heated bay on the left, round posts, hip and gable roof, ceiling with bare timbers, window of thin slats in the garden wall towards the stream. The square post in the middle of the floor follows the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0015957). Colours, signboards, papered doors, base stones and the tree are read from the official photographs. Position and heading follow the mapped outline next to the official point (9.6 by 8.5 m, taken to be this hall because it touches the right side of the inner house). Estimated: bay widths, heights, rear and left walls, place and size of the slatted window, line of the garden wall and the strokes on the signboards."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "sangju-naeseo-office",
+  "kind": "landmark",
+  "name": "Former Naeseo Township Office (상주 구 내서면사무소)",
+  "files": [
+    "models/heroes/sangju-naeseo-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.067012,
+    36.412228
+  ],
+  "notes": "Township office of 1952, one storey, 229 m2: office and night duty room one behind the other, roof in the shape of a cross, cement render, symmetrical plan with an entrance porch in the middle of the front and of the back. Outline and heading from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002780000000-37; official photographs were compared by eye only. Estimated: the front to the east-south-east (the small projection of the outline), heights, the size of the porch, the flat wing at the back, which stands in for the night duty room and hides the rear porch, the gable at the back."
+}

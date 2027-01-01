@@ -1,0 +1,13 @@
+{ "rows": [
+  {"id":"-1_2/318","n":"소월로2나길 어두운 벽돌 건물","was":3.5,"to":12,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-1_3/213","n":"후암로15길 어두운 벽돌 건물","was":3.5,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-1_3/526","n":"후암로48길 어두운 외벽 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-1_3/882","n":"후암로48길 유리 건물","was":3.5,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-2_3/42","n":"한강대로 외벽 건물","was":3.5,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_3/189","n":"두텁바위로69길 어두운 벽돌 건물","was":3.8,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_3/196","n":"후암로28라길 밝은 외벽 건물","was":3.5,"to":12,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_3/257","n":"후암로28길 벽돌 건물","was":3.5,"to":8.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_3/383","n":"후암로28길 밝은 외벽 건물","was":3.7,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_3/491","n":"두텁바위로53길 외벽 건물","was":3.5,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"0_4/222","n":"후암로4길 어두운 벽돌 건물","was":3.7,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"}
+] }

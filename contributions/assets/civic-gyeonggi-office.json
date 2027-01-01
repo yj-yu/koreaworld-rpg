@@ -1,0 +1,19 @@
+{
+  "id": "civic-gyeonggi-office",
+  "kind": "landmark",
+  "name": "Provincial office, Gwanggyo, Suwon (경기도청 광교청사)",
+  "files": [
+    "models/heroes/civic-gyeonggi-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.053693,
+    37.289008
+  ],
+  "notes": "Original Blender model of the curved office slab, the lower council wing and the glazed link. The province reports 25 storeys and 4 basement levels (https://www.gg.go.kr/myggd/vol155/sub1_3.html) and the council building has 12 storeys (https://www.kyeonggi.com/article/202201191182879). Outlines and division of the parts from Overture Maps buildings (ODbL). White floor blades, pale ruled end walls, solar roofs, helipad, sunken roof garden and the paved link terrace with beds and a stepped oval light follow a satellite picture (Esri World Imagery, viewed only). The 110 m height comes from an assumed 4.25 m storey. Storey heights, glazing, entrances, canopy and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_gyeonggi_office.py with three vertex-coloured finishes, no copied imagery, lettering or logos."
+}

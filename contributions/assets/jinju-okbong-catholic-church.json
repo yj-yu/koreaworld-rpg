@@ -1,0 +1,19 @@
+{
+  "id": "jinju-okbong-catholic-church",
+  "kind": "landmark",
+  "name": "Okbong Catholic Church, Jinju (진주 옥봉성당)",
+  "files": [
+    "models/heroes/jinju-okbong-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.087565,
+    35.198382
+  ],
+  "notes": "Registered heritage no. 154 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001540000000/38): brick church of 1933 on the site of a timber one, repaired and lengthened in 1952 and again in 1967, new roof and concrete stair in 1991, 438.27 m2. Plan 33.5 x 11.5 m from the regional map. Bays of arched lights, doors with round windows above, slim belfry, metal spire, pale sheet roof and the planted bank above the garden follow the official photographs. Heights are read off the photographs. The side towards the hill, the rear with its low room, the front door, the statue and the plants are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-seaside-pavilion",
+  "kind": "landmark",
+  "name": "Korean Gwandong Coastal and Lakeside Historic Pavilion Archetype (한국 해안 호반 정자 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-seaside-pavilion.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.39867,
+    36.971084
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Korean Gwandong Eight Views coastal and lakeside historic pavilions on a double-tiered dressed granite stylobate with north and south ceremonial stairs, bright vermilion 3x2-bay colonnade, open pine maru floor, carved railings, sweeping dark giwa paljak roof with celadon-ochre dancheong, hanging lanterns, granite coastal horizon parapet wall, inscribed stone poetry stele, wind-sculpted Korean red sea pines, stone lanterns, benches, and deep headland retaining skirt (est, approxFacade, approxDims)."
+}

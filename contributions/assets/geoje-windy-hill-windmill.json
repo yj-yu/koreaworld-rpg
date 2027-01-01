@@ -1,0 +1,19 @@
+{
+  "id": "geoje-windy-hill-windmill",
+  "kind": "landmark",
+  "name": "Geoje Windy Hill Windmill (거제 바람의 언덕 풍차)",
+  "files": [
+    "models/heroes/geoje-windy-hill-windmill.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6633,
+    34.74411
+  ],
+  "notes": "Dutch style windmill of about 11 m finished in November 2009 (https://www.telltrip.com/domestic-travel/geoje-windy-hill-windmill-ocean-view/ , https://info.koreacharts.com/tour/129479/contents.html ). Diameters, gallery, sail length, facing direction and the brown and stone colours are estimated."
+}

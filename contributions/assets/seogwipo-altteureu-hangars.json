@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-altteureu-hangars",
+  "kind": "landmark",
+  "name": "Altteureu Airfield Aircraft Hangars (제주 알뜨르비행장 격납고)",
+  "files": [
+    "models/heroes/seogwipo-altteureu-hangars.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.278836,
+    33.210572
+  ],
+  "notes": "Procedural model of three of the nineteen surviving wartime aircraft shelters of Altteureu Airfield, Sangmo-ri, Seogwipo (National Registered Cultural Heritage No. 39). The Academy of Korean Studies heritage wiki (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EB%82%A8%EC%A0%9C%EC%A3%BC_%EB%B9%84%ED%96%89%EA%B8%B0_%EA%B2%A9%EB%82%A9%EA%B3%A0) gives a dome-type concrete shelter 20 m wide, 4 m high and 10.5 m long, and the coordinate used; https://seogwipo.grandculture.net/seogwipo/toc/GC04600714 agrees on the size. The narrowing to the rear, shell thickness, turf cover, bearing, notice board and field walls are estimated, as are the places of the two outer shelters. Artworks shown in and around the real shelters are not reproduced."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "centum-leaders-mark",
+  "kind": "landmark",
+  "name": "Centum Leaders Mark (센텀리더스마크)",
+  "files": [
+    "models/heroes/centum-leaders-mark.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1324837,
+    35.1658691
+  ],
+  "notes": "Original geometry by scripts/gen-centum-wbc.mjs. Outline and height from OpenStreetMap contributors (ODbL). Upper screens, entrances, facade and lighting estimated. References in audit/regional-landmarks/centum-wbc.md."
+}

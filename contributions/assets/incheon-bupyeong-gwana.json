@@ -1,0 +1,19 @@
+{
+  "id": "incheon-bupyeong-gwana",
+  "kind": "landmark",
+  "name": "Bupyeong Dohobu Government Office, Incheon (부평도호부 관아)",
+  "files": [
+    "models/heroes/incheon-bupyeong-gwana.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.724453,
+    37.542053
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000020000000-23. Documented there and shown: a hall of 6 by 2 bays without brackets under a hip and gable roof, round posts, a base of three courses of long dressed stones, and the square pond Yogeunji lined with dressed stone; the hall lost its wing and its high base when it was moved in 1968. Read by eye from the official photographs: green lattice leaves, four in each middle bay and two beside a yellow strip in the end bays, red posts, painted boards over the lintels, pale round eave tiles, yellow ends, the wall below the hall with the name of the pond cut in a stone, weed on the water, a thicket in the middle, a willow and a clipped tree, the wall and the fence of the school. Estimated: the place and heading (not mapped: beside the street behind it, at the official point), all sizes and heights, the rear of the hall, how far the pond reaches, the shape of the trees. Left out: the big ginkgo and the garden further to the right. The ground of the game cannot be dug, so the pond lies a little above it and the hall stands higher than its street."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-pihyangjeong",
+  "kind": "landmark",
+  "name": "Pihyangjeong Pavilion, Jeongeup (정읍 피향정)",
+  "files": [
+    "models/heroes/jeongeup-pihyangjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.942969,
+    35.651361
+  ],
+  "notes": "Documented: five by four bays, open on all sides, hip and gable roof, simple bracket like a bird beak on each post, railing of short carved posts all round, bare rafters with coffers over the parts to the left and right, present size of 1716. Floor about 1.42 m above the ground on 28 granite posts, railing open in the middle bay of the front and back where stone steps lead up, board 湖南第一亭 over the front (https://encykorea.aks.ac.kr/Article/E0060497). Place, heading and the 16.5 x 12.5 m roof follow the mapped outline. Of the two lotus ponds that gave the name the upper one was filled in and the lower one remains (https://www.koreatriptips.com/tourist-attractions/126396.html). Estimated: which long side is the front, bay widths, heights, the two places left without a stone post. The pond here is only a stretch of 22 x 11 m, set closer to the pavilion than the large real one and with a raised edge, because the ground of the game is not dug out. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0002890000000|35, compared by eye with its photographs."
+}

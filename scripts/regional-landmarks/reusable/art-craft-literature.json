@@ -1,0 +1,573 @@
+{
+  "catalog": "reusable-kr-art-craft-literature",
+  "batch": "reusable-kr-art-craft-literature",
+  "testFile": "tests/reusable-kr-art-craft-literature.mjs",
+  "archetypes": [
+    {
+      "variant": "art-village",
+      "id": "shared-kr-art-village-gallery",
+      "glb": "models/heroes/shared-kr-art-village-gallery.glb",
+      "manifest": "contributions/assets/shared-kr-art-village-gallery.json",
+      "triangles": 2067,
+      "bytes": 91904,
+      "drawCalls": 2,
+      "baseHeight": 12.5,
+      "minY": -6,
+      "footprint": [
+        38,
+        28
+      ]
+    },
+    {
+      "variant": "ceramic-craft",
+      "id": "shared-kr-ceramic-craft-hall",
+      "glb": "models/heroes/shared-kr-ceramic-craft-hall.glb",
+      "manifest": "contributions/assets/shared-kr-ceramic-craft-hall.json",
+      "triangles": 2155,
+      "bytes": 94096,
+      "drawCalls": 2,
+      "baseHeight": 13,
+      "minY": -6,
+      "footprint": [
+        40,
+        28
+      ]
+    },
+    {
+      "variant": "literature-hall",
+      "id": "shared-kr-literature-memorial",
+      "glb": "models/heroes/shared-kr-literature-memorial.glb",
+      "manifest": "contributions/assets/shared-kr-literature-memorial.json",
+      "triangles": 2022,
+      "bytes": 90416,
+      "drawCalls": 2,
+      "baseHeight": 11.5,
+      "minY": -6,
+      "footprint": [
+        36,
+        26
+      ]
+    }
+  ],
+  "landmarks": [
+    {
+      "category": "art-craft-literature",
+      "variant": "art-village",
+      "hero": {
+        "id": "art-paju-heyri",
+        "name": "파주 헤이리예술마을 광장",
+        "gu": "경기 파주시",
+        "lat": 37.78877,
+        "lon": 126.69916,
+        "h": 13,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 19.35,
+      "meta": {
+        "id": "art-paju-heyri",
+        "r": 26,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-art-village-gallery.glb",
+        "ry": 0.2,
+        "scale": 1.04,
+        "coll": [
+          [
+            -16.64,
+            6.24,
+            -10.4,
+            2.08,
+            13
+          ],
+          [
+            8.32,
+            17.16,
+            -8.84,
+            4.68,
+            9.88
+          ],
+          [
+            -11.96,
+            -7.8,
+            6.24,
+            9.88,
+            4.37
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.78877,
+        126.69916,
+        26,
+        "예술촌 파주 헤이리예술마을 광장"
+      ],
+      "i18n": {
+        "파주 헤이리예술마을 광장": "Paju Heyri Art Village Plaza",
+        "경기 파주시": "Paju, Gyeonggi"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "ceramic-craft",
+      "hero": {
+        "id": "craft-icheon-ceramic",
+        "name": "이천 도자예술마을",
+        "gu": "경기 이천시",
+        "lat": 37.29523,
+        "lon": 127.38524,
+        "h": 13.52,
+        "exclusionRadius": 23,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 61.02,
+      "meta": {
+        "id": "craft-icheon-ceramic",
+        "r": 27,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.22,
+        "glb": "models/heroes/shared-kr-ceramic-craft-hall.glb",
+        "ry": -0.3,
+        "scale": 1.04,
+        "coll": [
+          [
+            -17.16,
+            7.8,
+            -10.4,
+            3.12,
+            13.52
+          ],
+          [
+            9.88,
+            18.2,
+            -7.28,
+            6.76,
+            6.03
+          ],
+          [
+            -12.48,
+            -7.8,
+            6.24,
+            9.88,
+            4.68
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.29523,
+        127.38524,
+        26,
+        "도자공예 이천 도자예술마을"
+      ],
+      "i18n": {
+        "이천 도자예술마을": "Icheon Ceramic Art Village",
+        "경기 이천시": "Icheon, Gyeonggi"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "ceramic-craft",
+      "hero": {
+        "id": "craft-yeoju-ceramic",
+        "name": "여주 도자세상",
+        "gu": "경기 여주시",
+        "lat": 37.30012,
+        "lon": 127.65454,
+        "h": 13.26,
+        "exclusionRadius": 23,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 51.01,
+      "meta": {
+        "id": "craft-yeoju-ceramic",
+        "r": 26,
+        "far": false,
+        "near": 1500,
+        "pre": 300,
+        "ev": 600,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.22,
+        "glb": "models/heroes/shared-kr-ceramic-craft-hall.glb",
+        "ry": 0.55,
+        "scale": 1.02,
+        "coll": [
+          [
+            -16.83,
+            7.65,
+            -10.2,
+            3.06,
+            13.26
+          ],
+          [
+            9.69,
+            17.85,
+            -7.14,
+            6.63,
+            5.92
+          ],
+          [
+            -12.24,
+            -7.65,
+            6.12,
+            9.69,
+            4.59
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.30012,
+        127.65454,
+        26,
+        "도자공예 여주 도자세상"
+      ],
+      "i18n": {
+        "여주 도자세상": "Yeoju Ceramic World",
+        "경기 여주시": "Yeoju, Gyeonggi"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "art-village",
+      "hero": {
+        "id": "art-yanggu-parksugeun",
+        "name": "양구 박수근미술관",
+        "gu": "강원 양구군",
+        "lat": 38.09745,
+        "lon": 127.98365,
+        "h": 12.5,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 195.19,
+      "meta": {
+        "id": "art-yanggu-parksugeun",
+        "r": 25,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-art-village-gallery.glb",
+        "ry": 0.35,
+        "scale": 1,
+        "coll": [
+          [
+            -16,
+            6,
+            -10,
+            2,
+            12.5
+          ],
+          [
+            8,
+            16.5,
+            -8.5,
+            4.5,
+            9.5
+          ],
+          [
+            -11.5,
+            -7.5,
+            6,
+            9.5,
+            4.2
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        38.09745,
+        127.98365,
+        26,
+        "예술촌 양구 박수근미술관"
+      ],
+      "i18n": {
+        "양구 박수근미술관": "Yanggu Park Soo-keun Museum",
+        "강원 양구군": "Yanggu, Gangwon"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "literature-hall",
+      "hero": {
+        "id": "lit-chuncheon-kimyoujeong",
+        "name": "춘천 김유정문학촌",
+        "gu": "강원 춘천시",
+        "lat": 37.81936,
+        "lon": 127.71677,
+        "h": 11.73,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 115.54,
+      "meta": {
+        "id": "lit-chuncheon-kimyoujeong",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-literature-memorial.glb",
+        "ry": 0.25,
+        "scale": 1.02,
+        "coll": [
+          [
+            -14.28,
+            10.2,
+            -9.69,
+            1.53,
+            11.73
+          ],
+          [
+            11.22,
+            15.81,
+            -6.63,
+            3.06,
+            7.34
+          ],
+          [
+            -12.24,
+            -9.69,
+            4.59,
+            7.65,
+            3.67
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.81936,
+        127.71677,
+        24,
+        "문학관 춘천 김유정문학촌"
+      ],
+      "i18n": {
+        "춘천 김유정문학촌": "Chuncheon Kim You-jeong House of Literature",
+        "강원 춘천시": "Chuncheon, Gangwon"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "art-village",
+      "hero": {
+        "id": "lit-pyeongchang-leehyoseok",
+        "name": "평창 이효석문학관",
+        "gu": "강원 평창군",
+        "lat": 37.61222,
+        "lon": 128.36828,
+        "h": 12.25,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 557.49,
+      "meta": {
+        "id": "lit-pyeongchang-leehyoseok",
+        "r": 25,
+        "far": false,
+        "near": 1450,
+        "pre": 290,
+        "ev": 580,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.25,
+        "glb": "models/heroes/shared-kr-art-village-gallery.glb",
+        "ry": -0.2,
+        "scale": 0.98,
+        "coll": [
+          [
+            -15.68,
+            5.88,
+            -9.8,
+            1.96,
+            12.25
+          ],
+          [
+            7.84,
+            16.17,
+            -8.33,
+            4.41,
+            9.31
+          ],
+          [
+            -11.27,
+            -7.35,
+            5.88,
+            9.31,
+            4.12
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.61222,
+        128.36828,
+        26,
+        "예술촌 평창 이효석문학관"
+      ],
+      "i18n": {
+        "평창 이효석문학관": "Pyeongchang Lee Hyo-seok Literature Hall",
+        "강원 평창군": "Pyeongchang, Gangwon"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "literature-hall",
+      "hero": {
+        "id": "lit-wonju-parkkyongni",
+        "name": "원주 박경리문학공원",
+        "gu": "강원 원주시",
+        "lat": 37.32229,
+        "lon": 127.95955,
+        "h": 11.5,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 161.45,
+      "meta": {
+        "id": "lit-wonju-parkkyongni",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-literature-memorial.glb",
+        "ry": 0.65,
+        "scale": 1,
+        "coll": [
+          [
+            -14,
+            10,
+            -9.5,
+            1.5,
+            11.5
+          ],
+          [
+            11,
+            15.5,
+            -6.5,
+            3,
+            7.2
+          ],
+          [
+            -12,
+            -9.5,
+            4.5,
+            7.5,
+            3.6
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.32229,
+        127.95955,
+        24,
+        "문학관 원주 박경리문학공원"
+      ],
+      "i18n": {
+        "원주 박경리문학공원": "Wonju Park Kyong-ni Literature Park",
+        "강원 원주시": "Wonju, Gangwon"
+      }
+    },
+    {
+      "category": "art-craft-literature",
+      "variant": "literature-hall",
+      "hero": {
+        "id": "lit-gangneung-heogyun",
+        "name": "강릉 허균허난설헌기념관",
+        "gu": "강원 강릉시",
+        "lat": 37.79091,
+        "lon": 128.90951,
+        "h": 11.73,
+        "exclusionRadius": 22,
+        "kr": 1,
+        "est": 1
+      },
+      "demY": 3.83,
+      "meta": {
+        "id": "lit-gangneung-heogyun",
+        "r": 24,
+        "far": false,
+        "near": 1400,
+        "pre": 280,
+        "ev": 560,
+        "approxFacade": true,
+        "approxDims": true,
+        "emissiveNight": 1.2,
+        "glb": "models/heroes/shared-kr-literature-memorial.glb",
+        "ry": -0.35,
+        "scale": 1.02,
+        "coll": [
+          [
+            -14.28,
+            10.2,
+            -9.69,
+            1.53,
+            11.73
+          ],
+          [
+            11.22,
+            15.81,
+            -6.63,
+            3.06,
+            7.34
+          ],
+          [
+            -12.24,
+            -9.69,
+            4.59,
+            7.65,
+            3.67
+          ]
+        ],
+        "yOff": -1.5
+      },
+      "treeClear": [
+        37.79091,
+        128.90951,
+        24,
+        "문학관 강릉 허균허난설헌기념관"
+      ],
+      "i18n": {
+        "강릉 허균허난설헌기념관": "Gangneung Heo Gyun and Heo Nanseolheon Memorial",
+        "강원 강릉시": "Gangneung, Gangwon"
+      }
+    }
+  ],
+  "own": {
+    "craft-gimhae-buncheong": "ceramic-craft",
+    "lit-andong-yiyuksa": "literature-hall",
+    "lit-tongyeong-parkkyongni": "art-village",
+    "craft-mungyeong-ceramic": "ceramic-craft",
+    "lit-hadong-pyeongsari": "literature-hall"
+  }
+}

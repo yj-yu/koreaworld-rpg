@@ -1,0 +1,87 @@
+{
+ "hero": {
+  "id": "gwangyang-jinwol-office",
+  "name": "광양 구 진월면사무소",
+  "gu": "광양",
+  "lat": 34.978695,
+  "lon": 127.758367,
+  "h": 5.95,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    -4.45,
+    -9.86
+   ],
+   [
+    14.79,
+    5.93
+   ],
+   [
+    6.99,
+    15.44
+   ],
+   [
+    1.89,
+    11.25
+   ],
+   [
+    3.54,
+    9.24
+   ],
+   [
+    -10.61,
+    -2.37
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 4.44,
+ "meta": {
+  "id": "gwangyang-jinwol-office",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gwangyang-jinwol-office.glb",
+  "ry": -0.6872,
+  "coll": [
+   [
+    -9.1,
+    9.1,
+    -4.17,
+    4.17,
+    5
+   ],
+   [
+    -0.05,
+    4.05,
+    4.17,
+    4.87,
+    5.8
+   ],
+   [
+    9.1,
+    14.3,
+    -0.45,
+    6.6,
+    4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.978695,
+  127.758367,
+  20,
+  "실제 건물 광양 구 진월면사무소"
+ ],
+ "i18n": {
+  "광양 구 진월면사무소": "Former Jinwol Township Office, Gwangyang",
+  "광양": "Gwangyang"
+ }
+}

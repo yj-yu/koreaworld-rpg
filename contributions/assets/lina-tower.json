@@ -1,0 +1,19 @@
+{
+  "id": "lina-tower",
+  "kind": "landmark",
+  "name": "LINA Tower, 48 Sambong-ro (라이나타워)",
+  "files": [
+    "models/heroes/lina-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97997195337,
+    37.57207007661
+  ],
+  "notes": "Original model of LINA Tower, formerly Cigna Tower, on game parcel 0_-2 #163. The architect documents a height of 104 m and 23 storeys at https://www.hanlimgroup.com/news/?mod=document&uid=426. The Seoul register gives Cheongjin-dong 188, office use and floor areas at https://openab.seoul.go.kr/build/detail.do?mgmBldrgstPk=10021100194239. The reflective walls follow a description of the exterior photograph on page 3 of https://www.linaone.com/resources/front/etc/2025%20LINA%20ONE%20COMPANY%20PROFILE.pdf#page=3. The metal window grid follows the caption for https://www.fins.co.kr/news/articleView.html?idxno=64349. The vertical lighting draws on https://mbnmoney.mbn.co.kr/news/view?news_no=MM1004254424 and its image description. The revolving entrance follows the photo description at https://www.donga.com/news/Society/article/all/20260116/133175260/2. The garden walk, shade benches and dining room follow the 2017 report at https://biz.chosun.com/site/data/html_dir/2017/11/01/2017110102541.html. The glazing patterns, hardware, number plate, lighting and planting were drawn procedurally. The materials, fin spacing, light colours, door placement and rooftop layout are estimates. The lift and stairs serve the game. Both original street signs are kept by the map. No photographs, logos or third-party art are embedded. Rebuild with scripts/gen-lina-tower.mjs."
+}

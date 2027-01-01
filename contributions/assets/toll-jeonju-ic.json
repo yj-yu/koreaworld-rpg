@@ -1,0 +1,19 @@
+{
+  "id": "toll-jeonju-ic",
+  "kind": "landmark",
+  "name": "Jeonju Tollgate (전주영업소)",
+  "files": [
+    "models/heroes/toll-jeonju-ic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.059715,
+    35.8778454
+  ],
+  "notes": "Jeonju toll gate on the Honam Expressway interchange in Deokjin-gu. Position, bearing, the 50 by 22 m canopy and the seven ramp lanes come from OpenStreetMap via Overture Maps (https://www.openstreetmap.org/), as stored in this project's map tiles and toll booth list. That the gate wears a large tiled roof in the manner of a hanok is the project's own description; no photograph, drawing or article could be opened to confirm it. The hipped-gable shape, the raised middle roof with the name board, the red columns, painted beams, booths, lane signs and every height are estimates. Columns and islands stand only between the mapped lanes, so the roof is 58 m wide at the columns' reach instead of the mapped 50.5 m."
+}

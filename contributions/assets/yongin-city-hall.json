@@ -1,0 +1,19 @@
+{
+ "id": "yongin-city-hall",
+ "kind": "landmark",
+ "name": "Yongin City Hall (용인시청)",
+ "files": [
+  "models/heroes/yongin-city-hall.glb"
+ ],
+ "license": "CC-BY-SA-4.0",
+ "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+ "author": "yj-yu",
+ "ownWork": true,
+ "noBrands": true,
+ "aiAssisted": true,
+ "origin": [
+  127.177639,
+  37.241093
+ ],
+ "notes": "Original Blender model of the city hall in the administrative town. Position and outline from public maps (OpenStreetMap and Overture Maps, ODbL). The flat map block over the open forecourt is removed, as the picture shows only a low trellis there. The plan of the roofs, the round roof on the west block, the tower with helipad, plant shafts and rounded lookout, the glazed slope beside it, the roof garden, the metal roof of the east hall, the rounded entrance slab, the slanted end walls and the long front beam follow Esri World Imagery, viewed only. Storeys above ground from https://namu.wiki/w/용인시청 (18 in the main building, 5 in the council building). No street level picture was available. Estimated: all heights (from the storey count and shadow lengths), the facades, window rhythm, colours of the walls, gallery columns, doors, steps on the slope and lighting. No copied imagery, textures or logos. Generated via scripts/blender/gen_hero_yongin_city_hall.py."
+}

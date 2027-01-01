@@ -1,0 +1,19 @@
+{
+  "id": "shared-kr-coastal-dondae",
+  "kind": "landmark",
+  "name": "Korean Coastal Stone Fort Dondae Battery and Command Pavilion Archetype (한국 해안 돈대 포대와 장대 정자 아키타입)",
+  "files": [
+    "models/heroes/shared-kr-coastal-dondae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.530093,
+    37.664984
+  ],
+  "notes": "Original CC-BY-SA-4.0 reusable procedural GLB representing Joseon coastal stone bastion forts (dondae), naval defense posts (jin), and summit stone altar platforms with battered sea-weathered granite walls, crenellated gun embrasures (pogwa), three coastal cannons on wooden carriages aimed seaward, elevated stone-podium command pavilion with paljak roof and hanging beacon lantern, towering battle pennant flagstaff, signal brazier, inner rampart stairs, coastal pines, and extra-deep -12.5 m summit/bluff skirt (est, approxFacade, approxDims)."
+}

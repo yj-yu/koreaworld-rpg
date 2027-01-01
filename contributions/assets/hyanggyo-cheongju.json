@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-cheongju",
+  "kind": "landmark",
+  "name": "Cheongju Hyanggyo Confucian School (청주향교)",
+  "files": [
+    "models/heroes/hyanggyo-cheongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.49795,
+    36.637293
+  ],
+  "notes": "Teaching hall Myeongnyundang of six bays in front and shrine hall Daeseongjeon behind, flanked by two side halls (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%B2%AD%EC%A3%BC%ED%96%A5%EA%B5%90, https://encykorea.aks.ac.kr/Article/E0056766). Place from the address Daeseong-ro 122beon-gil 81 and its published coordinates (https://www.koreatriptips.com/tourist-attractions/125909.html); an earlier version stood on another group of buildings 480 m further north. Position, size and direction of the outer gate, teaching hall, inner gate, side halls and shrine hall compared with satellite imagery and the mapped outlines. Which building is which is read from the usual order of such schools. Front of the shrine hall compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=3d2ad40b-6366-4dfc-823c-eba43da4e479): three wide bays behind an open row of four red columns, pale lattice doors over green panels, low stone base, three flights of steps from a paved court, rubble walls with tiles behind. The other fronts were not in the photographs; heights, roof pitch, their doors, stairs, walls and colours are estimates. No imagery."
+}

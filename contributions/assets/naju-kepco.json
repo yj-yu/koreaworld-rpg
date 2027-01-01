@@ -1,0 +1,19 @@
+{
+  "id": "naju-kepco",
+  "kind": "landmark",
+  "name": "Korea Electric Power Corporation Headquarters, Naju (한국전력공사 본사)",
+  "files": [
+    "models/heroes/naju-kepco.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7844879,
+    35.0264639
+  ],
+  "notes": "Original geometry and window maps by scripts/gen-naju-kepco.mjs. Footprint from OpenStreetMap contributors (ODbL), way 594386007. Details, lighting and landscaping estimated. See audit/regional-landmarks/naju-kepco.md."
+}

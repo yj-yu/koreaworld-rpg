@@ -1,0 +1,19 @@
+{
+  "id": "station-city-masan",
+  "kind": "landmark",
+  "name": "Masan Train Station (마산역 역사)",
+  "files": [
+    "models/heroes/station-city-masan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5771,
+    35.2362
+  ],
+  "notes": "Outlines, the bowed roof of the hall over the tracks, the lower galleries, the framed front and the stepped wings follow map footprints and public aerial imagery (viewed only). Storeys, heights, fronts and piers are estimated."
+}

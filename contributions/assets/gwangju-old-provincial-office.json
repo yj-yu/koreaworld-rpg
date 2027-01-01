@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-old-provincial-office",
+  "kind": "landmark",
+  "name": "Old South Jeolla Provincial Office (옛 전남도청 본관)",
+  "files": [
+    "models/heroes/gwangju-old-provincial-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.920044,
+    35.147053
+  ],
+  "notes": "Old South Jeolla Provincial Office, Gwangju. Two pages were looked at for comparison only (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d3479d25-c09f-4ed6-9085-8f3afb72051a and https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=69bd7d43-4d2d-40a9-9134-c265c392ad62), but their pictures show the bell pavilion of the square and a round memorial stone, not this building. The front is therefore unchanged and has not been compared with a photograph. It still rests on the published descriptions named in the earlier note. The satellite picture shows green flat roofs on the main building and the assembly hall, so the roof colour was changed from grey to a muted green. Window numbers, heights, the porch, the link and the rear are estimates."
+}

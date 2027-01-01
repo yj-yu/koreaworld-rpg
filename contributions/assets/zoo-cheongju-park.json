@@ -1,0 +1,19 @@
+{
+  "id": "zoo-cheongju-park",
+  "kind": "landmark",
+  "name": "Cheongju Zoo (청주 동물원)",
+  "files": [
+    "models/heroes/zoo-cheongju-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.523281,
+    36.653065
+  ],
+  "notes": "Cheongju Zoo opened in 1997 (https://www.ktriptips.com/kor/tourspot/753414). The oval dome of about 26 by 24 m on its round brick plaza was placed and sized from satellite imagery and a mapped outline; that it is the walk-in aviary is inferred from its look from above, and its height, wall base, door and frame pattern are estimates. The coloured letters and the bear figures were modelled after looking at photographs; they stand elsewhere near the entrance and are gathered here on the plaza. No imagery or logos."
+}

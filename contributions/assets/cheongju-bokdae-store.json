@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-bokdae-store",
+  "kind": "landmark",
+  "name": "Department store in Bokdae-dong, Cheongju (청주 복대동 백화점)",
+  "files": [
+    "models/heroes/cheongju-bokdae-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4266534,
+    36.6447785
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-bokdae-store.mjs. OpenStreetMap contributors (ODbL), way 469009862. Estimated levels, service equipment, lighting and garden layout. Original prints. See audit/regional-landmarks/cheongju-bokdae-store.md."
+}

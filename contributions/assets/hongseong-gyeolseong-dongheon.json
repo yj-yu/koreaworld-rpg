@@ -1,0 +1,19 @@
+{
+  "id": "hongseong-gyeolseong-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Offices of Gyeolseong, Hongseong (결성동헌)",
+  "files": [
+    "models/heroes/hongseong-gyeolseong-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.545016,
+    36.524264
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0003060000000-34. Documented there and shown: three buildings of the county office that was moved here in 1665: the hall of 5 by 3 bays under a hip and gable roof, the bent police office, the book room of 2 by 1.5 bays under a hipped roof. Read by eye from the official photographs: the hall of weathered timber on a plinth of dressed blocks and a low stone edge, steps before the middle bay, three bays of lattice doors behind a porch between two closed bays, bars in the left one and lattice in the right one; the book room with two doors behind a narrow porch and a pale board of two characters; the gate of three bays with a higher middle roof, the board Gyeolseongamun, a wide flight of rough steps; earth walls with tiles on field stones. Estimated: the places of the hall, the book room and the gate and the heading (only the bent building is mapped; the hill rises behind the hall in the photographs, which fits a front to the east), all sizes, the whole look of the police office except its plan, the rear sides, the level of the yard, the strokes on the boards of the hall and the book room. Left out: the old trees, the notice at the foot of the steps and the stacked tiles beside the book room."
+}

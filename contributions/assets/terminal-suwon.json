@@ -1,0 +1,19 @@
+{
+  "id": "terminal-suwon",
+  "kind": "landmark",
+  "name": "Suwon Bus Terminal (수원 종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-suwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.019872,
+    37.251078
+  ],
+  "notes": "Original Blender model of the terminal building. Position, orientation and the 100 by 26.7 m plan come from Overture Maps / OpenStreetMap (ODbL). Floor area of 23,192 m2, waiting room of 1,998 m2, bays 1 to 25 and the move to this site on 15 October 2001 are from https://itwiki.kr/w/%EC%88%98%EC%9B%90%EC%A2%85%ED%95%A9%EB%B2%84%EC%8A%A4%ED%84%B0%EB%AF%B8%EB%84%90 . Bays 2 to 25 in use, the cinema, wedding hall, bank and shops are from https://namu.moe/w/%EC%88%98%EC%9B%90%EC%A2%85%ED%95%A9%EB%B2%84%EC%8A%A4%ED%84%B0%EB%AF%B8%EB%84%90 . Esri World Imagery, viewed only, gives the level roof with pale rims, the long metal roof house, the square tower with open crown in the middle of the street front, the small entrance canopy and the yellowish canopy over the bays in the east yard; the model follows it. No ground photograph could be opened: the heights (six storeys, about 30 m, tower 38 m), facades, arcade, glazing, lettering and colours of the walls are estimates (est 1, approxDims, approxFacade). The department store next door is not part of this model. Generated via scripts/blender/gen_hero_terminal_suwon.py, vertex colours only, no copied imagery, shop names or logos."
+}

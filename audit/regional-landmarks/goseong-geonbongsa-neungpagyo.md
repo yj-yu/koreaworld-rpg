@@ -1,0 +1,28 @@
+# Neungpagyo Bridge at Geonbongsa, Goseong
+
+## Selection
+
+The worktree was clean at `77a0e06c` after the Gunsan Old Impi Station revision. Checked the tier-two queue in order. Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu already have committed GLBs, manifests and Blender generators. Goseong had no dedicated hero in the local asset inventory, and no matching bridge appeared in the placement data, active regional worktrees, live main or local-art tree. The open regional PR covers Busan Beomeosa. The wishlist has no claim on Neungpagyo, and the open issue search found no assignment. [Wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Regional PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The KHS designation map points to **[128.379123, 38.402489]** in WGS84 longitude and latitude. The designation, national repair record and 2025 public photo identify the surviving bridge between the Daeungjeon and Geungnakjeon precincts in Naengcheon-ri, Geojin-eup, Goseong County, Gangwon. The local OSM extract did not contain a tagged bridge alignment. The designation pin and the photographed approaches establish the site and relative orientation to the temple stairs. They leave the surveyed span midpoint and the deck azimuth unresolved. The asset stays unplaced pending those checks and a tie to the two landings and local channel grade. Local X runs along the deck, +Z faces the rendered creek-side elevation, and Y=0 is the modeled footing bottom below the landings. [KHS locator and designation](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123213360000) [National Research Institute of Cultural Heritage repair record](https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=723&menuIdx=597) [Approach photograph, published May 2025](https://www.incheontoday.com/news/articleView.html?idxno=301983)
+
+| Feature | Published evidence | Model interpretation |
+| --- | --- | --- |
+| Overall scale | KHS reports 14.3 m length, 3 m width and 5.4 m central height. | The GLB uses those overall dimensions. The 0.64 m deck rise from end to center and 0.16 m curb height above the deck are visual estimates. |
+| Open arch | The Academy reports 7.8 m across the base of the opening and 4.5 m from the footing datum to the arch crown. The side photograph shows a rounded barrel and horizontal masonry beyond the arch ring. | A 3.90 m radius with an estimated 0.60 m springline models the opening. The photos establish the overall profile. Span curvature, exposed footing heights and any end-to-end asymmetry still need measured sections. |
+| Stonework | The Academy describes two base-stone courses and 29 long stones across the arch. The national repair report numbers a 26-stone collapse from no. 5 through no. 30, with four positions surviving at the south edge and three at the north. | The model follows the Academy's 29-wedge description. Exact as-repaired numbering, the 0.49 m ring thickness, individual joint spacing and course heights are unresolved. Stone colors and the straight cuts where the bridge meets the banks are approximations. |
+
+[Academy of Korean Studies construction description](https://encykorea.aks.ac.kr/Article/E0067046) [Creek-side photograph, published April 2011](https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001555611)
+
+## Blender review
+
+- The [creek-side render](goseong-geonbongsa-neungpagyo-side.jpg) shows the shallow deck crown above a single open arch, the radial stone band and the long horizontal courses on either side. The reference's banks obscure portions of the abutments. The model exposes those buried faces for placement review. [2011 creek-side view](https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001555611)
+- The [approach render](goseong-geonbongsa-neungpagyo-approach.jpg) shows two low curbs, the slight rise through midspan, and the wedges continuing beneath the deck. The camera approximates the approach and stands higher to show the barrel. The surrounding retaining walls, warnings, creek bed, temple stairs and precinct buildings are outside the asset. Public photos were consulted visually. Geometry and vertex colors were made in Blender. [2025 approach](https://www.incheontoday.com/news/articleView.html?idxno=301983)
+
+Blender reimport verified the 14.3 x 5.4 x 3.0 m Y-up bounds and footing at Y=0. Five crosswise rays cleared the opening, three upward rays located the 4.5 m barrel crown, and one upward ray confirmed the 5.24 m deck surface. Fascia probes hit all 29 wedge faces and the recessed backing at all 28 radial joints. The focused validator passed with 249,872 bytes, 3,508 triangles, one draw call, zero textures and zero warnings. Rebuild and review with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_goseong_geonbongsa_neungpagyo.py -- --review`.
+
+## Next regional revision
+
+Carry forward the Gwangyang Jungheungsanseong Three-story Stone Pagoda. Its baseline repeats the upper-pedestal reliefs on all four faces. The Academy distinguishes paired guardians on the front, two standing guardian figures on each side, and bodhisattvas at the rear. Confirm face attribution and readable profiles in the KHS photos before editing, then compare matching Blender renders of the full approach and a low two-face oblique. Preserve the existing 3.80 m height, 652,608-byte and 6,884-triangle ceilings, one draw call, zero textures and unplaced status. [Gwangyang baseline](gwangyang-jungheungsanseong-pagoda.md) [Academy of Korean Studies relief account](https://encykorea.aks.ac.kr/Article/E0053983) [KHS photo set](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123601120000)

@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {"name": "OpenStreetMap contributors", "license": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "date": "2026-12-24", "for": "위치"}
+  ],
+  "rows": [
+    ["제주동부경찰서", 33.502594, 126.536244],
+    ["제주서부경찰서", 33.473834, 126.405513],
+    ["서귀포경찰서", 33.256146, 126.508524]
+  ]
+}
