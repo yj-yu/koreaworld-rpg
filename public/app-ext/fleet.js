@@ -381,7 +381,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       attach(FleetModels.create(id));
     }, () => {});
     const c = st.car; Object.assign(c, { id, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, impactAir: false, eject: null, kickX: 0, kickZ: 0, spin: 0, drift: 0, agl: 0, sunk: 0, boat: id === BOAT_ID, smoke: HULLS[id]?.smoke || (id === BOAT_ID ? [0, 1.4, -2.4] : undefined) });
-    loose = dropping = false; D3.reset(); view.reset(); gp = gq = seenP = seenR = rise = revT = c.heave = c.slip = sunk.z = sunk.p = sunk.q = 0; kerbs.reset();
+    loose = dropping = false; D3.reset(); view.reset(); gp = gq = seenP = seenR = rise = revT = c.heave = c.slip = sunk.z = sunk.p = sunk.q = rest.pad = 0; kerbs.reset();
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
     root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0);
@@ -489,7 +489,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   }
 
   // 네 바퀴 자리의 노면에서 차체 높이와 기울기를 잰다
-  const rest = { y: 0, pitch: 0, roll: 0, lift: 0, tip: 0, lean: 0, up: 0, down: 0, crown: 0, belly: 0, f: 1.3, b: -1.3, w: .75 }, humps = humpsOf(scene);
+  const rest = { y: 0, pitch: 0, roll: 0, lift: 0, tip: 0, lean: 0, up: 0, down: 0, crown: 0, belly: 0, pad: 0, deck: false, f: 1.3, b: -1.3, w: .75 }, humps = humpsOf(scene);
   // 과속방지턱: 앞뒤 바퀴 자리마다 잰다. lift, tip, lean은 턱이 더한 높이와 앞뒤, 좌우 기울기
   const kerbs = createKerbRide(), W4 = [0, 0, 0, 0], ZERO = { lift: 0, tip: 0, lean: 0, up: 0, down: 0 };
   function overHump(c, fx, fz, rx, rz, y, f, b, w) {
@@ -510,7 +510,17 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     W4[0] = on(f, -w); W4[1] = w ? on(f, w) : W4[0]; W4[2] = on(b, -w); W4[3] = w ? on(b, w) : W4[2];
     const K = go === undefined ? ZERO : kerbs.step(W4, go, Math.tan(rest.pitch), f, b, w, dt), front = (W4[0] + W4[1]) / 2, back = (W4[2] + W4[3]) / 2, plane = back + (front - back) * k, room = clearance(spec);
     rest.f = f; rest.b = b; rest.w = w;
-    rest.y = max(hC - room, plane) - K.lift + (two ? .008 : hC > heightAt(c.pos.x, c.pos.z) + .35 ? .02 : .09);
+    // Soil falling away under a level deck isn't a kerb. Ease only the
+    // 7 cm model offset, never the wheel contacts or suspension input.
+    const moving = !two && rest.pad > 0 && go !== undefined;
+    // Retain the current side in a narrow band around the 35 cm cutoff.
+    // Reset at a fresh placement so the previous vehicle cannot affect it.
+    const cutoff = moving ? (rest.deck ? .33 : .37) : .35;
+    rest.deck = !two && hC > heightAt(c.pos.x, c.pos.z) + cutoff;
+    const pad = two ? .008 : rest.deck ? .02 : .09;
+    const step = moving ? .2 * dt : 0;
+    rest.pad = moving ? rest.pad + max(-step, min(step, pad - rest.pad)) : pad;
+    rest.y = max(hC - room, plane) - K.lift + rest.pad;
     rest.pitch = atan2(front - back, f - b) - K.tip; rest.roll = w && atan2((W4[1] + W4[3] - W4[0] - W4[2]) / 2, w * 2) - K.lean;
     overHump(c, fx, fz, rx, rz, rest.y, f, b, w);
     rest.belly = max(hC, plane) - plane + rest.crown - rest.lift - room; // 0보다 크면 바퀴 사이의 땅이 바닥에 닿는다

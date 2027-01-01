@@ -22,10 +22,10 @@ setFleetSpecs(JSON.parse(fs.readFileSync('public/data/world-static.json')).fleet
 await loadFleetPack('models/fleet-pack.fmb');
 const thumps = [], cues = []; globalThis.__koopSfx = { thump: k => thumps.push(k), cue: n => cues.push(n) };
 
-function cross(id, speed, { hz = 60, ground = step(.13), yaw = 0, act = null, hump = null, hold = true } = {}) {
+function cross(id, speed, { hz = 60, ground = step(.13), surfaceAt, yaw = 0, act = null, hump = null, hold = true } = {}) {
   const scene = new T.Scene(); if (hump) scene.userData.speedHumpRows = (a, b) => (a === 0 && b === -1 ? [hump] : []);
   const car = { pos: new T.Vector3(0, ground(0, 0), 0), yaw, fuel: 40 }, st = { mode: 'drive', pos: new T.Vector3(), car };
-  const fleet = createFleetManager({ scene, st, coll: { push: () => null }, heightAt: ground, clampWorld: () => {} }); fleet.selectVehicle(id, true); thumps.length = 0;
+  const fleet = createFleetManager({ scene, st, coll: { push: () => null }, heightAt: ground, surfaceAt, clampWorld: () => {} }); fleet.selectVehicle(id, true); thumps.length = 0;
   const o = { y: [], jump: 0, up: 0, down: 0, roll: 0, belly: 0, lost: 0, z: [] }; let last;
   for (let i = 0; i < 12 * hz && car.pos.z > -24; i++) {
     if (i === hz / 2) thumps.length = 0;
@@ -36,6 +36,7 @@ function cross(id, speed, { hz = 60, ground = step(.13), yaw = 0, act = null, hu
   o.flat = car.flat; o.hp = car.hp; o.x = car.pos.x; o.pitch = car.pitch; o.tilt = car.roll; o.thump = Math.max(0, ...thumps); o.count = thumps.length; o.end = o.y.at(-1); o.rise = o.end - o.y[0]; fleet.dispose(); return o;
 }
 const show = o => JSON.stringify({ rise: o.rise, jump: o.jump, up: o.up, down: o.down, roll: o.roll, thump: o.thump, count: o.count, belly: o.belly });
+
 const slow = cross('sedan_c', 3), mid = cross('sedan_c', 8), fast = cross('sedan_c', 15);
 for (const [n, o] of Object.entries({ slow, mid, fast })) console.log(n, show(o));
 for (const o of [slow, mid, fast]) { assert.ok(Math.abs(o.rise - .13) < .02, 'ends on the pavement'); assert.ok(o.belly === 0 && o.count <= 8); }
@@ -69,4 +70,28 @@ console.log('flat', lame.x, lame.pitch, lame.tilt); assert.ok(lame.x < -.3 && Ma
   for (let i = 0; i < p.count; i++) if (p.getY(i) < .16) { q.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const k = (q.z < 0 ? 'f' : 'b') + (q.x < 0 ? 'l' : 'r'); low[k] = Math.min(low[k] ?? 9, q.y); if (q.y < .105) n[k] = (n[k] || 0) + 1; }
   console.log('wheels', JSON.stringify(low), JSON.stringify(n)); for (const y of Object.values(low)) assert.ok(Math.abs(y - .09) < .012, 'on the road ' + y); assert.ok(n.fl > n.fr * 1.5, 'a flat patch'); fleet.dispose();
 }
+
+// The pavement remains flat when the earth falls away below a deck.
+// Sample both lips and a level crossing close to the old 35 cm cutoff.
+for (const hz of [30, 60, 120]) {
+  const drop = (x, z) => z < -16 ? 0 : z < -10 ? -2 : 0;
+  const ride = cross('sedan_c', 8, { hz, ground: drop, surfaceAt: () => 0 });
+  const at = z => ride.y[ride.z.findIndex(p => p <= z)];
+  assert.ok(Math.abs(at(-7) - at(-15) - .07) < .01, 'settles at the bridge clearance');
+  assert.ok(Math.abs(at(-7) - at(-22)) < .01, 'returns to street clearance');
+  assert.ok(ride.jump * hz < .5 && ride.count === 0, 'no step over a flat deck at ' + hz + ' Hz ' + show(ride));
+  // A centimetre of relief either side of the cutoff must not pump
+  // the chassis on a flat road, from either approach.
+  for (const depth of [0, 2]) {
+    const uneven = (x, z) => z > -1 ? 0 : z > -8 ? -depth : Math.floor(-z) % 2 ? -.34 : -.36;
+    const pass = cross('sedan_c', 8, { hz, ground: uneven, surfaceAt: () => 0 });
+    // Compare against the same approach without the ripple. The dampers
+    // are still settling from the first transition when the ripple starts.
+    const plain = cross('sedan_c', 8, { hz, ground: (x, z) => z > -1 ? 0 : -depth, surfaceAt: () => 0 });
+    assert.equal(pass.y.length, plain.y.length);
+    const drift = Math.max(...pass.y.map((y, i) => Math.abs(y - plain.y[i])));
+    assert.ok(drift < 1e-6 && pass.count === 0, 'subgrade oscillation at ' + hz + ' Hz, depth ' + depth + ', drift ' + drift);
+  }
+}
+
 console.log('kerb-ride: PASS');

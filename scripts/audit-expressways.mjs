@@ -10,10 +10,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeTerrainTile, decodeTerrainOverview } from '../src/chunk-format.js';
-import { quadFlip, quadH } from '../src/chunk-decode.js';
+import { decodeTerrainOverview } from '../src/chunk-format.js';
+import { terrainY } from './lib/seoul-road-worker.mjs';
+import { ChunkCollider, createDeckSampler, pickY } from '../src/streamer.js';
 import { roadTiles } from './lib/road-tiles.mjs';
-import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
+import { getWorkerBridges } from '../src/han-geo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CH = path.join(ROOT, 'public/chunks');
@@ -22,9 +23,9 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
 const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [+(O.lat - z / O.kz).toFixed(5), +(O.lon + x / O.kx).toFixed(5)];
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
-const hanData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
-setHanBridgePacked(hanData.packed);
-const hanBridges = HAN_BRIDGE_PROFILES.map(b => { const d = b.decks[0]; return { ...b, nx: -b.uz, nz: b.ux, sA: d.sA, sB: d.sB, sa: d.sa, sb: d.sb, D: d.D, yA: d.yA, yB: d.yB }; });
+// Include bridge bounds, profiles and rail-only flags. Omitting the mask
+// can leave a second, low deck across the road below World Cup Bridge.
+const hanBridges = getWorkerBridges();
 
 // ── 기준선 (OSM via Overture): 이름 있는 네 도로 + 400 m 안의 연결로 ──
 export const NAMES = ['강변북로', '올림픽대로', '내부순환로', '동부간선로', '동부간선도로'];
@@ -52,16 +53,82 @@ export function refAt(x, z, r = 12) { // 가장 가까운 기준선 [way, d]
 }
 const chunkList = () => { const s = new Set(); for (const key of RG.keys()) { const [a, b] = key.split(',').map(Number); for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s.add(Math.floor((a + dx) * 25 / 500) + ',' + Math.floor((b + dz) * 25 / 500)); } return [...s].filter(k => manifest.chunks[k]).map(k => k.split(',').map(Number)); };
 
-// ── 런타임 지형 높이 (streamer buildTerrainTileMesh와 같은 whOf + quadFlip 삼각형) ──
-const tiles = new Map();
-const tile = (tx, tz) => { const k = tx + ',' + tz; if (!tiles.has(k)) { const f = path.join(CH, `height_${tx}_${tz}.bin`); tiles.set(k, fs.existsSync(f) ? decodeTerrainTile(ab(f), 1) : null); } return tiles.get(k); };
-const whOf = (CV, H, q) => CV[q] == 3 && H[q] < 5.8 ? Math.min(H[q], 3.2) : H[q];
-function terrainY(x, z) {
-  const t = tile(Math.floor(x / 1000), Math.floor(z / 1000)); if (!t) return null;
-  const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, i = Math.floor(fx), j = Math.floor(fz), n = t.n, o = j * n + i, H = t.heights, C = t.cover;
-  return quadH(whOf(C, H, o), whOf(C, H, o + 1), whOf(C, H, o + n), whOf(C, H, o + n + 1), fx - i, fz - j, quadFlip(H, C, o, n));
+// Ground road strips use the survey and bank transitions before the
+// renderer lowers exposed riverbanks. Sample the same input here.
+// A 3 m centreline scan misses the round end of a deck: wheels can
+// switch to it several metres before the actual pavement ends. Reuse
+// the near worker's triangles and deck sampler for the requested fork.
+function checkFork(r, tx, tz, [x, z, y, arms], bend) {
+  const close = p => Math.hypot(p[0] - x, p[1] - z) < .1;
+  const approach = r.roadSegs.find(s => !s.ys && close(s.pts.at(-1)));
+  const exits = r.roadSegs.filter(s => close(s.pts[0]));
+  const upper = exits.find(s => s.ys);
+  if (!approach || !upper || !Number.isFinite(y) || Math.abs(upper.ys[0] - y) > .02 || exits.length !== arms)
+    throw Error('Missing road arm or unexpected deck height at ' + [x, z]);
+  const coll = new ChunkCollider(terrainY);
+  const key = tx + ',' + tz;
+  coll.setRoad(key, r.road, r.roadSegs);
+  const deck = createDeckSampler(new Map([[key, { tx, tz, lod: 'near', rs: r.roadSegs }]]), () => 0);
+  // Distances are in metres along the centreline. Follow the previously
+  // selected height so an underpass cannot borrow a higher carriageway.
+  function sample(pts, pivot, start, end, measure) {
+    const at = [];
+    at[pivot] = 0;
+    const span = i => Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    for (let i = pivot; i > 0; i--) at[i - 1] = at[i] - span(i);
+    for (let i = pivot + 1; i < pts.length; i++) at[i] = at[i - 1] + span(i);
+    if (at[0] > start || at.at(-1) < end) throw Error('Road probe too short');
+    for (const offset of [-3, 0, 3]) {
+      const heights = [];
+      let i = 1;
+      for (let k = start * 5; k <= end * 5; k++) {
+        const d = k / 5;
+        while (at[i] < d) i++;
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = at[i] - at[i - 1];
+        const u = (bx - ax) / len, v = (bz - az) / len;
+        const px = ax + u * (d - at[i - 1]) + v * offset, pz = az + v * (d - at[i - 1]) - u * offset;
+        const ground = terrainY(px, pz), prior = heights.at(-1) ?? ground;
+        const elevated = deck(px, pz, prior, 3.2);
+        if (!Number.isFinite(elevated) && !Number.isFinite(coll.roadAt(px, pz, prior + 3.2, prior)))
+          throw Error('Lost pavement at ' + [px, pz]);
+        const road = pickY(coll.surfaceAt(px, pz, prior, 3.2), elevated, prior);
+        const h = Math.max(ground, road);
+        if (!Number.isFinite(h) || ground == null) throw Error('Missing surface at ' + [px, pz]);
+        measure(heights, d, h);
+        heights.push(h);
+      }
+    }
+  }
+  let peak = 0;
+  for (const exit of exits) {
+    const pts = [...approach.pts, ...exit.pts.slice(1)];
+    sample(pts, approach.pts.length - 1, -40, 28, (hs, d, h) => {
+      if (d === 0 && Math.abs(h - y) > .06) throw Error('Lost elevated joint at ' + [x, z, h]);
+      if (hs.length) peak = Math.max(peak, Math.abs(h - hs.at(-1)));
+    });
+  }
+  console.log('[fork]', [x, z], exits.length, 'arms, peak per 20 cm', peak.toFixed(3), 'm');
+  if (peak > .04) throw Error('Abrupt road transition at ' + [x, z]);
+  if (!bend) return;
+  const [bx, bz, limit] = bend;
+  const match = p => Math.hypot(p[0] - bx, p[1] - bz) < .1;
+  const branch = exits.find(s => !s.ys && s.pts.some(match));
+  if (!branch || !(limit > 0 && Number.isFinite(limit))) throw Error('Missing road bend or grade limit');
+  let grade = 0, step = 0;
+  sample(branch.pts, branch.pts.findIndex(match), -70, 25, (hs, d, h) => {
+    if (hs.length) step = Math.max(step, Math.abs(h - hs.at(-1)));
+    if (hs.length >= 45) grade = Math.max(grade, Math.abs(h - hs.at(-45)) * 100 / 9);
+  });
+  console.log('[bend]', [bx, bz], 'peak grade over 9 m', grade.toFixed(2) + '%', 'step', step.toFixed(3), 'm');
+  if (grade > limit || step > .04) throw Error('Abrupt bend on the ground branch at ' + [bx, bz]);
 }
 
+// Optional split: joint x,z, surveyed starting height, number of outgoing arms.
+const fork = arg('fork')?.split(',').map(Number);
+// Optional grade check on its surface branch: bend x,z and 9 m grade limit (%).
+const bend = arg('bend')?.split(',').map(Number);
+if (bend && !fork) throw Error('Specify --fork for --bend');
+let probed = false;
 const build = await roadTiles(manifest, OV, hanBridges);
 
 // ── 감사 ──
@@ -74,6 +141,7 @@ for (const [tx, tz] of list) {
   const r = await build(tx, tz); if (!r?.roadSegs) continue;
   if (++done % 50 == 0) process.stderr.write(`\r${done}/${list.length}`);
   const x0 = tx * 500, z0 = tz * 500, inC = (x, z) => x >= x0 && x < x0 + 500 && z >= z0 && z < z0 + 500;
+  if (fork && inC(fork[0], fork[1])) { checkFork(r, tx, tz, fork, bend); probed = true; }
   for (const s of r.roadSegs) {
     if (s.c > 2 || s.pts.length < 2) continue;
     // 기준선 위의 조각만 (중앙 표본 둘 이상이 12 m 안)
@@ -116,6 +184,7 @@ for (const e of ends) {
     seenStep.add(k); st.step++; bad.push(['step', +dy.toFixed(2), toLL(e.x, e.z), refAt(e.x, e.z, 20)?.[0].n || '', (e.deck ? 'deck' : 'ground') + '/' + (f.deck ? 'deck' : 'ground'), e.c]);
   }
 }
+if (fork && !probed) throw Error('Missing fork tile ' + fork);
 const per = v => +(v / (st.km || 1)).toFixed(2);
 const sum = { chunks: done, km: +st.km.toFixed(1), deckKm: +st.deckKm.toFixed(1), wavePerKm: per(st.wave), steepPerKm: per(st.steep), kinkPerKm: per(st.kink), steps: st.step, sec: Math.round((Date.now() - t0) / 1000) };
 process.stderr.write('\r');

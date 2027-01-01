@@ -9,7 +9,8 @@ const run = (s, ...a) => execFileSync(process.execPath, [path.join(ROOT, 'script
 run('build-deck-ends.mjs', '--check');
 run('fix-tunnel-cover.mjs', '--check');
 run('fix-deck-joints.mjs', '--check');
-run('audit-expressways.mjs', '--near=37.5530,126.8780,700', '--top=3', '--check=99,99,99,1');
+run('fit-yeomchang.mjs', '--check');
+run('audit-expressways.mjs', '--near=37.5530,126.8780,700', '--top=3', '--fork=-9170.1,1270.8,17.42,2', '--bend=-9059.3,1405.2,8', '--check=99,99,99,0');
 run('join-seoul-edge-roads.mjs', '--check');
 run('audit-ramp-grades.mjs', '--near=37.5640,126.8560,1500', '--top=3', '--check=25');
 run('audit-road-barriers.mjs', '--near=37.5085,126.9960,500', '--top=3', '--check=3');

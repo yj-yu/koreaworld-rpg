@@ -415,6 +415,8 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 형상을 다시 만들 때는 같은 명령의 `--write`로 적용하고 `node scripts/build-station-paint.mjs --write`, `node scripts/build-road-paint.mjs --write`를 차례로 실행합니다. `node tests/road-paint.mjs`로 굽은 구간의 노면, 중앙선 두 줄과 버스전용차로 양쪽 선을 1m 간격으로 검사합니다.
 
+염창 올림픽대로 분기점(37.55505, 126.87407)은 `node scripts/fit-yeomchang.mjs --check`로 확인합니다. [A2 기반 상판](../scripts/lib/viaduct-controls.mjs)의 시작 높이 17.42m를 유지합니다. 지상 진입부와 갈림길 뒤 80m의 경사는 기존 지형을 연결한 추정값입니다. 지형을 다시 만들 때는 가공된 1m 격자에 `--write`를 적용하고 `node tests/road-ramps.mjs`를 실행합니다. 분기점 양쪽 경로의 중심과 좌우 3m에서 20cm마다 노면 높이를 읽습니다. 상판 끝이 둥글어 중심선 접점보다 앞에서 바퀴가 상판에 닿을 수 있습니다.
+
 사당역 고가도로와 한강대교 양안은 [저장한 차로 단면](../data/roads/approach-sections.json)을 씁니다. A2의 진행 방향과 연결 노드를 따라 20m마다 차로 위치를 읽고, 사당역 아래의 회전 동선은 4m 간격으로 읽습니다. 한강대교 본선 아래로 강변북로와 올림픽대로가 지나갑니다. 원효대교 쪽 진입로는 강변북로를 위로 건넌 뒤 다섯 차로 중 1차로가 됩니다. 이촌동에서는 분기 차로와 직진 차로를 따로 잇습니다. 상대 높이는 참고값입니다. 상판 두께, 절대 표고, 갓길 폭과 접속 경사는 게임 지형에 맞춘 추정입니다.
 
 [이촌로64길 끝의 통로](https://www.openstreetmap.org/way/412420687)는 OSM의 지하 구간입니다. 강변북로 아홉 차로와 평면으로 만나던 조각을 빼고 공원 쪽까지 걸어서 지나갈 수 있게 했습니다. 남단에서 이어지는 차도와 차량 통행 허용 여부는 확인되지 않았습니다. 입구 경사, 바닥 높이와 통로 폭은 추정값입니다.
@@ -460,6 +462,8 @@ On the asymmetric approach, keep the pavement midpoint independent of the B2 501
 The same commands store six entrances in `data/roads/saemunan-entrances.json`. Fit B3 5321 and 533 centres, axes and widths to the pavement. The eastern pair has unequal widths, so check both outer 544 ramps as well. For the missing short approach, A2 015 and 081 end at the same node with 082 starting on the opposite side. Road widths, interpolated bends and a 30 cm margin past the endpoints are estimates. If the road path and width match, keep the entrance open even when a survey pack loads late.
 
 To regenerate, run the same command with `--write`, then `node scripts/build-station-paint.mjs --write` and `node scripts/build-road-paint.mjs --write`. Run `node tests/road-paint.mjs` to probe the surface, both yellow stripes and both bus boundaries at 1 m intervals.
+
+At the Olympic-daero fork by Yeomchang (37.55505, 126.87407), run `node scripts/fit-yeomchang.mjs --check`. Keep the 17.42 m starting height of the [deck fitted to A2](../scripts/lib/viaduct-controls.mjs). The approach and the 80 m vertical alignment on the surface branch interpolate the existing terrain. These grades are estimates. After rebuilding the 1 m ground grid, apply `--write` and run `node tests/road-ramps.mjs`. It samples both arms every 20 cm at the centre and 3 m either side. A wheel can reach the rounded end of the deck before reaching the centreline joint.
 
 At Sadang and on both banks of Hangang Bridge, the road fit uses [A2 cross sections](../data/roads/approach-sections.json) every 20 m and 4 m samples along the turning paths under Sadang. Both expressways run below Hangang Bridge. At Wonhyo the ramp crosses above Gangbyeonbuk-ro, then becomes the inside lane of five. The Ichon exit and through lanes have separate connections. The survey provides relative elevation evidence. Deck thickness, absolute heights, shoulders and tie-in slopes are game estimates.
 

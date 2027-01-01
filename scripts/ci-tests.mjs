@@ -324,6 +324,7 @@ const shared = new Map(Object.entries({
   'scripts/audit-road-terrain.mjs': ['road-terrain'],
   'scripts/audit-ramp-grades.mjs': ['road-ramps'],
   'scripts/audit-expressways.mjs': ['road-ramps'],
+  'scripts/fit-yeomchang.mjs': ['road-ramps'],
   'scripts/fit-seoul-shores.mjs': ['wolyeongji', 'stream-levels', 'road-banks', 'road-terrain'],
   'scripts/audit-road-barriers.mjs': ['road-ramps'],
   'scripts/lib/approach-grade.mjs': ['han-levee','han-bank-clearance','noryang-rail-crossing','road-paint'],
