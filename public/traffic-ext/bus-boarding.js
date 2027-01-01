@@ -331,7 +331,8 @@ export function createBusBoarding(c) {
   const quote = (kind, km, to, origin, run) => {
     const S = c.service?.();
     const o = { age: passengerAge(), min: S?.minute, base: S?.air?.fare(origin, to), run };
-    return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o);
+    const q = to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o);
+    return q && { ...q, kind, origin, destination: to };
   };
   const priced = () => {
     const list = reach();

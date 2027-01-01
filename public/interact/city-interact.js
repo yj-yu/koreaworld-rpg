@@ -26,6 +26,7 @@ import { postWon } from '../lib/post-rates.js';
 import { createPostOffice } from './post-office.js';
 import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
+import { createAirportFareLedger } from '../traffic-ext/airport-fare-ledger.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { groundEv, restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
@@ -250,6 +251,7 @@ export async function createCityInteract(g) {
   // 통합환승할인 (J.fare.xfer): 내린 시각부터 실제 시간 30분(21~07시 60분) 안에 다시 타면 기본운임 차액만, 4번까지. 지방은 시도 규칙(xfer.region)
   //   방금 내린 번호의 버스를 다시 타면 할인이 없다. chain인 부산은 사이에 다른 것을 탔어도 이미 탄 번호면 없다. nos: 이어진 환승에서 탄 버스 번호
   let xfer = null, rideOn = false, busLeg = null;
+  const airportFare = createAirportFareLedger();
   const xferOf = (f, subway=false, no, sido = regionSido(st.pos)) => {
     const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[sido] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
     const id = subway || no == null ? null : String(no), nos = xfer?.nos || [], same = subway ? xfer?.metro : id != null && (X.chain ? nos.includes(id) : !xfer?.metro && nos.at(-1) === id);
@@ -348,7 +350,20 @@ export async function createCityInteract(g) {
   }
   async function busEnter(no, active, coach, stop) {
     // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
-    if (coach) { let broke = false; const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
+    if (coach) {
+      let broke = false;
+      const airport = coach.kind === 'airport';
+      const ticket = airport ? airportFare.begin({
+        fare: coach.n, at: Date.now(), serviceKey: String(coach.serviceKey || coach.kind + ':' + (coach.origin || '') + '>' + (coach.destination || no)),
+        origin: coach.origin || '', destination: coach.destination || no,
+      }) : null;
+      if (airport && !ticket?.ok) return false;
+      const amount = ticket ? ticket.amount : coach.n;
+      const ok = await pay(amount, fmt(coach.night ? T.coachNight : T.busBoard, { n: amount.toLocaleString() }), active, null, null, () => (broke = true));
+      if (ticket) { if (ok || broke) airportFare.commit(ticket.id); else airportFare.abort(ticket.id, 'payment-failed'); }
+      if (!ok && broke) g.toast(T.busPoor);
+      return ok || broke;
+    }
     const { fare, xs, sido } = busQuote(no, stop); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
     if (!await pay(fare, fmt(T.busBoard, { n: fare.toLocaleString() }), active, null, null, () => (broke = true))) {
