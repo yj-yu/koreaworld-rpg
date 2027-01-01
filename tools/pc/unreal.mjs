@@ -19,6 +19,7 @@ import { landmarkDetail } from './world/landmark-art.mjs';
 import { lobbySurface } from './world/tower-art.mjs';
 import { officeBands,paneCoordinates } from './world/landmark-panes.mjs';
 import { stadium, sangam, stadiumDetail } from './world/landmark-stands.mjs';
+import { bindSeatedFans,casts } from './world/stand-fans.mjs';
 import { domeSource } from './world/hall-inputs.mjs';
 export { encodeMesh,toUE };
 
@@ -245,19 +246,28 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       try {
         const hero=id.startsWith('models/heroes/');
         const at = variants.findIndex(v => v.tier === 'base');
-        const overlay=hero && cache.frames(id,variants[at]);
+        const fanCasts=national && id===stadium ? casts : 0;
+        const overlay=hero && cache.frames(id,variants[at],fanCasts);
         let detail=overlay, cached=overlay;
         if (!detail && (id===stadium || id===sangam)) {
-          const {doc,bytes}=stadiumDetail(id);
+          const {doc,bytes,fans}=stadiumDetail(id,fanCasts>0);
           const seatPlan=sha(bytes);
           detail=await parts(id,'detail',{license:'CC-BY-SA-4.0',
             credit:'KO-OP (yj-yu/koreaworld-rpg), original stadium and estimated seating'},'prop',null,doc);
-          if (detail.parts.length!==2) throw Error('Expected a terrace and one chair');
+          if (detail.parts.length!==(fans?3:2)) throw Error('Unexpected stand layout');
           // The shared mould uses authored screen sizes. Nanite still
           // applies to the fixed terraces and to the building itself.
           detail.parts[1].nanite=false;
-          detail.sourceHash=sha([assets.base.sha256,seatPlan,...detail.parts.map(p=>p.hash)].join('/'));
           detail.parts[1].seatPlan=seatPlan;
+          if (fans) {
+            // The last two slots always belong to the terraces and chair.
+            const mould=detail.parts.pop();
+            if (mould.sourceNode!=='Jamsil supporters') throw Error('Missing supporter mould');
+            mould.nanite=false;
+            detail.parts.unshift(mould);
+            detail.supporters=fans;
+          }
+          detail.sourceHash=sha([assets.base.sha256,seatPlan,...(fans?[fans]:[]),...detail.parts.map(p=>p.hash)].join('/'));
           writeChanged(join(geom,seatPlan+'.kst'),bytes);
         } else if (!detail) {
           const made=hero ? await landmarkDetail(id,read(assets.base)) :
@@ -368,6 +378,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       variants.unshift(...extra);
     }
     product.groups.push(...characters);
+    const fanChange=bindSeatedFans(product.groups,sha);
+    count+=fanChange;
+    triangles+=fanChange*40;
     const { fixtureGroups } = await import('./world/lamps.mjs');
     product.groups.push(...await fixtureGroups(parts,{native:art,models:actorRules,dir:join(root,'out/pc/actors')}));
     if (profile === 'atlas') {

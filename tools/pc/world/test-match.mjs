@@ -14,6 +14,9 @@ import { capabilities,crowdTables,frameWriter } from './layers.mjs';
 import * as T from 'three';
 import { pitch } from '../../../public/sites/jamsil-football/pitch.js';
 import { Session } from '../../../public/sites/jamsil-football/session.js';
+import { stadiumSeats } from '../../../src/landmarks/jamsil-seats.js';
+import { createHash } from 'node:crypto';
+import { standFans, bindSeatedFans, casts } from './stand-fans.mjs';
 import { troupe, picture } from '../../../public/grounds/kbo/scene.js';
 import { Match } from '../../../public/grounds/kbo/session.js';
 import { planPark, matchLayout } from '../../../src/landmarks/ballpark-plan.js';
@@ -53,7 +56,7 @@ export async function checkMatches(root,flags) {
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/matches.cpp',import.meta.url));
   compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
   const id=213,shared=await crowdTables(id);
-  async function negotiate(tag,extension) {
+  async function negotiate(tag,extension,options=1) {
     const writer=frameWriter(root,id);
     await writer.prepare(shared);
     const ack=Buffer.alloc(12);
@@ -61,20 +64,22 @@ export async function checkMatches(root,flags) {
     ack.writeUInt32LE(capabilities.scene|capabilities.hall|capabilities.viewer,8);
     writeFileSync(join(root,'Features.kxl'),ack);
     if (tag) {
-      ack.write(tag);ack.writeUInt32LE(extension,4);ack.writeUInt32LE(1,8);
+      ack.write(tag);ack.writeUInt32LE(extension,4);ack.writeUInt32LE(options,8);
       writeFileSync(join(root,'Features2.kxl'),ack);
     }
     writer.write(worldFrame(),1);
     return writer;
   }
   try {
-    assert.ok(installScenes(true) && installMatch());
+    assert.ok(installScenes(true) && installMatch(true));
     const old=await negotiate();
     assert.ok(old.scene && !old.match);
     assert.equal((await negotiate('KXB1',210)).match,false);
     assert.equal((await negotiate('KXA1',212)).match,false);
-    const writer=await negotiate('KXB1',213);
-    assert.ok(writer.match);
+    const actorsOnly=await negotiate('KXB1',213);
+    assert.ok(actorsOnly.match && !actorsOnly.supporters);
+    const writer=await negotiate('KXB1',213,3);
+    assert.ok(writer.match && writer.supporters);
     async function record(name,mesh,first) {
       game.camera.position.copy(st.pos);
       const sample=()=>{
@@ -108,13 +113,21 @@ export async function checkMatches(root,flags) {
       }
       assert.ok(!old.write(value,1).includes('MCH1'));
       const doc=writer.write(value,names.length+1);
+      if (value.match.kind===1) {
+        const group=scene.getObjectByName('Jamsil supporters');
+        assert.equal(value.match.supporters[0],group.count);
+        assert.equal(doc.length,actorsOnly.write(value,names.length+1).length+16);
+        const missing={...value.match,supporters:[4097,0,0,0]};
+        assert.deepEqual(matchBlock(missing,true),matchBlock(value.match,false));
+      } else assert.equal(value.match.supporters,undefined);
       assert.ok(doc.includes('MCH1') && doc.includes('HLL1')===!!value.hall);
       const ox=Math.floor(st.pos.x/1000)*1000,oz=Math.floor(st.pos.z/1000)*1000;
       writeFileSync(join(root,name+'.kwf'),doc);
       writeFileSync(join(root,name+'.ref'),positions(mesh,ox,oz));
       names.push(name);
     }
-    const football=pitch({THREE:T,scene,night:()=>.83,st,spill:()=>()=>{}},{...st.pos});
+    const seating=full(stadiumSeats());
+    const football=pitch({THREE:T,scene,night:()=>.83,st,spill:()=>()=>{}},{...st.pos,seating});
     const session=new Session(42);
     session.start(); session.step(0);
     const players=scene.getObjectByName('Jamsil football');
@@ -142,7 +155,59 @@ export async function checkMatches(root,flags) {
     players.visible=false;
     assert.equal(worldFrame().match,undefined);
     players.visible=true;
+    for (let i=0;i<20;i++) football.draw(session,-1,.02,50,null);
+    const group=scene.getObjectByName('Jamsil supporters');
+    const bars=standFans(seating,part=>{
+      assert.deepEqual(part.geometry.attributes.position.array,group.geometry.attributes.position.array);
+      assert.deepEqual(part.geometry.attributes.color.array,group.geometry.attributes.color.array);
+    });
+    const staging={parts:[{sourceNode:'Jamsil supporters'},{},{}],supporters:bars};
+    const models=[{id:'models/heroes/jamsil-stadium',variants:[staging]}];
+    const stamp=value=>createHash('sha256').update(value).digest('hex');
+    for (const citizen of ['senior-m','senior-f','office-m','office-f','worker',
+      'youth-m','youth-f','child-boy','child-girl']) for (let pose=24;pose<=27;++pose) {
+      const id='crowd/kr-'+citizen+'_'+pose;
+      const part={sourceNode:id,name:'SM_1_prop_Both_'+stamp(id).slice(0,24)};
+      models.push({id,variants:[{tier:'base',parts:[part]}]});
+    }
+    assert.equal(bindSeatedFans(models,stamp),casts-1);
+    assert.equal(bindSeatedFans(models,stamp),0);
+    const wardrobe=()=>staging.parts.slice(0,-2).map(v=>v.wardrobe);
+    const known=wardrobe();
+    assert.equal(new Set(known).size,casts);
+    models.find(x=>x.id==='crowd/kr-senior-m_26').variants[0].parts[0].name='SM_1_prop_Both_'+stamp('change').slice(0,24);
+    assert.equal(bindSeatedFans(models,stamp),0);
+    assert.equal(known.filter((x,i)=>wardrobe()[i]!==x).length,1);
+    assert.equal(bindSeatedFans(models.slice(0,1),stamp),-casts);
+    assert.equal(staging.parts.length,2);
+    assert.equal(staging.supporters,undefined);
+    const rows=Buffer.from(bars,'base64');
+    assert.equal(rows.length,group.count*20);
+    const matrix=new T.Matrix4(),colour=new T.Color();
+    for (let i=0;i<group.count;i++) {
+      group.getMatrixAt(i,matrix);group.getColorAt(i,colour);
+      const m=matrix.elements,j=20*i;
+      const angle=rows.readUInt16LE(j+12)*2*Math.PI/65536;
+      assert.ok(Math.abs(Math.cos(angle)-m[0])<.00005 && Math.abs(Math.sin(angle)+m[8])<.00005);
+      for (let k=0;k<3;k++) {
+        assert.ok(Math.abs(rows.readFloatLE(j+4*k)-[-m[14],m[12],m[13]][k]*100)<.001);
+        assert.ok(Math.abs(rows.readUInt16LE(j+14+2*k)/65535-colour.toArray()[k])<.000008);
+      }
+    }
+    writeFileSync(join(root,'stand.bin'),rows);
+    const early=group.position.y;
+    for (let t=200;t<=800;t+=50) session.step(t);
+    assert.ok(session.s.tick>=4);
+    session.s.goalTick=session.s.tick-4;
+    football.draw(session,-1,.05,48,null);
+    assert.ok(group.position.y>early);
+    const received=files.transfer.received;
+    await record('cheer',players,true);
+    assert.equal(files.transfer.received,received);
+    football.draw(session,-1,.05,200,null);
+    assert.equal(worldFrame().match.supporters,undefined);
     football.dispose();
+    seating.dispose();
     const layout=matchLayout(site,planPark(site)),seats=[];
     // Transform rows from decimetres into the local frame of the game
     // as in public/grounds/kbo/visit.js::field. Seat heights are absolute.

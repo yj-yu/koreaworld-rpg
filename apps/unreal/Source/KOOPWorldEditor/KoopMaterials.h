@@ -1270,7 +1270,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         M->PostEditChange();
         return;
     }
-    if (bSeats)
+    if (bSeats || Style==TEXT("supporters"))
     {
         // The source sets seat colours and width independently. Preserve
         // the fixed size of the hall's enamel tags on the curved shell.
@@ -1282,6 +1282,19 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Varying->Input.Connect(0,Attribute);
             return Varying;
         };
+        if (!bSeats)
+        {
+            M->bUsedWithNanite=false;
+            auto* Shirts=Custom(TEXT("Supporter colours"),TEXT(
+                "float dye=RoadTag.x>.5f ? saturate(RoadTag.y) : 1.f;\n"
+                "return Tint*lerp(1.f.xxx,float3(SeatR,SeatG,SeatB),dye);\n"),-435);
+            Input(Shirts,TEXT("SeatR"),PerChair(0));
+            Input(Shirts,TEXT("SeatG"),PerChair(1));
+            Input(Shirts,TEXT("SeatB"),PerChair(2));
+            Data->BaseColor.Connect(0,Shirts);
+            M->PostEditChange();
+            return;
+        }
         // Reconstruct the enamel digits only on the original plate UV island.
         // Filter the strokes before the plate becomes a single pixel.
         auto* Colour=Custom(TEXT("Seat enamel"),TEXT(

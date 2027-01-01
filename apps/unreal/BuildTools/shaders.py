@@ -64,6 +64,7 @@ EXTRA = {
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
     "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate", "ChairWidth")},
+    "Supporter colours": {name: "float" for name in ("SeatR", "SeatG", "SeatB")},
     "Seat mould": {"SurfaceNormal": "float3", "Resin": "float"},
     "Seat hardware": {"Metal": "float"},
     "Yard deposits": {"SurfaceNormal": "float3"},

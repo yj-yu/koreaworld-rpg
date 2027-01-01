@@ -26,6 +26,11 @@ public class KOOPWorld : ModuleRules
         string Stamp = Convert.ToHexString(SHA256.HashData(Shape));
         PublicDefinitions.Add("KOOP_EAVE_KEY=0x" + Stamp.Substring(0, 16) + "ULL");
 
+        string Tailor = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopSupportMould.h");
+        ExternalDependencies.Add(Tailor);
+        byte[] Coat = Encoding.UTF8.GetBytes(File.ReadAllText(Tailor).Replace("\r\n", "\n"));
+        PublicDefinitions.Add("KOOP_STAND_KEY=0x" + Convert.ToHexString(SHA256.HashData(Coat)).Substring(0, 16) + "ULL");
+
         string Paper = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopLanternMould.h");
         string Plan = Path.Combine(ModuleDirectory, "Public", "KoopLanternPlan.h");
         string Canopy = Path.Combine(ModuleDirectory, "Public", "KoopCanopy.h");

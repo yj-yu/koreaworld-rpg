@@ -1,7 +1,7 @@
 // Local scene extension for the game's rigid puppets. A single field is
 // active at a time. Never transfer a skeleton hierarchy, a player name,
 // an input, a scoreboard or a second copy of the match simulation.
-export function installMatch() {
+export function installMatch(withFans=false) {
   const g=globalThis.__game,T=g?.THREE;
   if (!g?.scene?.isScene || !T || !globalThis.__koopScenes) return false;
   const basis=new T.Matrix4(),bone=new T.Matrix4();
@@ -59,13 +59,22 @@ export function installMatch() {
     // Only the small uniform palette crosses the page on the next pose.
     const bytes=new Uint8Array(rows.buffer);
     const palette=bytes.toBase64?.()??btoa(String.fromCharCode(...bytes));
-    return {...shape,kind:hall?3:m.name==='kbo-diamond'?2:1,palette,centre,
+    const kind=hall?3:m.name==='kbo-diamond'?2:1;
+    let supporters;
+    if (withFans && kind===1) {
+      const group=scene.children.find(p=>p.name==='Jamsil supporters' && p.visible && p.material?.visible);
+      if (group?.isInstancedMesh && group.count>0) {
+        const {x,y,z}=group.position;
+        supporters=[group.count,(oz-z)*100,(x-ox)*100,y*100];
+      }
+    }
+    return {...shape,kind,palette,centre,...(supporters && {supporters}),
       light:rig.light.value,rough:m.material.roughness};
   };
   return true;
 }
 
-export function matchBlock(value) {
+export function matchBlock(value,allowFans=false) {
   if (!value?.resident) return;
   const {resident,kind,light,rough,centre,palette}=value;
   if (!Number.isInteger(resident) || resident<1 || resident>0x7fffffff ||
@@ -74,8 +83,16 @@ export function matchBlock(value) {
       !Array.isArray(centre) || centre.length!==3 || !centre.every(n=>Number.isFinite(n) && Math.abs(n)<1e6) ||
       typeof palette!=='string' || !palette.length || palette.length%64 || palette.length>256*64) return;
   const count=palette.length/64;
-  const b=Buffer.alloc(32+48*count);
-  if (b.write(palette,32,'base64')!==48*count) return;
+  const {supporters:s}=value,tail=32+48*count;
+  const fans=allowFans && kind===1 && Array.isArray(s) && s.length===4 &&
+    Number.isInteger(s[0]) && s[0]>0 && s[0]<=4096 &&
+    centre.every((x,i)=>Number.isFinite(s[i+1]) && Math.abs(x-s[i+1])<=400);
+  const b=Buffer.alloc(tail+(fans?16:0));
+  if (b.write(palette,32,48*count,'base64')!==48*count) return;
+  if (fans) {
+    b.writeUInt32LE(s[0],tail);
+    for (let i=1;i<=3;i++) b.writeFloatLE(s[i],tail+4*i);
+  }
   // A malformed optional layer must not invalidate the other layers.
   const rows=new Float32Array(b.buffer,b.byteOffset+32,count*12);
   const dot=(i,j)=>rows[i]*rows[j]+rows[i+1]*rows[j+1]+rows[i+2]*rows[j+2];

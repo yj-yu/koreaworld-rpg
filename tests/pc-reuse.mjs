@@ -13,7 +13,8 @@ import { maps } from '../tools/pc/world/region-reach.mjs';
 import { regionCache } from '../tools/pc/world/region-cache.mjs';
 import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
 import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
-import { hallId } from '../tools/pc/world/hall-inputs.mjs';
+import { fanInputs,hallId } from '../tools/pc/world/hall-inputs.mjs';
+import { casts } from '../tools/pc/world/stand-fans.mjs';
 import { prepareEditor } from '../tools/pc/develop.mjs';
 import { boardInputs,boardKey,boardRecord,letteringSources } from '../tools/pc/world/board-inputs.mjs';
 import { hanShaders } from '../tools/pc/world/han-inputs.mjs';
@@ -178,6 +179,7 @@ try {
     const dir=join(root,label);
     for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
       'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json','src/landmarks/grandstand.js',
+      'tools/pc/world/stand-fans.mjs',...fanInputs,
       ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-light','world/landmark-panes',
         'world/landmark-art','world/tower-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
         .map(name=>'tools/pc/'+name+'.mjs')])
@@ -231,6 +233,7 @@ try {
   for (const id of [...bowls,hallId]) assert.equal(meshCache(out).frames(id,base),undefined);
   put(seats,'plan');
   for (const id of bowls) assert.deepEqual(meshCache(out).frames(id,base),stand);
+  assert.equal(meshCache(out).frames(bowls[0],base,casts),undefined,'Retry after missing seated poses');
   assert.deepEqual(meshCache(out).frames(hallId,base),room);
   assert.equal(meshCache(out).frames(hallId,{...base,sourceHash:sha('new hall roof')}),undefined);
   const receiptPath=join(out,'..','pc-sync','meshes.json');
@@ -239,6 +242,25 @@ try {
   put(receiptPath,JSON.stringify(proof));
   assert.deepEqual(meshCache(out).frames(bowls[0],base),stand);
   assert.equal(meshCache(out).frames(bowls[1],base),undefined);
+  // Transitions between live play and a chair-only inspection. The far
+  // model is shared by all casts. The base, terraces and KST do not move.
+  const fans=Array.from({length:casts},()=>({...cap,sourceNode:'Jamsil supporters'}));
+  const full={...stand,supporters:Buffer.alloc(20).toString('base64'),parts:[...parts,...fans,cap,chair]};
+  const shells=JSON.parse(readFileSync(world));
+  shells.groups[0].variants[0]=full;
+  put(world,JSON.stringify(shells));
+  meshCache(out).finish();
+  const seating=meshCache(out);
+  assert.deepEqual(seating.frames(bowls[0],base,casts),full);
+  assert.equal(seating.frames(bowls[0],base),undefined,'Never load live casts in a compact inspection');
+  assert.equal(seating.frames(bowls[0],base,casts-1),undefined);
+  const revised=JSON.parse(readFileSync(receiptPath));
+  revised.standRules[bowls[0]]=sha('previous supporter builder');
+  put(receiptPath,JSON.stringify(revised));
+  assert.equal(meshCache(out).frames(bowls[0],base,casts),undefined);
+  assert.deepEqual(meshCache(out).frames(bowls[1],base),stand);
+  shells.groups[0].variants[0]=stand;
+  put(world,JSON.stringify(shells));
   meshCache(out).finish();
   put(seats,'stale');
   for (const id of [...bowls,hallId]) assert.equal(meshCache(out).frames(id,base),undefined);

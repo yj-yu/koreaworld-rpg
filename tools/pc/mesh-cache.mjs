@@ -5,7 +5,7 @@ import { readFileSync,readdirSync,writeFileSync,mkdirSync,renameSync,unlinkSync 
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
 import { headerEnd,heroImages } from './hero-images.mjs';
-import { hallId } from './world/hall-inputs.mjs';
+import { fanInputs,hallId } from './world/hall-inputs.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function read(file) {
@@ -41,7 +41,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   const jamsil=readdirSync(new URL(landmarks,import.meta.url)).sort()
     .filter(name=>/^jamsil-[\w-]+\.js$/.test(name));
   const standRules={
-    'models/heroes/jamsil-stadium':stand(...jamsil.map(name=>landmarks+name)),
+    'models/heroes/jamsil-stadium':stand(...jamsil.map(name=>landmarks+name),
+      'world/stand-fans.mjs',...fanInputs.map(name=>'../../'+name)),
     'models/heroes/worldcup':stand('world/landmark-sangam.mjs','../../src/landmarks/worldcup.js',
       '../../src/landmarks/worldcup-layout.json','../../src/landmarks/grandstand.js'),
   };
@@ -105,7 +106,7 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     }
     ++miss;
   }
-  function frames(id,base) {
+  function frames(id,base,casts=0) {
     const prior=models.get(id+'/detail');
     if (!prior?.baseHash || prior.baseHash!==base.sourceHash || base.images) return;
     const extra=prior.parts.slice(base.parts.length);
@@ -116,14 +117,19 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     if (seats) {
       // Source visitors already include all generator digests. Plain
       // outdoor GLBs use their own attachment rules.
+      // Retry the optional crowd after a chair-only fallback. A small
+      // inspection scene without citizens must never take a live cast.
+      if (!!prior.supporters!==!!casts) return;
       if (!visitor && (!Object.hasOwn(standRules,id) ||
-          priorStands?.[id]!==standRules[id] || extra.length!==2)) return;
+          priorStands?.[id]!==standRules[id] || extra.length!==2+casts)) return;
+      if (casts && (typeof prior.supporters!=='string' || new Set(extra.slice(0,casts).map(p=>p.name)).size!==1 ||
+          extra.slice(0,casts).some(p=>p.sourceNode!=='Jamsil supporters'))) return;
       if (!/^[a-f0-9]{64}$/.test(seats)) return;
       const bytes=read(join(folder,'Meshes',seats+'.kst'));
       if (!bytes || sha(bytes)!==seats) return;
       if (base.parkCook && (bytes.length<16 || bytes.toString('ascii',0,4)!=='KST2' ||
           bytes.readUInt32LE(4)!==base.parkSeats)) return;
-    } else if (!reuseFrames || extra.length!==1) return;
+    } else if (casts || prior.supporters || !reuseFrames || extra.length!==1) return;
     if (extra.some(p=>p.maps || !check(p,false))) return;
     ++hit;
     // Only reuse the overlay. Live base parts own all material bindings.

@@ -299,7 +299,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let sports=false;
+  let sports=false,supporters=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -376,6 +376,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
             const extra=readFileSync(extension);
             sports=extra.length===12 && extra.toString('latin1',0,4)==='KXB1' &&
               extra.readUInt32LE(4)===session && !!(extra.readUInt32LE(8)&1);
+            supporters=sports && !!(extra.readUInt32LE(8)&2);
           }
         }
       } catch (e) {if (!['ENOENT','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;}
@@ -415,7 +416,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (sports && frame.match && (frame.match.kind===3 ? blocks.HLL1 : outside))
-      blocks.MCH1=matchBlock(frame.match);
+      blocks.MCH1=matchBlock(frame.match,supporters);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
@@ -444,6 +445,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     },
     get scene(){return !!(advertised&capabilities.scene);},
     get match(){return sports;},
+    get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},
     get activities(){return !!(advertised&capabilities.activities);},

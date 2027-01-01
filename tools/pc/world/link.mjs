@@ -239,7 +239,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (installed && layers.scene && !requestedScenes) {
       requestedScenes=true;
       if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
-      if (scenes && layers.match) await page.evaluate(installMatch).catch(()=>false);
+      if (scenes && layers.match) await page.evaluate(installMatch,layers.supporters).catch(()=>false);
     }
     if (installed && layers.yards && !requestedYards) {
       requestedYards=true;

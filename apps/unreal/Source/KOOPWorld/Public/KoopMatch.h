@@ -68,9 +68,23 @@ struct History
 };
 static_assert(sizeof(History)==96);
 
+struct Supporters
+{
+    U32 Count=0;
+    float Centre[3]{};
+    bool Valid(const Header& Match) const
+    {
+        if (Match.Kind!=Football || !Count || Count>4096) return false;
+        for (U32 I=0;I<3;++I) if (!(std::abs(Centre[I]-Match.Centre[I])<=400.f)) return false;
+        return true;
+    }
+};
+static_assert(sizeof(Supporters)==16);
+
 struct View
 {
     Header Info{};
+    Supporters Fans;
     const Byte* Rows=nullptr;
     Rigid At(U32 I) const
     {
@@ -84,7 +98,14 @@ struct View
         View Next;
         if (!Data || Bytes<sizeof(Header)) return false;
         std::memcpy(&Next.Info,Data,sizeof(Header));
-        if (!Next.Info.Valid() || Bytes!=sizeof(Header)+sizeof(Rigid)*Next.Info.Joints) return false;
+        if (!Next.Info.Valid()) return false;
+        const auto Tail=sizeof(Header)+sizeof(Rigid)*Next.Info.Joints;
+        if (Bytes!=Tail)
+        {
+            if (Bytes!=Tail+sizeof(Supporters)) return false;
+            std::memcpy(&Next.Fans,Data+Tail,sizeof(Supporters));
+            if (!Next.Fans.Valid(Next.Info)) return false;
+        }
         Next.Rows=Data+sizeof(Header);
         for (U32 I=0; I<Next.Info.Joints; ++I) if (!Next.At(I).Valid()) return false;
         *this=Next;

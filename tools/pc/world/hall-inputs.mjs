@@ -5,4 +5,6 @@ export const domeInputs=['shapes',...['hall','plan','seats','stands','mesh','fie
   .map(n=>'gocheok-'+n)].map(n=>'public/places/'+n+'.js');
 export const gateFiles=['sites/jamsil-hall','sites/jamsil-plan','sites/shape','sites/kit',
   'lib/canvas-rest','lib/paint-turns','lib/build-turn'].map(x=>'public/'+x+'.js');
-export const hallInputs=[...domeInputs,...gateFiles];
+export const fanInputs=['sites/jamsil-football/stands','sites/jamsil-football/clock',
+  'visit/rig','grounds/figures','grounds/sound','nature/kit'].map(x=>'public/'+x+'.js');
+export const hallInputs=[...domeInputs,...gateFiles,...fanInputs];

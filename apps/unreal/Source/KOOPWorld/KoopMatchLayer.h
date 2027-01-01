@@ -34,7 +34,7 @@ struct FView
     void Invite(const FString& Folder,uint32 Session)
     {
         if (!Material()) return;
-        const uint32 Capability=1;
+        const uint32 Capability=3; // sports and the optional stand pose
         TArray<uint8> Offer;
         Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
         Offer.Append(reinterpret_cast<const uint8*>(&Session),4);

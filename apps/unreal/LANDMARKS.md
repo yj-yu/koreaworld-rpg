@@ -37,6 +37,14 @@
 
 잠실에서 관전과 직접 조작을 번갈아 전환하고 고척 실내를 나갔다가 돌아옵니다. 가까운 선수의 머리, 공과 배트가 원본과 같은 때에 나타나는지 살펴봅니다. 아래 `--match` 검사는 실제 경기의 정점을 Three.js와 C++에서 각각 계산합니다.
 
+#### 잠실 축구장 관중
+
+시네마틱으로 연결해 동쪽에서 맞은편을 봅니다. [원본 관중석](../../public/sites/jamsil-football/stands.js)에서 응원을 시작했을 때만 관중이 나타납니다. 입장 인원, 색상, 골 직후의 움직임과 퇴장 시점은 원본을 따릅니다. 관중은 연출용이며 경기 결과와 통행에 관여하지 않습니다.
+
+좌석 열과 관중 배치는 [한 번 변환](../../tools/pc/world/stand-fans.mjs)합니다. `World.json`에서 서로 다른 착석 자세 네 묶음이 같은 원거리 메시를 가리킵니다. [근거리 메시](Source/KOOPWorldEditor/KoopSupportMould.h)는 시민 아홉 종류가 이미 쓰는 착석 자세를 조합합니다. 재킷을 염색할 때 손과 얼굴이 함께 물들지 않는지, 좌판 아래로 허벅지가 파고들지 않는지 확인합니다. 시민이 빠진 경우에는 객석을 유지합니다.
+
+골 전후, 먼 관중에서 가까운 관중으로 전환할 때, 도중 입장한 직후와 떠난 뒤를 살펴봅니다. 숫자는 경기를 다시 계산하지 않고 원본을 읽습니다. `KXB1`에서 관중 지원을 협상하면 매 프레임 `MCH1`에 16바이트를 추가합니다. 에디터의 `KOOP_SUPPORTERS`가 조합별 삼각형 수를 기록합니다. 중간 단계는 원본의 12%를 목표로 하며 실제 결과는 메시 빌드 후에 확인합니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -91,6 +99,14 @@ In paired mode, start [football at Jamsil](../../public/sites/jamsil-football/pi
 The [adapter](../../tools/pc/world/match-source.mjs) sends rest vertices and colours once via `KWM1`. Only after a matching session advertises `KXB1` does it send the field origin, lighting and joint matrices in `MCH1`. The Unreal material reads both poses and resets motion on reappearance. If players are missing, check the active scene, the first mesh transfer and the generated material in that order.
 
 Switch between playing and watching in Jamsil. Leave the Gocheok hall and return. Verify the near player's head, ball and bat against the original view. The optional `--match` check evaluates actual game vertices in Three.js and C++ independently.
+
+#### Jamsil football stand
+
+Use paired cinematic mode. Look across from the east when the [source crowd](../../public/sites/jamsil-football/stands.js) is active. Attendance, team colours, the lift after a goal and departure follow the game. These people are scenery. They have no collision or match logic.
+
+[Convert the rows](../../tools/pc/world/stand-fans.mjs) once. Four casts in `World.json` share one distant mesh. The [close moulds](Source/KOOPWorldEditor/KoopSupportMould.h) reuse seated poses from nine street characters. Check jacket dye around faces and hands and the fit at the seat pan. If a citizen is missing, the chairs should stay.
+
+Check a goal, a late join, the LOD transitions and departure. After the crowd option in `KXB1` is negotiated, `MCH1` adds a 16-byte count and origin. Check `KOOP_SUPPORTERS` for close and far triangles per cast. The middle LOD targets 12% of the close faces. Inspect the built mesh to get the actual count.
 
 ### Scene checks
 

@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { stadiumSeats } from '../../../src/landmarks/jamsil-seats.js';
 import { worldcup } from './landmark-sangam.mjs';
 import { encodeMesh } from '../ue-mesh.mjs';
+import { standFans } from './stand-fans.mjs';
 
 export const stadium='models/heroes/jamsil-stadium';
 export const sangam='models/heroes/worldcup';
@@ -128,13 +129,18 @@ function jamsil() {
   return step.value;
 }
 
-export function stadiumDetail(id=stadium) {
+export function stadiumDetail(id=stadium,withFans=true) {
   if (id!==stadium && id!==sangam) throw Error('Unknown stand');
   const detail=id===sangam ? worldcup() : jamsil();
   try {
     const doc=new Document(), scene=doc.createScene();
     append(doc,scene,detail.bowl);
     append(doc,scene,detail.seats);
-    return {doc,bytes:plan(detail)};
+    let fans;
+    if (id===stadium && withFans) {
+      try { fans=standFans(detail,mesh=>append(doc,scene,mesh)); }
+      catch (error) { console.warn('Keeping only the seats',id,error.message); }
+    }
+    return {doc,bytes:plan(detail),fans};
   } finally { detail.dispose(); }
 }

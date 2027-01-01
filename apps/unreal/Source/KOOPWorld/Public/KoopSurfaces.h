@@ -165,8 +165,23 @@ inline EHan Crossing(const FJsonObject& Part)
 
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
+inline bool Fans(const FJsonObject& Part)
+{
+    FString Label;
+    return Part.TryGetStringField(TEXT("sourceNode"),Label) && Label==TEXT("Jamsil supporters");
+}
+
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    if (Fans(Part))
+    {
+        FString CastKey;
+        if (!Part.TryGetStringField(TEXT("wardrobe"),CastKey) || CastKey.Len()!=24)
+            return TEXT("_Supporters")+Suffix();
+        for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
+        constexpr uint64 Fit=KOOP_STAND_KEY;
+        return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
     if (Lettering(Part)) return TEXT("_Ink")+Part.GetStringField(TEXT("lettering"))+Suffix();
     const auto Span=Crossing(Part);
     if (Span!=EHan::None)

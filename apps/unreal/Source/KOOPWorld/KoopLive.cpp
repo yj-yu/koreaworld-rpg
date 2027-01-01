@@ -1430,6 +1430,12 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetStaticMesh(Mesh);
             if (bSeats && I==Meshes.Num()-1) Stand->Bind(Batch);
+            if (bSeats && KoopSurfaces::Fans(*Parts[I]->AsObject()))
+            {
+                FString Rows;
+                Variant->TryGetStringField(TEXT("supporters"),Rows);
+                Stand->Fans.Bind(Batch,Rows);
+            }
             if (bSeats && !bHall && I==Meshes.Num()-2)
                 Batch->SetCullDistances(0,Stand->Window.HasLods()?int32(KoopSeats::Leave*100):24000);
             FPartMotion Motion;
@@ -1784,7 +1790,7 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
         Skyline.Stage(Owner,*Staging.Get(),*Set.Lamps);
     for (auto& B : Batches) if (B.IsValid())
     {
-        if (B==Stand.Chairs || B->ComponentHasTag(TEXT("YardMotion"))) continue;
+        if (B==Stand.Chairs || B->ComponentHasTag(TEXT("StadiumFans")) || B->ComponentHasTag(TEXT("YardMotion"))) continue;
         if (Set.bTree) B->SetCastShadow(false);
         B->AddInstances(Set.Transforms,false,false,false);
         if (bSingle && bCinematic && !bBaseOnly && B->ComponentHasTag(TEXT("PaperStrings")) && !Prepared.Canopy)
@@ -2355,6 +2361,7 @@ void AKoopController::TickLocalGame()
                 for (auto& Stand:Region.Value.Stands)
                 {
                     Stand.Draw(SeatEye);
+                    Stand.Fans.Draw(Layers.Match.Fans);
                     if (!Stand.Pitch.Banks.IsEmpty())
                         Stand.Pitch.Tick(this,Stand.Chairs.Get(),Stand.Site,SeatEye,L.SitePhase,L.Night,bLightPitch);
                 }

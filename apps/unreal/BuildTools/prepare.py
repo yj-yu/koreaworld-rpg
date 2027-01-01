@@ -413,6 +413,24 @@ def check_light(record, site=False):
                "Invalid landmark lighting")
 
 
+def check_supporters(rows, part, groups):
+    seated = part.get("seated")
+    ensure(isinstance(seated, list) and len(seated) == 5
+           and all(isinstance(k, str) and re.fullmatch("[0-9a-f]{24}", k) for k in seated)
+           and len(set(seated)) == 5, "Invalid seated group")
+    known = {p["hash"][:24] for g in groups if re.fullmatch("crowd/[a-z0-9-]+_2[4-7]", g.get("id", ""))
+             for v in g["variants"] if v["tier"] == "base" for p in v["parts"]
+             if p.get("sourceNode") == g["id"] and p.get("twoSided") and p.get("material") == "prop"}
+    ensure(set(seated) <= known and part.get("wardrobe") == hashlib.sha256("/".join(seated).encode()).hexdigest()[:24],
+           "Stale seated citizen")
+
+    ensure(isinstance(rows, str) and 0 < len(rows) <= 109228, "Invalid supporter batch")
+    data = base64.b64decode(rows, validate=True)
+    ensure(0 < len(data) <= 20*4096 and len(data) % 20 == 0, "Invalid supporter count")
+    for x, y, z, *_ in struct.iter_unpack("<fffHHHH", data):
+        ensure(abs(x) < 16000 and abs(y) < 16000 and 0 <= z < 6000, "Invalid supporter pose")
+
+
 def check_seats(directory, digest, expected=None):
     ensure(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid seat plan")
     path = directory / "Meshes" / (digest + ".kst")
@@ -796,6 +814,15 @@ def check_pack(directory):
             seats = [p for p in variant["parts"] if "seatPlan" in p]
             hall = name == "halls/gocheok-dome"
             additions = 2 if seats and not (hall or park) else 1
+            moulds = [p for p in variant["parts"] if p.get("sourceNode") == "Jamsil supporters"]
+            linked = [p for p in variant["parts"] if "seated" in p or "wardrobe" in p]
+            if "supporters" in variant or moulds or linked:
+                ensure(name == "models/heroes/jamsil-stadium" and seats and len(moulds) == 4 and linked == moulds
+                       and moulds == variant["parts"][-6:-2] and len({p["name"] for p in moulds}) == 1
+                       and len({p.get("wardrobe") for p in moulds}) == 4 and not any(p["nanite"] for p in moulds), "Invalid supporter mould")
+                for mould in moulds:
+                    check_supporters(variant.get("supporters"), mould, data["groups"])
+                additions += len(moulds)
             yard = variant.get("yardFinish")
             live = [p for p in variant["parts"] if "yardSlot" in p]
             if live or (name in OUTDOOR_PARTS and (variant is base or yard)):
@@ -1057,6 +1084,13 @@ def check_reader(meshes):
         # Send only verified local names. A large pack can exceed Win32's command length.
         names = "\n".join(f.relative_to(root).as_posix() for f in meshes)
         subprocess.run([str(exe)], cwd=root, input=names, text=True, check=True)
+        for group in json.loads((root / "World.json").read_bytes())["groups"]:
+            for variant in group["variants"]:
+                if "supporters" in variant:
+                    for part in variant["parts"][-6:-2]:
+                        paths = [part["name"]] + ["SM_1_prop_Both_" + k for k in part["seated"]]
+                        subprocess.run([str(exe), "--supporters", *(f"Meshes/{n}.kwm" for n in paths)],
+                                       cwd=root, check=True)
         places = visits.validate(root)
         if places:
             build(PROJECT / "BuildTools/world.cpp", exe)

@@ -1,6 +1,7 @@
 // Consume exact KXL1 packets, the corresponding cached KWM1 and positions
 // evaluated independently by THREE.SkinnedMesh.applyBoneTransform.
 #include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include "../Source/KOOPWorld/Public/KoopSupporters.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -33,6 +34,30 @@ int main(int Argc,char** Argv)
     assert(Track.Advance(Rest,false) && Track.Previous.A[0][0]==1.f);
     assert(Track.Advance(Other,true) && Track.Previous.A[0][3]==3.f);
     const auto Dir=std::string(Argv[1])+"/";
+    auto Seats=Read(Dir+"stand.bin");
+    assert(FanPlan::Check(Seats.data(),Seats.size()));
+    assert(!FanPlan::Check(Seats.data(),Seats.size()-1));
+    assert(!FanPlan::Check(nullptr,0));
+    std::memset(Seats.data(),0xff,4);
+    assert(!FanPlan::Check(Seats.data(),Seats.size()));
+    const U32 Groups=U32(Seats.size()/sizeof(StandRow));
+    assert(FanPlan::Draw(0,Groups,Groups)==FanPlan::Slice);
+    assert(FanPlan::Draw(Groups,Groups,Groups)==Groups);
+    assert(FanPlan::Draw(Groups,Groups+1,Groups)==0);
+    assert(FanPlan::Draw(Groups,Groups-1,Groups)==FanPlan::Slice);
+    for (U32 Count=0;Count<=Groups;++Count)
+    {
+        U32 Prefix=0;
+        for (U32 I=0;I<FanPlan::Casts;++I)
+        {
+            const U32 C=FanPlan::Count(Count,I);
+            assert(!C || (C-1)*FanPlan::Casts+I<Count);
+            assert(C*FanPlan::Casts+I>=Count);
+            Prefix+=C;
+        }
+        assert(Prefix==Count);
+    }
+    std::cout<<"Jamsil supporter groups "<<Groups<<"\n";
     std::size_t Total=0,Hidden=0;
     double Worst=0.;
     for (int K=2; K<Argc; ++K)
@@ -76,6 +101,17 @@ int main(int Argc,char** Argv)
         assert(!Vertex(Invalid,Match.Info.Joints));
         const auto Start=std::size_t(Match.Rows-Wire.data())-sizeof(Header);
         const auto Size=sizeof(Header)+sizeof(Rigid)*Match.Info.Joints;
+        if (Match.Info.Kind==Football)
+        {
+            assert(Match.Fans.Count && Match.Fans.Count<=Groups);
+            View Stand;
+            assert(Stand.Open(Wire.data()+Start,Size+sizeof(Supporters)));
+            assert(Stand.Open(Wire.data()+Start,Size) && !Stand.Fans.Count);
+            auto Wrong=Wire;
+            std::memset(Wrong.data()+Start+Size,0xff,4);
+            assert(!Stand.Open(Wrong.data()+Start,Size+sizeof(Supporters)));
+        }
+        else assert(!Match.Fans.Count);
         View Truncated;
         assert(!Truncated.Open(Wire.data()+Start,Size-1));
         assert(!Truncated.Open(Wire.data()+Start,Size+1));

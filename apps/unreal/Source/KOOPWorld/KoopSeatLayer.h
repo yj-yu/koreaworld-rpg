@@ -6,6 +6,7 @@
 #include "KoopSeats.h"
 #include "KoopSeatPlan.h"
 #include "KoopPitchLights.h"
+#include "KoopSupporterLayer.h"
 
 // One reusable batch alongside the Nanite terraces. A bowl with separate
 // far and middle moulds uses the GPU to select one LOD for each chair.
@@ -13,6 +14,7 @@ struct FKoopSeatLayer
 {
     TWeakObjectPtr<UInstancedStaticMeshComponent> Chairs;
     FKoopPitchLights Pitch;
+    FKoopSupporterLayer Fans;
     FTransform Site;
     KoopSeats::Stand Window;
 

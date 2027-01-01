@@ -10,6 +10,7 @@
 #include "KoopLanternMould.h"
 #include "KoopYardMould.h"
 #include "KoopSeats.h"
+#include "KoopSupportMould.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
 #include "KoopMesh.h"
@@ -125,6 +126,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         Span==KoopSurfaces::EHan::Steel ? FString(TEXT("girder")) :
         Span==KoopSurfaces::EHan::Water ? FString(TEXT("hanWater")) :
         bLettering ? FString(TEXT("lettering")) :
+        KoopSurfaces::Fans(*Part) ? FString(TEXT("supporters")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
@@ -558,6 +560,18 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     const int32 Yard=KoopSurfaces::YardProfile(*Part);
     const int32 Shop=KoopSurfaces::ShopProfile(*Part);
     const bool bWindbreak=KoopSurfaces::Windbreak(*Part);
+    const bool bFans=KoopSurfaces::Fans(*Part);
+    const TArray<TSharedPtr<FJsonValue>>* Guests=nullptr;
+    if (bFans || Part->HasField(TEXT("wardrobe")) || Part->HasField(TEXT("seated")))
+    {
+        FString CastKey;
+        if (!bFans || Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jamsil-stadium") ||
+            !Part->TryGetStringField(TEXT("wardrobe"),CastKey) || !IsDigest(CastKey,24) ||
+            !Part->TryGetArrayField(TEXT("seated"),Guests) || Guests->Num()!=5 ||
+            Kind!=TEXT("prop") || Part->GetBoolField(TEXT("nanite")) || !Seats.IsEmpty() ||
+            !Part->GetBoolField(TEXT("twoSided")) || Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")))
+            return false;
+    }
     if (Part->HasField(TEXT("windbreak")) && !bWindbreak) return false;
     KoopLettering::Frame Letters;
     const bool bLettering=Part->HasField(TEXT("lettering"));
@@ -592,6 +606,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
     // Share one graph, with the material class in the static mesh.
     const FString Graph=Shop ? TEXT("_Frontage")+KoopSurfaces::Suffix() :
+        bFans ? TEXT("_Supporters")+KoopSurfaces::Suffix() :
         Yard ? TEXT("_Yard")+KoopSurfaces::Suffix() :
         Seats.IsEmpty() ? Suffix+Revision : TEXT("_Seat")+KoopSurfaces::Suffix();
     UMaterial* Material = BakeMaterial(Directory,Part,Graph);
@@ -610,8 +625,34 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     }
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     const bool bLods=Check.HasLods();
-    if (bLods) Mesh->bAutoComputeLODScreenSize=false;
-    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
+    if (bLods || bFans) Mesh->bAutoComputeLODScreenSize=false;
+    if (bFans)
+    {
+        // Reuse the staged sitting poses. Only build a detailed group
+        // once in the editor. No skinning or seat-by-seat CPU work.
+        KoopSupportMould::Mesh Close;
+        for (int32 I=0; I<Guests->Num(); ++I)
+        {
+            FString Key;
+            const auto& Item=(*Guests)[I];
+            if (!Item.IsValid() || !Item->TryGetString(Key) || !IsDigest(Key,24)) return false;
+            TArray<uint8> Bytes;
+            KoopGeometry::View Person;
+            const auto File=FPaths::Combine(Directory,TEXT("Meshes"),TEXT("SM_1_prop_Both_")+Key+TEXT(".kwm"));
+            if (IFileManager::Get().FileSize(*File)>2*1024*1024 ||
+                !FFileHelper::LoadFileToArray(Bytes,*File) || !Person.Open(Bytes.GetData(),Bytes.Num()) ||
+                !Close.Fit(Reader,Person,uint32(I))) return false;
+        }
+        if (!AddLevel(Mesh,Close,0,false,false,1.f)) return false;
+        auto& Mid=Mesh->AddSourceModel();
+        Mid.ScreenSize.Default=.091f;
+        Mid.ReductionSettings.BaseLODModel=0;
+        Mid.ReductionSettings.PercentTriangles=.12f;
+        Mid.BuildSettings.bGenerateLightmapUVs=false;
+        if (!AddLevel(Mesh,Reader,2,false,false,.026f)) return false;
+        UE_LOG(LogTemp,Display,TEXT("KOOP_SUPPORTERS close=%u far=%u"),Close.Indices/3,Reader.Indices/3);
+    }
+    else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
                   Shop ? Shop : Yard,bWindbreak,bLettering ? &Letters : nullptr))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
@@ -625,7 +666,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     Mesh->Build(true, &Errors);
     FAssetCompilingManager::Get().FinishAllCompilation();
     for (const FText& Error : Errors) UE_LOG(LogTemp, Warning, TEXT("%s: %s"), *Name, *Error.ToString());
-    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<(bLods ? 3 : 1)) return false;
+    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<((bLods || bFans) ? 3 : 1)) return false;
     return SaveGenerated(Mesh);
 }
 }
