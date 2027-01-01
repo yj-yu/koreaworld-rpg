@@ -32,8 +32,8 @@ export function follow(G) {
     graph: { tb: new Set() },
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
     reroute: async context => {
-      api.notice = context.reason === 'route-deviation' ? '경로 이탈: 합법 경로를 다시 찾는 중' : '통제 구간: 합법 우회 경로를 찾는 중';
       discard();
+      api.notice = context.reason === 'route-deviation' ? '경로 이탈: 합법 경로를 다시 찾는 중' : '통제 구간: 합법 우회 경로를 찾는 중';
       plan();
       return { routeId: `${goal.x}:${goal.z}:${guidance.state.revision}` };
     },
@@ -48,8 +48,8 @@ export function follow(G) {
     publishControl(control) {
       const snapshot = guidance.publish(control);
       guidance.persist();
-      api.notice = `통제 적용: ${control.label || control.name || control.id}`;
       discard();
+      api.notice = `통제 적용: ${control.label || control.name || control.id}`;
       map.streetChanged?.();
       plan();
       return snapshot;
@@ -58,8 +58,9 @@ export function follow(G) {
       const changed = guidance.remove(id);
       if (changed) {
         guidance.persist();
-        api.notice = '통제 해제: 기존 안내를 복구하는 중';
+        guidance.restoreNormal();
         discard();
+        api.notice = '통제 해제: 기존 안내를 복구하는 중';
         map.streetChanged?.();
         plan();
       }
@@ -67,9 +68,10 @@ export function follow(G) {
     },
     clearRegionalControls() {
       for (const control of guidance.snapshot().activeControls) guidance.remove(control.id);
+      guidance.restoreNormal();
       guidance.persist();
-      api.notice = '통제 해제: 기존 안내를 복구하는 중';
       discard();
+      api.notice = '통제 해제: 기존 안내를 복구하는 중';
       map.streetChanged?.();
       plan();
     },
