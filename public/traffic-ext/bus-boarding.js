@@ -500,14 +500,14 @@ export function createBusBoarding(c) {
     const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)) : null;
     if (!isCoach(bus) && bus.edge?.kr) {
       const stop = service?.boardingStop?.(bus);
-      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
+      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop, { bus });
       const source = c.regionalStop?.(bus.edge);
       if (source) {
         const fareArea = source.fareArea ?? c.fareAreaAt?.(source);
-        if (fareArea) return I.busEnter(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea });
+        if (fareArea) return I.busEnter(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea }, { bus });
       }
     }
-    return I.busEnter(c.no(bus), active, coach);
+    return I.busEnter(c.no(bus), active, coach, { bus });
   };
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
@@ -516,6 +516,8 @@ export function createBusBoarding(c) {
     if (!bus || open(bus) < .5) return false;
     gate = gate === 0 || gate === 'front' || oneDoor(bus) ? 0 : 1;
     const say = c.text('alight', bus), no = c.no(bus);
+    bus.__airportFareLedger?.alight?.(bus.__airportFareId);
+    delete bus.__airportFareId; delete bus.__airportFareLedger;
     c.drop();
     const [x, z] = doorPoint(bus, gate, IN), [ox, oz] = doorPoint(bus, gate, 2.35), y0 = ground(ox, oz, bus.motion[5]);
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
