@@ -26,7 +26,6 @@ recovery.beginTransfer({
   departAt: 9_900,
   target: '김해공항',
 });
-recovery.select({ origin: '청주공항', target: '김해공항', point: { x: 1, z: 2 } });
 recovery.rebook([{ bus: 'CJJ-MISSED', target: '김해공항', min: 1 }], { stop: '청주공항', clock });
 assert.equal(recovery.selection.replacement, 'CJJ-MISSED');
 
