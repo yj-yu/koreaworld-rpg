@@ -37,7 +37,8 @@ const unported={
     'seoulworld-rpg.kiln.v1.practice.','seoulworld-rpg.kiln.v1.prints.','seoulworld-rpg.kiln.v1.survey.',
     'moonware.auction.v1','moonware.auction.shared.v1','moonware.comebacks.v1','moonware.sponsors.v1',
     'moonware.depot.v1','moonware.rally.v1','moonware.excavation.v1','moonware.rim.v1',
-    'seoulworld-rpg.district-fair.v1',
+    // Reuse workshop receipts belong to an edition of the fair, not a body.
+    'seoulworld-rpg.district-fair.v1','seoulworld-rpg.reuse.v1',
     // Shared books and the last selected expedition, independent of the avatar.
     'koop.thirty-seconds.v1','kw.railExpedition.v1.current','seoulworld-rpg.rural-tickets.v1',
     'koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.haebangchon.v1','seoulworld-rpg.ci.bowl',

@@ -272,7 +272,8 @@ try {
       'koreaworld.field-detectives.tab.v1','koreaworld.night-shifts.tab.v1','seoulworld-rpg.rural-preview.v1'],
     localplay:[
       'seoulworld-rpg.kiln.v1.practice.','seoulworld-rpg.kiln.v1.prints.','seoulworld-rpg.kiln.v1.survey.',
-      'seoulworld-rpg.district-fair.v1','koop.thirty-seconds.v1','kw.railExpedition.v1.current',
+      'seoulworld-rpg.district-fair.v1','seoulworld-rpg.reuse.v1',
+      'koop.thirty-seconds.v1','kw.railExpedition.v1.current',
       'seoulworld-rpg.rural-tickets.v1',
       'koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
