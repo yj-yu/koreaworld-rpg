@@ -304,13 +304,22 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   box.id = 'npc-life';
   box.innerHTML = '<button type="button"></button><div class="th"></div>';
   box.style.cssText = 'position:fixed;left:50%;bottom:164px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:30;pointer-events:none;font:700 12px system-ui,sans-serif';
-  const btn = box.firstChild, th = box.lastChild, countyBtn = D.createElement('button');
+  const btn = box.firstChild, th = box.lastChild, countyBtn = D.createElement('button'), countyRole = D.createElement('select');
   countyBtn.type = 'button';
-  box.append(countyBtn, th);
+  countyRole.setAttribute('aria-label', '생활 일정 종류 / Life schedule');
+  for (const [value, label] of [['family', '가족 식사 · Family meal'], ['job', '직업 의뢰 · Work errand'], ['meal', '이웃 식사 · Neighbor meal']]) {
+    const option = D.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    countyRole.append(option);
+  }
+  countyRole.value = 'family';
+  box.append(countyRole, countyBtn, th);
   // 자동 생활 버튼은 왼쪽 아래 구석, 기분 표시(#life-pill) 위에 작게 둔다 (가운데 말풍선과 따로). z 7: 큰 지도(#bigmap z 8) 위로 비치지 않게
   btn.id = 'npc-life-btn';
   countyBtn.id = 'npc-county-life-btn';
   countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766eb3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
+  countyRole.style.cssText = 'position:fixed;left:12px;bottom:252px;z-index:7;pointer-events:auto;min-height:44px;max-width:calc(100vw - 24px);padding:6px 28px 6px 10px;border-radius:10px;border:1px solid #0f766e;color:#123;background:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   btn.style.cssText = 'position:fixed;left:12px;bottom:176px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9b3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
   D.body.append(box);
@@ -321,7 +330,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   const countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: text => { countyBtn.textContent = text; } });
   county.restore();
   countySchedule.restore();
-  countyBtn.onclick = () => countySchedule.start({ role: 'family' });
+  countyBtn.onclick = () => countySchedule.start({ role: countyRole.value });
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
@@ -838,7 +847,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     },
     countyLife: county,
     countySchedule,
-    end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
+    end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); countyRole.remove(); D.getElementById('hud-th')?.remove(); },
   };
 }
 
