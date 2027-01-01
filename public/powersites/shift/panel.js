@@ -1,4 +1,5 @@
 import { begin, advance, review, preview, exercise, record, restore, HOURS } from './model.js';
+import { auditOf, verifyAudit } from './audit.js';
 
 const MAX_SAVED_SHIFTS = 4;
 
@@ -37,7 +38,11 @@ export function showShift(site, doc, q, book, trigger, release) {
   };
   let state;
   const close = () => {
-    if (state?.log.length) saveShift(book, site.id, { ...record(state), weather });
+    if (state?.log.length) {
+      const saved = record(state);
+      const audit = auditOf(state);
+      saveShift(book, site.id, { ...saved, weather, audit });
+    }
     // Release the replay plan and DOM event closures as soon as a visit ends.
     // The saved record contains only commands; retaining state here grows the
     // heap across repeated station visits even after the dialog is removed.
@@ -87,7 +92,13 @@ export function showShift(site, doc, q, book, trigger, release) {
     return slot;
   });
   const controls = add('div', '', body);
+  const savedAudit = kept?.audit;
+  const hasValidAudit = savedAudit && verifyAudit(plan, savedAudit);
   state = restore(plan, kept) || begin(plan);
+  if (savedAudit && !hasValidAudit) {
+    // A handoff copied from another station/day is never replayed silently.
+    saveShift(book, site.id, { ...kept, audit: null });
+  }
   let mode = 'follow', action = 'wait';
   function draw() {
     controls.replaceChildren();

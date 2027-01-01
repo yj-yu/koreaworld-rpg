@@ -3,6 +3,7 @@ import { STATIONS } from '../public/powersites/places.js';
 import { hash } from '../public/nature/kit.js';
 import { down, resting } from '../public/powersites/units.js';
 import { HOURS, review, exercise, begin, advance, preview, restore, record } from '../public/powersites/shift/model.js';
+import { auditOf, verifyAudit } from '../public/powersites/shift/audit.js';
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const doc = read('public/data/energy/power-plants.json');
@@ -58,6 +59,10 @@ for (const [id] of STATIONS) {
         check(typeof saved.signature === 'string' && saved.signature.length === 8, 'signed handoff');
         check(restore(plan, { ...saved, commands: [['follow', 'wait']] }) === null, 'tampered handoff');
         check(restore(plan, { ...saved, signature: '00000000' }) === null, 'bad signature');
+        const audit = auditOf(state);
+        check(audit && verifyAudit(plan, audit), 'ui audit');
+        check(!verifyAudit(plan, { ...audit, day: day - 1 }), 'ui audit day');
+        check(!verifyAudit(plan, { ...audit, commands: [['follow', 'wait']] }), 'ui audit tamper');
         const result = review(state);
         check(!review(initial) && HOURS.slice(1, -1).includes(result.best.hour), 'valid service window');
         if (mode === 'follow') check(result.best.shortfall <= state.shortfall, 'service comparison');
