@@ -117,6 +117,30 @@ export function createHampyeongMarketDay(options = {}) {
     })) : [];
   }
 
+  function nextMarketDay(day = state.day) {
+    const current = dayNumber(day);
+    const sorted = [...layout.marketDays].map(dayNumber).filter(Boolean).sort((a, b) => a - b);
+    const next = sorted.find(value => value > current) || sorted[0] || current;
+    return { day: next, daysAhead: next > current ? next - current : 31 - current + next };
+  }
+
+  function clearSelection() {
+    const changed = state.selectedReplacement !== null || state.connectedToLastBus;
+    state.selectedReplacement = null;
+    state.connectedToLastBus = false;
+    return changed;
+  }
+
+  function routeState(routeStops = []) {
+    return {
+      phase: phase(),
+      stops: detourStops(routeStops),
+      selectedReplacement: state.selectedReplacement,
+      nextServiceDay: nextMarketDay(),
+      lastBus: state.connectedToLastBus
+    };
+  }
+
   function selectReplacement(id) {
     const stop = replacements().find(s => s.id === id);
     if (!stop) return null;
@@ -161,6 +185,7 @@ export function createHampyeongMarketDay(options = {}) {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
       connectedToLastBus: state.connectedToLastBus,
+      nextServiceDay: nextMarketDay(),
       replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
     };
   }
@@ -183,7 +208,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, awardOnce, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, nextMarketDay, clearSelection, routeState, awardOnce, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };

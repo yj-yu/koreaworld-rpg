@@ -3,6 +3,7 @@ import { createHampyeongMarketDay } from '../traffic-ext/hampyeong-market-day.js
 const DAY = 1440;
 const MARKET_DAYS = [2, 7, 12, 17, 22, 27];
 const STORAGE_KEY = 'koop.kw02.hampyeong-market.v1';
+const UI_STORAGE_KEY = 'koop.kw02.hampyeong-market.ui.v1';
 const CENTER = { lat: 35.065, lon: 126.516 };
 const RANGE_M = 12000;
 
@@ -16,9 +17,11 @@ const num = (name, fallback) => {
 const localClock = () => {
   const forced = q().get('kw02-date');
   const date = forced && /^\d{4}-\d{2}-\d{2}$/.test(forced) ? new Date(forced + 'T12:00:00+09:00') : new Date();
-  const korea = new Date(date.getTime() + 9 * 3600000);
-  const minute = num('kw02-minute', korea.getUTCHours() * 60 + korea.getUTCMinutes());
-  return { date, day: korea.getUTCDate(), minute: ((minute % DAY) + DAY) % DAY };
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(date);
+  const get = type => Number(parts.find(part => part.type === type)?.value || 0);
+  const minute = num('kw02-minute', get('hour') * 60 + get('minute'));
+  const korea = new Date(Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') - 9, get('minute')));
+  return { date, day: get('day'), minute: ((minute % DAY) + DAY) % DAY };
 };
 const fmtTime = minute => {
   const m = ((Math.round(minute) % DAY) + DAY) % DAY;
@@ -86,6 +89,10 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     return !!ll && distanceM(ll, CENTER) <= RANGE_M;
   };
   const persist = () => { try { localStorage.setItem(STORAGE_KEY, service.save()); } catch {} };
+  const uiKey = () => clockKey(marketClock());
+  const clockKey = c => c.day + '/' + c.minute;
+  const persistDismissed = value => { try { localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(value ? { key: uiKey() } : null)); } catch {} };
+  const wasDismissed = () => { try { return JSON.parse(localStorage.getItem(UI_STORAGE_KEY) || 'null')?.key === uiKey(); } catch { return false; } };
   const render = () => {
     const c = marketClock();
     service.tick({ day: c.day, minute: c.minute });
@@ -99,7 +106,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
-      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49">보행 안내 표시</button>' +
+      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49">보행 안내 표시</button><button type="button" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #94a3b8;border-radius:8px;background:transparent;color:#e2e8f0">선택 취소</button>' +
         (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
     root.querySelector('[data-close]')?.addEventListener('click', close);
@@ -108,6 +115,11 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       persist();
       render();
     }));
+    root.querySelector('[data-cancel]')?.addEventListener('click', () => {
+      service.clearSelection();
+      persist();
+      render();
+    });
     root.querySelector('[data-walk]')?.addEventListener('click', () => {
       const selected = service.state.selectedReplacement;
       const stop = service.replacements().find(row => row.id === selected);
@@ -115,7 +127,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     });
   };
   let dismissed = false, lastMinute = '';
-  const close = () => { dismissed = true; root.style.display = 'none'; };
+  const close = () => { dismissed = true; persistDismissed(true); root.style.display = 'none'; };
   const open = () => {
     dismissed = false;
     render();
@@ -129,7 +141,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       return;
     }
     const clock = marketClock();
-    const key = clock.day + '/' + clock.minute;
+    const key = clockKey(clock);
     if (key === lastMinute) return;
     lastMinute = key;
     service.tick(clock);
@@ -137,10 +149,15 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       root.style.display = 'none';
       dismissed = false;
       persist();
-    } else if (!dismissed) open();
+    } else if (!dismissed && !wasDismissed()) open();
   };
-  game.hampyeongMarketDay = { service, open, close, snapshot: service.snapshot };
+  game.hampyeongMarketDay = {
+    service, open, close, snapshot: service.snapshot,
+    chooseStop: id => { const selected = service.selectReplacement(id); if (selected) { persist(); render(); } return selected; },
+    cancelSelection: () => { const changed = service.clearSelection(); persist(); render(); return changed; },
+    routeState: service.routeState
+  };
   update();
   const timer = setInterval(update, 2000);
-  return { service, open, dispose() { clearInterval(timer); root.remove(); delete game.hampyeongMarketDay; } };
+  return { service, open, close, dispose() { clearInterval(timer); root.remove(); delete game.hampyeongMarketDay; } };
 }
