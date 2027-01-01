@@ -66,7 +66,7 @@ const missed = restored.checkTransfer(clock, [
 ]);
 assert.equal(missed.transfer.status, 'rebooked');
 assert.equal(missed.choice.bus, 'CJU-4');
-assert.equal(missed.transfer.status, 'rebooked');
+assert.equal(missed.transfer.rebookedAs, 'CJU-4');
 assert.equal(restored.status().state, 'rebooked');
 assert.equal(restored.boardTransfer('CJU-4'), true);
 assert.equal(restored.status().transfer.status, 'boarded');
