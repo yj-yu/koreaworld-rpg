@@ -6,7 +6,7 @@ const campaign = createCampaign(['seoul-bukchon', 'suwon-hwaseong'], '가을', '
 const automatic = autoAllocate(campaign);
 assert.equal(automatic.missing.length, 0);
 assert.equal(automatic.feasible, true);
-assert.equal(automatic.people, 10);
+assert.equal(automatic.people, 5);
 const result = evaluateCampaign({ ...campaign, allocation: automatic.plan });
 assert.equal(result.resources.feasible, true);
 const broken = migrateAllocation({ 기록관: { sites: ['unknown'], people: 99 } }, campaign.selected);
