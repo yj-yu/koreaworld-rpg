@@ -3,6 +3,7 @@ import { englishSite } from '../heritage-directory-core.js';
 import { filterRows, kinds, eras } from './catalog.js';
 import { districtLoader, loadIndex } from './load.js';
 import { eraPractice } from './practice.js';
+import { openStewardship } from './steward.js';
 
 const nameOf = name => window.__i18n?.on ? englishSite(name, window.__i18n) : name;
 const pageSize = 5;
@@ -62,6 +63,8 @@ export function openJournal(province) {
   const { controller, dialog, status } = view;
   const load = districtLoader(controller.signal);
   element('small', dialog, tr('전국향토유산표준데이터 기준입니다. 사유지를 포함하며 관람 가능 여부는 알 수 없습니다.'));
+  const stewardship = button(dialog, tr('보존 현장 시즌 열기'), () => { dialog.close(); openStewardship(province); });
+  stewardship.className = 'md-switch';
   const toolbar = element('div', dialog, null, 'md-filters');
   const content = element('div', dialog);
   function error(retry) {
