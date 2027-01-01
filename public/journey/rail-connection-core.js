@@ -12,7 +12,7 @@ export const dayKind = day => {
 };
 export const parseClock = value => {
   if (Number.isFinite(value)) return Math.max(0, Math.floor(value));
-  const m = String(value ?? '').match(/^(\\d{1,2}):(\\d{2})$/);
+  const m = String(value ?? '').match(/^(\d{1,2}):(\d{2})$/);
   return m ? Number(m[1])*60+Number(m[2]) : NaN;
 };
 const isWeekend = kind => kind===DAY.SATURDAY || kind===DAY.SUNDAY || kind===DAY.WEEKEND;
