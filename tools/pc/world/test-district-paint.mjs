@@ -222,8 +222,82 @@ async function displays() {
   assert.ok(triangles>0 && sheets.size);
   console.log('[PASS] Original street scenery',{models:ids.size,triangles,sheets:sheets.size});
 }
+// Keep all input tables and global worker state in a dedicated worker.
+async function boards() {
+  const {cookBoards,boardSurface,boardDocument,boardEntry,boardAnchor,boardId}=await import('./board-models.mjs');
+  const {surfaceCoordinates}=await import('../ue-textures.mjs');
+  const {boardCells}=await import('./board-sites.mjs');
+  const all=process.argv.includes('--all');
+  const selection=all ? undefined : new Set(['3_-2']);
+  const reference=JSON.parse(readFileSync(new URL('../../../public/chunks/manifest.json',import.meta.url)));
+  const expected=new Set(boardCells(reference,selection).map(([k])=>k));
+  const before=[globalThis.fetch,globalThis.self,globalThis.postMessage];
+  const {inputs,books,empty}=await cookBoards(selection);
+  for (const key of empty) assert.ok(expected.delete(key),key);
+  assert.deepEqual([globalThis.fetch,globalThis.self,globalThis.postMessage],before);
+  assert.ok(inputs.includes('public/data/street-boards/bomun.json'));
+  assert.ok(inputs.includes('public/data/street-walls/bomun.json'));
+  assert.ok(inputs.some(s=>s.endsWith('.woff2')) && inputs.includes('src/signs.js'));
+  assert.ok(books.length);
+  let signs=0,painted=0,triangles=0,slots=0,glow=0,ages=0;
+  for (const {mask,cells,slots:pages} of books) {
+    slots+=pages.reduce((a,b)=>a+b);
+    const {info,data}=await sharp(mask).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    assert.deepEqual([info.width,info.height,info.channels],[4096,4096*pages.length,4]);
+    // White photo mask with the game's solid centre, an open margin
+    // and visible ink in the first actual letter.
+    const a=(x,y)=>data[(y*4096+x)*4+3];
+    assert.equal(a(32,32),255);
+    assert.equal(a(0,0),0);
+    let filled=0;
+    for (let y=0;y<64;y++) for (let x=64;x<4096;x++) if (a(x,y)) ++filled;
+    assert.ok(filled>64);
+    const sheet=createHash('sha256').update(mask).digest('hex');
+    for (const cell of cells) {
+      const {tx,tz}=cell,key=tx+','+tz;
+      assert.ok(expected.delete(key),key);
+      assert.ok(inputs.includes('public/chunks/'+reference.chunks[key].sFile));
+      const [x,z,north,east,up]=boardAnchor(tx,tz);
+      assert.deepEqual([x*1000+east/100,z*1000-north/100,up],[tx*500+250,tz*500+250,0]);
+      assert.match(boardId(tx,tz),/^exhibits\/seoul-[np][0-9]+-[np][0-9]+\/0$/);
+      assert.match(boardEntry(cell,sheet).sha256,/^[a-f0-9]{64}$/);
+      const doc=boardDocument(cell,mask);
+      const [node]=doc.getRoot().listNodes();
+      const [part]=node.getMesh().listPrimitives(),coords=surfaceCoordinates(part);
+      boardSurface(node,part,coords);
+      const mesh=encodeMesh(node,part,true,coords,true);
+      assert.equal(mesh.readUInt32LE(8),cell.indices.length);
+      signs+=cell.signs;
+      painted+=cell.painted;
+      triangles+=cell.indices.length/3;
+      for (let i=0;i<mesh.readUInt32LE(4);i++) {
+        const at=16+56*i,read=j=>mesh.readFloatLE(at+j);
+        assert.ok(Math.abs(read(0)+100*cell.xyz[i*3+2])<.004 && Math.abs(read(4)-100*cell.xyz[i*3])<.004);
+        assert.ok(Math.abs(Math.hypot(read(12),read(16),read(20))-1)<1e-5);
+        assert.ok(Math.abs(read(24)-cell.uv[2*i]/65535)<1e-6 && Math.abs(read(28)-cell.uv[2*i+1]/65535)<1e-6);
+        assert.equal(read(32),cell.finish[2*i]);
+        assert.equal(read(36),cell.finish[2*i+1]);
+        if (read(32)>0) ++glow;
+        if (read(36)>0) ++ages;
+      }
+      for (let j=0;j<cell.indices.length;j+=3) {
+        const p=cell.xyz,n=cell.normals;
+        const a=cell.indices[j]*3,b=cell.indices[j+1]*3,c=cell.indices[j+2]*3;
+        const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2];
+        const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];
+        assert.ok((y*w-z*v)*n[a]+(z*u-x*w)*n[a+1]+(x*v-y*u)*n[a+2]>0,key+' sign winding');
+      }
+    }
+  }
+  assert.equal(expected.size,0);
+  assert.ok(glow && ages);
+  assert.ok(signs>0 && painted>0 && painted<signs && slots>0);
+  console.log('[PASS] Original street signs',{inputs:inputs.length,books:books.length,signs,painted,triangles,slots});
+}
+
 async function inspect() {
   assert.ok(canPaint(),'Set CHROME_PATH to a Chromium installation');
+  await boards();
   await displays();
   const cooked=await stageDistricts(directory,select);
   const table=new Map(),seen=new Set();
