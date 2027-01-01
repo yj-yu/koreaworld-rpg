@@ -8,7 +8,7 @@ const seasonEvents = Object.freeze({
 const effects = Object.freeze({
   집중호우: { budget: 18, days: 2, required: '배수팀', clue: '배수 기록을 먼저 확인' },
   폭염: { budget: 12, days: 1, required: '안전요원', clue: '관람 시간대를 조정' },
-  낙엽과 눈: { budget: 9, days: 1, required: '기록관', clue: '방문자 제보를 재확인' },
+  '낙엽과 눈': { budget: 9, days: 1, required: '기록관', clue: '방문자 제보를 재확인' },
   한파: { budget: 15, days: 2, required: '안전요원', clue: '안전 차단 기록을 먼저 확인' }
 });
 const hash = text => [...String(text)].reduce((sum, ch) => (sum * 31 + ch.codePointAt(0)) >>> 0, 7);
