@@ -136,5 +136,7 @@ export function createProduceShipmentBook(options = {}) { return apiFor(makeStat
 export function restoreProduceShipmentBook(serialized) {
   const s = typeof serialized === 'string' ? JSON.parse(serialized) : clone(serialized);
   if (s?.version !== 1 || !Array.isArray(s.markets) || !s.lots || !s.shipments) throw new Error('Unsupported shipment save');
+  // JSON.stringify converts Infinity to null; restore the unlimited market capacity sentinel.
+  s.markets = s.markets.map(m => ({ ...m, capacity: m.capacity == null ? Infinity : m.capacity }));
   return apiFor(s);
 }
