@@ -29,10 +29,26 @@ try {
   click(`[data-action="settle"][data-id="${id}"]`); await wait();
   const settled = shipment.snapshot();
   if (settled.cash !== 36000 || settled.shipments[id].status !== 'settled') throw Error('settlement did not reach saved game state');
+
+  document.querySelector('[data-field="qty"]').value = '3';
+  click('[data-action="reserve"]'); await wait();
+  const movedId = Object.values(shipment.snapshot().shipments).find(x => x.id !== id).id;
+  document.querySelector('[data-field="deliver-' + movedId + '"]').value = '1';
+  click('[data-action="deliver"][data-id="' + movedId + '"]'); await wait();
+  const target = document.querySelector('[data-field="reassign-' + movedId + '"]');
+  target.value = 'm-10'; target.dispatchEvent(new Event('change', { bubbles: true }));
+  click('[data-action="reassign"][data-id="' + movedId + '"]'); await wait();
+  click('[data-action="cancel"][data-id="' + movedId + '"]'); await wait();
+  const cancelled = shipment.snapshot().shipments[movedId];
+  if (cancelled.status !== 'cancelled' || cancelled.reassignedFrom !== 'm-05') throw Error('partial reassign/cancel did not persist');
+  if (shipment.book.getConservationReport()[0].conserved !== 10) throw Error('inventory conservation failed');
+
   click('[data-action="close"]'); shipment.open(); await wait();
   const reopened = shipment.snapshot();
-  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment')) throw Error('re-entry lost shipment ledger');
-  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: reopened.shipments[id].status, inventory: shipment.book.getConservationReport() });
+  if (reopened.cash !== 36000 || reopened.shipments[id].status !== 'settled' || !document.querySelector('#koop-field-shipment')) throw Error('re-entry lost shipment ledger');
+  const ledger = shipment.book.listLedger().map(x => x.type);
+  if (ledger.filter(x => x === 'settled').length !== 1 || ledger.filter(x => x === 'cancelled').length !== 1) throw Error('duplicate settlement or cancellation detected');
+  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: reopened.shipments[id].status, moved: cancelled.status, ledger, inventory: shipment.book.getConservationReport() });
 } catch (error) {
   result.textContent = JSON.stringify({ ok: false, error: error.message });
 }
