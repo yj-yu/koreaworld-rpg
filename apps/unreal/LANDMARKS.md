@@ -231,6 +231,8 @@
 
 [기와 지붕](Source/KOOPWorldEditor/KoopJeongjeonRoof.h)은 `Roof_Giwa`의 긴 경사면 2개와 익실 경사면 4개를 각각 읽습니다. 원본의 수키와 줄 296개를 기준으로 본전은 336줄씩, 익실은 35줄씩 놓습니다. 각 줄은 경사면을 따라 33장과 15장씩 겹칩니다. 성문과 [같은 기와 겹침](Source/KOOPWorldEditor/KoopTileLap.h)을 쓰고 근접용에서 가장자리에 두께를 더합니다. 용마루 양쪽의 끝점과 처마 아래 닫힘을 확인하세요. 거리용은 겹침을 덜고 원경은 원본 13,952개 삼각형을 유지합니다.
 
+[처마 맨 앞줄](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl)은 원본 수막새 296개의 중심, 칠, 반지름과 돌출 길이를 읽습니다. 새로 넣은 줄의 끝은 가까운 원본 두 개와 해당 경사면에 맞춥니다. 각 지붕 면에서 수막새 사이에만 암막새를 놓습니다. 여섯 면을 합쳐 수막새 812개, 암막새 806개입니다. 테두리와 턱을 포함한 지붕 전체가 근접 4,223,856개, 거리 168,248개 삼각형입니다. 수량과 단면은 게임 원본을 세분한 추정치입니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -533,6 +535,8 @@ The editor bakes one [512 x 512 pine chart](Source/KOOPWorldEditor/KoopPine.h), 
 Each [rolled blind](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl) reads the curve and width of its four original panels. Check 76 bindings and 76 loops in place. The close mesh has individual reed ridges and a spiral on each end. The street mesh omits the spirals and simplifies the ties. Look for the three strands fading together as their projected separation shrinks. The complete timber part from columns to blinds has 1,733,034 close triangles, 116,584 at street level and the original 23,854 in the distance.
 
 The [giwa roof](Source/KOOPWorldEditor/KoopJeongjeonRoof.h) reads the two long slopes and four wing slopes from `Roof_Giwa`. Its 296 original crest guides locate 336 runs on each long face and 35 on each wing face. They follow the curved pitch in 33 and 15 courses respectively. The close mesh shares a [lap profile](Source/KOOPWorldEditor/KoopTileLap.h) with the city gates and thickens each collar. Check the meeting points on both sides of the ridge and the closed trim under the eaves. Street geometry drops individual overlaps. The distant roof retains the original 13,952 triangles.
+
+The [eave ends](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl) read the centres, paint, radii and projection of the 296 original sumaksae. Each extra run uses the nearest pair of originals and follows its own slope. Each pair of round ends on the same slope holds one curved ammaksae apron. The six slopes have 812 discs and 806 aprons. The whole roof including rims and lips has 4,223,856 close and 168,248 street triangles. Counts and sections are estimates from the game model.
 
 ### Cheomseongdae in Gyeongju
 

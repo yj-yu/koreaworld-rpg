@@ -15,14 +15,27 @@ static void Check(const View& Source,bool Street)
     KoopJeongjeon::Roof Cut;
     assert(Cut.Form(Source,Street));
     assert(Cut.Sheets==6 && Cut.Channels==2*336+4*35 && Cut.Guides==296);
-    assert(Cut.Indices/3<(Street ? 85000u : 3300000u));
+    assert(Cut.Indices/3<(Street ? 180000u : 4300000u));
     std::vector<Vec> Ends,Tops;
     std::deque<Vec> Rim;
-    Id Laps=0;
+    Id Laps=0,Centres=0,ApronStarts=0;
+    std::vector<Point> Discs;
     for (Id I=Cut.OriginalEnd;I<Cut.Vertices;++I)
     {
         const auto& V=Cut.At(I);
         assert(std::abs(Length(Normal(V))-1.)<.00001);
+        if (V.Tags[0]==3.f)
+        {
+            if (V.UV[0]==0.f && V.UV[1]==0.f) Discs.push_back(V);
+            assert(std::hypot(V.UV[0],V.UV[1])<1.001f);
+            continue;
+        }
+        if (V.Tags[0]==4.f)
+        {
+            if (V.UV[0]==0.f && V.UV[1]<0.f) ++ApronStarts;
+            assert(V.UV[0]>=0.f && V.UV[0]<=1.f && V.UV[1]>=-.03f && V.UV[1]<=1.05f);
+            continue;
+        }
         assert(V.Tags[0]==1.f || V.Tags[0]==2.f);
         if (V.Tags[0]==2.f)
         {
@@ -47,6 +60,28 @@ static void Check(const View& Source,bool Street)
     for (const auto& Piece:Pieces(Source))
     {
         const auto Size=Piece.Points.size();
+        if (Size==13)
+        {
+            // Face-centre vertices have an axial normal. Verify each of
+            // the old medallions survives in place, down to its paint.
+            Vec Lo=Position(Source.At(Piece.Points[0])),Hi=Lo;
+            for (auto Key:Piece.Points) for (int J=0;J<2;++J)
+            {
+                Lo[J]=std::min(Lo[J],double(Source.At(Key).P[J]));
+                Hi[J]=std::max(Hi[J],double(Source.At(Key).P[J]));
+            }
+            const int Depth=Hi[0]-Lo[0]<Hi[1]-Lo[1] ? 0 : 1;
+            for (auto Key:Piece.Points)
+            {
+                const auto Q=Source.At(Key);
+                if (std::abs(Q.N[Depth])<.99f) continue;
+                auto Fit=std::find_if(Discs.begin(),Discs.end(),[&](const Point& P){return Position(Q)==Position(P);});
+                assert(Fit!=Discs.end() && !std::memcmp(Q.Colour,Fit->Colour,sizeof(Q.Colour)));
+                assert(Dot(Normal(*Fit),Normal(Q))>.998);
+                ++Centres;
+            }
+            continue;
+        }
         if (Size==450 || Size==74) continue;
         if (Size==1350 || Size==185)
         {
@@ -76,7 +111,8 @@ static void Check(const View& Source,bool Street)
             assert(!std::memcmp(&V,&Cut.At(Original++),sizeof(V)));
         }
     }
-    assert(Original==Cut.OriginalEnd && Guides==296);
+    assert(Original==Cut.OriginalEnd && Guides==296 && Centres==296);
+    assert(Discs.size()==812 && Cut.Discs==812 && Cut.Aprons==806 && ApronStarts==806);
     for (Id T=0;T<Cut.Indices;T+=3)
     {
         const auto& A=Cut.At(Cut.Index(T));
@@ -89,7 +125,7 @@ static void Check(const View& Source,bool Street)
             assert(V->Tags[0]==A.Tags[0] && Dot(Unit(N),Normal(*V))>.27);
     }
     std::cout<<"[PASS] Jeongjeon roof "<<(Street ? "street" : "close")<<", "<<Cut.Guides
-        <<" original runs, "<<Cut.Channels<<" total, "<<Laps<<" overlaps, "<<Cut.Indices/3<<" triangles\n";
+        <<" original runs, "<<Cut.Channels<<" total, "<<Laps<<" overlaps, "<<Cut.Discs<<" round ends, "<<Cut.Aprons<<" aprons, "<<Cut.Indices/3<<" triangles\n";
 }
 
 int main()

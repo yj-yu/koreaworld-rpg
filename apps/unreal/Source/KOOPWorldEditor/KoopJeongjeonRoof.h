@@ -284,8 +284,9 @@ class Roof : public KoopGate::Surface
         Channels+=F.Runs();
         Covers+=F.Runs()*Courses;
     }
+#include "KoopJeongjeonEaves.inl"
 public:
-    Id Sheets=0,Guides=0,Channels=0,Covers=0,OriginalEnd=0;
+    Id Discs=0,Aprons=0,Sheets=0,Guides=0,Channels=0,Covers=0,OriginalEnd=0;
     bool Form(const View& Input,bool Street=false)
     {
         *this=Roof{};
@@ -303,6 +304,12 @@ public:
                 Slopes.emplace_back();
                 if (!Slopes.back().Read(Input,Piece)) return false;
             }
+            else if (N==13)
+            {
+                if (Ends.size()>=296) return false;
+                Ends.emplace_back();
+                if (!Ends.back().Read(Input,Piece)) return false;
+            }
             else if (N==450 || N==74) Edges.push_back(&Piece);
             else
             {
@@ -315,7 +322,7 @@ public:
                 }
             }
         }
-        if (Slopes.size()!=6 || Edges.size()!=6) return false;
+        if (Slopes.size()!=6 || Edges.size()!=6 || Ends.size()!=296) return false;
         OriginalEnd=Vertices;
         for (auto& F:Slopes)
         {
@@ -323,8 +330,9 @@ public:
             if (It==Edges.end()) return false;
             Edges.erase(It);
             Skin(F,Street);
+            if (!EndTiles(F,Street)) return false;
         }
-        return Guides==296;
+        return Guides==296 && Discs==Channels && Aprons+Sheets==Channels;
     }
 };
 }

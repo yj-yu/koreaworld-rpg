@@ -171,7 +171,8 @@ public class KOOPWorld : ModuleRules
         PublicDefinitions.Add("KOOP_PINE_KEY=0x" + SourceKey(Pine) + "ULL");
         string Shrine = Tablet + EditorSource("KoopShrinePieces.h");
         string Lap = EditorSource("KoopTileLap.h");
-        PublicDefinitions.Add("KOOP_SHRINE_ROOF_KEY=0x" + SourceKey(Shrine + Lap + EditorSource("KoopJeongjeonRoof.h")) + "ULL");
+        PublicDefinitions.Add("KOOP_SHRINE_ROOF_KEY=0x" + SourceKey(Shrine + Lap +
+            EditorSource("KoopJeongjeonRoof.h") + EditorSource("KoopJeongjeonEaves.inl")) + "ULL");
         PublicDefinitions.Add("KOOP_JEONGJEON_KEY=0x" + SourceKey(Pine + Shrine + EditorSource("KoopJeongjeon.h") +
             EditorSource("KoopJeongjeonDoors.inl") + EditorSource("KoopJeongjeonBlinds.inl") +
             EditorSource("KoopJeongjeonFinish.h")) + "ULL");
