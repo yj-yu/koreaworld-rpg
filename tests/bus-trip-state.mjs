@@ -21,7 +21,7 @@ assert.equal(state.reserve(visits[2], 1100), true);
 assert.equal(state.reservation.visitKey, 'A#1');
 state.observe({ ...route, e: seq[1], i: 1 }, trip, 1200);
 assert.equal(state.reservation.visitKey, 'A#1', 'same-name repeat remains a distinct visit');
-assert.equal(state.validateReservation(visits.slice(1)), null, 'route change cancels stale reservation');
+assert.equal(state.validateReservation([visits[1], visits[3]]), null, 'route change cancels stale reservation');
 state.reserve(visits[3], 1300);
 state.observe(null, null, 1400);
 assert.equal(state.phase, 'alighted');
