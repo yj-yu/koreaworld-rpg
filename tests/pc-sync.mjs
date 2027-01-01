@@ -6,6 +6,7 @@ import { deflateRawSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname,join } from 'node:path';
 import { synchronize,liveArt } from '../tools/pc/sync.mjs';
+import { displaySites,displayPages } from '../tools/pc/world/display-sites.mjs';
 
 const folder=mkdtempSync(join(tmpdir(),'KOOP refresh '));
 const path=name=>join(folder,name);
@@ -159,6 +160,37 @@ try {
       put(file,file===atlas?data:'export const paint=1;');
     }
   }
+  // The browser owns both the anchor and its tile. Crossing a negative
+  // boundary must change both the position and the tracked terrain page.
+  const file='north-kaesong-gantry.js',registry='public/app-ext/north-world.js';
+  const code="export function loadNorth() { const sign=streetDisplays([kaesongExit],'"+file+"',378,84); }";
+  const [row]=displaySites(code,{kaesongExit:{x:-1.25,y:32,z:0}});
+  assert.deepEqual(row.placement,[-1,0,0,99875,3200]);
+  assert.equal(row.id,'exhibits/kaesong-gantry/0');
+  const a='0123456789abcdef',b='abcdef0123456789';
+  const pages=[[a,0,-1,-1,0],[b,0,-2,-1,0]];
+  assert.deepEqual(displayPages([row],{pages}),['north/p_'+a+'.bin']);
+  assert.throws(()=>displaySites(code,{}),/registration/);
+  assert.throws(()=>displaySites(code,{kaesongExit:{x:NaN,z:0}}),/anchor/);
+  assert.equal(displaySites(code.replace(file,'unreviewed.js')).length,0);
+  put(ink,'export const paint=1;');
+  put(registry,code);
+  const [real]=displaySites(code);
+  pages[0].splice(2,2,...real.placement.slice(0,2).map(t=>Math.floor(t/16)));
+  put(atlas,deflateRawSync(JSON.stringify({sites:[],pages})));
+  put('public/app-ext/'+file,"import './sign-ink.js';");
+  const helper='public/app-ext/sign-ink.js';
+  put(helper,'export const red=1;');
+  const original=liveArt(folder);
+  put('public/north/p_'+b+'.bin','unrelated');
+  assert.equal(liveArt(folder),original);
+  put('public/north/p_'+a+'.bin','local heights');
+  const moved=liveArt(folder);
+  assert.notEqual(moved,original);
+  put(helper,'export const red=.7;');
+  assert.notEqual(liveArt(folder),moved);
+  put('public/app-ext/'+file,"import('../'+where);");
+  assert.throws(()=>liveArt(folder),/Unresolved street display/);
   console.log('[PASS] Local web and PC refresh, changed art, changed pay, stale outputs and interrupted builds');
 } finally {
   delete process.env.VITE_TEST;

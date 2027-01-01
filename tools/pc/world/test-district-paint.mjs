@@ -11,6 +11,10 @@ import sharp from 'sharp';
 import { districtTags,districtCode } from './district-tags.mjs';
 import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './district-paint.mjs';
 import { canPaint } from './transport-paint.mjs';
+import { displaySites } from './display-sites.mjs';
+import { cookDisplays } from './display-models.mjs';
+import { readModel } from '../gltf.mjs';
+import { encodeMesh } from '../ue-mesh.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,crowdTables,capabilities,withLayers,skyBlock } from './layers.mjs';
 import { windowBlock,landmarkPhase,installSkyline } from './windows.mjs';
@@ -150,8 +154,42 @@ async function compatibility() {
     ...flags,tool('districts.cpp'),'-o',here('read')],{stdio:'inherit'});
   execFileSync(here('read'),[directory],{stdio:'inherit'});
 }
+async function displays() {
+  const rows=displaySites(),ids=new Set(),sheets=new Set();
+  const all=process.argv.includes('--all');
+  const sample=rows.filter(r=>all || /^exhibits\/(kaesong-gantry|taebong|cycle-parking)\/0$/.test(r.id));
+  assert.ok(sample.length>=3);
+  const models=await cookDisplays(sample);
+  assert.equal(models.length,sample.length);
+  let triangles=0;
+  for (const [i,{id,placement,glb,entry}] of models.entries()) {
+    assert.ok(!ids.has(id) && id===sample[i].id);
+    ids.add(id);
+    assert.equal(entry.sha256,createHash('sha256').update(glb).digest('hex'));
+    const [tx,tz,north,east,up]=placement,{x,y=0,z}=sample[i].site;
+    assert.ok(Math.hypot(tx*1000+east/100-x,tz*1000-north/100-z,up/100-y)<1e-8);
+    const nodes=(await readModel(glb,id)).getRoot().listNodes();
+    assert.ok(nodes.length>0 && nodes.length<=8);
+    for (const node of nodes) for (const part of node.getMesh().listPrimitives()) {
+      const map=part.getMaterial().getBaseColorTexture();
+      if (map) {
+        assert.ok(part.getAttribute('TEXCOORD_0'));
+        sheets.add(createHash('sha256').update(map.getImage()).digest('hex'));
+      }
+      const geometry=encodeMesh(node,part,!!map,null,part.getMaterial().getAlphaMode()==='MASK');
+      triangles+=geometry.readUInt32LE(8)/3;
+      for (let j=16;j<16+geometry.readUInt32LE(4)*56;j+=56) {
+        const length=Math.hypot(...[12,16,20].map(k=>geometry.readFloatLE(j+k)));
+        assert.ok(Math.abs(length-1)<1e-5,id+' lost its normal');
+      }
+    }
+  }
+  assert.ok(triangles>0 && sheets.size);
+  console.log('[PASS] Original street scenery',{models:ids.size,triangles,sheets:sheets.size});
+}
 async function inspect() {
   assert.ok(canPaint(),'Set CHROME_PATH to a Chromium installation');
+  await displays();
   const cooked=await stageDistricts(directory,select);
   const table=new Map(),seen=new Set();
   for (const entry of cooked) for (const {code,key} of entry.sites) {

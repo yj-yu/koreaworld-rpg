@@ -13,6 +13,7 @@ import { yardFiles,yards,yardRows,yardTiles } from './world/yard-sites.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
+import { displayInputs } from './world/display-sites.mjs';
 import { transportInputs,canPaint } from './world/transport-paint.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -123,7 +124,8 @@ export function liveArt(folder=root) {
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
-    ...districtInputs(folder),...transportInputs(folder),'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+    ...new Set([...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
+    ...art];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.
   const separate=new Set([...liveTools,...inputs]);
