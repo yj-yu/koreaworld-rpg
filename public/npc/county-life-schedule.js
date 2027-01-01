@@ -1,0 +1,154 @@
+import { countyList } from './county-life.js';
+
+const KEY = 'koreaworld.county-life-schedule.v1';
+const DAY = 86400000;
+const WINDOWS = [
+  { id: 'morning', start: 7, end: 10, role: 'family', kind: 'family', label: '아침 가족 식사' },
+  { id: 'afternoon', start: 11, end: 15, role: 'job', kind: 'meal', label: '오후 직업 의뢰' },
+  { id: 'evening', start: 18, end: 22, role: 'meal', kind: 'meal', label: '저녁 이웃 식사' },
+];
+const clean = v => String(v ?? '').trim();
+const read = storage => {
+  try { return JSON.parse(storage?.getItem(KEY) || 'null'); } catch { return null; }
+};
+const write = (storage, value) => {
+  try { storage?.setItem(KEY, JSON.stringify(value)); return true; } catch { return false; }
+};
+const dayOf = now => Math.floor(now / DAY);
+const hourOf = now => new Date(now).getHours();
+const validCounty = c => c && clean(c.name).length > 0;
+const defaultOutcome = roles => roles.includes('family') ? 'family-branch' : roles.includes('job') ? 'work-branch' : 'community-branch';
+
+export function scheduleWindows() { return WINDOWS.map(x => ({ ...x })); }
+
+export function createCountyLifeSchedule({
+  life, data, g, toast, onLabel, storage = globalThis.localStorage, now = () => Date.now(),
+} = {}) {
+  let state = read(storage);
+  if (!state || state.version !== 1 || !Array.isArray(state.completed)) {
+    state = { version: 1, stage: 'idle', day: dayOf(now()), step: 0, county: null, assignee: null, delegated: false, completed: [], rewarded: [], outcome: null };
+  }
+  let active = null;
+  let lastLifeStage = life?.current?.()?.stage || null;
+  const save = () => write(storage, { ...state, savedAt: now() });
+  const currentWindow = () => WINDOWS[state.step] || null;
+  const label = () => {
+    if (state.stage === 'idle') return '시군 일정 시작';
+    if (state.stage === 'handoff') return state.county + ' 의뢰를 다른 주민에게 인계';
+    const w = currentWindow();
+    return w ? state.county + ' · ' + w.label : state.county + ' 일정 결말';
+  };
+  const refresh = () => onLabel?.(label());
+  const announce = text => toast?.(text);
+  const countyRows = () => {
+    const rows = typeof life?.counties === 'function' ? life.counties() : countyList(data);
+    return Array.isArray(rows) ? rows.filter(validCounty) : [];
+  };
+  const chooseCounty = preferred => {
+    if (validCounty(preferred)) return preferred;
+    const rows = countyRows();
+    if (rows.length) return rows[state.step % rows.length];
+    const name = clean(g?.region?.name ?? g?.region ?? g?.county ?? g?.district);
+    return name ? { name } : null;
+  };
+  const rewardOnce = () => {
+    const key = state.day + ':' + state.county + ':' + state.outcome;
+    if (state.rewarded.includes(key)) return;
+    state.rewarded.push(key);
+    g?.reward?.({ type: 'county-life-schedule', points: 30, county: state.county, outcome: state.outcome });
+  };
+  const complete = () => {
+    const roles = state.completed.map(x => x.role);
+    state.outcome = defaultOutcome(roles);
+    state.stage = 'complete';
+    rewardOnce();
+    save();
+    announce(state.county + ' 생활 일정 완료 · ' + state.outcome + ' 결말');
+    refresh();
+  };
+  const advance = () => {
+    const w = currentWindow();
+    if (w && !state.completed.some(x => x.day === state.day && x.step === state.step)) {
+      state.completed.push({ day: state.day, step: state.step, role: w.role, delegated: state.delegated });
+    }
+    state.delegated = false;
+    state.step += 1;
+    if (state.step >= WINDOWS.length) return complete();
+    state.stage = 'scheduled';
+    save();
+    refresh();
+    announce(state.county + ' 다음 일정: ' + WINDOWS[state.step].label);
+  };
+  const begin = () => {
+    const w = currentWindow();
+    const county = chooseCounty(state.assignee || state.county);
+    if (!w || !county || typeof life?.start !== 'function') return false;
+    state.county = county.name;
+    const ok = life.start(w.kind, county);
+    if (!ok) {
+      state.stage = 'handoff';
+      save();
+      refresh();
+      announce(state.county + ' 주민이 부재 중입니다. 다른 주민에게 인계하세요.');
+      return false;
+    }
+    active = { day: state.day, step: state.step };
+    state.stage = 'active';
+    save();
+    refresh();
+    return true;
+  };
+  const start = ({ county, startDay = dayOf(now()), role = 'meal' } = {}) => {
+    const first = role === 'family' ? 0 : role === 'job' ? 1 : 2;
+    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: chooseCounty(county)?.name || null, assignee: null, delegated: false, completed: [], rewarded: state.rewarded || [], outcome: null };
+    active = null;
+    save();
+    refresh();
+    announce((state.county || '시군') + ' 생활 일정에 참여했습니다.');
+    return true;
+  };
+  const handoff = ({ assignee = 'neighbor', county } = {}) => {
+    if (state.stage !== 'handoff' && state.stage !== 'scheduled') return false;
+    state.assignee = clean(assignee) || 'neighbor';
+    state.county = chooseCounty(county || state.county)?.name || state.county;
+    state.delegated = true;
+    state.stage = 'scheduled';
+    save();
+    refresh();
+    announce(state.assignee + ' 주민에게 ' + state.county + ' 의뢰를 인계했습니다.');
+    return true;
+  };
+  const cancel = () => {
+    if (typeof life?.stop === 'function') life.stop();
+    state.stage = 'cancelled';
+    active = null;
+    save();
+    refresh();
+    announce('시군 생활 일정을 취소했습니다. 보상은 지급되지 않습니다.');
+  };
+  const restore = () => {
+    const loaded = read(storage);
+    if (!loaded || loaded.version !== 1) return false;
+    state = { ...state, ...loaded };
+    active = null;
+    refresh();
+    return true;
+  };
+  const step = ({ hour = hourOf(now()), at = now() } = {}) => {
+    if (!['scheduled', 'active'].includes(state.stage)) return state.stage;
+    if (dayOf(at) !== state.day) {
+      state.day = dayOf(at);
+      if (state.stage === 'scheduled') state.step = Math.min(state.step, WINDOWS.length - 1);
+      save();
+    }
+    const w = currentWindow();
+    if (!w) return state.stage;
+    if (state.stage === 'scheduled' && hour >= w.start && hour < w.end) begin();
+    const lifeState = life?.current?.() || null;
+    if (state.stage === 'active' && active && lifeState?.stage === 'idle' && lastLifeStage && lastLifeStage !== 'idle') advance();
+    lastLifeStage = lifeState?.stage || lastLifeStage;
+    return state.stage;
+  };
+  refresh();
+  return { start, step, handoff, cancel, restore, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
+}

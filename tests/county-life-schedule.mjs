@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createCountyLifeSchedule } from '../public/npc/county-life-schedule.js';
+
+function storage() {
+  const map = new Map();
+  return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) };
+}
+function fakeLife() {
+  let state = { stage: 'idle' };
+  const started = [];
+  return {
+    started, counties: () => [{ name: '남원시' }, { name: '순천시' }],
+    start: (kind, county) => { started.push({ kind, county: county.name }); state = { stage: 'active' }; return true; },
+    stop: () => { state = { stage: 'idle' }; }, current: () => state,
+    finish: () => { state = { stage: 'idle' }; },
+  };
+}
+test('three time windows connect family, job and meal with one schedule reward', () => {
+  const storageRef = storage(); let now = Date.UTC(2027, 0, 2, 7); const rewards = []; const life = fakeLife();
+  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storageRef, now: () => now });
+  schedule.start({ county: { name: '남원시' }, role: 'family' }); schedule.step({ hour: 7, at: now });
+  assert.equal(life.started[0].kind, 'family'); life.finish(); schedule.step({ hour: 8, at: now });
+  now = Date.UTC(2027, 0, 2, 12); schedule.step({ hour: 12, at: now }); assert.equal(life.started[1].kind, 'meal');
+  life.finish(); schedule.step({ hour: 13, at: now }); now = Date.UTC(2027, 0, 2, 19);
+  schedule.step({ hour: 19, at: now }); life.finish(); schedule.step({ hour: 20, at: now });
+  assert.equal(schedule.current().stage, 'complete'); assert.equal(rewards.length, 1); assert.equal(rewards[0].points, 30);
+  schedule.restore(); schedule.step({ hour: 20, at: now }); assert.equal(rewards.length, 1);
+});
+test('absence can be handed to another resident and cancellation pays nothing', () => {
+  const life = fakeLife(); life.start = () => false; const rewards = [];
+  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storage(), now: () => Date.UTC(2027, 0, 2, 12) });
+  schedule.start({ county: { name: '순천시' }, role: 'job' }); schedule.step({ hour: 12 });
+  assert.equal(schedule.current().stage, 'handoff'); assert.equal(schedule.handoff({ assignee: '박정자' }), true);
+  schedule.cancel(); assert.equal(schedule.current().stage, 'cancelled'); assert.equal(rewards.length, 0);
+});
+console.log('[PASS] county life schedule handoff, restore, branches and reward guard');

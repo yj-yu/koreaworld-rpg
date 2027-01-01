@@ -11,6 +11,7 @@ import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
 import { createCountyLife } from './county-life.js';
+import { createCountyLifeSchedule } from './county-life-schedule.js';
 import { nextAtHome, homeDoor, familiarAtHome } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = globalThis.document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'];
@@ -317,8 +318,10 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
   // Let the translator own the text node between quest state changes.
   const county = createCountyLife({ g, data: J, toast, onLabel: text => { countyBtn.textContent = text; } });
+  const countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: text => { countyBtn.textContent = text; } });
   county.restore();
-  countyBtn.onclick = () => county.start('meal');
+  countySchedule.restore();
+  countyBtn.onclick = () => countySchedule.start({ role: 'meal' });
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
@@ -744,6 +747,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     owns: act => !!pendingFx && last?.b[2] === act || on && /lunch_local|cafe_break|errand_shop|social_chat|exercise_run/.test(act),
     step(dt, c) {
       county.step(dt);
+      countySchedule.step({ hour: c?.h });
       { const t = st.mode !== 'walk' && c.b ? L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) : ''; if (t !== btnT) { btnT = t; paintBtn(); } }
       // 같은 근무/수면 구간에 접속하거나 나가도 남은 대기 시간의 단위를 다시 맞춘다.
       if (task?.ph === 'stay' && task.t === Infinity && last?.online !== c.online)
@@ -833,6 +837,8 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       }
     },
     countyLife: county,
+    countySchedule,
     end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
   };
 }
+
