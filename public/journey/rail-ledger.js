@@ -2,6 +2,7 @@ import { read } from '../app-ext/regional/lookup.js';
 import { button, element, navigation, openDirectory, tr } from './directory-controls.js';
 import { chooseStation, displayStation, stationPicker } from './rail-transfer-picker.js';
 import { formatDay, nextStamp, unpackLedger } from './rail-ledger-core.js';
+import { openRailObservation } from './rail-observation.js';
 
 const source = new URL('./rail-ledger.json', import.meta.url);
 
@@ -19,6 +20,7 @@ function mount(view, options, rail, profiles, root) {
     const count = stations.reduce((n, s) => n + (stamps[s.name] ? 1 : 0), 0);
     const bar = element('div', root, null, 'md-bar');
     element('span', bar, tr('수첩의 역 도장') + ' ' + count + ' / ' + stations.length);
+    button(bar, tr('현장 관찰'), () => openRailObservation(options, cd));
     button(bar, tr('역 찾기'), () => {
       chooseStation(root, picker, '역 찾기', show);
       button(root, tr('수첩으로 돌아가기'), () => show(station));
