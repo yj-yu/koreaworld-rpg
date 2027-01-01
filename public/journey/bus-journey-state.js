@@ -85,7 +85,8 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
 
   function snapshot() {
     return {
-      version: 1,
+      version: 2,
+      trip: tripKey(trip),
       phase,
       reservation: reservation ? { ...reservation } : null,
       lastArrival: lastArrival ? { ...lastArrival, stop: { ...lastArrival.stop } } : null,
@@ -95,6 +96,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
 
   function restore(nextTrip, stops, saved) {
     if (!nextTrip || !saved || !Array.isArray(stops)) return { ok: false, action: 'invalid' };
+    if (saved.trip != null && saved.trip !== tripKey(nextTrip)) return { ok: false, action: 'different-trip' };
     trip = nextTrip;
     phase = 'riding';
     reservation = null;
