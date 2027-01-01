@@ -36,7 +36,8 @@ export function createHampyeongMarketDay({ storage = globalThis.localStorage, da
     toggle() { return save({ alternate: !state().alternate }); },
     clear() { chosen = null; try { storage?.removeItem(STORAGE); } catch {} return state(); },
     routeApplies(id) { return id === ROUTE && state().active; },
-    notice(stopName) { const s = state(); return s.active && (!stopName || stopName === s.closedStop) ? s : null; },\n    replacement(stopName) { const s = state(); if (!s.active || !s.alternate || (stopName && stopName !== s.closedStop)) return null; return { ...s, walkUntil: s.lastConnectionMinute, normalStop: s.closedStop }; },
+    notice(stopName) { const s = state(); return s.active && (!stopName || stopName === s.closedStop) ? s : null; },
+    replacement(stopName) { const s = state(); if (!s.active || !s.alternate || (stopName && stopName !== s.closedStop)) return null; return { ...s, walkUntil: s.lastConnectionMinute, normalStop: s.closedStop }; },
     shouldResume(minute) { const s = state(); return !s.active || Number(minute) >= s.lastConnectionMinute; },
   };
 }
