@@ -3,6 +3,7 @@
 // A legacy consumer always gets an unmodified KWF4, including indoor frames.
 import { statSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { starSession } from './stars.mjs';
 import { moonSession } from './moon.mjs';
 import { rainbowBlock } from './rainbow.mjs';
 import { towerBlock,windowBlock } from './windows.mjs';
@@ -272,7 +273,7 @@ export function withLayers(base,blocks) {
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
     Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length)+
-    Number(blocks.RBW1?.length===52)+Number(blocks.LUN1?.length===36);
+    Number(blocks.RBW1?.length===52)+Number(blocks.LUN1?.length===36)+Number(blocks.AST1?.length===204);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -316,7 +317,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let rainbow=false,moon;
+  let rainbow=false,moon,stars;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
@@ -400,6 +401,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               roster=sports && !!(features&64);
               fineRoster=roster && !!(features&128);
               tower=!!((advertised&capabilities.skyline) && (features&16));
+              if ((advertised&capabilities.atmosphere) && (features&2048)) stars=starSession(folder,session);
               if ((advertised&capabilities.atmosphere) && (features&1024)) moon=moonSession(folder,session);
               rainbow=!!((advertised&capabilities.atmosphere) && (features&512));
               partitions=!!(features&4);
@@ -459,6 +461,8 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if (fineRoster && blocks.JNT1) blocks.HRO1=frame.fineRoster;
     if (moon && outside && frame.sky?.night && frame.sky.lunar)
       blocks.LUN1=moon.block(frame.sky.lunar);
+    if (stars && outside && frame.sky?.night && frame.sky.stars)
+      blocks.AST1=stars.block(frame.sky.stars);
     if (rainbow && outside && (blocks.ATM1 || blocks.ATM2) && frame.atmosphere?.rainbow)
       blocks.RBW1=rainbowBlock(frame.atmosphere.rainbow);
     if (tower && outside && blocks.WIN1) blocks.NSL1=towerBlock(frame.sky?.tower);
@@ -499,7 +503,8 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get roster(){return roster;},
     get fineRoster(){return fineRoster;},
     get moon(){return !!moon;},
-    close(){return moon?.close();},
+    get stars(){return stars;},
+    close(){return Promise.all([moon?.close(),stars?.close()]);},
     get rainbow(){return rainbow;},
     get tower(){return tower;},
     get supporters(){return supporters;},

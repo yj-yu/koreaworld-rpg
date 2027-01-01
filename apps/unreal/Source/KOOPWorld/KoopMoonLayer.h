@@ -1,13 +1,10 @@
 #pragma once
 #include "KoopMoon.h"
 #include "KoopSkySheet.h"
-#include "Async/Async.h"
+#include "KoopSkyFile.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/Texture2D.h"
-#include "HAL/FileManager.h"
-#include "Misc/Paths.h"
 #include "RHITypes.h"
-#include "Serialization/Archive.h"
 
 namespace KoopMoon
 {
@@ -16,9 +13,8 @@ class Layer : public FKoopSkySheet
     TWeakObjectPtr<UDirectionalLightComponent> Replaced;
     FLinearColor Saved=FLinearColor::White;
     TWeakObjectPtr<UTexture2D> Plate;
-    TFuture<TArray<uint8>> Reading;
+    FKoopSkyFile File;
     U32 Session=0,Loaded=0;
-    double Retry=0.;
     Disc Previous;
     bool bPainted=false;
 
@@ -73,36 +69,13 @@ class Layer : public FKoopSkySheet
     {
         if (!Revision) return false;
         if (Session==Active && Loaded==Revision && Plate.IsValid()) return true;
-        if (Reading.IsValid())
+        return File.Resolve(Folder,TEXT("Moon.kml"),Bytes,Now,[&](const TArray<uint8>& Data)
         {
-            if (!Reading.IsReady()) return false;
-            auto Data=Reading.Get();
-            Reading=TFuture<TArray<uint8>>();
-            if (Matches(Data.GetData(),Data.Num(),Active,Revision) && Upload(Data.GetData()+Header))
-            {
-                Session=Active;
-                Loaded=Revision;
-                return true;
-            }
-        }
-        if (Now>=Retry)
-        {
-            Retry=Now+.15;
-            // No actor or material references on the file thread.
-            Reading=Async(EAsyncExecution::ThreadPool,[Path=FPaths::Combine(Folder,TEXT("Moon.kml"))]()
-            {
-                TArray<uint8> Data;
-                TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Path));
-                if (File && File->TotalSize()==Bytes)
-                {
-                    Data.SetNumUninitialized(Bytes);
-                    File->Serialize(Data.GetData(),Bytes);
-                    if (File->IsError()) Data.Reset();
-                }
-                return Data;
-            });
-        }
-        return false;
+            if (!Matches(Data.GetData(),Data.Num(),Active,Revision) || !Upload(Data.GetData()+Header)) return false;
+            Session=Active;
+            Loaded=Revision;
+            return true;
+        });
     }
 
 public:

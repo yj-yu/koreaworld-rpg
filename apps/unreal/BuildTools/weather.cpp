@@ -53,6 +53,72 @@ int main(int Argc,char** Argv)
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     {
+        const auto Frame=Read(Home+"/Night.kxl");
+        const auto Table=Read(Home+"/Stars.bsc");
+        const auto Samples=Read(Home+"/StarSamples.bin");
+        assert(Parse(Frame));
+        const auto Session=Layers.Base.State.Session;
+        const auto Stars=Layers.Stars;
+        assert(Stars.Valid() && Stars.Matches(Table.data(),Table.size(),Session));
+        assert(!Stars.Matches(Table.data(),Table.size(),Session+1));
+        assert(!Stars.Matches(Table.data(),Table.size()-1,Session));
+        for (unsigned I : {0,4,8,12,16,28,32})
+        {
+            auto Bad=Table;
+            std::memset(Bad.data()+I,255,4);
+            assert(!Stars.Matches(Bad.data(),Bad.size(),Session));
+        }
+        for (unsigned I : {0,4,8,12,16,20,24,28,64,76,80,200})
+        {
+            auto Bad=Frame;
+            std::memset(Bad.data()+Bad.size()-sizeof(Stars)+I,I==0 ? 0 : 255,4);
+            assert(!Parse(Bad) && !Layers.Stars.Revision);
+        }
+        std::size_t Offset=0;
+        const auto Take=[&](void* Out,std::size_t Size)
+        {
+            assert(Offset+Size<=Samples.size());
+            std::memcpy(Out,Samples.data()+Offset,Size);
+            Offset+=Size;
+        };
+        unsigned Visible=0,Min=Stars.Count,Max=0;
+        for (int K=0;K<30;++K)
+        {
+            KoopStars::View Sky;
+            Take(&Sky,sizeof(Sky));
+            assert(Sky.Matches(Table.data(),Table.size(),Session));
+            auto Test=Sky;
+            Test.Seconds+=.5f;
+            Test.Clear*=.5f;
+            assert(Sky.SameLayout(Test));
+            Test.Planets[2].Magnitude=11.f;
+            assert(!Sky.SameLayout(Test));
+            unsigned Expected=0,Actual=0;
+            Take(&Expected,sizeof(Expected));
+            for (unsigned I=0;I<Sky.Count+5;++I)
+            {
+                KoopStars::Point Body;
+                if (I<Sky.Count) std::memcpy(&Body,Table.data()+16+I*sizeof(Body),sizeof(Body));
+                else Body=Sky.Planets[I-Sky.Count];
+                KoopStars::Light Lamp;
+                if (!Sky.Project(Body,Lamp)) continue;
+                float Values[7];
+                Take(Values,sizeof(Values));
+                assert(Values[0]==float(I));
+                assert(Near(Lamp.North,Values[1]) && Near(Lamp.East,Values[2]) && Near(Lamp.Up,Values[3]));
+                assert(Near(Lamp.Diameter,Values[4]) && Near(Lamp.Strength,Values[5]) && Near(Lamp.Variation,Values[6]));
+                assert(Lamp.Frequency>=9.f && Lamp.Frequency<=16.f && std::abs(Lamp.Phase)<3.142f);
+                ++Actual;
+            }
+            assert(Actual==Expected);
+            Min=std::min(Min,Actual);
+            Max=std::max(Max,Actual);
+            Visible+=Actual;
+        }
+        assert(Offset==Samples.size() && Max>10*Min && Visible>0);
+        std::cout<<"PASS star field and planets in 30 skies, "<<Visible<<" projections, "<<Min<<" to "<<Max<<" points\n";
+    }
+    {
         const auto Data=Read(Home+"/Full.kxl");
         const auto Map=Read(Home+"/Full.kml");
         assert(Parse(Read(Home+"/PlainMoon.kxl")) && Layers.Moon.Distance>0 && !Layers.Moon.Revision);

@@ -34,6 +34,7 @@
 #include "KoopCloudMaterial.h"
 #include "KoopRainbowMaterial.h"
 #include "KoopMoonMaterial.h"
+#include "KoopStarMaterial.h"
 #include "KoopCloudAssets.h"
 #include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
@@ -1123,6 +1124,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Weather->SetStringField(TEXT("alpha"),TEXT("Blend"));
         if (!BakeMaterial(Source,Weather,Revision) || !BakeClouds() ||
             !BakeSky(KoopSurfaces::RainbowName(),KoopRainbow::Paint) ||
+            !BakeSky(KoopSurfaces::StarsName(),KoopStars::Paint) ||
             !BakeSky(KoopSurfaces::MoonName(),KoopMoon::Paint)) return 2;
         auto Skyline=MakeShared<FJsonObject>();
         Skyline->SetStringField(TEXT("material"),TEXT("skyline"));

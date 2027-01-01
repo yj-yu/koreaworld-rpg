@@ -51,6 +51,12 @@ inline FString MoonName()
     return FString::Printf(TEXT("M_V4_Moon_%08X%08X"),uint32(Key>>32u),uint32(Key));
 }
 
+inline FString StarsName()
+{
+    constexpr uint64 Key=KOOP_STARS_KEY;
+    return FString::Printf(TEXT("M_V4_Stars_%08X%08X"),uint32(Key>>32u),uint32(Key));
+}
+
 inline FString RosterKey()
 {
     constexpr uint64 Key=KOOP_ROSTER_KEY;

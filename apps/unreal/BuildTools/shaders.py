@@ -18,7 +18,7 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
-VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
+VERTEX_STAGE = VERTEX | {"Star motion", "Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
                          "Sports body", "Sports facing"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
@@ -31,6 +31,8 @@ PACKED = {"Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Star motion": {"Corner":"float2", "Profile":"float2", "Facing":"float3", "Across":"float3", "Above":"float3"},
+    "Star light": {"Corner":"float2", "Profile":"float2", "Flicker":"float2", "Cadence":"float2", "Night":"float3", "Tint":"float3"},
     "Lunar disc": {"DiscUV":"float2", "Sunward":"float3", "Spin":"float3", "Ready":"float"},
     "Rainbow dispersion": {"Disc":"float2", "First":"float3", "Second":"float3", "Plane":"float3"},
     "Cloud water": {"Here":"float3", "Relative":"float3", "Current":"float3", "Fine":"float"},
@@ -264,6 +266,7 @@ def expressions(header=HEADER):
     text += header.with_name("KoopBeaconFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilLenses.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopStarMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopMoonMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRainbowMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopCloudMaterial.h").read_text(encoding="utf-8")
@@ -286,7 +289,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Lunar disc", "Rainbow dispersion", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Lunar disc", "Rainbow dispersion", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)

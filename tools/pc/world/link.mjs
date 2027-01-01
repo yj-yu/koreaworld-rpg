@@ -25,6 +25,7 @@ import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
 import { installShops,shopBudget } from './shop-layout.mjs';
 import { installWindbreaks,seasons } from './windbreak-source.mjs';
+import { installStars } from './stars.mjs';
 import { installMoon } from './moon.mjs';
 import { installRainbow } from './rainbow.mjs';
 import { installSkyline } from './windows.mjs';
@@ -209,11 +210,16 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       window.dispatchEvent(new MouseEvent('mouseup'));
     }, [dx,dy]);
   });
-  let requestedRainbow=false,requestedMoon=false;
+  let requestedRainbow=false,requestedMoon=false,requestedStars=false;
   let serial = 0, past = -1, fault, pending, indoor = 0, installed = false, requestedSkyline = false;
   async function tick(force = false) {
     if (fault) throw fault;
     const bytes=readInput(input);
+    if (installed && layers.stars && !requestedStars) {
+      requestedStars=true;
+      await page.evaluate(installStars).catch(error=>
+        console.warn('밤하늘 별 생략 / Skipping stars',error.message));
+    }
     if (installed && layers.moon && !requestedMoon) {
       requestedMoon=true;
       await page.evaluate(installMoon).catch(error=>
@@ -266,6 +272,8 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       await page.evaluate(installYards);
     }
     let frame = await page.evaluate(worldFrame);
+    if (frame?.sky?.stars && layers.stars)
+      layers.stars.request(frame.sky.stars,id=>page.evaluate(key=>globalThis.__koopStarTable?.(key),id));
     if (changeView) await changeView(frame);
     if (frame?.fixtures) {
       try {

@@ -14,6 +14,7 @@ import { riverBlock } from './han-state.mjs';
 import { waveK } from '../../../src/tree-wind.js';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures,crowdTables } from './layers.mjs';
+import { checkStars } from './test-stars.mjs';
 import { checkMoon } from './test-moon.mjs';
 import { pavement } from '../../../public/winter/pavement.js';
 import { compile } from '../../../scripts/lib/cxx.mjs';
@@ -274,6 +275,7 @@ try {
     globalThis.fetch=emptySky;
   }
   await checkMoon(dir,session,game,cast);
+  await checkStars(dir,session,game,cast);
   // Compare all rig configurations against the current sender. Adding
   // scenery must leave the weather-only negotiation above unchanged.
   const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);

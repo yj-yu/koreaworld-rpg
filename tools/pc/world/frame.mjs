@@ -231,6 +231,7 @@ export function worldFrame(g = globalThis.__game) {
         live:!!weather?.liveOn,snow:optional(weather?.snow),shade:optional(g.env?.sunShade),
       }}),
       ...(!inside && !secondary && globalThis.__koopMoon && {lunar:globalThis.__koopMoon(g.scene,moon,sun?.lat,sun?.lon)}),
+      ...(!inside && !secondary && globalThis.__koopStars && {stars:globalThis.__koopStars(g.scene)}),
       ...(!inside && !secondary && globalThis.__koopTower && {tower:globalThis.__koopTower()}),
       ...(!inside && !secondary && globalThis.__koopSkyline && {skyline:globalThis.__koopSkyline()}),
       night: g.env?.tod === 'night', moonAltitude: optional(moon?.alt),
