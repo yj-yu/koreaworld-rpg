@@ -26,13 +26,22 @@ export function screens(ui, state, actions) {
     ['rural','village','branch'].includes(r.kind) ? t(r.kind) + (r.kindEstimated ? ' (' + t('estimate') + ')' : '') : ''].filter(Boolean).join(' ');
   const taxi = () => btn(t('taxi'), ui.taxi, 'k');
   const fallback = s => guideTo(s) + taxi();
+  const settlementCard = () => {
+    const s = state.settlement?.snapshot?.();
+    if (!s) return '';
+    const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '') +
+      ' · ' + s.transferRemainingMin + '분') : '';
+    const refund = s.ledger?.[0]?.status === 'completed' ? btn(t('refund'), actions.refundLast, 'k') : '';
+    return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
+      (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund);
+  };
 
   function home() {
     const saved = state.pending;
     const resume = saved ? card(t('continue'), arr(label(saved.from), '→ ' + label(saved.target)) +
       btn(t('resume'), actions.resume, 'g') +
       btn(t('cancelPlan'), () => { actions.forgetTransfer(); redraw(); }, 'k')) : '';
-    return resume + card(t('near'), state.local.map(([s, d]) =>
+    return settlementCard() + resume + card(t('near'), state.local.map(([s, d]) =>
       row('🚏', place(s), s.boardArea ? t('departures') : esc([s.ref, s.routes].filter(Boolean).join(' / ')) || t('guide'),
         dist(d), () => s.boardArea ? actions.load(s.boardArea, s) : guide(s))).join('')
       + (!state.local.length ? note(t('missing')) : '') + btn(t('refresh'), actions.reload, 'k'))
@@ -156,7 +165,7 @@ export function screens(ui, state, actions) {
       return wait + arr('<b>' + caption + '</b>', m(t(l.estimated ? 'estimate' : 'time'))) +
         arr(label(stop(l.from)), clock(l.depart)) + arr('↓ ' + label(stop(l.to)), clock(l.arrive));
     }).join('<hr>');
-    return card(t(state.transfer ? 'continue' : 'plan'), summary)
+    return settlementCard() + card(t(state.transfer ? 'continue' : 'plan'), summary)
       + card(label(from), arr(t('origin'), side(from))
         + arr(esc(line(pack.routes[next.route])), time(next))
         + btn(t('board'), start, 'g', !!blocked)
@@ -167,7 +176,7 @@ export function screens(ui, state, actions) {
   }
 
   function riding() {
-    return card(esc(line(pack.routes[state.leg.route])), arr(label(ride.current), clock(ride.minute))
+    return settlementCard() + card(esc(line(pack.routes[state.leg.route])), arr(label(ride.current), clock(ride.minute))
       + arr(t('exit'), label(ride.target)) + arr(t('stops'), ride.remaining)
       + '<progress style="width:100%" max="' + (state.leg.end - state.leg.start) + '" value="' +
         (state.leg.end - state.leg.start - ride.remaining) + '"></progress>')
@@ -179,7 +188,7 @@ export function screens(ui, state, actions) {
       + btn(t('cancel'), actions.cancel, 'k', ride.busy);
   }
 
-  const history = () => historyPage(ui, pack);
+  const history = () => historyPage(ui, pack, state.settlement);
   const render = { neighbors, connecting: () => note(t('loading')), interchange, home, directory, destination: directory, board, sequence, plan, riding, history,
     loading: () => note(t('loading')), error: () => note(t('unavailable')) + btn(t('retry'), actions.reload) };
   const close = state.screen === 'home' ? 'classic' : state.screen === 'plan' && state.transfer ? 'cancelPlan' : null;
