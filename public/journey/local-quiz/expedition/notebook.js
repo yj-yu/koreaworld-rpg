@@ -312,10 +312,11 @@ export function openExpedition(ui, storage = deviceStorage()) {
           act(t('다른 선택으로 재답사', 'Revisit with different choices'), () => threePath(false), true);
           return;
         }
-        const {act} = screen(sectionTitle(run.state.section, en));
+        const sectionId = run.state.path?.[run.state.section] ?? run.state.section;
+        const {act} = screen(sectionTitle(sectionId, en));
         act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
         note((run.state.section + 1) + ' / ' + SECTION_COUNT + '  ·  ' +
-          t('현장 선택이 다음 구간의 선택 순서를 바꿉니다.', 'Your field choice changes the next section.'));
+          t('현장 선택에 따라 다음 구간 자체가 달라집니다.', 'Your field choice changes the next section itself.'));
         const choices = run.choices();
         for (const option of choices) {
           const place = option.siteKey && index.values().flatMap(items => items).find(p => p.key === option.siteKey);

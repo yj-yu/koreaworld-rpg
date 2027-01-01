@@ -83,19 +83,24 @@ export function choiceTitle(section, id, en = false) {
 
 export function choicesFor(state, en = false) {
   if (!state || !Number.isInteger(state.section) || state.section < 0 || state.section >= SECTION_COUNT) return [];
-  const source = CHOICES[state.section];
+  const sourceIndex = currentSection(state);
+  const source = CHOICES[sourceIndex];
   const seen = new Set(state.observations.flatMap(row => row.tags));
-  const random = sequence(state.seed + '/section/' + state.section);
+  const random = sequence(state.seed + '/section/' + state.section + '/' + sourceIndex);
   const options = source.map(([id, ko, english, tags], order) => ({
     id, label: en ? english : ko, detail: en ? english : ko,
-    tags: tags.filter(tag => tag !== 'life' || state.section === 2 || seen.has('life')),
-    order,
+    tags: tags.filter(tag => tag !== 'life' || sourceIndex === 2 || seen.has('life')),
+    order, next: nextSection(sourceIndex, id), section: sourceIndex,
   }));
   // A prior observation changes ordering and therefore the next field decision.
   options.sort((a, b) => (Number(seen.has(b.tags[0])) - Number(seen.has(a.tags[0])) ||
     random() - .5 || a.order - b.order));
-  const site = state.siteKeys[state.section % Math.max(1, state.siteKeys.length)] ?? null;
-  return options.map(option => ({...option, siteKey: site}));
+  const sites = state.siteKeys.length ? state.siteKeys : [null];
+  return options.map((option, order) => ({...option,
+    // Each visible choice points at a different local record when the
+    // region has enough records; a one-record region remains valid.
+    siteKey: sites[(state.section * 3 + order) % sites.length],
+  }));
 }
 
 function makeEnding(observations) {
@@ -122,16 +127,20 @@ function normalize(value) {
       !Array.isArray(value.siteKeys) || value.siteKeys.length > 9 ||
       !value.siteKeys.every(validKey) || !Array.isArray(value.observations) ||
       value.observations.length !== value.section) return null;
+  const path = Array.isArray(value.path) ? value.path : defaultPath(value.section + 1);
+  if (path.length !== value.section + 1 || !path.every(i => Number.isInteger(i) && i >= 0 && i < SECTION_COUNT)) return null;
   const observations = [];
   for (const row of value.observations) {
     if (!Number.isInteger(row.section) || row.section !== observations.length ||
+        (row.sectionId !== undefined && (!Number.isInteger(row.sectionId) || row.sectionId < 0 || row.sectionId >= SECTION_COUNT)) ||
         !safeText(row.choice, 30) || (row.siteKey !== '' && !validKey(row.siteKey)) ||
         !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
         !row.tags.every(tag => safeText(tag, 20))) return null;
-    observations.push({section: row.section, choice: row.choice, siteKey: row.siteKey, tags: row.tags.slice()});
+    observations.push({section: row.section, sectionId: row.sectionId ?? path[row.section], choice: row.choice,
+      siteKey: row.siteKey, tags: row.tags.slice()});
   }
   const result = {version: THREE_PATH_VERSION, region: value.region, seed: value.seed, en: value.en,
-    section: value.section, siteKeys: value.siteKeys.slice(), observations};
+    section: value.section, path: path.slice(), siteKeys: value.siteKeys.slice(), observations};
   if (value.ending !== undefined && (value.section !== SECTION_COUNT || !Object.hasOwn(endings, value.ending))) return null;
   if (value.ending) result.ending = value.ending;
   return result;
@@ -140,7 +149,7 @@ function normalize(value) {
 export function createThreePath({region, seed, en = false, siteKeys = []}, saved = null) {
   const initial = saved ? normalize(saved) : normalize({
     version: THREE_PATH_VERSION, region, seed, en, section: 0,
-    siteKeys: siteKeys.filter(validKey).slice(0, 9), observations: [],
+    path: [0], siteKeys: siteKeys.filter(validKey).slice(0, 9), observations: [],
   });
   if (!initial || initial.region !== region || initial.en !== en) throw Error('Invalid three-path state');
   const state = clone(initial);
@@ -153,8 +162,9 @@ export function createThreePath({region, seed, en = false, siteKeys = []}, saved
       if (state.section >= SECTION_COUNT) return false;
       const option = api.choices().find(item => item.id === id);
       if (!option || (siteKey !== null && siteKey !== option.siteKey)) return false;
-      state.observations.push({section: state.section, choice: option.id,
+      state.observations.push({section: state.section, sectionId: currentSection(state), choice: option.id,
         siteKey: option.siteKey ?? '', tags: option.tags.slice()});
+      state.path.push(option.next);
       state.section++;
       if (state.section === SECTION_COUNT) state.ending = makeEnding(state.observations);
       return clone(state.observations.at(-1));
@@ -170,7 +180,9 @@ function validCompleted(row) {
     Number.isInteger(row.sections) && row.sections === SECTION_COUNT && safeText(row.signature, 300) &&
     (!row.siteKeys || (Array.isArray(row.siteKeys) && row.siteKeys.length <= SECTION_COUNT && row.siteKeys.every(validKey))) &&
     (!row.observations || (Array.isArray(row.observations) && row.observations.length === SECTION_COUNT &&
-      row.observations.every((item, i) => item && item.section === i && safeText(item.choice, 30) &&
+      row.observations.every((item, i) => item && item.section === i &&
+        (item.sectionId === undefined || (Number.isInteger(item.sectionId) && item.sectionId >= 0 && item.sectionId < SECTION_COUNT)) &&
+        safeText(item.choice, 30) &&
         (item.siteKey === '' || validKey(item.siteKey)) && Array.isArray(item.tags) && item.tags.length >= 1 &&
         item.tags.length <= 3 && item.tags.every(tag => safeText(tag, 20)))));
 }

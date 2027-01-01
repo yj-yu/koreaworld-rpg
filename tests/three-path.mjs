@@ -13,15 +13,18 @@ const route = createThreePath({region:'gw', seed:'gw/three-path/1', en:false,
   siteKeys:['["강원 영월군","market","a"]']});
 assert.equal(route.state.section, 0);
 assert.equal(route.choices().length, 3);
-const first = route.choices()[0];
+assert.equal(new Set(route.choices().map(choice => choice.siteKey)).size, 1);
+const first = route.choices().find(choice => choice.next > 1) ?? route.choices()[0];
 assert.equal(route.observe('bad'), false);
 assert(route.observe(first.id));
 assert.equal(route.state.section, 1);
+assert.equal(route.state.path[1], first.next);
 assert.equal(route.state.observations.length, 1);
 const saved = route.state;
 const restored = createThreePath({region:'gw', seed:saved.seed, en:false}, saved);
 assert.deepEqual(restored.state, saved);
 assert.deepEqual(restored.choices(), route.choices());
+assert.equal(restored.state.path.length, 2);
 for (let i = 1; i < SECTION_COUNT; i++) {
   const option = restored.choices()[i % restored.choices().length];
   assert(restored.observe(option.id));
