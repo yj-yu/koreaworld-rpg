@@ -11,7 +11,7 @@ import { MeshStandardMaterial } from 'three';
 import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import { NodeIO } from '@gltf-transform/core';
 import { sunPosition, moonPosition } from '../src/sun-pos.js';
-import { encodeMesh } from '../tools/pc/unreal.mjs';
+import { editorTotals, encodeMesh } from '../tools/pc/unreal.mjs';
 import { readModel } from '../tools/pc/gltf.mjs';
 import { stoneLight,finishStoneLight } from '../tools/pc/world/landmark-light.mjs';
 import { surfaceCoordinates,encodeTexture } from '../tools/pc/ue-textures.mjs';
@@ -44,6 +44,14 @@ try {
   const mesh = encodeMesh(node, part);
   material.setDoubleSided(false);
   const single = encodeMesh(node, part);
+  // A reused detail can include the base plus several instances of one
+  // supporter mould. Both fresh and cached variants serialize identically.
+  const lamp={name:'light',indices:mesh.readUInt32LE(8)},cast={name:'fan',indices:120};
+  const groups=[{variants:[{tier:'ultra',package:'/Game/KOOP/Art/Light',parts:[]},
+    {tier:'detail',parts:[lamp,cast,cast]},{tier:'base',parts:[lamp]}]}];
+  const totals={parts:4,triangles:2*lamp.indices/3+80,meshes:2};
+  assert.deepEqual(editorTotals(groups),totals);
+  assert.deepEqual(editorTotals(JSON.parse(JSON.stringify(groups))),totals);
   const first = 16 + mesh.readUInt32LE(4) * mesh.readUInt32LE(12) * 4;
   assert.deepEqual(single.subarray(0,first), mesh.subarray(0,first));
   for (let i=first;i<mesh.length;i+=12) {

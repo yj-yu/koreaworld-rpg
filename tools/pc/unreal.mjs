@@ -23,6 +23,22 @@ import { bindSeatedFans,casts } from './world/stand-fans.mjs';
 import { domeSource } from './world/hall-inputs.mjs';
 export { encodeMesh,toUE };
 
+// Count the same final variant references as the UE preflight, including
+// overlays that reuse a base part and supporters that share one mould.
+// Authored packages have no KWM stream. Count each on-disk mesh only once.
+export function editorTotals(groups) {
+  const files=new Set();
+  let parts=0,triangles=0;
+  for (const group of groups) for (const variant of group.variants) {
+    for (const part of variant.parts) {
+      files.add(part.name);
+      ++parts;
+      triangles+=part.indices/3;
+    }
+  }
+  return {parts,triangles,meshes:files.size};
+}
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -93,7 +109,6 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const product = { schema: 1, world: manifest.world, coordinates: ['north', 'east', 'up'], unit: 'cm',
     metadata: manifest.metadata, share: manifest.share, tiers: manifest.tiers, light: manifest.light, entrance: manifest.entrance,
     groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)) };
-  let triangles = 0, count = 0;
   async function parts(id, tier, entry, category, input, prepared, lettering) {
     const images = {};
     const doc = prepared ?? await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
@@ -163,8 +178,6 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         const specular = ((ior - 1) / (ior + 1)) ** 2 * (spec?.getSpecularFactor() ?? 1) / 0.08;
         const strength = mat?.getExtension('KHR_materials_emissive_strength')?.getEmissiveStrength() ?? 1;
         const indexCount = bytes.readUInt32LE(8);
-        triangles += indexCount / 3;
-        count++;
         const part = { material, ...surface, sourceNode: node.getName(), vertices: bytes.readUInt32LE(4),
           indices: indexCount, recalcNormals: !prim.getAttribute('NORMAL'),
           roughness: mat?.getRoughnessFactor() ?? 0.8, metal: mat?.getMetallicFactor() ?? 0,
@@ -214,17 +227,13 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       if (field && tier==='base') {
         if (!variants.some(v=>v.tier==='detail')) variants.push(field.detail);
         variants.push(field.base);
-        for (const part of field.reused) { triangles+=part.indices/3; ++count; }
         continue;
       }
       if (rules[tier]) variants.push(await authoredVariant(rules[tier], tier, generated.get(id) ?? read(assets.base),id));
       if (assets[tier]) {
         try {
           const cached=cache.get(id,tier,assets[tier]);
-          if (cached) {
-            for (const part of cached.parts) { triangles+=part.indices/3; ++count; }
-            variants.push(cached);
-          } else variants.push(await parts(id,tier,assets[tier],'prop',generated.get(id)));
+          variants.push(cached ?? await parts(id,tier,assets[tier],'prop',generated.get(id)));
         }
         catch (error) { throw Error('Could not convert ' + id + ' ' + tier,{ cause:error }); }
       }
@@ -234,15 +243,13 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     if (yards.has(id)) {
       try {
         const {addYardFinish}=await import('./world/yard-finish.mjs');
-        const reused=await addYardFinish(yards.get(id),generated.get(id),variants,parts,cache);
-        for (const part of reused??[]) { triangles+=part.indices/3; ++count; }
+        await addYardFinish(yards.get(id),generated.get(id),variants,parts,cache);
       } catch (error) { console.warn('Keeping the outdoor base model',id,error.message); }
     }
     if (id==='exhibits/taebong/0') {
       try {
         const {addPavilion}=await import('./world/pavilion.mjs');
-        const reused=await addPavilion(id,generated.get(id),variants,parts,cache);
-        for (const part of reused??[]) { triangles+=part.indices/3; ++count; }
+        await addPavilion(id,generated.get(id),variants,parts,cache);
       } catch (error) { console.warn('Keeping the original pavilion',id,error.message); }
     }
     if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
@@ -282,8 +289,6 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
         if (detail) {
           const base=variants[at];
-          const reused=cached ? detail.parts : hero ? base.parts : [];
-          for (const part of reused) { triangles+=part.indices/3; ++count; }
           if (!cached && hero) {
             detail.baseHash=base.sourceHash;
             detail.parts.unshift(...base.parts);
@@ -308,10 +313,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     const cells=await stageBoards(pack,tiles,cache,parts);
     const {groups:riverGroups,river}=await stageHan(tiles,cache,parts);
     if (river) product.river=river;
-    for (const {reused,...group} of [...cells,...riverGroups]) {
-      if (reused) for (const p of group.variants[0].parts) { triangles+=p.indices/3; ++count; }
-      product.groups.push(group);
-    }
+    for (const {reused,...group} of [...cells,...riverGroups]) product.groups.push(group);
     if (cells.length) console.log('Seoul sign cells',cells.length,'reused',cells.filter(c=>c.reused).length);
     if (river) console.log('Han River groups',riverGroups.length,'reused',riverGroups.filter(c=>c.reused).length);
     // Keep the tour out of the street catalogue and actor transforms.
@@ -319,10 +321,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       try {
         const {domeGroup}=await import('./world/landmark-dome.mjs');
         const cooked=await domeGroup(parts,cache,writePlan,manifest.assets[domeSource].base.sha256);
-        if (cooked) {
-          product.groups.push(cooked.group);
-          for (const part of cooked.reused) { triangles+=part.indices/3; ++count; }
-        }
+        if (cooked) product.groups.push(cooked.group);
       } catch (error) { console.warn('Keeping only the outdoor stadium',domeSource,error.message); }
     }
     product.profile = profile;
@@ -338,11 +337,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     const { bindVehicle } = await import('./world/garage.mjs');
     const { suitId,bindFlight } = await import('./world/suit.mjs');
     const factory = new Map();
-    const characters = await stageActors(encodeMesh,(part,bytes) => {
-      saveMesh(part,bytes);
-      count++;
-      triangles += part.indices / 3;
-    },factory);
+    const characters = await stageActors(encodeMesh,saveMesh,factory);
     const { actorFile, checkArt, decodeActor } = await import('./world/art.mjs');
     const actorRules = JSON.parse(readFileSync(new URL('variants.json', import.meta.url)));
     for (const group of characters) {
@@ -386,9 +381,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       variants.unshift(...extra);
     }
     product.groups.push(...characters);
-    const fanChange=bindSeatedFans(product.groups,sha);
-    count+=fanChange;
-    triangles+=fanChange*40;
+    bindSeatedFans(product.groups,sha);
     const { fixtureGroups } = await import('./world/lamps.mjs');
     product.groups.push(...await fixtureGroups(parts,{native:art,models:actorRules,dir:join(root,'out/pc/actors')}));
     if (profile === 'atlas') {
@@ -407,7 +400,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   writeChanged(join(pack, 'World.json'), JSON.stringify(product));
   const {hit,miss}=cache.finish();
   console.log('배경 모델 변환 / Scenery builds',miss,'of',hit+miss);
-  console.log('UE editor input:', product.groups.length, 'groups,', count, 'parts,', triangles, 'source triangles');
+  const totals=editorTotals(product.groups);
+  console.log('UE editor input:', product.groups.length, 'groups,', totals.parts, 'parts,',
+    totals.triangles, 'source triangles,', totals.meshes, 'shared meshes');
   return product;
 }
 
