@@ -69,6 +69,11 @@ export async function accessGuide(action, context) {
     checkAbort(signal);
     return trainGuide(command, value, state, context);
   }
+  if (command.startsWith('bongyang')) {
+    const { bongyangNightGuide } = await import('./bongyang-night.js');
+    checkAbort(signal);
+    return bongyangNightGuide(command, value, state, context);
+  }
   if (command.startsWith('link')) {
     const { linkGuide } = await import('./link-guide.js');
     checkAbort(signal);
