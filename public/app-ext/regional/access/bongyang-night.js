@@ -7,6 +7,7 @@ import { BONGYANG, bongyangDepartures, isBongyang } from './bongyang-guide.js';
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const CLOCKS = [18 * 60, 20 * 60, 21 * 60, 22 * 60, 23 * 60 + 30, 24 * 60];
 const LIMIT = 6;
+const BOARDING_BUFFER = 10;
 
 const pick = (value, count, label) => {
   if (!/^(0|[1-9]\d*)$/.test(value) || +value >= count) throw Error('잘못된 ' + label);
@@ -20,7 +21,7 @@ const boardDay = (day, minutes) => ({
 });
 
 function serviceRows(rail, day, minutes) {
-  const today = bongyangDepartures(rail, day).filter(row => row.departure >= minutes)
+  const today = bongyangDepartures(rail, day).filter(row => row.departure >= minutes + BOARDING_BUFFER)
     .map(row => ({ ...row, serviceDay: day, absolute: row.departure }));
   if (today.length >= LIMIT) return today.slice(0, LIMIT);
   const tomorrow = bongyangDepartures(rail, (day + 1) % 7)
@@ -30,7 +31,7 @@ function serviceRows(rail, day, minutes) {
 
 function afterMissed(rail, chosen, day, minutes) {
   const rows = serviceRows(rail, day, minutes);
-  const pivot = chosen?.absolute ?? minutes;
+  const pivot = (chosen?.absolute ?? minutes) + BOARDING_BUFFER;
   return rows.filter(row => row.absolute > pivot).slice(0, LIMIT);
 }
 
@@ -55,14 +56,14 @@ function boardHtml(rows, mode, selected, context) {
   return rows.map((row, i) => {
     const day = row.serviceDay === selected.day ? '' : ' (' + DAYS[row.serviceDay] + '요일)';
     const title = context.enN(row.destination) + ' · ' + clock(row.departure) + ' → ' +
-      clock(row.arrival) + day + '<small>' + row.number + ' · 경유 ' + row.via.length + '곳</small>';
+      clock(row.arrival) + day + '<small>' + row.number + ' · 경유 ' + row.via.length + '곳 · 여유 ' + Math.max(0, row.absolute - selected.minutes) + '분</small>';
     const miss = button('bongyangmiss:' + i, '놓쳤다면 다음 대안 보기');
     return mode === 'missed' ? button('bongyangadd:' + i, '<span>' + title + '</span>') :
       '<b>' + title + '</b>' + miss;
   }).join('');
 }
 
-export { serviceRows, afterMissed, transferRows };
+export { BOARDING_BUFFER, serviceRows, afterMissed, transferRows };
 
 export async function bongyangNightGuide(command, value, state, context) {
   checkAbort(context.signal);
