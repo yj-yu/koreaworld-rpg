@@ -9,6 +9,7 @@ import '../tools/pc/world/test-wardrobe.mjs';
 // import-time setup and teardown before testing the worker in this VM.
 await import('../tools/pc/world/test-minds.mjs');
 await import('../tools/pc/world/test-skate-bindings.mjs');
+await import('../tools/pc/world/test-rooms.mjs');
 
 // A national build must cover both kinds of landmark, even on a machine
 // without Chromium for optional window maps. Sample one heritage building.
