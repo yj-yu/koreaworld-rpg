@@ -46,3 +46,38 @@ test('turn pair key remains stable for worker and guidance', () => {
 });
 
 console.log('[PASS] vehicle regional guidance: timed controls, legal reroute wiring, deviation notice, restore state');
+
+
+test('persisted controls survive a fresh vehicle session and expire into restored guidance', () => {
+  const store = new Map();
+  const storage = { getItem: key => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const first = createRegionalGuidance({ storage, now: () => now });
+  first.publish({ id: 'night-work', label: '함평 야간 공사', start: '2027-01-02T02:00:00Z', end: '2027-01-02T04:00:00Z', turns: [[11, 12]] });
+  first.persist();
+  const second = createRegionalGuidance({ storage, now: () => now });
+  assert.equal(second.restore(), true);
+  assert.deepEqual(second.snapshot().controlIds, ['night-work']);
+  assert.equal(second.isBlocked(incoming, turn), true);
+  now = Date.parse('2027-01-02T04:00:00Z');
+  assert.equal(second.sync().activeControls.length, 0);
+  assert.equal(second.state.phase, 'idle');
+});
+
+test('clear is idempotent and removes both active and future controls without duplicate recovery', () => {
+  const g = createRegionalGuidance();
+  g.publish({ id: 'future', start: '2027-01-03T00:00:00Z', turns: [[11, 12]] });
+  assert.equal(g.clear(), true);
+  assert.equal(g.clear(), false);
+  assert.deepEqual(g.snapshot().controlIds, []);
+  assert.equal(g.state.reason, 'control-cleared');
+});
+
+test('legal exit reports the specific construction controls and next transition for the mobile status surface', () => {
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({ now: () => now });
+  g.publish({ id: 'lane-a', label: '함평 2번 교차로', start: '2027-01-02T02:00:00Z', end: '2027-01-02T04:00:00Z', turns: [[11, 12]] });
+  const result = g.legalExits(incoming, [turn]);
+  assert.deepEqual(result.blockedBy, [{ id: 'lane-a', label: '함평 2번 교차로' }]);
+  assert.equal(g.snapshot().nextTransition, '2027-01-02T04:00:00.000Z');
+});

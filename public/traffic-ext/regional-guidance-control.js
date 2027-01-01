@@ -18,6 +18,18 @@ export function activeWindow(control, now = Date.now()) {
 }
 
 const controlLabel = control => control?.label || control?.name || control?.id || 'temporary road control';
+const normalizeTurns = turns => [...(turns || [])].filter(pair =>
+  typeof pair === 'number' && Number.isFinite(pair) ||
+  Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
+).map(pair => Array.isArray(pair) ? [pair[0], pair[1]] : pair);
+const normalizeControl = control => {
+  if (!control?.id) throw new TypeError('Construction control requires id');
+  return clone({
+    ...control,
+    turns: normalizeTurns(control.turns),
+    label: control.label || control.name || control.id,
+  });
+};
 
 export function createRegionalGuidance({ graph = {}, now = () => Date.now(), reroute = () => null, storage = null } = {}) {
   const permanent = graph.tb || new Set();
@@ -48,13 +60,36 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return [...works.values()].filter(control => activeWindow(control, time)).map(clone);
   }
 
+  function nextTransition(time = now()) {
+    const t = timeOf(time);
+    let next = Infinity;
+    for (const control of works.values()) {
+      for (const value of [control.start, control.end]) {
+        const point = value == null ? Infinity : timeOf(value);
+        if (point > t && point < next) next = point;
+      }
+    }
+    return Number.isFinite(next) ? new Date(next).toISOString() : null;
+  }
+
+  function sync(time = now()) {
+    const active = activeControls(time);
+    const wasControlled = state.phase === 'rerouted' || state.reason === 'temporary-control';
+    if (wasControlled && active.length === 0) {
+      state.recovered = true;
+      state.phase = 'restored';
+      state.reason = 'control-cleared';
+      state.lastDecision = { kind: 'restore', revision: state.revision };
+    }
+    return snapshot(time);
+  }
+
   function isBlocked(from, to, time = now()) {
     return permanent.has(keyOf(from, to)) || temporaryPairs(time).has(keyOf(from, to));
   }
 
   function publish(control) {
-    if (!control?.id) throw new TypeError('Construction control requires id');
-    works.set(control.id, clone({ ...control, turns: [...(control.turns || [])] }));
+    works.set(control.id, normalizeControl(control));
     state.revision++;
     return snapshot();
   }
@@ -62,7 +97,24 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   function remove(id) {
     const changed = works.delete(id);
     if (changed) state.revision++;
+    if (changed && activeControls().length === 0 && (state.phase === 'rerouted' || state.reason === 'temporary-control')) {
+      state.recovered = true;
+      state.phase = 'restored';
+      state.reason = 'control-cleared';
+      state.lastDecision = { kind: 'restore', revision: state.revision };
+    }
     return changed;
+  }
+
+  function clear() {
+    if (!works.size) return false;
+    works.clear();
+    state.revision++;
+    state.recovered = true;
+    state.phase = 'restored';
+    state.reason = 'control-cleared';
+    state.lastDecision = { kind: 'restore', revision: state.revision };
+    return true;
   }
 
   function legalExits(arriving, exits, time = now()) {
@@ -151,10 +203,15 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     let saved;
     try { saved = JSON.parse(storage.getItem('regional-guidance') || 'null'); } catch { return false; }
     if (!saved) return false;
+    works.clear();
+    for (const control of saved.controls || []) {
+      try { works.set(control.id, normalizeControl(control)); } catch { /* ignore corrupt entries */ }
+    }
     state.routeId = saved.routeId ?? null;
     state.revision = Number(saved.revision) || 0;
     state.phase = saved.phase || 'idle';
     state.reason = saved.reason || null;
+    sync();
     return true;
   }
 
@@ -164,6 +221,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       revision: state.revision,
       phase: state.phase,
       reason: state.reason,
+      controls: [...works.values()].map(clone),
     }));
     return snapshot();
   }
@@ -176,17 +234,20 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return snapshot();
   }
 
-  function snapshot() {
+  function snapshot(time = now()) {
+    const active = activeControls(time);
     return {
       state: clone(state),
-      activeControls: activeControls(),
-      controls: activeControls(),
-      temporaryPairs: [...temporaryPairs()],
+      activeControls: active,
+      controls: active,
+      controlIds: active.map(control => control.id),
+      nextTransition: nextTransition(time),
+      temporaryPairs: [...temporaryPairs(time)],
     };
   }
 
   return {
-    publish, remove, isBlocked, legalExits, chooseRoute, recover, restore, restoreNormal, persist, snapshot,
+    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, recover, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }

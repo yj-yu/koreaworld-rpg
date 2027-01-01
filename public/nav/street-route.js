@@ -67,15 +67,18 @@ export function follow(G) {
       return changed;
     },
     clearRegionalControls() {
-      for (const control of guidance.snapshot().activeControls) guidance.remove(control.id);
-      guidance.restoreNormal();
+      guidance.clear();
       guidance.persist();
       discard();
       api.notice = '통제 해제: 기존 안내를 복구하는 중';
       map.streetChanged?.();
       plan();
     },
-    status() { return { ...guidance.state, activeControls: guidance.snapshot().activeControls, notice: api.notice }; },
+    status() {
+      const snapshot = guidance.sync();
+      return { ...snapshot.state, activeControls: snapshot.activeControls,
+        controlIds: snapshot.controlIds, nextTransition: snapshot.nextTransition, notice: api.notice };
+    },
     stop() {
     clearInterval(timer);
     release();
@@ -183,6 +186,13 @@ export function follow(G) {
   function step(quiet) {
     if (map.phoneGoal !== goal) return map.phoneGoal ? follow(G) : stop();
     if (document.hidden || st.mode === 'fly' || st.metro) return;
+    const before = guidance.state;
+    const controlSnapshot = guidance.sync();
+    if (!quiet && before.phase !== controlSnapshot.state.phase && controlSnapshot.state.phase === 'restored') {
+      api.notice = '통제 해제: 기존 안내 복구됨';
+      discard();
+      map.streetChanged?.();
+    }
     const p = place(), drive = drives(p);
     // An entrance can change without replacing the phone goal. Retire
     // its worker before a late reply can overwrite the new route.
