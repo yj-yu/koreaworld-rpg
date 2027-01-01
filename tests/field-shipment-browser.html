@@ -27,6 +27,9 @@ try {
   document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
   click(`[data-action="deliver"][data-id="${id}"]`); await wait();
   click(`[data-action="settle"][data-id="${id}"]`); await wait();
+  click('[data-action="export"]'); await wait();
+  if (!localStorage.getItem('seoulworld-rpg.field-shipment.export.v1')) throw Error('export save missing');
+  if (!document.body.textContent.includes('Ledger audit: OK')) throw Error('ledger audit missing');
   const settled = shipment.snapshot();
   if (settled.cash !== 36000 || settled.shipments[id].status !== 'settled') throw Error('settlement did not reach saved game state');
   click('[data-action="close"]'); shipment.open(); await wait();
