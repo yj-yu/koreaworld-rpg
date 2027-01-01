@@ -100,14 +100,16 @@ assert.equal(overnight.arrivalDay, 8);
 assert.equal(overnight.bus.day, 8);
 assert.equal(overnight.reason, 'connected');
 
-const missed = createIslandReturn({ routes: overnightRoutes, ports: overnightPorts,
-  buses: { 'night-stop': [{ id: 'only-bus', to: 'home', departures: [1 * 60], rideMinutes: 30 }] } });
-missed.select({ routeId: 'night-island', now: 22 * 60, day: 7, finalStop: 'home' });
-missed.depart(23 * 60);
-missed.arrive(25 * 60);
-missed.reachStop(25 * 60 + 10);
+const missedRoutes = [{ id: 'missed-island', from: 'island', to: 'night-port', sailMinutes: 60, boardingMinutes: 10,
+  services: [{ id: 'missed', departures: [22 * 60], sailMinutes: 60 }] }];
+const missed = createIslandReturn({ routes: missedRoutes, ports: overnightPorts,
+  buses: { 'night-stop': [{ id: 'only-bus', to: 'home', departures: [23 * 60 + 30], rideMinutes: 30 }] } });
+missed.select({ routeId: 'missed-island', now: 21 * 60, day: 7, finalStop: 'home' });
+missed.depart(22 * 60);
+missed.arrive(23 * 60);
+missed.reachStop(23 * 60 + 10);
 assert.equal(missed.snapshot().status, RETURN_STATUS.BUS_WAIT);
-missed.boardBus(25 * 60 + 11);
+missed.boardBus(23 * 60 + 31);
 assert.equal(missed.snapshot().status, RETURN_STATUS.INTERRUPTED);
 assert.equal(missed.snapshot().reason, 'missed-last-bus');
 
