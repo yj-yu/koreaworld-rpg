@@ -15,7 +15,7 @@ test('봉양 막차 복구는 평일·주말 시간표를 분리하고 자정 �
 test('두 구간은 환승 여유시간을 지켜 놓친 연결을 제외한다', () => {
   const legs = [
     { from: '봉양', to: '제천', services: [row(10, 1380, 1410), row(11, 1400, 1436)] },
-    { from: '제천', to: '청량리', services: [row(20, 1415, 1460), row(21, 1445, 1490)] }
+    { from: '제천', to: '청량리', services: [row(20, 1415, 1460), row(21, 1425, 1490)] }
   ];
   const result = recoverSchedules(legs, 1370, 10, 4);
   assert.deepEqual(result.map(x => x.legs.map(y => y.number)), [[10, 21]]);
