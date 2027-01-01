@@ -28,7 +28,7 @@ export function boundaryResumeCards(routes, session, { translate, formatDistance
       visitedCount: record.visitedCount,
       total: record.total,
       completion: record.completion,
-      next: next ? { ...next, distanceLabel: fmt(next.x, next.z) } : null,
+      next: next ? { ...next, distanceLabel: null } : null,
       hub: active?.hub || null,
       direction: active?.direction === -1 ? -1 : 1,
       directionLabel: active ? directionLabel(active.direction) : null,
