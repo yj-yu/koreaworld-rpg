@@ -21,7 +21,9 @@ function checkpoint(storage, route, index) {
   if (!raw) return false;
   try {
     const item = JSON.parse(raw);
-    return item?.station === route.stops[index]?.name &&
+    const legacy = item?.station == null && item?.path === signature(route, index);
+    const current = item?.station === route.stops[index]?.name;
+    return (legacy || current) &&
       Number.isSafeInteger(item.time) && item.time > 0 && item.time <= 8640000000000000;
   } catch { return false; }
 }
