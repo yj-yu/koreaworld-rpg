@@ -1,6 +1,6 @@
 import { busAreas } from './rail-transfer-stations.js';
 import { element,button,select,tr,openDirectory,navigation } from './directory-controls.js';
-import { planTransfer,duration } from './rail-transfer-core.js';
+import { planTransfer,planViaTransfer,duration } from './rail-transfer-core.js';
 import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
 import {planTimedConnections,recoverTimedConnections,clock,DAY} from './rail-connection-core.js';
