@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { expeditions } from '../public/journey/rail-expedition-routes.js';
+import { observation, inspectObservation, observationProgress, missingObservations, destinationChoices, chooseDestination, badgeSet, collection } from '../public/journey/rail-expedition-observations.js';
+import { progress, recordVisit } from '../public/journey/rail-expedition-state.js';
+
+const storage = (() => { const m = new Map(); return { getItem:k=>m.get(k) ?? null, setItem:(k,v)=>m.set(k,String(v)), removeItem:k=>m.delete(k) }; })();
+const routes = expeditions({ stations: [] }, new Map());
+assert.deepEqual(routes, [], 'route builder still rejects an incomplete ledger');
+const route = { id:'test', ko:'테스트', en:'Test', stops: Array.from({length:6}, (_, i) => ({ name:'역'+i })) };
+const route2 = { id:'test2', ko:'두번째', en:'Second', stops: Array.from({length:4}, (_, i) => ({ name:'역'+i })) };
+assert.equal(observationProgress(storage, route).found, 0);
+assert.equal(missingObservations(storage, route).length, 6);
+const first = observation(route, 0);
+assert.equal(first.choices.length, 3);
+assert.equal(inspectObservation(storage, route, 0, (first.answer + 1) % 3).correct, false);
+assert.equal(inspectObservation(storage, route, 0, first.answer).first, true);
+assert.equal(inspectObservation(storage, route, 0, first.answer).first, false);
+assert.equal(observationProgress(storage, route).found, 1);
+assert.equal(missingObservations(storage, route).length, 5);
+assert.equal(badgeSet(storage, route).includes('field-observer'), false);
+assert.deepEqual(destinationChoices(storage, route, 0).map(x => x.index), [0, 1]);
+assert.equal(chooseDestination(storage, route, 0, 1), true);
+assert.deepEqual(destinationChoices(storage, route, 0).map(x => x.index), [1, 0]);
+assert.equal(destinationChoices(storage, route, 1)[0].index, 0);
+assert.equal(recordVisit(storage, route, 1), true);
+assert.equal(progress(storage, route).completed, 1);
+assert.equal(recordVisit(storage, route, 1), false);
+assert.equal(recordVisit(storage, route, 0), true);
+assert.equal(progress(storage, route).completed, 2);
+for (let i = 2; i < route.stops.length; i++) { assert.equal(recordVisit(storage, route, i), true); }
+assert.equal(progress(storage, route).completed, route.stops.length);
+for (let i = 0; i < route.stops.length; i++) inspectObservation(storage, route, i, observation(route, i).answer);
+assert.deepEqual(badgeSet(storage, route).sort(), ['field-observer','living-atlas','pathfinder'].sort());
+assert.equal(collection(storage, [route, route2])[1].found, 0);
+console.log('[PASS] rail expedition observations: clue retry/revisit, branched destination order, checkpoints, badges and collection');

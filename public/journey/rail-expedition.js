@@ -5,6 +5,7 @@ import { planTransfer, duration } from './rail-transfer-core.js';
 import { expeditions } from './rail-expedition-routes.js';
 import { question } from './rail-expedition-quiz.js';
 import { progress, recordVisit, resumeJourney, selectJourney } from './rail-expedition-state.js';
+import { observation, inspectObservation, observationProgress, destinationChoices, chooseDestination, badgeSet, collection } from './rail-expedition-observations.js';
 
 export function openExpedition(dialog, root, options, rail, profiles, back) {
   const english = !!window.__i18n?.on;
@@ -86,23 +87,42 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
   function show(route) {
     const { completed, badge } = progress(localStorage, route);
     const { stops } = route;
+    const english = !!window.__i18n?.on;
     header(t(route.ko, route.en));
     const card = element('div', root, null, 'ledger-ticket');
-    element('small', card, t('완료한 역 ', 'Stops completed ') + completed + ' / ' + stops.length);
-    const station = stops[completed];
+    const obs = observationProgress(localStorage, route);
+    const badges = badgeSet(localStorage, route);
+    element('small', card, t('완료한 역 ', 'Stops completed ') + completed + ' / ' + stops.length + ' · ' + t('현장 단서 ', 'Field clues ') + obs.found + ' / ' + obs.total);
+    element('small', card, badges.length ? t('획득 배지: ', 'Badges: ') + badges.join(' · ') : t('아직 획득한 배지가 없습니다.', 'No badges yet.'));
+    const stationIndex = stops.length > completed ? destinationChoices(localStorage, route, completed)[0].index : undefined;
+    const station = stationIndex === undefined ? undefined : stops[stationIndex];
     if (badge) {
       element('strong', card, t(route.ko, route.en) + t(' 배지', ' badge'), 'expedition-badge');
+      element('small', card, t('현장 관찰 도감까지 완성하면 생활 철도 기록이 남습니다.', 'Complete the field atlas to preserve the living rail record.'));
+      const book = collection(localStorage, routes);
+      element('small', card, t('도감 ', 'Atlas ') + book.filter(x => x.found === x.total).length + ' / ' + book.length);
+
       element('small', card, t('획득일 ', 'Earned ') + new Date(badge).toLocaleDateString(english ? 'en' : 'ko'));
       action(root, shelf, showRoutes);
     } else {
       element('strong', card, displayStation(station));
+      const choices = destinationChoices(localStorage, route, completed);
+      if (choices.length > 1) {
+        element('small', card, t('다음 목적지를 선택하세요. 선택한 역이 먼저 열리고, 다른 역은 이후에 다시 방문합니다.', 'Choose the next destination. The selected station opens first; the other returns later.'));
+        choices.forEach(choice => action(card, displayStation(choice.station) + (choice.detour ? t(' · 우회', ' · detour') : t(' · 기본', ' · main')), () => {
+          chooseDestination(localStorage, route, completed, choice.index);
+          show(route);
+        }));
+      }
+      const currentIndex = destinationChoices(localStorage, route, completed)[0]?.index;
       if (atRailStation(station, options.position)) {
-        quiz(route, completed);
+        quiz(route, currentIndex);
       } else {
         element('small', card, t('역에 도착한 뒤 수첩에서 역 탐방 여행을 다시 여세요.',
           'Reopen Station expeditions in the station book after you arrive.'));
         navigation(dialog, root, station, displayStation(station), options);
-        directions(stops[completed - 1], station);
+        const order = destinationChoices(localStorage, route, completed - 1)[0]?.index;
+        directions(order === undefined ? undefined : stops[order], station);
         action(root, t('도착 확인', 'Check location'), () => show(route));
       }
     }
@@ -125,9 +145,21 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
   function quiz(route, index) {
     const station = route.stops[index];
     const q = question(route, index, profiles, english);
+    const clue = observation(route, index, english);
     const panel = element('article', root);
     element('strong', panel, q.prompt);
     action(panel, t('수첩에서 역 정보 보기', 'View station record'), () => back(station));
+    const cluePanel = element('article', root, null, 'ledger-ticket');
+    element('strong', cluePanel, t('현장 관찰 단서', 'Field observation clue'));
+    element('p', cluePanel, clue.prompt);
+    const clueFeedback = element('div', cluePanel);
+    clueFeedback.setAttribute('role', 'status');
+    clue.choices.forEach((choice, choiceIndex) => action(cluePanel, choice, () => {
+      const result = inspectObservation(localStorage, route, index, choiceIndex);
+      if (result.correct) {
+        clueFeedback.textContent = t('단서를 기록했습니다. 다시 와도 도감에 남아 있습니다.', 'Clue recorded. It remains in the atlas when you return.') + ' ' + result.clue.detail;
+      } else clueFeedback.textContent = t('현장에서 다시 살펴보세요.', 'Look around the scene again.');
+    }));
     const feedback = element('div', panel);
     feedback.setAttribute('role', 'status');
     q.choices.forEach((choice, i) => {
@@ -142,9 +174,13 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
         panel.replaceChildren();
         element('strong', panel, t('정답입니다!', 'Correct!'));
         element('p', panel, q.explanation);
-        const last = index + 1 === route.stops.length;
-        action(panel, last ? t('획득한 배지 보기', 'View earned badge') : t('다음 역', 'Next stop'),
-          () => show(route)).focus();
+        const last = progress(localStorage, route).completed === route.stops.length;
+        if (last) action(panel, t('획득한 배지 보기', 'View earned badge'), () => show(route)).focus();
+        else {
+          const next = destinationChoices(localStorage, route, progress(localStorage, route).completed);
+          next.forEach(choice => action(panel, displayStation(choice.station) + (choice.detour ? t('로 이동', ' next') : t('으로 이동', ' next')),
+            () => { chooseDestination(localStorage, route, progress(localStorage, route).completed, choice.index); show(route); })).focus();
+        }
       });
     });
     action(panel, t('단서 보기', 'Show clue'), () => { feedback.textContent = q.hint; });
