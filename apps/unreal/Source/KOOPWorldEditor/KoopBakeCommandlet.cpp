@@ -653,6 +653,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
         const float SourceScreen=bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
+            Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
             bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
@@ -803,8 +804,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     }
     if (Finish==KoopSurfaces::EFinish::GateTimber)
     {
-        KoopGate::Timber Wood;
-        if (!Wood.Form(Input,Paint)) return false;
+        KoopGate::Timber Wood,Street;
+        if (!Wood.Form(Input,Paint) || !Street.Form(Input,Paint,true)) return false;
         // Constant palette for the crossing bars, spiral and frame.
         // Sample this specific version of the atlas once at cook time.
         FLinearColor Dyes[UE_ARRAY_COUNT(KoopMaterials::GateDyes)];
@@ -814,7 +815,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             const auto* Pixel=Paint.Pixels+4*(Dye.Y*1024+Dye.X);
             Dyes[I]=FLinearColor::FromSRGBColor(FColor(Pixel[2],Pixel[1],Pixel[0],255));
         }
-        return Save(Wood,Dyes,NoRaster);
+        return Save(Wood,Dyes,&Street);
     }
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {

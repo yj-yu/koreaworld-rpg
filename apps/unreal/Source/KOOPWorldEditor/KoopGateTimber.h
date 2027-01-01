@@ -9,7 +9,8 @@ namespace KoopGate
 {
 class Timber : public Panels
 {
-    enum class Work { None, Rafter, End, Lotus, Grille, Shutter };
+    enum class Work { None, Rafter, End, Lotus, Grille, Shutter, Frame };
+    bool Compact=false;
 
     struct Panel
     {
@@ -168,9 +169,11 @@ class Timber : public Panels
         std::vector<Point> Strip;
         // All neighbouring strips share these edge samples.
         const double T=std::min(.117,7./F.Run);
-        constexpr int Rows=10;
+        // Keep the circular shoulder and each longitudinal join on both levels.
+        const int Columns=2+8*(Compact ? 9 : 13);
         for (double V:{0.,.011,.043,.117,.32,.66,.883,.957,.989,1.})
         {
+            if (Compact && (V==.32 || V==.66)) continue;
             const double Span=Length(Delta(Mix(F.P[1],F.P[3],V),Mix(F.P[0],F.P[2],V)));
             const double Radius=std::min(14.,Span*27./506.);
             const double Join=Ease(0.,T,std::min(V,1.-V));
@@ -185,13 +188,14 @@ class Timber : public Panels
                 const double Centre=32.5+63.*I;
                 for (int K=-6;K<=6;++K)
                 {
+                    if (Compact && (std::abs(K)==1 || std::abs(K)==3)) continue;
                     const double A=K*3.141592653589793/12.;
                     Put(Centre+27.*std::sin(A),std::max(0.,std::cos(A)));
                 }
             }
             Put(F.Width,0.);
         }
-        return Grid(2+8*13,Rows,Strip,F.Positive);
+        return Grid(Columns,int(Strip.size())/Columns,Strip,F.Positive);
     }
 
     // A rectangular painted end meets its circular arris along rays.
@@ -199,11 +203,13 @@ class Timber : public Panels
     // shallow carving at a single centre. Do not stack another face on it.
     bool Flower(const Panel& F,bool Palace,double Left,double Right,double X,double Y,double RX,double RY)
     {
-        constexpr int Sectors=32;
+        const int Sectors=Compact ? 16 : 32;
         std::vector<Point> Disk;
         const double Scale=std::min(RX*F.Span/F.Width,RY*F.Run/F.Height);
         for (double R:{1.2,1.,.923,.854,.76,.56,.394,.255,.147,0.})
         {
+            // The short profile still samples both sides of all eight petals.
+            if (Compact && (R==.923 || R==.255 || R==.147 || R==(Palace ? .394 : .56))) continue;
             for (int J=0;J<=Sectors;++J)
             {
                 const double Angle=(J%Sectors)*6.283185307179586/Sectors;
@@ -249,7 +255,7 @@ class Timber : public Panels
 
     // Diagonal grille pitches in the repainted palace atlas are 13 px.
     // The city gates put two spiral leaves in the very same rectangle.
-    static std::vector<double> Knots(int Size,bool Palace)
+    std::vector<double> Knots(int Size,bool Palace) const
     {
         if (!Palace)
         {
@@ -259,12 +265,14 @@ class Timber : public Panels
             return Rows;
         }
         std::vector<double> Rows={3.,5.,8.,10.,13.,15.,18.};
-        for (int I=0;I<200;++I)
+        if (Compact) Rows.push_back(21.);
+        else for (int I=0;I<200;++I)
         {
             const double X=(Size==256 ? 12.5 : 13.5)+I*13./6.;
             if (X>=Size-19.43) break;
             if (X>19.43) Rows.push_back(X);
         }
+        if (Compact) Rows.push_back(Size-21.);
         for (int I=6;I>=0;--I) Rows.push_back(Size-Rows[I]);
         return Rows;
     }
@@ -277,7 +285,9 @@ class Timber : public Panels
         const double D=std::min(M,N);
         const double Bar=1.-Ease(1.46,3.91,D);
         const double Frame=Ease(3.,5.,Rim)*(1.7+.83*Ease(8.,10.,Rim)-.57*Ease(13.,15.,Rim));
-        const double H=Blend(Frame,.10+1.64*Bar,Ease(18.,20.45,Rim));
+        // The compact frame keeps the same physical moulding. Its
+        // inner rectangle takes crossing bevels from the material.
+        const double H=Blend(Frame,F.Kind==Work::Frame ? 1.02 : .10+1.64*Bar,Ease(18.,20.45,Rim));
         return F.Sample(X-3.,Y-3.,H,1.-Ease(.05,1.9,H));
     }
     static Point Shutter(const Panel& F,const Chart& Layout,double X,double Y)
@@ -312,20 +322,90 @@ class Timber : public Panels
         const double Shade=Blend(1.-Mask,1.-Ease(.05,1.35,H),Ease(36.,39.,R));
         return F.Sample(X-3.,Y-3.,H,std::clamp(Shade,0.,1.));
     }
-    bool Window(const Panel& F,const Chart& Layout)
+    // Keep the full samples where relief or ink changes. Merge flat
+    // runs within each row, then stitch neighbouring rows exactly once.
+    bool Leaves(const Panel& F,int W,int H,std::vector<Point>& Field)
     {
+        Timber Full;
+        if (W!=126 || H!=62 || Vertices+W*H>1200000 || Indices+6*(W-1)*(H-1)>6000000) return false;
+        if (!Full.Grid(W,H,Field,F.Positive,false,true)) return false;
+        struct Knot {int X; Id Index;};
+        std::vector<Knot> Above,Row;
+        const auto Join=[&](Id A,Id B,Id C)
+        {
+            if (F.Positive) Face(A,B,C);
+            else Face(A,C,B);
+        };
+        for (int J=0;J<H;++J)
+        {
+            Row.clear();
+            const auto P=[&](int I)->const Point& {return Full.At(J*W+I);};
+            const auto Split=[&](auto&& Self,int A,int B)->void
+            {
+                // Bound the horizontal span to 26 chart pixels so that
+                // a thin turn of the spiral never stretches across a rail.
+                int Best=B-A>13 ? (B+A)/2 : 0;
+                double Error=1.;
+                for (int K=A+1;K<B;++K)
+                {
+                    const double T=double(K-A)/(B-A);
+                    const double Shade=std::abs(Blend(P(A).Tags[1],P(B).Tags[1],T)-P(K).Tags[1]);
+                    const Vec Offset=Delta(Mix(Position(P(A)),Position(P(B)),T),Position(P(K)));
+                    const Vec Tilt=Delta(Mix(Normal(P(A)),Normal(P(B)),T),Normal(P(K)));
+                    // Limit height error along a run to 2.5 mm. Give
+                    // extra weight to the two sides of the colour break.
+                    const bool Edge=std::abs(P(K).Tags[1]-.5f)<.26f;
+                    const double E=std::max({(Edge ? 24. : 6.)*Shade,4*Length(Offset),2.25*Length(Tilt)});
+                    if (E>Error) {Best=K; Error=E;}
+                }
+                if (!Best) return;
+                Self(Self,A,Best);
+                Row.push_back({Best,Place(P(Best))});
+                Self(Self,Best,B);
+            };
+            Row.push_back({0,Place(P(0))});
+            // Preserve both sides of the meeting stile, even on
+            // the two rows where the cross rail is exactly flat.
+            const int Centre=W/2;
+            Split(Split,0,Centre-2);
+            for (int I=Centre-2;I<=Centre+1;++I) Row.push_back({I,Place(P(I))});
+            Split(Split,Centre+1,W-1);
+            Row.push_back({W-1,Place(P(W-1))});
+            // Follow the shortest diagonal. Across a tie, match
+            // the ink just as the full resolution grid does.
+            if (J) for (std::size_t A=0,B=0;A+1<Above.size() || B+1<Row.size();)
+            {
+                const auto U=Above[A],V=Row[B];
+                const int Left=A+1<Above.size() ? Above[A+1].X-V.X : 2*W;
+                const int Right=B+1<Row.size() ? Row[B+1].X-U.X : 2*W;
+                if (Left<Right || (Left==Right &&
+                    std::abs(At(Above[A+1].Index).Tags[1]-At(V.Index).Tags[1])<=
+                    std::abs(At(Row[B+1].Index).Tags[1]-At(U.Index).Tags[1])))
+                    Join(U.Index,V.Index,Above[++A].Index);
+                else Join(U.Index,V.Index,Row[++B].Index);
+            }
+            Row.swap(Above);
+        }
+        return true;
+    }
+
+    bool Window(Panel F,const Chart& Layout)
+    {
+        if (Compact && Layout.Palace) F.Kind=Work::Frame;
         const auto Columns=Knots(256,Layout.Palace),Rows=Knots(128,Layout.Palace);
         std::vector<Point> Field;
         Field.reserve(Columns.size()*Rows.size());
         for (double Y:Rows) for (double X:Columns)
             Field.push_back(Layout.Palace ? Grille(F,X,Y) : Shutter(F,Layout,X,Y));
+        if (Compact && !Layout.Palace) return Leaves(F,int(Columns.size()),int(Rows.size()),Field);
         return Grid(int(Columns.size()),int(Rows.size()),Field,F.Positive,false,true);
     }
 
 public:
-    bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day)
+    bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day,bool Street=false)
     {
         *this=Timber{};
+        Compact=Street;
         Chart Layout;
         std::vector<unsigned char> Taken;
         if (!Layout.Read(Source,Day,Taken)) return false;

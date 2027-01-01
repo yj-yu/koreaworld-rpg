@@ -99,6 +99,8 @@
 
 첫 시네마틱 빌드에서 `KOOP_GATE_TIMBER`를 찾습니다. 세 곳 합계로 나나이트 변환 전 목재 삼각형은 30,052개에서 3,072,760개가 됩니다. 그중 26,776개는 그림과 위치를 포함해 원본 그대로입니다. 공용 모델을 고칠 때는 원래 그림과 입체 목재의 모서리, 지붕과의 접점, C++ 판독기 검사와 실제 기기의 페이지 사용량을 함께 확인합니다.
 
+일반 렌더링은 같은 원본에서 준비한 거리용 목재를 먼저 씁니다. 광화문 287,760개, 숭례문 281,534개, 흥인지문 302,536개로 세 곳에 삼각형 871,830개입니다. 화면 크기 기준은 0.43이고 그보다 작아지면 원본을 씁니다. 처마 끝과 여덟 꽃잎, 창틀 높이를 맞추고 광화문 창살의 경사는 재질로 표현합니다. 두 도성문의 나선은 실제 그림의 칠과 굴곡을 따라 촘촘한 부분을 정합니다. 실기에서 `r.Nanite 0`과 `1`로 창틀 옆을 지나며 선의 끊김, 밤의 불빛, 나선 바깥 금테의 반짝임을 확인합니다. 처마 높이와 깎은 깊이는 시각적 추정이며 면 수는 변환 입력 기준입니다.
+
 재질만 수정할 때는 [서까래와 창호](Source/KOOPWorldEditor/KoopGateTimber.inl), [기와](Source/KOOPWorldEditor/KoopGateTiles.inl), [현판](Source/KOOPWorldEditor/KoopGateTablet.inl)에서 해당 파일을 고칩니다. 각 부위의 재질 코드를 바꾸면 해당 부위의 빌드 키가 바뀝니다. 공통 셰이더 연결을 바꾸면 다른 장소도 갱신됩니다. 팔레트의 색과 위치는 `GateDyes` 표 한 곳에서 관리합니다.
 
 ### 장면별 확인
@@ -327,6 +329,8 @@ Walk under both rows at Gwanghwamun. Check the flowers between rows and the 64 d
 The [editor](Source/KOOPWorldEditor/KoopGateTimber.h) distinguishes the [palace paint](../../scripts/blender/gwanghwamun_paint.py) from the [city gate paint](../../scripts/blender/gen_hanyang_gates.py) at the same UVs. It fits 1,984 rounded rafters to the tapered panels, follows the actual spiral in the atlas and samples the palette once per bake. The curvature and cutting depth are visual estimates. Keep both maps on UV0. Reserve UV1 for the editor, preserve each gate's emissive tint and let authored art take precedence.
 
 Check for `KOOP_GATE_TIMBER` on the first cinematic bake. Total timber input across the three gates goes from 30,052 to 3,072,760 triangles before Nanite. The 26,776 untouched triangles keep their original vertex data. No extra texture or material slot is needed. Run `node tests/pc-unreal.mjs` to check the paint, all shared strip edges, unchanged faces and fallback. On hardware compare the base and cinematic profiles at the same view and time, including residency, virtual shadow pages and frame time.
+
+Conventional rendering starts at an authored street level from the same chart. Timber uses 287,760 triangles at Gwanghwamun, 281,534 at Sungnyemun and 302,536 at Heunginjimun (871,830 total). Below screen size 0.43 keep the source. Keep the shoulders of the rafters, eight flower lobes and the moulded frames. Shade the palace lattice bevels in the material. Let the original ink and relief guide the spacing around both spiral shutters. Compare `r.Nanite 0` and `1` while walking past the gold rings at an angle. Check the meeting stile, glow and the transition under the eaves. Carving depth is estimated. Measure costs on the target hardware.
 
 Edit the matching [timber](Source/KOOPWorldEditor/KoopGateTimber.inl), [tile](Source/KOOPWorldEditor/KoopGateTiles.inl) or [tablet](Source/KOOPWorldEditor/KoopGateTablet.inl) material to invalidate only that finish. Keep shared shader wiring in `KoopMaterials.h`. Its revision affects other places as well. The cook and shader checks both read the `GateDyes` palette table.
 

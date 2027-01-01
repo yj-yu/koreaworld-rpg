@@ -140,7 +140,7 @@ static void RoofTest(const std::string& Site,int Ends,int Laps)
     assert(!Model.Form({},Atlas));
 }
 
-static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windows)
+static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windows,bool Street=false)
 {
     using namespace KoopGate;
     auto Data=Read(Site+"-wood.kwm"),Paper=Read(Site+".kwt");
@@ -149,12 +149,14 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
     assert(Source.Open(Data.data(),Data.size()));
     assert(Atlas.Open(Paper.data(),Paper.size()));
     Timber Model;
-    assert(Model.Form(Source,Atlas));
+    assert(Model.Form(Source,Atlas,Street));
     assert(Model.Vertices<1200000 && Model.Indices%3==0 && Model.Indices<6000000);
     const bool Palace=Site=="gwanghwamun-gate";
     const int Ends=Palace ? Rafters/2 : 0;
-    int FaceCount[6]{};
-    double Low[6]={1.,1.,1.,1.,1.,1.},High[6]{};
+    const int Lattice=Palace ? (Street ? 6 : 4) : 5;
+    int FaceCount[7]{};
+    double Low[7]={1.,1.,1.,1.,1.,1.,1.},High[7]{};
+    double Charts=0.;
     std::map<Vec,int> Edges;
     for (Id I=0;I<Model.Vertices;++I)
     {
@@ -162,7 +164,7 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
         const double U=1024.*P.UV[0],V=1024.*P.UV[1];
         assert(std::abs(Length(Normal(P))-1.)<.001);
         const int K=int(P.Tags[0]);
-        assert(K>=0 && K<=5 && K==P.Tags[0] && P.Tags[1]>=0 && P.Tags[1]<=1);
+        assert(K>=0 && K<=6 && K==P.Tags[0] && P.Tags[1]>=0 && P.Tags[1]<=1);
         if (!K) continue;
         Low[K]=std::min(Low[K],double(P.Tags[1]));
         High[K]=std::max(High[K],double(P.Tags[1]));
@@ -173,7 +175,7 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
         }
         if (K==2) assert(Palace && U>=451. && U<=701. && V>=947. && V<=1005.);
         if (K==3) assert(U>=3. && U<=125. && V>=555. && V<=677.);
-        if (K>=4) assert((K==4)==Palace && U>=259. && U<=509. && V>=427. && V<=549.);
+        if (K>=4) assert(K==Lattice && U>=259. && U<=509. && V>=427. && V<=549.);
     }
     assert(Edges.size()>=std::size_t(6*Rafters));
     for (const auto& Edge:Edges) assert(Edge.second%2==0);
@@ -194,6 +196,13 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
         const auto& Q=Model.At(Model.Index(I+1));
         const auto& R=Model.At(Model.Index(I+2));
         const int K=int(P.Tags[0]);
+        if (K==Lattice)
+        {
+            const double U=Q.UV[0]-P.UV[0],V=Q.UV[1]-P.UV[1];
+            const double Area=.5*1024.*1024.*std::abs(U*(R.UV[1]-P.UV[1])-V*(R.UV[0]-P.UV[0]));
+            assert(Area>.25);
+            Charts+=Area;
+        }
         assert(K==Q.Tags[0] && K==R.Tags[0]);
         ++FaceCount[K];
         if (K==0)
@@ -207,14 +216,25 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
         assert(Length(Face)>.00001);
         assert(Dot(Unit(Face),Unit(Add(Add(Normal(P),Normal(Q)),Normal(R))))>.61);
     }
+    assert(std::abs(Charts-250.*122.*Windows)<.01);
     assert(FaceCount[0]+2*(Rafters+Flowers+Windows+Ends)==int(Source.Indices/3));
-    assert(FaceCount[1]>800*Rafters && FaceCount[2]>=800*Ends && FaceCount[3]>=250*Flowers);
-    assert(FaceCount[Palace ? 4 : 5]>10000*Windows);
-    for (int K=1;K<6;++K) if (FaceCount[K]) assert(High[K]-Low[K]>.45);
-    std::cout<<Site<<" timber "<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
+    if (Street)
+    {
+        assert(Model.Indices/3<325000);
+        assert(FaceCount[1]==1022*Rafters && FaceCount[2]==144*8*Ends && FaceCount[3]==144*Flowers);
+        if (Palace) assert(FaceCount[Lattice]==450*Windows);
+        else assert(FaceCount[Lattice]>3000*Windows && FaceCount[Lattice]<6500*Windows);
+    }
+    else
+    {
+        assert(FaceCount[1]>800*Rafters && FaceCount[2]>=800*Ends && FaceCount[3]>=250*Flowers);
+        assert(FaceCount[Lattice]>10000*Windows);
+    }
+    for (int K=1;K<7;++K) if (FaceCount[K]) assert(High[K]-Low[K]>.45);
+    std::cout<<Site<<(Street ? " street timber " : " timber ")<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
              <<Edges.size()<<" shared points, "<<FaceCount[0]<<" unmodified triangles\n";
     Paper[24+4*(488*1024+320)+1]=Paper[24+4*(522*1024+320)+1];
-    assert(!Model.Form(Source,Atlas) && !Model.Vertices && !Model.Indices);
+    assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
     assert(!Model.Form(Source,{}));
 }
 
@@ -229,4 +249,7 @@ int main()
     TimberTest("gwanghwamun-gate",132,276,64);
     TimberTest("sungnyemun",58,464,28);
     TimberTest("heunginjimun",58,464,28);
+    TimberTest("gwanghwamun-gate",132,276,64,true);
+    TimberTest("sungnyemun",58,464,28,true);
+    TimberTest("heunginjimun",58,464,28,true);
 }
