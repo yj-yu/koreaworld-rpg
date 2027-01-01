@@ -2235,6 +2235,7 @@ export async function createCityInteract(g) {
   }
   return {
     metroQuote, metroRun, metroEnter, metroExit, railTell, busQuote, busEnter, metroHour:hourNow,
+    airportFare: () => airportFare.snapshot(), airportFareHistory: () => airportFare.history(), cancelAirportFare: id => airportFare.cancel(id),
     register: p => providers.push(p), show,
     activityShop, findOpenShop,
     mealStops(x,z) {
