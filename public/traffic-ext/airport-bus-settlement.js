@@ -27,13 +27,29 @@ function publish(sv, value, save) {
 export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   let state = read(sv.airportBusSettlement);
   publish(sv, state);
-  const snapshot = () => ({
-    balance: state.balance,
-    transfer: !!state.transfer && now() - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000,
-    transferTo: state.transfer?.to || '',
-    active: state.active ? { charged: state.active.charged, transfer: state.active.transfer } : null,
-    ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
-  });
+  const snapshot = () => {
+    const at = now();
+    clearExpired(at);
+    const transferValid = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    return {
+      balance: state.balance,
+      transfer: transferValid,
+      transferTo: transferValid ? state.transfer.to : '',
+      transferStartedAt: transferValid ? state.transfer.at : null,
+      transferExpiresAt: transferValid ? state.transfer.at + TRANSFER_WINDOW_MIN * 60000 : null,
+      active: state.active ? {
+        id: state.active.id,
+        route: state.active.route,
+        from: state.active.from,
+        to: state.active.to,
+        charged: state.active.charged,
+        transfer: state.active.transfer,
+        at: state.active.at,
+      } : null,
+      // The UI receives copies so an old render cannot mutate the ledger.
+      ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
+    };
+  };
   const persist = () => publish(sv, state, save);
   const clearExpired = at => {
     if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) state.transfer = null;
