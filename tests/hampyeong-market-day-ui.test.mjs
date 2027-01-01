@@ -32,3 +32,13 @@ test('saved state restores the selected stop and next service day clears detour 
   assert.equal(restored.state.phase, 'normal');
   assert.equal(restored.state.selectedReplacement, null);
 });
+
+test('UI-facing summary exposes walk lifecycle for the selected replacement', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  service.selectReplacement('hampyeong-market-east');
+  assert.equal(makeMarketSummary(service, { label: '장날 우회 운행', minute: 360 }).walk.status, 'idle');
+  service.beginWalking('hampyeong-market-east', 360);
+  assert.equal(makeMarketSummary(service, { label: '장날 우회 운행', minute: 360 }).walk.status, 'walking');
+  service.arriveWalking({ distanceM: 20, minute: 363 });
+  assert.equal(makeMarketSummary(service, { label: '장날 우회 운행', minute: 363 }).walk.status, 'completed');
+});
