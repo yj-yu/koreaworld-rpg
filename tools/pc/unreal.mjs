@@ -128,8 +128,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         // Authored tiers and all texture coordinates stay in the artist's control.
         const panes = category==='prop' && tier==='base' && surface.maps ?
           paneCoordinates(id,node,prim,coords) : undefined;
-        if (panes) surface.paneGrid=panes.paneGrid;
-        else if (category==='prop' && tier==='base' && surface.maps) {
+        if (panes) {
+          surface.paneGrid=panes.paneGrid;
+          if (panes.paneRail) surface.paneRail=panes.paneRail;
+        } else if (category==='prop' && tier==='base' && surface.maps) {
           const bands=officeBands(id,node,prim,coords);
           if (bands) surface.officeBands=bands;
           else if (lobbySurface(id,node,prim,coords)) surface.lobby=true;

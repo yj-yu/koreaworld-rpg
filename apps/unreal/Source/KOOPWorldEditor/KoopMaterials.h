@@ -2940,12 +2940,21 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
                 "// Narrow the painted bars at close range. All offsets are relative to\n"
                 "// this bay. Far views use the original, mip-filtered window density.\n"
                 "float2 uv=frac(RoadTag);\n"
-                "float2 edge=.5-abs(uv-.5);\n"
+                "// A painted crossbar divides the opening. Narrow each side\n"
+                "// on its own, preserving the original light mask at the rail.\n"
+                "float2 spanUV=float2(1.,1.);\n"
+                "if (Divider>0. && Divider<1.) {\n"
+                "    float low=uv.y<Divider ? 0. : Divider;\n"
+                "    spanUV.y=uv.y<Divider ? Divider : 1.-Divider;\n"
+                "    focus*=smoothstep(.012,.039+min(.05,px.y),abs(uv.y-Divider));\n"
+                "    uv.y=(uv.y-low)/spanUV.y;\n"
+                "}\n"
+                "float2 edge=(.5-abs(uv-.5))*spanUV;\n"
                 "float2 seal=float2(Grid.z,Band);\n"
                 "float2 scale=float2(Grid.x,-Grid.y);\n"
                 "float2 full=1.-smoothstep(.025,.14,px);\n"
                 "float2 open=smoothstep(0.,float2(.048,.032)+min(px,.055),edge);\n"
-                "float2 bias=(1.-2.*uv)*min(.30,1.84*seal)*full*open;\n"
+                "float2 bias=(1.-2.*uv)*min(.30*spanUV,1.84*seal)*full*open;\n"
                 "float2 border=Grid.xy*seal;\n"
                 "float2 st=clamp(Ribbon+scale*bias,border,1.-border);\n"
                 "float2 aa=clamp(px*.6,.002,.09);\n"
@@ -2954,6 +2963,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Probe->OutputType=CMOT_Float4;
             Input(Probe,TEXT("Grid"),Grid);
             Input(Probe,TEXT("Band"),Grid,4);
+            Input(Probe,TEXT("Divider"),Param(TEXT("PaneRail"),0,2430));
             Input(Probe,TEXT("Metal"),Metallic);
             Data->Metallic.Connect(0,Half(Probe,true,700));
             auto* Pane=Half(Probe,false,-1010);

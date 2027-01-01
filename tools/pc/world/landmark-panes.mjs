@@ -77,6 +77,18 @@ function layout(mat,leveled) {
       if (repeated(pitch) && repeated(2*pitch) && repeated(3*pitch) && !repeated(Math.floor(pitch/2)))
         return {kind:'leveled',width,height,pitch,stride:4,band:repeated(1)?2:1,rows:Math.floor((height-24)/pitch)};
     }
+    // The coastal kit paints a second, narrower rail above the sill.
+    // Read the last real floor, excluding the bronze roof wash above it.
+    if (w===128 && height===256 && repeated(10) && repeated(20) && !repeated(5)) {
+      const pitch=10,rail=3;
+      const marked=y=>samples.every(x=>colour(x,y)===colour(0,height-1) &&
+        colour(x,y-rail)===colour(0,height-1-rail) &&
+        emission(x,y)===emission(0,height-1) && emission(x,y-rail)===emission(0,height-1));
+      let rows=0;
+      while ((rows+1)*pitch<=height-24 && marked(height-1-rows*pitch)) rows++;
+      if (rows>=4 && colour(0,height-1)!==colour(0,height-1-rail))
+        return {kind:'leveled',width,height,pitch,stride:4,band:1,rail,rows};
+    }
     return;
   }
   // scripts/lib/civic-glass.mjs also permits custom panels anywhere under
@@ -211,5 +223,7 @@ export function paneCoordinates(id,node,prim,coords) {
     } else out[0]=out[1]=0;
     return out;
   }};
-  return {channels:[coords.channels[0],tag],paneGrid:[stride/width,pitch/height,.5/stride,band*.5/pitch]};
+  const result={channels:[coords.channels[0],tag],paneGrid:[stride/width,pitch/height,.5/stride,band*.5/pitch]};
+  if (grid.rail) result.paneRail=grid.rail/pitch;
+  return result;
 }

@@ -564,6 +564,12 @@ class LocalTools(unittest.TestCase):
         part = {"material": "prop", "maps": {"albedo": entry, "glow": entry}, "surfaceKey": key,
                 "normalScale": 1, "occlusion": 1, "paneGrid": [8/512, 12/512, 1/16, 1/24]}
         self.assertEqual(prepare.check_surface(self.path, part, {}), "_P" + key)
+        self.assertEqual(prepare.check_surface(self.path, {**part, "paneRail": .3}, {}), "_P" + key)
+        for split in (False, 0, .03, .94, 1, float("nan")):
+            with self.assertRaisesRegex(ValueError, "pane rail"):
+                prepare.check_surface(self.path, {**part, "paneRail": split}, {})
+        with self.assertRaisesRegex(ValueError, "pane rail"):
+            prepare.check_surface(self.path, {"paneRail": .3}, {})
         for edit in ({"maps": None}, {"alpha": "Blend"}, {"paneGrid": []}, {"paneGrid": [1, 2, 3, 4]},
                      {"paneGrid": [.2, .1, .2, float("nan")]}, {"maps": {"albedo": entry}},
                      {"maps": {"albedo": entry, "glow": {**entry, "uv": 1}}}):

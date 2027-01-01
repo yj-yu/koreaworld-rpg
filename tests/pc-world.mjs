@@ -76,10 +76,11 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
 {
   const {default:assert}=await import('node:assert/strict');
   const {readFileSync}=await import('node:fs');
-  const {landmarkDetail,pairedWindows,paintedBars}=await import('../tools/pc/world/landmark-art.mjs');
+  const {landmarkDetail,pairedWindows,paintedBars,paintedSills}=await import('../tools/pc/world/landmark-art.mjs');
   const {inspect}=await import('../tools/pc/catalog.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
-  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis','lotte-tower']) {
+  for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis','lotte-tower',
+      'songdo-campustown-rise-d','ulsan-taehwa-river-rise-a','yeosu-ungcheon-101']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const model=await landmarkDetail(id,raw);
@@ -93,6 +94,34 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     assert.equal(root.listTextures().length,0);
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
+    if (['songdo-campustown-rise-d','ulsan-taehwa-river-rise-a','yeosu-ungcheon-101'].includes(name)) {
+      const {PNG}=await import('pngjs');
+      const source=(await readModel(raw,id)).getRoot();
+      const glass=source.listNodes().find(n=>n.getName()===name+'_water');
+      const pane=glass.getMesh().listPrimitives()[0],uv=pane.getAttribute('TEXCOORD_0');
+      assert.equal(paintedBars(glass,pane).length,0,'Do not add unpainted posts');
+      const plans=paintedSills(glass,pane);
+      assert.ok(plans.length>0 && addition.triangles%12===0);
+      const offsets=new Set();
+      for (const {panel,lines} of plans) {
+        const {start,indices,grid}=panel;
+        assert.ok(start+6<=glass.getExtras().standardCount);
+        const from=uv.getElement(indices[0],[])[1],to=uv.getElement(indices[2],[])[1];
+        for (const {k,at} of lines) {
+          const centre=(1-from+(from-to)*at)*grid.height;
+          assert.ok(Math.abs(centre-k-(k%grid.pitch ? .5 : grid.band*.5))<.01);
+          offsets.add(k%grid.pitch);
+        }
+      }
+      assert.deepEqual([...offsets].sort(),name.startsWith('yeosu')?[0,3]:[0]);
+      const {panel,lines}=plans[0],{k}=lines[0],start=panel.start;
+      const night=pane.getMaterial().getEmissiveTexture();
+      const pixels=PNG.sync.read(Buffer.from(night.getImage()));
+      const x=Math.round(uv.getElement(panel.indices[0],[])[0]*pixels.width);
+      pixels.data[4*((pixels.height-1-k)*pixels.width+x)]^=1;
+      night.setImage(PNG.sync.write(pixels));
+      assert.ok(!paintedSills(glass,pane).some(p=>p.panel.start===start && p.lines.some(l=>l.k===k)));
+    }
     if (name==='songdo-campustown-rise-a') {
       const source=(await readModel(raw,id)).getRoot();
       const glass=source.listNodes().find(n=>n.getName()===name+'_water');
@@ -217,7 +246,8 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     }
     assert.deepEqual(encodeMesh(node,prim,true,coords),bytes);
   }
-  for (const name of ['wonju-nhis','cheonan-pentaport-101','songdo-campustown-rise-a','busan-ipark-1','paju-unjeong-rise-a']) {
+  for (const name of ['wonju-nhis','cheonan-pentaport-101','songdo-campustown-rise-a','busan-ipark-1','paju-unjeong-rise-a',
+      'yeosu-ungcheon-101']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const root=(await readModel(raw,id)).getRoot();
@@ -233,6 +263,7 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
       const before=encodeMesh(node,prim,true,original),after=encodeMesh(node,prim,true,tags);
       const count=after.readUInt32LE(4),index=16+56*count;
       assert.ok(tags.paneGrid.every(n=>n>0 && n<=.5));
+      assert.equal(tags.paneRail,name.startsWith('yeosu') ? .3 : undefined);
       for (let j=index;j<after.length;j+=12) {
         const marks=[0,4,8].map(k=>after.readFloatLE(16+56*after.readUInt32LE(j+k)+32)>1);
         assert.ok(marks.every(v=>v===marks[0]));

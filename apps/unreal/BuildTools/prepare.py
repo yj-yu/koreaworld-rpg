@@ -253,12 +253,16 @@ def check_surface(directory, part, textures):
                and "alpha" not in part and "paneGrid" not in part and set(maps or {}) == {"albedo", "glow"}
                and maps["albedo"]["uv"] == 0 and maps["glow"]["uv"] == 1
                and maps["albedo"]["hash"] == maps["glow"]["hash"], "Invalid office strip")
+    if "paneRail" in part:
+        ensure("paneGrid" in part and type(part["paneRail"]) in (int, float), "Invalid pane rail")
     if "paneGrid" in part:
         grid = part["paneGrid"]
         ensure(isinstance(grid, list) and len(grid) == 4 and
                all(type(v) in (float, int) and 0 < v <= .5 for v in grid) and
                "alpha" not in part and set(maps or {}) == {"albedo", "glow"} and
                all(item.get("uv") == 0 for item in maps.values()), "Invalid pane grid")
+        if "paneRail" in part:
+            ensure(2*grid[3] < part["paneRail"] < 1-2*grid[3], "Invalid pane rail")
     if maps is None:
         ensure("surfaceKey" not in part, "Unexpected surface key")
         return ""

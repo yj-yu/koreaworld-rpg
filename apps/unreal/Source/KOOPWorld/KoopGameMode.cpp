@@ -136,6 +136,13 @@ bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& P
     double Grid[4];
     for (int32 I=0;I<4;++I)
         if (!(*Values)[I]->TryGetNumber(Grid[I]) || !(Grid[I]>0. && Grid[I]<=.5)) return false;
+    if (Part.HasField(TEXT("paneRail")))
+    {
+        double Split=0.;
+        if (!Part.TryGetNumberField(TEXT("paneRail"),Split) ||
+            !(Split>2.*Grid[3] && Split<1.-2.*Grid[3])) return false;
+        Mat->SetScalarParameterValue(TEXT("PaneRail"),float(Split));
+    }
     Mat->SetVectorParameterValue(TEXT("PaneGrid"),FLinearColor(Grid[0],Grid[1],Grid[2],Grid[3]));
     return true;
 }

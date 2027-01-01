@@ -80,7 +80,7 @@ EXTRA = {
                         "MapStrength":"float", "Finish":"float", "Metal":"float", "Lights":"float3",
                         "Mask0":"float4", "Mask1":"float4", "Mask2":"float4", "Mask3":"float4"},
     "Brook ripples": {"Current": "float4"},
-    "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
+    "Pane sampling": {"Grid":"float3", "Band":"float", "Divider":"float", "Metal":"float"},
     "Office trace": {"Eye":"float3", "Amount":"float", "UpperA":"float4", "UpperB":"float4",
                      "LowerA":"float4", "LowerB":"float4"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},

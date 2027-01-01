@@ -24,7 +24,7 @@ function rails(bounds) {
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
-  function rail(a,b,front,half,depth,tint) {
+  function rail(a,b,front,half,depth,tint,ledge=false) {
     const side=b.clone().sub(a).normalize().cross(front);
     // Keep even corner highlights inside the original bounding box.
     for (const p of [a,b]) for (const k of [0,1,2]) {
@@ -35,7 +35,11 @@ function rails(bounds) {
     }
     if (depth<(tint ? .022 : .012)) return;
     const edge=(p,t,h)=>p.clone().addScaledVector(side,half*t).addScaledVector(front,h);
-    const profile=tint ? [[-1,0,.047],[-.98,.011,.083],[-.8,.013,.37],[-.79,depth-.005,.82],
+    // The ledge runs left to right. Give the sloping cap a rolled lip
+    // above a recessed drip, with fewer faces than a vertical post.
+    const profile=ledge ? [[-1,0,.15],[-.94,.012,.27],[-.55,.016,.48],[-.52,depth-.005,.86],
+      [-.32,depth,1],[.71,depth,.92],[1,0]] :
+      tint ? [[-1,0,.047],[-.98,.011,.083],[-.8,.013,.37],[-.79,depth-.005,.82],
       [-.65,depth,1],[.65,depth,.82],[.79,depth-.005,.37],[.8,.013,.083],[.98,.011,.047],[1,0]] :
       [[-1,0,.48],[-.72,depth,1],[.72,depth,.48],[1,0]];
     for (let i=0;i+1<profile.length;i++) {
@@ -63,7 +67,7 @@ function rails(bounds) {
 // Some kits already have fins, columns and deep spandrels. Index those
 // faces once in horizontal cells. A conservative interval test in wall
 // space drops concealed strips, including rails hidden by a sloping panel.
-function blockers(scene) {
+function blockers(scene,ledges=false) {
   const cells=new Map();
   const cell=v=>Math.floor(v/6);
   scene.traverse(node=>{
@@ -77,7 +81,7 @@ function blockers(scene) {
       for (let j=0;j<(idx?.getCount()??vertices.length);j+=3) {
         const a=at(j),b=at(j+1),c=at(j+2);
         const lo=Math.min(a.y,b.y,c.y),hi=Math.max(a.y,b.y,c.y);
-        if (hi-lo<.004) continue;
+        if (!ledges && hi-lo<.004) continue;
         const face={a,b,c,lo,hi};
         const left=cell(Math.min(a.x,b.x,c.x)-.65),right=cell(Math.max(a.x,b.x,c.x)+.65);
         const back=cell(Math.min(a.z,b.z,c.z)-.65),front=cell(Math.max(a.z,b.z,c.z)+.65);
@@ -89,6 +93,7 @@ function blockers(scene) {
       }
     }
   });
+  if (ledges) return (plan,rail)=>visibleSills(plan.panel,plan.lines,cells,cell,rail);
   return (start,finish,n,draw)=>{
     const hidden=[];
     const along=p=>(p.x-start.x)*n.z-(p.z-start.z)*n.x;
@@ -245,28 +250,125 @@ function fitSash({origin,up,across,front,pattern},rail) {
   }
 }
 
+function leveledMaps(node,prim) {
+  const count=node.getExtras().standardCount,mat=prim.getMaterial();
+  const day=mat?.getBaseColorTexture(),mask=mat?.getEmissiveTexture();
+  if (!mat || !prim.getIndices() || !Number.isSafeInteger(count) || count<=0 || count%3 || count>prim.getIndices().getCount() ||
+      mat.getName()!==node.getName() || day?.getSize().join('/')!=='256/256' ||
+      mask?.getSize().join('/')!=='128/256') return;
+  const panels=windowPanels(node,prim).filter(p=>p.grid.kind==='leveled' && p.start+6<=count && p.levels>=2);
+  if (!panels.length) return;
+  const uv=prim.getAttribute('TEXCOORD_0');
+  const image=PNG.sync.read(Buffer.from(day.getImage())),night=PNG.sync.read(Buffer.from(mask.getImage()));
+  const rgb=(x,y)=>image.data.readUIntBE(4*(y*image.width+x),3);
+  const glow=(x,y)=>night.data.readUIntBE(4*(y*night.width+Math.floor(x/2)),3);
+  return {uv,panels,rgb,glow};
+}
+
+// Clip occupied spans in the plane of this particular wall. Include
+// sloped returns, piers and the tops and undersides of balcony slabs.
+function visibleSills(panel,lines,index,cell,rail) {
+  const {origin,up,across,front}=panel,axis=across.clone().normalize();
+  const end=origin.clone().add(across),span=across.length(),faces=new Set();
+  // Millimetre rounding of the source corners can skew the two axes.
+  // Use the dual basis for clipping and the original basis for extrusion.
+  const height=up.length(),rise=up.clone().normalize();
+  const skew=axis.dot(rise),factor=1/(1-skew*skew);
+  const range=k=>[cell(Math.min(origin[k],end[k])-.75),cell(Math.max(origin[k],end[k])+.75)];
+  const [a,b]=range('x'),[c,d]=range('z');
+  for (let x=a;x<=b;x++) for (let z=c;z<=d;z++) {
+    for (const f of index.get(x+','+z)??[]) if (f.hi>=origin.y && f.lo<=origin.y+up.y) faces.add(f);
+  }
+  const local=p=>{
+    const delta=p.clone().sub(origin);
+    const x=axis.dot(delta),y=rise.dot(delta);
+    return new Vector3((x-skew*y)*factor,(y-skew*x)*factor,front.dot(delta));
+  };
+  function clip(shape,key,edge,sign) {
+    const next=[];
+    let p=shape.at(-1);
+    for (const q of shape) {
+      const hit=(q[key]-edge)*sign>=0;
+      if (hit!==((p[key]-edge)*sign>=0))
+        next.push(p.clone().lerp(q,(edge-p[key])/(q[key]-p[key])));
+      if (hit) next.push(q);
+      p=q;
+    }
+    return next;
+  }
+  for (const f of faces) {
+    const shape=clip(clip([local(f.a),local(f.b),local(f.c)],'z',.004,1),'z',1.15,-1);
+    if (!shape.length) continue;
+    for (const {y,half,hidden,at} of lines) {
+      const centre=at*height;
+      if (y+half+.025<f.lo || y-half-.025>f.hi) continue;
+      const strip=clip(clip(shape,'y',centre-half,1),'y',centre+half,-1);
+      if (!strip.length) continue;
+      const positions=strip.map(v=>v.x);
+      hidden.push([Math.min(...positions)-.008,Math.max(...positions)+.008]);
+    }
+  }
+  for (const {at:row,half,depth,tint,hidden} of lines) {
+    const at=x=>origin.clone().addScaledVector(up,row).addScaledVector(axis,x);
+    let cursor=.014;
+    const stop=span-.014;
+    hidden.push([stop,stop]);
+    for (const [lo,hi] of hidden.sort((l,r)=>l[0]-r[0])) {
+      const to=Math.min(lo,stop);
+      if (to>cursor+.32) rail(at(cursor),at(to),front,half,depth,tint,true);
+      cursor=Math.max(hi,cursor);
+      if (cursor>=stop) break;
+    }
+  }
+}
+
+// Some glazed walls have no painted verticals. On those, keep only
+// ledges that are continuous in both the day image and its half-width
+// night mask. Use the actual UV endpoints, including half-pixel offsets.
+export function paintedSills(node,prim,info=leveledMaps(node,prim)) {
+  if (!info) return [];
+  const {uv,panels,rgb,glow}=info,plans=[];
+  for (const panel of panels) {
+    const {grid,indices,origin,up,levels}=panel;
+    const {width,height,pitch,band,rail}=grid;
+    const [u,v]=uv.getElement(indices[0],[]),[s,t]=uv.getElement(indices[2],[]);
+    const from=Math.round(u*width),to=Math.round(s*width),base=(1-v)*height;
+    if (to-from<4 || Math.abs(from-u*width)>.01 || Math.abs(to-s*width)>.01) continue;
+    const lines=[],low=Math.round(base/pitch);
+    for (const offset of rail ? [0,rail] : [0]) {
+      const ink=rgb(from,height-1-offset),lamp=glow(from,height-1-offset);
+      const half=offset ? .032 : .052,depth=offset ? .047 : .068;
+      // Sample the complete span of the separator at every storey.
+      for (let j=low;j<low+levels;j++) {
+        const k=j*pitch+offset;
+        const at=(k+(offset ? .5 : band*.5)-base)/((v-t)*height);
+        if (Math.min(at,1-at)*up.y<half+.01) continue;
+        const row=height-1-k;
+        let solid=true,pane=false;
+        for (let x=from;x<to;x++) {
+          if (rgb(x,row)!==ink || glow(x,row)!==lamp) { solid=false; break; }
+          pane||=rgb(x,row-band)!==ink;
+        }
+        if (solid && pane) lines.push({y:origin.y+at*up.y,half,depth,tint:new Color(ink),hidden:[],k,at});
+      }
+    }
+    if (lines.length) plans.push({panel,lines});
+  }
+  return plans;
+}
+
 // The leveled kit packs two vertical runs onto the same sheet. A
 // standard opening can span just one run or begin several floors up.
 // The close range already carries ledges, piers and roof metalwork.
 // Lift a separator only when the same solid strip is painted all the
 // way up the actual opening with different glass on either side.
-export function paintedBars(node,prim) {
-  const count=node.getExtras().standardCount,mat=prim.getMaterial();
-  const day=mat?.getBaseColorTexture(),mask=mat?.getEmissiveTexture();
-  if (!mat || !prim.getIndices() || !Number.isSafeInteger(count) || count<=0 || count%3 || count>prim.getIndices().getCount() ||
-      mat.getName()!==node.getName() || day?.getSize().join('/')!=='256/256' ||
-      mask?.getSize().join('/')!=='128/256') return [];
-  const uv=prim.getAttribute('TEXCOORD_0'),bars=[];
-  let image,night;
-  const rgb=(x,y)=>image.data.readUIntBE(4*(y*image.width+x),3);
-  const glow=(x,y)=>night.data.readUIntBE(4*(y*night.width+Math.floor(x/2)),3);
-  for (const {start,grid,indices,origin,up,across,front,levels} of windowPanels(node,prim)) {
-    if (grid.kind!=='leveled' || start+6>count || levels<2) continue;
+export function paintedBars(node,prim,info=leveledMaps(node,prim)) {
+  if (!info) return [];
+  const {panels,uv,rgb,glow}=info,bars=[];
+  for (const {start,grid,indices,origin,up,across,front,levels} of panels) {
     const {height,width,stride,pitch,band}=grid;
     const [u,v]=uv.getElement(indices[0],[]),right=uv.getElement(indices[2],[])[0]*width;
     const left=u*width,first=Math.round((1-v)*height/pitch);
-    image??=PNG.sync.read(Buffer.from(day.getImage()));
-    night??=PNG.sync.read(Buffer.from(mask.getImage()));
     for (let x=stride*Math.ceil((left+1)/stride);x+2<right;x+=stride) {
       const at=(x+.5-left)/(right-left),length=across.length();
       if (Math.min(at,1-at)*length<.13 || x<1) continue;
@@ -304,14 +406,21 @@ export async function landmarkDetail(id,bytes) {
   if (root.listExtensionsUsed().some(ext=>!allowed.includes(ext.extensionName)) || root.listScenes().length!==1 || root.listAnimations().length) return;
   const bounds=getBounds(scene),frames=rails(bounds);
   if (jamsil) for (const panel of entranceHardware(root)) dressEntrance(panel,frames);
-  let exposed;
+  let exposed,ledges;
   for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives()??[]) {
     const mat=prim.getMaterial();
     if (dual && node.getName()===sash)
       for (const piece of pairedWindows(node,prim)) fitSash(piece,frames.rail);
     if (mat?.getName()!==name) continue;
     if (node.getExtras().standardCount!==undefined) {
-      for (const {a,b,front,tint} of paintedBars(node,prim)) {
+      const sheet=leveledMaps(node,prim);
+      if (!sheet) continue;
+      const posts=paintedBars(node,prim,sheet);
+      if (!posts.length) for (const plan of paintedSills(node,prim,sheet)) {
+        ledges??=blockers(scene,true);
+        ledges(plan,frames.rail);
+      }
+      for (const {a,b,front,tint} of posts) {
         exposed??=blockers(scene);
         exposed(a,b,front,(lo,hi)=>frames.rail(a.clone().setY(lo),b.clone().setY(hi),front,.032,.045,tint));
       }

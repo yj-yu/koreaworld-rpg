@@ -51,6 +51,12 @@
 
 기존 경기장 전용 부품에서만 첫 번째 UV의 원본 지도를 유지하고 빈 두 번째 채널에 로컬 좌표를 센티미터로 기록합니다. [에디터](Source/KOOPWorldEditor/KoopFieldFinish.h)가 구장 전체에서 함께 쓸 잔디와 흙 표면을 한 번 만듭니다. 512와 256 크기의 정사각형 두 장은 밉을 포함해 비압축 기준 약 1.67 MiB입니다. 잎과 흙 입자가 한 픽셀보다 작아지면 점차 사라집니다. 이동할 때 빛이 튀거나 월드 원점이 바뀔 때 무늬가 밀리는지 살핍니다.
 
+#### 창턱과 여수의 가로 창살
+
+송도 캠퍼스타운, 울산 태화강과 여수 웅천에서 창을 비스듬히 봅니다. 주간과 야간 그림에서 층 경계가 맞는 자리에만 경사진 창턱과 아래쪽 물끊기 홈을 냅니다. 원본 기둥과 발코니가 가리는 곳, 세로 창틀을 보강한 면에는 겹쳐 놓지 않습니다. 원경과 위치 판정에는 원본을 씁니다.
+
+여수의 창은 한 층에 가로줄이 두 개입니다. [공용 모델을 읽을 때](../../tools/pc/world/landmark-panes.mjs) 확인한 창살 간격을 그대로 전달합니다. 가까이서도 야간 조명이 가로줄 반대쪽으로 번지지 않고 지붕 아래의 금속 띠는 그대로인지 봅니다. 다음 판에서 층 간격이나 발광 지도가 바뀌면 다시 검사하고 맞지 않는 칸은 건너뜁니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -119,6 +125,12 @@ Check a goal, a late join, the LOD transitions and departure. After the crowd op
 Inspect the edge of the grass and dirt on the [original grounds](../../public/grounds/kbo/scene.js) in cinematic mode. Move from pitch level to a seat and then overhead. In Jamsil, compare dry and wet clay at the same hour. Watch the darker soil catch the floodlights. Keep the original lines, plate and mowing patterns. In the covered Gocheok hall the floor should stay dry when rain or snow changes.
 
 The stadium attachment retains the original UV0 maps. Only when UV1 is free does it carry local centimetres. The [editor](Source/KOOPWorldEditor/KoopFieldFinish.h) bakes two shared square tiles of 512 and 256 pixels, about 1.67 MiB uncompressed with mips for all parks together. Filter out subpixel detail with distance. Check that no highlights flicker on the move and that a world rebase keeps the pattern still.
+
+#### Window sills and the second rail in Yeosu
+
+Look along the windows at Songdo Campus Town, the Taehwa River in Ulsan and Ungcheon in Yeosu. A sloping sill with a drip groove follows the same storey edge in the day and night maps. Skip areas behind piers and balconies and faces that already receive vertical trim. The original governs distant views and collision.
+
+The windows in Yeosu have two horizontal bars per floor. The [shared reader](../../tools/pc/world/landmark-panes.mjs) measures their separation. Check at short range that light from one pane stays on its side of the rail and that the roof trim remains intact. A change to the spacing or lighting map at the next sync should leave unmatched bays alone.
 
 ### Scene checks
 
