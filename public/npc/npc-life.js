@@ -321,7 +321,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   const countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: text => { countyBtn.textContent = text; } });
   county.restore();
   countySchedule.restore();
-  countyBtn.onclick = () => countySchedule.start({ role: 'meal' });
+  countyBtn.onclick = () => countySchedule.start({ role: 'family' });
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
