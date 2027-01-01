@@ -1,4 +1,8 @@
 #include "KoopBakeCommandlet.h"
+#include "KoopBakeMemory.h"
+#include "HAL/PlatformMemory.h"
+#include "UObject/UObjectGlobals.h"
+#include "UObject/StrongObjectPtr.h"
 #include "KoopMaterials.h"
 #include "KoopSurfaces.h"
 #include "KoopGiwa.h"
@@ -77,6 +81,26 @@ namespace
 const FString ContentRoot = TEXT("/Game/KOOP/Generated/V4/");
 const FName SlotName(TEXT("Surface"));
 
+// This state belongs to the single-threaded KoopBake commandlet only.
+// No UObject addresses survive here. The manifest and all lookup tables
+// across checkpoints own JSON, names or numeric values.
+KoopBakeMemory::Window BakeMemory;
+
+void CheckBakeMemory(int32 Parts)
+{
+    if (!BakeMemory.Sample() || !IsRunningCommandlet()) return;
+    const auto Before=FPlatformMemory::GetStats();
+    if (!BakeMemory.Due(Before.UsedPhysical,Before.AvailablePhysical)) return;
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    // Packages are already saved. In this dedicated editor process even
+    // standalone assets can be reloaded by name when a later part needs one.
+    CollectGarbage(RF_NoFlags,true);
+    const auto After=FPlatformMemory::GetStats();
+    BakeMemory.Resume(After.UsedPhysical);
+    UE_LOG(LogTemp,Display,TEXT("KOOP_BAKE_FLUSH parts=%d beforeMiB=%u afterMiB=%u"),Parts,
+        uint32(Before.UsedPhysical/KoopBakeMemory::MiB),uint32(After.UsedPhysical/KoopBakeMemory::MiB));
+}
+
 bool SaveGenerated(UObject* Asset)
 {
     UPackage* Package = Asset->GetOutermost();
@@ -88,7 +112,15 @@ bool SaveGenerated(UObject* Asset)
     FSavePackageArgs Opt;
     Opt.TopLevelFlags = RF_Public | RF_Standalone;
     Opt.SaveFlags = SAVE_NoError;
-    return UPackage::SavePackage(Package, Asset, *Filename, Opt);
+    if (!UPackage::SavePackage(Package,Asset,*Filename,Opt)) return false;
+    if (auto* Mesh=Cast<UStaticMesh>(Asset))
+    {
+        // CommitMeshDescription wrote the bulk data and SavePackage
+        // succeeded. Release only the editor's expanded per-LOD cache.
+        Mesh->ClearMeshDescriptions();
+        ++BakeMemory.Released;
+    }
+    return true;
 }
 
 bool BakeSky(const FString& Name,void (*Paint)(UMaterial*))
@@ -442,6 +474,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     }
     Mesh->CreateMeshDescription(Level, MoveTemp(Desc));
     Mesh->CommitMeshDescription(Level);
+    BakeMemory.Level(Reader.Vertices,Reader.Indices);
     return true;
 }
 
@@ -1203,6 +1236,9 @@ UKoopBakeCommandlet::UKoopBakeCommandlet()
 
 int32 UKoopBakeCommandlet::Main(const FString& Params)
 {
+    const TStrongObjectPtr<UKoopBakeCommandlet> KeepAlive(this);
+    const auto StartMemory=FPlatformMemory::GetStats();
+    BakeMemory.Begin(StartMemory.TotalPhysical,StartMemory.UsedPhysical);
     FString Source, Text;
     TSharedPtr<FJsonObject> World;
     // The launcher uses the subprocess environment to preserve spaces on every OS.
@@ -1241,6 +1277,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                 !Part->HasTypedField<EJson::Object>(TEXT("maps")) || Part->GetBoolField(TEXT("twoSided"))) return 2;
             const FString Key=Part->GetStringField(TEXT("surfaceKey"));
             if (!IsDigest(Key,24) || !BakeMaterial(Source,Part,TEXT("_P")+Key)) return 2;
+            CheckBakeMemory(0);
         }
     }
     const TArray<TSharedPtr<FJsonValue>>* Districts=nullptr;
@@ -1262,6 +1299,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             Recipe->SetBoolField(TEXT("twoSided"),true);
             Recipe->SetObjectField(TEXT("maps"),*Maps);
             if (!BakeMaterial(Source,Recipe,TEXT("_P")+Key)) return 2;
+            CheckBakeMemory(0);
         }
     }
     if (World->HasField(TEXT("river")) && World->GetObjectField(TEXT("river"))->HasField(TEXT("shows")))
@@ -1353,6 +1391,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                 if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakeTurning(Source,Part->AsObject(),NeutralCorners))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the original moving part %s"),*Part->AsObject()->GetStringField(TEXT("name")));
                 ++Count;
+                CheckBakeMemory(Count);
             }
     FAssetCompilingManager::Get().FinishAllCompilation();
     const FString Runtime = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("KOOP/Runtime"));
@@ -1363,6 +1402,10 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         !FFileHelper::SaveArrayToFile(Skips, *FPaths::Combine(Runtime, TEXT("Skips.kws")))) return 3;
     if (!Count || !FFileHelper::SaveStringToFile(Text, *FPaths::Combine(Runtime, TEXT("World.json")),
         FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return 3;
+    const auto EndMemory=FPlatformMemory::GetStats();
+    UE_LOG(LogTemp,Display,TEXT("KOOP_BAKE_MEMORY meshes=%u passes=%u inputMiB=%u targetMiB=%u peakMiB=%u"),
+        BakeMemory.Released,BakeMemory.Collections,uint32(BakeMemory.Total/KoopBakeMemory::MiB),
+        uint32(BakeMemory.Target/KoopBakeMemory::MiB),uint32(EndMemory.PeakUsedPhysical/KoopBakeMemory::MiB));
     UE_LOG(LogTemp, Display, TEXT("KOOP_BAKE_OK parts=%d"), Count);
     return 0;
 }

@@ -1,6 +1,7 @@
 // Standalone smoke test for the actual C++ reader used by the Unreal commandlet.
 #include "../Source/KOOPWorld/Public/KoopMesh.h"
 #include "../Source/KOOPWorldEditor/KwtReader.h"
+#include "../Source/KOOPWorldEditor/KoopBakeMemory.h"
 #include "../Source/KOOPWorldEditor/KoopLettering.h"
 #include "../Source/KOOPWorldEditor/KoopChannelLetters.h"
 #include "../Source/KOOPWorldEditor/KoopSupportMould.h"
@@ -15,6 +16,31 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+static bool CheckBakeWindow()
+{
+    using namespace KoopBakeMemory;
+    Window W;
+    W.Begin(8*1024*MiB,2048*MiB);
+    if (W.Target!=384*MiB || W.Due(2048*MiB,0)) return false;
+    // Keep cache hits cheap. Falling RSS must not wrap an unsigned delta.
+    for (int I=1;I<=128;++I)
+        if (W.Sample()!=(I%32==0) || W.Due(2020*MiB,800*MiB)) return false;
+    if (!W.Due(2180*MiB,768*MiB) || W.Due(2180*MiB,2048*MiB)) return false;
+    W.Begin(16*1024*MiB,2048*MiB);
+    if (W.Target!=512*MiB) return false;
+    // Actual Jeongjeon pitched roof with its eave ends. A single heavy
+    // part must not wait for the 32nd poll.
+    W.Level(2188195,3*4223856);
+    if (!W.Sample() || W.Total!=12ULL*2188195+44ULL*3*4223856 ||
+        !W.Due(2050*MiB,2048*MiB)) return false;
+    W.Resume(2030*MiB);
+    if (W.Pending || !W.Total || W.Sample() || W.Due(2030*MiB,768*MiB) || W.Collections!=1) return false;
+    W.Begin(64*1024*MiB,256*MiB);
+    if (W.Target!=1024*MiB || W.Total || W.Collections || !W.Due(1280*MiB,4096*MiB)) return false;
+    W.Level(170000000,500000000);
+    return W.Total==24040000000ULL && W.Sample();
+}
 
 // Keep both baked sheets deterministic. Wrapped edges must have the
 // same range of slopes as the interior, with no tilt in the last mip.
@@ -278,6 +304,7 @@ int main(int argc, char** argv)
     if (!CheckMigration()) return 11;
     if (!CheckRipples()) return 12;
     if (!CheckGround()) return 24;
+    if (!CheckBakeWindow()) return 32;
     using KoopDetail::Select;
     if (Select(300,0,true,true) != 2 || Select(6500,2,true,true) != 1 ||
         Select(24000,1,true,true) != 0 || Select(300,0,true,false) != 1 ||

@@ -297,6 +297,10 @@ With `--graphics realtime`, `realtime.framesByPrimaryPercent` counts frames at e
 
 ### 전국 개발 입력
 
+`KoopBake`는 각 메시를 저장한 뒤 [에디터의 LOD 캐시](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UStaticMesh?application_version=5.6)를 해제합니다. 부품을 처리하는 사이에 [메모리 사용량](Source/KOOPWorldEditor/KoopBakeMemory.h)을 확인하고, 사용량이 늘거나 큰 메시를 처리하면 컴파일이 끝난 뒤 참조가 남지 않은 객체를 정리합니다. 이 처리는 게임 프레임에 들어가지 않습니다.
+
+실기 비교에는 같은 팩으로 첫 `bake`와 재실행의 `KOOP_BAKE_MEMORY`를 각각 기록하세요. `meshes`는 새로 저장한 메시 수, `passes`는 정리 횟수입니다. `inputMiB`는 위치, 법선, 색과 UV 두 벌의 누적 입력량입니다. `targetMiB`는 정리할 시점의 기준량이고 `peakMiB`는 운영체제가 제공한 프로세스 메모리 최고치입니다. 개별 정리 전후의 프로세스 사용량은 `KOOP_BAKE_FLUSH`에서 비교합니다. 메모리 할당기가 확보한 공간을 계속 보유할 수 있습니다.
+
 저장소에서 `npm run pc:atlas`로 지도와 모델, 17개 검증 장소를 준비한다. ZIP의 `Inputs/Unreal/World.json`에서 `profile`이 `atlas`인 경우 이미 준비돼 있다. 차량과 군중을 포함한 작은 실험에는 `npm run pc:unreal:world`를 쓴다. 이 단계의 랜드마크는 기본으로 서울시청, 부산 서면, 제주 관덕정이 속한 타일이다. 동서, 남북 타일 번호를 `-- --tile=0,0 --tile=-1,0`처럼 지정할 수 있다. 기본 명령 `pc:unreal`은 작은 고정 회귀 장면을 다시 만든다. 각 명령은 같은 출력 위치의 프로필을 바꾸므로 다시 구워야 한다.
 
 전국 팩의 장소마다 중심 1 km 정사각형과 주변 8구역을 함께 넣는다. 각 시간대는 같은 날짜에 원본 해와 달 계산을 쓴다. 개발용 자유 시점으로 확인한다. 실시간 방문에는 원본 게임의 이동 규칙이 적용된다. 모델이 놓인 면과 실측 건물, 상호, 영업 상태는 다를 수 있다. 초기 지형과 건물은 추정이 섞인 오프라인 자료다. 전체 국토를 미리 굽거나 모든 주소를 검수한 상태는 아니다.
@@ -304,6 +308,10 @@ With `--graphics realtime`, `realtime.framesByPrimaryPercent` counts frames at e
 `KOOPWorld.uproject` 폴더에서 `UE_ROOT`를 설치된 엔진 루트로 지정한다. macOS 기본 프로필은 `mini`다. 전체 기능은 GPU와 드라이버 지원을 확인한 뒤 `--profile full`로 검사한다. `doctor`와 `verify` 성공만으로 에디터 구동을 확인할 수 없다.
 
 ### National developer inputs
+
+`KoopBake` releases each mesh's [editor LOD cache](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UStaticMesh?application_version=5.6) after a successful save. Between parts, the [memory check](Source/KOOPWorldEditor/KoopBakeMemory.h) detects process growth or large mesh submissions. It waits for compilation before collecting unreferenced objects. This runs only in the editor bake process.
+
+For a device comparison, capture `KOOP_BAKE_MEMORY` on the first `bake` and again on the same pack. `meshes` counts newly saved meshes and `passes` counts collections. `inputMiB` sums positions, normals, colours and two UV sets submitted during the run. `targetMiB` is the checkpoint threshold. `peakMiB` is the peak process memory reported by the OS. Compare `KOOP_BAKE_FLUSH` readings before and after each pass. Allocators may keep pages for reuse.
 
 In a checkout run `npm run pc:atlas` to stage the models and 17 examples. An archive with `profile` set to `atlas` in `Inputs/Unreal/World.json` already contains them. For a smaller vehicle and crowd experiment, use `npm run pc:unreal:world`. Its landmark set defaults to the tiles containing Seoul City Hall's test point, Seomyeon in Busan and Gwandeokjeong in Jeju. Pass east and south tile indices as `-- --tile=0,0 --tile=-1,0`. Use `pc:unreal` for the compact regression scene. Each command selects a profile in the same output directory. Bake again after switching.
 
