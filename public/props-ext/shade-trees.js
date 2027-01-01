@@ -62,7 +62,11 @@ export function createShadeTrees({ THREE }, scene, closed = () => false) {
     if (box) { const i = ex?.extra?.indexOf(box); if (i >= 0) ex.extra.splice(i, 1); }
     box = b; if (b) ex?.extra?.push(b);
   };
-  const stand = ([, x, y, z]) => { const pts = []; for (let i = 0; i < 8; i++) pts.push(x + Math.cos(i * Math.PI / 4) * .8, z + Math.sin(i * Math.PI / 4) * .8); return { pts, x0: x - .8, z0: z - .8, x1: x + .8, z1: z + .8, top: y + HEIGHT, ashade: 1 }; };
+  const stand = ([, x, y, z]) => {
+    const pts = [];
+    for (let i = 0; i < 8; i++) pts.push(x + Math.cos(i * Math.PI / 4) * .8, z + Math.sin(i * Math.PI / 4) * .8);
+    return { pts, x0: x - .8, z0: z - .8, x1: x + .8, z1: z + .8, low: y, top: y + HEIGHT, ashade: 1 };
+  };
   const hide = () => { if (mesh?.visible) { mesh.visible = false; at = ''; solid(null); } };
   const spots = Object.values(PLACES).map(([lat, lon]) => { const o = G()?.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88250, kz: 111320 }; return [(lon - o.lon) * o.kx, (o.lat - lat) * o.kz]; });
   const on = () => { const g = G(), m = g?.month; if (m) return m === 12 || m === 1; return inWindow(kstMD(g?.news?.now?.() ?? Date.now()), SEASON); };

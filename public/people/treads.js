@@ -19,6 +19,13 @@ export function treadAt(x, z, y) {
   return best;
 }
 
+// The centre of the body is on a solid. Follow a sloping canopy at the
+// toe and heel, but never lower the body to the pavement beyond its lip.
+export function propTreadAt(decks, x, z, y) {
+  const h = decks?.top(x, z, y + .26);
+  return abs(h - y) <= .26 ? h : y;
+}
+
 // ---- footbridges
 let flights = null, part = NaN, asked = false;
 export function treadsOf({ P, Y, w }, add = addTread) {

@@ -4,7 +4,7 @@ import { KINDS, lob, move, hoop, shapes, createLoose } from '../public/interact/
 import { createHands, GYM } from '../public/interact/hands.js';
 import { CONTACT_MOVES } from '../public/people/contact-moves.js';
 import { footing } from '../public/people/feet.js';
-import { addTread, treadAt, treadsOf, flightsOf, rows } from '../public/people/treads.js';
+import { addTread, treadAt, propTreadAt, treadsOf, flightsOf, rows } from '../public/people/treads.js';
 import { decodeRoadStructures } from '../public/lib/road-structures.js';
 import fs from 'node:fs';
 
@@ -36,7 +36,7 @@ for (const [kind, forms] of Object.entries(shapes())) for (const f of forms) { c
 const world = () => {
   const vec = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } }), st = { mode: 'walk', pos: vec(), yaw: 0, camYaw: Math.PI, camPitch: 0, onGround: true, walkPhase: 0, seat: null, doing: null }, velVec = vec(), keys = new Set(), G = () => ({ surfaceAt: flat, npc: { active: w.people } });
   const bin = { name: 'park-litter-bin-illustrative-service-hinges', count: 1, instanceMatrix: { array: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 4, 1] } }, hands = createHands({ st, keys, velVec, G });
-  const w = { st, velVec, keys, hands, people: [], said: [], loose: null }; w.loose = createLoose({ st, g: { velVec, toast: s => w.said.push(s) }, hands, find: n => (n === bin.name ? bin : null), T: { toss: 'toss', bin: 'bin', shoot: 'shoot', scored: 'in' }, G });
+  const w = { st, velVec, keys, hands, people: [], said: [], loose: null, coll: {} }; w.loose = createLoose({ st, coll: w.coll, g: { velVec, toast: s => w.said.push(s) }, hands, find: n => (n === bin.name ? bin : null), T: { toss: 'toss', bin: 'bin', shoot: 'shoot', scored: 'in' }, G });
   w.go = s => { for (let i = 0; i < s * 60; i++) { st.seat?.(1 / 60); hands.step(1 / 60); w.loose.step(1 / 60); } }; w.offer = () => { const out = []; w.loose.near(st.pos.x, st.pos.z, out); return out[0]; }; return w;
 };
 {
@@ -66,6 +66,10 @@ for (const m of ['pick_up', 'carry_thing', 'toss', 'sit_up', 'carry_box', 'carry
 {
   const legs = [0, 1].map(i => ({ f: i * 24, t: i * 24 + 12, up: 0, tip: 0 })), W = new Float64Array(48), put = (i, x, z) => { W[i * 24 + 3] = x; W[i * 24 + 11] = z; W[i * 24 + 15] = x; W[i * 24 + 23] = z + .13; }, settle = g => { for (const l of legs) l.up = l.tip = 0; let d = 0; for (let i = 0; i < 90; i++) d = footing(legs, W, 1 / 60, 0, 0, 0, g, d, 1); return d; };
   put(0, .1, 0); put(1, -.1, 0); let d = settle(flat); assert.ok(Math.abs(d) < 1e-6 && !legs[0].up && !legs[0].tip, 'level ground changes nothing');
+  assert.equal(propTreadAt(undefined, 0, 0, .15), .15, 'stand on a low pallet');
+  const deck = {top: (x, z) => x < 0 ? -Infinity : 2.7 + z * .05};
+  assert.equal(propTreadAt(deck, -.1, 0, 2.7), 2.7, 'a foot hanging over the lip');
+  assert.ok(Math.abs(propTreadAt(deck, .1, .2, 2.7) - 2.71) < 1e-6, 'toe on a sloping sheet');
   d = settle((x, z) => z * .3); assert.ok(legs.every(l => l.tip > .25 && l.tip < .33), 'soles follow the slope'); d = settle(x => x * .4); assert.ok(Math.abs(d + .04) < .005 && Math.abs(legs[0].up - .08) < .01 && legs[1].up < .005, 'across a slope the upper knee bends');
   put(0, .1, .3); d = settle((x, z) => (z > .2 ? .16 : 0)); assert.ok(Math.abs(legs[0].up - .16) < .01 && Math.abs(d) < .01 && Math.abs(legs[0].tip) < .01, 'one foot on the step'); d = settle((x, z) => (z > .2 ? -3 : 0)); assert.ok(Math.abs(d) < .01, 'a foot over an edge does not pull the body down');
 }
@@ -77,7 +81,24 @@ for (const m of ['pick_up', 'carry_thing', 'toss', 'sit_up', 'carry_box', 'carry
   const z = m.position.z; w.go(1); assert.ok(m.position.z - z < .2, 'it stops by itself'); const b = { x: .1, y: 0, z: m.position.z - .2 }; w.loose.block(b); assert.ok(b.z < m.position.z - .4, 'somebody else is kept out too'); const z2 = m.position.z; w.go(.2); assert.equal(m.position.z, z2, 'without moving it');
   const over = { x: 0, y: .5, z: z2 }; w.loose.block(over); assert.equal(over.z, z2, 'a jump goes over'); const other = { x: 0, y: 5, z: z2 }; w.loose.block(other); assert.equal(other.z, z2);
   const r = world(), n = put(r, 0, 1); walk(r, 5, .4); assert.equal(r.st.doing?.do, 'bumped', 'running into it throws the body forward'); const side = world(), k = put(side, .2, 1); walk(side, 1.4, .8); assert.ok(k.rotation.y > .05, 'hit off the middle it turns');
+  const { ChunkCollider } = await import('../src/streamer.js');
+  const c = new ChunkCollider(), top = (p, limit = 1) => c.footingAt(p, 0, limit);
+  c.parcelTop = w.coll.parcelTop;
+  assert.equal(top(m.position), .37, 'on top after the parcel slid');
+  assert.equal(top(m.position, .36), -Infinity, 'above the feet');
+  assert.equal(top({x:0,z:1}), -Infinity, 'nothing at its old spot');
+  const p = {x:.22, y:.37, z:m.position.z};
+  assert.equal(top(p), .37);
+  w.loose.block(p, .26, true); assert.equal(p.x, .22, 'standing pushes neither the walker nor the box');
+  m.rotation.y = Math.PI / 2;
+  assert.equal(top(p), -Infinity, 'the long axis turned');
+  m.visible = false;
+  assert.equal(top(m.position), -Infinity, 'hidden');
+  m.visible = true;
   void r.loose.lift(n, size, true); const free = { x: n.position.x, y: 0, z: n.position.z }, was = free.z; r.loose.block(free); assert.equal(free.z, was, 'a carried box stops nobody'); m.parent = null; w.go(.1); const gone = { x: 0, y: 0, z: z2 }; w.loose.block(gone); assert.equal(gone.z, z2, 'nor one that is gone');
+  assert.equal(top(m.position), -Infinity, 'removed');
+  c.parcelTop = r.coll.parcelTop;
+  assert.equal(top(n.position), -Infinity, 'carried');
 }
 // ---- the single steps of stairs
 {

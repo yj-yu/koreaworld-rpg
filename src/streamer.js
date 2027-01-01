@@ -1222,6 +1222,41 @@ export function* roadCells(tx,tz,roads,sliced) {
   return cells;
 }
 
+const STEP = .26; // ordinary step, up to the handhold threshold in carjack/street-tops.js
+
+// A bicycle sprint or a long walking frame can cross a thin rail.
+// Only split actual travel, leaving relocations by entrances or props alone.
+export function pushWalker(coll, st, oldX, oldZ, travel) {
+  const p = st.pos, radius = .35, probe = p.y + .5, step = p.y + STEP + 1e-6;
+  if (travel) coll.streetDecks?.slide(p, oldX, oldZ, st.onGround ? STEP : 0);
+  if (travel > radius && (st.bike || coll.extra?.length || coll.propObstacles?.length)) {
+    const dx = p.x - oldX, dz = p.z - oldZ, distance = Mh(dx, dz);
+    if (distance > radius && distance <= travel + 1e-6) {
+      const n = Math.ceil((distance - 1e-6) / radius);
+      p.x = oldX + dx / n; p.z = oldZ + dz / n;
+      for (let i = 1; i < n; i++) {
+        coll.push(p, radius, probe, probe, step);
+        p.x += dx / n; p.z += dz / n;
+      }
+    }
+  }
+  coll.push(p, radius, probe, probe, step);
+}
+
+// Query before gravity so a long downward frame cannot pass through a prop.
+export function walkSupport(coll, st, oldX, oldZ, travel, deck, roof) {
+  const p = st.pos, y = p.y;
+  const top = Mx(roof, deck, coll.footingAt?.(p, deck, y + (st.onGround ? STEP : 0)) ?? -Infinity);
+  // The body crosses a narrow gap before both feet do. Only bridge a stride
+  // while walking with solid support for each foot at the current height.
+  if (!travel || !st.onGround || st.bike || top >= y - .1 || !coll.footingAt) return top;
+  const dx = p.x - oldX, dz = p.z - oldZ, d = Mh(dx, dz);
+  if (d <= 1e-5 || d > travel + 1e-6) return top;
+  const u = .35 * dx / d, v = .35 * dz / d;
+  return coll.footingAt({ x: p.x - u, z: p.z - v }, deck, y + .02) >= y - .02 &&
+    coll.footingAt({ x: p.x + u, z: p.z + v }, deck, y + .02) >= y - .02 ? y : top;
+}
+
 // Lists lent to ChunkCollider._rb while it builds the road grid of a tile, and taken back: a few stay for the next tile.
 const rbFree = [];
 const rbLend = n => { for (let i = rbFree.length - 1; i >= 0; i--) if (rbFree[i].length >= n) return rbFree.splice(i, 1)[0]; return new Uint32Array(Mx(1024, n)); };
@@ -1606,7 +1641,7 @@ export class ChunkCollider {
   onCgcLane(x, z, pad) { return onCgcLane(x, z, pad); } // for the street furniture outside the bundle
   surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(pickY(cgcUnder(x, z, refY) ?? this._terrainAt(x, z), this.roadAt(x, z, refY + step, refY), refY), this.solids?.top(x, z, refY + step) ?? -Infinity); }
   roadCeilAt(x, z, y0, y1) {
-    let best = Mn(bridgeCeilAt(x, z, y0, y1, true), this.solids?.ceil(x, z, y0, y1) ?? Infinity), gh = NaN;
+    let best = Mn(bridgeCeilAt(x, z, y0, y1, true), this.solids?.ceil(x, z, y0, y1) ?? Infinity, this.streetDecks?.ceil(x, z, y0, y1) ?? Infinity), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = this._terrainAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
   }
   addExtra(list) { this.extra.push(...list); }
@@ -1737,7 +1772,7 @@ export class ChunkCollider {
     if (clipped) { target.x = q.x; target.z = q.z; }
     return clipped;
   }
-  push(p, r, y = -Infinity, fromY = y) {
+  push(p, r, y = -Infinity, fromY = y, stepY = y) {
     let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), gOnly = y === -Infinity;
     // 지하의 차체를 지상 건물 평면으로 밀지 않는다. 실제 노면의 벽과 높이가 지정된 구조물은 계속 검사한다.
     const underground = !gOnly && this.onTunnelFloor?.(p.x, p.z, y);
@@ -1749,8 +1784,11 @@ export class ChunkCollider {
         if (gOnly && li >= k0 && b0.bx !== undefined) continue;
         if (b0.hydrant && (p === this.impactCar || this.hydrantsDown?.has(b0.hydrant))) continue;
         if (underground && b0.bx == null && b0.rt == null) continue;
-        // Only the first list (extra) uses low for raised landmark details.
-        if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || !li && y < (b0.low ?? -Infinity) || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue;
+        if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r) continue;
+        // A foot clears a low box. A landmark stair can span two risers
+        // within the body radius, and a backrest rises above its seat.
+        const probe = li < k0 && !b0._landmark && !b0.walkableRoof && !this.streetTops?.THINGS[b0.kind] ? stepY : y;
+        if (probe > b0.top || li < k0 && y < (b0.low ?? -Infinity) || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || probe > slopeTop(b0, p.x, p.z)) continue;
         // A descending pilot can land on a roof from above. Raised signs,
         // bridge rails and walls without a roof still use the height at contact.
         if (fromY > y && (li >= k0 && !b0.in || b0.walkableRoof) && fromY >= slopeTop(b0, p.x, p.z)) continue;
@@ -1787,6 +1825,40 @@ export class ChunkCollider {
   }
   // 소품을 다시 놓을 때는 상자 객체도 바뀐다. 위 32m 격자의 8m 여유까지 포함한다.
   nearbyProps(p) { return this._bc(this.propObstacles || NOB,p,1); }
+  // A local solid can carry a person without becoming a roof for aircraft,
+  // photos or roof records. A whole zone or landmark outline is not a floor.
+  standable(b, ground) {
+    if (b.walkableRoof != null) return b.walkableRoof;
+    const h = b.top - (b.low ?? ground);
+    // A low landmark outline is often the skirt around several separate
+    // treads. Leave that half metre to the authored stairs and ramps.
+    if (b.name || b.in || b.ledge || b.ridge || !(h > (b._landmark ? .5 : 0) && h <= 3.5)) return false;
+    if ((b.x1 - b.x0) * (b.z1 - b.z0) <= 100) return true;
+    // A long, narrow rail rotated across the grid has a large bounding
+    // box. Use the two diagonals to measure its actual area.
+    const p = b.pts;
+    return p.length === 8 && Ma((p[4] - p[0]) * (p[7] - p[3]) - (p[5] - p[1]) * (p[6] - p[2])) <= 200;
+  }
+  footingAt(p, ground, limit) {
+    const { x, z } = p;
+    if (this.onTunnelFloor?.(x, z, limit)) return -Infinity;
+    let best = Mx(this.streetDecks?.top(x, z, limit) ?? -Infinity, this.parcelTop?.(x, z, limit) ?? -Infinity);
+    for (let i = 0; i < 2; i++) {
+      const list = i ? this.nearbyProps(p) : this._bc(this.extra, p, 0);
+      for (const b of list) {
+        if (b.top <= best || b.hydrant && this.hydrantsDown?.has(b.hydrant)) continue;
+        // Fountain rims can overhang the collision outline of the basin.
+        if (i && this.streetTops?.THINGS[b.kind]) {
+          best = Mx(best, this.streetTops.footing(b, x, z, limit));
+          continue;
+        }
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.top > limit || b.walkableRoof === false || b.ridge || b.in || b.ledge) continue;
+        if (!i && !this.standable(b, ground)) continue;
+        if (pointInPoly(x, z, b.pts)) best = b.top;
+      }
+    }
+    return best;
+  }
   // 땅 높이 막힘 검사(소품 자리 고르기): push(p, r)가 무언가를 밀었을지만 답한다. 첫 겹침에서 바로 끝내고 p를 옮기지 않는다
   // (push는 첫 바퀴에서 겹침이 없으면 끝나고, 있으면 그 자리에서 hit이 정해지므로 답이 같다. 버스 정류장,가로등 배치 시간의 대부분이었다)
   // A staged replacement can still have its previous solids in extra.
@@ -1795,7 +1867,7 @@ export class ChunkCollider {
     const lists = this._buildingLists(Mf(p.x / CHUNK_SIZE), Mf(p.z / CHUNK_SIZE)), k0 = props ? 2 : 1;
     let hit = false;
     out: for (let li = 0; li < lists.length + k0; li++) for (const b0 of this._bc(this._contactList(li, props, lists), p, r)) {
-      if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || !li && b0.low != null || b0.ledge || b0.bx !== undefined && (li >= k0 || (b0.rt ?? b0.top - 3) > -Infinity)) continue;
+      if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || li < k0 && b0.low != null || b0.ledge || b0.bx !== undefined && (li >= k0 || (b0.rt ?? b0.top - 3) > -Infinity)) continue;
       if (!li && ignoreExtra?.has(b0)) continue;
       for (const b of quadsOf(b0)) {
         const P = b.pts, n = P.length / 2;

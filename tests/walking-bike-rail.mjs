@@ -1,8 +1,10 @@
 // A rider should slide along an 8 cm handrail at 20 fps, from either side.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {Group, Vector3} from '../src/three-ns.js';
 import {ChunkCollider} from '../src/streamer.js';
 import {createWalking} from '../src/walking.js';
+import * as streetTops from '../public/carjack/street-tops.js';
 
 const coll = new ChunkCollider(), P = new Vector3(), person = new Group();
 const st = {pos:P, mode:'walk', walkPhase:0, onGround:true, yaw:0, vy:0};
@@ -87,3 +89,98 @@ for (const [dy,jump,mode] of [
   }
 }
 console.log('Narrow rail, bicycle stairs, jumps and walking speeds passed');
+
+// Ordinary street props and local solids use the placed polygon, including
+// the pieces of a model that have no name. None of them earns a roof stamp.
+function prop(top, a = .4, b = .2, cx = 0, cz = 0) {
+  const pts = [...local(cx-a,cz-b), ...local(cx+a,cz-b), ...local(cx+a,cz+b), ...local(cx-a,cz+b)];
+  const X = pts.filter((_,i)=>!(i%2)), Z = pts.filter((_,i)=>i%2);
+  return {pts, x0:Math.min(...X), x1:Math.max(...X), z0:Math.min(...Z), z1:Math.max(...Z), top, base:0, kind:''};
+}
+const bin = prop(1.12), crate = prop(.23), layout = Object.assign([bin],{_v:1});
+coll.propObstacles = layout;
+function start(a, y = 0) {
+  keys.clear(); at(a,0); P.y=y;
+  Object.assign(st,{bike:false, onGround:!y, vy:0, camYaw:Math.atan2(ux,uz)-Math.PI});
+}
+for (const dt of [1/60,.05,.1]) {
+  start(-1); keys.add('KeyW');
+  for (let i=0;i<1/dt;i++) updateWalk(dt);
+  assert.ok(forward()<-.74 && P.y===0,'side stops the walker');
+  keys.add('Space'); updateWalk(dt); keys.delete('Space');
+  for (let i=0;i<1/dt && !st.onGround;i++) updateWalk(dt);
+  assert.ok(st.onGround && P.y===bin.top,'jump onto a rotated bin at '+dt);
+  keys.clear(); updateWalk(dt); assert.equal(P.y,bin.top);
+  keys.add('KeyW'); for (let i=0;i<1.5/dt;i++) updateWalk(dt);
+  assert.ok(P.y===0 && forward()>1,'walk off the far side');
+}
+start(0,5); st.vy=-52; updateWalk(.1);
+assert.equal(P.y,bin.top,'long fall stops at the first solid');
+assert.equal(coll.roofAt(P.x,P.z,Infinity),-Infinity);
+assert.equal(coll.footingAt({x:bin.x1-.01,z:bin.z1-.01},0,2),-Infinity,'outside the rotated box');
+layout[0]=crate; layout._v++;
+start(-.6); keys.add('KeyW');
+for(let i=0;i<6;i++) updateWalk(.05);
+assert.equal(P.y,crate.top,'low crate is a step');
+bin.hydrant='down'; coll.hydrantsDown=new Set(['down']);
+layout.push(bin); layout._v++;
+assert.equal(coll.footingAt(P,0,2),crate.top,'fallen hydrant');
+coll.hydrantsDown.clear();
+assert.equal(coll.footingAt(P,0,2),bin.top,'highest solid');
+assert.equal(coll.footingAt(P,0,.5),crate.top,'above the feet');
+coll.propObstacles=null;
+const plinth=prop(.78);
+coll.addExtra([plinth]); start(0,1.2);
+for(let i=0;i<14;i++) updateWalk(.05);
+assert.equal(P.y,plinth.top,'local solid without a roof tag');
+coll.removeExtra([plinth]);
+for(let i=0;i<14;i++) updateWalk(.05);
+assert.equal(P.y,0,'unloaded solid leaves no floor');
+const longRail = prop(1.05, 12, .06);
+assert.ok((longRail.x1-longRail.x0)*(longRail.z1-longRail.z0)>100);
+coll.addExtra([longRail]);
+assert.equal(coll.footingAt(P,0,2),longRail.top,'a long, thin diagonal rail');
+coll.removeExtra([longRail]);
+for (const b of [prop(15), prop(1,20,20), {...plinth,walkableRoof:false}, {...plinth,in:true}]) {
+  coll.addExtra([b]); assert.equal(coll.footingAt(P,0,20),-Infinity,'no invisible roof'); coll.removeExtra([b]);
+}
+console.log('Walk, jump, fall, stand and step down on ordinary solids passed');
+
+// Keep every part of the same model present so a nearby post, higher
+// panel or backrest can still push the walker away from a false landing.
+const catalog = JSON.parse(readFileSync(new URL('../public/data/rooftop-props-meta.json', import.meta.url)));
+coll.streetTops = streetTops;
+let landings = 0;
+for (const [slot, boxes] of Object.entries(catalog.obstacles)) {
+  const model = catalog.files[slot];
+  coll.propObstacles = boxes.map(([cx,cz,a,b,h], i) => ({...prop(h,a,b,cx,cz),kind:i ? '' : model}));
+  if (model === 'stream-stepping-stones') {
+    start(0);
+    assert.equal(coll.footingAt(P,0,1),-Infinity,'water between stones');
+    for (const dt of [1/60,.05,.1]) {
+      start(-3.6); at(-3.6,-.105); keys.add('KeyW');
+      for (let i=0;i<5.2/dt;i++) {
+        updateWalk(dt);
+        if (Math.abs(forward()) < 2.5) assert.equal(P.y,.3,'one foot on each stone');
+      }
+      assert.ok(forward()>3 && P.y===0,'back to the bank');
+      keys.clear();
+    }
+    start(0,.3);
+    for (let i=0;i<8;i++) updateWalk(.05);
+    assert.equal(P.y,0,'a fall into the gap stays a fall');
+  }
+  for (const b of coll.propObstacles) {
+    const faces = streetTops.topsOf(b);
+    if (!faces.length) faces.push({x:(b.x0+b.x1)/2, z:(b.z0+b.z1)/2, h:b.top});
+    for (const face of faces) {
+      P.set(face.x, face.h + .23, face.z);
+      st.onGround = false; st.vy = -25;
+      for (let i=0;i<4;i++) updateWalk(.05);
+      assert.ok(st.onGround && Math.abs(P.y - face.h) < .001, model + ' at ' + face.h);
+      landings++;
+    }
+  }
+}
+assert.ok(landings > 0);
+console.log('Rotated street props:', Object.keys(catalog.obstacles).length, 'models,', landings, 'landings');

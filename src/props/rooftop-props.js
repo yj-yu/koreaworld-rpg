@@ -36,6 +36,6 @@ async function loadGlbGeometries(url, options) {
   });
 }
 let B, bP;
-export const loadRooftopProps = () => (bP ||= Promise.all([loadGuideSigns(), importExt('rooftops.js'), importExt('prop-levels.js'), importExt('prop-wear.js')]).then(([, m, levels, { wearProp, soften }]) => (levels.useThree(THREE), B = m.default({ THREE, tex, createLevelPage: levels.createLevelPage, attachLevels: levels.attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J, wearProp, soften, season: treeSeason, importExt }))));
+export const loadRooftopProps = () => (bP ||= Promise.all([loadGuideSigns(), importExt('rooftops.js'), importExt('prop-levels.js'), importExt('prop-wear.js'), importExt('../carjack/street-tops.js')]).then(([, m, levels, { wearProp, soften }, streetTops]) => (levels.useThree(THREE), B = m.default({ THREE, tex, createLevelPage: levels.createLevelPage, attachLevels: levels.attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J, wearProp, soften, streetTops, season: treeSeason, importExt }))));
 if (!import.meta.env?.PROD) await loadRooftopProps();
 export function createRooftopProps(o) { return B.createRooftopProps(o); }

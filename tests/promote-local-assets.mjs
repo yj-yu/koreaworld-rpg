@@ -731,6 +731,15 @@ try {
       const m = scene.getObjectByName(p.file);
       assert.ok(m.count > 0 && m.visible, `${p.file} must render at ${id}`);
       const [la, lo] = site[k][0];
+      if (p.slot === 57) {
+        // The public shelter has four posts and an open passage between them.
+        const x = toX(lo), z = toZ(la), yaw = site[k][0][2], c = Math.cos(yaw), s = Math.sin(yaw);
+        for (const v of [-1, -.4, 0, .4, 1])
+          assert.equal(coll.push({ x:x+s*v, z:z+c*v }, .35, .5), null, 'walk through the centre');
+        for (const u of [-1.32, 1.32]) for (const v of [-.76, .76])
+          assert.ok(coll.push({ x:x+c*u+s*v, z:z-s*u+c*v }, .35, .5), 'each shelter post blocks the walker');
+        continue;
+      }
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);
     }
   };
