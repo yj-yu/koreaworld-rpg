@@ -224,10 +224,10 @@ export function createCoachRecovery({
   }
 
   function beginTransfer({
-    connectionId = '', bus = '', fromStop = '', toStop = '', departAt = 0, arriveAt = 0, target = '',
+    connectionId = '', fromStop = '', toStop = '', departAt = 0, arriveAt = 0, target = '',
   } = {}) {
     transfer = {
-      connectionId: cleanName(connectionId), currentBus: cleanName(bus), fromStop: cleanName(fromStop),
+      connectionId: cleanName(connectionId), fromStop: cleanName(fromStop),
       toStop: cleanName(toStop), departAt: finite(departAt) ? departAt : 0,
       arriveAt: finite(arriveAt) ? arriveAt : 0, target: cleanName(target || selection?.target),
       status: 'planned',
@@ -245,15 +245,7 @@ export function createCoachRecovery({
     if (!transfer || transfer.status === 'boarded' || transfer.status === 'completed') return null;
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
     // Do not offer the departure we just missed again from a stale arrival board.
-    const missedBus = transfer.currentBus || transfer.rebookedAs || selection?.replacement;
-    // Quarantine the missed leg at the connection stop too. This prevents
-    // the recovery dialog from offering the same stale departure again.
-    if (missedBus) quarantine({
-      bus: missedBus,
-      stop: transfer.toStop,
-      until: clock + 90,
-      reason: '환승 실패',
-    });
+    const missedBus = transfer.rebookedAs || selection?.replacement;
     const onward = missedBus ? list.filter(row =>
       String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
@@ -296,7 +288,7 @@ export function createCoachRecovery({
 
     transfer = data.transfer && typeof data.transfer === 'object'
       ? {
-          connectionId: cleanName(data.transfer.connectionId), currentBus: cleanName(data.transfer.currentBus), fromStop: cleanName(data.transfer.fromStop),
+          connectionId: cleanName(data.transfer.connectionId), fromStop: cleanName(data.transfer.fromStop),
           toStop: cleanName(data.transfer.toStop), departAt: finite(data.transfer.departAt) ? data.transfer.departAt : 0,
           arriveAt: finite(data.transfer.arriveAt) ? data.transfer.arriveAt : 0, target: cleanName(data.transfer.target),
           status: ['planned', 'missed', 'rebooked', 'boarded'].includes(data.transfer.status) ? data.transfer.status : 'planned',

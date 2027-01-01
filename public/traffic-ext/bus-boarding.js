@@ -551,11 +551,14 @@ export function createBusBoarding(c) {
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
         if (s.paid === 2 && d < .05) {
           const S = c.service?.();
-          if (!recovery.status().transfer) {
+          const hadTransfer = !!recovery.status().transfer;
+          recovery.boardTransfer(retryId(bus));
+          // Finish the current leg first. The next leg remains planned so
+          // the clock can surface a missed connection after this ride.
+          if (!hadTransfer) {
             const plan = transferOf(S, bus);
             if (plan) recovery.beginTransfer({ ...plan, bus: retryId(bus) });
           }
-          recovery.boardTransfer(retryId(bus));
           end(); clearPlaces(); c.ride(bus); return true;
         }
       }
