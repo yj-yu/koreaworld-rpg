@@ -3,6 +3,7 @@ import { createCase, siteById, sites, seasons, repairKinds, inspectIssue, addRep
 import { buildAccessibleRoute, scheduleSeason, travelModes } from './steward-route.js';
 import { readSave, writeSave } from './steward-save.js';
 import { buildReport, reportChecklist, serializeReport } from './steward-report.js';
+import { createCampaign, campaignSummary, siteNames } from './steward-campaign.js';
 
 function siteLabel(site) { return site.name + ' / ' + site.district; }
 
@@ -25,6 +26,7 @@ export function openStewardship(province = '') {
   button(actions, tr('현장 점검 시작'), () => start());
   button(actions, tr('현재 현장 다시 시작'), () => start(true));
   const routeOutput = element('section', dialog);
+  const campaignOutput = element('section', dialog);
   const output = element('section', dialog);
   let state = null;
   let save = readSave();
@@ -49,6 +51,17 @@ export function openStewardship(province = '') {
   }
   const routeButton = button(actions, tr('순회 경로 계산'), renderRoute);
   routeButton.className = 'md-wide';
+  const campaignButton = button(actions, tr('계절 캠페인 요약'), () => {
+    const ids = selectedIds();
+    const campaign = createCampaign(ids, seasonSelect.value, modeSelect.value);
+    const summary = campaignSummary(campaign);
+    campaignOutput.replaceChildren();
+    element('h3', campaignOutput, tr('계절 캠페인 요약'));
+    element('p', campaignOutput, tr('보존 현장 선택') + ': ' + summary.sites + ' / ' + tr('예상 일수') + ': ' + summary.days);
+    element('p', campaignOutput, tr('순회 거리') + ': ' + summary.distance + ' km / ' + tr('계획 점수') + ': ' + summary.score);
+    element('small', campaignOutput, siteNames(campaign).join(' → '));
+  });
+  campaignButton.className = 'md-wide';
 
   function start(force = false) {
     const id = selectedIds()[0] || available[0]?.id;
