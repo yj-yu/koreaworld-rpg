@@ -1,7 +1,7 @@
 // The atlas worker records the actual files requested by the game loader,
 // including missing neighbours. A changed chunk invalidates every view
 // that uses it, even across a region boundary. No tracking in web play.
-import { readFileSync as read, existsSync as exists } from 'node:fs';
+import fs, { readFileSync as read, existsSync as exists } from 'node:fs';
 import { relative,sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workerData } from 'node:worker_threads';
@@ -27,4 +27,21 @@ export function existsSync(file) {
 }
 export function recipe() {
   return inputs ? Array.from(inputs).sort() : undefined;
+}
+
+// The street painter's file: path uses process.getBuiltinModule('fs')
+// directly. Node module hooks see that painter but not its area JSONs.
+// Restrict observation to the one-shot atlas worker. The live game and
+// the parent process keep their own fs object and never enter this path.
+export async function withDataReads(build) {
+  if (!inputs) return build();
+  const prefix=new URL('../../../public/data/',import.meta.url).href;
+  const previous=fs.readFileSync;
+  try {
+    fs.readFileSync=function(file,...options) {
+      if (file instanceof URL && file.href.startsWith(prefix)) observe(file);
+      return previous.call(this,file,...options);
+    };
+    return await build();
+  } finally { fs.readFileSync=previous; }
 }

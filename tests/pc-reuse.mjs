@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { join,dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
 import { mkdtempSync,rmSync,writeFileSync,mkdirSync,readFileSync,statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { SEOUL_ORIGIN } from '../src/districts.js';
@@ -22,10 +24,35 @@ const put=(name,body='game')=>{
   writeFileSync(name,body);
 };
 try {
+  // Exercise the real Node branch of the area painter in the same isolated
+  // environment as an inspection bake. A distant wall is not an input.
+  const probe=async()=>{
+    const {workerData,parentPort}=await import('node:worker_threads');
+    const {withDataReads,recipe}=await import(workerData.tracker);
+    const {streetWalls}=await import(workerData.painter);
+    const fs=process.getBuiltinModule('fs'),before=fs.readFileSync;
+    await withDataReads(async()=>{
+      const local=streetWalls(undefined,{bomun:[0,10,0,10],banghwa:[20,30,20,30]});
+      await local.want(5,5,0);
+      if (!local.rows(5,5,0).length) throw Error('Expected the original Bomun walls');
+    });
+    if (before!==fs.readFileSync) throw Error('Unreleased file observer');
+    try { await withDataReads(async()=>{throw Error('interrupted');}); }
+    catch (e) { if (e.message!=='interrupted') throw e; }
+    if (before!==fs.readFileSync) throw Error('File observer survived a failed bake');
+    parentPort.postMessage(recipe().filter(file=>file.startsWith('public/data/street-walls/')));
+  };
+  const worker=new Worker(new URL('data:text/javascript,'+encodeURIComponent('await ('+probe+')()')),{
+    workerData:{capture:true,tracker:new URL('../tools/pc/world/build-inputs.mjs',import.meta.url).href,
+      painter:new URL('../public/props-ext/street-areas.js',import.meta.url).href},execArgv:[]});
+  const [[walls],[code]]=await Promise.all([once(worker,'message'),once(worker,'exit')]);
+  assert.equal(code,0);
+  assert.deepEqual(walls,['public/data/street-walls/bomun.json']);
   const a='public/korea/left.bin',b='public/korea/right.bin',both='public/korea/bridge.bin';
   put(join(root,both)); put(join(root,a));
   const first=regionCache(out,root);
-  for (const [key,inputs] of [['a',[a,both]],['b',[b,both]]]) {
+  put(join(root,walls[0]),'stone');
+  for (const [key,inputs] of [['a',[a,both,...walls]],['b',[b,both]]]) {
     for (const ext of ['.kwr','.json']) put(join(out,key+ext),key);
     first.store(key,inputs,{layout:sha(key),geometry:sha(key)});
   }
@@ -36,6 +63,8 @@ try {
     assert.equal(old.current('b',join(out,'b')),right);
   }
   inspect(true,true);
+  put(join(root,walls[0]),'brick');inspect(false,true);
+  put(join(root,walls[0]),'stone');inspect(true,true);
   put(join(root,'public/npc/life-pay.js'),'changed');
   inspect(true,true);
   put(join(root,a),'local');inspect(false,true);
