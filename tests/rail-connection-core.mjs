@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, clock, nextConnections, planTimedConnections, missedAlternatives, recoverTimedConnections } from '../public/journey/rail-connection-core.js';
 import { saveTimedPlan, readTimedPlan, clearTimedPlan } from '../public/journey/rail-connection-state.js';
+import { planViaTransfer } from '../public/journey/rail-transfer-core.js';
 const leg=(from,to,seconds=1200,line='regional')=>({from:{name:from},to:{name:to},seconds,line:{name:line,id:line,st:[{name:from},{name:to}],seconds:[0,seconds]}});
 const route={legs:[leg('봉양','제천',1080,'chungbuk')]};
 test('봉양 막차를 평일과 주말에 자정 경계로 열거한다',()=>{
