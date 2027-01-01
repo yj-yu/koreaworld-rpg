@@ -22,6 +22,10 @@ export function shrineBounce(shader) {
 
 const palace=['Stone_Granite','Timber_Dancheong','Roof_Giwa','Bronze_Gold','Night_Emissive'];
 function appearance(mat,name,site,node) {
+  // The terrace has vertex paint but no night wash. Name only the
+  // web primitive. The optional editor detail validates its actual beds.
+  if (site==='jongmyo' && name==='Stone_Granite' && mat.getEmissiveFactor().every(v=>v===0))
+    return {shrineSurface:name};
   const palaceKind=site==='changdeokgung' ? palace.indexOf(name) : -1;
   if (palaceKind<0 && (site!=='jongmyo' ||
       !['Roof_Giwa','Timber_Dancheong','Night_Emissive'].includes(name))) return;

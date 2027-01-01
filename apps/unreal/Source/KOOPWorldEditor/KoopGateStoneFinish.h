@@ -5,14 +5,14 @@
 
 namespace KoopGateStoneFinish
 {
-inline bool Bind(UMaterial* M,UTexture2D* Map,int32 ChartIndex)
+inline bool Bind(UMaterial* M,UTexture2D* Map,int32 ChartIndex,bool bPaving=false)
 {
     using namespace KoopMaterials;
     if (!Map || Map->SRGB || Map->Source.GetSizeX()!=KoopGranite::Edge ||
         Map->Source.GetSizeY()!=KoopGranite::Edge ||
         Map->AddressX!=TA_Wrap || Map->AddressY!=TA_Wrap) return false;
     auto* Data=M->GetEditorOnlyData();
-    if (M->TwoSided || !Data->BaseColor.Expression || !Data->EmissiveColor.Expression ||
+    if (bool(M->TwoSided)!=bPaving || !Data->BaseColor.Expression || !Data->EmissiveColor.Expression ||
         !Data->Roughness.Expression || Data->Normal.Expression || Data->AmbientOcclusion.Expression)
         return false;
     UMaterialExpressionScalarParameter *Wet=nullptr,*Snow=nullptr;

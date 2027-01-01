@@ -215,7 +215,7 @@
 
 ### 종묘 정전
 
-[정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델은 건너뜁니다.
+[정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델에는 이 반사광을 더하지 않습니다.
 
 [정전 반사광](Source/KOOPWorldEditor/KoopHallLight.h)은 회전된 면의 방향과 원래 칠을 한 번씩 적용합니다. 방향 세 값과 밝기 두 값은 `World.json`의 `shrineBounce`로 전달합니다. 웹의 수식이 바뀌면 변환기의 수식 확인과 셰이더를 함께 수정합니다. 새로 변환한 뒤 낮, 해질녘, 밤에 월대에서 정전을 바라보고 뒤로 돌아가 목재와 기와의 반사광을 비교합니다. 원본은 KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0입니다.
 
@@ -234,6 +234,10 @@
 [처마 맨 앞줄](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl)은 원본 수막새 296개의 중심, 칠, 반지름과 돌출 길이를 읽습니다. 새로 넣은 줄의 끝은 가까운 원본 두 개와 해당 경사면에 맞춥니다. 각 지붕 면에서 수막새 사이에만 암막새를 놓습니다. 여섯 면을 합쳐 수막새 812개, 암막새 806개입니다. 테두리와 턱을 포함한 지붕 전체가 근접 4,223,856개, 거리 168,248개 삼각형입니다. 수량과 단면은 게임 원본을 세분한 추정치입니다.
 
 [서측실 보수 기록](https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=128&menuIdx=597)에는 용문 암막새와 봉황문 수막새가 나옵니다. [정전 기와 재질](Source/KOOPWorldEditor/KoopJeongjeonGiwa.h)은 성문에서 쓰는 [압인 무늬](Source/KOOPWorldEditor/KoopTilePress.h)를 공유합니다. 곡선과 펼친 날개는 기록에 나온 주제를 게임에 맞게 그린 추정 표현이며 다른 경사면에도 같은 무늬를 씁니다. 가까이서 봉황의 방향과 수막새 옆면의 입자를 살펴보세요. 비가 오면 볼록한 부분보다 기왓골이 더 젖습니다. 멀어지면 원래 칠과 밝기로 돌아갑니다.
+
+[정전 월대](https://www.gogung.go.kr/ebook/access/ecatalogt.jsp?Dir=136&callmode=admin&catimage=&eclang=ko&start=68&um=s)의 [박석 가공](Source/KOOPWorldEditor/KoopBakseokFit.h)은 웹 모델 윗단 138곳과 아랫단 133곳에서 윗면과 네 옆면을 짝짓습니다. [종묘 삼도 박석 조사](https://data.kigam.re.kr/ieg/cmmn/downloadFile.do?fileName=G150303.PDF#page=12)에 나온 평균 65 x 46cm를 나누는 간격으로 삼았습니다. 월대의 돌 10,576장과 무늬는 게임용 추정치입니다. 같은 단에서 반대편에도 박석이 이어지는 틈만 좁힙니다. 세 계단과 신로, 주춧돌은 원래 위치에 둡니다.
+
+[근접 가공](Source/KOOPWorldEditor/KoopBakseok.h)은 내부 교차점마다 세 돌이 만나는 지점을 두 곳으로 나누고 맞닿는 모서리 양쪽에 같은 굴곡을 새깁니다. 거리용은 네 돌이 만나는 모양으로 단순화합니다. 돌 가장자리와 줄눈은 원래 높이에서 최대 1.36cm만큼 내려갑니다. 충돌 높이는 웹과 같습니다. `KOOP_BAKSEOK`을 확인한 뒤 두 단을 오가며 줄눈과 비에 젖은 결정이 보이는지 살펴보세요. 성문과 화강암 지도를 공유합니다. 석재 부재 전체는 근접용 1,693,180면, 거리용 129,220면, 원본 12,726면입니다. 원본이 UV0이나 UV1을 쓰기 시작하면 원본을 유지합니다.
 
 ### 경주 첨성대
 
@@ -522,7 +526,7 @@ The [relief bake](Source/KOOPWorldEditor/KoopPalaceRelief.h) replaces only the t
 
 ### Jeongjeon at Jongmyo Shrine
 
-Check the order and vertex counts of the [four original parts](../../contributions/assets/jongmyo.json). The [converter](../../tools/pc/world/hall-light.mjs) reads the GLB emission again on a mesh cache hit. It uses the [web material hook](../../src/surface-highlights.js) and [site schedule](../../src/landmarks/glow.js) for reflected colour on timber and roof tiles and for the night lights. The stone platform and authored replacements keep their own bindings.
+Check the order and vertex counts of the [four original parts](../../contributions/assets/jongmyo.json). The [converter](../../tools/pc/world/hall-light.mjs) reads the GLB emission again on a mesh cache hit. It uses the [web material hook](../../src/surface-highlights.js) and [site schedule](../../src/landmarks/glow.js) for reflected colour on timber and roof tiles and for the night lights. Skip this bounce for the stone platform and authored replacements.
 
 The [Unreal bounce](Source/KOOPWorldEditor/KoopHallLight.h) uses the world direction after placement and the original paint once. The three direction components and two weights travel in `World.json` as `shrineBounce`. When changing the equation, update both the converter check and the shader. Inspect the wood and roof from the raised platform and behind the hall at noon, sunset and night. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
 
@@ -541,6 +545,10 @@ The [giwa roof](Source/KOOPWorldEditor/KoopJeongjeonRoof.h) reads the two long s
 The [eave ends](Source/KOOPWorldEditor/KoopJeongjeonEaves.inl) read the centres, paint, radii and projection of the 296 original sumaksae. Each extra run uses the nearest pair of originals and follows its own slope. Each pair of round ends on the same slope holds one curved ammaksae apron. The six slopes have 812 discs and 806 aprons. The whole roof including rims and lips has 4,223,856 close and 168,248 street triangles. Counts and sections are estimates from the game model.
 
 The [west chamber repair record](https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=128&menuIdx=597) identifies dragon aprons and phoenix end discs. The [giwa finish](Source/KOOPWorldEditor/KoopJeongjeonGiwa.h) shares the [gate impression](Source/KOOPWorldEditor/KoopTilePress.h). The scrolls and spread wings are artistic approximations of these themes, extended to the other slopes. Inspect the orientation of the phoenix and the grain around the cylinder. Rain leaves the pans wetter than the crests. The detail fades back to the original paint and light at a distance.
+
+The [woldae terraces](https://www.gogung.go.kr/ebook/access/ecatalogt.jsp?Dir=136&callmode=admin&catimage=&eclang=ko&start=68&um=s) have 138 upper and 133 lower paving beds in the web model. Match [each top to its four sides](Source/KOOPWorldEditor/KoopBakseokFit.h). The mean 65 x 46 cm in the [Jongmyo Samdo survey](https://data.kigam.re.kr/ieg/cmmn/downloadFile.do?fileName=G150303.PDF#page=12) guides the spacing. The 10,576 stones on these terraces and their patterns are estimates for the game. Narrow only the gaps facing paving at the same height. Preserve all three stairways, the raised spirit path and the plinths.
+
+The [close relief](Source/KOOPWorldEditor/KoopBakseok.h) splits each interior crossing into two three-way joints. Both stones sample the same chips along a shared edge. The street mesh simplifies them to four-way joints. Stone lips and joints sit up to 1.36 cm below the original surface. Collision follows the shared game. Check `KOOP_BAKSEOK` and walk both terraces to inspect the joints and damp crystals. The stones share the gate granite map. The entire stone part has 1,693,180 close triangles, 129,220 at street level and the original 12,726 in the distance. If the source starts using UV0 or UV1, keep the original.
 
 ### Cheomseongdae in Gyeongju
 

@@ -443,6 +443,11 @@ def check_palace(model, tier, part):
 
 
 def check_shrine_light(model, tier, part):
+    if part.get("shrineSurface") == "Stone_Granite":
+        ensure(model == "models/heroes/jongmyo" and tier == "base" and part.get("material") == "prop"
+               and part.get("twoSided") is True and not ({"alpha", "maps", "lampTint", "lampRamp",
+               "vertexLight", "palaceSurface", "shrineBounce"} & part.keys()), "Invalid Jongmyo paving")
+        return
     values = part.get("shrineBounce")
     if "shrineSurface" in part:
         ensure(part["shrineSurface"] in ("Timber_Dancheong", "Roof_Giwa"), "Invalid Jeongjeon surface")

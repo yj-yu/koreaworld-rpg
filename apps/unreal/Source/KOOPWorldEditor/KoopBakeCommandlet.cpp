@@ -51,6 +51,7 @@
 #include "KoopGateTimber.h"
 #include "KoopGateStone.h"
 #include "KoopGateStoneFinish.h"
+#include "KoopBakseok.h"
 #include "KoopObservatory.h"
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
@@ -343,6 +344,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
+    const bool bPaving=Finish==KoopSurfaces::EFinish::Bakseok;
     if (Part->HasField(TEXT("palaceSurface")))
     {
         const int32 Profile=KoopSurfaces::Palace(*Part);
@@ -362,10 +364,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Finish==KoopSurfaces::EFinish::JeongjeonRoof && !KoopJeongjeonGiwa::Bind(Material,BakeKilnPress())) return nullptr;
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
-    if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory)
+    if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory || bPaving)
     {
         auto* Map=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
-        if (!KoopGateStoneFinish::Bind(Material,Map,bObservatory ? 0 : 2)) return nullptr;
+        if (!KoopGateStoneFinish::Bind(Material,Map,(bObservatory || bPaving) ? 0 : 2,bPaving)) return nullptr;
     }
     if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Yeouido && !KoopYeouidoFinish::Bind(Material)) return nullptr;
@@ -750,6 +752,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
+    const bool bPaving=Finish==KoopSurfaces::EFinish::Bakseok;
     const bool bShrineRoof=Finish==KoopSurfaces::EFinish::JeongjeonRoof;
     const bool bShrineTimber=Finish==KoopSurfaces::EFinish::JeongjeonTimber;
     const bool bStone=Finish==KoopSurfaces::EFinish::GateStone;
@@ -762,7 +765,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     // Untextured landmarks share a material per finish.
     const FString Graph=(bSteel || bGallery) ? FString() :
         (bShrineTimber || bShrineRoof) ? KoopSurfaces::MeshRevision(*Part,FString())+KoopSurfaces::ReliefSuffix(Finish,*Part) :
-        (bBeacon || bObservatory) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
+        (bBeacon || bObservatory || bPaving) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
@@ -856,6 +859,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             bGold ? TEXT("KOOP_YEOUIDO") :
             bShrineTimber ? TEXT("KOOP_JEONGJEON_TIMBER") :
             bShrineRoof ? TEXT("KOOP_JEONGJEON_ROOF") :
+            bPaving ? TEXT("KOOP_BAKSEOK") :
             bObservatory ? TEXT("KOOP_CHEOMSEONGDAE") :
             bStone ? TEXT("KOOP_GATE_STONE") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
@@ -874,6 +878,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
     constexpr const KoopGate::Surface* NoRaster=nullptr;
+    if (bPaving)
+    {
+        KoopJeongjeon::Court Full,Street;
+        return Full.Form(Input,false) && Street.Form(Input,true) && Save(Full,nullptr,&Street,nullptr,.73f);
+    }
     if (bShrineRoof)
     {
         KoopJeongjeon::Roof Full,Street;

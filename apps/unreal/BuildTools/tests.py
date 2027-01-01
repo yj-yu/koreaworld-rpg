@@ -371,6 +371,13 @@ class LocalTools(unittest.TestCase):
         model = "models/heroes/jongmyo"
         p = {"shrineBounce": [-.25, -.38, .89, .24, .76], "twoSided": True,
              "vertexLight": "always", "material": "prop"}
+        stone = {"shrineSurface": "Stone_Granite", "twoSided": True, "material": "prop"}
+        prepare.check_shrine_light(model, "base", stone)
+        for change in ({"lampTint": []}, {"shrineBounce": []}, {"maps": {}}, {"twoSided": False}):
+            with self.assertRaisesRegex(ValueError, "paving"):
+                prepare.check_shrine_light(model, "base", {**stone, **change})
+        with self.assertRaisesRegex(ValueError, "paving"):
+            prepare.check_shrine_light(model, "detail", stone)
         prepare.check_shrine_light(model, "base", p)
         prepare.check_shrine_light(model, "base", {**p, "shrineSurface": "Timber_Dancheong"})
         with self.assertRaises(ValueError):
