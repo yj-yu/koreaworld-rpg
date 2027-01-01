@@ -45,6 +45,12 @@
 
 골 전후, 먼 관중에서 가까운 관중으로 전환할 때, 도중 입장한 직후와 떠난 뒤를 살펴봅니다. 숫자는 경기를 다시 계산하지 않고 원본을 읽습니다. `KXB1`에서 관중 지원을 협상하면 매 프레임 `MCH1`에 16바이트를 추가합니다. 에디터의 `KOOP_SUPPORTERS`가 조합별 삼각형 수를 기록합니다. 중간 단계는 원본의 12%를 목표로 하며 실제 결과는 메시 빌드 후에 확인합니다.
 
+#### 야구장 잔디와 내야
+
+시네마틱에서 [야구장](../../public/grounds/kbo/scene.js)의 흙과 잔디 경계를 가까이 본 뒤 관중석과 상공에서도 확인합니다. 같은 시각으로 맑은 날과 비가 올 때의 잠실을 비교합니다. 젖은 흙은 어두워지고 조명이 비칩니다. 흰 선의 위치, 홈 플레이트와 잔디 무늬는 원본을 따릅니다. 지붕이 있는 고척에서는 강수량과 적설량을 바꿔도 바닥이 그대로여야 합니다.
+
+기존 경기장 전용 부품에서만 첫 번째 UV의 원본 지도를 유지하고 빈 두 번째 채널에 로컬 좌표를 센티미터로 기록합니다. [에디터](Source/KOOPWorldEditor/KoopFieldFinish.h)가 구장 전체에서 함께 쓸 잔디와 흙 표면을 한 번 만듭니다. 512와 256 크기의 정사각형 두 장은 밉을 포함해 비압축 기준 약 1.67 MiB입니다. 잎과 흙 입자가 한 픽셀보다 작아지면 점차 사라집니다. 이동할 때 빛이 튀거나 월드 원점이 바뀔 때 무늬가 밀리는지 살핍니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -107,6 +113,12 @@ Use paired cinematic mode. Look across from the east when the [source crowd](../
 [Convert the rows](../../tools/pc/world/stand-fans.mjs) once. Four casts in `World.json` share one distant mesh. The [close moulds](Source/KOOPWorldEditor/KoopSupportMould.h) reuse seated poses from nine street characters. Check jacket dye around faces and hands and the fit at the seat pan. If a citizen is missing, the chairs should stay.
 
 Check a goal, a late join, the LOD transitions and departure. After the crowd option in `KXB1` is negotiated, `MCH1` adds a 16-byte count and origin. Check `KOOP_SUPPORTERS` for close and far triangles per cast. The middle LOD targets 12% of the close faces. Inspect the built mesh to get the actual count.
+
+#### Baseball turf and infield
+
+Inspect the edge of the grass and dirt on the [original grounds](../../public/grounds/kbo/scene.js) in cinematic mode. Move from pitch level to a seat and then overhead. In Jamsil, compare dry and wet clay at the same hour. Watch the darker soil catch the floodlights. Keep the original lines, plate and mowing patterns. In the covered Gocheok hall the floor should stay dry when rain or snow changes.
+
+The stadium attachment retains the original UV0 maps. Only when UV1 is free does it carry local centimetres. The [editor](Source/KOOPWorldEditor/KoopFieldFinish.h) bakes two shared square tiles of 512 and 256 pixels, about 1.67 MiB uncompressed with mips for all parks together. Filter out subpixel detail with distance. Check that no highlights flicker on the move and that a world rebase keeps the pattern still.
 
 ### Scene checks
 

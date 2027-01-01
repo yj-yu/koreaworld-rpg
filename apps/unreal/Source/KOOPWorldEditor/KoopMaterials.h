@@ -461,7 +461,8 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
     UMaterialExpressionCustom* Glow = nullptr;
     Data->Roughness.Connect(0, Roughness);
     Data->Metallic.Connect(0, Metallic);
-    Data->Specular.Connect(0, Param(TEXT("SurfaceSpecular"), .5f, 580));
+    auto* Specular=Param(TEXT("SurfaceSpecular"), .5f, 580);
+    Data->Specular.Connect(0,Specular);
     auto Custom = [&](const TCHAR* Title, const FString& Code, int32 Y)
     {
         auto* E = Node<UMaterialExpressionCustom>(M, -400, Y);
@@ -3134,6 +3135,125 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Input(E, TEXT("LensRGB"), Glow);
             Data->EmissiveColor.Connect(0, E);
             Radiance=E;
+        }
+        if (Style==TEXT("turf") && Paint)
+        {
+            auto* Infield=Custom(TEXT("Ballpark turf"),TEXT(
+                "// Local metres on the existing pitch. Texture coordinates and the\n"
+                "// camera can turn independently. No world grid or frame noise.\n"
+                "float2 p=RoadTag*.01f;\n"
+                "float2 dx=ddx(p),dy=ddy(p);\n"
+                "float2 ux=ddx(Ribbon),uy=ddy(Ribbon);\n"
+                "float span=max(length(dx),length(dy));\n"
+                "float3 base=Carpet;\n"
+                "GroundNormal=float3(0.f,0.f,1.f);\n"
+                "GroundGlow=Light;\n"
+                "GroundRough=Finish;\n"
+                "GroundAO=1.f;\n"
+                "GroundSpec=Spec;\n"
+                "float det=ux.x*uy.y-ux.y*uy.x;\n"
+                "[branch] if (Detail<.5f || abs(det)<1.e-14f) return base;\n"
+                "float cover=1.f-smoothstep(.049f,.18f,span);\n"
+                "float wet=Detail<1.5f ? saturate(Wetness) : 0.f;\n"
+                "float snow=Detail<1.5f ? saturate(SnowCover) : 0.f;\n"
+                "[branch] if (cover<=0.f && wet+snow<=0.f) return base;\n"
+                "// Preserve the source clay cutouts, team logo and painted lines.\n"
+                "// The dome uses its own texture and a shorter, denser synthetic pile.\n"
+                "float scale=max(.028f,Carpet.r+Carpet.g);\n"
+                "float turf=smoothstep(.095f,.32f,(Carpet.g-max(Carpet.r,Carpet.b*.83f))/scale);\n"
+                "float clay=smoothstep(.13f,.36f,(Carpet.r-Carpet.g)/scale);\n"
+                "float mark=1.f-smoothstep(.25f,.67f,max(Carpet.r,max(Carpet.g,Carpet.b)));\n"
+                "turf*=mark;\n"
+                "clay*=mark;\n"
+                "float crown=turf+clay;\n"
+                "[branch] if (crown<.001f) return base;\n"
+                "float2 row=(dx*uy.y-dy*ux.y)*(det<0.f ? -1.f : 1.f);\n"
+                "row*=rsqrt(max(1.e-19f,dot(row,row)));\n"
+                "float2 across=float2(-row.y,row.x);\n"
+                "if (dot(across,(dy*ux.x-dx*uy.x))*det<0.f) across=-across;\n"
+                "float2 slope=0.f.xx;\n"
+                "float grass=0.f,dirt=0.f,shadow=0.f,patch=.5f;\n"
+                "float dome=Detail>1.5f ? 1.f : 0.f;\n"
+                "[branch] if (cover>0.f) {\n"
+                "    // The source ground is planar. Only this shared relief repeats.\n"
+                "    // Blend a second cut at a different angle to avoid a visible grid.\n"
+                "    // SampleGrad keeps the footprint valid inside the close branch.\n"
+                "    const float2 axis=float2(.6f,.8f);\n"
+                "    const float2 side=float2(-.8f,.6f);\n"
+                "    float2 bp=float2(dot(p,axis),dot(p,side));\n"
+                "    float2 bx=float2(dot(dx,axis),dot(dx,side));\n"
+                "    float2 by=float2(dot(dy,axis),dot(dy,side));\n"
+                "    float2 lean=0.f.xx;\n"
+                "    float strength=1.f-smoothstep(.003f,.038f,span);\n"
+                "    [branch] if (turf>.0001f) {\n"
+                "        float repeat=1.36f+dome*.51f;\n"
+                "        float4 a=Pile.SampleGrad(PileSampler,p*repeat,dx*repeat,dy*repeat);\n"
+                "        float4 b=Pile.SampleGrad(PileSampler,bp*.437f,bx*.437f,by*.437f);\n"
+                "        float4 tuft=(a-float4(.5f,.5f,.5f,.39f))*strength;\n"
+                "        float4 mow=b-float4(.5f,.5f,.5f,.39f);\n"
+                "        slope+=tuft.xy*turf*(1.04f-.23f*dome);\n"
+                "        lean+=mow.xy*turf*.43f;\n"
+                "        grass=dot(tuft.zw,float2(.95f,.48f))+dot(mow.zw,float2(.54f,.27f));\n"
+                "        shadow+=saturate(.39f+tuft.w+.36f*mow.w)*turf;\n"
+                "        patch+=mow.z*turf;\n"
+                "    }\n"
+                "    [branch] if (clay>.0001f) {\n"
+                "        float4 a=Earth.SampleGrad(EarthSampler,p*2.19f,dx*2.19f,dy*2.19f);\n"
+                "        float4 b=Earth.SampleGrad(EarthSampler,bp*.32f,bx*.32f,by*.32f);\n"
+                "        float4 silt=(a-float4(.5f,.5f,.5f,.56f))*strength;\n"
+                "        float4 lump=b-float4(.5f,.5f,.5f,.56f);\n"
+                "        slope+=silt.xy*clay*.74f;\n"
+                "        lean+=lump.xy*clay*.38f;\n"
+                "        dirt=dot(silt.zw,float2(.81f,.26f))+dot(lump.zw,float2(.57f,.17f));\n"
+                "        shadow+=saturate(.56f+silt.w+.34f*lump.w)*clay;\n"
+                "        patch+=lump.z*clay;\n"
+                "    }\n"
+                "    slope+=axis*lean.x+side*lean.y;\n"
+                "    patch=saturate(patch);\n"
+                "}\n"
+                "float localWet=wet*lerp(.97f,1.06f,patch)*(1.f-snow);\n"
+                "float powder=snow*lerp(.48f,.66f,patch)*crown;\n"
+                "float3 pigment=base*(1.f+cover*(grass*turf*.49f+dirt*clay*.44f));\n"
+                "pigment+=float3(.017f,.052f,.011f)*grass*turf*cover;\n"
+                "pigment*=1.f-localWet*(.16f*turf+.36f*clay);\n"
+                "float polished=saturate(localWet*(clay*.86f+turf*.62f));\n"
+                "float close=cover*crown;\n"
+                "GroundRough=lerp(Finish,.84f-.085f*dome*turf,close);\n"
+                "GroundRough=lerp(GroundRough,.22f+.11f*patch,polished);\n"
+                "GroundRough=lerp(GroundRough,.94f,powder);\n"
+                "GroundSpec=lerp(Spec,.46f,close);\n"
+                "GroundAO=saturate(1.f-.11f*close*(1.f-saturate(shadow))*(1.f-wet));\n"
+                "float2 tangent=float2(dot(slope,row),dot(slope,across));\n"
+                "GroundNormal=normalize(float3(tangent*cover*(1.f-.45f*polished)*(1.f-powder),1.f));\n"
+                "GroundGlow=Light*(1.f+cover*(grass*turf*.19f+dirt*clay*.14f))*(1.f-.25f*polished);\n"
+                "return max(0.f,lerp(pigment,float3(.73f,.78f,.84f),powder));\n"),1790);
+            for (const TCHAR* Key : {TEXT("Pile"),TEXT("Earth")})
+            {
+                const FLayer& Layer=Layers.FindChecked(Key);
+                auto* DetailMap=Node<UMaterialExpressionTextureObjectParameter>(M,-1470,
+                    Key[0]==TEXT('P') ? 2040 : 2280);
+                DetailMap->Texture=Layer.Texture;
+                DetailMap->SamplerType=Layer.Sampler;
+                DetailMap->ParameterName=FName(Key);
+                DetailMap->UpdateParameterGuid(true,true);
+                Input(Infield,Key,DetailMap);
+            }
+            Input(Infield,TEXT("Carpet"),Paint);
+            Input(Infield,TEXT("Light"),Radiance ? Radiance : Glow);
+            Input(Infield,TEXT("Detail"),Param(TEXT("FieldFinish"),0.f,2510));
+            Input(Infield,TEXT("Finish"),Roughness);
+            Input(Infield,TEXT("Spec"),Specular);
+            Output(Infield,TEXT("GroundNormal"),CMOT_Float3);
+            Output(Infield,TEXT("GroundGlow"),CMOT_Float3);
+            Output(Infield,TEXT("GroundRough"),CMOT_Float1);
+            Output(Infield,TEXT("GroundAO"),CMOT_Float1);
+            Output(Infield,TEXT("GroundSpec"),CMOT_Float1);
+            Data->BaseColor.Connect(0,Infield);
+            Data->Normal.Connect(1,Infield);
+            Data->EmissiveColor.Connect(2,Infield);
+            Data->Roughness.Connect(3,Infield);
+            Data->AmbientOcclusion.Connect(4,Infield);
+            Data->Specular.Connect(5,Infield);
         }
         if (Style==TEXT("paper") && Paint && Radiance)
         {

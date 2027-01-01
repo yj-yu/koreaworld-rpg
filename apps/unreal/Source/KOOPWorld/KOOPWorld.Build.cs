@@ -26,6 +26,11 @@ public class KOOPWorld : ModuleRules
         string Stamp = Convert.ToHexString(SHA256.HashData(Shape));
         PublicDefinitions.Add("KOOP_EAVE_KEY=0x" + Stamp.Substring(0, 16) + "ULL");
 
+        string Field = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopFieldFinish.h");
+        ExternalDependencies.Add(Field);
+        byte[] Turf = Encoding.UTF8.GetBytes(File.ReadAllText(Field).Replace("\r\n", "\n"));
+        PublicDefinitions.Add("KOOP_FIELD_KEY=0x" + Convert.ToHexString(SHA256.HashData(Turf)).Substring(0, 16) + "ULL");
+
         string Tailor = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopSupportMould.h");
         ExternalDependencies.Add(Tailor);
         byte[] Coat = Encoding.UTF8.GetBytes(File.ReadAllText(Tailor).Replace("\r\n", "\n"));

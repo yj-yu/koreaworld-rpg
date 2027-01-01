@@ -163,6 +163,32 @@ inline EHan Crossing(const FJsonObject& Part)
     return EHan::None;
 }
 
+// Material class follows the original source node. Require the same
+// UV0 colour sheet, leaving UV1 free for local field coordinates. A new
+// normal, ORM or extra texture must retain its own material until reviewed.
+inline bool Turf(const FJsonObject& Part)
+{
+    FString Surface;
+    if (!Part.TryGetStringField(TEXT("sourceNode"),Surface) ||
+        (Surface!=TEXT("Grass and infield") && Surface!=TEXT("gocheok-turf"))) return false;
+    const TSharedPtr<FJsonObject>* Maps=nullptr;
+    if (!Part.TryGetObjectField(TEXT("maps"),Maps) || !Maps || !Maps->IsValid() ||
+        !(*Maps)->HasField(TEXT("albedo")) || Part.HasField(TEXT("alpha"))) return false;
+    for (const auto& Entry:(*Maps)->Values)
+    {
+        if ((Entry.Key!=TEXT("albedo") && Entry.Key!=TEXT("glow")) || !Entry.Value.IsValid() ||
+            Entry.Value->Type!=EJson::Object || Entry.Value->AsObject()->GetIntegerField(TEXT("uv"))!=0)
+            return false;
+    }
+    return true;
+}
+
+inline FString FieldKey()
+{
+    constexpr uint64 Stamp=KOOP_FIELD_KEY;
+    return FString::Printf(TEXT("_Turf%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+}
+
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
 inline bool Fans(const FJsonObject& Part)
@@ -187,6 +213,7 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     if (Span!=EHan::None)
         return TEXT("_Han")+FString::FromInt(int32(Span))+TEXT("_")+Part.GetStringField(TEXT("hanSource"))+Suffix();
     if (Windbreak(Part)) return TEXT("_Windbreak")+Suffix();
+    if (Turf(Part)) return FieldKey()+Suffix();
     if (const int32 Shop=ShopProfile(Part)) return TEXT("_Frontage")+FString::FromInt(Shop)+Suffix();
     const int32 Yard=YardProfile(Part),Slot=YardSlot(Part);
     if (Slot==5) return TEXT("_Picnic")+Suffix();

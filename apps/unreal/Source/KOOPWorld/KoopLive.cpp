@@ -394,15 +394,15 @@ struct FSiteLight
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
-    bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false, bPlaza=false;
+    bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false, bOutdoorFinish=false;
     void SurfaceWeather(float Wet, float Rate, float Snow) const
     {
-        if (!bPanes && !bWeatherOnly && !bPlaza) return;
+        if (!bPanes && !bWeatherOnly && !bOutdoorFinish) return;
         if (auto* Mat=Material.Get())
         {
             Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
             if (bPanes) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
-            if (bWeatherOnly || bPlaza) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
+            if (bWeatherOnly || bOutdoorFinish) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
         }
     }
     void Apply(uint32 Phase,float Night) const
@@ -1538,8 +1538,14 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
-                Site.bPlaza=View.bCinematic && !View.bBaseOnly && KoopSurfaces::Plaza(*Group,*Variant,*Part) &&
+                Site.bOutdoorFinish=View.bCinematic && !View.bBaseOnly && KoopSurfaces::Plaza(*Group,*Variant,*Part) &&
                     Mesh->GetName().EndsWith(KoopSurfaces::PlazaSuffix());
+                if ((bPark || bHall) && View.bCinematic && !View.bBaseOnly && KoopSurfaces::Turf(*Part))
+                {
+                    // The dome uses artificial turf and never receives rain.
+                    Mat->SetScalarParameterValue(TEXT("FieldFinish"),bHall ? 2.f : 1.f);
+                    Site.bOutdoorFinish=bPark && !bHall;
+                }
                 const bool bLetters=KoopSurfaces::Lettering(*Part);
                 const bool bCoating=bLetters && View.bCinematic && !View.bBaseOnly;
                 if (bLetters)
@@ -1591,7 +1597,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     }
                     else if (!bSelfLit) View.Lamps.Emplace(Mat);
                 }
-                if (Site.bPlaza && SiteLights && !Site.Material.IsValid())
+                if (Site.bOutdoorFinish && SiteLights && !Site.Material.IsValid())
                 {
                     Site.Material=Mat;
                     Site.bWeatherOnly=true;

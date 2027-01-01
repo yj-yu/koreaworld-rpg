@@ -3,6 +3,7 @@
 #include "../Source/KOOPWorldEditor/KwtReader.h"
 #include "../Source/KOOPWorldEditor/KoopLettering.h"
 #include "../Source/KOOPWorldEditor/KoopSupportMould.h"
+#include "../Source/KOOPWorldEditor/KoopFieldFinish.h"
 #include <stdexcept>
 #include "../Source/KOOPWorld/KoopDetail.h"
 #include "../Source/KOOPWorld/Public/KoopArc.h"
@@ -13,6 +14,38 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+// Keep both baked sheets deterministic. Wrapped edges must have the
+// same range of slopes as the interior, with no tilt in the last mip.
+bool CheckGround()
+{
+    using namespace KoopFieldFinish;
+    for (const auto Kind:{Surface::Blades,Surface::Clay})
+    {
+        const int N=Edge(Kind);
+        std::vector<std::uint8_t> Sheet(Bytes(Kind)),Copy(Sheet);
+        if (Paint(Kind,nullptr,Sheet.size()) || Paint(Kind,Sheet.data(),Sheet.size()-1) ||
+            !Paint(Kind,Sheet.data(),Sheet.size()) || !Paint(Kind,Copy.data(),Copy.size()) || Copy!=Sheet) return false;
+        for (int C=0; C<4; ++C)
+        {
+            auto Read=[&](int X,int Y) { return int(Sheet[4*(Y*N+X)+C]); };
+            double Total=0.,Step=0.,EdgeStep=0.;
+            for (int Y=0; Y<N; ++Y) for (int X=0; X<N; ++X)
+            {
+                const int Sample=Read(X,Y);
+                Total+=Sample;
+                const int H=std::abs(Sample-Read((X+1)%N,Y));
+                const int V=std::abs(Sample-Read(X,(Y+1)%N));
+                Step+=H+V;
+                if (X+1==N) EdgeStep+=H;
+                if (Y+1==N) EdgeStep+=V;
+            }
+            if (Step<8.*N*N || EdgeStep*N<.65*Step || EdgeStep*N>1.5*Step) return false;
+            if ((C==1 || C==2) && std::abs(Total/(N*N)-127.5)>1.) return false;
+        }
+    }
+    return true;
+}
 
 bool CheckRipples()
 {
@@ -187,6 +220,7 @@ int main(int argc, char** argv)
         std::abs(KoopArc::Rise(.4, .2, 981.) - 19.62) > .001) return 7;
     if (!CheckMigration()) return 11;
     if (!CheckRipples()) return 12;
+    if (!CheckGround()) return 24;
     using KoopDetail::Select;
     if (Select(300,0,true,true) != 2 || Select(6500,2,true,true) != 1 ||
         Select(24000,1,true,true) != 0 || Select(300,0,true,false) != 1 ||

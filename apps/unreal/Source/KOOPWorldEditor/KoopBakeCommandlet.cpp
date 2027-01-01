@@ -11,6 +11,7 @@
 #include "KoopYardMould.h"
 #include "KoopSeats.h"
 #include "KoopSupportMould.h"
+#include "KoopFieldFinish.h"
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
 #include "KoopMesh.h"
@@ -86,6 +87,32 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Texture) ? Texture : nullptr;
 }
 
+// These are linear signed slopes, coverage and colour variation.
+// Preserve the source masks in every mip. The same two textures serve
+// every field with no extra runtime mesh, tick or download.
+UTexture2D* BakeGround(KoopFieldFinish::Surface Kind,const TCHAR* Role)
+{
+    const FString Name=FString(TEXT("T_V4_"))+Role+KoopSurfaces::FieldKey();
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path))
+        return LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Name));
+    const int32 N=KoopFieldFinish::Edge(Kind);
+    TArray<uint8> Pixels;
+    Pixels.SetNumUninitialized(N*N*4);
+    if (!KoopFieldFinish::Paint(Kind,Pixels.GetData(),Pixels.Num())) return nullptr;
+    UPackage* Package=CreatePackage(*Path);
+    auto* Map=NewObject<UTexture2D>(Package,*Name,RF_Public | RF_Standalone);
+    Map->PreEditChange(nullptr);
+    Map->Source.Init(N,N,1,1,TSF_BGRA8,Pixels.GetData());
+    Map->SRGB=false;
+    Map->CompressionSettings=TC_VectorDisplacementmap;
+    Map->MipGenSettings=TMGS_SimpleAverage;
+    Map->AddressX=TA_Wrap;
+    Map->AddressY=TA_Wrap;
+    Map->PostEditChange();
+    return SaveGenerated(Map) ? Map : nullptr;
+}
+
 UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
                         bool bPaper=false,const FLinearColor* Plaza=nullptr)
 {
@@ -116,6 +143,15 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                 bNormal ? SAMPLERTYPE_Normal : bColour ? SAMPLERTYPE_Color : SAMPLERTYPE_Masks});
         }
     }
+    const bool bGround=KoopSurfaces::Turf(*Part);
+    if (bGround)
+    {
+        auto* Grass=BakeGround(KoopFieldFinish::Surface::Blades,TEXT("Pile"));
+        auto* Earth=BakeGround(KoopFieldFinish::Surface::Clay,TEXT("Earth"));
+        if (!Grass || !Earth) return nullptr;
+        Layers.Add(TEXT("Pile"),KoopMaterials::FLayer{Grass,1,SAMPLERTYPE_LinearColor});
+        Layers.Add(TEXT("Earth"),KoopMaterials::FLayer{Earth,1,SAMPLERTYPE_LinearColor});
+    }
     UPackage* Pkg = CreatePackage(*Path);
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     FString Alpha;
@@ -128,6 +164,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         bLettering ? FString(TEXT("lettering")) :
         KoopSurfaces::Fans(*Part) ? FString(TEXT("supporters")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
+        bGround ? FString(TEXT("turf")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
@@ -143,7 +180,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
-              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bWindbreak=false,
+              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
               const KoopLettering::Frame* Letters=nullptr)
 {
     FMeshDescription Desc;
@@ -185,9 +222,9 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // Preserve the precision of the local position through world
             // rebasing. Only untextured yard and shop fixtures opt in.
             UVs.Set(Corner,0,LocalProfile ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
-            // Windbreaks keep the authored UV0. Their spare channel
-            // carries local centimetres for the ground slope.
-            UVs.Set(Corner,1,bWindbreak ? FVector2f(V.P[0],V.P[1]) :
+            // Windbreaks and grounds keep the authored UV0. Their spare
+            // channel carries centimetres unaffected by a world rebase.
+            UVs.Set(Corner,1,bLocalCm ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
             if (Letters)
             {
@@ -653,7 +690,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         UE_LOG(LogTemp,Display,TEXT("KOOP_SUPPORTERS close=%u far=%u"),Close.Indices/3,Reader.Indices/3);
     }
     else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
-                  Shop ? Shop : Yard,bWindbreak,bLettering ? &Letters : nullptr))
+                  Shop ? Shop : Yard,bWindbreak || KoopSurfaces::Turf(*Part),bLettering ? &Letters : nullptr))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.
