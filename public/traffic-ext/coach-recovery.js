@@ -244,7 +244,11 @@ export function createCoachRecovery({
   function markTransferFailed({ clock = now(), reason = '환승 실패', alternatives: list = [] } = {}) {
     if (!transfer || transfer.status === 'boarded' || transfer.status === 'completed') return null;
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
-    const result = rebook(list, { stop: transfer.toStop, target: transfer.target, clock });
+    // Do not offer the departure we just missed again from a stale arrival board.
+    const missedBus = transfer.rebookedAs || selection?.replacement;
+    const onward = missedBus ? list.filter(row =>
+      String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
+    const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
     if (result.choice) transfer.status = 'rebooked';
     persist(); return { transfer: { ...transfer }, ...result };
   }
@@ -256,7 +260,7 @@ export function createCoachRecovery({
 
   function completeTransfer() {
     if (!transfer) return false;
-    transfer = null; revision++; persist(); return true;
+    return complete();
   }
 
   function restore(data = readSaved(read), clock = now()) {
