@@ -53,6 +53,24 @@ export function showOutings({book,en,body,el,action,note,reset,home,pass,detail,
     note(text('여행할 권역을 고르세요.','Choose a region to explore.'));
     const grid = el('div','','display:grid;grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr));gap:6px',body);
     for (const p of provinces) button(grid,label(p),()=>open(p));
+    action(text('골목 고양이의 하루','An alley cat for a day'),play);
+  }
+
+  const records = [];
+  async function play() {
+    const token = reset();
+    const signal = loads.begin();
+    action(text('‹ 권역 선택','‹ Regions'),choose);
+    const status = note(text('불러오는 중','Loading'));
+    try {
+      const {alley} = await import('./alley/sheet.js');
+      if (signal.aborted || !valid(token)) return;
+      alley({t:text,body,action,el,note,reset,valid,back:choose,records});
+    } catch {
+      if (signal.aborted || !valid(token)) return;
+      status.textContent = text('골목을 열지 못했어요.','Could not open the alley.');
+      action(text('다시 시도','Retry'),play);
+    }
   }
 
   async function open(p) {

@@ -139,6 +139,8 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
     return route.stops[i][en ? 1 : 0];
   }
 
+  // Practice stays local to this directory visit, separate from map detours.
+  const shifts = new Map();
   function details(hit, leave) {
     reset();
     action(t('‹ 돌아가기','‹ Back'), leave);
@@ -165,6 +167,26 @@ export async function showDesks({ ui, route, selected, pass, ctx, reset, signal,
       d.close();
       ctx.toast?.('→ ' + place(name));
     }, true);
+    const practice = action(t('안내소 봉사 체험','Volunteer at the desk'),async()=>{
+      if (!live(practice) || practice.disabled) return;
+      practice.disabled = true;
+      try {
+        const {openHub} = await import('./volunteer/hub.js');
+        if (!live(practice)) return;
+        const desk = {
+          name:place(name),area:place(data.districts[area]),day,
+          languages:flags,summer:data.hours[summer],winter:data.hours[winter],daily:!!daily
+        };
+        const routeNames = route.stops.map((_,i)=>placeStop(i));
+        const scores = shifts.get(hit.row) || new Map();
+        shifts.set(hit.row,scores);
+        openHub({ui,reset,signal,desk,scores,route:routeNames,back:()=>details(hit,leave)});
+      } catch {
+        if (!live(practice)) return;
+        practice.disabled = false;
+        practice.textContent = t('봉사 체험 다시 열기','Retry volunteer practice');
+      }
+    });
   }
 
   const match = item && exact(ranked, item);

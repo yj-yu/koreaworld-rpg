@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 165585,
+    "records": 165576,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 4762332
+    "bytes": 4762080
   },
   "safetyAudit": {
     "checked": 349263,
@@ -657,10 +657,10 @@
     }
   },
   "activation": {
-    "additional": 63215,
+    "additional": 63212,
     "shrunk": 89815,
     "additionalPercentagePoints": 9.6,
-    "combined": 165585,
+    "combined": 165576,
     "combinedPercent": 25.15
   },
   "tallCoverage": {
@@ -3921,7 +3921,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 29943,
+      "activatedAdditional": 29941,
       "estimatedAdditional": 87965,
       "estimatedAdditionalPercentOfAll": 13.36,
       "estimatedAdditionalPercentOfResidual": 22.97
@@ -4065,7 +4065,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 11140,
+      "activatedAdditional": 11139,
       "estimatedAdditional": 33648,
       "estimatedAdditionalPercentOfAll": 5.11,
       "estimatedAdditionalPercentOfResidual": 8.79

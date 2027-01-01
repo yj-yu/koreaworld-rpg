@@ -70,6 +70,23 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal, cd)
       // Several towns have identically named markets. Include the district in the accessible name.
       const title = name + ' ' + (lang?.on ? row.enPlace : row.place);
       game?.action(item, row, title, calendar);
+      if (row.flags & PRODUCE) {
+        const orchard = button(item, tr('과수원 출하 연습'), async () => {
+          const active = () => dialog.open && !signal.aborted && list.contains(orchard);
+          if (!active() || orchard.disabled) return;
+          orchard.disabled = true;
+          try {
+            const { openOrchard } = await import('./orchard/index.js');
+            if (active()) openOrchard({ row, title, signal, parent:dialog });
+          } catch {
+            if (active()) orchard.textContent = tr('과수원 다시 열기');
+          } finally {
+            orchard.disabled = false;
+          }
+        });
+        orchard.className = 'md-switch';
+        orchard.setAttribute('aria-label', tr('과수원 출하 연습') + ' / ' + title);
+      }
       navigation(dialog, item, row, title, { mark, travel });
     }
   }

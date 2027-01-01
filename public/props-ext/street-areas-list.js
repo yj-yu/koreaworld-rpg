@@ -130,6 +130,8 @@ export const STREETS = {
   citizensforest: [5000,5950,10300,11100],
   miayeok: [3850,4650,-7050,-6250],
   banghwa: [-14950,-14150,-850,-50],
+  gusan: [-5800,-4700,-5400,-4450],
+  yeokchon: [-5600,-4600,-4450,-3650],
   hyochang: [-2000,-905,2100,3005],
   yongmun: [-2000,-955,3005,3750],
   huam: [-645,345,1250,2100],
@@ -368,4 +370,4 @@ export const STREETS = {
   busanhaebeach: [192780,193400,266750,268000],
 };
 // Those with the colours of their signs
-export const BOARDS = ["eonju","hakdong","sangwangsimni","bomun","seokchon","citizensforest","miayeok","banghwa"];
+export const BOARDS = ["eonju","hakdong","sangwangsimni","bomun","seokchon","citizensforest","miayeok","banghwa","gusan","yeokchon"];
