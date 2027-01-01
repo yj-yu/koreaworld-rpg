@@ -1,0 +1,87 @@
+// 순환버스 자동 하차 예약의 단일 상태 소유자.
+// UI가 다시 그려지거나 노선이 재계획되어도 예약은 현재 busTrip에 붙어 있다.
+// edge 객체 자체는 저장하지 않고 raw/at/name으로만 복원해 stale stop을 선택하지 않는다.
+function sameStop(a, b) {
+  if (!a || !b) return false;
+  if (a.edge && b.edge && a.edge === b.edge) return true;
+  return a.at === b.at && a.raw === b.raw && a.name === b.name;
+}
+
+function tripOf(trip) {
+  return trip && typeof trip === 'object' ? trip : null;
+}
+
+export function createBusAlightReservation() {
+  let active = null;
+
+  function attach(trip, reservation) {
+    if (tripOf(trip)) trip.alight = reservation;
+    active = reservation;
+    return reservation;
+  }
+
+  function current(trip) {
+    const t = tripOf(trip);
+    const candidate = t?.alight || active;
+    return candidate && candidate.trip === t ? candidate : null;
+  }
+
+  function reserve(trip, stop) {
+    const t = tripOf(trip);
+    if (!t || !stop || stop.edge == null && !stop.next) return null;
+    const reservation = {
+      trip: t,
+      edge: stop.edge || null,
+      at: Number.isFinite(stop.at) ? stop.at : null,
+      raw: stop.raw ?? stop.edge?.sn ?? null,
+      name: String(stop.name || stop.edge?.sn || '다음 정류장'),
+      next: !!stop.next,
+    };
+    return attach(t, reservation);
+  }
+
+  function reserveNext(trip) {
+    return reserve(trip, { next: true, name: '다음 정류장' });
+  }
+
+  function cancel(trip) {
+    const t = tripOf(trip);
+    const reservation = current(t);
+    if (!reservation) return false;
+    if (t.alight === reservation) t.alight = null;
+    if (active === reservation) active = null;
+    return true;
+  }
+
+  // 도착 이벤트가 예약된 동일 방문과 일치할 때만 소비한다.
+  // 같은 이름의 다음 방문이나 stale route의 stop은 소비하지 않는다.
+  function consume(trip, stop = null) {
+    const t = tripOf(trip);
+    const reservation = current(t);
+    if (!reservation || (stop && !reservation.next && !sameStop(reservation, stop))) return null;
+    cancel(t);
+    return { ...reservation, trip: undefined };
+  }
+
+  function snapshot(trip) {
+    const r = current(trip);
+    if (!r) return null;
+    return { name: r.name, raw: r.raw, at: r.at, next: r.next };
+  }
+
+  // 저장 후 새 busTrip이 생겼을 때 현재 노선의 정류장 배열로 안전하게 재연결한다.
+  function restore(trip, stops, saved) {
+    const t = tripOf(trip);
+    if (!t || !saved || !Array.isArray(stops)) return null;
+    if (saved.next) return reserveNext(t);
+    const match = stops.find(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name);
+    return match ? reserve(t, match) : null;
+  }
+
+  function clear() {
+    if (active?.trip?.alight === active) active.trip.alight = null;
+    active = null;
+  }
+
+  return { reserve, reserveNext, current, cancel, consume, snapshot, restore, clear };
+}

@@ -2188,7 +2188,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   }
   function rideBus(ag) {
     ridingAgent = ag;
-    busTrip = { bus: ag, spawn: ag.spawnN, stops: 0, gate: 0, x: -.75, z: 4.28, start: { x: -.75, z: 4.28 } }; // 앞문 안쪽 자리(차체 기준, 왼쪽이 x+)
+    busTrip = { bus: ag, spawn: ag.spawnN, stops: 0, gate: 0, alight: null, x: -.75, z: 4.28, start: { x: -.75, z: 4.28 } }; // 앞문 안쪽 자리(차체 기준, 왼쪽이 x+)
     if (ag.waitUntil) ag.waitUntil = -1;
     ag.kro = ag.edge?.kr || BS?.on ? krR[ag.krt] || null : null; onRideChange?.(true); onToast?.(fmt(bT('board', ag), { no: shNo(ag), name: shName(ag) }));
     return true;
