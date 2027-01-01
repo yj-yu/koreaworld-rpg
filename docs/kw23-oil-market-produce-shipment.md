@@ -28,3 +28,13 @@ The test covers reservation, inventory deduction, partial delivery, reassignment
 ## Settlement panel follow-up
 
 The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 / Delivered·due** until the player presses **대금 정산 / Settle**. The summary card shows reserved remainder, unsettled delivered quantity and amount, cumulative settlement, and cash. This prevents an automatic settlement from hiding the payment step after a return visit; settlement remains idempotent and the ledger is available through `listLedger()`.
+
+
+## Ledger audit and export
+
+The shipment book now exposes `audit()`, which checks non-negative inventory, shipment quantities,
+cancelled remainders, and settled totals without touching the render loop. The phone panel shows the
+result and provides **장부 내보내기 / Export save**. Export is written to
+`seoulworld-rpg.field-shipment.export.v1` and copied to the clipboard when permitted; the canonical
+save remains `seoulworld-rpg.field-shipment.v1`. Reopening the panel restores the canonical save,
+while settlement remains idempotent.
