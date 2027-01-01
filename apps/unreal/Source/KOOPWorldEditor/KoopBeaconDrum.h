@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KoopGateRelief.h"
+#include "KoopLatheCells.h"
 #include "../KOOPWorld/Public/KoopBeaconSites.h"
 #include <map>
 #include <utility>
@@ -98,9 +98,7 @@ struct Drum
             }
         }
 
-        // Every panel needs exactly the two faces on opposite sides of
-        // one diagonal, with the winding expected by the native reader.
-        std::vector<unsigned> Cuts(Sides*(Rows.size()-1));
+        KoopLathe::Cells Layout(Sides,Id(Rows.size()));
         for (Id I:Faces)
         {
             Id Index[3];
@@ -112,25 +110,9 @@ struct Drum
             }
             const Vec N=Cross(Delta(Position(Tri[1]),Position(Tri[0])),Delta(Position(Tri[2]),Position(Tri[0])));
             if (Dot(Unit(N),Unit(Radial(Tri[0])))>-.74) return false;
-            const Id Band=std::min({Index[0],Index[1],Index[2]})/Sides;
-            Id Left=Index[0]%Sides;
-            for (const Id P:Index) if ((P+1)%Sides==Left) Left=P%Sides;
-            if (Band+1>=Rows.size()) return false;
-            unsigned Mask=0;
-            for (const Id P:Index)
-            {
-                const Id X=(P+Sides-Left)%Sides,Y=P/Sides-Band;
-                if (X>1 || Y>1) return false;
-                Mask|=1u<<(2*Y+X);
-            }
-            unsigned& Pair=Cuts[Band*Sides+Left];
-            if (Mask==7) Pair|=1;
-            else if (Mask==14) Pair|=2;
-            else if (Mask==11) Pair|=4;
-            else if (Mask==13) Pair|=8;
-            else return false;
+            if (!Layout.Add(Index)) return false;
         }
-        return std::all_of(Cuts.begin(),Cuts.end(),[](unsigned Value){return Value==3 || Value==12;});
+        return Layout.Complete();
     }
 };
 

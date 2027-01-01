@@ -135,6 +135,11 @@ try {
     assert(glow,id);
     const [panel]=glow.getMesh().listPrimitives();
     writeFileSync(join(out,id+'.kwm'),encodeMesh(glow,panel,true,surfaceCoordinates(panel)));
+    const shell=scene.getRoot().listNodes().find(node=>node.getName()===id+'_panel');
+    if (shell) {
+      const [body]=shell.getMesh().listPrimitives();
+      writeFileSync(join(out,id+'_panel.kwm'),encodeMesh(shell,body,true,surfaceCoordinates(body)));
+    }
   }
   // One minute of real-time sky packets in each setting, 60 updates/s.
   const sky=[];
@@ -149,8 +154,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'beacons', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
-    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe==='beacons'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe==='beacons'||probe==='gallery'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

@@ -157,6 +157,12 @@
 - 등실 17개의 이음매와 높이를 복원해 금속 테두리와 고무 패킹을 맞춥니다. 높은 창은 평면을 유지합니다. 노출된 짧은 렌즈에는 가운데가 볼록한 띠와 상하 프리즘을 만듭니다. [프레넬 렌즈 원리](https://www.nps.gov/articles/fresnellens.htm)를 참고했습니다. 단면, 굴절과 광학 장치의 깊이는 추정치입니다. 실제 항로표지의 점멸 신호를 재현하지 않습니다.
 - `node tests/pc-unreal.mjs`에서 원본 지도와 등실 수, 1/16 cm 격자의 방향과 외곽선을 검사합니다. 창이나 출입구에 딸린 등은 원본을 보존합니다. 형상이 맞지 않으면 원본으로 돌아갑니다. 변환 로그에서 `KOOP_BEACON`을 확인합니다. 울산 간절곶의 전시 등롱과 등대에 접근한 뒤 수평선 방향으로 멀어지며 노을과 밤의 밝기를 비교합니다.
 
+#### 등대 난간과 등실 고정구
+
+- [원형 파이프](../../scripts/lib/leveled-kit.mjs)의 원본 점과 표면 방향에서 반지름을 구합니다. 등록한 9곳의 수평 고리 42개와 세로 부재 390개에 적용합니다. 사각 기둥과 곡선이 맞지 않는 면은 유지합니다.
+- [울산](../../scripts/lib/ulsan/lighthouses.mjs)의 같은 축에 놓인 기둥과 고정구는 가려진 부분을 한 번만 만듭니다. 고정구 112개의 말린 턱과 육각 홈 볼트 448개의 단면은 추정치입니다. 원본의 도장과 건물 재질을 공유합니다.
+- `node tests/pc-unreal.mjs`에서 고리 수, 끝단과 1/16 cm 격자의 면 방향을 확인합니다. 변환 로그의 `KOOP_GALLERY`를 확인한 뒤 간절곶 전망대의 난간 기둥과 독도 등대의 원형 손잡이를 둘러봅니다.
+
 ### 롯데월드타워 외벽
 
 - `models/heroes/lotte-tower`의 `Jamsil_Curtain`을 사용합니다. [원본 제작기](../../scripts/blender/station_jamsil.py)의 두 날개와 60층에서 접은 그림을 따라 120층 15,360칸을 찾습니다. 로비, 차양과 서비스 구간은 그대로 둡니다. 자동 생성한 PC 출입구 부품과 함께 쓸 때 원본 벽의 해시와 패키지 이름이 같아야 합니다. 별도 패키지와 교체한 벽은 그대로 사용합니다.
@@ -362,6 +368,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - In cinematic mode refine only original `_glow` parts at [14 reviewed sites](Source/KOOPWorld/Public/KoopBeaconSites.h). Start with the builders for [Ulsan](../../scripts/lib/ulsan/lighthouses.mjs), [Yeongdo](../../scripts/lib/nampo/yeongdo.mjs), [Ulleungdo and Dokdo](../../scripts/lib/east-sea/common.mjs). Dedicated PC replacements take priority. Placement, collision, tint and [light timing](../../src/landmarks/glow.js) come from the game.
 - Fit metal rails and seals to the existing seams of 17 lanterns. Retain flat panes on tall enclosures. Give short exposed bands a convex belt with stepped prisms above and below, following [Fresnel lens principles](https://www.nps.gov/articles/fresnellens.htm). Profile dimensions, refraction and optical depth are estimates. This does not simulate marine navigation signals.
 - Run `node tests/pc-unreal.mjs` to check atlas entries, drum counts, winding and outlines on the 1/16 cm grid. Windows and door lamps retain their original triangles. A chart mismatch retains the original asset. Look for `KOOP_BEACON` in the bake log. Check both the displayed lantern and the tower at Ganjeolgot. Back away toward the horizon and compare sunset with night.
+
+#### Gallery rails and lantern sockets
+
+- Recover the radii from samples and normals in the [round pipe builder](../../scripts/lib/leveled-kit.mjs). This covers 42 closed hoops and 390 upright sections at nine sites. Keep square beams and other unmatched surfaces.
+- Join the aligned posts and sleeves in [Ulsan](../../scripts/lib/ulsan/lighthouses.mjs), omitting concealed overlaps. The rolled returns on 112 sleeves and the profiles of 448 socket screws are estimates. Reuse the original paint and building material.
+- Run `node tests/pc-unreal.mjs` for loop counts, open ends and winding on the 1/16 cm grid. Check `KOOP_GALLERY` in the bake log. Inspect the posts at Ganjeolgot and circle the handrails on Dokdo.
 
 ### Lotte World Tower curtain wall
 

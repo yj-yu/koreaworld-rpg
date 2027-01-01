@@ -27,6 +27,7 @@
 #include "KoopJamsilSteel.h"
 #include "KoopJamsilLights.h"
 #include "KoopBeaconDrum.h"
+#include "KoopGalleryRail.h"
 #include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
 #include "KoopJamsilFinish.h"
@@ -579,16 +580,17 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
+    const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
-    const FString Graph=bSteel ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
+    const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
         UMaterialInterface* Material=nullptr;
-        if (bSteel)
+        if (bSteel || bGallery)
         {
-            // Untextured steel shares the existing vertex paint and PBR settings.
+            // Untextured geometry shares the existing vertex paint and PBR settings.
             const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
             auto* Base=LoadObject<UStaticMesh>(nullptr,*BasePath);
             if (Base) Material=Base->GetMaterial(0);
@@ -615,6 +617,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
             bBeacon ? TEXT("KOOP_BEACON") :
+            bGallery ? TEXT("KOOP_GALLERY") :
             Finish==KoopSurfaces::EFinish::JamsilLights ? TEXT("KOOP_JAMSIL_LIGHTS") :
             Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
@@ -628,6 +631,12 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
+    if (bGallery)
+    {
+        const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));
+        KoopGallery::Gallery Rails;
+        return Site && Rails.Form(Input,*Site) && Save(Rails,nullptr);
+    }
     if (bBeacon)
     {
         const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));

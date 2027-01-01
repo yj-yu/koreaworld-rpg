@@ -320,7 +320,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse, Gallery };
 
 inline bool JamsilMaps(const FJsonObject& Part,bool bLights)
 {
@@ -394,13 +394,17 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         return Pick!=EFinish::Original && OriginalJamsilPart(Group,Variant,Part,Node) ? Pick : EFinish::Original;
     }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
-    if (Part.HasField(TEXT("lampTint")) && Lighthouse(Id))
+    if (const auto* Site=Lighthouse(Id))
     {
         FString Node;
-        return Part.TryGetStringField(TEXT("sourceNode"),Node) && Node==Id.RightChop(14)+TEXT("_glow") &&
-            Part.GetBoolField(TEXT("twoSided")) && Part.GetStringField(TEXT("material"))==TEXT("prop") &&
-            !Part.HasField(TEXT("alpha")) && !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("paneGrid"))
-            ? EFinish::Lighthouse : EFinish::Original;
+        if (!Part.TryGetStringField(TEXT("sourceNode"),Node) || !Part.GetBoolField(TEXT("twoSided")) ||
+            Part.GetStringField(TEXT("material"))!=TEXT("prop") || Part.HasField(TEXT("alpha")) ||
+            Part.HasField(TEXT("maps")) || Part.HasField(TEXT("paneGrid"))) return EFinish::Original;
+        const FString Base=Id.RightChop(14);
+        if (Node==Base+TEXT("_glow") && Part.HasField(TEXT("lampTint"))) return EFinish::Lighthouse;
+        if (Site->Loops && Node==Base+TEXT("_panel") && !Part.HasField(TEXT("lampTint")) &&
+            Part.GetBoolField(TEXT("nanite"))) return EFinish::Gallery;
+        return EFinish::Original;
     }
     bool bRaised=false;
     if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
@@ -448,6 +452,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
+    if (Finish==EFinish::Gallery)
+    {
+        constexpr uint64 Stamp=KOOP_GALLERY_KEY;
+        return FString::Printf(TEXT("_Gallery%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
     if (Finish==EFinish::Lighthouse)
     {
         constexpr uint64 Stamp=KOOP_BEACON_KEY;
