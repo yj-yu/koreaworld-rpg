@@ -26,6 +26,7 @@ export function mount(ui) {
   };
   const when = days => now + days * DAY;
   const current = () => activeId && state.loans.find(loan => loan.id === activeId);
+  const bundleFor = loan => state.bundles?.find(bundle => bundle.loanIds.includes(loan?.id)) || null;
   const apply = (next, okMessage) => {
     if (!next) { message = text('요청한 순서를 수행할 수 없어요.', 'That action is not valid for this loan.'); render(); return; }
     state = next;
@@ -88,6 +89,18 @@ export function mount(ui) {
       el('strong', heading, title);
       el('span', heading, `${loan.origin} → ${loan.destination} / ${loan.state}`);
       const controls = el('div', root, '', 'ex-stack');
+      const bundle = bundleFor(loan);
+      if (bundle) {
+        const states = bundle.loanIds.map(id => state.loans.find(row => row.id === id));
+        const remaining = states.filter(row => !['returned', 'cancelled'].includes(row.state)).length;
+        write(controls, text(`묶음 운송 ${states.length}점 / 아직 진행 ${remaining}점`,
+          `Transport bundle ${states.length} items / ${remaining} still active`));
+        const peers = el('div', controls, '', 'ex-row');
+        for (const peer of states) if (peer.id !== loan.id) {
+          action(peers, text(`묶음 작품 전환: ${peer.title} (${peer.state})`,
+            `Switch bundle item: ${peer.title} (${peer.state})`), () => { activeId = peer.id; render(); });
+        }
+      }
       if (!['returned', 'cancelled'].includes(loan.state)) {
         action(controls, text('시간 하루 진행', 'Advance one day'), () => {
           now += DAY;
@@ -128,7 +141,7 @@ export function mount(ui) {
         const reason = field(controls, text('연장 사유', 'Extension reason'), text('지역 학교 연계 관람', 'Regional school programme'));
         action(controls, text('기한 연장', 'Extend due date'), () => apply(extend(state, loan.id, now, Math.max(1, Math.min(14, number(days.value) || 1)), reason.value),
           text('반납 기한을 연장했어요.', 'The return deadline was extended.')));
-        action(controls, text('소장품 반납', 'Return collection'), () => apply(returnLoan(state, loan.id, now, 'intact'),
+        action(controls, bundle ? text('부분 반납 (묶음 유지)', 'Partial return (keep bundle)') : text('소장품 반납', 'Return collection'), () => apply(returnLoan(state, loan.id, now, 'intact'),
           text('소장품을 반납하고 운송 자원을 해제했어요.', 'The collection was returned and transport resources released.')), true);
         const viewer = field(controls, text('다음 지역 관람객', 'Next-region viewer'), 'school-group-1');
         action(controls, text('관람 기록 남기기', 'Record next viewing'), () => apply(visit(state, loan.id, viewer.value, now, `${loan.id}:${viewer.value}`),
