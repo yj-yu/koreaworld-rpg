@@ -488,7 +488,7 @@ export function createBusBoarding(c) {
       else {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-        if (s.paid === 2 && d < .05) { end(); clearPlaces(); c.ride(bus); return true; }
+        if (s.paid === 2 && d < .05) { end(); clearPlaces(); recovery.boardTransfer(bus.krt ?? bus.id ?? ''); c.ride(bus); return true; }
       }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));

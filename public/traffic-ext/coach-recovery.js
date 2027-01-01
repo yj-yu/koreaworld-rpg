@@ -63,6 +63,45 @@ export function createCoachRecovery({ now = () => 0, toast = () => {} } = {}) {
     return { failed, next };
   }
 
+  function setItinerary({ origin = '', destination = '', legs = [], selectedAt = now() } = {}) {
+    const safe = Array.isArray(legs) ? legs.slice(0, 8).map((leg, index) => ({
+      index, from: cleanText(leg?.from), to: cleanText(leg?.to),
+      serviceId: cleanText(leg?.serviceId), departAt: finite(leg?.departAt),
+      arriveAt: finite(leg?.arriveAt), status: leg?.status === 'done' ? 'done' : 'planned'
+    })) : [];
+    state.active = {
+      ...(state.active || {}), origin: cleanText(origin || state.active?.origin),
+      destination: cleanText(destination || state.active?.destination),
+      selectedAt: finite(selectedAt, now()), legs: safe, legIndex: safe.findIndex(leg => leg.status !== 'done')
+    };
+    if (state.active.legIndex < 0 && safe.length) state.active.legIndex = safe.length - 1;
+    return state.active;
+  }
+
+  function currentLeg() {
+    const legs = state.active?.legs;
+    return Array.isArray(legs) && legs.length ? legs[state.active.legIndex ?? 0] || null : null;
+  }
+
+  function completeLeg({ serviceId = '', at = now() } = {}) {
+    const leg = currentLeg();
+    if (!leg || serviceId && leg.serviceId && serviceId !== leg.serviceId) return false;
+    leg.status = 'done'; leg.completedAt = finite(at, now());
+    const next = state.active.legs.findIndex((item, index) => index > (state.active.legIndex ?? 0) && item.status !== 'done');
+    state.active.legIndex = next < 0 ? state.active.legs.length - 1 : next;
+    state.transfer = null;
+    return true;
+  }
+
+  function rankAlternatives(alternatives = [], { stop, destination = state.active?.destination || '', clock = now() } = {}) {
+    const wanted = cleanText(destination);
+    return alternatives.filter(bus => bus && !isQuarantined(clock, stop, bus))
+      .map((bus, index) => ({ bus, index, direct: !wanted || !bus.destination || same(bus.destination, wanted) ? 0 : 1,
+        departAt: finite(bus.departAt, clock), eta: finite(bus.eta, Infinity) }))
+      .sort((a, b) => a.direct - b.direct || a.departAt - b.departAt || a.eta - b.eta || a.index - b.index)
+      .map(row => row.bus);
+  }
+
   function beginTransfer({ connectionId = '', fromStop = '', toStop = '', departAt = 0, arriveAt = 0, destination = '' } = {}) {
     state.transfer = {
       connectionId: cleanText(connectionId), fromStop: cleanText(fromStop), toStop: cleanText(toStop),
@@ -83,7 +122,7 @@ export function createCoachRecovery({ now = () => 0, toast = () => {} } = {}) {
     state.transfer.status = 'missed';
     state.transfer.reason = cleanText(reason) || 'transfer-missed';
     state.transfer.failedAt = finite(clock, now());
-    const next = alternatives.find(bus => bus && !isQuarantined(clock, state.transfer.toStop, bus)) || null;
+    const next = rankAlternatives(alternatives, { stop: state.transfer.toStop, destination: state.transfer.destination, clock })[0] || null;
     if (next) {
       state.transfer.rebookedAs = cleanText(next.krt ?? next.id ?? next.showName);
       state.transfer.status = 'rebooked';
@@ -118,7 +157,7 @@ export function createCoachRecovery({ now = () => 0, toast = () => {} } = {}) {
   }
 
   return {
-    rememberTrip, quarantine, isQuarantined, replacement, markDepartureFailed,
+    rememberTrip, setItinerary, currentLeg, completeLeg, quarantine, isQuarantined, replacement, rankAlternatives, markDepartureFailed,
     beginTransfer, boardTransfer, markTransferFailed, checkTransfer, snapshot, restore,
     get state() { trim(); return { version: VERSION, active: state.active, failed: [...state.failed], transfer: state.transfer }; }
   };
