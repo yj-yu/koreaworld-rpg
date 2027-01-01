@@ -1,4 +1,4 @@
-import { createCase, scorePlan, siteById, sites } from './steward-model.js';
+import { addRepair, createCase, scorePlan, siteById, sites } from './steward-model.js';
 import { buildAccessibleRoute, scheduleSeason } from './steward-route.js';
 
 export const campaignVersion = 1;
@@ -36,7 +36,7 @@ export function applyCampaignAction(campaign, key, action, value) {
   const next = action === 'inspect'
     ? { ...current, issues: current.issues.map(issue => issue.id === value ? { ...issue, discovered: true } : issue) }
     : action === 'repair'
-      ? { ...current, order: current.order.includes(value) ? current.order : [...current.order, value] }
+      ? addRepair(current, value)
       : current;
   const cases = { ...campaign.cases, [key]: next };
   return { ...campaign, cases, updatedAt: Date.now() };
