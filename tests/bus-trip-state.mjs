@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { createBusTripStateStore } from '../public/journey/bus-trip-state.js';
+
+const mem = new Map();
+const storage = { getItem:k=>mem.get(k) ?? null, setItem:(k,v)=>mem.set(k,String(v)), removeItem:k=>mem.delete(k) };
+const S = createBusTripStateStore(storage);
+const edge = { sn:'서면역', stopS:40 };
+const riding = { showNo:'12', showName:'서면 ~ 시청', seq:[edge], i:0, e:edge };
+const trip = { stops:2 };
+const reservation = { name:'범내골시장', raw:'범내골시장', at:320, index:8 };
+const saved = S.write(S.capture(trip, riding, reservation));
+assert.equal(saved.route.no, '12');
+assert.equal(S.read().alight.index, 8);
+assert.equal(S.matches(saved, { showNo:'12', showName:'서면 ~ 시청' }), true);
+assert.equal(S.matches(saved, { showNo:'7', showName:'서면 ~ 시청' }), false);
+const alight = { restore(t, stops, target) { return stops.find(s => s.raw === target.raw && s.index === target.index) ? target : null; } };
+const resumed = S.restore(saved, { }, riding, [{raw:'범내골시장',index:8}], alight);
+assert.equal(resumed.resumed, true);
+assert.equal(resumed.stops, 2);
+assert.equal(resumed.reservation.index, 8);
+assert.equal(S.restore(saved, {}, {showNo:'7',showName:'서면 ~ 시청'}, [], alight), null);
+S.clear();
+assert.equal(S.read(), null);
+console.log('bus trip state persistence ok');
