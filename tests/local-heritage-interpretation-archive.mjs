@@ -12,5 +12,6 @@ assert.equal(score.complete, true);
 const archive = createInterpretationArchive(state, score);
 assert.equal(verifyInterpretationArchive(archive), true);
 assert.ok(restoreInterpretationArchive(archive, migrateInterpretation));
-assert.equal(verifyInterpretationArchive({ ...archive, topic: '변조' }), false);\nassert.equal(verifyInterpretationArchive({ ...archive, panels: archive.panels.map((panel, i) => i ? panel : { ...panel, body: '변조' }) }), false);
+assert.equal(verifyInterpretationArchive({ ...archive, topic: '변조' }), false);
+assert.equal(verifyInterpretationArchive({ ...archive, panels: archive.panels.map((panel, i) => i ? panel : { ...panel, body: '변조' }) }), false);
 console.log('local heritage interpretation archive: ok');
