@@ -28,10 +28,30 @@ const SUNLIGHT = /getDirectionalLightInfo\s*\([^;]*;/;
 const TAP = /spotColor\s*=\s*(texture2D\s*\(\s*spotLightMap\s*\[[^\]]*\]\s*,\s*spotLightCoord\s*\.\s*xy)\s*\)\s*;/;
 const MIX = /directLight\s*\.\s*color\s*=\s*inSpotLightMap\s*\?[^;]*;/;
 
+// A fixed patch of road used a different shadow pattern when it
+// crossed a pixel on the screen. Four bilinear comparisons on a rotated
+// square keep the centre on the light's texel grid. Both the desktop
+// sun and a phone enabling shadows later use this shader chunk.
+const SUN_DISK = /float\s+phi\s*=\s*interleavedGradientNoise[^;]+;\s*shadow\s*=\s*\(\s*texture\s*\(\s*shadowMap\s*,\s*vec3\s*\(\s*shadowCoord\.xy\s*\+\s*vogelDiskSample\b[^;]*;/;
+function steadyFilter(chunk) {
+  const pars = chunk.shadowmap_pars_fragment;
+  if (!pars || !SUN_DISK.test(pars)) return;
+  chunk.shadowmap_pars_fragment = pars.replace(SUN_DISK, `
+    vec2 sunA = vec2(.60, .25) * radius;
+    vec2 sunB = vec2(-.25, .60) * radius;
+    shadow = .25 * (
+      texture(shadowMap, vec3(shadowCoord.xy + sunA, shadowCoord.z)) +
+      texture(shadowMap, vec3(shadowCoord.xy - sunA, shadowCoord.z)) +
+      texture(shadowMap, vec3(shadowCoord.xy + sunB, shadowCoord.z)) +
+      texture(shadowMap, vec3(shadowCoord.xy - sunB, shadowCoord.z))
+    );`);
+}
+
 export function patchGlow(chunk) {
   const light = chunk.lights_fragment_begin;
   if (light.includes('glowLevel')) return true;
   if (!INFO.test(light) || !MIX.test(light)) return false;
+  steadyFilter(chunk);
   // By day the light is black. Skip the map and the material for every pixel.
   // Without shadows (phones and Low) lamps light matt surfaces only. The gloss costs more than the map.
   const matt = call => `
@@ -491,7 +511,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
     }
   };
   if (!glow && !renderer.isWebGLRenderer) return null;
-  return { light: glow?.light, count: 0, update: (x, y, z, altitude, dir) => { glow?.update(x, y, z, undefined, undefined, dir); keep(); } };
+  return { light: glow?.light, count: 0, update: (x, y, z, altitude, dir) => { glow?.update?.(x, y, z, undefined, undefined, dir); keep(); } };
 }
 
 // Building shade by day also opens the eye: shade-eye.js lifts the exposure there. It starts itself in the game.

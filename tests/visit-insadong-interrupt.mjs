@@ -7,6 +7,7 @@ import { create, rows } from '../public/visit/insadong.js';
 const scene = new THREE.Scene(), pos = new THREE.Vector3(632,0,-811), st = { mode:'walk', pos };
 const at = { x:pos.x, y:0, z:pos.z }, stall = { ...at, plate:at, at };
 const flush = () => new Promise(resolve => setImmediate(resolve));
+const acts = [];
 let cash = 50000, hand, held, next = 0;
 const shown = new Set(), events = new Map(), frames = new Set(), css = new Set();
 const ctx = new Proxy({ measureText:() => ({width:100}), createImageData:() => ({data:new Uint8ClampedArray(65536)}), getImageData:() => ({data:new Uint8ClampedArray(65536)}) }, {get:(o,k) => o[k] ?? (() => {})});
@@ -16,7 +17,7 @@ function element() {
     set innerHTML(v) { if (v.includes('class="row"')) this.children = [element(),element(),element()]; } };
 }
 const env = {
-  __game:{ scene, st, hands:{ do:() => hand.promise, carry:v => { held = v; } },
+  __game:{ scene, st, life:{ act:k => acts.push(k) }, hands:{ do:() => hand.promise, carry:v => { held = v; } },
     ensureQuests:async () => ({stats:() => ({won:cash}), addWon:n => { cash += n; }}) },
   __god:{ s:{}, sv(){} }, innerWidth:960, innerHeight:640, devicePixelRatio:1,
   document:{ body:{append:n => shown.add(n), classList:{add:n => css.add(n), remove:n => css.delete(n)}},
@@ -69,6 +70,7 @@ try {
     assert.ok(st.seat); assert.equal(frames.size,1); assert.equal(events.size,2);
     m.dispose(); await flush(); clean(); await job;
   }
+  assert.deepEqual(acts, [], 'a cancelled workshop must not raise fun');
   const m = open(), job = m.buy(stall); hand.resolve(true); await job;
   assert.equal(cash,48000); assert.equal(held,'cup'); assert.equal(scene.children.length,1);
   m.dispose(); assert.equal(held,null); assert.equal(scene.children.length,0); assert.equal(shown.size,0);

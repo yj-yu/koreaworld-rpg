@@ -1,0 +1,66 @@
+name: Branch cleanup
+# 한 번 쓰는 수동 작업입니다. .github/branch-cleanup/ 의 목록(줄마다 "브랜치 SHA")에 있는 브랜치만 지웁니다.
+# 목록을 만든 뒤 새 커밋이 올라온 브랜치(SHA가 다름)와 열린 PR이 쓰는 브랜치는 건너뜁니다.
+# One-off, manual only. Deletes only the branches listed in .github/branch-cleanup/ ("branch sha" per line).
+# A branch that moved since the list was made, or that an open PR uses, is skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      list:
+        description: '목록 파일 (.github/branch-cleanup/ 안)'
+        default: merged-2027-01-01.txt
+        required: true
+      confirm:
+        description: '지우려면 delete 라고 적습니다. 비워 두면 지울 대상만 보여 줍니다.'
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: .github/branch-cleanup
+      - name: Delete listed branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIST: ${{ inputs.list }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -u
+          case "$LIST" in */*|*..*) echo "bad list name"; exit 1;; esac
+          file=".github/branch-cleanup/$LIST"
+          test -f "$file"
+          # Every line must be "<branch> <40 hex sha>"; never main or the merge train's own branches.
+          if grep -vqE '^[A-Za-z0-9._/-]+ [0-9a-f]{40}$' "$file"; then echo "bad line in list"; exit 1; fi
+          if grep -qE '^(main|gh-pages|merge-train/)' "$file"; then echo "protected name in list"; exit 1; fi
+          : > open.txt
+          for page in 1 2 3 4 5 6 7 8 9 10; do
+            gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100&page=$page" --jq '.[].head.ref' > page.txt
+            test -s page.txt || break
+            cat page.txt >> open.txt
+          done
+          deleted=0; skipped=0; held=0
+          while read -r branch sha; do
+            if grep -qxF "$branch" open.txt; then echo "held (open PR): $branch"; held=$((held+1)); continue; fi
+            if [ "$CONFIRM" != "delete" ]; then echo "would delete: $branch $sha"; continue; fi
+            if out=$(git push --force-with-lease="$branch:$sha" origin ":refs/heads/$branch" 2>&1); then
+              deleted=$((deleted+1))
+            elif echo "$out" | grep -q 'stale info'; then
+              echo "skipped (moved or already gone): $branch"; skipped=$((skipped+1))
+            else
+              echo "error: $branch: $out"; skipped=$((skipped+1))
+            fi
+          done < "$file"
+          echo "deleted $deleted, skipped $skipped, held for open PRs $held" | tee -a "$GITHUB_STEP_SUMMARY"

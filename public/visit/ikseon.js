@@ -215,7 +215,7 @@ export function create(K) {
   function stop() { const s = S; if (!s) return; S = null; s.end?.(); if (K.G().st.seat === s.control) K.G().st.seat = null; for (const k of ['box', 'ball']) if (s[k]) { s[k].m.dispose(); K.drop(s[k].m); } }
   // one movement of the hands at a time. at: k 0..1 of its time
   const act = (seconds, doing, each, then) => { S.move = { t: 0, seconds, each, then, hit: false }; S.doing = { sit: S.at.sit, table: S.at.table, still: true, side: 'R', ...doing, fresh: true }; };
-  function moveStep(dt) { const m = S.move; if (!m) return; m.t += dt; const k = min(1, m.t / m.seconds); m.each(k, m); if (k >= 1 && S?.move === m) { S.move = null; S.doing = null; m.then?.(); } }
+  function moveStep(dt) { const m = S.move; if (!m || !S.ready) return; m.t += dt; const k = min(1, m.t / m.seconds); m.each(k, m); if (k >= 1 && S?.move === m) { S.move = null; S.doing = null; m.then?.(); } }
   /** From the plate to the lips: the piece goes with the tips of the chopsticks. bit() when it is in the mouth */
   function bite(at, bit) {
     const arg = { lift: 0, weight: 0 }; S.bite = { at, pos: new V3(...at), grip: null, eaten: false };
@@ -258,7 +258,7 @@ export function create(K) {
       B.put(tone(high), x, y + t * cos(a), z, .058, t * 2, .040, yaw, a); B.put(tone(low), x, y - t * cos(a), z, .0575, t * 2, .0395, yaw, a); });
     if (S.tong) { const { k, h, p } = S.tong, r = [TABLES[0][0] + R[0] * .34 - U[0] * .2, S.y + TOP + .02, TABLES[0][1] + R[1] * .34 - U[1] * .2], grip = new V3(r[0] + (h.x - r[0]) * k, r[1] + (h.y - r[1]) * k, r[2] + (h.z - r[2]) * k), tip = new V3(r[0] - R[0] * .16, r[1], r[2] - R[1] * .16).lerp(new V3(p[0], p[1] + .012, p[2]), k); for (const s of [-1, 1]) B.stick(0xc9ccd0, grip.clone().addScaledVector(new V3(U[0], 0, U[1]), .012 * s), tip.clone().addScaledVector(new V3(U[0], 0, U[1]), .024 * s * (1.4 - k * .6)), .007); }
     sticks(B, S.bite); B.end();
-    if (S.over && (S.over -= dt) <= 0) { S.over = 0; const n = C.stars(S.marks), k = K.kept; k.meat = max(k.meat || 0, n); K.save(); K.reward([0, 15, 30, 50][n]); K.say(['', '다 먹었어요. 다음에는 불 앞에서 눈을 떼지 말아요. ⭐', '잘 먹었습니다! ⭐⭐', '고기 굽는 솜씨가 단골 같다고 사장님이 놀라요! ⭐⭐⭐'][n]); S.fed = true; }
+    if (S.over && (S.over -= dt) <= 0) { S.over = 0; const n = C.stars(S.marks), k = K.kept; k.meat = max(k.meat || 0, n); K.save(); K.fun(); K.reward([0, 15, 30, 50][n]); K.say(['', '다 먹었어요. 다음에는 불 앞에서 눈을 떼지 말아요. ⭐', '잘 먹었습니다! ⭐⭐', '고기 굽는 솜씨가 단골 같다고 사장님이 놀라요! ⭐⭐⭐'][n]); S.fed = true; }
   }
   const meatLabel = () => { if (S.list.length < 5) return K.L('고기 올리기 ({n}/5)', { n: S.list.length }); const [w, i] = C.next(S.list); const v = i < 0 ? 0 : S.list[i].heat[S.list[i].side], q = v < C.BEST[0] ? 0 : v <= C.BEST[1] ? 1 : 2; if (w === 'eat') return K.L(['집어 먹기 (조금 덜 노릇함)', '집어 먹기 (딱 좋다!)', '집어 먹기 (탄다!)'][q]); return v < .3 ? K.L('지글지글 굽는 중') : K.L(['뒤집기 (아직 덜 익음)', '뒤집기 (노릇노릇!)', '뒤집기 (탄다!)'][q]); };
 
@@ -275,7 +275,7 @@ export function create(K) {
     if (!S.sips) return; S.turnOf = 0; const p = cupAt(), arg = { lift: 0, near: 0 }; S.sip = arg;
     act(3, { do: 'drink', side: 'L', arg, at: { p: { x: p[0], y: p[1], z: p[2] } } }, (k, m) => { arg.near = clamp(k / .15, 0, 1) - clamp((k - .88) / .12, 0, 1); arg.lift = clamp((k - .18) / .24, 0, 1) - clamp((k - .66) / .2, 0, 1); if (!m.hit && k > .5) { m.hit = true; cue('puddle', .05); if (S.sips-- === 3) K.say('새콤달콤하고 끝이 쌉쌀해요. 손까지 따뜻해져요.'); done2(); } }, () => { S.sip = null; });
   }
-  const done2 = () => { if (!S.fed && !S.sips && !S.cakes.some(Boolean)) { S.fed = true; const k = K.kept; k.tea = (k.tea || 0) + 1; K.save(); K.reward(20); K.say('유리 지붕 위로 하늘이 보여요. 푹 쉬었어요.'); } };
+  const done2 = () => { if (!S.fed && !S.sips && !S.cakes.some(Boolean)) { S.fed = true; const k = K.kept; k.tea = (k.tea || 0) + 1; K.save(); K.fun(); K.reward(20); K.say('유리 지붕 위로 하늘이 보여요. 푹 쉬었어요.'); } };
   function teaStep() {
     const B = S.box, D = S.ball, [x, z] = TEA, y = S.y; B.begin(); D.begin(); B.put(0x4a2f1e, x + .12, y + .008, z + .02, .30, .016, .46); D.put(0xd9d4c6, x + .13, y + .024, z - .13, .17, .016, .17);
     S.cakes.forEach((c, i) => { if (!c) return; const q = S.bite && !S.bite.eaten && S.cake === i && S.bite.tip ? S.bite.tip.toArray() : cakeAt(i); B.put(0xd8b36a, q[0], q[1], q[2], .042, .026, .042, i * .2); });
@@ -298,7 +298,7 @@ export function create(K) {
     else if (s.phase === 'down') { s.k += dt / 1.1; if (s.k >= 1) { s.hit = C.grab(c, shelf, rnd()); s.phase = 'shut'; s.k = 0; cue('suit_clink', .15); } }
     else if (s.phase === 'shut') { s.k += dt / .5; if (s.k >= 1) { s.phase = 'up'; s.k = 0; } }
     else if (s.phase === 'up') { s.k += dt / 1.4; if (s.hit.toy >= 0 && s.hit.lift < 1 && s.k >= s.hit.lift && !s.lost) { s.lost = true; s.fall = 1 - s.k; K.say('앗, 미끄러졌어요!'); } if (s.k >= 1) { s.phase = s.hit.toy >= 0 && !s.lost ? 'carry' : 'miss'; s.k = 0; s.from = { ...c }; } }
-    else if (s.phase === 'carry') { s.k += dt / 1.3; const k = ease(min(1, s.k)); c.u = s.from.u + (-.24 - s.from.u) * k; c.v = s.from.v + (-.24 - s.from.v) * k; if (s.k >= 1) { shelf[s.hit.toy].gone = 1; s.phase = 'won'; s.k = 0; const q = K.kept; q.toys = (q.toys || 0) + 1; K.save(); cue('race_fanfare', .35); K.reward(25); K.say('인형을 뽑았어요! 지금까지 {n}개.', { n: q.toys }); prize = { c: shelf[s.hit.toy].c, left: 30 }; } }
+    else if (s.phase === 'carry') { s.k += dt / 1.3; const k = ease(min(1, s.k)); c.u = s.from.u + (-.24 - s.from.u) * k; c.v = s.from.v + (-.24 - s.from.v) * k; if (s.k >= 1) { shelf[s.hit.toy].gone = 1; s.phase = 'won'; s.k = 0; const q = K.kept; q.toys = (q.toys || 0) + 1; K.save(); K.fun(); cue('race_fanfare', .35); K.reward(25); K.say('인형을 뽑았어요! 지금까지 {n}개.', { n: q.toys }); prize = { c: shelf[s.hit.toy].c, left: 30 }; } }
     else if (s.phase === 'miss') { s.k += dt; if (s.k > .5) { if (s.hit.toy < 0) K.say('빈 집게만 올라왔어요. 인형 한가운데를 노려요.'); return finish(); } }
     else if (s.phase === 'won') { s.k += dt; if (s.k > .9) return finish(); }
     const deep = clawY - .30 - floorY, down1 = s.phase === 'down' ? ease(min(1, s.k)) : s.phase === 'shut' ? 1 : s.phase === 'up' ? 1 - ease(min(1, s.k)) : 0, y = s.y + clawY - .1 - deep * down1, x = X + c.v, z = s.z + c.u, grip = s.phase === 'aim' || s.phase === 'down' ? 1 : s.phase === 'shut' ? 1 - s.k : s.hit?.toy >= 0 && !s.lost ? .35 : 0;

@@ -176,6 +176,7 @@ tones.forEach(([colour, from], i) => {
   let drawn = false;
   globalThis.__game = { camera, streamer: { relief: { tiles, wall, mask, at: new THREE.Vector2() } }, zeroHitch: { drawnOnce: () => drawn } };
   globalThis.cancelAnimationFrame = () => {};
+  globalThis.__koopLib = { T3: THREE }; // the game also supplies MeshDepthMaterial
   const relief = createFacadeRelief({ THREE }, scene);
   const count = () => scene.children.reduce((n, m) => n + (m.visible ? m.geometry.instanceCount : 0), 0);
   const present = tile => {
@@ -201,6 +202,20 @@ tones.forEach(([colour, from], i) => {
     present(tile);
     const shown = relief.faces(key), panes = count();
     assert.ok(shown?.length && panes, 'the first presented wall gets its windows');
+    // Look around a fixed player. Crossing the 9 m update distance
+    // changes the set of front-facing windows, not the sun's silhouette.
+    const near = scene.getObjectByName('facade-relief-near');
+    assert.ok(near.visible && near.geometry.instanceCount > 0);
+    for (const dx of [0, 10, -10, 0]) {
+      camera.position.x = x + dx;
+      relief.tick(1000);
+      for (const part of scene.children) {
+        assert.ok(part.receiveShadow, 'the wall and the glass receive the same shade');
+        assert.equal(part.castShadow, false, 'camera-facing details do not cast onto the street');
+        assert.equal(part.userData.still, undefined, 'turning must not invalidate the kept sun map');
+        assert.equal(part.customDepthMaterial?.customProgramCacheKey(), 'facade-relief-depth1', 'an explicit shadow still follows the pane');
+      }
+    }
     assert.equal(tile.walls, null);
     const cafe = [x, z];
     bared.set(key, cafe);
@@ -221,6 +236,7 @@ tones.forEach(([colour, from], i) => {
   } finally {
     bared.set(key);
     relief.dispose(); wall.dispose();
+    delete globalThis.__koopLib;
     delete globalThis.__game;
     delete globalThis.__reliefStats;
     delete globalThis.cancelAnimationFrame;

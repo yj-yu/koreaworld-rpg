@@ -508,9 +508,13 @@ export function createFacadeRelief({ THREE }, scene) {
     sets = [geometry(TEMPLATE.I.length, MAX_NEAR), geometry(TEMPLATE.simple, MAX_FAR)].map((s, i) => {
       const m = new THREE.Mesh(s.g, mat);
       m.name = 'facade-relief-' + (i ? 'far' : 'near');
-      m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!depth && !i; // past NEAR a reveal's shadow is thinner than a texel
+      // The wall casts one solid silhouette. These parts face the viewer
+      // and change with the camera. Casting them too made stripes on
+      // the street appear and disappear on turns, and invalidated the
+      // static shadow map. The pane still shades its own sash in JOINERY.
+      m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false;
+      // A standalone model can still opt in to the shaped depth pass.
       if (depth) m.customDepthMaterial = depth;
-      if (m.castShadow) m.userData.still = { version: 0 }; // the sun's shadow of them is kept from frame to frame (still-shadow.js)
       m.raycast = () => {};
       // Bars and rails stand 2 to 3 cm in front of the pane: no shadow in a map of 14 cm points (with it 60 to 150
       // of 680,000 pixels differ, by 5 of 255 at most). The opening and its sill keep theirs.
@@ -607,7 +611,7 @@ export function createFacadeRelief({ THREE }, scene) {
       c.held = true;
     }
     sets.forEach((set, i) => {
-      set.g.instanceCount = fill[i]; set.cull.changed(); if (set.m.userData.still) set.m.userData.still.version++;
+      set.g.instanceCount = fill[i]; set.cull.changed();
       set.m.visible = fill[i] > 0;
       for (const a of set.at) { a.clearUpdateRanges(); a.addUpdateRange(0, fill[i] * 4); a.needsUpdate = true; }
     });
@@ -739,7 +743,8 @@ export function createFacadeRelief({ THREE }, scene) {
       dead = true; cancelAnimationFrame?.(raf);
       const mask = G()?.streamer?.relief?.mask;
       if (mask) mask.fill(0);
-      for (const s of sets || []) { s.cull.dispose(); s.m.removeFromParent(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
+      sets?.[0].m.customDepthMaterial?.dispose();
+      for (const s of sets || []) { s.cull.dispose(); s.m.removeFromParent(); s.g.dispose(); }
       mat?.dispose();
     },
   };

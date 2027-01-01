@@ -66,8 +66,46 @@ for (const dt of [.1, 1 / 60]) for (const side of [-1, 1]) {
   assert(c.grounded && abs(c.y - R.y(c.s) - 1.05) < .001);
   move(0, true);
   assert(c.grounded && !c.vy, 'holding jump cannot launch another jump');
+  // A short tap toward the path stays on the rail. Releasing the stick
+  // should bring the feet back over the pipe, without a sideways snap.
+  const across = () => walk(R, c, dt, 0, -side, R.yaw(c.s) + Math.PI, false);
+  for (let i = 0; i < Math.round(.1 / dt); i++) across();
+  assert(c.grounded && abs(c.u) < DECK && c.y > R.y(c.s) + 1);
+  for (let i = 0; i < Math.round(.3 / dt); i++) {
+    const u = c.u;
+    walk(R, c, dt, 0, 0, 0, false);
+    assert(abs(c.u - u) <= 1.9 * dt + 1e-6);
+  }
+  assert.equal(abs(c.u), DECK, 'feet back on the pipe after releasing the stick');
   move(-side, false);
   assert(abs(c.u) < DECK && c.grounded && c.y === R.y(c.s));
+}
+
+// On this bend the deck curves 7 cm away from the straight bar between posts.
+for (const u of [-DECK, DECK]) {
+  const R = plans.get('hwanseon'), c = createWalker(R);
+  c.s = 1364; c.u = u; c.y = R.y(c.s) + 1.05;
+  [c.x, c.z] = R.side(c.s, u);
+  for (let i = 0; i < 90; i++) {
+    walk(R, c, 1/60, 1, 0, R.yaw(c.s) + Math.PI, false);
+    const a = Math.floor(c.s/2)*2, b = a + 2, t = (c.s-a)/2;
+    const [x,z] = R.side(a, u), [xx,zz] = R.side(b, u);
+    assert(c.grounded && abs(c.y - (R.y(a) + t*(R.y(b) - R.y(a)) + 1.05)) < .001);
+    assert(hypot(c.x-x-t*(xx-x), c.z-z-t*(zz-z)) < .001, 'follow both ends of the same rail');
+  }
+  assert(c.s > 1366, 'walk past the next post');
+}
+
+// At the Cheongok entrance there is room for a jump beside the rail,
+// but no headroom for standing on the pipe itself.
+{
+  const R = plans.get('cheongok'), c = createWalker(R);
+  for (let i = 0; i < 60; i++) walk(R, c, 1/60, 0, 1, R.yaw(c.s) + Math.PI, false);
+  for (let i = 0; i < 90; i++) {
+    walk(R, c, 1/60, 0, i < 14 ? 1 : 0, R.yaw(c.s) + Math.PI, false, i < 14);
+    assert(c.y + 1.7 <= R.y(c.s) + roof(R, c.s, c.u) + 1e-6);
+  }
+  assert(c.grounded && c.y === R.y(c.s), 'an overhang leaves no room to balance');
 }
 
 // A straw must cross its support, leave headroom and never float beyond the arch.

@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, FRONT, MAST, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow, signGroups, signLights } from '../public/app-ext/street-glow.js';
+import { createFarShadow, createStreetGlow, FRONT, MAST, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow, signGroups, signLights } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -10,11 +10,25 @@ for (const pack of [s => s, squeeze]) {
   const chunk = { lights_fragment_begin: pack(lights_fragment_begin), shadowmap_pars_fragment: pack(shadowmap_pars_fragment) };
   assert.ok(patchGlow(chunk), 'the spot light loop was found');
   const once = chunk.lights_fragment_begin;
+  const pars = chunk.shadowmap_pars_fragment, original = pack(shadowmap_pars_fragment);
+  const pc = s => s.slice(s.indexOf('getPointShadow'));
+  assert.equal(pc(pars), pc(original), 'a cube map has a separate filter');
+  const disk = pars.slice(pars.indexOf('float getShadow'), pars.indexOf('float getPointShadow'));
+  assert.doesNotMatch(disk, /gl_FragCoord/, 'turning the camera must not rotate the sun filter');
+  assert.equal(disk.match(/shadowCoord\.xy\s*[+-]\s*sun[AB]\b/g)?.length, 4, 'four comparisons about the same centre');
   assert.ok(patchGlow(chunk));
   assert.equal(chunk.lights_fragment_begin, once, 'patching twice changes nothing');
+  assert.equal(chunk.shadowmap_pars_fragment, pars);
   assert.ok(patchChunks(chunk), 'the wide shadow still finds its place');
 }
 assert.equal(patchGlow({ lights_fragment_begin: 'void' }), false, 'unknown text is left alone');
+{
+  const chunk = { lights_fragment_begin, shadowmap_pars_fragment: 'future shader' };
+  assert.ok(patchGlow(chunk));
+  assert.equal(chunk.shadowmap_pars_fragment, 'future shader');
+  const fallback = createFarShadow({ THREE: { ShaderChunk: { lights_fragment_begin: 'void' } }, renderer: { isWebGLRenderer: true }, sun: { castShadow: false } });
+  fallback.update(0, 0, 0, 0);
+}
 
 assert.equal(falloff(0, 10), 1);
 { // A pool to be seen under a boulevard mast, the road between masts (30 m apart) as dark as with the even spread alone.

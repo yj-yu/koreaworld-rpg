@@ -146,6 +146,7 @@ export function create(K) {
   }
   async function finishJob(early) {
     const j = job; if (!j || j.paid) return; j.paid = true; const n = R.wage(j.g), gold = j.g.cakes.filter(c => c.grade === 'gold').length; if (!n) { if (!early) talk.tell(helper.cook, '처음엔 다 그래요. 다음엔 가장자리를 잘 봐요!'); return; }
+    if (!early) K.fun();
     const k = K.kept; k.best = max(k.best || 0, gold); k.turns = (k.turns || 0) + 1; K.save(); await K.reward(10 + gold * 5, n); cue('card_pay', .4); K.say('빈대떡 {k}장을 노릇하게 뒤집고 {n}원을 받았어요', { k: gold, n: won(n) }); if (!early) talk.tell(helper.cook, gold === R.CAKES ? '여섯 장 다 완벽해요! 내일도 나와요!' : '덕분에 한숨 돌렸네. 고마워요!');
   }
 
