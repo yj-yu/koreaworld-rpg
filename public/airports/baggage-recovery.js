@@ -53,7 +53,6 @@ export function createBaggageRecovery({
       location: record.location,
       ...payload,
     };
-    delete item.atInput;
     record.notice = { ...item };
     record.notifications = Array.isArray(record.notifications)
       ? record.notifications
@@ -305,7 +304,7 @@ export function createBaggageRecovery({
     const items = [];
     for (const record of records.values()) {
       for (const item of record.notifications || []) {
-        if (item.id > afterId) items.push({ ...item });
+        if (item.id > afterId && !item.acknowledged) items.push({ ...item });
       }
     }
     items.sort((a, b) => a.id - b.id);
@@ -358,10 +357,7 @@ export function createBaggageRecovery({
     if (!Array.isArray(rows)) return 0;
     let restored = 0;
     for (const row of rows) {
-      if (!row?.tag || !STATES.has(row.state)) continue;
-      const old = records.get(row.tag);
-      if (old?.state === BAGGAGE_STATES.claimed ||
-          old?.state === BAGGAGE_STATES.cancelled) continue;
+      if (!row?.tag || !STATES.has(row.state) || records.has(row.tag)) continue;
       const notifications = Array.isArray(row.notifications)
         ? row.notifications.map(item => ({ ...item }))
         : [];
