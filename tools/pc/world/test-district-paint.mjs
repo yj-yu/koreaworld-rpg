@@ -168,6 +168,16 @@ async function roof(id,glb,entry,nodes) {
     const mesh=encodeMesh(node,prim,false,null,false);
     assert.equal(node.getName(),'Taebong cover tiles');
     assert.equal(mesh.readUInt32LE(8)/3,234840);
+    const p=prim.getAttribute('POSITION').getArray(),n=prim.getAttribute('NORMAL').getArray();
+    const tri=prim.getIndices().getArray();
+    for (let i=0;i<tri.length;i+=3) {
+      const a=tri[i]*3,b=tri[i+1]*3,c=tri[i+2]*3;
+      const u=p[b]-p[a],v=p[b+1]-p[a+1],w=p[b+2]-p[a+2];
+      const x=p[c]-p[a],y=p[c+1]-p[a+1],z=p[c+2]-p[a+2];
+      const dot=(v*z-w*y)*(n[a]+n[b]+n[c])+(w*x-u*z)*(n[a+1]+n[b+1]+n[c+1])+
+        (u*y-v*x)*(n[a+2]+n[b+2]+n[c+2]);
+      if (!(dot>0)) assert.fail('Inverted ceramic lighting on face '+i/3);
+    }
     return {tier,sourceHash:info.sha256,parts:[{sourceNode:node.getName()}]};
   }
   const cook=(list,hit)=>addPavilion(id,glb,list,parts,{get:()=>hit});

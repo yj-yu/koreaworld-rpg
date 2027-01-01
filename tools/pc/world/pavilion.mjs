@@ -157,6 +157,41 @@ function cap(layer,{wide,path,sides}) {
   return count;
 }
 
+// The long crown of a tile and the 5 mm lip share an edge. Mix the
+// existing area-weighted normals with corner-angle normals. The wide
+// sheet stays smooth and the narrow return still faces the light.
+function ceramicNormals(prim) {
+  const position=prim.getAttribute('POSITION').getArray();
+  const normal=prim.getAttribute('NORMAL').getArray();
+  const ids=prim.getIndices().getArray();
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),face=new Vector3();
+  const ab=new Vector3(),ac=new Vector3(),bc=new Vector3();
+  const sum=new Float32Array(normal.length);
+  function push(i,angle) {
+    sum[i]+=face.x*angle;
+    sum[i+1]+=face.y*angle;
+    sum[i+2]+=face.z*angle;
+  }
+  for (let i=0;i<ids.length;i+=3) {
+    const x=3*ids[i],y=3*ids[i+1],z=3*ids[i+2];
+    a.fromArray(position,x);b.fromArray(position,y);c.fromArray(position,z);
+    ab.subVectors(b,a);ac.subVectors(c,a);bc.subVectors(c,b);
+    face.crossVectors(ab,ac);
+    const area=face.length();
+    if (!(area>1e-10)) throw Error('Folded pavilion cover');
+    face.divideScalar(area);
+    push(x,Math.atan2(area,ab.dot(ac)));
+    push(y,Math.atan2(area,-ab.dot(bc)));
+    push(z,Math.atan2(area,ac.dot(bc)));
+  }
+  for (let i=0;i<normal.length;i+=3) {
+    face.fromArray(sum,i);
+    if (!(face.lengthSq()>1e-9)) throw Error('Missing ceramic normal');
+    // Keep two parts of the crown to one part of the rolled edge.
+    face.normalize().addScaledVector(a.fromArray(normal,i),2).normalize().toArray(normal,i);
+  }
+}
+
 export function pavilionDetail(node) {
   if (node.getName()!=='KP Taebong Pavilion') return;
   const rows=pavilionRows(node);
@@ -169,6 +204,7 @@ export function pavilionDetail(node) {
   if (rails.length!==5 || rails.filter(r=>r.wide).length!==1) throw Error('Review pavilion crests');
   const covers=rails.reduce((n,r)=>n+cap(layer,r),0);
   const triangles=layer.emit();
+  ceramicNormals(doc.getRoot().listMeshes()[0].listPrimitives()[0]);
   for (const a of doc.getRoot().listAccessors()) a.setBuffer(buffer);
   return {doc,rows:rows.length,tiles,covers,triangles};
 }
