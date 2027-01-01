@@ -68,10 +68,10 @@ const refreshBuses = { 'jeju-port-gate': [
   { id: 'last-bus', to: 'home', departures: [11 * 60 + 50], rideMinutes: 35 },
   { id: 'delay-shuttle', to: 'home', departures: [14 * 60], rideMinutes: 35 },
 ] };
-const refreshRun = createIslandReturn({ routes: [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 120 }] }], ports, buses: refreshBuses });
+const refreshRun = createIslandReturn({ routes: [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 180 }] }], ports, buses: refreshBuses });
 refreshRun.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 refreshRun.depart(8 * 60);
-refreshRun.arrive(8 * 60 + 90 + 120, 120);
+refreshRun.arrive(8 * 60 + 90 + 180, 180);
 assert.equal(refreshRun.snapshot().plan.bus.busId, 'delay-shuttle');
 assert.equal(refreshRun.refreshConnection(14 * 60).plan.bus.busId, 'delay-shuttle');
 assert.equal(refreshRun.snapshot().status, RETURN_STATUS.PORT_WALK);
