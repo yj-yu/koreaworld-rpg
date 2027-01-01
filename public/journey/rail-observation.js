@@ -36,7 +36,6 @@ export function openRailObservation(options = {}, cd = {}) {
   };
   const render = (selected = obs.current || obs.stations[0]?.name) => {
     root.replaceChildren(); status.hidden = true;
-    const p = obs.progress();
     const head = element('section', root);
     const top = element('div', head, null, 'ro-head');
     element('b', top, tr('역 현장 관찰 여행'));
@@ -45,6 +44,7 @@ export function openRailObservation(options = {}, cd = {}) {
     for (const station of obs.stations) { const o = element('option', select); o.value = station.name; o.textContent = station.name; o.selected = station.name === selected; }
     select.onchange = () => render(select.value);
     const current = obs.visit(selected); save();
+    const p = current.progress;
     const visit = element('section', root);
     element('div', visit, (current.revisit ? tr('재방문') : tr('첫 방문')) + ' · ' + current.station.name, 'ro-head');
     element('small', visit, current.revisit ? tr('놓친 단서는 아래에서 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
