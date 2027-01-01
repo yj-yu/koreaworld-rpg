@@ -587,7 +587,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
-    auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
+    auto Save=[&](const auto& Panels,const FLinearColor* Sheet,const KoopGate::Surface* Raster=nullptr)
     {
         UMaterialInterface* Material=nullptr;
         if (bSteel || bGallery)
@@ -617,6 +617,19 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Nanite.FallbackPercentTriangles=Plan.Fraction;
             Nanite.FallbackRelativeError=0.f;
         }
+        else if (Raster)
+        {
+            // Keep all source geometry in Nanite. Skip its automatic
+            // reduction and use authored LOD1 for conventional rendering.
+            Mesh->bAutoComputeLODScreenSize=false;
+            if (!AddLevel(Mesh,Panels,0,false,true,1.f) ||
+                !AddLevel(Mesh,*Raster,1,false,true,.96f)) return false;
+            Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
+            Nanite.FallbackPercentTriangles=0.f;
+            FPerPlatformInt First;
+            First.Default=1;
+            Mesh->SetMinLOD(First);
+        }
         else if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
         Nanite.bEnabled=true;
         Nanite.PositionPrecision=4;
@@ -626,6 +639,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         FAssetCompilingManager::Get().FinishAllCompilation();
         for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
         if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
+        if (Raster)
+        {
+            if (Mesh->GetNumLODs()<2 || Mesh->GetNumTriangles(1)<=0) return false;
+            UE_LOG(LogTemp,Display,TEXT("KOOP_LANDMARK_LOD %s authored=%d"),*Source,Mesh->GetNumTriangles(1));
+        }
         if (bCoastal)
         {
             if (Mesh->GetNumLODs()<2 || Mesh->GetNumTriangles(1)<=0) return false;
@@ -705,8 +723,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     }
     if (bCurtain)
     {
-        KoopJamsil::Curtain Wall;
-        return Wall.Form(Input,Paint,Windows) && Save(Wall,nullptr);
+        KoopJamsil::Curtain Wall,Compact;
+        return Wall.Form(Input,Paint,Windows) && Compact.Form(Input,Paint,Windows,true) &&
+            Save(Wall,nullptr,&Compact);
     }
     if (bTower)
     {

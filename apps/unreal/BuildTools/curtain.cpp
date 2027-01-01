@@ -27,11 +27,12 @@ static Key Grid(Vec& P)
     return Code;
 }
 
-static void CheckWall(const Source& Mesh,const Curtain& Wall)
+static void CheckWall(const Source& Mesh,const Curtain& Wall,bool Compact=false)
 {
-    assert(Wall.Bays==15360 && Wall.Vents==440 && Wall.Blades==8800);
+    assert(Wall.Bays==15360 && Wall.Vents==440 && Wall.Blades==(Compact?0u:8800u));
     assert(Wall.Rooms==3166 && Wall.Shades==972);
     assert(Wall.Unchanged==584 && Wall.Indices/3<1900000 && Wall.Vertices<2900000);
+    if (Compact) assert(Wall.Indices/3==31304 && Wall.Vertices<63000);
     Id Original=0;
     for (Id J=0;J<Mesh.Indices;++J)
     {
@@ -46,11 +47,12 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
     // Retain edge direction to catch doubled or inside-out seams.
     std::vector<std::pair<Key,Key>> Edges;
     Edges.reserve(Wall.Indices);
-    Id Lit=0,Cloth=0;
+    Id Lit=0,Cloth=0,Air=0;
     double Coverage=0;
     for (Id J=Original;J<Wall.Indices;J+=3)
     {
         Vec P[3],N[3];
+        int Code=-1;
         double U[3],V[3];
         for (Id K=0;K<3;++K)
         {
@@ -61,7 +63,21 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
             U[K]=A.UV[0]*1024.;V[K]=A.UV[1]*1024.;
             assert(U[K]>=0 && U[K]<=1024 && V[K]>=0 && V[K]<=840.02);
             assert(std::abs(Length(N[K])-1)<.00001);
-            if (A.Tags[0]<0.f)
+            if (Compact)
+            {
+                const int Tag=int(std::floor((.5-A.Tags[1])/16.));
+                const double X=A.Tags[0]-2.,Y=-A.Tags[1]-16.*Tag;
+                assert(std::min(std::abs(X),std::abs(X-8.))<.001);
+                assert(std::min(std::abs(Y),std::abs(Y-14.))<.001);
+                assert(std::abs(std::remainder(U[K]-X,8.))<.01);
+                assert(std::abs(std::remainder(V[K]-Y,14.))<.01);
+                if (!K) Code=Tag;
+                assert(Tag==Code && Tag>=-2 && Tag<=4 && Tag!=1);
+                if (Tag==-1) ++Air;
+                if (Tag>=0) ++Lit;
+                if (Tag>0) ++Cloth;
+            }
+            else if (A.Tags[0]<0.f)
             {
                 const float Rows=std::floor(-A.Tags[1]/16.f);
                 assert(std::abs(std::fmod(U[K],8.)+A.Tags[0]+1.)<.0001);
@@ -88,7 +104,9 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
             for (const auto& Direction:N) assert(Dot(FaceNormal,Direction)>.7);
         }
     }
-    assert(Lit==Wall.Rooms*12 && Cloth==Wall.Shades*12);
+    const Id Count=Compact?6:12;
+    assert(Lit==Wall.Rooms*Count && Cloth==Wall.Shades*Count);
+    assert(Air==(Compact?6*Wall.Vents:0));
     assert(std::abs(Coverage-2.*1024*840)<20.);
     const auto Ordered=[](const auto& E){return std::minmax(E.first,E.second);};
     std::sort(Edges.begin(),Edges.end(),[&](const auto& A,const auto& B){return Ordered(A)<Ordered(B);});
@@ -103,7 +121,7 @@ static void CheckWall(const Source& Mesh,const Curtain& Wall)
     }
     // Two wings. Two cuts per floor at both ends and two across each
     // bay at roof and lobby. All the other edges are internal.
-    assert(Open==2*(2*120*2+2*64*2));
+    assert(Open==2*(2*120+2*64)*(Compact?1:2));
     std::cout<<"[PASS] Jamsil curtain "<<Wall.Bays<<" bays, "<<Wall.Blades<<" louvre blades, "
              <<Wall.Indices/3<<" triangles, "<<Open<<" outline edges"<<std::endl;
 }
@@ -119,6 +137,9 @@ int main()
     Curtain Wall;
     assert(Wall.Form(Mesh,Day,Night));
     CheckWall(Mesh,Wall);
+    Curtain Raster;
+    assert(Raster.Form(Mesh,Day,Night,true));
+    CheckWall(Mesh,Raster,true);
 
     // Reject a moved UV, duplicate triangle, incompatible map or missing input.
     Curtain Bad;

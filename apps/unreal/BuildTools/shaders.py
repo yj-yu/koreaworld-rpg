@@ -39,7 +39,7 @@ EXTRA = {
     "Jamsil coating": {"Trim":"float2", "Gain":"float2", "Day":"float3", "Light":"float3",
                        "Coated":"float", "OriginalRough":"float", "Bump":"float3",
                        "Chart":"float2", "Upward":"float", "Wetness":"float", "SnowCover":"float",
-                       "RainRate":"float", "SecondsInScene":"float"},
+                       "RainRate":"float", "SecondsInScene":"float", "Eye":"float3"},
     "Tower wash": {"Original": "float3", "SpotTint": "float3", "Mount": "float2", "Optics": "float3"},
     "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
     "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},

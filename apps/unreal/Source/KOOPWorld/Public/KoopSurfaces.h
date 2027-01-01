@@ -527,9 +527,9 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     if (bYard) return EFinish::Yard;
     if (!bDetail) return EFinish::Original;
     const EFinish Finish=Relief(Group,Variant,Part);
-    // Channel letters and the small coastal finishes have explicit
-    // raster LODs. Large city reliefs still require cluster culling.
-    if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse || Finish==EFinish::Gallery)
+    // Explicit raster LODs keep these within budget without Nanite.
+    if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse ||
+        Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain)
         return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }

@@ -301,6 +301,30 @@ class Curtain : public KoopGate::Surface
         }
         return Rows==1 ? -1 : Rows;
     }
+    // Both levels carry local texels, so gradients stay precise even
+    // at the far edge of the atlas. X below zero marks an inset pane.
+    // X above one marks a full raster bay. Y encodes the same row
+    // count at both levels, plus -2 (plain) and -1 (intake).
+    static void Stamp(Quad& Q,int Column,int Storey,int Code)
+    {
+        for (auto& V:Q)
+        {
+            V.Tags[0]=-(1.f+(V.UV[0]*1024.f-float(8*Column)));
+            V.Tags[1]=-(float(16*Code)+(V.UV[1]*1024.f-float(14*(59-Storey))));
+        }
+    }
+    void Flat(const Cell& Piece,bool Plant,int Rows)
+    {
+        auto Q=Piece.Ring(0.,1.,0.,1.,0.,0.);
+        // The GLB rounds UV0. Set exact local corners at the atlas fold.
+        const int Code=Plant ? -1 : Rows<0 ? -2 : Rows;
+        for (int K=0;K<4;++K)
+        {
+            Q[K].Tags[0]=(K==1 || K==2) ? 10.f : 2.f;
+            Q[K].Tags[1]=-float(16*Code+(K<2 ? 14 : 0));
+        }
+        Fill(Loop(Q,Coat::Original));
+    }
     void Bay(const Cell& Piece,bool Plant,int Rows,int Column,int Storey)
     {
         // The centre bar and transom sit at the centres of painted
@@ -326,21 +350,11 @@ class Curtain : public KoopGate::Surface
             Trim(Seat,Glass,Coat::Rubber);
             // Tag only the glazing. Keep seals, vents, spandrels and
             // the source lobby separate, even on the same part.
-            if (Rows>=0) for (auto& V:Glass)
-            {
-                // Carry local texels to the pixel shader so derivatives do
-                // not subtract two nearly equal numbers in a 1024 px atlas.
-                V.Tags[0]=-(1.f+(V.UV[0]*1024.f-float(8*Column)));
-                V.Tags[1]=-(float(16*Rows)+(V.UV[1]*1024.f-float(14*(59-Storey))));
-            }
+            if (Rows>=0) Stamp(Glass,Column,Storey,Rows);
             const auto Pane=Loop(Glass,Coat::Original);
             if (Plant) Vent(Piece,Pane,Side);
             else Fill(Pane);
         }
-        ++Bays;
-        if (Rows>=0) ++Rooms;
-        if (Rows>0) ++Shades;
-        if (Plant) ++Vents;
     }
 
     static bool ChartPaint(const KoopTexture::View& Day,std::array<bool,128*60>& Air)
@@ -369,7 +383,7 @@ class Curtain : public KoopGate::Surface
     }
 public:
     Id Bays=0,Vents=0,Blades=0,Unchanged=0,Rooms=0,Shades=0;
-    bool Form(const Source& Mesh,const KoopTexture::View& Day,const KoopTexture::View& Night)
+    bool Form(const Source& Mesh,const KoopTexture::View& Day,const KoopTexture::View& Night,bool Compact=false)
     {
         *this=Curtain{};
         Chart Plan;
@@ -396,7 +410,13 @@ public:
             for (int J=S.Low;J<S.High;++J)
             {
                 const bool Plant=Air[128*J+S.Bay];
-                Bay(Cell(Mesh,S,J),Plant,Plant ? -1 : Blind(Night,S.Bay,J),S.Bay,J);
+                const int Rows=Plant ? -1 : Blind(Night,S.Bay,J);
+                if (Compact) Flat(Cell(Mesh,S,J),Plant,Rows);
+                else Bay(Cell(Mesh,S,J),Plant,Rows,S.Bay,J);
+                ++Bays;
+                if (Rows>=0) ++Rooms;
+                if (Rows>0) ++Shades;
+                if (Plant) ++Vents;
             }
         }
         return Bays==15360 && Vertices<3000000 && Indices<=6000000;
