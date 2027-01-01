@@ -163,6 +163,7 @@ export async function connect(ctx) {
       action(outingsTitle+'  ›',outings);
       action(t('지역별 도장','Regional stamps'),openAtlas);
       action(t('마을 우편 배달','Village mail'),openMail);
+      action(t('귀성길','Home for the holiday'),openTrip);
     }
     async function facilities(route,index,back) {
       reset();
@@ -171,7 +172,7 @@ export async function connect(ctx) {
       action(t('‹ 돌아가기','‹ Back'),leave);
       const line = note(t('불러오는 중','Loading'));
       try {
-        // Load facilities and their view together on demand.
+
         const [mod,rows] = await Promise.all([
           import('./access/sheet.js'),
           import('./access/packs.js').then(m=>m.journeyRows(route,signal)),
@@ -187,59 +188,39 @@ export async function connect(ctx) {
         action(t('다시 시도','Retry'),()=>facilities(route,index,back));
       }
     }
-    async function openMail() {
-      reset();
-      const signal = loads.begin();
-      action(t('‹ 여행 목록','‹ Journeys'),home);
-      const message = note(t('불러오는 중','Loading'));
-      try {
-        const {openDesk} = await import('./relay/sheet.js');
-        if (signal.aborted || !d.open) return;
-        openDesk({facilities,ui:{t,en,button,body,action,el,d,note},ctx,pass,reset,home,loads});
-      } catch {
-        if (signal.aborted || !d.open) return;
-        message.textContent = t('여행을 불러오지 못했어요','Could not load journeys');
-        action(t('다시 시도','Retry'),openMail);
-      }
+    const runs = {};
+    const ui = {t,en,button,body,action,el,d,note};
+    function sheet(load,show) {
+      return async function openSheet() {
+        reset();
+        const signal = loads.begin();
+        action(t('‹ 여행 목록','‹ Journeys'),home);
+        const message = note(t('불러오는 중','Loading'));
+        try {
+          const module = await load();
+          if (!signal.aborted && d.open) await show(module,signal);
+        } catch {
+          if (signal.aborted || !d.open) return;
+          message.textContent = t('여행을 불러오지 못했어요','Could not load journeys');
+          action(t('다시 시도','Retry'),openSheet);
+        }
+      };
     }
-    async function openAtlas() {
-      reset();
-      const signal = loads.begin();
-      action(t('‹ 여행 목록','‹ Journeys'),home);
-      const message = note(t('불러오는 중','Loading'));
-      try {
-        const {atlas} = await import('./atlas-sheet.js');
-        if (signal.aborted || !d.open) return;
-        const ui = {t,en,button,body,action,el,d,note};
-        await atlas({ui,ctx,pass,book,sections,detail,reset,home,signal});
-      } catch {
-        if (signal.aborted || !d.open) return;
-        message.textContent = t('여행을 불러오지 못했어요','Could not load journeys');
-        action(t('다시 시도','Retry'),openAtlas);
-      }
-    }
-    async function plan(key,starting,routes) {
-      reset();
-      const signal = loads.begin();
-      action(t('‹ 여행 목록','‹ Journeys'),home);
-      const message = note(t('불러오는 중','Loading'));
-      try {
-        const {showPlan,planStore} = await import('./plan-sheet.js');
-        if (signal.aborted || !d.open) return;
-        const store = planStore(ctx);
-        const ui = {t,en,button,body,action,el,d,note};
-        await showPlan({ui,pass,book,store,sections,home,detail,extend,reset,routes},key,starting,signal);
-      } catch {
-        if (signal.aborted || !d.open) return;
-        message.textContent = t('여행을 불러오지 못했어요','Could not load journeys');
-        action(t('다시 시도','Retry'),()=>plan(key,starting,routes));
-      }
+    const openTrip = sheet(()=>import('./homebound/sheet.js'),({familyTrip},signal)=>
+      familyTrip({...ui,reset,home,signal,book:runs}));
+    const openMail = sheet(()=>import('./relay/sheet.js'),({openDesk})=>
+      openDesk({facilities,ui,ctx,pass,reset,home,loads}));
+    const openAtlas = sheet(()=>import('./atlas-sheet.js'),({atlas},signal)=>
+      atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}));
+    function plan(key,starting,routes) {
+      return sheet(()=>import('./plan-sheet.js'),({showPlan,planStore},signal)=>
+        showPlan({ui,pass,book,store:planStore(ctx),sections,home,detail,extend,reset,routes},key,starting,signal))();
     }
     async function list(key,more=false) {
       reset();
       const signal = loads.begin();
       action(t('‹ 여행 목록','‹ Journeys'),home);
-      // Retain only the base module between visits.
+
       const section = sections.get(key);
       const loading = (!section[3] || more) && note(t('불러오는 중','Loading'));
       try {
@@ -271,7 +252,7 @@ export async function connect(ctx) {
         }
         const {browse} = await import('./browse.js');
         if (signal.aborted || !d.open) return;
-        browse({ui:{t,en,body,el,button,d},key,data,pass,book,ctx,detail,showHeader,signal});
+        browse({ui,key,data,pass,book,ctx,detail,showHeader,signal});
       } catch {
         if (signal.aborted || !d.open) return;
         (loading || note('')).textContent = t('여행을 불러오지 못했어요','Could not load journeys');
@@ -341,9 +322,9 @@ export async function connect(ctx) {
     d.addEventListener('close',()=>{
       loads.cancel();
       d.remove();
-      // A detached dialog can still own the last view through a focused control.
+
       reset();
-      // Ignore late close events.
+
       if (dialog === d) dialog = pending = null;
       window.__i18n?.releaseDetached?.();
     },{once:true});

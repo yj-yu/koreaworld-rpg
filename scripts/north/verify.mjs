@@ -167,6 +167,27 @@ const central=new Set(['tv','unha','study','arch','station','juche','rungrado','
 const movingParts=new Map();
 const crowns=new Map();
 const grassRanges=new Map();
+// Keep the approach mask and the actual farmyard file in sync. In
+// particular, check the south and west edges against floor, not truncation.
+{
+  const data=inflate('grain-yards');
+  assert.equal(data.toString('ascii',0,4),'KGY1');
+  assert.equal(data.length,4+919*17);
+  const cells=new Set(),positions=new Set(),counts=[0,0,0];
+  for(let i=4;i<data.length;i+=17){
+    const x=data.readInt32LE(i)/10,z=data.readInt32LE(i+8)/10;
+    assert.ok(!positions.has(x+','+z));
+    positions.add(x+','+z);
+    cells.add(Math.floor(x/256)*8192+Math.floor(z/256));
+    ++counts[data[i+16]];
+    assert.ok(Math.hypot(data.readInt8(i+14),data.readInt8(i+15))<=28);
+  }
+  assert.deepEqual(counts,[299,318,302]);
+  const src=read('app-ext/north-world.js').toString();
+  const gate=src.match(/const yardCells=new Set\(\[([^\]]+)\]\)/);
+  assert.deepEqual(gate[1].split(',').map(Number),[...cells].sort((a,b)=>a-b));
+}
+
 // An older loader should never mistake a delta plane for raw geometry.
 assert.equal(atlas.detail,undefined);
 assert.throws(()=>unpackDetail(new Uint8Array(13)),/length/);
@@ -892,6 +913,7 @@ const local = await loadNorth({ toXZ:xy, scene, land, sampleTri,
     if(name==='north-forecourt.js')return import('../../public/app-ext/north-forecourt.js');
     if(name==='north-park.js')return import('../../public/app-ext/north-park.js');
     if(name==='north-waiting.js')return import('../../public/app-ext/north-waiting.js');
+    if(name==='north-grain-yards.js')return import('../../public/app-ext/north-grain-yards.js');
     if(name==='north-trains.js')return import('../../public/app-ext/north-trains.js');
     if(name==='north-trolley.js')return import('../../public/app-ext/north-trolley.js');
     // Count painted panels without dropping the factories used on approach.

@@ -9,6 +9,9 @@ const { sin, cos, PI, hypot, max, min, abs, atan2, floor, ceil, round } = Math, 
 const uvOf = ([x, y, w, h]) => [(x + .7) / W, (y + h - .7) / H, (x + w - .7) / W, (y + .7) / H];
 export const UV = Object.fromEntries(Object.entries(CELLS).map(([k, c]) => [k, uvOf(c)]));
 const DARK = 0x24262a, IRON = 0x3a3d40, GRAN = 0xb9b6ae, PALE = 0xd2d0c8, WOOD = 0x7a5232, WHITE = 0xe9e9e4, YELLOW = 0xe8b22c, BRONZE = 0x5b4636;
+// Naksan Exhibition Hall. Fit the long and short axes of OSM way
+// 608632437. Roof overhang and all facade dimensions are estimates.
+export const HALL = { x: 2567.58, z: -1542.79, yaw: atan2(-11.4, 13.1), w: 17.3, d: 9.5, front: 2.55 };
 export const END = WALL.at(-1)[0], noise = (a, b = 0) => { const s = sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - floor(s); };
 /** The wall at a metre from the north: x, z, direction, and the heights beside it */
 export function row(s) {
@@ -46,9 +49,29 @@ function faces() {
   return api;
 }
 
+// Only the sun draws the silhouettes of the plaza roofs. Keep them
+// with the static batch so a camera turn never retires them, and
+// dropping that batch also disposes the shadow geometry and material.
+function plazaShade(THREE, parent, faces) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+  const o = parent.position;
+  g.translate(-o.x, -o.y, -o.z);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    side: THREE.DoubleSide, colorWrite: false, depthWrite: false,
+  }));
+  mesh.name = 'naksan-plaza-shadow';
+  mesh.layers.set(29);
+  mesh.layers.enable(28);
+  mesh.castShadow = true;
+  mesh.raycast = () => {};
+  mesh.userData.still = mesh.userData.farShadow = true;
+  parent.add(mesh);
+}
+
 /** Everything as { along, village, lamps, solids }: two meshes, places of lamps, things to bump into. winter: brown ivy. A generator: the caller spreads the work over frames */
 export function* build(K, sheet, { winter = false } = {}) {
-  const { THREE } = K, gy = (x, z) => K.G().heightAt(x, z), solids = [], lamps = [];
+  const { THREE } = K, gy = (x, z) => K.G().heightAt(x, z), solids = [], lamps = [], ramps = [];
   const ball = (r, a = 10, b = 6) => new THREE.SphereGeometry(r, a, b), solid = (pts, top) => { const X = pts.map(p => p[0]), Z = pts.map(p => p[1]); solids.push({ pts: new Float32Array(pts.flat()), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), top, visit: 1 }); };
   /** corners of a box standing at x, z */
   const foot = (x, z, w, d, yaw) => { const c = cos(yaw), s = sin(yaw); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * w / 2 * c + b * d / 2 * s, z - a * w / 2 * s + b * d / 2 * c]); };
@@ -125,35 +148,185 @@ export function* build(K, sheet, { winter = false } = {}) {
       const n = max(1, round(L / 2)); for (let j = 0; j < n; j++) { const at = t => [ax + (bx - ax) * t, az + (bz - az) * t], a = at(j / n), b = at((j + 1) / n), [mX, mZ] = at((j + .5) / n); if (SQUARE.ways.some(w => hypot(mX - w.from[0], mZ - w.from[1]) < w.half + .9)) continue; const o = .12, A = [a[0] + nx * sg * o, a[1] + nz * sg * o], B = [b[0] + nx * sg * o, b[1] + nz * sg * o], lo = min(gy(a[0] + nx * sg * 1.3, a[1] + nz * sg * 1.3), gy(b[0] + nx * sg * 1.3, b[1] + nz * sg * 1.3)) - .3, l = sg > 0 ? [B, A] : [A, B];
         F.wall('granite', 0xffffff, l[0][0], l[0][1], l[1][0], l[1][1], lo, Q + .1, 1.6, 1.6); s.at((A[0] + B[0]) / 2, Q + .1, (A[1] + B[1]) / 2, atan2(nx * sg, nz * sg)).box(GRAN, 0, 0, -.1, L / n + .02, .12, .5).box(0x8f9498, 0, 1.05, -.1, L / n + .02, .06, .06).box(0x8f9498, 0, .62, -.1, L / n + .02, .035, .035).box(0x8f9498, -L / n / 2, .12, -.1, .06, .95, .06); solid([A, B, [B[0] - nx * sg * .4, B[1] - nz * sg * .4], [A[0] - nx * sg * .4, A[1] - nz * sg * .4]], Q + 1.1); }
     }
-    // stairs of the two ways
-    for (const w of SQUARE.ways) { const [ax, az] = w.from, [bx, bz] = w.to, L = hypot(bx - ax, bz - az), y1 = gy(bx, bz), n = max(2, round((Q - y1) / .165)), yaw = atan2(bx - ax, bz - az); if (n > 60) continue; for (let i = 0; i < n; i++) { const t = (i + .5) / n, y = Q - (Q - y1) * (i + .5) / n; s.at(ax + (bx - ax) * t, y, az + (bz - az) * t, yaw).box(i & 1 ? 0xc0bcb2 : 0xb6b2a8, 0, -.38, 0, w.half * 2, .46, L / n + .01); } for (const e of w.half > 2 ? [-1, 0, 1] : [-1, 1]) { const o = e * (w.half - .12), px = cos(yaw) * o, pz = -sin(yaw) * o; bar([ax + px, Q + .95, az + pz], [bx + px, y1 + .95, bz + pz], .05, 0x9aa0a4); for (let i = 0; i <= 4; i++) { const t = i / 4; s.at(ax + (bx - ax) * t + px, Q + (y1 - Q) * t, az + (bz - az) * t + pz).post(0x9aa0a4, 0, 0, 0, .025, .025, .95, 6); } } }
+    // Tread and nosing share one edge, so there is no coplanar strip
+    // to shimmer at a distance. The wide steps span the old dirt path.
+    // Dimensions estimated from the two landings. Keep the ends level
+    // where ground triangles and the path round off the break of slope.
+    for (const { from: [ax, az], to: [bx, bz], half, landing } of SQUARE.ways) {
+      const L = hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, footY = gy(bx, bz);
+      const n = round((Q - footY) / .165);
+      if (n < 2 || n > 60) continue;
+      const rise = (Q - footY) / n, wide = half > 2, end = L - .76;
+      const at = (o, d, y) => [ax + ux * d + uz * o, y, az + uz * d - ux * o];
+      const tread = (l, r, front, back, y, tint, cell = 'granite') =>
+        F.q(cell, tint, at(l, front, y), at(l, back, y), at(r, back, y), at(r, front, y), [min(1, (back - front) / 1.6), 1]);
+      const face = (d, y, bottom) =>
+        F.q('granite', 0xb4b0a9, at(-half, d, bottom), at(half, d, bottom), at(half, d, y), at(-half, d, y), [1, .18]);
+      let d = 0, y = Q + .081;
+      for (let i = 1; i <= n; i++) {
+        const edge = i === n ? L - .14 : landing + (end - landing) * i / n + (wide && i === n - 1 ? .18 : 0);
+        const next = Q - i * rise + (i === n ? .122 : .104);
+        tread(-half, half, d, edge - .035, y, 0xe7e2d9);
+        tread(-half, half, edge - .035, edge, y, 0x797771, null);
+        face(edge, y, next);
+        d = edge; y = next;
+      }
+      tread(-half, half, d, L, y, 0xe7e2d9);
+      face(L, y, y - .46);
+      // Low granite cheeks continue under the landings. Connect
+      // the handrail posts to the same slope the walker follows.
+      const top = Q + .09, bottom = footY + .14;
+      const line = [[0, top], [landing + .13, top], [end + .14, bottom], [L, bottom]];
+      for (const e of wide ? [-1, 0, 1] : [-1, 1]) {
+        const o = e * (half - .12), post = (d, h) => s.at(...at(o, d, h - .18)).post(0x9aa0a4, 0, 0, 0, .027, .027, 1.16, 6);
+        post(0, top);
+        for (let j = 1; j < line.length; j++) {
+          const [a, h] = line[j - 1], [b, k] = line[j];
+          bar(at(o, a, h + .98), at(o, b, k + .98), .052, 0x8a9297);
+          const count = ceil((b - a) / 2.6);
+          for (let i = 1; i <= count; i++) post(a + (b - a) * i / count, h + (k - h) * i / count);
+          if (!e) continue;
+          const u = e * half, v = e * (half + .14), A = at(u, a, h + .22), B = at(u, b, k + .22);
+          const C = at(v, b, k + .22), D = at(v, a, h + .22);
+          const [p, q] = e < 0 ? [D, C] : [C, D];
+          const [l, r] = e < 0 ? [B, A] : [A, B];
+          F.q(null, PALE, p, q, l, r);
+          F.q(null, GRAN, [l[0], l[1] - .52, l[2]], [r[0], r[1] - .52, r[2]], r, l);
+          F.wall('granite', 0xcdc9c2, p[0], p[2], q[0], q[2], p[1] - 1.25, p[1], 1.7, 1.6, q[1] - 1.25, q[1]);
+          if (j === 1 || j === line.length - 1) {
+            const t = j === 1 ? a : b, h0 = (j === 1 ? h : k), forwards = j === 1 ? e < 0 : e > 0;
+            const x = forwards ? u : v, z = forwards ? v : u;
+            F.q(null, GRAN, at(x, t, h0 - .44), at(z, t, h0 - .44), at(z, t, h0 + .22), at(x, t, h0 + .22));
+          }
+        }
+      }
+      ramps.push({ x: ax, z: az, ux, uz, top, bottom, half, start: line[1][0], end: line[2][0], length: L });
+    }
   }
   yield;
+  const shade = [];
+  const cast = (a, b, c, d) => shade.push(...a, ...b, ...c, ...a, ...c, ...d);
+  // Stop inside the walls. The proxy cannot paint a shadow on the
+  // sunny side of its own facade, even at a low sun angle.
+  function walls(T, w, back, front, h) {
+    const corners = [[-w, back], [w, back], [w, front], [-w, front]];
+    corners.forEach(([a, b], i) => {
+      const [c, d] = corners[(i + 1) % 4];
+      cast(T(a, 0, b), T(c, 0, d), T(c, h, d), T(a, h, b));
+    });
+  }
+  // Thin panels face the plaza. Keep doors and mullions in the
+  // same draw as the stonework, without adding box backs.
+  const panels = T => (l, r, a, b, z, tint) =>
+    F.q(null, tint, T(l, a, z), T(r, a, z), T(r, b, z), T(l, b, z));
   { // exhibition hall: brick box with a glass front under a white swept roof on white columns
-    const x = 2569.6, z = -1543.6, yaw = atan2(-.62, .785), w = 18, d = 10; s.at(x, Q, z, yaw); const T = (a, h, b) => [x + a * cos(yaw) + b * sin(yaw), Q + h, z - a * sin(yaw) + b * cos(yaw)], wl = (cell, a0, b0, a1, b1, h0, h1, tw, th, hex = 0xffffff) => { const p = T(a0, 0, b0), q = T(a1, 0, b1); F.wall(cell, hex, p[0], p[2], q[0], q[2], Q + h0, Q + h1, tw, th); };
-    const f = d / 2 - 2.2; wl('redbrick', -w / 2, f, -3.2, f, 0, 3.4, 2, 1); wl('redbrick', 3.2, f, w / 2, f, 0, 3.4, 2, 1); wl('redbrick', w / 2, f, w / 2, -d / 2, 0, 3.4, 2, 1); wl('redbrick', w / 2, -d / 2, -w / 2, -d / 2, 0, 3.4, 2, 1); wl('redbrick', -w / 2, -d / 2, -w / 2, f, 0, 3.4, 2, 1);
-    s.box(0x20262b, 0, .05, f - .1, 6.4, 2.75, .06).box(0x2e3338, 0, 2.8, f, 6.6, .6, .12); for (let i = -4; i <= 4; i++) s.box(0x8e9498, i * .8, .05, f - .04, .06, 2.75, .06); s.box(0x8e9498, 0, 2.15, f - .04, 6.4, .05, .06).box(0x3a3f44, 0, 3.4, 0, w + .1, .5, d - 2).box(0xbfe0ea, 0, .9, f - .12, 6, 1.7, .01);
-    for (const e of [-1, 1]) for (const k of [5, 7.4]) { s.box(0x1d2328, e * k, 1, f + .02, 1.5, 1.5, .06).box(0xd9d6cc, e * k, .93, f + .06, 1.7, .07, .12); }
-    for (let i = 0; i < 6; i++) { const a = -8 + i * 3.2; s.post(WHITE, a, 0, d / 2 - .35, .17, .15, 4.1, 12); const p = T(a, 0, d / 2 - .35); solid(foot(p[0], p[2], .32, .32, yaw), Q + 4); }
-    const N = 9, prof = t => 3.95 + 1.5 * t * t - .55 * t + .12, D = t => d / 2 + 1.1 - t * (d + 2.2); for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, h0 = prof(t0), h1 = prof(t1), a = w / 2 + 1.1; F.q(null, 0xf1f1ed, T(-a, h0 + .22, D(t0)), T(a, h0 + .22, D(t0)), T(a, h1 + .22, D(t1)), T(-a, h1 + .22, D(t1))).q(null, 0xc9cac6, T(a, h0, D(t0)), T(-a, h0, D(t0)), T(-a, h1, D(t1)), T(a, h1, D(t1))); for (const e of [-1, 1]) { const u = [T(e * a, h0, D(t0)), T(e * a, h1, D(t1)), T(e * a, h1 + .22, D(t1)), T(e * a, h0 + .22, D(t0))]; F.q(null, WHITE, ...(e > 0 ? u : [u[1], u[0], u[3], u[2]])); } }
+    const { x, z, yaw, w, d, front: f } = HALL; s.at(x, Q, z, yaw); const T = (a, h, b) => [x + a * cos(yaw) + b * sin(yaw), Q + h, z - a * sin(yaw) + b * cos(yaw)], wl = (cell, a0, b0, a1, b1, h0, h1, tw, th, hex = 0xffffff) => { const p = T(a0, 0, b0), q = T(a1, 0, b1); F.wall(cell, hex, p[0], p[2], q[0], q[2], Q + h0, Q + h1, tw, th); };
+    wl('redbrick', -w / 2, f, -3.2, f, 0, 3.4, 2, 1); wl('redbrick', 3.2, f, w / 2, f, 0, 3.4, 2, 1); wl('redbrick', w / 2, f, w / 2, -d / 2, 0, 3.4, 2, 1); wl('redbrick', w / 2, -d / 2, -w / 2, -d / 2, 0, 3.4, 2, 1); wl('redbrick', -w / 2, -d / 2, -w / 2, f, 0, 3.4, 2, 1);
+    // VisitKorea, Naksan Park entrance (photo 2700914). Recessed
+    // glazing, dark slats and a thin strip of glass below the eaves.
+    const front = panels(T);
+    s.box(0x303437, 0, 3.39, -1.1, w + .06, .65, d - 2.12)
+      .box(0x242424, 0, 2.62, f + .04, w + .34, .79, .33)
+      .box(0xd4d5d0, 0, .055, f + .25, 6.65, .095, 1.0);
+    front(-3.2, 3.2, .13, 2.63, f - .07, 0x1f2b32);
+    for (let i = -3; i < 3; i++) {
+      const a = i * 1.06;
+      front(a + .026, a + 1.04, .24, 2.5, f - .034, i < -1 || i > 0 ? 0x3c5960 : 0x263d43);
+      front(a + .026, a + 1.04, 1.55, 2.5, f - .02, i & 1 ? 0x50747c : 0x587d86);
+      front(a - .022, a + .022, .12, 2.6, f, 0xb5b9b7);
+    }
+    front(-3.18, 3.18, .97, 1.06, f, 0x96c3be);
+    for (const e of [-1, 1]) {
+      s.box(0xa7afaf, e * .13, .89, f + .04, .042, .49, .048);
+      const u = e * 5.78;
+      front(u - 2.21, u + 2.21, 3.43, 3.99, f + .03, 0x395260);
+      for (let i = -2; i <= 2; i++) front(u + i * .86 - .026, u + i * .86 + .026, 3.43, 4, f + .05, IRON);
+      for (let i = 0; i < 6; i++) {
+        const h = 2.66 + .128 * i;
+        front(u - 2.79, u + 2.79, h, h + .04, f + .226, 0x414243);
+      }
+      front(u - 2.66, u + 2.66, .06, .47, f + .015, 0x575455);
+      for (const a of [e * 3.18, e * 8.1]) {
+        const p = T(a, 0, 3.89);
+        s.box(WHITE, a, 0, 3.89, .34, 4.45, .39).box(GRAN, a, 0, 3.89, .39, .48, .44);
+        solid(foot(p[0], p[2], .39, .44, yaw), Q + 4.45);
+      }
+    }
+    s.box(0x404247, 0, 2.58, f + .51, 6.84, .13, 1.35)
+      .box(0xffefcc, 0, 2.56, f + 1, 5.21, .025, .078, { uv: GLOW });
+    const N = 6, prof = t => 4.45 - .74 * t + .34 * t * t, D = t => d / 2 + 1.1 - t * (d + 2.2); for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, h0 = prof(t0), h1 = prof(t1), a = w / 2 + 1.1; F.q(null, 0xf1f1ed, T(-a, h0 + .22, D(t0)), T(a, h0 + .22, D(t0)), T(a, h1 + .22, D(t1)), T(-a, h1 + .22, D(t1))).q(null, 0xc9cac6, T(a, h0, D(t0)), T(-a, h0, D(t0)), T(-a, h1, D(t1)), T(a, h1, D(t1))); for (const e of [-1, 1]) { const u = [T(e * a, h0, D(t0)), T(e * a, h1, D(t1)), T(e * a, h1 + .22, D(t1)), T(e * a, h0 + .22, D(t0))]; F.q(null, WHITE, ...(e > 0 ? u : [u[1], u[0], u[3], u[2]])); } }
+    walls(T, w / 2 - .08, .08 - d / 2, f - .12, 4);
+    for (let i = 0; i < N; i++) {
+      const p = (e, j) => T(e * (w / 2 + 1), prof(j / N) + .1, D(j / N));
+      cast(p(-1, i), p(1, i), p(1, i + 1), p(-1, i + 1));
+    }
+    // Bake the over-door light into the same vertex channel as the
+    // park lanterns. No dynamic lights or per-frame distance tests.
+    for (const a of [-1.52, 1.52]) lamps.push([...T(a, 1.5, f + .88), 3.8, .48]);
     F.q(null, WHITE, T(-w / 2 - 1.1, prof(0), D(0)), T(w / 2 + 1.1, prof(0), D(0)), T(w / 2 + 1.1, prof(0) + .22, D(0)), T(-w / 2 - 1.1, prof(0) + .22, D(0))).q(null, WHITE, T(w / 2 + 1.1, prof(1), D(1)), T(-w / 2 - 1.1, prof(1), D(1)), T(-w / 2 - 1.1, prof(1) + .22, D(1)), T(w / 2 + 1.1, prof(1) + .22, D(1)));
     { const wa = T(-w / 2, 0, -d / 2), wb = T(w / 2, 0, -d / 2), wc = T(w / 2, 0, f), wd = T(-w / 2, 0, f); solid([wa, wb, wc, wd].map(p => [p[0], p[2]]), Q + 4.2); }
   }
   { // tent stage: white membrane on four masts over a wooden platform
     const x = 2549, z = -1534.5, yaw = atan2(.8, .6), R = 5; s.at(x, Q, z, yaw).box(0x8a6844, 0, 0, 0, 8.4, .42, 6.4).box(0x6b4f34, 0, .42, 0, 8.2, .02, 6.2); solid(foot(x, z, 8.4, 6.4, yaw), Q + .43);
     const N = 12, hgt = (u, v) => { const a = abs(u), b = abs(v), e = min(1, hypot(u, v)); return 3.1 + 2.7 * max(0, 1 - e) ** 1.7 + .9 * (a * b) ** 1.4; }, T = (i, j) => { const u = i / N * 2 - 1, v = j / N * 2 - 1, pull = 1 - .13 * (1 - v * v), pull2 = 1 - .13 * (1 - u * u), a = u * R * (abs(u) > .5 ? pull : 1), b = v * R * .86 * (abs(v) > .5 ? pull2 : 1); return [x + a * cos(yaw) + b * sin(yaw), Q + hgt(u, v), z - a * sin(yaw) + b * cos(yaw)]; };
+    // Sample every second row of the canopy. The visible underside
+    // and the upper surface share a single two-sided shadow face.
+    for (let i = 0; i < N; i += 2) for (let j = 0; j < N; j += 2)
+      cast(T(i, j), T(i + 2, j), T(i + 2, j + 2), T(i, j + 2));
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [T(i, j + 1), T(i + 1, j + 1), T(i + 1, j), T(i, j)]; F.q(null, 0xf6f5f0, ...q).q(null, 0xffffff, q[1], q[0], q[3], q[2]); }
     for (const a of [-1, 1]) for (const b of [-1, 1]) { s.at(x, Q, z, yaw).post(0xdadcdc, a * R * .985, 0, b * R * .85, .09, .07, 4.1, 8); const p = foot(x, z, a * R * 1.97, b * R * 1.7, yaw)[2]; solid(foot(p[0], p[1], .2, .2, yaw), Q + 4); }
   }
   { // cafe with a raised wing roof, orange tables before it
-    const x = 2577, z = -1519.5, yaw = atan2(-.85, -.25), w = 7, d = 4.6; s.at(x, Q, z, yaw).box(0x7a5436, 0, 0, -.2, w, 3, d - .4).box(0x2a3238, -.4, .8, d / 2 - .38, w - 1.8, 1.75, .06).box(0xffe6bd, -.4, 1, d / 2 - .345, w - 2, 1.4, .01, { uv: GLOW }).box(0xcaa57c, -.4, .72, d / 2 - .2, w - 1.6, .08, .5).box(0x20262b, w / 2 - .65, .05, d / 2 - .38, .95, 2.2, .06); for (let i = -2; i <= 2; i++) s.box(0x3b3f42, -.4 + i * 1.3, .8, d / 2 - .33, .06, 1.75, .05);
-    const T = (a, h, b) => [x + a * cos(yaw) + b * sin(yaw), Q + h, z - a * sin(yaw) + b * cos(yaw)]; for (const e of [-1, 1]) for (const [y, hex, up] of [[.18, 0xe9e8e2, 1], [0, 0xb98d5e, -1]]) { const q = [T(0, 3.05 + y, 3.4), T(e * 5, 3.95 + y, 3.4), T(e * 5, 3.95 + y, -3), T(0, 3.05 + y, -3)]; F.q(null, hex, ...(e * up > 0 ? q : [q[1], q[0], q[3], q[2]])); } for (const e of [-1, 1]) F.q(null, WHITE, ...(e > 0 ? [T(0, 3.05, 3.4), T(5, 3.95, 3.4), T(5, 4.13, 3.4), T(0, 3.23, 3.4)] : [T(-5, 3.95, 3.4), T(0, 3.05, 3.4), T(0, 3.23, 3.4), T(-5, 4.13, 3.4)])); solid(foot(x + sin(yaw) * -.2, z + cos(yaw) * -.2, w, d - .4, yaw), Q + 3);
+    // Retain the vendor and table positions used by naksan-life.
+    const x = 2577, z = -1519.5, yaw = atan2(-.85, -.25), w = 7, d = 4.6;
+    const T = (a, h, b) => [x + a * cos(yaw) + b * sin(yaw), Q + h, z - a * sin(yaw) + b * cos(yaw)];
+    const front = panels(T);
+    s.at(x, Q, z, yaw).box(0xb1b4b2, 0, 0, -.2, w, 2.57, d - .4)
+      .box(0x4c5e6a, 0, 2.55, -.2, w, .53, d - .4)
+      .box(0x777974, 0, 0, -.2, w + .04, .38, d - .36);
+    for (const e of [-1, 1]) {
+      const a = e * w / 2;
+      front(min(a, 0), max(a, 0), 2.64, 3.06, 1.932, 0x6996a1);
+      const wing = [T(0, 3.04, 1.922), T(a, 3.04, 1.922), T(a, 3.69, 1.922), T(0, 3.09, 1.922)];
+      F.q(null, IRON, ...(e < 0 ? wing.reverse() : wing));
+    }
+    front(-3.31, 3.34, .55, 2.53, 1.938, 0x212d31);
+    front(-2.93, 1.97, .8, 2.45, 1.95, 0x4b5f63);
+    front(2.37, 3.31, .12, 2.45, 1.96, DARK);
+    for (let i = 0; i < 7; i++) {
+      const a = -2.96 + .824 * i;
+      front(a, a + .048, .72, 2.56, 1.98, 0x373d40);
+      front(a, a + .033, 2.63, 3.08, 1.98, IRON);
+    }
+    s.box(0x535a5d, -.49, .74, 2.07, 5.07, .075, .46)
+      .box(0x464c4b, -.51, 2.44, 2.13, 5.54, .105, .69)
+      .box(0xffdfaf, -.5, 2.41, 2.32, 4.76, .031, .055, { uv: GLOW });
+    for (let i = 0; i < 12; i++) {
+      const a = -2.77 + i * .312;
+      front(a, a + .24, .836, 1.12 + (i % 3) * .045, 1.984, [0x708d8c, 0xae7558, 0xb5ad76, 0x5e7a51][i % 4]);
+    }
+    for (const e of [-1, 1]) for (const [y, hex, up] of [[.18, 0xe9e8e2, 1], [0, 0xc4c6c5, -1]]) { const q = [T(0, 3.05 + y, 3.4), T(e * 5, 3.95 + y, 3.4), T(e * 5, 3.95 + y, -3), T(0, 3.05 + y, -3)]; F.q(null, hex, ...(e * up > 0 ? q : [q[1], q[0], q[3], q[2]])); } for (const e of [-1, 1]) F.q(null, WHITE, ...(e > 0 ? [T(0, 3.05, 3.4), T(5, 3.95, 3.4), T(5, 4.13, 3.4), T(0, 3.23, 3.4)] : [T(-5, 3.95, 3.4), T(0, 3.05, 3.4), T(0, 3.23, 3.4), T(-5, 4.13, 3.4)])); solid(foot(x + sin(yaw) * -.2, z + cos(yaw) * -.2, w, d - .4, yaw), Q + 3);
+    walls(T, w / 2 - .08, .08 - d / 2, 1.82, 3.02);
+    for (const e of [-1, 1]) {
+      cast(T(0, 3.14, 3.4), T(e * 5, 4.04, 3.4), T(e * 5, 4.04, -3), T(0, 3.14, -3));
+      lamps.push([...T(-.5 + e * 1.25, 1.47, 2.48), 3.8, .48]);
+    }
     for (const [a, b] of TABLES) { const p = T(a, 0, b); s.at(p[0], Q, p[2], yaw).post(IRON, 0, 0, 0, .22, .2, .03, 10).post(IRON, 0, .03, 0, .03, .03, .69, 6).post(0xe2742a, 0, .72, 0, .4, .4, .03, 14); for (const e of [0, 2.1, 4.2]) chair(sin(e) * .75, cos(e) * .75, e, 0xe2742a); solid(foot(p[0], p[2], .7, .7, yaw), Q + .75); }
   }
   function chair(x, z, a, hex) { const c = cos(a), n = sin(a); for (const u of [-.17, .17]) for (const v of [-.16, .16]) s.box(IRON, x + u * c + v * n, 0, z - u * n + v * c, .025, .44, .025); s.box(hex, x, .44, z, .4, .03, .38, { ry: a }); s.box(hex, x + n * .19, .52, z + c * .19, .38, .34, .025, { ry: a, rx: .12 }); }
   function rock(r, i) { const g = new THREE.SphereGeometry(r, 7, 5).toNonIndexed(), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), f = .72 + .5 * noise(round(x * 40) + i * 9, round(y * 40) + round(z * 40) * 3); p.setXYZ(k, x * f * 1.15, y * f * .8, z * f); } g.computeVertexNormals(); return g; }
   // rocks of the bank behind the cafe, where water falls in summer
-  for (let i = 0; i < 26; i++) { const t = noise(i, 3), k = noise(i, 7), x = 2584 + t * 11, z = -1531 + k * 13, y = gy(x, z), r = .7 + noise(i, 11) * 1.1; s.at(x, y, z, i * 1.7).add(rock(r, i), [0x77705f, 0x857e6e, 0x676154][i % 3], 0, r * .05, 0); if (r > 1.2) solid(foot(x, z, r * 1.3, r * 1.3, 0), y + r * .6); }
+  for (let i = 0; i < 26; i++) {
+    const x = 2584 + noise(i, 3) * 11, r = .7 + noise(i, 11) * 1.1;
+    // The 2.6 m hill stairs climb from (2579.8, -1525.8) to
+    // (2595.7, -1524.2). Clear their rails even at the widest facet.
+    const path = -1525.8 + (x - 2579.8) * 1.6 / 15.9;
+    const dz = -1531 + noise(i, 7) * 13 - path;
+    const z = path + (dz < 0 ? -1 : 1) * max(abs(dz), 1.6 + 1.42 * r);
+    const y = gy(x, z);
+    s.at(x, y, z, i * 1.7).add(rock(r, i), [0x77705f, 0x857e6e, 0x676154][i % 3], 0, r * .05, 0);
+    if (r > 1.2) solid(foot(x, z, r * 1.3, r * 1.3, 0), y + r * .6);
+  }
   // boards with the plan of the park, dark green posts
   const map = (cell, x, z, yaw, w = 1.7, h = 1.13) => { const y = gy(x, z); s.at(x, y, z, yaw).box(0x274235, -w / 2 - .06, 0, 0, .1, 2.15, .1).box(0x274235, w / 2 + .06, 0, 0, .1, 2.15, .1).box(0x274235, 0, .78, 0, w + .12, h + .16, .08).box(0x1d3228, 0, 2.02, 0, w + .5, .1, .3); s.add(new THREE.PlaneGeometry(w, h), 0xffffff, 0, .86 + h / 2, .045, { uv: UV[cell] }); solid(foot(x, z, w + .2, .15, yaw), y + 2); };
   map('parkmap', 2546.5, -1521, atan2(.9, .4)); map('parkmap', 2671, -1588.5, atan2(.2, .98)); { const [x, z, r] = beside(214, -4.3); map('parkmap', x, z, atan2(-r.uz, r.ux)); }
@@ -164,7 +337,10 @@ export function* build(K, sheet, { winter = false } = {}) {
     const cx = 2675, cz = -1600, n = 36, y = (x, z) => gy(x, z) + .06; for (const [r0, r1, c, hex] of [[0, 2, 'granite', 0xe9e6df], [2, 4.2, 'brick', 0xffffff], [4.2, 6.4, 'brick', 0xffffff], [6.4, 8.6, 'brick', 0xffffff], [8.6, 9, 'granite', 0xffffff]]) for (let i = 0; i < n; i++) { const p = (k, r) => { const x = cx + r * cos(k / n * 2 * PI), z = cz + r * sin(k / n * 2 * PI); return [x, y(x, z), z]; }; F.q(c, hex, p(i + 1, r0), p(i, r0), p(i, r1), p(i + 1, r1), [min(1, r1 * .15 + .15), 1]); }
     shelter(2676, -1614, 0, 3.6, 3.6); { const x = 2684, z = -1558, yw = atan2(-.7, .7), h = gy(x, z); s.at(x, h, z, yw).box(0x6e4a2e, 0, 0, 0, 3.4, 2.5, 2.4).box(0x4c3220, 0, 2.5, 0, 3.9, .16, 3).box(0x2a2e31, 0, 1, 1.21, 2.4, 1.1, .04).box(0xffe6bd, 0, 1.1, 1.235, 2.2, .85, .01, { uv: GLOW }).box(0x8f6540, 0, .92, 1.4, 2.7, .06, .45); for (let i = 0; i < 11; i++) s.box(0x5e3e26, -1.6 + i * .32, 0, 1.205, .02, .95, .02); solid(foot(x, z, 3.4, 2.4, yw), h + 2.6); }
   }
-  yield; F.into(s, THREE); yield; const first = s.mesh('visit-naksan-along', { shadow: false, map: sheet }); yield;
+  yield; F.into(s, THREE); yield;
+  const first = s.mesh('visit-naksan-along', { shadow: false, map: sheet });
+  plazaShade(THREE, first, shade);
+  yield;
 
   // ==== the village
   const V = faces();
@@ -193,7 +369,7 @@ export function* build(K, sheet, { winter = false } = {}) {
     s.at(x, y, z, yaw).box([0x2d5c96, 0x3f4144, 0x8a3423, 0x47705a][kind], 0, h - .05, 0, r * 2 + .05, .12, .24); for (const f of [1, -1]) s.box(0x5a5d60, 0, -.12, b * f, a * 2, .12, .06); if (r === a) for (const f of [1, -1]) for (const g of [1, -1]) bar(T((a - .02) * f, -.04, b * g), T((a - .02) * f, h - .02, 0), .09, 0xcfcac0);
     if (i % 24 === 23) yield;
   }
-  yield; const dress = { s, V, foot, solid, gy, bar, chair, map, lamps }; return { first, lamps, solids, dress, finish: () => { V.into(s, THREE); return s.mesh('visit-naksan-village', { shadow: false, map: sheet }); } };
+  yield; const dress = { s, V, foot, solid, gy, bar, chair, map, lamps }; return { first, lamps, solids, ramps, dress, finish: () => { V.into(s, THREE); return s.mesh('visit-naksan-village', { shadow: false, map: sheet }); } };
 }
 export const TABLES = [[-3.4, 4.3], [-1, 4.6], [1.6, 4.3]];
 

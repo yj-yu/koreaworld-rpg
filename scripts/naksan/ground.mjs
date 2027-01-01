@@ -44,9 +44,9 @@ export function section(s) {
   const foot = top - wall; return { top, low, way, half, foot, bed: Math.max(low + .1, foot - .1 * (top - low)), edge: way - half - .7, end: way + half + (s < LANE ? 3 : 1) };
 }
 // ---- the square of Naksan Park: a level terrace on the slope (road view of April 2015), held up by granite walls below, with a bank of rocks above
-const southPath = { from: [2566, -1505.5], to: [2572, -1494], half: 1.8 };
+const southPath = { from: [2566, -1505.5], to: [2572, -1494], half: 1.8, landing: 1.65 };
 export const SQUARE = { y: 72.4, line: [[2541, -1536], [2546, -1543], [2556, -1547], [2565, -1557], [2583, -1543], [2581, -1530], [2587, -1521], [2574, -1508], [2562, -1503], [2550, -1505], [2542, -1513], [2540, -1525]],
-  ways: [{ from: [2541.5, -1531], to: [2528, -1535], half: 2.8 }, southPath] };          // stairs from the street, path to the south
+  ways: [{ from: [2541.5, -1531], to: [2528, -1535], half: 2.8, landing: 1.9 }, southPath] };          // stairs from the street, path to the south
 const terrace = { west: 2520, east: 2605, north: -1575, south: -1485 };
 function square(x, z) {
   if (x < terrace.west || x > terrace.east || z < terrace.north || z > terrace.south) return;
@@ -63,13 +63,15 @@ function square(x, z) {
   for (const w of SQUARE.ways) {
     const [a, b] = w.from, u = w.to[0] - a, v = w.to[1] - b, L = Math.hypot(u, v);
     const t = ((x - a) * u + (z - b) * v) / L, q = Math.abs((x - a) * v - (z - b) * u) / L;
-    // Keep the street stairs against their wall. The south path reaches
-    // open hillside. Carry the grade one grid sample past its rails and
-    // foot, then blend the shoulder back into the slope.
+    // The flat apron at the head of the stairs clears the corner
+    // of the plaza. Leave a tread of level ground beyond the descent.
+    // The two sides meet soil, so include the corners of triangles
+    // across both railings, then taper back to the unaltered slope.
     const outside = Math.max(q - w.half, t - L, -1 - t);
-    if (outside >= (w === southPath ? 4 : 0)) continue;
-    const grade = y0 + (base(...w.to) - y0) * clamp(t / L, 0, 1);
-    return grade + (y - grade) * step(1, 4, outside);
+    if (outside >= 4) continue;
+    const start = w.landing, end = L - .8;
+    const grade = y0 + (base(...w.to) - y0) * clamp((t - start) / (end - start), 0, 1);
+    return grade + (y - grade) * step(1.25, 4, outside);
   }
   return Math.abs(y - was) < .004 ? undefined : y;
 }

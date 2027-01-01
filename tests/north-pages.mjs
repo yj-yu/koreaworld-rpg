@@ -118,6 +118,96 @@ for (const [type,magic,record,wire] of [
   assert.throws(()=>vectorSlots(a.buffer,buildings),/cell count/);
 }
 
+// A yard in the next cell, a blocked pad and two road conflicts.
+// Keep loaded equipment solid. New sacks wait until the walker leaves.
+{
+  const {grainYards}=await import('../public/app-ext/north-grain-yards.js');
+  const T=await import('three');
+  const before=globalThis.document,clock=Date.now;
+  const noop=()=>{},ctx={save:noop,restore:noop,beginPath:noop,rect:noop,clip:noop,
+    ellipse:noop,fill:noop,clearRect:noop,translate:noop,fillRect:noop,moveTo:noop,lineTo:noop,stroke:noop};
+  const scene=new T.Scene(),held=new Set();
+  const collider={roadAt:x=>x===-272?0:undefined,push:p=>p.x===-280,
+    addExtra(a){for(const p of a){assert(!held.has(p));held.add(p);}},
+    removeExtra(a){for(const p of a)assert(held.delete(p));}};
+  const buf=new ArrayBuffer(4+4*17),v=new DataView(buf);
+  v.setUint32(0,0x4b475931);
+  for(let i=0;i<4;i++){
+    const at=4+i*17;
+    v.setInt32(at,(-256-8*i)*10,true);
+    v.setInt32(at+4,1750,true);
+    v.setUint16(at+12,16384,true);
+    v.setInt8(at+14,15);
+    v.setInt8(at+15,-20);
+  }
+  const make=buf=>grainYards({T,scene,buf,blocked:x=>x===-264});
+  assert.throws(()=>make(buf.slice(0,-1)),/farmyards/);
+  const view=make(buf);
+  let now=5000,k='autumn',freed=0;
+  const go=x=>view.update({x,z:0},collider,()=>({k}));
+  try{
+    globalThis.document={createElement(t){assert.equal(t,'canvas');return {getContext:()=>ctx};}};
+    Date.now=()=>now;
+    go(0);go(-256);
+    assert.equal(scene.children.length,0);
+    go(-250);
+    const court=scene.getObjectByName('KP farmyard 0');
+    assert.equal(held.size,4);
+    assert.equal(scene.getObjectByName('KP farmyard contacts').count,5);
+    assert.ok(Math.abs(Math.abs(court.matrix.elements[1])-.04)<1e-9);
+    assert.ok(Math.abs(court.matrix.elements[9]+.03)<1e-9);
+    for(const res of [court.geometry,court.material.map,court.material])res.addEventListener('dispose',()=>freed++);
+    go(-255);
+    now+=600;k='bare';go(-255);
+    assert.equal(held.size,4);
+    assert.equal(freed,0);
+    go(-245);assert.equal(held.size,5);
+    assert.equal(freed,1);
+    go(-70);
+    assert.equal(freed,3);
+    assert.equal(held.size+scene.children.length,0);
+    go(-246);
+    assert.equal(held.size,5);
+    view.dispose();go(-250);
+    assert.equal(held.size+scene.children.length,0);
+    // Three yards share one opaque pass and a single contact pass.
+    // Crossing a distance tie cannot rebuild an unchanged group.
+    for(let i=0;i<3;i++){
+      v.setInt32(4+17*i,(-256+50*i)*10,true);
+      v.setUint8(20+17*i,i);
+    }
+    const many=make(buf);
+    const move=x=>many.update({x,z:0},collider,()=>({k}));
+    k='autumn';
+    move(-201);
+    assert.equal(scene.children.length,2);
+    const group=scene.getObjectByName('KP farmyard group');
+    const shadows=scene.getObjectByName('KP farmyard contacts');
+    assert.equal(shadows.count,12);
+    const box=new T.Box3().setFromObject(group);
+    assert.ok(box.min.x< -256&&box.max.x> -156);
+    let gone=0;
+    group.geometry.addEventListener('dispose',()=>gone++);
+    move(-235);
+    assert.ok(scene.getObjectByName('KP farmyard group')===group);
+    assert.equal(gone,0);
+    now+=600;k='spring';move(-235);
+    assert.equal(gone,1);
+    assert.equal(scene.children.length,2);
+    assert.equal(shadows.count,12);
+    move(-30);
+    assert.equal(scene.children.length,2);
+    assert.ok(scene.getObjectByName('KP farmyard 2'));
+    assert.equal(shadows.count,3);
+    many.dispose();many.dispose();
+    assert.equal(held.size+scene.children.length,0);
+  }finally{
+    view.dispose();Date.now=clock;
+    if(before===undefined)delete globalThis.document;
+    else globalThis.document=before;
+  }
+}
+
 const elevation=[14,-2,0,10,-3,-5,0,7,-1];
 function field(tag,v) {
   return Buffer.from([...Buffer.from(tag),64,31,64,31,...v,...v.map(x=>x>>8),0,1,2,3,4,5,6,7,8]);

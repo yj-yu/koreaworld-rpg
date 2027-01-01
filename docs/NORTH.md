@@ -1008,6 +1008,16 @@ In `streets.py` the first rail coordinate is absolute in decimetres. Only later 
 
 To clear existing estimates, pass a new directory name after `--out`. Replace `atlas.bin` and its `p_*.bin` pages together and retire pages referenced only by the old index. Keep the other northern assets. The scan uses the complete atlas because tracks and houses can be on different pages.
 
+
+```sh
+python "$tools/grain-yards.py"
+node "$tools/grain-yards.mjs"
+```
+
+원본 자료 폴더에서 `grain-yards.py`가 지도에 그려진 농장 경계 안에서 길을 바라보는 자리를 찾는다. `grain-yards.mjs`는 근거리 지형과 보행 표면, 경작지, 주위 건물과 나무를 확인하고 농장당 한 자리씩 고른다. 결과물 `grain-yards.bin`을 `public/north/`에, `yard-cells.txt`의 목록을 `public/app-ext/north-world.js`에 반영한다. `node "$tools/grain-yards.mjs" --check`로 대조할 수 있다.
+
+In the source cache, `grain-yards.py` finds strips inside mapped farmyards facing a lane. `grain-yards.mjs` samples the same near ground and walking height as the client, checks field cover, buildings and trees, then chooses one spot per farm. Copy `grain-yards.bin` to `public/north/` and the contents of `yard-cells.txt` to `public/app-ext/north-world.js`. Run `node "$tools/grain-yards.mjs" --check` to compare both.
+
 `atlas.py`와 `models.mjs`는 게임이 직접 읽는 `public/north/`에 결과를 넣는다. 원본과 중간 산출물은 작업 폴더에 남긴다. `coverage.json`은 재생성할 때 수량과 오차를 확인하는 파일이다. 배포에는 지도 목록, 목록에 연결된 타일, 지형, 외곽선, 스카이라인과 모델, 전차 노선과 차량 묶음이 함께 필요하다. `--central`은 기존 캐시 일부를 갱신할 때만 쓴다.
 
 `atlas.py` and `models.mjs` write the runtime assets to `public/north/`. Source and working files remain in the cache. Check counts and errors in `coverage.json` after each rebuild. Ship the atlas, every referenced page, surface grid, outline, skyline and the scenery, route and tram packs together. Only use `--central` to refresh a populated cache.
@@ -1351,6 +1361,12 @@ Follow the lane down past the vegetable beds to a net hanging between posts on t
 **신의주 압록강변 유희장**을 검색하면 앞쪽의 낮은 놀이기구 너머로 대관람차가 보인다. 왼쪽으로 돌아 매표소 창구와 회전그네를 보고, 바퀴 앞 네 계단을 올라가면 양쪽에서 객실을 받치는 철골이 보인다. 놀이기구는 멈춘 모습으로 그렸다. 가을에는 강가의 활엽수가 물들고 겨울에는 잎이 져서 매표소 뒤 건물이 드러난다. [사진과 추정한 부분](NORTH_PHOTOS.md#amrok-fairground)
 
 Search for **Riverside fairground, Sinuiju**. The observation wheel rises behind the low ride at the entrance. Turn left for the ticket windows and suspended chairs, then climb four steps to the rail below the wheel. The rides stand still. The deciduous trees change colour in autumn and the bare forks frame the buildings in winter. [Views and estimates](NORTH_PHOTOS.md#amrok-fairground)
+
+### 농장 안길의 일마당 / Working yards by farm lanes
+
+[남포 쪽 농장](https://www.openstreetmap.org/way/1085154277)에서는 자전거 뒤 짐받이에 포대를 줄로 묶어 놓았다. [해주 쪽](https://www.openstreetmap.org/way/1368176315)에는 나무 받침 위에 포대가 두 층으로 쌓여 있다. [원산 쪽](https://www.openstreetmap.org/way/514396499)에서는 봄에 모판을 놓고 가을에 이삭을 말린다. 바닥에 편 천은 밟고 지나갈 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#grain-yards)
+
+Look for the sack tied to a bicycle rack near Nampho and the two layers of sacks on a wooden platform towards Haeju. Near Wonsan the cloth holds seedling trays in spring and rows of maize in autumn. Walk over the cloth or around the bundles. [Photos and placement](NORTH_PHOTOS.md#grain-yards)
 
 ### 신천군 송오리 탈곡마당 / Songo-ri threshing yard, Sinchon
 

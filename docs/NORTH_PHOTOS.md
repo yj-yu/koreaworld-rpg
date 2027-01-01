@@ -1735,6 +1735,16 @@ The other photographs above show aerials near Rajin, crops and walls on the east
 
 The 2008, 2011 and 2018 views above show a braced rim, open half-round cabins and a suspended chair ride. Of 12 to 16 evenly spaced cabins projected into two oblique views, 14 best fit the visible centres. OpenStreetMap contributors (ODbL) supply four ride centres and two building footprints. Matching a ride to each outline is an estimate. The smaller ride, seats, stairs, ticket office lettering, planting, roof and window details are interpretations. A separate ride gives a reference for the cream walls and dark window bands. Copernicus Sentinel-2 scenes help place the wooded riverbank. The 10 m pixels cannot resolve individual rides. The stationary display refers to historical views and says nothing about operation today. No photo pixels are included.
 
+<a id="grain-yards"></a>
+
+### 농장 일마당 / Farm work beside the lane
+
+[청산리](https://www.flickr.com/photos/zaruka/6178994192/)의 건물 앞을 보면 [옥수수 알갱이를 편 자리](https://www.flickr.com/photos/zaruka/6178995962/) 사이로 바닥이 드러난다. [흰 담장 안쪽 길](https://www.flickr.com/photos/zaruka/6178996964/)과 [대문 앞 작은 마당](https://www.flickr.com/photos/zaruka/6178476291/)을 보고 길과 작업 자리 사이에 여백을 뒀다. [비로 모은 낟알](https://www.flickr.com/photos/zaruka/3952712567/)은 가운데가 두툼하다. [이삭을 널어 말리는 사진](https://www.rfa.org/korean/in_focus/food_international_org/cornharvest-09182023092923.html)에서 천의 접힌 끝, 줄지어 놓인 옥수수와 자전거의 짐끈을, [가을걷이](https://www.rfa.org/korean/in_focus/food_international_org/harvest-11012022154407.html)에서 곡식 단의 묶인 허리와 갈라지는 끝을 참고했다. [포대의 봉제선](https://www.news1.kr/photos/8122502)과 [덮개 아래 겹쳐 놓은 포대](https://www.news1.kr/photos/8189705)도 함께 봤다.
+
+OpenStreetMap에 농장 마당으로 그려진 구역 안에 한 곳씩, 평양 중심에서 약 24 km 밖 919곳을 골랐다. [지도 자료 출처](NORTH.md)는 마당의 외곽과 주변 길을 정하는 데 썼다. 어느 농장에 무슨 도구가 있고 언제 무슨 곡식을 말리는지는 사진을 바탕으로 구성했다. 개별 농장의 작황이나 수량을 나타내지 않는다.
+
+The Chongsan-ri photos show bare strips around the maize and between the lane and the gate. The roadside harvest views show swept mounds, rows of ears on a cloth, a loaded bicycle and sheaves tied at the waist. The sack seams and folds follow the collection yard photos. The 919 sites are inside mapped OpenStreetMap farmyards outside a roughly 24 km radius of central Pyongyang, at most one site per farm. Only the yard boundary and nearby roads come from the map. The tools, crops and time of use are illustrative. They give no measure of any farm's output.
+
 <a id="songo"></a>
 ### 신천군 송오리 탈곡마당 / Songo-ri threshing yard, Sinchon
 

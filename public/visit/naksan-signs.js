@@ -2,6 +2,7 @@
 //   Read off road view of Kakao Map, 27 July 2026, looked at only: colours, awnings, which window sits where, names and colours of the boards, straw parasols, surf boards.
 //   Each front stands on the wall of the map that lies where the real house is (SHOPS in naksan-line.js). Sizes, what is seen behind the panes, upper windows and the
 //   lengths of the walls are estimates. A figure of a well known magazine on the balcony letters is left out. Boards: ../markets/kit/signs.js, one draw.
+import { HALL } from './naksan-build.js';
 import { SHOPS, SQUARE } from './naksan-line.js';
 
 const { sin, cos, PI, max, min, abs, atan2, round, hypot } = Math, DARK = 0x23262a, IRON = 0x33373b, WHITE = 0xf1f0eb, GLASS = 0x3c4a54, WOOD = 0x7d5433;
@@ -69,7 +70,14 @@ export function* shops(K, { s, V, foot, solid, gy }, R) {
     boards.push({ x: x + sin(yaw) * .97, y: y + .98, z: z + cos(yaw) * .97, yaw, w: 2.6, h: .5, text: '', parts: [['print', '커피 | 아이스크림'.replace('|', ' '), 0, .02, 2.1, .3, .01, '#1f5d92', 12, .06, LIT]] }); const p = (a, b) => [x + a * cos(yaw) + b * sin(yaw), z - a * sin(yaw) + b * cos(yaw)], [a, b] = p(-1.45, 1.35); desks.kiosk = { x: a, z: b, y: gy(a, b), yaw, trade: 'food', front: p(-1.0, 2.35) };
   }
   { // name of the exhibition hall over its doors
-    const yaw = atan2(-.62, .785); boards.push({ x: 2569.6 + sin(yaw) * 2.86, y: SQUARE.y + 3.12, z: -1543.6 + cos(yaw) * 2.86, yaw, w: 4, h: .6, text: '', parts: [['raise', '낙산전시관', 0, 0, 2.7, .42, .01, .07, '#eceae4', '#8f9294', LIT, 9, .14]] });
+    const { x, z, front, yaw } = HALL;
+    boards.push({
+      x: x + sin(yaw) * (front + .24), y: SQUARE.y + 3.05, z: z + cos(yaw) * (front + .24), yaw, w: 4, h: .68, text: '',
+      parts: [
+        ['raise', '낙산전시관', 0, .09, 2.68, .35, .01, .07, '#d8b773', '#796a4d', LIT, 9, .14],
+        ['print', 'NAKSAN GALLERY', 0, -.19, 2.19, .127, .02, '#dec89c', 9, .04, LIT],
+      ],
+    });
   }
   return { boards, seats, desks, plant, straw };
 }

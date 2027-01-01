@@ -12,8 +12,23 @@ import { LENGTH, at, where } from './line.mjs';
 process.chdir(fileURLToPath(new URL('../..', import.meta.url)));
 const CHECK = process.argv.includes('--check'), TILES = ['5_-4', '5_-3', '5_-2', '4_-3'], sha = b => createHash('sha256').update(b).digest('hex'), key = (x, z) => x.toFixed(1) + ',' + z.toFixed(1), r = v => Math.round(v * 10) / 10;
 const inside = { lane: -6.4, path: -2.6 }, outside = { lane: 8.4, path: 8 };
+// The dirt paths used to cross the park steps diagonally. Move both
+// copies of the south junction on the tile edge. Widths, the through
+// routes and all external connections stay the same. Positions estimated
+// from the stair footprints. Sample the centre of the upper landings.
+const landings = new Map([
+  [key(2534.4, -1535.3), [2528, -1535]],
+  [key(2543.5, -1527), [2539.7, -1531.5]],
+  [key(2570.6, -1505), [2566.8, -1504]],
+  [key(2571.8, -1500.7), [2568.5, -1500.7]],
+  [key(2572.6, -1495.5), [2572, -1494]],
+]);
 /** Where a point of a road belongs: same metre of the wall, only farther from it */
 function place(c, x, z) {
+  if (c === 7) {
+    const q = landings.get(key(x, z));
+    if (q) return q;
+  }
   const { s, d } = where(x, z); if (s < 6 || s > LENGTH - 18 || Math.abs(d) > 9) return null;
   const lane = c < 6; let to = d;
   if (lane) { if (d < 4) to = Math.min(d, inside.lane); else to = Math.max(d, outside.lane); }
