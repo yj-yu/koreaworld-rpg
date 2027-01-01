@@ -24,6 +24,7 @@ export function liveCommands(budget,graphics,platform=process.platform) {
   checkPreset(name);
   // Keep the 60 Hz limit of the live picture unless cinematic was requested explicitly.
   const commands=name==='cinematic' ? [...cinematic.commands] :
+    name==='realtime' ? [...presets.realtime.commands] :
     ['t.MaxFPS 60',...(presets[name]?.commands??[])];
   // Only the live development client receives these overrides. UE graphics
   // console variables stay adjustable independently from simulation density.
@@ -73,6 +74,10 @@ export function viewBudget(target,budget) {
 export function launchOptions({args,graphics},budget) {
   const options=[...args];
   if (graphics==='cinematic') options.push(...cinematic.flags);
+  if (graphics==='realtime') {
+    const [w,h]=presets.realtime.window;
+    options.push('-KoopRealtime','-ResX='+w,'-ResY='+h);
+  }
   // UE reads a single -ExecCmds value, including all the local view overrides.
   options.push('-ExecCmds='+liveCommands(budget,graphics).join(','));
   return options;

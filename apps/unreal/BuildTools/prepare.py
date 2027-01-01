@@ -205,7 +205,7 @@ def diagnose(root, pack, profile):
                      "Select a matching Xcode with xcode-select or install an engine that supports it.")
     if not info["node"] or not info["rules"]:
         notes.append("Live experiments need the simulation folder and Node. Two sample days remain available.")
-    if profile in ("full", "cinematic") and 0 < (info["memoryGiB"] or 0) < 32:
+    if profile in ("full", "realtime", "cinematic") and 0 < (info["memoryGiB"] or 0) < 32:
         notes.append("Consider --profile mini first for this memory size.")
     return {**info, "notes": notes}
 
@@ -1282,6 +1282,8 @@ def presentation(profile):
     else:
         if profile == "mini":
             preview.append("-KoopCentre")
+        elif profile == "realtime":
+            preview.append("-KoopRealtime")
         preview.extend(graphics(profile))
     return preview
 
@@ -1294,7 +1296,7 @@ def main():
     parser.add_argument("--period", choices=["day","evening","night"], default="day")
     parser.add_argument("--engine", type=Path, help="Installed Unreal root containing Engine/")
     parser.add_argument("--scene", type=Path, default=INPUT)
-    parser.add_argument("--profile", choices=["mini", "full", "cinematic"], default="mini" if SYSTEM == "Darwin" else "full")
+    parser.add_argument("--profile", choices=["mini", "full", "realtime", "cinematic"], default="mini" if SYSTEM == "Darwin" else "full")
     parser.add_argument("--base", action="store_true")
     parser.add_argument("--english", action="store_true")
     args = parser.parse_args()

@@ -13,6 +13,8 @@
 3. [변환 입력](../../tools/pc/asset-index.mjs)에 원본이 사용하는 파일과 이웃 지형을 포함합니다. [마당](../../tools/pc/world/landmark-yards.mjs)과 [부품 분리](../../tools/pc/world/yard-parts.mjs)를 참고합니다. 소스, 사용 허가, 크레딧과 추정 표시는 유지합니다. 변환 결과나 개인 저장 파일은 올리지 않습니다.
 4. 브라우저 변경을 받으면 기존 추적 자료에 `pc:impact`를 먼저 실행합니다. `pc:sync`로 변경분을 반영하고 `--check`로 확인합니다. 변환 입력이 같은 상태에서 에디터 코드만 바뀌어도 에디터 빌드와 해당 에셋 베이크가 필요합니다. 준비와 실행은 [실행 안내](README.md)를 따릅니다.
 
+5. 시네마틱 전용 형상은 `--graphics realtime`에서도 같은 ID로 표시합니다. 두 모드에서 같은 시각과 경로를 사용하고 `--base`로 원본과 비교합니다. 성능 비교에는 [같은 시뮬레이션 단계](README.md)를 사용합니다.
+
 ### 한강과 다리
 
 [한강 제작기](../../public/app-ext/han-river.js)가 만든 수면과 교량을 그대로 사용합니다. 다리 위치, 상판 높이, 철로 선형, 통행 판정은 공통 게임에서 고칩니다. [변환기](../../tools/pc/world/han-scene.mjs)는 실제 접근로와 다리를 따라 이동하면서 근거리 난간을 수집합니다. 한 번에 보이는 두 다리만 내보내지 않도록 확인합니다. 원본의 의존 파일이 늘면 [전시물 입력](../../tools/pc/world/display-sites.mjs)의 한강 목록도 갱신합니다.
@@ -209,6 +211,8 @@
 2. Keep the ID, pivot, dimensions, axes and entrances when adding high-end art. Check [registered artist variants](../../docs/PC-LAYERS.md#pc-landmarks) first. `yard-finish.mjs` leaves an existing `detail` variant intact. Fit additions to authored features such as curved roofs, doors and lanterns. Keep PC files out of the web build.
 3. Include dependencies and neighbouring terrain in the [input index](../../tools/pc/asset-index.mjs). See the [courtyard builder](../../tools/pc/world/landmark-yards.mjs) and [part extraction](../../tools/pc/world/yard-parts.mjs). Keep provenance, licence, credits and estimate flags. Exclude generated packs and private saves from commits.
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
+
+5. Check the same IDs with `--graphics realtime` as well as `--graphics cinematic`. Repeat the same route and time with `--base` for the originals. Keep the [simulation profile](README.md) fixed for timing comparisons.
 
 ### Han River crossings
 

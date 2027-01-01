@@ -3,6 +3,8 @@
 #include "KoopSurfaces.h"
 #include "RenderUtils.h"
 #include "RHI.h"
+#include "DynamicRHI.h"
+#include "KoopRealtime.h"
 #include "KoopGiwa.h"
 #include "KoopEaveLayer.h"
 #include "KoopLanternLayer.h"
@@ -35,6 +37,74 @@
 #include "Serialization/JsonSerializer.h"
 #include "KoopOverlay.h"
 #include "HAL/PlatformMisc.h"
+
+// This process runs -game or a packaged client. Leave the desktop
+// dynamic-resolution allowlist alone and adjust only primary TSR input.
+// Stop writing immediately if the user changes the CVar in the console.
+struct FKoopRealtimeView
+{
+    KoopRealtime::Scale Scale;
+    IConsoleVariable* Size=nullptr;
+    IConsoleVariable* DynamicMode=nullptr;
+    EConsoleVariableFlags Source=ECVF_SetByConstructor;
+    float Original=0.f,Last=0.f;
+    double Previous=0.;
+    bool Started=false;
+
+    EConsoleVariableFlags Priority() const
+    {
+        return EConsoleVariableFlags(uint32(Size->GetFlags()) & uint32(ECVF_SetByMask));
+    }
+    bool Owns() const {return Size && Priority()==Source && Size->GetFloat()==Last;}
+
+    ~FKoopRealtimeView()
+    {
+        if (Owns()) Size->Set(Original,Source);
+    }
+
+    void Apply(double GPU)
+    {
+        Last=float(Scale.Percent());
+        Size->Set(Last,Source);
+        if (!Owns()) {Size=nullptr;return;}
+        UE_LOG(LogTemp,Display,TEXT("KOOP_REALTIME primary=%.0f gpu_ms=%.2f"),Last,GPU);
+    }
+
+    void Tick()
+    {
+        if (!Started)
+        {
+            Started=true;
+            auto& Manager=IConsoleManager::Get();
+            DynamicMode=Manager.FindConsoleVariable(TEXT("r.DynamicRes.OperationMode"));
+            Size=Manager.FindConsoleVariable(TEXT("r.ScreenPercentage"));
+            if (!Size || uint32(Priority())>uint32(ECVF_SetByGameSetting) ||
+                (DynamicMode && DynamicMode->GetInt()!=0))
+            {
+                Size=nullptr;
+                UE_LOG(LogTemp,Display,TEXT("KOOP_REALTIME preserving resolution override"));
+                return;
+            }
+            Source=Priority();
+            Original=Size->GetFloat();
+            Previous=FPlatformTime::Seconds();
+            Apply(0.);
+            return;
+        }
+        if (!Size) return;
+        if (!Owns()) {Size=nullptr;return;}
+        if (DynamicMode && DynamicMode->GetInt()!=0)
+        {
+            Size->Set(Original,Source);
+            Size=nullptr;
+            return;
+        }
+        const double Now=FPlatformTime::Seconds();
+        const double GPU=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+        if (Scale.Sample(GPU,(Now-Previous)*1000.)) Apply(GPU);
+        Previous=Now;
+    }
+};
 
 namespace
 {
@@ -185,7 +255,9 @@ void AKoopController::BeginPlay()
     Super::BeginPlay();
     if (!IsLocalController()) return;
     SetActorHiddenInGame(false);
-    bCinematic = FParse::Param(FCommandLine::Get(), TEXT("KoopCinematic"));
+    const bool bRealtime=FParse::Param(FCommandLine::Get(),TEXT("KoopRealtime"));
+    bCinematic = bRealtime || FParse::Param(FCommandLine::Get(), TEXT("KoopCinematic"));
+    if (bRealtime) Realtime=MakeShared<FKoopRealtimeView>();
     if (LinkLocalGame()) return;
     bContext = !FParse::Param(FCommandLine::Get(), TEXT("KoopCentre"));
     bVerify = FParse::Param(FCommandLine::Get(), TEXT("KoopVerify"));
@@ -759,6 +831,7 @@ void AKoopController::RunChecks()
 void AKoopController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    if (Realtime && PresentationFrames>=11) Realtime->Tick();
     // ExecCmds and device profiles can override one another during startup.
     // Report the viewport and applied values once, after the first frames.
     if (bCinematic && PresentationFrames < 12 && ++PresentationFrames == 12)

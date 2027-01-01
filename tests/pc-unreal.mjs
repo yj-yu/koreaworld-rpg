@@ -120,7 +120,7 @@ try {
     }
     assert(roof && sign && roof===sign && wood===sign,id);
   }
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }

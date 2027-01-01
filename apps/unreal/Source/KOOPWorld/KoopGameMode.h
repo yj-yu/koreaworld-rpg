@@ -17,6 +17,7 @@ class SKoopPanel;
 struct FKoopGiwa;
 struct FKoopEaveLayer;
 struct FKoopLiveView;
+struct FKoopRealtimeView;
 namespace KoopOverlay { enum class Action : unsigned char; }
 
 // Non-owning references. City owns all registered mesh components.
@@ -64,6 +65,7 @@ private:
     TSharedPtr<FKoopGiwa> Giwa;
     TArray<TSharedPtr<FKoopEaveLayer>> Eaves;
     TSharedPtr<FKoopLiveView> Live;
+    TSharedPtr<FKoopRealtimeView> Realtime;
     bool bCinematic = false;
     uint8 PresentationFrames = 0;
     bool LinkLocalGame();

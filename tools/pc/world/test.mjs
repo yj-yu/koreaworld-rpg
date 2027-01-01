@@ -367,6 +367,14 @@ try {
   assert.ok(linkBudgets(cinematic).simulation.level>0);
   const small=Object.freeze({level:1,people:1.25});
   assert.equal(viewBudget(fromEditor,small),small);
+  const play=unrealClient({editor,graphics:'realtime'});
+  assert.deepEqual(linkBudgets(play,undefined,8,24*2**30),original);
+  assert.equal(viewBudget(play,small),small);
+  const playArgs=launchOptions(play,small);
+  assert.deepEqual(playArgs.slice(-4,-1),['-KoopRealtime','-ResX=1920','-ResY=1080']);
+  assert.match(playArgs.at(-1),/r\.AntiAliasingMethod 4,.*r\.KOOP\.CrowdRigCount 12,/);
+  assert.doesNotMatch(playArgs.at(-1),/r\.(ScreenPercentage|DynamicRes)\b/);
+  assert.deepEqual(launchOptions(unrealClient({client,graphics:'realtime'}),small).slice(-4),playArgs.slice(-4));
   assert.equal(viewBudget(cinematic,{level:0}).level,0);
   const high=launchOptions(cinematic,viewBudget(cinematic,small));
   assert.deepEqual(launchOptions(fromEditor,{level:0}),[...fromEditor.args,'-ExecCmds='+liveCommands(null).join(',')]);
@@ -396,7 +404,7 @@ try {
   assert.equal(light[0],'t.MaxFPS 60');
   assert.ok(light.includes('r.AntiAliasingMethod 2') && light.includes('r.ScreenPercentage 100'));
   assert.deepEqual(liveCommands(null,'mini','win32'),light);
-  for (const name of ['mini','full','cinematic']) {
+  for (const name of ['mini','full','realtime','cinematic']) {
     const preset=unrealClient({editor,graphics:name});
     const options=launchOptions(preset,small);
     assert.equal(options.filter(x=>x.startsWith('-ExecCmds=')).length,1);
@@ -405,6 +413,7 @@ try {
     assert.equal(new Set(commands.map(c=>c.split(' ')[0])).size,commands.length);
     assert.ok(commands.includes('t.MaxFPS '+(name==='cinematic'?0:60)));
     assert.equal(options.includes('-KoopCinematic'),name==='cinematic');
+    assert.equal(options.includes('-KoopRealtime'),name==='realtime');
     assert.throws(()=>unrealClient({web:true,graphics:name}),/graphics/);
   }
   assert.ok(liveCommands(null,'full','darwin').includes('sg.ShadowQuality 3'));
