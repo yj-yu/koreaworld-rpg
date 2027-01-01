@@ -175,9 +175,9 @@ export function hubs(field, api) {
     if (J._restoredBaggage && !api.view(on).S.bag) {
       const loops = api.view(on).loops;
       if (loops.length) api.view(on).S.bag = { on: 'loop', f: loops[0], t: 0 };
-      delete J._restoredBaggage;
     }
-    if (at[2] < 1) { J.stage = 0; if (J.arrived || J.leaving) J.bag = ''; J.arrived = J.leaving = false; }
+    const restoredBaggage = J._restoredBaggage === true;
+    if (at[2] < 1) { J.stage = 0; if ((J.arrived || J.leaving) && !restoredBaggage) J.bag = ''; J.arrived = J.leaving = false; }
     if (J.flight && J.flight.at <= now() + 5 && !J.arrived) who.airTrip = newTrip();
   }
   function closeHall() {
