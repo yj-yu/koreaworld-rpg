@@ -155,7 +155,7 @@
     "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs && node research/seoulsim/governance-korea.mjs",
     "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs",
     "agent:walk": "node tools/world-patrol/scripts/agent-walk.mjs",
-    "test:produce-shipment": "node tests/produce-shipment.mjs && node tests/field-shipment-browser.mjs"
+    "test:produce-shipment": "node tests/produce-shipment.mjs && node tests/kw23-settlement-audit.mjs && node tests/field-shipment-browser.mjs"
   },
   "keywords": [
     "seoul",
