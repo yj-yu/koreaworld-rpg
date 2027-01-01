@@ -34,7 +34,7 @@ const PORTS = {
 };
 const buses = {};
 for (const [id, p] of Object.entries(PORTS)) buses[p.busStop] = [
-  { id: id + '-local', to: id + '-hub', departures: [8 * 60 + 30, 12 * 60 + 30, 16 * 60 + 30, 20 * 60], rideMinutes: 35 },
+  { id: id + '-local', to: finalStop, departures: [8 * 60 + 30, 12 * 60 + 30, 16 * 60 + 30, 20 * 60], rideMinutes: 35 },
 ];
 const finalStop = 'mainland-home';
 const target = { lat: 37.5665, lon: 126.9780 };
@@ -54,7 +54,7 @@ const toXZ = (G, lat, lon) => {
 const move = (G, point, toast) => {
   const v = point?.lat == null ? null : toXZ(G, point.lat, point.lon);
   if (!v || typeof G.safeTeleport !== 'function') return false;
-  Promise.resolve(G.safeTeleport(v[0], v[1], { search: true })).catch(() => toast?.('항구 지형을 불러오지 못했습니다.', true));
+  Promise.resolve(G.safeTeleport(v[0], v[1], point.label || '귀환 항구', point.lat, point.lon, { search: true })).catch(() => toast?.('항구 지형을 불러오지 못했습니다.', true));
   return true;
 };
 const text = (el, value) => { el.textContent = value == null ? '' : String(value); };
