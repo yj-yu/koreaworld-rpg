@@ -10,6 +10,7 @@
 #include "KoopRainbow.h"
 #include "KoopMoon.h"
 #include "KoopStars.h"
+#include "KoopVisibility.h"
 #include "KoopStreet.h"
 #include "KoopOnsong.h"
 #include "KoopSiteSeason.h"
@@ -236,6 +237,7 @@ struct Frame
     KoopMoon::Disc Moon{};
     KoopStars::View Stars{};
     Air Atmosphere{};
+    KoopVisibility::Sight Horizon{};
     bool HasAir=false;
     River Han{};
     bool HasRiver=false;
@@ -351,10 +353,12 @@ struct Frame
                 std::memcpy(&Result.Rainbow,Data+Cursor,Bytes);
                 if (!Result.Rainbow.Valid()) return false;
             }
-            else if (!std::memcmp(Tag,"ATM1",4) || !std::memcmp(Tag,"ATM2",4))
+            else if (!std::memcmp(Tag,"ATM",3) && Tag[3]>='1' && Tag[3]<='4')
             {
-                const bool Local=Tag[3]=='2';
-                if (Result.HasAir || Bytes!=sizeof(Air)+(Local ? sizeof(Pavement) : 0u)) return false;
+                const bool Local=Tag[3]=='2' || Tag[3]=='4';
+                const bool Visibility=Tag[3]>='3';
+                const U32 Prefix=sizeof(Air)+(Local ? sizeof(Pavement) : 0u);
+                if (Result.HasAir || Bytes!=Prefix+(Visibility ? sizeof(Result.Horizon) : 0u)) return false;
                 std::memcpy(&Result.Atmosphere,Data+Cursor,sizeof(Air));
                 if (!Result.Atmosphere.Valid(Result.Base.State)) return false;
                 Result.HasAir=true;
@@ -363,6 +367,11 @@ struct Frame
                     std::memcpy(&Result.Ground,Data+Cursor+sizeof(Air),sizeof(Pavement));
                     if (!Result.Ground.Valid(Result.Base.State)) return false;
                     Result.HasGround=true;
+                }
+                if (Visibility)
+                {
+                    std::memcpy(&Result.Horizon,Data+Cursor+Prefix,sizeof(Result.Horizon));
+                    if (!Result.Horizon.Valid()) return false;
                 }
             }
             else if (!std::memcmp(Tag,"FLT1",4))
@@ -520,7 +529,7 @@ struct Frame
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (Result.Rainbow.Amount && (InScene || !Result.HasAir)) return false;
-        if ((Result.Moon.Distance || Result.Stars.Revision) && InScene) return false;
+        if ((Result.Moon.Distance || Result.Stars.Revision || Result.Horizon.End) && InScene) return false;
         if (N>11u+U32(Result.Stars.Revision!=0)+U32(Result.Moon.Distance>0)+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
               U32(Result.Sites.Active!=0)+U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;

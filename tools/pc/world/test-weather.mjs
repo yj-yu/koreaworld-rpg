@@ -6,6 +6,7 @@ import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FogExp2 } from 'three';
 import * as THREE from '../../../src/three-ns.js';
 import { createWeatherSystem } from '../../../src/weather.js';
 import { installRainbow,rainbowBlock } from './rainbow.mjs';
@@ -93,6 +94,23 @@ try {
   await forecast(3);await check('Rain','rain');
   game.env.tod='night';
   await forecast(20);await check('Storm','rain');
+  // The original weather code sets the extinction length. A real rain
+  // sample reaches the new viewer without changing the older payload.
+  const fogView=frameWriter(dir,session);
+  await fogView.prepare(cast);
+  const extra=Buffer.from(ack);
+  extra.write('KXB1');extra.writeUInt32LE(4096,8);
+  writeFileSync(join(dir,'Features2.kxl'),extra);
+  scene.fog=new THREE.Fog(0x789aba,310,5600);
+  weather.update(.2,point,game.env.tod);
+  const rainView=worldFrame({...game,scene});
+  assert.ok(scene.fog.near<0);
+  assert.deepEqual(rainView.atmosphere.visibility,[scene.fog.near,scene.fog.far,...scene.fog.color.toArray()]);
+  const storm=fogView.write(rainView,serial);
+  assert.equal(storm.length,driver.write(rainView,serial).length+20);
+  assert.equal(storm.readFloatLE(storm.length-20),Math.fround(scene.fog.near));
+  writeFileSync(join(dir,'RainAir.kxl'),storm);
+  scene.fog=null;
   await forecast(1,1);await check('Snow','snow');
   game.env.tod='noon';
   await forecast(5,4);await check('Blizzard','snow');
@@ -244,6 +262,36 @@ try {
     assert.deepEqual(view.write(iced,serial),withLayers(encodeFrame(iced,session,serial),{ATM2:ground,RBW1:active}));
     writeFileSync(join(dir,'ArcFirst.kxl'),withLayers(plain,{RBW1:active,ATM1:cloud}));
     writeFileSync(join(dir,'NoAir.kxl'),withLayers(plain,{RBW1:active}));
+    const horizon=frameWriter(dir,session);
+    await horizon.prepare(cast);
+    opt.writeUInt32LE(session,4);
+    opt.writeUInt32LE(4096|512,8);
+    writeFileSync(join(dir,'Features2.kxl'),opt);
+    dawn.fog=new THREE.Fog(0x789aba,310,5600);
+    const sky={...skyView,scene:dawn};
+    const seen=worldFrame(sky);
+    const visible=seen.atmosphere.visibility;
+    assert.deepEqual(visible,[310,5600,...dawn.fog.color.toArray()]);
+    assert.deepEqual(view.write(seen,serial),packet,'an earlier renderer keeps its exact byte stream');
+    const tail=Buffer.alloc(20);
+    visible.forEach((v,i)=>tail.writeFloatLE(v,4*i));
+    const atlas=horizon.write(seen,serial);
+    assert.deepEqual(atlas,withLayers(plain,{ATM3:Buffer.concat([cloud,tail]),RBW1:active}));
+    writeFileSync(join(dir,'Horizon.kxl'),atlas);
+    const sheet={...iced,atmosphere:{...iced.atmosphere,visibility:visible}};
+    const onIce=horizon.write(sheet,serial);
+    assert.deepEqual(onIce,withLayers(encodeFrame(iced,session,serial),
+      {ATM4:Buffer.concat([ground,tail]),RBW1:active}));
+    writeFileSync(join(dir,'HorizonIce.kxl'),onIce);
+    writeFileSync(join(dir,'DoubleAir.kxl'),withLayers(plain,{ATM1:cloud,ATM3:Buffer.concat([cloud,tail])}));
+    for (const bad of [null,Array(5),[1,2,3],visible.with(0,Infinity),visible.with(0,5600),visible.with(2,NaN),
+      visible.with(2,-1),visible.with(3,4.5),visible.with(4,null)])
+      assert.deepEqual(horizon.write({...seen,atmosphere:{...seen.atmosphere,visibility:bad}},serial),packet);
+    assert.equal(worldFrame({...sky,home:{active:true}}).atmosphere.visibility,undefined);
+    dawn.fog=new FogExp2(0x789aba,.004);
+    assert.equal(worldFrame(sky).atmosphere.visibility,undefined);
+    dawn.fog=null;
+    assert.deepEqual(horizon.write(worldFrame(sky),serial),packet);
     const mesh=dawn.getObjectByName('weather-rainbow');
     const shader=mesh.material.fragmentShader;
     mesh.material.fragmentShader='unrecognised';

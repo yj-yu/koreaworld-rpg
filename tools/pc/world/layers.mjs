@@ -172,6 +172,19 @@ export function pavementBlock(frame,sky) {
   return bytes;
 }
 
+// ATM3 and ATM4 keep the exact ATM1 and ATM2 prefixes. The five added
+// little-endian floats are the game's signed near, far (m) and linear RGB.
+function sightBlock(weather,values) {
+  if (!Array.isArray(values) || values.length!==5 || !values.every(Number.isFinite)) return;
+  const [start,end,r,g,b]=values.map(Math.fround);
+  if (!(start>=-1e6 && start<end && end>0 && end<=1e6 &&
+        Math.min(r,g,b)>=0 && Math.max(r,g,b)<=4)) return;
+  const packet=Buffer.alloc(weather.length+20);
+  weather.copy(packet);
+  for (let i=0;i<5;i++) packet.writeFloatLE(values[i],weather.length+4*i);
+  return packet;
+}
+
 // FLT1, 64 bytes, sixteen little-endian f32, sent only while the suit is flown.
 // Angles in rad, lengths in m, speeds in m/s. East, up, south like the frame.
 //  0 bank (right shoulder down is positive, -1.2 to 1.2)
@@ -317,7 +330,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let rainbow=false,moon,stars;
+  let rainbow=false,visibility=false,moon,stars;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
@@ -404,6 +417,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               if ((advertised&capabilities.atmosphere) && (features&2048)) stars=starSession(folder,session);
               if ((advertised&capabilities.atmosphere) && (features&1024)) moon=moonSession(folder,session);
               rainbow=!!((advertised&capabilities.atmosphere) && (features&512));
+              visibility=!!((advertised&capabilities.atmosphere) && (features&4096));
               partitions=!!(features&4);
               onsong=!!((advertised&capabilities.street) && (features&8));
               seasons=!!((advertised&capabilities.street) && (features&256));
@@ -438,7 +452,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if (advertised&capabilities.atmosphere) {
       const sky=skyBlock(frame);
       const local=!frame.hall && (advertised&capabilities.pavement) && pavementBlock(frame,sky);
-      if (local) blocks.ATM2=local;
+      const sight=visibility && sky && !frame.hall && !frame.scene &&
+        sightBlock(local || sky,frame.atmosphere.visibility);
+      if (sight) blocks[local?'ATM4':'ATM3']=sight;
+      else if (local) blocks.ATM2=local;
       else blocks.ATM1=sky;
     }
     if ((advertised&capabilities.scene) && !frame.player.inside) {
@@ -463,7 +480,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       blocks.LUN1=moon.block(frame.sky.lunar);
     if (stars && outside && frame.sky?.night && frame.sky.stars)
       blocks.AST1=stars.block(frame.sky.stars);
-    if (rainbow && outside && (blocks.ATM1 || blocks.ATM2) && frame.atmosphere?.rainbow)
+    if (rainbow && outside && (blocks.ATM1 || blocks.ATM2 || blocks.ATM3 || blocks.ATM4) && frame.atmosphere?.rainbow)
       blocks.RBW1=rainbowBlock(frame.atmosphere.rainbow);
     if (tower && outside && blocks.WIN1) blocks.NSL1=towerBlock(frame.sky?.tower);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);

@@ -139,6 +139,13 @@ export function worldFrame(g = globalThis.__game) {
       film:weather.groundWet, falling:weather.snow, frost:weather.frost, flash:weather.flash,
       dust:weather.dust, yellow:weather.dustY ? 1 : 0
     };
+    // Read the rendered atmosphere after both the day cycle and the
+    // weather system have adjusted it. Negative near encodes a length.
+    const fog=!inside && !secondary && g.scene?.fog;
+    if (fog?.isFog && fog.color) {
+      const {r,g:green,b}=fog.color;
+      if (finite(fog.near,fog.far,r,green,b)) atmosphere.visibility=[fog.near,fog.far,r,green,b];
+    }
     if (!inside && !secondary && globalThis.__koopRainbow) {
       const rainbow=globalThis.__koopRainbow(weather.root,camera.position);
       if (rainbow) atmosphere.rainbow=rainbow;

@@ -8,6 +8,7 @@
 #include "KoopDress.h"
 #include "KoopCrowdLayer.h"
 #include "KoopWeatherLayer.h"
+#include "KoopHaze.h"
 #include "KoopSunAim.h"
 #include "KoopCloudLayer.h"
 #include "KoopRainbowLayer.h"
@@ -86,6 +87,9 @@ static TAutoConsoleVariable<int32> ShowMoon(
 static TAutoConsoleVariable<int32> ShowStars(
     TEXT("r.KOOP.Stars"),1,
     TEXT("Show the game's original star catalogue and planets under the local sky."));
+static TAutoConsoleVariable<int32> OriginalVisibility(
+    TEXT("r.KOOP.Visibility"),1,
+    TEXT("Drive height fog from the game's visibility range and sky colour. 0 uses the previous weather estimate."));
 static TAutoConsoleVariable<int32> VolumeClouds(
     TEXT("r.KOOP.Clouds"),1,
     TEXT("Trace the game's live cloud cover in the cinematic and 1080p views. 0 keeps atmospheric haze only."));
@@ -736,6 +740,7 @@ struct FKoopLiveView
     float WindowRates[4]={.36f,0.f,.36f,.36f};
     FLinearColor RecessSun = FLinearColor::Black;
     KoopWeather::FShower Shower;
+    FKoopHaze Visibility;
     bool bCinematic = false;
     KoopSunAim::Rig Aim;
     bool bInspect = false, bInside = false, bBaseOnly = false, bCutaway = false;
@@ -835,6 +840,7 @@ struct FKoopLiveView
         if ((Features&KoopLayers::WeatherData) && Rainbow.Ready()) Capability|=512u;
         if ((Features&KoopLayers::WeatherData) && Lunar.Ready()) Capability|=1024u;
         if ((Features&KoopLayers::WeatherData) && Stars.Ready()) Capability|=2048u;
+        if ((Features&KoopLayers::WeatherData) && bCinematic && !bBaseOnly) Capability|=4096u;
         // Namsan has the same wash projection on its authored raster levels.
         if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
@@ -2517,7 +2523,6 @@ void AKoopController::TickLocalGame()
                 Sun->SetLightColor(FLinearColor(1.f,.97f,.91f));
                 if (L.Aim.Stage()) Sun->SetWorldRotation(FVector(-4.,3.,-8.).Rotation());
                 Moon->SetIntensity(0);
-                Haze->SetFogDensity(0);
             }
             else
             {
@@ -2534,13 +2539,15 @@ void AKoopController::TickLocalGame()
                     Moon->SetWorldRotation(FRotator(-L.Aim.Moon.Altitude,L.Aim.Moon.Azimuth+180.,0));
                 Moon->SetIntensity(MoonPower);
                 Sky->SetIntensity(L.bInside ? Packet.Room.Ambient : FMath::Lerp(.14f,.95f,Daylight)*(1.f+3.f*Air.Flash));
-                Haze->SetFogDensity(L.bInside ? 0.f : .014f+.028f*Air.Cloud+.025f*F.Wet+
-                    FMath::Max(.055f*Air.Dust,F.Weather == 1 ? .055f : 0.f));
                 const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
                 Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             }
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
+            const float FallbackFog=Outside ? .014f+.028f*Air.Cloud+.025f*F.Wet+
+                FMath::Max(.055f*Air.Dust,F.Weather==1 ? .055f : 0.f) : 0.f;
+            L.Visibility.Update(*Haze.Get(),Layers.Horizon,F.View.Eye.Z,Daylight,
+                Outside && L.bCinematic && !L.bBaseOnly && OriginalVisibility.GetValueOnGameThread()!=0,FallbackFog);
             L.Clouds.Apply(F,Now,Air.Cloud,Outside && VolumeClouds.GetValueOnGameThread()!=0);
             L.Rainbow.Apply(Layers.Rainbow,LivePoint(F.View.Eye),Outside && ShowRainbow.GetValueOnGameThread()!=0);
             L.Lunar.Apply(Moon.Get(),L.Folder,F,Layers.Moon,Outside && ShowMoon.GetValueOnGameThread()!=0,Now);

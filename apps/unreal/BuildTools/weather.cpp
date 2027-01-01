@@ -53,6 +53,47 @@ int main(int Argc,char** Argv)
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     {
+        const auto Clear=Read(Home+"/Horizon.kxl");
+        assert(Parse(Clear) && Layers.HasAir && !Layers.HasGround && Layers.Rainbow.Amount>0);
+        const auto Sight=Layers.Horizon;
+        assert(Sight.Valid() && Sight.Start==310 && Sight.End==5600 && Sight.R<Sight.G && Sight.G<Sight.B);
+        const auto Noon=KoopVisibility::Fit(Sight,0.f,1.f);
+        assert(Noon.StartCm==5500.f && Noon.Sun>0.f && Noon.R==Sight.R);
+        const float MidpointCm=50.f*(Sight.Start+Sight.End);
+        assert(Near(std::exp2(-.001f*Noon.Density*(MidpointCm-Noon.StartCm)),.5f));
+        assert(Noon.Similar(KoopVisibility::Fit(Sight,12.f,1.f)));
+        assert(!Noon.Similar(KoopVisibility::Fit(Sight,1000.f,1.f)));
+        assert(KoopVisibility::Fit(Sight,0.f,0.f).Sun==0);
+        const auto Hill=KoopVisibility::Fit(Sight,33000.f,1.f);
+        assert(Near(Hill.Density,2.f*Noon.Density));
+        assert(Near(KoopVisibility::Fit(Sight,1000000.f,1.f).Density,4.f*Noon.Density));
+        assert(Near(KoopVisibility::Fit(Sight,-1000000.f,1.f).Density,.5f*Noon.Density));
+        assert(Parse(Read(Home+"/HorizonIce.kxl")) && Layers.HasGround && Layers.Horizon.End==Sight.End);
+        assert(!Parse(Read(Home+"/DoubleAir.kxl")));
+        assert(!Layers.Horizon.End);
+        auto Rain=Read(Home+"/RainAir.kxl");
+        assert(Parse(Rain) && Layers.Horizon.Start<0 && Layers.HasAir);
+        const float Length=-Layers.Horizon.Start;
+        const auto Storm=KoopVisibility::Fit(Layers.Horizon,0.f,1.f);
+        assert(Storm.StartCm==0 && Storm.Sun==0 && Storm.Density>Noon.Density);
+        if (Storm.Density<.25f)
+            assert(Near(std::exp2(-.1f*Storm.Density*Length),std::exp(-1.f)));
+        const auto Original=Rain;
+        for (int I=0;I<5;++I)
+        {
+            const float Bad=std::numeric_limits<float>::quiet_NaN();
+            std::memcpy(Rain.data()+Rain.size()-20+4*I,&Bad,4);
+            assert(!Parse(Rain));
+            Rain=Original;
+        }
+        const auto Tag=Rain.size()-68;
+        assert(!std::memcmp(Rain.data()+Tag,"ATM3",4));
+        Rain[Tag+3]='4';
+        assert(!Parse(Rain));
+        assert(Parse(Read(Home+"/Ground.kxl")) && !Layers.Horizon.Valid());
+        std::cout<<"Visibility follows the active sky, rain and local pavement\n";
+    }
+    {
         const auto Frame=Read(Home+"/Night.kxl");
         const auto Table=Read(Home+"/Stars.bsc");
         const auto Samples=Read(Home+"/StarSamples.bin");
