@@ -138,7 +138,7 @@ private:
     void Toss(bool bReplay);
     void FollowThrow(float DeltaSeconds);
     void SetupLighting();
-    FLinearColor AimSun(const FRotator& Rotation, float Intensity);
+    FLinearColor AimSun(const FRotator& Rotation, float Intensity, bool bTurn=true);
     void UpdateView();
     void TimeChange();
     void ResetView();

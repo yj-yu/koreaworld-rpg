@@ -608,9 +608,9 @@ FKoopJson AKoopController::Sequence() const
     return Day == 2 ? CustomDay : Document->GetArrayField(TEXT("days"))[Day]->AsObject();
 }
 
-FLinearColor AKoopController::AimSun(const FRotator& Rotation, float Intensity)
+FLinearColor AKoopController::AimSun(const FRotator& Rotation, float Intensity, bool bTurn)
 {
-    Sun->SetWorldRotation(Rotation);
+    if (bTurn) Sun->SetWorldRotation(Rotation);
     Sun->SetIntensity(Intensity);
     // The outward ray carries the strength of this same directional light.
     // Black selects the original finish, including after sunset.

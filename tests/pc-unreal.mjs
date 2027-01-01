@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
+import { sunPosition, moonPosition } from '../src/sun-pos.js';
 import { encodeMesh } from '../tools/pc/unreal.mjs';
 import { readModel } from '../tools/pc/gltf.mjs';
 import { surfaceCoordinates,encodeTexture } from '../tools/pc/ue-textures.mjs';
@@ -120,7 +121,20 @@ try {
     }
     assert(roof && sign && roof===sign && wood===sign,id);
   }
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
+  // One minute of real-time sky packets in each setting, 60 updates/s.
+  const sky=[];
+  for (const [start,lat,lon] of [
+    ['2026-06-21T12:35',37.5665,126.978], ['2026-03-21T06:32',36,129.4],
+    ['2026-12-21T17:12',33.5,126.5], ['2026-01-03T23:45',35.1796,129.0756],
+  ]) {
+    const at=Date.parse(start+':00+09:00');
+    for (let i=0;i<3600;i++) {
+      const t=at+i*1000/60, sun=sunPosition(t,lat,lon), moon=moonPosition(t,lat,lon);
+      sky.push(sun.alt,sun.az,moon.alt,moon.az);
+    }
+  }
+  writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }

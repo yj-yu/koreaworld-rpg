@@ -8,6 +8,7 @@
 #include "KoopDress.h"
 #include "KoopCrowdLayer.h"
 #include "KoopWeatherLayer.h"
+#include "KoopSunAim.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
@@ -715,6 +716,7 @@ struct FKoopLiveView
     FLinearColor RecessSun = FLinearColor::Black;
     KoopWeather::FShower Shower;
     bool bCinematic = false;
+    KoopSunAim::Rig Aim;
     bool bInspect = false, bInside = false, bBaseOnly = false, bCutaway = false;
     TFuture<FSceneryBatch> Reading;
     FSceneryBatch BatchReady;
@@ -948,6 +950,7 @@ struct FKoopLiveView
         FocusedAt = 0;
         bInside = false;
         bCutaway = false;
+        Aim = {};
     }
     void Controls(AKoopController* Owner, double Now, bool bRelease)
     {
@@ -2435,18 +2438,6 @@ void AKoopController::TickLocalGame()
             }
             const float Daylight = FMath::SmoothStep(-6.f,7.f,F.Altitude);
             const auto Air=KoopWeather::World(Layers);
-            const auto Ray = AimSun(FRotator(-F.Altitude,F.Azimuth+180.,0),
-                8.f * FMath::SmoothStep(-2.f,12.f,F.Altitude) * (1.f-.65f*Air.Cloud));
-            Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(1.f,.42f,.18f),
-                FLinearColor(1.f,.93f,.78f),FMath::SmoothStep(0.f,15.f,F.Altitude)));
-            Moon->SetWorldRotation(FRotator(-F.MoonAltitude,F.MoonAzimuth+180.,0));
-            Moon->SetIntensity(.45f * F.MoonFraction * (1.f-Daylight) *
-                FMath::SmoothStep(0.f,12.f,F.MoonAltitude) * (1.f-.8f*Air.Cloud));
-            Sky->SetIntensity(FMath::Lerp(.14f,.95f,Daylight)*(1.f+3.f*Air.Flash));
-            Haze->SetFogDensity(.014f+.028f*Air.Cloud+.025f*F.Wet+
-                FMath::Max(.055f*Air.Dust,F.Weather == 1 ? .055f : 0.f));
-            const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
-            Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
             const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
             if (Layers.Match.Info.Kind==KoopMatch::Dome && !bTour)
@@ -2478,22 +2469,37 @@ void AKoopController::TickLocalGame()
             }
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
+            // Choose the current scene before touching the directional lights.
+            FLinearColor Ray=FLinearColor::Black;
             if (L.bCutaway)
             {
                 Sky->SetIntensity(Layers.Secondary.Ambient/PI);
                 Sky->SetLightColor(FLinearColor(.94f,.96f,1.f));
                 Sun->SetIntensity(Layers.Secondary.Key);
                 Sun->SetLightColor(FLinearColor(1.f,.97f,.91f));
-                Sun->SetWorldRotation(FVector(-4.,3.,-8.).Rotation());
+                if (L.Aim.Stage()) Sun->SetWorldRotation(FVector(-4.,3.,-8.).Rotation());
                 Moon->SetIntensity(0);
                 Haze->SetFogDensity(0);
             }
-            else if (L.bInside)
+            else
             {
-                Sky->SetIntensity(Packet.Room.Ambient);
-                Sun->SetIntensity(.5f*Packet.Room.Ambient);
-                Moon->SetIntensity(0);
-                Haze->SetFogDensity(0);
+                const float SunPower=L.bInside ? .5f*Packet.Room.Ambient :
+                    8.f * FMath::SmoothStep(-2.f,12.f,F.Altitude) * (1.f-.65f*Air.Cloud);
+                const float MoonPower=L.bInside ? 0.f : .45f * F.MoonFraction * (1.f-Daylight) *
+                    FMath::SmoothStep(0.f,12.f,F.MoonAltitude) * (1.f-.8f*Air.Cloud);
+                const auto Turn=L.Aim.World(F.Altitude,F.Azimuth,SunPower>0,
+                    F.MoonAltitude,F.MoonAzimuth,MoonPower>0);
+                Ray=AimSun(FRotator(-L.Aim.Sun.Altitude,L.Aim.Sun.Azimuth+180.,0),SunPower,Turn.Solar);
+                Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(1.f,.42f,.18f),
+                    FLinearColor(1.f,.93f,.78f),FMath::SmoothStep(0.f,15.f,F.Altitude)));
+                if (Turn.Lunar)
+                    Moon->SetWorldRotation(FRotator(-L.Aim.Moon.Altitude,L.Aim.Moon.Azimuth+180.,0));
+                Moon->SetIntensity(MoonPower);
+                Sky->SetIntensity(L.bInside ? Packet.Room.Ambient : FMath::Lerp(.14f,.95f,Daylight)*(1.f+3.f*Air.Flash));
+                Haze->SetFogDensity(L.bInside ? 0.f : .014f+.028f*Air.Cloud+.025f*F.Wet+
+                    FMath::Max(.055f*Air.Dust,F.Weather == 1 ? .055f : 0.f));
+                const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
+                Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             }
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
