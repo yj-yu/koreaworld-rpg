@@ -112,4 +112,5 @@ const buses = {
   assert.match(timelineSummary(snapshot), /다음 날/);
   assert.equal(nextReturnAction(RETURN_STATUS.PORT_WALK), '항구 정류장까지 걸어 연계편을 확인하세요.');
 }
-\nconsole.log('island-return: rollover, delay, missed-bus, cancel, pause/resume, restore, reward idempotency, and timeline passed');
+
+console.log('island-return: rollover, delay, missed-bus, cancel, pause/resume, restore, reward idempotency, and timeline passed');
