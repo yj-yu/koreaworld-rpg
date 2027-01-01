@@ -4,7 +4,7 @@ const KEY = 'koreaworld.county-life-schedule.v1';
 const DAY = 86400000;
 const WINDOWS = [
   { id: 'morning', start: 7, end: 10, role: 'family', kind: 'family', label: '아침 가족 식사' },
-  { id: 'afternoon', start: 11, end: 15, role: 'job', kind: 'meal', label: '오후 직업 의뢰' },
+  { id: 'afternoon', start: 11, end: 15, role: 'job', kind: 'job', label: '오후 직업 의뢰' },
   { id: 'evening', start: 18, end: 22, role: 'meal', kind: 'meal', label: '저녁 이웃 식사' },
 ];
 const clean = v => String(v ?? '').trim();

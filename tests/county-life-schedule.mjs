@@ -21,7 +21,7 @@ test('three time windows connect family, job and meal with one schedule reward',
   const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storageRef, now: () => now });
   schedule.start({ county: { name: '남원시' }, role: 'family' }); schedule.step({ hour: 7, at: now });
   assert.equal(life.started[0].kind, 'family'); life.finish(); schedule.step({ hour: 8, at: now });
-  now = Date.UTC(2027, 0, 2, 12); schedule.step({ hour: 12, at: now }); assert.equal(life.started[1].kind, 'meal');
+  now = Date.UTC(2027, 0, 2, 12); schedule.step({ hour: 12, at: now }); assert.equal(life.started[1].kind, 'job');
   life.finish(); schedule.step({ hour: 13, at: now }); now = Date.UTC(2027, 0, 2, 19);
   schedule.step({ hour: 19, at: now }); life.finish(); schedule.step({ hour: 20, at: now });
   assert.equal(schedule.current().stage, 'complete'); assert.equal(rewards.length, 1); assert.equal(rewards[0].points, 30);

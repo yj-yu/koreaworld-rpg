@@ -51,8 +51,8 @@ const day = () => {
 const safeRead = () => { try { return JSON.parse(globalThis.localStorage?.getItem(KEY) || 'null'); } catch { return null; } };
 const safeWrite = value => { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(value)); } catch {} };
 const say = (toast, line) => toast?.(line);
-const points = kind => kind === 'family' ? 45 : kind === 'romance' ? 35 : 25;
-const label = kind => ({ meal: '공동 식사', romance: '성인 관계', family: '가족 연쇄' }[kind] || '시군 생활');
+const points = kind => kind === 'family' ? 45 : kind === 'romance' ? 35 : kind === 'job' ? 30 : 25;
+const label = kind => ({ meal: '공동 식사', job: '직업 의뢰', romance: '성인 관계', family: '가족 연쇄' }[kind] || '시군 생활');
 
 export function countyList(data) { return listOf(data); }
 export function createCountyLife({ g, data, toast, onLabel }) {
@@ -90,13 +90,18 @@ export function createCountyLife({ g, data, toast, onLabel }) {
     target = null;
   };
   const interact = () => {
-    if (state.stage !== 'meet' && state.stage !== 'meal' && state.stage !== 'family') return;
-    if (state.stage === 'meet') { state.stage = state.kind === 'meal' ? 'meal' : 'family'; save(); say(toast, `${state.county}에서 함께 식탁을 차렸습니다.`); return; }
+    if (state.stage !== 'meet' && state.stage !== 'meal' && state.stage !== 'job' && state.stage !== 'family') return;
+    if (state.stage === 'meet') {
+      state.stage = state.kind === 'meal' ? 'meal' : state.kind === 'job' ? 'job' : 'family';
+      save();
+      say(toast, state.kind === 'job' ? `${state.county}에서 직업 의뢰 내용을 확인했습니다.` : `${state.county}에서 함께 식탁을 차렸습니다.`);
+      return;
+    }
     finish();
   };
   const start = (kind = 'meal', county = pick()) => {
     if (!county) return false;
-    const k = ['meal','romance','family'].includes(kind) ? kind : 'meal';
+    const k = ['meal','job','romance','family'].includes(kind) ? kind : 'meal';
     state = { ...state, day: day(), county: county.name || textOf(county), kind: k, stage: 'travel', adult: state.adult || k !== 'meal' };
     move(county); save(); say(toast, `${state.county}에서 ${label(k)} 시작. 동행 NPC를 찾아 이동하세요.`); return true;
   };
@@ -109,3 +114,4 @@ export function createCountyLife({ g, data, toast, onLabel }) {
   const restore = () => { const saved = safeRead(); if (saved?.version === 1) { state = saved; refresh(); say(toast, `${state.county || '시군 생활'} 저장본을 복원했습니다.`); return true; } return false; };
   return { start, interact, step, save, restore, stop() { if (state.stage !== 'idle') { state.stage = 'idle'; save(); } target = null; }, current, counties, label: title, end() { save(); } };
 }
+

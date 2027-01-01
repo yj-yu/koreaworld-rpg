@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createCountyLife } from '../public/npc/county-life.js';
+
+function storage() {
+  const map = new Map();
+  return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) };
+}
+
+test('job selection reaches the job follow-up and rewards once', () => {
+  globalThis.localStorage = storage();
+  const rewards = [];
+  const life = createCountyLife({ g: { reward: value => rewards.push(value) }, data: {}, toast: () => {} });
+  assert.equal(life.start('job', { name: '남원시' }), true);
+  life.step(0);
+  assert.equal(life.current().stage, 'meet');
+  life.interact();
+  assert.equal(life.current().stage, 'job');
+  life.interact();
+  assert.equal(life.current(), null);
+  assert.deepEqual(rewards.map(x => x.points), [30]);
+  delete globalThis.localStorage;
+});
+
+console.log('[PASS] county job follow-up reaches completion and single reward');
