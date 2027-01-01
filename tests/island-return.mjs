@@ -36,6 +36,24 @@ const buses = {
   assert.equal(s.status, RETURN_STATUS.BOARDING);
   s = controller.depart(s.plan.departure);
   s = controller.arrive(s.plan.arrival, s.plan.delayMinutes);
+  assert.equal(s.day, 40, 'state keeps the original journey day');
+  assert.equal(s.plan.arrivalDay, 40);
+}
+{
+  const controller = createIslandReturn({ routes, ports, buses });
+  let s = controller.select({ routeId: 'island-main', now: 23 * 60, day: 40, finalStop: 'home' });
+  assert.equal(s.plan.departureDay, 41);
+  s = controller.depart(s.plan.departure);
+  s = controller.arrive(s.plan.arrival, s.plan.delayMinutes);
+  assert.equal(s.day, 40);
+  assert.equal(s.plan.arrivalDay, 41, 'next-day departure arrival remains on its actual day');
+}
+{
+  const controller = createIslandReturn({ routes, ports, buses });
+  let s = controller.select({ routeId: 'island-main', now: 20 * 60, day: 40, finalStop: 'home' });
+  assert.equal(s.status, RETURN_STATUS.BOARDING);
+  s = controller.depart(s.plan.departure);
+  s = controller.arrive(s.plan.arrival, s.plan.delayMinutes);
   s = controller.reachStop(s.plan.arrival + s.plan.walkMinutes);
   assert.equal(s.status, RETURN_STATUS.INTERRUPTED);
   assert.equal(s.reason, 'next-day-connection');
