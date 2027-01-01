@@ -660,6 +660,10 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
     /** 공항 버스 덧자료 { amend(노선, 표정 속도), fare(기점, 행선지) } (airport-bus.js가 공항에 있는 동안 붙였다 뗀다). 바뀌면 노선을 다시 놓는다 */
     get air() { return air; }, set air(v) { if (air !== v) { air = v; cityReset(); ver++; } },
     tick, plan, planSteps, due, start, headway, marketDay,
+    marketStops: stops => marketDay.detourStops(stops),
+    marketTransfer: (from, to) => marketDay.walkingTransfer(from, to),
+    marketLastBus: options => marketDay.lastBusConnection(options),
+    saveMarketDay: () => marketDay.save(), restoreMarketDay: data => marketDay.restore(data),
     clear() { cityReset(); clear(); },
     dispose() { disposeTiles(); timetable.clear(); CR?.release(); cityReset(); clear(); },
     load(x, z) { cityReset(); load(x, z); },
