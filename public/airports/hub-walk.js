@@ -3,6 +3,8 @@
 // Arriving passengers walk back up the bridge, collect the suitcase downstairs and leave through the lobby.
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
 import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
+import { createBaggageRecovery } from './baggage-recovery.js';
+import { createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
@@ -126,6 +128,14 @@ export function hubs(field, api) {
   const list = field.terminals.map(t => hubOf(field, t)).filter(Boolean);
   let on = null, st = null, ticket, y = 0, d = 0, k = 0, told = '', toldT = 0, hold = 0, holdKey = '', aimKey = '', path = null, goalText = '', guideT = 0, busy = null, near = null, walkers = null;
   let arrivalOnly = null, visit = 0;
+  const baggageKey = `koop.airport.baggage.v2.${field.code}`;
+  const baggage = createBaggageRecovery({ clock: () => api.time.now(), defaultReward: 30 });
+  const baggageFlow = createBaggageRecoveryFlow({ recovery: baggage, clock: () => api.time.now() });
+  const persistBaggage = () => { try { localStorage.setItem(baggageKey, JSON.stringify(baggage.exportState())); } catch {} };
+  try { const saved = localStorage.getItem(baggageKey); if (saved) baggage.restoreState(saved); } catch {}
+  const playerId = () => api.playerId?.() || 'player';
+  const delegateFor = tag => `DELEGATE-${String(tag).slice(-4)}`;
+
   const now = () => api.time.now() / 1000, trip = () => arrivalOnly || (st.airTrip ||= newTrip()), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
   const say = (toast, text, kind) => { const t = performance.now(); if (text === told && t - toldT < 6000) return; told = text; toldT = t; toast?.(tr(text), kind); };
   function enter(h, who, at) {
@@ -177,7 +187,7 @@ export function hubs(field, api) {
   // ---- the desks ----
   function checkIn(choice) {
     const J = trip(); J.flight = { terminal: on.key, slot: choice.slot, gate: choice.gate, at: choice.at, number: choice.number, letter: choice.letter, time: choice.time, name: choice.dest.name, en: choice.dest.en, code: choice.dest.code, abroad: !!choice.dest.abroad };
-    J.tag = null; J.bag = choice.bag === 'drop' ? 'with' : 'hand'; J.seat = choice.seat; J.arrived = false; aimKey = ''; api.aim(on, choice.frame);
+    J.tag = null; J.ownerId = playerId(); J.delegateCode = null; J.bag = choice.bag === 'drop' ? 'with' : 'hand'; J.seat = choice.seat; J.arrived = false; aimKey = ''; api.aim(on, choice.frame);
   }
   // A road exit may preserve the exact same passenger and ticket. A tap
   // or an open form must still belong to this visit and this counter.
@@ -217,7 +227,10 @@ export function hubs(field, api) {
     } });
   }
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
-    const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0'); aimKey = '';
+    const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
+    J.delegateCode = delegateFor(J.tag);
+    baggage.accepted({ tag: J.tag, flight: { slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } }, ownerId: J.ownerId || playerId(), delegateCode: J.delegateCode, acceptedAt: api.time.now(), location: 'arrival-belt', rewardAmount: 30 });
+    persistBaggage(); aimKey = '';
     const near = api.view(on).scales.filter(q => q.letter === spot.letter && abs(q.y - y) < 1).reduce((a, q) => !a || hypot(q.from[0] - d, q.from[1] - k) < hypot(a.from[0] - d, a.from[1] - k) ? q : a, null), [a, b] = [near.from, near.to], yaw = atan2(b[0] - a[0], b[1] - a[1]);
     { const [x, z] = on.world(d, k), [u, v] = on.world(...a); st.camYaw = atan2(x - u, z - v); st.camPitch = .16; }
     // Only this drop owns the moving case. Leave the arrival carousel separate.
@@ -252,11 +265,25 @@ export function hubs(field, api) {
       const S = api.view(on).S, bag = S.bag;
       if (bag?.at && hypot(bag.at[0] - d, bag.at[1] - k) < 3.2) {
         return { text: '내 가방 들기', line: J.tag || '', run() {
-          // A delayed tap must not remove the next suitcase on this belt.
+          // The physical belt and the recovery record must agree before the case disappears.
           if (!on || st.airTrip !== J || S.bag !== bag || !bag.at || y >= 1 ||
               hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2) return;
-          S.bag = null; J.bag = ''; J.tag = null; aimKey = ''; near = null;
-          say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must');
+          const screen = baggageFlow.revisit(J.tag, api.time.now());
+          api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
+            const result = baggageFlow.choose(J.tag, choice.action, { ...choice, now: api.time.now() });
+            persistBaggage();
+            if (result.step === 'complete') {
+              S.bag = null; J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
+              say(toast, result.rewardGranted ? '수하물을 인수했습니다. 보상도 지급되었습니다.' : '수하물을 인수했습니다. 나가는 곳으로 가세요.', 'must');
+            } else if (result.step === 'cancelled') {
+              S.bag = null; J.bag = ''; J.tag = null; aimKey = ''; near = null;
+              say(toast, '수하물 인수를 취소했습니다.', 'must');
+            } else if (result.reason === 'already-claimed') {
+              say(toast, '이미 인수된 수하물입니다.', 'must');
+            } else {
+              say(toast, `수하물 인수 불가: ${result.reason || '조건을 확인하세요'}`, 'must');
+            }
+          } });
         } };
       }
     }
@@ -465,6 +492,7 @@ export function hubs(field, api) {
   let crowdT = 0;
   return {
     get handingIn() { return !!busy; },
+    baggage: { flow: baggageFlow, save: () => baggage.exportState(), restore: saved => { const n = baggage.restoreState(saved); persistBaggage(); return n; } },
     list, walk, leave, get on() { return on; }, get trip() { return arrivalOnly || st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; return people(e); },
     /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */

@@ -93,6 +93,32 @@ export function hubUi() {
     body.append(make('p', '', cabinSafetyBriefing('boarding', en()).join(' ')));
     const go = make('button', 'go', tr('닫기')); go.onclick = dismiss; foot.append(go); go.autofocus = true; d.showModal(); go.focus();
   }
+  /** Render the real baggage handoff form at the terminal belt/desk. */
+  function recovery({ screen, tag, done }) {
+    if (!usable() || !screen?.record) return;
+    const { d, body, foot } = open('', '수하물 인수 / Baggage recovery');
+    const record = screen.record;
+    body.append(make('p', '', tr(
+      screen.step === 'waiting'
+        ? '지연 안내를 확인했습니다. 아래에서 재방문 또는 인수 장소 변경을 선택하세요.'
+        : screen.step === 'cancelled'
+          ? '이 수하물 인수는 취소되었습니다.'
+          : '수하물표와 신원을 확인한 뒤 인수 방법을 선택하세요.'
+    )));
+    const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${record.location}`);
+    body.append(meta);
+    const owner = make('input'); owner.type = 'text'; owner.placeholder = tr('소유자 ID'); owner.autocomplete = 'off'; owner.value = 'player'; owner.setAttribute('aria-label', tr('소유자 ID'));
+    const delegate = make('input'); delegate.type = 'text'; delegate.placeholder = tr('대리 수령 코드'); delegate.autocomplete = 'one-time-code'; delegate.setAttribute('aria-label', tr('대리 수령 코드'));
+    const location = make('select'); location.setAttribute('aria-label', tr('인수 장소'));
+    for (const [value, label] of [['arrival-belt', '도착 수하물 벨트'], ['baggage-desk', '수하물 인수 데스크'], ['alternate-terminal', '대체 터미널']]) { const o = make('option', '', tr(label)); o.value = value; o.selected = value === record.location; location.append(o); }
+    for (const input of [owner, delegate, location]) { input.style.cssText = 'box-sizing:border-box;width:100%;min-height:44px;margin:6px 0;padding:8px 10px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff10;color:inherit;font:inherit'; body.append(input); }
+    const actions = screen.options?.filter(item => item.enabled !== false) || [];
+    const run = (action) => { d.close(); done?.({ action, ownerId: owner.value.trim(), delegateCode: delegate.value.trim(), newLocation: location.value, location: location.value }); };
+    const buttons = make('div', 'two');
+    for (const item of actions) { const b = make('button', '', tr(item.label?.ko || item.id)); b.title = item.label?.en || item.id; b.onclick = () => run(item.id); buttons.append(b); }
+    body.append(buttons);
+    const cancel = make('button', 'go', tr('닫기')); cancel.onclick = dismiss; foot.append(cancel); cancel.focus();
+  }
   /** One quiet line under the minimap, or a card with a button when something can be done here. */
   function line({ title, far, wait, act: offer }) {
     if (!usable() || dialog) return; const m = far == null ? '' : en() ? `${Math.max(1, Math.round(far / 5) * 5)} m` : `${Math.max(1, Math.round(far / 5) * 5)}m`;
@@ -100,5 +126,5 @@ export function hubUi() {
     if (offer?.text) card.show({ title: offer.text, line: offer.line || '', button: '시작', onPress: () => { const f = act; act = null; lineKey = ''; card.hide(); f?.run?.(); }, fold: false });
     else card.show({ title, line: offer?.line || text, fold: true });
   }
-  return { checkIn, pass, line, close, get open() { return !!dialog; }, hide() { act = null; if (lineKey) { lineKey = ''; card.hide(); } }, dispose() { close(); this.hide(); } };
+  return { checkIn, pass, recovery, line, close, get open() { return !!dialog; }, hide() { act = null; if (lineKey) { lineKey = ''; card.hide(); } }, dispose() { close(); this.hide(); } };
 }
