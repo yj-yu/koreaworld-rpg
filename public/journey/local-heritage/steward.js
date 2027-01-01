@@ -4,6 +4,7 @@ import { buildAccessibleRoute, scheduleSeason, travelModes } from './steward-rou
 import { readSave, writeSave } from './steward-save.js';
 import { buildReport, reportChecklist, serializeReport } from './steward-report.js';
 import { createCampaign, campaignSummary, siteNames } from './steward-campaign.js';
+import { writeCampaign } from './steward-campaign-save.js';
 
 function siteLabel(site) { return site.name + ' / ' + site.district; }
 
@@ -60,6 +61,11 @@ export function openStewardship(province = '') {
     element('p', campaignOutput, tr('보존 현장 선택') + ': ' + summary.sites + ' / ' + tr('예상 일수') + ': ' + summary.days);
     element('p', campaignOutput, tr('순회 거리') + ': ' + summary.distance + ' km / ' + tr('계획 점수') + ': ' + summary.score);
     element('small', campaignOutput, siteNames(campaign).join(' → '));
+    const saveCampaignButton = button(campaignOutput, tr('캠페인 계획 저장'), () => {
+      const saved = writeCampaign(campaign);
+      element('small', campaignOutput, saved ? tr('캠페인 계획을 저장했습니다.') : tr('캠페인 계획을 저장하지 못했습니다.'));
+    });
+    saveCampaignButton.className = 'md-wide';
   });
   campaignButton.className = 'md-wide';
 

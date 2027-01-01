@@ -57135,5 +57135,8 @@
   "예산 확인": "Budget check",
   "접근성 확인": "Accessibility check",
   "검토": "Review",
-  "계절 캠페인 요약": "Season campaign summary"
+  "계절 캠페인 요약": "Season campaign summary",
+  "캠페인 계획 저장": "Save campaign plan",
+  "캠페인 계획을 저장했습니다.": "Campaign plan saved.",
+  "캠페인 계획을 저장하지 못했습니다.": "Could not save campaign plan."
 }
