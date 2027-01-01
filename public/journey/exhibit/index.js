@@ -221,6 +221,7 @@ export function openTour({parent, rows, records, options, en, province}) {
   const workshops = [
     {label:t('분실된 설명표','Lost labels'), load:() => import('./labels.js')},
     {label:t('전시품 포장 공방','Packing workshop'), load:() => import('./packing.js')},
+    {label:t('소장품 대여·반납 창구','Collection loan desk'), load:() => import('./loan-relay.js')},
   ];
 
   async function workshop(game, run, backToShow) {
@@ -235,7 +236,7 @@ export function openTour({parent, rows, records, options, en, province}) {
       if (!active()) return;
       loading.hidden = true;
       mount({
-        root:stage, en, theme:run.theme, level:run.level, host:venue(run), sites,
+        root:stage, en, theme:run.theme, level:run.level, host:venue(run), sites, region:province,
         seed:run.seed, ids:run.items.slice(), items:artifacts(run.items,en),
         el, button:act, t, signal,
         done({stars}) {
