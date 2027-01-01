@@ -129,7 +129,7 @@ export function createIslandReturn(config = {}) {
   function select(input) {
     const plan = routePlan(input);
     if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
-    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: null });
+    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: Number(input.day || 0), plan, interruptedFrom: null });
   }
   function depart(at = state.plan?.departure) {
     if (state.status !== RETURN_STATUS.BOARDING || !state.plan) return fail('승선할 귀환 여정이 없습니다.');
