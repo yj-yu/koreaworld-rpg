@@ -652,7 +652,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       };
       for (const p of photos) card(p, !!state.photos[p.id]);
       const page = harvest?.summary?.(state.orchardHarvest, walk?.today?.() ?? 0, english());
-      if (page) card({ id: harvestId, name: page.title, tip: page.tip }, page.got);
+      if (page) card({ id: harvestId, name: page.title, tip: page.tip + (page.nextSeason ? (english() ? ' Next visit: ' + page.nextSeason + '.' : ' 다음 방문: ' + page.nextSeason + '.') : '') }, page.got);
       const series = () => {
         if (token !== cityTok || !open || tab !== QI[21]) return;
         const page = walk.summary(state.orchard, walk.today(), english());
