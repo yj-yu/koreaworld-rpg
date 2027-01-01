@@ -234,7 +234,6 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
-    KoopMaterials::FOutdoorInputs Outdoor;
     KoopSurfaces::FOfficeSheet Sheet;
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
@@ -251,9 +250,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     else KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
-                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr,
-                          Finish==KoopSurfaces::EFinish::JamsilCurtain ? &Outdoor : nullptr);
-    if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material,Outdoor)) return nullptr;
+                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+    if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Yeouido && !KoopYeouidoFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::JamsilLights && !KoopJamsilLenses::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Lighthouse && !KoopBeaconFinish::Bind(Material)) return nullptr;
