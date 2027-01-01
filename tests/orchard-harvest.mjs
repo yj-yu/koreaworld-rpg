@@ -38,6 +38,9 @@ assert.equal(save.farm.visits, 5);
 assert.equal(save.farm.history.length, 5);
 assert.equal(summary(save, 200).farm.history.at(-1).reward, 0);
 assert.equal(save.farm.quality >= before.farm.quality, true);
+for (let i = 0; i < 12; i++) run(0,['careful','premium','crate']);
+assert.equal(save.farm.history.length, 15);
+assert.equal(summary(save, 200).journal.length, 15);
 
 let paused = begin(null, 40);
 let r = step(null, paused, best[paused.weather], 40);
