@@ -187,7 +187,7 @@ export function screens(ui, state, actions) {
       + btn(t('cancel'), actions.cancel, 'k', ride.busy);
   }
 
-  const history = () => historyPage(ui, pack);
+  const history = () => historyPage(ui, pack, state.settlement);
   const render = { neighbors, connecting: () => note(t('loading')), interchange, home, directory, destination: directory, board, sequence, plan, riding, history,
     loading: () => note(t('loading')), error: () => note(t('unavailable')) + btn(t('retry'), actions.reload) };
   const close = state.screen === 'home' ? 'classic' : state.screen === 'plan' && state.transfer ? 'cancelPlan' : null;
