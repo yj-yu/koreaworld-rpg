@@ -50,6 +50,7 @@
 #include "KoopObservatory.h"
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
+#include "KoopJeongjeon.h"
 #include "KoopPalaceFinish.h"
 #include "KoopPalaceRelief.h"
 #include <type_traits>
@@ -697,6 +698,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
+    const bool bShrineTimber=Finish==KoopSurfaces::EFinish::JeongjeonTimber;
     const bool bStone=Finish==KoopSurfaces::EFinish::GateStone;
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
@@ -705,7 +707,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // Untextured landmarks share a material per finish.
-    const FString Graph=(bSteel || bGallery) ? FString() :
+    const FString Graph=(bSteel || bGallery || bShrineTimber) ? FString() :
         (bBeacon || bObservatory) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
@@ -713,7 +715,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
                   const auto* Raster,const KoopGate::Surface* Distant=nullptr,float SourceSize=0.f)
     {
         UMaterialInterface* Material=nullptr;
-        if (bSteel || bGallery)
+        if (bSteel || bGallery || bShrineTimber)
         {
             // Untextured geometry shares the existing vertex paint and PBR settings.
             const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
@@ -798,6 +800,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bGold ? TEXT("KOOP_YEOUIDO") :
+            bShrineTimber ? TEXT("KOOP_JEONGJEON_TIMBER") :
             bObservatory ? TEXT("KOOP_CHEOMSEONGDAE") :
             bStone ? TEXT("KOOP_GATE_STONE") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
@@ -816,6 +819,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
     constexpr const KoopGate::Surface* NoRaster=nullptr;
+    if (bShrineTimber)
+    {
+        KoopJeongjeon::Timber Full,Street;
+        return Full.Form(Input) && Street.Form(Input,true) && Save(Full,nullptr,&Street,nullptr,.63f);
+    }
     if (bObservatory)
     {
         KoopGate::Observatory Full,Street;

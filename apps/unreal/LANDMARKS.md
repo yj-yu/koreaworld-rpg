@@ -213,6 +213,10 @@
 
 [정전 반사광](Source/KOOPWorldEditor/KoopHallLight.h)은 회전된 면의 방향과 원래 칠을 한 번씩 적용합니다. 방향 세 값과 밝기 두 값은 `World.json`의 `shrineBounce`로 전달합니다. 웹의 수식이 바뀌면 변환기의 수식 확인과 셰이더를 함께 수정합니다. 새로 변환한 뒤 낮, 해질녘, 밤에 월대에서 정전을 바라보고 뒤로 돌아가 목재와 기와의 반사광을 비교합니다. 원본은 KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0입니다.
 
+[목재 가공](Source/KOOPWorldEditor/KoopJeongjeon.h)은 [원본 생성기](../../scripts/blender/gen_hero_jongmyo.py)의 앞뒤 기둥 40개를 연결된 면으로 찾습니다. 네 단면에서 중심, 반지름, 높이, 칠을 읽어 배흘림을 보간합니다. 끝의 둥근 모서리와 세로 자국은 근접 표현을 위한 추정입니다. 원본의 `Timber_Dancheong`만 `shrineSurface`로 구분해 PC 상세 모드에서 사용합니다. 별도 교체 모델과 다른 건물에는 적용하지 않습니다.
+
+`KOOP_JEONGJEON_TIMBER`와 `KOOP_LANDMARK_LOD` 로그를 확인합니다. Nanite용은 원주를 144구간으로, 일반 렌더링용은 36구간으로 나눕니다. 일반 렌더링의 화면 크기가 0.63 아래로 내려가면 원본을 씁니다. 회랑에서 앞뒤 기둥의 배흘림, 주춧돌과 이음부, 조명 방향을 차례로 봅니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -497,6 +501,10 @@ The [relief bake](Source/KOOPWorldEditor/KoopPalaceRelief.h) replaces only the t
 Check the order and vertex counts of the [four original parts](../../contributions/assets/jongmyo.json). The [converter](../../tools/pc/world/hall-light.mjs) reads the GLB emission again on a mesh cache hit. It uses the [web material hook](../../src/surface-highlights.js) and [site schedule](../../src/landmarks/glow.js) for reflected colour on timber and roof tiles and for the night lights. The stone platform and authored replacements keep their own bindings.
 
 The [Unreal bounce](Source/KOOPWorldEditor/KoopHallLight.h) uses the world direction after placement and the original paint once. The three direction components and two weights travel in `World.json` as `shrineBounce`. When changing the equation, update both the converter check and the shader. Inspect the wood and roof from the raised platform and behind the hall at noon, sunset and night. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
+
+The [timber bake](Source/KOOPWorldEditor/KoopJeongjeon.h) finds the 40 connected column shells from the [web generator](../../scripts/blender/gen_hero_jongmyo.py). Interpolate the measured four rings of each shaft, preserving the centre, entasis, heights and original paint. The roundovers and faint longitudinal facets are estimates for close views. Only the original `Timber_Dancheong` marked by `shrineSurface` selects this PC detail. Leave replacements and unrelated buildings alone.
+
+Check `KOOP_JEONGJEON_TIMBER` and `KOOP_LANDMARK_LOD`. Nanite receives 144 sections around each column. Conventional rendering uses 36 and returns to the source at screen size 0.63. Walk both galleries to inspect the changing radius, contact with the plinth and direction of reflected light.
 
 ### Cheomseongdae in Gyeongju
 

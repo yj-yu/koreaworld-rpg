@@ -372,6 +372,9 @@ class LocalTools(unittest.TestCase):
         p = {"shrineBounce": [-.25, -.38, .89, .24, .76], "twoSided": True,
              "vertexLight": "always", "material": "prop"}
         prepare.check_shrine_light(model, "base", p)
+        prepare.check_shrine_light(model, "base", {**p, "shrineSurface": "Timber_Dancheong"})
+        with self.assertRaises(ValueError):
+            prepare.check_shrine_light(model, "base", {**p, "shrineSurface": "Bronze_Gold"})
         for fields in ({"twoSided": False}, {"alpha": "BLEND"}, {"maps": {}}, {"lampRamp": [0, 1, 2]},
                        {"shrineBounce": [0, 0, 0, 1, 0]}, {"shrineBounce": [1, 0, 0, 1]},
                        {"shrineBounce": [1, 0, 0, 1, -1]}, {"shrineBounce": [False, 0, 1, 0, 1]},

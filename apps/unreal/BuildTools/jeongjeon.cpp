@@ -1,0 +1,89 @@
+#include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
+#include "../Source/KOOPWorldEditor/KoopJeongjeon.h"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+
+using namespace KoopJeongjeon;
+static_assert(KoopSurfaces::HasRaster(KoopSurfaces::EFinish::JeongjeonTimber));
+
+static void Check(const View& Wood,bool Street)
+{
+    Timber Cut;
+    assert(Cut.Form(Wood,Street) && Cut.Columns==40);
+    assert(Cut.Indices/3<(Street ? 70000u : 640000u));
+    Id First=0,Count=0;
+    const unsigned Width=Street ? 37 : 145;
+    for (const auto& Piece:Pieces(Wood))
+    {
+        const auto A=Cut.At(First);
+        if (A.Tags[0]!=1.f)
+        {
+            for (Id I:Piece.Points)
+            {
+                const auto V=Wood.At(I);
+                assert(!std::memcmp(&V,&Cut.At(First++),sizeof(V)));
+            }
+            continue;
+        }
+        Profile Fit;
+        assert(Fit.Read(Wood,Piece));
+        ++Count;
+        unsigned Rings=0;
+        double High=0.;
+        unsigned Sampled=0;
+        for (;;)
+        {
+            assert(First+Width<=Cut.Vertices);
+            const auto L=Cut.At(First),R=Cut.At(First+Width-1);
+            assert(!std::memcmp(L.P,R.P,sizeof(L.P)) && !std::memcmp(L.N,R.N,sizeof(L.N)));
+            assert(L.UV[0]==0.f && R.UV[0]==1.f);
+            const bool Last=std::abs(L.P[2]-Fit.Height[3])<.01;
+            const double Bias=(!Rings || Last) ? .35 : 0.;
+            double Radius=0.;
+            for (unsigned K=0;K<Width-1;++K)
+            {
+                const auto& V=Cut.At(First+K);
+                const double X=V.P[0]-Fit.X,Y=V.P[1]-Fit.Y;
+                Radius+=std::hypot(X,Y)/(Width-1);
+                assert(V.Tags[0]==1.f && X*V.N[0]+Y*V.N[1]>9.);
+                assert(std::abs(KoopGate::Length(KoopGate::Normal(V))-1.)<.00001);
+                assert(V.Colour[0]>V.Colour[1]*8.f && V.Colour[3]==1.f);
+            }
+            for (int K=0;K<4;++K) if (std::abs(L.P[2]-Fit.Height[K])<.01)
+            {
+                ++Sampled;
+                assert(std::abs(Fit.Radius[K]-Radius-Bias)<.002);
+            }
+            High=std::max(High,Radius);
+            First+=Width;
+            ++Rings;
+            if (Last) break;
+        }
+        assert(Sampled==4 && std::abs(High-Fit.Radius[1])<.002);
+    }
+    assert(First==Cut.Vertices && Count==40);
+    for (Id T=0;T<Cut.Indices;T+=3)
+    {
+        using namespace KoopGate;
+        const auto& A=Cut.At(Cut.Index(T));
+        if (!A.Tags[0]) continue;
+        const auto B=Delta(Position(Cut.At(Cut.Index(T+1))),Position(A));
+        const auto C=Delta(Position(Cut.At(Cut.Index(T+2))),Position(A));
+        assert(Dot(Cross(C,B),Normal(A))>.001);
+    }
+    std::cout<<"[PASS] Jeongjeon "<<(Street ? "street" : "close")<<", "<<Count
+             <<" turned columns, "<<Cut.Indices/3<<" triangles\n";
+}
+
+int main()
+{
+    std::ifstream In("jeongjeon-timber.kwm",std::ios::binary);
+    assert(In);
+    std::vector<std::uint8_t> Bytes((std::istreambuf_iterator<char>(In)),std::istreambuf_iterator<char>());
+    View Wood;
+    assert(Wood.Open(Bytes.data(),Bytes.size()));
+    Check(Wood,false);
+    Check(Wood,true);
+}

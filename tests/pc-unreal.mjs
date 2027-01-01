@@ -83,6 +83,8 @@ try {
           vertices:prim.getAttribute('POSITION').getCount(),indices:prim.getIndices().getCount()};
         panels.push(p);
         byMaterial.set(prim.getMaterial().getName(),p);
+        if (site==='jongmyo' && prim.getMaterial().getName()==='Timber_Dancheong')
+          writeFileSync(join(out,'jeongjeon-timber.kwm'),encodeMesh(n,prim));
         if (site==='changdeokgung' && ['Timber_Dancheong','Bronze_Gold'].includes(prim.getMaterial().getName()))
           writeFileSync(join(out,prim.getMaterial().getName()+'.kwm'),encodeMesh(n,prim));
       }
@@ -104,6 +106,8 @@ try {
         }
       }
     } else {
+      assert.equal(wood.shrineSurface,'Timber_Dancheong');
+      assert.equal(tile.shrineSurface,'Roof_Giwa');
       assert.deepEqual(wood.lampTint,[.19,.115,.054]);
       assert.deepEqual(tile.lampTint,[.068,.081,.11]);
       assert.deepEqual(byMaterial.get('Night_Emissive').lampTint,[.32,.176,.0704]);
@@ -116,6 +120,7 @@ try {
     }
     const previous=structuredClone(levels);
     wood.lampPower=99;
+    tile.shrineSurface='Unknown';
     delete tile.shrineBounce;
     tile.palaceSurface='Unknown';
     finishHall(id,levels,hall);
@@ -281,8 +286,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
-    const heavy=['gates','observatory','palace','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+    const heavy=['gates','observatory','palace','jeongjeon','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);

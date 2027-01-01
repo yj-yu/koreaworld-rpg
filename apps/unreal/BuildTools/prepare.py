@@ -444,6 +444,8 @@ def check_palace(model, tier, part):
 
 def check_shrine_light(model, tier, part):
     values = part.get("shrineBounce")
+    if "shrineSurface" in part:
+        ensure(part["shrineSurface"] in ("Timber_Dancheong", "Roof_Giwa"), "Invalid Jeongjeon surface")
     ensure(model == "models/heroes/jongmyo" and tier == "base" and part.get("material") == "prop"
            and part.get("twoSided") is True and part.get("vertexLight") == "always"
            and not ({"alpha", "maps", "lampRamp"} & part.keys())
@@ -1037,7 +1039,7 @@ def check_pack(directory):
                 check_light(part, placements=placements.get(name, ()))
                 if "palaceSurface" in part:
                     check_palace(name, variant["tier"], part)
-                if "shrineBounce" in part:
+                if "shrineBounce" in part or "shrineSurface" in part:
                     check_shrine_light(name, variant["tier"], part)
                 digest = part["hash"]
                 material = part["material"]

@@ -52,6 +52,7 @@ function appearance(mat,name,site,node) {
           throw Error('Changed Injeongjeon material coordinates');
         patch.palaceSurface=name;
       } else {
+        patch.shrineSurface=name;
         patch.shrineBounce=shrineBounce(shader);
         patch.vertexLight='always';
       }
@@ -80,6 +81,7 @@ export function finishHall(id,variants,doc) {
         p.indices!==prim.getIndices()?.getCount()) throw Error('Stale hall material order');
     // A previous visit's shaded part can come from the cache. Restore
     // its GLB defaults before applying this build's browser colour.
+    delete p.shrineSurface;
     delete p.shrineBounce;
     delete p.palaceSurface;
     delete p.vertexLight;
