@@ -156,7 +156,15 @@ export function createIslandReturn(config = {}) {
   }
   function cancel(at = state.now, reason = 'cancelled') {
     if (!state.plan) return fail('취소할 여정이 없습니다.');
-    const alternative = routePlan({ now: at, day: state.day || 0, finalStop: state.plan.finalStop });
+    const current = routes.map(normalizeRoute).find(r => r.id === state.plan.routeId);
+    const ordered = current?.alternatives?.length ? current.alternatives : routes.map(r => r.id).filter(id => id !== state.plan.routeId);
+    let alternative = null;
+    for (const id of ordered) {
+      const candidate = routePlan({ routeId: id, now: at, day: state.day || 0, finalStop: state.plan.finalStop });
+      if (!['next-day-ferry', 'port-arrival-no-connection'].includes(candidate.reason)) { alternative = candidate; break; }
+      alternative ||= candidate;
+    }
+    alternative ||= routePlan({ now: at, day: state.day || 0, finalStop: state.plan.finalStop });
     if (alternative.reason === 'next-day-ferry') return emit('cancel', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-ferry', plan: null });
     return emit('cancel', { status: RETURN_STATUS.BOARDING, now: at, reason, plan: alternative, interruptedFrom: state.plan.routeId });
   }

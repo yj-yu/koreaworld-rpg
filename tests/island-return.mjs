@@ -23,18 +23,18 @@ assert.equal(late.snapshot().status, RETURN_STATUS.INTERRUPTED);
 assert.equal(late.snapshot().reason, 'next-day-connection');
 
 // An explicit alternative sailing can be selected after cancellation.
-const altRoutes = [routes[0], { id: 'mokpo-jeju', from: 'mokpo', to: 'jeju', sailMinutes: 120, boardingMinutes: 10,
+const altRoutes = [{ ...routes[0], alternatives: ['mokpo-jeju'] }, { id: 'mokpo-jeju', from: 'mokpo', to: 'jeju', sailMinutes: 120, boardingMinutes: 10,
   services: [{ id: 'alt', from: 'mokpo', to: 'jeju', departures: [13 * 60], sailMinutes: 120 }] }];
 const altBuses = { 'jeju-port-gate': [{ id: 'late-bus', to: 'home', departures: [16 * 60], rideMinutes: 35 }] };
 const run = createIslandReturn({ routes: altRoutes, ports, buses: altBuses });
 run.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 const cancelled = run.cancel(7 * 60 + 30, 'weather');
 assert.equal(cancelled.status, RETURN_STATUS.BOARDING);
-assert.equal(cancelled.plan.routeId, 'wando-jeju');
+assert.equal(cancelled.plan.routeId, 'mokpo-jeju');
 
 // Save/restore preserves an interrupted trip and completion is idempotent.
-run.depart(8 * 60);
-run.interrupt(8 * 60 + 5, 'closed-tab');
+run.depart(13 * 60);
+run.interrupt(13 * 60 + 5, 'closed-tab');
 const saved = run.save();
 const restored = createIslandReturn({ routes: altRoutes, ports, buses: altBuses });
 restored.restore(saved);
