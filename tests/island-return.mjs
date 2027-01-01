@@ -87,4 +87,31 @@ const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['mi
 ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
 
-// Overnight accounting: the next-day ferry arrives on the same next day, not day+2.\nassert.equal(next.plan.arrivalDay, 4);\nassert.equal(next.bus.day, 4);\nassert.equal(next.sameDay, true);\n\n// Player-facing delay path: the ferry still arrives, but the last bus becomes a\n// next-day connection and can be resumed without losing the saved plan.\nconst delayed = createIslandReturn({ routes, ports, buses });\ndelayed.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });\ndelayed.depart(8 * 60);\nconst delayedState = delayed.arrive(8 * 60 + 90 + 180, 180);\nassert.equal(delayedState.plan.delayMinutes, 180);\nassert.equal(delayedState.plan.arrivalDay, 3);\ndelayed.reachStop(delayedState.plan.arrival + delayedState.plan.walkMinutes);\nassert.equal(delayed.snapshot().status, RETURN_STATUS.INTERRUPTED);\nassert.equal(delayed.snapshot().reason, 'next-day-connection');\nconst delayedSaved = delayed.save();\nconst delayedRestored = createIslandReturn({ routes, ports, buses });\ndelayedRestored.restore(delayedSaved);\nassert.equal(delayedRestored.resume().status, RETURN_STATUS.PORT_WALK);\n\nconsole.log('island-return: 10 scenarios passed');
+// Overnight accounting: the next-day ferry arrives on the same next day, not day+2.
+assert.equal(next.plan.arrivalDay, 4);
+assert.equal(next.bus.day, 4);
+assert.equal(next.sameDay, true);
+
+// Player-facing delay path: the ferry still arrives, but the last bus becomes a
+// next-day connection and can be resumed without losing the saved plan.
+const delayed = createIslandReturn({ routes, ports, buses });
+delayed.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+delayed.depart(8 * 60);
+const delayedState = delayed.arrive(8 * 60 + 90 + 180, 180);
+assert.equal(delayedState.plan.delayMinutes, 180);
+assert.equal(delayedState.plan.arrivalDay, 3);
+delayed.reachStop(delayedState.plan.arrival + delayedState.plan.walkMinutes);
+assert.equal(delayed.snapshot().status, RETURN_STATUS.INTERRUPTED);
+assert.equal(delayed.snapshot().reason, 'next-day-connection');
+const delayedSaved = delayed.save();
+const delayedRestored = createIslandReturn({ routes, ports, buses });
+delayedRestored.restore(delayedSaved);
+assert.equal(delayedRestored.resume().status, RETURN_STATUS.PORT_WALK);
+assert.equal(delayedRestored.waitForConnection(delayedRestored.snapshot().plan.bus.at).status, RETURN_STATUS.BUS_WAIT);
+delayedRestored.boardBus(delayedRestored.snapshot().plan.bus.at);
+delayedRestored.complete(delayedRestored.snapshot().plan.bus.at + 35);
+assert.equal(delayedRestored.snapshot().rewardGranted, true);
+delayedRestored.complete(delayedRestored.snapshot().plan.bus.at + 40);
+assert.equal(delayedRestored.snapshot().rewardGranted, false);
+
+console.log('island-return: 10 scenarios passed');
