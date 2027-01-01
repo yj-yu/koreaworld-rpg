@@ -57143,5 +57143,8 @@
   "인력 비용": "Crew cost",
   "캠페인 예산을 초과했습니다": "Campaign budget exceeded",
   "기록관과 안전요원을 모든 현장에 배치해야 합니다": "Assign archivists and safety staff to every site",
-  "접근성팀이 필요한 현장을 담당하지 않았습니다": "Assign the accessibility team to required sites"
+  "접근성팀이 필요한 현장을 담당하지 않았습니다": "Assign the accessibility team to required sites",
+  "미해결 계절 사건": "Unresolved seasonal events",
+  "추가 일정": "Extra schedule",
+  "계절 사건을 먼저 해결해야 합니다": "Resolve seasonal events first"
 }

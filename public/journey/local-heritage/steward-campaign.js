@@ -1,4 +1,5 @@
 import { addRepair, createCase, scorePlan, siteById, sites } from './steward-model.js';
+import { eventImpact, eventsForSeason, migrateEvents } from './steward-events.js';
 import { buildAccessibleRoute, scheduleSeason } from './steward-route.js';
 import { autoAllocate, evaluateAllocation, migrateAllocation } from './steward-resources.js';
 
@@ -27,6 +28,7 @@ export function createCampaign(ids, season, mode = '보행', budget = 300) {
     spent: 0,
     required,
     completed: false,
+    events: eventsForSeason(season, selected.join(',')),
     future: {}
   };
   campaign.allocation = autoAllocate(campaign).plan;
@@ -54,18 +56,22 @@ export function evaluateCampaign(campaign) {
   const withinBudget = budgetUsed <= Number(campaign?.budget || 0);
   const accessible = campaign?.route?.accessible !== false;
   const resources = evaluateAllocation(campaign?.allocation, campaign);
+  const impact = eventImpact(campaign?.events);
   const resourcePenalty = resources.feasible ? 0 : 15;
+  const eventPenalty = impact.unresolved * 8 + impact.deferred * 3;
   return {
-    score: Math.max(0, Math.min(100, score - (withinBudget ? 0 : 20) - (accessible ? 0 : 15) - resourcePenalty)),
-    complete: complete && withinBudget && accessible && resources.feasible,
+    score: Math.max(0, Math.min(100, score - (withinBudget ? 0 : 20) - (accessible ? 0 : 15) - resourcePenalty - eventPenalty)),
+    complete: complete && withinBudget && accessible && resources.feasible && impact.unresolved === 0,
     sites: states.length,
     budgetUsed,
     budget: Number(campaign?.budget || 0),
     accessible,
     resources,
+    impact,
     reasons: [
       ...results.flatMap(result => result.reasons),
       ...resources.reasons,
+      ...(impact.unresolved ? ['계절 사건을 먼저 해결해야 합니다'] : []),
       ...(!withinBudget ? ['캠페인 예산을 초과했습니다'] : []),
       ...(!accessible ? ['접근성 경로를 다시 선택해야 합니다'] : [])
     ]
@@ -86,7 +92,9 @@ export function campaignSummary(campaign) {
     budget: result.budget,
     people: result.resources.people,
     resourceCost: result.resources.cost,
-    resourcesFeasible: result.resources.feasible
+    resourcesFeasible: result.resources.feasible,
+    events: result.impact.unresolved + result.impact.deferred,
+    eventDays: result.impact.days
   };
 }
 
@@ -104,7 +112,8 @@ export function migrateCampaign(raw) {
     route: source.route || base.route,
     schedule: source.schedule || base.schedule,
     future: source.future || {},
-    allocation: migrateAllocation(source.allocation, selected)
+    allocation: migrateAllocation(source.allocation, selected),
+    events: migrateEvents(source.events, source.season, selected.join(','))
   };
 }
 

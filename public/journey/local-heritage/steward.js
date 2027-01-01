@@ -61,6 +61,7 @@ export function openStewardship(province = '') {
     element('p', campaignOutput, tr('보존 현장 선택') + ': ' + summary.sites + ' / ' + tr('예상 일수') + ': ' + summary.days);
     element('p', campaignOutput, tr('순회 거리') + ': ' + summary.distance + ' km / ' + tr('계획 점수') + ': ' + summary.score);
     element('p', campaignOutput, tr('배치 인력') + ': ' + summary.people + ' / ' + tr('인력 비용') + ': ' + summary.resourceCost);
+    element('p', campaignOutput, tr('미해결 계절 사건') + ': ' + summary.events + ' / ' + tr('추가 일정') + ': ' + summary.eventDays);
     element('small', campaignOutput, siteNames(campaign).join(' → '));
     const saveCampaignButton = button(campaignOutput, tr('캠페인 계획 저장'), () => {
       const saved = writeCampaign(campaign);
