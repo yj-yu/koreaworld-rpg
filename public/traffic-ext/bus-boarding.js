@@ -72,7 +72,7 @@ export function createBusBoarding(c) {
   const storage = globalThis.localStorage;
   const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
   const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 4)?.map(d => ({
-    bus: d.bus && retryId(d.bus), target: c.service?.()?.wish, min: d.min,
+    bus: d.bus && retryId(d.bus), target: c.service?.()?.wish || recovery.selection?.target, min: d.min,
     available: !!d.bus,
   })) || [];
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
@@ -85,7 +85,14 @@ export function createBusBoarding(c) {
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
   const retryId = a => a?.spawnN ?? a?.id ?? a?.krt;
-  const restoreChoice = S => { const saved = recovery.selection; if (S && saved && !S.wish && saved.target) S.select?.(saved.target, saved.point); };
+  const restoreChoice = S => {
+    const saved = recovery.selection;
+    if (!S || !saved?.target || S.wish) return false;
+    if (S.select) S.select(saved.target, saved.point);
+    else S.wish = saved.target;
+    rememberDeparture(S);
+    return true;
+  };
 
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
@@ -328,6 +335,7 @@ export function createBusBoarding(c) {
     if (placesAt !== routes || placesN !== stop || service !== S) {
       clearPlaces();
       placesAt = routes; placesN = stop; service = S;
+      restoreChoice(S);
       places = S.places(stop);
       warmPlaces();
       if (S.wish && places.length && !places.some(p => chosen(S, p))) {
@@ -573,7 +581,7 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, style, text, row, btn, jump, dest, shown = '';
+  let bar, style, text, row, btn, jump, dest, cancel, shown = '';
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -597,15 +605,29 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         if (CR) CR.sweep();
         else if (places.length) timetable.request();
       }
-      const list = priced(), S = c.service?.();
-      picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
+      const S = c.service?.();
+      restoreChoice(S);
+      const list = priced();
+      picker.toggle(list, S?.wish || recovery.selection?.target || '', S?.target, S?.minute, passengerAge());
     });
-    row = D.createElement('div'); row.append(jump, dest, btn); bar.append(text, row); D.body.append(bar);
+    cancel = D.createElement('button'); cancel.type = 'button'; cancel.className = 'on';
+    cancel.addEventListener('click', e => {
+      e.stopPropagation(); cancel.blur();
+      if (c.rider()) return;
+      const S = c.service?.();
+      recovery.cancel('사용자 취소');
+      if (S) S.wish = '';
+      departure = '';
+      picker.close();
+      view();
+    });
+    row = D.createElement('div'); row.append(jump, dest, cancel, btn); bar.append(text, row); D.body.append(bar);
   }
   const brief = s => place(shortStop(s)); // 단추에는 '시외버스터미널' 같은 뒷말을 뺀다
   const placed = s => s ? place(s) : tr(T.stop);
   function view() {
     const bus = c.rider();
+    restoreChoice(c.service?.());
     let head = '', line = '', act = '', on = false, skippable = false, to = '';
     if (bus) {
       const o = open(bus) >= .5;
@@ -642,7 +664,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     const host = bus && document.getElementById('bus-walk');
     if (!to || bus) picker.close();
     else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
-    if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
+    if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); }
     // A short walk across the stop may end before any notice is due.
     // Build the hidden bar and its listeners only with the first message.
     if (!bar && !bus && !act && !line) return;
@@ -651,6 +673,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (!bar) build();
     shown = key; bar.hidden = !!host || !act && !line; if (bar.dataset) bar.dataset.fold = act === 'on' || act === 'off2' ? '' : 1; // 문이 열려 있을 때는 접지 않는다(ui/messages.js)
     text.replaceChildren(head); if (line) { const s = document.createElement('small'); s.textContent = line; text.append(s); }
+    const rs = recovery.status();
+    const canCancel = !bus && rs.selected && rs.transfer?.status !== 'boarded';
+    cancel.hidden = !canCancel;
+    if (canCancel) cancel.textContent = tr('여행 취소');
     dest.hidden = !to; if (to) {
       const rs = recovery.status();
       dest.textContent = rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked'
@@ -759,6 +785,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       clearPlaces();
       btn?.remove?.();
       dest?.remove?.();
+      cancel?.remove?.();
       bar?.remove();
       style?.remove?.();
       picker.close();
