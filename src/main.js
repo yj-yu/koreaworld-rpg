@@ -1381,6 +1381,22 @@ const G = {
   get ui() { return R.ui; }, ensureUi,
   get modalOpen() { return !!(R.ui?.isOpen || anyOpen()); },
   areaAt: (x, z) => { const q = toLL(x, z), n = detectSeoulDistrictStrict(...q)?.name; return n ? { sido: '서울', gu: n } : krDong?.at(...q) ?? null; },
+  // 오일장 출하를 폰 앱에서 열 수 있게 연결한다. 패널 자체는 번들 밖에서
+  // 지연 로드하므로 초기 로딩·모바일 메모리 예산에는 영향을 주지 않는다.
+  phoneApps: [{
+    id: 'shipment', e: '🥬', l: window.__i18n?.on ? 'Market shipment' : '오일장 출하', c: '#6b8b79',
+    render: ui => {
+      const api = ensureFieldShipment();
+      if (!api?.then) return ui.note(window.__i18n?.on ? 'Loading market shipment…' : '오일장 출하를 불러오는 중…');
+      let book;
+      api.then(x => { book = x.book; ui.refresh(true); }).catch(() => {});
+      const open = () => api.then(x => x.open()).catch(() => toast(window.__i18n?.on ? 'Shipment panel unavailable.' : '출하 패널을 열 수 없어요.'));
+      const summary = book?.getSettlementSummary?.();
+      const inventory = book?.getInventoryReport?.() || [];
+      const line = summary ? `${window.__i18n?.on ? 'Reserved' : '예약 잔여'} ${summary.reservedQuantity} · ${window.__i18n?.on ? 'Due' : '정산 대기'} ${summary.deliveredUnsettledQuantity} · ${Math.round(summary.cash).toLocaleString()}원` : (window.__i18n?.on ? 'Open the panel to load your market book.' : '패널을 열어 장날별 물량을 불러오세요.');
+      return ui.card(window.__i18n?.on ? 'Market shipment ledger' : '오일장 출하 장부', ui.m(line) + ui.m(inventory.map(x => `${x.name} ${x.available}${x.unit}`).join(' · ')) + ui.btn(window.__i18n?.on ? 'Open shipment panel' : '출하 패널 열기', open, 'k'));
+    },
+  }],
   setSkinMode, makePerson, getPerson, toggleCar, flyTo, phone: togglePhone, economy: ensureEcon, fieldShipment: ensureFieldShipment, zeroHitch, THREE, online: univOnline, manifest, st, teleport, safeTeleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, wadeAt: cgcFloorAt, bounds, renderer, scene, camera, keys, tick, velVec,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;

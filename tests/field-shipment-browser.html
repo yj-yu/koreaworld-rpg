@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>KW23 field shipment browser flow</title>
+<body><main id="result">running</main>
+<script type="module">
+import { createFieldShipment } from '../public/economy/field-shipment.js';
+
+const result = document.querySelector('#result');
+const plan = { countyId: 'goseong', marketDays: [
+  { id: 'm-05', day: '2027-01-05', label: '고성 오일장', capacity: 12 },
+  { id: 'm-10', day: '2027-01-10', label: '고성 오일장', capacity: 12 },
+] };
+const click = (selector) => document.querySelector(selector).click();
+const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+
+try {
+  localStorage.clear();
+  const shipment = createFieldShipment({ toast: message => { result.dataset.toast = message; } });
+  shipment.setPlan(plan);
+  shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }]);
+  shipment.open();
+  document.querySelector('[data-field="qty"]').value = '4';
+  click('[data-action="reserve"]'); await wait();
+  const id = shipment.snapshot().shipments[Object.keys(shipment.snapshot().shipments)[0]].id;
+  document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
+  click(`[data-action="deliver"][data-id="${id}"]`); await wait();
+  document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
+  click(`[data-action="deliver"][data-id="${id}"]`); await wait();
+  click(`[data-action="settle"][data-id="${id}"]`); await wait();
+  const settled = shipment.snapshot();
+  if (settled.cash !== 36000 || settled.shipments[id].status !== 'settled') throw Error('settlement did not reach saved game state');
+  click('[data-action="close"]'); shipment.open(); await wait();
+  const reopened = shipment.snapshot();
+  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment')) throw Error('re-entry lost shipment ledger');
+  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: reopened.shipments[id].status, inventory: shipment.book.getConservationReport() });
+} catch (error) {
+  result.textContent = JSON.stringify({ ok: false, error: error.message });
+}
+</script>

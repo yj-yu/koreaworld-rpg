@@ -156,6 +156,18 @@ function apiFor(s) {
         };
       });
     },
+    getConservationReport() {
+      return Object.values(s.lots).map(lot => {
+        const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+        const available = lot.available;
+        const reserved = rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0);
+        const delivered = rows.reduce((n, x) => n + x.delivered, 0);
+        // A cancelled remainder is already returned to `available`; counting it
+        // again here would create a false surplus after a cancel/revisit cycle.
+        const conserved = available + reserved + delivered;
+        return { id: lot.id, cropId: lot.cropId, unit: lot.unit, available, reserved, delivered, conserved };
+      });
+    },
     getMarketDayReport(marketId) {
       const market = findMarket(s, marketId);
       const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
