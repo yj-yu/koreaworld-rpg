@@ -98,7 +98,7 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
   }
   candidates.sort((a, b) => a.departure - b.departure || a.routeId.localeCompare(b.routeId));
   const usable = candidates.find(x => x.bus);
-  if (usable) return { ...usable, reason: usable.sameDay ? 'connected' : 'next-day-connection', candidates };
+  if (usable) return { ...usable, reason: usable.departureDay > day ? 'next-day-ferry' : (usable.sameDay ? 'connected' : 'next-day-connection'), candidates };
   const ferryOnly = candidates[0];
   if (ferryOnly) return { ...ferryOnly, reason: 'port-arrival-no-connection', bus: null, candidates };
   return { reason: 'next-day-ferry', candidates: [] };
@@ -126,7 +126,7 @@ export function createIslandReturn(config = {}) {
 
   function select(input) {
     const plan = routePlan(input);
-    if (plan.reason === 'next-day-ferry') return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
+    if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
     return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: null });
   }
   function depart(at = state.plan?.departure) {
