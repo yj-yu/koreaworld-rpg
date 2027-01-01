@@ -335,6 +335,12 @@ const ensureCity = once(() => {
 
 // 도시 뉴스,이벤트(축제, 명절, 정체, 사고, 특보): 번들 밖 모듈(public/news), G.news를 스스로 단다
 const ensureNews = once(() => import(/* @vite-ignore */ new URL('news/news.js', D.baseURI).href).then(m => m.createNews({ G: window.__game, toast, toXZ, THREE })));
+
+// Island return is a real player-facing travel loop: route choice, ferry arrival,
+// port walk, last-bus recovery, cancellation alternatives and save/restore.
+const ensureIslandReturn = once(() => import(/* @vite-ignore */ new URL('traffic-ext/island-return-ui.js', D.baseURI).href)
+  .then(m => m.mountIslandReturn({ G: window.__game, toast }))
+  .catch(e => { console.warn('[island-return]', e); return null; }));
 // 수영(한강, 호수, 바다): 번들 밖 모듈(public/swim), walking.js의 st.swim 고리를 단다
 const ensureSwim = once(() => import(/* @vite-ignore */ new URL('swim/swim.js', D.baseURI).href).then(m => m.createSwim({ G: window.__game, toast, THREE })));
 
@@ -1372,7 +1378,8 @@ const G = {
   get snu() { return zones.get('snu'); }, pacer: null, get perf() { return env.perf; },
   streamer, env, hanRiver, map, toast, place: () => spdWs.split('|'), ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
-  get ui() { return R.ui; }, ensureUi,
+  get ui() { return R.ui; }, ensureUi, ensureIslandReturn,
+  get islandReturn() { return R.islandReturn || window.__islandReturn; },
   get modalOpen() { return !!(R.ui?.isOpen || anyOpen()); },
   areaAt: (x, z) => { const q = toLL(x, z), n = detectSeoulDistrictStrict(...q)?.name; return n ? { sido: '서울', gu: n } : krDong?.at(...q) ?? null; },
   setSkinMode, makePerson, getPerson, toggleCar, flyTo, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, safeTeleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, wadeAt: cgcFloorAt, bounds, renderer, scene, camera, keys, tick, velVec,
@@ -1387,4 +1394,5 @@ let sunPh = null;
 import(/* @vite-ignore */ new URL('lib/sun-times.js', D.baseURI).href).then(m => { sunPh = m.sunPhase; }, () => {});
 const syncTime = sessionTime(G, h => { const ll = sunPh && toLL(P.x, P.z); return ll && sunPh(h, ll[0], ll[1]); });
 window.__game = G;
+void ensureIslandReturn();
 G.loadCities = ensureCity; // 퀘스트 창 '전국 도시' 탭이 같은 것(safeTeleport)을 씀

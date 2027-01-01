@@ -49,6 +49,7 @@ restored.complete(16 * 60 + 35);
 const once = restored.snapshot();
 restored.complete(16 * 60 + 40);
 assert.deepEqual(restored.snapshot().completed, once.completed);
+assert.equal(restored.snapshot().rewardGranted, false);
 
 // No same-day ferry is a first-class next-day outcome, not a dead end.
 const next = planReturn({ routes, ports, buses, routeId: 'wando-jeju', now: 9 * 60, day: 3, finalStop: 'home' });
@@ -81,4 +82,9 @@ assert.equal(refreshRun.snapshot().status, RETURN_STATUS.PORT_WALK);
 const cancelledAgain = restored.cancel(13 * 60 + 1, 'weather-again');
 assert.equal(cancelledAgain.status, RETURN_STATUS.COMPLETE);
 
-console.log('island-return: 7 scenarios passed');
+// Route alternatives also remain ordered when the first declared fallback is cancelled.
+const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['missing', 'mokpo-jeju'] }, ...altRoutes.slice(1)], ports, buses: altBuses });
+ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
+
+console.log('island-return: 8 scenarios passed');

@@ -159,8 +159,9 @@ export function createIslandReturn(config = {}) {
   function complete(at = state.now) {
     if (state.status !== RETURN_STATUS.BUS_RIDE || !state.plan?.bus) return fail('완료할 버스 여정이 없습니다.');
     const key = `${state.plan.routeId}/${state.plan.serviceId}/${state.plan.bus.busId}/${state.plan.bus.day ?? state.day}`;
-    const completed = state.completed.includes(key) ? state.completed : [...state.completed, key];
-    return emit('complete', { status: RETURN_STATUS.COMPLETE, now: at, completionKey: key, completed, rewardGranted: true });
+    const alreadyCompleted = state.completed.includes(key);
+    const completed = alreadyCompleted ? state.completed : [...state.completed, key];
+    return emit('complete', { status: RETURN_STATUS.COMPLETE, now: at, completionKey: key, completed, rewardGranted: !alreadyCompleted });
   }
   function cancel(at = state.now, reason = 'cancelled') {
     if (state.status === RETURN_STATUS.COMPLETE) return fail('이미 완료된 귀환 여정은 취소할 수 없습니다.');
