@@ -66,6 +66,8 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 실사 표현 비교
 
+실행기 ZIP에서는 윈도우의 `KO-OP-1080p.cmd`나 맥의 `Play-1080p.command`로 연다. 기본 실행기와 같은 설치본과 저장을 사용한다.
+
 플레이할 때는 저장소 루트에서 `npm run pc:dev -- --paired --graphics realtime`을 쓴다. 실행 중인 편집기나 Development 실행 파일에는 `pc:link`와 `pc:drive`에서 같은 옵션을 준다. 독립 프로젝트는 `python3 BuildTools/prepare.py play --profile realtime`을 쓴다.
 
 - 1920×1080 창과 초당 60장 상한을 요청한다. 시네마틱 전용 형상과 재질을 쓰고 연산량, 원경, 군중과 강수량은 선택한 시뮬레이션 단계를 따른다. 나나이트 미지원 환경에서는 원본 메시를 쓴다.
@@ -222,6 +224,8 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 **PC computation scales independently.** Local play defaults to `--profile auto`. At 16 available threads and 48 GiB it selects `ultra`, at 8 threads and 24 GiB it selects `full`, otherwise `mini`. In ascending order these allow 1.25/2/4 times the active population and 1.25/2/3 times ordinary traffic, with 2/3/5 ms for navigation and 2/3/4 seconds of prediction. These are capacities. Schedules and roads decide who appears. The near terrain queue uses up to 1/2/4 workers, capped again by available CPU and memory at launch. It requests the centre first, then favours actual travel during driving and flight. A jump discards pending requests for the previous destination.
 
 Use `npm run pc:dev -- --profile ultra --graphics cinematic` for both budgets. `shared` is an explicit reference with optional layers disabled. The local source link does not transfer accounts or hosted saves.
+
+In a starter ZIP, use `KO-OP-1080p.cmd` on Windows or `Play-1080p.command` on Mac. These use the same installation and saves as the default launchers.
 
 For live play run `npm run pc:dev -- --paired --graphics realtime` from the repository root. The same graphics option works with `pc:link` and `pc:drive`. For a standalone project run `python3 BuildTools/prepare.py play --profile realtime`.
 

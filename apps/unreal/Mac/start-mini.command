@@ -11,16 +11,18 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 check=0
 update=0
-cinematic=0
+graphics=''
 slot=mini
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --check) check=1 ;;
     --update) update=1 ;;
-    --cinematic) cinematic=1 ;;
+    --cinematic|--realtime)
+      [ -z "$graphics" ] || fail '화질 설정을 하나만 선택하세요. / Choose one graphics preset.'
+      graphics=${1#--} ;;
     --temporary) slot='' ;;
     --slot) shift; slot=${1:?--slot NAME} ;;
-    *) fail "사용법 / Usage: start-mini.command [--check] [--temporary | --slot NAME] [--cinematic] [--update]" ;;
+    *) fail "사용법 / Usage: start-mini.command [--check] [--temporary | --slot NAME] [--cinematic | --realtime] [--update]" ;;
   esac
   shift
 done
@@ -58,6 +60,10 @@ if [ -n "$revision" ]; then
   "$PYTHON" -B apps/unreal/BuildTools/starter_source.py "$revision" "$game" "$update"
   cd "$game"
 fi
+if [ "$graphics" = realtime ]; then
+  node -e 'process.exit(require("./apps/unreal/BuildTools/graphics.json").realtime ? 0 : 1)' ||
+    fail '1080p 설정이 없는 버전입니다. 새 ZIP에서 --update를 사용하세요. / Use --update from a recent ZIP for this preset.'
+fi
 # Use a project-local receipt. Reinstall only on a lockfile, platform or
 # Node ABI change, or if the Playwright dependency has been removed.
 stamp=$(node -e 'const {createHash}=require("node:crypto"); console.log(createHash("sha256").update(require("node:fs").readFileSync("package-lock.json")).update(process.arch+process.versions.modules).digest("hex"))')
@@ -79,7 +85,7 @@ if [ -z "${CHROME_PATH:-}" ]; then
   fi
 fi
 args=(run pc:dev -- --paired --profile mini --radius 0)
-if [ "$cinematic" = 1 ]; then args+=(--graphics cinematic); fi
+if [ -n "$graphics" ]; then args+=(--graphics "$graphics"); fi
 if [ -n "$slot" ]; then
   args+=(--slot "$slot")
   printf '로컬 저장 / Local save: %s\n' "$slot"

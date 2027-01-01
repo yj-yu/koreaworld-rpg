@@ -1,6 +1,6 @@
 ﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
 # start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
-param([switch]$Check,[switch]$Update,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,
+param([switch]$Check,[switch]$Update,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,[switch]$Realtime,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$FirstRevision,
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Place,
   [ValidateSet('clear','rain','snow','ice')][string]$Weather,
@@ -188,7 +188,7 @@ function Install-GameDependencies($managed) {
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
   if ($Update -and -not $FirstRevision) { throw '갱신은 새 ZIP에서만 가능합니다. / Run -Update from a downloaded starter.' }
-  if (($Direct -or $Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
+  if (($Realtime -or $Direct -or $Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
   if (($Place -or $At) -and $Slot) { throw '저장 기록에 장소와 시각이 있습니다. / The saved trip supplies both place and time.' }
   if ($At) { [void][DateTimeOffset]::Parse($At,[Globalization.CultureInfo]::InvariantCulture) }
   # Normal cinematic play always uses this checkout and its optional packs.
@@ -233,6 +233,15 @@ try {
   }
   if ($Cinematic) {
     if (($first -or $Update) -and -not (Sync-CinematicCheckout $game $state.python $first)) { return }
+    $graphics=if ($Realtime) { 'realtime' } else { 'cinematic' }
+    if ($Realtime) {
+      $settings=Join-Path $game 'apps\unreal\BuildTools\graphics.json'
+      if (-not (Test-Path -LiteralPath $settings -PathType Leaf) -or
+        -not (Get-Content -Raw -LiteralPath $settings -Encoding UTF8 | ConvertFrom-Json).realtime) {
+        throw '1080p 설정이 없는 버전입니다. 새 ZIP에서 -Update를 사용하세요. / Use -Update from a recent ZIP for this preset.'
+      }
+      Say '1080p 화면에서 초당 60장을 목표로 내부 해상도를 조절합니다.' '1080p with adaptive render scale, targeting 60 fps.' 'Cyan'
+    }
     $Direct=$Direct -or $Place -or $Weather -or $At
     if ($Direct) {
       if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
@@ -241,8 +250,8 @@ try {
       Say '게임에서 시작을 누르면 언리얼 화면이 열립니다. F8로 원래 게임과 오갑니다.' `
         'Start in the game, then switch between Unreal and the original game with F8.' 'Cyan'
     }
-    if (-not (Agree '현재 폴더에서 필요한 도구와 모델을 준비하고 실사 설정으로 열까요?' `
-      'Prepare dependencies and models in this checkout and launch cinematic graphics?')) { return }
+    if (-not (Agree "현재 폴더에서 도구와 모델을 준비하고 $graphics 설정으로 열까요?" `
+      "Prepare dependencies and models in this checkout and launch $graphics graphics?")) { return }
   } else {
     $free=[math]::Round((Get-Item $HOME).PSDrive.Free/1GB)
     if (-not (Agree "게임 원본(약 4 GB)을 $Folder 에 받고 언리얼로 빌드할까요? 남은 공간 $free GB, 40 GB 이상을 권합니다. 처음에는 오래 걸립니다." `
@@ -269,7 +278,7 @@ try {
     $launch=@('run','pc:dev')
     if ($Cinematic) {
       $mode=if ($Direct) { '--direct' } else { '--paired' }
-      $launch+=@('--',$mode,'--graphics','cinematic')
+      $launch+=@('--',$mode,'--graphics',$graphics)
       if ($Base) { $launch+='--base' }
       if ($Weather) { $launch+=@('--weather',$Weather.ToLowerInvariant()) }
       if ($At) { $launch+=@('--at',$At) }

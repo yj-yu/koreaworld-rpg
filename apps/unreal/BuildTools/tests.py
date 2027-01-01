@@ -168,7 +168,10 @@ class LocalTools(unittest.TestCase):
             self.assertEqual(package.getinfo(command).external_attr >> 16, 0o100755)
             self.assertIn(f"revision='{revision}'".encode(), package.read(command))
             self.assertIn(revision.encode(), package.read(folder + "README.txt"))
-            allow = ("Start.command", "README.txt", "LICENSE", "NOTICE", "apps/unreal/KOOPWorld.uproject",
+            play = folder + "Play-1080p.command"
+            self.assertEqual(package.getinfo(play).external_attr >> 16, 0o100755)
+            self.assertIn(b'/Start.command" --realtime "$@"', package.read(play))
+            allow = ("Start.command", "Play-1080p.command", "README.txt", "LICENSE", "NOTICE", "apps/unreal/KOOPWorld.uproject",
                      "apps/unreal/BuildTools/starter_source.py", "apps/unreal/BuildTools/prepare.py",
                      "apps/unreal/BuildTools/review.py", "apps/unreal/BuildTools/visits.py")
             self.assertCountEqual(package.namelist(), [folder + name for name in allow])
@@ -176,9 +179,13 @@ class LocalTools(unittest.TestCase):
         with patch.object(starter, "check_output", committed):
             self.assertEqual(starter.build(target, self.path), revision)
         with zipfile.ZipFile(target) as package:
-            self.assertCountEqual(package.namelist(), ["KO-OP-PC.cmd", "start-unreal.ps1", "starter_source.py",
+            self.assertCountEqual(package.namelist(), ["KO-OP-PC.cmd", "KO-OP-1080p.cmd", "start-unreal.ps1", "starter_source.py",
                                                        "README.txt", "LICENSE", "NOTICE"])
             self.assertIn(b"-Cinematic -FirstRevision " + revision.encode() + b" %*", package.read("KO-OP-PC.cmd"))
+            play = package.read("KO-OP-1080p.cmd")
+            self.assertIn(b"-Cinematic -Realtime -FirstRevision " + revision.encode() + b" %*", play)
+            self.assertEqual(play.count(revision.encode()), 1)
+            self.assertIn(b"[switch]$Realtime", package.read("start-unreal.ps1"))
             self.assertIn(b"[switch]$Update", package.read("start-unreal.ps1"))
             self.assertEqual(package.read("starter_source.py"), starter.CHECKOUT.encode())
 

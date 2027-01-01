@@ -12,8 +12,11 @@
 |---|---|
 | 임시로 플레이 | `bash Start.command --temporary` |
 | 저장 이름 선택 | `bash Start.command --slot 서울` |
+| 1080p 플레이 | `bash Start.command --realtime` |
 | 고사양 화면 시험 | `bash Start.command --cinematic` |
 | 새 ZIP의 커밋으로 갱신하고 실행 | `bash Start.command --update` |
+
+1080p 플레이는 `Play-1080p.command`로도 연다. 같은 설치 폴더와 `mini` 저장을 쓴다. 전용 형상을 켜고 초당 60장을 목표로 내부 해상도를 조절한다. 기기가 나나이트를 지원하지 않으면 원본 형상을 유지한다.
 
 일반 실행은 설치된 버전을 유지한다. 갱신할 때는 게임과 에디터를 닫고 **새 ZIP**을 풀어 그 안에서 실행한다. Git으로 변경분을 받고 기존 커밋이 새 버전의 이력에서 확인될 때만 앞으로 이동한다. 충돌, 수정된 파일, 별도 작업 브랜치 또는 이력 확인 실패 시 중단한다. 이전 맥 미니 ZIP을 그대로 설치한 폴더는 갱신할 때 옛 브랜치를 보존한다.
 
@@ -26,5 +29,7 @@ This development starter builds the game from source. Install a UE 5.x editor fr
 1. Extract the whole ZIP. In its folder run `bash Start.command --check` to check the toolchain and editor offline. For an external engine use `UE_ROOT="/Volumes/Games/UE_5.6"` before both commands.
 2. Open `Start.command` or run `bash Start.command`. The first launch downloads the revision linked below into `~/Developer/koreaworld-rpg-ue`. To install elsewhere, set the same absolute path on each launch, for example `KOOP_DIRECTORY="/Volumes/Games/KO-OP" bash Start.command`.
 3. Keep Terminal open for npm setup, Chromium if needed, compilation and shader preparation. Start in the original game window. Use F8 or fn+F8 to switch views. The default profile and save slot are both named `mini`. Use `--temporary`, `--slot NAME` or `--cinematic` to try another configuration.
+
+Use `Play-1080p.command` or `bash Start.command --realtime` for the same installation and `mini` save with detailed models and adjustable render resolution targeting 60 fps. Hardware without Nanite keeps the original geometry.
 
 Ordinary launches keep the installed version. Close the game and editor before running `bash Start.command --update` from a **newer ZIP**. Git reuses the previous objects and checks for a forward update in a 128-commit depth window. Edits, unrelated branches and unverified history stop the update. Migrating the earlier pinned ZIP keeps its original branch. In a development checkout, use the repository's own `apps/unreal/Mac/start-mini.command` and update through your usual Git workflow.

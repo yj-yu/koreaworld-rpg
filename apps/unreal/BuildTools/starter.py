@@ -40,6 +40,11 @@ def build(output, root=ROOT, *, mac=False):
         executable.external_attr = 0o100755 << 16
         with ZipFile(output, "x", compression=ZIP_DEFLATED) as package:
             package.writestr(executable, command, compress_type=ZIP_DEFLATED)
+            play = ZipInfo(folder + "Play-1080p.command")
+            play.create_system = executable.create_system
+            play.external_attr = executable.external_attr
+            package.writestr(play, b'#!/bin/bash\nexec /bin/bash "$(dirname "$0")/Start.command" --realtime "$@"\n',
+                             compress_type=ZIP_DEFLATED)
             package.writestr(folder + "README.txt", guide)
             for name, content in files.items():
                 package.writestr(folder + name, content)
@@ -48,7 +53,7 @@ def build(output, root=ROOT, *, mac=False):
     command = source(WINDOWS + "start-cinematic.cmd")
     launcher = source(WINDOWS + "start-unreal.ps1")
     if (command.count(b"-Cinematic %*") != 1 or b"$FirstRevision" not in launcher or
-            b"starter_source.py" not in launcher):
+            b"starter_source.py" not in launcher or b"[switch]$Realtime" not in launcher):
         raise ValueError("Commit both Windows starter files first")
     command = command.replace(b"-Cinematic %*", b"-Cinematic -FirstRevision " + revision.encode() + b" %*")
     guide = source(WINDOWS + "README.md").decode("utf-8").replace("\r\n", "\n")
@@ -57,6 +62,8 @@ def build(output, root=ROOT, *, mac=False):
     # and every optional art pack out of the download.
     with ZipFile(output, "x", compression=ZIP_DEFLATED) as package:
         package.writestr("KO-OP-PC.cmd", command)
+        play = command.replace(b"-Cinematic -FirstRevision", b"-Cinematic -Realtime -FirstRevision")
+        package.writestr("KO-OP-1080p.cmd", play.replace(b"title KO-OP Unreal Cinematic", b"title KO-OP Unreal 1080p"))
         package.writestr("start-unreal.ps1", launcher)
         package.writestr("starter_source.py", source(CHECKOUT))
         package.writestr("README.txt", guide.replace("\n", "\r\n").encode("utf-8-sig"))

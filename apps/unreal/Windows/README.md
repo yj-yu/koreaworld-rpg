@@ -25,7 +25,9 @@
 
 `-Update`는 이 실행기로 설치한 원본에서만 동의 후 진행한다. Git에 이미 있는 파일을 재사용한다. 이전 배포본 `081a6d4`의 원래 브랜치는 보존한다. 다른 브랜치, 수정한 추적 파일, 다른 원격 저장소 또는 128단계 안에서 현재 커밋을 찾을 수 없는 버전에서는 갱신을 중단한다. 직접 작업하는 저장소에서는 기존 Git 절차를 따른다. 도구 설치가 완료되면 의존성 목록과 Node.js 실행 환경이 그대로인 동안 재설치를 건너뛴다.
 
-실사 설정은 3840×2160, 내부 해상도 100%, 프레임 제한 해제를 요청한다. 실제 적용값은 GPU와 디스플레이에 따라 달라진다. 위치, 날씨 또는 시각을 지정하면 이동만 시험하는 직접 조작 모드로 열린다.
+플레이할 때는 ZIP의 `KO-OP-1080p.cmd`를 연다. 저장소 안에서는 `apps\unreal\Windows\start-cinematic.cmd -Realtime`을 쓴다. 전용 형상을 켜고 초당 60장을 목표로 내부 해상도를 조절한다. 두 실행기는 설치 폴더와 저장을 공유한다. 이전 버전이라면 아래 갱신 절차를 따른다.
+
+`KO-OP-PC.cmd`의 실사 설정은 3840×2160, 내부 해상도 100%, 프레임 제한 해제를 요청한다. 실제 적용값은 GPU와 디스플레이에 따라 달라진다. 위치, 날씨 또는 시각을 지정하면 이동만 시험하는 직접 조작 모드로 열린다.
 
 ## English
 
@@ -42,4 +44,6 @@ Close the game and editor, then extract the entire new ZIP to a separate directo
 
 Only the starter's own install can advance. Git reuses local files and retains the original branch on migration from the first ZIP at `081a6d4`. A different branch or remote, tracked edits or failure to prove a forward update within 128 commits stops the update. Manage a contributor checkout through Git. Installed tools are reused while the lockfile and Node.js ABI and architecture match.
 
-Cinematic requests 3840×2160 at 100% internal resolution and uncapped frame rate. Actual settings depend on the GPU and display. Use `-Direct` to explore Songdo. Selecting a place, weather or time also starts this travel test.
+For play, open `KO-OP-1080p.cmd` from the ZIP or run `apps\unreal\Windows\start-cinematic.cmd -Realtime` in the checkout. This enables detailed models and adjustable internal resolution targeting 60 fps. Both launchers share the installation and saves. If the installed version predates this preset, follow the update steps below.
+
+`KO-OP-PC.cmd` requests 3840×2160 at 100% internal resolution and uncapped frame rate. Actual settings depend on the GPU and display. Use `-Direct` to explore Songdo. Selecting a place, weather or time also starts this travel test.
