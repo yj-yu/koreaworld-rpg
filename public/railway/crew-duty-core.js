@@ -47,7 +47,7 @@ export function reduce(state, action, payload = {}) {
     const next = { ...s, delayMinutes: minutes, handedOver: timely, phase: 'complete', score: s.score + (timely ? 15 : -10) };
     const finalScore = next.score + next.correctGates * 5 - next.wrongGuidance * 3;
     const grade = finalScore >= 60 ? '우수' : finalScore >= 35 ? '통과' : '재교육';
-    return result({ ...next, score: finalScore, completed: s.completed + 1, lastResult: `근무 평가: ${grade} (${finalScore}점)`, rewardedShift: s.shiftId }, '근무 평가를 저장했습니다.');
+    return result({ ...next, score: finalScore, completed: s.completed + 1, lastResult: `근무 평가: ${grade} (${finalScore}점)`, rewardedShift: null }, '근무 평가를 저장했습니다.');
   }
   return result(s, '알 수 없는 근무 동작입니다.');
 }
