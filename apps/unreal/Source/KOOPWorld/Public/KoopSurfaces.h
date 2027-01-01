@@ -489,8 +489,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     {
         FString Name;
         FShrineLight Light;
-        if (Part.TryGetStringField(TEXT("shrineSurface"),Name) && Name==TEXT("Timber_Dancheong") &&
-            Part.GetBoolField(TEXT("nanite")) && Light.Read(Part)) return EFinish::JeongjeonTimber;
+        if (Part.TryGetStringField(TEXT("shrineSurface"),Name) && Part.GetBoolField(TEXT("nanite")) && Light.Read(Part))
+        {
+            if (Name==TEXT("Timber_Dancheong")) return EFinish::JeongjeonTimber;
+            if (Name==TEXT("Roof_Giwa")) return EFinish::JeongjeonRoof;
+        }
         return EFinish::Original;
     }
     if (Id==TEXT("models/heroes/gyeongju-cheomseongdae"))
@@ -630,6 +633,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
     {
         constexpr uint64 Stamp=KOOP_LETTER_KEY;
         return FString::Printf(TEXT("_Rim%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
+    if (Finish==EFinish::JeongjeonRoof)
+    {
+        constexpr uint64 Stamp=KOOP_SHRINE_ROOF_KEY;
+        return FString::Printf(TEXT("_JeongjeonRoof%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
     }
     if (Finish==EFinish::JeongjeonTimber)
     {

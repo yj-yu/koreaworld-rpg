@@ -1,6 +1,7 @@
 #pragma once
 
 #include "KoopGatePanels.h"
+#include "KoopTileLap.h"
 #include <cstring>
 #include <map>
 #include <utility>
@@ -369,13 +370,6 @@ class Roof : public Panels
         return Output.size()>1000 && Output.size()<2200;
     }
 
-    // Follow the same lap positions on the sheet and the ribs. The
-    // raised lip catches a thin band of sky, the next tile tucks below.
-    static double Lap(double Row)
-    {
-        const double T=Row-std::floor(Row);
-        return .83*(Ease(0.,.03,T)-Ease(.03,1.,T));
-    }
     // Thin the barrel arch, not the number of ribs or overlap lips.
     // The last arc also defines the outer rim of each end tile.
     bool Street=false;
@@ -402,7 +396,7 @@ class Roof : public Panels
     static double Bed(const Slope& F,Vec P,double V)
     {
         const double T=std::sin(3.141592653589793*Lane(F,P));
-        return Lap(V*F.Laps)-1.32*T*T;
+        return KoopGiwa::Lap(V*F.Laps)-1.32*T*T;
     }
     bool Fascia(const Slope& F,int I,bool Positive,std::vector<Point>& Points)
     {

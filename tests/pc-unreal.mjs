@@ -83,6 +83,8 @@ try {
           vertices:prim.getAttribute('POSITION').getCount(),indices:prim.getIndices().getCount()};
         panels.push(p);
         byMaterial.set(prim.getMaterial().getName(),p);
+        if (site==='jongmyo' && prim.getMaterial().getName()==='Roof_Giwa')
+          writeFileSync(join(out,'jeongjeon-roof.kwm'),encodeMesh(n,prim));
         if (site==='jongmyo' && prim.getMaterial().getName()==='Timber_Dancheong')
           writeFileSync(join(out,'jeongjeon-timber.kwm'),encodeMesh(n,prim));
         if (site==='changdeokgung' && ['Timber_Dancheong','Bronze_Gold'].includes(prim.getMaterial().getName()))
@@ -286,8 +288,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
-    const heavy=['gates','observatory','palace','jeongjeon','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'jeongjeon-roof', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+    const heavy=['gates','observatory','palace','jeongjeon','jeongjeon-roof','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);

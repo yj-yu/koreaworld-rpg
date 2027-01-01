@@ -229,6 +229,8 @@
 
 [말아 올린 발](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl)은 칸마다 원본 네 면에서 굴곡과 폭을 읽고, 띠 76개와 고리 76개를 원래 위치에 둡니다. 가까이서는 갈대마다 굴곡이 있고 양쪽 끝에 말린 단면이 보입니다. 거리용은 단면의 나선을 덜고 끈과 매듭을 단순화합니다. 끈의 세 가닥은 화면에서 간격이 좁아지면 매끄럽게 사라집니다. 기둥부터 발까지 합친 목재 한 벌은 근접 1,733,034개, 거리 116,584개, 원경은 원본 23,854개 삼각형입니다.
 
+[기와 지붕](Source/KOOPWorldEditor/KoopJeongjeonRoof.h)은 `Roof_Giwa`의 긴 경사면 2개와 익실 경사면 4개를 각각 읽습니다. 원본의 수키와 줄 296개를 기준으로 본전은 336줄씩, 익실은 35줄씩 놓습니다. 각 줄은 경사면을 따라 33장과 15장씩 겹칩니다. 성문과 [같은 기와 겹침](Source/KOOPWorldEditor/KoopTileLap.h)을 쓰고 근접용에서 가장자리에 두께를 더합니다. 용마루 양쪽의 끝점과 처마 아래 닫힘을 확인하세요. 거리용은 겹침을 덜고 원경은 원본 13,952개 삼각형을 유지합니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -529,6 +531,8 @@ The editor bakes one [512 x 512 pine chart](Source/KOOPWorldEditor/KoopPine.h), 
 [Doors and hardware](Source/KOOPWorldEditor/KoopJeongjeonDoors.inl) follow the 228 boards and 684 iron diamonds of the 19 original spirit chambers. Rounded boards retain all four measured corners and their gaps. The two triangles of a fitting have to share the same horizontal edge to form one solid. Walk along the doors to inspect the depth of the iron shoulders and central pins, and the clearance between boards. Iron and boards share the column texture.
 
 Each [rolled blind](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl) reads the curve and width of its four original panels. Check 76 bindings and 76 loops in place. The close mesh has individual reed ridges and a spiral on each end. The street mesh omits the spirals and simplifies the ties. Look for the three strands fading together as their projected separation shrinks. The complete timber part from columns to blinds has 1,733,034 close triangles, 116,584 at street level and the original 23,854 in the distance.
+
+The [giwa roof](Source/KOOPWorldEditor/KoopJeongjeonRoof.h) reads the two long slopes and four wing slopes from `Roof_Giwa`. Its 296 original crest guides locate 336 runs on each long face and 35 on each wing face. They follow the curved pitch in 33 and 15 courses respectively. The close mesh shares a [lap profile](Source/KOOPWorldEditor/KoopTileLap.h) with the city gates and thickens each collar. Check the meeting points on both sides of the ridge and the closed trim under the eaves. Street geometry drops individual overlaps. The distant roof retains the original 13,952 triangles.
 
 ### Cheomseongdae in Gyeongju
 
