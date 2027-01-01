@@ -117,7 +117,7 @@ export function step(raw,mission,choice,day,en=false) {
   state.active = null;
   const reward = first ? 100 : 0;
   state.farm.history.push({ season, grade, weather: currentWeather, quality: points, day, reward });
-  if (state.farm.history.length > 16) state.farm.history.shift();
+  if (state.farm.history.length > 15) state.farm.history.shift();
   const message = (en ? label(season,true) + ' harvest ' : label(season,false) + ' 수확 ') +
     grade + (first ? (en ? ': +100 XP, revisit safely.' : ': +100 XP, 다시 와도 보상은 한 번만 받아요.') :
       (en ? ': revisit recorded with no duplicate reward.' : ': 재방문을 기록했지만 중복 보상은 없습니다.'));
