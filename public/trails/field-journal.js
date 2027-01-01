@@ -25,15 +25,17 @@ const endings = {
 };
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const empty = () => ({ version: 1, current: 0, choices: [], runs: [], endings: [], rewards: [], started: false, run: 0 });
+const empty = () => ({ version: 1, current: 0, sequence: [], choices: [], runs: [], endings: [], rewards: [], started: false, run: 0 });
 const validChoice = (n, value) => Number.isInteger(n) && n >= 0 && n < sections.length && sections[n].options.some(o => o.key === value);
+const choiceIndex = key => ({ water: 0, people: 1, history: 2 })[key] ?? 0;
 
 function normalize(raw) {
   const base = empty();
   if (!raw || raw.version !== 1) return base;
   const out = { ...base, ...raw };
-  out.choices = Array.isArray(raw.choices) ? raw.choices.filter((x, i) => validChoice(i, x)) : [];
-  out.current = Math.max(0, Math.min(sections.length, Number.isInteger(raw.current) ? raw.current : out.choices.length));
+  out.sequence = Array.isArray(raw.sequence) ? raw.sequence.filter(i => Number.isInteger(i) && i >= 0 && i < sections.length).slice(0, 3) : [];
+  out.choices = Array.isArray(raw.choices) ? raw.choices.filter(x => x && validChoice(x.index, x.key)) : [];
+  out.current = Math.max(0, Math.min(sections.length, Number.isInteger(raw.current) ? raw.current : (out.sequence.at(-1) ?? 0)));
   out.runs = Array.isArray(raw.runs) ? raw.runs.slice(-20) : [];
   out.endings = Array.isArray(raw.endings) ? [...new Set(raw.endings.filter(id => endings[id]))] : [];
   out.rewards = Array.isArray(raw.rewards) ? [...new Set(raw.rewards.filter(id => endings[id]))] : [];
@@ -44,7 +46,7 @@ function normalize(raw) {
 
 function outcome(state) {
   const counts = { water: 0, people: 0, history: 0 };
-  state.choices.forEach((key, i) => { const option = sections[i]?.options.find(o => o.key === key); if (option) counts[option.flag]++; });
+  state.choices.forEach(({ index, key }) => { const option = sections[index]?.options.find(o => o.key === key); if (option) counts[option.flag]++; });
   const values = Object.values(counts).sort((a, b) => b - a);
   const id = values[0] === values[1] ? 'mixed' : Object.keys(counts).find(key => counts[key] === values[0]);
   return { ...endings[id], counts };
@@ -56,14 +58,24 @@ export function createJournalState(storage = globalThis.localStorage) {
   const save = () => { try { storage?.setItem(JOURNAL_KEY, JSON.stringify(state)); } catch {} };
   const snapshot = () => clone(state);
   const current = () => sections[state.current] || null;
-  function start() { state.started = true; if (state.current >= sections.length) state.current = 0; save(); return snapshot(); }
+  function start() {
+    state.started = true;
+    if (!state.sequence.length || state.current >= sections.length) {
+      state.current = 0; state.sequence = [0]; state.choices = [];
+    }
+    save(); return snapshot();
+  }
   function choose(key) {
     if (!state.started) start();
     if (!validChoice(state.current, key)) return { ok: false, state: snapshot() };
-    state.choices[state.current] = key;
-    state.choices.length = state.current + 1;
-    state.current++;
-    if (state.current === sections.length) {
+    const option = sections[state.current].options.find(o => o.key === key);
+    state.choices.push({ index: state.current, key });
+    if (state.sequence.length < 3) {
+      const next = state.sequence.length === 1 ? 3 + choiceIndex(key) : 6 + choiceIndex(key);
+      state.sequence.push(next); state.current = next;
+    }
+    if (state.sequence.length === 3 && state.choices.length === 3) {
+      state.current = sections.length;
       const end = outcome(state);
       state.runs.push({ run: ++state.run, ending: end.id, choices: [...state.choices], at: Date.now() });
       if (!state.endings.includes(end.id)) state.endings.push(end.id);
@@ -73,14 +85,16 @@ export function createJournalState(storage = globalThis.localStorage) {
       return { ok: true, complete: true, ending: end, rewarded, state: snapshot() };
     }
     save();
-    return { ok: true, complete: false, next: sections[state.current], state: snapshot() };
+    return { ok: true, complete: false, next: sections[state.current], branch: option.flag, state: snapshot() };
   }
   function revisit(index) {
-    if (!state.runs.length || !Number.isInteger(index) || index < 0 || index >= sections.length) return { ok: false, state: snapshot() };
-    state.current = index; state.choices = state.choices.slice(0, index); state.started = true; save();
+    const position = state.sequence.indexOf(index);
+    if (!state.runs.length || position < 0) return { ok: false, state: snapshot() };
+    state.current = index; state.sequence = state.sequence.slice(0, position + 1);
+    state.choices = state.choices.slice(0, position); state.started = true; save();
     return { ok: true, section: sections[index], state: snapshot() };
   }
-  function resetRun() { state.current = 0; state.choices = []; state.started = true; save(); return snapshot(); }
+  function resetRun() { state.current = 0; state.sequence = [0]; state.choices = []; state.started = true; save(); return snapshot(); }
   return { sections, endings, snapshot, current, start, choose, revisit, resetRun, outcome: () => outcome(state) };
 }
 
@@ -105,7 +119,7 @@ export function createFieldJournalApp({ storage = globalThis.localStorage } = {}
         ui.btn(t('다른 선택으로 재답사', 'Revisit with another choice'), () => { journal.resetRun(); page = 'choice'; ui.refresh(true); }, 'g') +
         ui.btn(t('답사 수첩으로', 'Back to journal'), () => { page = 'home'; ui.refresh(true); }, 'b');
     }
-    const progress = `${s.current}/${journal.sections.length}`;
+    const progress = `${s.sequence.length}/3 · ${t('사용 가능한 현장 9곳', '9 available field sections')}`;
     const collected = s.endings.map(id => endings[id].title).join(' · ') || t('아직 없음', 'None yet');
     const controls = s.current < journal.sections.length && s.started
       ? ui.btn(t(`다음 현장 기록 (${progress})`, `Next field note (${progress})`), () => { page = 'choice'; ui.refresh(true); }, 'g')
@@ -119,8 +133,9 @@ export function createFieldJournalApp({ storage = globalThis.localStorage } = {}
   const review = ui => {
     const s = journal.snapshot();
     if (page === 'review') return ui.card(t('답사 수첩 돌아보기', 'Review the field journal'), journal.sections.map((section, i) => {
-      const key = s.choices[i]; const option = section.options.find(o => o.key === key);
-      return ui.btn(`${i + 1}. ${section.region} / ${option?.label || t('미실행', 'Not visited')}`, () => { const result = journal.revisit(i); if (result.ok) { page = 'choice'; ui.refresh(true); } }, 'k');
+      const record = s.choices.find(x => x.index === i); const option = section.options.find(o => o.key === record?.key);
+      const visited = s.sequence.includes(i);
+      return ui.btn(`${i + 1}. ${section.region} / ${option?.label || t('미실행', 'Not visited')}${visited ? '' : ' · ' + t('다음 분기', 'branch')}`, () => { const result = journal.revisit(i); if (result.ok) { page = 'choice'; ui.refresh(true); } }, 'k');
     }).join('') + ui.btn(t('돌아가기', 'Back'), () => { page = 'home'; ui.refresh(true); }, 'b'));
     if (page === 'collection') return ui.card(t('결말 도감', 'Ending collection'), Object.values(endings).map(end => {
       const found = s.endings.includes(end.id);
