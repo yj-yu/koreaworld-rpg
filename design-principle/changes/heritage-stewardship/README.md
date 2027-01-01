@@ -13,9 +13,10 @@
 5. 여러 현장을 잇는 경로의 거리와 예상 일수, 접근 불가 현장을 확인한다.
 6. 여러 현장을 계절 캠페인으로 묶어 예산과 순회 일정을 확인한다.
 7. 캠페인 계획을 저장하고 다른 장치의 최신 계획과 병합한다.
-8. 점검 결과와 선택한 보수 순서를 보고서 미리 보기로 확인한다.
-9. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
-10. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
+8. 기록관, 안전요원, 배수팀, 목공팀, 접근성팀을 현장에 배치한다.
+9. 점검 결과와 선택한 보수 순서를 보고서 미리 보기로 확인한다.
+10. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
+11. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
 
 ## 현실성 경계
 
@@ -35,6 +36,7 @@
 - node tests/local-heritage-steward-report.mjs
 - node tests/local-heritage-steward-campaign.mjs
 - node tests/local-heritage-steward-campaign-save.mjs
+- node tests/local-heritage-steward-resources.mjs
 - node scripts/i18n-extract.mjs --missing
 - node tests/i18n-coverage.mjs
 - npm run perf:quick

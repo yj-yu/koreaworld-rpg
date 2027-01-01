@@ -57138,5 +57138,10 @@
   "계절 캠페인 요약": "Season campaign summary",
   "캠페인 계획 저장": "Save campaign plan",
   "캠페인 계획을 저장했습니다.": "Campaign plan saved.",
-  "캠페인 계획을 저장하지 못했습니다.": "Could not save campaign plan."
+  "캠페인 계획을 저장하지 못했습니다.": "Could not save campaign plan.",
+  "배치 인력": "Assigned crew",
+  "인력 비용": "Crew cost",
+  "캠페인 예산을 초과했습니다": "Campaign budget exceeded",
+  "기록관과 안전요원을 모든 현장에 배치해야 합니다": "Assign archivists and safety staff to every site",
+  "접근성팀이 필요한 현장을 담당하지 않았습니다": "Assign the accessibility team to required sites"
 }
