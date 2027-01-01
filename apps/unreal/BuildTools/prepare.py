@@ -694,6 +694,28 @@ def check_display(group):
                              "windbreak"} & part.keys()), "Incorrect street display finish")
 
 
+def check_onsong(group):
+    if group["id"] != "fixtures/onsong":
+        ensure("onsongWire" not in group, "Unexpected overhead wire")
+        return
+    wire = group.get("onsongWire")
+    ensure(group["category"] == "prop" and isinstance(wire, dict), "Missing overhead wire")
+    points, faces, colour = (wire.get(k) for k in ("points", "triangles", "linear"))
+    ensure(isinstance(points, list) and len(points) == 52 * 3 and all(
+        type(v) in (int, float) and -2 <= v <= 2 for v in points), "Invalid wire section")
+    ensure(isinstance(faces, list) and len(faces) == 96 * 3 and all(
+        type(i) is int and 0 <= i < 52 for i in faces)
+        and all(len(set(faces[i:i+3])) == 3 for i in range(0, len(faces), 3)), "Invalid wire face")
+    ensure(isinstance(colour, list) and len(colour) == 3 and all(
+        type(v) in (int, float) and 0 <= v <= 1 for v in colour), "Invalid wire finish")
+    base = next((v for v in group["variants"] if v["tier"] == "base"), {})
+    parts = base.get("parts", [])
+    ensure([p.get("sourceNode") for p in parts] == ["tower", "opal"]
+           and all(p.get("twoSided") and "albedo" in p.get("maps", {}) for p in parts)
+           and not any(parts[0]["emission"]) and all(v > 0 for v in parts[1]["emission"]),
+           "Incorrect lamp or lens")
+
+
 def check_windbreak(group):
     name = group["id"]
     match = name in WINDBREAK_MODELS
@@ -780,6 +802,7 @@ def check_pack(directory):
         check_lenses(group)
         check_shop(group)
         check_windbreak(group)
+        check_onsong(group)
         check_display(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")

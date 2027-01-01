@@ -15,7 +15,7 @@ import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
 import { displayInputs } from './world/display-sites.mjs';
 import { boardInputs,boardKey } from './world/board-inputs.mjs';
-import { transportInputs,canPaint } from './world/transport-paint.mjs';
+import { paintModules,transportInputs,canPaint } from './world/transport-paint.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const shared=['src','public','data','world.json','package.json','package-lock.json','scripts/lib'];
@@ -115,6 +115,11 @@ function yardInputs(folder) {
 // terrain data is read from source when the session runs.
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root,boards=boardInputs(folder)) {
+  // Post, glass and cable are cooked. Moving survey points and changing
+  // light levels come straight from the running client.
+  const dir=join(folder,'public');
+  const lamps=['post','paint','cable'].map(k=>'app-ext/north-onsong-'+k+'.js');
+  const optics=lamps.every(k=>existsSync(join(dir,k))) ? paintModules(dir,lamps,'street lamp') : lamps;
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
     'public/npc/gait.js',
@@ -125,7 +130,7 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
-    ...new Set([...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
+    ...new Set([...optics.map(n=>'public/'+n),...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
     ...art];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.

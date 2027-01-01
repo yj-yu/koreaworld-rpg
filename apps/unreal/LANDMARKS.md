@@ -111,6 +111,11 @@
 - `raisedLetters`는 조사 자료에 깊이가 지정된 셀에만 붙입니다. 상호별 모델을 만들지 않습니다. 원본이 그린 앞면과 두 뒷면이 같은 글자이고 지정된 깊이 비율과 일치할 때만 윤곽을 잇습니다. 작은 활자, 평면 인쇄, 가장자리가 잘린 마스크는 원본을 유지합니다.
 - 언리얼 시네마틱의 가까운 단계는 원본 알파 경계를 따라 획의 바깥과 속공간에 옆면을 만들고 모서리를 최대 1.6 mm 둥글립니다. 기존 조명과 젖은 표면 처리를 공유합니다. 전환은 화면에서 셀이 차지하는 크기로 정하고 먼 단계와 기본 모드는 기존 메시를 사용합니다. 재생성에 실패하면 원본 패키지를 엽니다.
 
+### 온성 가로등 모델
+
+- 가로등의 기준점은 전구 중심입니다. `public/app-ext/north-onsong-post.js`의 압축 메시와 `north-onsong-paint.js`의 색 띠를 함께 읽습니다. 발광 띠가 있는 유리만 따로 조절합니다. `north-onsong-cable.js`에서 전선의 단면과 처짐을 가져옵니다.
+- 원본 모델과 함께 기둥 곡면을 보강한 PC용 모델을 준비합니다. 원본 점과 UV 경계를 유지하고 새 점의 위치만 법선으로 보간합니다. 이 곡률은 근사치입니다. `fixtures/onsong`에 전용 모델이 있으면 해당 등급에서 우선합니다. 교체할 때 전구 기준점, 바닥과 전선 접점을 유지합니다. 가로등의 이동과 점등 시각은 원본 게임에서 수정합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -225,6 +230,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Set `raisedLetters` only for cells with depth in the survey. Keep one source for each name. Join a face to its two darker impressions only when all four corners, the glyph and the source depths agree. Leave small type, flat print and clipped masks alone.
 - In the close Unreal cinematic level, trace both the outer stroke and the counters at the original alpha cutoff. Roll the rim by at most 1.6 mm. Share the weather material and light mask. The original is the far level by cell screen size and the fallback for base mode or unavailable packages.
+
+### Onsong lamp model
+
+- Keep the pivot at the bulb. Decode the mesh in `public/app-ext/north-onsong-post.js` and the colour strip in `north-onsong-paint.js`. Only the glass on the emissive strip changes brightness. Take the wire section and sag from `north-onsong-cable.js`.
+- Cook both the source and a smoother PC version. Preserve the original vertices and UV boundaries. Interpolate new points using surface normals. The curvature is an approximation. A dedicated model for `fixtures/onsong` takes priority in its tier. Keep the bulb pivot, foot and wire attachments aligned when replacing it. Edit pole positions and light timing in the original game.
 
 ### Convention floors
 

@@ -105,6 +105,59 @@ async function glyphs(stops,scene,base,street) {
   }
 }
 
+async function posts() {
+  const { fixtureGroup,onsongId }=await import('./lamps.mjs');
+  const { dropProfile }=await import('./onsong-model.mjs');
+  const { checkFixture }=await import('./art.mjs');
+  const { NodeIO }=await import('@gltf-transform/core');
+  const { lantern }=await import('../../../public/app-ext/north-onsong-post.js');
+  const { cable }=await import('../../../public/app-ext/north-onsong-cable.js');
+  const { encodeMesh }=await import('../ue-mesh.mjs');
+  const original=lantern(T);
+  const kit=await fixtureGroup(onsongId,(id,tier,entry,type,bytes)=>({tier,entry,bytes}));
+  const [near,base]=kit.variants;
+  assert.equal(near.tier,'detail');
+  assert.equal(base.tier,'base');
+  await checkFixture({...base.entry,baseSha256:base.entry.sha256},base.bytes,near.bytes,onsongId);
+  let curved=0;
+  for (const item of [base,near]) {
+    const doc=await new NodeIO().readBinary(item.bytes);
+    const nodes=doc.getRoot().listNodes();
+    assert.deepEqual(nodes.map(n=>n.getName()),['tower','opal']);
+    let total=0;
+    for (const [i,node] of nodes.entries()) {
+      const p=node.getMesh().listPrimitives()[0],m=p.getMaterial();
+      assert.equal(m.getDoubleSided(),true);
+      assert.ok(m.getBaseColorTexture().getImage().length);
+      assert.equal(m.getEmissiveFactor().some(v=>v>0),!!i);
+      const bytes=encodeMesh(node,p,true);
+      const indices=p.getIndices(),positions=p.getAttribute('POSITION'),normals=p.getAttribute('NORMAL');
+      assert.equal(bytes.readUInt32LE(8),indices.getCount());
+      const at=(a,k)=>new T.Vector3().fromArray(a.getElement(indices.getScalar(k),[]));
+      for (let j=0;j<indices.getCount();j+=3) {
+        const a=at(positions,j),b=at(positions,j+1),c=at(positions,j+2);
+        assert.ok(original.boundingBox.containsPoint(a));
+        const face=b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        assert.ok(face.dot(at(normals,j))>0);
+        if (item===near && j%12===0) {
+          const middle=at(positions,j+1),end=at(positions,j+4);
+          if (middle.distanceTo(a.clone().lerp(end,.5))>.0001) curved++;
+        }
+      }
+      total+=indices.getCount()/3;
+    }
+    assert.equal(total,original.index.count/3*(item===near?4:1));
+  }
+  assert.ok(curved>100);
+  original.dispose();
+  const wire=dropProfile(),ref=cable(T);
+  assert.deepEqual(wire.points,Array.from(ref.geometry.attributes.position.array));
+  assert.deepEqual(wire.triangles,Array.from(ref.geometry.index.array));
+  assert.deepEqual(wire.linear,ref.material.color.toArray());
+  ref.geometry.dispose();ref.material.dispose();ref.dispose();
+  console.log('[PASS] Onsong source and curved posts, original lens, cable and pivot',curved);
+}
+
 async function replacement() {
   const {teeId:id,lampModel,fixtureGroup}=await import('./lamps.mjs');
   const reference=await lampModel(false,id);
@@ -400,6 +453,7 @@ try {
   await small();
   await replacement();
   await shops();
+  await posts();
   const {checkWindbreakArt}=await import('./test-windbreak.mjs');
   await checkWindbreakArt(process.argv.includes('--art'));
   if (process.argv.includes('--art')) {
