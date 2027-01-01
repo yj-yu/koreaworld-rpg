@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createIslandReturn, planReturn, RETURN_STATUS } from '../public/traffic-ext/island-return.js';
+import { buildReturnTimeline, nextReturnAction, timelineSummary } from '../public/traffic-ext/island-return-timeline.js';
 
 const routes = [
   { id: 'island-main', from: 'island', to: 'port', sailMinutes: 60, boardingMinutes: 10, alternatives: ['island-alt'],
@@ -94,4 +95,21 @@ const buses = {
   s = controller.complete(s.now);
   assert.equal(s.rewardGranted, false);
 }
-console.log('island-return: rollover, delay, missed-bus, cancel, pause/resume, restore, and reward idempotency passed');
+
+{
+  const snapshot = {
+    status: RETURN_STATUS.COMPLETE, day: 40, now: 1525,
+    plan: {
+      from: 'island', to: 'port', departure: 22 * 60, scheduledArrival: 23 * 60,
+      arrival: 23 * 60 + 30, delayMinutes: 30, walkMinutes: 10, busStop: 'port-stop',
+      bus: { busId: 'port-morning', at: 24 * 60 + 8 * 60 + 30, rideMinutes: 35, stop: 'port-stop', to: 'home' },
+    },
+  };
+  const timeline = buildReturnTimeline(snapshot);
+  assert.deepEqual(timeline.map(x => x.type), ['departure', 'delay', 'arrival', 'port-walk', 'bus-departure', 'bus-arrival', 'complete']);
+  assert.equal(timeline.find(x => x.type === 'delay').minutes, 30);
+  assert.equal(timeline.find(x => x.type === 'bus-departure').day, 41);
+  assert.match(timelineSummary(snapshot), /다음 날/);
+  assert.equal(nextReturnAction(RETURN_STATUS.PORT_WALK), '항구 정류장까지 걸어 연계편을 확인하세요.');
+}
+\nconsole.log('island-return: rollover, delay, missed-bus, cancel, pause/resume, restore, reward idempotency, and timeline passed');
