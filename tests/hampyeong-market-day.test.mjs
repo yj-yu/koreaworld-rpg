@@ -22,7 +22,7 @@ test('market-day detour replaces closed platforms and restores the route after c
 });
 
 test('walking transfer gates the last-bus connection instead of teleporting the rider', () => {
-  const service = createHampyeongMarketDay({ day: 7, minute: 1280 });
+  const service = createHampyeongMarketDay({ day: 7, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
   service.selectReplacement('hampyeong-market-east');
   const transfer = service.walkingTransfer('함평시장', 'hampyeong-market-east');
   assert.equal(transfer.available, true);

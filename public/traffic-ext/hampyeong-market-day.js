@@ -144,7 +144,7 @@ export function createHampyeongMarketDay(options = {}) {
     const last = from === 'hampyeong-market-east' ? layout.lastBus.market : layout.lastBus.terminal;
     const leaves = last;
     const slack = leaves - arrival - transfer.minutes;
-    const connected = slack >= 0;
+    const connected = transfer.available && slack >= 0;
     state.connectedToLastBus = connected;
     return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
   }
