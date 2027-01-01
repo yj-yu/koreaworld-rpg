@@ -62,6 +62,8 @@ function boardHtml(rows, mode, selected, context) {
   }).join('');
 }
 
+export { serviceRows, afterMissed, transferRows };
+
 export async function bongyangNightGuide(command, value, state, context) {
   checkAbort(context.signal);
   const { base, stops, rail } = state;
