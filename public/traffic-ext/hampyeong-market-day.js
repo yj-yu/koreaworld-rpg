@@ -17,12 +17,18 @@ const round = n => Math.round(n * 10) / 10;
 const nameOf = stop => String(stop?.name ?? stop?.sn ?? '');
 
 function localDay(input) {
-  if (input instanceof Date && !Number.isNaN(input.getTime())) return input.getDate();
-  if (typeof input === 'string' || typeof input === 'number') {
-    const date = new Date(input);
-    if (!Number.isNaN(date.getTime())) return date.getDate();
+  // Date-only and ISO strings are service-calendar dates, not UTC dates.
+  // Reading getDate() on a UTC host would turn a Korean midnight into the
+  // previous market day. Timestamps use the game's Asia/Seoul clock.
+  if (typeof input === 'string') {
+    const match = input.match(/^\\d{4}-(\\d{2})-(\\d{2})/);
+    if (match) return Number(match[2] === undefined ? match[1] : match[2]) && Number(match[2]);
   }
-  return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', day: '2-digit' }).formatToParts(date);
+  const day = parts.find(part => part.type === 'day')?.value;
+  return day ? Number(day) : null;
 }
 
 function point(stop, fallback = 0) {
