@@ -8,6 +8,7 @@
 import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, oneDoor, stepUp } from './bus-doors.js';
 import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
+import { createCoachRecovery } from './coach-recovery.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -68,6 +69,8 @@ export function upstreamRoute(route, e) {
 
 export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
+  const storage = globalThis.localStorage;
+  const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
@@ -77,6 +80,8 @@ export function createBusBoarding(c) {
   const say = (k, a, m) => { const no = c.no(a); if (isCoach(a)) return k === 'bus' ? label(no, c.name(a)) : tr(T[k + 'C']).replace('{no}', label(no, c.name(a))).replace('{m}', m); return tr(T[k][no ? 1 : 0]).replace('{no}', globalThis.__i18n?.name?.(String(no)) ?? no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
+  const retryId = a => a?.spawnN ?? a?.id ?? a?.krt;
+  const restoreChoice = S => { const saved = recovery.selection; if (S && saved && !S.wish && saved.target) S.select?.(saved.target, saved.point); };
 
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
@@ -143,6 +148,7 @@ export function createBusBoarding(c) {
   }
   function claim() {
     const e = stop, S = c.service?.(), buses = fleet();
+    restoreChoice(S);
     let active;
     if (S && e.nbs) {
       for (const a of buses) {
@@ -155,7 +161,7 @@ export function createBusBoarding(c) {
     const T3 = trees(e, active);
     let best = null, bd = LOOK + 4 * RED;
     for (const [k, tree] of T3) for (const a of buses) {
-      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop) continue;
+      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop || recovery.blocked(retryId(a), e.sn || e.id)) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
       if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
     }
@@ -227,7 +233,7 @@ export function createBusBoarding(c) {
     const d = left(bus, tree, e);
     if (Number.isNaN(d)) return;
     call.d = d;
-    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus; release(); call = null; gap = 1; bad.way = null; }
+    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus, key = e.sn || e.id; recovery.quarantine({ bus: retryId(bad), stop: key, until: now() + 90, reason: '결행' }); release(); call = null; gap = 1; bad.way = null; }
   }
   /** 시간표로 이 정류장에 올 다음 버스들 */
   let soon = [];
@@ -363,6 +369,7 @@ export function createBusBoarding(c) {
       if (S.select) S.select(name, point);
       else S.wish = name;
       rememberDeparture(S);
+      recovery.select({ origin: places[0]?.from || S.origin || '', target: name, point, serviceKey: S.run?.id || '' });
       if (far(name)) armed = false;
       else if (name && !armed) wait(true);
       if (call && !fits(call.bus)) release();
@@ -520,7 +527,7 @@ export function createBusBoarding(c) {
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
-    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) c.service().wish = '';
+    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) { recovery.complete(c.service().wish); c.service().wish = ''; }
     return true;
   }
   function ring() {
@@ -708,6 +715,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
 
   return {
     frame, open, leave, press, wait, ring, board, skip, fly, get places() { return priced(); },
+    recovery,
+    get recoveryState() { return recovery.snapshot(); },
     fareAreaAt: c.fareAreaAt ?? (stop => c.service?.()?.fareAreaAt?.(stop)),
     /** 같은 채널의 다른 플레이어와 같은 버스를 본다. kit: ./shared-bus.js (online/univ-online.js가 함께하기를 켰을 때만 받는다) */
     share: kit => SB ||= kit.createSharedBus(c), shared: ag => SB?.begin(ag) || null,
