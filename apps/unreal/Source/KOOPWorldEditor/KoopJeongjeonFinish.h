@@ -14,7 +14,7 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
         Map->AddressX!=TA_Wrap || Map->AddressY!=TA_Wrap) return false;
     auto* Data=M->GetEditorOnlyData();
     if (!M->TwoSided || !Data->BaseColor.Expression || !Data->EmissiveColor.Expression ||
-        !Data->Roughness.Expression || Data->Normal.Expression || Data->AmbientOcclusion.Expression)
+        !Data->Metallic.Expression || !Data->Roughness.Expression || Data->Normal.Expression || Data->AmbientOcclusion.Expression)
         return false;
     UMaterialExpressionScalarParameter* Wet=nullptr;
     for (const auto& Item:M->GetExpressionCollection().Expressions)
@@ -44,14 +44,34 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
         "// column seam. A separate phase per shaft breaks up the repeated bays.\n"
         "PineNormal=float3(0.f,0.f,1.f);\n"
         "PineRough=Finish;\n"
+        "PineMetal=Metal;\n"
         "PineAO=1.f;\n"
         "PineLight=Light;\n"
         "float2 dx=ddx(Chart),dy=ddy(Chart);\n"
-        "[branch] if (Strip.x<.5f || Strip.x>1.5f) return Paint.rgb;\n"
-        "float2 metric=float2(2048.f,1000.f);\n"
+        "[branch] if (Strip.x<.5f || Strip.x>3.5f) return Paint.rgb;\n"
+        "bool iron=Strip.x>2.5f;\n"
+        "float2 metric=float2(iron?1000.f:2048.f,1000.f);\n"
         "float footprint=max(length(dx*metric),length(dy*metric));\n"
         "float visible=1.f-smoothstep(12.f,53.f,footprint);\n"
         "[branch] if (visible<=0.f) return Paint.rgb;\n"
+        "// Rolled arrises polish first. The recess and the shank stay dark.\n"
+        "// Repurpose the high-frequency height channel at a shorter scale.\n"
+        "[branch] if (iron)\n"
+        "{\n"
+        "    float2 hammer=float2(17.f,63.f);\n"
+        "    float4 tool=Wood.SampleGrad(WoodSampler,Chart*hammer,dx*hammer,dy*hammer);\n"
+        "    float pits=tool.b-.48f;\n"
+        "    float burnish=saturate(Strip.y+.24f*pits);\n"
+        "    float damp=.14f*saturate(Wetness);\n"
+        "    float3 oxide=float3(.054f,.035f,.021f)*saturate(-2.3f*pits);\n"
+        "    float3 steel=lerp(Paint.rgb+oxide,float3(.185f,.162f,.134f),burnish*burnish);\n"
+        "    PineMetal=lerp(Metal,.28f+.64f*burnish,visible);\n"
+        "    PineRough=lerp(Finish,clamp(.74f-.41f*burnish+.14f*pits-damp,.28f,.87f),visible);\n"
+        "    PineAO=1.f-.19f*visible*(1.f-burnish);\n"
+        "    PineNormal=normalize(float3((tool.rg-128.f/255.f)*visible*.31f,1.f));\n"
+        "    PineLight=Light*lerp(1.f,.29f+.31f*burnish,visible);\n"
+        "    return lerp(Paint.rgb,steel*(1.f-damp),visible);\n"
+        "}\n"
         "float2 shift=frac(Strip.yy*float2(.13853f,.34709f));\n"
         "// A slow turn of the grain keeps adjacent quarter-turns distinct.\n"
         "// Use whole angular harmonics so the wrap has no split in the light.\n"
@@ -70,7 +90,7 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
         "float split=saturate(under.a+.32f*fine*fibres.a);\n"
         "float tone=under.b-.48f+.46f*fine*(fibres.b-.48f);\n"
         "float base=1.f-smoothstep(.03f,.61f,Chart.y+.19f*tone);\n"
-        "float reach=base+.11f*(1.f-base);\n"
+        "float reach=Strip.x>1.5f ? .07f+.11f*base : base+.11f*(1.f-base);\n"
         "float damp=saturate(Wetness)*reach;\n"
         "float2 slope=(under.rg-128.f/255.f)+fine*.42f*(fibres.rg-128.f/255.f);\n"
         "PineNormal=normalize(float3(visible*slope*.64f*(1.f-.51f*damp),1.f));\n"
@@ -89,15 +109,18 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
     Input(Pine,TEXT("Paint"),Data->BaseColor.Expression,Data->BaseColor.OutputIndex);
     Input(Pine,TEXT("Finish"),Data->Roughness.Expression,Data->Roughness.OutputIndex);
     Input(Pine,TEXT("Light"),Data->EmissiveColor.Expression,Data->EmissiveColor.OutputIndex);
+    Input(Pine,TEXT("Metal"),Data->Metallic.Expression,Data->Metallic.OutputIndex);
     Output(Pine,TEXT("PineNormal"),CMOT_Float3);
     Output(Pine,TEXT("PineRough"),CMOT_Float1);
     Output(Pine,TEXT("PineAO"),CMOT_Float1);
     Output(Pine,TEXT("PineLight"),CMOT_Float3);
+    Output(Pine,TEXT("PineMetal"),CMOT_Float1);
     Data->BaseColor.Connect(0,Pine);
     Data->Normal.Connect(1,Pine);
     Data->Roughness.Connect(2,Pine);
     Data->AmbientOcclusion.Connect(3,Pine);
     Data->EmissiveColor.Connect(4,Pine);
+    Data->Metallic.Connect(5,Pine);
     M->PostEditChange();
     return true;
 }

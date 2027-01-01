@@ -195,8 +195,9 @@ class Timber : public KoopGate::Surface
         }
         ++Columns;
     }
+#include "KoopJeongjeonDoors.inl"
 public:
-    Id Columns=0;
+    Id Columns=0,Doors=0,Studs=0,OriginalEnd=0;
     bool Form(const View& Source,bool Street=false)
     {
         *this=Timber{};
@@ -212,6 +213,18 @@ public:
                 Column(Fit);
                 continue;
             }
+            Plank Leaf;
+            if (Leaf.Read(Source,Piece))
+            {
+                Boards.push_back(Leaf);
+                continue;
+            }
+            Half Iron;
+            if (Iron.Read(Source,Piece))
+            {
+                (Iron.Tip.P[2]>Iron.L.P[2] ? Upper : Lower).push_back(Iron);
+                continue;
+            }
             for (Id I:Piece.Points) Map[I]=Place(Source.At(I));
             for (Id T:Piece.Faces)
             {
@@ -220,7 +233,8 @@ public:
                 Face(Map[A],Map[B],Map[C]);
             }
         }
-        return Columns==40;
+        OriginalEnd=Vertices;
+        return Columns==40 && Assemble();
     }
 };
 }

@@ -225,6 +225,8 @@
 
 [소나무 결](Source/KOOPWorldEditor/KoopPine.h)은 에디터에서 한 번 만드는 512 x 512 무늬입니다. 기둥 40개가 함께 쓰며 전체 밉을 포함해 약 1.33 MiB입니다. [칠과 빗물](Source/KOOPWorldEditor/KoopJeongjeonFinish.h)은 세로 방향의 틈과 밑동의 젖은 정도를 색, 법선, 거칠기, 반사광에 반영합니다. 회랑의 무늬가 끊기지 않고 카메라를 움직여도 기둥에 붙어 있는지, 멀리서 원색으로 돌아오는지 봅니다.
 
+[판문과 철물](Source/KOOPWorldEditor/KoopJeongjeonDoors.inl)은 원본 신실 19칸의 판재 228장과 마름모 장식 684개를 따릅니다. 네 귀의 높이와 틈을 지켜 판재에 두께와 둥근 모서리를 주고, 따로 들어온 철물의 두 삼각형이 같은 가로변을 공유할 때만 하나로 가공합니다. 확인할 때 옆으로 걸으며 위아래 철물과 가운데 못의 돌출, 문 사이의 틈을 살펴보세요. 금속과 판재도 기둥과 같은 텍스처를 씁니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -521,6 +523,8 @@ The [timber bake](Source/KOOPWorldEditor/KoopJeongjeon.h) finds the 40 connected
 Check `KOOP_JEONGJEON_TIMBER` and `KOOP_LANDMARK_LOD`. Nanite receives 144 sections around each column. Conventional rendering uses 36 and returns to the source at screen size 0.63. Walk both galleries to inspect the changing radius, contact with the plinth and direction of reflected light.
 
 The editor bakes one [512 x 512 pine chart](Source/KOOPWorldEditor/KoopPine.h), about 1.33 MiB with mips, for all 40 columns. The [coating](Source/KOOPWorldEditor/KoopJeongjeonFinish.h) uses longitudinal checks and splash at the foot for colour, surface normal, roughness and reflected light. Orbit a column to check the wrap. Grain should stay on the wood and fade to the original paint in the distance.
+
+[Doors and hardware](Source/KOOPWorldEditor/KoopJeongjeonDoors.inl) follow the 228 boards and 684 iron diamonds of the 19 original spirit chambers. Rounded boards retain all four measured corners and their gaps. The two triangles of a fitting have to share the same horizontal edge to form one solid. Walk along the doors to inspect the depth of the iron shoulders and central pins, and the clearance between boards. Iron and boards share the column texture.
 
 ### Cheomseongdae in Gyeongju
 

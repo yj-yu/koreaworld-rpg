@@ -13,11 +13,31 @@ static void Check(const View& Wood,bool Street)
 {
     Timber Cut;
     assert(Cut.Form(Wood,Street) && Cut.Columns==40);
-    assert(Cut.Indices/3<(Street ? 70000u : 640000u));
+    assert(Cut.Indices/3<(Street ? 92000u : 1100000u));
+    std::vector<std::array<float,5>> Frames;
+    Id Halves=0;
     Id First=0,Count=0;
     const unsigned Width=Street ? 37 : 145;
     for (const auto& Piece:Pieces(Wood))
     {
+        // Independent bounds on the original door faces and the two
+        // detached triangles of every stud. All other paint must survive.
+        float L=1.e5f,R=-1.e5f,Bottom=1.e5f,Top=-1.e5f;
+        bool Panel=Piece.Points.size()==4,Iron=Piece.Points.size()==3;
+        for (auto Key:Piece.Points)
+        {
+            const auto V=Wood.At(Key);
+            L=std::min(L,V.P[1]); R=std::max(R,V.P[1]);
+            Bottom=std::min(Bottom,V.P[2]); Top=std::max(Top,V.P[2]);
+            Panel&=std::abs(V.P[0]+451.2f)<.8f;
+            Iron&=V.P[0]>-456.f && V.P[0]<-452.f;
+        }
+        if (Panel && R-L>26.f && R-L<32.f && Top-Bottom>347.f)
+        {
+            Frames.push_back({L,R,Bottom,Top,Wood.At(Piece.Points[0]).P[0]});
+            continue;
+        }
+        if (Iron) {++Halves;continue;}
         const auto A=Cut.At(First);
         if (A.Tags[0]!=1.f)
         {
@@ -64,7 +84,31 @@ static void Check(const View& Wood,bool Street)
         }
         assert(Sampled==4 && std::abs(High-Fit.Radius[1])<.002);
     }
-    assert(First==Cut.Vertices && Count==40);
+    assert(First==Cut.OriginalEnd && Count==40 && Frames.size()==228 && Halves==1368);
+    assert(Cut.Doors==228 && Cut.Studs==684);
+    // Every shank reaches into the plank below the crown. None crosses
+    // the neighbouring plank or the dark backing plane.
+    int Pins=0;
+    float Back=-1.e5f;
+    std::vector<int> Bolts(Frames.size());
+    for (Id I=First;I<Cut.Vertices;++I)
+    {
+        const auto& V=Cut.At(I);
+        assert(V.Tags[0]==2.f || V.Tags[0]==3.f);
+        if (V.Tags[0]!=3.f) continue;
+        Back=std::max(Back,V.P[0]);
+        if (V.Tags[1]!=.27f) continue;
+        auto K=std::find_if(Frames.begin(),Frames.end(),[&](const auto& F)
+        {
+            return V.P[1]>F[0]+8 && V.P[1]<F[1]-8 && V.P[2]>F[2]+8 && V.P[2]<F[3]-8;
+        });
+        assert(K!=Frames.end() && Back>(*K)[4]+.25f && Back<(*K)[4]+.5f);
+        assert(V.P[0]<(*K)[4]-2.f && V.P[0]>(*K)[4]-5.f);
+        ++Bolts[K-Frames.begin()];
+        Back=-1.e5f;
+        ++Pins;
+    }
+    assert(Pins==684 && std::all_of(Bolts.begin(),Bolts.end(),[](int N){return N==3;}));
     for (Id T=0;T<Cut.Indices;T+=3)
     {
         using namespace KoopGate;
@@ -75,7 +119,7 @@ static void Check(const View& Wood,bool Street)
         assert(Dot(Cross(C,B),Normal(A))>.001);
     }
     std::cout<<"[PASS] Jeongjeon "<<(Street ? "street" : "close")<<", "<<Count
-             <<" turned columns, "<<Cut.Indices/3<<" triangles\n";
+             <<" turned columns, "<<Cut.Doors<<" planks, "<<Pins<<" studs, "<<Cut.Indices/3<<" triangles\n";
 }
 
 static void Pine()
