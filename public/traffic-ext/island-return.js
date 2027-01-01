@@ -190,11 +190,11 @@ export function createIslandReturn(config = {}) {
     const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
     return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
   }
-  function resume() {
+  function waitForConnection(at = state.plan?.bus?.at) {\n    if (![RETURN_STATUS.PORT_WALK, RETURN_STATUS.INTERRUPTED].includes(state.status) || !state.plan?.bus)\n      return fail('기다릴 연계버스가 없습니다.');\n    const bus = state.plan.bus;\n    const arrivalDay = state.plan.arrivalDay ?? state.plan.baseDay ?? state.day ?? 0;\n    if (Number(at) < Number(bus.at)) return fail('다음 날 버스 시간이 아직 오지 않았습니다.');\n    return emit('wait-connection', {\n      status: RETURN_STATUS.BUS_WAIT, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected',\n      plan: { ...state.plan, bus },\n    });\n  }\n\n  function resume() {
     if (state.status !== RETURN_STATUS.INTERRUPTED || !state.plan) return snapshot();
     const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
-  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
+  return { select, depart, arrive, reachStop, waitForConnection, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
     restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }
