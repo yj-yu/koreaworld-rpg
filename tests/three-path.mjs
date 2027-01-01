@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   SECTION_COUNT, choicesFor, createThreePath, endings, readThreePath,
-  rewardSummary, threePathJournal, THREE_PATH_STORAGE_KEY,
+  rewardSummary, reviewEntry, endingStats, threePathJournal, THREE_PATH_STORAGE_KEY,
 } from '../public/journey/local-quiz/expedition/three-path.js';
 
 const storage = {
@@ -48,3 +48,25 @@ assert.equal(readThreePath(storage).active, null);
 const bad = {...active, section: 2};
 assert.equal(activeLog.save(bad), false);
 console.log('Three-path fieldwork: nine sections, reloads, endings and deduplicated rewards passed');
+
+const completed = readThreePath(storage).completed[0];
+const reviewed = reviewEntry(completed, false);
+assert.equal(reviewed.rows.length, SECTION_COUNT);
+assert.equal(reviewed.rows[0].section, 0);
+assert.equal(reviewed.rows[0].choice.length > 0, true);
+assert.equal(reviewed.ending, completed.ending);
+assert.deepEqual(endingStats(after), {...Object.fromEntries(Object.keys(endings).map(id => [id, 0])), [restored.ending]: 1});
+
+const beforeCount = readThreePath(storage).completed.length;
+const duplicateResult = threePathJournal(storage).finish(restored.state);
+assert.equal(duplicateResult.duplicate, true);
+assert.equal(readThreePath(storage).completed.length, beforeCount);
+assert.deepEqual(duplicateResult.rewards, []);
+
+const damaged = JSON.parse(storage.value);
+damaged.completed.push({region:'gw', ending:'keeper', sections:8, signature:'bad'});
+damaged.completed.push({region:'gw', ending:'keeper', sections:9, signature:'ok', observations:[null]});
+storage.value = JSON.stringify(damaged);
+assert.equal(readThreePath(storage).completed.length, beforeCount);
+assert.equal(readThreePath(storage).rewards.length, 1);
+console.log('Three-path review history, idempotent ending collection and damaged-row recovery passed');

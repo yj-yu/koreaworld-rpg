@@ -7,7 +7,7 @@ import {journal, stats} from './journal.js';
 import {missions, progress, assignment, retryRoute} from './campaign.js';
 import {createPlanner, editTrip} from './planner.js';
 import {playTrip} from './play.js';
-import {createThreePath, rewardSummary, threePathJournal, sectionTitle, SECTION_COUNT} from './three-path.js';
+import {createThreePath, rewardSummary, reviewEntry, endingStats, threePathJournal, sectionTitle, SECTION_COUNT} from './three-path.js';
 
 function deviceStorage() {
   try { return globalThis.localStorage; } catch { return null; }
@@ -78,6 +78,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
     }
     if (overall.visits) act(t('나의 기록', 'My record') + ' / ' +
       overall.cities + t('개 시군', ' districts'), records);
+    if (pathLog.completed.length) act(t('세 길 결말 수집', 'Three-path endings') + ' / ' + pathLog.completed.length,
+      () => pathCollection(indexPage));
     const nearby = current && provinces.find(p => current.startsWith(p.ko + ' '));
     if (nearby) act(t('여기서 시작', 'Start here') + ' / ' + townName(current, en),
       () => visit(nearby.id, current), !log.active);
@@ -87,6 +89,31 @@ export function openExpedition(ui, storage = deviceStorage()) {
       act(regionName(p.id) + (done ? '  ✓ ' + done : ''), () => visit(p.id), false, grid);
     }
     act(t('‹ 우리 고장 퀴즈', '‹ Local quiz'), home);
+  }
+
+  function pathCollection(backPage = indexPage) {
+    const {act} = screen(t('세 길 결말 수집', 'Three-path endings'));
+    act(t('‹ 탐방 수첩', '‹ Expedition journal'), backPage);
+    const summary = rewardSummary(pathLog, en), counts = endingStats(pathLog);
+    note(t('완주한 답사 ' + pathLog.completed.length + '개 · 결말 ' + summary.filter(row => row.unlocked).length + '/' + summary.length,
+      pathLog.completed.length + ' completed routes · ' + summary.filter(row => row.unlocked).length + '/' + summary.length + ' endings'));
+    for (const item of summary) act((item.unlocked ? '✓ ' : '○ ') + item.label + ' · ' + counts[item.id],
+      () => showPathEntry(item.id, backPage), false);
+    if (!pathLog.completed.length) note(t('아직 완주한 답사가 없어요.', 'No completed fieldwork yet.'));
+  }
+
+  function showPathEntry(endingId, backPage) {
+    const entries = pathLog.completed.filter(item => item.ending === endingId).slice().reverse();
+    const {act} = screen(t('답사 돌아보기', 'Review fieldwork'));
+    act(t('‹ 결말 수집', '‹ Ending collection'), () => pathCollection(backPage));
+    for (const [index, entry] of entries.entries()) {
+      const review = reviewEntry(entry, en);
+      const details = el('details', '', 'margin:10px 0;padding:8px;border:1px solid #44716f;border-radius:10px');
+      el('summary', (index + 1) + '. ' + review.title + ' / ' + entry.region, 'cursor:pointer;line-height:40px', details);
+      el('p', review.description, 'white-space:pre-line;margin:8px 0', details);
+      for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice,
+        'margin:4px 0;font-size:14px', details);
+    }
   }
 
   function records() {
@@ -280,6 +307,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
           const summary = rewardSummary(pathLog, en);
           note(summary.map(row => (row.unlocked ? '✓ ' : '○ ') + row.label +
             (row.rewardClaimed ? ' · ' + t('보상 수령', 'reward claimed') : '')).join('\n'));
+          act(t('이번 답사 돌아보기', 'Review this fieldwork'), () => showPathEntry(ending, overview));
+          act(t('결말 수집 보기', 'View ending collection'), () => pathCollection(overview));
           act(t('다른 선택으로 재답사', 'Revisit with different choices'), () => threePath(false), true);
           return;
         }
