@@ -2,7 +2,7 @@ import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { departures, stationKey, timetable, trainStop } from './rail-data.js';
 import { rankStationPairs } from './link-pairs.js';
-import { bongyangDepartures, isBongyang } from './bongyang-guide.js';
+import { bongyangCalls, isBongyang } from './bongyang-guide.js';
 import { MAX_STOPS, sameStation } from './plan.js';
 
 function checkDay(day) {
@@ -101,12 +101,8 @@ export async function services(places, pair, day, context) {
   const id = board.places.findIndex(p => p[0] === name && p[1] === x && p[2] === z);
   // 봉양역의 전용 안내도 실제 timetable 진입점에서 동일한 보드를 사용한다.
   const origin = places[pair.from];
-  const departuresFromBongyang = isBongyang(origin) ? bongyangDepartures(board, day) : null;
-  const calls = departuresFromBongyang
-    ? departuresFromBongyang.flatMap(row => {
-      const stop = row.stops.find(p => p.name === name && p.x === x && p.z === z);
-      return stop ? [[row.type, row.number, row.departure, stop.arrival]] : [];
-    })
+  const calls = isBongyang(origin)
+    ? bongyangCalls(board, day, [name, x, z])
     : departures(board, day, id);
   if (!calls.length) throw Error('Timetable no longer agrees with lookup');
   return calls;

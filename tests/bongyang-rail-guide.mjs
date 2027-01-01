@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BONGYANG, bongyangDepartures, bongyangGuide, bongyangWaypoints, isBongyang } from '../public/app-ext/regional/access/bongyang-guide.js';
+import { BONGYANG, bongyangCalls, bongyangDepartures, bongyangGuide, bongyangWaypoints, isBongyang } from '../public/app-ext/regional/access/bongyang-guide.js';
 
 const source = JSON.parse(readFileSync('data/transit/regional-trains.json'));
 const game = JSON.parse(readFileSync('public/data/regional-trains.json'));
@@ -66,6 +66,13 @@ test('봉양역 안내에서 출발편을 다시 읽지 않고 경유지를 집�
   assert.equal(reads, 1);
   assert.deepEqual(guide.departures, bongyangDepartures(page, 1));
   assert.deepEqual(guide.waypoints, bongyangWaypoints(page, 1, 3));
+});
+
+test('봉양역 목적지 호출은 이름과 좌표가 모두 일치해야 한다', () => {
+  const calls = bongyangCalls(page, 1, ['제천', ...gameByName.get('제천').slice(1)]);
+  assert.deepEqual(calls.map(call => call[1]), [1652, 1662, 1601, 1751, 1182, 1673, 1674, 1760, 1757, 1651]);
+  assert.deepEqual(bongyangCalls(page, 1, ['제천', 0, 0]), []);
+  assert.throws(() => bongyangCalls(page, 1, ['제천', NaN, 0]), /목적지/);
 });
 
 test('잘못된 봉양역 보드와 입력 제한을 거부한다', () => {

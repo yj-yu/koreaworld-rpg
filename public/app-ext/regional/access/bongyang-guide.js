@@ -93,6 +93,18 @@ export function bongyangWaypoints(page, day, limit = 16) {
   return waypointsFromDepartures(bongyangDepartures(page, day), limit);
 }
 
+/** 봉양 출발편에서 이름과 좌표가 모두 일치하는 목적지 호출만 반환한다. */
+export function bongyangCalls(page, day, destination) {
+  if (!Array.isArray(destination) || destination.length < 3 ||
+      typeof destination[0] !== 'string' || !Number.isFinite(destination[1]) ||
+      !Number.isFinite(destination[2])) throw Error('잘못된 봉양역 목적지');
+  return bongyangDepartures(page, day).flatMap(row => {
+    const stop = row.stops.find(place => place.name === destination[0] &&
+      place.x === destination[1] && place.z === destination[2]);
+    return stop ? [[row.type, row.number, row.departure, stop.arrival]] : [];
+  });
+}
+
 /** 시간표 보드가 필요한 UI가 한 번에 사용할 수 있는 봉양역 안내 묶음. */
 export function bongyangGuide(page, day, limit = 16) {
   const departures = bongyangDepartures(page, day);
