@@ -80,6 +80,9 @@ export function create(K) {
       Promise.resolve(loading).then(finish, finish);
       while (!ready) yield 1;
     }
+    // Walls whose real signs are recorded (data/street-signs/ikseon) get no made up words: wait for the list, at most 12 s
+    const real = (x, z, nx, nz) => globalThis.__realWall?.(x, z, nx, nz);
+    { let late = false; const stop = defer(K.signal, 12000, () => { late = true; }); while (!late && globalThis.__realWall && !real(1018.66, -786.2, -1, .04)) yield 1; stop?.(); }
     const Pl = (w, h) => new THREE.PlaneGeometry(w, h), pic = (k, x, y, z, w, h, o) => B.add(Pl(w, h), o?.tint ?? 0xffffff, x, y + h / 2, z, { ...o, uv: uv(k) }), S = (hex, x, y, z, w, h, d) => B.box(hex, x, y, z, w, h, d, { uv: uv('white') });
     // a free face: four corners, counterclockwise as it is seen
     const face = (p, k) => { const g = new THREE.BufferGeometry(), i = [0, 1, 2, 0, 2, 3], T = [[0, 0], [1, 0], [1, 1], [0, 1]]; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(i.flatMap(j => p[j])), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(i.flatMap(j => T[j])), 2)); g.computeVertexNormals(); B.at(0, 0, 0).add(g, 0xffffff, 0, 0, 0, { uv: uv(k) }); };
@@ -116,12 +119,12 @@ export function create(K) {
             if (!d1) { s += .6; continue; }
             const k = ++id, h = hash(k, wide ? 3 : 1), p = [ax + ux * s + dx * d0, az + uz * s + dz * d0], q = [ax + ux * e + dx * d1, az + uz * e + dz * d1], cx = (p[0] + q[0]) / 2, cz = (p[1] + q[1]) / 2, yaw = atan2(-dx, -dz) + (d1 - d0) / len * (side), y = min(top(cx - dx * .3, cz - dz * .3), top(p[0] - dx * .3, p[1] - dz * .3), top(q[0] - dx * .3, q[1] - dz * .3)), wd = len - .1;
             B.at(cx, y, cz, yaw);
-            const high = [p, [cx, cz], q].every(([a, b]) => tall(a + dx * .1, b + dz * .1) > 2.5), front = high && (meat || h < .74), kind = meat ? k % 2 * 2 : floor(hash(k, 2) * 5);
+            const signed = real(cx, cz, -dx, -dz), high = [p, [cx, cz], q].every(([a, b]) => tall(a + dx * .1, b + dz * .1) > 2.5), front = high && (meat || h < .74), kind = meat ? k % 2 * 2 : floor(hash(k, 2) * 5);
             if (front && kind < 4) pic('f' + kind, 0, 0, .06, wd, 2.3); else if (front) pic('door', wd * .12, 0, .06, 1.25, 2.25, { tint: [0x27336b, 0x7a1f22, 0xe58aa8, 0x2f5a4a][k % 4] });
             if (front) {
-              if (kind < 4) { B.box([0x4a3121, 0x4a3121, 0x26332e, 0x2f6f69][kind], 0, 2.28, .08, wd + .1, .14, .12); lampAt(-wd * .42, 2.12, .2); lampAt(wd * .42, 2.12, .2); if (!meat && hash(k, 6) < .35) pic('cloth', wd * .18, 1.62, .12, .95, .62); } else B.box(0x9a958a, wd * .12, 0, .2, 1.4, .13, .34);
+              if (kind < 4) { if (!signed) B.box([0x4a3121, 0x4a3121, 0x26332e, 0x2f6f69][kind], 0, 2.28, .08, wd + .1, .14, .12); lampAt(-wd * .42, 2.12, .2); lampAt(wd * .42, 2.12, .2); if (!meat && !signed && hash(k, 6) < .35) pic('cloth', wd * .18, 1.62, .12, .95, .62); } else B.box(0x9a958a, wd * .12, 0, .2, 1.4, .13, .34);
               // a flat board over the door, or a lit box that sticks out into the lane
-              const word = 's' + (meat ? 2 : floor(hash(k, 4) * 6)); if (hash(k, 5) < .4) pic(word, -wd * .2, 2.0, .17, .9, .42); else { B.add(Pl(.11, .42), 0x2a211b, wd * .36, 2.17, .65); B.add(Pl(.11, .54), 0x2a211b, wd * .36, 1.97, .38, { rx: PI / 2 }); for (const r of [1, -1]) pic(word, wd * .36 + .058 * r, 1.98, .38, .52, .38, { ry: r * PI / 2 }); }
+              const word = 's' + (meat ? 2 : floor(hash(k, 4) * 6)); if (signed); else if (hash(k, 5) < .4) pic(word, -wd * .2, 2.0, .17, .9, .42); else { B.add(Pl(.11, .42), 0x2a211b, wd * .36, 2.17, .65); B.add(Pl(.11, .54), 0x2a211b, wd * .36, 1.97, .38, { rx: PI / 2 }); for (const r of [1, -1]) pic(word, wd * .36 + .058 * r, 1.98, .38, .52, .38, { ry: r * PI / 2 }); }
               if (hash(k, 7) < .22) { for (const r of [0, PI]) pic('menu', -wd * .3, .02, .36 + (r ? -.02 : .02), .46, .78, { ry: r, rx: r ? .16 : -.16 }); }
             }
             for (let n = 0, m = floor(hash(k, 8) * (front ? 2.4 : 2)); n < m; n++) pot((hash(k, 50 + n) > .5 ? 1 : -1) * (wd / 2 - .16 - n * .30), .26, k * 7 + n);

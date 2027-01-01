@@ -5,6 +5,7 @@
 | Outer walls, storeys, windows | `data/hongdae/walls/<area>.json`, written into `public/data/building-colors.json` by `node scripts/hongdae/build.mjs` |
 | Buildings the city tiles made too low, or that no longer stand | `data/hongdae/heights.json`, applied by `node scripts/hongdae/heights.mjs` |
 | Shop fronts | `data/hongdae/fronts/*.json`, see [FRONTS.md](../snu-station/FRONTS.md) |
+| Shop signs, one by one | `data/street-signs/hongdae/` (`station` north of z 1330, `red-road` to 1610, `sangsu` south of it), see [street-signs](../street-signs/README.md) |
 
 Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` (R3 to R5), `club` (R5 to R7), `campus` (Hongik-ro and the east side of Wausan-ro), `wausan` (west side of Wausan-ro), `side` (Janda-ri and the lanes between), `yanghwa` (Yanghwa-ro), `alleys` (all other lanes of the box, second round). Sinchon Station and Yonsei-ro are not part of it. The fields are those of [snu-station](../snu-station/README.md).
 
@@ -18,6 +19,16 @@ Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` 
 - 39 low buildings were raised. The new height is an estimate from the storeys and the roofline, within about 2 m.
 - Walls noted `plain wall or hidden from the street` were looked at but show no shop. They keep the front of the game.
 - Not listed: buildings no picture shows freely, and building sites. They keep the general rules of the game.
+
+## Signs (2027-01-01)
+
+- 1,473 shop walls of the same box, 4,778 signs: wording, kind of lettering, colours, size and place, material, side signs, awnings and window letters were written down by eye from Kakao road view of June and July 2026. No picture is stored.
+- Sizes and heights are good to about 0.3 m, colours are read from sunlit pictures. Emblems are a plain disc. Telephone numbers, prices and banners with names of persons are left out.
+- The letter sheet of the game holds 4,096 letters and the street with its surroundings asked for 4,907. 538 of 3,940 lines of lettering, nearly all small (at most 1.1 m, mostly under 0.6 m), take the bold gothic that most signs share, so the large names keep their own lettering.
+- 58 more walls could not be seen and keep the signs of the game, and so do some 310 walls no panorama shows freely.
+- A shop of the list whose wall was seen without its sign gets none. 122 places had another shop than the list says: the sign there is the one that hangs.
+- 76 signs that hang higher than the roof the map has there were left out. 22 houses that were clearly too low for their signs were raised, top estimated within about 2 m.
+- 15 wall colours and 65 ground floors that had been guessed from the shop's name were corrected beside the same pictures.
 
 ## Traps
 

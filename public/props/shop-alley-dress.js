@@ -114,6 +114,7 @@ export function awnings(T, api, { scene, streamer }) {
       const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
       if (underRoof(it.x + nx, it.z + nz) || underArcade(it.x + nx, it.z + nz)) return; // no awning under the roof of a market alley
       if (globalThis.__storefronts?.owns(it.x, it.z) || garages.at(it.x, it.z)) return; // a front with a canopy of its own (props-ext/storefronts.js)
+      if (globalThis.__realWall?.(it.x, it.z, nx, nz)) return; // signs recorded one by one (street-signs.js): a made up awning would cover the real boards
       mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(((it.s[2] + 2.4) / 4 - .9) / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
     });
     mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; if (n) mesh.computeBoundingSphere();

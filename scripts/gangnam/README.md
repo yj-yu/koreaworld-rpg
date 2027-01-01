@@ -18,7 +18,9 @@ The box is x 4060 to 4800, z 6940 to 8000. `areaOf(x, z)` in `areas.mjs` is the 
 - 1,130 of 1,306 shop walls follow the road view: 76 of the first round (`SEEN` in `fronts-seen.mjs`), the others of the second, whose `note` says `looked at 2026-12-30`. Taken over: material, colour, canopy, window type and what stands outside. The bay a part belongs to is an estimate where the map's wall and the real one differ.
 - The other shop walls (back yards, fences, trees or no camera in sight) are drafted from the trade in the shop's name. Their `note` says `estimate`.
 - Building sites of June 2026 keep the old house of the map: 8_14/31, 8_14/99, 8_15/56, 8_15/72, 9_14/333, 9_15/369.
-- Road views are looked at, never stored. No logos, no brand names, no copied chain interiors.
+- Road views are looked at, never stored. No logos, no brand names on the fronts, no copied chain interiors.
+- The signs themselves are recorded from the road view of June 2026 in `data/street-signs/gangnam/` ([how](../street-signs/README.md)): 1,277 shop walls, one file for each part of the area, sorted by road. They carry the names that hang in the street, without logos, telephone numbers and prices. Signs at the end of a wall were often read at a slant, so their width and small print are estimates.
+- The name plates of the modelled blocks on the avenue come from `public/props-ext/hero-signs.js` and were not changed.
 
 ## Work
 

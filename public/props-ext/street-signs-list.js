@@ -1,14 +1,25 @@
 // Written by scripts/street-signs/build.mjs: streets with their real signs and their boxes [x0, x1, z0, z1]. Do not edit.
 export const SIGNED = {
-  // apgujeong
+  'apgujeong-dosan': [5031,5395,4170,4878],
+  'apgujeong-rodeo': [5186,5568,4211,4598],
+  'apgujeong-station': [4288,4842,4183,4559],
   //
   // euljiro
   //
-  // gangnam
+  'gangnam-seocho-1': [4061,4210,6989,7290],
+  'gangnam-seocho-2': [4063,4323,7259,7670],
+  'gangnam-seocho-3': [4067,4497,7627,7999],
+  'gangnam-yeoksam-1': [4162,4789,6940,7161],
+  'gangnam-yeoksam-2': [4256,4798,6984,7403],
+  'gangnam-yeoksam-3': [4344,4798,7251,7537],
+  'gangnam-yeoksam-4': [4421,4794,7475,7771],
+  'gangnam-yeoksam-5': [4493,4799,7697,7999],
   //
-  // hongdae
+  'hongdae-red-road': [-5300,-4400,1330,1610],
+  'hongdae-sangsu': [-5300,-4401,1610,2250],
+  'hongdae-station': [-5297,-4402,851,1328],
   //
-  // ikseon
+  ikseon: [897,1175,-888,-680],
   //
   'myeongdong-gil10-a': [629,696,313,559],
   'myeongdong-gil10-b': [640,706,301,552],
@@ -31,7 +42,8 @@ export const SIGNED = {
   'myeongdong-toegye18': [638,682,655,676],
   'myeongdong-toegyero': [400,716,598,680],
   //
-  // seongsu
+  seongsu: [6600,7284,2371,2877],
   //
-  // sinchon
+  'sinchon-north': [-3990,-3040,732,1089],
+  'sinchon-south': [-3989,-3046,1092,1479],
 };

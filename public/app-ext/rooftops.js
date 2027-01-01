@@ -548,6 +548,16 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     clearTimeout(request.timer);
     request.controller.abort();
   }
+  // The convenience store fronts are invented places. None stands before a wall whose real signs are recorded (street-signs.js).
+  async function withoutStores(rows) {
+    const slot = meta.files.indexOf('seoul-convenience-front'), stores = rows.filter(r => r[0] === slot);
+    if (!stores.length) return rows;
+    try {
+      const signs = await import(/* @vite-ignore */ new URL('props-ext/street-signs.js', document.baseURI).href);
+      await Promise.all([...new Set(stores.map(r => Math.floor(r[1] / 500) + ',' + Math.floor(r[3] / 500)))].map(k => signs.want(...k.split(',').map(Number))));
+      return rows.filter(r => r[0] !== slot || !signs.onReal(r[1], r[3], Math.sin(r[4]), Math.cos(r[4])));
+    } catch { return rows; }
+  }
   async function requestTile(key, tx, tz) {
     const url = assetUrl(key == null ? 'chunks/bake-tiles.json' : `chunks/bake_${key}.json`);
     const request = { tx, tz, controller: new AbortController() };
@@ -571,7 +581,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
           && Number.isInteger(r[0]) && r[0] >= 0 && r[0] < meta.files.length
           && Math.floor(r[1] / 1000) === tx && Math.floor(r[3] / 1000) === tz))
           throw Error('Invalid placement row');
-        tiles.set(key, { tx, tz, rows, seats: rows.filter(r => bench(r[0])), visit });
+        const kept = await withoutStores(rows);
+        if (pending.get(key) !== request) return;
+        tiles.set(key, { tx, tz, rows: kept, seats: kept.filter(r => bench(r[0])), visit });
         if (tiles.size > 16) {
           let oldest;
           for (const [k, tile] of tiles) if (!inside(tile, west, north) && (!oldest || tile.visit < oldest.visit))
