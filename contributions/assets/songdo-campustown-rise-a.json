@@ -1,7 +1,7 @@
 {
   "id": "songdo-campustown-rise-a",
   "kind": "landmark",
-  "name": "Campus Town Station area, Songdo High-rise A (송도 캠퍼스타운역 일대 고층동 A)",
+  "name": "Campus district residential tower 101, Songdo, Incheon",
   "files": [
     "models/heroes/songdo-campustown-rise-a.glb"
   ],
@@ -15,5 +15,5 @@
     126.6651394,
     37.3890327
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original mesh and light maps from scripts/gen-regional-highrises.mjs. KR footprint data from OpenStreetMap contributors (ODbL). Podiums, entrances, plant, screens and night lighting estimated. See audit/regional-landmarks/campus-town.md for heights and sources."
 }

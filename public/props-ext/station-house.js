@@ -215,7 +215,7 @@ export function houseSigns(THREE, scene) {
   const drop = () => { if (!mesh) return; mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose(); mesh = null; };
   return {
     get mesh() { return mesh; },
-    // list: [{ ko, en, y, spots }]
+    // list: [{ ko, en, y, spots, number?, hanging? }]
     set(list) {
       const k = JSON.stringify(list); if (k === key) return; key = k; drop();
       const cv = list.length && globalThis.document?.createElement?.('canvas'); if (!cv) return;
@@ -224,19 +224,31 @@ export function houseSigns(THREE, scene) {
       const pos = [], uv = [], idx = [], nor = [], col = [];
       const face = (p, t, nn, c) => { const o = pos.length / 3; for (let q = 0; q < 4; q++) { pos.push(...p[q]); uv.push(...t[q]); nor.push(...nn); col.push(c, c, c); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
       list.forEach((s, r) => {
-        g.fillStyle = '#0e2a4d'; g.fillRect(0, r * H, W, H);
-        g.fillStyle = '#9fb4c8'; g.fillRect(0, r * H + H - 7, W, 7);
+        g.fillStyle = s.hanging ? '#144385' : '#0e2a4d'; g.fillRect(0, r * H, W, H);
+        g.fillStyle = s.hanging ? '#e8ab34' : '#9fb4c8'; g.fillRect(0, r * H + H - 7, W, 7);
         g.textAlign = 'center'; g.textBaseline = 'middle';
-        const text = (str, size, y, c) => { g.font = `bold ${size}px sans-serif`; const f = min(size, floor(size * 480 / (g.measureText(str).width || 1))); g.font = `bold ${f}px sans-serif`; g.fillStyle = c; g.fillText(str, W / 2, r * H + y); };
+        const text = (str, size, y, c, x = W / 2) => { g.font = `bold ${size}px sans-serif`; const f = min(size, floor(size * 480 / (g.measureText(str).width || 1))); g.font = `bold ${f}px sans-serif`; g.fillStyle = c; g.fillText(str, x, r * H + y); };
         text(s.ko, 50, 31, '#f4f6f5'); text(s.en, 18, 67, '#c9d3dc');
+        if (s.number) {
+          const x = 90;
+          g.beginPath(); g.arc(x, r * H + 41, 29, 0, 2 * Math.PI);
+          g.fillStyle = '#07317b'; g.fill();
+          g.lineWidth = 2; g.strokeStyle = '#e1e5e8'; g.stroke();
+          text(s.number, s.number.length > 1 ? 24 : 39, 42, '#ffffff', x);
+        }
         const v1 = 1 - r / rows - .5 / cv.height, v0 = 1 - (r + 1) / rows + .5 / cv.height;
         for (const [x, z, nx, nz, w0] of s.spots) {
-          const w = min(w0, 11) / 2, h = w * 2 * H / W, y0 = s.y - .1, y1 = y0 + h, tx = nz, tz = -nx, D = .92;
+          const w = min(w0, 11) / 2, h = w * 2 * H / W, y0 = s.y - .1, y1 = y0 + h, tx = nz, tz = -nx, D = s.hanging ? .11 : .92;
           const P = (a, o, y) => [x + tx * a + nx * o, y, z + tz * a + nz * o], blank = [[.004, v1 - .02], [.004, v1 - .02], [.004, v1 - .02], [.004, v1 - .02]];
-          face([P(-w, D, y0), P(w, D, y0), P(w, D, y1), P(-w, D, y1)], [[0, v0], [1, v0], [1, v1], [0, v1]], [nx, 0, nz], 1);
-          face([P(w, D - .22, y0), P(-w, D - .22, y0), P(-w, D - .22, y1), P(w, D - .22, y1)], blank, [-nx, 0, -nz], .55);
+          const label = [[0, v0], [1, v0], [1, v1], [0, v1]];
+          face([P(-w, D, y0), P(w, D, y0), P(w, D, y1), P(-w, D, y1)], label, [nx, 0, nz], 1);
+          face([P(w, D - .22, y0), P(-w, D - .22, y0), P(-w, D - .22, y1), P(w, D - .22, y1)], s.hanging ? label : blank, [-nx, 0, -nz], s.hanging ? 1 : .55);
           for (const e of [-1, 1]) { const q = [P(e * w, D, y0), P(e * w, D - .22, y0), P(e * w, D - .22, y1), P(e * w, D, y1)]; face(e > 0 ? q : q.reverse(), blank, [tx * e, 0, tz * e], .6); }
           face([P(-w, D, y1), P(w, D, y1), P(w, D - .22, y1), P(-w, D - .22, y1)], blank, [0, 1, 0], .7);
+          if (s.hanging) {
+            face([P(-w, D, y0), P(-w, D - .22, y0), P(w, D - .22, y0), P(w, D, y0)], blank, [0, -1, 0], .55);
+            continue;
+          }
           // 뒤 받침대
           for (const a of [-.7, 0, .7]) face([P(a * w - .06, D - .24, y1 - .3), P(a * w + .06, D - .24, y1 - .3), P(a * w + .06, D - 1.3, s.y + .02), P(a * w - .06, D - 1.3, s.y + .02)], blank, [-nx, 0, -nz], .35);
         }

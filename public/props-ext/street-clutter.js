@@ -519,6 +519,25 @@ function offRoad(coll, x, z, y, c, s, left, right, back, front) {
   return true;
 }
 
+// A crossing pad counts as walkable even when both wheels are in a
+// traffic lane. Use the same level and the final axis as park(): it
+// turns local +z a quarter turn either way, so the wheels lie along x.
+export function motorbikeFits(coll, clear, x, z, y, yaw, blocked) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const lane = coll.inTrafficLane ? coll.inTrafficLane(x, z, y) : coll.kindAt?.(x, z) === 1;
+  if (lane || clear.tactile(x, z, .3)) return false;
+  for (let k = -1; k <= 1; k += 2) {
+    const a = x + c * k * .65, b = z - s * k * .65;
+    if (blocked(coll, a, b, .4, y) || clear.stairs(a, b, .4) || clear.tactile(a, b, .33)) return false;
+    const ex = x + c * k * .98, ez = z - s * k * .98;
+    if (coll.inTrafficLane ? coll.inTrafficLane(ex, ez, y) : coll.kindAt?.(ex, ez) === 1) return false;
+  }
+  // The handlebar can still clip an oblique lane at a corner. The
+  // collision box is symmetric under the two possible parking turns.
+  const [left, right, back, front] = THINGS[PART.moto];
+  return offRoad(coll, x, z, y, -s, c, left, right, back, front);
+}
+
 // Three overlapping discs cover the wheels and the handlebar. When lying on
 // local +z, the stem's height becomes its reach across the pavement.
 export function scooterFits(coll, clear, x, z, y, yaw, tipped) {
@@ -674,13 +693,6 @@ export function createStreetClutter({ THREE }, scene) {
     spots.set(seed, at);
     return at;
   };
-  // both ends of a motorbike clear of hydrants, poles, walls and the road
-  const fits = (coll, x, z, y, ux, uz) => [-1, 1].every(k => {
-    const ex = x + ux * k * .95, ez = z + uz * k * .95; // the tyre tips
-    return !blocked(coll, x + ux * k * .65, z + uz * k * .65, .4, y) && !(coll.kindAt?.(ex, ez) === 1 && coll.sidewalkAt(ex, ez, 2) <= -1e8);
-  });
-  // a parked motorbike leaves the guide strip and the tiles free from tyre to tyre (keep-clear.js)
-  const onGuide = (coll, x, z, ux, uz) => [-.65, 0, .65].some(k => keep(coll).tactile(x + ux * k, z + uz * k, .3));
   // the model looks along z, half of them face the shop
   const park = (x, y, z, yaw, tint) => {
     if (bikes >= MOTO.max || takenBikes(scene).has(bikeKey(x, z))) return;
@@ -774,7 +786,7 @@ export function createStreetClutter({ THREE }, scene) {
           if (part === PART.board && (door ? isYard(coll, wx + ux, wz + uz, ay) : isPave(coll, wx + ux, wz + uz)) == null) continue;
           if (y == null || !fitsStreet(coll, wx, wz, y, part, tipped, base + yaw) || (from !== 2 && crowded(used, wx, wz, part))) continue;
           if (part !== PART.scooter && !LOOSE[part] && keep(coll).stairs(wx, wz, .4)) continue; // vehicles, and fire inlets on the glass of an exit
-          if (part === PART.moto && (!fits(coll, wx, wz, y, ux, uz) || onGuide(coll, wx, wz, ux, uz))) continue;
+          if (part === PART.moto && !motorbikeFits(coll, keep(coll), wx, wz, y, base + yaw, blocked)) continue;
           if (from !== 2) take(used, wx, wz, part);
           if (part === PART.moto) { park(wx, y, wz, base + yaw, tint); continue; }
           // local x is the scooter's length: a knocked-over one lies on its side (roll about local x, applied before the yaw)
@@ -838,7 +850,7 @@ export function createStreetClutter({ THREE }, scene) {
         const y = sw > -1e8 ? sw : g.heightAt(wx, wz);
         if (Math.abs(y - t.y) > .4 || road || !fitsStreet(coll, wx, wz, y, part, tipped, base + yaw) || (!onWall && blocked(coll, wx, wz, .35, y))) continue;
         if (!onWall && crowded(used, wx, wz, part)) continue;
-        if (part === PART.moto && (!fits(coll, wx, wz, y, ux, uz) || onGuide(coll, wx, wz, ux, uz))) continue;
+        if (part === PART.moto && !motorbikeFits(coll, keep(coll), wx, wz, y, base + yaw, blocked)) continue;
         if (!onWall) take(used, wx, wz, part);
         if (part === PART.moto) { park(wx, y, wz, base + yaw, tint); continue; }
         o3.position.set(wx, y - .005, wz); o3.rotation.order = 'YXZ'; o3.rotation.set(0, base + yaw, 0);

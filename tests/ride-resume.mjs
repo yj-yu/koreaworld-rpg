@@ -31,6 +31,9 @@ try {
     const limit = performance.now() + 5000;
     while (!p.live) { assert.ok(performance.now() < limit, p.name); await tick(); }
     step();
+    // Some parks build their gates on the terrain after the first update.
+    // Keep stepping like the game until the ride mesh is ready for input.
+    while (p.live.mesh?.visible === false) { assert.ok(performance.now() < limit, p.name); await tick(); step(); }
     const live = p.live, gate = live.gates?.[0];
     if (gate) pos.set(gate.x, gate.y, gate.z);
     else {

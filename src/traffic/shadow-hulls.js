@@ -1,4 +1,4 @@
-import { BoxGeometry, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, Vector3 } from 'three';
 
 // Vehicle models are far too dense for the shadow pass. Every vehicle casts
 // from two boxes in one batch instead: the body up to the belt line and
@@ -36,9 +36,15 @@ export function hullFit(geometry, rider = false) {
     (x0 + x1) / 2, (y0 - SINK + top) / 2, (z0 + z1) / 2, x1 - x0, top - y0 + SINK, z1 - z0];
 }
 
-export function shadowHulls(vehicles) {
+// The signal post, arm, four lamps and pedestrian head. Match the
+// original short head until road-models.js fits an arm to the lanes.
+// These silhouettes are estimates. They do not grow with view distance.
+const short = [0, 2.8, 0, .22, 5.8, .22, 1.75, 5.45, 0, 3.7, .16, .16,
+  2.35, 5.45, -.04, 1.55, .48, .28, 0, 3, -.12, .48, .75, .46];
+
+export function shadowHulls(vehicles, posts = 0) {
   const geometry = new BoxGeometry(1, 1, 1), material = new MeshBasicMaterial();
-  const mesh = new InstancedMesh(geometry, material, vehicles * 2);
+  const mesh = new InstancedMesh(geometry, material, vehicles * 2 + posts * 4);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.name = 'traffic-shadow-hulls';
   mesh.count = 0;
@@ -48,7 +54,10 @@ export function shadowHulls(vehicles) {
   mesh.layers.set(LAYER);
   mesh.raycast = () => {};
   const out = mesh.instanceMatrix.array;
-  let n = 0;
+  const arm = [0, 3, 0, .24, 6.4, .24, 0, 5.75, 0, 0, .16, .16,
+    0, 5.79, -.21, 0, .78, .52, 0, 3.05, -.16, 0, 1, .68];
+  const dir = new Vector3(), side = new Vector3(), up = new Vector3(), at = new Vector3();
+  let n = 0, half, reach;
   function box(m, o, f, k) {
     const i = n++ * 16;
     for (let c = 0; c < 3; c++) {
@@ -67,8 +76,36 @@ export function shadowHulls(vehicles) {
       n = 0;
       const on = !!sun?.castShadow && camera?.layers.mask === VIEW;
       if (sun) sun.shadow.camera.layers.mask = on ? SUN : VIEW;
+      if (on) {
+        // Project onto the light's own axes, independent of the view
+        // and its FOV. Its camera matrices may still be a frame old.
+        at.copy(sun.target.position);
+        dir.subVectors(sun.position, at).normalize();
+        side.crossVectors(sun.up, dir).normalize();
+        up.crossVectors(dir, side);
+        half = sun.shadow.camera.right + 14; // long bus or extended arm
+        reach = (2 * sun.shadow.camera.right) ** 2;
+      }
       mesh.visible = on;
       return on;
+    },
+    covers(m, o) {
+      const x = m[o + 12] - at.x, z = m[o + 14] - at.z;
+      return x * x + z * z < reach && Math.abs(side.x * x + side.z * z) < half &&
+        Math.abs(up.x * x + up.y * (m[o + 13] - at.y) + up.z * z) < half;
+    },
+    post(m, o, scale) {
+      if (n + 4 > mesh.instanceMatrix.count) return;
+      // X scale is a length code. Undo it for the pole and lamp sizes.
+      // Retain the full matrix, including a post falling after impact.
+      if (scale) {
+        const extra = (scale - 1) * 5;
+        arm[3] = .24 / scale;
+        arm[9] = (5.48 + extra) / scale; arm[6] = arm[9] / 2;
+        arm[12] = (3.92 + extra) / scale; arm[15] = 2.32 / scale;
+        arm[21] = .64 / scale;
+      }
+      for (let i = 0; i < 24; i += 6) box(m, o, scale ? arm : short, i);
     },
     add(matrices, offset, fit) {
       if (n + 2 > mesh.instanceMatrix.count) return;

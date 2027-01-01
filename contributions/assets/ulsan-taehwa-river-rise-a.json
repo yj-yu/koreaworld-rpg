@@ -1,7 +1,7 @@
 {
   "id": "ulsan-taehwa-river-rise-a",
   "kind": "landmark",
-  "name": "Taehwa Rotary, Ulsan High-rise A (울산 태화로터리 고층동 A)",
+  "name": "Ulsan riverside twin towers",
   "files": [
     "models/heroes/ulsan-taehwa-river-rise-a.glb"
   ],
@@ -15,5 +15,5 @@
     129.3098689,
     35.5483567
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original meshes and lighting from scripts/gen-regional-highrises.mjs. Plans from KR tiles and OpenStreetMap contributors (ODbL). Doors, facade details, roof fittings and lighting estimated. See audit/regional-landmarks/regional-apartments.md for height records and estimates."
 }

@@ -18,6 +18,7 @@ export const ROLES = {
   sanitation: { icon: '♻️', name: '환경미화원', car: 'truck_1t', livery: 'sanitation', job: /환경\s*미화|쓰레기\s*수거|청소차\s*기사/, module: () => import('./sanitation.js') },
   tow: { icon: '🛻', name: '견인차 기사', car: 'truck_1t', calls: true, job: /견인|레커|긴급\s*출동/, module: () => import('./tow.js') },
   fish: { icon: '🎣', name: '어부', job: /어부|어업|어선|선원/, module: () => import('./fish.js') },
+  aquaculture: { icon: '🦪', name: '양식장 작업자', job: /양식장|양식업|수산업/, module: () => import('./aquaculture.js') },
 };
 /** 시민의 직업 이름에 맞는 근무. 없으면 null */
 export const roleOf = occupation => ['ktx', 'air', ...Object.keys(ROLES)].find(k => ROLES[k].job.test(occupation || '')) || null; // 좁은 이름부터 본다
@@ -41,7 +42,7 @@ export function callAt(role, x, z, ms) {
 export function choose(list, u) { let s = u * list.reduce((n, x) => n + x[1], 0); for (const [v, w] of list) if ((s -= w) < 0) return v; return list.at(-1)[0]; }
 
 // 함께하기: 걷는 동안 내 근무를 친구에게 알리는 짧은 표시(online/univ-online.js의 mw 뒤 글자). 근무 한 글자, 상태 한 글자, 신고 id
-const LETTER = { police: 'p', amb: 'a', fire: 'f', doctor: 'd', bus: 'b', metro: 'm', pilot: 'j', ktx: 'k', air: 'h', sanitation: 'g', tow: 't', fish: 's' };
+const LETTER = { police: 'p', amb: 'a', fire: 'f', doctor: 'd', bus: 'b', metro: 'm', pilot: 'j', ktx: 'k', air: 'h', sanitation: 'g', aquaculture: 'q', tow: 't', fish: 's' };
 export const packDuty = (role, state, id = '') => LETTER[role] ? 'dt' + LETTER[role] + state + id : '';
 export function readDuty(text) {
   const m = /^dt([a-z])([012])([0-9a-z]{6})?$/.exec(text || ''), role = m && Object.keys(LETTER).find(k => LETTER[k] === m[1]);

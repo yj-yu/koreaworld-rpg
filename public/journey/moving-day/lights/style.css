@@ -1,0 +1,211 @@
+.md-lights {
+  container-type: inline-size;
+  color: #f3f7fb;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.md-lights * {
+  box-sizing: border-box;
+}
+.md-lights h2, .md-lights h3, .md-lights p {
+  margin: 0;
+}
+.md-lights h2 {
+  font-size: 1.27em;
+  color: #ffda88;
+}
+.md-lights h3 {
+  font-size: 1em;
+  margin-top: 4px;
+}
+.md-lights button {
+  background: #233349;
+  color: #f3f7fb;
+  border: 1px solid #4c647d;
+  min-height: 40px;
+  padding: .4em .55em;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 9px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.md-lights button:disabled {
+  cursor: default;
+  opacity: .48;
+}
+.md-lights button:enabled:hover {
+  border-color: #ffda88;
+}
+.md-lights button:focus-visible, .md-lights summary:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+.md-lights .md-lights-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.md-lights .md-lights-header > :last-child {
+  flex-shrink: 0;
+}
+.md-lights .md-lights-request {
+  margin: 4px 0 14px;
+  color: #b6c6d8;
+}
+.md-lights .md-lights-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.md-lights .md-lights-workspace, .md-lights .md-lights-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.md-lights .md-lights-workspace {
+  width: min(100%, 530px);
+  justify-self: center;
+}
+.md-lights .md-lights-board {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  outline: 1px solid #40536e;
+  background: #0b121d;
+}
+.md-lights .md-lights-board svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.md-lights .md-lights-board .md-lights-hit {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 21%;
+}
+.md-lights .md-lights-board .md-lights-hit:enabled:hover {
+  outline: 2px solid #ffda88;
+  outline-offset: -2px;
+}
+.md-lights .md-lights-board .md-lights-hit:focus-visible {
+  outline: 3px solid white;
+  outline-offset: -2px;
+}
+.md-lights .md-lights-tools, .md-lights .md-lights-mixer,
+.md-lights .md-lights-assist, .md-lights .md-lights-filters {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.md-lights .md-lights-assist {
+  grid-template-columns: 1fr 1.5fr;
+}
+.md-lights .md-lights-filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.md-lights button[aria-pressed] {
+  border-color: var(--tint);
+  color: var(--tint);
+}
+.md-lights button[aria-pressed="true"] {
+  background: var(--tint);
+  color: #101923;
+}
+.md-lights .md-lights-status {
+  min-height: 2.9em;
+  color: #80e3c5;
+}
+.md-lights .md-lights-hint {
+  color: #ffda88;
+}
+.md-lights .md-lights-apply, .md-lights .md-lights-finish {
+  color: #101923;
+  background: #80e3c5;
+}
+.md-lights .md-lights-lesson {
+  padding: 10px 12px;
+  border-left: 3px solid #ffda88;
+  color: #ffda88;
+  background: #ffda8812;
+}
+.md-lights .md-lights-targets {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 4px;
+  list-style: none;
+}
+.md-lights .md-lights-targets li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid #3b5067;
+  border-radius: 7px;
+  font-size: .94em;
+}
+.md-lights .md-lights-targets li.matched {
+  border-color: #80e3c570;
+  background-color: #80e3c512;
+}
+.md-lights .md-lights-targets b {
+  width: 1.7em;
+  line-height: 1.7;
+  text-align: center;
+  background: #32485e;
+  border-radius: 100%;
+}
+.md-lights .md-lights-targets .matched b {
+  color: #101923;
+  background: #80e3c5;
+}
+.md-lights .md-lights-targets li > :last-child {
+  text-align: right;
+}
+.md-lights .md-lights-note, .md-lights .md-lights-help,
+.md-lights .md-lights-sources {
+  color: #b6c6d8;
+  font-size: .92em;
+}
+.md-lights .md-lights-help summary {
+  padding-block: 9px;
+  color: #f3f7fb;
+  cursor: pointer;
+}
+.md-lights .md-lights-help p + p, .md-lights .md-lights-mixer {
+  margin-top: 7px;
+}
+.md-lights .md-lights-swatch {
+  display: block;
+  padding: .7em;
+  border-radius: 8px;
+  margin-top: 6px;
+  text-align: center;
+  font-weight: bold;
+}
+.md-lights .md-lights-end {
+  display: grid;
+  padding: 12px;
+  gap: 8px;
+  background: #80e3c514;
+  border-left: 3px solid #80e3c5;
+}
+.md-lights .md-lights-end[hidden] {
+  display: none;
+}
+@container (min-width: 630px) {
+  .md-lights .md-lights-columns {
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+}

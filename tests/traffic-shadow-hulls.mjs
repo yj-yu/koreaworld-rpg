@@ -79,6 +79,39 @@ assert.equal(hulls.end(), 0);
 sun.shadow.camera.layers.enable(29);
 assert.ok(hulls.begin(sun) === false && sun.shadow.camera.layers.mask === 1);
 hulls.dispose();
+// A long mast arm and a post tipped by a crash share the existing
+// draw. Turning or moving the view does not move the light's box.
+{
+  const posts = shadowHulls(0, 1), c = new PerspectiveCamera();
+  sun.target.position.set(-600, 16, 2400);
+  sun.position.copy(sun.target.position).add(new Vector3(.3, 1, 0));
+  sun.shadow.camera.right = 140;
+  const m = new Matrix4().makeScale(2, 1, 1).setPosition(-604, 16, 2400);
+  const a = m.toArray();
+  assert.ok(posts.begin(sun, c) && posts.covers(a, 0));
+  posts.post(a, 0, 2);
+  posts.post(a, 0, 2);
+  assert.equal(posts.end(), 4);
+  posts.mesh.getMatrixAt(0, box);
+  near(box.elements[0], .24);
+  posts.mesh.getMatrixAt(2, box);
+  near(box.elements[12], -604 + 3.92 + 5, .0001);
+  near(box.elements[0], 2.32);
+  c.position.set(0, 920, -470);
+  c.layers.set(0);
+  assert.ok(posts.begin(sun, c) && posts.covers(a, 0));
+  assert.ok(!posts.covers(new Matrix4().makeTranslation(-600, 16, 2600).elements, 0));
+  m.makeRotationZ(-Math.PI / 2).setPosition(-604, 16, 2400);
+  posts.post(m.elements, 0, 0);
+  assert.equal(posts.end(), 4);
+  posts.mesh.getMatrixAt(0, box);
+  near(box.elements[12], -604 + 2.8, .0001);
+  sun.castShadow = false;
+  assert.equal(posts.begin(sun, c), false);
+  assert.equal(posts.end(), 0);
+  posts.dispose();
+}
+
 console.log('traffic-shadow-hulls: ok');
 
 // Sun boxes drawn ahead of a view share its pick of cars. Without them every render picks again, as before.

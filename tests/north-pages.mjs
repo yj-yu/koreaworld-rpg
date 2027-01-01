@@ -78,6 +78,61 @@ import { vectorSlots, unpackField } from '../public/app-ext/north-world.js';
     else globalThis.document=before;
   }
 }
+// A wall delivered while the walker is near one end must wait. Exercise
+// both levels across a chunk seam and release the old collision owner.
+{
+  const {boundaryWalls}=await import('../public/app-ext/north-court-walls.js');
+  const T=await import('three');
+  const before=globalThis.document;
+  const scene=new T.Scene(),held=new Set(),other=new Set();
+  const owner=list=>({addExtra(a){for(const h of a){assert(!list.has(h));list.add(h);}},
+    removeExtra(a){for(const h of a)assert(list.delete(h));},
+    roadAt(x){if(x>-226&&x<-220)return 0;}});
+  const buf=new ArrayBuffer(4+4*17),v=new DataView(buf);
+  v.setUint32(0,0x4b435731);
+  for(let k=0;k<4;k++){
+    const i=4+17*k;
+    v.setInt32(i,[-2560,-1910,-2190,-3970][k],true);
+    v.setInt32(i+4,2150,true);
+    v.setInt32(i+8,20,true);
+    v.setUint8(i+14,144);v.setInt8(i+15,-91);v.setUint8(i+16,k);
+  }
+  assert.throws(()=>boundaryWalls({T,scene,buf:buf.slice(0,-1)}));
+  const collider=owner(held),next=owner(other);
+  const moving=boundaryWalls({T,scene,buf,blocked:()=>false});
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  try{
+    const step=(x,z,c=collider)=>moving.update({x,z},c);
+    step(-249,2);
+    assert.equal(held.size,1);
+    step(-249,4);
+    assert.equal(held.size,2);
+    assert.equal(scene.children.length,2);
+    const wall=[...held].find(h=>h.x0<-260);
+    assert.ok(wall&&wall.low<20.59&&wall.top>23);
+    step(-251,2);
+    assert.ok(held.has(wall));
+    step(-251,2,next);
+    assert.equal(held.size,0);
+    assert.equal(other.size,1);
+    step(-400,-4,next);
+    assert.equal(other.size,1);
+    const close=scene.children[0],released=[];
+    for(const item of [close.geometry,close.material,close.material.map]){
+      item.addEventListener('dispose',()=>released.push(item));
+    }
+    step(-402,-9,next);
+    assert.equal(scene.children[0],close);
+    moving.dispose();moving.dispose();step(-400,4);
+    assert.equal(released.length,3);
+    assert.equal(scene.children.length+held.size+other.size,0);
+  }finally{
+    moving.dispose();
+    if(before===undefined)delete globalThis.document;
+    else globalThis.document=before;
+  }
+}
+
 // Tiny hand-checkable records in cells 0 and 947. The building has a
 // nonrectangular last corner and wraps through zero in the second axis.
 // The road starts below zero and has both positive and negative steps.

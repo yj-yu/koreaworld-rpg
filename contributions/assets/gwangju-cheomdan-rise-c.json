@@ -1,7 +1,7 @@
 {
   "id": "gwangju-cheomdan-rise-c",
   "kind": "landmark",
-  "name": "Cheomdan, Gwangju High-rise C (광주 첨단지구 고층동 C)",
+  "name": "Gwangju residential tower 107",
   "files": [
     "models/heroes/gwangju-cheomdan-rise-c.glb"
   ],
@@ -15,5 +15,5 @@
     126.8532796,
     35.2154049
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original meshes and lighting from scripts/gen-regional-highrises.mjs. Plans from KR tiles and OpenStreetMap contributors (ODbL). Doors, facade details, roof fittings and lighting estimated. See audit/regional-landmarks/regional-apartments.md for height records and estimates."
 }

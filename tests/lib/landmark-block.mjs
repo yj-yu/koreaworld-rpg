@@ -78,18 +78,28 @@ export async function checkBlock(anchor, ids, limits) {
   }
 }
 
-// Profiles use the streamed grid spacing of 10 m. Store heights as
-// decimetres with X moving first, followed by the next Z row. The last
-// pair, if present, gives the stone height above the sampled ground
-// at each end. Always test that landing against the keyboard driver.
-export async function checkApproach(id, box, from, to, profiles) {
+export async function withApproach(id, box, check) {
   // The walking harness serves one catalogue entry. Restore fetch and
   // document before a later block check tries to decode GLB image blobs.
   const { fetch } = globalThis, document = Object.getOwnPropertyDescriptor(globalThis, 'document');
   let path;
   try {
     path = await approach(id, ...box);
-    const { walk, load, probe, citizen, heightAt, world } = path;
+    return await check(path);
+  } finally {
+    path?.lm.dispose();
+    globalThis.fetch = fetch;
+    if (document) Object.defineProperty(globalThis, 'document', document);
+    else delete globalThis.document;
+  }
+}
+
+// Profiles use the streamed grid spacing of 10 m. Store heights as
+// decimetres with X moving first, followed by the next Z row. The last
+// pair, if present, gives the stone height above the sampled ground
+// at each end. Always test that landing against the keyboard driver.
+export async function checkApproach(id, box, from, to, profiles) {
+  return withApproach(id, box, ({ walk, load, probe, citizen, heightAt, world }) => {
     for (const [elevation, samples, start = 0, end = 0] of profiles) {
       const stats = load(samples, elevation);
       const target = (pt, rise) => [...pt, rise ? heightAt(...world(...pt)) + rise - elevation : null];
@@ -104,10 +114,5 @@ export async function checkApproach(id, box, from, to, profiles) {
       }
       assert.ok(stats.gap < .03 && stats.clear > 2.2 && stats.peak < .1, id + ' ' + JSON.stringify(stats));
     }
-  } finally {
-    path?.lm.dispose();
-    globalThis.fetch = fetch;
-    if (document) Object.defineProperty(globalThis, 'document', document);
-    else delete globalThis.document;
-  }
+  });
 }

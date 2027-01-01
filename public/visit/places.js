@@ -34,5 +34,7 @@ export const PLACES = [
   ...LIGHTHOUSES.map(p => at(...p)),          // lighthouses of the headlands
   ...WATERWORKS.map(p => at(...p)),          // dams, weirs and estuary barrages, stamp booths of the cycle routes
   ...SKYWATCH.map(p => at(...p)),          // observatories that open at night
+  ...[['jamsil-baseball', 37.51221, 127.07193], ['daejeon-d-daejeon-hanwha-life-ballpark', 36.3161722, 127.4312268]]
+    .map(([id, lat, lon]) => at('ballpark-' + id, lat, lon, 228, () => import('../grounds/kbo/visit.js').then(m => ({ create: K => m.outside(K, id) })))),
   ...GROUNDS.map(p => at(...p)),       // matches and training at the stadiums, ballparks and velodromes outside Seoul
 ];

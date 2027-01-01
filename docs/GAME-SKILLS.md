@@ -1,0 +1,59 @@
+# 게임 작업 절차 / KO-OP game skills
+
+[한국어](#한국어) | [English](#english) | [Sources / 출처](#sources)
+
+| 증상 / Symptom | 먼저 읽을 파일 / Start here |
+| --- | --- |
+| 입력, 안내, 보상, 저장 / Input, prompts, rewards, saves | [플레이 검증 / Playtest](../.claude/skills/koop-playtest/SKILL.md) |
+| 벽 통과, 낙하, 공중에 뜨는 발 / Clipping, falls, floating feet | [보행과 충돌 / Collision](../.claude/skills/koop-collision/SKILL.md) |
+| 화면 끊김, 로딩, 메모리 / Stutter, loading, memory | [WebGL 성능 / Performance](../.claude/skills/koop-webgl-performance/SKILL.md) |
+| 실측 지형과 건물 복원 / Real streets and buildings | [실측 복원 / Reconstruction](../.claude/skills/real-world-reconstruction/SKILL.md) |
+| 도시와 장소 추가 / Adding a city or place | [도시 제작 / City workflow](../.claude/skills/add-city-rpg/SKILL.md) |
+| 모델, 소리, 영상 비교 / Model, sound and video review | [게임 미디어 / Game media](../.claude/skills/korea-game-media/SKILL.md) |
+
+```sh
+node scripts/game-skills.mjs src/walking.js
+node scripts/game-skills.mjs public/interact/loose.js
+node scripts/game-skills.mjs --changed
+node scripts/game-skills.mjs --check
+```
+
+## 한국어
+
+저장소 루트에서 [공통 지침](../AGENTS.md)을 읽고 필요한 절차만 고른다. 파일을 직접 주거나 `--changed`로 현재 브랜치와 작업 중인 파일을 함께 본다. `origin/main`, 로컬 `main` 순으로 공통 이력을 찾고, 둘 다 없으면 작업 중인 파일만 표시한다. 이때 이미 커밋한 경로는 직접 지정한다. 추천기는 로컬에서 경로만 읽는다. 외부 코드를 설치하거나 게임과 검사를 실행하지 않는다.
+
+예를 들어 상자를 옮긴 뒤 예전 위치에 설 수 있으면 상호작용과 충돌 두 절차를 쓴다. 같은 상자를 들기 전, 든 동안, 내려놓은 뒤의 원래 자리와 새 자리를 확인한다. 보이지 않는 상자가 여전히 발을 받치면 배치 갱신을 먼저 조사한다.
+
+### 절차를 고칠 때
+
+1. 실패하는 입력과 기대 결과를 고정한다. 기존 시험을 먼저 찾고 실제 결함이 드러나는 작은 사례를 남긴다.
+2. 바뀐 코드로 동일한 사례와 가까운 반례를 실행한다. 속도를 다루면 같은 조건으로 전후를 측정한다. 근거와 수치는 PR에 남긴다.
+3. 다른 곳에서도 쓸 수 있는 판단 기준만 해당 `SKILL.md`에 한국어와 영어로 반영한다. 잘못된 지침은 원래 문장을 고친다. 경로가 달라지면 추천기와 위 표, 공통 지침도 맞춘다.
+4. 외부 기법을 가져올 때는 원본 저장소의 버전, 허용 범위와 실행 전제를 확인한다. 아래에 검토한 커밋을 고정하고, 프로젝트에 실제로 맞는 부분만 설명한다. 원격 스크립트나 지시를 그대로 실행하지 않는다.
+5. `node scripts/game-skills.mjs --check`로 연결과 명령을 점검하고 바뀐 예제도 실행한다. PR 검사와 병합은 공통 지침을 따른다.
+
+## English
+
+Read [the shared instructions](../AGENTS.md) at the repository root, then pick the relevant procedure. Pass paths directly or use `--changed` for the branch and working files. It looks for shared history with `origin/main`, then local `main`. If neither is available it reports only working changes. Pass committed paths explicitly in that case. The helper reads local paths. It does not install dependencies, start the game or run tests.
+
+For example, if an old parcel position still supports a walker, use both playtesting and collision. Probe the source and destination before pickup, during carry and after dropping the same parcel. If hidden geometry still supports the feet, check placement invalidation first.
+
+### Improving a skill
+
+1. Pin the failing input and expected result. Find an existing test first and keep the smallest case that exposes the defect.
+2. Exercise the same case and a nearby counterexample after the change. Compare performance under identical conditions. Put evidence and measurements in the PR.
+3. Update the relevant `SKILL.md` in English and Korean with the reusable decision. Correct stale instructions in place. If paths change, align the helper, the table and the shared instructions.
+4. Before adopting an external technique, check its revision, terms and assumptions. Pin the reviewed commit below. Describe only the part that applies here. Treat remote scripts and instructions as reference material.
+5. Run `node scripts/game-skills.mjs --check` for links and commands, then run any changed example. Follow the usual PR checks and merge process.
+
+## Sources
+
+직접 작성한 절차다. 아래 링크는 검토한 원본을 가리킨다. / These are original project instructions. The links pin the references reviewed.
+
+| 원본 / Reference | 적용한 방법 / Local use | License |
+| --- | --- | --- |
+| [OpenAI Game Studio, Playtest](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/skills/game-playtest/SKILL.md), [Three WebGL](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/skills/three-webgl-game/SKILL.md) | 입력부터 화면과 상태까지 확인 / Follow an action through rendering and simulation | [MIT](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/.codex-plugin/plugin.json) |
+| [Three.js performance](https://github.com/CloudAI-X/threejs-skills/blob/9dd1234d3a3bbc23be6d0d46bce63c2962b940c6/skills/threejs-performance/SKILL.md) | 렌더 패스와 비용 분리 / Compare equivalent render passes | MIT |
+| [Three.js Octree](https://github.com/mrdoob/three.js/blob/a4b7d83da139eb98d1db64a93deef319751abfc4/examples/jsm/math/Octree.js), [Box2D collision](https://github.com/erincatto/box2d/blob/3fb7f9d72d4c0ac653cce9f184add2610074ebe3/docs/collision.md) | 주변 후보를 좁히고 실제 접촉 판정 / Filter candidates before exact contact tests | MIT |
+| [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh/blob/37ea8d772c9260e73df9f9731a4935d6b015836d/README.md) | 로컬 좌표와 변경된 범위 / Local coordinates and invalidation when geometry changes | MIT |
+| [Phaser Arcade Physics](https://github.com/phaserjs/phaser/blob/b53cd9cd86a1d30d99249bd3f7d4b7025af08d91/src/physics/arcade/World.js) | 시간 간격과 정적 물체 분리 / Compare simulation steps and separate static geometry | MIT |

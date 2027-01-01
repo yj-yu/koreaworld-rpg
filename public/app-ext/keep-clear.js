@@ -89,7 +89,9 @@ export function keepClear(scene, collider) {
     // changes when exits or tiles arrive after the things were placed
     get version() { return all().length * 1e5 + (scene.userData.roadCovers?.n || 0); },
     stairs: (x, z, r) => inStairs(near(x, z), x, z, r),
-    tactile: (x, z, r) => strip(x, z, r) || onTiles(tiles(x, z), x, z, r),
+    // Recheck the zebra and both approaches outside the strip cache.
+    // A neighbouring tile can bring or remove the crossing later.
+    tactile: (x, z, r) => strip(x, z, r) || onTiles(tiles(x, z), x, z, r) || !!collider.inCrossingMouth?.(x, z),
     // metres to step back from the road (nx, nz points to it) until the place is free, null when there is none; most: room behind it
     back(x, z, nx, nz, r = .3, most = .5) {
       if (inStairs(near(x, z), x, z, r)) return null;

@@ -69,7 +69,9 @@ for (const low of [false, true]) {
       if (Math.abs(aR.getY(i) + 1.4) > .001 || aR.getY(i + 1) < 1) continue;
       const mid = j => local((position.getX(j) + position.getX(j + 1)) / 2, (position.getZ(j) + position.getZ(j + 1)) / 2);
       const z = crossing(mid(i), mid(i + 2), 0);
-      if (z > -81 && z < 57) tracks.push(z); // outside the hall, cls 3 tracks also cross at +79 and +85
+      if (z > -81 && z < 57) tracks.push(z);
+      // The proposed Susaek to Gwangmyeong pair crossed at +79 and +85.
+      assert.ok(!(z > 78 && z < 86), 'planned line outside the hall at ' + z);
     }
     tracks.sort((x, y) => x - y);
     assert.equal(tracks.length, expected.length, JSON.stringify(tracks));

@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import * as T from '../src/three-ns.js';
+import { planPark, matchLayout } from '../src/landmarks/ballpark-plan.js';
+import { buildDome } from '../public/places/gocheok-hall.js';
+import { teams, positions, hitter, fielder, orderOf, slot } from '../public/grounds/kbo/teams.js';
+import { initial, settle, play, autoPitch, autoBat, runner, pitchCode, swingCode, liveBall, location } from '../public/grounds/kbo/rules.js';
+import { trace, defense, distance, wallCrossing, BAGS } from '../public/grounds/kbo/diamond.js';
+import { picture, troupe, indexCast } from '../public/grounds/kbo/scene.js';
+import { saveGame, resumeGame } from '../public/grounds/kbo/book.js';
+import { Match } from '../public/grounds/kbo/session.js';
+import { encode, decode } from '../public/grounds/kbo/wire.js';
+
+// A normal seam and the boundary between two bones can share a position.
+const mesh=new T.BufferGeometry();
+mesh.setAttribute('position',new T.BufferAttribute(new Float32Array([
+  1,2,3, 3,4,5, 5,6,7, 1,2,3, 3,4,5, 5,6,7,
+]),3));
+mesh.setAttribute('normal',new T.BufferAttribute(new Int8Array([1,2,3,1,8,3]),1,true));
+mesh.setAttribute('bone',new T.BufferAttribute(new Uint16Array([2,2,2,2,2,3]),1));
+const original=Object.entries(mesh.attributes).map(([k,a])=>[k,a.clone()]);
+for(const _ of indexCast(T,mesh)){ /* finish the geometry */ }
+assert.equal(mesh.attributes.position.count,5);
+for(const [key,before] of original){
+  const a=mesh.attributes[key];
+  assert.equal(a.normalized,before.normalized);
+  for(let i=0;i<mesh.index.count;i++)for(let k=0;k<a.itemSize;k++)
+    assert.equal(a.array[mesh.index.array[i]*a.itemSize+k],before.array[i*a.itemSize+k]);
+}
+mesh.dispose();
+
+const parks = new Map(), dir = new URL('../src/landmarks/parks/',import.meta.url);
+for(const name of readdirSync(dir).filter(s=>s.endsWith('.js'))){
+  const {default:site}=await import(new URL(name,dir));
+  const layout=matchLayout(site,planPark(site));
+  parks.set(site.id,{...layout,id:site.id,turn:0,seats:[]});
+}
+const doc=globalThis.document;
+globalThis.document={createElement:()=>({getContext:()=>null})};
+const dome=buildDome(T,{low:true},()=>null,{});
+const park=dome.diamond();
+globalThis.document=doc;
+parks.set(park.id,park);
+assert.equal(parks.size,9);
+assert.equal(teams.length,10);
+assert.equal(new Set(teams.map(t=>t.code)).size,10);
+const jamsil=parks.get('jamsil-baseball');
+for(const site of parks.values()){
+  assert.ok(site.seat.every(Number.isFinite)&&site.seat[0]<0,site.id);
+  assert.ok(site.walls.length>5);
+  for(const [a,b,h] of site.walls){
+    const q=a.map((x,i)=>x+b[i]),end=[q[0],q[1],2*h];
+    const point=wallCrossing([0,0,0],end,site.walls);
+    assert.equal(point.height,h);
+    assert.ok(Math.abs(point.point[2]-h)<1e-5);
+  }
+  assert.equal(trace(site,[55,0,24]).kind,'homer',site.id);
+  assert.equal(trace(site,[20,22,4]).kind,'foul');
+}
+const out=trace(jamsil,[20,0,-4]);
+assert.equal(out.kind,'ground');
+assert.ok(out.arrival<3.95);
+assert.equal(trace(jamsil,[20,0,4]).kind,'fly');
+assert.equal(trace(jamsil,[20,0,8]).kind,'single');
+const wall=trace(jamsil,[28,8,18]);
+assert.equal(wall.wall,true);
+assert.equal(wall.kind,'double');
+for(const field of [out,wall]){
+  assert.ok(distance(field.ball(field.pickup),defense(field.glove,{field},field.pickup))<.001);
+  assert.ok(distance(field.ball(field.arrival),defense(field.receiver,{field},field.arrival))<.001);
+}
+
+const start=initial(1,0);
+let s=start;
+for(let i=0;i<4;i++)s=settle(s,'foul').s;
+assert.equal(s.strikes,2);
+s=settle(s,'miss').s;
+assert.equal(s.outs,1);
+assert.equal(s.next[0],1);
+assert.equal(s.strikes,0);
+for(let i=0;i<16;i++)s=settle(s,'ball').s;
+assert.deepEqual(s.score,[1,0]);
+assert.deepEqual(s.on,[6,5,4]);
+assert.equal(hitter(s),7);
+const slam=settle(s,'homer');
+assert.equal(slam.runs,4);
+assert.deepEqual(slam.s.on,[0,0,0]);
+assert.deepEqual(s.score,[1,0]);
+assert.deepEqual(settle(s,'triple').s.on,[0,0,7]);
+assert.deepEqual(settle(s,'double').s.on,[0,7,6]);
+assert.deepEqual(settle({...s,on:[0,0,4]},'walk').s.on,[7,0,4]);
+assert.deepEqual(runner({...slam,running:4},0,8),BAGS[2]);
+assert.equal(runner({...slam,running:4},0,16),null);
+const ninth={...s,outs:2,half:16,score:[1,2]};
+assert.ok(settle(ninth,'ground').s.over);
+const bottom=settle({...ninth,score:[1,1]},'fly').s;
+assert.equal(bottom.half,17);
+assert.equal(bottom.outs,0);
+assert.deepEqual(bottom.on,[0,0,0]);
+assert.ok(!bottom.over);
+assert.equal(settle({...bottom,on:[13,12,20]},'double').runs,1);
+assert.equal(settle({...bottom,on:[13,12,20]},'homer').runs,4);
+assert.ok(settle({...bottom,on:[0,0,12]},'single').s.over);
+assert.equal(settle({...bottom,outs:2},'strikeout').s.half,18);
+assert.ok(settle({...bottom,half:21,outs:2},'fly').s.over);
+const fast=pitchCode(0,2,2);
+assert.equal(play(start,jamsil,fast,1,3).kind,'strike');
+assert.equal(play(start,jamsil,pitchCode(2,4,4),1,3).kind,'ball');
+assert.equal(play(start,jamsil,pitchCode(1,1,1),swingCode(8,0),3).kind,'miss');
+
+let total=0;
+const calls=new Set();
+for(const [home,team] of teams.entries()){
+  const site=parks.get(team.park),away=(home+1)%10;
+  assert.deepEqual([...team.order].sort(),positions.slice(1).map((_,i)=>i+1));
+  assert.equal(team.names.length,10);
+  assert.equal(team.english.length,10);
+  const match=new Match(site,0,33);
+  assert.ok(match.start(away,home,0));
+  assert.ok(!match.start(home,home,0));
+  const job=troupe(T,[away,home],site,true);
+  let part;
+  do part=job.next();while(!part.done);
+  const cast=part.value;
+  const g=cast.mesh.geometry;
+  const bytes=Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,
+    g.index.array.byteLength+cast.mesh.skeleton.boneMatrices.byteLength);
+  assert.ok(bytes<2000000&&g.index.count>g.attributes.position.count);
+  for(const role of [0,11,2,12]){
+    match.choose(role);
+    match.tick(1500);
+    const view=picture(match,role);
+    assert.ok([...view.eye,...view.look].every(Number.isFinite));
+    if(!role)assert.deepEqual(view.eye,site.seat);
+    if(role===11)assert.equal(view.eye[0],18.44);
+    if(role===2)assert.equal(view.eye[1],-.87);
+    cast.draw(match,view,.016,0);
+  }
+  cast.dispose();
+  let state=initial(away,home),pitches=0;
+  const halves=new Set();
+  while(!state.over){
+    assert.ok(++pitches<750);
+    const seed=Math.imul(173*home+pitches,0x9e3779b1);
+    const code=autoPitch(seed), bat=autoBat(state,code,seed);
+    const t=1798800000000+total*5150;
+    const snapshot=encode(state,t,slot(1,9),true,code,bat);
+    assert.equal(snapshot.length,16);
+    assert.deepEqual(decode(snapshot,t+1400,site.id).state,state);
+    assert.equal(new Set(Array.from({length:9},(_,j)=>fielder(state,j))).size,9);
+    assert.equal(orderOf(hitter(state)),state.next[state.half%2]+1);
+    halves.add(state.half);
+    const p=play(state,site,code,bat,seed);
+    calls.add(p.kind);
+    assert.ok(p.duration>p.call&&p.ball(p.duration).every(Number.isFinite));
+    state=p.s;total++;
+  }
+  assert.ok(halves.size>=17&&halves.size<=22);
+  if(halves.size===17)assert.ok(state.score[1]>state.score[0]);
+  console.log('[PASS]',team.code,site.id,pitches,'pitches',halves.size,'halves',state.score);
+}
+for(const k of ['strike','miss','strikeout','ball','walk','foul','single','double','ground','fly','homer'])assert.ok(calls.has(k),k);
+console.log('[PASS] 10 clubs, 9 parks,',total,'pitches and',calls.size,'calls');
+dome.dispose();
+
+// A relay, tag and close force play must reach the same bags as the calls.
+const loaded={...start,next:[3,0],on:[4,3,2]};
+const dp=liveBall(loaded,out,2);
+assert.equal(dp.kind,'doublePlay');
+assert.deepEqual(dp.field.legs.map(l=>l.bag),[2,1]);
+for(const leg of dp.field.legs){
+  const spot=dp.field.ball(leg.arrival);
+  assert.ok(distance(spot,BAGS[leg.bag])<.001);
+  assert.ok(distance(spot,defense(leg.receiver,dp,leg.arrival))<.001);
+}
+assert.equal(settle(loaded,dp.kind,dp.plan).runs,1);
+const third=settle({...loaded,outs:1},dp.kind,dp.plan);
+assert.equal(third.runs,0);
+assert.equal(third.s.half,1);
+assert.equal(liveBall(loaded,out).field.legs[0].bag,4);
+const slower=liveBall(loaded,{...out,pickup:2.25},2);
+assert.equal(slower.kind,'choice');
+assert.deepEqual(settle(loaded,slower.kind,slower.plan).s.on,[5,0,3]);
+assert.equal(liveBall(loaded,out,1,true).kind,'sacBunt');
+const deep=liveBall(loaded,trace(jamsil,[42,0,14]));
+assert.equal(deep.kind,'sacFly');
+assert.equal(deep.plan.starts[3],deep.field.pickup);
+assert.equal(settle(loaded,deep.kind,deep.plan).runs,1);
+assert.equal(liveBall({...loaded,outs:2},deep.field).kind,'fly');
+// A playable swing in the right-centre gap at Jamsil. The batter
+// beats the relay to third. Check both defenders against the rendered ball.
+const gap=play(start,jamsil,fast,swingCode(4,2),-1115154420);
+assert.equal(gap.kind,'triple');
+assert.equal(gap.s.on[2],hitter(start));
+assert.deepEqual(gap.field.legs.map(l=>l.bag),[0,3]);
+assert.ok(gap.field.arrival>gap.running*3);
+assert.deepEqual(runner(gap,0,gap.field.arrival),BAGS[3]);
+for(const leg of gap.field.legs){
+  const spot=gap.ball(leg.arrival);
+  assert.ok(distance(spot,leg.target)<.001);
+  assert.ok(distance(spot,defense(leg.receiver,gap,leg.arrival))<.001);
+}
+const sprint={...start,next:[1,0],on:[2,0,0]};
+const safe=play(sprint,jamsil,fast,1,3*194541,true);
+assert.equal(safe.steal,'stolen');
+assert.equal(safe.s.strikes,1);
+assert.deepEqual(safe.s.on,[0,2,0]);
+const caught=play({...sprint,outs:2},jamsil,fast,1,5*194541,true);
+assert.equal(caught.steal,'caught');
+assert.equal(caught.s.half,1);
+assert.deepEqual(caught.s.next,[1,0]);
+assert.equal(caught.s.strikes,0);
+const strikeDouble=play({...sprint,outs:1,strikes:2},jamsil,fast,1,5*194541,true);
+assert.equal(strikeDouble.s.half,1);
+assert.deepEqual(strikeDouble.s.next,[2,0]);
+assert.equal(play({...sprint,balls:3},jamsil,1,1,1,true).kind,'walk');
+assert.ok(Array.from({length:60},(_,seed)=>play({...start,strikes:2},jamsil,fast,93,seed*719))
+  .some(p=>p.kind==='strikeout'&&p.field.kind==='foul'));
+const pitches=new Set();
+for(let i=0;i<5;i++){
+  const p=play(start,jamsil,pitchCode(i,2,2),1,12);
+  pitches.add(p.ball(-p.pitch.flight/2).join());
+}
+assert.equal(pitches.size,5);
+assert.equal(encode(loaded,0,20,true,125,95,1,4).length,16);
+console.log('[PASS] Relays, force outs, sacrifice, steal, third out, bunt foul and five flights');
+
+// Feed the same commands as the UI for the entire game, holding one slot
+// through changes of sides. Also leave mid-game and restore the saved book.
+const memory=new Map(),storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
+for(const role of [11,2,0]){
+  let game=new Match(jamsil,0,1),throws=0,swings=0,count=0;
+  game.start(1,0,0);game.choose(role);
+  const halves=new Set();
+  while(!game.s.over){
+    assert.ok(++count<750);
+    halves.add(game.s.half);
+    if(game.pitcher===role){
+      game.tick(game.t+20000);
+      assert.equal(game.pitch,0);
+      assert.ok(game.throw(pitchCode(throws++%5,1+count%3,2),game.t-3100));
+    }
+    game.tick(game.t-400);
+    if(game.batter===role){
+      const q=location(game.pitch);
+      if(q.inside)assert.ok(game.swing((q.y-1)*3+q.x-1,game.t-50,swings++%3));
+    }
+    game.tick(game.t+210);
+    assert.ok(game.result);
+    game.tick(game.t+Math.ceil(game.result.duration*1000)+1);
+    assert.equal(game.role,role);
+    assert.equal(game.book.pitches,count);
+    if(count===93){
+      saveGame(game,storage);
+      const next=new Match(jamsil,game.t,3);
+      assert.ok(resumeGame(next,game.t,storage));
+      assert.deepEqual(next.s,game.s);
+      assert.deepEqual(next.book,game.book);
+      assert.equal(next.role,role);
+      game=next;
+    }
+  }
+  assert.ok(halves.size>=17);
+  assert.equal(game.book.players[1].p+game.book.players[11].p,count);
+  for(const i of [0,1]){
+    assert.equal(game.book.lines[i].reduce((a,b)=>a+b,0),game.s.score[i]);
+    const arms=game.book.players[slot(1-i,0)];
+    const lineup=game.book.players.slice(slot(i,1),slot(i,9)+1);
+    for(const key of ['h','hr','bb','k'])assert.equal(arms[key],lineup.reduce((n,b)=>n+b[key],0));
+  }
+  if(role===11)assert.equal(throws,game.book.players[11].p);
+  if(role===2)assert.ok(swings>1);
+  console.log('[PASS] Role',role,halves.size,'halves',count,'pitches',throws,'deliveries',swings,'swings',game.s.score);
+}
+assert.ok(!resumeGame(new Match(jamsil,0,0),0,{getItem:()=>'{bad'}));

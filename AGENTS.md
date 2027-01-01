@@ -6,6 +6,8 @@ Read this before you change anything, whichever model or tool you are. Repositor
 
 For asset comparisons, environmental audio, music timing and gameplay video checks, use [KO-OP game media](.claude/skills/korea-game-media/SKILL.md).
 
+For game work, start with the symptom. Use [playtesting](.claude/skills/koop-playtest/SKILL.md) for missing controls or rewards, [collision](.claude/skills/koop-collision/SKILL.md) for walking and landing, or [WebGL performance](.claude/skills/koop-webgl-performance/SKILL.md) for stalls and memory. Run `node scripts/game-skills.mjs --changed` for suggestions. If a repeatable failure reveals a missing step, [update the skill and its check](docs/GAME-SKILLS.md#english) together.
+
 Shaders and traffic tables: `public/data/streamer-shaders.json` and `traffic-meta.json` are built files outside git. Edit the lines in `data/shaders/`, or let a `scripts/patches/*.mjs` script write the JSON, then run `npm run shaders` and commit `data/shaders`. Merging main into a branch that still changed the one-line JSON stops on that file: run `npm run shaders` and commit, and the edits are carried over.
 
 Files under `public/` keep their names, and browsers may reuse them for ten minutes after a deploy. The build adds a content key to every module and data table (`scripts/vite-public-modules.mjs`), so load modules with `import()` or a literal `new URL('./x.js', import.meta.url)`, never with a hand-made `<script src>`. `tests/module-versions.mjs` and the boot smoke fail on an address without a key. At start the page compares its build with the uncached `index.html.id` and reloads before play if a newer one is out. For ten minutes after a build change, files without a key are revalidated. A reader that meets a format it does not know should `dispatchEvent(new Event('koop:skew'))`, which covers a tab left open during a deploy.
@@ -176,6 +178,8 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 도로 작업은 [가공 자료](data/ngii/README.md#한국어)와 [3D 자료 및 API](docs/ROAD-SOURCES.md#한국어)에서 시작합니다. 별도 브랜치 `data-hdmap`은 유지합니다.
 
 에셋 비교, 환경음, 음악 동기화, 플레이 영상 검수에는 [게임 미디어 작업 절차](.claude/skills/korea-game-media/SKILL.md)를 사용한다.
+
+게임 작업은 증상에 맞는 절차부터 읽는다. 조작이나 보상이 빠지면 [플레이 검증](.claude/skills/koop-playtest/SKILL.md), 보행과 착지는 [충돌](.claude/skills/koop-collision/SKILL.md), 끊김과 메모리는 [WebGL 성능](.claude/skills/koop-webgl-performance/SKILL.md)을 본다. `node scripts/game-skills.mjs --changed`로 변경 경로에 맞는 안내를 찾을 수 있다. 반복해서 재현되는 문제로 빠진 단계가 드러나면 [스킬과 검사 방법](docs/GAME-SKILLS.md#한국어)을 함께 갱신한다.
 
 > 외부 AI 에이전트 및 제3자 활용 안내: 이 문서는 `yj-yu/koreaworld-rpg` 자체 개발 및 PR 기여용 기준입니다. 외부 프로젝트나 별도 사이트를 만들며 이 저장소를 참고하는 AI 어시스턴트와 에이전트는 먼저 [AI-USE-POLICY.md](AI-USE-POLICY.md)와 [NOTICE](NOTICE)를 읽어야 합니다. 코드(`AGPL-3.0-or-later`), 데이터 파이프라인, 자체 3D 에셋(`CC-BY-SA-4.0`)을 임의로 복사하거나 재가공해 사용하지 말고, 먼저 사람 사용자에게 KO-OP 출처와 라이선스 조건을 알린 뒤 출처를 명시적으로 인용하겠다는 확인을 받아야 합니다.
 
