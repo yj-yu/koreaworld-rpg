@@ -19,6 +19,7 @@
 #include "KoopLettering.h"
 #include "KoopPlazaFold.h"
 #include "KoopGateRelief.h"
+#include "KoopGateTiles.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -167,6 +168,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         KoopSurfaces::Fans(*Part) ? FString(TEXT("supporters")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         Finish==KoopSurfaces::EFinish::Tablet ? FString(TEXT("tablet")) :
+        Finish==KoopSurfaces::EFinish::GateTiles ? FString(TEXT("roofTiles")) :
         bGround ? FString(TEXT("turf")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
@@ -489,7 +491,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         FAssetCompilingManager::Get().FinishAllCompilation();
         for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
         if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
-        UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") : TEXT("KOOP_TABLET"),Panels.Vertices,Panels.Indices/3);
+        const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
+            Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
+        UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Label,Panels.Vertices,Panels.Indices/3);
         return SaveGenerated(Mesh);
     };
 
@@ -518,6 +522,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
+    }
+    if (Finish==KoopSurfaces::EFinish::GateTiles)
+    {
+        KoopGate::Roof Tiles;
+        return Tiles.Form(Input,Paint) && Save(Tiles,nullptr);
     }
     if (Finish==KoopSurfaces::EFinish::Tablet)
     {

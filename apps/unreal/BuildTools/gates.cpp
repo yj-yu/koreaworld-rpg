@@ -1,5 +1,6 @@
 // Use the web exports, including the rotated UVs at Sungnyemun.
 #include "../Source/KOOPWorldEditor/KoopGateRelief.h"
+#include "../Source/KOOPWorldEditor/KoopGateTiles.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -75,9 +76,74 @@ static void TabletTest(const std::string& Site,int Width)
     assert(!Model.Form({},Atlas));
 }
 
+static void RoofTest(const std::string& Site,int Ends,int Laps)
+{
+    using namespace KoopGate;
+    auto Data=Read(Site+"-roof.kwm"),Paper=Read(Site+".kwt");
+    KoopGeometry::View Source;
+    KoopTexture::View Atlas;
+    assert(Source.Open(Data.data(),Data.size()));
+    assert(Atlas.Open(Paper.data(),Paper.size()));
+    Roof Model;
+    assert(Model.Form(Source,Atlas));
+    assert(Model.Vertices<1200000 && Model.Indices%3==0 && Model.Indices<6000000);
+    int Centre=0,Caps=0,Sides=0,Bed=0;
+    std::map<Vec,int> Seams;
+    for (Id I=0;I<Model.Vertices;++I)
+    {
+        const auto& P=Model.At(I);
+        const double U=P.Tags[0],V=P.Tags[1];
+        assert(std::abs(Length(Normal(P))-1.)<.001);
+        assert(P.UV[0]>=0.f && P.UV[0]<=1.f && P.UV[1]>=0.f && P.UV[1]<=1.f);
+        if (U==0.) {++Sides;continue;}
+        if (U>248.)
+        {
+            if (U==256. && V==0.) ++Centre;
+            continue;
+        }
+        assert(V>=0 && V<=Laps);
+        if (U>=120.)
+        {
+            assert(std::abs(1024.*P.UV[0]-144.)<=4.01 && std::abs(1024.*P.UV[1]-750.)<=4.01);
+            ++Caps;
+            continue;
+        }
+        ++Bed;
+        // The two charts at every hip and the neighbouring strips in
+        // each chart must use exactly the same points on their border.
+        if (V>0 && V<Laps && (std::abs(1024.*P.UV[0]-(Laps==20 ? 451. : 515.))<.12 ||
+            std::abs(1024.*P.UV[0]-(Laps==20 ? 701. : 1021.))<.12)) ++Seams[Position(P)];
+    }
+    assert(Centre==Ends && Bed>100000 && Caps>200000 && Sides>1000);
+    assert(Seams.size()>2000);
+    for (const auto& Edge:Seams) assert(Edge.second%2==0);
+    for (Id I=0;I<Model.Indices;I+=3)
+    {
+        for (Id K=0;K<3;++K) assert(Model.Index(I+K)<Model.Vertices);
+        const auto& P=Model.At(Model.Index(I));
+        if (P.Tags[0]==0) continue;
+        const auto& Q=Model.At(Model.Index(I+1));
+        const auto& R=Model.At(Model.Index(I+2));
+        const Vec Face=Cross(Delta(Position(R),Position(P)),Delta(Position(Q),Position(P)));
+        assert(Length(Face)>.00001);
+        if (P.Tags[0]<248.) assert(Face[2]>=0.);
+        assert(Dot(Unit(Face),Unit(Add(Add(Normal(P),Normal(Q)),Normal(R))))>.61);
+    }
+    std::cout<<Site<<" roof "<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
+             <<Seams.size()<<" shared points, "<<Centre<<" ends\n";
+    Paper[24+4*(744*1024+138)]^=1;
+    assert(!Model.Form(Source,Atlas) && !Model.Vertices && !Model.Indices);
+    std::fill(Paper.begin()+24,Paper.end(),255);
+    assert(!Model.Form(Source,Atlas));
+    assert(!Model.Form({},Atlas));
+}
+
 int main()
 {
     TabletTest("gwanghwamun-gate",506);
     TabletTest("sungnyemun",328);
     TabletTest("heunginjimun",162);
+    RoofTest("gwanghwamun-gate",520,20);
+    RoofTest("sungnyemun",456,14);
+    RoofTest("heunginjimun",456,14);
 }

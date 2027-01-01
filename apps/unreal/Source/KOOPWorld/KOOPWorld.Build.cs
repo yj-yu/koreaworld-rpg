@@ -65,6 +65,12 @@ public class KOOPWorld : ModuleRules
         string Tablet = Convert.ToHexString(SHA256.HashData(Carving));
         PublicDefinitions.Add("KOOP_GATE_KEY=0x" + Tablet.Substring(0, 16) + "ULL");
 
+        string Roof = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGateTiles.h");
+        ExternalDependencies.Add(Roof);
+        string Tiles = Tablet + File.ReadAllText(Roof).Replace("\r\n", "\n");
+        string RoofKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tiles)));
+        PublicDefinitions.Add("KOOP_TILE_KEY=0x" + RoofKey.Substring(0, 16) + "ULL");
+
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json" });
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "ProceduralMeshComponent", "RHI", "RenderCore" });

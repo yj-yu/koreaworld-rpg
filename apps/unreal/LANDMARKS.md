@@ -63,6 +63,14 @@
 
 [성문 원본](../../scripts/blender/gen_gwanghwamun_gate.py)과 [한양도성 원본](../../scripts/blender/gen_hanyang_gates.py)의 그림이나 배치가 바뀌면 `node tests/pc-unreal.mjs`로 세 파일을 확인합니다. [언리얼 에디터](Source/KOOPWorldEditor/KoopGateRelief.h)는 현판 네 모서리와 테두리를 확인한 뒤 원래 붓획과 색에서 입체 면을 만듭니다. 획 높이 10.8에서 14.6mm는 표현을 위한 추정입니다. 두 번째 UV에는 획과 테두리 구분을, 꼭짓점에는 안료 색을 담습니다. 추가 그림 파일은 필요 없습니다. 처음 빌드할 때 `KOOP_TABLET`을 찾습니다. 나나이트를 쓸 수 없거나 원본 형식이 바뀌면 기본 모델을 유지합니다. 작가가 만든 교체 모델을 계속 우선합니다.
 
+#### 세 문루의 기와
+
+광화문, 숭례문, 흥인지문 처마에서 시선을 비스듬히 올렸다가 지붕 두 면이 만나는 모서리로 이동합니다. 시네마틱에서는 수키와 끝이 닫히고, 광화문 처마의 반달 테두리와 작은 꽃무늬가 빛을 받습니다. 비가 오면 기와 골이 어두워지고, 눈은 둥근 옆면과 수직 끝판보다 골에 많이 남습니다. 아래 목재와 단청은 그대로입니다. 같은 거리에서 `--base`와 비교합니다.
+
+[공용 제작기](../../scripts/blender/gen_gwanghwamun_gate.py)가 정한 기와 중심선, 어깨와 양쪽 경사를 [에디터](Source/KOOPWorldEditor/KoopGateTiles.h)가 읽습니다. 광화문은 원래 그림의 20단, 두 도성문은 14단을 따릅니다. 4,540구간을 처마에서 추녀마루까지 1,432줄로 잇습니다. 겹침 턱 8.3mm와 골 깊이 13.2mm는 화면 표현을 위한 값입니다. 마루 장식, 벽 기와, 부재 위치와 충돌은 원본에 맡깁니다. 기존 작가 모델을 먼저 선택하고, 나나이트가 꺼져 있거나 그림과 형상이 바뀌면 공용 모델을 유지합니다.
+
+처음 빌드할 때 `KOOP_GATE_ROOF`를 확인합니다. 배치와 그림을 따로 추가하지 않습니다. 기와 재질과 메시를 고치면 아래 검사를 먼저 돌립니다. 그 뒤 실제 기기에서 큰 처마 아래와 모서리의 밝은 선, 그림자 떨림, 비와 눈, 나나이트 페이지 사용량을 확인합니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -143,6 +151,14 @@ The windows in Yeosu have two horizontal bars per floor. The [shared reader](../
 Compare cinematic and `--base` on the same visit. Read Gwanghwamun in gold from right to left, Sungnyemun in pale paint from top to bottom, and Heunginjimun in two columns of dark ink on a light board. In daylight, pass at an angle and watch the highlights roll over a stroke. At night check registration with the original illumination. Keep both the tilt of the south board and the quarter turn inside its map.
 
 Run `node tests/pc-unreal.mjs` after a change to the [palace](../../scripts/blender/gen_gwanghwamun_gate.py) or [city gate](../../scripts/blender/gen_hanyang_gates.py) sources. The [editor](Source/KOOPWorldEditor/KoopGateRelief.h) registers all four corners and the inner stripe before shaping the original strokes. Stroke heights of 10.8 to 14.6 mm are visual estimates. UV1 carries coverage and trim, vertex colours carry sampled pigments and UV0 keeps the existing maps. Look for `KOOP_TABLET` on first bake. No separate texture or placement. An unsupported device or a layout change keeps the original. Authored replacements keep priority.
+
+#### Tiled roofs of the three gates
+
+Start just below an eave, then look up at a shallow angle and cross the hip. Compare cinematic and `--base` at the same distance. Check the closed end tiles and the scalloped lip above the little flowers at Gwanghwamun. Rain darkens the channels. Snow should collect in the troughs first, leaving the vertical discs and sheltered paint clear.
+
+The [editor](Source/KOOPWorldEditor/KoopGateTiles.h) joins 4,540 measured runs into 1,432 continuous ribs from the [shared generator](../../scripts/blender/gen_gwanghwamun_gate.py). Match the original 20 courses at the palace and 14 at the city gates. The 8.3 mm lip and 13.2 mm trough are visual estimates. Keep the existing roof figures, lime ridges, wall tiles and world transforms. Leave collision to the game. An artist package still wins. A layout change or unavailable Nanite keeps the original part.
+
+Look for `KOOP_GATE_ROOF` on the first bake. All three optional meshes together use 3,377,178 input triangles in place of 32,398. They reuse the same colour maps, placements and material slots. This is an editor input budget. Measure cooked bytes, page traffic, shadow stability and frame times on the target device. Run `node tests/pc-unreal.mjs` for the three real models, shared seams, normals, end counts, changed paint and the shader probes.
 
 ### Scene checks
 

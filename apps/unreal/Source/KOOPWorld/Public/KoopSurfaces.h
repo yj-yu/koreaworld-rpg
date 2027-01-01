@@ -287,10 +287,10 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles };
 
 // Do not match on a material name alone. Only an original base part
-// with both paintings in the registered layout can acquire a relief.
+// with the registered texture layout can acquire a relief.
 inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
 {
     if (Variant.HasField(TEXT("package")) || Variant.GetStringField(TEXT("tier"))!=TEXT("base"))
@@ -303,6 +303,13 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         Part.GetBoolField(TEXT("twoSided")) || Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
         !Part.HasTypedField<EJson::Object>(TEXT("maps"))) return EFinish::Original;
     const auto Maps=Part.GetObjectField(TEXT("maps"));
+    if (Maps->Values.Num()==1 && Part.GetBoolField(TEXT("nanite")) &&
+        Part.GetNumberField(TEXT("vertices"))>=1000 && Maps->HasTypedField<EJson::Object>(TEXT("albedo")))
+    {
+        double Channel;
+        if (Maps->GetObjectField(TEXT("albedo"))->TryGetNumberField(TEXT("uv"),Channel) && Channel==0.)
+            return EFinish::GateTiles;
+    }
     if (Maps->Values.Num()!=2 || Part.GetNumberField(TEXT("vertices"))!=4 ||
         Part.GetNumberField(TEXT("indices"))!=6) return EFinish::Original;
     for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow")})
@@ -316,6 +323,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish)
 {
+    if (Finish==EFinish::GateTiles)
+    {
+        constexpr uint64 Stamp=KOOP_TILE_KEY;
+        return FString::Printf(TEXT("_Tiles%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::Tablet)
     {
         constexpr uint64 Stamp=KOOP_GATE_KEY;

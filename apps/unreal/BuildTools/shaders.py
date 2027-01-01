@@ -34,6 +34,7 @@ EXTRA = {
     "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},
     "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
+    "Gate tiles": {"Paint":"float3", "Finish":"float"},
     "Ballpark turf": {"Carpet":"float3", "Light":"float3",
                       "Detail":"float", "Finish":"float", "Spec":"float"},
     "Han deck": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
@@ -280,11 +281,11 @@ def expressions(header=HEADER):
             resources = ("Texture2D Pile; SamplerState PileSampler;\n"
                          "Texture2D Earth; SamplerState EarthSampler;")
         if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
-                    "Ballpark turf", "Gate lettering"):
+                    "Ballpark turf", "Gate lettering", "Gate tiles"):
             code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
-                    "Ballpark turf":"Infield", "Gate lettering":"Leaf"}.get(name, "Crossing")
+                    "Ballpark turf":"Infield", "Gate lettering":"Leaf", "Gate tiles":"Clay"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
-            if len(pins) != (4 if code == "Leaf" else 5):
+            if len(pins) != {"Clay":3, "Leaf":4}.get(code, 5):
                 raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
@@ -293,6 +294,7 @@ def expressions(header=HEADER):
                 declarations += field + ";\n    "
             pixel = ("float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
                      "float4(result + LeafNormal, LeafRough + LeafAO + LeafMetal)" if code == "Leaf" else
+                     "float4(result + ClayNormal, ClayRough + ClayAO)" if code == "Clay" else
                      "float4(result + GroundNormal + GroundGlow, GroundRough + GroundAO + GroundSpec)" if code == "Infield" else
                      "float4(result + WaveNormal + WaveScatter + WaveLoss, WaveRough + WaveOpacity)" if code == "Tide" else
                      "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else
