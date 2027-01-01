@@ -20,7 +20,7 @@ const days = kind => isWeekend(kind) ? ['weekend'] : ['weekday'];
 const row = (station,to,depart,duration,options={}) => ({station,to,depart,duration,days: options.days || ['weekday','weekend'], id:options.id || station+'-'+to});
 const LAST = [
   row('봉양','제천','23:18',18,{id:'chungbuk-last-east'}),
-  row('봉양','제천','23:46',18,{id:'chungbuk-late-east'}),
+  row('봉양','제천','23:46',18,{id:'chungbuk-late-east',days:['weekday']}),
   row('봉양','충주','22:42',44,{id:'chungbuk-last-west'}),
   row('봉양','충주','23:08',44,{id:'chungbuk-late-west',days:['weekday']}),
   row('제천','봉양','23:32',18,{id:'chungbuk-last-bongyang'}),
