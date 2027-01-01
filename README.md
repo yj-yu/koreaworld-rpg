@@ -69,18 +69,18 @@ A separate PC version uses Unreal Engine 5 to draw the same world with the same 
 Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 <!-- credits:top:start -->
-Open source leaderboard, 2027-01-01. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
+Open source leaderboard, 2027-01-02. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 55.6% | 4854.6 | 1109.5 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 20.0% | 1746.8 | 1120.9 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 1363.6 | 595.0 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.3% | 285.1 | 145.3 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.9% | 253.7 | 185.6 | Core contributor |
-| 6 | Codex | 1.6% | 138.8 | 138.8 | Core contributor |
-| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | Thanks list |
-| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | Thanks list |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 47.0% | 5031.7 | 1108.3 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 31.9% | 3410.3 | 2597.9 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 13.8% | 1473.5 | 627.7 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.8% | 303.9 | 155.2 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 2.4% | 253.7 | 137.9 | Core contributor |
+| 6 | Codex | 1.3% | 138.8 | 138.8 | Core contributor |
+| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.2% | 24.8 | 24.8 | Thanks list |
+| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.2% | 24.2 |  | Thanks list |
 | 9 | [acensia](https://github.com/acensia) | 0.2% | 19.8 |  | Thanks list |
 | 10 | [codex](https://github.com/codex) | 0.1% | 11.3 | 11.3 | Thanks list |
 <!-- credits:top:end -->
@@ -215,18 +215,18 @@ GitHub 계정 없이 [KO-OP 1.6.8](https://github.com/yj-yu/koreaworld-rpg/relea
 게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다. 모두의 기여 비율과 감사 인사는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 있습니다.
 
 <!-- credits:top:start -->
-오픈소스 리더보드, 2027-01-01 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
+오픈소스 리더보드, 2027-01-02 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 55.6% | 4854.6 | 1109.5 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 20.0% | 1746.8 | 1120.9 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 1363.6 | 595.0 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.3% | 285.1 | 145.3 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.9% | 253.7 | 185.6 | 핵심 기여자 |
-| 6 | Codex | 1.6% | 138.8 | 138.8 | 핵심 기여자 |
-| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | 감사 명단 |
-| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | 감사 명단 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 47.0% | 5031.7 | 1108.3 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 31.9% | 3410.3 | 2597.9 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 13.8% | 1473.5 | 627.7 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.8% | 303.9 | 155.2 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 2.4% | 253.7 | 137.9 | 핵심 기여자 |
+| 6 | Codex | 1.3% | 138.8 | 138.8 | 핵심 기여자 |
+| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.2% | 24.8 | 24.8 | 감사 명단 |
+| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.2% | 24.2 |  | 감사 명단 |
 | 9 | [acensia](https://github.com/acensia) | 0.2% | 19.8 |  | 감사 명단 |
 | 10 | [codex](https://github.com/codex) | 0.1% | 11.3 | 11.3 | 감사 명단 |
 <!-- credits:top:end -->

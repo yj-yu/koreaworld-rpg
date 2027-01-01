@@ -121,16 +121,23 @@
       }, true);
     } catch {} })();
 
-    // 저장소가 차단된 탭에서도 동작한다. 설정에서 고른 한 번의 이동만 허용하고 새로고침에는 쓰지 않는다.
+    // 저장소가 차단된 탭에서도 동작한다. 누른 링크나 고른 설정으로 한 번만 이동한다.
     (() => {
       const W = window, D = document;
       const playing = () => W.__game?.st?.pos && D.getElementById('loading')?.style.display === 'none';
-      let until = 0;
-      W.__koopGo = () => { until = Date.now() + 2000; };
+      let until = 0, link = '';
+      // WebKit can mark a scripted reload after a tap as userInitiated and a real link as the opposite.
+      // Its link navigation can also arrive after a zero delay timer. Remember only the tapped address.
+      if (W.navigation) addEventListener('click', e => {
+        const a = e.isTrusted && e.target?.closest?.('a[href],area[href]');
+        if (!a || a.href === W.location.href || a.target === '_blank' || a.hasAttribute('download')) return;
+        link = a.href; until = Date.now() + 1000;
+      }, true);
+      W.__koopGo = () => { link = ''; until = Date.now() + 2000; };
       W.navigation?.addEventListener('navigate', e => {
-        if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse') return;
-        const chosen = e.navigationType !== 'reload' && Date.now() < until;
-        until = 0;
+        if (!e.cancelable || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse') return;
+        const chosen = e.navigationType !== 'reload' && Date.now() < until && (!link || link === e.destination.url);
+        until = 0; link = '';
         if (chosen || !playing()) return;
         e.preventDefault();
         W.__koopEnd?.('reload-blocked');

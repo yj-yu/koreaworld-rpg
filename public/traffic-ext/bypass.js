@@ -204,7 +204,7 @@ export function createBypass(c, turnBack = null) {
     c.obs?.(m[4], m[6], r, b => {
       if (!b.kind || b.kind > 1 && b.kind < 4 || abs(b.y - m[5]) > LEVEL) return; // 플레이어(2, 3)는 아래에서 바로 본다
       const dx = b.x - m[4], dz = b.z - m[6]; if (abs(dx * m[7] + dz * m[8]) < ag.len / 2 - .3 && abs(dx * m[8] - dz * m[7]) < ag.wid / 2 - .1) return; // 타고 있는 사람
-      if (moving || hypot(b.vx || 0, b.vz || 0) < .35) L.push([b.x, b.z, max(PERSON, (b.r || .4) + .35), b.vx || 0, b.vz || 0, b.ref]);
+      if (moving || hypot(b.vx || 0, b.vz || 0) < .35) L.push([b.x, b.z, max(PERSON, (b.r || .4) + .35), b.vx || 0, b.vz || 0, b.ref?.rl ? b.ref : null]);
     });
     if (st.mode === 'walk' && !c.rider?.() && !inside(ag) && hypot(st.pos.x - m[4], st.pos.z - m[6]) < r && abs(st.pos.y - m[5]) < LEVEL) L.push([st.pos.x, st.pos.z, PERSON, 0, 0, null]);
     return L;

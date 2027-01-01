@@ -60,6 +60,41 @@ assert.equal(grid.occupied(-1, -2, 7), 0);
   assert.equal(o.vx, 0, 'an old place gives no speed'); assert.equal(asked, 3);
 }
 
+// Leaving a busy intersection for a small interior does not overwrite
+// every slot. Both the general and pedestrian entries must release the
+// old people even when that slot will never be used again.
+{
+  const busy = createObstacleGrid();
+  const officers = [{ id: 1 }, { id: 2 }];
+  const walkers = Array.from({ length: 12 }, (_, i) => ({ x: i / 2, z: 0 }));
+  for (const p of officers) busy.add(-1, 0, 0, .5, 1, p);
+  busy.walkers(walkers, 0, 0, 0, 1, .02);
+  const rows = [...busy.at(-1, 0), ...busy.at(0, 0)];
+  assert.deepEqual(rows.map(o => o.ref), [...officers, ...walkers]);
+  const first = {}, second = {}, changed = {}, gate = { rl: 1 }, stopped = {};
+  busy.waitFor(first, rows[0]);
+  busy.waitFor(first, rows[2]);
+  busy.waitFor(second, rows[2]);
+  busy.waitFor(changed, rows[2]);
+  busy.waitFor(changed, { kind: 0, ref: second });
+  busy.waitFor(stopped, { kind: 1, ref: gate });
+  assert.equal(first._wr, walkers[0]);
+  assert.equal(second._wr, walkers[0]);
+  busy.clear();
+  assert.equal(first._wr, null);
+  assert.equal(second._wr, null);
+  assert.equal(changed._wr, second, 'preserve a later decision');
+  assert.equal(stopped._wr, gate);
+  for (const row of rows) assert.equal(row.ref, null, 'recycled obstacle retains a person');
+  const car = {};
+  busy.add(100, 0, 100, 0, 0, car);
+  assert.equal(busy.at(10, 10)[0], rows[0], 'reuse the row');
+  assert.equal(rows[0].ref, car);
+  assert.ok(rows.slice(1).every(o => o.ref === null));
+  busy.clear();
+  assert.equal(rows[0].ref, null);
+}
+
 // The first and last surveyed centres are also the limits used to fit a lane.
 const reads = [];
 const edge = { w: 12, L: 50, ow: true, hd: { ln: {

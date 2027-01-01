@@ -34,11 +34,11 @@ export function floorDrawing(canvas, plan, walk, tip) {
     ctx.strokeRect(x - inset, y - inset, 2 * inset, 2 * inset);
   }
   ctx.beginPath();
-  let location = plan.start;
-  ctx.moveTo(point(location).x, point(location).y);
+  let tile = plan.start;
+  ctx.moveTo(point(tile).x, point(tile).y);
   for (const direction of walk.path) {
-    location = plan.links[location][direction];
-    const p = point(location);
+    tile = plan.links[tile][direction];
+    const p = point(tile);
     ctx.lineTo(p.x, p.y);
   }
   ctx.lineJoin = ctx.lineCap = 'round';

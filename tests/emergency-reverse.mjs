@@ -7,6 +7,33 @@ import { createRush } from '../public/traffic-ext/rush.js';
 import { laneMin, laneRight, laneOffset } from '../src/traffic/lanes.js';
 import { touch } from '../public/traffic-ext/street-contact.js';
 
+// A pedestrian can stop a patrol car just like a crossing gate. Only
+// the railway sentinel and vehicles have to be recognised next tick.
+{
+  const grid = createObstacleGrid(), road = { L: 200, w: 12, c: 3, dx0: 1, dz0: 0, dx1: 1, dz1: 0 };
+  const patrol = { len: 5, wid: 1.9, ru: true, lo: 0, edge: road, motion: [50,0,0,0,50,0,0,1,0,0] };
+  const rush = createRush({
+    sample(_, s, out) { out[0] = s[0]; out[1] = 0; out[2] = 1; out[3] = 0; },
+    laneMin, laneRight, obAt: grid.at, OB: CELL_SIZE, agents: [patrol], st: { mode: 'walk' },
+  });
+  function ahead(ref, kind = 1) {
+    grid.clear();
+    grid.add(54, 0, 0, .52, kind, ref);
+    const v = rush.ahead(patrol, 12);
+    assert.equal(patrol._who, kind);
+    return v;
+  }
+  const gate = { rl: 2 }, car = { motion: [54,0,0,0,54,0,0,1,0,0], len: 4.8, wid: 1.9 };
+  assert.equal(ahead(car, 0), 0);
+  assert.equal(patrol._wr, car);
+  const stop = ahead(gate);
+  assert.equal(patrol._wr, gate);
+  assert.equal(ahead({ id: 'officer' }), stop);
+  assert.equal(patrol._wr, null, 'keep the stop, release the person');
+  grid.clear();
+  assert.equal(rush.ahead(patrol, 12), 12);
+}
+
 function exercise({ parked = false, clear = false, dir = -1, dt = .05 } = {}) {
   const edge = { L: 100 };
   const car = (kind, x, state) => ({

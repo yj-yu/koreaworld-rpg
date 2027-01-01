@@ -21,7 +21,7 @@ assert.ok(Math.sqrt(FS) - 420 >= 40 && FS < FK && FK === 302500);
 assert.ok(tr.includes('(d2 > far || nightOff || retire > 1 ||') && /d2 > far \|\| nightOff[^\n]*\n[^\n]*&& \(!inShot\(ag\) \|\| ahOn && AH\.gone\(d2\)/.test(tr), 'a car in the camera view is not taken back');
 // 서울 승용차에만: 지방 그래프(krN), 버스, 고속버스, 구역 차는 예전 그대로
 assert.ok(tr.includes('const local = !krN && !wantBus && !hw && !zn && ring === SPAWN_R;\n    const lo2 = ring[0] ** 2, hi2 = (local && nearSp && hashSeed(salt, 47) < NEAR_P ? NEAR_R : ring[1]) ** 2,') && /nearSp = ag\.spawnN > 0 \? 1 : 0; [^\n]*spawnAgent\(ag, px, pz, i \+ 1 \+ Mfloor\(simTime\)[^\n]*; nearSp = 0;/.test(tr));
-assert.ok(tr.includes('const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : !north && !krN ? FAR_SEOUL : FAR_KR;'), 'buses, coaches and chases keep their distances');
+assert.ok(tr.includes('const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run || ag.home ? 810000 : !north && !krN ? FAR_SEOUL : FAR_KR;'), 'buses, coaches, chases and vehicles heading home keep their distances');
 console.log(`[PASS] Seoul near spawns: ${P * 100}% of car respawns within ${R} m, unseen cars go back beyond ${Math.sqrt(FS)} m (regional ${Math.sqrt(FK)} m)`);
 // 급각 갈림길의 두 일방로는 각 이등분선까지만 쓴다 (왕십리 겹침, docs/street-log.md 2차).
 const rg = fs.readFileSync(new URL('../src/traffic/road-graph.js', import.meta.url), 'utf8');

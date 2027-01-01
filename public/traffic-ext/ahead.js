@@ -29,7 +29,7 @@ export function createAhead({ agents, near, laneCount, pose, seed, roomy, shown,
   let D = Infinity, t = 0, rest = 0, lack = 0, few = 0, coming = 0, hx = 0, hz = 0, x0 = 0, z0 = 0, turn = 0, share = 0, fill = 1, v = NaN, open = 0, spot = null;
   const ahead = (dx, dz) => dx * hx + dz * hz > COS * hypot(dx, dz);
   const mine = a => a.active && a.edge && !a.isBus && !a.hw && !a.fz && !a.emg && !a.police;
-  const busy = a => a.hl || a.run || a.sch || a.em || a.sr || a.yard || a.towed || a.skid || a.respawn;
+  const busy = a => a.hl || a.run || a.home || a.sch || a.em || a.sr || a.yard || a.towed || a.skid || a.respawn;
   // may a car appear at x, z? Out of the picture, and near the player only behind the camera
   const clear = (x, z) => {
     const dx = x - x0, dz = z - z0, d = hypot(dx, dz), m = ghost.motion;

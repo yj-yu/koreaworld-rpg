@@ -47,6 +47,26 @@ const doc = globalThis.document; globalThis.__game = {};
   }
   assert.equal(run.state, 'there'); assert.equal(stopped, 1); assert.ok(run.quiet, '서면 사이렌을 끈다'); assert.ok(Math.abs(ag.motion[4] - 307) < 3); assert.equal(D.speed(ag, ag.edge, 0, 14), 0);
   run.release({ siren: true }); assert.deepEqual(ended, ['done']); assert.ok(ag.sr && !ag.em && ag.motion[2] < 1); run.release(); assert.equal(ended.length, 1);
+  assert.equal(ag.run, null, 'a returned ambulance no longer points at the call');
+
+  // Taking a patrol car already on the road attaches the arrest to the
+  // stop and end callbacks. Reusing the same car must not keep the caller.
+  ag.kind = 'police';
+  const adopt = () => D.adopt(ag, { x: 400, z: 6, onStop: () => stopped++, onEnd: (r, why) => ended.push(why) });
+  const patrol = adopt();
+  assert.ok(patrol && ag.run === patrol);
+  patrol.release({ home: false });
+  assert.equal(ag.run, null);
+  assert.equal(ag.em, null);
+  const second = adopt();
+  assert.ok(second && ag.run === second);
+  patrol.release();
+  assert.equal(ag.run, second, 'a late release cannot cancel another call');
+  const replacement = { kind: 'police' };
+  ag.run = replacement;
+  second.release({ home: false });
+  assert.equal(ag.run, replacement);
+  assert.deepEqual(ended, ['done', 'done', 'done']);
   D.dispose();
 }
 

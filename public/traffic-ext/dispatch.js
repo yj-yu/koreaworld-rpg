@@ -704,8 +704,9 @@ export function createDispatch(c) {
     const { ag } = run, m = ag.motion, mine = ag.em === run; if (ag.yard?.stay && mine) ag.yard = null;
     run.state = 'end'; run.why = w; run.job = null; runs.splice(runs.indexOf(run), 1);
     stats.ended[w] = (stats.ended[w] || 0) + 1; if (w === 'done') stats.done++;
-    // A released taxi rejoins the ordinary fleet, including after a cancelled call.
-    if (run.kind === 'taxi' && ag.run === run) ag.run = null;
+    // An idle car can stay in the pool indefinitely. Drop the completed
+    // call and its crew callbacks even if the car is heading home.
+    if (ag.run === run) ag.run = null;
     if (mine) {
       ag.em = ag.way = ag.hl = null; ag.sig = 0; ag.quiet = ag.wild = false;
       if (run.away) ag.sr = false;

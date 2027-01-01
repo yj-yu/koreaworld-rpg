@@ -77,6 +77,7 @@ export function speedCard(W = window) {
   function mirror() {
     const q = new URLSearchParams(W.location.search);
     if (mirrored()) q.delete('mirror'); else q.set('mirror', '1');
+    W.__koopGo?.(); // 비침 단추를 눌러 그래픽 설정을 바꿀 때만
     W.location.search = q;
   }
   const both = f => [f(results.now), f(results.new)].map(v => n(v) + ' ms');
@@ -137,14 +138,16 @@ export function speedCard(W = window) {
     const drive = await sample(DRIVE, dt => { st.pos.x += Math.sin(ROAD.heading) * SPEED * dt; st.pos.z -= Math.cos(ROAD.heading) * SPEED * dt; face(st); });
     return { still, drive, chore: (before + chore()) / 2, about: about(), pixels: pixels() };
   }
+  let retry;
   async function start(state = null) {
     if (busy) return;
     const g = G(), p = g?.st?.pos;
     if (!p) return;
     results = null; note = reason = sent = ''; byHand = false;
-    state ||= { at: Date.now(), place: { x: p.x, z: p.z, camYaw: g.st.camYaw, yaw: g.st.yaw }, results: {}, tries: {} };
+    state ||= { at: Date.now(), place: { x: p.x, z: p.z, camYaw: g.st.camYaw, yaw: g.st.yaw }, results: {}, tries: retry || {} };
+    retry = null;
     const other = state.results[kind()], tries = state.tries ||= {};
-    // 재는 중에 페이지가 닫히면 이 자리에서 다시 시작한다. 두 번 닫히면 그것이 결과다
+    // 첫 측정 도중 닫혔으면 다시 누른 자리에서 시작한다. 두 번 닫히면 그것이 결과다.
     let got = null;
     if (!other) {
       if (tries[kind()] >= 2) got = { closed: true };
@@ -172,7 +175,10 @@ export function speedCard(W = window) {
   }
   D.body.append(root); W.requestAnimationFrame(frame); setInterval(paint, 1000);
   const pending = load();
-  if (pending) (async () => {
+  if (pending && !pending.results?.now && !pending.results?.new) {
+    // 첫 결과가 없는 기록은 사람을 강남대로 옮기거나 다음 페이지를 열 이유가 아니다.
+    retry = pending.tries; save(null);
+  } else if (pending) (async () => {
     busy = '측정 준비 중'; paint();
     (await until(() => { const b = D.getElementById('start'); return b && !b.disabled && G()?.st ? b : null; })).click();
     await until(() => G().worldFrames > 2 && D.getElementById('loading')?.style?.display === 'none');

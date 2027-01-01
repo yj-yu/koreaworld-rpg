@@ -158,10 +158,61 @@ try {
     const hole = u.attributes.normal.array; res.unit = Math.abs(Math.hypot(hole[0], hole[1], hole[2]) - 1) < 1e-6; // never a zero direction while the disk is read
     res.returned = await until(() => shot() === both) && stats.loads > loads && all(u).every((a, i) => near(a.array, a, i));
     u.dispose(); w.dispose(); scene.remove(um, wm);
-    res.box = (await caches.keys()).length;
+    const names = await caches.keys();
+    res.box = names.length;
+    // These two images are smaller than a resting shape. The same files should serve all three restores.
+    const files = await (await caches.open(names[0])).matchAll();
+    const sizes = await Promise.all(files.map(async file => (await file.blob()).size));
+    res.pictures = sizes.filter(n => n === 256 || n === 512).sort();
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, unseen: true, disposed: true, laid: true, asked: true, seen: true, given: true, prepared: true, early: true, unit: true, returned: true, box: 1 });
+  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, unseen: true, disposed: true, laid: true, asked: true, seen: true, given: true, prepared: true, early: true, unit: true, returned: true, box: 1, pictures: [256, 512] });
+  // Keep objects alive across two losses, then dispose them. The previous WebGL handles died with the
+  // context. Losing a chunk immediately after restore must work even before the first new frame.
+  const cleanup = await page.evaluate(async () => {
+    const T = await import('/src/Three.js'), renderer = new T.WebGLRenderer(), gl = renderer.getContext();
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 1, .1, 20);
+    camera.position.z = 3; renderer.setSize(16, 16, false);
+    const create = () => {
+      const texture = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      texture.needsUpdate = true;
+      const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ map: texture }), 1);
+      mesh.setColorAt(0, new T.Color(0xff0000));
+      const target = new T.WebGLRenderTarget(16, 16, { depthTexture: new T.DepthTexture(16, 16) });
+      scene.add(mesh);
+      return {
+        count: () => [mesh, mesh.geometry, mesh.material, texture, target, target.depthTexture].map(o => o._listeners?.dispose?.length || 0),
+        render() { renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); },
+        drop() { scene.remove(mesh); mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); texture.dispose(); target.dispose(); }
+      };
+    };
+    const ext = gl.getExtension('WEBGL_lose_context'), failures = [];
+    const event = type => new Promise((ok, fail) => {
+      const timeout = setTimeout(() => fail(Error('missing ' + type)), 15000);
+      gl.canvas.addEventListener(type, () => { clearTimeout(timeout); setTimeout(ok, 50); }, { once: true });
+    });
+    const check = phase => { const n = gl.getError(); if (n) failures.push([phase, n]); };
+    const live = create();
+    live.render(); const before = live.count(), counts = [];
+    check('initial');
+    for (let i = 0; i < 2; i++) {
+      const old = create(); old.render(); check('render');
+      const lost = event('webglcontextlost');
+      ext.loseContext(); await lost;
+      const back = event('webglcontextrestored');
+      ext.restoreContext(); await back;
+      check('restore');
+      old.drop(); check('unloaded');
+      live.render(); check('redrawn'); counts.push(live.count());
+    }
+    live.drop(); check('disposed');
+    const left = [renderer.info.memory.geometries, renderer.info.memory.textures];
+    renderer.dispose(); check('renderer');
+    return { before, counts, failures, left };
+  });
+  assert.deepEqual(cleanup.failures, []);
+  assert.deepEqual(cleanup.counts, [cleanup.before, cleanup.before], 'one set of listeners per renderer');
+  assert.deepEqual(cleanup.left, [0, 0]);
   console.log('geometry rest ok');
 } finally { await browser.close(); server.close(); }

@@ -467,6 +467,52 @@ const shadowRows = code => once(code, SHADOW_MATRICES, `if ( this.id === 'direct
 const uniformRows = code => shadowRows(matrixRow(matrixRow(uniformRow(code), 3, 9), 4, 16));
 const uniformRow = code => once(once(code, UNIFORM_AT, UNIFORM_AT.replace('[]', 'ROW[ activeInfo.type ] ? new Float64Array( ROW[ activeInfo.type ] ) : []'), 'WebGLUniforms'),
   'class SingleUniform {', 'const ROW = { 0x8b50: 2, 0x8b51: 3, 0x8b52: 4, 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 };\n\nclass SingleUniform {', 'WebGLUniforms');
+// Three replaces all WebGL managers on restore. A live object can otherwise keep each manager alive
+// through its dispose listener, then ask the new context to delete handles from every old one.
+// Reuse Three's weak inventories once on loss. Never dispose game objects or access GL here.
+function forgetLostShapes(code) {
+  return once(once(code, 'function dispose() {', 'function dispose( lost ) {', 'WebGLGeometries'),
+    'if ( geometry !== undefined ) destroyGeometry( geometry );', `if ( geometry === undefined ) continue;
+			if ( lost ) {
+				geometry.removeEventListener( 'dispose', onGeometryDispose );
+				registry.unregister( geometry );
+				delete geometries[ id ];
+			} else destroyGeometry( geometry );`, 'WebGLGeometries');
+}
+function forgetLostPictures(code) {
+  return once(once(code, 'function dispose() {', 'function dispose( lost ) {', 'WebGLTextures'),
+    'if ( object === undefined ) continue;', `if ( object === undefined ) continue;
+			if ( lost ) {
+				if ( object.isRenderTarget ) properties.get( object ).__depthDisposeCallback?.();
+				object.removeEventListener( 'dispose', object.isRenderTarget ? onRenderTargetDispose : onTextureDispose );
+				_registry.unregister( ref );
+				continue;
+			}`, 'WebGLTextures');
+}
+// Instances and uniform groups have no inventory. Give them one stable listener per renderer that
+// delegates to the current manager, as Three already does for materials. No new list of scene objects.
+const onContextLoss = code => [
+  ['_isContextLost = true;', `_isContextLost = true;
+			geometries?.dispose( true );
+			textures?.dispose( true );`],
+  ['function onContextLost( event ) {', `function releaseInstance( event ) { objects.release( event ); }
+		function releaseGroup( event ) { uniformsGroups.release( event ); }
+		function onContextLost( event ) {`],
+  ['new WebGLObjects( _gl, geometries, attributes, bindingStates, info )', 'new WebGLObjects( _gl, geometries, attributes, bindingStates, info, releaseInstance )'],
+  ['new WebGLUniformsGroups( _gl, info, capabilities, state )', 'new WebGLUniformsGroups( _gl, info, capabilities, state, releaseGroup )'],
+].reduce((c, [from, to]) => once(c, from, to, 'WebGLRenderer'), code);
+
+function stableRelease(code, groups) {
+  const signature = groups ? 'function WebGLUniformsGroups( gl, info, capabilities, state' : 'function WebGLObjects( gl, geometries, attributes, bindingStates, info';
+  const handler = groups ? 'onUniformsGroupsDispose' : 'onInstancedMeshDispose';
+  const listener = "EventListener( 'dispose', " + handler + ' )';
+  if (code.split(listener).length !== (groups ? 3 : 4)) throw Error('Recheck the ' + handler + ' listener');
+  let c = once(code, signature + ' ) {', signature + ', release ) {\n\trelease ??= ' + handler + ';', handler);
+  c = c.replaceAll(listener, "EventListener( 'dispose', release )");
+  if (groups) c = once(c, 'gl.deleteBuffer( buffers[ uniformsGroup.id ] );', 'if ( buffers[ uniformsGroup.id ] ) gl.deleteBuffer( buffers[ uniformsGroup.id ] );', handler);
+  return once(c, 'dispose: dispose', 'release: ' + handler + ', dispose: dispose', handler);
+}
+
 export function threeLeanPlugin() {
   return {
     name: 'seoul-three-lean',
@@ -483,9 +529,9 @@ export function threeLeanPlugin() {
       let rooms = false;
       const obj3d = /three[\\/]src[\\/]core[\\/]Object3D\.js$/.test(id);
       if (obj3d) code = skipStillMatrices(code);
-      if (/three[\\/]src[\\/]renderers[\\/]WebGLRenderer\.js$/.test(id)) return { code: shareFrame(scaleDots(skipHidden(skipEmptyDraws(stubRenderer(code))))), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]WebGLRenderer\.js$/.test(id)) return { code: onContextLoss(shareFrame(scaleDots(skipHidden(skipEmptyDraws(stubRenderer(code)))))), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLAttributes\.js$/.test(id)) return { code: tightAttributes(instanceAttributes(noteShapes(code))), map: null };
-      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLGeometries\.js$/.test(id)) return { code: tightGeometries(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLGeometries\.js$/.test(id)) return { code: forgetLostShapes(tightGeometries(code)), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLBindingStates\.js$/.test(id)) return { code: tightBindings(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniforms\.js$/.test(id)) return { code: uniformRows(listOwn(code)), map: null };
       const holder = /three[\\/]src[\\/]core[\\/](BufferAttribute|InterleavedBuffer)\.js$/.exec(id);
@@ -495,8 +541,9 @@ export function threeLeanPlugin() {
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLShadowMap\.js$/.test(id)) return { code: slimShadow(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLProgram\.js$/.test(id)) return { code: askShelf(dropShaderText(shareFrameText(code))), map: null };
       if (/three[\\/]src[\\/]objects[\\/]InstancedMesh\.js$/.test(id)) { code = lazyRooms(code); rooms = true; }
-      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLObjects\.js$/.test(id)) return { code: instanceObjects(code), map: null };
-      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLTextures\.js$/.test(id)) return { code: noteUploads(code), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLObjects\.js$/.test(id)) return { code: stableRelease(instanceObjects(code), false), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniformsGroups\.js$/.test(id)) return { code: stableRelease(code, true), map: null };
+      if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLTextures\.js$/.test(id)) return { code: forgetLostPictures(noteUploads(code)), map: null };
       if (!/three[\\/]src[\\/]/.test(id) || /[\\/]nodes[\\/]/.test(id) || !code.includes('\ttoJSON(')) return obj3d || rooms || holder || plain ? { code, map: null } : undefined;
       let out = '', i = 0, n = 0;
       for (;;) {

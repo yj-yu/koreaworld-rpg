@@ -576,12 +576,20 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     }
     renderer.setRenderTarget(target, face, level);
   };
-  // Keep the exact PSNR history for inspection. Only reading stats.list brings it to the CPU,
+  // A long drive can replace thousands of pictures. Keep the last 7 to 8 pages of exact
+  // PSNR samples plus lifetime counters. Only reading stats.list brings samples to the CPU,
   // in pages of 256 floats instead of a GPU round trip for every texture while driving.
   const list = [], pages = [], write = gl.COPY_WRITE_BUFFER;
   function scores(pb, entry) {
     let page = pages.at(-1);
     if (!page || page.rows.length === 256) {
+      if (pages.length === 8) {
+        // A previous inspection or a score without a buffer can offset these rows
+        // from the list's 256-entry batches. Drop any remainder with its buffer.
+        const oldest = pages.shift(), last = list.indexOf(oldest.rows.at(-1));
+        if (last >= 0) list.splice(0, last + 1);
+        gl.deleteBuffer(oldest.buf);
+      }
       pages.push(page = { buf: gl.createBuffer(), rows: [] });
       gl.bindBuffer(write, page.buf); gl.bufferData(write, 1024, gl.STREAM_COPY);
     } else gl.bindBuffer(write, page.buf);
@@ -593,6 +601,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
   const db = error => +(-10 * Math.log10(error + 1e-9)).toFixed(1);
   function record(t, w, h, e, ok) {
     const row = [t.name || '', w, h, e.log ? null : db(e.error), ok];
+    if (list.length >= 2048) list.splice(0, 256);
     e.log?.(row);
     list.push(row);
   }
@@ -607,6 +616,11 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
   } };
   const encoder = createEncoder(gl, { bc7, clean, scores, d3d: /Direct3D/.test(renderer.gpuName || '') }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0, eager = 0;
   const writers = new Set();
+  // A picture can leave during the rest period, while a shader compiles or while packing is paused.
+  const retired = e => forget(e.target);
+  function forget(t) {
+    if (wait.delete(t)) t.removeEventListener?.('dispose', retired);
+  }
   // A restored context gets a fresh upload queue. Reject work from its predecessor.
   const active = () => globalThis.__koopTexUp === uploads && !gl.isContextLost();
   const stop = () => {
@@ -615,7 +629,9 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     for (const page of pages) gl.deleteBuffer(page.buf);
     pages.length = 0;
     if (globalThis.__koopTexUp === uploads) globalThis.__koopTexUp = undefined;
-    wait.clear(); job = null; stats.now = null;
+    uploads.length = 0;
+    for (const t of wait.keys()) forget(t);
+    job = null; stats.now = null;
     for (const a of asked.splice(0)) a.done(false);
   };
   if (!encoder) { stop(); return stats; }
@@ -654,7 +670,9 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     if (uploads.length) for (const [t, w, h, levels] of uploads.splice(0)) {
       const n = (seen.get(t) || 0) + 1; seen.set(t, n);
       if (job?.t === t) job.stale = true;
-      if (n < 6) wait.set(t, { t, w, h, levels, n, from: now() }); else wait.delete(t);
+      if (n >= 6 || !handle(t)) { forget(t); continue; }
+      if (!wait.has(t)) t.addEventListener?.('dispose', retired);
+      wait.set(t, { t, w, h, levels, n, from: now() });
     }
     if (stats.paused || gl.isContextLost()) return;
     try {
@@ -673,7 +691,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
       for (const [t, o] of wait) {
         if (o.from + stats.rest * 2 ** (o.n - 1) > now()) continue;
         if (!encoder.ready()) return;
-        wait.delete(t);
+        forget(t);
         const tex = handle(t);
         if (!tex || held.has(tex) && held.get(tex) === t.source?.version) continue; // a second renderer uploaded its own copy
         job = { ...o, tex, limit: stats.limit, e: encoder.encode(tex, o.w, o.h, o.levels, t.colorSpace === 'srgb', undefined, 0, stats.limit) };

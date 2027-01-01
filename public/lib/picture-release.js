@@ -57,6 +57,15 @@ export function releaseAfterUpload(source, blob, { decode = b => createImageBitm
 const shared = new WeakMap();
 const sent = t => { const p = globalThis.__game?.renderer?.properties, e = p?.has(t) && p.get(t); return !!(e && e.__webglTexture); };
 const current = t => sent(t) && globalThis.__game.renderer.properties.get(t).__version === t.version;
+// shareTex keeps the first texture for future visits. Its listener must not keep a past model's other textures.
+function track(textures, texture) {
+  function forget() {
+    textures.delete(texture);
+    texture.removeEventListener('dispose', forget);
+  }
+  textures.add(texture);
+  texture.addEventListener('dispose', forget);
+}
 async function share(source, textures, scene, open) {
   let s = shared.get(source);
   if (!s) {
@@ -67,7 +76,7 @@ async function share(source, textures, scene, open) {
   const own = new Map([...textures].map(t => [t, s.textures.has(t) ? t.clone() : t]));
   scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const k in m) if (own.has(m[k])) m[k] = own.get(m[k]); });
   const mine = [...own.values()];
-  for (const t of mine) { s.textures.add(t); t.addEventListener('dispose', () => s.textures.delete(t)); }
+  for (const t of mine) track(s.textures, t);
   await s.file;
   // A model that is drawn already does not wait while the picture is sent again for the next one.
   return () => !s.ready || mine.every(current) || s.ready();
