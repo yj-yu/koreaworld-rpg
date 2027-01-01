@@ -3,6 +3,7 @@
 // (carjack/street-traffic.js fills that part). Nothing waits for a tile: until it is in, the junctions are as before.
 import { decodeTurns, TILE } from './codec.js';
 import { resolveTurns, PAIR, REACH } from './resolve.js';
+import { createTurnGuide } from './guidance.js';
 
 const KEEP = 4; // tiles in memory. A graph reaches 1.7 km and a tile is 16 km, so four meet at a corner at most
 
@@ -92,7 +93,10 @@ export function createTurnRules(graph, get, agents = []) {
     for (const k of own) graph.tb?.delete(k);
     own.length = 0;
   }
+  const guide = createTurnGuide(graph);
   return {
+    // Rank legal exits using surveyed restrictions plus any temporary detours.
+    guide,
     // A new graph outside Seoul: its edges and nodes begin at these indices. Resolves to the number of forbidden turns.
     async enter(fromEdge, fromNode) {
       clear();
