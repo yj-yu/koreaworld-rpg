@@ -44,6 +44,8 @@ test('revisiting the same county on the same day cannot duplicate the reward', (
   };
   finishJob(); finishJob();
   assert.equal(schedule.current().outcome, 'work-branch');
+  assert.equal(schedule.current().revisit, true);
+  assert.match(schedule.current().window?.labelEn || '', /Afternoon|Evening/);
   assert.equal(rewards.length, 1);
 });
 console.log('[PASS] county life schedule handoff, restore, branches and reward guard');
