@@ -14,6 +14,7 @@ const recovery = createCoachRecovery({
 assert.equal(recovery.select({ origin: '청주공항', target: '김해공항', serviceKey: 'airport:cheongju' }), true);
 recovery.beginTransfer({
   connectionId: 'CJU-GIM-1',
+  bus: 'CJU-STALE',
   fromStop: '청주공항 시외버스',
   toStop: '김해공항 시외버스',
   departAt: 2010,

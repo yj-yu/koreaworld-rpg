@@ -553,7 +553,7 @@ export function createBusBoarding(c) {
           const S = c.service?.();
           if (!recovery.status().transfer) {
             const plan = transferOf(S, bus);
-            if (plan) recovery.beginTransfer(plan);
+            if (plan) recovery.beginTransfer({ ...plan, bus: retryId(bus) });
           }
           recovery.boardTransfer(retryId(bus));
           end(); clearPlaces(); c.ride(bus); return true;
