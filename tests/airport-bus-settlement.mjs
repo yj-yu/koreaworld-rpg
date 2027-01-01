@@ -50,6 +50,29 @@ test('cancel returns an uncompleted fare and refundLast returns a recent complet
   assert.equal(s.refundLast({ at: now + 11 * 60000 }).ok, false);
 });
 
+test('snapshot exposes transfer expiry and immutable fare history for the records screen', () => {
+  const sv = {};
+  let now = 4000000;
+  const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 10000 }, at: now });
+  const active = s.snapshot();
+  assert.equal(active.active.route, '공항리무진 1');
+  assert.equal(active.active.from, '김해국제공항');
+  assert.equal(active.active.to, '동대구');
+  assert.equal(active.ledger.length, 0);
+  s.alight({ to: '동대구', at: now });
+  const completed = s.snapshot();
+  assert.equal(completed.transfer, true);
+  assert.equal(completed.transferTo, '동대구');
+  assert.equal(completed.transferExpiresAt, now + TRANSFER_WINDOW_MIN * 60000);
+  assert.equal(completed.ledger[0].status, 'completed');
+  completed.ledger[0].to = '변조';
+  assert.equal(s.snapshot().ledger[0].to, '동대구');
+  now += (TRANSFER_WINDOW_MIN + 1) * 60000;
+  assert.equal(s.snapshot().transfer, false);
+  assert.equal(s.snapshot().transferExpiresAt, null);
+});
+
 test('saved settlement restores active ride, ledger, and balance without a second charge', () => {
   const sv = {}, now = 3000000;
   const first = createAirportBusSettlement(sv, null, () => now);
