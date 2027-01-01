@@ -5,7 +5,7 @@ import { planTransfer, duration } from './rail-transfer-core.js';
 import { expeditions } from './rail-expedition-routes.js';
 import { question } from './rail-expedition-quiz.js';
 import { progress, recordVisit, resumeJourney, selectJourney } from './rail-expedition-state.js';
-import { destinationChoice, inspectObservation, observation, observationBadge, observationState } from './rail-expedition-observation.js';
+import { destinationChoice, inspectObservation, observation, observationBadge, observationState, recordObservationVisit } from './rail-expedition-observation.js';
 import { routeCopy } from './rail-observation-data.js';
 import { catalogStateLabel, catalogTitle, catalogTotals, observationCatalog } from './rail-observation-catalog.js';
 
@@ -100,6 +100,10 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
         li.textContent = (item.found ? '✓ ' : '○ ') + displayStation(item.station);
         if (item.found) li.setAttribute('title', item.prompt);
         else if (item.misses) li.setAttribute('title', t('놓친 횟수 ', 'Misses: ') + item.misses);
+        action(li, item.found ? t('다시 관찰', 'Re-observe') : item.misses ? t('놓친 단서 다시 찾기', 'Search missed clue') : t('역 관찰', 'Observe station'), () => {
+          selectJourney(localStorage, entry.route);
+          showObservation(entry.route, item.index);
+        });
       }
     }
     action(root, t('여행 목록으로', 'Back to journeys'), showRoutes);
@@ -117,6 +121,22 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
     element('small', card, t('게임 내 예상 소요 시간 ', 'Estimated game time ') + duration(path.seconds, english));
   }
 
+  function showObservation(route, index) {
+    const station = route.stops[index];
+    header(t(route.ko, route.en));
+    const card = element('div', root, null, 'ledger-ticket');
+    element('strong', card, displayStation(station));
+    if (atRailStation(station, options.position)) {
+      observationCard(route, index);
+    } else {
+      element('small', card, t('해당 역에 도착한 뒤 단서를 다시 관찰할 수 있습니다.',
+        'Arrive at this station before searching the clue again.'));
+      navigation(dialog, root, station, displayStation(station), options);
+      directions(route.stops[Math.max(0, index - 1)], station);
+    }
+    action(root, t('도감으로 돌아가기', 'Back to atlas'), showCatalog);
+  }
+
   function show(route) {
     const { completed, badge } = progress(localStorage, route);
     const fieldBadge = observationBadge(localStorage, route);
@@ -129,6 +149,7 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
       element('strong', card, t(route.ko, route.en) + t(' 배지', ' badge'), 'expedition-badge');
       element('small', card, t('획득일 ', 'Earned ') + new Date(badge).toLocaleDateString(english ? 'en' : 'ko'));
       if (fieldBadge) element('strong', card, fieldBadge.icon + ' ' + t(fieldBadge.ko, fieldBadge.en), 'expedition-badge');
+      action(card, t('완료한 역 다시 관찰', 'Re-observe a completed station'), () => showObservation(route, 0));
       action(root, shelf, showRoutes);
     } else {
       element('strong', card, displayStation(station));
@@ -162,6 +183,7 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
   function observationCard(route, index) {
     const q = observation(route, index, english);
     if (!q) return;
+    recordObservationVisit(localStorage, route, index);
     const state = observationState(localStorage, route);
     const panel = element('article', root, null, 'observation-card');
     element('strong', panel, t('현장 관찰 단서', 'Field observation clue'));
