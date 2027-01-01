@@ -211,7 +211,7 @@ export function routeForStory(state, id, locations, position) {
 }
 
 export function visitGuard(state, id, type, locations, position, radius = 170) {
-  if (!storyState(state, id)) return { ok: false, error: 'unknown-story' };
+  if (!Object.prototype.hasOwnProperty.call(state?.stories || {}, id)) return { ok: false, error: 'unknown-story' };
   if (!Object.prototype.hasOwnProperty.call(CLUE_BITS, type)) return { ok: false, error: 'unknown-clue' };
   const row = storyState(state, id);
   if (published(row)) return { ok: false, error: 'finished' };
