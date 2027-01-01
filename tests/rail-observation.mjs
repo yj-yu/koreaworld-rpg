@@ -49,4 +49,12 @@ test('코스 전체 방문은 배지를 주고 중복 방문으로 배지를 중
   assert.equal(o.progress().badges, 1);
 });
 
+test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
+  const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
+  const v = o.visit('서울역');
+  assert.equal(v.station.lat, 37.55);
+  assert.equal(v.destinations[0].station, '대전역');
+  assert.equal(v.pending[0].id, 'x:0:platform');
+});
+
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
