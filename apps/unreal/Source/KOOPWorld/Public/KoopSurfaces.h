@@ -319,17 +319,18 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights };
 
-inline bool OriginalCurtain(const FJsonObject& Part)
+inline bool JamsilMaps(const FJsonObject& Part,bool bLights)
 {
-    if (!Lobby(Part) || !Part.GetBoolField(TEXT("nanite")) || !Part.GetBoolField(TEXT("twoSided")) ||
-        Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.HasTypedField<EJson::Object>(TEXT("maps")))
-        return false;
+    if (!Part.HasTypedField<EJson::Object>(TEXT("maps"))) return false;
     const auto Maps=Part.GetObjectField(TEXT("maps"));
-    if (Maps->Values.Num()!=4) return false;
-    for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow"),TEXT("normal"),TEXT("orm")})
+    const int32 Count=bLights ? 2 : 4;
+    if (Maps->Values.Num()!=Count) return false;
+    const TCHAR* Names[]{TEXT("albedo"),TEXT("glow"),TEXT("normal"),TEXT("orm")};
+    for (int32 Index=0;Index<Count;++Index)
     {
+        const TCHAR* Key=Names[Index];
         double Channel;
         if (!Maps->HasTypedField<EJson::Object>(Key) ||
             !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) || Channel!=0.) return false;
@@ -372,13 +373,15 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     if (Id==TEXT("models/heroes/lotte-tower"))
     {
         FString Node;
-        if (!Part.TryGetStringField(TEXT("sourceNode"),Node)) return EFinish::Original;
-        const bool bSteel=Node==TEXT("Jamsil_Structure") && Part.GetBoolField(TEXT("nanite")) &&
-            Part.GetBoolField(TEXT("twoSided")) && Part.GetStringField(TEXT("material"))==TEXT("prop") &&
-            !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) && !Part.HasField(TEXT("paneGrid"));
-        if ((!bSteel && !OriginalCurtain(Part)) || !OriginalJamsilPart(Group,Variant,Part,Node))
-            return EFinish::Original;
-        return bSteel ? EFinish::JamsilSteel : EFinish::JamsilCurtain;
+        if (!Part.TryGetStringField(TEXT("sourceNode"),Node) || !Part.GetBoolField(TEXT("nanite")) ||
+            !Part.GetBoolField(TEXT("twoSided")) || Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
+            Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid"))) return EFinish::Original;
+        EFinish Pick=EFinish::Original;
+        if (Node==TEXT("Jamsil_Structure") && !Part.HasField(TEXT("maps"))) Pick=EFinish::JamsilSteel;
+        else if (Node==TEXT("Jamsil_Crown") && Part.HasField(TEXT("lampTint")) &&
+                 !Part.HasField(TEXT("lobby")) && JamsilMaps(Part,true)) Pick=EFinish::JamsilLights;
+        else if (Lobby(Part) && JamsilMaps(Part,false)) Pick=EFinish::JamsilCurtain;
+        return Pick!=EFinish::Original && OriginalJamsilPart(Group,Variant,Part,Node) ? Pick : EFinish::Original;
     }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
     bool bRaised=false;
@@ -427,6 +430,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
+    if (Finish==EFinish::JamsilLights)
+    {
+        constexpr uint64 Stamp=KOOP_JAMSIL_LENS_KEY;
+        return FString::Printf(TEXT("_Lens%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::JamsilSteel)
     {
         constexpr uint64 Stamp=KOOP_JAMSIL_STEEL_KEY;

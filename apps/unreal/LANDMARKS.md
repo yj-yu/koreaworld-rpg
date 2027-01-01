@@ -166,6 +166,12 @@
 
 위의 철골과 같은 메시와 재질을 씁니다. 원본 발판 10장의 가로 이음매를 따라 처진 모양을 유지하고, 두 줄의 쇠격자와 가운데 가이드를 만듭니다. [현장 사진](https://v.daum.net/v/20260406093653891)을 참고한 형태이며 구멍의 간격과 깊이 4.8 cm는 추정입니다. `npm run test:unreal`에서 1/16 cm 압축 뒤에도 구멍 3,520개가 모두 열리는지, 양 끝 외에 내부에 막힌 판이 없는지 확인합니다. 다리 위와 아래에서 난간과 원본 조명의 위치를 맞춰 봅니다.
 
+#### 꼭대기 세로 조명
+
+- 시네마틱 나나이트에서 `Jamsil_Crown`의 세로 띠 198개를 따라 조명 케이스 66줄을 만듭니다. 가운데 62줄은 원본 교차 무늬, 바깥 4줄은 고정색을 씁니다. 케이스와 렌즈 3,034장의 치수는 추정입니다. 로비, 다리와 빨간 항공등은 원본을 유지합니다.
+- `UV0`은 기존 야간 그림과 연결합니다. `UV1`은 원본에서 0이고, 고무에서 가로 값 0.5, 금속에서 1, 렌즈에서 2 이상입니다. 약 6 cm 간격의 발광점은 재질에서 계산합니다. 렌즈의 가로와 세로 비율을 바꾸면 `KoopJamsilLenses.h`의 밝기 보정과 면적 검사도 함께 고칩니다.
+- `npm run test:unreal`로 이음새, 방향, 그림 비율과 셰이더를 검사합니다. 변환 로그의 `KOOP_JAMSIL_LIGHTS`를 찾습니다. 낮부터 밤까지 같은 시각의 브라우저 화면과 비교하고, 가까이서 석촌호수 쪽으로 빠질 때 세로 띠의 틈이 보이고 발광점 무늬가 부드럽게 사라지는지 확인합니다.
+
 ### 남산타워 대기질 조명
 
 - [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
@@ -356,6 +362,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 #### Sky Bridge grating
 
 Use the same mesh and material as the steel. Follow the transverse joints of the ten original panels to keep the sag, with two runs of open grating and a central guide. The [tour photograph](https://v.daum.net/v/20260406093653891) informs the appearance. Spacing and the 4.8 cm depth are estimates. Run `npm run test:unreal` to check for 3,520 openings and a continuous shell with only two end caps after snapping to 1/16 cm. Inspect the rails and original edge lights from above and below.
+
+#### Crown light strips
+
+- For cinematic Nanite, follow 198 vertical strips on `Jamsil_Crown` to build 66 continuous housings. Preserve the crossed painting on the 62 inner fins and solid colours on the four leading edges. The housing and 3,034 lens dimensions are estimates. Keep the original podium, bridge and red beacons.
+- Preserve the night atlas in `UV0`. In `UV1`, zero keeps the original, x of 0.5 selects the seal, 1 the metal rim and 2 or higher the lens. The material models optics about 6 cm apart. If the opening proportions change, update the light compensation in `KoopJamsilLenses.h` and the coverage check together.
+- Run `npm run test:unreal` for seams, winding, atlas coverage and shaders. Check `KOOP_JAMSIL_LIGHTS` in the bake log. Compare the browser at the same time of day from daylight through dusk. Back away towards Seokchon Lake and check that the grid of emitters fades smoothly while the sky gaps remain open.
 
 ### N Seoul Tower air quality lights
 

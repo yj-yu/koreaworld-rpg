@@ -25,6 +25,8 @@
 #include "KoopNamsan.h"
 #include "KoopJamsilCurtain.h"
 #include "KoopJamsilSteel.h"
+#include "KoopJamsilLights.h"
+#include "KoopJamsilLenses.h"
 #include "KoopJamsilFinish.h"
 #include "KoopSeasonPaint.h"
 #include "KoopTowerLight.h"
@@ -204,6 +206,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
     if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
+    if (Finish==KoopSurfaces::EFinish::JamsilLights && !KoopJamsilLenses::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight")))
     {
         auto* Mask=BakeTexture(Directory,Part->GetObjectField(TEXT("towerLight")),1);
@@ -604,6 +607,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
+            Finish==KoopSurfaces::EFinish::JamsilLights ? TEXT("KOOP_JAMSIL_LIGHTS") :
             Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
         UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Label,Panels.Vertices,Panels.Indices/3);
@@ -624,6 +628,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 
     const bool bTower=Finish==KoopSurfaces::EFinish::Namsan;
     const bool bCurtain=Finish==KoopSurfaces::EFinish::JamsilCurtain;
+    const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
     const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
     TArray<uint8> Day,Night;
@@ -633,7 +638,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         const auto Map=Pair.Value->AsObject();
         const FString Key=Map->GetStringField(TEXT("name")),Hash=Map->GetStringField(TEXT("hash"));
         const bool bHalf=bTower && (Pair.Key==TEXT("glow") || Pair.Key==TEXT("orm"));
-        const uint32 Size=bCurtain && Pair.Key==TEXT("orm") ? 128u :
+        const uint32 Size=bLenses ? 256u : bCurtain && Pair.Key==TEXT("orm") ? 128u :
             (bHalf || (bCurtain && Pair.Key==TEXT("normal"))) ? 512u :
             bPlaza && Pair.Key==TEXT("glow") ? 2048u : 1024u;
         const uint32 Mode=Pair.Key==TEXT("normal") ? 2u :
@@ -645,10 +650,16 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         KoopTexture::View Image;
         if (!IsDigest(Hash,64) || Key!=TEXT("T_1_")+Hash.Left(24) ||
             !FFileHelper::LoadFileToArray(Raw,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
-            !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
+            !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode ||
+            Image.Width!=Size || Image.Height!=(bLenses ? 128u : Size) ||
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
         if (bWindows) Windows=Image;
+    }
+    if (bLenses)
+    {
+        KoopJamsilSteel::Crown Lenses;
+        return Lenses.Form(Input) && Save(Lenses,nullptr);
     }
     if (bCurtain)
     {
