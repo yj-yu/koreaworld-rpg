@@ -134,6 +134,7 @@ export function createHampyeongMarketDay(options = {}) {
   // It is intentionally serializable so the game can hand it to navigation and save/load.
   function routePlan(routeStops = []) {
     const stops = detourStops(routeStops);
+    const detouring = active();
     const selected = state.selectedReplacement
       ? replacements().find(stop => stop.id === state.selectedReplacement) || null
       : null;
@@ -141,13 +142,13 @@ export function createHampyeongMarketDay(options = {}) {
     const connection = selected ? lastBusConnection({ from: selected.id }) : null;
     return {
       routeId: layout.routeId,
-      phase: state.phase,
-      active: state.phase === 'market-detour',
+      phase: detouring ? 'market-detour' : 'normal',
+      active: detouring,
       stops,
       selectedReplacement: selected ? { ...selected } : null,
       walking: transfer,
       lastBus: connection,
-      resumesAt: state.phase === 'market-detour' ? layout.closure.end : state.minute
+      resumesAt: detouring ? layout.closure.end : state.minute
     };
   }
 

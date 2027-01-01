@@ -11,6 +11,7 @@ const routeStops = [
 test('routePlan exposes the selected walk, closed platforms and last-bus decision', () => {
   const service = createHampyeongMarketDay({ day: 12, minute: 360 });
   service.selectReplacement('hampyeong-market-east');
+  service.tick({ day: 12, minute: 360 });
   const plan = service.routePlan(routeStops);
   assert.equal(plan.active, true);
   assert.equal(plan.selectedReplacement.id, 'hampyeong-market-east');
