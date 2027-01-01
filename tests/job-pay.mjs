@@ -20,7 +20,7 @@ function hour(kind, sec, base, done = 0, extra = {}) {
   return won / t * 3600;
 }
 const mean = { sanitation: SEC.sanitation(), tow: .45 * SEC.tow(1000) + .28 * SEC.battery() + .27 * SEC.flat(), police: .3 * SEC.hitrun() + .15 * SEC.drunk() + .3 * SEC.snatch() + .25 * SEC.quarrel(),
-  amb: SEC.amb(215, 1028), fire: SEC.fire(215), bus: 5 * SEC.bus(430), metro: 134, ktx: 309, air: SEC.air(9800), pilot: SEC.pilot(), doctor: SEC.doctor(), fish: SEC.fish() };
+  amb: SEC.amb(215, 1028), fire: SEC.fire(215), bus: 5 * SEC.bus(430), metro: 134, ktx: 309, air: SEC.air(9800), pilot: SEC.pilot(), doctor: SEC.doctor(), fish: SEC.fish(), aquaculture: SEC.aquaculture() };
 const per = {};
 for (const k of DUTY) {
   per[k] = hour(k, mean[k], worth(k, mean[k]), JOB.ranks[2]);

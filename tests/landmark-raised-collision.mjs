@@ -6,6 +6,10 @@ import { setImmediate } from 'node:timers/promises';
 import { Scene } from 'three';
 import '../scripts/lib/world-static.mjs';
 import { ChunkCollider } from '../src/streamer.js';
+import { arrivalLevels, canLeave, settleArrival } from '../src/arrival.js';
+import { roofStop } from '../public/interact/city-interact.js';
+import { THINGS } from '../public/ui/things-to-do.js';
+import { xz } from '../public/visit/places.js';
 
 // Many pieces of one stepped landmark lie in the same 32 m cell.
 // Do not project the point onto unrelated slopes. A Float32 corner can
@@ -40,10 +44,16 @@ const boxes = [
   { pts:[[-10,-1],[-9,-1],[-9,1],[-10,1]], h:2, low:0, ry:0 },
 ];
 const cave = pack.meta.find(e => e.id === 'cave-samcheok-hwanseongul');
+const {hero, meta, demY} = JSON.parse(readFileSync('scripts/regional-landmarks/gangwon/r3-caves.json'))
+  .landmarks.find(e => e.hero.id === 'cave-jeongseon-hwaam');
+const hwaam = pack.meta.find(e => e.id === hero.id);
+assert.deepEqual(hwaam.plat, meta.plat);
+const [hx,hz] = xz(hero.lat,hero.lon);
 pack.meta = [
   {...base, id:'rail-inline', coll:boxes, kr:1},
   {...base, id:'rail-lazy', lon:180, collF:1, walkableRoof:1},
   {...base, ...cave, inline:1, kr:1, lon:179496, lat:-27072},
+  {...hero, ...hwaam, inline:1, lon:hx, lat:-hz},
 ];
 const {document,fetch} = globalThis;
 let release, lm;
@@ -63,7 +73,7 @@ try {
   const {createLandmarkManager} = await import('../src/landmarks/index.js');
   lm = createLandmarkManager({scene:new Scene(), coll, origin:{lat:0,lon:0,kx:1,kz:1},
     hasTerrainAt:()=>terrain!=null, heightAt:()=>terrain, nearScale:()=>.6});
-  const [direct,lazy,hwanseon] = lm.entries;
+  const [direct,lazy,hwanseon,yard] = lm.entries;
   for (const e of lm.entries) e.retryAt=Infinity; // independent of GLB download
   const far = Array.from({length:48},(_,i)=>({x0:600+i,x1:601+i,z0:10,z1:11,top:20}));
   coll.addExtra(far);
@@ -105,6 +115,26 @@ try {
     assert.equal(lm.platformAt(x, z, Infinity, 2.8, true), -Infinity, 'a deck is not paving');
   }
   assert.equal(lm.platformAt(-9999, 9999), -Infinity);
+  // The activity app arrives on the paved terrace at the cave entrance.
+  // Resolving the sides against the raw terrain would eject the visitor.
+  const [,lat,lon] = THINGS.flatMap(([, rows]) => rows).find(([label]) => label === '동굴 탐험')[2]
+    .find(([name]) => name === '화암동굴');
+  const [px,pz] = xz(lat,lon);
+  const floor = (x,z,y) => Math.max(terrain,lm.platformAt(x,z,y));
+  for (const height of [demY,demY+3]) {
+    terrain=height;
+    for(let i=0;i<30;i++) lm.update({x:px,z:pz});
+    assert.equal(yard.y,height);
+    const p={x:px,z:pz};
+    settleArrival(coll,p,floor);
+    assert.ok(Math.hypot(p.x-px,p.z-pz)<.01,'keep the Hwaam ticket booth in reach');
+    assert.equal(p.y,height+2.71);
+    const [foot,top] = arrivalLevels(coll,p,floor);
+    assert.ok(top<=foot+.5 && canLeave(coll,p,floor),'no detour to the road');
+    assert.equal(floor(hx-12,hz+32),p.y,'adjoining paved yard');
+    assert.equal(floor(hx+12,hz+32),height,'outside the yard');
+  }
+  terrain=undefined;
   lm.update({x:180,z:0});
   assert.equal(lazy.collF,2);
   assert.equal(hit(180,-3,lazy.y+8.5),undefined,'no placeholder while pending');
@@ -127,6 +157,7 @@ try {
   const {x, z, y} = hwanseon, deck = y + 142.6, gate = {x:x-327.5,z:z-116};
   assert.equal(lm.platformAt(gate.x,gate.z),deck);
   assert.equal(coll.roofAt(gate.x,gate.z,Infinity),deck);
+  assert.equal(roofStop(coll,gate.x,gate.z,y+16),undefined,'a cave deck has no 42-storey lift');
   assert.equal(hit(gate.x,gate.z,deck+.5),undefined);
   assert.equal(hit(x-330,z-110.5,deck+.5),undefined,'stair opening');
   const rail = hit(x-325,z-110.5,deck+.5);

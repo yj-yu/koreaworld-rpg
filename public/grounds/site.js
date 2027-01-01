@@ -28,7 +28,11 @@ function figures() {
 export const open = id => ({
   async create(K) {
     const { grounds } = await figures();
-    return createGround(K, grounds.find(g => g.id === id));
+    const row = grounds.find(g => g.id === id);
+    const base = createGround(K, row);
+    if (row.kind !== 'baseball' || !K.G().landmarks?.get?.(id)?.park) return base;
+    const { outside } = await import('./kbo/visit.js');
+    return outside(K, id, base);
   },
 });
 export const seedOf = id => [...id].reduce((a, c) => Math.imul(a, 31) + c.charCodeAt(0) | 0, 7) >>> 8;

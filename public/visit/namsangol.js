@@ -114,7 +114,17 @@ export function create(K) {
   // ---- opening hours of the yard, and the marks of the day
   const open = () => { const d = K.kst(); return R.isOpen(K.hour(), d.getUTCDay(), d.getUTCMonth() + 1); };
   const shut = () => K.say('놀이 도구를 거둬 두었어요. 화요일부터 일요일, 9시부터 {h}시까지 놀 수 있어요', { h: R.closing(K.kst().getUTCMonth() + 1) });
-  function mark(k) { const s = K.kept; (s.done ||= {}); if (s.done[k]) return false; s.done[k] = 1; K.save(); if (s.done.tuho && s.done.jegi && s.done.neol && !s.all) { s.all = 1; K.save(); K.reward(80); setTimeout(() => !dead && K.say('투호, 제기, 널뛰기를 모두 해냈습니다. 마당이 한결 흥겹네요'), 3200); } return true; }
+  function mark(k) {
+    K.fun(); // Once per successful round, including repeats. The three-game bonus is XP only.
+    const s = K.kept; s.done ||= {};
+    if (s.done[k]) return false;
+    s.done[k] = 1; K.save();
+    if (s.done.tuho && s.done.jegi && s.done.neol && !s.all) {
+      s.all = 1; K.save(); K.reward(80);
+      setTimeout(() => !dead && K.say('투호, 제기, 널뛰기를 모두 해냈습니다. 마당이 한결 흥겹네요'), 3200);
+    }
+    return true;
+  }
   const eye = () => { const c = K.G().st.camYaw; return [-sin(c), -cos(c)]; }, facing = (x, z) => atan2(-(x - P().x), -(z - P().z));
   const press = {}, tuhoKey = {}, jegiKey = {}, neolKey = {};
   function stop() { const g = game; if (!g) return; game = null; g.end?.(); }

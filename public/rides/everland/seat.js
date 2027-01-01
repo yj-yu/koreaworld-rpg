@@ -39,7 +39,10 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
       step(st); return true;
     };
     r.ctl.focusY = 1.15; r.ctl.doing = { sit: SIT }; st.seat = r.ctl; st.airView = r.view; step(st); st.camYaw = r.yaw + PI;
-    say(told++ ? '{n}초 뒤에 출발해요.' : '{n}초 뒤에 출발해요. C 키로 밖에서 볼 수 있고, 출발 전에 움직이면 내려요.', { n: max(1, ceil(s.left)) });
+    const touch = globalThis.document?.body?.classList?.contains('mb-touch');
+    const hint = touch ? '{n}초 뒤에 출발해요. 눈 모양 버튼으로 밖에서 볼 수 있고, 출발 전에 움직이면 내려요.'
+      : '{n}초 뒤에 출발해요. C 키로 밖에서 볼 수 있고, 출발 전에 움직이면 내려요.';
+    say(told++ ? '{n}초 뒤에 출발해요.' : hint, { n: max(1, ceil(s.left)) });
   }
   function step(st) {
     const r = ride, G = g(); pose(); const { p, q } = seat(r.kind, r.i); r.q.copy(q); r.p.copy(p);

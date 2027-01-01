@@ -1,10 +1,11 @@
+import { football } from './jamsil-football/index.js';
 import { access } from './jamsil-plan.js';
 import { buildHall } from './jamsil-hall.js';
 
 export function create(kit) {
   const { g, st, coll, THREE } = kit;
   const canvas = globalThis.__game?.renderer?.domElement;
-  let entry = null, route, hall, ride, controller, down, firstPerson = false;
+  let entry = null, route, hall, match, ride, controller, down, firstPerson = false;
   const eligible = () => st.mode === 'walk' && !st.bike && !st.metro && !st.stay && !g.traffic?.()?.riding;
   const walking = {
     walk(p, x, z) {
@@ -24,17 +25,19 @@ export function create(kit) {
   // ceilings and above the backs of the steeper upper rows.
   const view = {
     model: null, inside: true, dark: true, step() {}, dispose: reset,
-    next() { eyeMode(!firstPerson); },
+    next() { if (!match?.playing) eyeMode(!firstPerson); },
     act() { return false; },
     apply(camera, target) {
-      if (!route?.foot || !eligible()) return;
+      if ((!route?.foot && !firstPerson) || !eligible()) return;
       const p = st.pos, yaw = st.camYaw, pitch = st.camPitch;
       const sx = Math.sin(yaw), cz = Math.cos(yaw);
-      const hall = route.foot.hall;
+      const hall = !match?.playing && route?.foot?.hall;
       const zoom = Math.min(1, st.camDist / 6);
-      const eye = ride ? (firstPerson ? 1.2 : 1.39) : 1.58;
+      const eye = match?.playing ? 1.58 : ride ? (firstPerson ? 1.2 : 1.39) : 1.58;
       const distance = firstPerson ? 0 : (hall ? 1.17 : ride ? 1.45 : 2.2) * zoom;
-      const d = Math.cos(pitch) * distance;
+      // Players are anchored at the lead foot. Place the eye above the
+      // trailing foot so a ball at the instep clears the controls.
+      const d = match?.playing ? .29 : Math.cos(pitch) * distance;
       const h = Math.sin(pitch) * distance;
       camera.position.set(p.x + sx * d, p.y + eye + (hall ? Math.min(.29, h) : h), p.z + cz * d);
       target.copy(camera.position);
@@ -52,19 +55,29 @@ export function create(kit) {
   function step() {
     const stadium = globalThis.__game?.landmarks?.get('jamsil-stadium');
     if ((stadium?.nearLoaded ? stadium : null) !== entry) {
+      match?.dispose(); match = null;
       reset();
       hall?.(); hall = route = entry = null;
       if (stadium?.nearLoaded) {
         entry = stadium;
         hall = buildHall(kit, entry);
         route = access(entry);
+        match = football(kit, entry, {
+          eligible, eye: () => firstPerson, onRoute: () => !!route.foot, seated: () => !!ride,
+          stand() { ride?.stop(); },
+          view(on) {
+            if (on && !st.airView) st.airView = view;
+            eyeMode(on && st.airView === view);
+          }
+        });
       }
     }
     if (ride && (st.seat !== controller || !eligible())) ride.stop();
+    const active = match?.step();
     if (route?.foot && !eligible()) reset();
     if (st.airView !== view) eyeMode(false);
     if (route?.foot && !st.airView) st.airView = view;
-    if (!route?.foot && st.airView === view) reset();
+    if (!route?.foot && !active && st.airView === view) reset();
   }
   function sit(seat) {
     if (!seat || st.seat || !eligible() || !route?.foot || route.foot.hall) return;
@@ -85,6 +98,7 @@ export function create(kit) {
       }
     });
     controller = st.seat;
+    match?.start();
   }
   function near(x, z, out) {
     if (!route?.foot || !eligible()) return;
@@ -119,7 +133,7 @@ export function create(kit) {
   canvas?.addEventListener('pointerup', release);
   coll.stadium = walking;
   return { step, near, dispose() {
-    reset(); hall?.();
+    match?.dispose(); reset(); hall?.();
     if (coll.stadium === walking) delete coll.stadium;
     canvas?.removeEventListener('pointerdown', press);
     canvas?.removeEventListener('pointerup', release);

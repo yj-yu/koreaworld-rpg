@@ -36,6 +36,23 @@ function showCalendar({ dialog, controller }, root, { districts, nearest }, opti
   const grid = element('div', root, null, 'culture-grid');
   const detail = element('div', root, null, 'culture-detail');
   detail.setAttribute('aria-live', 'polite');
+  let month = 1;
+  const fair = button(root, tr('우리 동네 축제단'), async () => {
+    if (!dialog.open || fair.disabled) return;
+    fair.disabled = true;
+    try {
+      const { openFair } = await import('./fair/index.js');
+      if (dialog.open && districts.has(district.value)) {
+        openFair({ parent:dialog, districts, district:district.value, month, place, en });
+      }
+    } catch {
+      fair.textContent = tr('우리 동네 축제단') + ' / ' + tr('다시 시도');
+    } finally {
+      fair.disabled = false;
+    }
+  });
+  fair.id = 'open-district-fair';
+  fair.style.cssText = 'width:100%;min-height:44px;background:#ffda87;color:#182331;font-weight:bold;margin:8px 0';
   const location = element('div', root);
   const toggle = button(root, tr('문화공간 기록'), toggleSpaces);
   const spaces = element('div', root);
@@ -105,6 +122,7 @@ function showCalendar({ dialog, controller }, root, { districts, nearest }, opti
     location.replaceChildren();
     collapse();
     toggle.hidden = !hasSpaces(district.value);
+    fair.hidden = !row;
     year.disabled = !row;
     grid.style.display = row ? '' : 'none';
     if (!row) {
@@ -153,6 +171,7 @@ function showCalendar({ dialog, controller }, root, { districts, nearest }, opti
     activate(peak);
   }
   function activate(i) {
+    month = i + 1;
     const cells = grid.children;
     for (let j = 0; j < cells.length; j++) cells[j].setAttribute('aria-pressed', String(i === j));
     const selected = year.value || calendarYears(districts.get(district.value), i).join(', ');

@@ -372,6 +372,13 @@ export function* stadiumSeats(current = () => true) {
   }
   return {
     floors, nearestSeat,
+    *supporters() {
+      for (const run of rows) {
+        if (run.count<5 || run.start.x>-32) continue;
+        const offset = (run.row*17+run.block*13)%8;
+        for (let k=offset+2;k+2<run.count;k+=11) yield seatPosition(run,k);
+      }
+    },
     seatAt(id) { if (id >= 0 && id < seats.count) return seatPosition(runs[id], columns[id]); },
     bowl, seats, update, count: rows.reduce((n, r) => n + r.count, 0),
     dispose() {

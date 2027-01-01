@@ -1,0 +1,19 @@
+{
+  "id": "songdo-campustown-105-106",
+  "kind": "landmark",
+  "name": "Campus district residential towers 105, 106, Songdo, Incheon",
+  "files": [
+    "models/heroes/songdo-campustown-105-106.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6658874,
+    37.3879691
+  ],
+  "notes": "Original mesh and light maps from scripts/gen-regional-highrises.mjs. KR footprint data from OpenStreetMap contributors (ODbL). Podiums, entrances, plant, screens and night lighting estimated. See audit/regional-landmarks/campus-town.md for heights and sources."
+}

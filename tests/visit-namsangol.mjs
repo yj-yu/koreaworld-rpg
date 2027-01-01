@@ -1,6 +1,8 @@
 // Games in the yard of Namsangol Hanok Village (public/visit/namsangol-core.js)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as THREE from 'three';
+import { makeKit } from '../public/visit/kit.js';
 import * as C from '../public/visit/namsangol-core.js';
 import { createJegi } from '../public/journey/jegi-core.js';
 
@@ -21,6 +23,37 @@ for (const d of [2.5, 3, 3.6, 4.2]) for (const y of [1.1, 1.3]) {
 for (const P of [1.1, .9, .7]) { assert.ok(Math.abs(C.jegiHeight(P, P) - C.FOOT) < 1e-9); assert.equal(C.jegiHeight(C.UP, P, 1), C.FOOT); assert.ok(C.jegiHeight(P * 1.12, P) >= .05); }
 { const top = Math.max(...Array.from({ length: 99 }, (_, i) => C.jegiHeight(i * .011, 1.1))); assert.ok(top > 1.2 && top < 2, String(top)); }
 { const J = createJegi({}); let now = 1000; J.start('namsangol', now); for (let i = 0; i < 12; i++) { now += J.round.P * 960; assert.ok(J.kick(now).ok); } assert.equal(J.kick(now + 400).why, 'early'); assert.equal(J.best('namsangol'), 12); }
+
+// Play through the yard, including a personal record below the goal and a repeat win.
+{
+  const old = [globalThis.__game, globalThis.__god, globalThis.document, globalThis.performance];
+  const scene = new THREE.Scene(), acts = [], xp = [];
+  let now = 1000;
+  try {
+    globalThis.document = { createElement: () => ({ getContext: () => null }), getElementById: () => null };
+    const { create, JEGI } = await import('../public/visit/namsangol.js');
+    const pos = new THREE.Vector3(JEGI.x, 0, JEGI.z);
+    globalThis.performance = { now: () => now };
+    globalThis.__god = { s: {}, sv() {} };
+    globalThis.__game = { st: { pos, mode: 'walk' }, heightAt: () => 0, surfaceAt: () => 0, life: { act: k => acts.push(k) },
+      streamer: { isChunkLoaded: () => true, collider: { roadAt: () => 0, hasRoad: () => true } } };
+    const K = makeKit({ THREE, scene, place: { id: 'namsangol' } }), m = create(K);
+    K.kst = () => new Date('2026-03-03T12:00Z'); K.reward = n => xp.push(n);
+    m.step(.1);
+    for (const [n, wins] of [[3, 0], [10, 1], [12, 2]]) {
+      await m.jegi(); m.step(.6);
+      for (let i = 0; i < n; i++) { now += m.rules.round.P * 960; m.kick(); }
+      assert.equal(m.rules.round.n, n);
+      now += 2000; m.step(.1); m.step(.1); m.stop();
+      assert.equal(acts.length, wins);
+    }
+    assert.deepEqual(xp, [5, 40, 10]);
+    assert.deepEqual(acts, ['fun', 'fun']);
+    m.dispose();
+  } finally {
+    [globalThis.__game, globalThis.__god, globalThis.document, globalThis.performance] = old;
+  }
+}
 
 // seesaw: well timed pushes carry over the wall, without any it dies down and ends, heights never jump
 function jump(when, sec = 60) {

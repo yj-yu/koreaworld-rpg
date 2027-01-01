@@ -77,6 +77,7 @@ export function create(K) {
     me.arg = arg; words({ x: s.x, y: g + 2.1, z: s.z }, L(s.name), L(s.i === own ? '여기가 그대의 자리입니다. 구령이 들리면 바로 따르세요' : s.i < own ? '아직 높은 자리입니다. 그대의 품계는 {rank}' : '지나온 자리입니다. 그대의 품계는 {rank}', { rank: L(R.RANKS[own]) }), 4.5);
     const ok = await G().hands.do('court_bow', { x: s.x, y: g + .9, z: s.z }, { stand: s.stand, facing: s.hall, arg, reach: .5, back: .6, hold: .1, until: () => a.over || closed, touch: d => { me.live = true; me.arg = d.arg; } }).catch(() => false);
     if (rite === me) rite = null; if (!ok || !a.over || closed) return; const score = a.score(), next = R.promote(k.rank, s.i, score), n = a.hits, all = R.CALLS.length; k.best = max(k.best || 0, n);
+    if (score >= R.PASS) K.fun();
     if (next !== own) { k.rank = next; K.reward(30); cue('temple_bell', .3); K.say('조회가 끝났습니다. 구령 {n}/{all}. {rank}에 올랐습니다', { n, all, rank: L(R.RANKS[next]) }); }
     else if (score >= R.PASS) { cue('ripple_chime', .35); K.say('조회가 끝났습니다. 구령 {n}/{all}. 예를 다했습니다', { n, all }); }
     else K.say('조회가 끝났습니다. 구령 {n}/{all}. 구령이 들린 뒤 바로 움직여 보세요', { n, all }); K.save();

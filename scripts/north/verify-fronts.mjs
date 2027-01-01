@@ -15,6 +15,7 @@ const jangja=new URL('../../public/app-ext/north-jangja-mooring.js',import.meta.
 const onjong=new URL('../../public/app-ext/north-onjong-gables.js',import.meta.url).href;
 const insamHall=new URL('../../public/app-ext/north-insam-hall.js',import.meta.url).href;
 const chilboHall=new URL('../../public/app-ext/north-chilbo-hall.js',import.meta.url).href;
+const jogangBlock=new URL('../../public/app-ext/north-jogang-flats.js',import.meta.url).href;
 const kowonBlock=new URL('../../public/app-ext/north-kowon-block.js',import.meta.url).href;
 const unhungBlock=new URL('../../public/app-ext/north-unhung-block.js',import.meta.url).href;
 const myongsasimniBlock=new URL('../../public/app-ext/north-myongsasimni-block.js',import.meta.url).href;
@@ -33,6 +34,7 @@ const pegaeBlock=new URL('../../public/app-ext/north-pegae-block.js',import.meta
 const taechonBlock=new URL('../../public/app-ext/north-taechon-block.js',import.meta.url).href;
 const sasumBlock=new URL('../../public/app-ext/north-sasum-block.js',import.meta.url).href;
 const changsonggakBlock=new URL('../../public/app-ext/north-changsonggak-block.js',import.meta.url).href;
+const kumyaBlock=new URL('../../public/app-ext/north-kumya-block.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
@@ -40,6 +42,7 @@ export function facade(atlas,tx,tz) {
   if(tx===-28 && tz===-364)return onjong;
   if(tx===-72 && tz===-95)return insamHall;
   if(tx===483 && (tz===-770||tz===-769))return chilboHall;
+  if((tx===-69||tx===-68)&&tz===-49)return jogangBlock;
   if(tx===47 && tz===-416)return kowonBlock;
   if((tx===-200||tx===-199)&&tz===-398)return unhungBlock;
   if(tx===89&&tz===-352)return myongsasimniBlock;
@@ -58,6 +61,7 @@ export function facade(atlas,tx,tz) {
   if(tx===-262&&tz===-522)return taechonBlock;
   if(tx===-107&&tz===-490)return sasumBlock;
   if(tx===-312&&(tz===-640||tz===-641))return changsonggakBlock;
+  if(tx===42&&tz===-440)return kumyaBlock;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
@@ -282,6 +286,109 @@ async function verifyRestaurant(w,atlas,render,tz){
     }
   }
   console.log('Changsonggak lane',tz,tris-count,'triangles and',size-old,'bytes added');
+}
+async function verifyJogang(w,atlas,render){
+  const cost=({wall,det})=>{
+    const data=[wall,det].filter(Boolean).flatMap(g=>[g.pos,g.norm,g.col,g.uv,g.detail,g.idx]);
+    assert.ok(data.every(a=>a.every(Number.isFinite)));
+    return [data.reduce((b,a)=>b+a.byteLength,0),(wall.idx.length+(det?.idx.length||0))/3];
+  };
+  let bytes=0,tris=0;
+  for(const tx of [-69,-68]){
+    const tz=-49,route=w.north.walls(tx,tz);
+    assert.equal(route,jogangBlock);
+    for(const [u,v]of [[0,0],[0,-1],[0,1],[tx===-69?-1:1,0]]){
+      assert.equal(w.north.walls(tx+u,tz+v),facade(atlas,tx+u,tz+v));
+      if(u||v)assert.notEqual(w.north.walls(tx+u,tz+v),route);
+    }
+    const first=tx===-69?[[-34053.3,-24400.1],[-34032.2,-24385.1]]:[[-34008.9,-24369.3]];
+    const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+    const dem=await w.buildTerrain(tx>>1,tz>>1);
+    const found=buildings.filter(({pts:[x,z]})=>first.some(([a,b])=>Math.hypot(a-x,b-z)<.01));
+    assert.equal(found.length,first.length);
+    const renderList=(list,mod=route,lod='near')=>render(encodeChunk(tx,tz,list,[]),dem,mod,lod);
+    const a=await renderList(found),b=await renderList(found,route,'mid');
+    assert.deepEqual(a.wall,b.wall);
+    assert.ok(!b.coll&&!b.det);
+    assert.equal(a.coll.length,2*first.length);
+    for(let i=0;i<a.coll.length;i+=2){
+      const body=a.coll[i],porch=a.coll[i+1];
+      assert.equal(body.win,44);
+      assert.equal(porch.win,0);
+      assert.equal(body.top,porch.top);
+      assert.ok(body.top>21&&body.top<28);
+      assert.equal(body.ridge[4],2.44);
+      assert.equal(porch.ridge[5],4.27);
+      assert.ok(found.some(b=>b.pts.every((v,j)=>v===body.pts[j])));
+      assert.ok(porch.pts.every(Number.isFinite));
+    }
+    const [size,n]=cost(a),[old,m]=cost(await renderList(found,homes));
+    const [net,total]=cost(await renderList(buildings)),[prior,was]=cost(await renderList(buildings,homes));
+    assert.equal(total-was,n-m);
+    assert.equal(net-prior,size-old);
+    bytes+=size-old;
+    tris+=n-m;
+    for(const item of found){
+      const pts=item.pts.slice();
+      pts[6]+=1.11;
+      for(const house of [{...item,pts},{...item,hEst:0},{...item,flags:item.flags^8}]){
+        const next=await renderList([house]),standard=await renderList([house],homes);
+        assert.deepEqual(next.wall,standard.wall);
+        assert.deepEqual(next.det,standard.det);
+        assert.deepEqual(next.coll,standard.coll);
+      }
+    }
+  }
+  assert.ok(tris>0&&tris<15400&&bytes>0&&bytes<1700000);
+  console.log('Jogang-ri row',tris,'triangles and',bytes,'bytes added');
+}
+
+async function verifyKumya(w,atlas,render){
+  const tx=42,tz=-440,route=w.north.walls(tx,tz);
+  assert.equal(route,kumyaBlock);
+  for(const [i,j]of [[0,-1],[-1,0],[1,0],[0,1]]){
+    assert.equal(w.north.walls(tx+i,tz+j),facade(atlas,tx+i,tz+j));
+    assert.notEqual(w.north.walls(tx+i,tz+j),route);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const first=[[21043.4,-219920.7],[21044,-219934.8],[21178.1,-219895.2],[21176.2,-219919.3],[21149.7,-219927.5],[21179.3,-219938.8],[21154.6,-219945.41]];
+  const found=buildings.filter(({pts:[x,z]})=>first.some(([a,b])=>Math.hypot(a-x,b-z)<.04));
+  assert.equal(found.length,first.length);
+  const raw=encodeChunk(tx,tz,found,[]);
+  const a=await render(raw,dem,route,'near'),b=await render(raw,dem,route,'mid');
+  const prev=await render(raw,dem,homes,'near');
+  assert.deepEqual(a.wall,b.wall);
+  assert.ok(!b.coll&&!b.det);
+  assert.equal(a.coll.length,54);
+  for(const p of a.coll){
+    assert.ok(p.pts.every(Number.isFinite)&&p.top>17&&p.top<42);
+  }
+  const cost=({wall,det})=>{
+    const data=[wall,det].filter(Boolean).flatMap(g=>[g.pos,g.norm,g.col,g.uv,g.detail,g.idx]);
+    assert.ok(data.every(a=>a.every(Number.isFinite)));
+    return [data.reduce((b,a)=>b+a.byteLength,0),(wall.idx.length+(det?.idx.length||0))/3];
+  };
+  const [size,tris]=cost(a),[old,count]=cost(prev);
+  assert.ok(size>old&&size-old<409000&&tris>count&&tris-count<3810);
+  const tile=encodeChunk(tx,tz,buildings,[]);
+  const street=await render(tile,dem,route,'near'),was=await render(tile,dem,homes,'near');
+  const [net,n]=cost(street),[prior,m]=cost(was);
+  assert.equal(net-prior,size-old);
+  assert.equal(n-m,tris-count);
+  for(const item of found){
+    const pts=item.pts.slice();
+    pts[6]+=1.06;
+    for(const house of [{...item,flags:item.flags^8},{...item,pts}]){
+      const raw=encodeChunk(tx,tz,[house],[]);
+      const next=await render(raw,dem,route,'near');
+      const standard=await render(raw,dem,homes,'near');
+      assert.deepEqual(next.wall,standard.wall);
+      assert.deepEqual(next.det,standard.det);
+      assert.deepEqual(next.coll,standard.coll);
+    }
+  }
+  console.log('Kumya houses',tz,tris-count,'triangles and',size-old,'bytes added');
 }
 async function verifyJangchon(w,atlas,build){
   const tx=-201,tz=-316;
@@ -607,6 +714,8 @@ export async function verifyCounters(w,atlas,manifest) {
     await verifyTaechon(w,atlas,render);
     await verifySchool(w,atlas,render);
     for(const tz of [-641,-640])await verifyRestaurant(w,atlas,render,tz);
+    await verifyJogang(w,atlas,render);
+    await verifyKumya(w,atlas,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
       const walls=w.north.walls(tx,tz);

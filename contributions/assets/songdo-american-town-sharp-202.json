@@ -1,0 +1,19 @@
+{
+  "id": "songdo-american-town-sharp-202",
+  "kind": "landmark",
+  "name": "Officetel tower with rooftop landing deck, Songdo, Incheon",
+  "files": [
+    "models/heroes/songdo-american-town-sharp-202.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6636094,
+    37.3857519
+  ],
+  "notes": "Original mesh and light maps from scripts/gen-regional-highrises.mjs. KR footprint data from OpenStreetMap contributors (ODbL). Podiums, entrances, plant, screens and night lighting estimated. See audit/regional-landmarks/campus-town.md for heights and sources."
+}

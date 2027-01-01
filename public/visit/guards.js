@@ -281,7 +281,15 @@ export function create(K) {
         while (alive(g) && turn.hits.length < k) { const last = turn.hits.length ? turn.hits.at(-1) : from; if (performance.now() - last > (turn.hits.length ? 3500 : 12000)) break; await wait(.03); } g.turn = null; if (!alive(g)) break;
         const j = R.judge(name, turn.hits.map(h => (h - turn.hits[0]) / 1000)); sum += j.grade; await wait(.35); if (!alive(g)) break; speak(x, 2.35, z, L(j.grade > 1 ? '박자가 딱 맞습니다!' : j.grade ? '좋습니다. 조금만 더 고르게' : j.n < k ? '{n}번 쳐야 하는 신호입니다' : '박자가 흐트러졌습니다', { n: k }), 2.2); globalThis.__koopSfx?.cue?.(j.grade > 1 ? 'ripple_chime' : 'note', .25); await wait(1.7);
       }
-      if (alive(g)) { const s = K.kept, best = s.drum || 0, day = K.kst().toISOString().slice(0, 10); s.drum = max(best, sum); K.say(sum > 4 ? '세 신호를 모두 울렸습니다. 수문장이 고개를 끄덕입니다' : sum > 2 ? '북소리가 광화문에 울렸습니다. {n}점, 만점은 6점' : '북소리가 광화문에 울렸습니다. 다시 하면 더 잘 맞을 거예요', { n: sum }); if (sum > 2 && s.day !== day) { s.day = day; K.reward(sum > 4 ? 40 : 20); } K.save(); }
+      if (alive(g)) {
+        const s = K.kept, best = s.drum || 0, day = K.kst().toISOString().slice(0, 10); s.drum = max(best, sum);
+        K.say(sum > 4 ? '세 신호를 모두 울렸습니다. 수문장이 고개를 끄덕입니다' : sum > 2 ? '북소리가 광화문에 울렸습니다. {n}점, 만점은 6점' : '북소리가 광화문에 울렸습니다. 다시 하면 더 잘 맞을 거예요', { n: sum });
+        if (sum > 2) {
+          K.fun();
+          if (s.day !== day) { s.day = day; K.reward(sum > 4 ? 40 : 20); }
+        }
+        K.save();
+      }
     } finally { g.over = true; listen(false); await held; if (game === g) game = null; if (say && words.t > 3) words.t = 1.5; }
   }
   function strike() {

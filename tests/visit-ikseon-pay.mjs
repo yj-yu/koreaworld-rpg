@@ -10,12 +10,13 @@ const scene = new THREE.Scene(), pos = new THREE.Vector3(1050,0,-768), st = { po
 const ctx = new Proxy({ measureText:s=>({width:s.length*20}),createLinearGradient:()=>ctx,createRadialGradient:()=>ctx },
   { get:(o,k) => o[k] ?? (() => {}) });
 const collider = {extra:[],hits:()=>false,hasRoad:()=>true,roadAt:()=>0};
-let debit = 0, pending;
+let debit = 0, pending, fun = 0;
 const wallet = { stats:()=>({won:100000}),addWon:n=>{debit-=n;return true;} };
 try {
   globalThis.document = {createElement:()=>({getContext:()=>ctx})};
   globalThis.__god = {s:{},sv(){}};
   globalThis.__game = {st,scene,keys,clockH:()=>15,heightAt:()=>0,surfaceAt:()=>0,velVec:new THREE.Vector3(),getPerson:()=>null,
+    life:{act:k=>{assert.equal(k,'fun'); fun++;}},
     streamer:{collider,isChunkLoaded:()=>true},ensureQuests:()=>pending?.promise ?? Promise.resolve(wallet)};
   const K = makeKit({THREE,scene,place:{id:'ikseon'}}), m = create(K);
   assert.equal(m.destination(),null);
@@ -33,7 +34,7 @@ try {
   const foreign = () => true;
   const { TABLES, TEA, ARCADE, arcadeX } = m.spots;
   for (const [kind,[x,z],price] of [['meat',TABLES[0],PRICE.meat],['tea',TEA,PRICE.cafe],['claw',[arcadeX-.9,ARCADE.z[0]],PRICE.claw]]) {
-    const start=debit;
+    const start=debit, before=fun;
     pos.set(x,0,z);
     const out=[]; m.near(x,z,out); assert.equal(out.length,1);
     const offer = out[0];
@@ -49,10 +50,44 @@ try {
     assert.deepEqual([st.camYaw,st.camPitch,st.camDist],[1,.5,9]);
     pending = null; await offer.run();
     assert.equal(m.session.kind,kind); assert.equal(debit-start,price);
-    if (kind === 'claw') assert.match(m.destination().label,/집게 내리기/);
-    if (kind !== 'claw') {
-      st.seat(1); keys.add('KeyW'); st.seat(1); keys.clear();
+    assert.equal(fun,before,'no fun for abandoned orders or getting seated');
+    if (kind === 'claw') {
+      assert.match(m.destination().label,/집게 내리기/);
+      // The starting corner is always empty. A centered grab always wins.
+      for (const wins of [0,1,2]) {
+        if (wins) { pos.set(x,0,z); await offer.run(); }
+        st.seat(1);
+        if (wins) {
+          const {u,v} = m.shelf.find(t=>!t.gone);
+          Object.assign(m.session.c,{u,v});
+        }
+        m.session.use();
+        for(let i=0; i<150 && m.session; i++) m.step(.05);
+        assert.equal(m.session,null);
+        assert.equal(K.kept.toys || 0,wins);
+        assert.equal(fun,before+wins,'one boost per toy, including repeat wins');
+      }
+    } else {
+      st.seat(1);
+      if (kind === 'tea') {
+        // Get up just before the last sip. The hand must not finish while leaving.
+        m.session.cakes.fill(0); m.session.sips=1; m.session.use();
+        for(let i=0; i<14; i++) m.step(.1);
+        assert.equal(m.session.sips,1);
+      }
+      keys.add('KeyW'); st.seat(.2); m.step(.2); st.seat(.2); keys.clear();
       assert.equal(st.seat,null); assert.equal(m.session,null);
+      assert.equal(fun,before,'left before finishing');
+      await offer.run(); st.seat(1);
+      for(let i=0; i<600 && !m.session.fed; i++) {
+        assert.equal(fun,before,'no boost per bite');
+        if (!m.session.move) m.session.use();
+        m.step(.1);
+      }
+      assert.ok(m.session.fed,kind);
+      for(let i=0; i<30; i++) m.step(.1);
+      assert.equal(fun,before+1,'one boost for the whole table');
+      keys.add('KeyW'); st.seat(1); keys.clear();
     }
   }
   m.dispose(); assert.equal(m.destination(),null); assert.equal(st.seat,null); assert.equal(collider.extra.length,0); assert.equal(scene.children.length,0);

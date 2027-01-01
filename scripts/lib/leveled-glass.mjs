@@ -49,7 +49,7 @@ function lobby(day, night) {
 // In each image the first 24 lines belong to colour swatches and the
 // foyer. Apartments start at the bottom. The remaining band above them
 // can hold a pattern for the screens that hide mechanical floors.
-export function leveledGlass({ rows, height: h = 512, pixels = 6, nightWidth = 512, screenPitch = 1.18 }) {
+export function leveledGlass({ rows, height: h = 512, pixels = 6, nightWidth = 512, screenPitch = 1.18, deflateStrategy = 3 }) {
   if (h - rows * pixels < 24) throw Error('Facade has no space for the lobby');
   const day = new PNG({ width: 256, height: h });
   const night = new PNG({ width: nightWidth, height: h });
@@ -88,7 +88,7 @@ export function leveledGlass({ rows, height: h = 512, pixels = 6, nightWidth = 5
   };
   const finish = doc => {
     const [base, mask] = [day, night].map(img => doc.createTexture().setMimeType('image/png')
-      .setImage(PNG.sync.write(img, { colorType: 2 })));
+      .setImage(PNG.sync.write(img, { colorType: 2, deflateStrategy })));
     for (const m of doc.getRoot().listMaterials()) {
       if (/_water$|_glow$/.test(m.getName()))
         m.setBaseColorTexture(base).setEmissiveTexture(mask).setEmissiveFactor([1, 1, 1]);

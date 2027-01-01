@@ -32,7 +32,7 @@ function indexLines() {
         }
     }
     if(type===502)return;
-    const pad=2;
+    const pad=!city && type===111 ? 3 : 2;
     for(let i=floor((min(x,X)-pad)/16);i<=floor((max(x,X)+pad)/16);i++)
       for(let j=floor((min(z,Z)-pad)/16);j<=floor((max(z,Z)+pad)/16);j++) {
         const id=bin(i,j);
@@ -56,6 +56,36 @@ function indexLines() {
       if(cost<best || cost===best && s.type<result) {best=cost;result=s.type;}
     }
     return result;
+  }
+  // B2 can describe a solid double line as two oppositely surveyed
+  // 501/111s. Intersect at the same station on the carriageway. Never
+  // join successive segments, a repeated trace or a pair on one side.
+  function gap(x,z,ux,uz) {
+    const rows=cells.get(bin(floor(x/16),floor(z/16)));
+    if(!rows)return 0;
+    let forward,back,up,down;
+    for(const s of rows) {
+      if(s.city || s.type!==111)continue;
+      const dot=ux*s.ux+uz*s.uz;
+      // Near a median nose one line can turn 15 degrees away from the
+      // road axis. Allow the fan, but reject lines crossing each other.
+      if(abs(dot)<.946)continue;
+      const dx=x-s.x,dz=z-s.z,t=(dx*ux+dz*uz)/dot;
+      if(t<-.02 || t>s.len+.02)continue;
+      const d=(dx*s.uz-dz*s.ux)/dot;
+      if(abs(d)>2.8)continue;
+      if(dot>0) {
+        if(forward!==undefined && abs(forward-d)>.08)return 0;
+        forward=d; up=s;
+      } else {
+        if(back!==undefined && abs(back-d)>.08)return 0;
+        back=d; down=s;
+      }
+    }
+    if(!up || !down || forward*back>=0 || up.ux*down.ux+up.uz*down.uz>-.94)return 0;
+    const width=abs(forward-back);
+    if(width<.22 || width>3.75 || abs(forward+back)>.26+.49*width)return 0;
+    return width/2;
   }
   // Intersect both directions of the survey at the same station. Some
   // approaches have a turn pocket: both yellow lines stop and resume in
@@ -122,7 +152,67 @@ function indexLines() {
     }
     return hit;
   }
-  return {add,match,offset,bay};
+  return {add,match,offset,bay,gap};
+}
+
+// Two adjacent cross sections must support the double. Join only
+// unambiguous ends of equivalent streets, at the original way node.
+// The overlapping asphalt tips extend past that node in both directions.
+function solidPairs(rows,col) {
+  const tips=new Map(),work=[];
+  for(const row of rows) {
+    // Keep measured double or broken styles and white turning bays.
+    for(let j=row.a;j<=row.end;j++) {
+      const red=col[3*j];
+      if(col[3*j+2]&(1|32|64|128) || red<=-MEDIAN/4) {
+        row.space=0;
+        break;
+      }
+    }
+    if(!row.space)continue;
+    if(row.prev?.space)row.prev.next=row;
+    else row.prev=null;
+    if(row.node) {
+      const key=row.node[0]+','+row.node[1];
+      if(!tips.has(key))tips.set(key,[]);
+      tips.get(key).push(row);
+    }
+  }
+  for(const ends of tips.values()) {
+    if(ends.length!==2)continue;
+    const [a,b]=ends;
+    if(a.count!==b.count || a.ux*b.ux+a.uz*b.uz>-.985 ||
+        !(a.prev || a.next) || !(b.prev || b.next))continue;
+    a.mate=b;
+    b.mate=a;
+  }
+  for(const row of rows)if(row.space && (row.prev || row.next)) {
+    if(!row.mate && (!row.prev || !row.next))row.space=.15;
+    work.push(row);
+  }
+  // Limit lateral drift to 18 cm per metre. A split has zero length,
+  // so its two ends agree even if the next way is stored backwards.
+  function limit(row,space) {
+    if(row && row.space>space) {
+      row.space=space;
+      work.push(row);
+    }
+  }
+  for(let i=0;i<work.length;i++) {
+    const row=work[i];
+    if(row.prev)limit(row.prev,row.space+.18*row.step);
+    if(row.next)limit(row.next,row.space+.18*row.next.step);
+    limit(row.mate,row.space);
+  }
+  for(const row of rows)if(row.space && (row.prev || row.next)) {
+    // The default half-gap in the shader is 14.5 cm. Wider reservations
+    // are quantized down to the last 5 cm still within the lane budget.
+    const gap=floor(20*row.space+1e-5);
+    for(let j=row.a;j<=row.end;j++) {
+      col[3*j+2]|=34;
+      if(gap>=4)mark(col,j,(gap+1)*MEDIAN);
+    }
+  }
 }
 
 // Bound the lateral rate where two surveys disagree, a neighbour ends
@@ -445,7 +535,7 @@ function stopApproach(hd,row,x,z,dx,dz) {
 }
 
 export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,height) {
-  const ribbons=[],fills=[],lines=indexLines(),paired=[];
+  const ribbons=[],fills=[],lines=indexLines(),paired=[],solids=[];
   const turns=new Set(),removed=new Set();
   const joins=roadJoins(ways,nearby,neighbours,dist,turns);
   const hasTurns=hd?.survey?.turns?.length;
@@ -836,6 +926,10 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
       if(!turn && !fitted)link(r,hw,span,detail,start,n*P.length);
       const count=(!P.taper && round((detail[start]%1)*32))||max(1,floor(span/(one?3.2:3.15)+.35));
       const width=span/count;
+      // Keep the lane count and at least 2.85 m per lane as the
+      // space between two surveyed lines grows before a turning bay.
+      const room=!one && !r.f && !r.t && !turn && r.c>=1 && r.c<=3 && !P.taper && count>=2 ?
+        span-max(count*2.85,(count-.35)*3.15+.05) : 0;
       ribbon.count=count;
       if(!turn && !mains && !ramps && !hasStyles && r.c>3)continue;
       const profile=medianProfile(ribbon,hw,pos);
@@ -1002,6 +1096,20 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
               lines.bay(x,z,ux,uz,min(hw*.4,4.2))?.open)
             for(let j=a;j<=end;j++)col[3*j+2]|=1;
           const type=lines.match(x,z,ux,uz,true);
+          const pair=room>=.15 && (!type || type===111) && lines.gap(x,z,ux,uz);
+          if(pair) {
+            const last=solids.at(-1);
+            const prev=a>start && last?.end+1===a ? last : null;
+            const step=prev ? hypot(x-prev.x,z-prev.z) : 0;
+            const row={a,end,prev,step,x,z,space:min(room,round(pair*20)*.05)};
+            if(!i || i===P.length-1) {
+              row.node=i?r.pts.at(-1):r.pts[0];
+              row.count=count;
+              row.ux=i?-ux:ux;
+              row.uz=i?-uz:uz;
+            }
+            solids.push(row);
+          }
           if(type)fills.push(a,end,type===121?34:2+(type===112?192:0));
         }
         // Each of the three repeating divider slots is local to a road
@@ -1024,6 +1132,7 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
   function clear({col,pos,detail,uv},deckStart,end) {
     const locked=i=>col[3*i]<0 && (floor(-4*col[3*i])&BUS);
     for(const row of ribbons)if(row.P.transition)joins.taper(row,uv,locked);
+    if(solids.length)solidPairs(solids,col);
     // B2 centre styles, including mixed pairs, always have priority.
     for(let i=0;i<fills.length;i+=3)for(let j=fills[i];j<=fills[i+1];j++) {
       const k=3*j+2;

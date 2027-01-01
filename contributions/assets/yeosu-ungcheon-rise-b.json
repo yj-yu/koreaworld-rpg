@@ -1,7 +1,7 @@
 {
   "id": "yeosu-ungcheon-rise-b",
   "kind": "landmark",
-  "name": "Ungcheon, Yeosu High-rise B (여수 웅천 고층동 B)",
+  "name": "Waterfront suite tower 104, Ungcheon, Yeosu",
   "files": [
     "models/heroes/yeosu-ungcheon-rise-b.glb"
   ],
@@ -15,5 +15,5 @@
     127.6754028,
     34.7448146
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original exterior from scripts/gen-regional-highrises.mjs. Plan adapted from the KR map by OpenStreetMap contributors (ODbL). Numbering from GS E&C. Balcony profiles, garage approach, crown and windows estimated. See audit/regional-landmarks/jeju-city.md for sources and model limits."
 }

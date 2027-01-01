@@ -500,7 +500,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     for (const b of [riders, riders.far]) b?.setColorAt(0, _col.setHex(0));
     for (const im of meshList) if (im.riderSlots) im.wear = RD.wear[im.name.slice(8)] || RD.wear.moto;
   }
-  const hulls = shadowHulls(meshList.reduce((n, im) => n + im.instanceMatrix.count, 0)), sun = scene.children.find(o => o.isDirectionalLight);
+  const MAX_HEADS = 120;
+  const hulls = shadowHulls(meshList.reduce((n, im) => n + im.instanceMatrix.count, 0), MAX_HEADS), sun = scene.children.find(o => o.isDirectionalLight);
   root.add(hulls.mesh);
   if (riders) riders.count = 0;
   // [BLDG-B] city bus agents (bi 0 .. busN - 1): the regional day service preserves nearby trips when thinning
@@ -519,9 +520,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   };
 
   // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
-  const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
+  const poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
   let lampR, polesSent = 0, armScale; // armScale: length of a mast arm (app-ext/road-models.js), in the x scale of the instance
-  const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleR.castShadow = true; poleMesh.visible = false;
+  const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleMesh.visible = false;
   const signTex = buildRoadSignAtlas();
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.04).translate(1.62, 5.26, 0);
   const extraSigns = new Int16Array(MAX_HEADS);
@@ -750,8 +751,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     syX = cx; syZ = cz;
     if (cam) viewTime = simTime, _fr.setFromProjectionMatrix(_fm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const vx = cam ? cam.matrixWorld.elements[12] : cx, vz = cam ? cam.matrixWorld.elements[14] : cz;
-    // Nothing outside twice the half width of the sun's box can reach it.
-    const cast = hulls.begin(sun, cam), reach = cast ? (2 * sun.shadow.camera.right) ** 2 : 0;
+    const cast = hulls.begin(sun, cam);
     // 저사양은 주차 슬롯과 카메라 뒤 차량을 제외한 실제 운행 버스 중 가까운 두 대만 고른다.
     // 노선별로 나누지 않아 한 종류의 버스만 보일 때도 두 칸을 쓸 수 있다.
     let first, second;
@@ -782,16 +782,20 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       const F = im.fi?.hiIM; let j = lowSpec && h ? h.count : 0, k = 0, n = 0, f = 0, s = 0;
       for (let i = 0; i < im.count; i++) {
         const o = i * 16, live = M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6;
-        // 카메라 뒤 차량이 앞쪽 차량의 고정밀 슬롯까지 차지하지 않게 두 단계에 같은 시야 검사를 쓴다.
-        if (!live || cam && !_fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz)))) continue;
+        if (!live) continue;
+        // A bus behind the camera can shade the road ahead. The sun
+        // picks from the source slots before we cull the colour pass.
+        const X = im.form?.[i], snow = winter?.slots[i];
+        if (cast && hulls.covers(M, o)) {
+          const fit = snow ? winter.fleet.fit : X ? X.fit : i < slots && !im.unseated?.has(i) ? im.fitR : im.fit;
+          hulls.add(M, o, fit);
+        }
+        if (cam && !_fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz)))) continue;
         const e = (M[o + 12] - vx) ** 2 + (M[o + 14] - vz) ** 2;
-        if (winter?.slots[i]) {
-          if (cast && e < reach) hulls.add(M, o, winter.fleet.fit);
-          if (i !== cabin) winter.fleet.add(winter.slots[i], M, i, e, midD, farD);
+        if (snow) {
+          if (i !== cabin) winter.fleet.add(snow, M, i, e, midD, farD);
           continue;
         }
-        const X = im.form?.[i]; // a bus of another shape: traffic-ext/bus-forms.js
-        if (cast && e < reach) hulls.add(M, o, X ? X.fit : i < slots && !im.unseated?.has(i) ? im.fitR : im.fit);
         if (im.dent && !X && e < farD * 2 && im.dent(im, i, M, C, im.sigA[i] + 32 * i)) continue; // dented by a crash: traffic-ext/street-dents.js draws it alone
         if (i === cabin) continue; // the player is inside: traffic-ext/bus-cabin.js draws it
         if (X) { BF.add(X, M, C, i, im.sigA[i] + 32 * (i + (r.geometry.busRows?.[0] || 0)), e, midD, farD); continue; }
@@ -824,12 +828,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     }
     BF?.publish(publishCars);
     for (const b of [riders, riders?.far]) if (b) { uploadPrefix(b.instanceMatrix, b.count); if (b.instanceColor) uploadPrefix(b.instanceColor, b.count); }
-    uploadPrefix(hulls.mesh.instanceMatrix, hulls.end());
     const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
     const phases = lampMesh.instanceColor.array, drawn = lampR?.instanceColor.array;
     let n = 0, fresh = false, changed = false; // phases can change even for the same posts
     for (let i = 0; i < poleMesh.count; i++) {
       const o = i * 16;
+      if (cast && hulls.covers(PM, o)) hulls.post(PM, o, armScale && headArm[i]);
       if (cam) {
         // Three metres up the shaft, also when a collision has tipped it over.
         const x = PM[o + 12], z = PM[o + 14];
@@ -846,6 +850,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (changed || n > lampR.count) uploadPrefix(lampR.instanceColor, n);
       lampR.count = n;
     }
+    uploadPrefix(hulls.mesh.instanceMatrix, hulls.end());
     poleR.count = n; if (fresh || n > polesSent) { uploadPrefix(poleR.instanceMatrix, n); polesSent = n; }
   }
 

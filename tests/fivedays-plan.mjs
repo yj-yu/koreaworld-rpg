@@ -1,5 +1,6 @@
 // Five-day markets, the rules: days, holidays, rain, hours of the traders, seasons, what a county is known for, prices, bargains, the closed streets, the rice popper
 import assert from 'node:assert/strict';
+import './fivedays-folk.mjs';
 import { BIRDS_FROM, dateKey, dayOf, hoursOf, isClosed, isGreat, isMarketDay, isShut, phaseAt, turnout } from '../public/fivedays/calendar.js';
 import { ROUND, roundAt } from '../public/fivedays/bang.js';
 import { MENUS, BROTH } from '../public/fivedays/meals-data.js';

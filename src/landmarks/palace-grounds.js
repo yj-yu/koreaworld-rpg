@@ -24,7 +24,7 @@ export function localPolyFootprint(x, z, local, ry, top, rect = false) {
 // Used for both the initial scene and the outlines loaded on approach.
 export function authoredFootprints(lm, gy) {
   const { id, x, z, h } = lm;
-  const ry = lm.ry || 0, lifts = lm.roofLift;
+  const ry = lm.ry || 0, lifts = lm.roofLift, cave = id.startsWith('cave-');
   return lm.coll.map(c => {
     const rect = Array.isArray(c), low = rect ? c[6] : c.low;
     const angle = (rect ? c[5] : c.ry) ?? ry, top = gy + ((rect ? c[4] : c.h) ?? h);
@@ -38,14 +38,14 @@ export function authoredFootprints(lm, gy) {
     // An overpass or its canopy must not call a lift from the street.
     // Cave models author individual landings, treads and outcrops.
     // Raised deck fixtures have an explicit underside above the street.
-    if (lm.walkableRoof || id.startsWith('cave-') || lm.plat && low != null && top > fp.low && top - fp.low <= 1.5) fp.walkableRoof = true;
+    if (lm.walkableRoof || cave || lm.plat && low != null && top > fp.low && top - fp.low <= 1.5) fp.walkableRoof = true;
     if (lifts) {
       const lift = c.lift !== false && (Array.isArray(lifts) ? lifts[c.lift ?? 0] : lifts);
       fp.roofLift = lift;
       // Measure from this surface. The ground can stream in later
       // and move both this roof and the covered floor together.
       if (lift?.level != null) fp.liftRise = gy + lift.level - fp.top;
-    }
+    } else if (cave) fp.roofLift = false; // A raised trail can be many storeys above a lower path.
     // A mono-pitch roof falls away from the first edge of the rotated
     // polygon. Share the worker roof profile used by push and roofAt.
     if (c.fall) fp.ridge = [...fp.pts.subarray(0, 4), ...c.fall, 0];

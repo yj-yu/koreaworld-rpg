@@ -482,6 +482,56 @@ for(const sample of [local,national]) {
   assert.deepEqual(sample.roadSegs,bare.roadSegs);
   for(const key of ['idx','pos','detail','uv'])assert.deepEqual(sample.road[key],bare.road[key]);
 }
+// NGII also records a double centre as two separate 501/111 traces
+// (e.g. Hangang-daero 77-gil). Reuse the lane frame and the median
+// spacing channel. An isolated hit or an overlapping copy stays single.
+{
+  const trace=(z,reverse=false,t=111)=>[reverse?140:60,100+z,reverse?60:140,100+z,501,t];
+  const narrow=[trace(.18),trace(-.18,true)], wide=[trace(1.25),trace(-1.25,true)];
+  const way=(a,b,flags=0)=>r([a,100,b,100],flags,15);
+  const road=(lanes,roads=[way(40,160)])=>street(roads,{lanes}).road;
+  const sample=(mesh,x)=>row(mesh,x,100,1200).paint;
+  const half=k=>Math.max(.145,((k>>17)-1)*.05);
+  const pair=road(narrow),single=road(narrow.slice(0,1));
+  for(const name of ['pos','uv','detail','idx'])assert.deepEqual(pair[name],single[name]);
+  assert.equal(sample(pair,100)&(16384|255),34);
+  assert.ok(Math.abs(half(sample(pair,100))-.18)<.026);
+  for(const lanes of [
+    [trace(.18)], [trace(.06),trace(-.06,true)], [trace(.18),trace(-.18)],
+    [trace(.18),trace(.35,true)], [trace(.2),trace(-.2,true),trace(.66)],
+    [trace(.18),[101,99.82,99,99.82,501,111]]
+  ])assert.equal(sample(road(lanes),100),sample(single,100));
+  for(const t of [112,121,123,124]) {
+    const explicit=trace(0,false,t);
+    assert.equal(sample(road([explicit,...wide]),100),sample(road([explicit]),100));
+  }
+  // Hangang-daero 77-gil. One trace turns by 15 degrees for 6 m
+  // before returning to parallel. Do not leave one single row there.
+  const taper=road([trace(-1,true),[60,100.25,97,100.25,501,111],
+    [97,100.25,103,101.85,501,111],[103,101.85,140,101.85,501,111]]);
+  for(const x of [94,97,100,103,106])assert.equal(sample(taper,x)&34,34);
+  const crossing=road([[95,98.04,105,100.84,501,111],[105,99.16,95,101.96,501,111]]);
+  for(const x of [97,100])assert.equal(sample(crossing,x)&32,0);
+  const m=road([trace(1.7),trace(-1.7,true)]);
+  for(let x=61;x<=139;x+=3) {
+    const d=half(sample(m,x));
+    assert.ok((7-d)/2>=2.85,'room for both lanes');
+    if(x>61)assert.ok(Math.abs(d-half(sample(m,x-3)))<=.59,'smooth ends');
+  }
+  assert.ok(half(sample(m,100))>1.2);
+  assert.equal(half(sample(m,61)),.145);
+  // The asphalt overlaps the cut by 2.2 m. Both overhangs should keep
+  // the same width as the through lane, even with the other way reversed.
+  for(const b of [way(100,160),way(160,100)]) {
+    const split=road(wide,[way(40,100),b]);
+    for(const x of [94,97,97.8,102.2,103,106]) {
+      const p=row(split,x,100,1200);
+      assert.ok(p.dist<.01);
+      assert.equal(half(p.paint),1.25);
+    }
+  }
+}
+
 const flags=m=>row(m.road,100,100,1120).paint|0;
 assert.equal(flags(local)&(16384|192|32|2),16384|192|2);
 assert.equal(flags(local)&16128,1024|2048);

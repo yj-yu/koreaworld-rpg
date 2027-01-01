@@ -1,0 +1,120 @@
+.md-mural {
+  container: mural / inline-size;
+  background: #101923;
+  color: #f3f7fb;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.md-mural * { box-sizing: border-box; min-width: 0; }
+.md-mural p, .md-mural h3 { margin: 0; }
+.md-mural h3 { font-size: 18px; color: #ffda88; }
+.md-mural .mu-body, .md-mural .mu-game, .md-mural .mu-display,
+.md-mural .mu-end, .md-mural .mu-rules, .md-mural .mu-studio {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.md-mural .mu-line, .md-mural .mu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.md-mural .mu-row > * { flex: 1; }
+.md-mural .mu-btn {
+  display: grid;
+  place-items: center;
+  padding: 7px 10px;
+  min-height: 42px;
+  margin: 0;
+  background: #23364a;
+  color: #f3f7fb;
+  border: 1px solid #526b84;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.md-mural .mu-btn:enabled:hover { border-color: #80e3c5; }
+.md-mural .mu-btn:disabled { cursor: default; opacity: .55; }
+.md-mural .mu-btn[aria-pressed="true"] { box-shadow: 0 0 0 2px #80e3c5; }
+.md-mural .mu-btn:focus-visible { outline: 3px solid white; outline-offset: 3px; z-index: 2; }
+.md-mural .mu-primary { background: #80e3c5; color: #0e202c; border-color: transparent; }
+.md-mural .mu-guide, .md-mural .mu-card strong { color: #b6c6d8; }
+.md-mural .mu-card:last-child strong, .md-mural .mu-info strong { color: #80e3c5; }
+.md-mural .mu-alert { color: #ffb6a3; }
+.md-mural .mu-rules, .md-mural .mu-log, .md-mural .mu-info, .md-mural .mu-end {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #182637;
+}
+.md-mural .mu-info { font-size: 13px; }
+.md-mural .mu-end { padding-block: 26px; text-align: center; }
+.md-mural .mu-end h3 { font-size: 26px; }
+.md-mural .mu-log { margin: 0; padding-left: 34px; max-height: 180px; overflow-y: auto; }
+.md-mural .mu-log li { padding: 3px; }
+.md-mural .mu-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.md-mural .mu-card { display: grid; gap: 6px; }
+.md-mural .mu-picture {
+  width: 100%;
+  padding: 3px;
+  background: #82533e;
+  border: 2px solid #bf9278;
+  border-radius: 5px;
+  cursor: crosshair;
+}
+.md-mural .mu-picture svg { display: block; width: 100%; height: auto; }
+.md-mural .mu-inspection { color: #ffda88; font-size: 13px; }
+.md-mural .mu-selection { color: #ffda88; }
+.md-mural .mu-tray, .md-mural .mu-paints {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.md-mural .mu-tool { position: relative; padding: 4px; background: #1b2a3d; }
+.md-mural .mu-tool span {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 10px;
+  text-shadow: 0 1px 3px #101923;
+  background: #101923b0;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.md-mural .mu-tool svg { width: 100%; max-height: 42px; }
+.md-mural .mu-color { display: grid; gap: 5px; }
+.md-mural .mu-color .mu-line span { color: #b6c6d8; }
+.md-mural .mu-swatch { padding: 4px; font-size: 20px; border: 2px solid #101923; border-radius: 13px; }
+.md-mural .mu-paint1 { background: #253959; color: #fff; }
+.md-mural .mu-paint2 { background: #dc554b; color: #fff; }
+.md-mural .mu-paint3 { background: #f6b93f; color: #14233a; }
+.md-mural .mu-paint4 { background: #257862; color: #fff; }
+.md-mural .mu-paint5 { background: #72bce4; color: #14233a; }
+.md-mural .mu-paint6 { background: #fffdf2; color: #14233a; }
+.md-mural .mu-live {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@container mural (min-width: 670px) {
+  .md-mural .mu-game { grid-template-columns: 1.45fr 1fr; gap: 18px; }
+  .md-mural .mu-display { gap: 14px; }
+  .md-mural .mu-studio { padding: 3px; }
+}
+@container mural (max-width: 380px) {
+  .md-mural .mu-btn { padding-inline: 6px; font-size: 13px; }
+  .md-mural .mu-picture, .md-mural .mu-tool { padding: 2px; }
+  .md-mural .mu-swatch { font-size: 18px; }
+  .md-mural .mu-studio, .md-mural .mu-body { gap: 7px; }
+  .md-mural .mu-tray, .md-mural .mu-paints { gap: 5px; }
+}

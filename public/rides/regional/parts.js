@@ -26,6 +26,18 @@ export function pieces() {
     index.push(i, i + 1, i + 2);
     if (d) index.push(i, i + 2, i + 3);
   }
+  function pack() {
+    const n = pos.length / 4;
+    if (n > 65535 || parts.length > 255) throw Error('Ride mesh exceeds its index range');
+    parts.at(-1).verts[1] = n;
+    const data = { head: { n, parts }, pos: new Int16Array(pos), normal: new Int8Array(normal), color: new Uint8Array(color), index: new Uint16Array(index) };
+    return prepare(data);
+  }
+  return { part, face, ...solids(face), pack };
+}
+
+// Fixed scenery and moving parts use the same winding and local axes.
+export function solids(face) {
   function box(tint, x, y, z, width, height, depth, yaw = 0) {
     const C = cos(yaw), S = sin(yaw);
     const p = (i, j, k) => [x + (C * i * width + S * k * depth) / 2, y + j * height / 2, z + (C * k * depth - S * i * width) / 2];
@@ -57,12 +69,5 @@ export function pieces() {
       p = k; q = l;
     }
   }
-  function pack() {
-    const n = pos.length / 4;
-    if (n > 65535 || parts.length > 255) throw Error('Ride mesh exceeds its index range');
-    parts.at(-1).verts[1] = n;
-    const data = { head: { n, parts }, pos: new Int16Array(pos), normal: new Int8Array(normal), color: new Uint8Array(color), index: new Uint16Array(index) };
-    return prepare(data);
-  }
-  return { part, face, box, rod, pack };
+  return { box, rod };
 }

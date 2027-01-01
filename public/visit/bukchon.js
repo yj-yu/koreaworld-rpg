@@ -303,7 +303,7 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
     const say = r === 'loop' ? TIP.loop[s.knot.step - 1] : TIP[r]; if (say) speak(s.A, K.L(say), 5); if (r === 'done') finish(s);
   }
   function finish(s) {
-    const n = s.knot.stars(), first = !K.kept.knot; K.kept.knot = max(K.kept.knot || 0, n); K.kept.knots = (K.kept.knots || 0) + 1; K.save(); K.reward([0, 25, 40, 60][n]); s.A.d?.acts?.start?.(n > 1 ? 'clap' : 'nod', { side: 'R' });
+    const n = s.knot.stars(), first = !K.kept.knot; K.kept.knot = max(K.kept.knot || 0, n); K.kept.knots = (K.kept.knots || 0) + 1; K.save(); K.fun(); K.reward([0, 25, 40, 60][n]); s.A.d?.acts?.start?.(n > 1 ? 'clap' : 'nod', { side: 'R' });
     speak(s.A, K.L(['', '조금 비뚤어도 손맛이 있어요. 다음엔 더 천천히 해 봐요.', '단단하게 잘 지었어요. 조금만 더 고르면 되겠어요.', '좌우가 꼭 같네요. 처음 하는 솜씨가 아니에요.'][n]), 8); K.say(first ? '첫 매듭을 지었어요. {c} 매듭을 가져가세요' : '{c} 매듭을 하나 더 지었어요', { c: K.L(s.col[0]) }); s.end = 9;
   }
   function closeShop() { const s = shop; if (!s) return; shop = null; unwatch(s); s.A?.el?.remove(); s.A?.leave(); if (s.mesh) K.drop(s.mesh); cue('door_close', .3, SHOP.x, SHOP.z); }

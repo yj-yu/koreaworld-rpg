@@ -181,6 +181,18 @@ export async function checkDriving(page, touch, racing) {
       await check(control, !racing);
     }
     await check('#mb-gas', true);
+    await check('#mb-brake', true);
+    await page.evaluate(() => {
+      // A visible pedal can still cut a translated label or squeeze it into tiny type.
+      for (const id of ['mb-brake', 'mb-gas', 'mb-drive-mode']) {
+        const button = document.getElementById(id), text = document.createRange();
+        text.selectNodeContents(button);
+        const box = button.getBoundingClientRect(), lines = [...text.getClientRects()];
+        if (!button.textContent.trim() || !lines.length || parseFloat(getComputedStyle(button).fontSize) < 14 ||
+            lines.some(r => r.x < box.x - 1 || r.right > box.right + 1 || r.y < box.y - 1 || r.bottom > box.bottom + 1))
+          throw Error(id + ' label does not fit: ' + button.textContent);
+      }
+    });
     await check('#mb-btn-jump', true);
   }
   assert.equal(await page.evaluate(() => window.__game.st.mode), 'drive');

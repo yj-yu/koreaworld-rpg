@@ -4,8 +4,44 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { shopSpace, bagsFit, scooterFits, clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
+import { shopSpace, bagsFit, scooterFits, motorbikeFits, clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
 import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wear.js';
+
+// At Hajung the retained B3 crossing is walkable. Neither a delivery
+// bike nor a board can use the striped pad or its approach as a kerb.
+{
+  const { keepClear } = await import('../public/app-ext/keep-clear.js');
+  const { inMouth } = await import('../public/npc/crosswalk.js');
+  const x = -4204.613, z = 2338.208;
+  const bars = [{ x: -4202.837, z: 2337.732, ux: .98715, uz: .15981, w: 3.1, depth: 1.5 }];
+  let live = false;
+  const coll = { kindAt: () => 2, sidewalkAt: () => 12.69,
+    inCrossingMouth: (a, b) => live && inMouth(bars, a, b) };
+  const clear = keepClear({ userData: {} }, coll), open = () => false;
+  const bike = () => motorbikeFits(coll, clear, x, z, 12.56, 1.973, open);
+  assert(bike());
+  live = true;
+  assert(!bike());
+  assert.equal(clear.back(x, z, 1, 0, .3, 0), null);
+  live = false;
+  assert(bike());
+  // A narrow lane clips a tyre but leaves the centre and the guide
+  // clear. Test both directions, including the small parked lean.
+  for (const yaw of [.16, -.17, 1.188, Math.PI, -2.8]) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const sign of [-1, 1]) {
+      const deep = (a, b) => sign * (c * a - s * b) > .96;
+      coll.inTrafficLane = (a, b, y) => y === 5 && deep(a, b);
+      assert(!motorbikeFits(coll, clear, 0, 0, 5, yaw, open));
+      assert(motorbikeFits(coll, clear, 0, 0, 10, yaw, open));
+      // A diagonal curb clears the wheels and clips a handlebar.
+      coll.inTrafficLane = (a, b) => sign * (c * a - s * b + s * a + c * b) > 1.2;
+      assert(!motorbikeFits(coll, clear, 0, 0, 5, yaw, open));
+      coll.inTrafficLane = (a, b) => Math.abs(c * a - s * b) < .12;
+      assert(!motorbikeFits(coll, clear, 0, 0, 5, yaw, open));
+    }
+  }
+}
 
 // A handlebar can cross the yellow guide even when both tyres miss it.
 // A fallen scooter reaches across the path in its own +z direction.

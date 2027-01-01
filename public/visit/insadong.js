@@ -367,11 +367,11 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
   function redrawSheet() { if (!cv || !sheetMod || !K.kept.sheet) return; const g = cv.getContext('2d'); sheetMod.drawSheet(g, ...CELL.sheet(0).slice(0, 3), K.kept.sheet); if (tex) tex.needsUpdate = true; }
   async function writeIt() {
     if (busy) return; busy = true; try { if (!await K.pay(PRICE.sheet)) { K.say('종이 값이 모자라요. 한 장에 {w}원입니다.', { w: PRICE.sheet.toLocaleString() }); return; } act('master', 'nod');
-      const v = await sit(spots.write.at, S => S.write(L, C.unpackSeal(K.kept.seal), K.signal)); if (!v) return void back(PRICE.sheet); if (dead) return; const first = K.kept.wrote !== day(); K.kept.sheet = v; K.kept.wrote = day(); K.kept.sheets = (K.kept.sheets || 0) + 1; K.save(); redrawSheet(); K.reward(first ? 40 : 10); act('master', 'clap'); K.say(v.at ? '내 글씨가 가게 앞 줄에 걸렸어요. 다음에 와도 그대로 있습니다.' : '내 글씨가 가게 앞 줄에 걸렸어요. 이름 도장을 새겨 오면 낙관도 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
+      const v = await sit(spots.write.at, S => S.write(L, C.unpackSeal(K.kept.seal), K.signal)); if (!v) return void back(PRICE.sheet); if (dead) return; const first = K.kept.wrote !== day(); K.kept.sheet = v; K.kept.wrote = day(); K.kept.sheets = (K.kept.sheets || 0) + 1; K.save(); redrawSheet(); K.fun(); K.reward(first ? 40 : 10); act('master', 'clap'); K.say(v.at ? '내 글씨가 가게 앞 줄에 걸렸어요. 다음에 와도 그대로 있습니다.' : '내 글씨가 가게 앞 줄에 걸렸어요. 이름 도장을 새겨 오면 낙관도 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
   }
   async function carveIt() {
     if (busy) return; busy = true; try { if (!await K.pay(PRICE.seal)) { K.say('도장 돌 값이 모자라요. {w}원입니다.', { w: PRICE.seal.toLocaleString() }); return; } const N = G().npc?.life?.n || (typeof G().npc === 'function' ? G().npc()?.life?.n : null);
-      const cells = await sit(spots.seal.at, S => S.carve(L, N?.displayName, K.signal)); if (!cells) return void back(PRICE.seal); if (dead) return; const first = !K.kept.seal; K.kept.seal = C.packSeal(cells); K.save(); K.reward(first ? 60 : 15); K.say('세상에 하나뿐인 이름 도장이 생겼어요. 붓글씨를 쓰면 끝에 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
+      const cells = await sit(spots.seal.at, S => S.carve(L, N?.displayName, K.signal)); if (!cells) return void back(PRICE.seal); if (dead) return; const first = !K.kept.seal; K.kept.seal = C.packSeal(cells); K.save(); K.fun(); K.reward(first ? 60 : 15); K.say('세상에 하나뿐인 이름 도장이 생겼어요. 붓글씨를 쓰면 끝에 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
   }
 
   const keyOf = { write: {}, seal: {}, bun: {} };

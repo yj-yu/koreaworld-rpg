@@ -122,7 +122,8 @@ export function createWalking(
     // several centimetres off the apex and make the same bin unreachable.
     // Keep the existing full downward step while following sloping ground.
     const pY = P.y; P.y += (st.vy - (st.onGround ? 20 : 10) * dt) * dt; st.vy -= 20 * dt;
-    if (st.vy > 0) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
+    // The head can still rise on the frame when velocity turns negative.
+    if (P.y > pY) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
     // Follow a descending stair or prop while grounded. Only the museum bank
     // (up to 1.872 m/m) gets extra reach based on the distance actually walked.
     const stepDown = mv && st.onGround && st.vy <= 0 && g > terrain &&

@@ -477,7 +477,16 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   const gridNear = (G, x, z, r, br = 0) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of G.get((Math.floor(x / 20) + i) + ',' + (Math.floor(z / 20) + j)) || []) if ((!br || s[3]) && (s[0] - x) ** 2 + (s[1] - z) ** 2 < r * r) return s; return null; };
   const kG = new Map(), kNear = (x, z, r) => { let b = null, bd = r * r; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of kG.get((Math.floor(x / 20) + i) + ',' + (Math.floor(z / 20) + j)) || []) { const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; b = s; } } return b; };
   const gnd = (x, z, y) => { const h = heightAt(x, z); return Number.isFinite(h) ? h : y; };
+  let galwol, bankShadow;
+  // Distance to the Gyeongbu corridor, including the station at its south end.
+  const yardDistance = (x, z) => (x + 602) ** 2 + Math.max(2130 - z, z - 3290, 0) ** 2;
   const clear = () => {
+    if (bankShadow) {
+      bankShadow.removeFromParent();
+      bankShadow.geometry.dispose();
+      bankShadow.material.dispose();
+      bankShadow = null;
+    }
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
     mastView?.dispose(); mastView = null;
     if (masts && masts.geometry !== mgeo) masts.geometry.dispose();
@@ -532,6 +541,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     for(const lines of Object.values(scene.userData?.hanRail || {}))
       for(const line of lines) for(let j=1;j<line.length;j++) indexRail(line[j-1],line[j],true);
     const nTG = new Map(), nPier = [], nSG = new Map(), nSlab = [];
+    let island;
     const P = [], N = [], C = [], A = [], I = [], W = [];
     // [BLDG-A] V72 sleeper instances [x, y, z, yaw] (regional, near the player)
     const SL = [], slR = low ? SLEEPER_R_LOW : SLEEPER_R;
@@ -681,6 +691,9 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     };
     const TK = tracksOf(px, pz), BR = bridgeStationGaps(TK); nBridged = BR.length; bridgedPts = BR.map(b => b[1]);
     const lanes = laneIndex(), beds = laneIndex(true), crossAt = [], PL = TK.concat(BR);
+    // Keep the visible radius independent of the wider unload radius.
+    const yard = galwol?.kit && yardDistance(px, pz) < R * R ? galwol.kit : null;
+    let raised = false;
     // Apply the road survey before distance-dependent subdivision so
     // both LODs share bridge heights and joins at tile boundaries.
     for (const [, p] of PL) {
@@ -770,6 +783,10 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
         if (p.kpTrack) (northTracks ||= []).push([p.kpTrack, S]);
         else if (cls === 0) { bores.piece(S); newTrk.push(airportRun(S).map(s => [s[0], s[1], s[2]])); }
+      }
+      if (yard && !p.kr && cls === 0 && p[0][0] > -665 && p[0][0] < -556 &&
+          p[0][1] > 1930 && p[0][1] < 3460) {
+        if (yard.grade(S)) raised = true;
       }
       // 서울 건널목: 찻길 겉면이 땅보다 높으므로 레일과 판을 찻길 겉면에 맞춘다(찻길이 늦게 오면 아래 roadSig가 다시 만들게 한다)
       if (!p.kr && near && cls === 0) S = crossingRun(S);
@@ -882,7 +899,9 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if (joinA && !road && slope) for (const sd of [-1, 1]) if (!joinA[sd < 0 ? 0 : 1] && !joinB[sd < 0 ? 0 : 1]) lineside(a, b, sd, nx, nz, near, S, i);
         // [BLDG-A] V72 regional level crossing: a dark deck 3.6 m wide over the road between and beside the rails
         if (p.kr && road) quad(O(a, -1.8, .07), O(a, 1.8, .07), O(b, 1.8, .07), O(b, -1.8, .07), C_DECK);
-        if (br) {
+        // The Galwol tracks sit on one retaining wall. Individual
+        // decks can put piers in the streets before the roads arrive.
+        if (br && !a.retained && !b.retained) {
           if(reserve?.metro)elevated.push([a[0],a[1],a[2]-1.8,b[0],b[1],b[2]-1.8,2.7]);
           const ga = gaps(i), gb = gaps(i + 1), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
           const stop = decks.length > 0 && nearDeck(mx, mz), side = [-1, 1].map(k => stop && onDeck(mx + nx * 3 * k, mz + nz * 3 * k));
@@ -938,10 +957,13 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       return null;
     }
     function platform(pp, tri, y10, em, cov, elev, seoul) {
+      const paint = seoul && pp[0] === -5919 && pp[1] === 30049 ? yard?.namyeong : null;
+      if (paint) y10 = paint.y * 10;
       const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, main = MAIN_LINE.has(pp[0] + ',' + pp[1]), Y = (elev && platformFloors[pp[0]+","+pp[1]] || y10) / 10 - (main ? .6 : 0), bands = PLATFORM_ROOFS.get(pp[0] + ',' + pp[1]), roof = cov || elev && seoul || !!bands;
       if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) return;
       // [BLDG-A] V83 the drawn slab for slabAt: outline, platform top and the roof top when covered
       { const f = pp.map(v => v / 10), xs = f.filter((_, i) => !(i & 1)), zs = f.filter((_, i) => i & 1); nSlab.push({ f, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), y: Y, roof: roof ? Y + 3.85 : 0, main, bands, em }); }
+      if (paint) island = nSlab.at(-1);
       // 자료의 삼각형은 도는 방향이 뒤집힌 것도 있어(양면 재질이라 법선이 거꾸로 되어 윗면이 검게 보였다) 위를 보게 맞춘다
       let long = 0, fx = 1, fz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, dx = X(j) - X(i), dz = Z(j) - Z(i), L = Math.hypot(dx, dz); if (L > long) { long = L; fx = dx / L; fz = dz / L; } }
       const tri3 = (ia, ib, ic, y, col, ny = 1) => {
@@ -988,7 +1010,10 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       if (elev) for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y - 3.4, [.105, .108, .106], -1);
       // 두 승강장을 한 지붕으로 덮는 역. 짝이 아직 안 실렸으면 승강장마다 따로 덮는다
       const span = SPAN_ROOFS.get(pp[0] + ',' + pp[1]), pair = span && platformAt(span.other);
-      platformKit(quad, { n, X, Z, em, Y, near: (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < (low ? 300 : 500) ** 2, roof, bands, psd: seoul && !main, walls: elev, spanned: !!pair });
+      const boards = paint && [];
+      const dz = paint ? Math.max(0, island.z0 - pz, pz - island.z1) : Z(0) - pz;
+      platformKit(quad, { n, X, Z, em, Y, near: (X(0) - px) ** 2 + dz * dz < (low ? 300 : 500) ** 2, roof, bands, psd: seoul && !main, walls: elev, spanned: !!pair, style: paint, boards });
+      if (boards?.length) newSigns.push({ ...paint.sign, hanging: true, y: Y + 2.56, spots: boards });
       if (pair && (span.first === pp[0] + ',' + pp[1] || (pair[0] / 10 - px) ** 2 + (pair[1] / 10 - pz) ** 2 > R * R)) spanRoof(quad, { a: pp.map(v => v / 10), b: pair.map(v => v / 10), Y, near: (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < (low ? 300 : 500) ** 2, ...span });
       if (main && X(0) > -700 && X(0) < -560 && Z(0) < 1700) platformStairs(quad, z => {
         const cut = [];
@@ -1146,6 +1171,11 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       C[i * 3] *= SHADE; C[i * 3 + 1] *= SHADE; C[i * 3 + 2] *= SHADE;
     }
     // 곧은 노반과 상판을 잇고, 큰 배열을 형식 배열로 바꾸는 것도 프레임을 나눠서
+    const bank = raised ? yard.build({ quad, conc, px, pz, low, newSigns }) : null;
+    if (island && bank?.boxes.length) {
+      const { f, x0, x1, z0, z1, y } = island;
+      bank.boxes.push({ pts: f, x0, x1, z0, z1, top: y, walkableRoof: true });
+    }
     yield; const late = () => performance.now() - sliceT > 3, joined = yield* mergeSpans(P, C, A, bedSpans.concat(deckSpans), late);
     yield; const { fP, fN, fC, fA, fI } = yield* pack(P, N, C, A, I, joined, late);
     yield; const along = I.length ? yield* axisOrder(fP, fI) : null;
@@ -1156,7 +1186,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       reserve.metro.replace('street-viaducts',elevated);
       if(elevated.length)streamer.reserveRail(reserve);
     }
-    bores.open(); banks.show();
+    bores.open(); banks.show(bank?.boxes);
     northRail()?.tramTracks?.(newTrams, px, pz);
     if ((newTrk.length || northTracks) && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
     const source = northTracks && northRail();
@@ -1172,6 +1202,10 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       g.setAttribute('color', new THREE.BufferAttribute(fC, 3, true)); g.setAttribute('aR', new THREE.BufferAttribute(fA, 2));
       g.setIndex(new THREE.BufferAttribute(along.index, 1));
       mesh = new THREE.Mesh(g, mat); mesh.name = 'railways'; mesh.frustumCulled = false; mesh.receiveShadow = true; cullAlong(THREE, mesh, along); scene.add(mesh);
+      if (bank?.shade.length) {
+        bankShadow = yard.caster(THREE, bank.shade);
+        mesh.add(bankShadow);
+      }
     }
     if (W.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W, 3));
@@ -1190,10 +1224,12 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       for(const m of ms) {
         const g=gnd(m[0],m[1],m[2]);
         const y=m.kr ? (m.br ? kNear(m[0],m[1],5)?.[2] ?? g : mastFoot(g, kNear(m[0],m[1],5)?.[2])) :
-          Math.max(m[2]-g>3 ? gridNear(tG,m[0],m[1],6,1)?.[2] ?? m[2] : g,approachY(m[0],m[1])); // 저장된 받침 높이는 도로 위로 올린 상판보다 낮아 상판 밑에 매달려 보였다
+          Math.max(m[2]-g>3 ? gridNear(tG,m[0],m[1],6,1)?.[2] ?? m[2] : g,approachY(m[0],m[1]),bank ? yard.bed(m[0], m[1]) : -Infinity); // 저장된 받침 높이는 도로 위로 올린 상판보다 낮아 상판 밑에 매달려 보였다
         if(reserve?.blocked(m[0],m[1],y,7,.35) || m.kr && bores.inside(m[0],m[1])) continue;
         // 고가 승강장 지붕을 뚫고 서는 전주는 세우지 않는다(역 안 전차선은 지붕 틀에 매단다)
         // Below the halls and through the roofs of the low platforms no mast stands either: the wires hang from ceiling and roof frame
+        // Do not grow estimated masts through the island or its screen doors.
+        if (island && !m.kr && m[4] && m[0] > island.x0 - .25 && m[0] < island.x1 + .25 && m[1] > island.z0 && m[1] < island.z1) continue;
         if(!m.kr && (halls.some(h=>m[0]>h.x0 && m[0]<h.x1 && m[1]>h.z0 && m[1]<h.z1) || nSlab.some(b=>b.main && m[0]>b.x0 && m[0]<b.x1 && m[1]>b.z0 && m[1]<b.z1 && insideRing(b.f,m[0],m[1])))) continue;
         if(!m.kr && decks.length && nearDeck(m[0],m[1]) && onDeck(m[0],m[1])) continue;
         masts.setMatrixAt(count++, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one));
@@ -1311,6 +1347,19 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         for (const t of KT.keys()) if (t.startsWith('kp:')) KT.delete(t);
         dirty = 1; gen = null; key = '';
       }
+      // Request the bank in parallel with the tracks. Waiting for the
+      // tile first can draw a frame of piers in the lanes below.
+      const inYard = yardDistance(px, pz) < (R + (galwol ? 310 : 110)) ** 2;
+      if (!inYard) galwol = null;
+      else if (!galwol) {
+        const visit = galwol = {};
+        pending++;
+        import('./galwol.js').then(kit => {
+          if (dead || visit !== galwol) return;
+          visit.kit = kit;
+          if (SD.t['-1,2']) { dirty = 1; kick(); }
+        }, () => {}).finally(() => pending--);
+      }
       const kt = ktiles(px, pz);
       for (const t of kt) if (!KT.has(t)) {
         KT.set(t, null);
@@ -1348,6 +1397,6 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if (bores.moved() || probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; dropTurn(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { dead = true; galwol = null; clearInterval(timer); gen = null; lp = null; dropTurn(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }

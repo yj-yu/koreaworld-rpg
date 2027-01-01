@@ -1,0 +1,81 @@
+export const modes = [
+  ['첫걸음', 'First steps'],
+  ['보통', 'Regular'],
+  ['도전', 'Challenge']
+];
+
+export const directions = [
+  ['위', 'Up'], ['오른쪽', 'Right'], ['아래', 'Down'], ['왼쪽', 'Left']
+];
+
+export const icons = [
+  ['해', 'Sun'], ['달', 'Moon'], ['별', 'Star'],
+  ['하트', 'Heart'], ['꽃', 'Flower'], ['잎', 'Leaf']
+];
+
+export const words = {
+  exit: ['우편함으로', 'Back to mail'],
+  intro: ['도장을 한 칸씩 굴리세요. 바닥 그림과 칸의 무늬가 같으면 잉크가 찍혀요.',
+    'Roll the stamp one square at a time. A matching bottom face inks the square.'],
+  objective: ['모두 찍은 뒤 봉투로 가세요.', 'Ink every mark, then reach the envelope.'],
+  ordered: ['도전에서는 번호순으로 찍어야 해요.', 'In Challenge, print the marks in number order.'],
+  how: ['놀이 방법', 'How to play'],
+  tip: ['방향 버튼의 그림은 굴린 뒤 바닥에 오는 그림이에요. 화살표 키로도 움직일 수 있어요.',
+    'Each direction shows which mark will land on the bottom. You can also use the arrow keys.'],
+  mismatch: ['그림이 다르면 잉크가 묻지 않아요. 다른 길로 돌아와 보세요. 찍은 무늬는 지워지지 않아요.',
+    'A mismatch leaves no ink. Return from another direction. Printed marks stay put.'],
+  rotate: ['같은 칸도 한 바퀴 돌아서 오면 도장의 방향이 달라질 수 있어요. 빗금 칸은 지나갈 수 없어요.',
+    'Circling back can rotate the stamp even at the same square. Striped tiles block the way.'],
+  save: ['난이도마다 경로와 최고 기록이 따로 남아요. 처음부터 다시 해도 기념우표는 남아요.',
+    'Each difficulty keeps its route and best result. Restarting keeps your souvenir stamps.'],
+  scoring: ['가장 짧은 경로는 100점이에요. 한 칸 더 갈 때마다 1점씩 줄어들며 최소 40점이에요.',
+    'A shortest route earns 100 points. Each extra roll costs one point down to 40.'],
+  first: ['첫걸음 1. 위쪽 해 버튼을 눌러 바로 위 칸에 해를 찍으세요.',
+    'Step 1. Press the Sun button above the cube to stamp the square above you.'],
+  second: ['첫걸음 2. 오른쪽 달 버튼으로 다음 칸에 달을 찍으세요.',
+    'Step 2. Press the Moon button on the right to print the next mark.'],
+  third: ['첫걸음 3. 이제 봉투로 가세요. 빈칸은 어느 그림으로 지나가도 돼요.',
+    'Step 3. Head for the envelope. Any face can cross blank squares.'],
+  cube: ['우편 도장', 'Postage stamp'],
+  top: ['윗면', 'Top'],
+  bottom: ['바닥', 'Bottom'],
+  slot: ['봉투', 'Envelope'],
+  blank: ['빈칸', 'Blank'],
+  block: ['막힌 칸', 'Blocked'],
+  printed: ['찍음', 'Printed'],
+  target: ['찍을 무늬', 'Marks'],
+  par: ['최단', 'Shortest'],
+  rolls: ['이동', 'Rolls'],
+  row: ['줄', 'Row'],
+  column: ['칸', 'Column'],
+  best: ['최고 기록', 'Best'],
+  score: ['점수', 'Score'],
+  hint: ['길 찾기', 'Find route'],
+  step: ['한 걸음', 'Step'],
+  left: ['남은 칸', 'Rolls left'],
+  next: ['다음', 'Next'],
+  undo: ['되돌리기', 'Undo'],
+  redo: ['다시 하기', 'Redo'],
+  restart: ['처음부터', 'Restart'],
+  cancel: ['취소', 'Cancel'],
+  confirm: ['이 난이도의 경로를 지우고 처음부터 할까요?', 'Clear the route for this difficulty and restart?'],
+  damaged: ['기록을 읽지 못했어요. 새 우표첩을 만들면 세 난이도의 기록이 교체돼요.',
+    'This album cannot be read. A new album replaces all three difficulty records.'],
+  create: ['새 우표첩 만들기', 'New album'],
+  failed: ['저장하지 못했어요. 여기서는 계속할 수 있어요.', 'Save failed. You can keep playing here.'],
+  edge: ['막힌 길이에요. 다른 방향을 골라 보세요.', 'Blocked path. Pick another direction.'],
+  early: ['아직 찍을 무늬가 남았어요. 모두 찍은 후 돌아오세요.',
+    'Some marks still need ink. Come back after printing them all.'],
+  return: ['다 찍었어요! 봉투까지 굴려 주세요.', 'All marks printed! Roll to the envelope.'],
+  print: ['무늬가 찍혔어요!', 'Mark printed!'],
+  wrong: ['바닥 그림이 달라요. 방향을 바꿔 다시 들어오세요.',
+    'Different bottom face. Try entering from another direction.'],
+  order: ['앞 번호를 먼저 찍어 주세요.', 'Print the earlier number first.'],
+  limit: ['기록은 240칸까지 남아요. 되돌리거나 다시 시작하세요.', 'The route holds 240 rolls. Undo or restart.'],
+  album: ['기념우표', 'Souvenir stamps'],
+  earned: ['기념우표를 받았어요!', 'Souvenir stamp earned!'],
+  fictional: ['이웃에게 보내는 게임 속 편지에만 쓰는 기념우표예요.',
+    'Souvenir stamps for fictional letters to your neighbours.'],
+  locked: ['아직 모으지 못한 우표', 'Stamp not yet collected'],
+  finish: ['우표 챙기기', 'Keep stamp']
+};
