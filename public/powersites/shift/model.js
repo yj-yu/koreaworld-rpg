@@ -2,6 +2,7 @@
 // the game's grid model. Gas block sizes, condition and service times are game rules.
 import { loads, shares, down, resting, LOWEST } from '../units.js';
 import { hash } from '../../nature/kit.js';
+import { auditSignature } from './audit.js';
 
 export const HOURS = [6, 9, 12, 15, 18, 21];
 const availableFuel = new Set(['Coal', 'Gas', 'Biomass']);
@@ -102,7 +103,11 @@ export function advance(state, command) {
 // Save decisions only. Recompute every result so an edited score cannot be imported.
 export function record(state) {
   const { id, day, forecast, units } = state.plan;
-  return { version: 1, id, day, forecast, units, commands: state.log.map(({ mode, action }) => [mode, action]) };
+  const commands = state.log.map(({ mode, action }) => [mode, action]);
+  return {
+    version: 1, id, day, forecast, units, commands,
+    signature: auditSignature({ id, day, forecast, units, commands }),
+  };
 }
 
 export function restore(plan, saved) {
@@ -112,6 +117,10 @@ export function restore(plan, saved) {
     if (!Array.isArray(saved[k]) || saved[k].length !== plan[k].length ||
         plan[k].some((n, i) => saved[k][i] !== n)) return null;
   }
+  if (saved.signature != null && saved.signature !== auditSignature({
+    id: saved.id, day: saved.day, forecast: saved.forecast,
+    units: saved.units, commands: saved.commands,
+  })) return null;
   let state = begin(plan);
   for (const pair of saved.commands) {
     if (!Array.isArray(pair) || pair.length !== 2) return null;

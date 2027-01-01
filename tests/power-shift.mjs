@@ -54,6 +54,10 @@ for (const [id] of STATIONS) {
         check(!restore(plan, { ...record(state), day: day - 1 }), 'yesterday');
         check(!restore(plan, { ...record(state), commands: [['follow', 'check']] }), 'forged handoff');
         check(initial.log.length === 0 && initial.stage === 'inspect', 'immutable');
+        const saved = record(state);
+        check(typeof saved.signature === 'string' && saved.signature.length === 8, 'signed handoff');
+        check(restore(plan, { ...saved, commands: [['follow', 'wait']] }) === null, 'tampered handoff');
+        check(restore(plan, { ...saved, signature: '00000000' }) === null, 'bad signature');
         const result = review(state);
         check(!review(initial) && HOURS.slice(1, -1).includes(result.best.hour), 'valid service window');
         if (mode === 'follow') check(result.best.shortfall <= state.shortfall, 'service comparison');
