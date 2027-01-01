@@ -1,5 +1,6 @@
 // KW24 regional railway crew-duty v2. Lazy, mobile-safe in-game activity.
 import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core-v2.js';
+import { formatJournal } from './crew-duty-journal-v1.js';
 const KEY = 'koreaworld.railway-crew-duty.v2';
 const G = () => window.__game;
 const english = () => document.documentElement.lang === 'en';
@@ -72,9 +73,7 @@ async function open(station) {
   const action = menu[selected].action;
   if (action === 'journal') {
     const history = (state.history || []).slice().reverse();
-    const body = history.length
-      ? history.map((item, index) => `${index + 1}. ${item.shiftId} · ${item.grade} · ${item.score}점 · 개찰 ${item.correctChecks}/${item.checked} · 안내 ${item.correctGuidance}/${item.guided} · 인계 ${item.handedOver ? '완료' : '미완료'}`).join('\\n')
-      : text('아직 종료한 근무가 없습니다.', 'No completed duties yet.');
+    const body = formatJournal(history, english() ? 'en' : 'ko');
     await card(text('승무 운행일지', 'Crew duty journal'), body, [{ label: text('닫기', 'Close') }]);
     return;
   }
