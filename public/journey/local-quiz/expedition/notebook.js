@@ -229,6 +229,18 @@ export function openExpedition(ui, storage = deviceStorage()) {
           visit(savedPath.region, null, null, null, true), true);
         return;
       }
+      if (savedPath && savedPath.region === region && !resume) {
+        const {act} = screen(t('세 길 답사기 이어하기', 'Resume three-path fieldwork'));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(t('진행 중인 9구간 답사가 있습니다. 새로 시작하면 현재 진행을 버립니다.',
+          'A nine-section fieldwork is already in progress. Starting over will discard it.'));
+        act(t('이어서 답사', 'Resume fieldwork'), () => threePath(true), true);
+        act(t('새 선택으로 다시 시작', 'Start with new choices'), () => {
+          pathLog.discard();
+          threePath(false);
+        });
+        return;
+      }
       let run;
       if (resume && savedPath) {
         try {
