@@ -202,6 +202,12 @@ class Arch : public Panels
     {
         const int W=Compact ? 9 : 28,H=Compact ? 11 : 34;
         const int Rows=Compact ? 2 : 6;
+        // UV2 follows the tangent axes of the day painting in centimetres.
+        // Translate the cut per block. Never slide the grain between levels.
+        const double X=80.+64.*std::sin(Block.Seed);
+        const double Y=80.+64.*std::sin(Block.Seed*1.79);
+        const double Width=.5*(Block.Inside+Block.Outside);
+        const bool Turn=Block.Palace && std::abs(Block.Face[1].UV[0]-Block.Face[0].UV[0])<.01;
         std::vector<Point> Points;
         Points.reserve((W+1)*(H+1));
         for (int J=0;J<=H;++J) for (int I=0;I<=W;++I)
@@ -219,6 +225,9 @@ class Arch : public Panels
             // spread the sample inside a verified constant swatch.
             const double S=Chart(0),T=Chart(1);
             Points.push_back(AtPoint(P[0],Block.Dress(U,V,Compact),S,T,S,T));
+            const double A=Block.Palace ? (S*1024.-771.)/122. : U;
+            const double B=Block.Palace ? (T*1024.-3.)/122. : V;
+            Grain.push_back({float(X+A*(Turn ? Block.Height : Width)),float(Y+B*(Turn ? Width : Block.Height))});
         }
         const bool Forward=Dot(Cross(Block.Side,Block.Radial),Block.Out)>0.;
         if (!Grid(W+1,H+1,Points,Forward)) return false;
@@ -240,6 +249,8 @@ class Arch : public Panels
                 const Vec P=Mix(Block.Dress(U,V,Compact),Block.Interpolate(U,V,true),Depth);
                 const double S=(236.+8.*Along)/1024.,T=(690.+8.*Depth)/1024.;
                 Points.push_back(AtPoint(Block.Face[0],P,S,T,S,T));
+                const double Span=Axial ? Block.Height : Last ? Block.Outside : Block.Inside;
+                Grain.push_back({float(X+Along*Span),float(Y+Depth*Block.Projection)});
             }
             if (!Grid(Count+1,Rows+1,Points,Order)) return false;
         }
@@ -247,6 +258,7 @@ class Arch : public Panels
     }
 
 public:
+    std::vector<std::array<float,2>> Grain;
     Id Retained=0;
     bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day,bool Compact=false)
     {
@@ -259,9 +271,10 @@ public:
         if (Blocks[0].Palace!=(Centre>=210 && Centre>Rim+40)) return false;
         Retain(Source,Taken);
         Retained=Indices;
+        Grain.resize(Vertices);
         for (const auto& Block:Blocks)
         {
-            if (Carve(Block,Compact)) continue;
+            if (Carve(Block,Compact) && Grain.size()==Vertices) continue;
             *this=Arch{};
             return false;
         }

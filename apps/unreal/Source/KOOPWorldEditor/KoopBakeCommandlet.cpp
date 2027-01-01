@@ -46,6 +46,8 @@
 #include "KoopTilePress.h"
 #include "KoopGateTimber.h"
 #include "KoopGateStone.h"
+#include "KoopGateStoneFinish.h"
+#include <type_traits>
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -176,27 +178,27 @@ UTexture2D* BakeGround(KoopFieldFinish::Surface Kind,const TCHAR* Role)
     return SaveGenerated(Map) ? Map : nullptr;
 }
 
-// Keep the pressed ornament independent of each gate's original
-// palette. One linear texture covers the close views and raster LODs.
-UTexture2D* BakeTilePress()
+// The same linear format serves pressed roof tiles and arch stones.
+// Their patterns, addressing modes and cache keys stay independent.
+template <typename Painter>
+UTexture2D* BakeDetailMap(const TCHAR* Role,uint64 Key,int32 Size,bool bWrap,Painter Paint)
 {
-    constexpr uint64 Key=KOOP_TILE_PRESS_KEY;
-    const FString Name=FString::Printf(TEXT("T_V4_Press%08X%08X"),uint32(Key>>32u),uint32(Key));
+    const FString Name=FString::Printf(TEXT("T_V4_%s%08X%08X"),Role,uint32(Key>>32u),uint32(Key));
     const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Name));
 
     TArray<uint8> Pixels;
-    Pixels.SetNumUninitialized(KoopTilePress::Bytes);
-    if (!KoopTilePress::Die().Paint(Pixels.GetData(),Pixels.Num())) return nullptr;
+    Pixels.SetNumUninitialized(Size*Size*4);
+    if (!Paint(Pixels.GetData(),Pixels.Num())) return nullptr;
     auto* Map=NewObject<UTexture2D>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
     Map->PreEditChange(nullptr);
-    Map->Source.Init(KoopTilePress::Size,KoopTilePress::Size,1,1,TSF_BGRA8,Pixels.GetData());
+    Map->Source.Init(Size,Size,1,1,TSF_BGRA8,Pixels.GetData());
     Map->SRGB=false;
     Map->CompressionSettings=TC_VectorDisplacementmap;
     Map->MipGenSettings=TMGS_SimpleAverage;
-    Map->AddressX=TA_Clamp;
-    Map->AddressY=TA_Clamp;
+    Map->AddressX=bWrap ? TA_Wrap : TA_Clamp;
+    Map->AddressY=bWrap ? TA_Wrap : TA_Clamp;
     Map->PostEditChange();
     FAssetCompilingManager::Get().FinishAllCompilation();
     return SaveGenerated(Map) ? Map : nullptr;
@@ -246,7 +248,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {
-        auto* Map=BakeTilePress();
+        auto* Map=BakeDetailMap(TEXT("Press"),KOOP_TILE_PRESS_KEY,KoopTilePress::Size,false,
+            [](uint8* Pixels,int32 Bytes){return KoopTilePress::Die().Paint(Pixels,Bytes);});
         if (!Map || Map->SRGB || Map->CompressionSettings!=TC_VectorDisplacementmap ||
             Map->Source.GetSizeX()!=KoopTilePress::Size || Map->Source.GetSizeY()!=KoopTilePress::Size)
             return nullptr;
@@ -291,6 +294,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+    if (Finish==KoopSurfaces::EFinish::GateStone)
+    {
+        auto* Map=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
+        if (!KoopGateStoneFinish::Bind(Material,Map)) return nullptr;
+    }
     if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Yeouido && !KoopYeouidoFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::JamsilLights && !KoopJamsilLenses::Bind(Material)) return nullptr;
@@ -310,7 +318,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
-              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false)
+              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -319,7 +327,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     auto Normals = Attr.GetVertexInstanceNormals();
     auto Colours = Attr.GetVertexInstanceColors();
     auto UVs = Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels((Letters || bTowerLight) ? 3 : 2);
+    UVs.SetNumChannels((Letters || bTowerLight || bStone) ? 3 : 2);
     TArray<KoopTowerLight::UV> Light;
     if (bTowerLight) Light.Reserve(Reader.Vertices);
     Desc.ReserveNewVertices(Reader.Vertices);
@@ -363,6 +371,14 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
                 const auto& Beam=Light[I];
                 UVs.Set(Corner,1,FVector2f(Beam.U,Beam.V));
                 UVs.Set(Corner,2,FVector2f(Beam.Radius,Beam.Exposure));
+            }
+            else if (bStone)
+            {
+                // The unmodified far level always samples the original material.
+                FVector2f Grain(0.f,0.f);
+                if constexpr (std::is_same_v<ReaderType,KoopGate::Arch>)
+                    Grain=FVector2f(Reader.Grain[I][0],Reader.Grain[I][1]);
+                UVs.Set(Corner,2,Grain);
             }
             else if (Letters)
             {
@@ -669,16 +685,16 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
-    const FString Graph=(bSteel || bGallery || bStone) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
+    const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
                   const auto* Raster,const KoopGate::Surface* Distant=nullptr,float SourceSize=0.f)
     {
         UMaterialInterface* Material=nullptr;
-        if (bSteel || bGallery || bStone)
+        if (bSteel || bGallery)
         {
-            // Keep the original material, including its UV1 lighting on the gate base.
+            // Untextured geometry shares the existing vertex paint and PBR settings.
             const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
             auto* Base=LoadObject<UStaticMesh>(nullptr,*BasePath);
             if (Base) Material=Base->GetMaterial(0);
@@ -717,8 +733,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             // Keep all source geometry in Nanite. Skip its automatic
             // reduction and use authored LOD1 for conventional rendering.
             Mesh->bAutoComputeLODScreenSize=false;
-            if (!AddLevel(Mesh,Panels,0,false,true,1.f,0,false,nullptr,bLit) ||
-                !AddLevel(Mesh,*Raster,1,false,true,.96f,0,false,nullptr,bLit)) return false;
+            if (!AddLevel(Mesh,Panels,0,false,true,1.f,0,false,nullptr,bLit,bStone) ||
+                !AddLevel(Mesh,*Raster,1,false,true,.96f,0,false,nullptr,bLit,bStone)) return false;
             // Project the same tower wash on every Namsan level.
             if (Distant)
             {
@@ -727,7 +743,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             // At a distance keep the exact source and its two UV channels.
             // Grating bars disappear sooner than the light strips.
             // Both Jamsil originals include the podium in their bounds.
-            else if (SourceScreen>0.f && !AddLevel(Mesh,Input,2,false,false,SourceScreen)) return false;
+            else if (SourceScreen>0.f &&
+                !AddLevel(Mesh,Input,2,false,false,SourceScreen,0,false,nullptr,false,bStone)) return false;
             Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
             Nanite.FallbackPercentTriangles=0.f;
             FPerPlatformInt First;

@@ -161,7 +161,9 @@ public class KOOPWorld : ModuleRules
         ExternalDependencies.Add(Timber);
         ExternalDependencies.Add(Panels);
         string GatePanels = Tablet + File.ReadAllText(Panels).Replace("\r\n", "\n");
-        string Stone = GatePanels + EditorSource("KoopGateStone.h");
+        string Granite = EditorSource("KoopGranite.h");
+        PublicDefinitions.Add("KOOP_GRANITE_KEY=0x" + SourceKey(Granite) + "ULL");
+        string Stone = GatePanels + Granite + EditorSource("KoopGateStone.h") + EditorSource("KoopGateStoneFinish.h");
         PublicDefinitions.Add("KOOP_GATE_STONE_KEY=0x" + SourceKey(Stone) + "ULL");
         string Press = EditorSource("KoopTilePress.h");
         PublicDefinitions.Add("KOOP_TILE_PRESS_KEY=0x" + SourceKey(Press) + "ULL");

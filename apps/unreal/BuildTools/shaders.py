@@ -55,6 +55,8 @@ EXTRA = {
     "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
     "Gate tiles": {"Paint":"float3", "Finish":"float"},
+    "Gate granite": {"StoneCm":"float2", "FaceNormal":"float3", "Wetness":"float", "SnowCover":"float",
+                     "Day":"float3", "Light":"float3", "Finish":"float"},
     "Gate timber": {"Paint":"float3", "Finish":"float", "Lamps":"float3"},
     "Ballpark turf": {"Carpet":"float3", "Light":"float3",
                       "Detail":"float", "Finish":"float", "Spec":"float"},
@@ -264,6 +266,7 @@ def expressions(header=HEADER):
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
     text += header.with_name("KoopBeaconFinish.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopGateStoneFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilLenses.h").read_text(encoding="utf-8")
     text += header.with_name("KoopStarMaterial.h").read_text(encoding="utf-8")
@@ -289,7 +292,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Lunar disc", "Rainbow dispersion", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Lunar disc", "Rainbow dispersion", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -304,6 +307,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Gate granite":
+            resources = "Texture2D Rock; SamplerState RockSampler;"
         if name == "Gate tiles":
             resources = "Texture2D Pressed; SamplerState PressedSampler;"
         if name == "Lunar disc":
@@ -336,13 +341,13 @@ def expressions(header=HEADER):
             resources = ("Texture2D Pile; SamplerState PileSampler;\n"
                          "Texture2D Earth; SamplerState EarthSampler;")
         if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
-                    "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber", "Jamsil coating", "Jamsil lens", "Lantern optic", "Yeouido glazing"):
+                    "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber", "Gate granite", "Jamsil coating", "Jamsil lens", "Lantern optic", "Yeouido glazing"):
             code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
                     "Ballpark turf":"Infield", "Gate lettering":"Leaf",
-                    "Gate tiles":"Clay", "Gate timber":"Lacquer", "Jamsil coating":"Glazing", "Jamsil lens":"Optic",
+                    "Gate tiles":"Clay", "Gate timber":"Lacquer", "Gate granite":"Block", "Jamsil coating":"Glazing", "Jamsil lens":"Optic",
                     "Lantern optic":"Barrel", "Yeouido glazing":"Gold"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
-            if len(pins) != {"Clay":3, "Lacquer":4, "Leaf":4, "Glazing":4, "Optic":3, "Barrel":3, "Gold":3}.get(code, 5):
+            if len(pins) != {"Clay":3, "Lacquer":4, "Block":4, "Leaf":4, "Glazing":4, "Optic":3, "Barrel":3, "Gold":3}.get(code, 5):
                 raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
@@ -352,6 +357,7 @@ def expressions(header=HEADER):
             pixel = ("float4(result + GoldLight, GoldMetal + GoldRough)" if code == "Gold" else
                      "float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
                      "float4(result + LeafNormal, LeafRough + LeafAO + LeafMetal)" if code == "Leaf" else
+                     "float4(result + BlockNormal + BlockLight, BlockRough + BlockAO)" if code == "Block" else
                      "float4(result + ClayNormal, ClayRough + ClayAO)" if code == "Clay" else
                      "float4(result + LacquerNormal + LacquerGlow, LacquerRough + LacquerAO)" if code == "Lacquer" else
                      "float4(result + DrumLight, DrumRough + DrumMetal)" if code == "Barrel" else

@@ -5,6 +5,7 @@
 #include "../Source/KOOPWorldEditor/KoopTilePress.h"
 #include "../Source/KOOPWorldEditor/KoopGateTimber.h"
 #include "../Source/KOOPWorldEditor/KoopGateStone.h"
+#include "../Source/KOOPWorldEditor/KoopGranite.h"
 #include <cstring>
 #include <cassert>
 #include <fstream>
@@ -396,6 +397,49 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
     assert(!Model.Form(Source,{}));
 }
 
+static void TestGranite()
+{
+    using namespace KoopGranite;
+    std::vector<std::uint8_t> Tile(Bytes),Repeat(Bytes);
+    assert(!Paint(nullptr,Bytes) && !Paint(Tile.data(),Bytes-1));
+    assert(Paint(Tile.data(),Bytes) && Paint(Repeat.data(),Bytes) && Tile==Repeat);
+    // The visible join is between the centres of adjacent texels,
+    // one on each side of the wrap. Check both axes including corners.
+    for (int X=-2;X<=Edge;X+=4) for (int Y=-2;Y<=Edge;Y+=4)
+    {
+        const double U=(X+.5)/Edge,V=(Y+.5)/Edge;
+        const auto A=Sample(U,V);
+        for (const auto& B:{Sample(U+1.,V),Sample(U,V-1.)})
+        {
+            assert(std::abs(A.Height-B.Height)<1.e-10);
+            assert(std::abs(A.Pore-B.Pore)<1.e-10);
+            assert(std::abs(A.Reflectance-B.Reflectance)<1.e-10);
+        }
+    }
+    double Mean[4]{},Energy[4]{},Relation=0.;
+    for (int K=0;K<Bytes;K+=4)
+    {
+        for (int I=0;I<4;++I)
+        {
+            const double V=Tile[K+I]-128.;
+            Mean[I]+=V;
+            Energy[I]+=V*V;
+        }
+        Relation+=(Tile[K]-128.)*(Tile[K+3]-128.);
+    }
+    // Preserve a neutral normal at distance. The dark inclusions
+    // and pits should absorb more water than the pale crystals.
+    const double Count=Edge*Edge;
+    for (int I=1;I<=2;++I)
+    {
+        assert(std::abs(Mean[I]/Count)<.05);
+        assert(Energy[I]/Count>280. && Energy[I]/Count<750.);
+    }
+    assert(std::abs(Mean[0]/Count)<4. && std::abs(Mean[3]/Count+15.)<3.);
+    assert(Relation/Count<-630.);
+    std::cout<<"Granite "<<Edge<<"px, neutral wrapped normals, "<<Tile.size()<<" bytes\n";
+}
+
 static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Crowns,bool Street)
 {
     using namespace KoopGate;
@@ -406,6 +450,7 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
     Arch Model;
     assert(Model.Form(Source,Atlas,Street));
     assert(Model.Retained==Source.Indices-18*Count);
+    assert(Model.Grain.size()==Model.Vertices);
     assert(Model.Indices==Model.Retained+3*Count*(Street ? 358 : 3392));
     for (Id I=0;I<Model.Indices;++I) assert(Model.Index(I)<Model.Vertices);
 
@@ -413,6 +458,11 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
     Id Original=0;
     for (Id I=0;I<Model.Retained;I+=3)
     {
+        for (Id J=0;J<3;++J)
+        {
+            const auto& Blank=Model.Grain[Model.Index(I+J)];
+            assert(Blank[0]==0.f && Blank[1]==0.f);
+        }
         for (;;)
         {
             assert(Original<Source.Indices);
@@ -443,6 +493,11 @@ static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Cro
             assert(std::abs(Length(Normal(P))-1.)<.001);
             assert(P.UV[0]==P.Tags[0] && P.UV[1]==P.Tags[1]);
             const Vec Start=Position(P),End=Position(At((J+1)%3));
+            const auto& U=Model.Grain[Model.Index(I+J)];
+            const auto& V=Model.Grain[Model.Index(I+(J+1)%3)];
+            assert(U[0]>10.f && U[0]<220.f && U[1]>10.f && U[1]<220.f);
+            const double Ratio=std::hypot(U[0]-V[0],U[1]-V[1])/Length(Delta(End,Start));
+            assert(Ratio>.62 && Ratio<1.45);
             const auto Edge=Borders.emplace(std::minmax(Start,End),Start<End);
             if (!Edge.second)
             {
@@ -479,6 +534,7 @@ int main()
     static_assert(HasRaster(EFinish::GateTimber) && HasRaster(EFinish::GateTiles));
     static_assert(!HasRaster(EFinish::Original) && HasRaster(EFinish::Tablet));
     static_assert(HasRaster(EFinish::GateStone));
+    TestGranite();
     for (bool Street:{false,true})
     {
         ArchTest("gwanghwamun-gate",110,6,Street);
