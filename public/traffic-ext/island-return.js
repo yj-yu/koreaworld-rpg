@@ -116,12 +116,12 @@ export function createIslandReturn(config = {}) {
   let state = { version: 1, status: RETURN_STATUS.IDLE, history: [], completed: [] };
   const emit = (event, extra = {}) => {
     state.history = [...state.history.slice(-31), { event, at: state.now ?? null }];
-    state = { ...state, ...extra };
+    state = { ...state, rewardGranted: false, ...extra };
     config.onChange?.(snapshot());
     return snapshot();
   };
   const snapshot = () => copy(state);
-  const fail = message => { config.onToast?.(message, true); return snapshot(); };
+  const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
   const routePlan = input => planReturn({ routes, ports, buses, ...input });
 
   function select(input) {
@@ -196,5 +196,5 @@ export function createIslandReturn(config = {}) {
     return emit('resume', { status: next, interruptedFrom: null });
   }
   return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
-    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
+    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }
