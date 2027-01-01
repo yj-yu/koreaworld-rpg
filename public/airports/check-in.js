@@ -1,4 +1,5 @@
 import {kioskX,kioskZ,bagDropX} from './kiosk.js';
+import {createBaggageRecovery} from './baggage-recovery.js';
 import {period,closes} from './service.js';
 import {kioskSeat} from './seat-allocation.js';
 
@@ -34,6 +35,7 @@ function claimTag(flight,traveller){
 // departure, so a kiosk never holds a multiplayer seat for a no-show.
 export function regionalCheckIn(time) {
   let side=0, held=0, pass, cutoff, began;
+  const bags=createBaggageRecovery();
   function reset(){
     side=held=0;
     pass=undefined;
@@ -110,6 +112,8 @@ export function regionalCheckIn(time) {
         return;
       }
       pass.tag=claimTag(flight,traveller);
+      const acceptedAt=time?.now?.() ?? 0;
+      bags.accepted({tag:pass.tag,flight,acceptedAt});
       toast(tr('수하물표 {0} / 도착 후 가방을 찾으세요.').replace('{0}',pass.tag));
       return;
     }
@@ -154,5 +158,13 @@ export function regionalCheckIn(time) {
     pass=undefined;
     return true;
   }
-  return {scan,validate,reset,missed,get pass(){return pass;},get seat(){return pass?.label;},get tag(){return pass?.tag;}};
+  return {scan,validate,reset,missed,
+    bagStatus:(tag,now)=>bags.status(tag,now),
+    delayBag:(tag,options)=>bags.delay(tag,options),
+    cancelBag:(tag,options)=>bags.cancel(tag,options),
+    claimBag:(tag,now)=>bags.claim(tag,now),
+    revisitBag:(tag,now)=>bags.revisit(tag,now),
+    saveBaggage:()=>bags.exportState(),
+    restoreBaggage:saved=>bags.restoreState(saved),
+    get pass(){return pass;},get seat(){return pass?.label;},get tag(){return pass?.tag;}};
 }
