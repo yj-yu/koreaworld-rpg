@@ -15,7 +15,7 @@ const run = (day, choices) => {
   throw new Error('harvest did not finish');
 };
 
-for (const [day, choices] of [[0,['premium','crate']], [80,['market','basket']], [180,['market','crate']], [280,['premium','basket']]]) {
+for (const [day, choices] of [[0,['careful','premium','crate']], [80,['shelter','market','basket']], [180,['steady','market','crate']], [280,['warm','premium','basket']]]) {
   const r = run(day, choices);
   assert.equal(r.xp, 100);
   assert.equal(r.first, true);
@@ -28,7 +28,7 @@ assert.equal(growth(300).season, 3);
 assert.equal(growth(300,true).hint.includes('Pick'), true);
 
 const before = structuredClone(save);
-const replay = run(0,['premium','crate']);
+const replay = run(0,['careful','premium','crate']);
 assert.equal(replay.xp, 0);
 assert.equal(replay.first, false);
 assert.equal(save.records[0].grade, before.records[0].grade);
