@@ -4,7 +4,7 @@
 
 namespace KoopGateStoneFinish
 {
-inline bool Bind(UMaterial* M,UTexture2D* Map)
+inline bool Bind(UMaterial* M,UTexture2D* Map,int32 ChartIndex)
 {
     using namespace KoopMaterials;
     if (!Map || Map->SRGB || Map->Source.GetSizeX()!=KoopGranite::Edge ||
@@ -26,7 +26,7 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
     if (!Wet || !Snow) return false;
     M->PreEditChange(nullptr);
     auto* Chart=Node<UMaterialExpressionTextureCoordinate>(M,-420,2820);
-    Chart->CoordinateIndex=2;
+    Chart->CoordinateIndex=ChartIndex;
     auto* Rock=Node<UMaterialExpressionTextureObjectParameter>(M,-470,3060);
     Rock->Texture=Map;
     Rock->SamplerType=SAMPLERTYPE_LinearColor;
@@ -44,7 +44,7 @@ inline bool Bind(UMaterial* M,UTexture2D* Map)
         return E;
     };
     auto* Block=Custom(TEXT("Gate granite"),TEXT(
-        "// UV0 and UV1 still belong to the two paintings. Only carved faces\n"
+        "// One spare channel per source (UV0 or UV2). Only carved faces\n"
         "// have a positive grain coordinate. All distances are centimetres.\n"
         "float2 dx=ddx(StoneCm),dy=ddy(StoneCm);\n"
         "float pixel=max(length(dx),length(dy));\n"

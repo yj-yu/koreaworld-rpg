@@ -203,6 +203,10 @@
 
 같은 방문에서 한낮, 해질녘, 밤 순으로 바꿉니다. 현재 광량 비율은 0, 0.55, 1이고 따뜻한 빛이 돌마다 다른 바탕색을 따릅니다. 조명색과 거칠기를 고칠 때는 웹에서 조정하고 `npm run pc:sync -- --target unreal` 뒤 `World.json`에서 이 부재의 `lampTint`, `lampPower`, `roughness`를 확인합니다. 모델 배포 시 [데이터 이용 조건](../../LICENSE-DATA.md)과 원본의 CC BY-SA 4.0 표시를 유지합니다.
 
+[언리얼 가공](Source/KOOPWorldEditor/KoopObservatory.h)은 같은 원본의 27단에서 앞면과 네 귀퉁이가 모두 이어지는 돌 362개를 찾습니다. 앞면은 양 끝 반지름 안에서 둥글게 깎고 줄눈과 모서리의 깨진 자리는 돌마다 다르게 냅니다. 돌 색과 맞물리는 모서리는 원본을 따릅니다. [성문과 같은 화강암](Source/KOOPWorldEditor/KoopGateStoneFinish.h)을 비어 있는 UV0에 씁니다. [투광](Source/KOOPWorldEditor/KoopObservatoryWash.h)은 창 안쪽까지 빛이 차지 않게 바깥 면의 방향과 높이를 따릅니다. 원본 구조가 달라지면 가공을 건너뜁니다.
+
+`KOOP_CHEOMSEONGDAE`와 바로 앞 `KOOP_LANDMARK_LOD` 로그에서 근접용 860,742개, 일반 렌더링용 97,646개, 원경 원본 4,250개의 삼각형 수를 확인합니다. [검사](BuildTools/observatory.cpp)에서는 창 안쪽과 위아래 돌, 19단과 25단 장대석을 웹과 같은 위치에서 봅니다. [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0002925)에서 구조를 확인했고, [Mosbatho의 사진](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg)은 돌의 마감만 참고했습니다. 사진은 게임에 넣지 않습니다.
+
 ### 여의도 63빌딩
 
 - [브라우저 모델](../../scripts/blender/sky_63.py)의 낮 유리와 사무실 점등은 같은 그림의 서로 다른 영역을 쓴다. `UV0`와 반대편에서 좌우가 바뀌는 `UV1`을 함께 유지한다. [사진과 설계 근거](../../scripts/blender/sky_63.md)를 참고하고 기존 로비 위 두 층, 설비층, 전망대와 별관은 그대로 둔다. 전용 모델이 우선이다.
@@ -463,6 +467,10 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 The [source mesh](../../scripts/blender/gen_cheomseongdae.py) has vertex colours and no glTF material. The [Unreal converter](../../tools/pc/world/landmark-light.mjs) runs the [web surface setup](../../src/surface-highlights.js) and [lighting rules](../../src/landmarks/glow.js) on the base `Cheomseongdae` part even on a mesh cache hit. Authored variants and separately textured parts keep their own materials.
 
 Switch the same visit between noon, sunset and night. The current gains are 0, 0.55 and 1, with warm light tinted by each stone. Edit colour and roughness in the web source, run `npm run pc:sync -- --target unreal` and inspect `lampTint`, `lampPower` and `roughness` in `World.json`. For distribution keep the [data terms](../../LICENSE-DATA.md) and original CC BY-SA 4.0 attribution.
+
+The [Unreal pass](Source/KOOPWorldEditor/KoopObservatory.h) matches 362 faces to their four returns across the 27 original courses. Each stone follows its corner radii, with recessed joints, irregular lips and chips. The source sets the colour, bond and openings. Spare UV0 samples the [same granite as the gates](Source/KOOPWorldEditor/KoopGateStoneFinish.h). The [amber wash](Source/KOOPWorldEditor/KoopObservatoryWash.h) accounts for height, orientation and the dark recess. A changed layout keeps the original surface.
+
+Check `KOOP_CHEOMSEONGDAE` and the preceding LOD log for 860,742 close triangles, 97,646 for conventional rendering and 4,250 on the distant original. The [probe](BuildTools/observatory.cpp) checks the window, stonework immediately above and below it and the projecting beams on courses 19 and 25 from the same positions as the web test. We checked the structure against the [Encyclopedia of Korean Culture](https://encykorea.aks.ac.kr/Article/E0002925) and the finish against [Mosbatho's photograph](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg). The photo is for visual reference only.
 
 ### 63 Building on Yeouido
 

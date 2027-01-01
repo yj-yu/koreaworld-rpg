@@ -354,6 +354,21 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signage"):
             prepare.check_dome_signs(bytes(len(payload)), 4)
 
+    def test_vertex_light_uses_every_placement_clock(self):
+        part = {"material": "prop", "lampTint": [1, .42, .078], "lampPower": 1, "vertexLight": "always"}
+        place = {"light": {"ramp": [0, .55, 1]}}
+        prepare.check_light(part, placements=[place])
+        override = {"light": {"ramp": [0, 1, 2], "power": .5}}
+        prepare.check_light({**part, "lampPower": 2e38}, placements=[place, override])
+        for clocks in ([], [place, {}], [place, {"light": {"ramp": [0, 1]}}],
+                       [place, {"light": {"ramp": [0, 1, 2]}}]):
+            with self.assertRaises(ValueError):
+                prepare.check_light({**part, "lampPower": 2e38}, placements=clocks)
+        for edit in ({"vertexLight": "night"}, {"material": "road"}, {"maps": {}},
+                     {"lampTint": [0, 1, -1]}, {"lampPower": float("inf")}):
+            with self.assertRaises(ValueError):
+                prepare.check_light({**part, **edit}, placements=[place])
+
     def test_landmark_lighting(self):
         prepare.check_light({})
         prepare.check_light({}, site=True)

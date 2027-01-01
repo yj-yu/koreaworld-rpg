@@ -7,6 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MeshStandardMaterial } from 'three';
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import { NodeIO } from '@gltf-transform/core';
 import { sunPosition, moonPosition } from '../src/sun-pos.js';
 import { encodeMesh } from '../tools/pc/unreal.mjs';
@@ -66,6 +68,7 @@ try {
   const observatory=await readModel(readFileSync(join(root,'public',stars+'.glb')),stars);
   const [shaft]=observatory.getRoot().listNodes().filter(n=>n.getMesh());
   const [granite]=shaft.getMesh().listPrimitives();
+  writeFileSync(join(out,'gyeongju-cheomseongdae.kwm'),encodeMesh(shaft,granite));
   assert(stoneLight(stars,'base',shaft,granite));
   assert(!stoneLight(stars,'detail',shaft,granite));
   assert(!stoneLight(stars,'base',shaft,{getMaterial:()=>({})}));
@@ -79,6 +82,23 @@ try {
   assert.equal(active.lampPower,1);
   assert.equal(active.roughness,.94);
   assert.equal(active.metal,0);
+  // Exercise the live browser compile hook. Keep the attenuation and grain
+  // equations in sync after the two different input spaces are resolved.
+  const m=new MeshStandardMaterial({vertexColors:true});
+  prepareLandmarkMaterial(m,undefined,null,null,'gyeongju-cheomseongdae');
+  const shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <emissivemap_fragment>'};
+  m.onBeforeCompile(shader);
+  m.dispose();
+  const normalise=code=>code.replaceAll(/\/\/[^\n]*/g,'').replaceAll(/\s+/g,'')
+    .replaceAll(/(?<=\d|\.)f(?=[,;)*+\-\/])/g,'').replaceAll('vec3','float3').replaceAll('fract(','frac(');
+  const glsl=normalise(shader.fragmentShader.slice(shader.fragmentShader.indexOf('float level')))
+    .replace('diffuseColor.rgb*=','floatdiffuse=')
+    .replace('totalEmissiveRadiance*=diffuseColor.rgb','Amber=Light.rgb*diffuse');
+  const header=readFileSync(join(tools,'../Source/KOOPWorldEditor/KoopObservatoryWash.h'),'utf8');
+  const block=header.split('Custom(TEXT("Observatory wash"),TEXT(')[1].split(/\),\s*\d+\);/)[0];
+  const hlsl=normalise(block.trim().split('\n').map(line=>JSON.parse(line)).join(''));
+  assert.match(glsl,/^floatlevel=/);
+  assert.equal(hlsl.slice(hlsl.indexOf('floatlevel=')),glsl+'returnDay.rgb*diffuse;');
   assert.deepEqual(author,plain);
   assert.deepEqual(texturedCap,{...plain,maps:{albedo:{}}});
   const cached=structuredClone(variants);
@@ -198,8 +218,10 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
-    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='clouds'||probe==='yeouido'||probe==='curtain'||probe==='beacons'||probe==='gallery'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+    const heavy=['gates','observatory','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
+      probe.startsWith('jamsil-');
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

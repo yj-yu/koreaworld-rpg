@@ -411,7 +411,7 @@ def light_level(x):
     return type(x) in (float, int) and 0 <= x <= 3.4028234663852886e38
 
 
-def check_light(record, site=False):
+def check_light(record, site=False, *, placements=()):
     if site:
         if "light" not in record:
             return
@@ -423,7 +423,7 @@ def check_light(record, site=False):
             return
         values, power = record.get("lampTint"), record.get("lampPower")
         if "vertexLight" in record:
-            ensure("lampRamp" in record and record["vertexLight"] in ("always", "night"), "Invalid vertex lighting")
+            ensure(record["vertexLight"] in ("always", "night"), "Invalid vertex lighting")
         if "lampRamp" in record:
             check_light({"light": {"ramp": record["lampRamp"], "power": power}}, site=True)
     ensure(isinstance(values, list) and len(values) == 3 and all(light_level(v) for v in values)
@@ -432,6 +432,18 @@ def check_light(record, site=False):
     if not site and "lampRamp" in record:
         ensure(all(light_level(v * power * k) for v in values for k in record["lampRamp"]),
                "Invalid landmark lighting")
+    elif not site and "vertexLight" in record:
+        # BindSiteLight uses the placement clock for vertex paint without
+        # a procedural lampRamp. Every instance must supply a valid clock.
+        ensure(placements and record["vertexLight"] == "always" and record.get("material") == "prop"
+               and "maps" not in record, "Invalid vertex lighting")
+        for placement in placements:
+            ensure("light" in placement, "Missing vertex lighting schedule")
+            check_light(placement, site=True)
+            light = placement["light"]
+            strength = light.get("power", power)
+            ensure(all(light_level(v * (strength * k)) for v in values for k in light["ramp"]),
+                   "Invalid vertex lighting")
 
 
 def check_supporters(rows, part, groups):
@@ -831,6 +843,9 @@ def check_pack(directory):
     triangles = 0
     transport_keys = set()
     check_river(data)
+    placements = {}
+    for site in data.get("landmarks", []):
+        placements.setdefault(site["asset"], []).append(site)
     for group in data["groups"]:
         name = group["id"]
         ensure(name not in ids, "Duplicate model")
@@ -977,7 +992,7 @@ def check_pack(directory):
             check_vehicle(group, variant)
             check_flight(group, variant)
             for part in variant["parts"]:
-                check_light(part)
+                check_light(part, placements=placements.get(name, ()))
                 digest = part["hash"]
                 material = part["material"]
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")

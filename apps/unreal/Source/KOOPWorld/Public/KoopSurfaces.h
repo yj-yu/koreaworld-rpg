@@ -411,6 +411,17 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         return Pick!=EFinish::Original && OriginalJamsilPart(Group,Variant,Part,Node) ? Pick : EFinish::Original;
     }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
+    if (Id==TEXT("models/heroes/gyeongju-cheomseongdae"))
+    {
+        FString Node,Light;
+        if (!Part.TryGetStringField(TEXT("sourceNode"),Node) || Node!=TEXT("Cheomseongdae") ||
+            !Part.TryGetStringField(TEXT("vertexLight"),Light) || Light!=TEXT("always") ||
+            !Part.HasField(TEXT("lampTint")) || Part.HasField(TEXT("lampRamp")) ||
+            Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.GetBoolField(TEXT("nanite")) ||
+            Part.GetBoolField(TEXT("twoSided")) || Part.HasField(TEXT("maps")) ||
+            Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid"))) return EFinish::Original;
+        return EFinish::Observatory;
+    }
     if (Id==TEXT("models/heroes/63-building"))
     {
         // The vestibules share this atlas. Only the original metallic
@@ -537,6 +548,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
     {
         constexpr uint64 Stamp=KOOP_LETTER_KEY;
         return FString::Printf(TEXT("_Rim%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
+    if (Finish==EFinish::Observatory)
+    {
+        constexpr uint64 Stamp=KOOP_OBSERVATORY_KEY;
+        return FString::Printf(TEXT("_Observatory%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Finish==EFinish::GateStone)
     {

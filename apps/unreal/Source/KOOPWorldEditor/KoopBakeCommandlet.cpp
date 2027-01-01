@@ -47,6 +47,8 @@
 #include "KoopGateTimber.h"
 #include "KoopGateStone.h"
 #include "KoopGateStoneFinish.h"
+#include "KoopObservatory.h"
+#include "KoopObservatoryWash.h"
 #include <type_traits>
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -294,10 +296,12 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
-    if (Finish==KoopSurfaces::EFinish::GateStone)
+    const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
+    if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
+    if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory)
     {
         auto* Map=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
-        if (!KoopGateStoneFinish::Bind(Material,Map)) return nullptr;
+        if (!KoopGateStoneFinish::Bind(Material,Map,bObservatory ? 0 : 2)) return nullptr;
     }
     if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Yeouido && !KoopYeouidoFinish::Bind(Material)) return nullptr;
@@ -677,6 +681,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
+    const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
     const bool bStone=Finish==KoopSurfaces::EFinish::GateStone;
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
@@ -684,8 +689,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
-    // The untextured beacon material is shared by all registered sites.
-    const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
+    // Untextured landmarks share a material per finish.
+    const FString Graph=(bSteel || bGallery) ? FString() :
+        (bBeacon || bObservatory) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
@@ -777,6 +783,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bGold ? TEXT("KOOP_YEOUIDO") :
+            bObservatory ? TEXT("KOOP_CHEOMSEONGDAE") :
             bStone ? TEXT("KOOP_GATE_STONE") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
             bBeacon ? TEXT("KOOP_BEACON") :
@@ -794,6 +801,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
     constexpr const KoopGate::Surface* NoRaster=nullptr;
+    if (bObservatory)
+    {
+        KoopGate::Observatory Full,Street;
+        return Full.Form(Input) && Street.Form(Input,true) && Save(Full,nullptr,&Street,nullptr,.29f);
+    }
     if (bGallery)
     {
         const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));
