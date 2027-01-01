@@ -111,8 +111,9 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     if (!nextTrip || !saved || !Array.isArray(stops)) return { ok: false, action: 'invalid' };
     if (saved.trip != null && saved.trip !== tripKey(nextTrip)) return { ok: false, action: 'different-trip' };
     trip = nextTrip;
-    phase = 'riding';
+    phase = saved.phase === 'alighted' ? 'alighted' : 'riding';
     reservation = null;
+    if (phase === 'alighted') return { ok: true, action: 'restore', reserved: false, alighted: true };
     if (saved.reservation) {
       const matches = stops.filter(stop => sameVisit(saved.reservation, stopKey(stop)));
       if (matches.length !== 1) {
