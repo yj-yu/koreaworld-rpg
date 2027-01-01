@@ -56,10 +56,10 @@ export function createRegionalRoadControls({ now = () => Date.now(), storage = n
   const load = value => {
     for (const c of value || []) if (c?.id) items.set(c.id, clone(c));
   };
-  try { load(controls); const saved = storage?.getItem?.(key); if (saved) load(JSON.parse(saved).controls); } catch {}
+  try { load(controls); const saved = storage instanceof Map ? storage.get(key) : storage?.getItem?.(key); if (saved) load(JSON.parse(saved).controls); } catch {}
   const active = c => activeAt(c, now());
   const snapshot = () => ({ version: 1, revision, controls: [...items.values()].map(clone) });
-  const persist = () => { try { storage?.setItem?.(key, JSON.stringify(snapshot())); } catch {} return snapshot(); };
+  const persist = () => { try { const data = JSON.stringify(snapshot()); if (storage instanceof Map) storage.set(key, data); else storage?.setItem?.(key, data); } catch {} return snapshot(); };
   const publish = control => {
     if (!control?.id) throw new TypeError('road control requires id');
     items.set(control.id, clone(control)); revision++; return persist();
