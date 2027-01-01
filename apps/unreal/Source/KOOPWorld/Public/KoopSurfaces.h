@@ -766,16 +766,18 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 
 FString PartPackage(const FJsonObject& Part,EFinish Finish=EFinish::Original);
 bool AllowNaniteDetail(bool bCinematic);
-inline bool AllowVariant(const FJsonObject& Variant,bool bCinematic)
+inline bool AllowVariant(const FJsonObject& Variant,bool bCinematic,int Layer=KoopScenery::Streets)
 {
-    return (!Variant.HasField(TEXT("yardFinish")) && !Variant.HasField(TEXT("palaceSurvey"))) ||
-        AllowNaniteDetail(bCinematic);
+    if (Variant.HasField(TEXT("palaceSurvey")))
+        return SurveyInRange(Layer,AllowNaniteDetail(bCinematic));
+    return !Variant.HasField(TEXT("yardFinish")) || AllowNaniteDetail(bCinematic);
 }
-inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,
+                            const FJsonObject& Part,int Layer=KoopScenery::Streets)
 {
     if (bYard) return EFinish::Yard;
     if (!bDetail) return EFinish::Original;
-    const EFinish Finish=Relief(Group,Variant,Part);
+    const EFinish Finish=InRange(Relief(Group,Variant,Part),Layer);
     if (HasRaster(Finish)) return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }

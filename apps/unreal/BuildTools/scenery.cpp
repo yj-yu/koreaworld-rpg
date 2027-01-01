@@ -1,4 +1,5 @@
 #include "../Source/KOOPWorld/Public/KoopScenery.h"
+#include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
 #include "../Source/KOOPWorld/Public/KoopFrame.h"
 #include "../Source/KOOPWorld/Public/KoopEdges.h"
 #include <algorithm>
@@ -125,6 +126,19 @@ int main(int Argc,char** Argv)
         ValidDisplay({0.,0.,0.,100000.,0.}) ||
         ValidDisplay({0.,0.,0.,0.,std::numeric_limits<double>::quiet_NaN()})) return 1;
     constexpr Range Shared{},Mini{1,2,4},Ultra{1,5,12},Inspect{0,0,0};
+    // Same palace tile on the horizon, on approach, at the gates and
+    // when backing out. The far group keeps its water and silhouette.
+    using namespace KoopSurfaces;
+    static_assert(!SurveyInRange(Vista,true) && !SurveyInRange(District,true));
+    static_assert(!SurveyInRange(Streets,false) && SurveyInRange(Streets,true));
+    static_assert(InRange(EFinish::Garden,District)==EFinish::Original &&
+                  InRange(EFinish::Garden,Streets)==EFinish::Garden);
+    static_assert(InRange(EFinish::GateTiles,Vista)==EFinish::Original &&
+                  InRange(EFinish::GateTiles,Streets)==EFinish::GateTiles);
+    static_assert(InRange(EFinish::Bakseok,Vista)==EFinish::Original &&
+                  InRange(EFinish::JeongjeonRoof,District)==EFinish::Original);
+    static_assert(InRange(EFinish::Namsan,Vista)==EFinish::Namsan &&
+                  InRange(EFinish::JamsilLights,District)==EFinish::JamsilLights);
     static_assert(!Shared.Wants(0,0,0,0,Vista) && Shared.Wants(0,0,1,-1,Streets));
     static_assert(Inspect.Wants(0,0,0,0,Streets) && !Inspect.Wants(0,0,0,-1,Streets));
     static_assert(Ultra.Wants(5,-8,17,4,Vista) && !Mini.Wants(5,-8,17,4,Vista));

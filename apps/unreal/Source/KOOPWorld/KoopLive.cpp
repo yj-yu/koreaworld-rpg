@@ -1533,7 +1533,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                           const FVector& Offset, TArray<FPartMotion>* Moving = nullptr, bool bOnlyArt=false,
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
                           bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr,
-                          TArray<FYardPart>* Outdoor=nullptr)
+                          TArray<FYardPart>* Outdoor=nullptr,int32 Layer=KoopScenery::Streets)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1541,7 +1541,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
     {
         const auto Variant = Value->AsObject();
         if (View.bBaseOnly && Variant->GetStringField(TEXT("tier")) != TEXT("base")) continue;
-        if (!KoopSurfaces::AllowVariant(*Variant,View.bCinematic)) continue;
+        if (!KoopSurfaces::AllowVariant(*Variant,View.bCinematic,Layer)) continue;
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
         const auto& Parts=Variant->GetArrayField(TEXT("parts"));
         const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
@@ -1564,7 +1564,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             {
                 auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
                     KoopSurfaces::SelectFinish(Outdoor && Variant->HasField(TEXT("yardFinish")),
-                        View.bCinematic && !View.bBaseOnly,*Group,*Variant,*Part->AsObject()));
+                        View.bCinematic && !View.bBaseOnly,*Group,*Variant,*Part->AsObject(),Layer));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -1697,7 +1697,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
                 if (View.bCinematic && !View.bBaseOnly)
                 {
-                    const auto Finish=KoopSurfaces::Relief(*Group,*Variant,*Part);
+                    const auto Finish=KoopSurfaces::InRange(KoopSurfaces::Relief(*Group,*Variant,*Part),Layer);
                     const FString Relief=KoopSurfaces::ReliefSuffix(Finish,*Part);
                     Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Garden)
@@ -1929,7 +1929,7 @@ void FKoopLiveView::PrefetchProps()
         {
             const auto Variant=Value->AsObject();
             if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
-            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic)) continue;
+            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic,Upload->Level)) continue;
             const auto& Parts=Variant->GetArrayField(TEXT("parts"));
             if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
                 (!bCinematic || Set.Transforms.Num()!=1)) continue;
@@ -1943,7 +1943,7 @@ void FKoopLiveView::PrefetchProps()
             {
                 Include(KoopSurfaces::PartPackage(*Part->AsObject(),
                     KoopSurfaces::SelectFinish(Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish")),
-                        bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject())));
+                        bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject(),Upload->Level)));
                 if (Roofs)
                 {
                     Include(Roofs->Package(*Variant,*Part->AsObject()));
@@ -1972,7 +1972,7 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     const bool bSingle=Set.Transforms.Num()==1;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
                              &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr,
-                             bSingle ? &Prepared.Outdoor : nullptr);
+                             bSingle ? &Prepared.Outdoor : nullptr,Upload->Level);
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
