@@ -121,6 +121,11 @@
 - `north-onsong.js`가 만든 전구와 전선 행렬을 원본 장면에서 읽습니다. 경사지의 전선은 두 끝의 높이를 따르고 중력 방향으로 처집니다. 원본이 행렬을 바꾸거나 기준 타일이 바뀔 때만 위치를 갱신합니다.
 - `KXB1`의 비트 값 8과 가로 시설물 전송이 모두 켜지고 모델이 있을 때만 `ONS1`을 보냅니다. 전구는 원본의 발광 세기를 따릅니다. 노면은 원본 조명표의 세기를 사용하며 기존 가로등과 조명 수 한도를 공유합니다. 실내, 단면 보기, `--base`에서는 끕니다. `node tools/pc/world/test-stops.mjs --sanitize`로 밝기와 경사, 장면 해제, 손상된 데이터를 점검합니다.
 
+### 남산서울타워 철골
+
+- [원본 생성기](../../scripts/blender/gen_hero_namsan_tower.py)가 만드는 빨간색과 흰색 철탑 부재, 난간과 지지대의 네 면으로 축과 반지름을 찾습니다. 같은 축에 구부린 강관 끝과 이음쇠를 추가합니다. 이음쇠 모양과 표면 굴곡은 근접 관찰을 위한 추정입니다. 탑 높이, 안테나 위치, 전경과 충돌은 원본을 유지합니다.
+- 시네마틱에서 Nanite가 가능하고 해당 등급에 PC 전용 모델이 없을 때만 보강한 기본 모델을 사용합니다. 공용 모델의 네 재질 지도와 하나의 재질 슬롯을 유지합니다. `tests/pc-unreal.mjs`에서 원본 GLB로 외곽, 면 방향과 입력이 바뀌었을 때의 복귀를 확인합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -245,6 +250,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Read bulb and cable transforms from the scene created by `north-onsong.js`. A wire on a hill follows both attachment heights and sags vertically. Refresh geometry only on a layout change or a tile rebase.
 - Send `ONS1` only when the model, street fixtures and bit value 8 of `KXB1` are available. Lenses take the original emission. Street illumination uses the source gain and shares the street light budget. Hide it indoors, in cutaways and with `--base`. Run `node tools/pc/world/test-stops.mjs --sanitize` to check intensity, shear, removal and malformed rows.
+
+### N Seoul Tower steel
+
+- Recover the axis and radius from the four sides of each mast member, railing or strut in the [source model](../../scripts/blender/gen_hero_namsan_tower.py). Form rolled tube ends and joint sleeves along these axes. The joint profiles and curvature are estimates for close views. Keep tower height, antenna locations, silhouette and collision aligned with the source.
+- Use this enhancement of the base in cinematic mode with Nanite. Dedicated PC tiers take precedence. Reuse all four original texture maps and one material slot. `tests/pc-unreal.mjs` exercises the bounds and face orientation against the original GLB and checks fallback on a changed paint layout.
 
 ### Convention floors
 

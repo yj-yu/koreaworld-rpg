@@ -68,6 +68,11 @@ public class KOOPWorld : ModuleRules
         string Contours = Tablet + File.ReadAllText(Returns).Replace("\r\n", "\n");
         string LetterKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Contours)));
         PublicDefinitions.Add("KOOP_LETTER_KEY=0x" + LetterKey.Substring(0, 16) + "ULL");
+        string Tower = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopNamsan.h");
+        ExternalDependencies.Add(Tower);
+        string Lattice = Tablet + File.ReadAllText(Tower).Replace("\r\n", "\n");
+        string NamsanKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Lattice)));
+        PublicDefinitions.Add("KOOP_NAMSAN_KEY=0x" + NamsanKey.Substring(0, 16) + "ULL");
         // Refresh only the affected gate parts for a change to one
         // material. All three also use the common KOOP_SURFACE_KEY.
         string GatePaint(string Part)

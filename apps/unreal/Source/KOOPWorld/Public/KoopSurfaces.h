@@ -287,7 +287,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan };
 
 // Do not match on a material name alone. Only an original base part
 // with the registered texture layout can acquire a relief.
@@ -300,12 +300,24 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
         bRaised && Lettering(Part)) return EFinish::ChannelLetters;
     if (Id==TEXT("models/heroes/ddp")) return PlazaSkin(Part) ? EFinish::Plaza : EFinish::Original;
-    if (Id!=TEXT("models/heroes/gwanghwamun-gate") && Id!=TEXT("models/heroes/sungnyemun") &&
+    const bool bTower=Id==TEXT("models/heroes/namsan-tower");
+    if (!bTower && Id!=TEXT("models/heroes/gwanghwamun-gate") && Id!=TEXT("models/heroes/sungnyemun") &&
         Id!=TEXT("models/heroes/heunginjimun")) return EFinish::Original;
     if (Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid")) ||
         Part.GetBoolField(TEXT("twoSided")) || Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
         !Part.HasTypedField<EJson::Object>(TEXT("maps"))) return EFinish::Original;
     const auto Maps=Part.GetObjectField(TEXT("maps"));
+    if (bTower)
+    {
+        if (!Part.GetBoolField(TEXT("nanite")) || Maps->Values.Num()!=4) return EFinish::Original;
+        for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow"),TEXT("normal"),TEXT("orm")})
+        {
+            double Channel;
+            if (!Maps->HasTypedField<EJson::Object>(Key) ||
+                !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) || Channel!=0.) return EFinish::Original;
+        }
+        return EFinish::Namsan;
+    }
     if (Maps->Values.Num()==1 && Part.GetBoolField(TEXT("nanite")) &&
         Part.GetNumberField(TEXT("vertices"))>=1000 && Maps->HasTypedField<EJson::Object>(TEXT("albedo")))
     {
@@ -330,6 +342,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish)
 {
+    if (Finish==EFinish::Namsan)
+    {
+        constexpr uint64 Stamp=KOOP_NAMSAN_KEY;
+        return FString::Printf(TEXT("_Namsan%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::ChannelLetters)
     {
         constexpr uint64 Stamp=KOOP_LETTER_KEY;

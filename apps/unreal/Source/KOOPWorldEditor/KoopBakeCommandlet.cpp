@@ -20,6 +20,7 @@
 #include "KoopPlazaFold.h"
 #include "KoopGateRelief.h"
 #include "KoopChannelLetters.h"
+#include "KoopNamsan.h"
 #include "KoopGateTiles.h"
 #include "KoopGateTimber.h"
 #include "Engine/Texture2D.h"
@@ -559,6 +560,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
         if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
         const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
+            Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
         UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Label,Panels.Vertices,Panels.Indices/3);
@@ -571,6 +573,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
+    const bool bTower=Finish==KoopSurfaces::EFinish::Namsan;
     const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
     TArray<uint8> Day;
@@ -579,8 +582,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     {
         const auto Map=Pair.Value->AsObject();
         const FString Key=Map->GetStringField(TEXT("name")),Hash=Map->GetStringField(TEXT("hash"));
-        const uint32 Size=bPlaza && Pair.Key==TEXT("glow") ? 2048u : 1024u;
-        const uint32 Mode=Pair.Key==TEXT("normal") ? 2u : 0u;
+        const bool bHalf=bTower && (Pair.Key==TEXT("glow") || Pair.Key==TEXT("orm"));
+        const uint32 Size=bHalf ? 512u : bPlaza && Pair.Key==TEXT("glow") ? 2048u : 1024u;
+        const uint32 Mode=Pair.Key==TEXT("normal") ? 2u : bTower && Pair.Key==TEXT("orm") ? 1u : 0u;
         TArray<uint8> Other;
         const bool bDay=Pair.Key==TEXT("albedo");
         TArray<uint8>& Raw=bDay ? Day : Other;
@@ -590,6 +594,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
+    }
+    if (bTower)
+    {
+        KoopNamsan::Tower Tower;
+        return Tower.Form(Input) && Save(Tower,nullptr);
     }
     if (Finish==KoopSurfaces::EFinish::GateTimber)
     {

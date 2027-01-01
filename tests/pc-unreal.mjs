@@ -67,6 +67,10 @@ try {
   writeFileSync(join(out,'plaza.kwm'),encodeMesh(shell,skin,true,surfaceCoordinates(skin)));
   writeFileSync(join(out,'plaza.kwt'),await encodeTexture(paint.getBaseColorTexture().getImage(),0,
     wrap.getWrapS(),wrap.getWrapT()));
+  const tower=await readModel(readFileSync(join(root,'public/models/heroes/namsan-tower.glb')),'models/heroes/namsan-tower');
+  const [mast]=tower.getRoot().listNodes().filter(n=>n.getMesh());
+  const [painted]=mast.getMesh().listPrimitives();
+  writeFileSync(join(out,'tower.kwm'),encodeMesh(mast,painted,true,surfaceCoordinates(painted)));
   for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
     const id='models/heroes/'+name;
     const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
@@ -97,7 +101,7 @@ try {
     }
     assert(roof && sign && roof===sign && wood===sign,id);
   }
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates']) {
+  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
