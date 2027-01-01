@@ -36,7 +36,8 @@ test('absence can be handed to another resident and cancellation pays nothing', 
 });
 test('revisiting the same county on the same day cannot duplicate the reward', () => {
   const life = fakeLife(); const rewards = []; const at = Date.UTC(2027, 0, 2, 12);
-  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storage(), now: () => at });
+  const labels = [];
+  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, onLabel: x => labels.push(x), storage: storage(), now: () => at });
   const finishJob = () => {
     schedule.start({ county: { name: '남원시' }, role: 'job' });
     schedule.step({ hour: 12, at }); life.finish(); schedule.step({ hour: 13, at });
@@ -45,7 +46,7 @@ test('revisiting the same county on the same day cannot duplicate the reward', (
   finishJob(); finishJob();
   assert.equal(schedule.current().outcome, 'work-branch');
   assert.equal(schedule.current().revisit, true);
-  assert.match(schedule.current().window?.labelEn || '', /Afternoon|Evening/);
+  assert.ok(labels.some(x => /Afternoon work errand|Evening neighbor meal|Revisit/.test(x)));
   assert.equal(rewards.length, 1);
 });
 console.log('[PASS] county life schedule handoff, restore, branches and reward guard');
