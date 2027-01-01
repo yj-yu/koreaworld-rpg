@@ -20,6 +20,7 @@ import { musanMarket } from '../../public/app-ext/north-world.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
 import { paddyLane } from '../../public/app-ext/north-world.js';
 import { fuelCourts } from '../../public/app-ext/north-world.js';
+import { fishSoup } from '../../public/app-ext/north-world.js';
 import { jadeRow } from '../../public/app-ext/north-world.js';
 import { foodStreet } from '../../public/app-ext/north-world.js';
 import { pasture } from '../../public/app-ext/north-world.js';
@@ -1628,6 +1629,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...ryonphoGardens,key:'ryonphoGardens'},{...taebong,key:'taebong'},
   {...kilju,key:'kilju'},
   {...paddyLane,key:'paddyLane'},
+  {...fishSoup,key:'fishSoup'},
   {...jadeRow,key:'jadeRow'},
   {...foodStreet,key:'foodStreet'},
   {...pasture,key:'pasture'},
@@ -4749,6 +4751,49 @@ for(const p of heritage) {
   }
   await local.prime(0,0,collider);
   assert.ok(!pump());assert.equal(local.deck(a.x,a.z),undefined);
+}
+
+// Hamhung. Interrupt an approach, then return to the soup shop twice.
+{
+  const {x,z}=fishSoup;
+  const pos={x:49498.38894,z:-259927.94245},game=globalThis.__game;
+  const name='KP Hamhung kitchen',actors='KP Hamhung porters';
+  function empty(){
+    assert.ok(!scene.getObjectByName(name)&&!scene.getObjectByName(actors));
+    assert.equal(local.deck(pos.x,pos.z),undefined);
+  }
+  empty();
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;empty();
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    displayHour=12;game.env=undefined;game.weather={mode:'clear'};
+    for(let i=0;i<2;i++){
+      await local.prime(x,z,collider);
+      const m=scene.getObjectByName(name),p=scene.getObjectByName(actors);
+      const visit=k=>{
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(18601,pos);
+      };
+      visit('autumn');
+      assert.ok(m&&p&&p.visible);
+      assert.ok(Math.abs(local.deck(pos.x,pos.z)-10.15)<.16);
+      displayHour=18;visit('autumn');assert.ok(!p.visible);
+      game.env={pinnedTod:'noon'};visit('autumn');assert.ok(p.visible);
+      displayHour=12;game.env={pinnedTod:'night'};visit('autumn');assert.ok(!p.visible);
+      game.env=undefined;visit('autumn');assert.ok(p.visible);
+      assert.equal(m.geometry.drawRange.count,m.geometry.index.count);
+      visit('bare');
+      assert.ok(p.visible&&m.geometry.drawRange.count<m.geometry.index.count);
+      await local.prime(0,0,collider);
+      empty();assert.ok(!m.parent&&!p.parent);
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
 }
 
 // Rajin, abandon the first request, enter again and take the street

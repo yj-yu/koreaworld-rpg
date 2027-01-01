@@ -218,7 +218,13 @@ try {
   globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: weekday traffic density (the weekend curve thins the cars)
 
   const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight();
+  scene.add(sun);
   const gangnam = new THREE.Vector3(4377, 0, 7606);
+  sun.target.position.copy(gangnam);
+  sun.position.copy(gangnam).add(new THREE.Vector3(200, 350, 100));
+  sun.shadow.camera.right = 140;
+  sun.castShadow = true;
   const st = { pos: gangnam.clone(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   // Mock building obstacle box near Gangnam intersection to confirm 0 building intrusion
   const buildingBoxes = [[4388, 7618, 4398, 7628]];
@@ -264,7 +270,7 @@ try {
   const hulls = ims['traffic-shadow-hulls'];
   assert.ok(hulls.castShadow && (hulls.layers.mask & 1) === 0, 'the shadow batch stays out of the colour pass');
   assert.ok(hulls.instanceMatrix.count >= 2 * trafficMeta.agentSpec.reduce((n, a) => n + a[3], 0), 'two boxes for every vehicle slot');
-  assert.ok(ims['traffic-light-poles-lo'].castShadow && Object.keys(ims).every(k => !/^traffic-.+-lo$/.test(k) || k === 'traffic-light-poles-lo' || !ims[k].castShadow), 'signal posts cast, vehicle models do not');
+  assert.ok(Object.keys(ims).every(k => !/^traffic-.+-lo$/.test(k) || !ims[k].castShadow), 'the shared boxes cast for vehicles and signal posts');
   assert.equal(ims['traffic-light-poles-lo'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
   assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 168, 'Road signs: 120 heads + 48 intersection-name plates in the same mesh');
 
@@ -431,6 +437,29 @@ try {
       scene.onBeforeRender({}, scene, camera);
       assert.equal(lenses.instanceColor.version, version, 'no repeat upload on an unchanged view');
     }
+
+    // Park a blue city bus 45 m behind the camera on the first view.
+    // The signal heads and the bus should change colour slots as we
+    // turn, but the sun must get the very same set of boxes every time.
+    const bus = traffic.root.getObjectByName('traffic-blueBus');
+    const saved = new THREE.Matrix4(), originalCount = bus.count;
+    bus.getMatrixAt(0, saved);
+    bus.setMatrixAt(0, new THREE.Matrix4().makeTranslation(gangnam.x, 0, gangnam.z - 45));
+    bus.count = Math.max(1, originalCount);
+    const samples = [];
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      camera.lookAt(gangnam.x + Math.sin(angle) * 50, 4, gangnam.z + Math.cos(angle) * 50);
+      camera.updateMatrixWorld();
+      scene.onBeforeRender({}, scene, camera);
+      const boxes = hulls.instanceMatrix.array.slice(0, hulls.count * 16);
+      samples.push(boxes);
+    }
+    const hasBus = boxes => boxes.some((v, i) => i % 16 === 14 && Math.abs(v - gangnam.z + 45) < 3 && Math.abs(boxes[i - 2] - gangnam.x) < 2);
+    assert.ok(samples[0].length >= 6 * 16, 'room for both the bus and the nearest post');
+    assert.ok(samples.every(hasBus), 'a bus behind the viewer still shades the street');
+    assert.ok(samples.every(a => a.length === samples[0].length && a.every((v, i) => v === samples[0][i])), 'a turn does not repack the shadow');
+    bus.setMatrixAt(0, saved); bus.count = originalCount;
 
     // Look up from a lower road as the arm tips over the edge. A sphere
     // centred three metres above the foot loses even the visible lens.

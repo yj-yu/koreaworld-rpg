@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-seokbong-103-104",
+  "kind": "landmark",
+  "name": "Daejeon residential towers 103, 104",
+  "files": [
+    "models/heroes/daejeon-seokbong-103-104.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4190149,
+    36.4519078
+  ],
+  "notes": "Original meshes and lighting from scripts/gen-regional-highrises.mjs. Plans from KR tiles and OpenStreetMap contributors (ODbL). Doors, facade details, roof fittings and lighting estimated. See audit/regional-landmarks/regional-apartments.md for height records and estimates."
+}

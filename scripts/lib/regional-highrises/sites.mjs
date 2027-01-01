@@ -1,3 +1,6 @@
+import { upgraded } from '../regional-apartments/sites.mjs';
+import { oldPins } from '../campus-town/sites.mjs';
+import { east } from '../ungcheon/sites.mjs';
 import { existing } from '../unjeong/sites.mjs';
 
 // KR tile centres and heights are kept separate from the architectural
@@ -35,7 +38,7 @@ function ilsan(row) {
 
 // Existing IDs keep their original location in saved visits. Apartment
 // numbers follow the map, independent of the order in the game.
-const updates = new Map(existing.map(site => [site.id, site]));
+const updates = new Map(existing.concat(east, oldPins, upgraded).map(site => [site.id, site]));
 for (const [suffix, number] of [['a', 105], ['b', 104]]) {
   updates.set(goyang + '-rise-' + suffix, ilsan(yCity.find(row => row.number === number)));
 }

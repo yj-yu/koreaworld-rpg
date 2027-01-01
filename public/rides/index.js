@@ -9,6 +9,8 @@ const PARKS = [
     load: () => import('./regional/seoulland.js').then(m => m.createSeoulLand) },
   { at: [35.8371, 129.2818], see: 620, name: 'gyeongjuWorld',
     load: () => import('./regional/gyeongju.js').then(m => m.createGyeongju) },
+  { at: [37.551436, 127.0838], see: 410, name: 'neungdongRides',
+    load: () => import('./neungdong/park.js').then(m => m.createNeungdong) },
 ];
 
 // The interaction service appends providers and has no unregister. Share one

@@ -337,6 +337,10 @@ export const fuelCourts=[
   {x:-109335.57509,z:-107021.15121,angle:253.72,y:39.8,court:2,pads:[[0,0,31,23,39.8,10]]}
 ];
 
+// Photo of a shop and a handcart in Hamhung. The address is
+// uncertain. Use the street edge of w247891470 by the divided road.
+export const fishSoup={x:49506.951172,z:-259919.796875,y:10,angle:134.836958,lat:39.909175051};
+
 // Sepho Tableland, six mapped buildings. One terrace for each
 // barn and the accompanying house. Leave the road at its mapped height.
 export const pasture={x:33360.812174,z:-112738.657551,y:645.31,angle:53.9547941,lat:38.58262,
@@ -554,6 +558,9 @@ const rimhan={x:-30027.7,z:-26545.82,y:14.5,angle:-46.3,pads:[
   [135,15,23,41,13.5,10,4.3],
   [169.5,53,49,22,13.62,9,4.3]
 ],clear:[[12.45,17.14,44,5.2,null,0,7.3]]};
+
+// The field inside the bend in the Chongchon. OSM w401717984.
+export const harrowSite={x:-77021.50876,z:-265725.99645,y:71.315,angle:45.64958};
 
 export const jungphyongGreen={x:232700,z:-443489};
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
@@ -1716,6 +1723,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     sinanju: [39.601679578, 125.604427882, 275.1908507, -0.149],
     wonsanPumps: [39.139393168, 127.382172495, 111.9185, -0.1],
     munmyongPumps: [38.531009145, 125.739045751, 303.7425, -0.084],
+    fishSoup: [39.909248467, 127.538968476, 132.5973, -0.025],
     haeanGate: [42.244025588, 130.301780519, 174.94, -0.135],
     jadeRow: [42.251290228, 130.300043733, 150.0399838, -0.064],
     shoreLane: [42.201138892, 130.313498937, 114.5234, 0.006],
@@ -1880,6 +1888,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '희천려관' ? 'innHuichon'
       : name === '원산 연유판매소 (외관 추정)' ? 'wonsanPumps'
       : name === '사리원 문명 연유판매소' ? 'munmyongPumps'
+      : name === '함흥 생선국집과 배추 수레 (위치 추정)' ? 'fishSoup'
       : name === '온성 남양농장' ? 'namyang'
       : name === '송학리 농촌마을' ? 'songhak'
       : name === '중평 농장마을' ? 'jungphyongVillage'
@@ -2356,6 +2365,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const jetty=streetDisplays([bipaPier],'north-bipa-pier.js',334);
   const cottagesAtUnpha=streetDisplays([taechong],'north-taechong.js',494);
   const pumps=streetDisplays(fuelCourts,'north-fuel-court.js',172,52);
+  const broth=streetDisplays([fishSoup],'north-hamhung-turn.js',246,63);
   const jade=streetDisplays([jadeRow],'north-rajin-front.js',306,84);
   const portico=streetDisplays([{x:-64828.89,z:-291320.115}],'north-huichon-street.js',209);
   const threshing=streetDisplays([namyang],'north-namyang.js',234);
@@ -2369,6 +2379,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const wihwa=streetDisplays([wihwaFarm],'north-wihwa.js',670);
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
+  const tiller=streetDisplays([harrowSite],'north-paddy-road.js',151,38);
   const riceWorks=streetDisplays(ricePaths,'north-rice-fields.js',257,51);
   const paddyFish=streetDisplays([samjigang],'north-samjigang.js',248);
   const harvest=streetDisplays([migok],'north-migok.js',382);
@@ -2656,6 +2667,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     cycles?.frame(now,pos,light);
     potatoField.current?.frame(now,pos);
     oxLane.current?.frame(now,pos,light);
+    broth.current?.frame(now,pos,light);
     jade.current?.frame(now,pos,light);
     cargoTruck.current?.frame(now,pos);
     diners.current?.frame(now,pos,light);
@@ -2846,6 +2858,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(launch)work.push(launch);
     const pumpView=pumps.refresh(x,z,collider);
     if(pumpView)work.push(pumpView);
+    const atHamhung=broth.refresh(x,z,collider);
+    if(atHamhung)work.push(atHamhung);
     const shopsAtRajin=jade.refresh(x,z,collider);
     if(shopsAtRajin)work.push(shopsAtRajin);
     const stepsAtHotel=portico.refresh(x,z,collider);
@@ -2872,6 +2886,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(streetLights)work.push(streetLights);
     const green=pergola.refresh(x,z,collider);
     if(green)work.push(green);
+    const plough=tiller.refresh(x,z,collider);
+    if(plough)work.push(plough);
     const wetFields=riceWorks.refresh(x,z,collider);
     if(wetFields)work.push(wetFields);
     const pond=paddyFish.refresh(x,z,collider);
@@ -3111,6 +3127,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       jetty.release();
       cottagesAtUnpha.release();
       pumps.release();
+      broth.release();
       jade.release();
       portico.release();
       threshing.release();
@@ -3124,6 +3141,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       wihwa.release();
       birches.release();
       pergola.release();
+      tiller.release();
       riceWorks.release();
       paddyFish.release();
       harvest.release();
@@ -3171,7 +3189,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
         ||chilboYards.current||terracedHomes.current||riceWorks.current||insamField.current||teaPlot.current
         ||onjongLane.current||jangjaLanding.current||hyoksinSquare.current||hillFarms.current
         ||portHomes.current||tileAlley.current||grazing.current||cargoTruck.current||diners.current
-        ||fanDance.current||jade.current||chongjinYard.current||oxLane.current
+        ||fanDance.current||broth.current||jade.current||chongjinYard.current||oxLane.current
         ||pegaeSlope.current||pegaeLift.current||plaza?.frame||gliders?.frame||rollers?.frame
         ||brook.current||pens.current||intercity.current||potatoField.current ? fleet : vehicles;
     },
@@ -3349,6 +3367,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       stationSquare.current?.watch(treeSeason,light,pos);
       parkGate.current?.watch(treeSeason);
       cottagesAtUnpha.current?.watch(pos,treeSeason,light);
+      broth.current?.watch(treeSeason);
       jade.current?.watch(treeSeason,light,pos);
       portico.current?.watch(treeSeason);
       threshing.current?.watch(treeSeason,light,pos);

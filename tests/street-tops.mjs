@@ -7,7 +7,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { THINGS, topsOf, boxTop, createStreetTops, footing } from '../public/carjack/street-tops.js';
 import { createStanding, ledge, spot } from '../public/carjack/car-climb.js';
-import { streetCovers } from '../public/carjack/street-decks.js';
+import { createStreetDecks, streetCovers } from '../public/carjack/street-decks.js';
 import { createVault } from '../public/interact/vault.js';
 
 const near = (a, b, e, why) => assert.ok(Math.abs(a - b) < e, `${why}: ${a} instead of ${b}`);
@@ -60,6 +60,40 @@ function box(kind, x = 0, y = 0, z = 0, yaw = 0, sx = 1, sy = 1, sz = 1) {
 { // turned, moved and stretched: a fountain made wider is not taller
   const [f] = topsOf(box('plaza-fountain-rect', 10, 5, 20, .7, 3, 1, 3)); near(f.y + f.h, 5.5, 1e-6, 'rim'); near(f.hw, .45, 1e-6, 'width'); near(f.x, 10 + Math.sin(.7) * 5.55, 1e-6, 'x'); near(f.z, 20 + Math.cos(.7) * 5.55, 1e-6, 'z');
   assert.deepEqual(topsOf({ ...box('sedge-planter'), kind: '' }), []); assert.deepEqual(topsOf({ ...box('sedge-planter'), kind: 'seoul-bollard-fence' }), [], 'a plain fence needs no measured profile');
+}
+{ // A busy block must give the same answers as testing each tilted roof
+  // separately, including just inside and outside the reused search area.
+  const empty = () => createStreetDecks(() => null, []);
+  const block = empty(), single = [];
+  function add(x, y, z, i) {
+    const a = new Float64Array(16), c = Math.cos(i), s = Math.sin(i);
+    a[0] = c * 1.8; a[2] = -s * 1.8; a[5] = 1; a[8] = s * .7; a[10] = c * .7;
+    a[12] = x; a[13] = y; a[14] = z;
+    const one = empty(), sheet = streetCovers.get(i % 2 ? 'seoul-crosswalk-shade' : 'market-stall-awning');
+    for (const d of [one, block]) d.cover(a, 0, false, null, sheet);
+    single.push(one);
+  }
+  for (let i = 0; i < 25; i++) add(i % 5 * 4 - 8, i % 3, Math.floor(i / 5) * 3 - 6, i);
+  for (const x of [-32, -7.9, -6, -5.9, 0, 1.99, 2, 2.01, 8, 33]) {
+    for (const z of [3, 1.01, 1, .99, 0, -6]) {
+      assert.equal(block.top(x, z, 6), Math.max(...single.map(d => d.top(x, z, 6))));
+      assert.equal(block.ceil(x, z, 0, 6), Math.min(...single.map(d => d.ceil(x, z, 0, 6))));
+      for (const drift of [.09, 1, 17]) {
+        const p = V(x, 1.5, z), q = V(x, 1.5, z);
+        block.slide(p, x - drift, z, 0);
+        for (const d of single) d.slide(q, x - drift, z, 0);
+        assert.deepEqual([p.x,p.z],[q.x,q.z]);
+      }
+    }
+  }
+  assert.equal(block.top(33,0,5), -Infinity);
+  add(33,0,0,0);
+  assert.ok(block.top(33,0,5)>2, 'new cover invalidates nearby candidates');
+  const grip = block.lip({x:33,y:1,z:2.5},0,-1,2.5);
+  assert.ok(grip && grip.edge > 1.8 && grip.now().y === block.top(33, grip.now().z, 5));
+  block.clear();
+  assert.equal(block.top(33,0,5), -Infinity, 'unloaded covers release their old support');
+  assert.equal(block.ceil(33,0,0,5), Infinity);
 }
 const DT = 1 / 60;
 function world(...boxes) {

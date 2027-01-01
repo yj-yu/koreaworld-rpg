@@ -156,6 +156,16 @@ Opposite the market in Rajin (42.25124, 130.31523), look for the 자전거보관
 
 At **Wonsan Fuel Station (estimated exterior)** the open trusses rise over two rows of pumps. Look for the green diamonds on the office. Another stop with a flat canopy stands about 407 m to the northeast. At **Sariwon Munmyong Fuel Station** the lane runs between tiled columns beside a two-storey shop. The shapes and signs are estimates from photographs. Both places are exterior scenes. The meters stay at zero and there is no fuel purchase.
 
+### 함흥 생선국집 앞 보도 / Hamhung fish soup shop
+
+**함흥 생선국집과 배추 수레 (위치 추정)**을 찾으면 함흥역에서 남서쪽으로 뻗은 길에 닿는다. 창 위에 철사를 둥글게 걸어 두었다. 녹색 문 앞에서 몸을 돌리면 자전거의 바구니와 짐받이가 보인다. 길가에는 밑동을 희게 칠한 가로수가 서 있다. 가게는 외관만 있다.
+
+오전 7시부터 오후 5시 반 전까지 두 사람이 보도를 따라 수레를 옮긴다. 한 사람은 앞에서 손잡이를 당기고 한 사람은 뒤에서 배추가 쏠리지 않게 받친다. 두 사람은 가을과 겨울, 눈 오는 날에 겉옷과 목도리를 두른다. 폭풍이 불면 수레를 볼 수 없다. 동작 줄이기를 켜면 가게 앞에 멈춘 모습으로 나온다. 두 사람은 인구 통계에 들어가지 않는다. 위치와 시각은 [사진을 바탕으로 추정](NORTH_PHOTOS.md#hamhung-broth)했다.
+
+Search for **Hamhung Fish Soup Shop and Cabbage Cart (approximate location)** southwest of the station. Look above the windows for loops of wire and along the kerb for whitewashed trees. A roadster stands outside the green door. Only the exterior is modelled.
+
+Two people move the cart between 07:00 and 17:30. One pulls the handles while the other steadies the cabbages. They put on padded jackets and scarves in autumn, winter or snow. The cart stays off the street in a storm. Reduced motion holds it still in front of the shop. Both figures are excluded from population counts. The location and hours are estimates.
+
 ### 함흥 신흥관 / Sinhung Restaurant, Hamhung
 
 지도에서 **함흥 신흥관**을 고르면 분수 뒤로 흰 박공과 청록색 기와가 겹쳐 보인다. 정원 한쪽에 선 둥근 분수는 중심에서 금속관이 여러 방향으로 뻗어 있다. 큰길에서 돌길을 따라 여덟 계단을 오르면 긴 회랑에 닿는다. 위를 보면 창살과 처마를 받치는 공포가 보인다. 건물 가운데는 하늘이 보이는 안뜰 두 곳이 있다.
@@ -1748,6 +1758,14 @@ The [photographs and maps](NORTH_PHOTOS.md#glasshouses) show broad production ha
 From **Sariwon Folk Street Entrance**, look for the griddle under the eaves. The cook glances up at visitors after turning a pancake. Look above the stack of bowls for a red funnel on the blue rack. Walk past the tray of rice cakes to see two players take turns moving their chariots on a stone janggi table. The griddle and the empty seats stay out overnight.
 
 [사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sariwon-food)
+
+### 청천강 굽이의 써레 / A harrow on the Chongchon floodplain
+
+[강 굽이의 농로](https://www.openstreetmap.org/way/401717983)에서 두 줄로 눌린 흙을 따라가면 붉은 깃발이 보인다. 파란 운전실과 붉은 엔진 덮개를 단 뜨락또르 뒤에 써레를 걸었다. 앞바퀴에는 고무가 둘렸지만 뒤쪽은 쇠살 사이로 들판이 보인다. 써레의 두 줄 이빨은 앞뒤가 어긋나 있다.
+
+From the [track inside the river bend](https://www.openstreetmap.org/way/401717983), follow two wheel marks to a red flag. The tractor has a blue cab, a red bonnet and small front tyres. You can see the field through the open cage wheels at the back. Walk around to the hitch to see the two staggered rows of teeth on the harrow.
+
+[사진과 위치 / Photographs and location](NORTH_PHOTOS.md#chongchon-field)
 
 ### 안변과 철산 논길 / Paddy paths in Anbyon and Cholsan
 

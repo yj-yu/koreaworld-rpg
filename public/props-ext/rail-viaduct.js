@@ -222,7 +222,8 @@ export function setPier(quad, { x, z, y, ux, uz, slope, lanes, near, ok, floor, 
 
 // 승강장 위 구조: 지붕(완만한 박공, 밑면은 등이 든 천장), 가로보와 가새, 기둥, 스크린도어, 바깥벽.
 // X, Z = 다각형 점, em = 변마다 선로 쪽이면 '1', near = 자세히, psd = 스크린도어를 세우는 역(서울)
-export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, walls, spanned }) {
+export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, walls, spanned, style, boards }) {
+  const beam = style?.beam || STEEL;
   let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += X(i); cz += Z(i); } cx /= n; cz /= n;
   let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = X(i) - cx, dz = Z(i) - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
   const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), nx = -uz, nz = ux;
@@ -281,11 +282,28 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, wall
     if (!paint !== !after) for (const s of [0, 1]) quad(P(t, c[s], E), P(t, c[2], E + rise), P(t, c[2], E + .3 + rise), P(t, c[s], E + .3), WHITE);
     if (near && (paint || after)) {
       // 가로보(지붕 물매를 따름)와 두 칸마다 기둥, 가새
-      for (const s of [0, 1]) quad(P(t, c[s], E - .1), P(t, c[2], E - .16 + rise), P(t, c[2], E + .02 + rise), P(t, c[s], E + .02), STEEL);
+      for (const s of [0, 1]) quad(P(t, c[s], E - .1), P(t, c[2], E - .16 + rise), P(t, c[2], E + .02 + rise), P(t, c[s], E + .02), beam);
+      if (boards && k % 8 === 3 && w > 4) {
+        const [x, , z] = P(t, c[2], Y);
+        boards.push([x, z, ux, uz, 3.25]);
+        for (const s of [-1, 1]) {
+          const o = c[2] + s * 1.16;
+          quad(P(t, o - .025, Y + 3), P(t, o + .025, Y + 3),
+            P(t, o + .025, E + rise - .22), P(t, o - .025, E + rise - .22), style.post);
+        }
+      }
       if (k % 2 === 0 && k && k < bays && w > 2.6) {
-        const o = c[2], q = (dt, dn) => P(t + dt, o + dn, 0), R = [[-.14, -.14], [.14, -.14], [.14, .14], [-.14, .14]];
-        for (let i = 0; i < 4; i++) { const u = q(...R[i]), v = q(...R[(i + 1) % 4]); quad([u[0], Y, u[2]], [v[0], Y, v[2]], [v[0], E + rise, v[2]], [u[0], E + rise, u[2]], STEEL); }
-        for (const s of [-1, 1]) quad(P(t, o + .1 * s, Y + 2.75), P(t, o + .1 * s, Y + 2.95), P(t, o + w * .3 * s, E + rise * .4), P(t, o + w * .3 * s, E + rise * .4 - .14), STEEL);
+        const o = c[2], q = (dt, dn) => P(t + dt, o + dn, 0), R = style?.column || [[-.14, -.14], [.14, -.14], [.14, .14], [-.14, .14]];
+        for (let i = 0; i < R.length; i++) {
+          const u = q(...R[i]), v = q(...R[(i + 1) % R.length]);
+          const face = (a, b, colour) => quad([u[0], a, u[2]], [v[0], a, v[2]], [v[0], b, v[2]], [u[0], b, u[2]], colour);
+          if (style) {
+            face(Y, Y + 1.35, style.post);
+            face(Y + 1.35, Y + 1.65, style.band);
+            face(Y + 1.65, E + rise, style.post);
+          } else face(Y, E + rise, STEEL);
+        }
+        for (const s of [-1, 1]) quad(P(t, o + .1 * s, Y + 2.75), P(t, o + .1 * s, Y + 2.95), P(t, o + w * .3 * s, E + rise * .4), P(t, o + w * .3 * s, E + rise * .4 - .14), beam);
       }
     }
     prev = c; pt = t;
@@ -404,11 +422,18 @@ void finishRail(inout vec3 base, inout vec3 emission) {
     // Platform screen doors: 5 m door pitch, header with a light strip.
     float s=vR.x, y=vR.y-9.6;
     float at=abs(fract(s/5.)-.5)*5.;
-    float frame=hallBand(hallSeam(vec2(s),vec2(1.25)).x,.035,px.x);
+    float seam=hallSeam(vec2(s),vec2(1.25)).x;
+    float frame=hallBand(seam,.035,px.x);
     float leaf=hallBand(abs(at-1.),.06,px.x);
     float head=smoothstep(2.0-px.y,2.0+px.y,y), kick=1.-smoothstep(.22-px.y,.22+px.y,y);
     float metal=clamp(max(max(frame*step(1.,at),leaf),max(head,kick)),0.,1.);
-    vec3 glass=base*(.8+.3*y);
+    // Recessed gaskets around fixed and sliding panes, with a safety
+    // strip across the glass. Thin parts fade at subpixel scale.
+    float rim=min(min(abs(at-1.),min(at,seam+step(at,1.))),min(abs(y-.22),abs(y-2.)));
+    float gasket=hallBand(rim,.062,max(px.x,px.y))*detail;
+    vec3 glass=base*(.58+.44*y)*(1.-.76*gasket);
+    float band=hallBand(abs(y-.93),.026,px.y)*detail;
+    glass=mix(glass,vec3(.37,.046,.023),band);
     base=mix(glass,vec3(.60,.63,.65),metal);
     float strip=hallBand(abs(y-2.12),.03,px.y);
     emission+=vec3(.95,.93,.85)*(strip*(.25+.6*hallNight)+(1.-metal)*hallNight*.05);

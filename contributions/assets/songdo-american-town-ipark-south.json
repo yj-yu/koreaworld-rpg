@@ -1,0 +1,19 @@
+{
+  "id": "songdo-american-town-ipark-south",
+  "kind": "landmark",
+  "name": "South residential tower on the American Town square, Songdo, Incheon",
+  "files": [
+    "models/heroes/songdo-american-town-ipark-south.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6621588,
+    37.3849227
+  ],
+  "notes": "Original mesh and light maps from scripts/gen-regional-highrises.mjs. KR footprint data from OpenStreetMap contributors (ODbL). Podiums, entrances, plant, screens and night lighting estimated. See audit/regional-landmarks/campus-town.md for heights and sources."
+}

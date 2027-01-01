@@ -26,6 +26,18 @@ const { max: Mmax, min: Mmin, abs: Mabs, hypot: Mhypot, atan2: Matan2, floor: Mf
 
 export const POLE = { H: 11.6, SPACING: 40, START: 10, EDGE: 1.2, JUNCTION: 8, JUNCTION_ALLEY: 5, TRANSFORMER_P: 0.25, CLS: [3, 4, 5, 6], C3_MAX_W: 9 };
 
+// Under the three railway spans at Galwol-dong, overhead utility lines
+// would run through the walls or touch the contact wires. Include the
+// crossarms at the portals. Extents checked against props-ext/galwol.js.
+// Street furniture can load before the player reaches the rail layer.
+export function underGalwol(x, z, pad = 0) {
+  if (x < -631 - pad || x > -579 + pad || z < 2372 - pad || z > 2765 + pad) return false;
+  const d = x + 600;
+  return Mabs(z + .15238 * d - 2385.38) < 9.3 + pad ||
+    x > -617 - pad && Mabs(z + .09545 * d - 2472.24) < 5.8 + pad ||
+    x > -621 - pad && Mabs(z + .212 * d - 2746.15) < 14.6 + pad;
+}
+
 const TALL = 27, SEEN = 35, ACROSS = 20;
 /**
  * Inside an apartment complex, or between towers: a building of nine floors or more within 35 m and no house within 20 m. A complex takes
@@ -202,12 +214,14 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
     // covered market streets: no pole under an arcade roof, from the market models (D.arcadeIndex) or the roofs market-arcade-look.js
     //   puts over mapped streets (market-lanes.js LANES: Mangwon, Tongin, Yeongcheon), same rule: half the width + 1.5 m
     const inModel = D.arcadeIndex?.(toX, toZ) || (() => false);
-    const underRoof = (x, z) => inModel(x, z) || LANES.some(l => laneDistance(x, z, l.line) < l.w / 2 + 1.5);
+    const underRoof = (x, z) => underGalwol(x, z) || inModel(x, z) || LANES.some(l => laneDistance(x, z, l.line) < l.w / 2 + 1.5);
     // height of the market roof over a point, for the wires of the poles within a span of it (the ridge of laneRoof and of the raised crossings, market-arcade-look.js)
     const roofNear = p => {
       const L = LANES.filter(l => laneDistance(p.x, p.z, l.line) < 60), C = CROSSINGS.filter(q => Math.hypot(q[0] - p.x, q[1] - p.z) < 60);
-      if (!L.length && !C.length) return null;
+      const rail = underGalwol(p.x, p.z, 65);
+      if (!rail && !L.length && !C.length) return null;
       return (x, z) => {
+        if (rail && underGalwol(x, z)) return Infinity;
         let up = 0;
         for (const l of L) if (laneDistance(x, z, l.line) < l.w / 2 + .3) up = Math.max(up, l.eave + l.w * .15 + .4);
         for (const q of C) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + .3) up = Math.max(up, q[4] || 7.5 + q[2] * .2);

@@ -237,6 +237,19 @@ assert.ok(TOP.streetlights === 10 && BODY === .4, 'the posts of the street are a
     assert.ok(p.y+1.7<=under+.001, 'head stays below shelter');
   }
   assert.equal(p.y,0);
+  // At 20 fps the last 25 mm of upward motion end at zero velocity.
+  // The lower face of this scaled shelter is inside that interval.
+  rain.setMatrixAt(0, at(30,32).scale(new THREE.Vector3(1,1.16,1)));
+  cj.update(.5);
+  const soffit = c.roadCeilAt(30,32,0,3);
+  assert.ok(soffit>2.9 && soffit<2.925);
+  for (const dt of [1/20, 1/17]) {
+    p.set(30,0,32); keys.add('Space'); updateWalk(dt); keys.clear();
+    let peak = p.y;
+    for (let i=0;i<18;i++) { updateWalk(dt); peak = Math.max(peak,p.y); }
+    assert.ok(Math.abs(peak+1.7-soffit)<.001, 'jump apex stops at the underside: '+[peak+1.7,soffit]);
+    assert.equal(p.y,0);
+  }
   p.set(39.5,0,26); p.y = foot(p,35); walker.camYaw = Math.PI;
   keys.add('KeyW');
   for (let i=0;i<24;i++) {

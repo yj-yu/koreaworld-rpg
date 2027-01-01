@@ -71,7 +71,7 @@ export function createRailBanks({ url, onReady, collider = () => null }) {
     // After every other change of S: what people bump into
     solid(S) { blocks.push(...blocksOf(S)); },
     side: drawSide,
-    show() { solids.show(blocks); },
+    show(extra) { if (extra) blocks.push(...extra); solids.show(blocks); },
     close() { net = Y = null; blocks = []; solids.show([]); },
     get count() { return blocks.length; },
   };

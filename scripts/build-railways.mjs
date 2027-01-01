@@ -16,6 +16,7 @@
  *         cls 0 일반철도, 1 도시철도, 2 경전철, 3 모름.
  * 사용: node scripts/build-railways.mjs [--check] [--stats]
  */
+import { proposedRail } from './lib/rail-proposal.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { heightAt } from './bake-props.mjs';
@@ -80,11 +81,12 @@ const HOUSES = (fs.existsSync(HSF) ? JSON.parse(fs.readFileSync(HSF, 'utf8')).ho
 const edgeDist = (x, z, p) => { let d = Infinity; for (let i = 0, n = p.length / 2, j = n - 1; i < n; j = i++) d = Math.min(d, segD(x, z, p[j * 2], p[j * 2 + 1], p[i * 2], p[i * 2 + 1])); return d; };
 const inHouse = (x, z, pad = 0) => HOUSES.find(h => x >= h.x0 - pad && x <= h.x1 + pad && z >= h.z0 - pad && z <= h.z1 + pad && (pipF(x, z, h.P) || (pad && edgeDist(x, z, h.P) < pad)));
 const CLS = { standard_gauge: 0, subway: 1, light_rail: 2, unknown: 3 };
-const BAD = new Set(['is_tunnel', 'is_covered', 'is_disused', 'is_abandoned', 'is_under_construction']);
+const BAD = new Set(['is_tunnel', 'is_covered', 'is_disused', 'is_abandoned', 'is_under_construction', 'is_proposed']);
 const inR = (f, bw) => !bw || (f >= bw[0] && f <= bw[1]);
 // 1) 선로마다 8 m 이하 간격 점, 상태(-1 뺌, 0 지상, 1 고가)
 const segs = [];
 for (const r of J.rails) {
+  if (proposedRail(r)) { inc('proposed'); continue; }
   const cls = CLS[r.cls]; if (cls === undefined) { inc('cls ' + r.cls); continue; }
   const P = r.pts.map(([lo, la]) => xz(lo, la));
   const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));

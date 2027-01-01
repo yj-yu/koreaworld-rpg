@@ -196,10 +196,26 @@ function transitRoof(b, u, v, underside) {
   return y;
 }
 
+// Reject a roof only when its entire bounding circle misses the query square.
+function nearby(b, x, z, pad) {
+  const dx = max(0, abs(b.x - x) - pad), dz = max(0, abs(b.z - z) - pad);
+  return dx * dx + dz * dz <= b.range2;
+}
+
 export function createStreetDecks(cellAt, obstacles) {
-  const covers = [];
+  const covers = [], local = [];
+  let cx = Infinity, cz = Infinity, lowest = Infinity;
+  // A walker and both feet reuse the same few roofs. Leave a metre beyond
+  // the reuse window for a projected step. Long moves check the whole list.
+  function around(x, z) {
+    if (covers.length < 12) return covers;
+    if (abs(x - cx) <= 2 && abs(z - cz) <= 2) return local;
+    cx = x; cz = z; local.length = 0;
+    for (const b of covers) if (nearby(b, x, z, 3)) local.push(b);
+    return local;
+  }
   return {
-    clear() { covers.length = 0; },
+    clear() { covers.length = local.length = 0; cx = lowest = Infinity; },
     cover(a, j, bus, code, sheet) {
       // Inverse of the horizontal axes, preserving nonuniform plan scale.
       const sx = a[j] ** 2 + a[j+2] ** 2, sz = a[j+8] ** 2 + a[j+10] ** 2;
@@ -209,13 +225,16 @@ export function createStreetDecks(cellAt, obstacles) {
       // The front hem of a market stall drops as low as 2.1 m.
       const b = { bus, code, sheet, x:a[j+12], y, z:a[j+14], sy, sx, floor:low ? y : y + 2.1 * sy,
         range2:(sheet === gable ? 100 : 64) * sx + 25 * sz, ux:a[j]/sx, uz:a[j+2]/sx, vx:a[j+8]/sz, vz:a[j+10]/sz };
+      cx = Infinity; lowest = min(lowest, b.floor);
       covers.push(b);
       if (sheet === gable || sheet === crown) covers.push({ ...b, sheet:sheet === gable ? gableBeams : crownBeams });
     },
     // At the apex of a jump the head can meet the side of a sheet even
     // when vertical speed is already negative. Keep the motion along it.
     slide(p, x0, z0, step) {
-      for (const b of covers) {
+      if (p.y + 1.7 <= lowest) return;
+      const short = (p.x - x0) ** 2 + (p.z - z0) ** 2 <= 1;
+      for (const b of short ? around(x0, z0) : covers) {
         if (p.y + 1.7 <= b.floor || !across(b, p.x, p.z, p.y, step) || across(b, x0, z0, p.y, step)) continue;
         const u = ((p.x - x0) * b.ux + (p.z - z0) * b.uz) * b.sx;
         const dx = u * b.ux, dz = u * b.uz;
@@ -229,7 +248,8 @@ export function createStreetDecks(cellAt, obstacles) {
       const list = cellAt(x, z);
       if (list) for (const o of list)
         if (o.cap && o.y1 > best && o.y1 <= limit && over(o, x, z)) best = o.y1;
-      for (const b of covers) {
+      if (limit < lowest) return best;
+      for (const b of around(x, z)) {
         if (limit < b.floor) continue;
         const y = panel(b, x, z, false);
         if (y > best && y <= limit) best = y;
@@ -238,7 +258,8 @@ export function createStreetDecks(cellAt, obstacles) {
     },
     ceil(x, z, from, to) {
       let best = Infinity;
-      for (const b of covers) {
+      if (to <= lowest) return best;
+      for (const b of around(x, z)) {
         if (to <= b.floor) continue;
         const y = panel(b, x, z, true);
         if (y > from && y < to && y < best) best = y;
@@ -248,9 +269,12 @@ export function createStreetDecks(cellAt, obstacles) {
     // Only the exposed lip is reachable. A player below a canopy cannot
     // pull straight through it. Measure from the step the jump started on.
     lip(p, dx, dz, reach = .9, nearer = Infinity) {
+      if (p.y + 1.95 < lowest) return null;
       let best = null;
+      const pad = reach * max(abs(dx), abs(dz));
+      // ceil() may refill local mid-search. Keep this iteration independent.
       for (const b of covers) {
-        if (b.floor > p.y + 1.95 || panel(b, p.x, p.z, false) != null) continue;
+        if (b.floor > p.y + 1.95 || !nearby(b, p.x, p.z, pad) || panel(b, p.x, p.z, false) != null) continue;
         for (let edge = .04; edge <= reach && edge < nearer; edge += .04) {
           const rim = panel(b, p.x + edge * dx, p.z + edge * dz, false);
           if (rim == null) continue;

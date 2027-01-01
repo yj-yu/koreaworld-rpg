@@ -225,7 +225,7 @@ export async function createRegional({ THREE, scene, signal, assetUrl }, rides, 
   }
   scene.add(mesh);
   return {
-    mesh, gates, player, now, pose, seat, near,
+    mesh, gates, player, now, pose, seat, near, ticket, sites,
     update(dt, pos, tod, close) {
       if (disposed || signal?.aborted || !close) { if (active) stop(); return; }
       if (!active || (survey -= dt) <= 0) { refresh(); survey = .55; }

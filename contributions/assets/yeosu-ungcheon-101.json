@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-ungcheon-101",
+  "kind": "landmark",
+  "name": "Waterfront suite tower 101, Ungcheon, Yeosu",
+  "files": [
+    "models/heroes/yeosu-ungcheon-101.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6747002,
+    34.7449678
+  ],
+  "notes": "Original exterior from scripts/gen-regional-highrises.mjs. Plan adapted from the KR map by OpenStreetMap contributors (ODbL). Numbering from GS E&C. Balcony profiles, garage approach, crown and windows estimated. See audit/regional-landmarks/jeju-city.md for sources and model limits."
+}

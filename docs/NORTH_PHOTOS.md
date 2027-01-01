@@ -796,6 +796,18 @@ The Wonsan photograph shows a blue arch on an open steel frame, a diamond frieze
 
 The OpenStreetMap plots and approach lanes above anchor the models. The Wonsan photograph does not identify which plot it shows. The Sariwon store keeps its two mapped floors. A low office replaces one estimated residential height on the northeastern Wonsan plot. Four Sentinel-2 L2A views of each area from the [Earth Search catalogue](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a) were used to compare the roadside clearings. They include Wonsan tile 52SCJ on 7 November 2024 and Sariwon tile 51SYC on 16 October 2024. At 10 m they cannot resolve the pumps. The architecture, dimensions, grading and individual fittings are estimates. Contains modified Copernicus Sentinel data from 2024 to 2026.
 
+<a id="hamhung-broth"></a>
+
+### 함흥 생선국집과 배추 수레 / Hamhung fish soup shop and cabbage cart
+
+[에드 존스가 함흥에서 찍은 사진](https://www.ibtimes.co.uk/bleak-photos-daily-life-poverty-stricken-rural-villages-north-korea-1649778)에서 [수레 옆면](https://d.ibtimes.co.uk/en/full/1651374/rural-north-korea.jpg)의 두 갈래 손잡이, 겹쳐 보이는 가는 바퀴, 배추 밑동과 끈, 짙은 외투와 무늬 목도리를 살폈다. 뒤쪽 건물에는 ‘생선국집’ 글자와 녹색 타일, 철창과 붉은 베란다가 보인다. 간판 왼쪽 글씨는 확실히 읽지 못해 넣지 않았다. [큰길 전경](https://theramblingwombat.com/2020/08/22/hamhung-overview-part-b-sightseeing-incl-shots-from-the-window-of-a-bus/)과 [보도를 달리는 자전거](https://www.flickr.com/photos/kernbeisser/2494123272)에서 가로수 밑동의 흰 칠과 녹지 양쪽의 포장 차이를 참고했다.
+
+사진 설명에는 함흥시까지 나온다. 가게 주소는 확인할 수 없었다. [살림집 윤곽](https://www.openstreetmap.org/way/247891470)과 [보행로](https://www.openstreetmap.org/way/525599784), [두 차도 중 한쪽](https://www.openstreetmap.org/way/203414640)의 방향을 게임 안에서 대조했다. 코페르니쿠스 센티널 2호 52TCK 지표 반사도 영상 네 장에서 대로와 긴 건물 줄을 확인했다. 한 화소가 10 m라 가게 위치나 작은 창은 구분할 수 없다. 각 층의 구성과 색, 출입문 각도, 배추 수량과 묶는 법, 동선과 계절별 옷차림은 추정했다. 기하와 문양은 새로 만들었다.
+
+An Ed Jones photograph from Hamhung shows pale cut stalks, narrow spoked wheels, a forked drawbar and a patterned scarf. The shop behind the cart has green tiles, wirework and the words 생선국집 (fish soup shop). The small text to the left is unclear and was left out. Two other street views above show the planted verge, paving and whitewashed trunks.
+
+The caption identifies the city. The address is unknown. We chose a mapped block and a footpath parallel to the divided street, southwest of the station. Four Copernicus Sentinel-2 L2A views of tile 52TCK (13 October 2024, 26 May 2025, 28 September and 8 October 2026) help distinguish rows of roofs and roads at 10 m per pixel. Shop details are too small to resolve. The flats, colours, doors, number and arrangement of cabbages, daily route and seasonal clothing are estimates. The model, letters and patterns are original.
+
 <a id="hamhung-quarter"></a>
 ### 함흥의 살림집 세 곳 / Three Hamhung street scenes
 
@@ -1249,6 +1261,16 @@ OpenStreetMap ways 157989423 and 103303977 and the Sentinel-2 dates above constr
 The serving hatch photograph shows a white short-sleeved shirt, a black apron with green piping, a blue rack and a red funnel. The shop and street photographs and the guide to folk customs informed the choice of foods and the outdoor game. The 2019 photograph shows a pale stone table, octagonal pieces, four cuff buttons and a pattern of interlocking circles in the paving. Some Korean sets use Hangul. Here the pieces carry the red and black Chinese characters visible in the photograph.
 
 The photographs show different places and dates. The arrangement of the hatch and table on one porch, dimensions, position and sequence of play, hours and gestures are estimates. The three people appear only in this scene.
+
+<a id="chongchon-field"></a>
+
+### 청천강 굽이의 써레 / A harrow on the Chongchon floodplain
+
+- [옆에서 본 논바퀴와 써레](https://www.flickr.com/photos/mytripsmypics/5131645225)에서 붉은 깃발, 파란 운전실, 쇠살에 붙은 날, 뒤로 뻗은 연결대를 살폈다.
+- [앞에서 본 농기계](https://www.flickr.com/photos/mytripsmypics/38993284905)에서 작은 앞바퀴와 뒷바퀴의 폭을 가늠했다. [차체 옆면](https://www.flickr.com/photos/roman-harak/5536432557)에서는 배기관과 엔진 덮개, 운전실 창틀을 보았다.
+- [농경지](https://www.openstreetmap.org/way/401717984)와 [그 옆길](https://www.openstreetmap.org/way/401717983)의 방향은 OpenStreetMap, 강 굽이와 들판은 Copernicus Sentinel-2 장면 S2B_51TYE_20250529_0_L2A와 S2A_51TYE_20261028_1_L2A에서 확인했다. [농기계를 세운 곳](https://www.openstreetmap.org/?mlat=39.961507&mlon=126.105110#map=18/39.961507/126.105110)과 바퀴 자국, 쇠살의 수와 써레의 치수는 추정이다.
+
+The side and front photographs show the red flag, two-tone body, wheel blades and hitch. The third shows the exhaust and cab framing. OpenStreetMap and two Copernicus Sentinel-2 scenes locate the field and track. The parked machine and tyre marks are an interpretation. The blade count and harrow dimensions are estimates.
 
 <a id="rice-paths"></a>
 

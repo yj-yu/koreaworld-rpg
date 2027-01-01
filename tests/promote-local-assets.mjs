@@ -732,12 +732,20 @@ try {
       assert.ok(m.count > 0 && m.visible, `${p.file} must render at ${id}`);
       const [la, lo] = site[k][0];
       if (p.slot === 57) {
-        // The public shelter has four posts and an open passage between them.
+        // The seat in rainShelter() runs across the back. The aisle in front
+        // stays clear enough to walk across, including under a rotated roof.
         const x = toX(lo), z = toZ(la), yaw = site[k][0][2], c = Math.cos(yaw), s = Math.sin(yaw);
-        for (const v of [-1, -.4, 0, .4, 1])
-          assert.equal(coll.push({ x:x+s*v, z:z+c*v }, .35, .5), null, 'walk through the centre');
+        const at = (u, v) => ({ x:x+c*u+s*v, z:z-s*u+c*v });
         for (const u of [-1.32, 1.32]) for (const v of [-.76, .76])
-          assert.ok(coll.push({ x:x+c*u+s*v, z:z-s*u+c*v }, .35, .5), 'each shelter post blocks the walker');
+          assert.ok(coll.push(at(u, v), .35, .5), 'each shelter post blocks the walker');
+        const base = coll.push(at(1.32, .76), .35, .5).b.base;
+        for (const u of [-1.6, -1.32, -.5, 0, .5, 1.32, 1.6])
+          assert.equal(coll.push(at(u, .18), .35, base + .26), null, 'walk along the open aisle');
+        for (const u of [-.8, 0, .8]) {
+          assert.ok(coll.push(at(u, -.5), .35, base + .26), 'do not walk through the seat');
+          assert.ok(Math.abs(coll.footingAt(at(u, -.5), base, base + 1) - base - .4575) < .001, 'land on the seat');
+        }
+        assert.equal(coll.footingAt(at(0, .18), base, base + 1), -Infinity, 'no seat in the aisle');
         continue;
       }
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);

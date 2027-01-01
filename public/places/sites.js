@@ -12,6 +12,7 @@ export const SITES = [
   { id: 'forest-park', lat: 37.56278, lon: 126.92193, r: 700 },
   { id: 'hongdae-play', lat: 37.55400, lon: 126.92280, r: 380 },
   { id: 'seongsu-popups', lat: 37.54240, lon: 127.05640, r: 480 },
+  { id: 'ueco', lat: 35.5555, lon: 129.13166, r: 305 },
   { id: 'seongsu-shoes', lat: 37.54455, lon: 127.05600, r: 360 },
   { id: 'itaewon-hill', lat: 37.53400, lon: 126.99560, r: 420 },
   { id: 'haebangchon', lat: 37.54570, lon: 126.98360, r: 420 },
