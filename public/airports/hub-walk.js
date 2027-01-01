@@ -246,17 +246,23 @@ export function hubs(field, api) {
   }
   /** The one thing that can be done here now: { text, run }, or null. */
   function openRecoveryDesk(J, S, bag, toast) {
-    const screen = baggageFlow.revisit(J.tag, api.time.now());
+    const originalTag = J.tag;
+    const screen = baggageFlow.revisit(originalTag, api.time.now());
     api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
-      const result = baggageFlow.choose(J.tag, choice.action, { ...choice, now: api.time.now() });
+      if (!on || !st || st.airTrip !== J || J.tag !== originalTag) return;
+      const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
       persistBaggage();
-      if (result.step === 'complete') {
+      if (result.action === 'move' && result.location && result.step !== 'blocked') {
+        say(toast, '수하물 인수 장소를 변경했습니다.', 'must');
+      } else if (result.action === 'wait' && result.step === 'waiting') {
+        say(toast, '수하물이 도착하면 인수 데스크를 다시 방문하세요.', 'must');
+      } else if (result.step === 'complete') {
         if (bag && S.bag === bag) S.bag = null;
         J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
         say(toast, result.rewardGranted ? '수하물을 인수했습니다. 보상도 지급되었습니다.' : '수하물을 인수했습니다. 나가는 곳으로 가세요.', 'must');
       } else if (result.step === 'cancelled') {
         if (bag && S.bag === bag) S.bag = null;
-        J.bag = ''; J.tag = null; aimKey = ''; near = null;
+        J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
         say(toast, '수하물 인수를 취소했습니다.', 'must');
       } else if (result.reason === 'already-claimed') {
         say(toast, '이미 인수된 수하물입니다.', 'must');
@@ -284,7 +290,8 @@ export function hubs(field, api) {
     if (J.bag === 'sent' && (J.arrived || J.leaving) && y < 1) {
       const S = api.view(on).S, bag = S.bag;
       const recoveryScreen = baggageFlow.revisit(J.tag, api.time.now());
-      if (recoveryScreen.step === 'waiting' || recoveryScreen.location !== 'arrival-belt') {
+      const legacy = recoveryScreen.reason === 'unknown' && !J.delegateCode;
+      if (!legacy && (recoveryScreen.step === 'waiting' || recoveryScreen.location !== 'arrival-belt')) {
         return { text: '수하물 인수 데스크', line: recoveryScreen.notice?.reason || recoveryScreen.nextAction || '수하물 상태 확인', run() {
           openRecoveryDesk(J, S, bag, toast);
         } };
@@ -294,6 +301,13 @@ export function hubs(field, api) {
           // The physical belt and the recovery record must agree before the case disappears.
           if (!on || st.airTrip !== J || S.bag !== bag || !bag.at || y >= 1 ||
               hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2) return;
+          // Old saves only carry the physical bag. Never grant a recovery reward for them.
+          if (legacy) {
+            if (J.bag !== 'sent' || J.delegateCode || baggageFlow.revisit(J.tag, api.time.now()).reason !== 'unknown') return;
+            S.bag = null; J.bag = ''; J.tag = null; aimKey = ''; near = null;
+            say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must');
+            return;
+          }
           openRecoveryDesk(J, S, bag, toast);
         } };
       }

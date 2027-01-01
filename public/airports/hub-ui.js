@@ -98,6 +98,17 @@ export function hubUi() {
     if (!usable() || !screen?.record) return;
     const { d, body, foot } = open('', '수하물 인수 / Baggage recovery');
     const record = screen.record;
+    if (screen.step === 'complete' || screen.step === 'cancelled') {
+      const complete = screen.step === 'complete';
+      body.append(make('p', '', en()
+        ? (complete ? 'This bag has already been collected.' : 'Collection was cancelled.')
+        : (complete ? '이미 인수한 수하물입니다.' : '수하물 인수가 취소되었습니다.')));
+      const finish = make('button', 'go', en() ? 'Close' : '닫기');
+      finish.onclick = dismiss;
+      foot.append(finish);
+      finish.focus();
+      return;
+    }
     body.append(make('p', '', tr(
       screen.step === 'waiting'
         ? '지연 안내를 확인했습니다. 아래에서 재방문 또는 인수 장소 변경을 선택하세요.'
@@ -113,9 +124,9 @@ export function hubUi() {
     for (const [value, label] of [['arrival-belt', '도착 수하물 벨트'], ['baggage-desk', '수하물 인수 데스크'], ['alternate-terminal', '대체 터미널']]) { const o = make('option', '', tr(label)); o.value = value; o.selected = value === record.location; location.append(o); }
     for (const input of [owner, delegate, location]) { input.style.cssText = 'box-sizing:border-box;width:100%;min-height:44px;margin:6px 0;padding:8px 10px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff10;color:inherit;font:inherit'; body.append(input); }
     const actions = screen.options?.filter(item => item.enabled !== false) || [];
-    const run = (action) => { d.close(); done?.({ action, ownerId: owner.value.trim(), delegateCode: delegate.value.trim(), newLocation: location.value, location: location.value }); };
+    const run = (action) => { if (d !== dialog || !d.open) return; d.close(); done?.({ action, ownerId: owner.value.trim(), delegateCode: delegate.value.trim(), newLocation: location.value, location: location.value }); };
     const buttons = make('div', 'two');
-    for (const item of actions) { const b = make('button', '', tr(item.label?.ko || item.id)); b.title = item.label?.en || item.id; b.onclick = () => run(item.id); buttons.append(b); }
+    for (const item of actions) { const b = make('button', '', item.label?.[en() ? 'en' : 'ko'] || item.id); b.title = item.label?.en || item.id; b.onclick = () => run(item.id); buttons.append(b); }
     body.append(buttons);
     const cancel = make('button', 'go', tr('닫기')); cancel.onclick = dismiss; foot.append(cancel); cancel.focus();
   }

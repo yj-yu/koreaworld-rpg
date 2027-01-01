@@ -280,7 +280,15 @@ function journey(f, t) {
   assert.ok(!st.airRide && land.model.boarding.inside, name + ' lands'); assert.equal(st.mode, 'walk');
   if (abroad) { // home again after the loop over the sea: up the bridge, down to the belt, out
     assert.equal(trip.route.target, g); assert.ok(walk(0, elbow) && walk(0, -40)); walk(0, -14); assert.ok(w.on && J().arrived, name + ' back in the terminal');
-    assert.ok(follow(() => w.offer?.text === '내 가방 들기', 5200), name + ' the suitcase comes round'); w.offer.run(); assert.equal(J().bag, '');
+    assert.ok(follow(() => w.offer?.text === '내 가방 들기', 5200), name + ' the suitcase comes round');
+    let pickup;
+    hub.ui.recovery = dialog => { pickup = dialog; };
+    w.offer.run();
+    assert.equal(J().bag, 'sent', 'opening the desk does not release the suitcase');
+    assert.equal(pickup.tag, J().tag);
+    assert.equal(pickup.screen.location, 'arrival-belt');
+    pickup.done({ action: 'owner', ownerId: 'player', location: pickup.screen.location });
+    assert.equal(J().bag, ''); assert.equal(J().tag, null); assert.equal(hub.view(h).S.bag, null);
     assert.ok(follow(() => !w.on, 1600), name + ' out to the road'); assert.equal(st.airTrip, null); assert.ok(!gate.inside && Math.abs(local(t, p.x, p.z)[1] - P.door.to(0, -4.6)[1]) < 2);
     if (name === 'GMPINTL') {
       // A second arrival leaves without picking up the case. The same
