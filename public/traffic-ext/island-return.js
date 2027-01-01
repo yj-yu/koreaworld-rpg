@@ -89,7 +89,7 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
       const departure = nextMinute(now, d.time);
       if (departure === Infinity || departure < now + service.boardingMinutes) continue;
       const departureDay = day + Math.floor(departure / DAY);
-      const plan = makePlan({ route, service, departure, day: departureDay, port, walkMinutes, buses: buses, finalStop });
+      const plan = makePlan({ route, service, departure, day, port, walkMinutes, buses: buses, finalStop });
       plan.departureDay = departureDay;
       plan.arrivalDay = departureDay + Math.floor(plan.arrival / DAY);
       plan.sameDay = !!plan.bus && plan.bus.day === plan.arrivalDay;
@@ -137,7 +137,7 @@ export function createIslandReturn(config = {}) {
   function arrive(at = state.plan?.arrival, delayMinutes = 0) {
     if (state.status !== RETURN_STATUS.SAILING || !state.plan) return fail('항해 중인 여정이 없습니다.');
     const p = { ...state.plan, arrival: Number(at), delayMinutes: Math.max(0, Number(delayMinutes || state.plan.delayMinutes || 0)) };
-    const arrivalDay = p.arrivalDay ?? state.plan.arrivalDay ?? state.day || 0;
+    const arrivalDay = p.arrivalDay ?? state.plan.arrivalDay ?? (state.day || 0);
     const bus = chooseBus(buses, p.busStop, p.arrival, p.walkMinutes, arrivalDay, p.finalStop);
     p.arrivalDay = arrivalDay;
     p.sameDay = !!bus && bus.day === arrivalDay;
@@ -148,7 +148,7 @@ export function createIslandReturn(config = {}) {
     if (state.status !== RETURN_STATUS.PORT_WALK || !state.plan) return fail('항구 보행 중인 여정이 없습니다.');
     const bus = state.plan.bus || chooseBus(buses, state.plan.busStop, at, 0, state.day || 0, state.plan.finalStop);
     if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
-    if (bus.day > (state.plan.arrivalDay ?? state.day || 0)) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
+    if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
     return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus } });
   }
   function boardBus(at = state.plan?.bus?.at) {
