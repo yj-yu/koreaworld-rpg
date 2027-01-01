@@ -62,3 +62,40 @@ test('rejoining 문암 counts only the remaining side streets and the stop offse
   bus.motion[0] = offset - 2;
   assert.deepEqual(service.ahead(bus).slice(0, 2).map(s => s.name), ['문암', '만연']);
 });
+
+
+test('Hampyeong 49 keeps detour announcements ordered across re-entry and the next service day', async t => {
+  const { service, bus, edges, pass } = await detour(t);
+  const check = label => {
+    const rows = service.ahead(bus);
+    assert.ok(rows?.length, label + ': announcements remain available');
+    assert.ok(rows.every(row => Number.isFinite(row.d) && row.d > 0), label + ': distances are finite');
+    assert.deepEqual(rows.map(row => row.d), [...rows].sort((a, b) => a - b), label + ': distances never move backwards');
+    return rows;
+  };
+
+  const first = check('mapped entry');
+  assert.equal(first[0].name, '문암');
+  assert.equal(service.back(bus, bus.edge), edges[2]);
+  bus.edge = edges[2];
+  bus.motion[0] = 11;
+  const rejoined = check('side-street re-entry');
+  assert.equal(rejoined[0].name, '문암');
+  assert.ok(rejoined[0].d < first[0].d + edges[2].L);
+
+  // Move the run clock over midnight without rebuilding the route. The next
+  // service day must keep the same remaining-distance invariant.
+  const run = service.run(bus);
+  const before = run.d;
+  run.d += 1440;
+  bus.edge = edges[0];
+  bus.motion[0] = Math.max(0, pass.calls[0].at - 2);
+  check('next service day');
+  assert.equal(run.d, before + 1440);
+
+  // A stale vehicle instance may not reuse a cached announcement or award a
+  // second boarding after its lifecycle has ended.
+  bus.spawnN++;
+  assert.equal(service.ahead(bus), null);
+  assert.equal(service.run(bus), null);
+});
