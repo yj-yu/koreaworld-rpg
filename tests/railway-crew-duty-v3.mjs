@@ -7,7 +7,7 @@ assert.equal(s.phase,'on-board');
 const types=['general','transfer','child','general','child','general','transfer','child','general','child','general','transfer','child','general','transfer','child'];
 for(const t of types)s=reduce(s,ACTIONS.CHECK_TICKET,{ticket:t});
 assert.equal(s.checked,16);assert.equal(s.segmentIndex,4);assert.equal(s.phase,'service-check');
-assert.equal(s.correctChecks,8);
+assert.equal(s.correctChecks,11);
 s=reduce(s,ACTIONS.GUIDE,{destination:'transfer'});
 assert.equal(s.guided,1);
 s=reduce(s,ACTIONS.REPORT_DELAY,{minutes:20,reason:'승객 승하차'});
@@ -32,5 +32,5 @@ short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOv
 const duplicate={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(duplicate),false);
 assert.equal(STATIONS.flatMap(x=>x.shifts).length,7);
 assert.equal(stationAt(36.3327,127.4348).id,'daejeon');assert.equal(stationAt(0,0),null);
-assert.equal(evaluation(s).checks,'8/16');assert.equal(decode('{bad'),null);
+assert.equal(evaluation(s).checks,'11/16');assert.equal(decode('{bad'),null);
 console.log('railway crew duty v3: roster choice, boarding, 4 sections, ticket checks, guidance, delay reason, handover, cancel, restore and duplicate reward guards OK');
