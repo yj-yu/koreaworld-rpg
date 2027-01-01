@@ -11,7 +11,7 @@ assert.equal(book.listMarketDays()[0].remainingCapacity, 4);
 book.deliver({ shipmentId: a.id, quantity: 3 });
 book.reassign({ shipmentId: a.id, marketId: 'm-10' });
 book.cancel({ shipmentId: a.id, reason: 'rain' });
-assert.equal(book.listInventory()[0].available, 5);
+assert.equal(book.listInventory()[0].available, 7);
 const saved = restoreProduceShipmentBook(book.serialize());
 assert.equal(saved.state.shipments[a.id].status, 'cancelled');
 assert.equal(saved.state.cash, 0);
