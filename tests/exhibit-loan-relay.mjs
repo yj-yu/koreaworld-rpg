@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  empty, request, schedule, depart, display, extend, cancel, returnLoan, visit, restore, summary,
+  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary,
 } from './loan-relay-core.js';
 
 const day = 86400000;
@@ -11,7 +11,7 @@ const input = {id:'gimhae-bronze-01', title:'Bronze mirror', owner:'Gimhae Natio
 let state = empty('jeonnam');
 assert.deepEqual(summary(state), {region:'jeonnam', total:0,
   counts:{requested:0, scheduled:0, inTransit:0, displayed:0, extended:0, returned:0, cancelled:0},
-  visits:0, released:0, active:0});
+  visits:0, released:0, bundles:0, active:0});
 
 state = request(state, input);
 assert.equal(state.loans[0].state, 'requested');
@@ -50,4 +50,19 @@ assert.equal(restore(encoded, 'gyeongnam'), null, 'a region cannot restore anoth
 assert.equal(restore('{bad', 'jeonnam'), null);
 assert.equal(summary(state).counts.returned, 1);
 
-console.log('museum loan relay: 20 assertions passed');
+// Two same-route requests can share one schedule, but different destinations cannot.
+let batchState = empty('gyeongnam');
+const batchInputs = [
+  {...input, id:'batch-a', origin:'Gimhae', destination:'Mokpo', requestedAt:at(1), dueAt:at(15)},
+  {...input, id:'batch-b', title:'Stone vessel', origin:'Gimhae', destination:'Mokpo', requestedAt:at(1), dueAt:at(15)},
+];
+batchState = requestBatch(batchState, batchInputs);
+assert.equal(batchState.loans.length, 2);
+assert.equal(requestBatch(empty('gyeongnam'), [...batchInputs, {...batchInputs[1], id:'batch-c', destination:'Jinju'}]), null);
+batchState = scheduleBatch(batchState, ['batch-a', 'batch-b'], at(2), at(3), 'sealed-van');
+assert.equal(batchState.bundles.length, 1);
+assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['scheduled', 'scheduled']);
+assert.equal(scheduleBatch(batchState, ['batch-a', 'batch-b'], at(2), at(3), 'other-van'), null);
+assert.deepEqual(restore(JSON.stringify(batchState), 'gyeongnam').bundles, batchState.bundles);
+
+console.log('museum loan relay: 26 assertions passed');

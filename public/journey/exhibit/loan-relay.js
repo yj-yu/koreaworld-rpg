@@ -1,4 +1,4 @@
-import {empty, request, schedule, depart, display, extend, cancel, returnLoan, visit, restore, summary} from './loan-relay-core.js';
+import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary} from './loan-relay-core.js';
 
 const DAY = 86400000;
 const number = value => Number.isFinite(Number(value)) ? Number(value) : null;
@@ -72,6 +72,17 @@ export function mount(ui) {
         if (next) activeId = input.id;
         apply(next, text('대여 신청이 접수됐어요.', 'Loan request submitted.'));
       }, true);
+      action(form, text('두 점 묶음 대여', 'Request two-piece bundle'), () => {
+        const days = Math.max(1, Math.min(60, number(due.value) || 14));
+        const stamp = Date.now();
+        const inputs = [
+          {id: `loan-${stamp}-a`, title, owner: origin.value, origin: origin.value, destination: destinationInput.value, requestedAt: now, dueAt: when(days)},
+          {id: `loan-${stamp}-b`, title: items[1] || title, owner: origin.value, origin: origin.value, destination: destinationInput.value, requestedAt: now, dueAt: when(days)},
+        ];
+        const next = requestBatch(state, inputs);
+        if (next) activeId = inputs[0].id;
+        apply(next, text('두 소장품을 한 운송 묶음으로 신청했어요.', 'Two collections were requested as one transport bundle.'));
+      });
     } else {
       const heading = el('div', root, '', 'ex-cover');
       el('strong', heading, title);
@@ -93,6 +104,15 @@ export function mount(ui) {
         action(controls, text('운송 일정 확정', 'Schedule transport'), () => apply(schedule(state, loan.id, when(Math.max(0, number(departure.value) || 0)),
           when(Math.max(0, (number(departure.value) || 0) + (number(arrival.value) || 0))), slot.value),
           text('운송 일정이 저장됐어요.', 'Transport schedule saved.')), true);
+        const peers = state.loans.filter(row => row.id !== loan.id && row.state === 'requested' &&
+          row.origin === loan.origin && row.destination === loan.destination && row.dueAt === loan.dueAt);
+        if (peers.length) action(controls, text(`묶음 운송 확정 (${peers.length + 1}점)`, `Schedule bundle (${peers.length + 1} items)`), () => {
+          const ids = [loan.id, ...peers.map(row => row.id)];
+          const start = Math.max(0, number(departure.value) || 0);
+          const end = start + Math.max(0, number(arrival.value) || 0);
+          apply(scheduleBatch(state, ids, when(start), when(end), slot.value),
+            text('묶음 운송 일정을 저장했어요.', 'Bundle transport schedule saved.'));
+        });
         action(controls, text('신청 취소', 'Cancel request'), () => apply(cancel(state, loan.id, now, 'player'),
           text('대여 신청을 취소했어요.', 'Loan request cancelled.')));
       } else if (loan.state === 'scheduled') {

@@ -59,7 +59,7 @@ function transition(state, id, allowed, next, at, details = {}) {
 
 export function empty(region) {
   if (!nonEmpty(region)) return null;
-  return {version: 1, region, loans: [], visits: [], released: []};
+  return {version: 1, region, loans: [], visits: [], released: [], bundles: []};
 }
 
 export function request(state, input) {
@@ -69,11 +69,45 @@ export function request(state, input) {
   return {...state, loans: [...state.loans, loan]};
 }
 
+// Requests made at the same desk can share one sealed vehicle. The operation
+// is atomic: a malformed item or a duplicate ID rejects the whole batch.
+export function requestBatch(state, inputs) {
+  if (!state || !Array.isArray(inputs) || inputs.length < 2 || inputs.length > 4) return null;
+  const ids = new Set();
+  if (inputs.some(input => !input || ids.has(input.id) || (ids.add(input.id), false))) return null;
+  let next = state;
+  for (const input of inputs) {
+    next = request(next, input);
+    if (!next) return null;
+  }
+  const first = next.loans.find(loan => loan.id === inputs[0].id);
+  if (!inputs.every(input => input.origin === first.origin && input.destination === first.destination &&
+      input.dueAt === first.dueAt)) return null;
+  return next;
+}
+
 export function schedule(state, id, departureAt, arrivalAt, slot) {
   if (!nonEmpty(slot) || !validDate(departureAt) || !validDate(arrivalAt) || arrivalAt < departureAt) return null;
   const loan = find(state, id);
   if (!loan || loan.state !== 'requested' || departureAt < loan.requestedAt) return null;
   return transition(state, id, ['requested'], 'scheduled', departureAt, {departureAt, arrivalAt, slot});
+}
+
+export function scheduleBatch(state, ids, departureAt, arrivalAt, slot) {
+  if (!Array.isArray(ids) || ids.length < 2 || new Set(ids).size !== ids.length || !nonEmpty(slot)) return null;
+  const rows = ids.map(id => find(state, id));
+  if (rows.some(row => !row || row.state !== 'requested')) return null;
+  if (rows.some(row => row.origin !== rows[0].origin || row.destination !== rows[0].destination ||
+      row.dueAt !== rows[0].dueAt)) return null;
+  if (state.bundles?.some(bundle => bundle.loanIds.some(id => ids.includes(id)))) return null;
+  let next = state;
+  for (const id of ids) {
+    next = schedule(next, id, departureAt, arrivalAt, slot);
+    if (!next) return null;
+  }
+  const bundle = {id: `bundle-${ids.join('-')}`, loanIds: [...ids], slot, departureAt, arrivalAt,
+    origin: rows[0].origin, destination: rows[0].destination};
+  return {...next, bundles: [...(next.bundles || []), bundle]};
 }
 
 export function depart(state, id, at) {
@@ -137,13 +171,18 @@ export function restore(raw, region) {
   let value;
   try { value = JSON.parse(raw); } catch { return null; }
   if (!value || value.version !== 1 || value.region !== region || !Array.isArray(value.loans) ||
-      !Array.isArray(value.visits) || !Array.isArray(value.released) || value.loans.length > 512 ||
-      value.visits.length > MAX_VISITS || !value.loans.every(validLoan)) return null;
+      !Array.isArray(value.visits) || !Array.isArray(value.released) ||
+      value.loans.length > 512 || (value.bundles && (!Array.isArray(value.bundles) || value.bundles.length > 128)) || value.visits.length > MAX_VISITS ||
+      !value.loans.every(validLoan)) return null;
   const ids = new Set();
   if (value.loans.some(loan => ids.has(loan.id) || (ids.add(loan.id), false))) return null;
   const visits = value.visits.filter(row => nonEmpty(row.token) && nonEmpty(row.loanId) &&
     nonEmpty(row.viewer) && validDate(row.at) && ids.has(row.loanId));
-  return {version: 1, region, loans: copy(value.loans), visits: copy(visits), released: copy(value.released)};
+  const bundles = (value.bundles || []).filter(bundle => nonEmpty(bundle.id) && nonEmpty(bundle.slot) &&
+    Array.isArray(bundle.loanIds) && bundle.loanIds.length > 1 && new Set(bundle.loanIds).size === bundle.loanIds.length &&
+    bundle.loanIds.every(id => ids.has(id)) && validDate(bundle.departureAt) && validDate(bundle.arrivalAt) &&
+    bundle.arrivalAt >= bundle.departureAt);
+  return {version: 1, region, loans: copy(value.loans), visits: copy(visits), released: copy(value.released), bundles: copy(bundles)};
 }
 
 export function summary(state) {
@@ -151,7 +190,15 @@ export function summary(state) {
   const counts = Object.fromEntries(STATES.map(name => [name, 0]));
   for (const loan of state.loans) if (counts[loan.state] !== undefined) counts[loan.state]++;
   return {region: state.region, total: state.loans.length, counts, visits: state.visits.length,
-    released: state.released.length, active: state.loans.filter(loan => ['displayed', 'extended'].includes(loan.state)).length};
+    released: state.released.length, bundles: state.bundles?.length || 0,
+    active: state.loans.filter(loan => ['displayed', 'extended'].includes(loan.state)).length};
+}
+
+export function bundleSummary(state, bundleId) {
+  const bundle = state?.bundles?.find(row => row.id === bundleId);
+  if (!bundle) return null;
+  const rows = bundle.loanIds.map(id => find(state, id));
+  return {...bundle, states: rows.map(row => row.state), complete: rows.every(row => row.state === 'returned')};
 }
 
 export const states = STATES;
