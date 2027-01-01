@@ -1,3 +1,4 @@
+import { checkAccessibility } from './interpretation-accessibility.js';
 // Citizen interpretation studio. Registry text is separated from virtual testimony.
 export const audiences = ['주민', '학생', '방문객'];
 export const formats = ['해설 패널', '큰 글씨 설명표', '촉각 지도'];
@@ -50,6 +51,8 @@ export function scoreInterpretation(state) {
   if (state.siteIds.length !== 3) reasons.push('세 곳을 선택해야 합니다');
   if (!audiences.includes(state.audience)) reasons.push('대상을 선택해야 합니다');
   if (!formats.includes(state.format)) reasons.push('접근성 형식을 선택해야 합니다');
+  const accessibility = checkAccessibility(state);
+  if (!accessibility.ok) reasons.push(accessibility.reason);
   const missingConsent = state.siteIds.filter(id => !state.consent[id]?.accepted);
   if (missingConsent.length) reasons.push('동의를 확인해야 합니다');
   const incomplete = state.panels.filter(panel => !panel.title || !panel.body);
@@ -57,7 +60,7 @@ export function scoreInterpretation(state) {
   if (state.panels.some(panel => !sourceKinds.includes(panel.source))) reasons.push('모든 설명의 출처를 표시해야 합니다');
   if (state.feedback.some(item => !item.fixed)) reasons.push('관람객 피드백을 반영해야 합니다');
   const score = Math.max(0, Math.min(100, state.siteIds.length * 12 + (state.audience ? 12 : 0) + (state.format ? 12 : 0) + (missingConsent.length ? 0 : 20) + (incomplete.length ? 0 : 20) + (state.feedback.length ? 4 : 0)));
-  return { score, complete: !reasons.length, reasons, sites: state.siteIds.map(id => site(id).name) };
+  return { score, complete: !reasons.length, reasons, accessibility, sites: state.siteIds.map(id => site(id).name) };
 }
 export function migrateInterpretation(value) {
   const base = createInterpretation(value?.siteIds, value?.topic);
