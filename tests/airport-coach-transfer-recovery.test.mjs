@@ -80,4 +80,22 @@ const restored = createCoachRecovery({ now: () => clock + 1, read, write, remove
 assert.equal(restored.status().transfer.status, 'boarded');
 assert.equal(restored.status().transfer.rebookedAs, 'next-live-coach');
 
+// A live stalled coach must create the transfer link that the HUD reads,
+ // even when no separate connection planner supplied one.
+const stalled = createCoachRecovery({ now: () => clock, read, write, remove });
+stalled.select({ origin: '청주국제공항', target: '청주고속버스터미널' });
+const stalledResult = stalled.failAndRebook({
+  bus: 'stalled-cj-coach',
+  stop: '청주국제공항',
+  until: 1090,
+  reason: '결행',
+  alternatives: [
+    { bus: 'next-cj-coach', target: '청주고속버스터미널', departure: 1020 },
+  ],
+});
+assert.equal(stalledResult.status, 'rebooked');
+assert.equal(stalled.status().transfer.status, 'rebooked');
+assert.equal(stalled.status().transfer.rebookedAs, 'next-cj-coach');
+assert.equal(stalled.boardTransfer('next-cj-coach'), true);
+
 console.log('airport coach transfer recovery flow ok');
