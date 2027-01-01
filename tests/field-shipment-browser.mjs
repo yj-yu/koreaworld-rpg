@@ -15,6 +15,7 @@ assert.equal(book.listInventory()[0].available, 7);
 const saved = restoreProduceShipmentBook(book.serialize());
 assert.equal(saved.state.shipments[a.id].status, 'cancelled');
 assert.equal(saved.state.cash, 0);
+assert.equal(saved.getSettlementSummary().cancelledQuantity, 8);
 const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'u', day: '2027-01-20' }] }, inventory: [{ id: 'x', available: 1 }] });
 assert.equal(restoreProduceShipmentBook(unlimited.serialize()).listMarketDays()[0].remainingCapacity, Infinity);
 console.log('field-shipment-browser-core: ok');

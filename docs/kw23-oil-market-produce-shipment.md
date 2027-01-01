@@ -23,3 +23,8 @@ The module is dependency-free and does not allocate Three.js objects. Keep it ou
 Run: node tests/produce-shipment.mjs
 
 The test covers reservation, inventory deduction, partial delivery, reassignment, settlement, cancellation, bilingual action labels, duplicate settlement protection, invalid inputs and save restoration.
+
+
+## Settlement panel follow-up
+
+The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 / Delivered·due** until the player presses **대금 정산 / Settle**. The summary card shows reserved remainder, unsettled delivered quantity and amount, cumulative settlement, and cash. This prevents an automatic settlement from hiding the payment step after a return visit; settlement remains idempotent and the ledger is available through `listLedger()`.

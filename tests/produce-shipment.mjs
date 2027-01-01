@@ -47,3 +47,9 @@ assert.throws(() => fresh().reserve({ marketId: 'goseong-5-10', cropId: 'radish-
 assert.throws(() => fresh().deliver({ shipmentId: 'missing', quantity: 1 }), /Unknown/);
 assert.throws(() => fresh().reserve({ marketId: 'missing', cropId: 'radish-01', quantity: 1 }), /Unknown market/);
 console.log('produce-shipment: ok (reserve → partial delivery → reassign → settle → cancel → restore)');
+
+const summary = restored.getSettlementSummary();
+assert.equal(summary.cash, 240000);
+assert.equal(summary.settledAmount, 240000);
+assert.equal(summary.deliveredUnsettledAmount, 0);
+assert.equal(restored.listLedger().filter(x => x.type === 'settled').length, 1);

@@ -75,6 +75,19 @@ function apiFor(s) {
     get state() { return clone(s); },
     listInventory() { return Object.values(s.lots).map(pub); },
     listShipments() { return Object.values(s.shipments).map(pub); },
+    getSettlementSummary() {
+      const shipments = Object.values(s.shipments);
+      const deliveredUnsettled = shipments.filter(x => x.status === STATUS.DELIVERED);
+      const settled = shipments.filter(x => x.status === STATUS.SETTLED);
+      return {
+        cash: s.cash,
+        reservedQuantity: shipments.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+        deliveredUnsettledQuantity: deliveredUnsettled.reduce((n, x) => n + x.delivered, 0),
+        deliveredUnsettledAmount: cash(deliveredUnsettled.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        settledAmount: cash(settled.reduce((n, x) => n + x.paid, 0)),
+        cancelledQuantity: shipments.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
+      };
+    },
     listMarketDays() {
       return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
     },
@@ -129,6 +142,7 @@ function apiFor(s) {
       const m = findMarket(s, marketId);
       return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
     },
+    listLedger() { return s.ledger.map(pub); },
     serialize() { return JSON.stringify(s); },
   };
 }
