@@ -74,6 +74,49 @@ int main(int Argc,char** Argv)
         std::memcpy(&BaseSize,Source.data()+5,sizeof(BaseSize));
         assert(BaseSize<=Source.size()-1-KoopFrameReader::Envelope);
         CheckRead(Source.data()+1+KoopFrameReader::Envelope,BaseSize);
+        if (Sample.Onsong.Rows)
+        {
+            const auto& Lamps=Sample.Onsong;
+            assert(Lamps.Layout.Count>40 && Lamps.Layout.Count<=60 && Lamps.Layout.Spans>30);
+            assert(Lamps.Layout.Power>0 && Lamps.Layout.Strength>0 && Lamps.Layout.Strength<1);
+            assert(Lamps.At(0).Bulb.Local() && !Lamps.At(Lamps.Layout.Count).Valid());
+            assert(!Lamps.Wire(Lamps.Layout.Spans).Valid());
+            bool Graded=false;
+            for (U32 K=0;K<Lamps.Layout.Spans;++K)
+            {
+                const auto Wire=Lamps.Wire(K);
+                const auto A=Wire.Apply(0,0,0),B=Wire.Apply(1,0,0),C=Wire.Apply(.5f,-1.f,0);
+                assert(std::abs(A.North+B.North-2*C.North)<.04f);
+                assert(std::abs(A.East+B.East-2*C.East)<.04f);
+                assert(std::abs(A.Up+B.Up-2*(C.Up+Wire.Vertical))<.02f);
+                Graded|=std::abs(A.Up-B.Up)>20;
+            }
+            assert(Graded);
+            const std::size_t Offset=std::size_t(Lamps.Rows-Source.data())-16;
+            const U32 Length=16+Lamps.Bytes();
+            assert(Offset+Length<=Source.size());
+            KoopOnsong::Batch Clip;
+            for (U32 N=0;N<Length;++N)
+                assert(!Clip.Open(Source.data()+Offset,N) && !Clip.Rows);
+            const U32 FirstWire=16+Lamps.Layout.Count*20;
+            U32 Damaged=0;
+            for (U32 I=0;I<Length;I+=4)
+            {
+                if (I>=36 && (I<FirstWire || I>=FirstWire+36)) continue;
+                auto* At=Source.data()+Offset+I;
+                U32 Old;
+                std::memcpy(&Old,At,4);
+                std::memset(At,255,4);
+                KoopLayers::Frame Broken;
+                assert(!Open(Broken) && !Broken.Onsong.Rows);
+                std::memcpy(At,&Old,4);
+                ++Damaged;
+            }
+            assert(Damaged==18);
+            std::cout<<"ONS1: "<<Lamps.Layout.Count<<" bulbs, "<<Lamps.Layout.Spans
+                     <<" sheared spans, "<<Damaged<<" damaged fields rejected.\n";
+            continue;
+        }
         if (Sample.Windbreaks.Count)
         {
             const auto& Trees=Sample.Windbreaks;

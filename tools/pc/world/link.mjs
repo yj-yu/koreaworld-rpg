@@ -173,7 +173,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   const changeView=paired && companion(page,folder,session);
   const layers=frameWriter(folder,session,undefined,['full','ultra'].includes(art?.name));
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
-  let scenes,requestedScenes=false,requestedStreet=false,requestedYards=false,requestedShops=false,encodeStreet;
+  let scenes,requestedScenes=false,requestedStreet=false,requestedYards=false,requestedShops=false,encodeStreet,encodeRow;
   let requestedWindbreaks=false;
   const minds=mindChannel(budget,page,model);
   const outfits=art && dresser(folder,session,art.name);
@@ -227,8 +227,9 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (installed && layers.street && !requestedStreet) {
       requestedStreet=true;
       try {
-        const { streetBlock,GLYPH_CELL }=await import('./street.mjs');
-        if (await page.evaluate(installStreet)) {
+        const { streetBlock,onsongBlock,GLYPH_CELL }=await import('./street.mjs');
+        if (await page.evaluate(installStreet,layers.onsong)) {
+          encodeRow=onsongBlock;
           encodeStreet=streetBlock;
           if (layers.scene) await page.evaluate(installStopLetters,GLYPH_CELL);
         }
@@ -248,7 +249,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     let frame = await page.evaluate(worldFrame);
     if (changeView) await changeView(frame);
     if (frame?.fixtures) {
-      try { if (encodeStreet) frame.street=encodeStreet(frame.fixtures); }
+      try {
+        if (encodeStreet) frame.street=encodeStreet(frame.fixtures.rows??frame.fixtures);
+        if (layers.onsong && encodeRow && frame.fixtures.heads) frame.onsong=encodeRow(frame.fixtures);
+      }
       catch (error) {
         console.warn('정류장 실시간 배치 중지 / Street layout disabled',error.message);
         encodeStreet=null;

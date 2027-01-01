@@ -11,7 +11,7 @@
 namespace KoopLocalLights
 {
 using Anchor = std::array<std::int32_t,4>;
-enum class Fixture { Road, Alley, Canopy, Campus };
+enum class Fixture { Road, Alley, Canopy, Campus, Onsong };
 inline Anchor StreetKey(double North, double East, double Up, int TileEast, int TileSouth, Fixture Kind)
 {
     // Round after rebasing. A half-centimetre must not change identity

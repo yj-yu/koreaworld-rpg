@@ -268,7 +268,7 @@ export function withLayers(base,blocks) {
   if (!list.length) return base;
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
-    Number(!!blocks.MCH1?.length);
+    Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -299,7 +299,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let sports=false,supporters=false,partitions=false;
+  let sports=false,supporters=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -379,6 +379,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               sports=!!((advertised&capabilities.scene) && (features&1));
               supporters=sports && !!(features&2);
               partitions=!!(features&4);
+              onsong=!!((advertised&capabilities.street) && (features&8));
             }
           }
         }
@@ -438,6 +439,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
     if ((advertised&capabilities.street) && outside) blocks.STR1=frame.street;
+    if (onsong && outside) blocks.ONS1=frame.onsong;
     if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
     return withLayers(base,blocks);
   }
@@ -457,6 +459,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     },
     get scene(){return !!(advertised&capabilities.scene);},
     get partitions(){return partitions;},
+    get onsong(){return onsong;},
     get match(){return sports;},
     get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},

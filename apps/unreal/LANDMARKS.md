@@ -116,6 +116,11 @@
 - 가로등의 기준점은 전구 중심입니다. `public/app-ext/north-onsong-post.js`의 압축 메시와 `north-onsong-paint.js`의 색 띠를 함께 읽습니다. 발광 띠가 있는 유리만 따로 조절합니다. `north-onsong-cable.js`에서 전선의 단면과 처짐을 가져옵니다.
 - 원본 모델과 함께 기둥 곡면을 보강한 PC용 모델을 준비합니다. 원본 점과 UV 경계를 유지하고 새 점의 위치만 법선으로 보간합니다. 이 곡률은 근사치입니다. `fixtures/onsong`에 전용 모델이 있으면 해당 등급에서 우선합니다. 교체할 때 전구 기준점, 바닥과 전선 접점을 유지합니다. 가로등의 이동과 점등 시각은 원본 게임에서 수정합니다.
 
+### 온성 가로등 실시간 연동
+
+- `north-onsong.js`가 만든 전구와 전선 행렬을 원본 장면에서 읽습니다. 경사지의 전선은 두 끝의 높이를 따르고 중력 방향으로 처집니다. 원본이 행렬을 바꾸거나 기준 타일이 바뀔 때만 위치를 갱신합니다.
+- `KXB1`의 비트 값 8과 가로 시설물 전송이 모두 켜지고 모델이 있을 때만 `ONS1`을 보냅니다. 전구는 원본의 발광 세기를 따릅니다. 노면은 원본 조명표의 세기를 사용하며 기존 가로등과 조명 수 한도를 공유합니다. 실내, 단면 보기, `--base`에서는 끕니다. `node tools/pc/world/test-stops.mjs --sanitize`로 밝기와 경사, 장면 해제, 손상된 데이터를 점검합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -235,6 +240,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Keep the pivot at the bulb. Decode the mesh in `public/app-ext/north-onsong-post.js` and the colour strip in `north-onsong-paint.js`. Only the glass on the emissive strip changes brightness. Take the wire section and sag from `north-onsong-cable.js`.
 - Cook both the source and a smoother PC version. Preserve the original vertices and UV boundaries. Interpolate new points using surface normals. The curvature is an approximation. A dedicated model for `fixtures/onsong` takes priority in its tier. Keep the bulb pivot, foot and wire attachments aligned when replacing it. Edit pole positions and light timing in the original game.
+
+### Live lights in Onsong
+
+- Read bulb and cable transforms from the scene created by `north-onsong.js`. A wire on a hill follows both attachment heights and sags vertically. Refresh geometry only on a layout change or a tile rebase.
+- Send `ONS1` only when the model, street fixtures and bit value 8 of `KXB1` are available. Lenses take the original emission. Street illumination uses the source gain and shares the street light budget. Hide it indoors, in cutaways and with `--base`. Run `node tools/pc/world/test-stops.mjs --sanitize` to check intensity, shear, removal and malformed rows.
 
 ### Convention floors
 

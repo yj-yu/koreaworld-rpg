@@ -15,6 +15,7 @@
 #include "KoopSceneLayer.h"
 #include "KoopMatchLayer.h"
 #include "KoopShopLayer.h"
+#include "KoopOnsongLayer.h"
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
 #include "KoopSeatLayer.h"
@@ -581,6 +582,7 @@ struct FKoopLiveView
     FKoopHanLayer Han;
     FKoopShopLayer Shops;
     FKoopWindbreakLayer Windbreaks;
+    FKoopOnsongLayer Onsong;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FixtureWeather;
     TMap<FString,FString> TransportArt;
     struct FServicePaint
@@ -783,6 +785,7 @@ struct FKoopLiveView
         // Floor sections have no art dependency. Sports additionally
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
+        if ((Features&KoopLayers::StreetData) && Onsong.Group) Capability|=8u;
         if ((Features&KoopLayers::SceneData) && Sports.Material()) Capability|=3u;
         TArray<uint8> Offer;
         Offer.Append(reinterpret_cast<const uint8*>("KXB1"),4);
@@ -879,6 +882,7 @@ struct FKoopLiveView
         StreetStamp.Reset();
         Shops.Clear();
         Windbreaks.Clear();
+        Onsong.Clear();
         FixtureWeather.Reset();
         DynamicHeads.Reset();
         for (auto& Spot : CarPool) if (Spot.IsValid()) Spot->DestroyComponent();
@@ -1147,17 +1151,20 @@ struct FKoopLiveView
         const double Reach = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
         VisibleHeads.Reset();
-        if (!bInside && !bCutaway && Night > 0 && Reach > 0. && FMath::IsFinite(Reach) && Viewer)
+        if (!bInside && !bCutaway && (Night>0.f || Onsong.Strength>0.f) && Reach > 0. && FMath::IsFinite(Reach) && Viewer)
         {
             const FVector Eye = Viewer->GetActorLocation();
             using KoopLocalLights::Fixture;
             auto Illuminate = [&](const FStreetHead& Head, const FVector& Shift, Fixture Kind)
             {
+                // The original northern row already supplies its current fade.
+                const float Gain=Head.Gain*(Kind==Fixture::Onsong ? 1.f : Night);
+                if (Gain<=0.f) return;
                 const FVector Point = Head.Centre + Shift;
                 const double D2 = FVector::DistSquared(Point,Eye);
                 if (D2 >= Reach*Reach) return;
                 const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Reach));
-                const int32 Index = VisibleHeads.Add(FStreetHead{Point,Head.bAlley,Head.Gain*Fade,Head.bShelter});
+                const int32 Index = VisibleHeads.Add(FStreetHead{Point,Head.bAlley,Gain*Fade,Head.bShelter});
                 // Keep the original camera fade. Anchor the shadow budget at
                 // the player so orbiting the camera can't churn nearby lights.
                 StreetSlots.Add(KoopLocalLights::StreetKey(Point.X,Point.Y,Point.Z,Centre.X,Centre.Y,Kind),
@@ -1165,6 +1172,8 @@ struct FKoopLiveView
             };
             for (const auto& Head : DynamicHeads)
                 Illuminate(Head,FVector::ZeroVector,Head.bShelter ? Fixture::Canopy : Fixture::Campus);
+            if (Onsong.Strength>0.f) for (const auto& Bulb:Onsong.Heads)
+                Illuminate(FStreetHead{Bulb,false,Onsong.Strength,false},FVector::ZeroVector,Fixture::Onsong);
             for (const auto& Region : Loaded)
             {
                 const FVector Shift = FrameOffset(Region.Key,Centre);
@@ -1201,7 +1210,7 @@ struct FKoopLiveView
             Spot->SetLightColor(Head.bShelter ? FLinearColor(1.f,.9f,.78f) :
                 Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
             Spot->SetAttenuationRadius(Head.bShelter ? 620.f : Head.bAlley ? 1500.f : 2600.f);
-            Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Head.Gain*Night);
+            Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Head.Gain);
             Spot->SetVisibility(true);
             if (!Spot->IsRegistered()) Spot->RegisterComponent();
         }
@@ -1631,6 +1640,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                         Motion.Lens={float(Glow.X),float(Glow.Y),float(Glow.Z)};
                         Mat->SetScalarParameterValue(TEXT("Night"),1.f);
                     }
+                    else if (!bSelfLit && View.Onsong.Group==Group) View.Onsong.Lenses.Emplace(Mat);
                     else if (!bSelfLit) View.Lamps.Emplace(Mat);
                 }
                 if (Site.bOutdoorFinish && SiteLights && !Site.Material.IsValid())
@@ -2231,6 +2241,7 @@ bool AKoopController::LinkLocalGame()
             Live->Catalog.Add(G->GetStringField(TEXT("id")),G);
         Live->Shops.Register(G);
         Live->Windbreaks.Register(G);
+        Live->Onsong.Register(G);
         const TArray<TSharedPtr<FJsonValue>>* Anchor=nullptr;
         if (G->TryGetArrayField(TEXT("display"),Anchor) && Anchor && Anchor->Num()==5 &&
             G->GetStringField(TEXT("category"))==TEXT("prop") && G->GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/")))
@@ -2431,6 +2442,9 @@ void AKoopController::TickLocalGame()
             }
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
+            if (L.Onsong.Apply(this,Outside && !L.bBaseOnly ? Layers.Onsong : KoopOnsong::Batch{},
+                [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);},
+                [&](){return L.Surface(this,KoopLive::Surface::Model);})) L.StreetAt=0;
             L.Shops.Apply(Outside && !L.bBaseOnly ? Layers.Shops : KoopShops::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
             L.Windbreaks.Apply(Outside && L.bCinematic && !L.bBaseOnly ? Layers.Windbreaks : KoopWindbreaks::Batch{},

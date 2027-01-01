@@ -378,6 +378,94 @@ async function windbreaks(f) {
   }
 }
 
+async function rowLights() {
+  const { createScenery }=await import('../../../public/app-ext/north-onsong.js');
+  const { LAYERS }=await import('../../../public/props-ext/site-lamps.js');
+  const { onsongBlock }=await import('./street.mjs');
+  const g=globalThis.__game,scene=g.scene=new T.Scene(),pos=g.st.pos;
+  pos.set(265974.51,84,-597737.29);
+  g.camera.position.copy(pos);
+  const road=createScenery({T,scene});
+  g.streetlights.glow=.72;
+  road.watch(19,pos);
+  const lamp=scene.getObjectByName('KP Onsong lamps');
+  const line=scene.getObjectByName('KP Onsong drops');
+  assert.ok(installStreet());
+  assert.deepEqual(worldFrame().fixtures,[]);
+  assert.ok(installStreet(true));
+  const f=worldFrame(),data=f.fixtures;
+  assert.equal(data.heads.length,lamp.count);
+  assert.equal(data.wires.length,line.count);
+  assert.ok(lamp.count>40 && line.count>30);
+  const bytes=f.onsong=onsongBlock(data);
+  assert.equal(bytes.length,16+20*lamp.count+36*line.count);
+  const dim=LAYERS.find(v=>v[0]===lamp.name)[1];
+  assert.equal(bytes.readFloatLE(8),Math.fround(lamp.material.emissiveIntensity));
+  assert.equal(bytes.readFloatLE(12),Math.fround(dim*g.streetlights.glow));
+  const compare=(point,values,epsilon=.025)=>{
+    const a=[(1000*f.tile[1]-point.z)*100,(point.x-1000*f.tile[0])*100,point.y*100];
+    assert.ok(a.every((n,i)=>Math.abs(n-values[i])<epsilon));
+  };
+  const m=new T.Matrix4();
+  const read=(p,n)=>Array.from({length:n},(_,i)=>bytes.readFloatLE(p+i*4));
+  for (let i=0;i<lamp.count;i++) {
+    lamp.getMatrixAt(i,m);
+    const [north,east,up,c,s]=read(16+20*i,5);
+    compare(new T.Vector3().applyMatrix4(m).add(lamp.position),[north,east,up]);
+    const arm=new T.Vector3(2.29,0,0).applyMatrix4(m).add(lamp.position);
+    compare(arm,[north+s*229,east+c*229,up]);
+  }
+  for (let i=0;i<line.count;i++) {
+    line.getMatrixAt(i,m);
+    const [n,e,h,dn,de,dh,dv,cn,ce]=read(16+20*lamp.count+36*i,9);
+    for (let j=0;j<line.geometry.attributes.position.count;j++) {
+      const p=new T.Vector3().fromBufferAttribute(line.geometry.attributes.position,j),{x,y,z}=p;
+      compare(p.applyMatrix4(m).add(line.position),[n+x*dn+z*cn,e+x*de+z*ce,h+x*dh+y*dv]);
+    }
+  }
+  const session=129,shared=await crowdTables(session),ack=Buffer.alloc(12),extra=Buffer.alloc(12);
+  ack.write('KXA1');ack.writeUInt32LE(session,4);
+  extra.write('KXB1');
+  for (const [owner,features,flags] of [[128,8,capabilities.street],[129,4,capabilities.street],
+    [129,8,capabilities.windows],[129,8,capabilities.street]]) {
+    const writer=frameWriter(folder,session);
+    await writer.prepare(shared);
+    ack.writeUInt32LE(flags,8);
+    extra.writeUInt32LE(owner,4);extra.writeUInt32LE(features,8);
+    writeFileSync(join(folder,'Features.kxl'),ack);
+    writeFileSync(join(folder,'Features2.kxl'),extra);
+    const packet=writer.write(f,1);
+    const ready=owner===session && features===8 && flags===capabilities.street;
+    assert.equal(writer.onsong,ready);
+    assert.equal(packet.includes('ONS1'),ready);
+    if (ready) {
+      save(packet);
+      const room={...f,player:{...f.player,inside:true},room:{serial:4,lights:[],ambient:.4}};
+      assert.equal(writer.write(room,2).includes('ONS1'),false);
+    }
+  }
+  g.streetlights.glow=0;
+  road.watch(12,pos);
+  const day=worldFrame().fixtures,unlit=onsongBlock(day);
+  assert.equal(day.wires,data.wires);
+  assert.equal(unlit.readFloatLE(8),0);
+  assert.deepEqual(unlit.subarray(16),bytes.subarray(16));
+  pos.x+=28;
+  road.watch(12,pos);
+  const moved=worldFrame().fixtures;
+  assert.notEqual(moved.heads,data.heads);
+  assert.equal(moved.heads[0][1],data.heads[0][1]-100000);
+  assert.equal(onsongBlock({...data,heads:Array(61).fill(data.heads[0])}),undefined);
+  assert.equal(onsongBlock({...data,power:NaN}),undefined);
+  assert.equal(onsongBlock({...data,wires:[Array(9).fill(0)]}),undefined);
+  line.visible=false;
+  assert.equal(worldFrame().fixtures.wires.length,0);
+  lamp.visible=false;
+  assert.deepEqual(worldFrame().fixtures,[]);
+  road.dispose();
+  assert.deepEqual(worldFrame().fixtures,[]);
+}
+
 async function small() {
   const scene=new T.Scene(),st={pos:new T.Vector3(-1984,3.5,26001),yaw:0,mode:'walk'};
   globalThis.__game={THREE:T,scene,st,worldFrames:15,clockH:()=>12,keys:new Set(),
@@ -435,6 +523,7 @@ async function small() {
   assert.equal(streetBlock(worldFrame().fixtures),undefined);
   shopView(batch,writer);
   await windbreaks(f);
+  await rowLights();
   assert.throws(()=>streetBlock([...rows,rows[0]]));
   assert.throws(()=>streetBlock(Array(65).fill(rows[162])));
   assert.throws(()=>streetBlock([[1,0,0,0,0,0,1]]));
