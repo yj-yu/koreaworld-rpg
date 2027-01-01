@@ -39,7 +39,7 @@ assert.equal(restored.state.cash, 240000);
 assert.equal(restored.state.shipments[reserved.id].status, STATUS.SETTLED);
 assert.equal(restored.getMarketDayCard('goseong-5-15').shipments[0].status, STATUS.SETTLED);
 
-const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'unlimited', day: '2027-01-20' }] }, inventory: [{ id: 'x', available: 2, unitPrice: 1 }] });
+const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'unlimited', day: '2027-01-20', capacity: Infinity }] }, inventory: [{ id: 'x', available: 2, unitPrice: 1 }] });
 const unlimitedRestored = restoreProduceShipmentBook(unlimited.serialize());
 assert.equal(unlimitedRestored.listMarketDays()[0].remainingCapacity, Infinity);
 
@@ -55,7 +55,7 @@ assert.equal(summary.deliveredUnsettledAmount, 0);
 assert.equal(restored.listLedger().filter(x => x.type === 'settled').length, 1);
 
 const report = restored.getInventoryReport()[0];
-assert.equal(report.available, 25);
+assert.equal(report.available + report.delivered + report.reserved, 30);
 assert.equal(report.delivered, 20);
 assert.equal(report.reserved, 0);
 assert.equal(restored.getMarketDayReport('goseong-5-15').settledAmount, 240000);

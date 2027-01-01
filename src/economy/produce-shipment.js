@@ -15,7 +15,7 @@ export function normalizeFieldPlan(plan = {}) {
     day: String(x.day || x.date || x.weekday || ''),
     countyId: String(x.countyId || x.county || plan.countyId || 'county'),
     label: String(x.label || x.name || x.id || 'market-' + i),
-    capacity: x.capacity == null ? Infinity : int(x.capacity, 'capacity', 0),
+    capacity: x.capacity == null || x.capacity === Infinity ? Infinity : int(x.capacity, 'capacity', 0),
     open: x.open !== false,
   }));
 }
