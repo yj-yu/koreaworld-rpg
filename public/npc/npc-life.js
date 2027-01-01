@@ -311,14 +311,14 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   // 자동 생활 버튼은 왼쪽 아래 구석, 기분 표시(#life-pill) 위에 작게 둔다 (가운데 말풍선과 따로). z 7: 큰 지도(#bigmap z 8) 위로 비치지 않게
   btn.id = 'npc-life-btn';
   countyBtn.id = 'npc-county-life-btn';
-  countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766eb3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
+  countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766e;font:700 14px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   btn.style.cssText = 'position:fixed;left:12px;bottom:176px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9b3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
   D.body.append(box, countyBtn);
   (D.getElementById('explore-plan') || D.body).append(btn);
   const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}';
   bs.textContent += `
-body.mb-touch #npc-county-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 276px)!important}
+body.mb-touch #npc-county-life-btn{min-height:44px;left:max(8px,env(safe-area-inset-left,0px))!important;bottom:calc(env(safe-area-inset-bottom,0px) + 276px)!important}
 body.mb-touch.mb-land #npc-county-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 226px)!important}
 body:has(#toast[style*="opacity: 1"]) #npc-county-life-btn,
 body.mb-touch:has(#hud.xp) #npc-county-life-btn,

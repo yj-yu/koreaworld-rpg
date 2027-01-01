@@ -7,7 +7,7 @@ const origin='http://localhost:19348';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH ?
   {executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']} :
   process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux' ? {channel:'chrome'} : {});
-const profiles=[['ko',390,844],['en',390,844],['en',844,390]];
+const profiles=[['ko',390,844],['en',390,844],['en',844,390],['ko',844,340],['en',932,380]];
 try {
   for(const [lang,width,height] of profiles) {
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2,isMobile:true,hasTouch:true});
@@ -33,7 +33,15 @@ try {
       window.fixture={life,q,town,book:life.countyLife};
     },lang);
     const btn=page.locator('#npc-county-life-btn'),auto=page.locator('#npc-life-btn');
+    async function checkSize(){
+      const bounds=await btn.boundingBox();
+      assert.ok(bounds&&bounds.width>=44&&bounds.height>=44,'journal touch target');
+      assert.ok(await btn.evaluate(b=>parseFloat(getComputedStyle(b).fontSize)>=14),'journal label');
+      assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=height);
+    }
+    await checkSize();
     await btn.tap();
+    await checkSize();
     const idle=await btn.boundingBox(),other=await auto.boundingBox();
     assert.ok(idle&&other&&idle.x>=0&&idle.y>=0&&idle.x+idle.width<=width&&idle.y+idle.height<=height);
     assert.ok(idle.y+idle.height<=other.y,'county journal overlaps automatic life button');
