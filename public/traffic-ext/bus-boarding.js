@@ -639,7 +639,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
           syncCoachTransfer(recovery, c.service(), stop);
-          recovery.checkTransfer(now(), recoveryDue(stop));
+          recovery.checkTransfer(now(), recoveryDue(stop), call?.bus && retryId(call.bus));
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
@@ -710,7 +710,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     } else {
       if (stop) {
         syncCoachTransfer(recovery, c.service?.(), stop);
-        recovery.checkTransfer(now(), recoveryDue(stop));
+        recovery.checkTransfer(now(), recoveryDue(stop), call?.bus && retryId(call.bus));
       }
       // Touch movement and teleportation have no held movement key. Drop
       // the old wait before scanning so it cannot pin a distant stop.
