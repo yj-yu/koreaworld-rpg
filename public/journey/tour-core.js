@@ -304,7 +304,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     const detour = detourState();
     if (detour) return { tour: t, ...detour };
     const expected = nextIndex();
-    // Most polls/ are between stops. Skip the circular test outside
+    // Most polls are between stops. Skip the circular test outside
     // its bounding square, retaining exact edge and stop-order semantics.
     let i = 0;
     for (; i < t.stops.length; i++) {
@@ -321,7 +321,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     return { tour: t, stop: t.stops[i], i, n: done ? t.stops.length : act.got.length, total: t.stops.length, next: done ? null : next(), done };
   }
   function closeSegment(id, edge, closed = true) {
-    if (!isLink(id) || !(Number.isInteger(edge) || /^\\d+:\\d+$/.test(String(edge)))) return null;
+    if (!isLink(id) || !(Number.isInteger(edge) || /^\d+:\d+$/.test(String(edge)))) return null;
     S.closures ??= {};
     S.closures[id] ??= {};
     if (closed) S.closures[id][String(edge)] = { closed: true };
