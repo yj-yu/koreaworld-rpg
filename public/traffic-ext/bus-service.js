@@ -680,13 +680,18 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
       // distances, never a reference to a route or a decoded tile.
       let previousCall;
       const add = (s, d) => {
-        if (s.via || !(d > 2)) return;
+        const distance = round(d);
+        // A detour, a stale tile, or a day-boundary handoff must never make
+        // the passenger display move backwards or expose NaN/Infinity.
+        if (s.via || !Number.isFinite(distance) || distance <= 2) return;
+        const previousDistance = out.at(-1)?.d;
+        if (previousDistance !== undefined && distance < previousDistance) return;
         // A suppressed duplicate still advances the source index. A later
         // same-name stop can be far away, as on Chuncheon's 조양2리 loop.
         const previous = previousCall;
         previousCall = s;
         if (previous?.name === s.name && !distinctRegionalCalls(route, previous, s)) return;
-        out.push({ name: s.name, d: round(d) });
+        out.push({ name: s.name, d: distance });
       };
       let routeDistance, remaining, stopIndex;
       if (k >= 0) {
