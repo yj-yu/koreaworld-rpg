@@ -184,8 +184,9 @@ export function createHampyeongMarketService(options = {}) {
     const date = input.date ?? state.date;
     const minute = finite(Number(input.minute)) ? mod(Number(input.minute), DAY) : state.minute;
     const active = activeFor({ date, active: input.active });
-    const changed = active !== state.active || String(date) !== String(state.date) || minute !== state.minute;
-    if (changed) state = { date, minute, active, generation: state.generation + 1 };
+    const serviceChanged = active !== state.active || String(date) !== String(state.date);
+    if (serviceChanged) state = { date, minute, active, generation: state.generation + 1 };
+    else state = { ...state, minute };
     return { ...state };
   }
 
