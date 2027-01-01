@@ -32,7 +32,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     }
     return false;
   };
-  publish();
+  sv.airportBusSettlement = state;
   const snapshot = () => {
     const at = now();
     if (clearExpired(at)) publish();
