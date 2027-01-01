@@ -298,7 +298,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
     if (id===observatoryModel) await finishStoneLight(id,variants);
-    if (id==='models/heroes/jongmyo' && sites.some(({row})=>row.asset===id && row.id==='jongmyo')) {
+    if ((id==='models/heroes/jongmyo' || id==='models/heroes/changdeokgung') &&
+        sites.some(({row})=>row.asset===id && id==='models/heroes/'+row.id)) {
       const {finishHall}=await import('./world/hall-light.mjs');
       finishHall(id,variants,await readModel(read(assets.base),id));
     }

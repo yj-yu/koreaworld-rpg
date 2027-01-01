@@ -411,6 +411,16 @@ def light_level(x):
     return type(x) in (float, int) and 0 <= x <= 3.4028234663852886e38
 
 
+def check_palace(model, tier, part):
+    names = ("Stone_Granite", "Timber_Dancheong", "Roof_Giwa", "Bronze_Gold", "Night_Emissive")
+    ensure(model == "models/heroes/changdeokgung" and tier == "base" and part.get("material") == "prop"
+           and part.get("twoSided") is True and part.get("palaceSurface") in names
+           and "lampTint" in part and "lampPower" in part
+           and not ({"maps", "vertexLight", "lampRamp", "alpha", "shrineBounce"} & part.keys()),
+           "Invalid Injeongjeon material")
+    check_light(part)
+
+
 def check_shrine_light(model, tier, part):
     values = part.get("shrineBounce")
     ensure(model == "models/heroes/jongmyo" and tier == "base" and part.get("material") == "prop"
@@ -1003,6 +1013,8 @@ def check_pack(directory):
             check_flight(group, variant)
             for part in variant["parts"]:
                 check_light(part, placements=placements.get(name, ()))
+                if "palaceSurface" in part:
+                    check_palace(name, variant["tier"], part)
                 if "shrineBounce" in part:
                     check_shrine_light(name, variant["tier"], part)
                 digest = part["hash"]

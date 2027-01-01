@@ -20,32 +20,49 @@ export function shrineBounce(shader) {
   return [...xyz,...k];
 }
 
-function shrine(mat,name) {
-  if (!['Roof_Giwa','Timber_Dancheong','Night_Emissive'].includes(name)) return;
+const palace=['Stone_Granite','Timber_Dancheong','Roof_Giwa','Bronze_Gold','Night_Emissive'];
+function appearance(mat,name,site,node) {
+  const palaceKind=site==='changdeokgung' ? palace.indexOf(name) : -1;
+  if (palaceKind<0 && (site!=='jongmyo' ||
+      !['Roof_Giwa','Timber_Dancheong','Night_Emissive'].includes(name))) return;
   const m=new MeshStandardMaterial({name,vertexColors:true});
   try {
     m.emissive.fromArray(mat.getEmissiveFactor());
     m.emissiveIntensity=mat.getExtension('KHR_materials_emissive_strength')?.getEmissiveStrength()??1;
     m.roughness=mat.getRoughnessFactor();
     m.metalness=mat.getMetallicFactor();
-    prepareLandmarkMaterial(m,undefined,null,null,'jongmyo');
+    prepareLandmarkMaterial(m,undefined,null,null,site);
     if (!prepareGlow(m,{},false)) return;
     const lampTint=m.emissive.toArray(),lampPower=m._em;
     if (![...lampTint,lampPower].every(n=>n>=0 && Number.isFinite(Math.fround(n))))
-      throw Error('Invalid Jongmyo material');
+      throw Error('Invalid hall material');
     const patch={lampTint,lampPower};
-    if (name!=='Night_Emissive') {
+    if (palaceKind>=0 || name!=='Night_Emissive') {
       const shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <emissivemap_fragment>',uniforms:{}};
       m.onBeforeCompile(shader);
-      patch.shrineBounce=shrineBounce(shader);
-      patch.vertexLight='always';
+      if (palaceKind>=0) {
+        const {uPalaceFrame,uPalaceKind}=shader.uniforms;
+        const origin=node.getWorldTranslation(),scale=node.getWorldScale();
+        const frame=uPalaceFrame?.value;
+        if (uPalaceKind?.value!==palaceKind || !frame || frame.length!==4 ||
+            origin.some((v,k)=>Math.abs(v-frame[k])>1e-5) ||
+            scale.some(v=>Math.abs(v-frame[3])>1e-9) ||
+            Math.abs(node.getWorldRotation()[3])<.999999 ||
+            !shader.fragmentShader.includes('vec3 p=vRoyal;'))
+          throw Error('Changed Injeongjeon material coordinates');
+        patch.palaceSurface=name;
+      } else {
+        patch.shrineBounce=shrineBounce(shader);
+        patch.vertexLight='always';
+      }
     }
     return patch;
   } finally {m.dispose();}
 }
 
 export function finishHall(id,variants,doc) {
-  if (id!=='models/heroes/jongmyo') return;
+  if (id!=='models/heroes/jongmyo' && id!=='models/heroes/changdeokgung') return;
+  const site=id.split('/').at(-1);
   const base=variants.find(v=>v.tier==='base' && !v.package);
   if (!base) return;
   const nodes=[],prims=[];
@@ -53,20 +70,21 @@ export function finishHall(id,variants,doc) {
     nodes.push(node);
     for (const prim of node.getMesh()?.listPrimitives()??[]) prims.push({node,prim});
   });
-  if (prims.length!==base.parts.length) throw Error('Stale Jongmyo mesh count');
+  if (prims.length!==base.parts.length) throw Error('Stale hall mesh count');
   const raw=lightsFor(nodes);
   for (const [i,{node,prim}] of prims.entries()) {
     const mat=prim.getMaterial(),p=base.parts[i];
     if (!mat || !prim.getAttribute('COLOR_0') || mat.getExtension('KHR_materials_unlit') ||
         p.material!=='prop' || !p.twoSided || p.maps || p.alpha || p.lampRamp) continue;
     if (p.sourceNode!==node.getName() || p.vertices!==prim.getAttribute('POSITION').getCount() ||
-        p.indices!==prim.getIndices()?.getCount()) throw Error('Stale Jongmyo material order');
+        p.indices!==prim.getIndices()?.getCount()) throw Error('Stale hall material order');
     // A previous visit's shaded part can come from the cache. Restore
     // its GLB defaults before applying this build's browser colour.
     delete p.shrineBounce;
+    delete p.palaceSurface;
     delete p.vertexLight;
     delete p.lampTint;
     delete p.lampPower;
-    Object.assign(p,raw.get(mat),shrine(mat,mat.getName()));
+    Object.assign(p,raw.get(mat),appearance(mat,mat.getName(),site,node));
   }
 }

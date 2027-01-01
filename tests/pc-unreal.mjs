@@ -73,8 +73,8 @@ try {
   const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
   run(process.execPath, [join(tools, 'seats.mjs')], out);
   run(process.execPath, [join(tools, 'lanterns.mjs')], out);
-  {
-    const id='models/heroes/jongmyo';
+  for (const site of ['jongmyo','changdeokgung']) {
+    const id='models/heroes/'+site;
     const hall=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
     const panels=[],byMaterial=new Map();
     hall.getRoot().listScenes()[0].traverse(n=>{
@@ -89,18 +89,33 @@ try {
     const levels=[artist,{tier:'base',parts:panels}];
     finishHall(id,levels,hall);
     const wood=byMaterial.get('Timber_Dancheong'),tile=byMaterial.get('Roof_Giwa');
-    assert.deepEqual(wood.lampTint,[.19,.115,.054]);
-    assert.deepEqual(tile.lampTint,[.068,.081,.11]);
-    assert.deepEqual(byMaterial.get('Night_Emissive').lampTint,[.32,.176,.0704]);
-    assert(!byMaterial.get('Stone_Granite').lampTint);
-    for (const p of [wood,tile]) {
-      assert.equal(p.vertexLight,'always');
-      assert.equal(p.lampPower,1);
-      assert.deepEqual(p.shrineBounce,[-.25,-.38,.89,.24,.76]);
+    if (site==='changdeokgung') {
+      assert.equal(byMaterial.size,5);
+      for (const [name,p] of byMaterial) {
+        assert.equal(p.palaceSurface,name);
+        assert.equal(p.vertexLight,undefined);
+        if (name==='Night_Emissive') {
+          assert(Math.abs(p.lampPower-1.55)<1e-6 && Math.abs(p.lampTint[1]-.78)<1e-6);
+        } else {
+          assert.deepEqual(p.lampTint,[.72,.49,.29]);
+          assert.equal(p.lampPower,1);
+        }
+      }
+    } else {
+      assert.deepEqual(wood.lampTint,[.19,.115,.054]);
+      assert.deepEqual(tile.lampTint,[.068,.081,.11]);
+      assert.deepEqual(byMaterial.get('Night_Emissive').lampTint,[.32,.176,.0704]);
+      assert(!byMaterial.get('Stone_Granite').lampTint);
+      for (const p of [wood,tile]) {
+        assert.equal(p.vertexLight,'always');
+        assert.equal(p.lampPower,1);
+        assert.deepEqual(p.shrineBounce,[-.25,-.38,.89,.24,.76]);
+      }
     }
     const previous=structuredClone(levels);
     wood.lampPower=99;
     delete tile.shrineBounce;
+    tile.palaceSurface='Unknown';
     finishHall(id,levels,hall);
     assert.deepEqual(levels,previous);
     assert.deepEqual(artist,unchanged);

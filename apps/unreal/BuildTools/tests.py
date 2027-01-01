@@ -354,6 +354,19 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signage"):
             prepare.check_dome_signs(bytes(len(payload)), 4)
 
+    def test_palace_material(self):
+        model = "models/heroes/changdeokgung"
+        p = {"palaceSurface": "Timber_Dancheong", "material": "prop", "twoSided": True,
+             "lampTint": [.72, .49, .29], "lampPower": 1}
+        prepare.check_palace(model, "base", p)
+        for patch in ({"twoSided": False}, {"maps": {}}, {"palaceSurface": "Bronze_Hardware"},
+                      {"vertexLight": "always"}, {"lampPower": -1}, {"lampTint": []}):
+            with self.assertRaises(ValueError):
+                prepare.check_palace(model, "base", {**p, **patch})
+        for other, tier in ((model, "detail"), ("models/heroes/jongmyo", "base")):
+            with self.assertRaises(ValueError):
+                prepare.check_palace(other, tier, p)
+
     def test_shrine_light_parameters(self):
         model = "models/heroes/jongmyo"
         p = {"shrineBounce": [-.25, -.38, .89, .24, .76], "twoSided": True,

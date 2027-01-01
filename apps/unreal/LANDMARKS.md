@@ -197,6 +197,12 @@
 - 근거리 대체 메시의 목표 상한은 등실 3만 면, 난간이 있는 건물 11만 면입니다. 두 등대를 한 모델로 묶는 장소가 있으므로 원본의 크기와 화면 점유율에 따라 전환합니다. 이 설정은 대형 건물에 적용하지 않습니다.
 - 변환 로그의 `KOOP_COASTAL_LOD`에서 두 단계의 면 수를 확인합니다. 스태틱 메시 편집기에서 `Ctrl+N`으로 나나이트와 대체 메시를 번갈아 보고, LOD1에서 원본 창과 난간이 남아 있는지 확인합니다. 실제 기기에서는 멀어졌다가 다시 접근하며 전환 시점, 그림자와 GPU 시간을 확인합니다.
 
+### 창덕궁 인정전
+
+[인정전 원본](../../contributions/assets/changdeokgung.json)에 [웹의 재질 설정](../../src/surface-highlights.js)을 적용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 다섯 재질 이름과 압축 좌표의 원점, 축척을 확인합니다. 웹에서 모델을 다시 내보내 좌표가 달라지면 먼저 `uPalaceFrame`을 맞춥니다. 언리얼 기본 모델에만 `palaceSurface`를 기록합니다.
+
+[인정전 재질](Source/KOOPWorldEditor/KoopPalaceFinish.h)은 복원한 모형 좌표와 면 방향을 씁니다. 월대 양쪽의 등불, 위아래 창방의 꽃무늬, 기와 골, 금속, 창호의 마름모를 낮과 밤에 확인합니다. 화면에서 작아진 무늬는 픽셀 폭에 따라 흐려집니다. 회전 배치해도 무늬가 건물에 붙어 있어야 합니다. 별도로 제작한 교체 모델의 재질은 유지합니다. 원본은 KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0입니다.
+
 ### 종묘 정전
 
 [정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델은 건너뜁니다.
@@ -471,6 +477,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Cinematic and 1080p modes include [Nanite fallback meshes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6) for the lanterns and gallery rails. Supported devices use Nanite. Others draw LOD0 up close, then the original LOD1 in the same package as the object gets smaller on screen. The base view and dedicated PC replacements keep their normal selection.
 - Target up to 30,000 triangles per lantern mesh and 110,000 for a gallery building in the close fallback. Some sites combine two towers. Derive the switch from the original bounds and projected size. Large city buildings remain on their existing path.
 - Check the two counts in `KOOP_COASTAL_LOD` during the bake. Use `Ctrl+N` in the Static Mesh Editor to compare Nanite with the fallback and inspect the original windows and rails at LOD1. Approach and retreat on device to check the transition, shadows and GPU time.
+
+### Injeongjeon at Changdeokgung Palace
+
+Apply the [web material hook](../../src/surface-highlights.js) to the [original throne hall](../../contributions/assets/changdeokgung.json). The [converter](../../tools/pc/world/hall-light.mjs) checks the five material names, origin and quantization scale. If a new export moves the model, update `uPalaceFrame` at the source. Only the base model receives `palaceSurface`.
+
+The [Unreal finish](Source/KOOPWorldEditor/KoopPalaceFinish.h) uses decoded positions and face directions in the model frame. Inspect the lights by the stone steps, flowers along both green beams, tile ribs, metal and paper lattice by day and at night. Fine paint fades with pixel width. Rotating the hall should keep the pattern fixed to the building. Authored replacements keep their materials. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
 
 ### Jeongjeon at Jongmyo Shrine
 

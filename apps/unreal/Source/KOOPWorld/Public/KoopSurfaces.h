@@ -105,6 +105,23 @@ inline bool Lobby(const FJsonObject& Part)
         !Part.HasField(TEXT("alpha"));
 }
 
+// The palace uses separate constant branches, one for each authored finish.
+inline int32 Palace(const FJsonObject& Part)
+{
+    FString Profile;
+    if (!Part.TryGetStringField(TEXT("palaceSurface"),Profile) ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.GetBoolField(TEXT("twoSided")) ||
+        !Part.HasField(TEXT("lampTint")) || !Part.HasField(TEXT("lampPower")) ||
+        Part.HasField(TEXT("vertexLight")) || Part.HasField(TEXT("shrineBounce")) ||
+        Part.HasField(TEXT("lampRamp")) || Part.HasField(TEXT("maps")) || Part.HasField(TEXT("alpha"))) return 0;
+    if (Profile==TEXT("Stone_Granite")) return 1;
+    if (Profile==TEXT("Timber_Dancheong")) return 2;
+    if (Profile==TEXT("Roof_Giwa")) return 3;
+    if (Profile==TEXT("Bronze_Gold")) return 4;
+    if (Profile==TEXT("Night_Emissive")) return 5;
+    return 0;
+}
+
 // The two Jeongjeon finishes share a directional response. Per-part
 // colours and the placement's own sunset schedule stay on the instance.
 struct FShrineLight
@@ -290,6 +307,14 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (Part.HasField(TEXT("palaceSurface")))
+    {
+        const int32 Profile=Palace(Part);
+        if (!Profile) return FString();
+        constexpr uint64 Stamp=KOOP_PALACE_KEY;
+        return FString::Printf(TEXT("_Injeong%d_%08X%08X"),
+            Profile,uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Part.HasField(TEXT("shrineBounce")))
     {
