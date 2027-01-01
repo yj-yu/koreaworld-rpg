@@ -36,6 +36,7 @@ run(process.execPath, [join(root, 'tools/pc/world/test-district-paint.mjs'), '--
 const dir = mkdtempSync(join(tmpdir(), 'KO-OP build '));
 try {
   const out = join(dir, 'Unreal');
+  const gardenInputs=[];
   mkdirSync(out);
   {
     const selected=['palace-gyeongbokgung','palace-jongmyo'].map(id=>({row:{id}}));
@@ -64,6 +65,11 @@ try {
                 assert.ok(role ? step>=1 && step<=nv : step===0);
                 roles.add(role);
               }
+              if (_id.includes('gyeonghoeru') || _id.includes('hyangwonjeong')) {
+                const file=_id.includes('gyeonghoeru')?'stone.kwm':'wood.kwm';
+                gardenInputs.push(file);
+                writeFileSync(join(dir,'Unreal',file),out);
+              }
               if (_id.includes('gyeonghoeru')) assert.deepEqual(roles,new Set([0,1,2,3,5]));
               if (_id.includes('hyangwonjeong')) assert.deepEqual(roles,new Set([0,2,4,5]));
             }
@@ -74,6 +80,7 @@ try {
       };
       const groups=await stageGardens(selected,bake,{get:()=>null});
       assert.equal(groups.length,rows.length);
+      assert.deepEqual([...gardenInputs].sort(),['stone.kwm','wood.kwm']);
       for (const {id,variants:[art]} of groups) {
         const plan=rows.find(r=>r.id===id).plan;
         assert.deepEqual(art.parts.map(p=>p.pond),plan.own?['stone','earth','water']:['stone','earth']);
@@ -398,8 +405,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'jeongjeon-roof', 'bakseok', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
-    const heavy=['gates','observatory','palace','jeongjeon','jeongjeon-roof','bakseok','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'jeongjeon-roof', 'bakseok', ...(gardenInputs.length ? ['garden'] : []), 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+    const heavy=['gates','observatory','palace','jeongjeon','jeongjeon-roof','bakseok','garden','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);

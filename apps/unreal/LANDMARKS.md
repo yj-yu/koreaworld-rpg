@@ -217,7 +217,11 @@
 
 각 연못은 그 중심을 포함하는 1 km 구역에서 불러오고 내립니다. 연못과 나무 높이는 이미 해발 기준이므로 지면을 한 번 더 더하지 않습니다. 바닥, 수영과 난간 충돌은 웹과 같은 판정을 유지합니다. Chromium 없이 처음 준비하거나 변환이 실패하면 기존 지형과 지도 수면을 그대로 둡니다. 준비 후 `node tests/palace-ponds.mjs`와 `npm run test:unreal`로 돌다리 경사와 수면 선택을 확인합니다. 에디터에서는 세 다리의 난간 틈, 섬의 소나무, 후원과 종묘를 왕복할 때의 수면을 봅니다.
 
-언리얼 시네마틱에서만 석축에 [화강석 결과 물자국](Source/KOOPWorldEditor/KoopGardenFinish.h)을 더합니다. UV0과 원래 색은 그대로 두고, UV1에는 면의 방향에 따라 연못 안의 거리를 cm로 기록합니다. 성문과 같은 광물 지도를 씁니다. 취향교 목재와 섬 흙바닥은 원본 생성기가 알려 준 구간으로 구분해 돌결과 물자국을 입히지 않습니다. 수면보다 10 cm 높은 경계와 그 위 22 cm의 색 변화는 원본 석축을 따릅니다. 물기가 스민 폭과 이끼 무늬는 추정입니다. 수면 높이가 없거나 기본 모드면 이 효과를 끕니다. 다리를 천천히 건너며 난간은 맑은 날에 건조하고 빗속에서는 젖는지, 수면에 닿은 돌의 얼룩은 카메라가 움직여도 제자리에 있는지 확인하세요.
+언리얼 시네마틱에서만 석축에 [화강석 결과 물자국](Source/KOOPWorldEditor/KoopGardenFinish.h)을 더합니다. 원본 면의 UV0과 색을 보존하고, UV1에는 면의 방향에 따라 연못 안의 거리를 cm로 기록합니다. 성문과 같은 광물 지도를 씁니다. 취향교 목재와 섬 흙바닥은 원본 생성기가 알려 준 구간으로 구분해 돌결과 물자국을 입히지 않습니다. 수면보다 10 cm 높은 경계와 그 위 22 cm의 색 변화는 원본 석축을 따릅니다. 물기가 스민 폭과 이끼 무늬는 추정입니다. 수면 높이가 없거나 기본 모드면 이 효과를 끕니다. 다리를 천천히 건너며 난간은 맑은 날에 건조하고 빗속에서는 젖는지, 수면에 닿은 돌의 얼룩은 카메라가 움직여도 제자리에 있는지 확인하세요.
+
+경회루에 가까이 가면 [석재 가공기](Source/KOOPWorldEditor/KoopGardenStone.h)가 원래 난간의 기둥 104개와 팔각 손잡이 95개, 세 다리의 판석 54개를 다듬습니다. 두 난간이 만나는 네 곳은 같은 기둥을 한 번만 씁니다. 기둥 머리와 가장자리의 곡률은 추정입니다. 10곳의 석재 메시를 모두 합하면 근접용 541,694개, 일반 렌더러 근거리용 134,782개, 원경용 33,554개 삼각형입니다. 세 단계를 한꺼번에 그리지 않습니다. 에디터 로그의 `KOOP_GARDEN_STONE` 수량과 카메라 이동 중 모서리 그림자를 확인하세요.
+
+원본 생성기의 `section`은 시작 정점부터 끝 정점 직전까지를 알려 줍니다. KWM의 여분 좌표에는 순서대로 원래 석재(0), 난간(1), 덮개돌(2), 판석(3), 목재(4), 흙(5) 구분과 각 구간 안에서 1부터 센 순번을 담습니다. 일반 석재는 두 값이 모두 0입니다. 블록 구조가 달라지면 해당 구역의 원래 메시를 유지합니다. 새 형태를 지원할 때는 [실제 원본 검사](BuildTools/garden.cpp)에 먼저 반영하세요.
 
 윤곽과 섬, 다리는 Overture Maps와 OpenStreetMap 기여자 자료를 사용합니다. 높이와 석재, 나무 크기는 추정입니다. [자료 이용 조건](../../LICENSE-DATA.md)과 변환 결과에 남긴 출처를 유지합니다.
 
@@ -546,7 +550,11 @@ The [pond cook](../../tools/pc/world/palace-ponds.mjs) runs the [shared plan](..
 
 Load and retire each pond with the 1 km cell containing its centre. Keep the absolute heights of the banks and island pines. Existing walking, swimming and rail collisions remain in the game. A first cook without Chromium or a failed conversion retains the original terrain and map lakes. Run `node tests/palace-ponds.mjs` and `npm run test:unreal` for bridge slopes and water selection. Check the three bridge openings, island pines and water on a return trip from Jongmyo to the Secret Garden in the editor.
 
-Unreal Cinematic adds [stone grain and a tide mark](Source/KOOPWorldEditor/KoopGardenFinish.h) to the granite. Keep the original UV0 and colours. UV1 stores pool-local centimetres projected onto the dominant plane of each face. Reuse the gate mineral map. Skip the stone and waterline effects on Chwihyanggyo timber and island soil using ranges reported by the original builder. The 10 cm lip above the water and the following 22 cm transition come from the shared wall. Capillary spread and moss are estimates. A missing water level or the base preset disables the finish. Cross the bridge slowly. Check that handrails darken in rain, stay dry in clear weather and that stains at the water stay fixed to the blocks through camera motion.
+Unreal Cinematic adds [stone grain and a tide mark](Source/KOOPWorldEditor/KoopGardenFinish.h) to the granite. Preserve UV0 and colour on uncut faces. UV1 stores pool-local centimetres projected onto the dominant plane of each face. Reuse the gate mineral map. Skip the stone and waterline effects on Chwihyanggyo timber and island soil using ranges reported by the original builder. The 10 cm lip above the water and the following 22 cm transition come from the shared wall. Capillary spread and moss are estimates. A missing water level or the base preset disables the finish. Cross the bridge slowly. Check that handrails darken in rain, stay dry in clear weather and that stains at the water stay fixed to the blocks through camera motion.
+
+At Gyeonghoeru the [stone cutter](Source/KOOPWorldEditor/KoopGardenStone.h) shapes 104 posts, 95 octagonal handrails and 54 sloping slabs on three bridges. Two runs share each of four corner posts. The finial curves and eased edges are estimates. Across all ten stone meshes the near, conventional and distant levels use 541,694, 134,782 and 33,554 triangles respectively. Render one level at a time. Check `KOOP_GARDEN_STONE` counts in the editor log and watch shadows at the corners while moving.
+
+The builder reports half-open vertex ranges through `section`. The spare KWM channel stores a role (stone 0, rail 1, coping 2, slab 3, wood 4, soil 5) and the one-based offset within the run. Unmarked stone uses two zeros. A changed block layout keeps the original mesh for the affected pond. Extend the [source geometry test](BuildTools/garden.cpp) before fitting a new layout.
 
 Outlines, islands and bridges use Overture Maps and OpenStreetMap contributors' data. Elevations, masonry and tree sizes are estimates. Preserve the [data terms](../../LICENSE-DATA.md) and the credits in the export.
 

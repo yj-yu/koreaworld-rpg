@@ -52,6 +52,7 @@
 #include "KoopGateStone.h"
 #include "KoopGateStoneFinish.h"
 #include "KoopGardenFinish.h"
+#include "KoopGardenStone.h"
 #include "KoopBakseok.h"
 #include "KoopObservatory.h"
 #include "KoopObservatoryWash.h"
@@ -808,10 +809,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
             bStone ? .48f : bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
-        if (bGarden)
+        if (bGarden && !Raster)
         {
-            // The shared mesh keeps its original material. Only the
-            // optional high preset needs the physical stone coordinates.
+            // Field stones without dressed blocks still take the waterline.
             if (!AddLevel(Mesh,Panels,0,false,false,0.f,0,false,nullptr,false,false,true)) return false;
         }
         else if (bCoastal)
@@ -830,8 +830,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             // Keep all source geometry in Nanite. Skip its automatic
             // reduction and use authored LOD1 for conventional rendering.
             Mesh->bAutoComputeLODScreenSize=false;
-            if (!AddLevel(Mesh,Panels,0,false,true,1.f,0,false,nullptr,bLit,bStone) ||
-                !AddLevel(Mesh,*Raster,1,false,true,.96f,0,false,nullptr,bLit,bStone)) return false;
+            if (!AddLevel(Mesh,Panels,0,false,!bGarden,1.f,0,false,nullptr,bLit,bStone,bGarden) ||
+                !AddLevel(Mesh,*Raster,1,false,!bGarden,.96f,0,false,nullptr,bLit,bStone,bGarden)) return false;
             // Project the same tower wash on every Namsan level.
             if (Distant)
             {
@@ -841,7 +841,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             // Grating bars disappear sooner than the light strips.
             // Both Jamsil originals include the podium in their bounds.
             else if (SourceScreen>0.f &&
-                !AddLevel(Mesh,Input,2,false,false,SourceScreen,0,false,nullptr,false,bStone)) return false;
+                !AddLevel(Mesh,Input,2,false,false,SourceScreen,0,false,nullptr,false,bStone,bGarden)) return false;
             Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
             Nanite.FallbackPercentTriangles=0.f;
             FPerPlatformInt First;
@@ -849,7 +849,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Mesh->SetMinLOD(First);
         }
         else if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
-        Nanite.bEnabled=!bGarden || Part->GetBoolField(TEXT("nanite"));
+        Nanite.bEnabled=!bGarden || Raster!=nullptr || Part->GetBoolField(TEXT("nanite"));
         Nanite.PositionPrecision=4;
         Mesh->SetNaniteSettings(Nanite);
         TArray<FText> Errors;
@@ -896,7 +896,15 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
     constexpr const KoopGate::Surface* NoRaster=nullptr;
-    if (bGarden) return Save(Input,nullptr,NoRaster);
+    if (bGarden)
+    {
+        KoopGarden::Masonry Full,Street;
+        if (!Full.Form(Input,false)) return false;
+        if (!Full.Blocks) return Save(Input,nullptr,NoRaster);
+        UE_LOG(LogTemp,Display,TEXT("KOOP_GARDEN_STONE posts=%u shared=%u rails=%u coping=%u deck=%u"),
+            Full.Pillars,Full.Shared,Full.Rails,Full.Copings,Full.Decks);
+        return Street.Form(Input,true) && Save(Full,nullptr,&Street,nullptr,.64f);
+    }
     if (bPaving)
     {
         KoopJeongjeon::Court Full,Street;
