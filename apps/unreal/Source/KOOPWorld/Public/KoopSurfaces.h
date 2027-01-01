@@ -144,7 +144,7 @@ inline bool Windbreak(const FJsonObject& Part)
            Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
 }
 
-enum class EHan : uint8 { None, Deck, Steel, Count };
+enum class EHan : uint8 { None, Deck, Steel, Water, Count };
 
 inline EHan Crossing(const FJsonObject& Part)
 {
@@ -157,6 +157,7 @@ inline EHan Crossing(const FJsonObject& Part)
         Part.HasField(TEXT("maps")) || Part.HasField(TEXT("alpha"))) return EHan::None;
     for (const TCHAR C:Key)
         if (!((C>='0' && C<='9') || (C>='a' && C<='f'))) return EHan::None;
+    if (Name==TEXT("han-water")) return EHan::Water;
     if (Name==TEXT("han-bridge-steel")) return EHan::Steel;
     if (Name==TEXT("han-bridge-decks") || Name==TEXT("han-bridge-near")) return EHan::Deck;
     return EHan::None;

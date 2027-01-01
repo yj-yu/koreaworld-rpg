@@ -52,10 +52,30 @@ int main(int Argc,char** Argv)
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     assert(!Parse(Read(Home+"/Duplicate.kxl")));
+    {
+        auto Data=Read(Home+"/River.kxl");
+        assert(Parse(Data) && Layers.HasAir && Layers.HasRiver && Layers.Han.Jets==1u);
+        assert(Near(Layers.Han.Wave,1.674f) && Near(Layers.Han.Rain,.2f));
+        assert(Near(Layers.Han.Cloud,.45f) && Near(Layers.Han.Shade,.3f));
+        const auto Begin=Data.size()-sizeof(KoopLayers::River);
+        assert(!std::memcmp(Data.data()+Begin-8,"HAN1",4));
+        for (int I=0;I<5;++I)
+        {
+            auto Invalid=Data;
+            std::memset(Invalid.data()+Begin+4*I,255,4);
+            assert(!Parse(Invalid) && !Layers.HasRiver);
+        }
+        auto Dry=Data;
+        std::memset(Dry.data()+Begin+8,0,4);
+        assert(!Parse(Dry));
+        Data.pop_back();
+        assert(!Parse(Data));
+    }
     for (const auto* Sample:{"Ground","Rebased"})
     {
         auto Packet=Read(Home+"/"+Sample+".kxl");
         assert(Parse(Packet) && Layers.HasAir && Layers.HasGround);
+        assert(!Layers.HasRiver && !Layers.Han.Jets);
         const auto& G=Layers.Ground;
         const bool Moved=std::string(Sample)=="Rebased";
         Match(G.Origin,Moved ? Position{0,0,2000} : Position{-100000,100000,2000});

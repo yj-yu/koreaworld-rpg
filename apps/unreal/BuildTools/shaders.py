@@ -31,6 +31,8 @@ FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Han deck": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
     "Han steel": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
+    "Han water": {"Eye": "float3", "Detail": "float", "Deep": "float3", "BodyColour": "float3",
+                  "uWave": "float", "Drops": "float", "Cloud": "float", "Shade": "float"},
     "Street lettering": {"Eye": "float3", "Course": "float2", "MaskHeight": "float", "Detail": "float"},
     "Windbreak shear": {"LocalCm":"float2", "GradeN":"float", "GradeE":"float"},
     "Windbreak normals": {"Facing":"float3", "GradeN":"float", "GradeE":"float"},
@@ -134,13 +136,13 @@ def han_text(header=HEADER):
     if (project / "Inputs/Unreal/World.json").is_file():
         shaders = app = project / "BuildTools/StreetShaders"
     paths = [shaders / f"hanWater.concrete.{i}.glsl" for i in range(4)] + [
-        app / "han-river.js", app / "mapo-bridge.js"]
+        app / "han-river.js", app / "mapo-bridge.js", shaders / "hanWater.f.glsl"]
     return [p.read_text(encoding="utf-8-sig") for p in paths]
 
 
 def han_code(header):
     sources = han_text(header)
-    return [s.removesuffix("\n").replace("\\\n", "") if i < 4 else s for i, s in enumerate(sources)]
+    return [s.removesuffix("\n").replace("\\\n", "") if i not in (4, 5) else s for i, s in enumerate(sources)]
 
 
 def han_layers(header):
@@ -157,22 +159,44 @@ def han_layers(header):
     return text[1] + road + text[2], "float castRough=.5;" + text[3] + text[2]
 
 
+def han_water(shader, rules):
+    """Mirror the UBT excerpts. A source edit must pass DXC and the live brush comparison."""
+    patterns = re.findall(r'Slice\(shader, @"([^"]+)"\)', rules)
+    rain, corners, noise, slope, width, bed, loss = (re.search(p, shader, re.S)[1] for p in patterns)
+    fallback = re.search(r'Regex.Replace\(noise, @"([^"]+)"', rules)[1]
+    waves = rain + "\n" + corners + "\n" + re.sub(fallback, r"\1", noise)
+    current = f"{slope}\n{width}\n{bed}\nWaveLoss={loss};\n"
+    return waves, current
+
+
+def han_replace(body, rules):
+    for a, b in re.findall(r'^\s*\("([^"]+)", "([^"]*)"\),$', rules, re.M):
+        body = body.replace(a, b)
+    return body
+
+
 def han_sources(header):
     text = han_code(header)
     deck, steel = han_layers(header)
     rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
     rules = rules.split("internal static class KoopHanSource", 1)[1]
-    pairs = re.findall(r'^\s*\("([^"]+)", "([^"]+)"\),$', rules, re.M)
+    rules, water = rules.split("static string Tide(", 1)
+    slope, common = water.split("static string TideTypes(", 1)
+    waves, current = han_water(text[6], water)
+    current = han_replace(current, slope)
+    if not all(t in current for t in ("uWave", "mul(R,", "Drops")):
+        raise ValueError("Check the Han wind and rain signature")
     call, number = re.findall(r'Regex\.Replace\(text, @"([^"]+)"', rules)
 
     def adapt(body, functions=False):
-        for a, b in pairs:
-            body = body.replace(a, b)
+        body = han_replace(body, rules)
         if not functions:
             body = re.sub(call, r"Cast.\1(", body)
         return re.sub(number, r"\g<1>f", body) + "\n"
 
     return {"HanFunctions": adapt(text[0][text[0].index("float castHash"):], True),
+            "HanWaves": adapt(han_replace(waves, common), True),
+            "HanCurrent": adapt(han_replace(current, common), True),
             "HanDeck": adapt(deck), "HanSteel": adapt(steel)}
 
 
@@ -210,8 +234,8 @@ def expressions(header=HEADER):
         if name == "Plaza aluminium":
             resources = ("Texture2D Day; SamplerState DaySampler;\n"
                          "Texture2D Behind; SamplerState BehindSampler;")
-        if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel"):
-            code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy"}.get(name, "Crossing")
+        if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water"):
+            code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
             if len(pins) != 5:
                 raise ValueError("Missing outputs for " + name)
@@ -221,6 +245,7 @@ def expressions(header=HEADER):
                 arguments += ", " + key
                 declarations += field + ";\n    "
             pixel = ("float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
+                     "float4(result + WaveNormal + WaveScatter + WaveLoss, WaveRough + WaveOpacity)" if code == "Tide" else
                      "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else
                      "float4(result + FoldNormal + FoldGlow, FoldAO + FoldRough + FoldMetal)")
         yield name, f"""

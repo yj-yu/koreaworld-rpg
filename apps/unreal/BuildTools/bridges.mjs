@@ -106,7 +106,16 @@ import hashlib, json
 import prepare, shaders
 deck, steel = shaders.han_layers(shaders.HEADER)
 stamp = lambda s: hashlib.sha256(s.encode()).hexdigest()
-print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel)]))
+water = shaders.han_code(shaders.HEADER)[6]
+normal = 'vec3(g.x*.16,1.,g.y*.16)'
+assert water.count(normal) == 1
+wind = water.replace(normal, 'vec3(g.x*.16*uWave,1.,g.y*.16*uWave)')
+adapted = shaders.han_sources(shaders.HEADER)
+assert 'Waves.rainSlope(' in adapted['HanCurrent']
+assert 'mul(Waves.vn(mul(R,RoadTag)' in adapted['HanCurrent']
+assert 'g.x*.16f*uWave,1.f,g.y*.16f*uWave' in adapted['HanCurrent']
+assert 'repeatAt(' in adapted['HanWaves'] and 'texelFetch' not in adapted['HanWaves']
+print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel), stamp('uniform float uWave;\\n'+wind)]))
 `],{cwd:new URL('.',import.meta.url),encoding:'utf8'}));
   const deck=original.group.getObjectByName('han-bridge-decks');
   const steel=original.group.children.find(m=>m.isMesh && !m.name);
@@ -118,7 +127,8 @@ print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel)]))
     assert.equal(s.uniforms.riverLevel.value,river.level);
     return digest(paint.replace('#include <roughnessmap_fragment>\n',''));
   });
-  assert.deepEqual([paint,...result],expected);
+  const riverShader=original.group.getObjectByName('han-water').material.fragmentShader;
+  assert.deepEqual([paint,...result,digest(riverShader)],expected);
 }
 let worst=0;
 function compare(x,z,name) {

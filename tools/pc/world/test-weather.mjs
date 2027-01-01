@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from '../../../src/three-ns.js';
 import { createWeatherSystem } from '../../../src/weather.js';
 import { worldFrame } from './frame.mjs';
+import { riverBlock } from './han-state.mjs';
+import { waveK } from '../../../src/tree-wind.js';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures } from './layers.mjs';
 import { pavement } from '../../../public/winter/pavement.js';
@@ -109,6 +111,34 @@ try {
   assert.deepEqual(cold.atmosphere.pavement.centre,[1000,20,1000]);
   const base=encodeFrame(cold,session,serial);
   assert.deepEqual(driver.write(cold,serial),withLayers(base,{ATM1:air}),'legacy weather');
+  // Only a renderer asking for HAN1 gets the 20 byte state. A replay
+  // uses the game date even when the machine running this test is in winter.
+  const water=frameWriter(dir,session);
+  await water.prepare();
+  ack.writeUInt32LE((capabilities.river|capabilities.atmosphere)>>>0,8);
+  writeFileSync(join(dir,'Features.kxl'),ack);
+  const time=Date.parse('2026-09-12T21:30:00+09:00');
+  const sky={...cold.sky,weather:'clear',utcMs:time,hour:21.5,wet:.2,cloud:.45,
+    river:{wave:null,speed:8,live:true,shade:.3,snow:0}};
+  const show={...cold,sky},waterRow=riverBlock(show);
+  assert.equal(waterRow.length,20);
+  assert.equal(waterRow.readFloatLE(0),Math.fround(waveK({liveOn:true,liveData:{windSpeedMs:8}})));
+  const jet=opts=>riverBlock({...cold,sky:{...sky,...opts}})?.readUInt32LE(16);
+  assert.equal(jet({}),1);
+  for (const change of [{hour:21.49},{hour:21.84},{weather:'snow'},{weather:'rain'},
+    {utcMs:Date.parse('2026-10-02T21:30:00+09:00')},{utcMs:Date.parse('2026-03-14T12:00:00+09:00'),hour:12}])
+    assert.equal(jet(change),0);
+  assert.equal(jet({utcMs:Date.parse('2026-03-15T12:00:00+09:00'),hour:12}),1);
+  assert.equal(jet({hour:null,tod:'night'}),1);
+  assert.equal(jet({hour:null,tod:'day'}),0);
+  assert.equal(jet({river:{wave:Infinity}}),undefined);
+  assert.equal(riverBlock({...show,player:{...show.player,inside:true}}),undefined);
+  const paired=worldFrame({...site,hanRiver:{group:{getObjectByName:name=>name==='han-water' &&
+    {material:{uniforms:{uWave:{value:1.25}}}}}}});
+  assert.equal(riverBlock(paired).readFloatLE(0),1.25);
+  const delivery=water.write(show,serial);
+  assert.deepEqual(delivery,withLayers(encodeFrame(show,session,serial),{ATM1:air,HAN1:waterRow}));
+  writeFileSync(join(dir,'River.kxl'),delivery);
   const masks=Object.values(capabilities);
   assert.equal(new Set(masks).size,masks.length);
   assert.ok(masks.every(bit=>bit>0 && !(bit&(bit-1))));
@@ -182,7 +212,7 @@ try {
     const missing=(hasRig?0:rig)|(hasFaces?0:faces)|(hasHandset?0:capabilities.handsets|capabilities.screen)|
       (hasFlyer?0:capabilities.flyers)|(hasSkewer?0:capabilities.skewers)|(hasUmbrella?0:capabilities.umbrellas)|
       (hasCups?0:capabilities.cups)|(hasBags?0:capabilities.bags);
-    support.writeUInt32LE(all & ~missing,4*i);
+    support.writeUInt32LE((all & ~missing)>>>0,4*i);
   }
   writeFileSync(join(dir,'Support.bin'),support);
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/weather.cpp',import.meta.url));

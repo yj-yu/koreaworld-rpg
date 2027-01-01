@@ -4,6 +4,7 @@
 import { statSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { windowBlock } from './windows.mjs';
+import { riverBlock } from './han-state.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
 import { kit } from './person.mjs';
@@ -18,7 +19,9 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
   flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,bags:2097152,screen:4194304,
-  windbreaks:1<<24,skyline:1<<25,shops:1<<26,pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30});
+  windbreaks:1<<24,skyline:1<<25,shops:1<<26,pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30,
+  // KXA1 is unsigned on the wire. Avoid bit 23, used by an earlier preview.
+  river:0x80000000});
 // KXA1 keeps the shared client bits intact. The previous development
 // renderer always offered the spectator view in bit 23 and optionally
 // yards in bit 24. Its bits 21 and 22 requested ice and the indoor hall.
@@ -263,7 +266,7 @@ export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
-    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length);
+    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -299,7 +302,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.yards|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|
-      capabilities.pose|capabilities.shops|capabilities.skyline|capabilities.windbreaks;
+      capabilities.pose|capabilities.shops|capabilities.skyline|capabilities.windbreaks|capabilities.river;
     try {
       const data=shared??await crowdTables(session,social);
       const {table,faces,tracks}=data;
@@ -362,7 +365,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
         if (statSync(ready).size===12) {
           const ack=readFileSync(ready);
           if (ack.length===12 && ack.toString('latin1',0,4)==='KXA1' && ack.readUInt32LE(4)===session)
-            advertised=sessionFeatures(ack.readUInt32LE(8))&enabled;
+            advertised=(sessionFeatures(ack.readUInt32LE(8))&enabled)>>>0;
         }
       } catch (e) {if (!['ENOENT','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;}
     }
@@ -402,6 +405,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
+    if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
     if (outside && (advertised&capabilities.shops) && frame.player.mode!=='fly') blocks.SHP1=stores(frame.shops);
     if (outside && wantsTrees() && frame.player.mode!=='fly') blocks.WBR1=trees(frame.windbreaks);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;

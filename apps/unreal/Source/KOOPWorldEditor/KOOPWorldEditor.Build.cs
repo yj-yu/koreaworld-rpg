@@ -118,7 +118,8 @@ internal static class KoopHanSource
         return new[] {
             Path.Combine(shaders, "hanWater.concrete.0.glsl"), Path.Combine(shaders, "hanWater.concrete.1.glsl"),
             Path.Combine(shaders, "hanWater.concrete.2.glsl"), Path.Combine(shaders, "hanWater.concrete.3.glsl"),
-            Path.Combine(app, "han-river.js"), Path.Combine(app, "mapo-bridge.js")
+            Path.Combine(app, "han-river.js"), Path.Combine(app, "mapo-bridge.js"),
+            Path.Combine(shaders, "hanWater.f.glsl")
         };
     }
 
@@ -155,6 +156,74 @@ internal static class KoopHanSource
         return Regex.Replace(text, @"(?<![\w.])((?:[0-9]*\.[0-9]+|[0-9]+\.)(?:e-?[0-9]+)?)(?![\w.])", "$1f");
     }
 
+    // Use the same analytic lattice fallback as browser play. Sampling the
+    // screen, reflected light and integration through the water belong to
+    // UE's Single Layer Water pass. Only extract the common wave and bed.
+    static string Slice(string shader, string pattern)
+    {
+        var found = Regex.Match(shader, pattern, RegexOptions.Singleline);
+        if (!found.Success || found.Groups[1].Length == 0)
+            throw new BuildException("Check the shared Han water shader " + pattern);
+        return found.Groups[1].Value;
+    }
+
+    static string Tide(string shader)
+    {
+        string noise = Slice(shader, @"(vec2 rainSlope\(.*?vec2 windRipples\(.*?\n\})") + "\n" +
+            Slice(shader, @"(vec4 corners\(.*?\n\})") + "\n" + Slice(shader, @"(vec3 vn\(.*?\n\})");
+        noise = Regex.Replace(noise, @"(?s)#ifdef RIVER_LATTICE.*?#else(.*?)#endif", "$1");
+        string slope = Slice(shader, @"void main\(\)\{\s*(float t=uF.x,dm=.*?vec3 N=normalize\(vec3\(g.x.*?;)");
+        string width = Slice(shader, @"float waterGlint\([^{]+\{\s*(float a2=.*?;)");
+        string bed = Slice(shader, @"(vec3 body=mix\(uC\[0\].*?float bank=.*?\n    \})");
+        string loss = Slice(shader, @"vec3 transmission=exp\(-([^\*]+)\*depth");
+        // The browser's waveHan applies uWave to x and z only.
+        var body = slope + "\n" + width + "\n" + bed + "\nWaveLoss=" + loss + ";\n";
+        foreach (var pair in new (string, string)[] {
+            ("g.x*.16,1.,g.y*.16", "g.x*.16*uWave,1.,g.y*.16*uWave"),
+            ("mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);", "float2x2 R=float2x2(.8,.6,-.6,.8),M=float2x2(1.,0.,0.,1.);"),
+            ("n.yz*M", "mul(n.yz,M)"),
+            ("R*q", "mul(R,q)"),
+            ("M=R*M", "M=mul(R,M)"),
+            ("vn(R*vW.xz", "mul(vn(mul(R,vW.xz)"),
+            (").yz*R;", ").yz,R);"),
+            (",ea=S(-79.,-64.,min(vU,1.-vU)*length(vBank.xy)),wb=1.-ea", ""),
+            ("uF.x", "SecondsInScene"),
+            ("uF.z", "NightAmount"),
+            ("uRiverLight.y", "Drops"),
+            ("uC[0]", "Deep"),
+            ("uC[1]", "BodyColour"),
+            ("cameraPosition-vW", "ToEye"),
+            ("vW.xz", "RoadTag"),
+            ("vU", "Ribbon.x"),
+            ("rainSlope(", "Waves.rainSlope("),
+            ("windRipples(", "Waves.windRipples("),
+            ("vn(", "Waves.vn("),
+        }) body = body.Replace(pair.Item1, pair.Item2);
+        if (!body.Contains("uWave") || !body.Contains("mul(R,") || !body.Contains("Drops"))
+            throw new BuildException("Check the Han wind and rain signature");
+        return KoopSignSource.Literal("HanWaves", TideTypes(noise)) +
+            KoopSignSource.Literal("HanCurrent", TideTypes(body));
+    }
+
+    static string TideTypes(string body)
+    {
+        foreach (var pair in new (string, string)[] {
+            ("mod(", "repeatAt("),
+            ("vec3(.75)", "float3(.75,.75,.75)"),
+            ("vec3(.72)", "float3(.72,.72,.72)"),
+            ("vec3(3.)", "float3(3.,3.,3.)"),
+            ("vec2(silt)", "float2(silt,silt)"),
+            // Keep the intrinsic separate from Adapt's fract( replacement.
+            ("refract(", "refract ("),
+            ("vec4", "float4"),
+            ("dFdx(", "ddx("),
+            ("dFdy(", "ddy("),
+            ("C(", "saturate("),
+            ("S(", "smoothstep("),
+        }) body = body.Replace(pair.Item1, pair.Item2);
+        return Adapt(body, false);
+    }
+
     public static string Header(string[] inputs)
     {
         string[] raw = Array.ConvertAll(inputs, p => File.ReadAllText(p).Replace("\r\n", "\n"));
@@ -173,6 +242,6 @@ internal static class KoopHanSource
             "inline constexpr const TCHAR* HanRevision = TEXT(\"" + key.Substring(0, 16).ToLowerInvariant() + "\");\n" +
             KoopSignSource.Literal("HanFunctions", Adapt(methods, false)) +
             KoopSignSource.Literal("HanDeck", Adapt(deck, true)) +
-            KoopSignSource.Literal("HanSteel", Adapt(frame, true)) + "}\n";
+            KoopSignSource.Literal("HanSteel", Adapt(frame, true)) + Tide(raw[6]) + "}\n";
     }
 }

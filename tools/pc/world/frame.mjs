@@ -113,6 +113,7 @@ export function worldFrame(g = globalThis.__game) {
   // The clock can advance even when the sky direction is below its redraw threshold.
   const clockHour = optional(g.clockH?.()) ?? optional(sun?.h);
   const wind = weather?.getWindVector?.(pos.x,pos.y,pos.z,{});
+  const river=!inside && !secondary ? g.hanRiver?.group?.getObjectByName?.('han-water')?.material?.uniforms : null;
   // Falling rain and snow as public/app-ext/precip.js draws them. Its uniforms hold the rate and how far the shower has faded in.
   // The wind is the one the browser moves its drops with, so read it at the same height.
   let atmosphere;
@@ -212,6 +213,10 @@ export function worldFrame(g = globalThis.__game) {
       // Capture the actual facade uniform, including presets and partial
       // loads. Its update cadence can differ from the game clock.
       windowRates: g.streamer?.windowRates,
+      ...(!inside && !secondary && {river:{
+        wave:optional(river?.uWave?.value),speed:optional(weather?.liveData?.windSpeedMs),
+        live:!!weather?.liveOn,snow:optional(weather?.snow),shade:optional(g.env?.sunShade),
+      }}),
       ...(!inside && !secondary && globalThis.__koopSkyline && {skyline:globalThis.__koopSkyline()}),
       night: g.env?.tod === 'night', moonAltitude: optional(moon?.alt),
       moonAzimuth: optional(moon?.az), moonFraction: optional(moon?.frac),

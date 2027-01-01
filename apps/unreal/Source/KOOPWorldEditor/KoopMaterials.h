@@ -16,6 +16,7 @@
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionSingleLayerWaterMaterialOutput.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVertexInterpolator.h"
@@ -323,6 +324,76 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("hanWater"))
+    {
+        M->bTangentSpaceNormal=false;
+        M->bUsedWithNanite=false;
+        M->BlendMode=BLEND_Opaque;
+        auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1130,-1750);
+        Eye->WorldPositionShaderOffset=WPT_CameraRelativeNoOffsets;
+        auto Colour=[&](const TCHAR* Name,FLinearColor Value,int32 Y)
+        {
+            auto* C=Node<UMaterialExpressionVectorParameter>(M,-1170,Y);
+            C->ParameterName=FName(Name);
+            C->DefaultValue=Value;
+            C->UpdateParameterGuid(true,true);
+            return C;
+        };
+        const FString TideClass = TEXT(
+            "struct FHanRipple {\n"
+            "    float2 repeatAt(float2 x,float period) { return x-period*floor(x/period); }\n"
+            "    float4 repeatAt(float4 x,float period) { return x-period*floor(x/period); }\n");
+        const FString TideStart = TEXT(
+            "};\n"
+            "FHanRipple Waves;\n"
+            "float3 ToEye=float3(-Eye.y,-Eye.z,Eye.x)*.01f;\n"
+            "float3 V=ToEye*rsqrt(max(1.e-8f,dot(ToEye,ToEye)));\n"
+            "float3 pigment=lerp(Deep,BodyColour,.47f);\n"
+            "WaveNormal=float3(0,0,1);\n"
+            "WaveRough=.30f;\n"
+            "WaveLoss=float3(.89f,.59f,.72f);\n"
+            "[branch] if(Detail>.5f){\n");
+        const FString TideEnd = TEXT(
+            "pigment=body;\n"
+            "    WaveNormal=float3(-N.z,N.x,N.y);\n"
+            "    // The browser's GGX parameter is alpha squared. UE takes perceptual roughness.\n"
+            "    WaveRough=clamp(sqrt(sqrt(a2))+.024f*Drops+.014f*Shade,.12f,.42f);\n"
+            "}\n"
+            "// Keep the shared attenuation per metre. UE integrates in centimetres.\n"
+            "WaveLoss*=.01f;\n"
+            "pigment=saturate(pigment*(1.f-.24f*Cloud));\n"
+            "WaveScatter=WaveLoss*pigment/max(.20f,1.f-pigment);\n"
+            "WaveOpacity=.09f+.06f*Drops;\n"
+            "return pigment;\n");
+        auto* Tide=Custom(TEXT("Han water"),TideClass + HanWaves + TideStart + HanCurrent + TideEnd + TEXT("\n"),-1350);
+        Input(Tide,TEXT("Eye"),Eye);
+        Input(Tide,TEXT("Detail"),Param(TEXT("HanDetail"),1.f,-1910));
+        Input(Tide,TEXT("Deep"),Colour(TEXT("HanDeep"),FLinearColor(.042f,.114f,.122f),-2300));
+        Input(Tide,TEXT("BodyColour"),Colour(TEXT("HanBody"),FLinearColor(.084f,.188f,.195f),-2070));
+        Input(Tide,TEXT("uWave"),Param(TEXT("HanWave"),1.f,-2460));
+        Input(Tide,TEXT("Drops"),Param(TEXT("HanRain"),0.f,-2620));
+        Input(Tide,TEXT("Cloud"),Param(TEXT("HanCloud"),0.f,-2780));
+        Input(Tide,TEXT("Shade"),Param(TEXT("HanShade"),0.f,-2940));
+        Output(Tide,TEXT("WaveNormal"),CMOT_Float3);
+        Output(Tide,TEXT("WaveRough"),CMOT_Float1);
+        Output(Tide,TEXT("WaveScatter"),CMOT_Float3);
+        Output(Tide,TEXT("WaveLoss"),CMOT_Float3);
+        Output(Tide,TEXT("WaveOpacity"),CMOT_Float1);
+        Data->BaseColor.Connect(0,Tide);
+        Data->Normal.Connect(1,Tide);
+        Data->Roughness.Connect(2,Tide);
+        // Water to air F0 of .0204. The engine's dielectric scale is .08.
+        Data->Specular.Connect(0,Param(TEXT("HanSpecular"),.255f,-3100));
+        M->SetShadingModel(MSM_SingleLayerWater);
+        Data->Opacity.Connect(5,Tide);
+        auto* Medium=Node<UMaterialExpressionSingleLayerWaterMaterialOutput>(M,30,-1040);
+        Medium->ScatteringCoefficients.Connect(3,Tide);
+        Medium->AbsorptionCoefficients.Connect(4,Tide);
+        Medium->PhaseG.Connect(0,Param(TEXT("HanPhase"),.16f,-3260));
+        Medium->ColorScaleBehindWater.Connect(0,Param(TEXT("HanBehind"),1.f,-3420));
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("crossing") || Style==TEXT("girder"))
     {
         M->bTangentSpaceNormal=false;

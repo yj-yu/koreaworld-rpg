@@ -123,6 +123,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const auto Span=KoopSurfaces::Crossing(*Part);
     const FString Style=Span==KoopSurfaces::EHan::Deck ? FString(TEXT("crossing")) :
         Span==KoopSurfaces::EHan::Steel ? FString(TEXT("girder")) :
+        Span==KoopSurfaces::EHan::Water ? FString(TEXT("hanWater")) :
         bLettering ? FString(TEXT("lettering")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
@@ -577,8 +578,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     if (Part->HasField(TEXT("hanSource")) &&
         (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
          !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||
-         (KoopSurfaces::Crossing(*Part)==KoopSurfaces::EHan::None &&
-          Part->GetStringField(TEXT("sourceNode"))!=TEXT("han-water")))) return false;
+         KoopSurfaces::Crossing(*Part)==KoopSurfaces::EHan::None)) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;

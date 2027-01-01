@@ -24,14 +24,14 @@ enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
     FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u,
     UmbrellaData=524288u,CupData=1048576u,BagData=2097152u,ScreenData=4194304u,
-    // The shared client allocates low bits. Keep this development view
-    // at the high end, below the signed bit in the JS bit mask.
-    WindbreakData=1u<<24,SkylineData=1u<<25,ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
+    // Keep the shared low flags and the legacy spectator bit unchanged.
+    WindbreakData=1u<<24,SkylineData=1u<<25,ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,
+    YardData=1u<<30,RiverData=1u<<31 };
 constexpr U32 CycleCamera=8u;
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false,bool HasBags=false)
 {
     return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData |
-        SceneData | HallData | ViewerData | YardData | StreetData | ShopData | SkylineData | WindbreakData | FlightData | PoseData |
+        SceneData | HallData | ViewerData | YardData | RiverData | StreetData | ShopData | SkylineData | WindbreakData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData | ScreenData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) | (HasBags ? BagData : 0u) : 0u) : 0u);
@@ -172,6 +172,20 @@ struct Pose
 };
 static_assert(sizeof(Pose)==92,"Unexpected pose packing");
 
+// One state for the entire river, independent of the number of tiles.
+// Jets is the game's decision, including the date and weather vetoes.
+struct River
+{
+    float Wave=1.f, Rain=0.f, Cloud=0.f, Shade=0.f;
+    U32 Jets=0;
+    bool Valid() const
+    {
+        return Wave>=0.f && Wave<=4.f && KoopLive::Level(Rain) && KoopLive::Level(Cloud) &&
+            Cloud>=Rain && KoopLive::Level(Shade) && Jets<=1u;
+    }
+};
+static_assert(sizeof(River)==20);
+
 struct Frame
 {
     KoopLive::Packet Base;
@@ -191,6 +205,8 @@ struct Frame
     float Skyline=-1.f; // Absent on older links. Zero is an explicit lights-out.
     Air Atmosphere{};
     bool HasAir=false;
+    River Han{};
+    bool HasRiver=false;
     Pavement Ground{};
     bool HasGround=false;
     Flight Suit{};
@@ -234,9 +250,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>15 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>16 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[15]{};
+        U32 Seen[16]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -323,6 +339,13 @@ struct Frame
             {
                 if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Windbreaks.Open(Data+Cursor,Bytes)) return false;
             }
+            else if (!std::memcmp(Tag,"HAN1",4))
+            {
+                if (Result.Base.State.Inside || Bytes!=sizeof(Result.Han)) return false;
+                std::memcpy(&Result.Han,Data+Cursor,Bytes);
+                if (!Result.Han.Valid()) return false;
+                Result.HasRiver=true;
+            }
             else if (!std::memcmp(Tag,"YRD1",4))
             {
                 if (Result.Base.State.Inside || !Result.Yard.Read(Data+Cursor,Bytes)) return false;
@@ -406,8 +429,9 @@ struct Frame
             Result.Secondary.Ambient=Result.Tour.Ambient;
         }
         const bool InScene=Result.Tour.Id || Result.Secondary.Items;
-        if ((Result.Viewer || Result.Yard.Flags) && InScene) return false;
-        if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+U32(Result.Windbreaks.Count!=0)) return false;
+        if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver) && InScene) return false;
+        if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
+              U32(Result.Windbreaks.Count!=0)+U32(Result.HasRiver)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
                         Result.Shops.Count || Result.Windbreaks.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;

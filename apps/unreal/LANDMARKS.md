@@ -21,6 +21,10 @@
 
 **재질 작업**에는 [콘크리트 원본](../../data/shaders/streamer-shaders/hanWater.concrete.1.glsl)과 [마포대교 단면](../../public/app-ext/mapo-bridge.js)을 씁니다. 노면 폭과 차로 수가 정점 색에 들어가므로 색 보정이나 UV 정규화를 하지 않습니다. 에디터 빌드에서 공통 원본을 읽고, 조명은 게임이 고른 낮, 노을, 밤 값을 따릅니다. 시네마틱에서는 거푸집 자국, 볼트, 젖은 노면과 눈이 반사와 표면 굴곡에 영향을 줍니다. 굴곡 깊이와 물 고임은 시각적 추정치입니다. 바퀴나 보행자의 높이는 바뀌지 않습니다. 아래 마포대교 명령에 `--base`를 붙여 같은 시각의 기본 재질과 비교합니다.
 
+**수면은** [공통 셰이더](../../data/shaders/streamer-shaders/hanWater.f.glsl)에서 물결, 풍파, 빗방울, 얕은 강가와 멀리서 반짝임을 줄이는 식을 가져옵니다. 폭 방향 UV와 동쪽, 남쪽 기준의 미터 좌표를 유지합니다. 시네마틱에서는 `HAN1`으로 관측된 바람과 비, 흐림, 그늘을 한 번만 받습니다. 시간대별 물색은 원본에서 읽습니다. 언리얼은 Single Layer Water로 하늘과 실제 장면을 반사하고 빛의 흡수와 산란을 계산합니다. 물속 깊이와 모래 색은 미술적 추정입니다. 물결이 수위나 충돌을 바꾸지 않습니다.
+
+공통 식을 고칠 때는 [에디터 변환 규칙](Source/KOOPWorldEditor/KOOPWorldEditor.Build.cs)과 `bridges.mjs`가 게임과 같은 소스를 읽는지 봅니다. `python3 apps/unreal/BuildTools/shaders.py`와 `npm run test:pc-weather -- --sanitize`로 셰이더와 날씨 연동을 확인합니다. 마포대교 아래에서는 맑을 때와 비가 올 때의 교각 반사를 비교하고, 수면을 비스듬히 보며 타일 경계를 넘습니다. 화면 밖의 반사는 엔진 설정과 장치에 따라 달라집니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -59,6 +63,10 @@ Use the water and crossings from the [shared river builder](../../public/app-ext
 Cut triangles at 1 km intervals with matching positions, colours, normals and surface coordinates on both sides. Each tile uses the regular placement queue once. `exhibits/han-…/0` holds water out to the vista, `/1` adds decks and steel at district range, and `/2` adds nearby fittings. Run `node apps/unreal/BuildTools/bridges.mjs` to check seams, face orientation and sample heights on roads and rail spans. Cross Mapo Bridge, check continuity of the river and railings, then return and look for duplicate surfaces. Check placement in the local preview and inspect materials and shadows in UE.
 
 **Surface work** starts in the [concrete source](../../data/shaders/streamer-shaders/hanWater.concrete.1.glsl) and [Mapo cross section](../../public/app-ext/mapo-bridge.js). Preserve the raw colours encoding widths and lane counts and the metric UV channels. The editor compiles the original finish. The game supplies day, dusk and night lighting. Cinematic mode adds normal and reflection detail for shutter ties, bolts, wet roads and snow. Relief and puddles are visual estimates. Pedestrians and tyres follow the existing contact surface. Repeat the Mapo command below with `--base` at the same time for comparison.
+
+**Water** uses the [shared shader](../../data/shaders/streamer-shaders/hanWater.f.glsl) for waves, short wind ripples, raindrops, shallow sediment and the filter that reduces distant glints. Keep the cross-river UV and metric east and south coordinates. A cinematic view receives one `HAN1` sample for wind response, rain, cloud and shade. The time-of-day palette comes from the original material. Unreal supplies scene and sky reflections, absorption and scattering through Single Layer Water. Bed depth and sand are visual estimates. Waves leave the water level and collisions unchanged.
+
+After changing the shared maths, verify that the [editor rules](Source/KOOPWorldEditor/KOOPWorldEditor.Build.cs) and `bridges.mjs` still read the same source as the game. Run `python3 apps/unreal/BuildTools/shaders.py` and `npm run test:pc-weather -- --sanitize` to check both shader targets and the weather link. Under Mapo Bridge, compare pier reflections on clear and rainy days. Look across the water at a grazing angle while crossing a tile boundary. Reflections outside the view depend on the device and engine settings.
 
 ### Scene checks
 

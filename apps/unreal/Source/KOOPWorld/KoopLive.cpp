@@ -785,6 +785,7 @@ struct FKoopLiveView
             Features&=~uint32(KoopLayers::SkylineData);
         if (bBaseOnly || !Shops.Ready()) Features&=~uint32(KoopLayers::ShopData);
         if (!bCinematic || bBaseOnly || !Windbreaks.Ready()) Features&=~uint32(KoopLayers::WindbreakData);
+        if (!bCinematic || bBaseOnly || !Han.bReady) Features&=~uint32(KoopLayers::RiverData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!bCinematic || !(Features&KoopLayers::SceneData) || !Catalog.Contains(FKoopHallLayer::Id()))
             Features&=~uint32(KoopLayers::HallData);
@@ -2349,6 +2350,7 @@ void AKoopController::TickLocalGame()
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
             L.Skyline.Update(Outside && !L.bBaseOnly ? Layers.Skyline : 0.f);
+            L.Han.Conditions(Outside && Layers.HasRiver ? Layers.Han : KoopLayers::River{});
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
             if (L.bCinematic && !L.bBaseOnly)
