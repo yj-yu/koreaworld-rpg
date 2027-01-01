@@ -1,6 +1,7 @@
 // Player-facing island return flow. It mounts only after the real game has exposed window.__game.
 // The coordinator remains pure; this adapter supplies routes, buttons, storage and world teleports.
 import { createIslandReturn, RETURN_STATUS } from './island-return.js';
+import { buildReturnTimeline, nextReturnAction } from './island-return-timeline.js';
 
 const SAVE_KEY = 'koop.island-return.v2';
 const DAY = 24 * 60;
@@ -90,8 +91,9 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
   const detail = document.createElement('p'); detail.style.cssText = 'margin:0 0 10px;color:#bae6fd';
   const actions = document.createElement('div'); actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:7px;margin:8px 0';
   const routes = document.createElement('div'); routes.style.cssText = 'display:grid;gap:7px';
+  const timeline = document.createElement('ol'); timeline.style.cssText = 'display:grid;gap:5px;margin:8px 0;padding-left:22px;color:#cbd5e1';
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '닫기'; close.style.cssText = 'float:right;padding:4px 8px';
-  panel.append(close, title, status, detail, actions, routes);
+  panel.append(close, title, status, detail, actions, timeline, routes);
   const controller = createIslandReturn({
     routes: ROUTES, ports: PORTS, buses, onToast: toast,
     onChange: render,
@@ -107,8 +109,18 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.append(b);
   }
   function render(s = controller.snapshot()) {
-    actions.replaceChildren(); routes.replaceChildren();
+    actions.replaceChildren(); routes.replaceChildren(); timeline.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
+    const timelineItems = buildReturnTimeline(s);
+    for (const item of timelineItems) {
+      const li = document.createElement('li');
+      li.textContent = item.clock + ' · ' + item.label + (item.day > (s.day ?? item.day) ? ' · 다음 날' : '');
+      li.dataset.event = item.type;
+      timeline.append(li);
+    }
+    if (!timelineItems.length) {
+      const li = document.createElement('li'); li.textContent = nextReturnAction(s.status); timeline.append(li);
+    }
     const p = s.plan;
     const connection = controller.getConnectionSummary();
     if (p) {
