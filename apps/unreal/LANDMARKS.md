@@ -15,6 +15,8 @@
 
 ### 장면별 확인
 
+- **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
+
 - **한강 야경**은 시네마틱 연결에서 남산타워, 롯데월드타워와 여의도 쪽을 비교합니다. 대낮, 해질녘과 밤에 `r.KOOP.Skyline 0`과 `1`을 번갈아 확인합니다. 기존 창문과 조명은 남고 추가 조명 띠만 사라져야 합니다. LG트윈타워의 방향과 지면 높이 보정, 롯데월드타워 꼭대기의 열린 틈, 가까운 건물 뒤로 가려지는 조명을 확인합니다. 색과 폭은 [공용 야경 자료](../../scripts/patches/han-towers.mjs)의 추정치입니다.
 
 - **관악구청과 광화문 D타워**는 시네마틱으로 창 옆을 걸어 보세요. 블라인드는 창가에 남고 칸막이와 책상, 천장등은 보는 위치에 따라 가려집니다. 낮과 밤, 원거리와 기본 설정을 비교하세요. [공공건물 원본](../../scripts/lib/civic-detail.mjs)의 실내 그림을 바꾸면 [변환기](../../tools/pc/world/landmark-panes.mjs)의 `officeBands`도 확인합니다. 같은 그림의 두 영역에 UV 두 개를 그대로 쓰고, 첫 6비트는 블라인드 끝 행, 다음 1비트는 천장등 모양입니다. 반대 방향의 면과 다른 그림은 그대로 둡니다. 깊이 1.55 m는 시각 효과를 위한 추정값입니다.
@@ -43,6 +45,8 @@
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
 
 ### Scene checks
+
+- **Dongdaemun Design Plaza.** Compare the same visit with and without `--base`. With cinematic graphics and Nanite, the edges of `DDP_Skin` fold inward along the joints in the [web source](../../scripts/blender/gen_ddp.py). Check which panels have holes in daylight, how wet metal reflects the street and how the light shifts inside a hole when you pass at an angle at night. The 16.5 mm fold, 4 mm bore wall and 28 mm diffuser setback are visual estimates. The second UV set still controls the lights and keeps the roof dark. Look for `KOOP_DDP` in the bake log. Unsupported devices, incompatible panel maps and authored replacements skip this treatment.
 
 - **Han River skyline.** Use a linked cinematic view of N Seoul Tower, Lotte World Tower and Yeouido. Compare `r.KOOP.Skyline 0` and `1` at noon, sunset and night. The switch should hide only the extra light strips. Check that the LG Twin Towers keep their bearing and adjusted ground height, the gap in the Lotte crown stays open and nearby walls occlude the lights. Colours and widths are estimates from the [shared skyline artwork](../../scripts/patches/han-towers.mjs).
 
@@ -82,6 +86,8 @@ The following commands need Unreal Editor and the platform compiler. Run one ses
 ```sh
 npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic --base
 npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic
+npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00 --base
+npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00
 npm run pc:dev -- --paired --graphics cinematic
 ```
 

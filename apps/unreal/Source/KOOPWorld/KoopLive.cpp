@@ -390,15 +390,15 @@ struct FSiteLight
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Material;
     KoopLandmark::Light Light;
-    bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false;
+    bool bVertexLight=false, bNightOnly=false, bPanes=false, bWeatherOnly=false, bPlaza=false;
     void SurfaceWeather(float Wet, float Rate, float Snow) const
     {
-        if (!bPanes && !bWeatherOnly) return;
+        if (!bPanes && !bWeatherOnly && !bPlaza) return;
         if (auto* Mat=Material.Get())
         {
             Mat->SetScalarParameterValue(TEXT("Wetness"),Wet);
             if (bPanes) Mat->SetScalarParameterValue(TEXT("RainRate"),Rate);
-            if (bWeatherOnly) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
+            if (bWeatherOnly || bPlaza) Mat->SetScalarParameterValue(TEXT("SnowCover"),Snow);
         }
     }
     void Apply(uint32 Phase,float Night) const
@@ -1512,6 +1512,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
+                Site.bPlaza=View.bCinematic && !View.bBaseOnly && KoopSurfaces::Plaza(*Group,*Variant,*Part) &&
+                    Mesh->GetName().EndsWith(KoopSurfaces::PlazaSuffix());
                 const bool bLetters=KoopSurfaces::Lettering(*Part);
                 const bool bCoating=bLetters && View.bCinematic && !View.bBaseOnly;
                 if (bLetters)
@@ -1562,6 +1564,13 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                         Mat->SetScalarParameterValue(TEXT("Night"),1.f);
                     }
                     else if (!bSelfLit) View.Lamps.Emplace(Mat);
+                }
+                if (Site.bPlaza && SiteLights && !Site.Material.IsValid())
+                {
+                    Site.Material=Mat;
+                    Site.bWeatherOnly=true;
+                    Site.SurfaceWeather(View.Wet,View.RainRate,View.Snow);
+                    SiteLights->Add(Site);
                 }
                 Batch->SetMaterial(0,Mat);
                 if (Trim && View.Roofs)

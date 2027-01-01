@@ -61,6 +61,9 @@ EXTRA = {
     "Brook current": {"Phase": "float"},
     "Lobby trace": {"Eye":"float3", "Amount":"float"},
     "Lobby sample": {"Path":"float4"},
+    "Plaza aluminium": {"Eye":"float3", "Paint":"float3", "NMap":"float3", "LightMap":"float3",
+                        "MapStrength":"float", "Finish":"float", "Metal":"float", "Lights":"float3",
+                        "Mask0":"float4", "Mask1":"float4", "Mask2":"float4", "Mask3":"float4"},
     "Brook ripples": {"Current": "float4"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Office trace": {"Eye":"float3", "Amount":"float", "UpperA":"float4", "UpperB":"float4",
@@ -151,16 +154,21 @@ def expressions(header=HEADER):
         pixel = {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret]
         if name in ("Lobby sample", "Street lettering"):
             resources = "Texture2D Sheet; SamplerState SheetSampler;"
-        if name == "Street lettering":
-            pins = re.findall(r'Output\(TEXT\("(Ink\w+)"\),CMOT_Float([13])\);', text)
+        if name == "Plaza aluminium":
+            resources = ("Texture2D Day; SamplerState DaySampler;\n"
+                         "Texture2D Behind; SamplerState BehindSampler;")
+        if name in ("Street lettering", "Plaza aluminium"):
+            code = "Ink" if name == "Street lettering" else "Alloy"
+            pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
             if len(pins) != 5:
-                raise ValueError("Missing lettering outputs")
+                raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
                 params += ", out " + field
                 arguments += ", " + key
                 declarations += field + ";\n    "
-            pixel = "float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)"
+            pixel = ("float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
+                     "float4(result + FoldNormal + FoldGlow, FoldAO + FoldRough + FoldMetal)")
         yield name, f"""
 {resources}
 {ret} Expression({params})

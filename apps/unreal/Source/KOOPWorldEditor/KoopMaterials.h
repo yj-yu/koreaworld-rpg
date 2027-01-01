@@ -45,6 +45,18 @@ inline void Input(UMaterialExpressionCustom* Out, const TCHAR* Name, UMaterialEx
     Link.Input.Connect(Output, Value);
 }
 
+// Additional pins share a single evaluation of the material. Keep pin
+// zero for the return value, then the extra pins in declaration order.
+inline void Output(UMaterialExpressionCustom* Expression,const TCHAR* Name,ECustomMaterialOutputType Type)
+{
+    auto& Pin=Expression->AdditionalOutputs.AddDefaulted_GetRef();
+    Pin.OutputName=FName(Name);
+    Pin.OutputType=Type;
+    auto& Outputs=Expression->GetOutputs();
+    Outputs.SetNum(1+Expression->AdditionalOutputs.Num());
+    Outputs.Last().OutputName=Pin.OutputName;
+}
+
 struct FLayer
 {
     UTexture2D* Texture;
@@ -53,7 +65,8 @@ struct FLayer
 };
 
 inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const TMap<FString, FLayer>& Layers,
-    const FString& Alpha, bool bPanes=false, bool bSeats=false, const FLinearColor* Office=nullptr, bool bLobby=false)
+    const FString& Alpha, bool bPanes=false, bool bSeats=false, const FLinearColor* Office=nullptr, bool bLobby=false,
+    const FLinearColor* Plaza=nullptr)
 {
     M->PreEditChange(nullptr);
     M->SetShadingModel(MSM_DefaultLit);
@@ -414,24 +427,11 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(Ink,TEXT("MaskHeight"),Param(TEXT("BookHeight"),float(Layer.Texture->Source.GetSizeY()),-1950));
         Input(Ink,TEXT("Detail"),Param(TEXT("LetterDetail"),0.f,-1770));
         Input(Ink,TEXT("Sheet"),Atlas);
-        // One evaluation supplies all five channels. Pin zero is the paint.
-        auto Output=[Ink](const TCHAR* Name,ECustomMaterialOutputType Type)
-        {
-            auto& Pin=Ink->AdditionalOutputs.AddDefaulted_GetRef();
-            Pin.OutputName=FName(Name);
-            Pin.OutputType=Type;
-        };
-        Output(TEXT("InkMask"),CMOT_Float1);
-        Output(TEXT("InkGlow"),CMOT_Float3);
-        Output(TEXT("InkNormal"),CMOT_Float3);
-        Output(TEXT("InkRough"),CMOT_Float1);
-        Output(TEXT("InkMetal"),CMOT_Float1);
-        // Keep the editor pins in declaration order without depending on
-        // private editor helpers. The custom node supplies the first pin.
-        auto& Outputs=Ink->GetOutputs();
-        Outputs.SetNum(1);
-        for (const auto& Extra:Ink->AdditionalOutputs)
-            Outputs.AddDefaulted_GetRef().OutputName=Extra.OutputName;
+        Output(Ink,TEXT("InkMask"),CMOT_Float1);
+        Output(Ink,TEXT("InkGlow"),CMOT_Float3);
+        Output(Ink,TEXT("InkNormal"),CMOT_Float3);
+        Output(Ink,TEXT("InkRough"),CMOT_Float1);
+        Output(Ink,TEXT("InkMetal"),CMOT_Float1);
         Data->BaseColor.Connect(0,Ink);
         Data->OpacityMask.Connect(1,Ink);
         Data->EmissiveColor.Connect(2,Ink);
@@ -1959,6 +1959,174 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Tex->Coordinates.Connect(0, Layer.UV ? Tag : UV);
             return Tex;
         };
+        if (Plaza)
+        {
+            auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1240,-2350);
+            Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+            auto* Alloy=Custom(TEXT("Plaza aluminium"),TEXT(
+                "// Both source maps keep their own coordinates. The warm wash and the\n"
+                "// lights are never projected onto the roof's separate dark island.\n"
+                "float2 texels=Ribbon*1024.f;\n"
+                "float2 gx=ddx(texels),gy=ddy(texels);\n"
+                "float2 hx=ddx(RoadTag),hy=ddy(RoadTag);\n"
+                "float3 ux=ddx(Eye)*.01f,uy=ddy(Eye)*.01f;\n"
+                "float dist2=max(dot(Eye,Eye),.0001f);\n"
+                "float span=max(length(gx),length(gy));\n"
+                "float det=gx.x*gy.y-gx.y*gy.x;\n"
+                "float fine=(1.f-smoothstep(.62f,2.45f,span))*(1.f-smoothstep(36.f,94.f,.01f*sqrt(dist2)));\n"
+                "float3 base=Tint*Paint;\n"
+                "FoldNormal=normalize(float3(NMap.xy*MapStrength,max(.0001f,NMap.z)));\n"
+                "FoldGlow=Lights*LightMap;\n"
+                "FoldMetal=Metal;\n"
+                "FoldRough=Finish;\n"
+                "FoldAO=1.f;\n"
+                "[branch] if (fine<=0.f || abs(det)<1.e-10f || all(abs(RoadTag-.01f)<.0002f)) return base;\n"
+                "// Reconstruct metres per texel on this sloping part of the actual mesh.\n"
+                "float3 dx=(ux*gy.y-uy*gx.y)/det;\n"
+                "float3 dy=(uy*gx.x-ux*gy.x)/det;\n"
+                "float3 plane=cross(dx,dy);\n"
+                "float size=dot(plane,plane);\n"
+                "[branch] if (size<1.e-12f) return base;\n"
+                "float3 forward=plane*rsqrt(size);\n"
+                "float3 view=-Eye*rsqrt(dist2);\n"
+                "float ndv=saturate(dot(forward,view));\n"
+                "float2 ray=float2(dot(view,cross(dy,forward)),dot(view,cross(forward,dx)));\n"
+                "ray*=rsqrt(size)/max(.20f,ndv);\n"
+                "// Near grazing angles, average the tiny wall and the return together.\n"
+                "fine*=smoothstep(.055f,.24f,ndv);\n"
+                "float2 local=frac(Ribbon*16.f)*64.f;\n"
+                "int2 address=(int2)floor(frac(Ribbon)*16.f);\n"
+                "float4 bits=address.y<8 ? (address.y<4 ? Mask0 : Mask1) : (address.y<12 ? Mask2 : Mask3);\n"
+                "uint code=(uint)round(bits[address.y & 3]);\n"
+                "float punched=float((code>>address.x)&1u);\n"
+                "float aa=max(.041f,.48f*span);\n"
+                "float2 fold=frac((texels-1.f)/64.f+.5f)*64.f-32.f;\n"
+                "float2 absFold=abs(fold);\n"
+                "float edge=min(absFold.x,absFold.y);\n"
+                "float2 across=absFold.x<absFold.y ? float2(sign(fold.x),0.f) : float2(0.f,sign(fold.y));\n"
+                "float joint=1.f-smoothstep(.57f-aa,.57f+aa,edge);\n"
+                "float lip=smoothstep(.54f-aa,.54f+aa,edge)*(1.f-smoothstep(1.09f-aa,1.09f+aa,edge));\n"
+                "float2 centre=texels-local;\n"
+                "float2 sampleTile=(centre+clamp(local,6.f,58.f))/1024.f;\n"
+                "float3 broad=Day.SampleLevel(DaySampler,sampleTile,2.45f).rgb;\n"
+                "// Even out the low resolution dots only inside a punched sheet. Keep\n"
+                "// the variation and the rolling direction of each original aluminium coil.\n"
+                "float3 sheet=lerp(Paint,broad*(1.f+.17f*punched),saturate(punched+joint+lip));\n"
+                "float2 offset=local-float2(2.5f,2.5f);\n"
+                "float col=floor(offset.x/5.f+.5f);\n"
+                "offset.y+=2.f*fmod(col,2.f);\n"
+                "float2 delta=frac(offset/5.f+.5f)*5.f-2.5f;\n"
+                "float r=length(delta);\n"
+                "// Admit whole holes by centre so the stagger never slices one at the sheet margin.\n"
+                "float2 cell=local-delta;\n"
+                "float active=punched*float(all(cell>=7.f) && all(cell<=58.f));\n"
+                "float hole=1.f-smoothstep(1.48f-aa,1.48f+aa,r);\n"
+                "float rim=smoothstep(1.32f-aa,1.32f+aa,r)*(1.f-smoothstep(1.68f-aa,1.68f+aa,r));\n"
+                "float3 face=sheet*Tint;\n"
+                "// Trace through a rolled, 4 mm return. The silhouette of the cavity\n"
+                "// moves with the viewing angle. Its far wall stays inside the same hole.\n"
+                "float2 shift=ray*.004f;\n"
+                "float rear=length(delta-shift);\n"
+                "float throat=active*hole;\n"
+                "float passage=throat*(1.f-smoothstep(1.38f-aa,1.38f+aa,rear));\n"
+                "float tube=throat-passage;\n"
+                "float2 radius=delta*rsqrt(max(.001f,dot(delta,delta)));\n"
+                "float bite=active*rim;\n"
+                "float2 axle=active*radius;\n"
+                "float2 slope=FoldNormal.xy*.50f;\n"
+                "slope=lerp(slope,-.72f*across,lip);\n"
+                "slope-=axle*(rim*.45f+tube*.82f);\n"
+                "float rain=saturate(Wetness);\n"
+                "float wet=rain*saturate(.64f+.51f*forward.z)*(1.f-passage);\n"
+                "float glitter=1.f-smoothstep(.025f,.17f,span);\n"
+                "float tooth=sin(texels.x*9.63f+sin(texels.y*.4f))*.6f+sin(texels.x*5.17f-texels.y*.19f)*.4f;\n"
+                "slope.x+=.013f*glitter*tooth*(1.f-wet);\n"
+                "face*=1.f+.029f*tooth*glitter;\n"
+                "float tone=1.f+.04f*sin(Ribbon.x*351.7f);\n"
+                "face*=tone*(1.f-.06f*wet);\n"
+                "face*=1.f-.22f*lip;\n"
+                "face=lerp(face,float3(.018f,.022f,.026f),joint);\n"
+                "face=lerp(face,float3(.53f,.55f,.57f),bite*.44f);\n"
+                "face=lerp(face,float3(.24f,.255f,.27f),tube);\n"
+                "face=lerp(face,float3(.025f,.031f,.038f),passage);\n"
+                "float pore=min(1.f,joint+passage);\n"
+                "float cavity=min(1.f,pore+.35f*tube+.22f*lip);\n"
+                "FoldAO=lerp(1.f,1.f-.68f*cavity,fine);\n"
+                "float powder=saturate(SnowCover)*smoothstep(.42f,.92f,forward.z)*(1.f-.74f*pore);\n"
+                "face=lerp(face,float3(.77f,.81f,.84f),powder);\n"
+                "float gloss=lerp(Finish-.055f-.06f*bite-.032f*lip,.195f,wet);\n"
+                "gloss=lerp(gloss,.70f,pore);\n"
+                "gloss=lerp(gloss,.86f,powder);\n"
+                "float area=min(1.f,span)*(lip+bite+.51f*tube);\n"
+                "float r2=gloss*gloss;\n"
+                "gloss=sqrt(sqrt(saturate(r2*r2+.049f*area)));\n"
+                "float spec=lerp(min(1.f,Metal+.095f+.08f*bite),.14f,pore)*(1.f-powder);\n"
+                "FoldMetal=lerp(FoldMetal,spec,fine);\n"
+                "FoldRough=lerp(FoldRough,gloss,fine);\n"
+                "FoldNormal=normalize(lerp(FoldNormal,normalize(float3(slope*(1.f-powder),1.f)),fine));\n"
+                "// The night image uses a four-texel grille. Integrate one such period\n"
+                "// before looking through the physical five-texel holes. Stay inside the\n"
+                "// selected lamp and respect the scheduled power of the original placement.\n"
+                "float3 lit=FoldGlow;\n"
+                "[branch] if (punched>.5f && any(Lights>0.f) && any(LightMap>0.f)) {\n"
+                "    float2 backDir=((hx*gy.y-hy*gx.y)*ray.x+(hy*gx.x-hx*gy.x)*ray.y)/det;\n"
+                "    float2 lamp=floor(RoadTag*32.f);\n"
+                "    float2 lampEdge=.5f-abs(RoadTag*32.f-lamp-.5f);\n"
+                "    float2 back=clamp((RoadTag-.028f*backDir)*32.f-lamp,.05f,.95f);\n"
+                "    float3 diffuser=Behind.SampleLevel(BehindSampler,(lamp+back)/32.f,2.f).rgb;\n"
+                "    // Preserve the painted separator across a stretched light course.\n"
+                "    diffuser=lerp(LightMap,diffuser,smoothstep(.002f,.056f,min(lampEdge.x,lampEdge.y)));\n"
+                "    float glow=smoothstep(.045f,.13f,max(diffuser.x,max(diffuser.y,diffuser.z)));\n"
+                "    float border=min(min(local.x,local.y),64.f-max(local.x,local.y));\n"
+                "    float field=smoothstep(3.f,7.f,border);\n"
+                "    float energy=1.f-field*lerp(.24f,.78f,glow);\n"
+                "    energy+=passage*lerp(1.17f,3.8f,glow)+.62f*tube+.24f*bite;\n"
+                "    lit=lerp(lit,Lights*diffuser*energy,smoothstep(1.5f,5.f,border));\n"
+                "}\n"
+                "lit*=(1.f-.69f*joint)*(1.f-powder);\n"
+                "FoldGlow=lerp(FoldGlow,lit,fine);\n"
+                "return lerp(base,face,fine);"),-1390);
+            Input(Alloy,TEXT("Eye"),Eye);
+            Input(Alloy,TEXT("Paint"),Sample(Layers.FindChecked(TEXT("albedo")),-1000));
+            Input(Alloy,TEXT("NMap"),Sample(Layers.FindChecked(TEXT("normal")),-750));
+            Input(Alloy,TEXT("LightMap"),Sample(Layers.FindChecked(TEXT("glow")),-500));
+            Input(Alloy,TEXT("MapStrength"),Param(TEXT("NormalScale"),1,1320));
+            Input(Alloy,TEXT("Finish"),Roughness);
+            Input(Alloy,TEXT("Metal"),Metallic);
+            Input(Alloy,TEXT("Lights"),Glow);
+            auto Sheet=[&](const TCHAR* Key,const TCHAR* Parameter,const TCHAR* Channel,int32 Y)
+            {
+                const auto& Layer=Layers.FindChecked(Channel);
+                auto* Page=Node<UMaterialExpressionTextureObjectParameter>(M,-1470,Y);
+                Page->ParameterName=FName(Parameter);
+                Page->Texture=Layer.Texture;
+                Page->SamplerType=Layer.Sampler;
+                Page->UpdateParameterGuid(true,true);
+                Input(Alloy,Key,Page);
+            };
+            Sheet(TEXT("Day"),TEXT("PanelSheet"),TEXT("albedo"),-2750);
+            Sheet(TEXT("Behind"),TEXT("PanelBacking"),TEXT("glow"),-2500);
+            const TCHAR* Keys[]={TEXT("Mask0"),TEXT("Mask1"),TEXT("Mask2"),TEXT("Mask3")};
+            for (int32 I=0;I<4;++I)
+            {
+                auto* Row=Node<UMaterialExpressionConstant4Vector>(M,-1140,-2000+I*180);
+                Row->Constant=Plaza[I];
+                Input(Alloy,Keys[I],Row);
+            }
+            Output(Alloy,TEXT("FoldNormal"),CMOT_Float3);
+            Output(Alloy,TEXT("FoldGlow"),CMOT_Float3);
+            Output(Alloy,TEXT("FoldRough"),CMOT_Float1);
+            Output(Alloy,TEXT("FoldMetal"),CMOT_Float1);
+            Output(Alloy,TEXT("FoldAO"),CMOT_Float1);
+            Data->BaseColor.Connect(0,Alloy);
+            Data->Normal.Connect(1,Alloy);
+            Data->EmissiveColor.Connect(2,Alloy);
+            Data->Roughness.Connect(3,Alloy);
+            Data->Metallic.Connect(4,Alloy);
+            Data->AmbientOcclusion.Connect(5,Alloy);
+            M->PostEditChange();
+            return;
+        }
         // The decoder keeps cast and glazed triangles in a separate,
         // untextured range. Its original UVs may sample another sign.
         // A flat sign bit per triangle avoids an extra mesh and draw call.

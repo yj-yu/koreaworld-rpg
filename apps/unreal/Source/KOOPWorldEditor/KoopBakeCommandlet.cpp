@@ -85,7 +85,8 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Texture) ? Texture : nullptr;
 }
 
-UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,bool bPaper=false)
+UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
+                        bool bPaper=false,const FLinearColor* Plaza=nullptr)
 {
     const FString Kind = Part->GetStringField(TEXT("material"));
     const bool DoubleSided = Part->GetBoolField(TEXT("twoSided"));
@@ -128,7 +129,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
-                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part));
+                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),Plaza);
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -445,8 +446,14 @@ bool BakePlaza(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices")) || !Panels.Form(Input)) return false;
 
-    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::MeshRevision(*Part,FString());
-    UMaterial* Material=BakeMaterial(Directory,Part,Graph);
+    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::PlazaSuffix();
+    FLinearColor Sheet[4];
+    for (int32 I=0;I<4;++I)
+    {
+        const auto* Row=Chart.Rows+4*I;
+        Sheet[I]=FLinearColor(float(Row[0]),float(Row[1]),float(Row[2]),float(Row[3]));
+    }
+    UMaterial* Material=BakeMaterial(Directory,Part,Graph,false,Sheet);
     if (!Material) return false;
 
     UPackage* Package=CreatePackage(*Path);
