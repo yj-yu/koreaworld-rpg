@@ -147,8 +147,17 @@ export function createBoundaryTourCore(routes,saved={}) {
   }
   function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
   function cancelChoice() { if (!pending) return false; pending=null; return true; }
+  // Re-enter an unfinished route after the caller recreated the tour controller.
+  function resumeSaved(id,opts={}) { return open(id,{...opts,revisit:true}); }
+  function snapshot() {
+    if (!route||!progress) return {active:null,missing:[],next:null,pending:null};
+    const upcoming=next();
+    return {active:{id:route.id,direction:progress.active.direction,hub:progress.active.hub},
+      visited:progress.visited.slice(),missing:missing(route.id),next:upcoming,
+      pending:pending&&{edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
+  }
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
-  return {byId,open,close,choose,cancelChoice,next,step,revisit,resumeAt,missing,stop,
+  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
