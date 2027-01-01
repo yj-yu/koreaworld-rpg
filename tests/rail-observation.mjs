@@ -67,6 +67,11 @@ test('실제 9코스 철도 자료와 51개 이상 역을 관찰 자료로 연�
   assert.equal(o.observe(first.pending[0].id, 101).newlyCollected, true);
   assert.equal(o.observe(first.pending[0].id, 102).duplicate, true);
   assert.equal(o.missed(origin).clues.length, 2);
+  const route = o.routeProgress(o.routes[0].id);
+  assert.equal(route.visited, 1);
+  assert.equal(route.clues, 1);
+  assert.equal(o.catalogue().length, 9);
+  assert.equal(o.stationReport(origin).clues.filter(clue => clue.collected).length, 1);
   const restored = createRailObservations(RAIL_DATA, o.saved);
   assert.equal(restored.progress().stations, 1);
   assert.equal(restored.progress().clues, 1);
