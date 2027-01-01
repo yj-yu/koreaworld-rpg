@@ -52,8 +52,9 @@ test('route deviation re-routes once and then returns to normal guidance', async
   assert.equal(first.rerouted, false);
   const second = await g.recover({ routeId: 'route-2', arriving: incoming }, [straight]);
   assert.equal(second.deviation.reason, 'route-deviation');
-  assert.equal(second.rerouted, false);
+  assert.equal(second.rerouted, true);
   assert.equal(g.state.routeId, 'route-2');
+  assert.equal(g.state.phase, 'rerouted');
 });
 
 test('state persists only route identity and revision, not stale temporary controls', () => {
@@ -67,4 +68,16 @@ test('state persists only route identity and revision, not stale temporary contr
   assert.equal(restored.state.routeId, null);
   assert.equal(restored.snapshot().activeControls.length, 0);
 });
-console.log('[PASS] regional guidance control: time windows, legal detours, deviation recovery, persistence');
+test('control removal restores normal guidance after a reroute', async () => {
+  const g = createRegionalGuidance({ graph: { tb: new Set() }, reroute: async () => ({ routeId: 'detour' }) });
+  g.publish({ id: 'works', active: true, turns: [[1, 2]] });
+  const diverted = await g.chooseRoute({ routeId: 'main', arriving: incoming }, [straight]);
+  assert.equal(diverted.status, 'rerouted');
+  g.remove('works');
+  const restored = await g.chooseRoute({ routeId: 'main', arriving: incoming }, [straight]);
+  assert.equal(restored.status, 'restored');
+  assert.equal(restored.restored, true);
+  assert.equal(g.state.reason, 'control-cleared');
+});
+
+console.log('[PASS] regional guidance control: time windows, legal detours, deviation recovery, persistence and restore');

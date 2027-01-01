@@ -1,35 +1,51 @@
-// Stateful regional guidance for temporary construction controls.
-// Keeps permanent surveyed restrictions and live work controls independent.
+// Stateful regional vehicle guidance for temporary construction controls.
+// Permanent surveyed restrictions and live work controls stay independent.
+// The returned state is deliberately serialisable so the phone, map and
+// browser save can render the same detour/recovery decision.
 import { PAIR } from './turn-rules/resolve.js';
+
 const keyOf = (a, b) => a.id * PAIR + b.id;
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
+const timeOf = value => value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
 
-function activeWindow(control, now) {
+export function activeWindow(control, now = Date.now()) {
   if (!control) return false;
   if (control.active === true) return true;
   if (control.active === false) return false;
-  const t = now instanceof Date ? now.getTime() : Number(now);
-  const start = control.start == null ? -Infinity : new Date(control.start).getTime();
-  const end = control.end == null ? Infinity : new Date(control.end).getTime();
+  const t = timeOf(now), start = control.start == null ? -Infinity : timeOf(control.start);
+  const end = control.end == null ? Infinity : timeOf(control.end);
   return Number.isFinite(t) && t >= start && t < end;
 }
+
+const controlLabel = control => control?.label || control?.name || control?.id || 'temporary road control';
 
 export function createRegionalGuidance({ graph = {}, now = () => Date.now(), reroute = () => null, storage = null } = {}) {
   const permanent = graph.tb || new Set();
   graph.tb = permanent;
   const works = new Map();
-  const state = { routeId: null, revision: 0, lastDecision: null, recovered: false };
+  const state = {
+    routeId: null,
+    revision: 0,
+    lastDecision: null,
+    recovered: false,
+    phase: 'idle',
+    reason: null,
+  };
 
-  function temporaryPairs(time) {
+  function temporaryPairs(time = now()) {
     const blocked = new Set();
     for (const control of works.values()) {
       if (!activeWindow(control, time)) continue;
       for (const pair of control.turns || []) {
-        if (Array.isArray(pair)) blocked.add(pair[0] * PAIR + pair[1]);
+        if (Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) blocked.add(pair[0] * PAIR + pair[1]);
         else if (typeof pair === 'number') blocked.add(pair);
       }
     }
     return blocked;
+  }
+
+  function activeControls(time = now()) {
+    return [...works.values()].filter(control => activeWindow(control, time)).map(clone);
   }
 
   function isBlocked(from, to, time = now()) {
@@ -38,7 +54,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   function publish(control) {
     if (!control?.id) throw new TypeError('Construction control requires id');
-    works.set(control.id, { ...control, turns: [...(control.turns || [])] });
+    works.set(control.id, clone({ ...control, turns: [...(control.turns || [])] }));
     state.revision++;
     return snapshot();
   }
@@ -50,57 +66,119 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function legalExits(arriving, exits, time = now()) {
-    const blocked = [], legal = [];
+    const blocked = [], legal = [], blockedBy = [];
     for (const exit of exits || []) {
       if (!exit || exit.dead || exit.u !== arriving?.v) continue;
-      if (isBlocked(arriving, exit, time)) blocked.push(exit);
-      else legal.push(exit);
+      if (isBlocked(arriving, exit, time)) {
+        blocked.push(exit);
+        blockedBy.push(...activeControls(time).filter(control =>
+          (control.turns || []).some(pair => Array.isArray(pair)
+            ? pair[0] === arriving.id && pair[1] === exit.id
+            : pair === arriving.id * PAIR + exit.id)
+        ).map(control => ({ id: control.id, label: controlLabel(control) })));
+      } else legal.push(exit);
     }
-    return { legal, blocked, revision: state.revision };
+    return { legal, blocked, blockedBy, revision: state.revision };
   }
 
-  async function chooseRoute(context, exits, time = now()) {
+  async function chooseRoute(context = {}, exits, time = now()) {
     const decision = legalExits(context.arriving, exits, time);
     if (decision.legal.length) {
+      const restored = state.phase === 'rerouted' || state.phase === 'closed';
       state.routeId = context.routeId ?? state.routeId;
-      state.lastDecision = { kind: 'turn', edge: decision.legal[0].id, revision: state.revision };
-      state.recovered = false;
-      return { status: 'ok', ...decision, rerouted: false };
+      state.lastDecision = { kind: restored ? 'restore' : 'turn', edge: decision.legal[0].id, revision: state.revision };
+      state.recovered = restored;
+      state.phase = restored ? 'restored' : 'guiding';
+      state.reason = restored ? 'control-cleared' : null;
+      return { status: restored ? 'restored' : 'ok', ...decision, rerouted: false, restored };
     }
-    const route = await reroute({ ...context, reason: 'temporary-control', blocked: decision.blocked.map(x => x.id), revision: state.revision });
+
+    const controls = activeControls(time);
+    const route = await reroute({
+      ...context,
+      reason: 'temporary-control',
+      blocked: decision.blocked.map(x => x.id),
+      blockedBy: decision.blockedBy,
+      controls,
+      revision: state.revision,
+    });
     state.routeId = route?.routeId ?? context.routeId ?? state.routeId;
     state.lastDecision = { kind: 'reroute', routeId: state.routeId, revision: state.revision };
-    state.recovered = true;
-    return { status: route ? 'rerouted' : 'closed', ...decision, route, rerouted: !!route };
+    state.recovered = !!route;
+    state.phase = route ? 'rerouted' : 'closed';
+    state.reason = route ? 'temporary-control' : 'no-legal-exit';
+    return { status: route ? 'rerouted' : 'closed', ...decision, route, rerouted: !!route, restored: false };
   }
 
-  function observeDeviation(context) {
-    if (!context?.routeId || context.routeId === state.routeId) return { rerouted: false, reason: null };
+  function observeDeviation(context = {}) {
+    if (!context.routeId || context.routeId === state.routeId) return { rerouted: false, reason: null };
     state.routeId = context.routeId;
     state.recovered = false;
+    state.phase = 'deviated';
+    state.reason = 'route-deviation';
     return { rerouted: true, reason: 'route-deviation', revision: state.revision };
   }
 
-  async function recover(context, exits, time = now()) {
+  async function recover(context = {}, exits, time = now()) {
     const deviation = observeDeviation(context);
-    const result = await chooseRoute(context, exits, time);
-    return { ...result, deviation };
+    if (!deviation.rerouted) return { ...(await chooseRoute(context, exits, time)), deviation };
+
+    const decision = legalExits(context.arriving, exits, time);
+    const route = await reroute({
+      ...context,
+      reason: 'route-deviation',
+      blocked: decision.blocked.map(x => x.id),
+      blockedBy: decision.blockedBy,
+      controls: activeControls(time),
+      revision: state.revision,
+    });
+    if (route) {
+      state.routeId = route.routeId ?? context.routeId;
+      state.lastDecision = { kind: 'reroute', routeId: state.routeId, revision: state.revision };
+      state.recovered = true;
+      state.phase = 'rerouted';
+      state.reason = 'route-deviation';
+      return { status: 'rerouted', ...decision, route, rerouted: true, restored: false, deviation };
+    }
+    // A failed route service must still choose a legal local exit rather than
+    // silently driving into the old route. This also makes the failure visible.
+    const fallback = await chooseRoute(context, exits, time);
+    return { ...fallback, deviation, rerouteFailed: true };
   }
 
   function restore() {
     if (!storage?.getItem) return false;
-    const saved = JSON.parse(storage.getItem('regional-guidance') || 'null');
+    let saved;
+    try { saved = JSON.parse(storage.getItem('regional-guidance') || 'null'); } catch { return false; }
     if (!saved) return false;
     state.routeId = saved.routeId ?? null;
     state.revision = Number(saved.revision) || 0;
+    state.phase = saved.phase || 'idle';
+    state.reason = saved.reason || null;
     return true;
   }
+
   function persist() {
-    storage?.setItem?.('regional-guidance', JSON.stringify({ routeId: state.routeId, revision: state.revision }));
+    storage?.setItem?.('regional-guidance', JSON.stringify({
+      routeId: state.routeId,
+      revision: state.revision,
+      phase: state.phase,
+      reason: state.reason,
+    }));
     return snapshot();
   }
+
   function snapshot() {
-    return { state: clone(state), activeControls: [...works.values()].filter(c => activeWindow(c, now())).map(clone) };
+    return {
+      state: clone(state),
+      activeControls: activeControls(),
+      controls: activeControls(),
+      temporaryPairs: [...temporaryPairs()],
+    };
   }
-  return { publish, remove, isBlocked, legalExits, chooseRoute, recover, restore, persist, snapshot, get state() { return clone(state); } };
+
+  return {
+    publish, remove, isBlocked, legalExits, chooseRoute, recover, restore, persist, snapshot,
+    get state() { return clone(state); },
+  };
 }
