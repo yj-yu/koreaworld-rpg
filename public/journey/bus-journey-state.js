@@ -54,6 +54,19 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     return true;
   }
 
+  // Replace the directed visit atomically. The old reservation remains intact
+  // when the new stop is stale or ambiguous after a route re-plan.
+  function change(nextTrip, stop, stops = []) {
+    if (nextTrip !== trip || phase !== 'riding' || !stop) return { ok: false, action: 'ignored' };
+    const key = stopKey(stop);
+    if (!key) return { ok: false, action: 'invalid' };
+    const candidates = Array.isArray(stops) && stops.length
+      ? stops.filter(candidate => sameVisit(key, stopKey(candidate))) : [stop];
+    if (candidates.length !== 1) return { ok: false, action: 'ambiguous' };
+    reservation = stopKey(candidates[0]);
+    return { ok: true, action: 'change', stop: { ...reservation } };
+  }
+
   function arrive(nextTrip, stop) {
     if (nextTrip !== trip || phase !== 'riding' || !reservation) return { ok: false, action: 'ignored' };
     const actual = stopKey(stop);
@@ -126,7 +139,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
   }
 
   return {
-    board, reserve, cancel, arrive, reboard, end, snapshot, restore, replan,
+    board, reserve, cancel, change, arrive, reboard, end, snapshot, restore, replan,
     current: () => reservation ? { ...reservation } : null,
     phase: () => phase,
   };
