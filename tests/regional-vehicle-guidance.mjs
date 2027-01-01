@@ -85,9 +85,9 @@ test('legal exit reports the specific construction controls and next transition 
 
 test('live vehicle entry point invokes the recovery adapter on deviation and exposes labels', async () => {
   const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
-  assert.match(routeSource, /void guidance\\.recover\\(\\{ routeId: deviationRouteId \\}, \\[\\]\\)/);
+  assert.match(routeSource, /void guidance\.recover\(\{ routeId: deviationRouteId \}, \[\]\)/);
   assert.match(routeSource, /sent = -Infinity/);
-  assert.match(routeSource, /activeControlLabels: snapshot\\.activeControls\\.map/);
+  assert.match(routeSource, /activeControlLabels: snapshot\.activeControls\.map/);
 });
 
 
