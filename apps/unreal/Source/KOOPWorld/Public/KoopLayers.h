@@ -4,6 +4,7 @@
 #include "KoopTransport.h"
 #include "KoopActivity.h"
 #include "KoopScene.h"
+#include "KoopMatch.h"
 #include "KoopStreet.h"
 #include "KoopGestures.h"
 #include "KoopYard.h"
@@ -192,6 +193,7 @@ struct Frame
     KoopTransport::Batch Transport;
     KoopActivity::Batch Activities;
     KoopScene::Scene Secondary,Labels;
+    KoopMatch::View Match;
     KoopScene::Hall Tour{};
     U32 Viewer=0;
     KoopYard::Sample Yard;
@@ -250,9 +252,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>16 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>17 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[16]{};
+        U32 Seen[17]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -338,6 +340,10 @@ struct Frame
             else if (!std::memcmp(Tag,"WBR1",4))
             {
                 if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Windbreaks.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"MCH1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Match.Open(Data+Cursor,Bytes)) return false;
             }
             else if (!std::memcmp(Tag,"HAN1",4))
             {
@@ -429,9 +435,11 @@ struct Frame
             Result.Secondary.Ambient=Result.Tour.Ambient;
         }
         const bool InScene=Result.Tour.Id || Result.Secondary.Items;
+        if (Result.Match.Rows && (Result.Secondary.Items ||
+            (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver) && InScene) return false;
         if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
-              U32(Result.Windbreaks.Count!=0)+U32(Result.HasRiver)) return false;
+              U32(Result.Windbreaks.Count!=0)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
                         Result.Shops.Count || Result.Windbreaks.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;

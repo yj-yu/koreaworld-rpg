@@ -13,6 +13,7 @@
 #include "KoopSkylineLayer.h"
 #include "KoopHanLayer.h"
 #include "KoopSceneLayer.h"
+#include "KoopMatchLayer.h"
 #include "KoopShopLayer.h"
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
@@ -675,6 +676,7 @@ struct FKoopLiveView
     KoopTransport::FView Transport;
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
+    KoopMatch::FView Sports;
     FKoopHallLayer Hall;
     FYardView Yards;
     TSharedPtr<FKoopGiwa> Roofs;
@@ -792,6 +794,7 @@ struct FKoopLiveView
             Features&=~uint32(KoopLayers::HallData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);
+        if (Features&KoopLayers::SceneData) Sports.Invite(Folder,Session);
         TArray<uint8> Ack;
         Ack.Append(reinterpret_cast<const uint8*>("KXA1"),4);
         Ack.Append(reinterpret_cast<const uint8*>(&Session),4);
@@ -811,6 +814,7 @@ struct FKoopLiveView
         }
         Districts.Pump(Owner,Wet);
         Secondary.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
+        Sports.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
     }
 
     void ClearRoom()
@@ -829,6 +833,7 @@ struct FKoopLiveView
         Transport.Clear();
         Activities.Clear();
         Secondary.Clear();
+        Sports.Clear();
         Hall.Release();
         Hall.Exterior.Reset();
         // ReadPaint and Districts.Read run once per pack, before the
@@ -2338,6 +2343,8 @@ void AKoopController::TickLocalGame()
             Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
             const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
+            if (Layers.Match.Info.Kind==KoopMatch::Dome && !bTour) L.Sports.Clear();
+            else L.Sports.Submit(Layers.Match);
             L.Interior(this,Packet,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;

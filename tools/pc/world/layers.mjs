@@ -5,6 +5,7 @@ import { statSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { windowBlock } from './windows.mjs';
 import { riverBlock } from './han-state.mjs';
+import { matchBlock } from './match-source.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
 import { kit } from './person.mjs';
@@ -266,7 +267,8 @@ export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
-    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20);
+    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
+    Number(!!blocks.MCH1?.length);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -294,6 +296,10 @@ export async function crowdTables(session,social=false) {
 
 export function frameWriter(folder,session,now=()=>performance.now(),social=false) {
   const ready=join(folder,'Features.kxl');
+  // Keep the 12-byte KXA1 contract with older readers. New renderers
+  // publish the second capability word before the original ready marker.
+  const extension=join(folder,'Features2.kxl');
+  let sports=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -366,6 +372,11 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
           const ack=readFileSync(ready);
           if (ack.length===12 && ack.toString('latin1',0,4)==='KXA1' && ack.readUInt32LE(4)===session)
             advertised=(sessionFeatures(ack.readUInt32LE(8))&enabled)>>>0;
+          if ((advertised&capabilities.scene) && statSync(extension,{throwIfNoEntry:false})?.size===12) {
+            const extra=readFileSync(extension);
+            sports=extra.length===12 && extra.toString('latin1',0,4)==='KXB1' &&
+              extra.readUInt32LE(4)===session && !!(extra.readUInt32LE(8)&1);
+          }
         }
       } catch (e) {if (!['ENOENT','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;}
     }
@@ -403,6 +414,8 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       if (!blocks.HLL1) blocks.SCN1=frame.scene;
     }
     const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
+    if (sports && frame.match && (frame.match.kind===3 ? blocks.HLL1 : outside))
+      blocks.MCH1=matchBlock(frame.match);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
@@ -430,6 +443,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       return (advertised&all)===all;
     },
     get scene(){return !!(advertised&capabilities.scene);},
+    get match(){return sports;},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},
     get activities(){return !!(advertised&capabilities.activities);},

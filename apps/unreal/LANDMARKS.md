@@ -29,6 +29,14 @@
 
 아래 반포대교 명령에서 맑은 밤 21시 35분에 두 방향을 살펴봅니다. 같은 자리에서 21시 51분이나 비가 올 때 다리 조명만 남는지 확인합니다. 한낮 12시 5분에는 분수만 보입니다. 타일을 벗어났다가 돌아와도 조명이나 분수가 겹치지 않아야 합니다. [변환 검사](BuildTools/bridges.mjs)는 조명과 분수의 원본 정점, 셰이더와 타일 배정을 비교합니다. C++ 컴파일러가 있으면 `--native`를 붙여 데이터를 읽어 생성한 면의 인덱스도 봅니다.
 
+### 경기 동작
+
+연결 모드(`--paired`)에서 [잠실 축구](../../public/sites/jamsil-football/pitch.js)나 [야구 경기](../../public/grounds/kbo/scene.js)를 시작합니다. 선수, 심판과 공의 위치는 원본 경기에서 정합니다. 야구는 야외 구장 여덟 곳의 `kbo-diamond`와 고척 실내의 같은 모델을 사용합니다. 점수, 카메라, 입력과 경기 진행은 공용 게임에서 관리합니다.
+
+[연결 코드](../../tools/pc/world/match-source.mjs)는 원본의 정점과 색을 `KWM1`으로 한 번 전달합니다. 이후 `MCH1`에는 경기장 기준점과 조명, 관절별 행렬을 담습니다. 새 필드는 같은 세션의 `KXB1`이 있어야 보냅니다. 언리얼 재질은 현재 자세와 직전 자세를 함께 읽습니다. 화면에서 사라진 몸이 다시 보일 때는 이전 자세를 버려 잔상을 줄입니다. 선수가 보이지 않으면 경기 중인 장면인지, 최초 메시 전송이 끝났는지, 에디터가 새 재질을 구웠는지 순서대로 확인합니다.
+
+잠실에서 관전과 직접 조작을 번갈아 전환하고 고척 실내를 나갔다가 돌아옵니다. 가까운 선수의 머리, 공과 배트가 원본과 같은 때에 나타나는지 살펴봅니다. 아래 `--match` 검사는 실제 경기의 정점을 Three.js와 C++에서 각각 계산합니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -75,6 +83,14 @@ After changing the shared maths, verify that the [editor rules](Source/KOOPWorld
 **Banpo fountain and bridge lights** use the [game's bridge geometry](../../public/app-ext/han-river.js). Assign each light strip to its midpoint tile once. Keep the source directions for the two curtains, water level, colours and light levels. The game checks the [schedule](../../src/hanriver.js) and precipitation. The Unreal cinematic view divides each original flight interval into three steps along the same trajectory. Hide inactive sections. Leave the ground mesh, shadows and movement queries unchanged.
 
 Use the Banpo command below to inspect both sides at 21:35 in dry weather. At 21:51 or in rain only the bridge lights should remain. At 12:05 check the fountain without the lights. Leave the tile and return to check for duplicates. The [converter test](BuildTools/bridges.mjs) compares source geometry, shader inputs and tile ownership. With a C++ compiler, pass `--native` to check face indices after decoding.
+
+### Live matches
+
+In paired mode, start [football at Jamsil](../../public/sites/jamsil-football/pitch.js) or [a baseball game](../../public/grounds/kbo/scene.js). All eight open parks and the Gocheok interior use the same `kbo-diamond` code. The shared game owns the match, score, camera and controls. Keep the original uniforms, equipment and officials.
+
+The [adapter](../../tools/pc/world/match-source.mjs) sends rest vertices and colours once via `KWM1`. Only after a matching session advertises `KXB1` does it send the field origin, lighting and joint matrices in `MCH1`. The Unreal material reads both poses and resets motion on reappearance. If players are missing, check the active scene, the first mesh transfer and the generated material in that order.
+
+Switch between playing and watching in Jamsil. Leave the Gocheok hall and return. Verify the near player's head, ball and bat against the original view. The optional `--match` check evaluates actual game vertices in Three.js and C++ independently.
 
 ### Scene checks
 
@@ -123,6 +139,7 @@ npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:0
 npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --at 2026-09-12T16:00:00+09:00
 npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --weather rain --at 2026-09-12T18:40:00+09:00
 npm run pc:dev -- --direct --lat 37.51561004 --lon 126.99598326 --graphics cinematic --weather clear --at 2026-09-12T21:35:00+09:00
+npm run test:pc-scenes -- --match
 npm run pc:dev -- --paired --graphics cinematic
 ```
 

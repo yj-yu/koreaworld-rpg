@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import * as T from 'three';
 import { installScenes } from './scene-source.mjs';
+import { matchBlock } from './match-source.mjs';
 import { sceneBlock, sceneFiles, unpackScenes } from './scenes.mjs';
 import { worldFrame } from './frame.mjs';
 import { capabilities, frameWriter } from './layers.mjs';
@@ -386,6 +387,17 @@ try {
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenes.cpp',import.meta.url));
   compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
   await fixture(exe);
+  // A malformed optional pose must not interrupt the rest of the game.
+  const identity=Buffer.from(new Float32Array([1,0,0,8, 0,1,0,-5, 0,0,1,3]).buffer);
+  const pose={resident:7,kind:1,light:.55,rough:.75,centre:[-100,200,15],palette:identity.toString('base64')};
+  assert.deepEqual(matchBlock(pose).subarray(32),identity);
+  identity.writeFloatLE(.2,4);
+  assert.equal(matchBlock({...pose,palette:identity.toString('base64')}),undefined);
+  assert.equal(matchBlock({...pose,resident:0}),undefined);
+  if (process.argv.includes('--match')) {
+    const { checkMatches }=await import('./test-match.mjs');
+    await checkMatches(root,flags);
+  }
   if (process.argv.includes('--ride')) {
     const { ride }=await import('./check-scene-trip.mjs');
     await ride(exe,root);

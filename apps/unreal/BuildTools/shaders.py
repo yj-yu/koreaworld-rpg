@@ -19,7 +19,7 @@ SHARED = {
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
 VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
-                         "Bridge spread", "Banpo launch"}
+                         "Bridge spread", "Banpo launch", "Sports motion", "Sports normals"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
 PACKED = {"Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
@@ -30,6 +30,9 @@ PACKED = {"Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", 
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
+    "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},
+    "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Han deck": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
     "Han steel": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
     "Han water": {"Eye": "float3", "Detail": "float", "Deep": "float3", "BodyColour": "float3",
@@ -240,7 +243,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ")):
+        if name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
@@ -249,6 +252,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name in ("Sports motion", "Sports normals"):
+            resources = "Texture2D<float4> BoneMap;"
         arguments = ", ".join(args)
         declarations = ""
         pixel = {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret]

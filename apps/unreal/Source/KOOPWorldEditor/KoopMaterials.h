@@ -20,6 +20,9 @@
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVertexInterpolator.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionPreSkinnedPosition.h"
+#include "Materials/MaterialExpressionPreviousFrameSwitch.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
@@ -185,6 +188,72 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         };
         Data->EmissiveColor.Connect(0,Channel(false,-410));
         Data->Opacity.Connect(0,Channel(true,-230));
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("match"))
+    {
+        // The source's puppet vertices have one rigid influence each.
+        // Six float4 texels per joint keep both poses together. Keep all
+        // palette fetches in the vertex stage, including the normal.
+        M->bUsedWithNanite=false;
+        M->bTangentSpaceNormal=false;
+        auto* Poses=Node<UMaterialExpressionTextureObjectParameter>(M,-1330,-1010);
+        Poses->ParameterName=TEXT("SportsJoints");
+        Poses->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+        Poses->SamplerType=SAMPLERTYPE_Color;
+        Poses->UpdateParameterGuid(true,true);
+        auto* Joint=Node<UMaterialExpressionTextureCoordinate>(M,-1330,-830);
+        auto* Rest=Node<UMaterialExpressionPreSkinnedPosition>(M,-1330,-650);
+        auto* Axis=Node<UMaterialExpressionVertexNormalWS>(M,-1330,-470);
+        auto FieldCustom=[&](const TCHAR* Title,const FString& Code,int32 Y)
+        {
+            auto* E=Node<UMaterialExpressionCustom>(M,-760,Y);
+            E->Description=Title;
+            E->Code=Code;
+            E->OutputType=CMOT_Float3;
+            E->Inputs.Reset();
+            Input(E,TEXT("Joint"),Joint);
+            return E;
+        };
+        const FString SportRows = TEXT(
+            "int jointNo=(int)(Joint.x+.5f);\n"
+            "int first=(int)RowStart;\n"
+            "float4 xAxis=BoneMap.Load(int3(first,jointNo,0));\n"
+            "float4 yAxis=BoneMap.Load(int3(first+1,jointNo,0));\n"
+            "float4 zAxis=BoneMap.Load(int3(first+2,jointNo,0));\n");
+        auto* Delta=FieldCustom(TEXT("Sports motion"),SportRows+TEXT(
+            "float4 v=float4(RestPosition,1.f);\n"
+            "return float3(dot(xAxis,v),dot(yAxis,v),dot(zAxis,v))-RestPosition;\n"),-990);
+        auto* Which=Node<UMaterialExpressionPreviousFrameSwitch>(M,-1090,-1200);
+        auto* Now=Node<UMaterialExpressionConstant>(M,-1300,-1340);
+        auto* Earlier=Node<UMaterialExpressionConstant>(M,-1300,-1210);
+        Now->R=0.f;
+        Earlier->R=3.f;
+        Which->CurrentFrame.Connect(0,Now);
+        Which->PreviousFrame.Connect(0,Earlier);
+        Input(Delta,TEXT("BoneMap"),Poses);
+        Input(Delta,TEXT("RowStart"),Which);
+        Input(Delta,TEXT("RestPosition"),Rest);
+        Data->WorldPositionOffset.Connect(0,Delta);
+        auto* Tilt=FieldCustom(TEXT("Sports normals"),SportRows+TEXT(
+            "float3 n=float3(dot(xAxis.xyz,Facing),dot(yAxis.xyz,Facing),dot(zAxis.xyz,Facing));\n"
+            "float s=dot(n,n);\n"
+            "return s>1.e-10f ? n*rsqrt(max(s,1.e-10f)) : float3(0,0,1);\n"),-570);
+        Input(Tilt,TEXT("BoneMap"),Poses);
+        Input(Tilt,TEXT("RowStart"),Now);
+        Input(Tilt,TEXT("Facing"),Axis);
+        auto* Normal=Node<UMaterialExpressionVertexInterpolator>(M,-380,-570);
+        Normal->Input.Connect(0,Tilt);
+        Data->Normal.Connect(0,Normal);
+        auto* Dye=Node<UMaterialExpressionVertexColor>(M,-1210,-120);
+        auto* Night=FieldCustom(TEXT("Sports spill"),TEXT(
+            "return Tint*(Joint.y*NightAmount*1.6f);\n"),-90);
+        Input(Night,TEXT("Tint"),Dye);
+        Input(Night,TEXT("NightAmount"),Param(TEXT("StandLight"),0.f,70));
+        Data->BaseColor.Connect(0,Dye);
+        Data->Roughness.Connect(0,Param(TEXT("KitRoughness"),.8f,220));
+        Data->EmissiveColor.Connect(0,Night);
         M->PostEditChange();
         return;
     }

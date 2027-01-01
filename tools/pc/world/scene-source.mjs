@@ -9,6 +9,7 @@ export function installScenes(dome=false) {
   let slots=new WeakMap(),shapes=new WeakMap(),plates=new WeakMap();
   let serial=0,next=0,active=false,observed,commuters,draw,installed;
   const queued=new Map();
+  let field;
   let prepared,signs,room;
   const warm=new Set();
   const published=new Map();
@@ -350,7 +351,11 @@ export function installScenes(dome=false) {
       v[at++]=n?-n.getZ(i)*sign:0;
       v[at++]=n?n.getX(i)*sign:0;
       v[at++]=n?n.getY(i)*sign:1;
-      if (item.section) {
+      if (item.joints) {
+        v[at++]=item.joints.getX(i);
+        v[at++]=Math.max(0,-item.wave.getX(i));
+        at+=2;
+      } else if (item.section) {
         // Sweep distance, lateral offset, height and daylight are authored
         // by the track builder, including on curved and elevated sections.
         v[at++]=item.section.getX(i); v[at++]=item.section.getY(i);
@@ -439,6 +444,23 @@ export function installScenes(dome=false) {
     return {data,aliases,items:group.map(([k,b])=>[k,b.byteLength])};
   }
   globalThis.__koopScenes={drain,clear,release,passDoors,
+    endMatch() {
+      if (field) queued.delete(field.id);
+      field=undefined;
+    },
+    rig(mesh) {
+      // Reuse the bounded KWM1 uploader. Each vertex belongs to one
+      // source joint. UE handles the reverse faces in the material.
+      const raw=shape(mesh,mesh.material);
+      if (!raw || raw.parts) return;
+      if (field?.raw!==raw) {
+        if (field) queued.delete(field.id);
+        const {skinIndex:joints,aWave:wave}=mesh.geometry.attributes;
+        field={...raw,id:id(),raw,sent:false,joints,wave,origin:new T.Vector3(),side:T.FrontSide,
+          bytes:16+56*raw.position.count+4*raw.count};
+      }
+      return {asset:request(field,0),pending:!field.sent};
+    },
     sample(ox,oz) {
       try { return sample(ox,oz); }
       catch { release(); clear(); delete globalThis.__koopScenes; console.warn('Unsupported secondary scene'); }

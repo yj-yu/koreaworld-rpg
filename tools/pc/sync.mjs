@@ -43,7 +43,7 @@ const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc
   'transport','test-transport','test-cyclists','rider','riders','rider-worker',
   'street','street-source','stop-letters','test-stops','check-street',
   'link','player','unreal-client','detail','physics','test','test-player','test-detail',
-  'scene-source','scenes','test-scenes',
+  'scene-source','scenes','test-scenes','match-source','test-match',
   'activities','activity-source','activity-kit','test-activities','test-district-paint',
   'skate-bindings','skate-face','skate-kit','skate-wardrobe','skate-worker','test-skate-kit',
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',

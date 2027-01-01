@@ -251,7 +251,8 @@ class LocalTools(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((prepare.PROJECT / target.relative_to(self.path)).read_bytes())
         paths = prepare.scene_materials(self.path)
-        self.assertEqual(len(paths), 6)
+        self.assertEqual(len(paths), 7)
+        self.assertIn("match_Both_G", paths[-1].name)
         self.assertTrue(any("footshade" in p.name for p in paths))
         with self.assertRaisesRegex(ValueError, "bake"):
             prepare.check_scene_materials(self.path)

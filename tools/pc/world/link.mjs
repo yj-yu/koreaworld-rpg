@@ -27,6 +27,7 @@ import { installShops,shopBudget } from './shop-layout.mjs';
 import { installWindbreaks,seasons } from './windbreak-source.mjs';
 import { installSkyline } from './windows.mjs';
 import { installScenes } from './scene-source.mjs';
+import { installMatch } from './match-source.mjs';
 import { installYards } from './yard-live.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
@@ -238,6 +239,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (installed && layers.scene && !requestedScenes) {
       requestedScenes=true;
       if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
+      if (scenes && layers.match) await page.evaluate(installMatch).catch(()=>false);
     }
     if (installed && layers.yards && !requestedYards) {
       requestedYards=true;
@@ -257,10 +259,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (scenes && frame) {
       try {
         if (frame.secondary?.hall) {
-          scenes.frame();
+          scenes.frame(undefined,frame.match);
           frame.hall=frame.secondary.hall;
-        } else if (frame.street && frame.boards) frame.labels=scenes.frame(frame.boards);
-        else frame.scene=scenes.frame(frame.secondary);
+        } else if (frame.street && frame.boards) frame.labels=scenes.frame(frame.boards,frame.match);
+        else frame.scene=scenes.frame(frame.secondary,frame.match);
       }
       catch (error) {
         console.warn('장면 연결 중지 / Secondary scene disabled',error.message);

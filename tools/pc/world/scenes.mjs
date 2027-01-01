@@ -134,15 +134,17 @@ export function sceneFiles(folder,page) {
       held-=entry.size;
     }
   }
-  function frame(sample) {
+  function frame(sample,match) {
     if (error) throw error;
     ++generation;
+    if ((sample?.pending || match?.pending) && !draining)
+      draining=upload().catch(e=>{error=e;}).finally(()=>{draining=null;});
+    if (match) match.resident=data(match.asset,'KWM1')?.id;
     if (!sample) {
       if (displays.size) displays.clear();
       if (cache.size && !(generation%30)) retire(false);
       return;
     }
-    if (sample.pending && !draining) draining=upload().catch(e=>{error=e;}).finally(()=>{draining=null;});
     // Keep a bounded set for the current hall. The simulation can dwell
     // at a reader for much longer than the ordinary hidden-asset timeout.
     if (sample.keep) for (const id of sample.keep) data(id,'KWM1');
@@ -179,6 +181,7 @@ export function sceneFiles(folder,page) {
         globalThis.__koopScenes?.release();
         globalThis.__koopScenes?.clear();
         delete globalThis.__koopScenes;
+        delete globalThis.__koopMatch;
         delete globalThis.__koopStopLetters;
       }).catch(()=>{});
     }};

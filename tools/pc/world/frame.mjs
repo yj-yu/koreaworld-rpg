@@ -31,6 +31,15 @@ export function worldFrame(g = globalThis.__game) {
   const inside=!!(g.home?.active || g.interact?.inside);
   const sceneSample=!inside && globalThis.__koopScenes?.sample(ox,oz);
   const secondary=sceneSample?.labels?null:sceneSample;
+  let match;
+  if (globalThis.__koopMatch) {
+    try {
+      if (!inside && (!secondary || secondary.hall)) match=globalThis.__koopMatch(ox,oz,!!secondary?.hall);
+    } catch { delete globalThis.__koopMatch; console.warn('경기 동작 생략 / Skipping stadium poses'); }
+    // When inside a building, sample() never advances the street serial.
+    // Force a fresh asset reference on re-entry, even with the same mesh.
+    if (!match) globalThis.__koopScenes?.endMatch?.();
+  }
   const isolated=secondary && !(secondary.flags&1);
   for (const a of isolated?[]:g.traffic?.agents ?? []) {
     if (!a?.active || !a.motion) continue;
@@ -226,6 +235,7 @@ export function worldFrame(g = globalThis.__game) {
     ...(motion && {flight:motion}),...(pose && {pose}),
     actors,gait,faces,...(gestures && {gestures}),...(social?.bags && {bags:social.bags}),...(street && {candidates}),...(atmosphere && {atmosphere}),
     ...(secondary && {secondary}),
+    ...(match && {match}),
     ...(viewerFlags && {viewerFlags}),
     ...(!inside && !secondary && globalThis.__koopYards && {yards:globalThis.__koopYards(g,point)}),
     ...(sceneSample?.labels && {boards:sceneSample}),

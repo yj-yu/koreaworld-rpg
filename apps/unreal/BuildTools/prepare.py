@@ -976,7 +976,10 @@ def scene_materials(project):
     names = re.findall(r'TEXT\("([A-Za-z0-9_]+)"\)', body.group(1))
     ensure(names and len(set(names)) == len(names), "Invalid secondary scene material table")
     root = project / "Content/KOOP/Generated/V4"
-    return [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
+    paths = [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
+    # The field is live, with a two-sided puppet shared by both teams.
+    paths.append(root / f"M_V4_match_Both_G{revision}.uasset")
+    return paths
 
 
 def has_scene_materials(pack):
