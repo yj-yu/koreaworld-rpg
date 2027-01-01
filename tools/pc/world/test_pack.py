@@ -7,6 +7,7 @@ import threading
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from archive import pack, verify
@@ -125,14 +126,72 @@ class PackTests(unittest.TestCase):
 
 
 class MaterialTests(unittest.TestCase):
-    def test_shared_vehicle_paint(self):
-        # A livery has no static mesh and may reuse both its textures.
+    @staticmethod
+    def exporter(folder):
         path = Path(__file__).resolve().parents[1] / "archive.py"
         spec = importlib.util.spec_from_file_location("pc_export", path)
         exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(exporter)
+        exporter.OUT = Path(folder)
+        exporter.rules = lambda *args: None
+        return exporter
+
+    def test_standalone_unreal(self):
         with tempfile.TemporaryDirectory() as folder:
-            exporter.OUT = Path(folder)
+            exporter = self.exporter(folder)
+            pack = exporter.OUT / "pc-ue/Unreal"
+            (pack / "Textures").mkdir(parents=True)
+            (pack / "Meshes").mkdir()
+            sha = lambda raw: hashlib.sha256(raw).hexdigest()
+            seats = sha(b"seats")
+            table = pack / "Meshes" / (seats + ".kst")
+            table.write_bytes(b"seats")
+            (pack / "Meshes" / (sha(b"unused") + ".kst")).write_bytes(b"unused")
+            (pack / "Skips.kws").write_bytes(b"skips")
+            part = {"hash": sha(b"frame"), "name": "SM_frame"}
+            (pack / "Meshes/SM_frame.kwm").write_bytes(b"frame")
+            masks = {}
+            for key in ("towerLight", "palaceInk"):
+                digest = sha(key.encode())
+                name = "T_1_" + digest[:24]
+                (pack / "Textures" / (name + ".kwt")).write_bytes(key.encode())
+                masks[key] = {"name": name, "hash": digest}
+            group = {"variants": [{"parts": [{**part, "seatPlan": seats}, {**part, **masks},
+                                              {**part, "palaceInk": masks["palaceInk"]}]}]}
+            scene = {"groups": [group], "skipTable": sha(b"skips")}
+            world = pack / "World.json"
+            world.write_text(json.dumps(scene))
+
+            with patch.object(exporter.sys, "argv", ["archive.py", "Unreal"]):
+                exporter.main()
+                target = exporter.OUT / "pc-export/KO-OP-Unreal.zip"
+                with ZipFile(target) as z:
+                    names = z.namelist()
+                    self.assertEqual(len(set(names)), len(names))
+                    self.assertEqual([p for p in names if p.endswith(".kst")],
+                                     ["KO-OP-Unreal/Inputs/Unreal/Meshes/" + table.name])
+                    self.assertEqual(len([p for p in names if p.endswith(".kwt")]), 2)
+                    root = exporter.ROOT / "apps/unreal"
+                    for file in (root / "Source").rglob("*.inl"):
+                        self.assertEqual(z.read("KO-OP-Unreal/" + file.relative_to(root).as_posix()), file.read_bytes())
+                    for guide in ("README.md", "LANDMARKS.md"):
+                        text = z.read("KO-OP-Unreal/" + guide).decode()
+                        for path in exporter.LINK.findall(text):
+                            self.assertIn("KO-OP-Unreal/" + path, names)
+                good = sha(target.read_bytes())
+                table.write_bytes(b"wrong stand")
+                with self.assertRaisesRegex(ValueError, "Changed input"):
+                    exporter.main()
+                self.assertEqual(good, sha(target.read_bytes()))
+                group["variants"][0]["parts"][0]["seatPlan"] = "../other"
+                world.write_text(json.dumps(scene))
+                with self.assertRaisesRegex(ValueError, "Invalid seat plan"):
+                    exporter.main()
+
+    def test_shared_vehicle_paint(self):
+        # A livery has no static mesh and may reuse both its textures.
+        with tempfile.TemporaryDirectory() as folder:
+            exporter = self.exporter(folder)
             pack = exporter.OUT / "pc-ue/Unreal"
             (pack / "Textures").mkdir(parents=True)
             maps = {}
@@ -146,7 +205,6 @@ class MaterialTests(unittest.TestCase):
             world = {"groups": [], "skipTable": hashlib.sha256(b"").hexdigest(),
                      "liveries": [{"maps": maps}, {"maps": maps}]}
             (pack / "World.json").write_text(json.dumps(world))
-            exporter.rules = lambda *args: None
             def export():
                 with ZipFile(exporter.OUT / "out.zip", "w") as z:
                     arc = exporter.Archive(z, "KOOP")

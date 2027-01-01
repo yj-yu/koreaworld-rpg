@@ -128,14 +128,25 @@ def inspection_inputs(pack, arc):
 
 
 def surface_inputs(pack, arc, part):
-    for item in part.get("maps", {}).values():
+    # These two masks are shared by parts and live outside the PBR slots.
+    textures = list(part.get("maps", {}).values())
+    textures.extend(part[key] for key in ("towerLight", "palaceInk") if key in part)
+    for item in textures:
+        digest = item["hash"]
         tex = item["name"]
-        check(re.fullmatch("T_1_[a-f0-9]{24}", tex), "Invalid texture name")
+        check(re.fullmatch("[a-f0-9]{64}", digest) and tex == "T_1_" + digest[:24], "Invalid texture name")
         file = "Unreal/Textures/" + tex + ".kwt"
         dest = "Inputs/" + file
         if dest not in arc.digests:
-            arc.add(pack, file, dest, expected=item["hash"])
-        check(arc.digests[dest] == item["hash"], "Texture content mismatch")
+            arc.add(pack, file, dest, expected=digest)
+        check(arc.digests[dest] == digest, "Texture content mismatch")
+
+    if "seatPlan" in part:
+        seats = part["seatPlan"]
+        check(isinstance(seats, str) and re.fullmatch("[a-f0-9]{64}", seats), "Invalid seat plan")
+        file = "Unreal/Meshes/" + seats + ".kst"
+        if "Inputs/" + file not in arc.digests:
+            arc.add(pack, file, "Inputs/" + file, expected=seats)
 
 
 # A Markdown link to a file: [text](path) or [text](path#section). Web addresses and sections of the same page are left alone.
@@ -143,17 +154,37 @@ LINK = re.compile(r"\]\((?![a-z][a-z0-9+.-]*:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
 
 
 def guide(arc, source):
-    """Ship every file the README sends its reader to.
+    """Keep links in the two project guides inside the standalone folder.
 
-    The archive holds the Unreal folder alone, so the guides two folders up become docs/.
-    A link to a file that is not shipped stops the archive here instead of reaching a reader.
+    Reference sources are readable offline. They are separate from the staged
+    game rules and cannot supply C++ includes or scripts to the editor.
     """
-    text = (source / "README.md").read_text(encoding="utf-8").replace("](../../docs/", "](docs/")
-    for target in sorted({found.group(1) for found in LINK.finditer(text)}):
-        # Some links point directly at an already packaged source or preset.
-        if target not in arc.digests:
-            arc.add(ROOT if target.startswith("docs/") else source, target)
-    arc.put("README.md", text.encode("utf-8"))
+    guides = ("README.md", "LANDMARKS.md")
+
+    def local(match):
+        link = match[1]
+        if link.startswith("../../"):
+            item = link[6:]
+            check(re.fullmatch(r"(?:(?:public|src|tools/pc|scripts|data/shaders|contributions/assets|docs)/"
+                               r"[a-zA-Z0-9_./-]+\.(?:glsl|js|json|md|mjs|py|webp)|LICENSE-DATA\.md)", item)
+                  and not any(p.startswith(".") for p in PurePosixPath(item).parts), "Invalid guide source " + link)
+            if item.startswith("docs/"):
+                target = item
+            elif item == "LICENSE-DATA.md":
+                target = "licenses/" + item
+            else:
+                target = "References/" + item
+            if target not in arc.digests:
+                arc.add(ROOT, item, target)
+        else:
+            target = link
+            if target not in guides and target not in arc.digests:
+                arc.add(source, target)
+        return match[0].replace(link, target, 1)
+
+    for name in guides:
+        text = (source / name).read_text(encoding="utf-8")
+        arc.put(name, LINK.sub(local, text).encode("utf-8"))
 
 
 def unreal(arc):
@@ -172,7 +203,7 @@ def unreal(arc):
         arc.add(ROOT, "public/app-ext/" + name, "BuildTools/StreetShaders/" + name)
     for sub in ("BuildTools", "Source", "Config"):
         for file in sorted((source / sub).rglob("*")):
-            if file.suffix in {".h", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json", "cinematic.json"):
+            if file.suffix in {".h", ".inl", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json", "cinematic.json"):
                 arc.add(source, file.relative_to(source).as_posix())
     guide(arc, source)
     pack = OUT / "pc-ue"
@@ -218,8 +249,10 @@ def main():
             else:
                 preview(args.target, arc)
             for name in ("LICENSE", "LICENSE-DATA.md", "NOTICE", "docs/ASSETS.md"):
-                arc.add(ROOT, name, "licenses/" + name)
-            arc.add(ROOT, "docs/CLIENTS.md")
+                if "licenses/" + name not in arc.digests:
+                    arc.add(ROOT, name, "licenses/" + name)
+            if "docs/CLIENTS.md" not in arc.digests:
+                arc.add(ROOT, "docs/CLIENTS.md")
             arc.checksums()
         with zipfile.ZipFile(output) as z:
             check(z.testzip() is None, "Invalid ZIP")
