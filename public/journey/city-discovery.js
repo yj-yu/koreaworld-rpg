@@ -81,6 +81,7 @@ import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { tourPicker } from './tour-picker.js';
 import { tourCatalog, tourMeals, nearestUnfinished, label as tourLabel } from './tour-catalog.js';
 import { createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
+import { createTrailJournal } from './trail-journal.js';
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
 import { createHaggle, nearStall, HAGGLE_XP } from './haggle-core.js';
 import { latitudeIndex } from './city-index.js';
@@ -3899,7 +3900,7 @@ body.photo-mode #view-hint{display:none}`;
       const mod = await import(new URL('./district-tour-core.js', import.meta.url).href);
       if (!signal.aborted) return mod.resolveDistrict(id, core.cities, toXZ, signal);
     });
-  let tourSelection = null;
+  let tourSelection = null;\n  // Nine-segment field choices branch by route and persist beside the tour.\n  const trail = createTrailJournal(core.saved);\n  let trailOpen = false, trailRoute = null;
   let tourD = null, tourPrevD = null;
   const tourDest = (explicit = true) => {
     const nx = tour.next();
@@ -3966,6 +3967,40 @@ body.photo-mode #view-hint{display:none}`;
   if (core.saved.passTrip && !tour.saved.active) loadPass();
   const regionalButton = () => [englishPass() ? 'Regional journeys' : '지방 여행 수첩',
     async () => { const api = await loadPass(); if (!tour.saved.active) api?.open(); }];
+  function trailRoutes(x, z) {
+    const out = [], seen = new Set(), add = t => { if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } };
+    add(tour.active);
+    for (const t of tour.tours) if (tour.saved.paused?.[t.id]?.length || tour.saved.done?.[t.id]) add(t);
+    for (const t of tour.tours) if (out.length < 5) add(t);
+    return out.slice(0, 5);
+  }
+  function trailCard(x, z) {
+    const routes = trailRoutes(x, z);
+    const selected = trailRoute || tour.active?.id;
+    if (!selected) {
+      return {
+        got: trail.endings.length >= 3, title: '📓 세 길 답사기',
+        desc: '지역 현장을 아홉 구간으로 관찰하고, 선택에 따라 세 가지 결말을 모으는 답사 수첩이에요.<br>먼저 답사할 코스를 고르세요.',
+        btns: routes.map(t => ['📍 ' + tourLabel(t), () => { trailRoute = t.id; }]).concat([['◀ 시티 투어로', () => { trailOpen = false; }]]),
+      };
+    }
+    const route = tour.tours.find(t => t.id === selected) || tour.active;
+    const region = route?.id?.split(' ')[0] + ' 현장';
+    const card = trail.card(selected, region,
+      (segment, index) => {
+        const ev = trail.choose(index);
+        if (!ev) return;
+        if (ev.complete) {
+          toast?.('🏁 ' + ev.ending + ' 결말: ' + ev.observation + (ev.firstEnding ? ' +80 XP, 700원' : ' (이미 받은 결말 보상)'));
+          if (ev.reward?.xp || ev.reward?.won) try { reward?.(ev.reward.xp, ev.reward.won); } catch {}
+        } else toast?.('📝 구간 ' + ev.segment + '/9 관찰 기록: ' + ev.observation);
+        save();
+      },
+      (id, r) => { if (trail.start(id, r)) { trailRoute = id; save(); } },
+    );
+    card.btns = [['◀ 코스 고르기', () => { trailRoute = null; }], ...card.btns];
+    return card;
+  }
   function startTour(id, district) {
     const t = tour.startIfIdle(id, district);
     if (!t) {
@@ -4008,6 +4043,7 @@ body.photo-mode #view-hint{display:none}`;
     return ev;
   }
   function tourCard(x, z) {
+    if (trailOpen) return trailCard(x, z);
     const t = tour.active, done = tour.saved.done;
     const pending = tour.pending;
     if (pending) {
@@ -4025,11 +4061,12 @@ body.photo-mode #view-hint{display:none}`;
       return {
         got: false, title: `🚌 ${tourLabel(t)} 시티 투어 (${got.length}/${t.stops.length})`,
         desc: t.stops.map((s, i) => `${got.includes(i) ? '✅' : nx?.i === i ? '➡️' : '⬜'} ${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + `<br>한 바퀴 ${fmtD(t.len)}, 미니맵 보라색 고리를 따라 정류장 ${TOUR_REACH_M} m 안에 들면 도착`,
-        btns: [['🧭 다음 정류장 표시', () => tourDest()], [got.length ? '⏸ 저장하고 멈추기' : '🛑 투어 그만두기', () => stopTour()]],
+        btns: [['🧭 다음 정류장 표시', () => tourDest()], [got.length ? '⏸ 저장하고 멈추기' : '🛑 투어 그만두기', () => stopTour()], ['📓 세 길 답사기', () => { trailOpen = true; trailRoute = t.id; }]],
       };
     }
     const card = tourPicker(tour.tours, done, x, z, tourSelection, value => { tourSelection = value; }, startTour, fmtD, tour.saved.paused);
     if (!tourSelection) card.btns.unshift(regionalButton());
+    card.btns.unshift(['📓 세 길 답사기', () => { trailOpen = true; trailRoute = null; }]);
     return card;
   }
   // 엽서(postcard-core.js): 사진 명소(photo.near) 안이나 정상 전망 꼭대기(view.near 이고 isTop)에서 Shift+P 로 지금 화면을 종이 틀에 넣어

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { createTrailJournal, ENDINGS, SEGMENTS } from '../public/journey/trail-journal.js';
+const saved = {};
+const journal = createTrailJournal(saved);
+const route = '강원 강릉시 ↔ 강원 양양군';
+assert.ok(journal.start(route, '강원 현장'));
+for (let i = 0; i < SEGMENTS; i++) { const ev = journal.choose(i === 0 ? 0 : 2); assert.equal(ev.segment, i + 1); }
+assert.equal(journal.active, null);
+assert.equal(journal.last.ending, 'stone');
+assert.equal(journal.endingsFor(route).length, 1);
+assert.equal(journal.last.choices.length, 9);
+assert.ok(saved.trailJournal.endings[route + '|stone'] > 0);
+assert.ok(journal.start(route, '강원 현장'));
+for (let i = 0; i < SEGMENTS; i++) journal.choose(0);
+assert.equal(journal.last.ending, 'river');
+const before = Object.keys(saved.trailJournal.endings).length;
+assert.ok(journal.start(route, '강원 현장'));
+let last;
+for (let i = 0; i < SEGMENTS; i++) last = journal.choose(0);
+assert.equal(last.firstEnding, false);
+assert.equal(last.reward.xp, 0);
+assert.equal(Object.keys(saved.trailJournal.endings).length, before);
+assert.deepEqual(journal.progress(route), {segment:0,total:9,notes:[]});
+assert.match(journal.card(route, '강원 현장', () => {}, () => {}).title, /2\\/3/);
+assert.equal(ENDINGS.people, '사람을 잇는 기록');
+console.log('Trail journal branching, replay, ending collection and reward dedupe passed');
