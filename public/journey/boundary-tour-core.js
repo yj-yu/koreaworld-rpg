@@ -165,6 +165,50 @@ export function createBoundaryTourCore(routes,saved={}) {
       visited:progress.visited.slice(),missing:missing(route.id),next:upcoming,
       pending:pending&&{edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
   }
+  function refreshActive() {
+    if (!route || !progress?.active) return;
+    const active = progress.active;
+    order = build(active.direction, active.hub, true);
+    cursor = 0;
+    pending = null;
+  }
+
+  // Merge a browser checkpoint into the durable ledger. This is deliberately
+  // additive: visited stops and closure choices are unioned, while a finished
+  // route is normalized once and cannot be reopened for a second reward.
+  function mergeRecord(record) {
+    if (!record || record.schema !== 1 || !okKey(record.routeId) || !Array.isArray(record.visited)) return null;
+    const closed = {};
+    if (record.pending && Number.isInteger(record.pending.edge) &&
+        okKey(record.pending.reason) && Array.isArray(record.pending.options)) {
+      try {
+        closed[String(record.pending.edge)] = {
+          reason: record.pending.reason,
+          options: record.pending.options.map(option).map(o => ({ id:o.id, label:o.label, stops:o.stops })),
+        };
+      } catch { return null; }
+    }
+    const incoming = { boundary: {
+      routes: { [record.routeId]: {
+        visited: uniq(record.visited).slice(0, MAX),
+        active: record.active && {
+          direction: record.active.direction === -1 ? -1 : 1,
+          hub: record.active.hub,
+          detours: Array.isArray(record.active.detours) ? record.active.detours.filter(okKey).slice(0, MAX) : [],
+        },
+      } },
+      closed: { [record.routeId]: closed },
+      done: {},
+    } };
+    const combined = mergeBoundarySaves(saved, incoming, catalog);
+    Object.assign(S, combined.boundary);
+    if (route?.id === record.routeId && progress) {
+      progress = stateOf(S, route);
+      refreshActive();
+    }
+    return combined;
+  }
+
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
   // A versioned hand-off record lets the map UI survive reloads and merge
   // progress from another device without exposing mutable internal objects.
@@ -196,6 +240,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
-    merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
+    merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(S,combined.boundary); if (route&&progress) { progress=stateOf(S,route); refreshActive(); } return combined; },
+    mergeRecord,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
