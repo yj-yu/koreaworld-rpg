@@ -52,6 +52,34 @@ assert.deepEqual(restored.snapshot().completed, once.completed);
 
 // No same-day ferry is a first-class next-day outcome, not a dead end.
 const next = planReturn({ routes, ports, buses, routeId: 'wando-jeju', now: 9 * 60, day: 3, finalStop: 'home' });
-assert.equal(next.reason, 'next-day-connection');
+assert.equal(next.reason, 'next-day-ferry');
+assert.equal(next.departureDay, 4);
+assert.equal(next.bus.day, 4);
+
+// The next-day option remains playable instead of being treated as a dead end.
+const nextRun = createIslandReturn({ routes, ports, buses });
+const nextSelected = nextRun.select({ routeId: 'wando-jeju', now: 9 * 60, day: 3, finalStop: 'home' });
+assert.equal(nextSelected.status, RETURN_STATUS.BOARDING);
+assert.equal(nextSelected.plan.departureDay, 4);
+
+// Recompute the connection after an arrival delay: the original last bus is
+// missed, but a later same-day shuttle becomes available without restarting.
+const refreshBuses = { 'jeju-port-gate': [
+  { id: 'last-bus', to: 'home', departures: [11 * 60 + 50], rideMinutes: 35 },
+  { id: 'delay-shuttle', to: 'home', departures: [14 * 60], rideMinutes: 35 },
+] };
+const refreshRun = createIslandReturn({ routes: [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 120 }] }], ports, buses: refreshBuses });
+refreshRun.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+refreshRun.depart(8 * 60);
+refreshRun.arrive(8 * 60 + 90 + 120, 120);
+assert.equal(refreshRun.snapshot().plan.bus.busId, 'delay-shuttle');
+assert.equal(refreshRun.refreshConnection(14 * 60).plan.bus.busId, 'delay-shuttle');
+assert.equal(refreshRun.snapshot().status, RETURN_STATUS.PORT_WALK);
+
+// Cancelling a selected sailing keeps the alternative route and resets the
+// boarding state, while a second completion cannot grant a second reward.
+const cancelledAgain = run.cancel(13 * 60 + 1, 'weather-again');
+assert.equal(cancelledAgain.status, RETURN_STATUS.BOARDING);
+assert.equal(cancelledAgain.plan.routeId, 'mokpo-jeju');
 
 console.log('island-return: 7 scenarios passed');
