@@ -231,8 +231,28 @@ export function createCoachRecovery({
     alternatives: list = [],
     ...context
   } = {}) {
+    // A vehicle-level cancellation is also a transfer failure when the
+    // player has a persisted destination. Create the missing journey link
+    // here so the live HUD can open the replacement picker immediately.
+    if (!transfer && selection) {
+      beginTransfer({
+        connectionId: recoveryKey(bus, stop),
+        fromStop: selection.origin,
+        toStop: stop,
+        departAt: now(),
+        target: selection.target,
+      });
+    }
     quarantine({ bus, stop, until, reason });
-    return rebook(list, { ...context, stop });
+    const result = rebook(list, { ...context, stop });
+    if (transfer && result.choice) {
+      transfer.status = 'rebooked';
+      transfer.rebookedAs = String(result.choice.bus ?? result.choice.id ?? result.choice.key ?? '');
+    } else if (transfer && result.status === 'waiting') {
+      transfer.status = 'missed';
+    }
+    persist();
+    return result;
   }
 
   function beginTransfer({
