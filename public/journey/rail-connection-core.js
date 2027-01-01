@@ -48,6 +48,12 @@ function generated(station,line,to,weekend) {
   return out;
 }
 const nameOf = value => typeof value === 'string' ? value : value?.name || '';
+
+// Stable identity for persistence: station, line, and duration only.
+// It deliberately excludes mutable UI state and the player's position.
+export const routeFingerprint = route => route?.legs?.length
+  ? route.legs.map(leg => [nameOf(leg.from), nameOf(leg.to), leg.line?.id || leg.line?.name || '', Math.round(leg.seconds || 0)].join('>')).join('|')
+  : '';
 function services(station,leg,kind) {
   const stationName=nameOf(station), toName=nameOf(leg?.to);
   const explicit=LAST.filter(x=>x.station===stationName&&(!toName||x.to===toName)&&x.days.includes(isWeekend(kind)?'weekend':'weekday'));
@@ -85,12 +91,12 @@ export function planTimedConnections(route,options={}) {
   for (let i=0;i<route.legs.length;i++) {
     const leg=route.legs[i], choices=nextConnections(leg.from,leg,now,kind,8,0);
     const picked=chosen(choices,overrides[i],now+(i?buffer:0));
-    if (!picked) return {ok:false,day:kind,transferMinutes:buffer,failedAt:i,at:now,legs,alternatives:missedAlternatives(route,i,now,{day:kind})};
+    if (!picked) return {ok:false,day:kind,transferMinutes:buffer,routeKey:routeFingerprint(route),failedAt:i,at:now,legs,alternatives:missedAlternatives(route,i,now,{day:kind})};
     const arrival=picked.at+Math.max(1,Math.round(leg.seconds/60));
     legs.push({from:leg.from.name,to:leg.to.name,line:leg.line.name,service:picked.id,depart:picked.at,arrive:arrival,wait:picked.at-now,buffer:i?buffer:0});
     now=arrival;
   }
-  return {ok:true,day:kind,transferMinutes:buffer,start:legs[0].depart,end:legs.at(-1).arrive,legs};
+  return {ok:true,day:kind,transferMinutes:buffer,routeKey:routeFingerprint(route),start:legs[0].depart,end:legs.at(-1).arrive,legs};
 }
 export function missedAlternatives(route,index,minute,options={}) {
   const leg=route?.legs?.[index], at=parseClock(minute);
