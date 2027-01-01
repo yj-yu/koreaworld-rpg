@@ -149,6 +149,47 @@ export function createHampyeongMarketDay(options = {}) {
     return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
   }
 
+  function nextMarketDay(day = state.day) {
+    const start = dayNumber(day);
+    for (let offset = 1; offset <= 31; offset++) {
+      const candidate = ((start - 1 + offset) % 31) + 1;
+      if (layout.marketDays.includes(candidate)) return candidate;
+    }
+    return start;
+  }
+
+  function routePlan(routeStops = [], { now = state.minute } = {}) {
+    const current = mod(Number(now) || 0, DAY);
+    const activeNow = active(state.day, current);
+    const mappedStops = detourStops(routeStops);
+    const selected = state.selectedReplacement
+      ? layout.replacementStops.find(stop => stop.id === state.selectedReplacement)
+      : null;
+    const walk = selected ? walkingMinutes(selected.walkM, layout.walkSpeed) : 0;
+    const bus = selected
+      ? lastBusConnection({ now: current, arrivalMinute: current, from: selected.id })
+      : null;
+    const status = !activeNow
+      ? 'normal'
+      : !selected
+        ? 'needs-stop-selection'
+        : bus?.connected ? 'ready-for-last-bus' : 'last-bus-missed';
+    return {
+      routeId: layout.routeId,
+      day: state.day,
+      status,
+      active: activeNow,
+      closedStopCount: mappedStops.filter(stop => stop.service !== 'normal').length,
+      stops: mappedStops,
+      selectedReplacement: selected?.id || null,
+      walkingMinutes: walk,
+      lastBus: bus,
+      resumesAtMinute: activeNow ? layout.closure.end : null,
+      nextMarketDay: nextMarketDay(state.day),
+      fallback: status === 'last-bus-missed' ? 'next-market-day' : null
+    };
+  }
+
   function awardOnce(id, reward = {}) {
     const token = `${state.day}:${id}`;
     if (state.awarded.has(token)) return { awarded: false, token, reward: null };
@@ -161,6 +202,7 @@ export function createHampyeongMarketDay(options = {}) {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
       connectedToLastBus: state.connectedToLastBus,
+      plan: routePlan([], { now: state.minute }),
       replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
     };
   }
@@ -170,7 +212,12 @@ export function createHampyeongMarketDay(options = {}) {
   }
 
   function restore(serialized) {
-    const data = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    let data;
+    try {
+      data = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    } catch {
+      return false;
+    }
     if (!data || data.version !== 1 || data.routeId !== layout.routeId) return false;
     state.day = dayNumber(data.day) || state.day;
     state.minute = mod(Number(data.minute) || 0, DAY);
@@ -183,7 +230,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, awardOnce, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, routePlan, nextMarketDay, awardOnce, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };

@@ -52,3 +52,29 @@ test('non-market day and next-day rollover do not retain stale detour state', ()
   assert.equal(service.active(), false);
   assert.equal(service.state.selectedReplacement, null);
 });
+
+
+test('route plan exposes selection gate, walk-ready last bus, missed fallback, and resume time', () => {
+  const service = createHampyeongMarketDay({
+    day: 12,
+    minute: 1280,
+    layout: { closure: { start: 300, end: 1290 } }
+  });
+  const stops = [{ id: '함평시장', name: '함평시장' }, { id: '만연', name: '만연' }];
+  assert.equal(service.routePlan(stops).status, 'needs-stop-selection');
+  assert.equal(service.routePlan(stops).closedStopCount, 1);
+  service.selectReplacement('hampyeong-market-east');
+  assert.equal(service.routePlan(stops).status, 'ready-for-last-bus');
+  assert.equal(service.routePlan(stops).walkingMinutes, 3);
+  assert.equal(service.routePlan(stops).resumesAtMinute, 1290);
+  service.tick({ day: 12, minute: 1288 });
+  assert.equal(service.routePlan(stops).status, 'last-bus-missed');
+  assert.equal(service.routePlan(stops).fallback, 'next-market-day');
+  assert.equal(service.nextMarketDay(12), 17);
+});
+
+test('malformed saved state is rejected without breaking the live service', () => {
+  const service = createHampyeongMarketDay({ day: 2, minute: 360 });
+  assert.equal(service.restore('{not-json'), false);
+  assert.equal(service.state.phase, 'market-detour');
+});

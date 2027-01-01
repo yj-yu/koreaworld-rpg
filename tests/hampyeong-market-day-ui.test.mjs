@@ -32,3 +32,15 @@ test('saved state restores the selected stop and next service day clears detour 
   assert.equal(restored.state.phase, 'normal');
   assert.equal(restored.state.selectedReplacement, null);
 });
+
+test('summary remains deterministic for a selected stop and late last bus', () => {
+  const service = createHampyeongMarketDay({
+    day: 2,
+    minute: 1288,
+    layout: { closure: { start: 300, end: 1290 } }
+  });
+  service.selectReplacement('hampyeong-market-east');
+  const summary = makeMarketSummary(service, { day: 2, minute: 1288, market: true, active: true });
+  assert.equal(summary.connection.fallback, 'next-service-day');
+  assert.equal(summary.walkMinutes, 3);
+});
