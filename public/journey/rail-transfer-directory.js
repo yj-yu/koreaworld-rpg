@@ -60,7 +60,7 @@ function mount(view,options,rail) {
   status.style.margin = '8px 0 2px';
   const picker = stationPicker(rail.stations,options.position,window.__i18n);
   const saved = readPlan(rail);
-  let start = saved?.route.start || picker.nearest, end = saved?.route.end;
+  let start = saved?.route.start || picker.nearest, end = saved?.route.end, via = saved?.route.via || null;
   let fast = !!saved?.route.fast;
   const access = element('div',dialog,null,'rail-access');
   const distance = element('strong',access);
@@ -78,6 +78,7 @@ function mount(view,options,rail) {
   const controls = element('div',dialog,null,'md-filters');
   const origin = button(controls,'',()=>choose(true));
   const destination = button(controls,'',()=>choose(false));
+  const viaButton = button(controls,'',chooseVia);
   const mode = select(controls,[[0,tr('환승 적게')],[1,tr('예상 시간 우선')]]);
   mode.value = fast?'1':'0';
   mode.setAttribute('aria-label',tr('경로 선택 기준'));
@@ -150,16 +151,18 @@ function mount(view,options,rail) {
   if (savedTimed) renderTimed(savedTimed);
   const swap = button(controls,tr('출발역과 도착역 바꾸기'),()=>{
     [start,end] = [end,start];
+    if (via===start || via===end) via=null;
     plan();
   });
   button(controls,tr('가장 가까운 역에서 출발'),()=>{
     start = picker.nearest;
-    if (end===start) end=null;
+    if (end===start || via===start) { end=null; via=null; }
     plan();
   });
   const clear = button(controls,tr('경로 지우기'),()=>{
     start = picker.nearest;
     end = null;
+    via = null;
     plan();
   });
   const body = element('div',dialog);
@@ -169,11 +172,26 @@ function mount(view,options,rail) {
     element('small',origin,displayStation(start));
     destination.textContent = tr('도착역');
     element('small',destination,end ? displayStation(end) : tr('역 선택'));
+    viaButton.textContent = tr('경유역');
+    element('small',viaButton,via ? displayStation(via) : tr('선택 안 함'));
+    viaButton.disabled = !end;
     updateDistance();
     swap.disabled = clear.disabled = !end;
   }
+  function chooseVia() {
+    if (!end) { status.textContent=tr('먼저 도착역을 선택하세요.'); return; }
+    status.textContent=tr('경유역을 선택하세요.');
+    chooseStation(body,picker,'경유역',station=>{
+      if (station===start || station===end) {
+        status.textContent=tr('출발역·도착역과 다른 역을 선택하세요.');
+        return;
+      }
+      via=station;
+      plan();
+    },()=>restore());
+  }
   function choose(from) {
-    status.textContent = tr('현재 위치에서 가까운 순');
+    status.textContent = tr('현재 위치에서 가까운 순);
     chooseStation(body,picker,from?'출발역':'도착역',station=>{
       if (from) start=station;
       else end=station;
@@ -200,7 +218,7 @@ function mount(view,options,rail) {
     // origin. A completed trip can still be planned again from the start.
     if (active && active.start===start && active.end===end &&
         active.fast===fast && cursor<=active.legs.length) return restore();
-    const route = planTransfer(rail,start,end,fast);
+    const route = via ? planViaTransfer(rail,start,via,end,fast) : planTransfer(rail,start,end,fast);
     if (!route) {
       savePlan(null);
       active=null;
@@ -208,6 +226,7 @@ function mount(view,options,rail) {
       status.textContent = tr('연결되는 철도 노선이 없습니다.');
       return;
     }
+    if (via) route.via=via;
     show(route,replanIndex(active,cursor,route));
   }
   function show(route,index) {
