@@ -39,7 +39,7 @@ assert.equal(restored.plan.status, 'planned');
 assert.ok(planner.connections('yeongju', { departAt: '23:50' }).length);
 console.log('regional transfer planner: ok');
 
-assert.equal(p.journeyStatus(late, '23:58'), 'waiting');
-assert.equal(p.journeyStatus(late, late.arrival + 1), 'arrived');
-assert.match(p.formatJourney(late), /익일/);
-assert.match(p.formatJourney(late, 'en'), /next day/);
+assert.equal(planner.journeyStatus(late, '23:58'), 'waiting');
+assert.equal(planner.journeyStatus(late, late.arrival + 1), 'arrived');
+assert.match(planner.formatJourney(late), /익일/);
+assert.match(planner.formatJourney(late, 'en'), /next day/);

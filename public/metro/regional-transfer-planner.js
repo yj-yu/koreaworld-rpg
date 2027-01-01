@@ -226,7 +226,7 @@ export function createRegionalTransferPlanner({ services = [], stations = [], tr
   }
 
   return {
-    plan, recover, saveJourney, restoreJourney, connections,
+    plan, recover, saveJourney, restoreJourney, connections, journeyStatus, formatJourney,
     station: id => stationMap.get(asId(id)),
     services: normalized,
   };
