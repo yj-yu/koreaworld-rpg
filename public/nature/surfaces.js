@@ -2,7 +2,8 @@
 // A shape chooses one with sculpt().skin(); the place on it is kept in metres, so a rose stays 8 cm wide on a bush of any size. No texture, no draw call.
 //   leaf   dense foliage on a closed body, with flowers or fruit in it, frayed at the rim        shell  the same with gaps between the leaves: an uneven outline round such a body
 //   ground flat pieces lying on the earth, told apart by the bin of the first coordinate: 0 concrete blocks 20 by 10 cm in running bond, 1 stone slabs 90 by 45 cm,
-//          2 mown lawn, 3 bare soil with leaf litter, 4 rolled earth
+//          2 mown lawn, 3 bare soil with leaf litter, 4 rolled earth, 5 broken stone, 6 pebbles under shallow water; counted on the plan of the mesh instead of along
+//          the piece: 7 blocks of 20 by 20 cm, dark ones with light and brown ones among them, 8 blocks of 20 by 10, 9 slabs, 10 poured rubber with coloured grains
 //   net    chain link of 75 mm; from afar fewer wires, each a pixel wide      water  the colours, ripples and sky of the lakes of the game (streamer.js, lake.1.glsl)
 // ESTIMATED: size and density of leaves, how many flowers are open at a time.
 const { abs, floor, max, min } = Math;
@@ -89,10 +90,14 @@ export const SURFACE_COLOUR = `
     diffuseColor.rgb = mix(flower ? bloom : green, mix(green, petal, share * .4), blurred);
   } else if (suKind > ${SKIN.ground - 4}. && suKind < ${SKIN.ground + 4}.) {
     float sort = floor(suM.x / ${BIN}.); vec2 q = vec2(mod(suM.x, ${BIN}.), suM.y); vec2 at = vSuAt.xz; float broad = suNoise(at * .21).x;
+    bool mixed = false; if (sort > 6.5 && sort < 9.5) { q = vec2(at.x * .891 - at.y * .454, at.x * .454 + at.y * .891); mixed = sort < 7.5; sort = sort > 8.5 ? 1. : 0.; }
     if (sort < 1.5) {
-      vec2 size = sort < .5 ? vec2(.2, .1) : vec2(.9, .45); float row = floor(q.y / size.y); vec2 c = vec2(q.x / size.x + .5 * mod(row, 2.), q.y / size.y), e = (.5 - abs(fract(c) - .5)) * size;
+      vec2 size = mixed ? vec2(.2) : sort < .5 ? vec2(.2, .1) : vec2(.9, .45); float row = floor(q.y / size.y); vec2 c = vec2(q.x / size.x + .5 * mod(row, 2.), q.y / size.y), e = (.5 - abs(fract(c) - .5)) * size;
       float fine = 1. - smoothstep(.25, .7, suF / size.y), gap = sort < .5 ? .0035 : .006, joint = 1. - smoothstep(gap, gap + max(suF, .002), min(e.x, e.y));
       diffuseColor.rgb *= (.93 + .14 * broad) * mix(1., (.88 + .24 * suH(floor(c) + 7.).x) * (1. - .42 * joint), fine);
+      if (mixed) { float one = suH(floor(c) + 29.).y; diffuseColor.rgb *= mix(vec3(1.), one < .09 ? vec3(2.3, 2.25, 2.15) : one < .16 ? vec3(1.5, 1.2, 1.) : one < .5 ? vec3(1.12) : vec3(.7), 1. - smoothstep(.3, 1.1, suF / size.y)); }
+    } else if (sort > 9.5) {
+      vec2 g = suH(floor(at / .012) + 3.); float close = 1. - smoothstep(.004, .02, suF); diffuseColor.rgb *= (.94 + .12 * broad) * (1. + close * (g.x < .16 ? .5 : g.x > .86 ? -.38 : (g.y - .5) * .16));
     } else if (sort > 4.5) {
       // broken stone: every stone a tone of its own, dark between them
       bool wet = sort > 5.5; vec2 g = at / (wet ? .1 : .048), c = floor(g), one = c; float near = 1. - smoothstep(.012, .05, suF), d = 9., d2 = 9.;

@@ -19,11 +19,12 @@ export const away = () => {
   store.clear();
   return [];
 };
-export const sites = (_, x, z, r) => store.near(x, z, r).filter(s => {
+export const tall = list => list.filter(s => {
   if (!TALL.has(s.kind)) return false;
   s.version = versionOf(s);
   return true;
 });
+export const sites = (_, x, z, r) => tall(store.near(x, z, r));
 
 const BUILD = { crane, rig, tower, frame, hall };
 

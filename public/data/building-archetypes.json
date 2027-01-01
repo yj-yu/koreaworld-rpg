@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 165462,
+    "records": 162928,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 4758888
+    "bytes": 4687936
   },
   "safetyAudit": {
     "checked": 349263,
@@ -657,17 +657,17 @@
     }
   },
   "activation": {
-    "additional": 63147,
+    "additional": 62218,
     "shrunk": 89815,
-    "additionalPercentagePoints": 9.59,
-    "combined": 165462,
-    "combinedPercent": 25.14
+    "additionalPercentagePoints": 9.45,
+    "combined": 162928,
+    "combinedPercent": 24.75
   },
   "tallCoverage": {
     "checked": 37535,
     "protected": 15671,
     "accepted": 13173,
-    "activated": 6566,
+    "activated": 6565,
     "additionalPercentagePoints": 1,
     "legacyTall": 11323
   },
@@ -697,9 +697,9 @@
       "building": 5180
     },
     "additionalPercentagePointsFromRecovery": 1.06,
-    "accepted": 5957,
-    "activated": 5957,
-    "additionalPercentagePoints": 0.9
+    "accepted": 5721,
+    "activated": 5721,
+    "additionalPercentagePoints": 0.87
   },
   "archetypes": [
     {
@@ -3921,7 +3921,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 29911,
+      "activatedAdditional": 29524,
       "estimatedAdditional": 87965,
       "estimatedAdditionalPercentOfAll": 13.36,
       "estimatedAdditionalPercentOfResidual": 22.97
@@ -4065,7 +4065,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 11131,
+      "activatedAdditional": 11025,
       "estimatedAdditional": 33648,
       "estimatedAdditionalPercentOfAll": 5.11,
       "estimatedAdditionalPercentOfResidual": 8.79
@@ -4353,7 +4353,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 16940,
+      "activatedAdditional": 16510,
       "estimatedAdditional": 37467,
       "estimatedAdditionalPercentOfAll": 5.69,
       "estimatedAdditionalPercentOfResidual": 9.78
@@ -4641,7 +4641,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 2841,
+      "activatedAdditional": 2837,
       "estimatedAdditional": 6777,
       "estimatedAdditionalPercentOfAll": 1.03,
       "estimatedAdditionalPercentOfResidual": 1.77
@@ -5217,7 +5217,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 366,
+      "activatedAdditional": 364,
       "estimatedAdditional": 851,
       "estimatedAdditionalPercentOfAll": 0.13,
       "estimatedAdditionalPercentOfResidual": 0.22
@@ -5730,8 +5730,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 1049,
-      "safetyAccepted": 1049,
+      "activatedAdditional": 1048,
+      "safetyAccepted": 1048,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5940,8 +5940,8 @@
       "kind": 2,
       "status": "ready",
       "count": 851,
-      "safetyAccepted": 237,
-      "activatedAdditional": 237,
+      "safetyAccepted": 224,
+      "activatedAdditional": 224,
       "stats": {
         "w": {
           "p10": 8.589,
@@ -6044,8 +6044,8 @@
       "kind": 2,
       "status": "ready",
       "count": 6846,
-      "safetyAccepted": 1600,
-      "activatedAdditional": 1600,
+      "safetyAccepted": 1528,
+      "activatedAdditional": 1528,
       "stats": {
         "w": {
           "p10": 7.818,
@@ -6148,8 +6148,8 @@
       "kind": 2,
       "status": "ready",
       "count": 3913,
-      "safetyAccepted": 466,
-      "activatedAdditional": 466,
+      "safetyAccepted": 451,
+      "activatedAdditional": 451,
       "stats": {
         "w": {
           "p10": 8.633,
@@ -6252,8 +6252,8 @@
       "kind": 2,
       "status": "ready",
       "count": 1488,
-      "safetyAccepted": 62,
-      "activatedAdditional": 62,
+      "safetyAccepted": 60,
+      "activatedAdditional": 60,
       "stats": {
         "w": {
           "p10": 9.586,
@@ -6692,8 +6692,8 @@
       "kind": 2,
       "status": "ready",
       "count": 139,
-      "safetyAccepted": 14,
-      "activatedAdditional": 14,
+      "safetyAccepted": 12,
+      "activatedAdditional": 12,
       "stats": {
         "w": {
           "p10": 9.642,
@@ -6908,8 +6908,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2876,
-      "safetyAccepted": 189,
-      "activatedAdditional": 189,
+      "safetyAccepted": 184,
+      "activatedAdditional": 184,
       "stats": {
         "w": {
           "p10": 9.156,
@@ -7012,8 +7012,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2891,
-      "safetyAccepted": 206,
-      "activatedAdditional": 206,
+      "safetyAccepted": 200,
+      "activatedAdditional": 200,
       "stats": {
         "w": {
           "p10": 9.463,
@@ -7116,8 +7116,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2695,
-      "safetyAccepted": 112,
-      "activatedAdditional": 112,
+      "safetyAccepted": 110,
+      "activatedAdditional": 110,
       "stats": {
         "w": {
           "p10": 9.206,
@@ -7324,8 +7324,8 @@
       "kind": 2,
       "status": "ready",
       "count": 6441,
-      "safetyAccepted": 1335,
-      "activatedAdditional": 1335,
+      "safetyAccepted": 1285,
+      "activatedAdditional": 1285,
       "stats": {
         "w": {
           "p10": 8.632,
@@ -7428,8 +7428,8 @@
       "kind": 2,
       "status": "ready",
       "count": 5972,
-      "safetyAccepted": 1193,
-      "activatedAdditional": 1193,
+      "safetyAccepted": 1133,
+      "activatedAdditional": 1133,
       "stats": {
         "w": {
           "p10": 8.557,
@@ -7532,8 +7532,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2245,
-      "safetyAccepted": 197,
-      "activatedAdditional": 197,
+      "safetyAccepted": 191,
+      "activatedAdditional": 191,
       "stats": {
         "w": {
           "p10": 9.416,
@@ -7636,8 +7636,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2257,
-      "safetyAccepted": 172,
-      "activatedAdditional": 172,
+      "safetyAccepted": 169,
+      "activatedAdditional": 169,
       "stats": {
         "w": {
           "p10": 9.263,

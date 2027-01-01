@@ -4,6 +4,7 @@
   "gates": {
     "래미안리더스원": { "length": 70, "look": "roof" },
     "반포르엘": { "length": 100, "look": "roof" },
-    "서초그랑자이": { "length": 30, "look": "columns" }
+    "서초그랑자이": { "length": 30, "look": "columns" },
+    "휘경자이디센시아": { "ground": true }
   }
 }

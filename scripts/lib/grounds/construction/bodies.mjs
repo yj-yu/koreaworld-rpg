@@ -29,7 +29,7 @@ export function southOf(yaw) {
 
 /** Storeys of a building: as its neighbours, a little higher */
 function storeys(kind, near, long, draw) {
-  if (kind === 'flats') return Math.round(clamp((near.flats > 2 ? near.high / STOREY.tower : 18) - 2 + 9 * draw, 12, 30));
+  if (kind === 'flats') return Math.round(clamp((near.flats > 2 ? near.high / STOREY.tower : 18) - 2 + 9 * draw, 12, near.most || 30));
   const most = long < 15 ? 4 : long < 26 ? 8 : 15;
   return Math.round(clamp(near.high / STOREY.frame + 5 * draw - 1, 2, most));
 }

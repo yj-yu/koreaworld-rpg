@@ -53,6 +53,10 @@ BOX = {
     'Yeongtong': [127.0565, 37.262, 127.082, 37.262, 127.082, 37.2455, 127.0565, 37.2455],
     'Hangang east': [126.655, 37.66, 126.692, 37.66, 126.692, 37.6365, 126.655, 37.6365],
     'Geomdan': [126.692, 37.609, 126.722, 37.609, 126.722, 37.579, 126.692, 37.579],
+    # new estates of 2025, after the ground plan of scripts/imun-estates
+    'Imun 1': [127.05769, 37.60112, 127.05759, 37.60025, 127.05768, 37.60018, 127.05884, 37.6001, 127.05895, 37.60002, 127.05869, 37.59856, 127.06088, 37.59761, 127.06165, 37.59902, 127.06178, 37.59952, 127.06191, 37.60048, 127.06196, 37.60251, 127.06189, 37.60266, 127.06074, 37.60352, 127.06029, 37.6033, 127.06011, 37.60308, 127.06002, 37.60217, 127.06043, 37.60201, 127.06044, 37.60185, 127.06009, 37.60157, 127.05962, 37.60145, 127.05933, 37.6013, 127.05914, 37.60106],
+    'Hwigyeong 3': [127.0605, 37.59147, 127.06055, 37.5913, 127.06095, 37.59132, 127.0624, 37.59193, 127.06303, 37.59212, 127.06313, 37.59222, 127.06538, 37.59269, 127.06442, 37.59356, 127.06437, 37.594, 127.06335, 37.59401, 127.06316, 37.59451, 127.06289, 37.59448, 127.06266, 37.59456],
+    'Imun 3': [127.06103, 37.59734, 127.06126, 37.59716, 127.06159, 37.59647, 127.06185, 37.59623, 127.06313, 37.59579, 127.06324, 37.59594, 127.063, 37.59604, 127.06303, 37.5962, 127.06317, 37.59625, 127.06342, 37.59617, 127.06565, 37.59914, 127.06553, 37.59928, 127.06562, 37.59947, 127.06502, 37.59955, 127.065, 37.6001, 127.06463, 37.60047, 127.06461, 37.60084, 127.06225, 37.60083, 127.06207, 37.59981, 127.06247, 37.59973, 127.06281, 37.59983, 127.06297, 37.59952, 127.06282, 37.59943, 127.06205, 37.59954, 127.06191, 37.59909, 127.0623, 37.59894, 127.06232, 37.59863, 127.062, 37.59805, 127.06189, 37.59802, 127.06169, 37.59808, 127.06146, 37.59773, 127.06121, 37.59772],
 }
 xz = lambda lon, lat: ((lon - O['lon']) * O['kx'], (O['lat'] - lat) * O['kz'])
 
@@ -61,10 +65,10 @@ table = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=divisions/type=d
     .to_table(filter=(ds.field('country') == 'KR') & (ds.field('class') == 'land') & ds.field('subtype').isin(['locality', 'neighborhood']), columns=['names', 'geometry']).to_pylist()
 dongs = [(r['names']['primary'], shapely.from_wkb(r['geometry'])) for r in table if r['names'] and r['names']['primary'] in want]
 out, missing = [], []
-def put(name, shape):
+def put(name, shape, fine=20):
     n = 0
     for p in getattr(shape, 'geoms', [shape]):
-        p = Polygon(p.exterior).simplify(20)
+        p = Polygon(p.exterior).simplify(fine)
         if p.area < 20000: continue
         c = [round(v) for q in list(p.exterior.coords)[:-1] for v in q]
         out.append((name, c)); n += 1
@@ -76,7 +80,7 @@ for name, ((w, s, e, n), list_) in DONG.items():
         if not hit: missing.append(f'{name} {d}')
         parts += [shapely.transform(g, lambda a: [xz(*q) for q in a]) for g in hit]
     if parts: put(name, unary_union([p.buffer(3) for p in parts]).buffer(-3))
-for name, b in BOX.items(): put(name, Polygon([xz(b[i], b[i + 1]) for i in range(0, len(b), 2)]))
+for name, b in BOX.items(): put(name, Polygon([xz(b[i], b[i + 1]) for i in range(0, len(b), 2)]), 1 if len(b) > 24 else 20)
 if missing: print('not found:', ', '.join(missing))
 
 with open('public/props/underground-areas.js', 'w') as f:

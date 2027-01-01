@@ -24,11 +24,12 @@ export const away = () => {
   store.clear();
   return [];
 };
-export const sites = (_, x, z, r) => store.near(x, z, r).filter(s => {
+export const low = list => list.filter(s => {
   if (TALL.has(s.kind)) return false;
   s.version = versionOf(s);
   return true;
 });
+export const sites = (_, x, z, r) => low(store.near(x, z, r));
 
 const LINE = { hoarding, barrier };
 const BUILD = { gate, wash, office, rebar, forms, piles, pipes, heap, excavator, dump, heads, pit, raft };

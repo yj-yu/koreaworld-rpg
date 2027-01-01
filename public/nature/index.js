@@ -16,6 +16,7 @@
 // env: { THREE, H(x, z) ground height, cover(x, z) land cover (3 = water), free(x, z, r) no building, road, water or solid prop within r,
 //   road(x, z, r) nearest way within r or null, bare (no leaves now), winter, xz(lat, lon), json(file in public/data), low }
 import { followParks } from '../lib/park-range.js';
+import { SEOUL_SITES } from '../grounds/construction/seoul-range.js';
 import { onSkiRun } from '../lib/ski-ground.js';
 import { createSilver } from './silver-field.js';
 import { createDomes, MAISAN, SANBANG, HALLA, ULSAN } from './rock-domes.js';
@@ -316,7 +317,7 @@ export function createNature({ THREE, atlas, line, hanDecks }, scene) {
     if (!dead) mods.push({ m, data });
   }).catch(e => { if (!dead) stats.failed.push(String(e)); });
   const retire = keys => releaseSites(built, keys, env);
-  const stopParks = followParks(scene, env, (m, data, current) => {
+  const attachPark = (m, data, current) => {
     const entry = { m, data, current }, prefix = m.id + ':';
     mods.push(entry);
     return () => {
@@ -327,7 +328,10 @@ export function createNature({ THREE, atlas, line, hanDecks }, scene) {
       ver += n;
       return n !== 0;
     };
-  }, (id, e) => stats.failed.push(id + ' ' + e), show);
+  };
+  const parkFailed = (id, e) => stats.failed.push(id + ' ' + e);
+  const stopParks = followParks(scene, env, attachPark, parkFailed, show);
+  const stopSites = followParks(scene, env, attachPark, parkFailed, show, SEOUL_SITES); // redevelopment zones under construction
   // letters become quads of the shared mesh, in the layout of sculpt().done() plus the place in the glyph sheet
   function letters(W, ax, az) {
     const Pp = [], Uu = [], Ii = [], C = [], F = [], uv = [0, 0, 0, 0];
@@ -425,6 +429,7 @@ export function createNature({ THREE, atlas, line, hanDecks }, scene) {
     clearInterval(tick);
     cancelAnimationFrame(raf);
     stopParks();
+    stopSites();
     jobs.length = mods.length = 0;
     retire(built.keys());
     pool.dispose(); own?.dispose(); peaks.dispose(); silver.dispose(); domes.dispose(); maisan.dispose(); sanbang.dispose(); halla.dispose(); ulsan.dispose();

@@ -104,6 +104,7 @@ for (const { n, wall, dark, areas } of estates) {
   }
   found.sort((a, b) => a.main - b.main || a.x - b.x);
   const name = n.replace(/\s*아파트$/, '').replace(/아파트 (?=\d단지)/, ' ').trim(), look = looks[name] || {}, h = hash(name), at = [];
+  if (look.ground) continue; // its gates were read from the air and stand in the ground plan, public/nature/imun-shapes.js
   for (const g of found) {
     if (at.length === 3 || taken.some(([x, z]) => hypot(x - g.x, z - g.z) < 70)) continue;
     // the first gate is the main one, the others are plainer

@@ -45,6 +45,9 @@ const dm = v => Math.round(v * 10) / 10;
 const middle = P => [0, 1].map(k => dm((Math.min(...P.map(p => p[k])) + Math.max(...P.map(p => p[k]))) / 2));
 const boxOf = P => [0, 1].map(k => P.map(p => p[k])).flatMap(v => [Math.min(...v), Math.max(...v)]);
 
+/** A house that was taken away keeps its place in the chunk with all corners in one point (scripts/lib/hide-buildings.mjs) */
+const stands = P => P.some(p => Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > .5);
+
 /** Parts of a site: rectangles over it that are worked on each for itself */
 export function partsOf(rect, size) {
   const { x, z, yaw, long, wide } = rect;
@@ -87,7 +90,7 @@ function useOf(kind, seed) {
 const atWork = (part, seed) => hash(seed, 6, 67) < (lcAt(part.x, part.z) === SOIL_COVER ? .7 : .25);
 
 function* things(site, ground) {
-  const { ring, size, kind, near, share, seed } = site;
+  const { ring, size, kind, near, share, seed, city, blocks: most = FLATS } = site;
   const { room, ok, parked, blocks } = ground;
   const rect = smallestRect(ring);
   if (kind === 'road') {
@@ -98,19 +101,20 @@ function* things(site, ground) {
   for (const part of partsOf(rect, size)) {
     const own = seed + 101 * n++;
     const land = groundOf(part, ring);
-    if (land < Math.min(size * .5, 3000) || (size > DISTRICT && !atWork(part, own))) continue;
+    if (land < Math.min(size * .5, 3000) || (size > DISTRICT && !city && !atWork(part, own))) continue;
     const use = useOf(kind, own);
     const at = kind === 'town' ? Math.min(.97, Math.max(.02, share + .5 * (hash(own, 2, 64) - .5))) : share;
     const here = parked.filter(([x, z]) => Math.hypot(x - part.x, z - part.z) < Math.hypot(part.long, part.wide) / 2).map(p => p[3]);
-    if (use !== 'earth') yield* bodiesOn(part, { kind: use, room, near, area: land, share: at, seed: own, most: use === 'flats' ? FLATS : 3, blocks, ok });
+    if (use !== 'earth') yield* bodiesOn(part, { kind: use, room, near, area: land, share: at, seed: own, most: use === 'flats' ? most : 3, blocks, ok });
     yield* aboutYard(part, { room, stage: use === 'earth' ? 'earth' : stageOf(at), area: land, seed: own, parked: here, most: kind === 'town' && use === 'earth' ? FEW : Infinity, ok });
   }
 }
 
 /** Its hoarding or barriers, and the gate with what belongs to it */
 function* edges(site, { room, around, twins, others, lines, ok }) {
-  const { ring, size, kind, seed } = site;
-  const runs = runsRound(ring, { size, room, around, twins, why: others.why });
+  const { ring, size, kind, seed, city } = site;
+  const highAt = at => (city || besideHomes(at) ? HOARDING.high : HOARDING.low);
+  const runs = runsRound(ring, { size: city ? Math.min(size, DISTRICT) : size, room, around, twins, why: others.why });
   for (const P of runs) twins.add(P);
   const low = kind === 'road' || (kind === 'earth' && size > 20000);
   const gate = low ? null : gateOf(runs, lines, ring);
@@ -121,11 +125,11 @@ function* edges(site, { room, around, twins, others, lines, ok }) {
       room.take({ x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(az - bz, bx - ax), long: Math.hypot(bx - ax, bz - az), wide: .3 }, .5);
     }
     const [x, z] = middle(points);
-    yield low ? { kind: 'barrier', x, z, points, high: BARRIER, look } : { kind: 'hoarding', x, z, points, high: besideHomes([x, z]) ? HOARDING.high : HOARDING.low, look };
+    yield low ? { kind: 'barrier', x, z, points, high: BARRIER, look } : { kind: 'hoarding', x, z, points, high: highAt([x, z]), look };
   }
   if (!gate) return;
   const [x, z] = [gate.x, gate.z].map(dm);
-  yield { kind: 'gate', x, z, yaw: gate.yaw, long: DRIVE, high: besideHomes([x, z]) ? HOARDING.high : HOARDING.low, look };
+  yield { kind: 'gate', x, z, yaw: gate.yaw, long: DRIVE, high: highAt([x, z]), look };
   if (size > 900) yield* atGate(gate, room, ok);
   yield* offices(gate, room, size, seed, ok);
 }
@@ -161,14 +165,15 @@ function smaller(sites, site) {
   return sites.filter(o => o.box[0] < x1 && o.box[1] > x0 && o.box[2] < z1 && o.box[3] > z0 && (o.size < site.size || (o.size === site.size && o.id < site.id))).map(o => o.ring);
 }
 
-export function plan() {
-  const { sites, count, meta } = readSites();
+/** city: sites of Seoul (scripts/bake-seoul-sites.mjs) are fenced all round, high, and worked on everywhere */
+export function plan({ sites, count, meta } = readSites()) {
   const [around, twins, others] = [createAround(), createTwins(), createOthers()];
   const [rows, kept, left, blocks] = [[], [], [], []]; // blocks: the flats of all sites, for their light
   for (const site of sites) {
     const { ring, size, kind } = site;
     const [x0, x1, z0, z1] = site.box;
-    const { buildings, lines } = beside(ring);
+    const { buildings: all, lines } = beside(ring);
+    const buildings = all.filter(stands);
     const parked = [...others.parked(x0, z0, x1, z1)];
     const room = createRoom(ring, { buildings: [...buildings, ...smaller(sites, site)], lines, spots: parked }, size);
     const { under, close } = room.covered(FINISHED.near);
