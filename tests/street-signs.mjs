@@ -42,6 +42,16 @@ assert.deepEqual([...files].filter(f => f.includes('-')), [], 'no letters of an 
   assert.ok(got.length === 2 && got[0] >= 1.6 && Math.abs(got[1] - got[0] - 1.1) < .01, String(got));
 }
 
+// A tile of two thousand signs is placed in short steps
+{
+  const row = sign({ b: [1, 2, 5, 3], bg: 'fff', t: [['가게', '222']], shop: '가게' }, new Map()), W = [], F = [], shops = [];
+  for (let i = 0; i < 400; i++) { const x = 5000 + i % 20 * 12, z = 5000 + (i / 20 | 0) * 12; W.push([x, z, 0, -10, 0, Array(5).fill(row)]); F.push([x - 5, z, 0, 3.6, 3.6, 9, 0, -1, 1, 0, 10, {}, 1]); shops.push([x, z, 0, 0, '가게']); }
+  real.add('many', { tiles: { '10,10': W } });
+  const g = real.placeGen('10,10', F, shops, () => null); let step = 0, steps = 0, r;
+  do { const t = performance.now(); r = g.next(); step = Math.max(step, performance.now() - t); steps++; } while (!r.done);
+  assert.ok(r.value.length === 2000 && !shops.length && steps > 40 && step < 25, `${r.value.length} ${shops.length} ${steps} ${step}`);
+}
+
 // In the game: a wall of 30 m, recorded from u 0 to 20. The list has one shop that hangs there, one that does not and one further on
 const row = s => sign(s, new Map());
 real.add('test', { tiles: { '0,0': [[115, 200, 0, 0, [0, 20], [
