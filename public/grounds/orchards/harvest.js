@@ -74,6 +74,16 @@ function qualityFor(choice,phase,weatherId) {
   return choice === 'crate' ? 2 : 0;
 }
 
+export function cancel(raw,mission,en=false) {
+  const state = clean(raw);
+  if (mission?.id !== HARVEST) return { state, message: en ? 'No orchard task is active.' : '진행 중인 과수원 작업이 없습니다.' };
+  if (mission.phase !== 'weather' && state.active?.phase !== mission.phase) {
+    return { state, message: en ? 'The saved orchard task was already changed.' : '저장된 과수원 작업이 이미 변경되었습니다.' };
+  }
+  state.farm.lastCancel = { season: mission.season, phase: mission.phase };
+  return { state, message: en ? 'Orchard progress saved. Reopen the harvest to resume.' : '과수원 진행 상태를 저장했습니다. 수확을 다시 열면 이어집니다.' };
+}
+
 export function step(raw,mission,choice,day,en=false) {
   const state = clean(raw), season = seasonOf(day), currentWeather = weatherOf(day);
   if (!mission || mission.id !== HARVEST || mission.season !== season ||
@@ -121,6 +131,8 @@ export function summary(raw,day,en=false) {
     title: (en ? 'Seogwipo seasonal harvest' : '서귀포 계절 과수원 수확'),
     tip: en ? g.stage + ' ' + g.weather + '. Pick, sort, and pack; ' + done + '/4 seasons recorded. Farm quality ' + state.farm.quality + '.'
       : g.stage + ' ' + g.weather + '에서 따고 선별하고 포장하세요. 계절 ' + done + '/4 기록, 농장 품질 ' + state.farm.quality + '.',
-    got: done === 4, done, nextSeason: next == null ? null : label(next,en), farm: { ...state.farm, history: state.farm.history.slice() },
+    got: done === 4, done, nextSeason: next == null ? null : label(next,en),
+    journal: state.farm.history.map(row => ({ season: label(row.season,en), weather: weatherNames[row.weather]?.[Number(en)] || row.weather, grade: row.grade, quality: row.quality, day: row.day, reward: row.reward })),
+    farm: { ...state.farm, history: state.farm.history.slice() },
   };
 }
