@@ -155,15 +155,61 @@ export function installActivities(settings) {
     }
     return true;
   }
+  // A paint insert moves only in its wheel plane. Two relative targets
+  // reproduce every position from the current source pose, including a
+  // late join midway through a lap. No clock and no Three buffer writes.
+  const karts=new WeakMap();
+  function practice(mesh) {
+    const spec=settings?.practice,geo=mesh.geometry,p=geo?.attributes?.position;
+    const mat=mesh.material;
+    if (!spec || !mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || !mat?.isMeshStandardMaterial ||
+        !mat.vertexColors || mat.map || mat.transparent || !mat.visible || mat.side!==T.FrontSide ||
+        !p || p.count!==spec.points || p.itemSize!==3 || geo.index?.count!==spec.indices ||
+        !geo.attributes.color || !geo.attributes.normal || geo.morphAttributes.position ||
+        geo.drawRange.start!==0 || geo.drawRange.count<geo.index.count) return;
+    const {ranges,wheel}=spec;
+    let rig=karts.get(geo);
+    if (!rig || rig.live!==p || rig.shape.index!==geo.index ||
+        rig.shape.attributes.color!==geo.attributes.color || rig.shape.attributes.normal!==geo.attributes.normal) {
+      const rest=p.clone(),radial=new T.BufferAttribute(new Float32Array(p.count*3),3);
+      const tangent=new T.BufferAttribute(new Float32Array(p.count*3),3);
+      for (const [x,a,b] of ranges) for (let i=a;i<b;i++) {
+        const u=p.getX(i)-x,v=p.getY(i)-wheel;
+        if (!(u*u+v*v>1e-6 && u*u+v*v<wheel*wheel)) return;
+        radial.setXY(i,u,v);tangent.setXY(i,-v,u);
+      }
+      const shape={id:geo.id,drawRange:geo.drawRange,index:geo.index,
+        attributes:{...geo.attributes,position:rest},morphTargetsRelative:true,
+        morphAttributes:{position:[radial,tangent]}};
+      rig={shape,live:p,weights:new Float32Array(2)};
+      karts.set(geo,rig);
+    }
+    if (rig.version!==p.version) {
+      const [x,i]=ranges[0],ref=rig.shape.attributes.position;
+      const u=ref.getX(i)-x,v=ref.getY(i)-wheel,a=p.getX(i)-x,b=p.getY(i)-wheel,r=u*u+v*v;
+      const c=(u*a+v*b)/r,s=(u*b-v*a)/r;
+      if (!(Math.abs(c*c+s*s-1)<.00001)) return;
+      // Do not trust stale vertex offsets or renderer update ranges,
+      // which may already have been cleared by a WebGL upload.
+      for (const [axle,start,end] of ranges) for (let j=start;j<end;j++) {
+        const dx=ref.getX(j)-axle,dy=ref.getY(j)-wheel;
+        if (!(Math.abs(p.getX(j)-axle-c*dx+s*dy)<.000002 &&
+              Math.abs(p.getY(j)-wheel-s*dx-c*dy)<.000002 && p.getZ(j)===ref.getZ(j))) return;
+      }
+      rig.weights[0]=c-1;rig.weights[1]=s;
+      rig.version=p.version;
+    }
+    return rig;
+  }
   function frame(x,y,z,ox,oz) {
     let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
     const live=new Set(),models=[],venues=[],edge=[];
-    function read(mesh,group,byRoad=false) {
+    function read(mesh,group,byRoad=false,rig) {
       const m=mesh.material;
       if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
           m.side===T.BackSide || !m.color || group!==!!mesh.isInstancedMesh) return;
       if (!mesh.geometry?.attributes?.position || m.isShaderMaterial || m.alphaMap || m.displacementMap) return;
-      const geo=group?rounded(mesh.geometry):mesh.geometry;
+      const geo=rig?.shape??(group?rounded(mesh.geometry):mesh.geometry);
       const elements=mesh.matrixWorld.elements;
       if (!byRoad && (elements[12]-x)**2+(elements[13]-y)**2+(elements[14]-z)**2>250**2) return;
       const bones=mesh.skeleton?.bones.length??0,targets=geo.morphAttributes.position?.length??0;
@@ -181,9 +227,9 @@ export function installActivities(settings) {
         if (!info || bytes+info.data.length>8*1048576) return;
       }
       if (vertices+count*info.vertices>240000 || indices+count*info.indices>1440000) return;
-      return {mesh,group,info,key,count,bones,targets,words:4+15*count+12*bones+targets};
+      return {mesh,group,info,key,count,bones,targets,weights:rig?.weights??mesh.morphTargetInfluences,words:4+15*count+12*bones+targets};
     }
-    function emit({mesh,group,info,key,count,bones,targets},shift=0) {
+    function emit({mesh,group,info,key,count,bones,targets,weights},shift=0) {
       if (info.data) {
         bytes+=info.data.length;
         models.push([info.id,encode(info.data)]);
@@ -214,7 +260,7 @@ export function installActivities(settings) {
         }
       }
       if (targets) {
-        out.set(mesh.morphTargetInfluences,at);
+        out.set(weights,at);
         at+=targets;
       }
     }
@@ -257,6 +303,13 @@ export function installActivities(settings) {
           const shift=level!=='mini' && Number.isFinite(dy) && dy>=-.05 && dy<=0?dy:0;
           for (const part of parts) emit(part,shift);
         }
+      } else if (root.name==='KP practice kart' && g.scene.visible && settings?.practice &&
+                 g.scene.children.some(m=>m.name==='KP practice streets' && m.isMesh && m.visible && m.material?.visible)) {
+        const rig=practice(root);
+        if (!rig) continue;
+        root.updateWorldMatrix(true,false);
+        const kart=read(root,false,false,rig);
+        if (kart) emit(kart);
       } else if (people.has(root.name)) {
         root.updateWorldMatrix(true,false);
         const person=read(root,false);

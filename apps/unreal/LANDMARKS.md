@@ -134,6 +134,11 @@
 - 구주성과 회령 산책로는 원본 `createScenery`의 겨울과 여름 표시 범위를 비교해 잎만 분리합니다. 회령의 교각과 버드나무 열두 그루, 구주성 성벽은 같은 기준점을 유지합니다. 잎에는 양면 투과를 적용합니다. 구주성의 알파 해시는 언리얼에서 0.5 마스크로 근사합니다.
 - 활성화된 원본 메시와 버드나무의 선형색을 `NDS1`로 보냅니다. 온성 교통공원은 연습장 바닥과 운전자를 분리합니다. 원본이 떠나거나 실내로 이동하면 숨깁니다. 지형과 충돌, 계절 계산은 원본을 따릅니다. 노드 이름이나 잎 구간을 바꿀 때 `npm run test:pc-district-paint -- --sanitize`로 계절별 삼각형 수와 재진입을 확인합니다.
 
+### 온성 교통공원 실습 차량
+
+- `north-onsong-drive.js`가 차량을 표시하는 동안만 기존 `ACT1`에 연결합니다. 차체와 운전자는 원본 정점을 그대로 쓰며 연습장과 함께 숨깁니다. 바퀴 축과 움직이는 부분의 범위는 `north-onsong-cars.js`에서 읽습니다.
+- 처음 보이는 시점의 모델을 한 번 전송하고, 이후 한 대에 84바이트로 경사와 위치, 바퀴 평면의 두 변형 가중치를 보냅니다. 시각, 날씨, 보행자 앞 정지, 충돌은 원본이 처리합니다. 바퀴 구조를 바꾸면 `test:pc-district-paint`로 주행 중 합류, 정지, 재출발 때 정점과 법선, 색을 비교합니다.
+
 ### 온성 가로등 모델
 
 - 가로등의 기준점은 전구 중심입니다. `public/app-ext/north-onsong-post.js`의 압축 메시와 `north-onsong-paint.js`의 색 띠를 함께 읽습니다. 발광 띠가 있는 유리만 따로 조절합니다. `north-onsong-cable.js`에서 전선의 단면과 처짐을 가져옵니다.
@@ -302,6 +307,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Compare bare and summer draw ranges from the original `createScenery` to isolate the leaves. Retain the anchors for the Kuju walls, Hoeryong piers and twelve willows. Use two-sided foliage transmission on leaves. Approximate the Kuju alpha hash with a 0.5 mask in Unreal.
 - Send visible source meshes and the linear willow tint through `NDS1`. Keep the Onsong practice streets separate from the moving driver. Hide displays on unload and indoor entry. Terrain, collision and season selection stay in the game. When node names or cuts change, run `npm run test:pc-district-paint -- --sanitize` to compare visible triangles by season and check re-entry.
+
+### Onsong traffic park lesson
+
+- Use the existing `ACT1` while `north-onsong-drive.js` shows the kart. Keep the source body and driver together and hide both with the course. Read axle centres and the moving ranges from `north-onsong-cars.js`.
+- Send the model once on first sight, then 84 bytes per sample for the whole kart including tilt and two wheel-plane morph weights. The lesson owns opening hours, weather, pedestrian stops and collision. After changing the wheels run `test:pc-district-paint` to compare vertices, normals and colour on a mid-lap join, stop and restart.
 
 ### Onsong lamp model
 

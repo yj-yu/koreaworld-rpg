@@ -11,6 +11,7 @@ import { displaySources } from './display-sites.mjs';
 import { displayTerrain } from './display-models.mjs';
 import { capabilities,frameWriter,seasonBlock } from './layers.mjs';
 import { paintDocument } from './transport-paint.mjs';
+import { visitLesson } from './test-practice-kart.mjs';
 import { installStreet } from './street-source.mjs';
 
 export async function checkSeasonRows(root,tables,frame,flags) {
@@ -81,7 +82,7 @@ async function replay({row,tile}) {
   return frames;
 }
 
-export async function visitSeasons(sample,models) {
+export async function visitSeasons(sample,models,folder) {
   const rows=sample.filter(r=>/^exhibits\/(kuju-yard|hoeryong-walk-street|onsong-park)\/0$/.test(r.id));
   assert.equal(rows.length,3);
   const dir=realpathSync(fileURLToPath(new URL('../../../public/',import.meta.url)));
@@ -99,6 +100,7 @@ export async function visitSeasons(sample,models) {
     for (const row of rows) {
       const tile=tiles[row.placement.slice(0,2).join('_')];
       const frames=await page.evaluate(replay,{row,tile});
+      if (row.id==='exhibits/onsong-park/0') await visitLesson(page,row,tile,folder);
       const {glb}=models.find(m=>m.id===row.id);
       const nodes=(await readModel(glb,row.id)).getRoot().listNodes();
       assert.deepEqual(frames.slice(0,5),frames.slice(5));

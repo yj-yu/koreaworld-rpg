@@ -320,6 +320,12 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       } catch (error) {
         console.warn('경기장 기본 의상 사용 / Original skate fittings',error.message);
       }
+      if (layers.seasons && encodeStreet) try {
+        const { practiceLayout }=await import('./practice-kart.mjs');
+        settings={...(typeof settings==='string'?{level:settings}:settings),practice:practiceLayout()};
+      } catch (error) {
+        console.warn('온성 연습 차량 생략 / Skipping practice kart',error.message);
+      }
       if (await page.evaluate(installActivities,settings).catch(()=>false)) {
         riders=cycleRiders(folder,(key,model)=>
           page.evaluate(([key,model])=>globalThis.__koopRiderReady?.(key,model),[key,model]).catch(()=>{}));

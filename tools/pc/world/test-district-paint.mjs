@@ -206,7 +206,7 @@ async function displays() {
   const sample=rows.filter(r=>all || /^exhibits\/(kaesong-gantry|taebong|cycle-parking|kuju-yard|hoeryong-walk-street|onsong-park)\/0$/.test(r.id));
   assert.ok(sample.length>=3);
   const models=await cookDisplays(sample);
-  await visitSeasons(sample,models);
+  await visitSeasons(sample,models,directory);
   assert.equal(models.length,sample.length);
   let triangles=0;
   for (const [i,{id,placement,glb,entry}] of models.entries()) {
