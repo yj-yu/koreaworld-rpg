@@ -17,13 +17,13 @@ function clueText(station, kind, route) {
   return `${text} · ${route.name}`;
 }
 
-function makeRoutes(data) {
+function makeRoutes(data, stations) {
   const lines = (data?.lines || []).slice(0, 9).filter(row => Array.isArray(row) && Array.isArray(row[2]));
   return lines.map(([id, name, stopIds], index) => ({
     id: clean(id || `rail-${index + 1}`),
     name: clean(name || id || `철도 코스 ${index + 1}`),
     index,
-    stops: stopIds.map(i => data.stations[i]).filter(Boolean),
+    stops: stopIds.map(i => stations[i]).filter(Boolean),
   })).filter(route => route.stops.length >= 2);
 }
 
@@ -45,9 +45,11 @@ function copySaved(input) {
 
 export function createRailObservations(data, saved = {}) {
   if (!data || !Array.isArray(data.stations) || !Array.isArray(data.lines)) throw Error('철도 관찰 자료가 없습니다');
-  const routes = makeRoutes(data);
+  const stations = data.stations.map((s, i) => Array.isArray(s)
+    ? ({ i, name: clean(s[0]), lat: s[1], lon: s[2] })
+    : ({ i, name: clean(s?.name), lat: s?.lat, lon: s?.lon })).filter(s => s.name);
+  const routes = makeRoutes(data, stations);
   if (!routes.length) throw Error('관찰 코스가 없습니다');
-  const stations = data.stations.map((s, i) => ({ i, name: clean(s?.name), lat: s?.lat, lon: s?.lon })).filter(s => s.name);
   const byName = new Map(stations.map(s => [s.name, s]));
   const state = copySaved(saved);
   const allClues = [];
