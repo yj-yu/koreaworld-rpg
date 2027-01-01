@@ -36,14 +36,14 @@ assert.equal(missed.transfer.status, 'missed');
 const rebooked = R.markTransferFailed({ alternatives: [{ id: 'late', departAt: 300 }, { id: 'next', krt: 'next-coach', departAt: 210 }] });
 assert.equal(rebooked.transfer.status, 'rebooked');
 assert.equal(rebooked.next.krt, 'next-coach');
-R.completeLeg({ serviceId: 'airport-1', at: 202 });
-assert.equal(R.currentLeg().serviceId, 'coach-2');
-assert.equal(R.state.transfer, null);
-
 const saved = R.snapshot();
 const restored = createCoachRecovery({ now: () => 201 });
 assert.equal(restored.restore(saved), true);
 assert.equal(restored.state.transfer.status, 'rebooked');
 assert.equal(restored.state.active.destination, '김해공항');
 assert.equal(restored.restore('{bad json'), false);
+
+R.completeLeg({ serviceId: 'airport-1', at: 202 });
+assert.equal(R.currentLeg().serviceId, 'coach-2');
+assert.equal(R.state.transfer, null);
 console.log('coach departure, transfer and restore recovery ok');
