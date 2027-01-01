@@ -507,7 +507,7 @@ export function createBusBoarding(c) {
         if (fareArea) return I.busEnter(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea }, { bus });
       }
     }
-    return I.busEnter(c.no(bus), active, coach, { bus });
+    return I.busEnter(c.no(bus), active, coach, undefined, { bus });
   };
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
