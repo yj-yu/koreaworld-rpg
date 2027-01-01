@@ -12,6 +12,7 @@ const LABELS = Object.freeze({
   owner: { ko: '본인이 수하물 찾기', en: 'Claim the bag yourself' },
   delegate: { ko: '대리 수령인 확인', en: 'Verify a delegate' },
   wait: { ko: '지연 안내 확인 후 재방문', en: 'Read the delay notice and return' },
+  delay: { ko: '지연 수하물로 신고', en: 'Report delayed baggage' },
   move: { ko: '인수 장소 변경', en: 'Change the handoff location' },
   cancel: { ko: '수하물 인수 취소', en: 'Cancel baggage recovery' },
   retry: { ko: '다시 확인', en: 'Check again' },
@@ -33,15 +34,18 @@ export function createBaggageRecoveryFlow({
 } = {}) {
   const sessions = new Map();
 
-  function optionsFor(view) {
+  function optionsFor(view, context = {}) {
     if (!view.found) return [];
     if (view.cancelled) return [option('retry', false)];
     if (view.claimed) return [option('retry', false)];
     if (view.delayed) return [option('wait'), option('move')];
-    return [option('owner'), option('delegate'), option('move'), option('cancel')];
+    return [
+      ...(context.allowDelay ? [option('delay')] : []),
+      option('owner'), option('delegate'), option('move'), option('cancel'),
+    ];
   }
 
-  function view(tag, now = clock(), returning = false) {
+  function view(tag, now = clock(), returning = false, context = {}) {
     const current = currentRecord(recovery, tag, now);
     if (!current.found) {
       return result(BAGGAGE_FLOW_STEPS.blocked, 'unknown', {
@@ -65,13 +69,13 @@ export function createBaggageRecoveryFlow({
       location: current.location,
       nextAction: current.nextAction,
       notice: current.notice,
-      options: optionsFor(current),
+      options: optionsFor(current, context),
       record: current.record,
     });
   }
 
-  function begin({ tag, now = clock(), returning = false } = {}) {
-    const screen = view(tag, now, returning);
+  function begin({ tag, now = clock(), returning = false, context } = {}) {
+    const screen = view(tag, now, returning, context);
     sessions.set(tag, { lastStep: screen.step, lastAt: now });
     return screen;
   }
@@ -104,6 +108,27 @@ export function createBaggageRecoveryFlow({
       return result(after.step, action, {
         tag,
         reason: after.notice?.reason || before.reason || 'return-later',
+        notice: after.notice,
+        location: after.location,
+        record: after.record,
+      });
+    }
+
+    if (action === 'delay') {
+      const delayed = recovery.delay(tag, {
+        until: now + 45,
+        location: location || 'baggage-desk',
+        reason: reason || 'player-reported-delay',
+        at: now,
+      });
+      if (!delayed) return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag, reason: 'delay-not-available', record: before.record,
+      });
+      const after = view(tag, now, true);
+      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      return result(after.step, action, {
+        tag,
+        reason: after.notice?.reason || 'player-reported-delay',
         notice: after.notice,
         location: after.location,
         record: after.record,
@@ -176,8 +201,8 @@ export function createBaggageRecoveryFlow({
     });
   }
 
-  function revisit(tag, now = clock()) {
-    return begin({ tag, now, returning: true });
+  function revisit(tag, now = clock(), context) {
+    return begin({ tag, now, returning: true, context });
   }
 
   return {

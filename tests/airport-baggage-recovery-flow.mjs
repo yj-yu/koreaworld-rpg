@@ -76,5 +76,18 @@ assert.equal(flow.choose('FLOW-4', 'cancel').step, BAGGAGE_FLOW_STEPS.cancelled)
 assert.equal(flow.revisit('FLOW-4').step, BAGGAGE_FLOW_STEPS.cancelled);
 assert.equal(flow.choose('FLOW-4', 'owner').reason, 'cancelled');
 
+recovery.accepted({ tag: 'FLOW-5', flight, ownerId: 'owner-5' });
+screen = flow.begin({ tag: 'FLOW-5', context: { allowDelay: true } });
+assert.ok(screen.options.some(item => item.id === 'delay'));
+const delayed = flow.choose('FLOW-5', 'delay', {
+  location: BAGGAGE_LOCATIONS.recoveryDesk,
+  reason: 'belt-delay',
+});
+assert.equal(delayed.step, BAGGAGE_FLOW_STEPS.waiting);
+assert.equal(delayed.location, BAGGAGE_LOCATIONS.recoveryDesk);
+assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.waiting);
+now += 45;
+assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.choice);
+
 assert.equal(flow.begin({ tag: 'MISSING' }).step, BAGGAGE_FLOW_STEPS.blocked);
 console.log('[PASS] baggage entry, choices, results, revisit, delegate and location flow');

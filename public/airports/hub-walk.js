@@ -212,7 +212,10 @@ export function hubs(field, api) {
       if (!atDesk(spot, J, issued, opened)) return;
       // A different departure can close while the current pass is still valid.
       const confirmed = now();
-      if (c.at - confirmed <= SHUT) return;
+      if (c.at - confirmed <= SHUT) {
+        say(toast, '수하물 접수가 마감되었습니다. 다음 항공편으로 다시 체크인하세요.', 'must');
+        return;
+      }
       // The belt already took this case. Reprinting a seat on the same
       // departure must not require a second drop or erase its receipt.
       if (J.bag === 'sent' && issued && issued.slot === c.slot &&
@@ -247,7 +250,9 @@ export function hubs(field, api) {
   /** The one thing that can be done here now: { text, run }, or null. */
   function openRecoveryDesk(J, S, bag, toast) {
     const originalTag = J.tag;
-    const screen = baggageFlow.revisit(originalTag, api.time.now());
+    const screen = baggageFlow.revisit(originalTag, api.time.now(), {
+      allowDelay: !!bag && bag.near && (bag.t || 0) < 10,
+    });
     api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
       if (!on || !st || st.airTrip !== J || J.tag !== originalTag) return;
       const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
@@ -256,6 +261,8 @@ export function hubs(field, api) {
         say(toast, '수하물 인수 장소를 변경했습니다.', 'must');
       } else if (result.action === 'wait' && result.step === 'waiting') {
         say(toast, '수하물이 도착하면 인수 데스크를 다시 방문하세요.', 'must');
+      } else if (result.action === 'delay' && result.step === 'waiting') {
+        say(toast, '지연 수하물로 접수했습니다. 45초 후 인수 데스크를 다시 방문하세요.', 'must');
       } else if (result.step === 'complete') {
         if (bag && S.bag === bag) S.bag = null;
         J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
@@ -289,7 +296,9 @@ export function hubs(field, api) {
     }
     if (J.bag === 'sent' && (J.arrived || J.leaving) && y < 1) {
       const S = api.view(on).S, bag = S.bag;
-      const recoveryScreen = baggageFlow.revisit(J.tag, api.time.now());
+      const recoveryScreen = baggageFlow.revisit(J.tag, api.time.now(), {
+        allowDelay: !!bag && bag.near && (bag.t || 0) < 10,
+      });
       const legacy = recoveryScreen.reason === 'unknown' && !J.delegateCode;
       if (!legacy && (recoveryScreen.step === 'waiting' || recoveryScreen.location !== 'arrival-belt')) {
         return { text: '수하물 인수 데스크', line: recoveryScreen.notice?.reason || recoveryScreen.nextAction || '수하물 상태 확인', run() {
@@ -297,7 +306,8 @@ export function hubs(field, api) {
         } };
       }
       if (bag?.at && hypot(bag.at[0] - d, bag.at[1] - k) < 3.2) {
-        return { text: '내 가방 들기', line: J.tag || '', run() {
+        const delayedNotice = bag.near && (bag.t || 0) < 10;
+        return { text: delayedNotice ? '수하물 지연 신고' : '내 가방 들기', line: delayedNotice ? '가방이 아직 벨트에 도착하지 않았습니다' : (J.tag || ''), run() {
           // The physical belt and the recovery record must agree before the case disappears.
           if (!on || st.airTrip !== J || S.bag !== bag || !bag.at || y >= 1 ||
               hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2) return;
