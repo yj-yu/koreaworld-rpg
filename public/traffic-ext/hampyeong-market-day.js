@@ -131,6 +131,21 @@ export function createHampyeongMarketDay(options = {}) {
     return changed;
   }
 
+  function nextMarketDate(value = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(value instanceof Date ? value : new Date(value));
+    const get = type => Number(parts.find(part => part.type === type)?.value || 0);
+    const base = new Date(Date.UTC(get('year'), get('month') - 1, get('day'), 12));
+    const next = nextMarketDay(base.getUTCDate());
+    base.setUTCDate(base.getUTCDate() + next.daysAhead);
+    return {
+      iso: base.toISOString().slice(0, 10),
+      day: base.getUTCDate(),
+      daysAhead: next.daysAhead
+    };
+  }
+
   function routeState(routeStops = []) {
     return {
       phase: phase(),
@@ -170,7 +185,11 @@ export function createHampyeongMarketDay(options = {}) {
     const slack = leaves - arrival - transfer.minutes;
     const connected = transfer.available && slack >= 0;
     state.connectedToLastBus = connected;
-    return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
+    return {
+      connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack,
+      fallback: connected ? null : 'next-service-day',
+      nextServiceDay: nextMarketDay(state.day)
+    };
   }
 
   function awardOnce(id, reward = {}) {
@@ -208,7 +227,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, nextMarketDay, clearSelection, routeState, awardOnce, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, nextMarketDay, nextMarketDate, clearSelection, routeState, awardOnce, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };

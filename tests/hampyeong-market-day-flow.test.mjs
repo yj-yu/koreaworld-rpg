@@ -37,3 +37,9 @@ test('selection and reward survive serialization without duplicating a day rewar
   assert.equal(restored.awardOnce('market-transfer', { coins: 20 }).awarded, false);
   assert.equal(restored.state.selectedReplacement, 'hampyeong-market-east');
 });
+
+test('next market date crosses month boundaries in Seoul time', () => {
+  const service = createHampyeongMarketDay({ day: 27, minute: 360 });
+  assert.deepEqual(service.nextMarketDate('2027-01-27'), { iso: '2027-02-02', day: 2, daysAhead: 6 });
+  assert.deepEqual(service.nextMarketDate('2027-02-03'), { iso: '2027-02-07', day: 7, daysAhead: 4 });
+});
