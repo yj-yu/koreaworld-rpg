@@ -101,7 +101,11 @@ export function createBoundaryTourCore(routes,saved={}) {
   function choose(id) {
     if (!pending) return null; const picked=pending.options.find(o=>o.id===id); if (!picked) return null;
     detours.set(id,picked); progress.active.detours=uniq([...(progress.active.detours||[]),id]); pending=null;
-    order=build(progress.active.direction,progress.active.hub); cursor=Math.max(0,order.findIndex(s=>!progress.visited.includes(s.name))); persist(); return picked;
+    order=build(progress.active.direction,progress.active.hub);
+    const detourNames=new Set(picked.stops.map(s=>s.name));
+    const detourCursor=order.findIndex(s=>detourNames.has(s.name));
+    cursor=detourCursor>=0?detourCursor:Math.max(0,order.findIndex(s=>!progress.visited.includes(s.name)));
+    persist(); return picked;
   }
   function next() {
     if (!route||!progress?.active) return null;
