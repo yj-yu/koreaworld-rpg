@@ -81,6 +81,10 @@ import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { tourPicker } from './tour-picker.js';
 import { tourCatalog, tourMeals, nearestUnfinished, label as tourLabel } from './tour-catalog.js';
 import { createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
+import { createBoundaryTourSession } from './boundary-tour-session.js';
+import { projectCircuit } from './district-tour-core.js';
+import { districtRows } from './district-tour-data.js';
+import { crossingRows } from './district-links.js';
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
 import { createHaggle, nearStall, HAGGLE_XP } from './haggle-core.js';
 import { latitudeIndex } from './city-index.js';
@@ -3898,22 +3902,54 @@ body.photo-mode #view-hint{display:none}`;
       if (!signal.aborted) return mod.resolveDistrict(id, core.cities, toXZ, signal);
     });
   let tourSelection = null;
+  let boundarySelection = null;
   let tourD = null, tourPrevD = null;
+
+  // Boundary circuits reuse the reviewed 48 cross-province round trips. They
+  // share the city-world coordinates, but keep their progress in a separate
+  // bounded ledger so an ordinary city tour can never mint the same reward.
+  const boundaryRoutes = (() => {
+    const rows = districtRows(), cities = new Map(core.cities.map(c => [c.id, c]));
+    return crossingRows(rows, () => true).map(pair => {
+      const [from, to, row, home, away] = pair;
+      const first = cities.get(from), last = cities.get(to);
+      const link = { id: row[0], name: first.name + ' ↔ ' + last.name, ends: [[home, first], [away, last]] };
+      return projectCircuit(row, link, toXZ);
+    }).filter(route => route?.boundary);
+  })();
+  const boundaryStorage = {
+    getItem: () => localStorage.getItem(STORE_KEY),
+    setItem: (_key, value) => {
+      try {
+        const next = JSON.parse(value), raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+        localStorage.setItem(STORE_KEY, JSON.stringify({ ...raw, boundary: next.boundary }));
+      } catch {}
+    },
+    removeItem: () => {}
+  };
+  const boundary = createBoundaryTourSession({
+    routes: boundaryRoutes, saved: core.saved, storage: boundaryStorage,
+    key: 'koreaCityStamps'
+  });
   const tourDest = (explicit = true) => {
-    const nx = tour.next();
-    if (!nx) { releasePin(tourPrevD); tourD = tourPrevD = null; return; }
+    const nx = tour.next() || boundary.snapshot().next;
+    if (!nx || !nx.stop) { releasePin(tourPrevD); tourD = tourPrevD = null; return; }
     const m = map(); if (!m) return;
     tourPrevD = setPin(m, tourPrevD, { x: nx.stop.x, z: nx.stop.z, label: nx.stop.name }, explicit);
     tourD = tourPrevD?.marker;
   };
   function drawTourRoute(st) {
-    const t = tour.active, cv = D.getElementById?.('minic'); if (!t || !cv || !st?.pos) return;
+    const t = tour.active || boundary.core.active, cv = D.getElementById?.('minic'); if (!t || !cv || !st?.pos) return;
+    const boundaryActive = !tour.active && !!boundary.core.active;
+    const gotNames = boundaryActive ? new Set(boundary.core.got) : null;
+    const gotIndices = boundaryActive ? t.stops.map((s, i) => gotNames.has(s.name) ? i : -1).filter(i => i >= 0) : tour.got;
+    const nextStop = boundaryActive ? boundary.snapshot().next?.stop : tour.next()?.stop;
     const g = cv.getContext('2d'); if (!g) return;
     // src/map.js drawMini 와 같은 투영(반경, 진행 방향 위, 차에서 내 위치 아래로)
     const Rw = cv.width, hR = Rw * .5, radM = st.mode === 'fly' ? 680 : st.mode === 'drive' ? 320 : 185, ppm = hR / radM;
     const ang = st.miniUp ? 0 : st.camYaw, oy = !st.miniUp && st.mode === 'drive' ? hR * .32 : 0, ca = Math.cos(ang), sa = Math.sin(ang);
     const pt = (x, z) => { const dx = (x - st.pos.x) * ppm, dz = (z - st.pos.z) * ppm; return [hR + dx * ca - dz * sa, hR + oy + dx * sa + dz * ca]; };
-    const got = tour.got, nx = tour.next();
+    const got = gotIndices, nx = nextStop;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
     g.beginPath(); g.arc(hR, hR, hR - 2, 0, Math.PI * 2); g.clip();
     g.lineCap = g.lineJoin = 'round';
@@ -3924,7 +3960,7 @@ body.photo-mode #view-hint{display:none}`;
     t.stops.forEach((s, i) => {
       const [px, py] = pt(s.x, s.z);
       g.beginPath(); g.arc(px, py, 11, 0, Math.PI * 2);
-      g.fillStyle = got.includes(i) ? '#9ca3af' : nx?.i === i ? '#f59e0b' : '#7c3aed'; g.fill();
+      g.fillStyle = got.includes(i) ? '#9ca3af' : nx?.name === s.name || nx?.i === i ? '#f59e0b' : '#7c3aed'; g.fill();
       g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke();
       g.fillStyle = '#ffffff'; g.fillText(String(i + 1), px, py + 1);
     });
@@ -3964,6 +4000,47 @@ body.photo-mode #view-hint{display:none}`;
   if (core.saved.passTrip && !tour.saved.active) loadPass();
   const regionalButton = () => [englishPass() ? 'Regional journeys' : '지방 여행 수첩',
     async () => { const api = await loadPass(); if (!tour.saved.active) api?.open(); }];
+  function startBoundary(id, direction = 1) {
+    if (tour.active || boundary.core.active) return null;
+    const route = boundaryRoutes.find(r => r.id === id);
+    if (!route || !boundary.open(id, { direction, hub: direction === -1 ? route.stops.at(-1).name : route.stops[0].name })) return null;
+    boundarySelection = null;
+    hookMini(); tourDest(); save();
+    const nx = boundary.snapshot().next;
+    toast?.(`🧭 ${route.name || id} 도 경계 탐방 시작: ${direction === -1 ? '역방향' : '정방향'}, 다음 거점 ${nx?.stop?.name || ''}`);
+    return route;
+  }
+  function stopBoundary() {
+    const snap = boundary.snapshot(), n = snap.visited.length;
+    boundary.core.stop(); tourDest(); save();
+    if (n) toast?.(`⏸ 도 경계 탐방 저장, ${n}곳 방문`);
+    else toast?.('🧭 도 경계 탐방을 그만뒀어요');
+  }
+  function boundaryPicker(x, z) {
+    const routes = boundaryRoutes.slice().sort((a, b) => {
+      const da = Math.hypot(a.stops[0].x - x, a.stops[0].z - z);
+      const db = Math.hypot(b.stops[0].x - x, b.stops[0].z - z);
+      return da - db;
+    }).slice(0, 6);
+    if (!boundarySelection?.route) {
+      return {
+        got: false, title: '🧭 도 경계 탐방',
+        desc: '기존 시군 왕복 코스와 겹치지 않는 도 경계 코스예요. 가까운 6개를 표시합니다.',
+        btns: routes.map(route => [`🗺️ ${route.name}`, () => { boundarySelection = { route }; }])
+      };
+    }
+    const route = boundarySelection.route;
+    return {
+      got: false, title: `🧭 ${route.name} 도 경계 탐방`,
+      desc: route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + '<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.',
+      btns: [
+        ['정방향 출발', () => startBoundary(route.id, 1)],
+        ['역방향 출발', () => startBoundary(route.id, -1)],
+        ['이전 코스', () => { boundarySelection = null; }],
+      ],
+    };
+  }
+
   function startTour(id, district) {
     const t = tour.startIfIdle(id, district);
     if (!t) {
@@ -3993,6 +4070,18 @@ body.photo-mode #view-hint{display:none}`;
     } else toast?.(`🚌 ${tourLabel(t)} 시티 투어 그만둠`);
   }
   function checkTour(x, z, now = Date.now()) {
+    if (boundary.core.active) {
+      hookMini(); if (!tourD || tourPrevD.map !== map()) tourDest(false);
+      const before = boundary.snapshot(), ev = boundary.step(x, z, now);
+      if (!ev) return before.next?.type === 'closure' ? before.next : null;
+      if (ev.type === 'complete') {
+        toast?.(`🏆 ${before.active?.id || '도 경계'} 완주! 중복 보상 없이 기록을 병합했어요`);
+        try { reward?.(REWARD.tour[0], REWARD.tour[1]); } catch {}
+      } else if (ev.type === 'stop') {
+        toast?.(`🧭 도 경계 거점 ${ev.route.stop.name} 방문, 남은 구간 ${ev.missing.length}곳`);
+      }
+      tourDest(false); save(); return ev;
+    }
     if (!tour.active) { if (!tour.saved.active) regionalPass?.step(x, z); return null; }
     // 다시 불러온 판(저장된 진행 중 투어)도 미니맵 고리와 목적지를 이어 감
     hookMini(); if (!tourD || tourPrevD.map !== map()) tourDest(false);
@@ -4006,6 +4095,26 @@ body.photo-mode #view-hint{display:none}`;
     return ev;
   }
   function tourCard(x, z) {
+    const boundaryState = boundary.snapshot();
+    if (boundary.core.active) {
+      const next = boundaryState.next;
+      if (next?.type === 'closure' || boundaryState.pending) {
+        const choice = boundaryState.pending || next;
+        return {
+          got: false, title: '🧭 구간 폐쇄 · 우회 선택',
+          desc: `${choice.reason}<br>우회 경로를 고르거나 취소하면 같은 거점에서 다시 선택할 수 있어요.`,
+          btns: choice.options.map(o => [`↪ ${o.label}`, () => { boundary.choose(o.id); tourDest(); save(); }])
+            .concat([['취소', () => { boundary.cancelChoice(); save(); }]]),
+        };
+      }
+      const visited = new Set(boundaryState.visited), route = boundary.core.active;
+      return {
+        got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
+        desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
+        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+      };
+    }
+    if (tourSelection?.boundary) return boundaryPicker(x, z);
     const t = tour.active, done = tour.saved.done;
     const pending = tour.pending;
     if (pending) {
@@ -4027,7 +4136,10 @@ body.photo-mode #view-hint{display:none}`;
       };
     }
     const card = tourPicker(tour.tours, done, x, z, tourSelection, value => { tourSelection = value; }, startTour, fmtD, tour.saved.paused);
-    if (!tourSelection) card.btns.unshift(regionalButton());
+    if (!tourSelection) {
+      card.btns.unshift(['🧭 도 경계 탐방', () => { tourSelection = { boundary: true }; }]);
+      card.btns.unshift(regionalButton());
+    }
     return card;
   }
   // 엽서(postcard-core.js): 사진 명소(photo.near) 안이나 정상 전망 꼭대기(view.near 이고 isTop)에서 Shift+P 로 지금 화면을 종이 틀에 넣어
@@ -4999,7 +5111,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { get visit() { return visit; }, clamCard: clams.page, clams, checkPuddle, puddleCard, get puddles() { return puddles; }, checkTop, topAct, topCard, get tops() { return tops; }, checkPinwheel, pinwheelAct, pinwheelCard, get pinwheels() { return pinwheels; }, checkTuho, tuhoAct, tuhoCard, get tuho() { return tuho; }, checkMeteor, meteorAct, meteorCard, get meteors() { return meteors; }, checkBell, bellAct, bellCard, get bells() { return bells; }, checkStone, stoneAct, stoneCard, get stones() { return stones; }, checkBubble, bubbleAct, bubbleCard, get bubbles() { return bubbles; }, checkPlane, planeAct, planeCard, get planes() { return planes; }, checkEcho, echoAct, echoCard, get echo() { return echo; }, checkFire, fireCard, get fire() { return fire; }, checkSnow, snowAct, snowCard, get snow() { return snow; }, checkPicnic, picnicCard, get picnic() { return picnic; }, checkBusk, buskClap, buskCard, concerts, get busk() { return busk; }, checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkYut, yutAct, yutCard, get yut() { return yut; }, get yutGame() { return ytGame; }, checkBoat, boatAct, boatCard, get boats() { return boats; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cityPages, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { get visit() { return visit; }, get boundary() { return boundary; }, clamCard: clams.page, clams, checkPuddle, puddleCard, get puddles() { return puddles; }, checkTop, topAct, topCard, get tops() { return tops; }, checkPinwheel, pinwheelAct, pinwheelCard, get pinwheels() { return pinwheels; }, checkTuho, tuhoAct, tuhoCard, get tuho() { return tuho; }, checkMeteor, meteorAct, meteorCard, get meteors() { return meteors; }, checkBell, bellAct, bellCard, get bells() { return bells; }, checkStone, stoneAct, stoneCard, get stones() { return stones; }, checkBubble, bubbleAct, bubbleCard, get bubbles() { return bubbles; }, checkPlane, planeAct, planeCard, get planes() { return planes; }, checkEcho, echoAct, echoCard, get echo() { return echo; }, checkFire, fireCard, get fire() { return fire; }, checkSnow, snowAct, snowCard, get snow() { return snow; }, checkPicnic, picnicCard, get picnic() { return picnic; }, checkBusk, buskClap, buskCard, concerts, get busk() { return busk; }, checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkYut, yutAct, yutCard, get yut() { return yut; }, get yutGame() { return ytGame; }, checkBoat, boatAct, boatCard, get boats() { return boats; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cityPages, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   api.storeAlleyBook = (alleyBook, expected) => {
     try {
       const raw = localStorage.getItem(STORE_KEY);
