@@ -9,7 +9,7 @@ const SAVE_KEY = 'seoulworld-rpg.field-shipment.v1';
 const PLAN_KEY = 'seoulworld-rpg.field-plan.v1';
 const esc = value => String(value ?? '').replace(/[&<>"]/g, c => '&#${c.charCodeAt(0)};');
 const won = value => Math.round(value || 0).toLocaleString('ko-KR') + '원';
-const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\\w-]/g, '') + '"]');
+const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\w-]/g, '') + '"]');
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const defaultPlan = {
