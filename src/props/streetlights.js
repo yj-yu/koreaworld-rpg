@@ -302,7 +302,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const offLimits = createPropBlocker({ manifest, streamer, coll, heightAt }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   // A 10 m pole would pierce a building that stands over the road.
   // Only the foot can obstruct a crossing. The arm can light the stripe.
-  const isBlocked = (x, z, margin, lit, foot) => (foot && coll?.inCrossingMouth?.(x, z)) || underArcade(x, z) ||
+  const isBlocked = (x, z, margin, lit, foot) => (foot && (coll?.inCrossingMouth?.(x, z) || streamer.korea?.north?.lampRow?.(x, z))) || underArcade(x, z) ||
     coll?.roofAt?.(x, z, 1e9) > -1e8 || offLimits(x, z, margin, lit);
   // [BLDG-B] pavement at a lamp foot (collider kind 2), for c3 roads with no sidewalk ribbon (streetlight-placement.js pavedAt)
   const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null, asphaltAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 1 : null;

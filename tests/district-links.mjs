@@ -3,6 +3,7 @@ import { requestSites } from '../public/journey/district-sites-data.js';
 import { encode, decode, merge } from '../public/journey/save-code.js';
 import assert from 'node:assert/strict';
 import { districtRows } from '../public/journey/district-tour-data.js';
+import { walkRows } from '../public/journey/district-walk-data.js';
 import { linkedRows } from '../public/journey/district-links.js';
 import { circuitIndex, districtQuery, projectCircuit, resolveDistrict } from '../public/journey/district-tour-core.js';
 import { createTourCore, REACH_M } from '../public/journey/tour-core.js';
@@ -13,7 +14,9 @@ const toXZ = (lat, lon) => [(lon - 127) * 88000, (38 - lat) * 111000];
 const resolve = async (id, signal) => resolveDistrict(id, cities, toXZ, signal);
 const index = done => circuitIndex(cities, { x: 0, z: 0 }, toXZ, done);
 const links = linkedRows(rows);
-assert.equal(links.length, 34);
+assert.equal(links.length, 46);
+for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1][0] < rows[i][0]);
+const walks = new Set(walkRows().map(row => row[0]));
 assert.equal(index({}).length, rows.length);
 const seen = new Set();
 for (const [a, b, row] of links) {
@@ -24,6 +27,7 @@ for (const [a, b, row] of links) {
     assert.doesNotMatch(city, /^(서울|경기|인천) /);
     assert.ok(!seen.has(city), city);
     seen.add(city);
+    assert.ok(walks.has(city), 'no unlocking walk for ' + city);
     const area = city.split(' ')[1].replace(/[시군]$/, '');
     const matches = query => districtQuery(query)(name, name, row);
     assert.ok(matches(area), city);
@@ -42,6 +46,10 @@ for (const [a, b, row] of links) {
   assert.equal(route.id, id);
   assert.equal(route.stops.length, 5);
   assert.equal(new Set(route.stops.map(s => s.name)).size, 5);
+  for (const [i, stop] of route.stops.entries()) {
+    const source = route.sources[i === 0 || i === 4 ? 0 : 1];
+    assert.ok(source.stops.some(s => s.name === stop.name && s.x === stop.x && s.z === stop.z));
+  }
   const saved = { tour: { done } };
   const tour = createTourCore([], saved, resolve);
   assert.equal(tour.startIfIdle(id, route), null);

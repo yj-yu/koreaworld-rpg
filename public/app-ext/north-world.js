@@ -1170,6 +1170,20 @@ function onRun(near,x,z){
   return false;
 }
 
+// Only replace the automatic lamp rows. Shelters share the ordinary
+// prop blocker and the packed road and pavement stay in place.
+let lampRows;
+export function onsongRow(x,z){
+  if(x<265370||x>270200||z< -598410||z> -597450)return false;
+  lampRows??=runEdges({x:266000,z:-598000,ways:[
+    [0,0,12,-597,-230,-508,-200,62,-10,-48,265,-83,342],
+    [0,0,12,-42,267,27,285,484,388,649,409],
+    [0,0,11,533,394,1284,494,1360,489,1522,440,2920,8,3481,-167,3798,-266,4157,-374]
+  ]});
+  const near=lampRows.get(keyOf(floor(x/T),floor(z/T)));
+  return !!near&&onRun(near,x,z);
+}
+
 // Inferred utility poles and hillside scrub do not belong on the tiled
 // station forecourt. Leave mapped furniture, survey filters, road grades
 // and trolley wires untouched. The traffic island is a separate grass way.
@@ -2378,6 +2392,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const arcade=streetDisplays([hadanQuay],'north-hadan.js',355);
   const pans=streetDisplays([hwado],'north-hwado.js',440);
   const wihwa=streetDisplays([wihwaFarm],'north-wihwa.js',670);
+  const onsong=streetDisplays([{x:267780,z:-597951}],'north-onsong.js',2950);
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
   const tiller=streetDisplays([harrowSite],'north-paddy-road.js',151,38);
@@ -2883,6 +2898,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(salt)work.push(salt);
     const glasshouses=wihwa.refresh(x,z,collider);
     if(glasshouses)work.push(glasshouses);
+    const avenue=onsong.refresh(x,z,collider);
+    if(avenue)work.push(avenue);
     const streetLights=birches.refresh(x,z,collider);
     if(streetLights)work.push(streetLights);
     const green=pergola.refresh(x,z,collider);
@@ -3140,6 +3157,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       arcade.release();
       pans.release();
       wihwa.release();
+      onsong.release();
       birches.release();
       pergola.release();
       tiller.release();
@@ -3284,6 +3302,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       return page;
     },
     terrain,
+    lampRow:onsongRow,
     blocked,clearTrees,filterProps,
     deck(x,z) { return bank.deck(x,z) ?? pier(x,z) ?? footing(x,z); },
     railTiles: meta.tiles.rw,
@@ -3386,6 +3405,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       arcade.current?.watch(treeSeason,light,pos);
       pans.current?.watch(treeSeason,light,pos);
       wihwa.current?.watch(treeSeason,light,pos);
+      onsong.current?.watch(light,pos);
       birches.current?.watch(treeSeason,light);
       riceWorks.current?.watch(treeSeason,light,pos);
       paddyFish.current?.watch(treeSeason,light,pos);

@@ -115,6 +115,10 @@ export function coachOptions(data, graph, origin, destination) {
   const rank = (x, y) => x.total - y.total || x.span - y.span || compare(x, y) || x.via - y.via;
   for (const { from, start, connections } of starts) {
     if (changes.length === LIMIT && start + minEnd > changes[LIMIT - 1].total) break;
+    // The two boards of a shared terminal are distinct for departures,
+    // but returning to either board leaves the rider where they started.
+    const other = twins?.[from];
+    if (other !== undefined) direct[other] = from + 1;
     // Only calls near the destination can rule out a one-change option.
     for (const to of onward[from]) direct[to] = from + 1;
     for (const via of connections) {

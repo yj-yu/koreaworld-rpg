@@ -640,6 +640,14 @@ Search for **Stream Bridge North of Kilju**. Walk up to the rail or take the gra
 
 [사진과 위치 추정 / Photographs and location estimate](NORTH_PHOTOS.md#kilju)
 
+### 온성읍에서 동쪽 들길까지 / From Onsong to the eastern fields
+
+[온성읍 횡단보도](https://www.openstreetmap.org/#map=18/42.957578/129.989200) 양쪽에서 굽은 등팔이 차도 쪽으로 뻗는다. 조금 더 걸으면 기둥 뒤에 달린 작은 접속함과 그 아래 흰 칠의 경계가 보인다. [동쪽 들길](https://www.openstreetmap.org/#map=18/42.954000/130.016730)에는 한 줄만 남는다. 해가 지면 등갓 안쪽과 그 아래 노면이 함께 밝아진다.
+
+At the crossing in Onsong, the arms on both sides curve over the road. Walk around a post to see the small junction box and the edge of the whitewash. A single row follows the road east across the fields. The lens lights up at dusk and the road takes light from the same point.
+
+[거리 사진과 지도 / Reference photographs and lamp positions](NORTH_PHOTOS.md#onsong-lamps)
+
 ### 청진청년역 광장 / Chongjin Chongnyon Station square
 
 **청진청년역**을 찾아 시계 아래 돌계단을 내려가면 가로등 사이로 둥근 화단이 보인다. 봄부터 가을까지 꽃 색깔이 바뀌고 겨울에는 둥글게 다듬은 관목만 남는다. 역 양쪽 끝에는 파란 청량음료 매대와 풍경화 두 폭이 걸린 초록색 대기소가 있다.

@@ -255,3 +255,30 @@ test('a full list of weekday transfers leaves room for the shortest Sunday conne
   assert.deepEqual(pairs[11].days, [false, false, true]);
   assert.ok(pairs.slice(0, 11).every(p => p.days[0]));
 });
+
+for (const count of [11, 12]) test('alternate bays keep Saturday and Sunday at ' + count + ' nearest pairs', async t => {
+  const { route, search, requests } = fixture(t);
+  // Two weekday arrivals meet six lines. With one shared line number
+  // the no-self-transfer rule leaves just eleven combinations.
+  const weekday = [5, 0, 0];
+  route('A', a, b, weekday);
+  route('B', a, b, weekday);
+  for (let i = 0; i < 6; i++) route(count === 11 && !i ? 'A' : 'W' + i, b, c, weekday);
+  const west = pin('West', 3800), east = pin('East', 4200);
+  for (const [name, x, days] of [['Sat', 4600, [0, 2, 0]], ['Sun', 4800, [0, 0, 1]]]) {
+    const bay = pin(name, x);
+    route(name + ' in', a, west, days, 0, [bay]);
+    route(name + ' out', east, c, days, 0, [bay]);
+  }
+  const { pairs, partial } = await search();
+  assert.equal(pairs.length, 12);
+  assert.equal(partial, true);
+  assert.deepEqual(requests, ['grid', 'tile']);
+  assert.equal(pairs.filter(p => p.days[0]).length, 10);
+  for (const [day, name] of [[1, 'Sat'], [2, 'Sun']]) {
+    const pair = pairs.find(p => p.days[day]);
+    assert.equal(pair.first.to[0], name);
+    assert.equal(pair.second.from[0], name);
+    assert.equal(pair.gap, 0);
+  }
+});

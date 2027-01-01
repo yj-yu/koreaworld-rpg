@@ -37,10 +37,35 @@ const links = [
   ['충북 단양군', '충북 제천시', '매포전통시장', '제천향교', '제천시 두학동 소나무', '제천 장락동 칠층모전석탑', '단양군 매포읍 평동리 느티나무'],
   ['충북 보은군', '충북 옥천군', '보은 삼년산성', '옥천군 옥천읍 교동리 느티나무', '옥천성당', '옥천 죽향리사지 삼층석탑', '보은 대야리 고분군'],
   ['충북 진천군', '충북 청주시', '운수대통 생거진천전통시장', '청주 신봉동 고분군', '청주 흥덕사지', '구 청주공립보통학교 강당', '진천대모산성'],
+  ['강원 강릉시', '강원 정선군', '강릉향교 대성전', '정선군 정선읍 봉양리 은행나무', '정선군 정선읍 봉양리 느릅나무', '정선아리랑시장', '강릉 초당동 유적'],
+  ['강원 고성군', '강원 인제군', '간성전통시장', '설악산 수렴동 구곡담 계곡 일원', '인제 봉정암 오층석탑', '설악산 대청봉', '고성 왕곡마을'],
+  ['강원 양구군', '강원 화천군', '양구시외버스터미널', '산양리 버스터미널', '화천향교', '화천시장', '양구중앙시장'],
+  ['경남 남해군', '경남 하동군', '남해 신흥사지 삼층석탑', '하동공설시장', '하동향교', '하동 송림', '남면공설시장'],
+  ['경북 영덕군', '경북 포항시', '영덕역', '포항시 북구 득량동 회화나무', '연일향교 대성전', '포항 달전리 주상절리', '영덕시장'],
+  ['전남 목포시', '전남 신안군', '목포시 죽교동 느티나무', '암태도 송곡 정류장', '암태도 기동삼거리 정류장', '신안 암태도 송곡리매향비', '목포 유달산'],
+  ['전남 완도군', '전남 진도군', '완도향교', '진도군 의신면 사천리 곰솔', '진도읍성', '진도 운림산방', '완도법화사지'],
+  ['전북 무주군', '전북 진안군', '무주군 무주읍 읍내리 느티나무', '진안 은수사 청실배나무', '진안 마이산', '진안고원시장', '무주시장'],
+  ['전북 부안군', '전북 익산시', '우금산성', '익산 오금산성', '익산금마시장', '익산 쌍릉', '부안군 상서면 감교리 느티나무'],
+  ['제주 서귀포시', '제주 제주시', '서귀포향토오일시장', '제주시 오라동 곰솔', '용담동선사무덤유적', '제주시민속오일시장', '제주 서귀포 정방폭포'],
+  ['충남 금산군', '충남 논산시', '탑선리석탑', '논산 은진향교', '논산시 취암동 팽나무', '논산 관촉사 석등', '금산향교'],
+  ['충남 당진시', '충남 태안군', '당진시 읍내동 은행나무', '경이정', '태안군 태안읍 동문리 은행나무', '태안 백화산성', '당진 채운포석교비'],
 ];
 
-function lookup(rows, name, start) {
-  for (let i = start; i < rows.length; i++) {
+// districtRows is sorted by district id. A single restore needs just two
+// searches, without building a separate national index on every selection.
+function district(rows, id) {
+  let lo = 0, hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const row = rows[mid];
+    if (row[0] === id) return row;
+    if (row[0] < id) lo = mid + 1;
+    else hi = mid;
+  }
+}
+
+function lookup(rows, name) {
+  for (let i = 1; i < rows.length; i++) {
     if (rows[i][0] === name) return rows[i];
   }
 }
@@ -51,10 +76,10 @@ export function linkedRows(rows, include) {
   const result = [];
   for (const [a, b, start, first, second, third, finish] of links) {
     if (include && !include(a, b)) continue;
-    const home = lookup(rows, a, 0), away = lookup(rows, b, 0);
+    const home = district(rows, a), away = district(rows, b);
     if (!home || !away) continue;
-    const row = [a + ' ↔ ' + b, lookup(home, start, 1), lookup(away, first, 1),
-      lookup(away, second, 1), lookup(away, third, 1), lookup(home, finish, 1)];
+    const row = [a + ' ↔ ' + b, lookup(home, start), lookup(away, first),
+      lookup(away, second), lookup(away, third), lookup(home, finish)];
     if (row.every(Boolean)) result.push([a, b, row, home, away]);
   }
   return result;

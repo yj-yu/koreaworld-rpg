@@ -18,5 +18,7 @@ export const SITES = [
   { id: 'haebangchon', lat: 37.54570, lon: 126.98360, r: 420 },
   { id: 'express-terminal', lat: 37.50504, lon: 127.00530, r: 430 },
   { id: 'hyochang-park', lat: 37.54490, lon: 126.96110, r: 420 },
+  { id: 'bexco', lat: 35.1691, lon: 129.1361, r: 410 },
+  { id: 'bexco-2', lat: 35.1657159, lon: 129.1351017, r: 410 },
   { id: 'yeongju-station', lat: 36.81171, lon: 128.62800, r: 320 },
 ];

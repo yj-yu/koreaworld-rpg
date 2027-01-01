@@ -42,6 +42,7 @@ const run = (meshes, ground = () => 20, x = 0, z = 0) => gather(n => meshes.find
 // 5. Every layer that borrows the paint of the street lamp pools (switched off by the light map) is on the list, so no new one stays dark.
 {
   const text = fs.readdirSync('public/props').filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync('public/props/' + f, 'utf8')]);
+  text.push(['north-onsong.js', fs.readFileSync('public/app-ext/north-onsong.js', 'utf8')]);
   const names = new Set(LAYERS.map(l => l[0])), borrowers = text.filter(([, t]) => /InstancedMesh\(pg, src\.material/.test(t));
   assert.ok(borrowers.length >= 10, `${borrowers.length} layers borrow the paint`);
   for (const [f, t] of borrowers) assert.ok([...names].some(n => t.includes(`'${n}'`)), `${f} draws pools without light: add its heads to LAYERS`);
@@ -63,6 +64,68 @@ const run = (meshes, ground = () => 20, x = 0, z = 0) => gather(n => meshes.find
   assert.notEqual(l.lowLamps[1], before, 'a new list calls for a new map');
   l.mapped = true; assert.equal(l.pools.material.visible, false);
   l.mapped = false; assert.equal(l.pools.material.visible, true);
+}
+// Keep the local feet, world-space light map and removable collision boxes together.
+{
+  const { createScenery } = await import('../public/app-ext/north-onsong.js');
+  const { onsongRow } = await import('../public/app-ext/north-world.js');
+  assert.ok(onsongRow(265974.51, -597737.29), 'inside the bend');
+  assert.ok(!onsongRow(266277, -598163) && !onsongRow(0, 0));
+  const { lamps } = await import('../public/app-ext/north-onsong-row.js');
+  const scene = new THREE.Scene(), all = new Set(), boxes = new Set();
+  const collider = {
+    addExtra(a) { for (const q of a) boxes.add(q); },
+    removeExtra(a) { for (const q of a) assert.ok(boxes.delete(q)); }
+  };
+  const view = createScenery({ T: THREE, scene, collider });
+  const lamp = scene.getObjectByName('KP Onsong lamps'), span = scene.getObjectByName('KP Onsong drops');
+  const find = key => lamp.name === key ? lamp : null;
+  let released = 0;
+  for (const item of [lamp, span, lamp.geometry, span.geometry, lamp.material, span.material,
+    lamp.material.map, lamp.material.emissiveMap]) item.addEventListener('dispose', () => released++);
+  assert.equal(lamps.length, 145);
+  const m = new THREE.Matrix4();
+  for (const [u, v, h, a] of lamps) {
+    const x = 266000 + u / 10, z = -598000 + v / 10;
+    assert.ok(onsongRow(x, z));
+    const angle = a * Math.PI / 1800;
+    view.watch(22, { x, z });
+    assert.ok(lamp.count > 0 && lamp.count <= lamp.instanceMatrix.count && span.count <= lamp.count);
+    assert.ok(lamp.material.emissiveIntensity > 0 && boxes.size > 0);
+    const lights = gather(find, () => h / 100, x, z);
+    assert.ok(lights.some(l => Math.hypot(l.hx - x - 2.29 * Math.cos(angle), l.hz - z - 2.29 * Math.sin(angle)) < .001 &&
+      Math.abs(l.h - 8.32) < .001));
+    lamp.getMatrixAt(0, m);
+    assert.ok(m.determinant() > .99);
+    all.add(x + ',' + z);
+  }
+  assert.equal(all.size, 145);
+  view.watch(12, { x: 0, z: 0 });
+  assert.equal(lamp.material.emissiveIntensity, 0);
+  assert.ok(!span.count && !lamp.count && !boxes.size);
+  view.dispose(); view.dispose();
+  assert.equal(released, 8);
+  assert.equal(scene.children.length, 0);
+}
+// A reserved row changes the automatic lamps without changing the blocker for shelters.
+{
+  const { createStreetlights, setTrafficMeta, createPropBlocker } = await import('../src/props/streetlights.js');
+  setTrafficMeta(JSON.parse(fs.readFileSync('public/data/traffic-meta.json')));
+  const road = { c: 1, w: 30, pts: [[0, 0], [128, 0]], sidewalkRuns: [[[30, 0], [60, 0]]] };
+  for (const reserved of [false, true]) {
+    const north = reserved ? { lampRow: () => true } : null;
+    const o = {
+      scene: new THREE.Scene(), manifest: { origin: { lat: 37.56, lon: 126.97, kx: 88000, kz: 111000 } },
+      heightAt: () => 0, coverAt: () => 0, isLowSpec: () => false,
+      streamer: { korea: { north }, hasTerrainAt: () => true, roadWaysAround: () => [road] },
+      coll: { push: () => null },
+    };
+    const lights = createStreetlights(o);
+    lights.update(1, { x: 0, z: 0 }, 'day');
+    assert.equal(lights.poles.count, reserved ? 0 : 2);
+    assert.ok(!createPropBlocker(o)(44, 18));
+    lights.dispose();
+  }
 }
 console.log('PASS site lamps');
 process.exit(0);

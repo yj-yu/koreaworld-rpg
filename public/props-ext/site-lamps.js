@@ -12,6 +12,7 @@
 /** [mesh, strength against a street lamp, what else]. pool: the mesh holds the ground under the lamp, the lamp hangs that high */
 export const LAYERS = [
   ['ped-street-light-pools', .8, { pool: 5.5 }],
+  ['KP Onsong lamps', .47, { local: true }],
   ['downtown-lamp-heads', .75],
   ['plaza-site-lamps', .75],
   ['station-plaza-lamps', .75],
@@ -38,11 +39,12 @@ export const WIDE = 4.6, REACH = 430, MOST = 1200, LOWEST = 1.2, HIGHEST = 14;
 /** Rows for streetlights.siteLamps. find(name): the mesh. ground(x, z, y): what a lamp at height y hangs over */
 export function gather(find, ground, px, pz, out = []) {
   out.length = 0;
-  for (const [name, dim, { pool = 0, only } = {}] of LAYERS) {
+  for (const [name, dim, { pool = 0, only, local } = {}] of LAYERS) {
     const mesh = find(name), a = mesh?.instanceMatrix?.array;
     if (!a) continue;
+    const ox = local ? mesh.position.x : 0, oz = local ? mesh.position.z : 0;
     for (let i = 0, n = mesh.count * 16; i < n; i += 16) {
-      const x = a[i + 12], y = a[i + 13], z = a[i + 14], d = Math.hypot(x - px, z - pz);
+      const x = ox + a[i + 12], y = a[i + 13], z = oz + a[i + 14], d = Math.hypot(x - px, z - pz);
       if (d > REACH || only && !only(Math.hypot(a[i], a[i + 1], a[i + 2]), a[i + 5])) continue;
       const foot = pool ? y : ground(x, z, y), h = pool || y - foot;
       if (h > LOWEST && h < HIGHEST) out.push({ hx: x, hz: z, y: foot, h, r: h * WIDE, dim, d });

@@ -1209,6 +1209,14 @@ The photograph by Matt Reichel just outside Kilju shows the girders deepening at
 
 We compared four crossings near Kilju using the distance and angle to the tracks, the stream course and the ridge behind the bridge. The linked OpenStreetMap crossing is one plausible fit. The three Copernicus Sentinel-2 views and GLO-30 elevations cannot identify the exact location or clearance. The deck follows roughly 41 m of mapped road. Two estimated footprints give way to the channel. All 515 mapped buildings in this tile remain.
 
+<a id="onsong-lamps"></a>
+
+### 온성군 가로등 / Street lights in Onsong County
+
+- [온성읍](https://www.openstreetmap.org/node/10993149630), [굽은길 너머](https://www.openstreetmap.org/node/10998490572), [동쪽 들판](https://www.openstreetmap.org/node/10998490531)의 가로등 위치는 OpenStreetMap 기여자 자료를 따랐다. 차도 폭과 보도 턱이 지도와 달라 145곳의 기둥을 도로 가장자리에 맞춰 최대 약 6.5 m 옮겼다.
+- [청진의 버스와 전주](https://www.flickr.com/photos/32681890%40N06/24016673853/)에서 높고 가는 기둥, 아랫부분의 흰 칠, 위로 휘는 등팔과 전선을 살폈다. [청진의 주택가](https://www.flickr.com/photos/32681890%40N06/30573906740)에는 지붕 너머로 선이 이어진다. 온성의 기둥 높이와 색, 등갓, 접속함, 전선 115구간, 점등 시각과 밝기는 추정했다.
+- Lamp points come from OpenStreetMap contributors (ODbL). The three examples above cover the town, the bend and the fields. Posts move up to about 6.5 m to clear the game road and kerbs. Two Chongjin photographs show whitewashed feet, narrow curved arms and overhead lines. They are regional references. The height, paint, lenses, boxes, 115 short wire spans, hours and light levels in Onsong are estimates.
+
 <a id="chongjin-rail"></a>
 
 ### 청진청년역 광장 / Chongjin Chongnyon Station square
