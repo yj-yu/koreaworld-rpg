@@ -142,9 +142,25 @@ export function createRailObservations(data, saved = {}) {
     award();
     return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
   };
+  const routeProgress = routeId => {
+    const route = routes.find(r => r.id === routeId);
+    if (!route) throw Error('알 수 없는 철도 코스입니다');
+    const stops = route.stops.map(s => s.name);
+    const clues = allClues.filter(c => c.routeId === route.id);
+    const visited = stops.filter(name => state.visits[name]).length;
+    const found = clues.filter(c => state.clues[c.id]).length;
+    return { id: route.id, name: route.name, stops: stops.length, visited, clues: found, totalClues: clues.length, complete: visited === stops.length && found === clues.length, badge: state.badges[route.id]?.name || null };
+  };
+  const catalogue = () => routes.map(routeProgress);
+  const stationReport = name => {
+    const station = byName.get(clean(name));
+    if (!station) throw Error('알 수 없는 역입니다');
+    const clues = allClues.filter(c => c.station.name === station.name);
+    return { station, visited: !!state.visits[station.name], revisits: state.revisits[station.name] || 0, clues: clues.map(c => ({ id: c.id, kind: c.kind, text: c.text, collected: !!state.clues[c.id] })), destinations: destinationOptions(station.name) };
+  };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, routeProgress, catalogue, stationReport, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS, ROUTE_BADGES };
