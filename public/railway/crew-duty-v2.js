@@ -1,5 +1,5 @@
 // KW24 regional railway crew-duty v2. Lazy, mobile-safe in-game activity.
-import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core.js';
+import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core-v2.js';
 const KEY = 'koreaworld.railway-crew-duty.v2';
 const G = () => window.__game;
 const english = () => document.documentElement.lang === 'en';
@@ -47,6 +47,16 @@ const choicesFor = () => {
   return [{ label: text('평가 확인 및 종료', 'Review and finish'), action: 'finish' }];
 };
 async function open(station) {
+  if (state.stationId !== station.id) {
+    if (state.phase !== 'off-duty') {
+      const active = STATIONS.find(s => s.id === state.stationId);
+      if (active) {
+        G()?.toast?.(text('진행 중인 근무지로 돌아가세요. ', 'Return to your active station. ') + stationTitle(active));
+        return;
+      }
+    }
+    state = { ...freshState(station.id), completed: state.completed, rewardedShifts: state.rewardedShifts };
+  }
   const shift = shiftFor(station, state.shiftId);
   const menu = choicesFor();
   const selected = await card(
@@ -102,13 +112,16 @@ async function open(station) {
 export function start() {
   const game = G();
   if (!game?.interact?.register || mounted) return mounted;
+  const origin = game.manifest?.origin;
+  if (!origin) return false;
+  const desks = STATIONS.map(station => ({
+    station, px: (station.lon - origin.lon) * origin.kx,
+    pz: (origin.lat - station.lat) * origin.kz
+  }));
   mounted = true;
   game.interact.register({ near(x, z, out) {
-    for (const station of STATIONS) {
-      const origin = game.manifest.origin;
-      const px = (station.lon - origin.lon) * origin.kx;
-      const pz = (origin.lat - station.lat) * origin.kz;
-      const distance = Math.hypot(game.st.pos.x - px, game.st.pos.z - pz);
+    for (const {station, px, pz} of desks) {
+      const distance = Math.hypot(x - px, z - pz);
       if (distance < 52) out.push({ kind: 'railway-crew-duty-v2', placeId: `railway-v2-${station.id}`, x: px, z: pz, r: 52,
         d: distance, icon: '🚆', label: text('승무 교대실', 'Crew change room'), run: () => open(station) });
     }

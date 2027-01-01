@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ACTIONS, STATIONS, freshState, encode, decode, reduce, canReward, evaluation, stationAt, shiftFor } from '../public/railway/crew-duty-core.js';
+import { ACTIONS, STATIONS, freshState, encode, decode, reduce, canReward, evaluation, stationAt, shiftFor } from '../public/railway/crew-duty-core-v2.js';
 
 const run = (stationId = 'daejeon') => {
   let state = freshState(stationId);
