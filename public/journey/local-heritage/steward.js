@@ -4,6 +4,7 @@ import { buildAccessibleRoute, scheduleSeason, travelModes } from './steward-rou
 import { readSave, writeSave } from './steward-save.js';
 import { buildReport, reportChecklist, serializeReport } from './steward-report.js';
 import { createCampaign, campaignSummary, siteNames } from './steward-campaign.js';
+import { resolveEvent } from './steward-events.js';
 import { writeCampaign } from './steward-campaign-save.js';
 
 function siteLabel(site) { return site.name + ' / ' + site.district; }
@@ -52,9 +53,9 @@ export function openStewardship(province = '') {
   }
   const routeButton = button(actions, tr('순회 경로 계산'), renderRoute);
   routeButton.className = 'md-wide';
-  const campaignButton = button(actions, tr('계절 캠페인 요약'), () => {
-    const ids = selectedIds();
-    const campaign = createCampaign(ids, seasonSelect.value, modeSelect.value);
+  let activeCampaign = null;
+  function renderCampaign(campaign) {
+    activeCampaign = campaign;
     const summary = campaignSummary(campaign);
     campaignOutput.replaceChildren();
     element('h3', campaignOutput, tr('계절 캠페인 요약'));
@@ -64,11 +65,31 @@ export function openStewardship(province = '') {
     element('p', campaignOutput, tr('미해결 계절 사건') + ': ' + summary.events + ' / ' + tr('추가 일정') + ': ' + summary.eventDays);
     element('p', campaignOutput, tr('연결되지 않은 증거') + ': ' + (summary.evidenceMissing || 0));
     element('small', campaignOutput, siteNames(campaign).join(' → '));
+    for (const event of campaign.events || []) {
+      const card = element('article', campaignOutput);
+      element('strong', card, event.kind + ' / ' + (event.resolved ? tr('해결') : tr('미해결')));
+      element('small', card, tr(event.clue));
+      if (!event.resolved) {
+        const prepare = button(card, tr('사건 준비'), () => renderCampaign({
+          ...campaign,
+          events: campaign.events.map(item => item.id === event.id ? resolveEvent(item, 'prepare') : item)
+        }));
+        const defer = button(card, tr('사건 지연'), () => renderCampaign({
+          ...campaign,
+          events: campaign.events.map(item => item.id === event.id ? resolveEvent(item, 'defer') : item)
+        }));
+        prepare.className = 'md-switch';
+        defer.className = 'md-switch';
+      }
+    }
     const saveCampaignButton = button(campaignOutput, tr('캠페인 계획 저장'), () => {
-      const saved = writeCampaign(campaign);
+      const saved = writeCampaign(activeCampaign);
       element('small', campaignOutput, saved ? tr('캠페인 계획을 저장했습니다.') : tr('캠페인 계획을 저장하지 못했습니다.'));
     });
     saveCampaignButton.className = 'md-wide';
+  }
+  const campaignButton = button(actions, tr('계절 캠페인 요약'), () => {
+    renderCampaign(createCampaign(selectedIds(), seasonSelect.value, modeSelect.value));
   });
   campaignButton.className = 'md-wide';
 

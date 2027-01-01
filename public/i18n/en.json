@@ -13042,7 +13042,7 @@
   "추론 확인": "Check reasoning",
   "추리 이어하기": "Continue case",
   "함께 성립할 수 없는 칸입니다.": "These entries cannot coexist.",
-  "해결": "Solved",
+  "해결": "Resolved",
   "해결한 지역 사건": "Solved local cases",
   "/ 대기": "/ Wait",
   "/ 대기 합계": "/ Waiting",
@@ -23545,7 +23545,7 @@
   "보통 4명": "Regular / 4",
   "도전 5명": "Expert / 5",
   "사건 파일": "Case files",
-  "미해결": "Unsolved",
+  "미해결": "Unresolved",
   "수사 중": "In progress",
   "수사 완료": "Solved",
   "다른 배치로 다시 풀기": "Replay with a new timeline",
@@ -57148,5 +57148,7 @@
   "추가 일정": "Extra schedule",
   "계절 사건을 먼저 해결해야 합니다": "Resolve seasonal events first",
   "연결되지 않은 증거": "Unlinked evidence",
-  "모든 문제의 증거를 연결해야 합니다": "Link evidence for every issue"
+  "모든 문제의 증거를 연결해야 합니다": "Link evidence for every issue",
+  "사건 준비": "Prepare event",
+  "사건 지연": "Defer event"
 }
