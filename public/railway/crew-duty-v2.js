@@ -27,8 +27,8 @@ const resultLine = () => {
   return text(`개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
     `Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
 };
-const choicesFor = () => {
-  if (state.phase === 'off-duty') return [{ label: text('근무표에 서명', 'Sign the roster'), action: 'sign' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
+const choicesFor = station => {
+  if (state.phase === 'off-duty') return [...(station?.shifts || []).map(shift => ({ label: text(`${shift.label} · ${shift.departure}`, `${shift.en} · ${shift.departure}`), action: 'sign', shiftId: shift.id })), { label: text('취소', 'Cancel'), action: 'cancel' }];
   if (state.phase === 'signed-on') return [{ label: text('열차 인수', 'Accept the train'), action: 'accept' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
   if (state.phase === 'on-board') return [
     { label: text('승차권 개찰', 'Check ticket'), action: 'check' },
@@ -56,9 +56,10 @@ async function open(station) {
       }
     }
     state = { ...freshState(station.id), completed: state.completed, rewardedShifts: state.rewardedShifts };
+    save();
   }
   const shift = shiftFor(station, state.shiftId);
-  const menu = choicesFor();
+  const menu = choicesFor(station);
   const selected = await card(
     text(`${stationTitle(station)} · 승무 교대`, `${stationTitle(station)} · Crew change`),
     state.lastResult || (shift ? `${shift.label} · ${shift.departure} · ${routeText(station)}` : text('근무표를 선택하세요.', 'Choose a roster.')),
@@ -68,8 +69,7 @@ async function open(station) {
   const action = menu[selected].action;
   if (action === 'cancel') state = reduce(state, ACTIONS.CANCEL);
   if (action === 'sign') {
-    const chosen = station.shifts[0];
-    state = reduce(state, ACTIONS.SIGN_ON, { shiftId: chosen.id });
+    state = reduce(state, ACTIONS.SIGN_ON, { shiftId: menu[selected].shiftId });
   }
   if (action === 'accept') state = reduce(state, ACTIONS.ACCEPT);
   if (action === 'check') {
@@ -96,7 +96,14 @@ async function open(station) {
     ]);
     if (result >= 0 && result < 3) state = reduce(state, ACTIONS.REPORT_DELAY, { minutes: [0, 5, 20][result] });
   }
-  if (action === 'handover') state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
+  if (action === 'handover') {
+    const result = await card(text('인계 메모', 'Handover note'), text('다음 승무원이 바로 운행을 이어갈 수 있도록 상황을 남기세요.', 'Leave a note the next crew can act on immediately.'), [
+      { label: text('지연 시각·오승객 상황 모두 기록', 'Record delay time and passenger situation'), aria: 'complete' },
+      { label: text('지연만 짧게 기록', 'Record only the delay'), aria: 'short' },
+      { label: text('취소', 'Cancel') }
+    ]);
+    if (result >= 0 && result < 2) state = reduce(state, ACTIONS.HANDOVER, { note: result === 0 ? '지연 시각과 승객 상황을 다음 승무원에게 인계함' : '지연만 기록함' });
+  }
   if (action === 'finish') {
     const rewardEligible = canReward(state, state.shiftId);
     state = reduce(state, ACTIONS.FINISH);

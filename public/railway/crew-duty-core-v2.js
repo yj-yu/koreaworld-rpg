@@ -8,15 +8,15 @@ export const ACTIONS = Object.freeze({
 });
 export const STATIONS = Object.freeze([
   { id: 'daejeon', name: '대전역', en: 'Daejeon', line: '경부·호남선', lat: 36.3327, lon: 127.4348,
-    shifts: [{ id: 'daejeon-morning', label: '오전 KTX 201', en: 'Morning KTX 201', departure: '07:20', route: ['대전→오송', '오송→천안아산', '천안아산→서울'] }] },
+    shifts: [{ id: 'daejeon-morning', label: '오전 KTX 201', en: 'Morning KTX 201', departure: '07:20', route: ['대전→오송', '오송→천안아산', '천안아산→서울'] }, { id: 'daejeon-evening', label: '저녁 KTX 238', en: 'Evening KTX 238', departure: '19:10', route: ['대전→김천구미', '김천구미→동대구', '동대구→부산'] }] },
   { id: 'dongdaegu', name: '동대구역', en: 'Dongdaegu', line: '경부선', lat: 35.8799, lon: 128.6284,
-    shifts: [{ id: 'dongdaegu-day', label: '낮 KTX 128', en: 'Day KTX 128', departure: '12:10', route: ['동대구→김천구미', '김천구미→대전', '대전→서울'] }] },
+    shifts: [{ id: 'dongdaegu-day', label: '낮 KTX 128', en: 'Day KTX 128', departure: '12:10', route: ['동대구→김천구미', '김천구미→대전', '대전→서울'] }, { id: 'dongdaegu-night', label: '밤 KTX 176', en: 'Night KTX 176', departure: '21:00', route: ['동대구→신경주', '신경주→울산', '울산→부산'] }] },
   { id: 'gwangjusongjeong', name: '광주송정역', en: 'Gwangju-Songjeong', line: '호남선', lat: 35.1379, lon: 126.7906,
-    shifts: [{ id: 'gwangju-evening', label: '저녁 SRT 612', en: 'Evening SRT 612', departure: '18:05', route: ['광주송정→익산', '익산→오송', '오송→수서'] }] },
+    shifts: [{ id: 'gwangju-evening', label: '저녁 SRT 612', en: 'Evening SRT 612', departure: '18:05', route: ['광주송정→익산', '익산→오송', '오송→수서'] }, { id: 'gwangju-morning', label: '아침 SRT 601', en: 'Morning SRT 601', departure: '06:40', route: ['광주송정→정읍', '정읍→익산', '익산→수서'] }] },
   { id: 'busan', name: '부산역', en: 'Busan', line: '경부선', lat: 35.1151, lon: 129.0414,
-    shifts: [{ id: 'busan-coast', label: '해안 KTX 84', en: 'Coastal KTX 84', departure: '09:40', route: ['부산→울산', '울산→신경주', '신경주→동대구'] }] },
+    shifts: [{ id: 'busan-coast', label: '해안 KTX 84', en: 'Coastal KTX 84', departure: '09:40', route: ['부산→울산', '울산→신경주', '신경주→동대구'] }, { id: 'busan-late', label: '막차 KTX 196', en: 'Late KTX 196', departure: '22:20', route: ['부산→동대구', '동대구→대전', '대전→서울'] }] },
   { id: 'suncheon', name: '순천역', en: 'Suncheon', line: '전라선', lat: 34.9506, lon: 127.4872,
-    shifts: [{ id: 'suncheon-rail', label: '전라선 ITX 780', en: 'Jeolla ITX 780', departure: '14:30', route: ['순천→구례구', '구례구→익산', '익산→용산'] }] }
+    shifts: [{ id: 'suncheon-rail', label: '전라선 ITX 780', en: 'Jeolla ITX 780', departure: '14:30', route: ['순천→구례구', '구례구→익산', '익산→용산'] }, { id: 'suncheon-morning', label: '아침 ITX 751', en: 'Morning ITX 751', departure: '08:10', route: ['순천→여수엑스포', '여수엑스포→전주', '전주→용산'] }] }
 ]);
 const TICKET_TYPES = ['general', 'transfer', 'child'];
 const passengerFor = (segment, index) => {
@@ -36,7 +36,7 @@ export const shiftFor = (station, shiftId) =>
 export const freshState = (stationId = STATIONS[0].id) => ({
   v: VERSION, stationId, shiftId: null, phase: 'off-duty', segmentIndex: 0, passengerIndex: 0,
   checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, delayMinutes: 0,
-  delayReported: false, handedOver: false, score: 0, completed: 0, rewardedShifts: [],
+  delayReported: false, handedOver: false, handoverNote: '', score: 0, completed: 0, rewardedShifts: [],
   lastResult: null, log: []
 });
 export const encode = state => JSON.stringify({ ...freshState(state.stationId), ...state, v: VERSION });
@@ -109,9 +109,10 @@ export function reduce(state, action, payload = {}) {
   }
   if (action === ACTIONS.HANDOVER) {
     if (s.phase !== 'delay-report') return note(s, '지연 보고를 먼저 마쳐야 인계할 수 있습니다.');
-    const hasNote = String(payload.note || '').trim().length >= 4;
-    const timely = Boolean(s.delayReported && hasNote);
-    return note({ ...s, phase: 'complete', handedOver: timely, score: s.score + (timely ? 15 : -10) },
+    const handoverNote = String(payload.note || '').trim();
+    const hasNote = handoverNote.length >= 4;
+    const timely = Boolean(s.delayReported && hasNote && handoverNote.includes('승객'));
+    return note({ ...s, phase: 'complete', handedOver: timely, handoverNote, score: s.score + (timely ? 15 : -10) },
       timely ? '지연 시각과 승객 상황을 다음 승무원에게 인계했습니다.' : '인계 메모가 부족해 재교육 대상이 되었습니다.',
       { type: 'handover', timely });
   }
@@ -131,5 +132,5 @@ export const evaluation = state => {
   const score = Number(state.score) || 0;
   return { score, grade: score >= 70 ? '우수' : score >= 42 ? '통과' : '재교육',
     checks: `${state.correctChecks}/${state.checked}`, guidance: `${state.correctGuidance}/${state.guided}`,
-    delay: state.delayReported ? `${state.delayMinutes}분` : '미보고', handover: state.handedOver ? '완료' : '미완료' };
+    delay: state.delayReported ? `${state.delayMinutes}분` : '미보고', handover: state.handedOver ? '완료' : '미완료', handoverNote: state.handoverNote || '' };
 };

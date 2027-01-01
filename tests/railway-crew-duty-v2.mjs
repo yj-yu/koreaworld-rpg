@@ -56,3 +56,26 @@ assert.equal(stationAt(0, 0), null);
 assert.equal(evaluation(state).checks, '9/9');
 assert.equal(decode('{bad-json'), null);
 console.log('railway crew duty v2: roster, boarding, section checks, guidance, delay handover, cancel, restore and reward guards OK');
+
+
+// KW24 follow-up: roster choice, short-note failure, persistence, and one-time reward guard.
+const second = STATIONS.find(s => s.id === 'daejeon').shifts[1];
+assert.ok(second, 'regional crew rooms expose a second roster');
+let selected = freshState('daejeon');
+selected = reduce(selected, ACTIONS.SIGN_ON, { shiftId: second.id });
+assert.equal(selected.shiftId, second.id);
+assert.match(shiftFor(STATIONS.find(s => s.id === 'daejeon'), selected.shiftId).route[0], /대전/);
+let short = run('daejeon');
+for (const ticket of expected) short = reduce(short, ACTIONS.CHECK_TICKET, { ticket });
+short = reduce(short, ACTIONS.REPORT_DELAY, { minutes: 5 });
+short = reduce(short, ACTIONS.HANDOVER, { note: '지연만 기록함' });
+assert.equal(short.handedOver, false);
+assert.equal(short.handoverNote, '지연만 기록함');
+assert.equal(decode(encode(short)).handoverNote, '지연만 기록함');
+let once = run('busan');
+for (const ticket of expected) once = reduce(once, ACTIONS.CHECK_TICKET, { ticket });
+once = reduce(once, ACTIONS.REPORT_DELAY, { minutes: 0 });
+once = reduce(once, ACTIONS.HANDOVER, { note: '지연 시각과 승객 상황을 인계함' });
+once = reduce(once, ACTIONS.FINISH);
+assert.equal(canReward(once, once.shiftId), false, 'finished shift cannot pay a second time');
+console.log('railway-crew-duty-v2 follow-up: ok');
