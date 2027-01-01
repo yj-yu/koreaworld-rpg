@@ -17,7 +17,7 @@ function koreaDate(ms) {
   return new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 }
 
-export function history(ui, pack) {
+export function history(ui, pack, settlement) {
   const { sv, card, arr, note, m, esc, nm } = ui;
   const { trips, areas, crossed } = readChallenges(sv.regional);
   const place = name => esc(nm(name));
@@ -37,10 +37,29 @@ export function history(ui, pack) {
   }
   const earned = achievements.length ? '<details><summary>' + t('earned') + ' (' + achievements.length +
     ')</summary>' + achievements.join('<br>') + '</details>' : '';
+
+  const money = settlement?.snapshot?.();
+  const won = value => Number(value || 0).toLocaleString() + '원';
+  const fareStatus = row => row.status === 'completed' ? t('fareCompleted')
+    : row.status === 'canceled' ? t('fareCanceled')
+    : row.status === 'refunded' ? t('fareRefunded') : String(row.status || '');
+  const fareRows = money?.ledger?.length ? money.ledger.map(row =>
+    arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>',
+      won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
+    m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row))
+  ).join('<hr>') : note(t('fareHistoryEmpty'));
+  const fareWallet = money ? card(t('fareLedger'),
+    arr(t('balance'), won(money.balance)) +
+    (money.transfer ? arr(t('transferValid'), esc(money.transferTo) + ' · ' + t('fareExpires') + ' ' +
+      new Date(money.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
+    (money.active ? arr(t('fareActive'), esc(money.active.route) + ' · ' + won(money.active.charged)) : '') +
+    fareRows
+  ) : '';
   const recent = trips.map(r => arr('<span style="overflow-wrap:anywhere">' + place(r.region) + ' ' +
     esc(r.route) + '</span>', '<time style="white-space:nowrap">' + koreaDate(r.time) + '</time>') +
     m(place(r.from) + ' → ' + place(r.to)) + (r.transfer ? ' ' + m('✓ ' + t('switch')) : '')).join('<hr>');
-  return card(t('challenge'), challenges + arr(t('regions'), stamp(areas.size, AREA_GOAL)) +
+  return fareWallet +
+    card(t('challenge'), challenges + arr(t('regions'), stamp(areas.size, AREA_GOAL)) +
     arr(t('areaTransfer'), stamp(crossed ? 1 : 0, 1)) + earned + note(t('savedGoals'))) +
     card(t('records'), recent ? note(t('tripList')) + recent : note(t('historyEmpty')));
 }
