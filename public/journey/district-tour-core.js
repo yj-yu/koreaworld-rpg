@@ -19,7 +19,7 @@ export function projectCircuit(row, city, toXZ) {
     // Keep the two source circuits only on the selected route. The facility
     // reader checks each original pack before joining the relevant stops.
     const sources = city.ends.map(([original, town]) => projectCircuit(original, town, toXZ));
-    return { id: 'district:link:' + city.id, city: city.name, stops, len: loopLen(stops), sources };
+    return { id: 'district:link:' + city.id, city: city.name, stops, len: loopLen(stops), sources, boundary: { type: 'province-boundary', hubs: [stops[0].name], segments: stops.map((stop, edge) => ({ edge, from: stop.name, to: stops[(edge + 1) % stops.length].name })) } };
   }
   return { id: 'district:' + city.id, city: city.name, stops, len: loopLen(stops) };
 }

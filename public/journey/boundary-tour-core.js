@@ -1,0 +1,139 @@
+// Province-boundary circuit state: closures, detours, reverse hub resumes, merge and revisit.
+export const BOUNDARY_REACH_M = 120;
+const MAX = 32, okKey = v => typeof v === 'string' && v.length > 0 && v.length <= 160;
+const finite = Number.isFinite;
+const names = r => r.stops.map(s => s.name);
+const uniq = a => [...new Set(a)];
+const clone = s => ({name:s.name,kind:s.kind,icon:s.icon,x:s.x,z:s.z});
+const validate = r => {
+  if (!r || !okKey(r.id) || !Array.isArray(r.stops) || r.stops.length < 3 || r.stops.length > MAX ||
+      r.stops.some(s => !okKey(s?.name) || !finite(s.x) || !finite(s.z)) ||
+      new Set(names(r)).size !== r.stops.length) throw Error('Invalid boundary route');
+  return r;
+};
+const stateOf = (S,r) => {
+  const old=S.routes[r.id], allowed=new Set(names(r));
+  const visited=uniq(Array.isArray(old?.visited) ? old.visited.filter(n=>allowed.has(n)) : []);
+  const active=old?.active && typeof old.active==='object' ? {
+    direction:old.active.direction===-1?-1:1, hub:allowed.has(old.active.hub)?old.active.hub:r.stops[0].name,
+    detours:Array.isArray(old.active.detours)?old.active.detours.filter(okKey):[]
+  } : null;
+  return {visited,active};
+};
+const option = o => {
+  if (!o || !okKey(o.id) || !Array.isArray(o.stops) || !o.stops.length || o.stops.length>MAX) throw Error('Invalid detour option');
+  const stops=o.stops.map(clone);
+  if (stops.some(s=>!okKey(s.name)||!finite(s.x)||!finite(s.z)) || new Set(stops.map(s=>s.name)).size!==stops.length) throw Error('Invalid detour stop');
+  return {id:o.id,label:okKey(o.label)?o.label:o.id,stops};
+};
+const ensure = saved => {
+  if (!saved || typeof saved!=='object' || Array.isArray(saved)) throw Error('Invalid boundary save');
+  const S=saved.boundary && typeof saved.boundary==='object'&&!Array.isArray(saved.boundary)?saved.boundary:(saved.boundary={});
+  for (const k of ['routes','closed','done']) if (!S[k] || typeof S[k]!=='object' || Array.isArray(S[k])) S[k]={};
+  return S;
+};
+const save = (S,r,s) => {
+  const visited=uniq(s.visited).slice(0,MAX);
+  if (visited.length) S.routes[r.id]={visited,active:s.active&&{direction:s.active.direction===-1?-1:1,hub:s.active.hub,detours:uniq(s.active.detours||[]).slice(0,MAX)}};
+  else delete S.routes[r.id];
+};
+const closure = (S,id,edge) => S.closed[id]?.[String(edge)] || null;
+
+export function mergeBoundarySaves(left,right,routes=[]) {
+  const out={boundary:{routes:{},closed:{},done:{}}};
+  for (const source of [left?.boundary,right?.boundary]) {
+    if (!source || typeof source!=='object') continue;
+    for (const [id,t] of Object.entries(source.done||{})) if (finite(t)) out.boundary.done[id]=Math.max(out.boundary.done[id]||0,t);
+    for (const [id,edges] of Object.entries(source.closed||{})) for (const [edge,c] of Object.entries(edges||{})) {
+      if (!c || !Array.isArray(c.options)) continue;
+      const target=out.boundary.closed[id]??={};
+      const prior=target[edge];
+      target[edge]=prior ? {...prior,options:[...prior.options,...c.options]} : structuredClone(c);
+      target[edge].options=[...new Map(target[edge].options.filter(o=>okKey(o?.id)).map(o=>[o.id,o])).values()];
+    }
+    for (const [id,s] of Object.entries(source.routes||{})) if (s && typeof s==='object') {
+      const t=out.boundary.routes[id]??={visited:[],active:null};
+      t.visited=uniq([...t.visited,...(Array.isArray(s.visited)?s.visited:[])]).slice(0,MAX);
+      if (!t.active && s.active) t.active=structuredClone(s.active);
+    }
+  }
+  for (const r of routes) {
+    const s=out.boundary.routes[r.id], all=new Set(names(r));
+    if (!s) continue;
+    s.visited=s.visited.filter(n=>all.has(n));
+    if (s.visited.length===all.size) { out.boundary.done[r.id]??=Date.now(); delete out.boundary.routes[r.id]; }
+  }
+  return out;
+}
+
+export function createBoundaryTourCore(routes,saved={}) {
+  const catalog=routes.map(validate), byId=id=>catalog.find(r=>r.id===id)||null, S=ensure(saved);
+  let route=null, progress=null, order=[], cursor=0, pending=null;
+  const detours=new Map();
+  const persist=()=>route&&progress&&save(S,route,progress);
+  const selectedFor=(edge,active=progress?.active) => {
+    const c=closure(S,route.id,edge), id=active?.detours?.find(v=>c?.options?.some(o=>o.id===v));
+    return id&&option(c.options.find(o=>o.id===id));
+  };
+  const build=(direction,hub,missingOnly=false) => {
+    const base=direction===-1?route.stops.slice().reverse():route.stops.slice();
+    const at=base.findIndex(s=>s.name===hub), rotated=at<0?base:[...base.slice(at),...base.slice(0,at)], out=[];
+    for (const stop of rotated) {
+      out.push(stop);
+      const edge=route.stops.findIndex(s=>s.name===stop.name), selected=selectedFor(edge);
+      if (selected) { detours.set(selected.id,selected); out.push(...selected.stops); }
+    }
+    return missingOnly?out.filter(s=>!progress.visited.includes(s.name)):out;
+  };
+  function open(id,{direction=1,hub,revisit=false}={}) {
+    if (S.done[id]&&!revisit) return null;
+    route=byId(id); if (!route) return null;
+    progress=stateOf(S,route); const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
+    progress.active={direction:direction===-1?-1:1,hub:h,detours:progress.active?.detours||[]};
+    order=build(progress.active.direction,h,revisit); cursor=0; pending=null; persist(); return route;
+  }
+  function close(edge,reason,choices) {
+    if (!route||!Number.isInteger(edge)||edge<0||edge>=route.stops.length||!okKey(reason)||!Array.isArray(choices)||!choices.length) return false;
+    const parsed=choices.map(option), rows=S.closed[route.id]??={};
+    rows[String(edge)]={reason,options:parsed.map(o=>({id:o.id,label:o.label,stops:o.stops}))};
+    pending={edge,reason,options:parsed}; return true;
+  }
+  function choose(id) {
+    if (!pending) return null; const picked=pending.options.find(o=>o.id===id); if (!picked) return null;
+    detours.set(id,picked); progress.active.detours=uniq([...(progress.active.detours||[]),id]); pending=null;
+    order=build(progress.active.direction,progress.active.hub); cursor=Math.max(0,order.findIndex(s=>!progress.visited.includes(s.name))); persist(); return picked;
+  }
+  function next() {
+    if (!route||!progress?.active) return null;
+    while(cursor<order.length&&progress.visited.includes(order[cursor].name)) cursor++;
+    if(cursor>=order.length) return null;
+    const current=order[cursor], prior=cursor?order[cursor-1]:null;
+    if(prior) { const edge=route.stops.findIndex(s=>s.name===prior.name), c=edge>=0?closure(S,route.id,edge):null;
+      if(c&&!selectedFor(edge)) { pending={edge,reason:c.reason,options:c.options.map(option)}; return {type:'closure',edge,reason:c.reason,options:pending.options}; } }
+    return {type:'stop',stop:current,i:route.stops.findIndex(s=>s.name===current.name),direction:progress.active.direction};
+  }
+  function missing(id=route?.id) {
+    const r=byId(id); if(!r) return []; const visited=new Set(S.routes[id]?.visited||progress?.visited||[]);
+    return names(r).filter(n=>!visited.has(n));
+  }
+  function step(x,z,now=Date.now()) {
+    const target=next(); if(!target||target.type!=='stop'||!finite(x)||!finite(z)) return target?.type==='closure'?target:null;
+    if(Math.hypot(target.stop.x-x,target.stop.z-z)>=BOUNDARY_REACH_M) return null;
+    progress.visited=uniq([...progress.visited,target.stop.name]); cursor++;
+    if(names(route).every(n=>progress.visited.includes(n))) {
+      S.done[route.id]=finite(now)?now:Date.now(); delete S.routes[route.id];
+      const result={type:'complete',route:target,done:true}; route=progress=null; order=[]; cursor=0; pending=null; return result;
+    }
+    persist(); return {type:'stop',route:target,done:false,missing:missing()};
+  }
+  function revisit(id=route?.id) {
+    const r=byId(id); if(!r) return null; if(!open(id,{revisit:true})) return null;
+    order=build(progress.active.direction,progress.active.hub,true); cursor=0; persist();
+    return {route,missing:missing(id),next:next()};
+  }
+  function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
+  function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
+  return {byId,open,close,choose,next,step,revisit,resumeAt,missing,stop,
+    merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
+    get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
+}
