@@ -6,13 +6,13 @@ const state = createBusJourneyState({ now: () => clock.t });
 const tripA = { spawn: 11 };
 const tripB = { spawn: 12 };
 const edge = { sn: '서면역' };
-const firstVisit = { edge, raw: '서면역', name: '서면역', at: 100, index: 3 };
-const repeatVisit = { edge, raw: '서면역', name: '서면역', at: 100, index: 9 };
+const firstVisit = { edge, raw: '서면역', name: '서면역', at: 100, visit: 3 };
+const repeatVisit = { edge, raw: '서면역', name: '서면역', at: 100, visit: 9 };
 const market = { edge: { sn: '부전시장' }, raw: '부전시장', name: '부전시장', at: 240, index: 4 };
 
 assert.deepEqual(state.board(tripA), { ok: true, action: 'board' });
 assert.deepEqual(state.board(tripA), { ok: true, action: 'noop' });
-assert.equal(state.reserve(tripA, firstVisit).index, 3);
+assert.equal(state.reserve(tripA, firstVisit).index, 3, 'directed visit id survives the UI stop shape');
 assert.equal(state.arrive(tripA, repeatVisit).action, 'ignored');
 assert.equal(state.phase(), 'riding');
 assert.equal(state.current().index, 3);
@@ -22,15 +22,18 @@ const arrived = state.arrive(tripA, firstVisit);
 assert.equal(arrived.action, 'alight');
 assert.equal(arrived.at, 1025);
 assert.equal(state.phase(), 'alighted');
+assert.deepEqual(state.reboard(tripA), { ok: true, action: 'reboard', count: 1 });
+assert.equal(state.phase(), 'riding');
+assert.equal(state.reserve(tripA, repeatVisit).index, 9, 'wrong stop can reboard and choose the second pass');
 assert.equal(state.current(), null);
 assert.equal(state.arrive(tripA, firstVisit).action, 'ignored', 'arrival is consumed once');
 
-assert.deepEqual(state.reboard(tripB), { ok: true, action: 'reboard', count: 1 });
+assert.deepEqual(state.reboard(tripB), { ok: true, action: 'reboard', count: 2 });
 assert.equal(state.reserve(tripB, market).name, '부전시장');
 const saved = state.snapshot();
 assert.equal(saved.version, 1);
 assert.equal(saved.reservation.index, 4);
-assert.equal(saved.reboardCount, 1);
+assert.equal(saved.reboardCount, 2);
 
 const resumed = createBusJourneyState({ now: () => 2000 });
 assert.deepEqual(
