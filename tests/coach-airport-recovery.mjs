@@ -52,6 +52,7 @@ assert.equal(reloaded.status().target, '김해공항');
 assert.equal(reloaded.completeTransfer(), true);
 assert.equal(reloaded.status().transfer, null);
 
+reloaded.select({ origin: '청주공항', target: '김해공항', point: { x: 5, z: 6 } });
 reloaded.beginTransfer({
   connectionId: 'CJJ-KHE-02',
   fromStop: '청주공항',
