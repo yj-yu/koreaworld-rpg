@@ -20,7 +20,7 @@ async function open(station) {
   else if (state.phase === 'service-check') actions.push('오승객 안내', '지연 인계');
   else actions.push('평가 다시 보기');
   actions.push('취소');
-  const pick = await card(q[0], state.lastResult || q[1], actions); if (pick < 0 || actions[pick] === '취소') { reduce(state, ACTIONS.CANCEL); save(); return; }
+  const pick = await card(q[0], state.lastResult || q[1], actions); if (pick < 0 || actions[pick] === '취소') { state = reduce(state, ACTIONS.CANCEL); save(); return; }
   const label = actions[pick]; let next = state;
   if (label === '근무표에 서명') next = reduce(state, ACTIONS.SIGN_ON, { shiftId: station.id + '-' + new Date().toISOString().slice(0,10) });
   if (label === '열차 인수') next = reduce(state, ACTIONS.ACCEPT);
