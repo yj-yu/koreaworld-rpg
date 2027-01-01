@@ -60,3 +60,7 @@
 #rail-ledger .observation-card button{width:100%;margin-top:5px;white-space:normal;}
 #rail-ledger .observation-card [role=status]{margin-top:8px;color:#7f3313;line-height:1.4;}
 @media (max-width:480px){#rail-ledger .observation-card{padding:9px;}#rail-ledger .observation-card button{min-height:42px;}}
+
+#rail-ledger .observation-catalog-list{margin:7px 0 0;padding-left:24px;columns:2;column-gap:20px;}
+#rail-ledger .observation-catalog-list li{break-inside:avoid;line-height:1.7;}
+@media (max-width:480px){#rail-ledger .observation-catalog-list{columns:1;}}

@@ -7,6 +7,7 @@ import { question } from './rail-expedition-quiz.js';
 import { progress, recordVisit, resumeJourney, selectJourney } from './rail-expedition-state.js';
 import { destinationChoice, inspectObservation, observation, observationBadge, observationState } from './rail-expedition-observation.js';
 import { routeCopy } from './rail-observation-data.js';
+import { catalogStateLabel, catalogTitle, catalogTotals, observationCatalog } from './rail-observation-catalog.js';
 
 export function openExpedition(dialog, root, options, rail, profiles, back) {
   const english = !!window.__i18n?.on;
@@ -61,6 +62,7 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
         'Visit the stations in order and solve each quiz. Collect every badge to become an Honorary Conductor.'));
     element('small', card, t('진행 기록은 이 브라우저에 저장됩니다.', 'Progress is saved in this browser.'));
     element('small', card, t('현장 관찰 배지 ', 'Field-observation badges ') + fieldBadges + ' / ' + routes.length);
+    action(card, catalogTitle(english), showCatalog);
     for (const { route, completed, badge, observationBadge: fieldBadge } of entries) {
       const row = element('article', root);
       element('strong', row, t(route.ko, route.en));
@@ -75,6 +77,32 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
         show(route);
       });
     }
+  }
+
+  function showCatalog() {
+    header(catalogTitle(english), true);
+    const entries = observationCatalog(routes, localStorage, english);
+    const totals = catalogTotals(entries);
+    const card = element('div', root, null, 'ledger-ticket');
+    element('strong', card, t('역 현장에서 발견한 단서', 'Clues discovered at stations'));
+    element('small', card, catalogStateLabel({ found: totals.found, total: totals.total }, english) + ' · ' +
+      t('여정 배지 ', 'Journey badges ') + totals.badges + ' / ' + entries.length);
+    if (totals.found === totals.total && totals.total > 0) {
+      element('small', card, t('도감 완성! 모든 역의 현장 단서를 기록했습니다.', 'Atlas complete! Every station clue is recorded.'));
+    }
+    for (const entry of entries) {
+      const row = element('article', root);
+      element('strong', row, t(entry.route.ko, entry.route.en) + ' · ' + catalogStateLabel(entry, english));
+      if (entry.badge) element('small', row, entry.badge.icon + ' ' + t(entry.badge.ko, entry.badge.en));
+      const list = element('ul', row, null, 'observation-catalog-list');
+      for (const item of entry.stops) {
+        const li = element('li', list);
+        li.textContent = (item.found ? '✓ ' : '○ ') + displayStation(item.station);
+        if (item.found) li.setAttribute('title', item.prompt);
+        else if (item.misses) li.setAttribute('title', t('놓친 횟수 ', 'Misses: ') + item.misses);
+      }
+    }
+    action(root, t('여행 목록으로', 'Back to journeys'), showRoutes);
   }
 
   function directions(from, to) {
