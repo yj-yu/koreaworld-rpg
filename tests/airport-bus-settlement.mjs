@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAirportBusSettlement, TRANSFER_WINDOW_MIN } from '../public/traffic-ext/airport-bus-settlement.js';
+
+const route = { kind: 'airport', name: '공항리무진 1', from: '김해국제공항', to: '동대구', km: 120 };
+
+test('airport boarding charges once and alighting publishes a transfer window', () => {
+  const sv = {}, saved = [];
+  let now = Date.parse('2027-01-02T05:00:00+09:00');
+  const s = createAirportBusSettlement(sv, () => saved.push(sv.airportBusSettlement), () => now);
+  const first = s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 11600 } });
+  assert.equal(first.charged, 11600);
+  assert.equal(s.snapshot().balance, 38400);
+  assert.equal(s.board({ route, from: '김해국제공항', to: '동대구' }).reason, 'duplicate');
+  const exit = s.alight({ to: '동대구', at: now });
+  assert.equal(exit.transferExpiresAt, now + TRANSFER_WINDOW_MIN * 60000);
+  assert.equal(s.snapshot().ledger[0].status, 'completed');
+  assert.ok(saved.length >= 2);
+});
+
+test('reboarding inside the window is free and outside it is charged', () => {
+  const sv = {};
+  let now = 1000000;
+  const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 7000 }, at: now });
+  s.alight({ to: '동대구', at: now });
+  now += (TRANSFER_WINDOW_MIN - 1) * 60000;
+  const free = s.board({ route, from: '동대구', to: '구미', air: { fare: () => 8000 }, at: now });
+  assert.equal(free.transfer, true);
+  assert.equal(free.charged, 0);
+  s.cancel({ at: now });
+  now += 2 * 60000;
+  const paid = s.board({ route, from: '구미', to: '대구', air: { fare: () => 8000 }, at: now });
+  assert.equal(paid.transfer, false);
+  assert.equal(paid.charged, 8000);
+});
+
+test('cancel returns an uncompleted fare and refundLast returns a recent completed ride', () => {
+  const sv = {};
+  let now = 2000000;
+  const s = createAirportBusSettlement(sv, null, () => now);
+  const before = s.snapshot().balance;
+  s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 9000 }, at: now });
+  assert.equal(s.cancel({ at: now }).refunded, 9000);
+  assert.equal(s.snapshot().balance, before);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 9000 }, at: now });
+  s.alight({ to: '동대구', at: now });
+  assert.equal(s.refundLast({ at: now + 9 * 60000 }).refunded, 9000);
+  assert.equal(s.snapshot().balance, before);
+  assert.equal(s.refundLast({ at: now + 11 * 60000 }).ok, false);
+});
+
+test('saved settlement restores active ride, ledger, and balance without a second charge', () => {
+  const sv = {}, now = 3000000;
+  const first = createAirportBusSettlement(sv, null, () => now);
+  first.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 6000 }, at: now });
+  const restored = createAirportBusSettlement(sv, null, () => now);
+  assert.equal(restored.snapshot().balance, 44000);
+  assert.equal(restored.board({ route, from: '김해국제공항', to: '동대구' }).reason, 'duplicate');
+  restored.cancel({ at: now });
+  assert.equal(restored.snapshot().balance, 50000);
+});
+
+console.log('[PASS] airport bus settlement charge, transfer, cancellation, refund, persistence');
