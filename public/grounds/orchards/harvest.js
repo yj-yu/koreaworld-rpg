@@ -28,7 +28,10 @@ const clean = raw => {
   const active = raw?.active && Number.isInteger(raw.active.season) &&
     raw.active.season >= 0 && raw.active.season < 4 &&
     ['weather','pick','sort','pack'].includes(raw.active.phase) ? { ...raw.active } : null;
-  return { records, active, farm: raw?.farm && typeof raw.farm === 'object' ? { ...raw.farm } : { visits: 0, quality: 0 } };
+  const farm = raw?.farm && typeof raw.farm === 'object' ? { ...raw.farm } : {};
+  farm.visits = Number(farm.visits || 0); farm.quality = Number(farm.quality || 0);
+  farm.history = Array.isArray(farm.history) ? farm.history.slice(-15) : [];
+  return { records, active, farm };
 };
 
 export function weather(day,en=false) {
@@ -100,7 +103,9 @@ export function step(raw,mission,choice,day,en=false) {
   state.records[season] = { grade, weather: currentWeather, pick: active.pick, sort: active.sort, pack: choice, quality: points, day };
   state.farm.visits = Number(state.farm.visits || 0) + 1;
   state.farm.quality = Number(state.farm.quality || 0) + points;
-  state.farm.last = { season, grade, weather: currentWeather, day };
+  state.farm.last = { season, grade, weather: currentWeather, quality: points, day };
+  state.farm.history.push({ season, grade, weather: currentWeather, quality: points, day, reward });
+  if (state.farm.history.length > 16) state.farm.history.shift();
   state.active = null;
   const reward = first ? 100 : 0;
   const message = (en ? label(season,true) + ' harvest ' : label(season,false) + ' 수확 ') +
@@ -111,10 +116,11 @@ export function step(raw,mission,choice,day,en=false) {
 
 export function summary(raw,day,en=false) {
   const state = clean(raw), done = state.records.filter(Boolean).length, g = growth(day,en);
+  const next = done === 4 ? null : (g.season + 1) % 4;
   return {
     title: (en ? 'Seogwipo seasonal harvest' : '서귀포 계절 과수원 수확'),
     tip: en ? g.stage + ' ' + g.weather + '. Pick, sort, and pack; ' + done + '/4 seasons recorded. Farm quality ' + state.farm.quality + '.'
       : g.stage + ' ' + g.weather + '에서 따고 선별하고 포장하세요. 계절 ' + done + '/4 기록, 농장 품질 ' + state.farm.quality + '.',
-    got: done === 4, done, farm: { ...state.farm },
+    got: done === 4, done, nextSeason: next == null ? null : label(next,en), farm: { ...state.farm, history: state.farm.history.slice() },
   };
 }
