@@ -106,8 +106,8 @@ export function reduce(state, action, payload = {}) {
   if (action === ACTIONS.GUIDE) {
     if (!['on-board', 'service-check'].includes(s.phase)) return note(s, '승객 안내는 열차 안에서만 할 수 있습니다.');
     if (s.guided >= 3) return note(s, '필수 안내 3건을 모두 완료했습니다.', { type: 'guide-complete' });
-    const guideSegment = Math.min(2, Math.floor(s.guideIndex / 3));
-    const guidePassenger = s.guideIndex % 3;
+    const guideSegment = Math.min(2, s.guideIndex);
+    const guidePassenger = 1;
     const passenger = passengerFor(guideSegment, guidePassenger);
     if (s.guidedPassengerIds.includes(passenger.id)) return note(s, '이미 안내한 승객입니다. 다음 승객을 확인하세요.', { type: 'guide-duplicate', passenger: passenger.id });
     const answer = payload.destination === 'transfer' ? 'transfer' : 'board';
