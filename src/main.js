@@ -1388,3 +1388,7 @@ import(/* @vite-ignore */ new URL('lib/sun-times.js', D.baseURI).href).then(m =>
 const syncTime = sessionTime(G, h => { const ll = sunPh && toLL(P.x, P.z); return ll && sunPh(h, ll[0], ll[1]); });
 window.__game = G;
 G.loadCities = ensureCity; // 퀘스트 창 '전국 도시' 탭이 같은 것(safeTeleport)을 씀
+// 함평 오일장 임시 정류장·보행·막차 흐름은 실제 게임 HUD에서 연결한다.
+import(/* @vite-ignore */ new URL('app-ext/hampyeong-market-day.js', D.baseURI).href)
+  .then(m => m.mountHampyeongMarketDay?.({ game: G }))
+  .catch(e => console.warn('[KW02 market day]', e));
