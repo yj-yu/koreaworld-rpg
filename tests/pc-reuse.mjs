@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 import { maps } from '../tools/pc/world/region-reach.mjs';
 import { regionCache } from '../tools/pc/world/region-cache.mjs';
+import { landmarkFinishes } from '../tools/pc/world/landmark-finishes.mjs';
 import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
 import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
 import { fanInputs,hallId } from '../tools/pc/world/hall-inputs.mjs';
@@ -163,6 +164,37 @@ try {
   assert.equal(m.get('gate','ultra',entry),undefined);
   assert.equal(m.get('gate','base',{...entry,credit:'updated'}).credit,'updated');
   assert.equal(meshCache(out,{force:true}).get('gate','base',entry),undefined);
+  {
+    // An old hall can still be a decoration after it leaves the visitor
+    // list. Its unmodified GLB must stop glowing while the other hero
+    // and a separate authored tier remain reusable.
+    const hall='models/heroes/jongmyo',palace='models/heroes/changdeokgung';
+    const site=name=>({row:{id:name.split('/').at(-1),asset:name}});
+    const both=landmarkFinishes(out,[site(hall),site(palace)]);
+    const onlyPalace=landmarkFinishes(out,[site(palace),{row:{id:'other',asset:hall}}]);
+    assert(both.bindings.has(hall) && !onlyPalace.bindings.has(hall));
+    const custom={tier:'detail',sourceHash:entry.sha256,parts};
+    const priorBytes=readFileSync(world);
+    put(world,JSON.stringify({groups:[hall,palace,'gate'].map(id=>({id,category:'prop',variants:[
+      custom,{...custom,tier:'base',parts:[{...parts[0],lampPower:19}]}]}))}));
+    const store=finishes=>meshCache(out,{finishes});
+    store(both.revisions).finish();
+    const test=(keys,renew)=>{
+      const previous=store(keys);
+      assert.equal(previous.get(hall,'base',entry)?.parts[0].lampPower,renew?undefined:19);
+      assert.deepEqual(previous.get(hall,'detail',entry).parts,parts);
+      assert.equal(previous.get(palace,'base',entry).parts[0].lampPower,19);
+      assert.equal(previous.get('gate','base',entry).parts[0].lampPower,19);
+    };
+    test(both.revisions,false);
+    test(new Map(both.revisions).set(hall,sha('new pigments')),true);
+    test(onlyPalace.revisions,true);
+    store(onlyPalace.revisions).finish();
+    test(both.revisions,true);
+    put(world,priorBytes);
+    meshCache(out).finish();
+    console.log('[PASS] Local finish edits, removal and new visits preserve other heroes and authored tiers');
+  }
   const image='tex/hanyang-wall-stone.jpg',heroes=pathToFileURL(root+'/');
   const prior=readFileSync(world);
   put(join(root,image),'stone');
@@ -180,7 +212,7 @@ try {
     for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
       'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json','src/landmarks/grandstand.js',
       'tools/pc/world/stand-fans.mjs',...fanInputs,
-      ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-light','world/landmark-panes',
+      ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-emission','world/landmark-panes',
         'world/landmark-art','world/tower-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
         .map(name=>'tools/pc/'+name+'.mjs')])
       put(join(dir,file),readFileSync(new URL('../'+file,import.meta.url)));

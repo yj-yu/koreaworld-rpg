@@ -12,7 +12,8 @@ import { meshCache,writeChanged } from './mesh-cache.mjs';
 import { texturePack, surfaceCoordinates } from './ue-textures.mjs';
 import { writeCurrents } from './current.mjs';
 import { cookSkips } from './skip-table.mjs';
-import { lightsFor, observatoryModel, stoneLight, finishStoneLight } from './world/landmark-light.mjs';
+import { lightsFor,stoneLight } from './world/landmark-emission.mjs';
+import { landmarkFinishes } from './world/landmark-finishes.mjs';
 import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
@@ -99,7 +100,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   const pack = join(out, 'Unreal'), geom = join(pack, 'Meshes');
   mkdirSync(geom, { recursive: true });
   const textures = texturePack(pack);
-  const cache = meshCache(out,{force:process.env.KOOP_REBUILD==='1'});
+  const {bindings,revisions} = landmarkFinishes(pack,sites);
+  const cache = meshCache(out,{force:process.env.KOOP_REBUILD==='1',finishes:revisions});
   const rivers = [];
   const read = entry => {
     const bytes = readFileSync(join(out, 'data', entry.path));
@@ -297,20 +299,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
-    if (id===observatoryModel) await finishStoneLight(id,variants);
-    if ((id==='models/heroes/jongmyo' || id==='models/heroes/changdeokgung') &&
-        sites.some(({row})=>row.asset===id && id==='models/heroes/'+row.id)) {
-      const {finishHall}=await import('./world/hall-light.mjs');
-      finishHall(id,variants,await readModel(read(assets.base),id));
-      if (id==='models/heroes/changdeokgung') {
-        const {palaceInk}=await import('./world/palace-ink.mjs');
-        await palaceInk(pack,variants);
-      }
-    }
-    if (id==='models/heroes/namsan-tower') {
-      const {towerLight}=await import('./world/tower-wash.mjs');
-      towerLight(pack,variants);
-    }
+    const finish=bindings.get(id);
+    if (finish) await finish(id,variants,()=>read(assets.base));
     const group={ id, category: id === manifest.light ? 'studio' : 'prop', variants };
     if (displays.has(id)) group.display=displays.get(id);
     product.groups.push(group);

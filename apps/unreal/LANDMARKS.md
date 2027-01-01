@@ -6,6 +6,12 @@
 
 **한 장소에 한 ID를 씁니다.** 예를 들어 봉은사 마당은 인접한 두 건물과 별개의 기존 장소입니다. `bongeunsa-yard`를 `bongeunsa`나 `palace-bongeunsa`의 새 좌표로 쓰지 않습니다. 배치와 방문 범위는 원본 목록, 지면은 해당 장면의 지형과 주변 건물의 충돌 외곽에서 가져옵니다. 외부 마당의 높이에는 이미 지면이 반영돼 있습니다.
 
+### 조명과 현판을 바꿀 때
+
+같은 메시를 다르게 칠하는 작업은 [장소별 재질](../../tools/pc/world/landmark-finishes.mjs)에 모델 ID와 의존 파일을 등록합니다. [공통 변환기](../../tools/pc/unreal.mjs)는 이미 저장된 메시에도 이 단계를 매번 적용합니다. 이전에 쓴 효과를 지우고 원래 발광색에서 시작하세요. 웹 원본이 바뀌면 새 색과 시간표로 계산합니다. 장소별 함수나 등록한 파일이 바뀌거나 대상에서 빠지면 [메시 캐시](../../tools/pc/mesh-cache.mjs)가 그 장소의 기본 모델과 이에 의존하는 부재만 다시 읽습니다. 다른 팀이 만든 독립 교체 모델은 유지합니다.
+
+여러 모델이 공유하는 GLB 해석과 [기본 발광색](../../tools/pc/world/landmark-emission.mjs)을 바꾸면 전국 메시를 다시 검사합니다. 새 입력은 `pc:sync`에도 포함하고 `node tests/pc-reuse.mjs`로 추가, 변경, 제거를 검사합니다. 현판의 글꼴 변경은 파일로 감지할 수 없으므로 강제 변환합니다.
+
 ### 원본을 고칠 때
 
 1. 유리창이나 기와의 원본, 경기장 좌석 배치, 출입과 활동은 기존 브라우저 제작기에서 고칩니다. [공통 규칙](../../docs/CLIENTS.md)과 [PC 검증 인계](../../docs/PC-HANDOFF.md)를 따릅니다. 카메라 거리나 그래픽 설정이 저장, 충돌, 승패, 활동 결과에 영향을 주면 안 됩니다.
@@ -294,6 +300,12 @@
 ## English
 
 **One ID per existing site.** The Bongeunsa courtyard is a separate original place beside two buildings. Keep the existing positions of `bongeunsa-yard`, `bongeunsa` and `palace-bongeunsa`. Use the original place catalogue for anchors and visit radii. Sample terrain and nearby collision footprints from that scene. Courtyard vertices already include their ground elevation.
+
+### Updating light and lettering
+
+Register each model ID and its adapter files in [landmark finishes](../../tools/pc/world/landmark-finishes.mjs) for paint that uses the same geometry. The [exporter](../../tools/pc/unreal.mjs) also applies this step on mesh cache hits. Clear old effects and start at the GLB emission. Recalculate from the web colour and schedule on each export. Changing or removing a registration or its adapter invalidates only that base and its dependent additions in the [mesh cache](../../tools/pc/mesh-cache.mjs). Independent authored replacements remain eligible for reuse.
+
+A shared GLB decoder or [raw emission](../../tools/pc/world/landmark-emission.mjs) change requires a national mesh check. Include new source inputs in `pc:sync` and run `node tests/pc-reuse.mjs` to test addition, editing and removal. Use a forced rebuild when only a system font changed.
 
 ### Editing a source
 

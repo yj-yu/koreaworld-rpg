@@ -23,14 +23,14 @@ export function writeChanged(path,data) {
 }
 
 const heroFolder=new URL('../../public/models/heroes/',import.meta.url);
-export function meshCache(out,{force=false,heroes=heroFolder}={}) {
+export function meshCache(out,{force=false,heroes=heroFolder,finishes=new Map()}={}) {
   const folder=join(out,'Unreal'),world=join(folder,'World.json');
   const receipt=join(out,'..','pc-sync','meshes.json');
   // The GLB decoder is common. The image registry is checked per reference
   // in currentImage, so a new atlas need not evict every unrelated mesh.
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,headerEnd.toString(),
     ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
-      'world/landmark-light.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
+      'world/landmark-emission.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
   const frameRules=sha(['world/landmark-art.mjs','world/tower-art.mjs']
@@ -57,10 +57,18 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
         const scene=JSON.parse(bytes);
         reuseFrames=proof.frameRules===frameRules;
         priorStands=proof.standRules;
-        for (const group of scene.groups)
-          for (const v of group.variants)
-            if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
-              models.set(group.id+'/'+v.tier,v);
+        // World.json holds the finished appearance. Drop the previous base
+        // even on removal of a finish. Its colour and lamp bindings could
+        // otherwise survive invisibly in a clean model of the same bytes.
+        const prior=new Map(Object.entries(proof.finishes??{}));
+        for (const group of scene.groups) {
+          if (!['studio','prop'].includes(group.category)) continue;
+          const changed=prior.get(group.id)!==finishes.get(group.id);
+          for (const v of group.variants) {
+            if (v.package || !v.parts?.length || (changed && (v.tier==='base' || v.baseHash))) continue;
+            models.set(group.id+'/'+v.tier,v);
+          }
+        }
         for (const set of [scene.districtPaint,scene.liveries]) {
           if (!Array.isArray(set)) continue;
           for (const item of set) for (const ref of Object.values(item?.maps??{})) {
@@ -138,7 +146,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   }
   function finish() {
     mkdirSync(dirname(receipt),{recursive:true});
-    writeChanged(receipt,JSON.stringify({converter,frameRules,standRules,hash:sha(readFileSync(world))})+'\n');
+    writeChanged(receipt,JSON.stringify({converter,frameRules,standRules,
+      finishes:Object.fromEntries(finishes),hash:sha(readFileSync(world))})+'\n');
     return {hit,miss};
   }
   // The source painter still runs. Reuse the expensive upload format
