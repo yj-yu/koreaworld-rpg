@@ -66,12 +66,12 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
   const marketOptions = () => ensure().listMarketDays().map(m => '<option value="' + esc(m.id) + '"' + (m.id === selectedMarket ? ' selected' : '') + '>' + esc(m.label + ' · ' + m.day) + '</option>').join('');
   function render() {
     if (!panel) return;
-    const b = ensure(), inv = b.listInventory(), days = b.listMarketDays(), shipments = b.listShipments(), summary = b.getSettlementSummary(), conservation = b.getConservationReport?.() || [], marketReport = selectedMarket ? b.getMarketDayReport(selectedMarket) : null;
+    const b = ensure(), inv = b.listInventory(), days = b.listMarketDays(), shipments = b.listShipments(), summary = b.getSettlementSummary(), conservation = b.getConservationReport?.() || [], audit = b.audit?.() || { ok: true }, marketReport = selectedMarket ? b.getMarketDayReport(selectedMarket) : null;
     const open = shipments.filter(x => x.status !== STATUS.CANCELLED && x.status !== STATUS.SETTLED);
     panel.innerHTML = '<button class="close" data-action="close" aria-label="닫기">×</button>' +
       '<h2>오일장 농산물 출하</h2><div class="sub">장날별 예약·부분 인도·재배정·정산을 한 번에 관리합니다. 잔액 ' + won(summary.cash) + '</div>' +
-      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
-      '<div class="row"><select data-field="market" aria-label="장날 선택">' + marketOptions() + '</select></div>' +
+      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '<br><span class="muted">장부 검증 / Ledger audit: ' + (audit.ok ? 'OK' : '검증 실패 / invalid') + ' · 이벤트 ' + audit.ledgerEvents + '</span></div>' +
+      '<div class="row"><button class="secondary" data-action="export">장부 내보내기 / Export save</button><select data-field="market" aria-label="장날 선택">' + marketOptions() + '</select></div>' +
       '<div class="row"><select data-field="crop" aria-label="품목">' + inv.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · 잔여 ' + x.available + x.unit + '</option>').join('') + '</select>' +
       '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button></div>' +
       '<div class="muted">장날별 잔여 용량: ' + days.map(x => esc(x.label) + ' ' + (x.remainingCapacity === Infinity ? '무제한' : x.remainingCapacity)).join(' · ') + '</div>' +
@@ -87,6 +87,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     const button = event.target.closest('button[data-action]'); if (!button) return;
     const action = button.dataset.action;
     if (action === 'close') { panel.hidden = true; return; }
+    if (action === 'export') { const payload = book.serialize(); write('seoulworld-rpg.field-shipment.export.v1', payload); try { await navigator.clipboard?.writeText(payload); } catch {} notify('출하 장부를 저장했어요. / Shipment save exported.'); return; }
     const id = button.dataset.id, qtyEl = id && byId(panel, 'deliver-', id);
     if (action === 'reserve') {
       const crop = panel.querySelector('[data-field="crop"]').value, qty = Number(panel.querySelector('[data-field="qty"]').value);
