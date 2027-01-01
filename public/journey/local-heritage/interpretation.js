@@ -1,6 +1,7 @@
 import { element, button, select, openDirectory, tr } from '../directory-controls.js';
 import { audiences, formats, topics, sites, createInterpretation, setAudience, recordConsent, writePanel, recordFeedback, scoreInterpretation } from './interpretation-model.js';
 import { readInterpretation, writeInterpretation } from './interpretation-save.js';
+import { createInterpretationArchive } from './interpretation-archive.js';
 
 export function openInterpretation(province = '') {
   const view = openDirectory('local-heritage-interpretation', '향토유산 해설 기록관', '해설 준비 중');
@@ -39,7 +40,9 @@ export function openInterpretation(province = '') {
       });
     }
     const finish = button(output, tr('제출'), () => {
-      state = { ...state, final: result.complete }; writeInterpretation(state); render();
+      const archive = createInterpretationArchive(state, result);
+      state = archive ? { ...state, final: true, archive } : { ...state, final: false };
+      writeInterpretation(state); render();
     });
     finish.disabled = !result.complete;
     if (result.reasons.length) element('small', output, result.reasons.join(' / '));
