@@ -21,6 +21,7 @@ export const ROWS = {
   yeongcheon: { trades: { veg: 4, fruit: 2, fish: 1.5, dried: 2 }, fascia: print([['#efece2', '#2c5f38', '#2c7a45', 9], ['#e9e2c8', '#3a2418', '', 4], ['#efece2', '#a02a22', '#a02a22', 9]]) },
   mangwon: { trades: { veg: 3, fruit: 2, fish: 1.5, dried: 1.5 }, fascia: print([['#f1efe8', '#1f5c33', '#2f7a3d', 9], ['#f1efe8', '#2a2f3a', '#c9542c', 2], ['#33524a', '#f4f0df', '', 9]]) },
   'mangwon-worldcup': { trades: { veg: 3, fruit: 2, fish: 1, dried: 2 }, fascia: print([['#f1efe8', '#1f3f7a', '#26558f', 9], ['#f1efe8', '#a02a22', '#c23a2c', 9]]) },
+  gwanaksinsa: { trades: { veg: 3, fruit: 4, fish: 1, dried: 1 }, upper: { cell: 'louvre', col: '#8f9294' }, fascia: print([['#8fb84a', '#f6f6ee', '', 9], ['#c2343c', '#f6f2ee', '', 9], ['#eddde4', '#a8406c', '', 9], ['#c2343c', '#f6f2ee', '', 4], ['#e6ead8', '#4c7a2c', '', 9]]) },
   tongin: { trades: { veg: 3, fruit: 2, fish: 1, dried: 2 }, fascia: print([['#e9dcae', '#4a2c1a', '', 4], ['#3c2a1e', '#efe3bf', '', 13]], { h: .55, y: 2.5 }) },
   yeongdeungpo: { trades: { veg: 3, fruit: 2, fish: 2, dried: 2 }, fascia: print([['#f0eee6', '#1f3f7a', '#26558f', 9], ['#e4b83a', '#2a221c', '', 9], ['#f0eee6', '#2c5f38', '', 9]]) },
   'yeongdeungpo-w': { trades: { dried: 3, veg: 2, fruit: 1 }, shut: .25, fascia: print([['#f0eee6', '#1f3f7a', '', 9], ['#efece2', '#8a2420', '#8a2420', 9]]) },

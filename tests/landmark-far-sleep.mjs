@@ -11,7 +11,7 @@ console.warn = () => {};
 try {
   const { createLandmarkManager } = await import('../src/landmarks/index.js');
   let scale = .6;
-  const scene = new Scene(), lm = createLandmarkManager({ scene, heightAt: () => 30, nearScale: () => scale });
+  const scene = new Scene(), lm = createLandmarkManager({ scene, focus: { x: 4300, z: 7500 }, heightAt: () => 30, nearScale: () => scale });
   const far = lm.entries.filter(e => e.farMesh), batch = scene.getObjectByName('lm-far-batch');
   const cam = new PerspectiveCamera(60, 2, .1, 30000), frustum = new Frustum(), m = new Matrix4(), ball = new Sphere(new Vector3());
   let shown = 0, hidden = 0;

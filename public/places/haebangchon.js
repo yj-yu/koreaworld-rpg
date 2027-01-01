@@ -52,7 +52,7 @@ export async function create(K) {
     show('108 / 108\n' + secs(t)); setTimeout(() => { if (!run) hide(); }, 4500); K.cue('race_fanfare', .4); g.hands?.react?.('lean_knees', { seconds: 3 });
     K.say(best && old ? '{t}초! 내 기록을 {d}초 줄였어요' : best ? '108계단을 {t}초에 올랐어요. 첫 기록!' : '{t}초. 내 최고는 {b}초예요', { t: secs(t), d: secs((old || 0) - t), b: secs(save.best) });
     if (t < KID && !save.kid) { save.kid = 1; keep(); setTimeout(() => K.toast('동네 꼬마 기록까지 깼어요!'), 3800); }
-    const r = await K.reward('run', 40, { fx: 'sport', icon: '🏃' }); if (r.first) dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'haebangchon-run' } }));
+    const r = await K.reward('run', 40, { fx: 'fit', icon: '🏃' }); if (r.first) dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'haebangchon-run' } }));
   }
 
   // ---------------------------------------------------------------- the grandmother and her bundle
@@ -114,7 +114,24 @@ export async function create(K) {
   STOPZ.forEach((z, i) => { for (const s of [1, -1]) add({ ...w0(s * 1.75, z), r: 1.5, icon: '🛗', label: '승강기 부르기', ok: () => lift.at !== i && lift.to !== i, run: () => { g.hands?.react?.('press', { seconds: 1 }); K.cue('kiosk_tap', .35); lift.call(i); K.toast('승강기가 오고 있어요'); } }); });
   const ride = { r: 2, icon: '🛗', label: '', run: () => { g.hands?.react?.('press', { seconds: 1 }); K.cue('kiosk_tap', .35); lift.call(ride.to); rideLog = 1; } }; let rideLog = 0;
   add({ ...w0(-2.1, -4.3), r: 2.3, icon: '🏃', label: '108계단 뛰어오르기', ok: () => !run && !gran?.held, run: begin });
-  let sat = null; const seats = [-2.1, 2.1].map(x => ({ ...w0(x, 45.2), y: P.y1 - P.r * 4, yaw: YAW + PI })); seats.forEach(q => add({ x: q.x, z: q.z, r: 1.7, icon: '🪑', label: '계단에 앉아 동네 보기', ok: () => !run && !sat, run: () => { sat = K.hold({ x: q.x - U[0] * .55, y: q.y, z: q.z - U[1] * .55, yaw: q.yaw }, { seat: P.r * 4 + .02, doing: 'lean_knees', focusY: 1.1, onStop: () => { sat = null; } }); g.st.camYaw = YAW; g.st.camPitch = .12; setTimeout(() => sat && K.reward('sit', 20, { fx: 'rest', icon: '🌇' }), 6000); } }));
+  let sat = null; const seats = [-2.1, 2.1].map(x => ({ ...w0(x, 45.2), y: P.y1 - P.r * 4, yaw: YAW + PI }));
+  seats.forEach(q => add({
+    x: q.x, z: q.z, r: 1.7, icon: '🪑', label: '계단에 앉아 동네 보기', ok: () => !run && !sat?.on,
+    run() {
+      if (run || sat?.on) return;
+      let timer;
+      const view = K.hold({ x: q.x - U[0] * .55, y: q.y, z: q.z - U[1] * .55, yaw: q.yaw }, {
+        seat: P.r * 4 + .02, doing: 'lean_knees', focusY: 1.1,
+        onStop() { clearTimeout(timer); if (sat === view) sat = null; }
+      });
+      if (!view.on) return;
+      sat = view;
+      g.st.camYaw = YAW; g.st.camPitch = .12;
+      timer = setTimeout(() => {
+        if (sat === view && view.on) K.reward('sit', 20, { fx: 'reststop', icon: '🌇' });
+      }, 6000);
+    }
+  }));
   const MAP = [['신흥시장', GATE], ['108계단', w0(0, -5)], ['옥상 달빛 루프탑', roof.door]];
   for (const [x, z] of [[P.board0[0], P.board0[1] - .9], [-2.2, 51]]) add({ ...w0(x, z), r: 1.5, icon: '🗺️', label: '마을 지도 보기', run: async () => { const i = await K.ask('해방촌 마을 지도', '어디로 가 볼까요?', MAP.map(m => m[0])); const m = MAP[i]; if (m && !K.closed && g.map) { g.map.dest = { x: m[1].x, z: m[1].z, label: K.tr(m[0]) }; K.say('지도에 {p} 가는 길을 표시했어요', { p: K.tr(m[0]) }); } } });
   const help = { r: 2.2, icon: '🧺', label: '할머니 짐 들어 드리기', x: 0, z: 0, ok: () => gran?.s === 'wait', run: takeBundle }, give = { r: 1.9, icon: '🧺', label: '짐 건네 드리기', x: 0, z: 0, ok: () => gran?.s === 'door' && gran.held, run: giveBundle };

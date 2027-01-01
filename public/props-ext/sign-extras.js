@@ -84,36 +84,58 @@ export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
   }
 }
 
-// 한강 도로교 교명판(public/data/han-river.json, 교량 이름과 상판 프로파일): 양 끝 램프 시작점 좌우 난간 밖에 화강석 판(길이 3.2 m, 높이 1.7 m), 도로 쪽 면에 이름
-//   이름,위치는 데이터 그대로, 판 모양,크기,색,정확한 자리는 일반형 추정(estimated). 철교는 뺌. 메시 2개(돌, 글자) 한 번만 만듦
-export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
-  let meshes = [], dead = 0;
+// 한강 도로교 교명판. 교량 이름, 상판과 난간은 한강 자료를 같이 쓴다.
+// 돌의 모양과 크기, 난간에서의 위치는 추정치다. 철교에는 놓지 않는다.
+// The cap is 3.4 m long. Seat the stone on the outer parapet and
+// follow its actual direction, including the bent and flared decks.
+// At a slip road use the first uninterrupted stretch of parapet.
+export function bridgeStone(geo, b, sg, dir) {
+  const d = b.decks[0], gaps = d.exits?.[+(sg > 0)] || [];
+  const edge = s => geo.offsetAt(b.curve, s) + sg * (d.mapo ?
+    geo.mapoEdge(s, sg, true) - .15 : geo.slabHalf(d, s, sg) - .25);
+  for (let s = dir > 0 ? d.sA + 3 : d.sB - 3; s > d.sA + 2 && s < d.sB - 2; s += dir * 2) {
+    let clear = true;
+    for (let k = 0; k < gaps.length; k += 2) if (s + 2 >= gaps[k] && s - 2 <= gaps[k + 1]) clear = false;
+    if (!clear) continue;
+    const a = edge(s - 1.6), c = edge(s + 1.6), l = (a + c) * .5;
+    if (Math.abs(edge(s) - l) > .08) continue;
+    const turn = (c - a) / 3.2, tx = b.ux - b.uz * turn, tz = b.uz + b.ux * turn, norm = Math.hypot(tx, tz);
+    return { s, x: b.x1 + b.ux * s - b.uz * l, z: b.z1 + b.uz * s + b.ux * l,
+      y: geo.deckYAt(d, s, l - geo.offsetAt(b.curve, s)),
+      ux: tx / norm, uz: tz / norm };
+  }
+}
+
+export function createBridgeNames({ atlas, line, legendMesh, THREE, hanDecks }, scene) {
+  let meshes = [], ticket = 0;
   const uv = [0, 0, 0, 0];
-  fetch(new URL('data/han-river.json', document.baseURI)).then(r => r.json()).then(J => {
-    if (dead) return;
-    const P = [], U = [], I = [], SP = [], SN = [], SI = [];
+  function* build() {
+    const geo = hanDecks();
+    const P = [], U = [], I = [], SP = [], SI = [];
     const box = (cx, y0, cz, ux, uz, hl, hw, h) => { // 길이 축 (ux, uz), 옆 축 (-uz, ux)
       const nx = -uz, nz = ux, o = SP.length / 3, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       for (const y of [y0, y0 + h]) for (const [a, b] of c) SP.push(cx + ux * a * hl + nx * b * hw, y, cz + uz * a * hl + nz * b * hw);
-      for (let k = 0; k < 8; k++) SN.push(0, 1, 0);
       SI.push(o + 4, o + 6, o + 5, o + 4, o + 7, o + 6); // 윗면
       for (let k = 0; k < 4; k++) { const a = o + k, b = o + (k + 1) % 4; SI.push(a, b, b + 4, a, b + 4, a + 4); }
     };
-    J.packed.forEach((a, bi) => {
-      const name = J.bridges[bi]?.[0];
-      if (!name || /철교$/.test(name)) return;
-      const [, w, x1, z1, ux, uz] = a, sA = a[9], yA = a[10], sa = a[11], D = a[8], sb = a[12], sB = a[13], yB = a[14], nx = -uz, nz = ux;
-      for (const [s, y, dir] of [[sA + 3, yA + (D - yA) * 3 / Math.max(1, sa - sA), 1], [sB - 3, yB + (D - yB) * 3 / Math.max(1, sB - sb), -1]]) {
+    for (const [i, b] of geo.profiles.entries()) {
+      const name = geo.names[i]?.[0];
+      if (!name || /철교$/.test(name)) continue;
+      for (const dir of [1, -1]) {
         for (const sg of [1, -1]) {
-          const l = sg * (w / 2 + 1.1), cx = x1 + ux * s + nx * l, cz = z1 + uz * s + nz * l;
+          const q = bridgeStone(geo, b, sg, dir);
+          if (!q) continue;
+          const { x: cx, z: cz, y, ux, uz } = q, nx = -uz, nz = ux;
           box(cx, y - .6, cz, ux, uz, 1.6, .3, 2.3);
           box(cx, y + 1.7, cz, ux, uz, 1.7, .36, .14); // 갓돌
           // 도로 쪽 면(법선 = 다리 가운데 쪽), 글자 오른쪽 방향 = (nz', -nx')
           const fx = -sg * nx, fz = -sg * nz;
-          line(atlas, uv, P, U, I, name, cx + fx * .3, cz + fz * .3, fx, fz, 1.45, y + .55, .78);
+          line(atlas, uv, P, U, I, name, cx + fx * .32, cz + fz * .32, fx, fz, 1.45, y + .55, .78);
         }
       }
-    });
+      yield;
+    }
+    if (!SP.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3));
     g.setIndex(SI); g.computeVertexNormals();
@@ -121,9 +143,25 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
     meshes = [stone];
     if (P.length) meshes.push(legendMesh(atlas, P, U, I, 'han-bridge-names', [.12, .12, .13], 0));
     for (const m of meshes) scene.add(m);
-  }, () => {});
-  return { update() {}, dispose() { dead = 1; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; } };
-}
+  }
+  const work = build();
+  const run = () => {
+    const start = performance.now();
+    do {
+      if (work.next().done) { ticket = 0; return; }
+    } while (performance.now() - start < 1);
+    ticket = nextTurn(run);
+  };
+  ticket = nextTurn(run);
+  return {
+    update() {},
+    dispose() {
+      dropTurn(ticket);
+      meshes[0]?.material.dispose();
+      for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); }
+      meshes = [];
+    },
+  };}
 
 // The planting and furniture timers share the same park footprints. Keep
 // them together, with room beyond the outermost trees for the distant view.
@@ -165,6 +203,28 @@ export function watchSeoulParks(deps, scene) {
 // 고층 건물 꼭대기 이름(public/data/tower-names.json, scripts/build-tower-names.mjs, OSM 건물 이름): 폭 14 m 넘는 벽마다 꼭대기 바로 아래 흰 글자(밤에 은은히 빛남)
 //   이름만 데이터, 글자 크기,위치,색은 추정(estimated). 플레이어 1.6 km 안, 250 m 움직일 때마다 다시 만듦, 메시 1개
 // 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js), 지상 철도 선로(railways.js), 서울 밖 버스정류장 자리(korea-stops.js), 도시고속도로 출구 표지(exit-signs.js), 국도 노선 번호 표지(route-shields.js), 높이 제한 막대(height-bars.js), 정지,양보 표지(stop-signs.js), 주차 차단기(lift-gates.js), 주차장 입구 표지(parking-entrances.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
+// The festival spans 774 m along Cheonggyecheon. Load just outside
+// the 1,037 m drawing radius, then leave some room on the way out.
+export function watchLanterns(deps, scene, load = () => import('./cheonggye-lanterns.js')) {
+  let visit, cgl;
+  function leave() { visit = null; cgl?.dispose(); cgl = null; }
+  const detach = followNearby(scene, { period: 1, scan(p, below) {
+    const d = below ? Infinity : Math.hypot(p.x - 452, p.z + 259);
+    if (visit && d > 1450) leave();
+    if (!visit && d < 1200) {
+      const channel = scene.getObjectByName('cheonggyecheon')?.userData.cgc?.D;
+      if (channel) {
+        const token = visit = {};
+        load().then(m => {
+          if (visit === token) cgl = m.createCheonggyeLanterns(deps, scene, channel);
+        }).catch(() => { if (visit === token) leave(); });
+      }
+    }
+    return !!visit;
+  } });
+  return { dispose() { detach(); leave(); } };
+}
+
 export function createTowerNames(deps, scene, heightAt) {
   const a = towerNames(deps, scene, heightAt);
   let pw = null, bb = null, rw = null, ks = null, ex = null, rs = null, hb = null, ss = null, lg = null, pe = null, me = null, kt = null, dead = 0;
@@ -307,9 +367,7 @@ export function createTowerNames(deps, scene, heightAt) {
   // Seoul Plaza winter skating rink on the lawn, in its season and opening hours (plaza-rink.js)
   let prk = null;
   import('./plaza-rink.js').then(m => { if (!dead) prk = m.createPlazaRink(deps, scene, heightAt); }, () => {});
-  // Cheonggyecheon lantern festival: lantern pieces in the stream in the festival window, lit in its hours (cheonggye-lanterns.js)
-  let cgl = null;
-  import('./cheonggye-lanterns.js').then(m => { if (!dead) cgl = m.createCheonggyeLanterns(deps, scene); }, () => {});
+  const lanterns = watchLanterns(deps, scene);
   // Cheonggyecheon walls, water, banks, stones, stairs and railings up close (cheonggye-stream.js)
   let cgs = null, sbs = null;
   import('./cheonggye-stream.js').then(m => { if (!dead) { cgs = m.createCheonggyeStream(deps, scene); sbs = m.createCheonggyeStream(deps, scene, 'seongbukcheon'); } }, () => {});
@@ -353,7 +411,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = nextTurn(step);
-  }, dispose() { dropTurn(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sbs?.dispose(); rcy?.dispose(); stw?.dispose(); stc?.dispose(); bmp?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); shops?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); leaveParks(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { dropTurn(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); lanterns.dispose(); cgs?.dispose(); sbs?.dispose(); rcy?.dispose(); stw?.dispose(); stc?.dispose(); bmp?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); shops?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); leaveParks(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));

@@ -38,7 +38,7 @@ export async function create(K) {
   function bow(q) {
     const yaw = atan2(q.to[0] - q.x, q.to[1] - q.z), a = act = { t: 0, n: 0 }; a.pose = K.hold({ x: q.x, y: K.ground(q.x, q.z, P.y), z: q.z, yaw }, { doing: 'polite', focusY: 1.1, onStop: () => { if (act === a) act = null; } }); if (!a.pose.on) { act = null; return; }
     st.camYaw = yaw + PI + .45; st.camPitch = -.1; const pose = n => { if (st.seat && act === a) st.seat.doing = { do: n, arg: {}, side: 'R', still: true, fresh: true }; };
-    a.tick = () => { if (!a.n && a.t > .5) { a.n = 1; pose('bow'); } else if (a.n === 1 && a.t > 2.6) { a.n = 2; pose('polite'); K.toast(q.say); } else if (a.n === 2 && a.t > 7) { a.n = 3; pose('bow'); } else if (a.n === 3 && a.t > 9) { a.pose.stop(); K.reward(q.id, 30, { fx: 'calm', icon: '🙏' }); } };
+    a.tick = () => { if (!a.n && a.t > .5) { a.n = 1; pose('bow'); } else if (a.n === 1 && a.t > 2.6) { a.n = 2; pose('polite'); K.toast(q.say); } else if (a.n === 2 && a.t > 7) { a.n = 3; pose('bow'); } else if (a.n === 3 && a.t > 9) { a.pose.stop(); K.reward(q.id, 30, { fx: 'reststop', icon: '🙏' }); } };
   }
   const stand = (k, u, v) => { const [x, z] = spot(k, u, v); return { x, z, to: [AT[k].x, AT[k].z], r: 3.4, icon: '🙏', label: '묵념하기', ok: free }; };
   const list = [

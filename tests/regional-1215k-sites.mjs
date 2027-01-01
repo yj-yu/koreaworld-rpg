@@ -2,7 +2,7 @@
 //  (시장 건물 옥상 = 평지 기준 하네스라 서문 판은 H 0, 광장,꽃밭은 실제 땅 높이)
 //  1. 대구 서문시장: NO_GLASS 원(230 m) 안 건물 유리 벽 0, 원 밖 유리 건물은 그대로 남음(전국 규칙 아님), 12 m 넘는 시장 건물 옥상 이름 판(판 수 = 글 판 수)
 //  2. 여수 이순신광장: 포장 판 윗면이 판 안 다섯 점 지반보다 높음(비탈에서 땅이 안 비침), 받침 위 인물(받침 윗면 위 상자 ≥ 5),
-//     거북선(shipSteps) = 한 척, 몸통이 물칸(덮개 8) 위, 광장 고리 밖
+//     거북선은 public/exhibits가 광장 위에 세움(tests/exhibits.mjs)
 //  3. 울산 태화강 꽃밭: 꽃밭마다 꽃 덩이 ≥ 8, 두 색 이상, 테두리 윗면이 네 귀 지반 최고 + 0.25 이상
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,16 +92,14 @@ const res = {};
 {
   const PS = T0.make(L), sites = PS.sitesOf(O), g = sites[0], [px, pz] = g.deep, tx = Math.floor(px / 500), tz = Math.floor(pz / 500);
   const ctx = { ...ctxOf(tx, tz), H: Hh, cover, sites };
-  const out = PS.placeSteps(ctx), ship = PS.shipSteps(ctx);
+  const out = PS.placeSteps(ctx);
   const plates = out.filter(it => it.t === 0 && it.s[0] === T0.PSTEP && it.s[2] === T0.PSTEP);
   let lowPts = 0;
   for (const it of plates) { const top = it.y + it.s[1] / 2, c = Math.cos(it.yaw), s = -Math.sin(it.yaw); for (const [a, b] of [[0, 0], [0.45, 0.45], [-0.45, 0.45], [0.45, -0.45], [-0.45, -0.45]]) { const qx = it.x + (c * a + Math.sin(it.yaw) * b) * T0.PSTEP, qz = it.z + (s * a + Math.cos(it.yaw) * b) * T0.PSTEP; if (Hh(qx, qz) > top - 0.01) lowPts++; } }
   const ped = out.find(it => it.s[0] === 3 && it.s[2] === 3), figure = out.filter(it => ped && Math.hypot(it.x - ped.x, it.z - ped.z) < 1.2 && it.y > ped.y + ped.s[1] / 2 + 0.05);
-  const hull = ship.find(it => it.s[2] === T0.SHIP_L);
   assert.ok(plates.length > 100 && lowPts === 0, `plates ${plates.length}, ground above plate top at ${lowPts} points`);
   assert.ok(ped && figure.length >= 5, `plinth figure parts ${figure.length}`);
-  assert.ok(PS.shipSteps.last.ship === 1 && hull && cover(hull.x, hull.z) === 8 && !sp.pip(hull.x, hull.z, g.P), 'one turtle ship on the water outside the square');
-  Object.assign(res, { plates: plates.length, figure: figure.length, shipItems: ship.length });
+  Object.assign(res, { plates: plates.length, figure: figure.length });
 }
 // 3
 {

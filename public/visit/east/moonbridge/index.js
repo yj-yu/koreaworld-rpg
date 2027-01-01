@@ -10,12 +10,29 @@ import { sound, heard } from '../sound.js';
 
 // Estimated metres in the boat frame. The player's origin is on the floor in front of the seat centre.
 export const FLOOR = .12, BACK = .25;
+const PIER_W = 2.4, PIER_L = 8;
 const BENCH = .34, CENTRE = .31;
 const STILL = 0, BOATS = 6, PER = 1 + VISITOR, OWN = 1 + BOATS * PER, { sin, cos, PI, hypot, min } = Math, CALM = { cheer: 0, hop: 0, clap: 0, film: .4 }, DOW = ['일', '월', '화', '수', '목', '금', '토'];
 export function create(K) {
   const { G, THREE } = K, at = K.xz(36.576574, 128.761001), light = createShow(), jets = createShow(), fleet = []; let y0 = 0, dock = null, art = null, spray = null, work = -1, mine = null, seen = 0, lap = 0;
   const W = (u, side) => { const [x, z] = R.along(u, side); return [at[0] + x, at[1] + z]; }, wet = (x, z) => G().coverAt(x, z) === 3, piers = [];
-  const free = (x, z) => wet(x, z) && !piers.some(([a, b, r]) => hypot(x - a, z - b) < r) && (hypot(x - at[0], z - at[1]) < 260);
+  // Boat.step tests the bow. Leave room beside the landing for the hull.
+  function byLanding(x, z) {
+    if (!dock) return false;
+    const dx = x - dock.cx, dz = z - dock.cz;
+    return Math.abs(dx * dock.cos - dz * dock.sin) < PIER_W / 2 + .55 &&
+      Math.abs(dx * dock.sin + dz * dock.cos) < PIER_L / 2 + .55;
+  }
+  // Up to seven boats probe every frame. Compare squared distances in metres.
+  function free(x, z) {
+    const dx = x - at[0], dz = z - at[1];
+    if (dx * dx + dz * dz >= 260 * 260 || byLanding(x, z) || !wet(x, z)) return false;
+    for (const p of piers) {
+      const a = x - p[0], b = z - p[1];
+      if (a * a + b * b < p[2] * p[2]) return false;
+    }
+    return true;
+  }
   // The paid ride starts within docking range. Ignore boarding taps
   // carried over to the next prompt, without delaying a forced stop.
   const canLand = boat => boat && mine === boat && boat.left <= R.HIRE - .75;
@@ -24,12 +41,22 @@ export function create(K) {
     *build(S, T) {
       y0 = S.water(...at); const deck = G().heightAt(...at) + R.DECK - y0; piers.length = 0; for (const u of [34, 58, 82, 128, 150, 173, 195.7, 218, 240, 263, 310]) piers.push([...W(u, 0), 4.2]);
       // the landing: from open water beside the eastern end towards the shore of the folk village
-      let u = R.LONG - 75; while (u < R.LONG + 90 && wet(...far(u))) u += 1; const [lx, lz] = far(u), [wx, wz] = far(u - 7), yaw = Math.atan2(wx - lx, wz - lz); dock = { u, x: lx, z: lz, wx, wz, yaw, y: S.ground(...far(u + 2)) }; yield;
-      const rel = (x, y, z) => [x - at[0], y - y0, z - at[1]], pier = rel((lx + wx) / 2, y0 + .4, (lz + wz) / 2), sg = [...far(u + 3)], sp = rel(sg[0], S.ground(...sg), sg[1]);
-      T.box(STILL, 0x9c7d56, ...pier, 2.4, .12, 8, { ry: yaw }); for (const s of [-1, 1]) for (const k of [-3, 0, 3]) T.box(STILL, 0x6d5238, pier[0] + cos(yaw) * s * 1.1 + sin(yaw) * k, .1, pier[2] - sin(yaw) * s * 1.1 + cos(yaw) * k, .16, 1.2, .16);
+      let u = R.LONG - 75; while (u < R.LONG + 90 && wet(...far(u))) u += 1; const [lx, lz] = far(u), [wx, wz] = far(u - 7), yaw = Math.atan2(wx - lx, wz - lz); dock = { u, x: lx, z: lz, wx, wz, yaw, y: S.ground(...far(u + 2)),
+        cx: (lx + wx) / 2, cz: (lz + wz) / 2, sin: sin(yaw), cos: cos(yaw) }; yield;
+      const rel = (x, y, z) => [x - at[0], y - y0, z - at[1]], pier = rel(dock.cx, y0 + .4, dock.cz), sg = [...far(u + 3)], sp = rel(sg[0], S.ground(...sg), sg[1]);
+      T.box(STILL, 0x9c7d56, ...pier, PIER_W, .12, PIER_L, { ry: yaw });
+      const posts = [];
+      for (const side of [-1.1, 1.1]) for (const offset of [-3, 0, 3]) {
+        const x = pier[0] + dock.cos * side + dock.sin * offset, z = pier[2] - dock.sin * side + dock.cos * offset;
+        T.box(STILL, 0x6d5238, x, .1, z, .16, 1.2, .16);
+        posts.push([at[0] + x, at[1] + z]);
+      }
       T.box(STILL, 0x6d5238, sp[0], sp[1] + .7, sp[2], .1, 1.4, .1).box(STILL, 0x22304e, sp[0], sp[1] + 1.5, sp[2], 1.2, .8, .06, { ry: yaw }); T.lit = 1; T.skin(STILL, crescent(.26, .07).map(([x, y, z, a, b, c]) => [sp[0] + x, sp[1] + 1.5 + y - .05, sp[2] + z, a, b, c]), 5, false); T.lit = 0; yield;
       for (let i = 0; i <= BOATS; i++) { hull(T, i === BOATS ? OWN : 1 + i * PER, i); yield; if (i < BOATS) fleet[i] = { ...rider(T, 2 + i * PER, i), go: R.createBoat(...W(70 + i * 38, (i & 1 ? 1 : -1) * (26 + i * 6)), i * 1.3), want: i * 1.3, turn: 4 + i * 3 }; }
       S.mesh(OWN + 1, at[0], y0, at[1], { reach: 230 }); S.R.put(STILL, 0, 0, 0);
+      S.block(dock.cx, dock.cz, PIER_W / 2, PIER_L / 2, yaw, y0 + .46);
+      for (const [x, z] of posts) S.block(x, z, .08, .08, 0, y0 + .7);
+      S.block(...sg, .6, .05, yaw, y0 + sp[1] + 1.9);
       art = createGlow(THREE, 1500, 'morph', [at[0], y0, at[1]], { size: .55, reach: 210, name: 'visit-media-art' }); S.show(art.points);
       for (let i = 0; i < art.n; i++) { const s = (i + .5) / art.n, r = i % 4, q = R.along(s * R.LONG, i % 2 ? 2.05 : -2.05), y = deck + [-.6, -1.7 + .9 * Math.abs(sin(s * R.LONG / 22.4 * PI)), 1.25, .3][r]; art.from.set([q[0], y, q[1]], i * 3); art.to.set([q[0], y, q[1]], i * 3); art.seed.set([s, .5, .5, .5], i * 4); } art.touch(); yield;
       spray = createGlow(THREE, 1800, 'rain', [at[0], y0, at[1]], { size: .9, reach: 210, name: 'visit-fountain' }); S.show(spray.points); const pale = rgb(0xdcecff, 1), blue = rgb(0x8ab8e8, .8);

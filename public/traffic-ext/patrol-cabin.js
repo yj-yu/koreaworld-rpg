@@ -73,10 +73,11 @@ export function repaint(geo, to) {
   for (let i = 0; i < c.count; i++) if (k.getX(i) === 1) c.setXYZ(i, min(1, c.getX(i) / SILVER[0] * to[0]), min(1, c.getY(i) / SILVER[1] * to[1]), min(1, c.getZ(i) / SILVER[2] * to[2]));
 }
 
-export async function openPatrol({ THREE, scene, g, ag, veil, id = 'police_ev', paint = null }) {
+export async function openPatrol({ THREE, scene, g, ag, veil, id = 'police_ev', paint = null, needed = () => true }) {
   await g.ensureFleet?.();
+  if (!needed()) return null;
   let model = g.fleet?.model?.(id); const spec = g.fleet?.specs?.[id];
-  for (let i = 0; i < 40 && model?.userData.ph; i++) { await new Promise(r => setTimeout(r, 250)); model = g.fleet.model(id); } // 처음 쓰는 차는 모델을 받는 동안 기다린다
+  for (let i = 0; i < 40 && model?.userData.ph; i++) { await new Promise(r => setTimeout(r, 250)); if (!needed()) return null; model = g.fleet.model(id); } // 처음 쓰는 차는 모델을 받는 동안 기다린다
   if (!model || model.userData.ph || !spec) return null;
   const cabin = cabinOf(id, model, spec); if (!cabin || !ag.active) return null;
   const doors = [0, 1, 2, 3].map(i => model.getObjectByName('door-' + i)), lamp = ['red', 'blue'].map(c => model.getObjectByName('patrol-' + c)).filter(Boolean), body = model.getObjectByName('body'); if (!body) return null;

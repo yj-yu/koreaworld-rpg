@@ -1,4 +1,5 @@
 import { motionClock } from './motion-clock.js';
+import { cgcWalks } from './cheonggyecheon.js';
 import { FLEET_ORDER, setFleetSpecs, FleetSpecs } from './fleet/specs.js';
 import * as FleetModels from './fleet/models.js';
 import { fleetBrake, fleetNight } from './fleet/exterior.js';
@@ -196,7 +197,7 @@ export function createLazy(A) {
     npc: async current => {
       const { createNpcManager } = await extMod('npc');
       if (!current()) return null;
-      const npc = R.npc = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast);
+      const npc = R.npc = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast, null, cgcWalks());
       await npc.readyPromise;
       return current() ? npc : null;
     },

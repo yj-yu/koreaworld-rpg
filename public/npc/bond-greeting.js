@@ -127,6 +127,26 @@ export function pendingVisit(b, now) {
   return Number.isSafeInteger(at) && at > 0 && now >= at && now-at < 7*DAY &&
     !(b.need && seoulDay(b.at) === seoulDay(now)) && !b.greeted;
 }
+// A relay has its own timestamp. It can't buy another week for the
+// interrupted question or change the answer the friend was waiting for.
+export function unfinishedRequest(b, now) {
+  const q = b.unfinished || b;
+  return (b.unfinished || b.last === 'listen' || b.retry) &&
+    (q.need === 'quiet' || q.need === 'cheer' || q.need === 'joke') &&
+    Number.isSafeInteger(q.at) && q.at > 0 && q.at <= b.at && b.at <= now &&
+    now-q.at < 7*DAY && seoulDay(now) > seoulDay(q.at) ? q : null;
+}
+// Finish the invitation or friendship decision before inviting a reply.
+export const pendingRequest = (b, now) => !b.plan && !b.ask && !!unfinishedRequest(b,now);
+
+export function followUp(b, now, resume) {
+  if (resume) return '지난번에 하던 얘기, 마저 해도 돼요?';
+  if (b.status === 'cooling' && now-b.at >= 180000 && now-b.at < 7*DAY &&
+      (b.last === 'quiet' || b.last === 'cheer' || b.last === 'joke'))
+    return seoulDay(b.at) === seoulDay(now) ? '아까는 서로 말이 안 통했죠. 이제 좀 괜찮아졌어요.' :
+      '지난번엔 서로 말이 엇갈렸죠. 오늘은 제 얘기 좀 들어 줄래요?';
+}
+
 // The street and the conversation must agree on who is waiting for a reply.
 export function answeredPlan(r,plan,place,at) {
   return plan?.place === place && r?.place === place && r.ref === plan.at &&
@@ -135,13 +155,26 @@ export function answeredPlan(r,plan,place,at) {
     (r.kind === 'quiet' || r.kind === 'cheer' || r.kind === 'joke');
 }
 
+// The street invitation and the conversation panel read the same activity.
+export function conversationMood(actor) {
+  return {busy:actor.activity === 'commute_transit' || actor.activity === 'work_focus',
+    stressed:!!actor.sr || actor.mo < 0};
+}
+
 // Read only the approaching citizen's saved turn. No scan of neighbours or
 // extra timer. The winning speech bubble acknowledges this exact revision.
-export function bondGreeting(b, now, place) {
+export function bondGreeting(b, now, place, actor) {
   if (!Number.isSafeInteger(b?.at) || b.at > now) return;
   const status = bondStatus(b,now);
   if (status === 'hurt' || status === 'cooling') return {quiet:true};
   if (!pendingVisit(b,now)) return;
+  const pending = pendingRequest(b,now);
+  if (pending && actor && !b.walk && !b.walked) {
+    const { busy, stressed } = conversationMood(actor);
+    if (busy || stressed) return;
+  }
+  const resume = !b.walk && !b.walked && !b.plan && followUp(b,now,pending);
+  if (resume) return {line:resume,event:{type:'bondGreeting',bond:b,wave:false}};
   const kind = purpose(b);
   let line, wave = false;
   if (b.walked) line = kind === 'askQuiet' ? '그날은 나란히 걷는 것만으로도 참 편했어요.' :
@@ -221,6 +254,11 @@ export function bondStatus(b,now) {
   if (!Number.isSafeInteger(b?.at) || b.at > now) return 'new';
   if (b.status === 'hurt' || (b.status === 'cooling' && now - b.at < 180000)) return b.status;
   return b.friends ? 'close' : b.trust >= 4 ? 'trusted' : b.trust >= 2 ? 'friendly' : 'new';
+}
+
+export function needsSpace(bond, at) {
+  const status = bondStatus(bond, at);
+  return status === 'hurt' || status === 'cooling';
 }
 
 // Read the current body's bounded memory only when the messages app asks.

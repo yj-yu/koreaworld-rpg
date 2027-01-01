@@ -66,13 +66,14 @@ _LUNAR_NAMES = {"seollal": ("설날", "Seollal"), "buddha": ("부처님오신날
                 "chuseok": ("추석", "Chuseok")}
 
 # --- school vacations (ESTIMATED) -----------------------------------------------------------------------------
-# (start month, day, end month, day, korean, english), inclusive, same every year
+# (start month, day, end month, day, korean, english), inclusive, same every year (supports year wrap: Dec 24 to Mar 1
+# reflects late-December winter break start observed in Seoul OA-22784 kid cohort on 2026-12-26).
 SCHOOL_VACATIONS = (
-    (1, 6, 3, 1, "겨울방학", "school winter vacation (estimated)"),
+    (12, 24, 3, 1, "겨울방학", "school winter vacation (estimated)"),
     (7, 25, 8, 17, "여름방학", "school summer vacation (estimated)"),
 )
 
-# --- regional festivals (dates APPROXIMATE) -------------------------------------------------------------------
+# --- regional festivals (fallback rules APPROXIMATE; exact years below from TourAPI KorService2 / KTO DataLab) -
 # (sido, korean, english, rule, days). rule ("fixed", month, day) or ("nth", month, n, weekday 0 = Monday).
 FESTIVALS = (
     ("부산", "부산불꽃축제", "Busan Fireworks Festival", ("nth", 11, 2, 5), 1),
@@ -81,13 +82,31 @@ FESTIVALS = (
     ("경남", "진주남강유등축제", "Jinju Namgang Yudeung Lantern Festival", ("fixed", 10, 5), 14),
     ("충남", "보령머드축제", "Boryeong Mud Festival", ("fixed", 7, 25), 10),
     ("경북", "안동국제탈춤페스티벌", "Andong Mask Dance Festival", ("fixed", 9, 26), 10),
+    ("경북", "포항국제불빛축제", "Pohang International Fireworks Festival", ("fixed", 5, 30), 3),
     ("강원", "화천산천어축제", "Hwacheon Sancheoneo Ice Festival", ("nth", 1, 2, 5), 23),
+    ("강원", "태백산눈축제", "Taebaek Mountain Snow Festival", ("fixed", 1, 20), 13),
     ("대구", "대구치맥페스티벌", "Daegu Chimac Festival", ("fixed", 7, 2), 5),
     ("전북", "전주국제영화제", "Jeonju International Film Festival", ("fixed", 4, 30), 10),
     ("전남", "함평나비대축제", "Hampyeong Butterfly Festival", ("fixed", 4, 25), 11),
     ("인천", "인천펜타포트락페스티벌", "Incheon Pentaport Rock Festival", ("nth", 8, 1, 4), 3),
     ("제주", "탐라문화제", "Tamna Cultural Festival", ("fixed", 10, 4), 5),
+    # East Coast and Jeju New Year sunrise pre-positioning (Dec 31 eve + Jan 1 morning, KTO DataLab 2.25x to 5.85x)
+    ("강원", "동해안 새해 해맞이", "East Coast New Year Sunrise", ("fixed", 12, 31), 2),
+    ("경북", "호미곶 새해 해맞이", "Homigot New Year Sunrise", ("fixed", 12, 31), 2),
+    ("울산", "간절곶 새해 해맞이", "Ganjeolgot New Year Sunrise", ("fixed", 12, 31), 2),
+    ("부산", "해운대 새해 해맞이", "Haeundae New Year Sunrise", ("fixed", 12, 31), 2),
+    ("제주", "성산일출봉 새해 해맞이", "Seongsan Ilchulbong New Year Sunrise", ("fixed", 12, 31), 2),
 )
+
+# Measured year-specific festival windows verified via TourAPI KorService2 and KTO DataLab:
+# (korean_name, start_year) -> (start_date, duration_days). Falls back to FESTIVALS rule for other years.
+FESTIVAL_YEAR_OVERRIDES = {
+    ("부산불꽃축제", 2026): (dt.date(2026, 11, 7), 1),
+    ("포항국제불빛축제", 2026): (dt.date(2026, 11, 21), 1),
+    ("안동국제탈춤페스티벌", 2026): (dt.date(2026, 9, 24), 11),
+    ("태백산눈축제", 2026): (dt.date(2026, 1, 24), 9),
+    ("화천산천어축제", 2027): (dt.date(2027, 1, 9), 23),
+}
 
 # Approximate sido reference points (lat, lon) for daylight (provincial capital or main city).
 SIDO_LATLON = {
@@ -163,22 +182,28 @@ def holidays_of_year(year: int) -> dict[dt.date, list[tuple[str, str]]]:
 def school_vacation(date) -> tuple[str, str] | None:
     d = _date(date)
     for m0, d0, m1, d1, ko, en in SCHOOL_VACATIONS:
-        if dt.date(d.year, m0, d0) <= d <= dt.date(d.year, m1, d1):
-            return ko, en
+        if (m0, d0) <= (m1, d1):
+            if dt.date(d.year, m0, d0) <= d <= dt.date(d.year, m1, d1):
+                return ko, en
+        else:
+            if d >= dt.date(d.year, m0, d0) or d <= dt.date(d.year, m1, d1):
+                return ko, en
     return None
 
 
-def festivals_on(date, festivals=FESTIVALS) -> list[tuple[str, str, str]]:
-    """[(sido, korean, english), ...] of the festivals running on date (APPROXIMATE dates)."""
+def festivals_on(date, festivals=FESTIVALS, year_overrides=FESTIVAL_YEAR_OVERRIDES) -> list[tuple[str, str, str]]:
+    """[(sido, korean, english), ...] of the festivals running on date (uses TourAPI overrides when present)."""
     d = _date(date)
     out = []
     for sido, ko, en, rule, n in festivals:
         for y in (d.year - 1, d.year):  # a festival may start in the previous year
-            if rule[0] == "fixed":
-                s = dt.date(y, rule[1], rule[2])
+            ov = year_overrides.get((ko, y)) if year_overrides else None
+            if ov is not None:
+                s, dur = ov
             else:
-                s = _nth_weekday(y, rule[1], rule[2], rule[3])
-            if s <= d < s + dt.timedelta(days=n):
+                s = dt.date(y, rule[1], rule[2]) if rule[0] == "fixed" else _nth_weekday(y, rule[1], rule[2], rule[3])
+                dur = n
+            if s <= d < s + dt.timedelta(days=dur):
                 out.append((sido, ko, en))
                 break
     return out

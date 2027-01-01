@@ -158,6 +158,130 @@ const line = (stops, departures, offsets, extra = {}) => ({ stops, departures, o
   assert.deepEqual([leg.depart, leg.arrive, leg.estimated], [1449, 1457, false]);
 }
 
+{
+  // The other line's last feasible run is interpolated. Its published
+  // first run still saves a long wait, including a downstream boarding.
+  const alternative = line([7, 0, 1], [410, 440, 470], [0, 3, 11], {
+    departuresEstimated: true, publishedOrigins: [410, 470]
+  });
+  function journey(extra, at = 455) {
+    return createPlanner({ stops, routes: [
+      line([0, 1], [360], [0, 10]), line([2, 3], [at], [0, 9]), extra
+    ] }).plan(0, 3, 350);
+  }
+  const result = journey(alternative);
+  assert.deepEqual(result.legs.map(l => [l.depart, l.arrive]), [[413, 421], [421, 423], [455, 464]]);
+  assert.equal(result.legs[0].estimated, false);
+  assert.equal(journey(alternative, 424).legs[0].route, 0, 'preserve the walk and change margin');
+  assert.equal(journey({ ...alternative, publishedOrigins: [420] }).legs[0].route, 0, 'ignore absent runs');
+  assert.equal(journey({ ...alternative, areaId: 'other' }).legs[0].route, 0);
+}
+
+{
+  // A fully published service day can border an interpolated one.
+  function choice(today, extra, now, depart, onward) {
+    const routes = [
+      line([0, 1], [depart], [0, 10]), line([1, 3], [onward], [0, 10]),
+      line([0, 1], today, [0, 10], extra)
+    ];
+    const first = createPlanner({ stops, routes }).plan(0, 3, now).legs[0];
+    return [first.depart, first.estimated];
+  }
+  assert.deepEqual(choice([1430], { nextDepartures: [5], nextEstimated: true },
+    1390, 1400, 1460), [1430, false]);
+  assert.deepEqual(choice([35], { departuresEstimated: true,
+    previousDepartures: [1460], previousEstimated: false }, 0, 5, 50), [20, false]);
+  assert.deepEqual(choice([], { nextDepartures: [1, 5], nextEstimated: true,
+    publishedOrigins: [1441] }, 1390, 1400, 1460), [1441, false]);
+}
+
+{
+  // Pyeongchang, weekday snapshot. Keep the same destination arrival
+  // without taking the 08:41 bus. Stop-to-stop times remain estimates.
+  const file = new URL('../public/data/regional-transit/kr-gangwon-pyeongchang.json', import.meta.url);
+  const pack = withCalendar(JSON.parse(readFileSync(file)), { yesterday: 0, today: 1, tomorrow: 2 });
+  const trip = createPlanner(pack).plan(233, 244, 382);
+  assert.equal(trip.legs[0].depart, 634);
+  assert.equal(trip.arrive, 899);
+  assert.ok(trip.estimated);
+}
+
+{
+  // Saturday at Cheoram Middle and High School. The alternative boards
+  // across the road and skips the confirmed exit. The original bus stops
+  // here, with the same final arrival at Hwajeon Junction.
+  const file = new URL('../public/data/regional-transit/kr-gangwon-taebaek.json', import.meta.url);
+  const pack = withCalendar(JSON.parse(readFileSync(file)), { yesterday: 5, today: 6, tomorrow: 0 });
+  const trip = createPlanner(pack).plan(47, 150, 137, { transferArrival: 137 });
+  assert.equal(trip.status, 'ok');
+  assert.equal(trip.arrive, 579);
+  assert.equal(trip.legs[0].type, 'bus');
+  assert.equal(trip.legs[0].from, 47);
+}
+
+{
+  // Replanning after alighting: another line here can replace a walk
+  // across the road. Keep the later crossing and the same onward run.
+  const bays = [0, 60, 1000, 1100, 3000].map(x => ({ x, z: 0 }));
+  function resume(extra = {}, exit = bays, onward = 650) {
+    const routes = [
+      line([1, 2], [605], [0, 10]),
+      line([0, 2], [620, 639], [0, 7], extra),
+      line([3, 4], [onward], [0, 10])
+    ];
+    return createPlanner({ stops: exit, routes }).plan(0, 4, 600, { transferArrival: 600 });
+  }
+  // 639 would turn the initial five minutes into a 39-minute wait,
+  // exceeding the 33 minutes previously spent at the interchange.
+  assert.deepEqual(resume().legs.map(l => [l.type, l.from, l.to, l.depart, l.arrive]), [
+    ['bus', 0, 2, 620, 627], ['walk', 2, 3, 627, 629], ['bus', 3, 4, 650, 660]
+  ]);
+  for (const extra of [
+    { areaId: 'different' }, { departuresEstimated: true }, { offsetsEstimated: true },
+    { orderEstimated: true }, { departures: [639] }
+  ]) assert.equal(resume(extra).legs[0].type, 'walk');
+  assert.equal(resume({}, [{ ...bays[0], name: '종점(하차전용)' }, ...bays.slice(1)]).legs[0].type, 'walk');
+  assert.equal(resume({}, bays, 630).legs[0].type, 'walk');
+}
+
+{
+  const file = new URL('../public/data/regional-transit/kr-chungcheong-boryeong.json', import.meta.url);
+  const pack = withCalendar(JSON.parse(readFileSync(file)), { yesterday: 6, today: 0, tomorrow: 1 });
+  const trip = createPlanner(pack).plan(584, 345, 903, { transferArrival: 903 });
+  assert.deepEqual(trip.legs.map(l => [l.from, l.to, l.depart, l.arrive]), [
+    [584, 52, 911, 1018], [52, 345, 1200, 1261]
+  ]);
+  // Jeomchon to Salpojeong. Both buses call at the same bay, so the
+  // passenger can skip a 117 m crossing and still reach the last bus.
+  const stop = code => pack.stops.findIndex(s => s.id === 'boryeong-CNB' + code);
+  const through = createPlanner(pack).plan(stop(287011083), stop(287004041), 663);
+  assert.deepEqual(through.legs.map(l => [l.type, l.from, l.to, l.depart, l.arrive]), [
+    ['bus', stop(287011083), stop(296000062), 677, 687],
+    ['bus', stop(296000062), stop(287017558), 711, 728],
+    ['bus', stop(287017558), stop(287004041), 808, 810]
+  ]);
+}
+
+{
+  // At the second boarding the wait starts at 620, not the 600 query.
+  // The old eight-minute gap at the next stop permits 628 but not 629.
+  function transfer(depart, extra = {}) {
+    const routes = [
+      line([0, 1], [600], [0, 20]),
+      line([2, 3], [625], [0, 10]),
+      line([1, 3], [depart], [0, 8], extra),
+      line([3, 4], [643], [0, 10])
+    ];
+    return createPlanner({ stops, routes }).plan(0, 4, 600);
+  }
+  assert.deepEqual(transfer(628).legs.map(l => [l.from, l.to, l.depart, l.arrive]), [
+    [0, 1, 600, 620], [1, 3, 628, 636], [3, 4, 643, 653]
+  ]);
+  for (const original of [transfer(629), transfer(628, { areaId: 'other' }), transfer(628, { orderEstimated: true })]) {
+    assert.deepEqual(original.legs.map(l => l.type), ['bus', 'walk', 'bus', 'bus']);
+  }
+}
+
 // Reference search enumerates every run of every route in every round,
 // without the production reverse index, binary searches or spatial grid.
 // All fixture points lie on one meridian, so distances are known directly.

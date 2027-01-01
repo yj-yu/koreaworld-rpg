@@ -2251,6 +2251,7 @@
   "info": "가게"
  },
  "rooms": {
+  "guestroom": "guestroom",
   "skihouse": "ski",
   "conv": "conv",
   "cafe": "cafe",

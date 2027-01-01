@@ -19,7 +19,7 @@ for (const k of KEYS) {
     for (const [, f] of fonts) { assert.ok(files.has(f), `${k} ${f}`); used.add(f); }
     const size = fs.statSync(at(`public/data/street-signs/${name}.json`)).size; assert.ok(size <= LIMIT, `${name} ${size}`);
   }
-  assert.equal(signs.length, wallsOf(k).reduce((s, w) => s + w.signs.length, 0)); assert.ok(signs.length > 40, k);
+  assert.equal(signs.length, wallsOf(k).reduce((s, w) => s + w.signs.length, 0)); assert.ok(k === 'cartoon' ? signs.length === 0 : signs.length > 40, k); // the cartoon street only records painted walls that stay free
   for (const s of signs) for (const p of s[11]) if (p[0] === 'T') assert.ok(!/0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}/.test(p[1].replace(/[\x00-\x1f]/g, '')), 'no telephone number');
 }
 for (const f of used) files.delete(f);

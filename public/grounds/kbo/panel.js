@@ -1,9 +1,13 @@
 import { teams, hosts, positions, slot, sideOf, orderOf } from './teams.js';
 import { pitchCode, location, side } from './rules.js';
-import { record } from './book.js';
+import { touchline } from './touchline.js';
+import { badge, number, packStaff, left } from './lineup.js';
+import { record, totals } from './book.js';
 import { clamp } from './diamond.js';
 
 const words={
+  error:'실책',hbp:'몸에 맞는 공',picked:'견제사',returnSafe:'귀루 성공',insidePark:'그라운드 홈런',stretchOut:'추가 진루 아웃',
+  relief:'투수 교체',pinchHit:'대타',pinchRun:'대주자',replace:'수비 교체',upheld:'원심 유지',reversed:'판정 번복',
   ball:'볼',strike:'스트라이크',foul:'파울',miss:'헛스윙',walk:'볼넷',strikeout:'삼진',
   sacFly:'희생 플라이',sacBunt:'희생 번트',choice:'야수 선택',doublePlay:'병살',caught:'도루 실패',stolen:'도루 성공',
   ground:'땅볼 아웃',fly:'뜬공 아웃',single:'안타',double:'2루타',triple:'3루타',homer:'홈런',
@@ -78,6 +82,7 @@ export function panel(match,actions){
   const fielding=add(tactics,'div','kb-bags');
   const targets=['자동','1B','2B','3B','홈'].map((name,i)=>btn(fielding,'',name,()=>match.aim(i)));
   const go=btn(right,'kb-go','투구',()=>{});
+  const pad=touchline(match,screen,{add,btn,write,hide,tr,actions,events});
   const dialog=add(screen,'section','kb-dialog');
   let page='',current=1,type=0,zone=12,mode='',grid=[],size=5,notice='',until=0,listing='';
   let styleId=0,bookKey='',on=false,held=null,drawn=null;
@@ -87,6 +92,10 @@ export function panel(match,actions){
     page='';rebuild();
   }
   const label=n=>!n?tr('관람'):orderOf(n)===0?tr('투수'):digits('{n}번 타자',orderOf(n));
+  const nameOf=(role,book=match.book)=>{
+    const club=teams[match.s.clubs[sideOf(role)]];
+    return badge(number(book.roster,role))||(globalThis.__i18n?.on?club.english:club.names)[orderOf(role)].replaceAll('_',' ');
+  };
   function showBook(s,book){
     const inning=s.half>>1;
     const table=(header,rows)=>{
@@ -99,10 +108,11 @@ export function panel(match,actions){
       rows.forEach(([cells,active])=>row(cells,'td',active));
     };
     const columns=Array.from({length:Math.max(9,inning+1)},(_,i)=>i+1);
-    table(['',...columns,'R','H','BB'],s.clubs.map((id,i)=>{
-      const line=book.lines[i],arm=book.players[slot(1-i,0)];
+    table(['',...columns,'R','H','E','BB'],s.clubs.map((id,i)=>{
+      const line=book.lines[i],arm=totals(book,slot(1-i,0));
+      const errors=Array.from({length:10},(_,j)=>totals(book,slot(i,j)).e).reduce((a,b)=>a+b,0);
       return [[teams[id].code,...columns.map(n=>line[n-1]??(
-        n===inning+1&&i===side(s)?0:s.over&&!side(s)&&i&&n===inning+1?'X':'')),s.score[i],arm.h,arm.bb],i===side(s)&&!s.over];
+        n===inning+1&&i===side(s)?0:s.over&&!side(s)&&i&&n===inning+1?'X':'')),s.score[i],arm.h,errors,arm.bb],i===side(s)&&!s.over];
     }));
     if(book.partial)add(dialog,'p','',tr('득점은 전체 경기 기준입니다. 세부 기록은 합류 후 확인한 투구만 포함합니다.'));
     const tabs=add(dialog,'div','kb-tabs');
@@ -111,17 +121,23 @@ export function panel(match,actions){
       b.setAttribute('aria-pressed',String(i===current));
     });
     const arm=book.players[slot(current,0)],team=teams[s.clubs[current]];
-    add(dialog,'div','kb-arm',tr('투수')+'   '+arm.p+' P   /   '+arm.h+' H   '+arm.hr+' HR   '+arm.bb+' BB   '+arm.k+' K');
-    table([tr('타순'),'POS','AB','H','HR','RBI','BB','K','SB'],team.order.map((pos,i)=>{
+    add(dialog,'div','kb-arm',nameOf(slot(current,0),book)+'   '+arm.p+' P   /   '+arm.h+' H   '+arm.hr+' HR   '+arm.bb+' BB   '+arm.k+' K   '+arm.hbp+' HBP');
+    table([tr('타순'),'POS','AB','H','HR','RBI','BB','K','SB','HBP','E'],team.order.map((pos,i)=>{
       const role=slot(current,i+1),b=book.players[role];
-      return [[String(i+1)+(role===match.role?' *':''),positions[pos],b.ab,b.h,b.hr,b.rbi,b.bb,b.k,b.sb],!s.over&&role===match.batter];
+      return [[String(i+1)+(role===match.role?' *':''),positions[pos],b.ab,b.h,b.hr,b.rbi,b.bb,b.k,b.sb,b.hbp,b.e],!s.over&&role===match.batter];
     }));
+    add(dialog,'div','kb-arm',tr('남은 판독')+'   '+left(book.roster[current],s.half));
+    for(const c of book.changes.filter(c=>sideOf(c.role)===current)){
+      const n=c.outgoing||(globalThis.__i18n?.on?team.english:team.names)[orderOf(c.role)].replaceAll('_',' ');
+      add(dialog,'p','',(1+(c.half>>1))+'  '+tr(words[c.reason])+'   '+n+' → '+c.incoming+'   /   '+(orderOf(c.role)?c.stats.h+' / '+c.stats.ab+'  /  '+c.stats.rbi+' RBI':c.stats.p+' P  /  '+c.stats.k+' K'));
+    }
     add(dialog,'div','kb-arm',tr('최근 투구'));
     for(const p of book.history){
       const row=add(dialog,'div','kb-history');
       add(row,'b','',(p.half%2?'▼':'▲')+(1+(p.half>>1))+'  '+digits('{n}번 타자',p.order+1));
-      add(row,'span','',tr(types[p.type])+' '+p.speed+' km/h');
+      add(row,'span','',p.speed?tr(types[p.type])+' '+p.speed+' km/h':tr('견제'));
       add(row,'strong','',tr(words[p.kind])+(p.steal?' / '+tr(words[p.steal]):'')+(p.runs?' +'+p.runs:''));
+      if(p.review)add(row,'small','',tr(words[p.review]));
       if(p.exit)add(row,'small','',tr('타구')+'   '+p.exit.speed+' km/h   '+p.exit.angle+'°   '+p.exit.metres+' m');
     }
   }
@@ -158,13 +174,32 @@ export function panel(match,actions){
       const b=btn(list,'','',()=>pick(role));
       b.dataset.role=role;
       add(b,'b','',label(role));
-      add(b,'span','',positions[j?team.order[j-1]:0]);
+      add(b,'span','',positions[j?team.order[j-1]:0]+'  '+badge(number(match.book.roster,role)));
       if(busy)add(b,'small','',tr(role===match.role?'나':'참여 중'));
       b.disabled=busy&&match.role!==role;
       b.setAttribute('aria-pressed',String(role===match.role));
     }
     btn(dialog,'kb-watch','관람석에서 보기',()=>pick(0));
-    add(dialog,'p','',tr('한 자리만 맡습니다. 내 차례에 투구와 타격을 하고, 출루하면 도루를 시도하거나 수비 때 송구할 곳을 정할 수 있습니다. 빈자리는 AI가 맡습니다.'));
+    if(!s.over&&(!match.online||match.role&&sideOf(match.role)===current)){
+      const form=add(dialog,'div','kb-subs'),el=add(form,'select','');
+      el.setAttribute('aria-label',tr('교체할 선수'));
+      const bench=match.book.roster[current];
+      for(let j=0;j<=9;j++){
+        const id=slot(current,j),n=j?bench.bench.length:bench.arms;
+        if(n>=3||match.online&&match.owners.has(id)&&id!==match.role)continue;
+        const opt=add(el,'option','',positions[j?team.order[j-1]:0]+'  '+nameOf(id)+' → '+badge((j?4:1)+n));
+        opt.value=id;
+      }
+      if([...el.options].some(o=>+o.value===match.role))el.value=match.role;
+      const sub=btn(form,'','선수 교체',()=>{
+        if(match.changePlayer(+el.value)){note(match.mine?'선수 교체':'교체 요청');rebuild();}
+        else note('다음 투구 전에 교체하세요');
+      });
+      sub.disabled=!el.options.length||!!match.pitch;
+      form.hidden=!el.options.length;
+      if(!form.hidden)add(dialog,'small','',tr('투구 전 교체, 재출전 불가 (RP 구원투수 / UT 야수)'));
+    }
+    add(dialog,'p','',tr('한 자리를 맡아 투타와 주루, 수비를 직접 합니다. 조작하지 않으면 이동을 돕습니다.'));
     const details=add(dialog,'details','');
     add(details,'summary','',tr('2026년 3월 28일 실제 선발 명단'));
     const names=globalThis.__i18n?.on?team.english:team.names;
@@ -226,6 +261,7 @@ export function panel(match,actions){
     else if(e.code==='KeyV'&&!match.role&&!page&&!e.repeat)zoom.click();
     else if(e.code==='KeyB'&&!e.repeat){stats.click();}
     else if(page&&e.target.closest?.('#kbo-view'))return;
+    else if(!page&&pad.input(e)){}
     else if(!page&&e.code==='Space'&&!e.repeat)hit();
     else if(!page&&e.code==='KeyZ')actions.cycle();
     else if(!page&&!e.repeat&&e.code==='KeyR')match.stealBase();
@@ -258,6 +294,7 @@ export function panel(match,actions){
   return {
     get menu(){return !!page;},
     toggle(enabled){
+      pad.clear();
       magnification=1;write(zoom,'⊕ 1×');
       on=enabled;
       open.hidden=on;screen.hidden=!on;page='';rebuild();
@@ -267,13 +304,14 @@ export function panel(match,actions){
     step(){
       if(!on)return;
       const {s,time:t,preview:p,result,role}=match, shown=match.shown;
+      pad.step(page);
       hide(zoom,!!role);
       if(role&&magnification!==1){magnification=1;actions.zoom?.(1);write(zoom,'⊕ 1×');}
       const b=role===match.batter,arm=role===match.pitcher;
       const sent=!!match.command;
       const ready=!s.over&&!page&&!sent;
       drawGrid(ready&&arm&&!match.pitch?'pitch':ready&&b&&!match.bat?'bat':'');
-      const run=!page&&!!match.canRun,defend=!page&&!mode&&match.canField;
+      const run=!page&&!!match.canRun,defend=!page&&!mode&&match.canField&&!match.pitch;
       hide(tactics,!run&&!defend);
       hide(advance,!run);hide(fielding,!defend);
       if(run)advance.setAttribute('aria-pressed',String(!!match.attempt));
@@ -283,9 +321,9 @@ export function panel(match,actions){
       });
       const event=result&&t>=result.call?result.kind:match.last;
       const playing=p&&t>=-p.pitch.flight;
-      const speedText=playing?tr(types[p.pitch.type])+'  '+p.pitch.speed+' km/h':'';
+      const speedText=p?.pick?tr('견제'):playing?tr(types[p.pitch.type])+'  '+p.pitch.speed+' km/h':'';
       write(live,match.online?digits('함께하기 {n}명',match.count):tr('모의 경기'));
-      write(job,(role?teams[s.clubs[sideOf(role)]].code+'  ':'')+label(role));
+      write(job,(role?teams[s.clubs[sideOf(role)]].code+'  ':'')+label(role)+' '+badge(number(match.book.roster,role)));
       write(roster,tr(role?'역할 변경':'선수 참여'));
       if(speed.hidden!==match.online)speed.hidden=match.online;
       write(speed,actions.speed()+'×');
@@ -312,10 +350,18 @@ export function panel(match,actions){
       const currentCall=shown.over?outcome:result&&t>=result.call?
         (field?.wall?tr('펜스 반사')+'  /  ':'')+desc+(result.runs?'  +'+result.runs:''):
         playing?t<0?tr('투구 중'):field&&result?tr('인플레이'):tr('포구'):desc;
-      write(call,performance.now()<until?notice:currentCall);
+      const replay=match.replay;
+      const race=result?.race;
+      const disputed=race&&t>=result.call?(race.bag===4?tr('홈'):race.bag+'B')+' '+tr(race.call?'아웃':'세이프'):'';
+      const message=replay?replay.done?tr(words[result.review])+' / '+desc:
+        tr('비디오 판독')+'  '+(result.race.bag===4?tr('홈'):result.race.bag+'B')+'   ×0.25':
+        match.holding?tr('포구 성공'):disputed&&!shown.over?disputed+' / '+desc:currentCall;
+      write(call,performance.now()<until?notice:message);
       const hint=mode==='pitch'?'코스와 구종을 고르고 투구':mode==='bat'?'공이 흰 선에 닿을 때 스윙':run?'투구 전 도루를 선택하세요':defend?'공을 잡으면 던질 곳을 고르세요':role?'내 차례 외에는 자동 진행':'화면을 끌어 둘러보세요';
       const keys=doc.body.classList.contains('mb-touch')?'':mode==='pitch'?'   WASD / 1~5 / Space':mode==='bat'?'   WASD / 1~3 / Space':run?'   R':defend?'   0~4':role?'   K / B / Esc':'   K / B / V / Esc';
-      write(how,shown.over?tr('선수 참여 메뉴에서 새 경기를 시작하세요'):tr(hint)+keys);
+      const advice=pad.hint(doc.body.classList.contains('mb-touch'));
+      write(how,replay?tr('도착 시간 차이')+'  '+Math.round(Math.abs(result.race.margin)*1000)+' ms':
+        advice||(shown.over?tr('선수 참여 메뉴에서 새 경기를 시작하세요'):tr(hint)+keys));
       hide(timer,!mode||mode==='pitch'&&!match.online);
       if(mode){
         const f=mode==='pitch'?clamp((-t-(match.online?2.1:.95))/4):clamp(1+(t+.052)/1.2)*.88;
@@ -326,8 +372,8 @@ export function panel(match,actions){
           grid.forEach((el,i)=>el.classList.toggle('kb-pitch',i===(y-1)*3+x-1&&x>0&&x<4&&y>0&&y<4));
         }else for(const el of grid)el.classList.remove('kb-pitch');
       }
-      const members=[...s.clubs,match.count,+match.leader,+match.online,+s.over,...match.owners.keys()].join();
-      const posted=match.book.pitches+Number(shown!==s);
+      const members=[...s.clubs,packStaff(match.book.roster),+!!match.pitch,match.count,+match.leader,+match.online,+s.over,...match.owners.keys()].join();
+      const posted=match.t+'-'+Number(shown!==s);
       if(members!==listing||bookKey!==posted){
         const changed=members!==listing;
         listing=members;bookKey=posted;

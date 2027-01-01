@@ -141,3 +141,34 @@ body.kb-playing > :not(#c,#kbo-view,script,style,link) {visibility:hidden!import
   #kbo-view .kb-right{width:128px}
   #kbo-view .kb-nav button{padding:4px;font-size:11px}
 }
+
+/* On-field controls share the existing score strip and lower safe areas. */
+#kbo-view .kb-deck{position:absolute;inset:0;pointer-events:none}
+#kbo-view .kb-deck button{min-height:44px;min-width:44px;background:var(--kb);touch-action:none}
+#kbo-view .kb-deck :is(.kb-grab,.kb-dive,.kb-challenge,.kb-run button:last-child,.kb-manual[aria-pressed=true]){background:var(--lime);color:#102a25}
+#kbo-view :is(.kb-pick,.kb-challenge,.kb-manual,.kb-dive,.kb-run){position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--end) + 106px);display:flex;gap:5px;white-space:nowrap}
+#kbo-view .kb-manual{bottom:calc(var(--end) + 153px)}
+#kbo-view .kb-pick button{padding-inline:10px}
+#kbo-view .kb-field{position:absolute;bottom:var(--end);right:var(--gap);text-align:right}
+#kbo-view .kb-range{border-radius:8px;padding:5px 9px;background:var(--kb);font-size:13px;margin-bottom:6px;color:var(--lime)}
+#kbo-view .kb-grab{width:100%;font-size:18px;min-height:62px}
+#kbo-view .kb-grab[aria-pressed=true]{outline:3px solid #ffdc87}
+#kbo-view .kb-toss{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#kbo-view .kb-stick{position:absolute;bottom:var(--end);left:var(--gap);width:114px;height:114px;
+  border-radius:50%;display:grid;place-items:center;background:#07172999;border:2px solid #fff8;touch-action:none;pointer-events:auto}
+#kbo-view .kb-stick i{width:45px;height:45px;border-radius:50%;background:#e8fff0c9;box-shadow:0 3px 8px #0005}
+#kbo-view .kb-subs{display:flex;gap:8px;margin:10px 0;align-items:center}
+#kbo-view .kb-subs select{flex:1;min-height:44px;width:0}
+#kbo-view .kb-subs button{min-height:44px}
+#kbo-view .kb-box{width:min(620px,96vw)}
+#kbo-view .kb-table{min-width:340px}
+#kbo-view .kb-box{touch-action:pan-x pan-y}
+@media(max-width:740px) and (min-height:511px){
+  #kbo-view :is(.kb-field,.kb-stick,.kb-run,.kb-dive,.kb-challenge){bottom:calc(var(--end) + 105px)}
+  #kbo-view .kb-pick{bottom:calc(var(--end) + 305px)}
+  #kbo-view .kb-manual{bottom:calc(var(--end) + 163px)}
+}
+@media(max-height:510px){
+  #kbo-view .kb-deck button{font-size:12px;padding:6px}
+  #kbo-view .kb-stick{width:96px;height:96px}
+}

@@ -91,6 +91,197 @@ for (const [name, act] of Object.entries({ fly: w => { w.st.mode = 'fly'; }, tel
   assert.equal(w.S.busy, false, name); assert.equal(w.paid, 1, name); assert.equal(w.st.seat, null, name); assert.equal(w.S.crew.members?.length || 0, 0, name);
 }
 { const w = world(); w.arrest({ ready: () => false }); await w.go(12, () => !w.S.busy); assert.equal(w.paid, 1, '차에서 내리지 못해도 끝난다'); }
+// A real cell, including the door and both signs, with no street renderer.
+{
+  const { staying } = await import('../public/life/stay-room.js');
+  const { here } = await import('../public/online/place.js');
+  const pen = new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : t[k] ?? (() => {}) });
+  const panels = [], modes = new Set();
+  globalThis.document = {
+    createElement() { const c = { getContext: () => pen, style: {} }; panels.push(c); return c; },
+    getElementById: id => id === 'mini' ? null : {},
+    body: { classList: { add: (...a) => a.forEach(k => modes.add(k)), remove: (...a) => a.forEach(k => modes.delete(k)), toggle: (k, on) => on ? modes.add(k) : modes.delete(k) } },
+  };
+  let fail;
+  const render = () => { if (fail) throw Error('interrupted'); };
+  function setup(x = 25) {
+    const w = world({ bases: [{ name: 'local', x, z: 18 }] });
+    const g = Object.assign(globalThis.__game, { THREE, st: w.st, scene: new THREE.Scene(), heightAt: () => 0,
+      renderer: { render }, camera: new THREE.PerspectiveCamera(), keys: new Set() });
+    g.scene.add(g.getPerson());
+    return { w, g };
+  }
+  function clear(w, g) {
+    assert.equal(staying() === null, true, 'no room after the arrest ends');
+    assert.equal(here() === null, true);
+    assert.equal(g.renderer.render, render);
+    assert.equal(w.st.seat, null);
+    assert.equal(w.st.stay, null);
+    assert.equal(w.paid, 1);
+    assert.equal(modes.size, 0);
+    for (const p of panels) assert.ok(p.width * p.height <= 1);
+    assert.equal(g.getPerson().parent === g.scene, true);
+  }
+  function skip(w) {
+    assert.ok(w.arrest());
+    const j = w.S.job;
+    j.skip = true; w.S.frame(.05, 0, () => {});
+    return j.room;
+  }
+  try {
+    // A second citizen does not inherit a pending fine, a cell or its exit camera.
+    for (const phase of ['outside', 'waiting', 'cell']) {
+      const { w, g } = setup();
+      const ev = new EventTarget(), billed = [];
+      const { addEventListener, removeEventListener } = globalThis;
+      let wallet = 'first';
+      try {
+        globalThis.addEventListener = ev.addEventListener.bind(ev);
+        globalThis.removeEventListener = ev.removeEventListener.bind(ev);
+        assert.ok(w.arrest({ settle: () => billed.push(wallet) }));
+        const j = w.S.job;
+        if (phase !== 'outside') {
+          j.skip = true; w.S.frame(.05, 0, () => {});
+          if (phase === 'cell') { await j.room; assert.ok(staying()); }
+        }
+        ev.dispatchEvent(new Event('koop:body-save', { cancelable: true }));
+        // A save can be retried before the body actually changes.
+        ev.dispatchEvent(new Event('koop:body-save', { cancelable: true }));
+        wallet = 'second';
+        w.st.pos.x = 129; w.st.camDist = 18;
+        ev.dispatchEvent(new Event('koop:body'));
+        await j.room;
+        assert.deepEqual(billed, ['first'], phase);
+        assert.ok(!w.S.busy && !staying() && !w.st.seat && !w.st.stay, phase);
+        assert.equal(w.st.pos.x, 129);
+        assert.equal(w.st.camDist, 18);
+        assert.equal(g.renderer.render, render);
+      } finally {
+        w.S.dispose();
+        Object.assign(globalThis, { addEventListener, removeEventListener });
+      }
+    }
+    // Cross-tab replacement does not send an in-tab save or transfer a fine.
+    const { switchTo, swap } = await import('../public/god/body.js');
+    for (const rejoin of [false, true]) {
+      const { w, g } = setup();
+      const ev = new EventTarget(), db = new Map(), key = 'seoulworld.quests.v1';
+      const saved = ['localStorage', 'dispatchEvent', 'addEventListener', 'removeEventListener'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+      try {
+        const ls = { getItem: k => db.get(k) ?? null, setItem: (k, v) => db.set(k, String(v)), removeItem: k => db.delete(k) };
+        Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+        for (const name of ['dispatchEvent', 'addEventListener', 'removeEventListener']) globalThis[name] = ev[name].bind(ev);
+        switchTo('a'); ls.setItem(key, '{"won":200000}');
+        let cash = 200000;
+        ev.addEventListener('koop:body', () => cash = JSON.parse(ls.getItem(key)).won);
+        assert.ok(w.arrest({ settle: () => ls.setItem(key, JSON.stringify({ won: cash -= 50000 })) }));
+        const j = w.S.job;
+        j.skip = true; w.S.frame(.05, 0, () => {}); await j.room;
+        swap(ls, 'b', () => ({ [key]: { won: 700000 } }));
+        if (rejoin) {
+          switchTo('b');
+          assert.equal(cash, 700000);
+          assert.ok(!w.S.busy && !staying() && !w.st.seat);
+          assert.equal(g.renderer.render, render);
+        }
+        w.S.dispose();
+        assert.equal(JSON.parse(ls.getItem(key)).won, 700000, 'do not spend the new wallet');
+      } finally {
+        w.S.dispose();
+        for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+      }
+    }
+    for (const how of ['dispose', 'fly', 'travel']) {
+      const { w, g } = setup();
+      await skip(w);
+      const s = staying();
+      assert.ok(s?.crew && s.room, 'the room is ready before the story resumes');
+      assert.equal(w.S.job.S === s, true);
+      fail = true;
+      assert.throws(() => g.renderer.render(g.scene, g.camera), /interrupted/);
+      fail = false;
+      assert.equal(g.getPerson().parent === g.scene, true);
+      const officers = [...s.crew.list];
+      assert.equal(officers.length, 2);
+      let disposed = 0;
+      s.room.group.traverse(o => o.material?.map?.addEventListener('dispose', () => disposed++));
+      if (how === 'fly') { w.st.mode = 'fly'; w.S.frame(.05, 1, () => {}); }
+      if (how === 'travel') {
+        w.st.tpFrom = [10, 9]; w.st.camDist = 70; w.st.pos.x = 345;
+        assert.equal(w.st.seat(.05), false);
+        assert.equal(w.st.pos.x, 345);
+        assert.equal(w.st.camDist, 70);
+      }
+      w.S.dispose();
+      assert.ok(officers.every(m => m.gone && !m.o.parent));
+      assert.equal(s.crew.list.length, 0);
+      s.room.dispose();
+      assert.equal(disposed, 2);
+      clear(w, g);
+    }
+    {
+      const { w, g } = setup();
+      let built = 0, freed = 0;
+      const finish = [];
+      g.avatar.makeDouble = () => new Promise(resolve => finish.push(() => {
+        built++;
+        resolve({ obj: new THREE.Object3D(), dispose() { freed++; } });
+      }));
+      const room = skip(w);
+      for (let i = 0; i < 30 && finish.length < 2; i++) await tick();
+      assert.equal(finish.length, 2);
+      assert.ok(staying()?.crew);
+      w.S.dispose();
+      for (const late of finish) late();
+      await room;
+      await tick();
+      assert.equal(built, 2);
+      assert.equal(freed, built, 'late officers have no room to enter');
+      clear(w, g);
+    }
+    // The shader driver or arrival can answer after this service no longer owns the player.
+    for (const how of ['dispose', 'travel']) {
+      const { w, g } = setup();
+      let started, ready = false;
+      const waiting = new Promise(r => { started = r; });
+      Object.assign(g.renderer, { isWebGLRenderer: true, extensions: { has: () => true }, compile: () => [{}],
+        properties: { get: () => ({ currentProgram: { isReady() { started(); return ready; } } }) } });
+      const room = skip(w);
+      await Promise.race([waiting, room.then(() => assert.fail('never waited for a shader'))]);
+      assert.equal(staying(), null);
+      assert.equal(w.st.pos.x, 10, 'not yet in the cell');
+      if (how === 'travel') { w.st.tpFrom = [10, 9]; w.st.pos.x = 180; }
+      else w.S.dispose();
+      ready = true;
+      await room;
+      w.S.frame(.05, 1, () => {});
+      assert.equal(w.st.pos.x, how === 'travel' ? 180 : 10);
+      clear(w, g);
+    }
+    {
+      const { w, g } = setup(900);
+      let resolve, signal;
+      g.teleport = (x, z, prepared, opts) => new Promise(r => { resolve = r; signal = opts.signal; });
+      const room = skip(w);
+      for (let i = 0; i < 20 && !resolve; i++) await tick();
+      assert.ok(resolve);
+      w.S.dispose(); w.st.camDist = 22; resolve(false);
+      await room;
+      assert.equal(signal.aborted, true);
+      assert.equal(w.st.camDist, 22);
+      clear(w, g);
+    }
+    {
+      const { openPatrol } = await import('../public/traffic-ext/patrol-cabin.js');
+      let needed = true, builds = 0;
+      const g = { async ensureFleet() { needed = false; }, fleet: { model() { builds++; } } };
+      assert.equal(await openPatrol({ THREE, g, needed: () => needed }), null);
+      assert.equal(builds, 0, 'already in the cell when the car arrived');
+    }
+  } finally {
+    staying()?.close(); delete globalThis.document;
+  }
+}
 // ---- 유리와 무늬의 셰이더: 배포본은 three의 셰이더도 줄여서 void main(){ 로 쓴다. 자리를 못 찾으면 차 안 무늬가 통째로 안 그려진다 ----
 for (const main of ['void main() {', 'void main(){']) {
   const shader = { uniforms: {}, fragmentShader: `#include <common>\n${main}\n#include <map_fragment>\n#include <color_fragment>\n}` };

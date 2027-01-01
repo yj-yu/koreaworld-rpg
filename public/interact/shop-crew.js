@@ -18,7 +18,7 @@ const SKIS = ['#c8352c', '#2f62b8', '#e8e8e4'], hired = () => (random() < .62 ? 
 
 const ME = { me: true, slot: null }; // the player's place in the line, see join
 
-export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, occ, low, inDoor, say }) {
+export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, occ, low, inDoor, say, arrivals = [], alongAisle, guestSpeed }) {
   const cup = kind === 'cafe' || kind === 'ski'; // served as an order that is made and handed over
   const F = tillOf(room), shops = CREW.has(kind), stands = shops && kind !== 'cafe' ? standsOf(room) : [], line = shops ? queueOf(room, 5) : [], Q = [], cap = kind === 'ski' ? (low ? 4 : 9) : kind === 'cafe' ? (low ? 2 : 3) : low ? 4 : 7;
   const keeper = F?.clerk && P.filter(p => p.role === 'staff').sort((a, b) => hypot(a.x - F.clerk.x, a.z - F.clerk.z) - hypot(b.x - F.clerk.x, b.z - F.clerk.z))[0] || null;
@@ -26,7 +26,8 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
   const machine = room.machine || (kind === 'cafe' && F ? { x: F.post[0] - F.r[0] * 1.9, z: F.post[1] - F.r[1] * 1.9, yaw: F.yaw + PI, y: 1.12 } : null);
   let clock = 0, serving = null, chore = { k: '', t: 2, side: 0 }, arrive = rnd(3, 8), helping = null, aim = 0, aimT = 0, met = false, hello = -99, brewing = 0, player = { x: 0, z: 0, till: false }, shown = null;
   const crew = {
-    F, keeper, stands, line, cmd: null, stop: false, hurry: false,       // cmd: what till.js wants { to, look: [x, z], yaw, task, handAt, scanAt }
+    F, keeper, stands, line, depart, cmd: null, stop: false, hurry: false,       // cmd: what till.js wants { to, look: [x, z], yaw, task, handAt, scanAt }
+    get counterGood() { return serving?.good; }, get scanning() { return serving && serving.t >= .7 && serving.t < 2.9; },
     get busy() { return !!serving; }, get waiting() { return Q.length; },
     // The player joins the end of the line when others were first. ahead: how many are still before them, spot: where to stand
     join() { if (player.till || !Q.length || Q.includes(ME)) return false; ME.slot = null; Q.push(ME); return true; }, quit() { const i = Q.indexOf(ME); if (i >= 0) Q.splice(i, 1); },
@@ -70,10 +71,11 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     const give = s.give ||= world(...lift(F.give, .12)), scan = s.scan ||= world(...lift(F.scan, .12)), pay = s.pay ||= world(...lift(F.screen, .16));
     if (cup) {
       if (t < 2.2) p.task = 'till'; if (t > 1.2 && t < 2.4) { c.task = 'hand'; c.handAt = pay; }
-      if (t > 2.6) { done(c); brewing = max(brewing, 6); c.st = 'wait'; const off = aside(c); go(c, off[0], off[1], () => { c.face = F.yaw; c.wait = 7; c.after = () => { c.goods = { id: random() < .6 ? 'cup-iced' : 'cup', grip: 'cup' }; leave(c); }; }); }
+      if (t > 2.6) { done(c); brewing = max(brewing, 6); waitForCup(c, c.order, 7); }
       return;
     }
-    if (t < .7) { c.task = 'hand'; c.handAt = give; if (t > .4 && c.goods) { s.good = c.goods; c.goods = null; crew.onCounter?.(shown = s.good); } }
+    if (t > .4 && c.goods) { s.good = c.goods; c.goods = null; crew.onCounter?.(shown = s.good); }
+    if (t < .7) { c.task = 'hand'; c.handAt = give; }
     else if (t < 1.9) { p.task = 'scan'; p.handAt = scan; p.scanAt = scan; }
     else if (t < 2.9) { p.task = 'till'; c.task = 'hand'; c.handAt = pay; }
     else if (t < 3.6) { p.task = 'hand'; p.handAt = give; c.task = 'hand'; c.handAt = give; }
@@ -119,13 +121,119 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     if (Q.length >= line.length - 1) { p.wait = 2; p.after = () => next(p); return; }
     Q.push(p); p.st = 'queue'; p.slot = null;
   }
-  function look(p, s) {
-    p.face = s.yaw; p.spot = [s.x, s.z]; p.wait = rnd(1.6, 4.2);
-    p.after = () => {
-      if (random() < .2) { p.picks--; s.who = null; return next(p); } // only looked
+  function look(p, s, resume, away) {
+    p.face = s.yaw; p.spot = [s.x, s.z];
+    const finish = () => { p.picks--; s.who = null; next(p); };
+    const take = () => {
       p.task = 'hand'; p.handAt = world(...s.at); p.wait = .75;
-      p.after = () => { const w = wares[floor(random() * wares.length)]; if (w) { const g = goodOf(w); p.goods = { id: g.id, colour: g.colour, grip: wearable(g.id) }; } p.task = null; p.wait = rnd(.8, 2); p.after = () => { p.picks--; s.who = null; next(p); }; };
+      p.after = () => {
+        const w = wares[floor(random() * wares.length)];
+        if (w) {
+          const g = goodOf(w);
+          p.goods = { id: g.id, colour: g.colour, grip: wearable(g.id), sip: g.use === 'sip' };
+        }
+        p.task = null; p.wait = rnd(.8, 2); p.after = finish;
+      };
     };
+    if (resume?.item) { p.goods = resume.item; p.after = finish; }
+    else if (resume?.taking) take();
+    else {
+      p.wait = rnd(1.6, 4.2);
+      p.after = () => random() < .2 ? finish() : take(); // some only look
+    }
+    if (resume) p.wait = max(.01, resume.wait - away);
+  }
+  // People followed through the front door have first claim on existing
+  // places. The street keeps their route while the player is in the room.
+  const followed = [];
+  function follow(v) {
+    const { state: s, away } = v;
+    const stand = !cup && (s ? stands[s.shelf] : stands.find(o => !o.who));
+    const at = s || stand || line[Q.length];
+    if (!at || stand?.who) return;
+    // A customer just ahead of us cannot already be at a distant till.
+    const entering = !s && v.away * guestSpeed < hypot(at.x - inDoor[0], at.z - inDoor[1]);
+    const reached = s?.rank >= 0 && s.atTill + away >= 0;
+    const from = entering ? { x: inDoor[0], z: inDoor[1], yaw: PI } : reached && !s.paying ? F : at;
+    const p = add(v.a.npc, { x: from.x, z: from.z, yaw: from.yaw, role: 'cust', st: 'browse',
+      p: { shop: true, arrival: v, picks: stand ? 1 : 0 } });
+    followed.push(p);
+    if (entering) p.walked = away;
+    if (cup) p.order = s?.item || drink();
+    if (stand) {
+      stand.who = p;
+      if (entering || s?.walking) go(p, stand.x, stand.z, () => look(p, stand));
+      else look(p, stand, s, away);
+    } else if (!s) next(p);
+    else if (s.ready <= away) {
+      // A saved exit path was already walked in shop-people. A
+      // checkout that ended outside our view starts its exit here.
+      if (s.ready || !s.points) p.walked = away - s.ready;
+      p.goods = s.item; leave(p);
+    }
+    else if (cup && s.ready - away <= 7) {
+      const remaining = s.ready - away;
+      brewing = max(brewing, remaining - 1);
+      waitForCup(p, s.item, remaining);
+    } else {
+      if (!cup) p.goods = s.item;
+      p.resume = s.rank >= 0 ? max(0, s.atTill + away) : 0;
+      if (reached && !serving && !Q.length) {
+        p.st = 'pay'; p.slot = 0; p.face = F.yaw; Q.push(p);
+        serving = { p, t: p.resume };
+        if (p.resume > .4 && p.goods) { serving.good = p.goods; p.goods = null; }
+      } else next(p);
+    }
+    extra(p);
+  }
+
+  // Keep the item, position in line and remaining walk, never a room
+  // object, mesh or callback. Project the same single till in queue order
+  // while away. Walking and brewing can overlap. No player money changes.
+  function depart() {
+    if (!followed.length) return;
+    const service = cup ? 2.6 : 3.6;
+    let free = brewing;
+    for (const p of Q) {
+      if (p.me) continue;
+      if (serving?.p === p) p.atTill = serving.t;
+      else {
+        // First finish the path round the shelves to this place in
+        // line. Step up to the till only after the previous sale.
+        const points = p.pts?.slice(p.k);
+        const path = points?.length && alongAisle({ x:p.x, z:p.z, points }, Infinity, guestSpeed);
+        const x = path ? path.x : p.x, z = path ? path.z : p.z;
+        const last = hypot(x - F.x, z - F.z) / guestSpeed;
+        const arrival = path ? max(free, path.travel) + last
+          : p.slot > 0 ? free + last : max(free, last);
+        p.atTill = (p.resume || 0) - arrival;
+      }
+      free = service - p.atTill + (cup ? 6 : 0);
+    }
+    for (const p of followed) {
+      const { x, z, yaw, arrival, atTill } = p, rank = Q.indexOf(p), paying = serving?.p === p;
+      const item = p.goods || p.order || (paying && serving.good) || null;
+      const points = p.pts?.slice(p.k), walk = points ? alongAisle({ x, z, yaw, points }, Infinity, guestSpeed).travel : 0;
+      const ready = p.st === 'out' ? 0 : p.st === 'wait' ? max(.01, p.due - clock)
+        : rank >= 0 ? service - atTill + (cup ? 7 : 0) : undefined;
+      const from = rank >= 0 ? F : p;
+      const left = p.gone ? 0 : ready == null ? null : !ready && points ? walk
+        : ready + hypot(from.x - inDoor[0], from.z - inDoor[1]) / guestSpeed;
+      const shelf = stands.findIndex(o => o.who === p);
+      arrival.leave(clock, { x, z, yaw, points, item, paying, atTill: atTill || 0, rank, ready,
+        shelf, walking: p.mode === 'walk', wait: p.wait, taking: p.task === 'hand' }, left);
+    }
+  }
+  function drink() { return { id: random() < .6 ? 'cup-iced' : 'cup', grip: 'cup' }; }
+  function waitForCup(c, item, wait) {
+    c.st = 'wait'; c.due = clock + wait;
+    const off = aside(c);
+    go(c, off[0], off[1], () => {
+      // A drink is made while the customer walks aside, even if
+      // we entered again before they reached the pickup point.
+      c.face = F.yaw; c.wait = c.arrival ? max(.01, c.due - clock) : wait;
+      c.after = () => { c.goods = item || drink(); leave(c); };
+    });
   }
   function enter(now) {
     if (!now && (hypot(player.x - inDoor[0], player.z - inDoor[1]) < 1.3 || P.some(p => p.mode === 'stand' && hypot(p.x - inDoor[0], p.z - inDoor[1]) < .6))) return false; const c = pickCustomer(); if (c === false) return false; const round = kind === 'ski' ? visit() : null, at0 = now && cup && round?.[0] !== 'back' && (!round || random() < .4) && line[Q.length + 1], s = now && !round && stands.filter(s => !s.who)[0 | random() * stands.length], p = add(c, { x: (s || at0 || 0).x ?? inDoor[0], z: (s || at0 || 0).z ?? inDoor[1], yaw: (s || at0 || 0).yaw ?? PI, role: 'cust', st: 'browse', p: { shop: true, picks: cup ? 0 : 1 + floor(random() * 2.4), round } });
@@ -140,7 +248,7 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     // whoever stands at the till first is served first; the player holds the place while standing there
     const first = Q[0], mine = Q.includes(ME), atTill = first && !first.me && first.slot === 0 && first.mode === 'stand' && hypot(first.x - F.x, first.z - F.z) < .3; player.till = hypot(player.x - F.x, player.z - F.z) < .95 && !(first?.slot === 0);
     Q.forEach((p, i) => { if (serving?.p === p || p.me) return; const n = min(line.length - 1, i + (!mine && (player.till || crew.cmd && first?.slot !== 0) ? 1 : 0)); if (p.slot !== n && !(p.mode === 'walk' && !p.pts)) { p.slot = n; p.face = p.spot = null; go(p, line[n].x, line[n].z, () => { p.face = line[n].yaw; p.spot = [line[n].x, line[n].z]; }); } });
-    if (atTill && !serving && !crew.cmd && !crew.stop && brewing <= 0) { serving = { p: first, t: 0 }; first.st = 'pay'; }
+    if (atTill && !serving && !crew.cmd && !crew.stop && brewing <= 0) { serving = { p:first, t:first.resume || 0 }; first.st = 'pay'; }
   }
   // Out of the player's way, and back to their place afterwards. Nobody stands inside anybody else.
   function room_(p, dt) {
@@ -173,6 +281,14 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     if (p.look && q.mode !== 'sit') q.hdY = max(-1, min(1, ang(atan2(p.look[0] - p.x, p.look[1] - p.z) - p.yaw))) * .8;
     if (p === keeper && clock - (p.nodAt ?? -9) < NOD) { const u = (clock - p.nodAt) / NOD; q.nod = .85 * sin(PI * u) ** 2; q.lean = .05 * sin(PI * u) ** 2; q.smile = .8; }
   }
-  if (shops && keeper) { aim = min(cap, Math.round(occ() * cap * rnd(.9, 1.4))); aimT = 25; for (let i = 0; i < aim; i++) if (!enter(true)) break; }
+  if (shops && keeper) {
+    const rank = v => v.state?.rank >= 0 ? v.state.rank : line.length;
+    for (const v of arrivals.sort((a, b) => rank(a) - rank(b))) {
+      if (followed.length >= cap) break;
+      follow(v);
+    }
+    aim = min(cap, Math.round(occ() * cap * rnd(.9, 1.4))); aimT = 25;
+    for (let i = followed.length; i < aim; i++) if (!enter(true)) break;
+  }
   return crew;
 }

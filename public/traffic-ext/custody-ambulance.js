@@ -44,7 +44,7 @@ export function createTrail() {
 }
 
 export function createDowned({ c, crew, dispatch, toast, H }) {
-  const { st, agents } = c, P = st.pos, { wait, until, walk, getIn, getOut, walkIn, hold, wayIn, still, toLane, officers, say, lock, openPatrol } = H;
+  const { st, agents } = c, P = st.pos, { wait, until, walk, getIn, getOut, walkIn, hold, wayIn, still, toLane, officers, say, lock, requestPatrol } = H;
   const lying = () => CA.of('player');
   const body = e => { const hx = -sin(e.yaw), hz = -cos(e.yaw); return { hx, hz, cx: e.x + hx * .38, cz: e.z + hz * .38 }; };
 
@@ -109,9 +109,9 @@ export function createDowned({ c, crew, dispatch, toast, H }) {
   }
   const inBox = (a, x, z, r) => { const m = a.motion, dx = x - m[4], dz = z - m[6], f = dx * m[7] + dz * m[8], s = dx * m[8] - dz * m[7]; return Math.abs(f) < a.len / 2 + r && Math.abs(s) < a.wid / 2 + r; };
   function* driver(j) {
-    const { a } = j; j.car = 'wait'; j.lead = 'no';
+    const { a } = j; j.lead = 'no';
     if (!j.ag?.active || j.ag.spawnN !== j.spawn) { j.car = null; return; }
-    j.lead = 'soon'; openPatrol({ ag: j.ag }).then(k => { if (j.end) k?.dispose(); else j.car = k; }, () => { j.car = null; });
+    j.lead = 'soon'; requestPatrol(j);
     yield* until(j, () => j.car !== 'wait', 12); if (!j.car || j.car === 'wait') { j.car = null; j.lead = 'no'; return; }
     yield* getIn(j, a, 0, true); j.lead = (yield* moveUp(j, j.amb)) ? 'set' : 'no';
   }

@@ -69,6 +69,8 @@ const scene = new THREE.Scene();
 const G = { THREE, scene, st: { pos: { x: hd.x + 30, z: hd.z }, mode: 'walk' }, env: { tod: 'noon' }, weather: { mode: 'clear' }, heightAt: () => 2, coverAt: () => 1, streamer: { collider: { kindAt: () => 0, roofAt: () => -Infinity } }, traffic: { riding: null, agents: [] } };
 const all = [], paid = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
+const fun = [];
+G.life = { act: name => fun.push(name) };
 const cd = createCityDiscovery({ toast: m => all.push(m), toXZ, G, reward: (x, w) => paid.push([x, w]), teleport: () => {} });
 const box = els.find(o => o.id === 'journey-kite'); assert.ok(box);
 const key = (o = {}) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyN', key: 'N', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, repeat: false }, o));
@@ -94,6 +96,7 @@ for (let i = 0; i < 200 && !all.length; i++) { run(500); poll(); if (cd.kite.kit
 assert.deepEqual(all, [`🪁 부산 하늘에 연을 ${HOLD_S}초 띄웠어요 (연날리기 도시 1곳) +${KITE_XP} XP`]); assert.deepEqual(paid, [[KITE_XP, 0]]);
 assert.ok(JSON.parse(mem.get([...mem.keys()].find(k => mem.get(k).includes('"kite"')))).kite.cities['부산']);
 assert.ok(cd.kite.kite, 'keeps flying after the stamp');
+assert.deepEqual(fun, ['fun'], 'poll and animation frame share one result');
 // 안 당기면 떨어짐: 칸 안내, 메시 치움, 프레임 멈춤
 for (let i = 0; i < 400 && cd.kite.kite; i++) { run(500); poll(); }
 assert.equal(cd.kite.kite, null); assert.equal(scene.getObjectByName('journey-kite'), undefined); assert.equal(rafQ.length, 0);
@@ -174,6 +177,21 @@ for (let i = 0; i < 200 && paid.length === 1; i++) {
   run(500); poll();
   if (cd.kite.kite?.dip && T >= cd.kite.kite.dip.t) key();
 }
+assert.equal(paid.length, 2);
+assert.deepEqual(fun, ['fun', 'fun']);
+box.on.click({ target: { dataset: { kite: 'land' }, closest: () => null } });
+poll(); key();
+assert.ok(cd.kite.kite);
+G.st.tpFrom = [];
+run(80);
+assert.equal(cd.kite.kite, null, 'the old flight ends before the next poll');
+assert.equal(scene.getObjectByName('journey-kite'), undefined);
+poll(); key();
+for (let i = 0; i < 200 && fun.length === 2; i++) {
+  run(500); poll();
+  if (cd.kite.kite?.dip && T >= cd.kite.kite.dip.t) key();
+}
+assert.deepEqual(fun, ['fun', 'fun', 'fun'], 'repeat flight in the same city');
 assert.equal(paid.length, 2);
 assert.ok(cd.kite.cities().includes(a.city));
 assert.ok(!cd.kite.cities().includes(b.city));

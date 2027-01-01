@@ -29,8 +29,8 @@ export function beside(f, side, t, q) {
 
 const toRoad = (x, z) => { let d = 60; for (const q of roadsRound(x, z, 60)) d = Math.min(d, max(0, q.d)); return d; };
 
-/** { front, things: [{ shape, side, u, v, w, d }] } u, v: the middle in the frame of the building */
-export function millYard(kind, house, taken) {
+/** list: rows like those of THINGS. { front, things: [{ shape, side, u, v, w, d }] } u, v: the middle in the frame of the building */
+export function millYard(kind, house, taken, list = THINGS[kind]) {
   const f = frameOf(house.box);
   const land = survey(f.x, f.z, max(f.w, f.d) / 2 + 40, { except: house.P, taken, any: true });
   const fits = (side, t, w, d) => {
@@ -45,7 +45,7 @@ export function millYard(kind, house, taken) {
   });
   const front = sides.sort((a, b) => a.cost - b.cost || a.side - b.side)[0].side;
   const things = [];
-  for (const [shape, w, d, ahead] of THINGS[kind]) {
+  for (const [shape, w, d, ahead] of list) {
     if (shape.startsWith('bins') && things.some(q => q.shape.startsWith('bins'))) continue;
     const order = ahead ? [front] : [(front + 2) % 4, (front + 1) % 4, (front + 3) % 4];
     place: for (const side of order) {

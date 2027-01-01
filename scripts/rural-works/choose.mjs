@@ -57,9 +57,8 @@ function facing(q, stops) {
   return (sx - q.x) * sin(q.yaw) + (sz - q.z) * cos(q.yaw) < 0 ? { ...q, yaw: q.yaw + PI } : q;
 }
 
-/** { x, z, yaw, w, d } or null */
-export function plot(kind, stops, taken) {
-  const reach = REACH[kind];
+/** { x, z, yaw, w, d } or null. sizes and reach: those of the kind, or of another layer that looks for ground by the same rule */
+export function plot(kind, stops, taken, sizes = SIZES[kind], reach = REACH[kind]) {
   const [cx, cz] = middle(stops);
   const wide = reach + max(...stops.map(s => hypot(s.x - cx, s.z - cz)));
   const land = survey(cx, cz, wide + 60, { taken });
@@ -75,7 +74,7 @@ export function plot(kind, stops, taken) {
           if (!land.at(x, z)) continue;
           const d = toStops(stops, x, z);
           if (d > reach) continue;
-          SIZES[kind].forEach(([w, deep], i) => {
+          sizes.forEach(([w, deep], i) => {
             const cost = d + i * STEP;
             if (cost > reach || best && cost >= best.cost - 1e-6) return;
             const hard = yard(land, x, z, yaw, w, deep);
@@ -124,7 +123,7 @@ function segment(x, z, P, i) {
 const FLOOR = { mill: [70, 900], rpc: [250, 5000] };
 
 /** The building of a mill: { P, h, box } or null */
-export function millHouse(kind, stops) {
+export function millHouse(kind, stops, taken = []) {
   const [cx, cz] = middle(stops);
   const [least, most] = FLOOR[kind];
   let best = null;
@@ -136,6 +135,7 @@ export function millHouse(kind, stops) {
     if (d > REACH[kind]) continue;
     const box = boxOf(P);
     if (box.fill < .86 || box.hw < 3.2 || box.hl > box.hw * 5) continue;
+    if (taken.some(([x, z, r]) => hypot(x - box.x, z - box.z) < r)) continue;
     const cost = d + (use === GENERAL ? 18 : 0) - min(A, kind === 'rpc' ? 2500 : 500) / 25;
     if (!best || cost < best.cost) best = { P, h, box, cost, d };
   }

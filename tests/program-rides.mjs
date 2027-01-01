@@ -84,6 +84,7 @@ console.log({n, routes, pins, rural, districts:districts.size, counties:counties
 async function olderWebView() {
   const nodes = [];
   const ownerDocument = {
+    createDocumentFragment() { return { append() {} }; },
     createElement(tag) {
       const element = { tag, ownerDocument, style: {}, append() {}, replaceChildren() {}, setAttribute() {} };
       nodes.push(element);

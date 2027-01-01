@@ -122,6 +122,39 @@ html body #npc-drawer .npc-switch { display: none; }
   #npc-drawer .npc-pane { padding-block: 5px; gap: 5px; }
 }
 
+/* The transcript is anchored at the latest reply. A translated choice can
+   wrap a line later, after the browser has already placed the scroll box. */
+#npc-drawer .npc-pane:has(> #ni-st > [data-bond]) #ni-chat {
+  flex-direction: column-reverse;
+  overflow-anchor: none;
+}
+body:not(.kb-open) #npc-drawer:not(.at-table) #ni-st:has(> [data-bond=quiet], > [data-bond=askQuiet]) {
+  container: npc-replies / inline-size;
+}
+@container npc-replies (min-width: 404px) {
+  #npc-drawer #ni-st > button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 7px;
+    text-align: center;
+  }
+}
+@media (min-height: 660px) {
+  body:not(.kb-open) #npc-drawer:not(.at-table) #ni-st:has(> [data-bond=quiet], > [data-bond=askQuiet]) {
+    flex-wrap: wrap;
+  }
+  @container npc-replies (width < 404px) {
+    #npc-drawer #ni-st > button {
+      flex: 1 0 calc(50% - 3px);
+      min-width: 0;
+      min-height: 44px;
+      overflow-wrap: anywhere;
+      text-align: center;
+    }
+  }
+}
+
 /* Settings. Keep each label and switch together, even in a single column. */
 #ui-menu [data-p=set] { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 14px; }
 #ui-menu .pref-col { display: grid; align-content: start; gap: 14px; min-width: 0; }

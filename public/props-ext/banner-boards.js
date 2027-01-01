@@ -238,7 +238,7 @@ export function createBannerBoards({ THREE }, scene) {
         if ((x - px) ** 2 + (z - pz) ** 2 > RR * RR || n + ROWS * 2 > MAXB * ROWS * 2) continue;
         if (placed.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < MIN_D * MIN_D)) continue;
         const ux = Math.sin(yaw), uz = Math.cos(yaw);
-        let blocked = false;
+        let blocked = !!globalThis.__marketFloor?.(x, z, 0); // not in the booths of a market (markets/floor.js)
         for (const [ax, az, r] of avoid) {
           const dx = ax - x, dz = az - z, a = dx * ux + dz * uz, b = -dx * uz + dz * ux;
           if (Math.abs(a) < SPAN / 2 + r && Math.abs(b) < r + .3) { blocked = true; break; }
@@ -304,7 +304,7 @@ export function createBannerBoards({ THREE }, scene) {
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.roadsOfChunk || !sr.collider?.kindAt || !g.heightAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
-    const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3) + ',' + (g.streetlights?.version || 0); // the posts
+    const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3) + ',' + (g.streetlights?.version || 0) + ',' + (scene.userData.marketFloorTurn || 0); // the posts, a market come or gone
     if (k === key) return;
     key = k;
     if (!rebuild(P.x, P.z)) key = '';

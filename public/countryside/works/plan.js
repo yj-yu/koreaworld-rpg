@@ -22,7 +22,7 @@ function side(u, v, turn, long, gap) {
 }
 
 /** The fence on four sides and the gate, its middle at u */
-function enclosure({ w, d, sign }, u) {
+export function enclosure({ w, d, sign }, u) {
   const [a, b] = [w - 2 * EDGE, d - 2 * EDGE];
   return [
     ...side(0, b / 2, 0, a, [u - GATE / 2 - SIGN, u + GATE / 2 + .4]), ...side(0, -b / 2, 0, a),

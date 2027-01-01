@@ -72,9 +72,10 @@ export function stepGuest(q, kinds, dt) {
   let a = q.lk;
   if (!a) {
     const npc = q.npc || { uuid: String(q.uid || q.id), age: q.age || (q.kid ? 9 : 40), sex: q.sex || '여자' };
-    const arch = pickCitizenArchetype(npc), kind = kinds.get(arch);
+    const arch = q.streetLook?.arch ?? pickCitizenArchetype(npc), kind = kinds.get(arch);
     if (!kind) return;
-    const hs0 = hashString(npc.uuid), h = kind.h, hs = realHs(npc, hs0, h), hM = h * hs;
+    // Match mkA. A passer-by's clothes use the walking seed, height uses the citizen's ID.
+    const id = hashString(npc.uuid), hs0 = q.streetLook?.hs0 ?? id, h = kind.h, hs = realHs(npc, id, h), hM = h * hs;
     a = q.lk = { npc, arch, hs0, hs, hM, ...lookFor(npc, arch, hs0, hM), x:q.x, z:q.z, p:q.p || 0, _av:0, _held:NOBODY,
       guestScene:q.guestScene, guestLayer:q.guestLayer };
     if (q.duty || q.free) { // free: empty hands and no bag, as on a ride

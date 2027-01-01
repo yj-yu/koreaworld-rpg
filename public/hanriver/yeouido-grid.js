@@ -658,6 +658,10 @@ function makeGrid(T,scene,tools,grove,existing,getMeter,cells){
     const m=packedMesh(T,scene,'grid-'+group.id,data);
     if (data.cut?.length && !globalThis.__game?.renderer?.isWebGPURenderer) viewRuns(T,m,data.cut,true);
     m.receiveShadow=true;
+    // The fallback street remains under this group. Its two-pixel
+    // depth bias can hide a whole crossing at a grazing angle, even
+    // when the paint is 5 cm higher. Match roadDepth on attachment.
+    Object.assign(m.material,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
     m.material.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec2 gridXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ngridXZ=position.xz;');

@@ -9,7 +9,8 @@
 ### 플레이 중 확인하기
 
 - 혼자 플레이할 때는 휴식 중인 이웃이 대화를 마치는지 지켜본다. 처음 인사할 때 상대가 점심을 먹으러 나왔거나 장을 보는 중이면 그 일과가 화제가 되기도 한다. 다른 날 다시 만나면 인사와 화제가 달라질 수 있다. 각자 행선지가 달라도 보도가 잠시 겹치면 나란히 걷는다. 옆에서 인사를 받기만 한 사람은 아직 친구가 아니다.
-- [공유 서버](SHARED-WORLD.md#run)에서 길에 있는 대표 시민에게 “동네에 친구가 있어요?”, “누구랑 다퉜어요?”, “이직을 생각해요?”라고 물어본다. 그 시민이 겪은 일이 있을 때만 대답이 달라진다. 서버가 없는 게임에서도 로컬 친구에 관해 물을 수 있다.
+- [공유 서버](SHARED-WORLD.md#run)에서 길에 있는 대표 시민에게 “동네에 친구가 있어요?”, “누구랑 다퉜어요?”, “이직을 생각해요?”라고 물어본다. 그 시민이 겪은 일이 있을 때만 대답이 달라진다. 혼자 플레이할 때도 친구와 아직 풀지 못한 다툼에 관해 물을 수 있다.
+- ‘마음 나누기’에서 친구가 부탁을 다시 설명하면 답하기 전에 대화를 닫아 본다. 다음 날 ‘이야기 마저 듣기’를 누르면 그 설명에서 이어진다. 그사이 내가 위로를 받거나 안부를 주고받아도 친구의 부탁과 남은 답변 기회는 그대로다. 친구가 되자는 제안을 받았다면 먼저 그 제안에 답하면 된다. 처음 부탁을 기억하는 기간은 일주일이다.
 - 이름을 소개하거나 이미 한 약속을 지킬 때는 그 대화가 우선이다. 공유 시민에게 근황을 물을 때는 대표 시민의 번호만 조회한다. 이 조회로 질문 내용이나 주제를 보내지 않는다.
 - 같은 번호가 다른 월드에서 다른 사람일 수 있다. 공유 시민과 플레이어 사이의 별명, 약속, 대화와 사고 기억은 현재 방문과 몸에만 남는다. 공유 시민으로 직접 살아갈 때는 월드와 시민 번호, 그 시민을 대표하는 개별 인물 번호로 이 기기의 몸을 구분한다. 이어하기는 같은 월드에 다시 연결해서 그 사람임을 확인할 수 있을 때만 가능하다. 예전 저장에 월드가 없으면 새 월드의 시민에게 그 돈이나 기억을 자동으로 옮기지 않는다. 서버가 바뀌면 창을 닫고 이전 답변이 늦게 도착해도 표시하지 않는다. 공유 시민끼리 쌓은 관계는 서버에서 이어진다. 개인 저장 파일의 기존 이웃과 약속도 그대로 남는다.
 
@@ -30,7 +31,9 @@
 
 Two people may have reasons to return to the same place. Neither owes the other a conversation. The distances, timings, psychological thresholds and occupational estimates below are modelling assumptions. No event calendar, designated pair or friendship quota drives the outcomes.
 
-**Try it.** Watch neighbours finish talking on breaks, then meet on another day. A first greeting can pick up on the listener's current lunch break, shopping trip, cafe stop or park visit. Where an open pavement and both plans permit it, they may walk together even when heading to different activities. Ask a nearby primary resident “Have you made any friends?”, “Did you have a fight?” or “Are you changing jobs?” The ordinary reply remains available without a matching experience. Local play supports the friendship question. The other experiences require a running [shared world](SHARED-WORLD.md#run).
+**Try it.** Watch neighbours finish talking on breaks, then meet on another day. A first greeting can pick up on the listener's current lunch break, shopping trip, cafe stop or park visit. Where an open pavement and both plans permit it, they may walk together even when heading to different activities. Ask a nearby primary resident “Have you made any friends?”, “Did you have a fight?” or “Are you changing jobs?” The ordinary reply remains available without a matching experience. In solo play, ask about friends and unresolved arguments with them. Career advice requires a running [shared world](SHARED-WORLD.md#run).
+
+Try leaving a conversation just after a friend explains what they need a second time. Hear them out the next day. You can ask for support, send or receive a greeting, or answer an offer of friendship first. You still have one chance to respond to the original request, within seven days of the question.
 
 | Decision | Evidence and limits |
 | --- | --- |
@@ -57,11 +60,19 @@ Two people may have reasons to return to the same place. Neither owes the other 
 
 다툰 두 사람이 새 직장에서 만나면 일 이야기는 해도 나란히 걷지는 않는다. 같은 집에 살게 돼도 마찬가지다. 사과를 주고받은 뒤에는 함께 걸을 수 있다. 아래 검사는 같은 두 사람이 다시 만날 조건을 만들어 선택을 확인한다. 실제 거리에서 만나는 빈도는 측정하지 않았다.
 
+`node tests/npc-meal-integration.mjs`에서 6일째에 다툰 친구에게 “누구랑 다퉜어요?”라고 묻는다. 그날 또 만나면 한 사람이 시간을 달라고 하고 두 사람은 각자 갈 길을 간다. 7일째에 사과가 끊기면 저장하고 다시 만나도 서먹하다. 둘 다 사과하면 그날부터 사흘 뒤까지 화해했다고 답한다. 소식을 늦게 들은 사람이 먼저 묻고 나중에 자기 말투를 사과한다. 소식을 전한 친구는 연락하지 못한 일을 사과한다. 다툼 중인 관계에만 어느 쪽이 섭섭했는지 표시하고, 화해하면 표시를 지우고 날짜를 남긴다. 예전 저장에 이 표시가 없으면 구체적인 잘못을 누구에게도 돌리지 않는다. 다른 친구가 있으면 “동네에 친구 있어요?”에는 그 인연을 떠올린다.
+
+직접 말을 걸어 응원을 부탁한 친구에게 농담으로 답한 뒤 창을 닫아 본다. 다음 날부터 일주일이 지나기 전에 다시 만나면, 여유가 있는 친구는 ‘이야기 마저 듣기’에서 그 부탁을 이어 간다. 버튼을 누르는 사이 친구가 일을 시작해도 남은 답변 기회는 그대로다. 새 질문을 고르면 오늘의 대화가 시작된다.
+
 **When a visitor leaves early**
 
 In solo play, two neighbours remember a conversation they finished even if a newcomer walks away to check a phone. An unanswered greeting makes no promise. After three more chats on the way to work, one of the three existing records can still recall a shared break. A second conversation on a break another day can turn recognition into friendship.
 
 After a quarrel, the two can discuss work without leaving together. A new job or a shared home cannot settle the dispute. Once both people finish making up, they can walk together again. The tests arrange opportunities to meet and check what happens next. They do not estimate how often those opportunities occur.
+
+Run `node tests/npc-meal-integration.mjs`. Ask “Did you have a fight?” after the argument on day six. When they meet again that day, one asks for time and they go their separate ways. If the apology on day seven is interrupted, the answer survives a reload. After both finish apologizing, each remembers making up that day and for the next three days. The friend who heard last asks the question and later apologizes for speaking sharply. The other apologizes for losing touch. The pair record tracks who was upset only until they make up, when a date replaces that flag. Older saves with no flag use a mutual apology. Run `node tests/regional-neighbors.mjs` to check both speakers in both encounter orders on both days. If another friendship is intact, “Have you made any friends?” brings it up.
+
+Try a joke when a friend needs encouragement, then close the conversation. Meet again on a later day within a week and choose “Hear the rest” when the friend has time. If work starts just as you tap, the earlier request and the remaining chance to answer survive. Asking a new question starts today's conversation instead.
 
 **하루가 바뀌면**
 

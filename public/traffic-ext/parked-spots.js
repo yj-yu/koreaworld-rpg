@@ -10,6 +10,8 @@ const { floor: Mfloor, round: Mround, atan2: Matan2, hypot: Mhypot } = Math;
 const onAirfield = (x, z) => { const a = nearby(x, z, 0); return !!a && distance(a.area, x, z) < 1; };
 // real parking lots outside Seoul (data/parking-std, national parking standard data): their module arrives with the first such tile
 let PL = null, plP = null;
+// hours of the buses at the ends of village lines (turn-veh, depot-veh-3): the same way, with the first such tile
+let halt = null, haltP = null;
 export function parkedSpots(C) {
   const { PK_K, krN, eachNear, edgeBuckets, px, pz, edges, E0, nodes, pkT, pkL, assetUrl, dirty, eve, hagwonNear, hashSeed, CF, pkClr, pkBed, pkN, unseen, scene, STALL_Q, hr, sOff, pkYM, RST, LG, simTime, parked } = C;
     const best = PK_K.map(() => []);
@@ -31,16 +33,19 @@ export function parkedSpots(C) {
     // [BLDG-A] V70 term-veh: taxi ranks at intercity terminals with no named stop (Busan Seobu), kind 9 like rest-veh
     // [BLDG-A] V78 depot-veh-2: more regional bus depots (scripts/bake-bus-depots-2.mjs), kind 14 at night like depot-veh; entry flag c[8]
     // works-veh: mixers (kind 12) in the yards of concrete plants (scripts/bake-rural-works.mjs, places estimated)
+    // turn-veh, depot-veh-3: buses (kind 14) at the ends of village lines and in depots without an OSM lot, by day too (scripts/bake-bus-termini.mjs, estimated)
     // parking-std: stalls of real lots (scripts/bake-parking-standard.mjs; stall places estimated). PL.keep fills them by the lot's hours,
     //   PL.override lets the real record replace the roadside estimate around it (traffic-ext/parking-lots.js)
     PL?.begin(C);
-    for (const D of ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2', 'works-veh', 'parking-std']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
+    for (const D of ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2', 'works-veh', 'turn-veh', 'depot-veh-3', 'parking-std']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
       const k = D + X + ',' + Z, t = pkT.get(k);
       if (t === undefined && pkL[D]?.has(X + '_' + Z)) { pkT.set(k, null); fetch(assetUrl(`data/${D}/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 && new DataView(b)); dirty(); }).catch(() => {}); }
       if (!t) continue;
       const std = D === 'parking-std';
       if (std && !PL) { plP ||= import('./parking-lots.js').then(m => { PL = m; dirty(); }, () => {}); continue; }
       if (std) PL.tile(t, X, Z);
+      const halts = D === 'turn-veh' || D === 'depot-veh-3';
+      if (halts && !halt) { haltP ||= import('../countryside/termini/waiting.js').then(m => { halt = m; dirty(); }, () => {}); continue; }
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, dx = x - px;
         // A 6 km tile can hold thousands of stalls. Only cars inside 170 m
@@ -51,7 +56,7 @@ export function parkedSpots(C) {
         const kb = t.getUint8(o + 5) & 127;
         // [BLDG-A] V48 in the evening 30 % of roadside car spots within 150 m of a hagwon hub hold a yellow hagwon van (kind 15) instead
         const kj = eve && D === 'parking-kr' && kb < 6 && hagwonNear(x, z) && hashSeed(Mround(x * 4) + 11, Mround(z * 4)) < 0.3 ? 15 : kb;
-        if (!((D === 'parking-kr' || std) && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr' || std) && (pkClr(x, z) || onAirfield(x, z))) && !pkBed(x, z) && !(D === 'parking' && inMarket(x, z)) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true) && (!std || PL.keep(t, X, Z, i, x, z, C))) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr' || std, D === 'depot-veh-2', std]);
+        if (!((D === 'parking-kr' || std) && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr' || std) && (pkClr(x, z) || onAirfield(x, z))) && !pkBed(x, z) && !(D === 'parking' && inMarket(x, z)) && (halts ? halt.stands(D, x, z, hr, hashSeed) : kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true) && (!std || PL.keep(t, X, Z, i, x, z, C))) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr' || std, D === 'depot-veh-2' || D === 'depot-veh-3', std]);
       }
     }
     if (PL) PL.override(best, C);

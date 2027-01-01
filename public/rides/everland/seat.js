@@ -1,5 +1,5 @@
 // Getting on, the ride itself and getting off. The player holds a seat of the ride (st.seat) and sees through the rider's eyes (st.airView).
-import { atSeat, finishRide, releaseSeat } from '../visit.js';
+import { atSeat, finishRide, releaseSeat, nextSeatView } from '../visit.js';
 import { SIT } from '../passengers.js';
 const { hypot, sin, cos, atan2, PI, min, max, ceil, abs } = Math;
 const EYE = .72; // the rider's eyes above the seat (estimate)
@@ -27,7 +27,7 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
     pose(kind); let i = 0, best = 1e9; // in a train the first free row, for the view; elsewhere the nearest seat
      park.seats[kind].forEach((_, k) => { if (riders.taken(kind, k)) return; const { p } = seat(kind, k), d = park.isWay(kind) ? k : hypot(p.x - st.pos.x, p.z - st.pos.z); if (d < best) { best = d; i = k; } });
     const at = gateOf[kind], r = ride = { kind, i, ends, inside: true, went: false, current, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
-    r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride !== r) return; r.inside = r.view.inside = !r.inside; st.camDist = r.inside ? r.dist : max(r.dist, 9); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
+    r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride === r) nextSeatView(g, r, 9); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
       if (ride !== r || !r.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q); cam.position.copy(eye); tgt.copy(eye).addScaledVector(look, 10); cam.up.set(0, 1, 0).applyQuaternion(r.q);
     } };

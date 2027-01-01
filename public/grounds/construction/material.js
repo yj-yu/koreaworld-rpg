@@ -7,6 +7,9 @@ import { sheet } from '../../countryside/hill/frame.js';
 import { CONCRETE, DAMP, DARK, EARTH, ORANGE, PLY, RUST, STEEL, block, seat, stand } from './parts.js';
 
 const COVERS = [[.2, .3, .24], [.17, .18, .19], [.26, .33, .36]]; // nets over heaps
+const SHEETS = [[.84, .85, .84], [.3, .42, .62]]; // look 16 and 17: woven sheets, white or blue, over the large heaps of Seoul's zones
+const SLOPE = 18;     // look of a cut slope under blue sheets: strips side by side, held down by sandbags
+const BLUES = [[.13, .33, .6], [.17, .25, .5], [.1, .15, .32]];
 const BAR = 8;
 
 /** Two sleepers under a stack */
@@ -80,12 +83,35 @@ export function* pipes(site, f, env, out) {
 }
 
 /** A heap of dug earth, two thirds of them under a net held down by bags. It follows the ground */
+/** Sheets laid down a cut slope, a little above the ground, so that rain does not wash it out. People walk over them */
+function* slope(site, f, { far, near }) {
+  const { long, wide, high } = site;
+  const [n, m] = [Math.max(2, Math.round(long / 3.6)), Math.max(2, Math.round(wide / 3))];
+  const own = Math.round(site.x * 7 + site.z * 3);
+  const base = BLUES[Math.floor(hash(own, 1, 84) * 3)];
+  const [du, dv] = [long / n / 2, wide / m / 2];
+  const lie = (u, v) => Math.max(...[[0, 0], [du, 0], [-du, 0], [0, dv], [0, -dv]].map(([a, b]) => f.ground(u + a, v + b)));
+  const rows = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => {
+    const edge = !i || !j || i === n || j === m;
+    const [u, v] = [(i / n - .5) * long + (edge && i % n === 0 ? .5 * (hash(own + j, 2, 85) - .5) : 0), (j / m - .5) * wide + (edge && j % m === 0 ? .9 * (hash(own + i, j, 86) - .5) : 0)];
+    return [u, edge ? f.ground(u, v) + .04 : lie(u, v) + high * (.7 + .6 * hash(own + i, j, 87)), v];
+  }));
+  f.zero(far);
+  sheet(far, rows, i => tint(base, .86 + .3 * hash(own + i, 3, 88)));
+  yield;
+  for (let i = 0; i <= n; i++) for (let j = i % 2; j <= m; j += 2) {
+    const [u, y, v] = rows[i][j];
+    f.put(near, u, v, 6.28 * hash(own + i, j, 89)).rock(0, y - f.ground(u, v) + .06, 0, .3, .13, .2, [.62, .61, .56], { seed: i + j, rough: .1, sides: 6, rows: 2, smooth: true });
+  }
+}
+
 export function* heap(site, f, env, out) {
   if (env.cover(site.x, site.z) === 3) return;
+  if (site.look === SLOPE) return yield* slope(site, f, out);
   const { far, near } = out;
   const { long, wide, high, look } = site;
-  const covered = look % 3 > 0;
-  const base = covered ? COVERS[look % COVERS.length] : mix(EARTH, DAMP, hash(look, 1, 78));
+  const covered = look >= 16 || look % 3 > 0;
+  const base = look >= 16 ? SHEETS[look - 16] : covered ? COVERS[look % COVERS.length] : mix(EARTH, DAMP, hash(look, 1, 78));
   const [n, m] = [10, 4];
   const rows = Array.from({ length: m + 1 }, (_, j) => Array.from({ length: n }, (_, i) => {
     const [t, k] = [2 * Math.PI * i / n, 1 - j / m];

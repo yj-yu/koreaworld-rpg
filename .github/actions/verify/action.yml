@@ -30,6 +30,15 @@ runs:
       if: inputs.mode == 'pr' && inputs.job == 'build'
       shell: bash
       run: node scripts/strip-middle-dot.mjs --check-changed
+    - name: Check game guide links, commands and translations
+      if: inputs.mode == 'pr' && inputs.job == 'build'
+      shell: bash
+      run: |
+        # A move can retire a documented command without touching its guide.
+        if ! git diff --quiet HEAD^1 HEAD -- AGENTS.md CLAUDE.md docs/GAME-SKILLS.md .agents/skills/koop .claude/skills/ package.json ||
+           ! git diff --quiet --no-renames --diff-filter=D HEAD^1 HEAD -- tests/ scripts/ public/ src/ docs/ design-principle/ui-ux/; then
+          node scripts/game-skills.mjs --check
+        fi
     # The three installs do not depend on each other.
     - name: Install dependencies, Playwright and fonts
       shell: bash

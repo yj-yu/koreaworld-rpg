@@ -301,8 +301,10 @@ export function friendWalk(n,journal,find,outgoing = false) {
     if (!kind) continue;
     const r = destinations(friend), end = r.later?.[kind];
     const prior = journal.recall(friend.uuid)?.outing;
-    if (!end || prior?.fresh || o.origin !== r.first.key || o[kind] !== r[kind].key ||
-        favorite(destinations(sender),o)?.key !== o[kind] || prior?.detour?.pin === end.key) continue;
+    if (!end || o[kind+'Shared'] === end.key || prior?.fresh ||
+        o.origin !== r.first.key || o[kind] !== r[kind].key ||
+        favorite(destinations(sender),o)?.key !== o[kind] || prior?.detour?.pin === end.key ||
+        journal.pendingStop(o,kind,o[kind],end.key)) continue;
     return {friend,sender,kind,start:o[kind],end,question:kind === 'walk' ? '산책 다음엔요?' : '거리 구경 다음엔요?',
       request:`${r[kind].label} 쪽이 좋았어요. 그다음엔 어디로 가세요?`};
   }

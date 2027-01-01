@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { create } from '../public/npc/npc-sim.js';
+import { createNeighbors } from '../public/npc/neighbors.js';
+import { interest, describe } from '../public/npc/neighbor-voice.js';
 import { addDays, realKey, setGameDay } from '../public/lib/game-day.js';
 
 // Use the same production population capacity and social settings as the
@@ -49,19 +51,26 @@ const advance = (both, dt, pose=true) => {
   }
   sim.tick(both,dt);
 };
-const begin = both => {
+const begin = (both,lines=4) => {
   sim.tick([],151); sim.tick(both,.6);
   if (!sim.so.say.length && both.every(a=>a.st?.peer)) {
     const b=both[1]; b.x=b.st.x; b.z=b.st.z;
     sim.tick(both,.1);
   }
-  assert.equal(sim.so.say.length,4,'conversation starts through create().tick');
+  assert.equal(sim.so.say.length,lines,'conversation starts through create().tick');
   assert.ok(both.every(a=>a.st?.peer),'both have conversation reservations');
 };
 const finishTalk = both => {
   for (let i=0; i<100 && both.some(a=>a.st?.peer); i++) advance(both,.1);
   assert.ok(both.every(a=>!a.st?.peer),'conversation reservations released');
 };
+// Follow the dialogue's question, selected speaker and answer. The ordinary
+// reply takes over when there is nothing to say about this subject.
+const ask = async (a, text, en=false) => {
+  const topic = interest(text);
+  return describe(await sim.neighborFacts(a.npc,topic),topic,en);
+};
+const company = '동네에 친구 있어요?', fight = '누구랑 다퉜어요?';
 const warm = () => {
   records.clear(); load(1);
   for (const id of [101,201]) { const both=pair(id); begin(both); finishTalk(both); }
@@ -155,15 +164,50 @@ try {
   const link = () => JSON.parse(records.get('seoulworld-rpg.street-pairs.v1')).rows
     .find(([a,b])=>a==='census:101' && b==='census:102')[3];
   const newsDay=bond().day+2, prior=link();
+  const welcome = await ask(both[0],company);
+  assert.match(welcome,/친구가 됐어요/);
+  assert.equal(await ask(both[0],fight),undefined);
   load(5); both=pair(); both[1]=pair(103)[1];
   if (!((both[0].hs0 ^ both[1].hs0 ^ newsDay)&3)) both[1].hs0++;
   globalThis.__game.econ={streetChange:()=>({price:1,jobs:1,sales:1})};
   begin(both); finishTalk(both); delete globalThis.__game.econ;
+  assert.equal(await ask(both[1],company),undefined,'one conversation does not establish friendship');
   for (const gap of [2.2,1.1]) {
-    load(6); both=pair(101,true,gap); begin(both); finishTalk(both);
+    load(6); both=pair(101,true,gap);
+    const retry = gap === 1.1;
+    begin(both,retry ? 2 : 4);
+    if (!retry) {
+      const [heard,answer,complaint,explanation] = sim.so.say;
+      assert.deepEqual([complaint.a.npc.uuid,explanation.a.npc.uuid], ['census:102','census:101'],
+        'the friend who heard last raises the issue before the explanation');
+      assert.equal(heard.a, complaint.a);
+      assert.equal(answer.a, explanation.a);
+      assert.match(heard.s,/이웃한테 들었는데요/);
+      assert.ok(saved().news.some(([,tip]) => tip.source === 'census:101' && heard.s.endsWith(tip.text)));
+      assert.match(complaint.s,/나만 몰랐/);
+      assert.match(explanation.s,/못 봐서/);
+      assert.ok(!both[0].wv && !both[1].wv);
+    }
+    if (retry) {
+      assert.deepEqual(sim.so.say.map(q=>q.s),['잠깐 얘기할까요?', '조금만 시간을 주세요.']);
+      assert.ok(!both[0].wv && !both[1].wv);
+      assert.ok(Math.abs(both[1].wt - (.55 + (J.gap || 1.9) + (J.bubble || 1.9))) < 1e-6);
+    }
+    finishTalk(both);
     assert.ok(bond().conflict && !both[0]._cp,'neither the quarrel nor a same-day retry starts a walk');
     assert.deepEqual(link(),prior,'no renewal until they make up');
+    const snapshot = new Map(records);
+    for (const a of both) {
+      assert.match(await ask(a,company),/아직 화해/);
+      assert.match(await ask(a,'Did you have a fight?',true),/haven't made up/);
+      for (const q of ['우리 다퉜어요?', '우리 다시 화해할까요?', '우린 아직 친구야?', '우리 친한 사이야?', '친구 할래?',
+        '여자친구 있어요?', '저한테 먼저 사과하세요', 'You owe me an apology.', 'Am I your friend?', 'Did I argue with you?', 'Can we be friends?'])
+        assert.equal(await ask(a,q),undefined,'not about the player: ' + q);
+    }
+    hide();
+    assert.deepEqual(records,snapshot,'a question cannot change either ledger');
   }
+  const argument = new Map(records);
   // A shared workplace or household does not settle an argument.
   // Check both off-camera grouping and ordinary talk outside story range.
   const regroup = (group,fresh) => {
@@ -185,19 +229,75 @@ try {
   load(7); both=pair(101,true);
   both[1].activity='cafe_break'; both[1].npc.plan=[[11,13,'cafe_break']];
   begin(both);
+  const apology = () => {
+    const [opening,response,regret,reply] = sim.so.say;
+    assert.equal(response.s,'저도 할 말이 있어요.');
+    assert.equal(opening.a,regret.a);
+    assert.equal(response.a,reply.a);
+    assert.equal(regret.a.npc.uuid,'census:102');
+    assert.match(regret.s,/서운한 소리/);
+    assert.equal(reply.a.npc.uuid,'census:101');
+    assert.match(reply.s,/연락 못/);
+  };
+  apology();
   assert.ok(sim.so.say.some(q=>q.s.includes('미안')),'make up before asking about a different activity');
   both[1].talkT=1; advance(both,.1);
   assert.ok(bond().conflict,'interrupted apology leaves the dispute open');
-  load(7); both=pair(101,true); begin(both); finishTalk(both);
+  assert.match(await ask(both[1],fight),/아직 화해/);
+  load(7); both=pair(101,true); begin(both);
+  apology();
+  assert.match(await ask(both[0],fight),/아직 화해/,'a new attempt is not a reconciliation');
+  finishTalk(both);
   assert.ok(!bond().conflict && both[0]._cp===both[1],'only the completed apology allows the walk');
   assert.ok(link()[0]>prior[0]);
+  assert.match(await ask(both[0],fight),/서로 사과/);
+  assert.match(await ask(both[1],'Did you make up with your friend?',true),/apologized/);
+  assert.equal(await ask(both[1],company),welcome);
   load(8); both=pair(101,true); sim.tick([],151); sim.tick(both,.6);
   assert.ok(both[0]._cp===both[1] && !sim.so.say.length,'friends can walk directly again');
+  assert.match(await ask(both[1],fight),/서로 사과/,'the apology survives a reload');
+  assert.equal(await ask(both[0],'우리 화해했어요?'),undefined,'the player was not in the argument');
+  assert.equal(await ask(both[0],'제 사과를 받아 주세요'),undefined);
+  assert.equal(await ask(both[1],'I want to apologize to you.',true),undefined);
+  const resolved = new Map(records);
+  const memory = createNeighbors(), day = bond().day;
+  for (const edits of [{visits:2},{madeUp:day+1},{madeUp:String(day)}, {madeUp:undefined}]) {
+    const data = saved();
+    Object.assign(data.bonds.find(([k])=>k.includes('102'))[1],edits);
+    memory.load(data);
+    assert.equal(memory.friendship('census:101','census:102',day),undefined);
+    assert.equal(memory.save().bonds.length,data.bonds.length,'preserve an old bond without claiming an apology');
+  }
+  for (const day of [6,10,11]) {
+    load(day); both=pair(101,true); sim.tick(both,.6);
+    const reply = await ask(both[0],'친구한테 사과했어요?');
+    if (day === 10) assert.match(reply,/서로 사과/);
+    else assert.equal(reply,undefined,'no future or stale apologies on day '+day);
+  }
+  sim.dispose(); sim = null; records.clear();
+  for (const [k,v] of resolved) records.set(k,v);
 
   for (const group of ['household_id','workplace_id']) {
     load(8); both=regroup(group,true); sim.tick([],151); sim.tick(both,.6);
     assert.ok(both[0]._cp===both[1],'companions may walk again after making up: '+group);
   }
+  // Return to the quarrel, then finish a second conversation with the
+  // other neighbour from day five. One friendship cannot mask the other.
+  sim.dispose(); sim = null; records.clear();
+  for (const [k,v] of argument) records.set(k,v);
+  load(7); both=pair(); both[1]=pair(103)[1]; begin(both); finishTalk(both);
+  load(8); both=pair(); sim.tick(both,.6);
+  assert.equal(await ask(both[0],company),welcome,'another friend is still close');
+  assert.match(await ask(both[0],'Have you made up with your friend?',true),/haven't made up/);
+  assert.match(await ask(both[0],fight),/아직 화해/);
+  assert.match(await ask(both[0],'그 친구한테 사과했어요?'),/아직 화해/);
+  assert.match(await ask(both[0],'Did you apologize to your friend?',true),/haven't made up/);
+  assert.match(await ask(both[1],company),/아직 화해/);
+  globalThis.__game.online={inSession:true,status:()=>({room:'test'})};
+  assert.equal(await ask(both[0],fight),undefined,'joining a room before its first tick');
+  sim.tick(both,.6);
+  assert.equal(await ask(both[1],company),undefined,'no local answer in a room');
+  delete globalThis.__game.online;
   console.log('npc meal integration: real create().tick, 14s, restored awards, walk and household milestones, seven interruptions, two schedule guards');
 } finally {
   sim?.dispose(); setGameDay(null,true);

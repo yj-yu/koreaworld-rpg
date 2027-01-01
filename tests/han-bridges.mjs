@@ -42,6 +42,13 @@ const { HAN_BRIDGES } = SRC;
     const [x,z] = pt(s,l), p = {x,z};
     return HG.pushBridgeWalls(p,.35,deckYAt(d,s),{});
   };
+  // Outside of A4 sidewalks 715001 and 715002. The safety hatch,
+  // parking aisle and full stalls do not fit between the old railings.
+  for (const [s,w,e] of [[-30,38.91,38.7],[0,38.83,38.72],[35,38.79,38.64],
+    [45,37.67,38.18],[60,34.14,34.43],[77,29.32,29.68],[95,24.25,24.52]]) {
+    for (const [i,edge] of [w,e].entries())
+      assert.ok(Math.abs(offsetAt(d.bays[i].edge,s)-edge)<.25, 'sidewalk at Dongjak '+[s,i]);
+  }
   // The two legs of the normal exit sign would stand in the outer lanes.
   // Follow the live road profile even when it loads after the sign atlas.
   const { bridgeExit } = await imp('public/props-ext/exit-signs.js');
@@ -316,6 +323,7 @@ const { buildRoadGraph } = await imp('src/traffic/index.js');
     if (r && r[0] <= 1 && mapOW[e.ri] === '1') for (let i=2; i<r.length; i+=2)
       if (b.fit[r[i+1]]?.[0] === r[i]) return true;
   };
+  const safety=[[-41.8,27.7],[-23,25.59],[-18,25.36],[31,25.26],[34,24.96],[44.8,21.03]];
   const lanes = new Set();
   let samples = 0;
   for (const e of G.edges.filter(reaches)) {
@@ -331,6 +339,12 @@ const { buildRoadGraph } = await imp('src/traffic/index.js');
         assert.ok(e.bridge && e.deckLanes===n);
         assert.ok(Math.abs(l)>Math.abs(offsetAt(d.walls[side],s))+.14+1.25, 'bus over the railway at '+s);
         assert.ok(Math.abs(l)+1.25<offsetAt(d.bays[side].edge,s)-2.45, 'bus on the footway at '+s);
+        if (s>=-7 && s<=20)
+          assert.ok(Math.abs(l)+1.25<offsetAt(d.bays[side].edge,s)-(side ? 7.7 : 6.63),'bus across a parking space');
+        if (l>0 && s>=-41.8 && s<44.8) {
+          const edge=offsetAt(safety,s);
+          assert.ok(l+1.25<offsetAt(d.bays[1].out,s) || l-1.25>edge,'bus across the B2 safety zone at '+s);
+        }
         lanes.add(n); samples++;
       }
     }

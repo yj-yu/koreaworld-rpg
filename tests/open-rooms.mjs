@@ -7,6 +7,7 @@ import { createShopClock, paintHours } from '../public/props-ext/shop-clock.js';
 import * as THREE from 'three';
 import { createShopFrames, shopShut } from '../public/props-ext/shop-frames.js';
 import { isOpenAt } from '../public/lib/shop-hours.js';
+import { emptied, emptiedTile } from '../public/lib/emptied-zones.js';
 import { nextGameDay } from '../public/lib/game-day.js';
 import { planChunkSigns, setSignBrands } from '../src/signs.js';
 
@@ -164,6 +165,26 @@ tiles.set(0, busy(10));
 for (let i = 1; i <= 70; i++) { hour = 9 + i / 60; queue(game, 0); }
 assert.equal(retired.signMesh.userData.serviceHours, undefined);
 for (const e of tiles.values()) assert.equal(e.signMesh.userData.serviceHours?.size, 24);
+
+// Jegi 6 has moved out: shops, offices and bays without a shop of the map keep their shutters down all day, across the street nothing changes.
+{
+  const [x, z] = [5440, -2250], wall = (at, side) => [at - 5, 0, side, at + 5, 0, side, at + 5, 4, side, at - 5, 4, side];
+  assert(emptied(x, z) && !emptied(x, z + 40) && emptiedTile(10, -5) && !emptiedTile(0, 0));
+  const signs = [[x - 5, z, 2, '홍파슈퍼', 1], [x - 2, z, 2, '하나부동산', 1], [x, z + 40, 2, '홍파슈퍼', 1]].map(s => [...s, 0, 1, 1]);
+  for (const s of signs.slice(0, 2)) assert.equal(shopSchedule(s)(12, friday), false);
+  const rooms = new Float32Array(36); rooms.fill(-38, 0, 12); rooms.fill(-38, 24);
+  const geo = { id: 90, userData: { rooms, occupants: new Uint32Array([0, 0, 1, 1, 32, 2]) }, attributes: {
+    position: { array: new Float32Array([...wall(x, z + 1), ...wall(x + 20, z + 1), ...wall(x, z + 40)]) },
+    normal: { array: new Float32Array(Array(12).fill([0, 0, 1]).flat()) },
+    uv: { array: new Float32Array(Array(3).fill([37, 1024, 40, 1024, 40, 1025, 37, 1025]).flat()) },
+  } };
+  const relief = { tiles: new Map([['10,-5', { tx: 10, tz: -5, group: { userData: { shopGeo: geo } }, signMesh: { id: 91, userData: { signInfo: signs } } }]]), updateRooms() {} };
+  const clock = createShopClock(), at = { camera: { position: { x, z } }, streamer: { relief }, interact: { shopSchedule, metroHour: () => 12 } };
+  for (let i = 0; i < 24; i++) clock(at, 10);
+  for (const slot of [0, 1, 2, 16, 18]) assert.equal(geo.userData.hours.get(slot), false, 'bay ' + slot);
+  assert.equal(geo.userData.hours.get(32), true);
+  for (const wall of [0, 12]) { assert.equal(word(rooms)[wall] >>> 20 & 1023, 37); assert.equal(word(rooms)[wall] & 63, 21); }
+}
 
 // A wall can change after the front builder has read the signs but before
 // it has published the geometry. A hidden replacement must not own doors.

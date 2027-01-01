@@ -110,21 +110,39 @@ export async function enter(K, save, keep, room = 'arc') {
 
   // ---- arcade
   async function playArcade() {
-    if (!save.coin) { save.coin = 1; keep(); tell(W.who.kid, '첫 판은 제 동전으로 해 보세요!', 5); } else if (!await K.pay(500)) return; if (!H || H.posed) return; const G = W.game; K.cue('card_pay', .3); G.start();
-    H.pose({ x: -13.12, z: 2.75, yaw: -PI / 2 }, { doing: 'gamepad', stop: '게임 그만하기', onEnd: () => { const s = G.score; G.stop(); quiet(); step = null; if (s > (save.arcade || 0)) { save.arcade = s; keep(); G.best = s; } } });
+    const available = () => H?.current() && !H.posed;
+    if (!available()) return;
+    if (!save.coin) { save.coin = 1; keep(); tell(W.who.kid, '첫 판은 제 동전으로 해 보세요!', 5); }
+    else if (!await K.pay(500, { valid: available }) || !available()) return;
+    const G = W.game;
+    K.cue('card_pay', .3); G.start();
+    const pose = H.pose({ x: -13.12, z: 2.75, yaw: -PI / 2 }, { doing: 'gamepad', stop: '게임 그만하기', onEnd: () => { const s = G.score; G.stop(); quiet(); step = null; if (s > (save.arcade || 0)) { save.arcade = s; keep(); G.best = s; } } });
     H.shot = [[-13.2, 1.44, 2.75], [-13.88, 1.2, 2.75], 40]; H.hidePlayer = true; K.toast('스페이스나 화면을 눌러 뛰어요. 연탄 네 장을 모아 집에 배달!');
-    off = taps(g, () => { if (G.over) { if (performance.now() - overT > 900) { K.pay(500).then(ok => { if (ok && H?.posed) { K.cue('card_pay', .3); G.start(); } }); overT = 1e12; } } else G.tap(); }); let overT = 0;
+    const seated = () => H?.current() && H.posed === pose;
+    let overT = 0, retrying = false;
+    off = taps(g, async () => {
+      if (!seated()) return;
+      if (!G.over) { G.tap(); return; }
+      if (retrying || performance.now() - overT <= 900) return;
+      retrying = true;
+      try {
+        if (await K.pay(500, { valid: seated }) && seated()) {
+          K.cue('card_pay', .3);
+          G.start();
+        }
+      } finally { retrying = false; }
+    });
     step = () => { const e = G.ev; G.ev = ''; if (!e) return; K.cue({ jump: 'step_land', coal: 'note', home: 'ripple_chime', hit: 'hit_prop_1', over: 'race_beep' }[e], .35); if (e === 'over') { overT = performance.now(); if (G.score > (save.arcade || 0)) { save.arcade = G.score; G.best = G.score; keep(); } if (G.score >= 40) { K.reward('arcade', 30, { fx: 'leisure', icon: '🕹️' }); tell(W.who.kid, G.score > 250 ? '우와, 진짜 잘한다!' : '오, 제법인데요?', 4); } else tell(W.who.kid, '고양이가 제일 어려워요', 4); } };
   }
   // ---- knitting
   const STORY = ['칠팔십년대엔 이 골목이 온통 요코 소리였지', '한 집 건너 한 집이 스웨터를 짰어. 수출도 많이 했고', '끝까지 밀고, 탁 돌리고. 박자가 전부야', '이제 몇 집 안 남았지만 난 이 소리가 좋아'];
   function knit() {
     const n = save.knit || 0, k = knitting(n), kn = W.kn; kn.tex?.dispose(); kn.tex = new K.THREE.CanvasTexture(k.canvas); kn.tex.colorSpace = K.THREE.SRGBColorSpace; kn.mesh.material.map = kn.tex; kn.mesh.material.needsUpdate = true; kn.mesh.visible = true;
-    H.pose({ x: 0, z: -14.72, yaw: PI }, { doing: 'counter', stop: '손 떼기', onEnd: () => { quiet(); step = null; } }); H.shot = [[.62, 1.5, -13.75], [-.05, .62, -15.4], 50]; H.hidePlayer = true; tell(W.who.master, '손잡이가 초록 칸에 닿으면 스페이스나 화면을 눌러 돌려요', 7); let line = 0, fin = 0;
+    const pose = H.pose({ x: 0, z: -14.72, yaw: PI }, { doing: 'counter', stop: '손 떼기', onEnd: () => { quiet(); step = null; } }); H.shot = [[.62, 1.5, -13.75], [-.05, .62, -15.4], 50]; H.hidePlayer = true; tell(W.who.master, '손잡이가 초록 칸에 닿으면 스페이스나 화면을 눌러 돌려요', 7); let line = 0, fin = 0;
     const put = () => { kn.tex.needsUpdate = true; }, react = r => { put(); K.cue(r === 'ok' ? 'switch' : 'hit_prop_2', r === 'ok' ? .4 : .22); if (r !== 'ok') tell(W.who.master, '코 빠졌다! 끝까지 밀어요', 3); else if (k.rows % 4 === 0) tell(W.who.master, STORY[line++ % 4], 6); };
     off = taps(g, () => { const r = k.tap(); if (r) react(r); });
     step = dt => { const r = k.tick(dt); if (r) react(r); W.carr.position.x = k.x * .62; const h = max(1, k.rows) / ROWS; kn.mesh.visible = k.rows > 0; kn.mesh.position.y = .62 - .31 + (1 - h) * .5;
-      if (k.done && !fin) { fin = 1; setTimeout(async () => { if (H?.closed || step == null) return; H.stand(); const fine = k.good >= ROWS * .75, w = fine ? 6000 : 3000; save.knit = n + 1; keep(); tell(W.who.master, fine ? '곱게 짰네! 품삯이야, 받아요' : '처음엔 다 그래. 그래도 품삯은 줘야지', 6); await K.reward('knit', 40, { won: w, fx: 'leisure', icon: '🧶' }); K.cue('card_pay', .4); K.say('{k}줄 가운데 {n}줄을 곱게 짜고 {w}원을 받았어요', { k: ROWS, n: k.good, w: w.toLocaleString() }); }, 1300); } };
+      if (k.done && !fin) { fin = 1; setTimeout(async () => { if (!H?.current() || H.posed !== pose) return; H.stand(); const fine = k.good >= ROWS * .75, w = fine ? 6000 : 3000; save.knit = n + 1; keep(); tell(W.who.master, fine ? '곱게 짰네! 품삯이야, 받아요' : '처음엔 다 그래. 그래도 품삯은 줘야지', 6); await K.reward('knit', 40, { won: w, fx: 'leisure', icon: '🧶' }); if (!H?.current()) return; K.cue('card_pay', .4); K.say('{k}줄 가운데 {n}줄을 곱게 짜고 {w}원을 받았어요', { k: ROWS, n: k.good, w: w.toLocaleString() }); }, 1300); } };
   }
   // ---- the tower
   function towerGame() {

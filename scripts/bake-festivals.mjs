@@ -23,7 +23,7 @@ const fests = KR.fest.map(f => {
   const name = GENERIC[f.id];
   if (!name) throw Error('no generic name for ' + f.id);
   if (!f.d && !(f.dow && f.nth)) throw Error('no window for ' + f.id);
-  return [f.id, name, f.e, f.at[0], f.at[1], f.d || null, f.dow && f.nth ? [f.dow, f.nth] : null];
+  return [f.id, name, f.e, f.at[0], f.at[1], f.d || null, f.dow && f.nth ? [f.dow, f.nth] : null, ...(f.byYear ? [f.byYear] : [])];
 });
 for (const id of Object.keys(GENERIC)) if (!KR.fest.some(f => f.id === id)) throw Error('stale generic name ' + id);
 

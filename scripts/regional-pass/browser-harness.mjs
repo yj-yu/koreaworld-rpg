@@ -142,6 +142,13 @@ export async function mobile(browser, read, language, width) {
   const sort = dialog.getByLabel(tr('정렬', 'Sort'), {exact:true});
   const load = btn(tr('더 많은 지역 보기', 'Load more areas'));
   const saved = () => page.evaluate(() => passTest.saved());
+  // Read the fixture in Node, outside the browser's request log. The
+  // delivery screen has nine built-in journeys before the pack loads.
+  async function deliveryCount(completed = 0) {
+    const {routes} = JSON.parse(await read(market));
+    assert.ok(routes.length >= 133);
+    return new RegExp('\\b' + (9 + routes.length - completed) + '$');
+  }
   const ids = () => cards.evaluateAll(nodes => nodes.map(n => n.dataset.route));
   const open = async () => {
     await page.evaluate(() => passTest.open());
@@ -188,7 +195,7 @@ export async function mobile(browser, read, language, width) {
   }
   return {
     context, page, dialog, btn, tr, cards, search, filter, sort, load, saved,
-    ids, open, section, close, closed, layout, boot, heap, blank, initial, initMs,
+    ids, deliveryCount, open, section, close, closed, layout, boot, heap, blank, initial, initMs,
     net: networkLog, language, width,
   };
 }

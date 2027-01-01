@@ -29,9 +29,10 @@ export function wallCrossing(a,b,walls) {
 
 // Intercept only when the glove can actually reach the ball. Chase times,
 // surface restitution and air drag are estimates, not player statistics.
-export function trace(park, velocity, height=.87) {
+export function trace(park, velocity, height=.87,excluded=0) {
   let [du,dv,dy]=velocity, p=[0,0,height], ground=false, wall=false;
   const foul=Math.abs(dv)>du, path=[p];
+  let bounce=Infinity;
   let i=0, glove=-1, caught=false, homeRun=false;
   for(i=1;i<=660;i++) {
     const drag=1-.004*Math.hypot(du,dv,dy)*dt;
@@ -45,13 +46,13 @@ export function trace(park, velocity, height=.87) {
         else {
           const dot=du*nu+dv*nv;
           du=(du-2*dot*nu)*.39;dv=(dv-2*dot*nv)*.39;dy*=.52;
-          q=point;wall=true;
+          q=point;wall=true;bounce=Math.min(bounce,i*dt);
         }
       }
     }
     const floor=radius+dirt(q[0],q[1],park.dome);
     if(q[2]<=floor) {
-      q[2]=floor;
+      q[2]=floor;bounce=Math.min(bounce,i*dt);
       if(dy<0)dy=dy< -1 ? -dy*.37 : 0;
       const slow=ground?Math.max(0,1-4.2*dt/Math.max(.01,Math.hypot(du,dv))):.74;
       du*=slow;dv*=slow;ground=true;
@@ -62,6 +63,7 @@ export function trace(park, velocity, height=.87) {
     if(foul||p[2]>2.45||i<16)continue;
     let best=Infinity;
     FIELD.forEach((a,j)=>{
+      if(excluded&(1<<j))return;
       const d=distance(a,p);
       if(d<best && d<=.76+Math.max(0,i*dt-.45)*(j<2?4.4:j<6?5.2:6.3)) {
         glove=j;best=d;
@@ -81,6 +83,11 @@ export function trace(park, velocity, height=.87) {
   };
   if(foul || homeRun)return {ball,pickup,wall,glove:-1,kind:foul?'foul':'homer',bases:foul?0:4};
   if(glove<0)glove=FIELD.reduce((best,a,j)=>distance(a,p)<distance(FIELD[best],p)?j:best,0);
+  const raw=ball;
+  return possession(park,{raw,bounce,wall},glove,pickup);
+}
+export function possession(park,{raw:ball,bounce,wall},glove,pickup) {
+  const p=ball(pickup),caught=pickup<bounce;
   // Run through first on a grounder. On a ball to the gap the outfield
   // throws ahead of the batter. Never count a throw after the runner as an out.
   const release=pickup+(caught?.64:.43);
@@ -99,7 +106,7 @@ export function trace(park, velocity, height=.87) {
     q[2]+=4.9*(arrival-release)**2*f*(1-f);
     return q;
   };
-  return {ball:flight,pickup,release,arrival,glove,receiver,target,point:p,wall,bases,
+  return {raw:ball,bounce,ball:flight,pickup,release,arrival,glove,receiver,target,point:p,wall,bases,
     kind:caught?'fly':out?'ground':['','single','double','triple'][bases]};
 }
 
@@ -111,7 +118,7 @@ export function relay(field,bags) {
   function toss(receiver,target,bag){
     const span=distance(point,target);
     const transfer=legs.length?(legs[0].bag?.38:.58):field.kind==='fly'?.78:field.steal?.7:.43;
-    const release=time+transfer;
+    const release=Math.max(time+transfer,!legs.length&&field.sendAt||0);
     const arrival=Math.max(release+Math.max(.14,span/33),.18+distance(FIELD[receiver],target)/7.8);
     legs.push({from,point,time,receiver,target,release,arrival,bag});
     time=arrival;point=[...target,1.12];from=receiver;
@@ -143,7 +150,8 @@ export function relay(field,bags) {
 
 export function defense(i,play,t) {
   const a=FIELD[i], d=play.field;
-  if(!d || d.glove<0 || t<=0)return a;
+  if(play.position?.[i])return play.position[i];
+  if(!d || d.glove<0 || t<=0&&!play.pick)return a;
   const taking=i===d.glove;
   const cover=d.legs?.find(l=>i===l.receiver) || (i===d.receiver?d:null);
   if(!taking&&!cover){
@@ -154,6 +162,7 @@ export function defense(i,play,t) {
   }
   const b=taking?d.point:cover.target;
   const stop=taking?d.pickup:cover.arrival;
-  const f=clamp((t-.18)/Math.max(.04,stop-.18));
+  const start=play.pick?-.7:.18;
+  const f=clamp((t-start)/Math.max(.04,stop-start));
   return lerp(a,b,f*(1-clamp((t-d.arrival-.25)/Math.max(.6,distance(a,b)/7))));
 }

@@ -27,7 +27,8 @@ function wheel({face},side,x,y,z,r,f,large){
     if(large)for(const k of [-1,1]){
       const q=(u,t,w)=>pt(i+side*t+k*.092,k*u,w);
       const x=q(.014,.18,1),z=q(.96,-.327,.976);
-      face(z,x,q(.026,-.018,1),q(.921,-.503,.945),tread);
+      face(z,x,q(.026,-.018,1),null,tread);
+      face(z,q(.026,-.018,1),q(.921,-.503,.945),null,tread);
       face(x,z,q(.912,-.332,.845),q(.012,.176,.941),tyre);
     }
   }
@@ -48,13 +49,13 @@ function lamp({face},x,h){
   }
 }
 
-export function* tractor(kit,ground,block){
+export function* tractor(kit,ground,block,x=-2.532,v=7.928,bed=.061){
   const {box,face}=kit;
-  const x=-2.532,v=7.928,y=ground(x,v)+.061;
+  const y=ground(x,v)+bed;
   kit.place(x,y,v,0);
   for(const s of [-1,1]){
     for(const [u,z,r,f] of [[.661,.763,.681,.188],[.643,-1.017,.359,.111]]){
-      wheel(kit,s,u,r-.017+ground(x+s*u,v+z)+.061-y,z,r,f,r>.5);
+      wheel(kit,s,u,r-.017+ground(x+s*u,v+z)+bed-y,z,r,f,r>.5);
     }
     yield;
   }

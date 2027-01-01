@@ -8,6 +8,9 @@ no picture is stored. The towers and most ways are those of the map (OpenStreetM
 Every surface laid later covers what lies under it (build.py). way: middle line, width. area: outline.
 thing: kind, x, z, turn in degrees (0: its length runs east, 90: north), sizes in metres.
 """
+FILE, TILES, ORDER = 'imun-ground.bin', (14, 15, -9, -6), (1, 4, 3, 2)  # what it is written to, 500 m tiles of the map it needs (x from, to, z from, to), order of the estates
+NAMES = {1: '래미안라그란데', 2: '이문아이파크자이', 3: '휘경자이디센시아'}  # rows of data/new-estate-walls.json
+NOTE = 'Ground of the new estates of Imun and Hwigyeong. Towers and ways: OpenStreetMap contributors (ODbL). Layout by eye from aerial and road views of July 2026; planting, sizes and most of estate 2 are estimates. scripts/imun-estates/build.py'
 # kinds of ground, in the order of KINDS in public/nature/imun-ground.js
 SOIL, LAWN, PALE, GREY, DARK, SLAB, BEIGE, BROWN, GREEN, SAND, ORANGE, TEAL, BLUE, RED, PURPLE, WATER, KERB, DECK, PEBBLE, SLATE, CREAM = range(21)
 A, W, T = [], [], []  # areas (estate, surface, outline), ways (estate, surface, width, line), things (estate, kind, x, z, turn, *sizes)

@@ -15,4 +15,9 @@ export const { roleOf, encode, createPlaces } = pieceFormat(ROLES);
 /** Half sizes of the ground that is planted, glazed or fenced, inside the free circle */
 export const BED = [6.6, 4.4];
 export const HOUSE = [6, 3.6];
+// The mapped sites have their own fences and herds in public/zoos.
+// Keep garden admission boards and booths there, but never place a second pen.
+const mapped = new Set(['전주동물원', '우치동물원', '달성공원 동물원', '진양호동물원', '백두대간 호랑이숲']);
+export const usesGardenPens = place => !mapped.has(place.name);
+
 export const PEN = [9.4, 7];

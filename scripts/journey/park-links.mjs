@@ -1,3 +1,4 @@
+import { siteExclusions } from './site-exclusions.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync,readdirSync } from 'node:fs';
 import { xz } from '../lib/korea-cells.mjs';
@@ -40,7 +41,7 @@ export function namedPark(name) {
 }
 
 export function parkEndpoints(geo) {
-  const hubs = [], parks = [], nearby = [];
+  const hubs = [], parks = [], nearby = siteExclusions();
   for (const [area,,url] of areas) {
     const pack = read(url);
     if (pack.v!==2 || pack.area!==area) throw Error('Check bus pack '+area);
@@ -48,7 +49,7 @@ export function parkEndpoints(geo) {
       if (kind!==0 && kind!==1) continue;
       hubs.push({name,x,z,county,type:kind?'station':'terminal',id:hubs.length});
     }
-    nearby.push(...pack.sites);
+    nearby.addRows(pack.sites);
   }
   const index = read('app-ext/regional-index.json');
   function* pages(kind) {
@@ -60,7 +61,7 @@ export function parkEndpoints(geo) {
   }
   // Use search layers as exclusions even if no optional directory is installed.
   for (const kind of ['village','forest','touristinfo','attraction','museum','rail','library']) {
-    nearby.push(...pages(kind));
+    nearby.addRows(pages(kind));
   }
   const register = parkRegister();
   for (const [name,x,z,type,district] of pages('park')) {
@@ -68,10 +69,10 @@ export function parkEndpoints(geo) {
     if (!area || area.startsWith('서울') || area!==index.areas[district] || type!=='park' || !namedPark(name)) continue;
     const matches = register.get(name)?.filter(p=>Math.hypot(p.x-x,p.z-z)<=1);
     if (matches?.length!==1 || !dry({x,z})) continue;
-    if (nearby.some(([n,a,b])=>Math.abs(x-a)<500 && Math.hypot(x-a,z-b)<(fold(n)===fold(name)?500:75))) continue;
+    if (nearby.blocks(x,z,75,name)) continue;
     const park = {name,x,z,type,area,district,id:hubs.length+parks.length,reference:matches[0]};
     parks.push(park);
-    nearby.push([name,x,z]);
+    nearby.add(name,x,z);
   }
   return {hubs,parks};
 }

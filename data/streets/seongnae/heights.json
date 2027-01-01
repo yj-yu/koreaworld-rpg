@@ -1,0 +1,7 @@
+{ "rows": [
+  {"id":"25_8/96","n":"성내로6가길 석재 건물","was":6.5,"to":11.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"26_8/13","n":"성안로 석재 건물","was":7,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"26_8/315","n":"성내로 어두운 유리 건물","was":4.3,"to":20,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"26_8/385","n":"성내로13길 밝은 외벽 건물","was":21,"to":30,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"26_9/157","n":"성내동 유리 건물","was":4.3,"to":8,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

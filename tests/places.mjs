@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
+import { ChunkCollider } from '../src/streamer.js';
+import { activityNeeds } from '../public/life/life.js';
 import { SITES } from '../public/places/sites.js';
 import { shapes, underside } from '../public/places/shapes.js';
 import { together } from '../public/places/garosu-gil-art.js';
@@ -14,6 +16,17 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
     assert.ok(s.lat > 33 && s.lat < 38.7 && s.lon > 124.5 && s.lon < 131 && s.r >= 100 && s.r <= 800, s.id);
     assert.equal(typeof (await import(`../public/places/${s.id}.js`)).create, 'function', s.id);
   }
+}
+// Unknown effect names are ignored by life.act. A toast and XP can still look successful.
+const { acts } = JSON.parse(src('../data/life.json'));
+{
+  const missing = [];
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    for (const [, fx] of src(file).matchAll(/\bfx\s*:\s*['"]([\w-]+)['"]/g)) {
+      if (!Object.hasOwn(acts, fx)) missing.push(file + ' -> ' + fx);
+    }
+  }
+  assert.deepEqual(missing, [], 'place effects missing in life.json');
 }
 { // nothing of the page renderer may be patched in: both renderers run these places
   for (const f of readdirSync(dir)) assert.ok(!/onBeforeCompile|ShaderMaterial|npc\.meshes/.test(src(f)), f);
@@ -91,7 +104,7 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
   const prior = [globalThis.document, globalThis.window, globalThis.location, globalThis.requestAnimationFrame], warn = console.warn;
   try {
     Object.assign(globalThis, { document: { baseURI, body: { classList: { contains: () => false } } },
-      window: { __game: game }, location: { search: '' }, requestAnimationFrame: f => frames.push(f) });
+      window: Object.assign(new EventTarget(), { __game: game }), location: { search: '' }, requestAnimationFrame: f => frames.push(f) });
     SITES.splice(0, SITES.length, site);
     const { start } = await import('../public/places/places.js');
     assert.ok(start());
@@ -118,6 +131,29 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
     const out = []; provider.near(0, 0, out); assert.deepEqual(out, ['열림']);
     step(.02); assert.equal(ticks, 1);
     const K = current.K;
+    // Place builders can supply a bottom and top in world coordinates.
+    // Walk under a raised slab, touch its side, then land on it from above.
+    {
+      const coll = game.streamer.collider = new ChunkCollider();
+      const box = { x0: 1, x1: 3, z0: -1, z1: 1, bottom: 3.5, top: 4.2 };
+      const slab = K.solid([box]), point = () => ({ x: 1.1, z: 0 });
+      try {
+        const below = point();
+        assert.equal(coll.push(below, .35, .5), null, 'clear below a raised solid');
+        assert.deepEqual(below, point());
+        const side = point();
+        assert.ok(coll.push(side, .35, 3.8));
+        assert.ok(side.x < 1);
+        assert.equal(coll.footingAt(point(), 0, 4.19), -Infinity);
+        assert.equal(coll.footingAt(point(), 0, 4.2), box.top);
+        assert.equal(coll.footingAt({ x: .95, z: 0 }, 0, 5), -Infinity);
+        K.unsolid(slab);
+        assert.equal(coll.footingAt(point(), 0, 5), -Infinity);
+        assert.equal(coll.push(point(), .35, 3.8), null);
+      } finally {
+        game.streamer.collider = collider;
+      }
+    }
     let paid = 0, finish, stopped = 0;
     game.ensureQuests = () => new Promise(r => { finish = r; });
     const bill = K.pay(500);
@@ -147,9 +183,180 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
     game.npc = { life: { n: { uuid: 'next' } } };
     assert.equal(await switched, false); assert.equal(paid, 0);
     assert(await next.pay(500)); assert.equal(paid, -500);
+
+    // An E prompt holds the previous candidate until the next scan.
+    let picks = 0, serving = true;
+    function counterPrompt() {
+      const out = [];
+      next.prompt(out, { x: 15, z: 0, r: 2, ok: () => serving, run: c => { picks++; return c.x; } });
+      return out[0];
+    }
+    const stale = counterPrompt();
+    game.npc.life.n.uuid = 'new';
+    stale.run(stale);
+    const later = counterPrompt();
+    game.st.pos.x = 18;
+    later.run(later);
+    game.st.pos.x = 15; serving = false;
+    later.run(later);
+    assert.equal(picks, 0, 'stale prompt');
+    serving = true;
+    const fresh = counterPrompt();
+    assert.equal(fresh.run(fresh), 15);
+    assert.equal(picks, 1);
+
+    // The prompt can be scanned again while a rooftop order is waiting for the wallet.
+    const pending = [], charges = [];
+    game.ensureQuests = () => new Promise(resolve => pending.push(() => resolve({
+      stats: () => ({ won: 20000 }), addWon: amount => charges.push(amount)
+    })));
+    const firstTea = next.pay(6000), secondTea = next.pay(6000);
+    for (const finish of pending.splice(0)) finish();
+    assert.deepEqual(await Promise.all([firstTea, secondTea]), [true, false], 'order already pending');
+    assert.deepEqual(charges, [-6000]);
+    for (const interrupt of ['seat', 'drive', 'ride']) {
+      const shown = counterPrompt(), late = next.pay(6000);
+      if (interrupt === 'seat') game.st.seat = () => true;
+      if (interrupt === 'drive') game.st.mode = 'drive';
+      if (interrupt === 'ride') game.traffic = { riding: {} };
+      shown.run(shown);
+      pending.shift()();
+      assert.equal(await late, false, interrupt);
+      assert.equal(picks, 1, interrupt);
+      game.st.seat = null; game.st.mode = 'walk'; game.traffic = null;
+    }
+    const abandoned = next.pay(500);
+    game.st.tpFrom = [];
+    const currentOrder = next.pay(500);
+    pending.shift()();
+    assert.equal(await abandoned, false);
+    const duplicate = next.pay(500);
+    for (const finish of pending.splice(0)) finish();
+    assert.deepEqual(await Promise.all([currentOrder, duplicate]), [true, false]);
+    assert.deepEqual(charges, [-6000, -500]);
+
+    // A missing wallet cannot fund a refundable deposit.
+    for (const wallet of [null, {}, { stats: () => ({ won: NaN }), addWon() { assert.fail('bad balance'); } }]) {
+      game.ensureQuests = async () => wallet;
+      assert.equal(await next.pay(8000), false, 'unavailable wallet');
+    }
+    game.ensureQuests = async () => { throw Error('wallet offline'); };
+    assert.equal(await next.pay(8000), false);
+
+    // Hold the mat until return or a body switch. The live wallet object is reused by the next player.
+    const { matCounter } = await import('../public/places/forest-park.js');
+    let clears = 0, open = true, balance = 20000;
+    const wallet = { stats: () => ({ won: balance }), addWon(n) { balance += n; return true; } };
+    const stand = matCounter(next, () => clears++), hire = (take = async () => true) => stand.hire(3000, () => open, take);
+    game.ensureQuests = async () => wallet;
+    assert.equal(await hire(async () => false), false);
+    assert.equal(balance, 20000);
+    const moving = hire();
+    game.st.tpFrom = [];
+    assert.equal(await moving, false);
+    game.ensureQuests = async () => { open = false; return wallet; };
+    assert.equal(await hire(), false);
+    assert.equal(balance, 20000);
+    open = true;
+    game.ensureQuests = async () => wallet;
+    const firstHire = hire();
+    assert.equal(await hire(), false);
+    assert.equal(await firstHire, true);
+    assert.equal(balance, 12000);
+    assert.equal(await hire(), false);
+    const oldReceipt = stand.refund;
+    window.dispatchEvent(new Event('koop:body-save'));
+    assert.equal(balance, 17000);
+    assert.equal(clears, 1);
+    game.npc.life.n.uuid = 'another-renter';
+    balance = 10000;
+    assert.equal(await hire(), true);
+    assert.equal(oldReceipt(), false);
+    assert.equal(balance, 2000);
+    assert.equal(stand.refund(), true);
+    assert.equal(balance, 7000);
+    assert.equal(stand.refund, null);
+    window.dispatchEvent(new Event('pagehide'));
+    assert.equal(balance, 7000);
+    assert.equal(clears, 2);
+    assert.equal(await hire(), false, 'not enough for the deposit');
+    balance = 11000;
+    assert.ok(await hire());
+    window.dispatchEvent(new Event('pagehide'));
+    assert.equal(balance, 8000);
+    assert.equal(clears, 3);
+
+    // Follow the actual place event through the life table, even on an immediate replay.
+    const original = globalThis.dispatchEvent, xp = [], needs = [];
+    try {
+      globalThis.dispatchEvent = e => {
+        if (e.type === 'koop:act') needs.push(activityNeeds(acts, e.detail.fx, e.detail));
+        return true;
+      };
+      game.ensureQuests = async () => ({ addXp: n => xp.push(n) });
+      const stage = src('starfield-library.js').match(/\.reward\(\s*['"]stage['"][^{}]*\{[^}]*\bfx\s*:\s*['"](\w+)/)?.[1];
+      assert.ok(stage, 'missing stage reward');
+      for (let i = 0; i < 2; i++) await next.reward('stage', 40, { fx: stage });
+      assert.deepEqual(needs, [{ fun: 15 }, { fun: 15 }]);
+      assert.deepEqual(xp, [40]);
+
+      // An earned reward follows the player out of the park, but never into another body.
+      const coins = [];
+      game.ensureQuests = async () => ({ addXp: n => xp.push(n), addWon: n => coins.push(n) });
+      const leftPark = next.reward('view', 20);
+      game.st.tpFrom = [];
+      await leftPark;
+      assert.deepEqual(xp, [40, 20]);
+      const bonus = next.reward('read', 50);
+      const cash = next.reward('tip', 0, { won: 500 });
+      game.npc.life.n.uuid = 'another';
+      await Promise.all([bonus, cash]);
+      assert.deepEqual(xp, [40, 20]);
+      assert.deepEqual(coins, []);
+
+      // A timer can run after a transfer but before the next movement check.
+      game.st.mode = 'walk';
+      game.keys = new Set();
+      game.velVec = new THREE.Vector3();
+      game.getPerson = () => null;
+      for (const leave of ['body', 'teleport', 'seat', 'distance', 'drive']) {
+        let releases = 0;
+        const pose = next.hold({ x: 0, y: 0, z: 0 }, { onStop() { releases++; } });
+        const updateSeat = game.st.seat;
+        assert.ok(pose.on && updateSeat());
+        if (leave === 'body') game.npc.life.n.uuid = 'last';
+        if (leave === 'teleport') game.st.tpFrom = [];
+        if (leave === 'distance') game.st.pos.x = 7;
+        if (leave === 'drive') game.st.mode = 'drive';
+        const newer = leave === 'seat' ? () => true : null;
+        if (newer) game.st.seat = newer;
+        assert.equal(pose.on, false, leave);
+        if (newer) {
+          // The old seat controller never runs again. Release its timer before a place can tick.
+          step(.02);
+          assert.equal(releases, 1, 'old pose after seat replacement');
+        }
+        assert.equal(updateSeat(), false);
+        pose.stop();
+        assert.equal(releases, 1);
+        assert.equal(game.st.seat, newer);
+        game.st.seat = null;
+        game.st.mode = 'walk';
+      }
+    } finally {
+      if (original === undefined) delete globalThis.dispatchEvent;
+      else globalThis.dispatchEvent = original;
+    }
+    game.ensureQuests = async () => wallet;
+    assert.ok(await hire());
+    assert.equal(balance, 0);
     game.st.pos.x = 0;
     game.st.metro = {}; below({ x: 181, z: 0 }); below(game.st.pos); check(0); assert(next.closed);
-    assert.equal(live.size, 0); assert.equal(ticks, 1);
+    assert.equal(balance, 5000, 'on scene disposal');
+    assert.equal(clears, 4);
+    window.dispatchEvent(new Event('koop:body-save'));
+    assert.equal(balance, 5000);
+    assert.equal(live.size, 0); assert.equal(ticks, 2);
     provider.near(0, 0, []); await wait(); check(0);
     game.st.metro = null;
     provider.near(0, 0, []); await wait(); check(1);

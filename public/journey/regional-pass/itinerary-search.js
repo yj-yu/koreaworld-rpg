@@ -1,6 +1,12 @@
-// Explore displaced prefixes without using shortlist slots. Both planners
-// cap depth at five. Charge rejected edges against the same visit budget.
-export function itinerarySearch(starts, count, width, compare, links, extend, fixed = false) {
+export function itinerarySearch(starts, count, width, compare, links, extend, canExplore, budget) {
+  // Fixed circuit uses one reusable seed list.
+  if (canExplore === true) {
+    const list = starts;
+    starts = () => list;
+    canExplore = () => true;
+    budget = 32000;
+  }
+  // Charge rejected links against the same budget.
   let best, length = 0, spare = 1200;
   function consider(state, depth) {
     if (depth > length || (depth === length && compare(state,best) < 0)) {
@@ -10,6 +16,7 @@ export function itinerarySearch(starts, count, width, compare, links, extend, fi
   }
   function explore(state, depth) {
     if (!spare || depth === count) return;
+    if (length === count && canExplore && !canExplore(state, depth, best)) return;
     for (const edge of links(state)) {
       if (!spare) return;
       spare--;
@@ -37,17 +44,25 @@ export function itinerarySearch(starts, count, width, compare, links, extend, fi
     if (list.length > width) explore(list.pop(),depth);
   }
   let current = [];
-  for (const state of starts) retain(current,state,1);
-  if (fixed && current.length === 1) {
-    spare = 32000;
-    explore(current[0],1);
+  if (canExplore) {
+    spare = budget;
+    for (const state of starts(true)) {
+      if (!state) continue;
+      consider(state,1);
+      explore(state,1);
+      if (!spare) break;
+    }
     if (spare) return best;
     spare = 1200;
+    starts = starts();
   }
+  for (const state of starts) retain(current,state,1);
   for (let depth=2; depth<=count && current.length; depth++) {
     const next = [];
     for (const state of current) {
-      for (const edge of links(state)) retain(next,extend(state,edge),depth);
+      for (const edge of links(state)) {
+        retain(next,extend(state,edge,depth-1,length === count ? best : null),depth);
+      }
     }
     current = next;
   }

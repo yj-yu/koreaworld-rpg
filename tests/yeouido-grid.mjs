@@ -13,6 +13,7 @@ import {instanceView} from '../public/hanriver/park-view.js';
 import {createYeouido,prepareYeouido} from '../public/hanriver/yeouido.js';
 
 import {decodeTerrainTile} from '../src/chunk-format.js';
+import {roadDepth} from '../src/street-surfaces.js';
 const tiles=new Map();
 function getMeter(i,j){
   const key=Math.floor(i/20)+'_'+Math.floor(j/20);
@@ -270,6 +271,10 @@ for(const key of areas.keys()){
   }
   const pavement=scene.getObjectByName('yeouido-grid-'+key);
   assert(pavement?.visible,key);
+  // An unbiased grid can lose the zebra stripes over the worker road
+  // on the Seogang approach, especially at phone resolutions.
+  for(const [k,v] of Object.entries(roadDepth))
+    assert.equal(pavement.material[k],v,key+' should match the road '+k);
   if(key==='-18,16'||key==='-19,16')checkPaving(pavement,key);
   peak=Math.max(peak,scene.children.filter(m=>m.name.startsWith('yeouido-grid-')&&!m.isInstancedMesh).length);
 }

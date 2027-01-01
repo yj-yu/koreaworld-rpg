@@ -47,6 +47,9 @@ const [px, pz] = toXZ(35.1577, 129.0596);
 const G = { st: { pos: { x: px, z: pz }, mode: 'walk' }, env: { tod: 'noon' }, weather: { mode: 'clear' }, heightAt: () => 0, traffic: { riding: null, agents: [] }, coverAt: (x, z) => (z > pz + 5 ? 3 : 1) };
 const all = [], paid = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
+const fun = [];
+G.life = { act: name => fun.push(name) };
+const { interruptVisitors } = await import('../public/lib/visitor.js');
 const cd = createCityDiscovery({ toast: m => all.push(m), toXZ, G, reward: (x, w) => paid.push([x, w]), teleport: () => {} });
 const box = els.find(o => o.id === 'journey-skip');
 assert.ok(box, 'skip box made');
@@ -67,13 +70,22 @@ T += 600; key();
 assert.ok(box.innerHTML.includes('🪨 10번 튀었어요!'), box.innerHTML);
 assert.equal(all.length, 1); assert.match(all[0], /^🪨 .+ 물수제비 새 기록: 10번 \+10 XP$/);
 assert.deepEqual(paid, [[REC_XP, 0]]);
+assert.deepEqual(fun, ['fun']);
 assert.ok(JSON.parse(mem.get([...mem.keys()].find(k => mem.get(k).includes('"skips"')))).skips.throws === 1);
 // 단추(누리집 칸 누르기)도 같은 일: 낮게 놓으면 퐁당, 기록 그대로, 알림 없음
 T += 5000; box.on.click({ target: { closest: () => true } }); T += 100; box.on.click({ target: { closest: () => true } });
 assert.ok(box.innerHTML.includes('💦 퐁당!') && box.innerHTML.includes('이곳 최고 10번'), box.innerHTML);
 assert.equal(all.length, 1);
+assert.deepEqual(fun, ['fun'], 'a splash does not count');
+T += 5000; key(); interruptVisitors(G.st); T += 600;
+assert.equal(cd.skipNow(px, pz, T), null);
+assert.equal(cd.skip.windStart, null);
+assert.deepEqual(fun, ['fun'], 'a subway round trip ends the windup');
+cd.checkSkip(px, pz);
 // 비: 하나 덜
 G.weather.mode = 'rain'; T += 5000; key(); T += 600; key(); assert.ok(box.innerHTML.includes('🪨 9번 튀었어요!'), box.innerHTML); G.weather.mode = 'clear';
+assert.deepEqual(fun, ['fun', 'fun'], 'a shorter throw still skipped');
+assert.equal(paid.length, 1);
 Math.random = R0;
 // 운전 중, 물 위, 먼 곳: 칸 없음, 키 놓음
 G.st.mode = 'drive'; assert.equal(cd.checkSkip(px, pz), false); assert.equal(keyL.size, before); assert.ok(!box.classList.contains('on'));

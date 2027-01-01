@@ -1,3 +1,4 @@
+import { siteExclusions } from './site-exclusions.mjs';
 import { revisedLibraries } from './library-revisions.mjs';
 import { publicSites, sameDistrict } from '../lib/public-libraries.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -10,7 +11,6 @@ import { addChoice, links, pointLookup, radii } from './connection-matches.mjs';
 const root = new URL('../../public/', import.meta.url);
 const read = file => JSON.parse(readFileSync(new URL(file,root)));
 const dry = p => groundAt(p.x,p.z).every(c=>c!==13 && c!==255);
-const key = name => name.replace(/\s/g,'');
 
 export { publicSites, sameDistrict };
 
@@ -22,14 +22,14 @@ export function libraryRecord(names,{name,x,z,area}) {
 }
 
 export function inputs(geo) {
-  const hubs = [], occupied = [], sites = [];
+  const hubs = [], occupied = siteExclusions(), sites = [];
   for (const [area,,url] of areas) {
     const pack = read(url);
     if (pack.area!==area || pack.v!==2) throw Error('Review interchanges in '+area);
     for (const [name,x,z,county,type] of pack.terms) {
       if (type===0 || type===1) hubs.push({name,x,z,county,type:type?'station':'terminal',id:hubs.length});
     }
-    occupied.push(...pack.sites);
+    occupied.addRows(pack.sites);
   }
   const index = read('app-ext/regional-index.json');
   function* pages(kind) {
@@ -41,7 +41,7 @@ export function inputs(geo) {
   }
   // Avoid co-located tourism results even when those routes are not installed.
   for (const type of ['village','forest','touristinfo','attraction','museum','rail']) {
-    occupied.push(...pages(type));
+    occupied.addRows(pages(type));
   }
   const names = publicSites(), candidates = [];
   for (const [name,x,z,type,district] of pages('library')) {
@@ -55,11 +55,11 @@ export function inputs(geo) {
   for (const p of candidates) {
     if (retired.has(p)) continue;
     const {name,x,z} = p;
-    if (occupied.some(([n,a,b])=>Math.hypot(a-x,b-z)<(key(n)===key(name)?500:75))) continue;
+    if (occupied.blocks(x,z,75,name)) continue;
     p.id = hubs.length+sites.length;
     current.delete(p);
     sites.push(p);
-    occupied.push([name,x,z]);
+    occupied.add(name,x,z);
   }
   if (current.size) throw Error('Check competing sites near revised libraries');
   return {hubs,sites};

@@ -30,11 +30,16 @@ export const hash = (x, z) => {
   return s - Math.floor(s);
 };
 
+// Ordinary footways can share a pavement. Keep the width of an
+// elevated walk and its stairs clear, even where they cross that
+// pavement. The near road record already carries the fitted deck.
+const raisedWalk = r => r.c === 7 && r.bridge && r.ys?.length > 1;
+
 // 차도(c0~c5) 세그먼트 격자, c6 보행자도로,c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
 export function carriagewayIndex(roads, cx, cz, reach, maxCls = 5) {
   const grid = new Map();
   for (const r of roads) {
-    if (r.c > maxCls) continue;
+    if (r.c > maxCls && !raisedWalk(r)) continue;
     const m = r.w / 2 + 1;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
@@ -341,7 +346,7 @@ export function* placeBoulevardTreesSteps({
   const sR = [];
   for (const r of roads) {
     if (!(++it & 31)) yield;
-    if (r.c > 5 || !r.pts || r.pts.length < 2) continue;
+    if ((r.c > 5 && !raisedWalk(r)) || !r.pts || r.pts.length < 2) continue;
     const m = r.w * 0.5 + 11;
     for (let i = 1; i < r.pts.length; i++) {
       if (!(++it & 127)) yield;

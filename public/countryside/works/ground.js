@@ -5,6 +5,7 @@ const STEP = 3;     // metres between the places looked at
 const LOOK = 1.3;   // metres looked at round each
 const STEEP = 3.2;  // metres of height under one thing; its footing makes up for it
 const LOOSE = new Set(['fence', 'gate', 'hall', 'conveyor']); // they look for themselves, or stand on something that is there
+const loose = piece => piece.loose || LOOSE.has(piece.shape); // loose: said by the plan of another layer (../freight)
 
 /** The height a building of the map is measured from (src/chunk-worker.js): the mean ground at its corners, or that at its middle if it is lower */
 function datum(env, f, { w, d, on }) {
@@ -54,9 +55,9 @@ function* free(env, f, w, d) {
 export function* stand(site, env, out) {
   const { piece, yaw, seed } = site;
   const f = frame(site.x, site.z, yaw);
-  if (!LOOSE.has(piece.shape) && !(piece.on > 0) && !(yield* free(env, f, piece.w, piece.d))) return null;
+  if (!loose(piece) && !(piece.on > 0) && !(yield* free(env, f, piece.w, piece.d))) return null;
   const { lo, hi, fall } = bed(env, f, piece.w, piece.d);
-  if (!Number.isFinite(fall) || fall > STEEP && !LOOSE.has(piece.shape)) return null;
-  const y = piece.on > 0 ? datum(env, f, piece) + piece.on : piece.shape === 'hall' ? datum(env, f, piece) : hi + .05;
+  if (!Number.isFinite(fall) || fall > STEEP && !loose(piece)) return null;
+  const y = piece.on > 0 ? datum(env, f, piece) + piece.on : piece.shape === 'hall' || piece.shell ? datum(env, f, piece) : hi + .05;
   return hand(f, { y, seed, drop: y - lo + .2 }, out);
 }

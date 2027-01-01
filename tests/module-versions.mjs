@@ -1,5 +1,5 @@
 // Run after npm run build. A visitor who returns right after a deploy must not mix cached and new files, and a page
-// that did end up on an old build reloads once.
+// that did end up on an old build keeps its session until the player opens the next one.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -155,38 +155,40 @@ try {
   assert.match(versionHtml("<!doctype html><script>s.src = new URL('classic.js', b)</script>", one), /new URL\('classic\.js\?[\w-]{6}'/);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
-// The reload: only for a newer build, once per build, and never for a bug in the same build.
-const guard = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.skew'));
+// Ship the new build on the next visit. Errors, updates and returning to this page cannot hijack a tap.
+const guard = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('lib/keep-files.js'));
+assert.ok(guard, 'the production keep-files hook remains installed');
 const main = /<script[^>]*type=\\?"module\\?"[^>]*src=\\?"([^"\\]+)/.exec(html)[1], build = /data-build="([^"]+)"/.exec(html)[1];
-async function visit(server, storage, act, started = true, ms = 900) {
-  const on = {}; let reloads = 0;
-  // `started` false: the page is loading for `ms`; true: the player is in the world.
-  const toast = visit.toast = { style: {} };
-  runInNewContext(guard, { window: {}, performance: { now: () => ms }, setInterval: () => 0, clearInterval() {}, console, Date, JSON, isFinite, setTimeout: (f, ms) => { if (ms < 5000) f(); },
-    sessionStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = v; } },
-    location: { pathname: '/', search: '', reload: () => reloads++ }, fetch: async u => ({ ok: true, text: async () => String(u).endsWith('.id') ? started ? build : /data-build="([^"]+)"/.exec(server)[1] : server }),
-    addEventListener: (k, f) => { on[k] = f; },
-    document: { documentElement: { lang: 'en' }, getElementById: k => k === 'loading' ? { style: { display: started ? 'none' : '' } } : k === 'toast' ? toast : null, addEventListener() {},
-      querySelector: s => s.includes('data-build') ? { dataset: { build } } : { getAttribute: () => main } } });
-  act(on);
-  for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r));
-  return reloads;
+async function visit(started, ms, update) {
+  const on = {}, timers = new Map(), toast = { textContent: '체포', style: {} };
+  let clock = ms, serial = 0, reloads = 0, requests = 0, keeps = 0;
+  const doc = { hidden: false, documentElement: { lang: 'en' }, addEventListener: (k, f) => { on[k] = f; },
+    getElementById: k => k === 'loading' ? { style: { display: started ? 'none' : '' } } : k === 'toast' ? toast : null,
+    querySelector: s => s.includes('data-build') ? { dataset: { build } } : { getAttribute: () => main } };
+  const server = update ? html.replace('data-build="' + build, 'data-build="next') : html;
+  runInNewContext(guard, { window: {}, document: doc, performance: { now: () => ms }, Date: { now: () => clock }, console,
+    addEventListener: (k, f) => { on[k] = f; }, sessionStorage: { getItem() {}, setItem() {} },
+    location: { pathname: '/', search: '', reload: () => reloads++ },
+    fetch: async u => { requests++; return { ok: true, text: async () => String(u).endsWith('.id') ? update ? 'next' : build : server }; },
+    setInterval: f => { timers.set(++serial, f); return serial; }, clearInterval: k => timers.delete(k),
+    setTimeout: (f, delay) => { if (delay === 30000) keeps++; } });
+  for (let i = 0; i < 100; i++) on.error?.({ message: 'r is not a function' });
+  for (let i = 0; i < 29; i++) on.error?.({ message: 'once ' + i });
+  on.unhandledrejection?.({ reason: { message: 'Failed to fetch dynamically imported module: x' } });
+  on['koop:skew']?.();
+  doc.hidden = true; on.visibilitychange?.(); clock += 7e5; doc.hidden = false; on.visibilitychange?.();
+  await new Promise(r => setImmediate(r));
+  const tick = () => { for (const f of [...timers.values()]) f(); };
+  tick();
+  assert.equal(keeps, +started, 'the cache waits for play');
+  started = true; tick(); tick();
+  assert.deepEqual([reloads, requests, toast.textContent, !!toast.onclick, keeps, timers.size], [0, 0, '체포', false, 1, 0]);
 }
-const freeze = on => { for (let i = 0; i < 100; i++) on.error({ message: 'r is not a function' }); };
-const newer = html.replace('data-build="' + build, 'data-build="newone'), session = {};
-assert.equal(await visit(html, {}, freeze), 0, 'a bug in the current build does not reload');
-assert.equal(await visit(newer, session, freeze), 0, 'the page never reloads by itself during play');
-assert.match(visit.toast.textContent, /Tap to reload/, 'it offers the new build instead');
-assert.equal(await visit(newer, {}, freeze, false), 1, 'a mixed page that has just begun to load moves to the new build');
-assert.equal(await visit(newer, {}, freeze, false, 20000), 0, 'a long loading screen does not start over');
-assert.equal(await visit(newer, {}, on => { for (let i = 0; i < 29; i++) on.error({ message: 'once ' + i }); }), 0, 'separate errors do not reload');
-assert.equal(await visit(newer, {}, on => on.unhandledrejection({ reason: { message: 'Failed to fetch dynamically imported module: x' } })), 0);
-assert.match(visit.toast.textContent, /Tap to reload/);
-// An old page from the cache moves on before play, once, and a current page stays.
-const again = {}, idle = () => {};
-assert.equal(await visit(newer, again, idle, false), 1, 'an old page reloads at start');
-assert.equal(await visit(newer, again, idle, false), 0, 'and does not loop when the server still answers with it');
-assert.equal(await visit(html, {}, idle, false), 0);
+for (const update of [false, true]) {
+  await visit(false, 900, update);
+  await visit(false, 20000, update);
+  await visit(true, 30000, update);
+}
 
 // A page that the browser closed without a word leaves a note, and play goes on from the same place.
 const journal = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.ends'));
@@ -199,7 +201,7 @@ function open(tab, device, { hidden = false, play = true, now = 1e12, phone = tr
   class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
   runInNewContext(journal, { window, document, sessionStorage: box(tab), localStorage: box(device), performance: {}, Date: Clock, JSON, Math, isFinite,
     URLSearchParams, location: { search: '' }, matchMedia: () => ({ matches: phone }), innerWidth: 390, innerHeight: 664, devicePixelRatio: 3,
-    setInterval: () => 0, addEventListener: (k, f) => { on[k] = f; } });
+    setInterval: () => 0, addEventListener: (k, f) => { const prev = on[k]; on[k] = e => { prev?.(e); f(e); }; } });
   return on;
 }
 const ends = d => JSON.parse(d['koop.ends'] || '[]').map(e => e.why), resume = t => { const r = JSON.parse(t['koop.resume'] || 'null'); delete t['koop.resume']; return r; };
@@ -239,7 +241,7 @@ const ends = d => JSON.parse(d['koop.ends'] || '[]').map(e => e.why), resume = t
   const later = T + 3e5 + 3 * 864e5 + 1;
   assert.equal(lean(open({}, device, { now: later })), 1); assert.equal(lean(open({}, device, { now: later + 1e3 })), 1, 'one step per three days');
   page = open({}, device, { now: later + 3 * 864e5 }); assert.equal(lean(page), 0); assert.equal(device['koop.lean'], undefined);
-  page.wait(6e3).webglcontextlost(); assert.equal(lean(page), 1, 'graphics taken away in view count too');
+  page.wait(6e3).webglcontextlost({ target: { id: 'c' }, preventDefault() {} }); assert.equal(lean(page), 1, 'graphics taken away in view count too');
   page.window.__koopFull(); assert.equal(lean(page), 0); assert.equal(device['koop.lean'], undefined, 'choosing a quality undoes it');
 }
 for (const opt of [{ phone: false }, { hidden: true }]) {

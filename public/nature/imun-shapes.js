@@ -163,13 +163,16 @@ const SHAPES = {
   lamp(K) { AT.lamp(K.f); K.block(0, 0, .12, 4); },
   bench(K) { AT.back(K.f, K.n); for (const e of [-.55, 0, .55]) K.block(e, 0, .28, .5); },
 };
+export { SHAPES, circle, lump, ringSlab, two };
 const look = () => { const m = new Date(Date.now() + 324e5).getUTCMonth() + 1; return SEASON[m === 12 || m < 3 ? 0 : m === 11 ? 1 : m === 3 ? 2 : 3]; };
 const SEASON = [{ cold: true, soil: [.43, .385, .275], lawn: [.50, .455, .33], leaf: [.25, .28, .16] }, { cold: false, soil: [.36, .29, .17], lawn: [.42, .43, .22], leaf: [.35, .27, .13] }, { cold: false, soil: [.31, .31, .18], lawn: [.42, .43, .22], leaf: [.21, .31, .13] }, { cold: false, soil: [.22, .30, .13], lawn: [.28, .40, .15], leaf: [.21, .31, .13] }];
 export { look as season };
-export function* build(s, env, out) {
+export const build = builder(SHAPES);
+// draws a site with the pieces of a table like SHAPES
+export function builder(SHAPES) { return function* (s, env, out) {
   const soft = globalThis.__game?.scene?.userData?.yardPlan?.open, W = { x: 0, z: 0, yaw: 0, y: 0, f: out.far, n: out.near, w: (x, z) => [x, z], ground: (x, z) => env.H(x, z) + .135, solid: out.solid, open: soft || (() => true) };
   out.far.mark(0, UNWORN); out.near.mark(0, UNWORN); // just built: no rust or chipped paint
   const r = SHAPES[s.kind](frame(W, s.x, s.z, s.yaw), s, { env, solid: out.solid, text: out.text, crown: out.crown });
   if (r?.next) yield* r;
-}
+}; }
 export const KINDS = Object.keys(SHAPES);

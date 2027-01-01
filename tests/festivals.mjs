@@ -29,9 +29,12 @@ for (const [id, name, icon, la, lo, d, rule] of FEST_DATA.fests) {
 const at = (y, mo, d, h = 12) => Date.UTC(y, mo - 1, d, h - 9);
 const fc = createFestivalCore(FEST_DATA, toXZ), F = id => fc.fests.find(f => f.id === id);
 assert.ok(fc.active(F('jinhae-blossom'), at(2027, 3, 25)) && fc.active(F('jinhae-blossom'), at(2027, 4, 3)) && !fc.active(F('jinhae-blossom'), at(2027, 4, 4)));
-assert.ok(fc.active(F('hwacheon-ice'), at(2027, 2, 1)) && !fc.active(F('hwacheon-ice'), at(2027, 2, 2)));
-assert.ok(fc.active(F('busan-fireworks'), at(2026, 11, 14)), '2nd Saturday of November 2026 is the 14th');
-assert.ok(!fc.active(F('busan-fireworks'), at(2026, 11, 7)) && !fc.active(F('busan-fireworks'), at(2026, 11, 21)));
+assert.ok(fc.active(F('hwacheon-ice'), at(2027, 1, 9)) && fc.active(F('hwacheon-ice'), at(2027, 1, 31)) && !fc.active(F('hwacheon-ice'), at(2027, 2, 1)), 'hwacheon 2027 byYear window');
+assert.ok(fc.active(F('hwacheon-ice'), at(2028, 2, 1)) && !fc.active(F('hwacheon-ice'), at(2028, 2, 2)), 'hwacheon recurring fallback');
+assert.ok(fc.active(F('busan-fireworks'), at(2026, 11, 7)), 'busan fireworks 2026 TourAPI verified date is Nov 7');
+assert.ok(!fc.active(F('busan-fireworks'), at(2026, 11, 14)) && !fc.active(F('busan-fireworks'), at(2026, 11, 21)));
+assert.ok(fc.active(F('busan-fireworks'), at(2028, 11, 11)) && !fc.active(F('busan-fireworks'), at(2028, 11, 4)), '2nd Saturday of November fallback in 2028');
+assert.ok(fc.active(F('pohang-light'), at(2026, 11, 21)) && !fc.active(F('pohang-light'), at(2026, 5, 31)), 'pohang light 2026 moved to Nov 21');
 assert.equal(kstNow(Date.UTC(2027, 2, 24, 15, 30)).md, '0325', 'KST rollover');
 assert.equal(F('jinhae-blossom').season, '3월 말~4월 초');
 assert.equal(F('gangneung-dano').season, '6월 초~중순');

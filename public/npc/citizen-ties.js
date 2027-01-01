@@ -350,11 +350,13 @@ export function sharedHistory(saved, now, utcOffset = 9) {
     }
   }
   // Only when the person is asked. No persistent reverse index or name.
-  function hasFriend(id,at) {
+  function hasFriend(id,at,accept) {
     if (!citizen(id) || !time(at)) return false;
     for (const [key,row] of pairs) {
-      if (row.link?.[2] === 2 && live(row.link,at) && !(row.events.at(-1)?.[0] > at) &&
-          (key.startsWith(id+'|') || key.endsWith('|'+id))) return true;
+      if (row.link?.[2] !== 2 || !live(row.link,at) || row.events.at(-1)?.[0] > at) continue;
+      const other = key.startsWith(id+'|') ? key.slice(id.length+1) :
+        key.endsWith('|'+id) ? key.slice(0,-id.length-1) : null;
+      if (other && (!accept || accept(other))) return true;
     }
     return false;
   }

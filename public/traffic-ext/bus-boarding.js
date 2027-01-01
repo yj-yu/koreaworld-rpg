@@ -66,6 +66,11 @@ export function upstreamRoute(route, e) {
   return tree;
 }
 
+export function coachRetryActive(clock, retries, stop, bus) {
+  return Array.isArray(retries) && retries.some(retry =>
+    retry.stop === stop && retry.bus === bus && clock < retry.until);
+}
+
 export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
@@ -77,6 +82,9 @@ export function createBusBoarding(c) {
   const say = (k, a, m) => { const no = c.no(a); if (isCoach(a)) return k === 'bus' ? label(no, c.name(a)) : tr(T[k + 'C']).replace('{no}', label(no, c.name(a))).replace('{m}', m); return tr(T[k][no ? 1 : 0]).replace('{no}', globalThis.__i18n?.name?.(String(no)) ?? no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
+  // A stalled coach must not be selected again immediately at the same stop.
+  // The next search remains free to choose another vehicle or retry after 90s.
+  let retries = [];
 
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
@@ -155,7 +163,7 @@ export function createBusBoarding(c) {
     const T3 = trees(e, active);
     let best = null, bd = LOOK + 4 * RED;
     for (const [k, tree] of T3) for (const a of buses) {
-      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop) continue;
+      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop || coachRetryActive(now(), retries, e, a)) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
       if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
     }
@@ -227,7 +235,10 @@ export function createBusBoarding(c) {
     const d = left(bus, tree, e);
     if (Number.isNaN(d)) return;
     call.d = d;
-    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus; release(); call = null; gap = 1; bad.way = null; }
+    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus; bad.way = null; const clock = now();
+      retries = retries.filter(retry => retry.stop !== e || retry.until > clock);
+      retries.push({ bus: bad, stop: e, until: clock + 90 });
+      release(); gap = 1; }
   }
   /** 시간표로 이 정류장에 올 다음 버스들 */
   let soon = [];
@@ -258,11 +269,9 @@ export function createBusBoarding(c) {
   let places = [], placesAt, placesN, service, terminals, opening, CR, disposed = false;
   // A coach choice belongs to the departure area, not a particular edge.
   // Keep the coordinates through a tile reload without retaining the route.
-  let departure = '', originX, originZ;
+  let departure = null;
   function rememberDeparture(S) {
-    departure = S.wish;
-    originX = P.x;
-    originZ = P.z;
+    departure = S.wish ? { name: S.wish, x: P.x, z: P.z } : null;
   }
   // The optional module and its data are visit-scoped. Keep the original
   // destinations available while alias search is loading or offline.
@@ -319,8 +328,7 @@ export function createBusBoarding(c) {
         if (S.target) armed = false;
         S.wish = '';
       }
-      // Reloading the list after each short walk must not move the origin.
-      if (S.wish && places.length && S.wish !== departure) rememberDeparture(S);
+      if (S.wish && places.length) rememberDeparture(S);
     }
     return places;
   }
@@ -615,9 +623,6 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (!to || bus) picker.close();
     else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
     if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
-    // A short walk across the stop may end before any notice is due.
-    // Build the hidden bar and its listeners only with the first message.
-    if (!bar && !bus && !act && !line) return;
     const key = head + '|' + line + '|' + act + skippable + to;
     if (key === shown) return;
     if (!bar) build();
@@ -629,15 +634,14 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
   }
 
-  const hideRider = a => a === c.rider();
   let tick = 0;
   function frame(dt) {
     if (disposed) return;
     const bus = c.rider(), t = c.trip();
-    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), bus && t?.cabinInside ? hideRider : undefined);
+    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), a => a === bus && !!t?.cabinInside);
     if (step && st.seat !== control) step = null;
     if (bus) {
-      departure = '';
+      departure = null;
       armed = false; stop = null; clearPlaces();
       if (soon.length) soon = [];
       if (call) release();
@@ -665,12 +669,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         scan = .4;
         const S = departure && !step && c.service?.();
         if (S) {
-          const dx = P.x - originX, dz = P.z - originZ;
-          if (S.wish !== departure) departure = '';
+          if (S.wish !== departure.name) departure = null;
           // Allow the 130 m opposite-bay search and both walking margins.
-          else if (dx * dx + dz * dz > (130 + 2 * NEAR) ** 2) {
+          else if (hypot(P.x - departure.x, P.z - departure.z) > 130 + 2 * NEAR) {
             S.wish = '';
-            departure = '';
+            departure = null;
             armed = false;
           }
         }

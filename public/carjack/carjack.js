@@ -682,18 +682,20 @@ export function createCarjack(g) {
       say: '', sayT: 0, seat: 1, speed: 0, pose: { gesture: 'none', yaw: j.yaw } });
     if (!hot) loadCitizen(n, uuid, uniformOf(j.ag), j.ag);
   }
-  let keep = () => {}; // keepDoing 은 모듈을 받은 뒤에 쓴다
+  let keep = () => {}, releaseBody; // keepDoing 은 모듈을 받은 뒤에 쓴다
   // 얼굴과 옷은 뛰어 쫓는 경찰관과 같은 모듈이 정한다(npc/citizen-double.js).
   function loadCitizen(n, uuid, uniform, ag = null) {
     if (!G().avatar?.makeDouble && !G().ensureAvatar) { n.failed = true; return; } // 아바타 관리자가 없는 판: 기다리지 않는다
     // A failed module fetch must neither lock the controls nor leave an invisible pursuer.
     import('../npc/citizen-double.js').then(async m => {
-      keep = m.keepDoing;
+      keep = m.keepDoing; releaseBody = m.releaseCitizen;
       const dress = ag && works(ag) && await wardrobe().then(w => w.wearOf(ag), () => null);
       if (!n.closed) return dress ? m.loadPerson(n, look => dress(look, uuid), G()) : m.loadCitizen(n, uuid, uniform, G());
     }).catch(() => { n.failed = true; });
   }
   function releaseCitizen(n) {
+    if (releaseBody) return releaseBody(n);
+    // A driver can be gone before the avatar module arrives.
     if (!n || n.closed) return;
     n.closed = true;
     n.o.removeFromParent();

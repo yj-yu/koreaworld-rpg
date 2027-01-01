@@ -2,14 +2,14 @@ import { puppet, shapes } from '../../visit/rig.js';
 import { ball, bat } from '../figures.js';
 import { gear, kit, fittings, bones } from './equipment.js';
 import { residents, batting } from './cast.js';
-import { clamp, FIELD, defense, dirt, MOUND, lerp } from './diamond.js';
+import { clamp, BAGS, FIELD, defense, dirt, MOUND, lerp } from './diamond.js';
 import { runner, side } from './rules.js';
 import { hitter, fielder } from './teams.js';
 
 const {sin,cos,PI}=Math;
 // Local axes of the mesh are (first-base side, up, back towards the stands).
 export function picture(match,eyeRole=0) {
-  const {s,preview:p,time:t}=match;
+  const {s,preview:p}=match,t=match.frameTime??match.time;
   const h=side(s), active=p&&t>=-p.pitch.flight;
   const delivery=p?t+p.pitch.flight:-10;
   const arm=clamp((delivery+1.04)/.78)*(1-clamp((delivery+.18)/.43));
@@ -18,7 +18,7 @@ export function picture(match,eyeRole=0) {
   const release=[MOUND-throwing*.91,.03,1.58];
   const target=active?p.ball(t):[release[0]-.45,arm*.37,1.59+.51*arm];
   const players=[];
-  const contact=p?.field&&!p.field.steal&&p.field.kind!=='foul';
+  const contact=p?.field&&!p.pick&&!p.field.steal&&p.field.kind!=='foul';
   const step=p?.swing ? clamp((t+.17-p.timing*.06)/.35) : 0;
   let batter;
   for(let i=0;i<9;i++) {
@@ -49,12 +49,23 @@ export function picture(match,eyeRole=0) {
   // inside the backstop on a line above home, never a broadcast cutaway.
   let eye=eyeRole?[-.4,eyeRole>10?21:-21,1.63]:match.park.seat;
   if(self)eye=[self.u,self.v,self.y+(self.i%13===1?1.18:1.615)];
-  const flight=(contact||p?.field?.steal)&&t>.04;
+  const flight=(contact||p?.pick||p?.field?.steal)&&t>.04;
   const face=eyeRole===match.pitcher||self&&self.i%13>1&&self.i%13<9?[0,0,.86]:[MOUND,0,1.33];
   const near=flight&&self&&Math.hypot(target[0]-eye[0],target[1]-eye[1])<2.2;
   const bag=p?.field?.legs?.find(l=>l.from===self?.i%13&&t<=l.release)?.target;
   const follow=near?(bag?[...bag,1.12]:face):flight?target:face;
-  const look=self?follow:flight?lerp([12,0,1],target,clamp(t*1.9)*.84):[12,0,1];
+  let look=self?follow:flight?lerp([12,0,1],target,clamp(t*1.9)*.84):[12,0,1];
+  const replay=match.replay;
+  if(replay&&!replay.done){
+    const [u,v]=BAGS[p.race.bag%4],sign=v<0?-1:1;
+    eye=[u+3.1,v+sign*3.4,1.09];look=[u,v,.42];eyeRole=0;
+  }else if(self&&match.running){
+    const i=match.base;
+    const dir=p.commands?.[i]?.dir??1;
+    const next=Math.max(i,Math.floor(i+clamp((t-p.starts[i])/p.running,0,p.moves[i])));
+    const aim=BAGS[(next+(dir>0?1:0))%4];
+    look=[...aim,.85];
+  }else if(self&&match.holding)look=[...BAGS[match.target%4||1],1.02];
   return {players,batter,eye,look,target,step,active,wind,arm,throwing,eyeRole,contact};
 }
 
@@ -119,7 +130,7 @@ export function* troupe(T,clubs,park,low,game){
   return {
     mesh:rig.mesh,
     draw(match,pic,dt,glow){
-      const {s,time:t,preview:p}=match;
+      const {s,preview:p}=match,t=match.frameTime??match.time;
       const {players,step,batter,target:[u,v,h],active,eye,eyeRole}=pic;
       night.value=glow;
       cast.draw(match,pic,dt);
@@ -153,6 +164,15 @@ export function* troupe(T,clubs,park,low,game){
         rig.put(1,batter.v+grip+cut*.13,at[1]-.19*(1-cut),-batter.u-.57+.24*cut,PI/2+.46*angle,tilt);
       }
       if(eyeRole===match.pitcher&&!active)rig.put(2,.18,1.46+.14*pic.wind,-MOUND+.69,PI,.32,-.26,1.27);
+      if(eyeRole&&match.canMove){
+        const [a,b]=match.heading||[-1,0];
+        const ready=match.holdUntil>=t||match.holding;
+        const side=clamp((game?.camera?.aspect||1)*.2,.092,.29);
+        const x=eye[1]+b*.61-a*side,z=-eye[0]-a*.61-b*side;
+        const y=eye[2]-(ready?.222:.32);
+        rig.put(2,x,y,z,Math.atan2(b,-a)+PI,.38,.19,.92);
+        if(match.holding)rig.put(0,x-b*.07,y+.05,z+a*.07,0,0,0,1);
+      }
       if(s.over)rig.hide(0,3);
       rig.flush();
     },

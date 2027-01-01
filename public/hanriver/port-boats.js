@@ -10,6 +10,7 @@
 // Draw call: 어선 3, 여객선 3 (디테일형, 일반형, 원거리형 인스턴스, 보일 때만), 걸어 들어가는 어선 2 (배와 유리), 여객선은 유리 1 추가. 지오메트리는 처음 보일 때 만든다
 // THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
+import { berthed } from '../exhibits/taken.js';
 import { cullToView } from '../props-ext/view-cull.js';
 import { fishingBoat, coastalFerry } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
@@ -27,6 +28,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     const n = v.getUint32(8, true), x = new Float32Array(n), z = new Float32Array(n), yaw = new Float32Array(n), kind = new Uint8Array(n), grid = new Map();
     for (let i = 0; i < n; i++) {
       const o = 12 + i * 10; x[i] = v.getInt32(o, true) / 10; z[i] = v.getInt32(o + 4, true) / 10; yaw[i] = v.getUint8(o + 8) * PI / 128; kind[i] = v.getUint8(o + 9);
+      if (!kind[i] && berthed(x[i], z[i])) continue; // a museum ship lies there
       const k = floor(x[i] / 1000) + ',' + floor(z[i] / 1000); (grid.get(k) || grid.set(k, []).get(k)).push(i);
     }
     D = { n, x, z, yaw, kind, grid }; api.count = n;

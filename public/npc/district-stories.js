@@ -1,3 +1,5 @@
+import { regionalStoryTopic } from './regional-story-topics.js';
+
 // Fictional conversations, not local business listings or historical claims.
 // Place names and estimated 500 m assignments come from the population window.
 // No district table, geocoder, per-resident cache or extra asset request.
@@ -60,6 +62,6 @@ export function districtStory(population, x, z, day, seed, centre, dongOf, ll) {
   // Stable over replay and speaker order. Alternate regional scenes with
   // everyday topics so neighbouring pairs need not tell the same story.
   const slot = ((seed ^ Math.imul(day,31)) >>> 0) % 8;
-  const [work, food, opening, reply, errand] = slot < 4 ? local[prov] : shared[slot - 4];
+  const [work, food, opening, reply, errand] = slot < 4 ? regionalStoryTopic(prov,slot) || local[prov] : shared[slot - 4];
   return {id, name, work, food, opening, reply, errand};
 }

@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"-16_8/100","n":"선유서로32길 밝은 외벽 건물","was":3.2,"to":7.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-16_9/328","n":"양산로 어두운 벽돌 건물","was":3.5,"to":6.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-16_9/333","n":"양산로 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-16_9/462","n":"영등포로11길 벽돌 건물","was":10.5,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_8/23","n":"양산로 어두운 벽돌 건물","was":4.3,"to":12,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_9/109","n":"선유서로 외벽 건물","was":4.3,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_9/138","n":"선유서로25길 외벽 건물","was":3.5,"to":15,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_9/203","n":"양평동 벽돌 건물","was":4,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

@@ -4,7 +4,7 @@ import { decodeTile, TILE } from './codec.js';
 
 const KEEP = 4, RETRY = 15e3;
 
-// get(file): the parsed JSON of public/data/road-signs/file, or a rejection. now(): milliseconds.
+// get(file): the parsed JSON of a sign tile or index, or a rejection. now(): milliseconds.
 export function createSignTiles(get, now = Date.now, open = decodeTile) {
   const tiles = new Map();
   let index = null, version = 0, dead = false;
@@ -31,14 +31,15 @@ export function createSignTiles(get, now = Date.now, open = decodeTile) {
       return version;
     },
     get size() { return tiles.size; },
-    // visit(shields, boards) for every loaded tile within r of (x, z); asks for the ones not there yet
+    // visit(shields, boards) or visit(guides) for each loaded tile within r of (x, z); asks for the ones not there yet
     near(x, z, r, visit) {
       if (dead) return;
       for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) {
         const id = i + '_' + j, old = tiles.get(id);
         if (!old || (old.failed !== null && now() - old.failed >= RETRY)) { tiles.delete(id); load(id); continue; }
         tiles.delete(id); tiles.set(id, old); // last used
-        if (old.data) visit(old.data.shields, old.data.boards);
+        if (Array.isArray(old.data)) visit(old.data);
+        else if (old.data) visit(old.data.shields, old.data.boards);
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
     },

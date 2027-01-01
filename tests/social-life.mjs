@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bondStatus, finishFriendWalk, bondGreeting, inviteOnFoot, acknowledgeHello } from '../public/npc/bond-greeting.js';
+import { bondStatus, conversationMood, finishFriendWalk, bondGreeting, inviteOnFoot, acknowledgeHello } from '../public/npc/bond-greeting.js';
 import { citizenMemory } from '../public/npc/citizen-memory.js';
 import { canPauseForChat } from '../public/npc/citizen-ties.js';
 import { bondMenu, bondTurn, canWaitHere } from '../public/npc/social-life.js';
@@ -16,8 +16,8 @@ assert.equal(bondStatus(cooling,noon-1),'new');
 const reload = book => JSON.parse(JSON.stringify(book));
 const actions = (book,c) => bondMenu(book,c)?.choices.map(o => o.action);
 function event(book,c,action) {
-  const {ref,revision,link} = bondMenu(book,c);
-  return {id:c.id,action,ref,revision,from:link?.from,planAt:link?.ref};
+  const {ref,revision,link,resume} = bondMenu(book,c);
+  return {id:c.id,action,ref,revision,resume,from:link?.from,planAt:link?.ref};
 }
 function choose(book,c,action) {
   const input = reload(book);
@@ -49,10 +49,124 @@ for (const patch of [{_crossWalk:true},{xg:1},{sit:true},{st:{}},{_escort:true},
   {activity:'commute_transit'},{activity:'work_focus'},{npc:{...adult.npc,age:18}},{npc:{age:35,uuid:'extra'}}])
   assert.ok(!canPauseForChat({...adult,...patch}));
 
+// A missed reply must not come back as a compliment on the street or card.
+// Re-enter the same book through saved turns, including after a KST date change.
+{
+  const book = {[A.id]:{bond:{friends:true,trust:5,at:noon-day}}};
+  choose(book,A,'listen');
+  choose(book,A,'quiet');
+  const interrupted = reload(book);
+  const miss = choose(book,A,'joke');
+  assert.equal(miss.bond.trust,4);
+  assert.deepEqual(bondGreeting(miss.bond,noon+179999,A.place),{quiet:true});
+  for (const [delay,match] of [[180000,/아까/],[3*day,/지난번/]]) {
+    const b = reload(book)[A.id].bond;
+    const later = {...A,at:noon+delay};
+    const hello = bondGreeting(b,later.at,A.place);
+    assert.match(hello.line,match);
+    assert.equal(hello.event.wave,false);
+    acknowledgeHello(b);
+    assert.equal(bondGreeting(b,later.at,A.place),undefined);
+    assert.equal(bondMenu({[A.id]:{bond:b}},later).greeting,hello.line);
+    assert.equal(actions(book,later).includes('listen'),delay >= day);
+  }
+  const next = {...A,outgoing:1,at:noon+3*day};
+  assert.equal(choose(reload(book),next,'listen').bond.need,'joke','a closed exchange is over');
+  assert.equal(bondGreeting(interrupted[A.id].bond,noon,A.place),undefined);
+  const hello = bondGreeting(interrupted[A.id].bond,next.at,A.place);
+  assert.match(hello.line,/마저/);
+  assert.equal(hello.event.wave,false);
+  assert.equal(bondMenu(interrupted,next).greeting,hello.line);
+  // He starts work after offering to finish his story. A delayed tap is
+  // not permission to replace the story with a different question.
+  const calm = event(interrupted,next,'listen');
+  for (const actor of [{activity:'commute_transit'}, {activity:'work_focus'}, {mo:-.1}, {sr:1}]) {
+    const held = reload(interrupted);
+    const busy = {...next,...conversationMood(actor)};
+    const later = bondGreeting(held[A.id].bond,busy.at,busy.place,actor);
+    assert.equal(later?.event, undefined, 'do not promise a reply or praise a missed joke');
+    assert.match(bondMenu(held,busy).greeting,/다음에/);
+    assert.equal(bondTurn(held,busy,calm),undefined);
+    assert.equal(bondTurn(held,next,event(held,busy,'listen')),undefined);
+    assert.deepEqual(held,interrupted);
+    const calmAgain = {...next,...conversationMood({activity:'park_leisure',mo:.1})};
+    assert.match(bondGreeting(held[A.id].bond,calmAgain.at,calmAgain.place,{activity:'park_leisure'}).line,/마저/);
+    const heard = choose(held,calmAgain,'listen');
+    assert.equal(heard.bond.need,'cheer');
+    assert.equal(heard.bond.retry,true);
+    assert.equal(choose(held,calmAgain,'cheer').bond.trust,6);
+  }
+  assert.equal(bondTurn(interrupted,{...next,at:noon+7*day},calm),undefined,'an expired offer is not a fresh request');
+  const resumed = reload(interrupted);
+  const answer = choose(resumed,next,'listen');
+  assert.deepEqual([answer.bond.need,answer.bond.retry,answer.affinity],['cheer',true,0]);
+  assert.equal(choose(reload(resumed),next,'joke').bond.status,'cooling');
+  const repaired = choose(resumed,next,'cheer');
+  assert.equal(repaired.bond.trust,6);
+  assert.equal(bondGreeting(repaired.bond,next.at,A.place).event.wave,true);
+  for (const [patch,want] of [[{busy:true},'quiet'],[{stressed:true},'quiet'],[{at:noon+7*day},'joke']]) {
+    const fresh = choose(reload(interrupted),{...next,...patch},'listen');
+    assert.equal(fresh.bond.need,want);
+    assert.ok(!fresh.bond.retry);
+  }
+}
+
+{
+  // Leave before the first answer, with and without a walk still promised.
+  const later = {...A,at:noon+day,outgoing:1};
+  for (const walk of [false,true]) {
+    const book = {[A.id]:{bond:{friends:true,trust:5,at:noon-day}}};
+    if (walk) choose(book,{...A,support:true},'askQuiet');
+    const open = choose(book,A,'listen').bond;
+    assert.equal(open.need,'cheer');
+    const after = reload(book);
+    const view = bondMenu(after,later);
+    assert.deepEqual(view.choices.slice(0,2).map(o=>o.action),['listen','support']);
+    assert.match(view.choices[0].label,/마저/);
+    const hello = bondGreeting(open,later.at,A.place);
+    if (walk) assert.match(hello.line,/옆에/);
+    else assert.equal(hello.line,view.greeting);
+    const next = choose(after,later,'listen').bond;
+    assert.equal(next.need,'cheer');
+    assert.ok(!next.retry,'the first answer is still free');
+    assert.equal(choose(after,later,'joke').bond.retry,true);
+    const good = choose(after,later,'cheer').bond;
+    assert.equal(good.trust,6);
+    if (walk) assert.deepEqual(good.walk,open.walk);
+    // Being supported in turn doesn't discharge my friend's request.
+    const help = reload(book);
+    assert.equal(choose(help,later,'support').support,true);
+    const comfort = choose(help,{...later,support:true},'askCheer');
+    assert.equal(comfort.received,true);
+    assert.equal(bondMenu(help,later).resume,true);
+    assert.equal(choose(help,later,'listen').bond.need,'cheer');
+    const completed = choose(help,later,'cheer').bond;
+    assert.equal(completed.helped,true);
+    assert.ok(!actions(help,later).includes('support'));
+    assert.equal(completed.walk.kind,'askCheer');
+    const hurried = {...later,busy:true};
+    const choices = bondMenu(reload(book),hurried).choices;
+    assert.equal(choices[0].action,'support');
+    assert.equal(choose(reload(book),hurried,'listen').bond.need,'quiet');
+  }
+}
+
 for (const [context,need] of [[A,'cheer'],[B,'joke'],[{...B,busy:true},'quiet'],
   [{...B,raining:true},'cheer'],[{...B,stressed:true},'quiet'],[{...A,outgoing:-1},'quiet']]) {
   let book = {};
   assert.equal(choose(book,context,'listen').bond.need,need);
+  // A clarification costs the first try. Closing the card cannot erase the hint
+  // but keep the penalty, even on the first meeting after a weekend.
+  const retryBook = reload(book);
+  const hint = choose(retryBook,context,need === 'joke' ? 'quiet' : 'joke').line;
+  assert.notEqual(hint,bondMenu(book,context).greeting);
+  for (const days of [0,3]) {
+    const saved = reload(retryBook);
+    const later = {...context,at:context.at + days * day,busy:false,stressed:false};
+    if (days) assert.equal(choose(saved,later,'listen').line,hint);
+    assert.equal(bondMenu(reload(saved),later).greeting,hint);
+    assert.equal(choose(saved,later,need).bond.status,'friendly');
+  }
   // The request still stands even if the weather or the actor's mood changes.
   book = reload(book);
   const response = {...context,busy:!context.busy};
@@ -112,6 +226,90 @@ assert.ok(!actions(plan,{...A,place:'종로구'}).includes('keep'));
 assert.equal(choose(plan,B,'find').pin,A.id);
 assert.ok(!actions(plan,B).includes('note'));
 const later = {...A,at:noon+3000}, mailed = reload(plan);
+// An unrelated greeting must not turn yesterday's wrong answer into
+// today's right one just because the weather changed.
+for (const missed of [false,true]) {
+  const rainy = {...B,at:B.at-3*day,raining:true}, held = reload(initial);
+  const first = choose(held,rainy,'listen');
+  const reply = missed ? choose(held,rainy,'joke') : first;
+  const stale = event(held,B,'listen');
+  const relay = choose(held,B,'pass');
+  assert.equal(relay.bond.receipt.kind,'joke');
+  assert.equal(relay.affinity,0);
+  assert.equal(bondMenu(held,{...B,at:B.at-1}),undefined);
+  assert.equal(bondTurn(held,B,stale),undefined);
+  assert.equal(bondMenu(held,{...B,at:rainy.at+7*day}).resume,false);
+  for (const direct of [true,false]) {
+    const after = reload(held);
+    if (direct) assert.equal(choose(after,later,'keep').bond.trust,4);
+    else assert.equal(choose(after,{...B,hostHere:false},'note').note.trust,3);
+    const now = {...B,at:later.at+1000};
+    assert.equal(bondMenu(after,{...now,busy:true}).resume,false);
+    assert.equal(bondMenu(after,now).resume,true);
+    assert.equal(choose(after,now,'listen').line,reply.line);
+    const answer = choose(after,now,'joke');
+    if (missed) {
+      assert.equal(answer.bond.status,'cooling');
+      assert.equal(answer.affinity,-.03);
+    } else {
+      assert.equal(answer.bond.retry,true);
+      assert.equal(choose(after,now,'cheer').affinity,.05);
+    }
+    assert.equal(bondMenu(after,{...now,at:now.at+day}).resume,false);
+  }
+}
+// Laughing at a new joke does not answer the question from the rainy day.
+{
+  const rainy = {...B,raining:true,at:B.at-day};
+  const book = {[B.id]:{bond:{at:rainy.at-day,trust:6,friends:true}}};
+  choose(book,rainy,'listen');
+  const hint = choose(book,rainy,'joke').line;
+  choose(book,{...B,support:true},'askCheer');
+  const upset = choose(reload(book),{...B,stressed:true},'tease').bond;
+  assert.equal(upset.status,'hurt');
+  assert.equal(upset.unfinished,undefined);
+  assert.equal(choose(book,B,'tease').bond.unfinished?.at,rainy.at);
+  const later = reload(book);
+  assert.equal(choose(later,B,'listen').line,hint);
+  const again = choose(later,B,'joke');
+  assert.equal(again.bond.status,'cooling');
+  assert.equal(again.affinity,-.03);
+  assert.equal(again.bond.trust,5);
+}
+
+// Hosting a relay can postpone a friend's question, but must not replace it.
+// Even a friendship decision after the delivery is not an answer.
+for (const result of ['decline','keep','note','apology','accept','later']) {
+  const deciding = result === 'accept' || result === 'later';
+  const rainy = {...B,at:B.at-3*day,raining:true};
+  const held = {[B.id]:{bond:{at:rainy.at-day,trust:deciding ? 4 : 6,friends:!deciding}}};
+  choose(held,rainy,'listen');
+  const hint = choose(held,rainy,'joke').line;
+  if (!deciding) choose(held,{...B,support:true},'askCheer');
+  choose(held,B,'invite');
+  assert.equal(bondMenu(held,B).resume,false);
+  const now = {...B,at:B.at+(result === 'apology' ? day : 2000)};
+  if (result === 'decline' || result === 'apology') choose(held,now,result);
+  else {
+    choose(held,C,'pass');
+    if (result === 'note') choose(held,{...C,hostHere:false},'note');
+    else choose(held,now,'keep');
+    if (deciding) {
+      assert.equal(bondMenu(held,now).resume,false);
+      choose(held,now,result);
+    }
+  }
+  assert.equal(bondMenu(held,{...B,at:rainy.at+7*day}).resume,false);
+  const saved = reload(held);
+  assert.equal(saved[B.id].bond.unfinished?.at,rainy.at);
+  assert.equal(saved[B.id].bond.unfinished?.retry,true);
+  assert.equal(bondMenu(saved,now).resume,true);
+  assert.equal(choose(saved,now,'listen').line,hint);
+  const again = choose(saved,now,'joke');
+  assert.equal(again.bond.status,'cooling');
+  assert.equal(again.bond.trust,5);
+  assert.equal(again.affinity,-.03);
+}
 const note = choose(mailed,{...B,hostHere:false},'note');
 assert.ok(!actions(mailed,later).includes('keep'));
 assert.equal(note.note.trust,3);

@@ -66,7 +66,7 @@ function openBook(THREE, dark) {
 async function visit(K) {
   const h0 = K.hour(), open = h0 >= 10.5 && h0 < 22, show = !open ? 'free' : floor(h0) % 2 ? 'talk' : 'piano', E = await import('../street/encounters.js').catch(() => null), T = K.tr, g = K.g;
   let H, plan, au, held = null, tale = null, rd = null, want = null, asked = 0, helped = false, wave = -1, clock = 0, rest = 2, cheer = 0, lane = null, shotT = null, fov0 = 0, listen = null, line = -1, lineT = 1.5, gave = 0;
-  const say = {}, alive = () => H && !H.closed;
+  const say = {}, alive = () => H?.current();
   // ---- who is there ----
   const taken = new Set(), seat = (id, n) => { const s = plan.seats.filter(q => q.id === id)[n]; taken.add(s); return s; };
   const sit = (s, o) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, mode: 'sit', seatHeight: s.h, tableYaw: s.table ? s.yaw : undefined, seatOf: s, ...o });
@@ -112,12 +112,12 @@ async function visit(K) {
     const owns = visitor({ G: () => window.__game, signal: K.signal });
     const current = () => alive() && owns();
     const list = BOOKS.filter(b => b.f === p.f), pose = H.pose(at(p, p.yaw), { doing: 'reach', lock: true }); K.cue('note', .15); await wait(900);
-    if (!current()) { if (alive() && H.posed === pose) H.stand(); return; }
+    if (!current() || H.posed !== pose) return;
     const titles = list.map(b => b.t);
     const mystery = p.f === 1 && titles.length < 3 ? titles.push('사건을 푸는 책') - 1 : -1;
     const i = await K.ask(K.fill(T('{f} 서가'), { f: T(FIELDS[p.f]) }), '어떤 책을 꺼낼까요?', titles);
-    if (!alive()) return;
-    if (H.posed === pose) H.stand();
+    if (!alive() || H.posed !== pose) return;
+    H.stand();
     if (i < 0 || !current()) return;
     if (i === mystery) {
       const reader = await import('./library-mystery.js').catch(() => null);
@@ -138,21 +138,21 @@ async function visit(K) {
     const c = g.camera, far = .5, half = max(.155 / far, .215 / far / c.aspect), n = [-fx * sin(tilt), cos(tilt), -fz * sin(tilt)]; rd.cam = [[s.x + fx * d + n[0] * far - fx * .1, y + n[1] * far, s.z + fz * d + n[2] * far - fz * .1], [s.x + fx * d, y, s.z + fz * d], min(100, 2 * atan(half) * 180 / PI)];
   }
   const turn = () => { if (!tale.turn()) return; au?.paper(); };
-  function reading(dt) { if (!rd) return; rd.t += dt; tale.tick(dt); if (rd.t > 1.5 && !shotT) look(rd.cam, true); if (shotT) tale.group.visible = shotT.k > .72; if (tale.last && !tale.busy && !rd.done) { rd.done = true; K.reward('read', 50, { fx: 'calm', icon: '📖' }); K.say('마지막 쪽이에요. {t}', { t: T(held.t) }); } }
+  function reading(dt) { if (!rd) return; rd.t += dt; tale.tick(dt); if (rd.t > 1.5 && !shotT) look(rd.cam, true); if (shotT) tale.group.visible = shotT.k > .72; if (tale.last && !tale.busy && !rd.done) { rd.done = true; K.reward('read', 50, { fx: 'read', icon: '📖' }); K.say('마지막 쪽이에요. {t}', { t: T(held.t) }); } }
   // ---- stage ----
   function listenAt(s) { listen = { t: 0, from: au?.bar ?? -1 }; H.pose(at(s, s.yaw), { seat: s.h, doing: 'hands_lap', stop: '일어나기', onEnd: () => { listen = null; unlook(); } }); look([[s.x * .5 + .2, LO + 2.05, s.z + 2.6], [1.3, LO + 1.75, -15], 52]); if (show === 'talk') { line = -1; lineT = 1.4; hush(); } }
   const applaud = () => { cheer = 3.4; au?.clap(); for (const p of people) if (p.mode === 'stand' && p.role !== 'talk' && p.y < -3) gest(p, 'clap'); };
   const question = flow(async () => {
-    const me = listen, i = await K.ask('이야기 자리', '질문 있으신 분?', ASKS.map(a => a[0]), '듣기만 할래요'); if (!alive()) return; if (i >= 0) { speak('talk', T(ASKS[i][1]), 6); gest(of('talk'), 'talk_both'); await wait(3500); if (!alive()) return; }
-    applaud(); if (listen === me) { K.reward('stage', 40, { fx: 'joy', icon: '👏' }); K.toast('짧은 이야기를 끝까지 들었어요'); }
+    const me = listen, i = await K.ask('이야기 자리', '질문 있으신 분?', ASKS.map(a => a[0]), '듣기만 할래요'); if (!alive() || !me || listen !== me) return; if (i >= 0) { speak('talk', T(ASKS[i][1]), 6); gest(of('talk'), 'talk_both'); await wait(3500); if (!alive() || listen !== me) return; }
+    applaud(); K.reward('stage', 40, { fx: 'fun', icon: '👏' }); K.toast('짧은 이야기를 끝까지 들었어요');
   });
   function perform(dt, P) {
     const d = hypot(P.x - 3, P.z + 14.6) + abs(P.y - LO) * .6; let end = false;
     if (au) end = au.tick((show === 'talk' ? 0 : 1) * (listen || solo ? 1 : max(.1, 1 - d / 34)));
     if (listen) listen.t += dt;
-    if (show === 'piano') { if (au ? au.bar < 0 : clock % 54 > 48) { rest -= dt; if (rest < 0) { rest = 7; au?.play(); } } if (end || !au && listen?.t > 24 && !listen.ok) { applaud(); if (listen && listen.t > 12 && !listen.ok) { listen.ok = 1; K.reward('stage', 40, { fx: 'joy', icon: '🎹' }); K.toast('작은 왈츠를 끝까지 들었어요'); } } }
+    if (show === 'piano') { if (au ? au.bar < 0 : clock % 54 > 48) { rest -= dt; if (rest < 0) { rest = 7; au?.play(); } } if (end || !au && listen?.t > 24 && !listen.ok) { applaud(); if (listen && listen.t > 12 && !listen.ok) { listen.ok = 1; K.reward('stage', 40, { fx: 'fun', icon: '🎹' }); K.toast('작은 왈츠를 끝까지 들었어요'); } } }
     if (show === 'talk' && (listen || d < 11)) { lineT -= dt; if (lineT < 0 && line < TALK.length) { line++; if (line < TALK.length) { speak('talk', T(TALK[line]), 4.6); gest(of('talk'), ['talk_hand', 'talk_both', 'point', 'think'][line % 4]); lineT = 5; } else if (listen) { lineT = 1e9; question(); } else { line = -1; lineT = 25; } } }
-    if (solo && (end || !au && (solo.t += dt) > 20)) { applaud(); K.reward('stage', 40, { fx: 'joy', icon: '🎹' }); K.toast('늦은 서가에 왈츠가 남았어요'); H.stand(); }
+    if (solo && (end || !au && (solo.t += dt) > 20)) { applaud(); K.reward('stage', 40, { fx: 'fun', icon: '🎹' }); K.toast('늦은 서가에 왈츠가 남았어요'); H.stand(); }
   }
   let solo = null; const playSelf = () => { solo = { t: 0 }; H.pose({ x: 2.28, z: -14.9, y: LO + .33, yaw: PI / 2 }, { seat: .49, doing: 'type', arg: { height: .77 }, stop: '그만 치기', onEnd: () => { solo = null; au?.stop(); unlook(); } }); look([[.4, LO + 2.1, -10.2], [3.1, LO + 1.2, -14.9], 48]); au?.play(); };
   // ---- a stranger wants a book ----
@@ -161,25 +161,54 @@ async function visit(K) {
     if (i < 0) { want = null; return; } speak('asker', T('고맙습니다! 여기 있을게요.'), 4); gest(p, 'bow'); K.toast('서가 위 검은 이름표를 보고 책을 골라 오세요');
   });
   const give = flow(async () => {
-    const p = of('asker'), b = held, w = want, a = atan2(H.at.x - p.x, H.at.z - p.z); p.yaw = a; const pose = H.pose({ x: p.x + sin(a) * .95, z: p.z + cos(a) * .95, y: LO, yaw: a + PI }, { doing: 'give', lock: true }); gest(p, 'take'); await wait(1300); if (!alive()) return; if (H.posed === pose) H.stand(); held = null; helped = true; want = null; const good = b.f === w.f;
+    const p = of('asker'), b = held, w = want, a = atan2(H.at.x - p.x, H.at.z - p.z); p.yaw = a; const pose = H.pose({ x: p.x + sin(a) * .95, z: p.z + cos(a) * .95, y: LO, yaw: a + PI }, { doing: 'give', lock: true }); gest(p, 'take'); await wait(1300); if (!alive() || H.posed !== pose) return; H.stand(); held = null; helped = true; want = null; const good = b.f === w.f;
     p.read = 1; p.act = null; speak('asker', T(good ? w.y : '생각한 거랑 다른데, 그래서 더 궁금하네요.'), 7); K.cue('note', .3); K.reward('stranger', good ? 50 : 30, { fx: 'jeong', icon: '🤝' }); await wait(1500); if (alive()) K.say(good ? '{t}, 딱 맞는 책이었어요' : '{t}, 뜻밖의 추천이 됐어요', { t: T(b.t) });
   });
   // ---- picture ----
   const photo = flow(async () => {
-    const list = ['v_sign', 'big_heart', 'book'], i = await K.ask('높은 책장 아래', '어떤 자세로 찍을까요?', ['손가락 브이', '큰 하트', '책 읽는 척']); if (!alive() || i < 0) return; let off = false;
-    const pose = H.pose(at(PHOTO, PHOTO.yaw, LO), { doing: list[i], stop: '그만 찍기', onEnd: () => { off = true; unlook(); } }); look(PHOTO.cam); for (const n of ['3', '2', '1']) { await wait(900); if (off || !alive()) return; g.toast?.(n); } await wait(500); if (off || !alive()) return; K.cue('shutter', .6); await snap(); if (!alive()) return; if (H.posed === pose) { await wait(700); if (alive() && H.posed === pose) H.stand(); } K.reward('photo', 30, { fx: 'joy', icon: '📸' }); K.toast('13미터 책장이 다 들어왔어요');
+    const list = ['v_sign', 'big_heart', 'book'], i = await K.ask('높은 책장 아래', '어떤 자세로 찍을까요?', ['손가락 브이', '큰 하트', '책 읽는 척']); if (!alive() || i < 0) return;
+    const pose = H.pose(at(PHOTO, PHOTO.yaw, LO), { doing: list[i], stop: '그만 찍기',
+      onEnd() { film?.(false); unlook(); } });
+    const shooting = () => alive() && H.posed === pose;
+    look(PHOTO.cam);
+    for (const n of ['3', '2', '1']) {
+      await wait(900);
+      if (!shooting()) return;
+      g.toast?.(n);
+    }
+    await wait(500);
+    if (!shooting()) return;
+    K.cue('shutter', .6);
+    const drawn = await snap();
+    if (!shooting()) return;
+    if (!drawn) { H.stand(); return; }
+    K.reward('photo', 30, { fx: 'fun', icon: '📸' });
+    K.toast('13미터 책장이 다 들어왔어요');
+    await wait(700);
+    if (shooting()) H.stand();
   });
-  let film = null; const snap = () => new Promise(ok => { film = ok; setTimeout(ok, 1500); });
+  // An interrupted shot must not copy the next frame or credit its visitor.
+  let film = null;
+  const snap = () => new Promise(resolve => {
+    function finish(drawn) {
+      if (film !== finish) return;
+      film = null;
+      clearTimeout(timer);
+      resolve(drawn);
+    }
+    const timer = setTimeout(() => finish(false), 1500);
+    film = finish;
+  });
   function develop() { // right after the picture was drawn, before the browser clears it
-    const ok = film; film = null; const src = g.renderer.domElement, c = D.createElement('canvas'), w = min(src.width, src.height * 1.25), h = w / 1.25, k = 420 / w; c.width = 440; c.height = h * k + 62; const x = c.getContext('2d'); x.fillStyle = '#fbf8f1'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 10, 10, 420, h * k); x.fillStyle = '#4a4038'; x.font = '600 19px "Noto Sans KR",sans-serif'; x.textAlign = 'center'; x.fillText(T('별마당 도서관'), 220, h * k + 42);
-    c.setAttribute('aria-hidden', 'true'); c.id = 'sl-pic'; c.style.cssText = 'position:fixed;left:50%;top:46%;width:min(300px,64vw);transform:translate(-50%,-50%) rotate(-2.5deg);box-shadow:0 10px 34px rgba(0,0,0,.5);z-index:30;pointer-events:none;transition:opacity .5s'; D.body.append(c); setTimeout(() => { c.style.opacity = 0; setTimeout(() => c.remove(), 550); }, 3600); ok();
+    const ok = film; const src = g.renderer.domElement, c = D.createElement('canvas'), w = min(src.width, src.height * 1.25), h = w / 1.25, k = 420 / w; c.width = 440; c.height = h * k + 62; const x = c.getContext('2d'); x.fillStyle = '#fbf8f1'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 10, 10, 420, h * k); x.fillStyle = '#4a4038'; x.font = '600 19px "Noto Sans KR",sans-serif'; x.textAlign = 'center'; x.fillText(T('별마당 도서관'), 220, h * k + 42);
+    c.setAttribute('aria-hidden', 'true'); c.id = 'sl-pic'; c.style.cssText = 'position:fixed;left:50%;top:46%;width:min(300px,64vw);transform:translate(-50%,-50%) rotate(-2.5deg);box-shadow:0 10px 34px rgba(0,0,0,.5);z-index:30;pointer-events:none;transition:opacity .5s'; D.body.append(c); setTimeout(() => { c.style.opacity = 0; setTimeout(() => c.remove(), 550); }, 3600); ok(true);
   }
   // ---- a star for the tree ----
   const stars = []; let wishes = 0;
   const wish = flow(async a => {
-    const i = await K.ask('겨울 책나무', '종이별에 뭐라고 적을까요?', WISH); if (!alive() || i < 0) return; const p = H.at, yaw = atan2(TREE.x - p.x, TREE.z - p.z), pose = H.pose({ ...p, yaw }, { doing: 'reach', lock: true }); await wait(900); if (!alive()) return;
+    const i = await K.ask('겨울 책나무', '종이별에 뭐라고 적을까요?', WISH); if (!alive() || i < 0) return; const p = H.at, yaw = atan2(TREE.x - p.x, TREE.z - p.z), pose = H.pose({ ...p, yaw }, { doing: 'reach', lock: true }); await wait(900); if (!alive() || H.posed !== pose) return;
     const S = shapes(K.THREE), v = (k, r) => [sin(k) * r, cos(k) * r, 0]; for (let j = 0; j < 10; j++) { const u = j * PI / 5, A = v(u, j % 2 ? .045 : .11), B = v(u + PI / 5, j % 2 ? .11 : .045); S.quad([0, 0, .03], B, A, A, '#ffe08a').quad([0, 0, -.03], A, B, B, '#ffe08a'); } const m = S.mesh(new K.THREE.MeshBasicMaterial({ vertexColors: true })), q = yaw + PI + (random() - .5) * .3, r = 2.45; m.castShadow = m.receiveShadow = false; m.position.set(TREE.x + sin(q) * r, LO + 1.35 + random() * .4, TREE.z + cos(q) * r); m.rotation.y = q; m.layers.enable(5); if (stars.length > 7) { const o = stars.shift(); o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } stars.push(m); plan.group.add(m);
-    if (H.posed === pose) H.stand(); wave = 0; wishes++; K.cue('reward', .3); K.say('"{w}" 별을 달았어요', { w: T(WISH[i]) }); K.reward('wish', 20, { fx: 'calm', icon: '⭐' }); for (const w of people) if (w.mode === 'stand' && !w.role && hypot(w.x - TREE.x, w.z - TREE.z) < 7) gest(w, 'cheer');
+    H.stand(); wave = 0; wishes++; K.cue('reward', .3); K.say('"{w}" 별을 달았어요', { w: T(WISH[i]) }); K.reward('wish', 20, { fx: 'fun', icon: '⭐' }); for (const w of people) if (w.mode === 'stand' && !w.role && hypot(w.x - TREE.x, w.z - TREE.z) < 7) gest(w, 'cheer');
   });
   // ---- escalators: walked onto, or with one press ----
   const ride = flow(async l => {
@@ -190,7 +219,7 @@ async function visit(K) {
 
   // ---- prompts ----
   const q = (o, run) => Object.assign(o, { run }), Q = { shelf: plan0 => plan0.picks.map(p => ({ x: p.x, z: p.z, y: p.y, r: 1.35, icon: '📚', label: '책 꺼내 보기', run: () => take(p) })) };
-  let shelfQ = [], seatQ = []; const turnQ = { kind: 'home', d: 0, r: 1, icon: '📖', run: () => tale.last ? H.stand() : turn() }, askQ = { x: 8.3, z: -6.3, y: LO, r: 2, icon: '💬' }, giveQ = { x: 8.3, z: -6.3, y: LO, r: 2, icon: '🤝', label: '책 건네기', run: give };
+  let shelfQ = [], seatQ = []; const turnQ = { kind: 'home', d: 0, r: 1, icon: '📖' }, askQ = { x: 8.3, z: -6.3, y: LO, r: 2, icon: '💬' }, giveQ = { x: 8.3, z: -6.3, y: LO, r: 2, icon: '🤝', label: '책 건네기', run: give };
   const photoQ = { x: PHOTO.x, z: PHOTO.z, y: LO, r: 1.3, icon: '📸', label: '책장 아래에서 사진 찍기', run: photo }, wishQ = { x: TREE.x, z: TREE.z, y: LO, r: 4.1, icon: '⭐', label: '종이별 달기', run: wish }, downQ = { x: LANES[0].x, z: Z1 + 1, y: 0, r: 1.5, icon: '⬇️', label: '에스컬레이터 타고 내려가기', run: () => ride(LANES[0]) }, upQ = { x: LANES[1].x, z: Z0 - 1.2, y: LO, r: 1.5, icon: '⬆️', label: '에스컬레이터 타고 올라가기', run: () => ride(LANES[1]) }, pianoQ = { x: 2.2, z: -12.6, y: LO, r: 1.7, icon: '🎹', label: '피아노 치기', run: playSelf };
   function near(P, out) {
     if (busy || !H) return; for (const s of shelfQ) H.offer(out, s); for (const s of seatQ) { const stage = s.seat.id === 'stage' && show !== 'free'; s.label = stage ? '앉아서 듣기' : held ? '앉아서 책 읽기' : '잠깐 앉기'; s.icon = stage ? '🎧' : held ? '📖' : '🪑'; H.offer(out, s); }
@@ -208,12 +237,22 @@ async function visit(K) {
   H = await openHall(K, { guards: true,
     name: '별마당 도서관',
     build(THREE, o) { plan = buildHall(THREE, { ...o, show }); people = cast(); Object.assign(plan, { people, tick, near, exits: [{ x: 0, z: 19.7, y: 0, r: 1.7, label: '광장으로 나가기' }] }); shelfQ = Q.shelf(plan); seatQ = plan.seats.filter(s => !taken.has(s)).map(s => ({ seat: s, x: s.x - (s.table ? sin(s.yaw) * .3 : -sin(s.yaw) * .35), z: s.z - (s.table ? cos(s.yaw) * .3 : -cos(s.yaw) * .35), y: s.y, r: .95, run: () => use(s) })); plan.group.add(inHand); const end = plan.dispose; plan.dispose = () => { end(); tale?.dispose(); hush(); D.getElementById('sl-pic')?.remove(); au?.close(); au = null; }; return plan; },
-    onEnter(h) { h.near0 = h.near; h.near = out => { if (rd) { if (!tale.busy && shotT?.k >= 1) out.push(Object.assign(turnQ, { s: turnQ, label: T(tale.last ? '책 덮기' : '책장 넘기기') })); return; } h.near0(out); }; guests = (typeof g.npc === 'function' ? g.npc() : g.npc)?.guests || []; au = sound(); K.reward('enter', 20, { icon: '📚' }); if (!open) K.toast('문 닫은 뒤의 서가예요. 조용히 둘러보세요'); },
+    onEnter(h) { h.near0 = h.near; h.near = out => {
+      if (!h.current()) return;
+      if (!rd) return h.near0(out);
+      if (tale.busy || !(shotT?.k >= 1)) return;
+      const book = rd, last = tale.last;
+      out.push({ ...turnQ, s: turnQ, label: T(last ? '책 덮기' : '책장 넘기기'),
+        run() {
+          if (!h.current() || rd !== book || tale.busy || tale.last !== last) return;
+          if (last) h.stand(); else turn();
+        } });
+    }; guests = (typeof g.npc === 'function' ? g.npc() : g.npc)?.guests || []; au = sound(); K.reward('enter', 20, { icon: '📚' }); if (!open) K.toast('문 닫은 뒤의 서가예요. 조용히 둘러보세요'); },
     onExit() { if (shotT) { shotT = null; g.camera.fov = fov0; g.camera.updateProjectionMatrix(); } if (held) K.toast('책은 서가에 두고 나왔어요'); },
   });
   if (!H) { au?.close(); return null; }
   // the picture is copied in the same turn in which the hall has been drawn
-  const R = g.renderer, draw = R.render; if (draw.__hall) { const f = function (s, c) { const r = draw.call(R, s, c); if (film && s === g.scene) develop(); return r; }; f.__ci = 1; f.__hall = 1; R.render = f; }
+  const R = g.renderer, draw = R.render; if (draw.__hall) { const f = function (s, c) { const r = draw.call(R, s, c); if (film && alive() && s === g.scene) develop(); return r; }; f.__ci = 1; f.__hall = 1; R.render = f; }
   return H;
 }
 

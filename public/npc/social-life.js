@@ -1,4 +1,4 @@
-import { answeredPlan, bondStatus, walkInvitation, seoulDay as day } from './bond-greeting.js';
+import { answeredPlan, bondStatus, followUp, pendingRequest, unfinishedRequest, walkInvitation, seoulDay as day } from './bond-greeting.js';
 import { canStop } from './citizen-ties.js';
 
 // A local encounter. Both functions take the current body's bounded memory
@@ -39,6 +39,7 @@ const clarify = {
   cheer:'이번엔 할 수 있다고 말해 주시면 좋겠어요.',
   joke:'기운은 나는데요, 오늘은 좀 웃고 싶어요.',
 };
+const requestLine = b => (b.retry ? clarify : cues)[b.need];
 const accepted = {
   quiet:'고개를 살짝 끄덕여 주시네요. 저도 조용히 인사할게요.',
   cheer:'저까지 응원해 주시다니! 두 분 다 힘내세요!',
@@ -74,6 +75,8 @@ function relay(book, place, at) {
   }
 }
 
+const canResume = (b,c) => !c.busy && !c.stressed && pendingRequest(b,c.at);
+
 export function bondMenu(book, c) {
   if (!valid(c.id) || !valid(c.place) || !time(c.at) || !c.near || !(c.age >= 19) || c.id === c.self) return;
   const b = book[c.id]?.bond || {};
@@ -82,14 +85,14 @@ export function bondMenu(book, c) {
   const actions = [];
   const friend = b.friends && b.trust >= 4 && !(today && b.helped);
   const status = bondStatus(b,c.at);
-  let greeting, link;
+  let greeting, link, resume;
   if (status === 'hurt') {
     greeting = '아까 그 말, 웃어넘기기 어려웠어요.';
     actions.push('apology','space');
   } else if (status === 'cooling') {
     greeting = '조금만 더 혼자 있을게요. 몇 분 뒤에 봐요.';
   } else if (today && Object.hasOwn(cues,b.need)) {
-    greeting = cues[b.need];
+    greeting = requestLine(b);
     actions.push('quiet','cheer','joke');
   } else if (b.ask) {
     greeting = '우리, 이제 친구라고 불러도 될까요?';
@@ -117,22 +120,26 @@ export function bondMenu(book, c) {
     const done = today && b.listened;
     if (link?.other === c.id) actions.push(c.hostHere ? 'find' : 'note');
     if (link && !link.kind && link.from !== c.id && !active(b.receipt,c.at)) actions.push('pass');
+    resume = !done && canResume(b,c);
+    if (resume) actions.push('listen');
     if (friend) actions.push('support');
-    if (!done) actions.push('listen');
+    if (!done && !resume) actions.push('listen');
     const since = deferred(b);
     if (since && b.trust === 6 && day(since) < day(c.at)) actions.push('befriend');
     if (!link && b.trust >= 2 && !(today && b.invited)) actions.push('invite');
     if (!(today && b.teased)) actions.push('tease');
     greeting = link?.other === c.id ? '저도 인사를 보탰다고 전해 주세요.' :
       actions[0] === 'pass' ? '동네에서 제게 건넬 인사가 있다고요?' :
+      !resume && pendingRequest(b,c.at) ? '지금은 좀 정신없어요. 그 얘기는 다음에 해요.' :
+      followUp(b,c.at,resume) || (
       status === 'close' ? '친구가 오니까 오늘도 얘기할 맛이 나네요.' :
       done ? '오늘은 제 얘기를 많이 했네요. 다음에는 제가 들어 줄게요.' :
       b.last === 'apology' || b.last === 'space' ? '다시 천천히 얘기해 볼까요?' :
       b.trust >= 2 ? '지난번에 제 마음을 알아주셔서 다시 얘기하고 싶었어요.' :
-      '잠깐 같이 이야기할까요?';
+      '잠깐 같이 이야기할까요?');
   }
-  return {ref:b.at || 0, revision:b.revision || 0, greeting, link,
-    choices:actions.map(action => ({action,label:labels[action]}))};
+  return {ref:b.at || 0, revision:b.revision || 0, greeting, link, resume:!!resume,
+    choices:actions.map(action => ({action,label:resume && action === 'listen' ? '이야기 마저 듣기' : labels[action]}))};
 }
 
 // Only an unoccupied, named pedestrian with leisure time can wait.
@@ -143,6 +150,11 @@ export function canWaitHere(a) {
       a.wt > 0 || a.grT > 0 || a.talkT > 0 || a.specT > 0 || a.dgT > 0);
 }
 
+function keepQuestion(old, next) {
+  const q = unfinishedRequest(old,next.at);
+  if (q) next.unfinished = {need:q.need,at:q.at,retry:!!q.retry};
+}
+
 function advance(old, at, action) {
   const today = day(old.at) === day(at);
   const b = {at, last:action, revision:(old.revision || 0)+1, trust:score(old.trust),
@@ -150,6 +162,12 @@ function advance(old, at, action) {
     invited:today && !!old.invited};
   if (today && old.helped) b.helped = true;
   if (active(old.receipt,at)) b.receipt = old.receipt;
+  // Neither side of a relay, a friendship decision nor asking for help
+  // answers a friend's question. Keep just that question, never a chain.
+  if (old.plan || old.ask || action === 'invite' || action === 'pass' ||
+      action === 'befriend' || Object.hasOwn(support,action)) {
+    keepQuestion(old,b);
+  }
   const since = deferred(old);
   if (since && action !== 'befriend') b.laterAt = since;
   return b;
@@ -160,6 +178,8 @@ export function bondTurn(book, c, event) {
   if (!view || event?.id !== c.id || view.ref !== event.ref || view.revision !== event.revision) return;
   const action = event.action;
   if (!view.choices.some(choice => choice.action === action)) return;
+  // The same listen button can start a new question or continue an old one.
+  if (action === 'listen' && event.resume != null && event.resume !== view.resume) return;
   if (['pass','note','find','keep'].includes(action) &&
       (event.from !== view.link.from || event.planAt !== view.link.ref)) return;
   const old = book[c.id]?.bond || {}, b = advance(old,c.at,action);
@@ -169,8 +189,11 @@ export function bondTurn(book, c, event) {
     b.helped = true;
     line = support[action];
   } else if (action === 'listen') {
-    b.need = wish(c);
-    line = cues[b.need];
+    // Midnight does not reroll the request or restore a used retry.
+    const request = view.resume && (old.unfinished || old);
+    b.need = request ? request.need : wish(c);
+    if (request && request.retry) b.retry = true;
+    line = requestLine(b);
   } else if (Object.hasOwn(answers,action)) {
     if (action !== old.need && old.retry) {
       b.status = 'cooling';
@@ -181,7 +204,7 @@ export function bondTurn(book, c, event) {
     } else if (action !== old.need) {
       b.retry = true;
       b.need = old.need;
-      line = clarify[old.need];
+      line = requestLine(b);
     } else {
       b.listened = true;
       b.trust += 2;
@@ -191,6 +214,7 @@ export function bondTurn(book, c, event) {
   } else if (action === 'tease') {
     b.teased = true;
     if (old.trust >= 4 && wish(c) === 'joke') {
+      keepQuestion(old,b);
       line = '저를 놀려요? 다음엔 제가 한 수 가르쳐 드리죠!';
     } else {
       line = '저한텐 그게 농담처럼 안 들려요. 그만해 주세요.';

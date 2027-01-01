@@ -24,6 +24,7 @@ import {SMALL_PARKS} from '../public/props/small-parks-data.js';
 import {TERMINALS} from '../public/traffic-ext/terminals.js';
 import {decodeGates} from '../public/traffic-ext/toll-gates/codec.js';
 import {loadYards} from '../public/countryside/works/yards.js';
+import {loadYards as loadTermini} from '../public/countryside/termini/yards.js';
 
 const points=process.argv.includes('--points');
 const check=process.argv.includes('--check');
@@ -37,7 +38,7 @@ const X=lo=>(lo-O.lon)*O.kx,Z=la=>(O.lat-la)*O.kz;
 const meta=new Map(json('data/landmarks-meta.json').meta.map(h=>[h.id,h]));
 const heroes=new Map(WORLD_STATIC.heroLandmarks.map(h=>[h.id,h]));
 const L={...street,THREE}, layer=yards(L);
-const exP=[...layer.EX_POLYS,...await loadYards()];
+const exP=[...layer.EX_POLYS,...await loadYards(),...await loadTermini()];
 for(const h of heroes.values())if(h.excludeYards) {
   const {poly}=heroLandmarkExclusion(h,X,Z);
   if(poly)exP.push(poly);

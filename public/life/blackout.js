@@ -21,16 +21,28 @@ async function nearestBig(x, z) {
   return L.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] || null;
 }
 export async function faint(e, { er = null, base = null, toast = null } = {}) {
-  const C = globalThis.__koopCasualties, me = 'faint'; if (!C?.claim(e.id, me)) return false;
+  const C = globalThis.__koopCasualties, me = 'faint', signal = e.rescue;
+  if (signal?.aborted || C?.of(e.key) !== e || !C.claim(e.id, me)) return false;
+  let shaded = true;
+  const clear = () => { if (shaded) shade(false); shaded = false; };
+  signal?.addEventListener('abort', clear, { once: true });
   shade(true, '의식을 잃었습니다');
   try {
     await wait(FADE + 900);
+    if (signal?.aborted) return false;
     base ||= await nearestBig(e.x, e.z); er ||= base && await import('./er-room.js').then(m => m.createEr({ toast })).catch(() => null);
-    if (C.of(e.key) !== e || e.by !== me) return false; // 그사이 스스로 떠났다
+    if (signal?.aborted || C !== globalThis.__koopCasualties || C.of(e.key) !== e || e.by !== me) return false; // 그사이 스스로 떠났다
     if (!base || !er) { C.finish(e.id, me); toast?.('🚑 119 구조대가 와서 치료해 주었습니다'); return true; } // 병원 자료를 받지 못했다
     C.finish(e.id, me, { away: true }); C.setHp('player', 40);
-    const open = er.arrive({ base, at: null, by: 'team' }); if (await Promise.race([open, wait(30000)]) === false) C.setHp('player', 80);
+    const open = er.arrive({ base, at: null, by: 'team', signal });
+    const ok = await Promise.race([open, wait(30000)]);
+    if (signal?.aborted || C !== globalThis.__koopCasualties || C.of(e.key)) return false;
+    if (ok === false) {
+      C.setHp('player', Math.max(C.hp('player'), 80));
+      toast?.('🚑 119 구조대가 와서 치료해 주었습니다');
+      return true;
+    }
     toast?.(`🚑 119 구조대가 의식을 잃은 당신을 찾아 ${base.name}까지 옮겼습니다`);
     return true;
-  } finally { shade(false); }
+  } finally { signal?.removeEventListener('abort', clear); clear(); }
 }

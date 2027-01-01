@@ -704,16 +704,58 @@ export function createStreetScenes(o) {
   const buyer = a => { if (!a.isCrowd || a.wt > 99 || !grown(a) || ageOf(a) >= 80 || T - (shopped.get(a) ?? -1e9) < 150) return false; const was = a.wt; a.wt = 0; const yes = free(a, T); a.wt = was; return yes; };          // standing about for a moment is no reason not to
   const lot = (x, z, y) => o.lot ? o.lot(x, z, y) : o.ok(x, z, y), over = (a, b) => { const n = max(1, Math.ceil(dist(a, b) / .5)); for (let i = 0; i <= n; i++) if (!lot(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, a.y)) return false; return true; };
   // What they bought there (every second empty cup stays in the shop), in the free hand from the first step outside. Whoever has a bag, a cup, a pram or a trolley already puts it in there.
-  const goods = (a, d) => { if (drinks(a) && rand() < .5) away(a); if (a.sbg || a.strl || a.trl || a.buy && a.buy.who === a.npc) return; const b = purchase(d.kind, rand()); if (!b) return; b.who = a.npc; a.buy = b; kept.set(b, T); a.sbg = b.code; stats.carried++; };
+  function goods(a, d, state) {
+    if (drinks(a) && rand() < .5) away(a);
+    if (a.sbg || a.strl || a.trl || a.buy && a.buy.who === a.npc) return;
+    // Use exactly what passed over the counter. Somebody who only
+    // looked leaves empty-handed. Unobserved visits keep the estimate.
+    const g = state?.item;
+    const b = g ? { id: g.id, colour: g.colour, code: g.id === 'grocery-bag' ? 2 : g.grip === 'hang' ? 3 : g.id === 'cup' ? 5 : 4,
+      sip: g.sip || g.id === 'cup' || g.id === 'cup-iced' } : state?.ready === 0 ? null : purchase(d.kind, rand());
+    if (!b) return;
+    b.who = a.npc; a.buy = b; kept.set(b, T); a.sbg = b.code; stats.carried++;
+  }
   const grip = (a, out) => { const arg = { hand: 'palm', k: 0 }; a.act = { name: 'use_at', hold: true, arg, at: () => leaf.handle(out, a._gy ?? a.y) || { x: a.x + sin(a.yaw) * .5, y: (a._gy ?? a.y) + 1, z: a.z + cos(a.yaw) * .5 } }; return arg; };
   const take = d => leaf.take(d.x, d.z, d.nx, d.nz) && (pushed = 0, swinging = true);
+  // Street updates pause inside a shop. On leaving, account for that
+  // visit once for all nearby counters. The room then replaces its own
+  // estimates with observed service and walking times.
+  function passShopTime(seconds) {
+    if (!(seconds > 0)) return;
+    for (const v of buying) {
+      v.at -= seconds;
+      v.seen -= seconds;
+    }
+  }
+  // Only people we saw cross this tenant's glass. A second entrance
+  // leads to the same counter. Borrow neither a neighbour nor a recycled
+  // walker. Until the room is actually left, the street owns the visit.
+  function shoppers(shop) {
+    const list = [];
+    if (!shop?.clockId || !shop.doors?.length) return list;
+    for (const visit of buying) {
+      const { a, d, who, at, shop: front } = visit;
+      if (!a.ab || at <= T || !who?.uuid || who !== a.npc || front?.clockId !== shop.clockId ||
+          front.sk !== shop.sk || front.name !== shop.name ||
+          !shop.doors.some(e => hypot(d.x - e.x, d.z - e.z) < .12 && abs(d.y - e.y) <= .8 &&
+            e.nx * d.nx + e.nz * d.nz > .9)) continue;
+      list.push({ a, state: visit.state, away: T - visit.seen,
+        leave(spent, state, left) {
+          if (!a.ab || a.npc !== who || !buying.includes(visit)) return;
+          visit.state = state;
+          visit.seen = T;
+          visit.at = T + max(0, left ?? (at - T - spent));
+        } });
+    }
+    return list;
+  }
   SCENES.shopin = {
-    *play(s, [a], { d }) {
+    *play(s, [a], { d, shop }) {
       s.undo = () => { pushed = null; }; const wall = atan2(-d.nx, -d.nz), f = d.front; put(s, a, f.x, f.z, wall, 1.25); yield there(s); if (!take(d)) return;
       face(a, wall); const arg = grip(a, true); let t = 0; yield () => { t += D; arg.k = min(1, t / .35); return t > .45; };
       t = 0; const b = leaf.at(.22, 1.14); yield () => { t += D; const k = min(1, t / 1), q = k * k * (3 - 2 * k); pushed = 1.35 * q; a.st.x = f.x + (b.x - f.x) * q; a.st.z = f.z + (b.z - f.z) * q; a.st.go = 1; a.st.v = .9; if (leaf.open > 1.05) a.act = null; return k >= 1; };
       a.act = null; pushed = 1.45; const i = leaf.at(.1, -.55); put(s, a, i.x, i.z, wall, 1.1); yield () => (a.x - d.x) * d.nx + (a.z - d.z) * d.nz < -.4;
-      a.ab = 1; shopped.set(a, T); buying.push({ a, d, at: T + roll(...STAY) }); stats.bought++;
+      a.ab = 1; shopped.set(a, T); buying.push({ a, d, shop, who: a.npc, seen: T, at: T + roll(...STAY) }); stats.bought++;
     },
   };
   // v: 1 at ease, more in a hurry
@@ -733,10 +775,10 @@ export function createStreetScenes(o) {
       const to = pushed ?? (all.some(a => !a.ab && leaf.inWay(a.x, a.z, .95)) || leaf.inWay(px, pz, .95) ? leaf.open : 0); if (!leaf.swing(to, dt) && pushed === null) { leaf.shut(); swinging = false; }
     }
     for (let i = buying.length; i--;) {
-      const { a, d, at } = buying[i], n = hypot(d.x - px, d.z - pz); if (!a.ab || !all.includes(a)) { buying.splice(i, 1); continue; }          // needed elsewhere meanwhile
-      if (T < at) continue; if (n > SEEN[1]) { if (hidden(d.front.x, d.front.z, a.y)) { buying.splice(i, 1); a.x = d.front.x; a.z = d.front.z; a.ab = 0; goods(a, d); } continue; }
+      const { a, d, at, who, state } = buying[i], n = hypot(d.x - px, d.z - pz); if (!a.ab || !all.includes(a) || who && a.npc !== who) { buying.splice(i, 1); continue; }          // needed elsewhere meanwhile
+      if (T < at) continue; if (n > SEEN[1]) { if (hidden(d.front.x, d.front.z, a.y)) { buying.splice(i, 1); a.x = d.front.x; a.z = d.front.z; a.ab = 0; goods(a, d, state); } continue; }
       if (!free1() || live.length >= MOST + 1 || !open(d.front.x, d.front.z, [a], .5) || !take(d)) continue;
-      buying.splice(i, 1); a.ab = 0; goods(a, d); begin('shopout', { cast: [a], d });
+      buying.splice(i, 1); a.ab = 0; goods(a, d, state); begin('shopout', { cast: [a], d });
     }
     if ((nextShop -= dt) > 0) return; nextShop = 1.2; if (fast || !free1() || buying.length >= 6 || live.length >= MOST) return;
     const L = leaf.near(px, pz, SHOPS[1]).filter(d => hypot(d.x - px, d.z - pz) > SHOPS[0]); if (!L.length) { nextShop = 4; return; }
@@ -744,7 +786,7 @@ export function createStreetScenes(o) {
       const d = L.splice(floor(rand() * L.length), 1)[0], f = d.front = { x: d.x + d.nx * .74 - d.nz * .22, z: d.z + d.nz * .74 + d.nx * .22 }, w = d.way = { x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4, y: d.y };
       if (leaf.busy(d.x, d.z, d.nx, d.nz)) continue; const shop = o.shop?.(w.x, w.z, d.y); if (!shop) continue; d.kind = shop.sk;
       const near = all.filter(a => dist(a, w) < 16 && abs((a.y ?? d.y) - d.y) < .9 && buyer(a)).sort((a, b) => dist(a, w) - dist(b, w));
-      const a = open(f.x, f.z, near, .6) && near.slice(0, 4).find(a => over(w, a)); if (a) begin('shopin', { cast: [a], d }); else if (!within(all, d)) continue;
+      const a = open(f.x, f.z, near, .6) && near.slice(0, 4).find(a => over(w, a)); if (a) begin('shopin', { cast: [a], d, shop }); else if (!within(all, d)) continue;
       nextShop = roll(...CUSTOM); return;
     }
   }
@@ -752,7 +794,7 @@ export function createStreetScenes(o) {
   function within(all, d) {
     const w = d.way, a = all.find(a => hypot(a.x - px, a.z - pz) > 25 && buyer(a) && hidden(a.x, a.z, a.y)); if (!a) return false;
     const ok = p => dist(p, w) < 9 && abs((p.y ?? d.y) - d.y) < .9 && over(w, p), p = (o.spots?.(w.x, w.z, ok) || []).find(ok); if (!p) return false;
-    Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: d.x - d.nx, z: d.z - d.nz, y: d.y, ab: 1, wt: 0, _tv: -1, _syT: null }); moved.set(a, T); shopped.set(a, T); buying.push({ a, d, at: T + roll(.5, 4) }); return true;
+    Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: d.x - d.nx, z: d.z - d.nz, y: d.y, ab: 1, wt: 0, _tv: -1, _syT: null }); moved.set(a, T); shopped.set(a, T); buying.push({ a, d, who: a.npc, seen: T, at: T + roll(.5, 4) }); return true;
   }
   // after making up they leave the same way, side by side: b takes over a's way (as the pairs of npc-sim.js do), without being moved
   function walkTogether(a, b) { if (!a.pts || !b.pts || !a.isCrowd || !b.isCrowd) return; b.pts = a.pts; b.ch = a.ch; b.vi = a.vi; b.d = a.d; b.zone = a.zone; b.ln = a.ln; b._tv = -1; a._cp = b; b._cp = a; }
@@ -945,5 +987,5 @@ export function createStreetScenes(o) {
   // their cue, so a.st alone does not identify them.
   const holds = a => live.some(s => s.cast.includes(a));
   const forChat = people => live.length ? people.filter(a => !holds(a)) : people;
-  return { step, fallen, live, stats, buying, install, leave, speechAge, forChat, get fast() { return fast > 0; }, start: (kind, any = true, far = false) => (SCENES[kind] ? cast(kind, P, { any, far }) : null), cancel(why = 'stopped') { for (const s of [...live]) finish(s, why); }, holds };
+  return { step, fallen, live, stats, buying, shoppers, passShopTime, install, leave, speechAge, forChat, get fast() { return fast > 0; }, start: (kind, any = true, far = false) => (SCENES[kind] ? cast(kind, P, { any, far }) : null), cancel(why = 'stopped') { for (const s of [...live]) finish(s, why); }, holds };
 }

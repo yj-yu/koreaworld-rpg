@@ -87,6 +87,7 @@ COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
 COPY public/lib/game-day.js public/lib/game-day.js
 COPY public/lib/sun-times.js public/lib/sun-times.js
 COPY public/god/body.js public/god/body.js
+COPY public/god/body-selection.js public/god/body-selection.js
 COPY public/lib/kr-wage.js public/lib/kr-wage.js
 COPY public/lib/kr-life-economy.js public/lib/kr-life-economy.js
 COPY public/lib/tenure.js public/lib/tenure.js

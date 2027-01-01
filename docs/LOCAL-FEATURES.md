@@ -19,10 +19,23 @@ A player starting in Busan should pay no simulation or drawing cost for a ride i
 - Stop local ticks, sounds, timers and listeners. Clear prompts, passengers, guests, lights and collisions owned by the visit. Remove scene nodes and dispose of owned geometry, skeletons, materials and textures. Leave shared resources with their owner.
 - Keep a teleport destination intact. A stale boarding or purchase must never take a player back or debit a second ticket. The browser may cache modules. Keep per-visit state out of module globals.
 
+### Street collision boxes
+
+Keep the same boxes when a new street survey leaves a prop exactly where it was. If its footprint or height changes, replace the old boxes with the new ones. On departure, remove the registered objects from the same collider. [Garage goods](../public/props-ext/garages.js) also skip buffer uploads when the rows and paint still match.
+
+Use `addExtra(boxes)` for local objects. The extra argument in [landmark loading](../src/landmarks/index.js) is reserved for the initial outlines. Their X and Z bounds stay fixed until removal. Ground fitting can still change the height. Use the original list on removal to release the reference.
+
+When fitting an item again, keep the old boxes solid for everyone else. `ChunkCollider.hits(point, radius, undefined, boxes)` skips this set of extra boxes by identity for that query. [Shop furniture](../public/props-ext/shop-ac.js) shares its current set with each placement job and only replaces it when the next layout is ready.
+
 ### Regional rendering
 
 - Keep the region's renderer out of the first download, including static imports of shared helpers. The [Gangnam entry](../public/app-ext/block-watch.js) provides the small shader probe used by cars throughout the country. Only the street clock near Gangnam Station requests the [building batches](../public/app-ext/block-draw.js). The sixteen matching blocks stand within about 430 m of the crossing and have 600 m detail ranges. The renderer starts within 1,200 m and leaves beyond 1,400 m or on entering the subway.
 - Release only private buffers after uploading. Retain the dynamic soil heights while the batch is live, and leave the individual landmark geometry available for ray casts and drawing after a return. Cancel partially prepared pages on a graphics context reset. Check a cold start elsewhere and a trip away during loading with `node tests/block-watch.mjs`, then run `node tests/block-draw-work.mjs` and `node tests/block-draw.mjs`.
+
+### Walks by Cheonggyecheon and Seongbukcheon
+
+- The player and the crowd use the same channel samples and 25 m index. Check the active sidewalk tiles when they change. Outside the banks, release the crowd's height lookup. Keep the player's collision data. If the crowd runs alone, cancel unfinished requests on departure.
+- The lanterns read the channel already in the scene. Load the module within 1,200 m of the festival centre and detach beyond 1,450 m. Use the festival dates and hours in the news calendar. Run `node tests/stream-walks.mjs` and `node tests/cheonggye-lanterns.mjs` after changing either path.
 
 ### Street activities
 
@@ -98,10 +111,23 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 해당 지역의 갱신, 소리, 타이머, 이벤트 구독을 멈춥니다. 이번 방문이 만든 안내, 탑승자, 방문객, 조명, 충돌을 정리합니다. 장면에서 모델을 빼고 직접 소유한 지오메트리, 골격, 재질과 텍스처를 해제합니다. 다른 기능과 공유하는 자원은 소유자에게 맡깁니다.
 - 순간이동한 위치를 유지합니다. 이전 방문에서 시작한 탑승이나 결제가 뒤늦게 플레이어를 되돌리거나 이용료를 중복 차감하면 안 됩니다. 브라우저가 모듈을 캐시할 수 있으므로 방문 중에만 필요한 상태는 모듈 전역에 두지 않습니다.
 
+### 거리 소품의 충돌 상자
+
+거리 정보를 다시 읽어도 소품의 자리가 같으면 등록된 충돌 상자를 유지합니다. 바닥 윤곽이나 높이가 바뀌면 기존 상자를 교체합니다. 구역을 떠날 때는 등록한 충돌 관리 객체에서 같은 상자를 제거합니다. [정비소 소품](../public/props-ext/garages.js)은 배치와 색상까지 그대로면 그래픽 버퍼도 다시 올리지 않습니다.
+
+지역 소품은 `addExtra(boxes)`로 등록합니다. [랜드마크 로딩 코드](../src/landmarks/index.js)의 두 번째 인수는 처음 불러온 건물 윤곽 전용입니다. 해제할 때까지 가로와 세로 경계는 고정되며 지면에 맞춰 높이는 바뀔 수 있습니다. 참조가 남지 않도록 등록한 목록을 그대로 넘겨 해제합니다.
+
+소품을 다시 배치할 때도 다른 사람에게는 기존 상자가 그대로 있어야 합니다. `ChunkCollider.hits(point, radius, undefined, boxes)`는 이 조회에서만 집합에 포함된 추가 상자 자체를 제외합니다. [가게 앞 소품](../public/props-ext/shop-ac.js)은 배치 작업과 현재 상자 집합을 공유하고 다음 배치가 완성된 뒤에만 교체합니다.
+
 ### 지역별 렌더링
 
 - 공용 도구를 가져올 때 특정 지역의 렌더러까지 시작 목록에 들어오지 않게 합니다. [강남 진입 모듈](../public/app-ext/block-watch.js)은 전국의 차량도 쓰는 작은 셰이더 확인 도구를 제공합니다. [건물 일괄 그리기 모듈](../public/app-ext/block-draw.js)은 거리 갱신 시 강남역에 접근한 경우에만 불러옵니다. 대상 16개 동은 사거리에서 약 430m 안에 있고 상세 모델 표시 거리는 600m입니다. 1,200m 안에서 준비를 시작하고 1,400m 밖으로 나가거나 지하철에 들어가면 해제합니다.
 - 업로드 직후에는 그리기용 사본만 해제합니다. 나중에 측정하는 지면 높이는 구역을 떠날 때까지 유지하고 개별 건물의 원본은 광선 검사와 재방문에 쓸 수 있게 둡니다. 그래픽 장치 연결이 재설정되면 준비 중이던 자원도 해제합니다. 다른 도시에서 시작하고 로딩 중 이탈하는 검사는 `node tests/block-watch.mjs`로, 배열 소유권과 복귀는 `node tests/block-draw-work.mjs`와 `node tests/block-draw.mjs`로 확인합니다.
+
+### 청계천과 성북천 산책로
+
+- 플레이어와 행인은 하천 좌표와 25m 격자 색인을 공유합니다. 활성 보도 타일이 바뀔 때 범위를 확인합니다. 하천에서 멀어지면 행인의 높이 조회를 해제하고 플레이어의 충돌 자료는 유지합니다. 군중을 독립 실행하는 경우 떠날 때 진행 중인 요청을 취소합니다.
+- 빛초롱은 장면에 있는 하천 좌표를 씁니다. 행사 중심에서 1,200m 안에 들어오면 모듈을 불러오고 1,450m 밖으로 나가면 해제합니다. 뉴스 달력의 행사 날짜와 시간을 따릅니다. 두 기능을 수정한 뒤에는 `node tests/stream-walks.mjs`와 `node tests/cheonggye-lanterns.mjs`를 실행합니다.
 
 ### 거리에서 하는 활동
 

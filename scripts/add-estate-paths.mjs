@@ -6,6 +6,7 @@
 //   Footways of the map inside these estates get a width of 2.5 m: public/structs/road-structs.js lays block paving on both.
 //   Run it after a step that moves towers, roads or gates. Then: node scripts/sync-chunk-index.mjs --write
 //   node scripts/add-estate-paths.mjs [--check] [--list]
+import { clearedZones, inRing } from './lib/seoul-sites.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk, CHUNK_SIZE } from '../src/chunk-format.js';
@@ -81,7 +82,10 @@ function* goals(x, z) {
 }
 const towers = json('public/data/building-colors.json').estates.flatMap(e => e.at.flatMap((v, i) => i % 2 ? [[e.at[i - 1], v]] : []));
 let doors = [];
+// Towers behind a hoarding have no walks yet, and the ground of an estate that is built on such a zone brings its own
+const zones = clearedZones().filter(s => s.towers);
 for (const [x, z] of towers) {
+  if (zones.some(s => inRing(x, z, s.ring))) continue;
   // the registry keeps the middle of a tower rounded to a metre
   const b = around(x, z, 2, 'buildings').find(o => { let sx = 0, sz = 0; const n = o.pts.length / 2; for (let i = 0; i < n; i++) { sx += o.pts[i * 2] / n; sz += o.pts[i * 2 + 1] / n; } return hypot(sx - x, sz - z) < 1.2; });
   if (!b) continue;

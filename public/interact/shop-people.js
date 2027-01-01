@@ -22,10 +22,10 @@ function tableStop(tb) {
 
 // Walk the unspent part of a route planned in this room. This keeps a
 // server on the aisle through a quick trip outside, even around a corner.
-function alongAisle(route, seconds = Infinity) {
+function alongAisle(route, seconds = Infinity, speed = serverSpeed) {
   let { x, z, yaw } = route, travel = 0, k = 0;
   for (const [tx, tz] of route.points) {
-    const dx = tx - x, dz = tz - z, dt = hypot(dx, dz) / serverSpeed;
+    const dx = tx - x, dz = tz - z, dt = hypot(dx, dz) / speed;
     if (dt) yaw = atan2(dx, dz);
     if (travel + dt > seconds) {
       const u = (seconds - travel) / dt;
@@ -45,12 +45,13 @@ export function betweenVisits(rows, server, pass, clock) {
   let free = 0, { x, z } = server;
   while (jobs.length) {
     const busy = jobs.find(([g,r]) => g.bring || g.taking && r.cook == null);
+    const dueAt = r => r.cook ?? r.arrive ?? 0;
     const job = busy || jobs.find(([,r]) => r.cook != null && r.cook <= free)
-      || jobs.find(([,r]) => r.cook == null)
-      || jobs.reduce((a,b) => a[1].cook < b[1].cook ? a : b);
+      || jobs.find(([,r]) => r.cook == null && dueAt(r) <= free)
+      || jobs.reduce((a,b) => dueAt(a[1]) < dueAt(b[1]) ? a : b);
     const [g,r] = job, [sx,sz] = tableStop(g.tb);
     const take = r.cook == null, due = take ? g.takeBy : g.serveBy;
-    if (r.cook > free) { free = r.cook; [x,z] = pass; }
+    if (dueAt(r) > free) { free = dueAt(r); [x,z] = pass; }
     if (busy && server.c) {
       // A route may still be loading at the door. Keep the starting point too.
       const points = server.wait > 0 ? [] : server.pts?.slice(server.k);
@@ -176,7 +177,15 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   const serves = room.eats || kind, bench = s => !!room.bench?.has(s?.i), rider = kind === 'ski';
   let serial = 0;
   const mkQ = (c, extra) => ({ npc:c, target:shopTarget, spawnTag:name, activity:extra?.duty ? 'work_focus' : activity, guestScene:room.group.parent, inside: true, guestLayer:LAYER, id: c ? c.uuid : 'shop:' + name + ':' + serial++, age: +c?.age || 35, sex: c?.sex || (random() < 0.5 ? '여자' : '남자'), kid: (+c?.age || 35) < 13, x: 0, y: 0, z: 0, yaw: 0, mode: 'stand', p: random(), ...(rider && !extra?.duty && { sport: 'snow' }), ...extra });
-  function add(c, o) { const p = { c, q: mkQ(c, o.q), x: o.x, z: o.z, yaw: o.yaw || 0, y0: o.y0 || 0, mode: o.mode || 'stand', an: o.an, role: o.role, st: o.st || 'idle', t: 0, ...o.p }; P.push(p); out.push(p.q); pose(p); return p; }
+  function add(c, o) { const p = { c, q: mkQ(c, o.q), x: o.x, z: o.z, yaw: o.yaw || 0, y0: o.y0 || 0, mode: o.mode || 'stand', an: o.an, role: o.role, st: o.st || 'idle', t: 0, ...o.p };
+    // The crowd casts an outfit for this walk. Keep it through the
+    // door without handing the room the street actor's pose or bags.
+    if (p.arrival) {
+      const { arch, hs0 } = p.arrival.a;
+      p.q.streetLook = { arch, hs0 };
+    }
+    P.push(p); out.push(p.q); pose(p); return p;
+  }
 
   let grid = null, NAV = null;
   async function route(sx, sz, tx, tz) {
@@ -185,7 +194,16 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   function go(p, tx, tz, then) {
     const tok = p.goT = {}; p.mode = 'walk'; p.pts = null; p.k = 0; p.then = then;
     const transfer = p.q.transfer;
-    route(transfer?.x ?? p.x, transfer?.z ?? p.z, tx, tz).then(pts => { if (p.goT === tok) p.pts = pts; });
+    route(transfer?.x ?? p.x, transfer?.z ?? p.z, tx, tz).then(pts => {
+      if (p.goT !== tok) return;
+      p.pts = pts;
+      if (p.walked > 0) {
+        // Use the actual aisle for a walk begun while the street was
+        // visible. Let step() run the arrival callback exactly once.
+        const { x, z, yaw, k } = alongAisle({ x: p.x, z: p.z, yaw: p.yaw, points: pts }, p.walked, guestSpeed);
+        p.x = x; p.z = z; p.yaw = yaw; p.k = min(k, pts.length - 1); p.walked = 0;
+      }
+    });
   }
 
   // 자리: 같은 탁자 자리끼리 묶는다(일행이 같은 탁자에 앉게)
@@ -199,6 +217,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   if (!tables) for (const a of seats) for (const b of seats) if (a.i < b.i && hypot(a.x - b.x, a.z - b.z) < th) seats[root(b.i)].g = root(a.i);
   const groups = new Map(); for (const s of seats) { const r = root(s.i); groups.get(r)?.push(s) || groups.set(r, [s]); }
   const tableOf = s => groups.get(root(s.i));
+  const guestSpeed = .85;
   const door = room.door, inDoor = [door[0], door[1] - 0.3];
   // 좌석을 배정하는 손님과 같은 장부. 탭 직전 들어온 일행, 일어났다가 다시 앉은 경우를 구별한다.
   // A chair of a friend playing together (online/place.js) is taken too, and their table is left to them and the player.
@@ -263,8 +282,31 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   const invite = !occupied && key && tables && admission !== null && N.takeCompanion?.(shop,true,admission);
   const peer = invite && !used.has(invite.uuid) ? invite : null;
   if (peer) used.add(peer.uuid);
+  // A person followed through the glass already has an identity.
+  // Take that place out of the cast before staffing the counter or
+  // seating a party. Other shops cannot borrow this customer either.
+  const arrivals = [];
+  if ((CREW.has(kind) || venue && kind === 'rest') && !rider) {
+    for (const v of N.scenes?.shoppers?.(shop) || []) {
+      const id = v.a.npc.uuid;
+      if (used.has(id) || N.hide?.has(id) || !N.crowd?.includes(v.a) || N.active?.some(a => a.npc?.uuid === id)) continue;
+      if (v.state?.points) v.state = { ...v.state, ...alongAisle(v.state, max(0,v.away - (v.state.rise || 0)), guestSpeed) };
+      used.add(id); arrivals.push(v);
+    }
+  }
+  // The last party can finish eating before they reach the till.
+  // If the room has expired or left the cache, its street walkers
+  // still own their rows, all saved at the same closing time.
+  if (!lastRoom && kind === 'rest') {
+    const saved = arrivals.filter(v => v.state?.meal);
+    if (saved.length) {
+      lastRoom = { groups: saved.map(v => v.state.meal), arrival: 0 };
+      away = saved[0].away;
+    }
+  }
   const returning = lastRoom && new Map();
-  if (venue) {
+  for (const v of N.scenes?.buying || []) if (v.who && v.a.ab && v.who === v.a.npc) used.add(v.who.uuid);
+  if (venue || CREW.has(kind) && !rider) {
     // The companion crossed the door. Other people still on the street
     // cannot also fill a shift or a chair inside.
     for (const a of N.active || []) if (a.npc) used.add(a.npc.uuid);
@@ -476,24 +518,109 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   const reTarget = () => { target = min(cap, round(seats.length * occ(hourAt()) * (0.75 + random() * 0.5))); }; // 폰은 앉은 손님 8명까지 (시민 한 명이 삼각형 수천 개)
   // Pause only the rendering. Keep IDs, chairs and the phase of a bite,
   // leaving meshes, conversations and player orders behind. No background timers.
+  // The street owns the walker until they come out of the same door.
+  // A seated visit borrows its existing row. No second saved party,
+  // independent food timer, or reference to this room's meshes.
+  const dinersAtDoor = kind === 'rest' ? arrivals : [];
+  // A doorway can hide the short turn and rise too. The cue has
+  // numbers only. Keep the chair until the feet leave it.
+  function resumeTurn(p, cue, seconds) {
+    const seat = seats[cue.chair];
+    if (!seat || seat.held || seat.who && seat.who !== p) return;
+    const r = p.q.transfer = { ...cue };
+    const t = r.elapsed + .38*r.stand + (r.entering ? -seconds : seconds);
+    r.elapsed = min(r.duration, max(0,t));
+    r.stand = min(1, max(0,(t-r.duration)/.38));
+    seat.who = p; p.mode = 'walk';
+    seatStep(p,0,r);
+    pose(p);
+  }
+  function reserveMeal(v) {
+    const c = v.a.npc, s = v.state;
+    const approach = s?.approach;
+    if (s && !(approach && away < s.meal.arrive)) {
+      if (s.meal && lastRoom?.groups.includes(s.meal) && away < s.meal.wait + s.meal.left) return;
+      const elapsed = s.meal ? max(0, away - s.meal.wait - s.meal.left) : v.away;
+      const till = room.counter, payment = s.st === 'pay' && till.length;
+      const atTill = payment && elapsed >= s.toTill;
+      const x = atTill ? till[0] : s.x, z = atTill ? till[1] : s.z;
+      const p = add(c,{x,z,yaw:s.yaw,role:'cust',st:s.st,p:{arrival:v}});
+      if (elapsed < s.rise) resumeTurn(p,s.cue,elapsed);
+      // A saved aisle has already been walked for the time away.
+      // Only advance a new leg, e.g. when payment finished outside.
+      if (payment && elapsed < s.toTill + s.pause) {
+        if (!s.points) p.walked = max(0, elapsed - (s.rise || 0));
+        checkout(p, till, s.pause - max(0,elapsed - s.toTill), atTill);
+      } else {
+        if (payment || !s.points) p.walked = max(0, elapsed - s.toTill - s.pause - (!payment && s.rise || 0));
+        checkout(p);
+      }
+      return;
+    }
+    if (seated() >= cap) return;
+    const ok = seat => seat && !seat.held && !taken(seat.x,seat.z) && !ours(tableOf(seat)) && (!guest || seat !== familiar);
+    const prior = seats[approach?.chair], seat = ok(prior) ? prior : freeTable(1,true)?.find(ok);
+    if (!seat) return;
+    const left = s?.meal.left ?? stayR[0] + random() * (stayR[1] - stayR[0]);
+    const grp = { tb:tableOf(seat), left };
+    const start = approach?.points ? alongAisle(approach,away,guestSpeed) : approach;
+    seat.who = add(c, { x:start?.x ?? inDoor[0],z:start?.z ?? inDoor[1],yaw:start?.yaw ?? PI,role:'cust',st:'in',
+      p:{ seat,grp,arrival:v,walked:approach?.points || approach?.cue ? 0 : v.away } });
+    if (approach?.cue && seat === prior) resumeTurn(seat.who,approach.cue,away);
+  }
+  function timeToSeat(p) {
+    const r = p.q.transfer || changeSeat(p,p.seat,true,inDoor[1]);
+    const points = p.pts?.slice(p.k) || [[r.x,r.z]];
+    const walk = p.q.transfer ? 0 : alongAisle({x:p.x,z:p.z,points},Infinity,guestSpeed).travel;
+    return walk + .38*r.stand + r.elapsed;
+  }
+  function saveMeal(p, row) {
+    const { arrival, x, z, yaw, st, seat } = p;
+    if (!row && st !== 'pay' && st !== 'out') return;
+    const till = room.counter, pay = (row || st === 'pay') && till.length;
+    const points = p.pts?.slice(p.k);
+    const cue = p.q.transfer && { ...p.q.transfer };
+    const approach = row?.arrive ? {x,z,yaw,points,chair:seat.i,cue} : null;
+    const up = row && changeSeat(p,seat,false,(pay ? till : inDoor)[1]);
+    const rise = cue && !cue.entering && cue.stand < 1 ? cue.duration - cue.elapsed + .38*(1-cue.stand) : 0;
+    const route = up ? {x:up.x,z:up.z,yaw:seat.yaw} : rise ? {x:cue.x,z:cue.z,yaw,points,rise,cue} : {x,z,yaw,points};
+    const distance = (a,b) => hypot(a[0]-b[0],a[1]-b[1])/guestSpeed;
+    const from = [route.x,route.z], travel = route.points ? alongAisle(route,Infinity,guestSpeed).travel : null;
+    const toTill = pay ? rise + (travel ?? distance(from,till)) : 0;
+    const pause = pay ? (p.wait > 0 ? p.wait : 4.5) : 0;
+    const exit = pay ? distance(till,inDoor) : rise + (travel ?? distance(from,inDoor));
+    if (row) row.street = true;
+    arrival.leave(clock,{ ready:0,...route,meal:row,approach,toTill,pause,st:pay?'pay':'out' },
+      (row ? row.left + row.wait : 0) + toTill + pause + exit);
+  }
+  let departed = false;
   function depart() {
-    if (!venue || !pool.length || shut || N.guests !== out || world !== G.manifest?.worldId) return;
+    if (departed || shut || N.guests !== out || world !== G.manifest?.worldId) return;
+    departed = true;
+    N.scenes?.passShopTime?.(clock);
+    crew.depart();
+    for (const v of dinersAtDoor) v.leave(clock,{ready:0},0);
+    if (!venue || !pool.length && !dinersAtDoor.length) return;
     const rows = new Map();
     for (const p of P) {
       const g = p.grp;
-      if (!g || !p.c || !p.seat || p.mode !== 'sit' || p.q.held || p.q.scared || (p.st !== 'wait' && p.st !== 'eat')) continue;
+      if (!g || !p.c || !p.seat || p.q.held || p.q.scared) continue;
+      const walking = p.arrival && p.st === 'in';
+      if (!walking && (p.mode !== 'sit' || p.st !== 'wait' && p.st !== 'eat')) continue;
       if (!rows.has(g)) {
         // The cook keeps working. Estimate an unseen table run from
         // the existing staff speed and handover time, in service order.
         const cook = g.ready ? 0 : g.orderT > 0 ? g.orderT : null;
-        const wait = p.st === 'eat' ? 0 : !server ? max(0, 20 - (g.w || 0)) : null;
+        const arrive = walking ? timeToSeat(p) : 0;
+        const wait = p.st === 'eat' || bench(p.seat) ? arrive : !server ? arrive + max(0, 20 - (g.w || 0)) : null;
         const left = wait == null ? max(g.left, stayR[0] * .6) : g.left;
-        rows.set(g, { people: [], left, wait, cook, elapsed: (g.elapsed || 0) + clock });
+        rows.set(g, { people: [], left, wait, cook, arrive, elapsed: (g.elapsed || 0) + clock });
       }
       rows.get(g).people.push([p.c.uuid, p.seat.i, p.ph]);
     }
     const groups = [...rows.values()];
     if (server) betweenVisits(rows, server, pass, clock);
+    if (dinersAtDoor.length) for (const p of P) if (p.arrival) saveMeal(p,rows.get(p.grp));
     const at = now(), day = gameDay(at);
     const until = max(stayR[1], ...groups.map(g => g.left + g.wait));
     diners.delete(venue);
@@ -504,6 +631,8 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
     for (const id of returning.keys()) used.delete(id);
     for (const c of pool) if (returning.has(c.uuid)) returning.set(c.uuid, c);
     for (const row of lastRoom.groups) {
+      const arrival = row.street && dinersAtDoor.find(v => v.state?.meal === row && v.a.npc.uuid === row.people[0][0]);
+      if (row.street && (!arrival || away < row.arrive)) continue;
       const left = row.left - max(0, away - row.wait);
       if (left <= 0) continue;
       const served = away >= row.wait;
@@ -521,13 +650,13 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
         }
       }
       for (const [uuid, index, ph] of row.people) {
-        const c = returning.get(uuid), s = seats[index];
-        if (!c || !s || used.has(uuid) || s.held || taken(s.x,s.z) || seated() >= cap) continue;
+        const c = arrival ? arrival.a.npc : returning.get(uuid), s = seats[index];
+        if (!c || !s || !arrival && used.has(uuid) || s.held || taken(s.x,s.z) || seated() >= cap) continue;
         const tb = tableOf(s);
         if (ours(tb) || group.tb && group.tb !== tb) continue;
         group.tb = tb;
         used.add(uuid); free.push(s);
-        s.who = add(c, { x:s.x, z:s.z, yaw:s.yaw, role:'cust', mode:'sit', st:served ? 'eat' : 'wait', p:{seat:s,grp:group,ph} });
+        s.who = add(c, { x:s.x, z:s.z, yaw:s.yaw, role:'cust', mode:'sit', st:served ? 'eat' : 'wait', p:{seat:s,grp:group,ph,arrival} });
       }
       lookAcross(free, true);
       if (!free.length) continue;
@@ -558,6 +687,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       guest = s.who = add(peer, {x:s.x,z:s.z,yaw:s.yaw,role:'cust',mode:'sit',st:'company',p:{seat:s,recallAt:-Infinity,bitePhase:0,focus:0}});
     }
   }
+  for (const v of dinersAtDoor) reserveMeal(v);
   for (let guard = 0; seated() < target && guard < 20; guard++) {
     if (lastRoom && arrT > 0) break;
     if (!seatParty(true)) break;
@@ -684,7 +814,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       if (align(p, r, arc, dt)) return;
       p.q.transfer = null;
     }
-    const sp = (p.role === 'server' ? serverSpeed : 0.85) * dt, m = min(sp, d); p.x += dx / d * m; p.z += dz / d * m;
+    const sp = (p.role === 'server' ? serverSpeed : guestSpeed) * dt, m = min(sp, d); p.x += dx / d * m; p.z += dz / d * m;
     for (const o of P) if (o.q.held && o !== p) { // round somebody who lies on the floor or fights, where the furniture leaves room
       const x = o.x - p.x, z = o.z - p.z, r = hypot(x, z); if (r > 1.05 || x * dx + z * dz < -.3 * d) continue; const k = (x * dz - z * dx >= 0 ? -1.4 : 1.4) * sp / d, u = p.x + dz * k, w = p.z - dx * k; if (!blocked(room, u, w, .2)) { p.x = u; p.z = w; }
     }
@@ -700,9 +830,15 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       else s.who = null;
       p.seat = null; foodDirty = true;
     }
-    const toDoor = () => go(p, inDoor[0], inDoor[1], () => { p.gone = true; });
-    if (pay) { p.st = 'pay'; go(p, pay[0], pay[1], () => { p.st = 'pay'; p.wait = 3 + random() * 3; p.after = () => { p.st = 'out'; toDoor(); }; }); }
-    else toDoor();
+    checkout(p, pay);
+  }
+  function checkout(p, pay, wait, arrived = false) {
+    const toDoor = () => { p.st = 'out'; go(p, inDoor[0], inDoor[1], () => { p.gone = true; }); };
+    if (!pay) return toDoor();
+    p.st = 'pay';
+    const settle = () => { p.wait = wait ?? 3 + random() * 3; p.after = toDoor; };
+    if (arrived) settle();
+    else go(p, pay[0], pay[1], settle);
   }
   // 플레이어 주문: 직원이 자리로 와서 받고(take), 조리(cook) 뒤 가져온다(bring). 직원이 없는 가게면 false (부른 쪽이 잠시 뒤 처리)
   let porder = null;
@@ -794,7 +930,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       if (p.q.held) { p.hold ||= [p.x, p.z, p.yaw]; [p.x, p.z, p.yaw] = p.hold; if (p.q.mode === 'walk') p.q.mode = 'stand'; continue; } p.hold = null; // hit or fighting: npc/room-reacts.js
       if (p.q.scared && p.role === 'cust' && p.seat && p.mode === 'sit' && p !== guest) { p.q.scared = false; leave(p); } // they have seen enough
       if (p.delay > 0) { p.delay -= dt; if (p.delay > 0) { p.q.y = -1e4; continue; } }
-      if (p.st === 'in' && !p.goT) {
+      if (p.st === 'in' && !p.goT && !p.q.transfer) {
         if (dining) {
           const r = changeSeat(p, p.seat, true, inDoor[1]);
           go(p, r.x, r.z, () => { p.q.transfer = r; p.mode = 'walk'; });
@@ -826,14 +962,14 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
     }
     if (mirror) { seenBy.length = 0; for (const p of P) if (p.c) seenBy.push(p.c.uuid); mirror.step(seenBy); }
     serverJob();
-    for (let i = P.length - 1; i >= 0; i--) if (P[i].gone) { const p = P[i]; P.splice(i, 1); out.splice(out.indexOf(p.q), 1); if (p.c) used.delete(p.c.uuid); }
+    for (let i = P.length - 1; i >= 0; i--) if (P[i].gone) { const p = P[i]; P.splice(i, 1); out.splice(out.indexOf(p.q), 1); if (p.c && !p.arrival) used.delete(p.c.uuid); }
     if (foodDirty) drawFood();
     drawSpoons();
   }
 
   let said = null; // one bubble at a time: { p, text, end }
   const say = (p, text, sec = 2.2) => { said = { p, text, end: clock + sec }; };
-  crew = createCrew({ room, kind, O, P, J, T, tr, add, go, say, low, inDoor, occ: () => occ(hourAt()),
+  crew = createCrew({ room, kind, O, P, J, T, tr, add, go, say, low, inDoor, arrivals, alongAisle, guestSpeed, occ: () => occ(hourAt()),
     pickCustomer: () => pickCit(c => fitW(c, hourAt())) || (pool.length ? false : null) });
 
   // E 후보: 가까운 사람에게 말 걸기 (시민 대화 창, 직원도 실제 시민)

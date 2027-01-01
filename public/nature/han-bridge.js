@@ -3,7 +3,7 @@
 //   foot fenders, water gauges and the navigation boards over one span. What tells single bridges apart: the fountain pipe of Banpo, the glass
 //   lounge under Gwangjin, and shelters at the bus stops that lie on a bridge.
 // Axes and elevations come from the live deck profiles via env.hanDecks.
-//   Only the bus shelters and Dongjak lookouts stand outside the stretch over water,
+//   The bus shelters, Dongjak lookouts and south bank fittings reach beyond the water,
 //   and nothing on the railway bridges. The stones with the bridge names are in public/props-ext/sign-extras.js.
 // Facts: bridges with lifeline telephones: Lifeline Korea, lifeline.or.kr/business/sos.php (Haengju and Soyang 1 lie outside this map, the Jamsil railway
 //   bridge has no footway here). About four a bridge, two a side, green and white, near a third and two thirds of Mapo, wording of its board: Hankyung
@@ -15,9 +15,10 @@
 // Bus stops on the bridges: OpenStreetMap via Overture (scripts/nature/han-bridge.mjs); the shelter is a plain design of our own.
 // Estimated: every other size, colour and spot, the shape of the telephone, the kerb, pier numbers, the choice of the navigation span and its boards.
 export const id = 'han-bridge', R = 200, FINE = 40;
+import { arrowShapes, LENGTH } from '../traffic-ext/lane-arrows.js';
 import { mapoPath } from '../app-ext/mapo-bridge.js';
 import { hash, mix, tint } from './kit.js';
-import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT, dongjakOutline } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
+import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT, dongjakBank, dongjakOutline } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
@@ -50,13 +51,33 @@ export function bridges({ profiles, deckYAt, offsetAt, mapoEdge }) {
 }
 
 export async function load(env) {
-  const { stops, pod } = await env.json('nature/han-bridge.json'), B = bridges(env.hanDecks()), all = [], bay = run(-2.4, 2.5, .6);
+  const { stops, pod, arrows = [] } = await env.json('nature/han-bridge.json'), B = bridges(env.hanDecks()), all = [], bay = run(-2.4, 2.5, .6);
   for (const [bi, s0, e, name] of stops) { const b = B[bi], s = b.clear(s0 + .3, bay), [x, z] = b.pt(s, e * b.edge(s,e)); all.push({ k: `s${bi}-${s0}${e > 0 ? 'b' : 'a'}`, x, z, r: 4, b, s, e, name }); }
   { const b = B[POD.bi], [x, z] = b.pt(POD.s, POD.l); all.push({ k: 'g', x, z, r: 14, b, s: POD.s, name: pod }); }
+  // Each mark touches one deck only. The ordinary road painter skips
+  // the Han, where its triangle grid only sees streets below the deck.
+  for (const [bi, rows] of arrows) {
+    const b = B[bi];
+    for (let i=0; i<rows.length;) {
+      const start = i, s0 = rows[i++][0];
+      while (i<rows.length && rows[i][0]-s0<=64) i++;
+      const [x,z] = b.pt((s0+rows[i-1][0])/2,0);
+      all.push({ k: `a${bi}-${start}`, x, z, r: 42, b, rows: rows.slice(start,i) });
+    }
+  }
   for (const b of B) {
+    if (b.bays) {
+      // The shapes are in the permanent bridge mesh. Only the solids
+      // need to enter and leave the local walking grid.
+      const [x,z] = b.pt(21,0);
+      all.push({ k: 'b12', x, z, r: 65, b });
+      all.push({ k: 'h12', x: 134.6, z: 6730.9, r: 14, b });
+    }
     if (b.bays) for (const e of [-1,1]) {
       const [s] = b.bays[+(e>0)].cafe, mid = (s-9)*.5, [x,z] = b.pt(mid,e*b.edge(mid,e));
       all.push({ k: e < 0 ? 'c12a' : 'c12b', x, z, r: 36, b, s, e });
+      const [u,v]=b.pt(20,27*e);
+      all.push({ k: e<0 ? 'd12a' : 'd12b', x:u, z:v, r:65, b, e });
     }
     if (b.bi === 13) for (const e of [1, -1]) for (let i = 0, n = round((JET[1] - JET[0]) / 30); i < n; i++) { const s = JET[0] + 30 * (i + .5), [x, z] = b.pt(s, e * b.hw); all.push({ k: `f${e > 0 ? 'b' : 'a'}${i}`, x, z, r: 15, b, s, e }); }
     if (WALK.includes(b.bi)) {
@@ -285,7 +306,163 @@ function* marks({ b, s: s0, half }, out) {
   }
 }
 
-// Shelter at a bus stop on the bridge: roof carried from the back so the footway below stays open, bench, map case, and the pole at the kerb.
+// South bank, west of the Noeul lift. OSM way 617416462 supplies
+// the location, bearing and size. The paint layout and wear are estimates.
+// Dongjak parking aisles. B2 531 is the white safety zone, 530 the
+// stop bar. Both C4 humps are type 2, just paint, so add no step or hit.
+// NGII HD Road Map (V-World WFS, KOGL Type 1). Ends in deck coordinates,
+// line widths and gaps estimated. Cut the diagonals at the sloping edges.
+function* aislePaint({ b, e }, { far }) {
+  const F = far.at(0,0,0).mark(1);
+  const point = ([s,l]) => {
+    const [x,z] = b.pt(s,e*l);
+    return [x,b.y(s)+.024,z];
+  };
+  function fill(poly, colour=WHITE) {
+    if (poly.length<3) return;
+    const p = poly.map(point), a=p[0];
+    for (let i=2; i<p.length; i++) {
+      const u=p[i-1], v=p[i];
+      const y=(u[2]-a[2])*(v[0]-a[0])-(u[0]-a[0])*(v[2]-a[2]);
+      if (abs(y)>.0001) F.tri(a,y>0 ? u : v,y>0 ? v : u,colour);
+    }
+  }
+  const line = (row,w=.15) => {
+    for (let i=1; i<row.length; i++) {
+      const [s,a]=row[i-1], [t,d]=row[i];
+      fill([[s,a],[t,d],[t,d-w],[s,a-w]]);
+    }
+  };
+  function cut(poly,k,sign) {
+    const piece=[];
+    for (let i=0,j=poly.length-1; i<poly.length; j=i++) {
+      const [s,l]=poly[j], [t,r]=poly[i], a=s+l-k, c=t+r-k;
+      if (a*c<0) piece.push([s+(t-s)*a/(a-c),l+(r-l)*a/(a-c)]);
+      if (c*sign>=0) piece.push(poly[i]);
+    }
+    return piece;
+  }
+  const bands = (poly,hump=false) => {
+    const span=poly.map(([s,l])=>s+l), pitch=hump ? .636 : 3.6;
+    const start=floor(min(...span)/pitch), end=ceil(max(...span)/pitch);
+    for (let i=start; i<end; i++) {
+      const shape=cut(cut(poly,i*pitch,1),i*pitch+(hump ? pitch : .32),-1);
+      fill(shape,hump && (i&1) ? [.95,.72,.14] : WHITE);
+    }
+  };
+  if (e>0) {
+    // The inner border is already part of the deck shader.
+    const edge=[[-41.8,27.7],[-23,25.59],[-18,25.36],[31,25.26],[34,24.96],[44.8,21.03]];
+    line(edge);
+    for (let i=1; i<edge.length; i++) {
+      const [s,l]=edge[i-1], [t,r]=edge[i];
+      const inner = v => 20.81+max(0,-23-v)*4.84/19;
+      bands([[s,inner(s)],[t,inner(t)],[t,r-.15],[s,l-.15]]);
+      yield;
+    }
+    line([[31.5,31.3],[59.8,20.98]]);
+    bands([[-35,27.15],[-31.4,26.73],[-31.2,30.9],[-34.9,31.3]],true);
+  } else {
+    line([[-41.8,32.52],[-23.1,30.9]]);
+    line([[-41.8,25.6],[-23.1,25.6]]);
+    line([[38.6,27],[74.7,17.66]]);
+    line([[45,34.51],[53,30.75],[62,27.28],[76,23.23],[81,22.14]]);
+    fill([[39.6,26.7],[40.05,26.7],[40.6,35.6],[40.15,35.6]]);
+    yield;
+    bands([[40.8,26.65],[44.2,25.85],[44.9,31.6],[43.3,35.1],[41.6,35.5]],true);
+  }
+  F.mark();
+}
+
+// Same outlines as the street painter. Positive offsets travel north
+// along the bridge. Project both the curve and grade at every corner.
+function* deckArrows({ b, rows }, { far }) {
+  const F = far.at(0,0,0).mark(1);
+  for (const [s,l,kind] of rows) {
+    const e = Math.sign(l);
+    for (const shape of arrowShapes(kind)) {
+      const face = shape.map(([u,v]) => {
+        const t = s+e*(v-LENGTH/2), [x,z] = b.pt(t,l+e*u);
+        return [x,b.y(t)+.024,z];
+      });
+      // A left turn mirrors only the head and the elbow.
+      const [a,c,d] = shape;
+      if ((c[0]-a[0])*(d[1]-a[1]) < (c[1]-a[1])*(d[0]-a[0])) face.reverse();
+      for (let i=2; i<face.length; i++) F.tri(face[0],face[i-1],face[i],WHITE);
+    }
+    yield;
+  }
+  F.mark();
+}
+
+// Drape the apron on the same height samples as the path around it.
+function* helipad({ x, z }, { far }, { H }) {
+  const F = far.at(x,0,z).mark(1), radius = 9.52;
+  const point = (u,v,h=.075) => {
+    const a = u*.9745 - v*.2243, b = u*.2243 + v*.9745;
+    return [a,H(x+a,z+b)+h,b];
+  };
+  const tile = (a,b,c,d,col,h) =>
+    F.quad(point(a,c,h),point(a,d,h),point(b,d,h),point(b,c,h),col);
+  const edge = [-radius, -9, -6.5, -4, -2, 0, 2, 4, 6.5, 9, radius];
+  // A crease of the terrain mesh cuts the south-east corner at z=6740.
+  // Split only the affected paving blocks at the crest so the white
+  // edge follows the bank without lifting the rest of the apron.
+  const crease = 6740-z;
+  function panel(points, tone) {
+    if (points[2][2]<=crease || points[0][2]>=crease) return F.quad(...points,tone);
+    const low=[], high=[];
+    for (let i=0;i<4;i++) {
+      const p=points[i], q=points[(i+1)%4], a=p[2]-crease, b=q[2]-crease;
+      if (a<=0) low.push(p);
+      if (a>=0) high.push(p);
+      if (a*b<0) {
+        const u=p[0]+(q[0]-p[0])*a/(a-b), cut=[u,H(x+u,6740)+.075,crease];
+        low.push(cut); high.push(cut);
+      }
+    }
+    for (const face of [low,high])
+      for (let i=2;i<face.length;i++) F.tri(face[0],face[i-1],face[i],tone);
+  }
+  const rows = edge.map(a => edge.map(b => point(a,b)));
+  for (let i=0; i+1<edge.length; i++) {
+    for (let j=0; j+1<edge.length; j++) {
+      const border = !i || !j || i===edge.length-2 || j===edge.length-2;
+      const tone = border ? [.78,.76,.69] : tint([.34,.33,.30],.94+.12*hash(i,j,52));
+      panel([rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j]],tone);
+    }
+    if (i%4===3) yield;
+  }
+  const ring = Array.from({length:24},(_,i) => [3.45,3.83].map(r => point(sin(i*PI/12)*r,cos(i*PI/12)*r,.112)));
+  for (let i=0;i<24;i++) {
+    const [a,b]=ring[i], [c,d]=ring[(i+1)%24];
+    F.quad(a,b,d,c,[.86,.68,.19]);
+  }
+  for (const u of [-1.12,.62]) {
+    tile(u,u+.5,-1.6,0,WHITE,.112);
+    tile(u,u+.5,0,1.6,WHITE,.112);
+  }
+  tile(-.62,.62,-.23,.23,WHITE,.112);
+  F.mark();
+}
+
+// Match the six faces of each shaft without blocking the road above.
+function* bankColumns({ b }, out) {
+  if (!out.coll) return;
+  const volume = (points,low,top) => {
+    const x=points.map(p=>p[0]), z=points.map(p=>p[1]);
+    out.coll.push({pts:new Float32Array(points.flat()),x0:min(...x),x1:max(...x),z0:min(...z),z1:max(...z),low,top});
+  };
+  for (const {s,columns,radius:r} of dongjakBank) {
+    const top=b.under(s), low=top-1.9, h=r*Math.sqrt(.75);
+    const [x,z] = b.pt(s,0), p = (u,v) => [x+b.ux*u-b.uz*v,z+b.uz*u+b.ux*v];
+    for (const l of columns) volume([p(-r,l),p(-r/2,l+h),p(r/2,l+h),p(r,l),p(r/2,l-h),p(-r/2,l-h)],WATER,low);
+    const a=-b.edge(s,-1)+2.35, c=b.edge(s,1)-2.35;
+    volume([p(-1.4,a),p(-1.4,c),p(1.4,c),p(1.4,a)],low,top);
+    yield;
+  }
+}
+
 // The lift and stairwell reach the park. Only the two glazed storeys
 // project over the paths. Keep their undersides high enough to walk beneath.
 function* lookout({ b, e, s }, out) {
@@ -301,27 +478,28 @@ function* lookout({ b, e, s }, out) {
   volume(ring(.963), 6.32, 10.25);
   volume(box(-5.92,-1.28,2.35), 10.25, 12.66);
   yield;
-  // White stall dividers and wheel stops. These are estimates from
-  // the aerial view, along the straight portion of each lay-by.
+  // West of the tracks the bays are angled. East of the tracks they
+  // are square. Dimensions estimated from the aerial photograph.
   const [x,z] = b.pt(s,e*b.edge(s,e)), F = out.far, N = out.near, yaw = atan2(b.uz*e,-b.ux*e);
-  F.at(x,y,z,yaw); N.at(x,y,z,yaw);
-  const inward = p => e*(b.off(s)-b.off(p));
-  const point = (p,v) => [e*(s-p), b.y(p)-y+.024, inward(p)+v];
-  const stripe = (p,q,v,w) => F.quad(point(p,v),point(q,v),point(q,w),point(p,w),WHITE);
-  const first = e < 0 ? -5 : -10, count = e < 0 ? 10 : 9;
+  F.at(x,y,z,yaw);
+  const point = (p,v) => [e*(s-p), b.y(p)-y+.024, b.edge(s,e)-b.edge(p,e)+e*(b.off(s)-b.off(p))+v];
+  const stripe = (p,q,v,w,lean=0) => F.quad(point(p,v),point(q,v),point(q+lean,w),point(p+lean,w),WHITE);
+  const [first,count,step,skew,depth] = e < 0 ? [-7,8,3,3.05,3.83] : [-10,9,2.55,0,4.9];
   F.mark(1);
   for (let j=0; j<=count; j++) {
-    const p = first+j*2.55;
-    stripe(p-e*.05,p+e*.05,2.8,7.7);
+    const p = first+j*step;
+    stripe(p-e*.05,p+e*.05,2.8,2.8+depth,skew);
     if (j<count) {
-      const m = p+1.275;
-      N.box(e*(s-m),b.y(m)-y,3.32+inward(m),1.44,.1,.19,DARK);
+      const m = p+step*.5+skew*.65/depth, [wx,wz] = b.pt(m,e*(b.edge(m,e)-3.45));
+      N.at(wx,b.y(m),wz,yaw+atan2(skew,depth)).box(0,0,0,1.44,.1,.19,DARK);
     }
   }
-  stripe(e>0 ? first : first+count*2.55,e>0 ? first+count*2.55 : first,2.7,2.8);
+  const last = first+count*step;
+  stripe(e>0 ? first : last,e>0 ? last : first,2.7,2.8);
   F.mark();
 }
 
+// Shelter at a bus stop on the bridge: roof carried from the back so the footway below stays open, bench, map case, and the pole at the kerb.
 function* shelter({ b, s, e, name }, out) {
   const F = out.far, N = out.near, y = b.y(s), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz), W = b.hw - b.road, at = (v, q = 0) => b.pt(s + q, e * (b.edge(s + q,e) - v)), D = min(1.25, W - .75), [x, z] = at(.62);
   const c = [.3, .33, .35], frost = [.78, .84, .85]; F.at(x, y, z, yaw); N.at(x, y, z, yaw);
@@ -389,5 +567,5 @@ function* pod({ b, s: s0, name }, out) {
   for (const h of [.5, .8, 1.1, 1.4, 1.7]) N.bar([X(b.hw + .1), T + h, zg - .7], [X(b.hw + .1), T + h, zg + .7], .018, .018, 3, ZINC); // closed gate
   yield;
 }
-const KIND = { c: lookout, w: footway, p: pier, n: marks, s: shelter, f: fountain, g: pod };
-export function build(s, env, out) { return KIND[s.k[0]](s, out); }
+const KIND = { a: deckArrows, d: aislePaint, h: helipad, b: bankColumns, c: lookout, w: footway, p: pier, n: marks, s: shelter, f: fountain, g: pod };
+export function build(s, env, out) { return KIND[s.k[0]](s, out, env); }

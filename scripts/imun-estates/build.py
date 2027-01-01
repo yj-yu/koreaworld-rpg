@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Lays out the ground of the new estates of Imun and Hwigyeong: plan.py + the towers and ways of the map -> public/data/nature/imun-ground.bin.
+"""Lays out the ground of new estates: a plan + the towers and ways of the map -> public/data/nature/NAME.bin.
+Without a name it takes plan.py beside it, the new estates of Imun and Hwigyeong (imun-ground.bin). Another estate brings its own plan:
+    python3 scripts/imun-estates/build.py scripts/daejo-estate/ground.py [--check]
 
 The surfaces are cut so that no two overlap and none lies under a tower. Every triangle stays inside one half of a 10 m square of the
 terrain, so that it lies flat on the ground of the game. Then come the trees and the edges along which beds are planted.
     python3 scripts/imun-estates/build.py [--check]
 The file: length of the JSON (uint32), JSON, padding to 2, corners (uint16 pairs, 2 cm steps from the estate's corner), triangles (uint16 triples), sides of kerbs (uint16 pairs of corners). Deflated.
 """
-import json, math, random, struct, subprocess, sys, zlib
+import importlib.util, json, math, random, struct, subprocess, sys, zlib
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
@@ -15,14 +17,15 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 from shapely import affinity
 sys.path.insert(0, str(Path(__file__).parent))
-import plan as P
+OWN = next((a for a in sys.argv[1:] if not a.startswith('--')), str(Path(__file__).parent / 'plan.py'))
+spec = importlib.util.spec_from_file_location('layout', OWN); P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'public/data/nature/imun-ground.bin'
-NAMES = {1: '래미안라그란데', 2: '이문아이파크자이', 3: '휘경자이디센시아'}
+OUT = ROOT / 'public/data/nature' / P.FILE
+NAMES = P.NAMES
 CELL, STEP, KERB = 10, .02, .16
 pairs = lambda f: list(zip(f[::2], f[1::2]))
-MAP = json.loads(subprocess.run(['node', str(Path(__file__).parent / 'ways.mjs')], capture_output=True, check=True, text=True).stdout)
+MAP = json.loads(subprocess.run(['node', str(Path(__file__).parent / 'ways.mjs'), *map(str, P.TILES)], capture_output=True, check=True, text=True).stdout)
 ESTATES = {e['n']: e['areas'] for e in json.loads((ROOT / 'data/new-estate-walls.json').read_text())['estates']}
 HOUSES = [q for q in (Polygon(pairs(b)) for b in MAP['b']) if q.area > 3]
 HOUSES = [q if q.is_valid else q.buffer(0) for q in HOUSES]
@@ -47,7 +50,8 @@ def halves(g):
     for i in range(math.floor(x0 / CELL), math.ceil(x1 / CELL)):
         for j in range(math.floor(z0 / CELL), math.ceil(z1 / CELL)):
             x, z, c = i * CELL, j * CELL, CELL
-            out += [Polygon([(x, z), (x + c, z), (x, z + c)]), Polygon([(x + c, z), (x + c, z + c), (x, z + c)])]
+            pair = [Polygon([(x, z), (x + c, z), (x, z + c)]), Polygon([(x + c, z), (x + c, z + c), (x, z + c)])]
+            out += P.split(pair) if hasattr(P, 'split') else pair  # a plan on ground with walls and banks cuts them finer
     return np.array(out)
 
 
@@ -188,7 +192,7 @@ def estate(e):
                 small.append(['lamp' if lamp else 'bench', round(at.x, 1), round(at.y, 1), round(math.degrees(math.atan2(-nx * k, -nz * k)))])
                 break
     # ---- trees: not in the way of doors and things
-    keep = [Point(t[2], t[3]).buffer({'tea': 0, 'gate': 4, 'hut': 2.4, 'frame': 8, 'ring': 6, 'glass': 9, 'cloud': 6, 'pergola': 3, 'cascade': 6, 'crystal': 2, 'hall': 15, 'canopy': 5}.get(t[1], 0)) for t in P.T if t[0] == e] + [Point(t[1], t[2]).buffer(1.2) for t in small]
+    keep = [Point(t[2], t[3]).buffer({'tea': 0, 'gate': 4, 'hut': 2.4, 'frame': 8, 'ring': 6, 'glass': 9, 'cloud': 6, 'pergola': 3, 'cascade': 6, 'crystal': 2, 'hall': 15, 'canopy': 5, **getattr(P, 'KEEP', {})}.get(t[1], 0)) for t in P.T if t[0] == e] + [Point(t[1], t[2]).buffer(1.2) for t in small]
     for t in P.T:
         if t[0] == e and t[1] in ('gate', 'canopy', 'pergola', 'glass'):
             keep.append(affinity.translate(affinity.rotate(box(-t[5] / 2, -3, t[5] / 2, 3), -t[4], origin=(0, 0)), t[2], t[3]))
@@ -212,8 +216,8 @@ def estate(e):
 
 
 def main():
-    done = [estate(e) for e in (1, 4, 3, 2)]
-    head = {'note': 'Ground of the new estates of Imun and Hwigyeong. Towers and ways: OpenStreetMap contributors (ODbL). Layout by eye from aerial and road views of July 2026; planting, sizes and most of estate 2 are estimates. scripts/imun-estates/build.py', 'step': STEP, 'estates': [d[0] for d in done]}
+    done = [estate(e) for e in P.ORDER]
+    head = {'note': P.NOTE, 'step': STEP, 'estates': [d[0] for d in done]}
     text = json.dumps(head, ensure_ascii=False, separators=(',', ':')).encode(); text += b' ' * (len(text) % 2)
     raw = struct.pack('<I', len(text)) + text
     for _, c, t, f in done:
@@ -221,7 +225,7 @@ def main():
         raw += np.array(c, '<u2').tobytes() + np.array(t, '<u2').tobytes() + np.array(f, '<u2').tobytes()
     data = zlib.compress(raw, 9)
     print(len(raw), 'bytes,', len(data), 'packed')
-    if '--check' in sys.argv: sys.exit(0 if OUT.exists() and zlib.decompress(OUT.read_bytes()) == raw else 'imun-ground.bin is out of date')
+    if '--check' in sys.argv: sys.exit(0 if OUT.exists() and zlib.decompress(OUT.read_bytes()) == raw else P.FILE + ' is out of date')
     OUT.write_bytes(data)
 
 

@@ -4,12 +4,14 @@
 // trees of an estate finished a year or two before were still thin, so they came out at 6 to 20 % green.
 //   How much: 28 % of the lot, 추정 (estimated). Published shares of new estates: 23 % (Daemyung Xi Grand City, dt.co.kr 11604360),
 //   31 % and 37 % (two estates in Busan, hankyung.com 202512179076i). Estates that already have 28 % stay as measured.
+//   A row of the list may ask for another share (green), where pictures show how much is planted.
 //   Where: 추정. Points of the 10 m grid beside ground that is green already come first, off buildings, ways and porches.
 //   New ground is lawn (data/regional-estate-lawn.bin). About an eighth of it also gets beds and trees (seoul-estate-green.bin): each
 //   planted yard tree costs about 1,000 triangles in the picture and in the shadow map, so all of it came to 100,000 more in one view.
 //   Outside Seoul it stays lawn only.
 //   node scripts/fill-estate-green.mjs [--check] [--list]
 // Afterwards: node scripts/paint-estate-green.mjs && node scripts/build-playgrounds.mjs --dir public/chunks
+import { onPlot } from '../public/lib/imun-range.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { decodeChunk, CHUNK_SIZE } from '../src/chunk-format.js';
 import { TILE } from '../public/props-ext/park-planting.js';
@@ -69,12 +71,13 @@ const noise = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
 
 let added = 0;
 for (const e of estates) {
+  if (e.site) continue; // bare earth while it is being built
   const points = [];
   for (const P of e.areas) {
     const X = P.filter((_, i) => i % 2 === 0), Z = P.filter((_, i) => i % 2);
     for (let i = ceil(min(...X) / STEP); i * STEP <= max(...X); i++) for (let j = ceil(min(...Z) / STEP); j * STEP <= max(...Z); j++) if (inside(i * STEP, j * STEP, P)) points.push({ i, j, x: i * STEP, z: j * STEP });
   }
-  if (!points.length) continue;
+  if (!points.length || points.filter(p => onPlot(p.x, p.z, p.x, p.z)).length > points.length * .8) continue; // the ground of these has a plan of its own (public/nature/imun-ground.js)
   const seoul = !points.some(p => regional[floor(p.x / CHUNK_SIZE) + ',' + floor(p.z / CHUNK_SIZE)]);
   let have = 0; const open = new Map(), lots = new Set();
   for (const p of points) {
@@ -87,7 +90,7 @@ for (const e of estates) {
   }
   // keep the ground in front of the porches open
   for (const b of lots) for (const d of doorSpots(b, () => true)) for (const [k, p] of open) if (hypot(d.x + d.nx * 4 - p.x, d.z + d.nz * 4 - p.z) < 7) open.delete(k);
-  const want = round(points.length * TARGET) - have, green = new Set(points.filter(p => p.green).map(p => p.i + ',' + p.j)), before = have;
+  const want = round(points.length * (e.green ?? TARGET)) - have, green = new Set(points.filter(p => p.green).map(p => p.i + ',' + p.j)), before = have;
   for (let n = 0; n < want && open.size; n++) {
     let best = null, top = -1;
     for (const [k, p] of open) {

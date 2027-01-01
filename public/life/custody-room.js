@@ -77,7 +77,14 @@ export function custodyRoom(THREE) {
   const room = { group, W, D, H, solid, door: [EXIT, -z0], bars: () => solid.includes(shut) ? [...cage, shut] : cage,
     /** 플레이어 방 문: 0 닫힘 ~ 1 열림(바깥으로). 닫혀 있을 때만 막힌다 */
     swing(k) { door.rotation.y = -1.75 * k * k * (3 - 2 * k); const i = solid.indexOf(shut); if (k > .3 && i >= 0) solid.splice(i, 1); else if (k <= .3 && i < 0) solid.push(shut); },
-    dispose() { for (const o of own) o.dispose(); } };
+    dispose() {
+      for (const o of own) {
+        o.dispose();
+        // Drop the backing stores of these two room-only signs as well as their GPU textures.
+        if (o.isCanvasTexture) o.image.width = o.image.height = 1;
+      }
+      own.length = 0;
+    } };
   return room;
 }
 export const LIGHTS = [{ x: 0, y: 2.2, z: -2.6, power: 2.5, reach: 7 }, { x: -.8, y: 2.3, z: 1.6, power: 3.5, reach: 9 }];

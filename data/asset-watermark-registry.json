@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3664,
-  "layer2Assets": 3559,
+  "totalAssets": 3665,
+  "layer2Assets": 3560,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -27176,6 +27176,35 @@
             0.00625,
             0.00625,
             0.00625
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gangdong-gu-office.glb",
+      "watermarkId": "models/heroes/gangdong-gu-office.glb",
+      "sha256": "ef727cb8af0382b125506d73b99e70f71c5514f4bbc78d07915d6f8c8ad550df",
+      "bytes": 968224,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 2340,
+      "matchedBits": 2083,
+      "matchRate": 0.890171,
+      "zScore": 37.7479,
+      "tris": 18573,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0033333333333333335,
+            0.0033333333333333335,
+            0.0033333333333333335
           ],
           "t": [
             0,

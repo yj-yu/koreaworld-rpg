@@ -4,6 +4,8 @@ export const SIGNED = {
   'apgujeong-rodeo': [5186,5568,4211,4598],
   'apgujeong-station': [4288,4842,4183,4559],
   //
+  cartoon: [13355,13499,3426,3465],
+  //
   'euljiro-east': [1502,1900,-273,347],
   'euljiro-gwanghui': [1901,2069,-308,349],
   'euljiro-middle': [1201,1499,-177,346],

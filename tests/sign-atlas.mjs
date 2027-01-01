@@ -14,12 +14,12 @@ const strip = (w, h) => {
   for (let x = 32; x < w; x += cell) img[(32*w + x)*4 + 3] = 213;
   return img;
 };
-const clips = [];
+const clips = [], origins = [];
 const original = globalThis.OffscreenCanvas;
 globalThis.OffscreenCanvas = class {
   getContext() {
     return {
-      fillText() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, clip() {},
+      fillText(text,x) { if (text.length > 1) origins.push([text,x]); }, clearRect() {}, save() {}, restore() {}, beginPath() {}, clip() {},
       rect: (x, y, w, h) => clips.push([x, y, w, h]),
       getImageData: (x, y, w, h) => ({ data: strip(w, h) }),
       measureText: ch => ch === 'f'
@@ -29,6 +29,18 @@ globalThis.OffscreenCanvas = class {
   }
 };
 try {
+  // Six single glyphs leave two cells at the end of the first short slice.
+  {
+    const atlas = getSignAtlas();
+    for (const ch of '가나다라마바') atlas.glyph(ch);
+    atlas.word('드라이 수선'); atlas.word('커피 전문');
+    assert.equal(atlas.paint(0), false);
+    assert.equal(atlas.paint(0), true);
+    assert.deepEqual(clips.slice(6), [[6*cell,0,2*cell,cell], [0,0,2*cell,cell], [2*cell,0,4*cell,cell]]);
+    assert.deepEqual(origins, [['드라이 수선',8*cell], ['드라이 수선',0], ['커피 전문',4*cell]]);
+    disposeSignAtlas();
+    clips.length = 0;
+  }
   const { lettering } = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url)));
   setSignFinish(lettering);
   const a = getSignAtlas(), mat = getSignMaterial();

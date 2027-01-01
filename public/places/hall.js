@@ -14,6 +14,7 @@
 //   exposure       of the picture, .56 when left out
 //   lights         array of lights in room metres, sky: [skyColour, groundColour, strength], back: background colour
 //   dispose()      extra clean up; geometry and materials of the group are freed here
+import { visitor } from '../lib/visitor.js';
 import { roomShaders } from '../lib/room-shaders.js';
 import { indoorUi } from '../interact/indoor-ui.js';
 import { friends, open as openPlace, roomId } from '../online/place.js';
@@ -38,8 +39,8 @@ function disposePlan(plan) {
 
 export async function openHall(K, o) {
   const g = K.g, st = g.st, THREE = K.THREE, R = g.renderer;
-  const from = st.tpFrom, signal = K.signal;
-  const blocked = () => K.closed || signal?.aborted || st.tpFrom !== from || st.home?.active || g.interact?.inside || st.mode !== 'walk';
+  const signal = K.signal, here = visitor({ G: () => K.g, signal }), priorSeat = st.seat ?? null;
+  const blocked = () => K.closed || !here() || (st.seat ?? null) !== priorSeat || st.home?.active || g.interact?.inside || st.mode !== 'walk';
   if (cur || blocked()) return null;
   const fade = curtain(), H = cur = { K, active: true, closed: false };
   const cancel = () => {
@@ -77,18 +78,36 @@ export async function openHall(K, o) {
     }
     N.guests = guests; N.guestOnly = true; return guests;
   };
-  H.offer = (out, q) => { const d = hypot(q.x - x, q.z - z); if (d < q.r && abs((q.y ?? y) - y) < 1.6 && !friends().some(f => (f.sit || f.do) && hypot(f.x - q.x, f.z - q.z) < .45)) out.push(Object.assign(q, { kind: 'home', s: q, d, label: K.tr(q.label) })); };
+  // The prompt may outlive the room, the seat or the visitor who saw it.
+  const ownsRoom = () => cur === H && st.home === H && st.seat === control && !K.closed && here();
+  H.current = () => ownsRoom() && st.mode === 'walk';
+  const available = (q, d) => d < q.r && abs((q.y ?? y) - y) < 1.6
+    && !friends().some(f => (f.sit || f.do) && hypot(f.x - q.x, f.z - q.z) < .45);
+  H.offer = (out, q) => {
+    const d = hypot(q.x - x, q.z - z);
+    if (!available(q, d) || !H.current()) return;
+    // A terminal can reuse q for a different seat or boarding gate on the next frame.
+    const previous = pose, target = q.s, run = q.run;
+    const option = { ...q, kind: 'home', s: q, d, label: K.tr(q.label) };
+    if (run) option.run = c => {
+      if (!H.current() || pose !== previous || q.s !== target) return false;
+      if (q.x !== option.x || q.z !== option.z || q.y !== option.y) return false;
+      if (!available(q, hypot(q.x - x, q.z - z)) || q.ok && !q.ok()) return false;
+      return run(c);
+    };
+    out.push(option);
+  };
   /** Holds the player at a room spot: at { x, z, y?, yaw }, seat height or undefined, doing: movement name. Ends with a movement key, then onEnd() */
-  H.pose = (at, p = {}) => { pose?.onEnd?.(); pose = { at, t: 0, ...p }; return pose; };
+  H.pose = (at, p = {}) => { if (!H.current()) return null; pose?.onEnd?.(); pose = { at, t: 0, ...p }; return pose; };
   H.stand = () => { const p = pose; pose = null; p?.onEnd?.(); };
   Object.defineProperties(H, { at: { get: () => ({ x, y, z }) }, plan: { value: plan }, scene: { value: scene }, origin: { value: O }, posed: { get: () => pose } });
   /** Moves the player to a room spot at once (lifts, tests) */
-  H.move = (a, b, c, d) => { pose = null; x = a; z = b; y = c ?? plan.floor?.(a, b, y) ?? 0; if (d != null) { yaw = d; st.camYaw = d + PI; } px = null; place(); };
+  H.move = (a, b, c, d) => { if (!H.current()) return; pose = null; x = a; z = b; y = c ?? plan.floor?.(a, b, y) ?? 0; if (d != null) { yaw = d; st.camYaw = d + PI; } px = null; place(); };
   const place = () => { st.pos.set(O.x + x, O.y + y, O.z + z); st.yaw = yaw; st.vy = 0; st.onGround = true; px = st.pos.x; pz = st.pos.z; };
 
   const control = dt => {
     if (cur !== H) { if (st.seat === control) st.seat = null; return false; }
-    if (K.closed || st.tpFrom !== from) { H.exit(true, true); return false; }
+    if (!ownsRoom()) { H.exit(true, true); return false; }
     if (st.mode !== 'walk') { H.exit(true); return false; }
     if (px != null && hypot(st.pos.x - px, st.pos.z - pz) > 12) { H.exit(true, true); return false; }
     dt = min(dt || 1 / 60, .25);
@@ -119,7 +138,7 @@ export async function openHall(K, o) {
   let lastT = 0;
   const render = function (sc, camera) {
     // 지역이 닫혔다면 공유 텍스처를 다시 올리기 전에 원래 장면으로 돌아간다.
-    if ((K.closed || st.tpFrom !== from) && cur === H) H.exit(true, true);
+    if (cur === H && !H.current()) H.exit(true, !ownsRoom());
     if (sc !== g.scene || cur !== H) return R0.call(R, sc, camera);
     const now = performance.now(), dt = min(.1, (now - (lastT || now)) / 1e3); lastT = now;
     plan.tick?.(dt, H.at); for (const q of guests) if (!q.held) q.put();
@@ -139,7 +158,13 @@ export async function openHall(K, o) {
   render.__ci = 1; render.__hall = 1;
 
   H.near = out => {
-    if (pose) { if (!pose.lock) out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: K.tr(pose.stop || '그만하기'), run: H.stand }); return; }
+    if (!H.current()) return;
+    if (pose) {
+      const prior = pose;
+      if (!pose.lock) out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: K.tr(pose.stop || '그만하기'),
+        run() { if (H.current() && pose === prior) H.stand(); } });
+      return;
+    }
     plan.near?.(H.at, out);
     for (const e of plan.exits || [plan.start]) H.offer(out, Object.assign(e, { r: e.r || 1.6, icon: e.icon || '🚪', label: e.label || '밖으로 나가기', run: e.run || (() => H.exit()) }));
   };
@@ -153,9 +178,16 @@ export async function openHall(K, o) {
     signal?.removeEventListener('abort', leave);
     const p = pose; pose = null; p?.onEnd?.(); cur = null; H.active = false; H.closed = true;
     if (N && N.guests === guests) { N.guests = []; N.guestOnly = false; }
-    R.render = R0; cam.layers.mask = mask; const b = person(); b?.traverse(q => q.layers.disable(LAYER));
-    if (st.home === H) st.home = null; if (st.seat === control) st.seat = null; D.body.classList.remove('hm-in', 'pl-in'); st.camDist = ent.camDist; st.camPitch = ent.camPitch;
-    if (!keep) { st.pos.set(ent.x, ent.y, ent.z); st.yaw = ent.yaw + PI; st.camYaw = ent.camYaw + PI; }
+    if (R.render?.__hall) R.render = R0;
+    if (cam.layers.mask === (1 << LAYER)) cam.layers.mask = mask;
+    const b = person(); b?.traverse(q => q.layers.disable(LAYER));
+    if (st.home === H) st.home = null;
+    if (st.seat === control) st.seat = null;
+    D.body.classList.remove('hm-in', 'pl-in');
+    if (!st.seat && !st.home?.active) {
+      st.camDist = ent.camDist; st.camPitch = ent.camPitch;
+      if (!keep && here()) { st.pos.set(ent.x, ent.y, ent.z); st.yaw = ent.yaw + PI; st.camYaw = ent.camYaw + PI; }
+    }
     disposePlan(plan);
     if (!quick) K.cue('door', .5); fade.style.opacity = 1; setTimeout(() => { if (!cur) fade.style.opacity = 0; }, 120); o.onExit?.();
   };
@@ -165,6 +197,6 @@ export async function openHall(K, o) {
   if (plan.people?.length) H.people(plan.people);
   D.body.classList.add('hm-in', 'pl-in');
   if (!ui) { ui = indoorUi({ cls: 'hm-in', id: 'pl-ui', active: () => !!cur, toast: t => g.toast?.(t), noOut: K.tr('안에서는 쓸 수 없어요') }); const c = D.createElement('style'); c.textContent = 'body.pl-in #pl-ui{display:flex}body.pl-in #hm-ui{display:none!important}'; D.head.append(c); }
-  ui.draw(K.tr(o.name), [['x', K.tr('밖으로 나가기'), () => cur?.exit()], ...(o.buttons || []).map(b => ['', K.tr(b[0]), b[1]])]);
+  ui.draw(K.tr(o.name), [['x', K.tr('밖으로 나가기'), () => { if (H.current()) H.exit(); }], ...(o.buttons || []).map(b => ['', K.tr(b[0]), b[1]])]);
   fade.style.opacity = 0; o.onEnter?.(H); return cur === H ? H : null;
 }

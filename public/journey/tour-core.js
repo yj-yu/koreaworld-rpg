@@ -82,8 +82,22 @@ function resume(t, active, saved) {
 
 const isLink = id => typeof id === 'string' && id.startsWith('district:link:');
 
+// A trip across a provincial boundary starts at either end of a completed
+// local link. Save validation also runs offline, without the district packs.
+export function localDepartures(done) {
+  const towns = new Map();
+  for (const id of Object.keys(done)) {
+    if (!isLink(id)) continue;
+    const pair = id.slice('district:link:'.length).split(' ↔ ');
+    if (pair.length !== 2 || pair[0] === pair[1] || !pair.every(s => /^[가-힣]+ [가-힣]+$/.test(s))) continue;
+    if (pair[0].split(' ')[0] !== pair[1].split(' ')[0]) continue;
+    for (const town of pair) towns.set(town, id);
+  }
+  return towns;
+}
+
 // Only a consecutive prefix survives a changed schedule or imported save.
-function arrivalOrder(id, got) {
+export function arrivalOrder(id, got) {
   if (!isLink(id)) return got;
   const gap = got.findIndex((index, i) => index !== i);
   return gap < 0 ? got : got.slice(0, gap);
@@ -99,12 +113,21 @@ export function createTourCore(tours, saved, resolveDistrict) {
 
   // Extra walks unlock after the local circuit, whichever catalogue supplied
   // it. Unlike ordinary tours, these pay once per city, including on import.
-  let linkId, keys;
+  let linkId, keys, departure, prerequisite;
   function permitted(id) {
     if (isLink(id)) {
       if (linkId !== id) {
         linkId = id;
-        keys = id.slice('district:link:'.length).split(' ↔ ').map(city => 'district:walk:' + city);
+        const towns = id.slice('district:link:'.length).split(' ↔ ');
+        departure = towns.length === 2 && towns[0].split(' ')[0] !== towns[1].split(' ')[0] ? towns[0] : null;
+        prerequisite = null;
+        keys = towns.map(city => 'district:walk:' + city);
+      }
+      if (departure) {
+        if (Object.hasOwn(S.done, id)) return false;
+        // Arrival polls only need an own-property check after the first lookup.
+        if (!prerequisite || !Object.hasOwn(S.done, prerequisite)) prerequisite = localDepartures(S.done).get(departure);
+        return !!prerequisite;
       }
       return keys.length === 2 && !Object.hasOwn(S.done, id) &&
         (Object.hasOwn(S.done, keys[0]) || Object.hasOwn(S.done, keys[1]));
@@ -143,7 +166,21 @@ export function createTourCore(tours, saved, resolveDistrict) {
     if (!S.done || typeof S.done !== 'object' || Array.isArray(S.done)) S.done = {};
     paused = {};
     if (S.paused && typeof S.paused === 'object' && !Array.isArray(S.paused)) {
-      for (const [id, names] of Object.entries(S.paused)) keep(id, names, byId(id));
+      // A save can contain every city and many unloaded districts. Index
+      // only during a bulk import, leaving no extra catalogue on the phone.
+      const records = Object.entries(S.paused);
+      let index;
+      for (const [id, names] of records) {
+        if (isDistrict(id)) keep(id, names);
+        else if (records.length < 8) keep(id, names, byId(id));
+        else {
+          if (!index) {
+            index = new Map();
+            for (const t of tours) index.set(t.id, t);
+          }
+          keep(id, names, index.get(id));
+        }
+      }
     }
     route = null;
     // Track the pending record itself. Polling must not restart its import.
@@ -152,6 +189,10 @@ export function createTourCore(tours, saved, resolveDistrict) {
     syncPaused();
     function assign(found) {
       if (token !== revision || entry !== S.active) return;
+      // A stamp may have arrived during the request. Never resurrect
+      // a completed single-use walk or bind another town's response.
+      if (!permitted(entry?.id)) found = null;
+      if (found && found.id !== entry?.id) return;
       act = S.active = resume(found, entry, saved);
       route = act ? found : null;
     }
@@ -168,7 +209,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
       loading = { done: S.done, promise, controller };
       return promise;
     }
-    assign(byId(entry?.id));
+    assign(entry ? byId(entry.id) : null);
   }
   restore();
 

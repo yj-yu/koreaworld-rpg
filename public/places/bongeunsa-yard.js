@@ -72,7 +72,7 @@ export async function create(K) {
     let n = 0; const s = at.bow, down = { x: s.x + sin(s.yaw) * .72, y: s.y + .06, z: s.z + cos(s.yaw) * .72 };
     const a = begin('bow', s, { doing: 'polite', focusY: 1.1 }, () => run(a)); st.camYaw = s.yaw + PI + .5; st.camPitch = -.12;
     const ask = () => { doing('polite'); e('🙏', ['첫 번째 절 올리기', '두 번째 절 올리기', '세 번째 절 올리기'][n], one); };
-    const one = () => { doing('tend', { at: { p: down } }); nod(prayer, 'bow_deep', 3); later(a, 2.9, () => { n++; doing('bow'); K.cue('temple_bell', .05 + n * .02, s.x, s.z); later(a, 1.7, () => { if (n < 3) return ask(); doing('polite'); talk(prayer, '성불하세요'); nod(prayer); later(a, 1.4, () => { a.stop(); K.toast('세 번의 절을 마쳤어요. 마음이 조금 가벼워졌어요'); K.reward('bow', 40, { fx: 'calm', icon: '🙏' }); }); }); }); };
+    const one = () => { doing('tend', { at: { p: down } }); nod(prayer, 'bow_deep', 3); later(a, 2.9, () => { n++; doing('bow'); K.cue('temple_bell', .05 + n * .02, s.x, s.z); later(a, 1.7, () => { if (n < 3) return ask(); doing('polite'); talk(prayer, '성불하세요'); nod(prayer); later(a, 1.4, () => { a.stop(); K.toast('세 번의 절을 마쳤어요. 마음이 조금 가벼워졌어요'); K.reward('bow', 40, { fx: 'fun', icon: '🙏' }); }); }); }); };
     ask();
   }
   function drink() {
@@ -81,7 +81,7 @@ export async function create(K) {
       const t = a.t; arg.p[1] = b[1] - P.y + .10 - .1 * ease((t - .5) / .4) + .1 * ease((t - 1.1) / .4); arg.lift = ease((t - 1.7) / .9) - ease((t - 4.4) / .8);
       if (!dip && t > .9) { dip = true; K.cue('puddle', .3, s.x, s.z); }
       if (t > .15 && arg.at) { const q = arg.at, c = cos(st.yaw), v = sin(st.yaw); put('ladle', P.x + q[0] * c + (q[2] + .02) * v, P.y + q[1] + .02, P.z - q[0] * v + (q[2] + .02) * c, st.yaw + .3, -.05 + 1.1 * (arg.tilt || 0)); }
-      if (!paid && t > 5.4) { paid = true; a.stop(); K.toast('물이 차고 달아요'); K.reward('spring', 20, { fx: 'drink', icon: '💧' }); }
+      if (!paid && t > 5.4) { paid = true; a.stop(); K.toast('물이 차고 달아요'); K.reward('spring', 20, { fx: 'reststop', icon: '💧' }); }
     }, ladleHome);
     doing('drink', { arg });
   }
@@ -89,7 +89,7 @@ export async function create(K) {
     talk(keeper, '소원 하나 골라서 등에 달아 보세요', 6); const i = await K.ask('소원 등', '등 하나에 5,000원이에요. 어떤 소원을 달까요?', WISH.map(w => w[0]), '다음에'); if (i < 0 || K.closed || act || K.away(at.wish) > 4 || !K.onFoot()) return;
     if (!await K.pay(5000) || K.closed) return; const s = at.wish, h = s.hang; lamp(false);
     const ok = await (g.hands?.do?.('use_at', { x: h[0], y: h[1] + .12, z: h[2] }, { stand: { x: s.x, z: s.z }, hand: 'pinch', via: 'index', reach: .7, hold: 1.3, back: .5, palm: [-.3, .2, 1], touch: () => { lamp(true); K.cue('switch', .25, s.x, s.z); } }) ?? true); if (K.closed) return; lamp(true); void ok;
-    talk(keeper, WISH[i][1], 6); nod(keeper); K.reward('wish', 40, { fx: 'calm', icon: '🏮' }); K.toast('소원 등을 달았어요. 해가 지면 불이 들어와요');
+    talk(keeper, WISH[i][1], 6); nod(keeper); K.reward('wish', 40, { fx: 'fun', icon: '🏮' }); K.toast('소원 등을 달았어요. 해가 지면 불이 들어와요');
   }
   const evening = () => { const h = K.hour(); return h >= 17 && h < 20; };
   function bell() {
@@ -97,7 +97,7 @@ export async function create(K) {
     hand(.8); const a = begin('bell', s, { focusY: 1.3 }, dt => {
       run(a); hum = max(0, hum - dt); if (!swing) return; const t = a.t - swing.t, u = t < 1.1 ? .8 + .42 * ease(t / 1.1) : t < 1.5 ? 1.22 - .8 * ((t - 1.1) / .4) ** 2 : .42 + .38 * ease((t - 1.5) / 1.1) + .05 * sin((t - 1.5) * 5) * Math.exp(-(t - 1.5) * 2); logAt(u); hand(u);
       if (!swing.hit && t >= 1.5) { swing.hit = true; n++; K.cue('temple_bell', .95, s.x, s.z); for (const q of folk) if (hypot(q.x - P.x, q.z - P.z) < 90 && q !== bellman) { q.face = atan2(s.x - q.x, s.z - q.z); nod(q, 'bow', 2.4); } }
-      if (t > 3) { swing = null; logAt(.8); n < 3 ? ready() : later(a, .6, () => { a.stop(); talk(bellman, '좋은 소리였어요. 끝까지 들어 보세요'); nod(bellman); K.toast('종소리가 코엑스 쪽으로 길게 퍼져요'); K.reward('bell', 50, { fx: 'calm', icon: '🔔' }); }); }
+      if (t > 3) { swing = null; logAt(.8); n < 3 ? ready() : later(a, .6, () => { a.stop(); talk(bellman, '좋은 소리였어요. 끝까지 들어 보세요'); nod(bellman); K.toast('종소리가 코엑스 쪽으로 길게 퍼져요'); K.reward('bell', 50, { fx: 'fun', icon: '🔔' }); }); }
     }, () => { logAt(.8); for (const q of [prayer, keeper]) q.face = q.home; });
     st.camYaw = s.yaw + PI - .9; st.camPitch = -.05; const ready = () => e('🔔', ['당목을 당겨 종 치기', '한 번 더 치기', '마지막으로 치기'][n], () => { swing = { t: a.t }; });
     doing('hold_at', { at: { p: grip }, arg: { how: 'handle' } }); talk(bellman, '세 번만, 천천히 치세요', 6); ready();
@@ -105,7 +105,7 @@ export async function create(K) {
   function maru() {
     const s = at.maru; let rung = 1, paid = false; const a = begin('maru', s, { seat: s.seat, doing: 'hands_lap', focusY: 1.0 }, dt => {
       run(a); if ((rung -= dt) < 0) { rung = 4 + random() * 4; a.gust = 1.6; window.__koopSfx?.cue?.('temple_bell', .10, Z.chime.at[0], Z.chime.at[2], { rate: 3.6 + random() * .5 }); }
-      if (!paid && a.t > 12) { paid = true; K.toast('풍경 소리 너머로 도시가 조용해졌어요'); K.reward('maru', 30, { fx: 'rest', icon: '🎐' }); }
+      if (!paid && a.t > 12) { paid = true; K.toast('풍경 소리 너머로 도시가 조용해졌어요'); K.reward('maru', 30, { fx: 'reststop', icon: '🎐' }); }
     }); st.camYaw = s.yaw + PI + .25; st.camPitch = -.02; K.toast('가만히 앉아 풍경 소리를 들어 보세요. 움직이면 일어나요');
   }
   // walking round the pagoda, clockwise: free to walk, the laps are counted
@@ -114,7 +114,7 @@ export async function create(K) {
   function lapStep(dt) {
     const d = hypot(P.x - PG.x, P.z - PG.z); if (d > 10 || !K.onFoot() || (laps.idle += dt) > 60) { laps = null; K.toast('탑돌이를 멈췄어요'); return; }
     const a = atan2(P.x - PG.x, P.z - PG.z), w = atan2(sin(laps.a - a), cos(laps.a - a)); laps.a = a; laps.sum = max(0, laps.sum + w); if (w > 0) laps.idle = 0; if (laps.sum < (laps.n + 1) * 2 * PI) return;
-    laps.n++; window.__koopSfx?.cue?.('temple_bell', .12, PG.x, PG.z, { rate: 1.8 }); if (laps.n < 3) K.say('{n}바퀴 돌았어요', { n: laps.n }); else { laps = null; const q = round[0]; talk(q, '같이 도니 좋네요'); nod(q); K.toast('탑돌이 세 바퀴를 마쳤어요'); K.reward('pagoda', 40, { fx: 'calm', icon: '🪷' }); }
+    laps.n++; window.__koopSfx?.cue?.('temple_bell', .12, PG.x, PG.z, { rate: 1.8 }); if (laps.n < 3) K.say('{n}바퀴 돌았어요', { n: laps.n }); else { laps = null; const q = round[0]; talk(q, '같이 도니 좋네요'); nod(q); K.toast('탑돌이 세 바퀴를 마쳤어요'); K.reward('pagoda', 40, { fx: 'fun', icon: '🪷' }); }
   }
   const free = () => !act && K.onFoot() && !g.hands?.busy, tourAt = { ...PG, r: 6.5, icon: '🪷', label: '탑돌이 하기', ok: () => free() && !laps, run: tour };
   const list = [

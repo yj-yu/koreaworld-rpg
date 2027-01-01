@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as THREE from 'three';
+import { ChunkCollider, pushWalker, walkSupport } from '../src/streamer.js';
+import { createProps } from '../public/journey/visit/props.js';
 import { personDouble } from './helpers/person-double.mjs';
 import * as C from '../public/journey/visit/core.js';
 import { SITES, TOURS, STAIRS } from '../public/journey/visit/sites.js';
@@ -41,6 +43,71 @@ assert.ok(C.tremble(1) < C.tremble(5) && C.power(.5) === .5 && C.power(3) === 1)
 for (let t = 0; t < 2e5; t += 700) assert.ok(Math.abs(C.windAt(t)[0]) < 2.9);
 assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
 
+// Check the same cap and side queries the walker uses. Painted marks remain clear.
+{
+  const doc = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) };
+  const scene = new THREE.Scene(), first = new ChunkCollider();
+  let c = first, y = 12;
+  const props = createProps(THREE, scene, () => y, () => c);
+  try {
+    const a = Math.PI / 4, s = Math.sin(a), b = Math.cos(a);
+    const add = (kind, x, options = {}) => props.add({ id: kind, x, y, z: -15, yaw: a, kind, ...options });
+    const point = (p, x, z) => ({ x: p.x + x*b + z*s, z: p.z - x*s + z*b });
+    const top = (p, x, z, h) => {
+      const pos = { ...point(p, x, z), y: y + 3 };
+      const foot = walkSupport(c, { pos }, pos.x, pos.z, 0, y, -Infinity);
+      assert.ok(Math.abs(foot - (p.y + h)) < 1e-6, p.kind + ' at ' + [x, z, foot]);
+    };
+    const board = add('board', -20), line = add('line', -10), rack = add('hanbok', 0, { sets: [] });
+    const target = add('target', 10, { board: C.BOW.board }), photo = add('photo', 20, { mark: [0, 0, 2] });
+    const pig = add('pig', 30), stones = add('cairns', 40), post = add('stamp', 50, {
+      redo() { props.remove(this); },
+    });
+    props.step(0, 0);
+    assert.equal(scene.children.length, 1);
+    top(board, .45, 0, 2);
+    assert.ok(!c.hits(point(board, 0, .44), .01), 'outside the diagonal sign, inside its bounding box');
+    top(line, -2.7, .2, 1.06);
+    assert.ok(!c.hits(line, .35));
+    top(rack, .9, 0, 1.91);
+    top(rack, 2.05, .13, 1.56);
+    top(target, 0, -.6, C.BOW.board.low + C.BOW.board.h * Math.cos(.262));
+    top(photo, .2, .03, 1.42);
+    assert.ok(!c.hits(point(photo, 0, 2), .35));
+    top(pig, .28, .28, .36);
+    top(pig, 0, .25, .89);
+    top(stones, 0, 0, .09);
+    top(post, 0, .18, .95);
+    top(post, 0, -.15, 1.56);
+    const pos = { ...point(rack, 0, .25), y };
+    pushWalker(c, { pos, onGround: true }, pos.x + s*.3, pos.z + b*.3, .3);
+    assert.ok(Math.hypot(pos.x - rack.x, pos.z - rack.z) >= .35);
+    const mesh = props.meshes[0], count = c.extra.length;
+    props.step(0, 0);
+    assert.equal(props.meshes[0], mesh, 'a prop should never displace itself');
+    c = new ChunkCollider();
+    props.step(0, 0);
+    assert.equal(first.extra.length, 0);
+    assert.equal(c.extra.length, count);
+    assert.equal(props.meshes[0], mesh);
+    y += .25;
+    props.step(0, 0);
+    assert.ok(!c.hits(post, .12), 'the old post disappears on the same step as a ground correction');
+    props.step(500, 0);
+    assert.equal(c.extra.length, 0);
+    assert.equal(scene.children.length, 0);
+    props.step(0, 0);
+    assert.ok(c.hits(board, .12));
+  } finally {
+    props.dispose();
+    if (doc === undefined) delete globalThis.document;
+    else globalThis.document = doc;
+  }
+  assert.equal(c.extra.length, 0);
+  assert.equal(scene.children.length, 0);
+}
+
 // Releasing the string launches the arrow immediately. The right wrist
 // follows through past the cheek instead of chasing the string forward.
 {
@@ -74,17 +141,231 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
       assert.ok(freed && !wave.parent);
     }
     const { createArchery } = await import('../public/journey/visit/archery.js');
+    const { createKit } = await import('../public/journey/visit/kit.js');
+    const { interruptVisitors } = await import('../public/lib/visitor.js');
+    // Use the real completion callbacks. Each case captures the owner at the
+    // start, so an old frame cannot pay the next citizen or keep their seat.
+    function activity(withStands = false) {
+      const pos = new THREE.Vector3(), st = { mode: 'walk', pos, yaw: 0, camYaw: 0, camPitch: 0 };
+      const fun = [], awards = [], saved = {}, npc = { life: { n: { uuid: 'a' } } };
+      const G = { THREE, st, npc, scene: new THREE.Scene(), streamer: { collider: {} },
+        keys: new Set(), life: { act: kind => fun.push(kind) }, hands: {},
+        heightAt: () => 0, surfaceAt: () => 0, env: { applyTod() {} } };
+      const kit = createKit({ G, saved, toXZ: (x, z) => [x, z], reward: (xp, won) => awards.push([xp, won]) });
+      const frames = new Set();
+      kit.loop = f => frames.add(f);
+      kit.place = (x, z) => ({ x, y: 0, z });
+      if (!withStands) kit.props.add = () => ({});
+      function advance(seconds) {
+        for (let i = 0; i < Math.round(seconds * 20); i++)
+          for (const frame of [...frames]) if (frame(.05) === false) frames.delete(frame);
+      }
+      return { kit, G, st, pos, fun, awards, advance };
+    }
+    const later = globalThis.setTimeout;
+    try {
+      globalThis.setTimeout = () => 0; // Skip delayed hints and gestures.
+      const { createClimb } = await import('../public/journey/visit/climb.js');
+      for (const reset of ['none', 'switch', 'ride', 'trip']) {
+        const { kit, G, pos, st, fun, awards, advance } = activity();
+        const site = SITES.find(s => s.do.climb), id = site.do.climb, line = STAIRS[id].line;
+        G.heightAt = (x, z) => x === line[0][0] && z === line[0][1] ? 0 : 20;
+        const walk = createClimb(kit, site, id);
+        walk.step();
+        pos.set(line[0][0], 0, line[0][1]);
+        walk.start();
+        if (reset === 'switch') G.npc.life.n.uuid = 'b';
+        if (reset === 'ride') st.bike = {};
+        if (reset === 'trip') interruptVisitors(st);
+        pos.set(line.at(-1)[0], 20, line.at(-1)[1]);
+        advance(2);
+        assert.deepEqual(fun, reset === 'none' ? ['fun'] : [], 'stair finish / ' + reset);
+        assert.deepEqual(awards, reset === 'none' ? [[C.CLIMB.xp, C.CLIMB.won]] : [], reset);
+        walk.dispose();
+      }
+      const { createStones } = await import('../public/journey/visit/stones.js');
+      {
+        const { kit, st, G, awards, fun, advance } = activity(true);
+        const c = G.streamer.collider = new ChunkCollider();
+        const create = document.createElement;
+        document.createElement = tag => tag === 'canvas' ? { getContext: () => ({ fillRect() {} }) } : create(tag);
+        const tower = createStones(kit, {}, [0, 0]);
+        tower.step();
+        kit.props.step(0, 0);
+        const base = c.extra.length;
+        assert.equal(base, 10);
+        function stack(n) {
+          tower.start();
+          assert.equal(c.extra.length, base);
+          for (let i = 0; i < n; i++) {
+            advance(Math.PI / (1.9 + .22 * i));
+            tower.press();
+            advance(.2);
+          }
+          assert.equal(tower.info().on.n, n);
+        }
+        stack(0); tower.end();
+        stack(1); tower.end();
+        assert.equal(c.extra.length, base + 1);
+        stack(3); tower.end();
+        kit.props.step(0, 0);
+        assert.equal(c.extra.length, base + 3);
+        assert.ok(c.footingAt({ x: 0, z: 0 }, 0, 1) > .3);
+        advance(121);
+        assert.equal(c.extra.length, base);
+        assert.equal(G.scene.getObjectByName('visit-stones'), undefined);
+        assert.deepEqual(awards, [C.stackReward(1), C.stackReward(3)], 'one stone must not consume the three-stone milestone');
+        assert.deepEqual(fun, ['fun', 'fun']);
+        // Old saves put even a single stone in the three-stone tier.
+        kit.saved.visit = { best: { stones: 2 }, done: { 'stones:3': 123 } };
+        stack(3); tower.end();
+        assert.equal(kit.saved.visit.done['stones:1'], 123);
+        assert.deepEqual(awards.at(-1), C.stackReward(3));
+        stack(3);
+        const seat = st.seat = () => true, view = st.airView = {};
+        advance(.1);
+        tower.end();
+        assert.equal(st.seat, seat);
+        assert.equal(st.airView, view);
+        st.seat = st.airView = null;
+        stack(1);
+        G.npc.life.n.uuid = 'b';
+        tower.end();
+        tower.dispose();
+        kit.props.dispose();
+        document.createElement = create;
+        assert.equal(c.extra.length, 0);
+        advance(1);
+        assert.deepEqual(fun, ['fun', 'fun', 'fun']);
+        assert.equal(awards.length, 3);
+        assert.equal(G.scene.children.length, 0);
+      }
+      const { createSunrise } = await import('../public/journey/visit/sunrise.js');
+      for (const reset of ['none', 'leave', 'seat', 'wish', 'trip']) {
+        const { kit, st, fun, awards, advance } = activity();
+        kit.lookout = () => ({ x: 0, z: 0 });
+        const sun = createSunrise(kit, { id: 'coast', name: 'coast' }, [37, 129]);
+        sun.step();
+        kit.place = () => null;
+        sun.start();
+        advance(C.RISE.seconds * .75);
+        if (reset === 'trip') interruptVisitors(st);
+        if (reset === 'leave') sun.dispose();
+        if (reset === 'wish') { const out = []; sun.near(out); out[0].run(); }
+        const seat = reset === 'seat' ? (st.seat = () => true) : null;
+        advance(C.RISE.seconds);
+        const completed = reset === 'none' || reset === 'wish';
+        assert.deepEqual(fun, completed ? ['fun'] : [], 'sunrise / ' + reset);
+        assert.equal(awards.length, reset === 'wish' ? 2 : Number(completed));
+        assert.equal(st.seat, seat);
+        sun.dispose();
+      }
+      const { createPig, createRound } = await import('../public/journey/visit/temple.js');
+      for (const outcome of ['cancel', 'switch', 'leave', 'touch', 'retry']) {
+        const { kit, G, awards, fun } = activity();
+        const pig = createPig(kit, {}, [0, 0]);
+        let hand;
+        G.hands.do = (_, point, action) => {
+          hand = action;
+          if (outcome === 'retry' && !G.retried) { G.retried = true; throw new Error('interrupted'); }
+          return true;
+        };
+        pig.step();
+        if (outcome === 'retry') {
+          const warn = console.warn;
+          try {
+            console.warn = (tag, e) => { assert.equal(tag, '[visit] pig'); assert.equal(e.message, 'interrupted'); };
+            await pig.start();
+          } finally { console.warn = warn; }
+        }
+        const action = pig.start();
+        if (outcome === 'switch') G.npc.life.n.uuid = 'b';
+        if (outcome === 'leave') pig.dispose?.();
+        if (outcome !== 'cancel') { hand.touch(); hand.touch(); }
+        await action;
+        hand.touch();
+        const ok = outcome === 'touch' || outcome === 'retry';
+        assert.deepEqual(fun, ok ? ['fun'] : [], 'pig / ' + outcome);
+        assert.deepEqual(awards, ok ? [[20, 300]] : []);
+        assert.equal(pig.info().busy, false);
+      }
+      for (const leave of [true, false]) {
+        const { kit, st, pos, fun, advance, awards } = activity();
+        const round = createRound(kit, {}, [[0, 0], [18.5, 0]]);
+        pos.set(0, 0, -4);
+        round.start();
+        for (let i = 1; i <= 16 * C.ROUND.turns + 1; i++) {
+          if (leave && i === 22) interruptVisitors(st);
+          const a = i * Math.PI / 8;
+          pos.set(4 * Math.sin(a), 0, -4 * Math.cos(a));
+          advance(.05);
+        }
+        assert.deepEqual(fun, leave ? [] : ['fun']);
+        assert.equal(awards.length, leave ? 0 : 1);
+        round.dispose();
+        assert.ok(!st.seat);
+      }
+      {
+        const { kit, pos, st, fun, awards } = activity();
+        let frame;
+        kit.loop = f => { frame = f; };
+        kit.water = (x, z) => z > 0;
+        pos.set(0, 1, 3);
+        st.onGround = false;
+        const surf = createSurf(kit, { id: 'coast', x: 0, z: 0 });
+        surf.step();
+        // Sample each wave on both sides of the player and start the next.
+        frame(.1);
+        const jump = () => { frame(.1); frame(5); frame(3); };
+        for (let i = 0; i < 5; i++) jump();
+        assert.equal(surf.info().run, 5);
+        assert.deepEqual(fun, ['fun'], 'one boost per streak, not every wave or XP milestone');
+        assert.deepEqual(awards, [C.surfReward(5).slice(1)]);
+        interruptVisitors(st);
+        jump();
+        assert.equal(surf.info().run, 1);
+        st.swimP = {};
+        jump();
+        assert.equal(surf.info().run, 0);
+        assert.equal(fun.length, 2);
+        st.swimP = null;
+        jump();
+        assert.equal(fun.length, 3);
+        surf.dispose();
+      }
+    } finally { globalThis.setTimeout = later; }
     for (const [hz, body] of [[24, 'm'], [60, 'f']]) {
-      const a = personDouble({ body }), dt = 1 / hz, P = new THREE.Vector3(), st = {};
-      const G = globalThis.__game = { THREE, keys: new Set(), scene: new THREE.Scene(), getPerson: () => a.obj };
+      const a = personDouble({ body }), dt = 1 / hz, st = { mode: 'walk', pos: new THREE.Vector3() };
+      const charges = [], fun = [], awards = [], npc = { life: { n: { uuid: 'a' } } };
+      const G = globalThis.__game = {
+        THREE, st, npc: () => npc, keys: new Set(), scene: new THREE.Scene(), getPerson: () => a.obj,
+        ensureQuests: async () => ({ stats: () => ({ won: 10000 }), addWon: n => charges.push(n) }),
+        life: { act: name => fun.push(name) },
+      };
+      const kit = createKit({ G, toXZ: () => [0, 0], saved: {}, reward: xp => awards.push(xp) });
       let frame;
-      const range = createArchery({
-        G, P, st, toXZ: () => [0, 0], pay: () => true, body: () => a.obj, moving: () => false,
-        hold(fn) { st.seat = fn; return () => { st.seat = null; }; }, loop(fn) { frame = fn; },
-        say() {}, view() {}, cue() {}, done() {}, best() {},
-      }, { id: 'suwon' }, []);
+      kit.body = () => a.obj;
+      kit.loop = fn => { frame = fn; return () => { frame = null; }; };
+      const range = createArchery(kit, { id: 'suwon' }, []);
       Object.assign(range.at, { yaw: 0, y: 0, board: { x: 0, y: 0, z: C.BOW.range } });
-      await range.start();
+      function choice() { const out = []; range.near(out); return out[0].run; }
+      const old = choice();
+      npc.life.n.uuid = 'b';
+      await old();
+      const waiting = choice()();
+      interruptVisitors(st);
+      await waiting;
+      const distant = choice()();
+      st.pos.x = 6;
+      await distant;
+      assert.equal(st.pos.x, 6, 'no pull back to the line after leaving the sign');
+      assert.deepEqual(charges, []);
+      // The list can still start a round from six metres. Two simultaneous
+      // requests must share one charge, one bow and one pair of controls.
+      await Promise.all([range.start(), range.start()]);
+      assert.deepEqual(charges, [-C.BOW.price]);
+      assert.equal(G.scene.children.length, 2);
+      const pull = choice();
       const joint = name => a.joints[name + '.R'].getWorldPosition(new THREE.Vector3());
       function tick(pitch = (eye - B.cy) / C.BOW.range) {
         st.camYaw = Math.PI; st.camPitch = pitch;
@@ -92,13 +373,14 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
         const { do: name, arg, side } = st.seat.doing;
         a.acts.start(name, { arg, side }); a.step(dt);
       }
-      range.press();
+      pull();
       for (let i = 0; i < hz; i++) tick();
       const wrist = joint('Wrist'), path = [], sh = C.tremble(1);
       const hit = at({ pitch: L - st.camPitch + sh * Math.sin(7), yaw: -sh * Math.sin(9.1), wind: C.windAt(1700), path });
       let elbow = joint('LowerArm');
       range.press();
       assert.equal(range.info().left, C.BOW.arrows - 1);
+      assert.deepEqual(fun, [], 'the first arrow is still in flight');
       const sticks = G.scene.getObjectByName('visit-arrows'), matrix = new THREE.Matrix4();
       for (let i = 1; i <= hz; i++) {
         tick();
@@ -117,6 +399,7 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
         if (i === Math.round(.30 * hz)) assert.ok(joint('Wrist').y < wrist.y - .08, 'hand drops');
       }
       assert.equal(range.info().total, C.points(hit.x, v(hit)));
+      assert.deepEqual(fun, ['fun']);
       assert.equal(st.seat.doing.arg.release, null);
       // A miss into the ground can land before the hand has come down.
       range.press();
@@ -130,8 +413,30 @@ assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
       assert.equal(st.seat.doing.arg.release, null, 'ready to release the next arrow');
       range.press();
       assert.equal(range.info().left, C.BOW.arrows - 3);
-      range.end(); a.dispose();
+      range.end();
+      assert.equal(awards.length, 1);
+      assert.deepEqual(fun, ['fun'], 'one boost per round');
+      assert.ok(!st.seat && !st.airView && !frame && !G.scene.children.length);
+
+      await choice()();
+      pull();
+      assert.equal(range.info().state, 'rest', 'the previous round cannot draw a new arrow');
+      range.press(); frame(.5); range.press();
+      assert.equal(range.info().left, C.BOW.arrows - 1);
+      const view = st.airView = { next: true };
+      npc.life.n.uuid = 'c';
+      assert.equal(frame(dt), false);
+      assert.ok(!st.seat && !frame && !G.scene.children.length);
+      assert.equal(st.airView, view);
+      assert.deepEqual(fun, ['fun']);
+      assert.equal(awards.length, 1);
+      st.airView = null;
+      const leaving = range.start();
+      range.dispose();
+      await leaving;
+      assert.deepEqual(charges, [-C.BOW.price, -C.BOW.price]);
       assert.ok(!st.seat && !G.scene.children.length);
+      a.dispose();
     }
   } finally {
     globalThis.performance = clock; delete globalThis.document; delete globalThis.__game;

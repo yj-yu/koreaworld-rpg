@@ -11,8 +11,9 @@ import path from 'node:path';
 // term-veh: V70 taxi ranks at intercity terminals with no named stop (scripts/bake-rest-vehicles.mjs)
 // depot-veh-2: V78 more regional bus depots found from depot-named stops (scripts/bake-bus-depots-2.mjs)
 // works-veh: mixers in the yards of concrete plants (scripts/bake-rural-works.mjs)
+// turn-veh, depot-veh-3: buses at the ends of village lines and at depots without an OSM lot (scripts/bake-bus-termini.mjs)
 // parking-std: real parking lots outside Seoul, national parking standard data (scripts/bake-parking-standard.mjs)
-const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2', 'works-veh', 'parking-std'];
+const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2', 'works-veh', 'turn-veh', 'depot-veh-3', 'parking-std'];
 
 export function parkedTilesIndex(root = 'public/data') {
   const out = {};

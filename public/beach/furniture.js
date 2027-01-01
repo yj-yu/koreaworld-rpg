@@ -68,7 +68,7 @@ export function createFurniture(scene, site, shore) {
     }
     yield; if (id !== job) return;
     if (!pool.tris) { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } else {
-      const geo = pool.geometry(g.THREE); if (mesh) { mesh.geometry.dispose(); mesh.geometry = geo; } else { mesh = new g.THREE.Mesh(geo, siteMaterial(g.THREE)); mesh.name = 'beach-' + site.id; mesh.position.set(ox, 0, oz); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+      const geo = pool.geometry(g.THREE); if (mesh) { mesh.geometry.dispose(); mesh.geometry = geo; } else { mesh = new g.THREE.Mesh(geo, siteMaterial(g.THREE)); mesh.name = 'beach-' + site.id; mesh.position.set(ox, 0, oz); mesh.receiveShadow = true; mesh.castShadow = site.castShadow !== false; scene.add(mesh);
         // only what is near throws a shadow: the list begins with it
         mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, mesh.userData.near); mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, Infinity); }
       mesh.userData.near = near < 0 ? Infinity : near;

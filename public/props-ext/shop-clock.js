@@ -2,6 +2,7 @@
 // around the camera. A wider radius than the fronts keeps a move of one
 // cell from changing the state of anything the player can approach.
 import { gameNow } from '../lib/game-day.js';
+import { emptied, emptiedTile } from '../lib/emptied-zones.js';
 
 const STEP = 20, RANGE = 140;
 const displayed = e => e?.waiting ? e.back : e;
@@ -42,8 +43,21 @@ export function createShopClock() {
   let last = '', job, owner, frames = 0;
   let trades = new WeakMap();
 
+  // Where everybody has moved out, the bays without a shop of the map are
+  // shut as well. Such a wall has no first bay yet to count its bits from.
+  function* shutEmptied({ position, normal, uv }, rooms, next) {
+    const at = position.array, out = normal.array, IN = 3; // metres behind the wall, which can stand on the outline itself
+    for (let i = 0; i + 11 < at.length; i += 12) {
+      if (i % 3072 === 3060) yield;
+      if (!emptied((at[i] + at[i + 3]) / 2 - out[i] * IN, (at[i + 2] + at[i + 5]) / 2 - out[i + 2] * IN)) continue;
+      const first = Math.round(Math.min(uv.array[i / 12 * 8], uv.array[i / 12 * 8 + 2]));
+      if (!rooms[i]) rooms[i] = rooms[i + 3] = rooms[i + 6] = rooms[i + 9] = -1 - first;
+      for (let bay = 0; bay < 10; bay++) next.set(i / 12 * 16 + bay, false);
+    }
+  }
+
   function* scan(layers, relief, schedule, x, z, h, now) {
-    for (const [key, e, geo, mesh, near] of layers) {
+    for (const [key, e, geo, mesh, near, gone] of layers) {
       const data = geo.userData, lookup = mesh.userData.signInfo, ids = data.occupants;
       const next = new Map(), service = new Map(), tenants = new Map();
       for (let j = 0; near && j < ids.length; j += 2) {
@@ -62,6 +76,7 @@ export function createShopClock() {
         tenants.set(ids[j], s);
         if (!(next.size & 7)) yield;
       }
+      if (gone) yield* shutEmptied(geo.attributes, data.rooms, next);
       // Never publish the result of a retired sign layer, even if the new
       // tile has the same key. Geometry can be recycled between two frames.
       if (displayed(relief.tiles.get(key)) !== e || e.signMesh !== mesh ||
@@ -99,7 +114,7 @@ export function createShopClock() {
         // Restore the original tint if a loaded block is left in the distance.
         if (!near && !geo.userData.hours?.size) continue;
         parts.push(geo.id, mesh.id);
-        layers.push([key, e, geo, mesh, near]);
+        layers.push([key, e, geo, mesh, near, near && emptiedTile(tile.tx, tile.tz)]);
       }
       const k = parts.join();
       if (last !== k) {

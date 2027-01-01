@@ -42,7 +42,9 @@ export async function checkShopAge(J, sk, name, message) {
       assert.ok(nodes.some(el=>el.className==='ci-hd' && el.children[0].textContent==='+ '+name));
       assert.ok(nodes.some(el=>el.className==='ci-info' && el.textContent===J.t.naver), 'shop info remains available');
       assert.equal(nodes.some(el=>el.className==='ci-sub' && el.textContent===message), age<19, sk+' notice');
-      assert.deepEqual(rows, age<19 ? [] : J.menu[sk].map(([item])=>item), sk+' age '+age);
+      const expected = age < 19 ? [] : J.menu[sk].map(([item]) => item);
+      if (age >= 19 && sk === 'stay') expected.push('객실 예약과 입퇴실');
+      assert.deepEqual(rows, expected, sk+' age '+age);
     }
   } finally {
     Date.now = now;

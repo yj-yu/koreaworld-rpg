@@ -114,7 +114,7 @@ for (const p of [magic, ever]) {
     away(); await prompt.run(); assert.equal(bills.length, paid);
   }
   game.ensureQuests = async () => wallet;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6; i++) {
     const live = await arrive(p), from = pos.clone(), check = watch(live.mesh);
     const offers = near().filter(c => c.kind === 'ride');
     assert.equal(offers.length, 1);
@@ -122,17 +122,33 @@ for (const p of [magic, ever]) {
     assert.equal(bills.length, paid + 1);
     assert.ok(st.seat() && st.airView.inside && !person.visible);
     st.airView.next(); assert.equal(st.airView.inside, false);
+    const outside = p === magic ? 7 : 9;
+    assert.equal(st.camDist, outside);
     if (!i) {
       game.keys.add('KeyW'); assert.equal(st.seat(), false); game.keys.clear();
       assert.ok(pos.equals(from));
     } else {
       const destination = new THREE.Vector3(0, 8, 0);
       pos.copy(destination);
-      if (i === 1) { st.tpFrom = []; assert.equal(st.seat(), false); }
-      else step(); // distance check before the next seat tick
+      if (i === 2) step(); // distance check before the next seat tick
+      else {
+        if (i === 3) game.npc.life.n.uuid = Symbol(); // same zoom, different person
+        if (i === 4) st.camDist = 6.25; // a new camera already chose its distance
+        if (i === 5) st.metro = {};
+        st.tpFrom = [];
+        st.airView.next(); // late input cannot take the new view
+        assert.equal(st.airView.inside, false);
+        assert.equal(st.seat(), false);
+      }
       assert.ok(pos.equals(destination), 'a seat cannot undo travel');
     }
-    assert.ok(!st.seat && !st.airView && person.visible); assert.equal(st.camDist, 5);
+    assert.ok(!st.seat && !st.airView && person.visible);
+    if (i < 3) assert.equal(st.camDist, 5);
+    else {
+      assert.equal(st.camDist, i === 4 ? 6.25 : outside);
+      delete st.metro;
+      st.camDist = 5;
+    }
     if (i === 0) {
       manager.below(); manager.below(); assert.equal(near().length, 0);
     } else away();

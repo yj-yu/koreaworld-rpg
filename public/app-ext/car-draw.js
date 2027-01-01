@@ -107,7 +107,8 @@ export function createCarDraw({ THREE, scene, renderer }) {
   const texture = (data, w, h) => { const t = new THREE.DataTexture(data, w, h, 1023, 1015); t.needsUpdate = true; return t; };
   // Once per shape: looking at .array unfolds the packed numbers (src/fleet/packed-shape.js), and this runs twice a second
   const shapes = new WeakMap(), shape = g => shapes.get(g) || (shapes.set(g, layout(g)), shapes.get(g));
-  const layout = g => ['position', 'normal', 'color', 'aCoat'].map(k => { const a = g.attributes[k]; return a ? k + a.itemSize + (globalThis.__koopRest?.type(a) ?? a.array.constructor).name + a.normalized : ''; }).join();
+  const type = a => globalThis.__koopRest?.type(a) ?? a.array.constructor;
+  const layout = g => ['position', 'normal', 'color', 'aCoat'].map(k => { const a = g.attributes[k]; return a ? k + a.itemSize + type(a).name + a.normalized : ''; }).join();
   // Kinds that share a shader and the layout of their shapes. The largest such group is drawn together (all cars and lorries); city
   // buses and two-wheelers, each with a shader of their own, stay as they are.
   function family() {
@@ -119,19 +120,42 @@ export function createCarDraw({ THREE, scene, renderer }) {
     });
     return [...by.values()].sort((a, b) => b.length - a.length)[0] || [];
   }
+  // A car may still draw from a buffer whose CPU copy has gone to disk.
+  // Wait for that copy, leaving the original draw live. After a slow frame
+  // even the same shape may have rested again (lib/geometry-rest.js).
+  function* numbers(g) {
+    const rest = globalThis.__koopRest, reads = [];
+    if (!rest) return;
+    // If one file was late, earlier arrays may need another read. A broken
+    // cache must not keep the draw job in a loop. Fall back to the sources.
+    for (let attempt = 0; !rest.whole(g, reads); attempt++) {
+      if (attempt === 2) throw new Error('car shape unavailable');
+      yield Promise.all(reads);
+      reads.length = 0;
+    }
+  }
   function* build(meshes) {
     const nv = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), small = [];
-    for (const m of meshes) { const { position, color, aCoat } = m.geometry.attributes; const own = []; for (const [, cell] of STEPS) { own.push(outline(position, color, aCoat, m.geometry.index.array, cell)); yield; } small.push(own); }
+    for (const { geometry } of meshes) {
+      const { position, color, aCoat } = geometry.attributes, own = [];
+      for (const [, cell] of STEPS) {
+        yield* numbers(geometry);
+        own.push(outline(position, color, aCoat, geometry.index.array, cell));
+        yield;
+      }
+      small.push(own);
+    }
     const ni = meshes.reduce((n, m, j) => n + m.geometry.index.count + small[j].reduce((k, t) => k + t.length, 0), 0);
     const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), pieces = [];
     const names = ['position', 'normal', 'color', 'aCoat'].filter(k => meshes[0].geometry.attributes[k]);
     const out = Object.fromEntries(names.map(k => {
-      const a = meshes[0].geometry.attributes[k];
-      return [k, k === 'normal' && a.array instanceof Float32Array ? new THREE.BufferAttribute(new Int16Array(nv * 4), 4, true) : new THREE.BufferAttribute(new a.array.constructor(nv * a.itemSize), a.itemSize, a.normalized)];
+      const a = meshes[0].geometry.attributes[k], Type = type(a);
+      return [k, k === 'normal' && Type === Float32Array ? new THREE.BufferAttribute(new Int16Array(nv * 4), 4, true) : new THREE.BufferAttribute(new Type(nv * a.itemSize), a.itemSize, a.normalized)];
     }));
     const kinds = new Float32Array(meshes.length * KIND_WIDE * 4);
     let v = 0, at = 0;
     for (const [j, m] of meshes.entries()) {
+      yield* numbers(m.geometry);
       const a = m.geometry.attributes, idx = m.geometry.index.array, n = a.position.count;
       for (const k of names) {
         const src = a[k].array, dst = out[k].array;
@@ -259,18 +283,24 @@ export function createCarDraw({ THREE, scene, renderer }) {
     if (enabled) for (const m of p.meshes) m.geometry.dispose();
   }
   function run(steps) {
-    job = () => {
+    const fail = e => { if (job === step) { reset(); failed = true; console.warn('far cars', e); } };
+    const step = () => {
+      if (job !== step) return;
       const t0 = performance.now(); let hold = false;
       try {
         do {
           const r = steps.next();
-          if (r.done) { job = null; swap(r.value); return; }
+          if (r.done) { swap(r.value); job = null; return; }
+          // Consume the restored numbers in the turn that delivered them.
+          // A busy device may not draw the next frame before they rest again.
+          if (r.value?.then) { r.value.then(step, fail); return; }
           hold = r.value === true;
         } while (!hold && performance.now() - t0 < 1.5);
-      } catch (e) { reset(); failed = true; console.warn('far cars', e); return; }
-      requestAnimationFrame(() => job?.());
+      } catch (e) { fail(e); return; }
+      requestAnimationFrame(step);
     };
-    requestAnimationFrame(() => job?.());
+    job = step;
+    requestAnimationFrame(step);
   }
   function tick() {
     if (dead) return;

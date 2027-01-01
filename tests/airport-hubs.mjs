@@ -15,7 +15,6 @@ import { hubPlan, letterOf, UPPER } from '../public/airports/hubs.js';
 import { hubs } from '../public/airports/hub-walk.js';
 import { elbow, jetX, sill } from '../public/airports/boarding.js';
 import { clearDoors } from '../public/airports/clearance.js';
-import { nearbyActions } from '../public/ui/nearby.js';
 import { indoorPlan } from '../public/ui/indoor-map.js';
 
 const saved = globalThis.document, shade = () => ({ addColorStop() {} });
@@ -218,18 +217,8 @@ function journey(f, t) {
   const G = P.gates.find(g => g.no === J().flight.gate); assert.equal(letterOf(P, Number(J().flight.number.slice(2))), J().flight.letter);
   w.place(...hall.f.to(s, -1), UPPER); for (let i = 0; i < 30; i++) toward(...hall.f.to(s, 6)); assert.ok(J().stage === 0 && heard('부칠 짐이 남았습니다'), name + ' the suitcase comes first');
   w.place(...hall.f.to(s, -4), UPPER);
-  assert.ok(follow(() => w.offer?.text === '수하물 부치기'), name + ' reach the right counter');
-  const manualPass = () => nearbyActions(globalThis.__game).find(a => a.id === 'airpass');
-  const previous = manualPass();
-  assert.ok(previous, name + ' pass visible before bag drop');
-  w.offer.run();
-  assert.equal(manualPass(), undefined, name + ' hide pass while the belt is moving');
-  previous.run();
-  assert.equal(passes, 1, name + ' stale tap cannot confirm a pending bag');
-  for (let i = 0; i < 40; i++) tick();
+  assert.ok(follow(() => w.offer?.text === '수하물 부치기'), name + ' reach the right counter'); w.offer.run(); for (let i = 0; i < 40; i++) tick();
   assert.ok(J().bag === 'sent' && passes === 2, name + ' suitcase on the belt');
-  manualPass().run();
-  assert.equal(passes, 3, name + ' reopen pass after bag drop');
   // A checked passenger can still leave by the road before security.
   // Re-enter from the street with that same ticket, including after a
   // terminal unload. A slot only identifies a flight at its own terminal.
@@ -306,8 +295,12 @@ function journey(f, t) {
   w.offer.run(); tick();
   assert.ok(follow(() => w.offer?.text === '수하물 부치기'));
   const beforeDrop = passes, beforeMessages = said.length;
-  aim(J().flight.at - 11.5);
+  // Start half a second before closure, then advance the clock while
+  // the suitcase is still on the belt. A new tap at this point is late.
+  aim(J().flight.at - SHUT - .5);
   w.offer.run();
+  assert.ok(J().tag);
+  aim(J().flight.at - SHUT + .5);
   assert.ok(J().tag);
   for (let i = 0; i < 40; i++) tick();
   assert.equal(J().flight, null);

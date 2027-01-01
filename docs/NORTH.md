@@ -134,6 +134,18 @@ With detailed people enabled (`?people=1`), anonymous northern pedestrians borro
 
 Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pockets follow the bones on the nine shared citizen models. Each body keeps one draw range. Returning south releases the fitted meshes. Missing weather falls back to the same monthly clothing rules used elsewhere.
 
+### 남포 서쪽 소금밭 마을 살림집 / Two homes near the Nampho salt ponds
+
+남포 서쪽 주택가(38.724377, 125.322912)에서 옅은 모래색 지붕과 푸른 띠를 찾으세요. 골목 쪽 출입구 위로 창을 열고 빨래를 널었습니다. 따뜻하고 비가 오지 않는 낮에는 두 학생이 책가방을 메고 말뚝 안쪽을 나란히 걷습니다. 남동쪽으로 약 490m 내려가면 네 면으로 돌출된 발코니와 낮은 굴뚝이 보입니다. 건물 위치와 높이는 지도에서, 마감재와 생활 모습은 [남포의 다른 거리 사진](NORTH_PHOTOS.md#nampho-homes)에서 가져왔습니다.
+
+Find the pale blue upper floor at 38.724377, 125.322912. Look up from the lane for open casements, a drying rack and four vents along the shallow hip roof. On a warm dry day two pupils walk together along the dirt path behind the low stone caps. The longer building about 490 m to the southeast has balconies with quilts and planter boxes. The footprints and heights follow OpenStreetMap. The finishes are interpretations of [other streets in Nampho](NORTH_PHOTOS.md#nampho-homes).
+
+### 봉산 은정휴계소의 바깥 매대 / Outdoor sales at Unjong Rest House
+
+**봉산 은정휴계소**를 검색해서 고속도로 위 회랑의 남쪽 계단으로 내려갑니다. 큰 창이 난 건물 동쪽에 천을 덮은 접이식 매대가 있습니다. 맑고 따뜻한 낮에는 두 판매원이 번갈아 선물갑과 음료를 들어 보입니다. [매점 사진과 위치 추정 근거](NORTH_PHOTOS.md#unjong-tasting)를 함께 볼 수 있습니다.
+
+Search for **Unjong Rest House, Pongsan**. From the bridge over the highway, take the south stairs and walk along the east side of the shop. Two attendants take turns showing a gift box and a drink at a folding table. Look for them in warm, dry daylight. See the [photographs and placement notes](NORTH_PHOTOS.md#unjong-tasting).
+
 ### 남포역의 자전거 수리와 청량음료 매대 / Bicycle repair and drinks outside Nampho Station
 
 [남포역 앞](NORTH_PHOTOS.md#nampho-stands)에서 자전거 네 대가 서 있는 광장 북쪽으로 가면 나무 상자에 앉은 수리공이 보인다. 바퀴 너머로 스패너를 돌리고 손바닥으로 타이어를 밀어 본다. 펌프 옆에는 헝겊 자루와 고무관, 땜질 재료를 넣은 작은 통이 있다.
@@ -265,6 +277,16 @@ From 7 am until 6 pm four passengers wait and two people move a handcart. The wh
 겨울을 제외하고 비와 눈이 오지 않는 날 오전 9시부터 오후 5시 전까지 수리 장면을 볼 수 있다. 동작 줄이기를 켜면 작업하는 자세에서 멈춘다. 작업자 자리에 서 있다면 옆으로 비켜야 두 사람이 나타난다. 두 사람은 인구 통계에 포함되지 않는다. [사진과 배치 근거](NORTH_PHOTOS.md#jongphyong)를 따로 기록했다.
 
 Search for **Jongphyong Field Shelter (approximate location)**. Under a whitewashed tree, one person turns a spanner while another steadies the front wheel. Cross the road and follow the path between the rows up the bank. The ladder and shelter are scenery. The two local figures appear from 9 am until 5 pm in dry weather outside winter. Reduced motion holds the pose. Step out of the work area to let the pair appear. Neither figure has a population record. [Photographs and placement](NORTH_PHOTOS.md#jongphyong) explain the estimate.
+
+### 평원군 운봉리 김장마당 / Unbong Kimchi Yard, Phyongwon
+
+**평원군 운봉리 김장마당 (위치 추정)**을 찾으면 붉은 지붕 아래 흰 난간이 보인다. 담 사이로 들어가면 왼쪽에 장독대가 있고 오른쪽에는 배추밭이 있다. 가을에 비나 눈이 오지 않는 날 오전 8시부터 오후 4시 전까지 두 사람이 마당에서 배춧잎에 양념을 바른다. 동작 줄이기를 켜면 일하는 자세로 멈춘다. 그 자리에 서 있으면 자리를 비운 뒤에 상이 나온다.
+
+[사진에서 확인한 부분과 추정한 부분](NORTH_PHOTOS.md#unbong)은 구분해 적었다. 길 건너 녹색 건물의 앞계단은 정면과 양옆에서 오르내릴 수 있다. 김장하는 두 사람은 이 마당의 연출용 인물이며 인구 통계에 포함하지 않는다.
+
+Search for **Unbong Kimchi Yard, Phyongwon (approximate location)**. Walk through the fence towards the white balconies. Look left for the storage jars and right for the cabbage rows. On dry autumn days from 8 am until 4 pm two neighbours fold the seasoned leaves. Reduced motion holds a single pose. If you are standing in their spot, step away to let the board appear.
+
+Across the road the steps of the green building wrap around both sides of the entrance. [Photographs and location estimates](NORTH_PHOTOS.md#unbong) explain the interpretation. Both people belong to the scene and are excluded from population counts.
 
 ### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
 
@@ -1587,6 +1609,14 @@ Choose **Huichon Hotel** to face the pink balconies across the forecourt. Look f
 
 The [front photograph](NORTH_PHOTOS.md#huichon) and building outline guide the exterior. Storey heights, side and rear walls, ramps, planting and summer flowers are estimates. The doors stay closed.
 
+### 개성 서쪽 강냉이 건조마당 / Maize drying yard west of Kaesong
+
+북한 지도에서 **개성 서쪽 강냉이 건조마당 (위치 추정)**을 찾으면 농로 옆에 선다. 뒤쪽 천막 안에는 포대와 나무 걸상이 있고, 곁에 짐칸을 단 뜨락또르가 서 있다. 가을에 비나 눈이 그치면 코스모스 옆에 강냉이를 널어 말린다. 낮에는 천막에 앉은 사람이 두 손으로 이삭을 돌려 본다. 가까이 다가가면 이삭 끝과 알갱이가 보이고, 그 위를 밟으면 발이 낟알 높이까지 올라간다.
+
+Search the northern map for **Maize drying yard west of Kaesong (approximate location)**. A tractor and trailer stand beside a canvas shelter all year. Walk between the sacks and the parked tractor. On dry autumn days, look past the cosmos flowers for yellow ears of maize. A seated worker turns one in the light. The foot surface follows the drying bed. The exact farm in the photograph remains unknown.
+
+[사진과 위치 근거 / Photographs and placement](NORTH_PHOTOS.md#kaesong-harvest)
+
 ### 청산리 청산상점 / Chongsan Store, Chongsan-ri
 
 **청산리 청산상점**을 검색하면 길가 상점 앞에 도착한다. 간판은 붉은 글자 네 자를 따로 세웠다. 녹색 무늬 담을 따라 건물 뒤로 가면 박 넝쿨 아래 파란 문 다섯 개와 돌계단이 있다. 맞은편 살림집 벽 옆에는 고무신이 놓였다. 겨울이면 담 너머로 나뭇가지가 드러난다. 길 건너 늘어선 상록수를 따라 흰 탑이 있는 굽이까지 걸어갈 수 있다.
@@ -1701,11 +1731,15 @@ Search for **Musan Market**. Go past the handcart and under the blue letters. Lo
 
 **신의주 무수식료상점**을 검색해 파란 ‘무수’ 글자 아래로 가 보자. 비나 눈이 오지 않는 오전 8시부터 오후 6시 전까지 손수레 곁에 세 사람이 서 있다. 겨울에는 두툼한 옷을 입는다. 상점 문과 수레 사이로 통행할 수 있다. [2008년 거리 사진과 추정 위치](NORTH_PHOTOS.md#sinuiju-musu)
 
+상점을 마주 보고 오른쪽 골목으로 들어가 첫 모퉁이에서 왼쪽으로 돌면 [구멍탄 마당](NORTH_PHOTOS.md#sinuiju-fuel)이 있다. 맑은 가을날 오전 8시부터 오후 5시 전까지 나무판 위에서 구멍탄을 말린다. 저녁이나 비가 올 때, 겨울에는 끈으로 묶은 덮개가 씌워진다. 이 마당의 위치와 작업 시간은 추정이다.
+
 **신의주 위화도 하단동 상가**에서는 강변 난간을 따라 걷다가 양복점 위층을 올려다보자. 따뜻하고 비가 오지 않는 날 오전 8시부터 오후 4시 전까지 주민이 창을 닦는다. 발코니에 널린 빨래는 오후 6시에 걷힌다. 가을에는 맨 위층 흰 난간 너머로 껍질을 벗긴 강냉이가 보인다. 아래층에는 끈으로 묶은 짐이 남아 있다. 저녁에는 계단실 벽을 따라 위쪽으로 빛이 번진다. 밤 10시부터 한 시간 동안은 일부 집에만 불이 남는다. [2025년 여름에 강 건너에서 본 상가](NORTH_PHOTOS.md#sinuiju-hadan)
 
 **신의주 위화도 온실농장**에서는 파란 상자 옆의 열린 미닫이문으로 들어갈 수 있다. 가까운 세 칸은 재배대 사이까지 걸어갈 수 있다. 잎이 나 있는 계절에 비가 오지 않으면 오전 8시부터 오후 5시 전까지 파란 모자를 쓴 주민이 상자 앞에서 오이를 살핀다. 밖으로 나와 가로수가 있는 큰길을 건너면 북쪽은 높은 벽이고 남쪽은 지붕이 낮게 휘어진 온실들이 줄지어 있다. [온실의 방향과 작물 사진](NORTH_PHOTOS.md#sinuiju-wihwa)
 
 Search for **Musu Food Store, Sinuiju**. Walk between the carts and the shop door. Three people wait outside from 8 am to 6 pm in dry weather, wearing thicker clothes in winter. The shop location is approximate.
+
+With the store in front of you, take the alley to the right and turn left behind it. In the [fuel yard](NORTH_PHOTOS.md#sinuiju-fuel), briquettes dry on edge from 8 am to 5 pm in dry autumn weather. A weighted sheet covers them after hours, during precipitation and in winter. The location and timetable are estimates.
 
 At **Hadan Shops, Wihwa Island**, follow the railing and look up above the tailor. In the warmer months a resident washes a window from 8 am to 4 pm on dry days. The washing on the balcony comes in at 6 pm. In autumn look for pale husks among the maize drying behind the white upper rail. The strapped cases on the lower floors stay out year round. The stairwells light up in the evening. Fewer windows stay lit between 10 and 11 pm.
 

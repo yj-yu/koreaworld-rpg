@@ -5,6 +5,7 @@
 //   Estimates (추정): where the track, decks, lamps, mat rental and busker are, every size, price, word and opening hour, how many people sit on
 //   the lawn at which hour and season. That the brook also runs in winter is an estimate too.
 //   The tune is our own. Shapes: forest-park-build.js. Two draws outdoors, only the stretch round the camera.
+import { samePlayer, visitor } from '../lib/visitor.js';
 import { materials, units, build, loose, along, inPark, trunkAt, brookAt, railAt, pathAt } from './forest-park-build.js';
 import { PARK, PATH, STAND, STAGE, THROW } from './forest-park-plan.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
@@ -43,6 +44,44 @@ function meter(K, title, help, zone) {
   const el = D.createElement('div'); el.className = 'fpk'; el.translate = false; el.innerHTML = '<div class="h"><span></span><b></b></div><div class="b"><div class="z"></div><div class="m"></div></div><small></small>'; const [t, b] = el.querySelectorAll('.h>*'), z = el.querySelector('.z'), m = el.querySelector('.m'), s = el.querySelector('small'), bar = el.querySelector('.b'); let was = '', px = -1;
   t.textContent = K.tr(title); s.textContent = K.tr(help); if (zone) { z.style.left = zone[0] * 100 + '%'; z.style.width = (zone[1] - zone[0]) * 100 + '%'; } else bar.style.display = 'none'; D.body.append(el); const q = { tap: false, at(v) { const n = max(0, min(1, v)) * bar.clientWidth | 0; if (n !== px) { px = n; m.style.transform = `translateX(${n}px)`; } }, count(v) { if (v !== was) b.textContent = was = v; }, help(v) { s.textContent = K.tr(v); }, off() { el.remove(); } };
   el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); q.tap = true; }); return q;
+}
+
+const G = () => window.__game;
+
+// A mat is local to this visit. The quest module survives a body switch and
+// reads the next wallet into the same object, so return the deposit before that.
+export function matCounter(K, putAway) {
+  let busy = false, refund = null;
+  function paid(wallet) {
+    const owns = samePlayer({ G });
+    function close() {
+      if (refund !== close) return false;
+      refund = null;
+      window.removeEventListener('koop:body-save', close);
+      window.removeEventListener('pagehide', close);
+      K.signal.removeEventListener('abort', close);
+      const returned = owns() && wallet.addWon(FEE.deposit) !== false;
+      putAway();
+      return returned;
+    }
+    refund = close;
+    window.addEventListener('koop:body-save', close);
+    window.addEventListener('pagehide', close);
+    K.signal.addEventListener('abort', close);
+  }
+  return {
+    get refund() { return refund; },
+    async hire(price, ready, take) {
+      if (busy || refund) return false;
+      const here = visitor({ G, signal: K.signal });
+      const valid = () => here() && ready();
+      busy = true;
+      try {
+        if (!valid() || await take(here) === false || !valid()) return false;
+        return await K.pay(price + FEE.deposit, { valid, paid }) && !!refund;
+      } finally { busy = false; }
+    },
+  };
 }
 
 export async function create(K) {
@@ -99,9 +138,9 @@ export async function create(K) {
   // ---- what the player does with the whole body. step(dt, k) answers false to end; k: { x, fwd, back, tap }
   const K0 = new Set(), HELD = c => g.keys.has(c), key = { x: 0, fwd: false, back: false, tap: false };
   function begin(step, { doing = null, m = null, focusY, onStop } = {}) {
-    act?.stop(); const me = { stop }; act = me; let on = true, first = true; const was = { x: P.x, z: P.z }; g.hands?.stop?.();
+    act?.stop(); const me = { stop }, here = visitor({ G, signal: K.signal }); act = me; let on = true, first = true; const was = { x: P.x, z: P.z }; g.hands?.stop?.();
     const c = dt => {
-      if (!on || dead || st.mode !== 'walk' || hypot(P.x - was.x, P.z - was.z) > 6) { stop(); return false; } const tap = HELD('Space') || !!m?.tap, had = K0.has('tap'); if (m) m.tap = false; tap ? K0.add('tap') : K0.delete('tap');
+      if (!on || dead || st.seat !== c || !here() || st.mode !== 'walk' || hypot(P.x - was.x, P.z - was.z) > 6) { stop(); return false; } const tap = HELD('Space') || !!m?.tap, had = K0.has('tap'); if (m) m.tap = false; tap ? K0.add('tap') : K0.delete('tap');
       const mv = g.mobile?.moveVector; key.x = (HELD('KeyD') || HELD('ArrowRight') ? 1 : 0) - (HELD('KeyA') || HELD('ArrowLeft') ? 1 : 0) || (mv && abs(mv.side) > .3 ? mv.side : 0); key.fwd = HELD('KeyW') || HELD('ArrowUp') || mv?.fwd > .4; key.back = HELD('KeyS') || HELD('ArrowDown') || mv?.fwd < -.4; key.tap = tap && !had && !first; first = false; st.vy = 0; st.onGround = true; g.velVec.set(0, 0, 0);
       if (step(min(.1, dt), key, c) === false) { stop(); return false; } was.x = P.x; was.z = P.z; return on;
     };
@@ -144,27 +183,38 @@ export async function create(K) {
   }
 
   // ---- mat, blanket, a drink on the lawn
-  const rent = { carry: false, laid: null, rug: false, drink: '', left: 0, paid: 0 }; let ringing = false, okAt = 0, okV = false;
-  async function refund() { if (!rent.paid) return; rent.paid = 0; const q = await g.ensureQuests?.().catch(() => null); q?.addWon?.(FEE.deposit); }
-  function putAway() { rent.carry = false; rent.laid = null; rent.drink = ''; rent.left = 0; T.roll.visible = T.mat.visible = T.rug.visible = false; g.hands?.carry?.(null); folkKey = ''; }
+  const rent = { carry: false, laid: null, rug: false, drink: '', left: 0 }; let ringing = false, okAt = 0, okV = false;
+  const counter = matCounter(K, putAway);
+  function putAway() { if (rent.carry) g.hands?.carry?.(null); rent.carry = false; rent.laid = null; rent.drink = ''; rent.left = 0; T.roll.visible = T.mat.visible = T.rug.visible = false; folkKey = ''; }
   async function hire() {
-    if (ringing) return; ringing = true; try {
+    if (ringing || counter.refund || !B || !openStand() || !K.onFoot()) return; ringing = true; try {
       const s = B.stand; talk(s.seller, cold ? '추운데 오셨네요! 담요도 챙겨 드릴까요?' : '어서 오세요! 해 질 때가 제일 좋아요', 5);
       const set = cold ? [['돗자리랑 담요, 유자차', 1, 'tea'], ['돗자리랑 담요, 맥주', 1, 'beer'], ['돗자리만', 0, '']] : [['돗자리랑 맥주', 0, 'beer'], ['돗자리랑 유자차', 0, 'tea'], ['돗자리만', 0, '']], cost = e => FEE.mat + (e[1] ? FEE.rug : 0) + (e[2] ? FEE[e[2]] : 0);
-      const i = await K.ask('숲길 한잔', '돗자리 보증금 5,000원은 돌려받아요.', set.map(e => `${K.tr(e[0])} ${K.fill(K.tr('{w}원'), { w: won(cost(e)) })}`)); if (i < 0 || dead || !B || !K.onFoot() || K.away(B.stand.front) > 5) return; const e = set[i]; if (!await K.pay(cost(e) + FEE.deposit)) return; rent.paid = 1;
-      K.cue('card_pay', .4, s.x, s.z); await g.hands?.do?.('take', s.top, { hand: 'cup', away: .75, hold: .35 }); if (dead || !B) return refund(); rent.carry = true; rent.rug = !!e[1]; rent.drink = e[2]; rent.left = e[2] ? 5 : 0; T.roll.visible = true; g.hands?.carry?.('carry_thing', { arg: { two: true, wide: .2 } }); talk(s.seller, '잔디 아무 데나 펴세요. 나무 사이가 명당이에요', 5); K.toast('마음에 드는 잔디를 찾아 돗자리를 펴요');
+      const i = await K.ask('숲길 한잔', '돗자리 보증금 5,000원은 돌려받아요.', set.map(e => `${K.tr(e[0])} ${K.fill(K.tr('{w}원'), { w: won(cost(e)) })}`));
+      if (i < 0) return;
+      const e = set[i], ready = () => !dead && B?.stand === s && openStand() && K.onFoot() && K.away(s.front) <= 5;
+      const take = valid => g.hands?.do?.('take', s.top, { hand: 'cup', away: .75, hold: .35, valid, mustFinish: true });
+      if (!await counter.hire(cost(e), ready, take) || !counter.refund) return;
+      K.cue('card_pay', .4, s.x, s.z);
+      rent.carry = true; rent.rug = !!e[1]; rent.drink = e[2]; rent.left = e[2] ? 5 : 0; T.roll.visible = true; g.hands?.carry?.('carry_thing', { arg: { two: true, wide: .2 } }); talk(s.seller, '잔디 아무 데나 펴세요. 나무 사이가 명당이에요', 5); K.toast('마음에 드는 잔디를 찾아 돗자리를 펴요');
     } finally { ringing = false; }
   }
   const spot = { x: 0, z: 0 };
   function lawn() { if (clock < okAt) return okV; okAt = clock + .2; const x = P.x + sin(st.yaw) * 1.15, z = P.z + cos(st.yaw) * 1.15, c = K.coll(); spot.x = x; spot.z = z; okV = inPark(x, z) && !c?.kindAt?.(x, z, true) && trunkAt(x, z) > 1.1 && brookAt(x, z) > 1.9 && railAt(x, z) > 2.4 && pathAt(x, z) > 2.2 && !c?.hits?.(spot, .9) && !B.mats.some(m => m.on !== false && hypot(m.x - x, m.z - z) < 2.5); return okV; }
   async function spread() {
-    const yaw = st.yaw, x = spot.x, z = spot.z, y = K.ground(x, z); if (!await g.hands?.do?.('pick_up', { x, y: y + .1, z }, { hold: .5, away: 1.0, stand: { x: P.x, z: P.z } }) && !K.onFoot() || !rent.carry || dead) return;
+    const loan = counter.refund, yaw = st.yaw, x = spot.x, z = spot.z, y = K.ground(x, z);
+    if (!loan || !rent.carry) return;
+    const valid = visitor({ G, signal: K.signal });
+    const laid = await g.hands?.do?.('pick_up', { x, y: y + .1, z }, { hold: .5, away: 1.0, stand: { x: P.x, z: P.z }, valid, mustFinish: true });
+    if (laid === false || !valid() || !K.onFoot() || !rent.carry || counter.refund !== loan) return;
     rent.carry = false; T.roll.visible = false; g.hands?.carry?.(null); rent.laid = { x, y, z, yaw, t: 0 }; const m = T.mat, e = .4, n = [K.ground(x + e, z) - K.ground(x - e, z), K.ground(x, z + e) - K.ground(x, z - e)]; m.position.set(x, y, z); m.rotation.set(atan2(n[1], 2 * e) * -1, yaw + PI / 2, atan2(n[0], 2 * e), 'XYZ'); m.scale.set(.02, 1, 1); m.visible = true; K.cue('step_land', .2, x, z); folkKey = ''; okAt = 0;
   }
   function rest() {
+    if (!rent.laid) return;
     const L = rent.laid, sx = L.x, sz = L.z; L.sat = true; const y = K.ground(sx, sz) + .03; let t = 0, sipT = 0, paid = 0, said = 3; const cup = !!rent.drink, m = meter(K, cup ? (rent.drink === 'tea' ? '따뜻한 유자차' : '시원한 맥주') : '잔디밭에서 쉬기', cup ? 'Space로 한 모금, 움직이면 일어나요' : '움직이면 일어나요'); let face = L.yaw + PI; const idle = { do: cup ? 'cup' : 'hands_lap' }, sip = { do: 'sip', fresh: true };
     T.rug.visible = rent.rug; T.rug.position.set(sx, y, sz); T.rug.rotation.y = face; const near2 = (list || []).filter(q => q.mode === 'sit' && hypot(q.x - sx, q.z - sz) < 12);
     begin((dt, k, c) => {
+      if (rent.laid !== L) return false;
       t += dt; if (k.fwd || k.back || k.x) return false; body(sx, y, sz, face, 0, .09); if (cup) m.count('●'.repeat(rent.left) + '○'.repeat(5 - rent.left));
       if (sipT > 0) { sipT -= dt; if (sipT <= 0) { c.doing = rent.left ? idle : { do: 'hands_lap' }; if (rent.left === 3) K.toast(rent.drink === 'tea' ? '목부터 배까지 따뜻해져요' : '캬, 이 맛에 여기 와요'); } }
       else if (k.tap && rent.left > 0) { rent.left--; sip.fresh = true; c.doing = sip; sipT = 3.6; }
@@ -173,8 +223,19 @@ export async function create(K) {
     }, { m, doing: cup && rent.left ? idle : { do: 'hands_lap' }, focusY: .75, onStop() { T.rug.visible = false; } }); st.camYaw = face + PI + .5;
   }
   const TALK = cold ? ['핫팩 하나 더 있어?', '추운데 이상하게 좋다', '김 나는 거 봐, 찍어 찍어', '십 분만 더 있다가 가자'] : ['여기 바람 진짜 좋다', '감자튀김 누가 다 먹었어?', '오늘은 막차 타지 말자', '저기 강아지 봐!'];
-  async function pack() { const L = rent.laid; if (!L) return; await g.hands?.do?.('pick_up', { x: L.x, y: L.y + .05, z: L.z }, { hold: .5, away: .9 }); if (dead || !rent.laid) return; rent.laid = null; T.mat.visible = false; rent.carry = true; rent.left = 0; rent.drink = ''; T.roll.visible = true; g.hands?.carry?.('carry_thing', { arg: { two: true, wide: .2 } }); folkKey = ''; K.toast('빌린 곳에 돌려주면 보증금을 받아요'); }
-  async function giveBack() { const s = B.stand; await g.hands?.do?.('give', s.top, { away: .75, hold: .3 }); if (dead || !rent.carry) return; putAway(); await refund(); K.cue('card_pay', .3, s.x, s.z); talk(s.seller, '깨끗이 쓰셨네요, 고맙습니다!', 4); K.say('보증금 {w}원을 돌려받았어요', { w: won(FEE.deposit) }); }
+  async function pack() {
+    const L = rent.laid; if (!L) return;
+    const valid = visitor({ G, signal: K.signal });
+    const packed = await g.hands?.do?.('pick_up', { x: L.x, y: L.y + .05, z: L.z }, { hold: .5, away: .9, valid, mustFinish: true });
+    if (packed === false || !valid() || rent.laid !== L) return;
+    rent.laid = null; T.mat.visible = false; rent.carry = true; rent.left = 0; rent.drink = ''; T.roll.visible = true; g.hands?.carry?.('carry_thing', { arg: { two: true, wide: .2 } }); folkKey = ''; K.toast('빌린 곳에 돌려주면 보증금을 받아요'); }
+  async function giveBack() {
+    const s = B?.stand, refund = counter.refund;
+    if (!s || !refund || !rent.carry) return;
+    const valid = visitor({ G, signal: K.signal });
+    const done = await g.hands?.do?.('give', s.top, { away: .75, hold: .3, valid, mustFinish: true });
+    if (done === false || !valid() || !rent.carry || !refund()) return;
+    K.cue('card_pay', .3, s.x, s.z); talk(s.seller, '깨끗이 쓰셨네요, 고맙습니다!', 4); K.say('보증금 {w}원을 돌려받았어요', { w: won(FEE.deposit) }); }
 
   // ---- the busker: sit in front and clap along, drop a coin in the case
   let thrown = null, thanks = 0;
@@ -241,14 +302,14 @@ export async function create(K) {
     tick(dt) {
       clock += dt; if ((tCheck -= dt) < 0) { tCheck = 3; if (!B ? pathOff() < 400 : !act && !rent.laid && !F && drift()) open(); } if (!B) return; glow?.tick(dt);
       view(false); if ((tDark += dt) > .5) { tDark = 0; const k = max(K.dark(), { night: 1, sunset: .45 }[g.env?.tod] || 0); mat.still.emissiveIntensity = k * k * 2.1; /* the clock's dusk, or a sky somebody picked */ } if (B.water.visible) { const m = mat.water.map; m.offset.y = (m.offset.y + dt * .16) % 1; }
-      if ((tFolk -= dt) < 0) { tFolk = 1; if (pathOff() < 160) folk(); else if (list) empty(); if (rent.paid && !act && K.away(rent.laid || B.stand) > (rent.laid ? 90 : 420)) { putAway(); refund(); K.toast('두고 간 돗자리는 반납해 두었어요. 보증금도 돌려받았어요'); }
+      if ((tFolk -= dt) < 0) { tFolk = 1; if (pathOff() < 160) folk(); else if (list) empty(); if (counter.refund && !act && K.away(rent.laid || B.stand) > (rent.laid ? 90 : 420) && counter.refund()) { K.toast('두고 간 돗자리는 반납해 두었어요. 보증금도 돌려받았어요'); }
         const L = B.stage, b = cast.busker; if (!b.here && openStage() && near(L, 38)) { make(b, L.x, L.z, L.yaw, 'guitar'); } else if (b.here && (!openStage() || !near(L, 46)) && !act) unmake(b);
         const h = hour(), t = THROW[0]; if (!mate.here && h >= 10 && h < 21.5 && !rainy() && hypot(t[0] - P.x, t[1] - P.z) < 34) { make(mate, t[0], t[1], atan2(THROW[1][0] - t[0], THROW[1][1] - t[1])); mate.yaw0 = mate.yaw; } else if (mate.here && !F && hypot(t[0] - P.x, t[1] - P.z) > 42) unmake(mate); }
       walkDog(dt); for (const m of mouths) if (m.el) bubble(m, dt); const b = cast.busker; if (b.here) { stepPerson(b, dt); if (b.d) snd.play(max(0, 1 - K.away(b) / 34) ** 1.5); } if (mate.here) { if (!F) mate.face = K.away(mate) < 7 ? P : null; stepPerson(mate, dt); if (!F && !mate.said && mate.d && K.away(mate) < 7) { mate.said = 1; say(mate, '혹시 원반 던질 줄 아세요?', 5); } } disc(dt);
       if (rent.carry) { const r = T.roll; r.position.set(P.x + sin(st.yaw) * .36, P.y + .98, P.z + cos(st.yaw) * .36); r.rotation.y = st.yaw; r.visible = st.mode === 'walk' && !g.traffic?.riding; } if (rent.laid && rent.laid.t < 1) { rent.laid.t = min(1, rent.laid.t + dt * 1.8); T.mat.scale.x = max(.02, rent.laid.t); }
       if (thrown) { const c = T.coin, q = thrown; q.t += dt * 2.6; const u = min(1, q.t); c.visible = true; c.position.set(q.x + (q.to.x - q.x) * u, q.y + (q.to.y - .07 - q.y) * u + sin(u * PI) * .3, q.z + (q.to.z - q.z) * u); c.rotation.x = q.t * 11; if (u >= 1) { snd.clink(); thrown = null; c.visible = false; } }
     },
-    dispose() { dead = true; act?.stop(); endPlay(); putAway(); refund(); for (const k in cast) unmake(cast[k]); empty(); for (const m of mouths) { m.el?.remove(); m.el = null; } if (solid) { solidsOf()?.remove(solid); solid = null; } snd.free(); mat.free(); B = null; },
+    dispose() { dead = true; act?.stop(); endPlay(); counter.refund?.(); for (const k in cast) unmake(cast[k]); empty(); for (const m of mouths) { m.el?.remove(); m.el = null; } if (solid) { solidsOf()?.remove(solid); solid = null; } snd.free(); mat.free(); B = null; },
     get B() { return B; }, get F() { return F; }, get act() { return act; }, rent, cast, dog, Q, get list() { return list; }, mat, // for tests
   };
 }

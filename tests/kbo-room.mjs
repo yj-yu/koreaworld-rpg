@@ -167,3 +167,104 @@ for(const {client} of clients){
   assert.deepEqual(client.result.ball(2),keeper.result.ball(2));
 }
 console.log('[PASS] Runner and fielder command ownership, synchronized steal and throw to first');
+
+for(const {client} of [...clients])leave(client);
+
+// Pose scalar and score look travel at different rates. Exercise them
+// separately, including a role change with a stale command in flight.
+{
+  const frame=new Map(),all=[];
+  function join(id,role=0){
+    const g=new Match(park,now,0);
+    g.choose(role);
+    const link={id,token:'',read:()=>[...frame.values()]};
+    all.push([g,link]);
+    return g;
+  }
+  function step(ms){
+    for(let i=0;i<ms;i+=50){
+      now+=50;
+      for(const [g,link] of all)g.tick(now,link);
+      if(now%100===0&&now%1700)for(const [,link] of all){
+        const {id,token,action}=link;
+        assert.equal(token.length,16);
+        const old=frame.get(id);
+        frame.set(id,{id,token:!old||now%500===0?token:old.token,action:JSON.parse(JSON.stringify(action))});
+      }
+    }
+  }
+  const leader=join('a'),arm=join('b',11),first=join('c',2),fan=join('d');
+  step(1800);
+  function arrange(ok){
+    leader.s=onFirst();
+    for(let k=0;k<5000;k++){
+      leader.begin(now+6500+50*k);
+      if(ok(leader.seed))return;
+    }
+    assert.fail('No matching live play');
+  }
+  arrange(()=>true);
+  step(1200);
+  assert.ok(arm.changePlayer(11));
+  assert.ok(!first.changePlayer(11)&&!fan.changePlayer(2));
+  step(900);
+  for(const [g] of all)assert.equal(g.book.roster[1].arms,1);
+  assert.ok(arm.pickoff(1,now));
+  step(leader.t-now-450);
+  assert.ok(first.diving&&first.dive()&&!arm.dive());
+  step(1400);
+  for(const [g] of all){
+    assert.equal(g.result.kind,'returnSafe');
+    assert.equal(g.actions.dive,-.12);
+    assert.equal(g.result.pick,1);
+    assert.deepEqual(g.result.ball(.3),leader.result.ball(.3));
+  }
+  step(5000);
+  assert.equal(leader.book.pitches,0);
+  arrange(seed=>{
+    const p=play(leader.s,park,13,24,seed);
+    return p.field?.kind==='ground'&&p.field.glove===0&&p.field.pickup<.7&&Math.abs(p.field.point[1])<.9;
+  });
+  // All clients receive the same pitch and swing. Then the two players
+  // move at the same time, independently, and throw the ground ball.
+  leader.pitch=13;leader.bat=24;
+  step(leader.t-now+50);
+  assert.ok(first.run(1)&&!arm.run(1)&&!fan.run(1));
+  assert.ok(arm.steer(0,.06)&&arm.catchBall()&&!first.catchBall());
+  step(650);
+  assert.ok(arm.holding);
+  assert.ok(arm.sendTo(1));
+  step(800);
+  const joiner=join('f');
+  step(900);
+  for(const [g] of all){
+    assert.equal(g.actions.gloves[0].grab,arm.actions.gloves[0].grab);
+    assert.equal(g.actions.gloves[0].bag,1);
+    assert.deepEqual(g.actions.runs[1],first.actions.runs[1]);
+    assert.equal(g.book.roster[1].arms,1);
+    assert.deepEqual(g.result.s,leader.result.s);
+    assert.deepEqual(g.result.ball(1.3),leader.result.ball(1.3));
+  }
+  step(8000);
+  arrange(seed=>{
+    const p=play(leader.s,park,126,1,seed);
+    return p.race&&p.race.call!==p.race.out;
+  });
+  leader.pitch=126;leader.bat=1;
+  step(leader.t-now+1100);
+  assert.ok(!fan.challenge()&&first.challenge());
+  step(1300);
+  for(const [g] of all){
+    assert.equal(g.result.review,'reversed');
+    assert.equal(g.reviewAt,leader.reviewAt);
+    assert.ok(!g.challenge());
+  }
+  step(8100);
+  for(const [g] of all){
+    assert.deepEqual(g.s,leader.s);
+    assert.equal(g.book.roster[0].used,1);
+    assert.equal(g.book.history[0]?.review,'reversed');
+  }
+  assert.deepEqual(joiner.s.on,[2,0,0]);
+  console.log('[PASS] Pose and look sync, remote bench, dive, simultaneous fielding and running, late join and review');
+}

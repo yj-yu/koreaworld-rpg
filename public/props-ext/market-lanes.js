@@ -1,11 +1,11 @@
 // Covered market streets of Seoul that stand on a mapped street but had no arcade there: Mangwon with World Cup market, Tongin, Yeongcheon, Gyeongdong
-//   with its neighbours in Cheongnyangni, Jungang (Sindang), Majang, Jungbu and Yeongdeungpo markets. One market's rows begin with its name.
+//   with its neighbours in Cheongnyangni, Gwanak Sinsa, Jungang (Sindang), Majang, Jungbu and Yeongdeungpo markets. One market's rows begin with its name.
 //   line: the middle of the street in game metres [x, z], from the game's own road data (OSM via Overture, ODbL). Which streets are
 //   covered, and from where to where, was read off satellite pictures by eye (nothing of them is stored).
 //   Tongin, east part: the middle between the house fronts, where public/visit/seochon.js has its counters (the mapped street touches the southern houses).
 //   w and eave: width of the roof and height of its lower edge over the ground in metres, judged by eye (추정).
 //   was: the line of the map, where the roof does not follow it (scripts/pave-market-lanes.mjs moves the street under the roof). look: a row of LOOKS below.
-//   sky: a market street paved for walkers without a roof (Yongmun).
+//   sky: a market street paved for walkers without a roof (Yongmun, Inheon).
 //   whole: the floor of the market runs on over the streets that cross it.
 //   skirt: metres of lower awning sheets on both sides, up to the houses. alley: a lane the map does not have, seen on satellite pictures; the script adds its floor.
 //   open: metres along the line where side streets come in. No car parks under these roofs (추정: closed to cars but for deliveries before
@@ -15,6 +15,7 @@
 //   rebuilt, Tongin 2013-11). Yeongcheon after a photo of the city magazine under its roof (2025-04). arch: a barrel vault instead of a folded one. side, crown and steel: colours, linear. slats: a screen of slats between the posts
 //   over the shop signs, one colour each from the top. The other markets have no road view under their roof and keep the plain milky sheets (추정).
 import { COVERED, OPEN } from '../markets/yongmun-line.js';
+import { LINE as INHEON } from '../markets/inheon-line.js';
 const GREY = [.2, .22, .23], CLEAR = [.74, .78, .8], RAINBOW = [[.62, .4, .02], [.45, .03, .03], [.03, .2, .07], [.02, .08, .38], GREY];
 export const LOOKS = {
   red: { arch: 1, side: [.62, .012, .03], crown: CLEAR, steel: [.02, .075, .17] },
@@ -27,7 +28,13 @@ export const LOOKS = {
   arch: { arch: 1 },
   ribs: { arch: 1, side: [.3, .32, .33], crown: CLEAR, steel: [.2, .21, .22] },
   film: { arch: 1, side: [.74, .75, .73], crown: [.8, .82, .82], steel: [.5, .51, .5] },
+  glass: { arch: 1, side: [.70, .74, .70], crown: [.80, .83, .78], steel: [.07, .19, .2], slats: [GREY] },
   mint: { arch: 1, side: [.60, .74, .62], crown: [.80, .84, .76], steel: [.10, .42, .27], slats: [GREY, GREY, GREY] },
+  // Gwanak Sinsa: read by eye from road view at its three crossings, 2026-08: dark steel, milky sheets, grey louvres over the boards
+  louvre: { arch: 1, side: [.66, .69, .7], crown: CLEAR, steel: [.055, .07, .085], slats: [GREY, GREY, GREY, GREY] },
+  // Sinchang market in Beon-dong and Changdong alley market, road view under the roof 2026-06 and 2025-06
+  flag: { side: [.66, .61, .5], wing: [.66, .61, .5], crown: CLEAR, steel: [.6, .58, .52] },
+  rose: { arch: 1, side: [.68, .71, .72], crown: CLEAR, steel: [.56, .36, .36] },
   amber: { arch: 1, side: [.80, .66, .36], crown: [.86, .40, .07], steel: [.3, .32, .32] },
 };
 export const LANES = [
@@ -44,6 +51,7 @@ export const LANES = [
   { id: 'gyeongdong-wide', look: 'cream', w: 8, eave: 6, open: [92], line: [[5570.2, -1448.4], [5583.5, -1453.7], [5657.3, -1479.5]] },
   { id: 'gyeongdong-m1', w: 5.6, eave: 5, open: [], line: [[5552.7, -1467.2], [5643.8, -1503.4]] },
   { id: 'gyeongdong-m2', w: 5.6, eave: 5, open: [], line: [[5547.3, -1488.2], [5637.1, -1522.7]] },
+  { id: 'gwanaksinsa', look: 'louvre', whole: 1, w: 6, eave: 6, open: [50, 87], line: [[-5408.5, 8842.4], [-5397.2, 8891], [-5385.7, 8940.7]] },
   { id: 'jungang', look: 'rust', whole: 1, w: 10.5, eave: 7, skirt: 2.6, open: [25, 52, 79, 106, 133, 158, 184, 193, 230], was: [[3674.6, -197], [3674.4, -172.3], [3674.2, -145], [3673.9, -118.3], [3673.9, -110.2], [3674, -92.2], [3674.2, -63.7], [3674.4, -39.2], [3674.6, -13.2], [3674.6, -4], [3674.6, -1.4], [3674.8, 33], [3674.9, 37.4], [3675.1, 75], [3675.6, 79]], line: [[3675.2, -197], [3676.3, -60], [3677.5, 0], [3679.3, 79]] },
   { id: 'majang-w', look: 'red', w: 7, eave: 5.8, line: [[5278.1, -398.3], [5326.8, -387.5], [5440.1, -362.7], [5448.8, -360]] },
   { id: 'majang-e', look: 'red', w: 7, eave: 5.8, line: [[5464.6, -354.9], [5507.1, -331], [5530.3, -317.9], [5560.4, -300.8]] },
@@ -60,9 +68,17 @@ export const LANES = [
   { id: 'yeongdeungpo-d', w: 5.6, eave: 5, line: [[-6219.6, 5111.8], [-6208.5, 5161.9]] },
   { id: 'yeongdeungpo-g1', look: 'cream', w: 5, eave: 5, line: [[-6245.5, 5162], [-6256.3, 5199]] },
   { id: 'yeongdeungpo-g2', alley: 1, look: 'cream', w: 5, eave: 5, line: [[-6333, 5143], [-6342.2, 5175]] },
+  // Dongwon traditional market (동원전통종합시장) at Myeonmok station: an aerial picture, road view at its four mouths (June and July 2026) and under the east part (April 2013). Own roof: ../markets/dongwon-roof.js
+  { id: 'dongwon', look: 'glass', w: 6.4, eave: 6.6, open: [0, 104, 177, 229, 245], was: [[9911.4, -2568.2], [10014.3, -2597.5], [10086.5, -2618], [10136.6, -2632.2], [10197.2, -2649.3]], hold: [[9911.4, -2568.2], [10197.2, -2649.3]], line: [[9915, -2570.7], [9960, -2583.3], [9985, -2590.7], [10013, -2597.6], [10050, -2608.4], [10085, -2619.4], [10115, -2627.9], [10136, -2634], [10165, -2641.9], [10183.2, -2646.3]] },
+  { id: 'dongwon-s', look: 'glass', w: 6.4, eave: 6.6, was: [[10014.3, -2597.5], [10032.8, -2529.1]], hold: [[10032.8, -2529.1]], line: [[10014.9, -2595], [10026.9, -2541]] },
+  { id: 'nammun', look: 'white', w: 7, eave: 5.6, open: [57, 113, 164, 215], line: [[-6804, 10150.4], [-6806.1, 10177.1], [-6808.5, 10207], [-6812.9, 10262.8], [-6817, 10313.9], [-6821.1, 10364.9], [-6824.4, 10406.5]] }, // 별빛남문시장, Doksan-dong
   { id: 'yongmun', look: 'mint', w: 6, eave: 4.9, open: [18], was: [[-1646.9, 3275.6], [-1638.7, 3285], [-1635.2, 3292.2], [-1629.8, 3297.8], [-1623.4, 3302.5], [-1572.5, 3360.7], [-1561.2, 3366.4]], line: COVERED },
   { id: 'yongmun-side', look: 'mint', w: 4.4, eave: 4.6, line: [[-1636.6, 3283.6], [-1623.6, 3277.4]] },
   { id: 'yongmun-open', sky: 1, whole: 1, w: 8.4, eave: 5, line: OPEN },
+  { id: 'inheon', sky: 1, w: 7, eave: 5, was: [[-1092.3, 10104], [-1092.2, 10114.1], [-1091.9, 10122.7], [-1090.3, 10169.7], [-1088.2, 10258]], line: INHEON },
+  { id: 'sinchang', look: 'flag', w: 6, eave: 5.4, line: [[5127.0, -8193.4], [5147.3, -8178.8], [5167, -8164.6], [5188.2, -8149.3], [5208.4, -8133.9], [5229.1, -8118.1], [5271.4, -8085.7], [5302.3, -8062.6], [5318.3, -8050.6]] },
+  { id: 'changdong', look: 'rose', w: 6, eave: 5.2, line: [[5341.9, -8033.6], [5349.1, -8028.2], [5362.5, -8018.2], [5374.2, -8009.5], [5388, -7999.2], [5407.3, -7985.6], [5429.6, -7969.9], [5450.2, -7955.3]] },
+  { id: 'changdong-ns', look: 'rose', w: 6, eave: 5.2, line: [[5457.4, -7965.4], [5450.2, -7955.3], [5436.1, -7935.7], [5431.6, -7929.1]] },
 ];
 // Raised roofs over the crossings of those streets: [x, z, radius, 1 = blue sheets, top of the dome in metres where it is higher than the shared roof (wires below it are left out, street-poles.js)]. Seen on satellite pictures, heights estimated.
 export const CROSSINGS = [
@@ -71,6 +87,8 @@ export const CROSSINGS = [
   [5326.8, -387.5, 8, 1], [5443, -361.8, 6, 1], [5604.8, -371.2, 6, 1], [5563.5, -299, 8, 1],
   [1968.3, 30.5, 7], [1971.3, 78, 7], [1973.9, 122, 7], [1976.6, 168.5, 7],
   [-6243.4, 5156.7, 7],
+  [-5408.5, 8842.4, 6], [-5397.2, 8891, 6], [-5385.7, 8940.7, 6],
+  [5188.2, -8149.3, 6.5], [5229.1, -8118.1, 6.5], [5271.4, -8085.7, 6.5], [5407.3, -7985.6, 6.5],
 ];
 // The two covered alleys of Gwangjang market. Their roof and stalls belong to the street model (gwangjang-street.glb), and no road is stored
 //   there, so scripts/bake-real-shops.mjs names every wall along them that opens as a shop. Lines: Overture, as ARCADES in src/districts.js. That the shops stand wall to wall is an estimate (추정).

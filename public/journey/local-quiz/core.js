@@ -15,7 +15,12 @@ const kinds = {
   tree: ['보호수', 'Protected trees'],
 };
 const categoryHint = /박물관|미술관|시장|상점가|공원|휴양림|도서관|관광지|보호수|museum|gallery|market|park|forest|library|tourist|protected tree/i;
-const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+// Ordinary Korean and ASCII names are already in compatibility form.
+// Keep full normalization for decomposed syllables and other alphabets.
+function normalize(s) {
+  if (/^[가-힣A-Za-z0-9 ]+$/.test(s)) return s.toLowerCase().replaceAll(' ', '');
+  return s.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+}
 
 function shuffled(items, random) {
   const copy = items.slice();
@@ -45,9 +50,20 @@ function catalogue(rows, en) {
     const name = (en ? english : ko).trim();
     const aliases = [normalize(ko), normalize(english)];
     if (aliases.some(s => !s)) continue;
+    // Keep the first owner on the common path. Only a repeated name
+    // needs a per-town category map to resolve conflicting listings.
     for (const alias of aliases) {
-      record(owners, alias, cityId);
-      record(categories, cityId + '/' + alias, kind);
+      const owner = owners.get(alias);
+      if (!owner) {
+        owners.set(alias, row);
+        continue;
+      }
+      let local = categories.get(alias);
+      if (!local) {
+        local = new Map([[owner[0], owner[1]]]);
+        categories.set(alias, local);
+      }
+      record(local, cityId, kind);
     }
     if (lastCity !== cityId) {
       lastCity = cityId;
@@ -57,12 +73,12 @@ function catalogue(rows, en) {
     }
     const mentionsTown = aliases[en ? 1 : 0].includes(stem);
     places.push({
-      cityId, kind, town, name, aliases, mentionsTown, source,
+      cityId, kind, town, name, aliases, mentionsTown, source, row,
       fact: en ? factEn : factKo, key: JSON.stringify([cityId, source, ref]),
     });
   }
-  const distinct = places.filter(p => p.aliases.every(a => categories.get(p.cityId + '/' + a) === p.kind));
-  const geographic = distinct.filter(p => !p.mentionsTown && p.aliases.every(a => owners.get(a) === p.cityId));
+  const distinct = places.filter(p => p.aliases.every(a => !categories.has(a) || categories.get(a).get(p.cityId) === p.kind));
+  const geographic = distinct.filter(p => !p.mentionsTown && p.aliases.every(a => !categories.has(a) || categories.get(a).size === 1));
   return { distinct, geographic, towns: [...new Set(towns.values())] };
 }
 
@@ -73,79 +89,90 @@ function choice(question, correct, alternatives, random) {
   return { question, options, answer: options.indexOf(correct) };
 }
 
-// The two decks already carry bilingual source notes. Only remove a
-// specific field from a recognized sentence. Keep its unit, reporting
-// year and qualifiers visible, including on the review card.
-const year = 'year', fee = 'fee';
+// Use only paired excerpts in the selected province. A new wording, an
+// untranslated figure or a short list falls back to the usual place card.
+// The first capture is the entire answer. Leave its unit in the question.
+const heritageType = [/국가유산청 분류는 (\S+)이며/, /designated as ([A-Za-z ]+) in \d{4}\./];
+const parkType = [/㎡인 (\S+공원)이에요/, /This ([a-z]+ park) covers/];
+const childFee = [/어린이 관람료는 ([\d,]+)원/, /and ([\d,]+) won for children/];
+// Compare whole admission policies. Free entry and a paying adult with
+// a free child are different records. Keep the year and institution visible.
+const familyFee = [
+  /분류돼요\. (어른과 어린이 관람료가 모두 무료로|어른 관람료는 [\d,]+원, 어린이 관람료는 [\d,]+원으로) 기록돼요\.$/,
+  /institution with (free admission for adults and children|fees of [\d,]+ won for adults and [\d,]+ won for children)\.$/,
+];
 const fields = {
-  market: [
-    [/끝자리가 (\d 또는 \d)인 날/, /end(?:ing)? in (\d or \d)\./],
-    [/개설 연도는 (\d{4})년/, /opening year is (\d{4})\./, year],
+  '15012894': [
+    [/끝자리가 (\d 또는 \d)인/, /(?:ending in|end in) (\d or \d)\./],
+    [/개설 연도는 (\d{4})년/, /opening year is (\d{4})\./],
   ],
-  heritage: [
-    [/국가유산청 분류는 (\S+)이며/, /designated as ([A-Za-z ]+) in \d{4}\./],
-    [/지정 연도는 (\d{4})년/, /designated as [A-Za-z ]+ in (\d{4})\./, year],
+  khs: [[/지정 연도는 (\d{4})년/, /designated as .+ in (\d{4})\.$/], heritageType],
+  '15012890': [
+    [/면적이 ([\d,]+(?:\.\d+)?)㎡/, /covers ([\d,]+(?:\.\d+)?) square meters/],
+    [/공원 지정 고시 연도는 (\d{4})년/, /notice dates to (\d{4})\./],
+    parkType,
   ],
-  park: [
-    [/㎡인 (\S+공원)이에요/, /This ([a-z]+ park) covers/],
-    [/공원 지정 고시 연도는 (\d{4})년/, /designation notice dates to (\d{4})\./, year],
+  '15013109': [
+    [/열람 좌석 ([\d,]+)석/, /([\d,]+) reading seats/],
+    [/도서 ([\d,]+)권/, /([\d,]+) books/],
   ],
-  library: [
-    [/도서 ([\d,]+)권/, / ([\d,]+) books and/],
-    [/열람 좌석 ([\d,]+)석/, / ([\d,]+) reading seats\./],
-  ],
-  forest: [[/수용 인원은 ([\d,]+)명/, /visitor capacity of ([\d,]+)\./]],
-  museum: [[/어른 관람료는 ([\d,]+)원/, /fees of ([\d,]+) won for adults/, fee]],
-  attraction: [[/주차 공간이 ([\d,]+)면/, /lists ([\d,]+) parking spaces/]],
+  '15013111': [[/수용 인원은 ([\d,]+)명/, /capacity of ([\d,]+)\./]],
+  '15021141': [[/주차 공간이 ([\d,]+)면/, /([\d,]+) parking spaces/]],
+  '15017323': [[/어른 관람료는 ([\d,]+)원/, /([\d,]+) won for adults/], familyFee],
 };
 
-function valueOf(note, pattern) {
-  const value = pattern.exec(note)?.[1];
-  // Blanking a value that also occurs elsewhere leaves the answer on
-  // screen. This includes a survey year equal to a small book count.
-  if (!value || note.indexOf(value) !== note.lastIndexOf(value)) return null;
-  return value;
+function excerpt(row, pair, en, question = false) {
+  const ko = pair[0].exec(row[4]), english = pair[1].exec(row[5]);
+  if (!ko || !english) return;
+  if (pair === familyFee) {
+    const amounts = text => (text.match(/\d[\d,]*/g) || []).join('/');
+    if (amounts(ko[1]) !== amounts(english[1])) return;
+  } else if (pair !== heritageType && pair !== parkType && ko[1].replace(/ 또는 /, ' or ') !== english[1]) return;
+  // A translated name can reveal the answer in only one language.
+  // Reject it for both so switching language keeps the same question.
+  if (question && (row[2].includes(ko[1]) || row[3].toLowerCase().includes(english[1].toLowerCase()) ||
+      row[4].indexOf(ko[1]) !== row[4].lastIndexOf(ko[1]) ||
+      row[5].indexOf(english[1]) !== row[5].lastIndexOf(english[1]))) return;
+  return en ? english : ko;
 }
 
-// In small packs there can be only two markets or museums. Supplement
-// years with designation dates, or adult prices with other admission
-// prices, without inventing values or mixing incompatible units.
-function supplement(options, unit, places, en, answer) {
-  const patterns = unit === year
-    ? [fields.market[1], fields.heritage[1], fields.park[1]]
-    : [[/어린이 관람료는 ([\d,]+)원/, /and ([\d,]+) won for children/]];
-  for (const other of places) {
-    if (unit === fee && other.kind !== 'museum') continue;
-    for (const pair of patterns) {
-      const value = valueOf(other.fact, pair[en ? 1 : 0]);
-      if (value && value !== answer) options.add(value);
-    }
-  }
-}
+// Jeju has only two municipalities. Its opening and designation years
+// can share a timeline even when neither register has three entries.
+const years = new Map([
+  ['15012894', fields['15012894'][1]],
+  ['15012890', fields['15012890'][1]],
+  ['khs', fields.khs[0]],
+]);
 
-// Prefer values of the same field from this province and register.
-// Descriptive notes and small decks still work with the standard questions.
-function factQuestion(place, places, en, random) {
-  const group = fields[place.kind];
-  if (!group) return null;
-  const offset = place.kind === 'library' && random() < 0.5 ? 1 : 0;
-  for (let i = 0; i < group.length; i++) {
-    const pair = group[(offset + i) % group.length];
-    const pattern = pair[en ? 1 : 0];
-    const answer = valueOf(place.fact, pattern);
-    if (!answer || place.name.toLowerCase().includes(answer.toLowerCase())) continue;
-    const options = new Set();
-    for (const other of places) {
-      if (other === place || other.kind !== place.kind || other.source !== place.source) continue;
-      const value = valueOf(other.fact, pattern);
-      if (value && value !== answer) options.add(value);
+// A market date and an opening year must never share alternatives.
+// Keep only two other values, even for a province with dozens of libraries.
+export function recordQuestion(place, places, en, random) {
+  if (!Object.hasOwn(fields, place.source)) return;
+  const pairs = fields[place.source];
+  const first = Math.floor(random() * pairs.length);
+  for (let offset = 0; offset < pairs.length; offset++) {
+    const pair = pairs[(first + offset) % pairs.length];
+    const hit = excerpt(place.row, pair, en, true);
+    if (!hit) continue;
+    const start = hit.index + hit[0].indexOf(hit[1]);
+    const prompt = place.fact.slice(0, start) + '[?]' + place.fact.slice(start + hit[1].length);
+    const wrong = [];
+    const from = Math.floor(random() * places.length);
+    const fees = place.source === '15017323' && pair !== familyFee;
+    for (let i = 0; i < places.length * (fees ? 2 : 1); i++) {
+      const other = places[(from + i) % places.length];
+      if (other.key === place.key) continue;
+      const field = other.source === place.source ? (i < places.length ? pair : childFee) :
+        pair === years.get(place.source) && years.get(other.source);
+      if (!field) continue;
+      const value = excerpt(other.row, field, en)?.[1];
+      if (!value || value === hit[1] || wrong.includes(value)) continue;
+      wrong.push(value);
+      if (wrong.length === 2) {
+        return { question: '[' + place.town + '] ' + place.name + '\n' + prompt, correct: hit[1], wrong };
+      }
     }
-    if (options.size < 2 && pair[2]) supplement(options, pair[2], places, en, answer);
-    if (options.size < 2) continue;
-    const clue = place.fact.replace(answer, '[?]');
-    return choice(`[${place.town}] ${place.name}\n${clue}`, answer, options, random);
   }
-  return null;
 }
 
 export function makeRound(rows, { cityId, en = false, random = Math.random, limit = 5 } = {}) {
@@ -167,15 +194,19 @@ export function makeRound(rows, { cityId, en = false, random = Math.random, limi
     return true;
   }
 
-  // Mix one local record into a town round or two different subjects
-  // into a province round. Leave room for the geography questions.
   const pool = shuffled(distinct.filter(inScope), random);
-  const subjects = new Set();
+  // One field note per town round, two different registers per province.
+  // Share the same key, map pin and review history as the original card.
   const target = Math.min(cityId ? 1 : 2, Math.floor(limit / 2));
-  if (target) for (const p of pool) {
-    if (subjects.has(p.kind) || !available(p)) continue;
-    if (add(p, factQuestion(p, distinct, en, random))) subjects.add(p.kind);
-    if (subjects.size >= target) break;
+  if (target) {
+    const sources = new Set();
+    for (const p of pool) {
+      if (!available(p) || sources.has(p.source)) continue;
+      const q = recordQuestion(p, distinct, en, random);
+      if (!q || !add(p, choice(q.question, q.correct, q.wrong, random))) continue;
+      sources.add(p.source);
+      if (sources.size === target) break;
+    }
   }
 
   // Keep at least one geography or category card. Reuse the same source

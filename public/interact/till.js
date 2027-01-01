@@ -79,6 +79,18 @@ export function createTill(io) {
     m.position.set(x, F.y - b.min.y + .002, z); m.rotation.y = yaw; m.layers.set(io.layer); m.userData.to = null; room.group.add(m); meshes.push(m); return m;
   }
   function clear(m) { const i = meshes.indexOf(m); if (i >= 0) meshes.splice(i, 1); room.group.remove(m); }
+  // The same counter serves a person ahead of us, including when we
+  // arrive mid-scan. Their purchase never joins the player's basket.
+  let other = null;
+  function counter() {
+    const clerk = io.crew(), item = clerk?.counterGood;
+    if (other && item !== other.item) { clear(other.mesh); other = null; }
+    if (!item || !F) return;
+    const spot = clerk.scanning ? F.scan : F.give;
+    if (!other) other = { item, mesh: put(item, spot) };
+    other.mesh.userData.to = spot;
+  }
+
   function show(n) { // the small customer display beside the till
     total = n; if (!globalThis.document?.createElement) return;
     if (!screen) {
@@ -102,7 +114,7 @@ export function createTill(io) {
   async function errand(body) {
     if (run || !F) return false; const r = run = { wait: null, fast: false, off: false, paid: false, press: null, drive: true, look: 1.1, t: 0 }; let ok = false;
     try { ok = await body(r); } catch (e) { if (e === OFF) ok = !!r.delivered; else console.warn('[till]', e); }
-    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); c?.quit?.(); if (c && !order?.serving) c.cmd = null; return ok;
+    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh && m !== other?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); c?.quit?.(); if (c && !order?.serving) c.cmd = null; return ok;
   }
   // Who came later stands behind the others and moves up with them. E asks the clerk to be quick.
   async function inLine(r) {
@@ -198,7 +210,7 @@ export function createTill(io) {
     if (order) { if (!order.ready) { const o = order.t; order.t -= dt; if (o > 3.6 && order.t <= 3.6) sfx('steam'); if (order.t <= 0 && !run) ready(); } else if (order.serving > 0 && (order.serving -= dt) <= 0) { order.serving = 0; const c = io.crew(); if (c && !run) c.cmd = null; } }
     if (!b && carried.length === 1 && carried[0].use && !run && !seated) { sipT -= dt; const on = sipT < 0; if (on !== sipping) { sipping = on; dirty = true; } if (sipT < -4) { sipT = 14; if (carried[0].use === 'snack' && (carried[0].bites = (carried[0].bites || 0) + 1) > 1) { carried = []; } dirty = true; } } else if (sipping) { sipping = false; dirty = true; }
     if (!b && seated && cup == null && carried.length === 1 && carried[0].use === 'sip') { const c = carried[0]; carried = []; dirty = true; io.serve(c.name); c.seated?.(); }
-    slide(dt); if (dirty) { dirty = false; compose(); }
+    counter(); slide(dt); if (dirty) { dirty = false; compose(); }
     const r = run; if (!r) return null; r.t += dt; let go = null;
     const G = r.goal || F; if (r.drive) { const dx = G.x - x, dz = G.z - z, d = hypot(dx, dz), stuck = r.last != null && r.last - d < dt * .4; r.stuck = stuck ? (r.stuck || 0) + dt : 0; r.last = d; if (d < .06 || r.stuck > .3) r.drive = false; else go = { yaw: atan2(dx, dz), d }; }
     if (!go) st.yaw += ang(G.yaw - st.yaw) * min(1, dt * 9);

@@ -1,16 +1,19 @@
 import { itinerarySearch } from './itinerary-search.js';
 import { connections, normalizeTripOptions, prepareNodes, timetable } from './market-network.js';
 
-// A beam bounds the working set even when many markets trade on the same date.
-// This recommends a promising sequence, not a proof of the shortest route.
+// The shortlist is bounded, so the result need not be optimal.
 const FRONTIER = 72;
+function key(state) {
+  return state.key ??= (state.previous ? key(state.previous) + '/' : '') + state.node.job.id;
+}
+
 function better(a, b) {
   return a.repeated - b.repeated ||
     a.last - b.last ||
     a.transfer - b.transfer ||
     a.distance - b.distance ||
     a.first - b.first ||
-    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    (key(a) < key(b) ? -1 : a.key > b.key ? 1 : 0);
 }
 
 function extend(prefix, node, transfer, slot, maxKm) {
@@ -21,7 +24,7 @@ function extend(prefix, node, transfer, slot, maxKm) {
     node,
     slot,
     legTransfer: transfer,
-    key: prefix ? prefix.key + '/' + node.job.id : node.job.id,
+    key: null,
     repeated: (prefix?.repeated ?? 0) + node.repeated,
     first: prefix?.first ?? slot.first,
     last: slot.last,
@@ -60,7 +63,6 @@ function itinerary(best, requested) {
   };
 }
 
-// For long trips, explore the chosen pickup before the regular shortlist.
 export function planDeliveries(routes, options = {}) {
   const settings = normalizeTripOptions(options);
   const nodes = prepareNodes(routes, settings);
@@ -80,13 +82,23 @@ export function planDeliveries(routes, options = {}) {
     if (state.distance + node.km + km > totalKm || seen(state, node)) return null;
     const slot = nextSlot(state.last + 1, node.pickup[4], node.delivery[4]);
     if (!slot) return null;
-    if (best && repeated === best.repeated) {
-      const last = slot.last + trips - depth - 1;
-      if (last > best.last || last === best.last && state.transfer + km > best.transfer) return null;
-    }
+    if (best && repeated === best.repeated &&
+        !fits(slot.last, depth + 1, state.transfer + km, best)) return null;
     return extend(state, node, km, slot, totalKm);
   }
   const links = state => state.last + 1 >= settings.days ? [] : after(state.node);
-  return itinerary(itinerarySearch(starts(), trips, FRONTIER, better, links, advance,
-    startId && trips >= 4), trips);
+  function canExplore(state, depth, best) {
+    if (state.repeated !== best.repeated) return state.repeated < best.repeated;
+    return fits(state.last, depth, state.transfer, best);
+  }
+  function fits(last, depth, transfer, best) {
+    const earliest = last + trips - depth;
+    return earliest < best.last || (earliest === best.last && transfer <= best.transfer);
+  }
+  const deep = trips >= (startId ? 4 : 3);
+  const open = !startId && trips === 5;
+  const seeds = early => early && open
+    ? [...starts()].filter(Boolean).sort((a,b) => a.first - b.first) : starts();
+  return itinerary(itinerarySearch(deep ? seeds : starts(), trips, open ? 80 : FRONTIER,
+    better, links, advance, deep && canExplore, open ? 4096 : 32000), trips);
 }

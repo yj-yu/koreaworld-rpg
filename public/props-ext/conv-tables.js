@@ -35,10 +35,10 @@ export function createConvTables({ THREE }, scene) {
   const o3 = new THREE.Object3D(), col = new THREE.Color();
   let furn = null, lods = null;
   const uFold = { value: 0 };
-  function place(g, own, rows) {
+  function place(g, own, rows, ignore) {
     const coll = g.streamer.collider;
     const out = [], why = scene.userData.convTables ||= { stores: 0, noFace: 0, noRoom: 0, sets: 0 };
-    const free = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05) && g.coverAt?.(x, z) !== 3, isRoad = (x, z) => coll.kindAt(x, z) === 1;
+    const free = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05, undefined, ignore) && g.coverAt?.(x, z) !== 3, isRoad = (x, z) => coll.kindAt(x, z) === 1;
     const yAt = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 ? y : g.heightAt(x, z); };
     for (const s of rows) {
       const [x, z, , , name] = s;
@@ -82,8 +82,8 @@ export function createConvTables({ THREE }, scene) {
           const eve = stuff.filter(q => q[5]), fixed = stuff.filter(q => !q[5]); // shop-fronts.js sets tables of its own out at night
           for (const dt of [0, .5, -.5, 1, -1, 1.5, -1.5]) {
             const q = dt ? spot(t + dt) : p;
-            if (!q || taken(shown, q) || !clearOf(fixed, q[0], q[2], face, .87, .87) || coll.hits?.({ x: q[0], z: q[2] }, .8)) continue;
-            body(q).forEach((v, i) => { item[i] = v; });
+            if (!q || taken(shown, q) || !clearOf(fixed, q[0], q[2], face, .87, .87) || coll.hits?.({ x: q[0], z: q[2] }, .8, undefined, ignore)) continue;
+            if (q[0] !== item[0] || q[1] !== item[1] || q[2] !== item[2]) body(q).forEach((v, i) => { item[i] = v; });
             item.dayOnly = !clearOf(eve, q[0], q[2], face, .87, .87);
             return true;
           }

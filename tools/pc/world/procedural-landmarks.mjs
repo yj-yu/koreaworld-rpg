@@ -17,6 +17,9 @@ async function framework() {
 
 async function glassPanels() {
   const png=await paintDocument(add=>{
+    // The shared painter also creates browser textures through this namespace.
+    add('src/three-ns.js',readFileSync(new URL('../../../src/three-ns.js',import.meta.url),'utf8')
+      .replaceAll("from 'three'","from '/three.module.js'"));
     add('src/landmarks/glass-paint.js',readFileSync(new URL('../../../src/landmarks/glass-paint.js',import.meta.url)));
   },page=>page.evaluate(async()=>{
     const {paintGlass}=await import('../../../src/landmarks/glass-paint.js');

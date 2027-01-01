@@ -30,5 +30,7 @@ assert.ok(feet > 1, 'walks back'); assert.equal(a.d.hold, null); assert.ok(!a.d.
 a.d.base.x = 0; frame(.1); let r, k = 0; while ((r = at(a)?.hit(30, 0, 1)) === 'hit' && ++k < 9) frame(.1); assert.equal(r, 'down'); frame(.2); assert.ok(names(a).includes('knocked_down')); assert.equal(falls.length, 1); assert.ok(!at(a));
 falls[0].bed = { x: 4, y: .5, z: 2, yaw: 1 }; frame(.1); assert.ok(names(a).includes('on_stretcher')); assert.equal(a.d.hold.x, 4); falls[0].onAway(); frame(.1); assert.equal(a.d.hold.gone, true);
 // released by the scene: forgotten
-releaseCitizen(a); frame(.1); assert.equal([...everybody].some(p => p.n === a), false);
+releaseCitizen(a);
+assert.equal([...everybody].some(p => p.n === a), false, 'no street or room frame required');
+frame(.1); assert.equal([...everybody].some(p => p.n === a), false);
 console.log('everybody can be hit: ok');

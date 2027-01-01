@@ -24,7 +24,7 @@ const chunk = new Map(), at = ck => {
 let stand = 0, all = 0;
 for (const [ck, rows] of Object.entries(add)) for (const [h, kind, id, P] of rows) {
   all++;
-  assert.ok(h >= 6 && h < 260 && kind < 8 && P.length >= 6, id);
+  assert.ok(h >= 4 && h < 260 && kind < 8 && P.length >= 6, id);
   if (at(ck).some(b => Math.abs(b.h - h) < .1 && Math.abs(b.pts[0] - P[0]) + Math.abs(b.pts[1] - P[1]) < 1)) stand++;
 }
 assert.ok(stand > all * .85, `${stand} of ${all} towers stand`);

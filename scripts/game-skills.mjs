@@ -1,19 +1,21 @@
 // Local guide to the existing skills. Reads paths, imports and Markdown, never executes
 // a command from a skill. Run from the repository root.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFileSync(root + file, 'utf8').replaceAll('\r\n', '\n');
 const index = 'docs/GAME-SKILLS.md';
+const catalog = '.agents/skills/koop';
 const skills = [
-  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
+  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|journey\/visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
   ['koop-visit-state', /^public\/lib\/visitor\.js$/],
   ['koop-collision', /^(?:src\/(?:walking|streamer|props\/)|public\/(?:carjack\/|app-ext\/rooftops|data\/rooftop-props|interact\/(?:loose|vault)|people\/treads|props-ext\/)|scripts\/lib\/(?:park-props|roof-props|facility-props|prop-kit)\/|tests\/(?:street-tops|walking|landmark-slopes|bollards|regress-push|loose-things|promote-local-assets|shade-trees))/],
   ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/(?:vite|bench-stream-commits|render-benchmark|mobile-benchmark|perf-ab|perf-duel)|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
   ['koop-north-scenes', /^(?:public\/(?:app-ext\/north-|north\/)|scripts\/north\/|tests\/north-|docs\/NORTH(?:[_.]|$))/],
+  ['koop-game-input', /^(?:public\/(?:mobile|pad)\/|src\/mobile-touch\.css$|tests\/(?:mobile-gestures|gamepad|visit-jegi-input)\.mjs$)/],
   ['real-world-reconstruction', /^(?:src\/landmarks\/|data\/ngii\/|public\/landmarks\/)/],
   ['add-city-rpg', /^(?:public\/data\/.*directory\.json$|src\/districts\.js$|data\/cities\/)/],
   ['korea-game-media', /\.(?:glb|gltf|webp|png|wav|ogg|mp4|webm)$/i],
@@ -34,44 +36,121 @@ export function exampleFiles(command) {
   return /^(?:tests|scripts)\/[\w./-]+\.[cm]?js$/.test(path) ? [path] : [];
 }
 
-// A cafe, a cave and a ride can all depend on the same visitor check.
-// Look only in the given source files. Do not follow links outside this
-// checkout, load the modules or assume that a sparse path exists locally.
-function usesVisitor(path) {
-  if (!/^(?:public\/.+\.js|tests\/.+\.mjs)$/.test(path)) return false;
+// Check the supplied sources only. Never load modules or follow a link outside the checkout.
+// Places often reach the same visitor and collision helpers through the place kit (K).
+function sourceHints(path, hints) {
+  if (!/^(?:public\/.+\.js|tests\/.+\.mjs)$/.test(path)) return;
+  const place = path.startsWith('public/places/');
+  if (!place && hints.has('koop-visit-state')) return;
   const file = root + path;
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return;
   const local = realpathSync(file);
-  return local.startsWith(root) && /\b(?:from\s*|import\s*\(\s*)['"](?:(?:\.\.\/)+(?:public\/)?|\/)lib\/visitor\.js['"]/.test(readFileSync(local, 'utf8'));
+  if (!local.startsWith(root)) return;
+  const source = readFileSync(local, 'utf8');
+  if (/\b(?:from\s*|import\s*\(\s*)['"](?:(?:\.\.\/)+(?:public\/)?|\/)lib\/visitor\.js['"]/.test(source))
+    hints.add('koop-visit-state');
+  if (!place) return;
+  if (/\bK\.(?:ask|pay|reward|hold)\s*\(/.test(source)) {
+    hints.add('koop-playtest');
+    hints.add('koop-visit-state');
+  }
+  if (/\bK\.prompt\s*\(/.test(source)) hints.add('koop-playtest');
+  if (/\b(?:K\.(?:un)?solid|solidsOf)\s*\(/.test(source)) hints.add('koop-collision');
 }
 
-export function suggest(files) {
+function projectPaths(files) {
   const home = root.replaceAll('\\', '/');
-  const paths = new Set(files.map(f => {
+  return new Set(files.map(f => {
     const path = posix.normalize(f.replaceAll('\\', '/'));
     return path.startsWith(home) ? path.slice(home.length) : path;
   }));
-  if ([...paths].some(usesVisitor)) paths.add('public/lib/visitor.js');
+}
+
+const mentions = (text, paths) => commands(text).some(cmd => exampleFiles(cmd).some(path => paths.has(path)));
+
+// Imports and directories lead to guides. Show an example only when it
+// names the file, either directly or through a test command.
+export function pathExamples(files) {
+  const paths = projectPaths(files), hits = [];
+  for (const [name] of skills) {
+    const file = fileOf(name);
+    if (!name.startsWith('koop-') || !existsSync(root + file)) continue;
+    for (const [i, text] of read(file).split('\n').entries()) {
+      if (mentions(text, paths))
+        hits.push({ file, line: i + 1, text: text.trim() });
+    }
+  }
+  return hits;
+}
+
+export function suggest(files) {
+  const paths = projectPaths(files);
+  const hints = new Set();
+  for (const path of paths) sourceHints(path, hints);
   return skills.filter(([name, pattern]) => {
+    if (hints.has(name)) return true;
     const file = fileOf(name);
     const dir = posix.dirname(file) + '/';
     for (const path of paths) if (path.startsWith(dir) || pattern.test(path)) return true;
     return name.startsWith('koop-') && existsSync(root + file)
-      && commands(read(file)).some(cmd => exampleFiles(cmd).some(path => paths.has(path)));
+      && mentions(read(file), paths);
   }).map(([name]) => name);
 }
 
 // Before any edit the only clue can be a player's description. Search the same
 // paragraphs the next agent will improve. A match is text, never a command to run.
+// Try a complete player report first. If the wording differs, two distinct
+// clues must point to the same guide before we suggest any of its examples.
 export function findExamples(query) {
-  const fold = text => text.normalize().toLowerCase();
+  const cache = new Map();
+  // A report typed on a phone can omit spaces. Keep exact hits ahead of this fallback.
+  const hits = literalExamples(query, cache, 3);
+  const joined = query.normalize().replace(/\s/g, '');
+  if (!hits.length && /^[가-힣]{4,}$/.test(joined)) {
+    hits.push(...literalExamples(joined, cache, 3, true));
+  }
+  const term = query.normalize().trim().toLowerCase();
+  if (hits.length || !/\s/.test(term) || /[^\p{L}\p{N}\s.,?!'-]/u.test(term)) return hits;
+  const clues = new Set(term.split(/[\s.,?!'-]+/).map(word =>
+    word.replace(/^([가-힣]{2,}?)(?:뿐만|들도|들이|이랑|이나|에서|으로|은|는|이|가|을|를|와|과|에|도|의|만)$/, '$1')
+  ).filter(word => /^[가-힣]{2,}$|^[a-z]{4,}$/.test(word)));
+  if (clues.size < 2 || clues.size > 24) return [];
+  const guides = new Map();
+  for (const clue of clues) {
+    const found = literalExamples(clue, cache).filter(hit => hit.file !== index);
+    // Ignore words shared by most guides, such as "with" and "skill".
+    if (new Set(found.map(hit => hit.file)).size > skills.length / 2) continue;
+    for (const hit of found) {
+      if (!guides.has(hit.file)) guides.set(hit.file, { words: new Set(), lines: new Map() });
+      const { words, lines } = guides.get(hit.file);
+      words.add(clue);
+      if (!lines.has(hit.line)) lines.set(hit.line, { ...hit, matches: 0, letters: 0 });
+      const line = lines.get(hit.line);
+      line.matches++;
+      line.letters += clue.length;
+    }
+  }
+  const best = Math.max(2, ...Array.from(guides.values(), g => g.words.size));
+  for (const { words, lines } of guides.values()) if (words.size === best) {
+    // Break ties by specificity. A named site like 환선굴 beats a generic 위에.
+    const ranked = [...lines.values()].sort((a, b) => Number(b.example) - Number(a.example) ||
+      b.matches - a.matches || b.letters - a.letters ||
+      Number(a.text.startsWith('description:')) - Number(b.text.startsWith('description:')) || a.line - b.line);
+    for (const hit of ranked.slice(0, 3)) hits.push({ ...hit, matched: [...words] });
+  }
+  return hits;
+}
+
+function literalExamples(query, cache, limit, compact = false) {
+  const fold = text => compact ? text.normalize().replace(/\s/g, '') : text.normalize().toLowerCase();
   const term = fold(query.trim());
   if (!term) return [];
   const hits = [];
   for (const file of [...skills.map(([name]) => fileOf(name)), index]) {
     if (file === index && hits.length) break;
-    if (!existsSync(root + file)) continue;
-    const lines = read(file).split('\n'), matches = [];
+    if (!cache.has(file) && !existsSync(root + file)) continue;
+    if (!cache.has(file)) cache.set(file, read(file).split('\n'));
+    const lines = cache.get(file), matches = [];
     for (const [i, text] of lines.entries()) {
       // The guide can name a symptom in its table that the skill describes in different words.
       if (file === index && !text.includes('](../.claude/skills/')) continue;
@@ -82,7 +161,7 @@ export function findExamples(query) {
     // Prefer a reproduction step to a mention in the introduction.
     matches.sort((a, b) => Number(b.example) - Number(a.example) ||
       Number(a.text.startsWith('description:')) - Number(b.text.startsWith('description:')));
-    hits.push(...matches.slice(0, 3));
+    hits.push(...matches.slice(0, limit));
   }
   return hits;
 }
@@ -93,7 +172,7 @@ function git(...args) {
 // A moved example can break the guide without touching any Markdown. --no-renames
 // includes the old path. check() distinguishes a sparse checkout from a removal.
 export function needsGuideCheck(files, present = file => existsSync(root + file)) {
-  return files.some(file => file === index || file === 'AGENTS.md' || file === 'CLAUDE.md'
+  return files.some(file => file === catalog || file === index || file === 'AGENTS.md' || file === 'CLAUDE.md'
     || file === 'package.json' || file === 'scripts/game-skills.mjs'
     || file.startsWith('.claude/skills/koop-') || !present(file));
 }
@@ -113,6 +192,30 @@ function changed() {
   return files;
 }
 
+// Two valid commands can still disagree after an edit to one translation.
+// Compare just the runnable examples in each language. A shared table under
+// its own heading is checked once by the ordinary path checks below.
+export function languageIssues(body) {
+  const examples = new Map(), errors = [];
+  for (const section of body.split(/^##[ \t]+/m).slice(1)) {
+    const [heading, ...lines] = section.split('\n');
+    const lang = heading.trim();
+    if (lang !== '한국어' && lang !== 'English') continue;
+    const text = lines.join('\n').trim();
+    if (text) examples.set(lang, new Set(commands(text).filter(cmd => /^(?:node|python3|npm run) /.test(cmd))));
+  }
+  for (const lang of ['한국어', 'English']) {
+    if (!examples.has(lang)) errors.push('Missing section / 빠진 절: ' + lang);
+    else if (examples.size === 2) {
+      const other = lang === 'English' ? '한국어' : 'English';
+      for (const cmd of examples.get(other)) {
+        if (!examples.get(lang).has(cmd)) errors.push(lang + ' missing example / 빠진 예제: ' + cmd);
+      }
+    }
+  }
+  return errors;
+}
+
 // In a sparse checkout a tracked path can be absent on disk.
 export function check() {
   const errors = [], guide = read(index), agents = read('AGENTS.md'), scripts = JSON.parse(read('package.json')).scripts;
@@ -128,6 +231,23 @@ export function check() {
     }
   }
   links(index, guide);
+  // Check the actual entry point. Git writes the link target as text on
+  // checkouts without symlinks. Only accept that form for an indexed link.
+  if (!sparse.has(catalog)) {
+    const stat = lstatSync(root + catalog, { throwIfNoEntry: false });
+    const target = '../../.claude/skills';
+    const valid = stat?.isSymbolicLink() ? readlinkSync(root + catalog) === target
+      : stat?.isFile() && stat.size === target.length && read(catalog) === target
+        && git('ls-files', '-s', '-z', '--', catalog).some(entry => entry.startsWith('120000 '));
+    if (!valid) errors.push(catalog + ' -> ' + target);
+  }
+  // The quick start contains real source paths as well as free-text searches.
+  for (const [, args] of guide.matchAll(/^node scripts\/game-skills\.mjs (.+)$/gm)) {
+    const words = args.trim().split(/\s+/);
+    if (words[0] !== '--find') {
+      for (const word of words) if (!word.startsWith('--')) verifyPath(index, word);
+    }
+  }
   for (const [file, text] of [['AGENTS.md', agents], ['CLAUDE.md', read('CLAUDE.md')]]) {
     for (const lang of ['한국어', 'English']) {
       const target = index + '#' + lang.toLowerCase();
@@ -146,6 +266,7 @@ export function check() {
     const body = read(file);
     if (!body.startsWith('---\nname: ' + name + '\ndescription: ') || !body.includes('\n---\n')) errors.push('Metadata in ' + file);
     links(file, body);
+    for (const issue of languageIssues(body)) errors.push(file + ' -> ' + issue);
     for (const command of commands(body)) {
       if (command.startsWith('npm run ') && !Object.hasOwn(scripts, command.split(' ')[2])) errors.push(file + ' -> ' + command);
       const path = command.split(' ')[0];
@@ -170,9 +291,10 @@ function reportCheck(verbose = false) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--help') {
-    console.log('node scripts/game-skills.mjs [--find text | --changed | --check | path ...]');
+    console.log('node scripts/game-skills.mjs [--find text | --check | [--examples] (--changed | path ...)]');
     console.log('Search by symptom, check the guide, or pass changed paths.');
     console.log('증상이나 변경한 경로로 스킬을 찾고 안내를 점검합니다.');
+    console.log('--examples shows source lines for exact paths. / 지정한 파일이 예제에 나오면 그 줄을 보여 줍니다.');
     console.log(index);
   } else if (args[0] === '--find') {
     const term = args.slice(1).join(' ').trim();
@@ -183,15 +305,27 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const hits = findExamples(term);
       console.log(index);
       if (!hits.length) console.log('No matching skill line. Try a shorter phrase. / 일치하는 줄이 없습니다. 더 짧은 말로 검색하세요.');
+      if (hits[0]?.matched) console.log('Related examples / 관련 예시');
       for (const hit of hits) console.log(hit.file + ':' + hit.line, hit.text);
     }
   } else if (args.length === 1 && args[0] === '--check') {
     reportCheck(true);
   } else {
+    const details = args[0] === '--examples';
+    if (details) args.shift();
+    if (details && !args.length) {
+      console.error('Supply paths or --changed. / 경로나 --changed를 입력하세요.');
+      process.exit(1);
+    }
     const byDiff = args.length === 1 && args[0] === '--changed';
     const files = byDiff ? changed() : args;
     const names = args.length ? suggest(files) : skills.map(([name]) => name);
     console.log([index, ...names.map(fileOf)].join('\n'));
+    if (details) {
+      const hits = pathExamples(files);
+      if (!hits.length) console.log('No exact path in the examples. / 예제에 해당 경로가 없습니다.');
+      for (const hit of hits) console.log(hit.file + ':' + hit.line, hit.text);
+    }
     if (byDiff && needsGuideCheck(files)) reportCheck();
   }
 }

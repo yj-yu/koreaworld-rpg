@@ -1,0 +1,11 @@
+{ "rows": [
+  {"id":"-11_1/47","n":"월드컵북로7길 석재 건물","was":6.5,"to":17,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_1/681","n":"동교로19길 어두운 벽돌 건물","was":3.8,"to":11,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_2/239","n":"월드컵북로5길 석재 건물","was":4.3,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-11_2/304","n":"월드컵북로5나길 벽돌 건물","was":3.8,"to":14,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_1/322","n":"성미산로7안길 외벽 건물","was":4.3,"to":11,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_1/34","n":"월드컵북로9길 어두운 벽돌 건물","was":3.5,"to":10,"est":1,"source":"road view of Kakao Map, August 2024, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_2/158","n":"동교로17길 밝은 벽돌 건물","was":7.8,"to":13,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_2/243","n":"잔다리로9길 벽돌 건물","was":6.8,"to":12,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-12_2/358","n":"월드컵로 밝은 외벽 건물","was":3.7,"to":12,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

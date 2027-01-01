@@ -151,13 +151,15 @@ const controls = new Map([
   ['5226.3,2880.6,4991.2,2775.3',[null,21.31,[[14,18.18],[29,18.16],[56,17.77],[113,16.55],[129,16.4],[140,16.44],[156,16.72],[174,17.37],[210,19.21],[251,21.11]]]],
 ]);
 
+const jointKey = p => p.map(v=>v.toFixed(2)).join(',');
+
 // Decks without a control meet the controlled deck at a shared end at its height. The difference fades out over their length.
 export function meetControls(rows) {
-  const ends = r => [[0, r.P[0]], [r.P.length-1, r.P.at(-1)]], key = p => p.map(v=>v.toFixed(2)).join(','), set = new Map();
-  for (const r of rows) if (r.constrained) for (const [i,p] of ends(r)) if (!set.has(key(p))) set.set(key(p), r.Y[i]);
+  const ends = r => [[0, r.P[0]], [r.P.length-1, r.P.at(-1)]], set = new Map();
+  for (const r of rows) if (r.constrained) for (const [i,p] of ends(r)) if (!set.has(jointKey(p))) set.set(jointKey(p), r.Y[i]);
   let met = 0;
   for (const r of rows.filter(r => !r.constrained)) {
-    const [a,b] = ends(r).map(([i,p]) => (set.get(key(p)) ?? r.Y[i]) - r.Y[i]), L = r.d.at(-1);
+    const [a,b] = ends(r).map(([i,p]) => (set.get(jointKey(p)) ?? r.Y[i]) - r.Y[i]), L = r.d.at(-1);
     if (Math.max(Math.abs(a), Math.abs(b)) <= .15) continue;
     r.Y = r.Y.map((y,i) => y + a*(1-r.d[i]/L) + b*r.d[i]/L);
     r.constrained = r.met = true; // so that its profile is written
@@ -169,7 +171,15 @@ export const applyRiverGrades = rows => applyGrades(rows, controls);
 // Impose a table of controls on the decks it names, by the four coordinates of their ends. With loose set, a deck that was
 // redrawn since keeps the height of the solver and is only named, so that an edit of one road never stops the build.
 export function applyGrades(rows, controls, loose = false) {
-  const remaining = new Set(controls.keys());
+  const remaining = new Set(controls.keys()), matched = [], heights = new Map();
+  // A null end uses the terrain unless the adjoining surveyed deck already
+  // gives the joint a height. Resolve only actual shared worker vertices.
+  // Ignore old rows with no matching ramp and ambiguous measurements.
+  function tie(p, y) {
+    if (y == null) return;
+    const k = jointKey(p);
+    heights.set(k, heights.has(k) && heights.get(k) !== y ? null : y);
+  }
   for (const r of rows) {
     const key = [...r.P[0],...r.P.at(-1)].map(v=>Math.round(v*10)/10).join(',');
     // The adjoining arm is free for the solver. Its ungraded tile ends at
@@ -181,8 +191,16 @@ export function applyGrades(rows, controls, loose = false) {
     }
     if (!controls.has(key)) continue;
     if (!remaining.delete(key)) throw Error('Duplicate ramp at '+key);
-    const [a,b,knots] = controls.get(key), {d,Y} = r;
-    const table = [[0,a??Y[0]],...knots,[d.at(-1),b??Y.at(-1)]];
+    const [a,b] = controls.get(key);
+    tie(r.P[0],a);
+    tie(r.P.at(-1),b);
+    matched.push([r,key]);
+  }
+  for (const [r,key] of matched) {
+    const [a,b,knots] = controls.get(key), {d,Y,P} = r;
+    const start = a ?? heights.get(jointKey(P[0])) ?? Y[0];
+    const end = b ?? heights.get(jointKey(P.at(-1))) ?? Y.at(-1);
+    const table = [[0,start],...knots,[d.at(-1),end]];
     if (table.some(([x],i)=>i>0 && x<=table[i-1][0])) throw Error('Changed ramp at '+key);
     // Blend each change of slope, preserving both shared endpoints.
     let j=1;

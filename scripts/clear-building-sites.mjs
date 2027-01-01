@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Take the old houses and lanes off the redevelopment zones of Seoul that are building sites today (data/seoul-sites/sites.json).
-// A house goes when its middle lies in the zone, or when at least 6 of 10 corners do. With it go what clear-houses.mjs lists.
-// Lanes (class 4 and up) end EDGE metres inside the outline, so that the street along the zone stays whole. Wider roads stay.
+// A house goes when its middle lies in the zone, when at least 6 of 10 corners do, or when its middle is listed under gone. With it go what clear-houses.mjs lists.
+// Lanes (class 4 and up) end EDGE metres inside the outline, so that the street along the zone stays whole, or right at it where the site says `edge`: 0, its outline being the hoarding. Wider roads stay.
 //   node scripts/clear-building-sites.mjs [--check]
+// The new towers of a zone (its field towers) stay.
 // Then: scripts/bake-seoul-sites.mjs. Running it again changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,14 +11,16 @@ import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk } from '../src/chunk-format.js';
 import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 import { clearHouses } from './lib/clear-houses.mjs';
-import { inRing, readSeoulSites, toRing } from './lib/seoul-sites.mjs';
+import { clearedZones, inRing, newTowers, readSeoulSites, toRing } from './lib/seoul-sites.mjs';
 
-const EDGE = 6, SHORT = 12, GRAZE = 25; // metres; a stub of a lane shorter than SHORT goes too, a lane that dips into a zone for less than GRAZE stays
+const EDGE = 6, SHORT = 12, GRAZE = 25, MOUTH = 4; // metres; MOUTH: what such a lane loses outside, so that a hoarding closes it; a stub of a lane shorter than SHORT goes too, a lane that dips into a zone for less than GRAZE stays
 const ROOT = path.resolve(import.meta.dirname, '..'), at = f => path.join(ROOT, 'public', f), CHECK = process.argv.includes('--check');
 const MAN = at('chunks/manifest.json'), ARCH = at('data/arch-map/index.json');
-const sites = readSeoulSites().map(s => ({ ...s, box: [0, 1].flatMap(k => [Math.min(...s.ring.map(p => p[k])), Math.max(...s.ring.map(p => p[k]))]) }));
+const isNew = newTowers(), sites = clearedZones().map(s => ({ ...s, ring: s.down || s.ring })).map(s => ({ ...s, box: [0, 1].flatMap(k => [Math.min(...s.ring.map(p => p[k])), Math.max(...s.ring.map(p => p[k]))]) }));
 const inBox = (x, z, b) => x > b[0] && x < b[1] && z > b[2] && z < b[3];
-const deep = (x, z) => sites.some(s => inBox(x, z, s.box) && inRing(x, z, s.ring) && toRing(x, z, s.ring) > EDGE);
+const within = (x, z, s) => inBox(x, z, s.box) && inRing(x, z, s.ring);
+const deep = (x, z) => sites.some(s => within(x, z, s) && toRing(x, z, s.ring) > (s.edge ?? EDGE));
+const shutOff = (x, z) => sites.some(s => s.edge === 0 && within(x, z, s));
 
 /** What is left of a lane outside the zones: pieces, or null if it is untouched */
 export function outside(pts) {
@@ -31,10 +34,12 @@ export function outside(pts) {
   for (let i = 0; i < off.length; i++) {
     let j = i; while (off[j]) j++;
     if (j === i) continue;
-    if (i && j < off.length && j - i < GRAZE) off.fill(false, i, j);
+    if (j - i < (i && j < off.length ? GRAZE : 3)) off.fill(false, i, j); // an end a step too deep is the rounding of the last cut
     i = j;
   }
   if (!off.includes(true)) return null;
+  const shut = off.flatMap((v, i) => (v && shutOff(fine[i][0], fine[i][1]) ? [fine[i]] : []));
+  fine.forEach(([x, z], i) => { off[i] ||= shut.some(p => Math.hypot(p[0] - x, p[1] - z) < MOUTH); });
   let run = [];
   const close = () => {
     let len = 0; for (let i = 1; i < run.length; i++) len += Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]);
@@ -109,7 +114,8 @@ for (const [ck, { dec }] of city.chunks) {
     for (let i = 0; i < n; i++) { cx += P[i * 2] / n; cz += P[i * 2 + 1] / n; }
     if (isHiddenFootprint(P)) return;
     const site = near.find(s => {
-      if (inRing(cx, cz, s.ring)) return true;
+      if (isNew(s, cx, cz)) return false;
+      if (inRing(cx, cz, s.ring) || s.gone?.some(([x, z]) => Math.hypot(x - cx, z - cz) < 1)) return true;
       let k = 0; for (let i = 0; i < n; i++) k += inRing(P[i * 2], P[i * 2 + 1], s.ring);
       return k >= n * .6;
     });
@@ -119,5 +125,24 @@ for (const [ck, { dec }] of city.chunks) {
   if (any) lots[ck] = near.map(s => s.ring.flat());
 }
 console.log(`[clear-building-sites] ${lanes} lanes cut, ${posts} posts of asphalt, ${targets.length} houses still stand`, count);
-if (CHECK) process.exit(lanes || posts || targets.length ? 1 : 0);
+// 4. shops in the houses that still stand behind the fence of a zone with a part pulled down (`down`): everybody has moved out
+const empty = readSeoulSites().filter(s => s.down), shut = [];
+for (const [ck, { meta }] of city.chunks) {
+  if (!meta.sFile) continue;
+  const rows = JSON.parse(fs.readFileSync(at('chunks/' + meta.sFile), 'utf8')), rest = rows.filter(([x, z]) => !empty.some(s => inRing(x, z, s.ring)));
+  if (rest.length < rows.length) shut.push({ ck, rest, n: rows.length - rest.length });
+}
+console.log(`[clear-building-sites] ${shut.reduce((a, s) => a + s.n, 0)} shops moved out of fenced zones`);
+if (CHECK) process.exit(lanes || posts || targets.length || shut.length ? 1 : 0);
 if (targets.length) clearHouses({ ROOT, manifest: city.manifest, manTxt: city.manTxt, chunks: city.chunks, targets, lots, bare: (x, z) => sites.some(s => inBox(x, z, s.box) && inRing(x, z, s.ring) && toRing(x, z, s.ring) > 1.5), tag: 'clear-building-sites' });
+if (shut.length) {
+  const txt = fs.readFileSync(MAN, 'utf8'), man = JSON.parse(txt);
+  for (const { ck, rest } of shut) {
+    const meta = man.chunks[ck], file = meta.sFile && at('chunks/' + meta.sFile);
+    if (!file) continue;
+    const left = JSON.parse(fs.readFileSync(file, 'utf8')).filter(r => rest.some(q => q[0] === r[0] && q[1] === r[1] && q[4] === r[4]));
+    if (left.length) { fs.writeFileSync(file, JSON.stringify(left)); meta.s = left.length; } else { fs.unlinkSync(file); delete meta.sFile; delete meta.s; }
+  }
+  man.stats.signs = Object.values(man.chunks).reduce((a, m) => a + (m.s || 0), 0); man.stats.signChunks = Object.values(man.chunks).filter(m => m.sFile).length;
+  fs.writeFileSync(MAN, JSON.stringify(man, null, txt.startsWith('{\n') ? 2 : 0) + (txt.endsWith('\n') ? '\n' : ''));
+}

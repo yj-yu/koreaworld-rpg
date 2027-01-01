@@ -110,6 +110,7 @@ assert.equal(streetWalls().want(1e6, 1e6, 0), undefined);
   globalThis.cancelAnimationFrame ||= () => {}; let send; const wait = new Promise(r => { send = r; }), old = [globalThis.fetch, globalThis.__game];
   globalThis.fetch = async u => { const k = u.pathname.split('/').pop().slice(0, -5); asked.push(k); if (k === 'b') await wait; return Response.json(files[k] || { walls: [] }); };
   globalThis.__game = { streamer: { relief: { night: { value: 0 }, tiles: new Map([[0, tile]]) }, windowRates: [0, 0, 0, 1], collider: {} }, camera: { position }, env: { quality: 'high' } };
+  const real = { ...STREETS }; for (const k in STREETS) delete STREETS[k]; // the two made-up areas lie where a real one is
   Object.assign(STREETS, two);
   const layer = createStorefronts({ THREE }, scene), step = async () => { for (let i = 0; i < 40; i++) { layer.tick(Infinity); if (i < 5) await new Promise(r => setImmediate(r)); } }, owns = x => globalThis.__storefronts.owns(x - 2, 5200);
   try {
@@ -118,7 +119,7 @@ assert.equal(streetWalls().want(1e6, 1e6, 0), undefined);
     send(); await step(); assert.deepEqual([owns(280), owns(440)], [true, true], 'both sides of the border'); assert.equal(scene.children.length, 1, 'one mesh');
     position.x = 470; await step(); position.x = 520; await step(); assert.deepEqual([owns(280), owns(440)], [false, true]); assert.deepEqual(asked, ['a', 'b'], 'no file comes twice on the way');
     position.x = 50000; await step(); assert.equal(scene.children.length, 0); assert.equal(owns(440), false);
-  } finally { layer.dispose(); for (const k in two) delete STREETS[k]; [globalThis.fetch, globalThis.__game] = old; }
+  } finally { layer.dispose(); for (const k in two) delete STREETS[k]; Object.assign(STREETS, real); [globalThis.fetch, globalThis.__game] = old; }
 }
 // The rows of 4.19-ro stand on the pavement of the map as it is now: the script fails when its file is behind
 execFileSync(process.execPath, ['scripts/streets/sailgu-trees.mjs', '--check']);

@@ -11,6 +11,19 @@ let clock = 1e6; performance.now = () => clock += .02; // 기계 빠르기에 �
 const J = f => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')), man = J('public/chunks/manifest.json'), tun = J('public/data/tunnel-roads.json');
 const X = ['road-links', 'side-roads', 'turn-links'].map(n => J(`public/data/${n}.json`));
 const G = buildRoadGraph(man.mapRoads.concat(tun, ...X.map(q => q.roads)), man.places, man.zones, man.mapOW + '0'.repeat(tun.length) + X.map(q => q.ow).join(''), man.mapW, man);
+// At Hajung the one-way slip joins Changjeon-ro before the zebra.
+// Use the existing left through the junction (NGII A2239C702233).
+// A direct cubic from the merge crosses the island below the viaduct.
+{
+  const at = (x, z) => G.nodes.findIndex(n => Math.hypot(x - n[0], z - n[1]) < 1);
+  const slip = at(-4162, 2392), merge = at(-4188, 2374), corner = at(-4160, 2321);
+  const west = at(-4196, 2320), service = at(-4170, 2395);
+  const linked = (a, b) => a >= 0 && b >= 0 && G.nodes[a][3].some(i => !G.edges[i].dead && G.edges[i].v === b);
+  assert.ok(linked(slip, merge) && linked(merge, corner) && linked(corner, west));
+  assert.ok(!linked(merge, west));
+  assert.ok(linked(slip, service) && linked(service, slip), 'both ways along Changjeon-ro');
+}
+
 const ends = G.edges.filter(e => !e.dead && !e.ys && e.c <= 2 && e.u >= 0 && !G.nodes[e.v][3].some(i => G.edges[i].v !== e.u));
 assert.ok(ends.length < 380, `${ends.length} main roads end nowhere`);
 assert.ok(!ends.some(e => Math.hypot(e.pts.at(-2) + 4739, e.pts.at(-1) - 5007) < 12), 'the southbound road at Yeouido Station goes on');

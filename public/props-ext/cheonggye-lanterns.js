@@ -142,13 +142,12 @@ export function meshes(THREE, L, U, low = false) {
   return { body, pool };
 }
 
-export function createCheonggyeLanterns({ THREE: T0 }, scene) {
-  let D = null, F = null, built = null, dead = 0, lit = -1, timer = null, checkAt = 0, mid = null, making = null;
+export function createCheonggyeLanterns({ THREE: T0 }, scene, D) {
+  let built = null, dead = 0, lit = -1, timer = null, checkAt = 0, making = null;
   const U = { uLanLit: { value: 0 }, uLanTime: { value: 0 } };
-  const G = () => window.__game;
-  fetch(new URL('../data/news/events.json', import.meta.url)).then(r => r.json()).then(j => { F = (j?.fest || []).find(f => f.id === 'lantern') || null; }, () => {});
-  fetch(new URL('../data/cheonggyecheon.json', import.meta.url)).then(r => r.json()).then(j => { if (j?.s?.length) { D = j; const f = frame(j, (S0 + S1) / 2); mid = [f.x, f.z]; } }, () => {});
-  const on = () => { const f = forced(); return f != null ? f : inWindow(kstMD(G()?.news?.now?.() ?? Date.now()), F?.d || null); };
+  const G = () => globalThis.__game, mid = frame(D, (S0 + S1) / 2);
+  // The calendar test compares SEASON and HOURS with the news event.
+  const on = () => forced() ?? inWindow(kstMD(G()?.news?.now?.() ?? Date.now()), SEASON);
   const hour = () => { const g = G(); return g?.online?.hour ?? g?.hour ?? g?.clockH?.() ?? 12; };
   function clear() {
     making = null; if (!built) return;
@@ -174,11 +173,11 @@ export function createCheonggyeLanterns({ THREE: T0 }, scene) {
   const api = {
     get built() { return built; },
     update(px, pz) {
-      if (dead || !D) return;
+      if (dead) return;
       const now = performance.now();
       if (now >= checkAt) {
         checkAt = now + 5000;
-        const want = Math.hypot(px - mid[0], pz - mid[1]) < NEAR + (S1 - S0) / 2 && (F || forced() != null) && on();
+        const want = Math.hypot(px - mid.x, pz - mid.z) < NEAR + (S1 - S0) / 2 && on();
         if (want && !built && !making) build(); else if (!want && (built || making)) clear();
       }
       if (built) {

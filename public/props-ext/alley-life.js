@@ -814,7 +814,7 @@ export function createAlleyLife({ THREE }, scene) {
       for (const b of items.sides) { const d = (b[0] - px) ** 2 + (b[2] - pz) ** 2; if (d < rn * rn && !gates.some(q => Math.hypot(q.x - b[0], q.z - b[2]) < 1.6 && b[1] - b[4] / 2 < q.y + 2.7)) near.push([d, b]); }
       for (const q of items.mirrors) {
         const [x, z, yaw] = q;
-        if ((x - px) ** 2 + (z - pz) ** 2 > RM * RM || m >= MAXM || avoid.some(([ax, az, r]) => (ax - x) ** 2 + (az - z) ** 2 < r * r)) continue;
+        if ((x - px) ** 2 + (z - pz) ** 2 > RM * RM || m >= MAXM || globalThis.__marketFloor?.(x, z, 0) || avoid.some(([ax, az, r]) => (ax - x) ** 2 + (az - z) ** 2 < r * r)) continue;
         const y = H(x, z);
         o3.position.set(x, y - .03, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix();
         mirrors.setColorAt(m, col.setRGB(0, 0, 0)); mirrors.setMatrixAt(m++, o3.matrix);

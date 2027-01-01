@@ -1,6 +1,7 @@
 // Players, officials and fans use the same bodies, faces, clothes and recorded
 // movement as residents. Only the ball and sports equipment belong to the park.
 import { teams, sideOf, orderOf } from './teams.js';
+import { number } from './lineup.js';
 import { stands } from './stands.js';
 import { UMPIRES } from '../baseball.js';
 import { clamp } from './diamond.js';
@@ -9,12 +10,12 @@ const {sin,cos,PI,hypot,atan2}=Math;
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
 const action='kbo_play';
 
-export function uniform(look,clubs,key){
+export function uniform(look,clubs,key,reserve=0){
   const fan=key>24, ump=key>20&&!fan;
   const side=fan?key%2:ump?0:sideOf(key);
   const club=teams[clubs[side]];
   // An identity belongs to the batting order, even while fielding.
-  const id=key>20?'kbo-'+key:'kbo-'+club.code+'-'+orderOf(key);
+  const id=key>20?'kbo-'+key:'kbo-'+club.code+'-'+(reserve?'bench-'+reserve:orderOf(key));
   const seed=look.hashOf(id)>>>0;
   const age=ump?36+seed%18:fan?19+seed%43:21+seed%15;
   const profile=look.archAvatar({uuid:id,age},fan&&seed%2?'kr-office-f':'kr-office-m');
@@ -66,7 +67,7 @@ export function batting(step,bunt,height){
 }
 
 function stance(a,q,pic,match){
-  const i=q.i%13,t=match.time,p=match.preview,d=p?.field;
+  const i=q.i%13,t=match.frameTime??match.time,p=match.preview,d=p?.field;
   a.run=false;a.lift=a.turn=a.lean=a.down=0;a.bat=a.mitt=a.hand=null;
   if(pic.batter===q){
     a.bat=batting(pic.step,p?.bunt,p?.pitch.h??.99);
@@ -131,10 +132,10 @@ export function residents(game,parent,clubs,park,low){
       const [mgr,look,{GESTURES},engine]=await library;
       if(gone||!mgr)return;
       GESTURES[action]??={name:action,seconds:0,ease:.09,run:motion};
-      const {profile,opts}=uniform(look,clubs,slot.key);
-      const d=await mgr.makeDouble(profile,{...opts,stillNeeded:needed});
+      const {profile,opts}=uniform(look,clubs,slot.key,slot.reserve);
+      const d=await mgr.makeDouble(profile,{...opts,stillNeeded:()=>needed()&&slots.get(slot.key)===slot});
       if(!d)return;
-      if(gone){d.dispose();return;}
+      if(gone||slots.get(slot.key)!==slot){d.dispose();return;}
       people=engine;
       d.obj.visible=false;
       d.obj.name=opts.id;
@@ -149,16 +150,17 @@ export function residents(game,parent,clubs,park,low){
     }
   }
 
-  function use(key){
+  function use(key,reserve=0){
     let a=slots.get(key);
-    if(!a){a={key,speed:0};slots.set(key,a);}
+    if(a&&a.reserve!==reserve){a.d?.dispose();a=null;}
+    if(!a){a={key,reserve,speed:0};slots.set(key,a);}
     if(!a.d&&!a.wait&&loading<3&&clock>=(a.retry||0)){
       a.wait=true;void dress(a);
     }
     return a;
   }
   function move(q,pic,match,dt){
-    const a=use(q.role),d=a.d;
+    const a=use(q.role,number(match.book?.roster,q.role)),d=a.d;
     if(!d)return;
     const obj=d.obj,dx=q.v-obj.position.x,dz=-q.u-obj.position.z;
     const dist=hypot(dx,dz);

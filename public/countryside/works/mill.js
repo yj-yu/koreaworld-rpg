@@ -15,7 +15,7 @@ const HUSK = [.76, .63, .36];
 const SKIN = .22; // metres the sheet stands before the wall of the map
 
 /** Upright ribs of corrugated sheet on one wall */
-function ribs(S, side, reach, long, y0, y1, col, seed) {
+export function ribs(S, side, reach, long, y0, y1, col, seed) {
   const n = min(26, ceil(long / 1.1));
   for (let k = 0; k < n; k++) panel(S, side, reach + .04, ((k + .5) / n - .5) * long, y0, .1, y1 - y0, tint(col, .84 + .08 * hash(seed, k, side)));
   for (let k = 0; k < 5; k++) panel(S, side, reach + .05, (hash(seed, k, 31 + side) - .5) * (long - 1.5), y0, .9, .5 + 1.1 * hash(seed, k, 35 + side), mix(col, RUST, .45));

@@ -1092,7 +1092,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     line?.seen([stops.length, stops[0]?.x, stops.at(-1)?.z] + ',' + (scene.userData.mxSeoul?.() || []).length); // runs laid before the stops and exits came in are laid again
     // The drive of a fire station (public/traffic-ext/base-buildings.js) stays open for its engine.
     const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version; seenM = scene.userData.marketFloorTurn;
-    const free = (x, z) => !inExit(x, z) && !drive(x, z) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
+    const free = (x, z) => !inExit(x, z) && !drive(x, z) && !globalThis.__marketFloor?.(x, z, 0) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
     const docksAt = open.filter(a => a[0] === 13), room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7) && !docksAt.some(a => d2(x, z, a[1], a[3]) < 12);
     for (const a of S) {

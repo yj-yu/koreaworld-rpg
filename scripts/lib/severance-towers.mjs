@@ -57,6 +57,8 @@ Object.assign(glyphs,{
 Object.assign(glyphs,{더:[15,'71 11 19 79/d0 db/95 d5'],뷰:[14,'21 25 a5 a1/23 a3/07 c7/47 4c/87 8c']});
 // Letters of the towers around Sungnyemun.
 Object.assign(glyphs,{신:[14,'41 06/41 76/b0 b7/28 2b bb']});
+// Letters of Gangdong-gu Office.
+Object.assign(glyphs,{강:[15,'11 71 64 36/b0 b6/b3 d3/57 87 99 8b 5b 49 57'],제:[16,'11 71/41 09/44 79/a0 ab/d0 db/75 a5'],2:[9,'12 31 51 63 64 1b 7b']});
 export const width=(text,k)=>[...text].reduce((s,c)=>s+glyphs[c][0],0)*k;
 // Coverage of a text drawn into a picture: distance in grid units from the nearest stroke at column u, row v.
 export function strokeDistance(text,u,v) {

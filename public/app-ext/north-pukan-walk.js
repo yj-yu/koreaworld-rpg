@@ -27,12 +27,12 @@ export function route(out,d,offset){
   return out;
 }
 
-export function shoes(T,j,scale,track,offset,strides,phase){
-  const limb=reach(T),step=length/strides;
+export function shoes(T,j,scale,track,offset,strides,phase,along=route,metres=length){
+  const limb=reach(T),step=metres/strides;
   const A={},B={},kids=[-1,1].map(s=>({s,
     leg:j['leg'+s],shin:j['shin'+s],shoe:j['shoe'+s],ankle:new T.Vector3()}));
   function target(p,d,s){
-    route(p,d,offset);
+    along(p,d,offset);
     p.x-=p.s*.091*s*scale;p.z+=p.c*.091*s*scale;
   }
   return (P,d,stop)=>{

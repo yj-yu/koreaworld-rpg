@@ -138,3 +138,17 @@ export function paintSeoul(g, { X, Z, scale, s, roads, places, landmarks, buildi
   }
   return placed;
 }
+
+// A large picture that a canvas is about to draw, ready without a pause.
+// An image element is decoded a second time, on the main thread, the first time a 2D canvas draws it: its decode() fills
+// another cache. For the ground of the Seoul map (3901 x 3301) that was 126 ms on an Apple M5, the freeze when the map
+// first opened. A bitmap is decoded off the main thread and a canvas takes it as it is.
+// A bitmap stays decoded until it is closed, about 51 MB for that picture. So it is borrowed for one painting: whoever asks
+// draws it and closes it at once (large-map.js). `bitmap: false` asks for the element, which the browser may drop and decode
+// again as it sees fit. Where memory is short (a touch device) that is what comes anyway, and after any failure as well.
+export function readyPicture(url, view = globalThis, bitmap = true) {
+  const element = () => { const img = new view.Image(); img.src = url; return img.decode().then(() => img); };
+  if (!bitmap || typeof view.createImageBitmap !== 'function' || view.matchMedia?.('(any-pointer: coarse)').matches) return element();
+  return view.fetch(url).then(r => r.ok ? r.blob() : Promise.reject(Error(url + ' ' + r.status)))
+    .then(blob => view.createImageBitmap(blob)).catch(element);
+}

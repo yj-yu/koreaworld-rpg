@@ -50,12 +50,26 @@ import { addDays, realKey, setGameDay } from '../public/lib/game-day.js';
 
 // Place does not decide intent. A resident's disagreement is never evidence
 // about the player, even if the two also know one another at work.
-for (const q of ['직장 친구랑 싸웠어요?', 'Did you have a fight at work?', '우리 동네에서 다퉜어요?'])
+for (const q of ['직장 친구랑 싸웠어요?', 'Did you have a fight at work?', '우리 동네에서 다퉜어요?', 'Have you made up with your friend?',
+  '그 친구한테 사과했어요?', '친구에게 사과를 드렸나요?', 'Did you apologize to your friend?',
+  'Has your friend apologised?', 'Have you two made up?', '친구가 먼저 사과했어요?', '누나한테 사과했어요?', 'Did you owe your friend an apology?'])
   assert.equal(interest(q),'strain',q);
 for (const q of ['우리 싸웠어요?', '저랑 다퉜나요?', '우리 둘은 친구예요?', 'Did we have a fight?',
-  'Did you argue with me at work?', 'Are you my friend?']) assert.equal(interest(q),undefined,q);
+  'Did you argue with me at work?', 'Are you my friend?', '우린 아직 친구야?', '저흰 아직도 친구예요?',
+  '우리 다시 화해할까요?', 'Am I your friend?', 'Did I argue with you?', 'Have we made up with each other?',
+  '우리 친한 사이야?', '우리 좀 화해하자', '우리 둘이 좋은 친구지?', '친구 할래?', '나한테 사과해', '우리 다시 친구하자',
+  '남자친구 있어요?', '여자 친구 있어요?', '사과 얼마예요?', 'Are we still good friends?', 'Can we be friends?',
+  'Will you be my friend?', 'Did you apologize to me?', 'I apologize to you', 'I made up a story',
+  '우리 서로 사과하자', 'Will you accept my apology?', '내가 사과했잖아', '제가 먼저 사과했어요',
+  '나한테도 사과해', '제게 먼저 사과했죠?', '저한테 먼저 사과하세요', '제 사과를 받아 주세요', 'You owe me an apology.',
+  'I want to apologize to you.', 'I should apologise.']) assert.equal(interest(q),undefined,q);
 assert.equal(interest('친구가 이직을 권했어요?'),'career');
 assert.equal(interest('Did you make a friend here?'),'company');
+assert.equal(interest('우리 동네에 친구 있어요?'),'company');
+assert.equal(interest('친구랑 사과를 먹었어?'),'company');
+assert.equal(interest('제가 사과를 사러 간 곳에서 친구를 만났어?'),'company');
+assert.equal(interest('우리 동네에 친한 친구 있어요?'),'company');
+assert.equal(interest('Did our friend visit?'),'company');
 
 const raw = fs.readFileSync('public/data/citizens/capacity.bin');
 const sim = create(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), { econ: false });

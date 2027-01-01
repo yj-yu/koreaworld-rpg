@@ -10,12 +10,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hash } from '../public/nature/kit.js';
 import { packPoints } from '../public/grounds/format.js';
-import { LINES, encode } from '../public/grounds/construction/format.js';
-import { HOARDING } from '../public/grounds/construction/rules.js';
+import { LINES, SIZE, encode } from '../public/grounds/construction/format.js';
+import { HOARDING, LUFFING, craneHeight, standing } from '../public/grounds/construction/rules.js';
 import { createAround } from './lib/grounds/barriers/around.mjs';
 import { createTwins } from './lib/grounds/barriers/clip.mjs';
 import { bodiesOn } from './lib/grounds/construction/bodies.mjs';
-import { DRIVE, besideHomes, gateOf, piecesRound, runsRound } from './lib/grounds/construction/hoarding.mjs';
+import { DRIVE, besideHomes, closedRound, gateOf, linksOf, openAt, piecesRound, runsRound } from './lib/grounds/construction/hoarding.mjs';
 import { NOW, kindOf, neighbours, progress, stageOf, strip, yearOf } from './lib/grounds/construction/kinds.mjs';
 import { createOthers } from './lib/grounds/construction/others.mjs';
 import { createRoom } from './lib/grounds/construction/room.mjs';
@@ -25,11 +25,13 @@ import { lcAt } from './lib/korea-landcover.mjs';
 import { writeGroup } from './lib/grounds/pack.mjs';
 import { around as beside } from './lib/grounds/playgrounds/place.mjs';
 import { area, centroid, inside, smallestRect } from './lib/grounds/shapes.mjs';
+import { grow } from '../public/grounds/golf/surface.js';
 import { readGrounds } from './lib/grounds/source.mjs';
 import { cellOf } from './lib/korea-cells.mjs';
 
 // ids of the sites that the bake looked at and left out, for the ground: scripts/paint-construction-ground.mjs
 const LEFT = new URL('../data/grounds/construction-left-out.json', import.meta.url);
+const WALK = 2.5;          // metres outside the outline where the hoarding of a zone stands whose edge still holds empty houses
 const SQUARE = 4000;      // metres
 const LEAST = 120;        // square metres
 const CORNERS = 60;
@@ -38,7 +40,10 @@ const PART = 170;         // metres of one part of a large site
 const WHOLE = 45000;      // square metres up to which a site is one part
 const BARE = .78;         // share of the parts of wide building land where only earth is moved: a new quarter is built one block after the other
 const FEW = 3;            // things about on such a part
+const DOOR = 5;           // metres, the highest leaves of a gate
 const BARRIER = .8;       // metres, a barrier of plastic or concrete beside earthworks
+const WIDE = { long: 12, high: 5.6 }; // metres of the arched gate of a large site of Seoul
+const PLAIN = 16;       // look of a plain white hoarding, of its arched gates and of white sheets, 17: blue sheets
 const FLATS = 6;          // blocks in one part at most
 
 const dm = v => Math.round(v * 10) / 10;
@@ -97,6 +102,14 @@ function* things(site, ground) {
     yield* alongStrip(ring, strip(ring, size).wide, { room, seed, parked: [], ok });
     return;
   }
+  // the finished frames are buildings of the city, and only their cranes are drawn here
+  for (const [i, [x, z]] of (site.cranes || []).entries()) {
+    const [long, wide] = SIZE.crane;
+    const mast = { x, z, yaw: 0, long, wide };
+    if (!room.fits(mast, .6, 1.5)) throw Error(`no room for the crane at ${x}, ${z}`);
+    room.take(mast, .6);
+    yield { kind: 'crane', x, z, type: LUFFING, yaw: 2 * Math.PI * hash(seed, i, 68), reach: 45, high: craneHeight(standing({ kind: 'tower', floors: near.most, built: near.most }), i % 2), look: Math.floor(hash(seed, i, 69) * 16) };
+  }
   let n = 0;
   for (const part of partsOf(rect, size)) {
     const own = seed + 101 * n++;
@@ -105,21 +118,23 @@ function* things(site, ground) {
     const use = useOf(kind, own);
     const at = kind === 'town' ? Math.min(.97, Math.max(.02, share + .5 * (hash(own, 2, 64) - .5))) : share;
     const here = parked.filter(([x, z]) => Math.hypot(x - part.x, z - part.z) < Math.hypot(part.long, part.wide) / 2).map(p => p[3]);
-    if (use !== 'earth') yield* bodiesOn(part, { kind: use, room, near, area: land, share: at, seed: own, most: use === 'flats' ? most : 3, blocks, ok });
+    if (use !== 'earth' && !site.stands) yield* bodiesOn(part, { kind: use, room, near, area: land, share: at, seed: own, most: use === 'flats' ? most : 3, blocks, ok });
     yield* aboutYard(part, { room, stage: use === 'earth' ? 'earth' : stageOf(at), area: land, seed: own, parked: here, most: kind === 'town' && use === 'earth' ? FEW : Infinity, ok });
   }
 }
 
 /** Its hoarding or barriers, and the gate with what belongs to it */
 function* edges(site, { room, around, twins, others, lines, ok }) {
-  const { ring, size, kind, seed, city } = site;
-  const highAt = at => (city || besideHomes(at) ? HOARDING.high : HOARDING.low);
+  const { ring, size, kind, seed, city, hoarding, entry } = site; // hoarding: height and entry: [x, z] where they were seen
+  const highAt = at => hoarding || (city || besideHomes(at) ? HOARDING.high : HOARDING.low);
+  if (site.fence) return yield* seenEdges(site, closedRound(ring, { around, why: others.why }), room, ok);
   const runs = runsRound(ring, { size: city ? Math.min(size, DISTRICT) : size, room, around, twins, why: others.why });
   for (const P of runs) twins.add(P);
   const low = kind === 'road' || (kind === 'earth' && size > 20000);
-  const gate = low ? null : gateOf(runs, lines, ring);
-  const look = Math.floor(hash(seed, 4, 65) * 16);
-  for (const points of piecesRound(runs, gate)) {
+  const gate = low ? null : gateOf(runs, lines, ring, entry);
+  const look = site.look ?? Math.floor(hash(seed, 4, 65) * 16);
+  const links = city ? linksOf(runs, ring, { around, why: others.why }) : [];
+  for (const points of piecesRound([...runs, ...links], gate)) {
     for (let i = 1; i < points.length; i++) {
       const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
       room.take({ x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(az - bz, bx - ax), long: Math.hypot(bx - ax, bz - az), wide: .3 }, .5);
@@ -129,9 +144,29 @@ function* edges(site, { room, around, twins, others, lines, ok }) {
   }
   if (!gate) return;
   const [x, z] = [gate.x, gate.z].map(dm);
-  yield { kind: 'gate', x, z, yaw: gate.yaw, long: DRIVE, high: highAt([x, z]), look };
+  yield { kind: 'gate', x, z, yaw: gate.yaw, long: DRIVE, high: Math.min(DOOR, highAt([x, z])), look };
   if (size > 900) yield* atGate(gate, room, ok);
   yield* offices(gate, room, size, seed, ok);
+}
+
+/** A site whose hoarding, gates and covered heaps are known from pictures (data/seoul-sites/sites.json) */
+function* seenEdges({ size, seed, fence, gates: places, leaves, covered }, runs, room, ok) {
+  const gates = places.map(at => openAt(runs, at, leaves || WIDE.long));
+  for (const points of piecesRound(runs, null)) {
+    const [x, z] = middle(points);
+    yield { kind: 'hoarding', x, z, points, high: fence([x, z]), look: PLAIN };
+  }
+  for (const [i, gate] of gates.entries()) {
+    const [x, z] = [gate.x, gate.z].map(dm);
+    yield { kind: 'gate', x, z, yaw: gate.yaw, ...(leaves ? { long: leaves, high: fence([x, z]), look: PLAIN + 1 } : { ...WIDE, look: PLAIN }) };
+    yield* atGate(gate, room, ok);
+    if (!i) yield* offices(gate, room, size, seed, ok);
+  }
+  for (const [x, z, turn, long, wide, high, blue] of covered) {
+    const heap = { kind: 'heap', x, z, yaw: turn * Math.PI / 180, long, wide, high, look: PLAIN + blue };
+    room.take(heap, 1);
+    yield heap;
+  }
 }
 
 /** Sites of the source with their outline, square by square so that the ground round them is read once */
@@ -165,7 +200,7 @@ function smaller(sites, site) {
   return sites.filter(o => o.box[0] < x1 && o.box[1] > x0 && o.box[2] < z1 && o.box[3] > z0 && (o.size < site.size || (o.size === site.size && o.id < site.id))).map(o => o.ring);
 }
 
-/** city: sites of Seoul (scripts/bake-seoul-sites.mjs) are fenced all round, high, and worked on everywhere */
+/** city: sites of Seoul (scripts/bake-seoul-sites.mjs) are fenced all round, high, and worked on everywhere, also where houses stand close on every side */
 export function plan({ sites, count, meta } = readSites()) {
   const [around, twins, others] = [createAround(), createTwins(), createOthers()];
   const [rows, kept, left, blocks] = [[], [], [], []]; // blocks: the flats of all sites, for their light
@@ -177,7 +212,7 @@ export function plan({ sites, count, meta } = readSites()) {
     const parked = [...others.parked(x0, z0, x1, z1)];
     const room = createRoom(ring, { buildings: [...buildings, ...smaller(sites, site)], lines, spots: parked }, size);
     const { under, close } = room.covered(FINISHED.near);
-    if (kind !== 'road' && (under > FINISHED.under || close > FINISHED.close) || others.course(ring, site.box)) {
+    if (kind !== 'road' && !site.stands && (under > FINISHED.under || (!site.city && close > FINISHED.close)) || others.course(ring, site.box)) {
       count.finished++;
       left.push(site.id);
       continue;
@@ -191,7 +226,14 @@ export function plan({ sites, count, meta } = readSites()) {
       });
     };
     const ground = { room, around, twins, others, lines, parked, blocks, ok };
-    const own = [...edges(site, ground), ...things(site, ground)];
+    const whole = site.down && (area(ring) > 0 ? ring : [...ring].reverse());
+    // the hoarding of such a zone stands on the pavement, before the walls of the empty houses
+    const own = [...edges(site.down ? { ...site, ring: grow(whole, WALK) } : site, ground)];
+    // where only a part is pulled down, work goes on there and the hoarding goes round the houses that still stand
+    if (site.down) {
+      const spots = [...parked, ...own.filter(s => !LINES.has(s.kind)).map(s => [s.x, s.z, Math.hypot(s.long || 6, s.wide || 3) / 2])];
+      own.push(...things({ ...site, ring: site.down, size: Math.abs(area(site.down)) }, { ...ground, room: createRoom(site.down, { buildings, lines, spots }, size) }));
+    } else own.push(...things(site, ground));
     if (!own.length) {
       count['nothing free']++;
       left.push(site.id);

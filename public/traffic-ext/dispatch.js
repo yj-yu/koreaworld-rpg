@@ -719,7 +719,13 @@ export function createDispatch(c) {
     if (run.post && ag.active && ag.spawnN === run.spawn && ag.condition !== 0) { ag.off = lent.includes(ag); ag.respawn = 1; } // 안 보일 때 빠진다
     try { run.o.onEnd?.(run, w); } catch (e) { console.warn('[dispatch]', e); }
   }
-  function stand(run) { const m = run.ag.motion; if (run.ag.wild) run.ag.wild = run.ag.sr = false; m[1] = 0; m[2] = HOLD; run.ag.sig = 3; run.ag.quiet = run.quiet = true; run.state = 'there'; run.left = 0; run.stopped = clock; }
+  function stand(run) {
+    // A near stop can complete while a detour is still being planned.
+    // Release its search before onStop can send this vehicle out again.
+    run.search = run.turn = null; run.jam = run.rest = run.misses = 0;
+    const m = run.ag.motion; if (run.ag.wild) run.ag.wild = run.ag.sr = false;
+    m[1] = 0; m[2] = HOLD; run.ag.sig = 3; run.ag.quiet = run.quiet = true; run.state = 'there'; run.left = 0; run.stopped = clock;
+  }
   /** 지금 가는 쪽 앞길에서 설 자리(onward). 뒤나 맞은편 자리를 골라 동네를 한 바퀴 돌지 않게 한다. 없으면 null */
   function ahead(run, o, to) {
     const [, , , , x, , z, tx, tz] = run.ag.motion, on = 30 + offKerb(run.ag) * 8, { ok } = o;
@@ -853,7 +859,9 @@ export function createDispatch(c) {
       if (calm && ag.edge === run.plan.e && (d < 1.2 && m[1] < .4 || run.still > 40 && d < 15) && offKerb(ag) > KERB * (ag.wild ? 1 + (run.passed || 0) : 1) && passOn(run)) continue; // 총알택시는 지나칠 때마다 조금 더 떨어진 데서도 내려 준다
       if (d < 1.2 && m[1] < .4 || calm && run.still > 40 && d < 15 && ag.edge === run.plan.e || !calm && (NEARLY.some(([t, r]) => run.still > t && d < r) && ag.edge === run.plan.e && near >= run.o.min || run.still > BESIDE[0] && near < max(BESIDE[1], !run.carry && run.walk || 0) && abs(m[5] - run.y) < 3)) { if (calm || !kerb.begin(run) || run.o.early) arrive(run); }
       else if (run.carry) { if (run.sat > ride) failed(run, 'stuck'); }
-      else if (run.still > JAM && d > 90 && c.canRetire(ag, px, pz) && !(run.hop > now)) hop(run, now);
+      // A delayed path still starts at the stopped vehicle. Moving the
+      // vehicle now would discard the path and restart the same wait.
+      else if (!run.search && run.still > JAM && d > 90 && c.canRetire(ag, px, pz) && !(run.hop > now)) hop(run, now);
       else if (run.still > (KINDS[run.kind]?.still ?? 45)) end(run, 'stuck');
     }
     for (const s of services) try { s.frame?.(dt, now, addOb); } catch (e) { if (!s.bad) console.warn('[dispatch]', s.bad = e); }

@@ -1,4 +1,4 @@
-import { visitor } from '../lib/visitor.js';
+import { samePlayer, visitor } from '../lib/visitor.js';
 
 // Persistent admission is independent of the lifetime of a park mesh.
 // If browser storage is unavailable, keep today's ticket for this game.
@@ -63,6 +63,17 @@ export function finishRide(ride, state, keys, leave) {
   return true;
 }
 
+// A teleport ends the visit but can leave the ride's chase distance
+// on the same walking camera. Remember who actually chose that view.
+export function nextSeatView(g, ride, outside) {
+  const st = g().st;
+  if (!atSeat(st, ride)) return;
+  ride.ownsView ??= samePlayer({ G: g });
+  ride.inside = !ride.inside;
+  ride.view.inside = ride.inside || !!ride.close;
+  st.camDist = ride.zoom = ride.inside ? ride.dist : Math.max(ride.dist, outside);
+}
+
 // Another seat or a teleport may have taken over during the last frame.
 export function releaseSeat(game, ride, landing) {
   const st = game.st, seated = st.seat === ride.ctl, looking = st.airView === ride.view;
@@ -73,7 +84,11 @@ export function releaseSeat(game, ride, landing) {
   if (st.seat || st.airView) return;
   const who = game.getPerson?.();
   if (who) who.visible = st.mode !== 'drive';
-  if (st.mode !== 'walk' || !ride.current()) return; // leave the new camera alone
+  if (st.mode !== 'walk') return;
+  if (!ride.current()) {
+    if (seated && looking && !st.metro && ride.ownsView?.() && st.camDist === ride.zoom) st.camDist = ride.dist;
+    return;
+  }
   st.camPitch = Math.max(-.6, Math.min(.5, st.camPitch));
   if (ride.dist) st.camDist = ride.dist;
   if (returning) {

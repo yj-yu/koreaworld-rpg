@@ -187,9 +187,12 @@ export function createCrew(c, { blows = null, own = false } = {}) {
     o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
     const m = member(id, n, { x, y, z, yaw, r });
     // 몸을 못 받아도 인형을 대신 세우지 않는다. 일은 LATE초 안에 시작하고, 몸은 받는 대로 그 자리에 나타난다(n.keep)
-    const go = () => { if (m.gone || m.ready) return; clearTimeout(late); m.ready = true; scene.add(o); }, late = setTimeout(go, LATE * 1000); late?.unref?.(); loadPerson(n, look => dress(look, id)).then(go);
+    const go = () => { if (m.gone || m.ready) return; stopWait(m); m.ready = true; scene.add(o); };
+    m.late = setTimeout(go, LATE * 1000); m.late?.unref?.();
+    loadPerson(n, look => dress(look, id)).then(go);
     return m;
   }
+  function stopWait(m) { if (m.late != null) { clearTimeout(m.late); m.late = null; } }
   function member(id, n, at) {
     const o = n.o, m = createWalker(env, at);
     Object.assign(m, {
@@ -206,7 +209,7 @@ export function createCrew(c, { blows = null, own = false } = {}) {
         }
         out[0] = m.x - cos(m.yaw) * .27 * size; out[1] = m.y + .72 * size; out[2] = m.z + sin(m.yaw) * .27 * size; return out;
       },
-      remove() { if (m.gone) return; m.gone = true; hush(m); const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
+      remove() { if (m.gone) return; m.gone = true; stopWait(m); hush(m); const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
     });
     list.push(m);
     return m;
@@ -216,7 +219,7 @@ export function createCrew(c, { blows = null, own = false } = {}) {
     n.own = !!blows || own; n.pose = { gesture: 'none', yaw }; const m = member(id, n, { x, y, z, yaw, r }); m.ready = true; if (!n.o.parent) scene.add(n.o); return m;
   }
   /** 몸은 남기고 명단에서만 뺀다(차에 앉은 사람은 차가 움직인다). 돌려받은 n은 부른 쪽이 releaseCitizen으로 치운다 */
-  function give(m) { const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); m.gone = true; m.act(null); return m.n; }
+  function give(m) { const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); m.gone = true; stopWait(m); m.act(null); return m.n; }
   function struck(m, dt, car, PC) {
     const hit = touch(PC, m, .32, dt);
     if (!(hit?.speed > 2.2)) return;

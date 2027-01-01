@@ -233,6 +233,7 @@ export function installSlab(site,asset,coll,shapes,walls) {
   };
   installRetail({x,z,dem:heightAt(x,z),fitHeight,origin:manifest.origin,addresses:site.pins},{
     id,name,gu:site.gu,h,r,near:site.near??1250,pre:site.near?120:330,ev:site.near?350:750,emissiveNight:1.05,walkableRoof:true,yOff:undefined, // a lift of the model it replaces does not fit this one
+    ...(site.treePts && {trees:site.trees,treePts:site.treePts}),          // the game's own trees round the building, [x, z, height] from its middle
     coll:coll.map(c=>({...c,pts:c.pts.map(p=>p.map(v=>+v.toFixed(2)))})),
   },asset,shapes.map(([cx,y,cz,w,H,d,ry,color])=>
     ['b',fixed(cx),y,fixed(cz),fixed(w),fixed(H),fixed(d),fixed(ry),color]),english,walls);

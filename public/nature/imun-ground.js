@@ -65,10 +65,10 @@ export function* planted(e, step) {
   return maps.map(bits => (x, z) => { const i = floor((x - e.o[0]) * 2), j = floor((z - e.o[1]) * 2); return i >= 0 && j >= 0 && i < W && j < D && (bits[j * W + i >> 3] >> (j * W + i & 7) & 1) === 1; });
 }
 /** Things of an estate as sites. Long rows are cut in lengths, each is drawn for itself */
-export function thingsOf(e) {
-  const out = [], add = (kind, x, z, turn, size, r) => out.push({ k: `${e.id}.${out.length}`, kind, x, z, yaw: turn * PI / 180, size, r, shapes, estate: e.id, seed: out.length + e.id * 100 });
+export function thingsOf(e, kit = shapes) {
+  const out = [], add = (kind, x, z, turn, size, r) => out.push({ k: `${e.id}.${out.length}`, kind, x, z, yaw: turn * PI / 180, size, r, shapes: kit, estate: e.id, seed: out.length + e.id * 100 });
   for (const [kind, x, z, turn, ...size] of e.things) {
-    if (kind !== 'wall' && kind !== 'stones') { add(kind, x, z, turn, size, shapes.REACH[kind] || 3); continue; }
+    if (kind !== 'wall' && kind !== 'stones') { add(kind, x, z, turn, size, kit.REACH[kind] || 3); continue; }
     for (let i = 0; i + 3 < size.length; i += 2) {
       const [ax, az, bx, bz] = size.slice(i, i + 4), l = hypot(bx - ax, bz - az), n = max(1, round(l / 12));
       for (let k = 0; k < n; k++) { const p = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x, z] = p((k + .5) / n); add(kind, x, z, Math.atan2(az - bz, bx - ax) * 180 / PI, [l / n], l / n / 2); }
@@ -77,8 +77,9 @@ export function thingsOf(e) {
   return out;
 }
 
-export async function createPlan(env) {
-  const head = read(await env.unzip('nature/imun-ground.bin')), { THREE, scene } = env, G = () => globalThis.__game, run = g => globalThis.__koopWork?.run(g) ?? Promise.resolve().then(() => { let r; do r = g.next(); while (!r.done); return r.value; });
+/** file: the ground to lay, kit: the module that draws what stands on it. Another estate brings its own (daejo-estate.js) */
+export async function createPlan(env, file = 'nature/imun-ground.bin', kit = shapes) {
+  const head = read(await env.unzip(file)), { THREE, scene } = env, G = () => globalThis.__game, run = g => globalThis.__koopWork?.run(g) ?? Promise.resolve().then(() => { let r; do r = g.next(); while (!r.done); return r.value; });
   const S = scene || G().scene, look = shapes.season(); let dead = false; const masks = new Map(), at = new Map();
   for (const e of head.estates) run(planted(e, head.step)).then(f => { masks.set(e, f); });
   const gap = (e, x, z) => hypot(max(e.box[0] - x, 0, x - e.box[2]), max(e.box[1] - z, 0, z - e.box[3]));
@@ -102,7 +103,7 @@ export async function createPlan(env) {
     edges: (x0, z0, x1, z1) => head.estates.flatMap(e => e.edges.filter(L => L.some((v, i) => i % 2 === 0 && v > x0 && v < x1 && L[i + 1] > z0 && L[i + 1] < z1))),
   };
   return {
-    head, things: head.estates.flatMap(thingsOf), meshes: () => [...at.values()].map(s => s.pool?.mesh).filter(Boolean),
+    head, things: head.estates.flatMap(e => thingsOf(e, kit)), meshes: () => [...at.values()].map(s => s.pool?.mesh).filter(Boolean),
     tick(x, z) {
       const g = G(), fill = g?.streamer?.mats?.road?.emissive;
       for (const e of head.estates) { const d = gap(e, x, z); if (d < 700 && !at.has(e) && ready(e)) lay(e); else if (d > 900 && at.has(e)) { at.get(e).pool?.dispose(); at.delete(e); } }

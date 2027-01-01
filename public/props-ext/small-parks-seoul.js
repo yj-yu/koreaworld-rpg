@@ -20,8 +20,8 @@ import { dropTurn, nextTurn } from '../lib/build-turn.js';
 export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술관']);
 // Grounds of palaces and shrines, which the map also calls small parks: no exercise machines, pergolas or rows of trees. Middle of the outline (x, z).
 // In order: pond of Changgyeonggung, forecourt of Changdeokgung, Unhyeongung, Munmyo, the altar Hwangudan, the shrine of Dongmyo, the plaza of Sungnyemun (sand and lawn: public/sites/namdaemun-alleys-plaza.js),
-// the level plaza before the Shinsegae main store (public/sites/shinsegae-square.js).
-const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722], [-253, 763.5], [246.5, 566.5]];
+// the level plaza before the Shinsegae main store (public/sites/shinsegae-square.js), the square of Myeonmok station (public/sites/myeonmok-square.js).
+const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722], [-253, 763.5], [246.5, 566.5], [9626, -2456.5]];
 // A plain loop: this runs for every park of the city whenever the list near the player is laid out again, and must leave nothing behind for the collector.
 export const isSmallPark = p => {
   if (OPEN_LAWN.has(p.nm)) return false;

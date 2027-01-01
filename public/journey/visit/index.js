@@ -8,6 +8,7 @@ import { createSurf } from './surf.js';
 import { createSunrise } from './sunrise.js';
 import { createHanbok, localHanbok } from './hanbok.js';
 import { createArchery } from './archery.js';
+import { visitor } from '../../lib/visitor.js';
 import { createPhoto } from './photo.js';
 import { createTour } from './tour.js';
 import { createClimb } from './climb.js';
@@ -48,19 +49,36 @@ export function createVisit(o) {
   }
   function leave() { for (const a of acts) try { a.dispose?.(); } catch (e) { console.warn('[visit]', e); } kit.dispose(); circle = site = kit = null; acts = []; }
   function open() {
-    seen = true; const P = G.st.pos; G.interact.show(`${site.name}에서 할 일`, byHand('고르면 지도에 표시해요. 표지판 앞에서 F를 눌러 시작해요', '고르면 지도에 표시해요. 표지판 앞에서 단추를 눌러 시작해요'), offered().map(a => { const d = Math.hypot(a.at.x - P.x, a.at.z - P.z); return [`${a.icon} ${a.name}`, a.id === 'surf' ? a.hint : [L(a.hint), d > 30 && a.id !== 'tour' ? `${Math.round(d / 10) * 10} m` : ''].filter(Boolean).join(', '), () => go(a)]; }));
+    const here = visitor({ G: () => G });
+    seen = true; const P = G.st.pos; G.interact.show(`${site.name}에서 할 일`, byHand('고르면 지도에 표시해요. 표지판 앞에서 F를 눌러 시작해요', '고르면 지도에 표시해요. 표지판 앞에서 단추를 눌러 시작해요'), offered().map(a => { const d = Math.hypot(a.at.x - P.x, a.at.z - P.z); return [`${a.icon} ${a.name}`, a.id === 'surf' ? a.hint : [L(a.hint), d > 30 && a.id !== 'tour' ? `${Math.round(d / 10) * 10} m` : ''].filter(Boolean).join(', '), () => go(a, here)]; }));
   }
-  function go(a) {
-    if (a.available === false) return;
+  function go(a, here) {
+    const current = () => here() && acts.includes(a) && a.available !== false;
+    if (!current()) return;
     const P = G.st.pos; if (a.id === 'tour') return void a.start(); if (a.id === 'surf') return void kit.say('🌊 바다 쪽으로 걸어가면 돼요'); const d = Math.hypot(a.at.x - P.x, a.at.z - P.z);
-    if (d < 9 && a.start) { setTimeout(() => a.start(), 60); return; } if (G.map) G.map.dest = { x: a.at.x, z: a.at.z, label: a.name }; kit.say(`🧭 ${a.name}: 지도에 표시했어요`);
+    if (d < 9 && a.start) {
+      setTimeout(() => { if (current() && kit.afoot() && !G.st.seat && kit.away(a.at) < 9) a.start(); }, 60);
+      return;
+    }
+    if (G.map) G.map.dest = { x: a.at.x, z: a.at.z, label: a.name }; kit.say(`🧭 ${a.name}: 지도에 표시했어요`);
   }
   function near(x, z, out) {
     if (!site || !kit.afoot()) return;
+    const start = out.length;
     let n = 0;
     for (const a of acts) if (a.available !== false) { ++n; a.near?.(out); }
-    if (G.st.seat || !n) return;
-    if (G.st.sink > .02) return; if (!seen && since > 3 && since < 60 || still > 6) out.push({ kind: 'visit-list', x, z, d: 4, r: 9, low: 1.5, icon: '🧭', label: `여기서 할 일 ${n}가지`, run: open });
+    if (n && !G.st.seat && !(G.st.sink > .02) && (!seen && since > 3 && since < 60 || still > 6))
+      out.push({ kind: 'visit-list', x, z, d: 4, r: 9, low: 1.5, icon: '🧭', label: `여기서 할 일 ${n}가지`, run: open });
+    // A prompt can survive a body switch, a new seat or a trip out of town.
+    if (out.length === start) return;
+    const here = kit.here(), seat = G.st.seat ?? null;
+    for (let i = start; i < out.length; i++) {
+      const q = out[i], run = q.run;
+      q.run = candidate => {
+        if (!here() || !kit.afoot() || (G.st.seat ?? null) !== seat || kit.away(q) > q.r) return false;
+        return run(candidate);
+      };
+    }
   }
   let asked = false;
   return {

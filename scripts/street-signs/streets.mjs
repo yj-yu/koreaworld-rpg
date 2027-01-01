@@ -2,6 +2,8 @@
 export const STREETS = [
   'apgujeong',
   //
+  'cartoon',
+  //
   'euljiro',
   //
   'gangnam',

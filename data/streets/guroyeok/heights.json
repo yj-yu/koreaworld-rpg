@@ -1,0 +1,13 @@
+{ "rows": [
+  {"id":"-16_13/208","n":"공원로8길 석재 건물","was":4.3,"to":18.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_14/236","n":"공원로11길 석재 건물","was":7,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_14/341","n":"구로중앙로34길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_14/464","n":"새말로 어두운 외벽 건물","was":5,"to":8,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-17_14/525","n":"새말로6길 어두운 벽돌 건물","was":3.8,"to":10,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/137","n":"구로역 앞 외벽 건물","was":17.5,"to":21,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/14","n":"구로역 앞 유리 건물","was":12,"to":60,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/143","n":"구로역 앞 밝은 외벽 건물","was":17.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/18","n":"벚꽃로 어두운 유리 건물","was":12,"to":60,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/66","n":"구로역 앞 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"},
+  {"id":"-18_14/72","n":"경인로 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2027-01-01, top read in the picture, within about 3 m"}
+] }

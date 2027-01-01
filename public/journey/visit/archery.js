@@ -2,6 +2,7 @@
 // turns slowly and arms that tire decide the rest (core.js). The range is shorter than the 145 m of the sport, as for visitors.
 import { RECOVER } from './moves.js';
 import { byHand } from './kit.js';
+import { visitor } from '../../lib/visitor.js';
 import { BOW, flight, lift, power, tremble, points, why, windAt, archeryReward } from './core.js';
 const { sin, cos, PI, hypot, min, max, abs, atan2 } = Math, LEAN = .262, MIN_DRAW = .25;
 const KEY = () => ['KeyF', 'KeyE'].some(k => globalThis.__game.keys.has(k)), WORD = { short: '짧았어요. 끝까지 당겨요', left: '왼쪽으로 빗나갔어요', right: '오른쪽으로 빗나갔어요', high: '조금 높았어요', low: '조금 낮았어요' };
@@ -34,16 +35,43 @@ export function createArchery(kit, site, ll) {
   const shaft = (tip, dir) => { A.copy(tip).addScaledVector(dir, -.80); rod(A, tip, .009); B.copy(A).addScaledVector(dir, .13); rod(A, B, .034); };
   let bones = null, who = null; function hand(side) { const p = G.getPerson?.(); if (!p) return null; const body = kit.body() || p; if (who !== body) { who = body; bones = {}; body.traverse(o => { if (/^Wrist\.?[LR]$/.test(o.name)) bones[o.name.at(-1)] ||= o; }); } const b = bones[side]; return b ? b.getWorldPosition(new THREE.Vector3()) : null; }
 
-  async function begin() {
-    if (on || at.y == null || G.interact?.open) return; if (!await kit.pay(BOW.price)) return; tools();
+  // The sign reaches five metres. The activity menu also works a little
+  // farther out. Keep the same visitor and distance until the wallet opens.
+  let closed = false, pending;
+  function offer(reach) {
+    const here = visitor({ G: () => G });
+    const ready = () => !closed && !on && at.y != null && here() && kit.afoot() &&
+      !st.seat && !st.airView && !G.interact?.open && kit.away(at) < reach;
+    return async () => {
+      if (pending?.() || !ready()) return;
+      pending = ready;
+      try {
+        await kit.pay(BOW.price, () => pending === ready && ready(), () => begin(here));
+      } finally {
+        if (pending === ready) pending = null;
+      }
+    };
+  }
+  function begin(here) {
+    tools();
     const run = on = { left: BOW.arrows, total: 0, hits: 0, state: 'rest', t: 0, k: 0, stuck: [], fly: null, wait: 0, hot: 0, aim: { yaw: 0, pitch: 0 } }; P.x = at.x; P.z = at.z; P.y = at.y; st.yaw = at.yaw; st.camYaw = at.yaw + PI; st.camPitch = 0;
     hud = document.createElement('div'); hud.id = 'visit-bow'; hud.innerHTML = '<i></i><p><span class="w"></span><b class="n"></b></p>'; document.body.append(hud); run.doing = { do: 'draw_bow', side: 'R', still: true, arg: { k: 0, up: 0, tired: 0 }, fresh: true };
-    run.free = kit.hold(() => { if (kit.moving() && run.state === 'rest' && run.t > .6) { end(); return false; } st.yaw = PI + st.camYaw; return on === run; }); st.seat.doing = run.doing;
+    run.here = here;
+    run.current = () => !closed && here() && st.seat === run.seat && st.airView === run.camera && kit.afoot();
+    run.free = kit.hold(() => {
+      if (on !== run) return false;
+      if (!run.current() || (kit.moving() && run.state === 'rest' && run.t > .6)) { end(); return false; }
+      st.yaw = PI + st.camYaw;
+      return true;
+    });
+    run.seat = st.seat;
+    run.seat.doing = run.doing;
     run.view = kit.view((cam, tgt) => { const y = st.camYaw, p = st.camPitch, k = run.k, tall = cam.aspect < 1, side = tall ? .30 : .42, back = tall ? 2.3 - .5 * k : 1.25 - .45 * k, f = [-sin(y) * cos(p), -sin(p), -cos(y) * cos(p)], r = [cos(y), 0, -sin(y)]; cam.position.set(P.x + r[0] * side - f[0] * back, P.y + 1.62 + .10, P.z + r[2] * side - f[2] * back); const D = 30; tgt.set(P.x + f[0] * D, P.y + 1.55 + f[1] * D, P.z + f[2] * D); const fov = 46 - 16 * k; if (abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); } });
-    kit.say(byHand('🏹 F로 시위를 당기고, 한 번 더 누르면 쏴요. 화면을 움직여 겨눠요', '🏹 단추로 시위를 당기고, 한 번 더 누르면 쏴요. 화면을 밀어 겨눠요')); kit.loop(frame); wind();
+    run.camera = st.airView;
+    kit.say(byHand('🏹 F로 시위를 당기고, 한 번 더 누르면 쏴요. 화면을 움직여 겨눠요', '🏹 단추로 시위를 당기고, 한 번 더 누르면 쏴요. 화면을 밀어 겨눠요')); run.stop = kit.loop(frame); wind();
   }
   function wind() { if (!hud || !on) return; const w = windAt(performance.now()), a = abs(w[0]); hud.querySelector('.w').textContent = `${a < .4 ? '🍃 바람 잔잔' : w[0] > 0 ? '바람 ➡️' : '바람 ⬅️'}${a < .4 ? '' : ' ' + a.toFixed(1) + ' m/s'}`; hud.querySelector('.n').textContent = `${on.left}발 남음, ${on.total}점`; }
-  function press() { const r = on; if (!r || r.down) return; r.down = KEY();          // a key held down draws once and does not shoot by itself
+  function press() { const r = on; if (!r || r.down || !r.current()) return; r.down = KEY();          // a key held down draws once and does not shoot by itself
     if (r.state === 'rest' && r.left > 0 && !r.fly) {
       // A short miss can leave time to start another shot. Return to
       // the string by the earliest possible release of that arrow.
@@ -62,11 +90,16 @@ export function createArchery(kit, site, ll) {
   }
   const world = (p, o) => { const f = [sin(at.yaw), cos(at.yaw)], r = [-f[1], f[0]]; return o.set(at.x + r[0] * p[0] + f[0] * p[2], at.y + 1.55 + p[1], at.z + r[1] * p[0] + f[1] * p[2]); };
   function land(r) {
+    // One paid round can have ten arrows. The first landing completes a shot,
+    // even if the arrow falls short. Drawing or leaving in flight earns nothing.
+    if (!r.last) kit.fun();
     const f = r.fly, d = new THREE.Vector3(), tip = new THREE.Vector3(), a = new THREE.Vector3(); r.fly = null; const e = f.path.at(-1), b = f.path[max(0, f.path.length - 6)]; world(e, tip); world(b, a); d.subVectors(tip, a).normalize(); if (f.pts) tip.addScaledVector(d, .10); else if (!f.hit.short) { tip.addScaledVector(d, 1.5); tip.y = at.board.y + .12; } r.stuck.push([tip, d]); r.total += f.pts; r.last = f;
     const pan = [at.board.x, at.board.z]; if (f.pts) { r.hits++; kit.cue('step_land', .5, ...pan, { rate: 1.3 }); kit.say(f.pts === 5 ? '🎯 관중! 한가운데예요 +5점' : f.pts === 3 ? '🎯 관중! 붉은 원에 맞았어요 +3점' : `🎯 과녁에 맞았어요 +1점. ${WORD[why(f.hit, f.u, f.v)]}`); if (f.pts >= 3) kit.cue('ripple_chime', .35); } else kit.say(`💨 빗나갔어요. ${WORD[why(f.hit, f.u, f.v)] || ''}`); wind(); if (!r.left) r.wait = 2.4;
   }
   function frame(dt) {
-    const r = on; if (!r) return false; r.t += dt; r.hot += dt; if (r.down && !KEY()) r.down = false; if (r.hot > .5) { r.hot = 0; wind(); } const drawing = r.state === 'draw'; r.k += ((drawing ? power(r.t) : 0) - r.k) * min(1, dt * (drawing ? 9 : 22)); const arg = r.doing.arg; arg.k = r.k;
+    const r = on; if (!r) return false;
+    if (!r.current()) { end(); return false; }
+    r.t += dt; r.hot += dt; if (r.down && !KEY()) r.down = false; if (r.hot > .5) { r.hot = 0; wind(); } const drawing = r.state === 'draw'; r.k += ((drawing ? power(r.t) : 0) - r.k) * min(1, dt * (drawing ? 9 : 22)); const arg = r.doing.arg; arg.k = r.k;
     const follow = arg.release;
     if (follow && (follow.t += dt * follow.rate) >= RECOVER) arg.release = null;
     arg.up = -st.camPitch; arg.tired = drawing ? min(1, max(0, (r.t - 2.6) / 4)) : 0; if (drawing) { const s = tremble(r.t); st.camYaw += s * cos(r.t * 5) * dt * 3; st.camPitch += s * sin(r.t * 6.3) * dt * 3; if (r.t > 9) loose(r); }
@@ -77,12 +110,30 @@ export function createArchery(kit, site, ll) {
     for (const [tip, d] of r.stuck) shaft(tip, d); sticks.count = n; sticks.instanceMatrix.needsUpdate = true; if (r.wait > 0 && (r.wait -= dt) <= 0) end(); return on === r;
   }
   function end() {
-    const r = on; if (!r) return; on = null; r.free?.(); r.view?.(); hud?.remove(); hud = null; for (const m of [bow, sticks]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose?.(); } bow = sticks = null; if (r.left === BOW.arrows) return;
-    const [xp, won] = archeryReward(r.total), first = kit.done('bow:' + site.id, xp, won), rec = kit.best('bow:' + site.id, r.total); const shot = BOW.arrows - r.left; kit.say(rec ? `🏹 새 기록 ${r.total}점! ${shot}발 가운데 ${r.hits}발 명중${first ? `. +${xp} XP` : ''}` : `🏹 ${r.total}점, ${shot}발 가운데 ${r.hits}발 명중`); kit.cue('reward', .4); if (r.total >= 18) setTimeout(() => G.hands?.react?.('cheer', { seconds: 1.8 }), 400);
+    const r = on; if (!r) return;
+    const scored = r.last && r.current();
+    on = null;
+    r.stop?.(); r.free?.(); r.view?.(); hud?.remove(); hud = null;
+    for (const m of [bow, sticks]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose?.(); }
+    bow = sticks = null;
+    if (!scored) return;
+    const [xp, won] = archeryReward(r.total), first = kit.done('bow:' + site.id, xp, won), rec = kit.best('bow:' + site.id, r.total); const shot = BOW.arrows - r.left; kit.say(rec ? `🏹 새 기록 ${r.total}점! ${shot}발 가운데 ${r.hits}발 명중${first ? `. +${xp} XP` : ''}` : `🏹 ${r.total}점, ${shot}발 가운데 ${r.hits}발 명중`); kit.cue('reward', .4); if (r.total >= 18) setTimeout(() => {
+      if (!closed && !on && !st.seat && r.here()) G.hands?.react?.('cheer', { seconds: 1.8 });
+    }, 400);
   }
   return {
-    id: 'archery', icon: '🏹', name: '국궁 체험', hint: `화살 ${BOW.arrows}발 ${BOW.price.toLocaleString()}원`, at, step, start: begin, press, end,
-    near(out) { if (on) { out.push({ kind: 'visit', x: P.x, z: P.z, d: -1, r: 2, low: -3, icon: '🏹', label: on.state === 'draw' ? '쏘기' : on.fly || !on.left ? '화살 보기' : '시위 당기기', run: press }); return; } if (at.y == null) return; const d = kit.away(at); if (d < 5) out.push({ kind: 'visit', x: at.x, z: at.z, d, r: 5, icon: '🏹', label: '국궁 쏘기 2,000원', run: begin }); },
-    info: () => ({ on: !!on, y: at.y, yaw: at.yaw, left: on?.left, total: on?.total, state: on?.state, last: on?.last && { u: +on.last.u.toFixed(2), v: +on.last.v.toFixed(2), pts: on.last.pts, w: on.last.w.map(x => +x.toFixed(1)) } }), dispose: end,
+    id: 'archery', icon: '🏹', name: '국궁 체험', hint: `화살 ${BOW.arrows}발 ${BOW.price.toLocaleString()}원`, at, step, start: () => offer(9)(), press, end,
+    near(out) {
+      if (closed) return;
+      if (on) {
+        const run = on;
+        out.push({ kind: 'visit', x: P.x, z: P.z, d: -1, r: 2, low: -3, icon: '🏹', label: on.state === 'draw' ? '쏘기' : on.fly || !on.left ? '화살 보기' : '시위 당기기', run: () => { if (on === run) press(); } });
+        return;
+      }
+      if (at.y == null) return;
+      const d = kit.away(at);
+      if (d < 5) out.push({ kind: 'visit', x: at.x, z: at.z, d, r: 5, icon: '🏹', label: '국궁 쏘기 2,000원', run: offer(5) });
+    },
+    info: () => ({ on: !!on, y: at.y, yaw: at.yaw, left: on?.left, total: on?.total, state: on?.state, last: on?.last && { u: +on.last.u.toFixed(2), v: +on.last.v.toFixed(2), pts: on.last.pts, w: on.last.w.map(x => +x.toFixed(1)) } }), dispose() { closed = true; end(); },
   };
 }

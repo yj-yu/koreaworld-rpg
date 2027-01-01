@@ -69,7 +69,7 @@ const notes = [];
 const param = () => ({ value: 0, setTargetAtTime(v) { this.value = v; }, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
 class FakeAC { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; FakeAC.made++; }
   createGain() { return { gain: param(), connect() {}, disconnect() {} }; }
-  createOscillator() { const o = { type: '', frequency: { value: 0 }, connect() {}, disconnect() {}, start: t => notes.push([t, o.frequency.value, o.type]), stop() {} }; return o; } }
+  createOscillator() { const o = { type: '', frequency: { ...param(), setValueAtTime(v) { this.value = v; } }, connect() {}, disconnect() {}, start: t => notes.push([t, o.frequency.value, o.type]), stop() {} }; return o; } }
 FakeAC.made = 0; globalThis.AudioContext = FakeAC; delete globalThis.__koopAC;
 const scene = new THREE.Scene();
 const G = { THREE, scene, st: { pos: { x: site.x + 300, z: site.z }, mode: 'walk' }, env: { tod: 'night' }, weather: { mode: 'clear' }, heightAt: () => 3, coverAt: () => 1, streamer: { collider: { kindAt: () => 0, roofAt: () => -Infinity } }, traffic: { riding: null, agents: [] } };
@@ -78,6 +78,14 @@ const { createCityDiscovery } = await import('../public/journey/city-discovery.j
 const cd = createCityDiscovery({ toast: m => all.push(m), toXZ, G, reward: (x, w) => paid.push([x, w]), teleport: () => {} });
 const box = els.find(o => o.id === 'journey-busk'); assert.ok(box);
 const song = songFor(`${site.name}|${day}`);
+const home = { label: 'Home' };
+G.map = { dest: home };
+const today = cd.concerts.read();
+assert.equal(today.status, 'live');
+const target = today.shows.find(s => s.city === site.city && s.name === site.name);
+assert.ok(target);
+assert.ok(cd.concerts.start(today.day, [target.id]));
+assert.equal(G.map.dest.x, site.x);
 const poll = (ms = 500) => { T += ms; if (globalThis.__koopAC) globalThis.__koopAC.currentTime += ms / 1000; return cd.checkBusk(G.st.pos.x, G.st.pos.z, T); };
 // 멀리: 없음
 poll(); assert.equal(scene.getObjectByName('journey-busk'), undefined); assert.ok(!box.classList.contains('on'));
@@ -108,6 +116,8 @@ box.on.click({ target: { dataset: { busk: 'clap' }, closest: () => null } }); as
 for (let i = 0; i < 200 && !all.length; i++) poll();
 assert.deepEqual(all, [`🎸 ${CN} 거리 공연 〈${song.title}〉 끝까지 들었어요 (버스킹 도시 1곳) +${BUSK_XP} XP`]); assert.deepEqual(paid, [[BUSK_XP, 0]]);
 assert.ok(box.innerHTML.includes('끝까지 들었어요'));
+assert.equal(G.map.dest, home);
+assert.ok(cd.concerts.read().shows.find(s => s.id === target.id)?.heard);
 assert.ok(JSON.parse(mem.get([...mem.keys()].find(k => k !== 'seoulworld.ui.v1' && mem.get(k).includes('"busk"')))).busk.cities[site.city]);
 const n0 = notes.length; poll(); poll(); assert.ok(notes.length > n0, 'the busker keeps playing (song loops)');
 // 멀어지면 끊김, 다시 오면 처음부터, 두 번째는 알림 없음
@@ -121,6 +131,55 @@ T = Date.parse(`${day}T14:00:00+09:00`); poll(); assert.equal(scene.getObjectByN
 // 서울은 없음
 T = Date.parse(`${day}T20:00:00+09:00`); const [sx, sz] = toXZ(37.5563, 126.9236); G.st.pos = { x: sx, z: sz }; for (let i = 0; i < 3; i++) poll(); assert.equal(scene.getObjectByName('journey-busk'), undefined);
 const card = cd.buskCard(); assert.equal(card.title, '🎸 거리 공연 (도시 1곳)'); assert.ok(card.desc.includes(`<span>${CN}</span> <small>〈<span>${song.title}</span>〉</small>`));
+
+// Invited musicians share the existing clock, audio gate, placement and reward.
+const { invite } = await import('../public/journey/busk-guests.js');
+const { touringBand } = await import('../public/god/introductions/band-tour.js');
+const guests = () => scene.getObjectByName('journey-guest-band');
+invite(touringBand({ mask: 63 }));
+poll();
+assert.equal(guests(), undefined, 'no tour in Seoul');
+G.st.pos = { x: bx + 5, z: bz };
+mem.set('seoulworld.ui.v1', '{}');
+const before = notes.length;
+poll();
+const band = guests();
+assert.ok(band?.isInstancedMesh);
+assert.match(box.innerHTML, /\+ 5 /);
+const pose = band.instanceMatrix.array.slice();
+poll();
+assert.notDeepEqual(band.instanceMatrix.array, pose);
+assert.equal(notes.length, before, 'muted even when the notebook previously played music');
+mem.set('seoulworld.ui.v1', JSON.stringify({ snd: 1 }));
+for (let i = 0; i < 8; i++) poll();
+assert.ok(notes.slice(before).some(n => n[2] === 'sawtooth'));
+assert.equal(FakeAC.made, 1);
+const start = cd.busk.cur.t0;
+let disposed = 0;
+for (const resource of [band, band.geometry, band.material]) resource.addEventListener('dispose', () => disposed++);
+invite(touringBand({ mask: 7 }));
+poll();
+assert.equal(disposed, 3);
+assert.match(box.innerHTML, /\+ 2 /);
+assert.equal(cd.busk.cur.t0, start);
+G.st.pos.x = bx + 80;
+poll();
+assert.equal(guests(), undefined);
+assert.ok(scene.getObjectByName('journey-busk'));
+G.st.pos.x = bx + 5;
+poll();
+assert.ok(guests());
+G.weather.mode = 'snow';
+poll();
+assert.equal(guests(), undefined);
+G.weather.mode = 'clear';
+poll();
+assert.ok(guests());
+invite(null);
+poll();
+assert.equal(guests(), undefined);
+assert.ok(cd.busk.cur);
+assert.deepEqual(paid, [[BUSK_XP, 0]]);
 
 // 3. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');

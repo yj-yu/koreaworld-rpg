@@ -47,7 +47,7 @@ export function buildRoof(K, mats) {
   // one list of the crowd for everything that stands people into a street (markets/merchants.js). Without that file: only while nobody else holds it
   let crowd = (c, list, on) => { if (on) { if (!c.outdoorVisitors) c.outdoorVisitors = list; } else if (c.outdoorVisitors === list) delete c.outdoorVisitors; }; import('../markets/merchants.js').then(m => { if (!guests) crowd = m.join; }).catch(() => {});
   function sitDown(q) {
-    t = 0; const day = nightOf(K) < .35, far = st.camDist; st.camDist = 2.7; sit = K.hold(q, { seat: .42, doing: 'hands_lap', focusY: 1.2, onStop: () => { sit = null; st.camDist = far; free(); } }); st.camYaw = YAW + PI + (q === seat[0] ? .3 : -.12); st.camPitch = .12;
+    t = 0; const day = nightOf(K) < .35, far = st.camDist; st.camDist = 2.7; sit = K.hold(q, { seat: .42, doing: 'hands_lap', focusY: 1.2, onStop: () => { sit = null; if (!st.seat) st.camDist = far; free(); } }); st.camYaw = YAW + PI + (q === seat[0] ? .3 : -.12); st.camPitch = .12;
     if (day && env.pinTod) { pin = env.pinnedTod || ''; env.pinTod('sunset'); K.toast('해가 기울어요. 잠깐 앉아 있어 봐요'); } else K.toast('도시 불빛이 발아래 깔렸어요');
   }
   const goUp = { x: door.x, z: door.z, r: 1.8, icon: '🌇', label: '옥상 달빛 루프탑 올라가기', ok: () => !on(), run: () => { K.cue('door_open', .4); return veil(() => { st.pos.set(up[0], D + .05, up[1]); st.vy = 0; st.yaw = YAW; st.camYaw = YAW + PI; st.camPitch = .12; }); } };
@@ -60,7 +60,7 @@ export function buildRoof(K, mats) {
     tick(dt) {
       const d = hypot(st.pos.x - CEN[0], st.pos.z - CEN[1]); mesh.visible = d < 145;
       if (on() && !guests) { guests = [[-2.15, -1.1, PI / 2, '여자', 27], [-1.05, -1.1, -PI / 2, '남자', 31]].map(([a, b, r, sex, age], i) => { const [x, z] = W(a, b); return { id: 'hbc-roof-' + i, uid: 'hbc-roof-' + i, age, sex, x, y: D, z, yaw: YAW + r, mode: 'sit', seatHeight: .45, p: .3 + i * .3 }; }); crowd(R, guests, true); } else if (guests && !on()) clearG();
-      if (sit) { const o = t; t += dt; if (pin != null && o < 20 && t >= 20) { env.pinTod('night'); K.toast('하나둘 불이 켜져요'); } if (o < 27 && t >= 27 || pin == null && o < 12 && t >= 12) K.reward('sunset', 40, { fx: 'rest', icon: '🌃' }); }
+      if (sit) { const o = t; t += dt; if (pin != null && o < 20 && t >= 20) { env.pinTod('night'); K.toast('하나둘 불이 켜져요'); } if (o < 27 && t >= 27 || pin == null && o < 12 && t >= 12) K.reward('sunset', 40, { fx: 'reststop', icon: '🌃' }); }
     },
     dispose() { sit?.stop(); free(); clearG(); },
   };

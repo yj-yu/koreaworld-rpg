@@ -28,5 +28,41 @@ const meshes = o => { let n = 0; o.traverse(m => { if (m.isMesh) n++; }); return
   assert.equal(L[0].hit(12, 0, 1), 'hit'); assert.deepEqual(started, ['bumped']); assert.deepEqual(stars, [1]); let r; for (let n = 0; n < 12 && (r = L[0].hit(12, 0, 1)) === 'hit'; n++); assert.equal(r, 'down'); assert.ok(cop.down); assert.deepEqual(stars, [1, 1]); assert.equal(within(P).length, 0);
   crew.dispose(); quiet.dispose(); delete globalThis.__game.traffic;
 }
+// A crew that leaves during a download gives up its timer and its place in the crowd now.
+{
+  const { everybody } = await import('../public/npc/anybody.js');
+  const before = everybody.size, scene = new THREE.Scene(), timeouts = new Set();
+  const { setTimeout: arm, clearTimeout: cancel } = globalThis;
+  globalThis.setTimeout = f => { timeouts.add(f); return f; };
+  globalThis.clearTimeout = f => timeouts.delete(f);
+  const avatar = globalThis.__game.avatar, make = avatar.makeDouble;
+  const crew = createCrew({ THREE, scene, agents: [], surf: () => 0, ground: () => 0 });
+  try {
+    let finish, wanted, disposed = 0;
+    avatar.makeDouble = (profile, opts) => new Promise(done => { finish = done; wanted = opts.stillNeeded; });
+    const late = crew.add({ id: 'escort', dress, x: 1, z: 2 });
+    await new Promise(r => setImmediate(r));
+    assert.ok(wanted());
+    assert.equal(timeouts.size, 1);
+    late.remove();
+    assert.equal(wanted(), false);
+    assert.equal(timeouts.size, 0);
+    finish({ obj: new THREE.Group(), dispose() { disposed++; } });
+    await new Promise(r => setImmediate(r));
+    assert.equal(disposed, 1);
+    assert.equal(scene.children.length, 0);
+    avatar.makeDouble = async () => null;
+    const retry = crew.add({ id: 'desk', dress, x: 2, z: 1 });
+    await new Promise(r => setImmediate(r));
+    assert.equal(timeouts.size, 1);
+    assert.ok(retry.ready);
+    crew.dispose();
+    assert.equal(timeouts.size, 0);
+    assert.equal(everybody.size, before);
+  } finally {
+    globalThis.setTimeout = arm; globalThis.clearTimeout = cancel;
+    avatar.makeDouble = make; crew.dispose();
+  }
+}
 assert.ok(!/(?:Cylinder|Sphere)Geometry/.test(fs.readFileSync('public/traffic-ext/emergency-crew.js', 'utf8')), 'no figure of cylinders and balls');
 console.log('crew bodies ok: no dummies, late bodies appear'); process.exit(0);

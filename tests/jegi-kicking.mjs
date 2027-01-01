@@ -58,6 +58,8 @@ const timers = []; globalThis.setTimeout = f => (timers.push(f), 0); globalThis.
 const G = { st: { pos: { x: dsn.x, z: dsn.z }, mode: 'walk' }, env: { tod: 'noon' }, weather: { mode: 'clear' }, heightAt: () => 0, traffic: { riding: null, agents: [] } };
 const all = [], paid = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
+const fun = [];
+G.life = { act: name => fun.push(name) };
 const cd = createCityDiscovery({ toast: m => all.push(m), toXZ, G, reward: (x, w) => paid.push([x, w]), teleport: () => {} });
 const box = els.find(o => o.id === 'journey-jegi'); assert.ok(box);
 const sp = (o = {}) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'Space', key: ' ', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false }, o));
@@ -79,6 +81,7 @@ T += 50; sp(); timers.splice(0).forEach(f => f());
 assert.equal(cd.jegi.round, null);
 assert.deepEqual(all, [`🪶 대구 제기차기 새 기록: ${GOAL}번 +${REC_XP} XP`, `🏅 제기차기 ${GOAL}번 넘김! +${GOAL_XP} XP`]);
 assert.deepEqual(paid, [[REC_XP, 0], [GOAL_XP, 0]]);
+assert.deepEqual(fun, ['fun'], 'two bonuses in one round');
 assert.ok(box.innerHTML.includes(`🪶 ${GOAL}번 찼어요!`), box.innerHTML);
 assert.equal(JSON.parse(mem.get([...mem.keys()].find(k => mem.get(k).includes('"jegi"')))).jegi.best['대구'], GOAL);
 sp(); assert.equal(jumps.length, 2, 'after the round plain Space jumps again');
@@ -86,6 +89,16 @@ sp(); assert.equal(jumps.length, 2, 'after the round plain Space jumps again');
 T += 5000; at(); box.on.click({ target: { closest: () => true } }); assert.ok(cd.jegi.round);
 T += Math.round(P0 * 1000 * (1 + LATE)) + 100; at();
 assert.ok(cd.jegi.round === null && box.innerHTML.includes('🪶 헛발질!')); assert.equal(all.length, 2);
+assert.deepEqual(fun, ['fun'], 'no successful kick');
+for (const leave of [true, false]) {
+  T += 5000; at(); box.on.click({ target: { closest: () => true } });
+  T += Math.round(P0 * 930); sp(); assert.equal(cd.jegi.round.n, 1);
+  if (leave) G.st.tpFrom = [];
+  T += 3000; at(); at();
+  assert.equal(cd.jegi.round, null);
+  assert.equal(fun.length, leave ? 1 : 2, 'only a finished round earns fun, including a repeat');
+  assert.equal(paid.length, 2);
+}
 // 운전하면 판 접음, 자리를 떠나면 키를 놓음
 T += 5000; at(); T += 500; at(); sp({ shiftKey: true }); assert.ok(cd.jegi.round); G.st.mode = 'drive'; at(); assert.equal(cd.jegi.round, null); G.st.mode = 'walk';
 at(dsn.x + JEGI_R + 50, dsn.z); assert.ok(!box.classList.contains('on')); assert.equal(keyClaims().size, 0, 'claims released');

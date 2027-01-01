@@ -31,21 +31,23 @@ export const surveyedLower = {
 export const roadways = {
   // Dongjak. Distances from the midpoint between the two B2 yellow
   // lines. The fourth lane merges into the three through lanes at different
-  // stations. At the outside 505 line add a walkway, estimated from the
-  // aerial view. Cafe centres and half widths fit OpenStreetMap ways
+  // stations. A4 sidewalks 715001, 715002, 715003 and 715007 place
+  // the outside edges. B2 safety markings 715038, 715096 and 715097
+  // separate the east parking aisle from the northbound lanes.
+  // Cafe centres and half widths fit OpenStreetMap ways
   // 299765718 and 299765717 in c_0_13. Coordinates relative to the deck.
   // For each old map point [x,z], follow the three through lanes unless
   // a third value gives the offset of a ramp, measured or estimated at
   // the fork. The optional 4th value is the width of a parking aisle.
   12: [
-    { in: [[-42,-6.8]], out: [[-42,-20.4],[39,-20.4],[76,-17.06]], n: [[-42,4],[76,3]],
-      edge: [[-42,35.8],[44,35.8],[58,31.2],[78,25.2],[98,21.9],[112,20]], cafe: [29,50,10.1,6.9],
+    { in: [[-42,-6.8]], out: [[-42,-24.9],[-23,-20],[-8,-20],[5,-22.5],[38.6,-23.1],[76,-17.06]], n: [[-42,4],[76,3]],
+      edge: [[-42,38.93],[40,38.69],[55,35.5],[77,29.32],[95,24.25],[112,20]], cafe: [29,50,10.1,6.9],
       links: [[430,5717],[447,5627,-11.37],[440,5668],[422,5754],[226,6669],[214,6716],
-        [204,6767],[195,6713,-23.2,3.7],[178,6793,-29.7]] },
-    { in: [[-42,6.73]], out: [[-42,20.5],[75,20.5],[112,17.05]], n: [[-42,4],[112,3]],
-      edge: [[-42,35.6],[-16,33.5],[42.5,33.5],[61,23.2],[77,23],[112,20]], cafe: [40.3,51.3,8.5,6.5],
+        [204,6767],[195,6713,-29.55,3.7],[178,6793,-29]] },
+    { in: [[-42,6.73]], out: [[-42,25.56],[-23,20.72],[76,20.72],[112,17.05]], n: [[-42,4],[112,3]],
+      edge: [[-42,38.7],[42.5,38.6],[55,35.82],[77,29.68],[95,24.52],[112,20]], cafe: [40.3,51.3,8.5,6.5],
       links: [[464,5666,11.5],[446,5755],[470,5624,10.25],[354,6186],[254,6647],[243,6694],
-        [235,6721],[225,6763],[222,6804],[241,6797,24.2,3.7],[250,6735,23.3,3.7]] },
+        [235,6721],[225,6763],[222,6804],[241,6797,28.8,3.7],[250,6735,28.65,3.7]] },
   ],
   25: [
     { in: [[272,-15.7],[1200,-8.9],[1393,-7.5]], out: [[272,-30.15],[1200,-23.35],[1393,-21.95]], n: [[272,4]] },

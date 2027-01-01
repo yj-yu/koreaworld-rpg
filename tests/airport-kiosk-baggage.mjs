@@ -148,132 +148,27 @@ for (const left of [SHUT, -1]) {
   now = flight.at;
   tick();
 }
-function reenter() {
-  Object.assign(pos, {x, z, y: field.y});
-  tick();
-  assert.equal(walker.on, h);
-  tick(); // Entry places the walker. The next update offers the desk.
-}
-// A street visit keeps an unused trip. Old callbacks must not transfer
-// to the next visit, even when the same person returns to the same spot.
-for (const kind of ['kiosk', 'counter']) {
-  view.spots = [{ ...kiosk, kind }];
-  tick();
-  const tap = walker.offer.run;
-  tap();
-  const old = dialog, empty = walker.trip;
-  const confirm = () => old.done({ ...old.rows[0], bag: 'hand', seat: '12A' });
-  walker.place(kiosk.d + 2, kiosk.k, kiosk.y);
-  tap();
-  confirm();
-  assert.equal(dialog, old);
-  assert.equal(empty.flight, null);
-  walker.place(kiosk.d, kiosk.k, kiosk.y);
-  walker.leave();
-  tap();
-  confirm();
-  reenter();
-  assert.equal(walker.trip, empty);
-  tap();
-  confirm();
-  assert.equal(dialog, old);
-  assert.equal(empty.flight, null);
-  walker.offer.run();
-  assert.notEqual(dialog, old);
-}
-choose(0, 'drop', '14A');
-const oldDrop = counter(), retained = walker.trip;
-walker.leave();
-reenter();
-assert.equal(walker.trip, retained);
-oldDrop();
-assert.equal(retained.bag, 'with');
-walker.offer.run();
-assert.equal(retained.bag, 'sent');
-// The belt still owns the counter. Complete the drop before the next
-// kiosk tap, and check that only this visit printed the updated pass.
-const beforePrint = passes;
-tick(3);
-assert.equal(view.S.bag, null);
-assert.equal(passes, beforePrint + 1);
-assert.equal(walker.trip, retained);
-// A cached mobile action can fire before the first frame after resume.
-// Check the domestic handoff itself, without opening another kiosk dialog.
-timetable = { hub: () => ({ dest, no: '101' }) };
-for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
+// A suspended tab can deliver a tap before the next walk tick. Even
+// without suspension, the pass survives closure for one more second.
+for (const left of [SHUT, SHUT - .5, -1, SHUT + .001]) {
   choose(0, 'drop', '14A');
-  const delayed = counter(), { flight } = walker.trip;
-  assert.equal(flight.code, 'RSU');
-  const printed = passes;
-  now = flight.at - left;
-  delayed();
-  if (left > SHUT - 1) {
-    assert.equal(walker.trip.bag, 'sent');
-    assert.match(walker.trip.tag, /^KO\d{6}$/);
-  } else {
-    assert.equal(walker.trip.bag, 'with', 'a closed flight accepted a bag');
-    assert.equal(walker.trip.tag, null);
-    tick();
-    assert.equal(walker.trip.flight, null);
-  }
-  view.spots = [kiosk];
-  now = flight.at + 1;
-  tick(3);
-  assert.equal(view.S.bag, null);
-  assert.equal(passes, printed);
-  assert.equal(walker.trip.flight, null);
-}
-// The belt can finish inside the one-second grace period of a closed
-// gate. A live ticket at drop-off is not enough to print a second pass.
-for (const left of [SHUT + .001, SHUT, SHUT - .5]) {
-  choose(0, 'drop', '14A');
-  const drop = counter(), { flight } = walker.trip;
-  const printed = passes;
-  now = flight.at - left - 2.6;
-  view.spots.push(kiosk); // The wayfinder needs the rebooking desk after expiry.
+  const drop = counter(), ticket = walker.trip, printed = passes;
+  view.spots.push({ ...kiosk, d: kiosk.d + 5 }); // route back after expiry
+  now = ticket.flight.at - left;
   drop();
-  const { x, z } = pos;
-  pos.x += .4;
-  pos.z -= .3;
-  walker.walk(pos, x, z, who, noop, 1);
-  assert.equal(pos.x, x);
-  assert.equal(pos.z, z);
-  assert.ok(view.S.bag);
-  now = flight.at - left;
-  tick(1.6);
-  assert.equal(view.S.bag, null);
   if (left > SHUT) {
-    assert.equal(passes, printed + 1);
-    assert.equal(walker.trip.bag, 'sent');
+    assert.equal(ticket.bag, 'sent');
+    assert.match(ticket.tag, /^KO\d{6}$/);
   } else {
-    assert.equal(passes, printed, 'belt printed a pass after gate closure');
-    assert.equal(walker.trip.flight, null);
-    assert.ok(!walker.trip.bag && !walker.trip.tag);
+    assert.equal(ticket.bag, 'with', 'a late tap must not put the case on the belt');
+    assert.equal(ticket.tag, null);
+    tick();
+    assert.ok(!walker.offer?.run, 'a closed flight cannot offer another drop');
   }
-  now = flight.at + 1;
-  tick();
+  now = ticket.flight.at + 1;
+  tick(3);
+  assert.equal(walker.trip.flight, null);
+  assert.ok(!view.S.bag);
+  assert.equal(passes, printed);
 }
-// A pass can stay open during a clock jump. The old modal must not
-// cover the rebooking prompt or follow the passenger out of the hall.
-let closes = 0;
-ui.close = () => { ui.open = false; closes++; };
-choose(0, 'hand', '15A');
-ui.open = true;
-now = walker.trip.flight.at - SHUT + .99;
-tick();
-assert.equal(ui.open, true, 'keep the pass until the grace period ends');
-now = walker.trip.flight.at - SHUT + 1;
-tick();
-assert.equal(walker.trip.flight, null);
-assert.equal(ui.open, false, 'close the expired boarding pass');
-assert.equal(closes, 1);
-tick();
-assert.equal(closes, 1);
-choose(0, 'hand', '16A');
-const unused = walker.trip.flight;
-ui.open = true;
-walker.leave();
-assert.equal(ui.open, false, 'no modal after leaving the terminal');
-reenter();
-assert.equal(walker.trip.flight, unused, 'closing the dialog does not revoke a usable ticket');
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

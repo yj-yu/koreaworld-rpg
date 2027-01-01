@@ -42,8 +42,8 @@ export function createSite(K, site) {
     get P() { return G().st.pos; },
     get touch() { return document.body.classList.contains('mb-touch'); },
     ground: (x, z) => K.ground(x, z), free: openGround(G()),
-    /** the finished shapes become the mesh of the sight. at: world place of its frame */
-    mesh(count, x, y, z, options) { S.R = puppet(THREE, T, count, { ...options, name: 'visit-' + K.place.id, x, y, z, night }); S.triangles = T.triangles; K.show(S.R.mesh); S.R.mesh.updateMatrixWorld(); },
+    /** the finished shapes become the mesh of the sight. x, y, z: world place of its frame. options.shapes: others than those handed to build() */
+    mesh(count, x, y, z, options) { const made = options?.shapes || T; S.R = puppet(THREE, made, count, { ...options, name: 'visit-' + K.place.id, x, y, z, night }); S.triangles = made.triangles; K.show(S.R.mesh); S.R.mesh.updateMatrixWorld(); },
     show(o) { S.extra.push(o); K.show(o); o.updateMatrixWorld(); return o; },
     /** level of the water at the nearest place that the map calls water: a bank that is lower or higher in the terrain does not count */
     water(x, z, reach = 60) { for (let i = 0; i < 400; i++) { const d = reach * Math.sqrt(i / 400), a = i * 2.39996, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (G().coverAt(px, pz) === 3) return G().heightAt(px, pz); } return G().heightAt(x, z); },
@@ -80,7 +80,18 @@ export function createSite(K, site) {
       slot?.actor?.leave();
     },
     /** something that takes a while and that only one can do at a time */
-    async act(run) { if (S.busy || !S.on) return; const me = S.busy = {}; try { await run(() => !dead && S.on && S.busy === me); } catch (e) { console.warn('[visit]', K.place.id, e); } finally { if (S.busy === me) S.busy = null; } },
+    async act(run, stay) {
+      if (dead || S.busy || !S.on) return;
+      // A wallet can already own F before the first calendar tick.
+      if (stay && !S.day) return;
+      const current = visitor(K), day = S.day?.n;
+      const valid = () => current() && (!stay || (K.onFoot() && S.day?.n === day && stay()));
+      if (!valid()) return;
+      const me = S.busy = { stay: stay && valid };
+      try { await run(() => !dead && S.on && S.busy === me && valid()); }
+      catch (e) { console.warn('[visit]', K.place.id, e); }
+      finally { if (S.busy === me) S.busy = null; }
+    },
     // Lock the whole counter (including alternative prices) until the
     // ticket is issued or the ride starts. K.pay rechecks before debit.
     buy(counter, radius, won, available, issue) {
@@ -207,6 +218,9 @@ export function createSite(K, site) {
       if (S.ride && !S.ride.seated) S.ride.stop();
       S.slow = (tick -= dt) <= 0; if (S.slow) { tick = .5; slow(); }
       if (job) { const end = performance.now() + 2; let r; try { do r = job.next(); while (!r.done && performance.now() < end); } catch (e) { faulty = true; takeDown(); throw e; } if (r.done) { job = T = null; S.on = true; } }
+      // Leaving a timed activity cancels it even if the walker comes back
+      // before its timer fires. An earlier timer cannot release a new action.
+      if (S.busy?.stay && !S.busy.stay()) S.busy = null;
       if (S.on) { site.step(S, dt); for (const slot of people.values()) slot.actor?.step(dt); S.R.flush(); }
     },
     dispose() { takeDown(); dead = true; K.clear(); },

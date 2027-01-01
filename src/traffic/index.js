@@ -1967,7 +1967,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
 
   // [BLDG-B] heads are re-placed when chunks commit or when regional road names arrive (korea-stream nameRev): a regional plate placed
   // before its vector tile loaded stayed hidden for good (gpu-a shots-1213-x)
-  const lightTag = () => (streamer?.committedCount ?? 0) + (streamer?.korea?.nameRev ?? 0) * 1e9;
+  const lightTag = () => (streamer?.committedCount ?? 0) + (scene.userData.marketFloorTurn ?? 0) * 1e6 + (streamer?.korea?.nameRev ?? 0) * 1e9;
   let treeHeads = [];
   function refreshNearbyLights(px, pz, budget = 8) {
     HD?.update(px, pz, perfN.graph);
@@ -1997,7 +1997,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       }
     };
     const clearPole = (mx, mz) => {
-      if (coverAt?.(mx, mz) === 3) return false;
+      if (coverAt?.(mx, mz) === 3 || globalThis.__marketFloor?.(mx, mz, 0)) return false; // no post in the lane of a covered market (markets/floor.js)
       if (graph.clearRoad && !graph.clearRoad(mx, mz)) return false;
       if (!localGrid) segGrid();
       const segs = localGrid.get(cellKey(Mfloor(mx / 80), Mfloor(mz / 80)));

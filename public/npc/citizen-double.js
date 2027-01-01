@@ -55,7 +55,7 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
     if (n.closed) return;
     if (!mgr?.makeDouble) { n.failed = true; return; }
     const { profile, opts } = dress(look);
-    const d = await mgr.makeDouble(profile, opts);
+    const d = await mgr.makeDouble(profile, { ...opts, stillNeeded: () => !n.closed && (!opts?.stillNeeded || opts.stillNeeded()) });
     if (n.closed) { d?.dispose(); return; }
     if (!d) { n.failed = true; return; }
     n.d = d; n.failed = false;
@@ -63,9 +63,15 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
     n.height = look.baseHeight(profile.body) * look.heightScale(profile);
     n.head = d.obj.getObjectByName('Head');
     n.o.add(d.obj);
-    enlist(n, opts, look); // everybody can be bumped into and hit, unless n.own says that they answer for themselves
+    n.unlistBody = enlist(n, opts, look); // everybody can be bumped into and hit, unless n.own says that they answer for themselves
   }
-  const later = k => setTimeout(() => { if (!n.closed) load().catch(() => {}).then(() => { if (!n.closed && !n.d) later(k + 1); }); }, AGAIN[Math.min(k, AGAIN.length - 1)])?.unref?.();
+  function later(k) {
+    n.retryBody = setTimeout(() => {
+      n.retryBody = null;
+      if (!n.closed) load().catch(() => {}).then(() => { if (!n.closed && !n.d) later(k + 1); });
+    }, AGAIN[Math.min(k, AGAIN.length - 1)]);
+    n.retryBody?.unref?.();
+  }
   return load().catch(() => {
     // 부품 하나를 못 받아도 한 번 더 받아 보고, 그래도 안 되면 부르는 쪽이 대신할 몸을 쓴다.
     if (!n.closed) return load().catch(() => { n.failed = true; });
@@ -101,6 +107,8 @@ export function keepDoing(n, name, options = {}) {
 export function releaseCitizen(n) {
   if (!n || n.closed) return;
   n.closed = true;
+  if (n.retryBody != null) { clearTimeout(n.retryBody); n.retryBody = null; }
+  n.unlistBody?.(); n.unlistBody = null;
   n.o?.removeFromParent();
   n.d?.dispose();
   n.d = null;

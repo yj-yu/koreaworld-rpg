@@ -13,6 +13,8 @@ const BED = -.2, KERB = .36, RISE = .16, GO = .3, STW = 1.4;
 
 export const CHEONGGYE_URL = 'data/cheonggyecheon.json';
 export const cgcReady = () => !!D;
+// Read-only views for people on these same paths. No second fetch or grid.
+export const cgcWalks = () => all.map(([d, walkGrid, walkBounds]) => ({ ...d, walkGrid, walkBounds }));
 const use = c => { [D, B, bb, cs, bk, rows, stairs, SILL] = c; };
 // 벽 아래 길의 폭: 하천마다 하나, 또는 표본마다(wk, dm)
 const dm = (a, i, t) => (a[i] + (a[i + 1] - a[i]) * t) / 10, wkAt = (i, t, q) => D.wk ? dm(D.wk[q], i, t) : D.walk;

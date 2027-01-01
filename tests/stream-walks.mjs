@@ -1,7 +1,7 @@
 // 청계천 산책로: 수로 양쪽 산책로 가운데로 먼 군중의 보행 선이 생기고(yardChains), 길 위 인도로 뛰어오르지 않고, 다리 밑(지면이 다리 높이)에서 끊긴다
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const { streamWalks, STREAM_K, walkwayY } = await import('../public/npc/stream-walks.js');
+const { streamArea, streamWalks, STREAM_K, walkwayY } = await import('../public/npc/stream-walks.js');
 const { yardChains } = await import('../public/npc/ambient-crowd.js');
 const D = JSON.parse(fs.readFileSync('public/data/cheonggyecheon.json', 'utf8'));
 
@@ -43,4 +43,59 @@ assert.equal(yardChains({ tx: 0, tz: -1, chs: [pave], fw: [{ pts: f0.pts, c: 7, 
 // 3. 연결: npc.js가 네트에 선을 더하고 낮은 길의 지면과 밀도를 쓴다
 const npc = fs.readFileSync('public/npc/npc.js', 'utf8');
 assert.ok(/cgcD\.flatMap\(d => streamWalks\(d, n\.tx, n\.tz, CS\)\)/.test(npc) && /groundLow: lowY/.test(npc) && /d\.map\(walkwayY\)/.test(npc) && /c\.pkK \? ambPkM \* c\.pkK/.test(npc));
+
+// Reuse the channel index that collision and terrain already built. Compare
+// with the exhaustive path, including mouths, shared edges and empty tiles.
+const { cgcWalks, setCheonggyeData } = await import('../src/cheonggyecheon.js');
+const B = JSON.parse(fs.readFileSync('public/data/seongbukcheon.json', 'utf8'));
+setCheonggyeData(D, B);
+const banks = cgcWalks(), visits = [];
+const streams = streamArea(banks, assert.fail, d => visits.push(d));
+for (const [i, raw] of [D, B].entries()) {
+  const bank = banks[i], y = walkwayY(bank), slowY = walkwayY(raw);
+  assert.equal(bank.s, raw.s);
+  assert.ok(bank.walkGrid instanceof Map && bank.walkGrid.size);
+  assert.ok(raw.s.every(p => Math.max(p[2], p[3]) < 25));
+  for (let tx = -1; tx <= 14; tx++) for (let tz = -7; tz <= 4; tz++) {
+    const paths = streamWalks(raw, tx, tz);
+    assert.deepEqual(streamWalks(bank, tx, tz), paths);
+    if (paths.length) assert.ok(streams.byStream({ tx, tz }));
+    for (const path of paths) for (const p of path.pts) assert.equal(y(...p), slowY(...p));
+  }
+}
+const far = [{ tx: -2, tz: 5 }], plaza = [{ tx: 0, tz: -1 }], north = [{ tx: 7, tz: -4 }];
+streams.visit(far);
+assert.equal(visits.length, 0);
+streams.visit(plaza);
+streams.visit(plaza, false);
+streams.visit(north);
+streams.leave();
+streams.visit(north, false);
+streams.visit(far);
+assert.deepEqual(visits, [banks, null, banks, null]);
+setCheonggyeData();
+
+// A standalone crowd may leave before either download finishes, then
+// re-enter before the old promises resolve. Only the new pair can attach.
+const jobs = [], loaded = [];
+const fallback = streamArea(null, signal => new Promise(resolve => jobs.push({ signal, resolve })), d => loaded.push(d));
+fallback.visit(far);
+assert.equal(jobs.length, 0);
+fallback.visit(plaza);
+fallback.visit(north);
+assert.equal(jobs.length, 1);
+fallback.visit(far);
+assert.ok(jobs[0].signal.aborted);
+fallback.visit(north);
+jobs[0].resolve([D, B]);
+await Promise.resolve();
+assert.deepEqual(loaded, [null]);
+assert.ok(!jobs[1].signal.aborted);
+const current = [D, B];
+jobs[1].resolve(current);
+await Promise.resolve();
+assert.equal(loaded[1], current);
+fallback.leave();
+assert.deepEqual(loaded, [null, current, null]);
+
 console.log(`PASS stream-walks ${JSON.stringify({ lines: fw.map(f => f.pts.length), chains: chains.map(c => Math.round(c.l)) })}`);

@@ -260,6 +260,70 @@ export function mergeTable(...sides) {
   return conflicts.length ? { conflicts } : { conflicts, data: Buffer.from(out.join('\n')) };
 }
 
+// bake-props writes [slot,x,y,z,yaw,sx?,sy?,sz?,part?]. Scan this compact format
+// a row at a time: the three copies together contain millions of number tokens.
+const BAKE = 'public/chunks/bake.json';
+function* bakeRows(source) {
+  // Plain decimal tokens only, with integer parts safely representable in JS.
+  const n = String.raw`-?(?:0|[1-9]\d{0,14})(?:\.\d+)?`;
+  const row = new RegExp(String.raw`\[(0|[1-9]\d{0,14}),(${n}),(${n}),(${n}),${n}(?:,${n}){0,3}(?:,"(?:road|street)")?\]`, 'y');
+  if (!source.startsWith('[[') || !source.endsWith(']]')) throw Error('unexpected bake format');
+  row.lastIndex = 1;
+  for (;;) {
+    const match = row.exec(source);
+    if (!match) throw Error('unexpected bake row');
+    yield match;
+    if (row.lastIndex === source.length - 1) return;
+    if (source[row.lastIndex++] !== ',') throw Error('unexpected bake separator');
+  }
+}
+
+// Numeric keys catch aliases such as -0 and 0. Match the full original row
+// before replacing it, so even a rounded key cannot select a different prop.
+const propKey = ([, slot, x, , z]) => slot + ',' + Number(x) + ',' + Number(z);
+function heightEdits(base, side) {
+  const rows = bakeRows(side), edits = new Map();
+  for (const old of bakeRows(base)) {
+    const next = rows.next().value;
+    if (!next) return;
+    if (old[0] === next[0]) continue;
+    if (Number(old[3]) === Number(next[3])) return; // a spelling change is not a height fix
+    const fields = old[0].split(',');
+    fields[2] = next[3];
+    if (fields.join(',') !== next[0]) return;
+    edits.set(propKey(old), { from: old[0], to: next[0] });
+  }
+  if (rows.next().done && edits.size) return edits;
+}
+
+function mergeBake(...sides) {
+  const [base, main, branch] = sides.map(String), conflict = { conflicts: ['/height'] };
+  try {
+    const a = heightEdits(base, main), b = heightEdits(base, branch);
+    if (!a && !b) return conflict;
+    // Only edited keys must be unique. Unrelated fixtures can be stacked.
+    const seen = new Set();
+    for (const row of bakeRows(base)) {
+      const key = propKey(row);
+      if (!a?.has(key) && !b?.has(key)) continue;
+      if (seen.has(key)) return conflict;
+      seen.add(key);
+    }
+    const edits = b || a, other = b ? main : branch, parts = [];
+    let at = 0;
+    for (const row of bakeRows(other)) {
+      const key = propKey(row), edit = edits.get(key);
+      if (!edit) continue;
+      if (!seen.delete(key) || (row[0] !== edit.from && row[0] !== edit.to)) return conflict;
+      parts.push(other.slice(at, row.index), edit.to);
+      at = row.index + row[0].length;
+    }
+    for (const key of edits.keys()) if (seen.has(key)) return conflict; // target removed
+    parts.push(other.slice(at));
+    return { conflicts: [], data: Buffer.from(parts.join('')) };
+  } catch { return conflict; }
+}
+
 // bake-regional-atlas writes one independent block of metro stations between the journey and bus labels.
 // Keep every other label and the index of bus tiles together. A name can occur at several places.
 const REGIONAL_NAMES = 'public/data/regional-names.json';
@@ -423,6 +487,7 @@ function mergeNorth(file, ...sides) {
 
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (file === BAKE) return mergeBake(...sides);
   if (file === NORTH || file === PINS) return mergeNorth(file, ...sides);
   if (file === REGIONAL_NAMES) return mergeRegionalNames(...sides);
   if (file === TABLE) return mergeTable(...sides);
@@ -466,7 +531,7 @@ export function sayOnce(text) {
 
 // Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
 const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', DICTIONARY, 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
-  REGISTRY, NORTH, PINS, 'public/data/landmark-tree-clear.json',
+  REGISTRY, NORTH, PINS, BAKE, 'public/data/landmark-tree-clear.json',
   REGIONAL_NAMES, SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
 export const isSharedList = file => LISTS.includes(file) || file === TABLE || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);

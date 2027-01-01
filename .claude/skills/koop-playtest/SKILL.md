@@ -18,9 +18,11 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 4. 실제 장면에서는 `npm run dev`로 서버를 띄우고 새 브라우저 문맥을 쓴다. 좌표로 접근해도 마지막 행동은 플레이어 입력으로 한다. 로딩이 사라지고 프레임이 진행됐는지 확인한다. 소품도 배치된 뒤에 관찰한다. 화면 문제라면 입력 전후 같은 카메라로 캡처하고 조작 버튼이 대상을 가리는지 본다.
 5. 메뉴를 닫고 다시 움직인다. PC에서는 키를 뗀 뒤의 프레임, 터치에서는 버튼에서 손을 뗀 뒤의 프레임까지 본다. 같은 저장을 다시 불러와야 하는 기능은 새로 연 세션에서도 값을 확인한다. 기존 사용자의 저장을 바꾸지 않는다.
 
-장소별 놀이의 경우 `node scripts/ci-tests.mjs only visit-namsangol.mjs visit-ikseon-pay.mjs`로 판이 끝나는 순간을 확인한다. 제기차기는 3번으로 개인 기록 경험치를 받아도 재미는 그대로다. 10번과 12번을 연달아 성공하면 판마다 한 번씩 오른다. 인형 뽑기는 빈 집게, 첫 성공, 재성공 순으로 확인한다. 마지막 모금이 입에 닿기 직전에 일어나면 나가는 중에 보상이 생기지 않아야 한다.
+액티비티를 끝냈는데 재미가 오르지 않으면 `node scripts/ci-tests.mjs only visit-namsangol.mjs visit-ikseon-pay.mjs`로 판이 끝나는 순간을 확인한다. 제기차기는 3번으로 개인 기록 경험치를 받아도 재미는 그대로다. 10번과 12번을 연달아 성공하면 판마다 한 번씩 오른다. 인형 뽑기는 빈 집게, 첫 성공, 재성공 순으로 확인한다. 마지막 모금이 입에 닿기 직전에 일어나면 나가는 중에 보상이 생기지 않아야 한다.
 
-장소의 성공 처리가 한 번만 실행되는 지점에서 `K.fun()`을 호출한다. 일일 경험치 제한은 그 뒤에 확인한다. `K.reward()`는 기록 경신과 추가 보너스에도 쓰므로 각 지급을 따로 센다.
+재미가 안 오른다는 제보를 받으면 먼저 장소 코드를 찾는다. `public/places/places.js`에서는 `node tests/places.mjs`로 `K.reward`에 넘긴 `fx`가 `public/data/life.json`의 `acts`에 있는지 확인한다. 지갑이나 자리를 바꾼 뒤에도 보상이 나오면 [방문자와 결제](../koop-visit-state/SKILL.md#한국어)를 따른다.
+
+`public/visit/kit.js`를 쓰는 놀이에서는 성공 처리가 한 번만 실행되는 지점에서 `K.fun()`을 호출한다. 일일 경험치 제한은 그 뒤에 확인한다. `K.reward()`는 기록 경신과 추가 보너스에도 쓰므로 각 지급을 따로 센다.
 
 수집은 새 기록과 다시 보기를 나눈다. `node tests/visit-tickets.mjs`에서 궁궐 매표, 검표, 도장 찍기, 수첩 보기를 순서대로 한다. 새 도장이 찍힐 때만 재미가 한 번 오른다. 마지막 도장으로 한 쪽을 다 채워도 같다. 도장을 찍기 전에 캐릭터를 바꾸면 아무것도 남지 않고, 찍은 뒤에 바꾸면 다음 사람에게 수첩이 뜨지 않아야 한다.
 
@@ -30,12 +32,21 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 2. `public/ui/nearby.js`가 고른 화면의 `#use-action`과 다른 행동 목록을 확인한다. 실제 게임 프레임을 진행시킨다. `__loopHook`에서 물리만 갱신하면 이 버튼이 갱신되지 않는다. 선택이 바뀌는 사례는 `node tests/nearby-actions.mjs`로 확인한다.
 3. 보이는 버튼 가운데의 `document.elementFromPoint`가 버튼이나 그 안의 요소인지 확인한다. 야외에서 F키와 휴대폰 손 모양 버튼을 시험한다. 실내로 들어가면 그곳의 안내와 나가기 버튼을 다시 찾는다.
 
+여행 활동은 `public/journey/visit/kit.js`의 `kit.fun()`을 한 행동의 성공 지점에서 한 번 호출한다. `kit.done()`은 경험치, 돈과 기록을 처리하며 한 행동에 여러 번 쓰일 수 있다.
+
+- 파도 넘기, 해돋이, 돌탑, 계단, 불국사 복돼지와 탑돌이는 `node tests/journey-visit.mjs`로 확인한다. 파도는 첫 성공부터 한 번, 돌탑은 한 판을 마칠 때 한 번이다. 도중에 시민을 바꾸거나 다른 자리에 앉혀 본다.
+- 한복 대여와 기념사진은 `node scripts/ci-tests.mjs only journey-visit-hanbok.mjs journey-visit-photo.mjs`로 확인한다. 옷을 갈아입고 한 장 찍으면 두 번이다. 한복 보너스는 그 사진에 포함한다.
+- 여행 도장은 `node tests/visit-tour-pins.mjs`로 확인한다. 새 도장을 찍을 때 한 번, 같은 곳에서 길을 다시 묻거나 마지막 도장으로 완주 보너스를 받을 때는 추가 지급이 없다. 팔달문 도장대 앞에서 F와 터치로 다시 길을 묻는다. 도장대를 바라보면 대화보다 안내가 먼저 뜨고, 돌아서면 주변 인물과 대화할 수 있어야 한다.
+
 연속 입력과 촬영은 중간 상태까지 본다.
 
+- 수원 화성 국궁은 `public/journey/visit/archery.js`에서 한 판에 열 발이다. `node tests/journey-visit.mjs`로 빠르게 두 번 결제해도 2,000원만 빠지는지 본다. 첫 화살이 닿아야 재미가 오르고 남은 화살에는 오르지 않는다. 지갑이 열리기 전 자리를 떠나거나 화살이 날아가는 동안 시민을 바꾸면 이전 조작이 새 시민에게 이어지면 안 된다.
 - `node tests/visit-jegi-input.mjs`에서 제기를 집다 취소한 뒤 다시 시작한다. 한 번 찬 직후 가까운 행동을 강제로 다시 찾지 말고 F, 화면 버튼, E를 번갈아 누른다. 유효한 판에서는 다음 입력이 이어져야 하고, 실패하거나 이동한 뒤에는 이전 버튼이 새 판을 건드리지 않아야 한다.
 - `node tests/visit-pause.mjs`로 셔터와 다음 화면 사이에 포즈를 취소하거나 촬영 지점을 벗어난다. 사진, 도장, 재미가 모두 없어야 한다. 마지막 북촌 사진이 완성되면 곧장 떠나도 완주 경험치를 받고, 같은 사진을 다시 찍으면 재미만 한 번 오른다.
 
 UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.md)과 `AGENTS.md`의 검수를 따른다. 입력, 화면, 실제 상태, 저장값 중 처음 틀린 단계를 고친다. 화면만 갱신하고 보상 함수가 두 번 불리는 문제를 남기지 않는다.
+
+제기차기, 물수제비, 연날리기, 윷놀이에서 재미가 그대로면 `node scripts/ci-tests.mjs only jegi-kicking.mjs stone-skipping.mjs kite-flying.mjs yut-nori.mjs`로 확인한다. 한 번 이상 찬 판이 끝날 때, 돌이 튈 때, 연을 목표 시간만큼 띄울 때, 승패가 갈릴 때 각각 한 번 오른다. 기록을 못 깬 재도전도 센다. 상대 차례나 다음 프레임 전에 몸을 바꾸면 이전 판의 결과가 따라오지 않아야 한다.
 
 환선굴 입구에서는 `public/ui/things-to-do.js`의 실제 이동을 거쳐 발판과 지형이 모두 로드된 뒤 거리와 발 높이를 확인한다. 지형 높이만 대입하면 매표소 발판 아래에 서서 입장 범위 밖으로 밀릴 수 있다.
 
@@ -54,7 +65,9 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 
 Run `node scripts/ci-tests.mjs only visit-namsangol.mjs visit-ikseon-pay.mjs` to check the end of a round. A three-kick personal best earns XP alone. Ten kicks and then twelve each earn one fun boost. Try an empty claw, a win and a repeat win. Get up just before the last sip reaches the mouth and check that the exit animation cannot award it.
 
-For visit games, call `K.fun()` once at the transition to success, before any daily XP limit. Track `K.reward()` separately because it also pays for personal records and extra bonuses.
+When fun stays flat, identify the place code first. For `public/places/places.js`, run `node tests/places.mjs` and check the `fx` passed to `K.reward` against `acts` in `public/data/life.json`. Follow [Visits and payments](../koop-visit-state/SKILL.md#english) if a reward follows a change of wallet or seat.
+
+For games using `public/visit/kit.js`, call `K.fun()` once at the transition to success, before any daily XP limit. Track `K.reward()` separately because it also pays for personal records and extra bonuses.
 
 Separate collecting an item from viewing it. Use `node tests/visit-tickets.mjs` to buy a palace ticket, show it, stamp the book and reopen it. Only a new imprint grants fun, once even if it completes a page. Switch characters before contact to cancel. Switch after contact to check the delayed page stays with the original visitor.
 
@@ -64,12 +77,21 @@ For a missing street prompt, trace the following steps.
 2. Check the visible `#use-action` chosen by `public/ui/nearby.js` and the other actions menu. Advance the normal game loop. A physics-only `__loopHook` skips the button update. Check changes of target with `node tests/nearby-actions.mjs`.
 3. Check that `document.elementFromPoint` at the visible button's center hits the button or a descendant. Try F and the phone's hand button outdoors. Locate the new prompt and exit button on entering an interior.
 
+For a regional activity, call `kit.fun()` from `public/journey/visit/kit.js` once at the point of success. Multiple `kit.done()` calls can record XP, money and milestones from one action.
+
+- Use `node tests/journey-visit.mjs` for jumping waves, sunrise, stone towers, stairs, the Bulguksa pig and pagoda walks. Count the first jump of each streak and each finished tower once. Switch citizen or take another seat mid-play.
+- Check a hanbok rental and a souvenir photo with `node scripts/ci-tests.mjs only journey-visit-hanbok.mjs journey-visit-photo.mjs`. Changing clothes and finishing one print are two actions, including the outfit bonus.
+- Run `node tests/visit-tour-pins.mjs` for route stamps. A new stamp counts once. Asking for directions again and the last stop's completion bonus give no additional fun. At Paldalmun, ask again with F and touch. Facing the pad within reach should give directions priority over a conversation. Turn away to talk to a passer-by.
+
 Check the time between inputs and between the shutter and the captured frame.
 
+- A round of Suwon archery in `public/journey/visit/archery.js` has ten arrows. Use `node tests/journey-visit.mjs` to check that two quick starts charge 2,000 won once. Only the first arrow to land raises fun. Walk away while the wallet opens or switch players during flight. Check the new player keeps their own controls and rewards.
 - Use `node tests/visit-jegi-input.mjs` to cancel a pickup and start again. After a kick, alternate F, the on-screen button and E without forcing a nearby scan. Keep accepting beats in the same round. A missed kick or trip must retire the old button before another round.
 - Use `node tests/visit-pause.mjs` to cancel a pose or leave the viewpoint before the next frame. Expect no photo, stamp or fun. Finishing the last Bukchon view grants completion XP even on immediate departure. Repeating the shot earns fun once without the XP.
 
 Follow [the design rules](../../../design-principle/ui-ux/README.en.md) and `AGENTS.md` for UI work. Isolate the first divergence among input, display, simulation and storage. Check that one interaction produces one effect.
+
+For missing fun in regional games such as jegi kicking, stone skipping, kite flying and yut nori, run `node scripts/ci-tests.mjs only jegi-kicking.mjs stone-skipping.mjs kite-flying.mjs yut-nori.mjs`. Count one gain when a round ends with a kick, a stone skips, a kite reaches its hold time or either side wins at yut. Repeat below the record. Switch players before the AI turn or the next frame and check that the old result stays behind.
 
 At Hwanseongul, take the real trip from `public/ui/things-to-do.js`. Check distance and foot height once both the platform and terrain have loaded. Setting feet to terrain height alone can put the walker under the ticket deck and push them out of reach.
 

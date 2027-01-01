@@ -202,17 +202,20 @@ function leave(s) {
   const n = s.n; if (!n) return;
   s.n = null; bubble(s, null); if (s.ca) { const { key } = s.ca; s.ca = null; CA.drop(key); }
   for (const o of n.props || []) o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); });
-  releaseCitizen(n);
+  releaseCitizen(n.fitting); releaseCitizen(n);
   if (s.shown) { s.shown = false; s.onShow?.(false); }
 }
 const worn = (s, lite) => look => { const w = WEAR[s.role](look, s.key, s.color); return { ...w, opts: { ...w.opts, lite } }; };
 function refine(s) {
-  const n = s.n, m = { o: new (lib().Group)(), own: true }; n.lite = false;
+  const n = s.n, m = n.fitting = { o: new (lib().Group)(), own: true }; n.lite = false;
   loadPerson(m, worn(s, false)).then(() => {
+    n.fitting = null;
     if (!m.d || n.closed) return releaseCitizen(m); // 못 받으면 일반 버전을 계속 쓴다
     n.d.obj.removeFromParent(); n.d.dispose();
     Object.assign(n, { d: m.d, foot: m.foot, height: m.height, head: m.head, bones: null });
-    n.o.add(m.d.obj); move(s, 1 / 60, Infinity);
+    // Only the body changes. Keep the original person in the street.
+    n.o.add(n.d.obj); m.d = null; releaseCitizen(m);
+    move(s, 1 / 60, Infinity);
   });
 }
 function enter(s) {

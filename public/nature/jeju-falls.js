@@ -1,6 +1,7 @@
-// Running water for Cheonjiyeon and Jeongbang falls in Seogwipo: a sheet that breaks into threads as it speeds up, foam on the pool, spray at the foot.
-//   It hangs before the still water of the two models (scripts/gen-waterfall-seogwipo-*.mjs) and takes its shape from them: one draw call at a place,
+// Running water for Cheonjiyeon, Jeongbang and Cheonjeyeon falls in Seogwipo: a sheet that breaks into threads as it speeds up, foam on the pool, spray at the foot.
+//   It hangs before the still water of the three models (scripts/gen-waterfall-seogwipo-*.mjs) and takes its shape from them: one draw call at a place,
 //   under 700 triangles, no shadow, only within 420 m and while the model stands. Speed: free fall. ESTIMATED: how the threads part, spray and foam.
+import { cropDay } from '../lib/jeju-calendar.js';
 import { hash } from './kit.js';
 const { hypot, sqrt, max, min, sin, cos, PI } = Math, SEEN = 420;
 const jit = (i, j) => hash(i + 200, j + 200, 9) - .5;
@@ -8,7 +9,33 @@ const jit = (i, j) => hash(i + 200, j + 200, 9) - .5;
  *  cols: columns of the sheet, mist: size of the spray and of the unevenness against that of these two (public/waterfalls has smaller ones) */
 export const FALLS = [
   { id: 'waterfall-seogwipo-cheonjiyeon', x: -37357, z: 479277, h: 17.6, w: 6, at: (u, t) => { const x = u * 6; return [x * (1 - .05 * t), 17.75 - 17.6 * t, -1.5 - sqrt(max(1, 121 - x * x)) - .05 + sqrt(t) * 1.75]; }, foot: [0, .16, -8.6, 9, 6.4] },
-  { id: 'waterfall-seogwipo-jeongbang', x: -35867, z: 479491, h: 22.7, w: 4.6, at: (u, t) => { const x = u * 4.6; return [1 + x * (1 + .1 * t), 23.9 - 22.75 * t, 10.25 + sqrt(t) * 3.35]; }, foot: [1, 1.14, 15.6, 8, 5] }];
+  { id: 'waterfall-seogwipo-jeongbang', x: -35867, z: 479491, h: 22.7, w: 4.6, at: (u, t) => { const x = u * 4.6; return [1 + x * (1 + .1 * t), 23.9 - 22.75 * t, 10.25 + sqrt(t) * 3.35]; }, foot: [1, 1.14, 15.6, 8, 5] },
+  {
+    // Second fall, Jungmun stream. Match the curved lip and apron of sheet() in
+    // scripts/gen-waterfall-seogwipo-cheonjeyeon.mjs, including its terrain fit.
+    id: 'waterfall-seogwipo-cheonjeyeon', x: -49574, z: 478888,
+    h: 18.1, w: 2.6, cols: 10, mist: .68, foot: [0, .18, -6.6, 4.7, 3.9],
+    at(u, t) {
+      const x = u * 2.6;
+      const z = -1.5 - sqrt(121 - x * x);
+      const reach = 1.1 * sqrt(t) + 4 * (1 - (1 - t) ** .8) + .35 * sin(t * 19) * t;
+      return [x * (.75 + .5 * t), 18.25 - 18.1 * t, z + reach];
+    },
+  },
+];
+
+// KMA, Jeongbang-dong 1991 to 2020, monthly precipitation in mm.
+// https://en.wikipedia.org/wiki/Seogwipo#Climate
+// ESTIMATED: use the same station for Jungmun. The perennial stream supplies
+// the minimum sheet. Rain changes the density of threads, spray and foam.
+const NORMAL = [60.7, 77.9, 130.3, 187, 223.6, 267.6, 275.8, 315.7, 208.8, 100.4, 86.2, 55.6];
+export function seasonalFlow(day) {
+  const month = (day / 30.44 + 11.5) % 12;
+  const i = Math.floor(month);
+  const mm = NORMAL[i] + (NORMAL[(i + 1) % 12] - NORMAL[i]) * (month - i);
+  return .64 + .36 * sqrt(mm / 315.7);
+}
+
 /** aFall: metres across, metres fallen, kind (0 water, 1 spray, 2 foam), edge 0..1 */
 export function shape(f) {
   const P = [], N = [], F = [], I = [], put = (p, n, a) => { P.push(...p); N.push(...n); F.push(...a); return P.length / 3 - 1; }, K = f.cols || 14, J = 14, fine = f.mist || 1;
@@ -51,6 +78,9 @@ float falN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 }
 export function createJejuFalls(env, scene) {
   const { THREE } = env, U = { uFalT: { value: 0 }, uFalFill: { value: new THREE.Color(0) }, uFalFlow: { value: 1 } }, live = new Map(); let mat = null;
+  // The three visibility circles do not intersect. Remember only an index,
+  // never a landmark or its scene, and check it after streaming reorders entries.
+  let index = -1;
   function build(f) {
     const s = shape(f), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(s.N, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(s.F, 4)); g.setIndex(s.I); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat ||= fallMaterial(THREE, U)); m.name = f.id + '-water'; m.matrixAutoUpdate = false; m.renderOrder = 2; m.onBeforeRender = () => { U.uFalT.value = performance.now() / 1000 % 3600; }; scene.add(m); return m;
@@ -60,9 +90,31 @@ export function createJejuFalls(env, scene) {
     tick(px, pz, ready, lamp) {
       if (pz < 43e4 && !live.size) return;
       for (const f of FALLS) {
-        let v = live.get(f.id); const far = hypot(f.x - px, f.z - pz) > SEEN + 250, e = far ? null : globalThis.__game?.landmarks?.entries?.find(q => q.id === f.id), o = e?.nearObj, on = !!o?.children.length && o.visible && hypot(e.x - px, e.z - pz) < SEEN;
-        if (on && !v) live.set(f.id, v = build(f)); if (!v) continue; v.visible = on;
-        if (on) { o.updateWorldMatrix(true, false); v.matrix.copy(o.matrixWorld); v.matrixWorldNeedsUpdate = true; }
+        const dx = f.x - px, dz = f.z - pz;
+        let v = live.get(f.id);
+        if (dx * dx + dz * dz > (SEEN + 250) ** 2) {
+          // Keep the mesh for short turns at the visibility boundary only.
+          if (v) {
+            v.removeFromParent();
+            v.geometry.dispose();
+            live.delete(f.id);
+          }
+          continue;
+        }
+        const entries = globalThis.__game?.landmarks?.entries;
+        if (entries?.[index]?.id !== f.id) index = entries?.findIndex(q => q.id === f.id) ?? -1;
+        const e = entries?.[index];
+        const o = e?.nearObj;
+        const on = !!o?.children.length && o.visible && hypot(e.x - px, e.z - pz) < SEEN;
+        if (on && !v) live.set(f.id, v = build(f));
+        if (!v) continue;
+        v.visible = on;
+        if (!on) continue;
+        o.updateWorldMatrix(true, false);
+        v.matrix.copy(o.matrixWorld);
+        v.matrixWorldNeedsUpdate = true;
+        const rain = globalThis.__game?.weather?.rain || 0;
+        U.uFalFlow.value = seasonalFlow(cropDay()) + .2 * min(1, max(0, rain));
       }
       if (lamp) U.uFalFill.value.copy(lamp).multiplyScalar(.5);
     },

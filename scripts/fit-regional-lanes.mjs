@@ -14,7 +14,7 @@
 // Afterwards, in this order, most with a --check: build-regional-roundabouts, build-regional-decks, build-korea-tunnels,
 //   build-safety-zones, build-regional-footways, build-toll-gates, build-rest-survey, bake-bus,
 //   build-korea-bus-stops, bake-regional-rest-areas, build-citizen-areas, bake-food-discovery, bake-country-cemeteries,
-//   bake-country-springs, bake-rural-works, bake-regional-atlas, bake-rail-yard-roads, bake-regional-parking, bake-regional-mid,
+//   bake-country-springs, bake-rural-works, bake-bus-termini, bake-country-relics, bake-freight, bake-regional-atlas, bake-rail-yard-roads, bake-regional-parking, bake-regional-mid,
 //   build-road-paint --write.
 // Use: node scripts/fit-regional-lanes.mjs [--write | --check] [--from=REV] [--near=x,z,metres] [--out=DIR]
 import { execFileSync } from 'node:child_process';

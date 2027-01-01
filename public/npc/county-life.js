@@ -1,111 +1,112 @@
-// 전국 시군 생활 연쇄 퀘스트.
-// 기존 NPC 군중/자동생활과 분리된 작은 상태기라서, 지역 모듈을 불러오지 않은 화면에는 비용이 없다.
-// 좌표와 NPC는 이미 열린 게임 상태에서만 사용하고, 저장에는 수치와 단계만 남긴다.
-const KEY = 'koreaworld.county-life.v1';
-const DAY = 86400000;
-const FALLBACK = [
-  ['강원특별자치도', '춘천시', '강릉시', '원주시'],
-  ['충청북도', '청주시', '충주시'],
-  ['충청남도', '공주시', '서산시'],
-  ['전북특별자치도', '전주시', '남원시'],
-  ['전라남도', '순천시', '여수시'],
-  ['경상북도', '안동시', '경주시', '포항시'],
-  ['경상남도', '진주시', '통영시'],
-  ['제주특별자치도', '서귀포시'],
-];
-const clean = v => String(v ?? '').trim();
-const textOf = x => clean(x?.name ?? x?.label ?? x?.title ?? x);
-const listOf = data => {
-  const found = [];
-  const visit = (x, depth = 0) => {
-    if (depth > 4 || x == null || found.length >= 205) return; // regions[] can contain a cities[] list
-    if (Array.isArray(x)) return x.forEach(v => visit(v, depth + 1));
-    if (typeof x !== 'object') return;
-    const n = textOf(x);
-    if (n && /(?:시|군|구)$/.test(n) && !found.some(v => v.name === n)) {
-      const county = { name: n, region: textOf(x.region ?? x.province ?? x.do) };
-      for (const p of [x.point, x.entrance, x.pos]) {
-        if (Number.isFinite(p?.x) && Number.isFinite(p?.z)) {
-          county.point = { x: p.x, z: p.z };
-          break;
-        }
-      }
-      found.push(county);
-    }
-    for (const [k, v] of Object.entries(x)) if (/count(?:y|ies)|district|region|cit(?:y|ies)|군|시|구/i.test(k)) visit(v, depth + 1);
-  };
-  visit(data);
-  return found.length ? found : FALLBACK.flatMap(([region, ...names]) => names.map(name => ({ name, region })));
-};
-// Active quests check for a new day on each tick. Keep the existing
-// UTC save format and only format a date when the day changes.
-let epochDay, date;
-const day = () => {
-  const now = Math.floor(Date.now() / DAY);
-  if (epochDay !== now) {
-    epochDay = now;
-    date = new Date(now * DAY).toISOString().slice(0, 10);
-  }
-  return date;
-};
-const safeRead = () => { try { return JSON.parse(globalThis.localStorage?.getItem(KEY) || 'null'); } catch { return null; } };
-const safeWrite = value => { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(value)); } catch {} };
-const say = (toast, line) => toast?.(line);
-const points = kind => kind === 'family' ? 45 : kind === 'romance' ? 35 : 25;
-const label = kind => ({ meal: '공동 식사', romance: '성인 관계', family: '가족 연쇄' }[kind] || '시군 생활');
+// Shared local-world journal, not the possessed citizen's wallet or needs.
+// The rural-life button arms observation; only confirmed street events
+// can advance it. Legacy v1 tallies are retained but never turn into stamps.
+import { listenCountyLife } from './county-life-events.js';
+import { createCountyLog, VERSION, MAX_SAVE_BYTES } from './county-life-log.js';
 
-export function countyList(data) { return listOf(data); }
-export function createCountyLife({ g, data, toast, onLabel }) {
-  const counties = listOf(data);
-  let state = safeRead() || { version: 1, day: day(), county: null, kind: null, stage: 'idle', reward: 0, chain: 0, adult: false };
-  if (state.version !== 1) state = { version: 1, day: day(), county: null, kind: null, stage: 'idle', reward: 0, chain: 0, adult: false };
-  let target = null;
-  const title = () => state.stage === 'idle' ? '시군 생활 시작' : `${state.county}에서 ${label(state.kind)} 진행 중`;
-  let shown;
+const KEY = 'koreaworld.county-life.v1';
+const idleLabel = '시군 생활 시작';
+const activeLabel = '시군 생활 기록 중지';
+const tr = text => globalThis.__i18n?.tr?.(text) ?? text;
+const place = text => globalThis.__i18n?.place?.(text) ?? text;
+
+function read(storage) {
+  const raw = storage.getItem(KEY);
+  if (raw == null) return {raw, log: createCountyLog()};
+  if (typeof raw !== 'string' || raw.length > MAX_SAVE_BYTES) throw new Error('county-life size');
+  const saved = JSON.parse(raw);
+  if (saved?.version === 1) {
+    // The old in-game button could advance without an NPC. Keep its whole
+    // receipt for compatibility but do not manufacture observed days.
+    return {raw, log: createCountyLog({version: VERSION, legacy: saved, districts: []})};
+  }
+  if (saved?.version !== VERSION) throw new Error('county-life version');
+  return {raw, log: createCountyLog(saved)};
+}
+
+function nextLine(stage) {
+  switch (stage) {
+    case 1: return '다른 날 다른 두 이웃의 대화를 들어 보세요.';
+    case 2: return '다른 날 두 이웃이 함께 먹는 모습을 끝까지 지켜보세요.';
+    case 3: return '다른 날 다른 두 이웃이 함께 먹는 모습을 지켜보세요.';
+    case 4: return '다른 날 두 이웃이 함께 걷는 모습을 지켜보세요.';
+    case 5: return '다른 날 다른 두 이웃이 함께 걷는 모습을 지켜보세요.';
+    case 6: return '다른 날 이곳에 돌아와 이웃의 대화를 들어 보세요.';
+    default: return '';
+  }
+}
+
+export function createCountyLife({ toast, onLabel, storage } = {}) {
+  const store = () => storage ?? globalThis.localStorage;
+  let log = createCountyLog(), raw, detach = null, shown, ended = false;
+  const title = () => detach ? activeLabel : idleLabel;
   const refresh = () => {
-    if (!onLabel) return;
     const text = title();
-    if (shown === text) return;
-    shown = text;
-    onLabel(text);
+    if (text !== shown) { shown = text; onLabel?.(text); }
   };
+  const say = text => toast?.(tr(text));
+  const pause = () => {
+    detach?.();
+    detach = null;
+    refresh();
+  };
+
+  function restore() {
+    pause();
+    try {
+      ({raw, log} = read(store()));
+      return raw != null;
+    } catch {
+      // A corrupted or future record is not overwritten by a new session.
+      raw = undefined;
+      return false;
+    }
+  }
+
+  function fail() {
+    pause();
+    say('시군 생활 기록을 저장할 수 없어요. 다른 창을 닫고 다시 시작해 주세요.');
+  }
+
+  function record(region, day, a, b, event) {
+    if (!detach || ended) return;
+    const change = log.plan(region, day, a, b, event);
+    if (!change) return;
+    try {
+      if (raw === undefined || store().getItem(KEY) !== raw) return fail();
+      const next = JSON.stringify(log.snapshot(change));
+      if (next.length > MAX_SAVE_BYTES) return fail();
+      store().setItem(KEY, next);
+      raw = next;
+      log.apply(change);
+    } catch { return fail(); }
+    const stage = change.next.stage;
+    const progress = tr('시군 생활 기록 {0}/7').replace('{0}', String(stage));
+    const message = stage === 7
+      ? tr('재방문 생활 도장을 받았어요. 완성한 시군: {0}곳').replace('{0}', String(log.completed()))
+      : tr(nextLine(stage));
+    // Region names are translated separately from the template, using the
+    // same place translator as the rest of NPC life.
+    toast?.(place(change.name) + ': ' + progress + '. ' + message);
+  }
+
+  function start() {
+    if (ended) return false;
+    if (detach) return true;
+    restore();
+    if (raw === undefined) { fail(); return false; }
+    detach = listenCountyLife(record, pause);
+    refresh();
+    say('동네 생활 도장을 받은 시군에서 이웃의 실제 대화, 식사와 산책을 여러 날 기록해 보세요.');
+    return true;
+  }
+
   refresh();
-  const save = () => { safeWrite({ ...state, savedAt: Date.now() }); refresh(); };
-  const current = () => state.stage === 'idle' ? null : { ...state, target: target && { ...target } };
-  const pick = () => {
-    const here = clean(g?.region?.name ?? g?.region ?? g?.county ?? g?.district);
-    return counties.find(c => c.name === here) || counties[Math.floor((Date.now() / DAY) % counties.length)];
+  return {
+    start, restore, stop: pause, label: title,
+    current: () => detach ? {completed: log.completed()} : null,
+    stage: id => log.stage(id),
+    // No pending writes, timers, NPC references or navigation survive exit.
+    end() { ended = true; pause(); }
   };
-  const move = c => {
-    target = c;
-    const p = c?.point || c?.entrance || c?.pos;
-    if (Number.isFinite(p?.x) && Number.isFinite(p.z) && typeof g?.teleport === 'function') void Promise.resolve(g.teleport(p.x, p.z));
-    else if (typeof g?.countyTravel === 'function') void Promise.resolve(g.countyTravel(c));
-  };
-  const finish = () => {
-    const got = points(state.kind);
-    state.reward += got; state.chain += 1; state.stage = 'idle'; state.adult = state.adult || state.kind === 'romance' || state.kind === 'family';
-    save(); say(toast, `${label(state.kind)} 완료, ${target?.name || state.county}, +${got} 지역생활 포인트`);
-    g?.reward?.({ type: 'county-life', points: got, county: state.county, chain: state.chain });
-    target = null;
-  };
-  const interact = () => {
-    if (state.stage !== 'meet' && state.stage !== 'meal' && state.stage !== 'family') return;
-    if (state.stage === 'meet') { state.stage = state.kind === 'meal' ? 'meal' : 'family'; save(); say(toast, `${state.county}에서 함께 식탁을 차렸습니다.`); return; }
-    finish();
-  };
-  const start = (kind = 'meal', county = pick()) => {
-    if (!county) return false;
-    const k = ['meal','romance','family'].includes(kind) ? kind : 'meal';
-    state = { ...state, day: day(), county: county.name || textOf(county), kind: k, stage: 'travel', adult: state.adult || k !== 'meal' };
-    move(county); save(); say(toast, `${state.county}에서 ${label(k)} 시작. 동행 NPC를 찾아 이동하세요.`); return true;
-  };
-  const step = dt => {
-    if (!state || state.stage === 'idle') return;
-    if (state.day !== day()) { state.day = day(); state.stage = 'travel'; save(); }
-    if (state.stage === 'travel') { state.stage = 'meet'; save(); say(toast, `${state.county} 도착, 동행 NPC와 상호작용하세요.`); }
-    else if (state.stage === 'meet' && dt > 0 && g?.countyLifeAutoMeet) interact();
-  };
-  const restore = () => { const saved = safeRead(); if (saved?.version === 1) { state = saved; refresh(); say(toast, `${state.county || '시군 생활'} 저장본을 복원했습니다.`); return true; } return false; };
-  return { start, interact, step, save, restore, stop() { if (state.stage !== 'idle') { state.stage = 'idle'; save(); } target = null; }, current, counties, label: title, end() { save(); } };
 }

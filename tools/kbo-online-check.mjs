@@ -65,7 +65,7 @@ function play(page, pitching) {
   return page.evaluate(pitching => {
     window.plays = [];
     function input() {
-      if (!game.online) return;
+      if (!game.online || window.stopInput) return;
       if (pitching && game.role === game.pitcher && !game.pitch && !game.command &&
           game.time < -2.6 && game.owners.has(game.batter)) {
         document.querySelector('.kb-types button:nth-child(2)').click();
@@ -104,6 +104,45 @@ try {
   const result = await a.evaluate(() => plays.find(r => r[1] === 38 && r[2] > 1));
   await b.waitForFunction(t => plays.some(r => r[0] === t), result[0], {timeout:5000});
   assert.ok((await b.evaluate(() => plays)).some(r => isDeepStrictEqual(r,result)));
+  for(const page of [a,b])await page.evaluate(()=>{window.stopInput=true;});
+  await b.evaluate(()=>game.choose(2));
+  await a.evaluate(async()=>{
+    const {initial,play}=await import('/grounds/kbo/rules.js');
+    const now=game.t+game.time*1000;
+    game.s={...initial(2,0),next:[1,0],on:[2,0,0]};
+    game.begin(now+9700);
+    game.choose(11);
+    window.findGround=()=>{
+      const start=game.t;
+      for(let k=0;k<300;k++){
+        game.begin(start+k*50);
+        const p=play(game.s,game.park,13,24,game.seed);
+        if(p.field?.kind==='ground'&&p.field.glove===0&&p.field.pickup<.7&&Math.abs(p.field.point[1])<.85){
+          game.pitch=13;game.bat=24;return true;
+        }
+      }
+      return false;
+    };
+  });
+  await b.waitForFunction(()=>game.s.on[0]===2&&!game.pitch,null,{timeout:7000});
+  await b.tap('.kb-lineup');
+  await b.tap('.kb-tabs button:first-child');
+  await b.selectOption('.kb-subs select','2');
+  await b.tap('.kb-subs button');
+  await a.waitForFunction(()=>game.book.roster[0].bench[0]===1,null,{timeout:5000});
+  await b.waitForFunction(()=>game.book.roster[0].bench[0]===1,null,{timeout:5000});
+  await b.tap('.kb-line button');
+  assert.ok(await a.evaluate(()=>findGround()));
+  await a.waitForFunction(()=>game.canMove,null,{timeout:30000});
+  await a.keyboard.down('Space');
+  await a.waitForFunction(()=>game.holding,null,{timeout:2600});
+  await a.keyboard.up('Space');
+  await b.tap('.kb-run button:last-child',{timeout:2200});
+  await a.keyboard.press('1');
+  for(const page of [a,b])await page.waitForFunction(()=>game.actions.gloves[0]?.bag===1&&game.actions.runs[1]?.dir===1,null,{timeout:3500});
+  const getPlay=page=>page.evaluate(()=>[game.result.s,game.result.kind,game.result.ball(1.3),game.actions.gloves[0],game.book.roster]);
+  assert.deepEqual(await getPlay(a),await getPlay(b));
+  console.log('[PASS] Remote pinch runner, catch, throw and runner motion on two browsers');
   await a.evaluate(() => __game.online.leave());
   await b.waitForFunction(() => game.leader && game.count === 1, null, {timeout:22000});
   assert.deepEqual(errors,[]);

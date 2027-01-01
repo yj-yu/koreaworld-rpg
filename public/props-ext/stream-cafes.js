@@ -12,8 +12,8 @@ import { atPorch, clearOf, frontFace, guideStrip, trackShopFurniture } from './s
 export const OUT = .68, HALF = [.42, .92]; // middle of the table from the wall, half sizes across and along it
 export const onStream = (x, z) => STREAM.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
 /** Where the sets of one tile may stand: [x, y, z, yaw, collider] with fit(). coll, heightAt: the ground. Pure. */
-export function seats(own, shops, coll, heightAt, winter) {
-  const out = [], free = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05), isRoad = (x, z) => coll.kindAt(x, z) === 1;
+export function seats(own, shops, coll, heightAt, winter, ignore) {
+  const out = [], free = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05, undefined, ignore), isRoad = (x, z) => coll.kindAt(x, z) === 1;
   const yAt = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 ? y : heightAt(x, z); }, used = new Set();
   for (const [x, z, real] of shops) {
     if (!onStream(x, z)) continue;
@@ -34,8 +34,8 @@ export function seats(own, shops, coll, heightAt, winter) {
       const item = body(p);
       item.fit = (stuff, shown) => {
         for (const d of [0, .5, -.5, 1, -1]) {
-          const q = d ? spot(t0 + dt + d) : p; if (!q || shown.some(o => (o[0] - q[0]) ** 2 + (o[2] - q[2]) ** 2 < 3.6) || !clearOf(stuff.filter(s => !s[5]), q[0], q[2], yaw, ...HALF) || coll.hits?.({ x: q[0], z: q[2] }, .4)) continue;
-          body(q).forEach((v, i) => { item[i] = v; }); return true;
+          const q = d ? spot(t0 + dt + d) : p; if (!q || shown.some(o => (o[0] - q[0]) ** 2 + (o[2] - q[2]) ** 2 < 3.6) || !clearOf(stuff.filter(s => !s[5]), q[0], q[2], yaw, ...HALF) || coll.hits?.({ x: q[0], z: q[2] }, .4, undefined, ignore)) continue;
+          if (q[0] !== item[0] || q[1] !== item[1] || q[2] !== item[2]) body(q).forEach((v, i) => { item[i] = v; }); return true;
         }
         return false;
       };
@@ -48,11 +48,11 @@ export function createStreamCafes({ THREE }, scene) {
   let drawn = null, key = ''; const asked = new WeakMap(); // the house fronts of a tile are found a little after its shops
   return trackShopFurniture({
     radius: 170, max: 60,
-    place(g, own, rows) {
+    place(g, own, rows, ignore) {
       const shops = rows.filter(s => isCafe(String(s[4] ?? ''))).map(s => [s[0], s[1], 1]);
       const n = asked.get(own) || 0; if (n < 60 && !bared.tiles.size && rows.some(s => onStream(s[0], s[1]))) { asked.set(own, n + 1); return null; }
       for (const s of bared.tiles.values()) for (let i = 0; i < s.length; i += 2) if (onStream(s[i], s[i + 1])) shops.push([s[i], s[i + 1], 0]);
-      return seats(own, shops, g.streamer.collider, g.heightAt, bareAt());
+      return seats(own, shops, g.streamer.collider, g.heightAt, bareAt(), ignore);
     },
     draw(list) {
       const k = list.map(v => `${v[0].toFixed(1)},${v[2].toFixed(1)}`).join(); if (k === key) return; key = k; drawn?.dispose();

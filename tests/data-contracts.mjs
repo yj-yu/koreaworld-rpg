@@ -222,7 +222,7 @@ const staticConsumers = {
   'stars-bsc5.json': ['src/environment.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'guide-masts.json': ['src/props/guide-signs.js'],
-  'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
+  'han-river.json': ['src/seoul-boot.js'],
   'hangang-lanes.json': ['public/hanriver/han-water.js'],
   'hangang-water.json': ['public/hanriver/han-water.js'],
   'hangang-pools.json': ['public/hanriver/han-water.js'],
@@ -420,7 +420,11 @@ COUNTRY['country/fair-errands.json'] = '../journey/errand-core.js';
 COUNTRY['country/fair-errands-east.json'] = '../journey/errand-core.js';
 COUNTRY['country/fair-errands-south.json'] = '../journey/errand-core.js';
 COUNTRY['country/crop-trail.json'] = '../journey/crops/view.js';
+COUNTRY['country/freight.json'] = 'freight/index.js';
 COUNTRY['country/workshops.json'] = 'workshops/index.js';
+COUNTRY['country/zoos.json'] = '../zoos/theme.js';
+COUNTRY['country/termini.json'] = 'termini/index.js';
+COUNTRY['country/relics.json'] = 'relics/index.js';
 COUNTRY['country/yard-records.json'] = 'town/yard-guide.js';
 COUNTRY['country/crafts.json'] = '../workshops-kr/theme.js';
 for (const name of countryJson) assert.ok(readFileSync(`public/countryside/${COUNTRY[name]}`, 'utf8').includes(name.slice('country/'.length)), `${name} is read by its module`);
@@ -683,9 +687,11 @@ for (const [area,id,url] of schoolDistricts) {
   buildConsumers[name] = ['public/journey/school-bus-index.js'];
 }
 for (const id of ['index', ...json('road-signs/index.json').tiles]) buildConsumers[`road-signs/${id}.json`] = ['public/props-ext/road-signs/tiles.js']; // tests/road-signs-bake.mjs
+for (const id of ['index', ...json('guide-boards/index.json').tiles]) buildConsumers[`guide-boards/${id}.json`] = ['public/props-ext/road-signs/index.js']; // tests/guide-boards-bake.mjs
 buildConsumers['skywatch/sites.json'] = ['public/skywatch/site.js']; // tests/skywatch-hours.mjs
 for (const path of files('public/data/museums', /\.json$/)) buildConsumers[path.slice('public/data/'.length)] = ['public/museums/index.js']; // tests/museums.mjs
 for (const f of ['index', 'towers', ...json('building-names/index.json').tiles.map(id => 't_' + id)]) buildConsumers[`building-names/${f}.json`] = ['public/props-ext/building-names/' + (f === 'towers' ? 'towers.js' : 'numbers.js')]; // tests/building-names-bake.mjs
+for (const path of files('public/data/raceways', /\.json$/)) buildConsumers[path.slice('public/data/'.length)] = ['public/raceways/read.js']; // tests/raceways-data.mjs
 assert.equal(deskRegister.href, new URL('../public/data/regional-desks.json', import.meta.url).href);
 assert.equal(deskServices.href, new URL('../public/data/desk-services.json', import.meta.url).href);
 attachDesks(validateDesks(json('regional-desks.json')), json('desk-services.json'));

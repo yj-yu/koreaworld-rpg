@@ -16,9 +16,20 @@ export const buskerOn = (site, dayKey) => hash(`${site?.name}|${dayKey}`) % 100 
 export const evening = h => h >= EVE_H[0] && h < EVE_H[1];
 
 // 곡: { title, bpm, key(반음 옮김), notes: [[박, MIDI, 길이(박), 세기, 'm'|'b']] } 멜로디는 8분음표 바탕, 화음 음 위주, 마디 끝은 길게
+function drawSong(r) {
+  const bpm = 84 + Math.floor(r() * 5) * 6, key = [0, 2, -3, 5, -1][Math.floor(r() * 5)];
+  const title = TITLES[Math.floor(r() * TITLES.length)];
+  return { title, bpm, key, beats: SONG_BEATS, secs: SONG_BEATS * 60 / bpm };
+}
+
+// The evening guide needs a programme, not hundreds of full scores.
+export function songInfo(seed) {
+  return drawSong(rng(hash('song|' + seed)));
+}
+
 export function songFor(seed) {
-  const r = rng(hash('song|' + seed)), bpm = 84 + Math.floor(r() * 5) * 6, key = [0, 2, -3, 5, -1][Math.floor(r() * 5)];
-  const title = TITLES[Math.floor(r() * TITLES.length)], notes = [];
+  const r = rng(hash('song|' + seed));
+  const info = drawSong(r), { key } = info, notes = [];
   // 4마디 동기(motif) 둘(A, B)을 A A B A 로: 귀에 남게
   const motif = () => {
     const out = []; let deg = 2 + Math.floor(r() * 3);
@@ -36,7 +47,7 @@ export function songFor(seed) {
   [A, A, B, A].forEach((mo, i) => { for (const [t, m, d, v] of mo) notes.push([i * 16 + t, m + key, d, v, 'm']); });
   for (let bar = 0; bar < SONG_BEATS / 4; bar++) { const root = ROOTS[bar % 4] + key; notes.push([bar * 4, root, 1.5, .8, 'b'], [bar * 4 + 2, root + 7, 1, .6, 'b']); }
   notes.sort((a, b) => a[0] - b[0]);
-  return { title, bpm, key, notes, beats: SONG_BEATS, secs: SONG_BEATS * 60 / bpm };
+  return { ...info, notes };
 }
 // 박 [b0, b1) 사이 음들(재생 예약용)
 export const notesBetween = (song, b0, b1) => song.notes.filter(n => n[0] >= b0 && n[0] < b1);

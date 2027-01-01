@@ -7,7 +7,7 @@ import {bag} from './north-pukan-bookbag.js';
 
 const hair=0x231e20,skin=0xd0936d,palm=0xbb7a55,white=0xf6f2e2;
 const sides=[-1,1],bow=0xeb6b96;
-function haircut(k,girl,adult){
+function haircut(k,girl,adult,ribbon=bow){
   k.place(0,-1.413,0,0);
   features(k,0,hair,skin,palm,adult?.11:.102);
   rings(k,[[-.069,1.439,0,.041,.073],[-.067,1.482,0,.061,.092,hair],
@@ -20,7 +20,7 @@ function haircut(k,girl,adult){
       [-.149,v,0,.067,.083,hair],[-.142,v+.063,0,.052,.07,hair],
       [-.13,v+.072,0,.027,.034,hair]],9);
     if(girl)for(const s of sides){
-      k.box(-.137,v+.03,.055*s,.039,.071,.064,bow);
+      k.box(-.137,v+.03,.055*s,.039,.071,.064,ribbon);
       rod(k,[-.137,v+.032,0],[-.171,v-.134,s*.076],.012,0xf2c5c2);
     }
   }
@@ -32,8 +32,8 @@ const colours=[
   [0x943046,0x651d35,0x424956,0xb44463],
   [0x68578c,0x4f476b,0x38303b,0x9c8abd]
 ];
-function jacket(k,i){
-  const [cloth,fold,pants,trim]=colours[i];
+function jacket(k,i,dress){
+  const [cloth,fold,pants,trim]=dress?.tones??colours[i];
   rings(k,[[0,-.064,0,.097,.133],[0,.016,0,.132,.157,pants],
     [-.008,.058,0,.135,.175,fold],[0,.159,0,.121,.153,cloth],
     [.009,.315,0,.139,.178,cloth],[.009,.432,0,.119,.197,cloth],
@@ -48,24 +48,29 @@ function jacket(k,i){
   }
   if(i<2)k.box(.159,.357,0,.051,.048,.054,0xdb2e1b);
   for(let j=0;j<4;j++)k.box(.146,.107+j*.067,0,.018,.013,.014,0xc6b38f);
-  if(i<2)bag(k,i===1);
+  if(dress){
+    k.box(0,.034,0,.247,.044,.337,pants);
+    k.box(.135,.029,0,.021,.038,.054,0x999276);
+    for(const s of sides)k.box(.123,.12,s*.118,.022,.175,.046,pants);
+  }
+  if(i<2)bag(k,dress?.flowers??(i===1),dress?.bag);
 }
-export function* person(k,part,i){
-  const [cloth,fold,pants,trim]=colours[i];
+export function* person(k,part,i,dress){
+  const [cloth,fold,pants,trim]=dress?.tones??colours[i];
   part('head');
-  haircut(k,i===1,i===2);
+  haircut(k,i===1,i===2,dress?.ribbon);
   yield;
   part('body');
-  jacket(k,i);
+  jacket(k,i,dress);
   if(i===1)pleats(k,part);
   yield;
   for(const s of sides){
-    const leg=i===1?0xbbbdce:pants;
+    const leg=dress?.stocking??(i===1?0xbbbdce:pants);
     part('leg'+s);
     rings(k,[[0,-.435,0,.056,.065],[0,-.319,0,.07,.063,leg],
       [0,-.134,0,.083,.078,leg],[0,.031,0,.084,.073,leg]]);
     part('shin'+s);
-    const sock=i===1?0xc0c3cc:pants;
+    const sock=dress?.sock??(i===1?0xc0c3cc:pants);
     rings(k,[[0,-.421,0,.046,.048],[0,-.372,0,.052,.047,sock],
       [0,-.22,0,.068,.058,sock],[0,-.111,0,.073,.062,sock],
       [0,.024,0,.068,.063,sock]]);

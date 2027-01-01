@@ -62,7 +62,7 @@ try {
       await page.locator('dialog').waitFor({ state: 'detached' });
     };
     const first = page.locator('article').first();
-    const game = first.locator(':scope > button');
+    const game = first.locator(':scope > button:not(.md-switch)'); // not the orchard practice beside it
     const status = first.locator('[role=status]');
     const answer = label => first.getByRole('button', { name: label, exact: true });
     const stamps = () => page.evaluate(() => Object.values(cd.core.saved.marketPassport || {}));

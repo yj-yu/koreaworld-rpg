@@ -154,6 +154,97 @@ console.log('[PASS] Full and narrowed street fixture checks on both sides of a c
   c.removeExtra(c.extra.slice(0, 900)); same('most of the list gone');
 }
 
+// A long list can lose a handful of boxes from either end. Remove every
+// occurrence and keep the old array available to an outstanding visitor.
+{
+  const c = new ChunkCollider();
+  const first = box(8, 2), last = box(48, 3), kept = box(208, 4);
+  const within = Array.from({length: 4128}, (_, i) => box(i * 16, 8));
+  c.addExtra([first, ...within, last, kept, first, last]);
+  const original = c.extra;
+  c.removeExtra([box(14, 5), last, last, first]);
+  assert.equal(original.length, within.length + 5);
+  assert.deepEqual(c.extra, [...within, kept]);
+  c.extra.splice(2, 0, last);
+  delete c.extra[1];
+  c.removeExtra([kept]);
+  assert.deepEqual(c.extra, [within[0], last, ...within.slice(2)]);
+}
+
+// A local prop can leave while every landmark keeps its map position.
+// Terrain fitting can still adjust a roof. Dynamic boxes in front of,
+// after or spliced into the same span still have to be checked.
+{
+  const c = new ChunkCollider(), first = box(-130, 5);
+  const fixed = Array.from({length: 84}, (_, i) => box(i * 48, 8));
+  const roof = fixed[51], home = roof.x0;
+  let reads = 0;
+  Object.defineProperty(roof, 'x0', { get() { reads++; return home; } });
+  const cell = x => c._bc(c.extra, { x, z: 12 }, 1);
+  c.addExtra([first]);
+  c.addExtra(fixed, true);
+  const post = box(-818, 9);
+  c.addExtra([post]);
+  assert.ok(cell(home).includes(roof));
+  roof.top = 13;
+  c.removeExtra([post]);
+  reads = 0;
+  assert.equal(cell(home).find(b => b === roof).top, 13);
+  assert.equal(reads, 0, 'a local replacement did not reread distant fixed bounds');
+
+  // A movable box takes the old index of the last landmark.
+  c.addExtra([post]);
+  c.extra.splice(0, 1);
+  assert.ok(cell(-818).includes(post));
+  assert.ok(!cell(first.x0).includes(first));
+  post.x0 += 640; post.x1 += 640;
+  for (let i = 0; i < post.pts.length; i += 2) post.pts[i] += 640;
+  c.removeExtra([fixed[20]]);
+  assert.ok(!cell(-818).includes(post));
+  assert.ok(cell(-178).includes(post));
+  c.removeExtra(fixed);
+  assert.ok(!c._fixedXZ);
+  assert.deepEqual(c.extra, [post]);
+
+  const many = Array.from({length: 150000}, (_, i) => i % 2 ? post : first);
+  c.addExtra(many, true);
+  assert.equal(c.extra.length, many.length + 1);
+  assert.equal(c.extra.at(-2), first);
+  assert.equal(c.extra.at(-1), post);
+  c.removeExtra(many);
+  assert.ok(!c._fixedXZ);
+  assert.equal(c.extra.length, 0);
+}
+
+// An item near the start can leave on every alley change. Check each
+// remaining footprint once, even when the survivors occupy many runs.
+{
+  const c = new ChunkCollider();
+  const blocks = Array.from({ length: 112 }, (_, i) => box(12 + i * 40, 6));
+  const moving = blocks[75], home = moving.x0;
+  let reads = 0, x = home;
+  Object.defineProperty(moving, 'x0', { get() { reads++; return x; } });
+  const cell = u => c._bc(c.extra, { x: u, z: 12 }, .5);
+  c.addExtra(blocks);
+  assert.ok(cell(home).includes(moving));
+  const grid = () => c._bg.get(c.extra).m, initial = grid();
+  for (const group of [[1, 2, 5, 30, 52, 53, 54, 94], [10, 31, 74, 76, 111]]) {
+    c.removeExtra(group.map(i => blocks[i]));
+    c.addExtra([box(-818, 7)]);
+    reads = 0;
+    assert.ok(cell(home).includes(moving));
+    assert.equal(grid(), initial);
+    assert.equal(reads, 1, 'a shifted survivor needs only one cell check');
+  }
+  // Changing the saved extent after two compactions must still rebuild.
+  x += 192;
+  moving.x1 += 192;
+  for (let i = 0; i < moving.pts.length; i += 2) moving.pts[i] += 192;
+  c.removeExtra([blocks[0]]);
+  assert.ok(!cell(home).includes(moving));
+  assert.ok(cell(x).includes(moving));
+}
+
 // A batched shoreline exit can replace hundreds of boxes before the next contact.
 {
   const c = new ChunkCollider(), p = { x: 12, z: 12 };

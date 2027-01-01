@@ -86,9 +86,10 @@ const grounds = {
 };
 const most = {};
 const ways = {
-  hoarding: Array.from({ length: 16 }, (_, look) => ({ look, high: look % 2 ? 3 : 1.8 })),
+  hoarding: [...Array.from({ length: 16 }, (_, look) => ({ look, high: look % 2 ? 3 : 1.8 })), { look: 16, high: 7.5 }],
   office: [1, 2, 4].flatMap(count => [1, 2].map(floors => ({ count, floors }))),
-  heap: [0, 1, 2, 3].map(look => ({ look })),
+  gate: [{ look: 0 }, { look: 5 }, { look: 14 }, { look: 16, long: 12, high: 5.6 }],
+  heap: [...[0, 1, 2, 3].map(look => ({ look })), { look: 16, long: 80, wide: 28, high: 5 }, { look: 17 }],
   heads: [{}, { long: 52, wide: 13 }, { long: 10, wide: 8 }],
   pit: [{}, { long: 56, wide: 30 }, { long: 10, wide: 8 }],
   raft: [{}, { long: 52, wide: 13 }, { long: 96, wide: 48 }],

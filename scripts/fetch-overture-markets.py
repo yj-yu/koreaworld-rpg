@@ -11,9 +11,10 @@ REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 W, S, E, N = 126.76, 37.42, 127.19, 37.71
 OK = {'shopping', 'market', 'farmers_market', '', 'food_and_beverage_store'}
 BAD = re.compile('전시장|도매|매매|야시장|수산|농산물|중고|자동차|가구|공구|청과|꽃|축산|시장실|벼룩|어시장|한약|약령|^시장$|공판|플리|마켓|띵굴|평화시장')
-HERO = {m['name'] for m in json.load(open('public/data/seoul-markets.json', encoding='utf-8'))} | {'경동시장', '서교시장', '신흥시장'}  # 서교시장: a building on Hongdae's Red Road, no arch over the street. 신흥시장: its gates are drawn by markets/haebangchon.js
+HERO = {m['name'] for m in json.load(open('public/data/seoul-markets.json', encoding='utf-8'))} | {'경동시장', '서교시장', '신흥시장', '태릉시장'}  # 태릉시장: booths and pillars on 중랑역로, no arch over any way (public/markets/taereung.js). 서교시장: a building on Hongdae's Red Road, no arch over the street. 신흥시장: its gates are drawn by markets/haebangchon.js
 # Place points that lie in another part of the city than the market of that name: (name, lat, lon) -> the mapped market, or None to leave it out.
-WRONG = [('구로시장', 37.5689, 126.977, None), ('인현시장', 37.515, 127.0166, None), ('정릉시장&마을인시장', 37.5803, 126.9848, None),
+WRONG = [('동부시장', 37.5938, 127.0773, None), # 면목동: flats and tyre shops there in road view of 2026-06, no arch
+         ('구로시장', 37.5689, 126.977, None), ('인현시장', 37.515, 127.0166, None), ('정릉시장&마을인시장', 37.5803, 126.9848, None),
          ('독립문 영천시장', 37.5589, 126.9999, (37.5702, 126.9619))]  # OpenStreetMap way 303313567 (ODbL)
 s3 = pafs.S3FileSystem(anonymous=True, region='us-west-2')
 d = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=places/type=place/', filesystem=s3, format='parquet')

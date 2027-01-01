@@ -13,7 +13,13 @@ export const NEAR = 14, KEEP = 120, BACK = 1.7, JUMP = 14; // m: seen by the roo
 
 const list = globalThis.__koopAnybody ||= new Set();
 /** loadPerson() calls this once the body is there. opts: what the body was dressed with { id, age, gear } */
-export function enlist(n, opts = {}, look = null) { if (n) list.add({ n, id: String(opts.id ?? n.npc?.uuid ?? ''), age: +(opts.age ?? n.npc?.age ?? look?.age) || 35, work: !!(opts.gear?.chest || opts.gear?.hat), q: null, a: null, off: null, stay: null, shv: null, act: null, run: null, lies: null }); }
+export function enlist(n, opts = {}, look = null) {
+  if (!n) return;
+  const p = { n, id: String(opts.id ?? n.npc?.uuid ?? ''), age: +(opts.age ?? n.npc?.age ?? look?.age) || 35, work: !!(opts.gear?.chest || opts.gear?.hat), q: null, a: null, off: null, stay: null, shv: null, act: null, run: null, lies: null };
+  list.add(p);
+  // The street may not gather again for a whole train ride.
+  return () => { if (list.delete(p) && p.q) drop(p); };
+}
 const seed = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 1) + 1; };
 let serial = 0;
 function open(p) {

@@ -53,11 +53,13 @@ function camera(g,park,hall,close){
       const zoom=before.zoom*factor;
       if(g.camera.zoom!==zoom){g.camera.zoom=zoom;g.camera.updateProjectionMatrix();}
     },
-    move(pic){
+    move(pic,match){
+      if(match.replay&&!match.replay.done)yaw=pitch=0;
       eye=range(park,pic.eye);
       const target=range(park,pic.look);
       const dx=target[0]-eye[0],dy=target[1]-eye[1],dz=target[2]-eye[2];
       const a=atan2(dx,dz)+yaw,b=clamp(atan2(dy,hypot(dx,dz))+pitch,-1.46,1.46);
+      match.heading=[-sin(park.turn)*sin(a)-cos(park.turn)*cos(a),cos(park.turn)*sin(a)-sin(park.turn)*cos(a)];
       look=[eye[0]+sin(a)*cos(b)*8,eye[1]+sin(b)*8,eye[2]+cos(a)*cos(b)*8];
       if(hall){hall.shot=[eye,look];hall.hidePlayer=true;}
     },
@@ -159,7 +161,7 @@ function game(g,T,parent,park,hall){
           if(!resumeGame(match,time))match.start(...match.s.clubs,time);
           if(!eye){paused=true;savedRole=match.role;match.choose(0);}
         }
-        const me=match.role&&(match.batter===match.role||match.pitcher===match.role||match.s.on.includes(match.role));
+        const me=match.role&&(match.batter===match.role||match.pitcher===match.role||match.s.on.includes(match.role)||match.canField||match.hasControl||match.replay);
         if(!ui.menu&&!paused)time+=elapsed*(me?1:rate);
       }
       if(!visible){if(actors)actors.mesh.visible=false;match.disconnect();voice.stop();return;}
@@ -172,7 +174,7 @@ function game(g,T,parent,park,hall){
       actors.mesh.visible=true;
       actors.mesh.position.set(park.x,park.y,park.z);
       const pic=picture(match,eye?match.role:0);
-      eye?.move(pic);
+      eye?.move(pic,match);
       const light=park.dome?0:clamp((night?.value||0)*1.4);
       actors.draw(match,pic,dt,light);
       score.update(match.shown);

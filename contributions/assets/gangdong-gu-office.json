@@ -1,0 +1,19 @@
+{
+  "id": "gangdong-gu-office",
+  "kind": "landmark",
+  "name": "Gangdong-gu Office (강동구청 청사)",
+  "files": [
+    "models/heroes/gangdong-gu-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1237,
+    37.53
+  ],
+  "notes": "Original procedural model by scripts/gen-gangdong-gu-office.mjs on parcels 25_8 #282 and #278, Gangdong-gu, Seoul. The outlines follow OpenStreetMap (OpenStreetMap contributors, ODbL); six storeys of the main building are published by the district, four storeys of the second by Seoul Shinmun (2017-10-19). Street photographs were looked at for the white net with dark panels, blue glass corner, vault on the roof, sun blades, white middle, balcony, steps, drive and lawn. Storey heights, back walls, roof plant, places of beds and benches and lights are estimates. Names are place identifiers in neutral strokes. No imagery, emblem or third-party geometry embedded."
+}

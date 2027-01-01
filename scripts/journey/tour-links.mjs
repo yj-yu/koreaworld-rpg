@@ -1,3 +1,4 @@
+import { siteExclusions } from './site-exclusions.mjs';
 // Join published search pins to the playable travel hubs. A matching
 // district identifies a candidate. It does not establish a walking route.
 import { readFileSync } from 'node:fs';
@@ -14,11 +15,9 @@ const read = name => JSON.parse(readFileSync(new URL(name,root)));
 export const countyKinds = new Set(['market','traditional','park']);
 const kinds = ['village','forest','touristinfo','attraction','museum','rail',...countyKinds];
 const dry = ({x,z}) => groundAt(x,z).every(c=>c!==13 && c!==255);
-const near = (p,q,r) => Math.abs(p.x-q.x)<r && Math.hypot(p.x-q.x,p.z-q.z)<r;
-const key = name => name.replace(/\s/g,'');
 
 export function destinations(geo) {
-  const hubs = [], existing = [], candidates = [];
+  const hubs = [], existing = siteExclusions(), candidates = [];
   for (const [area,,url] of areas) {
     const pack = read(url);
     if (pack.area!==area || pack.v!==2) throw Error('Check travel hubs in '+area);
@@ -26,16 +25,16 @@ export function destinations(geo) {
       if (![0,1].includes(type)) throw Error('Check hub kind');
       hubs.push({name,x,z,area,county,type:type?'station':'terminal',id:hubs.length});
     }
-    for (const [name,x,z] of pack.sites) existing.push({name:key(name),x,z});
+    existing.addRows(pack.sites);
   }
   // Exclude even train planner stations which have no bus results yet.
   for (const [name,lat,lon] of RAIL_DATA.stations) {
     const [x,z] = xz(lon,lat);
-    existing.push({name:key(name.replace(/역?$/,'역')),x,z});
+    existing.add(name.replace(/역?$/,'역'),x,z);
   }
   const index = read('app-ext/regional-index.json');
   for (const type of kinds) {
-    const local = [];
+    const local = siteExclusions();
     for (const box of index.nearby[type]) {
       const page = box.at(-1);
       if (!/^[a-f0-9]{20}$/.test(page)) throw Error('Invalid regional page');
@@ -44,11 +43,10 @@ export function destinations(geo) {
         if (type!==kind || !area || area.startsWith('서울') || area!==index.areas[district]) continue;
         if (countyKinds.has(type) && !area.endsWith('군')) continue;
         const point = {type,area,name,x,z,id:hubs.length+candidates.length};
-        const label = key(name);
-        if (existing.some(p=>near(p,point,p.name===label?500:50)) ||
-            local.some(p=>near(p,point,50)) || !dry(point)) continue;
+        if (existing.blocks(x,z,50,name) ||
+            local.blocks(x,z,50) || !dry(point)) continue;
         candidates.push(point);
-        local.push(point);
+        local.add(name,x,z);
       }
     }
   }
@@ -89,14 +87,15 @@ export function tourLinks(regions) {
   const visits = [...new Set([...selected.values()].flat())];
   // Resolve co-located attractions after matching, so an unserved
   // neighbour cannot hide a destination with a usable service.
-  const served = new Set(visits.map(v=>v.site)), kept = [];
+  const served = new Set(visits.map(v=>v.site)), kept = siteExclusions();
+  const allowed = new Set();
   for (const p of candidates) {
     if (!served.has(p)) continue;
     const county = countyKinds.has(p.type);
-    const label = key(p.name);
-    if (!kept.some(q=>near(p,q,county && key(q.name)===label ? 500 : 75))) kept.push(p);
+    if (kept.blocks(p.x,p.z,75,county ? p.name : undefined)) continue;
+    kept.add(p.name,p.x,p.z);
+    allowed.add(p);
   }
-  const allowed = new Set(kept);
   // Preserve all existing hub, stop, line and destination indices. A
   // county entry may be encountered earlier on a shared bus route.
   const base = [], extra = [];

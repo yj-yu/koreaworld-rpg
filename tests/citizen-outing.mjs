@@ -374,6 +374,62 @@ for (const here of [true,false]) {
   assert.deepEqual(j.snapshot().arrivals,[origin]);
 }
 
+// A second friend may know the same stop. A finished introduction must
+// leave the reverse walk and the next day's favorite available.
+for (const name of ['황희건','최순덕']) {
+  const n = [...named.values()].find(a=>a.displayName===name), r = destinations(n);
+  const j = citizenMemory(), event = {type:'outing',id:n.uuid,origin:r.first.key,at:200,
+    kind:'street',pin:r.street.key,place:r.street.label};
+  assert.ok(j.apply({...event,action:'arrive'}));
+  assert.ok(j.apply({...event,action:'prefer'}));
+  const first = friendWalk(n,j,get,true), id = first.friend.uuid;
+  const visit = {...event,...askFriend(first.request,first)};
+  assert.ok(j.apply({...visit,id}));
+  const peer = [...named.values()].find(a=>a.uuid !== id &&
+    n.rel.some(([u,k])=>u===a.uuid && k==='f') && a.rel?.some(([u,k])=>u===n.uuid && k==='f') &&
+    destinations(a).first?.key===r.first.key);
+  // The second friend knows the same place. Preserve the first referral
+  // both on the way and after arrival, until the player has answered.
+  const second = { ...visit, id:peer.uuid };
+  const pending = visitJournal => {
+    assert.equal(friendWalk(n,visitJournal,get,true),undefined);
+    assert.equal(friendWalk(peer,visitJournal,get),undefined);
+    const before = JSON.stringify(visitJournal.snapshot());
+    assert.equal(visitJournal.apply(second),null);
+    assert.equal(JSON.stringify(visitJournal.snapshot()),before);
+  };
+  pending(j); pending(reload(j));
+  const lost = structuredClone(j.snapshot());
+  lost.people = lost.people.filter(p=>p.id!==id);
+  const next = citizenMemory(lost);
+  assert.equal(friendWalk(peer,next,get).sender.uuid,n.uuid);
+  assert.ok(next.apply(second),'an evicted contact cannot block another introduction');
+  assert.ok(j.apply({...event,id,action:'arrive',kind:'detour',place:first.end.label,pin:first.end.key}));
+  pending(j); pending(reload(j));
+  const story = walkStory(first.friend,j,get);
+  assert.equal(walkStory(n,reload(j),get).ref,story.ref);
+  assert.ok(j.apply({...event,...askFriend(story.request,story)}));
+
+  const saved = reload(j), o = saved.recall(n.uuid).outing;
+
+  assert.equal(friendWalk(n,saved,get,true),undefined);
+  assert.equal(friendWalk(peer,saved,get),undefined);
+  assert.equal(saved.apply({...visit,id:peer.uuid}),null,'ignore the earlier button');
+  assert.equal(saved.recall(n.uuid).outing.sent,undefined);
+  const again = {...event,action:'retrace',at:event.at+86400000,ref:o.at};
+  assert.ok(saved.apply(again));
+
+  // Older saves can have a pending introduction for an already shared pin.
+  const legacy = structuredClone(j.snapshot());
+  const past = legacy.people.find(p=>p.id===id).outing;
+  legacy.people.find(p=>p.id===n.uuid).outing.sent = past.detour.ref;
+  const repaired = citizenMemory(legacy), route = repaired.recall(n.uuid).outing;
+  assert.equal(route.sent,undefined);
+  assert.ok(reverseStart(r,route));
+  assert.ok(repaired.apply(again));
+  assert.deepEqual(repaired.snapshot().arrivals,legacy.arrivals);
+}
+
 // Two DDP guides know the same neighbor. Only the introducer hears back.
 {
   const byName = s => [...named.values()].find(p => p.displayName === s && p.anchors.leisure.label.includes('DDP'));

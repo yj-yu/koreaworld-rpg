@@ -8,7 +8,14 @@ public/snu/
 .env.*
 .DS_Store
 *.log
+# Only the shared skills link belongs in git. Private agent settings stay local.
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/koop
+/.agents/skills/koop/
 .cache/
 .r2-*
 

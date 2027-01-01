@@ -24,6 +24,7 @@ import { createDowned } from './custody-ambulance.js';
 import { wayIn } from './drive-in.js';
 import { sayAt } from '../npc/speech-bubble.js';
 import { RIGHTS, spoken } from '../life/rights.js';
+import { walletHolder } from '../god/body-selection.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, ceil, PI } = Math;
 const ease = k => k * k * (3 - 2 * k);
@@ -219,6 +220,16 @@ export function createService(c) {
     yield* lead(j, go, .9, WALK_IN); me.stop(); j.held = true; // cell()이 화면을 가릴 때까지 그대로 잡혀 있다
   }
 
+  function requestPatrol(j) {
+    const { ag } = j, spawn = ag.spawnN, ticket = j.patrol = {};
+    j.car = 'wait';
+    const waiting = () => j.patrol === ticket && j.car === 'wait' && !j.end && !j.room;
+    const needed = () => waiting() && ag.active && ag.spawnN === spawn;
+    openPatrol({ THREE, scene, g: g(), ag, veil: c.veil, needed }).then(car => {
+      if (needed()) j.car = car;
+      else { car?.dispose(); if (waiting()) j.car = null; }
+    }, () => { if (waiting()) j.car = null; });
+  }
   function* story(j) {
     if (!(yield* until(j, j.o.ready, 8)) || st.mode !== 'walk' || st.metro || st.stay) { over(j, 'lost'); return; }
     const beaten = j.beaten && pickUp(j); if (j.beaten && !beaten) { j.beaten = false; if (j.down = !!D.lying()) return yield* fallen(j); over(j, 'lost'); return; } // 그 사이 구급대가 먼저 맡았다
@@ -241,17 +252,17 @@ export function createService(c) {
         if (nearCar(me.x, me.y, me.z) && !run) j.ag = nearCar(me.x, me.y, me.z);
         yield;
       }
-      if (!j.ag) return yield* jump(j);
+      if (!j.ag) return jump(j);
       if (j.call) { const r = j.call; j.call = null; r.release({ home: false }); } take(j);
     }
-    j.car = 'wait'; openPatrol({ THREE, scene, g: g(), ag: j.ag, veil: c.veil }).then(k => { if (j.end) k?.dispose(); else j.car = k; }, () => { j.car = null; });
-    yield* until(j, () => j.car !== 'wait', 15); if (!j.car || j.car === 'wait') { j.car = null; return yield* jump(j); }
+    requestPatrol(j);
+    yield* until(j, () => j.car !== 'wait', 15); if (!j.car || j.car === 'wait') { j.car = null; return jump(j); }
     const { car } = j, seat = car.at(...car.stand(3)); say(j, '순찰차로 이동 중');
-    const path = yield* route(j, me, seat); if (!path) return yield* jump(j);
+    const path = yield* route(j, me, seat); if (!path) return jump(j);
     j.also.push((function* () { yield* until(j, () => a.ready, 5); yield* wait(j, .8); if (dist(a) < 6 && path.length) { const o = { speed: 1.7, near: 2.2 }; follow(a, path, o); yield* until(j, () => a.at, 60); } yield* getIn(j, a, 0, true); })()); // 운전할 사람은 앞서 간다
     follow(me, path, { speed: WALK, near: .2 });
     const led = yield* lead(j, seat, .2, 110);
-    b.hold = null; b.act(null); if (!led || me.lost) return yield* jump(j);
+    b.hold = null; b.act(null); if (!led || me.lost) return jump(j);
     me.face(car.yaw); yield* walk(j, b, car.at(...car.handle(3)), { speed: 1.5, near: .2, face: car.yaw + PI / 2 }, 8);
     b.act('open_door', { side: 'R' }); yield* wait(j, .3); yield* door(j, 3, 1); b.act(null); b.face([me.x, me.z]);
     const from = { x: me.x, y: me.y, z: me.z, yaw: me.yaw }; let k = 0; j.boarding = dt => car.sit(3, k = min(1, k + dt / 1.3), from);
@@ -260,7 +271,7 @@ export function createService(c) {
     yield* walk(j, b, car.at(-1.2, -3.1), { speed: 1.8, near: .5 }, 8); yield* walk(j, b, car.at(1.3, -3.1), { speed: 1.8, near: .5 }, 8); yield* getIn(j, b, 2, false);
     yield* until(j, () => !j.also.length, 25); yield* wait(j, .5);
     // 출발
-    const { ag, base } = j; if (!ag.active || ag.spawnN !== j.spawn || !toLane(ag)) return yield* jump(j);
+    const { ag, base } = j; if (!ag.active || ag.spawnN !== j.spawn || !toLane(ag)) return jump(j);
     const seated = { sit: SIT, do: j.cuffs, still: true, off: true }; letGo(j); card.hide(); let there = false, why = null;
     j.spawn = ag.spawnN; if (!ag.veil) c.veil(ag, true);
     j.off = true; j.ride = carry({ id: 'custody', ag, title: j.title, to: base, dist: 8.5, focus: 1, locked: true, pose: (a2, dt) => { car.step(dt); const p = car.sit(3, 1, from); return { ...p, doing: seated }; }, onEnd: w => { why = w; } });
@@ -275,10 +286,10 @@ export function createService(c) {
     }
     const got = there && !j.ride.over && !!j.run; j.ride.end(there ? 'there' : 'skip'); if (why === 'lost') { over(j, 'lost'); return; }
     j.ride = null; if (got) yield* arriving(j);
-    yield* cell(j);
+    jump(j);
   }
-  // 차로 갈 수 없다: 화면을 덮고 경찰서에서 이어 간다
-  function* jump(j) { yield* cell(j); }
+  // End the street generator here. Otherwise its locals keep the patrol car and officers throughout the stay.
+  function jump(j) { j.tale = cell(j); }
 
   // ---- 유치장 ----
   // 걸어 나와 서는 자리: 경찰서 건물의 문 앞. 건물을 못 찾으면 길가: 서울 길이 없으면 지방 길, 길 그래프가 아직 없으면 지도의 가장 가까운 길
@@ -290,21 +301,42 @@ export function createService(c) {
     const dx = base.x - q.x, dz = base.z - q.z, L = hypot(dx, dz) || 1, off = min(L, 5); return { x: q.x + dx / L * off, z: q.z + dz / L * off, yaw: atan2(-dx, -dz) };
   }
   function* cell(j) {
-    const free0 = () => { letGo(j); j.trail = false; card.hide(); }; if (!j.held) free0(); const { base } = j; let S = null, done = false; j.front = null;
+    const free0 = () => { letGo(j); j.trail = false; card.hide(); };
+    if (!j.held) free0();
+    if (j.ride) { j.ride.end('skip'); j.ride = null; }
+    const { base } = j, { tpFrom, seat } = st;
+    j.entry = new AbortController();
+    const { signal } = j.entry;
+    let S = null, done = false; j.front = null;
     j.room = (async () => {
       const [R, { openStay, stayId }] = await Promise.all([import('../life/custody-room.js'), import('../life/stay-room.js')]); if (j.end) return;
-      if (hypot(base.x - st.pos.x, base.z - st.pos.z) > MOVE) { const far = st.camDist; await g()?.teleport?.(base.x, base.z); st.camDist = far; /* 처음 온 도시의 소개 카메라가 멀리 빼 둔다 */ if (j.end) return; } // 멀리서 건너뛰었다: 그곳 땅과 길을 먼저 받는다
+      if (tpFrom !== st.tpFrom || st.seat !== seat || st.mode !== 'walk' || st.metro) return;
+      if (hypot(base.x - st.pos.x, base.z - st.pos.z) > MOVE) {
+        const far = st.camDist;
+        const moved = await g()?.teleport?.(base.x, base.z, false, { signal });
+        if (j.end || moved === false) return;
+        st.camDist = far; // 처음 온 도시의 소개 카메라가 멀리 빼 둔다
+      }
+      if (g()?.st !== st || st.seat !== seat || st.mode !== 'walk' || st.metro) return;
       j.front = outside(base);
       const room = R.custodyRoom(THREE), [x0, z, yaw] = R.SPOT.cell, mates = friends({ id: stayId('custody', base.name, base), at: base }), x = [x0, x0 + .8, x0 - .8].find(a => !mates.some(f => hypot(f.x - a, f.z - z) < .6)) ?? x0; // 먼저 온 친구 옆에 선다
-      S = await openStay({ kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, covered: free0, onGone: () => over(j, 'lost'),
-        async ready(s) { clear(j); const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
-          j.desk = at('officer', 'police-desk-'); j.guard = at('escort', 'police-cell-'); for (let t = 0; t < 60 && !(j.desk.ready && j.guard.ready); t++) await new Promise(r => setTimeout(r, 50)); } });
-      j.SPOT = R.SPOT; if (!S) room.dispose();
-    })().catch(e => console.warn('[custody]', e)).finally(() => { done = true; });
+      S = await openStay({
+        kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, signal,
+        covered() { free0(); clear(j); }, onGone: () => over(j, 'lost'),
+        async ready(s) {
+          if (j.end) { s.close(); return; }
+          j.S = s; // The service can end before the next frame, even while uniforms are loading.
+          const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
+          j.desk = at('officer', 'police-desk-'); j.guard = at('escort', 'police-cell-');
+          for (let t = 0; t < 60 && !j.end && !s.over && !(j.desk.ready && j.guard.ready); t++) await new Promise(r => setTimeout(r, 50));
+        },
+      });
+      j.SPOT = R.SPOT;
+    })().catch(e => { if (!j.end && e?.message !== 'called off') console.warn('[custody]', e); }).finally(() => { done = true; });
     while (!done) yield;
     if (j.held) { j.held = false; if (!S) free0(); }
-    if (!S) { over(j, 'lost'); return; }
-    j.S = S; globalThis.__koopSfx?.cue?.('cell_shut', .55, undefined, undefined, { late: true }); const go = j.SPOT, sec = HOLD[min(HOLD.length - 1, j.lv)]; let left = sec, skip = false, out = false; j.skip = false;
+    if (!S || S.over) { over(j, 'lost'); return; }
+    globalThis.__koopSfx?.cue?.('cell_shut', .55, undefined, undefined, { late: true }); const go = j.SPOT, sec = HOLD[min(HOLD.length - 1, j.lv)]; let left = sec, skip = false, out = false; j.skip = false;
     const free = () => { if (!out) { out = true; leave(j); } };
     while (left > 0 && !S.over && !skip) { left -= j.dt; S.offer({ title: '유치장에서 기다리는 중', line: `${max(1, ceil(left))}초 뒤에 풀려납니다`, button: '건너뛰기', run: () => { skip = true; } }); yield; }
     if (S.over) return;
@@ -321,33 +353,73 @@ export function createService(c) {
     }
   }
   /** 벌금은 어떤 끝이든 한 번만 */
-  function pay(j) { if (j.paid) return; j.paid = true; try { j.o.settle?.(); } catch (e) { console.warn('[custody]', e); } }
-  function leave(j) {
-    const { S } = j; if (!S || S.over) return;
-    import('../ui/room-transition.js').then(({ loadRoom }) => loadRoom('custody', j.base.name, async () => {
-      for (let t = 0; t < 25 && !S.over && !doorway(j.base, true); t++) await new Promise(ok => setTimeout(ok, 100)); // 건물이 아직 오는 중일 수 있다
-      const front = j.front = outside(j.base); if (!S.over) S.close(front); over(j, 'done'); await g()?.streamer?.ensureInitial?.(front.x, front.z);
-    }));
+  function pay(j) {
+    if (j.paid) return;
+    j.paid = true;
+    if (!j.holder || j.holder !== walletHolder()) return;
+    try { j.o.settle?.(); } catch (e) { console.warn('[custody]', e); }
+  }
+  async function leave(j) {
+    const { S } = j;
+    const active = () => !j.end && S?.check();
+    const outsideNow = () => {
+      if (!active()) return;
+      const front = j.front = outside(j.base);
+      S.close(front); over(j, 'done');
+      return g()?.streamer?.ensureInitial?.(front.x, front.z);
+    };
+    try {
+      const { loadRoom } = await import('../ui/room-transition.js');
+      if (!active()) return;
+      await loadRoom('custody', j.base.name, async live => {
+        for (let t = 0; t < 25 && active() && !doorway(j.base, true); t++) await new Promise(ok => setTimeout(ok, 100));
+        if (!live || live()) await outsideNow();
+      });
+    } catch (e) {
+      if (e?.message !== 'called off') console.warn('[custody]', e);
+    }
+    // A different visit may already have the loading panel. The fine is paid and the door must still work.
+    if (active()) { S.close(j.front); over(j, 'done'); }
+  }
+
+  // Settle while the old wallet is live. An aborted switch leaves the
+  // arrest in place, with that payment already recorded.
+  function beforeChange(event) {
+    if (job && !event.defaultPrevented) pay(job);
+  }
+  function changed() {
+    if (!job) return;
+    // Even a forced change without body-save cannot bill the new citizen.
+    job.paid = true;
+    over(job, 'changed');
   }
 
   // ---- 끝 ----
   function clear(j) {
     j.run?.release?.({ siren: false }); j.run = null; if (j.van?.state !== 'end') j.van?.release({ siren: false }); j.van = null; j.call?.cancel(); j.call = null;
+    j.patrol = j.a = j.b = j.me = j.with = j.boarding = j.floor = null;
     if (j.car && j.car !== 'wait') j.car.dispose(); j.car = null; for (const m of [...j.crew]) m.remove(); for (const n of j.inside) releaseCitizen(n); j.crew.length = j.inside.length = j.also.length = 0;
     if (j.ag?.active && j.ag.motion[2] > 1e5 && !j.ag.em) j.ag.motion[2] = .5; j.ag = null;
   }
   function over(j, why) {
     if (j.end) return; j.end = why; if (job === j) job = null; if (j.amb) { j.amb.held = null; j.amb = null; }
-    if (j.S && !j.S.over) j.S.close(j.front); if (j.ride && !j.ride.over) j.ride.end('lost');
+    globalThis.removeEventListener?.('koop:body-save', beforeChange);
+    globalThis.removeEventListener?.('koop:body', changed);
+    // Invalidate the seat before closing, so the new body keeps its position.
+    if (why === 'changed') j.entry?.abort();
+    if (j.S?.check()) j.S.close(j.front);
+    j.entry?.abort();
+    if (j.ride && !j.ride.over) j.ride.end('lost');
+    j.S = j.desk = j.guard = j.ride = j.tale = null;
     if (j.seat) card.hide(); letGo(j); lock('custody', false); clear(j);
     pay(j);
   }
 
   // ---- 쓰러진 채 체포: 구급차에 실려 순찰차를 따라간다 ----
-  const D = createDowned({ c, crew, dispatch, toast, H: { recite, wear: officerWear, wait, until, walk, getIn, still, toLane, officers, take, say, lock, getOut, walkIn, hold, wayIn: ag => wayIn(c, ag, outside(job.base)), openPatrol: o => openPatrol({ THREE, scene, g: g(), veil: c.veil, ...o }) } });
+  const D = createDowned({ c, crew, dispatch, toast, H: { recite, wear: officerWear, wait, until, walk, getIn, still, toLane, officers, take, say, lock, getOut, walkIn, hold, wayIn: ag => wayIn(c, ag, outside(job.base)), requestPatrol } });
   function* fallen(j) {
     const next = yield* D.tale(j); if (next === 'lost') { over(j, 'lost'); return; }
-    yield* next === 'walk' ? story(j) : cell(j);
+    if (next === 'walk') yield* story(j); else jump(j);
   }
   const chased = () => { const w = g()?.traffic?.wanted; return !job && (w?.held || w?.level > 0 && agents.some(a => a.pursuit && a.active && hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < 500)); };
 
@@ -358,6 +430,9 @@ export function createService(c) {
       if (job || st.metro || !['walk', 'drive'].includes(st.mode)) return false;
       const base = dispatch.nearest?.('police', st.pos.x, st.pos.z, FAR); if (!base) return false;
       job = { id: 'custody' + ++serial, lv, o: { ready: () => st.mode === 'walk', fine: 0, ...o }, base, title: `${base.name}로 이동 중`, crew: [], inside: [], also: [], dt: 0, end: null, car: null, skip: false, cuffs: 'cuffed', lie: 0 };
+      job.holder = walletHolder();
+      globalThis.addEventListener?.('koop:body-save', beforeChange);
+      globalThis.addEventListener?.('koop:body', changed);
       job.why = g()?.traffic?.wanted?.reason || ''; { const e = D.lying(); job.beaten = !!e && e.felled === 'police' && e.by == null; job.down = !!e && !job.beaten; } job.tale = job.down ? fallen(job) : story(job); return true;
     },
     frame(dt, now, addOb) {
@@ -366,7 +441,7 @@ export function createService(c) {
         j.dt = dt;
         if (j.seat && (st.mode !== 'walk' || st.seat !== j.seat)) over(j, 'lost');
         else {
-          if (j.skip && !j.S && !j.jumped) { j.jumped = true; if (j.down) D.lift(j); j.tale = cell(j); j.also.length = 0; }
+          if (j.skip && !j.room && !j.jumped) { j.jumped = true; if (j.down) D.lift(j); j.tale = cell(j); j.also.length = 0; }
           if (j.ag && !j.run && !j.ride && !j.convoy) { if (j.ag.active && j.ag.spawnN === j.spawn) still(j.ag); }
           if (j.S) j.S.check();
           for (const s of [...j.also]) if (s.next().done) j.also.splice(j.also.indexOf(s), 1);

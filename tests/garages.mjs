@@ -71,6 +71,34 @@ assert.equal(await again(), 2, 'one thing on either side');
 for (const b of extra) for (let i = 0; i < 8; i += 2) assert.ok(b.pts[i] > 4.5 && b.pts[i] < 9 && b.pts[i + 1] > .05 && b.pts[i + 1] < .8);
 assert.equal(scene.children.filter(o => o.name === 'garage-goods').reduce((n, m) => n + m.count, 0), 2);
 assert.equal(new Set(scene.children.filter(o => o.name === 'garage-goods').map(m => m.material)).size, 1, 'one paint, one call');
+// Street and camera revisions must still check for new obstructions,
+// but an unchanged bay should not rewrite its buffers or collision list.
+const uploads = () => scene.children.filter(o => o.name === 'garage-goods')
+  .map(m => [m.instanceMatrix.version, m.instanceColor.version]);
+const versions = uploads(), initial = extra;
+for (let i = 0; i < 3; i++) {
+  assert.equal(await again(), 2);
+  assert.equal(extra === initial, true, 'kept the same registered collision boxes');
+  assert.deepEqual(uploads(), versions);
+}
+coll.sidewalkAt = () => .33;
+await again();
+assert.notEqual(extra, initial);
+assert.ok(extra.every((b, i) => Math.abs(b.top - initial[i].top - .23) < 1e-6));
+assert.notDeepEqual(uploads(), versions);
+coll.sidewalkAt = () => .1;
+await again();
+// The new owner needs its own registration even with the same street key.
+let others = [];
+game.streamer.collider = { ...coll, addExtra: l => { others.push(...l); },
+  removeExtra: l => { others = others.filter(b => !l.includes(b)); } };
+step(); await idle();
+assert.equal(extra.length, 0);
+assert.equal(others.length, 2);
+game.streamer.collider = coll;
+step(); await idle();
+assert.equal(others.length, 0);
+assert.deepEqual(extra, initial);
 road = .74 + WALK - .05; assert.equal(await again(), 0, 'no goods where less than the way past is left');
 road = 5; const [thing] = goodsOf(g); game.streetPoles.items.push({ x: g.x + thing[1], z: .6 }); assert.equal(await again(), 1, 'a pole stands there'); game.streetPoles.items = [];
 boxes.push({ x0: 0, x1: 20, z0: .5, z1: 1 }); assert.equal(await again(), 0, 'something solid stands there'); boxes.length = 0;

@@ -18,8 +18,8 @@ export function pleats(k,part){
 }
 // Cross-section vertices at a shared edge must have the same joint
 // on both triangles. The three sections have an identity bind pose.
-export function seams(mesh,groups){
-  const hem=groups.findIndex(row=>row[0]==='1/hem');
+export function seams(mesh,groups,index=1){
+  const hem=groups.findIndex(row=>row[0]===index+'/hem');
   const {position,skinIndex}=mesh.geometry.attributes;
   const start=groups[hem][2];
   for(let i=start;i<position.count&&skinIndex.getX(i)===hem;i++){

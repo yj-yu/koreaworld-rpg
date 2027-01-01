@@ -160,7 +160,8 @@ export function goodsOf(g) {
 const FAR = 95, MAX = 48;
 export function createGarages({ THREE }, scene) {
   const G = () => globalThis.__game, stats = globalThis.__garages = { bays: 0, things: 0, left: 0, ms: 0, get busy() { return !!job; } }; // ms: longest slice
-  let up = null, key = '', solid = [], owner = null, clear = null, dead = false, job = null, again = 0;
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  let previous, up = null, key = '', solid = [], owner = null, clear = null, dead = false, job = null, again = 0;
   const P = { x: 0, z: 0 };
   // Is the place of one thing free, and the way past it? d metres out of the wall, a along it
   function* place(g, [kind, a], c, spots) {
@@ -205,10 +206,24 @@ export function createGarages({ THREE }, scene) {
       rows[it[0]].push([x, y, z, Math.atan2(g.nx, g.nz), g.q]);
       if (it[0] !== OVER) now.push({ pts: new Float32Array(q.flat()), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: y + TALL[it[0]], spark: 1, garage: 1 });
     }
-    if (owner !== c.streamer.collider) { owner?.removeExtra(solid); solid = []; owner = c.streamer.collider; }
-    swapExtra(owner, solid, now); solid = now;
+    if (owner !== G()?.streamer?.collider) { key = ''; return; }
     stats.bays = bays.length; stats.things = now.length;
+    // A street revision can leave the entire forecourt as it was.
+    // Keep the registered boxes in that case. Replacing even one of
+    // them makes the next footstep check the city's collision list.
+    if (solid.length !== now.length || now.some((b, i) => {
+      const a = solid[i];
+      return b.top !== a.top || b.x0 !== a.x0 || b.x1 !== a.x1 ||
+        b.z0 !== a.z0 || b.z1 !== a.z1 || !same(b.pts, a.pts);
+    })) {
+      swapExtra(owner, solid, now);
+      solid = now;
+    }
     if (!up && !now.length) return;
+    // Paint and objects above the door can change without a new box.
+    if (previous && rows.every((list, k) => list.length === previous[k].length &&
+        list.every((r, i) => same(r, previous[k][i])))) return;
+    previous = rows;
     if (!up) for (let k = 0; k < KINDS.length; k++) for (const lv of [1, 0]) { geometry(THREE, k, lv); yield; }
     up ||= KINDS.map((_, kind) => {
       const mesh = new THREE.InstancedMesh(geometry(THREE, kind, 1), sharedPaint(THREE, scene, wearProp), MAX);
@@ -239,11 +254,15 @@ export function createGarages({ THREE }, scene) {
     const c = G(), st = c?.streamer, p = c?.camera?.position;
     if (dead || job || !p || !st?.collider?.kindAt || !c.heightAt || !garages.tiles.size && !up) return;
     const n = q => q?.length || 0;
-    clear ||= keepClear(scene, st.collider);
+    if (owner !== st.collider) {
+      if (solid.length) owner.removeExtra(solid);
+      solid = []; owner = st.collider; key = '';
+      clear = keepClear(scene, owner);
+    }
     const night = st.relief?.night?.value ?? 0, next = [Math.round(p.x / 15), Math.round(p.z / 15), garages.rev, garages.on, night > .6, n(st.boulevardTrees), n(c.streetlights?.lamps), n(c.streetPoles?.items), n(c.busStops?.stops), n(c.boards?.items), clear.version].join();
     if (next === key) return;
     key = next; job = draw(p.x, p.z, night); pump();
   }
   const timer = setInterval(tick, 600);
-  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); owner?.removeExtra(solid); for (const [m, l] of up || []) { l.dispose(); m.removeFromParent(); m.dispose(); } delete globalThis.__garages; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); if (solid.length) owner.removeExtra(solid); solid = []; previous = null; for (const [m, l] of up || []) { l.dispose(); m.removeFromParent(); m.dispose(); } delete globalThis.__garages; } };
 }

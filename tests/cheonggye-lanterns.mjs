@@ -56,4 +56,58 @@ assert.ok(en[ev.b] && en[ev.n]);
 assert.equal(L.pools.length, L.pieces.length + L.rows.length);
 // 번들의 three 이름 공간에 없는 도형은 쓰지 않는다 (ConeGeometry가 없어 처음에 아무것도 안 그려졌다)
 for (const f of ['public/props-ext/cheonggye-lanterns.js', 'public/props-ext/cheonggye-lantern-shapes.js']) assert.ok(!/(Cone|Sphere|Cylinder|Box|Lathe)Geometry|BufferGeometryUtils/.test(fs.readFileSync(f, 'utf8')));
+
+// Use the scene's own channel. No timer until the player reaches the
+// stream. Ignore imports from a previous visit, including after disposal.
+{
+  const { watchLanterns } = await import('../public/props-ext/sign-extras.js');
+  const { tickCount } = await import('../public/props-ext/season-tick.js');
+  const actual = await import('../public/props-ext/cheonggye-lanterns.js');
+  const start = tickCount(), jobs = [], opened = [];
+  let ready = false, lookups = 0;
+  const scene = { userData: {}, getObjectByName(name) {
+    assert.equal(name, 'cheonggyecheon'); lookups++;
+    return ready ? { userData: { cgc: { D } } } : null;
+  } };
+  const gate = watchLanterns({}, scene, () => new Promise(resolve => jobs.push(resolve)));
+  const spot = frame(D, (S0 + S1) / 2);
+  const step = (r = 0) => scene.userData.nearby.step(1, { x: spot.x + r, z: spot.z });
+  const open = async k => {
+    jobs[k]({ createCheonggyeLanterns(deps, owner, data) {
+      opened.push(data);
+      return actual.createCheonggyeLanterns(deps, owner, data);
+    } });
+    await Promise.resolve();
+  };
+  step(3000);
+  assert.equal(lookups, 0);
+  step();
+  assert.equal(jobs.length, 0, 'the channel is still loading');
+  ready = true;
+  step(actual.NEAR + (S1 - S0) / 2);
+  step(3000);
+  step();
+  assert.equal(jobs.length, 2);
+  await open(0);
+  assert.equal(opened.length, 0);
+  await open(1);
+  assert.equal(opened[0], D);
+  assert.equal(tickCount(), start + 1);
+  step(1300); step();
+  assert.equal(jobs.length, 2, 'do not reload at the inner edge');
+  scene.userData.nearby.below(spot);
+  assert.equal(tickCount(), start);
+  step();
+  await open(2);
+  assert.equal(tickCount(), start + 1);
+  step(3000);
+  assert.equal(tickCount(), start);
+  step();
+  gate.dispose();
+  await open(3);
+  assert.equal(opened.length, 2);
+  assert.equal(tickCount(), start);
+  assert.equal(scene.userData.nearby, undefined);
+}
+
 console.log(`PASS cheonggye-lanterns ${JSON.stringify({ pieces: L.pieces.length, rows: L.rows.length, points: pile.n, tris })}`);

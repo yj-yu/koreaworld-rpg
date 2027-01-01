@@ -102,13 +102,17 @@ function makeAtlas() {
     while (pend.length) {
       const todo = pend.splice(0, size), n = todo.length, sw = n * GLYPH_CELL;
       c.clearRect(0, 0, sw, GLYPH_CELL);
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < n;) {
         // 글꼴은 save 밖에서 정해야 restore 뒤에도 남는다
         const part = todo[k][2], ink = part === undefined ? use(todo[k][0]) : todo[k][0]; // part: cell of a line drawn over four of them
         if (part !== undefined) { set = -1; g.font = `700 ${todo[k][3]}px sg9,${FONT_FAM}`; }
-        c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
+        // A word occupies four consecutive cells. Draw the part of it
+        // inside this slice once, keeping its origin across slice boundaries.
+        const span = part === undefined ? 1 : Math.min(4 - part, n - k);
+        c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL * span, GLYPH_CELL); c.clip();
         c.fillText(ink, (part === undefined ? k + .5 : k + 2 - part) * GLYPH_CELL, GLYPH_CELL / 2 + 2);
         c.restore();
+        k += span;
       }
       const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
       for (let k = 0; k < n; k++) {

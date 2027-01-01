@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {regionalStoryTopic} from '../public/npc/regional-story-topics.js';
 import {districtStory} from '../public/npc/district-stories.js';
 
 const {units} = JSON.parse(fs.readFileSync('public/data/gov/korea-gov.json', 'utf8'));
@@ -45,3 +46,28 @@ assert.equal(districtStory(null,0,0,0,0,centre),centre);
 assert.equal(districtStory({idx},-1,500,0,0,null,()=>assert.fail(),[35.1,129]),null);
 assert.equal(districtStory({idx},0,0,0,0,null,()=>assert.fail(),[37.56,127]),null);
 console.log('District conversations covered', ids.size, 'government units from', provinces.size, 'regions');
+const dictionary = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8'));
+const provincial = ['강원','충북','충남','전북','전남','경북','경남','제주'];
+const openings = new Set();
+for (const province of provincial) {
+  region.unitOf[0] = places.findIndex(p=>p.prov===province);
+  assert.ok(region.unitOf[0]>=0,province);
+  const scenes = Array.from({length:8},(_,i)=>story(i));
+  assert.equal(new Set(scenes.map(s=>s.opening)).size,8,province);
+  for (let slot=1;slot<4;slot++) {
+    const topic=regionalStoryTopic(province,slot);
+    assert.ok(topic && topic.length===5);
+    assert.equal(scenes[slot].opening,topic[2]);
+    assert.ok(!openings.has(topic[2]));
+    openings.add(topic[2]);
+    for(const text of topic) assert.ok(dictionary[text],text);
+  }
+  // A new date changes which fictional daily situation may be heard.
+  const byDate = new Set(Array.from({length:8},(_,day)=>
+    districtStory({idx,region},-1,500,day,0,null).opening));
+  assert.equal(byDate.size,8,province);
+}
+assert.equal(openings.size,24);
+assert.equal(regionalStoryTopic('서울',1),null);
+assert.equal(regionalStoryTopic('__proto__',1),null);
+console.log('24 additional provincial scenes use the existing district story path and English dictionary');

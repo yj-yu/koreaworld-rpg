@@ -6,6 +6,7 @@ import { gameNow } from './game-day.js'; // 31차: 가게 날짜 규칙(쉬는 �
 import { bokOf, holidayOf, isRestDay, isSuneung, kstDate, lunarEve, lunarPhase, schoolCeremony, summerPeak } from './kr-holidays.js';
 import { closesOn, martRule, SUNDAY } from './mart-days.js';
 import { bigHospital } from './hospital-tier.js';
+import { emptiedKey } from './emptied-zones.js';
 
 // Opening hours use the shop pin, including when only shopsAt is loaded.
 // Older sign rows have only the visible entrance. Never use these keys
@@ -161,6 +162,7 @@ export const NIGHT_PHARM = { share: 0.008, end: 25, restStart: 10 };
 export const ALL_DAY = /24시|24h|무인(?!민원)/i;
 const ALL_DAY_NOT = ['civic', 'lib', 'martBig'];
 export function hoursFor(k, J, t = gameNow(), id = '', g = globalThis.__game?.weekday) {
+  if (emptiedKey(id)) return null; // moved out, waiting for demolition
   k = subKind(k, J, id);
   if (id && ALL_DAY.test(id.split('@')[0]) && !ALL_DAY_NOT.includes(k)) return [0, 24];
   if (k === 'pharm' && id && fnv(id + ':npm') < NIGHT_PHARM.share) { const o = J?.openDay?.[dayType(t, g)]?.pharm, b = o === undefined ? J?.open?.pharm : o; return [b ? b[0] : NIGHT_PHARM.restStart, NIGHT_PHARM.end]; }

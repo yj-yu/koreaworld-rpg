@@ -123,6 +123,48 @@ try {
     // Neighbouring shops must keep their equipment and collisions.
     const units = () => collider.extra.filter(c => c[label]);
     const centre = q => [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+    // A refresh can ask everyone for the same place again. Keep those
+    // exact boxes registered, including when the collision grid is live.
+    const prior = collider.extra, first = units();
+    globalThis.__game.scene = scene;
+    scene.userData.streetGoods = { by: new Map(), v: 1 };
+    await check(expected);
+    assert.ok(collider.extra === prior && units().every((q, i) => q === first[i]), 'unchanged shop furniture stays put');
+
+    // A new obstacle can even have the same outline. Only our own copy
+    // should be ignored. The next placement must see the obstacle.
+    const barrier = { ...first[0], [label]: 0 };
+    collider.addExtra([barrier]);
+    scene.userData.streetGoods.v++;
+    await step();
+    assert.ok(collider.extra.includes(barrier));
+    assert.ok(units().every(q => q.x0 !== barrier.x0 || q.z0 !== barrier.z0));
+    collider.removeExtra([barrier]);
+    scene.userData.streetGoods.v++;
+    await check(expected);
+    if (label === 'shopAc') {
+      const before = units();
+      const level = collider.sidewalkAt;
+      collider.sidewalkAt = (x, z, mode) => level(x, z, mode) + .25;
+      scene.userData.streetGoods.v++;
+      await check(expected);
+      assert.ok(units().every(q => q.top === 1 && !before.includes(q)), 'the pavement rose');
+      collider.sidewalkAt = level;
+      scene.userData.streetGoods.v++;
+      await check(expected);
+    }
+    const next = new ChunkCollider();
+    for (const k of ['kindAt', 'warmAt', 'sidewalkAt']) next[k] = collider[k];
+    next.setChunk('0,0', buildings.slice());
+    streamer.collider = next;
+    await step(); await step();
+    assert.equal(next.extra.length, expected);
+    assert.deepEqual(collider.extra, [other]);
+    streamer.collider = collider;
+    await check(expected);
+    assert.equal(next.extra.length, 0);
+    delete scene.userData.streetGoods;
+    delete globalThis.__game.scene;
     const [x, z] = centre(units()[0]);
     const shop = buildings.find(b => b.x0 < x && x < b.x1);
     const onShop = q => q.x0 > shop.x0 && q.x1 < shop.x1;

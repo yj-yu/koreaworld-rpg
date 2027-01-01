@@ -336,7 +336,7 @@ function mouth({entry,ch,crossing},id,j,left,right,point) {
 // Cheongnyangni Station, west of the station square.
 {
   const {crossing}=await tile(11,-4);
-  crossing(14805,[[156,1]]);
+  crossing(14805,[[155,1]]);
 }
 // Saemunan-ro. Use the measured dividers only together with the
 // pavement and B2 source they were checked against.

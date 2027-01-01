@@ -1,3 +1,4 @@
+import { firstBoundary } from './region-travel.js';
 import { busyRoad, sweptAt, ploughPaths } from './road-snow.js';
 import { firstAtlas } from './first-atlas.js';
 import { restCanvas } from '../public/lib/canvas-rest.js';
@@ -108,7 +109,8 @@ export function headStart(filesModule) {
 const ahead = (u, key = '') => { if (early && !early.files.has(u)) early.files.set(u, steadyBuffer(assetUrl(u + key)).catch(() => null)); return early?.files.get(u); };
 // The map arrives before the first view. The optional file list shares
 // the same request as the prefetch of people and traffic on the start screen.
-export function firstFiles(manifest, { x, z }) {
+export function firstFiles(manifest, { x, z, defer }) {
+  if (defer) firstBoundary(x, z);
   const [sx, sz] = chunkCoords(x, z), names = SH.ui.stS.nm;
   if (!manifest.chunks[chunkKey(sx, sz)]) import('./lazy-entry.js').catch(() => {});
   const start = early;
@@ -1099,7 +1101,7 @@ const bcPut = (m, b) => { for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) /
 // The extra list (17,000 boxes in Gangnam) loses a few boxes in the middle about twice a second while the player drives. Take just those out of
 // the grid instead of filling it again (150 MB of garbage in 15 s). s: the list as the grid knows it, c: the cells each box went into.
 // Says false when a grid from scratch is simpler or a box has moved since: the buckets always equal those of a rebuild.
-const bcAt = (b, c, o) => { c[o] = Mf((b.x0 - 8) / 32); c[o + 1] = Mf((b.x1 + 8) / 32); c[o + 2] = Mf((b.z0 - 8) / 32); c[o + 3] = Mf((b.z1 + 8) / 32); }, _c4 = [0, 0, 0, 0];
+const bcAt = (b, c, o) => { c[o] = Mf((b.x0 - 8) / 32); c[o + 1] = Mf((b.x1 + 8) / 32); c[o + 2] = Mf((b.z0 - 8) / 32); c[o + 3] = Mf((b.z1 + 8) / 32); };
 const bcKeep = (G, list, from = 0) => {
   if (!G.c || G.c.length < list.length * 4) { const c = new Int32Array(list.length * 5 + 256); if (G.c) c.set(G.c); G.c = c; }
   for (let i = from; i < list.length; i++) { G.s[i] = list[i]; bcAt(list[i], G.c, i * 4); }
@@ -1108,20 +1110,35 @@ const bcKeep = (G, list, from = 0) => {
 // Compact a private copy or a cell in order. Owners can still hold the previous extra list.
 const bcDrop = (a, gone) => {
   let n = 0;
-  for (let i = 0; i < a.length; i++) if (i in a && !gone.has(a[i])) {
+  // In Seoul a few props usually leave from the final hundred of
+  // 70,000 boxes. Find the first affected slot before checking the
+  // suffix. Compact sparse lists and large batches in one pass.
+  if (a.length > 4096 && gone.size <= 4 && !a.includes(undefined)) {
+    n = a.length;
+    for (const b of gone) {
+      const i = a.indexOf(b);
+      if (i >= 0) n = Mn(n, i);
+    }
+  }
+  for (let i = n; i < a.length; i++) if (i in a && !gone.has(a[i])) {
     if (n !== i) a[n] = a[i];
     n++;
   }
   a.length = n;
   return a;
 };
-const bcSync = (G, list) => {
+const bcSync = (G, list, fixed) => {
+  const first = fixed?.at ?? 0, end = first + (fixed?.n ?? 0);
   const { s, c, m } = G, n = s.length, gone = [], limit = Mx(600, n >> 5);
   let j = 0;
   for (let i = 0; i < n; i++) {
     if (s[i] !== list[j]) { if (gone.push(i) > limit) return false; continue; }
-    bcAt(s[i], _c4, 0); const o = i * 4;
-    if (_c4[0] !== c[o] || _c4[1] !== c[o + 1] || _c4[2] !== c[o + 2] || _c4[3] !== c[o + 3]) return false;
+    const b = s[i], o = i * 4;
+    // Only the original landmark outlines stay fixed in XZ. Match
+    // each reference in case another owner spliced the shared list.
+    if (i >= first && i < end && b === fixed.boxes[i - first]) { j++; continue; }
+    if (Mf((b.x0 - 8) / 32) !== c[o] || Mf((b.x1 + 8) / 32) !== c[o + 1] ||
+        Mf((b.z0 - 8) / 32) !== c[o + 2] || Mf((b.z1 + 8) / 32) !== c[o + 3]) return false;
     j++;
   }
   // An entire elevated line can lose over 750 boxes at once, a small fraction of a city grid.
@@ -1146,7 +1163,15 @@ const bcSync = (G, list) => {
     }
   }
   for (let q = j; q < list.length; q++) bcPut(m, list[q]);
-  bcKeep(G, list, gone[0] ?? n);
+  // The survivors' cells were just checked, including boxes that moved.
+  // Slide each run once, now that the old slots are no longer needed for
+  // removal. Only newcomers at the end need new cell coordinates.
+  for (let k = 0; k < gone.length; k++) {
+    const start = gone[k] + 1, end = gone[k + 1] ?? n;
+    if (start < end) c.copyWithin((start - k - 1) * 4, start * 4, end * 4);
+  }
+  for (let i = gone[0] ?? j; i < j; i++) s[i] = list[i];
+  bcKeep(G, list, j);
   G.n = list.length; G.f = list[0]; G.l = list[list.length - 1];
   return true;
 };
@@ -1666,8 +1691,16 @@ export class ChunkCollider {
     let best = Mn(bridgeCeilAt(x, z, y0, y1, true), this.solids?.ceil(x, z, y0, y1) ?? Infinity, this.streetDecks?.ceil(x, z, y0, y1) ?? Infinity), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = this._terrainAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
   }
-  addExtra(list) { this.extra.push(...list); }
+  addExtra(list, fixedXZ) {
+    // The initial landmarks already have more than 65,535 boxes.
+    // Do not pass the entire country as arguments on a mobile browser.
+    const at = this.extra.length, n = list.length;
+    if (n > 8192) for (let i = 0; i < n; i++) this.extra.push(list[i]);
+    else this.extra.push(...list);
+    if (fixedXZ === true) this._fixedXZ = { at, n, boxes: list };
+  }
   removeExtra(list) {
+    if (list === this._fixedXZ?.boxes) this._fixedXZ = null;
     const gone = new Set(list);
     const old = this.extra, grid = this._bg.get(old);
     this.extra = bcDrop(old.slice(), gone);
@@ -1685,7 +1718,7 @@ export class ChunkCollider {
     if (list.length < 48 || r > margin) return list;
     let G = this._bg.get(list);
     if (!G || G.f !== list[0] || G.v !== list._v || list.length < G.n || G.l !== list[G.n - 1]) {
-      if (!G?.s || G.v !== list._v || !bcSync(G, list)) G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
+      if (!G?.s || G.v !== list._v || !bcSync(G, list, this._fixedXZ)) G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
       this._bg.set(list, G);
     } else if (G.n !== list.length) {
       // Only appended since the grid was built (landmark outlines, zones and street props arrive this way into the 11k extra list):

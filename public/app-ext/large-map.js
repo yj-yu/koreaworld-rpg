@@ -1,6 +1,6 @@
 // The large map, fetched when it is first opened or a search shows its picture (src/map.js).
 // The small map, the search list and the choice of a destination stay in the bundle.
-import { paintSeoul } from './seoul-atlas.js';
+import { paintSeoul, readyPicture } from './seoul-atlas.js';
 
 const { min: Mn, max: Mx, floor: Mf, ceil: Mc, round: Mr, abs: Ma, hypot: Mh, PI } = Math;
 
@@ -153,28 +153,56 @@ export default function largeMap(lib, world) {
     if (api.aim) pinAt(X(api.aim.x),Z(api.aim.z),11*base.scale);
     if (list.some(([g]) => g === api.phoneGoal)) pinAt(X(api.phoneGoal.x),Z(api.phoneGoal.z),11*base.scale);
   }
-  let terrain, transit, seoulStops, annotations, loading, disposed;
-  function loadAtlas() {
-    if (loading || disposed || typeof Image === 'undefined' || (terrain && transit && annotations)) return;
-    const img = new Image();
-    img.src = 'data/seoul-atlas.webp';
-    loading = Promise.allSettled([
-      img.decode().then(() => { terrain = img; }),
-      fetch('data/seoul-labels.json').then(r => r.json()).then(data => {
-        if (Array.isArray(data)) annotations = data;
-      }),
-      fetch('data/subway-stations.json').then(r => r.json()).then(data => {
-        if (data.stations && data.lines) {
-          transit = data;
-          seoulStops = data.stations.map(p => [p.name.replace(/역?$/,'역'),...toXZ(p.lat,p.lon),data.lines[p.lines[0]]?.color]);
-        }
-      })
-    ]).then(() => {
-      loading = null;
+  let terrain, ground, plain, lost, transit, seoulStops, annotations, loading, disposed;
+  // The ground of Seoul, a picture of 3901 x 3301.
+  //   ground: a bitmap for the next painting of the Seoul map. It is decoded off the main thread (seoul-atlas.js readyPicture) and
+  //     closed as soon as the map is painted: decoded it is 51 MB, which nothing holds while the city is drawn. Every later painting
+  //     (the map opened again, the window resized, the language changed) shows the coarse ground first and asks for it anew.
+  //   terrain: an image element. The country map paints from it, again with every move. It stays once it has come, as it always
+  //     did: the browser drops and decodes it as it sees fit.
+  //   plain: bitmaps are not used here (a touch device, an old browser, a decode that failed): the Seoul map paints from terrain too.
+  //   lost: the picture did not come. It is not asked for again before the map is opened once more.
+  //   holdTo: the map was opened and the bitmap is a fifth of a second away. Until it comes the canvas shows the bare coarse ground
+  //     (bareGround) and the map is painted once, with the fine one, as it was before bitmaps. A picture that takes longer than HOLD
+  //     (the first download) no longer holds the map back: it is painted with the coarse ground and again when the fine one is there.
+  const HOLD = 400;
+  let holdTo = 0, bare = false;
+  const spend = () => { ground?.close(); ground = null; };
+  const waits = now => now < holdTo;
+  // region: for the country map. picture: the Seoul map is about to show coarse ground, or would (no painted one is kept).
+  // hold: the map is being opened and may wait a moment for the fine ground (holdTo).
+  function loadAtlas(region = false, picture = region || bigBases.get(S[21])?.coarse !== false, hold = false) {
+    if (loading || disposed || typeof Image === 'undefined') return;
+    const jobs = [];
+    const fine = picture && (region || plain ? !terrain : !ground);
+    if (fine) jobs.push(readyPicture('data/seoul-atlas.webp', globalThis, !region).then(got => {
+      if (disposed) got.close?.();
+      else if (got.close) ground = got;
+      else { terrain = got; plain ||= !region; }
+    }, () => { lost = true; }));
+    if (!annotations) jobs.push(fetch('data/seoul-labels.json').then(r => r.json()).then(data => {
+      if (Array.isArray(data)) annotations = data;
+    }));
+    if (!transit) jobs.push(fetch('data/subway-stations.json').then(r => r.json()).then(data => {
+      if (data.stations && data.lines) {
+        transit = data;
+        seoulStops = data.stations.map(p => [p.name.replace(/역?$/,'역'),...toXZ(p.lat,p.lon),data.lines[p.lines[0]]?.color]);
+      }
+    }));
+    if (!jobs.length) return;
+    if (fine && hold) {
+      holdTo = performance.now() + HOLD;
+      setTimeout(() => { if (!disposed && holdTo && api.bigOpen && world.scope === S[21]) draw(world.st, true); }, HOLD + 1);
+    }
+    loading = Promise.allSettled(jobs).then(() => {
+      loading = null; holdTo = 0;
       if (disposed) return;
+      // The country map asked while the bitmap was on its way: it may ask again, for its own picture.
+      if (!region && !terrain && regional) regional.requestedSeoul = false;
       bigBases.delete(S[21]);
       if (api.bigOpen && world.scope === S[21]) draw(world.st,true);
       else redrawRegion();
+      spend(); // nobody painted with it: the map was closed meanwhile or shows another area
     });
   }
   function ensureBigBase(sc) {
@@ -195,15 +223,19 @@ export default function largeMap(lib, world) {
       const { cell, x0, z0 } = manifest.grid || {};
       g.fillStyle = '#f8f7f3';
       g.fillRect(0,0,W,H);
-      if (terrain && cell) {
-        g.drawImage(terrain,X(x0-cell/2),Z(z0-cell/2),terrain.width*cell*scS,terrain.height*cell*scS);
+      const picture = cell && (ground || plain && terrain);
+      if (picture) {
+        g.drawImage(picture,X(x0-cell/2),Z(z0-cell/2),picture.width*cell*scS,picture.height*cell*scS);
+        spend();
       } else {
         const lc = seoulLc;
         g.drawImage(lc.day,X(lc.x0),Z(lc.z0),lc.cw*lc.step*scS,lc.ch*lc.step*scS);
+        // The fine ground follows, also when the open map is painted again for another size or language.
+        if (cell && !lost && api.bigOpen && world.scope === sc) loadAtlas(false, true);
       }
       const placed = paintSeoul(g, { X,Z,scale,s:scS,roads:world.atlasRoads || world.roads,places:merged,landmarks:lmPins,
         buildings:manifest.namedBuildings || [],font:FONT,translate:placeText,transit,toXZ,annotations,player:world.st?.pos });
-      const entry = { ...dm, cv, en, placed, scale, viewW:big.clientWidth, viewH:big.clientHeight };
+      const entry = { ...dm, cv, en, placed, scale, coarse: !picture, viewW:big.clientWidth, viewH:big.clientHeight };
       bigBases.set(sc,entry);
       return entry;
     }
@@ -285,7 +317,7 @@ export default function largeMap(lib, world) {
     if(s/dm.scale>.009 && b.x1>=B.x0 && b.x0<=B.x1 && b.z1>=B.z0 && b.z0<=B.z1 &&
        !terrain && !regional.requestedSeoul) {
       regional.requestedSeoul=true;
-      loadAtlas();
+      loadAtlas(true);
     }
     const north=streamer?.korea?.north?.routes;
     const placed=regional.paint(g,dm,{
@@ -302,6 +334,15 @@ export default function largeMap(lib, world) {
     return regionalBase={...dm,cv,en,placed,viewW:big.clientWidth,viewH:big.clientHeight};
   }
 
+  // The open Seoul map while its fine ground is on the way (holdTo): the coarse ground alone, once. The map itself follows in one painting.
+  function bareGround() {
+    if (bare) return;
+    bare = true; displayed = null; bigX = undefined;
+    const dm = dimsOf(SCOPES[S[21]]), { b, s: sc } = dm, lc = seoulLc;
+    if (big.width !== dm.w || big.height !== dm.h) { big.width = dm.w; big.height = dm.h; }
+    bg.fillStyle = '#f8f7f3'; bg.fillRect(0, 0, dm.w, dm.h);
+    bg.drawImage(lc.day, (lc.x0 - b.x0) * sc, (lc.z0 - b.z0) * sc, lc.cw * lc.step * sc, lc.ch * lc.step * sc);
+  }
   let bigGoals, bigYaw, bigX, bigZ, bigCX, bigCZ;
   function draw(st = world.st, force = false) {
     const list = goals();
@@ -315,7 +356,9 @@ export default function largeMap(lib, world) {
       world.link(O.lat - z / O.kz, O.lon + x / O.kx);
     } else bigX = undefined;
     if (world.scope !== S[21] && api.bigOpen && !regional?.active) return; // the country map is on its way
+    if (api.bigOpen && world.scope === S[21] && !regional?.active && waits(performance.now())) return bareGround();
     const base = displayed = regional?.active ? regionalMap() : ensureBigBase(world.scope);
+    bare = false;
     if (base.cv !== big) {
       if (bigBases.get(S[21])?.cv === big) bigBases.delete(S[21]);
       if (big.width !== base.w || big.height !== base.h) {
@@ -330,7 +373,8 @@ export default function largeMap(lib, world) {
   // Lay out and paint the chosen area in the open dialog.
   function show(st = world.st, locate = false) {
     const { scope } = world;
-    if (scope === S[21]) loadAtlas();
+    bare = false;
+    if (scope === S[21]) { lost = false; loadAtlas(false, undefined, true); }
     const wide = scope !== S[21];
     big.parentElement.classList.toggle('regional',wide);
     regionalBase = null;
@@ -440,6 +484,7 @@ export default function largeMap(lib, world) {
     dispose() {
       regional?.dispose();
       disposed = true;
+      spend();
       resize?.disconnect();
       big.removeEventListener('wheel', onWheel);
       for (const e of bigBases.values()) { e.cv.width = 0; e.cv.height = 0; }

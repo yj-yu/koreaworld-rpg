@@ -45,7 +45,7 @@
     "fire:세곡119안전센터": {"build": true, "note": "지도에 건물이 없다. 자리와 너비는 추정"},
     "box:대왕파출소": {"build": true, "note": "지도에 건물이 없다. 자리와 너비는 추정"},
     "box:한남파출소": {"build": true, "note": "지도에 건물이 없다. 자리와 너비는 추정"},
-    "police:강동경찰서": {"wall": "#d6d7d4", "style": "window"},
+    "police:강동경찰서": {"wall": "#b9bab8", "style": "window", "floors": 8, "note": "성내로 57의 청사. 옛 자리(강동구청 옆)는 2017년부터 구청 제2청사다. 층수는 거리 사진에서 센 추정"},
     "police:강남경찰서": {"wall": "#d3d4d2", "style": "window"},
     "police:금천경찰서": {"wall": "#e3e4e2", "style": "window"},
     "police:광진경찰서": {"wall": "#6f4f49", "style": "ribbon"},

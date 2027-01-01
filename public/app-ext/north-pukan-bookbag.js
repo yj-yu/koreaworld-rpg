@@ -4,9 +4,8 @@ import {rod} from './north-moorings.js';
 import {rings} from './north-arm-poses.js';
 
 const white=0xffe6cc,piping=0xeeafc1,pink=0xcf3863;
-export function bag(k,girl){
-  const base=girl?pink:0x27304c,top=girl?0xe06081:0x363f5b;
-  const seam=girl?piping:0xc84a3c;
+export function bag(k,girl,colours){
+  const [base,top,seam]=colours??(girl?[pink,0xe06081,piping]:[0x27304c,0x363f5b,0xc84a3c]);
   rings(k,[[-.242,.024,0,.111,.17],[-.242,.083,0,.119,.186,base],
     [-.246,.39,0,.115,.18,base],[-.241,.472,0,.101,.165,top],
     [-.241,.519,0,.071,.116,top],[-.229,.528,0,.027,.038,seam]],9);

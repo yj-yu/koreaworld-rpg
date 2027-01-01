@@ -72,6 +72,37 @@ for (const [i, role] of Object.keys(RP.WEAR).entries()) {
   pos.x = 41; RP.tick(1 / 60); off(); await new Promise(r => setTimeout(r, 60));
   assert.ok(!scene.getObjectByName('role-person') && !RP.people().length && alive === 0);
 }
+// The near body takes over the same officer. Its temporary fitting group must leave the contact list.
+{
+  const { everybody } = await import('../public/npc/anybody.js');
+  const was = everybody.size;
+  globalThis.__game.npc.nearAv.ownShade = false;
+  for (let i = 0; i < 3; i++) {
+    const s = { key: 'post', role: 'police', x: pos.x + 2, z: pos.z, y: 0, yaw: 0, side: 1 };
+    const off = RP.place(s);
+    RP.tick(1 / 60); await settle(s);
+    const first = s.n.d;
+    assert.ok(first.opts.lite);
+    RP.tick(1 / 60); await new Promise(r => setImmediate(r));
+    assert.ok(first.gone && !s.n.d.opts.lite && !s.n.d.gone);
+    assert.equal(alive, 1);
+    assert.equal(everybody.size, was + 1);
+    off();
+    assert.equal(alive, 0);
+    assert.equal(everybody.size, was);
+  }
+  const s = { key: 'depart', role: 'police', x: pos.x + 2, z: pos.z, y: 0, yaw: 0, side: 1 };
+  const off = RP.place(s);
+  RP.tick(1 / 60); await settle(s);
+  const make = avatar.makeDouble;
+  let builds = 0;
+  avatar.makeDouble = (...args) => { builds++; return make(...args); };
+  try {
+    RP.tick(1 / 60); off(); await new Promise(r => setImmediate(r));
+    assert.equal(builds, 0, 'left before fitting');
+    assert.equal(alive, 0); assert.equal(everybody.size, was);
+  } finally { avatar.makeDouble = make; off(); }
+}
 assert.ok(loops > 0);
 console.log(`[PASS] 400 officers in uniform (${seen.size} faces), cap covers the hair; ${Object.keys(RP.WEAR).length} roles come in, hold their tools and leave cleanly`);
 process.exit(0);

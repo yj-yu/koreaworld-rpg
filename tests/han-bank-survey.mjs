@@ -19,7 +19,8 @@ let changes=0,transition;
 // The wall and terrace at Naksan now use the same metre grid as the Han.
 // Check every seam together and keep the original river coverage separate.
 const naksan={tiles:0,patches:0,joins:0,exterior:0};
-const park=t=>t.tx===2 && (t.tz===-1 || t.tz===-2);
+const haengdang={tiles:0,patches:0,joins:0,exterior:0}; // levelled ground of the estate Haengdang 7 (scripts/haengdang-estate/level.mjs)
+const park=t=>t.tx===2 && (t.tz===-1 || t.tz===-2) ? naksan : t.tx===5 && (t.tz===0 || t.tz===1) ? haengdang : null;
 let count=0,tiles=0,joins=0,old=0,max=0,largest;
 for(const f of fs.readdirSync(dir)){
   if(!/^height_.*\.bin$/.test(f))continue;
@@ -54,13 +55,13 @@ for(const f of fs.readdirSync(dir)){
       const border=Array.from({length:51},(_,q)=>h[start+q*d]);
       if(edges.has(edge)){
         assert.deepEqual(border,edges.get(edge),edge);
-        if(park(t))naksan.joins++;
+        if(park(t))park(t).joins++;
         joins++;edges.delete(edge);
       }else edges.set(edge,border);
     }
   }
   if(n){
-    if(park(t)){naksan.tiles++;naksan.patches+=n;}
+    if(park(t)){park(t).tiles++;park(t).patches+=n;}
     tiles++;
     if(n>max){max=n;largest=buf;}
   }
@@ -82,20 +83,21 @@ for(const [key,[t,h]] of patches){
       const {heights:y,n}=t,l=b*n+a;
       const level=quadH(y[l],y[l+1],y[l+n],y[l+n+1],u-a,v-b,quadFlip(y,t.cover,l,n));
       peakEdge=Math.max(peakEdge,Math.abs(level-h[q]/100));
-      if(park(t))naksan.exterior++;
+      if(park(t))park(t).exterior++;
       exterior++;
     }
   }
 }
 console.log({changes,exterior,peakEdge});
-assert.equal(exterior-naksan.exterior,233376);
+assert.equal(exterior-naksan.exterior-haengdang.exterior,233376);
 assert.deepEqual(naksan,{tiles:2,patches:53,joins:71,exterior:3570});
+assert.deepEqual(haengdang,{tiles:2,patches:18,joins:27,exterior:918});
 assert(peakEdge<.006);
 const nodeul=decodeSurfaceTile(fs.readFileSync(new URL('height_-2_5.bin',dir)));
 checkNodeul(nodeul,['-4_10','-3_10'].map(key=>fs.readFileSync(new URL('c_'+key+'.bin',dir))));
 // The infill under the north path adds two shared edges. Both exposed
 // edges are still tested against the neighbouring 10 m triangles above.
-assert.equal(joins-naksan.joins,19992);
+assert.equal(joins-naksan.joins-haengdang.joins,19992);
 
 // Follow the middle of the south path and both handrails from the
 // terrace to the foot. The last six metres used to drop by up to 2.83 m.
@@ -202,8 +204,8 @@ for(const [x,z,y] of [...anchors,...extension]){
 }
 console.log({peak});
 assert(lanes===3&&laneSpots.length===3);
-assert.equal(count-naksan.patches,11140);
-assert.equal(tiles-naksan.tiles,105);
+assert.equal(count-naksan.patches-haengdang.patches,11140);
+assert.equal(tiles-naksan.tiles-haengdang.tiles,105);
 assert.throws(()=>decodeTerrainTile(largest.subarray(0,-1)));
 const mesh=await buildTerrainTileMesh(largest,true,true);
 // The largest survey has 126 additional vertical faces. The full

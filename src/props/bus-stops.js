@@ -8,6 +8,7 @@ import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader, SHELTER_LAMP, dressRoad } from './streetlights.js';
 import { warmHidden } from '../zero-hitch.js';
+import { GATEWAYS } from '../../public/grounds/construction/seoul-zones.js';
 
 export { stopAnchors, placeBusStops };
 
@@ -91,7 +92,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   }
   function rebuild(x, z, lowSpec, sync) {
     const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
-    const g = placeBusStopsSteps({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    const g = placeBusStopsSteps({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: [...(streetlights?.lamps || []), ...GATEWAYS] });
     job = { g, x, z, lowSpec, roads };
     stepJob(sync ? Infinity : 3);
   }

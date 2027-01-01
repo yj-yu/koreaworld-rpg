@@ -893,4 +893,265 @@ for (const sk of ['food','cafe']) {
   assert.ok(run.sp.info().list.some(q=>q[2]==='cust'&&q[3]==='eat'));
   out(run);
 }
+// Two people who walked in ahead of us share the same counter across
+// visits. The street keeps the walkers until they can come out again.
+{
+  const { createStreetScenes } = await import('../public/npc/street-scenes.js');
+  const N = mkN(), G = { manifest:{worldId:'shared'}, life:{state:{}} }, diners = new Map();
+  const door = { x:5, y:0, z:8, nx:-1, nz:0, front:{x:4.26,z:7.78} };
+  const shop = { name:'모퉁이', sk:'cafe', clockId:'corner', x:5, z:8, doors:[door] };
+  const scenes = N.scenes = createStreetScenes({ ok:()=>true, hidden:()=>true, rand:()=>.5,
+    leaf:{ near:()=>[], take:()=>false } });
+  const [a,b] = N.crowd = [citizens[4], citizens[5]].map(npc=>({ npc, ab:1, x:5, y:0, z:8 }));
+  N.active = []; N.hide = new Set();
+  for (const v of N.crowd) scenes.buying.push({ a:v, who:v.npc, d:door, shop, at:65, seen:v===a ? -12 : 0 });
+  const other = { ...shop, clockId:'next-door', x:10, doors:[{...door,x:10}] };
+  const neighbour = { npc:citizens[6], ab:1, x:10, y:0, z:8 };
+  N.crowd.push(neighbour);
+  scenes.buying.push({ a:neighbour, who:neighbour.npc, d:other.doors[0], shop:other,
+    at:1.5, seen:0, state:{ready:0,item:{id:'cup',grip:'cup'}} });
+  const enter = () => open('cafe',12.5,shop.name,{ N, G, diners, shop, low:true });
+  const leave = r => { r.sp.depart(); r.sp.dispose(); r.room.dispose(); };
+  const inRoom = a => N.guests.filter(q=>q.npc?.uuid===a.npc.uuid);
+  let r = enter();
+  for (const v of [a,b]) {
+    assert.equal(inRoom(v).length,1);
+    assert.equal(inRoom(v)[0].npc,v.npc);
+    assert.ok(!inRoom(v)[0].duty);
+    assert.equal(v.ab,1);
+  }
+  assert.equal(inRoom(neighbour).length,0);
+  const customer = v => r.sp.crew.shoppers().find(p=>p.c===v.npc);
+  assert.ok(customer(b).z>customer(a).z,'second arrival is still at the entrance');
+  const until = async test => {
+    for(let i=0;i<650&&!test();i++) {
+      r.sp.update(.1,1.4,3);
+      if(i%5===0) await new Promise(ok=>setImmediate(ok));
+    }
+    assert.ok(test(),'expected the next step at the counter');
+  };
+  await until(()=>customer(a)?.st==='pay');
+  assert.equal(customer(b).st,'queue');
+  leave(r);
+  const drink = scenes.buying[0].state.item.id;
+  scenes.step(.2,.2,N.crowd,0,0,14);
+  r = enter();
+  assert.equal(customer(a).st,'pay','finish the ongoing sale');
+  await until(()=>customer(a)?.st==='wait');
+  leave(r);
+  assert.ok(!scenes.shoppers(other).length,'a neighbouring order can finish while we wait');
+  scenes.step(.4,.2,N.crowd,0,0,14);
+  r = enter();
+  assert.equal(customer(a).st,'wait','one order, even while walking aside');
+  await until(()=>customer(a)?.st==='out');
+  assert.equal(inRoom(a)[0].goods.id,drink);
+  await until(()=>!customer(a));
+  assert.equal(inRoom(a).length,0);
+  assert.equal(a.ab,1);
+  leave(r);
+  scenes.step(.6,.2,N.crowd,0,0,14);
+  assert.equal(a.ab,1,'the leaf is busy');
+  assert.ok(!scenes.shoppers(shop).some(v=>v.a===a),'no reappearance behind the counter');
+  scenes.step(.8,.2,N.crowd,60,8,14);
+  assert.equal(a.ab,0);
+  assert.equal(neighbour.ab,0);
+  assert.equal(neighbour.buy.id,'cup');
+  assert.equal(a.buy.who,a.npc);
+  assert.equal(a.buy.id,drink);
+  assert.equal(a.buy.sip,true);
+  assert.deepEqual(G.life.state,{});
+}
+
+// Someone who had just passed a snack over the counter is still
+// paying when the player comes back. Their item belongs to that sale.
+{
+  const { createTill } = await import('../public/interact/till.js');
+  const { goodOf } = await import('../public/people/goods.js');
+  const N = mkN(), shop = { name:'모퉁이', sk:'conv', clockId:'corner', x:5, z:8 };
+  const v = { a:{ npc:citizens[6], ab:1 }, away:.2, state:{ x:0, z:2, yaw:0, paying:true, atTill:1, rank:0, ready:2.6, item:goodOf('감자칩') }, leave() {} };
+  N.crowd = [v.a]; N.scenes = { shoppers:()=>[v] };
+  const {sp,room} = open('conv',12.5,shop.name,{N,shop,low:true});
+  const c = sp.crew, st = { yaw:0,camYaw:0 }, goods = v.state.item, F = c.F;
+  const till = createTill({ THREE, layer:LAYER, room, kind:'conv', st, crew:()=>c, basket:()=>[], T:J.t, tr:s=>s, fmt:s=>s, sfx() {}, toast() {}, buzz() {}, poke() {} });
+  assert.equal(c.counterGood,goods);
+  assert.ok(!N.guests.find(q=>q.npc===v.a.npc).goods);
+  const step = () => { sp.update(.05,1.4,3); till.update(.05,1.4,3); };
+  step();
+  assert.equal(till.meshes.length,1);
+  const m = till.meshes[0], near = ([x,z]) => Math.hypot(m.position.x-x,m.position.z-z)<.02;
+  assert.equal(m.parent,room.group);
+  assert.ok(near(F.scan));
+  for(let i=0;i<42;i++) step();
+  assert.equal(till.meshes[0],m);
+  assert.ok(near(F.give));
+  for(let i=0;i<10;i++) step();
+  assert.equal(till.meshes.length,0);
+  assert.equal(m.parent,null);
+  assert.equal(till.total,0);
+  assert.equal(till.leave(),null);
+  sp.dispose(); room.dispose();
+
+  // Entering later in the same sale uses the remaining 2.6 s to
+  // finish paying. The next 1.5 s belong to the walk to the door.
+  v.away = 4.1;
+  const later = open('conv',12.5,shop.name,{N,shop,low:true});
+  const p = later.sp.crew.shoppers().find(p=>p.c===v.a.npc);
+  assert.equal(p.st,'out');
+  assert.equal(p.goods,goods);
+  for (let i=0; i<20 && !p.pts; i++) await new Promise(ok=>setImmediate(ok));
+  assert.ok(p.pts?.length);
+  assert.ok(Math.abs(Math.hypot(p.x-v.state.x,p.z-v.state.z)-1.5*.85)<.01);
+  later.sp.dispose(); later.room.dispose();
+}
+
+// A route round a fixture can take longer than the straight line to
+// the cashier. Leaving the room must not let the customer cut across.
+{
+  const N = mkN(), shop = { name:'모퉁이', sk:'cafe', clockId:'corner', x:5, z:8 };
+  let state;
+  const v = { a:{ npc:citizens[4], ab:1 }, away:0, leave(t,s) { state=s; } };
+  N.crowd = [v.a]; N.scenes = { shoppers:()=>[v] };
+  const {sp,room} = open('cafe',12.5,shop.name,{N,shop,low:true});
+  const F = sp.crew.F, p = sp.crew.shoppers().find(p=>p.c===v.a.npc);
+  p.x = F.x+2; p.z = F.z+2; p.k = 1;
+  p.pts = [[F.x+3,F.z+2],[F.x,F.z+2],[F.x,F.z]];
+  sp.depart();
+  assert.ok(Math.abs(state.atTill + 4/.85)<.01);
+  assert.equal(state.points.length,2);
+  sp.dispose(); room.dispose();
+}
+// Follow one customer past the cook and out through the till. A short
+// absence during each phase must not add a second chair or a second sale.
+for (const away of ['short','eating','till']) {
+  const { createStreetScenes } = await import('../public/npc/street-scenes.js');
+  const N = mkN(), G = { manifest:{worldId:'shared'}, life:{state:{}} }, diners = new Map();
+  const door = { x:5, y:0, z:8, nx:-1, nz:0, front:{x:4.26,z:7.78} };
+  const shop = { name:'국밥집', sk:'food', clockId:'dinner', x:5, z:8, doors:[door] };
+  const scenes = N.scenes = createStreetScenes({ ok:()=>true, hidden:()=>true, rand:()=>.5,
+    leaf:{ near:()=>[], take:()=>false } });
+  const a = { npc:citizens[5], arch:'kr-worker', hs0:0, ab:1, x:5, y:0, z:8 };
+  N.crowd = [a]; N.active = []; N.hide = new Set();
+  const visit = { a, who:a.npc, d:door, shop, at:25, seen:0 };
+  scenes.buying.push(visit);
+  let t = 0, at = Date.UTC(2027,5,11,3,30);
+  // Keep other orders out of the two long absences. Give the guest
+  // the longest stay so the table record expires before the queue.
+  const data = away === 'short' ? J : {...J,crowd:{...J.crowd,food:[[0,24,0]],stay:{...J.crowd.stay,food:[115,115]}}};
+  const enter = () => open(shop.sk,12.5,shop.name,{ N, G, diners, shop, low:true, now:()=>at, J:data });
+  let r = enter();
+  const status = () => r.sp.info().list[N.guests.findIndex(q=>q.npc===a.npc)];
+  const { stepGuest, lookFor } = await import('../public/npc/citizen-avatar.js');
+  const { hashString, realHs } = await import('../public/npc/core.js');
+  const h = 1.72, hM = h * realHs(a.npc,hashString(a.npc.uuid),h);
+  const slots = new Map([[a.arch,{h}]]);
+  const check = phase => {
+    assert.equal(N.guests.filter(q=>q.npc?.uuid===a.npc.uuid).length,1,phase);
+    assert.deepEqual(status().slice(2,4),['cust',phase]);
+    const q = N.guests.find(q=>q.npc===a.npc);
+    const body = stepGuest(q,slots,.03);
+    assert.equal(body?.arch,a.arch);
+    assert.equal(body.hs0,a.hs0);
+    assert.equal(body.hM,hM);
+    assert.deepEqual(body.avatar,lookFor(a.npc,a.arch,a.hs0,hM).avatar);
+    assert.equal(a.ab,1);
+    assert.ok(r.sp.info().seated<=8);
+  };
+  const tick = async () => { r.sp.update(.1,1.4,3); await new Promise(ok=>setImmediate(ok)); };
+  const until = async test => {
+    for(let i=0;i<6200&&!test();i++) await tick();
+    assert.ok(test(),JSON.stringify(status()));
+  };
+  const along = async phase => {
+    await until(()=>status()?.[3]===phase&&status()[4]==='walk');
+    for(let i=0;i<5;i++)await tick();
+    const p=back(.75);
+    await tick();await tick();
+    const q=status(), d = Math.hypot(q[5]-p[5],q[6]-p[6]);
+    assert.ok(d<.85*.95+.03,JSON.stringify({phase,p,q,d}));
+  };
+  const leave = () => { r.sp.depart(); r.sp.dispose(); r.room.dispose(); };
+  const advance = dt => {
+    at += dt*1000;
+    scenes.step(t+=dt,dt,N.crowd,0,0,14);
+    r = enter();
+  };
+  // Finish walking to the table, order and eat before we return.
+  if (away !== 'short') {
+    check('in');
+    for(let i=0;i<5;i++) await tick();
+    leave();
+    if (away === 'till') {
+      const {meal,toTill,pause} = visit.state, end = meal.wait + meal.left;
+      assert.ok(end >= diners.values().next().value.until);
+      assert.ok(visit.at > end + toTill);
+      advance(end + toTill + pause/2);
+      check('pay');
+      assert.equal(status()[4],'stand');
+      assert.equal(r.sp.info().seated,0);
+      leave();
+      assert.equal(visit.state.meal,undefined);
+      assert.ok(visit.at-t < 40);
+      continue;
+    }
+    advance(94);
+    check('eat');
+    const [,,,,,x,z]=status();
+    leave();
+    const {meal} = visit.state;
+    assert.equal(meal.people.length,1);
+    assert.ok(meal.left>0);
+    advance(meal.left+.2);
+    check('pay');
+    assert.ok(Math.hypot(status()[5]-x,status()[6]-z)<1.2);
+    leave();
+    assert.ok(visit.at-t<40,'the meal cannot start again during checkout');
+    assert.equal(visit.state.meal,undefined);
+    assert.deepEqual(G.life.state,{});
+    continue;
+  }
+  const back = dt => {
+    const p = status();
+    leave();
+    assert.equal(visit.state.ready,0);
+    advance(dt);
+    check(p[3]);
+    const q = status();
+    assert.ok(Math.hypot(q[5]-p[5],q[6]-p[6])<.85*dt+.03);
+    return p;
+  };
+  // Turning to sit or stand must not send them back to the start of
+  // the aisle. Their weight keeps shifting on the same chair.
+  const cue = () => N.guests.find(q=>q.npc===a.npc)?.transfer;
+  const turn = async entering => {
+    await until(()=>cue()?.entering===entering && cue().stand>0 && cue().stand<.6);
+    const {chair, stand} = cue();
+    leave(); advance(.08);
+    check(entering?'in':'pay');
+    assert.equal(cue()?.chair,chair);
+    assert.ok(Math.abs(cue().stand - stand - (entering ? -.08 : .08)/.38)<1e-6);
+  };
+  check('in');
+  for(let i=0;i<4;i++) await tick();
+  back(.1);
+  await turn(true);
+  await until(()=>status()?.[3]==='wait');
+  back(.2);
+  await until(()=>status()?.[3]==='eat');
+  const chair = status().slice(5);
+  back(1);
+  assert.deepEqual(status().slice(5),chair);
+  assert.ok(visit.at>25,'dining replaces the original short street estimate');
+  await turn(false);
+  await along('pay');
+  await until(()=>status()?.[3]==='pay'&&status()?.[4]==='stand');
+  back(.2);
+  await until(()=>status()?.[3]==='out');
+  await along('out');
+  await until(()=>!status());
+  leave();
+  assert.equal(scenes.shoppers(shop).length,0);
+  assert.equal(visit.at,t);
+  assert.equal(visit.state.item,undefined);
+  assert.deepEqual(G.life.state,{});
+}
 console.log('shop-people ok');

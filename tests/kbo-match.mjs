@@ -7,7 +7,7 @@ import { teams, positions, hitter, fielder, orderOf, slot } from '../public/grou
 import { initial, settle, play, autoPitch, autoBat, runner, pitchCode, swingCode, liveBall, location } from '../public/grounds/kbo/rules.js';
 import { trace, defense, distance, wallCrossing, BAGS } from '../public/grounds/kbo/diamond.js';
 import { picture, troupe, indexCast } from '../public/grounds/kbo/scene.js';
-import { saveGame, resumeGame } from '../public/grounds/kbo/book.js';
+import { saveGame, resumeGame, totals } from '../public/grounds/kbo/book.js';
 import { Match } from '../public/grounds/kbo/session.js';
 import { encode, decode } from '../public/grounds/kbo/wire.js';
 
@@ -305,7 +305,7 @@ console.log('[PASS] Relays, force outs, sacrifice, steal, third out, bunt foul a
 // through changes of sides. Also leave mid-game and restore the saved book.
 const memory=new Map(),storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
 for(const role of [11,2,0]){
-  let game=new Match(jamsil,0,1),throws=0,swings=0,count=0;
+  let game=new Match(jamsil,0,1),throws=0,swings=0,count=0,picks=0;
   game.start(1,0,0);game.choose(role);
   const halves=new Set();
   while(!game.s.over){
@@ -323,9 +323,10 @@ for(const role of [11,2,0]){
     }
     game.tick(game.t+210);
     assert.ok(game.result);
+    if(game.result.pick)picks++;
     game.tick(game.t+Math.ceil(game.result.duration*1000)+1);
     assert.equal(game.role,role);
-    assert.equal(game.book.pitches,count);
+    assert.equal(game.book.pitches,count-picks);
     if(count===93){
       saveGame(game,storage);
       const next=new Match(jamsil,game.t,3);
@@ -337,15 +338,154 @@ for(const role of [11,2,0]){
     }
   }
   assert.ok(halves.size>=17);
-  assert.equal(game.book.players[1].p+game.book.players[11].p,count);
+  assert.equal(totals(game.book,1).p+totals(game.book,11).p,count-picks);
   for(const i of [0,1]){
     assert.equal(game.book.lines[i].reduce((a,b)=>a+b,0),game.s.score[i]);
-    const arms=game.book.players[slot(1-i,0)];
-    const lineup=game.book.players.slice(slot(i,1),slot(i,9)+1);
+    const arms=totals(game.book,slot(1-i,0));
+    const lineup=Array.from({length:9},(_,j)=>totals(game.book,slot(i,j+1)));
     for(const key of ['h','hr','bb','k'])assert.equal(arms[key],lineup.reduce((n,b)=>n+b[key],0));
   }
   if(role===11)assert.equal(throws,game.book.players[11].p);
   if(role===2)assert.ok(swings>1);
-  console.log('[PASS] Role',role,halves.size,'halves',count,'pitches',throws,'deliveries',swings,'swings',game.s.score);
+  console.log('[PASS] Role',role,halves.size,'halves',count-picks,'pitches',throws,'deliveries',swings,'swings',game.s.score);
 }
 assert.ok(!resumeGame(new Match(jamsil,0,0),0,{getItem:()=>'{bad'}));
+
+// Dead balls and the bench must not consume a turn twice or change the
+// identity of a room participant. Check the same after a saved checkpoint.
+{
+  const m=new Match(jamsil,0,0);
+  m.s={...loaded,balls:2,strikes:1};
+  m.choose(2);
+  m.book.players[2].ab=1;
+  assert.ok(m.changePlayer(2));
+  assert.equal(m.book.changes[0].reason,'pinchRun');
+  assert.equal(m.book.changes[0].stats.ab,1);
+  assert.equal(m.book.players[2].ab,0);
+  assert.deepEqual(m.s.on,loaded.on);
+  assert.ok(m.changePlayer(5)&&m.changePlayer(5));
+  assert.equal(m.book.changes[0].reason,'pinchHit');
+  assert.ok(!m.changePlayer(2));
+  assert.ok(m.changePlayer(11)&&m.changePlayer(11)&&m.changePlayer(11));
+  assert.ok(!m.changePlayer(11));
+  saveGame(m,storage);
+  const again=new Match(jamsil,0,1);
+  assert.ok(resumeGame(again,2000,storage));
+  assert.deepEqual(again.book,m.book);
+  assert.equal(again.role,2);
+  assert.ok(!again.changePlayer(5));
+  m.choose(11);
+  assert.ok(!m.pickoff(4,0)&&m.pickoff(3,0));
+  assert.ok(!m.throw(13,0)&&!m.changePlayer(11));
+  m.tick(m.t+200);
+  assert.equal(m.result.pick,3);
+  assert.deepEqual(m.result.s.next,m.s.next);
+  assert.equal(m.result.s.balls,2);
+  assert.equal(m.result.s.strikes,1);
+  m.tick(m.t+6000);
+  assert.equal(m.book.pitches,0);
+  assert.equal(m.book.players[11].p,0);
+  const pick=play({...sprint,outs:2,balls:3},jamsil,126,1,4,false,0,{lead:true,review:true});
+  assert.equal(pick.kind,'picked');
+  assert.equal(pick.s.half,1);
+  assert.equal(pick.s.balls,0);
+  assert.equal(pick.s.next[0],1);
+  assert.equal(play(sprint,jamsil,126,1,4,false,0,{dive:-.12,review:true}).kind,'returnSafe');
+  const wide=pitchCode(0,0,2);
+  let seed=0;
+  while(seed<500&&play(loaded,jamsil,wide,1,seed*719).kind!=='hbp')seed++;
+  assert.ok(seed<500);
+  const hbp=play(loaded,jamsil,wide,1,seed*719);
+  assert.equal(hbp.runs,1);
+  assert.deepEqual(hbp.s.on,[5,4,3]);
+  assert.equal(play(loaded,jamsil,wide,47,seed*719).kind,'miss');
+  const h=new Match(jamsil,0,0);
+  h.s=loaded;h.pitch=wide;h.bat=1;h.seed=seed*719;
+  h.tick(h.t+8000);
+  assert.equal(h.book.players[5].ab,0);
+  assert.equal(h.book.players[5].hbp,1);
+  assert.equal(h.book.players[11].hbp,1);
+  assert.equal(h.book.players[5].rbi,1);
+  for(const [seed,fault] of [[19,'bobble'],[362,'throw']]){
+    const game=new Match(jamsil,0,0);
+    game.s=loaded;game.pitch=13;game.bat=24;game.seed=1234567*seed;
+    game.tick(game.t+200);
+    const p=game.result;
+    assert.equal(p.kind,'error');
+    assert.equal(p.fault,fault);
+    game.tick(game.t+22000);
+    assert.equal(game.book.players[fielder(loaded,p.error)].e,1);
+    assert.equal(game.book.players[5].h,0);
+    assert.equal(game.book.players[5].rbi,0);
+  }
+  console.log('[PASS] Substitutions, frozen lines, restart, pickoff, hit batter, fielding and throwing errors');
+}
+
+{
+  function launch(role){
+    const m=new Match(jamsil,0,0);
+    m.s=sprint;m.choose(role);m.pitch=13;m.bat=24;m.seed=4*1234567;
+    m.tick(m.t+50);
+    return m;
+  }
+  const m=launch(11);
+  const eye=picture(m,11).eye;
+  assert.ok(!m.run(1)&&!m.sendTo(2)&&m.steer(0,.2)&&m.catchBall());
+  m.tick(m.t+200);
+  assert.notDeepEqual(picture(m,11).eye,eye);
+  m.tick(m.t+490);
+  assert.ok(m.holding&&!m.sendTo(0)&&m.sendTo(2)&&!m.sendTo(1));
+  m.tick(m.t+520);
+  assert.deepEqual(m.result.field.legs.map(l=>l.bag),[2,1]);
+  assert.equal(m.result.kind,'doublePlay');
+  const missed=launch(11);
+  missed.steer(-1,0);
+  missed.tick(missed.t+500);
+  assert.equal(missed.result.kind,'error');
+  assert.equal(missed.result.error,0);
+  const run=launch(2);
+  assert.ok(!run.steer(1,0)&&run.run(1));
+  run.tick(run.t+900);
+  const place=runner(run.result,1,run.time);
+  assert.ok(distance(place,BAGS[1])>6);
+  assert.ok(run.run(-1));
+  run.tick(run.t+1200);
+  assert.ok(distance(runner(run.result,1,run.time),BAGS[1])>distance(place,BAGS[1]),'a force cannot be ignored');
+  const review=new Match(jamsil,0,0);
+  review.s=sprint;review.choose(11);review.pitch=126;review.bat=1;review.seed=3;
+  review.tick(review.t+1000);
+  assert.ok(!review.challenge());
+  review.choose(2);
+  assert.ok(review.challenge()&&!review.challenge());
+  review.tick(review.t+2500);
+  assert.ok(!review.replay.done);
+  assert.equal(review.result.review,'reversed');
+  assert.equal(review.shown,review.s);
+  assert.equal(review.book.history.length,0);
+  review.tick(review.t+8000);
+  assert.equal(review.book.history.length,1);
+  assert.equal(review.book.roster[0].used,1);
+  assert.deepEqual(review.s.on,[2,0,0]);
+  console.log('[PASS] First-person movement, catch, throw, force, missed ball and corrected pickoff on replay');
+}
+
+// Only an actual catch at the bag can start the second half of a relay.
+{
+  const game=()=>{const g=new Match(jamsil,0,0);g.s=sprint;g.pitch=13;g.bat=24;g.seed=4*1234567;g.tick(g.t+40);return g;};
+  const m=game(),bad=game(),leg=m.result.field.legs[0];
+  const role=fielder(sprint,leg.receiver);
+  bad.choose(role);
+  bad.steer(1,0);
+  bad.tick(bad.t+1900);
+  assert.equal(bad.result.error,leg.receiver);
+  assert.equal(bad.result.fault,'relay');
+  assert.equal(bad.result.s.outs,0);
+  m.choose(role);
+  m.tick(m.t+Math.round(leg.arrival*1000)-60);
+  assert.ok(m.catchBall());
+  m.tick(m.t+Math.round(leg.arrival*1000)+80);
+  assert.ok(m.holding&&m.sendTo(1));
+  m.tick(m.t+Math.round(leg.arrival*1000)+120);
+  assert.equal(m.result.kind,'doublePlay');
+  console.log('[PASS] Uncovered bag, receiving a relay in person, turn to first');
+}

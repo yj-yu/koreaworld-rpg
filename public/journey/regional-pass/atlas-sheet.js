@@ -165,40 +165,22 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
     const stamps = starts.filter(r=>pass.done.has(r.id)).length;
     note(t('완주 도장','Completed')+'  '+stamps+' / '+starts.length);
     if (stamps===starts.length) note(t('이 지역을 모두 완주했어요','All journeys here are complete'));
-    const groups = new Map();
     for (const ref of visible) {
       const category = sections.get(ref.category);
-      const buttons = groups.get(ref.category)??[];
       const label = category[locale]+(ref.ko?' / '+(en?ref.en:ref.ko):'');
       const b = action(label,()=>openRoute(area,ref,offset,b));
       b.dataset.choice = ref.id;
-      decorate(b,label,ref);
-      buttons.push({b,ref});
-      groups.set(ref.category,buttons);
+      const route = last?.key === ref.category && last.routes.find(r=>r.id===ref.id);
+      decorate(b,route ? (en?route.en:route.name) : label,ref);
     }
     if (offset>0) action(t('이전','Previous'),()=>county(area,offset-6));
     if (offset+6<starts.length) action(t('다음','Next'),()=>county(area,offset+6));
-    // Base sections are already part of the game. Let users select a theme
-    // before requesting any extra pack. Repeated choices share this view's data.
-    const categories = [...groups.keys()];
-    for (const key of categories) {
-      const buttons = groups.get(key);
-      const cached = last?.key===key ? last.routes : null;
-      if (cached) fill(cached,buttons);
-    }
   }
 
   function decorate(b,name,ref) {
     b.textContent = (pass.done.has(ref.id)?'✓  ':'')+(book.favorites.has(ref.id)?'★  ':'')+name;
     if (ref.km!==null) {
       el('small',t('출발점까지','To start')+' '+ref.km.toFixed(1)+' km','display:block;color:#bde4dd',b);
-    }
-  }
-
-  function fill(routes,buttons) {
-    for (const {b,ref} of buttons) {
-      const route = routes.find(r=>r.id===ref.id);
-      if (route) decorate(b,en?route.en:route.name,ref);
     }
   }
 

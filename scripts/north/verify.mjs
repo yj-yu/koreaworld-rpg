@@ -51,6 +51,7 @@ import { taechon } from '../../public/app-ext/north-world.js';
 import { sasum } from '../../public/app-ext/north-world.js';
 import { changsonggak } from '../../public/app-ext/north-world.js';
 import { kumyaLane } from '../../public/app-ext/north-world.js';
+import { harvestYard } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { kioskSites, taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
@@ -84,6 +85,7 @@ import { ricePaths } from '../../public/app-ext/north-world.js';
 import { samjigang } from '../../public/app-ext/north-world.js';
 import { coachYard } from '../../public/app-ext/north-world.js';
 import { jongphyong } from '../../public/app-ext/north-world.js';
+import { unbong } from '../../public/app-ext/north-world.js';
 import { taehongdan } from '../../public/app-ext/north-world.js';
 import { withinRoofRange } from '../../src/autofly.js';
 import { decodeChunk, decodeTerrainTile } from '../../src/chunk-decode.js';
@@ -1665,6 +1667,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
 seasonalSites.push({...musanCentre,key:'musanCentre'});
 seasonalSites.push({...coachYard,key:'coachYard'});
 seasonalSites.push({...jongphyong,key:'jongphyong'});
+seasonalSites.push({...unbong,key:'unbong'});
 seasonalSites.push({...sindo,key:'sindo'});
 for(const p of kioskSites)if(!p.dry)seasonalSites.push({...p,key:'drinks-'+p.x});
 function checkSeasons(p,x,z,obj) {
@@ -7003,6 +7006,53 @@ assert.ok(!fleet.children.some(m=>m.visible));
   }
 }
 
+// Unbong. The house and the green frontage use separate flights
+// of stairs. Check cancellation and both sets on two return trips.
+{
+  const {x,y,z,angle}=unbong,a=angle*Math.PI/180;
+  const pos={x:-129327.09156,z:-186136.9058},game=globalThis.__game;
+  const floor=(u,v)=>local.railPlatform(x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a));
+  const name='KP Unbong farm',actors='KP Unbong kimchi';
+  function empty(){
+    assert.ok(!scene.getObjectByName(name)&&!scene.getObjectByName(actors));
+    assert.equal(floor(-2.229,6.914),undefined);
+    assert.equal(floor(-9.472,45.834),undefined);
+  }
+  empty();
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;empty();
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    displayHour=12;game.env=undefined;game.weather={mode:'clear'};
+    for(let i=0;i<2;i++){
+      await local.prime(x,z,collider);
+      const m=scene.getObjectByName(name),p=scene.getObjectByName(actors);
+      const visit=k=>{
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(18601,pos);
+      };
+      visit('autumn');
+      assert.ok(m&&p&&p.visible);
+      displayHour=17;visit('autumn');assert.ok(!p.visible);
+      game.env={pinnedTod:'noon'};visit('autumn');assert.ok(p.visible);
+      displayHour=12;game.env={pinnedTod:'night'};visit('autumn');assert.ok(!p.visible);
+      game.env=undefined;visit('autumn');assert.ok(p.visible);
+      assert.equal(m.geometry.drawRange.count,m.geometry.index.count);
+      assert.ok(Math.abs(floor(-2.229,6.914)-y-.632)<.001);
+      assert.ok(Math.abs(floor(-9.472,45.834)-y+.784)<.001);
+      visit('bare');
+      assert.ok(!p.visible&&m.geometry.drawRange.count<m.geometry.index.count);
+      await local.prime(0,0,collider);
+      empty();assert.ok(!m.parent&&!p.parent);
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+
 // At Taehongdan, check an interrupted request and a second visit.
 // The dry autumn scene changes at dusk without removing the lorry.
 {
@@ -7300,6 +7350,29 @@ assert.ok(!fleet.children.some(m=>m.visible));
     assert.equal(local.railPlatform(a,b),undefined);
     assert.equal(mesh.parent,null);
     assert.ok(boxes.length<count);
+  }
+}
+// Cancel before the harvest arrives. On both visits keep the worker,
+// vehicle and cloth shelter in one draw, with loose ears in the other.
+{
+  const {x,z}=harvestYard,name='KP Kaesong tractor and field shelter';
+  const [px,pz]=[x+7.03,z+8.31];
+  assert.ok(!scene.getObjectByName(name));
+  const early=local.prime(px,pz,collider);
+  await local.prime(0,0,collider);
+  await early;
+  assert.ok(!scene.getObjectByName(name));
+  for(let i=0;i<2;i++){
+    const before=boxes.length;
+    await local.prime(px,pz,collider);
+    const mesh=scene.getObjectByName(name);
+    assert.ok(mesh?.isSkinnedMesh&&mesh.geometry.index.count>20000);
+    const ears=scene.getObjectByName("KP Kaesong loose ears");
+    assert.ok(ears?.isInstancedMesh&&ears.count===1066);
+    await local.prime(0,0,collider);
+    assert.equal(ears.parent,null);
+    assert.equal(mesh.parent,null);
+    assert.equal(boxes.length,before);
   }
 }
 // The winter leaf cut and the gate collisions follow one local display.

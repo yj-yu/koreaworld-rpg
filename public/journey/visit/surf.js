@@ -45,6 +45,7 @@ function spray(THREE) {
 
 export function createSurf(kit, site) {
   const { G, P, st } = kit, THREE = G.THREE; let shore = null, look = 0, t = 99, n = 0, wave = null, line = null, mesh = null, hitT = 9, hitH = 0, run = 0, best = kit.bestOf('surf:' + site.id), lx = P.x, lz = P.z, was = null, wet = 0, told = false, cold = false, d = -99, swim = null, mine = null, dead = false, vx = 0, over = 0;
+  let streak = null;
   /** The way to the land and how far it is: d > 0 in the water */
   function find() {
     let nx = 0, nz = 0, w = 0; for (const r of [5, 12, 22]) for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, on = !kit.water(P.x + sin(a) * r, P.z + cos(a) * r); if (on) { nx += sin(a); nz += cos(a); } else w++; }
@@ -87,17 +88,22 @@ export function createSurf(kit, site) {
   function crest() {          // the crest is at the player
     const depth = waist(), air = st.onGround ? 0 : P.y - G.heightAt(P.x, P.z), m = meet(wave.h, depth, air), pan = { rate: .8 + (1 - wave.h) * .4 }; if (m === 'dry') return; kit.cue('splash', .25 + .5 * wave.h, P.x, P.z, pan); hitT = 0;
     if (m === 'over') {
+      // The first clearance starts a streak. Later milestones only add XP.
+      if (!run) { streak = kit.here(); kit.fun(); }
       hitH = wave.h * .2; run++; over++; const r = surfReward(run); if (r) { const first = kit.done('surf:' + site.id + ':' + run, r[1], r[2]); kit.cue('reward', .4); kit.say(first ? `🌊 파도를 ${run}번 이어서 넘었어요! +${r[1]} XP, ${r[2].toLocaleString()}원` : `🌊 파도를 ${run}번 이어서 넘었어요!`); G.hands?.react?.('cheer', { seconds: 1.4 }); }
       else kit.say(`🌊 파도 넘기 ${run}번째`); if (run > best) { best = run; kit.best('surf:' + site.id, run); }
     } else {
       hitH = wave.h; const s = sin(st.yaw), c = cos(st.yaw), nx = wave.nx, nz = wave.nz; G.hands?.react?.('bumped', { seconds: .9, arg: { x: nx * c - nz * s, z: nx * s + nz * c, hard: .35 + .6 * wave.h } });
-      if (run >= 3) kit.say(`💦 파도에 맞았어요. ${run}번에서 끝`); else if (!told) { told = true; kit.say(byHand('💦 파도가 밀어내요! 물마루가 닿을 때 뛰면(Space) 넘을 수 있어요', '💦 파도가 밀어내요! 물마루가 닿을 때 점프 단추로 넘을 수 있어요')); } run = 0;
+      if (run >= 3) kit.say(`💦 파도에 맞았어요. ${run}번에서 끝`); else if (!told) { told = true; kit.say(byHand('💦 파도가 밀어내요! 물마루가 닿을 때 뛰면(Space) 넘을 수 있어요', '💦 파도가 밀어내요! 물마루가 닿을 때 점프 단추로 넘을 수 있어요')); } run = 0; streak = null;
     }
   }
   function frame(dt) {
-    if (dead) return false; if (!shore) { sink(0, dt); return false; } t += dt; hitT += dt;
-    if (t > WAVE.every) start(); else if (line) { const c = crestAt(t); draw(c); if (c != null && was != null && was >= d && c < d && kit.afoot()) crest(); if (c != null) was = c; }
-    const on = kit.afoot() && !st.seat && !st.swimP; sink(on && d > 0 ? waist() : 0, dt);
+    if (dead) return false;
+    const on = kit.afoot() && !st.seat && !st.swimP;
+    if (streak && (!shore || !on || d <= 0 || !streak())) { run = 0; streak = null; }
+    if (!shore) { sink(0, dt); return false; } t += dt; hitT += dt;
+    if (t > WAVE.every) start(); else if (line) { const c = crestAt(t); draw(c); if (c != null && was != null && was >= d && c < d && on) crest(); if (c != null) was = c; }
+    sink(on && d > 0 ? waist() : 0, dt);
     if (on && d > 0 && st.onGround) { const v = shoveAt(hitH, hitT); vx += (v - vx) * min(1, dt * 14); if (abs(vx) > .02) { P.x += wave.nx * vx * dt; P.z += wave.nz * vx * dt; d -= vx * dt; } } else vx *= exp(-6 * dt);
   }
   const sink = (to, dt) => { const s = (st.sink || 0) + (to - (st.sink || 0)) * min(1, dt * 6); st.sink = s < .004 && !to ? 0 : s; };

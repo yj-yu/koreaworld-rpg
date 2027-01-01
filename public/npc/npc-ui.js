@@ -1,5 +1,5 @@
 import { describe, interest } from './neighbor-voice.js';
-import { bondStatus, seoulDay, sharedOrder, orderStop } from './bond-greeting.js';
+import { bondStatus, needsSpace, conversationMood, seoulDay, sharedOrder, orderStop } from './bond-greeting.js';
 import { greetingWitness, sawGreeting, privateStory, playerMeeting, greetingGain } from './citizen-memory.js';
 import { promiseState } from './citizen-promise.js';
 import { clearForChat, canStop, canPauseForChat, sameLevel, introductionTie, seeGuest } from './citizen-ties.js';
@@ -57,11 +57,6 @@ export function rememberGreeting({ pAff, getMem, addMem, saveMem, toLL, st, soci
   rememberTalk(pAff, social?.journal.forCitizen(peer), findAg?.(peer.uuid),
     {id:peer.uuid, at, place:S.curGu, deferCheer:true});
   saveMem(peer);
-}
-
-function needsSpace(bond, at) {
-  const status = bondStatus(bond, at);
-  return status === 'hurt' || status === 'cooling';
 }
 
 // Consider known neighbours even when the population renderer changes.
@@ -620,12 +615,11 @@ export function create(X) {
     const hostId = action === 'pass' ? session.view.link?.from : book[n.uuid]?.bond?.receipt?.from;
     const host = hostId && present(hostId);
     const c = {id:n.uuid, age:n.age, support:session?.support, hostHere:!!host && !host.ab, self:life?.n?.uuid, near:true, place:S.curGu, at:Date.now(),
-      outgoing:actor.b5?.[2] || 0, stressed:actor.sr || actor.mo < 0,
-      busy:actor.activity === 'commute_transit' || actor.activity === 'work_focus', raining:effW() === NK[26]};
+      outgoing:actor.b5?.[2] || 0, ...conversationMood(actor), raining:effW() === NK[26]};
     let response;
     if (action !== 'open') {
-      const {ref,revision,link} = session.view;
-      response = rules.bondTurn(book,c,{id:c.id,action,ref,revision,from:link?.from,planAt:link?.ref});
+      const {ref,revision,link,resume} = session.view;
+      response = rules.bondTurn(book,c,{id:c.id,action,ref,revision,resume,from:link?.from,planAt:link?.ref});
       if (response?.pin && host?.npc.uuid === response.pin) {
         const map = globalThis.__game?.map;
         if (map) {
@@ -693,7 +687,7 @@ export function create(X) {
       el(NK[15]).className = NID[7] + (hvr[1] ? 'warn' : 'ok');
       const visit = atMeeting(n) ? waiting : null;
       const onR = S.ride?.n.uuid === n.uuid && !S.ride.m, onS = S.ride?.n.uuid === n.uuid && S.ride.m === 1;
-      rb.style.display = kd || visit || S.room || !onR && S.canBoard && !S.canBoard(findAg(n.uuid)) ? 'none' : '';
+      rb.style.display = kd || visit || S.room || !onR && (space || S.canBoard && !S.canBoard(findAg(n.uuid))) ? 'none' : '';
       const person = journal.recall(n.uuid), route = destinations(n), stop = selectedStop(route,person?.outing);
       cls(rb, 'on', onR); rb.textContent = fmtTpl(onR ? RD.btnOn : RD.btn, [(onR ? S.ride : findAg(n.uuid)?.rd || destFor(n)).l]);
       sb.hidden = !onS && !stop;
