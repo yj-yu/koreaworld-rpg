@@ -197,6 +197,12 @@
 - 근거리 대체 메시의 목표 상한은 등실 3만 면, 난간이 있는 건물 11만 면입니다. 두 등대를 한 모델로 묶는 장소가 있으므로 원본의 크기와 화면 점유율에 따라 전환합니다. 이 설정은 대형 건물에 적용하지 않습니다.
 - 변환 로그의 `KOOP_COASTAL_LOD`에서 두 단계의 면 수를 확인합니다. 스태틱 메시 편집기에서 `Ctrl+N`으로 나나이트와 대체 메시를 번갈아 보고, LOD1에서 원본 창과 난간이 남아 있는지 확인합니다. 실제 기기에서는 멀어졌다가 다시 접근하며 전환 시점, 그림자와 GPU 시간을 확인합니다.
 
+### 종묘 정전
+
+[정전 네 부재](../../contributions/assets/jongmyo.json)의 순서와 꼭짓점 수를 확인한 뒤 [웹의 재질 설정](../../src/surface-highlights.js)과 [조명 시간표](../../src/landmarks/glow.js)를 그대로 사용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 이전 형상을 재사용할 때에도 원본 발광색부터 다시 읽습니다. 목재와 기와는 각각 다른 반사색으로 칠하고, 야간 등은 웹의 밝기를 따릅니다. 월대와 별도 제작한 교체 모델은 건너뜁니다.
+
+[정전 반사광](Source/KOOPWorldEditor/KoopHallLight.h)은 회전된 면의 방향과 원래 칠을 한 번씩 적용합니다. 방향 세 값과 밝기 두 값은 `World.json`의 `shrineBounce`로 전달합니다. 웹의 수식이 바뀌면 변환기의 수식 확인과 셰이더를 함께 수정합니다. 새로 변환한 뒤 낮, 해질녘, 밤에 월대에서 정전을 바라보고 뒤로 돌아가 목재와 기와의 반사광을 비교합니다. 원본은 KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0입니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -465,6 +471,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Cinematic and 1080p modes include [Nanite fallback meshes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6) for the lanterns and gallery rails. Supported devices use Nanite. Others draw LOD0 up close, then the original LOD1 in the same package as the object gets smaller on screen. The base view and dedicated PC replacements keep their normal selection.
 - Target up to 30,000 triangles per lantern mesh and 110,000 for a gallery building in the close fallback. Some sites combine two towers. Derive the switch from the original bounds and projected size. Large city buildings remain on their existing path.
 - Check the two counts in `KOOP_COASTAL_LOD` during the bake. Use `Ctrl+N` in the Static Mesh Editor to compare Nanite with the fallback and inspect the original windows and rails at LOD1. Approach and retreat on device to check the transition, shadows and GPU time.
+
+### Jeongjeon at Jongmyo Shrine
+
+Check the order and vertex counts of the [four original parts](../../contributions/assets/jongmyo.json). The [converter](../../tools/pc/world/hall-light.mjs) reads the GLB emission again on a mesh cache hit. It uses the [web material hook](../../src/surface-highlights.js) and [site schedule](../../src/landmarks/glow.js) for reflected colour on timber and roof tiles and for the night lights. The stone platform and authored replacements keep their own bindings.
+
+The [Unreal bounce](Source/KOOPWorldEditor/KoopHallLight.h) uses the world direction after placement and the original paint once. The three direction components and two weights travel in `World.json` as `shrineBounce`. When changing the equation, update both the converter check and the shader. Inspect the wood and roof from the raised platform and behind the hall at noon, sunset and night. Original by KO-OP (yj-yu/koreaworld-rpg), CC BY-SA 4.0.
 
 ### Cheomseongdae in Gyeongju
 

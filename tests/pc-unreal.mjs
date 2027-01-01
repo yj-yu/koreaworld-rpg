@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MeshStandardMaterial } from 'three';
+import { finishHall,shrineBounce } from '../tools/pc/world/hall-light.mjs';
 import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import { NodeIO } from '@gltf-transform/core';
 import { sunPosition, moonPosition } from '../src/sun-pos.js';
@@ -72,6 +73,42 @@ try {
   const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
   run(process.execPath, [join(tools, 'seats.mjs')], out);
   run(process.execPath, [join(tools, 'lanterns.mjs')], out);
+  {
+    const id='models/heroes/jongmyo';
+    const hall=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
+    const panels=[],byMaterial=new Map();
+    hall.getRoot().listScenes()[0].traverse(n=>{
+      for (const prim of n.getMesh()?.listPrimitives()??[]) {
+        const p={sourceNode:n.getName(),material:'prop',twoSided:prim.getMaterial().getDoubleSided(),
+          vertices:prim.getAttribute('POSITION').getCount(),indices:prim.getIndices().getCount()};
+        panels.push(p);
+        byMaterial.set(prim.getMaterial().getName(),p);
+      }
+    });
+    const artist={tier:'detail',parts:structuredClone(panels)},unchanged=structuredClone(artist);
+    const levels=[artist,{tier:'base',parts:panels}];
+    finishHall(id,levels,hall);
+    const wood=byMaterial.get('Timber_Dancheong'),tile=byMaterial.get('Roof_Giwa');
+    assert.deepEqual(wood.lampTint,[.19,.115,.054]);
+    assert.deepEqual(tile.lampTint,[.068,.081,.11]);
+    assert.deepEqual(byMaterial.get('Night_Emissive').lampTint,[.32,.176,.0704]);
+    assert(!byMaterial.get('Stone_Granite').lampTint);
+    for (const p of [wood,tile]) {
+      assert.equal(p.vertexLight,'always');
+      assert.equal(p.lampPower,1);
+      assert.deepEqual(p.shrineBounce,[-.25,-.38,.89,.24,.76]);
+    }
+    const previous=structuredClone(levels);
+    wood.lampPower=99;
+    delete tile.shrineBounce;
+    finishHall(id,levels,hall);
+    assert.deepEqual(levels,previous);
+    assert.deepEqual(artist,unchanged);
+    assert.throws(()=>shrineBounce({fragmentShader:'void main(){}'}),/equation/);
+    const stale=structuredClone(levels);
+    stale[1].parts.reverse();
+    assert.throws(()=>finishHall(id,stale,hall),/order/);
+  }
   const stars='models/heroes/gyeongju-cheomseongdae';
   const observatory=await readModel(readFileSync(join(root,'public',stars+'.glb')),stars);
   const [shaft]=observatory.getRoot().listNodes().filter(n=>n.getMesh());

@@ -49,6 +49,7 @@
 #include "KoopGateStoneFinish.h"
 #include "KoopObservatory.h"
 #include "KoopObservatoryWash.h"
+#include "KoopHallLight.h"
 #include <type_traits>
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -297,6 +298,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
+    if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::GateStone || bObservatory)
     {
@@ -1023,6 +1025,11 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
          !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||
          KoopSurfaces::Crossing(*Part)==KoopSurfaces::EHan::None)) return false;
+    if (Part->HasField(TEXT("shrineBounce")))
+    {
+        KoopSurfaces::FShrineLight Fit;
+        if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
+    }
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;

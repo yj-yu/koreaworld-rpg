@@ -105,6 +105,37 @@ inline bool Lobby(const FJsonObject& Part)
         !Part.HasField(TEXT("alpha"));
 }
 
+// The two Jeongjeon finishes share a directional response. Per-part
+// colours and the placement's own sunset schedule stay on the instance.
+struct FShrineLight
+{
+    float Values[5]{};
+    uint32 Revision=0;
+    bool Read(const FJsonObject& Part)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* List=nullptr;
+        FString Mode;
+        if (!Part.TryGetArrayField(TEXT("shrineBounce"),List) || !List || List->Num()!=5 ||
+            !Part.TryGetStringField(TEXT("vertexLight"),Mode) || Mode!=TEXT("always") ||
+            !Part.HasField(TEXT("lampTint")) || Part.HasField(TEXT("lampRamp")) ||
+            Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
+            !Part.GetBoolField(TEXT("twoSided")) || Part.HasField(TEXT("maps")) ||
+            Part.HasField(TEXT("alpha"))) return false;
+        for (int32 I=0;I<5;++I)
+        {
+            double X=0.;
+            const auto& Entry=(*List)[I];
+            if (!Entry.IsValid() || Entry->Type!=EJson::Number || !Entry->TryGetNumber(X) ||
+                !FMath::IsFinite(X) || X>8. || X<(I<3 ? -8. : 0.)) return false;
+            Values[I]=float(X);
+        }
+        const double Length2=FMath::Square(Values[0])+FMath::Square(Values[1])+FMath::Square(Values[2]);
+        if (Length2<.00000099) return false;
+        Revision=FCrc::MemCrc32(Values,sizeof(Values));
+        return true;
+    }
+};
+
 // One seven-bit value per opening from the original painted sheet.
 // Keep the 21 bit words exactly representable as material constants.
 struct FOfficeSheet
@@ -259,6 +290,14 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (Part.HasField(TEXT("shrineBounce")))
+    {
+        FShrineLight Reflect;
+        if (!Reflect.Read(Part)) return FString();
+        constexpr uint64 Stamp=KOOP_SHRINE_LIGHT_KEY;
+        return FString::Printf(TEXT("_Shrine%08X%08X_%08X"),
+            uint32(Stamp>>32u),uint32(Stamp),Reflect.Revision)+Suffix();
     }
     if (Lettering(Part)) return TEXT("_Ink")+Part.GetStringField(TEXT("lettering"))+Suffix();
     const auto Span=Crossing(Part);

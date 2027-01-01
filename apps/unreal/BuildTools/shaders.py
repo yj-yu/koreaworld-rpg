@@ -55,6 +55,7 @@ EXTRA = {
     "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
     "Gate tiles": {"Paint":"float3", "Finish":"float"},
+    "Jeongjeon bounce": {"WorldN":"float3", "Direction":"float3", "Weights":"float2", "Light":"float3"},
     "Observatory wash": {"LocalCm":"float3", "FaceNormal":"float3", "Wear":"float2", "Day":"float3", "Light":"float3"},
     "Gate granite": {"StoneCm":"float2", "FaceNormal":"float3", "Wear":"float2", "Wetness":"float", "SnowCover":"float",
                      "Day":"float3", "Light":"float3", "Finish":"float"},
@@ -267,6 +268,7 @@ def expressions(header=HEADER):
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
     text += header.with_name("KoopBeaconFinish.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopHallLight.h").read_text(encoding="utf-8")
     text += header.with_name("KoopObservatoryWash.h").read_text(encoding="utf-8")
     text += header.with_name("KoopGateStoneFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
@@ -294,7 +296,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Lunar disc", "Rainbow dispersion", "Observatory wash", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Lunar disc", "Rainbow dispersion", "Jeongjeon bounce", "Observatory wash", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)

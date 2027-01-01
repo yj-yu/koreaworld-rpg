@@ -354,6 +354,21 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signage"):
             prepare.check_dome_signs(bytes(len(payload)), 4)
 
+    def test_shrine_light_parameters(self):
+        model = "models/heroes/jongmyo"
+        p = {"shrineBounce": [-.25, -.38, .89, .24, .76], "twoSided": True,
+             "vertexLight": "always", "material": "prop"}
+        prepare.check_shrine_light(model, "base", p)
+        for fields in ({"twoSided": False}, {"alpha": "BLEND"}, {"maps": {}}, {"lampRamp": [0, 1, 2]},
+                       {"shrineBounce": [0, 0, 0, 1, 0]}, {"shrineBounce": [1, 0, 0, 1]},
+                       {"shrineBounce": [1, 0, 0, 1, -1]}, {"shrineBounce": [False, 0, 1, 0, 1]},
+                       {"shrineBounce": [float("nan"), 1, 0, 0, 1]}):
+            with self.assertRaises(ValueError):
+                prepare.check_shrine_light(model, "base", {**p, **fields})
+        for id_, tier in ((model, "ultra"), ("other", "base")):
+            with self.assertRaises(ValueError):
+                prepare.check_shrine_light(id_, tier, p)
+
     def test_vertex_light_uses_every_placement_clock(self):
         part = {"material": "prop", "lampTint": [1, .42, .078], "lampPower": 1, "vertexLight": "always"}
         place = {"light": {"ramp": [0, .55, 1]}}

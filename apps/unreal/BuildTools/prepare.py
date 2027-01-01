@@ -411,6 +411,16 @@ def light_level(x):
     return type(x) in (float, int) and 0 <= x <= 3.4028234663852886e38
 
 
+def check_shrine_light(model, tier, part):
+    values = part.get("shrineBounce")
+    ensure(model == "models/heroes/jongmyo" and tier == "base" and part.get("material") == "prop"
+           and part.get("twoSided") is True and part.get("vertexLight") == "always"
+           and not ({"alpha", "maps", "lampRamp"} & part.keys())
+           and isinstance(values, list) and len(values) == 5
+           and all(type(v) in (int, float) and -8 <= v <= 8 for v in values)
+           and math.hypot(*values[:3]) >= .001 and min(values[3:]) >= 0, "Invalid Jongmyo bounce")
+
+
 def check_light(record, site=False, *, placements=()):
     if site:
         if "light" not in record:
@@ -993,6 +1003,8 @@ def check_pack(directory):
             check_flight(group, variant)
             for part in variant["parts"]:
                 check_light(part, placements=placements.get(name, ()))
+                if "shrineBounce" in part:
+                    check_shrine_light(name, variant["tier"], part)
                 digest = part["hash"]
                 material = part["material"]
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
