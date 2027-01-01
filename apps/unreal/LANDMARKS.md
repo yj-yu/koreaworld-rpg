@@ -39,9 +39,9 @@
 
 #### 잠실 축구장 관중
 
-시네마틱으로 연결해 동쪽에서 맞은편을 봅니다. [원본 관중석](../../public/sites/jamsil-football/stands.js)에서 응원을 시작했을 때만 관중이 나타납니다. 입장 인원, 색상, 골 직후의 움직임과 퇴장 시점은 원본을 따릅니다. 관중은 연출용이며 경기 결과와 통행에 관여하지 않습니다.
+시네마틱으로 연결해 동쪽에서 맞은편을 봅니다. [원본 관중석](../../public/sites/jamsil-football/stands.js)에서 응원을 시작했을 때만 관중이 나타납니다. 입장 인원, 유니폼 색, 표시와 퇴장 시점은 원본을 따릅니다. 골을 넣어도 원본에 없는 들썩임을 더하지 않습니다. 관중은 연출용이며 경기 결과와 통행에 관여하지 않습니다.
 
-좌석 열과 관중 배치는 [한 번 변환](../../tools/pc/world/stand-fans.mjs)합니다. `World.json`에서 서로 다른 착석 자세 네 묶음이 같은 원거리 메시를 가리킵니다. [근거리 메시](Source/KOOPWorldEditor/KoopSupportMould.h)는 시민 아홉 종류가 이미 쓰는 착석 자세를 조합합니다. 재킷을 염색할 때 손과 얼굴이 함께 물들지 않는지, 좌판 아래로 허벅지가 파고들지 않는지 확인합니다. 시민이 빠진 경우에는 객석을 유지합니다.
+[원본이 뽑은 좌석](../../tools/pc/world/stand-fans.mjs)마다 위치, 방향, 32종 이미지 중 한 칸과 키를 20바이트로 기록합니다. 9,500명일 때 190,000바이트입니다. 멀리서는 [브라우저 관중 이미지](../../public/sites/jamsil-football/supporters.webp)를 한 장 공유하고 가까이서는 [시민 아홉 종류의 착석 자세 20개](Source/KOOPWorldEditor/KoopSupportMould.h)를 재사용합니다. 이미지와 근거리 모델이 의상 색과 자리를 공유하지만 개인의 얼굴과 응원 자세는 달라질 수 있습니다. 옷 색이 손과 얼굴로 번지지 않는지, 좌판 43cm에 맞는지 확인합니다. 시민이 빠진 경우에는 객석을 유지합니다.
 
 골 전후, 먼 관중에서 가까운 관중으로 전환할 때, 도중 입장한 직후와 떠난 뒤를 살펴봅니다. 숫자는 경기를 다시 계산하지 않고 원본을 읽습니다. `KXB1`에서 관중 지원을 협상하면 매 프레임 `MCH1`에 16바이트를 추가합니다. 에디터의 `KOOP_SUPPORTERS`가 조합별 삼각형 수를 기록합니다. 중간 단계는 원본의 12%를 목표로 하며 실제 결과는 메시 빌드 후에 확인합니다.
 
@@ -164,9 +164,9 @@ Switch between playing and watching in Jamsil. Leave the Gocheok hall and return
 
 #### Jamsil football stand
 
-Use paired cinematic mode. Look across from the east when the [source crowd](../../public/sites/jamsil-football/stands.js) is active. Attendance, team colours, the lift after a goal and departure follow the game. These people are scenery. They have no collision or match logic.
+Use paired cinematic mode. Look across from the east when the [source crowd](../../public/sites/jamsil-football/stands.js) is active. Attendance, team colours, visibility and departure follow the game. These people are scenery. They have no collision or match logic.
 
-[Convert the rows](../../tools/pc/world/stand-fans.mjs) once. Four casts in `World.json` share one distant mesh. The [close moulds](Source/KOOPWorldEditor/KoopSupportMould.h) reuse seated poses from nine street characters. Check jacket dye around faces and hands and the fit at the seat pan. If a citizen is missing, the chairs should stay.
+[Convert the source seats](../../tools/pc/world/stand-fans.mjs) in draw order. Position, yaw, one of 32 frames and height take 20 bytes per seat, or 190,000 bytes for 9,500 people. The far quads share the [original atlas](../../public/sites/jamsil-football/supporters.webp). [Near and middle meshes](Source/KOOPWorldEditor/KoopSupportMould.h) reuse twenty seated poses from nine street characters. Seat and team colours carry across the transition. Individual faces and cheering poses can differ. Check the 43 cm seat pan and jacket dye around faces and hands. If a citizen is missing, the chairs should stay.
 
 Check a goal, a late join, the LOD transitions and departure. After the crowd option in `KXB1` is negotiated, `MCH1` adds a 16-byte count and origin. Check `KOOP_SUPPORTERS` for close and far triangles per cast. The middle LOD targets 12% of the close faces. Inspect the built mesh to get the actual count.
 

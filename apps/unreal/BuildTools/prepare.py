@@ -419,19 +419,19 @@ def check_light(record, site=False):
 
 def check_supporters(rows, part, groups):
     seated = part.get("seated")
-    ensure(isinstance(seated, list) and len(seated) == 5
-           and all(isinstance(k, str) and re.fullmatch("[0-9a-f]{24}", k) for k in seated)
-           and len(set(seated)) == 5, "Invalid seated group")
+    ensure(isinstance(seated, list) and len(seated) == 1
+           and all(isinstance(k, str) and re.fullmatch("[0-9a-f]{24}", k) for k in seated), "Invalid seated group")
     known = {p["hash"][:24] for g in groups if re.fullmatch("crowd/[a-z0-9-]+_2[4-7]", g.get("id", ""))
              for v in g["variants"] if v["tier"] == "base" for p in v["parts"]
              if p.get("sourceNode") == g["id"] and p.get("twoSided") and p.get("material") == "prop"}
     ensure(set(seated) <= known and part.get("wardrobe") == hashlib.sha256("/".join(seated).encode()).hexdigest()[:24],
            "Stale seated citizen")
 
-    ensure(isinstance(rows, str) and 0 < len(rows) <= 109228, "Invalid supporter batch")
+    ensure(isinstance(rows, str) and 0 < len(rows) <= 436908, "Invalid supporter batch")
     data = base64.b64decode(rows, validate=True)
-    ensure(0 < len(data) <= 20*4096 and len(data) % 20 == 0, "Invalid supporter count")
-    for x, y, z, *_ in struct.iter_unpack("<fffHHHH", data):
+    ensure(0 < len(data) <= 20*16384 and len(data) % 20 == 0, "Invalid supporter count")
+    for x, y, z, _, u, v, rise in struct.iter_unpack("<fffHHHH", data):
+        ensure(u < 512 and u % 64 == 32 and v < 512 and v % 128 == 64 and 1400 <= rise <= 1800, "Invalid supporter atlas")
         ensure(abs(x) < 16000 and abs(y) < 16000 and 0 <= z < 6000, "Invalid supporter pose")
 
 
@@ -846,9 +846,11 @@ def check_pack(directory):
             moulds = [p for p in variant["parts"] if p.get("sourceNode") == "Jamsil supporters"]
             linked = [p for p in variant["parts"] if "seated" in p or "wardrobe" in p]
             if "supporters" in variant or moulds or linked:
-                ensure(name == "models/heroes/jamsil-stadium" and seats and len(moulds) == 4 and linked == moulds
-                       and moulds == variant["parts"][-6:-2] and len({p["name"] for p in moulds}) == 1
-                       and len({p.get("wardrobe") for p in moulds}) == 4 and not any(p["nanite"] for p in moulds), "Invalid supporter mould")
+                ensure(name == "models/heroes/jamsil-stadium" and seats and len(moulds) == 20 and linked == moulds
+                       and moulds == variant["parts"][-22:-2] and len({p["name"] for p in moulds}) == 1
+                       and len({p.get("wardrobe") for p in moulds}) == 20
+                       and all(not p["nanite"] and set(p.get("maps", {})) == {"albedo"} and p.get("alpha") == "Mask360000"
+                               and p["vertices"] == 4 and p["indices"] == 6 for p in moulds), "Invalid supporter mould")
                 for mould in moulds:
                     check_supporters(variant.get("supporters"), mould, data["groups"])
                 additions += len(moulds)
@@ -913,8 +915,9 @@ def check_pack(directory):
             if seats:
                 ensure(len(seats) == 1 and seats[0] is variant["parts"][-1] and "baseHash" in variant
                        and group["category"] == "prop" and not seats[0]["nanite"]
-                       and all(p["material"] == "prop" and p["twoSided"] and "maps" not in p
-                               and "alpha" not in p for p in variant["parts"][-additions:]), "Invalid seating layer")
+                       and all(p["material"] == "prop" and p["twoSided"] and
+                               (p in moulds or "maps" not in p and "alpha" not in p)
+                               for p in variant["parts"][-additions:]), "Invalid seating layer")
                 formats = {"models/heroes/jamsil-stadium": b"KST1", "models/heroes/worldcup": b"KST2",
                            "halls/gocheok-dome": b"KST2"}
                 expected = b"KST2" if park else formats.get(group["id"])
@@ -1116,7 +1119,7 @@ def check_reader(meshes):
         for group in json.loads((root / "World.json").read_bytes())["groups"]:
             for variant in group["variants"]:
                 if "supporters" in variant:
-                    for part in variant["parts"][-6:-2]:
+                    for part in variant["parts"][-22:-2]:
                         paths = [part["name"]] + ["SM_1_prop_Both_" + k for k in part["seated"]]
                         subprocess.run([str(exe), "--supporters", *(f"Meshes/{n}.kwm" for n in paths)],
                                        cwd=root, check=True)

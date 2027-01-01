@@ -138,7 +138,13 @@ export function stadiumDetail(id=stadium,withFans=true) {
     append(doc,scene,detail.seats);
     let fans;
     if (id===stadium && withFans) {
-      try { fans=standFans(detail,mesh=>append(doc,scene,mesh)); }
+      try {
+        fans=standFans(detail,(mesh,image,cut)=>{
+          const material=append(doc,scene,mesh).getMesh().listPrimitives()[0].getMaterial();
+          const sheet=doc.createTexture().setImage(image).setMimeType('image/webp');
+          material.setBaseColorTexture(sheet).setAlphaMode('MASK').setAlphaCutoff(cut);
+        });
+      }
       catch (error) { console.warn('Keeping only the seats',id,error.message); }
     }
     return {doc,bytes:plan(detail),fans};

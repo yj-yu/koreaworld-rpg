@@ -167,9 +167,9 @@ std::vector<bool> TwoSided(const KoopGeometry::View& M)
 static bool SupporterCheck(char** paths)
 {
     using namespace KoopSupportMould;
-    std::vector<unsigned char> Input[6];
-    View Shapes[6];
-    for (int I=0;I<6;++I)
+    std::vector<unsigned char> Input[2];
+    View Shapes[2];
+    for (int I=0;I<2;++I)
     {
         std::ifstream Stream(paths[I],std::ios::binary);
         if (!Stream) return false;
@@ -177,29 +177,23 @@ static bool SupporterCheck(char** paths)
         if (!Shapes[I].Open(Input[I].data(),Input[I].size())) return false;
     }
     Mesh Close;
-    if (Close.Fit(Shapes[0],Shapes[1],5) || Close.Fit(Shapes[0],Shapes[0],0)) return false;
-    for (U32 I=0; I<5; ++I)
+    if (Close.Fit(Shapes[0],Shapes[0]) || !Close.Fit(Shapes[0],Shapes[1]) ||
+        Close.Fit(Shapes[0],Shapes[1]) || Close.Vertices!=Shapes[1].Vertices ||
+        Close.Indices!=Shapes[1].Indices) return false;
+    float Bottom=60.f;
+    bool Dye=false;
+    for (U32 J=0; J<Close.Vertices; ++J)
     {
-        const U32 First=Close.Vertices,Start=Close.Indices;
-        if (!Close.Fit(Shapes[0],Shapes[I+1],I)) return false;
-        if (Close.Vertices-First!=Shapes[I+1].Vertices || Close.Indices-Start!=Shapes[I+1].Indices) return false;
-        const float Centre=Shapes[0].At(I*24).P[1];
-        float Bottom=60.f;
-        bool Dye=false;
-        for (U32 J=First; J<Close.Vertices; ++J)
-        {
-            const auto V=Close.At(J);
-            const float Y=std::abs(V.P[1]-Centre);
-            if (!(Y<=24.001f && V.P[2]>=-16.f && V.P[2]<=180.f && V.Tags[0]==1.f &&
-                  V.Tags[1]>=0.f && V.Tags[1]<=1.f)) return false;
-            if (V.Tags[1]>.9f) Dye=true;
-            for (float C:V.Colour) if (!(C>=0 && C<=1.001f)) return false;
-            if (V.P[0]>-12.f && Y<14.f && V.P[2]>25.f) Bottom=std::min(Bottom,V.P[2]);
-        }
-        if (!Dye || std::abs(Bottom-35.f)>.05f) return false;
-        for (U32 J=Start; J<Close.Indices; ++J)
-            if (Close.Index(J)<First || Close.Index(J)>=Close.Vertices) return false;
+        const auto V=Close.At(J);
+        const float Y=std::abs(V.P[1]);
+        if (!(Y<=24.001f && V.P[2]>=-16.f && V.P[2]<=180.f && V.Tags[0]==1.f &&
+              V.Tags[1]>=0.f && V.Tags[1]<=1.f)) return false;
+        if (V.Tags[1]>.9f) Dye=true;
+        for (float C:V.Colour) if (!(C>=0 && C<=1.001f)) return false;
+        if (V.P[0]>-12.f && Y<14.f && V.P[2]>33.f) Bottom=std::min(Bottom,V.P[2]);
     }
+    if (!Dye || std::abs(Bottom-43.f)>.05f) return false;
+    for (U32 J=0; J<Close.Indices; ++J) if (Close.Index(J)>=Close.Vertices) return false;
     std::cout<<"Seated supporters: "<<Close.Vertices<<" vertices, "
              <<Close.Indices/3<<" close and "<<Shapes[0].Indices/3<<" far triangles\n";
     return true;
@@ -269,7 +263,7 @@ static bool CheckLetters(std::vector<std::uint8_t>& Sheet)
 
 int main(int argc, char** argv)
 {
-    if (argc==8 && std::string(argv[1])=="--supporters") return SupporterCheck(argv+2) ? 0 : 23;
+    if (argc==4 && std::string(argv[1])=="--supporters") return SupporterCheck(argv+2) ? 0 : 23;
     std::uint64_t Faces = 0, Tested = 0, Flipped = 0, Sheets = 0;
     std::vector<std::pair<std::uint64_t, std::string>> Worst;
     std::vector<std::string> Files(argv+1, argv+argc);

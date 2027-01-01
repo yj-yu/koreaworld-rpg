@@ -6,25 +6,26 @@
 namespace KoopMatch
 {
 // Local Unreal centimetres. The signed orientation is one turn in 65536
-// steps. The three linear tint channels follow the source instance order.
+// steps. The last three words are the atlas centre in pixels and card rise in mm.
 struct StandRow
 {
     float At[3];
-    std::uint16_t Yaw,Tint[3];
+    std::uint16_t Yaw,Frame[3];
     bool Valid() const
     {
-        return std::abs(At[0])<16000.f && std::abs(At[1])<16000.f && At[2]>=0.f && At[2]<6000.f;
+        return std::abs(At[0])<16000.f && std::abs(At[1])<16000.f && At[2]>=0.f && At[2]<6000.f &&
+               Frame[0]<512 && Frame[0]%64==32 && Frame[1]<512 && Frame[1]%128==64 &&
+               Frame[2]>=1400 && Frame[2]<=1800;
     }
     float Angle() const { return float(Yaw)*(360.f/65536.f); }
-    float Colour(U32 I) const { return I<3 ? Tint[I]/65535.f : 0.f; }
 };
 static_assert(sizeof(StandRow)==20);
 
 struct FanPlan
 {
-    static constexpr U32 Max=4096;
-    static constexpr U32 Slice=128;
-    static constexpr U32 Casts=4;
+    static constexpr U32 Max=16384;
+    static constexpr U32 Slice=500;
+    static constexpr U32 Casts=20;
 
     // Partition the original ordered prefix. Consecutive rows use
     // different seated poses, even on a partial draw or a late join.

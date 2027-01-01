@@ -21,7 +21,7 @@ VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys",
 VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -69,6 +69,7 @@ EXTRA = {
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
     "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate", "ChairWidth")},
+    "Supporter atlas": {"Tint":"float3", "RoadTag":"float2", "Ribbon":"float2", "SeatU":"float", "SeatV":"float", "HeightRatio":"float"},
     "Supporter colours": {name: "float" for name in ("SeatR", "SeatG", "SeatB")},
     "Seat mould": {"SurfaceNormal": "float3", "Resin": "float"},
     "Seat hardware": {"Metal": "float"},
@@ -242,6 +243,7 @@ def expressions(header=HEADER):
         if text.count(directive) != 1:
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
+    text += header.with_name("KoopSupportMould.h").read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
     def decode(literal):
         return ast.literal_eval("(" + literal + ")")
@@ -257,7 +259,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name == "Supporter atlas" or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -272,6 +274,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Supporter atlas":
+            resources = "Texture2D Sheet; SamplerState SheetSampler;"
         if name in ("Sports motion", "Sports normals"):
             resources = "Texture2D<float4> BoneMap;"
         arguments = ", ".join(args)

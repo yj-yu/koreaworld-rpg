@@ -74,7 +74,7 @@ struct Supporters
     float Centre[3]{};
     bool Valid(const Header& Match) const
     {
-        if (Match.Kind!=Football || !Count || Count>4096) return false;
+        if (Match.Kind!=Football || !Count || Count>16384) return false;
         for (U32 I=0;I<3;++I) if (!(std::abs(Centre[I]-Match.Centre[I])<=400.f)) return false;
         return true;
     }

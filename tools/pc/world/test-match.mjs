@@ -70,6 +70,8 @@ export async function checkMatches(root,flags) {
     writer.write(worldFrame(),1);
     return writer;
   }
+  const beforeImage=Object.getOwnPropertyDescriptor(globalThis,'Image');
+  globalThis.Image=class { set src(value){this.url=value;this.onload?.();} removeAttribute(){} };
   try {
     assert.ok(installScenes(true) && installMatch(true));
     const old=await negotiate();
@@ -115,9 +117,9 @@ export async function checkMatches(root,flags) {
       const doc=writer.write(value,names.length+1);
       if (value.match.kind===1) {
         const group=scene.getObjectByName('Jamsil supporters');
-        assert.equal(value.match.supporters[0],group.count);
+        assert.equal(value.match.supporters[0],group.geometry.drawRange.count/6);
         assert.equal(doc.length,actorsOnly.write(value,names.length+1).length+16);
-        const missing={...value.match,supporters:[4097,0,0,0]};
+        const missing={...value.match,supporters:[16385,0,0,0]};
         assert.deepEqual(matchBlock(missing,true),matchBlock(value.match,false));
       } else assert.equal(value.match.supporters,undefined);
       assert.ok(doc.includes('MCH1') && doc.includes('HLL1')===!!value.hall);
@@ -135,11 +137,9 @@ export async function checkMatches(root,flags) {
       session.step(50*(1+i));
       football.draw(session,me,.05,68,session.s.players[me]);
       await record('pitch'+i,players,!i);
-      if (me>=0) {
-        const transforms=players.skeleton.boneMatrices;
-        assert.equal(transforms[16*me*5+15],0);
-        assert.equal(transforms[16*(me*5+1)+15],1);
-      }
+      assert.equal(players.skeleton.bones.length,4);
+      assert.equal(players.skeleton.boneMatrices[15],1);
+      assert.equal(players.skeleton.boneMatrices[31],1);
       st.pos.x=2001;
     }
     // The secondary scene sender retires unreferenced assets after
@@ -157,9 +157,11 @@ export async function checkMatches(root,flags) {
     players.visible=true;
     for (let i=0;i<20;i++) football.draw(session,-1,.02,50,null);
     const group=scene.getObjectByName('Jamsil supporters');
-    const bars=standFans(seating,part=>{
-      assert.deepEqual(part.geometry.attributes.position.array,group.geometry.attributes.position.array);
-      assert.deepEqual(part.geometry.attributes.color.array,group.geometry.attributes.color.array);
+    assert.ok(group.material.map.image.url.endsWith('supporters.webp'));
+    const bars=standFans(seating,(part,image,cut)=>{
+      assert.equal(part.geometry.attributes.position.count,4);
+      assert.equal(image.toString('ascii',8,12),'WEBP');
+      assert.equal(cut,group.material.alphaTest);
     });
     const staging={parts:[{sourceNode:'Jamsil supporters'},{},{}],supporters:bars};
     const models=[{id:'models/heroes/jamsil-stadium',variants:[staging]}];
@@ -182,25 +184,34 @@ export async function checkMatches(root,flags) {
     assert.equal(staging.parts.length,2);
     assert.equal(staging.supporters,undefined);
     const rows=Buffer.from(bars,'base64');
-    assert.equal(rows.length,group.count*20);
-    const matrix=new T.Matrix4(),colour=new T.Color();
-    for (let i=0;i<group.count;i++) {
-      group.getMatrixAt(i,matrix);group.getColorAt(i,colour);
-      const m=matrix.elements,j=20*i;
-      const angle=rows.readUInt16LE(j+12)*2*Math.PI/65536;
-      assert.ok(Math.abs(Math.cos(angle)-m[0])<.00005 && Math.abs(Math.sin(angle)+m[8])<.00005);
-      for (let k=0;k<3;k++) {
-        assert.ok(Math.abs(rows.readFloatLE(j+4*k)-[-m[14],m[12],m[13]][k]*100)<.001);
-        assert.ok(Math.abs(rows.readUInt16LE(j+14+2*k)/65535-colour.toArray()[k])<.000008);
+    const count=group.geometry.drawRange.count/6;
+    assert.equal(count,9500);
+    assert.equal(rows.length,count*20);
+    const {position,uv}=group.geometry.attributes;
+    const seen=new Set();
+    for (let i=0;i<count;i++) {
+      const at=20*i,angle=-rows.readUInt16LE(at+12)*2*Math.PI/65536;
+      const [z,x,y]=[-rows.readFloatLE(at)/100,rows.readFloatLE(at+4)/100,rows.readFloatLE(at+8)/100];
+      const u=rows.readUInt16LE(at+14),v=rows.readUInt16LE(at+16),rise=rows.readUInt16LE(at+18);
+      seen.add(u+512*v);
+      for (let j=0;j<4;j++) {
+        const k=i*4+j,right=j===1||j===2,w=right ? .54 : -.54;
+        assert.ok(Math.abs(position.getX(k)*group.scale.x-(x+Math.cos(angle)*w+Math.sin(angle)*.08))<.0026);
+        assert.ok(Math.abs(position.getZ(k)*group.scale.z-(z-Math.sin(angle)*w+Math.cos(angle)*.08))<.0026);
+        assert.ok(Math.abs(position.getY(k)*group.scale.y-(y+.015+(j>=2?rise/1000:0)))<.0026);
+        assert.ok(Math.abs(uv.getX(k)*512-u-(right?31:-31))<.005);
+        assert.ok(Math.abs((1-uv.getY(k))*512-v-(j>=2?-63:63))<.005);
       }
     }
+    assert.equal(seen.size,32);
     writeFileSync(join(root,'stand.bin'),rows);
     const early=group.position.y;
     for (let t=200;t<=800;t+=50) session.step(t);
     assert.ok(session.s.tick>=4);
     session.s.goalTick=session.s.tick-4;
     football.draw(session,-1,.05,48,null);
-    assert.ok(group.position.y>early);
+    assert.equal(group.position.y,early);
+    assert.ok(Math.abs(group.material.color.r-(.96-.44*.83))<1e-6);
     const received=files.transfer.received;
     await record('cheer',players,true);
     assert.equal(files.transfer.received,received);
@@ -249,6 +260,8 @@ export async function checkMatches(root,flags) {
     }
     execFileSync(exe,[root,...names],{stdio:'inherit'});
   } finally {
+    if (beforeImage) Object.defineProperty(globalThis,'Image',beforeImage);
+    else delete globalThis.Image;
     await files.close();
     delete globalThis.__game;
     delete globalThis.__koopLocalActors;

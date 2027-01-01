@@ -130,7 +130,8 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       if (base.parkCook && (bytes.length<16 || bytes.toString('ascii',0,4)!=='KST2' ||
           bytes.readUInt32LE(4)!==base.parkSeats)) return;
     } else if (casts || prior.supporters || !reuseFrames || extra.length!==1) return;
-    if (extra.some(p=>p.maps || !check(p,false))) return;
+    if (extra.some(p=>!check(p,false) || p.maps && (p.sourceNode!=='Jamsil supporters' ||
+        !p.maps.albedo || !Object.values(p.maps).every(m=>check(m,true))))) return;
     ++hit;
     // Only reuse the overlay. Live base parts own all material bindings.
     return {...prior,parts:[...base.parts,...extra]};

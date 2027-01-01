@@ -179,7 +179,13 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     KoopSurfaces::FOfficeSheet Sheet;
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
-    KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
+    if (KoopSurfaces::Fans(*Part))
+    {
+        const auto* Sheet=Layers.Find(TEXT("albedo"));
+        if (!Sheet || Layers.Num()!=1 || Sheet->UV || Alpha!=TEXT("Mask360000")) return nullptr;
+        KoopSupportMould::Paint(Material,*Sheet);
+    }
+    else KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
@@ -710,9 +716,9 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         FString CastKey;
         if (!bFans || Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jamsil-stadium") ||
             !Part->TryGetStringField(TEXT("wardrobe"),CastKey) || !IsDigest(CastKey,24) ||
-            !Part->TryGetArrayField(TEXT("seated"),Guests) || Guests->Num()!=5 ||
+            !Part->TryGetArrayField(TEXT("seated"),Guests) || Guests->Num()!=1 ||
             Kind!=TEXT("prop") || Part->GetBoolField(TEXT("nanite")) || !Seats.IsEmpty() ||
-            !Part->GetBoolField(TEXT("twoSided")) || Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")))
+            !Part->GetBoolField(TEXT("twoSided")) || !Part->HasField(TEXT("maps")) || !Part->HasField(TEXT("alpha")))
             return false;
     }
     if (Part->HasField(TEXT("windbreak")) && !bWindbreak) return false;
@@ -737,7 +743,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
     // Share one graph, with the material class in the static mesh.
     const FString Graph=Shop ? TEXT("_Frontage")+KoopSurfaces::Suffix() :
-        bFans ? TEXT("_Supporters")+KoopSurfaces::Suffix() :
+        bFans ? Suffix+FString::Printf(TEXT("_Supporters%08X%08X"),uint32(KOOP_STAND_KEY>>32u),uint32(KOOP_STAND_KEY))+KoopSurfaces::Suffix() :
         Yard ? TEXT("_Yard")+KoopSurfaces::Suffix() :
         Seats.IsEmpty() ? Suffix+Revision : TEXT("_Seat")+KoopSurfaces::Suffix();
     UMaterial* Material = BakeMaterial(Directory,Part,Graph);
@@ -759,28 +765,25 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     if (bLods || bFans) Mesh->bAutoComputeLODScreenSize=false;
     if (bFans)
     {
-        // Reuse the staged sitting poses. Only build a detailed group
+        // Reuse the staged sitting poses. Only build a detailed body
         // once in the editor. No skinning or seat-by-seat CPU work.
         KoopSupportMould::Mesh Close;
-        for (int32 I=0; I<Guests->Num(); ++I)
-        {
-            FString Key;
-            const auto& Item=(*Guests)[I];
-            if (!Item.IsValid() || !Item->TryGetString(Key) || !IsDigest(Key,24)) return false;
-            TArray<uint8> Bytes;
-            KoopGeometry::View Person;
-            const auto File=FPaths::Combine(Directory,TEXT("Meshes"),TEXT("SM_1_prop_Both_")+Key+TEXT(".kwm"));
-            if (IFileManager::Get().FileSize(*File)>2*1024*1024 ||
-                !FFileHelper::LoadFileToArray(Bytes,*File) || !Person.Open(Bytes.GetData(),Bytes.Num()) ||
-                !Close.Fit(Reader,Person,uint32(I))) return false;
-        }
+        FString Key;
+        const auto& Item=(*Guests)[0];
+        if (!Item.IsValid() || !Item->TryGetString(Key) || !IsDigest(Key,24)) return false;
+        TArray<uint8> Bytes;
+        KoopGeometry::View Person;
+        const auto File=FPaths::Combine(Directory,TEXT("Meshes"),TEXT("SM_1_prop_Both_")+Key+TEXT(".kwm"));
+        if (IFileManager::Get().FileSize(*File)>2*1024*1024 ||
+            !FFileHelper::LoadFileToArray(Bytes,*File) || !Person.Open(Bytes.GetData(),Bytes.Num()) ||
+            !Close.Fit(Reader,Person)) return false;
         if (!AddLevel(Mesh,Close,0,false,false,1.f)) return false;
         auto& Mid=Mesh->AddSourceModel();
-        Mid.ScreenSize.Default=.091f;
+        Mid.ScreenSize.Default=.060f;
         Mid.ReductionSettings.BaseLODModel=0;
         Mid.ReductionSettings.PercentTriangles=.12f;
         Mid.BuildSettings.bGenerateLightmapUVs=false;
-        if (!AddLevel(Mesh,Reader,2,false,false,.026f)) return false;
+        if (!AddLevel(Mesh,Reader,2,false,false,.018f)) return false;
         UE_LOG(LogTemp,Display,TEXT("KOOP_SUPPORTERS close=%u far=%u"),Close.Indices/3,Reader.Indices/3);
     }
     else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,

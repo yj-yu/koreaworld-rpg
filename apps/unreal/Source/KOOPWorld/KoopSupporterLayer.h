@@ -5,8 +5,8 @@
 #include "Misc/Base64.h"
 #include "KoopSupporters.h"
 
-// Components register and retire with the chairs. A goal translates
-// the batches, never the 1900 individual transforms.
+// One component per seated pose, in source order. Complete a late
+// join in short batches and reuse transforms when the crowd returns.
 struct FKoopSupporterLayer
 {
     using Plan=KoopMatch::FanPlan;
@@ -25,7 +25,7 @@ struct FKoopSupporterLayer
         Groups.Add(Batch);
         if (Groups.Num()!=1) return;
         TArray<uint8> Bytes;
-        if (Layout.Len()>109228 || !FBase64::Decode(Layout,Bytes) ||
+        if (Layout.Len()>436908 || !FBase64::Decode(Layout,Bytes) ||
             !Plan::Check(Bytes.GetData(),Bytes.Num())) return;
         Rows.SetNumUninitialized(Bytes.Num()/sizeof(KoopMatch::StandRow));
         FMemory::Memcpy(Rows.GetData(),Bytes.GetData(),Bytes.Num());
@@ -77,7 +77,7 @@ struct FKoopSupporterLayer
         for (int32 I=0; I<Ids.Num(); ++I)
         {
             const auto& R=Rows[Start+uint32(I)*Plan::Casts];
-            float Paint[]={R.Colour(0),R.Colour(1),R.Colour(2)};
+            float Paint[]={R.Frame[0]/512.f,R.Frame[1]/512.f,1800.f/R.Frame[2]};
             Batch->SetCustomDataById(Ids[I],MakeArrayView(Paint));
         }
     }

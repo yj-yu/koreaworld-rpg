@@ -38,9 +38,16 @@ int main(int Argc,char** Argv)
     assert(FanPlan::Check(Seats.data(),Seats.size()));
     assert(!FanPlan::Check(Seats.data(),Seats.size()-1));
     assert(!FanPlan::Check(nullptr,0));
+    for (const U32 Offset:{14,16,18})
+    {
+        auto Broken=Seats;
+        std::memset(Broken.data()+Offset,0xff,2);
+        assert(!FanPlan::Check(Broken.data(),Broken.size()));
+    }
     std::memset(Seats.data(),0xff,4);
     assert(!FanPlan::Check(Seats.data(),Seats.size()));
     const U32 Groups=U32(Seats.size()/sizeof(StandRow));
+    assert(Groups==9500);
     assert(FanPlan::Draw(0,Groups,Groups)==FanPlan::Slice);
     assert(FanPlan::Draw(Groups,Groups,Groups)==Groups);
     assert(FanPlan::Draw(Groups,Groups+1,Groups)==0);
@@ -57,7 +64,7 @@ int main(int Argc,char** Argv)
         }
         assert(Prefix==Count);
     }
-    std::cout<<"Jamsil supporter groups "<<Groups<<"\n";
+    std::cout<<"Jamsil occupied seats "<<Groups<<"\n";
     std::size_t Total=0,Hidden=0;
     double Worst=0.;
     for (int K=2; K<Argc; ++K)

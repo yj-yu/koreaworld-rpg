@@ -63,9 +63,11 @@ export function installMatch(withFans=false) {
     let supporters;
     if (withFans && kind===1) {
       const group=scene.children.find(p=>p.name==='Jamsil supporters' && p.visible && p.material?.visible);
-      if (group?.isInstancedMesh && group.count>0) {
+      const count=group?.geometry?.drawRange?.count/6;
+      if (group?.isMesh && Number.isInteger(count) && count>0 && count<=16384 &&
+          group.geometry.getIndex()?.count>=count*6) {
         const {x,y,z}=group.position;
-        supporters=[group.count,(oz-z)*100,(x-ox)*100,y*100];
+        supporters=[count,(oz-z)*100,(x-ox)*100,y*100];
       }
     }
     return {...shape,kind,palette,centre,...(supporters && {supporters}),
@@ -85,7 +87,7 @@ export function matchBlock(value,allowFans=false) {
   const count=palette.length/64;
   const {supporters:s}=value,tail=32+48*count;
   const fans=allowFans && kind===1 && Array.isArray(s) && s.length===4 &&
-    Number.isInteger(s[0]) && s[0]>0 && s[0]<=4096 &&
+    Number.isInteger(s[0]) && s[0]>0 && s[0]<=16384 &&
     centre.every((x,i)=>Number.isFinite(s[i+1]) && Math.abs(x-s[i+1])<=400);
   const b=Buffer.alloc(tail+(fans?16:0));
   if (b.write(palette,32,48*count,'base64')!==48*count) return;
