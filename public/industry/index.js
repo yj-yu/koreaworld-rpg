@@ -272,7 +272,7 @@ function runtime(M, env, scene, stats, open, power) {
     breathe(px, pz);
     yield;
     block(px, pz);
-    if (++looks % 8 === 0) for (const [k, g] of shapes) if (g.used < looks - 8) shapes.delete(k);
+    if (++looks % 4 === 0) for (const [k, g] of shapes) if (g.used < looks - 4) shapes.delete(k);
   }
   function breathe() {
     // the emitters of all pieces in sight, those of the largest and nearest first
