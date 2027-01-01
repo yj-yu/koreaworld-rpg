@@ -1,5 +1,6 @@
 import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
 import { createBusAlightReservation } from './bus-alight.js';
+import { createBusTripStateStore } from './bus-trip-state.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
@@ -72,8 +73,14 @@ export function ridePanel(G, toast) {
   D.head?.appendChild?.(bcss); D.body?.appendChild?.(busBox);
   let busView, busSeat, drop, picks = 0;
   const alight = createBusAlightReservation();
+  const rideState = createBusTripStateStore();
+  let observedTrip = null;
   const clearDrop = trip => { alight.cancel(trip); drop = null; };
-  const reserveDrop = (trip, stop) => { drop = alight.reserve(trip, stop); return drop; };
+  const reserveDrop = (trip, stop) => {
+    drop = alight.reserve(trip, stop);
+    if (drop) rideState.write(rideState.capture(trip,trafficNow()?.riding,drop));
+    return drop;
+  };
   const pickKey = e => picks && e.shiftKey && !(e.altKey || e.metaKey || e.ctrlKey) &&
     /^Digit[123]$/.test(e.code) && +e.code[5] <= picks ? +e.code[5] : 0;
   // Keep B for alighting. While the ride card is up, a late Shift+B
@@ -101,6 +108,25 @@ export function ridePanel(G, toast) {
   }
   function checkBus(x, z, now = Date.now()) {
     let traffic, rd = null; try { traffic = trafficNow(); rd = traffic?.riding || null; } catch {}
+    // A disappeared trip is a real alight/reboard boundary. Do not carry a
+    // passenger's old destination into the next bus; only a page reload may
+    // restore the durable record below.
+    if (!traffic?.busTrip && observedTrip) {
+      rideState.clear();
+      observedTrip = null;
+    }
+    if (traffic?.busTrip && traffic.busTrip !== observedTrip) {
+      observedTrip = traffic.busTrip;
+      const saved = rideState.read();
+      const routeStops = rd?.seq ? nextStops(rd, 99, true) : [];
+      const restored = saved && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
+      if (restored) {
+        traffic.busTrip.stops = restored.stops;
+        drop = restored.reservation;
+      } else if (saved) {
+        rideState.clear();
+      }
+    }
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
@@ -149,6 +175,8 @@ export function ridePanel(G, toast) {
       const arrived = alight.consume(traffic.busTrip, drop);
       drop = null;
       traffic.toggleBusRide();
+      rideState.clear();
+      observedTrip = null;
       if (!traffic.busTrip && away) toast?.(`${name}에 도착했어요.`);
       else if (!traffic.busTrip) {
         seat.guided();
@@ -221,6 +249,7 @@ export function ridePanel(G, toast) {
     });
     busBox.classList.add('on');
     journey?.onPanel?.(true);
+    if (traffic?.busTrip) rideState.write(rideState.capture(traffic.busTrip, rd, drop));
     return c;
   }
 
