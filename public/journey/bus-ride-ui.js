@@ -92,17 +92,27 @@ export function ridePanel(G, toast) {
     body.mb-land #journey-bus.route-line {left:calc(var(--edge-x,12px) + 30vw + 6px); max-width:calc(70vw - 186px); top:calc(var(--edge-y,12px) + 48px); bottom:auto}
   `;
   D.head?.appendChild?.(bcss); D.body?.appendChild?.(busBox);
-  let busView, busSeat, drop, picks = 0;
+  let busView, busSeat, drop, picks = 0, changing = false;
   const alight = createBusAlightReservation();
   const journeyState = createBusJourneyState();
   const journeyStorageKey = 'seoulworld-rpg.bus-journey.v2';
   const persistJourney = () => { try { localStorage.setItem(journeyStorageKey, JSON.stringify(journeyState.snapshot())); } catch {} };
   const loadJourney = () => { try { return JSON.parse(localStorage.getItem(journeyStorageKey) || 'null'); } catch { return null; } };
   const clearPersistedJourney = () => { try { localStorage.removeItem(journeyStorageKey); } catch {} };
-  const clearDrop = trip => { alight.cancel(trip); journeyState.cancel(trip); drop = null; };
+  const clearDrop = trip => { alight.cancel(trip); journeyState.cancel(trip); drop = null; changing = false; };
   const reserveDrop = (trip, stop) => {
     drop = alight.reserve(trip, stop);
     journeyState.reserve(trip, stop);
+    changing = false;
+    persistJourney();
+    return drop;
+  };
+  const replaceDrop = (trip, stop, stops) => {
+    const changed = journeyState.change(trip, stop, stops);
+    if (!changed.ok) return null;
+    alight.cancel(trip);
+    drop = alight.reserve(trip, stop);
+    changing = false;
     persistJourney();
     return drop;
   };
@@ -199,7 +209,7 @@ export function ridePanel(G, toast) {
       }
       return checkBus(x,z,now);
     }
-    picks = help && !reminder && !drop ? (local ? 1 : stops.length) : 0;
+    picks = help && !reminder && (!drop || changing) ? (local ? 1 : stops.length) : 0;
     // Keep focus and a touch already in progress across distance updates.
     // The route can change underneath identical stop names.
     if (busView?.ride === ride && busSeat === seat && busView.drop === drop &&
@@ -247,7 +257,7 @@ export function ridePanel(G, toast) {
         refresh();
       };
       busBox.querySelector('.change-stop').onclick = () => {
-        if (seat === busSeat) { clearDrop(seat.ride); picks = stops.length; persistJourney(); refresh(); }
+        if (seat === busSeat) { changing = true; picks = stops.length; refresh(); }
         else toast?.('지금은 하차 예약을 변경할 수 없어요.');
       };
     }
@@ -263,8 +273,12 @@ export function ridePanel(G, toast) {
         const r = traffic.riding;
         // A stale tap must never select a new stop in the same row.
         const state = dropState(stops[i],r,traffic.busTrip,nextStops(r,undefined,true));
-        if (!seat.left && seat === G.npc?.busSeat && seat.ride === traffic.busTrip && !drop && picks &&
-            (state === 'waiting' || state === 'near')) reserveDrop(traffic.busTrip, stops[i]);
+        if (!seat.left && seat === G.npc?.busSeat && seat.ride === traffic.busTrip && picks &&
+            (state === 'waiting' || state === 'near')) {
+          if (changing && drop) replaceDrop(traffic.busTrip, stops[i], stops);
+          else if (!drop) reserveDrop(traffic.busTrip, stops[i]);
+          else toast?.('하차 예약을 변경할 수 없는 정류장이에요.');
+        }
         else toast?.('정류장이 바뀌어 자동 하차를 취소했어요.');
         refresh();
       };
