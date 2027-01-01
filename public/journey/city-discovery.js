@@ -3900,7 +3900,10 @@ body.photo-mode #view-hint{display:none}`;
       const mod = await import(new URL('./district-tour-core.js', import.meta.url).href);
       if (!signal.aborted) return mod.resolveDistrict(id, core.cities, toXZ, signal);
     });
-  let tourSelection = null;\n  // Nine-segment field choices branch by route and persist beside the tour.\n  const trail = createTrailJournal(core.saved);\n  let trailOpen = false, trailRoute = null;
+  let tourSelection = null;
+  // Nine-segment field choices branch by route and persist beside the tour.
+  const trail = createTrailJournal(core.saved);
+  let trailOpen = false, trailRoute = null;
   let tourD = null, tourPrevD = null;
   const tourDest = (explicit = true) => {
     const nx = tour.next();
