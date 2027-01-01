@@ -3989,6 +3989,17 @@ body.photo-mode #view-hint{display:none}`;
     }
     const route = tour.tours.find(t => t.id === selected) || tour.active;
     const region = route?.id?.split(' ')[0] + ' 현장';
+    const reviewTrail = record => {
+      if (!record) return;
+      if (record.collection) {
+        const names = record.collection.map(item => '✅ ' + item.label).join(' / ');
+        const count = record.history?.length || 0;
+        toast?.('📚 ' + selected + ' 결말 수집 (' + record.collection.length + '/3): ' + names + ' · ' + count + '회 답사 기록');
+        return;
+      }
+      const notes = (record.notes || []).map((note, i) => (i + 1) + '. ' + note).join(' | ');
+      toast?.('↩️ ' + selected + ' / ' + (record.ending || '기록') + ' · ' + notes);
+    };
     const card = trail.card(selected, region,
       (segment, index) => {
         const ev = trail.choose(index);
@@ -3999,7 +4010,12 @@ body.photo-mode #view-hint{display:none}`;
         } else toast?.('📝 구간 ' + ev.segment + '/9 관찰 기록: ' + ev.observation);
         save();
       },
-      (id, r) => { if (trail.start(id, r)) { trailRoute = id; save(); } },
+      (id, r) => {
+        if (trail.start(id, r)) { trailRoute = id; save(); }
+        else if (trail.active) { trailRoute = trail.active.routeId; save(); }
+      },
+      reviewTrail,
+      () => { trail.stop(); trailRoute = null; save(); toast?.('🛑 진행 중인 답사를 취소했습니다. 기록된 결말은 남아 있어요.'); },
     );
     card.btns = [['◀ 코스 고르기', () => { trailRoute = null; }], ...card.btns];
     return card;
