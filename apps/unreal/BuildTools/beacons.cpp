@@ -1,4 +1,5 @@
 #include "../Source/KOOPWorldEditor/KoopBeaconDrum.h"
+#include "../Source/KOOPWorldEditor/KoopCoastalLods.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -79,7 +80,12 @@ int main()
         assert(Input.Open(Bytes.data(),Bytes.size()));
         Lantern Glass;
         assert(Glass.Form(Input,Spec));
-        assert(Glass.Indices/3<36000);
+        const auto Plan=KoopCoastal::Levels::Choose(false,Input,Glass.Indices/3);
+        assert(Plan.Fraction==1.f && Plan.Screen>=.038f && Plan.Screen<=.89f);
+        assert(KoopCoastal::Levels::Choose(false,Input,60000).Fraction==.5f);
+        assert(KoopCoastal::Levels::Choose(false,Input,Input.Indices/3).Fraction==0.f);
+        if (std::string(Spec.Id)=="seogwipo-seongsan-lighthouse") assert(Plan.Screen==.89f);
+        if (std::string(Spec.Id)=="buan-wido-lighthouse") assert(Plan.Screen==.038f);
         assert(Glass.Originals+2*Glass.Panels==Input.Indices/3);
         assert(Outline(Input)==Outline(Glass));
         Id Kept=0;

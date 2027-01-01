@@ -527,8 +527,10 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     if (bYard) return EFinish::Yard;
     if (!bDetail) return EFinish::Original;
     const EFinish Finish=Relief(Group,Variant,Part);
-    // The two sign levels use a masked material and ordinary raster LODs.
-    if (Finish==EFinish::ChannelLetters) return Finish;
+    // Channel letters and the small coastal finishes have explicit
+    // raster LODs. Large city reliefs still require cluster culling.
+    if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse || Finish==EFinish::Gallery)
+        return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }
 UStaticMesh* LoadPart(const FJsonObject& Part,EFinish Finish=EFinish::Original);

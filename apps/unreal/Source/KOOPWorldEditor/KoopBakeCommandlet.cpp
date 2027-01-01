@@ -28,6 +28,7 @@
 #include "KoopJamsilLights.h"
 #include "KoopBeaconDrum.h"
 #include "KoopGalleryRail.h"
+#include "KoopCoastalLods.h"
 #include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
 #include "KoopJamsilFinish.h"
@@ -585,6 +586,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     // The untextured beacon material is shared by all registered sites.
     const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
+    KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
         UMaterialInterface* Material=nullptr;
@@ -602,8 +604,20 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         UStaticMesh* Mesh=NewObject<UStaticMesh>(Package,*Name,RF_Public|RF_Standalone);
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
-        if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
+        const bool bCoastal=bBeacon || bGallery;
         FMeshNaniteSettings Nanite;
+        if (bCoastal)
+        {
+            const auto Plan=KoopCoastal::Levels::Choose(bGallery,Input,Panels.Indices/3);
+            if (Plan.Fraction<=0.f) return false;
+            Mesh->bAutoComputeLODScreenSize=false;
+            if (!AddLevel(Mesh,Panels,0,false,false,1.f) ||
+                !AddLevel(Mesh,Input,1,false,false,Plan.Screen)) return false;
+            Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
+            Nanite.FallbackPercentTriangles=Plan.Fraction;
+            Nanite.FallbackRelativeError=0.f;
+        }
+        else if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
         Nanite.bEnabled=true;
         Nanite.PositionPrecision=4;
         Mesh->SetNaniteSettings(Nanite);
@@ -612,6 +626,12 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         FAssetCompilingManager::Get().FinishAllCompilation();
         for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
         if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
+        if (bCoastal)
+        {
+            if (Mesh->GetNumLODs()<2 || Mesh->GetNumTriangles(1)<=0) return false;
+            UE_LOG(LogTemp,Display,TEXT("KOOP_COASTAL_LOD %s near=%d source=%d"),*Source,
+                Mesh->GetNumTriangles(0),Mesh->GetNumTriangles(1));
+        }
         const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
@@ -626,7 +646,6 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     };
 
     TArray<uint8> Data;
-    KoopGeometry::View Input;
     if (!FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;

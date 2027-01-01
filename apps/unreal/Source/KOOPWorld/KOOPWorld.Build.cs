@@ -104,8 +104,8 @@ public class KOOPWorld : ModuleRules
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Frame))).Substring(0, 16);
         }
         string Stations = Path.Combine(ModuleDirectory, "Public", "KoopBeaconSites.h");
-        string BeaconKey = ReliefKey("KoopLatheCells.h", "KoopBeaconDrum.h", "KoopBeaconFinish.h", Stations);
-        string GalleryKey = ReliefKey("KoopLatheCells.h", "KoopGalleryRail.h", Stations);
+        string BeaconKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopBeaconDrum.h", "KoopBeaconFinish.h", Stations);
+        string GalleryKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopGalleryRail.h", Stations);
         PublicDefinitions.Add("KOOP_GALLERY_KEY=0x" + GalleryKey + "ULL");
         PublicDefinitions.Add("KOOP_BEACON_KEY=0x" + BeaconKey + "ULL");
         string SteelKey = ReliefKey("KoopJamsilPanels.h", "KoopJamsilSteel.h");

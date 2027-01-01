@@ -1,4 +1,5 @@
 #include "../Source/KOOPWorldEditor/KoopGalleryRail.h"
+#include "../Source/KOOPWorldEditor/KoopCoastalLods.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -69,7 +70,10 @@ int main()
         Gallery R;
         assert(R.Form(Input,Site));
         assert(R.Loops==Site.Loops && R.Bolts==4*R.Sockets);
-        assert(R.Indices/3<125000);
+        const auto Plan=KoopCoastal::Levels::Choose(true,Input,R.Indices/3);
+        assert(Plan.Fraction==1.f && Plan.Screen>.3f && Plan.Screen<=.89f);
+        assert(KoopCoastal::Levels::Choose(true,Input,220000).Fraction==.5f);
+        assert(KoopCoastal::Levels::Choose(true,Source{},1).Fraction==0.f);
         Check(R);
         ++Sites;
         Loops+=R.Loops;Posts+=R.Posts;Sockets+=R.Sockets;Fasteners+=R.Bolts;

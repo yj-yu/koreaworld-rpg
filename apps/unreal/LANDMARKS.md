@@ -163,6 +163,12 @@
 - [울산](../../scripts/lib/ulsan/lighthouses.mjs)의 같은 축에 놓인 기둥과 고정구는 가려진 부분을 한 번만 만듭니다. 고정구 112개의 말린 턱과 육각 홈 볼트 448개의 단면은 추정치입니다. 원본의 도장과 건물 재질을 공유합니다.
 - `node tests/pc-unreal.mjs`에서 고리 수, 끝단과 1/16 cm 격자의 면 방향을 확인합니다. 변환 로그의 `KOOP_GALLERY`를 확인한 뒤 간절곶 전망대의 난간 기둥과 독도 등대의 원형 손잡이를 둘러봅니다.
 
+#### 나나이트를 사용할 수 없을 때
+
+- 실사 모드와 1080p 모드의 등실과 난간은 [나나이트 대체 메시](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6)를 함께 준비합니다. 지원하는 GPU는 나나이트를 씁니다. 지원하지 않는 GPU는 근거리에서 LOD0을 쓰고, 화면에서 작아지면 같은 패키지 안의 원본 LOD1로 전환합니다. 기본 화면과 전용 PC 교체본 선택은 그대로입니다.
+- 근거리 대체 메시의 목표 상한은 등실 3만 면, 난간이 있는 건물 11만 면입니다. 두 등대를 한 모델로 묶는 장소가 있으므로 원본의 크기와 화면 점유율에 따라 전환합니다. 이 설정은 대형 건물에 적용하지 않습니다.
+- 변환 로그의 `KOOP_COASTAL_LOD`에서 두 단계의 면 수를 확인합니다. 스태틱 메시 편집기에서 `Ctrl+N`으로 나나이트와 대체 메시를 번갈아 보고, LOD1에서 원본 창과 난간이 남아 있는지 확인합니다. 실제 기기에서는 멀어졌다가 다시 접근하며 전환 시점, 그림자와 GPU 시간을 확인합니다.
+
 ### 롯데월드타워 외벽
 
 - `models/heroes/lotte-tower`의 `Jamsil_Curtain`을 사용합니다. [원본 제작기](../../scripts/blender/station_jamsil.py)의 두 날개와 60층에서 접은 그림을 따라 120층 15,360칸을 찾습니다. 로비, 차양과 서비스 구간은 그대로 둡니다. 자동 생성한 PC 출입구 부품과 함께 쓸 때 원본 벽의 해시와 패키지 이름이 같아야 합니다. 별도 패키지와 교체한 벽은 그대로 사용합니다.
@@ -374,6 +380,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Recover the radii from samples and normals in the [round pipe builder](../../scripts/lib/leveled-kit.mjs). This covers 42 closed hoops and 390 upright sections at nine sites. Keep square beams and other unmatched surfaces.
 - Join the aligned posts and sleeves in [Ulsan](../../scripts/lib/ulsan/lighthouses.mjs), omitting concealed overlaps. The rolled returns on 112 sleeves and the profiles of 448 socket screws are estimates. Reuse the original paint and building material.
 - Run `node tests/pc-unreal.mjs` for loop counts, open ends and winding on the 1/16 cm grid. Check `KOOP_GALLERY` in the bake log. Inspect the posts at Ganjeolgot and circle the handrails on Dokdo.
+
+#### When Nanite is unavailable
+
+- Cinematic and 1080p modes include [Nanite fallback meshes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6) for the lanterns and gallery rails. Supported devices use Nanite. Others draw LOD0 up close, then the original LOD1 in the same package as the object gets smaller on screen. The base view and dedicated PC replacements keep their normal selection.
+- Target up to 30,000 triangles per lantern mesh and 110,000 for a gallery building in the close fallback. Some sites combine two towers. Derive the switch from the original bounds and projected size. Large city buildings remain on their existing path.
+- Check the two counts in `KOOP_COASTAL_LOD` during the bake. Use `Ctrl+N` in the Static Mesh Editor to compare Nanite with the fallback and inspect the original windows and rails at LOD1. Approach and retreat on device to check the transition, shadows and GPU time.
 
 ### Lotte World Tower curtain wall
 
