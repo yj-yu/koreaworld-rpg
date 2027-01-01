@@ -197,6 +197,12 @@
 - 근거리 대체 메시의 목표 상한은 등실 3만 면, 난간이 있는 건물 11만 면입니다. 두 등대를 한 모델로 묶는 장소가 있으므로 원본의 크기와 화면 점유율에 따라 전환합니다. 이 설정은 대형 건물에 적용하지 않습니다.
 - 변환 로그의 `KOOP_COASTAL_LOD`에서 두 단계의 면 수를 확인합니다. 스태틱 메시 편집기에서 `Ctrl+N`으로 나나이트와 대체 메시를 번갈아 보고, LOD1에서 원본 창과 난간이 남아 있는지 확인합니다. 실제 기기에서는 멀어졌다가 다시 접근하며 전환 시점, 그림자와 GPU 시간을 확인합니다.
 
+### 경주 첨성대
+
+[원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
+
+같은 방문에서 한낮, 해질녘, 밤 순으로 바꿉니다. 현재 광량 비율은 0, 0.55, 1이고 따뜻한 빛이 돌마다 다른 바탕색을 따릅니다. 조명색과 거칠기를 고칠 때는 웹에서 조정하고 `npm run pc:sync -- --target unreal` 뒤 `World.json`에서 이 부재의 `lampTint`, `lampPower`, `roughness`를 확인합니다. 모델 배포 시 [데이터 이용 조건](../../LICENSE-DATA.md)과 원본의 CC BY-SA 4.0 표시를 유지합니다.
+
 ### 여의도 63빌딩
 
 - [브라우저 모델](../../scripts/blender/sky_63.py)의 낮 유리와 사무실 점등은 같은 그림의 서로 다른 영역을 쓴다. `UV0`와 반대편에서 좌우가 바뀌는 `UV1`을 함께 유지한다. [사진과 설계 근거](../../scripts/blender/sky_63.md)를 참고하고 기존 로비 위 두 층, 설비층, 전망대와 별관은 그대로 둔다. 전용 모델이 우선이다.
@@ -451,6 +457,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 - Cinematic and 1080p modes include [Nanite fallback meshes](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine?application_version=5.6) for the lanterns and gallery rails. Supported devices use Nanite. Others draw LOD0 up close, then the original LOD1 in the same package as the object gets smaller on screen. The base view and dedicated PC replacements keep their normal selection.
 - Target up to 30,000 triangles per lantern mesh and 110,000 for a gallery building in the close fallback. Some sites combine two towers. Derive the switch from the original bounds and projected size. Large city buildings remain on their existing path.
 - Check the two counts in `KOOP_COASTAL_LOD` during the bake. Use `Ctrl+N` in the Static Mesh Editor to compare Nanite with the fallback and inspect the original windows and rails at LOD1. Approach and retreat on device to check the transition, shadows and GPU time.
+
+### Cheomseongdae in Gyeongju
+
+The [source mesh](../../scripts/blender/gen_cheomseongdae.py) has vertex colours and no glTF material. The [Unreal converter](../../tools/pc/world/landmark-light.mjs) runs the [web surface setup](../../src/surface-highlights.js) and [lighting rules](../../src/landmarks/glow.js) on the base `Cheomseongdae` part even on a mesh cache hit. Authored variants and separately textured parts keep their own materials.
+
+Switch the same visit between noon, sunset and night. The current gains are 0, 0.55 and 1, with warm light tinted by each stone. Edit colour and roughness in the web source, run `npm run pc:sync -- --target unreal` and inspect `lampTint`, `lampPower` and `roughness` in `World.json`. For distribution keep the [data terms](../../LICENSE-DATA.md) and original CC BY-SA 4.0 attribution.
 
 ### 63 Building on Yeouido
 

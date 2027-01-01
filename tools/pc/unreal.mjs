@@ -12,7 +12,7 @@ import { meshCache,writeChanged } from './mesh-cache.mjs';
 import { texturePack, surfaceCoordinates } from './ue-textures.mjs';
 import { writeCurrents } from './current.mjs';
 import { cookSkips } from './skip-table.mjs';
-import { lightsFor } from './world/landmark-light.mjs';
+import { lightsFor, observatoryModel, stoneLight, finishStoneLight } from './world/landmark-light.mjs';
 import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
@@ -171,6 +171,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: !lettering && material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
+        if (stoneLight(id,tier,node,prim)) part.vertexLight='always';
         if ((generated.has(id) || entry.parkCook || entry.gateCook) && mat?.getExtras().lampRamp) {
           const {lampRamp,vertexLight}=mat.getExtras();
           part.lampRamp=lampRamp;
@@ -291,6 +292,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
+    if (id===observatoryModel) await finishStoneLight(id,variants);
     if (id==='models/heroes/namsan-tower') {
       const {towerLight}=await import('./world/tower-wash.mjs');
       towerLight(pack,variants);

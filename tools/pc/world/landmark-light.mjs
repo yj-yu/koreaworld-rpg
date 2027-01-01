@@ -1,6 +1,6 @@
 // Store colour on the mesh and the daily schedule on each placement.
 // Two visits to the same GLB can have different lighting in the source.
-import { Color } from 'three';
+import { Color, MeshStandardMaterial } from 'three';
 import { glowName,prepareGlow,glowAmount,skylineGain } from '../../../src/landmarks/glow.js';
 
 export function schedule(site,skyline) {
@@ -37,4 +37,31 @@ export function lightsFor(nodes) {
     lamps.set(mat,{lampTint,lampPower});
   }
   return lamps;
+}
+
+// This primitive has vertex colours and no glTF material. Run the same
+// site finish as the web loader on its default material. Reapply after
+// cache reuse so a lighting edit does not require another mesh conversion.
+const observatory='gyeongju-cheomseongdae';
+export const observatoryModel='models/heroes/'+observatory;
+export function stoneLight(id,tier,node,primitive) {
+  return id===observatoryModel && tier==='base' && node.getName()==='Cheomseongdae' &&
+    !primitive.getMaterial() && !!primitive.getAttribute('COLOR_0') && !!primitive.getAttribute('NORMAL');
+}
+
+export async function finishStoneLight(id,variants) {
+  if (id!==observatoryModel) return;
+  const base=variants.find(v=>v.tier==='base' && !v.package);
+  const parts=base?.parts.filter(p=>p.sourceNode==='Cheomseongdae' && p.vertexLight==='always' &&
+    p.material==='prop' && !p.maps && !p.alpha && !p.lampRamp);
+  if (parts?.length!==1) return;
+  const {prepareLandmarkMaterial}=await import('../../../src/surface-highlights.js');
+  const m=new MeshStandardMaterial({vertexColors:true});
+  prepareLandmarkMaterial(m,undefined,null,null,observatory);
+  const lit=prepareGlow(m,{},false);
+  const lampTint=lit?m.emissive.toArray():[0,0,0],lampPower=lit?m._em:0;
+  if (![...lampTint,lampPower,m.roughness,m.metalness].every(v=>Number.isFinite(v) && v>=0) ||
+      m.roughness>1 || m.metalness>1) throw Error('Invalid observatory material');
+  Object.assign(parts[0],{lampTint,lampPower,roughness:m.roughness,metal:m.metalness});
+  m.dispose();
 }
