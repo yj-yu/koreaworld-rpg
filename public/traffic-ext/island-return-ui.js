@@ -102,7 +102,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status) + ' / ' + controller.label(true));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.delayMinutes ? ('지연 ' + p.delayMinutes + '분 / delay ' + p.delayMinutes + 'm · ') : '') + (p.bus ? '버스 ' + p.bus.departure + '분 / bus ' + p.bus.departure : '연결편 재계산 필요 / recalculate connection')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요. / Choose an island route.'));
+    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.delayMinutes ? ('지연 ' + p.delayMinutes + '분 / delay ' + p.delayMinutes + 'm · ') : '') + (p.walkedMinutes != null ? ('보행 ' + p.walkedMinutes + '/' + p.walkMinutes + '분 · walk ' + p.walkedMinutes + '/' + p.walkMinutes + 'm · ') : '') + (p.bus ? '버스 ' + p.bus.departure + '분 / bus ' + p.bus.departure : '연결편 재계산 필요 / recalculate connection')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요. / Choose an island route.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';

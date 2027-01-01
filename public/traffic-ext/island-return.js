@@ -150,9 +150,10 @@ export function createIslandReturn(config = {}) {
     if (state.status !== RETURN_STATUS.PORT_WALK || !state.plan) return fail('항구 보행 중인 여정이 없습니다.');
     const originDay = state.plan.originDay ?? state.plan.day ?? state.day ?? 0;
     const bus = state.plan.bus || chooseBus(buses, state.plan.busStop, at, 0, originDay, state.plan.finalStop);
-    if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
-    if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
-    return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus } });
+    const walkedMinutes = Math.max(0, Math.min(state.plan.walkMinutes || 0, Number(at) - Number(state.plan.arrival || at)));
+    if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null, walkedMinutes } });
+    if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus, walkedMinutes } });
+    return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus, walkedMinutes } });
   }
   function boardBus(at = state.plan?.bus?.at) {
     if (state.status !== RETURN_STATUS.BUS_WAIT || !state.plan?.bus) return fail('탈 수 있는 연계버스가 없습니다.');
