@@ -34,3 +34,33 @@
 #rail-ledger .ledger-dates div { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
 #rail-ledger time { flex: none; color: #235951; }
 #rail-ledger article button { width: 100%; margin-top: 4px; overflow-wrap: anywhere; }
+
+#rail-ledger .expedition-header strong { min-width: 0; overflow-wrap: anywhere; }
+#rail-ledger .expedition-header button { flex: none; min-width: 44px; }
+#rail-ledger .expedition-open { width: 100%; margin-top: 10px; border-color: #63dacf; }
+#rail-ledger .expedition-badge {
+  display: block;
+  margin: 10px auto;
+  padding: 12px;
+  text-align: center;
+  color: #7f3313;
+  border: 4px double currentColor;
+  border-radius: 24px;
+}
+#rail-ledger .expedition-log { padding-left: 24px; }
+#rail-ledger .expedition-log li { line-height: 2; padding-left: 4px; }
+#rail-ledger .expedition-log summary { cursor: pointer; padding: 7px 0; }
+#rail-ledger .expedition-log [aria-current] { color: #8ef2db; font-weight: 700; }
+
+#rail-ledger article { word-break: keep-all; }
+
+#rail-ledger .observation-card{margin-top:8px;padding:10px 12px;border:1px solid #3c8d82;border-radius:10px;background:#eef8f2;}
+#rail-ledger .observation-card strong,#rail-ledger .observation-card small{display:block;}
+#rail-ledger .observation-card p{margin:8px 0;line-height:1.45;}
+#rail-ledger .observation-card button{width:100%;margin-top:5px;white-space:normal;}
+#rail-ledger .observation-card [role=status]{margin-top:8px;color:#7f3313;line-height:1.4;}
+@media (max-width:480px){#rail-ledger .observation-card{padding:9px;}#rail-ledger .observation-card button{min-height:42px;}}
+
+#rail-ledger .observation-catalog-list{margin:7px 0 0;padding-left:24px;columns:2;column-gap:20px;}
+#rail-ledger .observation-catalog-list li{break-inside:avoid;line-height:1.7;}
+@media (max-width:480px){#rail-ledger .observation-catalog-list{columns:1;}}

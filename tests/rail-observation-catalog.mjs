@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { observationCatalog, catalogTotals, catalogTitle, catalogStateLabel } from '../public/journey/rail-observation-catalog.js';
+const storage = new Map();
+const db = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) };
+const routes = [1, 2, 3].map((count, r) => ({ id: 'catalog-' + r, ko: '여정' + r, en: 'Route ' + r, stops: Array.from({ length: count }, (_, i) => ({ name: '역' + r + '-' + i })) }));
+let entries = observationCatalog(routes, db);
+assert.deepEqual(catalogTotals(entries), { found: 0, total: 6, badges: 0 });
+assert.equal(catalogTitle(false), '현장 단서 도감');
+assert.equal(catalogStateLabel(entries[0], true), 'Discovered 0 / 1');
+const q = entries[1].stops[0];
+const { inspectObservation } = await import('../public/journey/rail-expedition-observation.js');
+inspectObservation(db, routes[1], 0, (await import('../public/journey/rail-expedition-observation.js')).observation(routes[1], 0).answer);
+entries = observationCatalog(routes, db, true);
+assert.equal(catalogTotals(entries).found, 1);
+assert.equal(entries[1].stops[0].found, true);
+assert.equal(entries[1].stops[0].station.name, '역1-0');
+console.log('[PASS] rail observation catalog: 3 routes, 6 clues, bilingual labels, aggregate completion');

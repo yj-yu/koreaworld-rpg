@@ -2,6 +2,7 @@ import { read } from '../app-ext/regional/lookup.js';
 import { button, element, navigation, openDirectory, tr } from './directory-controls.js';
 import { chooseStation, displayStation, stationPicker } from './rail-transfer-picker.js';
 import { formatDay, nextStamp, unpackLedger } from './rail-ledger-core.js';
+import { openExpedition } from './rail-expedition.js';
 import { openRailObservation } from './rail-observation.js';
 
 const source = new URL('./rail-ledger.json', import.meta.url);
@@ -49,6 +50,19 @@ function mount(view, options, rail, profiles, root, cd) {
       }
     }
     navigation(view.dialog, root, station, name, options);
+    const english = window.__i18n?.on;
+    const launch = button(root, english ? 'Station expeditions' : '역 탐방 여행', () => {
+      if (launch.disabled || !view.dialog.open || !root.contains(launch)) return;
+      launch.disabled = true;
+      try {
+        openExpedition(view.dialog, root, options, rail, profiles, (target = station) => show(target));
+      } catch {
+        if (!view.dialog.open) return;
+        launch.disabled = false;
+        launch.textContent = english ? 'Retry station expeditions' : '역 탐방 여행 다시 시도';
+      }
+    });
+    launch.className = 'expedition-open';
     const next = nextStamp(station, profiles, stamps);
     if (next) {
       const preview = element('article', root);
