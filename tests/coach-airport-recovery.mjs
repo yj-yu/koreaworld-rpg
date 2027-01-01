@@ -19,6 +19,8 @@ assert.equal(recovery.select({
   serviceKey: 'airport:CJJ',
 }), true);
 
+recovery.rebook([{ bus: 'CJJ-MISSED', target: '김해공항', min: 1 }], { stop: '청주공항', clock });
+assert.equal(recovery.selection.replacement, 'CJJ-MISSED');
 recovery.beginTransfer({
   connectionId: 'CJJ-KHE-01',
   fromStop: '청주공항',
@@ -26,8 +28,6 @@ recovery.beginTransfer({
   departAt: 9_900,
   target: '김해공항',
 });
-recovery.rebook([{ bus: 'CJJ-MISSED', target: '김해공항', min: 1 }], { stop: '청주공항', clock });
-assert.equal(recovery.selection.replacement, 'CJJ-MISSED');
 
 clock = 10_001;
 const failed = recovery.checkTransfer(clock, [
