@@ -182,7 +182,9 @@ for (const ch of dirty) {
   if (fs.existsSync(inst)) { const ib = fs.readFileSync(inst); dg.copy(ib, 16, 0, 32); fs.writeFileSync(inst, ib); }
   if (archMap.chunks[ch.f]) archMap.chunks[ch.f].chunkSha256 = dg.toString('hex');
   const ck = ch.dec.tx + ',' + ch.dec.tz;
-  manifest.chunks[ck] = { ...manifest.chunks[ck], bytes: raw.byteLength, r: ch.dec.roads.length };
+  const was = manifest.chunks[ck];
+  manifest.stats.totalChunkBytes += raw.byteLength - was.bytes; manifest.stats.roads += ch.dec.roads.length - was.r;
+  manifest.chunks[ck] = { ...was, bytes: raw.byteLength, r: ch.dec.roads.length };
 }
 if (dirty.length) { fs.writeFileSync(ARCH_MAP, JSON.stringify(archMap)); fs.writeFileSync(MAN, JSON.stringify(manifest)); }
 const tw = [...tilesW.entries()].filter(([, t]) => t.dirty);

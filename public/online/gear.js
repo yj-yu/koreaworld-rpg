@@ -21,6 +21,7 @@ export const GEAR = [null,
   { is: 'swing', how: LEVEL, poses: [['pole', .4]] },
   { is: 'horse', how: LEVEL, poses: [['horse', 0]] },          // lean: forward with the speed
   { is: 'dinghy', how: LEVEL, poses: [['hands_lap', .3]] },     // lean: the heel of the hull; down: where the boom is (east/sail/build.js)
+  { is: 'angler', how: LEVEL, poses: [['hands_lap', .18]] },    // lean: the ice rod, tip down (east/icefish/tackle.js)
 ];
 const { round, min, max } = Math, WHAT = new Map(GEAR.map((g, i) => [g?.is, i])), POSES = 8, LEANS = 32, STATES = 16, MID = 15, MOST = 1.25, AIR = 11, DOWN = 12;
 const step5 = v => min(5, max(0, round((v || 0) * 5)));

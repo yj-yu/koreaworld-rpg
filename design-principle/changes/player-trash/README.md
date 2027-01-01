@@ -1,6 +1,6 @@
 # 쓰레기봉투 배출 / Household rubbish
 
-Before `30fb5475e6` · After `415eeb579b` · Chrome · ko · PC 1280×720 · touch 390×844
+Before `30fb5475e6`, After `415eeb579b`, Chrome, ko, PC 1280×720, touch 390×844
 
 두 버전에서 같은 테스트 집의 현관 메뉴를 열고, 외출 후 같은 보도로 이동해 상호작용 안내를 비교한다. 기존 버전에서는 일반 외출을 선택한다.
 
