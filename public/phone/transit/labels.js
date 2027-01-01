@@ -107,6 +107,14 @@ const labels = {
   refundExpired: '반환 가능 시간이 지났습니다.',
   insufficientBalance: '잔액이 부족해 승차할 수 없습니다.',
   duplicateFare: '이미 처리 중인 승차입니다.',
+  fareLedger: '공항버스 운임·환승 내역',
+  fareHistoryEmpty: '아직 공항버스 운임 기록이 없습니다.',
+  fareCompleted: '완료',
+  fareCanceled: '취소',
+  fareRefunded: '반환',
+  fareReturned: '반환액',
+  fareExpires: '만료',
+  fareActive: '처리 중인 승차',
 };
 
 export function t(key) {
