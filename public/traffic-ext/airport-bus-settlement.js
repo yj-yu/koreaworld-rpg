@@ -1,0 +1,95 @@
+// Airport-bus fare settlement: one small, save-safe ledger shared by the phone UI and the ride controller.
+// It deliberately owns only airport coach money; municipal and rail rides keep their existing journal.
+export const TRANSFER_WINDOW_MIN = 90;
+const MAX_LEDGER = 24;
+const INITIAL_BALANCE = 50000;
+const safeMoney = n => Number.isSafeInteger(n) && n >= 0;
+const text = (v, max = 140) => typeof v === 'string' && v.length <= max ? v : '';
+const validRow = r => r && text(r.id, 80) && text(r.route, 100) && text(r.from, 160) && text(r.to, 160) &&
+  safeMoney(r.charged) && safeMoney(r.refunded) && Number.isSafeInteger(r.at) && r.at > 0;
+
+function read(value) {
+  if (value?.version !== 1 || !safeMoney(value.balance) || !Array.isArray(value.ledger))
+    return { version: 1, balance: INITIAL_BALANCE, ledger: [], transfer: null, active: null };
+  const ledger = value.ledger.slice(0, MAX_LEDGER).filter(validRow).map(r => ({ ...r }));
+  const transfer = value.transfer && Number.isSafeInteger(value.transfer.at) && text(value.transfer.to, 160)
+    ? { at: value.transfer.at, to: value.transfer.to } : null;
+  const active = value.active && validRow({ ...value.active, refunded: value.active.refunded ?? 0 })
+    ? { ...value.active, refunded: value.active.refunded ?? 0 } : null;
+  return { version: 1, balance: value.balance, ledger, transfer, active };
+}
+
+function publish(sv, value, save) {
+  sv.airportBusSettlement = value;
+  save?.();
+}
+
+export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
+  let state = read(sv.airportBusSettlement);
+  publish(sv, state);
+  const snapshot = () => ({
+    balance: state.balance,
+    transfer: !!state.transfer && now() - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000,
+    transferTo: state.transfer?.to || '',
+    active: state.active ? { charged: state.active.charged, transfer: state.active.transfer } : null,
+    ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
+  });
+  const persist = () => publish(sv, state, save);
+  const clearExpired = at => {
+    if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) state.transfer = null;
+  };
+  const quote = ({ route, air }) => {
+    if (!route || route.kind !== 'airport') return 0;
+    const listed = air?.fare?.(route.from, route.to);
+    if (safeMoney(listed) && listed) return listed;
+    if (safeMoney(route.fare) && route.fare) return route.fare;
+    const km = Number.isFinite(route.km) ? Math.max(0, route.km) : 0;
+    return 100 * Math.round((9000 + 90 * km) / 100);
+  };
+  const board = ({ route, from, to, air, at = now() }) => {
+    clearExpired(at);
+    if (!route || route.kind !== 'airport') return { ok: true, airport: false, charged: 0, transfer: false };
+    if (state.active) return { ok: false, reason: 'duplicate' };
+    const fare = quote({ route, air });
+    const transfer = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const charged = transfer ? 0 : fare;
+    if (state.balance < charged) return { ok: false, reason: 'insufficient', fare, balance: state.balance };
+    state.balance -= charged;
+    state.active = { id: 'ab-' + at + '-' + state.ledger.length, route: String(route.name || route.no || ''),
+      from: String(from || ''), to: String(to || ''), charged, refunded: 0, at, transfer };
+    persist();
+    return { ok: true, airport: true, charged, transfer, balance: state.balance, fare };
+  };
+  const alight = ({ to, at = now() }) => {
+    const active = state.active;
+    if (!active) return { ok: true, airport: false, charged: 0 };
+    active.to = String(to || active.to);
+    state.ledger.unshift({ ...active, status: 'completed' });
+    state.ledger = state.ledger.slice(0, MAX_LEDGER);
+    state.transfer = { at, to: active.to };
+    state.active = null;
+    persist();
+    return { ok: true, airport: true, charged: active.charged, transfer: active.transfer,
+      balance: state.balance, transferExpiresAt: at + TRANSFER_WINDOW_MIN * 60000 };
+  };
+  const cancel = ({ at = now() } = {}) => {
+    if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
+    const active = state.active;
+    state.balance += active.charged;
+    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at });
+    state.ledger = state.ledger.slice(0, MAX_LEDGER);
+    state.active = null;
+    persist();
+    return { ok: true, refunded: active.charged, balance: state.balance };
+  };
+  const refundLast = ({ at = now() } = {}) => {
+    const last = state.ledger[0];
+    if (!last || last.status !== 'completed' || at - last.at > 10 * 60000) return { ok: false, reason: 'not-refundable' };
+    state.balance += last.charged;
+    last.status = 'refunded'; last.refunded = last.charged; last.refundAt = at;
+    state.transfer = null;
+    persist();
+    return { ok: true, refunded: last.charged, balance: state.balance };
+  };
+  return { snapshot, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN };
+}
