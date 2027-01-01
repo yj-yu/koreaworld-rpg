@@ -151,6 +151,12 @@
 - `north-onsong.js`가 만든 전구와 전선 행렬을 원본 장면에서 읽습니다. 경사지의 전선은 두 끝의 높이를 따르고 중력 방향으로 처집니다. 원본이 행렬을 바꾸거나 기준 타일이 바뀔 때만 위치를 갱신합니다.
 - `KXB1`의 비트 값 8과 가로 시설물 전송이 모두 켜지고 모델이 있을 때만 `ONS1`을 보냅니다. 전구는 원본의 발광 세기를 따릅니다. 노면은 원본 조명표의 세기를 사용하며 기존 가로등과 조명 수 한도를 공유합니다. 실내, 단면 보기, `--base`에서는 끕니다. `node tools/pc/world/test-stops.mjs --sanitize`로 밝기와 경사, 장면 해제, 손상된 데이터를 점검합니다.
 
+### 등대의 등실과 렌즈
+
+- 실사 모드에서 [검토한 등대 14곳](Source/KOOPWorld/Public/KoopBeaconSites.h)의 원본 `_glow` 부분만 가공합니다. 먼저 [울산](../../scripts/lib/ulsan/lighthouses.mjs), [영도](../../scripts/lib/nampo/yeongdo.mjs), [울릉도와 독도](../../scripts/lib/east-sea/common.mjs)의 생성 규칙을 확인합니다. PC 전용 교체본을 우선하며 위치, 충돌, 색과 [점등 시간](../../src/landmarks/glow.js)은 원본을 따릅니다.
+- 등실 17개의 이음매와 높이를 복원해 금속 테두리와 고무 패킹을 맞춥니다. 높은 창은 평면을 유지합니다. 노출된 짧은 렌즈에는 가운데가 볼록한 띠와 상하 프리즘을 만듭니다. [프레넬 렌즈 원리](https://www.nps.gov/articles/fresnellens.htm)를 참고했습니다. 단면, 굴절과 광학 장치의 깊이는 추정치입니다. 실제 항로표지의 점멸 신호를 재현하지 않습니다.
+- `node tests/pc-unreal.mjs`에서 원본 지도와 등실 수, 1/16 cm 격자의 방향과 외곽선을 검사합니다. 창이나 출입구에 딸린 등은 원본을 보존합니다. 형상이 맞지 않으면 원본으로 돌아갑니다. 변환 로그에서 `KOOP_BEACON`을 확인합니다. 울산 간절곶의 전시 등롱과 등대에 접근한 뒤 수평선 방향으로 멀어지며 노을과 밤의 밝기를 비교합니다.
+
 ### 롯데월드타워 외벽
 
 - `models/heroes/lotte-tower`의 `Jamsil_Curtain`을 사용합니다. [원본 제작기](../../scripts/blender/station_jamsil.py)의 두 날개와 60층에서 접은 그림을 따라 120층 15,360칸을 찾습니다. 로비, 차양과 서비스 구간은 그대로 둡니다. 자동 생성한 PC 출입구 부품과 함께 쓸 때 원본 벽의 해시와 패키지 이름이 같아야 합니다. 별도 패키지와 교체한 벽은 그대로 사용합니다.
@@ -350,6 +356,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Read bulb and cable transforms from the scene created by `north-onsong.js`. A wire on a hill follows both attachment heights and sags vertically. Refresh geometry only on a layout change or a tile rebase.
 - Send `ONS1` only when the model, street fixtures and bit value 8 of `KXB1` are available. Lenses take the original emission. Street illumination uses the source gain and shares the street light budget. Hide it indoors, in cutaways and with `--base`. Run `node tools/pc/world/test-stops.mjs --sanitize` to check intensity, shear, removal and malformed rows.
+
+### Lighthouse lanterns and optics
+
+- In cinematic mode refine only original `_glow` parts at [14 reviewed sites](Source/KOOPWorld/Public/KoopBeaconSites.h). Start with the builders for [Ulsan](../../scripts/lib/ulsan/lighthouses.mjs), [Yeongdo](../../scripts/lib/nampo/yeongdo.mjs), [Ulleungdo and Dokdo](../../scripts/lib/east-sea/common.mjs). Dedicated PC replacements take priority. Placement, collision, tint and [light timing](../../src/landmarks/glow.js) come from the game.
+- Fit metal rails and seals to the existing seams of 17 lanterns. Retain flat panes on tall enclosures. Give short exposed bands a convex belt with stepped prisms above and below, following [Fresnel lens principles](https://www.nps.gov/articles/fresnellens.htm). Profile dimensions, refraction and optical depth are estimates. This does not simulate marine navigation signals.
+- Run `node tests/pc-unreal.mjs` to check atlas entries, drum counts, winding and outlines on the 1/16 cm grid. Windows and door lamps retain their original triangles. A chart mismatch retains the original asset. Look for `KOOP_BEACON` in the bake log. Check both the displayed lantern and the tower at Ganjeolgot. Back away toward the horizon and compare sunset with night.
 
 ### Lotte World Tower curtain wall
 

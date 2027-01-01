@@ -26,6 +26,8 @@
 #include "KoopJamsilCurtain.h"
 #include "KoopJamsilSteel.h"
 #include "KoopJamsilLights.h"
+#include "KoopBeaconDrum.h"
+#include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
 #include "KoopJamsilFinish.h"
 #include "KoopSeasonPaint.h"
@@ -188,6 +190,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
+    KoopMaterials::FOutdoorInputs Outdoor;
     KoopSurfaces::FOfficeSheet Sheet;
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
@@ -204,9 +207,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     else KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
-                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
-    if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material)) return nullptr;
+                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr,
+                          Finish==KoopSurfaces::EFinish::JamsilCurtain ? &Outdoor : nullptr);
+    if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material,Outdoor)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::JamsilLights && !KoopJamsilLenses::Bind(Material)) return nullptr;
+    if (Finish==KoopSurfaces::EFinish::Lighthouse && !KoopBeaconFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight")))
     {
         auto* Mask=BakeTexture(Directory,Part->GetObjectField(TEXT("towerLight")),1);
@@ -574,7 +579,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
-    const FString Graph=bSteel ? FString() :
+    const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
+    // The untextured beacon material is shared by all registered sites.
+    const FString Graph=bSteel ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
@@ -607,6 +614,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
+            bBeacon ? TEXT("KOOP_BEACON") :
             Finish==KoopSurfaces::EFinish::JamsilLights ? TEXT("KOOP_JAMSIL_LIGHTS") :
             Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
@@ -620,6 +628,12 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
+    if (bBeacon)
+    {
+        const auto* Site=KoopSurfaces::Lighthouse(Group.GetStringField(TEXT("id")));
+        KoopBeacon::Lantern Drum;
+        return Site && Drum.Form(Input,*Site) && Save(Drum,nullptr);
+    }
     if (bSteel)
     {
         KoopJamsilSteel::Steel Frame;

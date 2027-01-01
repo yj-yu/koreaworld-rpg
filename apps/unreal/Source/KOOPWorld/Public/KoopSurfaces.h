@@ -6,6 +6,7 @@
 #include "KoopShops.h"
 #include "KoopFrame.h"
 #include "KoopSiteSeason.h"
+#include "KoopBeaconSites.h"
 
 class UStaticMesh;
 class UMaterialInstanceDynamic;
@@ -319,7 +320,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse };
 
 inline bool JamsilMaps(const FJsonObject& Part,bool bLights)
 {
@@ -364,6 +365,15 @@ inline bool OriginalJamsilPart(const FJsonObject& Group,const FJsonObject& Varia
     return false;
 }
 
+inline const KoopBeacon::Site* Lighthouse(const FString& Id)
+{
+    if (!Id.EndsWith(TEXT("-lighthouse")) || !Id.StartsWith(TEXT("models/heroes/"))) return nullptr;
+    const FString SiteName=Id.RightChop(14);
+    for (const auto& Site:KoopBeacon::Survey)
+        if (SiteName==UTF8_TO_TCHAR(Site.Id)) return &Site;
+    return nullptr;
+}
+
 // Do not match on a material name alone. Only an original base part
 // with the registered texture layout can acquire a relief.
 inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
@@ -384,6 +394,14 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         return Pick!=EFinish::Original && OriginalJamsilPart(Group,Variant,Part,Node) ? Pick : EFinish::Original;
     }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
+    if (Part.HasField(TEXT("lampTint")) && Lighthouse(Id))
+    {
+        FString Node;
+        return Part.TryGetStringField(TEXT("sourceNode"),Node) && Node==Id.RightChop(14)+TEXT("_glow") &&
+            Part.GetBoolField(TEXT("twoSided")) && Part.GetStringField(TEXT("material"))==TEXT("prop") &&
+            !Part.HasField(TEXT("alpha")) && !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("paneGrid"))
+            ? EFinish::Lighthouse : EFinish::Original;
+    }
     bool bRaised=false;
     if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
         bRaised && Lettering(Part)) return EFinish::ChannelLetters;
@@ -430,6 +448,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
+    if (Finish==EFinish::Lighthouse)
+    {
+        constexpr uint64 Stamp=KOOP_BEACON_KEY;
+        return FString::Printf(TEXT("_Beacon%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::JamsilLights)
     {
         constexpr uint64 Stamp=KOOP_JAMSIL_LENS_KEY;

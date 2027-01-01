@@ -121,6 +121,21 @@ try {
     }
     assert(roof && sign && roof===sign && wood===sign,id);
   }
+  // Only the registered channels are safe fixture names. Read their actual
+  // GLBs and verify that each location still belongs to the browser atlas.
+  const catalogue=readFileSync(join(tools,'../Source/KOOPWorld/Public/KoopBeaconSites.h'),'utf8');
+  const beacons=Array.from(catalogue.matchAll(/\{"([a-z0-9-]+-lighthouse)",/g),match=>match[1]);
+  assert(beacons.length && beacons.length===new Set(beacons).size);
+  const atlas=JSON.parse(readFileSync(join(root,'public/data/landmarks-meta.json'),'utf8')).meta;
+  for (const id of beacons) {
+    const source='models/heroes/'+id;
+    assert(atlas.some(row=>row.id===id && row.glb===source+'.glb'),id);
+    const scene=await readModel(readFileSync(join(root,'public',source+'.glb')),source);
+    const glow=scene.getRoot().listNodes().find(node=>node.getName()===id+'_glow');
+    assert(glow,id);
+    const [panel]=glow.getMesh().listPrimitives();
+    writeFileSync(join(out,id+'.kwm'),encodeMesh(glow,panel,true,surfaceCoordinates(panel)));
+  }
   // One minute of real-time sky packets in each setting, 60 updates/s.
   const sky=[];
   for (const [start,lat,lon] of [
@@ -134,8 +149,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
-    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'beacons', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='curtain'||probe==='beacons'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

@@ -92,7 +92,7 @@ public class KOOPWorld : ModuleRules
         }
         string CurtainKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Curtain)));
         PublicDefinitions.Add("KOOP_JAMSIL_CURTAIN_KEY=0x" + CurtainKey.Substring(0, 16) + "ULL");
-        string JamsilKey(params string[] Names)
+        string ReliefKey(params string[] Names)
         {
             string Frame = Tablet;
             foreach (string Name in Names)
@@ -103,8 +103,11 @@ public class KOOPWorld : ModuleRules
             }
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Frame))).Substring(0, 16);
         }
-        string SteelKey = JamsilKey("KoopJamsilPanels.h", "KoopJamsilSteel.h");
-        string LensKey = JamsilKey("KoopJamsilPanels.h", "KoopJamsilLights.h", "KoopJamsilLenses.h");
+        string BeaconKey = ReliefKey("KoopBeaconDrum.h", "KoopBeaconFinish.h",
+            Path.Combine(ModuleDirectory, "Public", "KoopBeaconSites.h"));
+        PublicDefinitions.Add("KOOP_BEACON_KEY=0x" + BeaconKey + "ULL");
+        string SteelKey = ReliefKey("KoopJamsilPanels.h", "KoopJamsilSteel.h");
+        string LensKey = ReliefKey("KoopJamsilPanels.h", "KoopJamsilLights.h", "KoopJamsilLenses.h");
         PublicDefinitions.Add("KOOP_JAMSIL_STEEL_KEY=0x" + SteelKey + "ULL");
         PublicDefinitions.Add("KOOP_JAMSIL_LENS_KEY=0x" + LensKey + "ULL");
         string Tower = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopNamsan.h");
